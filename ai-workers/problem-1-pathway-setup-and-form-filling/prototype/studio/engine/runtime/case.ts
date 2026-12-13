@@ -695,8 +695,10 @@ export function inPartOrder<T extends { subjectId: string; section: string }>(qs
   return pos.sort((a, b) => a.p - b.p || a.i - b.i).flatMap((x) => parts.get(x.k)!);
 }
 
-/** QA-439 (P-498): the questions in their order, by person (`rank`): each person's sections the author ordered first, in
- *  that order (`authored`), then their parts that hold a deciding question, then the rest; then each moved only as far as
+/** QA-439 (P-498): the questions in their order, by person (`rank`): each person's parts that hold a screening question
+ *  first (QA439-DECIDERS-FIRST: the answers a form waits for, such as the date of birth and marital status, so a person's
+ *  list starts with them, never with a section the author chose), then the sections the author ordered, in that order
+ *  (`authored`; one that holds a screening question too keeps its place among them), then their parts that hold a deciding question, then the rest; then each moved only as far as
  *  it must: a part comes after the parts that hold what decides it (another person's too, and even past the author's
  *  order: a question is never asked before what decides it), and inside a part a question comes after the questions that
  *  decide it. Lead 28 (#1643): a part's screening questions (`screening`: answers a form waits for, such as the date of
@@ -709,7 +711,7 @@ export function decidersFirst<T extends { subjectId: string; section: string; fa
   for (const q of qs) { (parts.get(partOf(q)) ?? parts.set(partOf(q), []).get(partOf(q))!).push(q); const k = `${q.subjectId}|${q.fact}`; if (!at.has(k)) at.set(k, partOf(q)); }
   const by = new Map(qs.map((q) => [q, [...decidedBy(q)].filter((k) => at.has(k))]));
   const deciding = new Set([...by.values()].flat().map((k) => at.get(k)!));
-  const keys = [...parts.keys()].map((k, i) => ({ k, i, r: rank(parts.get(k)![0].subjectId), d: authored(parts.get(k)![0].section) ? 0 : deciding.has(k) ? 1 : 2 })).sort((a, b) => a.r - b.r || a.d - b.d || a.i - b.i).map((x) => x.k);
+  const keys = [...parts.keys()].map((k, i) => ({ k, i, r: rank(parts.get(k)![0].subjectId), d: authored(parts.get(k)![0].section) ? 1 : parts.get(k)!.some(screening) ? 0 : deciding.has(k) ? 2 : 3 })).sort((a, b) => a.r - b.r || a.d - b.d || a.i - b.i).map((x) => x.k);
   // A circle (each decides the other, directly or through others) is not reordered: a dependency is followed only when it
   // does not lead back.
   const reaches = <N,>(next: (n: N) => N[], from: N, to: N) => { const seen = new Set<N>(), stack = [from]; while (stack.length) { const n = stack.pop()!; if (n === to) return true; if (seen.has(n)) continue; seen.add(n); stack.push(...next(n)); } return false; };

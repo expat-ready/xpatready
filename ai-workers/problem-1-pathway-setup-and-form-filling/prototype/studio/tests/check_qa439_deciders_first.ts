@@ -67,5 +67,21 @@ const sp0 = show(decidersFirst(spouse, spouseRule));
 ok("fail-before: without the screening rule the birth date stays after the residence the marital status takes away", sp0.indexOf("s:personal:born") > sp0.indexOf("s:personal:residence"), sp0);
 ok("pass: a part none of whose questions a screening question takes away keeps its order", JSON.stringify(show(decidersFirst(spouse, () => new Set(), () => 0, () => false, screens))) === JSON.stringify(show(spouse)));
 
+// QA439-DECIDERS-FIRST: a person's part holding a screening question (the date of birth a form's age limit waits for) comes
+// before the sections the author chose (QA-439 retest: Client A's list began "National identity document, Signature"),
+// which keep their own order after it; with no screening question the author's order still comes first.
+const chosen = [q("k", "id_doc", "has_id"), q("k", "signature", "sign"), q("k", "personal", "name"), q("k", "personal", "born"), q("k", "military", "served")];
+const chosenRule = rule({ "k|served": ["k|born"] }), isChosen = (sec: string) => sec === "id_doc" || sec === "signature";
+const ch = show(decidersFirst(chosen, chosenRule, () => 0, isChosen, (x) => x.fact === "born"));
+ok("pass: the part with the screening question (date of birth) comes before the author's chosen sections, which keep their order",
+  JSON.stringify(ch) === JSON.stringify(["k:personal:name", "k:personal:born", "k:id_doc:has_id", "k:signature:sign", "k:military:served"]), ch);
+const ch0 = show(decidersFirst(chosen, chosenRule, () => 0, isChosen));
+ok("fail-before: with no screening question the author's chosen sections come before Personal details", ch0[0] === "k:id_doc:has_id", ch0);
+
+// The Study permit child: a chosen section holding a screening question of its own (studies six months or more) keeps the
+// author's place, after the person's own part with their date of birth.
+const both = show(decidersFirst([q("k", "study", "six_months"), q("k", "personal", "born")], () => new Set(), () => 0, (sec) => sec === "study", (x) => x.fact === "six_months" || x.fact === "born"));
+ok("pass: a chosen section that holds a screening question too comes after the person's own part with their date of birth", JSON.stringify(both) === JSON.stringify(["k:personal:born", "k:study:six_months"]), both);
+
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

@@ -407,7 +407,7 @@ export function Questionnaire({ caseId, mode }: { caseId: string; mode: Mode }) 
     const e = view.error as ApiError;
     return <Notice tone="danger" title={e.status === 404 ? "This questionnaire is not available to you" : e.status === 403 ? "Not available to this person" : "The questionnaire could not be loaded"}>{e.message}</Notice>;
   }
-  return mode === "sqr" ? <Sqr view={byPerson(view.data!)} /> : <AgentView view={byPerson(view.data!)} />;
+  return mode === "sqr" ? <Sqr view={byPerson(view.data!)} /> : <AgentView view={byPerson(view.data!, true)} />;
 }
 
 /** B128, B155: whom else the client answers for: the parents, and the brothers and sisters, the forms ask about. */
@@ -417,11 +417,24 @@ function relativesWords(view: View) {
   return parents || lists ? `, and for the ${[parents ? "parents" : null, lists ? "brothers and sisters" : null].filter(Boolean).join(", ")} its forms ask about` : "";
 }
 
-/** Parts person by person, in the case's order (the application, the principal, then the family), each person's
- *  sections in the release's order: the client finishes one person before "answering for" the next. */
-export function byPerson(v: View): View {
-  // B128 (QA-153): a parent a form describes (`<person>/parent_1`) comes right after the person whose parent they are.
-  const at = (id: string) => { const [own, relative] = id.split("/"); return v.case.people.findIndex((p) => p.subject_id === own) + (relative ? 0.5 : 0); };
+/** Where a person's parts go, in the case's order. B128 (QA-153): a parent a form describes (`<person>/parent_1`) comes
+ *  right after the person whose parent they are. QA439-DECIDERS-FIRST: in the client's questionnaire the application's
+ *  own parts come right after the principal's, as the engine orders them (engine/runtime/case.ts, Lead 26 "main
+ *  applicant first"), so a part the principal's answers decide (a minor's custodianship) is never asked before them;
+ *  staff views (`staff`) keep the application first. */
+export function personAt(people: View["case"]["people"], staff = false) {
+  const principal = people.findIndex((p) => p.role === "principal");
+  return (id: string) => {
+    const [own, relative] = id.split("/"), i = people.findIndex((p) => p.subject_id === own);
+    return (!staff && principal >= 0 && people[i]?.role === "case" ? principal + 0.25 : i) + (relative ? 0.5 : 0);
+  };
+}
+
+/** Parts person by person, in the case's order (the principal, the application, then the family; staff views: the
+ *  application first), each person's sections in the release's order: the client finishes one person before
+ *  "answering for" the next. */
+export function byPerson(v: View, staff = false): View {
+  const at = personAt(v.case.people, staff);
   return { ...v, sections: [...v.sections].sort((a, b) => at(a.subjectId) - at(b.subjectId)) };
 }
 
@@ -436,7 +449,7 @@ function passedParts(caseId: string): Set<string> { try { return new Set(JSON.pa
  *  In the Agent view's tab order; a person with nothing to confirm is kept (n = 0). */
 export function toConfirmByTab(v: View): { id: string; label: string; n: number }[] {
   const tabs = new Map<string, { id: string; label: string; n: number }>();
-  for (const s of byPerson(v).sections) { const t = tabs.get(s.subjectId) ?? { id: s.subjectId, label: s.about_label, n: 0 }; t.label = s.about_label; t.n += s.answered - s.confirmed; tabs.set(s.subjectId, t); }
+  for (const s of byPerson(v, true).sections) { const t = tabs.get(s.subjectId) ?? { id: s.subjectId, label: s.about_label, n: 0 }; t.label = s.about_label; t.n += s.answered - s.confirmed; tabs.set(s.subjectId, t); }
   return [...tabs.values()];
 }
 /** QA-417: the address that opens one person's tab in the Agent view (the household line's links). */
@@ -508,7 +521,7 @@ function SqrOverview({ view, open }: { view: View; open: (i: number) => void }) 
   // C6.16: a person kept private from the client has no parts here, only their progress; Send to … sits under each adult.
   const privacy = usePeoplePrivacy(link ? null : view.case.id);
   const priv = view.private_people ?? [];
-  const at = (id: string) => { const [own, relative] = id.split("/"); return view.case.people.findIndex((p) => p.subject_id === own) + (relative ? 0.5 : 0); }; // B128: a relative after their person
+  const at = personAt(view.case.people); // B128: a relative after their person; the application after the principal
   const people = [...new Map<string, string>([...parts.map((s) => [s.subjectId, s.about_label] as const), ...priv.map((p) => [p.subject_id, p.label] as const)]).entries()].sort((a, b) => at(a[0]) - at(b[0]));
   const lineOf = (id: string) => privacy.data?.people.find((p) => p.subject_id === id);
   return (
