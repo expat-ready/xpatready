@@ -42,4 +42,16 @@ A real screen reader. An intended user's unaided walk (D17, D20: the founder's).
 ## Questions
 None. Nothing in the row is left out beyond the findings.
 
-Reviewer: Changes bd4bf68c963a9d06812a1fe929c8e51bd4dee3aa
+Round 1 line: `Reviewer: Changes bd4bf68c963a9d06812a1fe929c8e51bd4dee3aa`
+
+## Round 2 (diff only, P-277): `git diff bd4bf68c96..bd7e1907a9`
+Head reviewed: `bd7e1907a9c51ca61d0c7a7653031f0684b8972f` (commits 63fdc3b527, bd7e1907a9). I only read the code. No isolated copy was started because the builder's regression run shares `web/dist`. The builder reports the check at 88/88. I did not rerun it.
+
+**0 Important, 1 Nit (N2, carried over; no new finding), 0 Pre-existing.**
+* **1 (Important): fixed, root cause.** The race came from the nesting mark, which is now gone. `route-boundary.tsx:40` and `:58-62` add a `probe` prop. `components/frame.tsx:145` turns it off when the frame is drawn with `pageBoundary`, and `modules/platform/frame.tsx:143` sets that. So on a staff page only `PlatformFrame`'s boundary holds the switch, whatever the timing. The check now asserts "Work › Tasks" on the place line at every width and the small menu's links at 375 px (`check_adopt03_error_boundary_browser.ts:83-89`, asserts at :87-88). It also names the `PlatformFrame` mutation (lines 11-12). Without the inner boundary nothing fires on a staff page, so the "fails inside its own frame" line fails.
+* **2 (Nit): partly fixed.** `App.tsx:70` passes the crumb "Page not found". But `Place` still puts `placeCrumb()` in front of it (`modules/platform/frame.tsx:108`, `nav-config.ts:51`), so `/platform/no-such-page` reads "My account › Page not found". The new check line (`:166`) only tests `includes("Page not found")`. This does not block. Fix if wanted: skip the group crumb when the page passes its own first crumb, or assert the exact line.
+* **3 (Nit): fixed.** `route-boundary.tsx:61` resets on path plus query and on each navigation key (`:37`). A link to the same address clears the error too (the breaker's m2). Both are covered by the check at `:107-126`. Each reset happens only on a move, so there is no re-render loop.
+* **The breaker's fixes in the diff hold.** m3: `STAFF_ADDRESS` and `PUBLIC_UNDER_STAFF` are case-insensitive (`App.tsx:77-78`), with a pass and a fail side in the check. m5: the switch counts only a 401 (`route-boundary.tsx:25`), with fail sides for 403 and 429 added. It still never fires off a local copy, because `/api/demo/*` is a 404 there.
+* **Left out, named by the builder and raised to the Lead as rows (P-582: left-out work is named):** M1, client link frames with no boundary; M3, a malformed %-address blanks the page (pre-existing, `components/workspace.tsx`); m1, focus after Try again; m4, `/system/x`. These are outside this diff, so they are not findings here.
+
+Reviewer: Approve bd7e1907a9c51ca61d0c7a7653031f0684b8972f
