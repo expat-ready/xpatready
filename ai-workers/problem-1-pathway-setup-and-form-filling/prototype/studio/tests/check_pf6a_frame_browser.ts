@@ -16,6 +16,7 @@ import { ACCOUNT_SECTIONS, visibleSections } from "../web/src/modules/platform/a
 import { navSections } from "../web/src/modules/platform/nav-config.ts";   // ADOPT-05: the menu draws My account's entries in their groups
 import { client, recorder } from "./runtime/api.ts";
 import launchLib from "../acceptance/lib/launch-options.cjs";
+import { hubPaths } from "../web/src/modules/platform/settings/hub-sections.ts";   // ADOPT-13
 const { default: AxeBuilder } = createRequire(import.meta.url)("@axe-core/playwright") as typeof import("@axe-core/playwright");
 const PORT = Number(process.argv[2] ?? 4561), DBNAME = process.argv[3] ?? "xr_studio_screens_pf6a";
 const BASE = `http://localhost:${PORT}`, STUDIO = join(import.meta.dirname, "..");
@@ -92,7 +93,8 @@ const meR = await (await staffCall((await p1.evaluate(() => JSON.parse(sessionSt
 const items = await p1.locator('[data-staff-menu] [data-account-section]').allInnerTexts();
 // ADOPT-05 (the tech lead on #6626, Q1 (A)): the entries now sit in four groups, so the menu's items are every visible
 // ACCOUNT_SECTIONS entry, none dropped or added (same set), in the nav config's group order (same order as it draws).
-const want = visibleSections(ACCOUNT_SECTIONS, meR.keys).map((s) => s.label);
+// ADOPT-13 (the tech lead's Q1 (A)): the firm entries the settings hub holds are not in the side menu (one Settings entry).
+const want = visibleSections(ACCOUNT_SECTIONS, meR.keys).filter((s) => !(s.group === "firm" && hubPaths().includes(s.path))).map((s) => s.label);
 const inOrder = navSections(meR.keys).flatMap((g) => g.entries.filter((e) => e.source === "account").map((e) => e.label));
 ok("PF-6a DW6: the frame renders one menu item per ACCOUNT_SECTIONS entry the person sees, in its group's order", JSON.stringify([...items].sort()) === JSON.stringify([...want].sort()) && JSON.stringify(items) === JSON.stringify(inOrder) && want.length >= 1, { items, want, inOrder });
 const extra = [...ACCOUNT_SECTIONS, { label: "Test entry", path: "/account/test", key: null, group: "account" as const }, { label: "Needs a key", path: "/account/locked", key: "agent/test:not-held", group: "account" as const }];

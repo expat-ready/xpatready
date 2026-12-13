@@ -25,6 +25,7 @@ import { join } from "node:path";
 import { chromium, type Browser, type Page } from "playwright";
 import { client, recorder } from "../runtime/api.ts";
 import launchLib from "../../acceptance/lib/launch-options.cjs";
+import { openFromHub } from "../lib/settings-hub.ts";   // ADOPT-13: the firm entries sit in the settings hub
 const { default: AxeBuilder } = createRequire(import.meta.url)("@axe-core/playwright") as typeof import("@axe-core/playwright");
 
 const [NAME, PORT] = [process.argv[2] ?? "j97", Number(process.argv[3] ?? 4797)];
@@ -84,7 +85,7 @@ try {
   // ---------------------------------------------------------------------------------------------- W1 My account › Trust
   const p = await pageFor(tF);
   await p.goto(`${BASE}/account`);
-  await p.getByRole("link", { name: "Trust", exact: true }).first().click({ timeout: 30_000 });
+  await openFromHub(p, "/platform/trust");   // ADOPT-13: Settings in the side menu, then Trust on the hub
   await p.locator("[data-trust-page]").waitFor({ timeout: 30_000 }); await p.locator("[data-trust-verify]").waitFor({ timeout: 30_000 });
   ok("J-97 W1: firm F's Owner opens My account › Trust from the menu; the chain card offers Verify now", p.url().endsWith("/platform/trust") && (await p.locator("#trust-chain").count()) === 1);
   await shot(p, "W1-trust"); await axe(p, "W1 the Trust page");
