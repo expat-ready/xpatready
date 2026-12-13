@@ -1,7 +1,7 @@
 // MINOR-BATCH-S4 (QA-424, QA-425): the words and the person shown around a combination's "Add a document" dialog. Pure,
 // shared by pages/configuration.tsx (the dialog) and pages/workspace/documents.tsx (the Documents tab); tested in
 // tests/check_qa424_425_document_lines.ts.
-import { WHO_WORDS } from "../../../contracts/lines-bulk";
+import { WHO_WORDS } from "../../../contracts/lines-bulk.ts";
 
 /** QA-424: the toast after a save names the line and whose it is: `"Marriage certificate copy" added to the draft for
  *  the spouse or partner`. Without a name (a new type waits instead), the dialog's own words stay. */
