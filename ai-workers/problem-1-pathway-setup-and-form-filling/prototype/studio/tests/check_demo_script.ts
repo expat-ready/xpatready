@@ -2,7 +2,7 @@
 // capabilities that are Works in product/qa/CAPABILITIES.md on a git ref (origin/main by default) and by journey files that
 // exist (a walk tests/journeys/j_*.ts, a pack acceptance/*.test.ts or a check tests/check_*.ts|cjs, paths from studio/).
 // Exactly one scene may say "Concept" in "Backed by" (the AI-worker layer as a labelled concept scene); its Scene cell says
-// "Concept: not built". Then the mutations run on copies of the script, each must fail: a capability that is not Works on the ref (an R1 row first), a
+// "Concept: not built". Then the mutations run on copies of the script, each must fail: a Partial capability (R1.5), a
 // missing journey file, a second concept scene, a concept scene without its label, no concept scene, an id that is no
 // capability row.
 // Reads files and git only: no database, no browser, no model call (US$0).
@@ -96,12 +96,8 @@ for (const f of real) console.log(`FAIL  ${f}`);
 ok(`DEMO-SCRIPT: the script's scenes all pass on ${ref} (${readScenes(script).rows.length} scenes, ${real.length} failing)`, real.length === 0);
 
 // Mutations (on copies; the script on disk is never changed): each must fail, naming what it broke.
-// The not-Works capability is read from the ref, not fixed: the fixed R1.5 went stale when qa marked it Works (every R1
-// row is Works on main 420fc25f3, so a C row is taken when no R1 row is left).
-const notWorksAll = [...caps].filter(([, st]) => st !== "Works");
-const [notWorks, notWorksStatus] = notWorksAll.find(([id]) => id.startsWith("R1.")) ?? notWorksAll[0] ?? ["none", "none"];
 const mutations: [string, RegExp, string, string][] = [
-  [`a not-Works capability (${notWorks}, ${notWorksStatus}) on scene 6`, /\| R1\.72 \| tests\/journeys\/j_72\.ts \|/, `| R1.72, ${notWorks} | tests/journeys/j_72.ts |`, `scene 6 (The case opens itself): ${notWorks} is ${notWorksStatus}`],
+  ["a Partial capability (R1.5) on scene 6", /\| R1\.72 \| tests\/journeys\/j_72\.ts \|/, "| R1.72, R1.5 | tests/journeys/j_72.ts |", "scene 6 (The case opens itself): R1.5 is Partial"],
   ["a journey file that does not exist", /tests\/journeys\/j_53\.ts \|$/m, "tests/journeys/j_9999.ts |", "j_9999.ts does not exist"],
   ["a second concept scene", /\| R1\.97, R1\.3 \| [^|\n]+ \|$/m, "| Concept | none |", "more than one concept scene"],
   ["a concept scene without its label", /Next: AI workers \(Concept: not built\)/, "Next: AI workers", 'must say "Concept: not built"'],
