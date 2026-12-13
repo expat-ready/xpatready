@@ -5,6 +5,7 @@
 import * as React from "react";
 import { Link } from "react-router-dom";
 import { Button, Panel } from "@/components/ui/controls";
+import { Tip, TipProvider } from "@/components/status";   // PL22-K5-PLAIN (QA-1121, BIC-14): the tip opens on hover and on keyboard focus, which a bare title does not
 import { helpEntry } from "./help-entries";
 
 export function HelpTip({ id }: { id: string }) {
@@ -13,9 +14,9 @@ export function HelpTip({ id }: { id: string }) {
   const label = `Help: ${e.title}`;
   return (
     <>
-      <Button ref={btn} type="button" variant="ghost" size="sm" className="size-8 shrink-0 rounded-full p-0 text-text-muted" aria-label={label} title={label} aria-haspopup="dialog" onClick={() => setOpen(true)} data-help-tip={e.id}>
+      <TipProvider><Tip tip={label}><Button ref={btn} type="button" variant="ghost" size="sm" className="size-8 shrink-0 rounded-full p-0 text-text-muted" aria-label={label} aria-haspopup="dialog" onClick={() => setOpen(true)} data-help-tip={e.id}>
         <span aria-hidden className="text-sm font-semibold">?</span>
-      </Button>
+      </Button></Tip></TipProvider>
       <Panel open={open} onOpenChange={setOpen} returnFocus={() => btn.current} title={e.title} description={e.where}
         footer={<Button variant="ghost" onClick={() => setOpen(false)}>Close</Button>}>
         <div className="flex flex-col gap-3 text-sm" data-help-panel={e.id}>

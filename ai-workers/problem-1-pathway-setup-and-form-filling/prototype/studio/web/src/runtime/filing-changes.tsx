@@ -125,7 +125,7 @@ function RowMenu({ p, onPick }: { p: CasePerson; onPick: (k: Kind) => void }) {
   const principal = p.role === "principal", spouse = p.role === "spouse_or_partner";
   return (
     <MenuRoot modal={false}>
-      <DropdownMenu.Trigger asChild><Button size="sm" variant="ghost" aria-label={`Actions for ${p.label}`} data-person-menu><MoreHorizontal /></Button></DropdownMenu.Trigger>
+      <TipProvider><Tip tip={`Actions for ${p.label}`}><DropdownMenu.Trigger asChild><Button size="sm" variant="ghost" aria-label={`Actions for ${p.label}`} data-person-menu><MoreHorizontal /></Button></DropdownMenu.Trigger></Tip></TipProvider>
       <DropdownMenu.Portal>
         <DropdownMenu.Content align="end" sideOffset={4} className="z-50 w-[300px] rounded-lg border border-border bg-surface-raised p-1 text-sm shadow-lg">
           {!principal ? <DropdownMenu.Item className={ITEM} aria-disabled={!spouse || undefined} data-refused={!spouse || undefined} onSelect={(e) => { if (!spouse) { e.preventDefault(); return; } onPick("make_principal"); }} data-action="make-principal">
