@@ -42,6 +42,8 @@ import { Leads } from "./front-office/sales/leads.ts";
 import { Prospects } from "./front-office/sales/prospects.ts";
 import { ProspectEdit } from "./front-office/sales/prospect-edit.ts";
 import { IdentityChecks } from "./front-office/compliance/identity/service.ts";
+import { ConflictChecks } from "./front-office/compliance/conflict/service.ts";
+import { Retainers } from "./front-office/retainers/service.ts";
 /** CS-W1: PF-3's Sample seed (adds only what is missing) on the demo's bypass use (it writes both Sample firms' platform
  *  rows), then the cases' platform firm. Never in a production configuration (sampleSeedDecision's refusal; breaker m1). */
 const seedSampleFirmsAsDemo = async (db: Db) => {
@@ -651,8 +653,9 @@ export class Demo implements OnModuleInit {
     if (!sampleSeedDecision(process.env, { forceOn: true }).run) return;
     const get = <T>(cls: new (...a: never[]) => T): T | null => { try { return this.moduleRef.get(cls, { strict: false }); } catch { return null; } };
     const [leads, prospects, edit, identity] = [get(Leads), get(Prospects), get(ProspectEdit), get(IdentityChecks)];
+    const [conflicts, retainers] = [get(ConflictChecks), get(Retainers)];   // QA1082-WON-PROSPECT: the retainer sent (optional: without them no retainer, said in the log)
     const firmId = await firmIdByKey(this.db, readDemoFrontOffice().firmKey).catch(() => null);
-    await seedDemoFrontOfficeSafely(this.db, firmId, leads && prospects && edit && identity ? { leads, prospects, edit, identity } : null, `demo ${where}`);
+    await seedDemoFrontOfficeSafely(this.db, firmId, leads && prospects && edit && identity ? { leads, prospects, edit, identity, conflicts, retainers } : null, `demo ${where}`);
     await (await import("./demo-bookings.ts")).seedDemoBookingsSafely(this.db, firmId, get, `demo ${where}`);   // PL-18: the Owner's bookings today and tasks, after IR-2c's leads (samples/demo-bookings.json)
   }
 

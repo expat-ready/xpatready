@@ -1,0 +1,2 @@
+Tests: tests/check_ir2c_demo_front_office.ts (QA1082 step 1: a retainer sent through ConflictChecks.record, Retainers.uploadTemplate, draft and send; the stage move only after the send), tests/check_pl2_golden.ts (Retainer sent >= 1)
+Entry points: `seedDemoFrontOffice` takes optional `conflicts` and `retainers` services (demo.ts `frontOffice`); the file's `retainerTemplate` and a lead's `retainer` (QA1082-WON-PROSPECT)
