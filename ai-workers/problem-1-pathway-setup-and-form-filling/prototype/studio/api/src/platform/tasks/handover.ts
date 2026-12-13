@@ -16,6 +16,7 @@ import { FIELD_ERROR_STATUS, fieldsOf } from "../http/input.ts";
 import { holdsKey } from "../identity/catalogue.ts";
 import { PermissionKeys, staffOf, type StaffContext } from "../identity/keys.ts";
 import { healed, KEY, OPEN_STATUSES, Tasks, type TaskView } from "./service.ts";
+import { registerWorkHandover, type WorkHandoverPort } from "../../../../ports/work-handover.ts";
 
 type Tx = Prisma.TransactionClient;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -44,7 +45,7 @@ export async function receivers(db: PrismaClient | Tx, firmId: string, leaverId:
 /** Applies the choice inside the deactivation's transaction (after the person's status changed). `undefined` → nothing
  *  moves. A target that is the leaver, of another firm, not active or without task keys → 422, so the deactivation
  *  rolls back with it. Returns the number moved. */
-export async function handOverOnDeactivate(tx: Tx, c: { firmId: string; actor: string; leaverId: string }, raw: unknown): Promise<{ moved: number; to: string | null } | null> {
+export async function handOverOnDeactivate(tx: Tx, c: { firmId: string; actor: string; leaverId: string; leaverName?: string }, raw: unknown): Promise<{ moved: number; to: string | null } | null> {
   if (raw === undefined) return null;
   const p = TasksChoice.safeParse(raw);
   if (!p.success) refused("Choose who gets their open tasks, or leave them unassigned.", Object.values(fieldsOf(p.error))[0] ?? "Choose a colleague, or \"unassign\".");
@@ -70,11 +71,28 @@ export async function handOverOnDeactivate(tx: Tx, c: { firmId: string; actor: s
   for (const r of rows) {
     await auditEvent.record(tx, { firmId: c.firmId, actor: c.actor, action: "plat.task.handover", entity: "plat_task", entityKey: r.id,
       summary: to ? "Task handed over (its owner was deactivated)" : "Task unassigned (its owner was deactivated)",
-      detail: { taskId: r.id, from: c.leaverId, to, version: r.version + 1, status: r.status },
+      detail: { taskId: r.id, from: c.leaverId, ...(c.leaverName ? { fromName: c.leaverName } : {}), to, version: r.version + 1, status: r.status },
       before: { assignee: c.leaverId, version: r.version }, after: { assignee: to, version: r.version + 1 } });
   }
   return { moved: rows.length, to };
 }
+
+/** AG1-LEAVER (ports/work-handover.ts): the tasks part of "Hand all open work to ___", the same move as above (skip →
+ *  Unassigned, the audit line's `fromName` naming the leaver for "From <name>"). */
+export const taskWorkHandover: WorkHandoverPort = {
+  kind: "tasks",
+  keys: [KEY.own],
+  async open(db, c) {
+    // Titles are not named here: GET open-tasks names only those the reader may read (the rest counted as hidden).
+    return { kind: "tasks", label: "Open tasks", count: await (db as Tx).platTask.count({ where: openOf(c.firmId, c.leaverId) }), first: [], notes: [] };
+  },
+  async apply(tx, c) {
+    const r = await handOverOnDeactivate(tx as Tx, { firmId: c.firmId, actor: c.actor, leaverId: c.leaverId, leaverName: c.leaverName }, c.to ? { to: c.to } : "unassign");
+    const n = r?.moved ?? 0;
+    return { kind: "tasks", moved: c.to ? n : 0, unassigned: c.to ? 0 : n, needs: [] };
+  },
+};
+registerWorkHandover(taskWorkHandover);
 
 @Injectable()
 export class TaskHandover {

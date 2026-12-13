@@ -68,7 +68,9 @@ async function openPerson(p: Page, email: string) { await row(p, email).getByRol
 async function act(p: Page, button: string, reason: string | null) {
   await p.locator(`[data-${button}]`).click();
   if (reason !== null) await p.locator("[data-act-reason]").fill(reason);
-  await p.locator("[data-act-confirm]").click();
+  // AG1-LEAVER: a person with open work gets the hand-over dialog, whose plain deactivation is "Deactivate and leave
+  // them unassigned" (data-handover-unassign); with none, the one Deactivate button (data-act-confirm).
+  await p.locator("[data-act-confirm], [data-handover-unassign]").first().click();
 }
 const posts = (p: Page, re: RegExp) => seen.filter((s) => s.page === p && s.method !== "GET" && re.test(s.path));
 const settle = async (p: Page, re: RegExp, n: number) => { for (let i = 0; i < 100 && posts(p, re).filter((s) => s.status !== undefined).length < n; i++) await p.waitForTimeout(100); };
