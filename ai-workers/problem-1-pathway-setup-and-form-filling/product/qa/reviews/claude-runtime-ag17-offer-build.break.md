@@ -1,88 +1,83 @@
-Breaker: Changes 938fcd10a825524803cb16109e0bc463f0ed2087
+Breaker: Changes ce93a6197916eb0f902d0285898ff481bfbdb548
 
-# AG17-OFFER (the LMIA file's job offer): break report
+# AG17-OFFER (the LMIA file's job offer): break report, round 2
 
-PR #6780, branch claude/runtime-ag17-offer-build. Only the API and the database were attacked; there is no screen. The harness is a copy of
-`studio/tests/check_ag17_offer_generate.ts`: a scratch database on 127.0.0.1:54329, every migration, the Nest app with PF-4's guard,
-the fake signing adapter and fake mail, and the suite's own fixtures plus extra ones. Port 4400 was never used. Cost: US$0, no network.
+PR #6780, branch claude/runtime-ag17-offer-build, head ce93a61979 (fixes in 54096ce99e). API and database only; there is no screen.
+Harness: a scratch copy of `studio/tests/check_ag17_offer_generate.ts` plus attacks (`/tmp/claude-0/s/522009222187/scratchpad/atk2.mts`,
+not committed). It uses a scratch database on 127.0.0.1:54329, every migration, the Nest app with PF-4's guard, the fake signing adapter
+and fake mail. A **second Nest app** on the same database stands in for a second process. The suite's own 29 checks pass in the copy.
+Port 4400 was never used. Cost: US$0, no network, no live AI. `tests/check_as2c_client_copy.ts` (the other user of `textPdf`): 39/0.
+
+## Round 1, re-run
+| Round 1 | Re-run | Fixed? |
+|---|---|---|
+| M1 parallel sends | 10 sends at once in one process: one 201, nine 409; one request, one envelope, one email. 4+4 sends across two apps, 4 rounds: one 201 each time; one request, one email; the losing process's envelope cancelled (2 made, 1 cancelled); no live unlinked request | Fixed |
+| M2 delete a sent offer / its job | As xr_app: the sent offer, its job and its case are each refused ("a sent offer never changes"); an unsent offer still deletes | Fixed, but see Major 1 |
+| m3 "/XFA", "/Encrypt" in duties | Also "/NeedsRendering", "/AcroForm /UR3", "/FlateDecode stream", a URL and "2027/03/01": none appears raw in the PDF; `textPdfLines` reads them back exactly; send 201 | Fixed |
+| m4 non-Latin duties | "Développeur — 開発者": the Word file is kept, there is no PDF, send 409 NO_PDF, nothing sent. Curly quotes, "—", "œ", "€" and the no-break space still print | Fixed (see Minor 4) |
+| m5 the oldest signatory has no email | The newer signatory, who has an email, is printed and signs | Fixed at generate (see Major 2) |
+| m6 cross-firm template, fake request id | Both refused by the new keys (as xr_app) | Fixed (see Minor 3) |
+| m7 a prospect-less request without `agent/case:show` | `state()` and the file answer 404 | Fixed |
+| n8 an array body | `[]` 422; `5`, `"x"`, `null` 400 from the body parser; `{"templateId":null}` 422 | Fixed |
+| n9 a future `valid_from` | SIGNER_NOT_ON_COMPANY | Fixed |
 
 ## Breaks
 
-**Major 1: one offer sent several times at once makes several signature requests and emails.**
-Steps: generate an offer on F1, then fire 6 `POST /api/runtime/cases/F1/job-offers/<offerId>/send` calls in parallel as user-R.
-Actual: one 201 and five 409 ALREADY_SENT. Even so, the run made **4** `fo_signature_request` rows, **4** adapter envelopes and
-**4** "Please sign" emails to the signatory. 3 SENT requests are not linked to any `corp_job_offer`. They stay live and can be signed,
-and nothing cancels them.
-Cause: `job-offer.ts:172` checks `this.sending.has(o.id)`, but `this.sending.add(o.id)` only runs at `:179`, after the awaits for
-`employer()` and `files.get`. Every request in that window gets past the check. `sendForCompany` commits its own transaction and sends the email (`:181`).
-The guarded `updateMany` at `:184` then only answers 409 to the losers and does not cancel their envelopes.
-Expected: one request, one envelope and one email per offer, whatever the timing. For example, claim the offer in the database first
-(`update … set sending … where signature_request_id is null`) before calling the adapter, or cancel the envelope and end the request
-when `n.count !== 1`. A plain double-click in the browser is enough to trigger this.
+**Major 1: once one job offer has been sent, the demo reset fails, because the new DELETE guard refuses the case cascade.**
+Steps: send an offer on a Sample-firm LMIA file. Then run the demo reset's own delete, `withFirm(A, tx.case.deleteMany({ where: { workspaceId,
+firmId } }))` (`api/src/demo.ts:672`, called from `wipe()` at `:593` with no catch). As xr_app, `delete from runtime_case where id = <file>`
+does the same.
+Actual: `P0001 corp_job_offer: a sent offer never changes`. The cascade runtime_case → corp_job → corp_job_offer reaches the trigger
+(`migration.sql:60`, now `BEFORE UPDATE OR DELETE` at `:68`). The transaction rolls back and the reset stops with a 500. Every reset after that fails too,
+until someone deletes the row by hand. The Sample firm is seeded with "LMIA job offer, Sample" (`sample-seed.ts:41`) so that this flow
+gets walked in the demo.
+Expected: the case's own delete still works. The fix the round 1 report pointed to already handles this: `case_milestone_refuse_change` (CS-DL3 migration, line 63)
+lets a DELETE through when `NOT EXISTS (runtime_case where id = OLD.case_id)`, "as the demo reset deletes cases". A direct delete of
+a sent offer, or of its job alone, stays refused.
 
-**Major 2: anyone writing as the app can delete a sent offer; deleting the job deletes it too.**
-Steps (as xr_app, `app.firm_id` = firm A): `delete from corp_job_offer where id = '<sent offer>'` deletes the row.
-`delete from corp_job where case_id = '<file with a sent offer>'` also removes the sent offer, through `ON DELETE CASCADE`
-(migration line 43).
-Actual: the signature request is still live, but the file no longer records that an offer was sent, which template version it used or
-the values it printed. The write-once trigger (migration line 62) is `BEFORE UPDATE` only.
-Expected: "a sent offer never changes" should cover DELETE as well. Other write-once tables here guard it: `case_milestone_no_delete`,
-`msg_*_write_once` and `fo_dup_merge_no_delete` all use BEFORE UPDATE OR DELETE. The foreign key to `corp_job` should then be RESTRICT
-for a sent offer (or for any offer), not CASCADE.
+**Major 2: the person who signs can differ from the signatory printed in the offer.**
+`send()` picks the signatory again at send time (`job-offer.ts:179`, `employer()` `:86`). It never compares that person with the one printed at generate.
+(a) Company with Older (2020, no email) and Newer (2021, email). Generate: the offer prints "Signed for Sample Employer Drift: Newer Sample".
+Add an email to Older, then send. Actual: 201, and the signer is **Older**. The signed PDF still says "Newer Sample".
+(b) Generate with First as the only signatory. End First's contact and add Second. Send. Actual: 201 to Second; the PDF names First.
+Case (a) comes from round 2's new rule ("oldest with an email"). Case (b) existed in round 1, and I missed it.
+Expected: the offer records the signatory's person id when it is generated, and send goes to that person. If that person is no longer a live
+signatory with an email, send answers 409 (for example SIGNATORY_CHANGED: "generate again"). No document is signed by someone it does not name.
 
-**Minor 3: duty text can stop the send with the government-form refusal.**
-Steps: set the file's `corp_job.duties` to "Maintain the /XFA forms and /Encrypt keys of the office", generate, then send.
-Actual: generate answers 201 with a PDF. Send answers 422 GOVERNMENT_FORM: "Government forms are not sent for signature this way…".
-The cause: the text PDF holds the duty words as raw bytes, and `checkPdf` (`any-document/service.ts:51`) scans the raw bytes for `/XFA`.
-Words containing `/Encrypt` would give PDF_PROTECTED in the same way.
-Expected: the offer's own PDF is not refused because of words the file holds. At least, the refusal should not claim it is a government form.
+**Minor 3: an unsent offer can be linked to any existing request of the firm, and two offers can then share one request.**
+Steps (xr_app, firm A): `update corp_job_offer set signature_request_id = '<another offer's request>', sent_by = 'staff:x', sent_at = now()
+where id = '<unsent offer>'`. Actual: accepted. `select signature_request_id, count(*) … having count(*) > 1` returns that request with 2.
+A RETAINER request id would also be accepted. Expected: `UNIQUE (signature_request_id)` on corp_job_offer. The new key (`migration.sql:47`)
+only proves that the request exists. Also: an `insert` with `template_version = 99` on a template at version 1 is accepted (Nit: the key is to the
+template, not to a version).
 
-**Minor 4: in the PDF sent for signature, non-Latin text is printed as "?".**
-Steps: duties = "Développeur logiciel — 開発者 — مطور برمجيات — Ünïcödé", generate, send.
-Actual: the Word file is correct. The PDF reads `D\351veloppeur logiciel \227 ??? \227 ???? ??????? \227 \334n\357c\366d\351`,
-and that PDF is the one sent and signed (send 201). The stand-in `docxTextPdf` causes this; the real converter is out of scope.
-However, generate does not record any loss (`pdfFailure` null), and send accepts a PDF that differs from the Word file.
-Expected: when characters cannot be printed, either no PDF is made (so the send is refused with NO_PDF), or the PDF is marked as lossy.
+**Minor 4: whitespace that prints fine still blocks the send; the refusal never names the character.**
+Steps: set duties to `"Duty one\tDuty two"` (a tab, as pasted from Word), or `"Line one\r\nLine two"` (CRLF). Generate, then send.
+Actual: `pdf: false`, and send answers 409 NO_PDF. `refuseUnprintable` (`client-copy-template.ts:139`) tests each line before `wrap()`,
+and `wrap()` would have turned the tab or CR into a space. A plain "\n" passes (docxtemplater makes it `<w:br/>`). U+202F (the French thousands space), U+200B (a zero-width space from a web paste) and an emoji are also
+refused. Refusing those is correct, but the message ("Fix the job details' text or the template") does not say which character.
+The generate answer is 201 with `pdf: false` and no reason; only the audit line says FAILED.
+Expected: whitespace counts as a space before the check. The refusal names the character, or at least the field.
 
-**Minor 5: the signatory picked is the oldest live one, even when that person has no email.**
-Steps: company with two live SIGNATORY contacts, the older one with no email and the newer one with an email. Generate, then send.
-Actual: 422 SIGNER_NO_EMAIL "First Sample has no email address". The offer also prints the older person as signatory. There is no way
-to choose the other signatory (`job-offer.ts:83-84`).
-Expected: prefer a signatory who has an email, or let the person choose. Otherwise the error should say that another signatory exists.
+**Minor 5: the rollback says a later deploy applies the migration again, but it cannot.**
+Steps: apply the migration, then `psql -1 -f rollback.sql` (works: table and JOB_OFFER templates gone), then apply `migration.sql` again.
+Actual: `migration.sql:16: ERROR: enum label "JOB_OFFER" already exists`. The rollback's own words say the opposite (`rollback.sql:2`) and
+also say the value stays (`:2-3`). Expected: `ADD VALUE IF NOT EXISTS 'JOB_OFFER'`, or rollback words that say a re-deploy needs a hand step.
 
-**Minor 6: the table does not link the offer to its template or its signature request.**
-Steps (xr_app, firm A): `insert into corp_job_offer (case_id, template_id, template_version, …)` with firm B's template id and version 7
-is accepted. `update corp_job_offer set signature_request_id = gen_random_uuid(), sent_by='staff:x', sent_at=now()` on an unsent offer
-is also accepted, and the offer is then permanently "sent", tied to a request that does not exist.
-Expected: foreign keys `(template_id, firm_id)` → `fo_retainer_template` and `(signature_request_id, firm_id)` → `fo_signature_request`.
-
-**Minor 7: a job offer's request state and PDF skip the visibility check.**
-`AnyDocuments.state` (`any-document/service.ts:183`) checks visibility only `if (d.prospectId)`. A job offer's request has no prospect,
-so any holder of `agent/prospect:show` in the firm reads its state (signer, status, title with the case number), with no case check.
-With `agent/document:show`, the same person also gets a download link for its PDF. Tested: the read-only role got 200 on the state and
-200 on the download link. Today every role also holds `agent/case:show`, so nothing leaks yet. If case visibility is ever narrowed,
-this path will not follow it.
-Expected: a request with a company and no prospect goes through the case's own check.
-
-**Nit 8:** a JSON array body on generate (`[]`) is read as `{}` and answers 201 (`job-offer.ts:142`). Other routes answer 422 for it.
-**Nit 9:** `sendForCompany` accepts a contact whose `valid_from` is in the future (`any-document/service.ts:132` checks only
-`valid_to`). Today it cannot be reached, because `employer()` filters on `validFrom`, but the method is public.
+**Nit 6:** each send that loses (to another process, or because the transaction timed out) leaves its stored files under `signing/documents/<id>/`
+on disk, with no row pointing to them (`any-document/service.ts:148` stores before the transaction). Measured: +2 orphan files for each
+cross-process loser and for the 6 s hook below.
+**Nit 7:** `sendForCompany` called with a context without `agent/case:show` commits the send and sends the email, then answers 404 from
+`this.state()` (`service.ts:178`). Measured: one request and one email, answer 404. No seeded role has case:edit and request-work without case:show, so the route cannot reach this today.
+**Nit 8:** a signed job offer is listed on the signatory's person record (`person-documents.ts`) to any `seesAll` viewer, with no case check.
+The list shows the title, which includes the case number, and the hashes. The download link still goes through `state()`'s check.
 
 ## What held
-- Another firm's case: generate, send and list each answered 404. An offer id from another case of the same firm: 404.
-  A template from another firm: 404. A CONSULTATION template: 422 NOT_A_JOB_OFFER_TEMPLATE. An inactive template: 422.
-  No active template: 409 NO_TEMPLATE. An extra body field: 422.
-- Roles: billing and read-only got 403 on send; no token got 401.
-- A contact whose validity ended, or starts in the future: NO_SIGNATORY. A signatory with no email: SIGNER_NO_EMAIL. Nothing was sent in any of these cases.
-- docxtemplater abuse at upload: a loop (`{#job.duties}`), raw XML (`{@…}`), change-delimiter (`{=<< >>=}`), nested sections and a
-  retainer placeholder in a JOB_OFFER template were all refused with UNKNOWN_PLACEHOLDER. A new version naming `{fees.total}` was refused.
-  An inverted section works harmlessly.
-- Markup in duties (`</w:t>…<script>`) is escaped in the Word file and in the PDF. 3.6 MB of duties was generated in 0.6 s.
-  "IMM 5476" in the duties is not refused.
-- Database as xr_app: editing a sent offer is refused, and so is editing an unsent offer's values. Firm B sees 0 of firm A's rows;
-  with no firm set the count is 0. Inserting into firm A as firm B, and changing `firm_id`, are refused by row-level security.
-- `fo_retainer.kind = JOB_OFFER` is blocked by the CHECK `fo_retainer_kind_not_job_offer`. I read the constraint; the insert test was
-  stopped by other NOT NULL columns. The retainer draft routes refuse JOB_OFFER through `DraftBody`'s KIND and `templateFor`'s kind check.
-- Audit: no audit line or detail holds a printed value (wage, location, duties, signatory, injected text). The actions logged are
-  `case.job_offer_generated`, `case.job_offer_sent` and `signing.request_sent`.
-- Run: `npx tsx --tsconfig studio/api/tsconfig.json /tmp/claude-0/s/522009222187/scratchpad/atk.mts` (a scratch copy, not committed).
+- `inTx`: a hook that throws rolls back the whole send. A hook slower than Prisma's 5 s transaction limit also rolls back: no request, no document
+  row, no email, and the envelope cancelled. The losing process's guarded update finds no row, and nothing it made stays live.
+- New keys: deleting a JOB_OFFER template under any offer is refused (RESTRICT). Deleting a signature request is refused (FO-6's own no-delete,
+  and now the key). Another firm's template, or a request id that does not exist, is refused.
+- `textPdf` "/" as `\057`: the client copy's suite (AS-2c, 39/0, including the DocumentPdfPort contract) still passes. `textPdfLines`
+  decodes the escape. No other module imports this `textPdf` (client-money has its own).
+- Rollback: run in one transaction, it drops the table, then deletes the JOB_OFFER templates, and clears its own row.
+- Body shapes, roles and firm walls as in round 1. The audit lines still hold ids and codes only.
