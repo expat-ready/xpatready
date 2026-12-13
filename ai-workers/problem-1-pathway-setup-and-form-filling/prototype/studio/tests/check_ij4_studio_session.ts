@@ -67,12 +67,24 @@ async function decisions() {
   const withCase = await refusal(() => ourCtx(author.id, () => adapter.record(tx, line(author.id, "combination", { caseId: randomUUID() }))));
   ok("IJ-4 fail (audit): our staff's line naming a case (by entity or by id) is refused: configuration lines only", /configuration lines only/.test(onCase) && /configuration lines only/.test(withCase), { onCase, withCase });
   const simulated = await refusal(() => ourCtx(author.id, () => adapter.record(tx, line("user-A"))));
-  ok("IJ-4 fail (audit): in our staff's request, a simulated person's word is refused (AUD-3a)", /our staff's \(OUR_STAFF\)/.test(simulated), simulated);
+  ok("IJ-4 fail (audit): in our staff's request, a simulated person's word is refused (AUD-3a)", /our staff's \(OUR_STAFF\), so its line names them/.test(simulated), simulated);
+  // Review I1 (round 1): a configuration step's automatic line (Audit.log's "system" → system:studio, "rules" →
+  // system:rules), written inside our staff's request (an approval returned by its in-transaction re-check), is that
+  // staff member's line (AUD-3a: in a signed-in request the line names the request's own actor), never refused.
+  const written: { actor?: string; actorType?: string }[] = [];
+  const fakeTx = { auditEvent: { create: async (a: { data: { actor: string; actorType: string } }) => { written.push(a.data); return a.data; } } } as never;
+  const auto = await refusal(() => ourCtx(author.id, async () => { await adapter.record(fakeTx, line("system:studio")); await adapter.record(fakeTx, line("system:rules")); }));
+  ok("IJ-4 pass (audit, review I1): in our staff's request an automatic system:studio or system:rules configuration line is written as that staff member", auto === "written" && written.length === 2 && written.every((w) => w.actor === author.id && w.actorType === "OUR_STAFF"), { auto, written });
+  const autoCase = await refusal(() => ourCtx(author.id, () => adapter.record(fakeTx, line("system:studio", "case"))));
+  ok("IJ-4 fail (audit, review I1): an automatic line on a case is still refused in our staff's request", /configuration lines only/.test(autoCase), autoCase);
+  const outsideAuto = await refusal(() => adapter.record(fakeTx, line("system:studio")));
+  ok("IJ-4 pass (audit, review I1): outside our staff's request an automatic line keeps its system:studio word", outsideAuto === "written" && written.at(-1)?.actor === "system:studio" && written.at(-1)?.actorType === "SYSTEM", { outsideAuto, last: written.at(-1) });
 }
 
 // ------------------------------------------------------------------------------- 2. through the API
 /** Every configuration write the code declares (the Studio side: not the case side and not another guard's paths), as
- *  check_ij3_no_actor_header.ts sweeps them. The demo's actions (/api/demo) are left out: they reset or load the workspace. */
+ *  check_ij3_no_actor_header.ts sweeps them, the demo's actions (/api/demo) included (review N2): every one is refused
+ *  before its handler, so none resets or loads the workspace here. */
 function writes(): { method: string; path: string }[] {
   const files = (d: string): string[] => readdirSync(d).flatMap((f) => { const p = join(d, f); return statSync(p).isDirectory() ? files(p) : p.endsWith(".ts") ? [p] : []; });
   const out = new Map<string, { method: string; path: string }>();
@@ -88,7 +100,7 @@ function writes(): { method: string; path: string }[] {
       for (const m of l.matchAll(/@(Post|Put|Patch|Delete)\((?:"([^"]*)")?\)/g)) {
         const raw = `/${prefix}/${m[2] ?? ""}`.replace(/\/+/g, "/").replace(/\/$/, "");
         const path = raw.replace(/:[A-Za-z_]+(\([^)]*\))?\??/g, () => randomUUID()).replace(/\*/g, "x");
-        if (!STUDIO_SIDE(path) || /^\/api\/demo(\/|$)/i.test(path)) continue;
+        if (!STUDIO_SIDE(path)) continue;
         out.set(`${m[1].toUpperCase()} ${raw}`, { method: m[1].toUpperCase(), path });
       }
     }

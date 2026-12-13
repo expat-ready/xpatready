@@ -107,15 +107,20 @@ export class AuditEventAdapter implements AuditPort<Tx> {
       // An actor word with no type is refused in the insert trigger's own words (AUD-1a, BR-3: never inferred), naming it.
       const word = (entry as { actor?: unknown })?.actor;
       if (!CaseActor.safeParse(word).success) throw new AuditRefused(`audit line refused: the actor word '${String(word).replace(/'/g, "''").slice(0, 200)}' has no actor type (staff:<id>, ourstaff:<id>, person:<id>, system:<door>, seed:<row> or a simulated person's id)`);
-      const e = CaseEntry.parse(entry);
-      // AUD-3a: our staff write no case-side line. IJ-4 (P-841): our content staff signed in to the Studio write the
-      // configuration's lines under their own word (ourstaff:<id>), only in their own request, and only a configuration
-      // line: no case named (by id or entity), no firm (checked below once the firm is resolved). Their word never
-      // appears outside such a request.
+      const parsed = CaseEntry.parse(entry);
+      // AUD-3a: our staff write no case-side line. IJ-4 (P-841): in a request our staff make (today the Studio door's,
+      // features/studio-staff-door.ts), a line under their own word (ourstaff:<id>) is accepted, and only when it is not
+      // a case's: no case id, no case entity (case-feed.ts CASE_ENTITIES) and no firm (checked below once the firm is
+      // resolved). Their word never appears outside such a request.
+      // Review I1 (IJ-4 round 1): a configuration step's automatic line (Audit.log's system:studio or system:rules, an
+      // approval returned by its in-transaction re-check) written in that request names the request's own staff member,
+      // as touchFirm and touchPlatform do (firm-scope.ts): in a signed-in request a line names the request's own actor.
+      const ourRequest = ctx?.actorType === "OUR_STAFF" && !!ctx.actor?.startsWith("ourstaff:");
+      const e = ourRequest && parsed.actor.startsWith("system:") ? { ...parsed, actor: ctx!.actor! } : parsed;
       const ours = e.actor.startsWith("ourstaff:");
       if ((ctx?.actorType === "OUR_STAFF") !== ours) throw new AuditRefused(ours
         ? `audit line refused: ${e.actor} is our staff's word, written only in a request our staff make`
-        : `audit line refused: this request is our staff's (OUR_STAFF); our staff write no case-side line`);
+        : `audit line refused: this request is our staff's (OUR_STAFF), so its line names them as ourstaff:<id>, not ${e.actor}`);
       if (ours && (e.caseId || CASE_ENTITIES.has(e.entity) || e.firmId)) throw new AuditRefused(`audit line refused: our staff (${e.actor}) write configuration lines only, never a case's or a firm's`);
       if (ctx?.actor && e.actor !== ctx.actor) throw new AuditRefused(`audit line refused: the line names ${e.actor}, but this request is ${ctx.actor}'s`);
       const caseFirm = e.caseId ? await caseFirmOf(tx, e.caseId) : undefined;
