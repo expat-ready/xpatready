@@ -11,3 +11,10 @@ Round 2 (reviewer's own line; under REVIEW.md §6 an Important open after round 
 Reviewer: Changes ce93a6197916eb0f902d0285898ff481bfbdb548
 
 All three Importants (I4-I6), N3 and the breaker's round-2 breaks are fixed in 349d10439b8ef76b26848d2605a18b3a2e4bcd9b, with the re-stamp to 20261213150000.
+
+Round 3 (the Lead allowed it, diff-only ce93a61979..349d10439b), both verdict lines for the Lead to post:
+
+Breaker: Approve 144c00e17067978f9f2176dbe5a123030c5928b7
+Reviewer: Block 144c00e17067978f9f2176dbe5a123030c5928b7
+
+The Block is for I7 alone (a column missing from the person merge and export inventories, `check_fo9b_merge` 88/1). It is fixed in the next commit, which touches only the two inventory files: `check_fo9b_merge` 89/0 and `check_pf26_services_money_export` 19/0. Under §6 the Lead decides: accept the fix, or send a fresh reviewer on the whole head.

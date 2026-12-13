@@ -38,6 +38,7 @@ export const COLUMNS: Readonly<Record<string, readonly [Treatment, string]>> = {
   "fo_assessment.person_id": ["STAYS", "insert-only frozen assessment of the person it was run for (FO-15a; its trigger refuses changes); FO-15b's reads take every record merged into the asked one, down the chain"],
   "fo_assessment_fact.person_id": ["STAYS", "the merged-away record's own answers stay with it (FO-15a; one answer per person, role and key, so moving would collide with the survivor's); FO-15b decides how a read shows them"],
   "fo_signer.person_id": ["STAYS", "signing evidence names who signed"],
+  "corp_job_offer.signer_person_id": ["STAYS", "AG17-OFFER: the job offer names the signatory it printed and was sent to (write-once); never re-pointed: a merged-away signatory's unsent offer answers SIGNATORY_CHANGED, generate again"],
   "msg_outbox.subject_id": ["STAYS", "a message record names whom it was sent to"],
   "plat_complaint.subject_id": ["STAYS", "a complaint names whom it was about (kept as received)"],
   "plat_data_request.person_id": ["STAYS", "a privacy request to ExpatReady names the one person record it was made about, fixed when it is logged (SA-11-40 §6: \"The subject is fixed when the request is created\"; its trigger refuses a change); a legal record of who asked, kept as received like a complaint (PF-21b part 3). A merge and its Undo leave it; a reader follows merged_into_id"],

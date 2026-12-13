@@ -24,6 +24,7 @@ export const EXPORT_COLUMNS: Readonly<Record<string, ExportPlace>> = {
   "fo_identity_check.person_id": ["SECTION", "front-office.services", "identity-checks"],
   "fo_conflict_check.person_id": ["SECTION", "front-office.services", "conflict-checks"],
   "fo_retainer.signer_person_id": ["SECTION", "front-office.services", "retainers"],
+  "corp_job_offer.signer_person_id": ["EXCLUDED", "AG17-OFFER: names the employer's signatory on the employer's LMIA job offer, a record of the company's file, not of the person; what the person did (the request, their signer row, their signature) is exported in front-office.services signing (fo_signer.person_id)"],
   "fo_signer.person_id": ["SECTION", "front-office.services", "signing"],
   "fo_portal_activity_event.person_id": ["SECTION", "front-office.services", "portal-activity"],
   "fo_client_update.person_id": ["SECTION", "front-office.services", "client-updates"],

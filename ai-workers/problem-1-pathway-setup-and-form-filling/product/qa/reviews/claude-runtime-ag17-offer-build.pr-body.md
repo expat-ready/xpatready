@@ -81,6 +81,16 @@ Every round-1 finding was confirmed fixed by both. The new findings, from the ro
 | Break nit: a losing send leaves its stored files | Kept: files are written before the transaction, as `send` does for prospects (FO-6d); no row names them | — |
 | Break nit: a signed offer's title shows on the signatory's person record with no case check | Out of this row: the person's signed documents are FO-6d part 2's read (`person-documents.ts`); noted for the Lead | — |
 
+## Round 3 (the tech lead allowed it, diff-only ce93a61979..349d10439b; on 144c00e170)
+Breaker: Approve. Reviewer: Block, for one new Important; under §6 the tech lead decides.
+| Finding | Answer |
+|---|---|
+| Review I7: `corp_job_offer.signer_person_id` was in neither person-column inventory, so `check_fo9b_merge` failed 88/1 | Placed in both inventories. Person merge (`duplicates/merge/columns.ts`): STAYS, as `fo_retainer.signer_person_id`. Person export (`person-export/columns.ts`): EXCLUDED, because the offer is the employer's file record, and the person's own signing rows are exported in `front-office.services` signing. **For the Lead:** I first placed it as LATER, but `check_pf26` holds the named gaps at exactly two, and a third is the Lead's call, so I chose EXCLUDED with the written reason. Now `check_fo9b_merge` is 89/0 and `check_pf26_services_money_export` is 19/0 |
+| Review N4: an offer generated with no signatory keeps answering NO_SIGNATORY after a signatory is added | Not changed in this push: the refusal is right (the offer names nobody) and §6 is past its rounds; the words "Pick who signs from its contacts" are the existing message the row's Done-when names. A follow-up can add "Generate the offer again" |
+| Breaker nits: a renamed signatory, or a signatory moved between companies by a merge, still signs while the PDF shows the old name or company; no FK on `signer_person_id`; a hand-written SQL link to an unheld request; U+FEFF prints as a space | Kept, as nits: send checks the live SIGNATORY link to the file's company, not the printed words; the column is write-once and set by the service. Noted for the Lead |
+| Breaker Minor 1 (from before this diff): a plain line feed in the duties prints glued in the PDF, because `docxParagraphs` ignores `<w:br/>` | From before this diff (round 1's shared text PDF), so not fixed here; noted for the Lead as a follow-up on the stand-in converter. No route writes duties yet |
+| Reviewer and breaker (from before this diff): a vertical tab or U+0007 in the duties makes generate answer 500 | From before this diff; no route writes duties yet (CS-98b's setup will); noted for the Lead |
+
 ## Checks
 * `tests/check_ag17_offer_generate.ts` 35/0; `check_fo6d_any_document.ts` 42/0; `check_fo5_retainers.ts` 248/0 (exit 0 each).
 * Type check (`product/tools/typecheck.mjs`): no new type errors (15 known, 0 fixed), exit 0. eslint on the changed files: exit 0.
@@ -89,6 +99,7 @@ Every round-1 finding was confirmed fixed by both. The new findings, from the ro
   * `check_cs98a_corporate_schema` 33/0; `check_pf12_walls` 111/0; `check_features_registry` 27/0.
   * Each on its own isolated copy, started and stopped in one command: `check_pf28_inputs` 52/52, `check_pf28_a5_case_ids` 10/10, and `check_pf4_identity` 121/121 (its copy runs the start-up Sample seed with the new seed line; no `job_offer_starter_failed`).
   * `check_fo3c_consultation_agreement` 51/0, `check_fo3c2_consultation_agreement` 66/0, `check_fo5b_retainer_checklist` 31/0, `check_fo5d_decline_withdraw` 41/0, `check_fo5f2_template_safety` 72/0, `check_fo5p_preview` 25/0.
+  * After round 3: `check_fo9b_merge` 89/0, `check_pf26_services_money_export` 19/0 (the two inventories), eslint exit 0.
   * After round 2: `check_pf12_walls` 111/0, `check_cs98a_corporate_schema` 33/0, `check_fo6d_any_document` 42/0, `check_fo5_retainers` 248/0, `check_as2c_client_copy` 39/0, `check_features_registry` 27/0; type check no new errors (15 known); eslint, graph exit 0; `count-any` 413; `check-migration-additive` 59/0; `migration-slots.py check origin/main..HEAD` PASS.
   * After round 1 (on the new head): `check_fo6d_any_document` 42/0, `check_fo5_retainers` 248/0, `check_pf12_walls` 111/0, `check_cs98a_corporate_schema` 33/0, `check_features_registry` 27/0; for the shared text PDF's "/" escape, `check_as2c_client_copy` 39/0, `check_c65_mrz_reader` 36/36, and on isolated copies `check_csd5_preview` 23/23, `check_file_problems` 18/18, `check_c64_storage_api` 48/48. Type check: no new errors (15 known); eslint exit 0; graph exit 0; `count-any` 413, no rise.
   * `check_fo6_signing_api` 71/0, `check_fo6_4d_signed_downloads` 25/0, `check_fo6v_bind` 30/0, `check_pf24w_environment` 28/0, `check_fo2w_won_event` 19/0.
