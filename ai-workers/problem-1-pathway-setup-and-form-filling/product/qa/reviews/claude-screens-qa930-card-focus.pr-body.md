@@ -22,17 +22,17 @@ What could break: where focus lands after Connect ends without leaving for Strip
 Row's Done when, word for word: "The suite waits on the focus state, with a fail step that proves a refusal that never takes focus is caught (FAILS when the `ref` focus line is removed); 10 runs in a row and with CPU throttled 4x exit 0. If the fix touches `section.tsx`, the breaker reads it (money screen)."
 * Waits on the focus state: `focusedOnRefusal`. PASS.
 * Fail step: "FO-7s2 K fail: a refusal that never takes focus is caught by the wait (QA-930)". PASS.
-* FAILS when the `ref` focus line is removed: see Mutation. MUTATION_RESULT
-* 10 runs in a row exit 0: PLAIN_RESULT
-* With CPU throttled 4x exit 0: CPU_RESULT
+* FAILS when the `ref` focus line is removed: see Mutation. PASS (54/56, exit 1).
+* 10 runs in a row exit 0: **10 PASS, 0 FAIL** (56/56 each).
+* With CPU throttled 4x exit 0: **10 PASS, 0 FAIL** (56/56 each, `CPU_THROTTLE=4`).
 * `section.tsx` touched, so the breaker read it: **0 Blocker, 0 Major, 0 Minor** on b2884a6e65 (`screens/fo-7s-money/break-report-qa930.md`: 50 keyboard and 20 click refusals in a row, CPU 4x and 200 % zoom, focus on the words each time; one Connect at a time held; step-up Cancel/Escape back to the button; no page error)
 
-Mutation: MUTATION_LINE
+Mutation: section.tsx's refusal focus (the `useLayoutEffect` line) `refocus.to === "refused" ? refused.current : button.current` → `refocus.to === "refused" ? null : button.current` -> "FO-7s2 K pass: after the refusal, focus is on its words, never the page (review m2)" and "K fail: in 20 refused Connects by keyboard, focus never stays on the page" fail, focus on `<body>` (54/56, exit 1, fresh copy rebuilt from the mutated code at b2884a6e65); restored.
 
 ## Checks and results
 * Round 1 head 3101c5e584 (test-only): 55/55; 10 plain runs and 10 with CPU 4x all exit 0; mutation (rAF focus → null) 54/55 exit 1.
 * Fail test first: main's `section.tsx` with this branch's check, CPU 4x, fresh copy: 55/56, exit 1, twice ("#15, #20: <body>"; "#14: <body>").
-* Head b2884a6e65 on a fresh copy (qa930, :4931, live AI off): RUNS_SUMMARY
+* Head b2884a6e65 on a fresh copy (qa930, :4931, live AI off): 10 in a row exit 0 (56/56 each); then 10 with `CPU_THROTTLE=4` exit 0 (56/56 each).
 * eslint on `section.tsx` clean; `tsc --noEmit` (web) clean; `graph.mjs --check` exit 0; `count-any` 413 = 413.
 * Reviews: reviewer (Opus) round 1 on 3101c5e584 **Changes**, 1 Important (the app's own focus race: fixed in b2884a6e65 with the 20-refusal fail test), Nit 2 (any error read as "not focused": fixed, only TimeoutError), Nit 3 (failed line names nothing: fixed, `focusNow`), Pre-existing 4-5 (Check again focus read at once at `:227`, fixed 3 s sleep at `:178`, silent `.catch` at `:224`) left for a follow-up row (Question 1). `screens/fo-7s-money/review-qa930.md`. REVIEW2_RESULT
 
