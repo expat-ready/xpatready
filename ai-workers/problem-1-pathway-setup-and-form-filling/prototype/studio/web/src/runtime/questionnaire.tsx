@@ -364,10 +364,13 @@ export function putAnswer(caseId: string, q: Question, value: unknown, row?: str
   return api<SaveResult>(`/runtime/cases/${caseId}/answers/${q.subjectId}/${q.fact}`, { method: "PUT", json: { value, expectedId: seen?.id ?? null, ...(row ? { row } : {}) } });
 }
 
-/** C6.16: where the one-part-per-screen questionnaire reads and saves: the client's runtime routes (the default), or an
- *  adult's own link (/api/link/*, link/link-page.tsx), with the same screens and the same rules on the server. */
+/** C6.16: where the one-part-per-screen questionnaire reads and saves: the client's runtime routes (the default), an
+ *  adult's own link (/api/link/*, link/link-page.tsx), or CP1-PORTAL-Q: the signed-in client's portal session on the same
+ *  family-link questionnaire (/api/portal/cases/:id/*, modules/portal/questions-page.tsx), with the same screens and the
+ *  same rules on the server. The portal draws the family link's screens; its people's link lines ("Send to …") and the
+ *  hand-off stay on the family link (no email, no link from the portal: Lead 18 on #6716). */
 export type QuestionnaireIo = {
-  mode: "client" | "link";
+  mode: "client" | "link" | "portal";
   /** The query key prefix to refresh after a save, and the key of the view a part reads back after saving. */
   /** freshKey: the exact query of the view this person sees (QA-445: never another person's cached view). */
   viewKey: (caseId: string) => unknown[]; freshKey: (caseId: string, actor: string) => unknown[];
@@ -375,12 +378,15 @@ export type QuestionnaireIo = {
   addRow: (caseId: string, subjectId: string, group: string) => Promise<unknown>;
   removeRow: (caseId: string, subjectId: string, row: string) => Promise<unknown>;
   noneApply: (caseId: string, subjectId: string, group: string, body: { noneApply: boolean; expectedId: string | null }) => Promise<unknown>;
+  /** "This is right" on an answer the case officer recorded for the client (absent on an own link, which has ConfirmMine). */
+  reconfirm?: (caseId: string, answerId: string, value: unknown) => Promise<{ message: string }>;
 };
 const RUNTIME_IO: QuestionnaireIo = {
   mode: "client", viewKey: (id) => ["runtime", "view", id], freshKey: (id, actor) => ["runtime", "view", id, "sqr", actor], put: putAnswer,
   addRow: (id, subject, group) => api(`/runtime/cases/${id}/groups/${subject}/rows`, { method: "POST", json: { group } }),
   removeRow: (id, subject, row) => api(`/runtime/cases/${id}/groups/${subject}/rows/${row}`, { method: "DELETE" }),
   noneApply: (id, subject, group, body) => api(`/runtime/cases/${id}/groups/${subject}/${group}/none-apply`, { method: "PUT", json: body }),
+  reconfirm: (id, answer, value) => api<{ message: string }>(`/runtime/cases/${id}/answers/${answer}/reconfirm`, { method: "POST", json: { value } }),
 };
 export const QuestionnaireIoContext = React.createContext<QuestionnaireIo>(RUNTIME_IO);
 export const refusal = (e: unknown) => (e instanceof ApiError ? (e.status === 409 ? `${e.message}` : e.problem.errors?.[0]?.message ?? e.message) : (e as Error).message);
@@ -506,7 +512,9 @@ function SqrOverview({ view, open }: { view: View; open: (i: number) => void }) 
   const parts = view.sections, done = parts.filter((s) => partState(s, passed, view.checks).done).length;
   const next = parts.findIndex((s) => !partState(s, passed, view.checks).done);
   // C6.16: a person kept private from the client has no parts here, only their progress; Send to … sits under each adult.
-  const privacy = usePeoplePrivacy(link ? null : view.case.id);
+  // CP1-PORTAL-Q: the portal reads no link lines (its people's links are sent from the family link only); a private adult is
+  // still their progress only (view.private_people, from the server).
+  const privacy = usePeoplePrivacy(io.mode === "client" ? view.case.id : null);
   const priv = view.private_people ?? [];
   const at = (id: string) => { const [own, relative] = id.split("/"); return view.case.people.findIndex((p) => p.subject_id === own) + (relative ? 0.5 : 0); }; // B128: a relative after their person
   const people = [...new Map<string, string>([...parts.map((s) => [s.subjectId, s.about_label] as const), ...priv.map((p) => [p.subject_id, p.label] as const)]).entries()].sort((a, b) => at(a[0]) - at(b[0]));
@@ -524,7 +532,7 @@ function SqrOverview({ view, open }: { view: View; open: (i: number) => void }) 
         {next >= 0 ? <Button className="mt-4 h-11 w-full text-base" onClick={() => open(next)}>{done ? "Continue where you left off" : "Start"} <ChevronRight /></Button> : <Notice tone="ok" className="mt-4" title="Every part is answered">Your officer reviews your answers and may ask you about some of them.
           {/* BK-4c (BR-2, BR-4): back to whoever handed over (?from=, a firm person), on the case page; never on a person's own link. */}
           {/* Review m3: only to the person who handed it over in this tab (a hand-typed ?from= of anyone else shows nothing). */}
-          {!link && from && isFirmStaff(from) && handedFrom(view.case.id) === from ? <HandOff className="mt-2" to={from} go={`/cases/${view.case.id}`} label={`Hand back to ${handName(from)} (simulated)`} next={<>{handName(from)} picks up from here.</>} data="back" /> : null}</Notice>}
+          {io.mode === "client" && from && isFirmStaff(from) && handedFrom(view.case.id) === from ? <HandOff className="mt-2" to={from} go={`/cases/${view.case.id}`} label={`Hand back to ${handName(from)} (simulated)`} next={<>{handName(from)} picks up from here.</>} data="back" /> : null}</Notice>}
       </div>
       {people.map(([id, label]) => (
         <section key={id} aria-labelledby={`p-${id}`}>
@@ -722,14 +730,14 @@ function SqrPart({ view, index, go, order }: { view: View; index: number; go: (i
 
 /** C6.18 (P-244): re-confirm one background answer the case officer recorded (the version shown), as the client. */
 function useReconfirm(caseId: string) {
-  const qc = useQueryClient(), toast = useToast();
+  const qc = useQueryClient(), toast = useToast(), io = React.useContext(QuestionnaireIoContext);
   const [busy, setBusy] = React.useState<string | null>(null);
   async function reconfirm(a: Answer) {
     setBusy(a.id);
     // Break M1 on #1246: the value the client sees goes with it; a changed answer is refused (it is saved instead).
-    try { const r = await api<{ message: string }>(`/runtime/cases/${caseId}/answers/${a.id}/reconfirm`, { method: "POST", json: { value: a.value } }); toast.push({ tone: "ok", text: r.message }); }
+    try { const r = await (io.reconfirm ?? RUNTIME_IO.reconfirm!)(caseId, a.id, a.value); toast.push({ tone: "ok", text: r.message }); }
     catch (e) { toast.push({ tone: "danger", text: refusal(e) }); }
-    await qc.invalidateQueries({ queryKey: ["runtime", "view", caseId] });
+    await qc.invalidateQueries({ queryKey: io.viewKey(caseId) });
     setBusy(null);
   }
   return { busy, reconfirm };
