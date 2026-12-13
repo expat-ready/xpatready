@@ -9,6 +9,7 @@
 const path = require("node:path"); const fs = require("node:fs");
 const { chromium } = require("../node_modules/playwright");
 const AxeBuilder = require("../node_modules/@axe-core/playwright").default;
+const { openCaseDetails } = require("./lib/case-details.cjs"); // PL-22-K5: the header's IDs and links are in Details
 const PORT = Number(process.argv[2] ?? 4442);
 const BASE = `http://localhost:${PORT}`;
 const ROOT = path.resolve(__dirname, "..", "..", "..");
@@ -94,9 +95,9 @@ const step = (name, ok, detail) => { ok ? pass++ : fail++; console.log(`${ok ? "
     await dlg.getByRole("button", { name: "Open case" }).click();
     await p.waitForURL((u) => /^\/cases\/[0-9a-f-]{36}$/.test(u.pathname), { timeout: 30000 }).catch(() => {});
     const caseId = new URL(p.url()).pathname.split("/")[2];
-    await p.locator("[data-case-release]").waitFor({ timeout: 30000 }).catch(() => {});
+    await openCaseDetails(p, 30000); await p.locator("[data-case-release]").waitFor({ timeout: 30000 }).catch(() => {});
     const made = (await api(`/runtime/cases/${caseId}/questionnaire?mode=agent`, { actor: "user-O" })).body?.case;
-    step(`${W}: opening the case lands on it (${reference})`, made?.reference === reference && (await p.locator("h1").first().textContent())?.includes(reference), { url: p.url(), made: made?.reference });
+    step(`${W}: opening the case lands on it (${reference})`, made?.reference === reference && (await p.locator("[data-case-own-reference]").first().textContent())?.includes(reference), { url: p.url(), made: made?.reference });
     step(`${W}: the case is on the combination chosen`, made?.combination_id === released.combination_id, made?.combination_id);
     // (b) The case's release pill opens its combination in the Studio.
     const pill = p.locator("[data-case-release]");

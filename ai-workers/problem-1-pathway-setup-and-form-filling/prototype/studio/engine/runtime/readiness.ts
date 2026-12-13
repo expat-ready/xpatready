@@ -33,6 +33,7 @@
 // anything else is refused, never ignored (review M1). Legal points: Unconfirmed: no counsel.
 import type { Channel, Signature } from "../../contracts/forms.ts";
 import type { Readiness } from "../../contracts/runtime.ts";
+import { REPRESENTATIVE_LEFT } from "./team.ts";
 export type { Channel, Signature };
 
 /** Who owes a block or warning: the left list groups by these (You · Client · Employer · IRCC; r5c "One left list"). */
@@ -114,6 +115,9 @@ export type FilingInput = {
   reviewWithdrawn?: string | null;
   /** C8.3 QA-345: the review counts no more because the validated copy filed is not the file its approval stamped. */
   reviewFileUnstamped?: boolean;
+  /** AG1-LICENCE (AG-1-51): the representative of record has left the firm: the review line says so, whatever review
+   *  was recorded, until a new representative is chosen. */
+  representativeLeft?: boolean;
   /** C9.5 (BR-8): a newer release of the combination touches this filing: what it touches, and its key (one per release). */
   releaseUpdate?: { words: string; key: string } | null;
   passes?: Pass[];
@@ -244,7 +248,10 @@ export function filingReadiness(x: FilingInput): FilingReadiness {
     else if (fee.superseded) warn({ code: "edition_superseded", ...at, owes: "staff", words: `Fee "${fee.line}" has a newer amount${until ? `; it is accepted until ${until}` : ""}. Adopt update.` });
   }
   const before = x.reviewed ? null : dayOf(x.reviewedBefore, "the earlier review");
-  if (!x.reviewed) critical({ code: "representative_review", part: `${before ?? "none"}|${x.factsKey ?? ""}`, owes: "representative", words: x.reviewWithdrawn && before
+  // AG1-LICENCE (AG-1-51): the representative of record left the firm: a CRITICAL line on the review's own code (its pass
+  // table's codes stay as they are: no migration) with its own key, so a pass of "not reviewed" never covers it.
+  if (x.representativeLeft) critical({ code: "representative_review", part: `left|${x.factsKey ?? ""}`, owes: "staff", words: REPRESENTATIVE_LEFT });
+  else if (!x.reviewed) critical({ code: "representative_review", part: `${before ?? "none"}|${x.factsKey ?? ""}`, owes: "representative", words: x.reviewWithdrawn && before
     ? `${x.reviewWithdrawn}; this filing was reviewed on ${before}, before the move. The representative of record reviews it again.` : x.reviewFileUnstamped && before
     ? `A validated copy was read back after this filing was reviewed on ${before}, and the review did not stamp it. The representative of record re-approves it (one click on the review).` : before
     ? `The filing changed after it was reviewed on ${before} (or the representative of record changed). The representative of record reviews it again.`

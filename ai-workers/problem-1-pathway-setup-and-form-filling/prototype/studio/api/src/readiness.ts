@@ -10,8 +10,8 @@
 import { Body, Controller, Headers, HttpCode, HttpException, HttpStatus, Inject, Injectable, Param, Patch, Post } from "@nestjs/common";
 import { BLOCK_CODES, cannotPass, CODE_WORDS, dayOf, isCritical, passKeys, passProblem, WARN_CODES, type WarnCode } from "../../engine/runtime/readiness.ts";
 import { selfReviewOf } from "../../engine/runtime/review.ts"; // BK-18 (review 4 M2): one self-review rule, one set of words
-import type { ReadinessView } from "./readiness-inputs.ts";
-import { userIn } from "../../engine/runtime/team.ts";
+import { representativeHasLeft, type ReadinessView } from "./readiness-inputs.ts";
+import { REPRESENTATIVE_LEFT, userIn } from "../../engine/runtime/team.ts";
 import { actorOf, Audit, Db, fail, Workspace, type Actor } from "./core.ts";
 import { newestPin } from "./stage-scope.ts"; // C6.17
 import { firmOfActor } from "./firms.ts";
@@ -63,6 +63,9 @@ export class FilingReadinessRoutes {
     // The case team, for the representative of record (who may review it); who prepared it is read below, from the work.
     const everyone = await this.db.caseTeamMember.findMany({ where: { caseId: c.id } });
     const rep = everyone.find((m) => m.role === "LEAD_REPRESENTATIVE" && !m.endedAt)?.userId ?? null;
+    // AG1-LICENCE (AG-1-51): a departed person's licence is never put on a review: refused for anyone until a new
+    // representative of record is chosen (checked before who asks, so the case officer reads why too).
+    if (rep && await representativeHasLeft(this.db, c.id)) fail(REPRESENTATIVE_LEFT, HttpStatus.CONFLICT);
     if (!rep || rep !== actor.id) fail("Only the representative of record reviews this filing (P-155). A case officer prepares it; the representative reviews it.", HttpStatus.FORBIDDEN);
     const b = parsed(FilingReviewBody, body); // CS-V1 part 2: strict; the checks below keep their words
     // C9.5 (break m10): a review sent from a screen read before the case moved to another release is refused (the screen

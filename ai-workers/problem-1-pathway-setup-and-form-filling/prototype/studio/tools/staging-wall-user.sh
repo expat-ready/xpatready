@@ -12,7 +12,8 @@
 #      xr-staging-wall-owner and runs tools/first-owner.ts --accept-in-task in it (--expect-pool: the stack's staff
 #      pool; --dry-run when WALL_DRY_RUN is 1): the app's own first-Owner invitation, accepted in that task, no email;
 #      The task's exit says: 0 made (dry: would make), 2 refused, 3 no such firm
-#      (stop and ask the tech lead, Lead 6 (e)), 4 already on the firm's staff. The copy stays registered (review I2: AWS
+#      (stop and ask the tech lead, Lead 6 (e)), 4 already on the firm's staff, 5 (dry run only) the Sample firm
+#      sample-demo is not here yet and a real run adds it first through seedDemoFirm (STAGING-DEMO-FIRM). The copy stays registered (review I2: AWS
 #      lets only a grant on every task definition deregister one, which would reach production's; the copy runs only
 #      through the staging role's WallOwnerRun, in staging's cluster);
 #   3. (not dry) a new password through Cognito's AdminSetUserPassword (Permanent) on the stack's staff pool;
@@ -24,8 +25,9 @@
 #      through our own me/terms routes (the 428 gate would otherwise answer check 8's probes) and Home's read; a
 #      failure there leaves the wall saved (its key kept), and a rerun reports what is left (step 1).
 # Settings (environment): STAGING_URL (required), SMOKE_INSECURE=1 (no-domain staging's self-signed certificate),
-# WALL_DRY_RUN (1, the default, or 0), WALL_FIRM (default sample-solo), WALL_EMAIL (default
-# wall-owner@sample-solo.example.com: a Sample address; Cognito's own email is suppressed, so no mail goes to it),
+# WALL_DRY_RUN (1, the default, or 0), WALL_FIRM (default sample-demo: the seed's Demo firm (Sample), Internal (Sample)
+# plan, 20 seats, no staff; Lead 11, 12 Dec: sample-solo's one Solo seat is taken), WALL_EMAIL (default
+# wall-owner@sample-demo.example.com: a Sample address; Cognito's own email is suppressed, so no mail goes to it),
 # WALL_POLL_SECONDS (default 10). Prints no password, key, code, token or value of the secret (generated values are
 # masked in GitHub's log first). Exit 0 done or nothing to do, 1 a failure, 3 the firm is not on staging (ask).
 # bash 3.2 compatible. Needs aws, curl, jq, openssl. Never calls a model; US$0.
@@ -33,7 +35,7 @@ set -uo pipefail
 BASE="${STAGING_URL:-}"; BASE="${BASE%/}"
 [ -n "$BASE" ] || { echo "STAGING_URL is required" >&2; exit 2; }
 DRY="${WALL_DRY_RUN:-1}"; case "$DRY" in 0|1) ;; *) echo "WALL_DRY_RUN must be 1 or 0" >&2; exit 2;; esac
-FIRM="${WALL_FIRM:-sample-solo}"; EMAIL="${WALL_EMAIL:-wall-owner@sample-solo.example.com}"; POLL="${WALL_POLL_SECONDS:-10}"
+FIRM="${WALL_FIRM:-sample-demo}"; EMAIL="${WALL_EMAIL:-wall-owner@sample-demo.example.com}"; POLL="${WALL_POLL_SECONDS:-10}"
 printf '%s' "$FIRM" | grep -qE '^[a-z0-9-]{1,40}$' || { echo "WALL_FIRM must be a firm key (a-z, 0-9, -)" >&2; exit 2; }
 printf '%s' "$EMAIL" | grep -qE '^[A-Za-z0-9._+-]{1,64}@[A-Za-z0-9.-]{1,120}$' || { echo "WALL_EMAIL must be a plain email address" >&2; exit 2; }
 STACK="xr-staging"; FAMILY="xr-staging-wall-owner"   # deploy/cdk/lib/deploy-access.ts WALL_OWNER_FAMILY (the run grant)
@@ -224,6 +226,8 @@ case "$code" in
      pass "$FIRM's first Owner was invited and accepted in the task (no email)";;
   4) [ "$DRY" = 1 ] && { pass "DRY RUN: $FIRM is on staging and the wall user is already on its staff (made earlier). A real run would set its password, set up its authenticator and write the \"wall\" field. No app data and no secret were written."; exit 0; }
      info "the wall user is already on $FIRM's staff (made earlier): going on with its password and authenticator";;
+  5) [ "$DRY" = 1 ] && { pass "DRY RUN: $FIRM is not on staging yet; a real run (dry_run false) first adds it through seedDemoFirm (the Sample firm, internal plan, no staff), then invites and accepts its first Owner in the task (no email), sets its password, sets up its authenticator, accepts its pending terms, proves a fresh sign-in and writes the \"wall\" field. No app data and no secret were written (only the task definition copy and its one task)."; exit 0; }
+     die "the first-Owner task answered exit 5 (dry run only) on a real run ($logs). The secret's value is unchanged";;
   3) die "$FIRM is not on staging, so no wall user can be made: stop and ask the tech lead (Lead 6 on #6466, (e)). No app data was written, and the secret's value is unchanged." 3;;
   2) die "the first-Owner task refused (exit 2; its words: $logs). No app data was written, and the secret's value is unchanged$( [ "$DRY" = 1 ] && printf ' (dry run)')";;
   *) die "the first-Owner task failed (exit ${code:-none}; $logs)";;

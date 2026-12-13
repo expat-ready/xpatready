@@ -254,6 +254,14 @@ export const EVERYONE_SEES_ALL = registerSetting({
  *  default: changing it is a code change until ExpatReady staff get a platform settings route (PF-17's console; its key
  *  system/settings:manage is held by no firm role, so no firm route can set it). Break F2. */
 export const ACCOUNT_MAIL_FROM = registerSetting({ key: "platform.account_mail_from", ownerModule: "platform", changePermission: "system/settings:manage", description: "The From and Reply-To address of platform account emails (sign-up's verification), sent as ExpatReady. A platform value: messages read this default, never a firm's value. Sample no-reply@expatready.com.", schema: z.email(), default: PLATFORM_ACCOUNT_FROM_SAMPLE });
+/** AG1-LICENCE (AG-1-68, AG-7-104): the person a new case takes as lead representative when no one is named (and no signed
+ *  retainer names one). None by default; only a licensed active person may be set (AG-1-58, checked by its route,
+ *  features/default-lead-representative.ts); a person set here who later stops being licensed is passed over, never used. */
+export const DEFAULT_LEAD_REPRESENTATIVE = registerSetting({
+  key: "case_team.default_lead_representative", ownerModule: "cases", changePermission: "agent/settings:edit",
+  description: "Default lead representative for new cases: the staff id of a licensed active person, or none (the default).",
+  schema: z.uuid().nullable(), default: null as string | null,
+});
 export const REQUIRE_TWO_STEP = registerSetting({
   key: "platform.require_two_step", ownerModule: "platform", changePermission: "agent/security-policy:manage",
   description: "Require two-step sign-in for all staff (AG-1-40, AG-16-24): fixed on, not offered as a choice (question 3, decided by Lead B under P-566 (3), confirmed by the founder P-567; contracts §7 §1.2). Enforced at every request by the platform guard (PF-4).",

@@ -49,6 +49,32 @@ export const Reject = SeenVersion.extend({
       // Copilot on #6420 (breaker R2-3): marks stacked on one letter draw over the page; written words carry at most 4.
       .refine((x) => !/\p{M}{5,}/u.test(x), "Write the reason in plain words: some letters carry too many accent marks to be read.")),
 });
+/** AG9-REQUEST (R1.63; AG-9-6, AG-9-8, AG-9-9, AG-9-63): a request carries a due date, a calendar date (YYYY-MM-DD),
+ *  today or later; left out, the firm's default applies: REQUEST_DUE_DAYS after today (Sample 14 days; the firm-level
+ *  setting is not built yet, so every firm reads this default). The fixed missing-document chase (AG11-DOCCHASE) reads it
+ *  from the `document.requested` event. */
+export const REQUEST_DUE_DAYS = 14;
+const DUE_WORDS = "Give the due date as a calendar date, like 2027-01-31, or leave it out for the firm's default.";
+export const DueOn = z.string({ message: DUE_WORDS }).trim().regex(/^\d{4}-\d{2}-\d{2}$/, DUE_WORDS)
+  .refine((x) => { const d = new Date(`${x}T00:00:00Z`); return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === x; }, DUE_WORDS)   // utc-day: a round trip of a calendar date (no instant) to prove it is a real day
+  // Break minor: a date years away is a typing slip, not a request (Sample bound: within two years).
+  .refine((x) => { const far = new Date(); far.setUTCFullYear(far.getUTCFullYear() + 2); return x <= far.toISOString().slice(0, 10); }, "Choose a due date within two years from today.");   // utc-day: a far bound only, where a day either way does not matter; the firm's today is checked on the server (dueOf)
+export const RequestLine = SeenVersion.extend({ due_on: z.preprocess((v) => (v === "" || v === null ? undefined : v), DueOn.optional()) });
+/** The lines "Request all missing" asks for: nothing received for them yet (Received, Being checked and Approved have a
+ *  file; Not applicable and Waived are not needed). A line already Requested is asked again with the new due date. */
+export const MISSING_STATES: readonly LineState[] = ["not_requested", "requested", "rejected"];
+/** Request all missing: for one person (subject_id) or, left out, everyone on the case. */
+export const RequestAll = z.object({ subject_id: z.preprocess((v) => (v === "" || v === null ? undefined : v), z.string().uuid("Choose a person on this case.").optional()),
+  due_on: z.preprocess((v) => (v === "" || v === null ? undefined : v), DueOn.optional()) });
+/** AG-9-63: an "Other" document the case officer names for one person; it is requested at once. */
+export const MAX_OTHER_NAME = 120;
+const OTHER_WORDS = "Name the document the person should send, in words.";
+export const AddOther = z.object({ subject_id: z.string({ message: "Choose a person on this case." }).uuid("Choose a person on this case."),
+  // Break minors: control characters (NUL included) are removed; marks stacked on one letter are refused, as in a reason.
+  name: z.string({ message: OTHER_WORDS }).transform((x) => x.replace(INVISIBLE, "").replace(/\p{Cc}/gu, " ").replace(/\s+/g, " ").trim())
+    .pipe(z.string().max(MAX_OTHER_NAME, `A document name is at most ${MAX_OTHER_NAME} characters.`).refine((x) => /[\p{L}\p{N}]/u.test(x), OTHER_WORDS)
+      .refine((x) => !/\p{M}{5,}/u.test(x), "Write the document name in plain words: some letters carry too many accent marks to be read.")),
+  due_on: z.preprocess((v) => (v === "" || v === null ? undefined : v), DueOn.optional()) });
 /** M3-S3, M3-S4 (P-171 (6), P-172): a document line's waiver setting in the release: "waivable" (the case officer may
  *  waive it on a case, with a reason), "never" (never waived nor marked not applicable: it blocks Ready to file until
  *  it is received), or null (neither: a missing one is a warning, passed with a reason). */

@@ -23,6 +23,10 @@ export const CASE_EVENT = {
   /** A case was opened (P-560; contract v0.1 §4). FO-8 writes it on the "Open a case?" offer path, in the opening's own
    *  transaction; a direct opening does not write it yet. module_event.subject_id is the case id. */
   CASE_OPENED: "case.opened",
+  /** Staff asked a person on a case for a document, with a due date (AG9-REQUEST; AG-9-6, AG-9-9). One per line asked,
+   *  written in the request's transaction; module_event.subject_id is the checklist line id. AG11-DOCCHASE's fixed
+   *  missing-document chase reads it (P-960 (2)). Ids and the date only. */
+  DOCUMENT_REQUESTED: "document.requested",
 } as const;
 
 const Uuid = z.string().uuid();
@@ -62,3 +66,10 @@ export const CaseOpenedPayload = z.strictObject({
   firm_id: Uuid, prospect_id: Uuid.nullable(), client_id: Uuid, case_id: Uuid, case_number: z.string().min(1), client_type: z.enum(["INDIVIDUAL", "CORPORATE"]).nullable(),
 });
 export type CaseOpenedPayload = z.infer<typeof CaseOpenedPayload>;
+
+/** `document.requested` (AG9-REQUEST): the case, the checklist line, the person and the due date (YYYY-MM-DD); ids and
+ *  the date only (never a document's name: an "Other" line's name is the officer's words; a consumer reads the line). */
+export const DocumentRequestedPayload = z.strictObject({
+  caseId: Uuid, lineId: Uuid, subjectId: Uuid, dueOn: z.string().regex(/^\d{4}-\d{2}-\d{2}$/), requestedAt: z.iso.datetime({ offset: true }),
+});
+export type DocumentRequestedPayload = z.infer<typeof DocumentRequestedPayload>;

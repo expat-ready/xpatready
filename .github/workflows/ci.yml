@@ -387,6 +387,7 @@ jobs:
           bash "$P/tools/check-select-graph.sh"   # E3: the coverage graph narrows a covered app file, never anything it cannot speak for
           bash "$P/tools/test-spd-2.sh"   # SPD-2 (P-802): per-area migration slots, the re-stamp check, suites by module
           bash "$P/tools/check-stamp-recheck.sh"   # PIPE-247d: a migration main overtook re-runs the PR's pr-rules before it queues
+          python3 -I "$P/tools/queue-only-merge.py" --self-test   # QUEUE-ONLY-MERGE: only a manual product merge on main is flagged
           bash "$P/tools/check-workflow-security.sh"   # A9 (LR-059, LR-057): actions SHA-pinned; Mac runners only in demo-update
           bash "$P/tools/check-deploy-trigger.sh"   # L-PIPE10: staging deploys on a push to main with an app change; production by hand only
           bash "$P/tools/check-new-machine.sh"   # B168: the any-Mac setup script's own logic
@@ -396,6 +397,7 @@ jobs:
           bash "$P/tools/check-quality-gates.sh"   # L-PIPE9 P7: job gates is blocking, eslint-report.py, the route-sweep baseline
           bash "$P/tools/check-risk-suites.sh"   # L-PIPE9 P10: run-suites.sh --changed adds each risk class's suites (risk-suites.tsv)
           bash "$P/tools/check-main-smoke.sh"   # PIPE-MAIN-SMOKE: a red pr-suites push run on main is an ACT line (Enforcer C09 red)
+          bash "$P/tools/check-after-read-owed.sh"   # ENF-C13-AUTHOR: C13 counts a LEAD_LOGINS author's read; empty keeps the author rule; queue-blocked.py reads the organization variable
           node "$P/tools/ci-and-lists.mjs"
           node "$P/tools/ci-and-lists.mjs" --self-test
           node "$P/tools/suite-exit.mjs" --self-test   # B160: a suite whose last step is a bare summary() can never fail
