@@ -22,10 +22,12 @@ In the client's questionnaire each person's list now starts with their Personal 
 9. **Review round 2 (35d9b8e3ba, Block: R2-I1)**: the shared rank put a subject not on the people list (the Agent view's "The representative") last, where the screens' `findIndex` had put it first; the Agent view's tabs and QA-417's "to confirm" tabs moved. Fixed: `personRank(people, caseFirst, unknownAt)`; the screens pass -1, the engine keeps `people.length`. Pure lines added (21/21); on a fresh copy the Agent view's tabs read "The representative [active] | The application | Sample Applicant A | Sample Spouse A | Sample Child T", as on main.
    * Pre-existing, not changed here: P1 `/api/demo/status` 403 on a client load; P2 each person's sex-identifier questions are asked before the application's "Is this a request…" (same class as QA-439, needs its own row); P3 as below.
 
+10. **Full check, part 4 (65dc08690a): `check_bk16_family_forms_api.ts` 21/30.** That check compares the four other combinations' releases with a capture of main's (`tests/fixtures/bk16/other-combinations-main.json`). Change 5 moves "full name" into Personal details in the shared library on purpose, so each release differs by exactly that one placement (the CI log: placementsGone `statutory_declaration_of_common_law_union | person.full_name`, placementsAdded `personal_details | person.full_name`; sections and forms unchanged). Fix: the fixture is re-captured on a fresh copy of this branch, as PL-16c did on 12 Dec (d34cd6d883): the four placements lists, `release_fingerprint` and `snapshot_sha256`; `status_may_differ`, sections and forms unchanged; a `recaptured_qa439` note says why. Before 21/30 (as in CI), after 30/30, on the same fresh copy.
+
 ## Done when; stop after 3 tries
 The row's own Done-when, word for word: "The check's match accepts the split part names (a test-only first commit, which leaves the real failures red: about 7 of 16), then the fix turns `check_qa439_deciders_first.cjs` 16/16 on a fresh isolated copy twice, at 1024 and 375; gate-b C6.2 and C4.9 packs stay green; `check_qa427_client_card.cjs` 12/12."
 
-The full check has 18 lines: the row's 16 came from a run that stopped at check 4's old question words. Tries used: 2 on the row's check (the first fix left the Study permit child at 17/18); 1 on the parts-keep-their-order regression; 1 on review round 1; 1 on review round 2.
+The full check has 18 lines: the row's 16 came from a run that stopped at check 4's old question words. Tries used: 2 on the row's check (the first fix left the Study permit child at 17/18); 1 on the parts-keep-their-order regression; 1 on review round 1; 1 on review round 2; 1 on the full check's BK-16 fixture.
 
 | Done-when line | Test | Result |
 |---|---|---|
