@@ -33,7 +33,7 @@ import { compareRounds } from "../../engine/agreement.ts";
 import { mentionsOf, officialUrl, pageLinks, pageText, parseFormPage, parseFormsIndex, textFingerprint } from "../../engine/canada.ts";
 import { FinderBody, FinderLaunchBody, normaliseCode, type FinderMode } from "../../contracts/form-library.ts";
 import { canadaSource, CanadaError, type CanadaSource } from "./canada.ts";
-import { Audit, Db, need, PROTOTYPE, PY, ROOT, starterOf, STUDIO, VAR, Workspace, type Actor } from "./core.ts";
+import { apartFromRequest, Audit, Db, need, PROTOTYPE, PY, ROOT, starterOf, STUDIO, VAR, Workspace, type Actor } from "./core.ts";
 import { aboutUsd, lastFinishedUsd } from "./finder-cost.ts";
 import { aiLive, overrideOf, Sources, type LaunchOverride } from "./sources.ts";
 import { checkOverride, costPlanNow, endedOverrides, spendOverride } from "./cost-gate.ts";
@@ -288,7 +288,7 @@ export class Finder implements OnModuleInit {
       throw e;
     }
     await this.audit.log(workspaceId, actor.id, "started", "form finder", combinationId, `${actor.name} started the form finder for "${plan.combination.label}" (${b.mode === "live" ? `live AI, at most US$${plan.totals.worst_usd.toFixed(2)}` : b.mode === "replay" ? "saved AI answers, US$0" : "rules only, US$0"})${override ? `; continued past ${override.limits.join(", ")} (override ${override.id})` : ""}`, override ? { override_id: override.id, run_key: override.run_key } : undefined, combinationId);
-    void this.execute(batchId).catch(async (e) => {
+    void apartFromRequest(() => this.execute(batchId)).catch(async (e) => {
       await this.db.aiBatch.updateMany({ where: { id: batchId, status: { in: ["QUEUED", "RUNNING"] } }, data: { status: "FAILED", finishedAt: new Date(), message: `The form finder stopped: ${(e as Error).message.slice(0, 300)}` } });
     });
     return this.view(batchId);
@@ -337,6 +337,7 @@ export class Finder implements OnModuleInit {
     // The combination itself (its key): what a saved answer belongs to (Lead decision 28 Oct).
     const combinationKey = (await this.db.combination.findUnique({ where: { id: combinationId }, select: { combinationKey: true } }))?.combinationKey ?? combinationId;
     const actor = await starterOf(this.db, b.startedBy);   // IJ-4 (breaker M1): our staff too, never user-A in their place
+    need(actor, "author");   // IJ-4 (review nit 6): a starter who lost the author duty since the launch stops here
     const result: FinderResult = { pages: [], printed: [], attach: [], missing: [], decide: [], not_for: [], dropped: [] };
     const wanted = async () => !(await this.db.aiBatch.findUnique({ where: { id: batchId } }))?.cancelRequested;
 

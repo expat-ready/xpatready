@@ -20,7 +20,7 @@ import { execFileSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
-import { CASE_SIDE, STUDIO_SIDE, studioSessionRequest } from "../api/src/core.ts";
+import { apartFromRequest, CASE_SIDE, STUDIO_SIDE, studioSessionRequest } from "../api/src/core.ts";
 import { contentActorOf } from "../api/src/features/studio-staff-door.ts";
 import { AuditEventAdapter, AuditRefused } from "../api/src/platform/audit/audit-event.ts";
 import { requestScope } from "../api/src/platform/observability/log.ts";
@@ -86,6 +86,22 @@ async function decisions() {
   ok("IJ-4 fail (audit, breaker M1): outside a request an ourstaff line on a case is still refused", /configuration lines only/.test(deferredCase), deferredCase);
   const outsideAuto = await refusal(() => adapter.record(fakeTx, line("system:studio")));
   ok("IJ-4 pass (audit, review I1): outside our staff's request an automatic line keeps its system:studio word", outsideAuto === "written" && written.at(-1)?.actor === "system:studio" && written.at(-1)?.actorType === "SYSTEM", { outsideAuto, last: written.at(-1) });
+  // Review finding 5: two content staff draft at once. The queue starts Y's step from the end of X's step (pump in
+  // .finally), so without apartFromRequest Y's step runs in X's request and Y's own lines are refused.
+  const twoStarters = async (apart: boolean) => {
+    let out = "not run";
+    await ourCtx(author.id, async () => {
+      const next = () => adapter.record(fakeTx, line(reviewer.id)).then(() => "written", (e) => String((e as Error).message));
+      await Promise.resolve().finally(async () => { out = await (apart ? apartFromRequest(next) : next()); });
+    });
+    return out;
+  };
+  ok("IJ-4 fail (review finding 5, control): a step started inside X's request cannot write Y's line", /our staff|OUR_STAFF|ourstaff/.test(await twoStarters(false)));
+  const yLine = await twoStarters(true);
+  ok("IJ-4 pass (review finding 5): a queued step started apart from X's request writes its own starter Y's line", yLine === "written" && written.at(-1)?.actor === reviewer.id, yLine);
+  const src = (f: string) => readFileSync(join(STUDIO, "api", "src", f), "utf8");
+  ok("IJ-4 pass (review finding 5): the AI queue and the form finder start each step apart from the request", /apartFromRequest\(\(\) => this\.step\(id\)\)/.test(src("ai.ts")) && /apartFromRequest\(\(\) => this\.execute\(batchId\)\)/.test(src("finder.ts")));
+
 }
 
 // ------------------------------------------------------------------------------- 2. through the API

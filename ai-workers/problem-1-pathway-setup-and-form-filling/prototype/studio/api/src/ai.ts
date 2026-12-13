@@ -19,7 +19,7 @@ import { join } from "node:path";
 import type { Prisma } from "@prisma/client";
 import { costUsd } from "../../../p2/ledger.ts";
 import { EXPERIMENT_CAP_USD, LEDGER_DIR, MAX_ATTEMPTS, MAX_PAID_ATTEMPTS_PER_FORM, OVERRIDE_CEILING_USD, RUN_CAP_USD } from "../../../p2/policy.ts";
-import { ACTORS, Audit, Db, fail, need, PROTOTYPE, starterOf, Workspace, type Actor } from "./core.ts";
+import { ACTORS, apartFromRequest, Audit, Db, fail, need, PROTOTYPE, starterOf, Workspace, type Actor } from "./core.ts";
 /** A person by name on every AI work view (Screen 02 board view 10): never an internal id. */
 const personName = (id: string) => ACTORS.find((a) => a.id === id)?.name ?? "A person";
 /** A4 (Screen 02 slice 2, challenge point 5): a step's parts as it ran them, read-only, in plain counts. */
@@ -423,7 +423,7 @@ export class Ai implements OnModuleInit {
     while (this.active < MAX_PARALLEL && this.queue.length) {
       const id = this.queue.shift()!;
       this.active++;
-      void this.step(id).catch(() => undefined).finally(() => { this.active--; this.pump(); });
+      void apartFromRequest(() => this.step(id)).catch(() => undefined).finally(() => { this.active--; this.pump(); });
     }
   }
 

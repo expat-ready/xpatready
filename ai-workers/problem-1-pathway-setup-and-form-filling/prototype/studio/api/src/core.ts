@@ -9,8 +9,9 @@ import { currentPerson, oneQueryPerCaller, walledPool } from "./platform/firm-sc
 import type { Prisma } from "@prisma/client";
 import { auditEvent } from "./platform/audit/audit-event.ts";
 import { CASE_ENTITIES, caseOf } from "./case-feed.ts";
-import { offLocal } from "./demo-off.ts";
-import { contentActorById, OURSTAFF } from "./platform/system-identity/content-staff.ts";   // IJ-3: the one "off a local copy" check (DEMO-OFF's, the case door's)
+import { offLocal } from "./demo-off.ts";   // IJ-3: the one "off a local copy" check (DEMO-OFF's, the case door's)
+import { contentActorById, OURSTAFF } from "./platform/system-identity/content-staff.ts";
+import { requestScope } from "./platform/observability/log.ts";
 import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -115,6 +116,10 @@ export function actorOf(header: string | undefined): Actor {
   if (!a) throw new HttpException({ type: "https://expatready.local/problems/unknown-actor", title: "Who is this?", status: 401, detail: "Choose a simulated person first: the request named no known person." }, HttpStatus.UNAUTHORIZED);
   return a;
 }
+
+/** IJ-4 (review finding 5): a queued step or a background run starts on its own, never inside the request that happened
+ *  to start it or the step that ended before it, so its lines are its starter's (starterOf), never another person's. */
+export function apartFromRequest<T>(fn: () => Promise<T>): Promise<T> { return requestScope.exit(fn); }
 
 /** IJ-4 (breaker M1 on #6888): the person a configuration step's stored starter id names (a form finder run's or an AI
  *  draft's `startedBy`), for a step that runs after the request that started it. A simulated person's id reads as

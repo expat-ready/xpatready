@@ -112,3 +112,128 @@ shared audit contract), so every Important must be fixed, or resolved with a one
   for it: the 37 PASS lines above, plus the hand probes listed under "What I checked".
 
 Reviewer: Changes 577b9c39d5c9c71b35fceaa44aa5c7e6a98222b5
+
+---
+
+# Review round 2: IJ-4 (diff only, P-277)
+
+Head `1303d515f8f3c960b5c3c66c4ad671b8e61a5d79`. I read only `git diff 577b9c39d5..1303d515f8 -- …/prototype/studio`
+(8 files: `ai.ts`, `core.ts`, `features/studio-staff-door.ts`, `finder.ts`, `platform/audit/audit-event.ts`, the new
+`platform/system-identity/content-staff.ts`, `sources.ts`, `tests/check_ij4_studio_session.ts`). Risky PR (REVIEW.md §5).
+
+**1 Important, 2 Nit, 0 Pre-existing**
+
+## What I checked
+* **Test run on my own isolated copy** (port 4596, `xr_studio_rv2_ij4`, `AI_LIVE=off`, local stand-ins):
+  * the command in the brief gave **46 passed, 0 failed**;
+  * I stopped the copy and put back the run files it rewrote (`p2/runs/stub-pass/*`, `p2/screening/canary-digest.json`,
+    `studio/evidence/ai-orchestration/check_ai_orchestration.json`).
+* **Round 1 I1 (automatic `system:studio`/`system:rules` line refused in our staff's request): fixed, at the root
+  cause.**
+  * `audit-event.ts:118-119` maps a `system:*` word to the request's own `ourstaff:` word, only in an OUR_STAFF request
+    whose actor is `ourstaff:`.
+  * A case line is still refused after the mapping (`:128`, `:133`).
+  * New PASS lines prove both: "automatic system:studio or system:rules configuration line is written as that staff
+    member" and "an automatic line on a case is still refused".
+  * The refusal at `:126` is reworded, as I asked.
+* **Breaker M1, finder path: fixed.** Part (e) starts the finder (rules mode) with the author's token. The batch ends
+  not FAILED, `started_by = ourstaff:<id>`, and no line names `user-%`.
+* **Breaker M1, AI draft path: not fixed for a second staff member.** See finding 5.
+* **`starterOf` under the walled role.** The finder run in part (e) reads `plat_system_staff`, its grants and the role
+  keys through `Db`, and does not fail. A step outside any request (restart recovery) has no firm in scope either, so
+  `platform_session_firm() IS NULL` holds the same way.
+* **The relaxed rule (an `ourstaff:` word outside a signed-in request).**
+  * A Local request with only `x-actor` has a request scope but no actor and no actorType (`audit/context.ts:35`;
+    `hook.ts auditOf` returns undefined), so the rule now accepts an `ourstaff:` word there.
+  * Nobody can put that word in such a request:
+    * `actorOf` answers only `ACTORS`/`RUNTIME_ACTORS`, or a door-made `signed-in:<uuid>` marker, so `x-actor:
+      ourstaff:…` is 401;
+    * the only other source is `starterOf` on a stored `startedBy`, which is that starter's own step.
+  * A case line or a firm line stays refused (`:128`, `:133`), and so does a FIRM_STAFF or CLIENT request (`:124-126`,
+    new PASS line).
+  * No new finding. Nit 3 from round 1 (the rule is OUR_STAFF-wide) still describes the scope.
+* **`/api/demo` taken off the Studio side (`core.ts` NOT_STUDIO).** This puts the demo back where it was before IJ-4:
+  `x-actor` decides on Local, and DEMO-OFF answers 404 off a local copy. It opens nothing new. The PASS line (a support
+  token on `GET /demo/status` answers 200, where the door would have given 403 NOT_CONTENT_STAFF) shows the door no
+  longer takes the path. With this change, round 1's Nit 2 (the demo writes missing from the sweep) no longer applies.
+* **`contentActorById`.** It reads `status` and the grants with `endedAt: null`, and keeps only known roles. A
+  non-ACTIVE staff member, or one whose content role ended, gets no roles, so no keys and no duties. An unknown or
+  malformed id returns null, and `starterOf` then stops the step in words (403), never falling back to user-A. The
+  AI-draft paths re-check the duty (`sources.ts:194` `read`, `:953` `reuseForm`: `need(actor, "author")`). The finder
+  run does not (Nit 6).
+
+## Findings
+
+### 5. Important: an AI draft step runs inside the request scope of whoever freed the queue slot, so a second content author's steps are refused (and their automatic lines would name the other author)
+* **Bug class:** inherited request context in background work (AsyncLocalStorage leak). The tests do not prove the
+  AI-draft half of the M1 fix.
+* **Where:**
+  * `api/src/ai.ts:440` (`starterOf` in `step`);
+  * the queue is `ai.ts:418-427`: `enqueue` → `pump` → `void this.step(id)…finally(() => this.pump())`;
+  * the rules that then fire are `api/src/platform/audit/audit-event.ts:129` (line ≠ request actor) and `:118-119`
+    (the `system:*` mapping).
+* **What happens:**
+  * `pump()` starts a step in the async context it is called from. That is the launching request's scope, or, through
+    `.finally`, the scope of the step that just ended.
+  * `MAX_PARALLEL = 2` (`ai.ts:46`). Content author X launches drafts and two of X's steps are running. Content author Y
+    then launches drafts: Y's steps wait in the queue, and start from X's step's `.finally`, inside X's request scope
+    (OUR_STAFF, `ourstaff:X`).
+  * `starterOf` correctly gives Y. But every line Y's step writes (`ourstaff:Y`, through `read`/`reuseForm`) is refused
+    with "the line names ourstaff:Y, but this request is ourstaff:X's", and the step goes FAILED.
+  * Any `system:studio`/`system:rules` line in that step would be rewritten to `ourstaff:X` by the new I1 mapping, so Y's
+    work would be put on X's name.
+  * The same applies on Local to a simulated person's step that queues behind a signed-in author's (OUR_STAFF scope:
+    `user-A` refused).
+* **Evidence:**
+  * A 10-line copy of the `ai.ts` pump pattern with `AsyncLocalStorage` (X enqueues X1 and X2, then Y enqueues Y1 in
+    Y's own scope) prints `Y1 ran in ourstaff:X's request`.
+  * The adapter's refusal of another staff member's word in an OUR_STAFF scope is the PR's own PASS line ("a line under
+    another staff member's word is refused").
+  * Part (e) covers only the finder (`void this.execute` runs in the launcher's own scope). No test runs an AI draft step
+    as a content author, and none runs two starters.
+* **Fix:**
+  * Run each queued step outside any request scope, or under a job scope of its own, so `auditContext()` is the
+    deferred-step case the new rule was written for. For example, in `pump`:
+    `requestScope.exit(() => this.step(id))`, or a SYSTEM job scope.
+  * Do the same for `finder.ts` `void this.execute(batchId)`, for symmetry.
+  * Add a failing test first: two `ourCtx` scopes enqueue with `STUDIO_HOLD_QUEUE`, or two content-author grants on the
+    isolated copy (STUB mode, 3+ steps). The second author's steps must finish, every line must name its own starter, and
+    no `system:*` line may be mapped to the other author.
+* **Fix type:** the round-2 change fixed the symptom (the wrong person read from `startedBy`). The root cause, that a
+  background step inherits a request's audit identity, is still open.
+
+### 6. Nit: `starterOf`'s comment says a deactivated starter's step "is refused by its own duty check", but the finder run has none
+* **Bug class:** comment claims an unchecked rule.
+* **Where:** `api/src/core.ts:122` and `api/src/platform/system-identity/content-staff.ts:5-6`. `finder.ts:339` takes the
+  actor and never calls `need`.
+* **What happens:** an author deactivated, or stripped of the content role, mid-run keeps attaching forms under their
+  word. The window is seconds, because the run starts at launch.
+* **Fix:** add `need(actor, "author")` after `starterOf` at `finder.ts:339`. Add one test line: deactivate the Sample
+  author on the copy, and `starterOf` gives `duties: []`.
+
+### 7. Nit: the IJ-3 comment moved onto the wrong import
+* **Bug class:** misplaced comment.
+* **Where:** `api/src/core.ts:13`. The comment "IJ-3: the one 'off a local copy' check (DEMO-OFF's, the case door's)" now
+  sits on the `content-staff.ts` import, not on `offLocal` (`:12`).
+* **Fix:** move it back.
+
+## Round 1 findings
+* **I1:** fixed in 370ae434b4, at the root cause (see above).
+* **Nit 2:** no longer applies, because `/api/demo` is not the Studio side.
+* **Nits 3 and 4:** answered in the PR body. No change needed for this verdict.
+* **Breaker M1:** finder fixed. AI draft still open (finding 5).
+* **Breaker M2:** fixed.
+* **Breaker m1:** deferred to IJ-5/IJ-6, as stated.
+
+## Questions (left-out work, for the tech lead)
+* None new. Round 1's four questions stand.
+
+## Screen review and journey test
+* **Not applicable (no screen), as in round 1.** The row is API only.
+* **Journey score: n/a.** No user journey exists in this PR until IJ-6 moves the web to the staff session. The API walk
+  stands in for it: the 46 PASS lines.
+
+Round 2 is the last round (REVIEW.md §6). An Important still open after round 2 is a Block, and the tech lead decides:
+fix finding 5 and have the diff reviewed under a `Lead allows round 3:` line, or by a fresh reviewer.
+
+Reviewer: Block 1303d515f8f3c960b5c3c66c4ad671b8e61a5d79
