@@ -4,6 +4,8 @@
 // re-invites a revoked client (AG-15-4, -6, -7, -8); agent/portal:list reads the access state (AG-15-9).
 // * Only a principal applicant is invited: the person is the client of at least one of the firm's cases (case_client.
 //   fo_person_id, A24-1: the case's client is its principal); a family member's record gives no login (AG-15-50).
+//   CP9-2 (AG-15-10, -12) widens it by one rule: a company contact being seated at a company that is the client of an LMIA
+//   file (company-seats.ts's `SeatHook`, whose check replaces the principal rule and whose seat is written with the account).
 // * The invitation goes through MessagePort as TRANSACTIONAL, To the person only, in their language (AG-15-1, -28, -36). The
 //   account moves to PENDING_ACTIVATION and the link's hash is kept only when the send path accepts it; refused (a suppressed
 //   address), the account stays as it was and staff read "Invitation not sent: <reason>" (AG-15-1, §13 Q21). A resend voids
@@ -30,6 +32,9 @@ import { CLIENT_LOCAL_TTL_SECONDS } from "../local.ts";
 
 type Tx = Prisma.TransactionClient;
 type Status = "NOT_INVITED" | "PENDING_ACTIVATION" | "ACTIVE" | "SUSPENDED" | "REVOKED";
+/** CP9-2: a company seat made with the invitation (company-seats.ts): `check` replaces the principal rule, inside the
+ *  invitation's transaction and before anything is sent; `make` writes the seat once the account exists (an accepted send). */
+export type SeatHook = { check: (tx: Tx, personId: string) => Promise<void>; make: (tx: Tx, accountId: string) => Promise<void> };
 type Account = { id: string; firmId: string; personId: string; email: string; status: Status; lastSignInAt: Date | null; sessionsEndedAt: Date | null };
 export const INVITE_KEY = "agent/portal:invite", MANAGE_KEY = "agent/portal:manage", LIST_KEY = "agent/portal:list";
 /** Bound useExisting MESSAGE_PORT (features/platform-client-portal-access.ts). */
@@ -87,6 +92,16 @@ export class ClientPortalAccess {
     return this.send(ctx, personId, "invite", (a) => {
       if (a && a.status !== "NOT_INVITED") return refuse(a.status, "invite");
     });
+  }
+
+  /** CP9-2: a company contact's invitation with their seat (company-seats.ts): "invite" for a person with no access yet,
+   *  "reinvite" for a revoked account; the seat hook's company rule stands in for the principal rule. */
+  inviteSeat(ctx: StaffContext, personId: string, kind: "invite" | "reinvite", seat: SeatHook) {
+    idOk(personId);
+    return this.send(ctx, personId, kind, (a) => {
+      const want = kind === "invite" ? "NOT_INVITED" : "REVOKED";
+      if ((a?.status ?? "NOT_INVITED") !== want) return refuse(a?.status ?? "NOT_INVITED", kind);
+    }, seat);
   }
 
   /** POST resend (agent/portal:invite): a fresh link; the earlier one is void once the new one is accepted (AG-15-2). */
@@ -152,7 +167,7 @@ export class ClientPortalAccess {
     });
   }
 
-  private async send(ctx: StaffContext, personId: string, kind: "invite" | "resend" | "reinvite", allowed: (a: Account | null) => void) {
+  private async send(ctx: StaffContext, personId: string, kind: "invite" | "resend" | "reinvite", allowed: (a: Account | null) => void, seat?: SeatHook) {
     const by = actorWord(ctx.staffId), firm = ctx.firmId;
     const out = await withFirm(firm, () => this.db.$transaction(async (tx) => {
       const p = await this.person(tx, ctx, personId);
@@ -160,7 +175,8 @@ export class ClientPortalAccess {
       await tx.$executeRaw`select pg_advisory_xact_lock(hashtext(${`portal-access:${firm}:${p.id}`}))`;
       const a = await this.locked(tx, firm, p.id);
       allowed(a);
-      const [principal] = await tx.$queryRaw<{ n: number }[]>`select count(*)::int as n from case_client k join runtime_case c on c.client_id = k.id and c.firm_id = k.firm_id where k.firm_id = ${firm}::uuid and k.fo_person_id = ${p.id}::uuid`;
+      const [principal] = seat ? [{ n: 1 }] : await tx.$queryRaw<{ n: number }[]>`select count(*)::int as n from case_client k join runtime_case c on c.client_id = k.id and c.firm_id = k.firm_id where k.firm_id = ${firm}::uuid and k.fo_person_id = ${p.id}::uuid`;
+      if (seat) await seat.check(tx, p.id);   // CP9-2: the company rule instead (its own refusals)
       if (!principal?.n) problem(409, "Not a principal applicant", "Only the principal applicant on a case gets a portal login in Release 1; this person is not the client on any of the firm's cases. The principal applicant handles the family's to-dos, documents and questions.", { code: "NOT_PRINCIPAL" });
       // The one form MessagePort sends to and the consent gate looks up (normaliseAddress: NFKC, invisible characters and a
       // trailing dot removed, lower case), so the duplicate check, the stored account and the send all name one inbox (break M1).
@@ -196,6 +212,7 @@ export class ClientPortalAccess {
         if ((e as { code?: string }).code === "P2002") emailTaken();
         throw e;
       }
+      if (seat) await seat.make(tx, id);
       const voided = await tx.platClientInvitation.updateMany({ where: firmScope(firm, { accountId: id, usedAt: null, voidedAt: null }), data: { voidedAt: new Date(now) } });
       await tx.platClientInvitation.create({ data: { id: invitationId, firmId: firm, accountId: id, tokenHash: hashOf(token), expiresAt: new Date(now + INVITATION_DAYS * 86_400_000), createdBy: by, createdAt: new Date(now) } });
       const action = { invite: "platform.client.invited", resend: "platform.client.invitation_resent", reinvite: "platform.client.reinvited" }[kind];
