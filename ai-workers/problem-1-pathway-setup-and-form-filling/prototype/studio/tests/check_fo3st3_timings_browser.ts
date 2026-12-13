@@ -21,7 +21,7 @@ const BASE = `http://localhost:${PORT}`, STUDIO = join(import.meta.dirname, ".."
 const SHOTS = join(STUDIO, "..", "..", "product", "screens", "fo-3-booking", "screenshots"); mkdirSync(SHOTS, { recursive: true });
 const TAGS = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"], TZ = "America/Toronto";
 const TIMINGS = "/front-office/settings/timings", TYPES = "/front-office/settings/booking-types";
-const REFUSED = "You do not have permission to do this. Ask an Owner or Admin.";
+const REFUSED = "Ask your firm's Owner or Admin.";   // ADOPT-19: the shared no-access state's words
 const { ok, summary } = recorder();
 const run = Date.now().toString(36);
 const db = new PrismaClient({ adapter: new PrismaPg({ connectionString: `postgresql://xr_studio@127.0.0.1:54329/${DBNAME}`, options: "-c TimeZone=UTC" }) });
@@ -244,7 +244,7 @@ try {
   await pt.context().close();
   const pb = await open(bTok, 1440, TIMINGS, "main h1");
   ok("FO-3st3b keys (Billing and finance): no Timings menu item, and the direct link shows the refusal words",
-    (await pb.locator("[data-menu-timings]").count()) === 0 && (await pb.getByText(REFUSED).count()) === 1 && (await pb.locator("[data-timings-form]").count()) === 0);
+    (await pb.locator("[data-menu-timings]").count()) === 0 && (await pb.locator("[data-no-access]").count()) === 1 && (await pb.locator("[data-no-access]").innerText()).includes(REFUSED) && (await pb.locator("[data-timings-form]").count()) === 0);
   await pb.context().close();
 
   // ------------------------------------------------------------------------------------------- keyboard only, sizes
