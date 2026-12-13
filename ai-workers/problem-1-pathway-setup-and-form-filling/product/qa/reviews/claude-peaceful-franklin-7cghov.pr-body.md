@@ -77,6 +77,12 @@ Mutation for round 3: the browser check run on round 2's `configuration.tsx` and
 
 A third round: no Lead session is reachable from this cloud lane, so per REVIEW.md §6 a fresh reviewer reviews the whole head and posts `Fresh reviewer: <verdict> <head>`.
 
+Fresh reviewer, whole head d842c2f19ca8496af4d91d8f12d23d2006a14bb6: **Approve**, 0 Important, 3 Nit, 1 Pre-existing, journey 9/10. Reports: `qa/reviews/claude-peaceful-franklin-7cghov.fresh-review.md`, `.journey-test-fresh-2026-12-13.md`. Its Nits are listed here for a later row, not fixed in this PR, so the approved code stays as reviewed:
+* "wait for a release on Review and release" could be read as a combination's own tab; "on the shared Review and release page" would be plainer.
+* No check covers the When filter reset or an Edit that moves the list. Both were confirmed by hand.
+* `documents.tsx` builds the new address from the parameters read before the checklist is fetched again, so a chip clicked in that half second would be undone. `setSp((prev) => …)` would fix it.
+* Pre-existing: a double click on "Save to draft" adds the line twice. Main does the same; this needs a later row.
+
 ## Checks and results
 * `tests/check_uxa3_words_rules.ts`: 6/6, exit 0.
 * `tests/check_qa424_425_document_lines.ts`: 12/12, exit 0 (round 2).
