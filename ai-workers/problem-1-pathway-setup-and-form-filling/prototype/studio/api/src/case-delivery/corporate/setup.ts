@@ -110,8 +110,12 @@ export class CorporateSetup {
     const b = parsed(CorpLocationBody, body);
     // Review r1 M3: the province and region codes are the releases' own REGION codes (the checks match them exactly).
     const today = ymdToday();
-    const codes = new Set((await this.corporateReleases(this.db)).flatMap((r) => (r.rules ?? []).flatMap((s) => s.reference_lists))
-      .filter((x) => x.list === "REGION" && x.effective_from <= today && (x.effective_to === undefined || today < x.effective_to)).map((x) => x.code));
+    // Fresh review I1: the REGION list holds the provinces and territories; the city-area codes the checks match
+    // (refusal-to-process rows, prevailing wages) are the regions the release's own current rows name.
+    const current = (x: { effective_from: string; effective_to?: string }) => x.effective_from <= today && (x.effective_to === undefined || today < x.effective_to);
+    const files = (await this.corporateReleases(this.db)).flatMap((r) => r.rules ?? []);
+    const codes = new Set([...files.flatMap((s) => s.reference_lists).filter((x) => x.list === "REGION" && current(x)).map((x) => x.code),
+      ...files.flatMap((s) => [...s.wage_thresholds, ...s.prevailing_wages, ...s.restrictions]).filter(current).map((x) => x.region).filter((x): x is string => !!x)]);
     if (!codes.has(b.province)) invalid("province", "Choose a province or territory from the release's region list.");
     const unknown = b.regionCodes.find((x) => !codes.has(x));
     if (unknown !== undefined) invalid("regionCodes", `"${unknown}" is not on the release's region list.`);

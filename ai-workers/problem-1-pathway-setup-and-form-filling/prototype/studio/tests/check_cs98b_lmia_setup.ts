@@ -83,7 +83,8 @@ try {
     prevailing_wages: [{ applies_to: keys, effective_from: "2020-01-01", occupation: "occ.one", region: SP, hourly_cents: 2800, source_ref: "Sample" }],
     advertising: [], validity: [],
     // The release's region list (review r1 M3: a location's province and region codes are checked against it).
-    reference_lists: [SP, SQ, "cma.sample", "cma.refused"].map((code) => ({ applies_to: keys, effective_from: "2020-01-01", list: "REGION", code, label: `Sample region ${code}`, flags: null, source_ref: "Sample" })),
+    // Provinces only, as samples/lmia-rules.json's REGION list (fresh review I1): a city-area code is accepted because a row names it.
+    reference_lists: [SP, SQ].map((code) => ({ applies_to: keys, effective_from: "2020-01-01", list: "REGION", code, label: `Sample region ${code}`, flags: null, source_ref: "Sample" })),
     restrictions: [
       { applies_to: keys, effective_from: "2020-01-01", kind: "LOW_WAGE_CAP", region: null, occupation_or_sector: "low_wage.any", exemptions: { stream: "low_wage" }, cap_share_percent: 10, small_employer_threshold: 10, source_ref: "Sample" },
       { applies_to: keys, effective_from: "2020-01-01", kind: "REFUSAL_TO_PROCESS", region: "cma.refused", occupation_or_sector: null, exemptions: { stream: "low_wage" }, cap_share_percent: null, small_employer_threshold: null, source_ref: "Sample" }] }];
@@ -104,7 +105,7 @@ try {
       values (gen_random_uuid(), '${W}', '${firmKey}', '${firm}', (select coalesce(max(client_number), 0) + 1 from case_client where firm_id = '${firm}'), '${name}', 'COMPANY', 'seed:cs98b', ${linked ? `'${co}'` : "null"}, ${!linked}) returning id`);
   };
   const CA = company(FA, "sample-firm", `Sample Employer A ${run}`), CNONE = company(FA, "sample-firm", `Sample Employer Unlinked ${run}`, false), CB = company(FB, "sample-solo", `Sample Employer B ${run}`);
-  const locA = await api(TA, "POST", `/runtime/clients/${CA}/corporate/locations`, { label: "Head office", address: "1 Sample Street, Unit 2", province: SP, regionCodes: ["cma.sample"] });
+  const locA = await api(TA, "POST", `/runtime/clients/${CA}/corporate/locations`, { label: "Head office", address: "1 Sample Street, Unit 2", province: SP });
   const locR = await api(TA, "POST", `/runtime/clients/${CA}/corporate/locations`, { label: "Plant", address: "9 Sample Road", province: SP, regionCodes: ["cma.refused"] });
   const locQ = await api(TA, "POST", `/runtime/clients/${CA}/corporate/locations`, { label: "Branch", address: "5 Sample Lane", province: SQ });
   const locB = await api(TB, "POST", `/runtime/clients/${CB}/corporate/locations`, { label: "Office B", address: "7 Sample Way", province: SP });
@@ -231,6 +232,8 @@ try {
   const fr = await openFile(job({ locationId: LR, hourlyWageMinor: 2900, streamReason: "Sample: chosen on purpose", positionsRequested: 1 }));
   const FR = fr.body?.case?.id as string;
   const crit = (await api(TA, "GET", `/runtime/cases/${FR}/corporate/warnings`)).body?.warnings?.find((w: { code: string }) => w.code === "REFUSAL_TO_PROCESS");
+  ok("fresh review I1 pass: with a REGION list of provinces only, a location with a refusal row's city-area code is added (201) and a low-wage file there raises REFUSAL_TO_PROCESS",
+    locR.status === 201 && sql(`select region_codes::text from corp_employer_location where id = '${LR}'`) === "{cma.refused}" && fr.status === 201 && crit?.level === "CRITICAL", [locR.status, fr.status, crit]);
   const ar = audits(FR);
   const noWhy = await api(TA, "POST", `/runtime/cases/${FR}/corporate/warnings/REFUSAL_TO_PROCESS/waive`, {});
   ok("CS-98b 7 fail: a waive without a reason → 400 REASON_REQUIRED; nothing passed, no line", crit?.level === "CRITICAL" && noWhy.status === 400 && noWhy.body?.code === "REASON_REQUIRED" && sql(`select count(*) from corp_warning_pass where case_id = '${FR}'`) === "0" && audits(FR) === ar, [crit, noWhy.body]);

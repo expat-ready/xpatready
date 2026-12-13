@@ -18,7 +18,7 @@ Row **CS-98b** (BACKLOG; brief `design/briefs/CS-98b.md` with Lead 4's amendment
     * No prevailing wage in the release's table → `prevailingWageMinor` and its source are required (400 `REQUIRED_FIELD`), not a warning (AG-17-10).
     * A client without a company record → 409 `NO_COMPANY_RECORD`.
     * The staff doors' gate (review r1 I1, as `case-clients/open-for-client.ts`): a won prospect's OPEN "Open a case?" offer is used by the file (the offer door refuses a Corporate program and points here); a WITHDRAWN or CHANGED offer → 409; with no offer, the company's latest conflict check must clear it, unchanged (409 `CONFLICT_CHECK_REQUIRED`, `…_STALE`, …), and a potential conflict → 409 `CONFLICT_CONSENT_NEEDED` (Unconfirmed: no counsel). Checked before the opening and again inside it under the party's lock; `case.opened` and one front-office audit line in the opening's transaction.
-  * A location's province and region codes must be on the releases' REGION list (400 on the field otherwise; review r1 M3), since the checks match them exactly.
+  * A location's province and region codes must be on the releases' REGION list, or be a region the releases' own current rows name, such as a refusal-to-process city area. Otherwise → 400 on that field (review r1 M3; fresh review I1). The checks match these codes exactly.
   * `GET cases/:id/corporate`, `GET …/summary`, `GET …/warnings` (show).
   * `PATCH …/job`, `POST …/positions`, `DELETE …/positions/:positionId` (edit): before submission only, else 409 `SUBMITTED` (AG-17-87). Each change re-runs the checks and writes one timeline (audit) line.
   * `POST …/warnings/:code/waive` (waive-deficiency, with a reason) and `…/acknowledge` (edit). A CRITICAL is never acknowledged (409 `WAIVE_NEEDED`). A pass is held against the warning's fingerprint, so a changed fact raises the warning again (BR-6).
@@ -54,11 +54,12 @@ Tested with a pass and a fail each, in `tests/check_cs98b_lmia_setup.ts`:
 * Amendment DW18 → `CS-98b DW18`: DELETE clears the mark with one audit line; after submission → 409; Read only → 403.
 
 Mutation: api/src/case-delivery/corporate/setup.ts placeStep's `await recomputeStep(tx, caseId)` removed -> check_cs98b_lmia_setup.ts fails (AG-17-55 and CS-98b DW16 FAIL, 34/36, exit 1)
+Mutation: api/src/case-delivery/corporate/setup.ts addLocation's accepted codes cut back to the REGION list alone -> check_cs98b_lmia_setup.ts fails (setup, fresh review I1 pass and CS-98b 7 FAIL, exit 1)
 Mutation: api/src/case-delivery/corporate/setup.ts gate's `if (offer?.state === "OPEN") return …` removed -> check_cs98b_lmia_setup.ts fails (review r2 I1 pass and the second fail FAIL, exit 1)
 Mutation: api/src/case-delivery/corporate/setup.ts openFile's two `this.gate(…)` calls removed -> check_cs98b_lmia_setup.ts fails (review r1 I1 fail and pass FAIL, exit 1)
 
 ## Checks and results (on the head below)
-* `tests/check_cs98b_lmia_setup.ts` through `run-suites.sh --only` (fresh isolated copy): **46 passed, 0 failed (PASS 46 / FAIL 0), exit 0** after review round 2 (43/43 on 61a302e5b4).
+* `tests/check_cs98b_lmia_setup.ts` through `run-suites.sh --only` (fresh isolated copy): **47 passed, 0 failed (PASS 47 / FAIL 0), exit 0** after the fresh review (46/46 on a4fe967a31, 43/43 on 61a302e5b4).
 * `run-suites.sh --only` on ed843c64e9: check_c10_1_configured 48/0, check_cs98r_lmia_rules 75/0, check_csc1_close 55/0, check_csc1_count 40/40, check_csk1_client 65/65, check_pf12_walls 111/0, check_s7_load 23/0, all PASS; check_b164_no_engine_keys and check_cs98a_corporate_schema FAILED there and are fixed on 61a302e5b4: check_b164_no_engine_keys 68/0 PASS (the audit actions were `corporate.*`, a pathway key's head; now `lmia_file.*`), check_cs98a_corporate_schema 33/0 PASS (review r1 I3).
 * `npm run typecheck`: no new type errors (16 known, 0 new). `graph.mjs --check`: G1 0, G2 0, G4 0, G5 0. `count-any.mjs --against origin/main`: 413, unchanged. `migration-slots.py check`: PASS. `migration-additive.py`: yes. `module-cards.py tree`: the new folder is claimed by api-cases (`MODULE.cases.md` paths line). The card was already 41 lines on main; this PR adds no line to it.
 * Duplicate check: searched BACKLOG (CS-98*, CS-C1b, FO-8, AG-7-1), the open PRs (`CS-98b`, `corp_job`: only #6665 CS-98r-2, which touches forms and engine, no file here), `main`'s code (`stream-proposal`, `lmia-files`, `recomputeStep`, `corp_warning_pass`: none) and `qa/BUGS.md` (CS-98b, "LMIA file": none); none.
@@ -90,6 +91,12 @@ Report: `qa/reviews/cs98b-review-r2.md`. Every round-1 finding was accepted as f
 * Nit 2 (a REGION code from any corporate release's list is accepted): left as it is. Locations belong to the client, before a stream is chosen; the stream's own rows decide the checks.
 * The reviewer's added question 7 is below.
 * Round 3 needs the Lead's `Lead allows round 3:` line (REVIEW.md §6). It is asked for in a PR comment.
+
+## Fresh reviewer (whole head a4fe967a31: Changes, one Important)
+Report: `qa/reviews/cs98b-review-fresh.md`.
+* I1: round 1's region-list check refused the city-area codes that the refusal-to-process rows use. The real REGION list (`samples/lmia-rules.json`) holds provinces only, so the CRITICAL could never fire. Fixed at the root: a location may use the REGION codes plus every region the release's current rows name. The fixture's REGION list now holds provinces only, as the real file does. `fresh review I1 pass` checks that a city-area location is added and the CRITICAL is raised there. A mutation is caught.
+* N1 (DW16 compares only `current_step`), N2 (a low-wage proposal names no combination), N3 (Compliance on any start date): left for CS-98c/d/e, which write those records. N2 is already listed under part 2. The pre-existing finding (createCase's own "opened" line is written after commit) is `runtime.ts`'s and is unchanged here.
+* The NAICS-sector caps that cannot match (no employer sector on the job): this belongs with Question 3.
 
 ## Questions
 1. Question for the tech lead: size. Part 1 is about 1,300 changed lines (code ~900, tests ~400), above P-610's 800. Recommendation: keep it as one PR. Splitting into 1a/1b (open/positions/warnings, then step/summary/override) costs one more review round on the longest GJ7 chain, and DW16 walks every write route, so it reads best whole.
