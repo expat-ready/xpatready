@@ -2,8 +2,8 @@
 // codes to the officer, and every icon-only button on it has a tooltip that opens on hover and on keyboard focus.
 // As Case officer on the configured checkpoint's family case (SAMPLE-VV-FAMILY-1): (1) 0 matches of /\bP-\d{2,4}\b/ in
 // the visible text of the page's main, Ready to file and Submission to IRCC included (main 00ed1d811: 49, on 25 lines);
-// (2) each visible icon-only button (no letter or digit in its text) shows a tooltip (role=tooltip) on hover and again on
-// focus, naming the button (main: 18 "Actions for …" menus and 3 "Help: …" buttons with none, or a bare title only);
+// (2) each visible icon-only control reachable by Tab (no letter or digit in its text) shows its own tooltip (role=tooltip,
+// named by its aria-describedby) on hover and again on focus (main: 18 "Actions for …" menus and 3 "Help: …" buttons with none, or a bare title only);
 // (3) each of those is at least 24×24 px (main: "What a release is" 14×14); (4) axe-core WCAG 2.2 A/AA: 0 violations at
 // 1440, 1024 and 375 px. Mutation line in the PR: put "(P-242, P-411)" back in engine/runtime/readiness.ts's
 // missing-facts words, or unwrap one menu's Tip, and this check fails. Loads the configured checkpoint when the copy has
@@ -12,7 +12,7 @@
 // (the form run-suites.sh reads; it starts and stops the copy itself. By hand, stop it after: isolated.sh screens_k5p 4588 stop)
 import { createRequire } from "node:module";
 import { request } from "node:http";
-import { chromium, type Page } from "playwright";
+import { chromium, type Locator, type Page } from "playwright";
 import { PORT, call } from "../acceptance/lib/m3.ts";
 import launchLib from "../acceptance/lib/launch-options.cjs";
 
@@ -64,32 +64,47 @@ ok("K5-PLAIN fail-guard (QA-1120): 0 decision codes (P-nnn) in the visible text 
 ok("K5-PLAIN pass: the missing-facts line keeps its plain meaning (fills the form at once; confirmed before filing)", (await p.getByText(/An answer fills the form as soon as it is given; each is confirmed before filing\./).count()) >= 1);
 ok("K5-PLAIN pass: the fee basis still says it is Sample until the immigration expert confirms", (await p.getByText(/Sample until the immigration expert confirms\./).count()) >= 1);
 
-// (2) and (3) Every visible icon-only button: a tooltip on hover and on focus; a target of at least 24×24 px (QA-1121).
-const icons = p.locator("main button:visible").filter({ hasNotText: /[\p{L}\p{N}]/u });
+// (2) and (3) Every visible icon-only control a person can reach by Tab (a button, a link, or any element with tabindex 0,
+// such as the Role ⓘ, review I-1): its own tooltip on hover and on focus; a target of at least 24×24 px (QA-1121).
+// Details opened first, so the controls inside it are measured too (break report M1: its ⓘ was 14×14).
+if ((await p.locator("[data-case-details]").getAttribute("data-case-details")) !== "open") { await p.locator("[data-case-details] > summary").click(); await p.waitForTimeout(300); }
+ok("K5-PLAIN setup: Details is open for the icon pass", (await p.locator("[data-case-details]").getAttribute("data-case-details")) === "open");
+const icons = p.locator("main :is(button, a[href], [tabindex='0']):visible").filter({ hasNotText: /[\p{L}\p{N}]/u });
 const n = await icons.count();
-ok("K5-PLAIN setup: the page has its icon-only buttons (18 Actions menus, the help ?s, What a release is)", n >= 18, n);
+ok("K5-PLAIN setup: the page has its icon-only controls (18 Actions menus, the help ?s, What a release is, the Role and Principal applicant ⓘ)", n >= 18, n);
 const noHover: string[] = [], noFocus: string[] = [], small: string[] = [];
-const tipShows = async () => { try { await p.locator("[role=tooltip]").first().waitFor({ state: "attached", timeout: 2_500 }); return ((await p.locator("[role=tooltip]").first().textContent()) ?? "").trim().length > 0; } catch { return false; } };
+// Review N-2: the tip must be this control's own: Radix names the open content in the trigger's aria-describedby.
+const tipOf = async (el: Locator) => { for (let t = 0; t < 25; t++) { const words = await el.evaluate((e) => { const id = e.getAttribute("aria-describedby"); const d = id ? document.getElementById(id) : null; return d?.closest("[role=tooltip]") || d?.getAttribute("role") === "tooltip" ? (d.textContent ?? "").trim() : ""; }); if (words) return words; await p.waitForTimeout(100); } return ""; };
+const tipShows = async (el: Locator) => (await tipOf(el)).length > 0;
 const away = async () => { await p.keyboard.press("Escape"); await p.mouse.move(2, 2); await p.locator("[role=tooltip]").first().waitFor({ state: "detached", timeout: 2_500 }).catch(() => {}); };
 for (let i = 0; i < n; i++) {
   const el = icons.nth(i); const name = (await el.getAttribute("aria-label")) ?? `(button ${i})`;
   await el.scrollIntoViewIfNeeded(); const box = await el.boundingBox();
   if (!box || box.width < 24 || box.height < 24) small.push(`${name} ${box ? `${Math.round(box.width)}×${Math.round(box.height)}` : "no box"}`);
-  await away(); await el.hover(); if (!(await tipShows())) noHover.push(name);
-  await away(); await p.locator("h1").focus().catch(() => {}); await el.focus(); if (!(await tipShows())) noFocus.push(name);
+  await away(); await el.hover(); if (!(await tipShows(el))) noHover.push(name);
+  await away(); await p.locator("h1").focus().catch(() => {}); await el.focus(); if (!(await tipShows(el))) noFocus.push(name);
   await away(); await el.blur().catch(() => {});
 }
-ok(`K5-PLAIN fail-guard (QA-1121): each of the ${n} icon-only buttons shows a tooltip on hover`, n > 0 && noHover.length === 0, noHover);
-ok(`K5-PLAIN fail-guard (QA-1121, BIC-14): each of the ${n} icon-only buttons shows a tooltip on keyboard focus`, n > 0 && noFocus.length === 0, noFocus);
-ok("K5-PLAIN fail-guard (QA-1121): each icon-only button is at least 24×24 px (What a release is was 14×14)", small.length === 0, small);
+ok(`K5-PLAIN fail-guard (QA-1121): each of the ${n} icon-only controls shows its own tooltip on hover`, n > 0 && noHover.length === 0, noHover);
+ok(`K5-PLAIN fail-guard (QA-1121, BIC-14): each of the ${n} icon-only controls shows its own tooltip on keyboard focus (a bare title fails here)`, n > 0 && noFocus.length === 0, noFocus);
+ok("K5-PLAIN fail-guard (QA-1121): each icon-only control is at least 24×24 px (What a release is was 14×14, the Role ⓘ 12×12)", small.length === 0, small);
 
 // A menu still opens from its button with the tip on it, and the tip names the menu.
 const menu = p.locator("[data-person-menu]").first();
-await menu.focus(); const tip = await tipShows() ? ((await p.locator("[role=tooltip]").first().textContent()) ?? "") : "";
+await menu.focus(); const tip = await tipOf(menu);
 ok("K5-PLAIN pass: a person's menu button's tooltip names it (\"Actions for <person>\")", tip.startsWith("Actions for ") && tip.includes(((await menu.getAttribute("aria-label")) ?? "").replace("Actions for ", "")), tip);
 await p.keyboard.press("Enter"); await p.locator("[role=menu]").first().waitFor({ timeout: 5_000 }).catch(() => {});
 ok("K5-PLAIN pass: Enter on the menu button still opens its menu", (await p.locator("[role=menu]").count()) >= 1);
 await p.keyboard.press("Escape");
+
+// Break report m5: a hover tip on the next row's menu button never draws over an open menu.
+const m0 = p.locator("[data-person-menu]").nth(0), m1 = p.locator("[data-person-menu]").nth(1);
+await away(); await m0.focus(); await p.keyboard.press("Enter"); const open = p.locator("[role=menu]").first(); await open.waitFor({ timeout: 5_000 });
+await m1.hover({ force: true }); await p.locator("[role=tooltip]").first().waitFor({ state: "attached", timeout: 3_000 }).catch(() => {});
+const covered = await p.evaluate(() => { const m = document.querySelector("[role=menu]"); if (!m) return ["no menu"]; const r = m.getBoundingClientRect(), out: string[] = [];
+  for (const fx of [0.1, 0.5, 0.9]) for (const fy of [0.1, 0.5, 0.9]) { const x = r.left + r.width * fx, y = r.top + r.height * fy, top = document.elementFromPoint(x, y); if (top && !m.contains(top)) out.push(`${Math.round(x)},${Math.round(y)}: ${top.closest("[data-slot=tooltip-content]") ? "a tooltip" : top.tagName}`); } return out; });
+ok("K5-PLAIN fail-guard (break m5): an open menu is never covered by another button's hover tip", covered.length === 0, covered);
+await p.keyboard.press("Escape"); await away();
 
 await axe(p, "1440 px");
 for (const [w, h] of [[1024, 800], [375, 800]] as const) { await p.setViewportSize({ width: w, height: h }); await p.goto(`${BASE}/cases/${id}`); await settle(p); await axe(p, `${w} px`); }
