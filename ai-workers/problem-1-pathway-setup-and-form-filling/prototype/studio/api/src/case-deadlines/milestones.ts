@@ -22,7 +22,7 @@ export const milestoneReminderKey = (milestoneId: string, offset: number, due: s
   `${MILESTONE_KEY_PREFIX}${milestoneId}:${offset}:${due}:${at.toISOString().slice(0, 16)}:r${round}`;
 
 /** `n` calendar days before `date` (YYYY-MM-DD). */
-const daysBefore = (date: string, n: number) => new Date(Date.parse(`${date}T00:00:00Z`) - n * DAY_MS).toISOString().slice(0, 10);
+const daysBefore = (date: string, n: number) => new Date(Date.parse(`${date}T00:00:00Z`) - n * DAY_MS).toISOString().slice(0, 10);   // utc-day: calendar arithmetic on a stored YYYY-MM-DD date held at UTC midnight, never today's date
 
 /** Every reminder of a step's due date in the firm's calendar (plan.ts's offsets and time: Sample). A status expiry
  *  (SA1B-KEYDATES; SA-1B-233 rule 4 and its example) reminds 30, 15, 7 and 2 calendar days before, a closed day moving

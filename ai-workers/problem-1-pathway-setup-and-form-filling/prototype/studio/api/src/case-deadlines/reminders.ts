@@ -28,7 +28,7 @@ import { asBypass, firmScope, touchEachFirm, withFirm } from "../platform/firm-s
 import { logPort } from "../platform/observability/log.ts";
 import { readSpec } from "../routes-data.ts";
 import { REMINDER_SWEEP_USE } from "./deadlines.bypass.ts";
-import { MILESTONE_JOB, milestoneRemindersOf } from "./milestones.ts";
+import { isoDay, MILESTONE_JOB, milestoneRemindersOf } from "./milestones.ts";
 import { REMINDER_JOB, remindersOf, stillToCome } from "./plan.ts";
 
 export const SWEEP_JOB = "case_deadlines.sweep";
@@ -98,7 +98,7 @@ export class CaseDeadlines {
   /** The case's open steps with a valid due date (any route basis: ruling 3), the round and the firm's calendar. */
   private async steps(c: NonNullable<CaseRow>, only?: string) {
     const rows = await this.p.db.caseMilestone.findMany({ where: { caseId: c.id, cancelledAt: null, dueOn: { not: null }, ...(only ? { id: only } : {}), ...(c.firmId ? { firmId: c.firmId } : {}) }, select: { id: true, dueOn: true, milestoneKey: true } });
-    const steps = rows.map((r) => ({ id: r.id, key: r.milestoneKey, due: r.dueOn!.toISOString().slice(0, 10) })).filter((r) => { try { calendarDate(r.due); return true; } catch { return false; } });
+    const steps = rows.map((r) => ({ id: r.id, key: r.milestoneKey, due: isoDay(r.dueOn!) })).filter((r) => { try { calendarDate(r.due); return true; } catch { return false; } });
     const round = await this.p.db.moduleEvent.count({ where: { type: EVENT.CASE_REOPENED, subjectId: c.id } });
     const { cal, today } = await deadlineDay(this.p.db as never, this.p.clock, c.firmKey);
     return { steps, round, cal, today };
