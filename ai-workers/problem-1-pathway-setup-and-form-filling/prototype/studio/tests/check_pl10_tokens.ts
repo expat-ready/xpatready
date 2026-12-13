@@ -120,6 +120,21 @@ ok("QA-1110 6 fail case: an inline fontSize of 13 and a CSS font-size of 13px ar
   JSON.stringify(found("x.tsx", `const s = { fontSize: 13 }; const t = { fontSize: "14px" };`)) === JSON.stringify(["fontSize: 13"]) && JSON.stringify(found("x.css", `a { font-size: 13px; } b { font-size: 14px; } c { font-size: var(--er-font-size-sm); }`)) === JSON.stringify(["font-size: 13px"]));
 ok("QA-1110 6: on-scale classes, colour one-offs and comments are not counted (text-xs, sm:text-sm, text-2xl/7, text-[#abcdef], // text-[13px])",
   found("x.tsx", `// text-[13px] in a comment\nconst a = <p className="text-xs sm:text-sm text-base text-lg text-2xl/7 text-[#abcdef] text-text-muted">x</p>;`).length === 0);
+// Round 1 review (#6883): every Tailwind 4 form that sets a font size is caught; colours, scale tokens and sentences are not.
+const ONE_OFFS = ["text-[1.5vw]", "text-[10pt]", "text-[50%]", "text-[calc(1rem-3px)]", "text-[clamp(1rem,2vw,2rem)]", "text-[larger]", "text-(length:--x)", "text-[length:var(--x)]", "[&>p]:text-[11px]", "!text-xl", "text-xl!", "text-3xl/7"];
+const missed = ONE_OFFS.filter((c) => found("x.tsx", `const a = "${c}";`).length !== 1);
+ok("QA-1110 6 fail case: vw, pt, %, calc(), clamp(), a keyword, length: hints, an arbitrary variant, ! either side and a /line-height are each found", missed.length === 0, missed);
+const COLOURS = ["text-[#abcdef]", "text-[rgb(1,2,3)]", "text-[var(--color-text)]", "text-(--color-x)", "text-[color:var(--x)]", "text-[--x]", "text-text-muted", "text-2xl/7"];
+const flagged = COLOURS.filter((c) => found("x.tsx", `const a = "${c}";`).length);
+ok("QA-1110 6: colour one-offs, a bare var() (Tailwind reads it as colour) and on-scale sizes with a line height are not counted", flagged.length === 0, flagged);
+const CODE: Record<string, string> = { "JSX fontSize={11}": `const t = <text fontSize={11}>x</text>;`, 'JSX fontSize="11"': `const t = <text fontSize="11">x</text>;`, "shorthand { fontSize }": `const o = { fontSize };`, "style.fontSize =": `el.style.fontSize = "13px";`, "font: \"13px Inter\"": `const o = { font: "13px Inter" };`, "setProperty": `el.style.setProperty("font-size", "13px");` };
+const codeMissed = Object.entries(CODE).filter(([, s]) => found("x.tsx", s).length !== 1).map(([k]) => k);
+ok("QA-1110 6 fail case: a font size in code is found as a JSX attribute, a shorthand it cannot read, style.fontSize =, a font shorthand and setProperty", codeMissed.length === 0, codeMissed);
+const CSS: Record<string, string> = { "@apply text-[13px]": `a { @apply text-[13px]; }`, "@apply text-xl": `a { @apply font-bold text-xl; }`, "font: 13px/1.4": `a { font: 13px/1.4 Inter; }`, "--text-xs: 11px": `@theme { --text-xs: 11px; }`, "font-size: 10pt": `a { font-size: 10pt; }` };
+const cssMissed = Object.entries(CSS).filter(([, s]) => found("x.css", s).length !== 1).map(([k]) => k);
+ok("QA-1110 6 fail case: in CSS, @apply off the scale, a font shorthand, a redefined Tailwind size and a pt size are found", cssMissed.length === 0, cssMissed);
+const fine = [found("x.tsx", `const o = { fontSize: "var(--er-font-size-sm)", font: "600 14px/1.4 Inter" }; const t = <text fontSize={14}>Use text-xl for headings</text>;`), found("x.css", `a { font-size: var(--text-sm); } b { font-size: inherit; } c { font-family: Inter; --text-xs--line-height: 1rem; }`)].flat();
+ok("QA-1110 6: scale tokens, inherit, 14 px in code and a sentence naming text-xl are not counted", fine.length === 0, fine);
 const typeCopy = mkdtempSync(join(tmpdir(), "pl10-type-"));
 mkdirSync(join(typeCopy, "web", "src", "styles"), { recursive: true }); copyFileSync(PATHS.json, join(typeCopy, "web", "src", "styles", "tokens.tokens.json"));
 const typeRun = (cls: string) => { writeFileSync(join(typeCopy, "web", "src", "page.tsx"), `export const P = () => <p className="${cls}">x</p>;\n`); return spawnSync(process.execPath, [TYPE_SCALE], { cwd: STUDIO, encoding: "utf8", env: { ...process.env, TYPE_ROOT: typeCopy } }); };
