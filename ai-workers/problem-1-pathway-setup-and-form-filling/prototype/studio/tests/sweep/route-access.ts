@@ -81,6 +81,7 @@ export const ACCESS: Access[] = [
   { path: "/account/licence", plane: "firm", key: null, why: "api/src/platform/staff-read/routes.ts:23 @AnyStaff" },
   { path: "/platform/licences", plane: "firm", key: "agent/firm-credential:manage", refused: "[data-licences-refused]", why: "api/src/platform/staff-read/routes.ts:21" },
   { path: "/platform/security", plane: "firm", key: "agent/security-policy:manage", refused: "[data-security-refused]", why: "api/src/platform/staff-read/routes.ts:27" },
+  { path: "/platform/settings", plane: "firm", key: null, why: "web/src/modules/platform/settings/hub-page.tsx:27 (every signed-in staff member; each section shown only with its key: sections, not the page)" },
   { path: "/invitation", plane: "public", key: null, why: "web/src/modules/platform/staff/accept-page.tsx:31 (the invitation email's link)" },
   { path: "/platform/terms", plane: "firm", key: "agent/settings:list", refused: "[data-terms-refused]", why: "api/src/platform/terms/routes.ts:22" },
   { path: "/pricing", plane: "public", key: null, why: "web/src/modules/platform/signup/pricing-page.tsx" },
