@@ -159,6 +159,8 @@ rules:
       - "ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/typecheck-known.txt"
       - "ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/utc-day-check.py"
       - "ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/waves.py"
+      # Bug priority by settings (founder 13 Dec, "Yes, automate it"): urgent-tags.py, run by enforcer.sh for C09's bug-tag part.
+      - "ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/urgent-tags.py"
       # LAB-AUT-0 second review: callees of the scripts above followed to the end, .githooks included, and the
       # report scripts ci runs to fail a job (npm-audit-report.py --block, eslint-report.py).
       - "ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/app-token.sh"
