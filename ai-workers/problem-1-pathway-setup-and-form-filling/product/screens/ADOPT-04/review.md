@@ -78,3 +78,32 @@ Journey score (reviewer, round 2): **9.5/10**, pass. Recovery goes from ½ to 1 
 **Verdict: Block** (REVIEW.md §6: an Important still open after round 2 is a Block, and the tech lead decides). To fix: R2-1, with its failing probe first. R2-2 is optional.
 
 Reviewer: Block d373246f53df371e9b395a6c10664bf40612ab96
+
+## Round 3 (confirm-only, tech lead's line on #6866: "Lead allows round 3: confirm-only reviewer read of d373246f53df371e9b395a6c10664bf40612ab96..921227048693ca8713695080b8d93c54cbf63f06")
+
+PR #6866 · head `921227048693ca8713695080b8d93c54cbf63f06` · same reviewer context as rounds 1 and 2, 13 Dec. I read only `git diff d373246f..92122704` for `web/src/modules.tsx` and `tests/check_adopt03_error_boundary_browser.ts`, plus `git show --remerge-diff 92122704`. Commits f5375e47, c5f66741 and 92122704. I skipped 440ec8ce because f5375e47 reverts it.
+
+**0 Important, 0 Nit, 0 Pre-existing** (new in this round. Round 1's finding 6, Pre-existing, stands as logged.)
+
+### What I ran (my own isolated copy `rev3_adopt04` on :4483, never :4400; I ran `lane.sh setup` first because the database was down; stopped at the end, working tree clean)
+| Run | Result |
+|---|---|
+| `npx tsx tests/check_adopt04_chunks.ts` | exit 0. Rules 1, 2 and 3 PASS, 5 self-tests PASS. 95 staff, 6 portal and 19 public lazy pages (94 → 95: ADOPT-13's settings hub). Portal first load 717.0 kB (gzip 223.3 kB) |
+| `tests/check_adopt03_error_boundary_browser.ts 4483 xr_studio_rev3_adopt04` ×3 | 88/88, 88/88, 88/88, each exit 0 |
+| `JOURNEY_STRICT=1 tests/check_adopt04_split_browser.ts` | 59/59, exit 0 |
+| `tests/check_adopt13_settings_hub_browser.ts` | 45/45, exit 0 |
+
+### The three points
+1. **R2-2 (Nit, endless skeleton after a reload that does not happen): fixed, root cause.** `modules.tsx:104-106`: after `reload()`, the promise rejects with the original `e` after 5 s. If the page stays (the person kept a draft at the leave prompt), the rejection reaches the tab's error page. React does not cache a pending lazy as a success, so nothing is left hanging. The normal path is unchanged: the document unloads before the timer fires. On a reload slower than 5 s, the error page can show for a moment before the new document replaces it. That is harmless, and the reload still happens. I did not test the leave-prompt path in a browser (it needs a real "Stay" choice). This rests on reading the code.
+2. **ADOPT-03 check step (`check_adopt03_error_boundary_browser.ts:103-105`): sound, not a weakened check.** The step now waits up to 5 s for `[data-route-error]` to detach and FAILs on timeout (`.then(() => true, () => false)` feeds `ok`), and it still checks the address. If the element is already gone, `waitFor({state:"detached"})` resolves at once, so the wait adds no slack beyond React's transition commit (`workspace.tsx` `move()`, the round-2 `startTransition`). An error state that never goes still fails. The next step (back at the page, it fails again) still proves the switch. 3 of 3 runs passed on my copy.
+3. **Merge resolution (`modules/platform/routes.tsx`): correct.** The ours side keeps every `lazyPage` const. Main's 30 eager imports are dropped, and each one already has its `lazyPage` const on our side. ADOPT-13's `SettingsHubPage` becomes `lazyPage(() => import("./settings/hub-page").then((m) => m.SettingsHubPage))` (`:53`). Its route line (`:82`, `/platform/settings`) is word for word main's (`9675287cec` `:74`). Rule 3 of the chunk check confirms that no page from main's merged files lands in the first load.
+
+### Round-2 findings
+* **R2-1 (loading frame shows the Work menu in Sales, Money or Bookings on a first visit): accepted by the tech lead, follow-up ADOPT-04b (PR expat-ready/xpatready#6907).** It is not fixed and it is not open here: the code is as in d373246f (f5375e47 went back to that loading design).
+* **R2-2: fixed** (point 1).
+
+Journey score (reviewer, round 3): **9.5/10**, pass. Unchanged from round 2: visual stays at ½ for R2-1, which ADOPT-04b carries.
+
+**Verdict: Approve** (no open Important. R2-1 is accepted by the tech lead and moved to ADOPT-04b, #6907).
+
+Reviewer: Approve 921227048693ca8713695080b8d93c54cbf63f06
