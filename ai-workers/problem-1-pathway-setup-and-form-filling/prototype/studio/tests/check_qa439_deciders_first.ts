@@ -4,6 +4,7 @@
 // its order. Pure: no server, no database.
 //   tsx studio/tests/check_qa439_deciders_first.ts
 import { decidersFirst, inPartOrder } from "../engine/runtime/case.ts";
+import { personRank } from "../engine/runtime/person-rank.ts";
 
 let pass = 0, fail = 0;
 const ok = (n: string, c: boolean, d?: unknown) => { c ? pass++ : fail++; console.log(`${c ? "PASS" : "FAIL"}  QA-439 rule: ${n}${!c && d !== undefined ? ` — ${JSON.stringify(d)}` : ""}`); };
@@ -66,6 +67,42 @@ ok("pass: the part's screening questions (marital status, birth date) come toget
 const sp0 = show(decidersFirst(spouse, spouseRule));
 ok("fail-before: without the screening rule the birth date stays after the residence the marital status takes away", sp0.indexOf("s:personal:born") > sp0.indexOf("s:personal:residence"), sp0);
 ok("pass: a part none of whose questions a screening question takes away keeps its order", JSON.stringify(show(decidersFirst(spouse, () => new Set(), () => 0, () => false, screens))) === JSON.stringify(show(spouse)));
+
+// QA439-DECIDERS-FIRST: a person's part holding a screening question (the date of birth a form's age limit waits for) comes
+// before the sections the author chose (QA-439 retest: Client A's list began "National identity document, Signature"),
+// which keep their own order after it; with no screening question the author's order still comes first.
+const chosen = [q("k", "id_doc", "has_id"), q("k", "signature", "sign"), q("k", "personal", "name"), q("k", "personal", "born"), q("k", "military", "served")];
+const chosenRule = rule({ "k|served": ["k|born"] }), isChosen = (sec: string) => sec === "id_doc" || sec === "signature";
+const ch = show(decidersFirst(chosen, chosenRule, () => 0, isChosen, (x) => x.fact === "born"));
+ok("pass: the part with the screening question (date of birth) comes before the author's chosen sections, which keep their order",
+  JSON.stringify(ch) === JSON.stringify(["k:personal:name", "k:personal:born", "k:id_doc:has_id", "k:signature:sign", "k:military:served"]), ch);
+const ch0 = show(decidersFirst(chosen, chosenRule, () => 0, isChosen));
+ok("fail-before: with no screening question the author's chosen sections come before Personal details", ch0[0] === "k:id_doc:has_id", ch0);
+
+// The Study permit child: a chosen section holding a screening question of its own (studies six months or more) keeps the
+// author's place, after the person's own part with their date of birth.
+const both = show(decidersFirst([q("k", "study", "six_months"), q("k", "personal", "born")], () => new Set(), () => 0, (sec) => sec === "study", (x) => x.fact === "six_months" || x.fact === "born"));
+ok("pass: a chosen section that holds a screening question too comes after the person's own part with their date of birth", JSON.stringify(both) === JSON.stringify(["k:personal:born", "k:study:six_months"]), both);
+
+// Review I1 (round 1): the application's parts come after the principal's own relatives (B128: a relative right after
+// their person), before the next person; staff views keep the list's order.
+const fam = [{ id: "app", role: "case" }, { id: "p", role: "principal" }, { id: "s", role: "spouse" }];
+const ids2 = ["s", "app", "p/parent_1", "p", "s/parent_1"];
+const ord = (r: (id: string) => number) => [...ids2].sort((x, y) => r(x) - r(y));
+const famOrd = ord(personRank(fam));
+ok("pass: the principal, the principal's parent, the application, then the spouse and theirs", JSON.stringify(famOrd) === JSON.stringify(["p", "p/parent_1", "app", "s", "s/parent_1"]), famOrd);
+const old = (id: string) => { const [o, rel] = id.split("/"); return ({ app: 1.25, p: 1, s: 2 } as Record<string, number>)[o] + (rel ? 0.5 : 0); };
+ok("fail-before: at principal + 0.25 the application came between the principal and their parent", ord(old).indexOf("app") < ord(old).indexOf("p/parent_1"), ord(old));
+const staffOrd = ord(personRank(fam, true));
+ok("pass: staff views keep the list's order (the application first)", JSON.stringify(staffOrd) === JSON.stringify(["app", "p", "p/parent_1", "s", "s/parent_1"]), staffOrd);
+
+// Review R2-I1 (round 2): a subject not on the people list (the Agent view's "representative") comes first on the
+// screens (-1, as their findIndex did) and last in the engine (as before).
+const withRep = ["s", "app", "representative", "p"];
+const repStaff = [...withRep].sort((x, y) => personRank(fam, true, -1)(x) - personRank(fam, true, -1)(y));
+ok("pass: on the screens a subject not on the list comes first (staff: the representative, then the list's order)", JSON.stringify(repStaff) === JSON.stringify(["representative", "app", "p", "s"]), repStaff);
+const repEngine = [...withRep].sort((x, y) => personRank(fam)(x) - personRank(fam)(y));
+ok("pass: in the engine a subject not on the list comes last, as before", repEngine[repEngine.length - 1] === "representative", repEngine);
 
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);
