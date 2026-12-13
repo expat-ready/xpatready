@@ -36,9 +36,10 @@ const saved = (f: string) => ({ output: JSON.parse(String(JSON.parse(readFileSyn
 
 await main("MINOR-BATCH-F3", "QA-404 conditions in force; QA-516 read-back words on the line (1440 px)", async () => {
   // ---- QA-404
-  const vv = sql(`select id from combination where combination_key='vv.single'`);
+  const vv = sql(`select id from combination where combination_key='vv.single'`) ?? "";
+  if (!vv) throw new Error("QA-404 setup: Visitor visa (vv.single) is not configured on this copy");
   const db = new PrismaClient({ adapter: new PrismaPg({ connectionString: `postgresql://xr_studio@127.0.0.1:54329/${DB}` }) } as never);
-  const s = withHeldConditions((await buildSnapshot(db as never, sql(`select workspace_id from combination where id='${vv}'`), vv, "draft")).snapshot);
+  const s = withHeldConditions((await buildSnapshot(db as never, sql(`select workspace_id from combination where id='${vv}'`) ?? "", vv, "draft")).snapshot);
   await db.$disconnect();
   const guide = { file: GUIDE, sha256: "0".repeat(64), text: String(JSON.parse(readFileSync(join(solution, GUIDE), "utf8")).text), code: "Guide 5256" };
   const at = { runId: "00000000-0000-4000-8000-000000000000", combinationId: vv };
