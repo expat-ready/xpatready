@@ -67,6 +67,12 @@ Each fix has a fail line written first. On round 1's code (fixes stashed, the co
 * **N-5 Nit (a retry with a different link, arriving while the first opening is still in its transaction, is answered as a replay):** not changed. The window is milliseconds, nothing is duplicated, and no permission is crossed (`mayLinkFrom` has already run). Recommendation: if wanted, repeat the comparison where createCase answers `created: false`; a Minor for the backlog.
 * After the Approve, the typecheck found the import-extension error above. The one-line fix makes a new head, and a third round needs the Lead's line, so a fresh reviewer reviews the whole head (REVIEW.md §6) and posts `Fresh reviewer: <verdict> <SHA>`.
 
+## Fresh reviewer (whole head 5cdf72f542): Approve, 0 Important, 2 Nit, 1 Pre-existing
+API 18/18 and browser 24/24 on :4741 at this head; journey score 9.5/10.
+* **F-1 Nit (`contracts/runtime.ts`: NewCaseForClient's doc comment now sits above the new link block):** not changed, since any code change needs a new review. It is listed for the Lead's follow-up.
+* **F-2 Nit (the preset is dropped without a word when the client's "Open a case?" offer is waiting, or on a reload):** not changed: nothing wrong is written, and the offer card opens the first case. Recommendation: a follow-up Minor row to say why ("open the case from the offer first") or keep the preset until the panel can open.
+* **Pre-existing:** P-1 (`/api/demo/status` 403 on the case page) still stands, not this row's.
+
 ## Questions
 1. **Question for the tech lead: the source case's client.** The API takes any case the person may open as `linkFrom.caseId`, even one of another client of the firm. This is the same reach as part 1's link route, so nothing new is exposed. The screen always sends the case's own client. Recommendation: keep it (P-492 (2)'s "related" can be a household member's case). If the tech lead wants "same client only", it is one check in `mayLinkFrom`.
 2. **Question for the tech lead: `module-cards.py`.** It fails on origin/main already (`MODULE.cases.md` 41 lines; IR-6's row names a missing file). Recommendation: the Lead folds the cases card's row files in a records batch; this PR does not hand-edit the frozen card.

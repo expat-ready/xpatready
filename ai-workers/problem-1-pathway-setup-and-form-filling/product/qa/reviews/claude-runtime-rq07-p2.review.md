@@ -75,3 +75,38 @@ New in this diff:
 The journey score is unchanged at 8.5/10 (round 1 report); with I-1, I-2 and N-2 fixed it would now read 10/10 on the same criteria. This review does not re-score it (diff-only round).
 
 Verdict: Approve 8f3736900a86f1667756511838d09dd8d06a206a
+
+## Fresh reviewer (whole head 5cdf72f542)
+
+REVIEW.md §6 fresh reviewer after the two-round limit: no earlier round of mine on this PR. I read the whole `git diff origin/main...5cdf72f542` against row RQ-07-P2's Done-when (BACKLOG.md:1281) and the 18 judgement rules (`rules/review-judgement-rules.md`), with no reliance on earlier rounds.
+
+**0 Important, 2 Nit, 1 Pre-existing**
+
+Run at this head, on :4741 (never :4400):
+* `check_case_rq07b_links_page.ts 4741 xr_studio_rt_rq07b`: **18/18 PASS**.
+* `check_case_rq07b_links_page_browser.ts 4741 xr_studio_rt_rq07b`: **24/24 PASS**, axe clean in 5 states at 1440 px.
+* My own walk at 400, 1024 and 1440 px (keyboard main path at 1024): no sideways scroll; case page ready in 0.6 to 1.1 s. Journey score **9.5/10**: `product/screens/RQ-07-P2/journey-test-fresh-reviewer-2026-12-13.md`.
+* I did not re-run `check_case_rq03_second_case.ts` (the prompt forbids it on :4741), part 1's check, or the two-transaction mutation. The code they cover is unchanged since 8f37369, and the builder's results there stand. The only code change since 8f37369 is one import extension (`case-links-rule.ts:2`).
+
+Done-when, line by line:
+* **Badge both ways; number only, no link and no client name for a case the reader may not open.** Proved by D1 and W2, pass and fail. The server sends `other.id: null` (part 1's `list`), and the screen renders plain text (`case-links.tsx:43`).
+* **Ended link under Earlier links with its date, gone from the badge; no End control and 403 without edit.** Proved by D2, W3 and W2 fail.
+* **Preset; create gives one case, one ACTIVE link from new to source, one `case.opened`, one `case.link.created`.** Proved by W1 and D3.
+  - "Filing decided" is proved on the pure rule only. `NewCaseFromThisCase` passes `useCaseDecisions` data straight to `presetKind` (`case-links.tsx:111`), and the withdrawn walk proves that wiring. I accept it.
+* **Another firm's case 404, no case; `WORKER_PERMIT` 400, no case; no button and 403 without edit, no case.** Proved by D4 (×4) and W2 fail.
+* **Rollback.** Proved by D5. The link is written last inside createCase's own transaction (`open-for-client.ts:142`), and `linkOpening` re-checks the key and the scope in that transaction (`case-links.ts:98-107`).
+* **Part 1's and RQ-03's checks unchanged; breaker run.** Builder's runs at 8f37369 (above). Breaker: Approve.
+
+Checked and found sound:
+* **Permission order.** `mayLinkFrom` runs before the client lookup and before the replay branch (`open-for-client.ts:64`), so a person without `agent/case:edit` learns nothing more and writes nothing.
+* **Replay.** It compares the stored opening link (`openingLinkOf`, scoped through `case_link.firm_id`) and refuses a different one with 409.
+* **Contract.** The change is additive and strict (`contracts/runtime.ts:143-155`). The web hides only what the server refuses.
+
+Findings:
+1. **Nit F-1: the RQ-03 doc comment now sits on the wrong declaration.** `contracts/runtime.ts:137-140` describes `NewCaseForClient`, but the new `LINK_FROM_KINDS` / `NewCaseLinkFrom` block (`:141-148`) was inserted between that comment and `NewCaseForClient` (`:150`). Editors and readers now attach RQ-03's text to `LINK_FROM_KINDS`. Bug class: detached doc comment. Fix: move the new block above line 137.
+2. **Nit F-2: the preset is dropped without a word when New case cannot open.** "New case from this case" is shown whatever the client's offer state (`case-links.tsx:104-114`). `clients.tsx:188` strips the preset from the address on arrival. If the client has a waiting "Open a case?" offer, `mayOpen` is false (`clients.tsx:201`, `:203`): no panel opens and the link intent is lost with no message. A reload of the client page drops it the same way. No wrong data is written, so this is a Nit. Bug class: silent state loss. Fix: while `link` is set and `mayOpen` is false, show one line ("Open the waiting case first; this new case can then be linked from C-…"), or keep the preset until the panel can open.
+3. **Pre-existing: round 1's P-1** (`GET /api/demo/status` 403 on every case page). Not repeated. It still shows in my walk's console, and it would fail a `JOURNEY_STRICT=1` run.
+
+Questions (left-out work, for the Lead): the PR body's four questions stand: any firm case as `linkFrom` (same reach as part 1), `module-cards.py` failing on main, the other end's words, and `Completes:`. Earlier Nits N-4 and N-5 (round 2) stay as backlog candidates. Not repeated here.
+
+Fresh reviewer: Approve 5cdf72f54205983f67d9bda297da3e9b233ea17f
