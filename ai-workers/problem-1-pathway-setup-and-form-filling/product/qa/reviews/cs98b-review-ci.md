@@ -72,3 +72,21 @@ Diff `7d74007e2e8bc4a805c90d6ae946a57345df7375..18273bb1679f9f28f9e94ff765c5b6c7
 **Verdict: Block**. Fix: I1.
 
 Verdict: Changes 18273bb1679f9f28f9e94ff765c5b6c7b3baeb7e
+
+## Round: re-stamp fix
+Diff `18273bb1679f9f28f9e94ff765c5b6c7b3baeb7e..8f2f0b44205781b251668b451d5124bec5fedf81` (diff only, P-277). This push answers I1 of the migration re-stamp round.
+
+0 Important, 0 Nit, 0 Pre-existing.
+
+- I1 is fixed.
+  - `prisma/migrations/20261213140100_shared__cs98b_lmia_setup/rollback.sql:8` now deletes `migration_name = '20261213140100_shared__cs98b_lmia_setup'`.
+  - `product/qa/reviews/claude-runtime-cs98b.pr-body.md:1` now names `20261213140100_shared__cs98b_lmia_setup`.
+  - Each change is one line, and nothing else changed in app code.
+- The third file in the diff is this review record. It gains the migration re-stamp round as written, with no other edits.
+- `git grep 20261213120000 8f2f0b4420` finds the old name only in historical review records: `cs98b-review-r1.md:15` and `cs98b-review-ci.md:56,64,66`, the round that raised I1.
+- `migration-slots.py check origin/main..HEAD` still passes, exit 0.
+- Journey test not run: no screen or route behaviour changed.
+
+**Verdict: Approve** 8f2f0b44205781b251668b451d5124bec5fedf81
+
+Verdict: Approve 8f2f0b44205781b251668b451d5124bec5fedf81
