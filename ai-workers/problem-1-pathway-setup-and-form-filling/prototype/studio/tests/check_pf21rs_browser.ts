@@ -280,7 +280,7 @@ try {
   // QA-788: the page refetches the breach after the refused save; Edit can open a frame before the latest words land in
   // Root cause. Wait for that state (bounded), then read the value once: stale words that stay still fail the step.
   const rootCause = st.getByLabel("Root cause");
-  await rootCause.evaluate((el, want) => new Promise<void>((done) => { const t0 = Date.now(); const tick = () => ((el as HTMLTextAreaElement).value === want || Date.now() - t0 > 10_000) ? done() : requestAnimationFrame(tick); tick(); }), "Sample: changed in another tab");
+  await p1.waitForFunction((want) => Array.from(document.querySelectorAll('[role="dialog"] textarea, [role="dialog"] input')).some((e) => (e as HTMLInputElement).value === want), "Sample: changed in another tab", { timeout: 10_000 }).then(() => true, () => false);
   const fresh = await rootCause.inputValue();
   await st.getByRole("button", { name: "Cancel" }).click(); await st.waitFor({ state: "hidden", timeout: 10_000 }).catch(() => undefined);
   ok("PF-21rs A2 fail (break M1, round 2): a breach changed elsewhere while Edit is open → nothing saved, Edit closes and the page says so; Edit opens again on the latest words",
