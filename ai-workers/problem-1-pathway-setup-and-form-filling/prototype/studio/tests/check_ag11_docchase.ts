@@ -1,6 +1,6 @@
 // AG11-DOCCHASE (R1.63; AG-11-15, AG-11-22, AG-11-76, AG-11-96; P-960 (2)): the client's fixed "Document received"
 // acknowledgement with the officer's review task, and the fixed "Missing documents" chase from AG9-REQUEST's
-// `document.requested` (api/src/case-delivery/documents/chase.ts). A pass and a fail each, on a fixed clock (FakeClock and
+// `document.requested` (api/src/documents/chase.ts). A pass and a fail each, on a fixed clock (FakeClock and
 // fakeJobs, P-607) and a scratch database it drops at the end (every migration, PF-3's Sample firms; cases, people and
 // lines written as SQL fixtures, replica role, as check_csdl1_deadlines.ts does). Uploads go through the real
 // CaseChecklists.storeOnLine (the code both upload doors and the checklist upload run). Messages are recorded by a stub
@@ -41,7 +41,7 @@ const { AutomationRegistry } = await import("../api/src/platform/automation/regi
 const { auditEvent } = await import("../api/src/platform/audit/audit-event.ts");
 const { withFirm } = await import("../api/src/platform/firm-scope.ts");
 const { CaseChecklists, clientUpload } = await import("../api/src/case-checklist.ts");
-const { DocumentChase, CHASE_JOB, CHASE_CADENCE, RECIPE, chaseKey } = await import("../api/src/case-delivery/documents/chase.ts");
+const { DocumentChase, CHASE_JOB, CHASE_CADENCE, RECIPE, chaseKey } = await import("../api/src/documents/chase.ts");
 const { DocumentRequestedPayload, EVENT } = await import("../ports/events.ts");
 const { fakeJobs } = await import("../ports/jobs.ts");
 const { fakeNotifications, NOTIFICATION_KIND } = await import("../ports/notifications.ts");

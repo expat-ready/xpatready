@@ -1,5 +1,5 @@
 // AG11-DOCCHASE (R1.63): the client's two fixed document messages and the officer's review task
-// (api/src/case-delivery/documents/chase.ts). At start-up: the two rows on the automatic-message registry, the chase
+// (api/src/documents/chase.ts). At start-up: the two rows on the automatic-message registry, the chase
 // handler on PF-14's job runner and the outbox sweep every minute. Messages go through MessagePort (PF-19b, its consent
 // gate and outbox); the file owner's reminder and the task notice through NotificationPort once one is bound (PF-18n),
 // else those two notices are skipped and the messages and tasks still go. The clock is the system's (P-607).
@@ -15,7 +15,7 @@ import { auditEvent } from "../platform/audit/audit-event.ts";
 import { automationRegistry } from "../platform/automation/registry.ts";
 import { PlatformJobs } from "../platform/jobs/platform-jobs.ts";
 import { NOTIFICATION_PORT } from "../platform/notifications/store.ts";
-import { DocumentChase, registerDocumentMessages } from "../case-delivery/documents/chase.ts";
+import { DocumentChase, registerDocumentMessages } from "../documents/chase.ts";
 
 type Tx = Prisma.TransactionClient;
 /** features/platform-messages.ts's MESSAGE_PORT, by its global name (as case-checklist.ts reads it). */
