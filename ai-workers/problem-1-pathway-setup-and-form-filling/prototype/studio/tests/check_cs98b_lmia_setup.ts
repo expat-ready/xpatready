@@ -80,7 +80,9 @@ try {
       { applies_to: [keys[0]], effective_from: "2020-01-01", region: SP, hourly_cents: 3000, currency: "CAD", source_ref: "Sample" },
       { applies_to: [keys[0]], effective_from: "2020-01-01", region: SQ, hourly_cents: 2500, currency: "CAD", source_ref: cited }],
     prevailing_wages: [{ applies_to: keys, effective_from: "2020-01-01", occupation: "occ.one", region: SP, hourly_cents: 2800, source_ref: "Sample" }],
-    advertising: [], validity: [], reference_lists: [],
+    advertising: [], validity: [],
+    // The release's region list (review r1 M3: a location's province and region codes are checked against it).
+    reference_lists: [SP, SQ, "cma.sample", "cma.refused"].map((code) => ({ applies_to: keys, effective_from: "2020-01-01", list: "REGION", code, label: `Sample region ${code}`, flags: null, source_ref: "Sample" })),
     restrictions: [
       { applies_to: keys, effective_from: "2020-01-01", kind: "LOW_WAGE_CAP", region: null, occupation_or_sector: "low_wage.any", exemptions: { stream: "low_wage" }, cap_share_percent: 10, small_employer_threshold: 10, source_ref: "Sample" },
       { applies_to: keys, effective_from: "2020-01-01", kind: "REFUSAL_TO_PROCESS", region: "cma.refused", occupation_or_sector: null, exemptions: { stream: "low_wage" }, cap_share_percent: null, small_employer_threshold: null, source_ref: "Sample" }] }];
@@ -92,8 +94,11 @@ try {
     insert into config_release (id, workspace_id, combination_id, version, status, snapshot, sha256, summary, author_id, submitter_id, approver_id, basis, pack_version_id)
       select gen_random_uuid(), r.workspace_id, x.id, 1, r.status, jsonb_set(r.snapshot::jsonb, '{corporate_rules}', '${JSON.stringify(RULES(K)).replace(/'/g, "''")}'::jsonb), r.sha256, r.summary, r.author_id, r.submitter_id, r.approver_id, r.basis, r.pack_version_id
       from config_release r cross join (values ('${HI}'::uuid), ('${OT}'::uuid)) x(id) where r.combination_id = '${VV}' and r.version = (select max(version) from config_release where combination_id = '${VV}')`);
-  const company = (firm: string, firmKey: string, name: string, linked = true) => {
+  const company = (firm: string, firmKey: string, name: string, linked = true, checked: string | null = "NO_CONFLICT") => {
     const co = linked ? ins(`insert into fo_company (id, firm_id, operating_name, normalised_name, created_by, updated_at) values (gen_random_uuid(), '${firm}', '${name}', lower('${name}'), 'seed:cs98b', now()) returning id`) : "";
+    // FO-13c's conflict check on the company (review r1 I1: the opening relies on it, as the other staff doors do).
+    if (linked && checked) sql(`set session_replication_role = replica; insert into fo_conflict_check (id, firm_id, party_kind, company_id, searched_name, result, disclosure_text, checked_by)
+      values (gen_random_uuid(), '${firm}', 'COMPANY', '${co}', '${name}', '${checked}', ${checked === "POTENTIAL_CONFLICT" ? "'Sample disclosure'" : "null"}, (select id from platform_staff where firm_id = '${firm}' order by created_at limit 1))`);
     return ins(`set session_replication_role = replica; insert into case_client (id, workspace_id, firm_key, firm_id, client_number, display_name, display_kind, created_by, fo_company_id, fo_link_pending)
       values (gen_random_uuid(), '${W}', '${firmKey}', '${firm}', (select coalesce(max(client_number), 0) + 1 from case_client where firm_id = '${firm}'), '${name}', 'COMPANY', 'seed:cs98b', ${linked ? `'${co}'` : "null"}, ${!linked}) returning id`);
   };
@@ -112,7 +117,7 @@ try {
   const job = (o: Record<string, unknown> = {}) => ({ combinationId: HI, locationId: L, occupationRef: "occ.one", hourlyWageMinor: 3100, hoursPerWeek: 40, overtimeRule: "Sample: time and a half after 44 hours", duties: "Sample duties",
     expectedStart: "2027-03-01", durationMonths: 12, positionsRequested: 2, clientActor: "user-P", workforce: { total: 20, lowWage: 1 }, ...o });
   const openFile = (body: unknown, token = TA, clientId = CA) => api(token, "POST", `/runtime/clients/${clientId}/corporate/lmia-files`, body);
-  const audits = (caseId: string) => Number(sql(`select count(*) from audit_event where entity_key = '${caseId}' and action like 'corporate.%'`));
+  const audits = (caseId: string) => Number(sql(`select count(*) from audit_event where entity_key = '${caseId}' and action like 'lmia_file.%'`));
   const fresh = async (caseId: string) => { const f = await factsOf(db, caseId); return f ? { stored: f.job.currentStep, fresh: stepOf(f).step } : null; };
 
   // ---------------------------------------------------------------------------------------------- 1 Individual refused
@@ -127,6 +132,23 @@ try {
   r = await openFile(job(), TA, CNONE);
   ok("CS-98b 1 fail (brief DW15): a company client with no company record → 409 NO_COMPANY_RECORD and no case", r.status === 409 && r.body?.code === "NO_COMPANY_RECORD", r.body);
 
+  // ---------------------------------------------------------------------------------------------- review r1 I1: the staff doors' gate
+  const CNOCHK = company(FA, "sample-firm", `Sample Employer Unchecked ${run}`, true, null), CPOT = company(FA, "sample-firm", `Sample Employer Potential ${run}`, true, "POTENTIAL_CONFLICT");
+  const locOf = async (cid: string) => (await api(TA, "POST", `/runtime/clients/${cid}/corporate/locations`, { label: "Site", address: `3 Sample Court ${cid.slice(0, 6)}`, province: SP })).body?.location?.id;
+  const casesI1 = Number(sql(`select count(*) from runtime_case`));
+  const noChk = await openFile(job({ locationId: await locOf(CNOCHK) }), TA, CNOCHK), pot = await openFile(job({ locationId: await locOf(CPOT) }), TA, CPOT);
+  ok("review r1 I1 fail: a company with no conflict check → 409 CONFLICT_CHECK_REQUIRED; a potential conflict → 409 CONFLICT_CONSENT_NEEDED; no case opened",
+    noChk.status === 409 && noChk.body?.code === "CONFLICT_CHECK_REQUIRED" && pot.status === 409 && pot.body?.code === "CONFLICT_CONSENT_NEEDED" && Number(sql(`select count(*) from runtime_case`)) === casesI1, [noChk.body, pot.body]);
+  ok("review r1 I1 pass: the opening writes case.opened (prospect null, client type CORPORATE) and one front-office line on the company naming the conflict check, in its transaction",
+    sql(`select payload->>'client_type' || '|' || coalesce(payload->>'prospect_id', 'null') || '|' || (payload->>'client_id') from module_event where type = 'case.opened' and subject_id = '${F1}'`) === `CORPORATE|null|${CA}`
+    && sql(`select count(*) from audit_event where action = 'case.opened' and entity = 'fo_company' and case_id = '${F1}' and detail->>'conflictCheckId' is not null`) === "1");
+
+  // ---------------------------------------------------------------------------------------------- review r1 M3: the region list
+  const badProv = await api(TA, "POST", `/runtime/clients/${CA}/corporate/locations`, { label: "Bad", address: "11 Sample Row", province: SP.toUpperCase() });
+  const badRegion = await api(TA, "POST", `/runtime/clients/${CA}/corporate/locations`, { label: "Bad", address: "12 Sample Row", province: SP, regionCodes: ["cma.unknown"] });
+  ok("review r1 M3 fail: a province or a region code not on the release's region list → 400 on that field, nothing added",
+    badProv.status === 400 && !!badProv.body?.fields?.province && badRegion.status === 400 && !!badRegion.body?.fields?.regionCodes && sql(`select count(*) from corp_employer_location where address like '1_ Sample Row'`) === "0", [badProv.body, badRegion.body]);
+
   // ---------------------------------------------------------------------------------------------- 2 the proposal and the reason
   const low = await api(TA, "POST", `/runtime/clients/${CA}/corporate/stream-proposal`, { locationId: L, hourlyWageMinor: 2900 });
   const high = await api(TA, "POST", `/runtime/clients/${CA}/corporate/stream-proposal`, { locationId: L, hourlyWageMinor: 3000 });
@@ -138,7 +160,7 @@ try {
   const F2 = f2.body?.case?.id as string;
   ok("CS-98b 2 pass: staff confirm the other stream with a reason → 201; the proposal, the chosen stream and the reason are recorded on the job and in its audit line",
     f2.status === 201 && sql(`select stream_proposed || '|' || stream || '|' || stream_reason from corp_job where case_id = '${F2}'`) === `low_wage|${K[0]}|Sample: the employer asked for this stream`
-    && sql(`select detail->>'reason' from audit_event where entity_key = '${F2}' and action = 'corporate.file.opened'`) === "Sample: the employer asked for this stream", f2.body);
+    && sql(`select detail->>'reason' from audit_event where entity_key = '${F2}' and action = 'lmia_file.file.opened'`) === "Sample: the employer asked for this stream", f2.body);
 
   // ---------------------------------------------------------------------------------------------- 3 Sample shown
   const q = await api(TA, "POST", `/runtime/clients/${CA}/corporate/stream-proposal`, { locationId: LQ, hourlyWageMinor: 2600 });
@@ -191,7 +213,7 @@ try {
   const wv = await api(TA, "POST", `/runtime/cases/${FR}/corporate/warnings/REFUSAL_TO_PROCESS/waive`, { reason: "Sample: exempt sector" });
   ok("CS-98b 7 pass: with a reason by a holder of agent/case:waive-deficiency → passed, with its reason, and one audit line",
     wv.status === 200 && wv.body?.warnings?.find((w: { code: string }) => w.code === "REFUSAL_TO_PROCESS")?.passed?.reason === "Sample: exempt sector" && audits(FR) === ar + 1
-    && sql(`select count(*) from audit_event where entity_key = '${FR}' and action = 'corporate.warning.waived'`) === "1", wv.body);
+    && sql(`select count(*) from audit_event where entity_key = '${FR}' and action = 'lmia_file.warning.waived'`) === "1", wv.body);
 
   // ---------------------------------------------------------------------------------------------- 8 another firm
   const fb = await openFile({ ...job({ locationId: LB, hourlyWageMinor: 3100 }), clientActor: "user-P" }, TB, CB);
@@ -230,11 +252,32 @@ try {
   const a18 = audits(F1), del = await api(TA, "DELETE", `/runtime/cases/${F1}/corporate/step-override`);
   ok("CS-98b DW18 pass: DELETE step-override before submission clears the mark (placed_step, by, at) with one audit line and recomputes the step",
     del.status === 200 && sql(`select coalesce(placed_step::text, '') || '|' || coalesce(placed_by, '') || '|' || (placed_at is null) || '|' || current_step from corp_job where case_id = '${F1}'`) === "||true|SET_UP" && audits(F1) === a18 + 1
-    && sql(`select count(*) from audit_event where entity_key = '${F1}' and action = 'corporate.step.automatic'`) === "1", [del.status, del.body?.placed]);
+    && sql(`select count(*) from audit_event where entity_key = '${F1}' and action = 'lmia_file.step.automatic'`) === "1", [del.status, del.body?.placed]);
   sql(`update corp_job set placed_step = 'EMPLOYER_ONBOARDING', placed_by = 'staff:x', placed_at = now() where case_id = '${F3}'`);
   const delAfter = await api(TA, "DELETE", `/runtime/cases/${F3}/corporate/step-override`);
   ok("CS-98b DW18 fail: after submission → 409; the mark is not cleared by the route", delAfter.status === 409 && delAfter.body?.code === "SUBMITTED" && sql(`select placed_step from corp_job where case_id = '${F3}'`) === "EMPLOYER_ONBOARDING", delAfter.body);
   sql(`update corp_job set placed_step = null, placed_by = null, placed_at = null where case_id = '${F3}'`);
+
+  // ---------------------------------------------------------------------------------------------- DW14 the mark clears itself; review r1 I2, M2
+  const f5 = await openFile(job({ positionsRequested: 1, workforce: undefined })), F5 = f5.body?.case?.id as string;
+  const put5 = await api(TA, "PUT", `/runtime/cases/${F5}/corporate/step-override`, { step: "ADVERTISING_RECRUITMENT" });
+  sql(`set session_replication_role = replica; insert into corp_recruitment_channel (firm_id, case_id, kind, where_posted, start_on, created_by) select firm_id, case_id, 'sample.channel', 'Sample board', current_date, 'seed:cs98b' from corp_job where case_id = '${F5}'`);
+  const kept = sql(`select placed_step from corp_job where case_id = '${F5}'`);
+  const reach = await api(TA, "PATCH", `/runtime/cases/${F5}/corporate/job`, { duties: "Sample duties, reached" });
+  ok("CS-98b DW14 pass: the computed step reaching the placed step clears the mark (placed_step, by, at) at the next write; the step stays there",
+    put5.status === 200 && kept === "ADVERTISING_RECRUITMENT" && reach.status === 200 && sql(`select coalesce(placed_step::text, '') || '|' || (placed_by is null) || '|' || current_step from corp_job where case_id = '${F5}'`) === "|true|ADVERTISING_RECRUITMENT", [put5.status, reach.status, reach.body?.placed]);
+  const usd = await api(TA, "PATCH", `/runtime/cases/${F5}/corporate/job`, { wageCurrency: "USD" });
+  const duties = await api(TA, "PATCH", `/runtime/cases/${F5}/corporate/job`, { duties: "Sample duties, USD" }), a5 = audits(F5);
+  const empty = await api(TA, "PATCH", `/runtime/cases/${F5}/corporate/job`, {});
+  ok("review r1 I2 pass: a PATCH that leaves out wageCurrency keeps the stored one (USD stays USD)", usd.status === 200 && duties.status === 200 && sql(`select wage_currency from corp_job where case_id = '${F5}'`) === "USD", [usd.status, duties.status]);
+  ok("review r1 I2 fail: an empty PATCH → 400, nothing written", empty.status === 400 && audits(F5) === a5, empty.body);
+  await api(TA, "PATCH", `/runtime/cases/${F5}/corporate/job`, { hourlyWageMinor: 2700 });   // below the prevailing wage: a CRITICAL is open
+  const open5 = ((await api(TA, "GET", `/runtime/cases/${F5}/corporate/warnings`)).body?.warnings ?? []).filter((w: { passed: unknown }) => !w.passed) as { code: string; level: string }[];
+  sql(`set session_replication_role = replica; update runtime_case set status = 'CLOSED', closed_at = now(), close_outcome = 'CLOSED_BY_STAFF', closed_reason = 'Sample: closed for the check' where id = '${F5}'`);
+  const passes5 = sql(`select count(*) from corp_warning_pass where case_id = '${F5}'`);
+  const onClosed = (await Promise.all(open5.map((w) => [api(TA, "POST", `/runtime/cases/${F5}/corporate/warnings/${w.code}/waive`, { reason: "Sample: on a closed file" }), api(TA, "POST", `/runtime/cases/${F5}/corporate/warnings/${w.code}/acknowledge`, {})]).flat()));
+  ok("review r1 M2 fail: passing a warning on a closed file → 409 CLOSED, nothing written",
+    open5.some((w) => w.level === "CRITICAL") && onClosed.every((x) => x.status === 409 && x.body?.code === "CLOSED") && sql(`select count(*) from corp_warning_pass where case_id = '${F5}'`) === passes5, [open5.map((w) => w.code), onClosed.map((x) => x.status)]);
 
   // ---------------------------------------------------------------------------------------------- DW16 every write recomputes
   // The registered corporate write routes are read from the controllers themselves (Nest's own metadata), so a new

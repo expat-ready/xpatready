@@ -45,12 +45,14 @@ const Workforce = z.strictObject({
   lowWage: z.number({ message: "Give the number of low-wage temporary foreign workers." }).int().min(0).max(10_000_000),
 }).refine((w) => w.lowWage <= w.total, { message: "Low-wage workers cannot be more than all employees.", path: ["lowWage"] });
 
+const currency = z.string().regex(/^[A-Z]{3}$/, "A currency of three capitals.");
+/** No defaults here: CorpJobPatch makes each field optional, and a default would overwrite a stored value (review r1 I2). */
 const JobFields = {
   locationId: uuid("Choose the work location."),
   occupationRef: text("Choose the occupation.", 1, 60),
   hourlyWageMinor: cents("Give the hourly wage in cents."),
-  wageCurrency: z.string().regex(/^[A-Z]{3}$/, "A currency of three capitals.").default("CAD"),
-  hoursPerWeek: z.number({ message: "Give the hours per week." }).positive("Give the hours per week.").max(168, "A week has 168 hours."),
+  wageCurrency: currency,
+  hoursPerWeek: z.number({ message: "Give the hours per week." }).min(0.01, "Give the hours per week.").max(168, "A week has 168 hours.").multipleOf(0.01, "Give the hours to two decimals at most."),
   overtimeRule: text("Give the overtime rule.", 1, 300),
   duties: longText("Describe the duties.", 4000),
   expectedStart: day,
@@ -64,6 +66,7 @@ const JobFields = {
 /** "Open an LMIA file" (AG-17-4, -5, -7, -9): the confirmed stream's combination and the job, in one call. */
 export const OpenLmiaFileBody = z.strictObject({
   ...JobFields,
+  wageCurrency: currency.default("CAD"),
   combinationId: uuid("Choose the stream (a released combination)."),
   positionsRequested: z.number({ message: "Give the number of positions." }).int().min(1, "At least one position.").max(500, "At most 500 positions."),
   /** Why the chosen stream differs from the proposal (AG-17-9); required only then. */
@@ -76,7 +79,7 @@ export type OpenLmiaFileBody = z.infer<typeof OpenLmiaFileBody>;
 
 /** Job details changed before submission (every field optional; the stream changes only by Change stream). */
 export const CorpJobPatch = z.strictObject(Object.fromEntries(Object.entries(JobFields).map(([k, v]) => [k, (v as z.ZodTypeAny).optional()])) as { [K in keyof typeof JobFields]: z.ZodOptional<(typeof JobFields)[K]> })
-  .refine((b) => Object.keys(b).length > 0, "Change at least one field.");
+  .refine((b) => Object.values(b).some((v) => v !== undefined), "Change at least one field.");
 
 export const CorpWarningPassBody = z.strictObject({ reason: corpReason.optional() });
 export const CorpWaiveBody = z.strictObject({ reason: corpReason });

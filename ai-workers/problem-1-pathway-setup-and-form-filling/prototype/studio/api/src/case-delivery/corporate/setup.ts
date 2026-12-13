@@ -9,6 +9,11 @@
 //     limit, the case number, the client check and the release pin are createCase's own, and the job, its positions, the
 //     audit line and the stored step commit or roll back with the case (no new runtime.ts hook was needed: createCase's
 //     `inTx`, FO-8's, already runs in the opening's transaction).
+//   * The staff doors' own gate (review r1 I1; case-clients/open-for-client.ts, prospect-won.ts): a won prospect's OPEN
+//     "Open a case?" offer is used by the LMIA file (the offer door refuses a Corporate program and points here); a
+//     WITHDRAWN or CHANGED offer refuses; with no offer, the company's latest conflict check must clear it, unchanged
+//     (FO-13c), a potential conflict needs a new prospect's consent (Unconfirmed: no counsel), checked before the opening
+//     and again inside it under the party's lock. `case.opened` and its front-office audit line are written in the opening.
 //   * Every write locks its file's case row, writes, writes one audit line, calls recomputeStep, then commits.
 //   * Another firm's client or file is 404, never 403 (BR-20). A case the viewer may not see (CS-K3) is 404 too.
 // Part 2 (Change stream, Copy from a previous LMIA, the file check of AG-17-95) is the next PR.
@@ -25,7 +30,12 @@ import { corporateRulesOf, type SnapRules } from "../../../../engine/corporate-r
 import { CorpJobPatch, CorpLocationBody, CorpStepOverrideBody, CorpStreamProposalBody, CorpWaiveBody, CorpWarningPassBody, OpenLmiaFileBody, type CorpStreamProposal } from "../../../../contracts/case-corporate.ts";
 import { proposal, thresholdOf, thresholdRead, wageCheckOf, ymdToday } from "./checks.ts";
 import { recomputeStep, stepOf } from "./step.ts";
-import { factsOf, stepIndex, summaryOf } from "./summary.ts";
+import { factsOf, rulesOfCase, stepIndex, summaryOf } from "./summary.ts";
+import { auditEvent } from "../../platform/audit/audit-event.ts";
+import { CaseOpenedPayload, EVENT } from "../../../../ports/events.ts";
+import { clearanceOfParty, lockParty } from "../../front-office/compliance/conflict/gate.ts";
+import { partyOfClient } from "../../case-clients/open-for-client.ts";
+import { OFFER_REFUSED, offerOf } from "../../case-clients/prospect-won.ts";
 
 type Tx = Prisma.TransactionClient;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -98,13 +108,20 @@ export class CorporateSetup {
   /** Adds a work location; a normalised match offers "Use it?" first (never blocks: addAsNew adds it anyway). */
   async addLocation(ctx: StaffContext, clientId: string, body: unknown) {
     const b = parsed(CorpLocationBody, body);
+    // Review r1 M3: the province and region codes are the releases' own REGION codes (the checks match them exactly).
+    const today = ymdToday();
+    const codes = new Set((await this.corporateReleases(this.db)).flatMap((r) => (r.rules ?? []).flatMap((s) => s.reference_lists))
+      .filter((x) => x.list === "REGION" && x.effective_from <= today && (x.effective_to === undefined || today < x.effective_to)).map((x) => x.code));
+    if (!codes.has(b.province)) invalid("province", "Choose a province or territory from the release's region list.");
+    const unknown = b.regionCodes.find((x) => !codes.has(x));
+    if (unknown !== undefined) invalid("regionCodes", `"${unknown}" is not on the release's region list.`);
     return this.run(async (tx) => {
       const c = await this.company(tx, ctx, clientId);
       await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`corp-location:${c.id}`}))`;
       const same = (await tx.corpEmployerLocation.findMany({ where: { clientId: c.id, firmId: ctx.firmId } })).find((l) => norm(l.address) === norm(b.address));
       if (same && !b.addAsNew) return { created: false, offer: { locationId: same.id, message: "This employer already has this location. Use it?", choices: ["Use it", "Add as new"] }, location: same };
       const row = await tx.corpEmployerLocation.create({ data: { clientId: c.id, label: b.label, address: b.address, province: b.province, regionCodes: b.regionCodes, createdBy: `staff:${ctx.staffId}` } });
-      await new Audit(tx as never).log(c.workspaceId, `staff:${ctx.staffId}`, "corporate.location.added", "case client", c.id, `A work location was added (${b.province})${same ? " beside a matching one" : ""}`, { locationId: row.id, firmId: ctx.firmId, matched: same?.id ?? null } as Prisma.InputJsonValue);
+      await new Audit(tx as never).log(c.workspaceId, `staff:${ctx.staffId}`, "lmia_file.location.added", "case client", c.id, `A work location was added (${b.province})${same ? " beside a matching one" : ""}`, { locationId: row.id, firmId: ctx.firmId, matched: same?.id ?? null } as Prisma.InputJsonValue);
       await this.beforeCommit(tx);
       return { created: true, offer: null, location: row };
     });
@@ -138,6 +155,19 @@ export class CorporateSetup {
   }
 
   // ------------------------------------------------------------------------------------------ open an LMIA file
+  /** The opening's gate (review r1 I1): the offer the file uses, else the conflict check it relies on. Inside the
+   *  opening (`opened` given) the offer is read without the new case, and the check is read under the party's lock. */
+  private async gate(q: Tx, ctx: StaffContext, c: Prisma.CaseClientGetPayload<object>, opened?: string): Promise<{ prospectId: string | null; checkId: string | null }> {
+    const offer = await offerOf(q, c, opened);
+    if (offer && (offer.state === "WITHDRAWN" || offer.state === "CHANGED")) conflict(OFFER_REFUSED[offer.state], `OFFER_${offer.state}`);
+    if (offer?.state === "OPEN") return { prospectId: offer.prospectId, checkId: null };
+    const party = partyOfClient(c);
+    if (opened && party) await lockParty(q, ctx.firmId, party);
+    const check = await clearanceOfParty(q as never, ctx.firmId, party);
+    if (check.result === "POTENTIAL_CONFLICT") conflict("The company's latest conflict check found a potential conflict, which needs the client's written consent for each engagement (Code SOR/2022-128 s. 15(1); Unconfirmed: no counsel). Open this file from a new prospect for the company, whose signed retainer carries the disclosure. Nothing was opened.", "CONFLICT_CONSENT_NEEDED");
+    return { prospectId: null, checkId: check.id };
+  }
+
   async openFile(ctx: StaffContext, clientId: string, body: unknown) {
     const b = parsed(OpenLmiaFileBody, body);
     const c = await this.company(this.db, ctx, clientId);
@@ -161,15 +191,29 @@ export class CorporateSetup {
     const staff = await this.db.platformStaff.findFirst({ where: { firmId: ctx.firmId, id: ctx.staffId }, select: { actorId: true } });
     const actor = (() => { try { return staff?.actorId ? actorOf(staff.actorId) : null; } catch { return null; } })();
     if (!actor) conflict("Your account is not linked to the case team yet, so an LMIA file cannot be opened from here.", "NO_CASE_USER");
+    // A retry whose key already opened this client's file answers that file (createCase's replay); the gate is for a new opening.
+    const replay = b.idempotencyKey ? await this.db.case.findFirst({ where: { firmId: ctx.firmId, clientId: c.id, idempotencyKey: b.idempotencyKey }, select: { id: true } }) : null;
+    if (!replay) await this.gate(this.db as unknown as Tx, ctx, c);
     const request = { combinationId: combo.id, clientId: c.id, clientActor: b.clientActor, principal: { displayName: c.displayName.trim().slice(0, 120) }, ...(b.idempotencyKey ? { idempotencyKey: b.idempotencyKey } : {}) };
     const opened = await this.runtime.createCase(actor!, request, async (tx, o) => {
+      const now = await this.company(tx, ctx, c.id);
+      const g = await this.gate(tx, ctx, now, o.id);
+      // N1: the wage check from the release this case is pinned to, read in the opening's transaction.
+      const pinned = (await rulesOfCase(tx, o.id)).rules ?? rules;
       const job = await tx.corpJob.create({ data: { caseId: o.id, locationId: loc.id, occupationRef: b.occupationRef, hourlyWageMinor: b.hourlyWageMinor, wageCurrency: b.wageCurrency, hoursPerWeek: b.hoursPerWeek, overtimeRule: b.overtimeRule, duties: b.duties,
         positionsRequested: b.positionsRequested, expectedStart: new Date(`${b.expectedStart}T00:00:00Z`), durationMonths: b.durationMonths, streamProposed: p.stream, stream: combo.combinationKey, streamReason: differs ? b.streamReason! : null,
         thresholdRead: (thresholdRead(p) ?? undefined) as Prisma.InputJsonValue | undefined, prevailingWageMinor: wc.from === "table" ? wc.prevailing : b.prevailingWageMinor!, prevailingWageSource: wc.from === "table" ? null : b.prevailingWageSource!,
-        wageCheck: wageCheckOf(rules, facts, ymdToday()).check, workforceTotal: facts.workforceTotal, workforceLowWage: facts.workforceLowWage, createdBy: `staff:${ctx.staffId}` } });
+        wageCheck: wageCheckOf(pinned, facts, ymdToday()).check, workforceTotal: facts.workforceTotal, workforceLowWage: facts.workforceLowWage, createdBy: `staff:${ctx.staffId}` } });
       await tx.corpPosition.createMany({ data: Array.from({ length: b.positionsRequested }, (_, i) => ({ caseId: o.id, sequence: i + 1 })) });
-      await this.auditLine(tx, ctx, { id: o.id, workspaceId: c.workspaceId, caseNumber: o.caseNumber }, "corporate.file.opened", `LMIA file opened on ${combo.combinationKey} with ${b.positionsRequested} position(s)${differs ? "; stream chosen against the proposal, with a reason" : ""}`,
+      await this.auditLine(tx, ctx, { id: o.id, workspaceId: c.workspaceId, caseNumber: o.caseNumber }, "lmia_file.file.opened", `LMIA file opened on ${combo.combinationKey} with ${b.positionsRequested} position(s)${differs ? "; stream chosen against the proposal, with a reason" : ""}`,
         { jobId: job.id, stream: combo.combinationKey, streamProposed: p.stream, reason: differs ? b.streamReason! : null, positions: b.positionsRequested });
+      // case.opened and its front-office line, as the other staff doors write them (on the prospect when the offer is used).
+      const after = { caseId: o.id, caseNumber: o.caseNumber, clientId: c.id, combinationId: o.combinationId };
+      const detail = { clientId: c.id, caseId: o.id, caseNumber: o.caseNumber, ...(g.prospectId ? { prospectId: g.prospectId } : { conflictCheckId: g.checkId }) };
+      if (g.prospectId) await auditEvent.record(tx, { firmId: ctx.firmId, actor: `staff:${ctx.staffId}`, action: EVENT.CASE_OPENED, entity: "fo_prospect", entityKey: g.prospectId, caseId: o.id, summary: `An LMIA file was opened from the "Open a case?" offer.`, detail, before: null, after });
+      else await auditEvent.record(tx, { firmId: ctx.firmId, actor: `staff:${ctx.staffId}`, action: EVENT.CASE_OPENED, entity: "fo_company", entityKey: now.foCompanyId!, caseId: o.id, summary: "An LMIA file was opened for an existing client.", detail, before: null, after });
+      await tx.moduleEvent.create({ data: { firmId: ctx.firmId, type: EVENT.CASE_OPENED, subjectId: o.id,
+        payload: CaseOpenedPayload.parse({ firm_id: ctx.firmId, prospect_id: g.prospectId, client_id: c.id, case_id: o.id, case_number: o.caseNumber, client_type: "CORPORATE" }) } });
       await recomputeStep(tx, o.id);
       await this.beforeCommit(tx);
     }, `staff:${ctx.staffId}`) as { id: string; created: boolean };
@@ -220,7 +264,7 @@ export class CorporateSetup {
       const data = { ...plain, ...(expectedStart ? { expectedStart: new Date(`${expectedStart}T00:00:00Z`) } : {}), ...(b.workforce ? { workforceTotal: b.workforce.total, workforceLowWage: b.workforce.lowWage } : {}),
         ...(table.from === "table" ? { prevailingWageMinor: table.prevailing, prevailingWageSource: null } : {}), wageCheck: wageCheckOf(f.rules, next, ymdToday()).check };
       await tx.corpJob.update({ where: { caseId }, data });
-      await this.auditLine(tx, ctx, c, "corporate.job.changed", `Job details changed (${Object.keys(b).join(", ")})`, { fields: Object.keys(b) });
+      await this.auditLine(tx, ctx, c, "lmia_file.job.changed", `Job details changed (${Object.keys(b).join(", ")})`, { fields: Object.keys(b) });
       await recomputeStep(tx, caseId);
     });
     return this.file(ctx, caseId);
@@ -231,10 +275,11 @@ export class CorporateSetup {
     await this.run(async (tx) => {
       const { c, f } = await this.locked(tx, ctx, caseId);
       this.open(f, "Positions");
+      if (f.job.positionsRequested >= 500) conflict("An LMIA file holds at most 500 positions.", "POSITIONS_LIMIT");   // break r1 minor: the opening's own limit
       const seq = Math.max(0, ...f.positions.map((p) => p.sequence)) + 1;
       await tx.corpPosition.create({ data: { caseId, sequence: seq } });
       await tx.corpJob.update({ where: { caseId }, data: { positionsRequested: f.job.positionsRequested + 1 } });
-      await this.auditLine(tx, ctx, c, "corporate.position.added", `Position ${seq} added (${f.job.positionsRequested + 1} requested); the low-wage cap was checked again`, { sequence: seq, positionsRequested: f.job.positionsRequested + 1 });
+      await this.auditLine(tx, ctx, c, "lmia_file.position.added", `Position ${seq} added (${f.job.positionsRequested + 1} requested); the low-wage cap was checked again`, { sequence: seq, positionsRequested: f.job.positionsRequested + 1 });
       await recomputeStep(tx, caseId);
     });
     return this.file(ctx, caseId);
@@ -248,7 +293,7 @@ export class CorporateSetup {
       if (f.positions.length <= 1) conflict("A file keeps at least one position.", "LAST_POSITION");
       await tx.corpPosition.delete({ where: { id: p.id } });
       await tx.corpJob.update({ where: { caseId }, data: { positionsRequested: f.job.positionsRequested - 1 } });
-      await this.auditLine(tx, ctx, c, "corporate.position.removed", `Position ${p.sequence} removed (${f.job.positionsRequested - 1} requested); the low-wage cap was checked again`, { positionId: p.id, sequence: p.sequence, positionsRequested: f.job.positionsRequested - 1 });
+      await this.auditLine(tx, ctx, c, "lmia_file.position.removed", `Position ${p.sequence} removed (${f.job.positionsRequested - 1} requested); the low-wage cap was checked again`, { positionId: p.id, sequence: p.sequence, positionsRequested: f.job.positionsRequested - 1 });
       await recomputeStep(tx, caseId);
     });
     return this.file(ctx, caseId);
@@ -262,11 +307,12 @@ export class CorporateSetup {
     const b = critical ? parsed(CorpWaiveBody, body) : parsed(CorpWarningPassBody, body);
     await this.run(async (tx) => {
       const { c, f } = await this.locked(tx, ctx, caseId);
+      if (f.case.status === "CLOSED") conflict("A warning cannot be passed on a closed file.", "CLOSED");   // review r1 M2
       const w = f.warnings.find((x) => x.code === code && !x.passed) ?? notFound("open warning");
       if (w.level === "CRITICAL" && !critical) conflict("A CRITICAL warning is waived with a reason (POST …/waive), by someone who may waive deficiencies.", "WAIVE_NEEDED");
       if (w.level !== "CRITICAL" && critical) conflict("This warning is acknowledged, not waived (POST …/acknowledge).", "ACKNOWLEDGE_NEEDED");
       await tx.corpWarningPass.create({ data: { caseId, code: w.code, level: w.level, fingerprint: w.fingerprint, reason: b.reason ?? null, passedBy: `staff:${ctx.staffId}` } });
-      await this.auditLine(tx, ctx, c, critical ? "corporate.warning.waived" : "corporate.warning.acknowledged", `${w.level} ${w.code} ${critical ? "waived with a reason" : "acknowledged"}`, { code: w.code, level: w.level, reason: b.reason ?? null });
+      await this.auditLine(tx, ctx, c, critical ? "lmia_file.warning.waived" : "lmia_file.warning.acknowledged", `${w.level} ${w.code} ${critical ? "waived with a reason" : "acknowledged"}`, { code: w.code, level: w.level, reason: b.reason ?? null });
       await recomputeStep(tx, caseId);
     });
     return this.warnings(ctx, caseId);
@@ -281,7 +327,7 @@ export class CorporateSetup {
       const shown = stepOf(f).step;
       if (stepIndex(b.step) <= stepIndex(shown)) conflict("A file is placed on a later step only; it moves back by itself when you go back to automatic.", "NOT_FORWARD");
       await tx.corpJob.update({ where: { caseId }, data: { placedStep: b.step, placedBy: `staff:${ctx.staffId}`, placedAt: new Date() } });
-      await this.auditLine(tx, ctx, c, "corporate.step.placed", `Placed manually on ${b.step}`, { step: b.step, from: shown });
+      await this.auditLine(tx, ctx, c, "lmia_file.step.placed", `Placed manually on ${b.step}`, { step: b.step, from: shown });
       await recomputeStep(tx, caseId);
     });
     return this.file(ctx, caseId);
@@ -294,7 +340,7 @@ export class CorporateSetup {
       this.open(f, "The step");
       if (!f.job.placedStep) conflict("This file is not placed manually.", "NOT_PLACED");
       await tx.corpJob.update({ where: { caseId }, data: { placedStep: null, placedBy: null, placedAt: null } });
-      await this.auditLine(tx, ctx, c, "corporate.step.automatic", "Back to automatic", { step: f.job.placedStep, placedBy: f.job.placedBy });
+      await this.auditLine(tx, ctx, c, "lmia_file.step.automatic", "Back to automatic", { step: f.job.placedStep, placedBy: f.job.placedBy });
       await recomputeStep(tx, caseId);
     });
     return this.file(ctx, caseId);

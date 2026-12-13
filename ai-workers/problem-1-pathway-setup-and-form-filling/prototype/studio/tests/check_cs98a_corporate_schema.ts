@@ -143,15 +143,19 @@ try {
   ok("CS-98a pass (breaker N1): one statement deletes the firm's cases in the workspace, a permit case named among them, and its LMIA rows go too",
     named.ok && reset.status === 0 && sql(`select (select count(*) from corp_position where firm_id = '${FIRM_A}') + (select count(*) from corp_job where firm_id = '${FIRM_A}')`) === "0", [named.err, reset.stderr]);
 
-  // DW6: re-stamp. Every other migration first, this one last, as a later stamp would place it.
-  migrate(DB2, [...all.filter((d) => d !== NEW), NEW]);
+  // DW6: re-stamp. Every other migration first, this one last, as a later stamp would place it. A later migration that
+  // builds on these tables (CS-98b's ALTER TABLE corp_job, CS-98c, d, e) cannot run before them and is not part of
+  // CS-98a's shape, so it is left out here (CS-98b review r1 I3).
+  const builds = (d: string) => d > NEW && /\bcorp_/.test(readFileSync(join(MIG, d, "migration.sql"), "utf8"));
+  migrate(DB2, [...all.filter((d) => d !== NEW && !builds(d)), NEW]);
   const shape = (db: string) => sql(`select string_agg(x, E'\\n' order by x) from (
       select table_name || '.' || column_name || ':' || data_type || ':' || is_nullable || ':' || coalesce(column_default, '') as x from information_schema.columns where table_name like 'corp\\_%'
       union all select conname || ':' || pg_get_constraintdef(oid) from pg_constraint where conrelid::regclass::text like 'corp\\_%'
       union all select indexdef from pg_indexes where tablename like 'corp\\_%'
       union all select tgname || ':' || tgrelid::regclass::text from pg_trigger where tgrelid::regclass::text like 'corp\\_%' and not tgisinternal
       union all select polname || ':' || polrelid::regclass::text from pg_policy where polrelid::regclass::text like 'corp\\_%') s`, db);
-  ok("CS-98a DW6 pass: applied after every other migration, it gives the same corp_ tables, keys, indexes, triggers and policies", shape(DB2) === shape(DB) && shape(DB).split("\n").length > 100);
+  ok("CS-98a DW6 pass: applied after every other migration, it gives the same corp_ tables, keys, indexes, triggers and policies", shape(DB2) === shape(DB) && shape(DB).split("\n").length > 100,
+    (() => { const x = new Set(shape(DB).split("\n")), y = new Set(shape(DB2).split("\n")); return { onlyInOrder: [...x].filter((l) => !y.has(l)), onlyRestamped: [...y].filter((l) => !x.has(l)) }; })());
   // The stamp (review nit 2): later than every migration before it and unique, so a stamp-order apply is the same order.
   const stamp = NEW.slice(0, 14), before = all.slice(0, all.indexOf(NEW));
   ok("CS-98a DW6 pass: the stamp is later than every migration before it and unique", before.every((x) => x.slice(0, 14) < stamp) && all.filter((x) => x.slice(0, 14) === stamp).length === 1, { NEW, prev: before.at(-1) });
