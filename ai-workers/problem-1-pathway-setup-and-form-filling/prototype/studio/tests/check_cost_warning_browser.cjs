@@ -87,9 +87,11 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
       await frow.getByRole("button", { name: "Draft with AI" }).click({ timeout: 30_000 });
       const fd = p.getByRole("dialog", { name: /^Draft the field map of IMM 5409/ });
       await fd.locator('[data-draft-start][data-options-loaded="true"]').waitFor({ timeout: 90_000 });
-      await fd.locator('input[type="radio"]').first().check();
-      const fOff = await fd.getByText("Live AI is off on this copy", { exact: true }).waitFor({ timeout: 30_000 }).then(() => true, () => false);
-      step("C11.8 P-175 fail (break m1): on the Forms tab, Draft with AI › Live says live AI is off and its Start is disabled; nothing started", fOff && (await fd.locator("[data-draft-start]").isDisabled()) && (await api("/ai/batches")).body.length === 0, JSON.stringify({ fOff, text: ((await fd.textContent()) ?? "").slice(0, 200) }));
+      // QA-138 (MINOR-BATCH-F2): Live is not even offered now: it is greyed with the reason from the moment the dialog's plan
+      // is in, and the dialog starts on Saved (before: Live could be chosen, then its Start greyed with a notice).
+      const fOff = await fd.locator("[data-live-off-why]").waitFor({ timeout: 30_000 }).then(() => true, () => false);
+      const fLive = fd.locator('input[type="radio"]').first();
+      step("C11.8 P-175 fail (break m1, QA-138): on the Forms tab, Draft with AI greys Live with \"AI is switched off on this copy\" and never offers Start Live; nothing started", fOff && (await fLive.isDisabled()) && (await fd.locator("[data-draft-start]").getAttribute("data-mode")) !== "live" && (await api("/ai/batches")).body.length === 0, JSON.stringify({ fOff, text: ((await fd.textContent()) ?? "").slice(0, 200) }));
     }
     // Phase 2: the same copy (database and files kept) restarted with the live switch paired with the fake launcher.
     execFileSync("zsh", [ISOLATED, NAME, String(PORT), "restart", `P2_LEDGER_DIR=${SCRATCH}`, "STUDIO_HOLD_QUEUE=1", "STUDIO_AI_LIVE=approved", `STUDIO_FAKE_LAUNCHER=${FAKE}`], NO_SWITCH);

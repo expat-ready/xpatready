@@ -37,7 +37,10 @@ Mutation: each fix was reverted on its own file set (main's `impact-ai.ts`, `que
 ## Checks and results
 * `bash product/tools/run-suites.sh --only "check_forms_qa138_live_off_browser.cjs check_forms_minor_batch_f2.ts check_gcore_b4_field_map_check.ts check_gcore_b5_field_map_bulk.ts check_forms_qa193_batch_mark.ts check_c91_impact_ai.ts"`: all PASS (7/0, 26/0, b4 33 PASS, b5 PASS, qa193 18/18, c91 29/29).
 * Closures: `check_c113_full_trail.ts` 12/0 and `check_forms_c34_masters.ts` 29/29 on e57e8e959a.
-* `run-suites.sh --changed origin/main..HEAD`: RESULT_PENDING
+* `run-suites.sh --changed origin/main..HEAD` selects every suite (`api/src/fill-case.ts` is a shared file reached from `main.ts`). So, per `/next` §4, I ran the suites of the files I touched: the 68 suites that read `held-conditions`, `question-condition`, `impact-ai`, `engine/render`, the by-hand list or the Draft with AI dialog (`check_studio_browser.cjs` left out: it resets the demo). Result on 795f28b79e: 66 PASS, 2 FAIL. Both failures came from QA-138's intended change:
+  * `check_cost_warning_browser.cjs` still chose Live while AI is off. Its step now checks the new behaviour: Live greyed with the reason, Start never Live.
+  * `check_uxa4_details_browser.cjs` expects the budget line in the dialog. The greyed Live line now keeps it.
+  * After the fix, both pass with the six closest suites: cost warning 33/0, UX-A4 47/0, QA-138 7/0, minor batch F2 30/0, c91 impact ai 29/29, c91 impact api 34/34, c91 impact browser all passed, QA-237/239 24/24. GitHub's check runs the rest.
 * `node product/tools/graph.mjs --check`: exit 0. `count-any.mjs --against origin/main`: 413 = 413.
 
 ## Review rounds
