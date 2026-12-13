@@ -46,6 +46,8 @@ export const CASE_TABLES: { readonly cases: readonly TableSpec[]; readonly forms
     ["lmia-positions", "LMIA positions and their workers", "CorpPosition"], ["lmia-recruitment-channels", "Recruitment channels", "CorpRecruitmentChannel"],
     ["lmia-candidates", "Candidate log", "CorpCandidate"], ["lmia-officer-contacts", "Officer contacts", "CorpOfficerContact"],
     ["lmia-case-links", "Links between LMIA and other cases", "CorpCaseLink"],
+    // AG17-OFFER (GJ7): the job offers generated on an LMIA file (template version, hashes, printed values) and their sends.
+    ["lmia-job-offers", "LMIA job offers (generated, and sent for signature)", "CorpJobOffer"],
   ],
   forms: [
     ["answer-subjects", "Each person answered for", "AnswerSubject"], ["answers", "Answers (with their history)", "ClientCanonicalAnswer"],
