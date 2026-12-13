@@ -36,7 +36,7 @@ ok("QA-1144 (a): the messages for -500 do not say the amount is 0", !funds.some(
 // (b) the month-year wording is walk-only evidence (screenshot 15-group-invalid-400): a list row needs the browser.
 
 // QA-1141: keyboard focus after "Add an entry" and after "Remove" stays in the list (never the page top).
-const b = await chromium.launch(launchLib.launchOptions({ executablePath: "/opt/pw-browsers/chromium" }));
+const b = await chromium.launch(launchLib.chromiumOptions({ headless: true }));
 const ctx = await b.newContext({ viewport: { width: 400, height: 900 } });
 await ctx.addInitScript(() => { try { localStorage.setItem("xr-actor", "user-P"); } catch { /* private window */ } });
 const p = await ctx.newPage();

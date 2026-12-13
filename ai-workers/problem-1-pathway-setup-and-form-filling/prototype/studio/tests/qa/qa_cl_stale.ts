@@ -10,7 +10,7 @@ const sql = (q: string) => execFileSync("psql", ["-h", "127.0.0.1", "-p", "54329
 const api = async (method: string, path: string, actor: string, body?: unknown) => { const r = await fetch(`http://localhost:${port}/api${path}`, { method, headers: { "content-type": "application/json", "x-actor": actor }, body: body ? JSON.stringify(body) : undefined }); return { status: r.status, body: await r.json().catch(() => null) as { sections: { questions: { subjectId: string; fact: string; answer: { id: string } | null }[] }[] } }; };
 const FACT = "person.native_language";
 const live = () => sql(`select value_json::text||' by '||(source_json->>'actor')||' '||status from client_canonical_answer where subject_id='${subject}' and canonical_field_key='${FACT}' and superseded_by_id is null`);
-const b = await chromium.launch(launchLib.launchOptions({ executablePath: "/opt/pw-browsers/chromium" }));
+const b = await chromium.launch(launchLib.chromiumOptions({ headless: true }));
 const ctx = await b.newContext({ viewport: { width: 1024, height: 900 } });
 await ctx.addInitScript(() => { try { localStorage.setItem("xr-actor", "user-P"); } catch { /* private window */ } });
 const p = await ctx.newPage(); const puts: string[] = [];
