@@ -13,6 +13,7 @@ Row FORM-RETIRE-RELEASED (BACKLOG, forms; the MINOR-BATCH-F1 reviewer's pre-exis
 ## Checks and results
 * `run-suites.sh --only` (commit f08540ca35), exit 0: `check_forms_minor_f1.ts` 22/22 (no database, US$0), `check_forms_s4_finder.ts` 145/145, `check_forms_s4_runs.ts` 91/91, `check_forms_s4_library_browser.cjs` 114/114.
 * typecheck exit 0; `graph.mjs --check` exit 0; any ratchet 413 = base 413.
+* `module-cards.py pr`: fails on main too (`api/src/MODULE.cases.md`, 41 lines over 40), fixed by #6958 (runtime, MODULE-CASES-TRIM); this PR leaves that card alone.
 * The new check: 5 new lines: released + used by a draft, on `formCan` ×2 and on the row; released + unused, on `formCan` and on the row).
 
 Mutation: with main's `form-uses.ts`, `check_forms_minor_f1.ts` fails 2 lines ("released and used by a draft: Delete names the draft…" and "never 'it is retired' on Delete while Retire is refused"); 20 pass. The 3 others pass on main too, because they pin behaviour that main already has right.
@@ -26,14 +27,18 @@ Duplicate check: searched BACKLOG.md (the row itself), history/BACKLOG-done-*.md
 Docs read: none (no new library API)
 Card unchanged: api-forms (no entry point, invariant or table changed); the check is in `MODULE.forms.rows/FORM-RETIRE-RELEASED.md`.
 
-On the demo: Shared library › Forms: on a released form that a combination's draft still lists, the row's greyed Retire says what uses it. The new Delete words show where a Delete is refused (the 409, and the re-check when a Delete change is approved), never in the drawer. Reviewer round 1 (fe8d556c): Approve, 0 Important, 3 Nit. Nit 3 (this line) is fixed here. Nits 1 (an approved+released+used line) and 2 ("remove it there first" on a latest release; the uses panel already says a later release must drop it) are left for a follow-up row, outside this row's one branch.
+On the demo: Shared library › Forms: on a released form that a combination's draft still lists, the row's greyed Retire says what uses it. The new Delete words show where a Delete is refused (the 409, and the re-check when a Delete change is approved), never in the drawer. Reviewer round 1 (fe8d556c): Approve, 0 Important, 3 Nit. Nit 3 (this line) is fixed here. Nits 1 and 2 are proposed rows below.
 Cost: US$0. Context share: about 40%.
 
 ## Done when; stop after 3 tries
 * The new `formCan` and row check lines pass, main's `formCan` fails them, the suites that read these words pass, and the reviewer approves.
 
+## Proposed rows (for the Answers Lead to shape)
+* **FORM-RETIRE-APPROVED-PIN** (forms, Minor, test only): one `check_forms_minor_f1.ts` line for a form that is approved, released and still used by a draft, the common case (all six released sample forms are approved). Delete names the draft, says to remove it there first, and keeps the approved-file words. Reviewer Nit 1, round 1.
+* **FORM-RETIRE-LATEST-RELEASE-WORDS** (forms, Minor): when the use is a latest release, Delete says "remove it there first" (`form-uses.ts:63`), which nobody can do to a release. It should say a later release must drop it first, as the uses panel already does. Reviewer Nit 2, round 1 (wording rule 105b).
+
 ## Questions
-Question for the tech lead: `module-cards.py pr` here fails on `api/src/MODULE.cases.md`, 41 lines, over 40. It is already 41 lines on main (3d5cc7758f, runtime QA1076-DOOR), so any api/src PR trips it. This PR leaves that card alone; whose lane trims it?
+None.
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
 
