@@ -9,7 +9,10 @@ const ok = (name: string, cond: boolean, detail?: unknown) => { cond ? pass++ : 
 
 ok("bar pass: one combination's changes read as that combination's count", draftBarWords(72, 1, 0) === "72 changes across 1 combination");
 ok("bar fail case (review r2 M1): a library change is never counted into the combinations' number", draftBarWords(73, 1, 1) === "72 changes across 1 combination · 1 in the shared library", draftBarWords(73, 1, 1));
-ok("bar pass: library-only reads as the shared library's (never \"across 0 combinations\")", draftBarWords(1, 0, 1) === "1 change in the shared library, released with the next release");
+ok("bar pass: library-only reads as the shared library's (never \"across 0 combinations\")", draftBarWords(1, 0, 1) === "1 approved library change waits for a release on Review and release", draftBarWords(1, 0, 1));
+// QA-423 (MINOR-BATCH-S4): a combination's release leaves the library's approved changes out, so the bar never says
+// they go "with the next release"; it says where they are released.
+ok("QA-423 fail case: library-only never says \"released with the next release\"", !/next release/.test(draftBarWords(73, 0, 73)) && draftBarWords(73, 0, 73) === "73 approved library changes wait for a release on Review and release", draftBarWords(73, 0, 73));
 ok("bar pass: plurals", draftBarWords(1, 1, 0) === "1 change across 1 combination" && draftBarWords(5, 2, 2) === "3 changes across 2 combinations · 2 in the shared library");
 ok("words: P-180's chip words, In progress for a combination in setup", STATUS_WORDS.IN_SETUP === "In progress" && STATE_WORDS.NOT_STARTED === "Not started" && STATUS_WORDS.READY === "Live" && STATE_WORDS.RETIRED === "Retired");
 
