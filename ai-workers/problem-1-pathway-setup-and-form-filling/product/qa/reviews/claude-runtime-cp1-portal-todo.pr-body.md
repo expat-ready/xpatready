@@ -125,9 +125,14 @@ The commit after 8901247 holds records only: this body and the review and break 
   * the latest unread message (the stream already shows the firm's updates on Home).
 * French (AG-15-37: English only).
 
-## Questions for the tech lead
-1. **The three doors as rows.** Recommended: add CP1-PORTAL-Q (runtime), CP1-PORTAL-SIGN (front-office signing) and CP1-PORTAL-PAY (client money, breaker) as rows, each waiting on this one. R1.62 stays open until they land.
-2. **ADOPT-02's "To do" tab** (S5, named in the row). Recommended: it shows this same read (`GET /api/portal/todos`), after this row.
+## Questions for the tech lead: answered
+Lead 18 answered yes to both on this PR (13 Dec, 06:58 IST):
+1. **The three doors as rows: added** in `BACKLOG.md` under CP1-PORTAL-TODO, each with its duplicate check, touch list, Done when and stop rule, each waiting on this row. R1.62 stays open until they land.
+   * CP1-PORTAL-Q (runtime; breaker: permissions): the questionnaire to-do opens the family-link wizard for a portal session.
+   * CP1-PORTAL-SIGN (front-office signing; breaker: permissions): a client-scoped fresh link for the same request, the per-case read, the return to the portal (CP1-D4).
+   * CP1-PORTAL-PAY (client money; breaker: money, permissions): a client-scoped issue that keeps the emailed link working, and the payment to-do read. Its duplicate check found CP1-MONEY-DOOR (4); the split is written in the row (the pay page stays CP1-MONEY-DOOR's).
+   * Each door is issued fresh by its owning module (#6627 Q1 (b)); raw tokens are never stored.
+2. **ADOPT-02's "To do" tab** (S5) reads this same API (`GET /api/portal/todos`), after this row.
 
 On the demo: open http://localhost:4400/portal/sample-firm signed in as a Sample client. "To do" reads "Nothing to do right now." until a staff member turns the case's portal on (`PUT /api/platform/cases/:id/portal-switch {on:true}`; there is no staff screen yet). Then a refresh lists the to-dos. This lane does not touch the demo copy.
 
