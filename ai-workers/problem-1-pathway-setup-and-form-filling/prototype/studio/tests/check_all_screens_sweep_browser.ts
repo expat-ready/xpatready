@@ -136,7 +136,7 @@ async function look(browser: Browser, a: Access, url: string, role: Role, axe: b
     .waitFor({ timeout: 15_000 }).then(() => true, () => false);
   // Settled: no /api call in flight for 600 ms (a page draws its heading before its data call answers 403), at most 10 s;
   // polling pages (notifications) keep one going now and then, so the 10 s cap, never an endless wait.
-  for (const t0 = Date.now(); Date.now() - t0 < 10_000 && !(inflight === 0 && Date.now() - lastChange > 600);) await p.waitForTimeout(100);
+  for (const t0 = Date.now(); Date.now() - t0 < 10_000 && !(inflight === 0 && Date.now() - lastChange > 600);) await p.waitForTimeout(100);   // Flaky-reason: a 100 ms poll of the in-flight /api count, capped at 10 s, not a fixed wait; the cause it waits out: a page draws its heading before its data call answers 403 (round 1 counted the officer on Security as "page")
   const has = async (sel: string) => (await p.locator(sel).count()) > 0;
   const text = await p.locator("body").innerText().catch(() => "");
   const h1 = (await p.locator("h1").allInnerTexts().catch(() => [] as string[])).join(" | ").slice(0, 120);
