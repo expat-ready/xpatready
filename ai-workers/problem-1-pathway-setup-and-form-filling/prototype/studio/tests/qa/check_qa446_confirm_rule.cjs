@@ -22,6 +22,7 @@
 //   zsh tools/isolated.sh qa_446 4477 start && node tests/qa/check_qa446_confirm_rule.cjs 4477 xr_studio_qa_446 <shots dir> [width]
 const path = require("path"); const { execFileSync } = require("child_process");
 const { chromium } = require("../../node_modules/playwright");
+const { openCaseDetails } = require("../lib/case-details.cjs"); // PL-22-K5: the household line is in Details
 const port = process.argv[2], DB = process.argv[3], SHOTS = process.argv[4], W = Number(process.argv[5] ?? 1024);
 if (!port || port === "4400" || !/^xr_studio_(?!demo)/.test(DB ?? "")) { console.log("usage: <port of an isolated copy, never 4400> <its database> [shots] [width]"); process.exit(2); }
 const base = `http://localhost:${port}`;
@@ -67,7 +68,7 @@ async function clientAnswersAll(caseId, dobs) {
     await ctx.addInitScript(() => { try { if (!sessionStorage.getItem("qa446")) { localStorage.setItem("xr-actor", "user-O"); sessionStorage.setItem("qa446", "1"); } } catch { /* ignore */ } });
     const p = await ctx.newPage(); p.on("pageerror", (e) => errs.push(e.message));
     const shot = (nm) => SHOTS ? p.screenshot({ path: path.join(SHOTS, `qa446-${key}-${nm}-${W}.png`), fullPage: false }) : null;
-    const counts = async () => { await p.goto(`${base}/cases/${id}`); const hh = p.locator("[data-household-to-confirm]"); await hh.waitFor({ timeout: 60000 }); await p.locator("[data-tab]").first().waitFor({ timeout: 60000 }); await p.waitForTimeout(500);
+    const counts = async () => { await p.goto(`${base}/cases/${id}`); await openCaseDetails(p); const hh = p.locator("[data-household-to-confirm]"); await hh.waitFor({ timeout: 60000 }); await p.locator("[data-tab]").first().waitFor({ timeout: 60000 }); await p.waitForTimeout(500);
       const tabs = Object.fromEntries(await p.locator("[data-tab]").evaluateAll((els) => els.map((e) => [e.getAttribute("data-tab"), Number(e.querySelector("[data-tab-to-confirm]")?.getAttribute("data-tab-to-confirm") ?? "0")])));
       return { household: Number(await hh.getAttribute("data-household-to-confirm")), tabs, line: (await hh.locator("xpath=..").innerText()).replace(/\s+/g, " ") }; };
     // 1
