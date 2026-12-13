@@ -28,6 +28,7 @@ import { currentFirm, withFirm } from "./platform/firm-scope.ts";
 import { companyContactsOf } from "./case-clients/company-contacts.ts"; // FO-98c (S3)
 import { offerOf, openCaseFromOffer } from "./case-clients/prospect-won.ts"; // FO-8; FO-8-f2: offerOf
 import { openCaseForClient } from "./case-clients/open-for-client.ts"; // RQ-03
+import { CaseLinks } from "./case-links.ts"; // RQ-07 part 2
 import { auditEvent } from "./platform/audit/audit-event.ts";
 import { PermissionKeys, problem, staffOf, type StaffContext } from "./platform/identity/keys.ts";
 import { offLocal } from "./demo-off.ts";   // IJ-3: QA-621's production gate widened to every copy that is not local
@@ -307,7 +308,11 @@ export class Runtime {
     const actorOrNone = (id: string | null) => { try { return id ? actorOf(id) : null; } catch { return null; } };
     return openCaseForClient<Actor>({ db: this.db, workspaceId: await this.ws.id(), actorOf: actorOrNone, audit: auditEvent, problem,
       createCase: (actor, b, inTx) => this.createCase(actor, b, inTx, `staff:${ctx.staffId}`),   // the production guard's way through: a signed-in staff member
-      clientTypeOf: async (tx, combinationId) => ((await groupOfCombination(tx, combinationId)) === "corporate" ? "CORPORATE" : "INDIVIDUAL") }, ctx, clientId, b);
+      clientTypeOf: async (tx, combinationId) => ((await groupOfCombination(tx, combinationId)) === "corporate" ? "CORPORATE" : "INDIVIDUAL"),
+      // RQ-07 part 2: "New case from this case" links through part 1's own rules (case-links.ts).
+      mayLinkFrom: (caseId) => new CaseLinks(this.db).mayLinkFrom(ctx, caseId),
+      linkOpening: (tx, opened, l) => new CaseLinks(this.db).linkOpening(tx, ctx, opened, l.caseId, l.kind),
+      openingLinkOf: (caseId) => new CaseLinks(this.db).openingLinkOf(ctx, caseId) }, ctx, clientId, b);
   }
 
   /** `inTx` (FO-8): a step run last inside the opening's transaction; a refusal there leaves nothing written. */

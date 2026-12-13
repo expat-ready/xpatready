@@ -96,7 +96,7 @@ try {
   // --------------------------------------------------------------------------------------------- J-S1 (Q4)
   const bf = await as(BF.email);
   await go(bf, "/front-office/bookings");
-  const bfMenu = await bf.locator('nav[aria-label="Bookings"]').count(), bfRefused = (await bf.locator("main").innerText()).includes("You do not have permission to do this.");
+  const bfMenu = await bf.locator('nav[aria-label="Bookings"]').count(), bfRefused = (await bf.locator("main [data-no-access]").count()) === 1;   // ADOPT-19: the shared no-access state
   await go(bf, `/front-office/bookings/${billing.id}`);
   await bf.locator("[data-booking-detail]").waitFor({ timeout: 15_000 });
   await bf.getByRole("button", { name: "Attended" }).click();
