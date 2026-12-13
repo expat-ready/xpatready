@@ -16,7 +16,7 @@ For this PR's part: `check_ir8_trust_claims.ts` passes on main's claims with PIN
 ## Checks and results
 * PINNED against qa's list: all 15 pinned rows agree (the drift tool at 5d2b7b580d: "15 pinned rows agree"; before the pin update, exit 1, naming R1.1 and R1.3).
 * `check_ir8_trust_claims.ts`: **10 passed, 0 failed**. Mutation, with both Proven checks in `problems()` off: **8 passed, 2 failed**. Restored: 10/0.
-* At 5d2b7b580d: `run-suites.sh --changed origin/main..HEAD` **exit 0**, `graph.mjs --check` **exit 0**, `count-any.mjs --against origin/main` **exit 0** (413 = 413). After the revert, the suites line is in the PR comment.
+* At 5d2b7b580d: `run-suites.sh --changed origin/main..HEAD` **exit 0**, `graph.mjs --check` **exit 0**, `count-any.mjs --against origin/main` **exit 0** (413 = 413). After the revert, at 51e1338a4f: `run-suites.sh --changed origin/main..HEAD` **exit 0**, `graph.mjs --check` **exit 0**; the fresh whole-head review approved 51e1338a4f (0 findings).
 
 Mutation: check_ir8_trust_claims.ts problems() with both "Proven on a non-Works row" checks set to false -> the two BR-1 refusal tests FAIL (8 passed, 2 failed)
 Duplicate check: searched BACKLOG.md (IR8-PIN-CHECK and TRUST-N1 are one row), history/BACKLOG-done-*.md, open and closed PRs ("IR8-PIN-CHECK", "TRUST-N1"), remote branches (pin, trust), `git grep PINNED origin/main`, qa/BUGS.md; none
