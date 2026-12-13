@@ -106,7 +106,7 @@ def parse(text):
 def brief_refusal(text, written=None):
     # written: the brief's commit time, so brief-fresh.py judges its "Duplicate check:" time against the moment it was
     # written, not today's clock (13 Dec: briefs of 12 Dec 17:22 IST refused from 05:22 IST, fast red on every PR)
-    env = dict(os.environ, **({"BRIEF_WRITTEN": written} if written else {}))
+    env = dict(os.environ, **({"BRIEF_NOW": written} if written else {}))
     p = subprocess.run(["bash", os.path.join(TOOLS, "brief-check.sh"), "--brief"], input=text,
                        capture_output=True, text=True, env=env)
     if p.returncode == 0:

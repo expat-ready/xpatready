@@ -8,10 +8,7 @@ A lane brief (stdin) with a "Duplicate check:" line is refused (exit 1, one reas
 and when the brief cites a qa note ("qa/....md", or "qa notes of 18 Nov") older than the newest commit on origin/main
 touching the files on its "Touches:" line (touch-overlap.py's reader; first-parent, so a merge's time, not a lane's commit time), or cites one with no "Touches:" line to check.
 A brief without a "Duplicate check:" line is left to brief-check.sh. Called by brief-check.sh --brief.
-Env (tests): BRIEF_MAIN (default refs/remotes/origin/main), BRIEF_NOW (epoch, default now). Test: test-enf-803.sh.
-BRIEF_WRITTEN (epoch): when the brief was written (night-list.py passes its last commit time). Check (2) judges the time
-against that moment, not today's clock: a brief committed 12 Dec 17:24 that read main at 17:22 is not "ahead" on 13 Dec at
-08:00 (13 Dec, that false refusal turned `fast` red on every pull request from 05:22 IST). Test: check-night-list.sh."""
+Env (tests): BRIEF_MAIN (default refs/remotes/origin/main), BRIEF_NOW (epoch, default now). Test: test-enf-803.sh."""
 import importlib.util, os, re, subprocess, sys, time
 from datetime import datetime, timedelta, timezone
 
@@ -50,7 +47,7 @@ def main():
         return 0
     line = " ".join(dup)
     bad = []
-    now = datetime.fromtimestamp(float(os.environ.get("BRIEF_WRITTEN") or os.environ.get("BRIEF_NOW") or time.time()), IST)
+    now = datetime.fromtimestamp(float(os.environ.get("BRIEF_NOW") or time.time()), IST)
     # (1) the main sha
     rc, _ = git("rev-parse", "-q", "--verify", MAIN)
     # every 7-40 hex token with a digit on a line that names main ("origin/main at 73c4e4dc", "main head 73c4e4dc", ...)
