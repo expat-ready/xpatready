@@ -5,8 +5,11 @@ founder 3 Dec 2026: the merge gate is built-in checks).
 It evaluates the queue_conditions the way Mergify does (the first queue, in file order, whose conditions all hold; on a
 list such as files or check-success, "attr=x" holds when any item equals x and "-attr=x" when none does) on fixed PRs,
 and checks what every queue keeps: base main, no draft, a head in this repository (a fork's PR never queues by itself),
-and the checks ci, pr-rules, pr-suites (P-822) and Claude Approvals green. No label queues a PR and there are no priority rules.
-Order (P-861): verdicts (a qa verdict: every file a record, a "qa:" title, qa/CAPABILITIES.md changed; P-664), product
+and the checks ci, pr-rules, pr-suites (P-822) and Claude Approvals green. No label queues a PR, except the label "urgent"
+into the queue "urgent", and the one priority rule is urgent's (pipeline control plan, Lead 7, founder yes, 13 Dec).
+Order (P-861): urgent (the label "urgent" on app code: batch of one, product's checks; first), verdicts (a "qa:" title,
+every file a record or under product/qa/ or the studio's tests/, gates green when one is not a record; P-664 and the
+pipeline control plan), product
 (at least one file outside the pipeline and records paths, none risky), product-alone (L-PIPE8 P2: a permission, money or
 migration path under prototype/, batch_size 1; PIPE-247d: or an R1 proof PR, its title naming an R1 item), pipeline (every file a pipeline path or a record, at least
 one not a record; P-717 (a), P-847), records (every file a record). Records are told by their files: each fixed PR
@@ -97,12 +100,19 @@ A = f"{P}/prototype/studio"
 X = ALL + ("xfa-engine",)
 CASES = [  # what, files, a record by records-only.sh's definition?, the queue it must join
     case("the daily records PR: STATE, DECISIONS, BACKLOG, RULES", [f"{R}/STATE.md", f"{R}/DECISIONS.md", f"{R}/BACKLOG.md", f"{R}/RULES.md"], True, "records", "lead: records 6 Nov"),
-    case("qa notes with screenshots, a run's text and a built note", [f"{R}/qa/BUGS.md", f"{R}/qa/walks/x/shot.png", f"{R}/qa/runs/out.txt", f"{R}/qa/built/C1.3.md"], True, "records", "qa: after-merge"),
+    case("qa notes with screenshots, a run's text and a built note: verdicts (a qa: title)", [f"{R}/qa/BUGS.md", f"{R}/qa/walks/x/shot.png", f"{R}/qa/runs/out.txt", f"{R}/qa/built/C1.3.md"], True, "verdicts", "qa: after-merge"),
+    case("the same qa notes without a qa: title: records", [f"{R}/qa/BUGS.md", f"{R}/qa/runs/out.txt"], True, "records", "lead: records"),
     case("a screen's notes and its HTML board", [f"{R}/screens/12/build-notes.md", f"{R}/screens/12/board.html"], True, "records"),
     case("the way of working (a record under product/)", [f"{R}/WAY-OF-WORKING.md"], True, "records"),
     # P-664: qa verdict records first; only those.
     case("a qa verdict (qa: title, CAPABILITIES.md): verdicts", [f"{R}/qa/CAPABILITIES.md", f"{R}/qa/BUGS.md"], True, "verdicts", "qa: capability R1 — R1.9 Works"),
-    case("qa records without CAPABILITIES.md: records", [f"{R}/qa/BUGS.md", f"{R}/qa/runs/out.txt"], True, "records", "qa: after-merge lane log"),
+    case("qa records without CAPABILITIES.md: verdicts (pipeline control plan)", [f"{R}/qa/BUGS.md", f"{R}/qa/runs/out.txt"], True, "verdicts", "qa: after-merge lane log"),
+    case("a qa PR with its own check and a history note, gates green: verdicts", [f"{P}/prototype/studio/tests/qa/check_qa_1.ts", f"{R}/history/qa-bugs-closed.md"], False, "verdicts", "qa: milestone GJ re-walk"),
+    case("a qa PR with a metrics.json and a walk under tests/, gates green: verdicts", [f"{R}/qa/reports/x/metrics.json", f"{P}/prototype/studio/tests/qa/ui/journeys.cjs"], False, "verdicts", "qa: milestone UI lane 2"),
+    case("a qa PR with test code and no gates run: no queue", [f"{P}/prototype/studio/tests/qa/check_qa_1.ts"], False, None, "qa: capability x", checks=("ci", "pr-rules", "pr-suites", APPROVALS)),
+    case("qa records only, no gates run (docs: gates skipped): verdicts", [f"{R}/qa/BUGS.md"], True, "verdicts", "qa: x", checks=("ci", "pr-rules", "pr-suites", APPROVALS)),
+    case("a qa: title on a test helper outside tests/: product", [f"{P}/prototype/studio/tools/walk.ts"], False, "product", "qa: walk helper"),
+    case("a qa: title on a tool: pipeline", [f"{R}/tools/x.sh"], False, "pipeline", "qa: tool"),
     case("non-qa records touching CAPABILITIES.md: records", [f"{R}/qa/CAPABILITIES.md", f"{R}/STATE.md"], True, "records", "lead: records 17 Nov"),
     case("a qa: title on code touching CAPABILITIES.md: product", [f"{R}/qa/CAPABILITIES.md", f"{A}/web/src/App.tsx"], False, "product", "qa: fix and verdict"),
     case("a qa verdict draft: no queue", [f"{R}/qa/CAPABILITIES.md"], True, None, "qa: capability x", draft=True),
@@ -174,8 +184,21 @@ CASES = [  # what, files, a record by records-only.sh's definition?, the queue i
     case("a qa verdict on R1.9: verdicts", [f"{R}/qa/CAPABILITIES.md"], True, "verdicts", "qa: capability R1 — R1.9 Works"),
     case("an R1 proof PR with pr-rules red: no queue", [f"{A}/api/src/demo.ts"], False, None, "runtime: x (R1.3)", checks=("ci", "pr-suites", "gates", APPROVALS), failed=("pr-rules",)),
     case("a migration from a fork: no queue", [f"{A}/prisma/migrations/20261208000000_cases__x/migration.sql"], False, None, repo="someone/xpatready"),
+    # Pipeline control plan (Lead 7, founder yes, 13 Dec): the label "urgent" on app code: the queue urgent, a batch of one.
+    case("app code labelled urgent: urgent", [f"{A}/api/src/demo.ts"], False, "urgent", "runtime: fix", labels=("urgent",)),
+    case("a migration labelled urgent: urgent (alone either way)", [f"{A}/prisma/migrations/20261208000000_cases__x/migration.sql"], False, "urgent", labels=("urgent",)),
+    case("an R1 proof labelled urgent: urgent", [f"{A}/api/src/demo.ts"], False, "urgent", "runtime: x (R1.3)", labels=("urgent",)),
+    case("app code labelled urgent without gates: no queue", [f"{A}/api/src/demo.ts"], False, None, checks=("ci", "pr-rules", "pr-suites", APPROVALS), labels=("urgent",)),
+    case("app code labelled urgent with Claude Approvals red: no queue", [f"{A}/api/src/demo.ts"], False, None, checks=("ci", "pr-rules", "pr-suites", "gates"), failed=(APPROVALS,), labels=("urgent",)),
+    case("a draft labelled urgent: no queue", [f"{A}/api/src/demo.ts"], False, None, draft=True, labels=("urgent",)),
+    case("an urgent XFA engine change without xfa-engine: no queue", ["packages/xfa-engine/src/x.ts"], False, None, labels=("urgent",)),
+    case("a pipeline PR labelled urgent: pipeline", [".github/workflows/ci.yml"], False, "pipeline", labels=("urgent",)),
+    case("records labelled urgent: records", [f"{R}/STATE.md"], True, "records", labels=("urgent",)),
+    case("a qa verdict labelled urgent: verdicts", [f"{R}/qa/CAPABILITIES.md"], True, "verdicts", "qa: x", labels=("urgent",)),
+    case("app code labelled urgent from a fork: no queue", [f"{A}/api/src/demo.ts"], False, None, repo="someone/xpatready", labels=("urgent",)),
 ]
-ORDER = ["verdicts", "product", "product-alone", "pipeline", "records"]
+URGENT_PRIORITY = [{"name": "urgent", "conditions": ["label = urgent"], "priority": "high", "allow_checks_interruption": False}]
+ORDER = ["urgent", "verdicts", "product", "product-alone", "pipeline", "records"]
 NEED = ("base=main", "-draft", f"head-repo-full-name={REPO}", "check-success=ci", "check-success=pr-rules", "check-success=pr-suites", f"check-success={APPROVALS}".replace(" ", ""))
 
 
@@ -208,8 +231,9 @@ def problems(cfg):
         f = flat(q)
         for need in NEED:
             if need not in f: out.append(f"queue {q.get('name')}: queue_conditions lack '{need}' at the top level")
-        if any(isinstance(s, str) and re.match(r"\s*-?label\b", s) for s in walk(q.get("queue_conditions", []))):
-            out.append(f"queue {q.get('name')}: a label condition (no label queues a PR; a label outlasts later pushes)")
+        labels = [re.sub(r"\s+", "", s) for s in walk(q.get("queue_conditions", [])) if isinstance(s, str) and re.match(r"\s*-?label\b", s)]
+        if labels != (["label=urgent"] if q.get("name") == "urgent" else []):
+            out.append(f"queue {q.get('name')}: label conditions {labels} (no label queues a PR, but the label urgent into urgent)")
         if "check-success=ci" not in [re.sub(r"\s+", "", c) for c in q.get("merge_conditions", []) if isinstance(c, str)]:
             out.append(f"queue {q.get('name')}: merge_conditions lack 'check-success = ci' (the batch's own check)")
         if q.get("allow_checks_interruption"): out.append(f"queue {q.get('name')}: allow_checks_interruption is on (a queue never restarts a running batch)")
@@ -229,7 +253,14 @@ def problems(cfg):
     if [c for c in deep if c.startswith("files~=^(?!(")] != prod_files:
         out.append("product-alone's R1 branch lacks the product queue's own product-file pattern (PIPE-247d: a pipeline PR titled R1 keeps its queue)")
     if alone.get("batch_size") != 1: out.append(f"queue product-alone: batch_size is {alone.get('batch_size')}, not 1 (L-PIPE8 P2: a risky PR batches alone)")
-    if cfg.get("priority_rules"): out.append("priority_rules exist (the switch removed them; a new one needs its own cases here)")
+    if cfg.get("priority_rules") != URGENT_PRIORITY:
+        out.append("priority_rules are not urgent's alone, high, without interruption (pipeline control plan; a new one needs its own cases here)")
+    urgent = next((q for q in cfg.get("queue_rules", []) if q.get("name") == "urgent"), {})
+    if urgent.get("batch_size") != 1: out.append(f"queue urgent: batch_size is {urgent.get('batch_size')}, not 1")
+    if [c for c in flat(urgent) if c.startswith("files~=^(?!(")] != prod_files:
+        out.append("queue urgent lacks the product queue's own product-file pattern (urgent is for app code)")
+    if urgent.get("merge_conditions") != next((q for q in cfg.get("queue_rules", []) if q.get("name") == "product"), {}).get("merge_conditions"):
+        out.append("queue urgent's merge_conditions are not product's")
     pipe = [c for q in cfg.get("queue_rules", []) for c in flat(q) if q.get("name") == "pipeline" and c.startswith("-files~=^(?!(")]
     prod = [c for q in cfg.get("queue_rules", []) for c in flat(q) if q.get("name") == "product" and c.startswith("files~=^(?!(")]
     if len(pipe) != 1 or len(prod) != 1 or pipe[0][1:] != prod[0]:
@@ -265,16 +296,17 @@ def mutations(cfg):
                 (f"{n}'s batch merges without its own ci", m(lambda qs, c, n=n: qs[n].update(merge_conditions=[])))]
     out += [
         ("records takes non-records too (its files condition gone)", drop("records", lambda x: x.startswith("-files"))),
-        ("verdicts takes any record (title and CAPABILITIES conditions gone)", drop("verdicts", lambda x: x.startswith("title") or x.startswith("files~=qa/"))),
+        ("verdicts takes any record (its qa: title condition gone)", drop("verdicts", lambda x: x.startswith("title"))),
+        ("verdicts takes qa test code without gates", drop_or("verdicts", "gates")),
         ("verdicts takes code with a qa: title (its every-file-a-record condition gone)", drop("verdicts", lambda x: x.startswith("-files"))),
         ("product takes pipeline-only and records-only PRs", drop("product", lambda x: x.startswith("files~=^(?!("))),
         ("pipeline takes PRs with app code (P-717 (a))", drop("pipeline", lambda x: x.startswith("-files~=^(?!("))),
         ("pipeline takes records-only PRs", drop("pipeline", lambda x: x.startswith("files~=^(?!"))),
         ("product no longer needs xfa-engine for an engine change (B170a)", drop_or("product", "xfa-engine")),
         ("pipeline no longer needs xfa-engine for its workflow (B170a)", drop_or("pipeline", "xfa-engine")),
-        ("pipeline listed before product (P-861)", m(lambda qs, c: c.update(queue_rules=[c["queue_rules"][i] for i in (0, 3, 1, 2, 4)]))),
-        ("verdicts listed after records (P-664)", m(lambda qs, c: c.update(queue_rules=[c["queue_rules"][i] for i in (1, 2, 3, 4, 0)]))),
-        ("product-alone listed before product (L-PIPE8 P2 review N1: it would outrank product batches)", m(lambda qs, c: c.update(queue_rules=[c["queue_rules"][i] for i in (0, 2, 1, 3, 4)]))),
+        ("pipeline listed before product (P-861)", m(lambda qs, c: c.update(queue_rules=[c["queue_rules"][i] for i in (0, 1, 4, 2, 3, 5)]))),
+        ("verdicts listed after records (P-664)", m(lambda qs, c: c.update(queue_rules=[c["queue_rules"][i] for i in (0, 2, 3, 4, 5, 1)]))),
+        ("product-alone listed before product (L-PIPE8 P2 review N1: it would outrank product batches)", m(lambda qs, c: c.update(queue_rules=[c["queue_rules"][i] for i in (0, 1, 3, 2, 4, 5)]))),
         ("product takes risky PRs (its L-PIPE8 -files condition gone)", drop("product", lambda x: x.startswith("-files~=^ai-workers"))),
         ("product-alone takes any product PR (its risky-or-proof condition gone)", drop_or("product-alone", "title ~=")),
         ("product still batches R1 proof PRs (its -title condition gone, PIPE-247d)", drop("product", lambda x: x.startswith("-title~="))),
@@ -283,8 +315,17 @@ def mutations(cfg):
         ("product-alone's pattern gains a word product does not refuse (fresh review N1)", m(lambda qs, c: qs["product-alone"].update(queue_conditions=yaml.safe_load(yaml.safe_dump(qs["product-alone"]["queue_conditions"]).replace("|[Ll]edger|", "|[Ll]edger|[Rr]efund|"))))),
         ("product-alone batches two (L-PIPE8 P2)", m(lambda qs, c: qs["product-alone"].update(batch_size=2))),
         ("product-alone no longer needs xfa-engine for an engine change (B170a)", drop_or("product-alone", "xfa-engine")),
-        ("no verdicts queue (P-664)", m(lambda qs, c: c.update(queue_rules=c["queue_rules"][1:]))),
-        ("a priority rule added with no case", m(lambda qs, c: c.update(priority_rules=[{"name": "x", "conditions": ["body ~= ."], "priority": "high"}]))),
+        ("no verdicts queue (P-664)", m(lambda qs, c: c.update(queue_rules=[q for q in c["queue_rules"] if q["name"] != "verdicts"]))),
+        ("a priority rule added with no case", m(lambda qs, c: c.update(priority_rules=c["priority_rules"] + [{"name": "x", "conditions": ["body ~= ."], "priority": "high"}]))),
+        ("the urgent priority rule interrupts running batches", m(lambda qs, c: c["priority_rules"][0].update(allow_checks_interruption=True))),
+        ("no urgent priority rule", m(lambda qs, c: c.pop("priority_rules"))),
+        ("urgent takes any app code (its label condition gone)", drop("urgent", lambda x: x == "label=urgent")),
+        ("urgent batches two", m(lambda qs, c: qs["urgent"].update(batch_size=2))),
+        ("urgent skips gates", drop("urgent", lambda x: x == "check-success=gates")),
+        ("urgent takes pipeline-only PRs (its product-file pattern gone)", drop("urgent", lambda x: x.startswith("files~=^(?!("))),
+        ("urgent's batch merges without the skeleton proof", m(lambda qs, c: qs["urgent"].update(merge_conditions=["check-success = ci"]))),
+        ("product takes the label urgent too", m(lambda qs, c: qs["product"]["queue_conditions"].append({"or": ["label = urgent", "base = main"]}))),
+        ("urgent listed after product (an urgent app PR would batch in product)", m(lambda qs, c: c.update(queue_rules=[c["queue_rules"][i] for i in (1, 2, 0, 3, 4, 5)]))),
         ("product's pipeline-path pattern differs from pipeline's (P-717 (a))", m(lambda qs, c: qs["product"].update(queue_conditions=[x.replace("AGENTS", "AGENTZ") if isinstance(x, str) else x for x in qs["product"]["queue_conditions"]]))),
         ("the records pattern counts a .json as a record (differs from records-only.sh)", m(lambda qs, c: [q.update(queue_conditions=[x.replace("|txt|html)$)", "|txt|html|json)$)") if isinstance(x, str) else x for x in q["queue_conditions"]]) for q in qs.values()])),
         ("the records pattern counts product/tools/ as records", m(lambda qs, c: [q.update(queue_conditions=[x.replace("product/(?!tools/)", "product/") if isinstance(x, str) else x for x in q["queue_conditions"]]) for q in qs.values()])),
@@ -307,7 +348,7 @@ def main():
     rest = [x for x in found if not any(x.startswith(c["what"] + ":") for c in CASES)]
     for x in rest: failed += 1; print(f"FAIL  {x}")
     if not rest:
-        passed += 1; print("PASS  order verdicts, product, product-alone, pipeline, records; every queue keeps base main, no draft, a head in this repository, green ci, pr-rules, pr-suites and Claude Approvals; no label, no priority rule, no interruption")
+        passed += 1; print("PASS  order urgent, verdicts, product, product-alone, pipeline, records; every queue keeps base main, no draft, a head in this repository, green ci, pr-rules, pr-suites and Claude Approvals; no label but urgent's, one priority rule (urgent), no interruption")
     for what, broken in mutations(cfg):   # caught = the break adds a problem the real configuration does not have
         if set(problems(broken)) - set(found): passed += 1; print(f"PASS  caught: {what}")
         else: failed += 1; print(f"FAIL  not caught: {what}")
