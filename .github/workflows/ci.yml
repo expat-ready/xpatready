@@ -387,6 +387,7 @@ jobs:
           bash "$P/tools/check-select-graph.sh"   # E3: the coverage graph narrows a covered app file, never anything it cannot speak for
           bash "$P/tools/test-spd-2.sh"   # SPD-2 (P-802): per-area migration slots, the re-stamp check, suites by module
           bash "$P/tools/check-stamp-recheck.sh"   # PIPE-247d: a migration main overtook re-runs the PR's pr-rules before it queues
+          python3 -I "$P/tools/queue-only-merge.py" --self-test   # QUEUE-ONLY-MERGE: only a manual product merge on main is flagged
           bash "$P/tools/check-workflow-security.sh"   # A9 (LR-059, LR-057): actions SHA-pinned; Mac runners only in demo-update
           bash "$P/tools/check-deploy-trigger.sh"   # L-PIPE10: staging deploys on a push to main with an app change; production by hand only
           bash "$P/tools/check-new-machine.sh"   # B168: the any-Mac setup script's own logic
