@@ -9,12 +9,15 @@
 //   Q4  an answer saved through the portal: stored as the family link's own (the case's client login, channel
 //       questionnaire), on the family link's view, and its part leaves the case's Still needed read; a stale expectedId is
 //       the family link's 409.
+//   Q4b a list row added and removed, and "none of these apply", through the portal (review I1); reconfirm reaches the
+//       family link's own rule.
 //   Q5  another client's session, a malformed and an unknown id, and no session: the one 404 / 401, on read and on save.
 //   Q6  a private adult (QD-21 A7): the portal's view has none of their parts, only their progress, as the family link; a
 //       save on their answers is the family link's 403; the adult's own-link session still reads only their own parts.
 //   Q7  nothing minted, stored, emailed or superseded by the portal: no person_link row, no demo message, no outbox email;
 //       the family link and the adult's own link still open.
 //   Q8  a case switched off again, then a closed case (withdrawn): the one 404 on read and save, though its portal is on.
+//   Q5 and Q8 call every one of the door's ten routes (review I1).
 // Sample people and synthetic data only; US$0, live AI off. Run from prototype/:
 //   zsh studio/tools/isolated.sh cp1q 4436 start AI_LIVE=off PLATFORM_IDENTITY=local && tsx studio/tests/check_cp1_portal_q.ts 4436 xr_studio_cp1q
 import type { PortalTodo } from "../contracts/portal-todos.ts";
@@ -92,7 +95,54 @@ try {
   const stale = q ? await api(A.token, "PUT", `/portal/cases/${caseId}/answers/${q.subjectId}/${q.fact}`, { value: "Sample second answer", expectedId: null }) : { status: 0 };
   ok("Q4 fail: a save on an answer changed since it was read (stale expectedId) is the family link's 409, nothing saved", stale.status === 409, stale.status);
 
+  // Review I1: every one of the door's ten routes, each aimed at a real target (a real relative, a real list and real
+  // rows), so a route that lost its own check (`this.as`) would accept it and the refusals below would fail.
+  const answerId = row.split("|")[0] ?? "";
+  const listOf = (subject: string, section?: string) => fam.sections.find((x) => x.subjectId === subject && (!section || x.section === section) && x.questions.some((y) => !!y.group));
+  const gs = listOf(P, "previous_travel") ?? listOf(P), g = gs?.section ?? "none";
+  const rel = fam.sections.find((x) => x.subjectId.startsWith(`${P}/`) && !x.questions.some((y) => !!y.group));
+  const relList = fam.sections.find((x) => x.subjectId.startsWith(`${P}/`) && x.questions.some((y) => !!y.group));
+  const relFact = rel?.questions.find((y) => !y.hidden && !y.group && !y.options)?.fact ?? "person.present_occupation";
+  const relation = (rel?.subjectId ?? `${P}/parent_1`).slice(P.length + 1), relListRelation = (relList?.subjectId ?? `${P}/sibling`).slice(P.length + 1), relG = relList?.section ?? "sibling";
+  const addMain = await api(A.token, "POST", `/portal/cases/${caseId}/groups/${P}/rows`, { group: g });
+  const addRel = await api(A.token, "POST", `/portal/cases/${caseId}/groups/${P}/${relListRelation}/rows`, { group: relG });
+  const rowMain = (addMain.body as { row?: string } | null)?.row ?? "", rowRel = (addRel.body as { row?: string } | null)?.row ?? "";
+  const doors = (): [string, string, unknown][] => [
+    ["GET", "questionnaire", undefined],
+    ["PUT", `answers/${P}/${q?.fact ?? "person.date_of_birth"}`, { value: "Sample", expectedId: null }],
+    ["PUT", `answers/${P}/${relation}/${relFact}`, { value: "Sample", expectedId: null }],
+    ["POST", `answers/${answerId}/reconfirm`, { value: "Sample answer from the portal" }],
+    ["POST", `groups/${P}/rows`, { group: g }],
+    ["POST", `groups/${P}/${relListRelation}/rows`, { group: relG }],
+    ["DELETE", `groups/${P}/rows/${rowMain}`, undefined],
+    ["DELETE", `groups/${P}/${relListRelation}/rows/${rowRel}`, undefined],
+    ["PUT", `groups/${P}/${g}/none-apply`, { noneApply: true, expectedId: null }],
+    ["PUT", `groups/${P}/${relListRelation}/${relG}/none-apply`, { noneApply: true, expectedId: null }],
+  ];
+  const every = async (token: string | null, want: number, id = caseId) => {
+    const got = await Promise.all(doors().map(async ([m, path, body]) => `${m} ${path}:${(await api(token, m, `/portal/cases/${id}/${path}`, body)).status}`));
+    return { all: got.every((x) => x.endsWith(`:${want}`)), got };
+  };
+
+  // ----------------------------------------------------------------------------------------------------- Q4b
+  const onFam = (await familyView()).sections.find((x) => x.subjectId === P && x.section === g)?.questions.some((y) => (y as unknown as { rows?: { row: string }[] }).rows?.some((r) => r.row === rowMain));
+  ok("Q4b pass: list rows added through the portal (201), the principal's and a relative's, are on the family link's view",
+    !!gs && !!relList && addMain.status === 201 && addRel.status === 201 && !!rowMain && !!rowRel && !!onFam, { g, relG, main: addMain.status, rel: addRel.status, onFam });
+  const relSave = await api(A.token, "PUT", `/portal/cases/${caseId}/answers/${P}/${relation}/${relFact}`, { value: "Sample occupation", expectedId: null });
+  ok("Q4b pass: an answer about a relative saved through the portal", !!rel && relSave.status === 200, { relation, relFact, status: relSave.status, text: relSave.text.slice(0, 160) });
+  const third = await api(A.token, "POST", `/portal/cases/${caseId}/groups/${P}/rows`, { group: g });
+  const removed = await api(A.token, "DELETE", `/portal/cases/${caseId}/groups/${P}/rows/${(third.body as { row?: string } | null)?.row ?? ""}`);
+  ok("Q4b pass: a row removed through the portal", third.status === 201 && removed.status === 200 && (removed.body as { removed?: boolean } | null)?.removed === true, { third: third.status, removed: removed.status });
+  const emptyList = fam.sections.find((x) => x.subjectId === P && x.section !== g && x.questions.some((y) => !!y.group))?.section ?? "none";
+  const noneSaved = await api(A.token, "PUT", `/portal/cases/${caseId}/groups/${P}/${emptyList}/none-apply`, { noneApply: true, expectedId: null });
+  ok("Q4b pass: \"none of these apply\" saved through the portal", noneSaved.status === 200 && (noneSaved.body as { saved?: boolean } | null)?.saved === true, { emptyList, status: noneSaved.status, text: noneSaved.text.slice(0, 160) });
+  const rc = await api(A.token, "POST", `/portal/cases/${caseId}/answers/${answerId}/reconfirm`, { value: "Sample answer from the portal" });
+  ok("Q4b fail: reconfirm reaches the family link's own rule (nothing recorded by the officer to re-confirm: 409, not 404)", rc.status === 409, { status: rc.status, text: rc.text.slice(0, 160) });
+
   // ----------------------------------------------------------------------------------------------------- Q5
+  const allB = await every(B.token, 404), allNone = await every(null, 401);
+  ok("Q5 fail: on every one of the ten doors, another client's session is the one 404", allB.all, allB.got);
+  ok("Q5 fail: on every one of the ten doors, no session is 401", allNone.all, allNone.got);
   const asB = await portalView(B.token), saveB = q ? await api(B.token, "PUT", `/portal/cases/${caseId}/answers/${q.subjectId}/${q.fact}`, { value: "Sample B", expectedId: null }) : { status: 0 };
   const bad = await Promise.all(["abc", "00000000-0000-4000-8000-000000000000"].map((id) => portalView(A.token, id)));
   const none = await portalView(null), noneSave = q ? await api(null, "PUT", `/portal/cases/${caseId}/answers/${q.subjectId}/${q.fact}`, { value: "x", expectedId: null }) : { status: 0 };
@@ -109,6 +159,8 @@ try {
   const sFact = fam.sections.find((s) => s.subjectId === S)?.questions.find((x) => !x.hidden && !x.group)?.fact ?? "person.date_of_birth";
   const savePriv = await api(A.token, "PUT", `/portal/cases/${caseId}/answers/${S}/${sFact}`, { value: "Sample", expectedId: null });
   ok("Q6 fail: a save on the private adult's answers through the portal is the family link's 403 in words", savePriv.status === 403 && /private/.test(savePriv.text), { status: savePriv.status, text: savePriv.text.slice(0, 160) });
+  const privRow = await api(A.token, "POST", `/portal/cases/${caseId}/groups/${S}/rows`, { group: g });
+  ok("Q6 fail: a list row on the private adult through the portal is 403 too", privRow.status === 403, { status: privRow.status, text: privRow.text.slice(0, 160) });
   const own = await fetch(`${BASE}/api/link/cases/${caseId}/people/${S}/questionnaire`, { headers: { authorization: `Bearer ${session}` } });
   const ownView = await own.json().catch(() => null) as { sections?: { subjectId: string }[]; own?: string } | null;
   const caseSubject = sql(`select subject_id from case_participant where case_id = '${caseId}' and role = 'case'`);
@@ -129,9 +181,13 @@ try {
   // ----------------------------------------------------------------------------------------------------- Q8
   const off2 = await sw(false), r8 = await portalView(), s8 = q ? await api(A.token, "PUT", `/portal/cases/${caseId}/answers/${q.subjectId}/${q.fact}`, { value: "Sample off", expectedId: null }) : { status: 0 };
   ok("Q8 fail: the case switched off again: the one 404 on read and save", off2.status === 200 && r8.status === 404 && s8.status === 404, { off2: off2.status, r8: r8.status, s8: s8.status });
+  const allOff = await every(A.token, 404);
+  ok("Q8 fail: switched off, every one of the ten doors is the one 404", allOff.all, allOff.got);
   const on8 = await sw(true), wd = await api(staff, "POST", `/runtime/cases/${caseId}/withdraw`, { reason: "Sample: the client withdrew", withdrawnOn: day(0) });
   const c8 = await portalView(), cs8 = q ? await api(A.token, "PUT", `/portal/cases/${caseId}/answers/${q.subjectId}/${q.fact}`, { value: "Sample closed", expectedId: null }) : { status: 0 };
   ok("Q8 fail: the case closed (withdrawn), its portal on: the one 404 on read and save", on8.status === 200 && wd.status === 200 && c8.status === 404 && cs8.status === 404, { wd: wd.status, c8: c8.status, cs8: cs8.status });
+  const allClosed = await every(A.token, 404);
+  ok("Q8 fail: closed, every one of the ten doors is the one 404", allClosed.all, allClosed.got);
   const body404 = (await api(A.token, "GET", `/portal/cases/${caseId}/questionnaire`)).text, bodyB = (await api(B.token, "GET", `/portal/cases/${caseId}/questionnaire`)).text;
   ok("Q8 pass: a closed case's 404 reads the same as another client's (the portal's one 404)", body404 === bodyB, { body404: body404.slice(0, 120), bodyB: bodyB.slice(0, 120) });
 } catch (e) {

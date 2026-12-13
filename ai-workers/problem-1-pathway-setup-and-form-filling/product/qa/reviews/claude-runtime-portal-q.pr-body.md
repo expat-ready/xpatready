@@ -41,12 +41,12 @@ Done when (the row), status of each condition:
   * an adult's own-link session is not widened by the portal: ✔ (Q6)
   * the family link and an adult's own link still open, and no email is sent: ✔ (Q7; browser: no outbox, email, demo message or person_link row)
 * `tests/check_cp1_portal_todo.ts` and `check_cp1_portal_todo_browser.ts` pass unchanged: ✔ (20/20, 14/14)
-* breaker run (permissions): pending (with the review).
-* reviewer Approve on the head; PR labelled: pending.
+* breaker run (permissions): ✔ `Breaker: Approve 5ed059ab4a…` (two Minors, below).
+* reviewer Approve on the head; PR labelled: round 1 `Changes` (I1 fixed, below); round 2 pending.
 
-Stop after 3 tries on any failing step. Used: `check_cp1_portal_q.ts` 1 (passed first run); `check_cp1_portal_q_browser.ts` 2 (the first run's one failure was the test's own expectation: a one-question to-do's title is "<part>: <question>", the heading is the part's title).
+Stop after 3 tries on any failing step. Used: `check_cp1_portal_q.ts` 1 (passed first run; widened for review I1, passed first run); `check_cp1_portal_q_browser.ts` 2 (the first run's one failure was the test's own expectation: a one-question to-do's title is "<part>: <question>", the heading is the part's title).
 
-## Checks and results (code head d931e47d40)
+## Checks and results (code head d931e47d40; after review round 1, see below)
 Each on a fresh isolated copy (`zsh studio/tools/isolated.sh <name> <port> start --ttl 60 AI_LIVE=off PLATFORM_IDENTITY=local`), never :4400:
 * `tests/check_cp1_portal_q.ts` (cp1q 4436): exit 0, **26/26**.
 * `tests/check_cp1_portal_q_browser.ts` (cp1qb 4437): exit 0, **18/18**. axe WCAG 2.2 A/AA clean on the part and the overview at 375 and 1440 px, no sideways scroll; the portal pages call only `/api/portal/*`, never with `x-actor`; no page error.
@@ -60,10 +60,46 @@ Each on a fresh isolated copy (`zsh studio/tools/isolated.sh <name> <port> start
 
 Not the item's last PR: R1.62 stays open until CP1-PORTAL-SIGN and CP1-PORTAL-PAY, so there is no `Completes:` line. `qa/built/CP1-PORTAL-Q.md` names what a person can now do.
 
-**Mutation.** Not run yet; with the review.
+**Mutation.** Run by hand for review I1. One route's own check was removed (`relativeAddRow` acting without `this.as`). `check_cp1_portal_q.ts` then failed 3 checks (Q5 another client, Q8 switched off, Q8 closed: the route answered 201). Restored, it passed 36/36. An earlier ten-route loop aimed at placeholder rows and relatives was **not** caught by this mutant (the runtime itself refused the made-up targets with 404), so the loop now aims at real rows, a real relative and real lists.
 
 Cost: US$0, no live AI. Context share: about 45 %.
 
 ## Questions for the tech lead
 1. **Who an answer is recorded as.** A portal answer is stored exactly as the family link's (the case's client login `user-P`, channel `questionnaire`), because the portal session is let in as that login. No audit line names the portal session's `person:<fo_person id>`. Recommendation: keep it for this row (the row says no new flow). If the founder wants the portal named on the answer, that is a follow-up row inside runtime's Writer.
 2. **The family link's "Send to …" and hand-off are not offered in the portal** (no email from the portal, Lead 18). The client still sends an adult's link from the family link. Recommendation: keep it so; a portal "Send to …" would be its own row.
+
+## Review round 1 (screen-reviewer at 5ed059ab4a: Changes; screen-breaker at 5ed059ab4a: Approve)
+Files: `product/screens/CP1-PORTAL-Q/review.md`, `journey-test-reviewer-2026-12-13.md` (journey score 9.5/10), `break-report.md`.
+
+Reviewer:
+* **I1 (Important): 8 of the 10 new doors had no refusal test.** Fixed in the round-2 commit. `check_cp1_portal_q.ts` (36/36):
+  * Q5 and Q8 call all ten routes for another client's session (404), no session (401), a portal-off case (404) and a closed case (404), each at a real target.
+  * Q4b passes: add row (the principal's and a relative's list), remove row, "none of these apply", an answer about a relative; reconfirm reaches the runtime's own 409.
+  * Q6: a list row on the private adult is 403.
+  * Mutation proof: above.
+* **N1:** the portal overview reads "Your questions", not "Client questionnaire". Fixed (`questionnaire.tsx`, portal mode only).
+* **N2:** `familyLogin` reads only `client_actor_id`, not the whole case. Fixed (`portal-questionnaire.ts`).
+* **N3:** the portal overview names the case by its case number, as Home and the case page do. Fixed (portal mode only).
+* **P1 (Pre-existing):** the runtime never refuses a save on a closed case. Same as breaker m1; proposed row below.
+
+Breaker (permissions), Approve, no Blocker or Major:
+* **m1, m2 (Minor), one cause:** "open" and "portal on" are checked once, before the save. A save racing a close or a switch-off can land within about 130 ms after it (8 and 6 rows in a 12-worker storm). The family link has the same gap today: the runtime's save path never refuses a closed case. Not fixed here; this belongs in the runtime's write path under the case's lock. Proposed row below.
+* Held: the one 404 for every wrong case (another client, another firm, portal off, closed, malformed, a second case switched off), byte for byte. Also held:
+  * other cases' people and answer ids;
+  * every write on a private adult or their relatives (403);
+  * `x-actor`, `?mode=agent`, staff and own-link sessions;
+  * paused and ended sessions;
+  * no link, email or outbox row;
+  * a view byte-identical to the family link's.
+* Outside this row, existing runtime code (not findings): a free-text answer accepts an object value; reconfirm with an upper-case answer id is 409.
+
+Focused suites at 5ed059ab4a (by their usage lines; `--changed` selects all 1,068 because shared files changed, and `--modules` 292, so the PR's own check runs the rest), each exit 0:
+* `check_bk4b_handoffs.ts` 15/15, `check_c616_privacy.ts` 48/48, `check_cp1_stillneeded_family_browser.ts` 14/14, `check_features_registry.ts` 27/27;
+* `check_csw2_links.ts` 24/24, `check_pf1_module_routes.ts` 28/28, `check_pf4ps_portal_home_browser.ts` 52/0, `check_bk4b_handoffs_browser.cjs` 45/0, `check_bk4c_browser.cjs` 46/0, `check_c616_privacy_browser.cjs` 50/50.
+
+The first run of the last six said "did not start": the four-copy cap (my two copies and the reviewer's and breaker's). They passed once mine were stopped.
+
+After the round-1 fixes: `check_cp1_portal_q.ts` 36/36, `check_cp1_portal_q_browser.ts` 18/18, typecheck no new errors.
+
+**Proposed row for `BACKLOG.md`** (the tech lead decides):
+| CP1-CLOSED-WRITE | runtime (permissions: breaker) | **A save on a closed case, or through the portal on a case switched off, is refused inside the runtime's write path under the case's lock, so no save lands after the close (breaker m1, m2 and reviewer P1 on CP1-PORTAL-Q).** | a test with a pass and a fail: a save racing a withdraw or a switch-off stores nothing after it; the family link's save on a closed case is refused in words; staff writes the decision rules allow still work | R1.62, CS-C1a · touch: `api/src/runtime.ts` (`saveAnswer`, `saveRow`, `dropRow`, `saveNoneApply`, `reconfirm`) · S |

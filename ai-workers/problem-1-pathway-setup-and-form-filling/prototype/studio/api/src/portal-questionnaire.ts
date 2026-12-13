@@ -14,7 +14,7 @@
 // portal's one 404, the same as GET /api/portal/todos/:id. Nothing is minted, stored, emailed or superseded: no token, no
 // link (Lead 18 on #6716; #6627 Q1 (b)); an adult's own link and its session are untouched and keep their own door.
 import { Body, Controller, Delete, Get, Header, Inject, Injectable, Param, Post, Put, Req } from "@nestjs/common";
-import { actorOf, type Actor } from "./core.ts";
+import { actorOf, Db, type Actor } from "./core.ts";
 import { notInFirm } from "./platform/firm-scope.ts";
 import { PortalClient, clientOf, type ClientContext } from "./platform/client-identity/keys.ts";
 import { ClientIdentity } from "./platform/client-identity/service.ts";
@@ -24,16 +24,18 @@ type R = { portalClient?: ClientContext };
 
 @Injectable()
 export class PortalQuestionnaire {
-  constructor(@Inject(ClientIdentity) private readonly id: ClientIdentity, @Inject(Runtime) private readonly r: Runtime) {}
+  constructor(@Inject(ClientIdentity) private readonly id: ClientIdentity, @Inject(Db) private readonly db: Db) {}
 
   /** The case's family-link login, once the case is the client's own, its portal is on and it is open; else the one 404. */
   async familyLogin(c: ClientContext, caseId: string): Promise<{ caseId: string; actor: Actor }> {
     const own = await this.id.case(c, caseId);
     if (!own.portalOn || !own.open) return notInFirm("case");
-    const reached = await this.r.reachByLink(own.caseId);
+    // Review N2: only the case's client login is read here; the runtime reads the whole case once, on the call.
+    const row = await this.db.case.findFirst({ where: { id: own.caseId }, select: { clientActorId: true } });
+    if (!row) return notInFirm("case");
     // Every case's client login is a simulated client (createCase refuses any other); one that is not stays the one 404.
     let actor: Actor;
-    try { actor = actorOf(reached.clientActorId); } catch { return notInFirm("case"); }
+    try { actor = actorOf(row.clientActorId); } catch { return notInFirm("case"); }
     if (!(actor.duties as readonly string[]).includes("answer")) return notInFirm("case");
     return { caseId: own.caseId, actor };
   }
