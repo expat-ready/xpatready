@@ -134,7 +134,8 @@ model PlatClientSeat {
   createdBy          String               @map("created_by")
   createdAt          DateTime             @default(now()) @map("created_at") @db.Timestamptz
 
-  account PlatClientAccount @relation(fields: [firmId, accountId], references: [firmId, id], onDelete: Restrict, onUpdate: Restrict)
+  account PlatClientAccount    @relation(fields: [firmId, accountId], references: [firmId, id], onDelete: Restrict, onUpdate: Restrict)
+  files   PlatClientSeatFile[]
 
   @@unique([firmId, id])
   @@index([firmId, accountId])
@@ -152,9 +153,29 @@ model PlatClientRosterFile {
   createdBy   String   @map("created_by")
   createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz
 
+  listings PlatClientSeatFile[]
+
   @@unique([firmId, foCompanyId, caseId])
   @@index([firmId, caseId])
   @@map("platform_client_roster_file")
+}
+
+/// CP9-3 (AG-15-12): a file a LISTED seat ("Only these files") may read; on the seat's own company's roster (the
+/// migration's trigger). A file leaving the roster takes its listings with it.
+model PlatClientSeatFile {
+  id           String   @id @default(uuid()) @db.Uuid
+  firmId       String   @map("firm_id") @db.Uuid
+  seatId       String   @map("seat_id") @db.Uuid
+  rosterFileId String   @map("roster_file_id") @db.Uuid
+  createdBy    String   @map("created_by")
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz
+
+  seat       PlatClientSeat       @relation(fields: [firmId, seatId], references: [firmId, id], onDelete: Restrict, onUpdate: Restrict)
+  rosterFile PlatClientRosterFile @relation(fields: [rosterFileId], references: [id], onDelete: Cascade, onUpdate: Restrict)
+
+  @@unique([firmId, seatId, rosterFileId])
+  @@index([rosterFileId])
+  @@map("platform_client_seat_file")
 }
 
 /// AG-17-21, AG-15-47 (PortalVisibilityConfig): one file's portal switches; "the employer does their items in the

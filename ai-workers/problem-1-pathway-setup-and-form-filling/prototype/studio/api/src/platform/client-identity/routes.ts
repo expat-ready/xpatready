@@ -4,6 +4,7 @@
 import { Body, Controller, Get, Header, HttpCode, Inject, Param, Post, Req } from "@nestjs/common";
 import { signInAddressOf } from "../identity/session/routes.ts";
 import { ClientActivation } from "./activation.ts";
+import { EmployerRoster } from "./employer.ts";
 import { PortalClient, PortalSignIn, clientOf, type ClientContext } from "./keys.ts";
 import { ClientIdentity } from "./service.ts";
 import { ClientPasswordSignIn } from "./sign-in.ts";
@@ -30,6 +31,18 @@ export class PortalController {
 
   @Get("cases/:id") @PortalClient("one of a client's own cases; any other id is the one 404")
   case(@Req() r: R, @Param("id") id: string) { return this.id.case(clientOf(r), id); }
+}
+
+/** CP9-3: the employer's roster read for a seat's account (employer.ts): read-only, roster files only, BR-3's fields only. */
+@Controller("api/portal/employer")
+export class PortalEmployerController {
+  constructor(@Inject(EmployerRoster) private readonly roster: EmployerRoster) {}
+
+  @Get("files") @PortalClient("the files on the rosters of the companies where the account holds an active seat")
+  files(@Req() r: R) { return this.roster.files(clientOf(r)); }
+
+  @Get("files/:caseId") @PortalClient("one roster file the account's seat may read; any other id is the one 404")
+  file(@Req() r: R, @Param("caseId") caseId: string) { return this.roster.file(clientOf(r), caseId); }
 }
 
 /** PF-4pa part 1: the invitation link → a password, the account ACTIVE and a session; every dead link is the one 404. */
