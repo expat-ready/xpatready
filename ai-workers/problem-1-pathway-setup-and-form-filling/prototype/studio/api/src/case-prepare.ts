@@ -647,7 +647,7 @@ export class CasePrepare {
     for (const x of newestCopy.size ? await this.db.formInstance.findMany({ where: { id: { in: [...newestCopy.values()] } }, select: { id: true, formNumber: true, subjectId: true, resultJson: true, snapshot: { select: { factsJson: true } } } }) : []) {
       if (copyNotForFiling(s, x)) continue;
       const boxes = ((x.resultJson as { boxes?: { box: string; fact: string | null; result: string; why: string | null }[] } | null)?.boxes ?? []);
-      handOf.set(`${x.formNumber}|${x.subjectId}`, boxes.filter((b) => b.result === "by hand").map((b) => ({ copy: x.id, box: b.box, label: (b.fact && askedAs.get(b.fact)) || "A form field", why: plainWhy(b.why), caption: captionOf(x.formNumber, b.box) })));
+      handOf.set(`${x.formNumber}|${x.subjectId}`, boxes.filter((b) => b.result === "by hand").map((b) => ({ copy: x.id, box: b.box, label: (b.fact && askedAs.get(b.fact)) || "A form field", why: plainWhy(b.why, (f) => askedAs.get(f)), caption: captionOf(x.formNumber, b.box) })));
     }
     // B162 (review M1, m2; breaker M1, M2 on #1344): the newest copy for filing of each form for each person, made on any
     // release of the case (a move never takes a made copy away; C9.5 BR-4), a newer "Copy, not for filing" never hiding
