@@ -45,6 +45,8 @@ const callsModel = (mode: string, t: { action: string; worst_usd: number }) => m
 const sha = (s: string) => createHash("sha256").update(s).digest("hex");
 const MAX_PARALLEL = 2, MAX_ATTEMPTS_PER_SOURCE = 3;
 const round = (n: number) => Math.round(n * 100) / 100;
+/** The launch refusal when the reviewed plan no longer matches (the panel says the same before it sends, ai-launch.tsx). */
+const WORK_CHANGED = "The work changed since you reviewed it (a source, a draft or a running step changed). Review the updated plan, then start again.";
 
 type Mode = "LIVE" | "REPLAY" | "STUB";
 export type Scope = { kind: "catalogue" | "program" | "combination" | "source"; ids: string[] };
@@ -82,7 +84,9 @@ export class Ai implements OnModuleInit {
   }
 
   // ------------------------------------------------------------------ plan
-  async plan(scope: Scope, mode: Mode, opts: { draftAgain?: boolean } = {}) {
+  /** `ignoreJobs` (FORMS-LAUNCH-RACE): the plan as it read before those drafting steps were made; only `launch` passes it,
+   *  to tell a plan changed by another launch of the same file from any other change. */
+  async plan(scope: Scope, mode: Mode, opts: { draftAgain?: boolean; ignoreJobs?: ReadonlySet<string> } = {}) {
     if (!["LIVE", "REPLAY", "STUB"].includes(mode)) fail("Choose live, replay or stub.");
     const workspaceId = await this.ws.id();
     const { combinationIds, attachmentId, label } = await this.resolve(workspaceId, scope);
@@ -93,7 +97,7 @@ export class Ai implements OnModuleInit {
     const mapped = await this.mappedEditions(comps.flatMap((c) => c.forms.flatMap((f) => f.form.editions.map((e) => e.id))));
     // Only an edition with its boxes mapped can be reused: an upload registers its edition before any map exists.
     const editions = await this.db.formEdition.findMany({ where: { workspaceId, maps: { some: {} } }, select: { sha256: true, editionLabel: true } });
-    const jobs = await this.db.draftingJob.findMany({ where: { workspaceId, kind: { in: ["field_map", "reuse_map"] } }, orderBy: { startedAt: "desc" }, select: { id: true, attachmentId: true, status: true, kind: true, fingerprint: true, runId: true, mode: true, costUsd: true } });
+    const jobs = (await this.db.draftingJob.findMany({ where: { workspaceId, kind: { in: ["field_map", "reuse_map"] } }, orderBy: { startedAt: "desc" }, select: { id: true, attachmentId: true, status: true, kind: true, fingerprint: true, runId: true, mode: true, costUsd: true } })).filter((j) => !opts.ignoreJobs?.has(j.id));
     // Outside review 29 Oct: a form's paid runs across every batch and combination that holds the same file.
     const paidRunsOfFile = await this.paidRunsByFile(workspaceId, jobs);
     // P-80: files a second person approved in the product are drafted like official ones (the guard checks the approval).
@@ -108,7 +112,7 @@ export class Ai implements OnModuleInit {
     const retiredShas = new Set((await this.db.formEdition.findMany({ where: { workspaceId, form: { retiredAt: { not: null } } }, select: { sha256: true } })).map((e) => e.sha256).filter(Boolean));
     const closingKeys = new Set((await this.db.libraryChange.findMany({ where: { workspaceId, kind: "library_form", action: { in: ["RETIRE", "DELETE"] }, status: { in: ["WAITING", "APPROVED"] } }, select: { key: true } })).map((x) => x.key));
     // F3 D4 (review Minor 5): who is mapping each file, read once for the whole plan, never once per source.
-    const elsewhereOf = await this.mappingIndex(workspaceId, comps.flatMap((c) => c.attachments.map((a) => a.sha256)));
+    const elsewhereOf = await this.mappingIndex(workspaceId, comps.flatMap((c) => c.attachments.map((a) => a.sha256)), this.db, opts.ignoreJobs);
     for (const c of [...comps].sort((a, b) => order.get(a.id)! - order.get(b.id)!)) {
       const inConfig = new Set<string>();
       const byLineage = new Map<string, (typeof c.forms)[number]>();
@@ -218,12 +222,13 @@ export class Ai implements OnModuleInit {
    *  blocked by the usage limit, a failed "add from the library") never hides a draft waiting for review (break M4,
    *  Lead check Major). It is being mapped while queued, running, or done with proposals to decide or not yet added to
    *  its draft. An applied one is in the library and is added from there. One set of queries for a whole plan. */
-  async mappingIndex(workspaceId: string, sha256s: string[], db: Pick<Db, "sourceAttachment" | "draftingJob" | "proposalItem"> = this.db) {
+  async mappingIndex(workspaceId: string, sha256s: string[], db: Pick<Db, "sourceAttachment" | "draftingJob" | "proposalItem"> = this.db, ignoreJobs?: ReadonlySet<string>) {
     const shas = [...new Set(sha256s)];
     const atts = shas.length ? await db.sourceAttachment.findMany({ where: { workspaceId, sha256: { in: shas } }, select: { id: true, sha256: true, combination: { select: { label: true } } } }) : [];
     const jobs = atts.length ? await db.draftingJob.findMany({ where: { workspaceId, attachmentId: { in: atts.map((a) => a.id) }, kind: "field_map", mode: { not: "STUB" }, status: { in: ["QUEUED", "RUNNING", "COMPLETED", "APPLIED"] } }, orderBy: { startedAt: "desc" }, select: { id: true, attachmentId: true, combinationId: true, status: true } }) : [];
+    const kept = ignoreJobs ? jobs.filter((j) => !ignoreJobs.has(j.id)) : jobs;
     const newest = new Map<string, (typeof jobs)[number]>();
-    for (const j of jobs) if (j.attachmentId && !newest.has(j.attachmentId)) newest.set(j.attachmentId, j);
+    for (const j of kept) if (j.attachmentId && !newest.has(j.attachmentId)) newest.set(j.attachmentId, j);
     const waiting = [...newest.values()].filter((j) => ["QUEUED", "RUNNING", "COMPLETED"].includes(j.status));
     const done = waiting.filter((j) => j.status === "COMPLETED").map((j) => j.id);
     const left = new Map(done.length ? (await db.proposalItem.groupBy({ by: ["runId"], where: { runId: { in: done }, status: "waiting" }, _count: true })).map((g) => [g.runId!, g._count] as const) : []);
@@ -298,7 +303,7 @@ export class Ai implements OnModuleInit {
     const again = await this.db.aiBatch.findUnique({ where: { workspaceId_idempotencyKey: { workspaceId, idempotencyKey: b.idempotencyKey } } });
     if (again) return this.batch(again.id); // the same launch, sent twice: nothing new starts
     const plan = await this.plan(b.scope, b.mode, { draftAgain: b.draftAgain });
-    if (plan.plan_sha256 !== b.planSha256) fail("The work changed since you reviewed it (a source, a draft or a running step changed). Review the updated plan, then start again.", HttpStatus.CONFLICT);
+    if (plan.plan_sha256 !== b.planSha256) await this.refuseChangedPlan(plan, b);
     const run = plan.targets.filter((t) => t.action === "draft" || t.action === "reuse_saved_output" || t.action === "reuse_library");
     if (!run.length) fail("Nothing to do: every target is skipped or not eligible.");
     const limit = b.spendLimitUsd ?? plan.totals.worst_usd;
@@ -344,6 +349,24 @@ export class Ai implements OnModuleInit {
     await this.audit.log(workspaceId, actor.id, "started", "AI work", created.batch.id, `${actor.name} started "${plan.operation_label}" for ${plan.scope.label} (${b.mode.toLowerCase()}): ${run.length} steps, worst case US$${plan.totals.worst_usd.toFixed(2)}, limit US$${limit.toFixed(2)}${override ? `; continued past ${override.limits.join(", ")} (override ${override.id})` : ""}`, { plan_sha256: plan.plan_sha256, idempotency_key: b.idempotencyKey, ...(override ? { override_id: override.id, run_key: override.run_key } : {}) });
     this.enqueue(created.ids);
     return this.batch(created.batch.id);
+  }
+
+  /** FORMS-LAUNCH-RACE (#6543 (19)): the plan a launch reviewed no longer matches. When the only change is that another
+   *  launch has since started drafting the same file elsewhere (the losing launch of two at the same moment), the refusal
+   *  says where it is being mapped, as the in-transaction guard does; any other change keeps "The work changed". The
+   *  newest such drafts are left out one more at a time (at most 3 re-plans) until the plan matches the one reviewed. */
+  private async refuseChangedPlan(plan: Awaited<ReturnType<Ai["plan"]>>, b: { scope: Scope; mode: Mode; planSha256: string; draftAgain?: boolean }): Promise<never> {
+    const jobOf = (t: { elsewhere?: { job_href: string } }) => t.elsewhere?.job_href.split("/").pop(); // "/c/<combination>/jobs/<job>"
+    const blocking = [...new Set(plan.targets.map(jobOf).filter((x): x is string => !!x))];
+    const newestFirst = blocking.length ? (await this.db.draftingJob.findMany({ where: { id: { in: blocking } }, orderBy: [{ startedAt: "desc" }, { id: "desc" }], select: { id: true } })).map((j) => j.id) : [];
+    for (let k = 1; k <= Math.min(3, newestFirst.length); k++) {
+      const ignoreJobs = new Set(newestFirst.slice(0, k));
+      const before = await this.plan(b.scope, b.mode, { draftAgain: b.draftAgain, ignoreJobs });
+      if (before.plan_sha256 !== b.planSha256) continue;
+      const t = plan.targets.find((x) => ignoreJobs.has(jobOf(x) ?? ""))!;
+      fail(t.why, HttpStatus.CONFLICT);
+    }
+    return fail(WORK_CHANGED, HttpStatus.CONFLICT);
   }
 
   /** The source-level button: the same plan and launch with the scope narrowed to one form (D280 one path). */

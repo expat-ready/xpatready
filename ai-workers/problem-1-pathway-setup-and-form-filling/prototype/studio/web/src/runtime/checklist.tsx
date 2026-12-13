@@ -12,7 +12,7 @@ import { api, ApiError, useActorId, useApi } from "@/lib/api";
 import { Button, Dialog, Field, Input, Notice, Pill } from "@/components/ui/controls";
 import { Skeleton } from "@/components/ui/skeleton";
 import { StandIn } from "@/components/stand-in";
-import { ACCEPT_FROM, NOT_APPLICABLE_FROM, REJECT_FROM, REQUEST_FROM, UPLOAD_FROM, WAIVE_FROM, type LineState, type StoredDocument } from "../../../contracts/documents";
+import { ACCEPT_FROM, MAX_OTHER_NAME, MISSING_STATES, NOT_APPLICABLE_FROM, REJECT_FROM, REQUEST_FROM, UPLOAD_FROM, WAIVE_FROM, type LineState, type StoredDocument } from "../../../contracts/documents";
 import { lineId, noRetryOnRefusal } from "./questionnaire";
 import { FoldOut } from "@/components/fold-out";
 import { DocumentFlagsDialog } from "@/pages/case/document-flags/panel"; // CS-D7
@@ -38,7 +38,9 @@ export type ChecklistLine = { id: string; label: string; lineage: string; reason
   providers_rule?: "type_roles" | "first_applicant" | "changed" | null; providers_words?: string | null;
   providers_change?: { reason: string; by: string | null; at: string | null; defaults: boolean } | null;
   /** CS-D7 (map row 70): warnings from its current files' flags (expired, too old, notarisation needed: QA-758): never a block. */
-  flag_warnings?: string[] };
+  flag_warnings?: string[];
+  /** AG9-REQUEST: the date the latest request asks for it by; an "Other" line the case officer named (AG-9-63). */
+  due_on?: string | null; other?: boolean };
 /** CS-D7 (3): a "Translation + translator's affidavit" line a document gives (api/src/case-document-flags.ts). */
 type TranslationLine = { id: string; label: string; document_id: string; for_document: string; file_name: string; state: "needed" | "provided"; words: string; quote: string; source: string };
 /** B102 (A6, BR-8): the person's age as the lines read it (engine/runtime/case-checklist.ts PersonAge). */
@@ -49,12 +51,27 @@ type Person = { subject: string; label: string; role: string; applies: boolean; 
   /** CS-D1u: the person's documents with no checklist line. */
   other_documents?: OtherDocument[] };
 export type ChecklistView =
-  | { derived: true; stand_in: "SI-14"; people: Person[]; basis: string; empty_release: boolean; ages_on_why: string; case_kinds?: CaseKind[] }
+  | { derived: true; stand_in: "SI-14"; people: Person[]; basis: string; empty_release: boolean; ages_on_why: string; case_kinds?: CaseKind[];
+      /** AG9-REQUEST (fresh review I-1): the firm's today and its default due date, in its own time zone (the server's). */
+      due_today: string; due_default: string }
   | { derived: false; why: string };
 
 const HAVE: readonly LineState[] = ["received", "being_checked", "approved"];
 const TONE: Partial<Record<LineState, string>> = { requested: "info", received: "ok", being_checked: "info", approved: "ok", rejected: "danger", not_applicable: "neutral", waived: "neutral" };
 const ROLE: Record<string, string> = { principal: "Principal applicant", spouse_or_partner: "Spouse or partner", child: "Child" };
+/** AG9-REQUEST: a calendar date (YYYY-MM-DD) in words, "26 Dec 2026" (read in UTC: it has no time). */
+const dueWords = (d: string) => new Date(`${d}T00:00:00Z`).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
+/** AG9-REQUEST (fresh review I-1 on #6571): the firm's today and default due date as the server answers them (its own
+ *  time zone, dueFor's day), never the browser's or UTC's: the Request dialog's first day and starting date. */
+const DueDays = React.createContext<{ today: string; due: string } | null>(null);
+/** AG9-REQUEST (review I-3): the lines Request all missing can ask (nothing received yet), and how many a date asks:
+ *  the server's own rule (case-checklist.ts requestAll): a line already asked by that same date is not asked again. */
+const missingOf = (lines: ChecklistLine[]) => lines.filter((l) => !l.kept && MISSING_STATES.includes(l.state));
+const askedBy = (lines: ChecklistLine[], due: string) => missingOf(lines).filter((l) => l.due_on !== due).length;
+/** Review I-4: focus goes back to the button that opened a dialog, or, when it cannot take focus now, to a place near it. */
+const focusBack = (b: React.RefObject<HTMLButtonElement | null>, near: React.RefObject<HTMLElement | null>) => requestAnimationFrame(() => setTimeout(() => {
+  if (b.current && !b.current.disabled) b.current.focus(); else near.current?.focus();
+}, 0));
 const when = (at: string) => new Date(at).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
 /** A question's words as a link's text: the engine quotes it ("Current marital status"); a screen reader should not read the marks. */
 const unquoted = (q: string) => q.replace(/^["“]|["”]$/g, "");
@@ -89,9 +106,34 @@ function Body({ caseId, caseSubject, d, nameOf }: { caseId: string; caseSubject:
   if (!d.derived) return <div className="p-4"><Notice title="Not worked out for this combination">{d.why}</Notice></div>;
   if (d.empty_release) return <div className="p-4"><Notice tone="warn" title="This release has no document lines">{d.basis}</Notice></div>;
   return (
-    <div className="divide-y divide-border">
+    <DueDays.Provider value={{ today: d.due_today, due: d.due_default }}><div className="divide-y divide-border">
+      {d.people.length > 1 ? <CaseRequestAll caseId={caseId} people={d.people} /> : null}
       {d.people.map((p) => <PersonDocuments key={p.subject} caseId={caseId} caseSubject={caseSubject} p={p} people={d.people} nameOf={nameOf} kinds={d.case_kinds ?? []} />)}
       <p className="px-4 py-2 text-xs text-text-muted">{d.basis} {d.ages_on_why}</p>
+    </div></DueDays.Provider>
+  );
+}
+
+/** AG9-REQUEST (AG-9-9, review I-2): Request all missing for everyone on the case, in one action, by one date; one email
+ *  per person. */
+function CaseRequestAll({ caseId, people }: { caseId: string; people: Person[] }) {
+  const qc = useQueryClient();
+  const [open, setOpen] = React.useState(false);
+  const [told, setTold] = React.useState<string | null>(null);
+  const btn = React.useRef<HTMLButtonElement>(null), near = React.useRef<HTMLDivElement>(null);
+  const all = people.flatMap((p) => p.lines), n = missingOf(all).length;
+  return (
+    <div className="px-4 py-2" data-case-request>
+      <Button ref={btn} size="sm" variant="secondary" disabled={!n} onClick={() => { setTold(null); setOpen(true); }} data-request-case>Request all missing for everyone{n ? ` (${n})` : ""}</Button>
+      <div ref={near} tabIndex={-1} role="status" className="text-xs text-text-muted outline-none [overflow-wrap:anywhere]" data-case-request-told>{told ? <p className="mt-1">{told}</p> : null}</div>
+      {open ? <RequestDialog title="Request all missing for everyone" description="Asks each person on the case for what has nothing received yet, by one date, in one email each to their own link's address. A document already asked by that same date is not asked again." save="Request"
+        willAsk={(due) => askedBy(all, due)}
+        close={() => { setOpen(false); focusBack(btn, near); }}
+        send={async (due) => {
+          const r = await api<{ words: string; emails: { words: string }[] }>(`/runtime/cases/${caseId}/checklist/request-missing`, { method: "POST", json: { due_on: due } });
+          setTold([r.words, ...r.emails.map((x) => x.words)].join(" "));
+          await qc.invalidateQueries({ queryKey: ["runtime", "view", caseId] });
+        }} /> : null}
     </div>
   );
 }
@@ -99,12 +141,34 @@ function Body({ caseId, caseSubject, d, nameOf }: { caseId: string; caseSubject:
 function PersonDocuments({ caseId, caseSubject, p, people, nameOf, kinds }: { caseId: string; caseSubject: string; p: Person; people: Person[]; nameOf: (id: string) => string; kinds: CaseKind[] }) {
   const { n, m } = received(p.lines);
   const id = `docs-${p.subject}`;
+  const qc = useQueryClient();
+  // AG9-REQUEST (AG-9-9, AG-9-63): Request all missing for this person, and an Other document named for them, each with a
+  // due date; what the request answered (emailed or not, in the server's words) shows under the buttons.
+  const [ask, setAsk] = React.useState<null | "all" | "other">(null);
+  const [told, setTold] = React.useState<string | null>(null);
+  const allBtn = React.useRef<HTMLButtonElement>(null), otherBtn = React.useRef<HTMLButtonElement>(null), near = React.useRef<HTMLDivElement>(null);
+  const missingN = missingOf(p.lines).length;
+  const closeAsk = () => { const b = ask === "all" ? allBtn : otherBtn; setAsk(null); focusBack(b, near); };
   return (
     <section aria-labelledby={id} className="px-4 py-3" data-documents-person={p.subject}>
       <h3 id={id} className="flex flex-wrap items-baseline gap-x-2 text-sm font-semibold"><span className="[overflow-wrap:anywhere]">{p.label}</span>
         <span className="text-xs font-normal text-text-muted">{ROLE[p.role] ?? p.role}</span>
         {p.age ? <span className={`text-xs font-normal ${p.age.years === null ? "text-text-warn" : "text-text-muted"}`} data-age={p.age.years ?? ""}>{p.age.why}</span> : null}
         {m ? <span className="text-xs font-normal text-text-muted" data-received>{n} of {m} received</span> : null}</h3>
+      {p.applies ? <div className="mt-1.5 flex flex-wrap gap-2" data-request-actions>
+        <Button ref={allBtn} size="sm" variant="secondary" disabled={!missingN} onClick={() => { setTold(null); setAsk("all"); }} data-request-all>Request all missing{missingN ? ` (${missingN})` : ""}</Button>
+        <Button ref={otherBtn} size="sm" variant="ghost" onClick={() => { setTold(null); setAsk("other"); }} data-add-other>Add other document…</Button>
+      </div> : null}
+      <div ref={near} tabIndex={-1} role="status" className="text-xs text-text-muted outline-none [overflow-wrap:anywhere]" data-request-told>{told ? <p className="mt-1">{told}</p> : null}</div>
+      {ask ? <RequestDialog title={ask === "all" ? `Request all missing: ${p.label}` : `Add other document: ${p.label}`}
+        description={ask === "all" ? `Asks ${p.label} for what has nothing received yet, by one date, in one email to their own link's address. A document already asked by that same date is not asked again.` : `A document the release does not list, asked of ${p.label} only, by the date you choose.`}
+        save={ask === "all" ? "Request" : "Add and request"} named={ask === "other"} close={closeAsk} willAsk={ask === "all" ? (due) => askedBy(p.lines, due) : undefined}
+        send={async (due, name) => {
+          const r = ask === "all" ? await api<{ words: string; emails: { words: string }[] }>(`/runtime/cases/${caseId}/checklist/request-missing`, { method: "POST", json: { subject_id: p.subject, due_on: due } })
+            : await api<{ request_email: string | null }>(`/runtime/cases/${caseId}/checklist/other`, { method: "POST", json: { subject_id: p.subject, name, due_on: due } });
+          setTold("words" in r ? [r.words, ...r.emails.map((x) => x.words)].join(" ") : `${name} added and requested. ${r.request_email ?? ""}`.trim());
+          await qc.invalidateQueries({ queryKey: ["runtime", "view", caseId] });
+        }} /> : null}
       {!p.applies && !p.lines.length ? <p className="mt-1 text-sm text-text-muted" data-not-travelling>Not travelling with this application: nothing is asked of them.</p> : null}
       {p.applies && !p.lines.length && !p.waiting.length ? <p className="mt-1 text-sm text-text-muted">Nothing is needed from this person now.</p> : null}
       {p.lines.length ? <ul className="mt-2 divide-y divide-border rounded-lg border border-border">{p.lines.map((l) => <LineRow key={l.id} caseId={caseId} p={p} people={people} l={l} nameOf={nameOf} />)}</ul> : null}
@@ -179,7 +243,9 @@ function LineRow({ caseId, p, people, l, nameOf }: { caseId: string; p: Person; 
     catch (e) { setError((e as Error).message); if (e instanceof ApiError && e.status === 409) await reload(); return false; }
     finally { setBusy(false); backIfHere(); }
   };
-  const request = () => run(() => api(`/runtime/checklist-lines/${l.id}/request`, { method: "POST", json: { version: l.version } }));
+  // AG9-REQUEST (AG-9-6, AG-9-8): Request asks for a due date first (the dialog); what it answered shows on the line.
+  const [requesting, setRequesting] = React.useState(false);
+  const [told, setTold] = React.useState<string | null>(null);
   const accept = () => run(() => api(`/runtime/checklist-lines/${l.id}/accept`, { method: "POST", json: { version: l.version } }));   // AG9-REJECT (AG-9-7)
   // Copilot on #4841: a 401 or 403 keeps the upload (resumable-upload.ts rule 4): the line asks for the sign-in, and once
   // signed in the same upload resumes from the server's offset (retry()), never a second upload from byte 0.
@@ -220,7 +286,8 @@ function LineRow({ caseId, p, people, l, nameOf }: { caseId: string; p: Person; 
       <div className="min-w-0"><Pill tone={TONE[l.state] ?? "neutral"}><span data-state-words>{l.state_words}</span></Pill>
         {/* M3-S4 (P-172): the release says this line can never be waived; Ready to file waits until it is received. */}
         {l.never_waivable ? <p className="mt-0.5 text-xs font-medium" data-never-waivable>{l.state === "not_applicable" || l.state === "waived" ? "Never waived now: it still blocks Ready to file; request it again" : l.never_if?.length ? `Never waived if ${l.never_if.join(", ")} calls for it: Ready to file waits until it is received or that answer rules it out` : "Never waived: Ready to file waits until it is received"}</p> : null}
-        {l.state_reason ? <p className="mt-0.5 text-xs text-text-muted [overflow-wrap:anywhere]">{l.state_reason}</p> : null}</div>
+        {l.state_reason ? <p className="mt-0.5 text-xs text-text-muted [overflow-wrap:anywhere]">{l.state_reason}</p> : null}
+        {l.due_on && MISSING_STATES.includes(l.state) ? <p className="mt-0.5 text-xs" data-due-on={l.due_on}>Due {dueWords(l.due_on)}</p> : null}</div>
       <div className="min-w-0 text-[13px] [overflow-wrap:anywhere]"><p data-reason>{l.reason}</p>
         {/* WCAG 2.5.8 (batch #3518): a 24 px target, as the file name below it now is a button too. */}
         {l.quote ? <FoldOut className="mt-0.5" summaryClassName="inline-flex min-h-6 items-center text-xs text-text-link" summary="Source"><p className="mt-1 text-xs text-text-muted [overflow-wrap:anywhere]" data-quote>{l.quote}</p></FoldOut> : null}
@@ -236,6 +303,7 @@ function LineRow({ caseId, p, people, l, nameOf }: { caseId: string; p: Person; 
         {(l.flag_warnings ?? []).map((w) => <p key={w} className="mt-0.5 text-xs font-medium text-text-warn" data-flag-warning>{w}</p>)}
         {up && up.phase !== "failed" ? <p role="status" className="mt-1 text-xs text-text-muted" data-upload-words={up.phase}>{up.phase === "done" ? "Uploaded" : up.phase === "uploading" ? `Uploading, ${up.words}` : up.words}</p> : null}
         {error ? <p role="alert" className="mt-1 text-xs text-text-danger" data-line-error>{error}</p> : null}
+        <div role="status" className="text-xs text-text-muted" data-line-told>{told ? <p className="mt-1">{told}</p> : null}</div>
         {asked && !token ? <div ref={signInBox} className="mt-2 rounded-lg border border-border p-3" data-line-sign-in><p className="mb-2 text-xs text-text-muted">Uploads take your firm staff sign-in. Once signed in, choose Upload again.</p><SignInCard embedded /></div> : null}</div>
       <div className="flex items-start justify-end">
         <input ref={file} type="file" className="sr-only" tabIndex={-1} aria-hidden accept="application/pdf,image/jpeg,image/png" data-upload-input
@@ -249,7 +317,7 @@ function LineRow({ caseId, p, people, l, nameOf }: { caseId: string; p: Person; 
               {/* AG9-REJECT (AG-9-7, AG-9-10): a file in review is accepted once its virus check passed (review I-1), or rejected with a reason the client reads. */}
               {ACCEPT_FROM.includes(l.state) && currents.length && currents.every((d) => !d.scan || d.scan === "CLEAN") ? <DropdownMenu.Item className={item} disabled={busy} onSelect={() => void accept()} data-action="accept">Accept the file</DropdownMenu.Item> : null}
               {REJECT_FROM.includes(l.state) && currents.length ? <DropdownMenu.Item className={item} onSelect={() => setNa("reject")} data-action="reject">Reject the file…</DropdownMenu.Item> : null}
-              {REQUEST_FROM.includes(l.state) ? <DropdownMenu.Item className={item} disabled={busy} onSelect={() => void request()} data-action="request">{l.state === "not_requested" ? "Request" : "Request again"}</DropdownMenu.Item> : null}
+              {REQUEST_FROM.includes(l.state) || l.state === "requested" ? <DropdownMenu.Item className={item} disabled={busy} onSelect={() => { setTold(null); setRequesting(true); }} data-action={l.state === "requested" ? "change-due" : "request"}>{l.state === "not_requested" ? "Request…" : l.state === "requested" ? "Change due date…" : "Request again…"}</DropdownMenu.Item> : null}
               {UPLOAD_FROM.includes(l.state) && !l.set ? <DropdownMenu.Item className={item} disabled={busy || uploading} onSelect={() => choose(null)} data-action="upload">Upload a file…</DropdownMenu.Item> : null}
               {UPLOAD_FROM.includes(l.state) && l.set ? l.set.members.map((m) => <DropdownMenu.Item key={m.key} className={item} disabled={busy || uploading} onSelect={() => choose(m.key)} data-action="upload" data-member={m.key}>Upload {m.name}…</DropdownMenu.Item>) : null}
               {NOT_APPLICABLE_FROM.includes(l.state) && !l.never_waivable ? <DropdownMenu.Item className={item} onSelect={() => setNa("not-applicable")} data-action="not-applicable">Not applicable…</DropdownMenu.Item> : null}
@@ -262,6 +330,15 @@ function LineRow({ caseId, p, people, l, nameOf }: { caseId: string; p: Person; 
           </DropdownMenu.Portal>
         </MenuRoot>
       </div>
+      {requesting ? <RequestDialog title={`Request: ${label}`} description="The person is emailed at their own link's address with what is asked and the date." save="Request" initial={l.state === "requested" ? l.due_on ?? undefined : undefined}
+        close={() => { setRequesting(false); back(); }}
+        send={async (due) => {
+          setError(null);
+          try { const r = await api<{ request_email: string | null }>(`/runtime/checklist-lines/${l.id}/request`, { method: "POST", json: { version: l.version, due_on: due } }); setTold(r.request_email); await reload(); }
+          // The line changed after the panel loaded (409): the dialog is stale, so it closes and the API's words show on the
+          // line itself, as for the menu's other actions (C6.4-36), while the list reloads to the state now.
+          catch (e) { if (e instanceof ApiError && e.status === 409) { setError(e.message); await reload(); return; } throw e; }
+        }} /> : null}
       {na ? <NotApplicableDialog l={l} label={label} mode={na} close={() => { setNa(false); back(); }} done={reload} /> : null}
       {flags ? <DocumentFlagsDialog documentId={flags} label={label} close={() => { setFlags(null); back(); }} done={reload} /> : null}
       {providers ? <ProvidersDialog l={l} label={l.label} people={people} close={() => { setProviders(false); back(); }} done={reload} /> : null}
@@ -280,6 +357,37 @@ function LineRow({ caseId, p, people, l, nameOf }: { caseId: string; p: Person; 
         </div>
       </Dialog> : null}
     </li>
+  );
+}
+
+/** AG9-REQUEST: the due date of a request (one line, all missing, or an Other document, which is also named), today or
+ *  later in the firm's own time zone; it starts at the firm's default (REQUEST_DUE_DAYS on, Sample), both as the server
+ *  answered them with the checklist (DueDays). The server decides; its refusal shows here. */
+function RequestDialog({ title, description, save, named, initial, close, send, willAsk }: { title: string; description: string; save: string; named?: boolean; initial?: string; close: () => void; send: (due: string, name: string) => Promise<void>; willAsk?: (due: string) => number }) {
+  const days = React.useContext(DueDays);
+  const [due, setDue] = React.useState(initial ?? days?.due ?? "");
+  const [name, setName] = React.useState("");
+  const [err, setErr] = React.useState<string | null>(null);
+  const [busy, setBusy] = React.useState(false);
+  const sending = React.useRef(false);
+  const go = async () => {
+    if (sending.current) return;   // Enter pressed twice sends one request
+    sending.current = true; setBusy(true); setErr(null);
+    try { await send(due, name); close(); }
+    catch (e) { setErr((e as Error).message); }
+    finally { sending.current = false; setBusy(false); }
+  };
+  return (
+    <Dialog open onOpenChange={(o) => { if (!o) close(); }} title={title} description={description}
+      footer={<><Button variant="secondary" onClick={close}>Cancel</Button><Button busy={busy} onClick={() => void go()} data-request-save>{save}</Button></>}>
+      {/* A date field takes Enter without submitting its form in Chromium: Enter in either field sends the request. */}
+      <form onSubmit={(e) => { e.preventDefault(); void go(); }} onKeyDown={(e) => { if (e.key === "Enter" && e.target instanceof HTMLInputElement) { e.preventDefault(); void go(); } }} className="space-y-3">
+        {named ? <Field label="Document name"><Input value={name} onChange={(e) => setName(e.target.value)} maxLength={MAX_OTHER_NAME} data-other-name /></Field> : null}
+        <Field label="Due date"><Input type="date" value={due} min={days?.today} onChange={(e) => setDue(e.target.value)} required aria-describedby={willAsk ? "request-will-ask" : undefined} data-request-due /></Field>
+        {willAsk ? <p id="request-will-ask" className="text-sm" data-request-will-ask={willAsk(due)}>{((n) => (n ? `${n} document${n === 1 ? "" : "s"} will be asked by this date.` : "Everything missing is already asked by this date: nothing new will be asked."))(willAsk(due))}</p> : null}
+      </form>
+      {err ? <p role="alert" className="mt-2 text-sm text-text-danger [overflow-wrap:anywhere]" data-request-error>{err}</p> : null}
+    </Dialog>
   );
 }
 

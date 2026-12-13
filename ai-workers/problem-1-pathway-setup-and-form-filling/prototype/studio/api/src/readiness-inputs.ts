@@ -13,6 +13,8 @@ import { fileStampCurrent, stampCurrent } from "../../engine/runtime/review.ts";
 import { closedOnce, readinessFigure, type ClosedFinding, type Figure } from "../../engine/runtime/readiness-figure.ts";
 import { caseWork } from "./case-work.ts"; // BK-18 (QA-448): who really prepared the filing
 import { behindOf, preparersOf } from "../../engine/runtime/preparers.ts";
+import { representativeLeft, type Member } from "../../engine/runtime/team.ts";
+import { firmByKey, type FirmReader } from "./firms.ts";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const RECEIVED = new Set(["received", "being_checked", "approved"]);
@@ -97,6 +99,15 @@ export function waitingFactsKey(missing: { fact: string; about: string; reason: 
   return JSON.stringify(missing.map((m) => [m.fact, m.about, m.reason, answers.filter((x) => x.field === m.fact).map((x) => [x.subjectId, x.rowKey, x.value]).sort((a, b) => JSON.stringify(a).localeCompare(JSON.stringify(b)))]));
 }
 
+/** AG1-LICENCE (AG-1-51): the case's representative of record has left its firm (deactivated, suspended or deleted). */
+export async function representativeHasLeft(db: Db, caseId: string): Promise<boolean> {
+  const c = await db.case.findUnique({ where: { id: caseId }, select: { firmKey: true } });
+  const firm = c ? await firmByKey(db as unknown as FirmReader, c.firmKey) : null;
+  if (!firm) return false;
+  const team = await db.caseTeamMember.findMany({ where: { caseId } });
+  return representativeLeft(firm, team.map((m): Member => ({ ...m, role: m.role as Member["role"] })));
+}
+
 /** Every filing's readiness on one case, from the prepare view's own items and the stored reviews, passes, findings,
  *  checklist lines and accepted-until dates. */
 export async function readinessOfCase(db: Db, x: ReadinessInputs): Promise<(ReadinessView & { figure: Figure })[]> {
@@ -113,6 +124,8 @@ export async function readinessOfCase(db: Db, x: ReadinessInputs): Promise<(Read
   // Review M1 on #1389: a rules finding is one check per rule and person, however many rows its edits left (closedOnce).
   const checkOf = (g: { source: string; ruleKey: string | null; subjectId: string }) => (g.source === "rules" && g.ruleKey ? `${g.ruleKey}|${g.subjectId}` : null);
   const rep = (await db.caseTeamMember.findFirst({ where: { caseId: x.caseId, role: "LEAD_REPRESENTATIVE", endedAt: null }, select: { userId: true } }))?.userId ?? null;
+  // AG1-LICENCE (AG-1-51): whether that person has left the firm, from the firm's platform rows (firms.ts, the one source).
+  const repLeft = rep ? await representativeHasLeft(db, x.caseId) : false;
   // BK-18 (QA-448): who prepared the filings, from the case's own work record (api/src/case-work.ts), for the record the
   // Ready to file panel shows; the case team's officers are who may work on it, never proof that they did. Read once for
   // the case; each filing names who had worked on it when its review was made (review B2: later work never rewrites a
@@ -183,7 +196,7 @@ export async function readinessOfCase(db: Db, x: ReadinessInputs): Promise<(Read
     const personOf = new Map(mineForms.map((f) => [f.subject, f.person]));
     if (caseSubject) personOf.set(caseSubject, "The application");
     const checks: OpenCheck[] = openChecks.filter((k) => personOf.has(k.subjectId)).map((k) => ({ fact: k.fact, label: k.fact.split(".").pop()!.replace(/_/g, " "), subject: k.subjectId, person: personOf.get(k.subjectId)! }));
-    const input = { filing, forms, documents, openChecks: checks, findings: found, reviewed: !!review, reviewedBefore: !review && latest ? latest.reviewedAt.toISOString() : null, factsKey: factsHash.slice(0, 16), reviewWithdrawn: withdrawn, reviewFileUnstamped: sameFacts && !withdrawn && !fileStamped, releaseUpdate: x.releaseUpdate?.(filing) ?? null, passes: mine, today };
+    const input = { filing, forms, documents, openChecks: checks, findings: found, reviewed: !!review, reviewedBefore: !review && latest ? latest.reviewedAt.toISOString() : null, factsKey: factsHash.slice(0, 16), reviewWithdrawn: withdrawn, reviewFileUnstamped: sameFacts && !withdrawn && !fileStamped, representativeLeft: repLeft, releaseUpdate: x.releaseUpdate?.(filing) ?? null, passes: mine, today };
     const r = filingReadiness(input);
     // C7.10 (B143, BR-30): the filing's readiness figure from the same input and lines; the prepare view puts it beside
     // `readiness[]`, never inside an entry (C7.6's finish line stays: its entries carry no percentage).

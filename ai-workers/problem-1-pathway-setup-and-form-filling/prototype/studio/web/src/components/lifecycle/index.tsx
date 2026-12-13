@@ -18,20 +18,29 @@ const ICON: Record<LifecycleWord, React.ReactNode> = {
 };
 
 /** Edit and the row's one written action. A greyed action keeps its place, is described by its BlockedLine
- *  (aria-describedby) and opens nothing. */
-export function RowAction({ kind, why, tip, canEdit, name, tabIndex, reasonId, onEdit, onAction, editTip }: {
+ *  (aria-describedby) and opens nothing. With `reasonOnControl` (PL-22-K4, Program structure) the reason lives on the
+ *  control instead of a line under the row: shown on focus and hover with its "See where used" link, and announced
+ *  through aria-describedby from a hidden copy of the same words. */
+export function RowAction({ kind, why, tip, canEdit, name, tabIndex, reasonId, onEdit, onAction, editTip, reasonOnControl, onWhere, className }: {
   kind: LifecycleWord; why: string | null; tip: string; canEdit: boolean; name: string; tabIndex?: number; reasonId?: string;
-  onEdit: () => void; onAction: () => void; editTip: string;
+  onEdit: () => void; onAction: () => void; editTip: string; reasonOnControl?: boolean; onWhere?: () => void; className?: string;
 }) {
+  const own = !!(reasonOnControl && why && reasonId);
+  // The link's mousedown keeps focus on the control: a blur would close the reason before the click lands (a person
+  // who first clicked the greyed control, which focuses it, could not reach "See where used").
+  const actionTip = own ? (
+    <span data-control-reason>{why}{onWhere ? <> <button type="button" onMouseDown={(e) => e.preventDefault()} onClick={onWhere} className="font-medium text-text-link underline underline-offset-2" data-see-where>See where used</button></> : null}</span>
+  ) : why ?? tip;
   return (
-    <div className="flex items-center justify-end gap-0.5" data-row-action>
+    <div className={cn("flex items-center justify-end gap-0.5", className)} data-row-action>
       <Tip tip={editTip}>
         <button type="button" tabIndex={tabIndex} onClick={onEdit} data-edit className="inline-flex h-7 items-center gap-1 rounded-md px-2 text-xs font-medium text-text-muted outline-none hover:bg-text/5 hover:text-text-link focus-visible:ring-[3px] focus-visible:ring-ring/50">{canEdit ? <Pencil className="size-3.5" aria-hidden /> : <Eye className="size-3.5" aria-hidden />}{canEdit ? "Edit" : "View"}<span className="sr-only"> {name}</span></button>
       </Tip>
-      <Tip tip={why ?? tip}>
-        <button type="button" tabIndex={tabIndex} aria-disabled={why ? true : undefined} aria-describedby={why ? reasonId : undefined} onClick={() => { if (!why) onAction(); }} data-action={kind}
+      <Tip tip={actionTip} label={own ? why! : undefined} keepOnPress={own}>
+        <button type="button" tabIndex={tabIndex} aria-disabled={why ? true : undefined} {...(why ? { "aria-describedby": reasonId } : {})} onClick={() => { if (!why) onAction(); }} data-action={kind}
           className={cn("inline-flex h-7 items-center gap-1 rounded-md px-2 text-xs font-medium outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50", why ? "cursor-not-allowed text-text-muted/60" : kind === "WITHDRAW" ? "text-text-warn hover:bg-text/5" : "text-text-muted hover:bg-text/5 hover:text-text-link")}>{ICON[kind]}{ACTION_LABEL[kind]}<span className="sr-only"> {name}</span></button>
       </Tip>
+      {own ? <span id={reasonId} hidden data-reason-text>{why}</span> : null}
     </div>
   );
 }

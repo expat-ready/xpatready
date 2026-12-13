@@ -79,6 +79,17 @@ export const ClientOfferView = z.union([
 ]);
 export type ClientOfferView = z.infer<typeof ClientOfferView>;
 
+/** RQ-03: what "New case" on the client page offers (GET clients/:id/new-case): the programs a case may open on for this
+ *  client (startable, and never a Corporate pathway's: a person is never its client, RQ-04; a company's opens from the LMIA
+ *  file, FO-98c BR-3), and the principal the opening pre-fills: the client's own name (null when it is outside a
+ *  principal's limits, so the page asks for one), or, for a company, its contacts to choose from. */
+export const NewCaseOptionsView = z.strictObject({
+  programs: z.array(z.strictObject({ id: z.string(), label: z.string() })),
+  principalName: z.string().nullable(),
+  contacts: z.array(CompanyContact).nullable(),
+});
+export type NewCaseOptionsView = z.infer<typeof NewCaseOptionsView>;
+
 /** A person of the firm on the case side: a Sample actor id (`user-R`), or, IJ-2, a staff member's id in lower case (a person
  *  invited or signed up, who has no actor id; api/src/firms.ts caseIdOfStaff). Whether they are in the firm is the server's check. */
 const CASE_USER_ID = /^(user-[A-Za-z0-9]{1,8}|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/;
@@ -122,6 +133,27 @@ export const OpenCaseFromOffer = NewCase.omit({ clientId: true, idempotencyKey: 
    *  its person id (never a typed name, never the company); refused for a PERSON client. */
   principalContactId: z.string({ message: "Choose the principal applicant from the company's contacts." }).uuid("Choose the principal applicant from the company's contacts.").optional(),
 }).strict();
+
+/** RQ-03 (AG-7-78 r3, AG-7-1 r1(b), r10): the body of "New case" for an existing client (POST clients/:id/cases). The
+ *  client is the route's; the program is chosen; the principal is the client's own name (typed only when that name is
+ *  outside a principal's limits), or, for a COMPANY client, one of its live contacts. The create-request key makes a
+ *  double click one case. Strict: an unknown field is refused by name, never dropped. */
+/** RQ-07 part 2 (AG-7-53, AG-7-1 r9(b), P-492 (2)): the kinds a person picks for "New case from this case". Worker permit
+ *  and stream changed are the system's own links (AG-7-55, AG-7-34), never chosen here. */
+export const LINK_FROM_KINDS = ["REAPPLICATION_OF", "RELATED"] as const;
+const LINK_FROM_KIND = `linkFrom.kind: one of ${LINK_FROM_KINDS.join(", ")}.`;
+export const NewCaseLinkFrom = z.strictObject({
+  caseId: z.string({ error: "linkFrom.caseId: the earlier case's id." }).uuid("linkFrom.caseId: the earlier case's id."),
+  kind: z.enum(LINK_FROM_KINDS, { error: LINK_FROM_KIND }),
+}, { error: "linkFrom: send caseId and kind, and nothing else." });
+export type NewCaseLinkFrom = z.infer<typeof NewCaseLinkFrom>;
+export const NewCaseForClient = NewCase.omit({ clientId: true }).partial({ principal: true }).extend({
+  principalContactId: OpenCaseFromOffer.shape.principalContactId,
+  /** RQ-07 part 2: open the new case already linked to an earlier case of the firm (the new case is the link's `from`),
+   *  in the opening's own transaction; needs agent/case:edit as well as agent/case:create. */
+  linkFrom: NewCaseLinkFrom.optional(),
+}).strict();
+export type NewCaseForClient = z.infer<typeof NewCaseForClient>;
 
 /** C6.11 (BR-20, SI-9): the firm admin changes the representative of record, with a reason kept in the history; a new
  *  representative asks for a new IMM 5476 (BR-12). */
@@ -603,6 +635,25 @@ export const CaseDecisionBody = z.strictObject({
 export const CaseWithdrawBody = z.strictObject({ reason: caseReason, withdrawnOn: caseDate }, notHere("a withdrawal"));
 /** POST /runtime/cases/:id/close and /reopen: a reason. */
 export const CaseReasonBody = z.strictObject({ reason: caseReason }, notHere("this request"));
+// RQ-07 part 1 (AG-7-53): a link between two cases of one firm (case-links.ts). Kinds: AG-7-53 rule 1's three, plus
+// RELATED (P-492 (2): a new engagement for the same household; Lead 6 on #6546).
+export const CASE_LINK_KINDS = ["WORKER_PERMIT", "REAPPLICATION_OF", "STREAM_CHANGED", "RELATED"] as const;
+/** POST /runtime/cases/:id/links: link this case (from) to another case of the firm (to). */
+export const CaseLinkBody = z.strictObject({
+  toCaseId: z.string({ error: "toCaseId: the other case's id." }).uuid("toCaseId: the other case's id."),
+  kind: z.enum(CASE_LINK_KINDS, { error: `kind: one of ${CASE_LINK_KINDS.join(", ")}.` }),
+}, notHere("a case link"));
+/** GET /runtime/cases/:id/links: the case's links, both ways. `other.id` is null when the reader may not open the other
+ *  case: they see its number only (AG-7-53 rule 6). */
+export const CaseLinksView = z.object({
+  caseId: z.string(),
+  links: z.array(z.object({
+    id: z.string(), kind: z.enum(CASE_LINK_KINDS), status: z.enum(["ACTIVE", "ENDED"]), direction: z.enum(["from", "to"]),
+    other: z.object({ id: z.string().nullable(), caseNumber: z.string(), canOpen: z.boolean() }),
+    createdBy: z.string(), createdAt: z.string(), endedAt: z.string().nullable(), endedBy: z.string().nullable(),
+  })),
+});
+export type CaseLinksView = z.infer<typeof CaseLinksView>;
 /** GET /runtime/cases/:id/decisions (CS-C1s): the case's decision and closing, for the case page's panel. Outcome words
  *  are Sample (`sample: true`) until cited from an official IRCC source (AG-7-33 rule 4). `can` is the case's state only;
  *  whether the person holds the key comes from /platform/me. */

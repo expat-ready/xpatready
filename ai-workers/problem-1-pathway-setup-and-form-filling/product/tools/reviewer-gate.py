@@ -28,8 +28,11 @@ Library (python3 -I callers load it with importlib from this folder):
   staged_from_git(repo_dir, head, branch) -> (ok, why, named)                  (b) through git (lead-blockers.py)
   main_merge_parent(get, repo, head, base_ref) -> (parent or None, why)       PIPE-247c: the head only merges the
       base branch into its parent (judge_pr then judges the parent; judge() itself is unchanged)
-  judge_pr(get, repo, pr, p, comments, files) -> {"ok", "how", "why", "head", "approved"}   the whole gate for a PR:
-      judge(), else the PIPE-247c parent, then the Lead-read rule (P-823); ready-opener.sh and the check both use it
+  records_tail(get, repo, head, branch, comments) -> (A or None, k, why)   READY-RECORDS-TAIL: the newest writer
+      Approve names A and every commit from A to the head changes only product/qa/reviews/<branch>.* (tail_file())
+  judge_pr(get, repo, pr, p, comments, files) -> {"ok", "how", "why", "head", "approved"[, "tail"]}   the whole gate:
+      judge(), else the PIPE-247c parent, else the records tail, then the Lead-read rule (P-823; after a records tail
+      the Lead read must name the head itself); ready-opener.sh and the check both use it
 CLI (US$0, GET only, never prints the token; GH_TOKEN or `gh auth token`; API default https://api.github.com):
   reviewer-gate.py --repo OWNER/NAME --pr N [--head SHA] [--who "login login"] [--via gh]
                                                      -> "OK <how>" exit 0 | "NO <why>" exit 1   (--via gh: reads through gh api)
@@ -242,6 +245,60 @@ def main_merge_parent(get, repo, head, base_ref):
     return a, "the head merges %s (%s) into the parent %s and changes nothing else" % (base_ref, m[:12], a[:12])
 
 
+TAIL_CAP = 20   # READY-RECORDS-TAIL: at most this many records commits after the approved one (one GET each)
+TAIL_SUFFIX = re.compile(r"[A-Za-z0-9_-]+(\.(md|txt|json))?")   # pr-body.md, review-r2.md, approve, ...: one name, one extension
+
+
+def tail_file(path, branch):
+    """READY-RECORDS-TAIL: is `path` one of this branch's own records files, product/qa/reviews/<branch, / as ->.<suffix>?
+    The suffix is one name and at most one of the extensions md, txt, json, so "<slug>.y.pr-body.md" (branch <slug>.y)
+    does not count as <slug>'s."""
+    pre = "%s/qa/reviews/%s." % (P, branch.replace("/", "-"))
+    return isinstance(path, str) and path.startswith(pre) and TAIL_SUFFIX.fullmatch(path[len(pre):]) is not None
+
+
+def records_tail(get, repo, head, branch, comments):
+    """READY-RECORDS-TAIL (founder via Desk 26, 12 Dec: "Yes, build it") -> (A or None, k commits, why). Holds when:
+      1. the newest writer line "Reviewer: Approve <full sha>" names A (not the head), and it is the last writer
+         "Reviewer:" verdict of all (a Changes or any other verdict after it, on any commit, refuses);
+      2. walking back from the head, every commit has exactly one parent (a merge in the tail refuses) and changes only
+         this branch's own records files (tail_file(), both sides of a rename; a commit listing 300+ files refuses);
+      3. the walk reaches A within TAIL_CAP commits (A is an ancestor of the head on this branch).
+    Then the code in the head is exactly the code reviewed at A. Read through the API, as data."""
+    last_sha, last_line = None, None
+    for c in comments or []:
+        login = str((c.get("user") or {}).get("login") or "")
+        if c.get("author_association") not in WRITER or login.endswith("[bot]"):
+            continue
+        for line in re.sub(r"[*_`]", "", c.get("body") or "").splitlines():
+            if C_VERDICT.match(line):
+                m = C_APPROVE.match(line)
+                last_line, last_sha = line, (m.group(1).lower() if m else None)
+    if last_line is None:
+        return None, 0, "no writer verdict to carry"
+    if last_sha is None:
+        return None, 0, "the last writer verdict is not an Approve of a full SHA (%s)" % last_line.strip()[:60]
+    if last_sha == head:
+        return None, 0, "the last Approve names the head itself"
+    sha = head
+    for k in range(1, TAIL_CAP + 1):
+        c = get("repos/%s/commits/%s" % (repo, sha))
+        if not isinstance(c, dict) or not isinstance(c.get("files"), list):
+            raise Unread("commit %s unreadable" % sha[:12])
+        parents = [str(p.get("sha") or "").lower() for p in c.get("parents") or []]
+        if len(parents) != 1 or not HEX40.match(parents[0]):
+            return None, k, "commit %s in the tail has %d parents (a merge, or the root)" % (sha[:12], len(parents))
+        if len(c["files"]) >= CMP_CAP:
+            return None, k, "commit %s lists %d+ files, too many to prove" % (sha[:12], CMP_CAP)
+        other = [x for f in c["files"] for x in (f.get("filename"), f.get("previous_filename")) if x and not tail_file(x, branch)]
+        if other or not c["files"]:
+            return None, k, "commit %s changes more than this branch's qa/reviews files (%s)" % (sha[:12], ", ".join(other[:3]) or "nothing")
+        if parents[0] == last_sha:
+            return last_sha, k, "the %d commit(s) after %s change only this branch's qa/reviews files" % (k, last_sha[:12])
+        sha = parents[0]
+    return None, TAIL_CAP, "the Approve on %s is not within %d records commits of the head" % (last_sha[:12], TAIL_CAP)
+
+
 def read_paths(path):
     """lead-read-paths.txt's read-first lines (before "# --- read-after public"), as proof-read-watch.py reads them."""
     out = []
@@ -282,8 +339,11 @@ def judge_pr(get, repo, pr, p=None, comments=None, files=None, paths_file=None):
          (main_merge_parent; only for a PR whose base is main: a base can be retargeted, so main is pinned; never when a
          writer's verdict names the head itself, nor when claude[bot]'s newest review on the head requests changes; one
          level: the parent is judged by judge());
-      3. a changed path (either side of a rename) matching lead-read-paths.txt's read-first lines needs a Lead read
-         naming the head or the parent whose Approve it keeps (P-823).
+      3. READY-RECORDS-TAIL: else, when no writer verdict names the head and claude[bot]'s newest review on it does not
+         request changes, records_tail(): the head is judged as A, the commit the newest writer Approve names, when
+         every commit after A changes only this branch's own qa/reviews files;
+      4. a changed path (either side of a rename) matching lead-read-paths.txt's read-first lines needs a Lead read
+         naming the head or the parent whose Approve it keeps (P-823); after a records tail, the head only.
     Raises Unread / FileNotFoundError when GitHub cannot be read (callers fail closed)."""
     p = p if p is not None else get("repos/%s/pulls/%s" % (repo, pr))
     head, branch, bref = str(p["head"]["sha"]).lower(), p["head"]["ref"], (p.get("base") or {}).get("ref") or ""
@@ -297,12 +357,15 @@ def judge_pr(get, repo, pr, p=None, comments=None, files=None, paths_file=None):
         return res(False, why="only %d of %s changed files could be read (GitHub lists at most 3000)" % (len(files), p.get("changed_files")))
     head_repo = ((p.get("head") or {}).get("repo") or {}).get("full_name") or ""
     v, approved = judge(head, branch, comments, get, repo, pr, head_repo=head_repo), head
-    if not v["ok"] and comment_verdict(comments, head)[1] is None:
+    carry = not v["ok"] and comment_verdict(comments, head)[1] is None   # no writer verdict names the head
+    bot_changes = False
+    if carry:
         mine = [r for r in get_pages(get, "repos/%s/pulls/%s/reviews" % (repo, pr)) if (r.get("user") or {}).get("login") == BOT
-                and str(r.get("commit_id") or "").lower() == head] if bref == "main" else []
+                and str(r.get("commit_id") or "").lower() == head]
+        bot_changes = bool(mine) and max(enumerate(mine), key=lambda t: (t[1].get("submitted_at") or "", t[0]))[1].get("state") == "CHANGES_REQUESTED"
         if bref != "main":
             v["why"] += "; not kept from the parent: the PR's base is %s, not main (PIPE-247c pins main)" % bref[:80]
-        elif mine and max(enumerate(mine), key=lambda t: (t[1].get("submitted_at") or "", t[0]))[1].get("state") == "CHANGES_REQUESTED":
+        elif bot_changes:
             v["why"] += "; not kept from the parent: claude[bot] requested changes on this head"
         else:
             par, mwhy = main_merge_parent(get, repo, head, "main")
@@ -313,14 +376,26 @@ def judge_pr(get, repo, pr, p=None, comments=None, files=None, paths_file=None):
                 v, approved = {"ok": True, "how": "%s, kept because %s (PIPE-247c)" % (vp["how"], mwhy)}, par
             else:
                 v["why"] += "; the parent %s is not approved either: %s" % (par[:12], vp["why"])
+    tail = None
+    if carry and not v["ok"]:
+        if bot_changes:
+            v["why"] += "; no records tail: claude[bot] requested changes on this head"
+        else:
+            a, k, twhy = records_tail(get, repo, head, branch, comments)
+            if a is None:
+                v["why"] += "; no records tail: %s" % twhy
+            else:
+                v, approved, tail = {"ok": True, "how": "comment 'Reviewer: Approve %s', judged at %s via records tail (%d commits): %s (READY-RECORDS-TAIL)" % (a, a, k, twhy)}, a, k
     if not v["ok"]:
         return res(False, why=v["why"])
     names = [x for f in files for x in (f.get("filename"), f.get("previous_filename")) if x]
     pats = read_paths(paths_file or os.path.join(os.path.dirname(os.path.abspath(__file__)), "lead-read-paths.txt"))
     hit = [n for n in names if any(r.search(n) for r in pats)]
-    if hit and not lead_read(comments, {head, approved}):
+    if hit and not lead_read(comments, {head} if tail else {head, approved}):
         return res(False, why="it touches a Lead-read path (%s) and has no 'Lead read the diff: %s'" % (", ".join(hit[:3]), head))
-    return res(True, "approved on %s by %s%s" % (approved, v["how"], (", Lead read (%s)" % ", ".join(hit[:3])) if hit else ""), approved=approved)
+    r = res(True, "approved on %s by %s%s" % (approved, v["how"], (", Lead read (%s)" % ", ".join(hit[:3])) if hit else ""), approved=approved)
+    r["tail"] = tail
+    return r
 
 
 CHECK = "reviewer-gate"

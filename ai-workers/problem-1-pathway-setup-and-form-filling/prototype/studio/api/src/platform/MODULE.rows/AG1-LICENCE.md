@@ -1,0 +1,2 @@
+Entry points: AG1-LICENCE (R1.92): `GET|PUT /api/platform/settings/default-lead-representative` (`features/default-lead-representative.ts`; read: any staff; change: agent/settings:edit; 422 `NOT_LICENSED` for anyone not licensed); the setting `case_team.default_lead_representative` (`settings.ts` DEFAULT_LEAD_REPRESENTATIVE, none by default); `identity/licensed.ts` `licensedStaff(db, firmId)`: AG-1-58's one rule of a licensed user, also the retainers' representative list.
+Tests: tests/check_ag1_licence.ts

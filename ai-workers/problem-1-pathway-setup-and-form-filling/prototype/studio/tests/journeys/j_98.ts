@@ -197,7 +197,7 @@ try {
     CASE = sql(`select coalesce((select id::text from runtime_case where client_id = '${CLIENT}' limit 1), '')`);
     opened6 = !!CASE && owner.url().includes(`/cases/${CASE}`);
     await owner.locator("[data-case-employer]").waitFor({ timeout: 15_000 }).catch(() => undefined);
-    casePage = (await owner.locator("[data-case-client-line]").innerText().catch(() => "")).replace(/\s+/g, " ");
+    casePage = ((await owner.locator("[data-case-client-line]").textContent().catch(() => "")) ?? "").replace(/\s+/g, " ");
   }
   ok(`J-98 W6 pass (screen; FO-98c): the won company's client page lists Lena, Omar and Ravi with their roles; the Owner chooses the worker's program and Ravi (no principal chosen for him first, the company never offered) and opens the case`,
     contactsShown && noDefault && !whos.some((o) => o.includes(COMPANY)) && !progs.includes("High-wage position") && opened6, { contactsShown, noDefault, progs, whos, opened6, page: cp.slice(0, 300) });
