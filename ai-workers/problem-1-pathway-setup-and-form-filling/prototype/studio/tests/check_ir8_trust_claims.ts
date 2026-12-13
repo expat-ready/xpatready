@@ -8,8 +8,8 @@ import { BANNER, CLAIMS, cardStatus, type ClaimCard } from "../web/src/modules/p
 
 /** qa's status for each row the claims cite, copied from qa's capability list on main (first 7 Dec; R1.1 and R1.3 Works
  *  since 10 and 11 Dec). Pinned, not read: a suite reading qa's list as data would make every qa verdict a code change and
- *  break the merge queue's records rule (B119 check-queue-rules.py); product/tools/trust-pin-check.py names any drift
- *  (IR8-PIN-CHECK, a records-side tool, check-docs.sh warns). When qa moves a row (R1.3, R1.1, R1.5), the follow-up
+ *  break the merge queue's records rule (B119 check-queue-rules.py). IR8-PIN-CHECK's records-side drift check is proposed
+ *  to the tech lead (product/tools/ is the Lead's). When qa moves a row (R1.3, R1.1, R1.5), the follow-up
  *  that flips the claim updates this line in the same PR. */
 const PINNED: Record<string, string> = { "R1.1": "Works", "R1.3": "Works", "R1.4": "Works", "R1.5": "Partial", "R1.8": "Works", "R1.14": "Works",
   "R1.34": "Works", "R1.65": "Works", "R1.85": "Works", "R1.86": "Works", "R1.87": "Works", "R1.88": "Works", "R1.97": "Works", "R1.116": "Works", "R1.117": "Works" };
