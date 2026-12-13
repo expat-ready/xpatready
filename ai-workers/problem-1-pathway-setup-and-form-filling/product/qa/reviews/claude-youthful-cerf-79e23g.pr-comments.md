@@ -12,3 +12,5 @@
 Reviewer: Approve <the PR's full head SHA>
 
 2. Questions for the tech lead are in the body. Recommendations: keep 13 → 14 px; one qa re-score of the six rows P-1012 names; one small follow-up row for the fresh reviewer's Nit 1 and the bare `<sup>`.
+
+3. After the Lead's ready at 18:07 UTC, the full CI run showed parts 3 and 6 red from this PR: two library tables were 3-20 px too wide at 1024 px. Fixed in 9213717c9a, a layout-only change in `pages/library.tsx` and `pages/library-forms.tsx` with no size changed; the suites pass on fresh copies. That push needs a diff-only review (the fresh reviewer's count allows one more round, REVIEW.md §6). Then post `Reviewer: Approve <head>` again and add the label. Part 22 (`check_demo_script.ts`, R1.5 on scene 6) is red on main too, not this PR's.
