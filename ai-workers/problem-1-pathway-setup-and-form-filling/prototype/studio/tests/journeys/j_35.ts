@@ -40,6 +40,7 @@ import { seedSampleFirmsFrontOffice } from "../../api/src/front-office/firm-seed
 import { seedSampleFirms } from "../../api/src/platform/seed-sample-firms.ts";
 import { client, recorder } from "../runtime/api.ts";
 import launchLib from "../../acceptance/lib/launch-options.cjs";
+import { hubHas, hubItem, openHub } from "../lib/settings-hub.ts";   // ADOPT-13: the firm entries sit in the settings hub
 const { default: AxeBuilder } = createRequire(import.meta.url)("@axe-core/playwright") as typeof import("@axe-core/playwright");
 
 const [NAME, PORT] = [process.argv[2] ?? "j35", Number(process.argv[3] ?? 4435)];
@@ -113,7 +114,8 @@ const upload = async (p: Page, source: string) => {
 try {
   // ---------------------------------------------------------------------------------------------- W1 the menu and the template
   const p = await signIn(R); const TR = await pageToken(p);
-  const entry = p.locator('[data-account-section="/platform/import"]');
+  await openHub(p);   // ADOPT-13: Import is in the settings hub (Settings in the side menu)
+  const entry = hubItem(p, "/platform/import");
   const hasEntry = await seen(entry, 20_000);
   if (hasEntry) await entry.first().click(); else await p.goto(`${BASE}/platform/import`);
   const empty = await seen(p.locator("[data-empty]"), 20_000);
@@ -196,7 +198,7 @@ try {
   // ---------------------------------------------------------------------------------------------- W7 the Case Officer
   const o = await signIn(O); const TO = await pageToken(o);
   await o.goto(`${BASE}/account`); await wait(1500);
-  const oEntry = await o.locator('[data-account-section="/platform/import"]').count();
+  const oEntry = await hubHas(o, "/platform/import");   // ADOPT-13: the hub lists the officer's sections
   await o.goto(`${BASE}/platform/import`);
   const oNo = await seen(o.locator("[data-no-access]"), 20_000), oApi = await api(TO, "/platform/imports");
   await shot(o, "w7-case-officer-1440");
