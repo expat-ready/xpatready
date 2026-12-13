@@ -10,7 +10,8 @@
 ## 2. Tenancy: walls between firms
 * Each request's firm is set on its database session from the signed-in person only; row-level security returns nothing when no firm is set; the bypass role is used only by named jobs and every use is audited (R1.4).
 * Walls held in the qa register and CI suites (R1.3; `qa/reports/2026-12-11-after-merge-6409-IJ-1.md`).
-* **Live on staging (SEC-1): 9 of 9 walls held**: firm B's staff, signed in through the real sign-in page, got 404 on firm A's records by page and by API; firm A's control reads 200 (deploy run 49071571691, smoke check 8; `qa/reviews/claude-runtime-staging-walls.pr-body.md`, #6775).
+* **Live on staging (SEC-1): 9 of 9 walls held** for leads, lead timelines and people activity: firm B's staff, signed in through the real sign-in page, got 404 on firm A's records by API (reads and writes), firm B's lists held none of them, typed page addresses showed no firm A data, and firm A's records read the same after (deploy run 49071571691, smoke check 8; `qa/reviews/claude-runtime-staging-walls.pr-body.md`, #6775).
+* The case wall was **not shown live**: firm A had no case on staging (same run, `WARN walls` line; `qa/reviews/claude-runtime-staging-walls.pr-body.md`).
 
 ## 3. Identity
 * Staff sign in through Amazon Cognito with a required second step; wrong, expired and repeated codes refused (R1.5).
@@ -20,11 +21,11 @@
 ## 4. Backups and restore (SEC-4)
 * Point-in-time restore of staging's database into a new, private, encrypted instance took **12 min 16 s** against a 4-hour RTO (`../../../prototype/studio/deploy/evidence/restore-drill-2026-12-12.md`).
 * Not yet checked on staging: migrate status, row counts, app health, audit chain on the restored copy, S3 version restore; owed as a later run (`../../../prototype/studio/deploy/evidence/restore-drill-2026-12-12.md` "Not yet checked"; R1.14).
-* The nightly CI restore drill passes on main (R1.14; `qa/evidence/2026-11-21-R1.14-drill.txt`).
+* The CI restore drill passed on 21 Nov, restore 21 s (nightly run 44893988642; R1.14; `qa/evidence/2026-11-21-R1.14-drill.txt`).
 
 ## 5. Scale (SEC-3)
 * Budgets: read p95 ≤ 300 ms, write p95 ≤ 600 ms, at 10x today's firms, Sample load (SA-1B-278; BACKLOG SEC-3).
-* **Pending:** p95 per route. The first two staging runs measured nothing (the smoke user's firm had no Sample case; runs 48917824945, 48917925791; `qa/reports/2026-12-dd5-load/README.md` on #6529).
+* **Pending:** p95 per route. The first two staging runs measured nothing (the smoke user's firm had no Sample case; runs 48917824945, 48917925791; PR #6529, open).
 * **Pending:** misses, each with a row (BACKLOG SEC-3).
 
 ## 6. Web scan (SEC-2)
@@ -38,5 +39,6 @@
 * Security headers (CSP, HSTS) are on main through DD-1a but not yet proven on staging (#6514; BACKLOG SEC-2a, SEC-2b).
 * SOC 2: not started as an audit; the gap list has 25 met, 22 partly met, 14 gaps of 61 criteria (`soc2-tsc-gap-list.md`; BACKLOG PL-5).
 * No load numbers yet (section 5; BACKLOG SEC-3).
+* The case wall is not yet shown on staging, only in CI (section 2; R1.3).
 * The ZAP scan saw only public pages; an authenticated or active scan would be a new row (`zap-baseline-2026-12-12.md` "Scope limit").
 * Privacy: data map, PIA draft, processor-agreement template and breach register exist; *Unconfirmed: no counsel* (`data-map.md`, `pia-draft.md`, `processor-agreement-template.md`, `breach-register.md`).
