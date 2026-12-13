@@ -3,7 +3,7 @@
 // Pathway through the one "Add to Program structure" pop-up → a branch with "Add and add another", prefilled from the
 // filters → the P-112 Sample names (the rest through the same POST /structure/path) → the Tree: numbered outline, Pathway
 // and Program blocks, names in text colour, Edit and one action on every row, Used by → row actions on the shared pattern
-// (P-116 amended): a greyed Delete says why on the control (focus and hover, aria-describedby; PL-22-K4), See where used inside it; the author's own draft deletes at once with
+// (P-116 amended): a greyed Delete says why on the control (focus and hover, aria-describedby; PL-22-K4), See where used a visible link beside it (QA-1126); the author's own draft deletes at once with
 // Undo; someone else's goes to a second person (ImpactPanel, Undo = Withdraw), approved on To review after the
 // re-check is shown → the List: full trail, the same
 // numbers, A to Z, remembered per person → the filter bar (Pathway chips, Program, Status, chips and Clear all, kept in
@@ -184,13 +184,24 @@ const esc = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
   step("PL-22-K4 I1: the reason stays shown after a click on the greyed control and after Space on it", afterClick && afterSpace && await p.locator("[data-impact-panel]").count() === 0, `click ${afterClick} · space ${afterSpace}`);
   await p.keyboard.press("Escape"); await p.waitForTimeout(200);
   step("PL-22-K4 I1: Escape still closes the reason (WCAG 1.4.13)", !(await p.locator("[data-control-reason]").isVisible().catch(() => false)));
-  // PL-22-K4 fail-first: a mouse user who has just clicked the greyed control (so it has focus) hovers it, moves onto its
-  // reason and clicks "See where used"; before the fix the link's mousedown blurred the control and closed the reason
-  // before the click landed. The row is centred first, so the reason above it is in view and no scroll closes it.
-  await row("Visitors").evaluate((r) => r.scrollIntoView({ block: "center" })); await p.mouse.move(0, 0); await p.waitForTimeout(200);
-  await row("Visitors").locator("[data-action]").hover(); await p.locator("[data-see-where]").waitFor();
-  const seeBox = await p.locator("[data-see-where]").boundingBox();
-  await p.mouse.move(seeBox.x + seeBox.width / 2, seeBox.y + seeBox.height / 2); await p.mouse.down(); await p.mouse.up();
+  // QA1126-WHERE-USED (P-1012 (3), BIC-14: a tooltip holds nothing you must act on). Fail-first on main 00ed1d811: the
+  // link lived inside the tooltip, so with nothing hovered no "See where used" was visible and the reason held a link.
+  await row("Visitors").evaluate((r) => r.scrollIntoView({ block: "center" })); await p.mouse.move(0, 0); await p.waitForTimeout(300);
+  const seeLink = row("Visitors").locator("[data-see-where]");
+  step("QA-1126: \"See where used\" is visible beside the greyed control with nothing hovered or focused", await p.locator("[data-control-reason]").count() === 0 && await seeLink.isVisible().catch(() => false) && /^See where used for Visitors$/.test((await seeLink.textContent().catch(() => "")).trim()), await seeLink.count());
+  await row("Visitors").locator("[data-action]").hover(); await p.locator("[data-control-reason]").waitFor();
+  const reasonTip = { text: (await p.locator("[data-control-reason]").innerText()).trim(), controls: await p.locator("[data-control-reason]").locator("a, button, [tabindex]").count() };
+  step("QA-1126: hover on the greyed control shows the reason as text only (0 links or buttons in the tooltip)", reasonTip.controls === 0 && reasonTip.text === await reasonOf("Visitors"), JSON.stringify(reasonTip));
+  await p.mouse.move(0, 0); await p.keyboard.press("Escape"); await p.waitForTimeout(200);
+  // A keyboard user: ↓ through the tree to the Visitors row (its Edit), Tab to the greyed control, Tab to the link.
+  await p.locator("[data-row] [data-edit]").first().focus();
+  for (let i = 0; i < 40 && !(await p.evaluate(() => document.activeElement?.closest("[data-row]")?.querySelector("[data-name]")?.textContent === "Visitors")); i++) { await p.keyboard.press("ArrowDown"); await p.waitForTimeout(60); }
+  await p.keyboard.press("Tab"); await p.locator("[data-control-reason]").waitFor();
+  const focusTipControls = await p.locator("[data-control-reason]").locator("a, button, [tabindex]").count();
+  await p.keyboard.press("Tab");
+  const tabbed = await p.evaluate(() => document.activeElement?.hasAttribute("data-see-where") ? document.activeElement.textContent.trim() : document.activeElement?.outerHTML.slice(0, 120));
+  step("QA-1126: focus shows the reason with 0 links; the next Tab reaches \"See where used\"", focusTipControls === 0 && tabbed === "See where used for Visitors", `${focusTipControls} · ${tabbed}`);
+  await p.keyboard.press("Enter");
   await panel().locator("[data-where-panel]").waitFor(); await p.waitForFunction(() => !document.querySelector("[data-where-panel] [role=status]"));
   step("C11.9 WherePanel: 'See where used' opens Edit; what stops it is listed apart from what is kept", /Visitor visa/.test(await panel().locator("[data-where-panel] [data-stops]").innerText().catch(() => "")), await panel().locator("[data-where-panel]").innerText());
   await panel().getByRole("button", { name: "Close the details" }).click();
