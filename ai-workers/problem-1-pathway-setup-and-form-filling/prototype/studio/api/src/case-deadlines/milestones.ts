@@ -4,7 +4,7 @@
 // date is the one on IRCC's letter, typed by staff, never computed (P-170). The routes and their service are in
 // ../features/case-milestones.ts (decorators compile only in api/tsconfig.json's folders); the jobs in reminders.ts.
 import type { Prisma, PrismaClient } from "@prisma/client";
-import { MILESTONE_WORDS, type MilestoneDeadline, type MilestoneDue } from "../../../contracts/milestones.ts";
+import { MILESTONE_WORDS, STATUS_EXPIRY_KEY, STATUS_EXPIRY_WORDS, STATUS_REMINDER_DAYS, type MilestoneDeadline, type MilestoneDue } from "../../../contracts/milestones.ts";
 import { countBack, dayMark, NO_SUCH_DATE, zonedInstant, type FirmCalendar } from "../platform/calendar/working-days.ts";
 import { REMINDER_OFFSETS, REMINDER_TIME, stillToCome, type Reminder } from "./plan.ts";
 
@@ -21,10 +21,16 @@ export const isoDay = (d: Date) => d.toISOString().slice(0, 10);
 export const milestoneReminderKey = (milestoneId: string, offset: number, due: string, at: Date, round: number) =>
   `${MILESTONE_KEY_PREFIX}${milestoneId}:${offset}:${due}:${at.toISOString().slice(0, 16)}:r${round}`;
 
-/** Every reminder of a step's due date in the firm's calendar (plan.ts's offsets and time: Sample). */
-export function milestoneRemindersOf(milestoneId: string, due: string, round: number, cal: FirmCalendar): Reminder[] {
-  return REMINDER_OFFSETS.map((offset) => {
-    const day = countBack(due, offset, cal), at = zonedInstant(day, REMINDER_TIME, cal.zone);
+/** `n` calendar days before `date` (YYYY-MM-DD). */
+const daysBefore = (date: string, n: number) => new Date(Date.parse(`${date}T00:00:00Z`) - n * DAY_MS).toISOString().slice(0, 10);   // utc-day: calendar arithmetic on a stored YYYY-MM-DD date held at UTC midnight, never today's date
+
+/** Every reminder of a step's due date in the firm's calendar (plan.ts's offsets and time: Sample). A status expiry
+ *  (SA1B-KEYDATES; SA-1B-233 rule 4 and its example) reminds 30, 15, 7 and 2 calendar days before, a closed day moving
+ *  to the open day before (Sample); every other key keeps plan.ts's working-day offsets. */
+export function milestoneRemindersOf(milestoneId: string, due: string, round: number, cal: FirmCalendar, key: string): Reminder[] {
+  const status = key === STATUS_EXPIRY_KEY;
+  return (status ? STATUS_REMINDER_DAYS : REMINDER_OFFSETS).map((offset: number) => {
+    const day = status ? countBack(daysBefore(due, offset), 0, cal) : countBack(due, offset, cal), at = zonedInstant(day, REMINDER_TIME, cal.zone);
     return { offset, day, at, key: milestoneReminderKey(milestoneId, offset, due, at, round) };
   });
 }
@@ -38,7 +44,7 @@ export function showDue(due: string, cal: FirmCalendar, today: string): Mileston
 }
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 const fmt = (d: string) => `${Number(d.slice(8, 10))} ${MONTHS[Number(d.slice(5, 7)) - 1]} ${d.slice(0, 4)}`;
-export const wordsOf = (key: string) => (MILESTONE_WORDS as Record<string, string>)[key] ?? key;
+export const wordsOf = (key: string) => key === STATUS_EXPIRY_KEY ? STATUS_EXPIRY_WORDS : (MILESTONE_WORDS as Record<string, string>)[key] ?? key;
 
 /** The case's open steps with a due date, for the case's stages read (beside the stage deadline), earliest first. */
 export async function openMilestoneDeadlines(db: PrismaClient | Tx, caseId: string, cal: FirmCalendar, today: string): Promise<MilestoneDeadline[]> {
