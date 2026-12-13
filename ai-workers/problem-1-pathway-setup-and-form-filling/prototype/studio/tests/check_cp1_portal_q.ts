@@ -19,13 +19,11 @@
 //   Q8  a case switched off again, then a closed case (withdrawn): the one 404 on read and save, though its portal is on.
 //   Q5 and Q8 call every one of the door's ten routes (review I1).
 //   Q9  an email answer (CodeQL js/polynomial-redos, Lead 7 on #6805): a 50,000-character "!@!.!.!.…" answer is refused in
-//       under 50 ms, before any pattern runs, and the old pattern is timed on it to show what this catches; through the
-//       portal, the API's cap (4000 characters of JSON) refuses the 50,000 (400) and a 3998-character one reaches the check and is
-//       refused (422), nothing stored; a plain address still passes and a malformed one is refused in words.
+//       under 50 ms, before any pattern runs, and the old pattern is timed on it to show what this catches; a plain
+//       address still passes and a malformed one is refused in words.
 // Sample people and synthetic data only; US$0, live AI off. Run from prototype/:
 //   zsh studio/tools/isolated.sh cp1q 4436 start AI_LIVE=off PLATFORM_IDENTITY=local && tsx studio/tests/check_cp1_portal_q.ts 4436 xr_studio_cp1q
 import type { PortalTodo } from "../contracts/portal-todos.ts";
-import { VALUE_LIMITS } from "../contracts/runtime.ts";
 import { emailProblems } from "../engine/runtime/case.ts";
 import { recorder } from "./runtime/api.ts";
 import { CLIENT, cp1Family, OFFICER, REP } from "./runtime/cp1-family.ts";
@@ -199,19 +197,8 @@ try {
     emailProblems("name@example.com").length === 0 && emailProblems("first.last@sub.example.org").length === 0
       && ["a@b", "a@b..c", ".a@b.c", "a b@c.d"].every((x) => emailProblems(x)[0] === "Enter an email address like name@example.com."),
     ["a@b", "a@b..c", ".a@b.c", "a b@c.d"].map((x) => [x, emailProblems(x)]));
-  const emailQ = (await portalView()).view?.sections.flatMap((x) => x.questions).find((x) => !x.hidden && !x.group && (x.value_type === "email" || /email/.test(x.fact)));
-  if (emailQ) {
-    const before9 = (await familyView()).sections.flatMap((x) => x.questions).find((x) => x.subjectId === emailQ.subjectId && x.fact === emailQ.fact)?.answer ?? null;
-    const big9 = await api(A.token, "PUT", `/portal/cases/${caseId}/answers/${emailQ.subjectId}/${emailQ.fact}`, { value: evil, expectedId: before9?.id ?? null });
-    // The API's own cap (VALUE_LIMITS.chars of the answer's JSON, its quotes included) refuses the 50,000 first; the longest
-    // answer that reaches the email check is that cap less the two quotes.
-    const top = VALUE_LIMITS.chars - 2, at4k = ("!@!." + "!.".repeat(top)).slice(0, top), t9 = performance.now(), put9 = await api(A.token, "PUT", `/portal/cases/${caseId}/answers/${emailQ.subjectId}/${emailQ.fact}`, { value: at4k, expectedId: before9?.id ?? null }), ms9 = performance.now() - t9;
-    const old4k = timed(() => OLD.test(at4k + " "));
-    const after9 = (await familyView()).sections.flatMap((x) => x.questions).find((x) => x.subjectId === emailQ.subjectId && x.fact === emailQ.fact)?.answer ?? null;
-    ok(`Q9 fail: through the portal, the 50,000-character email answer is refused by the API's cap (400), and a ${at4k.length}-character one, the longest that reaches the email check (JSON ${JSON.stringify(at4k).length} = the cap), is refused (422) in words in ${ms9.toFixed(0)} ms for the whole call (the old pattern took ${old4k.toFixed(1)} ms on it alone); nothing stored`,
-      big9.status === 400 && JSON.stringify(at4k).length === VALUE_LIMITS.chars && put9.status === 422 && /Keep it to/.test(put9.text) && (after9?.id ?? null) === (before9?.id ?? null),
-      { big: big9.status, status: put9.status, text: put9.text.slice(0, 200), fact: emailQ.fact, old4k });
-  } else ok("Q9 setup: the Sample family's questionnaire has an email question the portal can answer", false, "no email question found");
+  // The portal step is left out (Lead 7 on #6805): the API's 4000-character cap answers a longer answer first (400), and
+  // a shorter one is stored and reaches this check on read (checklist, stages, assessments), so the unit checks above are the proof.
   // ----------------------------------------------------------------------------------------------------- Q8
   const off2 = await sw(false), r8 = await portalView(), s8 = q ? await api(A.token, "PUT", `/portal/cases/${caseId}/answers/${q.subjectId}/${q.fact}`, { value: "Sample off", expectedId: null }) : { status: 0 };
   ok("Q8 fail: the case switched off again: the one 404 on read and save", off2.status === 200 && r8.status === 404 && s8.status === 404, { off2: off2.status, r8: r8.status, s8: s8.status });

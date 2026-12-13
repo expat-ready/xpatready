@@ -107,3 +107,19 @@ After the round-1 fixes: `check_cp1_portal_q.ts` 36/36, `check_cp1_portal_q_brow
 ## After Approve: CI fix (bd7fe2d2b8; needs `Lead allows round 3:` per REVIEW.md §6)
 * **`fast` (red on e1b77a1b):** `check_bk4c.ts` reads BK-4c's hand-back line by its text. My portal change had rewritten `!link &&` as `io.mode === "client" &&`. The line is back to BK-4c's text. The wizard now reads `?from=` on the staff desk only (`from = io.mode === "client" ? params.get("from") : null`), so neither a link nor the portal shows a hand-back, as before. Results: `check_bk4c.ts` 16/16, `check_bk4c_browser.cjs` 46/46, web typecheck 0 errors; the browser runs are listed in the PR comment.
 * **`gates` (red on e1b77a1b):** the route sweep does not read `@PortalClient`, so it reports the 9 new portal writes. The fix is `ALLOW` lines in `prototype/studio/tools/safety/route-sweep.ts`, a path lanes may not edit. Question for the tech lead on the PR, with the wording.
+
+## The email check (CodeQL js/polynomial-redos, Lead 7 on #6805)
+* **Why here:** this PR's portal answer door is the first that lets a client's answer reach `engine/runtime/case.ts`'s email check. Its old pattern `/^[^\s@]+@[^\s@]+\.[^\s@]+$/` backtracks on a long `!@!.!.…` answer.
+* **Fix:** `emailProblems` refuses an answer longer than min(its box, 254) before any pattern runs. The pattern `/^[^\s@.]+(\.[^\s@.]+)*@[^\s@.]+(\.[^\s@.]+)+$/` has no overlapping runs.
+  * Plain addresses still pass.
+  * Stricter than before (fresh review N1): dot-edge shapes the old check let through are now refused in words: `.a@b.c`, `a.@b.c`, `a@.b.c`, `a@b.c.`, `a@b..c`, `a..b@c.d`. Email answers now also have a length limit (min(box, 254)). Answers stored earlier in those shapes can show a new flag on read.
+* **The paths an answer takes:**
+  * The API's own cap answers first: an answer over 4,000 characters of JSON (`VALUE_LIMITS`, quotes included) is a 400 before the engine.
+  * A shorter answer is stored even when it fails the check: the runtime saves, and `checkValue` runs on read (`case-checklist.ts`, `case-stages.ts`, `assessments.ts`, `employer-link.ts`).
+  * So a client's stored answer reaches the email check on every read. The bounded check covers that path.
+* **Proof (`check_cp1_portal_q.ts` Q9, three unit checks):**
+  * A 50,000-character `!@!.!.…` answer is refused in under 50 ms (0.7 ms); the old pattern took 1,867 ms on it, so the line fails on the old code.
+  * 250 characters of the same shape: 0.15 ms, refused in words.
+  * Plain and malformed addresses behave as above.
+* **Dropped:** a portal-level Q9 step, after 3 tries. The cap and the store-then-read behaviour above made it test the app, not the fix (Lead 7: drop it).
+* **Conflict with main:** CS-W3's census counts. Main's AG1-LEAVER and this PR each added one PROVEN file; resolved to 74 files and 61 PROVEN. `check_csw3_firm_scope.ts` 166/166, `check_csw4_walls.ts` 65/65.

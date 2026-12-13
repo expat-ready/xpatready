@@ -67,3 +67,52 @@ BIC (case-side checks, applied to the client's screen): BIC-01–04 Met (the fam
 * The family link's reconfirm through the browser on the PR. `check_c618_officer_background.ts` (16/20: "Visitor visa is not ready for new cases") and `check_bk4c_browser.cjs` (stops: "Request context disposed") fail on the merge base too, so they say nothing about this diff.
 
 Verdict: Changes 5ed059ab4adbf77f253adcb6c2e8ebbf71e62275
+
+## Fresh review (76338c88..fdd96ce0)
+Fresh reviewer (REVIEW.md §6), first time on #6805. The scope is this PR's own lines in `76338c88..fdd96ce0`, plus the push the coordinator named during the review, `fdd96ce0..44ed8bfa` (only `tests/check_cp1_portal_q.ts`, Q9's portal step). Main's merged changes are not reviewed. Paths are under `prototype/studio/`.
+
+**Summary: 1 Important, 1 Nit, 1 Pre-existing.** The code fix in `case.ts` fixes the root cause of CodeQL js/polynomial-redos (pattern takes polynomial time on a crafted input). It is correct and linear. The proving test, Q9, fails at the head because its portal step expects the wrong save contract.
+
+### What I checked, with evidence
+* **The length check runs before any pattern.** `engine/runtime/case.ts:219-222`: `emailProblems` counts the characters and returns the length refusal before `EMAIL.test` runs. In `checkType` (`:325`), only `/email/.test(field)` runs first, and that is on the field key, not the answer.
+* **The new pattern is linear.** In `/^[^\s@.]+(\.[^\s@.]+)*@[^\s@.]+(\.[^\s@.]+)+$/` every run excludes `.` and `@`, and every repeat starts with a literal `.`, so there is only one way to split any input. I timed the raw pattern with no length cap on five hostile shapes (`!@!.!.…`, `a…@b… `, `a@b.b.… `, `a.a.… `, `a@b.c.c….`) at 200,000 characters: at most 5 ms each. The old pattern took 1,855 ms at 50,000 and 29,084 ms at 200,000.
+* **The limit is min(box, 254).** `Math.min(maxLength, EMAIL_MAX)`. A box of 40 gives "Keep it to 40 characters (it is 66).", and no box gives 254. `shapeIn` (`:177`) always returns a number (box minimum, or 500 / LONG_TEXT_MAX), so the `NaN` case cannot arise. Even if it did, the pattern is linear.
+* **Ordinary addresses are unchanged.** These pass as before: `name@example.com`, `first.last@sub.example.org`, `a+b@x.co`, `a_b-c@x-y.io`, `Name@Example.COM`, `é@ü.de`, `"q"@x.com`, `a@[1.2.3.4]`. Two kinds of change, both stricter, see N1:
+  * Four dot-edge shapes the old check took are now refused: `a.@b.c`, `a@.b.c`, `a@b.c.`, `a..b@c.d`.
+  * An email answer now has a length limit at all. The old branch returned before the `maxLength` check.
+* **The refusal words are clear.** "Keep it to 254 characters (it is 50000)." and "Enter an email address like name@example.com." are plain and say what to do.
+* **No other caller uses the old pattern on client input.** I searched `engine/`, `api/src/`, `contracts/` and `web/src/`, and the inline pattern is gone.
+  * `engine/field-format.ts:49` (`…\.[A-Za-z]{2,6}$`) has a bounded tail, so it is linear (0.1 ms at 20,000). It also runs only after `checkType` passes, so the input is at most 254.
+  * `api/src/person-link.ts:46` and `api/src/platform/messages/demo-inbox.ts:30` use `normaliseAddress`, not this pattern.
+  * `engine/runtime/form-review.ts:58` and `api/src/platform/observability/redact.ts:40` are a related class; see P1.
+* **The census counts match the lists.** `csw3-spike.sh census` lists 74 files, including `api/src/team-handover.ts` and `api/src/portal-questionnaire.ts`. `PROVEN` has 61 keys, both included. SETS_FIRM stays 13, and the notes read in order.
+* **Q9's unit lines pass at the head.** 0.7 ms against 1,839 ms for the old pattern, 250 characters in 0.17 ms, and the plain and malformed cases. On the old code they fail, because `emailProblems` does not exist there.
+* **I ran Q9 end to end twice** (`isolated.sh frq 4437`, stopped after each run; never :4400):
+  * At fdd96ce0, 39/40: the "4000-character" answer is 4,002 characters of JSON, so it hit the API's 400.
+  * At 44ed8bfa, 39/40 again: see I1.
+
+### Findings
+**I1, Important. Bug class: the test asserts the wrong contract, and the proof was never green. Severity: the PR's own "Done when" line fails at the head.**
+* Where: `tests/check_cp1_portal_q.ts:211-212`, and the header at `:23-24`.
+* Problem: the portal step expects the 3,998-character answer to be refused with 422 and nothing stored.
+* What happens: the runtime stores invalid answers and flags them. `contracts/runtime.ts:186-188` says "Invalid values are saved and flagged; validation never blocks saving (P-47)", and `api/src/runtime.ts:931` returns `{ answer: { id, problems: checkValue(…) } }`.
+* Observed at 44ed8bfa: `{"big":400,"status":200,"text":"{\"answer\":{\"id\":\"acbe4ea6-…\",\"value\":\"!@!.!.…`, with the whole call taking 153 ms. So the line fails. Its "nothing stored" claim is also false: the answer is stored and flagged.
+* Fix:
+  * Assert `put9.status === 200`, and that the returned answer's `problems[0]` matches `/^Keep it to 254 characters/`. That match is what fails on the old code, which gives "Enter an email address …".
+  * Optionally, bound the call time.
+  * Replace "refused (422), nothing stored" in the line and the header with "saved and flagged in words (P-47)".
+  * If the earlier answer matters to Q8, put it back afterwards.
+* Then run the file green on an isolated copy and quote the line in the PR.
+
+**N1, Nit. Bug class: a behaviour change not written down.** `engine/runtime/case.ts:214-216`. The comment describes only the ReDoS fix. The fix also refuses four dot-edge shapes (`a.@b.c`, `a@.b.c`, `a@b.c.`, `a..b@c.d`) and puts the box limit on email answers. Under P-47, an answer stored before this change can show a new flag on its next view. Both changes are right. Fix: one line in the comment and the PR body naming them.
+
+**P1, Pre-existing. Bug class: unanchored polynomial pattern.**
+* Where: `engine/runtime/form-review.ts:58` (`CONTACT_VALUE`) and `api/src/platform/observability/redact.ts:40` (`EMAIL`, global).
+* Problem: both have an unanchored leading `[…]+` run, so they are quadratic. At 20,000 characters: about 500 ms and 400 ms; at 4,000: 44 ms and 17 ms.
+* Not reachable by this PR in a harmful way: `CONTACT_VALUE` only sees values cut to 500 characters by `plain()`. I did not trace whether a client's answer text can reach a redacted log line.
+* For a later row: anchor the leading run on a non-word boundary, or cap the input before matching.
+
+### Questions for the tech lead
+1. P1: a row to check `redact.ts` against long client text, if a log line can carry it.
+
+Fresh reviewer: Changes 44ed8bfa9b45bf63835898f98fc425d0d4c3d600
