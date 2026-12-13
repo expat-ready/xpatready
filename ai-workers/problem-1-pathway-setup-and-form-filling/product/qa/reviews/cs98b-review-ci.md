@@ -90,3 +90,13 @@ Diff `18273bb1679f9f28f9e94ff765c5b6c7b3baeb7e..8f2f0b44205781b251668b451d5124be
 **Verdict: Approve** 8f2f0b44205781b251668b451d5124bec5fedf81
 
 Verdict: Approve 8f2f0b44205781b251668b451d5124bec5fedf81
+
+## Round: main merge (6c0d6b2c5a, merge of origin/main 2ab258d30e into daee270f76)
+
+0 Important, 0 Nit, 0 Pre-existing. Diff only: the conflict resolution in `prototype/studio/tests/check_csw3_firm_scope.ts`.
+
+1. **Both sides kept.** `git diff origin/main 6c0d6b2c5a -- check_csw3_firm_scope.ts` holds only this PR's work. It adds the three CS-98b PROVEN entries (`case-delivery/corporate/setup`, `summary` and `step`, at lines 1275 to 1278) and updates the two census `ok()` lines. Main's `"documents/chase"` SETS_FIRM entry (AG11-DOCCHASE, the document chase) and its "72 with AG11-DOCCHASE's document chase" and "13 SETS_FIRM" history text are unchanged. Main's QA1076-DOOR DW8 changes (nine lookups) come in unchanged.
+2. **Counts are right.** The file count is 72 on main plus 3 from this PR, so 75. PROVEN is 59 plus 3, so 62. SETS_FIRM stays at 13 and ALLOW at 0. The history text adds "75 with CS-98b's LMIA set-up" and "62 PROVEN with CS-98b's three LMIA set-up files" after main's AG11 entries. Re-run at 6c0d6b2c5a with `run-suites.sh --only check_csw3_firm_scope.ts`: 166/166, and all six census checks PASS.
+3. **No other PR file changed.** The set of files changed from main to the merge is the same 26 files as the PR's own diff from the merge base. Main had also touched three of them since the base: `MODULE.cases.md`, `check_qa621_persona_door_production.ts` and this file. For the first two, the +/- lines from main to the merge are exactly the PR's own +/- lines (auto-merged cleanly). For the conflicted file, the only difference is the census lines above.
+
+Verdict: Approve 6c0d6b2c5ad9d953f4e968c220fe1cdc4f9a08d1
