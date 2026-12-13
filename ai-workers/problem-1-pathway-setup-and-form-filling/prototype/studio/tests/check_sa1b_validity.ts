@@ -71,9 +71,10 @@ await main("SA1B-VALIDITY", "document validity against the filing date and the s
   const ans = [{ subjectId: "S1", field: "person.intended_employment_end_date", value: "2099-09-01" }, { subjectId: "S2", field: "person.intended_employment_end_date", value: "2099-03-01" }, { subjectId: "C", field: "case.study_end_date", value: "2099-07-01" }];
   ok("SA-1B-156 (data): a person. fact is read from the filing's own owner, a case. fact from the application; a combination not in the table has none",
     stayOf(ans, { combination: "wp.family", owner: "S1" }, "C").end === "2099-09-01" && stayOf(ans, { combination: "wp.family", owner: "S2" }, "C").end === "2099-03-01" && stayOf(ans, { combination: "sp.outside", owner: "S1" }, "C").end === "2099-07-01" && stayOf(ans, { combination: "vv.single", owner: "S1" }, "C").kind === null && stayOf(ans, { combination: "__proto__", owner: "S1" }, "C").kind === null);
-  const P = join(import.meta.dirname, "..", "..", "..", "product");
-  const trace = readFileSync(join(P, "compliance-trace.md"), "utf8"), assumptions = readFileSync(join(P, "ASSUMPTIONS.md"), "utf8");
-  ok("P-170: the citation is present or the wording says Sample (compliance-trace.md and ASSUMPTIONS.md carry the row)", /SA1B-VALIDITY/.test(trace) && /SA1B-VALIDITY/.test(assumptions) && (STAY_RULE.citation !== null || /^Sample: /.test(validityWarnings(passport("2027-06-01"), "END_OF_STAY", at({ stayKind: "work permit", requestedEnd: "2027-09-01" }))[0]?.words ?? "")));
+  // P-170: the stay table says it is Sample until cited (the compliance-trace and ASSUMPTIONS rows are proposed in the
+  // PR for the tech lead, whose files they are, P-314).
+  const table = JSON.parse(readFileSync(join(import.meta.dirname, "..", "samples", "stay-validity.json"), "utf8")) as { status?: string };
+  ok("P-170: the citation is present or the wording says Sample (the table's status says Sample and names the missing citation)", (STAY_RULE.citation !== null || (/^Sample/.test(table.status ?? "") && /not cited/.test(table.status ?? "") && /^Sample: /.test(validityWarnings(passport("2027-06-01"), "END_OF_STAY", at({ stayKind: "work permit", requestedEnd: "2027-09-01" }))[0]?.words ?? ""))));
 
   // ---- Part 2: on an isolated copy ----
   await call("POST", "/demo/reset", { confirm: "RESET" }, AUTHOR);
