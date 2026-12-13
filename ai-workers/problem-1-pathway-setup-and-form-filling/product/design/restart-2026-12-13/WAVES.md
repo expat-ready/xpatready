@@ -35,3 +35,8 @@ Wave 1, 09:06 IST 13 Dec, by Lead 1 in claude.ai (xpatready, Cloud, Opus 5.5 Med
 * W1-3 "Runtime QA1085-J20-RACE": session_0193mKov3aZDpoAwgdZkGhME
 * W1-4 "Runtime AG1-LEAVER": session_0193mKowry9CjcpD4jQrfwzg
 Wave 2 not before 09:25 IST (start gate: 4 per 15 min, 12 in the first 2 h) and after this wave's usage reads under +4%.
+Wave 2, 09:10 IST, on the founder's decision (09:1x IST via Desk 29: "you can start everything together"), Opus 5.5 Medium on the page; weekly meter 3% after it:
+* W2-1 "records CP1-PORTAL-TODO": session_0193mKoxNW9hRuNga3bxdAnF
+* W2-2 "runtime FORMS-LAUNCH-RACE": session_0193mKot8Z9ayjjYRhezuxAM
+* W2-3 "runtime R1.1 DD-3": session_0193mKovbYvbpRrGYRpxhM1i
+Held on a merge: W2-4 (#6642), W3-1 (#6677). Next: the desk's coverage check's "no lane" rows, then BACKLOG Next and the focus list, up to 15.
