@@ -18,7 +18,7 @@ Not touched: #6758 (QA-439, deciders first) and lane F3 (QA-1127, the family que
 1. Re-check each bug on main (code read plus its check, where one exists). 2. Fix the three that still happen, each with a check that fails without the fix. 3. Close the five fixed ones in `qa/BUGS.md` → `qa/BUGS-CLOSED.md` with the runs. 4. Review, then label.
 
 ## Checks and results
-* `tests/check_forms_minor_f1.ts` (new, no database, US$0): 15/15, exit 0. **Without the fixes** (source files back to main's): QA-104 2 FAIL (Online-only line attached as PDF upload; paper filing not on paper), QA-106 1 FAIL (page source still the bare pair), QA-109 3 FAIL (Delete says "retire it instead" while Retire is refused).
+* `tests/check_forms_minor_f1.ts` (new, no database, US$0): 17/17, exit 0 (15 at round 1, plus 2 for review nit 1). **Without the fixes** (source files back to main's): QA-104 2 FAIL (Online-only line attached as PDF upload; paper filing not on paper), QA-106 1 FAIL (page source still the bare pair), QA-109 3 FAIL (Delete says "retire it instead" while Retire is refused).
 * Proof for the closed rows, `run-suites.sh --only …` on a fresh isolated copy (forms_*, ports +12000), commit 6d2ecf6305 (these paths unchanged from main e57e8e959a), exit 0:
   * `check_forms_k11_words.ts` 13/0 (QA-105, QA-107) · `check_c16_portal_browser.cjs` 31/0 (QA-134) · `check_forms_k11_minors_browser.cjs` 22/0 (QA-105, QA-107, QA-110, QA-111) · `check_forms_minor_f1.ts` 15/0.
   * QA-111 (seen once): `check_forms_k11_minors_browser.cjs` run 2 22/0 exit 0, run 3 22/0 exit 0: not reproduced in 3 runs of qa's path; closed as not reproduced.
@@ -41,8 +41,15 @@ Cost: US$0. Context share: about 30%.
 ## Done when; stop after 3 tries
 * `check_forms_minor_f1.ts` passes, the module suites pass, and the reviewer approves.
 
+## Review
+* Round 1 (screen-reviewer, 6d2ecf630535e74adede7b745cfabc1b8fb37159): Approve, 0 Important, 2 Nit, 1 Pre-existing (`product/screens/MINOR-BATCH-F1/review.md`).
+  * Nit 1 (US$0 words differ from the run card): fixed in round-2 head (`contracts/ai-work.ts`: "US$0 · Saved, no new call", "US$0 · no AI (library)"; 2 new check lines).
+  * Nit 2 (each new line read every edition of the workspace): fixed in round-2 head (`firstChannel` reads only this form's PDF editions, acceptsOf's own newest-edition rule).
+  * Pre-existing: a released form still used by a draft gets Delete "It was released, so it is retired" while Retire says "Still used" (same class as QA-109, outside its words). Not changed here; see Questions.
+
 ## Questions
-None.
+1. **Question for the tech lead:** the reviewer's pre-existing finding (released form used by a draft: Delete says retire while Retire is refused) — new qa row for the forms lane? **My recommendation:** yes, one Minor row; the fix is one branch in `formCan` with a check line, as here.
+2. On a paper filing whose record names no Paper, a new line stays a PDF upload and release says why (the earlier behaviour). **My recommendation:** keep it; changing it is a product call.
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
 

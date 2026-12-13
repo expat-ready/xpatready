@@ -6,7 +6,8 @@ import { Db, fail } from "./core.ts";
 import { FORM_WHO } from "./studio.ts";
 import { canonicalFact } from "../../engine/resolver.ts";
 import { notFiledWords } from "../../engine/form-type.ts";
-import { acceptsOf, allowedChannels } from "../../engine/channels.ts";
+import { allowedChannels, type AcceptRecord } from "../../engine/channels.ts";
+import { newestEdition } from "../../engine/editions.ts";
 import { SIGNATURE_FITS, type Channel } from "../../contracts/forms.ts";
 
 /** QA-104 (P-61, P-62 §3): the channel a new line starts with follows what the Form library records IRCC accepts for
@@ -14,8 +15,11 @@ import { SIGNATURE_FITS, type Channel } from "../../contracts/forms.ts";
  *  accepts it, else the first way it accepts (Online before Paper; Not needed only from the account's own record). With
  *  no record, or nothing allowed, it stays PDF upload (F1, P-102) and release says why. */
 export async function firstChannel(db: Pick<Db, "combination" | "formEdition">, l: { workspaceId: string; combinationId: string; formKey: string }): Promise<Channel> {
-  const [c, accepts] = await Promise.all([db.combination.findUnique({ where: { id: l.combinationId }, select: { portalKey: true } }), acceptsOf(db, l.workspaceId)]);
-  const { channels } = allowedChannels(accepts.get(l.formKey), c?.portalKey ?? null);
+  // Review nit 2: only this form's PDF editions are read (acceptsOf's own rule: the newest one's records), not the workspace's.
+  const [c, eds] = await Promise.all([db.combination.findUnique({ where: { id: l.combinationId }, select: { portalKey: true } }),
+    db.formEdition.findMany({ where: { workspaceId: l.workspaceId, channel: { not: "ONLINE" }, form: { formKey: l.formKey } }, select: { editionLabel: true, accepts: true } })]);
+  const records: AcceptRecord[] | undefined = newestEdition(eds)?.accepts.map((a) => ({ account: a.account, channels: a.channels as Channel[], basis: a.basis, quote: a.quote, source_url: a.sourceUrl }));
+  const { channels } = allowedChannels(records?.length ? records : undefined, c?.portalKey ?? null);
   return (["PDF_UPLOAD", "ONLINE", "PAPER", "NOT_NEEDED"] as const).find((ch) => channels.includes(ch)) ?? "PDF_UPLOAD";
 }
 

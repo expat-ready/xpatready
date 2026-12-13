@@ -58,6 +58,8 @@ ok("C11.8 QA-106 pass: an ended finder run reads 'at most US$5.58 · US$0.27 spe
 ok("C11.8 QA-106 fail: never the bare 'US$0.27 / US$5.58'", !/US\$[\d.]+ \/ US\$/.test(ended), ended);
 ok("C11.8 QA-106 pass: a running one says 'so far'", batchCostWords({ spent_usd: 0.1, worstCaseUsd: 5.58 }, true) === "at most US$5.58 · US$0.10 so far");
 ok("C11.8 QA-106 pass: rules only says no AI, never 'US$0.00 / US$0.00'", batchCostWords({ spent_usd: 0, worstCaseUsd: 0, mode: "rules" }, false) === "US$0 · rules only, no AI");
+ok("C11.8 QA-106 pass (review nit 1): a Saved run at US$0 says the run card's words", batchCostWords({ spent_usd: 0, worstCaseUsd: 0, mode: "REPLAY" }, false) === "US$0 · Saved, no new call");
+ok("C11.8 QA-106 fail (review nit 1): a library-only run is never called rules only", batchCostWords({ spent_usd: 0, worstCaseUsd: 0, mode: "LOCAL" }, false) === "US$0 · no AI (library)");
 const page = readFileSync(join(STUDIO, "web/src/pages/ai.tsx"), "utf8");
 ok("C11.8 QA-106 fail (page source): the list's cost cell uses these words, not the bare pair", /batchCostWords\(b, active\(b\.status\)\)/.test(page) && !/spent_usd\.toFixed\(2\)\} \/ US\$/.test(page));
 
