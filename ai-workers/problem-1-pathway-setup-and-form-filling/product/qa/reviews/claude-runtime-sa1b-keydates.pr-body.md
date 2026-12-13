@@ -1,6 +1,6 @@
-Title: runtime: SA1B-KEYDATES — a status expiry typed from an approved decision's letter becomes one government step with staff reminders (no migration)
+Title: runtime: SA1B-KEYDATES — a status expiry typed from an approved decision's letter becomes one government step with staff reminders (migration 20261213050000_cases__sa1b_keydates_decision)
 
-No database change: no migration folder, no new table. The step is a CS-DL3 `case_milestone` line with a new key, `status_expiry`. The key check (`^[a-z][a-z0-9_]{0,39}$`) and the insert-only triggers already allow it. Changed shared contract: `contracts/milestones.ts` gains `STATUS_EXPIRY_KEY`, `STATUS_EXPIRY_WORDS`, `STATUS_REMINDER_DAYS` and `RecordStatusExpiryBody`. These are new names only. `MILESTONE_KEYS` and the record body stay the same.
+Migration (case side, additive, after main's newest 20261213010000): `prisma/migrations/20261213050000_cases__sa1b_keydates_decision/`, with its `rollback.sql`; the tech lead reads it before it queues (P-601). It adds one nullable column, `case_milestone.decision_id`. A check makes it set exactly when the key is `status_expiry`. A partial unique index allows one open status expiry per decision. CS-DL3's two trigger functions are replaced: the insert also checks an APPROVED DECISION of the same case and firm, and a cancel keeps `decision_id`. There is no foreign key into `case_decision`: one would change how CS-C1's DW7 refuses a TRUNCATE. No new table. The step is a CS-DL3 `case_milestone` line with a new key, `status_expiry`, and the key check already allows it. `prisma/schema/cases.prisma` gains the field. Changed shared contract: `contracts/milestones.ts` gains `STATUS_EXPIRY_KEY`, `STATUS_EXPIRY_WORDS`, `STATUS_REMINDER_DAYS` and `RecordStatusExpiryBody`. These are new names only. `MILESTONE_KEYS` and the record body stay the same.
 
 ## Explainer
 What changed: a decision letter that approves an application gives the person a new status end date. Staff can now type that date against the case's approved decision. It becomes one government step, "Status expiry (from the decision letter)", and the case's lead representative and officer get reminders 30, 15, 7 and 2 days before it. When a point falls on a closed day, the reminder moves to the open day before. API only, no screen yet: `POST /api/runtime/cases/:id/milestones/status-expiry` with `{ decisionId, expiresOn, reference?, idempotencyKey? }` (key `agent/case:edit`). The step is listed, cancelled and reminded like every other government step (CS-DL3).
@@ -12,7 +12,7 @@ What could break: (1) every other government step: its reminders are unchanged. 
 * **Only an approved decision gives a date:** the decision must be a DECISION on this case (else 404), and it must be the filing's latest (a decision corrected since: 409 `DECISION_SUPERSEDED`). Its outcome must be APPROVED. A refusal is 409 `DECISION_REFUSED`, and nothing is written.
 * **Past date 422:** an expiry before today in the firm's zone is 422 `DATE_PAST` at `expiresOn`. An expiry before the decision's date is 422 `BEFORE_DECISION`. Today itself is accepted (no reminder left to come).
 * **Another firm 404:** another firm's case, or another firm's decision named on the firm's own case, is 404, and nothing is written.
-* **One open status expiry per case:** a second one is 409 `STATUS_EXPIRY_EXISTS`. To replace it, staff cancel the first with a reason, then record the new date. The first line stays as history (SA-1B-104 rule 3, SA-1B-157 test 3), and its waiting reminders are cancelled by CS-DL3's own `case.milestone_cancelled` sweep.
+* **One open status expiry per filing (one person's application), not per case** (fresh review I1): a family case keeps each person's date. A second one on the same filing is 409 `STATUS_EXPIRY_EXISTS`, even from a newer decision row of that filing. The step stores its `decision_id`. To replace it, staff cancel the first with a reason, then record the new date. The first line stays as history (SA-1B-104 rule 3, SA-1B-157 test 3), and its waiting reminders are cancelled by CS-DL3's own `case.milestone_cancelled` sweep.
 * **Reminder offsets: Sample.** They are 30, 15, 7 and 2 calendar days before the date, at 09:00 in the firm's zone, and a closed day moves earlier, never later. The source is the team's requirement SA-1B-233 rule 4 and its example (SA-01B v2.8, 19 Nov 2026): "Staff reminders for a `STATUS` date: 30, 15, 7 and 2 days before". No canada.ca page states reminder timings, and this lane's network does not reach canada.ca, so the values are labelled Sample in code until the immigration expert confirms them (AGENTS rule 4, P-541).
 * Each write is one audit line and one outbox event, ids and codes only (the letter's reference is in neither), as CS-DL3.
 
@@ -22,7 +22,7 @@ Duplicate check: searched `BACKLOG*.md` and `history/BACKLOG-done-*.md` for `SA1
 
 Plan: (1) the contract names; (2) `milestoneRemindersOf` by key, and the reminder sweep passing each step's key; (3) `api/src/features/case-status-expiry.ts` (service and route, PF-4's key). This is a feature of its own so that CS-DL3's controller keeps its exact route list (its DW2 line). (4) The card rows; (5) `tests/check_sa1b_keydates.ts`.
 
-Touch list: `contracts/milestones.ts`, `api/src/case-deadlines/milestones.ts`, `api/src/case-deadlines/reminders.ts` (the key passed to the plan in five places), `api/src/features/case-milestones.ts` (the key passed to the plan in the view, the row's `reminderDays`; four helpers made shareable; `CaseHead` exported), `web/src/runtime/milestones.tsx` (the panel's reminder words come from the contract's `reminderWords`, in the row's unit), new `api/src/features/case-status-expiry.ts`, new `api/src/MODULE.cases.rows/SA1B-KEYDATES.md`, new `api/src/features/MODULE.rows/SA1B-KEYDATES.md`, new `tests/check_sa1b_keydates.ts`.
+Touch list: `contracts/milestones.ts`, `api/src/case-deadlines/milestones.ts`, `api/src/case-deadlines/reminders.ts` (the key passed to the plan in five places), `api/src/features/case-milestones.ts` (the key passed to the plan in the view, the row's `reminderDays`; four helpers made shareable; `CaseHead` exported), `web/src/runtime/milestones.tsx` (the panel's reminder words come from the contract's `reminderWords`, in the row's unit), new `api/src/features/case-status-expiry.ts`, new `api/src/MODULE.cases.rows/SA1B-KEYDATES.md`, new `api/src/features/MODULE.rows/SA1B-KEYDATES.md`, new `tests/check_sa1b_keydates.ts`, the new migration folder, `prisma/schema/cases.prisma` (one field), `tests/check_csw3_firm_scope.ts` (census 72, PROVEN 60, one line naming the new file) and `tests/check_csw4_walls.ts` (the new file as a caller of `case-deadlines/milestones`).
 
 Docs read: none (no new library API; Nest decorators, Prisma and zod as already used in `features/case-milestones.ts` and `contracts/milestones.ts`).
 
@@ -40,6 +40,8 @@ Docs read: none (no new library API; Nest decorators, Prisma and zod as already 
 * On an isolated copy `rt_kd` on :4781 (AI off, local identity, Sample seed): `check_csdl3_milestones_browser.ts` and walk `tests/journeys/j_77.ts` were run: `check_csdl3_milestones_browser.ts 4781 xr_studio_rt_kd` **22/22, exit 0**; walk `j_77.ts rt_kd 4781` **76/76, exit 0** (the copy started and stopped in the same command).
 * `graph.mjs --check`: exit 0. `count-any.mjs --against origin/main`: 413 = base. `npm run typecheck`: exit 0 (api: 15 known errors on main, 0 new; web: 0).
 * `run-suites.sh --changed origin/main..HEAD` selects ALL (`case-deadlines/milestones.ts` is read by every browser suite). As `/next` §4 says, I ran the suites of the files I touched (above); the PR's GitHub check runs the rest.
+
+A database change: one migration folder, `20261213050000_cases__sa1b_keydates_decision`, for the Lead's migration read (P-601, P-823).
 
 Done when: `check_sa1b_keydates.ts` exits 0, with a pass and a fail each, for these four lines:
 * a date makes one milestone and its reminders;
@@ -69,6 +71,33 @@ On the demo: nothing visible yet (API only; a screen on the case's Decision pane
 ## CI fix after round 2 (2cf7f10b21)
 * `fast` failed on 5500a3f8d7 at the LR-138 UTC-day check: "UTC DAY (LR-138): 2 added line(s) cut a timestamp to a calendar day". Neither line reads today. Both are stored calendar dates: the reminder sweep's due date is now read through `isoDay` (the existing helper), and the status reminders' `daysBefore` arithmetic on a YYYY-MM-DD date carries `// utc-day: <why>`.
 * Before the fix, `utc-day-check.py origin/main` named the same 2 lines. After it: `ok ... (origin/main..HEAD)`, exit 0. `check_sa1b_keydates.ts` 22/22, `check_csdl3_milestones.ts` 43/43 and `check_csdl1_deadlines.ts` 64/64 still pass, all exit 0.
+
+## Fresh reviewer (whole head 98921e27c9; REVIEW.md §6): Changes, 1 Important, 2 Nit, answered in 52e3f657c8..05bc85f0f7
+* I1, Important: one open status expiry per case blocked the second person's date on a family case (one filing and one decision per person). Fixed: the step stores its decision (`decision_id`, the migration above), and the limit is one open status expiry per filing. Tests:
+  * K11 pass: two approved filings on one case keep two open steps, each naming its decision.
+  * K11 fail: a second date on the same filing, even from a newer decision row, is 409.
+  * K12 pass: the migration and its rollback.
+  * K12 fail: the database refuses a status expiry with no decision, a decision on another step, a refused or another case's decision, a second open one per decision, and a cancel that changes the decision.
+  * Mutation: with the case-wide limit back, K11's second person's date is refused with 409 and the suite stops.
+* N2: the panel's intro now also says "a status expiry from a decision letter reminds 30, 15, 7 and 2 days before".
+* N3: `milestoneRemindersOf`'s key is required.
+* Knock-ons found by the suites and fixed:
+  * A foreign key into `case_decision` changed CS-C1 DW7's TRUNCATE refusal, so there is none; the insert trigger checks the decision instead. `check_csc1_close.ts` is back to 55/0.
+  * CS-W4's list check named the new file, so it is on CS-W3's PROVEN list (census 72, PROVEN 60) and is a named caller of `case-deadlines/milestones`. `check_csw4_walls.ts` 65/0.
+* After the fixes, on scratch databases, all exit 0:
+  * `check_sa1b_keydates.ts` **26/26 PASS, 0 FAIL**
+  * `check_csdl3_milestones.ts` 43/43
+  * `check_csdl1_deadlines.ts` 64/64
+  * `check_csc1_close.ts` 55
+  * `check_csx1_export.ts` 13
+  * `check_cst1_queue.ts` 18
+  * `check_fo7a_money_schema.ts` 122
+  * `check_pf121_switches.ts` 37
+  * `check_features_registry.ts` 27
+  * `check_csw4_walls.ts` 65
+* Also: `migration-slots.py check origin/main..HEAD` PASS, `utc-day-check.py` ok, `npm run typecheck` 0 new.
+* On isolated copies: ISO_ROUND3.
+* A breaker is now owed (schema): BREAKER_ROUND3.
 
 ## Questions
 1. **Watch after close (SA-1B-233 rules 4 and 6, AG17-D63):** a status date is meant to keep reminding after the case closes, plus a 90-day point. Today CS-DL3 cancels a closed case's step reminders, and this row keeps that. Recommendation: a follow-up row (runtime), "status expiry watched after close", which changes the close sweep for `status_expiry` only.
