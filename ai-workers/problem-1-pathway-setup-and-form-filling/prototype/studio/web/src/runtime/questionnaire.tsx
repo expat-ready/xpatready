@@ -490,7 +490,8 @@ function topicState(pages: Section[], passed: Set<string>, checks: ViewCheck[]) 
   const open = st.filter((x) => !x.done && x.text !== "Nothing to answer"), started = pages.some((s) => s.answered);
   if (!started) return open.length === 1 ? open[0] : { tone: "neutral", text: open.every((x) => x.text === "Optional") ? "Optional" : "Not started", done: false };
   // Lead 7's condition (QA-1127): the client never reads a page count, so a topic part-way through says so in words.
-  return { tone: "warn", text: st.length === 1 ? st[0].text : "In progress", done: false };
+  // Breaker B4: a one-page topic too reads "In progress", never a count ("3 to answer"); the page itself lists what is left.
+  return { tone: "warn", text: "In progress", done: false };
 }
 
 /** QA-1127: "Client A · Personal details" (a relative's topic is named for them, so their name is said once). The client
@@ -552,6 +553,8 @@ function SqrOverview({ view, open }: { view: View; open: (i: number) => void }) 
   const parts = view.sections, topics = topicsOf(parts);
   const done = topics.filter((t) => topicState(t.pages.map((i) => parts[i]), passed, view.checks).done).length;
   const next = parts.findIndex((s) => !partState(s, passed, view.checks).done);
+  // Breaker B2 (QA-1127): a topic holds several pages, so pages answered with no topic done yet still continue, not start.
+  const begun = done > 0 || parts.some((s) => { const st = partState(s, passed, view.checks); return st.done && st.text !== "Nothing to answer"; });
   // C6.16: a person kept private from the client has no parts here, only their progress; Send to … sits under each adult.
   const privacy = usePeoplePrivacy(link ? null : view.case.id);
   const priv = view.private_people ?? [];
@@ -568,7 +571,7 @@ function SqrOverview({ view, open }: { view: View; open: (i: number) => void }) 
       <div className="rounded-xl border border-border bg-surface-raised p-4">
         <p className="text-sm font-medium" data-topics={topics.length}>{done} of {topics.length} topics done</p>
         <div className="mt-2 h-2 rounded-full bg-text/10" role="progressbar" aria-valuemin={0} aria-valuemax={topics.length} aria-valuenow={done} aria-label="Topics done"><div className="h-2 rounded-full bg-primary" style={{ width: `${(100 * done) / Math.max(topics.length, 1)}%` }} /></div>
-        {next >= 0 ? <Button className="mt-4 h-11 w-full text-base" onClick={() => open(next)}>{done ? "Continue where you left off" : "Start"} <ChevronRight /></Button> : <Notice tone="ok" className="mt-4" title="Every part is answered">Your officer reviews your answers and may ask you about some of them.
+        {next >= 0 ? <Button className="mt-4 h-11 w-full text-base" onClick={() => open(next)}>{begun ? "Continue where you left off" : "Start"} <ChevronRight /></Button> : <Notice tone="ok" className="mt-4" title="Every topic is answered">Your officer reviews your answers and may ask you about some of them.
           {/* BK-4c (BR-2, BR-4): back to whoever handed over (?from=, a firm person), on the case page; never on a person's own link. */}
           {/* Review m3: only to the person who handed it over in this tab (a hand-typed ?from= of anyone else shows nothing). */}
           {!link && from && isFirmStaff(from) && handedFrom(view.case.id) === from ? <HandOff className="mt-2" to={from} go={`/cases/${view.case.id}`} label={`Hand back to ${handName(from)} (simulated)`} next={<>{handName(from)} picks up from here.</>} data="back" /> : null}</Notice>}
@@ -730,7 +733,7 @@ function SqrPart({ view, index, go, order }: { view: View; index: number; go: (i
         </div>
       ) : null}
 
-      <h1 ref={headingRef} tabIndex={-1} className="text-2xl font-semibold outline-none [overflow-wrap:anywhere]">{part.title}</h1>
+      <h1 ref={headingRef} tabIndex={-1} className="text-2xl font-semibold outline-none [overflow-wrap:anywhere]">{topicTitle(part)}</h1>
       <p className="mt-1 text-sm [overflow-wrap:anywhere]">
         {io.mode === "link" ? "These are your own questions. The person who started the application sees how far you have got, not your answers." : person?.role === "case" ? "Answered once for the whole application." : <>Answering for <b>{inSentence(part.about_label)}</b>{part.subjectId.includes("/") ? (part.group ? " (not on this application)" : " (a parent, not on this application)") : person && !(person.client ?? person.role === "principal") ? ` (${ROLE_WORDS[person.role] ?? (person.role_label ?? person.role.replace(/_/g, " ")).toLowerCase()})` : " (you)"}.</>}
       </p>
