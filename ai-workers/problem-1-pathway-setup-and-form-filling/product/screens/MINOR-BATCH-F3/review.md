@@ -85,3 +85,48 @@ Rules: root `REVIEW.md` (wins on severity, rounds, stopping). The PR is not risk
 **9 / 10** (round 1: 7.5). Re-scored in `journey-test-reviewer-2026-12-13.md` under "Round 2 re-score". Plain words, Correct data, and Trust and sources each move from ½ to 1, because I1, I2 and Nit 2 are fixed. Not re-tested: axe, 400 px width, timings (none are in this diff).
 
 **Verdict: Approve c9811ed35d627d9eb8399f299d94138fc624a27e.** No open Important finding (REVIEW.md §4). This PR is not a risky path (no money, permissions, schema, migration or CI rules), so LR-133 adds nothing. Any push after this approval is reviewed as a diff-only round (P-293).
+
+---
+
+# Fresh reviewer (§6) on f89f623e4eccbaf03ac2957df6830bb4e9fed598
+
+Whole current head against origin/main (`git diff origin/main...f89f623e4e`). I had no earlier round on this PR; I read the rounds above for context only. The PR is not risky under REVIEW.md §5: no money, permissions, schema, migration or CI files.
+
+**1 Important, 1 Nit, 0 Pre-existing.** Journey score (reviewer role, the one score for this check): **8.5 / 10**, no 0. Report: `journey-test-reviewer-2026-12-13.md`, section "Fresh reviewer (§6)".
+
+## What I ran
+* `tsx tests/check_forms_minor_batch_f3.ts`: 19/19, exit 0. `tsx tests/check_qa182_no_box_words.ts`: 8/8, exit 0 (the "form fields" wording in f89f623e4e passes).
+* An isolated copy `rvf3b` on :4456 (started and stopped in one command; web bundle rebuilt by `isolated.sh`): `check_forms_minor_batch_f3_browser.ts 4456 xr_studio_rvf3b` gave **9/9**.
+* My own probe on the same copy (scratchpad script, not committed): refusal on the line at 400, 1024 and 1440 px, no sideways scroll; axe WCAG 2.2 A/AA on the case page with the refusal showing: 0 violations; then "Generate a new copy" (finding F1 below).
+* `optionsOf` from main and from the head over every field of the 16 `p2/config/c1-draft-1-*.json` snapshots (134 fields with choices): **no stored key changed**. Changed labels: IMM 5476 actions, representative type, release action, residence statuses `01`..`09`, phone types, languages: each now reads the form's own words where main showed a digit code. None read the wrong words.
+* `personSteps` on the real `p1/inventory/imm5257e.inventory.json` with all three Canada/US switches ticked: "Question 3, the telephone number", "Question 4, the alternate telephone number", "Question 5, the fax number", each saying to type the number by hand. The new names hold on the real form, not only on the test's fixture.
+
+## Findings
+
+**F1. Important: stale component state (a refusal shown on a copy that was never sent).** `prototype/studio/web/src/runtime/forms.tsx:108`, `:207`
+* **Bug:** `refused` is local state of `ValidatedState`, and `ValidatedState` is mounted with no `key` (`<ValidatedState caseId={caseId} c={latest} … />`). When "Generate a new copy" makes a new `latest`, React keeps the same component and its state, so the old copy's refusal stays on the new copy's line.
+* **Proof (on :4456):** IMM 5257 on Paper, upload the copy unchanged (refusal shows), click "Generate a new copy". The API lists 2 copies; 3 s later the line still reads "This is the copy the product made, unchanged: it was not validated. … Nothing was recorded." beside a copy nobody uploaded.
+* **Effect:** the line states a fact about this copy that is not true (P-46, feedback and state). The PR's claim "until the next upload" does not hold: it stays until the next upload *or forever on later copies*. The same state also outlives the copy going out of date (the button hides, the refusal stays).
+* **Test proves nothing for this case:** `check_forms_minor_batch_f3_browser.ts` never makes a second copy.
+* **Fix:** mount it per copy (`<ValidatedState key={latest.id} …>`), or clear `refused` when `c.id` changes. Add one browser check line: after "Generate a new copy", `[data-validated-refused]` is gone. It fails on this head.
+* **Root cause or symptom:** QA-516's root cause (refusal only in a toast) is fixed; F1 is a new bug beside it, one line to fix.
+
+**Nit**
+1. PR body, QA-516 row: says the line reads "Not recorded: …". Since c9811ed35d (round-1 Nit 2) it shows the server's words alone. Update the row's words (bug class: stale record).
+
+## Checked and held
+* **QA-348, QA-379 (`engine/runtime/answer-sheet.ts:75-84`, `api/src/case-prepare.ts:943-945`):** root cause fixed. A box about "case" reads the filing subject's answer; only the exact channel `document_read` names Document (`case-documents.ts` writes only that and `checked_against_document`). Round-1 I1 stays fixed.
+* **QA-404 (`engine/qd-conditions.ts:277`, `:280`):** the in-force test is the lander's own `sameTree` (`api/src/question-condition.ts:36`, `:49`) over the same `predicateJson` the snapshot carries (`engine/snapshot.ts:297`), so a dropped item is exactly one whose Accept would answer 409. A condition the readings disagree on stays proposed. Browser check 3/3 on :4456.
+* **QA-362 (`engine/form-steps.ts:82-110`):** true words when no number part is written; old words kept when they are; real inventory checked (above).
+* **QA-442 (`engine/runtime/case.ts:184-221`):** keys unchanged everywhere; labels feed only display and the answer sheet's copy words (`case-prepare.ts:90`, `:963`); `runtime.ts:697` reads keys only. IRM 0002 rest rightly left open with a question.
+* **QA-350 (`web/src/pages/scope-words.ts`, `library.tsx:172`):** held; round-1 Nit 3 is answered, not repeated.
+* **QA-405, QA-406:** rightly left open with reasons (held file in #6758; a product choice, AGENTS.md rule 2).
+* The two CI commits after the round-2 Approve (null guards in the browser check; "form fields" in the QA-362 step) change no behaviour.
+
+## Questions (P-582: left-out work is named)
+* Answer sheet, Confirm & use **agreeing** with a client's unconfirmed answer (`case-documents.ts:600-604`) writes a `document_read` version that keeps the client's typed value. Such answers now say Document where main said Client. This matches the PR's stated rule and the agent view's "read from a document", so it is not a finding; the tech lead may want it written into C7.3 so qa does not report it as a regression.
+* QA-442 rest (IRM 0002 re-keying) and QA-406 (product choice): as the builder asks.
+
+**Verdict: Block** for `review: approved` (screen-review wording): fix F1 with its failing check line first, then a diff-only round.
+
+Fresh reviewer: Changes f89f623e4eccbaf03ac2957df6830bb4e9fed598
