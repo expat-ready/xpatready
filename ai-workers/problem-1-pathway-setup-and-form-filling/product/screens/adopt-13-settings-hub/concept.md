@@ -63,3 +63,10 @@ I accept every objection; the build follows these changes, which replace the mat
 * **M4 / Q3 changed** One name: the side entry, the group heading and the crumb all say **"Settings"** (NAV_GROUPS firm label "Settings", home `/platform/settings`); a hub section's trail is "Settings › Team"; the hub page's trail is "Settings" alone, not a link to itself; the side menu marks "Settings" current on every hub section page; sub-addresses mark their section `aria-current="true"` (the exact address keeps `"page"`). Web form stays in that side group under "Settings".
 * **M5** `hub-sections.ts` exports pure `hubGroups(keys)` and `hubSectionOf(pathname)` with Node cases (sub-addresses, a planted all-locked group); the browser check holds a fixed list of the Case officer's expected sections.
 * **m1** No "All settings" line (the crumb links to the hub). **m2** The hub page's body lists the groups only below 1280 px; at 1280 px and wider the column alone. **m3** Hub items carry `data-settings-section` only; checks re-pointed to it. **m4** The "Settings" entry is placed after Help & support's neighbours so Security & your data stays directly before Trust (`check_ir8_trust_browser.ts:67`). **m5** Layout reference: EXPERIENCE §1.
+
+## 9. Tech lead's answers and approval (Lead 7, 13 Dec ~15:1x IST, P-223 (4))
+**Approved: build with §8 in place of the lines it replaces.**
+* **Q1: option A, in this PR.** Re-point the full list from the challenger's grep (about 27 files, j_6 out, j_45/j_87/j_88 still walk the menu, now the hub). Put the grep command and its output in the PR body. Size M.
+* **Q2: the recommendation.** `PlatformFrame` (`frame.tsx`) draws `SettingsMenu` on hub section addresses, from 1280 px (§8 M2). The 18 section pages are not edited.
+* **Q3: §8 M4.** One name, "Settings", for the side entry, the group heading and the crumb. Web form stays in the side group under "Settings".
+* **Q4: the recommendation.** Notifications and Help & support appear in both the hub and My account, and their crumb stays "My account › …".

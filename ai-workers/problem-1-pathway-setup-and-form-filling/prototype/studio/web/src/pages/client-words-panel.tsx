@@ -4,7 +4,8 @@
 // release publishes it. Cases read it from the release they are pinned to. API: POST /library/fields/:key/client-words.
 import * as React from "react";
 import { Check } from "lucide-react";
-import { api, useAction } from "@/lib/api";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { api, isMaintenanceError, useToast } from "@/lib/api";
 import { Button, Field, Input, Notice, Pill } from "@/components/ui/controls";
 import { useCanAuthor } from "@/pages/library-item-actions";
 
@@ -19,8 +20,17 @@ export function ClientWordsPanel({ fieldKey, place, retired, nameOfActor, invali
   const stored = place?.clientQuestionText ?? "";
   const [text, setText] = React.useState(stored);
   const [shown, setShown] = React.useState(stored);
-  if (shown !== stored) { setShown(stored); setText(stored); }
-  const accept = useAction(() => api(`/library/fields/${encodeURIComponent(fieldKey)}/client-words`, { method: "POST", json: { text, seen: place?.clientQuestionText ?? null } }), { success: "Client wording accepted: saved as a draft version; the next release publishes it", invalidate });
+  const [error, setError] = React.useState<string | null>(null);
+  if (shown !== stored) { setShown(stored); setText(stored); setError(null); }
+  // PL16C1-FIELD-ERROR (QA-1124; EXPERIENCE §2.10 [M] errors on the field): a refused wording says why under the box, the
+  // box is marked invalid and described by it, and focus goes there; no toast for it. Typing clears it.
+  const box = React.useRef<HTMLInputElement>(null);
+  const qc = useQueryClient(), toast = useToast();
+  const accept = useMutation<unknown, Error, void>({
+    mutationFn: () => api(`/library/fields/${encodeURIComponent(fieldKey)}/client-words`, { method: "POST", json: { text, seen: place?.clientQuestionText ?? null } }),
+    onSuccess: () => { setError(null); for (const k of invalidate) void qc.invalidateQueries({ queryKey: k }); toast.push({ tone: "ok", text: "Client wording accepted: saved as a draft version; the next release publishes it" }); },
+    onError: (e) => { if (isMaintenanceError(e)) return; setError(e.message); box.current?.focus(); },
+  });
   if (!place) return null;
   const state = place.clientWordsStatus ?? null;
   const changed = text.trim() !== (place.clientQuestionText ?? "");
@@ -33,9 +43,9 @@ export function ClientWordsPanel({ fieldKey, place, retired, nameOfActor, invali
         : state === "DRAFTED" ? <p className="text-xs text-text-muted">Drafted, not yet accepted: clients read the question made from the meaning until a person accepts it.</p>
         : <p className="text-xs text-text-muted">Clients read the question made from the meaning. Write one to put it more plainly.</p>}
       {state ? <p className="text-sm [overflow-wrap:anywhere]">The client reads: <span className="font-medium">{asRead(text.trim() || place.clientQuestionText || "")}</span></p> : null}
-      <Field label="The question as the client reads it" hint="At most 20 words. {you}, {your}, {them} and {yourself} read “they”, “their”, “them” and “themselves” when the client answers for someone else; the form's own words stay under “Why we ask”."><Input value={text} onChange={(e) => setText(e.target.value)} maxLength={300} disabled={retired || !canAuthor} /></Field>
+      <Field label="The question as the client reads it" error={error} hint="At most 20 words. {you}, {your}, {them} and {yourself} read “they”, “their”, “them” and “themselves” when the client answers for someone else; the form's own words stay under “Why we ask”."><Input ref={box} value={text} onChange={(e) => { setText(e.target.value); setError(null); }} maxLength={300} disabled={retired || !canAuthor} /></Field>
       {!canAuthor ? <Notice tone="info" title="Read only">The configuration author accepts client wording; you can see it here.</Notice> : null}
-      <div className="flex justify-end"><Button variant="secondary" onClick={() => accept.mutate(undefined)} busy={accept.isPending} disabled={retired || !canAuthor || !text.trim() || (state === "ACCEPTED" && !changed)}><Check /> {state === "DRAFTED" && !changed ? "Accept drafted wording" : "Accept this wording"}</Button></div>
+      <div className="flex justify-end"><Button variant="secondary" onClick={() => accept.mutate()} busy={accept.isPending} disabled={retired || !canAuthor || !text.trim() || (state === "ACCEPTED" && !changed)}><Check /> {state === "DRAFTED" && !changed ? "Accept drafted wording" : "Accept this wording"}</Button></div>
     </div>
   );
 }
