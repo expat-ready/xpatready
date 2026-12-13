@@ -98,15 +98,15 @@ try {
     const [p] = await q<{ id: string }>("insert into fo_person (firm_id, given_names, family_name, language, created_by, updated_at) values ($1, $2, 'Sample', 'en', 'seed:ag1l', now()) returning id", [FA, `Lead${++n}`]);
     return (await q<{ id: string }>("insert into fo_lead (firm_id, person_id, door, source, owner_staff_id, created_by, updated_at) values ($1, $2, 'MANUAL', 'Sample', $3, 'seed:ag1l', now()) returning id", [FA, p!.id, owner]))[0]!.id;
   };
-  const caseWith = async (team: [string, "OFFICER" | "LEAD_REPRESENTATIVE"][]) => {
+  const caseWith = async (team: [string, "OFFICER" | "LEAD_REPRESENTATIVE"][], firm: { id: string; key: string } = { id: FA, key: "sample-firm" }) => {
     const c = await sql.connect();
     try {
       await c.query("set session_replication_role = replica");
       const k = ++n;
-      const [fp] = (await c.query("insert into fo_person (firm_id, given_names, family_name, language, created_by, updated_at) values ($1, $2, 'Sample', 'en', 'seed:ag1l', now()) returning id", [FA, `Client${k}`])).rows as { id: string }[];
-      const [cl] = (await c.query("insert into case_client (id, workspace_id, firm_key, firm_id, client_number, display_name, display_kind, fo_person_id, created_by) values (gen_random_uuid(), $1, 'sample-firm', $2, $3, $4, 'PERSON', $5, 'seed:ag1l') returning id", [W, FA, 9000 + k, `Client ${k} Sample`, fp!.id])).rows as { id: string }[];
-      const [cs] = (await c.query("insert into runtime_case (id, workspace_id, combination_id, client_actor_id, created_by, case_number, firm_key, firm_id, client_id) values (gen_random_uuid(), $1, gen_random_uuid(), 'user-P', 'user-O', $2, 'sample-firm', $3, $4) returning id", [W, `C-2026-9${String(k).padStart(4, "0")}`, FA, cl!.id])).rows as { id: string }[];
-      for (const [who, role] of team) await c.query("insert into case_team_member (id, firm_id, workspace_id, case_id, user_id, role, assigned_by) values (gen_random_uuid(), $1, $2, $3, $4, $5, 'seed:ag1l')", [FA, W, cs!.id, who, role]);
+      const [fp] = (await c.query("insert into fo_person (firm_id, given_names, family_name, language, created_by, updated_at) values ($1, $2, 'Sample', 'en', 'seed:ag1l', now()) returning id", [firm.id, `Client${k}`])).rows as { id: string }[];
+      const [cl] = (await c.query("insert into case_client (id, workspace_id, firm_key, firm_id, client_number, display_name, display_kind, fo_person_id, created_by) values (gen_random_uuid(), $1, $6, $2, $3, $4, 'PERSON', $5, 'seed:ag1l') returning id", [W, firm.id, 9000 + k, `Client ${k} Sample`, fp!.id, firm.key])).rows as { id: string }[];
+      const [cs] = (await c.query("insert into runtime_case (id, workspace_id, combination_id, client_actor_id, created_by, case_number, firm_key, firm_id, client_id) values (gen_random_uuid(), $1, gen_random_uuid(), 'user-P', 'user-O', $2, $5, $3, $4) returning id", [W, `C-2026-9${String(k).padStart(4, "0")}`, firm.id, cl!.id, firm.key])).rows as { id: string }[];
+      for (const [who, role] of team) await c.query("insert into case_team_member (id, firm_id, workspace_id, case_id, user_id, role, assigned_by) values (gen_random_uuid(), $1, $2, $3, $4, $5, 'seed:ag1l')", [firm.id, W, cs!.id, who, role]);
       await c.query("set session_replication_role = origin");
       return cs!.id;
     } finally { c.release(); }
@@ -320,6 +320,19 @@ try {
   const early = await call("POST", `/api/platform/staff/${L8}/hand-over`, OWNER, { work: { to: U } });
   ok("L7 fail: an active person's work is not handed over by itself (409), and a refused choice leaves them active with their lead",
     early.status === 409 && (await statusOf(L8)) === "ACTIVE" && (await ownersOf([l8lead]))[0] === L8, early.body);
+
+  // ---------------------------------------------------------------- L10 the firm's wall (CS-W3 census: team-handover.ts)
+  // The leaver's case-side id planted on another firm's open case: the read counts only their own firm's case, and the
+  // hand-over moves only that one; the other firm's slot is untouched.
+  const FB = (await q<{ id: string; key: string }>("select id::text, key from platform_firm where id <> $1 order by key limit 1", [FA]))[0]!;
+  const L10 = await person("leaver10", "CASE_MANAGER", true), C10 = await person("colleague10", "CASE_MANAGER", true), l10c = await caseId(L10), c10c = await caseId(C10);
+  const own10 = await caseWith([[l10c, "OFFICER"]]), other10 = await caseWith([[l10c, "OFFICER"]], FB);
+  const read10 = await call("GET", `/api/platform/staff/${L10}/open-work`, OWNER);
+  const d10 = await deactivate(L10, { to: C10 });
+  ok("L10 fail (CS-W3, the firm's wall): another firm's case holding the leaver's id is neither counted nor touched; their own firm's case moves",
+    read10.body.kinds?.find((x) => x.kind === "cases")?.count === 1 && d10.status === 200
+      && (await team(other10)).some((m) => m.user_id === l10c) && !(await team(own10)).some((m) => m.user_id === l10c) && (await team(own10)).some((m) => m.user_id === c10c),
+    { read: read10.body.kinds, other: await team(other10), own: await team(own10) });
 
   // ---------------------------------------------------------------- PF-0c: WorkHandoverPort's contract, every adapter
   // ports/contracts/work-handover-port.contract.ts, run by the fake, by each module's handler (by name) and by every
