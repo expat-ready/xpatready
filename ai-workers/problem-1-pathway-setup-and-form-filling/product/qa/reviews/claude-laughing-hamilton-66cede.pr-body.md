@@ -11,7 +11,9 @@ Row FORM-RETIRE-RELEASED (BACKLOG, forms; the MINOR-BATCH-F1 reviewer's pre-exis
 1. Add the released case to `formCan`'s "remove it there first, then retire it" branch. 2. Check lines per case on `formCan` and on the row (`rowActionOf`). 3. Mutation: main's `formCan` fails the new lines. 4. Suites that read these words. 5. Review.
 
 ## Checks and results
-* `tests/check_forms_minor_f1.ts` (no database, US$0): 22/22, exit 0 (5 new lines: released + used by a draft, on `formCan` ×2 and on the row; released + unused, on `formCan` and on the row).
+* `run-suites.sh --only` (commit f08540ca35), exit 0: `check_forms_minor_f1.ts` 22/22 (no database, US$0), `check_forms_s4_finder.ts` 145/145, `check_forms_s4_runs.ts` 91/91, `check_forms_s4_library_browser.cjs` 114/114.
+* typecheck exit 0; `graph.mjs --check` exit 0; any ratchet 413 = base 413.
+* The new check: 5 new lines: released + used by a draft, on `formCan` ×2 and on the row; released + unused, on `formCan` and on the row).
 
 Mutation: with main's `form-uses.ts`, `check_forms_minor_f1.ts` fails 2 lines ("released and used by a draft: Delete names the draft…" and "never 'it is retired' on Delete while Retire is refused"); 20 pass. The 3 others pass on main too, because they pin behaviour that main already has right.
 
@@ -31,7 +33,7 @@ Cost: US$0. Context share: about 40%.
 * The new `formCan` and row check lines pass, main's `formCan` fails them, the suites that read these words pass, and the reviewer approves.
 
 ## Questions
-None.
+Question for the tech lead: `module-cards.py pr` here fails on `api/src/MODULE.cases.md`, 41 lines, over 40. It is already 41 lines on main (3d5cc7758f, runtime QA1076-DOOR), so any api/src PR trips it. This PR leaves that card alone; whose lane trims it?
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
 
