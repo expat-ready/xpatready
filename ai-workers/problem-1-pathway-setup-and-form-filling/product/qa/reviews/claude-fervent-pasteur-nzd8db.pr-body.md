@@ -77,7 +77,7 @@ The 10 passes are the 8 setup lines and the 2 word lines.
   * check_ir14_coverage_browser 55/55
   * check_engine 44/44
 
-  The same set on 109414e04: running (next push). The PR's own check runs the rest.
+  The same set plus `check_minor_batch_s3` on 91586e8ca (code as 077946cfc): 9 of 9 PASS, exit 0 (c617_stages 32/32, c617_stages_browser 42/42, c116_channels_browser 55/55, c116_item_channel_forms 16/16, c83_review_browser 25/25, review_item_words 7/7, ir14_coverage_browser 55/55, engine 44/44, minor_batch_s3 22/22). The PR's own check runs the rest.
 * Review round 1 (5c04b3e0c): reviewer Changes, breaker Changes. Records: `product/screens/MINOR-BATCH-S3/`.
   * Fixed in 323b60bfc and 109414e04:
     * I-1/F1: QA-372's count, at its root (the firm record's application answers).
@@ -90,6 +90,11 @@ The 10 passes are the 8 setup lines and the 2 word lines.
   * Not changed:
     * Nit 1 and F5's screen part: the add-a-form panel names no by-hand boxes. `add-form.tsx:135` is next to #6883's hunk at 134, so this waits for #6883. The number is right now.
     * The three Pre-existing items (case page CLS at 400 px, Escape focus in Start next stage, two 403 console lines) are not caused by this diff and are left for their own rows.
+* Review round 2 (077946cfc, the diff since 5c04b3e0c): reviewer Approve (journey 9.5/10, the check 22/22 on its copy), breaker Approve (the check 22/22 on its copy). Commits after 077946cfc change only review records and this body.
+  * Not changed, two Minor (API only; the dialog never sends such a request):
+    * R2-1: `GET …/stages/next?foo=1`, or a `valid_until` longer than 40 characters, gets 400 from any caller before the reach check. With no query, the same caller gets 403 or 404. An unknown case id gets the same 400, so whether a case exists is not revealed.
+    * R2-2: an unknown query key is reported as `field: "body"`.
+    * Either fix would need a third review round. Proposed as a follow-up row: parse the query after `reach` and name the field `query`.
 
 On the demo: after merge, at :4400, open a study permit case on the route, press "Start next stage", type a "valid until" date: the Deadline follows it, with its weekday. On a Visitor visa case, Prepare application › Add a form › IMM 0008 reads "22 of 249". Cost: US$0, live AI off. Context share: about 70%.
 

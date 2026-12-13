@@ -59,23 +59,41 @@ The author's check `tests/check_minor_batch_s3.ts 4445 xr_studio_br3` passed 15/
 - Forms now against "may apply": the preview's forms and "may apply" lists never overlap. The dialog line, the API `words` and `counts.forms` agree with one another (they disagree only with Prepare, see F1).
 - Typed deadline arithmetic: client and server give the same day in 56 cases. Cases covered: add_days −400, −90, −1, 0, 1, 30 and 365, against month ends, 29 Feb, both DST change days, year end and 1950/2099.
 - Clearing the date goes back to "Can't set … is missing". The 1900 refusal shows inline and leaves the stage unchanged.
-- The current-stage UCI (QA-371):
-  - It shows only the principal's current answer, never a superseded one (33334444, not 11112222).
-  - Ended and not-started stages do not use the fallback.
-  - After the start, the new CURRENT stage shows "the client's answer now".
-- Add-a-form coverage (QA-354): `fills` equals the copy's `written` in 12 of 12 tries. Forms tried: IMM 0008, IMM 1295 and IMM 5707. People tried: principal, spouse and two children, with different numbers. A form already added answers `already_added`.
-- Roles: the preview refuses the client (both client users), the configuration author, the reviewer and the approver with 403. `addable-forms/:form` refuses the client (403); the configuration author and the reviewer get 404. No new field leaks.
-- "How each form is filed" (QA-356), tested at 1024 px:
-  - Added as Paper, it reads "Added by the case officer on 13 Dec 2026, as Paper (chosen when it was added)".
-  - After a change, it reads "Changed from Paper (chosen when it was added) by …".
-  - The words follow each change, and "combination's default" never appears.
-- QA-410: no placement in any release lacks a question or a meaning, so no key leaks. A removed placement is named from the previous snapshot.
-- QA-347: the contradiction lines and the rounds words match the PR. A count equal to the total gives no line. "sent_back" reads "sent back".
+- The current-stage UCI (QA-371): only the principal's current answer, never a superseded one (33334444, not 11112222). Ended and not-started stages do not use it. After the start, the new CURRENT stage shows "the client's answer now".
+- Add-a-form coverage (QA-354): `fills` equals the copy's `written` in 12 of 12 tries (IMM 0008, IMM 1295, IMM 5707 × principal, spouse, two children). A form already added answers `already_added`.
+- Roles: the preview gives 403 to both client users, the configuration author, the reviewer and the approver. `addable-forms/:form` gives 403 to the client and 404 to the author and reviewer. No new field leaks.
+- "How each form is filed" (QA-356) at 1024 px: "Added by the case officer on 13 Dec 2026, as Paper (chosen when it was added)". After a change: "Changed from Paper (chosen when it was added) by …". "Combination's default" never appears.
+- QA-410: every placement in every release has a question or a meaning, so no key shows. QA-347: the words match the PR; "sent_back" reads "sent back".
 
-## Not verified
-- Keyboard-only entry of the typed date, and the dialog at 1024 px and 200 % (512 px). These ran after the shared web rebuild, so they say nothing about the commit.
-  - On that build: Start and the date box are reachable by Tab, Escape returns focus, and there is no sideways scroll.
-  - Typing goes through the same `onChange` path as `fill`, which worked on the commit. Typing the year one digit at a time briefly shows years like "31 May 2" (cosmetic).
-- "A stored value, then a different typed one": a CURRENT stage cannot store a key detail (it is refused), so this cannot be reached in the UI.
+Not verified in round 1 (shared web rebuild mid-run): keyboard entry, 1024 px and 200 %. These were re-run in round 2. "A stored value, then a different typed one" cannot be reached: a CURRENT stage refuses key details.
 
-Breaker: Changes 5c04b3e0c806f2c11e0faddfb9802881d401063f
+Breaker (round 1): Changes 5c04b3e0c806f2c11e0faddfb9802881d401063f
+
+## Round 2 — head 077946cfc486a2e3fc1c8533e71f6d6bd4b6833d
+Fresh `br3` on :4445, web bundle rebuilt from the head; working tree clean at the head. The author's check passed 22/22.
+
+Round 1 re-checked on the head:
+- F1 fixed: "2 forms: IMM 5476, IMM 5710; 3 more …", and the new stage lists the same 2.
+- F2 fixed: the UCI box opens empty while the panel shows the client's answer.
+- F3 and F4 fixed: `deadline_typed` shows the weekday, "(weekend)" and Missed (1950-01-01 → "Sun 1 Jan 1950 (weekend)", missed). 2027-02-30, a full-width digit, a trailing NUL and a datetime all return "write a date as YYYY-MM-DD". 2100-12-31 is accepted; out-of-range dates are refused.
+- F5 fixed: by_hand 22 = 22. F6: `dayOnly` now uses UTC.
+
+**R2-1, Minor: `GET …/stages/next` checks the query before it checks who is asking.**
+- Steps: send `?foo=1` or a 41-character `valid_until` as the client (both users), the configuration author, the reviewer, another firm's user (user-S), and on an unknown case id.
+- Expected: the same 403/404 those callers get with no query.
+- Actual: 400 for every one of them, with zod's raw words ("Too big: expected string to have <=40 characters").
+- The 400 is the same for an unknown case id, so it does not reveal whether a case exists.
+- Cause: `parse(PreviewQuery …)` runs before `reach` (`api/src/case-stages.ts` `preview`).
+
+**R2-2, Minor: an unknown query key is reported against the wrong field.** `?foo=1`, `?valid_until[]=…` and `?__proto__=x` return `field: "body"` ("Unrecognized key"). The problem is in the query, not the body. The dialog never sends such a request, so this shows only through the API.
+
+Held in round 2:
+- Repeated `valid_until` → 400 "expected string, received array". Extra keys and 41+ or 5,000-character values → 400 in about 3 ms, with no compute. Spaces around a date are trimmed, as the start trims them. An empty value → `deadline_typed: null`.
+- With a good date, a typed preview takes 98–141 ms (10 calls).
+- A case with no deadline rule (Visitor visa) and the last stage (work, after the start) both ignore `valid_until` and return `deadline_typed: null`.
+- Firm-record carry-over: only the representative's firm-record answers move to the next application, and they are worked out live. A case cannot be opened without a representative ("Choose the representative of record"), so the "no representative" path cannot be reached. Toast "2 forms added (3 more …)" = the new stage's list (IMM 5476, IMM 5710).
+- Keyboard only, at 1024 px and 512 px (200 %): Start and the date box are reachable by Tab.
+  - Typing 05302027 sends 4 previews (one per year digit) and ends on "Sun 30 May 2027 (weekend)", with no sideways scroll.
+  - While a typed preview loads, the line briefly shows "Can't set … is missing" (cosmetic).
+
+Breaker: Approve 077946cfc486a2e3fc1c8533e71f6d6bd4b6833d
