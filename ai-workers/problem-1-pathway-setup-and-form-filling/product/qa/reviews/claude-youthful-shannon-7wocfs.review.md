@@ -43,3 +43,20 @@ No real fixture shows either today. Fix: replace a match only when `nameOf` know
 Not run as a separate journey-test report. There is no screen item (`screens/NN`) for this batch, and the brief limits my writes to this file. The scripted walks above (1440 px, axe WCAG 2.2 AA on every dialog touched) cover the changed flows. There is no journey score for this check.
 
 Reviewer: Approve bffd867979874239b0a25f67500039570401abbb
+
+## Round 2 (diff only: `git diff bffd867979..cf68334acb`, REVIEW.md §6)
+**0 Important, 0 Nit (new), 0 Pre-existing (new)**. Round 1 had no Important finding. The Nits:
+* **N1: fixed** in cf68334acb (`check_minor_batch_r2_browser.ts:13`, and the PR body). The usage line now passes `--tsconfig studio/api/tsconfig.json`, the flag round 1's working run used.
+* **N2: fixed** in cf68334acb (`fill-case.ts:98`). It now covers `document.` keys. The lookbehind `(?<![@\w.-])` and the lookahead `(?![\w@-])` keep it off e-mail addresses and domain names. I probed the regex with node:
+  * "info@employer.ca, x" and "see www.application.gc.ca" stay as they are.
+  * "employer.ca-x" and "a-person.x" stay as they are.
+  * `document.in_english_or_french`, `(person.x_y.z)` and `case.b,` are still replaced.
+  * A key at the end of a sentence ("person.a is not confirmed.") is still replaced.
+  * The two new word steps in the check (`check_minor_batch_r2_browser.ts:48`) would fail with the round-1 regex.
+  * What is left is small: a bare domain typed on its own ("employer.ca") is still read as a key. That is acceptable for a reason that only quotes a person's value.
+* **N3: not fixed, accepted.** The builder's reason: the reason never shows a key either way, and the follow-up is named in the PR body. A Nit does not block.
+* **P1:** left to a screens row, as logged.
+
+I did not rerun the browser walks: the diff changes only the regex, one words step and a comment. The coordinator is rerunning `check_minor_batch_r2_browser` on :4436.
+
+Reviewer: Approve cf68334acb1d15c89c1e95122566435968dcc80e

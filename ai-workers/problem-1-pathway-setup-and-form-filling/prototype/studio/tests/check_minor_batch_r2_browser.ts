@@ -10,7 +10,8 @@
 //   QA-328: in "Change how IMM 5257 is filed", a click on an option's note (not only its name or radio) selects it.
 //   QA-151, QA-166, QA-167 (closed without code): a body that is not JSON answers in our words; a child of 10 is never
 //     asked whether they have children; no section title on either questionnaire is a system key.
-//   zsh studio/tools/isolated.sh rt_mbr2 4436 start && tsx --tsconfig studio/api/tsconfig.json studio/tests/check_minor_batch_r2_browser.ts 4436 xr_studio_rt_mbr2
+//   zsh studio/tools/isolated.sh rt_mbr2 4436 start && tsx studio/tests/check_minor_batch_r2_browser.ts 4436 xr_studio_rt_mbr2
+//   (run-suites.sh adds --tsconfig studio/api/tsconfig.json; by hand, add it after tsx.)
 import { spawnSync } from "node:child_process";
 import { createRequire } from "node:module";
 import { join } from "node:path";

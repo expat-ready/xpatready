@@ -35,7 +35,7 @@ Kept clear of open PRs' files: `item-channels.tsx` and `App.tsx` are also change
 ## Done when
 Done when: `check_minor_batch_r2_browser.ts` and `check_c82_record_browser.ts` pass on the branch, each fix's step fails on main's app code, and the reviewer approves. Stop after 3 tries (1 used).
 
-* `tsx --tsconfig studio/api/tsconfig.json studio/tests/check_minor_batch_r2_browser.ts 4436 xr_studio_rt_mbr2` (new; isolated copy): **25/25, exit 0**
+* `tsx --tsconfig studio/api/tsconfig.json studio/tests/check_minor_batch_r2_browser.ts 4436 xr_studio_rt_mbr2` (by hand; through `run-suites.sh` too) (new; isolated copy): **25/25, exit 0**
 * `tsx --tsconfig studio/api/tsconfig.json studio/tests/check_c82_record_browser.ts 4437 xr_studio_rt_c82b` (new QA-294 step): **41/41, exit 0**
 
 Mutation: the 7 app files put back to origin/main (tests kept), web rebuilt → `check_minor_batch_r2_browser` 12/19 exit 1 (FAIL QA-139 ×2, QA-171 ×2, QA-286 "inDialog empty", QA-328 "note selects it", then it stops); `check_c82_record_browser` 28/30 exit 1 (FAIL QA-294: `["Correct a number…", …]` twice). QA-297's steps come after the stop; it was reproduced by the walk on main before the fix (toast "Say why the representative changes (at least 5 characters). Say why …" left beside "Representative of record changed").
@@ -44,6 +44,7 @@ Explainer: not applicable (small wording and behaviour fixes on existing screens
 
 ## Checks (on the head)
 * `run-suites.sh --changed origin/main..HEAD` selects ALL (1080: `web/src/lib/api.ts` is shared), so per `/next` §4 the suites of the touched code ran by their usage lines: see the comment below (`run-suites.sh --only` with c116 channels, c10.1 Demo menu, bk19 validate, b107 representative copies, c76 readiness, bk13 zero-code run, and the two above). The PR's GitHub check runs the rest.
+* `run-suites.sh --only "check_c116_channels_browser.ts check_c10_1_browser.cjs check_bk19_validate_browser.ts check_b107_representative_copies.ts check_c76_readiness.ts check_bk13_zero_code_run.ts check_c82_record_browser.ts"` on cf68334acb: all 7 PASS (55/55, 12/12, 15/15, 28/28, 91/91, 45/45, 41/41); `check_minor_batch_r2_browser.ts` through `run-suites.sh --only` after the usage-line fix: 25/25, exit 0.
 * `node product/tools/graph.mjs --check` exit 0; `count-any.mjs --against origin/main` 413 → 413; eslint on every changed file: clean.
 * Walk at 1440 px (the new check is the walk, with axe WCAG 2.2 AA on each dialog): Demo › Load the configured checkpoint as the Case officer; case page › Change channel: IMM 5257; Case team › Change representative.
 
@@ -52,8 +53,9 @@ On the demo: as Case officer, Demo › Load the configured checkpoint… › Loa
 Docs read: none (no new library API; `useMutation`'s `reset()` is already used in this app)
 
 ## Review
+* Round 2 at cf68334acb (diff since bffd867979): **Approve**, 0 Important, 0 new Nit; N1, N2 fixed, N3 accepted as a follow-up. Then the usage-line correction above (a comment-only change to the check), so a fresh reviewer reads the whole head.
 * Round 1 at bffd867979 (whole head, fresh `screen-reviewer`): **Approve**, 0 Important, 3 Nit, 1 Pre-existing (`qa/reviews/claude-youthful-shannon-7wocfs.review.md`). It ran both checks on its own copies (25/25, 41/41).
-  * N1 (the new check's usage line lacked `--tsconfig studio/api/tsconfig.json`): fixed in the next commit.
+  * N1 (the new check's usage line lacked `--tsconfig studio/api/tsconfig.json`): first fixed in cf68334acb by adding the flag to the usage line, but `run-suites.sh` then refused the line (it adds the flag itself and wants `tsx studio/tests/<file>`). Put back as `tsx studio/tests/…`, with a comment line saying to add the flag by hand; `run-suites.sh --only check_minor_batch_r2_browser.ts` 25/25, exit 0.
   * N2 (the key pattern missed `document.` keys and could rewrite part of a typed e-mail such as `info@employer.ca`): fixed in the next commit (`document.` added; never inside an address or a domain), with two new steps in the words part of the check.
   * N3 (Ready to file has no caption fallback for a key no one is asked, where Prepare application has): not fixed; the reason still never shows the key ("the answer it names"). Left for a follow-up.
   * Pre-existing P1: the author's Preview (`web/src/pages/preview.tsx:167`) prints the filler's raw reason; a screens-lane row.
