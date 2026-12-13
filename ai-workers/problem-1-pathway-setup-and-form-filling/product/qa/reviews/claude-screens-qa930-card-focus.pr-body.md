@@ -1,46 +1,52 @@
-Title: screens: QA930-CARD-FOCUS — the card payments check waits for focus after a refused Connect (QA-930, FO-7s2)
+Title: screens: QA930-CARD-FOCUS — a refused Connect on card payments always puts focus on its words; the check waits for it (QA-930, FO-7s2)
 
-**QA930-CARD-FOCUS (screens lane; started by Founder desk 2 on the founder's ask of 13 Dec: owners for every Major bug).** Fixes QA-930 (Bug in the test · Major). Test-only: no app code, no money path, no schema, no migration.
+**QA930-CARD-FOCUS (screens lane; started by Founder desk 2 on the founder's ask of 13 Dec: owners for every Major bug).** Fixes QA-930 (filed as Bug in the test · Major; review round 1 found the app's half too). Card payments settings: focus only. No money path, no schema, no migration, no shared contract.
 
 ## Explainer
-What changed: the card payments browser check (`tests/check_fo7s2_card_browser.ts`) now waits, up to 10 s, until focus is on a refused Connect's words, instead of reading focus at the moment the refusal appears.
-Why: QA-930. The page (`web/src/modules/client-money/settings/card-payments/section.tsx:68`) moves focus to the refusal in the next animation frame; the check read focus straight after `[data-card-refused]` appeared, so a slow CI shard could read it a frame early (run 48073200938 failed it on the first try, passed on retry).
-What could break: nothing in the app (it is unchanged). The check could now pass a refusal whose focus arrives late (up to 10 s); a refusal that never takes focus still fails (proved below).
+What changed: (1) the card payments page now moves focus to a refused Connect's words once React has drawn them; (2) the card payments browser check waits (up to 10 s) for that focus instead of reading it at once, and repeats 20 refused Connects by keyboard.
+Why: QA-930 (run 48073200938 failed the focus line on the first try). Two races: the check read focus before the page's next-frame focus call; and that call itself (`requestAnimationFrame` in Connect's `finally`) sometimes ran before React drew the refusal, so it found no box and focus stayed on the page (the reviewer saw 5 in 110 refusals; this branch's 20-refusal check fails 2 of 2 runs on main's `section.tsx` with CPU 4x, focus on `<body>`).
+What could break: where focus lands after Connect ends without leaving for Stripe (refusal → its words, otherwise → the button), on Money › Settings › Getting paid only. The step-up dialog's own focus, Cancel's refocus (break m8) and the Check again focus are unchanged.
 
 ## What and why
-* `focusedOnRefusal(page, ms)`: `page.waitForFunction` on the same focus test as before (focus inside the `tabindex=-1` box holding `[data-card-refused]`); false on timeout, so the `ok` line fails loudly (no silent catch of a wait the test relies on).
-* A fail step on a bare page: a refusal box that never takes focus → the wait returns false ("FO-7s2 K fail: a refusal that never takes focus is caught by the wait (QA-930)"); the same box focused in the next frame → found ("K pass: a refusal focused in the next frame is found").
-* `CPU_THROTTLE=4` (optional env): every tab's CPU slowed 4x through Chromium's `Emulation.setCPUThrottlingRate`, to reproduce a slow shard. Off by default; CI runs unchanged.
+* `web/src/modules/client-money/settings/card-payments/section.tsx`: Connect's `finally` sets a `refocus` state (`to`: refused or button, `n`: a counter, so a second identical refusal focuses again); a `useLayoutEffect` on it focuses the target after the commit that drew it. Replaces the `requestAnimationFrame` call.
+* `tests/check_fo7s2_card_browser.ts`:
+  * `focusedOnRefusal(page, ms)`: `page.waitForFunction` on the same focus test as before; false only on a `TimeoutError` (anything else throws), so the line fails loudly. A failed line names what had focus (`focusNow`, review Nit 3).
+  * A fail step on a bare page: a refusal box that never takes focus is caught ("K fail: a refusal that never takes focus is caught by the wait"); the same box focused a frame later is found.
+  * "K fail: in 20 refused Connects by keyboard, focus never stays on the page (QA-930)": fails on main's app code, passes with the fix.
+  * `CPU_THROTTLE=4` (optional env): every tab's CPU slowed 4x through Chromium's `Emulation.setCPUThrottlingRate`, to reproduce a slow shard. Off by default; CI runs unchanged.
 
 ## Plan
-1. Duplicate check. 2. Wait on the focus state; fail step. 3. Mutation (the `ref` focus line removed). 4. 10 runs plain, 10 with CPU 4x. 5. Reviewer on the exact head.
+1. Duplicate check. 2. Wait on the focus state; fail step. 3. Mutation. 4. 10 runs plain, 10 with CPU 4x. 5. Reviewer; round 1 Important (the app race) → fix in `section.tsx` with a fail test first; breaker (row: `section.tsx` touched). 6. Reviewer round 2 on the exact head.
 
 ## Done when; stop after 3 tries on any check
 Row's Done when, word for word: "The suite waits on the focus state, with a fail step that proves a refusal that never takes focus is caught (FAILS when the `ref` focus line is removed); 10 runs in a row and with CPU throttled 4x exit 0. If the fix touches `section.tsx`, the breaker reads it (money screen)."
-* Waits on the focus state: `focusedOnRefusal` (above). PASS.
+* Waits on the focus state: `focusedOnRefusal`. PASS.
 * Fail step: "FO-7s2 K fail: a refusal that never takes focus is caught by the wait (QA-930)". PASS.
-* FAILS when the `ref` focus line is removed: see Mutation. PASS (54/55, exit 1).
-* 10 runs in a row exit 0: **10 PASS, 0 FAIL** (55/55 each).
-* With CPU throttled 4x exit 0: **10 PASS, 0 FAIL** (55/55 each, `CPU_THROTTLE=4`).
-* `section.tsx` not touched by the fix (only reverted after the mutation), so no breaker (row: breaker only if it is touched).
+* FAILS when the `ref` focus line is removed: see Mutation. MUTATION_RESULT
+* 10 runs in a row exit 0: PLAIN_RESULT
+* With CPU throttled 4x exit 0: CPU_RESULT
+* `section.tsx` touched, so the breaker read it: BREAKER_RESULT
 
-Mutation: section.tsx's refusal focus `(said ? refused.current : button.current)?.focus()` → `(said ? null : button.current)?.focus()` -> "FO-7s2 K pass: after the refusal, focus is on its words, never the page (review m2)" fails (54/55, exit 1, fresh copy rebuilt from the mutated code); restored.
+Mutation: MUTATION_LINE
 
 ## Checks and results
-* `tests/check_fo7s2_card_browser.ts` on an isolated copy (qa930, :4931, live AI off, PLATFORM_IDENTITY=local) at 3101c5e584: 55/55, exit 0; then 10 in a row exit 0; then 10 with `CPU_THROTTLE=4` (10 of 10 exit 0, 55/55 each).
-* `graph.mjs --check` exit 0; `count-any` 413 = 413.
-* Reviews: REVIEW_RESULT
+* Round 1 head 3101c5e584 (test-only): 55/55; 10 plain runs and 10 with CPU 4x all exit 0; mutation (rAF focus → null) 54/55 exit 1.
+* Fail test first: main's `section.tsx` with this branch's check, CPU 4x, fresh copy: 55/56, exit 1, twice ("#15, #20: <body>"; "#14: <body>").
+* Head b2884a6e65 on a fresh copy (qa930, :4931, live AI off): RUNS_SUMMARY
+* eslint on `section.tsx` clean; `tsc --noEmit` (web) clean; `graph.mjs --check` exit 0; `count-any` 413 = 413.
+* Reviews: reviewer (Opus) round 1 on 3101c5e584 **Changes**, 1 Important (the app's own focus race: fixed in b2884a6e65 with the 20-refusal fail test), Nit 2 (any error read as "not focused": fixed, only TimeoutError), Nit 3 (failed line names nothing: fixed, `focusNow`), Pre-existing 4-5 (Check again focus read at once at `:227`, fixed 3 s sleep at `:178`, silent `.catch` at `:224`) left for a follow-up row (Question 1). `screens/fo-7s-money/review-qa930.md`. REVIEW2_RESULT
 
 Duplicate check: searched open PRs (none naming QA930, QA-930 or card focus), remote branches (none), BACKLOG.md and history/BACKLOG-done-*.md (only this row; PAY-DIALOG-FOCUS is the payment dialog, another file; L-60-c the Connect button's visibility), main's code (`check_fo7s2_card_browser.ts` reads focus at once) and qa/BUGS.md (QA-930, this bug); none.
 Docs read: playwright@1.64.1 page.waitForFunction (the package's own types/types.d.ts; the same call as check_a24_3_client_principal_browser.ts:71)
 Docs read: playwright@1.64.1 Emulation.setCPUThrottlingRate (the package's own types/protocol.d.ts: "rate: slowdown factor (1 is no throttle, 2 is 2x slowdown)")
-Card unchanged: no module card line touched (a test-only change in an existing check).
+Docs read: react@19.2.7 useLayoutEffect (@types/react@19.3.0 index.d.ts: "fires synchronously after all DOM mutations ... before the browser has a chance to paint"; already used in web/src/modules/platform/audit/activity-log-page.tsx)
+Card unchanged: no module card line touched.
 
-On the demo: nothing changes on screen (test only). Money › Settings › Getting paid › Card payments › Connect with Stripe on a server with no Stripe key: the refusal's words take focus, as before.
-Cost: US$0 (live AI off, no paid call). Context share: about 25%.
+On the demo: Money › Settings › Getting paid › Card payments › Connect with Stripe (a server with no Stripe key): the refusal "Card payments are not set up on this server yet. Nothing was changed." takes focus, every time; press Connect again by keyboard and it does again.
+Cost: US$0 (live AI off, no paid call). Context share: about 35%.
 
 ## Questions for the tech lead
-None.
+1. **Follow-up row for the reviewer's Pre-existing 4-5** in the same check (Check again focus read at once, a fixed 3 s sleep, a silent `.catch` on a wait). Recommendation: one small screens row, test-only, same pattern as this PR.
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
 
