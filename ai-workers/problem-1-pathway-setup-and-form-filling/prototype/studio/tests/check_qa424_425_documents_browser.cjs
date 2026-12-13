@@ -7,7 +7,7 @@
 //   review I1: removing that line from its Edit says it is removed, never saved.
 // Fails on main 9f1516ae9 (before MINOR-BATCH-S4): the options are bare names, the toast reads "Document requirement
 // added to the draft" and the list stays on the principal applicant. US$0, never :4400.
-//   zsh tools/isolated.sh screens_s4 4440 start && node tests/check_qa424_425_documents_browser.cjs 4440 xr_studio_screens_s4 [shots dir]
+//   COPY_PREFIX=screens zsh studio/tools/isolated.sh screens_s4 4440 start && node studio/tests/check_qa424_425_documents_browser.cjs 4440 xr_studio_screens_s4 [shots dir]
 const path = require("path"); const { execFileSync } = require("child_process");
 const { chromium } = require("../node_modules/playwright");
 const port = process.argv[2], DB = process.argv[3], SHOTS = process.argv[4];
