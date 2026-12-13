@@ -18,9 +18,13 @@
 //       the family link and the adult's own link still open.
 //   Q8  a case switched off again, then a closed case (withdrawn): the one 404 on read and save, though its portal is on.
 //   Q5 and Q8 call every one of the door's ten routes (review I1).
+//   Q9  an email answer (CodeQL js/polynomial-redos, Lead 7 on #6805): a 50,000-character "!@!.!.!.…" answer is refused in
+//       under 50 ms, before any pattern runs, and the old pattern is timed on it to show what this catches; through the
+//       portal too, nothing stored; a plain address still passes and a malformed one is refused in words.
 // Sample people and synthetic data only; US$0, live AI off. Run from prototype/:
 //   zsh studio/tools/isolated.sh cp1q 4436 start AI_LIVE=off PLATFORM_IDENTITY=local && tsx studio/tests/check_cp1_portal_q.ts 4436 xr_studio_cp1q
 import type { PortalTodo } from "../contracts/portal-todos.ts";
+import { emailProblems } from "../engine/runtime/case.ts";
 import { recorder } from "./runtime/api.ts";
 import { CLIENT, cp1Family, OFFICER, REP } from "./runtime/cp1-family.ts";
 
@@ -178,6 +182,29 @@ try {
   const famStill = await call("GET", `/runtime/cases/${caseId}/questionnaire`, undefined, CLIENT), ownStill = await fetch(`${BASE}/api/link/me`, { headers: { authorization: `Bearer ${session}` } });
   ok("Q7 pass: the family link and the adult's own link still open", famStill.status === 200 && ownStill.status === 200, { family: famStill.status, own: ownStill.status });
 
+  // ----------------------------------------------------------------------------------------------------- Q9
+  // CodeQL js/polynomial-redos (Lead 7 on #6805): this PR is the first door that lets a client's answer reach the email
+  // check. The old pattern is timed on the same answer, so the line shows what it would catch.
+  const timed = (f: () => unknown) => { const t = performance.now(); f(); return performance.now() - t; };
+  const evil = "!@!." + "!.".repeat(24_998), OLD = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+  const newMs = timed(() => emailProblems(evil)), refused = emailProblems(evil), oldMs = timed(() => OLD.test(evil + " "));
+  ok(`Q9 fail: a ${evil.length}-character "!@!.!.!.…" email answer is refused in under 50 ms (${newMs.toFixed(1)} ms; the old pattern took ${oldMs.toFixed(0)} ms on it)`,
+    evil.length === 50_000 && newMs < 50 && refused.length === 1 && /Keep it to 254 characters/.test(refused[0]) && oldMs > 50, { newMs, oldMs, refused });
+  const under = "!@!." + "!.".repeat(124), underMs = timed(() => emailProblems(under));
+  ok("Q9 fail: an answer under the length limit still runs no slow pattern (250 characters of the same shape, under 5 ms, refused in words)",
+    underMs < 5 && emailProblems(under)[0] === "Enter an email address like name@example.com.", { underMs, got: emailProblems(under) });
+  ok("Q9 pass: plain addresses pass (name@example.com, first.last@sub.example.org); a@b, a@b..c, .a@b.c and a b@c.d are refused in words",
+    emailProblems("name@example.com").length === 0 && emailProblems("first.last@sub.example.org").length === 0
+      && ["a@b", "a@b..c", ".a@b.c", "a b@c.d"].every((x) => emailProblems(x)[0] === "Enter an email address like name@example.com."),
+    ["a@b", "a@b..c", ".a@b.c", "a b@c.d"].map((x) => [x, emailProblems(x)]));
+  const emailQ = (await portalView()).view?.sections.flatMap((x) => x.questions).find((x) => !x.hidden && !x.group && (x.value_type === "email" || /email/.test(x.fact)));
+  if (emailQ) {
+    const before9 = (await familyView()).sections.flatMap((x) => x.questions).find((x) => x.subjectId === emailQ.subjectId && x.fact === emailQ.fact)?.answer ?? null;
+    const t9 = performance.now(), put9 = await api(A.token, "PUT", `/portal/cases/${caseId}/answers/${emailQ.subjectId}/${emailQ.fact}`, { value: evil, expectedId: before9?.id ?? null }), ms9 = performance.now() - t9;
+    const after9 = (await familyView()).sections.flatMap((x) => x.questions).find((x) => x.subjectId === emailQ.subjectId && x.fact === emailQ.fact)?.answer ?? null;
+    ok(`Q9 fail: through the portal, the 50,000-character email answer is refused (422) in words and nothing is stored (${ms9.toFixed(0)} ms for the whole call)`,
+      put9.status === 422 && /Keep it to/.test(put9.text) && (after9?.id ?? null) === (before9?.id ?? null), { status: put9.status, text: put9.text.slice(0, 200), fact: emailQ.fact });
+  } else ok("Q9 setup: the Sample family's questionnaire has an email question the portal can answer", false, "no email question found");
   // ----------------------------------------------------------------------------------------------------- Q8
   const off2 = await sw(false), r8 = await portalView(), s8 = q ? await api(A.token, "PUT", `/portal/cases/${caseId}/answers/${q.subjectId}/${q.fact}`, { value: "Sample off", expectedId: null }) : { status: 0 };
   ok("Q8 fail: the case switched off again: the one 404 on read and save", off2.status === 200 && r8.status === 404 && s8.status === 404, { off2: off2.status, r8: r8.status, s8: s8.status });
