@@ -15,7 +15,7 @@
 // A logged finding that no longer shows is printed as FIXED (the row's owner closes the BUGS row; not a failure).
 // Mutations (PR body): a page's input label removed → a new axe finding (label) fails it; a page's key gate removed → the
 // officer opens a page the rules refuse and it fails.
-// Sample firms, Sample staff and CP1's Sample family only; US$0, no model call, live AI off. Nightly: nightly.yml runs every
+// Sample firms, Sample staff and CP1's Sample family only; US$0, no model call, live AI off. Nightly: the nightly workflow runs every
 // suite with a usage line (run-suites.sh full set), so this one runs there every night with no workflow change. Run from prototype/:
 //   zsh studio/tools/isolated.sh evsweep 4430 start AI_LIVE=off PLATFORM_IDENTITY=local PLATFORM_SYSTEM_IDENTITY=local && tsx studio/tests/check_all_screens_sweep_browser.ts 4430 xr_studio_evsweep
 // (the form run-suites.sh reads; it starts and stops the copy itself. By hand, stop it after: isolated.sh evsweep 4430 stop)
