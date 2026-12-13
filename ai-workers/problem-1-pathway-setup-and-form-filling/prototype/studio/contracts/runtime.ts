@@ -138,8 +138,20 @@ export const OpenCaseFromOffer = NewCase.omit({ clientId: true, idempotencyKey: 
  *  client is the route's; the program is chosen; the principal is the client's own name (typed only when that name is
  *  outside a principal's limits), or, for a COMPANY client, one of its live contacts. The create-request key makes a
  *  double click one case. Strict: an unknown field is refused by name, never dropped. */
+/** RQ-07 part 2 (AG-7-53, AG-7-1 r9(b), P-492 (2)): the kinds a person picks for "New case from this case". Worker permit
+ *  and stream changed are the system's own links (AG-7-55, AG-7-34), never chosen here. */
+export const LINK_FROM_KINDS = ["REAPPLICATION_OF", "RELATED"] as const;
+const LINK_FROM_KIND = `linkFrom.kind: one of ${LINK_FROM_KINDS.join(", ")}.`;
+export const NewCaseLinkFrom = z.strictObject({
+  caseId: z.string({ error: "linkFrom.caseId: the earlier case's id." }).uuid("linkFrom.caseId: the earlier case's id."),
+  kind: z.enum(LINK_FROM_KINDS, { error: LINK_FROM_KIND }),
+}, { error: "linkFrom: send caseId and kind, and nothing else." });
+export type NewCaseLinkFrom = z.infer<typeof NewCaseLinkFrom>;
 export const NewCaseForClient = NewCase.omit({ clientId: true }).partial({ principal: true }).extend({
   principalContactId: OpenCaseFromOffer.shape.principalContactId,
+  /** RQ-07 part 2: open the new case already linked to an earlier case of the firm (the new case is the link's `from`),
+   *  in the opening's own transaction; needs agent/case:edit as well as agent/case:create. */
+  linkFrom: NewCaseLinkFrom.optional(),
 }).strict();
 export type NewCaseForClient = z.infer<typeof NewCaseForClient>;
 
