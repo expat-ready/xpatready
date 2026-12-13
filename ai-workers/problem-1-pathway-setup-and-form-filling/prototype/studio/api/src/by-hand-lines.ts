@@ -1,0 +1,22 @@
+// QA-335 (C7.7, EXPERIENCE plain short words): a copy's "To write by hand" list says each question once. A check-box
+// group (IMM 5645's "type of temporary residence application": Visitor, Student, Worker, Other) is one question with a
+// box per choice; listing it once per box repeated the same words five times. One line per question and reason, naming
+// its boxes by their printed captions. Ready to file keeps one line per box (the tech lead's ruling on #1317: a pass
+// for one box never covers another); this is only the copy's list. Pure: tests/check_forms_minor_batch_f2.ts.
+
+export type ByHandBox = { label: string; why: string | null; caption?: string | null };
+
+/** One entry per question (label) and reason, in first-seen order; when a question has more than one box, the boxes'
+ *  own captions follow its label ("…: its boxes Visitor, Student, Worker, Other"). */
+export function byHandLines(boxes: ByHandBox[]): { label: string; why: string | null }[] {
+  const groups = new Map<string, { label: string; why: string | null; captions: string[]; n: number }>();
+  for (const b of boxes) {
+    const k = `${b.label}\u0000${b.why ?? ""}`;
+    const g = groups.get(k) ?? { label: b.label, why: b.why, captions: [], n: 0 };
+    g.n++;
+    const c = (b.caption ?? "").trim();
+    if (c && c !== b.label && !g.captions.includes(c)) g.captions.push(c);
+    groups.set(k, g);
+  }
+  return [...groups.values()].map((g) => ({ label: g.n > 1 && g.captions.length > 1 ? `${g.label}: its boxes ${g.captions.join(", ")}` : g.label, why: g.why }));
+}

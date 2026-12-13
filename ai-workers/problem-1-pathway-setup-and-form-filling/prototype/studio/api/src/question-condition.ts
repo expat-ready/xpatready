@@ -86,6 +86,11 @@ export async function releaseCondition(tx: Tx, workspaceId: string, pack: number
   const out: { kind: string; key: string; label: string; action: string }[] = [];
   for (const c of await tx.libraryChange.findMany({ where: { workspaceId, kind: COND_KIND, status: "APPROVED" } })) {
     if (await tx.sectionQuestion.count({ where: { workspaceId, lineageKey: c.key, status: "DRAFT" } })) continue;
+    // QA-267: approving commits the decision before its draft is written, so a release in between finds no draft. Only a
+    // published question that carries this change's condition releases it; until then it stays approved, and the next
+    // release that publishes its draft releases it.
+    const published = await tx.sectionQuestion.findFirst({ where: { workspaceId, lineageKey: c.key, status: "PUBLISHED" }, orderBy: { version: "desc" }, select: { predicateJson: true } });
+    if (!published || !sameTree(published.predicateJson, (c.matches as { after?: unknown } | null)?.after)) continue;
     await tx.libraryChange.update({ where: { id: c.id }, data: { status: "RELEASED", releasedIn: pack } });
     out.push({ kind: c.kind, key: c.key, label: c.label ?? c.key, action: c.action });
   }

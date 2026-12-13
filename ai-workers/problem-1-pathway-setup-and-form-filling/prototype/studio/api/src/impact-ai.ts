@@ -29,16 +29,27 @@ type OldMap = { canonicalFieldKey: string | null; outcome: string };
 const norm = (s: string | undefined) => (s ?? "").replace(/\s+/g, " ").trim().toLowerCase();
 const sha = (b: Buffer | string) => createHash("sha256").update(b).digest("hex");
 
+/** QA-203 (PRODUCT §4, no codes): a box with no printed caption is named in words, never by its form-field path: the
+ *  old edition's caption when it had one (said so), else the kind of box and its page ("Unnamed choice on page 1"). */
+const KIND_WORDS: [RegExp, string][] = [[/radio|choice|option/i, "choice"], [/check ?box/i, "check box"], [/date/i, "date"], [/sign/i, "signature box"]];
+export function boxName(path: string, caption?: string, older?: string): string {
+  const own = (caption ?? "").trim(); if (own) return own;
+  const was = (older ?? "").trim(); if (was) return `${was} (no printed name in this edition)`;
+  const last = path.split(".").pop() ?? "", page = /Page(\d+)/i.exec(path)?.[1];
+  const kind = KIND_WORDS.find(([re]) => re.test(last))?.[1] ?? "box";
+  return `Unnamed ${kind}${page ? ` on page ${page}` : ""}`;
+}
+
 /** BR-12: the new edition compared with the library's, box by box by data path and caption (no AI). */
 export function compareBoxes(fresh: InvField[], oldFields: InvField[], oldMaps: Map<string, OldMap>): BoxRow[] {
   const before = new Map(oldFields.map((f) => [f.data_path!, f]));
   const rows: BoxRow[] = fresh.map((f) => {
     const o = before.get(f.data_path!), m = oldMaps.get(f.data_path!);
     const change = !o ? "new" : norm(o.caption) === norm(f.caption) ? "unchanged" : "reworded";
-    return { dataPath: f.data_path!, caption: (f.caption || f.data_path!).slice(0, 300), section: f.section ?? null, change, ...(change === "reworded" ? { was: (o!.caption ?? "").slice(0, 300) } : {}), field: m?.canonicalFieldKey ?? null, outcome: m?.outcome };
+    return { dataPath: f.data_path!, caption: boxName(f.data_path!, f.caption, o?.caption).slice(0, 300), section: f.section ?? null, change, ...(change === "reworded" ? { was: (o!.caption ?? "").slice(0, 300) } : {}), field: m?.canonicalFieldKey ?? null, outcome: m?.outcome };
   });
   const now = new Set(fresh.map((f) => f.data_path!));
-  for (const o of oldFields) if (!now.has(o.data_path!)) { const m = oldMaps.get(o.data_path!); rows.push({ dataPath: o.data_path!, caption: (o.caption || o.data_path!).slice(0, 300), section: o.section ?? null, change: "removed", field: m?.canonicalFieldKey ?? null, outcome: m?.outcome }); }
+  for (const o of oldFields) if (!now.has(o.data_path!)) { const m = oldMaps.get(o.data_path!); rows.push({ dataPath: o.data_path!, caption: boxName(o.data_path!, o.caption).slice(0, 300), section: o.section ?? null, change: "removed", field: m?.canonicalFieldKey ?? null, outcome: m?.outcome }); }
   return rows;
 }
 
