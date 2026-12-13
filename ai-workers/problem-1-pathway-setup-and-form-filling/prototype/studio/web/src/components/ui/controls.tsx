@@ -79,18 +79,18 @@ function openOnFirstField(e: Event) {
  *  names no `returnFocus` and it is still on the page; without it, a panel opened without a Radix trigger dropped focus
  *  to the page body (QA-110, QA-123, QA-437). */
 function useOpener(open: boolean) {
-  const opener = React.useRef<HTMLElement | null>(null), was = React.useRef(false);
-  if (open && !was.current && typeof document !== "undefined") {
-    const el = document.activeElement as HTMLElement | null;
-    opener.current = el && el !== document.body ? el : null;
-  }
-  was.current = open;
+  // React's "adjust state while rendering" pattern (no ref read in render, react-hooks/refs): the opening render notes
+  // the element that has focus, before Radix moves it inside.
+  const focusedNow = () => { if (typeof document === "undefined") return null; const el = document.activeElement as HTMLElement | null; return el && el !== document.body ? el : null; };
+  const [was, setWas] = React.useState(open);
+  const [opener, setOpener] = React.useState<HTMLElement | null>(() => (open ? focusedNow() : null));
+  if (open !== was) { setWas(open); if (open) setOpener(focusedNow()); }
   // Only when focus is lost (on the page body or a node gone with the dialog): a page that moved focus itself on close
   // (the Stages strip's heading after a start, C6.17 review M3) keeps it.
   return () => {
     const now = document.activeElement;
     const lost = !now || now === document.body || !now.isConnected;
-    return lost && opener.current?.isConnected ? opener.current : null;
+    return lost && opener?.isConnected ? opener : null;
   };
 }
 
