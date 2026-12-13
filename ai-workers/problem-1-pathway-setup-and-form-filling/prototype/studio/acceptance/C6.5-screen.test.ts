@@ -43,6 +43,10 @@ await main("C6.5", "The Fill this from documents drawer (screen, 1440 px; US$0)"
     };
     // ---- BR-1 where it opens (staff only)
     await page.goto(`/cases/${c.id}#${lineIdOf(P, "person.passport_number")}`); await w.settle(page, "the case page");
+    // PL-22-K5 (Lead 3 on #6660): wait for the Agent view's sections before counting. Under CI load the count ran while
+    // the Agent view was still drawing (0 on batch #6733's first run, 33/33 on its retry with the same code); a button
+    // that never comes still fails here, after the wait.
+    await page.locator("[data-fill-from-documents]").first().waitFor({ timeout: 20_000 }).catch(() => undefined);
     const buttons = await page.locator("[data-fill-from-documents]").count();
     const client = await w.open(CLIENT, 1440); await client.goto(`/cases/${c.id}/questionnaire`); await w.settle(client, "the client's questionnaire");
     ok("C6.5-24 pass (BR-1, P-134 D4): the case officer's Agent view has \"Fill this from documents\" on its sections", buttons > 0, buttons);
