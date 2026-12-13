@@ -38,7 +38,7 @@ Each of the 14 suites, and journey j_20, passes 5 runs in a row on its first try
 * CS-D6 W3's three quarantined keyboard lines: **15 of 15 PASS** over the 5 runs (evidence for CS-D6-W3K).
 * Mutation: `CSD6_FORCE_W3_FAIL=1` printed the two keyboard-path lines as FAIL with a note, and the walk went on (exit 0, because the lines are quarantined).
 * Try 1 (6e6cb6ae1c): pf21rs failed at once with `ReferenceError: __name is not defined`. My page-side wait used a named function, and tsx wraps that in `__name`. Fixed in 211a5620be. That is 2 tries of the 3 allowed.
-* `run-suites.sh --changed origin/main..HEAD`: CHANGED_HERE
+* `run-suites.sh --changed origin/main..HEAD`: **exit 0** at 97d5209d2d (21 chosen: the 9 changed, the suites that name them, the smoke set; 18 PASS, 0 FAIL; check_pf21rs_browser.ts is listed "quarantined" by run-suites' automatic list (P-205), and it passed 5 of 5 above with `--only`)
 * `graph.mjs --check` **exit 0**; `count-any.mjs --against origin/main` **exit 0** (413 = 413).
 
 Mutation: check_csd6_reads_browser.ts with CSD6_FORCE_W3_FAIL=1 (focus moved off the ⋯ before Enter) -> the W3 keyboard line prints FAIL, and the walk goes on
