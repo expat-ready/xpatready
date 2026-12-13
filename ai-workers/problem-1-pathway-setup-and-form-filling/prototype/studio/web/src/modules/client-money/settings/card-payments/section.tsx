@@ -70,7 +70,7 @@ export function CardPaymentsSection({ go = (u: string) => window.location.assign
     }
   };
   // QA-930: focus moves once React has drawn the refusal (a frame scheduled before that render found no box to focus).
-  // QA930-FOCUS-REST: Check again's status words and Cancel's return to the button move the same way, never in a frame.
+  // QA930-FOCUS-REST: Check again's status words move the same way (its frame could run before the answer was drawn).
   React.useLayoutEffect(() => { if (refocus.n) ({ refused: refused.current, button: button.current, words: statusWords.current })[refocus.to]?.focus(); }, [refocus]);
   // Back from "Confirm it's you": the kept Connect is sent once more under the new sign-in, only on this page.
   React.useEffect(() => {
@@ -81,8 +81,10 @@ export function CardPaymentsSection({ go = (u: string) => window.location.assign
   }, []);   // eslint-disable-line react-hooks/exhaustive-deps -- once, on opening
   const mountedAt = React.useRef(Date.now());
   React.useEffect(() => { if (refocusAt && mountedAt.current >= refocusAt && Date.now() - refocusAt < 60_000 && button.current) { refocusAt = 0; button.current.focus(); } });
+  // QA930-FOCUS-REST review round 1 (Important): this one stays a frame later on purpose. The button is already drawn; the
+  // wait is for the dialog's focus trap to let go (focused at once, the trap pulls it back and the page is left with it).
   /** Cancel or Escape drops the kept Connect, even while the sign-in again is still on its way (break M1). */
-  const closeAsk = () => { cancelled = true; refocusAt = Date.now(); takeWaiting(WAIT_ID); setAsk(null); setRefocus((n) => ({ to: "button", n: n.n + 1 })); };
+  const closeAsk = () => { cancelled = true; refocusAt = Date.now(); takeWaiting(WAIT_ID); setAsk(null); requestAnimationFrame(() => button.current?.focus()); };
 
   const head = <h2 id="card-payments" className="text-lg font-semibold">Card payments</h2>;
   if (!owner) return (

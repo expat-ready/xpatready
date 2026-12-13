@@ -60,14 +60,17 @@ const audits = () => sql(`select count(*) from audit_event where firm_id = '${A}
 
 const browser: Browser = await chromium.launch(launchLib.chromiumOptions({ headless: process.env.HEADED !== "1" }));   // LR-183: the shared launch order
 const errs: string[] = [];
+/** QA930-FOCUS-REST (review Nit 2): a wait's result as a boolean: false only on a timeout (any other error throws). */
+const inTime = (w: Promise<unknown>) => w.then(() => true, (e: Error) => { if (e.name === "TimeoutError") return false; throw e; });
 /** QA-930: waits (up to ms) until focus is inside the refusal's focusable box; false only on a timeout (any other error throws). */
 const focusedOnRefusal = (p: Page, ms = 10_000) =>
-  p.waitForFunction(() => !!document.activeElement?.closest("[tabindex='-1']")?.querySelector("[data-card-refused]"), undefined, { timeout: ms }).then(() => true, (e: Error) => { if (e.name === "TimeoutError") return false; throw e; });
-/** QA930-FOCUS-REST: the same wait for any element (by selector) and, optionally, a new sign-in stored; false only on a timeout. */
-const focusedOn = (p: Page, sel: string, opts: { ms?: number; tokenNot?: string } = {}) =>
-  p.waitForFunction(([q, old]) => !!document.activeElement?.matches(q) && (!old || JSON.parse(sessionStorage.getItem("xr-staff-session") ?? "{}").token !== old), [sel, opts.tokenNot ?? ""] as const, { timeout: opts.ms ?? 10_000 }).then(() => true, (e: Error) => { if (e.name === "TimeoutError") return false; throw e; });
+  inTime(p.waitForFunction(() => !!document.activeElement?.closest("[tabindex='-1']")?.querySelector("[data-card-refused]"), undefined, { timeout: ms }));
+/** QA930-FOCUS-REST: the same wait for any element (by selector); false only on a timeout. */
+const focusedOn = (p: Page, sel: string, ms = 10_000) => inTime(p.waitForFunction((q) => !!document.activeElement?.matches(q), sel, { timeout: ms }));
+/** QA930-FOCUS-REST: waits until a new sign-in (another token than `old`) is stored; false only on a timeout. */
+const newSignIn = (p: Page, old: string, ms = 15_000) => inTime(p.waitForFunction((o) => JSON.parse(sessionStorage.getItem("xr-staff-session") ?? "{}").token !== o, old, { timeout: ms }));
 /** QA930-FOCUS-REST: a wait whose timeout goes into the check's own line (never swallowed): false only on a timeout. */
-const shows = (l: Locator, ms: number) => l.waitFor({ timeout: ms }).then(() => true, (e: Error) => { if (e.name === "TimeoutError") return false; throw e; });
+const shows = (l: Locator, ms: number) => inTime(l.waitFor({ timeout: ms }));
 /** What has focus now, for a failed line's detail (review Nit). */
 const focusNow = (p: Page) => p.evaluate(() => (document.activeElement?.outerHTML ?? "none").split(">")[0] + ">");
 const tab = async (token: string, width = 1440) => {
@@ -177,6 +180,15 @@ try {
   ok("FO-7s2 S4 (pure): only Stripe's set-up host (or the fake rail's) on https and the default port is followed (break m7)", safeStripeUrl("https://connect.stripe.com/setup/e/acct_1/x") && !safeStripeUrl("http://connect.stripe.com/x") && !safeStripeUrl("https://connect.stripe.com:8443/x") && !safeStripeUrl("https://evil.stripe.com/x") && !safeStripeUrl("https://u@connect.stripe.com/x") && !safeStripeUrl("https://stripe.com.evil.example/x") && !safeStripeUrl("javascript:alert(1)"));
 
   // ---------------------------------------------------------------------------------------------- S4 M1: Cancel drops it
+  // QA930-FOCUS-REST (review round 1, Important): a plain Cancel, and a plain Escape, on "Confirm it's you" put focus back on
+  // Connect, never on the page (review m2, break m5; WCAG 2.4.3). Nothing is sent either way.
+  for (const how of ["Cancel", "Escape"] as const) {
+    calls = 0;
+    await open(ps); await ps.locator("[data-card-step]").focus(); await ps.keyboard.press("Enter"); await dialog.waitFor({ timeout: 20_000 });
+    if (how === "Cancel") await dialog.getByRole("button", { name: "Cancel" }).click(); else await ps.keyboard.press("Escape");
+    const back = await focusedOn(ps, "[data-card-step]", 5_000);
+    ok(`FO-7s2 K pass: ${how} on "Confirm it's you" puts focus back on Connect, never on the page (QA930-FOCUS-REST)`, back && calls === 1, { calls, focus: await focusNow(ps) });
+  }
   // Break M1: "Sign in again" slowed by 2.5 s, Cancel pressed meanwhile: when the sign-in lands, no Connect is sent.
   calls = 0; answer = "https://connect.fake-rail.example/setup/acct_fo7s2sample/2";
   // Round 2: both of the dialog's calls are slowed (its /platform/me read comes before it keeps the change), so Cancel lands
@@ -191,9 +203,9 @@ try {
   await ps.locator("[data-card-words]").waitFor({ timeout: 30_000 });
   await ps.unroute("**/api/platform/me"); await ps.unroute("**/api/platform/session/local");
   // QA930-FOCUS-REST: waits until the slowed sign-in is stored and focus is on the button, never a fixed sleep.
-  const settled = await focusedOn(ps, "[data-card-step]", { ms: 15_000, tokenNot: TOWNER });
+  const landed = await newSignIn(ps, TOWNER), settled = landed && await focusedOn(ps, "[data-card-step]");   // review Nit 3: which wait failed
   TOWNER = await ps.evaluate(() => JSON.parse(sessionStorage.getItem("xr-staff-session") ?? "{}").token as string);
-  ok("FO-7s2 K pass: after a Cancel while the sign-in was slow, focus is back on the button once the page settles (break round 2 m8)", settled, await focusNow(ps));
+  ok("FO-7s2 K pass: after a Cancel while the sign-in was slow, focus is back on the button once the page settles (break round 2 m8)", settled, { landed, focus: await focusNow(ps) });
   // Break round 2 M1(a): Back from Getting paid while the slow sign-in runs (no Cancel): nothing is sent from the page left.
   calls = 0;
   await ps.goto(`${BASE}/money/invoices`);   // QA930-FOCUS-REST: the click below waits for the menu itself (no silent catch)
@@ -205,7 +217,7 @@ try {
   ok("FO-7s2 S4 M1 fail: browser Back during a slow sign-in again (the change already kept) sends no Connect from the page left; the browser stays here", calls === 1 && ps.url().startsWith(`${BASE}/money/invoices`), { calls, url: ps.url() });
   await ps.unroute("**/api/platform/session/local");
   // QA930-FOCUS-REST: waits until the slowed sign-in is stored (never a fixed sleep); a timeout is its own failed line.
-  ok("FO-7s2 S4 M1 pass: the slow sign-in again still lands after Back (the new session is stored)", await ps.waitForFunction((old) => JSON.parse(sessionStorage.getItem("xr-staff-session") ?? "{}").token !== old, TOWNER, { timeout: 15_000 }).then(() => true, (e: Error) => { if (e.name === "TimeoutError") return false; throw e; }));
+  ok("FO-7s2 S4 M1 pass: the slow sign-in again still lands after Back (the new session is stored)", await newSignIn(ps, TOWNER));
   TOWNER = await ps.evaluate(() => JSON.parse(sessionStorage.getItem("xr-staff-session") ?? "{}").token as string);
 
   // ---------------------------------------------------------------------------------------------- S5: back from Stripe
