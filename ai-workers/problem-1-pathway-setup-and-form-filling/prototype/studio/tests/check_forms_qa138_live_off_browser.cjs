@@ -23,7 +23,7 @@ const step = (name, ok, detail) => { if (ok) pass++; else fail++; console.log(`$
     const vv = sql("select id from combination where combination_key='vv.single'");
     const att = sql(`select id from source_attachment where combination_id='${vv}' and file_name='imm5257e.pdf' limit 1`);
     const plan = (await api("/ai/plan", { method: "POST", data: { scope: { kind: "source", ids: [att] }, mode: "LIVE", draftAgain: true } })).body;
-    step("setup: AI is switched off on this copy (the plan says so, no model call)", plan?.live?.on === false, plan?.live);
+    step("setup: AI is switched off on this copy and this Live draft would call the model (the plan says so, no model call)", plan?.live?.on === false && plan?.live?.blocked === true, plan?.live);
     const jobs0 = sql(`select count(*) from drafting_job where combination_id='${vv}'`);
 
     await p.goto(`${BASE}/c/${vv}/forms`); await p.locator("[data-filing]").first().waitFor({ timeout: 30000 });
@@ -41,6 +41,26 @@ const step = (name, ok, detail) => { if (ok) pass++; else fail++; console.log(`$
     step("pass: opening the dialog started nothing", sql(`select count(*) from drafting_job where combination_id='${vv}'`) === jobs0);
     const refused = await api(`/attachments/${att}/draft`, { method: "POST", data: { mode: "live", idempotencyKey: `q138-${Date.now()}` } });
     step("control: the server still refuses a live draft at the door (nothing spent)", refused.status >= 400, refused);
+
+    // Fresh review I-1: the dialog follows the server's own rule (live.blocked, ai.ts callsModel), not "AI is off": a Live
+    // draft whose every field is reused from the library calls no model (US$0) and the server runs it with AI off, so Live
+    // stays offered. The plan's answer is changed in the browser only (blocked false, on still false); nothing starts.
+    await p.route("**/api/ai/plan", async (route) => {
+      const r = await route.fetch(); const j = await r.json().catch(() => null);
+      if (route.request().postDataJSON()?.mode === "LIVE" && j?.live) j.live.blocked = false;
+      await route.fulfill({ response: r, json: j });
+    });
+    await p.reload(); await p.locator("[data-filing]").first().waitFor({ timeout: 30000 });
+    await p.getByRole("button", { name: /^Draft with AI/ }).first().click();
+    const dlg2 = p.getByRole("dialog"); await dlg2.waitFor();
+    await dlg2.locator('[data-draft-start][data-start-ready="true"]').waitFor({ timeout: 20000 });
+    const live2 = dlg2.locator('input[type="radio"]').first();
+    const offered = !(await live2.isDisabled()) && !(await dlg2.locator("[data-live-off-why]").count());
+    if (offered) await live2.check();
+    const start2 = dlg2.locator("[data-draft-start]");
+    step("pass (fresh review I-1): with AI off, a Live draft that calls no model (US$0) stays offered and can be chosen (Start Live; not clicked)", offered && (await start2.getAttribute("data-mode")) === "live" && /Start Live/.test(await start2.innerText()), { offered, mode: await start2.getAttribute("data-mode") });
+    await dlg2.getByRole("button", { name: "Cancel" }).click(); await p.unroute("**/api/ai/plan");
+    step("pass: neither dialog started anything", sql(`select count(*) from drafting_job where combination_id='${vv}'`) === jobs0);
   } finally { await b.close(); }
   console.log(`\n${pass} passed, ${fail} failed`);
   process.exit(fail ? 1 : 0);
