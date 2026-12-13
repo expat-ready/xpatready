@@ -127,9 +127,11 @@ try {
     ok("BK-384 N3 fail: the staff menu has no link to Content (\"/\"), where firm staff are refused", !all.includes("/"), all);
     // ADOPT-05 (Q1 (A)): the box's firm-settings entries are in "Firm settings", its account entries still in "My account".
     const paths = (name: string) => p.getByRole("navigation", { name, exact: true }).locator("a").evaluateAll((as) => as.map((a) => new URL((a as HTMLAnchorElement).href).pathname));
-    const firm = await paths("Firm settings"), mine = await paths("My account");
-    ok("BK-384 N3 pass: the box's firm-settings entries are in Firm settings (Team, Licences, Security, Terms) and its account entries in My account (Profile, Availability)",
-      ["/platform/team", "/platform/licences", "/platform/security", "/platform/terms"].every((x) => firm.includes(x)) && ["/account", "/account/availability"].every((x) => mine.includes(x)), { firm, mine });
+    // ADOPT-13 (the tech lead's Q1 (A), Q3): the group is named "Settings"; Team, Licences, Security and Terms moved into the
+    // settings hub its one "Settings" entry opens (check_adopt13_settings_hub_browser.ts proves where they are).
+    const firm = await paths("Settings"), mine = await paths("My account");
+    ok("BK-384 N3 pass: the box's firm-settings entries are reached through Settings (its hub entry, none of Team, Licences, Security, Terms in the side menu) and its account entries in My account (Profile, Availability)",
+      firm.includes("/platform/settings") && ["/platform/team", "/platform/licences", "/platform/security", "/platform/terms"].every((x) => !firm.includes(x)) && ["/account", "/account/availability"].every((x) => mine.includes(x)), { firm, mine });
     await p.screenshot({ path: join(SHOTS, "bk384-staff-home@1440.png") });
     for (const l of [...WORK_MENU, ...DEMO_MENU]) {
       await p.goto(`${BASE}/home`); await work.waitFor({ timeout: 30_000 });
