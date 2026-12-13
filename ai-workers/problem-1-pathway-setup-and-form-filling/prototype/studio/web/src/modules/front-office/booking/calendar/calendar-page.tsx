@@ -20,6 +20,7 @@ import { staffApi } from "@/modules/platform/session";
 import { addDays, CREATE_KEY, dayOf, Feed, hhmm, hourOf, LIST_KEY, longWhen, MODE_WORDS, mondayOf, offInHour, offOn, personOf, shortDay, STATUS, type FeedItem, type TimeOff } from "./contract";
 import { AttendanceButtons, BookingPanel } from "./detail-panel";
 import { NewBookingDialog } from "./new-booking";
+import { NoAccess } from "@/components/ui/no-access";
 
 type View = "day" | "week" | "list";
 const HOME = "/front-office/bookings";
@@ -91,7 +92,7 @@ function Calendar({ openId }: { openId: string | null }) {
     // Q4: no Bookings menu; their own booking opens by its link, with its attendance question.
     return (<>
       <h1 className="text-2xl font-semibold">Bookings</h1>
-      {openId ? <p className="mt-1 text-sm text-text-muted">Your booking.</p> : <Notice tone="warn" className="mt-3" title="You do not have permission to do this. Ask an Owner or Admin.">Your own bookings open from their links.</Notice>}
+      {openId ? <p className="mt-1 text-sm text-text-muted">Your booking.</p> : <NoAccess need={LIST_KEY} className="mt-3">Your own bookings open from their links.</NoAccess>}
       {openId ? <BookingPanel id={openId} onClose={close} onSaved={setSaved} /> : null}
       {saved ? <p role="status" className="mt-3 text-sm text-text-ok">{saved}</p> : null}
     </>);

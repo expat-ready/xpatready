@@ -30,6 +30,7 @@ import { client, recorder } from "./runtime/api.ts";
 import { ACCOUNT_SECTIONS, visibleSections } from "../web/src/modules/platform/account-sections.ts";
 import { addDays, apiQuery, COPY, dayStart, dayWords, defaults, Page as AuditPage, rangeProblem, sentence, spanWords, today } from "../web/src/modules/platform/audit/contract.ts";
 import launchLib from "../acceptance/lib/launch-options.cjs";
+import { goSection, hubHas, hubItem, sectionMenuHas, settingsEntry } from "./lib/settings-hub.ts";   // ADOPT-13: the firm entries sit in the settings hub
 const { default: AxeBuilder } = createRequire(import.meta.url)("@axe-core/playwright") as typeof import("@axe-core/playwright");
 
 const [PORT, DBNAME] = [Number(process.argv[2] ?? 4442), process.argv[3] ?? "xr_studio_aud4s"];
@@ -134,7 +135,7 @@ const whos = (p: Page) => p.locator("[data-audit-who]").evaluateAll((els) => els
 const text = (p: Page, sel: string) => p.locator(sel).first().innerText();
 const said = (p: Page) => p.locator("[data-audit-said]").textContent();
 // PF-11s: the Activity log is reached through My account › Security & your data (AUD-4s C5); an Agent sees neither.
-const menuHas = (p: Page) => p.locator('[data-staff-menu] [data-account-section="/platform/your-data"]').count();
+const menuHas = (p: Page) => sectionMenuHas(p, "/platform/your-data");   // ADOPT-13: on the Activity log, the hub's menu beside the page
 const downloads = (p: Page) => { const got: Download[] = []; p.on("download", (d) => got.push(d)); return got; };
 /** A minimal RFC 4180 reader (quoted cells may hold commas, quotes and line breaks). */
 function readCsv(s: string): string[][] {
@@ -157,8 +158,11 @@ try {
   // ---------------------------------------------------------------------------------------------- W1 step 1-2
   const p = await tab(TOWNER); const got = downloads(p);
   await p.goto(`${BASE}/home`);
-  const entry = p.locator('[data-staff-menu] [data-account-section="/platform/your-data"]'); await entry.waitFor({ timeout: 60_000 });
+  // ADOPT-13: Security & your data is in the settings hub: Settings in the side menu, then its entry, by the keyboard.
+  const entry = settingsEntry(p); await entry.waitFor({ timeout: 60_000 });
   await reach(p, entry); await p.keyboard.press("Enter");
+  const hubEntry = hubItem(p, "/platform/your-data"); await hubEntry.waitFor({ timeout: 60_000 });
+  await reach(p, hubEntry); await p.keyboard.press("Enter");
   const hubLink = p.locator('[data-your-data-link="/platform/activity-log"]'); await hubLink.waitFor({ timeout: 60_000 });
   await reach(p, hubLink); await p.keyboard.press("Enter");
   await p.locator("[data-audit-line]").first().waitFor({ timeout: 60_000 });
@@ -445,7 +449,7 @@ try {
 
   // ---------------------------------------------------------------------------------------------- DW1
   const po = await tab(TOFF); await po.goto(`${BASE}/home`); await po.locator('[data-staff-menu]').waitFor({ timeout: 60_000 });
-  const noEntryHome = await menuHas(po);
+  const noEntryHome = await hubHas(po, "/platform/your-data");   // ADOPT-13: the hub lists the officer's sections
   await log(po);
   const officerPage = await po.locator("main").innerText(), officerApi = await api(TOFF, "GET", `/platform/audit?from=${FROM}&to=${TODAY}`), officerExport = await api(TOFF, "GET", `/platform/audit/export?from=${FROM}&to=${TODAY}`);
   ok("AUD-4s DW1: the Case Officer has no Activity log entry; by address the page says \"You do not have access to the activity log\" and who to ask, never blank, with no filter, line or Export; the API refuses both routes (403); fail: the same judge on the Owner's page",
@@ -483,7 +487,7 @@ try {
     ok("AUD-4s break R2-M2: a link with filters opened in a new tab before sign-in (a link from mail) keeps them once the person signs in: chips, address and list follow it, and no \"Filters cleared\" note",
       kept.get("action") === "audit.exported" && kept.get("person") === R && note === 0 && await q.locator('[data-audit-chip="person"]').count() === 1, { search: q.url(), note });
     // R2-M1: firm A's Owner leaves the filtered page for Team, signs out there; firm B's Owner signs in on the same tab and presses Back.
-    await q.locator('[data-staff-menu] [data-account-section="/platform/team"]').click(); await q.waitForURL(/\/platform\/team/);
+    await goSection(q, "/platform/team"); await q.waitForURL(/\/platform\/team/);   // ADOPT-13: by the hub's menu
     await q.getByRole("button", { name: "Sign out" }).click(); await signInHere(q, "sample-solo", B_EMAIL);
     await q.locator('[data-staff-menu]').waitFor({ timeout: 30_000 });
     await q.goBack(); await q.locator("[data-audit-filters-cleared]").waitFor({ timeout: 30_000 }); await settled(q);

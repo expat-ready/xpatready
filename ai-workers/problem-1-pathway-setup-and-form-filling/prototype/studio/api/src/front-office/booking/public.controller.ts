@@ -10,6 +10,7 @@ import { Db, OpenRead } from "../../core.ts";
 import { PlatformJobs } from "../../platform/jobs/platform-jobs.ts";
 import { publicFirmOf } from "../../platform/web-address/host.ts";
 import { registerBookingPaths } from "./public-paths.ts";
+import { registerBookingWorkHandover } from "./work-handover.ts";
 import { BookingService, bookingPortsWith, type GivenBookingPorts } from "./service.ts";
 
 export const BOOKING_PORTS = "FO3_BOOKING_PORTS";
@@ -19,7 +20,11 @@ const ipOf = (req: R) => String(req.ip ?? req.socket?.remoteAddress ?? "unknown"
 
 export class Booking extends BookingService implements OnModuleInit {
   constructor(db: Db, ports: GivenBookingPorts, runner?: PlatformJobs | null) { super(db, bookingPortsWith(ports, runner)); }
-  async onModuleInit() { registerBookingPaths((firmId, slug) => this.publicPageExists(firmId, slug)); await this.registerJobs(); }   // QA-756: the booking pages on a firm's own address
+  async onModuleInit() {
+    registerBookingPaths((firmId, slug) => this.publicPageExists(firmId, slug));   // QA-756: the booking pages on a firm's own address
+    registerBookingWorkHandover(this, () => this.clockNow());   // AG1-LEAVER: a leaver's future bookings and types
+    await this.registerJobs();
+  }
 }
 Injectable()(Booking);
 Inject(Db)(Booking, undefined, 0);
