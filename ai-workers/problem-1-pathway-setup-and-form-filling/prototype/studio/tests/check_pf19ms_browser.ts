@@ -26,6 +26,7 @@ import { createRequire } from "node:module";
 import { join } from "node:path";
 import { chromium, type Page } from "playwright";
 import { client, recorder } from "./runtime/api.ts";
+import { hubHas } from "./lib/settings-hub.ts";   // ADOPT-13: Connections sits in the settings hub (Messages)
 import { assertFakeMailboxAllowed, FakeMailboxPageController } from "../api/src/platform/messages/mailbox/fake-mailbox-page.ts";
 import { makeMailboxBinding, mailboxFeatureFor } from "../api/src/features/platform-mailbox.ts";
 import { fakeSecretBox } from "../ports/secret-box.ts";
@@ -104,8 +105,14 @@ try {
   const p = await page(ownerEmail!);
   await p.goto(`${BASE}/account`); O = await tokenOf(p);
   await p.goto(`${BASE}/account`); await p.waitForLoadState("networkidle").catch(() => undefined);
-  const menu = async (q: Page) => Promise.all(["Connections", "Email", "Unmatched"].map(async (n) => (await q.getByRole("link", { name: n, exact: true }).count()) >= 1));
-  ok("PF-19ms BR-1 pass: the Owner's My account lists Connections, Email and Unmatched", (await menu(p)).every(Boolean));
+  // ADOPT-13: Connections is read from the settings hub; Email and Unmatched stay in My account's menu.
+  const menu = async (q: Page) => {
+    const [em, un] = await Promise.all(["Email", "Unmatched"].map(async (n) => (await q.getByRole("link", { name: n, exact: true }).count()) >= 1));
+    const conn = (await hubHas(q, "/platform/connections")) >= 1;
+    await q.goto(`${BASE}/account`);
+    return [conn, em, un];
+  };
+  ok("PF-19ms BR-1 pass: the Owner's settings hub lists Connections; My account lists Email and Unmatched", (await menu(p)).every(Boolean));
   await p.goto(`${BASE}/platform/connections`); await p.locator("[data-mailbox-none]").waitFor({ timeout: 20_000 });
   const v0 = await axe(p); await shot(p, "01-connections-empty-1440");
   ok("PF-19ms BR-1/BR-2 pass: Connections has one Connect your email, no provider button until it is pressed, the share line; no WCAG 2.2 A/AA violation",
@@ -143,7 +150,7 @@ try {
   const [cConn, cEmail, cUnm] = await menu(po);
   await po.goto(`${BASE}/platform/connections`); await po.locator("[data-mailbox-forbidden]").waitFor({ timeout: 20_000 });
   const firmConnect = await api(CO, "POST", "/platform/mailboxes/connect", { kind: "FIRM" });
-  ok("PF-19ms BR-1 fail: a Read-only person's menu has no Connections (Email and Unmatched stay), the page says the API's words, the firm connect is 403",
+  ok("PF-19ms BR-1 fail: a Read-only person's hub has no Connections (Email and Unmatched stay), the page says the API's words, the firm connect is 403",
     !cConn && cEmail && cUnm && (await po.locator("[data-mailbox-forbidden]").innerText()).startsWith("Only an Owner or Admin can connect a firm mailbox.") && firmConnect.status === 403
     && (await po.locator("[data-mailbox-connect]").count()) === 0, { cConn, cEmail, cUnm, s: firmConnect.status });
   // My account → Email: the person's own; Cancel at the provider lands back here, nothing stored.
