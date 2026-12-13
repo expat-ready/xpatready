@@ -45,3 +45,8 @@ Results on 3256e6ae5f and the commits before it:
 9. Gate lines for the Lead (13 Dec, 12:2x UTC). Under P-911 a lane does not post gate or queue lines.
    - `Batch failures covered: 49103990266: shard (15) check_c116_channels_browser.ts`. The full run passed all 24 shards and both regression jobs on ce78bf12df merged with main.
    - Then queue again on the PR's current head, once the reviewer's diff-only Approve on that head is posted on the PR.
+
+10. `pr-suites` parts (18) (run 49108753765) failed in check_pf21b_human_review.ts: "FAIL  HUMAN-REVIEW-1: the migration's stamp is its own and the newest". That check (main's, from 20261213140000_platform-register__human_review) asked `all.at(-1) === NEW`, so any later migration broke it: this PR's 20261213140100, and equally the stamps 150000, 150100 and 150200 the Lead has assigned. pr-rules requires a stamp newer than main's newest, so no re-stamp can pass both.
+   - Fix: main merged into the branch (semantic conflict, P-270), and that one line now reads `all.includes(NEW)` plus the unique-stamp test, as in every other migration check (check_as1g, check_aud1a, check_cs98r …).
+   - Results on fresh isolated copies: check_pf21b_human_review 22/22, check_cs98r_lmia_rules 102/102. ESLint exit 0.
+   - The reviewer's diff-only verdict on the new head is posted as a PR comment by the lane.
