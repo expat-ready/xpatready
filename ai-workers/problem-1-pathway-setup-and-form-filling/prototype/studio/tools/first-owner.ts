@@ -18,7 +18,13 @@
 // --expect-pool (the workflow reads the staging stack's staff pool from the stack, not from this task); the three
 // first-owner refusals stay (production, a staff member of the firm has signed in: so never the smoke user's firm, no
 // seat). --dry-run writes nothing and says what it would do. Exit codes: 0 made (or, dry, would make); 2 refused;
-// 3 no firm has that key; 4 that email is already on the firm's staff (made earlier: nothing changed); 1 an error.
+// 3 no firm has that key; 4 that email is already on the firm's staff (made earlier: nothing changed); 5 (dry run only)
+// the Sample firm sample-demo is not here and a real run would add it first (STAGING-DEMO-FIRM); 1 an error.
+// STAGING-DEMO-FIRM (R1.5; #6625 makes sample-demo the wall job's default firm): when --firm is the Sample firm
+// sample-demo and it is not here, a real run first adds it through seedDemoFirm itself (internal plan, no staff, no
+// cases; idempotent; never a hand SQL insert) and then goes on, so one real dispatch of staging-wall-user goes all the
+// way; the dry run writes nothing and says so with its own exit code, 5 (so the job's script never says the firm is there). Staging never ran seedDemoFirm (only the start-up seed under
+// PLATFORM_SAMPLE_SEED=on calls it, which service-checks.ts refuses on AWS). Refused in production (demoFirmStep).
 import { pathToFileURL } from "node:url";
 import { Db } from "../api/src/core.ts";
 import { platformConfig } from "../api/src/platform/config/settings.ts";
@@ -29,6 +35,8 @@ import { FIRST_OWNER, firstOwner, firstOwnerRefusal, FIRST_OWNER_REFUSED, type F
 import { PlatformSession } from "../api/src/platform/identity/session/service.ts";
 import { PlatformClock, type IdentityConfig } from "../api/src/platform/identity/port.ts";
 import { withFirm, firmScope } from "../api/src/platform/firm-scope.ts";
+import { DEMO_FIRM_KEY, seedDemoFirm } from "../api/src/platform/seed-sample-firms.ts";
+import type { PrismaClient } from "@prisma/client";
 import { emailOf } from "../api/src/platform/identity/service.ts";
 import { fakeMail } from "../ports/mail.ts";
 import { CognitoIdentityAdmin, LocalIdentityAdmin, type IdentityAdminPort } from "../api/src/platform/identity/session/provider.ts";
@@ -69,7 +77,14 @@ export function inTaskSettingsRefusal(id: Pick<IdentityConfig, "identity" | "env
   return null;
 }
 
-export type InTaskResult = { code: 0 | 2 | 3 | 4; words: string };
+/** STAGING-DEMO-FIRM: adds the Sample firm sample-demo through seedDemoFirm (once; a second call adds nothing). Refused,
+ *  writing nothing, where the environment is production. No other firm's row, seat, plan or invitation is touched. */
+export async function demoFirmStep(db: PrismaClient, environment: string): Promise<{ refused: string } | { added: boolean }> {
+  if (environment === "production") return { refused: `Refused: the Sample firm ${DEMO_FIRM_KEY} is never added in production.` };
+  return seedDemoFirm(db);
+}
+
+export type InTaskResult = { code: 0 | 2 | 3 | 4 | 5; words: string };
 /** The first-owner invitation made and accepted in this process (or, dry, what would happen). The plain token is read
  *  from the in-memory mailer and handed to accept; it is never returned, logged or printed. */
 export async function acceptInTask(d: Omit<FirstOwnerDeps, "mail" | "environment"> & { identity: Pick<IdentityConfig, "identity" | "environment" | "cognito"> }, a: InTaskArgs): Promise<InTaskResult> {
@@ -77,7 +92,14 @@ export async function acceptInTask(d: Omit<FirstOwnerDeps, "mail" | "environment
   if (settings) return { code: 2, words: settings };
   let email: string;
   try { email = emailOf(a.email); } catch { return { code: 2, words: "Refused: that is not an email address." }; }
-  const firmId = (await d.db.$queryRaw<{ f: string | null }[]>`select platform_firm_of_key(${a.firm}) as f`)[0]?.f ?? null;
+  const firmOf = async () => (await d.db.$queryRaw<{ f: string | null }[]>`select platform_firm_of_key(${a.firm}) as f`)[0]?.f ?? null;
+  let firmId = await firmOf(), demoAdded = false;
+  if (!firmId && a.firm === DEMO_FIRM_KEY) {
+    if (a.dryRun) return { code: 5, words: `Dry run: the Sample firm ${DEMO_FIRM_KEY} is not here yet; a real run first adds it through seedDemoFirm (internal plan, no staff), then writes one first-Owner invitation and accepts it in this task (no email). Nothing was written.` };
+    const step = await demoFirmStep(d.db, d.identity.environment);
+    if ("refused" in step) return { code: 2, words: step.refused };
+    demoAdded = step.added; firmId = await firmOf();
+  }
   if (!firmId) return { code: 3, words: `Refused: no firm has the key ${a.firm} here, so no wall user can be made (the tech lead decides how a second firm comes to staging).` };
   const state = await withFirm(firmId, () => d.db.$transaction(async (tx) => ({
     staff: await tx.platformStaff.findFirst({ where: firmScope(firmId, { email }), select: { id: true, status: true } }),
@@ -107,7 +129,7 @@ export async function acceptInTask(d: Omit<FirstOwnerDeps, "mail" | "environment
   // (--resend); say so, never a bare stack trace
   try { await session.accept(token); }
   catch (e) { return { code: 2, words: `Refused: the invitation was written but its accept failed (${e instanceof Error ? e.name : "error"}); nothing else changed. A rerun is refused while that invitation is open: tell the tech lead (revoke it with --resend, or wait for it to expire).` }; }
-  return { code: 0, words: `${a.firm}: its first Owner was invited and accepted in this task (no email sent); set the password and the authenticator next (the workflow does).` };
+  return { code: 0, words: `${demoAdded ? `The Sample firm ${DEMO_FIRM_KEY} was added (seedDemoFirm). ` : ""}${a.firm}: its first Owner was invited and accepted in this task (no email sent); set the password and the authenticator next (the workflow does).` };
 }
 
 /** No job worker in this task: the outbox row is written and the service's sweep sends it. */
@@ -126,7 +148,7 @@ if (import.meta.url === pathToFileURL(process.argv[1]).href) {
     if (inTask) {
       const admin = id.identity === "cognito" ? new CognitoIdentityAdmin(id.cognito, { box: config.secretBox ? aesGcmSecretBox(config.secretBox) : null }) : new LocalIdentityAdmin(Date.now);
       const r = await acceptInTask({ db, admin, identity: id, env: process.env }, args as InTaskArgs);
-      (r.code === 0 || r.code === 4 ? console.log : console.error)(r.words); process.exitCode = r.code;
+      (r.code === 0 || r.code === 4 || r.code === 5 ? console.log : console.error)(r.words); process.exitCode = r.code;
     } else {
     const box = config.secretBox ? aesGcmSecretBox(config.secretBox) : null;
     const admin = id.identity === "local" ? new LocalIdentityAdmin(Date.now) : new CognitoIdentityAdmin(id.cognito, { box });
