@@ -107,7 +107,7 @@ export function personSteps(fields: Box[], written: Record<string, string>, grou
     // for a "+1" number): then the number is not in the form, and the step says to type it, never that it is written.
     if (filedNA) steps.push({ finding: "F1", kind: "tick_canada_us", boxes: [pathOf(sw), ...na], say: na.length
       ? `${question}: after the form's first Validate, tick "Canada/US" again. The number is already written and the switch is written ticked, but Validate clears the switch while the number form fields are hidden; the click shows them with the number in place.`
-      : `${question}: after the form's first Validate, tick "Canada/US" again and type the number by hand in the boxes it shows (area code, then the 3 and 4 digits). The switch is written ticked, but the number is not written in those boxes.` });
+      : `${question}: after the form's first Validate, tick "Canada/US" again and type the number by hand in the form fields it shows (area code, then the 3 and 4 digits). The switch is written ticked, but the number is not written in those form fields.` });
   }
   // F2: every required signature box: the person types their own name, then validates. A form that marks nothing
   // required (the static IMM 5409 and IMM 5476) still has signatures: each one is listed, signed by the person on the
