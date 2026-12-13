@@ -96,3 +96,60 @@ Round 1 verdict: Changes 5c04b3e0c806f2c11e0faddfb9802881d401063f (Important 1 t
 **Verdict: Approve** (no open Important).
 
 Reviewer: Approve 077946cfc486a2e3fc1c8533e71f6d6bd4b6833d
+
+## Fresh reviewer (REVIEW.md §6, whole head against origin/main, 13 Dec 2026)
+Head reviewed: **b187b076f2b747bdb0d3141500b91b88ecf489f6** (`git diff origin/main...b187b076f`). I had no earlier round on this PR. The head moved twice while I worked: abd308d5b, then 6f313f661, then b187b076f. Since 077946cfc the head changes only records and the PR body. `tests/check_demo_script.ts` now equals main's, because the change was reverted on the tech lead's answer that main's #6918 fixes it. The code under review is therefore 077946cfc's code.
+
+**0 Important, 1 Nit, 2 Pre-existing** (the Nit and the Pre-existing items refer to findings already raised, by number; none is repeated)
+
+### What I ran (own copy fr4 on :4447, configured checkpoint loaded as user-A (201, 162 s), live AI off, US$0, no priced button)
+* `tests/check_minor_batch_s3.ts 4447 xr_studio_fr4`: **21/21, exit 0**. Key readings:
+  * IMM 0008 "22 of 249", and its copy writes 22.
+  * "Added by the case officer on 13 Dec 2026, as PDF upload (chosen when it was added). Not part of the combination."
+  * The dialog's deadline lines: "Mon 31 May 2027", "Sun 1 Nov 2026 (weekend) Missed", "Sun 30 May 2027 (weekend)", and for 1800-01-01 "Can't set …".
+  * Forms: "2 forms: IMM 5476, IMM 5710" are exactly the forms the new stage lists, and 3 are named apart.
+  * The UCI is on the current stage's panel, and the dialog is not pre-filled with it.
+  * The page shows "Ticked, but 0 of 3 …" and "Round 1, sent back · Round 2, under review".
+* `tests/check_demo_script.ts` on abd308d5b, the reviewed fix before the revert: 7 passed, 0 failed. It took C2.8 (Not built) on origin/main. On ref `140e6f2b4~1` it took R1.5 (Partial), and that mutation still failed the check as it should. At b187b076f the file equals main's, so this PR no longer changes it. Its CI `parts (7)` result follows main until #6918 lands (Question below).
+* API probes of `GET …/stages/next` on a fresh study-permit case (route study_then_work):
+  * As the case officer: no query gives 200 with `forms` [IMM 5476, IMM 5710] and `may_apply` 3.
+  * `?valid_until=abc` and `2027-02-29` give 200, with `deadline_typed.why` "write a date as YYYY-MM-DD …". `?valid_until=` (empty) gives `deadline_typed` null.
+  * The client (user-P), with or without a query, gets 403. The configuration author (user-A) gets 403. So server authorisation holds for the new query.
+  * `?foo=1` gives 400 before the reach check (see Nit 1).
+* Browser walk (scratchpad script, deleted with the copy):
+  * The Start next stage dialog at 1440, 1024 and 400 px: axe WCAG 2.2 A/AA on the dialog found **0 violations** at each width, with no sideways scroll.
+  * At 1024 px I used the keyboard only: Enter on "Start next stage", then typed the date into the field. The deadline line reads "Tue 1 Jun 2027", answered by the server in 194 to 315 ms. Case page loads took 1.7 to 2.4 s.
+  * No page errors. There were three 403 console lines (Pre-existing 2).
+* `graph.mjs --check`: exit 0 (G1 0, G2 0, G4 0, G5 0).
+
+### Code read (whole diff)
+* `case-stages.ts`:
+  * QA-371 (current stage shows the client's UCI): one extra query per `views` call, not one per row. It reads only the principal, only current answers (`rowKey` null, not superseded), only for the CURRENT stage.
+  * Review I-2 (dialog pre-fill): `:190` keeps only values marked `STORED_BY`, so `start` (`:309`) stores only what the officer sends.
+  * QA-372 (forms count): FIRM_RECORD answers are carried to `NEXT_APPLICATION`. `forms` is `applies === true`. `may_apply` is the rest, minus `false`.
+  * QA-370 (typed deadline): `checkKeyDetails` → `deadlineOf` → `showDeadline`, the same path the start and the case use. Nothing is written by the preview.
+* `form-additions.ts`: the coverage uses the copy's own value step (`markNothingRecorded`, `formValues`) on `pdfMapInUse`. If there is no map or inventory, it falls back to the earlier rule. The import cycle with `fill-case.ts` is used only at call time, so it is safe.
+* `engine/validate.ts`: `placed()` is used in all three branches. Removal reads the earlier snapshot (`prev!`, which is non-null whenever an `a` entry exists).
+* `stages.tsx`: the date input is `type="date"`, so a request goes only for a whole date, never on each keystroke. A typed date equal to the stored one sends no request.
+* `item-channels.tsx`: the day is read in UTC, as `dayWords` writes it. `representative-review.tsx` and `review-check-words.ts` are pure and wired.
+* The rule's test fails without the rule: the builder's mutation run gave 10/21 on main's code. That fits each line as read: every finding line compares shown words with live data or with the copy.
+
+### Findings
+1. **Nit: query checked before the reach check.** This is R2-1 and R2-2 of round 2, not repeated here. Bug class: validation before authorisation. I confirmed it: `?foo=1` gives 400 to any caller, while with no query the client gets 403. The 400 for an unknown case id is the same, so nothing leaks, and the dialog never sends such a query. Fix: the proposed follow-up row (parse after `reach`; name the field `query`).
+2. **Pre-existing: focus is lost after Escape from Start next stage.** Round 1's finding 8, seen again.
+3. **Pre-existing: 403 console lines on the case page.** Round 1's finding 9, seen again (three lines on each load as the case officer).
+* Round 1's Nit 5 (no by-hand count in the add-a-form panel) stays a Nit. It waits on #6883, and I do not count it again.
+
+### Journey score (reviewer role, journey-test skill): **9.5/10**, pass
+Scores: task completed 1 · next step obvious 1 · plain words 1 · feedback and state 1 · correct data 1 (the API and the check agree with what is listed) · error recovery 1 (bad and out-of-range dates say why) · accessibility and screen sizes ½ (axe clean at 3 widths and keyboard path works, but focus is lost after Escape: Pre-existing 2) · speed 1 · visual quality 1 (screenshot at 1024 px) · trust and sources 1 (Sample marked on every deadline).
+
+### Could not check
+A real screen reader. D17 and D20 (simulated only). The C6.17 and C7.8 acceptance packs (builder's run). A JOURNEY_STRICT replay: round 1 already found the case page's CLS miss at 400 px, and that is outside this diff.
+
+### Questions (left-out work, P-582)
+* QA-346 and QA-371's last-stage key detail wait on the founder. QA-358, QA-409 and QA-413 wait on open PRs. These are as the PR body says, and I agree.
+* `check_demo_script.ts` at this head is main's file, which fails on main until #6918 merges. The tech lead should confirm that #6918 lands first, or that `parts (7)` is read as main's failure, not this PR's.
+
+**Verdict: Approve** (no open Important; not a risky PR: no money, permission, schema, migration or CI change).
+
+Fresh reviewer: Approve b187b076f2b747bdb0d3141500b91b88ecf489f6
