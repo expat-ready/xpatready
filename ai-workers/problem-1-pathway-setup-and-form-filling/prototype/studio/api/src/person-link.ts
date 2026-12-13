@@ -482,7 +482,7 @@ export class PersonLinks {
   /** CP1-ACTIVITY: a questionnaire save that succeeded leaves one QUESTIONNAIRE_PROGRESS act (fire-and-forget); a refused
    *  save threw before this, so it leaves none. */
   private saved<T>(link: { id: string; firmId: string | null; caseId: string; subjectId: string }, role: string, out: T): T {
-    logClientAct(this.db, linkAct(this.db, link, role, "QUESTIONNAIRE_PROGRESS"), "QUESTIONNAIRE_PROGRESS");
+    logClientAct(this.db, linkAct(this.db, link, role, "QUESTIONNAIRE_PROGRESS"), "QUESTIONNAIRE_PROGRESS", "link");
     return out;
   }
 

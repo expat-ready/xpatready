@@ -17,6 +17,7 @@
 // The line: action `client.<act>` on `fo_portal_activity_event`, keyed by the case (or, with no case, the door's row),
 // as the client (`person:<id>`: the fo_person on the portal and the pay link, the link's own person on a link, as the
 // link's other lines name them). Its words name the case and the act, never the person.
+import { AsyncLocalStorage } from "node:async_hooks";
 import type { PrismaClient } from "@prisma/client";
 import type { PortalActivityKind } from "../../../../ports/portal-activity.ts";
 import { auditEvent } from "../../platform/audit/audit-event.ts";
@@ -36,6 +37,11 @@ export const CLIENT_ACT_WORDS: Readonly<Record<PortalActivityKind, { action: str
   VIEW_DOCUMENT: { action: "client.documents_viewed", words: "opened their documents" },
 });
 
+/** Reads a page repeats by itself (Review I1, break M1): logged at most once per READ_WINDOW_MS for the same person, case
+ *  and door. The window is Sample (no requirement names one). */
+export const READ_KINDS: ReadonlySet<PortalActivityKind> = new Set(["VIEW", "VIEW_DOCUMENT"]);
+export const READ_WINDOW_MS = 10 * 60_000;
+
 export type ClientAct = {
   firmId: string;
   /** The firm's own fo_person, or null: no event, the history line only. */
@@ -54,10 +60,21 @@ export type ClientAct = {
 
 /** Writes the event and the line in one transaction of their own, in the act's firm. Awaited only by tests. */
 export async function writeClientAct(db: PrismaClient, a: ClientAct): Promise<void> {
-  const w = CLIENT_ACT_WORDS[a.kind], on = a.caseId ? `case ${a.caseNumber ?? a.caseId.slice(0, 8)}` : "no case";
+  const w = CLIENT_ACT_WORDS[a.kind];
   const key = a.caseId ?? a.sourceRef;
   if (!key) throw new Error("a client act names its case or its door's row");
   await withFirm(a.firmId, () => db.$transaction(async (tx) => {
+    if (READ_KINDS.has(a.kind)) {
+      // Review I1, break M1: a page re-reads (on focus, after a save, while a file is checked); one read a window per
+      // person, case and door is the client's act, the rest are the page's own refetches. One lock per key, so two
+      // reads at once still write one.
+      await tx.$executeRaw`select pg_advisory_xact_lock(hashtext(${`cp1-activity|${a.actor}|${key}|${w.action}|${a.source}`}))`;
+      const since = new Date(Date.now() - READ_WINDOW_MS);
+      if (await tx.auditEvent.findFirst({ where: { firmId: a.firmId, action: w.action, entityKey: key, actor: a.actor, at: { gte: since }, detail: { path: ["source"], equals: a.source } }, select: { id: true } })) return;
+    }
+    // Break n1: a door that did not name the case's number (the card hook) gets it here, so every line reads "case C-…".
+    const number = a.caseNumber ?? (a.caseId ? (await tx.case.findFirst({ where: { id: a.caseId, firmId: a.firmId }, select: { caseNumber: true } }))?.caseNumber : null);
+    const on = a.caseId ? `case ${number ?? a.caseId.slice(0, 8)}` : "no case";
     if (a.personId) await recordPortalActivity(tx, { firmId: a.firmId, personId: a.personId, kind: a.kind, ...(a.caseId ? { caseId: a.caseId } : {}), source: a.source, ...(a.sourceRef ? { sourceRef: a.sourceRef } : {}) });
     await auditEvent.record(tx, { firmId: a.firmId, actor: a.actor, action: w.action, entity: "fo_portal_activity_event", entityKey: key,
       summary: `The client ${w.words} through the ${a.source.replace(/-/g, " ")} (${on})`, detail: { kind: a.kind, source: a.source, event: a.personId ? "recorded" : "no client record" },
@@ -94,12 +111,17 @@ export function familyAct(db: PrismaClient, actor: { id: string; duties: readonl
   });
 }
 
-/** The link uploads the CLIENT_LINK door finished in the running request (its onComplete, inside the rail's
- *  transaction), per link: the route takes them once the rail has answered, so an upload is logged only after its
- *  transaction committed. Kept in this task's memory; a count, never a file name or key. */
-const finishedUploads = new Map<string, number>();
-export function noteFinishedUpload(linkId: string): void { finishedUploads.set(linkId, (finishedUploads.get(linkId) ?? 0) + 1); }
-export function takeFinishedUploads(linkId: string): number { const n = finishedUploads.get(linkId) ?? 0; finishedUploads.delete(linkId); return n; }
+/** The link uploads the CLIENT_LINK door finished in the running request (its onComplete, inside the rail's transaction):
+ *  counted in the route's own request store (Review I2), so another request on the same link never takes them, and the
+ *  route logs them only once the rail has answered without an error (the transaction committed). */
+const finishedUploads = new AsyncLocalStorage<{ n: number }>();
+export function noteFinishedUpload(): void { const st = finishedUploads.getStore(); if (st) st.n++; }
+/** Runs the rail in a store of its own and answers how many uploads it finished. */
+export async function countingFinishedUploads(run: () => Promise<void>): Promise<number> {
+  const store = { n: 0 };
+  await finishedUploads.run(store, run);
+  return store.n;
+}
 
 /** Pending writes, so a test (or a graceful stop) can wait for them; never awaited by a door. */
 const pending = new Set<Promise<void>>();
@@ -107,10 +129,11 @@ const pending = new Set<Promise<void>>();
 /** The door's call, after its act succeeded: starts the write and returns at once; a failure is one warning, never thrown.
  *  `a` may be a lookup the door would otherwise await (who the client is on a link): it runs inside the deferred write,
  *  so the door's answer never waits for it; null writes nothing. */
-export function logClientAct(db: PrismaClient, a: ClientAct | (() => Promise<ClientAct | null>), kind?: PortalActivityKind): void {
+export function logClientAct(db: PrismaClient, a: ClientAct | (() => Promise<ClientAct | null>), kind?: PortalActivityKind, source?: string): void {
   const p = (async () => { const act = typeof a === "function" ? await a() : a; if (act) await writeClientAct(db, act); })().catch((e: unknown) => {
-    const k = typeof a === "function" ? kind : a.kind, src = typeof a === "function" ? undefined : a.source;
-    logPort.warn("front_office.client_act_not_logged", { kind: k ?? "unknown", source: src ?? "link", error: (e as Error)?.name ?? "Error" });
+    const k = typeof a === "function" ? kind : a.kind, src = typeof a === "function" ? source : a.source;
+    // Break m2: the logger takes event names without dots.
+    logPort.warn("client_act_not_logged", { kind: k ?? "unknown", source: src ?? "unknown", error: (e as Error)?.name ?? "Error" });
   });
   pending.add(p);
   void p.finally(() => pending.delete(p));

@@ -1250,7 +1250,7 @@ export class RuntimeController {
    *  (fire-and-forget; staff saves and refused saves leave none). */
   private async saved<T>(a: H, caseId: string, save: (who: Actor) => Promise<T>): Promise<T> {
     const who = actorOf(a), out = await save(who), act = familyAct(this.db, who, { caseId }, "QUESTIONNAIRE_PROGRESS");
-    if (act) logClientAct(this.db, act, "QUESTIONNAIRE_PROGRESS");
+    if (act) logClientAct(this.db, act, "QUESTIONNAIRE_PROGRESS", "family-link");
     return out;
   }
   @Get("cases") list(@Headers("x-actor") a: H, @Query() q: unknown) { return this.r.list(actorOf(a), q); }

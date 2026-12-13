@@ -28,11 +28,11 @@ const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 try {
   const F = await cp1Family(PORT, DBNAME, "act");
-  const { BASE, run, call, sql, api, caseId, P, S, P1, S1, A, B, linesOf, upload: up } = F;
+  const { BASE, run, call, sql, api, caseId, P, S, P1, S1, S2, A, B, linesOf, upload: up } = F;
   const rawSql = client(PORT, DBNAME).sql;
   const FA = sql(`select id from platform_firm where key = 'sample-firm'`), FB = sql(`select id from platform_firm where key = 'sample-solo'`);
   const PA = sql(`select cc.fo_person_id from case_client cc join runtime_case k on k.client_id = cc.id where k.id = '${caseId}'`);
-  ok("CP1-ACTIVITY setup: a Sample family whose client has a portal account and a client record", !!caseId && !!A.token && !!PA, { caseId, PA, A: A.detail });
+  ok("CP1-ACTIVITY setup: a Sample family whose client has a portal account and a client record", !!caseId && !!A.token && !!PA, { caseId, PA, A: A.detail.slice(0, 2) });   // review N2: statuses only, never the session token
 
   const events = (kind: string, person = PA) => Number(sql(`select count(*) from fo_portal_activity_event where person_id = '${person}' and kind = '${kind}' and case_id = '${caseId}'`));
   const lines = (action: string) => Number(sql(`select count(*) from audit_event where action = '${action}' and case_id = '${caseId}' and entity = 'fo_portal_activity_event'`));
@@ -61,6 +61,8 @@ try {
   ok("CP1-ACTIVITY A1 fail: another client's view of the case is the one 404 and leaves no event and no line", vB.status === 404 && vB.events === 0 && vB.lines === 0, vB);
   const vSn = await nothing(async () => (await api(A.token, "GET", `/portal/cases/${caseId}/still-needed`)).status, "client.case_viewed");
   ok("CP1-ACTIVITY A1 fail: the portal's other read of the case (Still needed) is no second case view (no event, no line)", vSn.status === 200 && vSn.events === 0 && vSn.lines === 0, vSn);
+  const again = await nothing(async () => { let st = 0; for (let i = 0; i < 3; i++) st = (await api(A.token, "GET", `/portal/cases/${caseId}`)).status; return st; }, "client.case_viewed");
+  ok("CP1-ACTIVITY A1 fail (review I1): the page's own re-reads of the case (on focus) within the window are no new view (no event, no line)", again.status === 200 && again.events === 0 && again.lines === 0, again);
 
   // ------------------------------------------------------- the principal's link: the family link (the client login)
   // The case's client cannot have a person link (person-link.ts: they answer on their own family link), so the
@@ -77,6 +79,9 @@ try {
 
   const d = await act("family documents", "VIEW_DOCUMENT", "client.documents_viewed", async () => (await call("GET", `/runtime/cases/${caseId}/still-needed`, undefined, CLIENT)).status);
   ok("CP1-ACTIVITY A3 pass: the documents list on the principal's link → exactly one VIEW_DOCUMENT event and one line", d.status === 200 && d.events === 1 && d.lines === 1, d);
+  await call("PUT", `/runtime/cases/${caseId}/answers/${P}/person.given_names`, { value: "Sample", expectedId: null }, CLIENT);
+  const dRe = await nothing(async () => (await call("GET", `/runtime/cases/${caseId}/still-needed`, undefined, CLIENT)).status, "client.documents_viewed");
+  ok("CP1-ACTIVITY A3 fail (review I1): the list's refetch after a save, within the window, is no second VIEW_DOCUMENT (no event, no line)", dRe.status === 200 && dRe.events === 0 && dRe.lines === 0, dRe);
   const dB = await nothing(async () => (await call("GET", `/runtime/cases/${caseId}/still-needed`, undefined, CLIENT_B)).status, "client.documents_viewed");
   ok("CP1-ACTIVITY A3 fail: another client's login reading the case's documents is refused and leaves no event and no line", dB.status >= 400 && dB.events === 0 && dB.lines === 0, dB);
 
@@ -113,6 +118,8 @@ try {
   ok("CP1-ACTIVITY A6 pass: the spouse's save and documents list on their own link (no client record) → one history line each, as their own link's person",
     sp.status < 300 && sd.status === 200 && sp.lines === 1 && sd.lines === 1 && sp.last === `person:${S}|no client record|link` && sd.last === `person:${S}|no client record|link`, { sp, sd });
   ok("CP1-ACTIVITY A6 fail: the spouse's acts leave no activity event (only the principal's link logs events)", sp.events === 0 && sd.events === 0, { sp: sp.events, sd: sd.events });
+  const poll = await nothing(async () => { let st = 0; for (let i = 0; i < 5; i++) st = await link(sesS, "GET", "/documents"); return st; }, "client.documents_viewed");
+  ok("CP1-ACTIVITY A6 fail (break M1): the link page's polling of the documents list (5 reads) writes no further line in the window", poll.status === 200 && poll.lines === 0, poll);
   const b64 = (t: string) => Buffer.from(t).toString("base64");
   const tusUp = async (t: string, lineId: string) => {
     const bytes = new Uint8Array(textPdf(["SYNTHETIC SPECIMEN - MADE-UP TEST DOCUMENT - NOT VALID", `CP1-ACTIVITY ${run} ${lineId}`]));
@@ -127,6 +134,10 @@ try {
   ok("CP1-ACTIVITY A6 pass: the spouse's finished upload on their own link → one history line, no event", su.status === 204 && su.lines === 1 && su.events === 0 && su.last === `person:${S}|no client record|link`, su);
   const suBad = await nothing(() => tusUp(sesS, P1.id), "client.document_uploaded");
   ok("CP1-ACTIVITY A6 fail: a refused upload on the spouse's link (another person's line: the one 404) leaves no event and no line", suBad.status === 404 && suBad.events === 0 && suBad.lines === 0, suBad);
+  const l0 = lines("client.document_uploaded");
+  const [good, bad] = await Promise.all([tusUp(sesS, S2.id), tusUp(sesS, P1.id)]);
+  await settle(() => lines("client.document_uploaded") > l0);
+  ok("CP1-ACTIVITY A6 pass (review I2): two uploads at once on one link, one stored and one refused, give exactly one line (each request counts its own)", good === 204 && bad === 404 && lines("client.document_uploaded") - l0 === 1, { good, bad, lines: lines("client.document_uploaded") - l0 });
 
   // ------------------------------------------------------------------------------------------- A5 the pay link
   const staffEmail = (actor: string, f: string) => sql(`select email from platform_staff where actor_id = '${actor}' and firm_id = '${f}'`);

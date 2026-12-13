@@ -57,7 +57,7 @@ export function caseClientLinkDoor(d: { db: Db; checklists: CaseChecklists }): U
       if (!r) throw new Error(`upload ${file.id}: the door's check did not run before its finish`);
       // The person, as their own link's answers name them (person-link.ts: `person:<subject>`, "The … (own link)").
       await worded(() => d.checklists.storeOnLine(tx, r.line, r.bytes, r.checked, { id: `person:${r.line.row.subjectId}`, name: `The ${r.role} (own link)` }, { key: file.key }));   // CS-D1 part 1: the rail's gated key
-      if (file.target.linkId) noteFinishedUpload(file.target.linkId);   // CP1-ACTIVITY: the route logs it once the rail has answered
+      noteFinishedUpload();   // CP1-ACTIVITY: counted in this request's own store; the route logs it once the rail has answered
     },
   };
 }

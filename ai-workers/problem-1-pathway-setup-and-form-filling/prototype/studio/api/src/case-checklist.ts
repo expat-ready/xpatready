@@ -720,7 +720,7 @@ export class CaseChecklistsController {
    *  and refused uploads leave none). */
   private async acted<T>(a: H, at: { caseId: string } | { lineId: string }, kind: "UPLOAD", run: (who: Actor) => Promise<T>): Promise<T> {
     const who = actorOf(a), out = await run(who), act = familyAct(this.db, who, at, kind);
-    if (act) logClientAct(this.db, act, kind);
+    if (act) logClientAct(this.db, act, kind, "family-link");
     return out;
   }
   @Get("cases/:id/checklist") list(@Headers("x-actor") a: H, @Param("id") id: string) { return this.x.list(actorOf(a), id); }

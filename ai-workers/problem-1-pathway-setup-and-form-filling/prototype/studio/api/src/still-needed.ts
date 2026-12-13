@@ -96,7 +96,7 @@ export class CaseStillNeededController {
   @Get(":id/still-needed") async family(@Headers("x-actor") a: string | undefined, @Param("id") id: string) {
     const who = actorOf(a), out = await this.read.forReader(await this.r.reach(who, id, "read"), null);
     const act = familyAct(this.db, who, { caseId: id }, "VIEW_DOCUMENT");
-    if (act) logClientAct(this.db, act, "VIEW_DOCUMENT");
+    if (act) logClientAct(this.db, act, "VIEW_DOCUMENT", "family-link");
     return out;
   }
 }
