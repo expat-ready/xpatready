@@ -12,6 +12,7 @@ import { Module, RequestMethod } from "@nestjs/common";
 import { APP_GUARD, NestFactory } from "@nestjs/core";
 import { METHOD_METADATA, PATH_METADATA } from "@nestjs/common/constants.js";
 import { randomUUID } from "node:crypto";
+import { ProspectWonPayload } from "../ports/events.ts";
 import { client, recorder } from "./runtime/api.ts";
 
 const PORT = Number(process.argv[2] ?? 4698), DBN = process.argv[3] ?? "xr_studio_rt_cs98b";
@@ -142,6 +143,33 @@ try {
   ok("review r1 I1 pass: the opening writes case.opened (prospect null, client type CORPORATE) and one front-office line on the company naming the conflict check, in its transaction",
     sql(`select payload->>'client_type' || '|' || coalesce(payload->>'prospect_id', 'null') || '|' || (payload->>'client_id') from module_event where type = 'case.opened' and subject_id = '${F1}'`) === `CORPORATE|null|${CA}`
     && sql(`select count(*) from audit_event where action = 'case.opened' and entity = 'fo_company' and case_id = '${F1}' and detail->>'conflictCheckId' is not null`) === "1");
+
+  // ---------------------------------------------------------------------------------------------- review r2 I1: the offer half of the gate
+  // A company client made from a won prospect (Sample): its "Open a case?" offer is the prospect's newest prospect.won
+  // (prospect-won.ts offerOf); no conflict check is recorded for it, so only the offer lets the file open.
+  const wonClient = (label: string, undone: boolean) => {
+    const cid = company(FA, "sample-firm", `Sample Employer ${label} ${run}`, true, null), P = randomUUID();
+    const co = sql(`select fo_company_id from case_client where id = '${cid}'`);
+    const won = { firm_id: FA, firm_key: "sample-firm", prospect_id: P, lead_id: randomUUID(), won_via: "CONVERTED", retainer_id: null, representative_staff_id: null, representative_actor_id: null, owner_staff_id: null, interested_in: null,
+      answers: { "person.given_names": null, "person.family_name": null, "person.email": null, "person.phone_number": null, "person.current_residence_country": null }, consent_ids: [], sealed_retainer_sha256: null,
+      type: "CORPORATE", fromStageKey: "won", retainerSigned: false, subject: { subject: "COMPANY", company: { id: co, name: `Sample Employer ${label} ${run}` }, contacts: [{ personId: randomUUID(), givenNames: "Sample", familyName: "Contact", email: null, phone: null, roles: ["PRIMARY"], primaryContact: true }] }, duplicates: { matches: [] } };
+    sql(`set session_replication_role = replica; update case_client set prospect_id = '${P}' where id = '${cid}';
+      insert into module_event (id, firm_id, type, subject_id, payload) values (gen_random_uuid(), '${FA}', 'prospect.won', '${P}', '${JSON.stringify(ProspectWonPayload.parse(won)).replace(/'/g, "''")}'::jsonb)
+      ${undone ? `; insert into module_event (id, firm_id, type, subject_id, payload) values (gen_random_uuid(), '${FA}', 'prospect.unconverted', '${P}', '{}'::jsonb)` : ""}`);
+    return { cid, P };
+  };
+  const WON = wonClient("Won", false), UNDONE = wonClient("Undone", true);
+  const casesR2 = Number(sql(`select count(*) from runtime_case`));
+  const wd = await openFile(job({ locationId: await locOf(UNDONE.cid) }), TA, UNDONE.cid);
+  ok("review r2 I1 fail: a client whose Convert was undone (offer WITHDRAWN) → 409 OFFER_WITHDRAWN; no case", wd.status === 409 && wd.body?.code === "OFFER_WITHDRAWN" && Number(sql(`select count(*) from runtime_case`)) === casesR2, wd.body);
+  const LW = await locOf(WON.cid);
+  const viaOffer = await openFile(job({ locationId: LW }), TA, WON.cid), FW = viaOffer.body?.case?.id as string;
+  ok("review r2 I1 pass: an OPEN offer opens the file with no conflict check (the offer door points here); case.opened carries the prospect and CORPORATE; one fo_prospect line",
+    viaOffer.status === 201 && sql(`select payload->>'prospect_id' || '|' || (payload->>'client_type') from module_event where type = 'case.opened' and subject_id = '${FW}'`) === `${WON.P}|CORPORATE`
+    && sql(`select count(*) from audit_event where action = 'case.opened' and entity = 'fo_prospect' and entity_key = '${WON.P}' and case_id = '${FW}'`) === "1", [viaOffer.status, viaOffer.body?.code]);
+  const second = await openFile(job({ locationId: LW }), TA, WON.cid);
+  ok("review r2 I1 fail: the offer is used once: a second file for that client needs a clearing conflict check → 409 CONFLICT_CHECK_REQUIRED",
+    second.status === 409 && second.body?.code === "CONFLICT_CHECK_REQUIRED" && sql(`select count(*) from runtime_case where client_id = '${WON.cid}'`) === "1", second.body);
 
   // ---------------------------------------------------------------------------------------------- review r1 M3: the region list
   const badProv = await api(TA, "POST", `/runtime/clients/${CA}/corporate/locations`, { label: "Bad", address: "11 Sample Row", province: SP.toUpperCase() });

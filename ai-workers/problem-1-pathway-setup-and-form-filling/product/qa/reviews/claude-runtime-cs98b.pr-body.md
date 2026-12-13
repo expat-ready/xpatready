@@ -44,7 +44,7 @@ Tested with a pass and a fail each, in `tests/check_cs98b_lmia_setup.ts`:
 * "a second file for the same employer, occupation and location → warning, and it opens on confirm;" → **part 2** (the AG-17-95 file check), not in this PR
 * "Change stream after submission → refused, and before submission → a new linked file and the old one closed "stream changed";" → **part 2**, not in this PR
 * "a waive without a reason → refused;" → `CS-98b 7` (fail: 400 REASON_REQUIRED; fail: Read only → 403; pass: with a reason by a key holder → passed and audited)
-* review r1 additions: `review r1 I1` fail (no conflict check → 409, a potential conflict → 409, no case) and pass (`case.opened` and the company line); `review r1 M3` fail (a province or region code not on the list → 400); `review r1 I2` pass (a PATCH without `wageCurrency` keeps USD) and fail (`{}` → 400, nothing written); `review r1 M2` fail (waive or acknowledge on a closed file → 409 CLOSED, nothing written).
+* review r1 additions: `review r1 I1` fail (no conflict check → 409, a potential conflict → 409, no case) and pass (`case.opened` and the company line); `review r1 M3` fail (a province or region code not on the list → 400); `review r1 I2` pass (a PATCH without `wageCurrency` keeps USD) and fail (`{}` → 400, nothing written); `review r1 M2` fail (waive or acknowledge on a closed file → 409 CLOSED, nothing written); `review r2 I1` fail (a WITHDRAWN offer → 409, no case), pass (an OPEN offer opens with no conflict check; `case.opened` carries the prospect; one `fo_prospect` line) and fail (the offer is used once: a second file → 409 `CONFLICT_CHECK_REQUIRED`).
 * "firm A's staff on firm B's file → 404;" → `CS-98b 8` (fail: 14 routes, all 404, firm B's row unchanged; pass: firm B opens its own)
 * "each change writes one audit line in its transaction" → `CS-98b 9` (fail: a forced failure at commit leaves no line and no change, the opening included; pass: one line)
 * Amendment DW16 → `CS-98b DW16`: the write routes are read from the controllers' own Nest metadata. Every route needs a recipe, and after each one every file's stored step equals a fresh computation. Fail: a mark set without a recompute is caught.
@@ -54,10 +54,11 @@ Tested with a pass and a fail each, in `tests/check_cs98b_lmia_setup.ts`:
 * Amendment DW18 → `CS-98b DW18`: DELETE clears the mark with one audit line; after submission → 409; Read only → 403.
 
 Mutation: api/src/case-delivery/corporate/setup.ts placeStep's `await recomputeStep(tx, caseId)` removed -> check_cs98b_lmia_setup.ts fails (AG-17-55 and CS-98b DW16 FAIL, 34/36, exit 1)
+Mutation: api/src/case-delivery/corporate/setup.ts gate's `if (offer?.state === "OPEN") return …` removed -> check_cs98b_lmia_setup.ts fails (review r2 I1 pass and the second fail FAIL, exit 1)
 Mutation: api/src/case-delivery/corporate/setup.ts openFile's two `this.gate(…)` calls removed -> check_cs98b_lmia_setup.ts fails (review r1 I1 fail and pass FAIL, exit 1)
 
 ## Checks and results (on the head below)
-* `tests/check_cs98b_lmia_setup.ts` through `run-suites.sh --only` (fresh isolated copy): **43 passed, 0 failed (PASS 43 / FAIL 0), exit 0** on 61a302e5b4.
+* `tests/check_cs98b_lmia_setup.ts` through `run-suites.sh --only` (fresh isolated copy): **46 passed, 0 failed (PASS 46 / FAIL 0), exit 0** after review round 2 (43/43 on 61a302e5b4).
 * `run-suites.sh --only` on ed843c64e9: check_c10_1_configured 48/0, check_cs98r_lmia_rules 75/0, check_csc1_close 55/0, check_csc1_count 40/40, check_csk1_client 65/65, check_pf12_walls 111/0, check_s7_load 23/0, all PASS; check_b164_no_engine_keys and check_cs98a_corporate_schema FAILED there and are fixed on 61a302e5b4: check_b164_no_engine_keys 68/0 PASS (the audit actions were `corporate.*`, a pathway key's head; now `lmia_file.*`), check_cs98a_corporate_schema 33/0 PASS (review r1 I3).
 * `npm run typecheck`: no new type errors (16 known, 0 new). `graph.mjs --check`: G1 0, G2 0, G4 0, G5 0. `count-any.mjs --against origin/main`: 413, unchanged. `migration-slots.py check`: PASS. `migration-additive.py`: yes. `module-cards.py tree`: the new folder is claimed by api-cases (`MODULE.cases.md` paths line). The card was already 41 lines on main; this PR adds no line to it.
 * Duplicate check: searched BACKLOG (CS-98*, CS-C1b, FO-8, AG-7-1), the open PRs (`CS-98b`, `corp_job`: only #6665 CS-98r-2, which touches forms and engine, no file here), `main`'s code (`stream-proposal`, `lmia-files`, `recomputeStep`, `corp_warning_pass`: none) and `qa/BUGS.md` (CS-98b, "LMIA file": none); none.
@@ -67,7 +68,7 @@ Mutation: api/src/case-delivery/corporate/setup.ts openFile's two `this.gate(…
 ## Deviations (said, not silent)
 * **No `createCaseIn` hook in `runtime.ts`.** The brief asked for one, with the release Lead's OK, because `createCase` could not share a transaction. Since then FO-8 gave `createCase` an `inTx` step that runs last inside the opening's transaction, so the job, the positions and the audit line commit or roll back with the case (`CS-98b 9` proves an opening's rollback). `runtime.ts` is unchanged.
 * **Warning passes are a new table, not `ReadinessPass`.** `ReadinessPass` needs a `filing_id`, and an LMIA file has no filing until Prepare. Opening a corporate combination writes none (brief Step 0). `corp_warning_pass` is walled like CS-98a's seven tables.
-* **Size: about 900 changed lines of code plus the tests (366 lines; 1,266 changed lines in all after review round 1).** The brief says part 1 "stays under 800 lines or splits 1a/1b". Question 1 below.
+* **Size: about 900 changed lines of code plus the tests (366 lines; about 1,300 changed lines in all after review round 2).** The brief says part 1 "stays under 800 lines or splits 1a/1b". Question 1 below.
 * **The missing business number CRITICAL (brief DW9) is not built.** `fo_company` has no business-number column on `main`, and the brief's fallback (the port's fake) would raise the warning on every file. Question 2.
 * **Step labels:** the default labels are used; no firm-renamed step labels are stored on `main` yet.
 
@@ -82,14 +83,24 @@ Reports: `qa/reviews/cs98b-review-r1.md`, `qa/reviews/cs98b-break-r1.md`.
 * Breaker minors: `hoursPerWeek` takes at most two decimals (a 500 before), and adding a position stops at 500 (409 `POSITIONS_LIMIT`), both fixed in 61a302e5b4. The rest are for part 2 or later, as the break report lists: a far expected start, a dropped matching reason, the low-wage reason wording, the punctuation-only address match, idempotency-key body drift (createCase's own replay rule), stale concurrent PATCH, proposal reads per combination, and a lowered wage giving no stream signal (part 2's Change stream).
 * Nits N1 (the wage check read outside the opening) fixed: it is read from the pinned release inside the opening. N2 and N3 left as they are: the wall is proven by check_pf12_walls (111/0) and by the breaker's direct SQL.
 
+## Review round 2 (reviewer on 9f6043ca44: Block, one Important)
+Report: `qa/reviews/cs98b-review-r2.md`. Every round-1 finding was accepted as fixed or resolved.
+* R2-I1 (the gate's offer half had no test): the three tests it asked for are added (`review r2 I1`, a fail, a pass and a fail), plus a mutation. Test only; no code changed.
+* Nit 1 (a client renamed during an offer opening is not refused): left as it is. The file's principal is the company's own name, read again in the transaction; the offer door's check protects a pre-filled person's name, which this door does not use.
+* Nit 2 (a REGION code from any corporate release's list is accepted): left as it is. Locations belong to the client, before a stream is chosen; the stream's own rows decide the checks.
+* The reviewer's added question 7 is below.
+* Round 3 needs the Lead's `Lead allows round 3:` line (REVIEW.md §6). It is asked for in a PR comment.
+
 ## Questions
-1. Question for the tech lead: size. Part 1 is 1,266 changed lines (code ~900, tests 366), above P-610's 800. Recommendation: keep it as one PR. Splitting into 1a/1b (open/positions/warnings, then step/summary/override) costs one more review round on the longest GJ7 chain, and DW16 walks every write route, so it reads best whole.
+1. Question for the tech lead: size. Part 1 is about 1,300 changed lines (code ~900, tests ~400), above P-610's 800. Recommendation: keep it as one PR. Splitting into 1a/1b (open/positions/warnings, then step/summary/override) costs one more review round on the longest GJ7 chain, and DW16 walks every write route, so it reads best whole.
 2. Question for the tech lead: AG-17-3's missing-business-number CRITICAL needs the front office's company read to carry a business number, which `fo_company` does not have. Recommendation: a small FO row adds the field to the company read; CS-98b part 2 then raises the CRITICAL at the first LMIA file. Until then nothing is shown, rather than a warning on every file.
 3. Question for the tech lead: the cap formula (low-wage workers plus positions over the workforce, small employers counted at the threshold) is read from ESDC's page through the evidence file. Recommendation: accept it, labelled Unconfirmed: no counsel, until the immigration expert reads it.
 
 4. Question for the tech lead: DW8 (C9.5's "Adopt the newer rules" on an LMIA file, refused after submission). The brief says C9.5 is already built for every case. Proving it on an LMIA file needs the release-update controller and its persona auth in this test's app. Recommendation: CS-98b part 2 adds the DW8 pass and fail, since part 2 already touches the file's release (Change stream).
 5. Question for the tech lead: `tests/check_cs98a_corporate_schema.ts` is outside the touch list. Without the change, its DW6 re-stamp fails for this PR and for every later corp_ migration (CS-98c, d, e). Recommendation: keep the change in this PR.
 6. Question for the tech lead: may a warning be waived or acknowledged after submission? It is refused only on a closed file. Recommendation: allow it, as a record; BR-6 says warnings never lock.
+
+7. Question for the tech lead (reviewer r2): should a won company's first LMIA file use up its "Open a case?" offer? Recommendation: yes. The offer door refuses a Corporate program and points to the LMIA file, so the file is that offer's case.
 
 ## On the demo
 API only: nothing changes at :4400 until CS-98s1 (the LMIA board) builds the screens.
