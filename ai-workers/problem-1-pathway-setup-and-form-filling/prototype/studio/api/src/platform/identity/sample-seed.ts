@@ -10,6 +10,8 @@ import { PrismaPg } from "@prisma/adapter-pg";
 import { PrismaClient } from "@prisma/client";
 import { seedDemoFirm, seedSampleFirms, seedSampleSettings, type SeedResult } from "../seed-sample-firms.ts";
 import { seedSampleConsultationType } from "../../front-office/booking-seed.ts";
+import { seedJobOfferStarter } from "../../case-delivery/corporate/job-offer.ts";
+import { LocalFiles } from "../../front-office/files.ts";
 import { loadPlatformConfig, platformConfig, type PlatformConfig } from "../config/settings.ts";
 import { logPort } from "../observability/log.ts";
 import { sampleSystemStaffDecision, seedSampleSystemStaff } from "../system-identity/sample-staff.ts";
@@ -36,6 +38,7 @@ const seedFirmsAndValues = async (db: PrismaClient): Promise<SeedResult> => {
   const r = await seedSampleFirms(db); await seedSampleSettings(db);
   await seedDemoFirm(db);   // QA-871: the platform-only Demo firm (Sample) on the Internal (Sample) plan
   await seedSampleConsultationType(db, "platform").catch((e) => logPort.error("demo_link_sample_type_failed", e, { at: "platform" }));
+  await seedJobOfferStarter(db, new LocalFiles()).catch((e) => logPort.error("job_offer_starter_failed", e, { at: "platform" }));   // AG17-OFFER: "LMIA job offer, Sample"
   return r;
 };
 

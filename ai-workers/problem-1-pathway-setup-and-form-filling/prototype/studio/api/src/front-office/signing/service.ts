@@ -28,6 +28,7 @@ import { asBypass, touchFirms, withFirm } from "../../platform/firm-scope.ts";
 import { problem, type StaffContext } from "../../platform/identity/keys.ts";
 import { onSigningCompleted, SIGNING_ACTOR } from "../retainers/on-signing-completed.ts";
 import { applyDecline } from "./decline.ts";
+import { agreementKind } from "../retainers/placeholders.ts";
 import { retainerSigned } from "../retainers/signed-hooks.ts";
 import { signingHandlerFor, signingMail, signingNotifications, signingPort } from "./handlers.ts";
 import { sendPleaseSign } from "./link-mail.ts";
@@ -356,7 +357,7 @@ export class Signing {
           detail: { requestId: q.id, retainerId: ret.id, prospectId: ret.prospectId, refusal: code }, before: null, after: { prospectWon: false, refusal: code } });
       }
       // R1.60 a1: the listeners of a signed retainer version (client money's deposit request), each in its own savepoint.
-      await retainerSigned(tx, this.audit, firmId, { retainerId: ret.id, retainerVersionId: q.document_version_id, version: q.document_version, kind: ret.kind, via: "E_SIGNED",
+      await retainerSigned(tx, this.audit, firmId, { retainerId: ret.id, retainerVersionId: q.document_version_id, version: q.document_version, kind: agreementKind(ret.kind), via: "E_SIGNED",
         representativeStaffId: ret.representativeStaffId, personId: ret.subject === "COMPANY" ? null : ret.signerPersonId, companyId: ret.subject === "COMPANY" ? ret.companyId : null,
         prospectId: ret.prospectId, actor: SIGNING_ACTOR, fees: payload.documentKind === "RETAINER" ? payload.fees.map(({ dueOn: _d, ...f }) => f) : [] });
       await tx.moduleEvent.create({ data: { firmId, type: SIGNING_EVENT.SIGNING_COMPLETED, subjectId: q.id, occurredAt: now, payload: payload as Prisma.InputJsonValue } });
