@@ -44,3 +44,35 @@ A real screen reader. An intended user's unaided walk (D17 and D20 stay with the
 **Verdict: Approve** (no open Important).
 
 Reviewer: Approve fe8d556c731cbfda75558b7001e4b9a5e4f8c692
+
+# Round 2 (diff only, P-277)
+
+Diff read: `git diff fe8d556c731cbfda75558b7001e4b9a5e4f8c692..6e27d975ea89b1221c2b51031bb8af2a92e95cd2`, both commits: a1dc6c0a4b (round 1 records, body Nit 3) and 6e27d975ea (head, body edits only). The tech lead asked for a review of a1dc6c0a. The head then moved to 6e27d975 with body edits that change only records, and this diff covers both commits.
+
+**Summary: 0 Important, 0 Nit, 0 Pre-existing.** Nothing new is raised: the diff changes only records.
+
+## Records only: confirmed
+`git diff --name-only` lists 4 files, none under `prototype/`, and no code, test, app or CI file:
+* `product/qa/reviews/claude-laughing-hamilton-66cede.pr-body.md` (body)
+* `screens/FORM-RETIRE-RELEASED/review.md`, `journey-test-reviewer-2026-12-13.md`, `staged-review-lines.md` (round 1 records, new)
+
+So the round 1 checks (22/22, the mutation's 2 failures, the suites, graph) still hold for the code at this head.
+
+## Earlier findings, against the body at 6e27d975
+1. **Nit 1** (realistic approved case not pinned): listed as proposed row **FORM-RETIRE-APPROVED-PIN** (forms, Minor, test only). It matches the finding: approved + released + used by a draft, and "all six released sample forms are approved". It stays open as a row, which is allowed for a Nit.
+2. **Nit 2** (latest release told to "remove it there first"): listed as proposed row **FORM-RETIRE-LATEST-RELEASE-WORDS**. Checked against the code. `form-uses.ts:63` at head is the Delete branch `${usedWords}. Remove it there first, then retire it: ${kept}.`, as the body says. The uses panel's "a later release must drop it first" is at `form-uses.ts:27` at head (round 1 cited `:25`, which was my slip; the finding stands). Rule 105b is named. It stays open as a row.
+3. **Nit 3** (demo line named the drawer): **fixed**. The body now says the row's greyed Retire says what uses it, and that the new Delete words show "where a Delete is refused (the 409, and the re-check when a Delete change is approved), never in the drawer". That matches round 1's evidence: `library-items.ts`, `lifecycle.ts` and `form-row-action.ts:14` (a released row's one action is Retire).
+
+## Module-cards line: present and true where checkable
+The body's Checks list now says: "`module-cards.py pr`: fails on main too (`api/src/MODULE.cases.md`, 41 lines over 40), fixed by #6958 (runtime, MODULE-CASES-TRIM); this PR leaves that card alone." What I checked:
+* `MODULE.cases.md` has 41 lines at origin/main f52a4a8d44, at fe8d556c and at the head. The card is not in this diff.
+* Commit e96ff5f894 "runtime: MODULE-CASES-TRIM — the cases module card back to 40 lines" is on `origin/claude/runtime-module-cases-trim`. Its message says "module-cards.py pr: FAIL on main, PASS here".
+
+The old "whose lane trims it?" question is gone from Questions ("None."), so round 1's first question is settled.
+
+## Could not check
+That the trim branch's PR number is #6958. Reading GitHub was not allowed in this session (the `gh pr view` call was denied), and nothing was posted. The branch and commit agree with the body.
+
+**Verdict: Approve** (no open Important; Nits 1 and 2 are proposed rows, Nit 3 is fixed). This is round 2, the last round without a `Lead allows round 3:` line.
+
+Reviewer: Approve 6e27d975ea89b1221c2b51031bb8af2a92e95cd2
