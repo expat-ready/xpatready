@@ -20,20 +20,21 @@ function TestThrow() {
   let asked = false;
   try { asked = sessionStorage.getItem(TEST_THROW_KEY) === pathname; } catch { /* no storage: never on */ }
   // No x-actor: this component is drawn on portal and public pages too (MODULE.md: the portal never sends it), so a local copy
-  // answers 401 here. Off one /api/demo is a 404 (DEMO-MENU); a failing API (5xx) or no answer is not local either (IR-12 break m5).
+  // answers 401 here, and only that counts. Off one /api/demo is a 404 (DEMO-MENU); a 5xx, a proxy's 403 or 429, or no answer is not local.
   const local = useQuery({ queryKey: ["adopt03-test-switch"], enabled: asked, staleTime: Infinity, retry: 0,
-    queryFn: async () => { const s = (await fetch("/api/demo/status")).status; return s !== 404 && s < 500; } });
+    queryFn: async () => (await fetch("/api/demo/status")).status === 401 });   // break m5: exactly the local copy's answer to no actor
   if (asked && local.data === true) throw new Error(`ADOPT-03: the test switch fails ${pathname} on purpose`);
   return null;
 }
 
-type Props = { at: string; home: { to: string; label: string } | null; probe: boolean; children: React.ReactNode };
+type Props = { at: string; nav: string; home: { to: string; label: string } | null; probe: boolean; children: React.ReactNode };
 
 class Boundary extends React.Component<Props, { failed: boolean; round: number; when: string }> {
   state = { failed: false, round: 0, when: "" };
   static getDerivedStateFromError() { return { failed: true, when: new Date().toISOString().slice(0, 19).replace("T", " ") }; }
   componentDidCatch(e: unknown) { console.error(e); }
-  componentDidUpdate(prev: Props) { if (this.state.failed && prev.at !== this.props.at) this.setState({ failed: false }); }
+  // Any move clears it, a link to the same address too (break m2: each navigation has its own key).
+  componentDidUpdate(prev: Props) { if (this.state.failed && (prev.at !== this.props.at || prev.nav !== this.props.nav)) this.setState({ failed: false }); }
   again = () => this.setState((s) => ({ failed: false, round: s.round + 1 }));
   render() {
     if (!this.state.failed) return <React.Fragment key={this.state.round}>{this.props.probe ? <TestThrow /> : null}{this.props.children}</React.Fragment>;
@@ -57,6 +58,6 @@ class Boundary extends React.Component<Props, { failed: boolean; round: number; 
  *  `probe`: this boundary holds the test switch; false where a page boundary sits inside it (the staff frame's, inside the shared
  *  Frame), so the switch fails the page in the inner one, whenever that one is drawn (review I1: never a race on the status call). */
 export function RouteBoundary({ home, probe = true, children }: { home: { to: string; label: string } | null; probe?: boolean; children: React.ReactNode }) {
-  const { pathname, search } = useLocation();
-  return <Boundary at={pathname + search} home={home} probe={probe}>{children}</Boundary>;   // review N3: any move, query included, clears it
+  const { pathname, search, key } = useLocation();
+  return <Boundary at={pathname + search} nav={key} home={home} probe={probe}>{children}</Boundary>;   // review N3: any move, query included, clears it
 }

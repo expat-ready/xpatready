@@ -74,8 +74,8 @@ function ContentOrNotFound() {
 /** ADOPT-03: an unknown address under a firm staff area is the not-found body inside the staff frame (its menus usable;
  *  signed out, the frame's own sign-in card). The client's own pages under them (a payment link, a web form) are public:
  *  an unknown address there stays the public not-found page. */
-export const STAFF_ADDRESS = /^\/(home|tasks|platform|front-office|money|account|settings)(\/|$)/;
-const PUBLIC_UNDER_STAFF = /^\/(money\/pay|front-office\/web-form)(\/|$)/;
+export const STAFF_ADDRESS = /^\/(home|tasks|platform|front-office|money|account|settings)(\/|$)/i;   // break m3: the router ignores case
+const PUBLIC_UNDER_STAFF = /^\/(money\/pay|front-office\/web-form)(\/|$)/i;
 
 /** IR-12 BR-7 scaffolding (Lead 52, Q2): a Local-only page that fails on purpose, to prove the error page. Off a local copy
  *  (where /api/demo is not served) it is the not-found page. */

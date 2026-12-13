@@ -114,6 +114,15 @@ for (const c of CASES) {
       await p.evaluate((k) => sessionStorage.setItem(k, "/tasks"), KEY);
       await go(p, c.url);
       await shown(p, `${c.frame} [data-route-error]`);
+      // Break m2 on bd4bf68c: a link to the same address (the menu's own Tasks) clears it once the switch is off.
+      await off(p);
+      await p.locator('[data-staff-menu] a[data-account-section="/tasks"]').first().click();
+      let cleared = false;
+      for (let i = 0; i < 30 && !cleared; i++) { cleared = await c.back(p) && await p.locator("[data-route-error]").count() === 0; if (!cleared) await p.waitForTimeout(250); }
+      ok(`ADOPT-03 pass: ${c.name}: the menu's link to the same address (switch off) draws the page again`, cleared, p.url());
+      await p.evaluate((k) => sessionStorage.setItem(k, "/tasks"), KEY);
+      await go(p, c.url);
+      await shown(p, `${c.frame} [data-route-error]`);
     }
     await off(p);
     if (width === 1440) {
@@ -132,7 +141,7 @@ for (const c of CASES) {
 }
 
 // ------------------------------------------------------------------------------------------------ fail side: the switch is never on off a local copy
-for (const [status, why] of [[404, "where /api/demo is not served (a production build)"], [502, "where the demo status fails (502)"]] as const) {
+for (const [status, why] of [[404, "where /api/demo is not served (a production build)"], [502, "where the demo status fails (502)"], [403, "where a proxy answers 403 (break m5)"], [429, "where a proxy answers 429 (break m5)"]] as const) {
   const { ctx, p } = await open({ fail: "/pricing" });
   await p.route("**/api/demo/status", (r) => r.fulfill({ status, body: "" }));
   await go(p, "/pricing"); await p.waitForTimeout(500);
@@ -161,7 +170,9 @@ for (const width of [1440, 375]) {
     await p.locator('[data-staff-menu] a[data-account-section="/home"]').first().click();
     await p.waitForURL((u) => u.pathname === "/home", { timeout: 15_000 }).catch(() => undefined);
     ok("ADOPT-03 pass: the staff menu beside it still moves (to /home)", new URL(p.url()).pathname === "/home" && await p.locator("[data-not-found]").count() === 0);
-    for (const a of ["/money/pay/no-such-token/extra", "/no-such-page"]) {
+    await go(p, "/PLATFORM/no-such-page");
+    ok("ADOPT-03 pass (break m3): the address in other letter case (/PLATFORM/…) is the not-found body inside the staff shell too", await shown(p, '[data-frame="outside"][data-workspace] [data-not-found]') && await p.locator("[data-staff-menu] a").count() > 0);
+    for (const a of ["/money/pay/no-such-token/extra", "/MONEY/PAY/no-such-token/extra", "/no-such-page"]) {
       await go(p, a);
       ok(`ADOPT-03 fail side: ${a} is not a staff page: the public not-found page, never the staff shell`, await shown(p, "[data-not-found]") && await p.locator("[data-public-footer]").count() === 1 && await p.locator("[data-staff-menu]").count() === 0);
     }
