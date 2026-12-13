@@ -81,3 +81,22 @@ answer.
    `sessions/end` (per account). Recommend CP9-5 uses that action, so no new route is needed.
 
 Fresh reviewer: Changes 1cdc576d24ba9f3248b01a2950f4eebd0c64ad31
+
+---
+
+# Round 2 (diff only): `git diff 1cdc576d24..5fe19a21552054dc97f3a84e8e7db294db950de2 -- …/prototype/studio`
+
+**0 Important, 0 Nit, 0 Pre-existing**
+
+I read only the diff (`company-seats.ts`, `check_cp9_2_company_seats.ts`). Run on `5fe19a2155`: `check_cp9_2_company_seats.ts`
+**55 passed, 0 failed**, exit 0.
+
+| Earlier finding | Answer in the diff | Status |
+|---|---|---|
+| I1 (Important; missing auth check): a Case Officer undoes a seat or company revoke | `seatCheck` now takes `ctx`. Without `agent/portal:manage`, a person with a REVOKED seat at this company → 403 `MISSING_PERMISSION` (`missing: agent/portal:manage`) (company-seats.ts:212-218). It runs inside the writing transaction under the person and company locks, so the read is not stale. Both paths share it: the invitation hook (before `messages.send`, so nothing is sent) and the direct seat path. Fail test :267-269 (Case Officer `seats/primary` after the company revoke → 403, nothing ACTIVE); pass test :272-274 (Owner re-seats). The fail test would fail on 1cdc576d24, which answered 200. | **Fixed, root cause** (the rule sits in the one shared check, so `POST seats` is covered too) |
+| N1 (Nit): a malformed seat id says "No such company." | `idOk(id, what)`; the seat routes pass `"seat"` (:110, :117, :124, :302); test :270-271 | Fixed |
+| N2 (Nit): "their own case" proved by a 200 alone | Both Q2 checks now need Hr's case number `C-2026-00003` in `/api/portal/cases` (:257, :287) | Fixed |
+
+Nothing new in the diff. Questions 1-3 from round 1 still need the Lead's rows; they do not block.
+
+Fresh reviewer: Approve 5fe19a21552054dc97f3a84e8e7db294db950de2
