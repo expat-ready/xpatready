@@ -147,7 +147,8 @@ jobs:
           open=0
           for wf in deploy.yml staging-wall-user.yml; do
             # a failed or odd answer counts as open (round 2 Nit A: the check fails closed, never open)
-            n=$(gh api "repos/$REPO/actions/workflows/$wf/runs?per_page=50" --jq '[.workflow_runs[] | select(.status != "completed")] | length') && [[ "$n" =~ ^[0-9]+$ ]] || n=1
+            if ! n=$(gh api "repos/$REPO/actions/workflows/$wf/runs?per_page=50" --jq '[.workflow_runs[] | select(.status != "completed")] | length'); then n=1; fi
+            [[ "$n" =~ ^[0-9]+$ ]] || n=1
             open=$((open + n))
           done
           if [ "$open" = 0 ]; then
