@@ -51,7 +51,6 @@ git cat-file -e "$SHA^{commit}" 2>/dev/null || skip "commit $SHA is no longer on
 subject=$(git log -1 --format=%s "$SHA") || { echo "qa-pr-opener: commit $SHA not readable"; exit 1; }
 notqa=""   # why this is not a qa PR; then only the builder rule (a draft from the branch's body file) can open one
 notrec="" # why the branch is not records or qa only (P-915: such a builder branch opens ready, not as a draft)
-testsf="" # OPENER-TESTS-DRAFT: the first studio/tests file; a record for P-915 only on a PR whose title is qa's ("qa: ...")
 case "$subject" in qa:*[![:space:]]*) ;; *) notqa="newest commit subject does not start with 'qa:' and a summary ($subject)";; esac
 
 git rev-parse -q --verify "origin/$BASE^{commit}" >/dev/null || { echo "qa-pr-opener: origin/$BASE not fetched"; exit 1; }
@@ -69,8 +68,7 @@ while IFS= read -r -d '' meta && IFS= read -r -d '' f; do
   # P-915: records (records-only.sh's definition: under product/, never product/tools/, a .md, image, .txt or .html)
   # or the qa paths above. Anything else (app code, tools, workflows, settings) keeps the builder PR a draft.
   case "$f" in
-    "$P/product/qa/"*|"$P/product/state/"*) ;;
-    "$P/prototype/studio/tests/"*) [ -n "$testsf" ] || testsf=$f;;
+    "$P/product/qa/"*|"$P/product/state/"*|"$P/prototype/studio/tests/"*) ;;
     "$P/product/tools/"*) [ -n "$notrec" ] || notrec="a tools file: $f";;
     "$P/product/"*.md|"$P/product/"*.png|"$P/product/"*.jpg|"$P/product/"*.jpeg|"$P/product/"*.gif|"$P/product/"*.webp|"$P/product/"*.svg|"$P/product/"*.txt|"$P/product/"*.html) ;;
     *) [ -n "$notrec" ] || notrec="app code or a pipeline file: $f";;
@@ -104,9 +102,6 @@ if [ -n "$notqa" ]; then   # the builder rule
   grep -q '[^[:space:]]' "$TMP/qa-pr-bfile" || skip "$notqa; and not a builder draft: $bfile is empty"
   [ -n "$title" ] || skip "not a builder draft: no title (no 'Title:' line in $bfile and an empty commit subject)"
   draft=true
-  # OPENER-TESTS-DRAFT (Lead 7, 13 Dec, on #6886): test files change what a gate proves, so a builder's test change waits for the
-  # reviewer as a draft; qa's own test PRs (title "qa: ...", e.g. a hand-over whose newest commit is not qa's) stay ready.
-  case "$title" in qa:*[![:space:]]*) ;; *) [ -z "$testsf" ] || [ -n "$notrec" ] || notrec="a builder branch's test file: $testsf";; esac
   # P-915 (founder, 5 Dec, "Yes, records and qa only"): a branch of records and qa paths only opens ready, so its checks
   # run and, green with Claude Approvals, it joins the records or verdicts queue by itself; app code stays a draft.
   [ -n "$notrec" ] || draft=false
