@@ -2,11 +2,14 @@
 // view gives one section per person, so a family met long parts (the principal's Personal details: 31 questions) and,
 // for each parent the forms describe, one part per form section (4 parts for a mother). Here the client's view is
 // regrouped, never what is asked:
-//  * a relative the forms describe (`<person>/parent_1`, `<person>/sibling`) is one part, all of their questions;
+//  * QA-1127: parts are pages of at most PART_BOXES answer *boxes* (boxesOf: an address is 7), and each page carries its
+//    topic (one of the person's sections as placed, or one relative): the client counts topics, pages are steps in one;
+//  * a relative the forms describe (`<person>/parent_1`, `<person>/sibling`) is one topic, all of their questions;
 //  * a repeating group (previous jobs, previous countries) stays one part, whole, with its own key, so adding an entry
 //    and "none apply" work as before (an entry is never split across screens);
-//  * every other question goes into parts of at most PART_BOXES questions, in the view's order: a long section is split
-//    into near-equal pieces ("Personal details (2 of 7)"), and short neighbouring sections of the same person share one.
+//  * every other question goes into parts of at most PART_BOXES boxes, in the view's order: a long section is split
+//    into near-equal pieces ("Personal details (2 of 7)"), and whole short neighbouring sections of the same person share one
+//    (never a piece of a split section: a page is in one topic).
 // The parts are cut once, on the questionnaire with no answers given (`base`), and kept while the client answers (QA-388:
 // the "Part n of N" total; review I1): the cap counts every question of a part, hidden ones too, so a condition that shows
 // or hides a question never moves it or adds or drops a part; a form that starts to apply adds new parts of its own
@@ -16,23 +19,41 @@
 import { groupLabel, type QuestionnaireView, type ViewCheck, type ViewSection } from "../../contracts/runtime.ts";
 import { relativeOf } from "./relatives.ts";
 
-/** At most this many answer boxes (questions) in one client part (UX-12). */
+/** At most this many answer boxes in one client page (UX-12, BIC-19 "at most five inputs per page"; QA-1127). */
 export const PART_BOXES = 5;
 
 type Q = ViewSection["questions"][number];
+
+/** QA-1127: the answer boxes a question draws on the client's page (web/src/runtime/questionnaire.tsx kindOf and its
+ *  parts): an address 7 (street number, street name, unit, city, province, postal code, country), a date 3 (day, month,
+ *  year), a month and year 2, a phone 2 (country code, number), a name 2 (family, given); a period history is a table of
+ *  rows, so it is heavier than a page and stands alone; every other answer 1. Hidden questions count too (BR-4). */
+export function boxesOf(q: Pick<Q, "value_type" | "shape">): number {
+  if (q.shape?.phone) return 2;
+  switch (q.value_type) {
+    case "address": return 7;
+    case "date": return q.shape?.datePrecision === "month" ? 2 : 3;
+    case "person_name": return 2;
+    case "period_history": return PART_BOXES + 1;
+    default: return 1;
+  }
+}
 /** A piece of one section: the questions it holds and the section it came from. */
 type Unit = { id: string; title: string; from: ViewSection; questions: Q[] };
 
-/** Near-equal pieces of at most `max` (31 → 5, 5, 5, 5, 5, 3, 3 would leave a stub; this gives 5, 5, 5, 4, 4, 4, 4). */
-/** `glued(x, chain)`: x stays in the piece of the questions just before it (a follow-up its condition asks for, such as the
- *  details a "yes" requires), so a chain is never cut; with no glue the pieces are exactly the near-equal ones. */
-function pieces<T>(xs: T[], max: number, glued: (x: T, chain: T[]) => boolean = () => false): T[][] {
+/** Near-equal pieces of at most `max` boxes (`weight`, 1 each by default: 31 → 5, 5, 5, 5, 5, 3, 3 would leave a stub;
+ *  this gives 5, 5, 5, 4, 4, 4, 4). One item heavier than `max` (an address) is a piece alone.
+ *  `glued(x, chain)`: x stays in the piece of the questions just before it (a follow-up its condition asks for, such as the
+ *  details a "yes" requires), so a chain is not cut, unless it would pass `max`: then the cap wins (QA-1127 BR-2) and the
+ *  follow-up starts the next piece. With no glue the pieces are exactly the near-equal ones. */
+function pieces<T>(xs: T[], max: number, glued: (x: T, chain: T[]) => boolean = () => false, weight: (x: T) => number = () => 1): T[][] {
+  const w = (c: T[]) => c.reduce((k, x) => k + weight(x), 0);
   const chains: T[][] = [];
-  for (const x of xs) { const last = chains[chains.length - 1]; if (last && glued(x, last)) last.push(x); else chains.push([x]); }
-  const n = Math.ceil(xs.length / max), out: T[][] = [];
+  for (const x of xs) { const last = chains[chains.length - 1]; if (last && glued(x, last) && w(last) + weight(x) <= max) last.push(x); else chains.push([x]); }
+  const n = Math.ceil(w(xs) / max), out: T[][] = [];
   for (let i = 0, at = 0; at < chains.length; i++) {
-    const left = chains.slice(at).reduce((k, c) => k + c.length, 0), size = Math.ceil(left / Math.max(1, n - i)), piece: T[] = [];
-    while (at < chains.length && (!piece.length || (piece.length + chains[at].length <= size && piece.length + chains[at].length <= max))) piece.push(...chains[at++]);
+    const left = w(chains.slice(at).flat()), size = Math.ceil(left / Math.max(1, n - i)), piece: T[] = [];
+    while (at < chains.length && (!piece.length || (w(piece) + w(chains[at]) <= size && w(piece) + w(chains[at]) <= max))) piece.push(...chains[at++]);
     out.push(piece);
   }
   return out;
@@ -48,8 +69,10 @@ function sectionAnswers<A>(qs: { group: unknown; answer: A | null; rows: { answe
 /** One part from units of one person: its counts worked out exactly as the case view works out a section's. */
 /** Each cut part's own unit title per fact ("Personal details (2 of 6)"), so a part on the base is named by what it shows. */
 const UNIT_TITLES = new WeakMap<ViewSection, Map<string, string>>();
-function partOf(id: string, title: string, units: Unit[], group: ViewSection["group"]): ViewSection {
-  const part = partBody(id, title, units, group);
+type Topic = { id: string; title: string };
+const weightOf = (qs: Q[]) => qs.reduce((k, q) => k + boxesOf(q), 0);
+function partOf(id: string, title: string, units: Unit[], group: ViewSection["group"], topic: Topic): ViewSection {
+  const part = { ...partBody(id, title, units, group), topic: topic.id, topic_title: topic.title };
   UNIT_TITLES.set(part, new Map(units.flatMap((u) => u.questions.map((q) => [q.fact, u.title] as const))));
   return part;
 }
@@ -69,13 +92,13 @@ function partBody(id: string, title: string, units: Unit[], group: ViewSection["
 
 /** Where each of a person's own single questions sits (`<person>|<fact>` → part key and title): the partition of the
  *  questionnaire with no answers given, which the parts keep while the client answers (review I1 on #PL-17). */
-export type PartMap = Map<string, { id: string; title: string }> & {
+export type PartMap = Map<string, { id: string; title: string; topic?: Topic }> & {
   /** QA439-DECIDERS-FIRST: the parts' order with no answers given (`<person>|<part key>`), list parts included, which the
    *  parts keep while the client answers. */
   order?: string[] }; // title: the question's own piece ("Personal details (2 of 6)")
 export function partMapOf(v: QuestionnaireView): PartMap {
   const m: PartMap = new Map();
-  for (const p of v.sections) if (!p.group && !relativeOf(p.subjectId)) for (const q of p.questions) m.set(`${p.subjectId}|${q.fact}`, { id: p.section, title: UNIT_TITLES.get(p)?.get(q.fact) ?? p.title });
+  for (const p of v.sections) if (!p.group && !relativeOf(p.subjectId)) for (const q of p.questions) m.set(`${p.subjectId}|${q.fact}`, { id: p.section, title: UNIT_TITLES.get(p)?.get(q.fact) ?? p.title, topic: p.topic ? { id: p.topic, title: p.topic_title ?? p.title } : undefined });
   m.order = v.sections.map((p) => `${p.subjectId}|${p.section}`);
   return m;
 }
@@ -112,21 +135,33 @@ export function clientParts<V extends QuestionnaireView>(v: V, base?: PartMap, s
     if (relativeOf(run[0].subjectId)) {
       // One part per relative. A list relative is already one repeating group (its key stays); a parent's sections join.
       const groups = run.filter((s) => s.group);
-      if (groups.length <= 1) {
+      if (groups.length === 1) {
         const g = groups[0], units = run.map((s) => ({ id: s.section, title: s.title, from: s, questions: s.questions }));
-        push(partOf(g ? g.section : run[0].section, g && run.length === 1 ? g.title : run[0].about_label, units, g?.group ?? null));
-      } else run.forEach(push); // never met: two repeating groups of one relative stay as they are
+        const id = g.section, title = run.length === 1 ? g.title : run[0].about_label;
+        push(partOf(id, title, units, g.group, { id, title }));
+      } else if (!groups.length) {
+        // QA-1127: a relative is one topic; its pages hold at most PART_BOXES boxes each (a mother: 7 questions, 15 boxes).
+        const topic = { id: run[0].section, title: run[0].about_label };
+        const items = run.flatMap((s) => s.questions.map((q) => ({ s, q })));
+        const cut = pieces(items, PART_BOXES, (x, chain) => { const r = reads(x.q); return chain.some((c) => r.has(c.q.fact)); }, (x) => boxesOf(x.q));
+        cut.forEach((piece, i) => {
+          const units: Unit[] = [];
+          for (const { s, q } of piece) { const u = units.at(-1); if (u?.from === s) u.questions.push(q); else units.push({ id: s.section, title: s.title, from: s, questions: [q] }); }
+          push(partOf(i ? `${topic.id}~${i + 1}` : topic.id, cut.length > 1 ? `${topic.title} (${i + 1} of ${cut.length})` : topic.title, units, null, topic));
+        });
+      } else run.forEach((s) => push({ ...s, topic: s.section, topic_title: s.title })); // never met: two repeating groups of one relative stay as they are
       continue;
     }
     const groupKeys = new Set(run.filter((s) => s.questions.some((q) => q.group)).map((s) => s.section));
     if (base) { byBase(run, base, groupKeys).forEach(push); continue; }
     // No base (the questionnaire with no answers given is being cut): repeating groups stand alone; the other questions
     // are cut into units of at most PART_BOXES, then neighbouring units share a part while it holds at most PART_BOXES.
+    // QA-1127 BR-3: only whole short sections share a page (and so a topic); a split section's pages are its own topic.
     let open: Unit[] = [], size = 0;
     const close = () => {
       if (!open.length) return;
-      const titles = [...new Set(open.map((u) => u.title))];
-      push(partOf(open[0].id, titles.join(" · "), open, null));
+      const title = [...new Set(open.map((u) => u.title))].join(" · ");
+      push(partOf(open[0].id, title, open, null, { id: open[0].id, title }));
       open = []; size = 0;
     };
     for (const s of run) {
@@ -134,13 +169,16 @@ export function clientParts<V extends QuestionnaireView>(v: V, base?: PartMap, s
       // first piece, so the parts it decides never come before it.
       const grouped = s.questions.filter((q) => q.group), single = [...s.questions.filter((q) => !q.group && screening(q)), ...s.questions.filter((q) => !q.group && !screening(q))];
       // A question whose condition reads one just before it (the details a "yes" requires) stays on that question's part.
-      const cut = single.length ? pieces(single, PART_BOXES, (q, chain) => { const r = reads(q); return chain.some((c) => r.has(c.fact)); }) : [];
+      const cut = single.length ? pieces(single, PART_BOXES, (q, chain) => { const r = reads(q); return chain.some((c) => r.has(c.fact)); }, boxesOf) : [];
+      const whole = cut.length === 1 && !grouped.length && weightOf(cut[0]) <= PART_BOXES, topic = { id: s.section, title: s.title };
+      if (!whole) close();
       cut.forEach((qs, i) => {
-        const unit: Unit = { id: cut.length === 1 && !grouped.length ? s.section : `${s.section}~${i + 1}`, title: cut.length > 1 ? `${s.title} (${i + 1} of ${cut.length})` : s.title, from: s, questions: qs };
-        if (size + qs.length > PART_BOXES) close();
-        open.push(unit); size += qs.length;
+        const unit: Unit = { id: whole ? s.section : `${s.section}~${i + 1}`, title: cut.length > 1 ? `${s.title} (${i + 1} of ${cut.length})` : s.title, from: s, questions: qs };
+        if (!whole) { push(partOf(unit.id, unit.title, [unit], null, topic)); return; }
+        if (size + weightOf(qs) > PART_BOXES) close();
+        open.push(unit); size += weightOf(qs);
       });
-      if (grouped.length) { close(); push(partOf(s.section, listTitle(s), [{ id: s.section, title: s.title, from: s, questions: grouped }], s.group)); }
+      if (grouped.length) push(partOf(s.section, listTitle(s), [{ id: s.section, title: s.title, from: s, questions: grouped }], s.group, topic));
     }
     close();
   }
@@ -162,26 +200,26 @@ export function clientParts<V extends QuestionnaireView>(v: V, base?: PartMap, s
  *  does not hold, in new parts of its own section (cut at PART_BOXES); repeating groups whole. In the order the parts
  *  first show while the person's questions are read in order. */
 function byBase(run: ViewSection[], base: PartMap, groupKeys: Set<string>): ViewSection[] {
-  type Bucket = { id: string; title: string; units: Unit[]; group: ViewSection["group"]; added?: ViewSection };
+  type Bucket = { id: string; title: string; units: Unit[]; group: ViewSection["group"]; topic: Topic; added?: ViewSection };
   const order: Bucket[] = [], byId = new Map<string, Bucket>();
-  const bucket = (id: string, title: string, group: ViewSection["group"] = null, added?: ViewSection) => {
+  const bucket = (id: string, title: string, topic: Topic, group: ViewSection["group"] = null, added?: ViewSection) => {
     let b = byId.get(id);
-    if (!b) { b = { id, title, units: [], group, added }; byId.set(id, b); order.push(b); }
+    if (!b) { b = { id, title, units: [], group, topic, added }; byId.set(id, b); order.push(b); }
     return b;
   };
   // A part is named by the pieces it shows now (the base's unit titles of its questions), never by one it does not.
   const add = (b: Bucket, from: ViewSection, q: Q, title = from.title) => { const u = b.units.at(-1); if (u?.from === from && u.title === title) u.questions.push(q); else b.units.push({ id: b.id, title, from, questions: [q] }); };
   for (const s of run) for (const q of s.questions) {
-    if (q.group) { add(bucket(s.section, listTitle(s), s.group), s, q); continue; }
+    if (q.group) { add(bucket(s.section, listTitle(s), { id: s.section, title: s.title }, s.group), s, q); continue; }
     const at = base.get(`${s.subjectId}|${q.fact}`);
     // A base part key a repeating group now uses (never met) takes a suffix, so part keys stay unique.
-    if (at) add(bucket(groupKeys.has(at.id) ? `${at.id}~s` : at.id, ""), s, q, at.title);
-    else add(bucket(`${s.section}~new`, s.title, null, s), s, q);
+    if (at) add(bucket(groupKeys.has(at.id) ? `${at.id}~s` : at.id, "", at.topic ?? { id: at.id, title: at.title }), s, q, at.title);
+    else add(bucket(`${s.section}~new`, s.title, { id: `${s.section}~new`, title: s.title }, null, s), s, q);
   }
   return order.flatMap((b) => {
-    if (!b.added) return [partOf(b.id, b.group ? b.title : [...new Set(b.units.map((u) => u.title))].join(" · "), b.units, b.group)];
-    // Questions only an answer added: their own section's new parts, at most PART_BOXES each.
-    const qs = b.units.flatMap((u) => u.questions), cut = pieces(qs, PART_BOXES);
-    return cut.map((piece, i) => partOf(cut.length === 1 ? b.id : `${b.id}${i + 1}`, cut.length > 1 ? `${b.title} (${i + 1} of ${cut.length})` : b.title, [{ id: b.id, title: b.title, from: b.added!, questions: piece }], null));
+    if (!b.added) return [partOf(b.id, b.group ? b.title : [...new Set(b.units.map((u) => u.title))].join(" · "), b.units, b.group, b.topic)];
+    // Questions only an answer added: their own section's new parts (one new topic), at most PART_BOXES boxes each.
+    const qs = b.units.flatMap((u) => u.questions), cut = pieces(qs, PART_BOXES, undefined, boxesOf);
+    return cut.map((piece, i) => partOf(cut.length === 1 ? b.id : `${b.id}${i + 1}`, cut.length > 1 ? `${b.title} (${i + 1} of ${cut.length})` : b.title, [{ id: b.id, title: b.title, from: b.added!, questions: piece }], null, b.topic));
   });
 }

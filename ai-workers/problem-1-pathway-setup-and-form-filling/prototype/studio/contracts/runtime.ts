@@ -265,7 +265,10 @@ export type ViewSection = { subjectId: string; about_label: string; section: str
   /** When the section is a repeating group: its rows and its "none apply" answer (null otherwise). */
   group: ViewGroup | null;
   /** P-47 tier 2 (C4.4 part 2): the section's error summary, GOV.UK pattern, each line linked to its field. */
-  problems: SectionProblem[] };
+  problems: SectionProblem[];
+  /** QA-1127: on the client's view only, the topic this page belongs to (one of the person's sections as the release
+   *  places it, or one relative) and its title; the client counts topics, and pages are short steps inside one. */
+  topic?: string; topic_title?: string };
 /** One line of a section's error summary: an answer's problem (kind "field") or a section check that fired (kind "check"). */
 export type SectionProblem = { kind: "field" | "check"; field: string; subjectId: string; row: string | null; label: string; message: string; check?: string };
 /** A section check the case's answers trigger (RT-7, release data): a warning on the person's answers. It never blocks
