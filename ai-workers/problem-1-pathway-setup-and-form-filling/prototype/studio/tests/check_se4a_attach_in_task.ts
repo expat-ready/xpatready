@@ -130,11 +130,26 @@ try {
   ok("SE-4a BR-2 fail: a provider sign-in already bound to another staff member is exit 2, nothing bound, no audit line",
     stolen.code === 2 && /already belongs to another staff member/.test(stolen.words) && bound() === 0 && lines() === 0, stolen);
 
+  // review I-1: only an anchored Sample address (example.com or its own subdomain), never one that merely ends in the letters
+  const alien = (email: string) => [{ key: FIRM, name: "x", solo: false, users: [{ id: "user-O", name: "x", email, duties: ["case"], licence: null }] }] as never;
+  const u1 = fake.users.size, sneaky = await T.attachInTask(deps(), args(), alien("o@notexample.com")), sneaky2 = await T.attachInTask(deps(), args(), alien("o@evil.com.badexample.com"));
+  ok("SE-4a BR-2 fail (review I-1): a file address that only ends in the letters example.com is exit 2, nothing bound, no provider user",
+    sneaky.code === 2 && sneaky2.code === 2 && /not a Sample example.com address/.test(sneaky.words) && bound() === 0 && fake.users.size === u1, { sneaky, sneaky2 });
+  ok("SE-4a BR-2 pass (review I-1): example.com and its own subdomains are Sample addresses",
+    T.SAMPLE_ADDRESS.test("user-o@sample-firm.example.com") && T.SAMPLE_ADDRESS.test("a@example.com") && !T.SAMPLE_ADDRESS.test("a@notexample.com") && !T.SAMPLE_ADDRESS.test("a@example.com.evil.org"));
+  const guardWords = await T.attachInTask(deps({ ...staging, environment: "production" }), args());
+  ok("SE-4a (review N-1): the settings refusal names --attach-in-task, never --accept-in-task", /--attach-in-task/.test(guardWords.words) && !/--accept-in-task/.test(guardWords.words), guardWords);
+  // review N-2: two runs for one person at once: one binds, the other answers 4 (bound meanwhile), one audit line
+  const race = await Promise.all([T.attachInTask(deps(), args({ actor: "user-T" })), T.attachInTask(deps(), args({ actor: "user-T" }))]);
+  ok("SE-4a (review N-2): two runs at once for one person give exit 0 and 4, one binding, one audit line",
+    race.map((r) => r.code).sort().join(",") === "0,4" && bound() === 1 && lines() === 1, race);
+  // user-T stays bound (audit lines are never deleted): the real run below answers 4 for it
+
   // 4. Real runs: each bound once, one audit line each; a rerun changes nothing
   const made = [];
   for (const u of people) made.push(await T.attachInTask(deps(), args({ actor: u.id })));
-  ok("SE-4a pass: a real run binds each sample-firm user once (exit 0), exactly one audit line each as system:staging-estate, no staff row added",
-    made.every((r) => r.code === 0) && bound() === people.length && lines() === people.length && staffRows() === rows0
+  ok("SE-4a pass: a real run binds each sample-firm user once (exit 0; user-T, bound by the race, exit 4), exactly one audit line each as system:staging-estate, no staff row added",
+    made.every((r, i) => r.code === (people[i].id === "user-T" ? 4 : 0)) && bound() === people.length && lines() === people.length && staffRows() === rows0
       && count(`select count(*) from audit_event where action = '${T.ESTATE_BOUND}' and actor = '${T.ESTATE_ACTOR}'`) === people.length, made);
   const subjects = sql(`select string_agg(identity_subject, ',' order by actor_id) from platform_staff s join platform_firm f on f.id = s.firm_id where f.key = '${FIRM}'`);
   const again = [];

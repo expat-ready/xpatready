@@ -118,6 +118,8 @@ export async function memberInTask(d: MemberDeps, a: MemberArgs): Promise<Member
 // (made earlier: nothing changed), 1 an error. Prints no email, token or code; prints the firm's seats used and limit
 // (the concept's Question 2). Sample people only, staging only; the terms they meet at sign-in are Sample acceptances,
 // "Unconfirmed: no counsel". US$0, never calls a model.
+/** A Sample address: example.com or one of its own subdomains, anchored (review I-1: never notexample.com). */
+export const SAMPLE_ADDRESS = /^[^@\s]+@(?:[a-z0-9-]+\.)*example\.com$/;
 export const ESTATE_ACTOR = "system:staging-estate";
 export const ESTATE_BOUND = "platform.staff.sign_in_bound";
 const CLOSED = ["SECURITY_LOCK", "DELETED", "ABANDONED", "PROVISIONING"];
@@ -135,13 +137,13 @@ export const seedEmailOf = (u: { id: string; email?: string }, firmKey: string) 
 
 export async function attachInTask(d: MemberDeps, a: AttachArgs, firms = readSampleFirms()): Promise<MemberResult> {
   const settings = inTaskSettingsRefusal(d.identity, a.expectPool);
-  if (settings) return { code: 2, words: settings };
+  if (settings) return { code: 2, words: settings.replaceAll("--accept-in-task", "--attach-in-task") };   // review N-1: the flag this run took
   const file = firms.find((f) => f.key === a.firm);
   if (!file) return { code: 2, words: `Refused: ${a.firm} is not a Sample firm of samples/firms.json; nothing changed.` };
   const user = file.users.find((u) => u.id === a.actor);
   if (!user) return { code: 2, words: `Refused: ${a.actor} is not a user of ${a.firm} in samples/firms.json; nothing changed.` };
   const email = seedEmailOf(user, a.firm), roles = rolesOf(user as never).map(String).sort();
-  if (!/@[a-z0-9.-]*\.?example\.com$/.test(email)) return { code: 2, words: `Refused: ${a.actor}'s address in the file is not a Sample example.com address; nothing changed.` };
+  if (!SAMPLE_ADDRESS.test(email)) return { code: 2, words: `Refused: ${a.actor}'s address in the file is not a Sample example.com address; nothing changed.` };
   const firmId = (await d.db.$queryRaw<{ f: string | null }[]>`select platform_firm_of_key(${a.firm}) as f`)[0]?.f ?? null;
   if (!firmId) return { code: 3, words: `${a.firm} is not here; ${a.actor} is missing on this server (the seed carrier adds it, never a hand insert).` };
   const db = d.db as unknown as PrismaClient;
