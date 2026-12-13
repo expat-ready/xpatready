@@ -30,18 +30,23 @@ Waits on: SE-4a (the `--attach-in-task` it calls) merged, then deployed to stagi
   * **A third run:** changes nothing. No task, no password and no secret write (BR-4, pass).
   * **Refused tasks:** each is a FAIL, and no person is written (fail).
   * **A file person who is the smoke user:** never made (fail).
+  * **A partial or malformed `"estate".<actor>` entry:** a FAIL for that person with nothing changed (no task, no password set, the entry kept); the others go on (break M1, fail).
+  * **Another write lands just after a person's merge and keeps it:** counted as written; the fresh sign-in and the roles check still run; exit 0 (break M2, pass).
+  * **The secret write is refused:** the estate run stops before any task, task definition copy or password (review I-4, fail).
+  * **An actor id longer than 17 characters:** a FAIL for that person only, no task for it (break m2, fail).
   * **No secrets printed:** no password, key or token in the output.
   * **Stack:** every CloudFormation call names `xr-staging`.
-* Result: 58/58 pass, including every `wall` and `leaver` case.
+* Result: 62/62 pass, including every `wall` and `leaver` case.
 
 Stop after 3 tries on the same test, then ask the tech lead.
 
 Mutation: drop the roles comparison after the fresh sign-in (`[ "$have" = "$want" ]`) → "SE-4b pass and fail in one run … user-T … FAIL on its roles (BR-6)" fails (57/58).
+Mutations after round 1, each caught by its own test only (61/62): the malformed-entry refusal removed (break M1); the "landed and kept" check in the merge loop removed (break M2); the actor id check loosened (break m2).
 Explainer: none (a staging job; nothing a person sees in the app)
 
 **Checks.**
 * `run-suites.sh --changed origin/main..HEAD` exits 1, from one suite I did not change: `check_launch_options.ts` S4 (pre-existing on main). It names two qa scripts already on main, `tests/qa/check_qa_client_link_explore_1213.ts` and `tests/qa/qa_cl_stale.ts`, which write their own /opt/pw-browsers rule. Nothing in this diff mentions it.
-* Every other selected suite passes, including `check_staging_wall_user_job.ts` 58/58, `check_staging_wall_owner.ts` 23/23 and `check_sec1_walls_smoke.ts` 31/31.
+* Every other selected suite passes, including `check_staging_wall_user_job.ts` 58/58 (62/62 after round 1), `check_staging_wall_owner.ts` 23/23 and `check_sec1_walls_smoke.ts` 31/31.
 * `graph.mjs --check` exit 0. `count-any --against origin/main`: 413, the same as the base.
 **On the demo:** nothing. This is a staging job.
 **Cost:** US$0. Live AI off. On staging: one Fargate task per person of a few minutes (Sample sizes), plus GitHub minutes.
@@ -49,7 +54,18 @@ Explainer: none (a staging job; nothing a person sees in the app)
 **Size:** about 310 lines, under the concept's 700-line split rule (Lead condition 2), so there is no 4b-1 and 4b-2.
 Docs read: none (no new library API: bash, jq and the aws CLI calls the job already makes)
 
-**Questions for the tech lead:** none open.
+**Review round 1 (15b89bd410): reviewer Changes (4 Important, 3 Nit), breaker Changes (2 Major, 4 Minor).**
+* Review I-1 = break M1 (a malformed entry reset a password and lost its key): fixed. The entry is a FAIL "nothing changed" before any task, as the wall's own guard does. Test added.
+* Review I-2 = break M2 (the merge retry lost the wall's R4-I1 guard): fixed. On tries 2 and 3, `.estate[$a] == this run's entry` counts as written. Test added (the wall's `late-merge`, for estate).
+* Review I-3 = break m1 (exit 4 always resets the password): **not fixed, a question for the tech lead (below).**
+* Review I-4 (break B1 untested for estate): fixed. A refused-write case was added, and the third run now also checks there is no `register-task-definition`.
+* Nit 3 = break m2 and m3: fixed. The actor id must be 1-17 letters, digits, `-` or `_` (the task's started-by is 36 at most), and the address must be a plain one. Each is a per-person FAIL, never the job's end.
+* Nit 2: the write-proof message now names both causes (another write landed, or the grant is missing).
+* Nit 1 = break m4: the proposed SE-4c workflow greps `^WARN  (wall|leaver|estate):`, but this job prints `WARN  estate-<actor>:`. That grep is in `staging-wall-user.yml.proposed` (SE-4c, the founder's): it should read `^WARN  (wall|leaver|estate)[-:]`. Not changed here.
+* Pre-existing (review): `wall` and `leaver` also reset the password on any exit 4. Not changed.
+
+**Questions for the tech lead:**
+1. Exit 4 (bound earlier, not in the secret) resets the password. Concept §3 (c), from challenge M2, allows that only if the person never signed in. SE-4a's exit 4 cannot tell, so I can't keep that rule here. Recommendation: accept it for the Sample estate (staging-only Sample people; the job never touches an entry that is in the secret, and `wall` does the same today), and record it as a gap. Otherwise SE-4a would need another exit code, which is a new SE-4a PR.
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
 

@@ -1,0 +1,85 @@
+# Review: SE-4b, `WALL_KIND=estate` in `tools/staging-wall-user.sh` (round 1)
+
+4 Important, 3 Nit, 1 Pre-existing
+
+Reviewer (Claude), 13 Dec 2026. Commit reviewed: `15b89bd410c513c2655f2f7470781a557d5111af` (`git diff origin/main..15b89bd410`). The branch head `93a70e8c3b` adds only the PR body. Rules: root `REVIEW.md`. This is a **risky PR** (§5: sign-in and secrets), so every Important must be fixed, or resolved with a one-line reason, before Approve. Concept: `screens/SE-4/concept.md` §3 (a), (c), §4, §5 row SE-4b, and `challenge.md` M2, m2 and m5, both at `origin/claude/nice-bell-lu91w6`. Paths are relative to `prototype/studio/`.
+
+Journey score: **not applicable**. This is a staging bash job with no screen and nothing a person walks in a browser. The journey-test skill scores screens, so no score out of 10 is given. The job's runs are the scripted cases in `tests/check_staging_wall_user_job.ts` section 6, plus my probes below.
+
+## What I ran
+* The committed test, from a scratch copy of `studio/`: **58/58 pass**, matching the PR.
+* **Mutation A:** removed the estate write proof in `get_ready` (`put_checked` at `:246` replaced by `pc=0`). Result: **58/58 still pass** (Important 4).
+* **Probe B:** the secret holds `estate.user-R = {email, password}` with no `totpKey`; a real run. Result: user-R's password was set and its authenticator set up, then `FAIL … its authenticator key is lost` (Important 1).
+* **Probe C:** a real run where another writer lands just after the first person's merge (the test's own `late: 2`). Result: `estate.user-R` is in the secret, but the job printed `FAIL … key lost … the tech lead resets its two-step` (Important 2).
+* **Probe D:** a real run where PutSecretValue is refused. Result: it stops at the write proof, before any task or password. This is correct, but no committed test covers it (Important 4).
+* The breaker's report (`qa/reviews/claude-runtime-se4b-estate.break-report.md`) found Probes B and C on its own (its M1 and M2). Below they are one entry each, not repeated.
+
+## Important
+
+**1. A malformed `estate.<actor>` entry leads to a password reset and authenticator set-up, then the key is thrown away, on every run.**
+* Bug class: refusal after write.
+* Where: `tools/staging-wall-user.sh:258` and `:297`.
+* What happens: `:258` filters a partial entry out, so `mine` is empty and the person is treated as "not in the secret". The job then runs the task, AdminSetUserPassword (`:287`) and the authenticator set-up. The merge's `select((.estate[$a]? // null) == null)` (`:297`) then refuses three times, because the entry is there.
+* Why it is wrong: concept §3 (c) says "otherwise the person is left for the tech lead". The wall's own rule (`:341-343`, "is not {email, password, totpKey}; nothing was changed") refuses before any write. A rerun repeats the reset and fails at `code:nokey`, so this job can never finish that person.
+* Fix: in the loop, before `get_ready`: if `.estate[$a]` exists but is not `{email, password, totpKey}` strings, print a FAIL for that person ending "nothing changed: the tech lead decides" and `continue`. Add a fail case (a partial entry, then a string entry) that asserts no `admin-set-user-password` for that address and no `run-task` with that actor.
+
+**2. The estate merge dropped the wall's review R4-I1 guard: a write that landed is reported as a lost key.**
+* Bug class: race, wrong outcome.
+* Where: `tools/staging-wall-user.sh:295-302`. Compare the wall's `:424`.
+* What happens: when `put_checked` answers 3 (a later write landed on top of ours and kept it), tries 2 and 3 refuse to merge because the entry now exists. `:302` then prints "its authenticator key is lost with this run: the tech lead resets its two-step", but the secret holds the correct entry (Probe C).
+* Consequences: the fresh sign-in, the terms acceptance and the BR-6 roles check (BR-6: the proof is the person's own sign-in) are skipped. Later reruns only list the pending terms, so nothing accepts them. Following the printed advice destroys a working sign-in.
+* Fix: port `:424` into the estate retry. On try 2 and later, `read_secret` and `jq -e --arg a "$actor" --slurpfile w "$TMP/one.json" '.estate[$a] == $w[0]'` means written. Add the estate twin of the wall's `late-merge` case (`late: 2`): exit 0, user-R merged and a fresh sign-in passed.
+
+**3. Exit 4 resets the password even if the person has already signed in. The approved concept's M2 rule is not kept.**
+* Bug class: concept rule missing.
+* Where: `tools/staging-wall-user.sh:278-279`, then `:285-287`.
+* The rule: challenge M2 (taken into concept §3 (c), Lead approval 9f8ebb2a48) says to set a password "on exit 4 when the person is not in the secret and the row's `lastSignInAt` is null. Any other exit-4 case is reported for the tech lead and never overwritten. This closes the risk of resetting the password of someone who has already signed in."
+* What happens: the job resets on every exit 4 that is not in the secret. SE-4a (`origin/claude/runtime-se4a-attach`, `tools/staging-member.ts`) answers 4 for any bound row and gives no "never signed in" signal, so the rule is kept nowhere. The breaker's repro is `ONLY=A2`: a person whose entry was lost has their working password replaced, then FAILs at `code:nokey`.
+* Fix, either of:
+  * (a) SE-4a splits its exit: 4 = bound and never signed in; a new code (for example 6) = bound and signed in. SE-4b then treats the new code as "left for the tech lead, nothing changed" and the test fakes both.
+  * (b) The tech lead resolves it with a one-line reason recorded here, for example "Sample staging people only; accepted".
+
+  Because the wall has the same behaviour (Pre-existing 1), (b) is a fair outcome. But the concept states the rule, so it must be decided, not left silent.
+
+**4. The PR's break B1 claim is not proved for `estate`. Mutation A survives.**
+* Bug class: test proves nothing.
+* The claim: the PR body says "The write proof and the task definition copy happen only before the first person who needs making (break B1)".
+* The gap: removing the write proof (`:245-247`) leaves 58/58 passing. No estate case runs with `putFails`. The "third run" case (`tests/check_staging_wall_user_job.ts:428-431`) checks no `run-task`, password or secret write, but not that no `register-task-definition` happened, so the "no task definition copy" half is also unproved.
+* The behaviour itself is correct (Probe D).
+* Fix:
+  * Add an estate case with `putFails: true` and `dry: "0"`: exit 1, the "could not be written before any change" line, no `run-task`, no `admin-set-user-password`.
+  * Add `register-task-definition` to the third run's negative regex.
+
+## Nit
+1. **The label does not match the workflow's grep.** The job prints `WARN  estate-<actor>:` (`:255` sets `FIELD`), but the proposed workflow greps `^WARN  (wall|leaver|estate):` (`screens/SE-4/staging-wall-user.yml.proposed:103`). So "missing on staging" and pending-terms warnings never become `::warning::` lines. Fix in SE-4c's grep (`estate(-[A-Za-z0-9_-]+)?:`), or note it for the founder's 4c PR. (Breaker m4.)
+2. **The write-proof message is misleading on a race.** `:247` says "is the SmokeStaffWrite grant deployed?" for `put_checked` answers 2 and 3 as well. Those mean another write landed (the wall gives a separate message for each, `:361-363`). Fix: split the message by `$pc`, as the wall does.
+3. **File values get no shape check.** The actor id and email from `samples/firms.json` are not checked (`:254`). The id goes into `--started-by` (`:210`; ECS allows at most 36 characters from `[A-Za-z0-9_-]`, and `die` there ends the whole run). The email goes raw into `printf` JSON (`:286`, and the sign-in file). Today's values are safe. Fix: check `actor` against `^[A-Za-z0-9_-]{1,17}$` and `email` against the existing `WALL_EMAIL` regex (a FAIL for that person, `continue`), and build the two JSON files with `jq -n`. (Breaker m2, m3.)
+
+## Pre-existing
+1. **The wall and the leaver also reset the password on any exit 4** (`:390` and `:381`, then `:402-403`), whether or not the person has signed in before. This is the same class as Important 3. Log it for a later row; do not fix it in this PR.
+
+## Checked and fine
+* **The `wall`/`leaver` refactor:**
+  * `prepare_task` and `run_task` run in the main shell, never in `$( )`, so `die` still ends the job and their globals (`cluster`, `td`, `pool`, `sg`, `subnets`, `name`, `COPY`, `task`, `status`, `code`, `logs`) are set exactly as before.
+  * The "task did not start" wording is the same for both kinds.
+  * All 41 earlier cases pass, including race, late, late-read and put refused.
+* **The per-person loop:**
+  * It reads from fd 3 (`done 3<<<"$people"`), so curl cannot eat the list.
+  * A `die` inside it (a task that does not start, or polls that fail) ends the run and keeps the people already merged.
+  * `STEP_TAG` gives each person their own code-step file.
+* **Refusals before any call:** `WALL_FIRM` or `WALL_EMAIL` with estate exits 2 before any call. The top-level secret shape is checked before any write. A person whose address is the smoke, wall or leaver user is skipped before any task.
+* **The nested merge** keeps the smoke fields, `wall`, `leaver` and other people (the mixed run and the breaker's A6).
+* **Nothing secret printed:**
+  * No password, key, token or email appears in any line. `clean()` covers all three runs.
+  * `mask` runs for the new password and key.
+  * The rerun-check password is never echoed.
+* **The roles mapping** matches the seed's `rolesOf` and `emailOf` (`api/src/platform/seed-sample-firms.ts:44-53`), including its lower-casing.
+* **bash 3.2:** no `mapfile`, associative arrays, `${x,,}` or `|&`. The here-string on fd 3, the nested function definitions and `local` are all fine in 3.2.
+* **Done when lines:** each is proved by a named case (dry run, refused settings, mixed pass and fail, rerun, third run, refused tasks, smoke address, nothing printed, stack), except the B1 half noted in Important 4.
+
+## Questions (left-out work, P-582)
+* `wall` and `leaver` do not check `WALL_EMAIL` against the secret's `estate` emails. A wall or leaver could be made with an estate person's address. This is outside this diff; it needs an X-row if wanted.
+* The concept's "a run stopped after the first person, then rerun" is tested as a WARN (missing on staging) followed by a rerun, not as a `die` part-way. Fine for this PR; SE-4d's real run could include one stopped run.
+* Two estate dispatches at once rely on SE-4c's workflow concurrency group (the founder's PR). `put_checked` alone is not compare-and-set (its known limit).
+
+Reviewer: Changes 15b89bd410c513c2655f2f7470781a557d5111af

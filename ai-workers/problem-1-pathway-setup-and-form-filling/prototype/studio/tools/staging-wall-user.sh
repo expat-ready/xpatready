@@ -244,7 +244,7 @@ if [ "$KIND" = estate ]; then
     if [ "$DRY" = 0 ]; then
       ver=$(read_secret) || die "$SECRET_ID could not be read again; nothing was changed"; mv "$TMP/cur.json" "$TMP/same.json"
       put_checked "$TMP/same.json" "$ver"; pc=$?; rm -f "$TMP/same.json"
-      [ "$pc" = 0 ] || die "$SECRET_ID could not be written before any change (put_checked $pc; is the SmokeStaffWrite grant deployed?); nothing else changed: run again"
+      [ "$pc" = 0 ] || die "$SECRET_ID could not be written before any change (put_checked $pc: another write landed meanwhile, or the SmokeStaffWrite grant is not deployed); nothing else changed: run again"
     fi
     prepare_task; ready=yes
   }
@@ -254,7 +254,14 @@ if [ "$KIND" = estate ]; then
     actor=$(printf '%s' "$p" | jq -r '.[0]'); email=$(printf '%s' "$p" | jq -r '.[1]'); want=$(printf '%s' "$p" | jq -c '.[2] | sort')
     STEP_TAG=".$actor"; FIELD="estate-$actor"   # (the log label and the task's started-by: no spaces)
     printf '%s' "$taken" | jq -e --arg e "$email" 'index($e) == null' >/dev/null || { echo "FAIL  estate-$actor: its address is the secret's smoke, wall or leaver user: never one of the estate"; failed=$((failed + 1)); continue; }
+    # break m2/m3: the actor id fits the task's started-by (36 characters at most) and the address is a plain one
+    printf '%s' "$actor" | grep -qE '^[A-Za-z0-9_-]{1,17}$' || { echo "FAIL  estate-$actor: its actor id is not 1-17 letters, digits, - or _ (the task's started-by); nothing changed"; failed=$((failed + 1)); continue; }
+    printf '%s' "$email" | grep -qE '^[a-z0-9._+-]+@[a-z0-9.-]+$' || { echo "FAIL  estate-$actor: its address is not a plain one; nothing changed"; failed=$((failed + 1)); continue; }
     read_secret >/dev/null || { echo "FAIL  estate-$actor: $SECRET_ID could not be read"; failed=$((failed + 1)); continue; }
+    # break M1: an entry that is there but not {email, password, totpKey} is the tech lead's, never made again over it
+    if jq -e --arg a "$actor" '(.estate[$a]? // null) != null and ((.estate[$a] | type) != "object" or ([.estate[$a] | .email, .password, .totpKey] | map(type == "string") | all | not))' "$TMP/cur.json" >/dev/null 2>&1; then
+      rm -f "$TMP/cur.json"; echo "FAIL  estate-$actor: the secret's \"estate\".$actor is not {email, password, totpKey}; nothing changed (the tech lead decides)"; failed=$((failed + 1)); continue
+    fi
     mine=$(jq -c --arg a "$actor" '.estate[$a]? // empty | {email, password, totpKey} | select((.email | type) == "string" and (.password | type) == "string" and (.totpKey | type) == "string")' "$TMP/cur.json" 2>/dev/null); rm -f "$TMP/cur.json"
     if [ -n "$mine" ]; then
       # the rerun check: signs in, GET me names sample-firm and exactly the file's roles; nothing changes
@@ -294,6 +301,9 @@ if [ "$KIND" = estate ]; then
     printf '{"email":"%s","password":"%s","totpKey":"%s"}' "$email" "$password" "$key32" >"$TMP/one.json"; password=""
     written=no
     for try in 1 2 3; do
+      # break M2 (the wall's R4-I1): a write that landed and was then edited by another writer counts as written
+      if [ "$try" != 1 ] && read_secret >/dev/null && jq -e --arg a "$actor" --slurpfile w "$TMP/one.json" '.estate[$a]? == $w[0]' "$TMP/cur.json" >/dev/null 2>&1; then written=yes; rm -f "$TMP/cur.json"; break; fi
+      rm -f "$TMP/cur.json"
       if v=$(read_secret) && jq -ce --arg a "$actor" --slurpfile w "$TMP/one.json" 'select((.estate[$a]? // null) == null) | .estate = ((.estate // {}) + {($a): $w[0]}) | select((.email|type)=="string" and (.password|type)=="string")' "$TMP/cur.json" >"$TMP/merged.json" \
         && put_checked "$TMP/merged.json" "$v"; then written=yes; rm -f "$TMP/cur.json"; break; fi
       rm -f "$TMP/cur.json"; [ "$try" = 3 ] || sleep 5

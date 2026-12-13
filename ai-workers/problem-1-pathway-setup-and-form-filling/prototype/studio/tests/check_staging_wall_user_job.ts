@@ -167,8 +167,15 @@ esac
 `); chmodSync(join(fakeBin, "aws"), 0o755);
 
 type Run = { code: number | null; out: string; calls: string; dir: string; st: State };
-async function run(name: string, o: { dry?: "0" | "1" | null; exit?: number; secret?: object; door?: Door; st?: State; email?: string; putFails?: boolean; race?: object; late?: number; lateRead?: boolean; kind?: "leaver" | "estate"; firm?: string; exits?: Record<string, number>; estate?: Estate; carry?: string }): Promise<Run> {
+async function run(name: string, o: { dry?: "0" | "1" | null; exit?: number; secret?: object; door?: Door; st?: State; email?: string; putFails?: boolean; race?: object; late?: number; lateRead?: boolean; kind?: "leaver" | "estate"; firm?: string; exits?: Record<string, number>; estate?: Estate; carry?: string; firmsPatch?: (f: any) => void }): Promise<Run> {
   const dir = join(work, name); mkdirSync(dir);
+  // break m2: a run on a copy of the script beside a changed samples/firms.json (the file is read next to the script)
+  let at = script;
+  if (o.firmsPatch) {
+    mkdirSync(join(dir, "copy/tools"), { recursive: true }); mkdirSync(join(dir, "copy/samples"));
+    const f = JSON.parse(readFileSync(join(studio, "samples/firms.json"), "utf8")); o.firmsPatch(f);
+    writeFileSync(join(dir, "copy/samples/firms.json"), JSON.stringify(f)); at = join(dir, "copy/tools/staging-wall-user.sh"); writeFileSync(at, readFileSync(script));
+  }
   writeFileSync(join(dir, "secret.json"), JSON.stringify(o.secret ?? SMOKE)); writeFileSync(join(dir, "exit"), String(o.exit ?? 0)); if (o.putFails) writeFileSync(join(dir, "put-fails"), ""); if (o.race) writeFileSync(join(dir, "race"), JSON.stringify(o.race)); if (o.late) writeFileSync(join(dir, "late"), String(o.late)); if (o.lateRead) writeFileSync(join(dir, "lateread"), "");
   const st: State = o.st ?? { password: null, key: null, lastStep: -1, terms: [randomUUID()], tokens: [], keys32: [] };
   // SE-4b: the passwords staging's pool already holds (an earlier run's AdminSetUserPassword), carried into a later run
@@ -181,7 +188,7 @@ async function run(name: string, o: { dry?: "0" | "1" | null; exit?: number; sec
   if (o.kind) env.WALL_KIND = o.kind;
   if (o.firm) env.WALL_FIRM = o.firm;
   const r = await new Promise<{ code: number | null; out: string }>((resolve) => {
-    const p = spawn("bash", [script], { env }); let out = "";
+    const p = spawn("bash", [at], { env }); let out = "";
     p.stdout.on("data", (c) => (out += c)); p.stderr.on("data", (c) => (out += c));
     p.on("close", (code) => resolve({ code, out }));
   });
@@ -427,7 +434,7 @@ ok("SE-4b: the test's people are the file's sample-firm users (user-R, user-O, u
   for (const p of Object.values(est.people)) p.lastStep = -1;
   const third = await run("estate-rerun", { kind: "estate", dry: "0", secret: secretOf(again), estate: est, carry: again.dir });
   ok("SE-4b BR-4 pass: a third run changes nothing: exit 0, every person signs in already with its own roles, no task, no password set, no secret write",
-    third.code === 0 && FILE_PEOPLE.every((u) => new RegExp(`PASS {2}estate-${u.id}: signs in already`).test(third.out)) && tasksOf(third).length === 0 && !/admin-set-user-password|put-secret-value|run-task/.test(third.calls)
+    third.code === 0 && FILE_PEOPLE.every((u) => new RegExp(`PASS {2}estate-${u.id}: signs in already`).test(third.out)) && tasksOf(third).length === 0 && !/admin-set-user-password|put-secret-value|run-task|register-task-definition/.test(third.calls)
       && JSON.stringify(secretOf(third)) === JSON.stringify(secretOf(again)), third.out);
   ok("SE-4b: every cloudformation call names the stack xr-staging only (no setting picks another stack)", [r, again, third].every((x) => x.calls.split("\n").filter((l) => l.startsWith("cloudformation")).every((l) => /--stack-name xr-staging( |$)/.test(l))), r.calls);
 }
@@ -441,6 +448,35 @@ ok("SE-4b: the test's people are the file's sample-firm users (user-R, user-O, u
   const r = await run("estate-is-smoke", { kind: "estate", dry: "0", secret: { ...SMOKE, email: "representative@sample-firm.example.com" }, estate: estateOf() });
   ok("SE-4b fail: a file person whose address is the secret's smoke user is never one of the estate (FAIL for it, no task for it, nothing written for it)",
     r.code === 1 && /FAIL {2}estate-user-R: its address is the secret's smoke, wall or leaver user/.test(r.out) && !tasksOf(r).some((c) => c.includes("user-R")), r.out);
+}
+{
+  // break M1: an entry there but partial ({email, password}, no key) or not an object: FAIL for that person, nothing changed for it
+  const partial = { ...SMOKE, estate: { "user-R": { email: "representative@sample-firm.example.com", password: "hand-typed" }, "user-O": "x" } };
+  const r = await run("estate-partial", { kind: "estate", dry: "0", secret: partial, estate: estateOf(), exits: { "user-R": 4, "user-O": 0 } });
+  const tasks = tasksOf(r), sec = secretOf(r) as any;
+  ok("SE-4b break M1 fail: a partial or malformed \"estate\" entry is a FAIL with nothing changed: no task, no password set, the entry kept as it was; the others go on",
+    r.code === 1 && /FAIL {2}estate-user-R: the secret's "estate".user-R is not \{email, password, totpKey\}; nothing changed/.test(r.out) && /FAIL {2}estate-user-O: the secret's "estate".user-O is not/.test(r.out)
+      && !tasks.some((c) => c.includes("user-R") || c.includes("user-O")) && !existsSync(join(r.dir, "password.representative@sample-firm.example.com"))
+      && JSON.stringify(sec.estate["user-R"]) === JSON.stringify(partial.estate["user-R"]) && sec.estate["user-O"] === "x" && typeof sec.estate["user-T"]?.totpKey === "string", r.out);
+}
+{
+  // break M2 (the wall's R4-I1): another writer edits the secret just after user-R's merge landed (put 2; put 1 is the write proof)
+  const r = await run("estate-late", { kind: "estate", dry: "0", secret: SMOKE, estate: estateOf(), late: 2 });
+  const sec = secretOf(r) as any;
+  ok("SE-4b break M2 pass: a write that lands just after a person's merge and keeps it counts as written: no 'key is lost', the fresh sign-in and roles run, the later edit stays, exit 0",
+    r.code === 0 && !/key is lost/.test(r.out) && /PASS {2}estate-user-R: a fresh sign-in passed/.test(r.out) && sec.hand === "later" && Object.keys(sec.estate).sort().join() === "user-O,user-R,user-T", r.out);
+}
+{
+  // review I-4 (break B1 for estate): the secret write is proven before any change; refused, nothing is made
+  const r = await run("estate-put-refused", { kind: "estate", dry: "0", secret: SMOKE, estate: estateOf(), putFails: true });
+  ok("SE-4b review I-4 fail: a refused secret write stops the estate run before any change: exit 1, no task, no task definition copy, no password set",
+    r.code === 1 && /could not be written before any change/.test(r.out) && !/run-task|register-task-definition|admin-set-user-password/.test(r.calls) && !("estate" in secretOf(r)), r.out);
+}
+{
+  // break m2: an actor id the task's started-by cannot carry is a per-person FAIL, never the whole job's end
+  const r = await run("estate-actor", { kind: "estate", dry: "1", secret: SMOKE, estate: estateOf(), firmsPatch: (f: any) => { f.firms.find((x: any) => x.key === "sample-firm").users[0].id = "user-with-a-much-too-long-id"; } });
+  ok("SE-4b break m2 fail: an actor id longer than 17 characters is a FAIL for that person (no task for it); the others still run",
+    r.code === 1 && /FAIL {2}estate-user-with-a-much-too-long-id: its actor id is not 1-17/.test(r.out) && tasksOf(r).length === 2, r.out);
 }
 
 rmSync(work, { recursive: true, force: true });
