@@ -6,11 +6,12 @@
 //   tsx --tsconfig studio/api/tsconfig.json studio/tests/check_ir8_trust_claims.ts
 import { BANNER, CLAIMS, cardStatus, type ClaimCard } from "../web/src/modules/platform/trust/claims.ts";
 
-/** qa's status for each row the claims cite, copied from qa's capability list on main as of 7 Dec 2026 (its last
- *  change 10:07 UTC). Pinned, not read: a suite reading qa's list as data would make every qa verdict a code change and
- *  break the merge queue's records rule (B119 check-queue-rules.py). When qa moves a row (R1.3, R1.1, R1.5), the follow-up
+/** qa's status for each row the claims cite, copied from qa's capability list on main (first 7 Dec; R1.1 and R1.3 Works
+ *  since 10 and 11 Dec). Pinned, not read: a suite reading qa's list as data would make every qa verdict a code change and
+ *  break the merge queue's records rule (B119 check-queue-rules.py). IR8-PIN-CHECK's records-side drift check is proposed
+ *  to the tech lead (product/tools/ is the Lead's). When qa moves a row (R1.3, R1.1, R1.5), the follow-up
  *  that flips the claim updates this line in the same PR. */
-const PINNED: Record<string, string> = { "R1.1": "Partial", "R1.3": "Partial", "R1.4": "Works", "R1.5": "Partial", "R1.8": "Works", "R1.14": "Works",
+const PINNED: Record<string, string> = { "R1.1": "Works", "R1.3": "Works", "R1.4": "Works", "R1.5": "Partial", "R1.8": "Works", "R1.14": "Works",
   "R1.34": "Works", "R1.65": "Works", "R1.85": "Works", "R1.86": "Works", "R1.87": "Works", "R1.88": "Works", "R1.97": "Works", "R1.116": "Works", "R1.117": "Works" };
 let pass = 0, fail = 0;
 const ok = (name: string, c: unknown, detail?: unknown) => { if (c) pass++; else fail++; console.log(`${c ? "PASS" : "FAIL"}  ${name}${!c && detail !== undefined ? ` — ${JSON.stringify(detail).slice(0, 600)}` : ""}`); };
@@ -45,14 +46,16 @@ ok("BR-1 + BR-2 pass: every Proven line rests on Works rows, every named row exi
 ok("BR-1: a card is Proven only when every line is (the walls card stays In progress while R1.3 is not Works: Lead 44 on #5594)",
   CLAIMS.every((c) => (cardStatus(c) === "Proven") === c.lines.every((l) => l.status === "Proven")) && (caps.get("R1.3") === "Works" || cardStatus(CLAIMS.find((c) => c.id === "walls")!) === "In progress"));
 const copy = () => CLAIMS.map((c) => ({ ...c, lines: c.lines.map((l) => ({ ...l })) }));
+// The refusals run on a copy of the pins with R1.3 held at Partial, so they stay real tests whatever qa says of R1.3 later.
+const partial = new Map(caps).set("R1.3", "Partial");
 const planted = copy(); planted.find((c) => c.id === "walls")!.lines.find((l) => l.rows.includes("R1.3"))!.status = "Proven";
-const p1 = problems(planted, BANNER, caps);
-ok("BR-1 fail: a planted Proven on a Partial row (R1.3) is refused", caps.get("R1.3") === "Works" || p1.some((p) => p.includes("is Proven but R1.3")), p1);
+const p1 = problems(planted, BANNER, partial);
+ok("BR-1 fail: a planted Proven on a Partial row (R1.3) is refused", p1.some((p) => p.includes("is Proven but R1.3 is Partial")), p1);
 const missing = copy(); missing.find((c) => c.id === "chain")!.sentenceRows = [...missing.find((c) => c.id === "chain")!.sentenceRows, "R1.9999"];
 const p2 = problems(missing, BANNER, caps);
 ok("BR-1 fail: a sentence naming a row that does not exist is refused", p2.some((p) => p.includes("R1.9999, which is not a row")), p2);
 const wide = copy(); wide.find((c) => c.id === "data")!.sentenceRows = ["R1.34", "R1.3"];
-ok("BR-1 fail: a Proven card whose sentence rests on a Partial row is refused", caps.get("R1.3") === "Works" || problems(wide, BANNER, caps).some((p) => p.includes("sentence rests on R1.3")));
+ok("BR-1 fail: a Proven card whose sentence rests on a Partial row is refused", problems(wide, BANNER, partial).some((p) => p.includes("sentence rests on R1.3")));
 const unnamed = copy(); unnamed.find((c) => c.id === "data")!.lines[0].rows = ["R1.34", "R1.9998"];
 ok("BR-1 fail: a line naming a row that does not exist is refused", problems(unnamed, BANNER, caps).some((p) => p.includes("R1.9998")));
 const silent = copy(); silent.find((c) => c.id === "signin")!.counsel = "";
