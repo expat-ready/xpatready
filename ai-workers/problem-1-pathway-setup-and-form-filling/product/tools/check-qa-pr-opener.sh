@@ -9,7 +9,7 @@
 # simulated push (filters, ifs, main's checkout, the run line), incl. a fork's run and a branch rewriting the script.
 # Builder lanes: a claude/ branch that is not a qa PR opens a DRAFT when it holds product/qa/reviews/<branch-dashed>
 # .pr-body.md (title from its "Title:" line, else the commit subject); no file, an unusable file, another prefix or an
-# existing PR opens none; a body file only at the repo-root qa/reviews/ opens none and the run names the right path (OPENER-ROOT-BODY); a qa PR is never a draft; P-915: a builder branch of records and qa paths only opens ready. The Title line is found under a header of blank lines, one-line HTML
+# existing PR opens none; a body file only at the repo-root qa/reviews/ opens none and the run names the right path (OPENER-ROOT-BODY); a qa PR is never a draft; P-915: a builder branch of records and qa paths only opens ready (OPENER-TESTS-DRAFT: studio/tests counts there only under a "qa:" title, so a builder's test-only branch is a draft). The Title line is found under a header of blank lines, one-line HTML
 # comments and one "# " heading only. A push between the tip check and the create call: the PR just opened is closed
 # with a marker, and a PR carrying that marker does not block the later push's run.
 #   bash product/tools/check-qa-pr-opener.sh
@@ -275,6 +275,17 @@ ok "P-915: records plus app code -> still a draft" "$( opened && [ "$(field .dra
 branch claude/runtime-recjson; commit "$P/product/screens/x/data.json" "records: a json file"; bput "$RV/claude-runtime-recjson.pr-body.md" "Body."
 prs; run claude/runtime-recjson
 ok "P-915: a product/ file that is not a record (.json) -> still a draft" "$( opened && [ "$(field .draft)" = true ] && echo 1)" "$(cat "$FX/log")"
+
+# OPENER-TESTS-DRAFT (Lead 7, 13 Dec, #6886 opened ready with test files and no review): a builder's test-only branch is a draft.
+branch claude/runtime-flakes; commit "$P/prototype/studio/tests/check_x.ts" "runtime: wait on state"; bput "$RV/claude-runtime-flakes.pr-body.md" "Title: runtime: TEST-FLAKES — waits on state" "" "Body."
+prs; run claude/runtime-flakes
+ok "OPENER-TESTS-DRAFT: builder branch of studio/tests and its product/qa body file only -> a draft (the reviewer first)" "$( [ $rc = 0 ] && opened && [ "$(field .draft)" = true ] && [ "$(field .title)" = "runtime: TEST-FLAKES — waits on state" ] && echo 1)" "rc=$rc $(cat "$FX/log")"
+branch claude/qa-tests; commit "$P/product/qa/r.md" "qa: report"; commit "$P/prototype/studio/tests/qa/check_y.ts" "qa: the replay check"
+prs; run claude/qa-tests
+ok "OPENER-TESTS-DRAFT: a 'qa:' branch with the same paths (studio/tests and product/qa) -> still opens ready" "$( [ $rc = 0 ] && opened && [ "$(field 'has("draft")')" = false ] && echo 1)" "rc=$rc $(cat "$FX/log")"
+branch claude/runtime-rec2; commit "$P/product/screens/x/notes.md" "records: x — notes"; bput "$RV/claude-runtime-rec2.pr-body.md" "Title: records: x — notes" "" "Body."
+prs; run claude/runtime-rec2
+ok "OPENER-TESTS-DRAFT: a records-only builder branch -> still opens ready (P-915)" "$( [ $rc = 0 ] && opened && [ "$(field 'has("draft")')" = false ] && echo 1)" "rc=$rc $(cat "$FX/log")"
 
 branch claude/qa-both; commit "$P/product/qa/r.md" "qa: verdict"; put "$RV/claude-qa-both.pr-body.md" "A reviews file on a qa branch."
 prs; run claude/qa-both
