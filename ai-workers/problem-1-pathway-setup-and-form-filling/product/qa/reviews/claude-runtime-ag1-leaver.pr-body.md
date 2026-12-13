@@ -1,3 +1,5 @@
+Title: runtime: R1.75 AG1-LEAVER — a leaver's open work handed over in one screen
+
 ## Explainer
 What changed: when a person leaves, the Deactivate dialog shows all of their open work in one screen (tasks, leads and prospects, case team slots, future bookings and the booking types they host) and hands it all to one colleague, pre-selected, or skips it to the Unassigned lists. The person is locked out whatever happens to the work, and they are never given work again.
 Why: BACKLOG row AG1-LEAVER (R1.75, extends PF-29e's tasks hand-over; AG-1-47, AG-1-48, AG-1-49, AG-1-50, AG-4-53, AG-4-54, AG-4-55; decisions P-967, P-971 (1)).
@@ -59,13 +61,14 @@ Report: `product/screens/AG1-LEAVER/review-fresh.md`.
 * Fresh nit 3 (the answer names case numbers for "Needs a lead representative"): kept, as the reviewer notes every role that manages staff sees all cases; the person needs to know which cases.
 * The reviewer's suggestion of firm-wall checks for the two new routes: noted for the tech lead (the walls are PF-12's, proved by `check_pf12_walls.ts`; a per-route check could be a qa row).
 
-Fresh reviewer re-review (diff da35fc9..d21bd0f): Approve d21bd0f019fe6ce9c7f7242d6d8153df857af1fe (journey 9/10); both Important fixed, nit 4 fixed, nit 3's reason accepted. The commit after it adds only the review records and this body.
+Fresh reviewer re-review (diff da35fc9..d21bd0f): Approve d21bd0f019fe6ce9c7f7242d6d8153df857af1fe (journey 9/10); both Important fixed, nit 4 fixed, nit 3's reason accepted. The commits after it add only the review records and this body (moved to product/qa/reviews/, where the PR opener reads it).
 
 ## Questions
 Question for the tech lead 1: breaker F3: a refused receiver (e.g. suspended at that moment) refuses the whole deactivation (422 on the picker, person still active), so the person picks again; "never blocking the lock-out" is kept for module failures. Recommendation: keep (the choice is shown back at once).
 Question for the tech lead 2: breaker F6: a booking moves only if the receiver already hosts its type (the database rule). Recommendation: keep; adding hosts to types is a booking-settings choice, not the hand-over's.
 Question for the tech lead 3 (reviewer): on skip, the lead representative goes to the firm's default lead representative (AG1-LICENCE) rather than staying empty, and a moved booking is a reschedule, so the client gets the "rescheduled" email for a host change. Recommendation: keep both (the row's default-representative clause; the database's rule for a host change).
 Question for the tech lead 4: "From <name>" reads the record's latest audit line by entity key; audit_event has no index on entity_key (no migration in this row). Fine at about 100 firms; a later index row if lists slow.
+Question for the tech lead 5: no "Completes:" line: R1.75 has other rows (PF-29e, AG11-DEACT merged); whether this PR is R1.75's last is yours to say. Recommendation: add "Completes: R1.75" here if no other R1.75 row is open.
 
 Duplicate check: searched open PRs and remote branches (only #6721, qa's after-merge record of #6643 and #6662), BACKLOG.md (the row; AG11-DEACT's amendment), main's code at 894427dfc (`grep -rni "Needs a new host\|Only host\|work-handover" api/src web/src`: none); none.
 Docs read: none (no new library API: Prisma interactive transactions and `$executeRawUnsafe` as across `api/src`; PostgreSQL SAVEPOINT).
