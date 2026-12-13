@@ -143,8 +143,11 @@ try {
   ok("CS-98a pass (breaker N1): one statement deletes the firm's cases in the workspace, a permit case named among them, and its LMIA rows go too",
     named.ok && reset.status === 0 && sql(`select (select count(*) from corp_position where firm_id = '${FIRM_A}') + (select count(*) from corp_job where firm_id = '${FIRM_A}')`) === "0", [named.err, reset.stderr]);
 
-  // DW6: re-stamp. Every other migration first, this one last, as a later stamp would place it.
-  migrate(DB2, [...all.filter((d) => d !== NEW), NEW]);
+  // DW6: re-stamp. Every other migration first, this one last, as a later stamp would place it. A later migration that
+  // builds on the corp_ tables (AG17-OFFER's corp_job_offer, CS-98b's columns) cannot run before them, and DB above stops
+  // at this one, so the comparison leaves those out on both sides.
+  const buildsOnCorp = (d: string) => d > NEW && /\bcorp_/.test(readFileSync(join(MIG, d, "migration.sql"), "utf8"));
+  migrate(DB2, [...all.filter((d) => d !== NEW && !buildsOnCorp(d)), NEW]);
   const shape = (db: string) => sql(`select string_agg(x, E'\\n' order by x) from (
       select table_name || '.' || column_name || ':' || data_type || ':' || is_nullable || ':' || coalesce(column_default, '') as x from information_schema.columns where table_name like 'corp\\_%'
       union all select conname || ':' || pg_get_constraintdef(oid) from pg_constraint where conrelid::regclass::text like 'corp\\_%'
