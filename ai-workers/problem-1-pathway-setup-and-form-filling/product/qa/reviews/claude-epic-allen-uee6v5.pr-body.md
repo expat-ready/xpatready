@@ -12,8 +12,8 @@ The tech lead's MINOR-BATCH-F2: the twelve forms Minors in `qa/BUGS.md`. Each wa
 | QA-173 C3.4 check picks the wrong marital list | Already fixed: the check names the list by its exact title (`check_forms_c34_masters.ts` 29/29) | **Closed, no code change** (provisional until qa confirms) |
 | QA-190 raw key in the field-map buttons, 400 px overflow | Still holds | **Left open.** The buttons are in `web/src/pages/job.tsx`, which open #6883 is changing. Next forms batch, after #6883 merges. |
 | QA-202 planted runs leak into the shared `p2/runs` | Still held, and worse: b4 also moved the committed real runs *out* of `p2/runs` while it ran | **Fixed.** On an isolated copy (`STUDIO_VAR` set by `tools/isolated.sh`), the step runner reads that copy's own `STUDIO_VAR/runs` first. b4, b5 and qa193 plant their runs there. b4 no longer moves anything out of `p2/runs`. The demo and the Mac's main copy set no `STUDIO_VAR`, so they never read a planted run. |
-| QA-203 raw form-field path as a row's name on New edition review | Still held | **Fixed.** `impact-ai.ts boxName` uses the old caption (marked "no printed name in this edition"), otherwise "Unnamed choice on page 1" (or check box, date, signature box, box). |
-| QA-267 approving a condition vs a release in between | Still held: `releaseCondition` released any approved change that had no draft | **Fixed.** An approved condition is released only once the *published* question carries its condition. Until then it stays approved, and the next release that publishes its draft releases it. |
+| QA-203 raw form-field path as a row's name on New edition review | Still held | **Fixed.** Each comparison row gains a display-only `name` (`impact-ai.ts boxName`): the old caption, marked "no printed name in this edition", otherwise "Unnamed choice on page 1" (or check box, date, signature box, box). The comparison table shows `name`. The stored `caption` stays the printed words or the path, so QA-231's "with no caption of its own" still works. |
+| QA-267 approving a condition vs a release in between | Still held: `releaseCondition` released any approved change that had no draft | **Fixed.** While the approval's own draft is not yet written, a release holds the change APPROVED. The draft counts as unwritten while the question is still placed, no version of it changed since the decision, and the published version does not carry the condition. Then the next release that publishes the draft releases it. In every other case it is released as before (a hand edit after the approval, an unplaced question), so it can never stay open for good. |
 | QA-268 "Hiding a value a condition reads" was a text match | Still held | **Fixed.** `requiresOwn`: a reader counts as guarded only when it is the question's own condition, or an "all of" that holds it. "any of", "not all of" and the like are errors again. |
 | QA-269 Preview ignores REQUIRE | Still held | **Fixed.** `render.ts`: REQUIRE makes a question required only when its condition holds, as `engine/runtime/case.ts` does. |
 | QA-291 `Pill` drops `data-*` | Still holds in general: person-panel's `data-person-status` never reaches the page; forms.tsx no longer sets `data-validated-elsewhere` | **Left open.** `Pill`'s line is changed by open #6883, and `controls.tsx` by #6885. Next forms batch, after they merge. |
@@ -30,7 +30,7 @@ The tech lead's MINOR-BATCH-F2: the twelve forms Minors in `qa/BUGS.md`. Each wa
 * `tests/check_forms_qa138_live_off_browser.cjs` passes, and fails on main's `sources.tsx`. Proof: main's dialog stops at the loud wait "Timeout 20000ms" (exit 1); this branch passes 7/0.
 * `check_gcore_b4_field_map_check.ts`, `check_gcore_b5_field_map_bulk.ts` and `check_forms_qa193_batch_mark.ts` still pass with their runs planted in the copy's folder. b4 has a new line: the shared `p2/runs` is untouched.
 * `run-suites.sh --changed origin/main..HEAD` exits 0. The reviewer approves.
-* Tries used: 1 of 3.
+* Tries used: 2 of 3 (round 1 found two Importants, both fixed).
 
 Mutation: each fix was reverted on its own file set (main's `impact-ai.ts`, `question-condition.ts`, `held-conditions.ts`, `render.ts`, `rounds.ts`, `fill-case.ts`; main's `sources.tsx`), and its check lines failed (16 FAIL; the QA-138 browser check exit 1).
 
@@ -39,6 +39,14 @@ Mutation: each fix was reverted on its own file set (main's `impact-ai.ts`, `que
 * Closures: `check_c113_full_trail.ts` 12/0 and `check_forms_c34_masters.ts` 29/29 on e57e8e959a.
 * `run-suites.sh --changed origin/main..HEAD`: RESULT_PENDING
 * `node product/tools/graph.mjs --check`: exit 0. `count-any.mjs --against origin/main`: 413 = 413.
+
+## Review rounds
+Round 1 (`Reviewer: Changes 37528f1ddd6487a886b8385dc18b5518a2eb5eb9`; record in `qa/reviews/claude-epic-allen-uee6v5.review.md`):
+* **I-1 (QA-267): an approved change could stay APPROVED for good.** Fixed in ce6ebd3f6b: it waits only for its own draft (see the table). New check lines: "approve, then edit by hand, then release" is released; "approve, then unplace" is released. Both fail on round 1's code.
+* **I-2 (QA-203): the made-up name was stored as the caption and broke QA-231's words.** Fixed in ce6ebd3f6b: `caption` is unchanged from main, and a display-only `name` holds the words. New check lines run `compareBoxes` → `componentsView` and still read "with no caption of its own". Both fail on round 1's code.
+* **n3: `/sign/` matched Assignment and Designation.** Fixed in ce6ebd3f6b: the pattern is now `^sign|signature`, with a check line.
+* **n4: `form-masters.ts:236` still reads only the shared `RUNS` for its replay window.** Left as is. On an isolated copy only that window's lookup misses a planted run, and no check plants runs for it; it goes with Pre-existing 2 below.
+* **Pre-existing 1** (the same approve-then-write race in `releaseFills`, `releaseFormFieldCondition`, `releaseSupplies` and the other releasers, rooted in `screen02.ts:135-137`) and **Pre-existing 2** (ten other checks still write into or move files out of the shared `p2/runs`, for example `check_forms_c34_ai.ts`): not in this batch's rows. Questions 4 and 5 below.
 
 ## Explainer
 What changed: seven small fixes, two new checks, and three checks moved to plant their runs in their own copy. Twelve status cells in `qa/BUGS.md`.
@@ -59,6 +67,8 @@ Context share: about 45%.
 1. **Question for the tech lead (QA-321): how IMM 5257 and IMM 5409 are signed on release 1's lines.** This waits on founder question FQ-2 (typed name or by hand), as `samples/checkpoint-stage-one.json` already says for release 2. **My recommendation:** set IMM 5409 to signed by hand now, citing its canada.ca page (modified 2024-08-23: "This form must be completed and signed with handwritten signatures."). IMM 5257 waits for FQ-2.
 2. **Question for the tech lead (QA-335): Ready to file's "To write by hand" lines.** They stay one line per box, by your ruling on #1317 (a pass for one box never covers another). qa expects one line per question. **My recommendation:** keep one per box there; its words already name each box's printed caption. Close QA-335 once qa confirms the copy's list.
 3. QA-190 and QA-291 wait for #6883 (and #6885) to merge. I recommend they go in the next forms minor batch.
+4. **Reviewer's Pre-existing 1:** the approve-then-write race is in every sibling releaser. **My recommendation:** one forms row that writes each approval's draft in the approval's own transaction, under the field lock (`screen02.ts decideLibraryChange`). That fixes the root cause for all kinds at once.
+5. **Reviewer's Pre-existing 2:** ten more checks plant runs in, or move runs out of, the shared `p2/runs`. **My recommendation:** a follow-up row that moves them to `STUDIO_VAR/runs`, and makes the other replay readers (`form-masters.ts`, `impact.ts`, `finder.ts`, `people-ai.ts`) read the copy's folder first, as `StepRunner` now does.
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
 
