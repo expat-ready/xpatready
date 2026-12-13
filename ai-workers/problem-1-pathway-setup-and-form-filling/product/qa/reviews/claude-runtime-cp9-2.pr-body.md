@@ -36,7 +36,9 @@ Stop after 3 tries on the same failing test, then "Question for the tech lead".
 * an individual principal's invite still passes: **S6 pass** on the person route; `check_pf4p_client_identity.ts` and `check_pf4pw_portal_access.ts` unchanged and green (below).
 
 ## Checks
-* `tsx … tests/check_cp9_2_company_seats.ts`: **53 passed, 0 failed** (exit 0), on 0a62156f82.
+* `tsx … tests/check_cp9_2_company_seats.ts`: **53 passed, 0 failed** (exit 0), on the head.
+* Pack on a fresh isolated copy (`isolated.sh runtime_cp91 4691 start --ttl 60` … stop in one command): `check_cp9_1_seat_schema.ts 4691 xr_studio_runtime_cp91` 53/0 (Parts A and B) and `check_cp9_2_company_seats.ts` 53/0, exit 0.
+* Type check: the whole-project `tsc --noEmit` is killed for memory in this container (exit 137); `tsc --noEmit` on the changed API files and their imports: exit 0 (it caught three literal-widening errors in `firmScope` filters, fixed after round 2).
 * PF-4p unchanged: `check_pf4p_client_identity.ts` **67 passed, 0 failed**; `check_pf4pw_portal_access.ts` **74 passed, 0 failed** (its DW11 list of the invite service's callers gains `company-seats.ts`, a staff route: review I1).
 * `check_pf12_walls.ts` 111/0, `check_csw4_walls.ts` 65/0, `check_features_registry.ts` 27/0 (the suites `--changed` named as risk for these files); `check_cp9_1_seat_schema.ts` Part A 47/47 (Part B needs the isolated copy: the pack step).
 * `run-suites.sh --changed origin/main..HEAD` chose 259 suites (a file named `service.ts` matches every suite naming one) and hit its 590 s limit before a result (exit 124); per `/next` §4 only the touched files' suites ran here (above); the PR's GitHub check runs the rest.
@@ -56,6 +58,8 @@ Context share: about a third of one session.
 * Round 1 (fresh Opus reviewer) on 313c6712ea: **Changes**: I1 PF-4pw DW11 red, I2 re-seating a revoked account with `agent/portal:invite` only, I3 seat-move lock order; N1-N3. Fixed in 23a4fdb48f (I1-I3, N1 409 `SEATS_CHANGED` when a seat appears mid-revoke, N2 single-seat revoke tests, N3 wording).
 * Break round 1 (`qa/reviews/claude-runtime-cp9-2.break.md`) on 313c6712ea: 0 Blocker, 4 Major, 4 Minor. 1 and 2 = I2 and I3 (the breaker re-ran its deadlock probe on 23a4fdb48f: 0 deadlocks); 3, 4, 6, 7, 8 fixed in 0a62156f82 with a fail test each (7's "use Resend" is now true: 3); 5 (a revoked seat-only person signs in again) is Question 2 below.
 * Round 1's `Reviewer: Changes 313c6712ea…` PR comment: the lane's comment post was refused in this session (quoted here, not routed around, P-892).
+
+* Round 2 (diff since 313c6712ea) on 0a5863ffa6: **Approve**, 0 Important, Nits N4 (a person revoke's line names the seats it ended), N5 (a test clause proving nothing), N6 (403 code `MISSING_PERMISSION` as the guard's). After it, a file-only type check found three TS2322 errors (string literals in `firmScope` filters need `as const`): fixed together with N4-N6 in the next commit, so round 3 is a fresh reviewer's whole-head review (REVIEW.md §6).
 
 ## Questions
 Question for the tech lead 1 (scope "Only these files", AG-15-12): CP9-1 made `platform_client_seat.scope` (ALL_ROSTER, LISTED) but no table holds a LISTED seat's files, so "scope" cannot be built without a migration, which this row rules out. Recommend: a small row CP9-2s (runtime, migration: one table `platform_client_seat_file (seat, case)` with CP9-1's wall and trigger, plus `PUT seats/:seatId/scope`), before CP9-3 reads scope. Built here: every seat is ALL_ROSTER; no scope route.

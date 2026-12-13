@@ -285,14 +285,14 @@ try {
   const sentBefore = outbox(PO);
   const coReinvite = await co(tOfficer, CO, "seats", { contactId: KO });
   ok("CP9-2 S5 fail (I2): a Case Officer (invite, no manage) seating a contact whose account was revoked → 403, nothing sent, the account stays REVOKED",
-    revO.body.status === "REVOKED" && coReinvite.status === 403 && outbox(PO) === sentBefore && accountOf(PO) === "REVOKED", coReinvite.body);
+    revO.body.status === "REVOKED" && coReinvite.status === 403 && coReinvite.body.code === "MISSING_PERMISSION" && outbox(PO) === sentBefore && accountOf(PO) === "REVOKED", coReinvite.body);
   const ownReinvite = await co(tOwner, CO, "seats", { contactId: KO });
   ok("CP9-2 S5 pass (I2): an Owner (manage) re-seats them: a fresh invitation, the account PENDING_ACTIVATION, a new ADDITIONAL seat",
     ownReinvite.status === 200 && ownReinvite.body.sent === true && accountOf(PO) === "PENDING_ACTIVATION" && ownReinvite.body.seats.filter((s) => s.personId === PO && s.status === "ACTIVE").length === 1, ownReinvite.body);
   // Break 4: revoking the person (PF-4pw's route) ends their company seats with the account; a later re-invite never revives them.
   const revO2 = await person(tOwner, PO, "revoke", { reason: "Left the company" });
-  ok("CP9-2 S4 fail (break 4): revoking a person revokes their live seat too (the seat rule → 403 SEAT_REVOKED, no live seat left)",
-    revO2.body.status === "REVOKED" && sql(`select count(*) from platform_client_seat where account_id = '${accountId(PO)}' and status <> 'REVOKED'`) === "0" && (await seatRule(PO, CO)).code === "SEAT_REVOKED", revO2.body);
+  ok("CP9-2 S4 fail (break 4): revoking a person revokes their live seat too, the revoke line names it (the seat rule → 403 SEAT_REVOKED, no live seat left)",
+    revO2.body.status === "REVOKED" && sql(`select detail->>'seatsEnded' from audit_event where action = 'platform.client.revoked' and detail->>'personId' = '${PO}' order by seq desc limit 1`) === "1" && sql(`select count(*) from platform_client_seat where account_id = '${accountId(PO)}' and status <> 'REVOKED'`) === "0" && (await seatRule(PO, CO)).code === "SEAT_REVOKED", revO2.body);
 
   // Break 6: the PRIMARY contact never takes an additional seat (it would block "Invite the primary contact", BR-10).
   const primAsAdd = await co(tOwner, CO, "seats", { contactId: KP });
@@ -324,8 +324,7 @@ try {
     ["seat_granted", "seat_suspended", "seat_unsuspended", "company_access_revoked"].map((a) => lines(`platform.client.${a}`)));
   ok("CP9-2 S5 pass: the company revoke line names the seats ended and the accounts signed out (3 seat-only: primary, other, late; hr kept)",
     sql(`select (detail->>'seats') || ' ' || (detail->>'sessionsEnded') || ' ' || (detail->>'reason') from audit_event where action = 'platform.client.company_access_revoked' and firm_id = '${FA}' order by seq limit 1`) === "4 3 Engagement ended");
-  ok("CP9-2 S5 fail: refused actions (403, 409) wrote no line and no seat or company line holds an email address", lines("platform.client.invitation_not_sent") === 0
-    && sql(`select count(*) from audit_event where entity in ('platform_client_seat', 'fo_company') and action like 'platform.client.%' and (detail::text ~ '@' or summary ~ '@')`) === "0");
+  ok("CP9-2 S5 fail: no seat or company line holds an email address", sql(`select count(*) from audit_event where entity in ('platform_client_seat', 'fo_company') and action like 'platform.client.%' and (detail::text ~ '@' or summary ~ '@')`) === "0");
   const callers = (dir: string): string[] => readdirSync(dir, { withFileTypes: true }).flatMap((e) => e.isDirectory() ? callers(join(dir, e.name)) : /\.ts$/.test(e.name) && /\binviteSeat\b/.test(readFileSync(join(dir, e.name), "utf8")) ? [join(dir, e.name).slice(STUDIO.length + 1)] : []);
   ok("CP9-2 S5 fail: nothing seats by itself: only the staff seat routes call the seat invitation", callers(join(STUDIO, "api", "src")).sort().join() === ["api/src/platform/client-identity/staff/company-seats.ts", "api/src/platform/client-identity/staff/service.ts"].join(), callers(join(STUDIO, "api", "src")));
 } finally {

@@ -241,9 +241,9 @@ export class ClientPortalAccess {
       const ended = endSessions ? new Date(Math.max(now, a.lastSignInAt?.getTime() ?? 0, a.sessionsEndedAt?.getTime() ?? 0)) : a.sessionsEndedAt;
       await tx.platClientAccount.update({ where: { id: a.id }, data: { ...(to ? { status: to } : {}), sessionsEndedAt: ended } });
       // CP9-2 (break 4): a revoked person's company seats end with the account; a later re-invite never brings them back.
-      if (to === "REVOKED") await tx.platClientSeat.updateMany({ where: firmScope(firm, { accountId: a.id, NOT: { status: "REVOKED" } }), data: { status: "REVOKED" } });
+      const seatsEnded = to === "REVOKED" ? (await tx.platClientSeat.updateMany({ where: firmScope(firm, { accountId: a.id, NOT: { status: "REVOKED" as const } }), data: { status: "REVOKED" } })).count : 0;
       if (to === "REVOKED") await tx.platClientInvitation.updateMany({ where: firmScope(firm, { accountId: a.id, usedAt: null, voidedAt: null }), data: { voidedAt: new Date(now) } });
-      await this.line(tx, firm, by, a.id, p.id, action, summary, { ...(reason ? { reason } : {}) },
+      await this.line(tx, firm, by, a.id, p.id, action, summary, { ...(reason ? { reason } : {}), ...(seatsEnded ? { seatsEnded: String(seatsEnded) } : {}) },
         { status: a.status, sessionsEndedAt: a.sessionsEndedAt?.toISOString() ?? null }, { status: to ?? a.status, sessionsEndedAt: ended?.toISOString() ?? null });
       return p.id;
     }));
