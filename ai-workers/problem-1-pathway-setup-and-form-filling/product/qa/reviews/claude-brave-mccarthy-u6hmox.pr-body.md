@@ -39,6 +39,8 @@ Mutation: `stagingResetRefusal` with its role check disabled → `check_staging_
 - The three refusals before any write: **PASS** (`check_staging_reset_refusals.ts`, 31/31).
 - The staging run with its task id, then check_qa908 8/8 against the staging URL: **not done in this lane** (the run is by hand from main). Locally the equivalent passes 8/8 twice (above). See Questions 1 and 2: check_qa908 cannot target staging unchanged.
 
+**Done when, as Lead 3 changed it (13 Dec, answer to Question 1):** the three refusals before any write (**met**, above), plus a staging `--dry-run` listing (the desk's by-hand run after merge, below). The staging 8/8 of check_qa908 moves to the follow-up row that gives the check a staging mode.
+
 **Review round 1** (3450c46fef, `screens/L-PIPE11/review.md`: Changes, 2 Important, 2 Nit), each answered once:
 - I1 (a step-d failure lost its words; the database URL was in the read child's command line): fixed in the next commit. The child reads `DATABASE_URL` from its environment, step d's failure is named with the earlier lines kept, and there is a test.
 - I2 (the Done when's staging half cannot be met as written): `screens/L-PIPE11/challenge.md` gives the evidence and proposes Done-when wording for the Lead (Question 1 below).
@@ -53,6 +55,14 @@ Mutation: `stagingResetRefusal` with its role check disabled → `check_staging_
 2. The check needs one lead of the Sample firm. The tool does not add IR-2c's six demo leads (`seedDemoFrontOffice` needs the front office's Nest services, which only the demo reset builds), and it writes no hand SQL. **Recommendation:** one more step in this tool in a follow-up, building those services in an application context. Or else QA1082-WON-PROSPECT / SE-5 carry the leads to staging.
 3. Step (d) needs staging to have the six's Provincial nominees program (`provincial_nominees`). If it is missing, the stream fails with its own words (exit 1) and nothing else changes. Whether staging has it is not known here. **Recommendation:** the first by-hand run is `--dry-run`, which lists what is there.
 5. `service-checks.ts:75` words its rule as "no Sample firms on AWS" but enforces it only against the start-up switch. **Recommendation:** P-951 (staging is the founder's demo place) and STAGING-DEMO-FIRM (`sample-demo` is already added by hand on staging) read it as "never at start-up, never in production"; confirm, and this tool stands.
+**Lead 3's answers (13 Dec, took over from Lead 2 at 10:31 IST):**
+- **Q1:** yes. A follow-up row gives check_qa908 a staging mode: the wall user's Cognito sign-in, as deploy-smoke check 8 does, with the lead found through the API. This row's Done when changes as written above.
+- **Q2:** QA1082-WON-PROSPECT (lane W4-1) carries the Sample leads to staging. There is no extra step here.
+- **Q3:** yes. The first by-hand run is `--dry-run`.
+- **Q4:** no workflow here. The desk runs `aws ecs run-task` in the founder's AWS session (P-978), dry run first.
+- **Q5:** confirmed, the rule means "never at start-up, never in production". This tool stands.
+- **Round 3:** Lead 3 posts `Lead allows round 3` on this PR once the opener opens it (the change after e04c88f8 changes only a message's words).
+
 4. The by-hand run needs a task definition copy and a run grant, as `staging-wall-user` has (deploy-access.ts). No workflow is added here, because pipeline files are merged by the founder. **Recommendation:** the founder's AWS session runs it with `aws ecs run-task` and a command override, dry run first.
 
 **Before and after:** nothing visible.
