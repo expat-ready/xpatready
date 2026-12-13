@@ -11,7 +11,8 @@
 # .pr-body.md (title from its "Title:" line, else the commit subject); no file, an unusable file, another prefix or an
 # existing PR opens none; a body file only at the repo-root qa/reviews/ opens none and the run names the right path (OPENER-ROOT-BODY); a qa PR is never a draft; P-915: a builder branch of records and qa paths only opens ready. The Title line is found under a header of blank lines, one-line HTML
 # comments and one "# " heading only. A push between the tip check and the create call: the PR just opened is closed
-# with a marker, and a PR carrying that marker does not block the later push's run.
+# with a marker, and a PR carrying that marker does not block the later push's run. OPENER-MOVED-ON: a branch that moved
+# on is judged at its current head in the same run (a later push may start no run: qa-pr-trigger's paths filter).
 #   bash product/tools/check-qa-pr-opener.sh
 # US$0, no network.
 set -u
@@ -241,7 +242,7 @@ shape "a comment-only header and no Title -> falls back, the comment stays" "run
 
 branch claude/runtime-race; commit "$P/prototype/studio/src/a.ts" "runtime: race"; bput "$RV/claude-runtime-race.pr-body.md" "Body."; A=$(g rev-parse HEAD)
 prs; RACE=1 run claude/runtime-race; g reset -q --hard
-ok "builder: a push between the tip check and the create call -> the draft just opened is closed, exit 0, says a later push opens it" "$( [ $rc = 0 ] && opened && closed && [ "$(sed -n 's/^CLOSE //p' "$FX/log" | jq -r .state)" = closed ] && grep -q 'closed #9 again' <<< "$out" && grep -q 'later push' <<< "$out" && echo 1)" "rc=$rc $out $(cat "$FX/log")"
+ok "builder: a push between the tip check and the create call -> the draft just opened is closed, exit 0, and the new head is judged (OPENER-MOVED-ON; here it changes nothing, so no second PR)" "$( [ $rc = 0 ] && opened && closed && [ "$(sed -n 's/^CLOSE //p' "$FX/log" | jq -r .state)" = closed ] && grep -q 'closed #9 again' <<< "$out" && grep -q 'OPENER-MOVED-ON' <<< "$out" && [ "$(grep -c '^OPEN ' "$FX/log")" = 1 ] && echo 1)" "rc=$rc $out $(cat "$FX/log")"
 marked=$(sed -n 's/^CLOSE //p' "$FX/log" | jq -c '[{number: 9, state: "closed", merged_at: null, body: .body, head: {sha: "'"$A"'"}}]')
 branch claude/runtime-race; commit "$P/prototype/studio/src/a.ts" "runtime: race, later push"; bput "$RV/claude-runtime-race.pr-body.md" "Body, later."
 prs "$marked"; run claude/runtime-race
@@ -257,7 +258,13 @@ ok "qa: the same race closes the qa PR just opened" "$( [ $rc = 0 ] && opened &&
 
 branch claude/runtime-tip; commit "$P/prototype/studio/src/a.ts" "runtime: first"; bput "$RV/claude-runtime-tip.pr-body.md" "Body."; A=$(g rev-parse HEAD); commit "$P/prototype/studio/src/a.ts" "runtime: later"
 prs; : > "$FX/log"; out=$(cd "$R" && REPO=o/r BRANCH=claude/runtime-tip SHA=$A RUNNER_TEMP="$T" bash "$TOOLS/qa-pr-opener.sh" 2>&1); rc=$?
-ok "builder: the branch moved on -> no PR, exit 0" "$( [ $rc = 0 ] && ! opened && grep -q 'moved on' <<< "$out" && echo 1)" "rc=$rc $out"
+T2=$(g rev-parse HEAD)
+ok "OPENER-MOVED-ON: the branch moved on (a later push with no qa path, which starts no run of its own) -> its current head is judged here and the draft opens from it (FAILS on main 9675287ce: no PR)" "$( [ $rc = 0 ] && opened && [ "$(field .draft)" = true ] && field .body | grep -q "from $T2 " && grep -q 'OPENER-MOVED-ON' <<< "$out" && echo 1)" "rc=$rc $out $(cat "$FX/log")"
+branch claude/runtime-tip2; bput "$RV/claude-runtime-tip2.pr-body.md" "Title: pipeline: y" "" "Body."; A=$(g rev-parse HEAD); commit "$P/product/tools/y.sh" "pipeline: y, tools only"; commit "$P/product/tools/y.sh" "pipeline: y, again"
+prs; : > "$FX/log"; out=$(cd "$R" && REPO=o/r BRANCH=claude/runtime-tip2 SHA=$A RUNNER_TEMP="$T" bash "$TOOLS/qa-pr-opener.sh" 2>&1); rc=$?
+ok "OPENER-MOVED-ON: the bug-priority shape (body file, then two tools-only pushes) -> one draft, titled from the body file, from the newest head" "$( [ $rc = 0 ] && [ "$(grep -c '^OPEN ' "$FX/log")" = 1 ] && [ "$(field .title)" = "pipeline: y" ] && field .body | grep -q "from $(g rev-parse HEAD) " && echo 1)" "rc=$rc $out $(cat "$FX/log")"
+prs '[{"number": 5, "state": "open", "merged_at": null}]'; : > "$FX/log"; out=$(cd "$R" && REPO=o/r BRANCH=claude/runtime-tip2 SHA=$A RUNNER_TEMP="$T" bash "$TOOLS/qa-pr-opener.sh" 2>&1); rc=$?
+ok "OPENER-MOVED-ON: the newer push's own run, or a PR already open -> no duplicate" "$( [ $rc = 0 ] && ! opened && grep -q 'already has a PR (#5 open)' <<< "$out" && echo 1)" "rc=$rc $out"
 
 # P-915: a builder branch of records and qa paths only opens ready; a tools file or app code keeps it a draft.
 branch claude/runtime-rec; commit "$P/product/screens/x/review.md" "records: x — review round 2"; bput "$RV/claude-runtime-rec.pr-body.md" "Title: records: x — the concept" "" "Body."

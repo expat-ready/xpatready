@@ -10,7 +10,7 @@
 #      no workflows, no symlinks or submodules;
 #   3. the branch has no open PR, no PR someone closed without merging (their call stands), and no merged PR of this
 #      very commit (a squash merge, then a re-run);
-#   4. the branch still points at that commit when the PR is opened (a later push has its own run; without this, a
+#   4. the branch still points at that commit when the PR is opened (else its current head is judged instead, OPENER-MOVED-ON; without this, a
 #      push of app code with another subject before this run would ride into the PR).
 # Title = that subject (cut to 256 characters). Body = product/qa/pr-body/<branch-slug>.md at the commit (slug: branch
 # minus "claude/", "/" -> "-") if present, text and under 60 KB; else the branch's commit messages (in a text block) plus
@@ -43,6 +43,19 @@ BASE="${BASE:-main}"
 P="ai-workers/problem-1-pathway-setup-and-form-filling"
 TMP="${RUNNER_TEMP:-${TMPDIR:-/tmp}}"
 skip() { echo "qa-pr-opener: no PR — $*"; exit 0; }
+# OPENER-MOVED-ON (13 Dec): when the branch moved on from $SHA, judge its current head here, never trust "the newer push
+# has its own run": qa-pr-trigger.yml's push paths filter compares a push with the one before, so a later push that
+# touches no qa path (a tools or app-code commit after the body file) starts no run, and the branch never got a PR
+# (claude/mergify-bug-priority, run 49134822247). Main's copy of this script ($0) runs again on the tip with every rule;
+# the tip is fetched as data if this run's checkout predates it (the repository is public: no credentials). At most 3.
+rejudge() {
+  local n=${OPENER_REJUDGE:-0}
+  [ "$n" -lt 3 ] || skip "$1; the branch moved on 3 times during this run, so the newest push's run, or the Lead, opens it"
+  echo "qa-pr-opener: $1; judging the branch's current head $tip (OPENER-MOVED-ON)"
+  git cat-file -e "$tip^{commit}" 2>/dev/null || git fetch -q --no-tags --filter=blob:none origin "$tip" 2>/dev/null \
+    || { echo "qa-pr-opener: could not fetch the branch's current head $tip"; exit 1; }   # red, never a silent skip
+  exec env OPENER_REJUDGE=$((n + 1)) SHA="$tip" bash "$0"
+}
 
 case "$BRANCH" in claude/*) ;; *) skip "branch $BRANCH is not claude/**";; esac
 [[ "$SHA" =~ ^[0-9a-f]{40}$ ]] || { echo "qa-pr-opener: SHA is not a full commit id"; exit 1; }
@@ -150,7 +163,7 @@ if ! tip=$(gh api "repos/$REPO/git/ref/heads/$ref" --jq .object.sha 2>"$TMP/qa-p
   grep -q 'HTTP 404' "$TMP/qa-pr-tip.err" && skip "the branch is gone; nothing to open"
   echo "qa-pr-opener: could not read the branch's tip: $(head -c 300 "$TMP/qa-pr-tip.err")"; exit 1   # red, never a silent skip
 fi
-[ "$tip" = "$SHA" ] || skip "the branch has moved on from $SHA (now $tip); the newer push has its own run"
+[ "$tip" = "$SHA" ] || rejudge "the branch has moved on from $SHA (now $tip)"
 
 jq -n --arg t "${title:0:256}" --arg h "$BRANCH" --arg b "$BASE" --rawfile body "$TMP/qa-pr-body" --argjson draft "$draft" \
   '{title: $t, head: $h, base: $b, body: $body} + (if $draft then {draft: true} else {} end)' > "$TMP/qa-pr.json" || { echo "qa-pr-opener: could not build the request"; exit 1; }
@@ -167,7 +180,8 @@ if out=$(gh api -X POST "repos/$REPO/pulls" --input "$TMP/qa-pr.json" --jq '"#\(
     printf '\n<!-- %s (from %s to %s). -->\n' "$MOVED" "$SHA" "$tip" >> "$TMP/qa-pr-body"
     jq -n --rawfile body "$TMP/qa-pr-body" '{state: "closed", body: $body}' > "$TMP/qa-pr-close.json"
     if err=$(gh api -X PATCH "repos/$REPO/pulls/$num" --input "$TMP/qa-pr-close.json" --jq .state 2>&1); then
-      echo "qa-pr-opener: closed #$num again — the branch moved on from $SHA (now $tip) while it was being opened; the later push's run opens the PR"; exit 0
+      echo "qa-pr-opener: closed #$num again — the branch moved on from $SHA (now $tip) while it was being opened"
+      rejudge "the branch moved on while #$num was being opened"
     fi
     echo "::error title=qa-pr-opener::#$num was opened at $SHA but the branch moved on to $tip, and closing it failed: close it by hand. ${err:0:300}"; exit 1
   fi
