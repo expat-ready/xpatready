@@ -20,10 +20,12 @@
 // leaves these requests to this door (core.ts studioSessionRequest). Test: tests/check_ij4_studio_session.ts.
 import { Inject, Injectable, Optional, type CanActivate, type ExecutionContext } from "@nestjs/common";
 import { APP_GUARD } from "@nestjs/core";
-import { FIRM_SESSION, forgetSignedIn, markSignedIn, studioSessionRequest, SYSTEM_SESSION, type ContentStaffActor } from "../core.ts";
+import { FIRM_SESSION, forgetSignedIn, markSignedIn, studioSessionRequest, SYSTEM_SESSION } from "../core.ts";
 import type { Feature } from "../features.ts";
 import { forbidden, unauthorized } from "../platform/identity/keys.ts";
-import { contentDutiesOf, SYSTEM_BACKGROUND_HEADER, SYSTEM_ROLES, SYSTEM_SESSION_POLICY, type SystemSessionPolicyPort, type SystemStaffContext } from "../platform/system-identity/keys.ts";
+import { SYSTEM_BACKGROUND_HEADER, SYSTEM_SESSION_POLICY, type SystemSessionPolicyPort, type SystemStaffContext } from "../platform/system-identity/keys.ts";
+import { contentActorOf } from "../platform/system-identity/content-staff.ts";
+export { contentActorOf };
 import { SystemIdentity } from "../platform/system-identity/service.ts";
 
 type DoorReq = { method: string; path?: string; url?: string; headers: Record<string, string | string[] | undefined>; systemStaff?: SystemStaffContext };
@@ -32,17 +34,6 @@ const first = (h: string | string[] | undefined) => (Array.isArray(h) ? h[0] : h
 const pathOf = (req: DoorReq) => String(req.path ?? req.url ?? "").split("?")[0];
 export const FIRM_SESSION_HERE = "A firm's staff session cannot be used in the Product Studio: the configuration is set up by ExpatReady's own content staff. Sign in to our staff console.";
 export const NOT_CONTENT_STAFF = "Your roles do not include a content role (content author, content reviewer or content approver), so the Product Studio is not open to you.";
-
-/** The Studio's person for one of our staff (pure: their session and their content keys). */
-export function contentActorOf(s: Pick<SystemStaffContext, "staffId" | "name" | "roles" | "keys">): ContentStaffActor {
-  const roles = [...s.roles], keys = [...s.keys];
-  return {
-    id: `ourstaff:${s.staffId.toLowerCase()}`, persona: "content-staff", name: s.name,
-    role: ["ExpatReady staff", ...roles.map((r) => SYSTEM_ROLES[r as keyof typeof SYSTEM_ROLES] ?? r)].join(" · "),
-    duties: contentDutiesOf(keys), area: "studio",
-    systemStaff: { staffId: s.staffId.toLowerCase(), roles, keys },
-  };
-}
 
 @Injectable()
 export class StudioStaffDoor implements CanActivate {

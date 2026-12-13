@@ -111,15 +111,19 @@ export class AuditEventAdapter implements AuditPort<Tx> {
       // AUD-3a: our staff write no case-side line. IJ-4 (P-841): in a request our staff make (today the Studio door's,
       // features/studio-staff-door.ts), a line under their own word (ourstaff:<id>) is accepted, and only when it is not
       // a case's: no case id, no case entity (case-feed.ts CASE_ENTITIES) and no firm (checked below once the firm is
-      // resolved). Their word never appears outside such a request.
+      // resolved). Their word is never written in another person's signed-in request.
       // Review I1 (IJ-4 round 1): a configuration step's automatic line (Audit.log's system:studio or system:rules, an
       // approval returned by its in-transaction re-check) written in that request names the request's own staff member,
       // as touchFirm and touchPlatform do (firm-scope.ts): in a signed-in request a line names the request's own actor.
       const ourRequest = ctx?.actorType === "OUR_STAFF" && !!ctx.actor?.startsWith("ourstaff:");
       const e = ourRequest && parsed.actor.startsWith("system:") ? { ...parsed, actor: ctx!.actor! } : parsed;
       const ours = e.actor.startsWith("ourstaff:");
-      if ((ctx?.actorType === "OUR_STAFF") !== ours) throw new AuditRefused(ours
-        ? `audit line refused: ${e.actor} is our staff's word, written only in a request our staff make`
+      // Breaker M1 on #6888: a configuration step that runs after the request that started it (a form finder or an AI
+      // draft step, core.ts starterOf) writes under its starter's own word outside any signed-in request (no person in
+      // the context, or a job's SYSTEM). Inside a firm's or a client's signed-in request our staff's word stays refused.
+      const signedInOther = ctx?.actorType === "FIRM_STAFF" || ctx?.actorType === "CLIENT";
+      if (ours ? signedInOther : ctx?.actorType === "OUR_STAFF") throw new AuditRefused(ours
+        ? `audit line refused: ${e.actor} is our staff's word, never written in another person's signed-in request`
         : `audit line refused: this request is our staff's (OUR_STAFF), so its line names them as ourstaff:<id>, not ${e.actor}`);
       if (ours && (e.caseId || CASE_ENTITIES.has(e.entity) || e.firmId)) throw new AuditRefused(`audit line refused: our staff (${e.actor}) write configuration lines only, never a case's or a firm's`);
       if (ctx?.actor && e.actor !== ctx.actor) throw new AuditRefused(`audit line refused: the line names ${e.actor}, but this request is ${ctx.actor}'s`);

@@ -31,7 +31,7 @@ import { freeKey, sameName } from "./library-changes.ts";
 import { BATCH_MAX, bulkWhy, decide, identityKeyOf, insertProposals, QUEUE_TX, landField, recordChoice, reviewRow, UNDO_SECONDS, type NewProposal, type Work } from "./proposals.ts";
 import { cleanLabel, labelProblem } from "../../contracts/programs.ts";
 import { START } from "../../contracts/start-setup.ts";
-import { ACTORS, Audit, Db, fail, need, NODE, OFFICIAL, PROTOTYPE, PY, ROOT, SOLUTION, STUDIO, VAR, VAR_ROOT, Workspace, type Actor } from "./core.ts";
+import { ACTORS, Audit, Db, fail, need, NODE, OFFICIAL, PROTOTYPE, PY, ROOT, SOLUTION, starterOf, STUDIO, VAR, VAR_ROOT, Workspace, type Actor } from "./core.ts";
 import { forgetDeletion } from "./library-deletions.ts";
 const ACTOR_BY_ID = (id: string) => ACTORS.find((a) => a.id === id) ?? ACTORS[0];
 /** The library revision a comparison was made against: every definition key, version and status. A different revision
@@ -379,7 +379,7 @@ export class Sources {
     let a = await this.db.sourceAttachment.findUniqueOrThrow({ where: { id: j.attachmentId! } });
     if (a.status === "RECOGNISED" || a.status === "READ_FAILED") {
       await this.db.draftingJob.update({ where: { id }, data: { message: "Reading the form's fields on this computer (no AI)" } });
-      await this.read(ACTOR_BY_ID(j.startedBy), a.id);
+      await this.read(await starterOf(this.db, j.startedBy), a.id);   // IJ-4 (breaker M1)
       a = await this.db.sourceAttachment.findUniqueOrThrow({ where: { id: a.id } });
     }
     if (a.status !== "READ" && a.status !== "DRAFTED") throw new Error(`The form is ${a.status.toLowerCase().replace(/_/g, " ")}; it cannot be drafted.`);

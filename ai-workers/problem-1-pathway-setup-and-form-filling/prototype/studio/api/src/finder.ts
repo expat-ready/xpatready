@@ -33,7 +33,7 @@ import { compareRounds } from "../../engine/agreement.ts";
 import { mentionsOf, officialUrl, pageLinks, pageText, parseFormPage, parseFormsIndex, textFingerprint } from "../../engine/canada.ts";
 import { FinderBody, FinderLaunchBody, normaliseCode, type FinderMode } from "../../contracts/form-library.ts";
 import { canadaSource, CanadaError, type CanadaSource } from "./canada.ts";
-import { ACTORS, Audit, Db, need, PROTOTYPE, PY, ROOT, STUDIO, VAR, Workspace, type Actor } from "./core.ts";
+import { Audit, Db, need, PROTOTYPE, PY, ROOT, starterOf, STUDIO, VAR, Workspace, type Actor } from "./core.ts";
 import { aboutUsd, lastFinishedUsd } from "./finder-cost.ts";
 import { aiLive, overrideOf, Sources, type LaunchOverride } from "./sources.ts";
 import { checkOverride, costPlanNow, endedOverrides, spendOverride } from "./cost-gate.ts";
@@ -336,7 +336,7 @@ export class Finder implements OnModuleInit {
     const trail = names.join(" › ");
     // The combination itself (its key): what a saved answer belongs to (Lead decision 28 Oct).
     const combinationKey = (await this.db.combination.findUnique({ where: { id: combinationId }, select: { combinationKey: true } }))?.combinationKey ?? combinationId;
-    const actor = ACTORS.find((a) => a.id === b.startedBy) ?? ACTORS[0];
+    const actor = await starterOf(this.db, b.startedBy);   // IJ-4 (breaker M1): our staff too, never user-A in their place
     const result: FinderResult = { pages: [], printed: [], attach: [], missing: [], decide: [], not_for: [], dropped: [] };
     const wanted = async () => !(await this.db.aiBatch.findUnique({ where: { id: batchId } }))?.cancelRequested;
 

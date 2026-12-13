@@ -59,8 +59,9 @@ async function decisions() {
   const ourCtx = (actor: string, fn: () => Promise<void>) => requestScope.run({ correlationId: randomUUID(), firmId: () => undefined, audit: () => ({ actor, actorType: "OUR_STAFF" as const }) } as never, fn);
   const refusal = async (fn: () => Promise<void>) => { try { await fn(); return "written"; } catch (e) { return e instanceof AuditRefused ? e.message : `other: ${String(e).slice(0, 120)}`; } };
   const line = (actor: string, entity = "combination", extra: object = {}) => ({ workspaceId: ws, actor, action: "updated", entity, entityKey: "k", summary: "s", ...extra });
-  const outside = await refusal(() => adapter.record(tx, line(author.id)));
-  ok("IJ-4 fail (audit): an ourstaff word outside our staff's request is refused", /written only in a request our staff make/.test(outside), outside);
+  const firmCtx = (fn: () => Promise<void>) => requestScope.run({ correlationId: randomUUID(), firmId: () => undefined, audit: () => ({ actor: "staff:00000000-0000-4000-8000-000000000009", actorType: "FIRM_STAFF" as const }) } as never, fn);
+  const inFirm = await refusal(() => firmCtx(() => adapter.record(tx, line(author.id))));
+  ok("IJ-4 fail (audit): an ourstaff word in a firm staff member's signed-in request is refused", /never written in another person's signed-in request/.test(inFirm), inFirm);
   const other = await refusal(() => ourCtx(author.id, () => adapter.record(tx, line(reviewer.id))));
   ok("IJ-4 fail (audit): in our staff's request, a line under another staff member's word is refused", /this request is ourstaff:/.test(other), other);
   const onCase = await refusal(() => ourCtx(author.id, () => adapter.record(tx, line(author.id, "case"))));
@@ -77,14 +78,20 @@ async function decisions() {
   ok("IJ-4 pass (audit, review I1): in our staff's request an automatic system:studio or system:rules configuration line is written as that staff member", auto === "written" && written.length === 2 && written.every((w) => w.actor === author.id && w.actorType === "OUR_STAFF"), { auto, written });
   const autoCase = await refusal(() => ourCtx(author.id, () => adapter.record(fakeTx, line("system:studio", "case"))));
   ok("IJ-4 fail (audit, review I1): an automatic line on a case is still refused in our staff's request", /configuration lines only/.test(autoCase), autoCase);
+  // Breaker M1: a configuration step run after its request (a form finder or AI draft step) writes under its starter's
+  // own word outside any signed-in request; never on a case.
+  const deferred = await refusal(() => adapter.record(fakeTx, line(author.id)));
+  ok("IJ-4 pass (audit, breaker M1): outside any signed-in request a configuration line under its starter's ourstaff word is written, as OUR_STAFF", deferred === "written" && written.at(-1)?.actor === author.id && written.at(-1)?.actorType === "OUR_STAFF", { deferred, last: written.at(-1) });
+  const deferredCase = await refusal(() => adapter.record(fakeTx, line(author.id, "case")));
+  ok("IJ-4 fail (audit, breaker M1): outside a request an ourstaff line on a case is still refused", /configuration lines only/.test(deferredCase), deferredCase);
   const outsideAuto = await refusal(() => adapter.record(fakeTx, line("system:studio")));
   ok("IJ-4 pass (audit, review I1): outside our staff's request an automatic line keeps its system:studio word", outsideAuto === "written" && written.at(-1)?.actor === "system:studio" && written.at(-1)?.actorType === "SYSTEM", { outsideAuto, last: written.at(-1) });
 }
 
 // ------------------------------------------------------------------------------- 2. through the API
 /** Every configuration write the code declares (the Studio side: not the case side and not another guard's paths), as
- *  check_ij3_no_actor_header.ts sweeps them, the demo's actions (/api/demo) included (review N2): every one is refused
- *  before its handler, so none resets or loads the workspace here. */
+ *  check_ij3_no_actor_header.ts sweeps them. The demo's actions (/api/demo) are not the Studio side (core.ts NOT_STUDIO,
+ *  breaker M2): part (e) checks them on their own. */
 function writes(): { method: string; path: string }[] {
   const files = (d: string): string[] => readdirSync(d).flatMap((f) => { const p = join(d, f); return statSync(p).isDirectory() ? files(p) : p.endsWith(".ts") ? [p] : []; });
   const out = new Map<string, { method: string; path: string }>();
@@ -152,6 +159,22 @@ async function throughApi() {
   ok("IJ-4 fail (a): nothing the refused edits sent was written", sql(`select description from combination where id = '${comb}'`) === words);
   const reviewerRead = await api("GET", `/combinations/${comb}/review`, S(reviewer.token));
   ok("IJ-4 pass (a): the content reviewer reads the review page (200)", reviewerRead.status === 200, reviewerRead.status);
+
+  // e. breaker M1: the form finder a content author starts runs as them (its background steps read their starter), never
+  // as a simulated person, and is not stopped by the audit trail
+  const t0 = sql("select now()::text");
+  const plan = await api("POST", `/combinations/${comb}/forms/find/plan`, S(author.token), { mode: "rules" });
+  const find = await api("POST", `/combinations/${comb}/forms/find`, S(author.token), { mode: "rules", planSha256: plan.body?.plan_sha256, idempotencyKey: `ij4-${randomUUID()}` });
+  const batch = String(find.body?.id ?? find.body?.batchId ?? find.body?.batch?.id ?? "");
+  let state = "";
+  for (let i = 0; i < 240 && batch; i++) { state = sql(`select status || '|' || coalesce(message, '') || '|' || started_by from ai_batch where id = '${batch}'`); if (!/^(QUEUED|RUNNING)\|/.test(state)) break; await new Promise((r) => setTimeout(r, 500)); }   // Flaky-reason: waits for the finder's own background steps to end; the assertion below is made once
+  ok("IJ-4 pass (e, breaker M1): the content author starts the form finder (rules, no AI) as themselves", find.status < 300 && !!batch && state.endsWith(`|ourstaff:${author.id}`), { plan: plan.status, find, state });
+  ok("IJ-4 fail (e, breaker M1): its run is not stopped by the audit trail (never \"audit line refused\", never FAILED)", !!state && !/^FAILED\|/.test(state) && !/audit line refused/.test(state), state);
+  const finderBy = sql(`select coalesce(string_agg(distinct actor, ','), '') from audit_event where (combination_id = '${comb}' or summary like '%form finder%') and at >= '${t0}'::timestamptz and actor like 'user-%'`);
+  ok("IJ-4 fail (e, breaker M1): no line of the author's run names a simulated person", finderBy === "", finderBy);
+  // e. breaker M2: the demo's actions are not the Studio door's (Local-only tooling; the story writes as its personas)
+  const demo = await api("GET", "/demo/status", { ...S(support.token), "x-actor": "user-A" });
+  ok("IJ-4 pass (e, breaker M2): /api/demo is not the Studio door's: a session header there is not read (x-actor decides on Local)", demo.status === 200, demo.status);
 
   // b. a firm Owner's token on every configuration write; c. a support-only token on every configuration write
   const all = writes(), counts = () => sql("select (select count(*) from audit_event) || ':' || (select count(*) from combination) || ':' || (select md5(coalesce(string_agg(id::text || coalesce(description, '') || participants_version, ',' order by id), '')) from combination)");

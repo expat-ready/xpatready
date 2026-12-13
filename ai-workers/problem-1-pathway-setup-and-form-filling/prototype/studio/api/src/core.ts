@@ -9,7 +9,8 @@ import { currentPerson, oneQueryPerCaller, walledPool } from "./platform/firm-sc
 import type { Prisma } from "@prisma/client";
 import { auditEvent } from "./platform/audit/audit-event.ts";
 import { CASE_ENTITIES, caseOf } from "./case-feed.ts";
-import { offLocal } from "./demo-off.ts";   // IJ-3: the one "off a local copy" check (DEMO-OFF's, the case door's)
+import { offLocal } from "./demo-off.ts";
+import { contentActorById, OURSTAFF } from "./platform/system-identity/content-staff.ts";   // IJ-3: the one "off a local copy" check (DEMO-OFF's, the case door's)
 import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -115,6 +116,16 @@ export function actorOf(header: string | undefined): Actor {
   return a;
 }
 
+/** IJ-4 (breaker M1 on #6888): the person a configuration step's stored starter id names (a form finder run's or an AI
+ *  draft's `startedBy`), for a step that runs after the request that started it. A simulated person's id reads as
+ *  before (an unknown id, the first configuration person, as before); `ourstaff:<id>` is that staff member as they are
+ *  now (contentActorById: a deactivated one holds no duty, so the step's own duty check refuses it); one who no longer
+ *  exists stops the step in words, never run as a simulated person. */
+export async function starterOf(db: Parameters<typeof contentActorById>[0], id: string): Promise<Actor> {
+  if (!id.startsWith(OURSTAFF)) return ACTORS.find((a) => a.id === id) ?? ACTORS[0];
+  return (await contentActorById(db, id)) ?? fail("The ExpatReady staff member who started this step no longer exists, so it was stopped.", HttpStatus.FORBIDDEN);
+}
+
 /** Break m8 (27 Oct): reads of the configuration (catalogue, Structure, path options, where-used, the name check) are
  *  denied by default like writes: a known configuration person reads; nobody, an unknown name or a case person does not. */
 export function readerOf(header: string | undefined): Actor {
@@ -168,9 +179,12 @@ export class ConfigReadGuard implements CanActivate {
   }
 }
 
-/** IJ-4 (P-841): the paths other guards own (the platform's, our staff console's, the client portal's, a link's) and the
- *  health checks and webhooks. Every other /api path that is not on the case side (CASE_SIDE) is the Studio's: the configuration. */
-const NOT_STUDIO = /^\/api\/(platform|front-office|system|portal|link|health|public|hooks)(\/|$)/i;
+/** IJ-4 (P-841): the paths other guards own (the platform's, our staff console's, the client portal's, a link's), the
+ *  health checks and webhooks, and the demo's actions (/api/demo: Local-only developer tooling, 404 off a local copy,
+ *  DEMO-OFF; its story writes each step as the simulated person whose step it is, so it never runs as one signed-in
+ *  person: breaker M2 on #6888). Every other /api path that is not on the case side (CASE_SIDE) is the Studio's: the
+ *  configuration. */
+const NOT_STUDIO = /^\/api\/(platform|front-office|system|portal|link|health|public|hooks|demo)(\/|$)/i;
 export const STUDIO_SIDE = (path: string) => /^\/api(\/|$)/i.test(path) && !NOT_STUDIO.test(path) && !CASE_SIDE.test(path);
 /** IJ-4: our staff's session header on a Studio request (never Authorization: a bearer token of our staff is walled to
  *  /api/system, guard.ts SystemPlaneWall); a firm staff session header there is the door's too, to refuse. */
