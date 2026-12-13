@@ -20,7 +20,7 @@ import { execFileSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
-import { apartFromRequest, CASE_SIDE, STUDIO_SIDE, studioSessionRequest } from "../api/src/core.ts";
+import { apartFromRequest, CASE_SIDE, need, starterOf, STUDIO_SIDE, studioSessionRequest } from "../api/src/core.ts";
 import { contentActorOf } from "../api/src/features/studio-staff-door.ts";
 import { AuditEventAdapter, AuditRefused } from "../api/src/platform/audit/audit-event.ts";
 import { requestScope } from "../api/src/platform/observability/log.ts";
@@ -99,6 +99,11 @@ async function decisions() {
   ok("IJ-4 fail (review finding 5, control): a step started inside X's request cannot write Y's line", /our staff|OUR_STAFF|ourstaff/.test(await twoStarters(false)));
   const yLine = await twoStarters(true);
   ok("IJ-4 pass (review finding 5): a queued step started apart from X's request writes its own starter Y's line", yLine === "written" && written.at(-1)?.actor === reviewer.id, yLine);
+  // Review nit 6: a starter deactivated since the launch holds no duty, so the finder's need(actor, "author") stops the run.
+  const fakeDb = (status: string) => ({ platSystemStaff: { findUnique: async () => ({ id: "aaaaaaaa-0000-4000-8000-000000000001", displayName: "Content author (Sample)", status, grants: [{ roleCode: "platform-content-author" }] }) }, platSystemRolePermission: { findMany: async () => keysOf("platform-content-author").map((permissionKey) => ({ permissionKey })) } }) as never;
+  const live = await starterOf(fakeDb("ACTIVE"), author.id), gone = await starterOf(fakeDb("DEACTIVATED"), author.id);
+  const stopped = (() => { try { need(gone, "author"); return "ran"; } catch (e) { return String((e as Error).message); } })();
+  ok("IJ-4 fail (review nit 6): a starter deactivated since the launch has no duty, so the finder's author check stops the run", live.duties.join() === "author,review" && gone.duties.length === 0 && stopped !== "ran", { live: live.duties, gone: gone.duties, stopped });
   const src = (f: string) => readFileSync(join(STUDIO, "api", "src", f), "utf8");
   ok("IJ-4 pass (review finding 5): the AI queue and the form finder start each step apart from the request", /apartFromRequest\(\(\) => this\.step\(id\)\)/.test(src("ai.ts")) && /apartFromRequest\(\(\) => this\.execute\(batchId\)\)/.test(src("finder.ts")));
 
