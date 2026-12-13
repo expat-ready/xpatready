@@ -13,7 +13,7 @@ Migration: two nullable columns on `fo_signer` (front-office signing's own table
 3. The sign page (`public-sign/sign-page.tsx`) reads `?back=` and keeps it only when it is a portal path (`portalBack` in `contract.ts`). Once signed it goes back there by itself, and a signed link's page shows "Back to your portal".
 4. **After #6805 merges** (the brief: `api/src/portal-todos.ts` is not touched before): `portal-todos.ts` lists the agreements as agreement to-dos (status "To sign"); portal Home opens one through the link and comes back to Home with the to-do gone. Then `tests/check_cp1_portal_sign_browser.ts`.
 
-**Status.** Steps 1-3 built and tested (`check_cp1_portal_sign.ts` 18/18). Step 4 waits on #6805.
+**Status.** Steps 1-3 built and tested (`check_cp1_portal_sign.ts` 18/18; every `fo6*` check unchanged and green). **Blocked:** step 4 waits on #6805 (open, not merged, 13 Dec); then this branch merges main and finishes it. Reviewer and breaker run once the whole row is built.
 
 Duplicate check: searched BACKLOG*.md, history/BACKLOG-done-*.md, qa/BUGS.md, the open PRs (GitHub API, 13 Dec: #6805 is CP1-PORTAL-Q, #6780 AG17-OFFER, neither this), and main's code (`portal_link`, `/agreements`, `back=`); none.
 
@@ -26,13 +26,18 @@ Done when (the row), status of each condition:
   * the emailed link still signs after the portal issue: ✔ (S2, S4)
   * a return address outside the portal is ignored: ✔ (S0); in the browser: step 4
   * one audit line per issue: ✔ (S2, S5: a refusal writes none)
-* `tests/check_fo6*` signing checks pass unchanged: to run
+* `tests/check_fo6*` signing checks pass unchanged: ✔ (all 14, below)
 * breaker run (permissions): to run
 
 Stop after 3 tries on any failing test. Used: `check_cp1_portal_sign.ts` 3 runs, both failures the test's own setup (an Individual prospect takes one person; an expiry must stay after the send), never the code.
 
 ## Checks and results
 * `tests/check_cp1_portal_sign.ts` on an isolated copy (`zsh studio/tools/isolated.sh runtime_sign 4436 start --ttl 90 AI_LIVE=off PLATFORM_IDENTITY=local`): exit 0, **18/18**.
+* `tests/check_fo6*`, unchanged, at the step 1 head:
+  * standalone (`tsx --tsconfig studio/api/tsconfig.json`): `check_fo6_signing` 47, `_signing_api` 71, `_signing_port` 17, `_door_code` 24, `_fake_page` 18/18, `_4d_signed_downloads` 25, `check_fo6d_any_document` 42, `check_fo6j_sign_then_pay` 58, `check_fo6v_adapter` 54, `check_fo6v_bind` 30: each exit 0, 0 failed.
+  * on isolated copies: `check_fo6_door` 42/42 (4436); `check_fo6cs_signing_page_browser` 86/86 and `check_fo6j_pay_step_browser` 40/40 (fresh copy 4437). On 4436, run right after the door suite, fo6cs's three BR-7 lines read the door's per-address miss limit (429, by design) instead of the 404; on a fresh copy they pass.
+* `tests/check_cp1_portal_todo.ts` unchanged: 20/20.
+* `product/tools/check-migration-additive.sh`: 59 passed, 0 failed. `graph.mjs --check`: exit 0. `count-any.mjs`: 413, the base's 413.
 * `npm run typecheck`: no new type errors (15 known on main, 0 new).
 
 **On the demo:** (after step 4) sign in to the client portal at `/portal/sample-firm` as a Sample client whose case has the portal on and an agreement sent to them. Under "To do", open the agreement: the signing page opens. Sign it: you are back on Home and the to-do has gone. The emailed link still works.
