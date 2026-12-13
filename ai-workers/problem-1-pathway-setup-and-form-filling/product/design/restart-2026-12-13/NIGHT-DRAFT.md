@@ -8,3 +8,4 @@ Candidates, in order (golden journeys and UI gaps first, A627); final choice aft
 5. k6 + SEC-3 (W3-1) if #6677 merged.
 6. Unstarted rows of the 12–13 Dec night list still open (rows 1–21, read each against main).
 7. Two standby-lead rows (night-list.py needs two).
+- QA1076-DOOR-2 (follow-up of #6632, answered 09:0x IST): child-record paths checklist-lines, form-copies, documents, findings, clients + N1 + P1.
