@@ -23,6 +23,9 @@ import { SigningEnded, SigningNotCompleted, SigningNotFound, SigningRefused, Sig
 
 /** The only base this adapter calls (P-561 (1)): BoldSign's Canada region. */
 export const BOLDSIGN_CA = "https://api-ca.boldsign.com";
+/** SEC-2c: the origin of the Canada region's embedded signing page, the one outside host our pages may frame (frame-src).
+ *  Sample, as the recorded stand-in vendor's links (tests); confirmed by FO-6v's one sandbox run on the Mac. */
+export const BOLDSIGN_SIGN_PAGE = "https://app-ca.boldsign.com";
 export const BOLDSIGN_SIGNATURE_HEADER = "x-boldsign-signature";   // WebhookUtility.BOLD_SIGN_SIGNATURE_HEADER, read lower case
 export const BOLDSIGN_EVENT_HEADER = "x-boldsign-event";           // WebhookUtility.BOLD_SIGN_EVENT_HEADER, read lower case
 const SIGNER_DOMAIN = "signers.invalid";

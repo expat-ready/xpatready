@@ -11,7 +11,7 @@
 // The keys reach the adapter only as PF-24's `Secret` (prints "[secret NAME]"); nothing here logs or returns a value.
 // Test: tests/check_fo6v_bind.ts.
 import type { Secret } from "../../platform/config/secret.ts";
-import { boldSignSigning } from "./adapters/boldsign.ts";
+import { BOLDSIGN_SIGN_PAGE, boldSignSigning } from "./adapters/boldsign.ts";
 import { fakeSigning, type SigningPort } from "./port.ts";
 
 export type SigningAdapter = "boldsign" | "fake-page" | "fake";
@@ -23,6 +23,12 @@ export function signingChoiceOf(environment: string | undefined, boldsign: BoldS
   if (boldsign?.apiKey && boldsign.webhookSecret) return { adapter: "boldsign", note: null };
   const note = boldsign?.apiKey ? "e-signature: PLATFORM_BOLDSIGN_WEBHOOK_SECRET is not set, so BoldSign is not bound on this server; signing runs on the stand-in (FO-6v part 2)" : null;
   return { adapter: environment === "local" ? "fake-page" : "fake", note };
+}
+
+/** SEC-2c: the signing page's origin our pages frame for a choice: BoldSign's page when it is bound, else none (the
+ *  stand-in page is same-origin; the in-memory fake's links are never opened). Read by security-headers.ts's frame-src. */
+export function signingFrameOrigin(choice: SigningChoice): string | null {
+  return choice.adapter === "boldsign" ? BOLDSIGN_SIGN_PAGE : null;
 }
 
 type Fetch = (url: string, init: RequestInit) => Promise<Response>;

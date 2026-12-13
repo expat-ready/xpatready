@@ -21,7 +21,7 @@ import type { NotificationPort } from "../../../ports/notifications.ts";
 import { NOTIFICATION_PORT as NOTIFY_PORT } from "../platform/notifications/store.ts";   // aliased: the push guard reads "token: <16+ characters>" as a possible secret
 import { SigningHooksController } from "../front-office/signing/hooks.ts";
 import { signingPublicBase } from "../front-office/signing/link-mail.ts";
-import { chooseSigning, signingChoiceOf, type BoldSignSettings } from "../front-office/signing/choose.ts";
+import { chooseSigning, signingChoiceOf, signingFrameOrigin, type BoldSignSettings } from "../front-office/signing/choose.ts";
 import { SigningController } from "../front-office/signing/routes.ts";
 import { Signing } from "../front-office/signing/service.ts";
 import { ConfigRefused, platformConfig } from "../platform/config/settings.ts";
@@ -67,3 +67,8 @@ function loadedBoldSign(): BoldSignSettings | null {
 }
 
 export default signingFeatureFor(loadedEnvironment(), loadedBoldSign());
+
+/** SEC-2c: the bound signing page's origin for this process (null: same-origin stand-in or none), for frame-src in main.ts. */
+export function signerFrameOrigin(): string | null {
+  return signingFrameOrigin(signingChoiceOf(loadedEnvironment(), loadedBoldSign()));
+}
