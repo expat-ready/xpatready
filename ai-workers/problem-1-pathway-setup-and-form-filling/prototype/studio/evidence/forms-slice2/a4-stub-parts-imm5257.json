@@ -1,15 +1,15 @@
 {
  "plan": {
-  "combinationId": "ae6e7d45-77d8-4630-b878-e9e3b9f29a27",
+  "combinationId": "ed9e3881-22ac-4512-8c91-382831f89b0a",
   "combination": "Visitor visa",
   "program": "Visitor visa",
-  "attachmentId": "9c51068a-67e2-423e-9371-9f38a8876c92",
+  "attachmentId": "edca0e6f-01b6-44a8-a585-79c821b26a29",
   "source": "IMM 5257 (09-2023)",
   "expected_usd": 0,
   "worst_usd": 0,
   "action": "draft",
   "read_first": false,
-  "fingerprint": "4329aa4458378811d2a4bbc11b25513da6dd4e39e6bef52efceb572e1b311494",
+  "fingerprint": "d32082fc253b05f1796120bb6581b86c6b33fba3b2a7021f5adfe32dc8549977",
   "a4": {
    "total": 242,
    "reused": 0,
@@ -24,7 +24,7 @@
       "Page1.PersonalDetails"
      ],
      "fields": 60,
-     "worst_usd": 1.87,
+     "worst_usd": 1.88,
      "saved_answer": false,
      "repeats_failed_run": null
     },
@@ -48,7 +48,7 @@
       "Page2.ContactInformation"
      ],
      "fields": 56,
-     "worst_usd": 1.58,
+     "worst_usd": 1.59,
      "saved_answer": false,
      "repeats_failed_run": null
     },
@@ -61,7 +61,7 @@
       "Page3.Occupation"
      ],
      "fields": 54,
-     "worst_usd": 1.64,
+     "worst_usd": 1.65,
      "saved_answer": false,
      "repeats_failed_run": null
     },
@@ -76,7 +76,7 @@
       "Page5.TextField1"
      ],
      "fields": 23,
-     "worst_usd": 0.73,
+     "worst_usd": 0.74,
      "saved_answer": false,
      "repeats_failed_run": null
     }
@@ -99,7 +99,7 @@
      "job_id": "studio-fieldmap-imm5257e-p1of5-c205b8760b33",
      "status": "done",
      "cost_usd": 0,
-     "run_file": "prototype/p2/runs/studio-fieldmap-imm5257e-p1of5-c205b8760b33-stub-20261030t050207940z-0ec8b7.json",
+     "run_file": "prototype/p2/runs/studio-fieldmap-imm5257e-p1of5-c205b8760b33-stub-20261213t193117097z-b8edec.json",
      "sections": [
       "Page1.Header",
       "Page1.ButtonsHeader",
@@ -115,7 +115,7 @@
      "job_id": "studio-fieldmap-imm5257e-p2of5-9bf0d1004385",
      "status": "done",
      "cost_usd": 0,
-     "run_file": "prototype/p2/runs/studio-fieldmap-imm5257e-p2of5-9bf0d1004385-stub-20261030t050211843z-1b57de.json",
+     "run_file": "prototype/p2/runs/studio-fieldmap-imm5257e-p2of5-9bf0d1004385-stub-20261213t193120692z-cab975.json",
      "sections": [
       "Page1.PersonalDetails",
       "Page1.MaritalStatus",
@@ -131,7 +131,7 @@
      "job_id": "studio-fieldmap-imm5257e-p3of5-3e05ddcac0a8",
      "status": "done",
      "cost_usd": 0,
-     "run_file": "prototype/p2/runs/studio-fieldmap-imm5257e-p3of5-3e05ddcac0a8-stub-20261030t050215666z-11c362.json",
+     "run_file": "prototype/p2/runs/studio-fieldmap-imm5257e-p3of5-3e05ddcac0a8-stub-20261213t193124260z-8047a9.json",
      "sections": [
       "Page2.natID",
       "Page2.USCard",
@@ -147,7 +147,7 @@
      "job_id": "studio-fieldmap-imm5257e-p4of5-e4a3cc59505f",
      "status": "done",
      "cost_usd": 0,
-     "run_file": "prototype/p2/runs/studio-fieldmap-imm5257e-p4of5-e4a3cc59505f-stub-20261030t050219592z-875a93.json",
+     "run_file": "prototype/p2/runs/studio-fieldmap-imm5257e-p4of5-e4a3cc59505f-stub-20261213t193127953z-e86b62.json",
      "sections": [
       "Page3.DetailsOfVisit",
       "Page3.Contacts_Row2",
@@ -164,7 +164,7 @@
      "job_id": "studio-fieldmap-imm5257e-p5of5-e46e25b85b7e",
      "status": "done",
      "cost_usd": 0,
-     "run_file": "prototype/p2/runs/studio-fieldmap-imm5257e-p5of5-e46e25b85b7e-stub-20261030t050223485z-d1104e.json",
+     "run_file": "prototype/p2/runs/studio-fieldmap-imm5257e-p5of5-e46e25b85b7e-stub-20261213t193131543z-2f50bf.json",
      "sections": [
       "Page3.BackgroundInfo",
       "Page3.BackgroundInfo2",

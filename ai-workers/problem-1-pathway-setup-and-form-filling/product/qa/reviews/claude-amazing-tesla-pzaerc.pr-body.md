@@ -37,13 +37,17 @@ Not touched because they are held: `engine/runtime/client-parts.ts` (#6758), `we
 * `run-suites.sh --changed origin/main..HEAD` exits 0. The reviewer approves.
 * Tries used: 1 of 3.
 
-Mutation: each fix was reverted to main's file (`engine/runtime/answer-sheet.ts` origin rule, `engine/form-steps.ts`, `engine/runtime/case.ts`, the Repeats words). Its check lines then failed: 12 FAIL, exit 1.
+## Review
+* Round 1 on 8f184e641b: Changes, with 2 Important. **I1:** `checked_against_document` was named Document. **I2:** one-word labels in code-first lists ("1=appoint") showed as digits, and casing was mixed. 3 Nits. All fixed in c9811ed35d with check lines, except Nit 3, which was answered: "Once per case" and "Once for the household" are two separate stored values.
+* Round 2 on c9811ed35d (diff only): Approve, 0 Important. Journey score 9/10. Files: `screens/MINOR-BATCH-F3/review.md` and `journey-test-reviewer-2026-12-13.md`.
+
+Mutation: the browser check's lines fail on main by construction: on main, QA-404's condition is proposed again, and QA-516's line has no `data-validated-refused` / `data-validated-barcodes`. For the pure check, each fix was reverted to main's file (`engine/runtime/answer-sheet.ts` origin rule, `engine/form-steps.ts`, `engine/runtime/case.ts`, the Repeats words). Its check lines then failed: 12 FAIL, exit 1.
 
 ## Checks and results
-* `tsx tests/check_forms_minor_batch_f3.ts`: 17/17, exit 0.
-* `tsx tests/check_forms_minor_batch_f3_browser.ts 4452 xr_studio_forms_f3`: RESULT_PENDING
-* `run-suites.sh --changed origin/main..HEAD`: RESULT_PENDING
-* `node product/tools/graph.mjs --check`: RESULT_PENDING. `count-any.mjs --against origin/main`: RESULT_PENDING
+* `tsx tests/check_forms_minor_batch_f3.ts`: 19/19, exit 0 (two lines added in review round 1: I1, I2).
+* `tsx tests/check_forms_minor_batch_f3_browser.ts 4452 xr_studio_forms_f3`: 9/9, exit 0 (on c9811ed's code; isolated copy started and stopped in the same command).
+* `run-suites.sh --changed origin/main..HEAD` chose 921 suites (the shared engine files reach every suite). As `/next` §4 says, I stopped it and ran only the suites of the touched files: `run-suites.sh --only` with 25 suites (answer sheet, form steps, draft questions and documents, options, BK-19 read-back, plus this batch's two). All PASS, exit 0. The PR's GitHub check runs the rest.
+* `node product/tools/graph.mjs --check`: exit 0. `count-any.mjs --against origin/main`: 413 = 413. Web typecheck (`tsc -p web`): clean.
 
 ## On the demo
 * :4400 › a Visitor visa case › IMM 5257 on Paper › "Read back the validated copy" with the copy as made: the refusal stays on the line.

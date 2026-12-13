@@ -1,5 +1,5 @@
 {
- "at": "2026-10-30T05:03:21.242Z",
+ "at": "2026-12-13T19:32:23.586Z",
  "port": 16452,
  "database": "xr_studio_forms_forms_s2b",
  "paid_calls": 0,
@@ -339,7 +339,7 @@
    "detail": {
     "pf": {
      "form_kind": "dynamic",
-     "requested": 64,
+     "requested": 59,
      "written": 0,
      "read_back_equal": 0,
      "mismatches": [],

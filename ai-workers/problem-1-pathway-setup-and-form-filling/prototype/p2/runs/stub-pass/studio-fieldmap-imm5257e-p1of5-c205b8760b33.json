@@ -1,6 +1,6 @@
 {
  "job_id": "studio-fieldmap-imm5257e-p1of5-c205b8760b33",
- "path_code_sha256": "c2a1cbdb741774e0d51b9abf52835ad14c1ae6aca8855b3881b5209e78e1c343",
+ "path_code_sha256": "7e071235adf3ddc87f1bcc33712ac4795b7db7ff20bf88f8b27cb8d3311e250e",
  "screening_sources": [
   {
    "file": "prototype/expected/slice-1-field-map.json",
@@ -19,8 +19,8 @@
    "sha256": "6a3f80b9e8a8e980ed7af2f8038c042c4631bc51fcea5f3a9779921e2051de22"
   }
  ],
- "digest_sha256": "a11eeab8ab7e37f383c7117db25ef219feaf946573a318cfd70a098a9492b952",
- "run_id": "studio-fieldmap-imm5257e-p1of5-c205b8760b33-stub-20261030t050229962z-22ccaf",
- "at": "2026-10-30T05:02:30.445Z",
+ "digest_sha256": "dae184c2c5c25982d599017e29716bef3112277957a728ae981d7f146b6d038d",
+ "run_id": "studio-fieldmap-imm5257e-p1of5-c205b8760b33-stub-20261213t193117702z-9aa7b9",
+ "at": "2026-12-13T19:31:18.051Z",
  "stub_calls": 1
 }

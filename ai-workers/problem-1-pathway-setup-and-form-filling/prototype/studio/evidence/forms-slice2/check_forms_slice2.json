@@ -1,5 +1,5 @@
 {
- "at": "2026-10-30T05:02:50.343Z",
+ "at": "2026-12-13T19:31:58.515Z",
  "port": 16451,
  "database": "xr_studio_forms_forms_s2",
  "paid_calls": 0,
@@ -215,8 +215,8 @@
    "detail": {
     "cancel": 201,
     "status": "CANCELLED",
-    "notStarted": 4,
-    "message": "Cancelled: 1 of 5 parts ran before the cancel; the rest were not sent. Nothing was applied. Cost US$0.00."
+    "notStarted": 5,
+    "message": "Cancelled: 0 of 5 parts ran before the cancel; the rest were not sent. Nothing was applied. Cost US$0.00."
    }
   },
   {
@@ -236,7 +236,7 @@
    "detail": {
     "reused": 228,
     "to_ai": 14,
-    "worst": 0.57,
+    "worst": 0.58,
     "open": 14
    }
   },
@@ -281,7 +281,7 @@
    "detail": {
     "postal": "M5V 0A1",
     "steps": [
-     "this telephone number: after the form's first Validate, tick \"Canada/US\" again. "
+     "Question 3, the telephone number: after the form's first Validate, tick \"Canada/"
     ]
    }
   }
