@@ -57,3 +57,11 @@ How it ran: headless Chrome through scripts, not a person's unaided walk. D17 an
 * Widths of 400 px.
 * An intended user's unaided walk.
 * Journeys 5 and 6 in a browser: the demo data for IMM 5476 choices and for a checked-against-document answer were not set up on the copy. Both were proven at engine level with the code's own inputs.
+
+## Round 2 re-score (c9811ed, diff only)
+Only the rows that I1, I2 and Nit 2 held down are re-scored. Both fixes are proven at engine level by new check lines that fail first (`check_forms_minor_batch_f3.ts`, 19/19). Journeys 5 and 6 are still not walked in a browser, for the same reason as above.
+* **Plain words:** ½ → 1. Code-first choices now read in the form's words with one casing, and the refusal is said once.
+* **Correct data:** ½ → 1. Only a value read from a document names Document.
+* **Trust and sources:** ½ → 1. Same cause as Correct data.
+
+**9 / 10, no 0: passes (8+).** Still open, none of them in this diff: an axe run, 400 px width, and timings against STANDARDS §9.

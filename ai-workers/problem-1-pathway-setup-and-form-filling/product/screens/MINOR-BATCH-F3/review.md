@@ -61,3 +61,27 @@ Rules: root `REVIEW.md` (wins on severity, rounds, stopping). The PR is not risk
 * PR body: three results still read `RESULT_PENDING` (browser check, `run-suites --changed`, graph and count-any). My browser run on :4455 gave 9/9.
 
 **Verdict: Changes 8f184e641bd338d45556fbbef8c099eaccec3748** (REVIEW.md §4: open Important findings with clear fixes; under the screen-review wording this is a Block until they are fixed, so no `review: approved` label). Fix I1 and I2, each with a check line that fails first, then ask for round 2 (diff only).
+
+---
+
+# Round 2 (diff only, P-277: `git diff 8f184e641b..c9811ed35d`)
+
+**Summary: 0 Important, 0 Nit, 0 Pre-existing.** Both round-1 Important findings are fixed at the root. Nothing outside this diff is raised (P-293).
+
+## Round-1 findings
+* **I1 (source shown as Document), fixed, root cause.** `engine/runtime/answer-sheet.ts:82` names Document only when the channel is exactly `document_read`. Across `api/src` and `engine`, the only answer channels written that contain "document" are `document_read` and `checked_against_document` (`case-documents.ts`). The second now keeps its first channel. New check line `check_forms_minor_batch_f3.ts:36`: a client's date of birth checked against a document names Client. With round 1's regex it would read Document, so the line fails first.
+* **I2 (code-first choice labels), fixed, root cause.** `engine/runtime/case.ts:198`: a code-first pair is marked `words: true`. `said()` (`:202`) skips `CODE_LIKE` for those pairs only, so label=code lists still drop stored codes (the QA-442 "no stored code" line still passes). Both return paths now go through `sentence(words(…))` (`:208`, `:211`), so the mixed casing is gone too. New check line `:79`: `1=appoint, 2=update contact information, 3=cancel` gives Appoint / Update contact information / Cancel with keys 1/2/3 unchanged. With round 1's `said()`, "appoint" and "cancel" fell back to `1` and `3`, so the line fails first.
+
+## Nits
+* **Nit 1, fixed:** the orphaned comment is removed (`field-scope.tsx`).
+* **Nit 2, fixed:** `forms.tsx:131` shows the server's words alone.
+* **Nit 3, not changed, accepted.** The builder's reason holds: these are two separate stored repeats values the author may choose, and the row asked only that the per-person choice not say "for each person". It is a Nit and does not block.
+
+## Checks run
+* `tests/check_forms_minor_batch_f3.ts`: **19/19** at c9811ed (re-run by the reviewer).
+* No browser re-run. The only UI changes in this diff are a removed comment and a removed prefix. The round-1 browser run gave 9/9 on :4455.
+
+## Journey score
+**9 / 10** (round 1: 7.5). Re-scored in `journey-test-reviewer-2026-12-13.md` under "Round 2 re-score". Plain words, Correct data, and Trust and sources each move from ½ to 1, because I1, I2 and Nit 2 are fixed. Not re-tested: axe, 400 px width, timings (none are in this diff).
+
+**Verdict: Approve c9811ed35d627d9eb8399f299d94138fc624a27e.** No open Important finding (REVIEW.md §4). This PR is not a risky path (no money, permissions, schema, migration or CI rules), so LR-133 adds nothing. Any push after this approval is reviewed as a diff-only round (P-293).
