@@ -7,6 +7,7 @@
 import * as React from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { ArrowLeft, ArrowRight, X } from "lucide-react";
+import { RouteBoundary } from "@/components/ui/route-boundary";   // ADOPT-03
 import { getActor, onActorChange, setActor, useActorId, useToast } from "@/lib/api";
 import { CASE_OFFICER, GROUP_WORDS, homeOf, isFirmStaff, isStudioPerson, PEOPLE, personOf, STUDIO_AUTHOR, type Group } from "@/lib/simulated-people";
 import { cn } from "@/lib/utils";
@@ -138,7 +139,8 @@ export function Frame({ area, title, logo, subtitle, home, badge, controls, band
         <main className="min-w-0 flex-1 px-4 py-5 md:px-6">
           <WhereCtx.Provider value={setOwn}>
             <WhereLine area={area} where={where} staff={staff} />
-            {children}
+            {/* ADOPT-03: a page that fails shows its error here, inside the frame; the menus stay usable. */}
+            <RouteBoundary home={home ? { to: home, label: staff || workspace ? "Go to your home" : "Go to the home page" } : null}>{children}</RouteBoundary>
           </WhereCtx.Provider>
         </main>
       </div>

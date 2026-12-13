@@ -27,6 +27,7 @@ import { PlatformBanner } from "./platform-banner";   // PF-114 part 2
 import { TasksCount } from "./tasks/badge";   // PF-29f p4: the Tasks entry's count (BR-12)
 import { firmWords, logoPath, personWords } from "./header-identity";   // IR-3: names, never the key or an email prefix
 import { useHeaderFirm } from "./header-firm";   // IR-3: the firm's name and logo read
+import { RouteBoundary } from "@/components/ui/route-boundary";   // ADOPT-03: the page fails below the small menu, which stays
 
 /** FO-4's sign-in card (moved here from sales-frame.tsx). PF-4bs part 3a: email and password, then the authenticator code
  *  (PasswordSignIn, part 2a's doors); below it, PF-4's local stand-in (firm key and email), refused by any server not on
@@ -148,7 +149,7 @@ export function PlatformFrame({ crumbs = [], back = null, area, children }: { cr
         : because === "SIGNED_IN_ELSEWHERE" ? <SignedInElsewhere /> : <SignInCard focus={had.current} again={because === "SIGN_IN_AGAIN"} />)
         : me.isError && !who ? <SignInCard failed={refused} />
           : !who || !pending.checked ? <p role="status" className="text-sm text-text-muted" data-loading>Checking who is signed in…</p>
-            : <><div hidden={!!pending.terms}><MeCtx.Provider value={who}>{area ? null : <AccountMenu me={who} small />}{children}</MeCtx.Provider></div>
+            : <><div hidden={!!pending.terms}><MeCtx.Provider value={who}>{area ? null : <AccountMenu me={who} small />}<RouteBoundary home={{ to: "/home", label: "Go to your home" }}>{children}</RouteBoundary></MeCtx.Provider></div>
               {pending.terms ? <TermsPage token={token} terms={pending.terms} signOut={() => void signOut()} leaving={leaving} /> : null}</>}
     </Frame>
   );
