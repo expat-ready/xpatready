@@ -28,3 +28,29 @@ Not applicable. This is a runtime row with no screen change, and the PR body say
 Rule 12: every file in the diff belongs to the row (the helper, the two callers, the L11 test and the PR body). The diff contains no personal names, secrets or new technology.
 
 Reviewer: Approve 271a47a420da05abe3e5a5723b12e580d647f8bf
+
+---
+
+# Round 2 (diff only, P-277: `git diff 271a47a420..8b2952d57b`)
+
+Reviewed commit: `8b2952d57b760a630d67e8d32ba42392f42d0104`. Read only the four files in that diff: the L11 test, the PR body, this file and the breaker's report (the last two are records).
+
+**0 Important, 0 Nit, 0 Pre-existing**
+
+## Round-1 findings
+* **N1 (Nit, untested new branch) and breaker m2 (only one refusal tested, 403 accepted): fixed.** `check_ag1_leaver_handover.ts:349` now pins 401 for the deactivated case (403 is no longer accepted). `:353-364` adds `midwayCase`: a module whose `prepare` makes the change in the middle of the request. In the **demoted** case it ends the Admin grant and grants CASE_OFFICER, and the test expects 409 `ROLES_CHANGED`. In the **signed-out** case it adds a `sign-out-everywhere` revocation, and the test expects 401 `SESSION_REVOKED`. Each case also asserts that the lead still belongs to the leaver and that nothing was applied. `err` captures any error from the mid-request change and the test requires it to be null. `prepareWork` swallows errors from `prepare`, so without this check a failed set-up would pass silently. This fixes the root cause of the gap: the test now covers every refusal of `lockFirmAsActor` on this path, not just one.
+* **Breaker m1 (the calendar read runs before the re-check):** the PR body keeps it with a one-line reason: the order predates this PR, it is deliberate so that no outside call is made under the firm lock, and the read is discarded. I accept that reason. It was a Minor, not an Important.
+* **Round-1 Questions (other takers of the firm lock):** the PR body sends them to the tech lead as a possible row. That is consistent with round 1.
+
+## Evidence
+* Head `8b2952d57b`: `AG1-LEAVER hand-over: 99 PASS, 0 FAIL`. All three L11 fail cases and the L11 pass case pass.
+* Mutation, run in a throwaway `git worktree` at 8b2952d57b that was removed afterwards (the main checkout was not touched): I deleted `await lockFirmAsActor(tx, s);` from `work-handover.ts:160`. Result: `96 PASS, 3 FAIL`. The deactivated, demoted and signed-out cases each fail with `status 200, applied 1`, and the two new cases show `err "null"`, so their mid-request change did happen. Each new case fails on its own status check, whatever the earlier case left behind. This matches the PR body's mutation and checks lines.
+* PR body (`product/qa/reviews/claude-dreamy-cannon-0ypmm2.pr-body.md`): the Done-when line, the mutation line and the checks line are updated to 99 / 96+3, and there is one answer for each round-1 finding (N1/m2, m1, Questions). It ends with the attribution lines.
+
+## House rules (REVIEW.md §9)
+Nothing new: the change is test-only plus records, with no names, secrets or new technology.
+
+## Journey test (reviewer role)
+Not applicable. This is a runtime row with no screen change. No journey score is given.
+
+Reviewer: Approve 8b2952d57b760a630d67e8d32ba42392f42d0104
