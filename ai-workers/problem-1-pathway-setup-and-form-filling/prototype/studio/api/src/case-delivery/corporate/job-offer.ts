@@ -12,6 +12,7 @@
 //   * The check that the offer matches the job (wage, hours, location) is CS-98c's (AG-17-32), not repeated here.
 //   * Audit lines carry ids and codes only, never the printed values (DW7). The two buttons ride AG17-12's action bar.
 // Every value printed by the seeded starter is Sample; legal points of an offer letter: Unconfirmed: no counsel.
+import { localDate, readFirmCalendar } from "../../platform/calendar/working-days.ts";
 import { Body, Controller, Get, HttpCode, Inject, Injectable, Param, Post, Req } from "@nestjs/common";
 import type { Prisma, PrismaClient } from "@prisma/client";
 import { randomBytes, randomUUID } from "node:crypto";
@@ -51,7 +52,7 @@ export const wageWords = (minor: number, currency: string) =>
   `${currency} ${Math.trunc(minor / 100).toLocaleString("en-CA")}.${String(Math.abs(minor) % 100).padStart(2, "0")}`;
 /** A Decimal's plain digits, without trailing zeros: 40.00 → "40", 37.50 → "37.5". */
 const plainNumber = (d: { toString(): string }) => { const t = d.toString(); return t.includes(".") ? t.replace(/0+$/, "").replace(/\.$/, "") : t; };
-const day = (d: Date) => d.toISOString().slice(0, 10);
+const day = (d: Date) => d.toISOString().slice(0, 10);   // utc-day: prints a @db.Date column (corp_job.expected_start), which arrives as UTC midnight; its ISO date is the stored day
 const attempt = () => randomBytes(6).toString("hex");
 
 type CaseHead = { id: string; workspaceId: string; caseNumber: string; firmId: string; clientId: string };
@@ -96,7 +97,7 @@ export class JobOffers {
     if (job) {
       // Ruling 1 on #6760: the occupation's label from the release's reference list (the newest row in force); its code
       // when the list has no label for it (the stored value, never a guess).
-      const today = new Date(`${day(new Date())}T00:00:00Z`);
+      const today = new Date(`${localDate((await readFirmCalendar(this.db, c.firmId)).zone, new Date())}T00:00:00Z`);   // the firm's own day (as client-money/invoices/money.ts)
       const row = await this.db.corpRuleReferenceList.findFirst({ where: { list: "OCCUPATION", code: job.occupationRef, effectiveFrom: { lte: today }, OR: [{ effectiveTo: null }, { effectiveTo: { gt: today } }] },
         orderBy: [{ effectiveFrom: "desc" }, { id: "asc" }], select: { label: true } });
       occupation = row?.label ?? job.occupationRef;
