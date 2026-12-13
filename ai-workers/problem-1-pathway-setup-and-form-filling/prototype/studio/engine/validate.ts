@@ -18,6 +18,7 @@ import { factSourceProblems, factWords, who } from "./sources.ts";
 import { oathMappedProblems } from "./form-steps.ts";
 import { eligibilityChanges, gateProblems } from "./eligibility-gates.ts";
 import { PRINCIPAL_CHILDREN_WHEN, sourceKey } from "../contracts/resolver.ts"; // SH3 R8
+import { ACCOUNT_WORDS } from "../contracts/forms.ts"; // CS-98r-2
 import { NO_FIELD_MAP } from "./setup-checklist.ts";
 import { formsWithoutFieldMap } from "./programs.ts"; // QA-180: one rule for release and Open a case
 import { FAMILY_INFORMATION } from "./form-completeness.ts";
@@ -476,6 +477,10 @@ export function diff(prev: Snapshot | null, next: Snapshot): Change[] {
   out.push(...sourceChanges(prev, next)); // G1 BR-9: a source added, changed or removed, for the expert
   // Completeness guard: any other part of the released content that differs is listed rather than silently passed.
   const covered = new Set(["canonical_fields", "sections", "placements", "forms", "document_requirements", "rules", "checks", "field_maps", "combination", "document_types", "derived_fields", "fact_sources", "eligibility", "sources", "mode", "row_versions", "section_titles", "held_conditions", "country_lists", "client_words_from_release"]); // PL-16c: country_lists named above; the mark is bookkeeping, never a change (review I1) // QA-237: held conditions show as their placement, never a change of their own
+  // CS-98r-2 (breaker r1 Major 1): an online-only line added asks for no field map, so the immigration expert signs it, and
+  // the change says so in words with the page's own words (its source_quote).
+  const onlineOnly = new Map(((next.forms as { form_number: string; online_only_filing?: boolean; online_only_account?: string | null; source_quote?: string | null }[]) ?? []).filter((f) => f.online_only_filing).map((f) => [f.form_number, f]));
+  for (const c of out) if (c.kind === "Form" && c.change === "added" && onlineOnly.has(c.key)) { c.needs_sme = true; c.label = `${c.label} (online-only: no PDF published, so no field map; filed Online in ${ACCOUNT_WORDS[onlineOnly.get(c.key)!.online_only_account as keyof typeof ACCOUNT_WORDS] ?? "a system the library does not name"}. ${onlineOnly.get(c.key)!.source_quote ?? "No source words"})`.slice(0, 600); }
   for (const k of new Set([...Object.keys(prev ?? {}), ...Object.keys(next)])) if (prev && !covered.has(k) && canonical((prev as any)[k] ?? null) !== canonical((next as any)[k] ?? null)) out.push({ kind: "Configuration", key: k, change: "changed", needs_sme: true, label: `${k} changed` });
   return out;
 }
