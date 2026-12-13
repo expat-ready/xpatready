@@ -63,3 +63,34 @@ Risky PR (REVIEW.md §5): a migration, and a change to the card-payment hook. Ev
 * The rollback branch that lifts FORCE for a runner that is not superuser has not been run on such a runner (RDS shape). Whether a migration-rollback suite should cover it is for the Lead.
 
 Reviewer: Changes 8678dd32bdd979cedd92f1995e1f06485330e6f1
+
+# Review round 2: diff only, `8678dd32bd..f1d520ebed` (code fix ea08143f3; the later commits change only records)
+
+**0 Important, 0 Nit, 0 Pre-existing**
+
+## What I ran
+* The row's test at `f1d520ebed83b6322bdac3a7b270b593600ee602` on an isolated copy (port 4436, `xr_studio_rev1`, started and stopped in the same command): **26/26 passed**.
+
+## Each round-1 finding
+* **I1 (background refetches written as client acts): fixed at the root cause.** `writeClientAct` (`client-acts.ts`, `READ_KINDS` and `READ_WINDOW_MS`) now writes a VIEW or VIEW_DOCUMENT only when no line with the same actor, case, action and door exists in the last 10 minutes. The check runs inside the act's own transaction, after `pg_advisory_xact_lock(hashtext(key))`. The checks I made:
+  * **The lock under xr_app.** An advisory lock needs no privilege, so it works under xr_app. A hash collision only makes two unrelated reads wait for each other.
+  * **Two reads at once.** The transaction runs under READ COMMITTED, so the second reader, once it has the lock, sees the first reader's committed line. Two reads at once therefore give one line.
+  * **The read under the firm wall.** The `audit_event` read runs under `withFirm(act firm)` and names `firmId`, so the wall admits it. It uses the `(firm_id, at)` index.
+  * **The event follows the line.** The event and the line are written in the same transaction, so the event is deduplicated with the line.
+  * **Fail tests:** A1 (three re-reads of the case: no event, no line), A3 (Still needed refetched after a save: no event, no line) and A6 (five polls of the link's documents list: no line). All three pass.
+
+  Using Still needed as the family link's documents list is now question 2 for the tech lead. That is the right place for it, and it does not block this PR.
+* **I2 (finished uploads counted in a process-wide map): fixed at the root cause.** `countingFinishedUploads` runs `rail.handle` inside an `AsyncLocalStorage` store the route owns, and `noteFinishedUpload()` increments only that store.
+  * **The count reaches the route.** `onComplete` runs in the request's own async chain: through the rail's own `#ctx.run`, then `tus.handle`, then `finish`, then Prisma's interactive transaction callback. A6's single upload (1 line) proves the count gets back to the route.
+  * **A refused request cannot take another's count.** It now counts only its own store.
+  * **The rail throws.** The `await` throws and nothing is logged; no count is left behind.
+  * **A second request waiting on the same finish.** It runs no `onComplete` (`#finishing`), so it counts 0, which is correct.
+  * **The new test.** Two uploads at once on one link, one stored and one refused, give exactly 1 line (it passes). Timing makes the old race hard to hit in a test, but the fix is structural: no state is shared between requests.
+* **N1: fixed.** Each door passes its own source. The event is renamed `client_act_not_logged`, because the logger rejects dotted names. The breaker's m2 is fixed in the same change.
+* **N2: fixed.** The setup line prints `A.detail.slice(0, 2)`, the two statuses only. In the run it printed `[200,200]`.
+
+## New in the diff (checked, no finding)
+* The case-number lookup for a door that named none (the card hook, breaker n1) reads `case` inside the act's firm. A5 passes, and the line reads "case C-…".
+* `logClientAct`'s new `source` argument is only used for the warning. The write still takes its source from the act.
+
+Reviewer: Approve f1d520ebed83b6322bdac3a7b270b593600ee602
