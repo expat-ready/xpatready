@@ -125,23 +125,31 @@ try {
   await page.goto(`${BASE}/cases/${caseId}`);
   await page.locator("[data-case-release]").first().waitFor({ state: "attached", timeout: 30_000 });
   // Review N-1: the release sits in the case's Details; opened, the mark is seen beside it.
+  // The page settles first (a late refetch can redraw Details): then open it once, and wait for the mark to show.
+  await page.waitForLoadState("networkidle");
   if ((await page.locator("[data-case-details]").first().getAttribute("data-case-details")) !== "open") await page.locator("[data-case-details] summary").first().click();
+  await page.locator("[data-case-details]").first().and(page.locator('[data-case-details="open"]')).waitFor({ timeout: 15_000 });
   const mark = page.locator("[data-case-demo-release]").first();
-  ok("QA-158 the case page marks its Demo release beside the release, visible in Details", await mark.isVisible().catch(() => false) && /Demo release/.test(await mark.innerText()), await page.locator("[data-case-release]").first().innerText());
+  const seen = await mark.waitFor({ state: "visible", timeout: 15_000 }).then(() => true, () => false);
+  ok("QA-158 the case page marks its Demo release beside the release, visible in Details", seen && /Demo release/.test(await mark.innerText()), await page.locator("[data-case-release]").first().innerText());
 
   // QA-123: a Questionnaires details drawer gives focus back to its opener on Escape and on Cancel.
   await as(page, AUTHOR, `/c/${idOf("vv.single")}/questionnaires`);
   const detail = page.getByRole("button", { name: /^Details of: / }).first();
   await detail.waitFor({ timeout: 30_000 });
   const name = await detail.getAttribute("aria-label");
+  await page.waitForLoadState("networkidle");
   await detail.focus(); await page.keyboard.press("Enter");
   await page.getByRole("dialog").waitFor({ timeout: 15_000 });
   await page.keyboard.press("Escape");
   await page.getByRole("dialog").waitFor({ state: "detached", timeout: 15_000 });
   const afterEsc = await focused(page);
   ok("QA-123 Escape closes the details drawer and focus is back on the button that opened it", afterEsc === name, { afterEsc, name });
+  // A refetch after the first close can redraw the drawer while it opens: let the page settle before the second opening.
+  await page.waitForLoadState("networkidle");
   await detail.focus(); await page.keyboard.press("Enter");
   await page.getByRole("dialog").waitFor({ timeout: 15_000 });
+  await page.waitForLoadState("networkidle");
   const cancel = page.getByRole("dialog").getByRole("button", { name: /^(Cancel|Close)$/ }).last();
   await cancel.click();
   await page.getByRole("dialog").waitFor({ state: "detached", timeout: 15_000 });
