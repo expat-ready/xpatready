@@ -56,9 +56,11 @@ export function formCan(f: { pending: string | null; approved: boolean; wasRelea
   const { pending: p, approved, wasReleased, retiredOnlyOn, blocking } = f;
   const stillUsed = blocking.filter((u) => !u.retireOk);
   const usedWords = `Still used: ${stillUsed.slice(0, 3).map((u) => u.label).join("; ")}${stillUsed.length > 3 ? ` and ${stillUsed.length - 3} more` : ""}`;
-  const kept = approved ? "its approved official file is kept, never deleted" : retiredOnlyOn ? `a retired line on ${retiredOnlyOn} still points to it` : null;
+  // FORM-RETIRE-RELEASED (as QA-109): a released form still used by a draft is neither deleted nor retired yet, so Delete
+  // names what uses it and says to remove it there first, never "it is retired" while Retire is refused.
+  const kept = approved ? "its approved official file is kept, never deleted" : retiredOnlyOn ? `a retired line on ${retiredOnlyOn} still points to it` : wasReleased ? "it was released, so it is retired, never deleted (released versions and cases point to its exact edition)" : null;
   return {
-    delete: p ?? (!wasReleased && kept && stillUsed.length ? `${usedWords}. Remove it there first, then retire it: ${kept}.` : approved ? "Its approved official file is kept, never deleted: retire it instead." : wasReleased ? "It was released, so it is retired, never deleted (released versions and cases point to its exact edition)." : retiredOnlyOn ? `A retired line on ${retiredOnlyOn} still points to it: retire it instead.` : blocking.length ? `Still used: ${blocking.slice(0, 3).map((u) => u.label).join("; ")}. Remove it there first.` : f.retiredAt ? "It is retired." : null),
+    delete: p ?? (kept && stillUsed.length ? `${usedWords}. Remove it there first, then retire it: ${kept}.` : approved ? "Its approved official file is kept, never deleted: retire it instead." : wasReleased ? "It was released, so it is retired, never deleted (released versions and cases point to its exact edition)." : retiredOnlyOn ? `A retired line on ${retiredOnlyOn} still points to it: retire it instead.` : blocking.length ? `Still used: ${blocking.slice(0, 3).map((u) => u.label).join("; ")}. Remove it there first.` : f.retiredAt ? "It is retired." : null),
     retire: p ?? (f.retiredAt ? "It is already retired." : !wasReleased && !approved && !retiredOnlyOn && !blocking.some((u) => u.retireOk) ? "It was never released and has no approved file: delete it instead." : stillUsed.length ? `${usedWords}.` : null),
     restore: p ?? (!f.retiredAt ? "It is not retired." : null),
   };
