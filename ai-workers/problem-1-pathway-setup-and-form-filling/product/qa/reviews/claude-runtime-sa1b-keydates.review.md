@@ -78,3 +78,19 @@ Branch `claude/runtime-sa1b-keydates`, head `1ed18a4a1e26dd5cfa9e39f28c811b79f22
 **Verdict: Block** (the screen-review skill has only Approve or Block; under root REVIEW.md §4, which wins, this is **Changes**: one open Important with a clear fix, and the approach is sound). The list to fix is I1. N1 and N2 are optional.
 
 Reviewer: Changes 1ed18a4a1e26dd5cfa9e39f28c811b79f220cdfb
+
+## Round 2 (diff only, `git diff 1ed18a4a1e..6964cef25c`, P-277: round 2 reads only the diff)
+**Summary: 0 Important, 0 Nit, 0 Pre-existing.** I raise nothing new. Each earlier finding is checked below.
+
+* **I1 (Important): fixed at the root cause.** The contract gains `reminderDays: "working" | "calendar"` (`contracts/milestones.ts:110`) and one function, `reminderWords` (`contracts/milestones.ts:116-119`). The API sets the unit in its one view builder (`api/src/features/case-milestones.ts:69`, `calendar` only for `STATUS_EXPIRY_KEY`). The panel's local `offsetWords` is gone and it now calls the contract's function with the row's unit (`web/src/runtime/milestones.tsx:147`), so no rule is copied into the web (STANDARDS §7). That view builder is the only place in api/web that builds a `MilestoneView`, so a status-expiry row can no longer reach the panel with the working-day words. The calendar branch compares midnight-UTC dates, so a DST change cannot shift it, and it says "moved to the open day before" when a point left a closed day. The working branch's words are the same as before. K9 pass proves the status-expiry words (calendar unit, no "working", the two moved points). K9 fail proves a biometrics step keeps "7 working days before | 2 working days before | on the day".
+* **N1 (Nit): fixed.** K4 now walks the clock to 2026-12-16T04:30Z, which is 23:30 on 15 Dec in Toronto. The 422 detail shows "today (2026-12-15)", and an expiry of 15 Dec is accepted, so a build that used UTC's date would fail the pass line.
+* **N2 (Nit): fixed.** K10 records a status expiry and sweeps (4 waiting), then calls `onCaseClosed`, which cancels 4 and leaves 0 waiting, all `cancelled`. It calls the close handler directly rather than the full close service I suggested. That still covers the key in the close sweep, which was the gap, so I accept it.
+* **Answers to my round-1 questions:** they are carried to the PR body's Questions 3 and 4 with recommendations, which is the right place (Lead decides). No action in this PR.
+
+**Run here (US$0, local Postgres 127.0.0.1:54329):** `check_sa1b_keydates.ts` **22/22, exit 0**; `check_csdl3_milestones.ts` **43/43, exit 0**; `npm run typecheck`: "no new type errors (15 known, 0 fixed)", exit 0. I did not rerun the browser suite or j_77 in round 2. The builder reports 22/22 and 76/76 on `rt_kd2` :4782. The web change is one call swapped for another with the same output for working-day steps.
+
+**Journey score:** none in round 2. The diff is the words in one panel line plus tests, and no journey changed. Round 1's journey note stands.
+
+**Verdict: Approve** (no open Important).
+
+Reviewer: Approve 6964cef25c3a4513031fbcf6f7245ec107b00d0e
