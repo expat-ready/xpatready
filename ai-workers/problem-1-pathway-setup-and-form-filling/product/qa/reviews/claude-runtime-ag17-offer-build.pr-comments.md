@@ -5,3 +5,9 @@ Reviewer: Changes 938fcd10a825524803cb16109e0bc463f0ed2087
 (Round 1. Every finding is fixed in 54096ce99e; round 2's verdict on the new head will be added below when the reviewer answers.)
 
 Also for the Lead (refused to lanes by P-911): the PR's title should be the body's first line, "migration: runtime: AG17-OFFER — the LMIA file's job offer from a firm template, sent for signature (GJ7)"; Ready and the labels once round 2 approves and the migration is read (P-600, P-601).
+
+Round 2 (reviewer's own line; under REVIEW.md §6 an Important open after round 2 reads as a Block, the tech lead decides):
+
+Reviewer: Changes ce93a6197916eb0f902d0285898ff481bfbdb548
+
+All three Importants (I4-I6), N3 and the breaker's round-2 breaks are fixed in 349d10439b8ef76b26848d2605a18b3a2e4bcd9b, with the re-stamp to 20261213150000.
