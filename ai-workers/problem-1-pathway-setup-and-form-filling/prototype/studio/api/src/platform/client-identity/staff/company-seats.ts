@@ -107,21 +107,21 @@ export class CompanySeats {
 
   /** POST seats/:seatId/suspend { reason } (agent/portal:manage): the seat is paused; sessions kept (BR-7: SEAT_SUSPENDED). */
   suspend(ctx: StaffContext, companyId: string, seatId: string, input: unknown) {
-    idOk(companyId); idOk(seatId);
+    idOk(companyId); idOk(seatId, "seat");
     const { reason } = parseInput(WithReason, input);
     return this.moveSeat(ctx, companyId, seatId, ["ACTIVE"], "SUSPENDED", "platform.client.seat_suspended", "a company portal seat was paused", reason);
   }
 
   /** POST seats/:seatId/unsuspend (agent/portal:manage): back to ACTIVE; an additional seat only with the extra on. */
   unsuspend(ctx: StaffContext, companyId: string, seatId: string, input: unknown) {
-    idOk(companyId); idOk(seatId);
+    idOk(companyId); idOk(seatId, "seat");
     const { reason } = parseInput(MaybeReason, input ?? {});
     return this.moveSeat(ctx, companyId, seatId, ["SUSPENDED"], "ACTIVE", "platform.client.seat_unsuspended", "a company portal seat was restored", reason);
   }
 
   /** POST seats/:seatId/revoke { reason? } (agent/portal:manage): the seat ends for good (a new grant is a new seat). */
   revokeSeat(ctx: StaffContext, companyId: string, seatId: string, input: unknown) {
-    idOk(companyId); idOk(seatId);
+    idOk(companyId); idOk(seatId, "seat");
     const { reason } = parseInput(MaybeReason, input ?? {});
     return this.moveSeat(ctx, companyId, seatId, ["ACTIVE", "SUSPENDED"], "REVOKED", "platform.client.seat_revoked", "a company portal seat was revoked", reason);
   }
@@ -169,7 +169,7 @@ export class CompanySeats {
   private async seat(ctx: StaffContext, companyId: string, contact: { id: string; personId: string }, kind: Seat["kind"]) {
     const firm = ctx.firmId, by = actorWord(ctx.staffId);
     const hook: SeatHook = {
-      check: async (tx, personId) => { await this.seatCheck(tx, firm, companyId, contact.id, personId, kind); },
+      check: async (tx, personId) => { await this.seatCheck(tx, ctx, companyId, contact.id, personId, kind); },
       make: async (tx, accountId) => { await this.makeSeat(tx, firm, by, companyId, contact.id, accountId, contact.personId, kind, true); },
     };
     const existing = await withFirm(firm, () => this.db.platClientAccount.findFirst({ where: firmScope(firm, { personId: contact.personId }), select: { status: true } }));
@@ -187,14 +187,15 @@ export class CompanySeats {
       await tx.$executeRaw`select pg_advisory_xact_lock(hashtext(${`portal-access:${firm}:${contact.personId}`}))`;
       const [a] = await tx.$queryRaw<{ id: string; status: string }[]>`select id::text, status::text as status from platform_client_account where firm_id = ${firm}::uuid and person_id = ${contact.personId}::uuid for update`;
       if (!a || a.status === "NOT_INVITED" || a.status === "PENDING_ACTIVATION" || a.status === "REVOKED") problem(409, "Not possible now", "This contact's portal access changed meanwhile. Try again.", { code: "PORTAL_STATE", accessState: a?.status ?? "NOT_INVITED" });
-      await this.seatCheck(tx, firm, companyId, contact.id, contact.personId, kind);
+      await this.seatCheck(tx, ctx, companyId, contact.id, contact.personId, kind);
       await this.makeSeat(tx, firm, by, companyId, contact.id, a.id, contact.personId, kind, false);
     }));
     return { sent: false, message: null, ...(await this.view(ctx, companyId)) };
   }
 
   /** Inside the writing transaction (the company's lock held): the company rule, the extra, the contact, no live seat. */
-  private async seatCheck(tx: Tx, firm: string, companyId: string, contactId: string, personId: string, kind: Seat["kind"]) {
+  private async seatCheck(tx: Tx, ctx: StaffContext, companyId: string, contactId: string, personId: string, kind: Seat["kind"]) {
+    const firm = ctx.firmId;
     await lockCompany(tx, firm, companyId);
     await this.company(tx, firm, companyId);
     await this.lmiaClient(tx, firm, companyId);
@@ -208,6 +209,13 @@ export class CompanySeats {
     const mine = await tx.$queryRaw<{ n: number }[]>`select count(*)::int as n from platform_client_seat s join platform_client_account a on a.id = s.account_id and a.firm_id = s.firm_id
       where s.firm_id = ${firm}::uuid and s.fo_company_id = ${companyId}::uuid and a.person_id = ${personId}::uuid and s.status <> 'REVOKED'`;
     if (mine[0]?.n) problem(409, "Already seated", "This contact already has a seat at this company.", { code: "SEAT_EXISTS" });
+    // Fresh review I1: a seat a manager revoked here is given back only with agent/portal:manage (as restoring a paused one,
+    // and as PF-4pw's re-invite): agent/portal:invite alone never undoes a revoke.
+    if (!ctx.keys.includes(MANAGE_KEY)) {
+      const [r] = await tx.$queryRaw<{ n: number }[]>`select count(*)::int as n from platform_client_seat s join platform_client_account a on a.id = s.account_id and a.firm_id = s.firm_id
+        where s.firm_id = ${firm}::uuid and s.fo_company_id = ${companyId}::uuid and a.person_id = ${personId}::uuid and s.status = 'REVOKED'`;
+      if (r?.n) problem(403, "Not allowed", "This contact's seat at this company was revoked. Giving it back needs the permission to manage portal access.", { code: "MISSING_PERMISSION", missing: MANAGE_KEY });
+    }
   }
 
   private async makeSeat(tx: Tx, firm: string, by: string, companyId: string, contactId: string, accountId: string, personId: string, kind: Seat["kind"], invited: boolean) {
@@ -291,7 +299,7 @@ export class CompanySeats {
 /** One writer per company's seats (after any person lock: PF-4pw's lock comes first). */
 const lockCompany = (tx: Tx, firm: string, companyId: string) => tx.$executeRaw`select pg_advisory_xact_lock(hashtext(${`company-seats:${firm}:${companyId.toLowerCase()}`}))`;
 /** A malformed id is the one 404 before any body is read (PF-28's order). */
-const idOk = (id: unknown) => { if (typeof id !== "string" || !UUID.test(id)) notInFirm("company"); };
+const idOk = (id: unknown, what = "company") => { if (typeof id !== "string" || !UUID.test(id)) notInFirm(what); };
 
 type R = { platform?: StaffContext };
 

@@ -36,7 +36,7 @@ Stop after 3 tries on the same failing test, then "Question for the tech lead".
 * an individual principal's invite still passes: **S6 pass** on the person route; `check_pf4p_client_identity.ts` and `check_pf4pw_portal_access.ts` unchanged and green (below).
 
 ## Checks
-* `tsx … tests/check_cp9_2_company_seats.ts`: **53 passed, 0 failed** (exit 0), on the head.
+* `tsx … tests/check_cp9_2_company_seats.ts`: **55 passed, 0 failed** (exit 0), on the head.
 * Pack on a fresh isolated copy (`isolated.sh runtime_cp91 4691 start --ttl 60` … stop in one command): `check_cp9_1_seat_schema.ts 4691 xr_studio_runtime_cp91` 53/0 (Parts A and B) and `check_cp9_2_company_seats.ts` 53/0, exit 0.
 * Type check: the whole-project `tsc --noEmit` is killed for memory in this container (exit 137); `tsc --noEmit` on the changed API files and their imports: exit 0 (it caught three literal-widening errors in `firmScope` filters, fixed after round 2).
 * PF-4p unchanged: `check_pf4p_client_identity.ts` **67 passed, 0 failed**; `check_pf4pw_portal_access.ts` **74 passed, 0 failed** (its DW11 list of the invite service's callers gains `company-seats.ts`, a staff route: review I1).
@@ -60,6 +60,9 @@ Context share: about a third of one session.
 * Round 1's `Reviewer: Changes 313c6712ea…` PR comment: the lane's comment post was refused in this session (quoted here, not routed around, P-892).
 
 * Round 2 (diff since 313c6712ea) on 0a5863ffa6: **Approve**, 0 Important, Nits N4 (a person revoke's line names the seats it ended), N5 (a test clause proving nothing), N6 (403 code `MISSING_PERMISSION` as the guard's). After it, a file-only type check found three TS2322 errors (string literals in `firmScope` filters need `as const`): fixed together with N4-N6 in the next commit, so round 3 is a fresh reviewer's whole-head review (REVIEW.md §6).
+
+* Fresh reviewer, whole head 1cdc576d24 (`review-fresh.md`): **Changes**: I1 a Case Officer (invite only) could give back a seat a manager revoked (re-seat after a seat or company revoke, at once, no email); N1 a malformed seat id said "No such company."; N2 "own case stays" proved by a 200 only. Fixed in the next commit: a person with a REVOKED seat at this company is re-seated only with `agent/portal:manage` (403 `MISSING_PERMISSION`, fail test: a Case Officer after the company revoke; pass: the Owner); "No such seat."; the dual person's `/api/portal/cases` answer holds their own case number. CP9-2 55/0; file type check exit 0. The next review is the Lead's call (round limit, REVIEW.md §6): diff-only on that commit is recommended.
+* Fresh reviewer's notes for the Lead, alongside Questions 1-3: BR-7's sign-in refusal may fit CP9-3 better than CP9-4 (CP9-4's touch list is web-only); BR-10's per-seat "End sessions" can use PF-4pw's per-person `sessions/end` in CP9-5.
 
 ## Questions
 Question for the tech lead 1 (scope "Only these files", AG-15-12): CP9-1 made `platform_client_seat.scope` (ALL_ROSTER, LISTED) but no table holds a LISTED seat's files, so "scope" cannot be built without a migration, which this row rules out. Recommend: a small row CP9-2s (runtime, migration: one table `platform_client_seat_file (seat, case)` with CP9-1's wall and trigger, plus `PUT seats/:seatId/scope`), before CP9-3 reads scope. Built here: every seat is ALL_ROSTER; no scope route.

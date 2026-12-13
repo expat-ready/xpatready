@@ -114,6 +114,7 @@ try {
     insert into combination (id, workspace_id, program_def_id, combination_key, label, participants, created_by) values ('${CMB}', '${W}', '${randomUUID()}', 'cp92', 'Sample LMIA', '[]', 'seed:cp92');
     ${caseOf(FA, "sample-firm", "COMPANY", CO)} ${caseOf(FA, "sample-firm", "COMPANY", NP)} ${caseOf(FA, "sample-firm", "PERSON", PH)} ${caseOf(FA, "sample-firm", "PERSON", PI)} ${caseOf(FB, "sample-solo", "COMPANY", CB)}
     set session_replication_role = origin;`);
+  const hrCase = "C-2026-00003";   // Hr's own case (the third case seeded above)
   // user-T (Case Manager) becomes Read only for this run: agent/portal:list only.
   sql(`update platform_role_grant set ended_at = now(), ended_by = 'seed:cp92', end_reason = 'Sample: read only' where staff_id = (select id from platform_staff where actor_id = 'user-T') and ended_at is null;
     insert into platform_role_grant (id, firm_id, staff_id, role, granted_by) values (gen_random_uuid(), '${FA}', (select id from platform_staff where actor_id = 'user-T'), 'READ_ONLY', 'seed:cp92')`);
@@ -253,7 +254,7 @@ try {
   const [meP, meO, meH] = [await call(base, "GET", "/api/portal/me", { token: tPp }), await call(base, "GET", "/api/portal/me", { token: tOo }), await call(base, "GET", "/api/portal/me", { token: tHh })];
   ok("CP9-2 S4 pass: a seat-only person's live session is refused at once (401 SESSION_ENDED), both of them", meP.status === 401 && meP.body.code === "SESSION_ENDED" && meO.status === 401 && meO.body.code === "SESSION_ENDED", [meP.body, meO.body]);
   ok("CP9-2 S4 fail (Q2): a person who is also an individual client keeps their session and their own case", meH.status === 200
-    && (await call(base, "GET", "/api/portal/cases", { token: tHh })).status === 200 && accountOf(PH) === "ACTIVE", meH.body);
+    && (await call(base, "GET", "/api/portal/cases", { token: tHh })).text.includes(hrCase) && accountOf(PH) === "ACTIVE", meH.body);
   const [rP, rH] = [await seatRule(PP, CO), await seatRule(PH, CO)];
   ok("CP9-2 S4 pass (BR-7): a revoked seat's read → 403 SEAT_REVOKED, for the seat-only and the dual person alike", rP.status === 403 && rP.code === "SEAT_REVOKED" && rH.status === 403 && rH.code === "SEAT_REVOKED"
     && rP.detail === "Your access to Sample Employer CO's files has ended.", [rP, rH]);
@@ -263,8 +264,13 @@ try {
   ok("CP9-2 S4 pass: revoking a company with no live seat ends nothing more (0 seats)", again.status === 200 && Number(sql(`select detail->>'seats' from audit_event where action = 'platform.client.company_access_revoked' and firm_id = '${FA}' order by seq desc limit 1`)) === 0, again.body);
   const revSeatAgain = await co(tOwner, CO, `seats/${otherSeat}/revoke`);
   ok("CP9-2 S4 fail: a revoked seat stays revoked: revoking it again → 409", revSeatAgain.status === 409 && revSeatAgain.body.code === "SEAT_STATE", revSeatAgain.body);
+  const reprimCo = await co(tOfficer, CO, "seats/primary");
+  ok("CP9-2 S5 fail (fresh I1): after the company revoke a Case Officer (invite, no manage) cannot give the primary contact's seat back → 403 MISSING_PERMISSION, nothing seated",
+    reprimCo.status === 403 && reprimCo.body.code === "MISSING_PERMISSION" && !seatsOf(CO).includes("ACTIVE"), reprimCo.body);
+  const badSeat = await co(tOwner, CO, "seats/not-a-uuid/revoke", {});
+  ok("CP9-2 S5 fail (fresh N1): a malformed seat id → 404 \"No such seat.\"", badSeat.status === 404 && badSeat.body.detail === "No such seat.", badSeat.body);
   const reprim = await co(tOwner, CO, "seats/primary");
-  ok("CP9-2 S1 pass (BR-10): once no live PRIMARY seat is left, the primary contact is seated again (a new seat; the account kept, no new email)", reprim.status === 200 && reprim.body.sent === false
+  ok("CP9-2 S1 pass (BR-10, fresh I1): once no live PRIMARY seat is left, a manager (Owner) seats the primary contact again (a new seat; the account kept, no new email)", reprim.status === 200 && reprim.body.sent === false
     && seatsOf(CO).split(",").filter((x) => x === "PRIMARY:ACTIVE").length === 1 && (await seatRule(PP, CO)).ok?.status === "ACTIVE", reprim.body);
 
   // Review N2: revoking one seat: a seat-only person is signed out at once; a person who is also an individual client is not.
@@ -278,7 +284,7 @@ try {
   const hr2 = await co(tOwner, CO, "seats", { contactId: KH }), hrSeat = hr2.body.seats.find((s) => s.personId === PH && s.status === "ACTIVE")?.seatId ?? "";
   const revHr = await co(tOwner, CO, `seats/${hrSeat}/revoke`);
   ok("CP9-2 S4 fail (N2, Q2): revoking the seat of a person who is also an individual client keeps their session and their own case", hr2.status === 200 && revHr.status === 200
-    && (await call(base, "GET", "/api/portal/me", { token: tHh })).status === 200 && (await seatRule(PH, CO)).code === "SEAT_REVOKED", [hr2.body, revHr.body]);
+    && (await call(base, "GET", "/api/portal/me", { token: tHh })).status === 200 && (await call(base, "GET", "/api/portal/cases", { token: tHh })).text.includes(hrCase) && (await seatRule(PH, CO)).code === "SEAT_REVOKED", [hr2.body, revHr.body]);
 
   // Review I2: re-seating a contact whose account staff revoked is PF-4pw's re-invite: agent/portal:manage, never invite alone.
   const revO = await person(tOwner, PO, "revoke", { reason: "Left the company" });
