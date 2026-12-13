@@ -1,6 +1,6 @@
 # Golden-journey scorecard, 13 Dec 2026 (4): GJ re-walk (R1.GJ; previous `golden-journeys-2026-12-13c.md`, GJ11 only)
 
-**qa milestone golden journeys, lane "GJ re-walk"** (from Lead 7's full-power plan of 13 Dec; P-1009: a journey counts only when proven). The goal is to prove GJ2 and GJ9 now, and then GJ12, GJ8, GJ14, GJ3 and GJ13 as each one's fix merges. This file is updated one batch at a time, with one records PR per proven batch.
+**qa milestone golden journeys, lane "GJ re-walk"** (from Lead 7's full-power plan of 13 Dec; P-1009: a journey counts only when proven). The goal is to prove GJ2 and GJ9 now, and then GJ12, GJ8, GJ14, GJ3 and GJ13 as each one's fix merges. This file is updated one batch at a time, with one records PR per proven batch. Batches 1 and 2 share PR #6815: it was not merged when batch 2 was proven, and this lane pushes to one branch only.
 
 The run used a cloud qa copy on main **1624c66b80** (#6660; main had not moved when the records were written, 08:32 UTC). Live AI was off, so the run cost US$0. Nothing in the app was changed. The one test change is qa's own check `tests/qa/check_qa_6409_ij1_after_merge.ts` (d), described under GJ9 below. Every walk and check ran on its own isolated copy, never on :4400, and headless, because a cloud copy has no display. The runners were the same as in 13b: `walk.mjs` for each walk, the pack's own run line for C9.5, `run-suites.sh --only` for the checks, and each qa check's own run line. Logs and recordings stay on the qa copy (`studio/var/walks/gj2-*`, `gj9-*`, `studio/var/suites/`).
 
@@ -26,19 +26,36 @@ The run used a cloud qa copy on main **1624c66b80** (#6660; main had not moved w
 3. **The off-local half:** check_ij3_no_actor_header boots one copy as local, then test, then production, and gave 39/0. Try 1 timed out at `POST /demo/load` while two other walks were using the machine; try 2 ran alone and passed.
 4. **Not walked:** staging, which a cloud lane cannot reach, so the off-local door is proven on isolated test and production boots. The deactivation walk on staging is R15-C4 (QA-1090, #6782 and #6788, open).
 
-## Still to prove in this lane (read 13 Dec 12:2x UTC on main efb0401cb5)
+## Batch 2: GJ12 and GJ8 proven (8/15 → **10/15**: GJ1, GJ2, GJ4, GJ5, GJ6, GJ8, GJ9, GJ11, GJ12, GJ15)
+
+The run was on main **efb0401cb5** (copy head 43f3ea60ef), after #6742 (d9280db6aa) and #6767 (12556dac26) merged. `lane.sh setup` was re-run first, so the copy ran the merged app. The same rules applied: isolated copies, headless, live AI off, US$0. Main later moved to 2ab258d30e; this batch's verdicts were not re-run there.
+
+| # | Journey | Result | Evidence (walk or check · PASS/FAIL · exit) | Fix that closed it |
+|---|---|---|---|---|
+| GJ12 | **Document rejected and asked again** | **pass** | Reject: check_ag9_reject 17/17, **j_67 22/0 twice**. Asked again: check_ag9_request 23/23, check_ag9_request_browser 21/21. Received, and the missing-documents chase: **check_ag11_docchase 32/32**, check_pf20s_automatic_messages_browser 52/52 (the two Case rows, on), check_pf19r_every_sender 23/0. Every one exit 0. | AG11-DOCCHASE (#6742). No qa bug was open for it (the part was missing, P-606). |
+| GJ8 | **Privacy and rights** | **pass** | j_28 48/0. j_34 19/0. **j_85 21/0 twice** (its W1 line now expects 4 types, by #6767, said there). j_105 22/0. j_86 27/0. j_88 26/0. **check_pf21b_human_review 22/0.** **qa's new check_qa_gj8_human_review_screens 10/10, twice** (by screens, below). Every one exit 0. | HUMAN-REVIEW-1 (#6767). **QA-1073 closed.** |
+
+**GJ8's human review, by screens** (`tests/qa/check_qa_gj8_human_review_screens.ts`, new; our console's Platform Owner at 1440 px; copy qa_hr :4474):
+* Log a request › Human review, sent empty: both fields say what is missing ("Choose what is to be reviewed…", "Give a reference to the result…"), and nothing is written.
+* Logged: the request's own page opens ("Human review request from …", Pending, To review: "An assessment's result or score" and the reference). The list reads Human review, Pending.
+* Start work, then Mark completed with no outcome: refused ("kept or changed"), and the request stays In progress.
+* Changed, with What was done: the page shows Outcome Changed, and the row reads COMPLETED, CHANGED.
+* No erasure is started. At 1024 and 1440 px there is no sideways scroll and axe finds 0 serious. There was no page error.
+* The walk ends at R1.86's first step: Breaches › "Record a breach".
+
+Try 1 gave 1/3: the check expected the list after Log the request, but the product opens the request's own page, which is the clearer next step. The check now follows what a person sees.
+
+## Still to prove in this lane (read 13 Dec 12:5x UTC)
 
 | # | Waits on | State |
 |---|---|---|
-| GJ12 | AG11-DOCCHASE, #6742 | **merged** (d9280db6aa): re-walk next (batch 2) |
-| GJ8 | HUMAN-REVIEW-1, #6767 (QA-1073) | **merged** (12556dac26): re-walk next (batch 2) |
-| GJ14 | SA1B-KEYDATES #6741 and RQ-07-P2 #6769 | open (#6769 queued) |
+| GJ14 | SA1B-KEYDATES #6741 and RQ-07-P2 #6769 | open |
 | GJ3 | AG18-CASE, #6661 (QA-1069) | open |
 | GJ13 | IJ-3 (**merged**, batch 1) and AG1-LEAVER #6764 | open |
 
 ## Bugs
 
-* **Closed: QA-1085** (Bug · Minor, GJ2) and **QA-622** (Gap · Major, GJ9 and GJ13). Their rows moved word for word to `history/qa-bugs-closed-2026-12-13-gj-rewalk.md`.
+* **Closed: QA-1085** (Bug · Minor, GJ2) and **QA-622** (Gap · Major, GJ9 and GJ13) in batch 1; **QA-1073** (Gap · Major, GJ8) in batch 2. Their rows moved word for word to `history/qa-bugs-closed-2026-12-13-gj-rewalk.md`.
 * **No new bug.**
 
 ## Questions for the tech lead
