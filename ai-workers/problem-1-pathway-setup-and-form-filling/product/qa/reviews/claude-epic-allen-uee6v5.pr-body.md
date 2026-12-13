@@ -1,0 +1,65 @@
+Title: forms: C11.8, C11.14, C9.1, C4.11, C4.3, C7.7 — MINOR-BATCH-F2: QA-138, QA-202, QA-203, QA-267, QA-268, QA-269 fixed, QA-335 in part; QA-150, QA-173 closed as fixed on main
+
+No migration; no shared contract changed (`contracts/` untouched). `api/src/rounds.ts` (the one AI step runner) gains an extra folder it reads first on an isolated copy only (QA-202).
+
+## What and why
+The tech lead's MINOR-BATCH-F2: the twelve forms Minors in `qa/BUGS.md`. Each was re-checked on main e57e8e959a first.
+
+| Row | On main e57e8e959a | Now |
+|---|---|---|
+| QA-138 Draft with AI offers Live while AI is off | Still held: Live could be chosen; only after choosing it did Start grey out | **Fixed.** The dialog makes the Live plan when it opens (no model call, US$0). With AI off, Live is greyed and says "AI is switched off on this copy", and the dialog starts on Saved. The server still refuses a live draft. |
+| QA-150 full trail on every list | Already fixed (`check_c113_full_trail.ts` 12/0) | **Closed, no code change** (provisional until qa confirms) |
+| QA-173 C3.4 check picks the wrong marital list | Already fixed: the check names the list by its exact title (`check_forms_c34_masters.ts` 29/29) | **Closed, no code change** (provisional until qa confirms) |
+| QA-190 raw key in the field-map buttons, 400 px overflow | Still holds | **Left open.** The buttons are in `web/src/pages/job.tsx`, which open #6883 is changing. Next forms batch, after #6883 merges. |
+| QA-202 planted runs leak into the shared `p2/runs` | Still held, and worse: b4 also moved the committed real runs *out* of `p2/runs` while it ran | **Fixed.** On an isolated copy (`STUDIO_VAR` set by `tools/isolated.sh`), the step runner reads that copy's own `STUDIO_VAR/runs` first. b4, b5 and qa193 plant their runs there. b4 no longer moves anything out of `p2/runs`. The demo and the Mac's main copy set no `STUDIO_VAR`, so they never read a planted run. |
+| QA-203 raw form-field path as a row's name on New edition review | Still held | **Fixed.** `impact-ai.ts boxName` uses the old caption (marked "no printed name in this edition"), otherwise "Unnamed choice on page 1" (or check box, date, signature box, box). |
+| QA-267 approving a condition vs a release in between | Still held: `releaseCondition` released any approved change that had no draft | **Fixed.** An approved condition is released only once the *published* question carries its condition. Until then it stays approved, and the next release that publishes its draft releases it. |
+| QA-268 "Hiding a value a condition reads" was a text match | Still held | **Fixed.** `requiresOwn`: a reader counts as guarded only when it is the question's own condition, or an "all of" that holds it. "any of", "not all of" and the like are errors again. |
+| QA-269 Preview ignores REQUIRE | Still held | **Fixed.** `render.ts`: REQUIRE makes a question required only when its condition holds, as `engine/runtime/case.ts` does. |
+| QA-291 `Pill` drops `data-*` | Still holds in general: person-panel's `data-person-status` never reaches the page; forms.tsx no longer sets `data-validated-elsewhere` | **Left open.** `Pill`'s line is changed by open #6883, and `controls.tsx` by #6885. Next forms batch, after they merge. |
+| QA-321 signing method unset on release 1's IMM 5257 and IMM 5409 lines | Still holds (Sample data) | **Left open: question below** (founder question FQ-2) |
+| QA-335 "To write by hand" repeats a check-box group's question | Still holds | **Fixed for the copy's list.** One line per question that names its boxes (`api/src/form-by-hand-lines.ts`). **Ready to file stays one line per box** (the tech lead's ruling on #1317): question below. |
+
+## Plan (done)
+1. Re-check each row on main; close the fixed ones with proof.
+2. Make each fix small, with a check line that fails on main.
+3. Update each row's status in `qa/BUGS.md`.
+
+## Done when; stop after 3 tries
+* `tests/check_forms_minor_batch_f2.ts` passes (QA-202, 203, 267, 268, 269, 335) and its lines fail on main's code. Proof: run with main's six source files, 16 FAIL lines (exit 1); with this branch, 26/0 (exit 0).
+* `tests/check_forms_qa138_live_off_browser.cjs` passes, and fails on main's `sources.tsx`. Proof: main's dialog stops at the loud wait "Timeout 20000ms" (exit 1); this branch passes 7/0.
+* `check_gcore_b4_field_map_check.ts`, `check_gcore_b5_field_map_bulk.ts` and `check_forms_qa193_batch_mark.ts` still pass with their runs planted in the copy's folder. b4 has a new line: the shared `p2/runs` is untouched.
+* `run-suites.sh --changed origin/main..HEAD` exits 0. The reviewer approves.
+* Tries used: 1 of 3.
+
+Mutation: each fix was reverted on its own file set (main's `impact-ai.ts`, `question-condition.ts`, `held-conditions.ts`, `render.ts`, `rounds.ts`, `fill-case.ts`; main's `sources.tsx`), and its check lines failed (16 FAIL; the QA-138 browser check exit 1).
+
+## Checks and results
+* `bash product/tools/run-suites.sh --only "check_forms_qa138_live_off_browser.cjs check_forms_minor_batch_f2.ts check_gcore_b4_field_map_check.ts check_gcore_b5_field_map_bulk.ts check_forms_qa193_batch_mark.ts check_c91_impact_ai.ts"`: all PASS (7/0, 26/0, b4 33 PASS, b5 PASS, qa193 18/18, c91 29/29).
+* Closures: `check_c113_full_trail.ts` 12/0 and `check_forms_c34_masters.ts` 29/29 on e57e8e959a.
+* `run-suites.sh --changed origin/main..HEAD`: RESULT_PENDING
+* `node product/tools/graph.mjs --check`: exit 0. `count-any.mjs --against origin/main`: 413 = 413.
+
+## Explainer
+What changed: seven small fixes, two new checks, and three checks moved to plant their runs in their own copy. Twelve status cells in `qa/BUGS.md`.
+Why: these are qa's forms Minors (MINOR-BATCH-F2).
+What could break: (1) a release now keeps a condition change "approved" until the question that carries it is published. A change whose question was changed again by someone else before its draft was written stays approved, instead of being released without its condition. (2) A release check now reports some conditions that it used to pass by mistake (`or`/`not` around the question's own condition). None of these are in the six's data (QA-268's row). (3) Preview can now show a REQUIRE question as not required. (4) The step runner reads `STUDIO_VAR/runs` first, but only on an isolated copy.
+
+Files other open PRs change, kept clear: `web/src/components/ui/controls.tsx` (#6883, #6885), `web/src/pages/job.tsx` and `web/src/runtime/forms.tsx` (#6883). Nothing of #6758 (QA-439) or lane F3 (QA-1127) is touched.
+
+Card unchanged: no entry point, invariant or table changes; the new checks are listed in `api/src/MODULE.forms.rows/MINOR-BATCH-F2.md`.
+Duplicate check: searched BACKLOG*.md, history/BACKLOG-done-*.md, open PRs (#6882 MINOR-BATCH-F1, #6885, #6883, #6758) and main's code for each QA id; QA-150 and QA-173 were found already fixed on main (closed with proof); none else.
+Docs read: none (no new library API)
+
+On the demo: :4400 › Immigration programs › Visitor visa › Forms › Draft with AI on IMM 5257. Live is greyed and says AI is switched off on this copy; the dialog starts on Saved (US$0).
+Cost: US$0 (no model call; live AI off).
+Context share: about 45%.
+
+## Questions
+1. **Question for the tech lead (QA-321): how IMM 5257 and IMM 5409 are signed on release 1's lines.** This waits on founder question FQ-2 (typed name or by hand), as `samples/checkpoint-stage-one.json` already says for release 2. **My recommendation:** set IMM 5409 to signed by hand now, citing its canada.ca page (modified 2024-08-23: "This form must be completed and signed with handwritten signatures."). IMM 5257 waits for FQ-2.
+2. **Question for the tech lead (QA-335): Ready to file's "To write by hand" lines.** They stay one line per box, by your ruling on #1317 (a pass for one box never covers another). qa expects one line per question. **My recommendation:** keep one per box there; its words already name each box's printed caption. Close QA-335 once qa confirms the copy's list.
+3. QA-190 and QA-291 wait for #6883 (and #6885) to merge. I recommend they go in the next forms minor batch.
+
+🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+https://claude.ai/code/session_0193mKotT5cwy3ri6uZL3T2h
