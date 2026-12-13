@@ -1,0 +1,132 @@
+--- a/.github/workflows/staging-walk.yml	2026-12-13 06:27:16.836885413 +0000
++++ b/.github/workflows/staging-walk.yml	2026-12-13 06:27:16.838377222 +0000
+@@ -21,6 +21,13 @@
+ # the walk keeps every sign-in and sign-out within 4 minutes of its start (#6448 review finding 2; the walk's header).
+ # One walk at a time (concurrency group staging-walk), so two walks never add and remove passkeys on the same user at once.
+ # Repository variables (none is a secret): AWS_STAGING_DEPLOY_ROLE_ARN, STAGING_URL, STAGING_SELF_SIGNED (deploy.yml's).
++# R15-C4 (R1.5 clause 4, QA-1090; Lead 4 on #6509): after the browser walk, and again only while no deploy run is open,
++# studio/tests/check_r15c4_deactivation_walk.ts signs in the secret's "leaver" (a Case officer of the smoke firm, made by
++# staging-wall-user with kind "leaver") and the smoke user, deactivates the leaver as the smoke user, expects the leaver's
++# kept token to answer 401 on GET /api/platform/me and their case reads to be refused at the next request, then
++# reactivates them and proves a fresh sign-in. Its PASS lines ("PASS  walk: deactivated: …") are what
++# tests/qa/check_qa1090_staging_deactivation.sh reads. A FAIL after the deactivation fails the job (the clause itself);
++# no leaver in the secret yet is a WARN (report only). The leaver's fields are masked like the smoke user's.
+ # Cost: GitHub minutes (public repository: US$0); AWS: one secret read and a few Cognito calls per walk.
+ name: staging-walk
+ on:
+@@ -99,7 +106,7 @@
+           set -euo pipefail
+           npm ci --prefix "$STUDIO" --ignore-scripts --no-audit --no-fund
+           cd "$STUDIO" && ./node_modules/.bin/playwright install chromium
+-      - name: the walk (studio/tests/check_r15_staging_walk.ts; report only), only while no deploy run is open
++      - name: the walk (studio/tests/check_r15_staging_walk.ts; report only) and the deactivation walk (R15-C4), only while no deploy run is open
+         env:
+           WALK_SHOTS: ${{ runner.temp }}/staging-walk
+           GH_TOKEN: ${{ github.token }}
+@@ -130,10 +137,27 @@
+           session=""
+           # every field masked in this job's log before anything else runs (the walk prints none of them)
+           for f in email password totpKey; do v=$(printf '%s' "$s" | jq -r --arg f "$f" '.[$f] // empty | strings'); [ -z "$v" ] || echo "::add-mask::$v"; done
++          for f in email password totpKey; do v=$(printf '%s' "$s" | jq -r --arg f "$f" '(.leaver // {}) | objects | .[$f] // empty | strings'); [ -z "$v" ] || echo "::add-mask::$v"; done
+           set +e
+           cd "$STUDIO"
+           printf '%s' "$s" | ./node_modules/.bin/tsx --tsconfig api/tsconfig.json tests/check_r15_staging_walk.ts "$URL" | tee "$RUNNER_TEMP/walk.txt"
+           rc=${PIPESTATUS[1]}
++          # R15-C4: the deactivation walk, only while no deploy run and no staging-wall-user run is open (checked again: the
++          # browser walk took minutes; a leaver-kind seed run signs in as the smoke user and the leaver, review Nit 1, break M4)
++          open=0
++          for wf in deploy.yml staging-wall-user.yml; do
++            # a failed or odd answer counts as open (round 2 Nit A: the check fails closed, never open)
++            n=$(gh api "repos/$REPO/actions/workflows/$wf/runs?per_page=50" --jq '[.workflow_runs[] | select(.status != "completed")] | length') && [[ "$n" =~ ^[0-9]+$ ]] || n=1
++            open=$((open + n))
++          done
++          if [ "$open" = 0 ]; then
++            printf '%s' "$s" | ./node_modules/.bin/tsx --tsconfig api/tsconfig.json tests/check_r15c4_deactivation_walk.ts "$URL" | tee -a "$RUNNER_TEMP/walk.txt"
++            rc2=${PIPESTATUS[1]}
++          else
++            echo "SKIP  walk: deactivated: $open deploy or staging-wall-user run(s) open, so the deactivation walk did not sign in (R15-C4)" | tee -a "$RUNNER_TEMP/walk.txt"
++            rc2=0
++          fi
++          [ "$rc" != 0 ] || rc=$rc2
+           set -e
+           s=""
+           { echo "### Staging walk (R1.5-PROOF, report only)"; echo '```'; cat "$RUNNER_TEMP/walk.txt"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+--- a/.github/workflows/staging-wall-user.yml	2026-12-13 06:27:16.836916157 +0000
++++ b/.github/workflows/staging-wall-user.yml	2026-12-13 06:27:16.839835165 +0000
+@@ -15,6 +15,13 @@
+ #     run per group, so a waiting job would cancel a waiting deploy).
+ #   * Needs staging to run an image holding --accept-in-task (the merge of this file's PR, deployed to staging).
+ #   * Prints no password, authenticator key, code, token or secret value (generated values are masked first).
++# R15-C4 (R1.5 clause 4, QA-1090; Lead 4 on #6509): kind "leaver" makes, the same way and in the same task family, the
++# staging walk's leaver instead: a Case officer of the smoke user's own firm, invited as the smoke user (who must hold
++# agent/staff:manage; the job signs it in once to read its firm and staff id) through tools/staging-member.ts
++# --accept-in-task, and merged as {"leaver": {...}} into the same secret. staging-walk's deactivation step
++# (tests/check_r15c4_deactivation_walk.ts) deactivates and reactivates it. Kind "wall" (the default) is unchanged.
++# Neither kind runs while a staging-walk run is open either (the leaver kind signs in as the smoke user, which ends the
++# walk's session).
+ # Cost: GitHub minutes (public repository: US$0) and one Fargate task of a few minutes (Sample sizes).
+ name: staging-wall-user
+ on:
+@@ -25,6 +32,12 @@
+         type: boolean
+         required: true
+         default: true
++      kind:
++        description: "wall: check 8's second-firm user (SEC-1); leaver: the staging walk's Case officer of the smoke firm (R15-C4)"
++        type: choice
++        options: [wall, leaver]
++        required: true
++        default: wall
+ permissions: {}
+ concurrency: { group: staging-wall-user, cancel-in-progress: false }
+ env:
+@@ -41,6 +54,7 @@
+       STAGING_URL: ${{ vars.STAGING_URL }}
+       SMOKE_INSECURE: ${{ vars.STAGING_SELF_SIGNED }}
+       WALL_DRY_RUN: ${{ inputs.dry_run && '1' || '0' }}
++      WALL_KIND: ${{ inputs.kind }}
+       GH_TOKEN: ${{ github.token }}
+     steps:
+       - name: main only, staging only
+@@ -49,15 +63,18 @@
+           [ "$GITHUB_REF" = refs/heads/main ] || { echo "::error::staging-wall-user runs from main only (staging's role trusts main)"; exit 1; }
+           [ -n "$STAGING_URL" ] || { echo "::error::the repository variable STAGING_URL is empty"; exit 1; }
+           [ -n "$ROLE_ARN" ] || { echo "::error::the repository variable AWS_STAGING_DEPLOY_ROLE_ARN is empty"; exit 1; }
+-      - name: no staging deploy queued or running (break B8; its smoke check 8 signs in as the wall user too)
++      - name: no staging deploy or staging walk queued or running (break B8; their smoke and walk sign in as these users too)
+         run: |
+           set -euo pipefail
+-          busy=0
+-          for st in queued in_progress waiting pending requested; do
+-            n=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/deploy.yml/runs?status=$st&per_page=1" --jq '.total_count')
+-            busy=$((busy + n))
++          case "$WALL_KIND" in wall|leaver) ;; *) echo "::error::kind must be wall or leaver"; exit 1;; esac
++          for wf in deploy.yml staging-walk.yml; do
++            busy=0
++            for st in queued in_progress waiting pending requested; do
++              n=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/$wf/runs?status=$st&per_page=1" --jq '.total_count')
++              busy=$((busy + n))
++            done
++            [ "$busy" = 0 ] || { echo "::error::a $wf run is queued or running: start staging-wall-user again when it has finished"; exit 1; }
+           done
+-          [ "$busy" = 0 ] || { echo "::error::a deploy run is queued or running: start staging-wall-user again when it has finished"; exit 1; }
+       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+         with:
+           persist-credentials: false
+@@ -71,14 +88,14 @@
+             --query 'Credentials.[AccessKeyId,SecretAccessKey,SessionToken]' --output text)
+           for v in "$key" "$secret" "$session"; do echo "::add-mask::$v"; done
+           { echo "AWS_ACCESS_KEY_ID=$key"; echo "AWS_SECRET_ACCESS_KEY=$secret"; echo "AWS_SESSION_TOKEN=$session"; } >> "$GITHUB_ENV"
+-      - name: the wall user (tools/staging-wall-user.sh; dry run unless dry_run is false)
++      - name: the wall user or the leaver (tools/staging-wall-user.sh, WALL_KIND; dry run unless dry_run is false)
+         run: |
+           set -uo pipefail
+           log="$RUNNER_TEMP/wall-user.log"
+           env -u ACTIONS_ID_TOKEN_REQUEST_TOKEN -u ACTIONS_ID_TOKEN_REQUEST_URL -u GH_TOKEN bash "$STUDIO/tools/staging-wall-user.sh" 2>&1 | tee "$log"
+           code=${PIPESTATUS[0]}
+           # R3-N1 (review round 3 on #6561): a rerun that finds pending terms exits 0; make it visible on the run page
+-          if grep -q '^WARN  wall:' "$log"; then echo "::warning::the wall user has pending terms: deploy-smoke check 8 meets the terms gate until a separate, named run accepts them (the tech lead)"; fi
++          if grep -qE '^WARN  (wall|leaver):' "$log"; then echo "::warning::the $WALL_KIND user has pending terms: deploy-smoke check 8 or the deactivation walk meets the terms gate until a separate, named run accepts them (the tech lead)"; fi
+           case "$code" in
+             0) ;;
+             3) echo "::error::the firm is not on staging: stop and ask the tech lead on #6466 (Lead 6 (e)); nothing was written"; exit 3;;
