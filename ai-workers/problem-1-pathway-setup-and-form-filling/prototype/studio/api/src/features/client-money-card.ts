@@ -64,7 +64,7 @@ function loadedEnvironment(): string | undefined {
 }
 /** The payment events' recorder on the server's rail (made once). */
 let recorder: CardPayments | null = null;
-const paymentsOf = (money: InvoiceMoney) => (recorder ??= new CardPayments({ rail: cardRail().rail, audit: auditEvent, money }));
+const paymentsOf = (money: InvoiceMoney, db: Db) => (recorder ??= new CardPayments({ rail: cardRail().rail, audit: auditEvent, money, clientActs: db }));
 
 /** Registers the hourly card poll on PF-14's runner, once per runner. */
 const registered = new WeakSet<JobPort>();
@@ -75,7 +75,7 @@ export class CardPollJobs implements OnModuleInit {
     if (registered.has(this.jobs)) return;
     registered.add(this.jobs);
     const { rail, notReady } = cardRail();
-    try { await new CardPoll({ db: this.db, rail, notReady, clock: systemClock, payments: paymentsOf(this.money) }).register(this.jobs); }
+    try { await new CardPoll({ db: this.db, rail, notReady, clock: systemClock, payments: paymentsOf(this.money, this.db) }).register(this.jobs); }
     catch (e) { registered.delete(this.jobs); throw e; }
   }
 }
@@ -88,7 +88,7 @@ export function cardFeatureFor(env: string | undefined) {
   controllers: [PaymentAccountController, StripeConnectHookController, PayLinkController, PublicPayController, ...(local ? [FakePayPageController] : [])],
   providers: [{ provide: PaymentAccounts, useFactory: (db: Db, money?: InvoiceMoney, mail?: MailPort, notifications?: NotificationPort<never>) => {
     const { rail, notReady, onboardNotReady } = cardRail();
-    return new PaymentAccounts(db, { rail, notReady, onboardNotReady, audit: auditEvent, clock: systemClock, mail: mail ?? null, notifications: notifications ?? null, appUrl: appUrl(), firmOfAccount: firmOfAccount(db), payments: money ? paymentsOf(money) : null });
+    return new PaymentAccounts(db, { rail, notReady, onboardNotReady, audit: auditEvent, clock: systemClock, mail: mail ?? null, notifications: notifications ?? null, appUrl: appUrl(), firmOfAccount: firmOfAccount(db), payments: money ? paymentsOf(money, db) : null });
   }, inject: [Db, { token: InvoiceMoney, optional: true }, { token: MAIL_PORT, optional: true }, { token: NOTES, optional: true }] }, CardPollJobs,
   { provide: CardPay, useFactory: (db: Db) => {
     const { rail, notReady } = cardRail(), v = new PgMoneyVisibility(db);

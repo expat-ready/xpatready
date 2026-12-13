@@ -14,10 +14,11 @@
 //   * What cannot be booked (another firm's invoice, a draft, a deposit, another currency) is one audit line
 //     `payment.card_not_recorded` for a person to refund; the event is still handled once.
 // Legal reading of card money into operating: Unconfirmed: no counsel.
-import type { Prisma } from "@prisma/client";
+import type { Prisma, PrismaClient } from "@prisma/client";
 import type { AuditPort } from "../../../../ports/audit.ts";
 import { MONEY_EVENT, PaymentFailedPayload } from "../../../../ports/client-money.ts";
 import { firmScope } from "../../platform/firm-scope.ts";
+import { logClientAct, type ClientAct } from "../../front-office/activity/client-acts.ts";
 import { logPort } from "../../platform/observability/log.ts";
 import { MONEY, UUID } from "../invoices/drafts.ts";
 import { DECLINED } from "./failures.ts";
@@ -25,7 +26,8 @@ import { CARD_ACTOR, NO_SUCH_INVOICE, type InvoiceMoney, type NotRecordedCode } 
 import { RailAccountGone, RailNotOurs, type CardRail, type RailEvent, type RailIntent } from "./rail.ts";
 
 type Tx = Prisma.TransactionClient;
-export type CardPaymentPorts = { rail: CardRail; audit: AuditPort<Tx>; money: Pick<InvoiceMoney, "recordCard" | "sendCardReceipt"> };
+/** clientActs (CP1-ACTIVITY): the database a confirmed payment's client act is written with, after the commit; none, none written. */
+export type CardPaymentPorts = { rail: CardRail; audit: AuditPort<Tx>; money: Pick<InvoiceMoney, "recordCard" | "sendCardReceipt">; clientActs?: PrismaClient };
 
 /** The processor's words as shown: one line, at most 200 characters, no run of 8 or more digits (never a card number) and
  *  no month/year (never an expiry). */
@@ -78,6 +80,16 @@ export class CardPayments {
     if ("notRecorded" in r) return this.notRecorded(tx, firmId, intent, r.notRecorded !== NO_SUCH_INVOICE && UUID.test(invoiceId) ? invoiceId.toLowerCase() : null, r.notRecorded, r.code);
     if (r.replayed) return "already recorded: no second payment";
     after.push(async () => { await this.p.money.sendCardReceipt(firmId, r.paymentId); });
+    // CP1-ACTIVITY: the client's confirmed card payment leaves one PAID act after the commit (fire-and-forget); an invoice
+    // to a company, or a person with no client record, gets the history line only. A replayed or refused one returned above.
+    const db = this.p.clientActs;
+    if (db) {
+      const inv = await tx.moneyInvoice.findFirst({ where: firmScope(firmId, { id: invoiceId.toLowerCase() }), select: { personId: true, caseId: true } });
+      if (inv?.personId) {
+        const act: ClientAct = { firmId, personId: inv.personId, kind: "PAID", caseId: inv.caseId ?? null, source: "pay-link", sourceRef: r.paymentId, actor: `person:${inv.personId}` };
+        after.push(async () => { logClientAct(db, act); });
+      }
+    }
     return `recorded ${intent.currency} ${MONEY(intent.amountMinor)} from ${from}${r.extraMinor ? ` (${MONEY(r.extraMinor)} extra)` : ""}`;
   }
 
