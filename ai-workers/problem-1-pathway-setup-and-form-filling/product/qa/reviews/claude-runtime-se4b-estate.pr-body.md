@@ -62,7 +62,7 @@ Docs read: none (no new library API: bash, jq and the aws CLI calls the job alre
 * Review I-4 (break B1 untested for estate): fixed. A refused-write case was added, and the third run now also checks there is no `register-task-definition`.
 * Nit 3 = break m2 and m3: fixed. The actor id must be 1-17 letters, digits, `-` or `_` (the task's started-by is 36 at most), and the address must be a plain one. Each is a per-person FAIL, never the job's end.
 * Nit 2: the write-proof message now names both causes (another write landed, or the grant is missing).
-* Nit 1 = break m4: the proposed SE-4c workflow greps `^WARN  (wall|leaver|estate):`, but this job prints `WARN  estate-<actor>:`. That grep is in `staging-wall-user.yml.proposed` (SE-4c, the founder's): it should read `^WARN  (wall|leaver|estate)[-:]`. Not changed here.
+* Nit 1 = break m4: the proposed SE-4c workflow greps `^WARN  (wall|leaver|estate):`, but this job prints `WARN  estate-<actor>:`. That grep is in `staging-wall-user.yml.proposed` (SE-4c, the founder's): since fixed in the proposed file on #6901 (d21366047a): a separate line matches `^WARN  estate-[A-Za-z0-9_-]+:` and warns with the count. The Lead's SE-4c PR copies it (a runtime copy does not change workflow files, P-314). Not changed here.
 * Pre-existing (review): `wall` and `leaver` also reset the password on any exit 4. Not changed.
 
 **Review round 2 (c239dcfac0): reviewer Block, only for I-3 (the question below; it accepts the reason given); breaker Approve.**
