@@ -553,8 +553,9 @@ function SqrOverview({ view, open }: { view: View; open: (i: number) => void }) 
   const parts = view.sections, topics = topicsOf(parts);
   const done = topics.filter((t) => topicState(t.pages.map((i) => parts[i]), passed, view.checks).done).length;
   const next = parts.findIndex((s) => !partState(s, passed, view.checks).done);
-  // Breaker B2 (QA-1127): a topic holds several pages, so pages answered with no topic done yet still continue, not start.
-  const begun = done > 0 || parts.some((s) => { const st = partState(s, passed, view.checks); return st.done && st.text !== "Nothing to answer"; });
+  // Breaker B2 (QA-1127): a topic holds several pages, so answers given with no topic done yet still continue, not start.
+  // Review round 2 (N3): one answer on a page is begun too, the same test the topic row's "In progress" uses.
+  const begun = done > 0 || parts.some((s) => s.answered > 0);
   // C6.16: a person kept private from the client has no parts here, only their progress; Send to … sits under each adult.
   const privacy = usePeoplePrivacy(link ? null : view.case.id);
   const priv = view.private_people ?? [];

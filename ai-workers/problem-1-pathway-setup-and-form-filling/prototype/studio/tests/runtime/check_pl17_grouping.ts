@@ -137,6 +137,15 @@ prop("property 1 (QA-1127 BR-3): a page is in one topic: it holds one section's 
   const n = clientParts({ ...v, sections: [...v.sections, fresh] } as QuestionnaireView, base).sections.filter((x) => x.section.startsWith("s9"));
   ok("1 (QA-1127): a section the base never held is its own topic", n.length === 1 && n[0].topic === "s9~new", n.map((x) => `${x.section}>${x.topic}`));
 }
+{ // QA-1127 review round 2 (N4): two short sections share a page; an answer takes s0 away and adds a question to s1.
+  // The added page joins the topic and takes the name the topic's page shows now, never the removed section's.
+  const one = { hidden: false, required: true, answer: null, problem: false };
+  const v = viewOf([{ sections: [{ singles: [one, one], grouped: 0 }, { singles: [one, one], grouped: 0 }], relatives: [], sibling: false }]);
+  const base = partMapOf(clientParts(v)), s1 = v.sections[1];
+  const more = { ...s1, questions: [...s1.questions, { ...s1.questions[0], fact: "person.added_to_s1" }] } as ViewSection;
+  const t = clientParts({ ...v, sections: [{ ...v.sections[0], questions: [] }, more] } as QuestionnaireView, base).sections;
+  ok("1 fail (QA-1127 N4): a topic reads one way on every page: the added page takes the name its topic shows now", new Set(t.map((x) => x.topic)).size === 1 && t.length === 2 && t.every((x) => x.topic_title === "Title of s1"), t.map((x) => `${x.section}>${x.topic}:${x.topic_title}`));
+}
 // CI r1c on #6405: a follow-up its condition asks for (the details a "yes" requires) was cut onto the next part, so the
 // part with the "yes" could not name it as missing. With the condition's reads given, it stays with the question it reads.
 ok("1 follow-up: a question whose condition reads the one before it is never cut from it (10 questions, follow-up 6th)", (() => {

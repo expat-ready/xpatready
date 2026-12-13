@@ -227,15 +227,16 @@ function byBase(run: ViewSection[], base: PartMap, groupKeys: Set<string>): View
       add(bucket(`${s.section}~new`, s.title, had ? had.topic ?? { id: had.id, title: had.title } : { id: `${s.section}~new`, title: s.title }, null, s), s, q);
     }
   }
+  // A topic that is one base page (short sections sharing it) is named for what it asks now: a section an answer took
+  // away (a form that stopped applying) is not named on the overview. Pages an answer adds to that topic take the same
+  // name (review round 2, N4), so one topic never reads two ways.
+  const titleOf = (b: Bucket) => (b.group ? b.title : [...new Set(b.units.map((u) => u.title))].join(" · "));
+  const named = new Map<string, Topic>(order.filter((b) => !b.added && !b.group && b.topic.id === b.id).map((b) => [b.id, { id: b.id, title: titleOf(b) }]));
   return order.flatMap((b) => {
-    if (!b.added) {
-      const title = b.group ? b.title : [...new Set(b.units.map((u) => u.title))].join(" · ");
-      // A topic that is this one page (short sections sharing it) is named for what it asks now: a section an answer took
-      // away (a form that stopped applying) is not named on the overview.
-      return [partOf(b.id, title, b.units, b.group, !b.group && b.topic.id === b.id ? { id: b.topic.id, title } : b.topic)];
-    }
-    // Questions only an answer added: their own section's new parts (one new topic), at most PART_BOXES boxes each.
+    const topic = named.get(b.topic.id) ?? b.topic;
+    if (!b.added) return [partOf(b.id, titleOf(b), b.units, b.group, b.group ? b.topic : topic)];
+    // Questions only an answer added: new pages of their section's topic (or a new topic), at most PART_BOXES boxes each.
     const qs = b.units.flatMap((u) => u.questions), cut = pieces(qs, PART_BOXES, undefined, boxesOf);
-    return cut.map((piece, i) => partOf(cut.length === 1 ? b.id : `${b.id}${i + 1}`, cut.length > 1 ? `${b.title} (${i + 1} of ${cut.length})` : b.title, [{ id: b.id, title: b.title, from: b.added!, questions: piece }], null, b.topic));
+    return cut.map((piece, i) => partOf(cut.length === 1 ? b.id : `${b.id}${i + 1}`, cut.length > 1 ? `${b.title} (${i + 1} of ${cut.length})` : b.title, [{ id: b.id, title: b.title, from: b.added!, questions: piece }], null, topic));
   });
 }
