@@ -51,3 +51,24 @@ Diff `039654fdf14714b16f7f72a19d11a7175129e312..b5950cb37fe00ac74efc942eca382670
 - Journey test not run: comment-only change, no screen or route behaviour.
 
 **Verdict: Approve** b5950cb37fe00ac74efc942eca3826706aa8e9f3
+
+## Round: migration re-stamp
+Diff `7d74007e2e8bc4a805c90d6ae946a57345df7375..18273bb1679f9f28f9e94ff765c5b6c7b3baeb7e` (diff only, P-277). This push renames the migration folder `20261213120000_shared__cs98b_lmia_setup` to `20261213140100_shared__cs98b_lmia_setup` because main gained `20261213140000_platform-register__human_review`.
+
+1 Important, 0 Nit, 0 Pre-existing.
+
+- `migration.sql` is a pure rename (`R100`, 0 insertions, 0 deletions), so the file is byte-identical.
+- Main's `20261213140000_platform-register__human_review/migration.sql` touches only `plat_data_request`, its enums and triggers, three `plat_data_request_*` definers, and a temporary `CREATE ON SCHEMA public` grant to `xr_wall_reader`. It has no `corp_` reference (grep exit 1). This migration depends only on `corp_job` (`REFERENCES "corp_job"`, `migration.sql:32`). So the order is safe.
+- `python3 -I …/product/tools/migration-slots.py check origin/main..HEAD` passes: `PASS  migration slots: 1 new migration(s) against main's newest 20261213140000 (20261213140100_shared__cs98b_lmia_setup)`.
+- **I1 (Important, migration correctness, root cause): the re-stamp is incomplete at the reviewed SHA.**
+  - The rename commit is `R100` for `rollback.sql` too. At `18273bb167`, `prisma/migrations/20261213140100_shared__cs98b_lmia_setup/rollback.sql:8` still reads `DELETE FROM "_prisma_migrations" WHERE migration_name = '20261213120000_shared__cs98b_lmia_setup';`.
+  - Run against the renamed migration, the rollback drops the columns and the table but leaves the migration's `_prisma_migrations` row in place. The next `migrate deploy` then treats the migration as already applied and skips it, so the schema stays missing its columns and the table.
+  - `product/qa/reviews/claude-runtime-cs98b.pr-body.md:1` (the PR body file) also still names `20261213120000_…`.
+  - Both corrections exist only as uncommitted edits in the builder's working tree (`git status`: ` M` on both files). They are not in the PR head: the remote `claude/runtime-cs98b` is `18273bb167`.
+  - Fix: commit and push those two one-line edits, then sync the PR description from the body file.
+- Remaining old-name references once that is done: only `product/qa/reviews/cs98b-review-r1.md:15`, a historical review record, which is correct to keep.
+- Journey test not run: rename only, no screen or route behaviour.
+
+**Verdict: Block**. Fix: I1.
+
+Verdict: Changes 18273bb1679f9f28f9e94ff765c5b6c7b3baeb7e
