@@ -1,0 +1,2 @@
+Entry points: ADOPT-19: `NoAccess` (`ui/no-access.tsx`: the shared "no access" state, the permission named in words, "Ask your firm's Owner or Admin.", a home link; `inline` for a dialog or panel), `noAccessLine` (one sentence for a refusal after an action) and `FeatureOff` (`ui/feature-off.tsx`: the banner for a module the firm's plan or switch turns off).
+Tests: tests/check_adopt19_no_access_browser.ts

@@ -15,6 +15,8 @@ import { MONEY_AREA, MoneyMenuSmall } from "../area";
 import { money } from "../invoices/contract";
 import { useShortfall } from "./state";
 import { PartyHits, partyPath, SEARCH_KEY, SHORTFALL_LABEL, shortfallWords, TRUST_KEY } from "./contract";
+import { NoAccess } from "@/components/ui/no-access";
+import { FeatureOff } from "@/components/ui/feature-off";
 
 function Finder() {
   const token = useStaffToken(), [text, setText] = React.useState(""), q = text.trim();
@@ -39,11 +41,11 @@ function Finder() {
 function Body() {
   const me = usePlatformStaff(), allowed = me.keys.includes(TRUST_KEY), q = useShortfall(allowed);
   const header = <header className="flex flex-col gap-2"><MoneyMenuSmall keys={me.keys} /><h1 className="text-2xl font-semibold">{q.data ? "Trust" : "Money"}</h1></header>;
-  if (!allowed) return <div className="flex flex-col gap-4">{header}<Notice tone="info" title="Not available"><span data-trust-refused>You don't have access to this page.</span></Notice></div>;
+  if (!allowed) return <div className="flex flex-col gap-4">{header}<NoAccess need={TRUST_KEY} data-trust-refused /></div>;
   if (q.isError) {
     const e = q.error instanceof StaffApiError ? q.error : null;
     return <div className="flex flex-col gap-4">{header}{e?.status === 404
-      ? <Notice tone="info" title="Not available"><span data-trust-off>This page is not available for your firm.</span></Notice>
+      ? <FeatureOff data-trust-off />
       : <Notice tone="danger" title="Could not load this page"><span data-trust-error>{e?.message ?? "Please reload the page."}</span></Notice>}</div>;
   }
   if (!q.data) return <div className="flex flex-col gap-4">{header}<Loading label="Loading trust" rows={3} /></div>;
