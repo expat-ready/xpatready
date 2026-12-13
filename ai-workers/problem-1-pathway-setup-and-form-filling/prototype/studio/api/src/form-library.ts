@@ -17,7 +17,8 @@ import { INDEX_URL, libraryType } from "./finder.ts";
 import { notFiledWords } from "../../engine/form-type.ts";
 import { fileMonth, libraryRows, newerOnIndex, planIndexFill } from "../../engine/library-index.ts";
 import { ACCOUNT_WORDS, throughAccount } from "../../contracts/forms.ts";
-import { AcceptsBody, acceptsWords, AttachBody, fieldMapState, FormRoleBody, roleWords, LibraryQuery, LifecycleReasonBody, LineVersionBody, normaliseCode, UndoBody } from "../../contracts/form-library.ts";
+import { onlineSystemWords } from "../../engine/channels.ts";
+import { AcceptsBody, acceptsWords, AttachBody, isOnlineOnlyForm, ONLINE_ONLY_FORM, OnlineOnlyBody, fieldMapState, FormRoleBody, roleWords, LibraryQuery, LifecycleReasonBody, LineVersionBody, normaliseCode, UndoBody } from "../../contracts/form-library.ts";
 import { CanadaError, canadaSource, type CanadaSource } from "./canada.ts";
 import { ACTORS, actorOf, Audit, ConfigRead, Db, need, readerOf, Workspace, type Actor } from "./core.ts";
 import { rowActionOf } from "./form-row-action.ts";
@@ -386,15 +387,55 @@ export class FormLibrary {
     const closing = await closingChange(this.db, c.workspaceId, def.formKey);
     if (closing) throw problem(409, "Being retired", `A request to ${closing.action.toLowerCase()} ${b.formKey} is open on To review: nothing new may use it until it is decided.`, { errors: [{ field: "formKey", message: "Being retired." }] });
     const ok = (await this.approvedShas(c.workspaceId)).all;
+    // CS-98r-2 (G5/P-248, Lead 12 on #5845): an online-only library form (no PDF published, no edition) is attached as it is.
+    const onlineOnly = isOnlineOnlyForm(def);
     // X5 break m5: a form listed by IRCC with no file at all says so (before: "its file waits for a second person").
-    if (!def.editions.some((e) => e.channel !== "ONLINE")) throw problem(409, "No file yet", `${b.formKey} is listed by IRCC but has no file in the library yet: upload its PDF in the Form library, or let the form finder download it.`, { errors: [{ field: "formKey", message: "No file yet." }] });
-    if (!def.editions.some((e) => e.channel !== "ONLINE" && e.sha256 && ok.has(e.sha256))) throw problem(409, "Waiting for a person", `${b.formKey} has no edition a combination may use yet: its file waits for a second person on To review.`);
+    if (!onlineOnly && !def.editions.some((e) => e.channel !== "ONLINE")) throw problem(409, "No file yet", `${b.formKey} is listed by IRCC but has no file in the library yet: upload its PDF in the Form library, or let the form finder download it.`, { errors: [{ field: "formKey", message: "No file yet." }] });
+    if (!onlineOnly && !def.editions.some((e) => e.channel !== "ONLINE" && e.sha256 && ok.has(e.sha256))) throw problem(409, "Waiting for a person", `${b.formKey} has no edition a combination may use yet: its file waits for a second person on To review.`);
     const before = await snapshotLines(this.db, combinationId, [b.formKey]);
-    const r = await addFormLine(this.db, { workspaceId: c.workspaceId, combinationId, govFormDefId: def.id, formKey: def.formKey, who: b.who, origin: "HUMAN", by: actor.id, sourceQuote: `${def.formKey}: added from the library` });
+    // CS-98r-2 (review r1 Nit 3): an online-only line carries its official page's words and date into the release, so
+    // the SME and the approver read them at sign-off (the library add's audit line holds them).
+    const added = onlineOnly ? ((await this.db.auditEvent.findFirst({ where: { workspaceId: c.workspaceId, entity: "form", entityKey: def.formKey, action: "created" }, orderBy: { at: "desc" }, select: { detail: true } }))?.detail as { source?: { page: string; url: string; quote: string; read: string } } | null) : null;
+    // Breaker r1 Major 1: an online-only form is filed in its own system (gov_form_def.online_account, Lead 14 option A), so
+    // it joins only a combination filed in that system. Said early here; the release refuses it on every path
+    // (engine/channels.ts onlineSystemWords), so a line copied in or an account changed later is caught there.
+    const other = onlineOnly ? onlineSystemWords(def.formKey, def.onlineAccount, c.portalKey) : null;
+    if (other) throw problem(409, "Another online system", other, { errors: [{ field: "formKey", message: "Another online system." }] });
+    const cited = added?.source;
+    // Review r2 Nit 3: only the quote is shortened, so the page, address and date always stay.
+    const rest = cited ? `" (${cited.page}, ${cited.url}, read ${cited.read})` : "", head = `${def.formKey}: online-only, no PDF published: "`;
+    const sourceQuote = cited ? `${head}${cited.quote.slice(0, Math.max(0, 500 - head.length - rest.length))}${rest}` : `${def.formKey}: added from the library`;
+    const r = await addFormLine(this.db, { workspaceId: c.workspaceId, combinationId, govFormDefId: def.id, formKey: def.formKey, who: b.who, origin: "HUMAN", by: actor.id, sourceQuote });
     if (r === "already") throw problem(409, "Already on this combination", `${b.formKey} is already one of this combination's forms.`, { errors: [{ field: "formKey", message: "Already added." }] });
     await recordAction(this.db, { workspaceId: c.workspaceId, combinationId, action: "attach", codes: [def.formKey], before, by: actor.id });
     await this.audit.log(c.workspaceId, actor.id, "reused", "form", def.formKey, `${actor.name} added ${def.formKey} to "${c.label}" from the library`, undefined, combinationId);
     return { added: def.formKey };
+  }
+
+  /** CS-98r-2 (Lead 12 on #5845, option A; G5/P-248, P-171 (3)): POST /library/forms/online-only. An author adds a form
+   *  the government publishes no PDF of and takes only in its own online system (an LMIA in LMIA Online), with the
+   *  official page, its own words and the date read (P-170): a library form marked online-only (draft_from ONLINE_ONLY)
+   *  with no edition, so nothing is uploaded or captured (P-102's online ingest stays parked). A code already in the
+   *  library is refused (409): a form with a PDF never becomes online-only here. */
+  async addOnlineOnly(actor: Actor, body: unknown) {
+    need(actor, "author");
+    const b = parse(OnlineOnlyBody, body);
+    const url = officialUrl(b.source.url);
+    if (!url.ok) throw problem(400, "Not an official page", url.why, { errors: [{ field: "source.url", message: url.why }] });
+    const workspaceId = await this.ws.id();
+    const formKey = normaliseCode(b.formKey);
+    const made = await this.db.$transaction(async (tx) => {
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`library-form:${workspaceId}:${formKey}`}))`;
+      // Breaker r1 Major 1 / m4: a form the library deleted (by a second person's approval) is not brought back this way.
+      if (await tx.libraryFormDeletion.findFirst({ where: { workspaceId, formKey }, select: { formKey: true } }))
+        throw problem(409, "Deleted from the library", `${formKey} was deleted from the library: an online-only entry is not added for it. List it again from the Form library if it is needed.`, { errors: [{ field: "formKey", message: "Deleted from the library." }] });
+      if (await tx.govFormDef.findUnique({ where: { workspaceId_formKey: { workspaceId, formKey } }, select: { id: true } }))
+        throw problem(409, "Already in the library", `${formKey} is already in the library: an online-only entry is added only for a form the library does not hold.`, { errors: [{ field: "formKey", message: "Already in the library." }] });
+      return tx.govFormDef.create({ data: { workspaceId, formKey, displayName: b.title, formKind: "data_form", draftFrom: ONLINE_ONLY_FORM, onlineAccount: b.account, formPageUrl: url.url } });
+    });
+    const source = { page: b.source.page, url: url.url, quote: b.source.quote, read: b.source.read };
+    await this.audit.log(workspaceId, actor.id, "created", "form", formKey, `${actor.name} added ${formKey} to the library as online-only: filed in ${ACCOUNT_WORDS[b.account]}, no PDF published ("${b.source.quote.slice(0, 160)}", ${b.source.page}, read ${b.source.read})`, { account: b.account, source });
+    return { code: made.formKey, title: made.displayName, online_only: true, account: b.account, source };
   }
 
   /** The newest version of a form's line on a combination must be the one the person saw (S5: 409 when stale). */
@@ -530,6 +571,7 @@ export class FormLibraryController {
   @Post("combinations/:id/forms/undo") undo(@Headers("x-actor") a: H, @Param("id") id: string, @Body() b: unknown) { return this.lib.undo(actorOf(a), id, b); }
   @Get("combinations/:id/forms/find/latest") latestForms(@Param("id") id: string) { return this.finder.latestForms(id); }
   @Post("combinations/:id/forms/:code/replace") replace(@Headers("x-actor") a: H, @Param("id") id: string, @Param("code", { transform: normaliseCode }) code: string, @Body() b: unknown) { return this.lib.replace(actorOf(a), id, code, b); }
+  @Post("library/forms/online-only") onlineOnly(@Headers("x-actor") a: H, @Body() b: unknown) { return this.lib.addOnlineOnly(actorOf(a), b); }
   @Post("combinations/:id/forms") attach(@Headers("x-actor") a: H, @Param("id") id: string, @Body() b: unknown) { return this.lib.attach(actorOf(a), id, b); }
   @Delete("combinations/:id/forms/:code") remove(@Headers("x-actor") a: H, @Param("id") id: string, @Param("code", { transform: normaliseCode }) code: string, @Body() b: unknown) { return this.lib.remove(actorOf(a), id, code, b); }
   @Post("library/forms/fill-from-index") fill(@Headers("x-actor") a: H) { return this.lib.fillFromIndex(actorOf(a)); }

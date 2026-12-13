@@ -1,0 +1,34 @@
+<!-- CS-98r-2 (branch claude/runtime-lmia-release, PR #6665): lines for the qa PR opener, Lead 14 or the Founder desk to post, each as its own PR comment, in this order. A lane's gh api PATCH and gate lines are refused by hook P-911, so they are staged here. -->
+
+0. Two wording fixes to PR #6665's body, from the reviewer's last look (no code change):
+   * Change the heading "## Checks and results (on bf625bae46)" to "## Checks and results (on bf625bae46; 3256e6ae5f re-ran `check_cs98r_lmia_rules.ts` 102/102 and typecheck with no new errors; later commits are records only)".
+   * In the library bullet, change "The quote must hold words, with no hidden or direction characters;" to "The title, page name and quote must be plain text, with no hidden or direction characters (a soft hyphen allowed), and the quote must hold words;".
+
+1. Review rounds (full history in the PR body's "## Reviews"):
+   * Rounds 1 and 2: Changes. Round 2 was stopped after 2 tries with a question to you. Lead 14 answered option A on #5845 (comment 7652713160) and asked for the breaker's re-check.
+   * Round 3 on 37f9c22faf: Reviewer Approve, Breaker Pass. The breaker applied every migration on a scratch database, ran rollback.sql with `-1` and re-applied it; its isolated run was 101/101.
+   * Rounds 4 and 5, diff-only: Approve on 3256e6ae5f and on 3abb001c79 (the body only), with no findings left.
+   * The review-rounds check may count more than two rounds. Round 3 is the re-check Lead 14 asked for in that comment; if the check needs it, please post `Lead allows round 3:` first.
+   * Every commit after 3abb001c79 is records only (`product/qa/reviews/claude-runtime-lmia-release.*`). Check that `git diff 3abb001c7946bf9f8a644b1e2b1a51a19008fbfe..<PR head> --stat` shows only those files, then post this line with the PR's full head SHA:
+
+Reviewer: Approve <the PR's full head SHA>
+
+2. The migration 20261213050000_forms__cs98r2_online_account is read first: migration-additive.py says "no" because of its ADD CONSTRAINT CHECK, as in the 20261104100000_p319_form_role precedent. Lead 14 said the Lead's read follows on the head.
+
+3. Then: ready, label `review: approved`.
+
+Results on 3256e6ae5f and the commits before it:
+- On fresh isolated copies, each exit 0: check_cs98r_lmia_rules.ts 102/102, check_forms_channels 107/107, check_forms_w102_fix 23/23, check_forms_x5_library 78/78, check_c10_1_configured 48/48, check_g1_sources_api 55/55, check_s7_load 23/23.
+- typecheck: no new errors (15 known).
+- pr-migration-stamp.sh: PASS.
+- pr-body-check: PASS.
+
+4. Re-stamp (13 Dec): pr-rules failed on dbb965e772 with "FAIL  migration slots: 1 new migration(s) against main's newest 20261213010000 (20261212170000_forms__cs98r2_online_account)". The folder is renamed to 20261213050000_forms__cs98r2_online_account; the only change is the path written in its rollback.sql. migration.sql is byte-identical (a git rename at 100%). check_cs98r_lmia_rules.ts passed 102/102 on a fresh isolated copy after the rename. The reviewer's diff-only verdict on the new head is posted as a PR comment by the lane. Post the Approve line on the new head only if that verdict says Approve.
+
+5. On dd0c91f69a, CI `fast` failed on the UTC-day check (LR-138), at the read-date refine in contracts/form-library.ts (`new Date(...).toISOString().slice(0, 10)`). A source's read date belongs to no firm and only has to be today somewhere (the UTC+14 bound), so the line now carries the check's own marker `// utc-day: <why>`. Nothing else changed. `utc-day-check.py origin/main` gives ok. The reviewer's diff-only verdict on the new head is posted as a PR comment by the lane.
+
+6. On dd0c91f69a, CI `gates` failed on eslint ("FAIL  eslint: 19 finding(s) beyond the baseline"). The baseline holds 9 `any` for tests/check_cs98r_lmia_rules.ts, and the CS-98r-2 block added more, plus an unused `unmapped`. Fix:
+   - typed the sample and fee-table reads (`Src` and row types);
+   - the engine fixtures go through `as unknown as Parameters<typeof …>[0]`;
+   - removed `unmapped`.
+   Test file only. Results: `npx eslint --pass-on-unpruned-suppressions` on every changed .ts gives exit 0; check_cs98r_lmia_rules.ts 102/102 on a fresh isolated copy; typecheck shows no new errors. The reviewer's diff-only verdict on the new head is posted as a PR comment by the lane.
