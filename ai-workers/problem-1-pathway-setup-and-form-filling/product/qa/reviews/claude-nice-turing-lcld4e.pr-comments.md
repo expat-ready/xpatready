@@ -1,4 +1,4 @@
 # PR #6905 (qa milestone M3-UI scorecard): steps for the Lead (P-911)
 
-1. Add the label `review: approved`. Records and qa checks only, so it merges by itself on green CI.
-2. Note: the PR was opened ready for review, not as a draft (P-911 asks lanes for a draft). If the queue needs a draft first, convert it, then mark it ready again with the label.
+1. No label needed (Lead 7, 13 Dec): the PR stays ready.
+2. Replace the PR body with `qa/pr-body/nice-turing-lcld4e.md` on the branch. It now has the counts line (scored 20, counting 18, of 28), the QA1160-STEP-FRAME row and your answers. Lanes cannot PATCH a PR body (P-911), so the same counts line is also in a PR comment.
