@@ -67,4 +67,23 @@ Journeys 1 to 6 ran through the check plus my probe, headless. I did not walk th
 
 Not checked: a real screen reader; an intended user's unaided walk (D17 and D20 stay with the founder); the GRAPH and BIC scorecard (wording-only changes inside existing pages, no new element or route).
 
-Reviewer: Changes 04e043c549d79ecebd075da0e98c0efdc369511a
+Reviewer: Changes 04e043c549d79ecebd075da0e98c0efdc369511a (round 1)
+
+## Round 2: diff only, 04e043c5..95bba5bf8830443f41c1425e885303fd91db80a4
+
+**0 Important, 0 Nit, 0 Pre-existing (new).** I read only `git diff 04e043c5..95bba5bf`: `release.tsx`, `source-panel.tsx`, `check_minor_batch_s2.ts`, the QA-172 row in `BUGS.md`, the PR body, and the breaker's report. This file is unchanged in that commit.
+
+* **I1: fixed.** `check_minor_batch_s2.ts:139-150` now has a pass case through the panel. It sets the IMM 5476 line's `source_quote` to words that state 18 (on the copy only) and checks through the API that the number reads that quote. It then reopens the panel in the browser and asserts two things: the words field equals the quote, and the hint reads "Filled in from the item's own quote, which states 18." If `draftOf` stopped calling `itemQuoteFor`, or the hint branch went, that line would fail.
+* **I2: fixed.** The QA-172 row now says "Fixed on main 3 Nov, not closed then". It cites b0544c4e74, 0fab07310c and `check_qa172_plain_titles_browser.cjs` (both halves; 10/10 on a fresh copy, as the builder reports). The "no code" wording is gone.
+* **Nit 3: kept, and the reason is accepted.** G1 is a `.cjs` file. Its one quote has no 5 in any form, and the rule is tested against the engine in the batch check.
+* **Nit 4: fixed** (`source-panel.tsx:182`).
+* **Nit 5: left to qa.** That is acceptable for a provisional close.
+* **Breaker N2: fixed in `release.tsx:71`.** With no combination rows, the sentence names the library changes alone, or says "No draft change in a combination". The new check line (`:65-71`) mocks a draft with no rows. On the round-1 code it would fail, because the sentence started "0 draft changes across 0 combinations".
+* The breaker's N3 (the bar's total counts library changes) is a fair Question for the tech lead, not this diff.
+* Not run by me in round 2: I took the builder's 19/19 on 95bba5bf from the PR body. The suite run shows 30 of 158 suites with 0 failures; the rest run in CI `pr-suites`, which enforces them.
+
+The journey score stays at **8.5 / 10, pass**. The trust-and-sources half point for Finding 1 is now closed, so it would be 9 on a re-score. It was not re-walked.
+
+Verdict: **Ship (Approve)**.
+
+Reviewer: Approve 95bba5bf8830443f41c1425e885303fd91db80a4
