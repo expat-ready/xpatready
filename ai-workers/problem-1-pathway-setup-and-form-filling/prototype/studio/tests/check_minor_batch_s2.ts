@@ -148,6 +148,22 @@ try {
     const filled = await words.inputValue(), hint2 = (await card.innerText()).replace(/\s+/g, " ");
     ok("QA-177 pass set-up: the item's quote now states 18", n2?.state === "missing" && n2?.item_quote === stating, n2 && { state: n2.state, quote: n2.item_quote });
     ok("QA-177 pass: a quote that states 18 starts filled in, with the \"Filled in from the item's own quote, which states 18\" hint", filled === stating && hint2.includes("Filled in from the item's own quote, which states 18."), { filled: filled.slice(0, 120), hint: hint2.slice(hint2.indexOf("The words"), hint2.indexOf("The words") + 200) });
+    // Fresh reviewer (3b9d831b) I1: a "changed" number keeps its old source's words (about 17, the item's own quote then);
+    // the hint must not say they state 18. It asks for the page's words that do.
+    const q17 = "Test data, not an official quote: the representative must be at least 17 years old.";
+    sql(`update combination_form set source_quote='${q17}' where combination_id='${vv}' and lineage_key='IMM 5476'`);
+    sql(`insert into source_entry (id, workspace_id, item_kind, item_key, value_path, value, citation_url, citation_quote, citation_date, created_by, updated_by, created_at, updated_at)
+         select gen_random_uuid(), c.workspace_id, '${n.kind}', '${n.key}', '${n.address}', '17', 'https://www.canada.ca/en/immigration-refugees-citizenship.html', '${q17}', current_date, '${AUTHOR}', '${AUTHOR}', now(), now() from combination c where c.id='${vv}'`);
+    const n3 = ((await call("GET", `/combinations/${vv}/sources`, undefined, AUTHOR)).body?.numbers ?? []).find((x: { key: string; address: string }) => x.key === n.key && x.address === n.address);
+    await p.keyboard.press("Escape"); await p.locator("[data-source-panel]").waitFor({ state: "detached" });
+    await p.reload(); await block.waitFor({ timeout: 60_000 }); await settle(p);
+    if (await more.count()) await more.click();
+    await block.locator(`[data-unsourced-item="${n.key}"] [data-unsourced-number="${n.address}"] button`).click(); await card.waitFor();
+    const rewrite = card.getByRole("button", { name: /Write a new source/ }); if (await rewrite.count()) await rewrite.first().click();
+    await words.waitFor();
+    const old17 = await words.inputValue(), hint3 = (await card.innerText()).replace(/\s+/g, " ");
+    ok("QA-177 changed set-up: the number reads Changed (its source was for 17, the item's quote is about 17)", n3?.state === "changed" && n3?.item_quote === q17, n3 && { state: n3.state, quote: n3.item_quote });
+    ok("QA-177 changed: words about 17 never carry \"which states 18\"; the hint asks for the page's words that state 18", old17 === q17 && !hint3.includes("which states 18") && hint3.includes("Copy the words from the page that state 18."), { words: old17.slice(0, 80), hint: hint3.slice(hint3.indexOf("The words"), hint3.indexOf("The words") + 200) });
     await p.context().close();
   });
 
