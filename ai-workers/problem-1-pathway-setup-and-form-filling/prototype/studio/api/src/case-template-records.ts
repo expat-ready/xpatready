@@ -27,12 +27,13 @@ export class CaseTemplateRecords implements TemplateRecords {
   async find(ctx: StaffContext, q: string) {
     const scope = caseScopeWhere(await caseScope(this.db, ctx));
     const words = q.trim().split(/\s+/).filter(Boolean).slice(0, 4);
-    const match = words.map((w) => ({ OR: [{ caseNumber: { contains: w, mode: "insensitive" as const } }, { client: { displayName: { contains: w, mode: "insensitive" as const } } }] }));
+    // `%` and `_` are the words' own letters, never wildcards (break B5).
+    const match = words.map((w) => w.replace(/[\\%_]/g, "\\$&")).map((w) => ({ OR: [{ caseNumber: { contains: w, mode: "insensitive" as const } }, { client: { displayName: { contains: w, mode: "insensitive" as const } } }] }));
     const rows = await this.db.case.findMany({
       where: { AND: [scope, firmScope(ctx.firmId), ...match] }, orderBy: [{ createdAt: "desc" }, { id: "asc" }], take: 20,
       select: { id: true, caseNumber: true, client: { select: { displayName: true } } },
     });
-    return rows.map((c) => ({ id: c.id, label: `${c.client.displayName} (${c.caseNumber})` }));
+    return rows.map((c) => ({ id: c.id, label: `${c.client.displayName} (${c.caseNumber})`, number: c.caseNumber }));
   }
 
   /** The raw values of one case in the person's scope; else 404. A value the case lacks is null. */
@@ -42,15 +43,17 @@ export class CaseTemplateRecords implements TemplateRecords {
     const c = await this.db.case.findFirst({ where: { AND: [scope, firmScope(ctx.firmId, { id })] }, select: { id: true, caseNumber: true, client: { select: { displayName: true, displayKind: true, foPersonId: true } } } });
     if (!c) return notFound();
     const person = c.client.foPersonId ? await this.db.foPerson.findFirst({ where: firmScope(ctx.firmId, { id: c.client.foPersonId }), select: { givenNames: true, familyName: true } }) : null;
-    const lines = await this.outstanding(c.id);
+    // A case whose checklist cannot be read now (its release, its workspace) shows the documents missing, never a failed
+    // preview: the rest of its values still fill, and a message with a missing value is not sent (break B4).
+    const lines = await this.outstanding(c.id).catch(() => null);
     // A family's lines name whose each is (two people may each owe a passport); one person's need no name.
-    const many = new Set(lines.map((l) => l.person)).size > 1;
+    const many = new Set((lines ?? []).map((l) => l.person)).size > 1;
     const full = [person?.givenNames, person?.familyName].map((x) => x?.trim()).filter(Boolean).join(" ") || c.client.displayName.trim() || null;
     return {
       label: `${c.client.displayName} (${c.caseNumber})`, language: null,
       values: {
         case_number: c.caseNumber, client_full_name: full, client_first_name: person?.givenNames?.trim() || null,
-        outstanding_documents: lines.map((l) => (many && l.person ? `${l.label} (${l.person})` : l.label)),
+        outstanding_documents: lines ? [...new Set(lines.map((l) => (many && l.person ? `${l.label} (${l.person})` : l.label)))] : null,   // each item once (break B6)
       },
     };
   }

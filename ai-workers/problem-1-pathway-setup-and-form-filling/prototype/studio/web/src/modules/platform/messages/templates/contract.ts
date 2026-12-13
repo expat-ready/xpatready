@@ -27,7 +27,7 @@ export const Preview = z.object({
   subject: z.array(Part), body: z.array(Part), missing: z.array(z.string()), unknown: z.array(z.string()),
 });
 export type Preview = z.infer<typeof Preview>;
-export const Records = z.object({ records: z.array(z.object({ id: z.string(), label: z.string() })) });
+export const Records = z.object({ records: z.array(z.object({ id: z.string(), label: z.string(), number: z.string().optional() })) });
 export const Published = z.object({ key: z.string(), version: z.number(), published: z.literal(true) });
 
 /** "ExpatReady's wording" until the firm publishes; then "Your wording, version n" (AG-12-39's whose-wording column). */

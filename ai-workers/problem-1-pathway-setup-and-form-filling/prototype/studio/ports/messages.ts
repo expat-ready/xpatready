@@ -49,10 +49,16 @@ export const CaseNumber = z.string().regex(/^C-\d{4}-\d{5,9}$/, "a case number, 
  *  A subject that already holds the number (a reply: "Re: Documents needed – C-2026-00012") is kept as it is; one that
  *  would pass the 200-character subject limit is shortened before the number, so the number is always there. */
 export function withCaseNumber(subject: string, caseNumber: string | undefined): string {
-  if (!caseNumber || subject.includes(caseNumber)) return subject;
+  // The number as a whole token, any letter case (break B2: C-2026-10000 is not in C-2026-100001; c-2026-00012 is it).
+  if (!caseNumber || new RegExp(`(?<![0-9A-Za-z])${caseNumber.replace(/-/g, "\\-")}(?![0-9])`, "i").test(subject)) return subject;
   const suffix = ` – ${caseNumber}`;
   let base = subject.trimEnd();
-  if (base.length + suffix.length > 200) { base = base.slice(0, 200 - suffix.length); if (/[\uD800-\uDBFF]$/.test(base)) base = base.slice(0, -1); base = base.trimEnd(); }
+  if (base.length + suffix.length > 200) {
+    // Whole characters only (break B3): an emoji family or a letter with its accent is kept whole or left out.
+    let kept = "";
+    for (const { segment } of new Intl.Segmenter("en", { granularity: "grapheme" }).segment(base)) { if (kept.length + segment.length + suffix.length > 200) break; kept += segment; }
+    base = kept.trimEnd();
+  }
   return base + suffix;
 }
 

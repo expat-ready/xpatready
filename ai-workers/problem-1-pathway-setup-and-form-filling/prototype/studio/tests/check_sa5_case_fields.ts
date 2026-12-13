@@ -29,6 +29,8 @@ import { FakeClock } from "../ports/clock.ts";
 import { fakeConsent } from "../ports/consent.ts";
 import { fakeJobs } from "../ports/jobs.ts";
 import { fakeMessages, withCaseNumber, type MessageSend } from "../ports/messages.ts";
+import { LINE_STATES } from "../contracts/documents.ts";
+import { OPEN_LINE_STATES } from "../engine/runtime/still-needed.ts";
 
 const STUDIO = join(import.meta.dirname, ".."), MIG = join(STUDIO, "prisma", "migrations");
 const BIN = ["/opt/homebrew/opt/postgresql@18/bin", "/usr/lib/postgresql/18/bin"].find((b) => existsSync(join(b, "psql"))) ?? "";
@@ -155,6 +157,29 @@ try {
   const wrong = await failOf(() => svc.preview(owner, KEY, { subject: "x", body: "y", leadId: randomUUID() }));
   ok("D6 fail: without a case key, from another firm, or a bad id the case is 404 and none is listed; a lead id on a case message is refused 422",
     nf.every((x) => x.status === 404) && none.every((n) => n === 0) && wrong.status === 422, { nf: nf.map((x) => x.status), none, wrong: wrong.status });
+
+  // ------------------------------------------------------------------------------------------- R2 review round 1's findings
+  const b1 = await failOf(() => svc.publish(owner, KEY, { subject: "Still needed: {{ outstanding_documents }}", body: "Dear {{ client_first_name }}", baseVersion: 1 }));
+  const b1ok = await failOf(() => svc.publish(owner, KEY, { subject: "Documents needed for {{ client_full_name }}", body: "{{ outstanding_documents }}", baseVersion: 1 }));
+  ok("R2 break B1 fail: a list field in a case template's subject is refused at publish, 422, named (a subject is one line); pass: in the body it is accepted by the field checks",
+    b1.status === 422 && JSON.stringify(b1.body).includes("{{ outstanding_documents }} is a list") && !JSON.stringify(b1ok.body ?? {}).includes("is a list"), { b1, b1ok: b1ok.status });
+  ok("R2 break B2: the number in the subject is a whole token, any letter case: C-2026-10000 is added beside C-2026-100001; c-2026-00012 counts as there",
+    withCaseNumber("Re: Docs – C-2026-100001", "C-2026-10000") === "Re: Docs – C-2026-100001 – C-2026-10000" && withCaseNumber("Re: docs c-2026-00012", "C-2026-00012") === "Re: docs c-2026-00012");
+  const fam = withCaseNumber("a".repeat(183) + "👨‍👩‍👧".repeat(3), "C-2026-00012"), acc = withCaseNumber("a".repeat(184) + "e\u0301xyz", "C-2026-00012");
+  ok("R2 break B3: a shortened subject keeps whole characters (an emoji family, a letter with its accent) and stays within 200",
+    fam.length <= 200 && fam === "a".repeat(183) + " – C-2026-00012" && acc.length <= 200 && !acc.includes("\u0301") && acc.endsWith(" – C-2026-00012"), { fam: fam.length, acc });
+  const dup = new CaseTemplateRecords(db, async () => [{ person: "Amira Haddad", label: "Passport" }, { person: "Amira Haddad", label: "Passport" }, { person: "Amira Haddad", label: "Photo" }]);
+  const broken = new CaseTemplateRecords(db, async () => { throw new Error("release changed"); });
+  const vd = await dup.values(owner, C12), vb = await broken.values(owner, C12);
+  ok("R2 breaks B4, B6: each outstanding item once; a checklist that cannot be read leaves the documents missing and the case's other values filled",
+    JSON.stringify(vd.values.outstanding_documents) === JSON.stringify(["Passport", "Photo"]) && vb.values.outstanding_documents === null && vb.values.case_number === "C-2026-00012", { vd: vd.values.outstanding_documents, vb: vb.values });
+  const pct = await svc.records(owner, { q: "%" }, "case");
+  ok("R2 break B5: % in the search is a letter, not a wildcard (no case number or client name holds one: none listed)", pct.records.length === 0, pct);
+  ok("R2 break B7: a negative amount that rounds to nothing reads CAD 0.00, never -0.00", formatValue("money", { amount: -0.001, currency: "CAD" }, "UTC") === "CAD 0.00");
+  const sms = await faked(base({ channel: "WHATSAPP", address: "+16045550100", content: { subject: "Documents needed", text: "Please send your passport." }, caseNumber: "C-2026-00012" }));
+  ok("R2 review nit 3 fail: the number is for an email's subject only: a WhatsApp message sent from a case is unchanged", sms === "Documents needed", sms);
+  ok("R2 review nit 1: the open states the case side reads are checklist line states (requested, rejected)",
+    OPEN_LINE_STATES.length === 2 && OPEN_LINE_STATES.every((x) => (LINE_STATES as readonly string[]).includes(x)));
 } finally {
   await db.$disconnect().catch(() => undefined);
   spawnSync(join(BIN, "dropdb"), [...PG, "--if-exists", "--force", DB], { stdio: "ignore" });

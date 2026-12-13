@@ -72,7 +72,7 @@ function PreviewPane({ t, subject, body }: { t: Template; subject: string; body:
   const me = usePlatformStaff(), token = useStaffToken(), isCase = t.recordType === "case", w = RECORD_WORDS[t.recordType];
   // A lead needs the lead read key; a case list is the person's own case scope (empty without one), so it is offered to all.
   const canPick = isCase || me.keys.includes("agent/prospect:show");
-  const [lead, setLead] = React.useState<{ id: string; label: string } | null>(null), [q, setQ] = React.useState("");
+  const [lead, setLead] = React.useState<{ id: string; label: string; number?: string } | null>(null), [q, setQ] = React.useState("");
   const asked = useDebounced({ subject, body, ...(lead ? (isCase ? { caseId: lead.id } : { leadId: lead.id }) : {}) }, 250), find = useDebounced(q.trim(), 250);
   const preview = useQuery({ queryKey: ["pf", "templates", "preview", t.key, asked, token], enabled: !!token && t.canPreview, retry: false, placeholderData: (p) => p,
     queryFn: async () => Preview.parse(await staffApi(`/platform/templates/${encodeURIComponent(t.key)}/preview`, { method: "POST", json: asked })) });
@@ -101,7 +101,7 @@ function PreviewPane({ t, subject, body }: { t: Template; subject: string; body:
       {preview.error ? <Notice tone="danger" title="No preview"><span data-preview-error>{words(preview.error, "The preview could not be made.")}</span></Notice> : !p ? <p role="status" className="text-sm text-text-muted">Making the preview…</p> : (
         <div className="flex flex-col gap-2 rounded-lg border border-border bg-surface p-3 text-sm text-text">
           <p className="[overflow-wrap:anywhere]"><span className="text-xs text-text-muted">Subject: </span><span className="font-medium" data-preview-subject><Parts parts={p.subject} unknown={p.unknown} /></span></p>
-          {isCase ? <p className="text-xs text-text-muted" data-preview-case-number>Sent from a case, the subject ends with “ – {lead ? (lead.label.match(/\((C-[^)]+)\)$/)?.[1] ?? "the case number") : "C-2026-00042"}”.</p> : null}
+          {isCase ? <p className="text-xs text-text-muted" data-preview-case-number>Sent from a case, the subject ends with <span className="whitespace-nowrap">“ – {lead ? (lead.number ?? "the case number") : "C-2026-00042"}”</span>.</p> : null}
           <div className="whitespace-pre-wrap [overflow-wrap:anywhere]" data-preview-body><Parts parts={p.body} unknown={p.unknown} /></div>
           <p className="text-xs text-text-muted">Language: {p.record.language}.</p>
         </div>

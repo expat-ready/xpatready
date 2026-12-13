@@ -17,7 +17,7 @@ import { problem, type StaffContext } from "../../identity/keys.ts";
 import { systemClock, type ClockPort } from "../../../../../ports/clock.ts";
 import { readSetting, TIME_ZONE } from "../../settings.ts";
 import { ensureMessagesFirm } from "../consent/messages-firm.ts";
-import { FIELDS, KINDS, kindOf, LIMITS, partsOf, strayBraces, unknownFields, type FieldKind, type RecordType, type TemplateKind } from "./registry.ts";
+import { FIELDS, fieldOf, fieldsIn, KINDS, kindOf, LIMITS, partsOf, strayBraces, unknownFields, type FieldKind, type RecordType, type TemplateKind } from "./registry.ts";
 
 type Tx = Prisma.TransactionClient;
 const CHANNEL = "EMAIL" as const, LANGUAGE = "en";
@@ -30,7 +30,7 @@ export type RawValue = string | null | { date: string } | { at: Date } | { amoun
 /** Where a preview's real record comes from (leads: the front office; cases: the case side; wired by the feature, so
  *  platform code never imports either). `values` answers 404 for a record the person may not open. */
 export interface TemplateRecords {
-  find(ctx: StaffContext, q: string): Promise<{ id: string; label: string }[]>;
+  find(ctx: StaffContext, q: string): Promise<{ id: string; label: string; number?: string }[]>;
   values(ctx: StaffContext, id: string): Promise<{ label: string; language: string | null; values: Record<string, RawValue> }>;
 }
 export const TEMPLATE_RECORDS = Symbol.for("platform.TemplateRecords");
@@ -61,7 +61,7 @@ export function formatValue(kind: FieldKind, raw: RawValue, zone: string): strin
       return typeof raw === "string" ? dateWords(raw) : null;
     case "money":
       if (!isObj(raw) || typeof raw.amount !== "number" || !Number.isFinite(raw.amount) || typeof raw.currency !== "string" || !/^[A-Z]{3}$/.test(raw.currency)) return null;
-      return `${raw.currency} ${MONEY.format(raw.amount)}`;
+      return `${raw.currency} ${MONEY.format(Math.round(raw.amount * 100) / 100 || 0)}`;   // never "-0.00" (break B7)
     case "list": {
       if (!Array.isArray(raw)) return null;
       const items = (raw as readonly unknown[]).filter((x): x is string => typeof x === "string").map((x) => x.replace(/\s+/g, " ").trim()).filter(Boolean);
@@ -146,6 +146,10 @@ export class TemplatesService {
       if (bad.length && !out[field]) out[field] = `${bad.map((f) => `{{ ${f} }}`).join(", ")} ${bad.length === 1 ? "is not a field" : "are not fields"} of this message. Insert fields from the list.`;
       else if (strayBraces(text) && !out[field]) out[field] = "Remove the lone {{ or }}: insert fields from the list.";
     }
+    // SA5-CASE-FIELDS (break B1): a list writes one item per line, and a subject is one line (the send path refuses a
+    // line break), so a list field is refused in the subject, named, at publish.
+    const lists = [...new Set(fieldsIn(subject))].filter((f) => fieldOf(kind.recordType, f)?.kind === "list");
+    if (lists.length && !out.subject) out.subject = `${lists.map((f) => `{{ ${f} }}`).join(", ")} ${lists.length === 1 ? "is a list" : "are lists"}: a list goes in the message, not the subject.`;
     return out;
   }
 
