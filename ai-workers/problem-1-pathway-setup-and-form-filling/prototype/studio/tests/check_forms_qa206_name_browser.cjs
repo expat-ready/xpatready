@@ -2,7 +2,8 @@
 // Proposals shows IMM 5257's sections under the headings printed on the form ("Personal details", "Details of visit to
 // Canada"), never the PDF's part names ("Page wrapper", "Nat id"); an IMM 5475 part with no printed heading says it must
 // be named, its Accept stays off until a person types a name, and it then lands under that name. axe (WCAG 2.2 AA) on
-// the panel; no page errors. With SHOTS=<folder>, the walk's screenshots are written there (for the PR). On an isolated
+// the panel; no page errors. The list's read after the first accept is held 1.5 s on every run (QA-314); CPU=4 throttles
+// the page's CPU 4x. With SHOTS=<folder>, the walk's screenshots are written there (for the PR). On an isolated
 // copy with the six loaded (Demo load).
 //   zsh studio/tools/isolated.sh forms_qa206b 4436 start && node studio/tests/check_forms_qa206_name_browser.cjs 4436 xr_studio_forms_qa206b
 const { execFileSync } = require("node:child_process");
@@ -20,6 +21,8 @@ const PART_NAMES = /^(Page wrapper|Nat id|Us card|Contacts row2|Background info2
   const b = await chromium.launch(require("../acceptance/lib/launch-options.cjs").chromiumOptions({ headless: true }));
   const p = await (await b.newContext({ viewport: { width: 1440, height: 1000 } })).newPage();
   const errors = []; p.on("pageerror", (e) => errors.push(e.message));
+  // QA-314: CPU=4 runs the page with its CPU throttled 4x (Chrome DevTools Emulation.setCPUThrottlingRate), as a slow CI part.
+  if (Number(process.env.CPU) > 1) await (await p.context().newCDPSession(p)).send("Emulation.setCPUThrottlingRate", { rate: Number(process.env.CPU) });
   const shot = async (name) => { if (SHOTS) { fs.mkdirSync(SHOTS, { recursive: true }); await p.screenshot({ path: `${SHOTS}/${name}.png` }); } };
   // Loading the six takes minutes on a busy machine (QA-204): each call waits up to 5 minutes.
   const api = async (pth, json) => { const r = await p.request.fetch(`${BASE}/api${pth}`, { method: "POST", headers: { "x-actor": "user-A", "content-type": "application/json" }, data: json, timeout: 300000 }); return { status: r.status(), body: await r.json().catch(() => null) }; };
@@ -67,6 +70,11 @@ const PART_NAMES = /^(Page wrapper|Nat id|Us card|Contacts row2|Background info2
   await name.fill("Applicant and application details");
   step("QA-206 pass: once a name is typed, Accept is on", await accept.isEnabled());
   await shot("4-imm5475-named-1440");
+  // QA-314 (Major, CI 8 and 16 Nov: the "joins" words below never came on the first try): the list's read after this
+  // accept is held 1.5 s here on every run, as a slow CI part does, so the stale list (the decided part still shown as the
+  // first "Unnamed section") is always there to trip the second part's open; the wait below must hold against it.
+  const HOLD_MS = 1500;
+  await p.route(/\/api\/review\/proposals(\?|$)/, async (route) => { if (route.request().method() === "GET") await new Promise((r) => setTimeout(r, HOLD_MS)); await route.continue(); });
   await accept.click();
   await p.getByText(/Decided\. It landed as/).first().waitFor({ timeout: 20000 });
   step("QA-206 pass: it lands under the typed name, waiting for a second person", sql("select count(*) from logical_section where title = 'Applicant and application details' and status = 'DRAFT'") === "1" && Number(sql("select count(*) from library_change where status = 'WAITING' and kind = 'section'")) === w0 + 1);
@@ -87,7 +95,7 @@ const PART_NAMES = /^(Page wrapper|Nat id|Us card|Contacts row2|Background info2
   let onAccept = false;
   for (let i = 0; i < 40 && !onAccept; i++) { await p.keyboard.press("Tab"); onAccept = await p.evaluate(() => document.activeElement?.textContent?.trim() === "Accept with this name"); }
   step("B78 pass: Accept is reached by the keyboard", onAccept);
-  await p.keyboard.press("Enter");
+  await p.keyboard.press("Enter"); // at once: Enter on a reached Accept must decide (QA-314)
   await p.getByText(/The library already holds a section of that name, so this part joins it; nothing new was added/).first().waitFor({ timeout: 20000 });
   await shot("6-imm5475-joined-says-so-1440");
   step("B78 pass: named what the library holds, it joins that section, no second section and nothing new waits; the person is told in words", sql("select count(*) from logical_section where title = 'Applicant and application details'") === "1" && sql("select count(*) from library_change where status = 'WAITING' and kind = 'section'") === w1);
