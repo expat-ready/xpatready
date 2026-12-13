@@ -28,6 +28,7 @@ export function CardPaymentsSection({ go = (u: string) => window.location.assign
   const [params, setParams] = useSearchParams(), [backParam] = React.useState(() => params.get("account"));
   React.useEffect(() => { if (params.has("account")) { const n = new URLSearchParams(params); n.delete("account"); setParams(n, { replace: true }); } }, []);   // eslint-disable-line react-hooks/exhaustive-deps -- once, on opening
   const [busy, setBusy] = React.useState(false), [error, setError] = React.useState<string | null>(null);
+  const [refocus, setRefocus] = React.useState<{ to: "refused" | "button"; n: number }>({ to: "button", n: 0 });
   const [ask, setAsk] = React.useState<React.ComponentProps<typeof ConfirmItsYou>["ask"]>(null);
   const inFlight = React.useRef(false), button = React.useRef<HTMLButtonElement>(null), refused = React.useRef<HTMLDivElement>(null);
   // FO-7c part 5: back from Stripe (`?account=return`), the first read asks Stripe through FO-7c's check (one read, so no
@@ -65,9 +66,11 @@ export function CardPaymentsSection({ go = (u: string) => window.location.assign
     } finally {
       inFlight.current = false; setBusy(false);
       // Focus never drops to the page (review m2, break m5): to the refusal's words, else back to the button.
-      if (!left) { setError(said); requestAnimationFrame(() => (said ? refused.current : button.current)?.focus()); }
+      if (!left) { setError(said); setRefocus((n) => ({ to: said ? "refused" : "button", n: n.n + 1 })); }
     }
   };
+  // QA-930: focus moves once React has drawn the refusal (a frame scheduled before that render found no box to focus).
+  React.useLayoutEffect(() => { if (refocus.n) (refocus.to === "refused" ? refused.current : button.current)?.focus(); }, [refocus]);
   // Back from "Confirm it's you": the kept Connect is sent once more under the new sign-in, only on this page.
   React.useEffect(() => {
     if (takeWaiting(WAIT_ID) && owner && !cancelled && window.location.pathname === GETTING_PAID_HOME) void connect();

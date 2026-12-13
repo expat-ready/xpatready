@@ -28,12 +28,10 @@ import { currentFirm, withFirm } from "./platform/firm-scope.ts";
 import { companyContactsOf } from "./case-clients/company-contacts.ts"; // FO-98c (S3)
 import { offerOf, openCaseFromOffer } from "./case-clients/prospect-won.ts"; // FO-8; FO-8-f2: offerOf
 import { openCaseForClient } from "./case-clients/open-for-client.ts"; // RQ-03
+import { CaseLinks } from "./case-links.ts"; // RQ-07 part 2
 import { auditEvent } from "./platform/audit/audit-event.ts";
 import { PermissionKeys, problem, staffOf, type StaffContext } from "./platform/identity/keys.ts";
-import { ConfigRefused, platformConfig } from "./platform/config/settings.ts";   // QA-621: the loaded configuration's environment
-/** QA-621: whether this process runs a production configuration. A server never starts without a loaded configuration
- *  (main.ts, PF-24w DW1), so a refused one means an in-process test app with no environment set: never production. */
-const inProduction = () => { try { return platformConfig().environment === "production"; } catch (e) { if (e instanceof ConfigRefused) return false; throw e; } };
+import { offLocal } from "./demo-off.ts";   // IJ-3: QA-621's production gate widened to every copy that is not local
 import { aiLive } from "./sources.ts";
 import { FIRM_RECORD, openingTeam, REPRESENTATIVE, representativeAnswers, USES_REPRESENTATIVE, type Member } from "../../engine/runtime/team.ts";
 import { employerLinkOffer } from "../../engine/runtime/employer.ts";
@@ -310,7 +308,11 @@ export class Runtime {
     const actorOrNone = (id: string | null) => { try { return id ? actorOf(id) : null; } catch { return null; } };
     return openCaseForClient<Actor>({ db: this.db, workspaceId: await this.ws.id(), actorOf: actorOrNone, audit: auditEvent, problem,
       createCase: (actor, b, inTx) => this.createCase(actor, b, inTx, `staff:${ctx.staffId}`),   // the production guard's way through: a signed-in staff member
-      clientTypeOf: async (tx, combinationId) => ((await groupOfCombination(tx, combinationId)) === "corporate" ? "CORPORATE" : "INDIVIDUAL") }, ctx, clientId, b);
+      clientTypeOf: async (tx, combinationId) => ((await groupOfCombination(tx, combinationId)) === "corporate" ? "CORPORATE" : "INDIVIDUAL"),
+      // RQ-07 part 2: "New case from this case" links through part 1's own rules (case-links.ts).
+      mayLinkFrom: (caseId) => new CaseLinks(this.db).mayLinkFrom(ctx, caseId),
+      linkOpening: (tx, opened, l) => new CaseLinks(this.db).linkOpening(tx, ctx, opened, l.caseId, l.kind),
+      openingLinkOf: (caseId) => new CaseLinks(this.db).openingLinkOf(ctx, caseId) }, ctx, clientId, b);
   }
 
   /** `inTx` (FO-8): a step run last inside the opening's transaction; a refusal there leaves nothing written. */
@@ -321,7 +323,7 @@ export class Runtime {
     // configuration (the loaded configuration's environment, never a header) a case opens only on a signed-in staff
     // member's path (`by` is staff:<id>: openCaseFromOffer, on a client made by FO-13c's gated win), so the persona route
     // POST /api/runtime/cases and Demo › Sample case cannot make a client with no conflict check. Refused before anything is read.
-    if (!by.startsWith("staff:") && inProduction()) problem(403, "Not in production", "A case is opened by a signed-in staff member, from a client whose conflict check is recorded: the simulated person's door is closed in production.", { code: "SIMULATED_PERSON_REFUSED" });
+    if (!by.startsWith("staff:") && offLocal()) problem(403, "Not on this copy", "A case is opened by a signed-in staff member, from a client whose conflict check is recorded: the simulated person's door is open only on a local copy.", { code: "SIMULATED_PERSON_REFUSED" });
     need(actor, "case");
     const b = parse(NewCase, body);
     const workspaceId = await this.ws.id();

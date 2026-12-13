@@ -1,0 +1,66 @@
+{
+ "S-B": {
+  "path": "/structure",
+  "title": "Program structure · ExpatReady · Content",
+  "h1": {
+   "text": "Program structure",
+   "y": 272,
+   "x": 16,
+   "size": "24px",
+   "weight": "600",
+   "font": "\"Inter Variable\""
+  },
+  "h2": [],
+  "column": {
+   "left": 16,
+   "width": 343
+  },
+  "sizes": {
+   "14px": 15,
+   "24px": 1,
+   "12px": 125
+  },
+  "radii": {
+   "8px": 13,
+   "12px": 4,
+   "3.35544e+07px": 8,
+   "4px": 2
+  },
+  "buttonHeights": {
+   "36px": 1,
+   "32px": 9,
+   "20px": 9,
+   "28px": 28,
+   "16px": 9
+  },
+  "wordsFirstViewport": 95,
+  "filledButtonsFirstViewport": 1,
+  "whereLine": {
+   "y": 197,
+   "h": 53
+  },
+  "sideScroll": true,
+  "ribbon": true,
+  "axe": {
+   "serious": 0,
+   "critical": 0,
+   "rules": []
+  },
+  "extra": {
+   "scrollW": 473,
+   "retireInRows": 9,
+   "blockedInRows": 9,
+   "rows": 14,
+   "wide": [
+    "SPAN.text-right",
+    "SPAN.sr-only",
+    "DIV.flex items-center justify-end gap-0.5",
+    "BUTTON.inline-flex h-7 items-center gap-1 rounded-md px-2 text-xs font-medium text-text",
+    "BUTTON.inline-flex h-7 items-center gap-1 rounded-md px-2 text-xs font-medium outline-n",
+    "svg.[object SVGAnimatedString]",
+    "rect.[object SVGAnimatedString]",
+    "path.[object SVGAnimatedString]"
+   ]
+  }
+ }
+}
