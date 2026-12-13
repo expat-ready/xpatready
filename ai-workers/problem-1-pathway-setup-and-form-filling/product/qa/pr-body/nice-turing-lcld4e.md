@@ -13,7 +13,7 @@ No criterion is 0. axe-core WCAG 2.2 A/AA found 0 violations of any impact on ev
 
 **Counts line (M3 UI proven, P-1009 / P-1012):** **scored 20 of 28** (lane 2: 10 · lane 1: 7 of its 8, PL-6 not scored · this round: 3 new, ADOPT-03, ADOPT-28, ADOPT-19, plus PL-16c-1 re-scored) · **counting 18 of 28** (lane 2: 8 · lane 1: 6 under P-1012 (1), PL-20, PL-16b, PL-1, PL-5, PL-14, PL-10 · this round: 4, ADOPT-03, ADOPT-28, ADOPT-19, PL-16c-1) · **total 28**. Scored but not counting: PL-13 (waits on QA-1112), PL-22-K5 (waits on PL22-K5-PLAIN). Lane 1's file (`qa/ui-proven-2026-12-13.md`) now reads 6 of 8, matching STATE's 14 before this round.
 
-**Lead 7's answers (13 Dec, on this PR):** QA-1162 stays a Should. QA-1160 gets the fix row **QA1160-STEP-FRAME** (screens) in `BACKLOG.md` in this PR. The branch name and the ready PR are fine; no label is needed.
+**Lead 7's answers (13 Dec, on this PR):** QA-1162 stays a Should. QA-1160 gets the fix row **QA1160-STEP-FRAME** (screens). The qa copy may not edit `BACKLOG.md` (P-314), so the row is ready to paste in `qa/reviews/claude-nice-turing-lcld4e.pr-comments.md`, step 3. The branch name and the ready PR are fine; no label is needed.
 
 ## Checks and results (isolated copy qa_m3 on :4471, live AI off)
 * `tsx studio/tests/check_adopt03_error_boundary_browser.ts 4471 xr_studio_qa_m3` → 88/88, exit 0 (×3 on fresh copies, plus 2 more runs)
