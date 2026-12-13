@@ -1,8 +1,6 @@
 <!-- QA1076-DOOR (branch claude/runtime-qa1076-door, PR #6632): lines for the qa PR opener, Lead 11 or the Founder desk to post, each as its own PR comment, in this order. A lane may post only plain comments (hook P-911), so the gate line, ready and the label are staged here. -->
 
-1. Review rounds: round 1 on 6b62b3172eadc81bf4597b4ae546836bbfbed583. The reviewer approved (0 Important, 1 Nit, 1 Pre-existing), and the breaker (permissions) approved (0 Blocker or Major, 1 Minor). The lane posted round 1's line on the PR. The breaker's Minor 1 was fixed in 3d5cc7758fed82202b0da5736ef6377f4410fd83; the reviewer's Nit 2 is the new check line 5. Round 2 was diff only (6b62b3172e..3d5cc7758f): the reviewer approved with 0 Important, 0 Nit, 0 Pre-existing, and re-ran the check (16/16) and check_csw3_firm_scope (166/166) on its own copy. Every commit after 3d5cc7758f is records only (product/qa/reviews/claude-runtime-qa1076-door.*). Check that `git diff 3d5cc7758fed82202b0da5736ef6377f4410fd83..<PR head> --stat` shows only those files, then post this line with the PR's full head SHA:
-
-Reviewer: Approve <the PR's full head SHA>
+1. Review: done. Lead 18 asked for a fresh reviewer, and the lane posted its `Fresh reviewer: Approve` line on the PR. Every commit after the reviewed head 36f231f66a is records only (product/qa/reviews/claude-runtime-qa1076-door.*). Nothing to post here.
 
 2. Question for the tech lead: #6564 (IJ-3, labelled) also edits `api/src/features/case-firm-door.ts`, in `sessionPerson`, `staffSessionRequired` and their import line. This PR changes `doorFirm`, `DoorLookups` and `dbLookups`. The reviewer's trial merge of #6564's branch into 6b62b3172e was clean. Recommendation: either order, no baton hand-over.
 

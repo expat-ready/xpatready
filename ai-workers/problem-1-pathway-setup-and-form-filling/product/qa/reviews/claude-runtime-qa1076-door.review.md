@@ -101,3 +101,50 @@ This is a risky PR (permissions, migration; REVIEW.md §5). It has no open Impor
 * `rollback.sql` drops the new signatures. `MODULE.cases.md`'s door sentence now matches the code.
 
 Reviewer: Approve 3d5cc7758fed82202b0da5736ef6377f4410fd83
+
+## Round 3 (diff only, 3d5cc7758f..36f231f66a)
+
+Diff read: `git diff -M 3d5cc7758f 36f231f66a`, leaving out the records files under `product/qa/reviews/` (P-303, a diff-only re-review). I raise
+nothing outside this diff. **Round count (REVIEW.md §6):** this is a push after a round-2 Approve, so it counts as round 3. Before the
+`Reviewer:` line below goes on the PR, the tech lead posts a `Lead allows round 3:` line (or treats this push as a pure re-stamp under their own rule).
+
+**0 Important, 1 Nit, 0 Pre-existing**
+
+This is a risky PR (a migration). It has no open Important finding.
+
+### What the code diff is
+* `prisma/migrations/20261212180000_shared__qa1076_door_children/` is renamed to `20261213010100_shared__qa1076_door_children/`.
+  `migration.sql` is a pure rename: `similarity index 100%`, 0 lines changed in `--stat`.
+* `rollback.sql` (88% similarity) changes only its two references: the `psql -f` path in the header comment and the
+  `DELETE FROM "_prisma_migrations" WHERE "migration_name" = '20261213010100_shared__qa1076_door_children'` line. Both use the new folder name.
+* Comment-only changes: `api/src/features/case-firm-door.ts:219`, `tests/check_csw3_firm_scope.ts:43` and
+  `tests/qa/check_qa1076_client_two_firms.ts:4`. Nothing else in the app code changes.
+
+### Evidence
+1. **Byte-identical:** `git diff -M 3d5cc7758f 36f231f66a --stat` shows `.../migration.sql | 0`, and the patch shows `similarity index 100%`.
+2. **Old stamp gone:** `git grep 20261212180000 36f231f66a` finds nothing (exit 1). Every new reference spells `20261213010100_shared__qa1076_door_children`.
+3. **Stamp is after main's newest:** I ran `git fetch origin main`, and origin/main is `fd157ca640` (13 Dec 00:59Z; unchanged by the fetch, so
+   it is current). The last entries of its `prisma/migrations` in sort order are `20261212160100_evidence__ag9_request` and
+   `20261213010000_platform-client-identity__cp1_portal_switch`. `20261213010100` sorts after both. `pr-migration-stamp.sh 36f231f66a…`:
+   `PASS migration slots: 1 new migration(s) against main's newest 20261213010000`, `PASS migration stamp`, exit 0.
+   Main's `cp1_portal_switch` migration does not mention `case_lookup`, `filing`, `filing_item`, `review_round`, `xr_case_lookup` or
+   `runtime_case`, so running it first does not change what this migration does.
+4. **Runs on the merge with main after the re-stamp:** `git merge-tree origin/main 36f231f66a` is clean. In a scratch worktree with
+   36f231f66a merged with origin/main (`8bde0586d4`; both migrations present, the PR's last), I ran:
+   * `check_qa1076_client_two_firms.ts` on isolated copy `rv_qa1076` :4431 (AI_LIVE=off): **16/16 passed, exit 0**. Line 5 gave
+     `{"open":201,"qFirms":"1","item":404,"print":404,"filing":404,"round":403,"roundMadeUp":403}`.
+   * `check_csw3_firm_scope.ts` on isolated copy `rv_csw3` :4432 (`PLATFORM_IDENTITY=local PLATFORM_SYSTEM_IDENTITY=local`): **166/166 passed, exit 0**.
+   Both copies were stopped and removed afterwards, and :4400 was never used. I started only the demo database cluster, not start.sh's API, and stopped it after.
+   I did not re-run GJ11. Its code path has not changed since 3d5cc7758f, and only the migration's name differs.
+
+### Finding
+1. **Nit (records out of date after the re-stamp; symptom, not code).** `product/qa/reviews/claude-runtime-qa1076-door.pr-body.md:28` says
+   "On the code head 3d5cc7758f (every commit after it is records only, under `product/qa/reviews/`)". `…pr-comments.md:3` tells the poster to check
+   that `git diff 3d5cc7758f..<head> --stat` shows only those files. Since 36f231f66a, neither is true: the diff now holds the rename and four
+   reference lines. So a poster who follows item 1 word for word would stop. Neither file records the 16/16 run on the merge with main after
+   the re-stamp, which the brief describes. (I could not read the live PR body: `gh` is not allowed in this session.) Fix: add one line under "Checks and results":
+   "36f231f66a re-stamps the migration to 20261213010100 (name only, migration.sql byte-identical); on 36f231f66a merged with main:
+   check_qa1076 16/16, csw3 166/166". Change pr-comments item 1 to name 36f231f66a as the last code commit and the round-3 Approve.
+   This does not block: records are outside REVIEW.md §2, and no §9 judgement rule covers it.
+
+Reviewer: Approve 36f231f66a33ffee0350b8242384687a572ffe4d
