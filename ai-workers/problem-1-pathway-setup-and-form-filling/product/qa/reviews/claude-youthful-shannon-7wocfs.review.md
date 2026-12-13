@@ -60,3 +60,67 @@ Reviewer: Approve bffd867979874239b0a25f67500039570401abbb
 I did not rerun the browser walks: the diff changes only the regex, one words step and a comment. The coordinator is rerunning `check_minor_batch_r2_browser` on :4436.
 
 Reviewer: Approve cf68334acb1d15c89c1e95122566435968dcc80e
+
+## Fresh reviewer (whole head 54188e2576)
+I had no earlier round on this PR. Under REVIEW.md §6 I reviewed the whole head, `git diff origin/main...54188e25761d1778b5414d3ce55bdbb22abcd6bf` (13 files, base e57e8e959). I read all of it myself and formed my own view before reading the rounds above. Rules: root `REVIEW.md` and `product/rules/review-judgement-rules.md`. The PR is not risky under §5: no money, permissions, schema, migration or CI files.
+
+**0 Important, 3 Nit, 1 Pre-existing**
+
+### What I ran (my own isolated copies on :4438 and :4439, never :4400)
+* `isolated.sh fr_mbr2 4438 start && tsx --tsconfig studio/api/tsconfig.json studio/tests/check_minor_batch_r2_browser.ts 4438 xr_studio_fr_mbr2`: **25/25, exit 0** (axe WCAG 2.2 A/AA clean on all three dialogs).
+* `isolated.sh fr_c82 4439 start && tsx … check_c82_record_browser.ts 4439 xr_studio_fr_c82`: **41/41**, including the new "QA-294 pass (screen)" step.
+* Usage line: I fed the new check's first `studio/tests/check_minor_batch_r2_browser.ts` line (`:13`) through `run-suites.sh`'s own regex (`product/tools/run-suites.sh:417`). It matches: name `rt_mbr2`, port 4436, args ` 4436 xr_studio_rt_mbr2`. The line stays in the parsed form, and the `--tsconfig` note sits on a separate comment line (`:14`), which the parser never reads.
+* Probes I scripted myself with Playwright on :4438, as the Case officer:
+  * At 400 px, Demo › Start With an LMIA… › Load as a draft gets a 403. The dialog says "Not loaded · Case officer (simulated) does not hold the author duty" and no toast appears. No sideways scroll (scrollWidth 400).
+  * In Change how IMM 5257 is filed at 400 px, ArrowDown moves the radio from PDF_UPLOAD to PAPER. Each radio has one label and its name is the way's own words (Online, PDF upload, Paper, Not needed).
+
+### Claims checked against the code
+* **QA-139** (`api/src/fill-case.ts:101`): holds. The pattern now matches "are not", and the only reason the filler writes with "are not" is `p5/transforms.ts:366`. Root cause fixed: it is fixed in the one shared words function, not on one screen.
+* **QA-171, key part** (`fill-case.ts:98,103`). Keys reach reasons from `transforms.ts:247`, `:263-264` and `:329`. Both callers pass a way to look up the question for a key: `fill-case.ts:316` (labels, then the frozen caption) and `case-prepare.ts:650` (the question only). This matches round 1's N2 (prefix list) and N3 (no caption fallback in Ready to file). I do not repeat them.
+* **QA-286** (`web/src/App.tsx:240,244,252,281-304`; `web/src/lib/api.ts:115`). Holds. Each of the three actions that skip the toast (`errorsInPlace`) shows `error.message` in its own dialog. The menu trigger only reads `isPending`. Cancel, Escape and the close button all call `reset()`, so a reopened dialog starts clean (the check covers this).
+* **QA-297** (`web/src/runtime/team.tsx:93-95`). Holds. All three `mutate` calls pass `onError: onErr(…)` (`:109,121,131`), and every error lands in a key the dialog renders: `err.rep`, `err.repUser`, `err.add`, `err.addUser` or `err.end`. `onErr` also writes `endUser`, which nothing renders, but the end endpoint has no `userId` field error (`api/src/team.ts:74,96` are the only ones). So no error is swallowed now that the toast is gone.
+* **QA-294** (`web/src/runtime/submission.tsx:141,148`). Holds. Each name starts with the visible words (WCAG 2.5.3, label in name) and `f.label` names the filing. The one existing exact-name use in a check, `check_c82_record_browser.ts:151`, is updated.
+* **QA-328** (`web/src/runtime/item-channels.tsx:153-164`). Holds. Only spans sit inside the `<label>`. Clicks on a disabled or recorded option do nothing. Keyboard behaviour is unchanged (my probe above).
+* **Records.** The four no-code closures (QA-132, 133, 166, 167) each name their check and main SHA. QA-139 and QA-151 are left to qa's #6898, and the PR says so. QA-168 and QA-171's count part stay open with a question and a recommendation each.
+* **Mutation claim.** I did not rerun it. From the code, each "pass" step tests behaviour that main's code lacks. QA-297's steps never ran in the PR's main run (the check stopped earlier). On main they would fail, because `useAction`'s `onError` always pushes the toast. The walk on main also showed it.
+
+### Findings
+**N4 · Nit · test may skip its fail case** · `studio/tests/check_minor_batch_r2_browser.ts:115`. The "QA-328 fail case" (a click on the words of a way IRCC does not accept selects nothing) runs only `if (disabled)`. If the release ever accepts every way for IMM 5257, the step disappears without a FAIL. It ran on my copy. Fix: `ok("setup: IMM 5257 has a way IRCC does not accept", !!disabled, opts)` before it, as the check already does for `other` (`:107`).
+
+**N5 · Nit · feedback can be out of view** · `web/src/App.tsx:283,294,304`. The "Not loaded" notice is the first thing in the dialog's scrolling body. At 400 px the body scrolls, so a person who scrolled down to read the list and then pressed the footer button gets the alert above the fold. A screen reader announces it (`role="alert"`), but on screen nothing seems to happen. Fix: `scrollIntoView({ block: "nearest" })` on the notice when the error is set, or render it in the footer area.
+
+**N6 · Nit · untested branch** · `web/src/App.tsx:240,252` against `check_minor_batch_r2_browser.ts:56-73`. The check proves the refusal-in-dialog only for "Load the configured checkpoint". "Load sample" and "Start With an LMIA…" share the code but have no step. I saw the second work by hand: 403 shown in the dialog, no toast. Fix (optional): one more step on the LMIA dialog, which is reachable as the Case officer once the six are loaded.
+
+**P2 · Pre-existing · requests the role cannot make** · seen with a Playwright `response` listener on `/content` as the Case officer (user-O) on :4438. The page fires 7 requests that answer 403: `/api/runs?active=1` (×2), `/api/demo/status`, `/api/draft?summary=1`, `/api/catalogue?…`, `/api/review-queue?filter=needs` (×2). Under `JOURNEY_STRICT=1` (LR-125) these console errors would fail any journey that takes this path. This PR did not cause them. Fix: a later row should gate the author page's queries on `canAuthor` (`web/src/lib/api.ts:102`).
+
+### Questions (left-out work)
+* None beyond the PR's own (QA-139 against #6898, QA-171's count part, QA-168) and round 1's (`check_qa_vv_1102_probe.ts` QA-151 line). I agree that each is correctly left out and named.
+
+### Journey test (reviewer role; no `screens/NN` item for this batch, and the brief limits my writes to this file, so the score is recorded here)
+The journeys, each as the Case officer except the last:
+1. Demo › Load the configured checkpoint, refused.
+2. Demo › Start With an LMIA…, refused, at 400 px.
+3. Change how IMM 5257 is filed, chosen by clicking a note, by the keyboard, and with an option IRCC does not accept.
+4. The IMM 5257 copy's "To write by hand" reasons, read through the API.
+5. As the Representative (user-R): Case team › Change representative with no reason, then with one.
+
+Underneath: the 403 status codes and the copy's `by_hand` data were read through the API, and the check's success toast confirms the change of representative. I could not test with a real screen reader, nor an unaided walk by an intended user (D17/D20, the founder's).
+
+| Criterion | Score | Evidence |
+|---|---|---|
+| Task completed | 1 | every journey ends as expected (25/25, 41/41, probes) |
+| Next step obvious | ½ | the refusal says why but not what to do (for example "switch to the Configuration author"); the API wording predates this PR |
+| Plain words | ½ | "does not hold the author duty", "(simulated)" are product terms; the hand-fill reasons are now words |
+| Feedback and state | 1 | one message, in place, no stale toast (QA-286, QA-297 steps) |
+| Correct data | 1 | 403 refused on the server; nothing loaded; change of representative recorded once |
+| Error recovery | 1 | reopening clears the refusal; the representative change succeeds after the reason |
+| Accessibility and screen sizes | 1 | axe clean on 3 dialogs; unique names (QA-294); 400 px, no sideways scroll; arrow keys on the radios |
+| Speed | ½ | not timed against STANDARDS §9; no wait over 1 s noticed in the walks |
+| Visual quality | 1 | screenshot of the 400 px refusal: clear danger notice, layout intact |
+| Trust and sources | 1 | Sample marked; no AI output involved |
+
+**Journey score: 8.5/10 (pass: 8 or more, no 0).** To raise it: give the refusal a next step (the Next step obvious row), and time the walks with `JOURNEY_STRICT=1` (the Speed row; P2 would show up there).
+
+Important findings: none.
+
+Fresh reviewer: Approve 54188e25761d1778b5414d3ce55bdbb22abcd6bf
