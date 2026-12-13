@@ -27,3 +27,11 @@ Source: RESUME-ON-NEW-ACCOUNT.md §6 (rows restart yes / if red), the switch aud
 
 ## Not restarted (from §6)
 #6564 (waits on #6678, then re-run `fast`); #6678, #6671, #6677, #6690, #6691, #6693, #6527's deploy.yml: founder merges (FOUNDER-MERGES.md); #6721, #6591, #6368: qa records, Ready + records queue; #6398: after merge, PR 2 waits on the P-877 decision row; #6640: #6678's draft twin, push nothing; older drafts #5568, #5635, #5681, #5685, #5694, #6103, #6117, #6328: Lead 1 reads each today and closes or restarts it (day list).
+
+## Started
+Wave 1, 09:06 IST 13 Dec, by Lead 1 in claude.ai (xpatready, Cloud, Opus 5.5 Medium read on the page), after Desk 29's "canary pushed"; weekly meter 3% after the wave (baseline 2% at 08:56):
+* W1-1 "QA after-merge pass": session_0193mKotujFzpTVkTAwX363R
+* W1-2 "Evidence NIGHTLY-RED-1211": session_0193mKouJTEyy7aAKt51SSdH
+* W1-3 "Runtime QA1085-J20-RACE": session_0193mKov3aZDpoAwgdZkGhME
+* W1-4 "Runtime AG1-LEAVER": session_0193mKowry9CjcpD4jQrfwzg
+Wave 2 not before 09:25 IST (start gate: 4 per 15 min, 12 in the first 2 h) and after this wave's usage reads under +4%.
