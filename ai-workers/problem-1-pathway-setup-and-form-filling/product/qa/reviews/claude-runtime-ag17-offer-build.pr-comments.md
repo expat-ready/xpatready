@@ -18,3 +18,9 @@ Breaker: Approve 144c00e17067978f9f2176dbe5a123030c5928b7
 Reviewer: Block 144c00e17067978f9f2176dbe5a123030c5928b7
 
 The Block is for I7 alone (a column missing from the person merge and export inventories, `check_fo9b_merge` 88/1). It is fixed in the next commit, which touches only the two inventory files: `check_fo9b_merge` 89/0 and `check_pf26_services_money_export` 19/0. Under §6 the Lead decides: accept the fix, or send a fresh reviewer on the whole head.
+
+Round 6 (the Lead allowed it, confirm-only 5126a09b3e..b46e0f6015), the reviewer's verdict line for the Lead to post:
+
+Reviewer: Block b46e0f6015916f53b8c144735d21b520dd783b5a
+
+The Block is for I1 alone: the eraser classed `corp_job_offer.signer_person_id` ELSEWHERE without counting it in `awaiting_other_eraser`, so an unsent offer's signatory could end ERASED with their name still in the offer. Fixed in the next commit (the count, the note, and a B2 case in `check_pf21d_fo_eraser`, 86/0, failing 85/1 without the count). The one-line HUMAN-REVIEW-1 test fix (CI parts (22)) goes in the commit after it.
