@@ -13,6 +13,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const { chromium } = require("../../node_modules/playwright");
 const AxeBuilder = require("../../node_modules/@axe-core/playwright").default;
+const { openCaseDetails } = require("../lib/case-details.cjs"); // PL-22-K5: the header's IDs and links are in Details
 
 const PORT = process.argv[2] ?? "4431", BASE = `http://localhost:${PORT}`, SHOTS = process.argv[3] ?? null;
 const results = [];
@@ -64,7 +65,7 @@ const route = async (method, p, actor, body) => {
     await dlg.getByRole("button", { name: "Open case" }).click();
     await r.waitForURL(/\/cases\/[0-9a-f-]{36}$/, T);
     const caseId = r.url().split("/").pop();
-    ok("J-A2 [2.1]: the case opens with the representative of record in its header", /CICC R000000/.test(await r.getByTestId("case-team").innerText()));
+    ok("J-A2 [2.1]: the case opens with the representative of record in its header", /CICC R000000/.test(await r.getByTestId("case-team").textContent() ?? ""));
 
     // [2.2] in words: the route refuses the case officer as the representative.
     const asOfficer = await route("PUT", `/runtime/cases/${caseId}/team/representative`, "user-R", { userId: "user-O", reason: "Sample: try the case officer" });
@@ -119,7 +120,7 @@ const route = async (method, p, actor, body) => {
 
     // [2.5] The firm admin changes the representative with a reason: history line; the IMM 5476 item names the new one.
     await r.evaluate(() => localStorage.setItem("xr-actor", "user-R"));
-    await r.reload();
+    await r.reload(); await openCaseDetails(r);
     await r.getByTestId("case-team").getByRole("button", { name: "Case team" }).click(T);
     const td = r.getByRole("dialog");
     await td.getByRole("heading", { name: "History" }).waitFor(T);

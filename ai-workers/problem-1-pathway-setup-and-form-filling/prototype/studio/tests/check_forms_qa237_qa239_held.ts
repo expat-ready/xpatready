@@ -5,8 +5,14 @@
 // is asked every time there, Review and release warns why, and the release goes through; confirming the form field (B86)
 // still puts the condition in force. Nothing a form reads is ever hidden. Saved answers only: US$0, live AI off, the
 // ledger unchanged. Every condition is Sample, Unconfirmed: expert. Fails on origin/main fbfb263c7 (the refusal).
+// QA-497 (Major, 16 Nov): the same steps once placed 186/155 questions instead of 185/154, so the list's hash changed.
+// QA497_RUNS=20 builds the list that many times, each from a fresh "Reset to the six", and asserts one hash and the same
+// counts every time; a run that differs names the questions its list adds or drops. Default 1 (the suite as before).
 //   zsh studio/tools/isolated.sh forms_held 4451 start && tsx studio/tests/check_forms_qa237_qa239_held.ts 4451 xr_studio_forms_held
+//   QA497_RUNS=20 tsx studio/tests/check_forms_qa237_qa239_held.ts 4451 xr_studio_forms_held
 import { randomUUID } from "node:crypto";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { APPROVER, AUTHOR, REVIEWER, pack2, run } from "../acceptance/lib/pack2.ts";
 
 const T = pack2("QA237");
@@ -52,15 +58,36 @@ async function configured(id: string) {
   await T.sourceGate(id);
 }
 
-run(async () => {
+const LIST = "vv.single-ae2133b8a398", RUNS = Math.max(1, Number(process.env.QA497_RUNS ?? 1));
+/** From a fresh "Reset to the six", Visitor visa's people, forms and questions by the people's steps (what
+ *  needQuestions runs on the six); the question list the saved run is planned on, and the step counts. */
+async function questionList() {
   ok("setup: Reset to the six", (await call("POST", "/demo/reset-to-six", { confirm: "RESET" }, AUTHOR)).status < 300);
   await T.ready();
-  const vv = T.combo("vv.single"), sp = T.combo("sp.outside");
+  const vv = T.combo("vv.single");
   await T.people(vv);
   for (const f of ["IMM 5257", "IMM 5707"]) await call("POST", `/combinations/${vv}/forms`, { formKey: f }, AUTHOR);
-  await T.needQuestions(vv);
-  const list = (await call("POST", `/combinations/${vv}/pqr-picks/plan`, { mode: "replay" }, AUTHOR)).body?.guide?.questions;
-  ok("C4.11 pass: Visitor visa's question list is still vv.single-ae2133b8a398, so the saved run replays", String(list).endsWith("/vv.single-ae2133b8a398.questions.json"), list);
+  const steps = await T.questionsBySteps(vv);
+  console.log(`SETUP questions through the people's steps: ${JSON.stringify(steps).slice(0, 400)}`);
+  await T.needQuestions(vv); // stops with exit 2 if the steps gave no questions
+  const list = String((await call("POST", `/combinations/${vv}/pqr-picks/plan`, { mode: "replay" }, AUTHOR)).body?.guide?.questions);
+  return { vv, list, approved: steps.approved, placed: steps.placed };
+}
+const keys = (list: string) => { try { return new Set<string>(JSON.parse(readFileSync(join(import.meta.dirname, "..", "..", "..", list.replace(/^.*?(prototype\/p2\/)/, "$1")), "utf8")).questions.map((q: { role: string; key: string }) => `${q.role}:${q.key}`)); } catch { return new Set<string>(); } };
+
+run(async () => {
+  // QA-497: the loop step. Runs 1..RUNS-1 here; the last run is the one the checks below use.
+  const seen: { list: string; approved: number; placed: number }[] = [];
+  for (let i = 1; i < RUNS; i++) { const r = await questionList(); seen.push(r); console.log(`QA-497 run ${i}/${RUNS}: ${r.list.split("/").pop()} approved ${r.approved}, placed ${r.placed}`); }
+  const last = await questionList(), { vv, list } = last;
+  seen.push(last);
+  console.log(`QA-497 run ${RUNS}/${RUNS}: ${list.split("/").pop()} approved ${last.approved}, placed ${last.placed}`);
+  const odd = seen.filter((r) => !r.list.endsWith(`/${LIST}.questions.json`) || r.approved !== 185 || r.placed !== 154);
+  const base = keys(`prototype/p2/question-lists/${LIST}.questions.json`);
+  ok(`C4.11 pass (QA-497): ${RUNS} of ${RUNS} runs from a fresh Reset to the six build one question list, ${LIST}, approving 185 and placing 154 each time`, odd.length === 0,
+    odd.map((r) => { const k = keys(r.list); return { ...r, adds: [...k].filter((x) => !base.has(x)), drops: [...base].filter((x) => !k.has(x)) }; }));
+  const sp = T.combo("sp.outside");
+  ok("C4.11 pass: Visitor visa's question list is still vv.single-ae2133b8a398, so the saved run replays", list.endsWith(`/${LIST}.questions.json`), list);
   await configured(sp);
   const spBefore = await config(sp);
   ok("setup: before any condition, Study permit holds none and has no Hiding error", !spBefore.snapshot.held_conditions && !(await problems(sp)).some((p) => HIDING.test(p.message ?? "")));

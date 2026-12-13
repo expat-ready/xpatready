@@ -29,6 +29,7 @@ import { chromium, type Page } from "playwright";
 import { agent, call, confirmAll, FAMILY, firms, openCase, PORT, sql } from "../acceptance/lib/m3.ts";
 import { recorder } from "./runtime/api.ts";
 import launchLib from "../acceptance/lib/launch-options.cjs";
+import caseDetails from "./lib/case-details.cjs"; // PL-22-K5: the header's IDs and links are in Details
 
 const { ok, summary } = recorder();
 const BASE = `http://localhost:${PORT}`, STUDIO = join(import.meta.dirname, "..");
@@ -95,7 +96,7 @@ async function as(actor: string): Promise<Page> { const p = await ctx.newPage();
 /** On screen: the household line's number and each tab's "to confirm", in the officer's Agent view. */
 async function screenCounts(caseId: string, shot: string) {
   const p = await as(officer);
-  await p.goto(`${BASE}/cases/${caseId}`);
+  await p.goto(`${BASE}/cases/${caseId}`); await caseDetails.openCaseDetails(p);
   const hh = p.locator("[data-household-to-confirm]"); await hh.waitFor({ timeout: 60_000 });
   await p.locator("[data-tab]").first().waitFor({ timeout: 60_000 });
   // A tab shows "N to confirm" only when N > 0 (QA-417): no count on a tab reads as 0.
