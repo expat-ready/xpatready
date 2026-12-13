@@ -346,9 +346,22 @@ try {
   const late11 = await call("POST", `/api/platform/staff/${L11}/hand-over`, A11, { work: { to: U } });
   unregisterWorkHandover("zz-midway");
   ok("L11 fail (AG1-LEAVER-LOCK): a sender deactivated between the guard's read and the hand-over is refused (401) and nothing is handed over",
-    d11.status === 200 && (await statusOf(A11)) === "DEACTIVATED" && [401, 403].includes(late11.status) && late11.body.code === "SESSION_REVOKED"
+    d11.status === 200 && (await statusOf(A11)) === "DEACTIVATED" && late11.status === 401 && late11.body.code === "SESSION_REVOKED"
       && (await ownersOf([l11lead]))[0] === L11 && midway.applied.length === 0,
     { d11: d11.status, status: late11.status, body: late11.body, lead: await ownersOf([l11lead]), applied: midway.applied.length });
+  // Review N1 / break m2: the other refusals of the same check on this path, each moving nothing.
+  const midwayCase = async (label: string, change: (who: string) => Promise<unknown>, status: number, code: string) => {
+    const who = await person(`admin11-${label}`, "ADMIN");
+    let err: unknown = null;   // prepare's errors are swallowed by prepareWork: a change that did not happen fails here, loudly
+    const spy = Object.assign(fakeWorkHandover(`zz-${label}`, { count: 1 }), { async prepare() { try { await change(who); } catch (e) { err = e; } return null; } });
+    registerWorkHandover(spy);
+    const r = await call("POST", `/api/platform/staff/${L11}/hand-over`, who, { work: { to: U } });
+    unregisterWorkHandover(`zz-${label}`);
+    ok(`L11 fail (AG1-LEAVER-LOCK, ${label}): refused ${status} ${code} and nothing is handed over`,
+      err === null && r.status === status && r.body.code === code && (await ownersOf([l11lead]))[0] === L11 && spy.applied.length === 0, { err: String(err), status: r.status, body: r.body, applied: spy.applied.length });
+  };
+  await midwayCase("demoted", (who) => q("update platform_role_grant set ended_at = now(), ended_by = 'seed:ag1l' where staff_id = $1 and ended_at is null", [who]).then(() => q("insert into platform_role_grant (id, firm_id, staff_id, role, granted_by) values (gen_random_uuid(), $1, $2, 'CASE_OFFICER', 'seed:ag1l')", [FA, who])), 409, "ROLES_CHANGED");
+  await midwayCase("signed-out", (who) => q("insert into platform_session_revocation (id, firm_id, staff_id, revoked_at, reason) values (gen_random_uuid(), $1, $2, now(), 'sign-out-everywhere')", [FA, who]), 401, "SESSION_REVOKED");
   const B11 = await person("admin11b", "ADMIN"), ok11 = await call("POST", `/api/platform/staff/${L11}/hand-over`, B11, { work: { to: U } });
   ok("L11 pass: an active Admin's hand-over of the same person then moves their lead", ok11.status === 200 && (await ownersOf([l11lead]))[0] === U, ok11.body);
 

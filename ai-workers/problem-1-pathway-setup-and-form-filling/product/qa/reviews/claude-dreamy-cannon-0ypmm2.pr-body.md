@@ -14,12 +14,12 @@ WorkHandover exists only on #6764 (`claude/runtime-ag1-leaver`, approved, not ye
 3. Test L11 in `tests/check_ag1_leaver_handover.ts`.
 
 ## Done when (this row); stop after 3 tries on any one failing check
-Done when: `tests/check_ag1_leaver_handover.ts` L11 — an Admin deactivated between the guard's read and the hand-over (a module's `prepare`, which runs after the guard and before the lock) is refused 401 SESSION_REVOKED, the leaver's lead stays theirs and no module applied — passes, and the whole AG1-LEAVER suite still passes.
+Done when: `tests/check_ag1_leaver_handover.ts` L11 — an Admin deactivated between the guard's read and the hand-over (a module's `prepare`, which runs after the guard and before the lock) is refused 401 SESSION_REVOKED, the leaver's lead stays theirs and no module applied (and the same for a sender demoted, 409 ROLES_CHANGED, or signed out everywhere, 401) — passes, and the whole AG1-LEAVER suite still passes.
 
-Mutation: platform/identity/work-handover.ts handOver without lockFirmAsActor -> L11 fail "a sender deactivated between the guard's read and the hand-over is refused" fails (status 200; 96 PASS, 1 FAIL)
+Mutation: platform/identity/work-handover.ts handOver without lockFirmAsActor -> the three L11 fail checks (deactivated, demoted, signed out) fail (status 200; 96 PASS, 3 FAIL)
 
 ## Checks
-* `tests/check_ag1_leaver_handover.ts`: 97 PASS, 0 FAIL (exit 0); with the mutation above 96 PASS, 1 FAIL.
+* `tests/check_ag1_leaver_handover.ts`: 99 PASS, 0 FAIL (exit 0); with the mutation above 96 PASS, 3 FAIL.
 * Suites of the shared lock (`inFirm`, scratch databases): PF-117 deactivate hand-over 34/0, PF-27 lock 28/0, AG11-DEACT 13/0, TK5 task hand-over 12/0 (exit 0 each); PF-4 identity on an isolated copy (:4541) 121/121 (exit 0).
 * `node product/tools/graph.mjs --check`: exit 0. `count-any.mjs --against origin/main`: 413 at base, 413 now.
 * `run-suites.sh --changed origin/main..HEAD` selected every suite (#6764's shared files are in that range), so the suites of the touched files were run by their usage lines above; the PR's check runs the rest.
@@ -30,5 +30,15 @@ Docs read: none (no new library API)
 On the demo: nothing visible; the staff panel's "Hand over their work" behaves as before for an active sender.
 Cost: US$0 (live AI off). Context share: about 15%.
 
+## Review round 1 (271a47a420da05abe3e5a5723b12e580d647f8bf): reviewer Approve (1 Nit), breaker Approve (2 Minor, 17 attacks held)
+Reports: `product/screens/AG1-LEAVER/review-lock.md`, `break-report-lock.md`.
+* Reviewer N1 / breaker m2 (only the deactivated case tested; L11 accepted 403 too): fixed in the next commit. L11 now also covers a sender demoted mid-request (409 ROLES_CHANGED) and one signed out everywhere (401 SESSION_REVOKED), pins 401, and fails loudly if the mid-request change itself did not happen (prepareWork swallows errors).
+* Breaker m1 (`prepareWork`'s calendar read runs before the re-check, so a refused sender still causes one receiver calendar read): kept. It predates this PR (fresh-review I1 put the outside reads before the transaction on purpose, so no outside call is made under the firm lock), PF-6 deactivate has the same order, nothing reaches the sender and the read is discarded. Moving the re-check before it would need a second transaction; not in this row's scope.
+* Reviewer questions (other firm-lock takers without the actor re-check: billing plan change, terms): outside this row; a possible row for the tech lead.
+
 ## Questions
 None.
+
+🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+https://claude.ai/code/session_0193mKouvYPxzGDvXsjBmLAd
