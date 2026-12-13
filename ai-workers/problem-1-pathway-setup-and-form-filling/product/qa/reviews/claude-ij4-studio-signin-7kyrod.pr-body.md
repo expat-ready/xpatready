@@ -29,7 +29,7 @@ Duplicate check: searched `BACKLOG*.md` and `history/BACKLOG-done-*.md` (IJ-4 on
 ## Done when
 Done when: `tests/check_ij4_studio_session.ts` passes (a content author's token edits a combination as that staff member; a firm Owner's token is refused (403) on every configuration write; a support-only token is refused on author steps) and the reviewer approves. Stop after 3 tries (1 used).
 
-`tests/check_ij4_studio_session.ts` on a fresh isolated copy (`isolated.sh rt_ij4 4593 start AI_LIVE=off PLATFORM_IDENTITY=local PLATFORM_SYSTEM_IDENTITY=local`): **46 passed, 0 failed, exit 0** at a2ab4897b5 (37 at round 1's 577b9c39d5). Part 2 sweeps the 172 configuration writes the code declares:
+`tests/check_ij4_studio_session.ts` on a fresh isolated copy (`isolated.sh rt_ij4 4593 start AI_LIVE=off PLATFORM_IDENTITY=local PLATFORM_SYSTEM_IDENTITY=local`): **50 passed, 0 failed, exit 0** at d34f653fc3 (46 at a2ab4897b5, 37 at round 1's 577b9c39d5). Part 2 sweeps the 172 configuration writes the code declares:
 * `PASS  IJ-4 pass (a): the content author's token edits the combination (200)` / `… written as that staff member (ourstaff:<id>, OUR_STAFF), with their name`
 * `PASS  IJ-4 fail (b): a firm Owner's token as x-staff-session is 403 FIRM_SESSION_REFUSED on every configuration write (172)`, and the same as `x-system-session` and as Authorization; nothing written
 * `PASS  IJ-4 fail (c): a support-only token is 403 NOT_CONTENT_STAFF on every configuration write (the author steps)`, and on a read; one REFUSED line per refusal
@@ -43,6 +43,7 @@ Explainer: not applicable (no screen change; API only, the web is IJ-6).
 
 ## Checks
 * `run-suites.sh --changed origin/main..HEAD` selects ALL (`core.ts` is shared), so per `/next` §4 I ran the touched code's suites by their usage lines (`--only`) at 577b9c39d5: 15 of 16 PASS (`check_ij4_studio_session` 37/37, `check_pf4s_system_signin` 104/104, `check_pf17_demo_signin` 16/16, `check_ij1_session_actor` 45/45, `check_aud1b_adapter` 44/44, `check_aud1m_case_writes` 17/17, `check_aud3_access` 68/68, `check_aud3c_platform_line` 16/16, `check_case_feed` 42/42, `check_features_registry` 27/27, `check_pf117_invites` 38/38, `check_pf17_console` 50/50, `check_qa621_persona_door_production` 20/20, `check_csw3_firm_scope` 166/166, `check_s5_slice1` 61/61). **`check_ij3_no_actor_header` FAIL**: its setup's `POST /api/demo/load` (configured sample) passes its 120 s limit in this container (server log: 499 after 119 997 ms, no error). **The same suite on an untouched `origin/main` copy fails the same way**, so this is the container's speed, not this PR; the PR's GitHub check runs it on CI's runners.
+* At d34f653fc3 (round 2's fixes), `--only`: 8 of 8 PASS (`check_ij4_studio_session` 50/50, `check_pf4s_system_signin` 104/104, `check_ij1_session_actor` 45, `check_aud1b_adapter` 44, `check_aud3_access` 68, `check_ai_orchestration` 22/22, `check_ai_launch_paths` 44/44, `check_features_registry` 27), exit 0. At 1303d515f8: 10 of 10 PASS (the same plus `check_aud1m_case_writes` 17, `check_aud3c_platform_line` 16).
 * `node tools/typecheck.mjs`: PASS, no new type errors (api 15 known, web 0).
 * `node product/tools/graph.mjs --check` exit 0; `count-any.mjs --against origin/main`: 413 → 413; `tsc --noEmit -p api` clean.
 * `module-cards.py tree` FAILs only on pre-existing files this PR does not touch (`MODULE.cases.md` 41 lines, two web rows); fragments added: `MODULE.core.rows/IJ-4.md`, `features/MODULE.rows/IJ-4.md`, `platform/MODULE.rows/IJ-4.md`.
@@ -62,6 +63,12 @@ Docs read: none (no new library API; NestJS guards as already used in `case-firm
   * M1 (the form finder fails for content staff; background steps fell back to `user-A`): fixed in a2ab4897b5 (`starterOf`), test part (e).
   * M2 (Demo › Load the finished story breaks for content staff): fixed in a2ab4897b5 (`/api/demo` off the Studio door), test part (e).
   * m1 (name helpers in ~20 Studio files read only the simulated people, so our staff show as "A person" or `ourstaff:<uuid>` in "by" fields): not fixed here; that is display, IJ-5's and IJ-6's ("older history keeps its simulated ids readable"). Question 5.
+* Round 2 at 1303d515f8 (`screen-reviewer`, diff since 577b9c39d5): **Block**, 1 Important, 2 Nit.
+  * 5 (an AI draft step started from the `.finally` of the step before it ran inside that step's request scope, so a second content author's steps were refused): fixed in 85728f2827. `core.ts` `apartFromRequest` starts the AI queue's steps and the form finder's run outside any request scope; fail test first (two starters, then PASS).
+  * 6 (the finder run never re-checked its starter's duty): fixed in 85728f2827 (`need(actor, "author")` after `starterOf`), test in d34f653fc3.
+  * 7 (the IJ-3 comment sat on the wrong import): fixed in 85728f2827.
+* Round 3 (the last) is a fresh reviewer's whole-head review (REVIEW.md §6), posted as `Fresh reviewer: <verdict> <full head SHA>`.
+* `Reviewer:` lines for the PR comments (a cloud lane cannot write to the PR: `gh api` comment and body edits were refused here): `Reviewer: Changes 577b9c39d5c9c71b35fceaa44aa5c7e6a98222b5`, `Reviewer: Block 1303d515f8f3c960b5c3c66c4ad671b8e61a5d79`.
 
 ## Questions
 1. Question for the tech lead: the row's `waits on` says "the challenge" (Lead 9, P-841: one fresh challenge for IJ-4..6 and FD-11 before they are built). I found no challenge file for IJ-4 on main; the brief told me to build it. Recommendation: the breaker run on this PR (permissions) stands in for it, unless you want a separate challenge first.
