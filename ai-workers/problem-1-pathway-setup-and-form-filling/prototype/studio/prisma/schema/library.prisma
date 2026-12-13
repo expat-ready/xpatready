@@ -249,6 +249,10 @@ model DocumentType {
   notarisationRule     String?     @map("notarisation_rule")
   hasExpiry            Boolean?    @map("has_expiry")
   maxAgeDays           Int?        @map("max_age_days")
+  /// SA1B-VALIDITY (SA-1B-22, CR-580): the day an expiry is checked against: SUBMISSION (the filing's target filing date,
+  /// else today) or END_OF_STAY (the requested end of stay, on a filing that has one); null = today's rule (CS-D7).
+  /// Cited like the other defaults (document_type_expiry_reference_cited_check).
+  expiryReference      String?     @map("expiry_reference")
   defaultsSourceQuote  String?     @map("defaults_source_quote")
   defaultsSourceFile   String?     @map("defaults_source_file")
   version         Int

@@ -678,7 +678,10 @@ export class CasePrepare {
       const ask = l.missing.filter((m) => !m.answered).map((m) => m.question);
       return filing ? [{ subject: p.subject, person: p.label, filing, document_type: l.document.key, label: l.label, required: false, never_waivable: true, waiting: ask.length ? ask.join(", ") : "the questions its condition reads" }] : [];
     }));
-    const flagWarn = await flagWarningsOf(this.db, people.map((p) => p.subjectId), (s as { document_types?: { key: string; name: string }[] }).document_types ?? []); // CS-D7 (4)
+    // CS-D7 (4); SA1B-VALIDITY (2), (3): each person's filing's target filing date and the requested end of stay.
+    const validityFilings = await filingsBySubject(this.db, c.id);
+    const flagWarn = await flagWarningsOf(this.db, people.map((p) => p.subjectId), (s as { document_types?: { key: string; name: string }[] }).document_types ?? [],
+      { filingOf: (subject) => validityFilings.get(subject), requestedEnd: requestedEndOf(clean, people.find((p) => p.role === "case")?.subjectId) });
     const readiness = await readinessOfCase(this.db, { workspaceId: c.workspaceId, caseId: c.id, filings: filings.map((f) => f.id), forms: formItems, reviewAfterMove, releaseUpdate,
       byHand: (form, subject) => handOf.get(`${form}|${subject}`) ?? [],
       copy: copyOf,
@@ -1002,6 +1005,7 @@ const withRevision = (v: string, revision: number) => (revision > 1 ? `${v}~r${r
 export { busyWords } from "./busy.ts";
 import { busyWords } from "./busy.ts";
 import { flagWarningsOf } from "./case-document-flags.ts"; // CS-D7 (4)
+import { filingsBySubject, requestedEndOf } from "./document-validity.ts"; // SA1B-VALIDITY
 /** The version of a set of current filings and items (the same rule for the view and for a write's check). */
 function versionOf(filings: { id: string; submissionGroupId: string }[], items: { id: string; channel?: string | null; version: number }[]) {
   const groups = [...new Set(filings.map((f) => f.submissionGroupId))].map((id) => ({ id, filings: filings.filter((f) => f.submissionGroupId === id).map((f) => f.id) }));

@@ -23,6 +23,7 @@ import { CorrectNumber, RecordSubmission } from "../../contracts/submission-reco
 import { checkApplicationNumber, duplicateWarning, type NumberRule } from "../../engine/runtime/filing-record.ts";
 import { recordedPeople, coverageProblem, duplicateInGroup, submittedOnProblem } from "../../engine/runtime/submission-record.ts";
 import { behindOf, preparersOf, reviewRecordOf } from "../../engine/runtime/preparers.ts";
+import { anyReference, requestedEndOf, submittedValidity } from "./document-validity.ts"; // SA1B-VALIDITY (2)
 import { caseWork } from "./case-work.ts"; // BK-18 (QA-448): who really prepared the filing
 import { checkValue } from "../../engine/runtime/case.ts";
 import { formCoverage } from "../../engine/runtime/forms.ts";
@@ -160,6 +161,12 @@ export class Submission {
     const peopleRead = peopleKey(c.participants);
     const portal = (view as { portal?: string | null }).portal ?? null;
     const reviewOf = new Map(((view as { readiness?: { filing: string; reviewed: { by: string; kind: string; at: string } | null }[] }).readiness ?? []).map((x) => [x.filing, x.reviewed]));
+    // SA1B-VALIDITY (2), SA-1B-155: the validity check runs again against the day each filing was submitted; its result
+    // is kept on the record as one `{ validity }` entry after the forms' (only when the release names a reference day).
+    const types = ((s as { document_types?: { key: string; name: string; defaults?: import("../../engine/snapshot.ts").SnapTypeDefaults }[] }).document_types ?? []);
+    const validityDocs = anyReference(types) ? await this.db.caseDocument.findMany({ where: { subjectId: { in: [...new Set(filings.flatMap((f) => f.applicants.map((a) => a.subject)))] }, current: true }, select: { id: true, subjectId: true, documentType: true, expiresOn: true, fileName: true } }) : null;
+    const requestedEnd = requestedEndOf(answers, people.find((p) => p.role === "case")?.subjectId), checkedOn = new Date().toISOString().slice(0, 10);
+    const validityOf = (l: { filing: string; submitted_on: string }) => validityDocs ? [submittedValidity(validityDocs, filings.find((f) => f.id === l.filing)!.applicants.filter((a) => a.mode === "applying").map((a) => a.subject), types, { submittedOn: l.submitted_on, combination: String((filings.find((f) => f.id === l.filing) as { combination?: string } | undefined)?.combination ?? ""), requestedEnd, checkedOn })] : [];
     // BK-18 (QA-448): the case's own work record, read once before the lock (never a second connection under it).
     const work = await caseWork(this.db, c.id);
     await this.db.$transaction(async (tx) => {
@@ -185,7 +192,7 @@ export class Submission {
         const who = rec?.self ? { preparedBy: rv!.by, reviewedBy: rv!.by } : recordedPeople(rv, team, actor.id, new Date(), prep);
         await tx.filing.update({ where: { id: l.filing }, data: { applicationNumber: l.application_number } });
         await tx.filingRecord.create({ data: { workspaceId: c.workspaceId, caseId: c.id, filingId: l.filing, submissionGroupId: g!.id, portal, ourReference: l.our_reference, submittedOn: new Date(`${l.submitted_on}T00:00:00Z`),
-          applicationNumber: l.application_number, feeReceipt: l.fee_receipt, preparedBy: who.preparedBy, reviewedBy: who.reviewedBy, recordedBy: actor.id, filedFacts: formsOf(l.filing) as object } });
+          applicationNumber: l.application_number, feeReceipt: l.fee_receipt, preparedBy: who.preparedBy, reviewedBy: who.reviewedBy, recordedBy: actor.id, filedFacts: [...formsOf(l.filing), ...validityOf(l)] as object } });
       }
       // B152 (FQ-7): the group's fees as this view showed them, frozen with the record; /prepare reads them back.
       await tx.submissionGroup.update({ where: { id: g!.id }, data: { recordedFees: recordedFeesOf(view, g!.id, want) as object } });

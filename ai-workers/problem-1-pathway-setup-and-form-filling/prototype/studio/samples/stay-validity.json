@@ -1,0 +1,11 @@
+{
+ "about": "SA1B-VALIDITY (SA-1B-156; CR-580): the filings whose passport is checked against the requested end of stay, and the Sample fact that holds that end. Data, not code (P-319): api/src/document-validity.ts names no combination. No form line of these combinations asks the end of the stay as one date, so the fact is a Sample question (case.requested_stay_end, asked once for the application) that a configurator adds to the pack through the library; the sample loader cannot add it yet (its rule-fact door, samples/form-setup.json, takes Yes/No facts a form rule reads only: question on the PR). A visitor record filing is named by its words: the sample library has no visitor record combination yet, so none is listed; a configured one is added here by its key.",
+ "status": "Sample, Unconfirmed: expert. The IRCC rule behind the warning (a permit is not normally given past the passport's expiry) is not cited yet: canada.ca was not reachable from the cloud lane on 13 Dec 2026 and no saved official page states it (official-sources/ircc/instructions/guide-5553.html read: it does not). Until `citation` holds the page, quote and date (compliance-trace.md row SA1B-VALIDITY), every warning carries \"Sample\" (P-170, AGENTS rule 4; ASSUMPTIONS.md).",
+ "fact": "case.requested_stay_end",
+ "filings": {
+  "wp.family": "work permit",
+  "wp.lmia_inside": "work permit",
+  "sp.outside": "study permit"
+ },
+ "citation": null
+}
