@@ -42,14 +42,22 @@ Explainer: none (no screen or copy change).
 Duplicate check: searched BACKLOG*.md and history/BACKLOG-done-*.md ("QA-1091", "c69", "settle"), open PRs (records #6784, qa #6778), main's code and qa/BUGS.md. Found none beyond the row itself (only in records PR #6784; this spec stands in for it).
 Docs read: none (no new library API). Playwright `waitFor` and `waitForFunction` are already used in this check. The query library's scheduler was read in the installed `@tanstack/query-core` 5.101.1 source (`notifyManager.js`).
 
+## Review
+Round 1 (screen-reviewer, Opus) on f3de249f14303bf7d0c630d022bcf7675513ef29: **Approve**, 0 Important, 1 Nit, 3 Pre-existing (`qa/reviews/claude-screens-c69-retry.review.md`). The reviewer reproduced the CI failure with the old wait (49/54, focus on the page body, as in CI) and confirmed that the new wait fails when focus is blocked from `#result` (53/54). The breaker was not run: there is no permissions change.
+* Nit (the focus step does not say it timed out): not fixed. The step already fails loudly, and a push would need a new round.
+* Pre-existing 2 (lines ~122/137, same race after Run again and Mark reviewed) and 3 (line ~151, `.catch(() => {})` after a wait): proposed as one follow-up row, below.
+* Pre-existing 4 (app: a failed run leaves keyboard focus on the page body, WCAG 2.4.3, `eligibility.tsx:215-217`): proposed as a screens row.
+Commits after f3de249f14 add only files under `qa/reviews/` (this body, the review, the gate lines); no code.
+
 ## Follow-ups (not in this PR, to keep its scope; for the tech lead)
-The same `settle()` gap may apply to the other action steps in this check. "Run again" (line ~122) waits for the dialog to close and then for `settle()`; its re-read is not busy-marked either. They have no CI first-try failures on record. One `afterAction()` helper would close the shape everywhere (qa's report, "Later · Scaffolding").
+The same `settle()` gap may apply to the other action steps in this check. "Run again" (line ~122) waits for the dialog to close and then for `settle()`; its re-read is not busy-marked either. They have no CI first-try failures on record. One `afterAction()` helper would close the shape everywhere (qa's report, "Later · Scaffolding"). The same follow-up row should drop line ~151's silent `.catch` (reviewer Pre-existing 3).
+* Screens row (reviewer Pre-existing 4): after a failed Run case check, focus is lost on the page body. Recommendation: call `focusBack` in the run's `onError` too, with a check that makes the POST return a 4xx.
 
 ## On the demo
 Nothing changes on the demo (test only).
 
 ## Questions
-None.
+Question for the tech lead: shall I take the two follow-up rows above as new rows? My recommendation is yes: one test row for this check's other `settle()` reads and line ~151's `.catch`, and one screens row for focus after a failed run.
 
 Context share: about 30 %.
 
