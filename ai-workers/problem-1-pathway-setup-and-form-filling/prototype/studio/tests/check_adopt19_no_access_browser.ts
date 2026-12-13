@@ -6,6 +6,9 @@
 //      opening the same three pages sees no NoAccess state. (The row named a Case Officer for all three; a Case Officer holds
 //      Trust's and Booking types' keys on main, and no role's rule changes here: question for the tech lead on the PR.)
 //   N2 (never the raw key) no page text holds a raw key such as "agent/";
+//   F  (feature off) with trust off (sample-solo's Owner, trust Unanswered), Trust, To move and Monthly check each show the
+//      one FeatureOff banner saying only "This page is not available for your firm.", no trust word (AG-6-59); fail: the
+//      same scan catches a planted "Trust is turned off for your firm.";
 //   N3 (one way home) "Go to your home" is reached by Tab and Enter leaves the refused page;
 //   G  (no own words left) a grep of the 12 page files finds no refusal sentence of their own; fail: the grep catches a planted one;
 //   K  axe-core 0 serious or critical (WCAG 2.2 A/AA) on the state, 375/1024/1440 px no sideways scroll, no page error.
@@ -61,7 +64,7 @@ const person = async (role: string) => {
 };
 const [TREAD, TBILL, TOFFICER] = [await person("READ_ONLY"), await person("BILLING_FINANCE"), await person("CASE_OFFICER")];
 await db.$disconnect();
-const TOWNER = await signIn("sample-firm", { actorId: "user-R" });
+const TOWNER = await signIn("sample-firm", { actorId: "user-R" }), TSOLO = await signIn("sample-solo", { actorId: "user-S" });
 const PAGESEEN = [
   { name: "Trust", who: "Read only", tok: TREAD, path: "/money/trust", key: "agent/invoice:show", words: "Invoice: show" },
   { name: "Booking types", who: "Billing and finance", tok: TBILL, path: "/front-office/settings/booking-types", key: "agent/booking-event-type:list", words: "Booking event type: list" },
@@ -116,6 +119,16 @@ try {
     ok(`ADOPT-19 K: ${width} px, the NoAccess state shows and nothing scrolls sideways`, (await p.locator("main [data-no-access]").count()) === 1 && !(await sideways(p)));
     await p.context().close();
   }
+  // F: the feature-off banner (trust Unanswered at sample-solo, as check_fo7m_monthly_check_browser.ts B6 reads it)
+  const TRUSTWORD = /\btrust\b/i, solo = await tab(TSOLO);
+  for (const path of ["/money/trust", "/money/to-move", "/money/monthly-check"]) {
+    await solo.goto(`${BASE}${path}`); await solo.locator("main [data-feature-off]").waitFor({ timeout: 60_000 });
+    const banner = (await solo.locator("main [data-feature-off]").innerText()).trim(), main = await solo.locator("main").innerText();
+    ok(`ADOPT-19 F pass: trust off, ${path} shows the one FeatureOff banner, only "This page is not available for your firm.", no trust word`,
+      banner === "This page is not available for your firm." && !TRUSTWORD.test(main) && (await solo.locator("main [data-no-access]").count()) === 0, { banner, main: main.slice(0, 200) });
+  }
+  ok("ADOPT-19 F fail: the same scan catches a planted trust word", TRUSTWORD.test("Trust is turned off for your firm."));
+  await solo.context().close();
   const own = await tab(TOWNER);
   const seen: number[] = [];
   for (const x of PAGESEEN) { await visit(own, x.path); seen.push(await own.locator("main [data-no-access]").count()); }

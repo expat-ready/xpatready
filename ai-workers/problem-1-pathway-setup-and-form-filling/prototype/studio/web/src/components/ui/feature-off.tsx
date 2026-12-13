@@ -13,9 +13,10 @@ export type FeatureOffProps = Omit<React.ComponentProps<"section">, "children"> 
 
 export function FeatureOff({ feature, className, ...rest }: FeatureOffProps) {
   return (
-    <section role="status" data-feature-off className={cn("rounded-lg border border-border border-l-4 border-l-primary bg-surface-raised px-4 py-3 text-sm", className)} {...rest}>
+    <section data-feature-off className={cn("rounded-lg border border-border border-l-4 border-l-primary bg-surface-raised px-4 py-3 text-sm", className)} {...rest}>
       <p className="font-semibold" data-feature-off-title>{feature ? `${feature} is turned off for your firm.` : FEATURE_OFF_TITLE}</p>
-      <p className="mt-0.5 text-text-muted">Your firm's plan or settings do not include it. Ask your firm's Owner or Admin if you need it.</p>
+      {/* Named only: unnamed, the page says only the one sentence (AG-6-59: no reason, no trust word, no ask an Owner cannot act on). */}
+      {feature ? <p className="mt-0.5 text-text-muted">Your firm's plan or settings do not include it. Ask your firm's Owner or Admin if you need it.</p> : null}
     </section>
   );
 }

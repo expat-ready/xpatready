@@ -28,7 +28,7 @@ export type NoAccessProps = Omit<React.ComponentProps<"section">, "children"> & 
 export function NoAccess({ need, inline, children, className, ...rest }: NoAccessProps) {
   const mine = useRootTarget();
   return (
-    <section role="status" data-no-access className={cn("rounded-lg border border-border border-l-4 border-l-warn bg-surface-raised px-4 py-3 text-sm", className)} {...rest}>
+    <section data-no-access className={cn("rounded-lg border border-border border-l-4 border-l-warn bg-surface-raised px-4 py-3 text-sm", className)} {...rest}>
       <p className="font-semibold" data-no-access-title>{NO_ACCESS_TITLE}</p>
       <p className="mt-0.5 text-text-muted" data-no-access-need>{need ? <>It needs the <span className="font-medium text-text">"{permissionWords(need)}"</span> permission. </> : null}{NO_ACCESS_ASK}</p>
       {children ? <div className="mt-0.5 text-text-muted">{children}</div> : null}
