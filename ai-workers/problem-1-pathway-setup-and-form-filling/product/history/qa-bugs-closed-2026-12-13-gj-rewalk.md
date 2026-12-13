@@ -2,7 +2,7 @@
 
 ## QA-1085 — closed 13 Dec 2026 after the GJ re-walk (GJ2)
 
-Closed by the qa lane (milestone golden journeys, lane "GJ re-walk", `qa/golden-journeys-2026-12-13c.md`). The fix, QA1085-J20-RACE, is PR #6753 (merged as efcaa44c6b; test only). On main 1624c66b80, each walk ran on its own isolated copy (j20 :4420, PLATFORM_IDENTITY=local). `node studio/tests/journeys/walk.mjs j_20` was run three times in a row, and each run gave **66 PASS 0 FAIL, exit 0**: 196 s, 173 s and 163 s. The walks job "walk j_20" in GitHub run [49087436915](https://github.com/expat-ready/xpatready/actions/runs/49087436915) on efcaa44c6 (the fix's own merge on main) was a success. That makes four green runs in a row on main, which meets the tech lead's bar on #6717 ("j_20 green twice in a row on main").
+Closed by the qa lane (milestone golden journeys, lane "GJ re-walk", `qa/golden-journeys-2026-12-13d.md`). The fix, QA1085-J20-RACE, is PR #6753 (merged as efcaa44c6b; test only). On main 1624c66b80, each walk ran on its own isolated copy (j20 :4420, PLATFORM_IDENTITY=local). `node studio/tests/journeys/walk.mjs j_20` was run three times in a row, and each run gave **66 PASS 0 FAIL, exit 0**: 196 s, 173 s and 163 s. The walks job "walk j_20" in GitHub run [49087436915](https://github.com/expat-ready/xpatready/actions/runs/49087436915) on efcaa44c6 (the fix's own merge on main) was a success. That makes four green runs in a row on main, which meets the tech lead's bar on #6717 ("j_20 green twice in a row on main").
 
 Row as it stood in `qa/BUGS.md`:
 
@@ -12,7 +12,7 @@ Row as it stood in `qa/BUGS.md`:
 
 ## QA-622 — closed 13 Dec 2026 after the GJ re-walk (GJ9)
 
-Closed by the qa lane (milestone golden journeys, lane "GJ re-walk", `qa/golden-journeys-2026-12-13c.md`). The fix, IJ-3, is PR #6564 (merged as f573c2568c). The tests ran on main 1624c66b80.
+Closed by the qa lane (milestone golden journeys, lane "GJ re-walk", `qa/golden-journeys-2026-12-13d.md`). The fix, IJ-3, is PR #6564 (merged as f573c2568c). The tests ran on main 1624c66b80.
 * `tests/check_ij3_no_actor_header.ts` (ij3qa :4476; one copy booted local, then test, then production) gave **39 passed, 0 failed, exit 0**. That was try 2. Try 1 timed out on the sample load while two other walks were using the machine. Locally, the deactivated Case officer's next case read, case list, case write and release list each answered 401 SESSION_ENDED. In test and production, `x-actor` alone got 401 on every swept case and Studio route.
 * `tests/qa/check_qa_6409_ij1_after_merge.ts` (qa_ij1 :4473, PLATFORM_IDENTITY=local) gave **31/31, exit 0**, after its two (d) lines were brought in line with IJ-3's merged design. On the first run, before that change, it gave 29/31, and the two FAIL lines were the check's own assumptions, not the product. Line 1 (no reload): the person's next requests are now refused 401 at the case list, with the words "Your sign-in is no longer valid", so no case read happens. The old line required that a case read happen. Line 2 (reload): the web no longer sends the ended session. On a local copy, a request with no session still meets the simulated person's door (Known gap Q2), which IJ-3 keeps on Local only. Off local, that request is 401 (check_ij3 parts 2-3, and the door line of this check). The new lines still fail on the pre-IJ-3 code, where an ended session read as none and the case reads answered 200.
 

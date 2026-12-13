@@ -1,53 +1,31 @@
-# Golden-journey scorecard, 13 Dec 2026 (3): GJ re-walk (R1.GJ; previous `golden-journeys-2026-12-13b.md`)
+# Golden-journey scorecard, 13 Dec 2026 (3): GJ11 only (previous `golden-journeys-2026-12-13b.md`)
 
-**qa milestone golden journeys, lane "GJ re-walk"** (from Lead 7's full-power plan of 13 Dec; P-1009: a journey counts only when proven). The goal is to prove GJ2 and GJ9 now, and then GJ12, GJ8, GJ14, GJ3 and GJ13 as each one's fix merges. This file is updated one batch at a time, with one records PR per proven batch.
+**qa milestone GJ11, a re-score of one journey after its fix.** Cloud qa copy, main **f573c2568c0fab7224fc239c5ae17c427b4c06c6** (read 13 Dec ~08:0x UTC; it holds #6632 QA1076-DOOR, merged 463be730e at 06:45 UTC, and #6564 IJ-3). Live AI off, US$0. Nothing in the app or its tests was changed. Every run used its own isolated copy (never :4400), headless, because a cloud copy has no display. The method is the same as 13 Dec (2)'s: `run-gj.mjs GJ11` for the pack, which records a screenshot of every step. The other 14 journeys were not re-run, and their verdicts stay as `golden-journeys-2026-12-13b.md` gives them.
 
-The run used a cloud qa copy on main **1624c66b80** (#6660; main had not moved when the records were written, 08:32 UTC). Live AI was off, so the run cost US$0. Nothing in the app was changed. The one test change is qa's own check `tests/qa/check_qa_6409_ij1_after_merge.ts` (d), described under GJ9 below. Every walk and check ran on its own isolated copy, never on :4400, and headless, because a cloud copy has no display. The runners were the same as in 13b: `walk.mjs` for each walk, the pack's own run line for C9.5, `run-suites.sh --only` for the checks, and each qa check's own run line. Logs and recordings stay on the qa copy (`studio/var/walks/gj2-*`, `gj9-*`, `studio/var/suites/`).
+**Verdict: GJ11 is a pass on f573c2568 (was "fail on one copy").** The A627 count moves from 5/15 to **6/15** (GJ1, GJ4, GJ5, GJ6, GJ11, GJ15).
 
-**CI on main:** the pr-suites push run on f573c2568 (the IJ-3 merge) is green, run 49084494476. The runs on efcaa44c6 and 1624c66b8 were still running when this was written.
+## GJ11 · A form to an IRCC-ready PDF
 
-## Batch 1: GJ2 and GJ9 proven (GJ 5/15 in 13b → **7/15** here; 8/15 once qa's GJ11 pass, #6804, merges)
+| # | Journey | Result | Evidence on f573c2568 (run · PASS/FAIL · exit) | What the journey still needs · bug | Pack |
+|---|---|---|---|---|---|
+| GJ11 | **A form to an IRCC-ready PDF** | **pass** | **Run 1:** `run-gj.mjs GJ11` (copy gj11 :4911, demo-golden.sh reset exit 0): **5/5 steps, 83 PASS 0 FAIL, exit 0, 560 s.** C7.1-application-type 12/0 · C7.2 11/0 · C7.6 27/0 · **C8.3 25/0** (C8.3-14 `clientRead: 403`; it was 409) · C7.10-screen 8/0. **Run 2 (flakiness):** the same, 5/5 steps, 83 PASS 0 FAIL, exit 0, 565 s. **The other order** (copy qa_gj11rev :4472, one golden reset, C8.3 then C7.6, the order that failed on 11 Dec): C8.3 25/25 exit 0, then C7.6 27/27 exit 0. **The fix's own check:** check_qa1076_client_two_firms 16/16 exit 0 (copy qa_gj11c :4471). | none. **QA-1076 is closed.** | `gj-packs.json` GJ11, now passing (passedOn f573c2568) |
 
-| # | Journey | Result | Evidence on 1624c66b8 (walk or check · PASS/FAIL · exit) | Fix that closed it |
-|---|---|---|---|---|
-| GJ2 | **Sell and bill a firm** | **pass** | j_19 24/0. **j_20 66/0, 66/0, 66/0, three runs in a row** (196 s, 173 s, 163 s). j_21 17/0. j_22 12/0. check_sa4_taxnum 29/29. check_sa4_taxnum_browser 14/14. Every one exit 0. On GitHub: walks run [49087436915](https://github.com/expat-ready/xpatready/actions/runs/49087436915) on efcaa44c6 (the fix's merge), job "walk j_20": success. The keyed steps are unchanged from 13b: walks-stripe 49042630396, where j_91 and j_57 succeeded. | **QA-1085** fixed by QA1085-J20-RACE (#6753, merged efcaa44c6b, test only). The tech lead's bar on #6717 was "j_20 green twice in a row on main", and it is met: green 4 times in a row. **QA-1085 closed.** |
-| GJ9 | **Change and recovery** | **pass** | gate-b: C9.5 49/49 exit 0 (fixture, accept :4440). j_72 31/0. j_61 20/0. j_97 12/0. j_64 27/0. j_5 41/0. check_ij2_firm_from_platform 32/0. check_fo7b_invoices 108/0. check_fo7c2b_card_event 53/0. check_ag11_deact 13/0. **check_ij3_no_actor_header 39/0** (try 2; see below). **check_qa_6409_ij1_after_merge 31/31** (after its (d) update). Every one exit 0. | **QA-622** fixed by IJ-3 (#6564, merged f573c2568c). In the browser, the deactivated Case officer's next click gets 401 with "Your sign-in is no longer valid", and they never read the case again with their session. Off local, `x-actor` alone gets 401 on every case and Studio route (in the test and production boots). **QA-622 closed.** |
+**By screens (C7.10-screen, as the case officer, at 1440 px):** the Forms tab's Ready to file panel shows "Not ready 33%, 3 of 9 done". "How this is worked out" lists each line as Done, Not done or Passed with a reason. Pressing Ready to file below 100 is refused, and the toast says "Passed with your reason: who and when are recorded." Once nothing is left open, the panel reads "Ready 100%, 9 of 9 done", "Approved", and "Prepared by · Reviewed by: … (licence R000000)". The press gives "Visitor visa: Sample Client W: Ready to file", and the next step, "Record the submission below once IRCC acknowledges it", is shown. That is the next capability's first step (C8.2), so gate A's end point is met. No page error was raised during the walk (s8).
 
-### GJ9 step "staff removed": how it was proven (P-1009)
+**Screenshots:** run-gj.mjs takes one shot per step (8 for C7.10-screen, 25 for C8.3), as `steps/NNN-pass-<check>.png` in `studio/var/gj/GJ11-r1/` and `GJ11-r2/` on the qa copy, with each run's step board and requests.jsonl. The decision points are s5 (under 100, refused), s7 (Ready to file) and C8.3's 018 (C8.3-14, the client read refused). These are not committed: `.gitignore` keeps `product/qa/**/*.png` out of git. What the screens show is described above.
 
-1. **First run of qa's own check, unchanged: 29/31, exit 1.** The two (d) FAIL lines were the check's own assumptions, not the product. They were written before IJ-3, when a refused session fell back to the simulated person.
-   * *No reload:* the person's next requests are refused at the case list (`GET /api/runtime/cases 401`, `at-risk 401`), and the page says "Cases could not be loaded. Your sign-in is no longer valid…". So no case read ever happens, while the old line needed one to happen (`caseReads().length > 0`).
-   * *Reload:* the web no longer sends the ended session (`GET /api/runtime/cases 200 actor=user-O session=false`). On a **local** copy a request with no session still meets the simulated person's door (Known gap Q2). IJ-3 keeps that door on Local only, in its merged body: "Local copies with no session header are unchanged". The page then acts as the Studio's simulated Configuration author, not as the person.
-2. **The decision applies (P-70).** IJ-3's merged design puts the lock-out at "the next request with their session: 401 SESSION_ENDED, on every copy", plus "`x-actor` alone 401 off local". The (d) lines now test exactly that:
-   * no reload: every request after the deactivation is refused, at least one with 401, none answers 200, and the words are on the page;
-   * reload: the ended session is never sent again, and no read with a session answers 200. A note records the Local-only fallback.
+**CI on f573c2568 (read 08:3x UTC):** item-proof [49084494417](https://github.com/expat-ready/xpatready/actions/runs/49084494417) success · walks [49084494423](https://github.com/expat-ready/xpatready/actions/runs/49084494423) success · deploy, demo-update and CodeQL success · main-smoke [49084494476](https://github.com/expat-ready/xpatready/actions/runs/49084494476) **queued, not run**. That is also true on 463be730e (main-smoke 49078294985, queued). queue-only-merge failed on both commits, as on the earlier merges.
 
-   With the pre-IJ-3 code, an ended session read as none, and the case reads answered 200, so the new lines fail there too. They still catch QA-622.
-3. **The off-local half:** check_ij3_no_actor_header boots one copy as local, then test, then production, and gave 39/0. Try 1 timed out at `POST /demo/load` while two other walks were using the machine; try 2 ran alone and passed.
-4. **Not walked:** staging, which a cloud lane cannot reach, so the off-local door is proven on isolated test and production boots. The deactivation walk on staging is R15-C4 (QA-1090, #6782 and #6788, open).
+## Capability rows
 
-## Still to prove in this lane (as each fix merges; read 13 Dec ~08:4x UTC)
-
-| # | Waits on | State |
-|---|---|---|
-| GJ12 | AG11-DOCCHASE, #6742 | open |
-| GJ8 | HUMAN-REVIEW-1 (QA-1073) | no PR found |
-| GJ14 | SA1B-KEYDATES #6741 (open) and RQ-07-P2 | RQ-07-P2: no PR found |
-| GJ3 | AG18-CASE, #6661 (QA-1069) | open |
-| GJ13 | IJ-3 (**merged**, this batch) and AG1-LEAVER (branch only; row AG1-LEAVER-LOCK in #6784) | waits on AG1-LEAVER |
-
-## Bugs
-
-* **Closed: QA-1085** (Bug · Minor, GJ2) and **QA-622** (Gap · Major, GJ9 and GJ13). Their rows moved word for word to `history/qa-bugs-closed-2026-12-13-gj-rewalk.md`.
-* **No new bug.**
-
-## Questions for the tech lead
-
-1. GJ9 (and QA-622) is proven on a local copy plus isolated test and production boots. On Local, after a reload, the signed-out person falls back to the Studio's simulated person, as IJ-3's body says. I updated qa's own check (d) to that design rather than leave it red. Do you agree that this closes QA-622, with staging left to R15-C4? I recommend yes, because the person's own session is refused at the next request on every copy.
+No row moves. C7.6, C8.3 and R1.82 were already Works, and GJ11's pack is green here on their data. GJ11 has no row of its own in `CAPABILITIES.md`, so that file is unchanged.
 
 ## Not tested, and why
 
-* **Headed walk:** not possible, because a cloud lane has no display. These are scripted person walks, headless.
-* **Shared demo (:4400) and staging:** not walked, because the demo is not served on this cloud copy and a cloud lane cannot reach staging.
-* **Keyed steps (Stripe):** the lane has no keys, so they are read from GitHub runs on main.
-* **Committed PNGs:** the walks rewrote six committed PNGs under `screens/CS-D1u/`. They were restored and not committed (the same as in 13b).
+* **Headed walk:** a cloud lane has no display. The person's walk is the recorded screen pack (C7.10-screen), run headless.
+* **400 / 1024 px:** C7.10-screen runs at its own width (1440 px). The pack has no width variants, and none was added: qa never edits a pack's steps in a re-score.
+* **Shared demo (:4400):** it is not served in this cloud copy.
+
+## Questions for the tech lead
+
+1. main-smoke has stayed queued since the two merges (49078294985 on 463be730e, 49084494476 on f573c2568). Is a runner stuck? GJ11's verdict here rests on the local runs and on item-proof and walks being green, not on main-smoke.
