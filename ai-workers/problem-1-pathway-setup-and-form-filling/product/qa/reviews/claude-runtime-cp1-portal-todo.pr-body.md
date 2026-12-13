@@ -106,6 +106,12 @@ Round 2 (diff only, c706e10..8901247): **Approve 8901247**, 0 Important, 1 Nit (
 
 The commit after 8901247 holds records only: this body and the review and break files.
 
+## CI fix after round 2 (head 982e42c, `fast`)
+* `fast` failed on the flaky guard (LR-151): the browser check's axe helper waited a fixed 300 ms (copied from CP1-STILLNEEDED's check). That wait is removed at its cause: every axe call already runs after the page's to-do section has settled (`settled()` waits for its loaded state).
+  * `flaky-guard.sh origin/main..HEAD`: exit 1 before the fix, exit 0 after.
+  * `check_cp1_portal_todo_browser.ts` on a fresh copy (`isolated.sh cp1tdc 4437 …`): 14/14.
+* The same job's `night/NIGHT-LIST.md` line (a brief's "Duplicate check:" time ahead of the clock) is main's records, not this PR's.
+
 ## Not built (said here)
 * The questionnaire, signing and pay doors, and agreement and payment to-dos (the rows above).
 * Per case on Home:
