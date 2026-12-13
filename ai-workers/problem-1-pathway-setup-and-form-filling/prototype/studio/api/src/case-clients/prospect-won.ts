@@ -103,7 +103,19 @@ async function makeClient(tx: Tx, deps: ProspectWonDeps, firmId: string, deliver
   const client = await tx.caseClient.create({ data: { ...where, firmId, clientNumber: Number(n), ...subject, fileOwner: p.owner_staff_id, ...(p.assessment ? { leadAssessment: p.assessment } : {}), createdBy: PROSPECT_WON_ACTOR } });   // CS-106c: the lead's result, kept once
   const clientNumber = code(client.clientNumber);
   // The line sits on the prospect (the audit port takes area entities only until AUD-1 moves the case side onto it).
-  await deps.audit.record(tx, { firmId, actor: PROSPECT_WON_ACTOR, action: EVENT.CLIENT_CREATED, entity: "fo_prospect", entityKey: p.prospect_id,
+  // DEMO-RESET-TIMELINE: a demo reset deletes the case side's clients but keeps the prospect's trail (the platform's
+  // chained lines), so the catch-up remakes the client. When the prospect's newest client.created line already names
+  // this same client (the same front-office person or company, name and kind), the remade client writes no second line;
+  // client.created is still sent. The client code is not compared: numbering starts again at a reset, so the same client
+  // can get another code, and the line keeps the code it was first given.
+  // Read as the prospect's timeline reads its lines (front-office/sales/timeline.ts): the line's firm is in its detail.
+  const [was] = await tx.$queryRaw<{ person: string | null; company: string | null; name: string | null; kind: string | null }[]>`
+    select detail->>'foPersonId_after' as person, detail->>'foCompanyId_after' as company, detail->>'displayName_after' as name, detail->>'kind' as kind from audit_event
+     where detail->>'firmId' = ${firmId.toLowerCase()} and entity = 'fo_prospect' and entity_key = ${p.prospect_id} and action = ${EVENT.CLIENT_CREATED}
+     order by at desc, id limit 1`;
+  const remade = !!was && was.kind === client.displayKind && was.name === client.displayName
+    && (was.person ?? null) === (client.foPersonId ?? null) && (was.company ?? null) === (client.foCompanyId ?? null);
+  if (!remade) await deps.audit.record(tx, { firmId, actor: PROSPECT_WON_ACTOR, action: EVENT.CLIENT_CREATED, entity: "fo_prospect", entityKey: p.prospect_id,
     summary: `The won prospect became client ${clientNumber}; "Open a case?" is offered.`, detail: { clientId: client.id, clientNumber, prospectId: p.prospect_id, kind: client.displayKind, wonVia: p.won_via },
     before: null, after: { clientNumber, displayName: client.displayName, displayKind: client.displayKind, foPersonId: client.foPersonId, foCompanyId: client.foCompanyId, fileOwner: client.fileOwner } });
   await tx.moduleEvent.create({ data: { firmId, type: EVENT.CLIENT_CREATED, subjectId: client.id, payload: ClientCreatedPayload.parse({ firm_id: firmId, prospect_id: p.prospect_id, client_id: client.id, client_number: clientNumber }) } });
