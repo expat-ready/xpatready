@@ -19,7 +19,10 @@ Not touched: #6758 (QA-439, deciders first) and lane F3 (QA-1127, the family que
 
 ## Checks and results
 * `tests/check_forms_minor_f1.ts` (new, no database, US$0): 15/15, exit 0. **Without the fixes** (source files back to main's): QA-104 2 FAIL (Online-only line attached as PDF upload; paper filing not on paper), QA-106 1 FAIL (page source still the bare pair), QA-109 3 FAIL (Delete says "retire it instead" while Retire is refused).
-* Proof for the closed rows: see "Runs" below.
+* Proof for the closed rows, `run-suites.sh --only …` on a fresh isolated copy (forms_*, ports +12000), commit 6d2ecf6305 (these paths unchanged from main e57e8e959a), exit 0:
+  * `check_forms_k11_words.ts` 13/0 (QA-105, QA-107) · `check_c16_portal_browser.cjs` 31/0 (QA-134) · `check_forms_k11_minors_browser.cjs` 22/0 (QA-105, QA-107, QA-110, QA-111) · `check_forms_minor_f1.ts` 15/0.
+  * QA-111 (seen once): `check_forms_k11_minors_browser.cjs` run 2 22/0 exit 0, run 3 22/0 exit 0: not reproduced in 3 runs of qa's path; closed as not reproduced.
+* Rows: QA-105, QA-107, QA-110, QA-111, QA-134 moved to `qa/BUGS-CLOSED.md` with these runs; QA-104, QA-106, QA-109 marked "Fix in review" in `qa/BUGS.md` (qa closes them after its retest on main).
 
 Mutation: reverting each fix makes `check_forms_minor_f1.ts` fail (6 FAIL lines named above); the three checks that pin the old behaviour where it is still right (both accepts, no record, another account's record) keep passing.
 
