@@ -155,7 +155,7 @@ const PEOPLE = ["user-A", "user-B", "user-C"];
       await p.goto(`${BASE}/${pw === "CORPORATE" ? "?pw=CORPORATE" : ""}`); await p.locator("[data-needs-you]").first().waitFor({ timeout: 20000 }); await p.waitForFunction(() => !document.querySelector('[aria-busy="true"]'), null, { timeout: 15000 });
       const chip = p.locator("[data-needs-you]").first();
       await chip.waitFor({ timeout: 15000 }).catch(() => undefined);
-      const shown = ((await chip.innerText().catch(() => "")) ?? "").match(/(\d+)\s*$/)?.[1];
+      const shown = ((await chip.innerText().catch(() => "")) ?? "").match(/(\d+) combinations?\s*$/)?.[1]; // QA-179: the count names its unit
       step(`pass (Lead 5, ${actor}, ${pw === "CORPORATE" ? "Corporate" : "Retail"}): the Programs page's Needs you chip counts the combinations on To review's Needs you`, shown !== undefined && Number(shown) === want, { shown, want });
     }
   }
