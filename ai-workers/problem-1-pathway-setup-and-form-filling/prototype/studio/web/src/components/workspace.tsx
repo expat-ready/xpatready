@@ -185,7 +185,8 @@ export function WorkspaceRouter({ children }: { children: React.ReactNode }) {
     const path = typeof to === "string" ? to : createPath(to), { tabs: ts } = now.current;
     const other = ts.find((t) => t.id !== id && itemOf(t.path) === itemOf(path));
     if (other) { show(other.id, path, how, state); return; }
-    setWs((s) => ({ ...s, tabs: s.tabs.map((t) => (t.id === id ? { ...t, path, state, nav: t.nav + 1, type: how === "push" ? NavigationType.Push : NavigationType.Replace } : t)) }));
+    // ADOPT-04 (review r1 I2): a transition, so a page whose chunk is still loading keeps the current page and its frame on screen.
+    React.startTransition(() => setWs((s) => ({ ...s, tabs: s.tabs.map((t) => (t.id === id ? { ...t, path, state, nav: t.nav + 1, type: how === "push" ? NavigationType.Push : NavigationType.Replace } : t)) })));
     if (id === now.current.active) window.history[how === "push" ? "pushState" : "replaceState"]({ ws: id, usr: state ?? null }, "", path);
   }, [show]);
   const leave = React.useCallback((id: string, path: string) => {

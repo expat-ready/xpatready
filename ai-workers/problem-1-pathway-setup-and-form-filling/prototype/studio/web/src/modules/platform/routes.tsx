@@ -1,4 +1,4 @@
-// PF-6 part 1: the platform's staff pages through PF-1's seam: the sign-in link's page (public) and My account; PF-21s: Complaints.
+// PF-6 part 1: the platform's staff pages through PF-1's seam: the sign-in link's page (no session, but the staff sign-in's own door: ADOPT-04 counts it as staff) and My account; PF-21s: Complaints.
 import { lazyPage, type ModuleRoute } from "@/modules";
 import { complaintRoutes } from "./complaints/routes";
 import { Navigate } from "react-router-dom";

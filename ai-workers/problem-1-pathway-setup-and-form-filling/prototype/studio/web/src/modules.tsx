@@ -2,7 +2,7 @@
 // PF-1 (P-558, P-559): the web seam. Each module adds its own pages in web/src/modules/<module>/routes.tsx; this file
 // gathers them (Vite import.meta.glob, eager) into one block of routes that App.tsx renders ahead of its catch-all, so
 // a new module never edits App.tsx. How to add one: web/src/modules/README.md. Test: tests/check_pf1_module_routes.ts.
-import { type ComponentType, lazy, type ReactNode, Suspense } from "react";
+import { type ComponentType, lazy, type ReactNode } from "react";
 import { Route } from "react-router-dom";
 import { Skeleton } from "@/components/ui/skeleton";
 
@@ -90,12 +90,24 @@ if (problems.length) {
 
 /** ADOPT-04 (CR-869): a page loaded on first use, in its own chunk, so the portal and the public pages never download the staff
  *  pages (tests/check_adopt04_chunks.ts reads the build's manifest). `load` names the page's export:
- *  `lazyPage(() => import("./sales/leads-page").then((m) => m.LeadsPage))`. React's own lazy; no library (STANDARDS §1). */
+ *  `lazyPage(() => import("./sales/leads-page").then((m) => m.LeadsPage))`. React's own lazy; no library (STANDARDS §1).
+ *  A chunk that fails to load (after a deploy the old file names answer 404, web-static.ts) reloads the page once, so the
+ *  browser fetches the new names; a second failure within a minute reaches the tab's error page (review r1 I3). */
 export function lazyPage<P extends object>(load: () => Promise<ComponentType<P>>) {
-  return lazy(async () => ({ default: await load() }));
+  return lazy(async () => {
+    try { return { default: await load() }; } catch (e) {
+      let last = 0;
+      try { last = Number(sessionStorage.getItem(RELOADED_KEY) ?? 0); } catch { /* no storage: no reload, the error shows */ }
+      if (Date.now() - last < 60_000) throw e;
+      try { sessionStorage.setItem(RELOADED_KEY, String(Date.now())); } catch { throw e; }
+      window.location.reload();
+      return new Promise<never>(() => undefined);   // the page is going: keep the skeleton until it does
+    }
+  });
 }
+/** When this tab last reloaded for a chunk that would not load (ms). */
+export const RELOADED_KEY = "xr-chunk-reloaded";
 
-/** ADOPT-04: what shows while a page's chunk loads (usually a moment): a page-shaped skeleton, announced once as loading. */
 export function PageLoading() {
   return (
     <div role="status" aria-live="polite" aria-busy="true" data-page-loading className="mx-auto w-full max-w-6xl space-y-6 p-6">
@@ -107,8 +119,5 @@ export function PageLoading() {
   );
 }
 
-/** ADOPT-04: a route's element behind its own Suspense, so a lazy page shows PageLoading, never a blank page. */
-export const loading = (element: ReactNode) => <Suspense fallback={<PageLoading />}>{element}</Suspense>;
-
 /** Every module's routes, for App.tsx's <Routes> (a fragment of <Route> elements, as React Router reads them). */
-export const moduleRoutes = <>{Object.entries(modules).flatMap(([name, routes]) => routes.map((r) => <Route key={`${name} ${r.path}`} path={r.path} element={loading(r.element)} />))}</>;
+export const moduleRoutes = <>{Object.entries(modules).flatMap(([name, routes]) => routes.map((r) => <Route key={`${name} ${r.path}`} path={r.path} element={r.element} />))}</>;

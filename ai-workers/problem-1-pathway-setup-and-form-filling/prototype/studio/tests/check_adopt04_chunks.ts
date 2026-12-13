@@ -7,7 +7,10 @@
 //     public (PUBLIC_PAGES below) or staff (every other);
 //   2 no staff page is in, or statically loaded with, the first load (index.html's entry) or any portal or public page's
 //     chunk: a staff page imported eagerly from the portal fails here, naming both files;
-//   3 the rule itself fails on a synthetic build where a portal page imports a staff page, or shares its chunk;
+//   3 the first load (index.html's entry chunk) holds, of src/pages, src/runtime and src/modules, only each module's routes.tsx and
+//     the files in ENTRY_ALLOW: a page imported eagerly, however it is written, fails here (review r1 I1);
+//   4 the rule itself fails on a synthetic build where a portal page imports a staff page, or shares its chunk, or the entry
+//     holds a page;
 // and prints the portal's first load (its home page's chunks with the entry's) next to the whole app's JavaScript.
 // Mutation proof (by hand, in the PR): add `import "@/modules/front-office/sales/leads-page"` to portal/home-page.tsx → exit 1.
 // US$0, no browser, no database, ~3 s.   tsx studio/tests/check_adopt04_chunks.ts
@@ -50,6 +53,18 @@ export const PUBLIC_PAGES = [
   "src/modules/client-money/pay/pay-page.tsx",
   "src/runtime/link-page.tsx",
 ];
+/** What the first load may carry from src/pages, src/runtime and src/modules besides every routes.tsx: the front door ("/")
+ *  and the small contract, session and words files the routes and the frames read. A new file here is a reviewed choice. */
+export const ENTRY_ALLOW = [
+  "src/modules/front-door/root-route.tsx", "src/modules/front-door/front-door-page.tsx", "src/modules/front-door/root.ts",
+  "src/modules/front-door/target.ts", "src/modules/front-door/claims.ts",
+  "src/modules/platform/session.ts", "src/modules/system/session.ts", "src/modules/system/contract.ts",
+  "src/modules/front-office/sales/contract.ts", "src/modules/portal/copy.ts", "src/pages/workspace/setup-rail.tsx",
+];
+export function entryProblems(entryModules: string[]): string[] {
+  return entryModules.filter((f) => /^src\/(pages|runtime|modules)\//.test(f) && !f.endsWith("/routes.tsx") && !ENTRY_ALLOW.includes(f))
+    .map((f) => `the first load (index.html) holds ${f}: load it with lazyPage, or name it in ENTRY_ALLOW`);
+}
 const PORTAL_PREFIX = "src/modules/portal/";
 const PORTAL_HOME = "src/modules/portal/home-page.tsx";
 
@@ -61,7 +76,7 @@ export function planeOf(src: string): Plane {
 export function lazyPages(files: string[]): string[] {
   const out = new Set<string>();
   for (const f of files) {
-    for (const [, spec] of readFileSync(f, "utf8").matchAll(/lazyPage\(\s*(?:async\s*)?\(\)\s*=>[\s\S]*?(?=\n(?:const|export|\}\);))/g).flatMap((m) => [...m[0].matchAll(/import\("([^"]+)"\)/g)])) {
+    for (const [, spec] of readFileSync(f, "utf8").matchAll(/lazyPage\(\s*(?:async\s*)?\(\)\s*=>[\s\S]*?(?=\n(?:const|export|\}\);))/g).flatMap((m) => [...m[0].matchAll(/import\(\s*["'`]([^"'`]+)["'`]\s*\)/g)])) {
       const abs = spec.startsWith("@/") ? join(WEB, "src", spec.slice(2)) : resolve(dirname(f), spec);
       out.add(relative(WEB, abs.endsWith(".tsx") ? abs : `${abs}.tsx`));
     }
@@ -117,6 +132,8 @@ const check = (ok: boolean, what: string) => { console.log(`${ok ? "PASS" : "FAI
   m["src/modules/portal/home-page.tsx"].imports!.pop();
   chunks[1].modules.push("src/modules/platform/p0.tsx"); chunks.find((c) => c.file === "assets/p0.js")!.modules = [];   // merged into the portal's chunk
   check(chunkProblems(m, chunks, pages).some((s) => s.includes("loads the staff page src/modules/platform/p0.tsx (assets/home-page.js)")), "self-test: a staff page inside a portal chunk fails");
+  check(entryProblems(["src/main.tsx", "src/modules/platform/routes.tsx", "src/modules/portal/copy.ts"]).length === 0, "self-test: an entry of routes and allowed files passes");
+  check(entryProblems(["src/modules/platform/routes.tsx", "src/pages/structure.tsx"]).some((s) => s.includes("src/pages/structure.tsx")), "self-test: a page imported eagerly into the entry fails (review r1 I1: App.tsx importing StructurePage)");
 }
 
 const dist = mkdtempSync(join(tmpdir(), "adopt04-"));
@@ -138,6 +155,10 @@ try {
   const missing = PUBLIC_PAGES.filter((p) => !pages.includes(p));
   check(missing.length === 0, `1 every named public page loads lazily${missing.length ? ` (missing: ${missing.join(", ")})` : ""}`);
   check(pages.includes(PORTAL_HOME), `1 the portal's home page loads lazily (${PORTAL_HOME})`);
+  const entryMods = chunks.find((c) => c.file === Object.values(m).find((x) => x.isEntry)?.file)?.modules ?? [];
+  const ep = entryProblems(entryMods);
+  for (const p of ep) console.log(`  ${p}`);
+  check(entryMods.length > 0 && ep.length === 0, "3 the first load holds no page beyond routes.tsx and ENTRY_ALLOW");
   const problems = chunkProblems(m, chunks, pages);
   for (const p of problems) console.log(`  ${p}`);
   check(problems.length === 0, "2 no staff page is in, or loads with, the first load or a portal or public page's chunk");
