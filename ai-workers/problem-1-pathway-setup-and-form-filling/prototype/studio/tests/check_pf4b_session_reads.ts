@@ -14,6 +14,7 @@ import { join } from "node:path";
 import { fakeMail } from "../ports/mail.ts";
 import { runContract } from "../ports/contracts/contract.ts";
 import { mailPortContract } from "../ports/contracts/mail-port.contract.ts";
+import { freeSampleSeat } from "./lib/sample-seat.ts";   // SE-2: the Sample firm's fifth seat
 
 const STUDIO = join(import.meta.dirname, ".."), MIG = join(STUDIO, "prisma", "migrations");
 const PORT = process.argv[2] ? Number(process.argv[2]) : null;
@@ -79,6 +80,7 @@ try {
   const base = `http://127.0.0.1:${(nest.getHttpServer().address() as { port: number }).port}`;
 
   await seedSampleFirms(db);
+  freeSampleSeat(sql);   // SE-2 (Lead 7 on #6896): the front office person's seat is freed, so this suite's seat and Admin counts stand
   const idOf = async (actorId: string) => (await db.platformStaff.findFirstOrThrow({ where: { actorId } })).id;
   const FIRM_A = (await db.platformFirm.findUniqueOrThrow({ where: { key: "sample-firm" } })).id;
   const R = await idOf("user-R"), O = await idOf("user-O"), T = await idOf("user-T"), S = await idOf("user-S");

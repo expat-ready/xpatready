@@ -15,6 +15,7 @@ import { EVENT } from "../ports/events.ts";
 import { fakeJobs } from "../ports/jobs.ts";
 import { fakeMail, type MailPort } from "../ports/mail.ts";
 import { MessageRefused } from "../ports/messages.ts";
+import { freeSampleSeat } from "./lib/sample-seat.ts";   // SE-2: the Sample firm's fifth seat
 
 const STUDIO = join(import.meta.dirname, ".."), MIG = join(STUDIO, "prisma", "migrations");
 const BREW = "/opt/homebrew/opt/postgresql@18/bin", bin = (n: string) => (existsSync(join(BREW, n)) ? join(BREW, n) : n);
@@ -55,6 +56,7 @@ const FORBIDDEN = [/legal obligation/i, /required by law/i, /\bCollege\b|\bIRCC\
 
 try {
   await seedSampleFirms(db);
+  freeSampleSeat(sql);   // SE-2 (Lead 7 on #6896): the front office person's seat is freed, so this suite's seat and Admin counts stand
   const A = firmOf("sample-firm"), B = firmOf("sample-solo");
   // One Admin in firm A (a Case Officer given ADMIN as well), one Case Officer left as only that, and a billing email of no staff member.
   const officers = sql(`select s.id from platform_staff s join platform_role_grant g on g.staff_id = s.id and g.ended_at is null and g.role = 'CASE_OFFICER' where s.firm_id = '${A}' order by s.id`).split("\n").filter(Boolean);

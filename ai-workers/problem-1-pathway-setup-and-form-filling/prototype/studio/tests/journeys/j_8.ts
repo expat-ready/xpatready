@@ -137,7 +137,7 @@ ok("J-8 DW1 pass: no case-side file writes audit_event directly: every case and 
 ok("J-8 DW1 NR: a stand-in direct write in a case file is caught by the same judge", !oneWriter({ ...tree, "case-close.ts": `${tree["case-close.ts"]}\nawait tx.auditEvent.create({ data })` }));
 
 // ------------------------------------------------------------------------------- DW2: typed actor and case id
-const TYPED = /^(?:(?:staff|person|system|seed):[A-Za-z0-9][A-Za-z0-9._:/-]{0,199}|user-[ABCORTSPQ])$/;
+const TYPED = /^(?:(?:staff|person|system|seed):[A-Za-z0-9][A-Za-z0-9._:/-]{0,199}|user-[ABCORTSFPQ])$/;   // AuditPort's CaseActor (ports/audit.ts), SE-2 added user-F
 const typedWithCase = (l: Line | undefined, caseId: string) => !!l && TYPED.test(l.actor) && l.case_id === caseId;
 ok("J-8 DW2 pass: the answer's and the document's lines carry the case officer's word and the case id; the library lines carry the configuration people's words and no case",
   typedWithCase(answerLines[0], CASE) && answerLines[0].actor === OFFICER && docLines.length >= 1 && docLines.every((l) => typedWithCase(l, CASE))

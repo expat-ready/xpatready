@@ -22,6 +22,7 @@ import { readdirSync } from "node:fs";
 import { join } from "node:path";
 import { fakeMail } from "../ports/mail.ts";
 import { fakeSignIn, fromBase32, totpAt } from "./fixtures/pf4bs-cognito/fake-sign-in.ts";
+import { freeSampleSeat } from "./lib/sample-seat.ts";   // SE-2: the Sample firm's fifth seat
 
 const STUDIO = join(import.meta.dirname, ".."), MIG = join(STUDIO, "prisma", "migrations");
 const BIN = "/opt/homebrew/opt/postgresql@18/bin", PG = ["-h", "127.0.0.1", "-p", "54329", "-U", "xr_studio"];
@@ -92,6 +93,7 @@ try {
     return { status: r.status, body };
   };
   await seedSampleFirms(db);
+  freeSampleSeat(sql);   // SE-2 (Lead 7 on #6896): the front office person's seat is freed, so this suite's seat and Admin counts stand
   const appDb = nest.get(Db);
   const firmA = await db.platformFirm.findFirstOrThrow({ where: { key: "sample-firm" }, select: { id: true } });
   const solo = await db.platformFirm.findFirstOrThrow({ where: { key: "sample-solo" }, select: { id: true } });

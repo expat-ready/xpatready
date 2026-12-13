@@ -13,7 +13,7 @@
 //      billing pages' reads answer 200 and an Owner-only read 403 (the Owner: 200).
 // Mutation: map `billing` to OWNER in rolesOf → S1's "exactly" line and S4/S5's "no Owner key" lines fail.
 // Sample people only; no browser, no model call (US$0).
-//   zsh studio/tools/isolated.sh runtime_se2 4461 start AI_LIVE=off PLATFORM_IDENTITY=local && tsx --tsconfig studio/api/tsconfig.json studio/tests/check_se2_front_office_person.ts 4461 xr_studio_runtime_se2
+//   zsh studio/tools/isolated.sh runtime_se2 4461 start AI_LIVE=off PLATFORM_IDENTITY=local && tsx --tsconfig studio/api/tsconfig.json studio/tests/runtime/setup_visitor_visa.ts 4461 xr_studio_runtime_se2 && tsx --tsconfig studio/api/tsconfig.json studio/tests/check_se2_front_office_person.ts 4461 xr_studio_runtime_se2
 import { execFileSync } from "node:child_process";
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -49,6 +49,10 @@ const { firmByKey } = await import("../api/src/firms.ts");
 const { withFirm } = await import("../api/src/platform/firm-scope.ts");
 const { DUTY_KEYS } = await import("../api/src/platform/identity/keys.ts");
 const { openingTeam } = await import("../engine/runtime/team.ts");
+const { ACTORS } = await import("../api/src/core.ts");
+const { CaseActor } = await import("../ports/audit.ts");
+const { actorTypeOfWord } = await import("../api/src/platform/audit/context.ts");
+const { homeOf, PEOPLE, staffPagesOf } = await import("../web/src/lib/simulated-people.ts");
 
 const db = new Db();
 const sql = new pg.Pool({ connectionString: URL, max: 2 });   // the owner: sees every firm's rows (the check's own reads)
@@ -95,6 +99,23 @@ try {
     !!persona && (persona as { firmKey?: string }).firmKey === "sample-firm" && JSON.stringify([...persona.duties].sort()) === JSON.stringify([...(fileFront?.duties ?? [])].sort()), persona);
   ok("SE-2 persona fail: the person holds no case, represent or answer duty as a simulated person", !!persona && !(persona.duties as readonly string[]).some((d) => ["case", "represent", "answer", "firm_admin"].includes(d)), persona?.duties);
 
+  // ---------------------------------------------------------------- S7 every simulated person is a word the audit takes (breaker B1)
+  // The three lists: AuditPort's CaseActor (ports/audit.ts), actorTypeOfWord (platform/audit/context.ts) and the database's
+  // aud_event_actor_type (the audit_event insert trigger). A staff person missing from any one is a write with no audit line.
+  const want = (duties: readonly string[]) => (duties.includes("answer") ? "CLIENT" : "FIRM_STAFF");
+  const people = [...ACTORS, ...RUNTIME_ACTORS].map((a) => ({ id: a.id, want: want(a.duties as readonly string[]) }));
+  const dbType = async (w: string) => (await q<{ t: string | null }>("select aud_event_actor_type($1)::text as t", [w]))[0]!.t;
+  const lists = await Promise.all(people.map(async (x) => ({ ...x, port: CaseActor.safeParse(x.id).success, code: actorTypeOfWord(x.id), db: await dbType(x.id) })));
+  const off = lists.filter((x) => !x.port || x.code !== x.want || x.db !== x.want);
+  ok("SE-2 S7 pass (B1): every simulated person, user-F included, is taken by AuditPort's CaseActor, actorTypeOfWord and the database trigger with the same type", off.length === 0 && lists.some((x) => x.id === FRONT), off);
+  ok("SE-2 S7 fail side: an id no list knows (user-Z) is refused by all three", !CaseActor.safeParse("user-Z").success && actorTypeOfWord("user-Z") === "SEED" && (await dbType("user-Z")) === null);
+
+  // ---------------------------------------------------------------- S8 the person picker sends them where they can work (reviewer I3)
+  ok("SE-2 S8 pass (I3): the front office person's first page is the staff Home, signed in as user-F on sample-firm (not the case list, which refuses them)",
+    homeOf(FRONT) === "/home" && JSON.stringify(staffPagesOf(FRONT)) === JSON.stringify({ firmKey: "sample-firm", actorId: FRONT }), { home: homeOf(FRONT), staff: staffPagesOf(FRONT) });
+  ok("SE-2 S8 fail side: every other firm person still starts at the case list, a Studio person at the programs, with no staff sign-in",
+    PEOPLE.filter((x) => x.id !== FRONT).every((x) => staffPagesOf(x.id) === null && homeOf(x.id) === (x.group === "staff" ? "/content" : "/cases")));
+
   ownerOnly = (await q<{ k: string }>("select permission_key as k from platform_role_permission o where role = 'OWNER' and not exists (select 1 from platform_role_permission x where x.role <> 'OWNER' and x.permission_key = o.permission_key) order by 1")).map((x) => x.k);
 } catch (e) {
   fail++; console.log("FAIL  unexpected error —", e);
@@ -130,6 +151,21 @@ if (!PORT || !COPY_DB) {
     ok("SE-2 S5 pass (billing wall): signed in, the invoices list and the firm's subscription invoices answer 200", inv.status === 200 && subs.status === 200, { inv: inv.status, subs: subs.status });
     const rail = await get("/front-office/money/payment-account", front), railOwner = await get("/front-office/money/payment-account", owner);
     ok("SE-2 S5 fail (Owner wall): the card payment account (Owner only, agent/payment-rail:connect) answers 403 for them and 200 for the Owner", rail.status === 403 && railOwner.status === 200, { rail: rail.status, owner: railOwner.status });
+
+    // S6 (breaker B1, reviewer I2; Lead 7's ruling: one person, Admin + Billing and finance): the Admin role holds
+    // agent/case:edit, so signed in the person may work a case, and every such write is audited as user-F.
+    const vv = execFileSync(join(BIN, "psql"), [`postgresql://xr_studio@127.0.0.1:54329/${COPY_DB}`, "-Atc", "select id from combination where combination_key = 'vv.single'"], { encoding: "utf8" }).trim();
+    if (!vv) { fail++; console.log("FAIL  S6 needs the Visitor visa released on the copy: run tests/runtime/setup_visitor_visa.ts first (see the usage line)"); }
+    else {
+      const copySql = (t: string) => execFileSync(join(BIN, "psql"), [`postgresql://xr_studio@127.0.0.1:54329/${COPY_DB}`, "-Atc", t], { encoding: "utf8" }).trim();
+      const ref = `SE2-F-${Date.now().toString(36)}`;
+      const opened = await fetch(`${BASE}/runtime/cases`, { method: "POST", headers: { "content-type": "application/json", "x-staff-session": front }, body: JSON.stringify({ combinationId: vv, reference: ref, clientActor: "user-P", principal: { displayName: "Client A" } }) });
+      const caseId = ((await opened.json().catch(() => null)) as { id?: string } | null)?.id ?? "";
+      const lines = caseId ? Number(copySql(`select count(*) from audit_event where actor = 'user-F' and actor_type = 'FIRM_STAFF' and case_id = '${caseId}'`)) : 0;
+      ok("SE-2 S6 pass (B1, I2): signed in, the front office person opens a case (201: the Admin role works cases), and the opening is audited as user-F (FIRM_STAFF)", opened.status === 201 && lines >= 1, { status: opened.status, caseId, lines });
+      const saved = Number(copySql(`select count(*) from runtime_case where reference = '${ref}'`)), unaudited = Number(copySql("select count(*) from runtime_case c where c.created_by = 'user-F' and not exists (select 1 from audit_event a where a.actor = 'user-F' and a.case_id = c.id)"));
+      ok("SE-2 S6 fail side (B1): no case the person made is without its audit line", saved === 1 && unaudited === 0, { saved, unaudited });
+    }
   } catch (e) {
     fail++; console.log("FAIL  unexpected error on the copy —", e);
   }

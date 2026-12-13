@@ -277,6 +277,16 @@ export function useMe() {
   const token = useStaffToken();
   return useQuery({ queryKey: ["fo", "me", token], enabled: !!token, retry: false, queryFn: async () => Me.parse(await staffApi("/platform/me")) });
 }
+/** SE-2 (reviewer I3 on #6896): the person picker's staff sign-in for a staff-pages person (simulated-people.ts staffPages),
+ *  by firm key and actor id through PF-4's local stand-in. Refused anywhere but PLATFORM_IDENTITY=local: the staff Home
+ *  then shows the sign-in card, so the choice still lands on a page the person can use. */
+export async function signInSimulatedStaff(firmKey: string, actorId: string): Promise<boolean> {
+  try {
+    const r = await staffApi<{ token: string; expiresIn: number }>("/platform/session/local", { method: "POST", json: { firmKey, actorId, secondStep: true } });
+    setStaffToken(r.token, r.expiresIn);
+    return true;
+  } catch { return false; }   // the local stand-in is off, or the person is not in this firm: the sign-in card says what to do
+}
 /** PF-4's local stand-in sign-in (the server refuses it unless PLATFORM_IDENTITY=local). */
 export function useLocalSignIn() {
   const qc = useQueryClient();

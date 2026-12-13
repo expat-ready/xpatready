@@ -42,7 +42,7 @@ export function auditContext(): AuditContext | undefined {
  *  AUD-1m: a case line's person:<id> and the simulated people, FIRM_STAFF or CLIENT as the trigger maps them). */
 export function actorTypeOfWord(actor: string): AuditActorType {
   if (actor.startsWith("person:") || actor === "user-P" || actor === "user-Q") return "CLIENT";
-  if (/^user-[ABCORTS]$/.test(actor)) return "FIRM_STAFF";
+  if (/^user-[ABCORTSF]$/.test(actor)) return "FIRM_STAFF";   // SE-2: user-F, the front office person
   if (actor.startsWith("ourstaff:")) return "OUR_STAFF";   // AUD-3a: ExpatReady's own staff (PF-4s)
   return actor.startsWith("staff:") ? "FIRM_STAFF" : actor.startsWith("system:") ? "SYSTEM" : "SEED";
 }

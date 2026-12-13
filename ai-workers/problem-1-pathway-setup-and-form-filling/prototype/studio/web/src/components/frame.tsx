@@ -9,7 +9,8 @@ import { Link, useLocation, useNavigate } from "react-router-dom";
 import { ArrowLeft, ArrowRight, X } from "lucide-react";
 import { RouteBoundary } from "@/components/ui/route-boundary";   // ADOPT-03
 import { getActor, onActorChange, setActor, useActorId, useToast } from "@/lib/api";
-import { CASE_OFFICER, GROUP_WORDS, homeOf, isFirmStaff, isStudioPerson, PEOPLE, personOf, STUDIO_AUTHOR, type Group } from "@/lib/simulated-people";
+import { CASE_OFFICER, GROUP_WORDS, homeOf, isFirmStaff, isStudioPerson, PEOPLE, personOf, staffPagesOf, STUDIO_AUTHOR, type Group } from "@/lib/simulated-people";
+import { signInSimulatedStaff } from "@/modules/platform/session";   // SE-2
 import { cn } from "@/lib/utils";
 import { isRecording, useDemoChrome, useRecording } from "@/lib/demo-chrome";   // IR-1: recording mode
 import { backOf, whereFromAddress, type Area, type Crumb, type Where } from "./where";
@@ -206,6 +207,9 @@ export function PersonPicker({ area }: { area: "studio" | "cases" | "client" }) 
     if (next === id) return;
     setActor(next);
     const studioNow = area === "studio", studioNext = isStudioPerson(next);
+    // SE-2 (reviewer I3): a staff-pages person (the front office) is signed in as staff and goes to the staff Home.
+    const staff = staffPagesOf(next);
+    if (staff) { void signInSimulatedStaff(staff.firmKey, staff.actorId).then(() => nav(homeOf(next))); return; }
     if (studioNow !== studioNext) nav(homeOf(next));
   };
   // IR-1: recording mode hides "Acting as" and Simulated; the hand-off buttons still move the film from person to person.
