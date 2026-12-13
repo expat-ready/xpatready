@@ -204,3 +204,28 @@ Journey test: **not scored**, as in rounds 1 and 2. This is a runtime row, and n
 I4, m5 and N4 are fixed, and I3 is closed by the tech lead. No Important is open, so the risky-PR condition (LR-133) is met. The builder may label `review: approved` for this commit only.
 
 Verdict: Approve 1bf51c8d62505ad8e4abae41854b3133b56f4481
+
+# AG18-CASE (R1.35) review, merge confirm on 5b61ac02d9 (diff only, REVIEW.md §6)
+
+Scope: what the merge of origin/main (1624c66b80) into 35d2bf6266 changed, and nothing else (P-277, P-293). Earlier rounds approved 556cc4d543 and then 35d2bf6266.
+
+**Summary: 0 Important, 0 Nit, 0 Pre-existing.**
+
+## What I ran
+* `git show --cc 5b61ac02d9`: the only hand-resolved hunk is in `prototype/studio/tests/check_csw3_firm_scope.ts` (census counts).
+* For every file the PR changes (merge base 59ed8fbe08 to 35d2bf6266, 19 files), I compared the PR's own diff with the diff from main (1624c66b80) to the merge. The file lists match, and the changed lines match in 18 of the 19 files. The one that differs is `check_csw3_firm_scope.ts`, which is expected.
+* The census itself, without a database: `bash tests/fixtures/csw3/csw3-spike.sh census` on 5b61ac02d9 reports 72 files. A small script checked the merged PROVEN and SETS_FIRM lists against that output: 60 PROVEN, 12 SETS_FIRM, nothing extra, nothing out of date, no file on two lists. The full suite needs an isolated copy (`tools/isolated.sh`), so I did not run it. CI runs it.
+
+## Checked and fine
+1. **The resolution keeps both sides.** `check_csw3_firm_scope.ts:1260` keeps AG18-CASE's `"case-import-target"` PROVEN entry. `:1274` keeps RQ-03's `"case-clients/open-for-client"` from main. The census counts change from 71 to 72 (`:1294`) and the PROVEN count from 59 to 60 (`:1295`-`:1296`). The history text names both items in merge order (RQ-03 at 71/59, AG18-CASE at 72/60). No other line changed.
+2. **`check_case_rq07_case_links.ts` merged on its own and still holds together.** Main added the CS-V1 route-body checks at about line 171, which count `case_link` rows through `count()`. The PR changed the M2 hash of `runtime_case` at about line 184 so that it lists columns by name. The two edits touch different blocks and share no names. The merged file's change against main is exactly the PR's change. Every other PR file is the same as the PR's own diff, so it agrees with main.
+3. **The migration order is still right.** Main's newest migration is `20261213010100_shared__qa1076_door_children`. The PR's `20261213050000_cases__ag18_case` is still the newest in the merged tree.
+4. **Nothing else changed.** Against main, the merge differs only in the PR's 19 files, and only the census file differs from the PR's own diff, in the resolved lines above.
+
+## Findings
+None.
+
+## Verdict
+The merge keeps both census entries and changes nothing else. No Important is open.
+
+Reviewer: Approve 5b61ac02d96092c0f5819d9a851fcfe95228b89b
