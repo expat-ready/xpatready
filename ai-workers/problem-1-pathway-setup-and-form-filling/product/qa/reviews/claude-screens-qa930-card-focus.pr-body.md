@@ -25,7 +25,7 @@ Row's Done when, word for word: "The suite waits on the focus state, with a fail
 * FAILS when the `ref` focus line is removed: see Mutation. MUTATION_RESULT
 * 10 runs in a row exit 0: PLAIN_RESULT
 * With CPU throttled 4x exit 0: CPU_RESULT
-* `section.tsx` touched, so the breaker read it: BREAKER_RESULT
+* `section.tsx` touched, so the breaker read it: **0 Blocker, 0 Major, 0 Minor** on b2884a6e65 (`screens/fo-7s-money/break-report-qa930.md`: 50 keyboard and 20 click refusals in a row, CPU 4x and 200 % zoom, focus on the words each time; one Connect at a time held; step-up Cancel/Escape back to the button; no page error)
 
 Mutation: MUTATION_LINE
 
