@@ -23,7 +23,7 @@ Source: RESUME-ON-NEW-ACCOUNT.md §6 (rows restart yes / if red), the switch aud
 * https://github.com/expat-ready/xpatready/pull/6642 (STAGING-DEMO-FIRM): same red, same re-run; then Lead read and queue; then desk runs staging-wall-user (Works 110).
 * https://github.com/expat-ready/xpatready/pull/6660 (PL-22-K5): green, dequeued twice by the same red; requeue.
 * https://github.com/expat-ready/xpatready/pull/6578 (npm group): ci/types/pr-suites red ("parts: set-up failure"); re-run, then read the types failure if it stays red.
-* **Blocked (13 Dec 08:5x IST):** the auto-mode classifier refused Lead 1's "re-run failed jobs" calls (runs 49049460680, 49051206395, 49051163319, 49051144327, 49051118454, 49053472511, 48942549139, 48942549148). The founder or desk re-runs them in the browser ("Re-run failed jobs" on each run page), or allows the call.
+* Re-runs (13 Dec 09:05 IST): the founder said "Yes, re-run them"; Desk 29 re-ran all 8 runs in the browser (attempt 2). #6578 failed on `types`: Lead 1 reads it if it stays red.
 
 ## Not restarted (from §6)
 #6564 (waits on #6678, then re-run `fast`); #6678, #6671, #6677, #6690, #6691, #6693, #6527's deploy.yml: founder merges (FOUNDER-MERGES.md); #6721, #6591, #6368: qa records, Ready + records queue; #6398: after merge, PR 2 waits on the P-877 decision row; #6640: #6678's draft twin, push nothing; older drafts #5568, #5635, #5681, #5685, #5694, #6103, #6117, #6328: Lead 1 reads each today and closes or restarts it (day list).
