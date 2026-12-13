@@ -32,3 +32,10 @@ Results on 3256e6ae5f and the commits before it:
    - the engine fixtures go through `as unknown as Parameters<typeof …>[0]`;
    - removed `unmapped`.
    Test file only. Results: `npx eslint --pass-on-unpruned-suppressions` on every changed .ts gives exit 0; check_cs98r_lmia_rules.ts 102/102 on a fresh isolated copy; typecheck shows no new errors. The reviewer's diff-only verdict on the new head is posted as a PR comment by the lane.
+
+7. Merge queue (13 Dec, 10:20 UTC): Mergify dequeued the PR. Queue PR #6807 (this head on top of main) failed `shard (15)` at check_c116_channels_browser.ts: "FAIL  a11y: focus is back on the row's Change channel after saving" (C11.6, IMM 5257 Paper save). It failed again on the rerun. The failure is a timing flake, not this PR. Fresh isolated copies, same test:
+   - origin/main 7fa915cc9e: 55/55.
+   - this head 843c4debe5: 54/55 once (the same FAIL), then 55/55 three times. A debug run showed focus on "Change channel: IMM 5257 for Sample Client A" as expected.
+   - this head merged with origin/main 7fa915cc9e (what the queue tests): 55/55 twice.
+   - This PR changes no web/ file and nothing on the case channel screen. The step waits 5 s for focus after a save (`focusOn`), and the one failure came under load.
+   Nothing to push; no empty commit (PR rules). For the Lead: queue #6665 again on 843c4debe5 (tick Mergify's requeue box or `@mergifyio queue`). The reviewer's Approve on 843c4debe5 stands, because the head is unchanged.
