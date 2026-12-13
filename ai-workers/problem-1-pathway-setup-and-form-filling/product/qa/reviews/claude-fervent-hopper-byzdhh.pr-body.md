@@ -66,6 +66,10 @@ Mutation: client-acts.ts writeClientAct without the read window (READ_KINDS) -> 
 * **Reviewer's note, PAID from the hourly poll:** the poll records a payment the hook missed through the same `paid()`, so its PAID is written there too, with source `pay-link`. One payment still gives one PAID: a replay returns before it, and the breaker forced the poll twice.
 * **Reviewer's note, the rollback:** run on a superuser copy by both agents. It stops in words while a VIEW_DOCUMENT event exists, otherwise rolls back cleanly, keeping the triggers, row-level security and the policy. The branch for a runner that is not superuser was read, not run.
 
+## Round 2 (diff only, 8678dd32bd..f1d520ebed): reviewer Approve, 0 findings; breaker Approve, 1 Nit
+* Breaker's Nit: the 10-minute read window compares the app's clock with the database's time on `audit_event.at`; a drift between the two shifts the window by that much (none on one host). Recommendation: no change now; if the API and the database move to separate hosts, read the window's start from the database (`now()`).
+* Both re-ran `check_cp1_activity` 26/26 on their own isolated copies. The breaker re-attacked each fix: polling, parallel reads, races of a good and a refused upload, a rail error provoked after the finish, a refused history line, and the PAID words. All held.
+
 ## Left out: follow-up notes
 Each waits on a client door that ADOPT-02C does not allow yet:
 * **MESSAGE**: no client-to-firm message door exists on the portal or a link.

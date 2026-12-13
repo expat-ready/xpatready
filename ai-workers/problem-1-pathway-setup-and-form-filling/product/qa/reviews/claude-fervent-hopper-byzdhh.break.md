@@ -70,3 +70,33 @@ QUESTIONNAIRE_PROGRESS event and one line. That is defensible as an act; it is r
   returned 200 and the failed write became a warning). Re-applying `migration.sql` worked, and the next VIEW and VIEW_DOCUMENT were written.
 - Not exercised: `groups/.../rows` and `none-apply` succeeding (vv.single offered no repeatable group to the client). The person-link role
   `principal` cannot occur (409).
+
+## Round 2 (head `f1d520ebed`, fixes in `ea08143f3`)
+
+Re-run on `brk1` :4437 (two fresh copies, each started and stopped in one command; :4400 never used). The PR's own
+`tests/check_cp1_activity.ts` passed 26/26 on the copy. Scripts: `/tmp/claude-0/s/594150584446/scratchpad/breaker/{r2.mts,r2b.mts}`.
+Counts are new lines / new events on the case.
+
+**Verdict: Approve.** M1, m1, m2, n1 and n2 hold under attack. n3 stays as answered (a successful save is an act). No new findings.
+
+- **M1, the polling flood:** reads of `GET /api/link/documents` at the page's 4 s pace: 5 parallel then 6 more at 4 s gave **1 line in total**
+  (round 1: 6 lines for 6 reads).
+- **m1, parallel reads:**
+  - Portal case view: 5 parallel → 1/1; 3 sequential and then 10 parallel within the window → 0/0. The same read after moving the lines
+    11 minutes back → 1/1, so the window ends as designed.
+  - Family still-needed: 5 parallel → 1/1, then 3 sequential → 0/0.
+  - Not windowed, as intended: two successive successful saves → 2/2.
+  - Still nothing for the case officer's read (0/0), `user-Q` (404, 0/0) or a stale save (409, 0/0).
+- **n2, a good tus finish racing a refused one:**
+  - 8 races of a good finish and an unopenable PDF with planted instructions → 204/400 each, **8 lines**.
+  - 4 parallel good finishes on one line → 204/409/409/409, 1 line.
+  - The same upload finished by 3 parallel PATCHes → 409/409/204, 1 line.
+- **A rail error after onComplete (provoked):** a deferred constraint trigger on `plat_file` makes the commit fail after onComplete has counted
+  the upload. The finish answered 500 with **0 lines**. With the trigger dropped, the same upload finished again (HEAD gave the full
+  offset, then a 0-byte PATCH) → 204 and exactly **1 line**. The same with a deferred `unique_violation` (the rail's P2002 branch) → 500, 0 lines.
+- **m2, the warning:** a trigger on `audit_event` refused every client-act line. The save, still-needed, portal view and upload all still answered
+  200/200/200/201, and no event was written: the event and its line are written in one transaction, so neither is kept. Each failure wrote one line
+  `"event":"client_act_not_logged"` with its kind and its real door: `family-link` ×3, `portal`, and `link` for a person-link save. There was no id or name in any warning.
+- **n1, the PAID words:** "The client paid by card through the pay link (case C-2026-00002)", matching the case's number. An invoice with no case still reads "(no case)".
+- **Nit, for the record only:** the window compares the app's clock (`Date.now()`) with `audit_event.at` (the database's transaction
+  time), so if the two clocks drift apart the 10-minute window moves by that much. This does not matter on a single host.
