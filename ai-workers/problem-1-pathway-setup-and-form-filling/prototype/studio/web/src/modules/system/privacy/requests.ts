@@ -114,5 +114,7 @@ export const REQUEST_COPY = {
   completedNoMore: "Completed: nothing more can be changed.",
   reviewHint: "What the person asks a human to review. This register records the request and its outcome; change a value, if needed, where it lives.",
   reviewRefHint: "A plain reference, such as a case number and the field or score: no other personal data (at most 200 characters).",
+  reviewKindNeeded: "Choose what is to be reviewed: an assessment's result or a value an AI assist read.",
+  reviewRefNeeded: "Give a reference to the result, such as a case number and the field or score.",
   outcomeHint: "Was the automated result kept, or changed by the reviewer?",
 } as const;

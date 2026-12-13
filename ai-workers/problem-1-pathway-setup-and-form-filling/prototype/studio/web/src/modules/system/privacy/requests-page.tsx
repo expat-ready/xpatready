@@ -32,6 +32,8 @@ function LogRequest({ open, onOpenChange, onLogged, returnFocus }: { open: boole
     const pid = d.personId.trim(), mine: Record<string, string> = {};
     if (firm && !pid) mine.personId = C.personNeeded; else if (pid && !isUuid(pid)) mine.personId = C.personIdWords;
     if (pid && !firm) mine.firmId = C.firmNeeded;
+    if (d.type === "HUMAN_REVIEW" && !d.reviewKind) mine.reviewKind = C.reviewKindNeeded;   // never "not one of the allowed choices" for an unchosen list
+    if (d.type === "HUMAN_REVIEW" && !d.reviewRef?.trim()) mine.reviewRef = C.reviewRefNeeded;
     if (Object.keys(mine).length) { setErrors(mine); setRefused((n) => n + 1); return; }
     setBusy(true); setErrors({});
     try { onLogged(Logged.parse(await systemApi("/register/requests", { method: "POST", json: logBody({ ...d, firmId: firm?.id ?? "" }) })).id); }
