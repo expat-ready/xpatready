@@ -110,13 +110,16 @@ export const NO_ANSWER = "This page could not be loaded. Please try again.";
  *  never a dead end. The page's own words (Sample), under the door's sentence. Not found names no firm (BR-7), so its way
  *  forward is the email the client came from. */
 export const NOT_WORK_WHY = "The link may be mistyped or cut short, or a newer email may have replaced it.";
-export const NOT_WORK_NEXT = "Open the most recent email about your agreement and use the link in it. If that link does not work either, reply to that email and ask for a new link.";
+export const NOT_WORK_NEXT = "Open the most recent email that sent you this link and use the link in it. If that link does not work either, reply to that email and ask for a new link.";
 /** The next step under an ended link's sentence, or null when the door's sentence already says what to do (updated,
- *  declined, replaced: "use the latest email", "reply if that was a mistake"; withdrawn keeps the footer's reply line). */
+ *  declined, replaced: "use the latest email", "reply if that was a mistake"; withdrawn keeps the footer's reply line).
+ *  EXPIRED comes with two door sentences, "Ask <firm> to send the agreement again." (not signed) and "Ask <firm> how to
+ *  pay." (signed, something due; break M1), so its step says only how to ask. USED and SIGNED: the door's sentence (and
+ *  NOTHING_TO_PAY's "There is nothing to pay on this link.") already says it is done (review nit 2), so only whom to ask. */
 export function nextStep(state: string, firm: string): string | null {
   switch (state.toUpperCase()) {
-    case "EXPIRED": return `To ask for a new link, reply to ${firm}'s email.`;
-    case "USED": case "SIGNED": return `There is nothing more to do on this link. If something looks wrong, reply to ${firm}'s email.`;
+    case "EXPIRED": return `To ask, reply to ${firm}'s email.`;
+    case "USED": case "SIGNED": return `If something looks wrong, reply to ${firm}'s email.`;
     default: return null;
   }
 }
