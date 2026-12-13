@@ -507,7 +507,7 @@ export function Sqr({ view, order = (v: View) => byPerson(v).sections }: { view:
 
 function SqrOverview({ view, open }: { view: View; open: (i: number) => void }) {
   const io = React.useContext(QuestionnaireIoContext), link = io.mode === "link";
-  const [params] = useSearchParams(), from = params.get("from"); // BK-4c: who handed the questionnaire over
+  const [params] = useSearchParams(), from = io.mode === "client" ? params.get("from") : null; // BK-4c: who handed the questionnaire over (staff desk only: never on a link or the portal, CP1-PORTAL-Q)
   const passed = passedParts(view.case.id);
   const parts = view.sections, done = parts.filter((s) => partState(s, passed, view.checks).done).length;
   const next = parts.findIndex((s) => !partState(s, passed, view.checks).done);
@@ -532,7 +532,7 @@ function SqrOverview({ view, open }: { view: View; open: (i: number) => void }) 
         {next >= 0 ? <Button className="mt-4 h-11 w-full text-base" onClick={() => open(next)}>{done ? "Continue where you left off" : "Start"} <ChevronRight /></Button> : <Notice tone="ok" className="mt-4" title="Every part is answered">Your officer reviews your answers and may ask you about some of them.
           {/* BK-4c (BR-2, BR-4): back to whoever handed over (?from=, a firm person), on the case page; never on a person's own link. */}
           {/* Review m3: only to the person who handed it over in this tab (a hand-typed ?from= of anyone else shows nothing). */}
-          {io.mode === "client" && from && isFirmStaff(from) && handedFrom(view.case.id) === from ? <HandOff className="mt-2" to={from} go={`/cases/${view.case.id}`} label={`Hand back to ${handName(from)} (simulated)`} next={<>{handName(from)} picks up from here.</>} data="back" /> : null}</Notice>}
+          {!link && from && isFirmStaff(from) && handedFrom(view.case.id) === from ? <HandOff className="mt-2" to={from} go={`/cases/${view.case.id}`} label={`Hand back to ${handName(from)} (simulated)`} next={<>{handName(from)} picks up from here.</>} data="back" /> : null}</Notice>}
       </div>
       {people.map(([id, label]) => (
         <section key={id} aria-labelledby={`p-${id}`}>
