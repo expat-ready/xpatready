@@ -37,3 +37,11 @@ Gate line for the Lead to post (the head after this records-only commit differs 
 * `tests/check_dd1a_security_headers.ts:132` (incomplete string escaping) and `adapters/boldsign.ts:28` (BOLDSIGN_SIGN_PAGE used as an unescaped hostname pattern "here", i.e. at that test line): the served-header step built a RegExp from the host, escaping dots only. Root cause: a pattern built from data. Fix: the served `frame-src` directive is compared as an exact string; no RegExp from the host remains.
 * Checks on the fix: `check_dd1a_security_headers.ts 4462 4463` 46/46 exit 0 (copies started and stopped in one command); mutation, the plain copy given as the bound one (`4462 4462`), fails the served step.
 * This push follows the fresh reviewer's Approve on af573172ef, whose two rounds are used: a diff-only look at this 2-line test change needs the tech lead's `Lead allows round 3:` line (REVIEW.md §6), or a new fresh reviewer.
+
+## Fresh reviewer 2 on 70ec9c050e (no Lead line needed: a new fresh reviewer reviews the whole head, REVIEW.md §6)
+* Approve, 0 Important, 1 Nit. Review text: `claude-runtime-frame-src.review.md`, section "Fresh reviewer 2".
+* Nit (`tests/check_dd1a_security_headers.ts:9` still says "staging's stand-in"; staging runs the in-memory fake): answered, not pushed. A code push would void this Approve. The wording goes with the next code change in this file, or with the FO-6v row that narrows the adapter's link check.
+* The lane tried both of the Lead's steps itself (LR-176), and the hook refused them, quoted word for word: "Rule P-911 (lane REST): `repos/expat-ready/xpatready/pulls/6832/ccr/ready_for_review` is not one of the two allowed paths (repos/expat-ready/xpatready/pulls, repos/expat-ready/xpatready/issues/<n>/comments). … everything else (labels, ready, merge, gate lines) goes in the comments file for the Lead (product/qa/reviews/<branch>.pr-comments.md)." The label call (`issues/6832/labels`) got the same refusal. No built-in browser is offered in this cloud session.
+* Gate line for the Lead to post (the head after this records-only commit differs from 70ec9c050e only in product/qa/reviews/):
+  `Fresh reviewer: Approve 70ec9c050ede261ea9d084c29f6ce1eafc9b5e85`
+* Then: `gh pr ready 6832`, label `review: approved`; after the merge and the staging deploy, run zap-baseline on main and reply with the run id.

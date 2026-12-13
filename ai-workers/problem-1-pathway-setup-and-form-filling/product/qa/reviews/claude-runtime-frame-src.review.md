@@ -99,3 +99,67 @@ Fresh reviewer: Changes d1d5e13875825736fc99262e969e28dca7bed327
   * The child's environment carries only PATH, HOME and the named settings. No real key is used: both values are the stand-in's made-up Sample strings.
 
 Fresh reviewer: Approve af573172ef3b134b0d6df7c673447e1330a5e845
+
+
+## Fresh reviewer 2: whole head `70ec9c050ede261ea9d084c29f6ce1eafc9b5e85`
+
+0 Important, 1 Nit, 0 Pre-existing
+
+* Reviewer: a new fresh reviewer context (REVIEW.md §6: no earlier round of mine on this PR). HEAD confirmed as
+  `70ec9c050e` after `git fetch origin claude/runtime-frame-src`. I formed this view from the code before reading the
+  records above.
+* Scope: `git diff origin/main...HEAD -- …/prototype` (security-headers.ts, signing/choose.ts, adapters/boldsign.ts,
+  features/front-office-signing.ts, main.ts, tests/check_dd1a_security_headers.ts).
+* This is a security-header change, not a screen, so there is no walk and no journey score.
+* Not a risky PR under §5: no money, permission or sign-in, schema, CI or merge-rule path.
+
+### What I checked
+1. **The row's claim (SEC-2c, ZAP 10055 "CSP: Wildcard Directive").** `security-headers.ts:36-41` `frameSources` gives
+   `'self' blob:` with no signer, and adds one exact https origin when a signer is bound. It throws on `https:`, `*`, a
+   wildcard host, http or a path. The origin comes from the signing configuration: `choose.ts:30-32` returns the origin
+   only for the `boldsign` choice, and `front-office-signing.ts:72-74` reads it through the same loader the feature uses.
+   `main.ts:245` passes it to `securityHeaders`. frame-ancestors is unchanged.
+2. **The host value.** `BOLDSIGN_SIGN_PAGE = https://app-ca.boldsign.com` (`boldsign.ts:28`) matches the sandbox walk
+   (`qa/reports/2026-12-06-capability-r154-boldsign.md` W2), the recorded stand-in vendor (`tests/lib/boldsign-stand-in.ts:52`)
+   and the adapter tests (`check_fo6v_adapter.ts:126`).
+3. **Every frame in `web/src`.** Two pages frame the signing link: `public-sign/sign-page.tsx:281` and
+   `retainers/firm-sign.tsx:118`. The share dialog frames a `blob:` (`share-dialog.tsx:116`). `runtime/form-view.tsx:96`
+   is `srcDoc` and sandboxed. No page needs a host that the narrowed frame-src now refuses. Routes that set their own CSP
+   (branding, billing stand-in, mailbox, case documents, fake pay, stand-in signing page, any-document) replace the
+   header, and this PR changes none of them.
+4. **main.ts import order.** `registerFeatures` has already loaded `features/front-office-signing.ts`, so the dynamic
+   import at main.ts:245 hits the module cache. `signerFrameOrigin()` prints no note (the half-set warning is in
+   `signingFeatureFor`). There is no side effect or ordering problem.
+5. **CodeQL (the 2 high alerts on af573172ef).** The served step (`check_dd1a_security_headers.ts:130-132`) splits the
+   header on `;` and compares the `frame-src` directive as an exact string, so the host-built RegExp is gone.
+   Every other RegExp in the diff is a literal: the `wide` filter (`:46`), the probe's `ORIGIN=` (`:59`), the main.ts
+   source check (`:64`) and the running-header check (`:82`). There is no `new RegExp` in the diff or in the touched
+   source folders. The only remaining hostname check, `boldsign.ts:64` (`endsWith(".boldsign.com")` on a parsed URL),
+   is unchanged and is not a regexp.
+6. **Re-run of the non-server steps (this head, no server on 4999):** `tsx … check_dd1a_security_headers.ts 4999` gave
+   13 passed. All 7 SEC-2c unit and wiring steps PASS, including the child-process probe (bound → the page origin;
+   half set or none → `null`) and the main.ts wiring check. The 9 failures are only the running-copy and Chromium
+   steps, which have no server, as expected. I did not start copies, so the 46/46 on 4462/4463 and the `4462 4462`
+   mutation are the builder's evidence.
+7. **Rule 12 (every file belongs to the row).** The Touch list names security-headers.ts and the test. choose.ts,
+   boldsign.ts, front-office-signing.ts and main.ts are what "read from the signing configuration" needs. No other
+   §9 rule is touched.
+
+### Findings
+1. **Nit: the test header still says "staging's stand-in" (inaccurate comment).**
+   * Where: `tests/check_dd1a_security_headers.ts:9`.
+   * Problem: staging runs the in-memory fake (`signing.fake.invalid` links), not the same-origin stand-in page, as
+     `security-headers.ts:13-14` now says correctly.
+   * Fix: change it to "a local copy's stand-in page, staging's in-memory fake".
+
+### Questions (left-out work, P-582)
+* The adapter's link check (`boldsign.ts:64`) accepts any `*.boldsign.com` sign link, while frame-src allows only
+  `app-ca.boldsign.com`. If the vendor answers with another subdomain, the browser refuses it instead of the adapter.
+  The builder has already asked the Lead for an FO-6v row to narrow `Link` to `BOLDSIGN_SIGN_PAGE`, so I make no
+  finding here.
+* There is no browser proof yet that BoldSign's real page loads under the narrowed header. This needs a BoldSign-keyed
+  J-54 on the Mac or on staging (only the founder holds the keys, rule 80). j_54 22/22 covers the stand-in route only.
+* The row's post-deploy steps (zap-baseline on main showing no 10055, with 10038 and 10020 still PASS, plus the
+  data-room re-scan line) wait for the deploy and the Founder desk (P-911).
+
+Fresh reviewer: Approve 70ec9c050ede261ea9d084c29f6ce1eafc9b5e85
