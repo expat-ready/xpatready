@@ -71,3 +71,14 @@ The recommendations given are reasonable. They are product or tech-lead choices,
 Journey score, round 2: 8.5/10. Error recovery ½→1, feedback ½→1, correct data ½→1, plain words still ½ (UTC, nit 9), speed still ½ (not timed).
 
 Reviewer: Approve d7c7618114f580ec70a3b41e34ce4691a1dab076
+
+## Diff-only re-review 0576c60 (diff beb7ef2..0576c60, REVIEW.md round after Approve, P-293)
+0 Important, 0 Nit, 0 Pre-existing.
+
+Scope: `prototype/studio/api/src/front-office/sales/work-handover.ts:43-49` and the PR body file only.
+- The lead and prospect audit writes now use their literal `entity`, `before` and `after` instead of a helper. They are the same as before: action `fo.lead.handover` / `fo.prospect.handover` (the template gave the same strings), entity `fo_lead` / `fo_prospect`, entityKey the row id, the same summary text in both branches (`said()`), detail `{from, fromName, to}`, before `{ownerStaffId: leaverId}`, after `{ownerStaffId: to}`. They are written in the same order (leads first, then prospects). Nothing else in the file changed.
+- The writes share one `detail` object. That is safe: `audit-event.ts` (in the `record` write) spreads `e.detail` into a new object and never changes it.
+- Checks run on 0576c60: `tests/check_case_feed.ts` 42/42; `product/tools/static-sweeps.mjs --base 894427dfc` exit 0 (21 PASS).
+- The PR body's new "CI fix after ready" section matches the diff.
+
+Reviewer: Approve 0576c60710dba4e454bf319db386f4f77871e61c
