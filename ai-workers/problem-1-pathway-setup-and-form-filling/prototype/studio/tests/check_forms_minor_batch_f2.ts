@@ -19,7 +19,7 @@ import { kkey, render, type Known, type Person } from "../engine/render.ts";
 import type { Snapshot } from "../engine/snapshot.ts";
 import { copyRunsDir, StepRunner, type AiStep } from "../api/src/rounds.ts";
 import { PROTOTYPE } from "../api/src/core.ts";
-import { byHandLines } from "../api/src/by-hand-lines.ts";
+import { byHandLines } from "../api/src/form-by-hand-lines.ts";
 
 let pass = 0, fail = 0;
 const ok = (name: string, c: boolean, detail?: unknown) => { if (c) pass++; else fail++; console.log(`${c ? "PASS" : "FAIL"}  ${name}${!c && detail !== undefined ? ` — ${JSON.stringify(detail).slice(0, 400)}` : ""}`); };
