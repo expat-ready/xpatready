@@ -1,3 +1,5 @@
+Title: runtime: QA928-PF28-LEAK — the input sweep's row counts leave out the Integrations job's table
+
 No migration; no shared contract changed. Test-only: `tests/check_pf28_inputs.ts`.
 
 ## Explainer
