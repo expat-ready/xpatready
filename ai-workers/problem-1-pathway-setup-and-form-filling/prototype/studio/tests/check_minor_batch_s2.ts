@@ -15,6 +15,8 @@
 import { chromium, type Page } from "playwright";
 import { client, recorder } from "./runtime/api.ts";
 import launchLib from "../acceptance/lib/launch-options.cjs";
+import { statesValue } from "../engine/states-value.ts";
+import { itemQuoteFor } from "../web/src/components/source-quote.ts";
 
 const PORT = Number(process.argv[2]), DB = process.argv[3] ?? "";
 if (!PORT || PORT === 4400 || !/^xr_studio_(?!demo)[a-z0-9_]+$/.test(DB)) { console.log("usage: <port of an isolated copy, never 4400> <its database, xr_studio_<name>>"); process.exit(2); }
@@ -148,6 +150,16 @@ try {
     const raw = await rawKeysOnQuestionnaires(p);
     ok("QA-172 (proof) the six: no Questionnaires page shows a raw section key", raw.length === 0, raw.slice(0, 10));
     await p.context().close();
+  });
+
+  // ------------------------------------------------------------------ QA-177 pass case (the Source panel's own rule)
+  await section("QA-177 pass", async () => {
+    // Neither sample has a number whose item quote states it, so the panel's rule is read directly: a quote that states
+    // the number is still filled in (G1's review m6, kept); one that does not starts empty (the browser lines above).
+    const states = { item_quote: "Applicants must be at least 18 years old.", value: "18" };
+    const not = { item_quote: "Use of a representative (IMM 5476) (if using an authorized representative)", value: "18" };
+    ok("QA-177 pass: a quote that states 18 is filled in as it is", statesValue(states.item_quote, "18") && itemQuoteFor(states) === states.item_quote, itemQuoteFor(states));
+    ok("QA-177 fail case: a quote that does not state 18 starts empty; no quote starts empty", itemQuoteFor(not) === "" && itemQuoteFor({ item_quote: null, value: "18" }) === "", itemQuoteFor(not));
   });
 } catch (e) {
   ok("the check ran to its end", false, String(e).slice(0, 400));

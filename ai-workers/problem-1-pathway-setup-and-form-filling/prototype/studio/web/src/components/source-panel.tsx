@@ -12,7 +12,7 @@ import { Spinner } from "@/components/ui/spinner";
 import { fmtDate } from "@/components/status";
 import { sureOr, whenSure } from "@/components/ui/confirm-dialog";   // IR-15: the app's own confirm, not window.confirm
 import { NewTabLink } from "@/components/new-tab-link";
-import { statesValue } from "../../../engine/states-value";
+import { itemQuoteFor } from "@/components/source-quote";
 
 /** §5 chips, word for word. */
 export const SOURCE_CHIP = {
@@ -77,9 +77,6 @@ export function SourcePanel({ id, item, onClose, returnFocus, note }: { id: stri
   );
 }
 
-/** QA-177: the item's own quote is filled in only when it states the number (the server's own test, G1 BR-3); a quote
- *  that does not would only be refused on Save, so the field starts empty with the hint to copy the page's words. */
-const itemQuoteFor = (n: SourceNumberView) => (n.item_quote && statesValue(n.item_quote, n.value) ? n.item_quote : "");
 type Draft = { mode: "cited" | "none"; url: string; page: string; quote: string; date: string; reason: string };
 const draftOf = (n: SourceNumberView): Draft => ({
   mode: n.entry?.none_published ? "none" : "cited",
