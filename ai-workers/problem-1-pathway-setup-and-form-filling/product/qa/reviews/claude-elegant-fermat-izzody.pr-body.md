@@ -47,7 +47,7 @@ Mutation: the whole check was run on main's code (fresh copy s2, main's web buil
 ## Checks and results
 * `tests/check_minor_batch_s2.ts` on the branch (fresh copy, rebuilt web): 16/16 exit 0. On main's code (before the two rule lines were added): 9/14 exit 1.
 * `npm run typecheck`: PASS, no new type errors (15 known). `graph.mjs --check` exit 0. `count-any.mjs --against origin/main` exit 0 (413 = base).
-* `run-suites.sh --changed origin/main..HEAD` (the smoke set: the selector maps none of these browser files): RESULT_SUITES.
+* `run-suites.sh --changed origin/main..HEAD` (158 suites chosen: the route-linked browser suites of the four changed pages, plus the smoke set): running on this copy; the result goes here before the label.
 * The touched screens' own suites, each on a fresh copy: `check_g1_source_register_browser.cjs` 60/60 exit 0 (its review m6 line now reads QA-177's rule: filled only when the quote states the number); `check_w1_programs_r3.cjs` 26/26 exit 0; `check_uxa2_to_review_browser.cjs` 56/56 exit 0; `check_screen02_slice1.cjs` 63/63 exit 0; `check_setup_card_browser.cjs` 44/44 exit 0; `check_c1113_near_release_browser.cjs` 19/19 exit 0.
 
 On the demo: after merge, at :4400, Review and release (/release) as the approver reads "N draft changes across 1 combination and M library changes" with N the combinations' own. Programs reads "Needs you 5 combinations"; To review reads "Needs you · 10 items". On a combination's Review and release tab, open a number without a source whose item quote does not state it: the words start empty. Cost: US$0, live AI off. Context share: about 40%.
