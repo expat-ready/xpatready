@@ -83,3 +83,32 @@ Journey score: **not applicable**. This is a staging bash job with no screen and
 * Two estate dispatches at once rely on SE-4c's workflow concurrency group (the founder's PR). `put_checked` alone is not compare-and-set (its known limit).
 
 Reviewer: Changes 15b89bd410c513c2655f2f7470781a557d5111af
+
+---
+
+# Round 2 (diff only: `git diff 93a70e8c3b..c239dcfac0`)
+
+0 Important new, 0 Nit, 0 Pre-existing. Of round 1: I-1, I-2 and I-4 are fixed; **I-3 is still open** (a question for the tech lead).
+
+Head reviewed: `c239dcfac097c579920b740e78557ab8f5a23e3b`. Per `REVIEW.md` §6, I read only this diff and raise nothing outside it.
+
+## What I ran
+* The committed test at `c239dcfac0`, from a scratch copy of `studio/`: **62/62 pass**.
+* **Mutation, the I-2 guard removed** (`if false && …` at `staging-wall-user.sh:305`): "SE-4b break M2 pass …" fails, so the new test catches it.
+* **Mutation, the address check removed** (`:259`): no committed test fails. That check came from round-1 Nit 3, which is not blocking, so this is not a finding. The actor-id check (`:258`) does have its own test (`estate-actor`).
+
+## Round-1 Important findings
+* **I-1, a malformed entry: fixed.** `:261-264` refuses an entry that is there but not three strings `{email, password, totpKey}`. The refusal comes before `get_ready`, before any task, and before any password or secret write. It prints a FAIL with "nothing changed (the tech lead decides)", like the wall's guard. The test `estate-partial` covers a partial object and a string entry. It checks: no task for either person, no password file, both entries kept byte for byte, and user-T still made. An entry of `false` or `null` still counts as absent and is merged over; nothing is lost that way. This fixes the root cause.
+* **I-2, a later write counted as lost: fixed.** `:304-306` ports the wall's R4-I1 check (`.estate[$a]? == $w[0]` counts as written on tries 2 and 3). The test `estate-late` checks exit 0, no "key is lost", the fresh sign-in passed, and both the later edit and all three people are kept. My mutation shows the test needs the guard. This fixes the root cause.
+* **I-3, exit 4 resets the password: open.** The code is unchanged. The PR body (Questions for the tech lead, item 1) asks the tech lead to accept the gap and gives a reason: staging-only Sample people, the job never touches an entry that is in the secret, and `wall` does the same today. I would accept that reason. But it departs from a rule the Lead approved in the concept (challenge M2, §3 (c)). So under `REVIEW.md` §5 it is resolved only when the tech lead writes it down: either a one-line acceptance, or a new SE-4a row for a separate exit code.
+* **I-4, break B1 untested for estate: fixed.** `estate-put-refused` checks a refused write: exit 1, no `run-task`, no `register-task-definition`, no `admin-set-user-password`, and no `estate` in the secret. The third run now also rules out `register-task-definition`.
+
+## Round-1 Nits
+* Nit 2 is fixed (`:247`).
+* Nit 3 is fixed (`:257-259`); only the actor-id half is tested.
+* Nit 1 is left for SE-4c. The PR body names the fix (`^WARN  (wall|leaver|estate)[-:]`).
+
+## Verdict
+This is round 2, so the verdict is Approve or Block (`REVIEW.md` §6). I-3 is still open on a risky PR, so it is a **Block**, and the tech lead decides. The only thing needed is the tech lead's written line on I-3: accept the PR body's reason, or ask SE-4a for a new exit code. With that line recorded on this head, nothing else stands in the way of Approve, and the diff needs no new round.
+
+Reviewer: Block c239dcfac097c579920b740e78557ab8f5a23e3b
