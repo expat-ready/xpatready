@@ -42,3 +42,38 @@ A real screen reader. An intended user's unaided walk (D17 and D20 stay with the
 **Verdict: Approve.** No open Important. The 3 Nits are optional.
 
 Reviewer: Approve 57e28ae8833c921d8fe5c4897b836b2c88b74875
+
+---
+
+# SA5-CASE-FIELDS: review round 2 (diff only, P-277)
+
+Reviewed: `git diff 57e28ae8833c921d8fe5c4897b836b2c88b74875 52f27b3a855b2ae881e929471d256ab67bf4e561` only (REVIEW.md §2: round 2 looks only at the diff). The later commit, 7306bf3e7a, changes only the PR body. Rounds: this is round 2 of 2.
+
+**0 Important, 2 Nit, 0 Pre-existing.** Round 1 had no Important. I checked every breaker finding (B1 to B8) and every round-1 Nit against the diff, and each one has a test line. Two of the fixes bring in a small new issue, both inside the diff. Both are listed below.
+
+## What I ran
+* `npx tsx --tsconfig api/tsconfig.json tests/check_sa5_case_fields.ts`, run from `prototype/studio` with HEAD at 7306bf3e7a (the same code as 52f27b3a): **23 passed, 0 failed**.
+* Node checks of the money rounding: `Intl.NumberFormat` against the new pre-rounding, for 0.025, -0.025, 1.005, -1.005 and -2.675. I also checked `signDisplay: "negative"` on Node v22.23.5.
+* No browser walk. The web change is two lines: `number` goes through the `Records` schema into `setLead(r)` (`templates-page.tsx:96`), and the label is drawn `whitespace-nowrap`. I checked it by reading the code. The round-1 journey score of **9.5/10** stays, because nothing a user walks through changed apart from the Nit-2 wrap fix. Nothing was started on :4400 or :4795.
+
+## Each answer checked
+* **B1 (Major), a list field in the subject.** Fixed correctly. `templates.ts:149-152` refuses any `list`-kind field in the subject, named. It is looked up by `fieldOf` for the template's own record type, so it is generic and not tied to cases. It runs in `refusals()`, the publish path (`:159`). The Library starter's subject (`"Documents needed"`) has no list, so the shipped wording is still valid. Test line: R2 B1 (a 422 naming the field, and the body form is not refused).
+* **B2, the number as a substring.** Fixed correctly. `ports/messages.ts:53`: the regex is built from `caseNumber`, which is always checked by `CaseNumber` (`^C-\d{4}-\d{5,9}$`, `:46`, `:85`) before it gets here. So no regex characters can come in; escaping only `-` is harmless and enough. Before the number, no letter or digit may stand; after it, no digit. Any letter case counts. Test line: R2 B2 (C-2026-10000 next to C-2026-100001, and lower case).
+* **B3, a cut that split one character.** Fixed correctly. `ports/messages.ts:56-61`: the grapheme segmenter adds whole characters up to 200 minus the suffix and stops early, so a long subject costs nothing extra. The old surrogate check is now covered by this. Test line: R2 B3. I counted the emoji family (8 code units) and the e plus accent by hand: both are left out at the 185 boundary.
+* **B4, a checklist that cannot be read.** Fixed. `case-template-records.ts:48`: the documents field is null and the other values fill. A missing value is marked, and a message holding it is not sent. This also covers the 404 for a listed case in another workspace (the "list and read differ" half). Test line: R2 B4. The builder left the checklist rows that are created on read as they are, because that is how the checklist read already works: reasonable. See Nit 2 for the catch.
+* **B5, `%` and `_` as wildcards.** Fixed correctly. `case-template-records.ts:31` escapes `\`, `%` and `_`. Prisma's `contains` does not escape them itself: the breaker saw `q=%` list every case. So this does not escape twice, and the R2 B5 line (`%` finds none) would fail without the fix. The leads' search has the same pattern: Pre-existing, as the builder says, and outside this diff.
+* **B6, duplicates.** Fixed. Each item is listed once, after the person's name is added (`:56`). Test line: R2 B6.
+* **B7, `-0.00`.** Fixed for the case reported. The new rounding adds Nit 1. "XYZ" is still accepted as a three-letter code, and this is said openly (there is no currency list yet). That is fair.
+* **B8, the browser test read every group.** Fixed. The selector now reads only the lead group (`check_pf19s_templates_browser.ts:131`).
+* **Round-1 Nit 1** (the real provider was stubbed): answered with the walk and a test line saying the open states are checklist states. Accepted. **Nit 2** (the number was parsed from the label, and the label wrapped): fixed through `number` and `whitespace-nowrap`. **Nit 3** (no fail line for email-only): fixed. R2 tests WhatsApp; there is no SMS channel.
+
+## Findings (new, inside the diff)
+1. **Nit (money rounding, brought in by the B7 fix; symptom fix)** `api/src/platform/messages/templates/templates.ts:64`. `Math.round(amount * 100) / 100` rounds a half-cent towards +∞ before `Intl` formats it. So -0.025 now reads "CAD -0.02" but +0.025 reads "CAD 0.03" (the two signs no longer match). 1.005 reads "1.00", where it used to read "1.01". Amounts with two decimals are not affected, and no case money field exists yet (Question 3). Fix: drop the pre-rounding and add `signDisplay: "negative"` to `MONEY` (`:49`; on Node 22 it gives "0.00" for -0.001). This fixes the cause, not the symptom.
+2. **Nit (a catch that takes every error)** `api/src/case-template-records.ts:48`. `.catch(() => null)` also hides a database outage or a coding bug: it shows as "Outstanding documents missing", with no log. Fix: catch only the expected refusals (`HttpException` 409/404 from the release pin or workspace) and rethrow anything else.
+
+## What I could not check
+I did no browser re-run on 52f27b3a. The builder says the walk on 52f27b3a is still to come. The web diff is small and I read it.
+
+**Verdict: Approve.** No open Important. The 2 Nits are optional and can be done in a later row.
+
+Reviewer: Approve 52f27b3a855b2ae881e929471d256ab67bf4e561
