@@ -170,3 +170,173 @@ To fix:
   with a staff-order test line that has an id missing from the list.
 
 Reviewer: Block 35d9b8e3baaee8a1e2d0d17d732e4016ff3c6181
+
+
+---
+
+# Fresh reviewer (REVIEW.md §6), 13 Dec 2026, at 444f5880f92a05fdba14d4e682170566cc237fe9
+
+A reviewer context with no earlier round on this PR. Scope: the whole change against main, `git diff 017dfa78b7..444f5880f9`
+(20 files). I read the earlier rounds only after I formed my own view. Isolated copy fresh439 on :4590 (never :4400). I
+started it fresh at head and stopped it afterwards. Live AI off, US$0. **Not risky** (no money, permissions, schema,
+migration, CI or merge rules). It is a fix PR and it fixes the **root cause**: one person rank shared by the engine and
+the client's page, a screening tier in `decidersFirst`, the parts' base order, and the gates and placements as cited
+data. It does not patch only the screens the bug report named.
+
+**Summary: 0 Important, 2 Nit, 1 Pre-existing** (new; round 1's P1-P3 still stand and are not repeated). Journey score
+**8/10** (pass, no 0).
+
+## What I re-ran (head)
+* **Pure checks:**
+  * `check_qa439_deciders_first.ts` 21/21
+  * `check_qa439_asked_beside.ts` 8/8
+  * `check_b107_form_field_gates.ts` all passed
+  * `runtime/check_pl17_grouping.ts` 32/32
+  * `tsc --noEmit -p web` exit 0
+* **Fresh copy fresh439:**
+  * `tests/qa/check_qa439_deciders_first.cjs` at 1024: **18 PASS, 0 FAIL**, no page errors.
+  * `tests/qa/check_qa445_save_and_continue.cjs`: all passed (both families, 10 presses each).
+* **Data underneath:**
+  * `section_question`: `person.full_name` and `person.studies_six_months_or_more` sit in `personal_details`. The second
+    is still `rule_only = t` and `client_questionnaire`.
+  * `audit_event` has each move as "Configuration author placed … in personal_details (client_questionnaire; draft v1)",
+    after its original placement.
+
+## What the caller asked me to check
+* **P-319 (no form number, combination key or program branch in engine code): met.** The `engine/` lines this diff adds
+  hold no IMM/IRM number, combination key or program test:
+  * `case.ts:536,713`: the rank call and one tier, `parts.some(screening)`.
+  * `client-parts.ts:72-91`: `PartMap.order` and `inBaseOrder`.
+  * `person-rank.ts`: role words only (`principal`, `case`).
+
+  The program facts sit in `samples/asked-beside.json` and `samples/form-field-gates.json`. `098-asked-beside.ts` names
+  no fact.
+* **Cited gates against the official PDFs: met.** I extracted the XFA from both files in `official-sources/ircc/forms/`.
+  The sha256 hashes match the `file` lines (`394c7455…47d09`, `d6e314a7…a253e`).
+  * **IMM 1294 (06-2026) E:**
+    * The `expensesPaidBy` exit script is quoted word for word. The "…" leaves out the `rawValue == null` branch, which
+      empties b) too; that agrees with "cannot tell, keep asking".
+    * The spoken help "Question 6 B. If you replied with Other to Question 6A…" is on the form.
+    * `ExpensesPaidBySPList` is Myself, Parents, Other, with `lic` equal to the label, so `"value": "Other"` is what is
+      stored.
+    * The box path `form1[0].Page3[0].Contacts_Row1[0].expensesPaid[0].Other[0]` is in the form's bindings.
+  * **IRM 0002 (03-2021) E:**
+    * The root `IRM_0002`, `Page1`, `existingDocument` and `document/documentSelection` all exist.
+    * The checkbox `existing` reads "request a change in sex or gender identifier".
+    * Its only script is the click that clears `temporary.TRV` and `permanent.PRV`, as the cite says. The gate rests on
+      the printed sentence, and the cite says so.
+
+  Both entries are marked Sample, Unconfirmed: expert.
+* **Test edits do not weaken checks: met.**
+  * **`check_qa439_deciders_first.cjs`:** `firstIs`, `holds` and `inList` read PL-17's split names
+    ("Personal details (1 of 8)", "Signature · US PR card", ": list"). The "gone" checks (`!inList`) are now stricter
+    than the old exact match, which a joined name could slip past. The two question-word regexes accept the PL-16
+    client words as well as the old ones; they do not loosen the order assertion.
+  * **`check_qa445_save_and_continue.cjs`:** the claim is unchanged: Save and continue never stays on the part and
+    opens the next part not done. The Study permit run still goes through Start. The `has()` guards skip only fields
+    the visit's piece does not show.
+  * **`check_qa446`:** keeps `!!edit` and narrows the pick to free-text answers (`options` is a real field).
+  * **`check_pl17_grouping_browser.ts`:** now reads the shared rank.
+  * **Other test files:** no assertion is removed.
+* **Staff (Agent view) order unchanged versus main, a subject missing from the people list included: met.**
+  * In `personRank(people, true, -1)`, the representative ranks -1, each listed person their index, and a relative
+    +0.5. That is the old `findIndex` rule exactly.
+  * On fresh439 (Visitor visa, principal, spouse and child) at 1440 and 400, the Agent view's tabs read "The
+    representative [selected] | The application | Sample Principal F | Sample Spouse F | Sample Child F". This matches
+    the order round 1 recorded at 49e3b537c6.
+  * `toConfirmByTab` also passes `staff = true`.
+  * Inside a person, the Agent view now follows the engine's new screening-first order. That is the row's intent: one
+    engine order.
+* **The client order matches the engine order: met.**
+  * Both read `person-rank.ts`, with the application at principal + 0.75 and a relative at +0.5. They differ only in
+    the fallback for a subject missing from the list (engine last, screens first). The client's view has no such
+    subject: the representative's parts are agent-only (`case.ts:491`).
+  * `cases.tsx:611` (FamilyStillNeeded's `?part=N`) and `link-page.tsx:158` call `byPerson` without `staff`, the same
+    order as `Sqr`, so the part numbers still match.
+  * Seen at 1440 and 400: "About Sample Principal F > About the application > About Sample Spouse F > About Sample
+    Child F", each person's first part "Personal details…". There is no sideways scroll.
+* **Step 098 and its data: met.**
+  * The step moves a question only through `Studio.placeField` (the author duty, retired-item and lock checks, the
+    who-fills lock and the background-section rule, and an audit line).
+  * It carries over `collectedFrom`, `repeats`, `tier`, the words, the condition and `ruleOnly`.
+  * It does nothing when the question is already beside its target. A failure is logged under "left", and the load
+    does not stop.
+  * Its order is right: after 085 (which placed "studies six months" alone) and 097 (who fills), before 110 (release 1).
+  * The reader refuses unknown names, duplicates, non-keys, a fact beside itself and an empty reason. Each rule has a
+    passing and a failing line.
+  * The `why` texts name the forms and the retest; that is data, so it is allowed.
+
+## Findings
+1. **Nit: F-N1. Nothing guards the R2-I1 wiring.** Bug class: the test proves the helper, not the wiring.
+   `check_qa439_deciders_first.ts:102` passes `-1` itself. If someone deletes `, -1` at `web/src/runtime/questionnaire.tsx:427`
+   (`personAt`), every pure and browser check still passes: no check reads the Agent view's tab order. The behaviour is
+   right on head (seen live, above). **Fix:** move the screens' call into `person-rank.ts` (for example
+   `screenRank(people, staff)`, returning `personRank(people, staff, -1)`), have `personAt` call it, and test that
+   function with the `representative` line.
+2. **Nit: F-N2 (extends round 1's N1). The tests' copies of the client rank differ from the page at the edges.** Bug
+   class: test mirror drift.
+   * `check_pl17_grouping_browser.ts:61` uses the default fallback (`people.length`); the page uses -1.
+   * The CommonJS copies (`check_qa445_every_part_browser.cjs:31-33`, `tests/qa/check_qa445_save_and_continue.cjs:25-27`)
+     give the application its list index when there is no principal; `personRank` gives -1.
+
+   Neither case comes up in the tested data: the client's view has no unlisted subject, and every case has a principal.
+   **Fix:** pass `-1` in the browser check, and say in the CommonJS comment that the no-principal case is not mirrored.
+3. **Pre-existing: F-P1. The application's first part is called "Personal details".** Bug class: unclear section name
+   (the library's section reused for case-level facts). On the client's overview, "About the application" starts with
+   "Personal details". That part holds `case.service_language`, `case.visa_type_requested`, `case.uses_representative`
+   and `case.authorizes_release_to_designated_individual`: the library put these case-level facts in the
+   `personal_details` section (the forms' sections, step 060). This diff does not move them. The screening tier now
+   puts that part first for the application, which makes the name easier to see. Plain-words fix for a later row: give
+   the case-level facts in `personal_details` a section of their own ("About this application").
+
+Round 1's P1 (`/api/demo/status` 403: seen again, one console error per load for the officer and the client), P2 (per-person
+sex-identifier questions before their gate) and P3 (QA-388 total, IRM 0002's single option) still stand. They are not
+raised again.
+
+## Judgement rules (REVIEW.md §9)
+* **Rule 12:** every file belongs to the row.
+* **Rule 92:** each change names its evidence, root cause and fail-before line. Item 9 of the PR body now holds for
+  unlisted subjects (seen live).
+* **Rule 99:** the PR body's words are plain.
+* No breach.
+
+## Journey test (reviewer role; one score for this check)
+**Journeys:**
+* **J1, Client A (main path):** opens the family questionnaire; each person starts with Personal details. Held, at
+  1440, 1024 and 400.
+* **J2, alternate:** the child's date of birth 2024 and Single drop the adult-life parts. Held: screen and API.
+* **J3, gate before details:** visit purpose, sex-identifier request, who pays, marital status. Held.
+* **J4, recovery and navigation:** Save and continue moves on, never stays. Held, for both families.
+* **J5, Study permit, Client A alone:** custodianship comes after the date of birth and is gone after an adult date and
+  No. Held.
+* **J6, wrong role, across the screen boundary:** the officer's Agent view keeps the representative first and the
+  application before the people. Held.
+
+| Criterion | Score | Evidence |
+|---|---|---|
+| Task completed | 1 | J1-J5 green (18/18; QA-445 all passed) |
+| Next step obvious | 1 | Each person's list opens on Personal details; Start goes to part 1 |
+| Plain words | ½ | "About the application › Personal details" (F-P1) |
+| Feedback and state | 1 | "Not started" on each part; "0 of 82 parts done" |
+| Correct data | 1 | Moves stored once, with an audit line; rule-only kept; the child's date of birth stored as typed |
+| Error recovery | ½ | Save, come back and Save and continue held; I did not do my own break pass (two tabs, a long text) |
+| Accessibility and screen sizes | ½ | No sideways scroll at 400 or 1440; axe not run, no screen reader |
+| Speed | 1 | Overview 0.7-0.8 s, Agent view 0.7-1.2 s |
+| Visual quality | 1 | The 400 px overview is clean, with tap-sized rows |
+| Trust and sources | ½ | Gates cited from the forms, marked Sample, Unconfirmed: expert; one console 403 per load (round 1's P1) |
+| **Total** | **8/10** | Pass, no 0 |
+
+**Could not check:** axe (not run here), a real screen reader, 200 % zoom, and the founder's unaided walk (D17/D20).
+I did not re-run `gate-b`, `check_qa427_client_card.cjs`, `check_qa446`, `check_qa445_every_part_browser.cjs` or
+`check_qa439_question_order_api.ts`.
+
+## Questions (left-out work, P-582)
+* I agree with the PR's Question 1: keep the "full name" move here, and leave QA-440 open for the life-insurance
+  question.
+* Rows still needed:
+  * round 1's P2 (gate the per-person sex-identifier questions on the application's request);
+  * F-P1 (a section of their own for the case-level facts now in Personal details).
+
+**Verdict: Approve.** No open Important. F-N1 and F-N2 can stay as they are.
+
+Fresh reviewer: Approve 444f5880f92a05fdba14d4e682170566cc237fe9
