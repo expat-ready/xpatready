@@ -347,3 +347,77 @@ Fresh reviewer (REVIEW.md §6): I had no earlier round on this PR. I reviewed th
   (50 PASS lines and the database probe) stands in for it.
 
 Fresh reviewer: Changes 82b98835e90dbc858388df7a1b44be4c5843fb42
+
+---
+## Round 4 (fresh reviewer, whole head 8f874d4437)
+
+Fresh reviewer (REVIEW.md §6; the Lead allowed this round on the PR). I had no earlier round on this PR. I reviewed the
+whole diff `git diff origin/main...8f874d4437106130d2b0a4493d462e933cf650a1` and formed my view first. I read rounds 1-3
+only at the end, to check that their findings are fixed. This is a **risky PR** (permissions and sign-in, a migration,
+the shared audit contract), so every Important must be fixed before Approve (LR-133).
+
+**0 Important, 1 Nit, 0 Pre-existing**
+
+### What I checked
+* **Acceptance test (the Done when).** I ran `check_ij4_studio_session.ts` on an isolated copy at :4598 (AI_LIVE=off,
+  both local sign-in stand-ins): **53 passed, 0 failed**. The sweep covers 172 configuration writes. Only the database
+  cluster was started, never the :4400 app. The working tree was clean afterwards.
+* **Permission bypasses, all closed.** These came from reading the code and running probes by hand on a second isolated copy:
+  * A firm session as `x-staff-session`, as `x-system-session` or as a Bearer token: 403 on every write (sweep).
+  * A support-only session gets 403 NOT_CONTENT_STAFF, on writes and on reads. So does a Platform Owner: `GET /api/catalogue` gave 403.
+  * A made-up session, an empty one, a deactivated person's, or two `x-system-session` values (Node joins them into one invalid token): 401.
+  * A mixed-case path (`PATCH /API/Combinations/<id>`) with Support's token: 403 NOT_CONTENT_STAFF. STUDIO_SIDE, NOT_STUDIO and CASE_SIDE all ignore letter case.
+  * An author's session on `/api/runtime/*` is not the door's (401 there). As a Bearer token on a Studio path it is 403.
+  * `x-actor` cannot pick the person beside a session. The door overwrites it with a server-made marker (`studio-staff-door.ts:62`). `actorOf` reads that marker from MARKED, and a caller cannot guess it.
+  * The door always loads: `features.ts` loads every file in `features/`, with no switch. ConfigReadGuard waves through only requests that the door then checks (`core.ts:185`).
+  * Every `@CaseRead()` route is under `/api/runtime`, and `/api/releases` and `/api/activity` are GET-only. So a content staff member cannot reach a case read through the door.
+* **Audit identity in a `job:` scope.** I ran a probe in the same process: `apartFromRequest` entered from inside content
+  staff member X's OUR_STAFF request, and from a firm request.
+  * `auditContext` gives actorType SYSTEM, no actor and no firm there (`context.ts` `inJob`).
+  * `recordCase` writes the row's type from the word (`actorTypeOfWord`), never from the context. So `ourstaff:<Y>` → OUR_STAFF, `user-A` → FIRM_STAFF, `system:studio` and `system:rules` → SYSTEM.
+  * Each line carries `job:ai-step:<id>` or `job:finder:<batch>`, with firm null. X's identity and the firm request's firm are not inherited.
+  * The live test shows the same for a real finder run: no line has a null correlation id, and no line names a simulated person.
+* **`need(actor, "author")` after `starterOf`.**
+  * `ai.ts:441`: inside the step's try, so a starter who lost the duty ends the step FAILED with the duty message. The batch settles.
+  * `finder.ts:340`: refuses too (see Nit 11).
+  * Simulated starters still resolve as before (`ACTORS[0]` for an unknown id). The launch already needs `author` (`ai.ts:300`, `finder.ts:260`), so nobody who could start a run before is stopped now.
+* **Other background runs.** `people-ai.ts:165`, `draft-qd.ts:271` and `upload-run.ts:73` each run in the scope of the
+  request that started them, and that request's person is the starter. They have no shared queue, so they do not have finding 5's bug.
+* **Migration.** It is additive:
+  * one CHECK swapped for a superset;
+  * three role rows and six key rows, in the PF-8b F7 seed shape, with RLS and the trigger put back.
+  * The roles are FK RESTRICT from grants. The rollback note now drops `plat_system_role_code_set` first and says that no grant may hold the roles.
+  * The keys match the table's `system/…:…` check.
+
+### Findings
+#### 11. Nit: a finder run refused by the starter re-check leaves its six steps waiting under a FAILED run
+* **Where:** `finder.ts:340` (`need(actor, "author")`), caught at `finder.ts:291`.
+* **What happens:** `execute` has already set the batch to RUNNING (`finder.ts:327`). The `.catch` then sets the batch
+  to FAILED with the duty message. But the `draftingJob` rows made WAITING at launch (`finder.ts:281`) stay WAITING, still
+  saying "Waits for the step before it", under a run that has ended.
+* **Bug class:** stale step status.
+* **Fix:** check the starter before setting the batch to RUNNING. Or, in the `.catch` at :291, also run
+  `draftingJob.updateMany({ where: { batchId, status: "WAITING" }, data: { status: "SKIPPED", ... } })`, as `finish` does.
+
+### Earlier findings
+* **I1 (round 1):** fixed. The automatic `system:studio` and `system:rules` lines in our staff's request name that staff member (PASS).
+* **Finding 5 (round 2):** fixed at the root cause. Each AI step and each finder run starts in its own scope (`ai.ts:426`, `finder.ts:291`). The two-starter test passes, with a control.
+* **Finding 8 (round 3):** fixed. The `job:<key>` correlation id is on every background line, shown in process and through the API.
+* **Finding 9 (round 3):** fixed (`ai.ts:441`).
+* **Finding 10 (round 3):** fixed (`migration.sql:11-12`).
+* **Nits 2, 3, 4, 6, 7:** no change to their standing. Nit 4's `need()` wording is fixed.
+
+### Questions (left-out work, for the tech lead)
+* Round 1's four questions and round 3's question stand. Round 3's question: no through-the-API test runs an AI draft step as content staff, and `ai.ts`'s apart start and re-check are proved by a source regex.
+* **Our staff's names in Studio words.**
+  * The AI work views name a content staff member "A person" (`ai.ts:24` `personName`).
+  * Two 409 messages show the raw word "Changed by ourstaff:<uuid>" (`studio.ts:1014`, `document-sets.ts:115`). The `nameOf` helpers in `library-changes.ts`, `review-queue.ts` and others also fall back to "A person".
+  * Nobody sees this until IJ-6 sends the session from the web. Is it IJ-5's ("older history keeps its simulated ids readable") or IJ-6's, or a new row?
+
+### Screen review and journey test
+* **Not applicable (no screen).** The row is API only, and the web still sends `x-actor` until IJ-6.
+* **Journey score: n/a.** I give no score out of 10, because this PR has no user journey. The API walk stands in for it: 53 PASS lines, six probes by hand and the in-process audit probe.
+
+Approve: no Important is open. Nit 11 is safe to leave or to fix in passing.
+
+Fresh reviewer: Approve 8f874d4437106130d2b0a4493d462e933cf650a1

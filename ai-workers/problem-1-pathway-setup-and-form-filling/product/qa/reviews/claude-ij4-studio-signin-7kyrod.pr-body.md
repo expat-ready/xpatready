@@ -73,8 +73,9 @@ Docs read: none (no new library API; NestJS guards as already used in `case-firm
   * 9 (the AI draft step did not re-check its starter's duty): fixed in 7b66e93bc1 (`need(actor, "author")`), with a source check.
   * 10 (the rollback note): fixed in 7b66e93bc1 (drop `plat_system_role_code_set` first).
   * The reviewer's question (no API test runs an AI draft step as a content author, or two at once; finding 5 is proved in-process only) is Question 7.
-* **Review rounds used up.** A fourth round needs the Lead's line (`Lead allows round 3:` covers the third only); this lane stops here and asks.
-* `Reviewer:` lines for the PR comments (a cloud lane cannot write to the PR: `gh api` comment and body edits were refused here): `Reviewer: Changes 577b9c39d5c9c71b35fceaa44aa5c7e6a98222b5`, `Reviewer: Block 1303d515f8f3c960b5c3c66c4ad671b8e61a5d79`, `Fresh reviewer: Changes 82b98835e90dbc858388df7a1b44be4c5843fb42`.
+* Round 4 at 8f874d4437 (allowed by the Lead's line on the PR, `Lead allows round 4:`; fresh `screen-reviewer`, whole head): **Approve**, 0 Important, 1 Nit. Acceptance test 53/0 on a fresh copy; no permission bypass; in a background step's own `job:` scope each line keeps its word's actor type and a correlation id; migration additive with a full rollback note.
+  * 11 (Nit: when the finder's author check refuses a run, the run is FAILED but its six steps stay WAITING): left for a follow-up; no data or permission effect. Question 9.
+* `Reviewer:` lines for the PR comments (a cloud lane cannot write to the PR: `gh api` comment and body edits were refused here): `Reviewer: Changes 577b9c39d5c9c71b35fceaa44aa5c7e6a98222b5`, `Reviewer: Block 1303d515f8f3c960b5c3c66c4ad671b8e61a5d79`, `Fresh reviewer: Changes 82b98835e90dbc858388df7a1b44be4c5843fb42`, `Fresh reviewer: Approve 8f874d4437106130d2b0a4493d462e933cf650a1` (round 4, staged; this records-only commit follows the reviewed head).
 
 ## Questions
 1. Question for the tech lead: the row's `waits on` says "the challenge" (Lead 9, P-841: one fresh challenge for IJ-4..6 and FD-11 before they are built). I found no challenge file for IJ-4 on main; the brief told me to build it. Recommendation: the breaker run on this PR (permissions) stands in for it, unless you want a separate challenge first.
@@ -85,6 +86,8 @@ Docs read: none (no new library API; NestJS guards as already used in `case-firm
 5. Question for the tech lead (review, breaker m1): the console's invite and role form (`web/src/modules/system/staff-contract.ts`) lists the six roles only, and the Studio's name helpers show our staff as "A person". Recommendation: the form to IJ-6 or a small screens row; the names to IJ-5.
 6. Question for the tech lead: with IJ-6, `/api/demo` needs a person when no `x-actor` is sent. Recommendation: keep it Local-only on `x-actor` (developer tooling), named in IJ-6.
 7. Question for the tech lead (fresh reviewer, round 3): no API test runs an AI draft step as a content author, or two content authors queued at once; finding 5 is proved in-process (two starters) and by the source check. Recommendation: one line in IJ-6's test, or an X-row.
-8. Question for the tech lead: all three review rounds are used (round 3 was a fresh reviewer's, Changes, every finding fixed in 7b66e93bc1 with fail tests). Allow a fourth round, a fresh reviewer's whole-head review of the new head? Recommendation: yes, one round; the fixes are small (a scope's correlation id, one duty check, a comment).
+8. Question for the tech lead: all three review rounds are used (round 3 was a fresh reviewer's, Changes, every finding fixed in 7b66e93bc1 with fail tests). Allow a fourth round, a fresh reviewer's whole-head review of the new head? Recommendation: yes, one round; the fixes are small (a scope's correlation id, one duty check, a comment). Answered: allowed (round 4 approved 8f874d4437).
 
 Context share: about 60%. Cost: US$0.
+
+9. Question for the tech lead (fresh reviewer, round 4): our staff's names in the Studio's words: the AI work views say "A person" (`ai.ts:24`), two 409 messages say "Changed by ourstaff:<uuid>" (`studio.ts:1014`, `document-sets.ts:115`), other `nameOf` helpers fall back to "A person"; and Nit 11 (a refused finder run's steps stay WAITING). Recommendation: the names to IJ-5 (with Question 5), Nit 11 a small runtime row.
