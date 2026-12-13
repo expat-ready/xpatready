@@ -89,13 +89,22 @@ try {
   ok("PL-2 pass: no open lead or prospect name matches the residue list", after.residueLeft.length === 0, after.residueLeft);
   type Row = { id: string; name: string; stage: { key: string }; valueCents: number | null; wonVia: string | null };
   const board = (await fo<Row[]>("GET", "prospects")).body ?? [];
-  const seededProspects = file.leads.filter((l) => l.stage).length;   // QA1082-WON-PROSPECT: from the file (6 with the retainer-sent prospect)
+  const seededProspects = file.leads.filter((l) => l.stage).length;   // QA1082-WON-PROSPECT: from the file (7: one on Retainer sent, one won)
   ok(`PL-2 pass: the Owner's board (the screen's read) shows no residue name, and the ${seededProspects} seeded prospects`, board.every((r) => !residueHit(r.name, pats)) && board.length === seededProspects, board.map((r) => r.name));
   ok("PL-2 pass (QA1082-WON-PROSPECT step 1): the pipeline shows Retainer sent >= 1", board.filter((r) => r.stage.key === "RETAINER_SENT").length >= 1, board.map((r) => r.stage.key));
   const won = board.filter((r) => r.stage.key === "RETAINER_SIGNED");
-  const signed = won.length === 1 ? (await fo<{ status: string }[]>("GET", `prospects/${won[0].id}/retainers`)).body ?? [] : [];
-  ok("PL-2 pass (QA1082-WON-PROSPECT step 2): the pipeline shows Won – client: exactly one prospect, won by its retainer signed online (E_SIGNED), whose retainer reads Signed",
-    won.length === 1 && won[0].wonVia === "E_SIGNED" && signed.some((r) => r.status === "SIGNED"), { won, signed });
+  const signed = won.length === 1 ? (await fo<{ id: string; status: string }[]>("GET", `prospects/${won[0].id}/retainers`)).body ?? [] : [];
+  ok("PL-2 pass (QA1082-WON-PROSPECT step 2): the pipeline shows Won – client: exactly one prospect, won by its retainer signed online (E_SIGNED), whose one retainer reads Signed on its card",
+    won.length === 1 && won[0].wonVia === "E_SIGNED" && signed.length === 1 && signed[0].status === "SIGNED", { won, signed });
+  // The seed's own signature, as J-54 walks it: both signers consented then signed (the client first), on the stand-in rail.
+  const req = signed.length === 1 ? await db.foSignatureRequest.findFirst({ where: { firmId: firm.id, documentId: signed[0].id, status: "SIGNED" }, include: { signers: { orderBy: { signOrder: "asc" } }, evidence: true } }) : null;
+  ok("PL-2 pass (QA1082 step 2): the signature request is SIGNED on the stand-in rail (FAKE): the client, then the representative, each after their consent; the sealed copy and audit file are stored",
+    req?.provider === "FAKE" && req.signers.length === 2 && req.signers[0].role === "CLIENT" && req.signers.every((x) => x.consentedAt && x.signedAt && x.consentTextVersion) && req.signers[0].signedAt! <= req.signers[1].signedAt! && !!req.evidence?.sealedSha256 && !!req.evidence.auditSha256,
+    req && { provider: req.provider, signers: req.signers.map((x) => [x.role, !!x.consentedAt, !!x.signedAt]), evidence: !!req.evidence });
+  // FO-8's catch-up (case-clients/live.ts, every 10 s) makes the won prospect a client, as for a person's signature.
+  let client = 0;
+  for (let i = 0; i < 40 && won.length === 1 && !client; i++) { client = await db.caseClient.count({ where: { firmId: firm.id, prospectId: won[0].id } }); if (!client) await new Promise((r) => setTimeout(r, 500)); }
+  ok("PL-2 pass (QA1082 step 2): the won prospect became a client (FO-8's catch-up)", client === 1, client);
   const kept = await db.foLead.findMany({ where: { firmId: firm.id, person: { familyName: { in: ["Walk (Sample)", "Test"] } } }, select: { state: true, prospects: { select: { stage: { select: { kind: true } } } } } });
   ok("PL-2 pass: the residue is closed or lost, never deleted", kept.length === 2 && kept.some((l) => l.state === "CLOSED") && kept.some((l) => l.prospects.some((p) => p.stage.kind === "LOST")), kept);
   const audits1 = await db.auditEvent.count({ where: { firmId: firm.id, action: { in: ["lead.closed", "prospect.lost"] } } });

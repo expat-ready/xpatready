@@ -4,16 +4,15 @@
 //   pass: after a reset the pipeline has values in 4 stages; every lead has a phone and a service; no name carries
 //         "(Sample)"; the identity check is recorded; a second reset changes nothing (rows, events, audit lines);
 //         QA1082-WON-PROSPECT step 1: one prospect is on "Retainer sent" with its retainer Sent from the firm's
-//         "Standard retainer" template, its NO_CONFLICT check by the seed's fixed id and one signing request; step 2: one
-//         prospect is Won – client (E_SIGNED) by its retainer signed on the local stand-in rail (client by the emailed
-//         link and code, then the representative), its retainer reads Signed, its evidence is stored and it became a client.
+//         "Standard retainer" template, its NO_CONFLICT check by the seed's fixed id and one signing request (step 2's won
+//         path, from an empty firm, is in tests/check_pl2_golden.ts).
 //   fail: with the Owner's role grants ended, or a stage the file names switched off, a reset writes nothing (review I2,
 //         I1); a lead stopped half way is finished by the next reset (I1); a person's later change (a value set or
 //         cleared, a service switched off) is kept; the Sample solo firm gets nothing; QA1082 step 1: with "Standard
 //         retainer" switched off by a person, the reset drafts no retainer and leaves that prospect on Engaged (never
 //         "Retainer sent" with none), and once it is switched on again the next reset finishes it; step 2: a retainer a
-//         person sent and withdrew is never signed, moved or replaced by the reset; once the person sends a new one, the
-//         next reset signs it and the prospect is won.
+//         person sent and withdrew is never signed, moved or replaced by the reset, and a new one the person sends is the
+//         person's: never signed, the prospect not won and not moved (review round 1, Important 1).
 //   zsh studio/tools/isolated.sh ir2c_seed 4668 start PLATFORM_IDENTITY=local && tsx studio/tests/check_ir2c_demo_front_office.ts 4668 xr_studio_ir2c_seed
 import { PrismaPg } from "@prisma/adapter-pg";
 import { PrismaClient } from "@prisma/client";
@@ -108,20 +107,15 @@ try {
   ok("QA1082 pass (step 1): the pipeline shows Retainer sent: the prospect's one retainer is Sent from \"Standard retainer\", after its NO_CONFLICT check, with one live signing request",
     sent?.stage.key === "RETAINER_SENT" && sent.retainers.length === 1 && sent.retainers[0].status === "SENT" && sent.retainers[0].templateId === tplId && check?.result === "NO_CONFLICT" && check.prospectId === sent.id && requests === 1, { sent, check, requests });
 
-  // ---- QA1082 step 2: the person sends a new retainer; the next reset signs it on the stand-in rail and the prospect is won
+  // ---- QA1082 step 2 fail (review round 1, Important 1): a retainer a person sent is the person's: never signed by the reset
   const second = await byHand();
-  ok("QA1082 step 2 setup: the person sends a new retainer (201, 200) and the next reset answers 201", second.draft === 201 && second.send === 200 && (await reset()) === 201, second);
-  const won = await wonProspect();
-  const signedReq = await db.foSignatureRequest.findFirst({ where: { firmId: firm.id, documentId: second.id }, include: { signers: true, evidence: true } });
-  const card = won ? await api<{ id: string; status: string }[]>("GET", `prospects/${won.id}/retainers`) : null;
-  ok("QA1082 pass (step 2): the pipeline shows Won – client: the prospect is won by its signed retainer (E_SIGNED); the retainer the person sent reads SIGNED on the prospect's card (\"Signed\"), the withdrawn one is kept",
-    won?.stage.kind === "WON" && won.stage.key === "RETAINER_SIGNED" && won.wonVia === "E_SIGNED" && card?.status === 200 && card.body.find((r) => r.id === second.id)?.status === "SIGNED" && card.body.find((r) => r.id === firstByHand.id)?.status === "WITHDRAWN" && card.body.length === 2, { won, card: card?.body });
-  ok("QA1082 pass (step 2): both signers signed after their consent (the client by the emailed link, then the representative), and the sealed copy and audit file are stored",
-    signedReq?.status === "SIGNED" && signedReq.provider === "FAKE" && signedReq.signers.length === 2 && signedReq.signers.every((x) => x.signedAt && x.consentedAt && x.consentTextVersion) && !!signedReq.evidence?.sealedSha256, signedReq && { status: signedReq.status, provider: signedReq.provider, signers: signedReq.signers.map((x) => [x.role, !!x.consentedAt, !!x.signedAt]), evidence: !!signedReq.evidence });
-  // FO-8's catch-up (case-clients/live.ts, every 10 s) makes the won prospect a client, as for a person's signature.
-  let client = 0;
-  for (let i = 0; i < 40 && !client; i++) { client = await n`select count(*) as c from case_client where firm_id = ${firm.id}::uuid and prospect_id = ${won?.id ?? null}::uuid`; if (!client) await new Promise((r) => setTimeout(r, 500)); }
-  ok("QA1082 pass (step 2): the won prospect became a client (FO-8's catch-up)", client === 1, client);
+  ok("QA1082 step 2 fail setup: the person sends a new retainer (201, 200) and the next reset answers 201", second.draft === 201 && second.send === 200 && (await reset()) === 201, second);
+  const theirs = await wonProspect();
+  const theirReq = await db.foSignatureRequest.findFirst({ where: { firmId: firm.id, documentId: second.id }, include: { signers: true } });
+  ok("QA1082 fail (step 2): a retainer a person sent is never signed by the reset: it stays Sent with no signature or consent, the prospect is not won and not moved",
+    theirs?.wonVia === null && theirs.stage.key === "ENGAGED" && theirs.retainers.find((r) => r.id === second.id)?.status === "SENT" && theirReq?.status === "SENT" && theirReq.signers.every((x) => !x.signedAt && !x.consentedAt),
+    { theirs, request: theirReq && { status: theirReq.status, signers: theirReq.signers.map((x) => [x.role, !!x.consentedAt, !!x.signedAt]) } });
+  // The won path, from an empty firm (the seed's own retainer signed, E_SIGNED, the card, the evidence, the client): tests/check_pl2_golden.ts.
   const leads = await db.foLead.findMany({ where: { firmId: firm.id }, include: { person: true, interestedIn: true } });
   ok("IR-2c pass: 8 leads, each with a readable phone; each the seed added has an \"interested in\" service (the one added by hand above has none)", leads.length === 8 && leads.every((l) => l.person.phone && l.person.phoneReadable) && leads.filter((l) => l.person.email !== idLead.email).every((l) => l.interestedIn?.label), leads.map((l) => [l.person.phone, l.interestedIn?.label]));
   const names = [...rows.map((r) => r.name), ...leads.map((l) => `${l.person.givenNames} ${l.person.familyName}`), ...leads.map((l) => l.interestedIn?.label ?? "")];

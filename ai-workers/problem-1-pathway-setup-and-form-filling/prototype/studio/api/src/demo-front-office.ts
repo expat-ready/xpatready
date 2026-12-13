@@ -118,7 +118,7 @@ export async function seedDemoFrontOffice(db: PrismaClient, firmId: string, svc:
         const to = stages.get(l.stage)!;
         const moves = await db.foStageMove.count({ where: firmScope(firmId, { prospectId: p.id }) });
         if (sent && moves === 1 && p.stageId !== to) await svc.prospects.move(ctx, p.id, { stageId: to, version: "1", cause: "PERSON" });
-        if (sent && l.retainer?.signed) await signRetainerOrSay(db, ctx, svc, p.id, l.email, out);   // QA1082 step 2: signed, which wins the prospect (E_SIGNED)
+        if (sent && l.retainer?.signed) await signRetainerOrSay(db, ctx, svc, file, p.id, l.email, out);   // QA1082 step 2: signed, which wins the prospect (E_SIGNED)
       }
     }
     return out;
@@ -127,18 +127,34 @@ export async function seedDemoFrontOffice(db: PrismaClient, firmId: string, svc:
 
 /** A retainer that will not be signed: a person withdrew it, it expired, or the client declined it. */
 const ENDED_RETAINER = ["WITHDRAWN", "EXPIRED", "DECLINED"];
+type OwnRetainer = { id: string; status: string; currentVersion: number; representativeStaffId: string };
+/** The seed's own retainer of a prospect (review round 1, Important 1: never act on a record a person wrote): the
+ *  prospect's only retainer, drafted from the file's template. "none" when it has none; "theirs" when a person made one
+ *  (a second retainer, or one from another template): the seed then sends, moves and signs nothing for this prospect. */
+async function ownRetainer(db: PrismaClient, firmId: string, prospectId: string, file: DemoFrontOfficeFile): Promise<OwnRetainer | "none" | "theirs"> {
+  const all = await db.foRetainer.findMany({ where: firmScope(firmId, { prospectId, kind: "RETAINER" as const }), select: { id: true, status: true, currentVersion: true, representativeStaffId: true, templateId: true }, take: 2 });
+  if (!all.length) return "none";
+  const t = file.retainerTemplate ? await db.foRetainerTemplate.findFirst({ where: firmScope(firmId, { name: file.retainerTemplate.name }), select: { id: true } }) : null;
+  if (all.length > 1 || !t || all[0].templateId !== t.id) return "theirs";
+  const { templateId: _t, ...own } = all[0];
+  return own;
+}
+/** One more reason in `why` (review round 1, Nit 4: every reason is kept, never only the last). */
+const say = (out: DemoFrontOfficeResult, why: string) => { out.why = out.why ? `${out.why}; ${why}` : why; };
 /** QA1082-WON-PROSPECT step 1: the prospect's retainer, sent, as a person sends it (FO-13c's conflict check first, then
  *  Draft and Send from the firm's retainer template). Each step resumes on its own record: the check by its fixed id; the
  *  template by its name (uploaded once from the product's starter; one a person switched off is left off, and no retainer
- *  is drafted); a draft only while the prospect has no retainer; Send only while its newest retainer is a draft. True when
- *  that retainer is sent or further (now, before, or by a person); false when it ended (ENDED_RETAINER) or none could be
- *  sent. A reason not to goes in `why`. */
+ *  is drafted); a draft only while the prospect has no retainer; Send only while the seed's own retainer (ownRetainer) is a
+ *  draft. True when that retainer is sent or further; false when it ended (ENDED_RETAINER), a person made the prospect's
+ *  retainer ("theirs": left as it is), or none could be sent. A reason not to goes in `why`. */
 async function sendRetainer(db: PrismaClient, ctx: StaffContext, svc: DemoFrontOfficeServices, file: DemoFrontOfficeFile, prospectId: string, r: RetainerIn, out: DemoFrontOfficeResult): Promise<boolean> {
   const firmId = ctx.firmId;
-  if (!svc.conflicts || !svc.retainers || !file.retainerTemplate) { out.why = "the retainer was not written: the conflict check or retainer services are not loaded, or the file names no retainer template"; return false; }
-  // The prospect's newest retainer: sent or further (by the seed before, or by a person) is kept and counts as sent; one a
-  // person withdrew, or that expired or was declined, is left as it is: no new retainer, no move, no signature.
-  let ret = await db.foRetainer.findFirst({ where: firmScope(firmId, { prospectId, kind: "RETAINER" as const }), orderBy: [{ createdAt: "desc" }, { id: "desc" }], select: { id: true, status: true, currentVersion: true } });
+  if (!svc.conflicts || !svc.retainers || !file.retainerTemplate) { say(out, "the retainer was not written: the conflict check or retainer services are not loaded, or the file names no retainer template"); return false; }
+  // The seed's own retainer: sent or further is kept and counts as sent; one a person withdrew, or that expired or was
+  // declined, is left as it is (no new retainer, no move, no signature); a person's own retainer is never touched.
+  const own = await ownRetainer(db, firmId, prospectId, file);
+  if (own === "theirs") return false;
+  let ret = own === "none" ? null : own;
   if (ret && ENDED_RETAINER.includes(ret.status)) return false;
   if (ret && ret.status !== "DRAFT") return true;
   if (!(await db.foConflictCheck.findFirst({ where: firmScope(firmId, { id: r.conflictCheckRequestId }), select: { id: true } }))) {
@@ -151,9 +167,9 @@ async function sendRetainer(db: PrismaClient, ctx: StaffContext, svc: DemoFrontO
       t = { ...(await svc.retainers.uploadTemplate(ctx, { name: file.retainerTemplate.name, kind: "RETAINER" }, { bytes: starter.bytes, size: starter.bytes.byteLength, contentType: starter.contentType })), kind: "RETAINER" as const };
       out.templates++;
     }
-    if (!t.active || t.kind !== "RETAINER") { out.why = `the retainer template "${file.retainerTemplate.name}" is switched off or not a retainer template: no retainer drafted`; return false; }
+    if (!t.active || t.kind !== "RETAINER") { say(out, `the retainer template "${file.retainerTemplate.name}" is switched off or not a retainer template: no retainer drafted`); return false; }
     const d = await svc.retainers.draft(ctx, prospectId, { kind: "RETAINER", templateId: t.id, fees: r.fees });
-    ret = { id: d.id, status: "DRAFT", currentVersion: 1 };
+    ret = { id: d.id, status: "DRAFT", currentVersion: 1, representativeStaffId: d.representativeStaffId };
   }
   await svc.retainers.send(ctx, ret.id, { expectedVersion: ret.currentVersion }); out.retainersSent++;
   return true;
@@ -164,7 +180,7 @@ async function sendRetainerOrSay(...a: Parameters<typeof sendRetainer>): Promise
   try { return await sendRetainer(...a); } catch (e) {
     if (!(e instanceof HttpException)) throw e;
     const r = e.getResponse() as { code?: unknown; detail?: unknown };
-    a[6].why = `the retainer was not sent: ${String(r?.code ?? e.getStatus())}: ${String(r?.detail ?? "refused").slice(0, 200)}`;
+    say(a[6], `the retainer was not sent: ${String(r?.code ?? e.getStatus())}: ${String(r?.detail ?? "refused").slice(0, 200)}`);
     return false;
   }
 }
@@ -198,13 +214,14 @@ async function signOnStandIn(page: FakeSigningPageController, url: string, who: 
  *  when the firm's code is on, agrees to sign electronically, opens the signing session and signs on the stand-in page;
  *  then the representative (the firm's Owner here) takes the firm signer's link (consent) and signs last. The completion
  *  stores the sealed copy and wins the prospect (E_SIGNED) through the signing webhook's own path (onSigningCompleted).
- *  Each signer resumes on their own row (one who signed is never asked again); a retainer past CLIENT_SIGNED is left as it is. */
-async function signRetainer(db: PrismaClient, ctx: StaffContext, svc: DemoFrontOfficeServices, prospectId: string, email: string, out: DemoFrontOfficeResult) {
+ *  Only the seed's own retainer (ownRetainer: never a person's); each signer resumes on their own row (one who signed is
+ *  never asked again); a retainer past CLIENT_SIGNED, or one that ended, is left as it is. */
+async function signRetainer(db: PrismaClient, ctx: StaffContext, svc: DemoFrontOfficeServices, file: DemoFrontOfficeFile, prospectId: string, email: string, out: DemoFrontOfficeResult) {
   const firmId = ctx.firmId;
   if (!svc.door || !svc.inbox) stop("the signing door or the demo inbox is not loaded");
   if (!svc.standIn) stop("the stand-in signing page is not loaded (a local copy on the fake adapter only)");
-  const ret = await db.foRetainer.findFirst({ where: firmScope(firmId, { prospectId, kind: "RETAINER" as const }), orderBy: [{ createdAt: "desc" }, { id: "desc" }], select: { id: true, status: true, currentVersion: true, representativeStaffId: true } });
-  if (!ret || !["SENT", "VIEWED", "CLIENT_SIGNED"].includes(ret.status)) return;   // signed already, or a person took it elsewhere: never redone
+  const ret = await ownRetainer(db, firmId, prospectId, file);
+  if (typeof ret === "string" || !["SENT", "VIEWED", "CLIENT_SIGNED"].includes(ret.status)) return;   // none, a person's own, signed already or ended: never redone
   const q = await db.foSignatureRequest.findFirst({ where: firmScope(firmId, { documentKind: "RETAINER" as const, documentId: ret.id, documentVersion: ret.currentVersion, status: { in: ["SENT", "VIEWED", "CLIENT_SIGNED"] as ("SENT" | "VIEWED" | "CLIENT_SIGNED")[] } }), select: { id: true, signers: { select: { role: true, signedAt: true, linkTokenSha256: true } } } });
   if (!q) return stop("the sent retainer has no live signing request");
   const client = q.signers.find((x) => x.role === "CLIENT" && !x.signedAt);
@@ -239,8 +256,8 @@ async function signRetainer(db: PrismaClient, ctx: StaffContext, svc: DemoFrontO
 /** signRetainer, with a refusal (an HTTP answer, or a step it could not take, in words) said in `why`. */
 async function signRetainerOrSay(...a: Parameters<typeof signRetainer>) {
   try { await signRetainer(...a); } catch (e) {
-    if (e instanceof HttpException) { const r = e.getResponse() as { code?: unknown; detail?: unknown }; a[5].why = `the retainer was not signed: ${String(r?.code ?? e.getStatus())}: ${String(r?.detail ?? "refused").slice(0, 200)}`; return; }
-    if (e && typeof e === "object" && "said" in e) { a[5].why = `the retainer was not signed: ${(e as Said).said}`; return; }
+    if (e instanceof HttpException) { const r = e.getResponse() as { code?: unknown; detail?: unknown }; say(a[6], `the retainer was not signed: ${String(r?.code ?? e.getStatus())}: ${String(r?.detail ?? "refused").slice(0, 200)}`); return; }
+    if (e && typeof e === "object" && "said" in e) { say(a[6], `the retainer was not signed: ${(e as Said).said}`); return; }
     throw e;
   }
 }
@@ -250,7 +267,7 @@ export async function seedDemoFrontOfficeSafely(db: PrismaClient, firmId: string
   if (!firmId || !svc) { console.info(`${where}: demo front office not written (IR-2c): ${!firmId ? "no Sample firm" : "the front-office services are not loaded"}`); return null; }
   try {
     const r = await seedDemoFrontOffice(db, firmId, svc);
-    if (r.why) console.info(`${where}: demo front office not written (IR-2c): ${r.why}`);
+    if (r.why) console.info(`${where}: demo front office ${r.leads + r.skipped ? "written in part" : "not written"} (IR-2c): ${r.why}`);   // review round 1 Nit 4
     return r;
   } catch (e) {
     logPort.error("demo_front_office_failed", e, { at: where });
