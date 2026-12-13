@@ -73,3 +73,43 @@ no page or route changed.
   records line so it is not forgotten.
 
 Reviewer: Changes 6081b24f4f7a450a7d349a68309577a3a09a288e
+
+## Round 2 (diff only, `git diff 6081b24f4f..e38b7d6385`; REVIEW.md §6, P-277)
+
+Head `e38b7d638500ee53dc9c2008ae7f86e224f17b03`. Read only the diff (3 test files, plus this file copied in by the builder).
+
+**0 Important, 0 Nit, 0 Pre-existing**
+
+Ran `tsx --tsconfig studio/api/tsconfig.json studio/tests/check_qa1059_decoy_probe.ts`: **16 passed, 0 failed, exit 0**, as claimed.
+
+### Round-1 findings
+1. **I1 (test order masks the bug): fixed, root cause.** The walk now asks decoy, decoy, real, decoy, decoy, real, real
+   (`check_r15_staging_walk.ts:186-189`) and prints the 2 cold decoys on their own "decoy before any real start in this
+   walk" lines (`:192`, the answer-time line left out, rightly: 2 samples against 3). The check runs the same order on a
+   fresh `PasskeyDoor` per run (`check_qa1059_decoy_probe.ts:47-56`), and the new mutation swaps the port's
+   `decoyOptions` for one with `timeout: 300000` and asserts a failing line naming `timeout 300000`
+   (`:58-61`). That line can only appear if a decoy came from the mutated `decoyOptions`, so the mutation truly reaches the
+   cold path (the door uses `this.shape` only after a real start). `compareDecoys` gains a `least` argument
+   (`passkey-decoy-probe.ts:32`, default `MIN_DECOYS`), so every earlier caller is unchanged.
+2. **I2 (missing timeout): fixed.** `AbortSignal.timeout(10_000)` on each start and on the warm-up (`:178`, `:184`); the
+   loop checks `left()` (30 s since the probe began and `inBudget()`) before each call and stops with one WARN line
+   (`:175`, `:187`). The worst case is now about 40 s (one 10 s call begun just inside 30 s), not unbounded; an abort
+   throws into the existing catch, one WARN line.
+3. **I3 (measurement bias): fixed.** An untimed `GET /api/health/ready` opens the connection first (`:184`, body drained,
+   errors swallowed), and 3 real starts give a true median (`median` takes the middle of 3).
+4. **Nit (stale count): fixed.** The header (`check_qa1059_decoy_probe.ts:4-8`) lists 12 mutations, and the run prints 12
+   mutation lines.
+
+### New problems from the fix
+None found. Checked: a stopped probe returns before `real[0]` is read; the mutated port (`Object.create` of the fake's
+prototype plus its own fields) keeps the fake's methods; the cold lines repeat a count and a fresh-challenge line already
+in the full comparison, which is noise only, not a false result. Still not checkable here (as in round 1): the staging run
+itself, and with 2 staging tasks a deploy's smoke test may already have warmed one, which the new comment
+(`check_r15_staging_walk.ts:169-170`) says.
+
+### Journey test
+Not scored, as in round 1: no screen or user journey changed (tests only).
+
+**Verdict: Approve** (no open Important).
+
+Reviewer: Approve e38b7d638500ee53dc9c2008ae7f86e224f17b03
