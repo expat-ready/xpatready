@@ -60,9 +60,11 @@ const audits = () => sql(`select count(*) from audit_event where firm_id = '${A}
 
 const browser: Browser = await chromium.launch(launchLib.chromiumOptions({ headless: process.env.HEADED !== "1" }));   // LR-183: the shared launch order
 const errs: string[] = [];
-/** QA-930: waits (up to ms) until focus is inside the refusal's focusable box; false if it never gets there. */
+/** QA-930: waits (up to ms) until focus is inside the refusal's focusable box; false only on a timeout (any other error throws). */
 const focusedOnRefusal = (p: Page, ms = 10_000) =>
-  p.waitForFunction(() => !!document.activeElement?.closest("[tabindex='-1']")?.querySelector("[data-card-refused]"), undefined, { timeout: ms }).then(() => true, () => false);
+  p.waitForFunction(() => !!document.activeElement?.closest("[tabindex='-1']")?.querySelector("[data-card-refused]"), undefined, { timeout: ms }).then(() => true, (e: Error) => { if (e.name === "TimeoutError") return false; throw e; });
+/** What has focus now, for a failed line's detail (review Nit). */
+const focusNow = (p: Page) => p.evaluate(() => (document.activeElement?.outerHTML ?? "none").split(">")[0] + ">");
 const tab = async (token: string, width = 1440) => {
   const ctx = await browser.newContext({ viewport: { width, height: 900 }, deviceScaleFactor: 1, colorScheme: "light", reducedMotion: "reduce" });
   await ctx.addInitScript((t) => { if (!sessionStorage.getItem("xr-staff-session")) sessionStorage.setItem("xr-staff-session", JSON.stringify({ token: t, expiresAt: Date.now() + 3_600_000 })); }, token);
@@ -116,7 +118,17 @@ try {
   await po.locator("[data-card-refused]").waitFor({ timeout: 20_000 });
   ok("FO-7s2 S3 pass: on a server with no Stripe key, Connect says \"Card payments are not set up on this server yet. Nothing was changed.\"", (await po.locator("[data-card-refused]").innerText()) === "Card payments are not set up on this server yet. Nothing was changed.");
   // QA-930: the page moves focus in the next animation frame, so the check waits on the focus state, never reads it at once.
-  ok("FO-7s2 K pass: after the refusal, focus is on its words, never the page (review m2)", await focusedOnRefusal(po));
+  ok("FO-7s2 K pass: after the refusal, focus is on its words, never the page (review m2)", await focusedOnRefusal(po), await focusNow(po));
+  {
+    // QA-930 (review round 1, Important): the page itself sometimes left focus on the page (its frame ran before the refusal
+    // was drawn, about 1 in 20 by keyboard). Twenty refused Connects by keyboard, each must end with focus on the words.
+    const missed: string[] = [];
+    for (let i = 0; i < 20; i++) {
+      await po.locator("[data-card-step]").focus(); await po.keyboard.press("Enter");
+      if (!(await focusedOnRefusal(po, 5_000))) missed.push(`#${i + 1}: ${await focusNow(po)}`);
+    }
+    ok("FO-7s2 K fail: in 20 refused Connects by keyboard, focus never stays on the page (QA-930)", missed.length === 0, missed);
+  }
   {
     // QA-930 fail step: the wait itself catches a refusal that never takes focus (and accepts one focused a frame later).
     const pz = await browser.newPage();
