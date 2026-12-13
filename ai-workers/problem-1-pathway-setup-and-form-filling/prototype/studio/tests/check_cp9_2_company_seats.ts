@@ -289,6 +289,29 @@ try {
   const ownReinvite = await co(tOwner, CO, "seats", { contactId: KO });
   ok("CP9-2 S5 pass (I2): an Owner (manage) re-seats them: a fresh invitation, the account PENDING_ACTIVATION, a new ADDITIONAL seat",
     ownReinvite.status === 200 && ownReinvite.body.sent === true && accountOf(PO) === "PENDING_ACTIVATION" && ownReinvite.body.seats.filter((s) => s.personId === PO && s.status === "ACTIVE").length === 1, ownReinvite.body);
+  // Break 4: revoking the person (PF-4pw's route) ends their company seats with the account; a later re-invite never revives them.
+  const revO2 = await person(tOwner, PO, "revoke", { reason: "Left the company" });
+  ok("CP9-2 S4 fail (break 4): revoking a person revokes their live seat too (the seat rule → 403 SEAT_REVOKED, no live seat left)",
+    revO2.body.status === "REVOKED" && sql(`select count(*) from platform_client_seat where account_id = '${accountId(PO)}' and status <> 'REVOKED'`) === "0" && (await seatRule(PO, CO)).code === "SEAT_REVOKED", revO2.body);
+
+  // Break 6: the PRIMARY contact never takes an additional seat (it would block "Invite the primary contact", BR-10).
+  const primAsAdd = await co(tOwner, CO, "seats", { contactId: KP });
+  ok("CP9-2 S1 fail (break 6): the primary contact as an additional seat → 409 USE_PRIMARY, nothing seated", primAsAdd.status === 409 && primAsAdd.body.code === "USE_PRIMARY"
+    && sql(`select count(*) from platform_client_seat where fo_company_id = '${CO}' and status <> 'REVOKED'`) === "0", primAsAdd.body);
+
+  // Break 3: a seat-only contact invited and never active, whose link the company revoke voided, gets a fresh link when seated
+  // again; the person route's Resend then works for them too (a live seat counts as a principal's case).
+  const lateNoSeat = await person(tOwner, PL, "resend");
+  ok("CP9-2 S6 fail (break 3): with no live seat and no case, the person route's Resend still refuses (409 NOT_PRINCIPAL)", lateNoSeat.status === 409 && lateNoSeat.body.code === "NOT_PRINCIPAL", lateNoSeat.body);
+  const lateAgain = await co(tOwner, CO, "seats", { contactId: KL }), tL2 = tokenIn((await mailTo(PL))?.text ?? "");
+  ok("CP9-2 S2 pass (break 3): re-seating an invited, never-active contact sends a fresh, working link", lateAgain.status === 200 && lateAgain.body.sent === true && !!tL2 && tL2 !== tL && (await linkCheck(tL2)).status === 200, lateAgain.body);
+  const lateResend = await person(tOwner, PL, "resend"), tL3 = tokenIn((await mailTo(PL))?.text ?? "");
+  ok("CP9-2 S6 pass (break 3): the person route's Resend works for a seated contact: a new link, the earlier one void", lateResend.status === 200 && lateResend.body.sent === true
+    && (await linkCheck(tL3)).status === 200 && (await linkCheck(tL2)).status === 404, lateResend.body);
+
+  // Break 8: a malformed id in the seat rule is the one 404, never a database error.
+  const bad = await withFirm(FA, () => seatAccess(db, FA, accountId(PL), "nope")).then(() => 0, (e: { getResponse?: () => { status: number } }) => e.getResponse?.().status ?? 500);
+  ok("CP9-2 S4 fail (break 8): the seat rule with a malformed company id → 404", bad === 404, bad);
   extra(false);
 
   // S6: an individual principal's invite still passes
@@ -296,8 +319,8 @@ try {
   ok("CP9-2 S6 pass: an individual principal's invite still passes on the person route (PENDING_ACTIVATION)", ind.status === 200 && ind.body.status === "PENDING_ACTIVATION" && accountOf(PI) === "PENDING_ACTIVATION", ind.body);
 
   // S5: audit
-  ok("CP9-2 S5 pass: each action wrote one line: 7 seats granted (firm A: primary, other, hr, late, primary again, hr again, other again), 1 paused, 1 restored, 2 seats revoked, 2 company revokes",
-    lines("platform.client.seat_granted") === 7 && lines("platform.client.seat_revoked") === 2 && lines("platform.client.seat_suspended") === 1 && lines("platform.client.seat_unsuspended") === 1 && lines("platform.client.company_access_revoked") === 2,
+  ok("CP9-2 S5 pass: each action wrote one line: 8 seats granted (firm A: primary, other, hr, late, primary again, hr again, other again, late again), 1 paused, 1 restored, 2 seats revoked, 2 company revokes",
+    lines("platform.client.seat_granted") === 8 && lines("platform.client.seat_revoked") === 2 && lines("platform.client.seat_suspended") === 1 && lines("platform.client.seat_unsuspended") === 1 && lines("platform.client.company_access_revoked") === 2,
     ["seat_granted", "seat_suspended", "seat_unsuspended", "company_access_revoked"].map((a) => lines(`platform.client.${a}`)));
   ok("CP9-2 S5 pass: the company revoke line names the seats ended and the accounts signed out (3 seat-only: primary, other, late; hr kept)",
     sql(`select (detail->>'seats') || ' ' || (detail->>'sessionsEnded') || ' ' || (detail->>'reason') from audit_event where action = 'platform.client.company_access_revoked' and firm_id = '${FA}' order by seq limit 1`) === "4 3 Engagement ended");

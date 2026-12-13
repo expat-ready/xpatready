@@ -59,6 +59,8 @@ const PAUSED = (company: string) => `Your access to ${company}'s files is paused
 /** BR-7: the employer reads' seat rule (CP9-3 calls it with the signed-in account): the account's newest seat at the company;
  *  none → the one 404; REVOKED → 403 SEAT_REVOKED; SUSPENDED → 403 SEAT_SUSPENDED; ACTIVE → the seat. Runs in the firm. */
 export async function seatAccess(db: Reader, firmId: string, accountId: string, companyId: string) {
+  if (typeof companyId !== "string" || !UUID.test(companyId) || typeof accountId !== "string" || !UUID.test(accountId)) return notInFirm("file");
+  companyId = companyId.toLowerCase();
   // A live seat first (one per account per company, CP9-1's index), else the newest revoked one.
   const seat = await db.platClientSeat.findFirst({ where: firmScope(firmId, { accountId, foCompanyId: companyId }), orderBy: [{ status: "asc" }, { createdAt: "desc" }, { id: "asc" }],
     select: { id: true, kind: true, status: true, scope: true } });
@@ -174,14 +176,17 @@ export class CompanySeats {
     // A revoked account's re-invite is PF-4pw's agent/portal:manage action (AG-15-8): agent/portal:invite alone never undoes a revoke.
     if (existing?.status === "REVOKED" && !ctx.keys.includes(MANAGE_KEY))
       problem(403, "Not allowed", "This contact's portal access was revoked. Re-inviting them needs the permission to manage portal access.", { code: "FORBIDDEN", missing: MANAGE_KEY });
-    if (!existing || existing.status === "NOT_INVITED" || existing.status === "REVOKED") {
-      const r = await this.access.inviteSeat(ctx, contact.personId, existing?.status === "REVOKED" ? "reinvite" : "invite", hook);
+    // No account, never invited, invited and not active (a fresh link: an earlier one may have been voided), or revoked:
+    // through PF-4pw's invitation. ACTIVE or SUSPENDED: seated at once, no email.
+    if (!existing || existing.status === "NOT_INVITED" || existing.status === "PENDING_ACTIVATION" || existing.status === "REVOKED") {
+      const kind = existing?.status === "REVOKED" ? "reinvite" : existing?.status === "PENDING_ACTIVATION" ? "resend" : "invite";
+      const r = await this.access.inviteSeat(ctx, contact.personId, kind, hook);
       return { sent: r.sent, message: r.message, ...(await this.view(ctx, companyId)) };
     }
     await withFirm(firm, () => this.db.$transaction(async (tx) => {
       await tx.$executeRaw`select pg_advisory_xact_lock(hashtext(${`portal-access:${firm}:${contact.personId}`}))`;
       const [a] = await tx.$queryRaw<{ id: string; status: string }[]>`select id::text, status::text as status from platform_client_account where firm_id = ${firm}::uuid and person_id = ${contact.personId}::uuid for update`;
-      if (!a || a.status === "NOT_INVITED" || a.status === "REVOKED") problem(409, "Not possible now", "This contact's portal access changed meanwhile. Try again.", { code: "PORTAL_STATE", accessState: a?.status ?? "NOT_INVITED" });
+      if (!a || a.status === "NOT_INVITED" || a.status === "PENDING_ACTIVATION" || a.status === "REVOKED") problem(409, "Not possible now", "This contact's portal access changed meanwhile. Try again.", { code: "PORTAL_STATE", accessState: a?.status ?? "NOT_INVITED" });
       await this.seatCheck(tx, firm, companyId, contact.id, contact.personId, kind);
       await this.makeSeat(tx, firm, by, companyId, contact.id, a.id, contact.personId, kind, false);
     }));
@@ -196,6 +201,7 @@ export class CompanySeats {
     if (kind === "ADDITIONAL") await this.extraOn(tx, firm);
     const k = await tx.foCompanyContact.findFirst({ where: firmScope(firm, { id: contactId, companyId, personId, validTo: null }), select: { role: true } });
     if (!k) return notInFirm("contact");
+    if (kind === "ADDITIONAL" && k.role === "PRIMARY") problem(409, "This is the primary contact", "The company's primary contact gets the primary seat: use Invite the primary contact.", { code: "USE_PRIMARY" });
     if (kind === "PRIMARY" && k.role !== "PRIMARY") problem(409, "Not the primary contact", "This contact is no longer the company's primary contact. Reload the page.", { code: "NO_PRIMARY_CONTACT" });
     if (kind === "PRIMARY" && (await tx.platClientSeat.findFirst({ where: firmScope(firm, { foCompanyId: companyId, kind: "PRIMARY", NOT: { status: "REVOKED" } }), select: { id: true } })))
       problem(409, "Primary seat exists", "The company already has a primary seat. Revoke it first to seat a new primary contact.", { code: "SEAT_EXISTS" });

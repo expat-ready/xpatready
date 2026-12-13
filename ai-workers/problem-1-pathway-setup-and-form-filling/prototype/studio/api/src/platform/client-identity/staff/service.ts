@@ -95,11 +95,12 @@ export class ClientPortalAccess {
   }
 
   /** CP9-2: a company contact's invitation with their seat (company-seats.ts): "invite" for a person with no access yet,
-   *  "reinvite" for a revoked account; the seat hook's company rule stands in for the principal rule. */
-  inviteSeat(ctx: StaffContext, personId: string, kind: "invite" | "reinvite", seat: SeatHook) {
+   *  "resend" for one invited and not yet active, "reinvite" for a revoked account; the seat hook's company rule stands in for
+   *  the principal rule. */
+  inviteSeat(ctx: StaffContext, personId: string, kind: "invite" | "resend" | "reinvite", seat: SeatHook) {
     idOk(personId);
     return this.send(ctx, personId, kind, (a) => {
-      const want = kind === "invite" ? "NOT_INVITED" : "REVOKED";
+      const want = { invite: "NOT_INVITED", resend: "PENDING_ACTIVATION", reinvite: "REVOKED" }[kind];
       if ((a?.status ?? "NOT_INVITED") !== want) return refuse(a?.status ?? "NOT_INVITED", kind);
     }, seat);
   }
@@ -175,7 +176,9 @@ export class ClientPortalAccess {
       await tx.$executeRaw`select pg_advisory_xact_lock(hashtext(${`portal-access:${firm}:${p.id}`}))`;
       const a = await this.locked(tx, firm, p.id);
       allowed(a);
-      const [principal] = seat ? [{ n: 1 }] : await tx.$queryRaw<{ n: number }[]>`select count(*)::int as n from case_client k join runtime_case c on c.client_id = k.id and c.firm_id = k.firm_id where k.firm_id = ${firm}::uuid and k.fo_person_id = ${p.id}::uuid`;
+      // CP9-2: a person with a live company seat on this account counts too (so a seat-only contact's link can be resent).
+      const [principal] = seat ? [{ n: 1 }] : await tx.$queryRaw<{ n: number }[]>`select (select count(*)::int from case_client k join runtime_case c on c.client_id = k.id and c.firm_id = k.firm_id where k.firm_id = ${firm}::uuid and k.fo_person_id = ${p.id}::uuid)
+        + (select count(*)::int from platform_client_seat s where s.firm_id = ${firm}::uuid and s.account_id = ${a?.id ?? null}::uuid and s.status <> 'REVOKED') as n`;
       if (seat) await seat.check(tx, p.id);   // CP9-2: the company rule instead (its own refusals)
       if (!principal?.n) problem(409, "Not a principal applicant", "Only the principal applicant on a case gets a portal login in Release 1; this person is not the client on any of the firm's cases. The principal applicant handles the family's to-dos, documents and questions.", { code: "NOT_PRINCIPAL" });
       // The one form MessagePort sends to and the consent gate looks up (normaliseAddress: NFKC, invisible characters and a
@@ -237,6 +240,8 @@ export class ClientPortalAccess {
       // At or after the newest sign-in, so a session that started in this same millisecond ends too (as sign-out does).
       const ended = endSessions ? new Date(Math.max(now, a.lastSignInAt?.getTime() ?? 0, a.sessionsEndedAt?.getTime() ?? 0)) : a.sessionsEndedAt;
       await tx.platClientAccount.update({ where: { id: a.id }, data: { ...(to ? { status: to } : {}), sessionsEndedAt: ended } });
+      // CP9-2 (break 4): a revoked person's company seats end with the account; a later re-invite never brings them back.
+      if (to === "REVOKED") await tx.platClientSeat.updateMany({ where: firmScope(firm, { accountId: a.id, NOT: { status: "REVOKED" } }), data: { status: "REVOKED" } });
       if (to === "REVOKED") await tx.platClientInvitation.updateMany({ where: firmScope(firm, { accountId: a.id, usedAt: null, voidedAt: null }), data: { voidedAt: new Date(now) } });
       await this.line(tx, firm, by, a.id, p.id, action, summary, { ...(reason ? { reason } : {}) },
         { status: a.status, sessionsEndedAt: a.sessionsEndedAt?.toISOString() ?? null }, { status: to ?? a.status, sessionsEndedAt: ended?.toISOString() ?? null });
