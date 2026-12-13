@@ -126,7 +126,7 @@ export class CorporateSetup {
   private async proposeIn(db: Tx | Db, province: string, wage: number, currency: string): Promise<CorpStreamProposal> {
     const rel = await this.corporateReleases(db);
     const t = thresholdOf(rel.flatMap((r) => r.rules ?? []), province, ymdToday());
-    return proposal(t, wage, currency, rel.map(({ id, key, label }) => ({ id, key, label })));
+    return proposal(t.row, wage, currency, rel.map(({ id, key, label }) => ({ id, key, label })), t.ambiguous);
   }
 
   /** POST clients/:id/corporate/stream-proposal: a read (AG-17-8); nothing is written. */

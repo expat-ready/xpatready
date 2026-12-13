@@ -23,17 +23,20 @@ type Restriction = SnapRules["restrictions"][number];
 const sourceOf = (r: { source_ref?: unknown }): CorpSource => (r.source_ref ?? null) as CorpSource;
 export const ymdToday = (now = new Date()) => now.toISOString().slice(0, 10); // utc-day: the rule tables' dates are calendar days
 
-/** The province's threshold row current on the day, across the given rule sets (identical rows read once), or null.
- *  Two different current rows for one province are never read by picking one (BR-5): it throws, as ruleAt does. */
-export function thresholdOf(sets: SnapRules[] | null, province: string, onDate: string): Threshold | null {
-  return ruleAt(dedupe(sets), "wage_thresholds", (r) => r.region === province, onDate);
+/** The province's threshold row current on the day, across the released corporate combinations' rule sets: rows equal
+ *  but for `applies_to` are one row (their combinations merged). Two different current rows for one province are never
+ *  read by picking one (BR-5): `ambiguous`, and the proposal says it cannot propose. */
+export function thresholdOf(sets: SnapRules[] | null, province: string, onDate: string): { row: Threshold | null; ambiguous: boolean } {
+  const merged = new Map<string, Threshold>();
+  for (const r of (sets ?? []).flatMap((s) => s.wage_thresholds)) {
+    const { applies_to, ...rest } = r, k = JSON.stringify(rest), had = merged.get(k);
+    merged.set(k, had ? { ...had, applies_to: [...new Set([...had.applies_to, ...applies_to])] } : r);
+  }
+  const base = sets?.[0];
+  if (!base) return { row: null, ambiguous: false };
+  try { return { row: ruleAt([{ ...base, wage_thresholds: [...merged.values()] }], "wage_thresholds", (r) => r.region === province, onDate), ambiguous: false }; }
+  catch { return { row: null, ambiguous: true }; }
 }
-const dedupe = (sets: SnapRules[] | null): SnapRules[] => {
-  if (!sets?.length) return [];
-  const seen = new Set<string>(), rows: Threshold[] = [];
-  for (const s of sets) for (const r of s.wage_thresholds) { const k = JSON.stringify(r); if (!seen.has(k)) { seen.add(k); rows.push(r); } }
-  return [{ ...sets[0], wage_thresholds: rows }];
-};
 
 /** The band a wage falls in against a threshold row (null: not known, or another currency). */
 export function bandOf(t: Threshold | null, wageMinor: number, currency: string): Band | null {
@@ -43,10 +46,11 @@ export function bandOf(t: Threshold | null, wageMinor: number, currency: string)
 
 /** AG-17-8: the proposal, with the threshold read as it stands. `highWage` are the combinations the threshold row serves
  *  (its applies_to), released in this workspace; the data names no low-wage combination, so a low-wage proposal points to none. */
-export function proposal(t: Threshold | null, wageMinor: number, currency: string, highWage: { id: string; key: string; label: string }[]): CorpStreamProposal {
+export function proposal(t: Threshold | null, wageMinor: number, currency: string, highWage: { id: string; key: string; label: string }[], ambiguous = false): CorpStreamProposal {
   const stream = bandOf(t, wageMinor, currency);
   const threshold = t ? { region: t.region, hourlyCents: t.hourly_cents, currency: t.currency, effectiveFrom: t.effective_from, source: sourceOf(t), sample: t.source_ref === "Sample" } : null;
-  const why = !t ? "No wage threshold is known for this province or territory on this day: choose the stream."
+  const why = ambiguous ? "The released rules hold two different wage thresholds for this province or territory on this day: choose the stream, and ask an author to correct the rules."
+    : !t ? "No wage threshold is known for this province or territory on this day: choose the stream."
     : t.hourly_cents === null ? "The threshold for this province or territory is not known: choose the stream."
     : t.currency !== currency ? `The threshold is in ${t.currency}; the wage is in ${currency}, so they are not compared: choose the stream.`
     : `The wage is ${stream === "high_wage" ? "at or above" : "below"} the threshold for ${t.region} (${t.hourly_cents} cents an hour, ${t.currency}${threshold!.sample ? ", Sample" : ""}).`;
@@ -87,7 +91,7 @@ const applies = (r: Restriction, band: Band | null) => { const s = (r.exemptions
 /** The set-up warnings of a file (AG-17-10, AG-17-11), each with a fingerprint of the facts it was raised on. */
 export function warningsOf(sets: SnapRules[] | null, f: JobFacts, onDate: string): Warning[] {
   const out: Warning[] = [];
-  const band = bandOf(thresholdOf(sets, f.province, onDate), f.hourlyWageMinor, f.wageCurrency);
+  const band = bandOf(thresholdOf(sets, f.province, onDate).row, f.hourlyWageMinor, f.wageCurrency);
   const wc = wageCheckOf(sets, f, onDate);
   if (wc.check === "BELOW") out.push(warn("PREVAILING_WAGE_BELOW", "CRITICAL", `The wage is below the prevailing wage for this occupation and region (${wc.prevailing} cents an hour, ${wc.from === "table" ? "from the release's table" : "as recorded"}).`, { wage: f.hourlyWageMinor, prevailing: wc.prevailing, from: wc.from }));
   const rows = (sets ?? []).flatMap((s) => s.restrictions).filter((r) => r.effective_from <= onDate && (r.effective_to === undefined || onDate < r.effective_to) && applies(r, band));
