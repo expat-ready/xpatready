@@ -42,17 +42,30 @@ export function workHandovers(): WorkHandoverPort[] { return [...registry.values
 /** Tests: takes a kind away (restores the module list after a fake). */
 export function unregisterWorkHandover(kind: string): void { registry.delete(kind); }
 
-/** The fake: `count` items of `kind`; `apply` moves them all, or throws `fail` when set (the forced failure). */
+/** The fake: each leaver starts with `count` items of `kind`; `apply` moves them all (to the person, or to Unassigned on
+ *  skip), or throws `fail` when set (the forced failure). A transaction is a `{ pending: (() => void)[] }` given by the
+ *  test (`pendingTransaction`): the move happens when it commits, never when it is rolled back; any other `tx` moves at once. */
 export function fakeWorkHandover(kind: string, o: { count?: number; keys?: string[]; fail?: string } = {}): WorkHandoverPort & { applied: HandoverContext[] } {
-  const applied: HandoverContext[] = [];
+  const applied: HandoverContext[] = [], left = new Map<string, number>();
+  const has = (leaverId: string) => left.get(leaverId) ?? o.count ?? 0;
   return {
     kind, keys: o.keys ?? [], applied,
-    async open() { return { kind, label: kind, count: o.count ?? 0, first: [], notes: [] }; },
-    async apply(_tx, c) {
+    async open(_db, c) { return { kind, label: kind, count: has(c.leaverId), first: [], notes: [] }; },
+    async apply(tx, c) {
       applied.push(c);
       if (o.fail) throw new Error(o.fail);
-      const n = o.count ?? 0;
+      const n = has(c.leaverId), move = () => { left.set(c.leaverId, 0); };
+      const pending = (tx as { pending?: (() => void)[] } | null)?.pending;
+      if (Array.isArray(pending)) pending.push(move); else move();
       return { kind, moved: c.to ? n : 0, unassigned: c.to ? 0 : n, needs: [] };
     },
   };
+}
+
+/** The fake's transaction: `fn` runs with a pending list, applied only when `fn` returns (a throw rolls it back). */
+export async function pendingTransaction<T>(fn: (tx: unknown) => Promise<T>): Promise<T> {
+  const tx = { pending: [] as (() => void)[] };
+  const out = await fn(tx);
+  for (const p of tx.pending) p();
+  return out;
 }

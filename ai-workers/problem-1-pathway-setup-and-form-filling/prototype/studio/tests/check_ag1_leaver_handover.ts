@@ -44,7 +44,13 @@ const { PlatformIdentityController } = await import("../api/src/platform/identit
 const { PlatformGuard } = await import("../api/src/platform/identity/guard.ts");
 const { Booking, BOOKING_PORTS, BookingPublicController } = await import("../api/src/front-office/booking/public.controller.ts");
 const { CaseQueue, CaseQueueController } = await import("../api/src/case-queue.ts");
-const { fakeWorkHandover, registerWorkHandover, unregisterWorkHandover } = await import("../ports/work-handover.ts");
+const { fakeWorkHandover, pendingTransaction, registerWorkHandover, unregisterWorkHandover, workHandovers } = await import("../ports/work-handover.ts");
+const { runContract } = await import("../ports/contracts/contract.ts");
+const { workHandoverPortContract } = await import("../ports/contracts/work-handover-port.contract.ts");
+const { withFirm } = await import("../api/src/platform/firm-scope.ts");
+const { salesWorkHandover } = await import("../api/src/front-office/sales/work-handover.ts");
+const { taskWorkHandover } = await import("../api/src/platform/tasks/handover.ts");
+const { caseTeamWorkHandover } = await import("../api/src/team-handover.ts");
 const { fakeArrival } = await import("../ports/arrival.ts");
 const { fakeAudit } = await import("../ports/audit.ts");
 const { FakeClock } = await import("../ports/clock.ts");
@@ -314,6 +320,46 @@ try {
   const early = await call("POST", `/api/platform/staff/${L8}/hand-over`, OWNER, { work: { to: U } });
   ok("L7 fail: an active person's work is not handed over by itself (409), and a refused choice leaves them active with their lead",
     early.status === 409 && (await statusOf(L8)) === "ACTIVE" && (await ownersOf([l8lead]))[0] === L8, early.body);
+
+  // ---------------------------------------------------------------- PF-0c: WorkHandoverPort's contract, every adapter
+  // ports/contracts/work-handover-port.contract.ts, run by the fake, by each module's handler (by name) and by every
+  // handler the registry holds. Each case seeds a fresh leaver with one item of the kind and a colleague who may take it.
+  type Port = import("../ports/work-handover.ts").WorkHandoverPort;
+  let k9 = 0;
+  const seedOf: Record<string, (leaver: string, to: string) => Promise<void>> = {
+    leads: async (leaver) => { await lead(leaver); },
+    tasks: async (leaver) => { await task(leaver, "Sample contract task"); },
+    cases: async (leaver) => { await caseWith([[await caseId(leaver), "OFFICER"]]); },
+    bookings: async (leaver, to) => {
+      await hoursAllWeek(to);
+      await booking(await type(`contract-${k9}`, [leaver, to]), leaver, new Date(now.getTime() + (300 + 3 * k9) * HOUR));
+    },
+  };
+  const realHarness = (port: Port) => ({
+    port, db,
+    async seed() {
+      const i = ++k9, leaver = await person(`contract-leaver${i}`, "CASE_MANAGER", true), to = await person(`contract-to${i}`, "CASE_MANAGER", true);
+      await seedOf[port.kind]!(leaver, to);
+      return { firmId: FA, firmKey: "sample-firm", actor: `staff:${OWNER}`, leaverId: leaver, leaverName: `Sample contract-leaver${i}`, to, toName: `Sample contract-to${i}` };
+    },
+    nobody: () => person(`contract-none${++k9}`, "CASE_OFFICER"),
+    inTransaction: <T,>(fn: (tx: unknown) => Promise<T>) => db.$transaction((tx) => fn(tx)),
+  });
+  const fake = fakeWorkHandover("contract-fake", { count: 2 });
+  let f9 = 0;
+  await runContract(workHandoverPortContract, "fakeWorkHandover", () => ({ port: fake, db: null,
+    seed: async () => ({ firmId: FA, firmKey: "sample-firm", actor: "staff:fake", leaverId: `fake-leaver-${++f9}`, leaverName: "Sample fake leaver", to: "fake-to", toName: "Sample fake colleague" }),
+    nobody: async () => { const id = `fake-none-${++f9}`; await pendingTransaction((tx) => fake.apply(tx, { firmId: FA, firmKey: "sample-firm", actor: "staff:fake", leaverId: id, leaverName: "x", to: null, toName: null })); return id; },
+    inTransaction: pendingTransaction }), ok);
+  const named = (kind: string) => workHandovers().find((h) => h.kind === kind)!;
+  ok("PF-0c: the registry holds the four modules' handlers (leads, tasks, cases, bookings) and the named ones are those",
+    ["leads", "tasks", "cases", "bookings"].every((x) => !!named(x)) && named("leads") === salesWorkHandover && named("tasks") === taskWorkHandover && named("cases") === caseTeamWorkHandover,
+    workHandovers().map((h) => h.kind));
+  await withFirm(FA, () => runContract(workHandoverPortContract, "salesWorkHandover", () => realHarness(salesWorkHandover), ok));
+  await withFirm(FA, () => runContract(workHandoverPortContract, "taskWorkHandover", () => realHarness(taskWorkHandover), ok));
+  await withFirm(FA, () => runContract(workHandoverPortContract, "caseTeamWorkHandover", () => realHarness(caseTeamWorkHandover), ok));
+  await withFirm(FA, () => runContract(workHandoverPortContract, "bookingWorkHandover", () => realHarness(named("bookings")), ok));   // built by bookingWorkHandover over the app's booking service
+  for (const h of workHandovers()) await withFirm(FA, () => runContract(workHandoverPortContract, "workHandovers", () => realHarness(h), ok));
 } catch (e) {
   fail++; console.log(`FAIL  the check itself stopped — ${e instanceof Error ? e.stack : String(e)}`);
 } finally {
