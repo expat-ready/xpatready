@@ -4,7 +4,7 @@
 // answer parses with §6's strict schema (no worker name, candidate or change request field) and carries no seeded worker's
 // name. R4 a scoped seat sees only its listed file. R5 a worker's account sees no employer file and the employer sees no
 // worker case. R6 a paused or ended seat → 403 SEAT_SUSPENDED / SEAT_REVOKED; another firm's file, a malformed id → 404.
-// R7 the new table's rule: a listing must be on the seat's own company's roster. R8 (BR-7, the Lead's ruling (1) on #6740):
+// R9 the migration's rollback (P-601). R7 the new table's rule: a listing must be on the seat's own company's roster. R8 (BR-7, the Lead's ruling (1) on #6740):
 // a seat-only account whose seats all ended is refused at the password door with 403 SEAT_REVOKED; a paused seat and a person
 // with their own case still sign in (the latter's employer reads answer 403 SEAT_REVOKED, their own case stays).
 // One process: a scratch database (every migration, PF-3's Sample seed) and a small Nest app of PF-4p's portal plane and this
@@ -16,7 +16,7 @@ import { Module } from "@nestjs/common";
 import { APP_GUARD, APP_INTERCEPTOR, NestFactory } from "@nestjs/core";
 import { execFileSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
-import { existsSync, readdirSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { z } from "zod";
 
@@ -242,6 +242,16 @@ try {
   const crossFirm = await withFirm(FB, async () => db.platClientSeatFile.count());
   ok("CP9-3 R7 fail: firm B reads none of firm A's listings (PF-12's policy)", crossFirm === 0, crossFirm);
   await db.$disconnect?.();
+
+  // R9 (P-601): the migration's rollback runs in one transaction on this scratch database, then the migration applies again.
+  const OWN = readdirSync(MIG).find((x) => /^\d{14}_platform-client-identity__cp93_seat_files$/.test(x)) ?? "";
+  const psqlFile = (f: string) => { try { execFileSync(join(BIN, "psql"), [urlOf(DB), "-X", "-v", "ON_ERROR_STOP=1", "-q", "-1", "-f", f], { stdio: ["ignore", "ignore", "pipe"] }); return true; } catch { return false; } };
+  sql(`create table if not exists "_prisma_migrations" (migration_name text); insert into "_prisma_migrations" (migration_name) values ('${OWN}')`);
+  const rolled = !!OWN && readFileSync(join(MIG, OWN, "rollback.sql"), "utf8").includes(`'${OWN}'`) && psqlFile(join(MIG, OWN, "rollback.sql"));
+  ok("CP9-3 R9 pass (P-601): the rollback names its own folder, drops the table and its function, clears its row; CP9-1's tables stay",
+    rolled && sql(`select count(*) from pg_tables where tablename = 'platform_client_seat_file'`) === "0" && sql(`select count(*) from pg_proc where proname = 'cp93_client_seat_file_ok'`) === "0"
+      && sql(`select count(*) from "_prisma_migrations" where migration_name = '${OWN}'`) === "0" && sql(`select count(*) from pg_tables where tablename in ('platform_client_seat', 'platform_client_roster_file')`) === "2", OWN);
+  ok("CP9-3 R9 fail (P-601): after the rollback the migration applies again (nothing left blocks it)", psqlFile(join(MIG, OWN, "migration.sql")) && sql(`select count(*) from pg_tables where tablename = 'platform_client_seat_file'`) === "1");
 } catch (e) {
   fail++; console.log(`FAIL  CP9-3 run — ${String((e as Error).stack ?? e).slice(0, 1500)}`);
 } finally {
