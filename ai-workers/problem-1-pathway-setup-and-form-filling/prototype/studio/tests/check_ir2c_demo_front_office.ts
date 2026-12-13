@@ -72,25 +72,31 @@ try {
   const held = await sentProspect();
   ok("QA1082 fail: with the template switched off, the reset drafts no retainer and leaves the prospect on Engaged (never Retainer sent with none)", held?.stage.key === "ENGAGED" && held.retainers.length === 0, held);
   const on = await api("PATCH", `retainer-templates/${tplId}`, { active: true });
-  // QA1082 step 2 fail setup: the person sends the signed lead's retainer by hand, then withdraws it.
+  // QA1082 step 2 fail setup (review round 2, Important 1): the person sends the signed lead's first retainer by hand,
+  // from "Standard retainer" but with their own fees. It is theirs: the reset never signs it, wins or moves the prospect.
   const signedLead = file.leads.find((l) => l.retainer?.signed)!;
   const wonProspect = async () => {
     const p = await db.foProspect.findFirst({ where: { firmId: firm.id, subjectPerson: { email: signedLead.email } }, select: { id: true, wonVia: true, stage: { select: { key: true, kind: true } } } });
     return p && { ...p, retainers: await db.foRetainer.findMany({ where: { firmId: firm.id, prospectId: p.id }, orderBy: { createdAt: "asc" }, select: { id: true, status: true } }) };
   };
   const tw = (await wonProspect())!;
-  const fees = signedLead.retainer!.fees;
-  const byHand = async () => {
+  const byHand = async (fees: { label: string; amountMinor: number; when: string }[]) => {
     const d = await api<{ id: string }>("POST", `prospects/${tw.id}/retainers`, { templateId: tplId, fees });
     const s = await api("POST", `retainers/${d.body?.id}/send`, { expectedVersion: 1 });
     return { id: d.body?.id ?? "", draft: d.status, send: s.status };
   };
   const cc = await api("POST", "conflict-checks", { requestId: crypto.randomUUID(), prospectId: tw.id, result: "NO_CONFLICT" });
-  const firstByHand = await byHand();
+  const ownFees = [{ label: "Fixed fee on signing", amountMinor: 90000, when: "ON_SIGNING" }];
+  const firstByHand = await byHand(ownFees);
+  ok("QA1082 step 2 fail setup: the template on (200); the person records a check (201) and sends the signed lead's only retainer with their own fees (201, 200); the next reset answers 201",
+    on.status === 200 && cc.status === 201 && firstByHand.draft === 201 && firstByHand.send === 200 && (await reset()) === 201, { on: on.status, cc: cc.status, firstByHand });
+  const mine = await wonProspect();
+  const mineReq = await db.foSignatureRequest.findFirst({ where: { firmId: firm.id, documentId: firstByHand.id }, include: { signers: true } });
+  ok("QA1082 fail (step 2, review round 2): a person's only retainer, from the file's template with their own fees, is never signed by the reset: it stays Sent with no signature or consent, the prospect is not won and not moved",
+    mine?.stage.key === "ENGAGED" && mine.wonVia === null && mine.retainers.length === 1 && mine.retainers[0].status === "SENT" && mineReq?.status === "SENT" && mineReq.signers.every((x) => !x.signedAt && !x.consentedAt),
+    { mine, request: mineReq && { status: mineReq.status, signers: mineReq.signers.map((x) => [x.role, !!x.consentedAt, !!x.signedAt]) } });
   const wd = await api("POST", `retainers/${firstByHand.id}/withdraw`, { reason: "Client asked to wait", expectedVersion: 1, expectedStatus: "SENT" });
-  ok("QA1082 step 2 fail setup: the template on (200); the person records a check (201), sends the signed lead's retainer (201, 200) and withdraws it (200)",
-    on.status === 200 && cc.status === 201 && firstByHand.draft === 201 && firstByHand.send === 200 && wd.status === 200, { on: on.status, cc: cc.status, firstByHand, wd: wd.status });
-  ok("QA1082 setup: the next reset answers 201", (await reset()) === 201);
+  ok("QA1082 setup: the person withdraws it (200) and the next reset answers 201", wd.status === 200 && (await reset()) === 201, wd.status);
   const kept = await wonProspect();
   ok("QA1082 fail (step 2): the retainer the person withdrew is never signed, moved or replaced: the prospect stays on Engaged, not won, with that one retainer Withdrawn",
     kept?.stage.key === "ENGAGED" && kept.wonVia === null && kept.retainers.length === 1 && kept.retainers[0].status === "WITHDRAWN", kept);
@@ -108,7 +114,7 @@ try {
     sent?.stage.key === "RETAINER_SENT" && sent.retainers.length === 1 && sent.retainers[0].status === "SENT" && sent.retainers[0].templateId === tplId && check?.result === "NO_CONFLICT" && check.prospectId === sent.id && requests === 1, { sent, check, requests });
 
   // ---- QA1082 step 2 fail (review round 1, Important 1): a retainer a person sent is the person's: never signed by the reset
-  const second = await byHand();
+  const second = await byHand(signedLead.retainer!.fees);
   ok("QA1082 step 2 fail setup: the person sends a new retainer (201, 200) and the next reset answers 201", second.draft === 201 && second.send === 200 && (await reset()) === 201, second);
   const theirs = await wonProspect();
   const theirReq = await db.foSignatureRequest.findFirst({ where: { firmId: firm.id, documentId: second.id }, include: { signers: true } });

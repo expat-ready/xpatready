@@ -87,3 +87,67 @@ Report: `claude-determined-franklin-w2i4gh.journey-test-reviewer-2026-12-13.md` 
 To fix: 1 (Important). Optional: 2, 3, 4.
 
 Reviewer: Changes cb13f92e1fc52efefe22ee731dd2e5a1be703a6d
+
+---
+
+# Review round 2: diff only (REVIEW.md §6, P-277)
+
+Head reviewed: d36dbd5bf0230408a1dc72730a2c7cfa2b1fab7c. Read only `git diff cb13f92e1f..d36dbd5bf0` (demo-front-office.ts,
+check_ir2c_demo_front_office.ts, check_pl2_golden.ts, the PR body and the round 1 records) and the PR body's "Review
+findings, each answered once". Nothing outside that diff is raised.
+
+**0 Important (new), 0 Nit, 0 Pre-existing; round 1 Important 1 still open (only part fixed)**
+
+## What I ran (my own isolated copies, never :4400, 4431 or 4432; each stopped after)
+* `check_ir2c_demo_front_office.ts 4435 xr_studio_rev2_qa1082`: **24 passed, 0 failed** (exit 0).
+* `check_pl2_golden.ts 4436 xr_studio_rev2_qa1082b` on a fresh copy: **25 passed, 0 failed** (exit 0); the three new
+  step-2 checks pass (one won prospect, E_SIGNED, its one retainer SIGNED; the request SIGNED on FAKE, client then
+  representative, each after consent, sealed copy and audit file stored; the won prospect became a client). The Done
+  when (Retainer sent >= 1, Won – client >= 1, one "Signed") stays proved, now from an empty firm.
+* A repro on a fresh copy (4436, `xr_studio_rev2_qa1082r`, script outside the repository), steps a person takes:
+  upload "Standard retainer" and switch it off; reset (Priya Raman and Tomas Novak stay on Engaged, no retainer, as the
+  PR says); switch it on; record a NO_CONFLICT check on each; draft Priya's retainer by hand with the person's own fee
+  "Person's own fee" 999.00 (not sent); draft and send Tomas's the same way; one reset.
+  Before: Priya `DRAFT / ENGAGED`, Tomas `SENT / ENGAGED`. After: Priya **`SENT / RETAINER_SENT`**, Tomas
+  **`SIGNED / RETAINER_SIGNED / E_SIGNED`**. The reset sent the person's draft and signed the person's sent retainer
+  (with both consents in the client's and the representative's names), and won the prospect.
+
+## Round 1 findings, checked against the code
+1. **Important 1: still open; the fix treats the symptom, not the root cause.** `ownRetainer`
+   (`prototype/studio/api/src/demo-front-office.ts:134-141`, the test at `:138`) takes "the prospect's only retainer,
+   drafted from a template named as the file's" as the seed's own. That is not a mark of who wrote it: a person who
+   drafts the prospect's first retainer from "Standard retainer" (the firm's only retainer template in the demo, and one
+   a person may upload themselves, as the IR-2c setup does) passes both tests, so `sendRetainer` (`:155`) sends their
+   draft and `signRetainer` (`:223`) signs their sent retainer. The seed acts as the Owner actor (`ownerContext`, `:73`),
+   so `createdBy` does not tell them apart either. Reproduced above. Round 1's case (a second retainer after a
+   withdrawal) is fixed and its fail test holds; the round 1 fix text suggested this same test, so the gap is partly
+   that text's, but the invariant it serves ("never redone past a person's change", MODULE.demo.md IR-2c) is not yet met.
+   Bug class: acts on a record it did not write. **Fix:** make "own" depend on something only the seed writes: e.g. the
+   retainer's version-1 fee rows equal `r.fees` (label, amount, when) as well as the template, or a fixed seed mark
+   the draft can carry; anything else is "theirs" with a `why`. **Test:** a fail step in IR-2c with the repro above (a
+   person's only retainer, drafted from "Standard retainer" with the person's own fee, on the template-off path the
+   suite already walks): after the reset it stays DRAFT / SENT, not signed, prospect not moved or won; failing on this head
+   first. The existing "withdrawn" fail step (`check_ir2c_demo_front_office.ts:96-98`) keeps passing under that fix
+   (the person's withdrawn retainer then reads "theirs", same outcome).
+2. **Nit 2: fixed** (GJ4 total line in the PR body; scene 5's rehearsal said not run with a reason, recommended at gate A).
+3. **Nit 3: fixed** (`check_pl2_golden.ts:92` reads 7).
+4. **Nit 4: fixed** (`say` at `demo-front-office.ts:143` keeps every reason; `:270` says "written in part" when leads were written).
+5. **Pre-existing 5:** not changed here, as expected; the PR carries it as a Question for the tech lead with a follow-up row. Fine.
+
+## Nothing newly broken in the diff
+* Resume across resets: the seed's own SENT/VIEWED/CLIENT_SIGNED retainer is found again and the signer resumes; SIGNED
+  returns early (`:224`); the second-reset idempotence check covers retainers, requests, signatures and evidence (passes).
+* Withdrawn path: the seed's own retainer withdrawn reads ENDED and stops; a second retainer reads "theirs" and stops
+  (no move, since `sent` is false). Both IR-2c fail steps pass.
+* `findMany(... take: 2)` with no order is safe: only the count and the single row are used.
+* PL-2's new checks would fail on main (0 won) and test the seed's own path end to end.
+
+## Journey score
+No screen or flow change in this diff; round 1's reviewer journey score stands: **8.5 / 10, pass**
+(`claude-determined-franklin-w2i4gh.journey-test-reviewer-2026-12-13.md`). Not rerun: REVIEW.md §6 limits round 2 to the diff.
+
+**Verdict: Block** (REVIEW.md §6: an Important still open after round 2 is a Block; the tech lead decides: a fix
+commit then needs `Lead allows round 3:` or a fresh reviewer).
+To fix: 1 (Important, the person's sole retainer from the same template).
+
+Reviewer: Block d36dbd5bf0230408a1dc72730a2c7cfa2b1fab7c
