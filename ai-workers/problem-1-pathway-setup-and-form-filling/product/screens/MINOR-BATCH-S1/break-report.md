@@ -29,3 +29,33 @@ Scope: the seven changes the PR body lists (there is no concept.md for this batc
 Reload or back in the middle of the Review notice. The second person approving the item in another tab while Review and release is open (whether the notice clears without a reload). A hostile upload and 100 programs do not apply: no upload or list-size path changed.
 
 Verdict: **Changes** on 3bde7a7ff. B1 and B2 (Major) come from `Panel onEnter`: Enter saves the line drawer from inside a nested Sources panel (throwing away a typed source and leaving an unchanged draft version) and from the rule builder's Field and Value boxes (saving a half-built rule).
+
+## Round 2: df5d048d0
+Fresh isolated copy `br_mb2` on :4448, web rebuilt from df5d048d0, configured checkpoint, live AI off, US$0. Stopped and dropped at the end. Tested through Playwright at 1440 and 375 px, and through curl.
+
+| # | Round 1 | Re-test at df5d048d0 | Result |
+|---|---|---|---|
+| B1 | Major | IMM 5645 › Source › Change › Enter in *Page or section*, then *Official address*, then *Date read*. | **Fixed.** No PATCH. Both panels stay open and the typed page stays in its box. Escape › Discard closes only the Sources panel, and focus returns to "Source of From age: 18". The fix is `e.currentTarget.contains(t)` (`controls.tsx` `enterKey`). |
+| B2 | Major | Enter in the rule builder's *Field* box ("Marital status", nothing chosen in the suggestion list) and then in its *Value* box. | **Fixed.** No PATCH and the drawer stays open. Only inputs marked `data-enter-saves` (Copies, From age, In plain words) save. |
+| m4 | Minor | Waiting document type set to RETURNED, then back to WAITING; opened Review and release as the approver. | **Fixed.** Title: "Release waits for a new library item on To review". Tail: "…refused until a second person approves it". Tooltip: "…is not approved yet: see To review". All three are true for both states. |
+| m5 | Minor | Through the API, then the Remove preview: "If if married", "ifé accent", "when?", "?!", "When, if married", "only if if when married", "WHEN: ¿casado?", "iffy rules", Russian text. | **Fixed.** Results: "only if married", "only if ifé accent", "only if its condition" (twice), "only if married", "only if married", "only if ¿casado?", "only if iffy rules", and the Russian text unchanged. Edge case only: "if‐married" (U+2010 hyphen) reads "only if ‐married". |
+| m6 | Minor | Three Enter keydowns in one tick in Copies = 4. | **Fixed.** One PATCH (200). |
+| m1-m3 | Minor | Not in the fix list. | Carried forward unchanged (focus from a menu-opened dialog, a removed row, and Open case navigating away). |
+
+**Attacks on the new guards**
+* **Each marked field while invalid.**
+  * Copies "12": API 400, error shown on the field. Copies "0": API 400. Copies "a" and "٣" (Arabic-Indic three): refused in the browser, no request. In all four the drawer stayed open with focus in the field.
+  * From age "0": API 400, "Minimum age is a whole number from 1 to 99, or empty." shown on the field. From age "99": saved.
+  * IME composing Enter in *In plain words*: no save.
+* **Sources panel fields:** covered under B1. No line save, and the panel keeps what was typed.
+* **Enter in the condition words while the rule builder's suggestions are open.** Focus cannot be in both boxes, so the suggestion list closes when focus moves to the words box. I tested the real case: the *Field* box set to "Marital status" with no value, then "If married" in the words box, then Enter. **Minor (n1):** this saves `{"op":"eq","field":"person.marital_status","value":""}`, a rule nobody's answer can meet, and the toast says "saved to the draft". The **Save to draft** button saves exactly the same, so Enter no longer adds a path of its own. The gap is that a line rule with an empty value is not checked; the eligibility gate shows the "Give the value to compare with" warning, but the line rule does not. That predates this batch and is not a regression. `forms.tsx` `save()`; `components/conditions.tsx` (the `data-empty-value` warning is shown only for `gate`).
+* **Seen, not this batch:**
+  * Empty *In plain words* with a rule saves (200), as Save to draft does.
+  * 5,000 Cyrillic characters in *In plain words* save (200): the API sets no length limit.
+  * Reopening the same line within about 1 s of an Enter save gave 409 "Changed by Configuration author" (the drawer read the list before it refreshed). The button path has the same race.
+* **Questionnaires details drawer (new `returnFocus` with `data-fact-details`), at 375 px:**
+  * Details › Escape returns focus to "Details of: Marital status".
+  * Row ⋯ › Open details › Escape also lands on "Details of: Marital status", in the same row, not on the ⋯ button. That is acceptable.
+  * Rebuilding the drawer while it is open still could not be forced from the page, so that path is checked by reading the code only.
+
+Verdict (round 2): **Approve** on df5d048d0b86b078b7cb160d73ba132a6e8391ee. B1 and B2 are fixed, and m4, m5 and m6 are fixed. No Blocker or Major remains. Open Minors: m1-m3 (carried forward) and n1 (a line rule with an empty value saves, through Enter or the button alike, before this batch).
