@@ -7,3 +7,5 @@ Reviewer: Changes 8e303edd4047aecd3cf6c51b31ba707cb0878a74
 Comment 2 (review round 2, screen-reviewer, diff-only 8e303edd4..9cbbbac9d: the 4 Important fixed, 0 open; its own run at 9cbbbac9d: 158 routes × 5 roles, 9/9, exit 0). A later commit on this branch adds only records: screens/ALL-SCREENS-SWEEP/review.md, journey-test-reviewer-2026-12-13.md and this file; no code or test changed after 9cbbbac9d:
 
 Reviewer: Approve 9cbbbac9debaeb37650ba546ee6da3748709deb0
+
+Question for the tech lead (13 Dec ~18:20 UTC): `fast` failed on 356c4df17 at the flaky guard (LR-151): the sweep's settle loop polls with `waitForTimeout(100)` (a capped condition poll, not a fixed wait). The fix commit after it adds only a `Flaky-reason:` comment on that one line (no code change). A review of that diff is a third round: please post "Lead allows round 3:" for a diff-only review of the one line, or rule that a comment-only change needs none.
