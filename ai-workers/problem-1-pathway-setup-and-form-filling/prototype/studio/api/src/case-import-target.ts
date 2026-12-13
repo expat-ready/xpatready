@@ -84,7 +84,7 @@ export function readDate(v: string): string | null {
   else return null;
   if (m < 1 || m > 12 || d < 1 || y < 1900) return null;
   const at = new Date(Date.UTC(y, m - 1, d));
-  return at.getUTCMonth() === m - 1 && at.getUTCDate() === d ? at.toISOString().slice(0, 10) : null;
+  return at.getUTCMonth() === m - 1 && at.getUTCDate() === d ? at.toISOString().slice(0, 10) : null;   // utc-day: the cell's own year, month and day at UTC midnight, written back as text; no clock is read
 }
 /** createCase's refusal of a row, as a named row reason (review r1 I2, breaker r1 m1): never only "could not be saved". */
 async function refusedAsRow<T>(open: () => Promise<T>): Promise<T> {
