@@ -37,6 +37,7 @@ Done when: `tests/check_cp1_activity.ts` passes (a Sample client does each act o
 Mutation: platform/client-identity/routes.ts case view without logClientAct -> A1 pass "exactly one VIEW event" fails (exit 1)
 Mutation: client-acts.ts familyAct without its two client guards (the answer duty and the case's own client login) -> A2 fail "the case officer's save on the same route is no client act" fails (exit 1)
 Mutation: client-acts.ts writeClientAct without the audit line -> A1 to A6 "one line" passes fail (exit 1)
+Mutation: client-acts.ts writeClientAct without the read window (READ_KINDS) -> A1, A3 and A6 "re-reads are no new act" fail (exit 1)
 
 ## Checks
 * On 7f0b09a7a (code; the records commit after it changes only this body), by `run-suites.sh --only` (`--changed` selects ALL: `ports/portal-activity.ts` is a shared contract, so the suites of the touched files and of the activity stream, portal, link doors, Still needed, card hook and walls; the PR's check runs the rest): `check_cp1_activity` 22/22, `check_fo14_activity` 61/0, `check_pf4p_client_identity` 67/0, `check_pf4pa_activation` 82/0, `check_pf4ps_portal_stream` 34/0, `check_pf4pw_portal_access` 74/0, `check_csd1_doors` 36/36, `check_csd1_part3` 22/22, `check_cp1_stillneeded` 39/39, `check_c616_privacy` 48/48, `check_fo7c2b_card_event` 53/0, `check_fo7c2b_fake_pay_page` 25/0, `check_pf12_walls` 111/0; exit 0.
@@ -47,7 +48,22 @@ Mutation: client-acts.ts writeClientAct without the audit line -> A1 to A6 "one 
 
 ## Questions for the tech lead
 1. **"The principal's link" is the family link.** The case's client cannot have a person link: `POST /runtime/cases/:id/people/<principal>/link` answers 409, "…answers on their own family link (they are the client on this case)". So I wired the principal's acts on the family link (the client login on `/api/runtime`): its questionnaire writes, its Still needed read (the client's documents list there) and its checklist upload. The person link's three doors (`/api/link/…` save, `GET /api/link/documents`, a finished tus upload) are wired for the other adults on the case, history line only, as you set. **Recommendation:** keep this reading. Try 1 found it (the principal's person link was refused); tries 2 and 3 built and proved it.
-2. **The upload counter is per link, in the API's memory.** Two parallel requests on one person link can each take the other's finished upload. Each upload is still logged once, but possibly a moment before the other request's transaction commits. **Recommendation:** accept for now (history lines only on person links, never an event).
+2. **The family link's "documents list" is its Still needed read** (the reviewer's point under I1). The family link has no other list of the client's documents. Still needed is the open-items panel on the questionnaire's overview, listing the documents still to give. With round 1's window it is logged at most once per 10 minutes, not on every refetch. **Recommendation:** keep it as the family link's VIEW_DOCUMENT until ADOPT-02's Documents tab gives the client a real documents door, then move it there.
+3. **The read window is Sample.** VIEW and VIEW_DOCUMENT are logged at most once per person, case and door in 10 minutes; no requirement names a window. **Recommendation:** keep 10 minutes until the founder or the requirements name one.
+
+## Review findings, each answered once (round 1 on 8678dd32bdd979cedd92f1995e1f06485330e6f1: reviewer Changes, 2 Important, 2 Nit; breaker Changes, 1 Major, 2 Minor, 3 Nit)
+* **Reviewer I1, breaker M1 and m1** (a page's own refetches and polls were written as client acts): fixed in ea08143f3. VIEW and VIEW_DOCUMENT are written at most once per person, case and door in 10 minutes (Sample), under a per-key transaction lock, so two reads at once still write one. Fail tests:
+  * **A1 fail (I1):** three re-reads of the portal case add no event and no line.
+  * **A3 fail (I1):** Still needed refetched after a save is no second VIEW_DOCUMENT.
+  * **A6 fail (M1):** the link page's five polls of the documents list write no further line.
+  Mutation: client-acts.ts without the read window -> those three fail (exit 1).
+* **Reviewer I2, breaker n2** (finished link uploads counted in a shared map keyed by link): fixed in ea08143f3. Each upload route counts its own request's finished uploads in an AsyncLocalStorage store it owns, and logs them only when the rail answered below 400. A rail that throws loses its count; it never passes it on. **A6 pass (I2):** two uploads at once on one link, one stored and one refused (404), give exactly one line.
+* **Reviewer N1, breaker m2** (the warning's door said "link" for family-link acts, and its dotted name was logged as "message"): fixed in ea08143f3. The name is `client_act_not_logged`, and each door passes its own source.
+* **Reviewer N2** (the test printed the portal session token): fixed in ea08143f3; the setup line prints the statuses only.
+* **Breaker n1** (the PAID line named the case by its id): fixed in ea08143f3; the write reads the case's number when the door did not name it.
+* **Breaker n3** (saving the same value again with the current version writes one QUESTIONNAIRE_PROGRESS): kept. The save succeeded (200) and is the client's act. Recommendation: no change.
+* **Reviewer's note, PAID from the hourly poll:** the poll records a payment the hook missed through the same `paid()`, so its PAID is written there too, with source `pay-link`. One payment still gives one PAID: a replay returns before it, and the breaker forced the poll twice.
+* **Reviewer's note, the rollback:** run on a superuser copy by both agents. It stops in words while a VIEW_DOCUMENT event exists, otherwise rolls back cleanly, keeping the triggers, row-level security and the policy. The branch for a runner that is not superuser was read, not run.
 
 ## Left out: follow-up notes
 Each waits on a client door that ADOPT-02C does not allow yet:
