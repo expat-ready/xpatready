@@ -1,0 +1,26 @@
+24a25,29
+> # SE-4 (concept, screens/SE-4/concept.md; proposed, the founder merges): kind "estate" gives each Sample firm staff
+> # member the seed made (samples/firms.json, sample-firm) a real sign-in, the same way and into the same secret: the task
+> # runs tools/staging-member.ts --attach-in-task (binds a staff-pool sign-in to the seeded row; never invites, never adds a
+> # person or a role), then steps 3-5 per person, merged as {"estate": {"<actor id>": {...}}}. Kinds "wall" and "leaver"
+> # are unchanged.
+36c41
+<         description: "wall: check 8's second-firm user (SEC-1); leaver: the staging walk's Case officer of the smoke firm (R15-C4)"
+---
+>         description: "wall: check 8's second-firm user (SEC-1); leaver: the staging walk's Case officer of the smoke firm (R15-C4); estate: a sign-in for each seeded Sample firm staff member (SE-4)"
+38c43
+<         options: [wall, leaver]
+---
+>         options: [wall, leaver, estate]
+69c74
+<           case "$WALL_KIND" in wall|leaver) ;; *) echo "::error::kind must be wall or leaver"; exit 1;; esac
+---
+>           case "$WALL_KIND" in wall|leaver|estate) ;; *) echo "::error::kind must be wall, leaver or estate"; exit 1;; esac
+91c96
+<       - name: the wall user or the leaver (tools/staging-wall-user.sh, WALL_KIND; dry run unless dry_run is false)
+---
+>       - name: the wall user, the leaver or the estate (tools/staging-wall-user.sh, WALL_KIND; dry run unless dry_run is false)
+98c103
+<           if grep -qE '^WARN  (wall|leaver):' "$log"; then echo "::warning::the $WALL_KIND user has pending terms: deploy-smoke check 8 or the deactivation walk meets the terms gate until a separate, named run accepts them (the tech lead)"; fi
+---
+>           if grep -qE '^WARN  (wall|leaver|estate):' "$log"; then echo "::warning::the $WALL_KIND user has pending terms: deploy-smoke check 8 or the deactivation walk meets the terms gate until a separate, named run accepts them (the tech lead)"; fi
