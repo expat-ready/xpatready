@@ -28,7 +28,6 @@ BEGIN
 END $$;
 DROP INDEX IF EXISTS "case_milestone_status_expiry_open_key";
 ALTER TABLE "case_milestone" DROP CONSTRAINT IF EXISTS "case_milestone_decision_check";
-ALTER TABLE "case_milestone" DROP CONSTRAINT IF EXISTS "case_milestone_decision_id_fkey";
 DROP INDEX IF EXISTS "case_milestone_decision_id_idx";
 ALTER TABLE "case_milestone" DROP COLUMN IF EXISTS "decision_id";
 DELETE FROM "_prisma_migrations" WHERE migration_name = '20261213050000_cases__sa1b_keydates_decision';

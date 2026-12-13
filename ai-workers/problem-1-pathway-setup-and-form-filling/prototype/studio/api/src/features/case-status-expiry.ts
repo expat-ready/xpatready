@@ -60,7 +60,8 @@ export class CaseStatusExpiry {
       if (b.expiresOn < decided) problem(422, "Date before the decision", `The status expiry ${b.expiresOn} is before the decision's date (${decided}). Check the date on the letter.`, { code: "BEFORE_DECISION", fields: { expiresOn: "Before the decision's date." } });
       // One open status expiry per filing (one person's application), never per case: a family case keeps each person's
       // date (fresh review I1). A corrected decision is a new row on the same filing, so it is counted too.
-      const open = await tx.caseMilestone.findFirst({ where: { caseId: c.id, firmId: c.firmId, milestoneKey: STATUS_EXPIRY_KEY, cancelledAt: null, decision: { filingId: d.filingId } }, select: { id: true } });
+      const ofFiling = (await tx.caseDecision.findMany({ where: { caseId: c.id, firmId: c.firmId, filingId: d.filingId, kind: "DECISION" }, select: { id: true } })).map((x) => x.id);
+      const open = await tx.caseMilestone.findFirst({ where: { caseId: c.id, firmId: c.firmId, milestoneKey: STATUS_EXPIRY_KEY, cancelledAt: null, decisionId: { in: ofFiling } }, select: { id: true } });
       if (open) conflict("This filing already has a status expiry. Cancel it with a reason first (it stays in the history), then record the new one.", "STATUS_EXPIRY_EXISTS");
       const row = await tx.caseMilestone.create({ data: {
         firmId: c.firmId, caseId: c.id, milestoneKey: STATUS_EXPIRY_KEY, occurredOn: d.decidedOn, dueOn: new Date(`${b.expiresOn}T00:00:00Z`),

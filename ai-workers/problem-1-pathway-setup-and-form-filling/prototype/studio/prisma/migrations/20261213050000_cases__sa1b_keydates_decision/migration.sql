@@ -1,8 +1,10 @@
 -- SA1B-KEYDATES (GJ14; SA-1B-104, SA-1B-157, SA-1B-233; fresh review I1 on #6741): a status expiry step names the approved
 -- decision whose letter gave the date, so a family case (one filing and one decision per person) keeps one status date per
 -- person, never one per case. Owner: the runtime lane. Additive: one nullable column on case_milestone (CS-DL3's table).
---   * decision_id is set exactly when milestone_key is 'status_expiry' (no other step names a decision), keyed into
---     case_decision; a case's removal still takes both (the case's ON DELETE CASCADE).
+--   * decision_id is set exactly when milestone_key is 'status_expiry' (no other step names a decision). No foreign key:
+--     one into case_decision would change how case_decision refuses a TRUNCATE (CS-C1 DW7, its trigger's own words, as
+--     case_at_risk_mark keeps no key into case_milestone). The insert trigger checks the decision instead, and both rows
+--     are insert-only and go only with their case (the case's ON DELETE CASCADE).
 --   * the insert trigger (CS-DL3's case_milestone_check_insert, replaced) also checks that the decision is an APPROVED
 --     DECISION of the same case and firm.
 --   * the cancel trigger (CS-DL3's case_milestone_refuse_change, replaced) also keeps decision_id unchanged on a cancel.
@@ -15,9 +17,6 @@
 
 -- AlterTable
 ALTER TABLE "case_milestone" ADD COLUMN "decision_id" UUID;
-
--- AddForeignKey
-ALTER TABLE "case_milestone" ADD CONSTRAINT "case_milestone_decision_id_fkey" FOREIGN KEY ("decision_id") REFERENCES "case_decision"("id") ON DELETE CASCADE ON UPDATE CASCADE;
 
 -- CreateIndex
 CREATE INDEX "case_milestone_decision_id_idx" ON "case_milestone"("decision_id");
