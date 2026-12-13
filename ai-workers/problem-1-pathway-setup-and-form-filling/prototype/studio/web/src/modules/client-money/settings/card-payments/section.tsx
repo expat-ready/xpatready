@@ -28,7 +28,7 @@ export function CardPaymentsSection({ go = (u: string) => window.location.assign
   const [params, setParams] = useSearchParams(), [backParam] = React.useState(() => params.get("account"));
   React.useEffect(() => { if (params.has("account")) { const n = new URLSearchParams(params); n.delete("account"); setParams(n, { replace: true }); } }, []);   // eslint-disable-line react-hooks/exhaustive-deps -- once, on opening
   const [busy, setBusy] = React.useState(false), [error, setError] = React.useState<string | null>(null);
-  const [refocus, setRefocus] = React.useState<{ to: "refused" | "button"; n: number }>({ to: "button", n: 0 });
+  const [refocus, setRefocus] = React.useState<{ to: "refused" | "button" | "words"; n: number }>({ to: "button", n: 0 });
   const [ask, setAsk] = React.useState<React.ComponentProps<typeof ConfirmItsYou>["ask"]>(null);
   const inFlight = React.useRef(false), button = React.useRef<HTMLButtonElement>(null), refused = React.useRef<HTMLDivElement>(null);
   // FO-7c part 5: back from Stripe (`?account=return`), the first read asks Stripe through FO-7c's check (one read, so no
@@ -50,7 +50,7 @@ export function CardPaymentsSection({ go = (u: string) => window.location.assign
     if (checking) return;
     setChecking(true); setCheckError(null); setChecked(false);
     try { qc.setQueryData(key, Account.parse(await staffApi(CHECK_PATH, { method: "POST", json: {} }))); setChecked(true); } catch (e) { setCheckError(checkWords(e)); }
-    finally { setChecking(false); requestAnimationFrame(() => statusWords.current?.focus()); }
+    finally { setChecking(false); setRefocus((n) => ({ to: "words", n: n.n + 1 })); }   // QA930-FOCUS-REST: after the render, as Connect
   };
 
   const connect = async () => {
@@ -70,7 +70,8 @@ export function CardPaymentsSection({ go = (u: string) => window.location.assign
     }
   };
   // QA-930: focus moves once React has drawn the refusal (a frame scheduled before that render found no box to focus).
-  React.useLayoutEffect(() => { if (refocus.n) (refocus.to === "refused" ? refused.current : button.current)?.focus(); }, [refocus]);
+  // QA930-FOCUS-REST: Check again's status words move the same way (its frame could run before the answer was drawn).
+  React.useLayoutEffect(() => { if (refocus.n) ({ refused: refused.current, button: button.current, words: statusWords.current })[refocus.to]?.focus(); }, [refocus]);
   // Back from "Confirm it's you": the kept Connect is sent once more under the new sign-in, only on this page.
   React.useEffect(() => {
     if (takeWaiting(WAIT_ID) && owner && !cancelled && window.location.pathname === GETTING_PAID_HOME) void connect();
@@ -80,6 +81,8 @@ export function CardPaymentsSection({ go = (u: string) => window.location.assign
   }, []);   // eslint-disable-line react-hooks/exhaustive-deps -- once, on opening
   const mountedAt = React.useRef(Date.now());
   React.useEffect(() => { if (refocusAt && mountedAt.current >= refocusAt && Date.now() - refocusAt < 60_000 && button.current) { refocusAt = 0; button.current.focus(); } });
+  // QA930-FOCUS-REST review round 1 (Important): this one stays a frame later on purpose. The button is already drawn; the
+  // wait is for the dialog's focus trap to let go (focused at once, the trap pulls it back and the page is left with it).
   /** Cancel or Escape drops the kept Connect, even while the sign-in again is still on its way (break M1). */
   const closeAsk = () => { cancelled = true; refocusAt = Date.now(); takeWaiting(WAIT_ID); setAsk(null); requestAnimationFrame(() => button.current?.focus()); };
 
