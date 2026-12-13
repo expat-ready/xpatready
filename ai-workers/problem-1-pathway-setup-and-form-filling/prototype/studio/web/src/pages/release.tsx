@@ -45,6 +45,10 @@ export function ReleasePage() {
   const ok = x.rows.filter((r: any) => !r.held), held = x.rows.filter((r: any) => r.held);
   const all: ReleaseLibraryRow[] = x.library ?? [];
   const lib = all.filter((l) => l.will_release !== false), waiting = all.filter((l) => l.will_release === false);
+  // QA-186: the server's `changes` adds the library changes to the combinations' own (its release guard compares that
+  // total); the sentence names the library changes apart, so it counts only the combinations' draft changes here, and
+  // leaves the combinations out when none changed (break N2: never "0 draft changes across 0 combinations").
+  const inRows: number = x.rows.reduce((n: number, r: { changes: number }) => n + r.changes, 0);
   // QA-421: while a change the author can submit is not submitted, that Submit is the page's one next step; the hand-off
   // to the Approver waits, or the release would go out without it.
   const toSubmit = canSubmit ? x.rows.filter(needsSubmit) : [];
@@ -64,7 +68,7 @@ export function ReleasePage() {
               <Button asChild size="sm"><Link to={`/c/${toSubmit[0].combinationId}/review`}>Submit {toSubmit[0].label} for review →</Link></Button>
             </div>
           ) : null}
-          <p className="rounded-lg border border-border bg-surface-raised px-4 py-3 text-sm" aria-live="polite"><b>{x.changes} draft change{x.changes === 1 ? "" : "s"}</b> across <b>{x.rows.length} combination{x.rows.length === 1 ? "" : "s"}</b>{lib.length ? <> and <b>{lib.length} library change{lib.length === 1 ? "" : "s"}</b></> : null}{waiting.length ? <>; {waiting.length} more library change{waiting.length === 1 ? "" : "s"} still wait{waiting.length === 1 ? "s" : ""} for a second person</> : null}. The list below shows each one and whether it can be released.</p>
+          <p className="rounded-lg border border-border bg-surface-raised px-4 py-3 text-sm" aria-live="polite">{x.rows.length ? <><b>{inRows} draft change{inRows === 1 ? "" : "s"}</b> across <b>{x.rows.length} combination{x.rows.length === 1 ? "" : "s"}</b></> : null}{lib.length ? <>{x.rows.length ? " and " : ""}<b>{lib.length} library change{lib.length === 1 ? "" : "s"}</b></> : x.rows.length ? null : "No draft change in a combination"}{waiting.length ? <>; {waiting.length} more library change{waiting.length === 1 ? "" : "s"} still wait{waiting.length === 1 ? "s" : ""} for a second person</> : null}. The list below shows each one and whether it can be released.</p>
           {x.rows.length ? <Table head={["Combination", "Changes", "In this release"]}>
             {x.rows.map((r: any) => (
               <tr key={r.combinationId}>
