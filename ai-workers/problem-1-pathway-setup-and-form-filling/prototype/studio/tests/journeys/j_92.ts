@@ -31,6 +31,7 @@ import { join } from "node:path";
 import { chromium, type Page } from "playwright";
 import { client, recorder } from "../runtime/api.ts";
 import launchLib from "../../acceptance/lib/launch-options.cjs";
+import { openHub } from "../lib/settings-hub.ts";   // ADOPT-13: the firm entries sit in the settings hub
 const { default: AxeBuilder } = createRequire(import.meta.url)("@axe-core/playwright") as typeof import("@axe-core/playwright");
 
 const NAME = process.argv[2] ?? "j92", PORT = Number(process.argv[3] ?? 4783), DBNAME = `xr_studio_${NAME}`, BASE = `http://localhost:${PORT}`;
@@ -75,12 +76,13 @@ try {
   // ------------------------------------------------------------------------------------------ W1 Firm profile by screens
   const p = await tab();
   await p.goto(`${BASE}/account`); await p.locator('[data-staff-menu]').waitFor({ timeout: 60_000 });
-  const sections = await p.locator('[data-staff-menu] [data-account-section]').allInnerTexts();
+  await openHub(p);   // ADOPT-13: Firm profile is in the settings hub (Settings in the side menu)
+  const sections = await p.locator("[data-settings-hub] [data-settings-section]").allInnerTexts();
   const profileEntry = sections.find((s) => /firm profile/i.test(s));
   await shot(p, "w1-my-account-1440");
   if (!profileEntry) ok("R1.92 W1: My account offers \"Firm profile\" to the Owner, where the firm's IANA time zone is changed and saved. FAILS today: no Firm profile page on main (PF-5s S5, the next row)", false, { sections });
   else {
-    await p.locator('[data-staff-menu] [data-account-section]', { hasText: /firm profile/i }).first().click();
+    await p.locator("[data-settings-hub] [data-settings-section]", { hasText: /firm profile/i }).first().click();
     const field = p.getByLabel(/time zone/i).first();
     await field.waitFor({ timeout: 20_000 }).catch(() => undefined);
     if (!(await field.count())) ok("R1.92 W1: the Firm profile page offers the firm's time zone (AG-01 §3.1). FAILS: the page has no time-zone field (the PF-5s concept lists none: question for the tech lead on #3028)", false, { url: p.url() });
