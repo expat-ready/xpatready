@@ -104,8 +104,9 @@ try {
   ok("setup: the finished story is loaded", done);
 
   // Every copy the story filled, with the channel of its line: the person's own (a moved line, C11.6), else the release's,
-  // else PDF upload (release 1 names none). An Online line is entered from its answer sheet, so it has no copy here; its
-  // filing's other forms (Schedule 1, IMM 5645, IMM 5476 on release 2) are PDF uploads and are read like the rest.
+  // else PDF upload (release 1 names none). An Online line is entered from its answer sheet; since QA-1081 the story also
+  // makes its copy for checking (never filed) from today's facts, read like the rest; its filing's other forms
+  // (Schedule 1, IMM 5645, IMM 5476 on release 2) are PDF uploads.
   const rows = (sql(`select f.form_number || '|' || coalesce(i.channel::text, (select x->>'channel' from config_release c, jsonb_array_elements(c.snapshot->'forms') x where c.id=f.config_release_id and x->>'form_number'=f.form_number limit 1), 'PDF_UPLOAD') || '|' || f.path || '|' || f.config_release_id from form_instance f left join filing_item i on i.case_id=f.case_id and i.subject_id=f.subject_id and i.item_key=f.form_number and i.active where f.status='GENERATED' and f.path is not null order by f.created_at`) || "").split("\n").filter(Boolean)
     .map((l) => { const [form, channel, path, release] = l.split("|"); return { form, channel, path: join(ROOT, path), release }; });
   const reads = rows.length ? readCopies(rows.map((x) => x.path)) : [];
@@ -114,7 +115,7 @@ try {
   // The Paper copy the case files: the newest, made on the release the case is on (release 2; the first was on release 1).
   const filed = paper[paper.length - 1];
   const onRelease = copies.filter((c) => c.release === filed?.release && c !== filed);
-  ok("setup: the story filled copies, each read back: the Paper IMM 5257 and, on the same release, the PDF uploads filed with the Online filings", copies.length > 0 && reads.length === copies.length && !!filed && onRelease.length > 0 && onRelease.every((c) => c.channel === "PDF_UPLOAD"),
+  ok("setup: the story filled copies, each read back: the Paper IMM 5257 and, on the same release, the PDF uploads filed with the Online filings and the Online IMM 5257's copies for checking (QA-1081)", copies.length > 0 && reads.length === copies.length && !!filed && onRelease.length > 0 && onRelease.every((c) => c.channel === "PDF_UPLOAD" || (c.channel === "ONLINE" && c.form === "IMM 5257")),
     { copies: copies.length, paper: paper.length, onRelease: onRelease.map((c) => `${c.form} ${c.channel}`) });
   if (!filed) throw new Error("no Paper IMM 5257 copy: nothing to check (the story's Paper line is in samples/finished-story.json, paper_line)");
 
