@@ -1,15 +1,15 @@
 {
  "plan": {
-  "combinationId": "d3d55500-a221-435b-a7ab-080911ae145f",
+  "combinationId": "b69eb9d6-b192-4149-8e09-899f0fc02f6a",
   "combination": "Super visa",
   "program": "Super visa",
-  "attachmentId": "106c2f02-df30-4944-b700-aeed3b5b617d",
+  "attachmentId": "0881f71c-3ec9-4fa1-912a-c10e89d61af0",
   "source": "IMM 5257 (09-2023)",
   "expected_usd": null,
-  "worst_usd": 0.58,
+  "worst_usd": 0.57,
   "action": "draft",
   "read_first": false,
-  "fingerprint": "77d85bd38d737618e6fef6654125ebeabc6b05e9ccc9be46552af887e60c99eb",
+  "fingerprint": "314ee1bd8d0bd48405732b24fc5303a45b434ac9be9fac1396697722cf84e3bb",
   "a4": {
    "total": 242,
    "reused": 228,
@@ -27,7 +27,7 @@
       "Page3.Consent1"
      ],
      "fields": 14,
-     "worst_usd": 0.58,
+     "worst_usd": 0.57,
      "saved_answer": false,
      "repeats_failed_run": null
     }
