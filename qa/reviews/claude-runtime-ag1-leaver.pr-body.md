@@ -16,8 +16,8 @@ Built to the row word for word: one request, `work: { to: <staff id> } | "skip"`
 ## Done when (this row); stop after 3 tries on any one failing check
 Done when: `tests/check_ag1_leaver_handover.ts` and `tests/check_ag1_leaver_dialog_browser.ts` pass on a fresh isolated copy, each business rule with a pass and a fail.
 
-Mutation: platform/identity/work-handover.ts applyWork without the savepoint rollback -> L7 pass "a module failing → the person is deactivated" fails (exit 1)
-Mutation: web deactivate-dialog.tsx without the suggestion's pre-selection -> AG1D-1 fails (exit 1)
+Mutation: platform/identity/work-handover.ts applyWork without the savepoint rollback -> L7 fail "a refusal anywhere moves nothing" fails (18 PASS, 1 FAIL, exit 1)
+Mutation: web deactivate-dialog.tsx without the suggestion's pre-selection -> AG1D-1 and AG1D-2 fail (3/5, exit 1)
 
 ## Checks
 * `tests/check_ag1_leaver_handover.ts`: 19 PASS, 0 FAIL (exit 0). Fail-first with main's app code under the new test: 10 PASS, 9 FAIL (L5 "no slots" already held on main: FO-3a1d's slots read only active hosts).
@@ -25,7 +25,8 @@ Mutation: web deactivate-dialog.tsx without the suggestion's pre-selection -> AG
 * `tests/check_tk8_deactivate_handover_browser.ts` (PF-29f's dialog, new words): 9 PASS, 0 FAIL (exit 0).
 * `node product/tools/graph.mjs --check`: exit 0. `count-any.mjs --against origin/main`: 413 at base, 413 now (exit 0). Web `tsc --noEmit`: exit 0.
 * `module-cards.py pr`: refused on `api/src/MODULE.cases.md: 41 lines, over 40`, which is the same 41 lines on main (1ddfa8c570); this PR does not change that card (its row items are in `api/src/MODULE.cases.rows/AG1-LEAVER.md`).
-* Related suites: in progress.
+* Related suites on this branch (scratch databases, exit 0 each): TK5 hand-over 12/0, AG11-DEACT 13/0, CS-T1 queue 18/0, TK3 queues 32/0, FO-2 leads and prospects 119/0, FO-3 booking 133/0, FO-3sr routes 29/0 (PASS/FAIL).
+* `run-suites.sh --changed origin/main..HEAD` selected every suite (a shared file is touched), so the suites of the touched files were run by their usage lines above; the PR's check runs the rest.
 
 ## Questions
 None yet.
