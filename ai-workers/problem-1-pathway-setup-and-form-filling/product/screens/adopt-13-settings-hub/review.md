@@ -68,3 +68,38 @@ None beyond the open findings. Web form staying outside the hub is §9 Q3, not a
 **Verdict: Block.** Fix before Approve: findings 1, 2, 3 and 4. Then round 2, diff only.
 
 Reviewer: Changes ef9bf12faa3bd26d7b90adc3c52b9f0b4043cf72
+
+## Round 2 (diff only: `git diff ef9bf12faa..972cdb6a`, REVIEW §6)
+Reviewed: round 1 at `ef9bf12faa3bd26d7b90adc3c52b9f0b4043cf72`, now `972cdb6a543f949298abc62adde7f982f2f23bae`. The diff covers `e671e886af` (the PR body), `a868eb8c53` (the fixes) and `972cdb6a54` (the build discoveries). `e46fb397e4`, which came after it, only commits this review's own files and was not reviewed. Live checks were on :4443, which runs the working tree.
+
+**0 Important, 1 Nit, 0 Pre-existing (new in this round).**
+
+How the round 1 findings were answered:
+* **1 (Important): fixed.**
+  * `check_pf31_multitab_browser.ts:204` now Ctrl-clicks `[data-settings-menu] [data-settings-section="/platform/security"]`, which T1 never opened. That restores T7's original target and also proves the Ctrl-click on a hub item.
+  * The builder reports a fresh-copy run of 76/76.
+* **2 (Important): fixed.**
+  * DW4 now counts `[data-ws-tab]` and asserts 0.
+  * A new fail case Ctrl-clicks Licences on the hub's menu and waits for its `[data-ws-tab]`, so the count can see a second tab.
+* **3 (Important): fixed.** `settings-menu.tsx` names the hub's menu "Settings sections".
+  * Live at 1440 on Team, the visible landmarks are Work, Clients and cases, Settings, My account, Demo, Path and Settings sections. axe shows no `landmark-unique` at 375, 1024 or 1440.
+  * The narrow rows' "Settings sections" never shows at the same time: the rows hide from 768 px, the column shows only from 1280 px.
+  * The check now asserts unique names at 1440.
+* **4 (Important): fixed.** `hub-page.tsx:14` adds the intro "Your firm's settings in one place. You see the ones your role can open." It shows at every width, and the check asserts `[data-settings-intro]`.
+* **Nit 5: fixed.** The group labels are now `<p>`. Live, Team's first heading is its h1, and the check asserts it.
+* **Nit 6: recorded with a reason** in `challenge.md` "Build discoveries". The tech lead may overrule it.
+* **Nit 7: fixed.** `sectionMenuHas` now throws when no hub menu is drawn. The PF-6 DW7 owner line moved to it.
+* **Pre-existing 8:** unchanged, as expected (axe `region` is still moderate).
+
+Also in the diff and sound:
+* `normPath` (decode, lower case, strip a trailing slash) matches React Router's default case-insensitive matching. Live, `/platform/TEAM/` marks Team "page". Node cases were added for case, encoding and the slash.
+* `check_pf10s` opens `/account` before `hubHas`, so `p.url()` has a base for the address.
+
+New in this round:
+* **Nit. The PR body still says `## Checks RESULTS_PENDING`** (in `qa/reviews/claude-gallant-thompson-s1nli2.pr-body.md` at 972cdb6a). The builder's fresh-copy results (adopt13 45/45, adopt05 43/43, pf31 76/76, pf6 93/93, pf10s 21/21, aud4s 63/63, pf20s 52/52) and the 9 suites and 13 journeys still running belong there before merge. `pr-suites` reruns the changed suites in any case. PF-20s at 52/52 on a fresh copy confirms its round 1 stop came from the reused copy.
+
+Journey score: unchanged at 9/10. Accessibility and visual quality would now score 1 each. The round 1 report stands as written.
+
+**Verdict: Approve.** No Important finding is open.
+
+Reviewer: Approve 972cdb6a543f949298abc62adde7f982f2f23bae
