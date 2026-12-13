@@ -1,0 +1,25 @@
+# CS-98b part 1: review of the CI fix (diff only, P-277)
+
+PR #6749, branch `claude/runtime-cs98b`. Diff reviewed: `8de020db0e..276eb0abaa` (three files). Earlier approved head: 8de020db0e.
+
+**Summary: 0 Important, 1 Nit, 0 Pre-existing.**
+
+## What I checked
+- **CS-W3 (firm-scope walls) PROVEN entries** for `case-delivery/corporate/setup`, `summary` and `step`, checked against the code:
+  - None of the three files matches NO_ENTRY (`tests/check_csw3_firm_scope.ts:1281`). They have no start-up hook, timer, job or `void this.x(` entry. `step.ts` is imported only by `setup.ts`. `setup.ts` is imported only by `features/case-corporate.ts` (the routes).
+  - `setup.ts`: client reads name `firmId: ctx.firmId` (`:80`, `:105`, `:125`, `:157`, `:179`, `:195`, `:199`, `:259`). Case reads use `caseScopeWhere(scope)` plus `firmId: ctx.firmId` (`:90`, `:231`, `:246`). The gate calls `clearanceOfParty(q, ctx.firmId, …)` (`:170`). The opening runs inside `runtime.createCase(…, \`staff:${ctx.staffId}\`)` (`:202-223`).
+  - `summary.ts` `factsOf` and `step.ts` `recomputeStep` key by `caseId` only. They are called only after `locked()` or the `file()`/`summary()` firm check. The corp_* tables carry `firm_id` (default `app.firm_id`), composite `(caseId, firmId)` keys to the case, and FORCE row-level security (`migration.sql:46-48` for corp_warning_pass). Both reasons are true.
+- **Census counts:** the check requires `extra = []`, `stale = []`, 74 files listed, and `ALLOW + PROVEN + SETS_FIRM` with no duplicates (0 + 62 + 12 = 74). The listed set therefore equals the known set, which grew only by these three files. No check was weakened.
+- **Export:** `firm-sections.ts:49-50` adds `["lmia-warning-passes", …, "CorpWarningPass"]` to the `cases` group. `CorpWarningPass` has its own `firm_id` (`case-corporate.prisma`), so it is correctly read by `tableSection`'s `where: { firmId }` and correctly left off VIA_CASE.
+- **QA-621 (persona door) sweep:** the expected createCase callers add `api/src/case-delivery/corporate/setup.ts` (sorted list, still an exact match). The new line asserts the staff actor word, exactly two `await this.gate(` calls (`setup.ts:200`, `:204`) and `clearanceOfParty`. This is a stricter check, not a looser one.
+
+## Re-run (fresh copies, ports +14000, not :4400)
+check_csw3_firm_scope 165/165 · check_pf11x_case_firm_export 18/0 · check_pf11x_p2_export_schema 16/0 · check_qa621_persona_door_production 21/0. These match the builder's results. I did not re-run check_csw4_walls.
+
+## Findings
+1. **Nit** (documentation accuracy, symptom), `tests/check_csw3_firm_scope.ts:1270`. The setup reason says "every query names ctx.firmId or caseScopeWhere's firm". The case-keyed writes do not: `corpJob.update({ where: { caseId } })` at `setup.ts:270,285,299,333,346`, `corpPosition.create/delete` at `:284,298`, `corpWarningPass.create` at `:318`, and the `for update` at `:92`. They are safe because they run after `locked()`'s firm check, under FORCE row-level security and the composite firm keys. Fix: reword to "every client and case lookup names ctx.firmId (cases also caseScopeWhere); rows keyed by caseId are read and written only after that check, under the corp_* tables' row-level security". This can go in a later PR and does not block.
+
+## Journey test
+Not run. This diff changes test lists and one export row only, with no screen or route behaviour. The journey score for CS-98b stands from the earlier round.
+
+**Verdict: Approve** 276eb0abaa92e15b11f2e7e4b554313415ac83f8

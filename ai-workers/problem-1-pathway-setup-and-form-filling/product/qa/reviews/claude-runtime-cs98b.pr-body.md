@@ -99,6 +99,18 @@ Report: `qa/reviews/cs98b-review-fresh.md`.
 * The NAICS-sector caps that cannot match (no employer sector on the job): this belongs with Question 3.
 * The fresh reviewer's re-check of 05fa9f8919 (diff only, 47/47): **Approve**, with no Important open. New Nit N4: a city-area code is accepted as a province, because the province is checked against the widened list. It will be fixed in the next code push, so the province is checked against the REGION codes only. It is not pushed alone, so that the approved head stands.
 
+## CI fix (276eb0abaa; diff-only review: Approve)
+The four `parts` failures on 8de020db0e came from census and list checks that did not yet know the new files or table. They are fixed in 276eb0abaa:
+* The three `case-delivery/corporate/*` files are on CS-W3's PROVEN list (census 74 files, 62 PROVEN).
+* `CorpWarningPass` is in the firm export.
+* QA-621's `createCase` sweep names the LMIA opening, and asserts its staff word and its two gate calls.
+
+Results: check_csw3_firm_scope 165/165, check_csw4_walls 65/0, check_pf11x_p2_export_schema 16/0, check_pf11x_case_firm_export 18/0, check_qa621_persona_door_production 21/0.
+
+The review is in `qa/reviews/cs98b-review-ci.md`: Approve, no Important. Its Nit, the wording of setup's PROVEN reason, goes into part 2's first code push.
+
+`fast` waits on #6786, which adds the Mergify `case-side` line.
+
 ## Questions
 1. Question for the tech lead: size. Part 1 is about 1,300 changed lines (code ~900, tests ~400), above P-610's 800. Recommendation: keep it as one PR. Splitting into 1a/1b (open/positions/warnings, then step/summary/override) costs one more review round on the longest GJ7 chain, and DW16 walks every write route, so it reads best whole.
 2. Question for the tech lead: AG-17-3's missing-business-number CRITICAL needs the front office's company read to carry a business number, which `fo_company` does not have. Recommendation: a small FO row adds the field to the company read; CS-98b part 2 then raises the CRITICAL at the first LMIA file. Until then nothing is shown, rather than a warning on every file.
