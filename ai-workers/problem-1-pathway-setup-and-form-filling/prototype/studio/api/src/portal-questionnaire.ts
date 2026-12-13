@@ -31,7 +31,8 @@ export class PortalQuestionnaire {
     const own = await this.id.case(c, caseId);
     if (!own.portalOn || !own.open) return notInFirm("case");
     // Review N2: only the case's client login is read here; the runtime reads the whole case once, on the call.
-    const row = await this.db.case.findFirst({ where: { id: own.caseId }, select: { clientActorId: true } });
+    // CS-W3 PROVEN: in a request behind @PortalClient (the client's firm set on it), and named by that firm too.
+    const row = await this.db.case.findFirst({ where: { id: own.caseId, firmId: c.firmId }, select: { clientActorId: true } });
     if (!row) return notInFirm("case");
     // Every case's client login is a simulated client (createCase refuses any other); one that is not stays the one 404.
     let actor: Actor;
