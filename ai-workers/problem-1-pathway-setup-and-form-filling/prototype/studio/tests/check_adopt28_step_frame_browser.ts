@@ -6,6 +6,8 @@
 //       live line says "Step 2 of 3: What moves"; the list marks step 2, not step 1
 //   S3  Enter again with focus on the heading moves nowhere (focus left the button that changes under the finger)
 //   S4  Back by keyboard: step 1 again, heard as "Step 1 of 3: Choose what to keep"; Escape closes and nothing is merged
+//   S6  the import page draws its steps through the same frame: New import marks "1. File" current; after an upload the
+//       batch page marks "2. Columns" current and "1. File" no longer (review r1 Nit)
 //   S5  at 375, 1024 and 1440 px: the step list fits the dialog with no sideways page scroll; axe on the dialog finds no
 //       serious or critical issue on each step
 // Sample rows only; US$0, no model call. Usage, from prototype/:
@@ -113,6 +115,23 @@ try {
     ok(`ADOPT-28 S5 pass (${width} px): the step list fits the dialog, no sideways page scroll`, fits);
     ok(`ADOPT-28 S5 fail (${width} px): axe on the dialog, steps 1 to 3: no serious or critical issue`, serious.length === 0, serious);
     await w.keyboard.press("Escape"); await c.close();
+  }
+
+  // S6 the import page's step list
+  {
+    const c = await browser.newContext({ viewport: { width: 1440, height: 900 }, colorScheme: "light", reducedMotion: "reduce" }), w = await c.newPage();
+    await c.addInitScript((x) => sessionStorage.setItem("xr-staff-session", JSON.stringify({ token: x, expiresAt: Date.now() + 3_600_000 })), tR);
+    w.on("pageerror", (e) => errors.push(String(e)));
+    const cur = () => w.locator("ol[aria-label=Steps] li[aria-current=step]");
+    await w.goto(`${BASE}/platform/import/new`);
+    await w.locator("[data-source]").waitFor({ timeout: 30_000 });
+    ok("ADOPT-28 S6 pass: New import marks one step current, \"1. File\"", (await cur().count()) === 1 && (await cur().innerText()).trim() === "1. File");
+    await w.locator("[data-source]").fill(`Step frame ${run}`);
+    await w.locator("[data-file]").setInputFiles({ name: "sf.csv", mimeType: "text/csv", buffer: Buffer.from(`Email,First name\r\nsf.${run}@client.test,Sef\r\n`) });
+    await w.locator("[data-upload]").click();
+    await w.locator('[data-step="columns"]').waitFor({ timeout: 30_000 });
+    ok("ADOPT-28 S6 fail: after the upload \"2. Columns\" is current and \"1. File\" no longer", (await cur().count()) === 1 && (await cur().innerText()).trim() === "2. Columns", await cur().allInnerTexts());
+    await c.close();
   }
   ok("ADOPT-28: no page error", errors.length === 0, errors);
 } finally { await browser.close(); }

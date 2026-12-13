@@ -21,7 +21,7 @@ export function StepList({ steps, at, look = "plain", className }: { steps: read
   return (
     <ol aria-label="Steps" className={cn(look === "pills" ? "flex flex-wrap gap-2 text-sm" : "flex flex-wrap gap-3", className)}>
       {steps.map((s, i) => (
-        <li key={s} aria-current={i === at ? "step" : undefined}
+        <li key={`${i}-${s}`} aria-current={i === at ? "step" : undefined}
           className={look === "pills"
             ? cn("rounded-full border px-3 py-1", i === at ? "border-primary bg-primary/10 font-medium text-text-link" : i < at ? "border-border text-text" : "border-border text-text-muted")
             : i === at ? "font-semibold text-text" : undefined}>
@@ -39,8 +39,10 @@ export const stepWords = (steps: readonly string[], at: number) => `Step ${at + 
  *  a step (the focus leaves the button that changes under the finger), and the polite live line that announces it. */
 export function StepHeading({ steps, at, moved, className }: { steps: readonly string[]; at: number; /** a move has happened since the flow opened */ moved: boolean; className?: string }) {
   const ref = React.useRef<HTMLHeadingElement | null>(null);
-  // `moved` turns true with the first move (together with `at`), and back to false only when the flow starts again.
-  React.useEffect(() => { if (moved) ref.current?.focus(); }, [at, moved]);
+  // Focus moves only when the step itself changes after a move (break r1 m1): never when the heading is first drawn, so a
+  // flow that mounts it after a move keeps focus on its first field.
+  const shown = React.useRef(at);
+  React.useEffect(() => { if (shown.current === at) return; shown.current = at; if (moved) ref.current?.focus(); }, [at, moved]);
   return <>
     <h3 ref={ref} tabIndex={-1} data-step-heading className={cn("font-medium outline-none", className)}>{stepWords(steps, at)}</h3>
     <p className="sr-only" aria-live="polite">{moved ? stepWords(steps, at) : ""}</p>
