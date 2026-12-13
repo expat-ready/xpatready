@@ -24,10 +24,11 @@ Done when (the brief's words): "a browser check counts parts and boxes below the
 
 | Done-when line | Test | Result |
 |---|---|---|
-| topics ≤ 70 and every page ≤ 5 boxes, first page ≤ 5, no page count, axe clean at 375/1024/1440 | `tsx tests/check_qa1127_topics_browser.ts 4440` | pending (rerun on the rebuilt copy) |
-| engine: boxes, one topic per page, cap over glue, stable cut, same facts and answers | `tsx tests/runtime/check_pl17_grouping.ts` | 37/37, exit 0 |
+| topics ≤ 70 and every page ≤ 5 boxes, first page ≤ 5, no page count, axe clean at 375/1024/1440 | `tsx tests/check_qa1127_topics_browser.ts 4441` (fresh isolated copy) | 30/30, exit 0: 65 topics, 170 pages, first page 5 boxes, largest non-list page 5 |
+| engine: boxes, one topic per page, cap over glue, stable cut, same facts and answers, cut order in a topic, topic named for what it asks | `tsx tests/runtime/check_pl17_grouping.ts` | 39/39, exit 0 |
 | adult's progress counts topics | `tsx tests/check_c616_privacy.ts` | 49/49, exit 0 |
-| every questionnaire check passes | `run-suites.sh --changed origin/main..HEAD` | pending |
+| every questionnaire check passes | `--changed` selects ALL (shared contract), so each touched suite by its usage line, fresh isolated copy each | `check_case_engine` 86/86 · `check_qa439_deciders_first.ts` 21/21 · `check_qa439_asked_beside` 8/8 · `check_c616_privacy` 49/49 · `check_pl17_grouping_browser` 21/21 · `check_qa445_every_part_browser` 24/24 · `check_qa441_next_not_done_browser` 13/13 · `check_c44_question_types_browser` exit 0 · `check_c616_privacy_browser` 50/50 · `check_bk4c_browser` exit 0 · `qa/check_qa445_save_and_continue` exit 0 · `qa/check_qa439_deciders_first.cjs` 18/18 · `acceptance/C6.16` 15/15 · typecheck.mjs: no new errors · graph.mjs --check exit 0 · count-any 413 = base |
+| (pre-existing, not this PR) | same suites on the base (#6758's head f01186dfb4), fresh copies | `runtime/check_runtime_r1c` 2 FAIL ("part 1 is about the application", "labels") and `qa/check_qa_r1c_walk` exit 2 ("Your questionnaire" heading): the same on base and branch; `check_qa441` failed on base (funds not on part 1), fixed here; acceptance setup S2w and S7a fail on both (release signer warning, `PUT /api/library/fees`) |
 | reviewer approves | screen-reviewer + screen-breaker | pending |
 
 Mutation: make `boxesOf` return 1 for an address → "1 fail (QA-1127)" and "1 (QA-1127 BR-2)" fail; let a split section's last piece share a page → "1 fail (QA-1127 BR-3)" fails (both run, both red). Fail-before for the browser check: on the copy built before Lead 7's condition, "never a page count" failed on every page (3 FAIL).
