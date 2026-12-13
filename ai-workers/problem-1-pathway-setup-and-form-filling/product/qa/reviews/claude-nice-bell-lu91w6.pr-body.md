@@ -35,6 +35,13 @@ Explainer: none (concept records only)
 **Cost:** US$0. Live AI off.
 Docs read: none (no new library API)
 
+**Fresh challenge** (`screens/SE-4/challenge.md`, a fresh agent that did not draft the concept): verdict "Build after these changes", with 0 Blockers, 2 Majors and 6 Minors. Both Majors are fixed in 1e58ef7657:
+* **M1:** the "email signs in nowhere else" guard (`platform_staff_email_taken`) is true for the seeded row itself, so it would refuse every person. The attach now checks that the Cognito `sub` is bound to no staff row.
+* **M2:** one task for the whole firm cannot tell the job whom it attached, and the job's merge handles only one person. Now there is `--actor` with one task per person, the leaver's exit codes, and a nested `estate.<actor>` merge with a per-person rerun check.
+* m1 to m6 are taken into the concept: firm status refused, terms said plainly, extra guards, the CloudWatch-only seat line, reruns ending the founder's session, and more SE-4a cases.
+
+The challenge's question for the founder (Sample staging passwords in the secret the staging deploy role reads; recommended: yes, the smoke user is already there) is left for the Lead.
+
 **Questions for the tech lead** (concept §6, recommendation first)
 1. **Platform Owner on staging (d).** Recommend a new row, PF-4s-STG (runtime + deploy; Lead reads; breaker). It would wire our own staff's Cognito settings, prove the two-step and add an in-task first Platform Owner. The Platform Owner then leaves SE-4's Done when.
 2. **Seats on `sample-firm` on staging.** Likely 5 of 5 already: the smoke user, R15-C4's leaver, and the 3 seeded rows if they are there. SE-2's person would be a sixth. Recommend: read the number from SE-4a's dry run, then put design-page Question 2 to the founder again.
