@@ -15,7 +15,10 @@
 # run-suites.sh --shard balances the shards by these times (longest first); a suite missing here counts as 30 s; a
 # quarantined suite weighs 0 only where it is skipped (PR and queue checks), its time in the nightly full set.
 # Refresh the same way when many suites are new (earlier files: 15 Nov, 8 batches with 8 parts; 14 Nov, 7ca355ba7).
+# check_all_screens_sweep_browser.ts (ALL-SCREENS-SWEEP, #6889, Lead 7 on its Q2): 700 s, measured off GitHub (342-461 s alone,
+# 686 s beside other suites); not yet a batch row. Its weight puts it on a part dealt early, not on a 30-s guess. Refresh it from a batch.
 check_b78_section_names.ts	1230
+check_all_screens_sweep_browser.ts	700
 check_bk5_start_browser.cjs	617
 check_c102_paper_readback.ts	369
 check_bk4c_browser.cjs	288
