@@ -34,10 +34,10 @@ const ok = (name: string, c: boolean, detail?: unknown) => { if (c) pass++; else
   const named = (p: string) => rows.find((r) => r.dataPath === p)!;
   ok("QA-203 pass: a new choice with no printed caption reads \"Unnamed choice on page 1\"", named("F[0].Page1[0].RadioButtonList[0]").name === "Unnamed choice on page 1", rows);
   ok("QA-203 pass: a box that lost its caption keeps the old edition's words, and says the new edition prints none", named("F[0].Page1[0].SectionA[0].office[0]").name === "Name of office where the application was submitted (no printed name in this edition)", rows);
-  ok("QA-203 pass: a removed box with no caption is named in words too", named("F[0].Page3[0].Gone[0]").name === "Unnamed box on page 3", rows);
+  ok("QA-203 pass: a removed box with no caption is named in words too", named("F[0].Page3[0].Gone[0]").name === "Unnamed form field on page 3", rows);
   ok("QA-203 fail: no row is named by its form-field path", rows.every((r) => !!r.name && !PATH.test(r.name)), rows.map((r) => r.name));
   ok("QA-203 control: a printed caption is used as it is", named("F[0].Page2[0].name[0]").name === "Family name" && boxName("x.CheckBox1[0]", "  Yes ") === "Yes" && boxName("x.CheckBox1[0]") === "Unnamed check box");
-  ok("QA-203 review n3: a box whose name merely contains \"sign\" (Assignment, Designation) is not called a signature box", boxName("x.Page1[0].Assignment[0]") === "Unnamed box on page 1" && boxName("x.Page1[0].Designation[0]") === "Unnamed box on page 1" && boxName("x.Page2[0].Signature[0]") === "Unnamed signature box on page 2");
+  ok("QA-203 review n3: a box whose name merely contains \"sign\" (Assignment, Designation) is not called a signature box", boxName("x.Page1[0].Assignment[0]") === "Unnamed form field on page 1" && boxName("x.Page1[0].Designation[0]") === "Unnamed form field on page 1" && boxName("x.Page2[0].Signature[0]") === "Unnamed signature field on page 2");
   // Review round 1, I-2: the name is for people only; the stored caption stays the form's own words or the path, so the
   // QA-231 wording ("with no caption of its own") still reads it, through compareBoxes → componentsView.
   ok("QA-203 review I-2: the caption kept for storing is the printed words or the path, never a made-up name", named("F[0].Page1[0].RadioButtonList[0]").caption === "F[0].Page1[0].RadioButtonList[0]" && named("F[0].Page1[0].SectionA[0].office[0]").caption === "F[0].Page1[0].SectionA[0].office[0]" && named("F[0].Page2[0].name[0]").caption === "Family name", rows.map((r) => r.caption));
@@ -128,7 +128,7 @@ const ok = (name: string, c: boolean, detail?: unknown) => { if (c) pass++; else
   const kind = "The type of temporary residence application the case is for (visitor, worker, student or other)";
   const lines = byHandLines([...["Visitor", "Student", "Worker", "Other"].map((caption) => ({ label: kind, why, caption })), { label: "Date signed", why: null, caption: "Date" }]);
   ok("QA-335 fail: four boxes of one question give one line, not four", lines.filter((l) => l.label.startsWith(kind)).length === 1, lines);
-  ok("QA-335 pass: the line names the group's boxes by their printed captions", lines[0]?.label === `${kind}: its boxes Visitor, Student, Worker, Other` && lines[0]?.why === why, lines[0]);
+  ok("QA-335 pass: the line names the group's boxes by their printed captions", lines[0]?.label === `${kind}: its form fields Visitor, Student, Worker, Other` && lines[0]?.why === why, lines[0]);
   ok("QA-335 control: a one-box question keeps its label as it was", lines[1]?.label === "Date signed" && lines.length === 2, lines);
   ok("QA-335 control: the same question for two reasons stays two lines (each reason is said)", byHandLines([{ label: "A", why: "x", caption: "1" }, { label: "A", why: "y", caption: "2" }]).length === 2);
 

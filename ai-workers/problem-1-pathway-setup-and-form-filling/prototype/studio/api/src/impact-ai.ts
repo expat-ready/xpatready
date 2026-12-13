@@ -32,13 +32,13 @@ const norm = (s: string | undefined) => (s ?? "").replace(/\s+/g, " ").trim().to
 const sha = (b: Buffer | string) => createHash("sha256").update(b).digest("hex");
 
 /** QA-203 (PRODUCT §4, no codes): a box with no printed caption is named in words, never by its form-field path: the
- *  old edition's caption when it had one (said so), else the kind of box and its page ("Unnamed choice on page 1"). */
-const KIND_WORDS: [RegExp, string][] = [[/radio|choice|option/i, "choice"], [/check ?box/i, "check box"], [/date/i, "date"], [/^sign|signature/i, "signature box"]];
+ *  old edition's caption when it had one (said so), else the kind of form field and its page ("Unnamed choice on page 1", "Unnamed form field on page 3"). */
+const KIND_WORDS: [RegExp, string][] = [[/radio|choice|option/i, "choice"], [/check ?box/i, "check box"], [/date/i, "date"], [/^sign|signature/i, "signature field"]];
 export function boxName(path: string, caption?: string, older?: string): string {
   const own = (caption ?? "").trim(); if (own) return own;
   const was = (older ?? "").trim(); if (was) return `${was} (no printed name in this edition)`;
   const last = path.split(".").pop() ?? "", page = /Page(\d+)/i.exec(path)?.[1];
-  const kind = KIND_WORDS.find(([re]) => re.test(last))?.[1] ?? "box";
+  const kind = KIND_WORDS.find(([re]) => re.test(last))?.[1] ?? "form field";
   return `Unnamed ${kind}${page ? ` on page ${page}` : ""}`;
 }
 

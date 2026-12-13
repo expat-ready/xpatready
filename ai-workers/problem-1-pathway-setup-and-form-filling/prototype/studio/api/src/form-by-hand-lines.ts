@@ -7,7 +7,7 @@
 export type ByHandBox = { label: string; why: string | null; caption?: string | null };
 
 /** One entry per question (label) and reason, in first-seen order; when a question has more than one box, the boxes'
- *  own captions follow its label ("…: its boxes Visitor, Student, Worker, Other"). */
+ *  own captions follow its label ("…: its form fields Visitor, Student, Worker, Other"). */
 export function byHandLines(boxes: ByHandBox[]): { label: string; why: string | null }[] {
   const groups = new Map<string, { label: string; why: string | null; captions: string[]; n: number }>();
   for (const b of boxes) {
@@ -18,5 +18,5 @@ export function byHandLines(boxes: ByHandBox[]): { label: string; why: string | 
     if (c && c !== b.label && !g.captions.includes(c)) g.captions.push(c);
     groups.set(k, g);
   }
-  return [...groups.values()].map((g) => ({ label: g.n > 1 && g.captions.length > 1 ? `${g.label}: its boxes ${g.captions.join(", ")}` : g.label, why: g.why }));
+  return [...groups.values()].map((g) => ({ label: g.n > 1 && g.captions.length > 1 ? `${g.label}: its form fields ${g.captions.join(", ")}` : g.label, why: g.why }));
 }
