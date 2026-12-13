@@ -1,0 +1,52 @@
+Title: runtime: SE-4a — staging-member.ts --attach-in-task: a staff-pool sign-in bound to a seeded Sample staff member (R1.80, R1.5)
+
+**What and why.** This is backlog row SE-4, part a. The concept is `product/screens/SE-4/concept.md` (PR #6901), approved by the Lead at 9f8ebb2a48 with three conditions. Staging's Sample staff were made by the seed, and none of them can sign in. Staff sign-in finds a person only by `identitySubject` (`identity/service.ts:142`). An invitation cannot reach a seeded row, because `accept` refuses an email that is already on the firm's staff (`session/service.ts:147`).
+
+This PR adds a new mode to the tool `tools/staging-member.ts`:
+```
+--attach-in-task --firm <Sample firm key> --actor <actor id> --expect-pool <pool id> [--dry-run]
+```
+It runs one task per person, and it binds the staff pool's user to the seeded row:
+1. It calls the app's own `admin.createUser`. That is AdminCreateUser with the message suppressed, and it is idempotent.
+2. Under the firm's lock it checks the row again. It refuses a provider subject that is already bound to any staff row.
+3. It sets `identitySubject` and writes exactly one audit line, `platform.staff.sign_in_bound`, as `system:staging-estate`.
+
+It adds no person, role, grant, invitation or seat, and it writes no `STAFF_JOINED` event, since nobody joins.
+
+Exit codes are the leaver's: 0 bound (dry run: would bind), 2 refused, 3 no such firm or person here, 4 already bound. The output prints the actor id, its roles and the firm's seats. It prints no email.
+
+The next parts use it. SE-4b is the job's `estate` kind. SE-4c is the workflow, which the founder merges. SE-4d is the run on staging.
+
+**Plan.** Done in this order: read the concept, write the mode next to R15-C4's `memberInTask` (it reuses `inTaskSettingsRefusal` and the firm-status list), write the test, run it, run a mutation, then the reviewer and the breaker.
+
+Duplicate check: searched BACKLOG.md and history/BACKLOG-done-*.md (SE-4, attach, identitySubject, staging sign-in), the open PRs, main's tools/ and api/src/platform/identity/, and qa/BUGS.md. Found only SE-4's concept (#6901). Nothing else binds a sign-in to an existing staff row: none.
+Waits on: #6901 (the concept; approved, records only).
+
+**Done when**
+* `tests/check_se4a_attach_in_task.ts` runs on a scratch database migrated with every migration and seeded, over the recorded fake Cognito:
+  * The dry run lists each `sample-firm` user with its roles and seats, and writes nothing: no rows, bindings, audit lines or provider users (pass).
+  * A real run binds each user once, with exactly one audit line each. A rerun answers exit 4 and writes nothing (pass).
+  * Each of these is refused with exit 2 and nothing bound (fail cases): a row whose email was changed, a DEACTIVATED row, an actor not in the file, another firm's user, a firm outside the file, a firm under SECURITY_LOCK or DELETED, and a provider sign-in already bound to another staff member.
+  * Each of these answers exit 3: a firm or a person that is not on this server.
+  * Under production or local settings, with PLATFORM_IDENTITY not cognito, or with another staff pool, it refuses before any write (fail).
+  * Roles are unchanged (BR-3).
+  * The tool's own process prints no email (BR-5).
+* Result: 22/22 pass.
+
+Stop after 3 tries on the same test, then ask the tech lead.
+
+Mutation: remove the email check in `attachInTask` (both places) → "SE-4a BR-2 fail (the mutation's case): a row whose email a person changed" fails (16/22 passed with the mutation; 22/22 restored).
+Explainer: none (a staging tool; nothing a person sees in the app)
+
+**Checks.** `run-suites.sh --changed origin/main..HEAD` exit 0. It included `check_se4a_attach_in_task.ts` 22/22, `check_staging_leaver_member.ts` 18/18 and `check_staging_wall_user_job.ts` 45/45. `graph.mjs --check` exit 0. `count-any --against origin/main`: 413, the same as the base. `module-cards.py`: these files are in no module. The card failures it reports (MODULE.cases.md 41 lines, two row pages) are already on main.
+**On the demo:** nothing. This is a staging tool, and it refuses on a local copy.
+**Cost:** US$0. Live AI off.
+**Breaker:** yes (sign-in). Its report is `qa/reviews/claude-runtime-se4a-attach.break-report.md`.
+Docs read: none (no new library API: the app's own IdentityAdminPort, Prisma and audit calls, as `memberInTask` uses them)
+
+**Questions for the tech lead**
+1. The audit action is the new word `platform.staff.sign_in_bound`. There is no catalogue to register it in. Keep it?
+
+🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+https://claude.ai/code/session_0193mKox9xLowtcvVSQHmVKp
