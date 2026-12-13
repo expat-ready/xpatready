@@ -146,3 +146,27 @@ Scope: `studio/tests/check_pf6_staff_browser.ts:71-73`, `studio/tests/journeys/j
 Nit 1 (stale comment, wording): `studio/tests/journeys/j_75.ts:13`, the header still says "… 3 open tasks moved to <Case Manager>", while W8 now checks "open items". Fix: change it to "3 open items moved to <Case Manager>" in a later touch. This does not block.
 
 Verdict: Approve b24e719462a30f90cd902908e3903b66743a2d45
+
+## Diff-only re-review 7dfd65f (diff 82b606a..7dfd65f, REVIEW.md round after Approve, P-293)
+0 Important, 1 Nit, 0 Pre-existing.
+
+Scope: `studio/api/src/platform/identity/work-handover.ts:21,32-33,179-185`, `studio/tests/journeys/j_75.ts:12-13`, and the PR body file. Why it changed: pr-suites part 13 failed on 82b606a. `check_pf28_inputs.ts` (PF-28, every door checks its input) found two problems. (a) The later hand-over body reached no zod parse. (b) Its "missing" probe answered 404, because the service looked the person up before it checked the body. This is a root-cause fix, not a symptom fix: the route now parses the body at the door. No allow-list entry or count was changed.
+- **The order is right: id, then body, then service.** `idParam(id, "staff member")` gives the same 404 words as the service's `notInFirm("staff member")`. Next, `parseInput(HandOverBody, b ?? {})` runs before any read. Then the service runs. `@PermissionKeys("agent/staff:manage")` is unchanged.
+- **The service is unchanged.** The diff does not touch it. It still checks the firm lock, that the person is in the firm, that they are DEACTIVATED (409), and who may receive the work (in the firm, active, holding the keys) through `prepareWork`/`applyWork`. Its own extra-field check (`:154-157`) can no longer be reached from this route, but it is kept and is harmless.
+- **I probed the schema (zod 4, the repo's copy).**
+  - `{}`, `{work:5}`, `{work:"x"}` and `{work:{to:5}}` each give one issue on `work`, in the words "Choose a colleague, or leave their work unassigned.". That is break F8 (plain words, never zod's default), so F8 is kept.
+  - `{work:"skip",reason:"x"}` gives `unrecognized_keys`, and `fieldsOf` turns it into `fields.reason = "This field is not allowed here."`. So the strict body still names the extra field (break R2-3).
+  - Arrays, strings and `null` give a 422 on `body`.
+  - `{work:"skip"}` and `{work:{to:<uuid>}}` pass.
+- **What the route now answers differently.**
+  - **Extra field.** It was title "Nothing changed", detail "This request takes only work.", and the words "Not a field of this request.". It is now PF-28's shared "Check the details" with "This field is not allowed here.". It is still 422 and still on that field.
+  - **Missing `work` on an active person.** It was 409 and is now 422, because the body is checked before any read, as PF-28 asks.
+  - **L7.** It asserts only `status === 422 && fields.reason`, so it still holds. I ran it on 7dfd65f: `tests/check_ag1_leaver_handover.ts` gave 95 PASS, 0 FAIL.
+  - **The dialog.** `deactivate-dialog.tsx:74-82` sends only `{ work: "skip" }` or `{ work: { to } }`, where `to` is a listed receiver's id. Its `f.field("work")` path therefore sees the same `work` refusals as before. `person-panel.tsx:118` passes the body through unchanged. Nothing it depends on changed.
+- **`HandOverBody` matches `WorkChoice` in what it accepts:** "skip", or a strict `{ to: <uuid> }`. The service re-parses with `WorkChoice`, which lowercases the id. The one difference is Nit 1 below.
+- **J-75's header matches the dialog.** It now reads "Hand all open work to" (`deactivate-dialog.tsx:119`), "Hand over and deactivate" (`:97`) and "3 open items moved to" (W8's check at `:152-153`). This closes Nit 1 of the b24e719 review.
+- **The PR body is accurate.** The "Fifth CI fix" section matches the diff: the failure lines, `idParam` then `parseInput` before any read, and the service's checks unchanged. It does not mention that the extra-field answer's title and words changed to PF-28's shared ones. That is harmless, because the field and the status are the same. PF-28 52/52 and the dialog check 6/6 were not run here, as instructed.
+
+Nit 1 (inconsistent schema, plain words): `studio/api/src/platform/identity/work-handover.ts:33`. `HandOverBody`'s inner `z.string().regex(UUID)` has no message, while `WorkChoice` (`:31`) has "Choose a member of your firm". So `{work:{to:"nope"}}` answers on `fields["work.to"]` with the generic "This is not in the expected format." instead of a plain `work` refusal. That is not zod's default, and the dialog can never send it. Fix: build the body as `z.strictObject({ work: WorkChoice }, …)` with the F8 words on the union, or give the regex the same message. This does not block.
+
+Verdict: Approve 7dfd65f8174ee3fad437e54dd340925bd4f72de8
