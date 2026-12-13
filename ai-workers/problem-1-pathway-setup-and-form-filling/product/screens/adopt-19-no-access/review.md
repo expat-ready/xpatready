@@ -9,7 +9,7 @@ Reviewer: a fresh context that did not build this row. Diff against origin/main 
 **1 Important (I1, fixed in c65935f4f6), 3 Nit, 2 Pre-existing.** Not a risky PR under REVIEW.md §5 (no server permission, schema or CI change:
 the pages' key checks and the API's 403s are as on main). Journey score **9 / 10** (`journey-test-reviewer-2026-12-13.md`).
 
-**Verdict: Approve (Ship).** No open Important.
+**Round 1 verdict: Approve c65935f4f6.** **Round 2 (below) verdict: Block e32c8b0a6:** I2 is open.
 
 ## Findings
 
@@ -92,4 +92,24 @@ A real screen reader; an intended user's unaided walk (D17, D20 stay with the fo
 booking dialog (needs a failed types load: code read only); concept.md/design for this row (none exists; the row and the
 PR plan were the spec).
 
-Reviewer: Approve c65935f4f6d8f44ba16cf84ca85204caba645fba
+## Round 2: diff `c65935f4f6..e32c8b0a6f04a10f73db1b6413a3dcc4a1dd398e` only
+**1 Important, 0 Nit, 0 Pre-existing** (new in this diff). The round-1 items are checked, not repeated:
+* **I1's rest: fixed (root cause).** At `feature-off.tsx:16-19`, an unnamed FeatureOff shows only "This page is not available
+  for your firm." The F lines in the check show this: 3 pass lines and 1 planted fail line, 23/23 by my own run on e32c8b0a, exit 0.
+* **N2: fixed** (`no-access.tsx:31`, `feature-off.tsx:16`: no `role="status"`). **N1: kept.** The builder's reason
+  (keyWords stays the one source of the words) is accepted. **N3: partly done; see I2.** Keeping attendance and consult refusals generic is accepted.
+* **P1: fixed.** At `new-booking.tsx:127`, NoAccess shows only on a 403; any other failure shows "Could not load the booking types." with the server's words.
+
+**I2 (Important, new in this diff). A refused reschedule names the wrong permission.** Bug class: wrong key shared through a common hook.
+`new-booking.tsx:45` now sets `noAccessLine(CREATE_KEY)` inside `useBookAnyway`. `detail-panel.tsx:104` uses the same hook
+for Reschedule, which the server guards with `agent/booking:edit` (`api/src/front-office/booking/service.ts:448`).
+Reschedule shows only on `canEdit`. If a person's edit permission is removed while the panel is open, the 403 tells them
+`You need the "Booking: create" permission`. That is wrong, and they may already hold it. Before this diff the line was generic and correct.
+Fix: `useBookAnyway(send, done, need)`. Pass `CREATE_KEY` from `NewBookingDialog` and `"agent/booking:edit"` (as a named
+contract constant) from the reschedule dialog. Add a check line where a routed 403 on reschedule shows "Booking: edit" and
+not "Booking: create". This is a symptom fix of N3 that brought in a new error.
+
+Run on e32c8b0a (my copy :4448, stopped afterwards): `check_adopt19_no_access_browser.ts` 23/23, exit 0. I did not rerun
+the other suites; the builder reports 11 suites exit 0 on c2da2241, and the calendar suite fo3st1 32/32 on e32c8b0a.
+
+Reviewer: Block e32c8b0a6f04a10f73db1b6413a3dcc4a1dd398e

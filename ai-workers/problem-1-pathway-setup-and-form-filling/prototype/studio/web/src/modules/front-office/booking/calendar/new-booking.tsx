@@ -10,7 +10,7 @@ import { Lead } from "@/modules/front-office/sales/contract";
 import { usePlatformStaff } from "@/modules/platform/frame";
 import { problemOf } from "@/modules/front-office/sales/contract";
 import { endSession, staffApi, StaffApiError, staffToken } from "@/modules/platform/session";
-import { Assignees, BookingTypes, CREATE_KEY, hhmm, longWhen, MODE_WORDS, Preview, shortDay, TYPES_KEY, wallToIso, Warnings } from "./contract";
+import { Assignees, BookingTypes, hhmm, longWhen, MODE_WORDS, Preview, shortDay, TYPES_KEY, wallToIso, Warnings } from "./contract";
 import { NoAccess, noAccessLine } from "@/components/ui/no-access";
 
 type Warn = { code: string; label: string };
@@ -42,7 +42,7 @@ export function useBookAnyway(send: (extra: { bookAnyway?: boolean; acceptedWarn
       done();
     } catch (e) {
       if (e instanceof NeedsAnyway) setWarnings(e.warnings);
-      else setError(e instanceof StaffApiError && e.status === 403 ? noAccessLine(CREATE_KEY) : e instanceof Error ? e.message : "Not saved. Please try again.");
+      else setError(e instanceof StaffApiError && e.status === 403 ? noAccessLine()   /* generic: this hook also serves Reschedule (agent/booking:edit), review round 2 I2 */ : e instanceof Error ? e.message : "Not saved. Please try again.");
     } finally { setBusy(false); }
   };
   const ask = warnings ? (
