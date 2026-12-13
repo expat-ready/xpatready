@@ -25,12 +25,19 @@ The Sample firm gets its front office and accounts person (founder A629: "users 
 * **S7 (new, B1):** every simulated person is taken by `CaseActor`, `actorTypeOfWord` and the database trigger with one type; an unknown id (`user-Z`) by none. **Failed first**: `user-F` port false, code SEED, db null.
 * **S8 (new, I3):** the front office person's first page is the staff Home with a staff sign-in on `sample-firm`; every other person starts where they did. **Failed first** (no such function).
 * `tests/runtime/check_c611_team.ts`: the persona agrees with the file.
+* **S5 words (new, breaker r2 m2):** the case door tells the simulated front office to sign in as staff; no refusal calls them a configuration person. Failed first: the breaker's round-2 run read "works on configuration, not on cases".
+* **`tests/check_se2_picker_session_browser.ts` (new, review r2 I1 / breaker r2 M1), 1440 px:** P1 Sign in › Front office lands on the staff Home with a staff session; P2 the header picker to Client A leaves no staff session and the case list answers as Client A; P3 the same from the Sign in cards; P4 a session made on the staff sign-in card is kept. **Failed first** on c30fc2a9: P2 and P3 FAIL (`{"actor":"user-P","status":200,"staff":true}`), 4/4 after.
 * Breaker run (permissions): round 2, below.
 
 Mutation: `billing` mapped to OWNER in `rolesOf` → 7 lines fail (S1 ×3, S4 ×3, S5 Owner wall); restored. Mutation: the migration's `'user-F'` taken out → S7 fails (run); S6 ×2 failed the same way on 38a2e92e, which had no migration (the fail-first run).
 
 ## Checks and results
-RESULTS
+On 4903560553, isolated copies (never :4400), `AI_LIVE=off` (US$0):
+* `check_se2_front_office_person.ts`: **27 passed, 0 failed**; `check_se2_picker_session_browser.ts`: **4/4**.
+* Suites freeing the seat (`freeSampleSeat`, which now throws if the seat is still held): pf5 34/0, pf19r 27/0, pf4bs 35/0, pf4b 57/0, pf4 121/121, pf3 75/0, pf16 47/0; bk4a 22/22; c611 (the persona line passes; its IMM 5475 line fails on main too).
+* Census of every suite that invites into the Sample firm: 32 top-level suites via `run-suites.sh --only` all PASS; journeys j_20 66/66, j_48 41/41, j_5 41/41; j_6 58/63 after the fix (W5 failed on the plan limit before `freeSampleSeat`; its 5 P1-A4 lines fail only because it spawns `tsx` without `--tsconfig`, esbuild refusing `core.ts`'s decorators: run as its usage line does, `check_pf6b_permission_rules.ts` gives 42/0); qa478 7/7, qa_ij1 31/31, qa_ij2 18/0, qa_r147 9/9, qa_r15 13/13, qai_a 24/24, qa477 5/5, qagate 20/0; `qa/check_r16_walk.ts` fails at W2 (no money or licence `group` in Compare roles: written ahead of screens, no such group in `web/src` on main; SE-2 touches no Team screen).
+* Typecheck: api and web, no new errors; `graph.mjs --check` exit 0; count-any 413 = base 413; `pr-body-check.py` OK.
+* Breaker round 2 (c30fc2a9): B1 fixed (every write in the attack set audited as user-F, 0 unaudited, 0 5xx); M1 fixed here; m1 (as Admin the simulated person can run a hand-over, audited) kept by the ruling and named in the persona comment; m2 fixed. Review round 2 (c30fc2a9): Block on I1 (fixed here) and the seat nit (fixed).
 
 ## Duplicate check
 Duplicate check: searched `BACKLOG*.md`, `history/BACKLOG-done-*.md`, `qa/BUGS.md`, the open PRs (list read 13 Dec 17:1x UTC) and main's code for `SE-2`, `front_office`, `BILLING_FINANCE` seed, `walk-personas`, `user-F`; found FD-2 (BACKLOG, front door: "+ Front office as Admin and Accounts as Billing and finance", not built), as the row says. This PR takes only FD-2's `firms.json` part, as one person (the row's split, P-526); FD-2 keeps its walk sign-in routes. Otherwise none. SE-1's files (`finished-story.ts`, `samples/finished-story.json`) untouched. #6888 (IJ-4) also edits `api/src/core.ts` (its actor), not `RUNTIME_ACTORS`'s rows.
