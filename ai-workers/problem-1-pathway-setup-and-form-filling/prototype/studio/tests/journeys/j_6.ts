@@ -34,6 +34,7 @@ import { seedSampleFirms } from "../../api/src/platform/seed-sample-firms.ts";
 import { EVERYONE_SEES_ALL, writeSetting } from "../../api/src/platform/settings.ts";
 import { client, recorder } from "../runtime/api.ts";
 import launchLib from "../../acceptance/lib/launch-options.cjs";
+import { freeSampleSeat } from "../lib/sample-seat.ts";   // SE-2: the Sample firm's fifth seat
 const { default: AxeBuilder } = createRequire(import.meta.url)("@axe-core/playwright") as typeof import("@axe-core/playwright");
 
 const [NAME, PORT] = [process.argv[2] ?? "j6", Number(process.argv[3] ?? 4436)];
@@ -48,6 +49,7 @@ type Ans = { status: number; body: any };   // eslint-disable-line @typescript-e
 
 // ------------------------------------------------------------------------------------------------ setup (Sample)
 await seedSampleFirms(db);
+freeSampleSeat(sql);   // SE-2 (Lead 7 on #6896): the front office person's seat is freed, so this walk's invitations fit the plan
 const fo = await seedSampleFirmsFrontOffice(db);
 const firmId = (key: string) => sql(`select id from platform_firm where key = '${key}'`);
 const A = firmId("sample-firm"), B = firmId("sample-solo");

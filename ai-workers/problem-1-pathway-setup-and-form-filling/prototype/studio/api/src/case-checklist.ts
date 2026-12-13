@@ -23,7 +23,7 @@ import { readSpec } from "./routes-data.ts";
 import { lineKeys, pickMember, setMet, setStatus, type SetStatus } from "../../engine/document-sets.ts";
 import { checkValue, knownOf } from "../../engine/runtime/case.ts";
 import { actorOf, Audit, CaseRead, Db, fail, PY, STUDIO, type Actor } from "./core.ts";
-import { privateWords, Runtime, type Reached } from "./runtime.ts";
+import { noCaseDutyWords, privateWords, Runtime, type Reached } from "./runtime.ts";
 import { caseName, releaseLabel } from "../../contracts/runtime.ts";
 import { LINK_FILE_WORDS, type LinkDocuments } from "../../contracts/person-link.ts";
 import { CASE_KINDS } from "./documents/case-kinds.ts";
@@ -706,7 +706,7 @@ export class CaseActorGuard implements CanActivate {
     const h = ctx.switchToHttp().getRequest<{ headers: Record<string, string | string[] | undefined> }>().headers["x-actor"];
     const a = actorOf(Array.isArray(h) ? h[0] : h);
     const duties = a.duties as readonly string[];
-    if (!duties.includes("case") && !duties.includes("answer")) fail(`${a.name} (simulated) works on configuration, not on cases.`, HttpStatus.FORBIDDEN);
+    if (!duties.includes("case") && !duties.includes("answer")) fail(noCaseDutyWords(a), HttpStatus.FORBIDDEN);
     return true;
   }
 }

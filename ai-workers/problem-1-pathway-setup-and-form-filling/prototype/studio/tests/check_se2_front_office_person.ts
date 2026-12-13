@@ -147,6 +147,11 @@ if (!PORT || !COPY_DB) {
     const door = async (actor: string) => (await fetch(`${BASE}/runtime/checklist-lines/00000000-0000-0000-0000-000000000000/documents`, { method: "POST", headers: { "x-actor": actor } })).status;
     const asFront = await door(FRONT), asOfficer = await door(OFFICER);
     ok("SE-2 S5 fail (case wall): as the simulated person the case door answers 403; a case officer is let past it (not 403)", asFront === 403 && asOfficer !== 403, { asFront, asOfficer });
+    // Breaker r2 m2: the refusal names what the front office lacks (a case duty) and, at the case door, the way in (staff sign-in).
+    const doorWords = await (await fetch(`${BASE}/runtime/checklist-lines/00000000-0000-0000-0000-000000000000/documents`, { method: "POST", headers: { "x-actor": FRONT } })).json().catch(() => ({})) as { detail?: string; message?: string };
+    const listWords = await (await fetch(`${BASE}/runtime/cases`, { headers: { "x-actor": FRONT } })).json().catch(() => ({})) as { detail?: string; message?: string };
+    const said = [doorWords.detail ?? doorWords.message ?? "", listWords.detail ?? listWords.message ?? ""];
+    ok("SE-2 S5 words: the case door tells the simulated front office to sign in as staff; neither refusal calls them a configuration person (the list's own words name the case duty)", /sign in as staff/.test(said[0]) && /case duty/.test(said[1]) && said.every((w) => !/configuration/.test(w)), said);
     const inv = await get("/front-office/money/invoices", front), subs = await get("/platform/billing/invoices", front);
     ok("SE-2 S5 pass (billing wall): signed in, the invoices list and the firm's subscription invoices answer 200", inv.status === 200 && subs.status === 200, { inv: inv.status, subs: subs.status });
     const rail = await get("/front-office/money/payment-account", front), railOwner = await get("/front-office/money/payment-account", owner);

@@ -284,8 +284,22 @@ export async function signInSimulatedStaff(firmKey: string, actorId: string): Pr
   try {
     const r = await staffApi<{ token: string; expiresIn: number }>("/platform/session/local", { method: "POST", json: { firmKey, actorId, secondStep: true } });
     setStaffToken(r.token, r.expiresIn);
+    try { sessionStorage.setItem(PICKER_KEY, r.token); } catch { /* storage refused: the memory copy below still holds it */ }
+    pickerToken = r.token;
     return true;
   } catch { return false; }   // the local stand-in is off, or the person is not in this firm: the sign-in card says what to do
+}
+/** SE-2 round 2 (reviewer I1 / breaker M1 on #6896): the token the person picker made, so that picking a person without
+ *  staff pages ends that session (else every /runtime call keeps carrying it and the case door runs as the front office).
+ *  A session made any other way (the staff sign-in card, a password) is not the picker's token and is kept. */
+const PICKER_KEY = "xr-staff-by-picker";
+let pickerToken: string | null = null;
+export function endPickerSession() {
+  let made = pickerToken;
+  try { made = sessionStorage.getItem(PICKER_KEY) ?? made; sessionStorage.removeItem(PICKER_KEY); } catch { /* memory copy only */ }
+  pickerToken = null;
+  const now = staffToken();
+  if (made && now === made) endSession(null);
 }
 /** PF-4's local stand-in sign-in (the server refuses it unless PLATFORM_IDENTITY=local). */
 export function useLocalSignIn() {
