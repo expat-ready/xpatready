@@ -10,7 +10,7 @@ Reviewer: Approve 9cbbbac9debaeb37650ba546ee6da3748709deb0
 
 Question for the tech lead (13 Dec ~18:20 UTC): `fast` failed on 356c4df17 at the flaky guard (LR-151): the sweep's settle loop polls with `waitForTimeout(100)` (a capped condition poll, not a fixed wait). The fix commit after it adds only a `Flaky-reason:` comment on that one line (no code change). A review of that diff is a third round: please post "Lead allows round 3:" for a diff-only review of the one line, or rule that a comment-only change needs none.
 
-Note (13 Dec ~19:15 UTC): after 8a7646455 (which the Lead read), this branch carries Lead 7's Q4a answer only in `tests/sweep/route-access.ts`: wording in 36 `why` strings and one header comment, no logic. It needs a "Lead read the diff: <new head>" line and an Approve on the new head through the founder desk.
+Note (13 Dec ~19:15 UTC): after 8a7646455 (which the Lead read), this branch carries Lead 7's Q4a answer only in `tests/sweep/route-access.ts`: wording in 36 `why` strings and one header comment, no logic; and (f8d5bead8) one comment line in `check_all_screens_sweep_browser.ts` reworded so it no longer names the nightly workflow file, which had made select-suites treat the sweep as a nightly-workflow suite and failed `fast` (check-select-suites.sh) on 8a7646455. It needs a "Lead read the diff: <new head>" line and an Approve on the new head through the founder desk.
 
 For the Lead's records PR (the stop rule P-314: a lane does not change BACKLOG.md or product/tools/suite-times.tsv; both were taken back out of this branch):
 1. `product/tools/suite-times.tsv` (Q2): insert after `check_b78_section_names.ts	1230`, with this header comment:
