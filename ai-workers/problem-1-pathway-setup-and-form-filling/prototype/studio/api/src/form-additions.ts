@@ -192,10 +192,15 @@ export class FormAdditions {
       // the form's options, a choice the expert decides) is by hand, as the copy lists it, never counted as filling.
       const map = pdfMapInUse(s.field_maps as { form_number: string; form_edition?: string; inventory_file?: string; entries: { data_path: string; fact?: string | null }[] }[], x!.form);
       const inv = map?.inventory_file ? inventoryOf(map.inventory_file) : null;
-      const written = cov && map && inv ? new Set(formValues(s as unknown as Parameters<typeof formValues>[0], map, inv,
-        markNothingRecorded(cov.boxes, caseView(s, people, answers, rows, "agent", new Date(), groups), s.placements as GatePlacement[])).boxes.filter((r) => r.result === "written").map((r) => r.box)) : null;
-      const boxes = (cov?.boxes ?? []).filter((b) => b.fact).map((b) => ({ box: b.box, caption: b.caption, label: b.meaning ?? b.fact ?? b.box,
-        state: b.coverage === "not needed" ? "not_needed" as const : written?.has(b.box) || (!written && b.coverage === "confirmed fact") ? "fills" as const : b.coverage === "confirmed fact" ? "by_hand" as const : "not_on_file" as const }));
+      const results = cov && map && inv ? new Map(formValues(s as unknown as Parameters<typeof formValues>[0], map, inv,
+        markNothingRecorded(cov.boxes, caseView(s, people, answers, rows, "agent", new Date(), groups), s.placements as GatePlacement[])).boxes.map((r) => [r.box, r.result] as const)) : null;
+      // Breaker F5: each box takes the copy's own result: written fills, "by hand" is by hand (as the copy counts it).
+      const boxes = (cov?.boxes ?? []).filter((b) => b.fact).map((b) => {
+        const r = results?.get(b.box);
+        const state = b.coverage === "not needed" ? "not_needed" as const : results ? (r === "written" ? "fills" as const : r === "by hand" ? "by_hand" as const : "not_on_file" as const)
+          : b.coverage === "confirmed fact" ? "fills" as const : "not_on_file" as const;
+        return { box: b.box, caption: b.caption, label: b.meaning ?? b.fact ?? b.box, state };
+      });
       coverage = { fills: boxes.filter((b) => b.state === "fills").length, total: boxes.length, by_hand: boxes.filter((b) => b.state === "by_hand").length, boxes };
     }
     const ch = await this.channels(c, x!.form);

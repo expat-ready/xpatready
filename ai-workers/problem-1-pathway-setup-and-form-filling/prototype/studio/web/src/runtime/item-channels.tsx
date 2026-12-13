@@ -30,7 +30,8 @@ type View = { derived: boolean; why?: string; portal: string | null; portal_word
 
 const ROLE: Record<string, string> = { principal: "Principal applicant", spouse_or_partner: "Spouse or partner", child: "Child" };
 const words = (c: readonly string[]) => c.map((x) => CHANNEL_WORDS[x as Channel] ?? x).join(" · ");
-const dayOnly = (iso: string) => new Date(iso).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
+/** Breaker F6: the day the server records it on (engine/runtime/added-forms.ts dayWords reads UTC), never the browser's zone. */
+const dayOnly = (iso: string) => new Date(iso).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
 const day = (iso: string | null) => (iso ? new Date(iso).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) : "");
 /** Paper through an IRCC account is an accommodation (the server's rule, engine/runtime/prepare.ts channelChange). */
 const paperNeedsReason = (to: Channel, portal: string | null) => to === "PAPER" && !!portal && portal !== "PAPER";

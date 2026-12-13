@@ -19,13 +19,10 @@ const STRIP_TIP = "A stage is one application on this client's route. Earlier st
 const ENDED_TIP = "The firm moved to the next application; IRCC's decision is recorded on the filing.";
 const DONE_TIP = "Done before we started: made before the firm took the case. Its details are kept on this stage.";
 /** The preview's additions beside the shared contract (api/src/case-stages.ts StartNextMore): QA-372 forms that may
- *  apply later, QA-370 the next deadline's rule when it reads a date typed in this dialog. */
-type Preview = StartNextPreview & { may_apply?: string[]; deadline_from?: { field: string; add_days: number; label: string } | null };
-/** QA-370: the date the next stage's deadline will be from a date typed in the dialog (the server works it out again at the start). */
-export const typedDeadline = (rule: Preview["deadline_from"], typed: string | undefined) => {
-  if (!rule || !typed || !/^\d{4}-\d{2}-\d{2}$/.test(typed) || Number.isNaN(Date.parse(`${typed}T00:00:00Z`))) return null;
-  return new Date(Date.parse(`${typed}T00:00:00Z`) + rule.add_days * 86_400_000).toISOString().slice(0, 10);
-};
+ *  apply later; QA-370 the next deadline's rule when it reads a date typed in this dialog, and (?valid_until=) the
+ *  deadline the server works out from that date, as the case will show it, or why it cannot. */
+type Typed = (NonNullable<CaseStageView["deadline"]> & { typed: string }) | { due: null; why: string };
+type Preview = StartNextPreview & { may_apply?: string[]; deadline_from?: { field: string; add_days: number; label: string } | null; deadline_typed?: Typed | null };
 const day = (iso: string) => new Date(`${iso.slice(0, 10)}T00:00:00Z`).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
 const TONE: Record<CaseStageView["state"], string> = { DONE_BEFORE: "ok", NOT_RECORDED: "neutral", CURRENT: "info", ENDED_NEXT_STARTED: "neutral", NOT_STARTED: "neutral" };
 
@@ -168,6 +165,12 @@ function StartNextDialog({ caseId, close, returnFocus }: { caseId: string; close
     } finally { setBusy(false); }
   }
   const n = (k: number, one: string, many: string) => `${k} ${k === 1 ? one : many}`;
+  // QA-370, review I-3: a date typed for the next deadline's field asks the server for that deadline (never worked out here).
+  const rule = p?.deadline_from, typedVal = rule ? (details?.[rule.field] ?? "").trim() : "";
+  const storedVal = rule ? p?.key_details.find((d) => d.field === rule.field)?.value ?? "" : "";
+  const asks = !!rule && !!typedVal && typedVal !== storedVal;
+  const tq = useApi<Preview>(["runtime", "view", caseId, "stages-next", actor, "typed", typedVal], asks ? `/runtime/cases/${caseId}/stages/next?valid_until=${encodeURIComponent(typedVal)}` : null, { retry: noRetryOnRefusal });
+  const typed = asks ? tq.data?.deadline_typed ?? null : null;
   return (
     <Dialog open onOpenChange={(o) => { if (!o) { close(); setTimeout(() => returnFocus()?.focus(), 0); } }} wide title={p?.to ? `Start ${p.to.name}` : "Start next stage"} description={p?.to ? `Starting it ends the ${p.from.name} stage: its filings stay as they are and can no longer be changed.` : undefined}
       footer={<><Button variant="ghost" onClick={() => { close(); setTimeout(() => returnFocus()?.focus(), 0); }}>Cancel</Button><Button busy={busy} disabled={!p?.to || !!p.refused} onClick={() => void start()} data-start-confirm>{p?.to ? `Start ${p.to.name}` : "Start next stage"}</Button></>}>
@@ -189,11 +192,10 @@ function StartNextDialog({ caseId, close, returnFocus }: { caseId: string; close
                 <li className="sm:col-span-2" data-start-documents>{`${n(p.counts.documents, "document", "documents")} on the checklist` /* M3-S4: every checklist is worked out */}: {p.documents.join("; ") || "none"}</li>
               </ul>
               <p className="mt-1 text-xs text-text-muted">The people's answers are read where they are; this application's own answers (its number, date, office, country where applying) belong to the new application and are asked again.</p></section>
-            {p.deadline ? <section><h3 className="mb-1 font-semibold">Deadline</h3>{(() => {
-              // QA-370: a date typed below decides the deadline: it is shown from that date, not as missing.
-              const due = typedDeadline(p.deadline_from, details?.[p.deadline_from?.field ?? ""]);
-              return due && due !== p.deadline.due ? <p className="text-xs text-text-muted" data-stage-deadline data-typed-deadline>{p.deadline.label} <span className="font-medium text-text">{day(due)}</span>, from the date typed below <Pill tone="warn" title="Worked out again from the saved date when the stage starts">Sample</Pill></p> : <Deadline d={p.deadline} />;
-            })()}</section> : null}
+            {p.deadline ? <section><h3 className="mb-1 font-semibold">Deadline</h3>
+              {/* QA-370: a date typed below decides the deadline: shown from that date (or why it cannot be), not as missing. */}
+              {typed ? <div data-typed-deadline={typedVal}><Deadline d={typed.due ? { ...p.deadline, ...typed } : { ...p.deadline, due: null, shown: null, missed: false, why: `Can't set from the date typed below: ${typed.why}` }} />{typed.due ? <p className="text-xs text-text-muted">From the date typed below; worked out again from the saved date when the stage starts.</p> : null}</div>
+                : <Deadline d={p.deadline} />}</section> : null}
           </> : null}
           {p.key_details.length && p.to && !p.refused ? (
             <section><h3 className="mb-1 font-semibold">{p.from.name}: key details</h3>

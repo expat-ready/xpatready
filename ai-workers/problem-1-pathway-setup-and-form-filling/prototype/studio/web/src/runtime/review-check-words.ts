@@ -1,6 +1,6 @@
 // QA-347 (C8.3 BR-2, BR-4): the representative's review checklist in true words. Pure, so
 // tests/check_minor_batch_s3.ts runs it without a browser.
-import type { ReviewCheckView } from "../../../contracts/runtime";
+import type { ReviewCheckView } from "../../../contracts/runtime.ts";
 
 /** QA-347 (C8.3 BR-2, BR-4): a ticked checklist item whose own live state says otherwise is shown as contradicting it:
  *  "All required documents verified" while fewer were verified when sent; "No open critical warnings" while some are
