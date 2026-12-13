@@ -104,3 +104,25 @@ Scope: `studio/ports/contracts/work-handover-port.contract.ts` (new), `studio/po
 - The PR body's "Second CI fix" section matches the diff.
 
 Reviewer: Approve 0f18b0a8532ff3f4f98c61ccebfe86c3e2ed81ed
+
+## Diff-only re-review dff674f (diff f2620bc..dff674f, REVIEW.md round after Approve, P-293)
+0 Important, 0 Nit, 0 Pre-existing.
+
+Scope: `studio/tests/check_csw3_firm_scope.ts:1272,1289-1291`, `studio/tests/check_ag1_leaver_handover.ts:101-113,324-335`, and the PR body file. Why it changed: pr-suites part 16 failed on f2620bc. The CS-W3 census (every case-side file that queries a case table must be on ALLOW, PROVEN or SETS_FIRM) found this PR's new `api/src/team-handover.ts` on no list. This is a root-cause fix: the file is now listed. It is not a symptom fix, because no count was raised without a file behind it.
+- **PROVEN is the right list.** The census puts a file on PROVEN only if it has no start-up, timer or queue entry (`NO_ENTRY`, `check_csw3_firm_scope.ts:1278`) and its reads are proven firm-scoped. A grep of `team-handover.ts` for the `NO_ENTRY` pattern finds nothing. Its only top-level act is `registerWorkHandover`, imported at start-up by `features/work-handover.ts:9`. That adds the handler to the registry and runs no query. SETS_FIRM would be wrong, because the file never sets a firm. It runs on its caller's transaction and in its caller's firm.
+- **The reason is true.**
+  - **Callers.** The handler runs only through `platform/identity/work-handover.ts`. Its `open` and `sharedCases` run from `openWork` (GET `…/:id/open-work`). Its `apply` runs from `applyWork`, which has two callers: PF-6's deactivate (`platform/identity/service.ts:408`) and the later POST `…/:id/hand-over`. All three are staff routes behind `@PermissionKeys("agent/staff:manage")`, run with `s.firmId`/`actor.firmId`. The system console's deactivate (`system-identity/staff.ts:212`) does not call `applyWork` (grep).
+  - **Reads.** Every case read names that firm: `slotsOf` (`team-handover.ts:31`) and `sharedCases` (`:50`) filter on `c.firm_id = firmScope(firmId)`, and `caseIdOf` reads staff through `firmScope`.
+  - **Writes.** The `update` and `findFirst`/`create` in `apply` use only `s.id`/`s.case_id` from the locked `slotsOf` read. So "the rows it changes come from that read" holds.
+- **Only counts and lists changed, and nothing is weaker.** The PROVEN entry is added (`:1272`). The census total moves 71→72 and PROVEN 59→60 (`:1289-1291`), with the history text extended. ALLOW is still 0, SETS_FIRM still 12, the no-duplicates check is unchanged, and the `NO_ENTRY`/`withFirm` checks are unchanged.
+- **L10 is a fair check.** `caseWith` now takes a firm. The default is FA/`sample-firm`, so every earlier call seeds exactly as before. L10 plants the leaver's case-side id on one case in their own firm and one in another firm (FB, the first other `platform_firm`). It then asserts four things:
+  - the read counts 1 case;
+  - deactivation answers 200;
+  - the other firm's slot is still there;
+  - their own firm's slot moved to the colleague.
+
+  The other firm's case is seeded with `session_replication_role = replica`, so it exists whatever the walls do. That means both "not counted" and "not touched" are real results.
+- **The PR body is honest.** It says that removing the code's firm filter still passes L10 (95/0), because the database's firm walls hide the other firm's case from a request in firm scope. So it claims the outcome, not that one filter. The PROVEN reason says the same: it cites L10 for "neither counted nor touched". I read this mutation and did not run it. Nothing in the code depends on the filter alone. The "Third CI fix" section matches the diff.
+- **Run on dff674f:** `tests/check_ag1_leaver_handover.ts`: 95 PASS, 0 FAIL, exit 0. The CS-W3 suite was not run here, as instructed (it needs an isolated copy). The PR body reports 165/165.
+
+Verdict: Approve dff674f75d964132288d0dd9284da9ba555fc7b5
