@@ -100,3 +100,24 @@ Verdict: Approve 8f2f0b44205781b251668b451d5124bec5fedf81
 3. **No other PR file changed.** The set of files changed from main to the merge is the same 26 files as the PR's own diff from the merge base. Main had also touched three of them since the base: `MODULE.cases.md`, `check_qa621_persona_door_production.ts` and this file. For the first two, the +/- lines from main to the merge are exactly the PR's own +/- lines (auto-merged cleanly). For the conflicted file, the only difference is the census lines above.
 
 Verdict: Approve 6c0d6b2c5ad9d953f4e968c220fe1cdc4f9a08d1
+
+## Round: pf21b newest assertion (0e7517d7bc..31041e2684)
+
+0 Important, 0 Nit, 0 Pre-existing. Diff only: `git diff 0e7517d7bc HEAD`, which is one file, `prototype/studio/tests/check_pf21b_human_review.ts` (+2/-1). It is a fix for the root cause of CI `parts (22)`. The assertion `all.at(-1) === NEW` assumed PF-21b's migration would stay the newest folder for good, and this PR's later `20261213140100_shared__cs98b_lmia_setup` broke that.
+
+1. **The guard still bites.** `check_pf21b_human_review.ts:201` now requires three things: `all.includes(NEW)`, `prior.includes("20261213010100_shared__qa1076_door_children")`, and exactly one folder with NEW's 14-digit stamp. I checked the predicate in isolation over the real folder names.
+   - The current tree gives true.
+   - Adding a second `20261213140000_*` folder gives false (duplicate stamp caught).
+   - Re-stamping NEW to `20261213010050` gives false, because qa1076 drops out of `prior` (placed before main's newest at landing, caught).
+   - Re-stamping NEW to the same stamp as qa1076 also gives false.
+
+   This follows check_cs98a's "never assuming it is the newest" pattern.
+2. **The rest of the test is unaffected.** `prior = all.filter(d => d < NEW)` (line 199) leaves out the later cs98b folder. EMPTY and DEMO get only `prior` and then NEW (lines 202 and 207), so the apply and rollback checks test PF-21b's migration alone. The other users of the full set still work with the later folder present:
+   - the full DB (line 49, every folder);
+   - the rollback-stops check on DB (line 220);
+   - the `prisma migrate diff` check.
+3. **Nothing else changed.** The diff has one file and one assertion. The new comment line explains why.
+
+Re-run at 31041e2684 with `run-suites.sh --only check_pf21b_human_review.ts`: PASS, 22 passed, 0 failed. Journey test not run: no screen or route behaviour changed.
+
+Verdict: Approve 31041e2684c7b392133eea4d5cac442e0cd76920
