@@ -185,7 +185,7 @@ try {
     malformed.status === 400 && malformed.body?.code === "INVALID_BODY" && !!malformed.body?.fields?.toCaseId && reached === 0 && count() === rowsBefore, { status: malformed.status, fields: malformed.body?.fields, reached });
   const badId = await run(async () => route.link({ platform: all }, "not-a-uuid", {}));
   ok("CS-V1 RQ-07 route fail (NIGHTLY-RED-1211, j_10 W5): a case id that is not a uuid is 404 even with a bad body, and never reaches the service",
-    badId.status === 404 && badId.body?.code === "NOT_FOUND" && reached === 0 && count() === rowsBefore, { status: badId.status, code: badId.body?.code, reached });
+    badId.status === 404 && badId.body?.code === "NOT_FOUND" && badId.body?.detail === "No such case in your firm." && reached === 0 && count() === rowsBefore, { status: badId.status, code: badId.body?.code, reached });
   const fine = await viaRoute({ toCaseId: A3.id, kind: "RELATED" });
   ok("CS-V1 RQ-07 route pass: a correct body reaches the service", fine.status === 200 && reached === 1, { status: fine.status, reached });
 
