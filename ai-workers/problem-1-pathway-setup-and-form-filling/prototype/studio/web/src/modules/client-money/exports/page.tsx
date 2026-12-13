@@ -16,6 +16,7 @@ import { MONEY_AREA, MoneyMenuSmall } from "../area";
 import { day } from "../invoices/contract";
 import { useShortfall } from "../trust/state";
 import { EXPIRED_WORDS, EXPORT_KEY, ExportState, exportIdOf, kindLabel, KINDS, kindsFor, NO_RECORDS, periodProblem, STATE_WORDS, thisMonth, whenWords, type Kind } from "./contract";
+import { NoAccess } from "@/components/ui/no-access";
 
 const API = "/front-office/money/exports";
 
@@ -130,7 +131,7 @@ function Body() {
     <header className="flex flex-col gap-2"><MoneyMenuSmall keys={me.keys} /><h1 className="text-2xl font-semibold">Exports</h1>
       <p className="text-sm text-text-muted">One CSV per kind of record for a period, for your bookkeeper.</p></header>
   );
-  if (!allowed) return <div className="flex flex-col gap-6">{header}<Notice tone="info" title="You do not have access to exports"><span data-exports-refused>Ask your firm's owner or an admin if you need the money exports.</span></Notice></div>;
+  if (!allowed) return <div className="flex flex-col gap-6">{header}<NoAccess need={EXPORT_KEY} data-exports-refused /></div>;
   return (
     <div className="flex flex-col gap-6" data-exports>
       {header}

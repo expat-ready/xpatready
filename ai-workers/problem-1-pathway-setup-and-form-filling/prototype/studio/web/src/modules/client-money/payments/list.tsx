@@ -14,6 +14,7 @@ import { MONEY_AREA, MoneyMenuSmall } from "../area";
 import { TrustQuestion } from "../trust/question";   // FO-7s3a part 2: the Owner's question, inline at the top of the Money area
 import { day, money } from "../invoices/contract";
 import { METHODS, methodWord, PaymentPage, paymentFiltersOf, paymentQueryOf, PAYMENTS_KEY, paymentStatus, type PaymentFilters } from "./contract";
+import { NoAccess } from "@/components/ui/no-access";
 
 function ListBody() {
   const me = usePlatformStaff(), token = useStaffToken();
@@ -31,7 +32,7 @@ function ListBody() {
       <div><h1 className="text-2xl font-semibold">Payments</h1><p className="mt-1 text-sm text-text-muted">Each amount is in its own currency.</p></div><TrustQuestion />
     </header>
   );
-  if (!allowed) return <div className="flex flex-col gap-4">{header}<Notice tone="info" title="Not available"><span data-payments-refused>You don't have access to payments.</span></Notice></div>;
+  if (!allowed) return <div className="flex flex-col gap-4">{header}<NoAccess need={PAYMENTS_KEY} data-payments-refused /></div>;
   const rows = q.data?.pages.flatMap((p) => p.items) ?? [], into = rows.some((r) => r.receivedInto !== undefined), filtered = !!(f.method || f.from || f.to);
   return (
     <div className="flex flex-col gap-4">
