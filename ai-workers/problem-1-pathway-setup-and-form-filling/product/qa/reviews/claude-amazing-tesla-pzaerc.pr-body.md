@@ -47,6 +47,7 @@ Mutation: the browser check's lines fail on main by construction: on main, QA-40
 * `tsx tests/check_forms_minor_batch_f3.ts`: 19/19, exit 0 (two lines added in review round 1: I1, I2).
 * `tsx tests/check_forms_minor_batch_f3_browser.ts 4452 xr_studio_forms_f3`: 9/9, exit 0 (on c9811ed's code; isolated copy started and stopped in the same command).
 * `run-suites.sh --changed origin/main..HEAD` chose 921 suites (the shared engine files reach every suite). As `/next` §4 says, I stopped it and ran only the suites of the touched files: `run-suites.sh --only` with 25 suites (answer sheet, form steps, draft questions and documents, options, BK-19 read-back, plus this batch's two). All PASS, exit 0. The PR's GitHub check runs the rest.
+* `module-cards.py pr <changed files>`: FAIL, but the failure is already on main and has nothing to do with this batch. `api/src/MODULE.cases.md` is 41 lines on main 9f1516ae9 (the limit is 40), so every PR fails it. The same command with only `qa/BUGS.md` fails the same way. This batch touches no module's card paths ("0 module(s) touched"). The cases card belongs to the screens and runtime lanes (#6921 adds its rows), so this PR does not change it. Question for the tech lead: who trims it?
 * `node product/tools/graph.mjs --check`: exit 0. `count-any.mjs --against origin/main`: 413 = 413. Web typecheck (`tsc -p web`): clean.
 
 ## On the demo
