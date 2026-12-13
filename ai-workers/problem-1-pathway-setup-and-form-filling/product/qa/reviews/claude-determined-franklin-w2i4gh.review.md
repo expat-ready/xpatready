@@ -151,3 +151,64 @@ commit then needs `Lead allows round 3:` or a fresh reviewer).
 To fix: 1 (Important, the person's sole retainer from the same template).
 
 Reviewer: Block d36dbd5bf0230408a1dc72730a2c7cfa2b1fab7c
+
+---
+
+# Review round 3: diff only (REVIEW.md §6; the tech lead's "Lead allows round 3: diff-only review of d36dbd5bf0..9dfdb89678")
+
+Head reviewed: 9dfdb896786124aac03141126c65398398da7e7c. Read only `git diff d36dbd5bf0..9dfdb89678` (demo-front-office.ts
+`ownRetainer` and its two callers, check_ir2c_demo_front_office.ts, the PR body and the new pr-comments file). Nothing
+outside that diff is raised.
+
+**0 Important, 0 Nit, 0 Pre-existing; round 2's open Important 1 is closed**
+
+## What I ran (my own isolated copy, port 4437, never :4400; stopped after, database removed)
+* `check_ir2c_demo_front_office.ts 4437 xr_studio_rev3_qa1082`: **25 passed, 0 failed** (exit 0), including the new
+  "QA1082 fail (step 2, review round 2): a person's only retainer, from the file's template with their own fees, is never
+  signed by the reset …" (the Tomas half of my round 2 repro, now as a test).
+* A probe on the same copy after the suite (script outside the repository): the Owner withdrew the seed's own sent
+  retainer of Priya Raman (200), then one reset (201). After: one retainer, `WITHDRAWN`, no new retainer, stage unchanged.
+  So the ENDED_RETAINER return is still reached for the seed's own retainer, and it holds.
+* Not rerun: PL-2 golden (the builder's 25/0; the diff does not touch the seed's own draft, only how a retainer is
+  recognised as the seed's, and IR-2c's step-1 pass shows the seed's own retainer still reads as its own and is sent).
+
+## Round 2 Important 1, checked against the diff
+**Closed (root cause, not symptom).** `ownRetainer` (`prototype/studio/api/src/demo-front-office.ts:136-149`) now counts a
+retainer as the seed's only when it is the prospect's only one, from the file's template, still at version 1, and its
+version-1 fee rows equal the file's `r.fees` one for one (`:145`). A person's retainer with their own fees, a new
+version, another template or a second retainer reads "theirs": `sendRetainer` returns false before any send (`:164`), so
+the stage move and `signRetainerOrSay` do not run (`:120-121`); `signRetainer` checks again (`:231`). Each "theirs" reason
+goes in `why` (`:139`).
+* **Argument indices:** `sendRetainer(db, ctx, svc, file, prospectId, r, out)`: `out` is `a[6]`, unchanged and right
+  (`:191`). `signRetainer` gains `r` before `out`, so `out` is now `a[7]` (`:267-268`), right; the one caller passes
+  `l.retainer` in that place (`:121`). A wrong index would not typecheck (`a[6]` is now `RetainerIn`).
+* **Fee comparison:** count first (`v.fees.length === r.fees.length`), then by position in ascending order against the
+  file's order; label and `when` compared as strings; `amountMinor` is a BigInt (or null) read back, compared by
+  `Number(f.amountMinor) === r.fees[i].amountMinor` after a null guard: exact for these sizes (far below 2^53). A missing
+  version row gives `same = false` ("theirs"), the safe side. `dueOn` is not compared; the file sets none.
+* **The stated limit (a person's draft with exactly the file's fees counts as the seed's):** acceptable for a demo seed.
+  The product's own draft (`front-office/retainers/service.ts:454`) starts a person's retainer with one row "Deposit on
+  signing" and **no amount**, which fails the null guard; to match, a person must type both of the file's rows with the
+  same labels, amounts and timing in order. Said in the PR body; no schema mark for a seed is the right trade.
+* **The ENDED_RETAINER rule no longer reached by IR-2c:** true, and not a weakened check: round 2's "withdrawn" step was
+  in fact a person's retainer (drafted by hand with the file's fees), so it now correctly reads "theirs" and its
+  assertion (Engaged, not won, one Withdrawn) is unchanged. The rule itself still holds for the seed's own retainer
+  (probe above). The PR body's wording ("withdrawn between Send and the move") is narrower than where it is reached (any
+  reset after a person withdraws the seed's own retainer), but its effect is as described: past the first move,
+  `moves === 1` and `signRetainer`'s live-status check already stop the rest. No finding.
+
+## Nothing newly broken in the diff
+* The test's fail step would fail on d36dbd5 (the builder's run on that seed code: 5 failed, first this step, the person's
+  retainer SIGNED and the prospect won; it matches my round 2 repro). The mutation (fee check off) is caught, 20/5.
+* The later round 1 fail step now drafts the second retainer with the file's fees (`check_ir2c_demo_front_office.ts:117`),
+  which still reads "theirs" by count (two retainers): it keeps testing the second-retainer rule, not the fee rule.
+* Idempotence: the second-reset snapshot passes; `why` grows by one "left as it is" reason per such prospect per reset,
+  which is true and is not compared.
+
+## Journey score
+No screen or flow change in this diff; round 1's reviewer journey score stands: **8.5 / 10, pass**
+(`claude-determined-franklin-w2i4gh.journey-test-reviewer-2026-12-13.md`).
+
+**Verdict: Approve** (no open Important; not a risky PR, REVIEW.md §5) for 9dfdb896786124aac03141126c65398398da7e7c.
+
+Reviewer: Approve 9dfdb896786124aac03141126c65398398da7e7c
