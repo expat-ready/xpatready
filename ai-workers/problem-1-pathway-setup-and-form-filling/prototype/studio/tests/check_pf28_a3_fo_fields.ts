@@ -47,7 +47,7 @@ const W: [string, string, string, unknown, string][] = [
   ["POST", `people/${id()}/identity-checks`, "documentNumber", OBJ, FULL],
   ["POST", "signature-requests", "signerPersonIds", OBJ, "Pick one to 9 people to sign, by their ids."],
   ["POST", "signature-requests", "firmSignerStaffId", OBJ, "This is not a valid id."],
-  ["POST", "retainer-templates", "kind", OBJ, "RETAINER or CONSULTATION."],
+  ["POST", "retainer-templates", "kind", OBJ, "RETAINER, CONSULTATION or JOB_OFFER."],
   ["POST", `retainer-templates/${id()}/versions`, "expectedVersion", OBJ, VERSION],
   ["PATCH", `retainers/${id()}`, "templateId", OBJ, NOT_ID], ["PATCH", `retainers/${id()}`, "signerPersonId", OBJ, NOT_ID],
   ["PATCH", `retainers/${id()}`, "representativeStaffId", OBJ, NOT_ID], ["PATCH", `retainers/${id()}`, "fees", OBJ, "At most 50 rows."],
