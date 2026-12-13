@@ -92,6 +92,9 @@ const sampleOk = (f: Parameters<typeof trailsOf>[0]) => { const t = trailsOf(f);
   await call("POST", "/demo/reset", { confirm: "RESET" });
   const s = await call("POST", "/demo/load");
   ok("Step 6: the suites' fixture (no sample named) still loads the older sample with its reviewed work-permit release", s.status < 300 && n(`select count(*) from config_release`) === 1 && n(`select count(*) from combination where label='Super visa'`) === 1, s.status);
+  // QA-108: the older sample's summary reads in plain words (no "canonical", no "form-native form field checks").
+  const oldLog = JSON.stringify(s.body?.log ?? "");
+  ok("C3.10 QA-108 pass: the older sample's load summary has no retired or doubled words", oldLog.length > 2 && !/canonical|form-native|\bform form\b/i.test(oldLog), oldLog.match(/.{0,60}(canonical|form-native|form form).{0,60}/i)?.[0] ?? oldLog.slice(0, 160));
   // QA-115: the With an LMIA sample's words agree with its document lines (Copy of LMIA, Job offer letter, LMIA-exempt lines).
   const lmia = sql(`select description from combination where combination_key='wp.family'`);
   // Lead 30 Oct: trimmed. A With an LMIA sub-category lists no LMIA-exempt line; each kept line keeps its IRCC sentence (P-170).
