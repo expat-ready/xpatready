@@ -127,7 +127,7 @@ function syncSql(url: string) {
   return (q: string) => {
     if (!readOnlySql(q)) throw new Error("the stream loader asked for something other than one select through its read door");
     try { return execFileSync(process.execPath, ["-e", READ_CHILD], { cwd: STUDIO, input: q, encoding: "utf8", stdio: ["pipe", "pipe", "pipe"], env: { ...process.env, DATABASE_URL: url } }).trim(); }
-    catch { throw new Error("a read for the stream loader failed (its database answer is in the task's log, not here)"); }
+    catch { throw new Error("a read for the stream loader failed (the database's answer is not shown: run --dry-run to see what is there)"); }
   };
 }
 

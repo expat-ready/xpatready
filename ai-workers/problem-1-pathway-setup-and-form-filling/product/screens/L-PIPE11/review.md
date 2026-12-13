@@ -121,3 +121,59 @@ To fix:
 Reviewer: Changes 3450c46fef6cae8b726c1c3c1a053874c5f86aaf
 
 **Verdict: Block**
+
+---
+
+# Round 2 (diff only)
+
+Diff read: `git diff 3450c46fef..e04c88f817af7dd565de419db40ff503fe2dccfc` only (REVIEW.md §6). Head:
+`e04c88f817af7dd565de419db40ff503fe2dccfc`.
+
+**0 Important, 1 Nit, 0 Pre-existing** (new in this round; round 1's I1 and I2 are closed below)
+
+Re-run at head: `tests/check_staging_reset_refusals.ts` gives **31 passed, 0 failed**. Its four new checks pass:
+* I1, named failure: a `streams` throw is named and the a-c lines are kept.
+* I1, nothing leaks: a message with a URL on its second line leaks nothing.
+* N2: one select passes the read door.
+* N2: `;`, a non-select and a CTE that deletes are refused.
+
+The builder's `proof2.log` shows check_qa908 at 8/8 twice, exit 0 (local copy).
+
+## Round-1 findings
+* **I1: fixed, at the root cause.**
+  * The child reads `DATABASE_URL` from its environment: `READ_CHILD` (`staging-reset.ts:122`) holds no address, and
+    `env: { ...process.env, DATABASE_URL: url }` is set at `:129`. So an `execFileSync` error no longer quotes a secret.
+  * `syncSql` also replaces any child error with plain words (`:130`).
+  * Step d is wrapped in `stagingReset` (`:109-111`). It prints `FAIL provincial streams: <first line>` with exit 1,
+    and the a-c lines are kept.
+  * The test at `tests/check_staging_reset_refusals.ts:61-65` would fail on the round-1 code, where the throw escaped
+    `stagingReset`.
+* **I2: resolved, with a reason I accept.**
+  * The Done-when's staging half is a row-wording question, not a code fault. `screens/L-PIPE11/challenge.md` gives the
+    evidence (check_qa908's local URL and psql, the local-only sign-in, no lead) and proposes wording for the Lead.
+  * The PR body (`qa/reviews/claude-brave-mccarthy-u6hmox.pr-body.md`) says "not done in this lane" for the staging run.
+    It also raises the wording as Question 1.
+  * The Lead decides the wording. Nothing in the code is open.
+* **N1 (Nit): done.** The header now says the loopback server also works staging's jobs (`:21-23`).
+* **N2 (Nit): done.** `readOnlySql` (`:124-126`) refuses `;` and anything but a select. The child also runs the query in
+  `begin transaction read only`.
+* **Questions:**
+  * Sample firms on AWS: now Question 5 in the PR body.
+  * The "Deletes" line: now at PR body line 21.
+
+## New in this diff
+**N3 (Nit): the error message points to a log that does not have the answer.** `tools/staging-reset.ts:130`.
+Bug class: misleading message.
+* The words say "its database answer is in the task's log". But the child's stderr is `"pipe"` (captured and then
+  dropped), so the database's answer reaches no log.
+* Fix, either one:
+  * reword the message to "the read failed (rerun with --dry-run to check the database)";
+  * write the child's stderr (it holds no address now) to `process.stderr` before throwing.
+
+## Verdict
+No Important finding is open. The Lead decides the Done-when wording in challenge.md, and the staging run follows by
+hand after merge, as the row says.
+
+Reviewer: Approve e04c88f817af7dd565de419db40ff503fe2dccfc
+
+**Verdict: Approve**
