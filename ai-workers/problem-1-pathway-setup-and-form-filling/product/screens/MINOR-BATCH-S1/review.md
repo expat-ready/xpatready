@@ -95,3 +95,24 @@ A real screen reader; axe on each new state (not run by me); `check_qa866_upload
 2. I-2: notice title and Approve title true in every state, plus a check line for RETURNED.
 
 Reviewer: Changes 3bde7a7ff5d7597a3e583dd83b3f303c51a4112e
+
+## Round 2 (diff only, P-277: `git diff 3bde7a7..df5d048`)
+**0 Important, 0 Nit, 0 Pre-existing** new in this diff. Every round-1 finding is fixed:
+* **I-1 fixed, root cause.** `controls.tsx` `enterKey` returns when `e.currentTarget` does not contain the target, so a key
+  from a portaled panel no longer reaches the drawer. Enter now saves only from fields marked `data-enter-saves` (Copies, From age,
+  the condition's words in `forms.tsx`), which also closes the breaker's B2 (Enter in the rule builder's suggestion box).
+  New check line "Review I-1" fails without the fix: the old code closes the drawer, so `dialogs === 2` and the kept URL both fail.
+  The `saving` ref (break m6) is reset in `finally`, including the early return for bad Copies inside `try`.
+* **I-2 fixed.** Notice title "Release waits for a new library item on To review", body "refused until a second person approves it",
+  Approve tooltip "A new library item is not approved yet: see To review". All three hold for WAITING, RETURNED and NOT_PROPOSED.
+  New check line "Review I-2" sets RETURNED and asserts the body and the tooltip.
+* **N-1 fixed:** Details is opened and `isVisible()` asserted. **N-2 fixed:** `shot()` resolves against the file.
+* Other changes in the diff: `onlyIfWords` (break m5) uses a Unicode-aware word edge and strips repeated lead words, and
+  punctuation-only text now reads as the missing condition, which is correct. The FactDrawer gets `returnFocus` through
+  `data-fact-details`, because a refetch re-keys the open drawer and its own opener is then gone. That is a sound fix for the
+  flake. The check also stays off QA-141's combination when it picks the two QA-147 combinations.
+* Re-run: fresh isolated copy `rv_mb2` on :4447, web rebuilt from df5d048. `tests/check_minor_batch_s1.ts`: **19/19**. The copy is stopped.
+
+**Verdict: Approve** (no open Important).
+
+Reviewer: Approve df5d048d0b86b078b7cb160d73ba132a6e8391ee
