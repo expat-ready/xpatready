@@ -38,6 +38,9 @@ const NEXT_APPLICATION = "00000000-0000-4000-8000-00000000c617";
 /** The toast's deadline part (Sample everywhere, BR-8). */
 const deadlineWords = (d: CaseStageView["deadline"]) => (d?.due ? `; deadline ${fmtDate(d.due)} (Sample)` : d ? `; deadline not set (${d.why.replace(/\.$/, "")})` : "");
 type StageRowDb = Reached["stages"][number];
+/** QA-372: forms that may apply once answers come, named apart from `forms`; QA-370: the next stage's deadline rule when it
+ *  reads a date of the ending stage's record (null otherwise). Beside the shared contract's StartNextPreview, additive. */
+export type StartNextMore = { may_apply?: string[]; deadline_from?: { field: string; add_days: number; label: string } | null };
 
 type Tx = Parameters<Parameters<Db["$transaction"]>[0]>[0];
 /** P-412 F13 (c): a key detail the route marks the same at every stage (the UCI) is also the principal's answer, entered
@@ -117,6 +120,12 @@ export class CaseStagesService {
     const all = c.stages.map((s) => ({ stage_key: s.stageKey, staff_name: s.staffName, key_details: s.keyDetails as Record<string, StoredDetail>, defs: readSpec(s.spec).key_details }));
     const { next } = nextOf(c.stages.map((s) => ({ ...s, stage_key: s.stageKey, state: s.state as StageState })));
     const { cal, today } = await deadlineDay(this.db, this.clock, c.firmKey);
+    // QA-371: a key detail the route marks the same at every stage is also the principal's answer (P-412 F13 (c)); the
+    // current stage records none of its own until the next stage starts, so its panel shows the client's answer now.
+    const principal = c.participants.find((p) => p.role === "principal");
+    const sameFields = [...new Set(c.stages.flatMap((s) => readSpec(s.spec).key_details.filter((d) => d.same_every_stage).map((d) => d.field)))];
+    const answerNow = new Map(principal && sameFields.length ? (await this.db.clientCanonicalAnswer.findMany({ where: { subjectId: principal.subjectId, canonicalFieldKey: { in: sameFields }, rowKey: null, supersededById: null }, select: { canonicalFieldKey: true, valueJson: true } }))
+      .filter((a) => typeof a.valueJson === "string" && a.valueJson.trim()).map((a) => [a.canonicalFieldKey, a.valueJson as string] as const) : []);
     return Promise.all(c.stages.map(async (s): Promise<CaseStageView> => {
       const spec = readSpec(s.spec), stored = s.keyDetails as Record<string, StoredDetail>;
       const why = s.state === "NOT_STARTED" ? (await this.startability(s.combinationId)).why : null;
@@ -124,7 +133,10 @@ export class CaseStagesService {
       return { id: s.id, key: s.stageKey, name: s.staffName, client_name: s.clientName, combination_id: s.combinationId, combination: labels.get(s.combinationId) ?? s.staffName, ord: s.ord,
         state: s.state as StageState, words: why ? "Cannot start yet" : STAGE_WORDS[s.state as StageState], cannot_start_why: why, started_from: s.startedFrom as CaseStageView["started_from"],
         started_at: s.startedAt?.toISOString() ?? null, ended_at: s.endedAt?.toISOString() ?? null, version: s.version,
-        key_details: spec.key_details.map((d) => ({ field: d.field, label: d.label, type: d.type, value: stored[d.field]?.value ?? null, by: stored[d.field] ? "entered by the case officer" : null, same_every_stage: !!d.same_every_stage })),
+        key_details: spec.key_details.map((d) => {
+          const now = !stored[d.field] && d.same_every_stage && s.state === "CURRENT" ? answerNow.get(d.field) ?? null : null;
+          return { field: d.field, label: d.label, type: d.type, value: stored[d.field]?.value ?? now, by: stored[d.field] ? "entered by the case officer" : now ? "the client's answer now" : null, same_every_stage: !!d.same_every_stage };
+        }),
         deadline };
     }));
   }
@@ -160,7 +172,7 @@ export class CaseStagesService {
   /** BR-4: what "Start next stage" will do, worked out before the click (writes nothing). */
   async preview(actor: Actor, caseId: string): Promise<StartNextPreview> { const c = await this.reach(actor, caseId); return this.compute(c); }
 
-  private async compute(c: Reached): Promise<StartNextPreview & { _head?: string; _release?: { id: string; packVersionId: string | null; sha256: string; version: number } }> {
+  private async compute(c: Reached): Promise<StartNextPreview & StartNextMore & { _head?: string; _release?: { id: string; packVersionId: string | null; sha256: string; version: number } }> {
     const rows = c.stages.map((s) => ({ ...s, stage_key: s.stageKey, state: s.state as StageState }));
     const { current, next } = nextOf(rows);
     const views = await this.views(c), curView = views.find((v) => v.id === c.stage.id)!;
@@ -189,18 +201,24 @@ export class CaseStagesService {
       if (q.subjectId === NEXT_APPLICATION) again++; else if (q.answer && stored.has(`${q.subjectId}|${q.fact}`)) used++; else if (!q.answer) fresh++;
     }
     // Forms and documents of the next release for these people: those that apply and those that may (waiting on answers).
-    const forms = [...new Set(qv.forms.filter((f) => f.applies !== false).map((f) => f.form))].sort();
+    // QA-372: the forms the new stage lists at once (they apply now), and apart those that may apply once answers come.
+    const forms = [...new Set(qv.forms.filter((f) => f.applies === true).map((f) => f.form))].sort();
+    const mayApply = [...new Set(qv.forms.filter((f) => f.applies !== true && f.applies !== false).map((f) => f.form))].filter((f) => !forms.includes(f)).sort();
     const { known } = knownOf(snap, nextPeople, personAnswers.filter((x) => checkValue(snap, x.field, x.value, today).length === 0), groupRows, today);
     const cl = caseChecklist(snap, (await this.db.combination.findUnique({ where: { id: next.combinationId }, select: { combinationKey: true } }))!.combinationKey, nextPeople, known, today);
     // M3-S4 (P-425): the next combination's per-person checklist is always worked out from its release.
     const documents = [...new Set(cl.people.flatMap((p) => [...p.lines, ...p.waiting].map((l) => l.document.name)))].sort();
     const documentsBasis = "checklist" as const;
     const deadline = nextView.deadline;
+    // QA-370: the next stage's deadline read from a date of the ending stage's record (typed in the dialog): the rule, so the
+    // dialog can say the date it will be (the server works it out again from what is saved at the start).
+    const rule = readSpec(next.spec).deadline;
+    const deadlineFrom = rule && rule.from_stage === c.stage.stageKey && readSpec(c.stage.spec).key_details.some((d) => d.field === rule.field && d.type === "DATE") ? { field: rule.field, add_days: rule.add_days, label: rule.label } : null;
     const n = (k: number, one: string, many: string) => `${k} ${k === 1 ? one : many}`;
     const principal = people.find((p) => p.role === "principal")?.label ?? "the client", who = people.filter((x) => x.comes).length > 1 ? `${principal} and the family` : principal;
-    const head = `${next.staffName} started. ${n(used, `answer about ${who} used`, `answers about ${who} used`)}; ${n(again, "question about this application asked again", "questions about this application asked again")}; ${n(fresh, "new question", "new questions")}; ${n(forms.length, "form", "forms")} added; ${n(documents.length, "document", "documents")} on the checklist`, words = `${head}${deadlineWords(deadline)}.`;
+    const head = `${next.staffName} started. ${n(used, `answer about ${who} used`, `answers about ${who} used`)}; ${n(again, "question about this application asked again", "questions about this application asked again")}; ${n(fresh, "new question", "new questions")}; ${n(forms.length, "form", "forms")} added${mayApply.length ? ` (${mayApply.length} more if the answers call for ${mayApply.length === 1 ? "it" : "them"})` : ""}; ${n(documents.length, "document", "documents")} on the checklist`, words = `${head}${deadlineWords(deadline)}.`;
     return { ...base, to: { stage: next.id, name: next.staffName, release_version: st.release.version, release: releaseLabel(st.release) }, refused: null, people,
-      counts: { person_answers_used: used, asked_again: again, new_questions: fresh, forms: forms.length, documents: documents.length }, forms, documents, documents_basis: documentsBasis, deadline, unrecorded, words, _head: head,
+      counts: { person_answers_used: used, asked_again: again, new_questions: fresh, forms: forms.length, documents: documents.length }, forms, may_apply: mayApply, deadline_from: deadlineFrom, documents, documents_basis: documentsBasis, deadline, unrecorded, words, _head: head,
       _release: { id: st.release.id, packVersionId: st.release.packVersionId, sha256: st.release.sha256, version: st.release.version } };
   }
 

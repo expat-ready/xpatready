@@ -22,8 +22,11 @@ import { trialFor, type EditionMap } from "./fill-trials.ts";
 import { acceptsOf, allowedChannels } from "../../engine/channels.ts";
 import { newestEdition } from "../../engine/editions.ts";
 import { effective, snapEntry, snapField } from "../../engine/snapshot.ts";
-import { formCoverage, releaseForms } from "../../engine/runtime/forms.ts";
-import { knownOf } from "../../engine/runtime/case.ts";
+import { formCoverage, markNothingRecorded, releaseForms, type GatePlacement } from "../../engine/runtime/forms.ts";
+import { caseView, knownOf } from "../../engine/runtime/case.ts";
+import { formValues } from "../../engine/form-values.ts";
+import { pdfMapInUse } from "../../engine/programs.ts";
+import { inventoryOf } from "./fill-case.ts";
 import { render } from "../../engine/render.ts";
 import type { Role } from "../../engine/resolver.ts";
 import { ADDED_TAG, dayWords, frozenHash, KIND_WORDS, kindOf, refusalOf, withAdditions, type AddedKind, type Addition, type Frozen } from "../../engine/runtime/added-forms.ts";
@@ -175,17 +178,25 @@ export class FormAdditions {
     const j = this.judge(c, who.subject, x!, await this.releaseNow(c));
     const same = (c.formAdditions ?? []).find((a) => a.formKey === x!.form && !a.removedAt);
     const kind: AddedKind = same ? (same.kind as AddedKind) : j.kind;
-    let coverage: { fills: number; total: number; boxes: { box: string; caption: string; label: string; state: "fills" | "not_on_file" | "not_needed"; value?: unknown }[] } | null = null;
+    let coverage: { fills: number; total: number; by_hand?: number; boxes: { box: string; caption: string; label: string; state: "fills" | "by_hand" | "not_on_file" | "not_needed"; value?: unknown }[] } | null = null;
     if (kind === "fills" && !j.why_not) {
       const defs = await this.factDefs(c.workspaceId);
       const frozen = same ? (same.frozen as Frozen) : this.freeze(x!, "fills", defs.lists, defs.fields);
       const probe: Addition = { id: "probe", filing: f.id, subject: who.subject, form: x!.form, kind: "fills", frozen, channel: "PDF_UPLOAD", signature: "HAND_SCANNED", signed_by: null, added_by: actor.id, added_at: new Date().toISOString(), reason: null };
       const s = withAdditions(this.r.releaseSnapshotOf(c), [probe]);
-      const { answers, rows } = await this.r.state(c);
-      const cov = formCoverage(s, this.r.peopleOf(c), answers, rows, x!.form, who.subject);
+      const { answers, rows, groups } = await this.r.state(c);
+      const people = this.r.peopleOf(c);
+      const cov = formCoverage(s, people, answers, rows, x!.form, who.subject);
+      // QA-354: "fills" counts what a copy made now writes: the copy's own value step (fill-case.ts generate: the boxes with
+      // nothing recorded marked, then formValues) on the edition in use. A confirmed fact the copy cannot write (no code in
+      // the form's options, a choice the expert decides) is by hand, as the copy lists it, never counted as filling.
+      const map = pdfMapInUse(s.field_maps as { form_number: string; form_edition?: string; inventory_file?: string; entries: { data_path: string; fact?: string | null }[] }[], x!.form);
+      const inv = map?.inventory_file ? inventoryOf(map.inventory_file) : null;
+      const written = cov && map && inv ? new Set(formValues(s as unknown as Parameters<typeof formValues>[0], map, inv,
+        markNothingRecorded(cov.boxes, caseView(s, people, answers, rows, "agent", new Date(), groups), s.placements as GatePlacement[])).boxes.filter((r) => r.result === "written").map((r) => r.box)) : null;
       const boxes = (cov?.boxes ?? []).filter((b) => b.fact).map((b) => ({ box: b.box, caption: b.caption, label: b.meaning ?? b.fact ?? b.box,
-        state: b.coverage === "confirmed fact" ? "fills" as const : b.coverage === "not needed" ? "not_needed" as const : "not_on_file" as const }));
-      coverage = { fills: boxes.filter((b) => b.state === "fills").length, total: boxes.length, boxes };
+        state: b.coverage === "not needed" ? "not_needed" as const : written?.has(b.box) || (!written && b.coverage === "confirmed fact") ? "fills" as const : b.coverage === "confirmed fact" ? "by_hand" as const : "not_on_file" as const }));
+      coverage = { fills: boxes.filter((b) => b.state === "fills").length, total: boxes.length, by_hand: boxes.filter((b) => b.state === "by_hand").length, boxes };
     }
     const ch = await this.channels(c, x!.form);
     const people = this.r.peopleOf(c).filter((p) => p.role !== "case").map((p) => ({ id: p.subjectId, role: p.role, label: p.label, applies: p.applies }));

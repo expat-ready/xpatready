@@ -18,6 +18,14 @@ import { noRetryOnRefusal } from "./questionnaire";
 const STRIP_TIP = "A stage is one application on this client's route. Earlier stages stay here as history.";
 const ENDED_TIP = "The firm moved to the next application; IRCC's decision is recorded on the filing.";
 const DONE_TIP = "Done before we started: made before the firm took the case. Its details are kept on this stage.";
+/** The preview's additions beside the shared contract (api/src/case-stages.ts StartNextMore): QA-372 forms that may
+ *  apply later, QA-370 the next deadline's rule when it reads a date typed in this dialog. */
+type Preview = StartNextPreview & { may_apply?: string[]; deadline_from?: { field: string; add_days: number; label: string } | null };
+/** QA-370: the date the next stage's deadline will be from a date typed in the dialog (the server works it out again at the start). */
+export const typedDeadline = (rule: Preview["deadline_from"], typed: string | undefined) => {
+  if (!rule || !typed || !/^\d{4}-\d{2}-\d{2}$/.test(typed) || Number.isNaN(Date.parse(`${typed}T00:00:00Z`))) return null;
+  return new Date(Date.parse(`${typed}T00:00:00Z`) + rule.add_days * 86_400_000).toISOString().slice(0, 10);
+};
 const day = (iso: string) => new Date(`${iso.slice(0, 10)}T00:00:00Z`).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
 const TONE: Record<CaseStageView["state"], string> = { DONE_BEFORE: "ok", NOT_RECORDED: "neutral", CURRENT: "info", ENDED_NEXT_STARTED: "neutral", NOT_STARTED: "neutral" };
 
@@ -137,7 +145,7 @@ function StagePanel({ caseId, stageId, close, returnFocus }: { caseId: string; s
 /** BR-4: Start next stage, with everything it does said before the click. */
 function StartNextDialog({ caseId, close, returnFocus }: { caseId: string; close: () => void; returnFocus: () => HTMLElement | null }) {
   const actor = useActorId();
-  const q = useApi<StartNextPreview>(["runtime", "view", caseId, "stages-next", actor], `/runtime/cases/${caseId}/stages/next`, { retry: noRetryOnRefusal });
+  const q = useApi<Preview>(["runtime", "view", caseId, "stages-next", actor], `/runtime/cases/${caseId}/stages/next`, { retry: noRetryOnRefusal });
   const p = q.data;
   const [details, setDetails] = React.useState<Record<string, string> | null>(null);
   const [reason, setReason] = React.useState("");
@@ -177,11 +185,15 @@ function StartNextDialog({ caseId, close, returnFocus }: { caseId: string; close
                 <li>{n(p.counts.person_answers_used, "answer about the people used (not copied)", "answers about the people used (not copied)")}</li>
                 <li>{n(p.counts.asked_again, "question about this application asked again", "questions about this application asked again")}</li>
                 <li>{n(p.counts.new_questions, "new question", "new questions")}</li>
-                <li>{n(p.counts.forms, "form", "forms")}: {p.forms.join(", ") || "none"}</li>
+                <li data-start-forms>{n(p.counts.forms, "form", "forms")}: {p.forms.join(", ") || "none"}{p.may_apply?.length ? <span className="text-text-muted">; {p.may_apply.length} more if the answers call for {p.may_apply.length === 1 ? "it" : "them"}: {p.may_apply.join(", ")}</span> : null}</li>
                 <li className="sm:col-span-2" data-start-documents>{`${n(p.counts.documents, "document", "documents")} on the checklist` /* M3-S4: every checklist is worked out */}: {p.documents.join("; ") || "none"}</li>
               </ul>
               <p className="mt-1 text-xs text-text-muted">The people's answers are read where they are; this application's own answers (its number, date, office, country where applying) belong to the new application and are asked again.</p></section>
-            {p.deadline ? <section><h3 className="mb-1 font-semibold">Deadline</h3><Deadline d={p.deadline} /></section> : null}
+            {p.deadline ? <section><h3 className="mb-1 font-semibold">Deadline</h3>{(() => {
+              // QA-370: a date typed below decides the deadline: it is shown from that date, not as missing.
+              const due = typedDeadline(p.deadline_from, details?.[p.deadline_from?.field ?? ""]);
+              return due && due !== p.deadline.due ? <p className="text-xs text-text-muted" data-stage-deadline data-typed-deadline>{p.deadline.label} <span className="font-medium text-text">{day(due)}</span>, from the date typed below <Pill tone="warn" title="Worked out again from the saved date when the stage starts">Sample</Pill></p> : <Deadline d={p.deadline} />;
+            })()}</section> : null}
           </> : null}
           {p.key_details.length && p.to && !p.refused ? (
             <section><h3 className="mb-1 font-semibold">{p.from.name}: key details</h3>
