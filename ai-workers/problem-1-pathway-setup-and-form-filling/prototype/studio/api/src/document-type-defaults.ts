@@ -97,15 +97,20 @@ export class DocumentTypeDefaults {
     if (!KEY.test(key)) throw problem(404, "Not in the library", `${key} is not a document type.`);
     const b = DefaultsBody.safeParse(body);
     if (!b.success) throw problem(400, "Check the defaults", b.error.issues[0]?.message ?? REASON);
-    const set = anySet(b.data);
-    // AGENTS rule 4 (P-170): a value set carries its official words; clearing every value needs none (and keeps none).
-    if (set && (!b.data.source_quote || !b.data.source_file)) throw problem(400, "Cite the official source", "Each value set needs the official words it comes from: give source_quote (the page's words) and source_file (the page or file). Nothing was proposed.", { code: "DEFAULTS_UNCITED" });
-    const after: TypeDefaults = { translation_rule: b.data.translation_rule, notarisation_rule: b.data.notarisation_rule, has_expiry: b.data.has_expiry, max_age_days: b.data.max_age_days, expiry_reference: b.data.expiry_reference ?? null, source_quote: set ? b.data.source_quote! : null, source_file: set ? b.data.source_file! : null };
     const workspaceId = await this.ws.id();
     const { rows, current } = await typeOf(this.db, workspaceId, key);
     if (rows.length) await refuseRetired(this.db, workspaceId, "document_type", [key]);
     if (!current) throw problem(404, "Not in the library", "That document type is not in the shared library (it may have been deleted or reset).");
     const before = defaultsOf(current);
+    // SA1B-VALIDITY (review nit 4): expiry_reference left out of the body keeps the type's own (an earlier proposer's body
+    // never clears an approved, cited reference day); null clears it.
+    const asked = { ...b.data, expiry_reference: b.data.expiry_reference === undefined ? before.expiry_reference ?? null : b.data.expiry_reference };
+    // Break N1: a reference day is for a type whose documents expire; "no expiry date" with one is refused.
+    if (asked.expiry_reference && asked.has_expiry === false) throw problem(400, "Check the defaults", "A type with no expiry date has no day its expiry is checked against: set has_expiry to true or null, or expiry_reference to null. Nothing was proposed.");
+    const set = anySet(asked);
+    // AGENTS rule 4 (P-170): a value set carries its official words; clearing every value needs none (and keeps none).
+    if (set && (!b.data.source_quote || !b.data.source_file)) throw problem(400, "Cite the official source", "Each value set needs the official words it comes from: give source_quote (the page's words) and source_file (the page or file). Nothing was proposed.", { code: "DEFAULTS_UNCITED" });
+    const after: TypeDefaults = { translation_rule: asked.translation_rule, notarisation_rule: asked.notarisation_rule, has_expiry: asked.has_expiry, max_age_days: asked.max_age_days, expiry_reference: asked.expiry_reference as string | null, source_quote: set ? b.data.source_quote! : null, source_file: set ? b.data.source_file! : null };
     if (same(before, after)) throw problem(409, "Nothing changes", `"${current.name}" already has exactly these defaults in the library.`);
     const uses = await this.uses(workspaceId, key);
     const c = await this.db.$transaction(async (tx) => {

@@ -11,7 +11,7 @@
 // Never a block: warnings only, as CS-D7's. The IRCC rule behind (3) is not cited yet, so its words carry "Sample".
 // Rules only, no AI (US$0).
 //   GET  /api/runtime/filings/:id/target-filing-date   { filing, target_filing_on, read_only }
-//   POST /api/runtime/filings/:id/target-filing-date   { target_filing_on: "YYYY-MM-DD" | null } → the same
+//   POST /api/runtime/filings/:id/target-filing-date   { target_filing_on: "YYYY-MM-DD" | null, seen: the date read | null } → the same (409 when changed since)
 import { Body, Controller, Get, Headers, HttpCode, HttpException, HttpStatus, Inject, Injectable, Param, Post } from "@nestjs/common";
 import { z } from "zod";
 import STAY from "../../samples/stay-validity.json" with { type: "json" };
@@ -21,8 +21,9 @@ import { Runtime } from "./runtime.ts";
 
 type H = string | undefined;
 export type ExpiryReference = NonNullable<SnapTypeDefaults["expiry_reference"]>;
-export type StayRule = { fact: string; filings: Record<string, string>; citation: { quote: string; source: string; read_on: string } | null };
-/** The Sample table (P-319): which combinations' filings are checked against the requested end of stay, and its fact. */
+export type StayRule = { filings: Record<string, { kind: string; fact: string }>; citation: { quote: string; source: string; read_on: string } | null };
+/** The Sample table (P-319): which combinations' filings are checked against the requested end of stay, each with the
+ *  fact its pack already asks for that end (a `person.` fact is the filing owner's, a `case.` fact the application's). */
 export const STAY_RULE = STAY as unknown as StayRule;
 export type Warning = { key: string; words: string };
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -39,7 +40,7 @@ export type ValidityAt = {
   mode: "target" | "submitted";
   /** The filing's words in samples/stay-validity.json ("work permit"), when its combination is listed; else null. */
   stayKind: string | null;
-  /** The requested end of stay (the case's answer to STAY_RULE.fact), a real day or null. */
+  /** The requested end of stay (the answer to the filing's fact in STAY_RULE), a real day or null. */
   requestedEnd: string | null;
   /** Whether the IRCC rule behind the stay warning is cited (STAY_RULE.citation). */
   cited: boolean;
@@ -62,24 +63,31 @@ export function validityWarnings(doc: { id: string; expiresOn: string | null; ty
   return [{ key: `validity|filing|${doc.id}|${exp}|${on}`, words: `${doc.typeName} ends on ${exp}, before the target filing date ${on}: ask for one still valid then, or move the date. Nothing is blocked.` }];
 }
 
-/** Each applying person's filing on the case's current stage: its target filing date and combination. */
-export async function filingsBySubject(db: Pick<Db, "filing">, caseId: string) {
-  const rows = await db.filing.findMany({ where: { caseId, active: true, stage: { state: "CURRENT" } }, select: { id: true, subjectId: true, combinationKey: true, targetFilingOn: true, applicants: { select: { subjectId: true, mode: true } } } });
-  const out = new Map<string, { filing: string; target: string | null; combination: string }>();
-  for (const f of rows) for (const s of [f.subjectId, ...f.applicants.filter((a) => a.mode === "applying").map((a) => a.subjectId)]) if (!out.has(s)) out.set(s, { filing: f.id, target: f.targetFilingOn ? day(f.targetFilingOn) : null, combination: f.combinationKey });
-  return out;
+export type ValidityFiling = { id: string; owner: string; subjects: string[]; target: string | null; combination: string };
+/** The case's active filings on its current stage, each with the people on it, its target filing date and combination
+ *  (review I1: a person on two filings is checked against each filing's own date, never one of them for both). */
+export async function filingsOfCase(db: Pick<Db, "filing">, caseId: string): Promise<ValidityFiling[]> {
+  const rows = await db.filing.findMany({ where: { caseId, active: true, stage: { state: "CURRENT" } }, orderBy: [{ createdAt: "asc" }, { id: "asc" }], select: { id: true, subjectId: true, combinationKey: true, targetFilingOn: true, applicants: { select: { subjectId: true } } } });
+  return rows.map((f) => ({ id: f.id, owner: f.subjectId, subjects: [...new Set([f.subjectId, ...f.applicants.map((a) => a.subjectId)])], target: f.targetFilingOn ? day(f.targetFilingOn) : null, combination: f.combinationKey }));
 }
+/** The key a filing's own validity warnings are kept under in readiness (beside CS-D7's `<subject>|<type>`). */
+export const filingKey = (filing: string, subject: string, type: string) => `${filing}|${subject}|${type}`;
 
-/** The requested end of stay: the case's own answer to the table's fact (the application's subject, role "case"). */
-export const requestedEndOf = (answers: { subjectId: string; field: string; value: unknown; rowKey?: string | null }[], caseSubject: string | undefined) =>
-  realDay(answers.find((a) => a.subjectId === caseSubject && a.field === STAY_RULE.fact && !a.rowKey)?.value);
+/** The filing's stay words and its requested end of stay, from the answers (as checked): the table's fact for its
+ *  combination, read from the filing's owner for a `person.` fact, from the application (role "case") for a `case.` one. */
+export function stayOf(answers: { subjectId: string; field: string; value: unknown; rowKey?: string | null }[], f: { combination: string; owner: string }, caseSubject: string | undefined): { kind: string | null; end: string | null } {
+  const rule = Object.hasOwn(STAY_RULE.filings, f.combination) ? STAY_RULE.filings[f.combination] : undefined;
+  if (!rule) return { kind: null, end: null };
+  const about = rule.fact.startsWith("case.") ? caseSubject : f.owner;
+  return { kind: rule.kind, end: realDay(answers.find((a) => a.subjectId === about && a.field === rule.fact && !a.rowKey)?.value) };
+}
 
 /** Whether any type of the release names a reference day (else nothing is recorded, and every reading is as before). */
 export const anyReference = (types: { defaults?: SnapTypeDefaults }[]) => types.some((t) => !!t.defaults?.expiry_reference);
 
 /** (2) at submission: what the check finds against the day the filing was submitted, kept on its record. */
-export function submittedValidity(docs: { id: string; subjectId: string; documentType: string; expiresOn: Date | null; fileName: string }[], subjects: string[], types: { key: string; name: string; defaults?: SnapTypeDefaults }[], at: { submittedOn: string; combination: string; requestedEnd: string | null; checkedOn: string }) {
-  const stayKind = STAY_RULE.filings[at.combination] ?? null;
+export function submittedValidity(docs: { id: string; subjectId: string; documentType: string; expiresOn: Date | null; fileName: string }[], subjects: string[], types: { key: string; name: string; defaults?: SnapTypeDefaults }[], at: { submittedOn: string; stayKind: string | null; requestedEnd: string | null; checkedOn: string }) {
+  const stayKind = at.stayKind;
   const warnings = docs.filter((d) => subjects.includes(d.subjectId)).flatMap((d) => {
     const t = types.find((x) => x.key === d.documentType);
     return validityWarnings({ id: d.id, expiresOn: d.expiresOn ? day(d.expiresOn) : null, typeName: t?.name ?? d.documentType }, t?.defaults?.expiry_reference, { today: at.submittedOn, filingDay: at.submittedOn, mode: "submitted", stayKind, requestedEnd: at.requestedEnd, cited: !!STAY_RULE.citation })
@@ -89,8 +97,12 @@ export function submittedValidity(docs: { id: string; subjectId: string; documen
 }
 
 const problem = (status: number, code: string, title: string, detail: string): never => { throw new HttpException({ type: `https://expatready.local/problems/${code}`, title, status, code, detail }, status); };
+const dateOrNull = (what: string) => z.string({ message: `${what} is a date, YYYY-MM-DD, or null (no target).` }).refine((x) => { const d = realDay(x); return !!d && Number(d.slice(0, 4)) >= 2000 && Number(d.slice(0, 4)) <= 2200; }, `${what} is not a real date between 2000 and 2200.`).nullable();
+/** Break I2 (STANDARDS §4, optimistic concurrency): the date the person saw is sent back; a later change by someone else
+ *  is a 409 naming it, never overwritten in silence. */
 export const SetTarget = z.strictObject({
-  target_filing_on: z.string({ message: "target_filing_on is a date, YYYY-MM-DD, or null (no target)." }).refine((x) => { const d = realDay(x); return !!d && Number(d.slice(0, 4)) >= 2000 && Number(d.slice(0, 4)) <= 2200; }, "target_filing_on is not a real date between 2000 and 2200.").nullable(),
+  target_filing_on: dateOrNull("target_filing_on"),
+  seen: z.union([dateOrNull("seen"), z.undefined()]).refine((x) => x !== undefined, "Send \"seen\": the target filing date you read (null when there was none)."),
 });
 
 @Injectable()
@@ -101,13 +113,14 @@ export class FilingTargets {
   private async reach(actor: Actor, id: string) {
     if (!(actor.duties as readonly string[]).includes("case")) problem(403, "staff_only", "Staff only", `${actor.name} (simulated) cannot set a filing's target filing date: firm staff do.`);
     if (!UUID.test(id)) problem(404, "no_filing", "No such filing", "No such filing.");
-    const f = await this.db.filing.findUnique({ where: { id: id.toLowerCase() }, select: { id: true, caseId: true, status: true, active: true, targetFilingOn: true } });
+    const f = await this.db.filing.findUnique({ where: { id: id.toLowerCase() }, select: { id: true, caseId: true, status: true, active: true, targetFilingOn: true, stage: { select: { state: true } } } });
     if (!f) return problem(404, "no_filing", "No such filing", "No such filing.");
     const c = await this.r.reach(actor, f.caseId, "officer").catch((e: unknown) => { if (e instanceof HttpException && e.getStatus() === HttpStatus.NOT_FOUND) problem(404, "no_filing", "No such filing", "No such filing."); throw e; });
     return { f, c };
   }
-  private view(f: { id: string; status: string; active: boolean; targetFilingOn: Date | null }) {
-    return { filing: f.id, target_filing_on: f.targetFilingOn ? day(f.targetFilingOn) : null, read_only: f.status === "SUBMITTED" || !f.active };
+  private view(f: { id: string; status: string; active: boolean; targetFilingOn: Date | null; stage: { state: string } }) {
+    // Break N2: a filing on an ended stage is read-only too (its readiness is no longer read).
+    return { filing: f.id, target_filing_on: f.targetFilingOn ? day(f.targetFilingOn) : null, read_only: f.status === "SUBMITTED" || !f.active || f.stage.state !== "CURRENT" };
   }
 
   async read(actor: Actor, id: string) { return this.view((await this.reach(actor, id)).f); }
@@ -118,15 +131,16 @@ export class FilingTargets {
     const b = SetTarget.safeParse(body);
     if (!b.success) problem(400, "check_date", "Check the date", b.error!.issues[0]?.message ?? "Check the date.");
     const { f, c } = await this.reach(actor, id);
-    if (this.view(f).read_only) problem(409, "read_only", "Read-only", "This filing is submitted (or no longer filed): its target filing date stays as it was. Nothing was changed.");
+    if (this.view(f).read_only) problem(409, "read_only", "Read-only", "This filing is submitted, no longer filed, or on a stage that has ended: its target filing date stays as it was. Nothing was changed.");
     const before = f.targetFilingOn ? day(f.targetFilingOn) : null, after = b.data!.target_filing_on;
+    if ((b.data!.seen ?? null) !== before) problem(409, "changed", "Changed since you read it", `Someone set this filing's target filing date to ${before ?? "none"} after you read it: read it again, then try again. Nothing was changed.`);
     if (before === after) return this.view(f);
     const done = await this.db.$transaction(async (tx) => {
       // Only while it is still open and unchanged (a submission or another change at the same moment wins).
       const n = await tx.filing.updateMany({ where: { id: f.id, active: true, status: { not: "SUBMITTED" }, targetFilingOn: f.targetFilingOn }, data: { targetFilingOn: after ? new Date(`${after}T00:00:00Z`) : null } });
       if (n.count !== 1) problem(409, "changed", "Changed since you read it", "This filing changed at the same moment (submitted, or its date set): read it again. Nothing was changed.");
       await new Audit(tx as never).log(c.workspaceId, actor.id, "target filing date set", "filing", f.id, `${actor.name} set the target filing date of a filing on case ${c.id.slice(0, 8)}: ${before ?? "none"} → ${after ?? "none"}`, { before, after });
-      return tx.filing.findUnique({ where: { id: f.id }, select: { id: true, status: true, active: true, targetFilingOn: true } });
+      return tx.filing.findUnique({ where: { id: f.id }, select: { id: true, status: true, active: true, targetFilingOn: true, stage: { select: { state: true } } } });
     });
     return this.view(done!);
   }

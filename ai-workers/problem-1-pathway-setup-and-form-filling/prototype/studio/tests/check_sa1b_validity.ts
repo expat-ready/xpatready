@@ -5,14 +5,14 @@
 // by staff (audited; a client refused); readiness flags a document that will have ended by then and not one that will
 // not; no target date keeps today's rule; at submission the check runs again and its result is kept on the record.
 // Rules only, no AI (US$0). Values Sample until the immigration expert confirms (the stay rule is not cited: "Sample").
-//   zsh studio/tools/isolated.sh runtime_valid 4431 start && tsx studio/tests/check_sa1b_validity.ts 4431 xr_studio_runtime_valid
+//   zsh studio/tools/isolated.sh runtime_valid 4436 start && tsx --tsconfig studio/api/tsconfig.json studio/tests/check_sa1b_validity.ts 4436 xr_studio_runtime_valid
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { textPdf } from "../acceptance/lib/fixtures.ts";
 import { sourceEveryNumber } from "./fixtures/source-every-number.cjs";
-import { APPROVER, AUTHOR, CLIENT, PORT, REVIEWER, call, fillEverything, firms, inDays, main, ok, openCase, prepare, readyToFile, sql, validateRoundTrip, yearsAgo } from "../acceptance/lib/m3.ts";
+import { APPROVER, AUTHOR, CLIENT, PORT, REVIEWER, answer, call, fillEverything, firms, inDays, main, ok, openCase, prepare, readyToFile, sql, validateRoundTrip, yearsAgo } from "../acceptance/lib/m3.ts";
 import { flagWarnings, flagWarningsOf } from "../api/src/case-document-flags.ts";
-import { STAY_RULE, submittedValidity, validityWarnings, type ValidityAt } from "../api/src/document-validity.ts";
+import { filingKey, STAY_RULE, stayOf, submittedValidity, validityWarnings, type ValidityAt } from "../api/src/document-validity.ts";
 import type { SnapTypeDefaults } from "../engine/snapshot.ts";
 
 const words = (r: { body: any }) => String(r.body?.detail ?? r.body?.message ?? ""); // eslint-disable-line @typescript-eslint/no-explicit-any -- responses read loosely
@@ -49,7 +49,7 @@ await main("SA1B-VALIDITY", "document validity against the filing date and the s
   ok("SA-1B-156: once the IRCC rule is cited the same words carry no \"Sample\"", w.length === 1 && /^Passport ends on/.test(w[0].words), w);
   w = validityWarnings(passport("2027-01-30"), "END_OF_STAY", at({ filingDay: "2027-02-15" }));
   ok("SA-1B-22: a passport with no stay to check is checked against the filing date like any other", w.length === 1 && /before the target filing date/.test(w[0].words), w);
-  const rec = (submittedOn: string) => submittedValidity([{ ...row("doc-police", "2027-02-01", "police"), fileName: "police.pdf" }], ["S1"], [{ key: "police", name: "Police certificate", defaults: DEF("SUBMISSION") }], { submittedOn, combination: "wp.family", requestedEnd: null, checkedOn: TODAY });
+  const rec = (submittedOn: string) => submittedValidity([{ ...row("doc-police", "2027-02-01", "police"), fileName: "police.pdf" }], ["S1"], [{ key: "police", name: "Police certificate", defaults: DEF("SUBMISSION") }], { submittedOn, stayKind: "work permit", requestedEnd: null, checkedOn: TODAY });
   ok("SA-1B-155 pass (at submission): submitted 15 Feb, the check runs again and keeps what it found", rec("2027-02-15").validity.warnings.length === 1 && rec("2027-02-15").validity.submitted_on === "2027-02-15" && /had ended on 2027-02-01, before the filing was submitted on 2027-02-15/.test(rec("2027-02-15").validity.warnings[0].words), rec("2027-02-15"));
   ok("SA-1B-155 fail (at submission): submitted 20 Jan, nothing found (the record still says it was checked)", rec("2027-01-20").validity.warnings.length === 0 && rec("2027-01-20").validity.checked_on === TODAY);
 
@@ -57,13 +57,20 @@ await main("SA1B-VALIDITY", "document validity against the filing date and the s
   const docs = [row("p1", "2099-06-01", "passport"), row("o1", "2099-02-01", "other")];
   const fakeDb = { caseDocument: { findMany: async () => docs }, checklistLine: { findMany: async () => [] } } as never;
   const types = [{ key: "passport", name: "Passport", defaults: DEF("END_OF_STAY") }, { key: "other", name: "Police certificate", defaults: DEF("SUBMISSION") }];
-  let m = await flagWarningsOf(fakeDb, ["S1"], types, { filingOf: () => ({ target: "2099-02-15", combination: "wp.family" }), requestedEnd: "2099-09-01" });
-  ok("SA-1B-155/156 pass (readiness): the person's filing's target date and requested stay reach readiness as warnings", (m.get("S1|passport") ?? []).some((x) => /before the requested end of stay/.test(x.words)) && (m.get("S1|other") ?? []).some((x) => /before the target filing date/.test(x.words)), [...m]);
-  m = await flagWarningsOf(fakeDb, ["S1"], types, { filingOf: () => ({ target: null, combination: "vv.single" }), requestedEnd: "2099-09-01" });
+  const fl = (id: string, target: string | null, combination = "wp.family") => ({ id, owner: "S1", subjects: ["S1"], target, combination });
+  let m = await flagWarningsOf(fakeDb, ["S1"], types, { filings: [fl("F1", "2099-02-15")], stayOf: () => ({ kind: "work permit", end: "2099-09-01" }) });
+  ok("SA-1B-155/156 pass (readiness): the filing's target date and requested stay reach readiness as warnings, under that filing", (m.get(filingKey("F1", "S1", "passport")) ?? []).some((x) => /before the requested end of stay/.test(x.words)) && (m.get(filingKey("F1", "S1", "other")) ?? []).some((x) => /before the target filing date/.test(x.words)) && !m.has("S1|other"), [...m]);
+  m = await flagWarningsOf(fakeDb, ["S1"], types, { filings: [fl("F1", "2099-02-15"), fl("F2", "2099-01-20")], stayOf: () => ({ kind: null, end: null }) });
+  ok("SA-1B-155 pass/fail (review I1): one person on two filings is checked against each filing's own date: flagged on the one filed 15 Feb, not on the one filed 20 Jan",
+    (m.get(filingKey("F1", "S1", "other")) ?? []).length === 1 && !m.has(filingKey("F2", "S1", "other")), [...m]);
+  m = await flagWarningsOf(fakeDb, ["S1"], types, { filings: [fl("F1", null, "vv.single")], stayOf: (x) => stayOf([], x, "C") });
   ok("SA-1B-155/156 fail (readiness): no target date and a combination not in the table: nothing beyond CS-D7's", !m.size, [...m]);
   m = await flagWarningsOf(fakeDb, ["S1"], types);
   ok("CS-D7 unchanged: without the filing's context readiness reads as before", !m.size, [...m]);
-  ok("SA-1B-156 (data, P-319): the stay rule is a Sample table naming its fact and filings, with no citation yet", STAY_RULE.fact === "case.requested_stay_end" && STAY_RULE.filings["wp.family"] === "work permit" && STAY_RULE.filings["sp.outside"] === "study permit" && STAY_RULE.citation === null);
+  ok("SA-1B-156 (data, P-319): the stay rule is a Sample table naming its fact and filings, with no citation yet", STAY_RULE.filings["wp.family"]?.fact === "person.intended_employment_end_date" && STAY_RULE.filings["wp.family"]?.kind === "work permit" && STAY_RULE.filings["sp.outside"]?.kind === "study permit" && STAY_RULE.citation === null);
+  const ans = [{ subjectId: "S1", field: "person.intended_employment_end_date", value: "2099-09-01" }, { subjectId: "S2", field: "person.intended_employment_end_date", value: "2099-03-01" }, { subjectId: "C", field: "case.study_end_date", value: "2099-07-01" }];
+  ok("SA-1B-156 (data): a person. fact is read from the filing's own owner, a case. fact from the application; a combination not in the table has none",
+    stayOf(ans, { combination: "wp.family", owner: "S1" }, "C").end === "2099-09-01" && stayOf(ans, { combination: "wp.family", owner: "S2" }, "C").end === "2099-03-01" && stayOf(ans, { combination: "sp.outside", owner: "S1" }, "C").end === "2099-07-01" && stayOf(ans, { combination: "vv.single", owner: "S1" }, "C").kind === null && stayOf(ans, { combination: "__proto__", owner: "S1" }, "C").kind === null);
   const P = join(import.meta.dirname, "..", "..", "..", "product");
   const trace = readFileSync(join(P, "compliance-trace.md"), "utf8"), assumptions = readFileSync(join(P, "ASSUMPTIONS.md"), "utf8");
   ok("P-170: the citation is present or the wording says Sample (compliance-trace.md and ASSUMPTIONS.md carry the row)", /SA1B-VALIDITY/.test(trace) && /SA1B-VALIDITY/.test(assumptions) && (STAY_RULE.citation !== null || /^Sample: /.test(validityWarnings(passport("2027-06-01"), "END_OF_STAY", at({ stayKind: "work permit", requestedEnd: "2027-09-01" }))[0]?.words ?? "")));
@@ -92,6 +99,8 @@ await main("SA1B-VALIDITY", "document validity against the filing date and the s
     const a = await call("POST", `/library/changes/${p.body?.id}/approve`, { note: "Second person (SA1B-VALIDITY setup)." }, APPROVER);
     return { p, a };
   };
+  r = await call("POST", `/library/document-types/${OTHER}/defaults`, { ...base, has_expiry: false, expiry_reference: "SUBMISSION", ...CITED, reason: "Test: no expiry with a reference day." }, AUTHOR);
+  ok("SA-1B-22 fail (break N1): \"no expiry date\" with a reference day is refused (400)", r.status === 400 && /no expiry date/.test(words(r)), r.body);
   const o = await approve(OTHER, "SUBMISSION"), pp = await approve(PASSPORT, "END_OF_STAY");
   ok("SA-1B-22 pass: each reference day is proposed with its words and approved by a second person", o.p.status < 300 && o.a.status < 300 && pp.p.status < 300 && pp.a.status < 300 && /expiry checked against the filing date/.test(o.p.body?.label ?? ""), [o.p.body, o.a.status, pp.p.body, pp.a.status]);
   await sourceEveryNumber(PORT, wp);
@@ -103,6 +112,9 @@ await main("SA1B-VALIDITY", "document validity against the filing date and the s
   ok("setup: wp.family is released with the two reference days", r.status === 201, words(r) || r.status);
   const snap = sql(`select r.snapshot::text from config_release r where r.combination_id='${wp}' order by r.version desc limit 1`) ?? "";
   ok("SA-1B-22 pass: the case's pinned release carries each type's reference day", /"expiry_reference": ?"SUBMISSION"/.test(snap) && /"expiry_reference": ?"END_OF_STAY"/.test(snap), snap.length);
+  r = await call("POST", `/library/document-types/${OTHER}/defaults`, { ...base, max_age_days: 400, ...CITED, reason: "Test: only the age changes (SA1B-VALIDITY)." }, AUTHOR);
+  ok("SA-1B-22 (review nit 4, after the release): a proposal that leaves expiry_reference out keeps the approved one (its stored after says SUBMISSION)", r.status === 201 && (r.body?.change?.values?.expiry_reference ?? null) === "SUBMISSION", r.body?.change?.values);
+  if (r.body?.id) await call("POST", `/library/changes/${r.body.id}/withdraw`, { note: "Test: withdrawn (SA1B-VALIDITY)." }, AUTHOR);
 
   const c = await openCase(wp, [{ role: "principal", name: "Sample Client V", dob: yearsAgo(40) }], { representative: f.rep!, caseOfficers: [f.officer!] });
   const A = c.subjects["Sample Client V"];
@@ -126,22 +138,34 @@ await main("SA1B-VALIDITY", "document validity against the filing date and the s
   r = await call("GET", `/runtime/filings/${F}/target-filing-date`, undefined, c.officer);
   ok("SA-1B-155: a filing starts with no target filing date", r.status === 200 && r.body?.target_filing_on === null && r.body?.read_only === false, r.body);
   ok("SA-1B-155 (no target date): today's rule, unchanged: a document valid today is not flagged", !/before the target filing date/.test(warnsOf(p)), warnsOf(p));
-  r = await call("POST", `/runtime/filings/${F}/target-filing-date`, { target_filing_on: inDays(35) }, CLIENT);
+  r = await call("POST", `/runtime/filings/${F}/target-filing-date`, { target_filing_on: inDays(35), seen: null }, CLIENT);
   ok("SA-1B-155 fail: a client cannot set the target filing date (403)", r.status === 403, r.body);
-  r = await call("POST", `/runtime/filings/${F}/target-filing-date`, { target_filing_on: "2027-02-30" }, c.officer);
+  r = await call("POST", `/runtime/filings/${F}/target-filing-date`, { target_filing_on: "2027-02-30", seen: null }, c.officer);
   ok("SA-1B-155 fail: a date that does not exist is refused (400)", r.status === 400 && /not a real date/.test(words(r)), r.body);
-  r = await call("POST", `/runtime/filings/00000000-0000-4000-8000-000000000000/target-filing-date`, { target_filing_on: inDays(35) }, c.officer);
+  r = await call("POST", `/runtime/filings/00000000-0000-4000-8000-000000000000/target-filing-date`, { target_filing_on: inDays(35), seen: null }, c.officer);
   ok("SA-1B-155 fail: an unknown filing is 404", r.status === 404, r.body);
   const audits = () => Number(sql(`select count(*) from audit_event where entity_key='${F}' and action='target filing date set'`) ?? "-1");
   r = await call("POST", `/runtime/filings/${F}/target-filing-date`, { target_filing_on: inDays(35) }, c.officer);
+  ok("SA-1B-155 fail (STANDARDS §4): a save without the date it read is refused (400)", r.status === 400 && /seen/.test(words(r)), r.body);
+  r = await call("POST", `/runtime/filings/${F}/target-filing-date`, { target_filing_on: inDays(35), seen: null }, c.officer);
   p = (await prepare(c.id, c.officer)).p;
   ok("SA-1B-155 pass: staff set a target filing date 35 days ahead (one audit line); the document ending in 20 days is flagged, never a block",
     r.status === 200 && r.body?.target_filing_on === inDays(35) && audits() === 1 && new RegExp(`ends on ${inDays(20)}, before the target filing date ${inDays(35)}`).test(warnsOf(p)), [r.body, audits(), warnsOf(p)]);
   ok("SA-1B-155: the flag is a warning, not a block", !JSON.stringify(p?.readiness.find((x) => x.filing === F)?.blocks ?? []).includes("target filing date"));
-  r = await call("POST", `/runtime/filings/${F}/target-filing-date`, { target_filing_on: inDays(10) }, c.officer);
+  r = await call("POST", `/runtime/filings/${F}/target-filing-date`, { target_filing_on: inDays(10), seen: null }, c.officer);
+  ok("SA-1B-155 fail (break I2): a second person saving over a date set after they read it gets 409 naming it; nothing changed", r.status === 409 && words(r).includes(inDays(35)) && audits() === 1, [r.status, words(r)]);
+  r = await call("POST", `/runtime/filings/${F}/target-filing-date`, { target_filing_on: inDays(10), seen: inDays(35) }, c.officer);
   p = (await prepare(c.id, c.officer)).p;
   ok("SA-1B-155 fail: moved to 10 days ahead, the document is valid then: not flagged", r.status === 200 && !/before the target filing date/.test(warnsOf(p)) && audits() === 2, [warnsOf(p), audits()]);
-  ok("SA-1B-156 fail (on the case): wp.family's filing has no requested end of stay answered: the passport gives no stay warning", !/requested end of stay/.test(warnsOf(p)), warnsOf(p));
+  ok("SA-1B-156 fail (on the case): no end of intended work answered yet: the passport gives no stay warning", !/requested end of stay/.test(warnsOf(p)), warnsOf(p));
+  // SA-1B-156 end to end: the pack's own question (IMM 1295 "Details of intended work: To", person.intended_employment_end_date).
+  r = await answer(c.id, A, "person.intended_employment_end_date", inDays(500));
+  p = (await prepare(c.id, c.officer)).p;
+  ok("SA-1B-156 pass (on the case): the principal asks to work to a day after the passport ends: one Sample stay warning on their filing, never a block",
+    r.status < 300 && (warnsOf(p).match(/before the requested end of stay/g) ?? []).length === 1 && new RegExp(`Sample: .*ends on ${inDays(400)}, before the requested end of stay on ${inDays(500)}`).test(warnsOf(p)) && !JSON.stringify(p?.readiness.find((x) => x.filing === F)?.blocks ?? []).includes("end of stay"), [r.status, words(r), warnsOf(p)]);
+  r = await answer(c.id, A, "person.intended_employment_end_date", inDays(300));
+  p = (await prepare(c.id, c.officer)).p;
+  ok("SA-1B-156 fail (on the case): asking to work to a day before the passport ends: no stay warning", r.status < 300 && !/requested end of stay/.test(warnsOf(p)), [r.status, warnsOf(p)]);
 
   // At submission: the check runs again against the day it was submitted, and the record keeps the result.
   r = await expire(doc, inDays(-1));
@@ -162,7 +186,7 @@ await main("SA1B-VALIDITY", "document validity against the filing date and the s
   const kept = sql(`select e::text from filing_record r, jsonb_array_elements(r.filed_facts) e where r.filing_id='${F}' and e ? 'validity'`) ?? "";
   ok("SA-1B-155 pass (at submission): recorded today, the check ran again and the record keeps the document that had ended", r.status < 300 && new RegExp(`had ended on ${inDays(-1)}, before the filing was submitted on ${inDays(0)}`).test(kept) && kept.includes(doc), [r.status, words(r), kept]);
   ok("SA-1B-155: the forms' entries of the record are unchanged (each still names its item)", Number(sql(`select count(*) from filing_record r, jsonb_array_elements(r.filed_facts) e where r.filing_id='${F}' and not (e ? 'validity') and not (e ? 'item')`) ?? "-1") === 0);
-  r = await call("POST", `/runtime/filings/${F}/target-filing-date`, { target_filing_on: inDays(40) }, c.officer);
+  r = await call("POST", `/runtime/filings/${F}/target-filing-date`, { target_filing_on: inDays(40), seen: inDays(10) }, c.officer);
   ok("SA-1B-155 fail: a submitted filing's target filing date is read-only (409)", r.status === 409 && /submitted/.test(words(r)), r.body);
 
   // The database refuses a published reference day without its words (AGENTS rule 4), as for the other defaults.

@@ -23,7 +23,7 @@ import { CorrectNumber, RecordSubmission } from "../../contracts/submission-reco
 import { checkApplicationNumber, duplicateWarning, type NumberRule } from "../../engine/runtime/filing-record.ts";
 import { recordedPeople, coverageProblem, duplicateInGroup, submittedOnProblem } from "../../engine/runtime/submission-record.ts";
 import { behindOf, preparersOf, reviewRecordOf } from "../../engine/runtime/preparers.ts";
-import { anyReference, requestedEndOf, submittedValidity } from "./document-validity.ts"; // SA1B-VALIDITY (2)
+import { anyReference, filingsOfCase, stayOf, submittedValidity } from "./document-validity.ts"; // SA1B-VALIDITY (2)
 import { caseWork } from "./case-work.ts"; // BK-18 (QA-448): who really prepared the filing
 import { checkValue } from "../../engine/runtime/case.ts";
 import { formCoverage } from "../../engine/runtime/forms.ts";
@@ -164,9 +164,16 @@ export class Submission {
     // SA1B-VALIDITY (2), SA-1B-155: the validity check runs again against the day each filing was submitted; its result
     // is kept on the record as one `{ validity }` entry after the forms' (only when the release names a reference day).
     const types = ((s as { document_types?: { key: string; name: string; defaults?: import("../../engine/snapshot.ts").SnapTypeDefaults }[] }).document_types ?? []);
-    const validityDocs = anyReference(types) ? await this.db.caseDocument.findMany({ where: { subjectId: { in: [...new Set(filings.flatMap((f) => f.applicants.map((a) => a.subject)))] }, current: true }, select: { id: true, subjectId: true, documentType: true, expiresOn: true, fileName: true } }) : null;
-    const requestedEnd = requestedEndOf(answers, people.find((p) => p.role === "case")?.subjectId), checkedOn = new Date().toISOString().slice(0, 10);
-    const validityOf = (l: { filing: string; submitted_on: string }) => validityDocs ? [submittedValidity(validityDocs, filings.find((f) => f.id === l.filing)!.applicants.filter((a) => a.mode === "applying").map((a) => a.subject), types, { submittedOn: l.submitted_on, combination: String((filings.find((f) => f.id === l.filing) as { combination?: string } | undefined)?.combination ?? ""), requestedEnd, checkedOn })] : [];
+    // The same reading as readiness (break N3): each filing's owner and everyone on it, the answers as checked.
+    const vFilings = anyReference(types) ? await filingsOfCase(this.db, c.id) : [];
+    const validityDocs = vFilings.length ? await this.db.caseDocument.findMany({ where: { subjectId: { in: [...new Set(vFilings.flatMap((f) => f.subjects))] }, current: true }, select: { id: true, subjectId: true, documentType: true, expiresOn: true, fileName: true } }) : null;
+    const checked = answers.filter((x) => checkValue(s, x.field, x.value, new Date()).length === 0), caseSubject = people.find((p) => p.role === "case")?.subjectId, checkedOn = new Date().toISOString().slice(0, 10);
+    const validityOf = (l: { filing: string; submitted_on: string }) => {
+      const f = vFilings.find((x) => x.id === l.filing);
+      if (!validityDocs || !f) return [];
+      const stay = stayOf(checked, f, caseSubject);
+      return [submittedValidity(validityDocs, f.subjects, types, { submittedOn: l.submitted_on, stayKind: stay.kind, requestedEnd: stay.end, checkedOn })];
+    };
     // BK-18 (QA-448): the case's own work record, read once before the lock (never a second connection under it).
     const work = await caseWork(this.db, c.id);
     await this.db.$transaction(async (tx) => {
