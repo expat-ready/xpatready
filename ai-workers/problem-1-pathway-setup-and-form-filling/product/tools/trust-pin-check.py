@@ -29,17 +29,18 @@ def pinned(text):
 
 
 def qa_statuses(text):
-    """{row: status} from every table of qa's list that has a Status column (the first row of an id wins)."""
-    out, col = {}, None
+    """{row: status} from every table of qa's list that has a Status column (the first row of an id wins). A row whose cell
+    count differs from its header's is left out: its Status cell cannot be told (qa's C table header has one cell fewer)."""
+    out, col, width = {}, None, 0
     for line in text.splitlines():
         if not line.startswith("|"):
             col = None  # a table ends at its first non-table line
             continue
         cells = [c.strip() for c in line.strip().strip("|").split("|")]
         if "Status" in cells:
-            col = cells.index("Status")
+            col, width = cells.index("Status"), len(cells)
             continue
-        if col is None or set(cells[0]) <= set("-: ") or len(cells) <= col:
+        if col is None or set(cells[0]) <= set("-: ") or len(cells) != width:
             continue
         out.setdefault(cells[0], cells[col])
     return out

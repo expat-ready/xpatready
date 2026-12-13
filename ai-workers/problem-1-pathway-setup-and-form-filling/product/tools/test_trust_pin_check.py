@@ -75,6 +75,26 @@ class TrustPinCheck(unittest.TestCase):
         self.assertIn("WARN  trust pin: R1.4 is pinned Works", r.stdout)
         self.assertEqual(r.returncode, base.returncode, r.stdout[-2000:])
 
+    def test_check_docs_fails_on_a_broken_check(self):
+        path = os.path.join(self.tmp, "check.ts")
+        with open(path, "w", encoding="utf-8") as f:
+            f.write("const OTHER = {};\n")
+        r = run("bash", os.path.join(TOOLS, "check-docs.sh"), env={"TRUST_PIN_TEST": path})
+        self.assertEqual(r.returncode, 1, r.stdout[-2000:])
+        self.assertIn("TRUST PIN: trust-pin-check.py failed (exit 2)", r.stdout)
+
+    def test_row_wider_than_its_header_is_not_read(self):
+        caps = os.path.join(self.tmp, "caps.md")
+        with open(caps, "w", encoding="utf-8") as f:
+            f.write("| # | Status | Note |\n|---|---|---|\n| R1.4 | M2 | Works | extra |\n")
+        test = os.path.join(self.tmp, "check.ts")
+        with open(test, "w", encoding="utf-8") as f:
+            f.write('const PINNED: Record<string, string> = { "R1.4": "Works" };\n')
+        r = run(sys.executable, "-I", TOOL, "--caps", caps, "--test", test)
+        self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+        self.assertIn("R1.4 is pinned Works", r.stdout)
+        self.assertIn("not a row", r.stdout)
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)
