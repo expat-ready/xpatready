@@ -49,3 +49,15 @@ Raise it, most valuable first:
 * Gate P2's per-person questions (plain words, a later row).
 
 **Not tested:** a real screen reader, 200 % zoom, an intended user's unaided walk (D17 and D20 stay with the founder).
+
+## Round 2, at 35d9b8e3baaee8a1e2d0d17d732e4016ff3c6181 (rev439b on :4580, fresh, stopped; US$0)
+* **J7, a principal with parents: now held.** The principal, then their parents, then the application, then the next
+  person (`check_qa439_deciders_first.ts` 19/19; `check_pl17_grouping_browser.ts` 22/22). The check is 18/18 at 1024
+  and 18/18 at 375.
+* **J6, the staff view: now failed (review R2-I1).** The Agent view's tabs at 1440 on the family case read "The
+  application [active] | Priya Raman | … | The representative". In round 1 they read "The representative > The
+  application > …". The representative's tab moved from first to last, and the Agent view now opens on a different
+  tab.
+* **Score: 8/10 (pass, no 0).** I1 is fixed, which raises Visual quality. The J6 regression lowers it again, so that
+  criterion stays at ½. The other criteria are as above.
+* To raise it: fix R2-I1, then run axe.

@@ -96,5 +96,13 @@ ok("fail-before: at principal + 0.25 the application came between the principal 
 const staffOrd = ord(personRank(fam, true));
 ok("pass: staff views keep the list's order (the application first)", JSON.stringify(staffOrd) === JSON.stringify(["app", "p", "p/parent_1", "s", "s/parent_1"]), staffOrd);
 
+// Review R2-I1 (round 2): a subject not on the people list (the Agent view's "representative") comes first on the
+// screens (-1, as their findIndex did) and last in the engine (as before).
+const withRep = ["s", "app", "representative", "p"];
+const repStaff = [...withRep].sort((x, y) => personRank(fam, true, -1)(x) - personRank(fam, true, -1)(y));
+ok("pass: on the screens a subject not on the list comes first (staff: the representative, then the list's order)", JSON.stringify(repStaff) === JSON.stringify(["representative", "app", "p", "s"]), repStaff);
+const repEngine = [...withRep].sort((x, y) => personRank(fam)(x) - personRank(fam)(y));
+ok("pass: in the engine a subject not on the list comes last, as before", repEngine[repEngine.length - 1] === "representative", repEngine);
+
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

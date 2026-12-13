@@ -424,7 +424,7 @@ function relativesWords(view: View) {
  *  applicant first"), so a part the principal's answers decide (a minor's custodianship) is never asked before them;
  *  staff views (`staff`) keep the application first. */
 export function personAt(people: View["case"]["people"], staff = false) {
-  return personRank(people.map((p) => ({ id: p.subject_id, role: p.role })), staff);
+  return personRank(people.map((p) => ({ id: p.subject_id, role: p.role })), staff, -1); // a subject not on the list (the representative) first, as before
 }
 
 /** Parts person by person, in the case's order (the principal, the application, then the family; staff views: the

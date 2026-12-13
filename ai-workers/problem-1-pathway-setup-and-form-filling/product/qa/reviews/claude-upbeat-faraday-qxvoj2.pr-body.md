@@ -19,12 +19,13 @@ In the client's questionnaire each person's list now starts with their Personal 
 8. **Review round 1 (49e3b537c6, Changes)**, fixed in 80b12b85ed and the commit after it:
    * I1: the application's parts came between the principal and the principal's own parents (+0.25 against a relative's +0.5; B128). Now one rule, `engine/runtime/person-rank.ts`, read by the engine (`case.ts`) and the client's screens (`questionnaire.tsx` personAt): the application comes after the principal and theirs (+0.75). Staff views keep the list's order. The two CommonJS checks keep a copy at +0.75 (Nit N1: they cannot import the `.tsx`); `check_pl17_grouping_browser.ts` now imports the shared rank (it kept the old application-first order, and at +0.75 compared the wrong parts: 21/22 → 22/22).
    * I2: a part an answer adds was untested; a fixed case now places it right after the part before it (the reviewer's mutation, `k: 1e9 + step`, fails it: 31/32).
+9. **Review round 2 (35d9b8e3ba, Block: R2-I1)**: the shared rank put a subject not on the people list (the Agent view's "The representative") last, where the screens' `findIndex` had put it first; the Agent view's tabs and QA-417's "to confirm" tabs moved. Fixed: `personRank(people, caseFirst, unknownAt)`; the screens pass -1, the engine keeps `people.length`. Pure lines added (21/21); on a fresh copy the Agent view's tabs read "The representative [active] | The application | Sample Applicant A | Sample Spouse A | Sample Child T", as on main.
    * Pre-existing, not changed here: P1 `/api/demo/status` 403 on a client load; P2 each person's sex-identifier questions are asked before the application's "Is this a request…" (same class as QA-439, needs its own row); P3 as below.
 
 ## Done when; stop after 3 tries
 The row's own Done-when, word for word: "The check's match accepts the split part names (a test-only first commit, which leaves the real failures red: about 7 of 16), then the fix turns `check_qa439_deciders_first.cjs` 16/16 on a fresh isolated copy twice, at 1024 and 375; gate-b C6.2 and C4.9 packs stay green; `check_qa427_client_card.cjs` 12/12."
 
-The full check has 18 lines: the row's 16 came from a run that stopped at check 4's old question words. Tries used: 2 on the row's check (the first fix left the Study permit child at 17/18); 1 on the parts-keep-their-order regression; 1 on review round 1.
+The full check has 18 lines: the row's 16 came from a run that stopped at check 4's old question words. Tries used: 2 on the row's check (the first fix left the Study permit child at 17/18); 1 on the parts-keep-their-order regression; 1 on review round 1; 1 on review round 2.
 
 | Done-when line | Test | Result |
 |---|---|---|
@@ -34,7 +35,7 @@ The full check has 18 lines: the row's 16 came from a run that stopped at check 
 | gate-b C6.2 and C4.9 packs stay green | `node tools/gate-b.mjs --kind code` after round 1's fix | exit 0; C6.2-application-type 8/8; C4.9 has no pack (NOT TESTED, as on main) |
 | `check_qa427_client_card.cjs` 12/12 | fresh copy after round 1's fix (g427) | **12 PASS, 0 FAIL, exit 0** |
 
-Also: walk at 1440 (the same check, fresh copy forms_walk): 18 PASS, 0 FAIL, exit 0. Pure checks: `check_qa439_deciders_first.ts` 19/19 (5 new), `check_b107_form_field_gates.ts` all passed (6 new, QA439-1..6), `check_qa439_asked_beside.ts` 8/8 (new), `check_pl17_grouping.ts` 32/32 (4 new; with the base order taken out 28/30; with an added part sent to the end 31/32). `graph.mjs --check` exit 0; `count-any` 413 (base 413); typecheck: no new type errors (15 known). Gate B's setup `setup_vv_m3.ts` printed 44/46 (S2w IMM 5476 signer, S7a fees route): neither reads a changed file.
+Also: walk at 1440 (the same check, fresh copy forms_walk): 18 PASS, 0 FAIL, exit 0. Pure checks: `check_qa439_deciders_first.ts` 21/21 (7 new), `check_b107_form_field_gates.ts` all passed (6 new, QA439-1..6), `check_qa439_asked_beside.ts` 8/8 (new), `check_pl17_grouping.ts` 32/32 (4 new; with the base order taken out 28/30; with an added part sent to the end 31/32). `graph.mjs --check` exit 0; `count-any` 413 (base 413); typecheck: no new type errors (15 known). Gate B's setup `setup_vv_m3.ts` printed 44/46 (S2w IMM 5476 signer, S7a fees route): neither reads a changed file.
 
 Mutation: the application at +0.25 again fails the person-rank line (18/19). Taking `inBaseOrder` out of `clientParts` fails the 2 new PL-17 lines (28/30). The test-only commit is the fail-before (8 FAIL on main 017dfa78b7); each new rule has a fail-before line (`fail-before: with no screening question the author's chosen sections come before Personal details`; QA439-2, -4).
 
