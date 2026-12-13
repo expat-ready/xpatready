@@ -33,3 +33,11 @@ Can someone who may dispatch on main (the Lead on the Mac, a Founder desk, or th
 
 ## Suggestions
 * *Needed for the proof* · *Scaffolding*: on keyed-walk rows, name the dispatcher as the Lead or desk, and the reader as qa. Cloud qa has been refused this dispatch twice (7 Dec, 13 Dec).
+
+## Result, 13 Dec ~11:1x IST (after the dispatch by Founder desk 3)
+After the refusal above, Founder desk 3 started walks-boldsign on main. qa read the run with GET only, from the run, job and job-log endpoints. qa did not dispatch anything itself.
+* Run [49070616603](https://github.com/expat-ready/xpatready/actions/runs/49070616603): workflow_dispatch on main, head c3c1ea62d. Attempt 1, 05:14:29Z to 05:21:52Z, conclusion success. Job j_54 150943086644 success.
+* j_54 on the BoldSign sandbox rail: **22 PASS · 0 FAIL · 0 HELD** (counted from the job log's PASS/FAIL/HELD lines). `journey j_54: exit 0`, `copy j54 stop: exit 0`, clean-up "0 envelope(s) not signed". Artifact walk-j_54-boldsign-c3c1ea62d… id 16657757318.
+* Steps W1-W9 all PASS. W1 provider BOLDSIGN. W2 the client signs on BoldSign. W3 the firm signs last, SIGNED. W4-W5 the sealed copy and audit file are stored, hashed and downloaded with the same sha256. W6 they are listed on the person, and the card is Signed with the signed copy. W7 an uploaded PDF goes to two people, both sign, it is filed on both, and the prospect does not move. W8 422 and 401. W9 Send for signature is offered. No page error.
+
+**Done when: met.** One walks-boldsign run on main's head exits success with j_54 22/22 (0 FAIL). Its run id and head are quoted in `qa/CAPABILITIES.md` R1.54 and in GJ4's note (`qa/golden-journeys-2026-12-11.md`). R1.54 stays Works, now proved on c3c1ea62d. GJ4 stays pass. No bug row. Tries: 1 dispatch (Founder desk 3).
