@@ -26,3 +26,9 @@ Results on 3256e6ae5f and the commits before it:
 4. Re-stamp (13 Dec): pr-rules failed on dbb965e772 with "FAIL  migration slots: 1 new migration(s) against main's newest 20261213010000 (20261212170000_forms__cs98r2_online_account)". The folder is renamed to 20261213050000_forms__cs98r2_online_account; the only change is the path written in its rollback.sql. migration.sql is byte-identical (a git rename at 100%). check_cs98r_lmia_rules.ts passed 102/102 on a fresh isolated copy after the rename. The reviewer's diff-only verdict on the new head is posted as a PR comment by the lane. Post the Approve line on the new head only if that verdict says Approve.
 
 5. On dd0c91f69a, CI `fast` failed on the UTC-day check (LR-138), at the read-date refine in contracts/form-library.ts (`new Date(...).toISOString().slice(0, 10)`). A source's read date belongs to no firm and only has to be today somewhere (the UTC+14 bound), so the line now carries the check's own marker `// utc-day: <why>`. Nothing else changed. `utc-day-check.py origin/main` gives ok. The reviewer's diff-only verdict on the new head is posted as a PR comment by the lane.
+
+6. On dd0c91f69a, CI `gates` failed on eslint ("FAIL  eslint: 19 finding(s) beyond the baseline"). The baseline holds 9 `any` for tests/check_cs98r_lmia_rules.ts, and the CS-98r-2 block added more, plus an unused `unmapped`. Fix:
+   - typed the sample and fee-table reads (`Src` and row types);
+   - the engine fixtures go through `as unknown as Parameters<typeof …>[0]`;
+   - removed `unmapped`.
+   Test file only. Results: `npx eslint --pass-on-unpruned-suppressions` on every changed .ts gives exit 0; check_cs98r_lmia_rules.ts 102/102 on a fresh isolated copy; typecheck shows no new errors. The reviewer's diff-only verdict on the new head is posted as a PR comment by the lane.

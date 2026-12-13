@@ -429,15 +429,16 @@ const onTario = (rs: SnapRules[] | null, day = "2026-06-01") => ruleAt(rs, "wage
   // its LMIA Online filing an online-only form line (G5/P-248 "an online-only form"; P-171 (3)) with no field map, its
   // one document line Sample, its fee line from samples/fee-table.json with ESDC's words. The values are the data files'.
   {
-    const LIB = JSON.parse(readFileSync(join(import.meta.dirname, "..", "samples", "form-library-sample.json"), "utf8")).online_only as { forms: any[]; document_lines: any[]; sections: any[] };
+    type Src = { page: string; url: string; quote: string; read: string };
+    const LIB = JSON.parse(readFileSync(join(import.meta.dirname, "..", "samples", "form-library-sample.json"), "utf8")).online_only as { forms: { combination: string; formKey: string; title: string; account: string; number?: string; source: Src }[]; document_lines: { combination: string; documentTypeKey: string; appliesToRoles: string[]; attachMode: string; providedBy: string; sourceQuote: string }[]; sections: { combination: string; section: string }[] };
     const emp = LIB.forms.find((f) => f.combination === LM)!, doc = LIB.document_lines.find((d) => d.combination === LM)!;
     const code = emp.formKey.replace(/^([A-Z]+)\s*(\d)/, "$1 $2");   // the library's spelling of a form number (normaliseCode: "EMP 5626")
     // The engine's rule first (pure): only a line marked online-only skips the field map; a PDF line without one is asked for it.
     const { formsWithoutFieldMap } = await import("../engine/programs.ts");
     const { channelProblems } = await import("../engine/channels.ts");
-    ok("CS-98r-2 pass (engine): an online-only line asks for no field map", formsWithoutFieldMap({ forms: [{ form_number: "T 1", form_kind: "data_form", online_only_filing: true, channel: "ONLINE" }], field_maps: [] } as any).length === 0);
-    ok("CS-98r-2 fail (engine): a PDF line without a map is still asked for one, beside an online-only line", formsWithoutFieldMap({ forms: [{ form_number: "T 1", form_kind: "data_form", online_only_filing: true, channel: "ONLINE" }, { form_number: "T 2", form_kind: "data_form" }], field_maps: [] } as any).map((f) => f.form_number).join() === "T 2");
-    const chan = (channel?: string, account: string | null = "LMIA_ONLINE", portal: string | null = "LMIA_ONLINE") => channelProblems({ forms: [{ form_number: "T 1", form_kind: "data_form", online_only_filing: true, online_only_account: account, ...(channel ? { channel } : {}) }], canonical_fields: [], field_maps: [], combination: { portal } } as any).filter((p) => p.level === "error");
+    ok("CS-98r-2 pass (engine): an online-only line asks for no field map", formsWithoutFieldMap({ forms: [{ form_number: "T 1", form_kind: "data_form", online_only_filing: true, channel: "ONLINE" }], field_maps: [] } as unknown as Parameters<typeof formsWithoutFieldMap>[0]).length === 0);
+    ok("CS-98r-2 fail (engine): a PDF line without a map is still asked for one, beside an online-only line", formsWithoutFieldMap({ forms: [{ form_number: "T 1", form_kind: "data_form", online_only_filing: true, channel: "ONLINE" }, { form_number: "T 2", form_kind: "data_form" }], field_maps: [] } as unknown as Parameters<typeof formsWithoutFieldMap>[0]).map((f) => f.form_number).join() === "T 2");
+    const chan = (channel?: string, account: string | null = "LMIA_ONLINE", portal: string | null = "LMIA_ONLINE") => channelProblems({ forms: [{ form_number: "T 1", form_kind: "data_form", online_only_filing: true, online_only_account: account, ...(channel ? { channel } : {}) }], canonical_fields: [], field_maps: [], combination: { portal } } as unknown as Parameters<typeof channelProblems>[0]).filter((p) => p.level === "error");
     ok("CS-98r-2 pass/fail (engine): an online-only line filed Online has no channel error; filed as a PDF upload it is refused", chan("ONLINE").length === 0 && chan().some((p) => /filed only in its online system/.test(p.message)), [chan("ONLINE"), chan()]);
     ok("CS-98r-2 fail (engine, Lead 14 option A): an online-only line on a combination filed in another system, in none, or with no system recorded is refused, naming it", /filed only in LMIA Online \(ESDC\), and this combination is filed in IRCC Portal/.test(chan("ONLINE", "LMIA_ONLINE", "IRCC_PORTAL")[0]?.message ?? "") && /filed in no online system/.test(chan("ONLINE", "LMIA_ONLINE", null)[0]?.message ?? "") && /this combination is filed on paper, with no online system/.test(chan("ONLINE", "LMIA_ONLINE", "PAPER")[0]?.message ?? "") && /an online system the library does not name/.test(chan("ONLINE", null)[0]?.message ?? ""), [chan("ONLINE", "LMIA_ONLINE", "IRCC_PORTAL"), chan("ONLINE", null)]);
 
@@ -470,7 +471,7 @@ const onTario = (rs: SnapRules[] | null, day = "2026-06-01") => ruleAt(rs, "wage
     // an unmapped PDF line beside it is refused; then, filed Online, it releases.
     r = await call("POST", `/combinations/${lm}/requirements`, { documentTypeKey: doc.documentTypeKey, appliesToRoles: doc.appliesToRoles, attachMode: doc.attachMode, providedBy: doc.providedBy, sourceQuote: doc.sourceQuote });
     ok("CS-98r-2 pass (document line): the Sample document line is added", r.status < 300 && /^Sample:/.test(sql(`select source_quote from document_requirement where combination_id='${lm}' and status <> 'RETIRED' limit 1`)), [r.status, words(r)]);
-    const sec = LIB.sections.find((x: any) => x.combination === LM)!;
+    const sec = LIB.sections.find((x) => x.combination === LM)!;
     r = await call("POST", `/combinations/${lm}/sections/${sec.section}`, {});
     ok("CS-98r-2 pass (questions): the employer is asked the library's Contact details section (Sample, BR-8: the role that files has questions)", r.status < 300, [r.status, words(r)]);
     r = await release(lm);
@@ -484,7 +485,6 @@ const onTario = (rs: SnapRules[] | null, day = "2026-06-01") => ruleAt(rs, "wage
     const pdf = sql(`select d.form_key from gov_form_def d join form_edition e on e.gov_form_def_id = d.id where d.form_kind = 'data_form' and e.channel = 'PDF' and not exists (select 1 from form_field_map m join form_edition x on x.id = m.form_edition_id where x.gov_form_def_id = d.id) order by d.form_key limit 1`);
     const att = pdf ? await call("POST", `/combinations/${lm}/forms`, { formKey: pdf }) : { status: 0, body: null };
     r = await release(lm);
-    const unmapped = JSON.stringify((await call("GET", `/combinations/${lm}`)).body ?? {});
     ok(`CS-98r-2 fail (a PDF line still needs its map): with ${pdf || "no unmapped PDF form"} attached unmapped beside it, the release is refused and names it, never EMP5626`, att.status < 300 && r.status >= 400 && latest(lm)[0] === "" && new RegExp(`${pdf}: No form fields mapped yet`).test(words(r)) && !new RegExp(`${code}: No form fields mapped`).test(words(r)), [att.status, r.status, words(r)]);
     if (att.status < 300 && pdf) await call("DELETE", `/combinations/${lm}/forms/${encodeURIComponent(pdf)}`, {});
     // Breaker r1/r2 Major 1 (Lead 14, option A): the account changed after the line was attached is caught at the release,
@@ -499,11 +499,11 @@ const onTario = (rs: SnapRules[] | null, day = "2026-06-01") => ruleAt(rs, "wage
     const line1 = lmRelId ? JSON.parse(sql(`select x from config_release r, jsonb_array_elements(r.snapshot->'forms') x where r.id='${lmRelId}' and x->>'form_number' = '${code}'`)) : null;
     ok("CS-98r-2 pass (release): lm.high_wage releases through submit, sign-off and approval; its release carries EMP5626 filed Online, marked online-only, and the Sample document line", r.status < 300 && !!lmRelId && line1?.channel === "ONLINE" && line1?.online_only_filing === true && line1?.online_only_account === "LMIA_ONLINE"
       && sql(`select count(*) from config_release r, jsonb_array_elements(r.snapshot->'document_requirements') x where r.id='${lmRelId}'`) === "1", [r.status, words(r), line1]);
-    const change = ((await call("GET", `/combinations/${lm}/review`)).body?.submission?.changeSummary ?? []).find((x: any) => x.kind === "Form" && x.key === code);
+    const change = ((await call("GET", `/combinations/${lm}/review`)).body?.submission?.changeSummary ?? []).find((x: { kind: string; key: string; needs_sme?: boolean; label?: string }) => x.kind === "Form" && x.key === code);
     ok("CS-98r-2 pass (sign-off, breaker r1 Major 1): the release's change line for EMP5626 needs the immigration expert and says online-only, no field map, and names its system", change?.needs_sme === true && /online-only: no PDF published, so no field map; filed Online in LMIA Online \(ESDC\)/.test(change?.label ?? ""), change);
     ok("CS-98r-2 pass (cited at sign-off, review r1 Nit 3): the released line carries the page's words and the date read; the uncited form number says Sample in the data", String(line1?.source_quote ?? "").includes(emp.source.quote) && String(line1?.source_quote ?? "").includes(emp.source.read) && /^Sample:/.test(emp.number ?? ""), line1?.source_quote);
-    const fee = JSON.parse(readFileSync(join(import.meta.dirname, "..", "samples", "fee-table.json"), "utf8"));
-    const feeLine = fee.lines.find((l: any) => fee.combinations[LM]?.lines.includes(l.key));
+    const fee = JSON.parse(readFileSync(join(import.meta.dirname, "..", "samples", "fee-table.json"), "utf8")) as { lines: { key: string; basis: string; per_person_cad: number; source: Src }[]; combinations: Record<string, { lines: string[] } | undefined> };
+    const feeLine = fee.lines.find((l) => fee.combinations[LM]?.lines.includes(l.key));
     ok("CS-98r-2 pass (fee): lm.high_wage's fee line is per position, in ESDC's words with its page and date read", feeLine?.basis === "per_position" && /^https:\/\/www\.canada\.ca\//.test(feeLine.source.url) && feeLine.source.quote.includes(`$${feeLine.per_person_cad.toLocaleString("en-CA")}`) && /^\d{4}-\d{2}-\d{2}$/.test(feeLine.source.read), feeLine);
 
     // A case opens on it (201) and Prepare makes the employer's filing.
