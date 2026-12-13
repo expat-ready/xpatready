@@ -35,11 +35,15 @@ Done when: `tests/check_cp1_activity.ts` passes (a Sample client does each act o
 * Cross-firm: **A7 pass**: Client A's firm reads VIEW, QUESTIONNAIRE_PROGRESS, VIEW_DOCUMENT, UPLOAD and PAID on the engagement. **A7 fail**: the other firm's staff get the one 404, and that firm's wall (`xr_app`, its `app.firm_id`) reads none of the events.
 
 Mutation: platform/client-identity/routes.ts case view without logClientAct -> A1 pass "exactly one VIEW event" fails (exit 1)
-Mutation: client-acts.ts familyAct without the client-duty check -> A2 fail "the case officer's save on the same route is no client act" fails (exit 1)
+Mutation: client-acts.ts familyAct without its two client guards (the answer duty and the case's own client login) -> A2 fail "the case officer's save on the same route is no client act" fails (exit 1)
 Mutation: client-acts.ts writeClientAct without the audit line -> A1 to A6 "one line" passes fail (exit 1)
 
 ## Checks
-* In progress: the row's test `check_cp1_activity` 22/22 on an isolated copy (try 3); the touched files' suites and the mutations follow before review.
+* On 7f0b09a7a (code; the records commit after it changes only this body), by `run-suites.sh --only` (`--changed` selects ALL: `ports/portal-activity.ts` is a shared contract, so the suites of the touched files and of the activity stream, portal, link doors, Still needed, card hook and walls; the PR's check runs the rest): `check_cp1_activity` 22/22, `check_fo14_activity` 61/0, `check_pf4p_client_identity` 67/0, `check_pf4pa_activation` 82/0, `check_pf4ps_portal_stream` 34/0, `check_pf4pw_portal_access` 74/0, `check_csd1_doors` 36/36, `check_csd1_part3` 22/22, `check_cp1_stillneeded` 39/39, `check_c616_privacy` 48/48, `check_fo7c2b_card_event` 53/0, `check_fo7c2b_fake_pay_page` 25/0, `check_pf12_walls` 111/0; exit 0.
+* The row's test, tries: 1 (9/17: the principal's person link refused, 409 → question 1), 2 (19/21: the client cannot read the staff checklist; the documents list is Still needed on the family link), 3 (22/22).
+* Each mutation above run on its own isolated copy and reverted: 3 caught (exit 1). A first mutation 2 that removed only the duty check survived (exit 0): the case's own client login check stops a staff save too, so the duty check is a second guard; the mutation that removes both is caught.
+* `typecheck.mjs`: no new type errors (15 known). `graph.mjs --check`: exit 0. `count-any.mjs --against origin/main`: 413, the same as the base.
+* Not run here: the walk at 1440 px (no screen changes).
 
 ## Questions for the tech lead
 1. **"The principal's link" is the family link.** The case's client cannot have a person link: `POST /runtime/cases/:id/people/<principal>/link` answers 409, "…answers on their own family link (they are the client on this case)". So I wired the principal's acts on the family link (the client login on `/api/runtime`): its questionnaire writes, its Still needed read (the client's documents list there) and its checklist upload. The person link's three doors (`/api/link/…` save, `GET /api/link/documents`, a finished tus upload) are wired for the other adults on the case, history line only, as you set. **Recommendation:** keep this reading. Try 1 found it (the principal's person link was refused); tries 2 and 3 built and proved it.
