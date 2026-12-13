@@ -13,10 +13,12 @@
 //   C5  a firm cadence of 3 days and 2 reminders applies to a request made after the change only (a request made before
 //       it, even one the sweep reads after it, keeps 5/7/4); the cadence's limits refuse 0 days and 11 reminders in words
 //   A1  a client upload against a request sends one acknowledgement and makes one review task for the officer; read
-//       again (the sweep after a restart), nothing more; an upload by staff writes no event, sends none, makes no task
-//   O1  the rows switched Off send nothing (no acknowledgement, no chase); the review task is still made
-//   R1  (review I1, N2) a chase the gate refuses tells no one; a retried job sends and tells once; a request the sweep
-//       failed to read is read again
+//       again (the sweep after a restart), nothing more; an upload by staff writes no event, sends none, makes no task;
+//       nor a client's file on a line Requested without a request (break I2), nor a receipt on a closed case (n5)
+//   O1  the rows switched Off send nothing (no acknowledgement, no chase); the review task is still made; switched On
+//       again, the request's later reminders still come (break n6)
+//   R1  (review I1, N2; break I3) a chase the gate refuses tells no one; a retried job sends and tells once; a request
+//       the sweep failed to read is read again; a failing event does not hold back the next one
 //   F1  another firm's case → nothing (a chase job or a receipt carrying the other firm's id)
 //   tsx studio/tests/check_ag11_docchase.ts
 import "reflect-metadata";
@@ -81,7 +83,10 @@ try {
     async dispatch() { return; },
   };
   const registry = new AutomationRegistry();
-  const chase = new DocumentChase({ db, jobs, messages: messages as never, audit: auditEvent, clock, registry, notifications: notifications as never });
+  // Names as the client's checklist shows them: the case's pinned release (CaseChecklists.typeName in the app; here the
+  // published names, never the library's later draft "Passport draft name (test)", break I1).
+  const PINNED = new Map(TYPES.map(([k, nm]) => [k, `${nm} (test)`]));
+  const chase = new DocumentChase({ db, jobs, messages: messages as never, audit: auditEvent, clock, registry, notifications: notifications as never, typeName: async (_s, t) => PINNED.get(t) ?? t });
   await chase.register({ sweep: false });
   ok("AG11-DOCCHASE setup: the two fixed messages are on the automatic-message registry (Document received, Missing documents), on by default",
     registry.get(RECIPE.RECEIVED)?.label === "Document received" && registry.get(RECIPE.MISSING)?.label === "Missing documents" && registry.get(RECIPE.MISSING)!.defaultOn && registry.get(RECIPE.RECEIVED)!.defaultOn);
@@ -135,6 +140,7 @@ try {
   await walk(4);   // day 12
   ok("AG11-DOCCHASE C2 pass: one uploaded on day 8 → the day-12 chase lists 2", chasesOf(a).length === 2 && dayOf(chasesOf(a)[1], t0) === 12 && listed(chasesOf(a)[1]).join("|") === "Bank statement (test)|Passport (test)", chasesOf(a).map((s) => listed(s)));
   ok("AG11-DOCCHASE C2 fail: the received document is not listed again", !listed(chasesOf(a)[1]).includes("Photograph (test)"));
+  ok("AG11-DOCCHASE C2 fail (break I1): no chase names a document by the library's later draft name", !sends.some((x) => x.text.includes("draft name")));
   received(a.lines[0].id); received(a.lines[2].id);
   await walk(30);
   ok("AG11-DOCCHASE C3 pass: all received → no further chase (2 sent, none on day 19 or later), and nothing left queued", chasesOf(a).length === 2 && waiting(a).length === 0, { sent: chasesOf(a).length, waiting: waiting(a).length });
@@ -200,16 +206,44 @@ try {
   await chase.sweep();
   ok("AG11-DOCCHASE A1 fail: an upload by staff, and a client's file on a line never asked for, write no event, send no acknowledgement and make no task",
     (await events(k)) === 1 && acks(k).length === 1 && (await tasks(k)).length === 1, { events: await events(k), acks: acks(k).length, tasks: (await tasks(k)).length });
+  // Break I2: a line in Requested that no request asked for (a set's other members set Requested by the checklist itself)
+  const q = newCase();
+  sql(`update checklist_line set state = 'requested', version = version + 1 where id = '${q.lines[0].id}'`);
+  await upload(q, q.lines[0], { id: `person:${q.subject}`, name: "The principal applicant (own link)" });
+  await chase.sweep();
+  ok("AG11-DOCCHASE A1 fail (break I2): a client's file on a line Requested with no request event writes no event, sends no acknowledgement, makes no task",
+    (await events(q)) === 0 && acks(q).length === 0 && (await tasks(q)).length === 0, { events: await events(q), acks: acks(q).length });
+  // Break n5: a receipt on a closed case
+  const shut = newCase();
+  await request(shut, [shut.lines[0].id]);
+  sql(`set session_replication_role = replica; update runtime_case set status = 'CLOSED', closed_at = now(), close_outcome = 'CLOSED_BY_STAFF', closed_reason = 'test' where id = '${shut.id}'`);
+  const shutR = await chase.onReceived(FA, { caseId: shut.id, lineId: shut.lines[0].id, subjectId: shut.subject, documentId: randomUUID(), receivedAt: clock.now().toISOString() });
+  ok("AG11-DOCCHASE A1 fail (break n5): a receipt on a closed case sends no acknowledgement and makes no task", !shutR.acknowledged && !shutR.task && acks(shut).length === 0 && (await tasks(shut)).length === 0, shutR);
 
   // ---------------------------------------------------------------- O1 switched Off
   sql(`insert into auto_recipe (id, firm_id, module, key, "on", updated_by) values (gen_random_uuid(), '${FA}', 'case', '${RECIPE.RECEIVED}', false, 'staff:${REP}'), (gen_random_uuid(), '${FA}', 'case', '${RECIPE.MISSING}', false, 'staff:${REP}')`);
   const off = newCase(), tOff = await request(off);
   await upload(off, off.lines[0], { id: `person:${off.subject}`, name: "The principal applicant (own link)" });
   await chase.sweep();
-  await walk(30);
-  ok("AG11-DOCCHASE O1 pass: with both rows switched Off, nothing is sent (no acknowledgement, no chase in 30 days)", acks(off).length === 0 && chasesOf(off).length === 0, { acks: acks(off).length, chases: chasesOf(off).length, since: tOff.toISOString() });
+  await walk(10);
+  ok("AG11-DOCCHASE O1 pass: with both rows switched Off, nothing is sent (no acknowledgement, no chase on day 5, walked to day 10)", acks(off).length === 0 && chasesOf(off).length === 0, { acks: acks(off).length, chases: chasesOf(off).length, since: tOff.toISOString() });
   ok("AG11-DOCCHASE O1 fail: the review task is still made (it is the officer's work, not a message)", (await tasks(off)).length === 1);
   sql(`update auto_recipe set "on" = true where firm_id = '${FA}' and key like 'case.%'`);
+  await walk(3);
+  ok("AG11-DOCCHASE O1 pass (break n6): switched On again, the request's later reminder is still sent (day 12), listing the 2 not received",
+    chasesOf(off).length === 1 && dayOf(chasesOf(off)[0], tOff) === 12 && listed(chasesOf(off)[0]).length === 2, chasesOf(off).map((x) => [dayOf(x, tOff), listed(x)]));
+  // Break n6: a case closed on day 4 and opened again on day 10 keeps its later reminders (no chase while closed)
+  const paused = newCase(), tPaused = await request(paused);
+  await chase.sweep();
+  await walk(4);
+  sql(`set session_replication_role = replica; update runtime_case set status = 'CLOSED', closed_at = now(), close_outcome = 'CLOSED_BY_STAFF', closed_reason = 'test' where id = '${paused.id}'`);
+  await walk(6);
+  const whileClosed = chasesOf(paused).length;
+  sql(`set session_replication_role = replica; update runtime_case set status = 'OPEN', closed_at = null, close_outcome = null, closed_reason = null where id = '${paused.id}'`);
+  await walk(3);
+  ok("AG11-DOCCHASE O1 pass (break n6): a case closed on day 4 gets no chase while closed; opened again, the day-12 reminder comes",
+    whileClosed === 0 && chasesOf(paused).length === 1 && dayOf(chasesOf(paused)[0], tPaused) === 12, { whileClosed, days: chasesOf(paused).map((x) => dayOf(x, tPaused)) });
+  await walk(30);
 
   // ---------------------------------------------------------------- R1 (review I1, N2): the notice follows the send
   const chased = (c: C) => calls.filter((x) => x.kind === NOTIFICATION_KIND.DOCUMENTS_CHASED && x.id === c.id).length;
@@ -233,6 +267,18 @@ try {
   chase.onRequested = realOnRequested;
   ok("AG11-DOCCHASE R1 pass (review N2): a request the sweep failed to read (a lost connection) is read again by the next sweep, and its chase queued once",
     reads === 2 && lost === 0 && jobs.jobs.filter((j) => j.key === chaseKey(late.subject, tLate, 1)).length === 1, { reads, lost });
+  // Break I3: an event that keeps failing (one firm's bad stored value) does not hold back the events after it.
+  const stuck = newCase(), next = newCase({ firmId: FB, firmKey: "sample-solo" });
+  let stuckReads = 0;
+  chase.onRequested = async (f, p) => { if (p.subjectId === stuck.subject) { stuckReads++; throw new Error("test: a bad stored value"); } return realOnRequested(f, p); };
+  const tStuck = await request(stuck, [stuck.lines[0].id]), tNext = await request(next, [next.lines[0].id]);
+  await chase.sweep();
+  const nextQueued = jobs.jobs.filter((j) => j.key === chaseKey(next.subject, tNext, 1)).length;
+  await chase.sweep();
+  chase.onRequested = realOnRequested;
+  await chase.sweep();
+  ok("AG11-DOCCHASE R1 pass (break I3): an event that fails does not hold back a later one (another firm's request is queued in the same sweep), and is tried again until it goes",
+    nextQueued === 1 && stuckReads === 2 && jobs.jobs.filter((j) => j.key === chaseKey(stuck.subject, tStuck, 1)).length === 1, { nextQueued, stuckReads });
 
   // ---------------------------------------------------------------- F1 another firm's case
   const fa = newCase(), tf = await request(fa);

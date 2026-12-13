@@ -16,6 +16,7 @@ import { automationRegistry } from "../platform/automation/registry.ts";
 import { PlatformJobs } from "../platform/jobs/platform-jobs.ts";
 import { NOTIFICATION_PORT } from "../platform/notifications/store.ts";
 import { DocumentChase, registerDocumentMessages } from "../documents/chase.ts";
+import { CaseChecklists } from "../case-checklist.ts";
 
 type Tx = Prisma.TransactionClient;
 /** features/platform-messages.ts's MESSAGE_PORT, by its global name (as case-checklist.ts reads it). */
@@ -24,14 +25,15 @@ const registered = new WeakSet<JobPort>();
 
 @Injectable()
 export class CaseDocumentChaseJobs implements OnModuleInit {
-  constructor(@Inject(Db) private readonly db: Db, @Inject(PlatformJobs) private readonly jobs: JobPort, @Optional() @Inject(MESSAGE_PORT) private readonly messages?: MessagePort<Tx>,
+  constructor(@Inject(Db) private readonly db: Db, @Inject(PlatformJobs) private readonly jobs: JobPort, @Inject(CaseChecklists) private readonly checklists: CaseChecklists, @Optional() @Inject(MESSAGE_PORT) private readonly messages?: MessagePort<Tx>,
     @Optional() @Inject(NOTIFICATION_PORT) private readonly notifications?: NotificationPort<Tx>) {}
   async onModuleInit() {
     // The rows show on the Automatic messages page whatever happens below.
     registerDocumentMessages(automationRegistry);
     if (!this.messages || registered.has(this.jobs)) return;
     registered.add(this.jobs);
-    try { await new DocumentChase({ db: this.db, jobs: this.jobs, messages: this.messages, audit: auditEvent, clock: systemClock, registry: automationRegistry, notifications: this.notifications }).register({ sweep: true }); }
+    try { await new DocumentChase({ db: this.db, jobs: this.jobs, messages: this.messages, audit: auditEvent, clock: systemClock, registry: automationRegistry, notifications: this.notifications,
+      typeName: (subjectId, type) => this.checklists.typeName(subjectId, type) }).register({ sweep: true }); }
     catch (e) { registered.delete(this.jobs); throw e; }
   }
 }

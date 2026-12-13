@@ -22,6 +22,7 @@
 //     next chase is queued when one is done. The outbox (module_event) is read by a sweep every minute (Sample); a restart
 //     reads it again from the start and every step is idempotent (job keys, the message's idempotency key, the task's
 //     source key); an acknowledgement is not sent for a file received more than ACK_WINDOW_HOURS before the sweep reads it.
+// A line's name is the one the client's checklist shows (the case's pinned release, CaseChecklists.typeName).
 // Each job reads its case in the job's firm (another firm's case: nothing). Wording Sample. Times from the clock port
 // (P-607). US$0, no model call.
 import type { Prisma, PrismaClient } from "@prisma/client";
@@ -96,7 +97,13 @@ export type DocumentChaseDeps = {
   db: PrismaClient; jobs: JobPort; messages: MessagePort<Tx>; audit: AuditPort<Tx>; clock: ClockPort; registry: AutomationRegistry;
   /** Optional until a NotificationPort is bound (PF-18n): without one, no internal reminder and no "task assigned" notice. */
   notifications?: NotificationPort<Tx>;
+  /** A document type's name in the person's case's pinned release, as their checklist shows it (CaseChecklists.typeName);
+   *  never the live library, whose newest version may be an unpublished draft (break I1). */
+  typeName?: (subjectId: string, type: string) => Promise<string>;
 };
+/** Sample: how many sweeps retry an event whose handling failed (a lost connection, a firm's bad stored value) before it
+ *  is dropped with an error line; meanwhile later events, other firms' included, go on (break I3). */
+export const EVENT_RETRIES = 30;
 type Sent = { sent: boolean; why: string; lines: number };
 
 export class DocumentChase {
@@ -112,21 +119,29 @@ export class DocumentChase {
     if (o.sweep) await this.d.jobs.recurring(SWEEP_JOB, SWEEP_CRON, "UTC");
   }
 
-  /** The outbox's requests and receipts after the last read, in order, each in its own firm. */
+  /** Events whose handling failed, by seq, with the sweeps tried (in memory, as `seen`). */
+  private readonly retry = new Map<bigint, number>();
+
+  /** The outbox's requests and receipts after the last read, in order, each in its own firm; first the ones that failed
+   *  before (review N2), each tried again for EVENT_RETRIES sweeps, so one firm's failing event never holds the others
+   *  back (break I3). A payload that is not the event's shape never will be: it is dropped at once. */
   async sweep(): Promise<void> {
-    const events = await this.d.db.moduleEvent.findMany({ where: { type: { in: [EVENT.DOCUMENT_REQUESTED, EVENT.DOCUMENT_RECEIVED] }, seq: { gt: this.seen } }, orderBy: { seq: "asc" }, take: 500, select: { seq: true, type: true, firmId: true, payload: true } });
-    for (const e of events) {
+    const sel = { seq: true, type: true, firmId: true, payload: true } as const;
+    const again = this.retry.size ? await this.d.db.moduleEvent.findMany({ where: { seq: { in: [...this.retry.keys()] } }, orderBy: { seq: "asc" }, select: sel }) : [];
+    const fresh = await this.d.db.moduleEvent.findMany({ where: { type: { in: [EVENT.DOCUMENT_REQUESTED, EVENT.DOCUMENT_RECEIVED] }, seq: { gt: this.seen } }, orderBy: { seq: "asc" }, take: 500, select: sel });
+    for (const e of [...again, ...fresh]) {
       try {
         if (!e.firmId || !UUID.test(e.firmId)) logPort.warn("document_chase_event_no_firm", { type: e.type, seq: String(e.seq) });
         else if (e.type === EVENT.DOCUMENT_REQUESTED) await this.onRequested(e.firmId, DocumentRequestedPayload.parse(e.payload));
         else await this.onReceived(e.firmId, DocumentReceivedPayload.parse(e.payload));
+        this.retry.delete(e.seq);
       } catch (err) {
-        logPort.error("document_chase_consume_failed", err, { type: e.type, seq: String(e.seq) });
-        // Review N2: a payload that is not the event's shape never will be: it is passed. Anything else (a lost
-        // connection) stops the batch here, so the next sweep reads this event again (every consumer is idempotent).
-        if (!(err instanceof ZodError)) return;
+        const tries = (this.retry.get(e.seq) ?? 0) + 1;
+        logPort.error("document_chase_consume_failed", err, { type: e.type, seq: String(e.seq), tries });
+        if (err instanceof ZodError || tries >= EVENT_RETRIES) { this.retry.delete(e.seq); logPort.error("document_chase_event_dropped", err, { type: e.type, seq: String(e.seq), tries }); }
+        else this.retry.set(e.seq, tries);
       }
-      this.seen = e.seq;
+      if (e.seq > this.seen) this.seen = e.seq;
     }
   }
 
@@ -170,14 +185,12 @@ export class DocumentChase {
     try { return normaliseAddress("EMAIL", to.address); } catch { return null; }
   }
 
-  /** A line's name as the client reads it: the officer's "Other" name, else its document type's name in the case's
-   *  workspace (newest published version), else the type's key. */
-  private async names(tx: Tx, workspaceId: string, lines: { documentType: string; otherName: string | null }[]): Promise<string[]> {
-    // A type is versioned: its newest published version's name, else its newest version's.
-    const types = await tx.documentType.findMany({ where: { workspaceId, documentTypeKey: { in: [...new Set(lines.map((l) => l.documentType))] } }, orderBy: { version: "desc" }, select: { documentTypeKey: true, name: true, status: true } });
-    const name = new Map<string, string>();
-    for (const t of [...types.filter((x) => x.status === "PUBLISHED"), ...types]) if (!name.has(t.documentTypeKey)) name.set(t.documentTypeKey, t.name);
-    return lines.map((l) => l.otherName ?? name.get(l.documentType) ?? l.documentType);
+  /** A line's name as the client reads it: the officer's "Other" name, else its type's name in the case's pinned release
+   *  (typeName), else "a document". */
+  private async names(subjectId: string, lines: { documentType: string; otherName: string | null }[]): Promise<string[]> {
+    const out: string[] = [];
+    for (const l of lines) out.push(l.otherName ?? (this.d.typeName ? await this.d.typeName(subjectId, l.documentType) : "a document"));
+    return out;
   }
 
   /** The case in the firm (another firm's: null), with its client's file owner. */
@@ -202,9 +215,10 @@ export class DocumentChase {
     const out = await withFirm(firmId, () => this.d.db.$transaction(async (tx) => {
       const c = await this.caseOf(tx, firmId, p.caseId);
       if (!c) return { acknowledged: false, task: false, why: "no such case in this firm" };
+      if (c.status !== "OPEN") return { acknowledged: false, task: false, why: "case closed" };   // break n5
       const line = await tx.checklistLine.findFirst({ where: { id: p.lineId, caseId: c.id, subjectId: p.subjectId }, select: { documentType: true, otherName: true } });
       if (!line) return { acknowledged: false, task: false, why: "no such line" };
-      const [label] = await this.names(tx, c.workspaceId, [line]);
+      const [label] = await this.names(p.subjectId, [line]);
       const officer = await this.officerOf(tx, firmId, c.id, c.client?.fileOwner ?? null);
       const task = await systemTask(tx, this.d.audit, this.d.notifications, { firmId, by: ACTOR, sourceKey: `doc.received:${p.documentId}`, host: { type: "case", id: c.id },
         title: `Review ${label}`.slice(0, 200), description: "A client uploaded a document you asked for. Check it, then accept it or ask again.", category: "Documents", assigneeStaffId: officer });
@@ -238,7 +252,9 @@ export class DocumentChase {
     const out = await this.d.db.$transaction(async (tx): Promise<Sent & { more: boolean }> => {
       const c = await this.caseOf(tx, firmId, p.caseId);
       if (!c) return { sent: false, why: "no such case in this firm", lines: 0, more: false };
-      if (c.status !== "OPEN") return { sent: false, why: "case closed", lines: 0, more: false };
+      // Break n6: a closed case, or the row switched Off, skips this reminder but keeps the later ones queued, so a
+      // reopened case or a row switched On again goes on (each later reminder re-reads its lines and the row).
+      if (c.status !== "OPEN") return { sent: false, why: "case closed", lines: 0, more: p.n < p.cadence.reminders };
       // The request's lines: the lines whose newest `document.requested` for this person is this request.
       const mine = (await tx.$queryRaw<{ line_id: string }[]>`SELECT e.subject_id::text AS line_id FROM module_event e
         WHERE e.firm_id = ${firmId}::uuid AND e.type = ${EVENT.DOCUMENT_REQUESTED} AND e.payload->>'caseId' = ${p.caseId} AND e.payload->>'subjectId' = ${p.subjectId}
@@ -251,10 +267,10 @@ export class DocumentChase {
       if (!lines.length) return { sent: false, why: "nothing missing", lines: 0, more: false };
       const more = p.n < p.cadence.reminders;
       const m = await this.message(tx, firmId, RECIPE.MISSING);
-      if (!m.send) return { sent: false, why: m.why, lines: lines.length, more: false };
+      if (!m.send) return { sent: false, why: m.why, lines: lines.length, more };
       const to = await this.addressOf(tx, c.id, p.subjectId);
       if (!to) return { sent: false, why: "no working link with an email address", lines: lines.length, more };
-      const names = await this.names(tx, c.workspaceId, lines);
+      const names = await this.names(p.subjectId, lines);
       // By name, so the client reads the same order each time.
       const list = lines.map((l, i) => ({ name: names[i], due: l.dueOn })).sort((x, y) => x.name.localeCompare(y.name))
         .map((l) => `- ${l.name}${l.due ? ` (due ${l.due.toISOString().slice(0, 10)})` : ""}`).join("\n");   // utc-day: due_on is a date column (no time)

@@ -652,9 +652,12 @@ export class CaseChecklists {
     await tx.caseDocument.create({ data: { id: docId, workspaceId: c.workspaceId, subjectId: row.subjectId, documentType: member.key, checklistLineId: id, fileName: checked.name,
       mediaType: checked.mediaType, sizeBytes: bytes.length, sha256, firmId: c.firmId, storageKey: key, uploadedBy: by.id, uploadedAt: now, language: was?.language ?? null } });
     await this.recount(tx, audit, by, auditBy, c, t, member.key);
-    // AG11-DOCCHASE (AG-11-22, AG-11-96): a client's file on a line staff asked for writes `document.received` in this
-    // transaction (the acknowledgement and the officer's review task read it); a staff upload, or a line never asked, none.
-    if (c.firmId && clientUpload(by) && (row.state === "requested" || row.state === "rejected"))
+    // AG11-DOCCHASE (AG-11-22, AG-11-96): a client's file that makes a line staff asked for Received writes
+    // `document.received` in this transaction (the acknowledgement and the officer's review task read it). Asked: the line
+    // was Rejected (asked again), or staff requested it (a `document.requested`; a line a partial set upload moved to
+    // Requested by itself was not asked, break I2). Once per line received: an "all of" set's earlier files write none
+    // (break n4). A staff upload, or a line never asked, writes none.
+    if (c.firmId && met && clientUpload(by) && (row.state === "rejected" || (row.state === "requested" && await tx.moduleEvent.count({ where: { firmId: c.firmId, type: EVENT.DOCUMENT_REQUESTED, subjectId: id } }) > 0)))
       await tx.moduleEvent.create({ data: { firmId: c.firmId, type: EVENT.DOCUMENT_RECEIVED, subjectId: id, payload: DocumentReceivedPayload.parse({ caseId: c.id, lineId: id, subjectId: row.subjectId, documentId: docId, receivedAt: now.toISOString() }) } });
     await audit.log(c.workspaceId, auditBy, "uploaded", "case document", docId, `${by.name} uploaded ${shown.set && member.key !== shown.document.key ? `${member.name} (in the set for ${shown.label})` : shown.label} for the ${person.role} on case ${short(c.id)} (${checked.extension.toUpperCase()}, ${bytes.length} bytes${checked.flagWords})`);
     return docId;
