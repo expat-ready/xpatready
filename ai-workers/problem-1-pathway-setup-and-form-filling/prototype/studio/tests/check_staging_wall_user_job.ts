@@ -2,14 +2,16 @@
 // against a fake of our own sign-in doors and a fake `aws`. Both sides:
 //   * dry run (the default): the first-Owner task runs with --dry-run and the stack's own staff pool, and nothing is
 //     written (no password set, no secret written; the task definition copy stays registered, review I2); its exit 3 (no such firm)
-//     ends the job with 3 and "ask the tech lead"; its exit 2 (refused) ends it with 1;
+//     ends the job with 3 and "ask the tech lead"; its exit 2 (refused) ends it with 1; its exit 5 (sample-demo not here
+//     yet, STAGING-DEMO-FIRM) ends it 0 saying a real run adds it, and a real run's exit 5 fails;
 //   * a real run: the password set through AdminSetUserPassword (from a file, never the command line), the
 //     authenticator set up through our doors with the key the door showed, the pending terms accepted, a fresh
 //     sign-in proven, then the secret holds the smoke user's fields unchanged and a "wall" that signs in;
 //   * a second run changes nothing (no task, no password, no write); a wall that does not sign in is a FAIL that
 //     writes nothing; the smoke user's own email is refused; a door that asks for a code at the first sign-in is a FAIL
 //     that writes nothing;
-//   * nothing printed holds the wall password, the key, a token or the smoke user's password.
+//   * nothing printed holds the wall password, the key, a token or the smoke user's password;
+//   * R15-C4: WALL_KIND=leaver makes the staging walk's leaver on the smoke user's own firm (section 5).
 // No server, no database, no AWS call, no model call (US$0). A later dispatch is modelled by the door forgetting its used step, never by waiting for the clock.
 //   tsx studio/tests/check_staging_wall_user_job.ts
 import { spawn } from "node:child_process";
@@ -27,13 +29,17 @@ const script = join(studio, "tools/staging-wall-user.sh");
 const work = mkdtempSync(join(tmpdir(), "wall-job-"));
 const POOL = "ca-central-1_Wall1234";
 const WALL = "wall-owner@sample-demo.example.com";
-const SMOKE = { email: "smoke-staff@sample-firm.example.com", password: `S-${randomBytes(9).toString("base64url")}!`, totpKey: base32(randomBytes(20)) };
+const SMOKE_HEX = randomBytes(20).toString("hex"), SMOKE_ID = randomUUID();
+const SMOKE = { email: "smoke-staff@sample-firm.example.com", password: `S-${randomBytes(9).toString("base64url")}!`, totpKey: base32(Buffer.from(SMOKE_HEX, "hex")) };
+const LEAVER = "leaver-r15c4@staging-walk.example.com";
 
-type Door = { codeFirst?: boolean; termsFail?: boolean; firm?: string };
+type Door = { codeFirst?: boolean; termsFail?: boolean; firm?: string; member?: string; smoke?: { keys: string[] } };
 type State = { password: string | null; key: Buffer | null; lastStep: number; terms: string[]; tokens: string[]; keys32: string[] };
 function fakeDoors(st: State, door: Door, pwFile: string) {
-  const attempts = new Map<string, "code" | "set-up">();
-  const live = new Set<string>();
+  const attempts = new Map<string, "code" | "set-up" | "smoke">();
+  const live = new Set<string>(), smokeTokens = new Set<string>();
+  const member = door.member ?? WALL, smokeKey = Buffer.from(SMOKE_HEX, "hex");
+  let smokeStep = -1;
   const send = (res: import("node:http").ServerResponse, status: number, body: unknown) => { res.writeHead(status, { "content-type": "application/json" }); res.end(JSON.stringify(body)); };
   const server = createServer((req, res) => {
     let raw = ""; req.on("data", (c) => (raw += c)); req.on("end", () => {
@@ -41,8 +47,10 @@ function fakeDoors(st: State, door: Door, pwFile: string) {
       if (m === "POST" && path === "/api/platform/session/sign-in") {
         const b = JSON.parse(raw) as { email?: string; password?: string };
         if (existsSync(pwFile)) st.password = readFileSync(pwFile, "utf8").trim();   // AdminSetUserPassword, through the fake aws
-        if (!st.password || b.email !== WALL || b.password !== st.password) return send(res, 401, { status: 401, code: "SIGN_IN_REFUSED" });
         const attempt = randomBytes(24).toString("base64url");
+        // R15-C4: the smoke user signs in too (WALL_KIND=leaver reads its firm), when the door knows it
+        if (door.smoke && b.email === SMOKE.email && b.password === SMOKE.password) { attempts.set(attempt, "smoke"); return send(res, 200, { step: "code", attempt }); }
+        if (!st.password || b.email !== member || b.password !== st.password) return send(res, 401, { status: 401, code: "SIGN_IN_REFUSED" });
         if (!st.key && !door.codeFirst) {
           st.key = randomBytes(20); st.keys32.push(base32(st.key)); attempts.set(attempt, "set-up");
           return send(res, 200, { step: "set-up", attempt, key: base32(st.key) });
@@ -51,8 +59,15 @@ function fakeDoors(st: State, door: Door, pwFile: string) {
       }
       if (m === "POST" && path === "/api/platform/session/sign-in/code") {
         const b = JSON.parse(raw) as { attempt?: string; code?: string };
-        if (!b.attempt || !attempts.has(b.attempt) || !st.key) return send(res, 401, { status: 401, code: "SIGN_IN_REFUSED" });
         const at = Math.floor(Date.now() / 30_000);
+        if (b.attempt && attempts.get(b.attempt) === "smoke") {
+          const hit = [at - 1, at, at + 1].find((t) => t > smokeStep && totp(smokeKey, t) === b.code);
+          if (hit === undefined) return send(res, 401, { status: 401, code: "CODE_REFUSED" });
+          smokeStep = hit; attempts.delete(b.attempt);
+          const token = `eyJ.${randomBytes(18).toString("base64url")}.smoke`; live.add(token); smokeTokens.add(token); st.tokens.push(token);
+          return send(res, 200, { token, tokenType: "Bearer", expiresIn: 3600 });
+        }
+        if (!b.attempt || !attempts.has(b.attempt) || !st.key) return send(res, 401, { status: 401, code: "SIGN_IN_REFUSED" });
         const hit = [at - 1, at, at + 1].find((t) => t > st.lastStep && totp(st.key!, t) === b.code);
         if (hit === undefined) return send(res, 401, { status: 401, code: "CODE_REFUSED" });
         st.lastStep = hit; attempts.delete(b.attempt);
@@ -70,7 +85,8 @@ function fakeDoors(st: State, door: Door, pwFile: string) {
         return send(res, 200, { pending: st.terms });
       }
       // As the real app: GET /api/platform/me is open under the terms gate (terms/gate.ts) and names the person's firm
-      if (m === "GET" && path === "/api/platform/me") return send(res, 200, { email: WALL, firmKey: door.firm ?? "sample-demo" });
+      if (m === "GET" && path === "/api/platform/me" && smokeTokens.has(t)) return send(res, 200, { email: SMOKE.email, firmKey: "sample-firm", staffId: SMOKE_ID, keys: door.smoke?.keys ?? [] });
+      if (m === "GET" && path === "/api/platform/me") return send(res, 200, { email: member, firmKey: door.firm ?? "sample-demo" });
       return send(res, 404, { status: 404 });
     });
   });
@@ -111,7 +127,7 @@ esac
 `); chmodSync(join(fakeBin, "aws"), 0o755);
 
 type Run = { code: number | null; out: string; calls: string; dir: string; st: State };
-async function run(name: string, o: { dry?: "0" | "1" | null; exit?: number; secret?: object; door?: Door; st?: State; email?: string; putFails?: boolean; race?: object; late?: number; lateRead?: boolean }): Promise<Run> {
+async function run(name: string, o: { dry?: "0" | "1" | null; exit?: number; secret?: object; door?: Door; st?: State; email?: string; putFails?: boolean; race?: object; late?: number; lateRead?: boolean; kind?: "leaver"; firm?: string }): Promise<Run> {
   const dir = join(work, name); mkdirSync(dir);
   writeFileSync(join(dir, "secret.json"), JSON.stringify(o.secret ?? SMOKE)); writeFileSync(join(dir, "exit"), String(o.exit ?? 0)); if (o.putFails) writeFileSync(join(dir, "put-fails"), ""); if (o.race) writeFileSync(join(dir, "race"), JSON.stringify(o.race)); if (o.late) writeFileSync(join(dir, "late"), String(o.late)); if (o.lateRead) writeFileSync(join(dir, "lateread"), "");
   const st: State = o.st ?? { password: null, key: null, lastStep: -1, terms: [randomUUID()], tokens: [], keys32: [] };
@@ -119,6 +135,8 @@ async function run(name: string, o: { dry?: "0" | "1" | null; exit?: number; sec
   const env: NodeJS.ProcessEnv = { PATH: `${fakeBin}:${process.env.PATH}`, HOME: work, FAKE_DIR: dir, STAGING_URL: `http://127.0.0.1:${doors.port}`, WALL_POLL_SECONDS: "0" };
   if (o.dry !== null) env.WALL_DRY_RUN = o.dry ?? "1";
   if (o.email) env.WALL_EMAIL = o.email;
+  if (o.kind) env.WALL_KIND = o.kind;
+  if (o.firm) env.WALL_FIRM = o.firm;
   const r = await new Promise<{ code: number | null; out: string }>((resolve) => {
     const p = spawn("bash", [script], { env }); let out = "";
     p.stdout.on("data", (c) => (out += c)); p.stderr.on("data", (c) => (out += c));
@@ -153,6 +171,15 @@ const writes = (r: Run) => /admin-set-user-password|put-secret-value/.test(r.cal
 {
   const r = await run("dry-gone", { exit: 3 });
   ok("dry run, no such firm on staging (task exit 3): the job ends 3 and says to ask the tech lead, nothing written", r.code === 3 && /not on staging.*ask the tech lead/.test(r.out) && !writes(r), r.out);
+}
+{
+  const r = await run("dry-five", { exit: 5 });
+  ok("dry run, sample-demo not on staging yet (task exit 5, STAGING-DEMO-FIRM): exit 0, says a real run adds it through seedDemoFirm, never that it is on staging, nothing written",
+    r.code === 0 && /DRY RUN: sample-demo is not on staging yet; a real run \(dry_run false\) first adds it through seedDemoFirm/.test(r.out) && !/sample-demo is on staging/.test(r.out) && !writes(r) && JSON.stringify(secretOf(r)) === JSON.stringify(SMOKE), r.out);
+}
+{
+  const r = await run("real-five", { dry: "0", exit: 5 });
+  ok("a real run whose task answers exit 5 (dry run only): the job fails (1), no password set and the secret unchanged", r.code === 1 && /exit 5 \(dry run only\) on a real run/.test(r.out) && !/admin-set-user-password/.test(r.calls) && JSON.stringify(secretOf(r)) === JSON.stringify(SMOKE), r.out);
 }
 {
   const r = await run("dry-refused", { exit: 2 });
@@ -265,6 +292,45 @@ ok("real run: prints no password, key, token or smoke secret", clean(real), real
   const r = await run("other-firm", { dry: "0", secret: secretOf(real), st: st2, door: { firm: "sample-firm" } });
   ok("Copilot: credentials that sign in on another firm are a FAIL before any terms call (nothing accepted, nothing written)",
     r.code === 1 && /not on sample-demo \(GET me names sample-firm\); nothing was accepted/.test(r.out) && st2.terms.length === 1 && !writes(r), r.out);
+}
+
+// 5. R15-C4 (QA-1090; Lead 4 on #6509): WALL_KIND=leaver makes the staging walk's leaver, a Case officer of the smoke
+//    user's own firm, through tools/staging-member.ts, into the secret's "leaver" field (the smoke fields and any wall kept)
+const MANAGE = ["agent/case:read", "agent/staff:manage"];
+const WALLED = { ...SMOKE, wall: { email: WALL, password: `W-${randomBytes(9).toString("base64url")}!`, totpKey: base32(randomBytes(20)) } };
+{
+  const r = await run("leaver-dry", { kind: "leaver", secret: WALLED, door: { smoke: { keys: MANAGE }, member: LEAVER, firm: "sample-firm" } });
+  const cmd = overridesOf(r)?.containerOverrides[0].command ?? [];
+  ok("R15-C4 leaver dry run: exit 0; the smoke user signed in once and was signed out; the task ran staging-member.ts --accept-in-task --dry-run on the smoke user's firm as the smoke user (its staff id), with the stack's staff pool; nothing written",
+    r.code === 0 && /PASS {2}leaver: DRY RUN: the smoke user's firm is on staging/.test(r.out) && /INFO {2}leaver: the smoke user signs in, is on its firm with agent\/staff:manage, and was signed out/.test(r.out)
+      && JSON.stringify(cmd.slice(3)) === JSON.stringify(["tools/staging-member.ts", "--accept-in-task", "--firm", "sample-firm", "--email", LEAVER, "--inviter", SMOKE_ID, "--expect-pool", POOL, "--dry-run"])
+      && !writes(r) && JSON.stringify(secretOf(r)) === JSON.stringify(WALLED), { out: r.out, cmd });
+  ok("R15-C4 leaver dry run: prints no secret (the smoke user's password, key and token, the wall's password)", clean(r, [WALLED.wall.password, WALLED.wall.totpKey]), r.out);
+}
+{
+  const r = await run("leaver-no-manage", { kind: "leaver", dry: "0", door: { smoke: { keys: ["agent/case:read"] }, member: LEAVER } });
+  ok("R15-C4 leaver fail: a smoke user without agent/staff:manage stops the job (exit 1) before any task, password or write, naming the key",
+    r.code === 1 && /FAIL {2}leaver: the smoke user does not hold agent\/staff:manage/.test(r.out) && !/ecs run-task/.test(r.calls) && !writes(r), r.out);
+}
+{
+  const r = await run("leaver-firm", { kind: "leaver", firm: "sample-demo" });
+  ok("R15-C4 leaver: WALL_FIRM is refused with WALL_KIND=leaver (exit 2; the firm is the smoke user's own), before any call", r.code === 2 && /WALL_FIRM is not taken/.test(r.out) && r.calls === "", r.out);
+  const k = await run("leaver-kind", { kind: "bogus" as "leaver" });
+  ok("R15-C4: WALL_KIND other than wall or leaver is refused (exit 2) before any call", k.code === 2 && /WALL_KIND must be wall or leaver/.test(k.out) && k.calls === "", k.out);
+  const same = await run("leaver-is-wall", { kind: "leaver", email: WALL, secret: WALLED, door: { smoke: { keys: MANAGE } } });
+  ok("R15-C4 leaver fail: WALL_EMAIL the secret's wall user is refused (the wall and the leaver are two people), nothing written",
+    same.code === 1 && /is the secret's wall user/.test(same.out) && !writes(same) && !/ecs run-task/.test(same.calls), same.out);
+}
+{
+  const r = await run("leaver-real", { kind: "leaver", dry: "0", secret: WALLED, door: { smoke: { keys: MANAGE }, member: LEAVER, firm: "sample-firm" } });
+  const sec = secretOf(r) as Record<string, unknown> & { leaver?: { email: string; password: string; totpKey: string } };
+  const cmd = overridesOf(r)?.containerOverrides[0].command ?? [];
+  ok("R15-C4 leaver pass: a real run exits 0; the \"leaver\" field holds the door's key and the set password; the smoke fields and the wall are kept",
+    r.code === 0 && sec.leaver?.email === LEAVER && sec.leaver?.password === r.st.password && sec.leaver?.totpKey === r.st.keys32.at(-1)
+      && sec.email === SMOKE.email && sec.password === SMOKE.password && sec.totpKey === SMOKE.totpKey && JSON.stringify(sec.wall) === JSON.stringify(WALLED.wall)
+      && /PASS {2}leaver: the "leaver" field was written/.test(r.out) && /the next staging-walk run's deactivation step \(R15-C4\) uses it/.test(r.out), r.out);
+  ok("R15-C4 leaver pass: the task ran staging-member.ts without --dry-run, as the smoke user", cmd.includes("tools/staging-member.ts") && !cmd.includes("--dry-run") && cmd.includes(SMOKE_ID), cmd);
+  ok("R15-C4 leaver pass: prints no password, key, token or smoke secret", clean(r, [WALLED.wall.password, WALLED.wall.totpKey]), r.out);
 }
 
 rmSync(work, { recursive: true, force: true });
