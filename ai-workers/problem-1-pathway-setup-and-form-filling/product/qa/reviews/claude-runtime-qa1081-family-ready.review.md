@@ -61,3 +61,33 @@ Changes (REVIEW.md §4: an open Important with a clear fix; the approach is soun
 Verdict: Changes 72c774bce6996f9f2dfb2856303b18a89b898419
 
 Reviewer: Changes 72c774bce6996f9f2dfb2856303b18a89b898419
+
+# Round 2
+
+Head reviewed: 8089b90bb4f6c1a95fc5a7f95a83de30e1ea21d7. Diff only: `git diff 72c774bce6..8089b90bb4` (REVIEW.md round 2; P-277, P-293), 5 files. Not a risky PR (REVIEW.md §5).
+
+**0 Important, 0 Nit, 0 Pre-existing** (nothing new; each round-1 finding checked below)
+
+## Round-1 findings
+1. **Important 1 (the body claimed step (2) fails on main): fixed** (symptom of a records claim; the fix is to the claim, as asked). `product/qa/reviews/claude-runtime-qa1081-family-ready.pr-body.md:25` now says that read (1) fails on main's story and that read (2) does **not**: on main the case already had one open filing waiting for the validated copy and the representative. It scores the result "PASS 4 / FAIL 0 / not met by design 1". Question 3 (`:53`) puts the reading to the tech lead with a recommendation. The section "Review round 1" (`:55-59`) answers each finding. Nothing deviates silently now.
+2. **Nit 2 (over-wide signature exemption): fixed.** `api/src/demo-golden-check.ts:88` now also requires `/signed in pen/i` on the line's words. I checked it against the producer, `engine/runtime/readiness.ts:209-212`:
+   * The PEN line reads "… must be signed in pen …", so it is still excused.
+   * The "not set" line reads "signed (how it is signed is not set …)". It does not match, so it stays a Must fix.
+   * The HAND_SCANNED line ("signed by hand and its scan uploaded") does not match either, so it also stays a Must fix. That is right, because that line does not depend on Validate.
+   
+   Matching on the words means that if the wording changes, the line is counted as a Must fix and the golden check fails. It never passes wrongly. The doc comment (`:74-75`) says so. The new fail twin (`tests/check_pl2_golden.ts:60-61`) feeds the "not set" line on the barcode item and asserts one Must fix and not finished. The pass fixture (`:54`) now carries the real PEN words, so the pass twin exercises the regex.
+3. **Nit 3 (weak live fail twin): fixed.** `tests/check_pl2_golden.ts:129` asserts `thinReads.readiness.open.length > 1`, and its label says why the step fails.
+
+The other files in the diff are records. `pr-comments.md` holds the round-1 `Reviewer:` line for the Lead to post (P-911). The round-1 review is now committed on the branch as written. Neither file raises anything.
+
+Not re-run by me: `tests/check_pl2_golden.ts` (the builder is running it on a fresh isolated copy of this head). I checked the regex and the twins by reading them against `readiness.ts`.
+
+## Journey test (reviewer role)
+The journeys are unchanged from round 1. The diff changes no screen and no story step, only the check's exemption and the tests. **Score: 8.5/10, provisional**, for the same reasons as in round 1: no browser walk, axe, widths or speed measured by me. No criterion is at 0.
+
+## Verdict
+Approve. No Important is open. Question 3 (Done-when (2) is not met on main, by design) and the round-1 questions are for the tech lead; they do not block this PR. The approval holds only if the builder's re-run of `check_pl2_golden.ts` on this head is green.
+
+Verdict: Approve 8089b90bb4f6c1a95fc5a7f95a83de30e1ea21d7
+
+Reviewer: Approve 8089b90bb4f6c1a95fc5a7f95a83de30e1ea21d7
