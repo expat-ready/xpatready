@@ -93,3 +93,52 @@ No real screen reader was used, and no intended user walked it (D17, D20). The m
 **Verdict: Block** (round 2 limit; tech lead decides). Fix list: R2-I1 (hover nth(2) and assert the tip exists), R2-I2 (`shrink-0` on the header ⓘ spans, and measure at 375 px).
 
 Reviewer: Block c102306d210c6a46c95313c8016dbbe6939cadb6
+
+---
+
+# Fresh reviewer (REVIEW §6): whole head 801f532023 against origin/main 7fa915cc9
+
+**Reviewed:** `git diff origin/main...HEAD` (18 files; the 5 stub-pass run files, `canary-digest.json` and `check_ai_orchestration.json` are suite outputs rewritten after the engine hash changed, so they were skipped under §2). I read it before I read rounds 1 and 2. I had no earlier round on this PR. Copy `fr_k5p` on port 4595 (AI_LIVE=off, PLATFORM_IDENTITY=local, configured checkpoint), stopped afterwards. Journey score: **9/10** (`journey-test-fresh-reviewer-2026-12-13.md`).
+
+**Summary: 0 Important, 0 Nit, 0 Pre-existing** (new). Risky PR (§5): no, because it changes words, tooltip wrappers, sizes, two menu layers and one check. Fix PR: QA-1120 is fixed at the **root cause** (the codes are cut from the engine sentences `readiness.ts:195`, `filings.ts:234,371` and from the pill title `release-update.tsx:55`). QA-1121 is fixed for **every** icon-only Tab stop on the page (24), not only the 19 that qa named.
+
+## Done when: proved?
+| Line | Result | Evidence |
+|---|---|---|
+| 0 `P-nnn` in the visible text of the case home | Met | `check_pl22_k5_plain_browser.ts 4595 xr_studio_fr_k5p`: **20/20** (3 min 28 s). My own scan used a wider pattern (P, FQ, G, SI, QA, LR, PF, OS, BIC, AG …) over every visible text node in `body` plus every `title` and `aria-label`, at 1440 and at 1024 px with 200 % zoom: 0. |
+| Tooltip on hover and on focus, every icon-only button | Met | Check lines 8–9 cover 24 controls (18 menus, 3 help "?", What a release is, the Role and Principal applicant ⓘ, the Details ⓘ). `tipOf` reads only the tooltip named by the control's own `aria-describedby`. A real Tab walk (30 Tabs) reaches "Actions for Priya Raman" with its tip visible. |
+| At least 24×24 | Met | Check lines at 1440, 1024 and 375 px. My probe at 400 and 720 px (the widths in R2-I2) found 0 of 24 under 24. |
+| axe 0 at 1440, 1024 and 375 px | Met | Check lines 15, 16 and 18. No sideways scroll at 400, 720, 1440 or 512 px (1024 at 200 %). |
+| Existing tests stay green | Met (the part I ran) | `check_pl9_help.ts 4595`: **164/164** (`HelpTip` on every demo screen). A search of `tests/`, `acceptance/` and `p2/` found no reader of "(P-242, P-411)", "(P-171)", "(FQ-7)" or "(G3)", only code comments. |
+| qa re-scores 9+ | Open | This step is qa's (P-1012). |
+| The check fails without the change | Met | The code regex matches the removed literals, and the setup line proves that ≥10 missing-facts lines are drawn. A bare button has no `aria-describedby` tooltip, so `tipOf` gives "" for it. Menu over tip: in the browser I set the open menu back to z-50 and all 9 overlap points hit the tip (as built: 0 of 9 over a 3,030 px² overlap), so line 14 can fail. |
+
+## Earlier findings: still open?
+| Finding | Status now |
+|---|---|
+| R1 I-1 Role ⓘ (bare title, 12×12) | Fixed: `filing-changes.tsx:84`, `Tip` + `size-6 shrink-0`, no `title`. |
+| R1 N-1 tip repeats the name | Accepted in round 2. The Role and Principal applicant ⓘ have the same double read (`aria-label` = tip text). This is the same class and the same entry, not a new finding. |
+| R1 N-2 loose tooltip assertion | Fixed (`tipOf`, check:77). |
+| R1 PE-1 "(G3)" | Fixed (words). |
+| R1 PE-2 codes in `/prepare` and `case-checklist.ts` | Pre-existing, left for the Lead. It is not shown on the case home (my scan: 0). |
+| R2-I1 menu-over-tip line could not fail | **Fixed** (see the mutation above). |
+| R2-I2 Principal applicant ⓘ 14×24 at narrow widths | **Fixed**: `shrink-0` on both header spans and on the Details ⓘ (`employer.tsx:43`). 24×24 at 375, 400, 720, 1024 and 1440 px. |
+| R2-N1 `z-[70]` outside the z-index scale | Still open, a Nit (does not block). |
+| Break B-4 Stand-in tips name AG-nn and SI-n | Left for the Lead. The chip is demo chrome by design (P-165, the one "Stand-in" chip; it is hidden in recording mode, `stand-in.tsx:8`), so it is not this row's finding. |
+| Break B-6 `data-state` reports the tooltip | Accepted in round 2. Nothing reads it (I checked again). |
+
+**Layers:** the menus at z-70 sit above tooltips (`--z-tooltip: 60`) and dialogs (z-50), and below the Toaster. The z-60 system dialogs are not mounted on `/cases/:id`, and the menus are non-modal, so focus moving into a dialog closes them. No overlap fault was found.
+
+## D1–D20 and BIC (only what this diff touches)
+D1 fit: met (QA-1120, QA-1121). · D10 language: no codes in view or in titles. · D12 visual: the ⓘ hit areas use `-my-1`, so the line heights stay; the thead is a little taller (screenshot of the 1440 menu focus). · D13 a11y: met (above). · D16 testability: met; every Done-when line has a check that can fail. · D17, D20: simulated only. · Graph: `graph.mjs` G1 0, G4 0, G5 0; the row adds no route.
+BIC-14 **Met** (24/24 hover and focus, Escape closes). BIC-19 **Met** for internal ids (0 codes). The rest are N/A (not touched).
+
+## Could not check
+No real screen reader. No intended user walked it. CI's `pr-suites`, `gates` and `ci` were *skipped* on this head when I looked, so the green results here come from my runs, not CI's.
+
+## Questions (left out, for the Lead)
+QA-1122, QA-1123 and QA-1129 (the PR body leaves them out), PE-2 and B-4 (above), R2-N1.
+
+**Verdict: Approve** (Ship). No open Important.
+
+Fresh reviewer: Approve 801f53202399386de24287f694da0affa4f2fddf
