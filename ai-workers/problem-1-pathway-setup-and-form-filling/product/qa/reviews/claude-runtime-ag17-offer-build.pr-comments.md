@@ -24,3 +24,11 @@ Round 6 (the Lead allowed it, confirm-only 5126a09b3e..b46e0f6015), the reviewer
 Reviewer: Block b46e0f6015916f53b8c144735d21b520dd783b5a
 
 The Block is for I1 alone: the eraser classed `corp_job_offer.signer_person_id` ELSEWHERE without counting it in `awaiting_other_eraser`, so an unsent offer's signatory could end ERASED with their name still in the offer. Fixed in the next commit (the count, the note, and a B2 case in `check_pf21d_fo_eraser`, 86/0, failing 85/1 without the count). The one-line HUMAN-REVIEW-1 test fix (CI parts (22)) goes in the commit after it.
+
+## Staged for the founder (09:00): Approve after the main merge
+
+Answers Lead's tail read: `Lead read the diff: 0fba6041b9d1476fcb23e5d3f8ef85f95f442e76`. The merge is clean: the same 35 per-file patches as the approved a677a661, and the remerge-diff is empty. Suites on the merge are in the PR comment of 22:2x UTC.
+
+    Reviewer: Approve 0fba6041b9d1476fcb23e5d3f8ef85f95f442e76
+
+This file's own commit comes after 0fba6041 and changes only this records file. If the ready-opener needs the Approve to name the PR's head, post it with the head as it is at 09:00.
