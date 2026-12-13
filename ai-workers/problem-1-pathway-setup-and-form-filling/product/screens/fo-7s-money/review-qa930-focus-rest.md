@@ -55,3 +55,41 @@ A real screen reader. CI's shard speed. The builder's CPU 4x full run (I ran my 
 **Verdict: Changes.** Fix finding 1 with a failing test first. Nits 2-3 are optional.
 
 Reviewer: Changes 150cc924e2a0f7070a39123b8e12badc7e5e7e7a
+
+# Round 2
+
+**0 Important, 0 Nit, 0 Pre-existing**
+
+Reviewer round 2, 13 Dec 2026. Diff only: `git diff 150cc924e2a0f7070a39123b8e12badc7e5e7e7a..6059e05968f4c80d836917f68f8aa0aafbbed293` (REVIEW.md §6). The code files in it are `section.tsx` (+4 −2) and `tests/check_fo7s2_card_browser.ts` (+20 −8). The rest is records, which are skipped (§2). It is still not a risky PR (§5).
+
+## Round-1 findings
+| # | Was | Now | Evidence |
+|---|---|---|---|
+| 1 | Important: Cancel/Escape drops focus to the page | **Fixed (root cause)** | See below |
+| 2 | Nit: the timeout handler is copied 4 times | **Fixed** | One `inTime` helper (`check_fo7s2_card_browser.ts:64`), used by `focusedOnRefusal` (`:66-67`), `focusedOn` (`:69`), `newSignIn` (`:71`), `shows` (`:73`) and the M1 line (`:220`). No inline copy is left |
+| 3 | Nit: the m8 wait mixes two conditions | **Fixed** | `:206` waits for `newSignIn` first, then for focus. The line's detail at `:208` shows `{ landed, focus }` |
+
+Evidence for finding 1:
+* **The fix.** `closeAsk` at `section.tsx:87` moves focus again in a `requestAnimationFrame`, after the dialog's focus trap has let go. That frame is the cause, so this is a root-cause fix.
+* **Comments.** The comment at `:73` now names only Check again. The new comment at `:84-85` says why Cancel stays a frame later.
+* **Failing test first.** The new loop at `check_fo7s2_card_browser.ts:185-191` presses Enter on Connect from the keyboard, then Cancel or Escape. It asserts focus on `[data-card-step]` within 5 s and `calls === 1`, so the only Connect sent is the refused one.
+* **My mutation.** With `closeAsk`'s frame removed, on isolated copy rev930c on :4773, both new lines FAIL with `focus: <body style="">` (57/59). I restored the file.
+* **My walk.** Cancel/Escape gives focus on Connect 20/20 at CPU 1x and 20/20 at 4x, with and without reduced motion; it was 0/20 at round 1. Check again still gives 20/20 at both speeds, so the round-1 fix holds.
+
+## Run
+My isolated copy rev930b on :4772 (live AI off, `PLATFORM_IDENTITY=local`): **59/59, exit 0**. The proxy refused `connect.fake-rail.example` once; that is the check's own fake host, as in round 1. The screenshots under `build/` that the check rewrote were restored with `git checkout`.
+
+## Checked and fine (in the diff)
+* `focusedOn`'s new signature `(p, sel, ms)` matches every call site (`:189`, `:206`).
+* `settled = landed && await focusedOn(…)`: if the sign-in never lands, the line fails with `landed: false`, so no wait is skipped silently.
+* No new fixed sleep or `.catch` appears in the diff.
+
+## Questions (left-out work, P-582)
+* The builder's own question still stands for the tech lead: should close-focus go through `Dialog`'s `returnFocus` (in the shared `step-up.tsx` and `controls.tsx`)? That would retire the frame. It is not needed for this row.
+
+## Journey score
+**9.5 / 10, pass.** Accessibility is back to 1. Report: `journey-test-reviewer-qa930-focus-rest-2026-12-13.md`, section "Round 2".
+
+**Verdict: Approve.** No open Important.
+
+Reviewer: Approve 6059e05968f4c80d836917f68f8aa0aafbbed293

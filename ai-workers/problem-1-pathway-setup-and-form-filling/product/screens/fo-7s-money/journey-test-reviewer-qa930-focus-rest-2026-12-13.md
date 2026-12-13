@@ -48,3 +48,17 @@ Reviewer, 13 Dec 2026, on commit `150cc924e2a0f7070a39123b8e12badc7e5e7e7a`.
 ## Could not test
 * A real screen reader.
 * An intended user's unaided walk (D17 and D20 stay with the founder).
+
+## Round 2 (13 Dec 2026, commit `6059e05968f4c80d836917f68f8aa0aafbbed293`, diff since `150cc924e2a0f7070a39123b8e12badc7e5e7e7a`)
+* **Copy:** isolated copy rev930b on :4772, live AI off, `PLATFORM_IDENTITY=local`, stopped after use.
+* **Journey 3 (Cancel or Escape):** focus is back on Connect 20/20 at CPU 1x and 20/20 at 4x, with and without reduced motion (same walk script as round 1). The Major above is fixed.
+* **Journey 1 (Check again):** still 20/20 at 1x and 4x.
+* **Journeys 2 and 4:** the scripted check passed 59/59 with exit 0, including the two new Cancel and Escape lines and the m8 line.
+* **My mutation:** I removed `closeAsk`'s frame. Both new lines failed with focus on `<body style="">` (57/59). Then I restored it.
+
+| Criterion | Score | Change |
+|---|---|---|
+| accessibility and screen sizes | 1 | Journey 3 now keeps the keyboard user's place |
+| the other nine | 8.5 | Unchanged (visual quality ½, carried over) |
+
+**9.5 / 10, pass.**
