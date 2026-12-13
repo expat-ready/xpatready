@@ -57,3 +57,51 @@ Score: **not applicable** for this head. The PR is API only: there is no screen 
 2. The PR's Questions 1-4 (watching after close plus the 90-day point, Sample offsets, a correction after recording, an inactive filing) stay open as follow-up rows. Finding 1's fix overlaps with Question 3 (storing the decision id on the step).
 
 Fresh reviewer: Changes 98921e27c9eda476db7232158b05636791822c30
+
+---
+
+# Round 2 (diff only, REVIEW.md §6 and P-277): 98921e27c9..2d1527721d
+
+Read only `git diff 98921e27c9eda476db7232158b05636791822c30..2d1527721d6390d071e0abab71e2d85e4c5f528f`. This PR now adds a migration, so it is a **risky PR** (REVIEW.md §5).
+
+**1 Important, 0 Nit, 0 Pre-existing** (new in this diff; round 1's three findings are fixed)
+
+## What I ran (13 Dec, Postgres 127.0.0.1:54329, head 2d1527721d)
+* `check_sa1b_keydates.ts`: **26/26 passed** (K11 and K12 new).
+* `check_csdl3_milestones.ts`: **43/43 passed**. `check_csc1_close.ts`: **55 passed, 0 failed**.
+* Rollback text: the two function bodies in `rollback.sql` match `20261120170000_csdl3_case_milestone/migration.sql` word for word. The only difference is `CREATE OR REPLACE` in place of `CREATE`.
+* Round trip on a scratch database. I applied every migration up to this one, saved `pg_get_functiondef` of the two functions, applied this migration and its rollback, and compared. The rollback ran, the column was gone, and the migration applied again. **The functions were not back to their state before the migration** (see R2-1).
+* `check_pf12_walls.ts`: **110 passed, 1 failed, exit 1**. This check is not in the PR body's list.
+
+## Round 1 findings
+| # | Status | Evidence |
+|---|---|---|
+| 1 Important (one status expiry per case) | **Fixed, root cause** | `case-status-expiry.ts:61-63`: the open check is now per filing, through the decision ids of the decision's filing, under the case row's lock. `decision_id` is stored on the step. A partial unique index allows one open step per decision. K11 pass: two filings give two open steps. K11 fail: a second expiry on the same filing, even from a corrected decision row, is 409. |
+| 2 Nit (panel intro) | Fixed | `milestones.tsx:105` now names the status expiry's 30, 15, 7 and 2 days. |
+| 3 Nit (optional key) | Fixed | `milestones.ts:30`: `key: string` is required now. |
+
+## New in this diff
+
+### R2-1. Important: the migration removes CS-W4's wall settings from CS-DL3's two trigger functions (security setting silently reverted; migration)
+Where: `prisma/migrations/20261213050000_cases__sa1b_keydates_decision/migration.sql:30-61`, and the same in `rollback.sql:3-27`.
+
+What goes wrong:
+* `CREATE OR REPLACE FUNCTION` replaces every property of a function, not only its body. CS-W4's walls migration (`20261206094900_shared__csw4_case_walls/migration.sql:57-58`) had set `case_milestone_refuse_change` and `case_milestone_check_insert` to `SECURITY DEFINER`, owner `xr_wall_reader`, with `SET search_path = pg_catalog, public, pg_temp`. That is so that, with `case_milestone` walled (FORCE row-level security), their checks across tables see every firm's rows.
+* After this migration both functions run as the caller (`SECURITY INVOKER`). Their search_path becomes `pg_catalog, public` and `pg_catalog` (pg_temp is no longer pinned last).
+* Before/after from my round trip. Before this migration: `SECURITY DEFINER` / `SET search_path TO 'pg_catalog', 'public', 'pg_temp'`. After it and its rollback: no `SECURITY DEFINER`, and `SET search_path TO 'pg_catalog', 'public'` and `'pg_catalog'`.
+* The repository's own guard catches it. `check_pf12_walls.ts` fails "PF-12 guard pass: … every trigger function on a firm table runs as xr_wall_reader or is on the named allow-list" with `["case_milestone trigger function case_milestone_check_insert","case_milestone trigger function case_milestone_refuse_change"]`.
+* The new insert check reads `case_decision` across tables, and now does so as the caller. That is the very case the definer setting exists for.
+* The function stays owned by `xr_wall_reader`. So on a migration role that is not a superuser (RDS, as CS-W4's own comment at line 47 warns), `CREATE OR REPLACE` by a role that is not the owner is refused, and the migration would fail to apply there.
+* The rollback has the same fault. "Word for word CS-DL3" is the wrong target, because the state before this migration is CS-DL3's text plus CS-W4's settings.
+
+Fix:
+* Put CS-W4's settings back in both files. Either write the functions with `SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp`, or follow each `CREATE OR REPLACE` with CS-W4's `ALTER FUNCTION … SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp`. Then check that the owner `xr_wall_reader` and the EXECUTE grants are kept, as CS-W4's loop sets them.
+* Make sure the migration role is allowed to replace a function owned by `xr_wall_reader` (CS-W4's pattern, or ALTER instead of replace where you can).
+* Prove it: `check_pf12_walls.ts` exits 0. Add a K12 line comparing `prosecdef`, owner and `proconfig` of both functions before the migration and after migration plus rollback. Add `check_pf12_walls.ts` to the PR's suite list.
+
+Not a finding: the column without a foreign key (with its reason, CS-C1 DW7), the CHECK constraint, the partial unique index, and the extra check in the insert trigger are sound. K12 fail proves each refusal.
+
+## Verdict
+Round 1's findings are all fixed. R2-1 is a new Important inside this diff on a risky (migration) PR, and it is still open after round 2. Under REVIEW.md §6 that is a **Block**, and the tech lead decides: fix in a round 3 with `Lead allows round 3:`, or a fresh reviewer.
+
+Fresh reviewer: Block 2d1527721d6390d071e0abab71e2d85e4c5f528f

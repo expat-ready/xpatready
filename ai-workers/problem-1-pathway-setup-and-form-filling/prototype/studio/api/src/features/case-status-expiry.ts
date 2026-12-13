@@ -57,6 +57,10 @@ export class CaseStatusExpiry {
       if (d.outcome !== "APPROVED") conflict("A refusal gives no status date: nothing was recorded.", "DECISION_REFUSED");
       const decided = isoDay(d.decidedOn), { today } = await deadlineDay(tx as never, this.ms.clock, c.firmKey);
       if (b.expiresOn < today) problem(422, "Date already passed", `The status expiry ${b.expiresOn} is before today (${today}): a status that has already ended gives no reminders. Check the date on the letter.`, { code: "DATE_PAST", fields: { expiresOn: "Before today." } });
+      // Breaker m3: a mistyped year (2207 for 2027) would queue reminders for centuries. Sample limit: 10 years after today
+      // (SA1B-KEYDATES, not from an official source; a status longer than that is entered when nearer).
+      const limit = `${Number(today.slice(0, 4)) + 10}${today.slice(4)}`;
+      if (b.expiresOn > limit) problem(422, "Date too far ahead", `The status expiry ${b.expiresOn} is more than 10 years after today (${today}). Check the year on the letter.`, { code: "DATE_TOO_FAR", fields: { expiresOn: "More than 10 years ahead." } });
       if (b.expiresOn < decided) problem(422, "Date before the decision", `The status expiry ${b.expiresOn} is before the decision's date (${decided}). Check the date on the letter.`, { code: "BEFORE_DECISION", fields: { expiresOn: "Before the decision's date." } });
       // One open status expiry per filing (one person's application), never per case: a family case keeps each person's
       // date (fresh review I1). A corrected decision is a new row on the same filing, so it is counted too.

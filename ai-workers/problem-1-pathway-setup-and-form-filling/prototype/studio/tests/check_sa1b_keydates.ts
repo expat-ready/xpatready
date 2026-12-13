@@ -128,6 +128,12 @@ try {
   ok("SA1B K4 pass: today's date in the firm's zone (Tue 15 Dec, while UTC is already 16 Dec) is accepted (no reminder left to come); an expiry before the decision's date is 422 BEFORE_DECISION, nothing written",
     m4.dueOn === "2026-12-15" && m4.reminders.length === 0 && rows(c4.id) === 1 && beforeDecision?.status === 422 && beforeDecision.body.code === "BEFORE_DECISION" && rows(c4b.id) === 0, { m4, beforeDecision });
 
+  const c4c = newCase(), d4c = decide(c4c, "APPROVED");
+  const tooFar = await answer(se.record(A, c4c.id, expiry(d4c, "2072-01-14")));
+  const edge = await se.record(A, c4c.id, expiry(d4c, "2036-12-15"));
+  ok("SA1B K4 fail: a mistyped year (2072 for 2027) is 422 DATE_TOO_FAR at expiresOn (Sample limit: 10 years after today); exactly 10 years is accepted",
+    tooFar?.status === 422 && tooFar.body.code === "DATE_TOO_FAR" && Object.keys(tooFar.body.fields as object).join() === "expiresOn" && edge.dueOn === "2036-12-15" && rows(c4c.id) === 1, { tooFar, edge });
+
   // ---------------------------------------------------------------- K5 a refusal makes none
   const c5 = newCase(), d5 = decide(c5, "REFUSED");
   const refused = await answer(se.record(A, c5.id, expiry(d5, "2027-06-30")));
@@ -214,16 +220,27 @@ try {
 
   // ---------------------------------------------------------------- K12 the migration: the database holds the decision too
   const rb = readFileSync(join(MIG, NEW, "rollback.sql"), "utf8");
-  ok("SA1B K12 pass: the migration is in its own folder with a rollback that restores CS-DL3's two functions and drops the column, and names its folder",
-    existsSync(join(MIG, NEW, "migration.sql")) && /DROP COLUMN IF EXISTS "decision_id"/.test(rb) && /case_milestone_refuse_change\(\)/.test(rb) && /case_milestone_check_insert\(\)/.test(rb) && rb.includes(NEW)
-      && readdirSync(MIG).filter((x) => /^\d{14}_/.test(x)).sort().at(-1) === NEW);
+  const walls = () => sql(`select string_agg(p.proname || ':' || p.prosecdef || ':' || pg_get_userbyid(p.proowner) || ':' || coalesce(array_to_string(p.proconfig, ';'), '-'), '|' order by p.proname) from pg_proc p where p.proname in ('case_milestone_refuse_change', 'case_milestone_check_insert', 'case_milestone_decision_check_insert', 'case_milestone_decision_kept')`);
+  const after = walls(), CSDL3 = /^case_milestone_check_insert:true:xr_wall_reader:search_path=pg_catalog, public, pg_temp\|/;
+  ok("SA1B K12 pass: the migration is in its own folder (named in its rollback); CS-DL3's two functions and the two new ones are SECURITY DEFINER, owned by xr_wall_reader, search_path pinned (PF-12), unchanged by rollback and migration again",
+    existsSync(join(MIG, NEW, "migration.sql")) && /DROP COLUMN IF EXISTS "decision_id"/.test(rb) && !/CREATE OR REPLACE/.test(rb) && rb.includes(NEW)
+      && !/case_milestone_(refuse_change|check_insert)\(\)/.test(readFileSync(join(MIG, NEW, "migration.sql"), "utf8"))
+      && readdirSync(MIG).filter((x) => /^\d{14}_/.test(x)).sort().at(-1) === NEW
+      && CSDL3.test(after) && after.split("|").length === 4 && after.split("|").every((f) => /:true:xr_wall_reader:search_path=pg_catalog, public, pg_temp$/.test(f)),
+    after);
   const ins = (key: string, decision: string | null, caseId = c11.id) => `insert into case_milestone (id, firm_id, case_id, milestone_key, occurred_on, due_on, note, recorded_by, decision_id) values (gen_random_uuid(), '${FA}', '${caseId}', '${key}', '2026-11-25', '2027-12-31', 'x', 'x', ${decision ? `'${decision}'` : "null"})`;
   const dRefused = decide(c11, "REFUSED", "2026-11-25", "2026-11-29T15:00:00Z");
   ok("SA1B K12 fail: the database refuses a status expiry with no decision, a decision on another step, a refused or another case's decision, a second open one per decision, and a cancel that changes the decision",
-    refusedSql(ins("status_expiry", null), /case_milestone_decision_check/) && refusedSql(ins("other", d11a), /case_milestone_decision_check/)
+    refusedSql(ins("status_expiry", null), /names the decision whose letter gave it/) && refusedSql(ins("other", d11a), /case_milestone_decision_check/)
       && refusedSql(ins("status_expiry", dRefused), /not an approved decision/) && refusedSql(ins("status_expiry", d1), /not an approved decision/)
       && refusedSql(ins("status_expiry", d11b), /case_milestone_status_expiry_open_key/)
       && refusedSql(`update case_milestone set cancelled_at = now(), cancelled_by = 'x', cancel_reason = 'r', decision_id = '${d11a}' where id = '${m11b.id}'`, /recorded step never changes/));
+  sql(rb.replace(/^DELETE FROM "_prisma_migrations".*$/m, ""));   // the scratch database is built by psql: no _prisma_migrations
+  const rolled = walls();
+  execFileSync(join(BIN, "psql"), [URL_, "-X", "-v", "ON_ERROR_STOP=1", "-q", "-f", join(MIG, NEW, "migration.sql")], { stdio: "ignore" });
+  ok("SA1B K12 pass: with status expiry steps kept, rollback leaves CS-DL3's functions as they were and the migration runs again over the kept rows (breaker M1), giving the same walls",
+    rolled === after.split("|").filter((f) => /refuse_change|check_insert:/.test(f) && !/decision/.test(f)).join("|") && walls() === after
+      && Number(sql(`select count(*) from case_milestone where milestone_key = 'status_expiry' and decision_id is null`)) > 0, { rolled, again: walls() });
 } finally {
   await db.$disconnect();
   execFileSync(join(BIN, "dropdb"), [...PGA, "--if-exists", SDB]);
