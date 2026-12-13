@@ -6,7 +6,7 @@ import { Body, Controller, Get, HttpCode, HttpException, Inject, Injectable, Par
 import type { CaseMilestone as Row, Prisma } from "@prisma/client";
 import { createHash } from "node:crypto";
 import type { z } from "zod";
-import { CancelMilestoneBody, MILESTONE_KEYS, MILESTONE_WORDS, RecordMilestoneBody, type CaseMilestonesView, type MilestoneView } from "../../../contracts/milestones.ts";
+import { CancelMilestoneBody, MILESTONE_KEYS, MILESTONE_WORDS, RecordMilestoneBody, STATUS_EXPIRY_KEY, type CaseMilestonesView, type MilestoneView } from "../../../contracts/milestones.ts";
 import { systemClock, type ClockPort } from "../../../ports/clock.ts";
 import { CaseMilestonePayload, EVENT } from "../../../ports/events.ts";
 import { isoDay, milestoneRemindersOf, showDue, wordsOf } from "../case-deadlines/milestones.ts";
@@ -66,7 +66,7 @@ export class CaseMilestones {
       let reminders: { offset: number; day: string }[] = [];
       try { reminders = open && due && c.status === "OPEN" ? milestoneRemindersOf(r.id, due, 0, cal, r.milestoneKey).filter((x) => x.day >= today).map((x) => ({ offset: x.offset, day: x.day })) : []; } catch { reminders = []; }
       return { id: r.id, key: r.milestoneKey, words: wordsOf(r.milestoneKey), occurredOn: isoDay(r.occurredOn), dueOn: due, reference: r.reference, note: r.note, recordedAt: r.recordedAt.toISOString(), recordedBy: who(r.recordedBy),
-        cancelled: r.cancelledAt ? { at: r.cancelledAt.toISOString(), by: who(r.cancelledBy ?? ""), reason: r.cancelReason ?? "" } : null, deadline: open && due ? showDue(due, cal, today) : null, reminders };
+        cancelled: r.cancelledAt ? { at: r.cancelledAt.toISOString(), by: who(r.cancelledBy ?? ""), reason: r.cancelReason ?? "" } : null, deadline: open && due ? showDue(due, cal, today) : null, reminders, reminderDays: r.milestoneKey === STATUS_EXPIRY_KEY ? "calendar" : "working" };
     });
   }
 

@@ -19,7 +19,7 @@ import { MILESTONE_JOB } from "../api/src/case-deadlines/milestones.ts";
 import { CaseMilestones } from "../api/src/features/case-milestones.ts";
 import { CaseStatusExpiry, CaseStatusExpiryController } from "../api/src/features/case-status-expiry.ts";
 import { PLATFORM_ACCESS } from "../api/src/platform/identity/keys.ts";
-import { MILESTONE_KEYS, STATUS_EXPIRY_KEY, STATUS_REMINDER_DAYS } from "../contracts/milestones.ts";
+import { MILESTONE_KEYS, reminderWords, STATUS_EXPIRY_KEY, STATUS_REMINDER_DAYS } from "../contracts/milestones.ts";
 import { FakeClock } from "../ports/clock.ts";
 import { fakeJobs } from "../ports/jobs.ts";
 import { fakeNotifications } from "../ports/notifications.ts";
@@ -115,14 +115,16 @@ try {
   ok("SA1B K3 fail: no reminder falls after its point or on the expiry day itself", m3.reminders.every((r) => r.day < "2027-01-19") && !m3.reminders.some((r) => r.day === "2026-12-20"), m3.reminders);
 
   // ---------------------------------------------------------------- K4 a past date is 422
+  // 23:30 on Tue 15 Dec 2026 in Toronto is already Wed 16 Dec in UTC: "today" must be the firm's (review N1).
+  await walk("2026-12-16T04:30:00.000Z");
   const c4 = newCase(), d4 = decide(c4, "APPROVED");
-  const past = await answer(se.record(A, c4.id, expiry(d4, "2026-12-14")));   // today is 15 Dec 2026 now (K2's walk)
+  const past = await answer(se.record(A, c4.id, expiry(d4, "2026-12-14")));
   ok("SA1B K4 fail: an expiry before today in the firm's zone is 422 DATE_PAST at expiresOn, and nothing is written",
     past?.status === 422 && past.body.code === "DATE_PAST" && Object.keys(past.body.fields as object).join() === "expiresOn" && rows(c4.id) === 0, past);
   const c4b = newCase(), d4b = decide(c4b, "APPROVED", "2026-12-20");
   const beforeDecision = await answer(se.record(A, c4b.id, expiry(d4b, "2026-12-16")));
   const m4 = await se.record(A, c4.id, expiry(d4, "2026-12-15"));
-  ok("SA1B K4 pass: today's date is accepted (no reminder left to come); an expiry before the decision's date is 422 BEFORE_DECISION, nothing written",
+  ok("SA1B K4 pass: today's date in the firm's zone (Tue 15 Dec, while UTC is already 16 Dec) is accepted (no reminder left to come); an expiry before the decision's date is 422 BEFORE_DECISION, nothing written",
     m4.dueOn === "2026-12-15" && m4.reminders.length === 0 && rows(c4.id) === 1 && beforeDecision?.status === 422 && beforeDecision.body.code === "BEFORE_DECISION" && rows(c4b.id) === 0, { m4, beforeDecision });
 
   // ---------------------------------------------------------------- K5 a refusal makes none
@@ -177,6 +179,26 @@ try {
   const leak = sql(`select count(*) from audit_event where entity = 'case' and entity_key = '${c1.id}' and (summary like '%W-TEST%' or detail::text like '%W-TEST%')`);
   ok("SA1B K8 fail: each write is one audit line and one event (ids and codes only: the letter's reference is in neither)",
     audit === "case.milestone_recorded,case.milestone_cancelled,case.milestone_recorded" && events === [EVENT.CASE_MILESTONE_RECORDED, EVENT.CASE_MILESTONE_CANCELLED, EVENT.CASE_MILESTONE_RECORDED].join() && leak === "0", { audit, events, leak });
+
+  // ---------------------------------------------------------------- K9 the reminders' unit, as the case's panel words it (review I1)
+  const words3 = m3.reminders.map((r) => reminderWords(r.offset, r.day, m3.dueOn, m3.reminderDays));
+  ok("SA1B K9 pass: a status expiry's reminders are calendar days: the panel reads \"30 days before, moved to the open day before\" (Sun 20 Dec → Fri 18 Dec), then \"15 days before\", \"7 days before\", \"2 days before, moved…\"",
+    m3.reminderDays === "calendar" && words3.join("|") === "30 days before, moved to the open day before|15 days before|7 days before|2 days before, moved to the open day before" && !words3.some((w) => /working/.test(w)), { unit: m3.reminderDays, words3 });
+  const c9 = newCase(), g9 = await ms.record(A, c9.id, { milestoneKey: "biometrics", occurredOn: "2026-12-10", dueOn: "2027-03-08" });
+  const words9 = g9.reminders.map((r) => reminderWords(r.offset, r.day, g9.dueOn, g9.reminderDays));
+  ok("SA1B K9 fail: every other step still counts working days, in CS-DL3's words (\"7 working days before\", \"2 working days before\", \"on the day\")",
+    g9.reminderDays === "working" && words9.join("|") === "7 working days before|2 working days before|on the day", { unit: g9.reminderDays, words9 });
+
+  // ---------------------------------------------------------------- K10 a close cancels a status expiry's waiting reminders (review N2)
+  const c10 = newCase(), d10 = decide(c10, "APPROVED"), m10 = await se.record(A, c10.id, expiry(d10, "2027-06-30"));
+  await dl.sweep();
+  const before10 = mjobs(m10.id).length;
+  sql(`set session_replication_role = replica; update runtime_case set status = 'CLOSED', closed_at = now(), close_outcome = 'CLOSED_BY_STAFF', closed_reason = 'test close' where id = '${c10.id}'`);
+  const cancelled10 = await dl.onCaseClosed({ caseId: c10.id, clientId: null, clientType: null, reason: "DECISION", outcome: "CLOSED_BY_STAFF", closedAt: clock.now().toISOString() });
+  ok("SA1B K10 pass: closing the case cancels the status expiry's four waiting reminders (CS-DL3's close rule; watching after close is a later row)",
+    before10 === 4 && cancelled10 === 4 && mjobs(m10.id).length === 0, { before10, cancelled10, waiting: mjobs(m10.id).length });
+  ok("SA1B K10 fail: none of them is left to fire: no reminder job of that step is waiting or ran", jobs.jobs.filter((j) => j.name === MILESTONE_JOB && j.payload.milestoneId === m10.id && j.status !== "cancelled").length === 0,
+    jobs.jobs.filter((j) => j.payload.milestoneId === m10.id).map((j) => j.status));
 } finally {
   await db.$disconnect();
   execFileSync(join(BIN, "dropdb"), [...PGA, "--if-exists", SDB]);

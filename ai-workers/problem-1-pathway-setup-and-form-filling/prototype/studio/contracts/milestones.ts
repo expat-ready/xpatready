@@ -105,9 +105,18 @@ export type MilestoneView = {
   /** Open, with a due date: the deadline as shown, and the reminder days planned (Sample offsets, the firm's open days). */
   deadline: MilestoneDue | null;
   reminders: { offset: number; day: string }[];
+  /** What a reminder's offset counts (SA1B-KEYDATES): working days for every step but a status expiry, whose offsets are
+   *  calendar days (SA-1B-233 rule 4). Words: reminderWords below. */
+  reminderDays: "working" | "calendar";
   /** true when an idempotency key replayed an earlier record. */
   replayed?: true;
 };
+/** A planned reminder in words, in its own unit: offset 0 is counted back to the last open day, so "on the day" only when
+ *  it falls on the due date; a calendar-day point moved off a closed day says so. Used by the case's panel. */
+export function reminderWords(offset: number, day: string, due: string | null, unit: "working" | "calendar"): string {
+  if (unit === "calendar") return `${offset} day${offset === 1 ? "" : "s"} before${due && Date.parse(`${due}T00:00:00Z`) - Date.parse(`${day}T00:00:00Z`) !== offset * 86_400_000 ? ", moved to the open day before" : ""}`;
+  return offset === 0 ? (day === due ? "on the day" : "the last working day before") : `${offset} working day${offset === 1 ? "" : "s"} before`;
+}
 export type CaseMilestonesView = { caseId: string; milestones: MilestoneView[]; keys: { key: MilestoneKey; words: string }[]; sample: true; /** The case is OPEN (a step can be recorded); the person's keys come from /platform/me. */ caseOpen: boolean };
 /** On the case's stages read (GET /runtime/cases/:id/stages), beside the stage deadline: every open step with a due date. */
 export type MilestoneDeadline = { id: string; key: string; words: string; reference: string | null } & MilestoneDue;
