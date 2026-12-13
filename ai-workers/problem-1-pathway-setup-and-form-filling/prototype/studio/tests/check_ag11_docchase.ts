@@ -15,6 +15,8 @@
 //   A1  a client upload against a request sends one acknowledgement and makes one review task for the officer; read
 //       again (the sweep after a restart), nothing more; an upload by staff writes no event, sends none, makes no task
 //   O1  the rows switched Off send nothing (no acknowledgement, no chase); the review task is still made
+//   R1  (review I1, N2) a chase the gate refuses tells no one; a retried job sends and tells once; a request the sweep
+//       failed to read is read again
 //   F1  another firm's case → nothing (a chase job or a receipt carrying the other firm's id)
 //   tsx studio/tests/check_ag11_docchase.ts
 import "reflect-metadata";
@@ -61,10 +63,16 @@ try {
 
   // A fixed clock started two hours before the real one: a setting change's audit line, and a file stored by
   // storeOnLine, carry the real time (the database's, the upload's), so C5 and A1 put the fixed clock on either side of it.
-  const clock = new FakeClock(new Date(Math.floor(Date.now() / 3_600_000) * 3_600_000 - 2 * 3_600_000)), jobs = fakeJobs(clock), notifications = fakeNotifications({ now: () => clock.now() });
+  const clock = new FakeClock(new Date(Math.floor(Date.now() / 3_600_000) * 3_600_000 - 2 * 3_600_000)), jobs = fakeJobs(clock), inner = fakeNotifications({ now: () => clock.now() });
+  // Every notify call is counted (the fake keeps one record per person, item and kind).
+  const calls: { staffId: string; kind: string; id: string }[] = [];
+  const notifications = { ...inner, async notify(tx: unknown, r: { staffId: string }, k: string, i: { kind: string; id: string }) { calls.push({ staffId: r.staffId, kind: k, id: i.id }); return inner.notify(tx, r as never, k as never, i as never); } };
   const sends: { key: string; to: string; subject: string; text: string; firmId: string; person: string; at: string }[] = [];
+  /** People whose sends the stub's gate refuses (SUPPRESSED), as the consent gate or AG18-QUIET's check would. */
+  const refused = new Set<string>();
   const messages = {
     async send(_tx: unknown, m: { firmId: string; person: { id: string }; address: string; content: { subject: string; text: string }; idempotencyKey: string }) {
+      if (refused.has(m.person.id)) return { outboxId: randomUUID(), state: "SUPPRESSED", reason: "WITHDRAWN", repeated: false };
       const had = sends.find((s) => s.key === m.idempotencyKey && s.firmId === m.firmId);
       if (had) return { outboxId: had.key, state: "QUEUED", reason: null, repeated: true };
       sends.push({ key: m.idempotencyKey, to: m.address, subject: m.content.subject, text: m.content.text, firmId: m.firmId, person: m.person.id, at: clock.now().toISOString() });
@@ -121,7 +129,7 @@ try {
   await walk(0.2);
   ok("AG11-DOCCHASE C1 pass: a request on day 0 for 3 documents → one chase on day 5 listing the 3 by name, to the person's link address, with each due date",
     chasesOf(a).length === 1 && dayOf(chasesOf(a)[0], t0) === 5 && listed(chasesOf(a)[0]).join("|") === "Bank statement (test)|Passport (test)|Photograph (test)" && chasesOf(a)[0].text.includes("(due ") && chasesOf(a)[0].to === "client-1@example.test", chasesOf(a));
-  ok("AG11-DOCCHASE C1 pass (AG-11-15): the file owner is told the chase went (documents-chased, on the case)", notifications.sent().some((r) => r.staffId === REP && r.kind === NOTIFICATION_KIND.DOCUMENTS_CHASED && r.item.id === a.id));
+  ok("AG11-DOCCHASE C1 pass (AG-11-15): the file owner is told the chase went (documents-chased, on the case)", inner.sent().some((r) => r.staffId === REP && r.kind === NOTIFICATION_KIND.DOCUMENTS_CHASED && r.item.id === a.id));
   await walk(3);   // day 8
   received(a.lines[1].id);
   await walk(4);   // day 12
@@ -186,7 +194,7 @@ try {
   ok("AG11-DOCCHASE A1 pass: a client upload against a request sends one acknowledgement naming the line, and makes one review task for the case's officer",
     acks(k).length === 1 && acks(k)[0].text.includes("Received: Passport (test)") && acks(k)[0].to.startsWith("client-") && kt.length === 1 && kt[0].assigneeStaffId === OFF && kt[0].title === "Review Passport (test)" && kt[0].createdBy === "system:document-chase",
     { acks: acks(k).map((s) => s.text), tasks: kt.map((x) => [x.title, x.assigneeStaffId]) });
-  ok("AG11-DOCCHASE A1 pass: the officer is told of the task (task-assigned)", notifications.sent().some((r) => r.staffId === OFF && r.kind === NOTIFICATION_KIND.TASK_ASSIGNED && r.item.id === kt[0]?.id));
+  ok("AG11-DOCCHASE A1 pass: the officer is told of the task (task-assigned)", inner.sent().some((r) => r.staffId === OFF && r.kind === NOTIFICATION_KIND.TASK_ASSIGNED && r.item.id === kt[0]?.id));
   await upload(k, k.lines[1], { id: "user-O", name: "Case officer", duties: ["case"] });
   await upload(k, k.lines[2], { id: `person:${k.subject}`, name: "The principal applicant (own link)" });   // a line never asked
   await chase.sweep();
@@ -203,6 +211,29 @@ try {
   ok("AG11-DOCCHASE O1 fail: the review task is still made (it is the officer's work, not a message)", (await tasks(off)).length === 1);
   sql(`update auto_recipe set "on" = true where firm_id = '${FA}' and key like 'case.%'`);
 
+  // ---------------------------------------------------------------- R1 (review I1, N2): the notice follows the send
+  const chased = (c: C) => calls.filter((x) => x.kind === NOTIFICATION_KIND.DOCUMENTS_CHASED && x.id === c.id).length;
+  const blocked = newCase(), tBlocked = await request(blocked);
+  refused.add(blocked.subject);
+  await chase.sweep();
+  await walk(6);
+  ok("AG11-DOCCHASE R1 fail (review I1): a chase the gate refuses (SUPPRESSED) sends nothing and the file owner is not told", chasesOf(blocked).length === 0 && chased(blocked) === 0, { sent: chasesOf(blocked).length, told: chased(blocked), since: tBlocked.toISOString() });
+  const twice = newCase(), tTwice = await request(twice);
+  const jobTwice = { payload: { caseId: twice.id, subjectId: twice.subject, requestedAt: tTwice.toISOString(), n: 1, cadence: { firstDays: 5, everyDays: 7, reminders: 4 } }, key: chaseKey(twice.subject, tTwice, 1), firmId: FA };
+  await clock.advance({ days: 5, minutes: 1 });
+  const first = await chase.runChase(jobTwice), again = await chase.runChase(jobTwice);
+  ok("AG11-DOCCHASE R1 pass (review I1): the same chase job run twice (a retry) sends once and tells the file owner once", first.sent && !again.sent && chasesOf(twice).length === 1 && chased(twice) === 1, { first, again, told: chased(twice) });
+  const late = newCase(), realOnRequested = chase.onRequested.bind(chase);
+  let reads = 0;
+  chase.onRequested = async (f, p) => { if (p.subjectId === late.subject && reads++ === 0) throw new Error("test: the database went away"); return realOnRequested(f, p); };
+  const tLate = await request(late, [late.lines[0].id]);
+  await chase.sweep();
+  const lost = jobs.jobs.filter((j) => j.key === chaseKey(late.subject, tLate, 1)).length;
+  await chase.sweep();
+  chase.onRequested = realOnRequested;
+  ok("AG11-DOCCHASE R1 pass (review N2): a request the sweep failed to read (a lost connection) is read again by the next sweep, and its chase queued once",
+    reads === 2 && lost === 0 && jobs.jobs.filter((j) => j.key === chaseKey(late.subject, tLate, 1)).length === 1, { reads, lost });
+
   // ---------------------------------------------------------------- F1 another firm's case
   const fa = newCase(), tf = await request(fa);
   const job = { payload: { caseId: fa.id, subjectId: fa.subject, requestedAt: tf.toISOString(), n: 1, cadence: { firstDays: 5, everyDays: 7, reminders: 4 } }, key: chaseKey(fa.subject, tf, 1) };
@@ -218,7 +249,7 @@ try {
   await walk(6);
   ok("AG11-DOCCHASE F1 pass: firm B's own request is chased in firm B, its jobs carry firm B's id, and its file owner (not firm A's) is told",
     chasesOf(solo).length === 1 && dayOf(chasesOf(solo)[0], ts) === 5 && chasesOf(solo)[0].firmId === FB && jobs.jobs.filter((j) => j.payload.subjectId === solo.subject).every((j) => j.firmId === FB)
-      && notifications.sent().some((r) => r.staffId === SOLO && r.item.id === solo.id) && !notifications.sent().some((r) => r.staffId === REP && r.item.id === solo.id));
+      && inner.sent().some((r) => r.staffId === SOLO && r.item.id === solo.id) && !inner.sent().some((r) => r.staffId === REP && r.item.id === solo.id));
 } finally {
   await db.$disconnect();
   execFileSync(join(PGBIN, "dropdb"), [...PGA, "--if-exists", SDB]);

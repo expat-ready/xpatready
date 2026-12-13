@@ -25,7 +25,7 @@
 // Each job reads its case in the job's firm (another firm's case: nothing). Wording Sample. Times from the clock port
 // (P-607). US$0, no model call.
 import type { Prisma, PrismaClient } from "@prisma/client";
-import { z } from "zod";
+import { z, ZodError } from "zod";
 import type { AuditPort } from "../../../ports/audit.ts";
 import type { ClockPort } from "../../../ports/clock.ts";
 import { normaliseAddress } from "../../../ports/consent.ts";
@@ -120,7 +120,12 @@ export class DocumentChase {
         if (!e.firmId || !UUID.test(e.firmId)) logPort.warn("document_chase_event_no_firm", { type: e.type, seq: String(e.seq) });
         else if (e.type === EVENT.DOCUMENT_REQUESTED) await this.onRequested(e.firmId, DocumentRequestedPayload.parse(e.payload));
         else await this.onReceived(e.firmId, DocumentReceivedPayload.parse(e.payload));
-      } catch (err) { logPort.error("document_chase_consume_failed", err, { type: e.type, seq: String(e.seq) }); }
+      } catch (err) {
+        logPort.error("document_chase_consume_failed", err, { type: e.type, seq: String(e.seq) });
+        // Review N2: a payload that is not the event's shape never will be: it is passed. Anything else (a lost
+        // connection) stops the batch here, so the next sweep reads this event again (every consumer is idempotent).
+        if (!(err instanceof ZodError)) return;
+      }
       this.seen = e.seq;
     }
   }
@@ -239,7 +244,10 @@ export class DocumentChase {
         WHERE e.firm_id = ${firmId}::uuid AND e.type = ${EVENT.DOCUMENT_REQUESTED} AND e.payload->>'caseId' = ${p.caseId} AND e.payload->>'subjectId' = ${p.subjectId}
           AND (e.payload->>'requestedAt')::timestamptz = ${at}
           AND NOT EXISTS (SELECT 1 FROM module_event n WHERE n.firm_id = e.firm_id AND n.type = e.type AND n.subject_id = e.subject_id AND n.seq > e.seq)`).map((r) => r.line_id);
-      const lines = await tx.checklistLine.findMany({ where: { id: { in: mine }, caseId: c.id, subjectId: p.subjectId, state: { in: [...CHASED_STATES] } }, orderBy: { createdAt: "asc" }, select: { documentType: true, otherName: true, dueOn: true } });
+      // Review N1 (A622): the lines are held FOR SHARE until the send's commit, so an upload committing meanwhile waits
+      // and this chase never lists a line received after it was read.
+      const held = mine.length ? (await tx.$queryRaw<{ id: string }[]>`SELECT id::text FROM checklist_line WHERE id = ANY(${mine}::uuid[]) FOR SHARE`).map((x) => x.id) : [];
+      const lines = await tx.checklistLine.findMany({ where: { id: { in: held }, caseId: c.id, subjectId: p.subjectId, state: { in: [...CHASED_STATES] } }, orderBy: { createdAt: "asc" }, select: { documentType: true, otherName: true, dueOn: true } });
       if (!lines.length) return { sent: false, why: "nothing missing", lines: 0, more: false };
       const more = p.n < p.cadence.reminders;
       const m = await this.message(tx, firmId, RECIPE.MISSING);
@@ -253,10 +261,13 @@ export class DocumentChase {
       const r = await this.d.messages.send(tx, { firmId, person: { kind: "CASE_PARTY", id: p.subjectId }, channel: "EMAIL", class: "SERVICE", address: to,
         content: { subject: m.subject, text: `${m.body}\n\n${list}` }, idempotencyKey: chaseKey(p.subjectId, at, p.n) });
       if (!r.repeated) outbox = r.outboxId;
+      // Review I1: the file owner is told only when a reminder really went (not refused by the gate, not failed, not a
+      // repeat of a send already made by an earlier run of this job).
+      const sent = !r.repeated && r.state !== "SUPPRESSED" && r.state !== "FAILED" && r.state !== "BOUNCED";
       const owner = c.client?.fileOwner;
-      if (owner && UUID.test(owner) && this.d.notifications && await tx.platformStaff.findFirst({ where: firmScope(firmId, { id: owner }), select: { id: true } }))
+      if (sent && owner && UUID.test(owner) && this.d.notifications && await tx.platformStaff.findFirst({ where: firmScope(firmId, { id: owner }), select: { id: true } }))
         await this.d.notifications.notify(tx, { staffId: owner }, NOTIFICATION_KIND.DOCUMENTS_CHASED, { kind: "case", id: c.id });
-      return { sent: !r.repeated && r.state !== "SUPPRESSED" && r.state !== "FAILED" && r.state !== "BOUNCED", why: r.state, lines: lines.length, more };
+      return { sent, why: r.state, lines: lines.length, more };
     });
     if (outbox) await this.d.messages.dispatch(firmId, [outbox]).catch((x: unknown) => logPort.error("document_chase_dispatch_failed", x, { firmId }));
     if (out.more) await this.d.jobs.schedule(CHASE_JOB, chaseAt(at, p.cadence, p.n + 1), { ...p, n: p.n + 1 }, { key: chaseKey(p.subjectId, at, p.n + 1), firmId });
