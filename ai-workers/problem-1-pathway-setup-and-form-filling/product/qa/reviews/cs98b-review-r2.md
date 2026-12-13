@@ -63,3 +63,37 @@ Verdict: Block 9f6043ca441f134ac53e611444286a4d9064e0d1
 (Round 2 with one open Important, R2-I1: a test gap with a clear fix. Per REVIEW.md §6 the tech lead decides: a `Lead allows round 3:` line for a diff-only check of the three tests, or a fresh reviewer.)
 
 Reviewer: Block 9f6043ca441f134ac53e611444286a4d9064e0d1
+
+---
+
+# Round 3 (diff only): `9f6043ca44..05fa9f891925ce6c7adf6001e609d38ec3d79487`
+
+0 Important, 0 Nit, 0 Pre-existing
+
+* The tech lead allowed this round on the PR: "Lead allows round 3: CS-98b, a diff-only read of 9f6043ca44..a4fe967a31 (tests only, answering R2-I1)". The code has one later commit, `05fa9f8919`, which answers the fresh reviewer's I1. The tech lead's brief for this round names it too, so it is in scope. `dc12407ec9` changes records only.
+* What I read: only `git diff 9f6043ca441f134ac53e611444286a4d9064e0d1 05fa9f891925ce6c7adf6001e609d38ec3d79487 -- …/prototype`. It touches 2 files, +39/-4: `api/src/case-delivery/corporate/setup.ts` (the `addLocation` region set) and `tests/check_cs98b_lmia_setup.ts`. To check that the tests reach real code, I also read the code they call: `setup.ts` `gate()` (`:164-172`) and `offerOf` (`prospect-won.ts:172-189`).
+* What I ran: `SUITES_OUT=<scratch>/r3_98b bash product/tools/run-suites.sh --only "check_cs98b_lmia_setup.ts"` on the checkout at `dc12407ec9`, which has the same code as `05fa9f8919`. Result: **47/47 PASS** (140 s). This matches the builder's report.
+* I did not run the mutations because I may not edit code. Each mutation below is traced from the fixture through the code path.
+* Journey test: does not apply. The PR is API only, and there is no screen, so there is no journey score.
+
+## R2-I1: the offer half of the gate was untested. **Fixed: the tests are real.**
+The fixture `wonClient` (`tests:151-162`) builds a company client with `prospect_id` set. It calls `company(…, true, null)`, so **no conflict check is recorded** for that client. It also writes a `prospect.won` event whose payload goes through `ProspectWonPayload.parse` (so it has the real shape). For the undone case, it then writes a later `prospect.unconverted` event. `offerOf` reads exactly these two event types (`WON_OR_UNDONE`, `prospect-won.ts:50`) and takes the newest by `seq`. As a result:
+
+| Test | What it would catch |
+|---|---|
+| `tests:165` fail, WITHDRAWN → 409 `OFFER_WITHDRAWN`, no case | Delete the refusal at `setup.ts:166`. A WITHDRAWN offer then falls through to `clearanceOfParty`. With no check recorded, that returns `CONFLICT_CHECK_REQUIRED`, not `OFFER_WITHDRAWN`, so the test goes red. |
+| `tests:168` pass, OPEN → 201; `case.opened` carries the prospect id and `CORPORATE`; one `case.opened` line on `fo_prospect` | Delete `setup.ts:167`: the client has no check, so the result is 409 and the test goes red. Set `prospect_id: null` at `:220`: the payload comparison fails. Write the line on `fo_company`: the `fo_prospect` count is 0. |
+| `tests:172` fail, a second file on that client → 409 `CONFLICT_CHECK_REQUIRED`, still one case | If the offer were reused, or USED were treated as OPEN, the second file would get 201 and the test would go red. This also proves that the offer reads USED after the first file. |
+
+All three tests can pass and can fail, and they cover the three mutations I named in round 2. CHANGED is still untested, but round 2 did not ask for it, and it shares the WITHDRAWN branch. **Root cause** (the gap was in the tests only; the gate code is unchanged).
+
+## The region-list change (`setup.ts:113-121`, the fresh reviewer's I1)
+* The set of accepted codes is now: the current REGION codes, plus the `region` of every current row in `wage_thresholds`, `prevailing_wages` and `restrictions`. Null regions are dropped. All three arrays are required on a rule file (`checks.ts:20,31` and `library-corporate-rules.ts:33` use them without a guard), so the spread cannot throw on a released file. The `current()` filter has the same form as the old one.
+* This fixes the **root cause**. The codes that `checks.ts` matches (`restrictions[].region`) are now exactly the codes that can be stored.
+* The fixture's REGION list now holds the provinces only (`tests:86-87`), as the shipped `samples/lmia-rules.json` does. `locA` no longer depends on `cma.sample`, and that code is used nowhere else. The new check at `tests:235` is a real fail-then-pass check: with the old code and this fixture, `locR` gets 400, so the check goes red. The round-1 M3 fail (`tests:176-177`, `cma.unknown` and the upper-cased province) still holds, so the widening did not open free text.
+* The province field now accepts a city-area code. The fresh reviewer raised this as N4, and the codes are still taken from every combination's rules (round 2 Nit 2). Both are known, so neither is raised again.
+
+## Verdict
+R2-I1 is fixed with three real tests, and the fresh reviewer's I1 is fixed at the root cause with a test. No Important finding is open. This is a risky PR (§5): every Important from round 1, round 2 and the fresh review is now fixed.
+
+Reviewer: Approve 05fa9f891925ce6c7adf6001e609d38ec3d79487

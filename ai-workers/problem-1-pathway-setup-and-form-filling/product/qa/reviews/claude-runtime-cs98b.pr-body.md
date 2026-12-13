@@ -90,7 +90,7 @@ Report: `qa/reviews/cs98b-review-r2.md`. Every round-1 finding was accepted as f
 * Nit 1 (a client renamed during an offer opening is not refused): left as it is. The file's principal is the company's own name, read again in the transaction; the offer door's check protects a pre-filled person's name, which this door does not use.
 * Nit 2 (a REGION code from any corporate release's list is accepted): left as it is. Locations belong to the client, before a stream is chosen; the stream's own rows decide the checks.
 * The reviewer's added question 7 is below.
-* Round 3 needs the Lead's `Lead allows round 3:` line (REVIEW.md §6). It is asked for in a PR comment.
+* Round 3, which the Lead allowed on the PR ("Lead allows round 3: CS-98b, a diff-only read of 9f6043ca44..a4fe967a31"), read the code diff 9f6043ca44..05fa9f8919 and returned **Approve**: no finding, 47/47, and each R2-I1 test traced to the code line it guards. The report is in `qa/reviews/cs98b-review-r2.md`, "Round 3".
 
 ## Fresh reviewer (whole head a4fe967a31: Changes, one Important)
 Report: `qa/reviews/cs98b-review-fresh.md`.
