@@ -145,12 +145,12 @@ try {
   await r.locator("[data-handover-to]").selectOption(T); await r.locator("[data-act-reason]").fill("Leaving the firm (Sample)");
   const dialogAxe = await axe(r); await shot(r, "W8-handover-dialog");
   await r.locator("[data-handover-confirm]").click();
-  const toast = await r.locator("[data-toaster]", { hasText: "open tasks moved" }).textContent({ timeout: 15_000 }).catch(() => null);
+  const toast = await r.locator("[data-toaster]", { hasText: "open items moved" }).textContent({ timeout: 15_000 }).catch(() => null);
   await t.goto(`${BASE}/tasks`); await tasksPage(t);
   const tHas = await t.locator("[data-task-row]", { hasText: `${tag} (Sample)` }).filter({ hasText: "Hand-over" }).count();
   await shot(t, "W8-case-manager-my-tasks");
-  ok("J-75 W8: Deactivate shows \"has 3 open tasks\"; Reassign and deactivate to the Case Manager says \"3 open tasks moved to <Case Manager>\"; the Case Manager's My Tasks lists the 3; the colleague is deactivated",
-    (count ?? "").includes("has 3 open tasks") && (toast ?? "").includes(`3 open tasks moved to ${T_NAME}.`) && tHas === 3 && sql(`select status from platform_staff where id = '${LEAVER}'`) === "DEACTIVATED", { count, toast, tHas });
+  ok("J-75 W8: Deactivate shows \"has 3 open items\" (AG1-LEAVER: all open work, here 3 tasks); Hand over and deactivate to the Case Manager says \"3 open items moved to <Case Manager>\"; the Case Manager's My Tasks lists the 3; the colleague is deactivated",
+    (count ?? "").includes("has 3 open items") && (toast ?? "").includes(`3 open items moved to ${T_NAME}.`) && tHas === 3 && sql(`select status from platform_staff where id = '${LEAVER}'`) === "DEACTIVATED", { count, toast, tHas });
 
   // W9 access, and the next capability's first step
   const listAxe = await axe(t);
