@@ -46,6 +46,7 @@ import { LazySection, useOpenSections } from "./case-lazy"; // PL-1
 import { caseTitle, nearestDue, nextStepOf, urgentStep, peopleLine } from "./case-overview-rules"; // IR-6
 import { useStages } from "./stages"; // IR-6: the program name and the dates of the Overview
 import { useCaseDecisions } from "./case-decision"; // IR-6: a closed case's next step
+import { CaseLinksLine, NewCaseFromThisCase } from "./case-links"; // RQ-07 part 2
 import type { MilestoneDeadline } from "../../../contracts/milestones";
 import { CaseAreaNav } from "./clients"; // CS-K1s
 import { useRecording } from "@/lib/demo-chrome";   // IR-1: recording mode
@@ -458,6 +459,9 @@ function CasePage() {
         <div className="min-w-[min(100%,26rem)] flex-1">
           <h1 className="flex flex-wrap items-center gap-x-2 gap-y-1 text-2xl font-semibold [overflow-wrap:anywhere]"><span data-case-title>{title}</span><span data-case-number-h className="text-base font-normal tabular-nums text-text-muted">{c.case_number}</span>{c.reference ? <span className="text-base font-normal text-text-muted" data-case-own-reference>{c.reference}</span> : null}<CaseStatusPill caseId={c.id} status={c.status} /><CaseAtRiskPill caseId={c.id} open={c.status === "OPEN"} /><ReleasePill c={c} /></h1>
           <CaseEndLine caseId={c.id} />
+          {/* RQ-07 part 2 (AG-7-53 r2): the case's links, both ways; "New case from this case" (AG-7-1 r9(b), P-492 (2)). */}
+          <CaseLinksLine caseId={c.id} />
+          <NewCaseFromThisCase caseId={c.id} caseNumber={c.case_number} clientId={c.client_record?.id ?? null} />
           {/* BK-3 PR 3 (P-447 (2)): the case names its client and opens their page; the person acting stays the same.
               A24-3 (P-492, CS-8): by the client person's name (one client per case), then a link to the simulated login's cases
               (review m2: it says where it goes; the person acting stays the same). */}
