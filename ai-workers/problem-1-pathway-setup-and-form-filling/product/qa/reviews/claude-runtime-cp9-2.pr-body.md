@@ -1,6 +1,6 @@
 Title: runtime: R1.98 CP9-2 — company contacts as portal users (primary seat, additional seats behind the plan extra, company revoke)
 
-No migration: writes CP9-1's `platform_client_seat` only. No shared contract changed. Shared file touched: `api/src/platform/client-identity/staff/service.ts` (PF-4pw's invite path) gets one eligibility rule (an optional seat hook); every existing caller is unchanged.
+No migration: writes CP9-1's `platform_client_seat` only. No shared contract changed. Shared file touched: `api/src/platform/client-identity/staff/service.ts` (PF-4pw's invite path): one eligibility rule (an optional seat hook; a live company seat counts as a principal's case, so Resend works for a seated contact), and a person's revoke also revokes their company seats (break 4). The person route's invite still refuses a contact with no case and no seat.
 
 ## Explainer
 What changed: staff can now give an employer's people a login to the client portal. On a company client that has an LMIA file, staff invite the company's primary contact (they get an email link, as an individual client does). If the firm's owner has switched on the plan extra "Additional company seats", staff can also seat the company's other contacts. Staff can pause, restore and revoke a seat, or revoke the whole company at once: every seat ends; people whose only access was that company are signed out at once, while someone who is also the firm's individual client keeps their session and their own case.
@@ -18,7 +18,8 @@ What could break: nothing that runs today. The person route (`/api/platform/clie
   * The plan extra: setting `portal.corporate_seats_extra` (registry line, boolean, off by default; change key `agent/subscription:upgrade`, which only the Owner role holds in PF-3's seed: "the firm's owner switches it on").
   * Locks: PF-4pw's per-person lock first, then one per company, in every writer (no lock-order inversion with the invite path).
   * One audit line per action (`platform.client.seat_granted`, `seat_suspended`, `seat_unsuspended`, `seat_revoked`, `company_access_revoked`), no email on any.
-* `staff/service.ts`: `SeatHook` and `inviteSeat(ctx, personId, "invite" | "reinvite", seat)`; in `send`, with a hook the hook's company check replaces the principal rule (one rule), and the hook writes the seat once the account exists.
+* `staff/service.ts`: `SeatHook` and `inviteSeat(ctx, personId, "invite" | "resend" | "reinvite", seat)`; in `send`, with a hook the hook's company check replaces the principal rule, and the hook writes the seat once the account exists; without one, a live seat on the account counts as a principal's case (break 3). `move` to REVOKED also revokes the account's live seats (break 4).
+* Re-seating: a contact whose account is invited and not active gets a fresh link through Resend's path (break 3); a REVOKED account is re-invited only with `agent/portal:manage` (review I2, break 1); the PRIMARY contact never takes an ADDITIONAL seat, 409 `USE_PRIMARY` (break 6).
 * `features/platform-company-seats.ts`: registers the controller and service (PF-4pw's feature file is unchanged, so its provider count holds).
 * `MODULE.rows/CP9-2.md`: the card's entry points, table and test.
 
@@ -35,8 +36,10 @@ Stop after 3 tries on the same failing test, then "Question for the tech lead".
 * an individual principal's invite still passes: **S6 pass** on the person route; `check_pf4p_client_identity.ts` and `check_pf4pw_portal_access.ts` unchanged and green (below).
 
 ## Checks
-* `tsx … tests/check_cp9_2_company_seats.ts`: **43 passed, 0 failed** (exit 0), on 313c6712ea.
-* `run-suites.sh --changed origin/main..HEAD`: RESULTS_PENDING
+* `tsx … tests/check_cp9_2_company_seats.ts`: **53 passed, 0 failed** (exit 0), on 0a62156f82.
+* PF-4p unchanged: `check_pf4p_client_identity.ts` **67 passed, 0 failed**; `check_pf4pw_portal_access.ts` **74 passed, 0 failed** (its DW11 list of the invite service's callers gains `company-seats.ts`, a staff route: review I1).
+* `check_pf12_walls.ts` 111/0, `check_csw4_walls.ts` 65/0, `check_features_registry.ts` 27/0 (the suites `--changed` named as risk for these files); `check_cp9_1_seat_schema.ts` Part A 47/47 (Part B needs the isolated copy: the pack step).
+* `run-suites.sh --changed origin/main..HEAD` chose 259 suites (a file named `service.ts` matches every suite naming one) and hit its 590 s limit before a result (exit 124); per `/next` §4 only the touched files' suites ran here (above); the PR's GitHub check runs the rest.
 * `node product/tools/graph.mjs --check`: exit 0. `count-any.mjs --against origin/main`: 413 at base, 413 now.
 * Walk at 1440 px: no screen in this row (staff panel CP9-5, portal pages CP9-4); API-only, walked by the suite's HTTP calls.
 
@@ -48,6 +51,11 @@ Mutation: not run (no mutation suite named for this area).
 On the demo: nothing to click yet (no screen until CP9-5). Through the API at :4400 as Owner: `POST /api/platform/client-identity/companies/<company id>/portal/seats/primary` on a company client with a case.
 Cost: US$0 (no model call, live AI off).
 Context share: about a third of one session.
+
+## Review and break
+* Round 1 (fresh Opus reviewer) on 313c6712ea: **Changes**: I1 PF-4pw DW11 red, I2 re-seating a revoked account with `agent/portal:invite` only, I3 seat-move lock order; N1-N3. Fixed in 23a4fdb48f (I1-I3, N1 409 `SEATS_CHANGED` when a seat appears mid-revoke, N2 single-seat revoke tests, N3 wording).
+* Break round 1 (`qa/reviews/claude-runtime-cp9-2.break.md`) on 313c6712ea: 0 Blocker, 4 Major, 4 Minor. 1 and 2 = I2 and I3 (the breaker re-ran its deadlock probe on 23a4fdb48f: 0 deadlocks); 3, 4, 6, 7, 8 fixed in 0a62156f82 with a fail test each (7's "use Resend" is now true: 3); 5 (a revoked seat-only person signs in again) is Question 2 below.
+* Round 1's `Reviewer: Changes 313c6712ea…` PR comment: the lane's comment post was refused in this session (quoted here, not routed around, P-892).
 
 ## Questions
 Question for the tech lead 1 (scope "Only these files", AG-15-12): CP9-1 made `platform_client_seat.scope` (ALL_ROSTER, LISTED) but no table holds a LISTED seat's files, so "scope" cannot be built without a migration, which this row rules out. Recommend: a small row CP9-2s (runtime, migration: one table `platform_client_seat_file (seat, case)` with CP9-1's wall and trigger, plus `PUT seats/:seatId/scope`), before CP9-3 reads scope. Built here: every seat is ALL_ROSTER; no scope route.
