@@ -36,3 +36,18 @@ Diff `113169b298db968f58400dd8024887d53e6e0437..9fcf989ec577681cbd27ad280fc470af
 - Journey test not run: a merge-scope config line only, no screen or route behaviour.
 
 **Verdict: Approve** 9fcf989ec577681cbd27ad280fc470af0ee994c5
+
+## Round: utc-day fix
+Diff `039654fdf14714b16f7f72a19d11a7175129e312..b5950cb37fe00ac74efc942eca3826706aa8e9f3` (diff only), after CI's `fast` job failed the LR-138 utc-day check (`product/tools/utc-day-check.py`).
+
+0 Important, 0 Nit, 0 Pre-existing.
+
+- The diff is 3 files, 3 insertions, 3 deletions. Each line is unchanged code plus a trailing `// utc-day: <reason>` comment. With the comments stripped, the old and new lines are byte-identical, so behaviour is unchanged.
+- `contracts/case-corporate.ts:13` is true. The refine round-trips the typed `YYYY-MM-DD` through `T00:00:00Z` to reject dates like 2027-02-30. It reads no clock.
+- `api/src/case-delivery/corporate/setup.ts:237` is true. `expectedStart` is `@db.Date` (`prisma/schema/case-corporate.prisma:100`, `CorpJob`).
+- `api/src/case-delivery/corporate/summary.ts:67` is true. `day()` has two callers: `:81` `day(x.respondBy)` (`CorpOfficerContact.respondBy`, schema `:229`, `@db.Date`) and `:87` `day(p.renewalDueOn)` (`CorpPosition.renewalDueOn`, schema `:157`, `@db.Date`). Both are date-only columns.
+- None of the three lines reads today's date from the clock. The only clock read in these files is `placedAt: new Date()` at `setup.ts:333`, a full timestamp that is outside this diff and is not cut to a day.
+- `python3 -I ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/utc-day-check.py origin/main` exits 0 (`ok    utc-day: no added app-code line cuts a timestamp to a day (origin/main..HEAD)`).
+- Journey test not run: comment-only change, no screen or route behaviour.
+
+**Verdict: Approve** b5950cb37fe00ac74efc942eca3826706aa8e9f3
