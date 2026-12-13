@@ -181,6 +181,17 @@ prop("property 4 (QA439-DECIDERS-FIRST): an answer that takes away a section's f
   ok("QA439-DECIDERS-FIRST fail-before: without the base's order that part moves behind the list (its first question now comes later)", JSON.stringify(plain) === JSON.stringify(["list", "f.s1.0"]), plain);
 }
 
+{ // Review I2 (round 1): a part the base does not name (one only an answer adds, as "Details of who pays" after "Other")
+  // lands right after the part before it, never at the end.
+  const one = { hidden: false, required: true, answer: null, problem: false };
+  const five = [one, one, one, one, one]; // a full part each, so no two sections share one
+  const v = viewOf([{ sections: [{ singles: five, grouped: 0 }, { singles: five, grouped: 0 }, { singles: five, grouped: 0 }], relatives: [], sibling: false }]);
+  const without = { ...v, sections: [v.sections[0], v.sections[2]] } as QuestionnaireView, base = partMapOf(clientParts(without));
+  const now = clientParts(v, base).sections.map((x) => x.questions[0]?.fact);
+  ok("QA439-DECIDERS-FIRST pass: a part an answer adds comes right after the part before it, before the parts after it", JSON.stringify(now) === JSON.stringify(["f.s0.0", "f.s1.0", "f.s2.0"]), now);
+  ok("QA439-DECIDERS-FIRST pass: the base names only the parts it had (the added one is new to it)", !base.order?.some((k) => k.endsWith(`|${v.sections[1].section}`)), base.order);
+}
+
 // 5. Checks, order, ids.
 prop("property 5: a check on a question names the part that holds it", fc.property(viewArb, (ps) => {
   const v = clientParts(viewOf(ps));

@@ -4,6 +4,7 @@
 // its order. Pure: no server, no database.
 //   tsx studio/tests/check_qa439_deciders_first.ts
 import { decidersFirst, inPartOrder } from "../engine/runtime/case.ts";
+import { personRank } from "../engine/runtime/person-rank.ts";
 
 let pass = 0, fail = 0;
 const ok = (n: string, c: boolean, d?: unknown) => { c ? pass++ : fail++; console.log(`${c ? "PASS" : "FAIL"}  QA-439 rule: ${n}${!c && d !== undefined ? ` — ${JSON.stringify(d)}` : ""}`); };
@@ -82,6 +83,18 @@ ok("fail-before: with no screening question the author's chosen sections come be
 // author's place, after the person's own part with their date of birth.
 const both = show(decidersFirst([q("k", "study", "six_months"), q("k", "personal", "born")], () => new Set(), () => 0, (sec) => sec === "study", (x) => x.fact === "six_months" || x.fact === "born"));
 ok("pass: a chosen section that holds a screening question too comes after the person's own part with their date of birth", JSON.stringify(both) === JSON.stringify(["k:personal:born", "k:study:six_months"]), both);
+
+// Review I1 (round 1): the application's parts come after the principal's own relatives (B128: a relative right after
+// their person), before the next person; staff views keep the list's order.
+const fam = [{ id: "app", role: "case" }, { id: "p", role: "principal" }, { id: "s", role: "spouse" }];
+const ids2 = ["s", "app", "p/parent_1", "p", "s/parent_1"];
+const ord = (r: (id: string) => number) => [...ids2].sort((x, y) => r(x) - r(y));
+const famOrd = ord(personRank(fam));
+ok("pass: the principal, the principal's parent, the application, then the spouse and theirs", JSON.stringify(famOrd) === JSON.stringify(["p", "p/parent_1", "app", "s", "s/parent_1"]), famOrd);
+const old = (id: string) => { const [o, rel] = id.split("/"); return ({ app: 1.25, p: 1, s: 2 } as Record<string, number>)[o] + (rel ? 0.5 : 0); };
+ok("fail-before: at principal + 0.25 the application came between the principal and their parent", ord(old).indexOf("app") < ord(old).indexOf("p/parent_1"), ord(old));
+const staffOrd = ord(personRank(fam, true));
+ok("pass: staff views keep the list's order (the application first)", JSON.stringify(staffOrd) === JSON.stringify(["app", "p", "p/parent_1", "s", "s/parent_1"]), staffOrd);
 
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

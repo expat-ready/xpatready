@@ -24,7 +24,7 @@ const clientParts = async (caseId, passed) => {
   const v = (await call("GET", `/runtime/cases/${caseId}/questionnaire`, "user-P")).body;
   // QA439-DECIDERS-FIRST: as questionnaire.tsx personAt, the application's parts right after the principal's.
   const principal = v.case.people.findIndex((p) => p.role === "principal");
-  const at = (id) => { const [own, rel] = id.split("/"), i = v.case.people.findIndex((p) => p.subject_id === own); return (principal >= 0 && v.case.people[i]?.role === "case" ? principal + 0.25 : i) + (rel ? 0.5 : 0); };
+  const at = (id) => { const [own, rel] = id.split("/"), i = v.case.people.findIndex((p) => p.subject_id === own); return (principal >= 0 && v.case.people[i]?.role === "case" ? principal + 0.75 : i) + (rel ? 0.5 : 0); };
   return [...v.sections].sort((a, b) => at(a.subjectId) - at(b.subjectId)).map((s) => {
     const invalid = s.questions.some((q) => (q.group ? q.rows.some((r) => r.answer?.problems.length) : q.answer?.problems.length));
     const k = `${s.subjectId}|${s.section}`;

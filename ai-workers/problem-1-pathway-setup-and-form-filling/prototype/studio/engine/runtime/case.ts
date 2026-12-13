@@ -20,6 +20,7 @@ import { cellAsked, isAskedRelative, isListRelative, listWords, relativeLabel, r
 import type { Period } from "../../../contracts/history.ts";
 import { clientQuestion, clientWhy, countryOptions } from "./client-words.ts"; // PL-16
 import { clientParts, partMapOf, type PartMap } from "./client-parts.ts"; // PL-17
+import { personRank } from "./person-rank.ts"; // QA439-DECIDERS-FIRST
 import { Address, byClientFor, byPrincipalFor, CONFIRM_WORDS, groupLabel, type AnswerMark, MINOR, Phone, type QuestionnaireView, type SectionProblem, type ViewCheck, type ViewGroup } from "../../contracts/runtime.ts";
 
 export type Participant = { subjectId: string; role: Role | "case"; label: string; applies: boolean;
@@ -529,12 +530,10 @@ export function caseView(s: Snapshot, people: Participant[], answers: Answer[], 
   // Military service first). What decides what is read from the release with no answers given, so the order never moves
   // while the client answers.
   // People come in the case's order (the principal first, then the spouse, children; a relative after the person they
-  // belong to), never by their id. The application's own parts (the visit, its contact) come right after the principal's
-  // own (Lead 26's done-when 3, "main applicant first"; Lead 27, #1643: the forms' readiness reasons, read in this order,
+  // belong to), never by their id. The application's own parts (the visit, its contact) come after the principal's
+  // own and their relatives' (Lead 26's done-when 3, "main applicant first"; Lead 27, #1643: the forms' readiness reasons, read in this order,
   // keep naming the person's facts first), unless one of them decides a question asked earlier.
-  const principalAt = people.findIndex((p) => p.role === "principal");
-  const rankOf = new Map(people.map((p, i) => [p.subjectId, p.role === "case" ? (principalAt < 0 ? -1 : principalAt + 0.25) : i]));
-  const rank = (id: string) => { const [owner, rel] = id.split("/"); return (rankOf.get(owner) ?? people.length) + (rel ? 0.5 : 0); };
+  const rank = personRank(people.map((p) => ({ id: p.subjectId, role: p.role })));
   // The sections the combination's author chose and ordered (C4.1, P-216) keep that order.
   const authored = new Set((s.sections as { id: string }[]).map((x) => x.id));
   // Review M2 (#1643): a question every form field of which is written only while a condition holds (B107's form-field

@@ -24,6 +24,7 @@ import { PrincipalPersonLine, PrivateProgress, usePeoplePrivacy } from "./privac
 import { HandOff, handName, handedFrom } from "./hand-off"; // BK-4c
 import { isFirmStaff } from "@/lib/simulated-people"; // BK-4c
 import { TRAVEL_DOCUMENT_LINE } from "../../../engine/runtime/country-lists"; // PL-16
+import { personRank } from "../../../engine/runtime/person-rank"; // QA439-DECIDERS-FIRST: one order with the engine
 import { HelpTip } from "@/modules/platform/help/help-tip";   // PL-9: the "?" beside this step
 
 /** PL-16 (review round 2 N2): a saved answer not on the pick list. A passport read's code ("ISR") is shown by its country's name; anything else is named as off the list, short enough for a phone. */
@@ -419,15 +420,11 @@ function relativesWords(view: View) {
 
 /** Where a person's parts go, in the case's order. B128 (QA-153): a parent a form describes (`<person>/parent_1`) comes
  *  right after the person whose parent they are. QA439-DECIDERS-FIRST: in the client's questionnaire the application's
- *  own parts come right after the principal's, as the engine orders them (engine/runtime/case.ts, Lead 26 "main
+ *  own parts come after the principal's and their relatives', as the engine orders them (engine/runtime/person-rank.ts, Lead 26 "main
  *  applicant first"), so a part the principal's answers decide (a minor's custodianship) is never asked before them;
  *  staff views (`staff`) keep the application first. */
 export function personAt(people: View["case"]["people"], staff = false) {
-  const principal = people.findIndex((p) => p.role === "principal");
-  return (id: string) => {
-    const [own, relative] = id.split("/"), i = people.findIndex((p) => p.subject_id === own);
-    return (!staff && principal >= 0 && people[i]?.role === "case" ? principal + 0.25 : i) + (relative ? 0.5 : 0);
-  };
+  return personRank(people.map((p) => ({ id: p.subject_id, role: p.role })), staff);
 }
 
 /** Parts person by person, in the case's order (the principal, the application, then the family; staff views: the
