@@ -39,3 +39,13 @@ Not tested: a real screen reader, or an intended user's own walk (D17/D20 stay w
 * Exception: on wp.lmia_inside the check never fires, because the table names the wrong fact (review finding 6).
 * **Trust and sources: 1 → ½.** The warning still says "Sample:". However, the compliance-trace and ASSUMPTIONS rows are now only proposed for the PR, and no PR is open for the branch yet.
 * **Score: 8/10.** No criterion is at 0, so the API-level pass stands.
+
+## Round 3 (reviewer, 14 Dec, head abc4015a39, diff only)
+* **Task completed: stays at 1, and the exception is gone.**
+  * On the configured checkpoint, a wp.lmia_inside case with a passport ending at +400 days gets no warning before the end of intended work is answered.
+  * An answer of +500 days (asked once per case) gives one "Sample:" stay warning on the principal's filing, and "Nothing is blocked."
+  * An answer of +300 days gives none.
+  * Probe: `/tmp/claude-0/s/561132135370/scratchpad/r3/probe_lmia.mts` on :4436.
+* **Correct data: 1.** People who are only declared on a filing (not accompanying) are no longer checked on the submission record (review nit 7).
+* **Trust and sources: ½.** This is unchanged: the compliance-trace and ASSUMPTIONS rows are still only proposals for the PR.
+* **Score: 8/10.** No criterion is at 0. The four ½ scores (Next step, Accessibility, Visual quality, Trust and sources) cost 2 points. The score is the same as in round 2, but journey 4 now holds on every combination in the table. The API-level pass stands.

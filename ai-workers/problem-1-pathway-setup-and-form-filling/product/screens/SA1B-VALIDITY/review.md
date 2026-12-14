@@ -142,3 +142,69 @@ Still **8/10**. Journey 4 (passport against the end of stay) now works on a real
 * Finding 6 is open, so on this risky PR the verdict is Block. The builder fixes 6 (a one-line data change plus the data check); 7 is a Nit. If a round 3 is needed it requires the tech lead's `Lead allows round 3:` line. Otherwise the tech lead decides on 6.
 
 Verdict: Changes 5e3d92e3885042a62cba983359d3554648fb87d2
+
+---
+
+# SA1B-VALIDITY: review, round 3 (diff only)
+
+Commit reviewed: `abc4015a39508105151ac2d129fbcf5c900fa333`. Round 3 was allowed by the founder ("yes, round 3. One test run on abc4015a39, then the reviewer re-checks finding 6"). I read only `git diff a2ffa8b46d..abc4015a39`: `samples/stay-validity.json`, `api/src/document-validity.ts` and `tests/check_sa1b_validity.ts`. This PR is still risky because of the migration (REVIEW.md §5, LR-133).
+
+**0 Important, 1 Nit, 0 Pre-existing** (new in this round; numbering continues from round 2)
+
+## What I ran
+* **The builder's single allowed run at `abc4015a39`:** `tests/check_sa1b_validity.ts` on a fresh isolated copy passed **53/53** (log `/tmp/claude-0/s/561132135370/scratchpad/run6.log`). The three new checks passed:
+  * the data check against the captures: wp.family `person.` true, wp.lmia_inside `case.` true;
+  * the declared-only check: subjects `["S1","S2"]`;
+  * the released-combination check, which covered only `wp.family` on the plain load.
+  
+  I did not run the test file again.
+* **End to end on wp.lmia_inside, on the builder's copy (:4436, db `xr_studio_runtime_valid`).** Probe script: `/tmp/claude-0/s/561132135370/scratchpad/r3/probe_lmia.mts`, rules only, US$0.
+  * Setup:
+    * I ran `/demo/reset` and `/demo/load {"sample":"configured"}` (201).
+    * I approved the passport's `END_OF_STAY` default through the second person, then submitted, signed off and approved a new wp.lmia_inside release (201).
+    * I opened a case with one principal and uploaded a passport ending at +400 days.
+  * Results:
+    * With no end of intended work answered, there was no stay warning.
+    * I answered `case.intended_employment_end_date` = +500 days on the case's own subject (200). Readiness then showed exactly one warning: "Sample: Passport or travel document information page photocopy ends on 2028-01-18, before the requested end of stay on 2028-04-27: a work permit is not normally given past the passport's expiry. ... Nothing is blocked."
+    * At +300 days there was no stay warning.
+* **Every fact in the table, checked against the configured checkpoint's releases** (`/tmp/claude-0/s/561132135370/scratchpad/r3/facts.mts`):
+  * wp.lmia_inside: 2 releases, both carry the fact.
+  * sp.outside: 2 releases, both carry `case.study_end_date`.
+  * wp.family and sp.student: no release on that checkpoint.
+* The copy is left loaded with the configured checkpoint, plus my wp.lmia_inside release and case.
+
+## Round-2 findings
+| # | Round 2 | Now | Where |
+|---|---|---|---|
+| 6 | Important: the wp.lmia_inside stay check read a fact its pack does not ask, so it never fired | **Fixed (root cause).** The table now names the fact the combination's release asks, and `stayOf` reads a `case.` fact from the application's subject. Proven end to end above (pass at +500, fail at +300). sp.student, which the plain sample setup does not configure to ask an end of study, came out of the table as finding 6 allowed. A frozen-capture check (Part 1) and a released-on-copy check (Part 2) now guard the work-permit facts. | `samples/stay-validity.json:9-12`, `api/src/document-validity.ts:78-83`, `tests/check_sa1b_validity.ts:79-83`, `:125-126` |
+| 7 | Nit: declared-only people were checked on the submission record | **Fixed.** `subjects` is the owner plus applicants with `mode === "applying"`. That matches readiness and the other `applying` filters (`submission.ts:130`, `case-prepare.ts:190`). The owner is always kept. A pure pass/fail was added. | `api/src/document-validity.ts:71-72`, `tests/check_sa1b_validity.ts:84-86` |
+
+The fix commit breaks nothing I can find:
+* `filingsOfCase` only adds `mode` to its select.
+* The `about` text in the table matches its entries.
+* The bk16 capture names `case.intended_employment_end_date` only under its `wp.lmia_inside` key (3 times, 0 in the other combinations). So the Part-1 `includes` cannot pass on another combination's fact today.
+
+## New findings
+
+**8. Nit: no automated check covers sp.outside's stay fact (bug class: a check narrower than its claim).**
+* Part 1 (`tests/check_sa1b_validity.ts:81`) has captures for the two work-permit rows only.
+* Part 2 (`:125`) checks only the combinations released on the plain load, which is wp.family alone.
+* So if someone edits `sp.outside`'s fact in `samples/stay-validity.json:13-15`, nothing fails. Today the fact is right: I confirmed it on both configured releases above.
+* Part 1 also searches the whole bk16 file rather than the combination's own key.
+* **Fix:**
+  * Add an sp.outside capture (or read the bk16-style capture under each combination's key) and loop over every row of the table, not a hand-written list.
+  * Or let the configured-checkpoint suite run the Part-2 check.
+
+## Not checked (scope)
+* The round-2 condition that the PR body carries the IRCC-P3-12 and C13 rows under "Rows for the Lead" still applies. I did not look for a PR in this round, because GitHub was outside this review's allowed actions.
+
+## Journey test (reviewer, round 3)
+**8/10, unchanged.** Journey 4 (passport against the end of stay) now works on wp.lmia_inside as well as wp.family, so "Task completed" stays at 1 with no exception left. "Trust and sources" stays ½ until the PR carries the two proposed rows. See the round-3 note in `journey-test-reviewer-2026-12-13.md`.
+
+## Verdict
+* Finding 6 (the last open Important) is fixed at its root cause and proven end to end.
+* Nit 7 is fixed.
+* Nit 8 is optional.
+* Every Important from rounds 1–2 and the break report is now fixed, so the LR-133 condition for a risky PR is met. No Important is open.
+
+Verdict: Approve abc4015a39508105151ac2d129fbcf5c900fa333
