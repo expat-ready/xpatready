@@ -37,7 +37,7 @@ Cost: US$0 (no account, key or trial). Context share: about 30%.
 Docs read: pdfjs-dist@6.5.438 XFA layer and save (the package's own source, `legacy/build/pdf.worker.mjs`)
 
 ## Review
-Round 1 (fresh reviewer, whole head 18f632f04): Changes, 1 Important (28 Feb lane count and start date inconsistent), 3 Nits (pdf.js flow cell overclaimed; run.sh could install inside a parent project; two npm scopes that are handles). All four fixed in the next commit; report `qa/reviews/claude-evidence-xfa-survey.review.md`.
+Round 1 (fresh reviewer, whole head 18f632f04): Changes, 1 Important (28 Feb lane count and start date inconsistent), 2 Nits (pdf.js flow cell overclaimed; run.sh could install inside a parent project), plus questions (two npm scopes that are handles; plan step 1 out of date). All fixed in 9f3d5306. Round 2 (diff 18f632f0..9f3d5306): Approve 9f3d5306, 1 Nit (run.sh made `out/` before the repository check), fixed in the next commit with the round-2 record; a fresh reviewer then reviews the whole head. Report `qa/reviews/claude-evidence-xfa-survey.review.md`.
 
 ## Questions
 Question for the tech lead (also as PR comments): (1) Foxit PDF SDK for Web trial needs a sign-up: founder's call; recommendation yes, Sample values only. (2) Vendor pages are refused by this session's network, so vendor quotes are search excerpts of the official pages: allow the named hosts or have the Mac open the decisive ones. (3) The Mac line: Adobe Reader re-opening a browser-saved IMM 5257.

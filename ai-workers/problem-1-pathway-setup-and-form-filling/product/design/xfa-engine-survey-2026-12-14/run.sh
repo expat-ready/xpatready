@@ -3,9 +3,10 @@
 # runs the 18-edition probe and the IMM 5257 edit-save round trip, checks the saved copy. One exit line per step.
 set -u
 HERE="$(cd "$(dirname "$0")" && pwd)"; ROOT="$(cd "$HERE/../../.." && pwd)"
-W="${1:-$(mktemp -d)}"; mkdir -p "$W/out"; W="$(cd "$W" && pwd)"; FORMS="$ROOT/official-sources/ircc/forms"
+W="$(realpath -m "${1:-$(mktemp -d)}")"; FORMS="$ROOT/official-sources/ircc/forms"
 REPO="$(git -C "$HERE" rev-parse --show-toplevel)"
 case "$W/" in "$REPO"/*) echo "work dir must be outside the repository: $W"; exit 2;; esac
+mkdir -p "$W/out"
 [ -f "$W/package.json" ] || echo '{"private":true}' > "$W/package.json"
 [ -d "$W/node_modules/pdfjs-dist" ] || npm i --silent --prefix "$W" pdfjs-dist@6.5.438 >/dev/null; echo "install exit $?"
 node "$HERE/pdfjs-probe.mjs" "$W/node_modules/pdfjs-dist" "$FORMS" "$W/out" 2>/dev/null > "$W/out/probe.jsonl"; echo "probe exit $?"

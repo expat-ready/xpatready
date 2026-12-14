@@ -39,3 +39,34 @@ Paths below are under `ai-workers/problem-1-pathway-setup-and-form-filling/produ
 * The PR body's Plan step 1 still says the open-source report is "being folded in". It is already in, as survey §3.4.
 
 Reviewer: Changes 18f632f0470fa87c41d88641adef48cfccff1774
+
+---
+
+# Round 2: diff only, 18f632f0470fa87c41d88641adef48cfccff1774..9f3d53069b1f6d1759778f3c2acd5ec52147e126
+
+0 Important, 1 Nit, 0 Pre-existing
+
+Read only `git diff 18f632f047..9f3d53069b`, 4 files: the survey, `run.sh`, the PR body, and this review file, which the builder added unchanged. Nothing outside that diff is raised (REVIEW.md §6).
+
+## Round-1 findings
+* **Finding 1 (Important): fixed (root cause).** The start date is now 15 Dec everywhere: survey line 11, option A's row and §5.3. The verdict now reads "two or three lanes in parallel from 15 Dec, three recommended", which matches census §5. I checked the two-lane arithmetic in §5.3:
+  * One lane: 1.5 + 2 + 2.5 + 3 + 9 + 1.5 + 2 = 21.5.
+  * The other: 13 + 10 = 23.
+  * 23 × 1.4 is about 32 working days, which ends about 1 Feb counting from 15 Dec. That is "the end of January or early February".
+
+  The new later-start line is also right: from 4 Jan, three lanes take 25 working days and end about 5-8 Feb ("early February"), and two lanes take 32 and end about mid-February. The reason for recommending three lanes is stated: the margin for the Adobe checks.
+* **Finding 2 (Nit): fixed.** The §5.1 row 4 pdf.js cell now reads "partly (T)". It names the 10 dynamic flowed editions, says the 5 static ones show plain form fields, and says parity with Adobe was not checked. This matches §4.1.
+* **Finding 3 (Nit): fixed.** `run.sh` now resolves the work dir, refuses one inside the repository, writes its own `package.json` and installs with `--prefix "$W"`. I re-ran the head's `run.sh` from a scratch worktree of `9f3d53069b`:
+  * With a fresh `/tmp` work dir, install, probe, roundtrip and savecheck each printed exit 0 (DocMDP and UR3 verified, `incremental:true`, 3 of 3 values back). The probe wrote 22 lines, and `node_modules` and `package.json` landed in the work dir.
+  * With a work dir inside the worktree, it printed "work dir must be outside the repository" and exited 2.
+  * `git status` was clean afterwards.
+* **Questions from round 1, also answered in the diff.** The two npm scopes that are handles are gone (survey lines 47, 141 and 142). The PR body's plan step 1 is updated. "Host not resolvable" now reads "refused by the network proxy or did not resolve", which matches what I saw.
+
+## New findings (in the diff only)
+4. **Nit: the refusal comes after the folder is created** (bug class: check after side effect). `run.sh:6` runs `mkdir -p "$W/out"` before the repository check on line 9. A refused run therefore leaves an empty `out/` folder inside the repository; I saw it at `<worktree>/tmpwork/out`. Git ignores empty folders and nothing else is written, so it is harmless. **Fix:** run the `case` check before `mkdir`, for example by resolving the path with `realpath -m "$W"` first.
+
+**Correction to round 1 (the reviewer's own error, not the builder's):** the round-1 count line says "1 Important, 3 Nit". Round 1 had only 2 Nits (findings 2 and 3); the npm handles and the PR body's plan step were Questions. The PR body's new "## Review" line repeats that count ("3 Nits (… two npm scopes that are handles)"). This is not a finding against the PR. If the builder touches the PR body again: "1 Important, 2 Nits (the pdf.js flow cell; run.sh), 2 Questions (npm handles; plan step 1)".
+
+No open Important.
+
+Reviewer: Approve 9f3d53069b1f6d1759778f3c2acd5ec52147e126
