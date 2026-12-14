@@ -102,6 +102,14 @@ const withoutOnCallEmail = (t: Template, r: Resource): Resource => {
   return r;
 };
 const regionsIn = (v: unknown, defaults: Record<string, string> = {}) => new Set((json(flatten(v, defaults)).match(REGION_RE) ?? []).map((r) => r.toLowerCase().replace(/^(.*-\d+).*$/, "$1")));
+/** RDS-ROTATION-INSIGHTS (review Nit 5): true when a KMS key reference is the stage's data key, the key this stack's
+ *  alias `alias/xr-<stage>-data` targets (not the backup vault's or the archive's key). */
+const dataKey = (t: Template, ref: unknown) => {
+  const r = ref as { "Fn::GetAtt"?: [string, string]; Ref?: string } | undefined;
+  const id = r?.["Fn::GetAtt"]?.[0] ?? r?.Ref;
+  return !!id && t.Resources?.[id]?.Type === "AWS::KMS::Key" && Object.values(t.Resources ?? {}).some((a) => a.Type === "AWS::KMS::Alias"
+    && typeof a.Properties?.AliasName === "string" && /^alias\/xr-(staging|production)-data$/.test(a.Properties.AliasName) && [json({ Ref: id }), json({ "Fn::GetAtt": [id, "Arn"] })].includes(json(a.Properties?.TargetKeyId)));
+};
 /** True when a KMS key reference points at an AWS::KMS::Key defined in this template (not an alias such as aws/rds). */
 const ownKey = (t: Template, ref: unknown) => {
   const r = ref as { "Fn::GetAtt"?: [string, string]; Ref?: string } | undefined;
@@ -199,10 +207,10 @@ export function databaseFindings(t: Template, days = 35): string[] {
     if (p.ManageMasterUserPassword !== true) out.push(`${id}: the admin password is not managed (and rotated) by RDS`);
     if (p.MasterUserPassword !== undefined) out.push(`${id}: the template sets the admin password`);
     const adminKey = (p.MasterUserSecret as { KmsKeyId?: unknown } | undefined)?.KmsKeyId;
-    if (!ownKey(t, adminKey)) out.push(`${id}: the admin password's secret is not on a key this stack defines (${json(adminKey)})`);
+    if (!dataKey(t, adminKey)) out.push(`${id}: the admin password's secret is not on the stage's data key (${json(adminKey)})`);
     if (p.EnablePerformanceInsights !== true) out.push(`${id}: Performance Insights is off`);
     else {
-      if (!ownKey(t, p.PerformanceInsightsKMSKeyId)) out.push(`${id}: Performance Insights is not on a key this stack defines (${json(p.PerformanceInsightsKMSKeyId)})`);
+      if (!dataKey(t, p.PerformanceInsightsKMSKeyId)) out.push(`${id}: Performance Insights is not on the stage's data key (${json(p.PerformanceInsightsKMSKeyId)})`);
       if (p.PerformanceInsightsRetentionPeriod !== PI_DAYS) out.push(`${id}: Performance Insights kept ${json(p.PerformanceInsightsRetentionPeriod)} days, not the free ${PI_DAYS}`);
     }
   }
@@ -599,6 +607,9 @@ export function budgetFindings(t: Template): string[] {
     const b = (r.Properties?.Budget ?? {}) as { BudgetType?: unknown; TimeUnit?: unknown; BudgetLimit?: { Amount?: unknown; Unit?: unknown } };
     if (b.BudgetType !== "COST" || b.TimeUnit !== "MONTHLY") out.push(`${id}: not a monthly cost budget (${json(b.BudgetType)}, ${json(b.TimeUnit)})`);
     if (!(typeof b.BudgetLimit?.Amount === "number" && b.BudgetLimit.Amount > 0) || b.BudgetLimit?.Unit !== "USD") out.push(`${id}: no positive US$ amount (${json(b.BudgetLimit)})`);
+    // review Nit 4: the whole account's cost, nothing filtered out or planned down
+    const full = r.Properties?.Budget as Record<string, unknown> | undefined;
+    for (const k of ["CostFilters", "FilterExpression", "CostTypes", "PlannedBudgetLimits", "AutoAdjustData"]) if (full?.[k] !== undefined) out.push(`${id}: narrowed by ${k} (${json(full[k]).slice(0, 80)})`);
     const notes = (r.Properties?.NotificationsWithSubscribers ?? []) as { Notification?: Record<string, unknown>; Subscribers?: { SubscriptionType?: unknown; Address?: unknown }[] }[];
     const got = notes.map((n) => n.Notification).filter((n) => n?.NotificationType === "ACTUAL" && n.ComparisonOperator === "GREATER_THAN" && n.ThresholdType === "PERCENTAGE").map((n) => n!.Threshold);
     for (const pct of BUDGET_ALERT_PCTS) if (!got.includes(pct)) out.push(`${id}: no alert on actual spend over ${pct} %`);

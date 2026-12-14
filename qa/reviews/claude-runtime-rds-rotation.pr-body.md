@@ -22,6 +22,7 @@ Row **RDS-ROTATION-INSIGHTS** (vendor-audit section, `origin/claude/answers-vend
 * On staging: one rotation run, then the app's health check still passes (the app reads the new password). **Not met yet: needs the founder's AWS session** (RUNBOOK-secrets.md §8; see Questions).
 * Full suites green; `Reviewer: Approve <head>`.
 
+Mutation: service-checks.ts roleFindings without adminSecretUseFindings (review I2) -> `test/rotation-insights.test.ts` "a task or a policy that does is named" fails, exit 1; restored, exit 0
 Mutation: estate.ts admin credentials back to main's `fromGeneratedSecret("xr_admin")` (no `manageMasterUserPassword`) -> `test/rotation-insights.test.ts` fails 4 of 6 ("the admin password is not managed (and rotated) by RDS"), exit 1; restored, exit 0
 
 ## Checks and results
@@ -46,6 +47,14 @@ Mutation: estate.ts admin credentials back to main's `fromGeneratedSecret("xr_ad
 * `node product/tools/graph.mjs --check` → exit 0
 * `node tools/count-any.mjs --against origin/main` → 413 at base, 413 now, exit 0
 
+## Review round 1 (reviewer agent on a3b81d3904d1faf2ea4c83ec25b0cde053a3af8d: Changes, 3 Important, 2 Nits; `product/screens/RDS-ROTATION-INSIGHTS/review.md`)
+* **I1** (the owner address likely signs in as `xr_admin`; the reviewer found staging's own error in `prisma/migrations/20261122030000_pf8b_f5_grant_loop/migration.sql`, "role xr_wall_reader is a member of role xr_admin"): not fixable in this lane (no AWS session). The runbook no longer says nothing reads the admin password; it says nothing may, names the evidence and stops at step 1 on `xr_admin` (fixed in the round-2 commit). The resolution is the tech lead's, (a) or (b): see Questions. Nothing is deployed by the merge itself: the merge-triggered staging deploy reuses the previous template (reviewer, `tools/rollback.sh:62`); only a hand `cdk deploy` applies this.
+* **I2** (the "service holds the admin's secret" check could no longer fire): fixed: `adminSecretUseFindings` (in `roleFindings`) names any resource or output that points at the database's `MasterUserSecret` (both GetAtt forms); test and mutation above.
+* **I3** (runbook step 1 could print the whole secret on a value that is not an address): fixed: the parse is wrapped and prints `not a URL (value not shown)`, exit 1 (tried with a fake address, exit 0 and the role name, and with fake console JSON, exit 1 and no value).
+* **Nit 4** (a narrowed budget passed): fixed: `CostFilters`, `FilterExpression`, `CostTypes`, `PlannedBudgetLimits`, `AutoAdjustData` are refused; two fail cases.
+* **Nit 5** (any key of the stack passed): fixed: the admin secret and Performance Insights must be on the key `alias/xr-<stage>-data` targets; the audit archive's key is refused (test).
+* Performance Insights moving to CloudWatch Database Insights (reviewer, Unconfirmed): checked at the staging step (§8 step 2's diff shows `PerformanceInsightsRetentionPeriod` 7 and no `DatabaseInsightsMode`).
+
 ## Vendor facts (P-170)
 * aws-cdk-lib 2.278.0 (`node_modules/aws-cdk-lib/aws-rds/lib/rds.generated.d.ts`, CloudFormation's own property docs, read 14 Dec): `ManageMasterUserPassword` "Specifies whether to manage the master user password with AWS Secrets Manager" and "Can't manage the master user password with AWS Secrets Manager if `MasterUserPassword` is specified"; `PerformanceInsightsRetentionPeriod` "Valid Values: `7`, month * 31 …, `731`. Default: `7` days"; `PerformanceInsightsKMSKeyId` "If you do not specify a value … Amazon RDS uses your default KMS key".
 * aws-cdk-lib 2.278.0 (`aws-rds/lib/instance.js`): "Cannot add rotation when `manageMasterUserPassword` is enabled. RDS automatically rotates the master password when it manages the secret."
@@ -63,7 +72,7 @@ Docs read: aws-cdk-lib@2.278.0 aws-budgets CfnBudget (the package's own budgets.
 Duplicate check: searched BACKLOG*.md and history/BACKLOG-done-*.md (rotation, Performance Insights, Budgets, manageMasterUserPassword), open PRs, main's deploy/cdk and qa/BUGS.md; none (PF-8s rotates the app's own secrets, not the RDS admin password; no Budgets row), as the row says.
 
 ## Questions
-* **Question for the tech lead: does `xr/staging/DATABASE_OWNER_URL` sign in as `xr_admin`?** `tools/rds-shape-check.sh` runs the migrations as `xr_admin`, which suggests it does. If so, the first rotation stops the job runner and the migration task (the readiness check includes the job queue). My recommendation: before the staging deploy, a small row that gives the owner its own login role (e.g. `xr_owner`, with RUNBOOK-secrets §3's two-role turns), so the RDS-rotated admin password is used only by people in an emergency. Runbook §8 step 1 checks this and stops if it is `xr_admin`.
+* **Question for the tech lead: (a) or (b)?** `xr/staging/DATABASE_OWNER_URL` very likely signs in as `xr_admin` (`tools/rds-shape-check.sh` migrates as `xr_admin`; staging's own error quoted in the pf8b_f5 migration). (a) the founder runs §8 step 1 now (read-only, prints the role name only) and this PR records a role other than `xr_admin`; (b) an owner login role of its own lands first and this PR's staging step waits for it. If so, the first rotation stops the job runner and the migration task (the readiness check includes the job queue). My recommendation: (a) first, as it costs one read-only command; if it prints `xr_admin`, (b): a small row that gives the owner its own login role (e.g. `xr_owner`, with RUNBOOK-secrets §3's two-role turns), so the RDS-rotated admin password is used only by people in an emergency. Runbook §8 step 1 checks this and stops if it is `xr_admin`.
 * **For the founder (AWS session):** runbook §8 steps 1–7 on staging: the pre-check, `cdk diff`, `cdk deploy xr-staging`, one forced rotation, the health check after it. This lane's AWS keys are refused (`InvalidClientTokenId`), so it cannot run them.
 
 Context share: about 45 % of this session.
