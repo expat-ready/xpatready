@@ -7,13 +7,20 @@
 //   2. an isolated copy through the API (both local sign-in stand-ins), on the Sample's work-permit combination:
 //      a. one staff member who holds author and approver changes, submits and tries to approve: refused (409), and
 //         cannot sign their own submission (403); nothing released;
-//      b. another staff member who holds author and approver submits the first one's change and tries to approve:
+//      b. another staff member who holds author and approver submits the first one's change; with the stored submitter id
+//         re-cased (OURSTAFF:<ID>, what main's `===` read as another person) they still cannot sign it or approve it:
 //         refused, "you submitted it"; nothing released;
 //      c. two different content staff (the Sample author submits, the reviewer signs, the approver approves): released,
 //         the release naming each by their staff id and their name;
-//      d. older history: a line written as user-A still reads "Configuration author"; our staff's lines read their name.
-// Mutation (named in the PR): in api/src/studio.ts approve, `user_id: actorKey(sub.submittedBy)` → `user_id: "nobody"`
-// → part b releases (201) and fails; peopleNames back to the raw word → part c's names fail.
+//      d. older history: a line written as user-A still reads "Configuration author"; our staff's lines read their name;
+//         a firm's staff member never reads it;
+//      e. a library change waiting on To review, its proposer's id re-cased: the proposer cannot decide it (403), another
+//         content staff member can.
+// Parts a and c alone would pass on main too (IJ-4 stores ids in lower case, review finding 1): parts b and e, and the
+// key checks of part 1, are the ones main's `===` fails.
+// Mutation (named in the PR): in api/src/studio.ts approve and signoff, back to main's raw `===` ids (`user_id:
+// sub.submittedBy`, `sub!.submittedBy === actor.id`) → part b signs and releases (FAIL); library-changes.ts decide back
+// to `c.proposedBy === actor.id` → part e's refusal FAILs.
 // No model call, US$0. Run from prototype/ (never :4400; run-suites.sh reads the next line, then stops the copy):
 //   zsh studio/tools/isolated.sh rt_ij5 4595 start AI_LIVE=off PLATFORM_IDENTITY=local PLATFORM_SYSTEM_IDENTITY=local && tsx studio/tests/check_ij5_second_person_staff.ts 4595 xr_studio_rt_ij5
 // By hand: start with --ttl 60, run tsx with --tsconfig studio/api/tsconfig.json, then isolated.sh rt_ij5 4595 stop.
@@ -44,6 +51,7 @@ function decisions() {
   ok("IJ-5 pass (canRelease): two different staff members release", canRelease({ author, submitter: author, approver: other, configuration_sha256: "x" }, "x").ok);
   const names = new Map([[a, "Content author (Sample)"]]);
   ok("IJ-5 pass (names): older history keeps its simulated names: user-A reads 'Configuration author'", actorNameOf("user-A") === "Configuration author" && peopleNames("user-A") === "Configuration author" && peopleNames("user-A,user-B") === "Configuration author, Approver" && peopleNames("user-O,system:rules") === "Case officer, rules");
+  ok("IJ-5 pass (names, review nit 4): a reader firm staff reach gives the role the column stands for", peopleNames(`${a},user-A`, "Content author") === "Content author, Configuration author" && actorNameOf(b, "Content approver") === "Content approver");
   ok("IJ-5 pass (names): our staff read their name; one no longer here reads as staff, never the raw id", peopleNames(`${a},user-B`, names) === "Content author (Sample), Approver" && actorNameOf(b, names) === OUR_STAFF_WORDS && !peopleNames(b).includes("ourstaff:"));
 }
 
@@ -108,9 +116,15 @@ async function throughApi() {
   try {
     const sub = await as(P.token)("POST", `/combinations/${wp}/submit`, { note: "IJ-5 b" });
     ok("IJ-5 setup (b): the approver (who also holds author) submits the author's change (201)", sub.status === 201 && sub.body?.submittedBy === `ourstaff:${P.id}`, sub);
+    // Review finding 1: the stored id spelt in capitals, which main's `===` took for another person.
+    sql(`update review_submission set submitted_by = upper(submitted_by) where id = '${sub.body?.id}'`);
+    ok("IJ-5 setup (b): the stored submitter id now reads OURSTAFF:<ID> in capitals", sql(`select submitted_by from review_submission where id = '${sub.body?.id}'`) === `ourstaff:${P.id}`.toUpperCase());
+    const items = (((await as(P.token)("GET", `/combinations/${wp}/review`)).body?.submission?.changeSummary ?? []) as { kind: string; key: string }[]).map((x) => `${x.kind}|${x.key}`);
+    const own = await as(P.token)("POST", `/combinations/${wp}/signoff`, { items: items.slice(0, 1), action: "signed" });
+    ok("IJ-5 fail (b): however the id is spelt, the submitter cannot sign their own submission (403)", own.status === 403 && /You submitted this/.test(words(own)), own);
     await sign(R.token);
     const self = await as(P.token)("POST", `/combinations/${wp}/approve`);
-    ok("IJ-5 fail (b): the submitter cannot approve what they submitted (409, 'you submitted it')", self.status === 409 && /you submitted it/.test(words(self)), self);
+    ok("IJ-5 fail (b): however the id is spelt, the submitter cannot approve what they submitted (409, 'you submitted it')", self.status === 409 && /you submitted it/.test(words(self)), self);
     ok("IJ-5 fail (b): nothing was released", released() === before, released());
   } finally { end(); }
 
@@ -144,6 +158,14 @@ async function throughApi() {
   const firmLine = ((firmFeed.body ?? []) as { actor: string; who: string }[]).find((r) => r.actor === `ourstaff:${A.id}`);
   const firmOurs = ((firmFeed.body ?? []) as { actor: string; who: string; summary: string }[]).filter((r) => /^ourstaff:/.test(r.actor));
   ok("IJ-5 fail (d, Lead 8 on #6888): a firm's staff member never reads our staff's names: 'ExpatReady staff member', and the line's words without the name", firmFeed.status === 200 && firmLine?.who === "ExpatReady staff member" && firmOurs.length > 0 && firmOurs.every((r) => r.who === "ExpatReady staff member" && r.summary.startsWith("ExpatReady staff member ") && !/\(Sample\)|ourstaff:/.test(`${r.who} ${r.summary} ${JSON.stringify((r as { detail?: unknown }).detail ?? null)}`)), { status: firmFeed.status, firmLine, n: firmOurs.length });
+
+  // e. a library change on To review (P-65, P-266: decided by a second person), its proposer's id spelt in capitals
+  const ws = sql(`select workspace_id from combination where id = '${wp}'`), lc = randomUUID();
+  sql(`insert into library_change (id, workspace_id, kind, key, label, action, reason, status, proposed_by) values ('${lc}', '${ws}', 'section', 'ij5_${lc.slice(0, 8)}', 'IJ-5 check', 'RENAME', 'IJ-5: a second person decides', 'WAITING', upper('ourstaff:${A.id}'))`);
+  const mineBack = await as(A.token)("POST", `/library/changes/${lc}/return`, { note: "IJ-5: returned by its proposer" });
+  ok("IJ-5 fail (e): the proposer cannot decide their own library change, however their id is spelt (403)", mineBack.status === 403 && /A different person decides/.test(JSON.stringify(mineBack.body)) && sql(`select status from library_change where id = '${lc}'`) === "WAITING", mineBack);
+  const otherBack = await as(R.token)("POST", `/library/changes/${lc}/return`, { note: "IJ-5: returned by a second person" });
+  ok("IJ-5 pass (e): another content staff member decides it (returned)", otherBack.status < 300 && sql(`select status || '|' || decided_by from library_change where id = '${lc}'`) === `RETURNED|ourstaff:${R.id}`, otherBack);
 }
 
 decisions();

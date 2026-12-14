@@ -916,7 +916,7 @@ export class Studio {
         if (await tx.documentRequirement.findFirst({ where: { combinationId, lineageKey: key } })) key = `${key}:${Date.now().toString(36)}`;
         return tx.documentRequirement.create({ data: { workspaceId, combinationId, lineageKey: key, ...data, version: 1, status: "DRAFT", updatedBy: actor.id } });
       }
-      const rows = await tx.documentRequirement.findMany({ where: { combinationId, lineageKey: lineage } }); this.sameRevision(rows, b.baseRevision); return (await revise(tx.documentRequirement, rows, data, actor.id, strip)).row;
+      const rows = await tx.documentRequirement.findMany({ where: { combinationId, lineageKey: lineage } }); await this.sameRevision(rows, b.baseRevision); return (await revise(tx.documentRequirement, rows, data, actor.id, strip)).row;
     });
     await this.audit.log(workspaceId, actor.id, lineage ? "updated" : "created", "document requirement", row.lineageKey, `${actor.name} ${lineage ? "changed" : "added"} a ${b.attachMode === "ANSWER_CONDITIONAL" ? "conditional" : "base"} document requirement in "${c.label}" (draft v${row.version})`, data, combinationId);
     return row;
@@ -938,7 +938,7 @@ export class Studio {
     const data = { predicateJson: b.condition, whenPlain: b.whenPlain ?? null, thenPlain: b.thenPlain.trim(), forWhom: b.forWhom, sourceQuote: b.sourceQuote ?? null, origin: "HUMAN" as const };
     let row;
     if (!key) { const n = await this.db.predicate.count({ where: { combinationId } }); row = await this.db.predicate.create({ data: { workspaceId: c.workspaceId, combinationId, predicateKey: `R-${String(n + 1).padStart(2, "0")}-${Date.now().toString(36).slice(-3)}`, ...data, version: 1, status: "DRAFT", updatedBy: actor.id } }); }
-    else { const rows = await this.db.predicate.findMany({ where: { combinationId, predicateKey: key } }); this.sameRevision(rows, b.baseRevision); row = (await revise(this.db.predicate, rows, data, actor.id, strip)).row; }
+    else { const rows = await this.db.predicate.findMany({ where: { combinationId, predicateKey: key } }); await this.sameRevision(rows, b.baseRevision); row = (await revise(this.db.predicate, rows, data, actor.id, strip)).row; }
     await this.audit.log(c.workspaceId, actor.id, key ? "updated" : "created", "rule", row.predicateKey, `${actor.name} ${key ? "changed" : "added"} rule "${b.thenPlain.slice(0, 80)}" in "${c.label}" (draft v${row.version})`, data, combinationId);
     return row;
   }
@@ -980,7 +980,7 @@ export class Studio {
     if (!rows.length) fail(`${formKey} is not part of this combination.`, HttpStatus.NOT_FOUND);
     // A removed line is not edited or removed again (break m5): add it back from the library first.
     if ([...rows].sort((x, y) => y.version - x.version)[0].status === "RETIRED") fail(`${formKey} was removed from this combination. Add it again from the library to change it.`, HttpStatus.CONFLICT);
-    this.sameRevision(rows, b.baseRevision);
+    await this.sameRevision(rows, b.baseRevision);
     const before = await snapshotLines(this.db, combinationId, [formKey]); // S4: one Undo per combination draft
     const changes: any = {};
     if (b.retire) changes.status = "RETIRED";
@@ -1010,10 +1010,10 @@ export class Studio {
 
   /** Optimistic concurrency for draft edits: the editor sends the revision it opened (the newest row's save time). If
    *  someone saved this item since, the change is refused rather than silently overwriting theirs. */
-  private sameRevision(rows: { version: number; updatedAt: Date; updatedBy: string }[], base?: string) {
+  private async sameRevision(rows: { version: number; updatedAt: Date; updatedBy: string }[], base?: string) {
     if (!base) return;
     const newest = [...rows].sort((a, b) => b.version - a.version)[0];
-    if (newest && newest.updatedAt.toISOString() !== base) fail(`Changed by ${actorNameOf(newest.updatedBy)} at ${newest.updatedAt.toISOString().slice(11, 19)} UTC while you were editing. Your change was not saved; reopen the item to see the current version.`, HttpStatus.CONFLICT);
+    if (newest && newest.updatedAt.toISOString() !== base) fail(`Changed by ${actorNameOf(newest.updatedBy, await ourStaffNames(this.db, [newest.updatedBy]))} at ${newest.updatedAt.toISOString().slice(11, 19)} UTC while you were editing. Your change was not saved; reopen the item to see the current version.`, HttpStatus.CONFLICT);
   }
 
   /** Revision tokens for the draft editors (not part of the configuration or its fingerprint). */
@@ -1122,7 +1122,8 @@ export class Studio {
     if (waiting.length) fail(`Release refused: ${unapprovedWhy(waiting)}.`, HttpStatus.CONFLICT);
     const sub = (gate as { sub: ReviewSubmission }).sub;
     const authors = await this.draftAuthors(id, snapshot, c.workspaceId);
-    for (const author of authors) {
+    // IJ-5 (review finding 5): with no author found, the submitter is still checked (canRelease runs once, as its author).
+    for (const author of authors.length ? authors : [sub.submittedBy]) {
       const check = canRelease({ author: { user_id: actorKey(author), role: "content_publisher" }, submitter: { user_id: actorKey(sub.submittedBy), role: "content_publisher" }, approver: { user_id: actorKey(actor.id), role: "content_publisher" }, configuration_sha256: sha256 }, sub.draftSha256);
       if (!check.ok) { await this.audit.log(c.workspaceId, actor.id, "refused", "release", c.combinationKey, `Release refused: ${check.reason}`); fail(`Release refused: ${check.reason.replace("self-approval refused: approver is the author", "you changed this draft, so a different person releases it (BR-14)").replace("self-approval refused: approver is the submitter", "you submitted it, so a different person releases it (BR-14)")}.`, HttpStatus.CONFLICT); }
     }
@@ -1263,9 +1264,10 @@ export class Studio {
   async releases(combinationId?: string) {
     const workspaceId = await this.ws.id();
     const rows = await this.db.configRelease.findMany({ where: { workspaceId, ...(combinationId ? { combinationId } : {}) }, orderBy: { releasedAt: "desc" }, include: { combination: true } });
-    // IJ-5 (Lead 8 on #6888, Question 9): a case-side read firm staff reach too, so our staff show by role, never by name.
-    const staff = await ourStaffNames(this.db, rows.flatMap((r) => [r.authorId, r.submitterId, r.approverId]), "role");
-    return rows.map((r) => ({ id: r.id, combination: r.combination.label, combination_id: r.combinationId, version: r.version, sha256: r.sha256, status: r.status, released_at: r.releasedAt, author: r.authorId, submitter: r.submitterId, approver: r.approverId, names: { author: peopleNames(r.authorId, staff), submitter: peopleNames(r.submitterId, staff), approver: peopleNames(r.approverId, staff) }, summary: r.summary, basis: r.basis,
+    // IJ-5 (Lead 8 on #6888, Question 9): a case-side read firm staff reach too, so our staff show by the role they acted in
+    // on that release (its column: only a content author authors and submits, a content approver approves; review nit 4:
+    // never their roles today), never by name.
+    return rows.map((r) => ({ id: r.id, combination: r.combination.label, combination_id: r.combinationId, version: r.version, sha256: r.sha256, status: r.status, released_at: r.releasedAt, author: r.authorId, submitter: r.submitterId, approver: r.approverId, names: { author: peopleNames(r.authorId, "Content author"), submitter: peopleNames(r.submitterId, "Content author"), approver: peopleNames(r.approverId, "Content approver") }, summary: r.summary, basis: r.basis,
       // C5.6 (P-240, G3): Sample content is a "Demo release", never counted as a real publish (derived on read).
       demo: isDemoWorkspace() && isDemoSnapshot(r.snapshot) })); // C5.5 BR-3: outside the demo workspace every release is real
   }
@@ -1312,4 +1314,4 @@ async function movedOut(db: Parameters<typeof buildSnapshot>[0], workspaceId: st
 /** QA-74: the people's names for stored ids (one id, or several joined by commas), never "user-A" on screen. IJ-5: a
  *  simulated id keeps its simulated name (older history stays readable); our staff's `ourstaff:<id>` reads their name from
  *  `staff` (content-staff.ts ourStaffNames), never the raw id (core.ts actorNameOf). */
-export const peopleNames = (ids: string | null, staff?: ReadonlyMap<string, string>) => (ids ?? "").split(",").filter(Boolean).map((id) => actorNameOf(id, staff)).join(", ");
+export const peopleNames = (ids: string | null, staff?: ReadonlyMap<string, string> | string) => (ids ?? "").split(",").filter(Boolean).map((id) => actorNameOf(id, staff)).join(", ");

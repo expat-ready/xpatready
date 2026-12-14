@@ -231,7 +231,7 @@ export class ReviewQueueService {
       const where = h.combinationId ? `/c/${h.combinationId}?show=held` : "/library/forms";
       const label = h.editionLabel ?? h.code ?? h.fileName;
       if (h.outcome === "held") {
-        const mine = h.createdBy === actor.id;
+        const mine = sameActor(h.createdBy, actor.id);
         // Review Must 6: the second person cannot approve until the uploader records the IRCC page, so that is the
         // uploader's step.
         const noPage = !h.irccPage;
@@ -266,14 +266,14 @@ export class ReviewQueueService {
     for (const c of changes) if (c.batchId && c.status === "WAITING") perBatch.set(c.batchId, [...(perBatch.get(c.batchId) ?? []), c]);
     for (const [batchId, list] of perBatch) {
       if (list.length < 2) { perBatch.delete(batchId); continue; }
-      const mine = list.some((c) => c.proposedBy === actor.id || c.appliedBy === actor.id);
+      const mine = list.some((c) => sameActor(c.proposedBy, actor.id) || sameActor(c.appliedBy, actor.id));
       out.push({ id: `change-batch:${batchId}`, kind: "library_change", title: `${plural(list.length, "new library item")} from one review decision`, by: nameOf(list[0].proposedBy), at: list[0].proposedAt.toISOString(), cost_usd: null, forms: [...new Set(list.flatMap(formsOfChange))].sort(), combination: null,
         what: `${list.slice(0, 3).map((c) => `"${c.label ?? c.key}"`).join(", ")}${list.length > 3 ? ` and ${list.length - 3} more` : ""}: approve or return them together.`,
         ...(holds(actor, "review") && !mine ? { state: "needs" as const, waiting_on: null, next: { label: `Approve or return ${plural(list.length, "item")}`, href: `/review/batch/${batchId}`, note: null } } : { state: "waiting" as const, waiting_on: mine ? "You accepted them; a different person approves or returns them." : "A content publisher approves or returns them.", next: null }) });
     }
     for (const c of changes) {
       if (c.batchId && perBatch.has(c.batchId) && c.status === "WAITING") continue;
-      const mine = c.proposedBy === actor.id, word = KIND_NOUN[c.kind] ?? c.kind.replace("_", " ");
+      const mine = sameActor(c.proposedBy, actor.id), word = KIND_NOUN[c.kind] ?? c.kind.replace("_", " ");
       const acc = c.kind === "form_accepts" ? acceptsView(c) : null; // C11.18: plain words, before → after
       const fil = c.kind === "placement_fills" ? fillsView(c) : null; // C4.9 (runtime lane, P-97)
       const bgd = c.kind === BACKGROUND_KIND ? backgroundWhat(c) : null; // B154 (runtime lane, P-97, P-244)
