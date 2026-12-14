@@ -21,12 +21,13 @@ Every check ran twice, each run on a fresh isolated copy, exit 0. The all-screen
 
 **Bugs:** 0 Blocker · 0 Critical · 0 Major · 1 Minor. New: QA-1212 (UX, C6.14). Closed with proof: QA-1110 (Major), QA-274 and QA-332. R1.62 stays Works: CP1-PORTAL-Q is re-scored and its `qa/built` file deleted.
 
+**Carried from the superseded #7022, #6855 and #6721** (tech lead, comment 7706423368): their three reports (unchanged) and two qa checks; QA-1087, QA-1088 and QA-1089, plus QA-1280 (was #6721's QA-1086, renumbered because the number is taken on main), all open Minors; QA-1131, filed closed (fixed by #6861); the R1.92 and R1.75 notes; the `qa/built` deletions of HUMAN-REVIEW-1 and RQ-07-P2. QA-1212 now carries the tech lead's fix wording.
+
 **Questions for the tech lead:** in the report. They cover:
 * 30 merges between ceed1f1e7 and #6832 that have no after-merge verdict
 * whether CP1-PORTAL-Q becomes R1.62 clause 4
 * P-1025, which has no row in DECISIONS.md
 * QA-1212
-* the stale after-merge PRs
 
 Records only: `qa/reports/after-merge-20261214-1608.md`, `qa/BUGS.md`, `qa/BUGS-CLOSED.md`, `history/qa-bugs-closed-2026-12-14.md`, `qa/CAPABILITIES.md` (R1.62 note), `qa/GRAPH.md`, `qa/built/CP1-PORTAL-Q.md` (deleted), and one qa check with its README line.
 
