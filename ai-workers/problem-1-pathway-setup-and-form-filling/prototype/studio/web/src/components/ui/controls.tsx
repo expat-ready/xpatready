@@ -164,7 +164,7 @@ const TONE: Record<string, string> = {
   warn: "border-transparent bg-warn/15 text-text-warn", danger: "border-transparent bg-danger/12 text-text-danger", ai: "border-transparent bg-[#7c3aed]/12 text-[#6d28d9] dark:text-[#c4b5fd]", strong: "border-transparent bg-primary text-primary-foreground",
 };
 export function Pill({ tone = "neutral", children, className, title }: { tone?: keyof typeof TONE | string; children: React.ReactNode; className?: string; title?: string }) {
-  return <span title={title} className={cn("inline-flex w-fit shrink-0 items-center gap-1 whitespace-nowrap rounded-md border px-1.5 py-0.5 text-[11px] font-medium leading-4", TONE[tone] ?? TONE.neutral, className)}>{children}</span>;
+  return <span title={title} className={cn("inline-flex w-fit shrink-0 items-center gap-1 whitespace-nowrap rounded-md border px-1.5 py-0.5 text-xs font-medium leading-4", TONE[tone] ?? TONE.neutral, className)}>{children}</span>;
 }
 
 export function Notice({ tone = "info", title, children, action, className }: { tone?: "info" | "ok" | "warn" | "danger" | "ai"; title?: string; children?: React.ReactNode; action?: React.ReactNode; className?: string }) {
@@ -182,7 +182,7 @@ export function Stat({ label, value, sub, tone }: { label: string; value: React.
   return (
     <div className="rounded-xl border border-border bg-surface-raised px-4 py-3 shadow-sm">
       <p className="text-xs font-medium text-text-muted">{label}</p>
-      <p className={cn("mt-1 text-xl font-semibold leading-tight", c)}>{value}</p>
+      <p className={cn("mt-1 text-2xl font-semibold leading-tight", c)}>{value}</p>
       {sub ? <p className="mt-0.5 text-xs text-text-muted">{sub}</p> : null}
     </div>
   );
