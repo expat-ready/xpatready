@@ -6,8 +6,7 @@
 //   D  the Trust refusal says why an invoice permission guards it, no trust word (QA-1161)
 //   E  a staff address no route matches has no area in its trail (QA-1164, /platform/no-such-page)
 // Usage (isolated copy only, never :4400):
-//   zsh studio/tools/isolated.sh s6 4461 start AI_LIVE=off PLATFORM_IDENTITY=local && \
-//   npx tsx studio/tests/check_s6_refusal_states_browser.ts 4461 xr_studio_s6
+//   zsh studio/tools/isolated.sh s6 4461 start AI_LIVE=off PLATFORM_IDENTITY=local && tsx studio/tests/check_s6_refusal_states_browser.ts 4461 xr_studio_s6
 import { PrismaPg } from "@prisma/adapter-pg";
 import { PrismaClient } from "@prisma/client";
 import { chromium, type Browser, type Page } from "playwright";
