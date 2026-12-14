@@ -125,6 +125,8 @@ export function SubmissionPanel({ caseId }: { caseId: string }) {
 }
 
 type UciLine = { subject: string; person: string; uci: string | null };
+// QA-294: each correction button names its filing (and the UCI ones the person), so two recorded filings' buttons never
+// share an accessible name (WCAG 2.4.6); each name starts with the button's visible words (WCAG 2.5.3).
 function FilingLine({ f, onCorrect }: { f: Filing; onCorrect: (from: HTMLElement, uci?: UciLine) => void }) {
   const s = statusOf(f.status), r = f.record;
   return (
@@ -136,14 +138,14 @@ function FilingLine({ f, onCorrect }: { f: Filing; onCorrect: (from: HTMLElement
       {r ? <>
         <dl className="mt-2 grid grid-cols-1 gap-x-6 gap-y-1.5 text-[13px] sm:grid-cols-[max-content_1fr]" data-record>
           <dt className="text-text-muted">Application number</dt>
-          <dd className="flex flex-wrap items-center gap-2"><span className="font-mono" data-number>{r.application_number}</span><Button size="sm" variant="ghost" onClick={(e) => onCorrect(e.currentTarget)}>Correct a number…</Button></dd>
+          <dd className="flex flex-wrap items-center gap-2"><span className="font-mono" data-number>{r.application_number}</span><Button size="sm" variant="ghost" aria-label={`Correct a number… on ${f.label}`} onClick={(e) => onCorrect(e.currentTarget)}>Correct a number…</Button></dd>
           <dt className="text-text-muted">Submitted on</dt><dd>{day(r.submitted_on)}{r.portal ? ` · ${through(r.portal)}` : ""}</dd>
           <dt className="text-text-muted">Our reference</dt><dd className="[overflow-wrap:anywhere]">{r.our_reference}</dd>
           <dt className="text-text-muted">Fee receipt</dt><dd><FeeReceipt f={f} r={r} /></dd>
           <dt className="text-text-muted">UCI</dt>
           <dd><ul className="space-y-0.5" data-ucis>{r.ucis.map((u) => <li key={u.subject} className="flex flex-wrap items-center gap-2 [overflow-wrap:anywhere]" data-uci={u.subject}>
             <span>{u.person}: {u.uci ? <span className="font-mono">{u.uci}</span> : <span className="text-text-muted">none given</span>}</span>
-            <Button size="sm" variant="ghost" aria-label={`${u.uci ? "Correct" : "Add"} ${u.person}’s UCI`} onClick={(e) => onCorrect(e.currentTarget, u as UciLine)}>{u.uci ? "Correct…" : "Add…"}</Button></li>)}</ul></dd>
+            <Button size="sm" variant="ghost" aria-label={`${u.uci ? "Correct" : "Add"} ${u.person}’s UCI on ${f.label}`} onClick={(e) => onCorrect(e.currentTarget, u as UciLine)}>{u.uci ? "Correct…" : "Add…"}</Button></li>)}</ul></dd>
           <dt className="text-text-muted">Prepared by · Reviewed by</dt><dd data-prepared-reviewed>{r.prepared_by.name} · {r.reviewed_by ? (r.reviewed_by.self ? "Self-reviewed" : r.reviewed_by.name) : "Not reviewed (the review was passed with a reason)"}</dd>
         </dl>
         {r.corrections.length ? <div className="mt-2" data-corrections>
