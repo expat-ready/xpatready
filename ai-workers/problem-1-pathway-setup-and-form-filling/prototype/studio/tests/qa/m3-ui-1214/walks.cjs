@@ -7,13 +7,11 @@
 const STUDIO = require("path").resolve(__dirname, "../../..");
 const { chromium } = require(STUDIO + "/node_modules/playwright");
 const { default: AxeBuilder } = require(STUDIO + "/node_modules/@axe-core/playwright");
-const { execFileSync } = require("child_process");
 const fs = require("fs");
 const [port, DB, out, run] = process.argv.slice(2);
 if (!port || port === "4400" || !/^xr_studio_(?!demo)\w+$/.test(DB || "")) { console.log("usage: <port, never 4400> <db> <outdir> <run>"); process.exit(2); }
 const BASE = `http://localhost:${port}`;
 fs.mkdirSync(out, { recursive: true });
-const sql = (q) => execFileSync("psql", ["-h", "127.0.0.1", "-p", "54329", "-U", "xr_studio", "-d", DB, "-At", "-c", q], { encoding: "utf8" }).trim();
 const log = []; const note = (row, k, v) => { log.push({ row, k, v }); console.log(`${row} | ${k} | ${typeof v === "string" ? v : JSON.stringify(v)}`); };
 const signIn = async (firmKey, who) => (await (await fetch(`${BASE}/api/platform/session/local`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ firmKey, ...who, secondStep: true }) })).json()).token;
 

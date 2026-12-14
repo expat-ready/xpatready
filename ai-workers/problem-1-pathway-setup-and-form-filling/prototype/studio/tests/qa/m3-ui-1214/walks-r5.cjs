@@ -52,7 +52,6 @@ async function audit(row, name, open, include) {
     await ctx.close();
   }
 }
-const tabTo = async (p, loc, max = 80) => { for (let i = 0; i < max; i++) { await p.keyboard.press("Tab"); if (await loc.evaluate((el) => el === document.activeElement).catch(() => false)) return i + 1; } return 0; };
 const studio = require("path").resolve(STUDIO);
 (async () => {
   browser = await chromium.launch(require(STUDIO + "/acceptance/lib/launch-options.cjs").launchOptions({ headless: true }));
@@ -73,11 +72,11 @@ const studio = require("path").resolve(STUDIO);
     });
     // ---------------------------------------------------------------- J2 the one command
     await step("J2 the one", async () => {
-      const t0 = Date.now(); let outp = "", code = 0;
+      const t0 = Date.now(); let outp, code = 0;
       try { outp = execFileSync("bash", [studio + "/tools/demo-golden.sh", port], { encoding: "utf8", timeout: 900000 }); } catch (e) { code = e.status; outp = (e.stdout || "") + (e.stderr || ""); }
       note(R, "J2 bash tools/demo-golden.sh <port>: exit, seconds, last lines", { code, s: Math.round((Date.now() - t0) / 1000), tail: outp.trim().split("\n").slice(-6) });
       note(R, "J2 underneath: residue lead after the command (status)", sql(`select coalesce(string_agg(l.state::text, ','),'none') from fo_lead l join fo_person pe on pe.id=l.person_id where pe.given_names like 'Walk Test ${run}%'`));
-      let c2 = 0, o2 = ""; try { o2 = execFileSync("bash", [studio + "/tools/demo-golden.sh", "4479"], { encoding: "utf8", timeout: 60000 }); } catch (e) { c2 = e.status; o2 = (e.stdout || "") + (e.stderr || ""); }
+      let c2 = 0, o2; try { o2 = execFileSync("bash", [studio + "/tools/demo-golden.sh", "4479"], { encoding: "utf8", timeout: 60000 }); } catch (e) { c2 = e.status; o2 = (e.stdout || "") + (e.stderr || ""); }
       note(R, "J2 break: the command against a port where no copy answers", { code: c2, tail: o2.trim().split("\n").slice(-2) });
     });
     // ---------------------------------------------------------------- J3 the presenter reads the Demo menu and the pipeline
