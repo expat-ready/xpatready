@@ -4,7 +4,7 @@ Range: 47917b773..ceed1f1e7, 42 merges (12 with app code, 9 qa/test-only, 21 rec
 Carried over from #6855: its rows with no verdict (#6782 R15-C4 walk, #6775 staging walls, #6771 QA-928 leak, #6753 j_20 race), and the Answers Lead's answers of 13 Dec 14:58 UTC (R1.72 clause 2 for RQ-07/RQ-07-P2; R1.85 clause 3 for HUMAN-REVIEW-1).
 
 ## Interim verdict
-**No red so far: 42 of 42 runs exit 0 (21 checks, each twice on its own fresh copy or scratch database).** The rest of batch 1 (ag9_request run 2, the all-screens sweep, the forms browser checks, the settings hub, the leaver dialog, csw3, tk8, ADOPT-19, fo7s1/fo7s2, ADOPT-28) and batch 2 (pf28 for #6771, rq07b page and browser for R1.72 c2, R15-C4 locally for #6782, j_20 for #6753, j_75, staging leaver/wall-user) were still running when this was pushed.
+**No red so far: 44 of 44 runs exit 0 (checks, each twice on its own fresh copy or scratch database).** The rest of batch 1 (ag9_request run 2, the all-screens sweep, the forms browser checks, the settings hub, the leaver dialog, csw3, tk8, ADOPT-19, fo7s1/fo7s2, ADOPT-28) and batch 2 (pf28 for #6771, rq07b page and browser for R1.72 c2, R15-C4 locally for #6782, j_20 for #6753, j_75, staging leaver/wall-user) were still running when this was pushed.
 
 | Item (PR) | Verdict | Evidence (exit 0 each run) |
 |---|---|---|
@@ -35,11 +35,13 @@ Carried over from #6855: its rows with no verdict (#6782 R15-C4 walk, #6775 stag
 | check_pf21b_human_review.ts | PASS (run 2) | 22 passed, 0 failed |
 | check_pf21rs_browser.ts | PASS (run 1) | 67/67 passed |
 | check_pf21rs_browser.ts | PASS (run 2) | 67/67 passed |
+| check_pl17_grouping_browser.ts | PASS (run 1) | 22 passed, 0 failed |
 | check_qa439_asked_beside.ts | PASS (run 1) | 8 passed, 0 failed |
 | check_qa439_asked_beside.ts | PASS (run 2) | 8 passed, 0 failed |
 | check_qa439_deciders_first.ts | PASS (run 1) | 21 passed, 0 failed |
 | check_qa439_deciders_first.ts | PASS (run 2) | 21 passed, 0 failed |
 | check_qa445_every_part_browser.cjs | PASS (run 1) | 24 passed, 0 failed |
+| check_qa445_every_part_browser.cjs | PASS (run 2) | 24 passed, 0 failed |
 | check_s5_leadcheck_browser.cjs | PASS (run 1) | 21 passed, 0 failed |
 | check_s5_leadcheck_browser.cjs | PASS (run 2) | 21 passed, 0 failed |
 | check_staging_reset_refusals.ts | PASS (run 1) | 31 passed, 0 failed |
