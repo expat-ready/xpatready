@@ -89,6 +89,8 @@ try {
   const tasksO = await bannerText(pO);
   ok("PF-5s-p3 H2: the Owner on Tasks on hold sees the banner", !!tasksO?.includes("subscription is on hold"), { tasksO });
   await pO.locator("[data-hold-banner-link]").click(); await pO.waitForURL(/\/settings\/billing/, { timeout: 30_000 });
+  // ADOPT-04: the address changes first and Tasks stays drawn until the billing page's code arrives; count on that page.
+  await pO.locator("[data-hold-banner-link]").waitFor({ state: "detached", timeout: 30_000 }).catch(() => undefined);
   ok("PF-5s-p3 H2: \"Go to Plan and billing\" opens Plan and billing, where the banner keeps no link to itself", (await pO.locator("[data-hold-banner]").count()) === 1 && (await pO.locator("[data-hold-banner-link]").count()) === 0);
   const pC = await newPage(tC);
   await visit(pC, ...HOME);

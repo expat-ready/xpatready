@@ -10,7 +10,7 @@ import { PrismaClient } from "@prisma/client";
 import { mkdirSync } from "node:fs";
 import { createRequire } from "node:module";
 import { join } from "node:path";
-import { chromium, type Browser, type Page } from "playwright";
+import { chromium, type Browser, type Page, type Request } from "playwright";
 import { seedSampleFirms } from "../api/src/platform/seed-sample-firms.ts";
 import { ACCOUNT_SECTIONS, visibleSections } from "../web/src/modules/platform/account-sections.ts";
 import { client, recorder } from "./runtime/api.ts";
@@ -162,7 +162,12 @@ await p.route((u) => u.pathname === "/api/platform/terms/acceptances" && !u.sear
 // PF-31 (Lead 13): Terms is still open in its workspace tab, so accepting above already read its list again, before this
 // rewrite was in place; past the app's 2 s staleTime, bringing the tab forward reads it again (as the page's remount did).
 await p.waitForTimeout(2_100);
+// ADOPT-04: the frame reads its banner and terms again on the move (the hub loads on first use), so publish only once the
+// reads asked so far have answered: else one of them, not Show more, meets the 428 (CI parts (2)).
+const inFlight = new Set<Request>(), track = (r: Request) => { if (new URL(r.url()).pathname.startsWith("/api/")) inFlight.add(r); };
+p.on("request", track);
 await goSection(p, "/platform/terms"); await p.locator("[data-terms-more]").waitFor({ timeout: 20_000 });   // ADOPT-13: by the hub's menu
+p.off("request", track); await Promise.all([...inFlight].map((r) => r.response().catch(() => null)));
 const pn3 = publish("PRIVACY_NOTICE");
 const at = p.url(); await p.locator("[data-terms-more]").click(); await termsPage(p);
 ok("PF-5t DW6 pass (review M1): a version published while on Settings → Terms shows the terms page when Show more answers 428, with no move", p.url() === at && JSON.stringify(await items(p)) === '["PRIVACY_NOTICE"]');

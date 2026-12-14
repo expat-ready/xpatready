@@ -20,6 +20,18 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const RECEIVED = new Set(["received", "being_checked", "approved"]);
 const SIGNER: Record<string, string> = { person: "the person", parent: "a parent", principal: "the principal applicant", representative: "the representative" };
 
+/** QA-367: an AI finding's line on Ready to file says what disagrees, so the person passing it need not go back to Review
+ *  to learn why. A finding keeps one line per round (engine/runtime/form-review.ts `said`): "<round>: <severity> · <reason>"
+ *  for a round that raised it, "<round>: raised nothing on this fact." or "<round>: its finding on this fact failed the
+ *  rules (…)." otherwise (review r1 I2). The first round's own reason is used, without its round and severity; a line with
+ *  no reason (only the other kinds, or none at all) adds nothing. A bare sentence (no round label) is used as it is. */
+const ROUND_REASON = /^[^:·]{1,40}: [A-Z]+ · (.+)$/s, ROUND_LABEL = /^[^:·]{1,40}: /;
+export const whyOf = (reasons: unknown): string => {
+  const list = Array.isArray(reasons) ? reasons.filter((r): r is string => typeof r === "string" && r.trim() !== "").map((r) => r.trim()) : [];
+  const why = list.map((r) => ROUND_REASON.exec(r)?.[1]).find((r) => !!r?.trim()) ?? list.find((r) => !ROUND_LABEL.test(r));
+  return why ? `: ${why.trim().replace(/[.\s]+$/, "")}.` : "";
+};
+
 /** What the prepare view already worked out for one form item (case-prepare.ts), as readiness reads it. */
 export type PreparedForm = { id: string; filing: string; subject: string; person: string; form: string; channel: Channel; signature: Signature; signed_by: string | null; signers?: string[]; state: string;
   reason?: string; steps?: { key: string; done: boolean | null }[];
@@ -179,7 +191,7 @@ export async function readinessOfCase(db: Db, x: ReadinessInputs): Promise<(Read
       const st = lineState.get(`${d.subject}|${d.document_type}`);
       return { item: d.item, label: d.label, subject: d.subject, person: d.person, required: d.required && st !== "not_applicable" && st !== "waived", received: !!st && RECEIVED.has(st), owes: "client", never_waivable: !!d.never_waivable, ...(d.waiting ? { waiting: d.waiting } : {}), ...(d.flag_warnings?.length ? { flag_warnings: d.flag_warnings } : {}) };
     });
-    const found: Finding[] = findings.filter((g) => g.filingId === filing).map((g) => ({ id: g.id, subject: g.subjectId, form: g.form ?? undefined, severity: (["CRITICAL", "MAJOR", "MINOR", "INFO"].includes(g.severity.toUpperCase()) ? g.severity.toUpperCase() : "INFO") as Finding["severity"], words: g.source === "ai" ? `the AI review (${g.agreement === "low" ? "Low: the two rounds disagree" : "High"}) flags what the form says, “${g.quote}”` : g.quote }));
+    const found: Finding[] = findings.filter((g) => g.filingId === filing).map((g) => ({ id: g.id, subject: g.subjectId, form: g.form ?? undefined, severity: (["CRITICAL", "MAJOR", "MINOR", "INFO"].includes(g.severity.toUpperCase()) ? g.severity.toUpperCase() : "INFO") as Finding["severity"], words: g.source === "ai" ? `the AI review (${g.agreement === "low" ? "Low: the two rounds disagree" : "High"}) flags what the form says, “${g.quote}”${whyOf(g.reasons)}` : g.quote }));
     // Break B2: a review counts only when it was made by the representative of record now, for the facts as they are now.
     const latest = reviews.find((r) => r.filingId === filing) ?? null;
     // C8.3 (P-412 F1, challenge M2): the same rule function as each form's stamp on the representative's review.
