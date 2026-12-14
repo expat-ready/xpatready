@@ -42,3 +42,30 @@ Not scored: this row changes no screen (API only; the web moves to the session i
 Rule 12: every file in the diff belongs to the row (code, the test, two MODULE rows, the PR body). No other rule is touched.
 
 Reviewer: Changes 99521221746697b030caad7e5e04d654283d18a9
+
+## Round 2
+
+Reviewed commit: `7ceffb3e4aa85157d162f215eb5650042c9f2e97`. Diff only, `git diff 99521221746697b030caad7e5e04d654283d18a9..7ceffb3e4a` (P-277): `core.ts`, `content-staff.ts`, `review-queue.ts`, `studio.ts`, the test, the IJ-5 MODULE row, the PR body, and the round 1 review and break report. Nothing outside that diff is raised.
+
+**0 Important, 0 Nit, 0 Pre-existing** (new in this round)
+
+### What I ran
+- `zsh studio/tools/isolated.sh rv2_ij5 4597 start --ttl 60 AI_LIVE=off PLATFORM_IDENTITY=local PLATFORM_SYSTEM_IDENTITY=local`, then `npx tsx --tsconfig studio/api/tsconfig.json studio/tests/check_ij5_second_person_staff.ts 4597 xr_studio_rv2_ij5`: **37 passed, 0 failed, exit 0**. That matches the PR body. The copy is stopped (`isolated.sh rv2_ij5 4597 stop`: database and files removed).
+- Probe on the same copy, after the suite: the Sample content approver, a different person, approved the pending part (f) submission with **201** (version 3). So the `[""]` fallback does not refuse a different approver. One caveat: by then part (d)'s `user-A` line had made the draft have an author, so this run did not reach the empty list itself. The empty case is clear from the code: `contracts/rules.ts:35-36` compares `""` with a non-empty approver key, which is never equal, so only the submitter check can refuse.
+
+### Round 1 findings
+1. **Important (the tests would pass on main): fixed.** Part (b) changes the stored `submitted_by` to `OURSTAFF:<ID>` and shows that `/signoff` (403) and `/approve` (409, "you submitted it") still refuse (`check_ij5_second_person_staff.ts:120-128`). Part (e) inserts a library change whose `proposed_by` is in upper case. Its proposer is refused (403) and a second content staff member returns it (`:269-275`). Both use main's raw `===` would let through, and the PR body's mutation (9 FAIL) shows this. The merge and intake call sites are still proved only through the shared `sameActor` helper. The PR body says so (fix (b) of round 1 for those sites), so I count this as resolved under LR-133 (risky PR: each Important fixed or resolved with a reason).
+2. **Nit (`review-queue.ts` `===`): fixed** at `review-queue.ts:234`, `:269` and `:276` (`sameActor`).
+3. **Nit (`sameRevision` did not name our staff): fixed** (`studio.ts:1013-1016`). It is now async and reads `ourStaffNames`. All three callers await it (`:919`, `:941`, `:983`). The one inside the document-requirement transaction reads staff names through `this.db`, outside the transaction. That is harmless because it only reads names.
+4. **Nit (role view showed present roles): fixed** (`studio.ts:1265-1271`, `core.ts:275`). Each column uses its own fixed role word, and `ourStaffNames` no longer reads grants. The word "Content author" for the submitter is correct: `submit` requires the author duty (`studio.ts:1063`, `need(actor, "author")`).
+5. **Pre-existing (submitter check skipped when there are no authors), which is also the breaker's Blocker: fixed** (`studio.ts:1125-1129`, `authors.length ? authors : [""]`). Part (f) proves it with a role-only draft whose submitter approves: 409, nothing released. As a side effect, the hash check in `canRelease` now also runs for that case, which makes the rule stricter, not looser.
+
+### Questions
+Round 1's Question 1 (our staff's raw ids in firm reads) and Question 3 (the other "A person" name helpers) are now the PR's Questions 3 and 4, with recommendations given to IJ-6. They are for the tech lead, not findings.
+
+### Journey test (reviewer role)
+Not scored, for the same reason as round 1: this row changes no screen (API only), and the journey score belongs to IJ-6. In its place I walked the API as the three Sample content staff and a firm reader, through the suite and the probe above.
+
+**Verdict: Approve** (no open Important).
+
+Reviewer: Approve 7ceffb3e4aa85157d162f215eb5650042c9f2e97
