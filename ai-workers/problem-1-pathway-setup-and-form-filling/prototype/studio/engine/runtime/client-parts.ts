@@ -69,11 +69,25 @@ function partBody(id: string, title: string, units: Unit[], group: ViewSection["
 
 /** Where each of a person's own single questions sits (`<person>|<fact>` → part key and title): the partition of the
  *  questionnaire with no answers given, which the parts keep while the client answers (review I1 on #PL-17). */
-export type PartMap = Map<string, { id: string; title: string }>; // title: the question's own piece ("Personal details (2 of 6)")
+export type PartMap = Map<string, { id: string; title: string }> & {
+  /** QA439-DECIDERS-FIRST: the parts' order with no answers given (`<person>|<part key>`), list parts included, which the
+   *  parts keep while the client answers. */
+  order?: string[] }; // title: the question's own piece ("Personal details (2 of 6)")
 export function partMapOf(v: QuestionnaireView): PartMap {
   const m: PartMap = new Map();
   for (const p of v.sections) if (!p.group && !relativeOf(p.subjectId)) for (const q of p.questions) m.set(`${p.subjectId}|${q.fact}`, { id: p.section, title: UNIT_TITLES.get(p)?.get(q.fact) ?? p.title });
+  m.order = v.sections.map((p) => `${p.subjectId}|${p.section}`);
   return m;
+}
+
+/** QA439-DECIDERS-FIRST: `parts` (in the order their first question gives) with every part the base holds in the base's
+ *  order, and a part it does not hold (one only an answer adds) right after the part before it. A part whose first
+ *  questions an answer takes away (a common-law declaration after "Married") so never moves behind a later part. */
+function inBaseOrder(parts: ViewSection[], order: string[]): ViewSection[] {
+  const at = new Map(order.map((k, i) => [k, i]));
+  let last = -1, step = 0;
+  return parts.map((p, i) => { const k = at.get(`${p.subjectId}|${p.section}`); if (k !== undefined) { last = k; step = 0; return { p, i, k }; } step++; return { p, i, k: last + step / 1e4 }; })
+    .sort((a, b) => a.k - b.k || a.i - b.i).map((x) => x.p);
 }
 
 /** A list part's title: the section's own when the part is all of it, else the section's title naming its list. */
@@ -138,7 +152,8 @@ export function clientParts<V extends QuestionnaireView>(v: V, base?: PartMap, s
   const first = (p: ViewSection) => Math.min(...p.questions.map((q) => at.get(`${p.subjectId}|${q.fact}`) ?? Number.MAX_SAFE_INTEGER));
   const sorted = out.map((p) => ({ ...p, questions: [...p.questions].sort((a, b) => (at.get(`${p.subjectId}|${a.fact}`) ?? 0) - (at.get(`${p.subjectId}|${b.fact}`) ?? 0)) }));
   sorted.forEach((p, i) => { const u = UNIT_TITLES.get(out[i]); if (u) UNIT_TITLES.set(p, u); });
-  const sections = sorted.map((p, i) => [p, first(p), i] as const).sort((a, b) => a[1] - b[1] || a[2] - b[2]).map(([p]) => p);
+  const byFirst = sorted.map((p, i) => [p, first(p), i] as const).sort((a, b) => a[1] - b[1] || a[2] - b[2]).map(([p]) => p);
+  const sections = base?.order ? inBaseOrder(byFirst, base.order) : byFirst;
   const checks: ViewCheck[] = v.checks.map((c) => (c.fact && c.section !== null && partOfFact.has(`${c.subjectId}|${c.fact}`) ? { ...c, section: partOfFact.get(`${c.subjectId}|${c.fact}`)! } : c));
   return { ...v, sections, checks, summary: { ...v.summary, answered: sections.reduce((n, x) => n + x.answered, 0), confirmed: sections.reduce((n, x) => n + x.confirmed, 0), missing: sections.reduce((n, x) => n + x.missing.length, 0) } };
 }

@@ -3,14 +3,14 @@
 // validator rules for channels and option maps (P-62 §5.3, no AI) run on the snapshot, with everything else in
 // engine/validate.ts, at review and release. W1-02 (P-102, P-107 as amended by P-114): Online stays a choice per line, filled by the browser
 // extension in a later wave; portals, online versions and screen maps are parked with it.
-import { CHANNEL_WORDS, accountSubject, throughAccount, SIGNATURE_FITS, SIGNATURE_WORDS, signatureFits, signatureMisfitWords, type Channel, type Signature } from "../contracts/forms.ts";
+import { ACCOUNT_WORDS, CHANNEL_WORDS, accountSubject, throughAccount, SIGNATURE_FITS, SIGNATURE_WORDS, signatureFits, signatureMisfitWords, type Channel, type Signature } from "../contracts/forms.ts";
 import { codeAsksMore, hasCodes, optionMapProblems, type OptionMap } from "./options.ts";
 import type { Problem } from "./validate.ts";
 import type { Snapshot } from "./snapshot.ts";
 import { compareEditions, pdfMapInUse } from "./programs.ts";
 import type { PrismaClient } from "@prisma/client";
 
-type Line = { form_number: string; channel?: string; signature?: string; signed_by?: string; status?: string; condition_plain?: string | null; who?: string; title?: string; form_kind?: string | null; online_only?: boolean };
+type Line = { form_number: string; channel?: string; signature?: string; signed_by?: string; status?: string; condition_plain?: string | null; who?: string; title?: string; form_kind?: string | null; online_only?: boolean; online_only_filing?: boolean; online_only_account?: string | null };
 /** The parts of the snapshot (engine/snapshot.ts) these rules read. */
 type MapEntry = { data_path: string; caption?: string | null; outcome: string; fact?: string | null; transform?: string | null; option_map?: OptionMap | null; row?: number | null; list_purpose?: { kind: string; overflow: string } | null };
 type FieldMap = { form_number: string; form_edition: string; channel?: string; inventory_file?: string | null; entries: MapEntry[] };
@@ -140,6 +140,14 @@ export function askedChoiceProblems(s: Snapshot, fieldsOf: (m: { inventory_file?
   return out;
 }
 
+/** CS-98r-2 (Lead 14 option A): why an online-only form cannot be filed on this combination, or null when the system it is
+ *  filed in (gov_form_def.online_account) is the combination's own account. Shared by the library's attach and the release. */
+export function onlineSystemWords(form: string, formAccount: string | null, combinationAccount: string | null): string | null {
+  if (formAccount && formAccount === combinationAccount) return null;
+  const sys = (k: string) => ACCOUNT_WORDS[k as keyof typeof ACCOUNT_WORDS] ?? "an online system the product does not know";
+  return `${form} is filed only in ${formAccount ? sys(formAccount) : "an online system the library does not name"}, and this combination is ${combinationAccount === "PAPER" ? "filed on paper, with no online system" : combinationAccount ? `filed in ${sys(combinationAccount)}` : "filed in no online system"}: an online-only form is filed only on a combination filed in its system. Choose that account for the combination, or remove the form.`;
+}
+
 /** Channel and option-map problems of one combination's snapshot. */
 export function channelProblems(s: Snapshot, accepts?: Accepts): Problem[] {
   const out: Problem[] = [];
@@ -149,6 +157,12 @@ export function channelProblems(s: Snapshot, accepts?: Accepts): Problem[] {
   for (const f of s.forms as Line[]) {
     // W1-02 (break M1): every form is read and filled from its PDF (P-102). A form the library holds only as an online
     // version (parked with the extension, on an older database) has nothing to read or fill: release is refused.
+    // CS-98r-2 (G5/P-248, Lead 12 on #5845): a form the library holds as online-only (no PDF published) is filed only Online.
+    // CS-98r-2 (breaker r1 and r2 Major 1, Lead 14 option A): an online-only form is filed in its own system, so it is
+    // released only on a combination filed in that system, whichever path put the line there or changed the account.
+    const other = f.online_only_filing ? onlineSystemWords(f.form_number, f.online_only_account ?? null, s.combination.portal ?? null) : null;
+    if (other) out.push({ level: "error", where: "Forms", item: f.form_number, message: other });
+    if (f.online_only_filing && chOf(f) !== "ONLINE") out.push({ level: "error", where: "Forms", item: f.form_number, message: `${f.form_number} has no PDF: it is filed only in its online system, so its line is filed Online. Set it to Online, or remove the form from this combination.` });
     if ((f.form_kind ?? "data_form") === "data_form" && f.online_only) out.push({ level: "error", where: "Forms", item: f.form_number, message: `${f.form_number} has no PDF edition in the library: forms come in only as their official PDF. Add ${f.form_number}'s PDF from IRCC (Add form), or remove the form from this combination.` });
     if ((f.form_kind ?? "data_form") === "data_form") {
       const { channel, signature } = lineOf(f), account = s.combination.portal ?? null;
@@ -159,7 +173,8 @@ export function channelProblems(s: Snapshot, accepts?: Accepts): Problem[] {
       // C3.11: a line signed by hand and scanned needs someone who signs it, or its signed scan is asked of nobody.
       else if (channel === "PDF_UPLOAD" && signature === "HAND_SCANNED" && f.signed_by === "none") out.push({ level: "error", where: "Forms", item: f.form_number, message: `${f.form_number} is filed as PDF upload, signed by hand and scanned, but "Signed by" says No signature, so nobody is asked for its signed scan. Choose who signs it, or choose another signature.` });
     }
-    if (chOf(f) === "ONLINE") out.push({ level: "warning", where: "Forms", item: f.form_number, message: `${f.form_number} is filed Online: it needs the browser extension (later wave), so the product does not fill it yet. File it as a PDF upload to fill its PDF.` });
+    // CS-98r-2 (breaker r1 m5): an online-only line has no PDF, so it is never told to file one.
+    if (chOf(f) === "ONLINE") out.push({ level: "warning", where: "Forms", item: f.form_number, message: f.online_only_filing ? `${f.form_number} is filed Online in its own system: there is no PDF, so the product does not fill it; it is entered there from the case's answers.` : `${f.form_number} is filed Online: it needs the browser extension (later wave), so the product does not fill it yet. File it as a PDF upload to fill its PDF.` });
   }
   const listedOf = new Map((s.canonical_fields as FieldDef[]).flatMap((f) => (f.answer_list ? [[f.id, f.answer_list.values] as const] : [])));
   const pdfMaps = mapsOf(s).filter((m) => m.channel !== "ONLINE"); // W1-02: an older release's online maps are parked
