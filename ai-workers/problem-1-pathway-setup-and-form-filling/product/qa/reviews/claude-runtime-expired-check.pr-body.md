@@ -32,7 +32,7 @@ A test shows that a check whose passport expired yesterday no longer clears the 
 
 Mutation: compliance/identity/service.ts countingChecks returns every check, expiry ignored -> check_qa612_expired_check.ts FAILS (the expired Send's in-date warning); inDate >= changed to > FAILS 5; a null expiry not counting FAILS 1
 Duplicate check: searched BACKLOG.md and history/BACKLOG-done-*.md (QA612, QA-612, expired identity), open PRs (expir, identity, QA-612), main's code (`git grep -i expir` in retainers/ and compliance/identity/), qa/BUGS.md (QA-612 is the source bug); none
-Docs read: none (no new library API; Prisma `count` with an OR on a DATE column, as used elsewhere in this code)
+Docs read: none (no new library API; the Send counts a person's checks in code with the shared `inDate` rule, no new Prisma query form)
 
 On the demo: at :4400, open a lead whose identity check has an expired document. Its row shows "Expired" and the panel shows the in-date warning. Then send that person's retainer: the answer carries the in-date warning.
 Cost: US$0. Context share: small.
@@ -42,7 +42,10 @@ Cost: US$0. Context share: small.
   * I-1: the Send's count wrote the in-date rule a second time as a Prisma filter, and the expiry-day and no-expiry cases were untested. Fixed in 6f1e66257c: one `inDate` rule, and both Sends are tested, each with its mutation.
   * The reviewer also checked time zones (four session zones), the other callers, the warning and audit lines, and the panel. No other findings. Journey score 9/10.
 * Round 2 on 6f1e66257c, diff only (`qa/reviews/qa612-expired-check-review-r2.md`): **Approve**, 0 findings. The reviewer confirmed 9/9 passing and reran the `>=`→`>` mutation (5 FAILs) and the null-expiry mutation (1 FAIL).
-* Later commits change only this body file and the review records, so they get confirm-only reviews.
+* Round 3, a fresh reviewer (REVIEW.md §6, no earlier round on this PR), whole head c673409fa5224dd702980180bdb04baef939ed77 (`qa/reviews/claude-runtime-expired-check.review-r3-fresh.md`): **Approve**, 0 Important, 2 Nit, 0 Pre-existing. Reruns: qa612 9/0, fo13i 27/0, fo13s browser 39/39 (exit 0); mutations `>=`→`>` (5 FAILs) and the Send counting every check (1 FAIL), both restored. Journey score 9/10.
+  * Nit 1 (two reads in the retainer Send, `retainers/service.ts:627-628`, only the warning's wording can race): left as is, a Nit.
+  * Nit 2 (this body's "Docs read" line named a Prisma `count` the code no longer has): fixed in this body.
+* Commits after c673409 change only this branch's own records files (`qa/reviews/claude-runtime-expired-check.*`), the records tail reviewer-gate carries.
 
 ## Questions
 Two questions from the reviewer, left out of this row (they are not in its Done when).
