@@ -116,3 +116,57 @@ Fresh reviewer (REVIEW.md §6), first time on #6805. The scope is this PR's own 
 1. P1: a row to check `redact.ts` against long client text, if a log line can carry it.
 
 Fresh reviewer: Changes 44ed8bfa9b45bf63835898f98fc425d0d4c3d600
+
+## Diff-only after the queue failures (15877c305b..8d2237fd3b)
+This is a diff-only review of a push made after Approve (REVIEW.md §6, P-293). It counts as a round. The push is two commits:
+* **6163f877d9**, a merge of origin/main.
+* **8d2237fd3b**, two test-only changes.
+
+I raise nothing outside this diff. Paths are under `prototype/studio/`. I ran the suites with `run-suites.sh --only` on isolated copies (ports +14000, never :4400), US$0, live AI off.
+
+**Summary: 0 Important, 1 Nit, 1 Pre-existing.** Journey score: **9.5 / 10**, carried over from round 1 (`journey-test-reviewer-2026-12-13.md`). I did not walk it again: the push changes no app line of this PR, and the merge's only overlap with it is the one auto-merged hunk described below.
+
+### What I checked, with evidence
+* **Nobody resolved the merge by hand.**
+  * `git merge-tree --write-tree 15877c305b 80230c9351` gives tree `2a3cef6b98…`, which is exactly `6163f877d9^{tree}`. So the merge commit is git's own automatic result.
+  * `git show --cc` has one hunk, `web/src/runtime/questionnaire.tsx` at `SqrOverview`. It joins two neighbouring line changes, one from each side:
+    * This PR's `usePeoplePrivacy(io.mode === "client" ? …)` is kept.
+    * Main's `const at = personAt(view.case.people)` (QA-439, the questions in the order the client is asked) replaces the inline `at`.
+* **This PR's code fits main's new code.**
+  * The portal's `io` (`web/src/modules/portal/questions-page.tsx:42`) already gives the `freshKey` that main's `leave()` reads (`questionnaire.tsx:637`).
+  * The portal renders the client view with `byPerson(view)`, whose default is `staff=false`. The family link does the same, so both doors still share one part order and one `?part=N`. B2 proves this, and it passes.
+* **Staying on a part is the intended behaviour, and the push did not introduce it.**
+  * `questionnaire.tsx:640-641` sets `flagged = … || now.missing.length > 0` and `stay = !ok || invalid || flagged`.
+  * Git blame dates these lines to 0c0db6b725 (11 Dec), and they are byte-identical at 15877c305b. This is QA-36 (Lead decision under P-47): an empty required question keeps the client on the part, with the summary and "leave them for now and continue".
+  * What changed is main's QA-439 order. The first "To answer" to-do became the principal's Personal details, which has four questions. So answering one of them correctly stayed on the part, which is the queue's `{"moved":false,"n0":4,"n1":3,…}`. That was the test's assumption failing, not the page.
+* **B3 still tests what its line claims, and it is not weaker.**
+  * The line requires `moved` (the URL's `part` changes), `n0 > 0` and `n1 < n0`.
+  * The to-do now has exactly one question still needed, so the line can only pass if that item has left Still needed (n0 = 1 → n1 = 0) and the wizard went on.
+  * A page that does not save leaves n1 = 1, and the line fails. A page that saves but does not move leaves `moved` false, and the line fails.
+  * The second B3 line (`:115`) used to check the case's page only when n1 = 0. It now always does, so it is stricter than before.
+  * B2 still checks this to-do's part and heading against the family link's "Open".
+  * If no one-question to-do existed, `t` would be undefined. The run would then crash into the failing line "the check ran to its end", so it would never pass silently (see N1).
+* **The route-access row is right** (`tests/sweep/route-access.ts:188`).
+  * Plane `portal` and key `null`: the route is mounted under `<PortalGate>` (`web/src/modules/portal/routes.tsx`, the `cases/:id/questions` entry). The gate is a portal session, not a staff key, and this matches the sibling `/portal/:firmKey/cases/:id` row.
+  * `why`: `api/src/portal-questionnaire.ts:50` is the `@Get(":id/questionnaire")` line. Its `@PortalClient` reads "own open cases whose portal is on; any other id is the one 404", and the row's words say the same.
+  * Its `sample` uses the sweep's `$CASE`, like the sibling row.
+* **Results at 8d2237fd3b:**
+  * `check_cp1_portal_q_browser.ts`: **PASS 18/18** (180 s).
+  * `check_all_screens_sweep_browser.ts`: 9/10, 160 routes × 5 roles, 795 visits, 0 errors, 0 blank. The two failures from the queue now pass:
+    * "every route the router lists has a row in tests/sweep/route-access.ts" passes: `[]`.
+    * "every Sample query … runs" passes, so the new row's query ran.
+  * The sweep's one FAIL is P1 below. It is not this PR's.
+
+### Findings
+**N1, Nit. Bug class: unclear failure message. Location: `tests/check_cp1_portal_q_browser.ts:62-64`.**
+* The to-do is chosen with a non-null assertion (`asked.find(…)!`). If the Sample family ever has no one-question to-do, the run reports "crashed: Cannot read properties of undefined (reading 'id')" rather than saying why.
+* The list filter matches the item's words (`/^Entries in /`), so the choice depends on that wording.
+* Fix: add `ok("Q browser setup: a To answer to-do whose item asks one question", !!t, items.map(i => i.questions))` before the `t.id` use. If the items carry a kind, filter on it rather than on the words.
+
+**P1, Pre-existing. Bug class: a sweep row that depends on run order. Location: `tests/sweep/route-access.ts:143` (`/front-office/bookings/:id`).**
+* Its `sample` needs a `fo_booking` row in sample-firm, which only other suites create. Nothing in the sweep's setup or the copy's seed makes one, and the row has no `fallback`.
+* So on a fresh copy running only these two suites, the line fails: "an address to open (its Sample row)".
+* This PR's diff does not touch that row or bookings. The queue batches passed this line, because there the copy already held a booking.
+* Fix (ALL-SCREENS-SWEEP's owner, not this PR): give the row a `fallback` (`/front-office/bookings/${NO_ID}`, as the other `:id` rows have), or create one Sample booking in the sweep's setup.
+
+Reviewer: Approve 8d2237fd3b413a8f64dc7c3ae35a6f9815f939d5
