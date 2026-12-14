@@ -30,3 +30,18 @@ The commit after 0beece15 adds only this section to this file.
 4. No conflict markers are left.
 
 The commit after 368fc125 adds only this section to this file.
+
+## Diff-only review of the third merge tail (15 Dec ~01:0x IST, after #7099 and #7100; fresh reviewer, read-only)
+
+**Reviewer: Approve 74bbde3d6390789089de28a787c2b0aed9583d3b**: 0 Important, 1 Nit, 0 Pre-existing.
+
+74bbde3d merges origin/main (6706d1e4) into the approved head 1d49ee9b at the Lead's ask (Lead 2); records only. There were 8 conflict hunks in `qa/BUGS.md`. Each is resolved as main's side, minus this branch's closures. Main closed QA-529, QA-865 and QA-1126, and they stay out of BUGS.md.
+
+1. Every line of main's BUGS.md is kept, except the 17 closures and this branch's approved QA-1110 note. Main's removals stay removed.
+2. Compared with main, the only rows removed are QA-808, 497, 211, 210, 314, 525, 861, 862, 876, 885, 917, 928–931, 1091 and 1123. BUGS-CLOSED.md differs from main by the same 18 rows as on 1d49ee9b, byte for byte.
+3. **The Major closures were re-checked against main's rows.** Since the merge base, main did not change, re-open or close any of QA-497, 314, 885, 928–931, 1091, 808, 1123 or 1124, so each closure still stands.
+4. Only the branch's 5 qa/ files differ from main. No conflict markers are left.
+
+**Nit (already on 1d49ee9b, not from this merge):** QA-1124 has two closed rows. Both were kept as the Lead asked on the first merge. This branch's row still says "PL-16c-1 still needs its M3 re-score (P-1012)", but main's row records that re-score. It is left unchanged here because this merge is records-only with no other change. The tech lead can drop this branch's row in a later records PR.
+
+The commit after 74bbde3d adds only this section to this file.
