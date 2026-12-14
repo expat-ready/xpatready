@@ -54,3 +54,24 @@ Nothing new: the change is test-only plus records, with no names, secrets or new
 Not applicable. This is a runtime row with no screen change. No journey score is given.
 
 Reviewer: Approve 8b2952d57b760a630d67e8d32ba42392f42d0104
+
+---
+
+# Round 3 (diff only: d43915442b..b8617465a8, types fix)
+
+Reviewed commit: `b8617465a8f867a7b7a2ad66ed0cb8d4ae1c41fb`. I read only `git diff d43915442b5a10e2160eef3aa74c6c4f62512269..b8617465a8f867a7b7a2ad66ed0cb8d4ae1c41fb`: one line in `prototype/studio/tests/check_ag1_leaver_handover.ts`.
+
+**0 Important, 0 Nit, 0 Pre-existing**
+
+## The change
+* `check_ag1_leaver_handover.ts:69` adds `code?: string;` to the test's local `Body` response type. This fixes the root cause of the two TS2339 errors CI reported ("Property 'code' does not exist on type 'Body'"): the round-2 assertions at `:349` (`late11.body.code === "SESSION_REVOKED"`) and `:361` (`r.body.code === code`) read a field that the type did not declare. Those are the only `.code` reads in the file.
+* No runtime change: the edit is a type annotation, which is erased at run time. The type matches what the server sends: `actor-lock.ts:18` and `identity/service.ts:192` give `code` as a string (`SESSION_REVOKED`, `ROLES_CHANGED`). Nothing else needs changing.
+
+## Commands (run at b8617465a8)
+* `NODE_OPTIONS=--max-old-space-size=12288 node ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/typecheck.mjs` (repo root): exit 0. `PASS no new type errors (15 known, 0 fixed)`. api: 15 errors, which are the known baseline. None is in `check_ag1_leaver_handover.ts`. web: 0.
+* `npx tsx --tsconfig api/tsconfig.json tests/check_ag1_leaver_handover.ts` (from `prototype/studio`, local Postgres): exit 0. `AG1-LEAVER hand-over: 99 PASS, 0 FAIL`. This is the same count as round 2.
+
+## Journey test (reviewer role)
+Not applicable. The change is a type-only line in a test, with no screen change. No journey score is given.
+
+Verdict: Approve b8617465a8f867a7b7a2ad66ed0cb8d4ae1c41fb
