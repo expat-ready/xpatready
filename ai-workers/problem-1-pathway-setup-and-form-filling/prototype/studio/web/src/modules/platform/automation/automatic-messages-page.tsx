@@ -15,9 +15,10 @@ import { Button, Dialog, Notice } from "@/components/ui/controls";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useToast } from "@/lib/api";
 import { cn } from "@/lib/utils";
+import { isRefusal, NoAccess } from "@/components/ui/no-access";
 import { PlatformFrame } from "../frame";
 import { staffApi, StaffApiError, useStaffToken } from "../session";
-import { ASK_NOT_YET, CHOICES, choiceOf, moduleLabel, RECIPES_PATH, TIMINGS_PATH, timingSentence, type Choice, type Recipe, type SwitchResult } from "./contract";
+import { ASK_NOT_YET, CHOICES, choiceOf, CONFIGURE_KEY, moduleLabel, RECIPES_PATH, TIMINGS_PATH, timingSentence, type Choice, type Recipe, type SwitchResult } from "./contract";
 
 const KEY = (t: string | null) => ["pf", "automatic-messages", t];
 const words = (e: unknown) => e instanceof StaffApiError && e.status < 500 ? e.message : "Not changed. Try again.";
@@ -122,6 +123,7 @@ function Body() {
     </header>
   );
   const wrap = (body: React.ReactNode) => <div className="mx-auto flex max-w-4xl flex-col gap-5">{header}{body}</div>;
+  if (isRefusal(q.error)) return wrap(<NoAccess need={CONFIGURE_KEY} data-auto-refused />);   // QA-1180: the shared not-allowed state
   if (q.isError) return wrap(<Notice tone="danger" title="Could not load the automatic messages" action={<Button variant="secondary" size="sm" onClick={() => void q.refetch()}>Try again</Button>}><span data-auto-error>{words(q.error)}</span></Notice>);
   if (!q.data) return wrap(<div role="status" aria-label="Loading the automatic messages" className="flex flex-col gap-3" data-loading>{[0, 1, 2].map((i) => <Skeleton key={i} className="h-28 rounded-xl" />)}</div>);
   if (!q.data.length) return wrap(<p className="rounded-xl border border-border bg-surface-raised px-5 py-6 text-sm text-text-muted" data-auto-empty>No automatic messages yet. They appear here when a part of the product offers one.</p>);
