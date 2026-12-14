@@ -515,7 +515,7 @@ queue_rules:
           - -files ~= ^ai-workers/problem-1-pathway-setup-and-form-filling/prototype/(studio/(api|web|engine|contracts|prisma|samples|deploy)/|studio/(package\.json|package-lock\.json|prisma\.config\.ts|Dockerfile|Dockerfile\.dockerignore|tools/skeleton-smoke\.sh)$|contracts/|p2/[^/]+\.ts$|p5/.*\.ts$|env/node/)
     merge_method: merge
   - name: verdicts
-    batch_size: 2   # P-715: was 6; a failed batch bounces at most one other PR
+    batch_size: 6   # Lead 2, 14 Dec 18:4x IST (desk 1 proposal, founder merges): 0 of the last 30 batches failed on a test (20 were reset by merges outside the queue, 9 merged, 1 still a draft); more PRs per batch run on the same jobs. Undo: 2. Before: 2 (P-715: was 6; a failed batch bounces at most one other PR)
     batch_max_failure_resolution_attempts: 2
     batch_max_wait_time: 2 min
     queue_conditions:
@@ -540,7 +540,7 @@ queue_rules:
       - check-success = ci
     merge_method: merge
   - name: product
-    batch_size: 2   # P-715: was 6; a failed batch bounces at most one other PR
+    batch_size: 4   # Lead 2, 14 Dec 18:4x IST (desk 1 proposal, founder merges): 0 of the last 30 batches failed on a test, so a failed batch bouncing three others is rare; more PRs per batch run on the same jobs. Undo: 2. Before: 2 (P-715: was 6; a failed batch bounces at most one other PR)
     batch_max_failure_resolution_attempts: 2
     # F6 (founder 6 Nov): 5 min (was 2 min), so batches fill.
     batch_max_wait_time: 5 min
