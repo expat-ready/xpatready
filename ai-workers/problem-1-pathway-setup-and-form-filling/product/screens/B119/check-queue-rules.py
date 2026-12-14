@@ -11,7 +11,7 @@ Order (P-861): urgent (the label "urgent" on app code: batch of one, product's c
 every file a record or under product/qa/ or the studio's tests/, gates green when one is not a record; P-664 and the
 pipeline control plan), product
 (at least one file outside the pipeline and records paths, none risky), product-alone (L-PIPE8 P2: a permission, money or
-migration path under prototype/, batch_size 1; PIPE-247d: or an R1 proof PR, its title naming an R1 item), pipeline (every file a pipeline path or a record, at least
+migration path under prototype/, batch_size 1), pipeline (every file a pipeline path or a record, at least
 one not a record; P-717 (a), P-847), records (every file a record). Records are told by their files: each fixed PR
 lists its files, tools/records-only.sh is-records (the one definition of a record) must agree with the case, and the
 queues must route by the same answer, so the regex in .mergify.yml and the definition cannot drift apart. B170a: a
@@ -174,9 +174,9 @@ CASES = [  # what, files, a record by records-only.sh's definition?, the queue i
     case("a draft migration: no queue", [f"{A}/prisma/migrations/20261208000000_cases__x/migration.sql"], False, None, draft=True),
     case("a migration with an XFA engine change and no xfa-engine check: no queue (B170a)", [f"{A}/prisma/migrations/20261208000000_cases__x/migration.sql", "packages/xfa-engine/src/x.ts"], False, None),
     case("a migration with an XFA engine change and xfa-engine green: product-alone", [f"{A}/prisma/migrations/20261208000000_cases__x/migration.sql", "packages/xfa-engine/src/x.ts"], False, "product-alone", checks=X),
-    # PIPE-247d (P-973 (d)): an R1 proof PR (its title names an R1 item) batches alone; a pipeline or records PR titled R1 keeps its queue.
-    case("an R1 proof PR, plain app code, \"(R1.1)\" in the title: product-alone", [f"{A}/api/src/features/platform-integrations.ts"], False, "product-alone", "runtime: SES-SENDER (R1.1) — x"),
-    case("an R1 proof PR, \"R1.52 —\" in the title: product-alone", [f"{A}/web/src/modules/platform/account-page.tsx", f"{R}/qa/reviews/x.pr-body.md"], False, "product-alone", "screens: R1.52 — PF-4bp part 4"),
+    # PIPE-247d's R1 title clause dropped (P-1011 (2), 14 Dec window): an R1 proof PR batches with product; titles never route.
+    case("an R1 proof PR, plain app code, \"(R1.1)\" in the title: product (P-1011 (2))", [f"{A}/api/src/features/platform-integrations.ts"], False, "product", "runtime: SES-SENDER (R1.1) — x"),
+    case("an R1 proof PR, \"R1.52 —\" in the title: product (P-1011 (2))", [f"{A}/web/src/modules/platform/account-page.tsx", f"{R}/qa/reviews/x.pr-body.md"], False, "product", "screens: R1.52 — PF-4bp part 4"),
     case("a title naming R1 with no item number is no proof: product", [f"{A}/api/src/demo.ts"], False, "product", "runtime: R1 polish"),
     case("R10.2 or XR1.3 is not R1: product", [f"{A}/api/src/demo.ts"], False, "product", "runtime: R10.2 and XR1.3 — x"),
     case("a pipeline PR titled R1.5: pipeline, never product-alone", [".github/workflows/ci.yml", f"{R}/tools/x.sh"], False, "pipeline", "tooling: R1.5 proof routing"),
@@ -252,19 +252,15 @@ def problems(cfg):
         if q.get("allow_checks_interruption"): out.append(f"queue {q.get('name')}: allow_checks_interruption is on (a queue never restarts a running batch)")
         if q.get("merge_method") != "merge": out.append(f"queue {q.get('name')}: merge_method is not merge")
     alone = next((q for q in cfg.get("queue_rules", []) if q.get("name") == "product-alone"), {})
-    # PIPE-247d: product-alone's risky pattern sits in an "or" beside the R1 proof title (the one files~=^ai-workers string).
+    # product-alone's risky pattern: the one files~=^ai-workers string (PIPE-247d's R1 title branch dropped, P-1011 (2)).
     deep = [re.sub(r"\s+", "", x) for x in walk(alone.get("queue_conditions", [])) if isinstance(x, str)]
     risky_a = [c[len("files~="):] for c in deep if c.startswith("files~=^ai-workers")]
     risky_p = [c[len("-files~="):] for q in cfg.get("queue_rules", []) if q.get("name") == "product" for c in flat(q) if c.startswith("-files~=^ai-workers")]
     if len(risky_a) != 1 or len(risky_p) != 1 or risky_a != risky_p:
         out.append("product's risky-path refusal is not product-alone's pattern (one list, two readers; L-PIPE8 P2, fresh review N1)")
-    title_a = [c[len("title~="):] for c in deep if c.startswith("title~=")]
-    title_p = [c[len("-title~="):] for q in cfg.get("queue_rules", []) if q.get("name") == "product" for c in flat(q) if c.startswith("-title~=")]
-    if len(title_a) != 1 or title_a != title_p:
-        out.append("product's R1 proof title refusal is not product-alone's title pattern (one list, two readers; PIPE-247d)")
+    if [c for c in deep if c.startswith("title~=") or c.startswith("-title~=")] or [c for q in cfg.get("queue_rules", []) if q.get("name") == "product" for c in flat(q) if c.startswith("-title~=")]:
+        out.append("an R1 title clause is back in product or product-alone (P-1011 (2) dropped PIPE-247d's title routing)")
     prod_files = [c for q in cfg.get("queue_rules", []) for c in flat(q) if q.get("name") == "product" and c.startswith("files~=^(?!(")]
-    if [c for c in deep if c.startswith("files~=^(?!(")] != prod_files:
-        out.append("product-alone's R1 branch lacks the product queue's own product-file pattern (PIPE-247d: a pipeline PR titled R1 keeps its queue)")
     if alone.get("batch_size") != 1: out.append(f"queue product-alone: batch_size is {alone.get('batch_size')}, not 1 (L-PIPE8 P2: a risky PR batches alone)")
     if cfg.get("priority_rules") != URGENT_PRIORITY:
         out.append("priority_rules are not urgent's alone, high, without interruption (pipeline control plan; a new one needs its own cases here)")
@@ -321,10 +317,7 @@ def mutations(cfg):
         ("verdicts listed after records (P-664)", m(lambda qs, c: c.update(queue_rules=[c["queue_rules"][i] for i in (0, 2, 3, 4, 5, 1)]))),
         ("product-alone listed before product (L-PIPE8 P2 review N1: it would outrank product batches)", m(lambda qs, c: c.update(queue_rules=[c["queue_rules"][i] for i in (0, 1, 3, 2, 4, 5)]))),
         ("product takes risky PRs (its L-PIPE8 -files condition gone)", drop("product", lambda x: x.startswith("-files~=^ai-workers"))),
-        ("product-alone takes any product PR (its risky-or-proof condition gone)", drop_or("product-alone", "title ~=")),
-        ("product still batches R1 proof PRs (its -title condition gone, PIPE-247d)", drop("product", lambda x: x.startswith("-title~="))),
-        ("product-alone's R1 branch takes pipeline PRs titled R1 (its product-file pattern gone)", m(lambda qs, c: [o["or"][1]["and"].pop() for o in qs["product-alone"]["queue_conditions"] if isinstance(o, dict) and "or" in o and "title ~=" in str(o)])),
-        ("product-alone's title pattern differs from product's refusal (R1 becomes R2)", m(lambda qs, c: qs["product-alone"].update(queue_conditions=yaml.safe_load(yaml.safe_dump(qs["product-alone"]["queue_conditions"]).replace("R1\\.", "R2\\."))))),
+        ("product-alone takes any product PR (its risky-path condition gone)", drop("product-alone", lambda x: x.startswith("files~=^ai-workers"))),
         ("product-alone's pattern gains a word product does not refuse (fresh review N1)", m(lambda qs, c: qs["product-alone"].update(queue_conditions=yaml.safe_load(yaml.safe_dump(qs["product-alone"]["queue_conditions"]).replace("|[Ll]edger|", "|[Ll]edger|[Rr]efund|"))))),
         ("product-alone batches two (L-PIPE8 P2)", m(lambda qs, c: qs["product-alone"].update(batch_size=2))),
         ("product-alone no longer needs xfa-engine for an engine change (B170a)", drop_or("product-alone", "xfa-engine")),
