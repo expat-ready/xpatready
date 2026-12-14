@@ -31,7 +31,7 @@ Row **RDS-OWNER-LOGIN-ROLE**. Its text is on `claude/answers-records-1214-next` 
 
 ## Done when (stop after 3 tries)
 * On an RDS-shaped database (`tools/rds-shape-check.sh`), every migration on main applies as the new role, and `xr_admin` is never used. **Met:** `PGBIN=/usr/lib/postgresql/18/bin bash tools/rds-shape-check.sh 15431` gives 53 PASS, `all passed`, exit 0. The one admin step is the person's `owner-role.sql`; the connection-log lines show no admin session after it.
-* The PF-12 wall checks (`tests/check_pf12_walls.ts`) pass. See Checks; it runs on the lane's own cluster (see Questions).
+* The PF-12 wall checks (`tests/check_pf12_walls.ts`) pass. **Met:** 111 passed, exit 0, on the lane's own cluster (see Questions 2); the RDS-shaped wall lines pass as the owner in `rds-shape-check.sh`.
 * A staging runbook (steps and exit codes, never a value) ends with §8 step 1 printing the new role's name. **Written:** RUNBOOK-secrets.md §3a step 7. **Not run yet:** it needs the founder's AWS session (this lane has no AWS access).
 
 Mutation: owner-role.sql step 5 (default privileges for xr_owner) removed -> `tools/rds-shape-check.sh` fails "the reader may still read and write every table" (129) and "every role's rights … the same as the fresh database's", exit 1; restored, exit 0
@@ -39,7 +39,10 @@ Mutation: owner-role.sql step 3 (the admin's memberships copied to xr_owner) ski
 
 ## Checks and results
 * `PGBIN=/usr/lib/postgresql/18/bin bash tools/rds-shape-check.sh 15431`: 53 PASS, all passed, exit 0 (on main before this change: all passed, exit 0)
-* SUITES_PLACEHOLDER
+* `run-suites.sh --changed origin/main..HEAD` (at 530b07ca61): 26 chosen, exit 1. 22 passed, `check_screen01_api.ts` is quarantined, and 2 failed from clashes, not code. `check_pf8b_f7_data_walls.ts` ("cluster started" failed): its default port 15461 was in the breaker agent's port range, which was running at the same time. `check_pf4_identity.ts` (database `xr_studio_pf4` missing mid-run): another run at the same time. Each was re-run alone on its own usage line: f7 on port 15491, 17/17, exit 0; pf4 on an isolated copy (`isolated.sh … start PLATFORM_IDENTITY=local PLATFORM_SAMPLE_SEED=on`, then `tsx --tsconfig api/tsconfig.json tests/check_pf4_identity.ts 18541`), 121/121, exit 0. Neither suite reads the changed files: run-suites chose them by name match.
+* `tsx --tsconfig api/tsconfig.json tests/check_pf12_walls.ts` (the PF-12 wall checks, on the lane's cluster): 111 passed, 0 failed, exit 0
+* `node product/tools/graph.mjs --check`: exit 0
+* `node tools/count-any.mjs --against origin/main`: 413 at base, 413 now, exit 0
 
 ## Review round 1 (reviewer agent on 62a61c5b92e658fbef076f976f8ad2240501f2c7: Changes, 1 Important, 3 Nits; `product/screens/RDS-OWNER-LOGIN-ROLE/review.md`)
 * I1 (a second run fails where the admin has no BYPASSRLS, as staging's has none: PostgreSQL 16+ refuses even a restated NOBYPASSRLS): fixed in the next commit. ALTER ROLE now names only the attributes that must change. A BYPASSRLS change the admin cannot make stops with a `stopped:` line. The first handover cluster now runs with an admin without BYPASSRLS, and `mode=handover` twice passes there ("run again changes nothing and passes (admin BYPASSRLS: f)").
