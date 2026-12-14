@@ -70,3 +70,19 @@ Tail after the read head 785a47344cee4f90b137b13c5bc36ec3e0b1e58c:
    * `tests/check_csw3_firm_scope.ts` census: 78 files, 65 PROVEN, SETS_FIRM 13 (main's 77/64 plus this row's job-offer).
    Suites on the merge: AG17-OFFER 35/0, PF-21d 86/0, CS-W4 65/0, FO-9b 89/0, PF-11x 18/0, B164 68/0, HUMAN-REVIEW-1 22/0, DEMO-SCRIPT 7/0, PF-12 111/0, PF-26 64/0, 23/0 and 19/0, CS-98a 33/0, CS-98b 47/47 and CS-W3 166/166 (each on a fresh isolated copy).
 3. The commit that adds this note changes only this review file.
+
+## Diff-only review and Approve: sixth main merge (AG18-CASE, #6661), as the tech lead asked (Lead 2, 14 Dec)
+
+Tail after the read head 0f6f1e9dc3211a02e60f9ca1a580a96422d7e48c:
+1. f939451b7409e5defbf75c96d0467fd313d76e31 merges origin/main (f383b08e, with AG18-CASE). The one conflict was the CS-W3 census in `tests/check_csw3_firm_scope.ts`. Main's entries were kept (AG18-CASE's `case-import-target`) and this row's `case-delivery/corporate/job-offer` was added on top: 79 files, 66 PROVEN, SETS_FIRM 13. The migration stays `20261214095000_shared__ag17_offer`, after main's newest `20261214055200_cases__ag18_case`; migration-slots PASS.
+2. The commit that adds this note changes only this review file.
+
+Suites on the merge: AG17-OFFER 35/0, PF-21d 86/0, CS-W4 65/0, FO-9b 89/0, PF-11x 18/0, B164 68/0, HUMAN-REVIEW-1 22/0, DEMO-SCRIPT 7/0, PF-12 111/0, PF-26 64/0, 23/0 and 19/0, CS-98a 33/0, CS-W3 166/166 (fresh isolated copy).
+
+Fresh reviewer, a context that did not make the merge, diff-only on 0f6f1e9d..f939451b:
+* **The remerge-diff:** it shows only the census lines. The PROVEN, SETS_FIRM and ALLOW maps hold 66, 13 and 0 keys. The 79 keys are unique. `case-delivery/corporate/job-offer` and `case-import-target` each appear once, on PROVEN. The live census (`csw3-spike.sh census`) lists 79 files.
+* **The PR's own files:** `git diff merge-base..0f6f1e9d` and `git diff f383b08e..f939451b` match exactly (33 files, +1217/-36). The only differences are the three census lines.
+* **The migration:** the merge leaves its folder unchanged, and `migration-slots check f939451b^2..f939451b` passes.
+* **Findings:** none.
+
+    Reviewer: Approve f939451b7409e5defbf75c96d0467fd313d76e31
