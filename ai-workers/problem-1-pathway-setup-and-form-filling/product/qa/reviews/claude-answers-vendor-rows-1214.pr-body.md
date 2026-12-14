@@ -11,7 +11,7 @@ records: vendor-audit rows: STRIPE-EMAILS-RETRIES, AWS-WAF, CONNECT-DISPUTES-REF
 - **AWS accounts:** separate accounts are already GTM-1 (TRK-8D-73), so they're tracked there, with no new row.
 - **STANDARDS §1:** it says pino and a Redis-backed worker. package.json has pg-boss and no pino or Redis.
 
-**Not yet:** desk 5's audit file isn't in the repository yet, so the section heading cites the ask. The path goes in when desk 5 gives it.
+**Source:** desk 5's vendor audit, in the private home: expat-ready/private, notes/audits/vendor-audit-2026-12-14.md (commit de7f4cb).
 
 **Lead 8 approves the batch.** Docs check exit 0.
 
