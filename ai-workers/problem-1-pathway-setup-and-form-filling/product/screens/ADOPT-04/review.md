@@ -124,3 +124,26 @@ Journey score: no screen change in this push; round 3's 9.5/10 stands.
 **Verdict: Approve** (no open Important).
 
 Reviewer: Approve b21472b4547fde19d146b7555fe45b7fd6793770
+
+## Round 5 (delta 880e16a0 → head 1429f4c6: a push after Approve, diff only: `git diff b21472b4..1429f4c6`)
+
+**0 Important, 0 Nit, 0 Pre-existing** (new in this round).
+
+Scope: the only code change left is `studio/tests/check_adopt04_split_browser.ts` (2 waits). The `product/tools/select-suites.mjs` lazy-page mapping in 880e16a0 was reverted in 1429f4c6. It is now a proposal in `challenge.md`, and I do not judge it here. `check-select-suites.sh` is known to fail on this branch until that proposal lands. Per the coordinator, it is not counted for this verdict. Records-only files (`review.md`, `challenge.md`, `qa/reviews/*.pr-comments.md`) were not reviewed.
+
+1. **"move" (`check_adopt04_split_browser.ts:86-88`): still tests what it claims.** `p.waitForRequest(/leads-page-.*\.js$/)` is armed after `goto('/home')` and before the click, so it catches only the click's chunk request. The route handler (`:83`) holds that response on `gate` until `release()` (`:91`), which comes after the `during` snapshot. So the snapshot is always taken while the chunk is held, and the old fixed 600 ms no longer decides that. Both runs recorded `skeleton: 1` in `during`, so the loading frame had rendered by the time of the snapshot. The skeleton count is logged but not asserted, as before; that is unchanged and not new.
+2. **"fail" (`:112`): cannot miss a third load.** The error text can only show in the second document. In the first document, `lazyPage` (`web/src/modules.tsx:101-106`) calls `reload()` and keeps the skeleton. In the second, the session key is less than 60 s old, so it rethrows without reloading. No code path reloads after the error page shows, so a loop could only show up as the error never appearing. The wait would then time out at 20 s (`.catch` falls through), and the `loads === 2` and error-text asserts fail. The change can produce a false fail, never a false pass. The words matched (`went wrong|could not|try again`) are not in the Sample banner or the skeleton, so the wait cannot end early on the first document.
+
+| Check | Result |
+|---|---|
+| `bash product/tools/flaky-guard.sh origin/main...HEAD` | exit 0, "no wait, retry or skip added to a test" |
+| `isolated.sh r5 4472 start --ttl 60 AI_LIVE=off PLATFORM_IDENTITY=local` | started on :4472 (xr_studio_r5); stopped and removed afterwards |
+| `npx tsx tests/check_adopt04_split_browser.ts 4472 xr_studio_r5`, run 1 | 59/59 PASS (move: during `{"header":1,"links":20,"skeleton":1}`; fail: 2 loads, "This page could not be shown") |
+| same, run 2 | 59/59 PASS, same values |
+| `check-select-suites.sh` | not counted (known fail on this branch, proposed fix in `challenge.md`) |
+
+Journey score: no screen change in this push; round 3's 9.5/10 stands.
+
+**Verdict: Approve** (no open Important).
+
+Reviewer: Approve 1429f4c667532bbec841903d22864322db40c2c0
