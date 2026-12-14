@@ -45,6 +45,7 @@ Suites: `--changed` chose 907 suites (render.ts is shared by most), so per `/nex
 * **Round 1 (b59fcf4b7d): Approve**, 0 Important, 1 Nit (`qa/reviews/claude-serene-clarke-pi642s.review.md`).
   * N1 (from 29 February, adding a year lands on 1 March and can step over one age; sampling stopped at 100): fixed in the next commit. The start is 28 February from a 29 February, and ages are met up to 130. Two pure lines, each failing on b59fcf4b7d (10/12) and passing here (12/12). All checks in the table re-run after the fix on the restarted copy: unchanged.
   * The reviewer's question (an "Age in whole years" worked out from a case date in the past, `api/src/worked-out.ts:21`) is added to Question 1.
+* **Round 2 (a9fdb00dd1, diff since b59fcf4b7d): Approve**, 0 Important, 0 Nit. N1 fixed at its cause; the two new lines fail on b59fcf4b7d and pass here; pure 12/12, server 4/4. Staged as `qa/reviews/claude-serene-clarke-pi642s.approve` (the reviewer's line, P-1018: nothing posted).
 
 ## Explainer
 What changed: which deciding questions a case asks while the application date is unanswered.

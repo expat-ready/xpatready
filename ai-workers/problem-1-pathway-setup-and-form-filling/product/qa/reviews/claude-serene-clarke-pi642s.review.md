@@ -94,3 +94,25 @@ sampling dates, and word the horizon in the comment.
 **Verdict: Approve.** There is no open Important.
 
 Reviewer: Approve b59fcf4b7d099cd8928836267fbbfb80035a23ac
+
+## Round 2 (diff only: `b59fcf4b7d..a9fdb00dd1`, P-277)
+
+**0 Important, 0 Nit, 0 Pre-existing.** No new findings. Nothing outside the diff was raised.
+
+**N1 is fixed, at the root cause.** At `engine/eligibility/condition.ts:33-36` the start date is now `from`'s UTC date,
+and 29 Feb moves to 28 Feb. Ages are sampled up to k = 130.
+* Every sample now falls on the same month and day each year, so for any birth date (1 Mar or 29 Feb included)
+  `ageInYears` goes up by exactly one per sample.
+* Moving to 28 Feb can only add an earlier, lower age (it errs towards asking), so it never settles more than before.
+
+The comment no longer says "every age"; it now states the range from today's age to 130 and gives the 28 Feb reason.
+
+**Proof:**
+* Pure check: 12/12. The two new N1 lines are a leap-day `eq 17` and a newborn's `gte 101`. Each fails on `b59fcf4b7d`:
+  my round-1 scratch run gave `true` for both there, and now gives `false`.
+* Server check on :4451 (the copy restarted on the fix): 4/4.
+* The PR body adds my round-1 question to its Question 1. The screen01 evidence file nets to zero in this range.
+
+**Verdict: Approve.**
+
+Reviewer: Approve a9fdb00dd1927a9dba4e3c1d9a57d833950d54dc
