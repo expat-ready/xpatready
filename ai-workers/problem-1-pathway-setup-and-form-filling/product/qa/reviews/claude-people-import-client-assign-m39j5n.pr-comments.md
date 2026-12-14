@@ -14,3 +14,5 @@ Question for the tech lead: CI `fast`/`ci` failed on `1c3f7c206e` (PF-0c: Import
 Reviewer: Approve ae65e1184e02b8f1d4c41113275ee6f86365e161
 
 Round 3 (diff only since 1c3f7c206e, the PF-0c contract): reviewer Approve, 0 Important, 3 Nits (owner_not_case_staff not covered by the contract; make never given a real file owner; the "another firm may hold it" case checks only oldNumberTaken). Left as follow-ups so the head does not move again. The commit after ae65e118 changes only `screens/AG18-PEOPLE/review.md` and this file.
+
+Question for the tech lead: pr-suites `parts (12)` failed on `4782161bd3`: `check_ag18_closeda_program_map.ts` registers `FrontOfficeImportTargets` without the `Workspace` provider this PR's people import now needs (exit 1 at start). The next head adds the provider to that test only (43 passed locally; exit 1 without it). Please post "Lead allows round 4: <head>" and carry "Lead read the diff" to it (migration unchanged).
