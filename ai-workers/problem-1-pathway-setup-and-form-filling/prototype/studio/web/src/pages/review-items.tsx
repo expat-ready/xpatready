@@ -454,7 +454,7 @@ export function FormFieldsPage() {
 /** C6.14 (B136): who provides a shared document, before → after, in the type's order (api/src/document-providers.ts providersView). */
 type ProvidersChange = { document: string; uses: number; reason: string; before: string[]; after: string[] };
 function ProvidersCompare({ v }: { v: ProvidersChange }) {
-  const list = (xs: string[]) => (xs.length ? xs.join(", then ") : "Not set: the person the item is for provides it");
+  const list = (xs: string[]) => (xs.length ? xs.join(", then ") : "Not set: the principal applicant provides it");
   return (
     <div className="space-y-2 rounded-lg border border-border bg-surface-raised p-4 text-sm" data-change-providers>
       <p className="font-medium">Who provides {v.document} when it is asked once for the application or the couple</p>

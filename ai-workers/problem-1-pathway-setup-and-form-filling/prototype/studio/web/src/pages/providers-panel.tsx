@@ -48,7 +48,7 @@ export function ProvidersSection({ typeKey, typeName, who, canAuthor }: { typeKe
       <h3 id="dd-providers" className="font-semibold">Who provides it when shared · from the library document type</h3>
       {q.isLoading ? <p className="text-text-muted">Loading…</p> : q.isError || !v ? <p className="text-danger">Could not be read: {q.error instanceof Error ? q.error.message : "try again"}.</p> : <>
         {v.roles.length ? <ol className="ml-5 list-decimal" data-providers-list>{v.roles.map((r) => <li key={r.key} data-provider-role={r.key}>{r.label}</li>)}</ol>
-          : <p className="text-text-muted" data-providers-list>Not set: the person the item is for provides it.</p>}
+          : <p className="text-text-muted" data-providers-list>Not set: the principal applicant provides it.</p>}
         <p className="text-xs" data-providers-applies={SHARED.has(who) ? "yes" : "no"}>{SHARED.has(who) ? "This line is asked once, so a case names these providers on it." : "This line is asked of each person, so these roles do not apply to it (they apply where a line asks it once)."}</p>
         {v.open ? <p className="text-xs" data-providers-open>A change to {v.open.change.after.length ? v.open.change.after.join(", then ") : "no roles"} by {v.open.by} {OPEN_WORDS[v.open.status]}{v.open.note ? `: ${v.open.note.replace(/[.\s]+$/, "")}` : ""}.{v.open.status === "RETURNED" ? " Withdraw it on its page, then propose again." : ""} <Link className="text-text-link underline" to={`/review/change/${v.open.id}`} data-providers-open-link>Open the change</Link></p> : null}
         <p className="text-xs text-text-muted">{v.help} For every combination that names {typeName} (used by {v.uses}). Sample until the immigration expert confirms.</p>
@@ -60,7 +60,7 @@ export function ProvidersSection({ typeKey, typeName, who, canAuthor }: { typeKe
                 <Button size="sm" variant="ghost" disabled={i === 0} aria-label={`Move ${label(k)} up`} onClick={() => move(i, -1)}>Up</Button>
                 <Button size="sm" variant="ghost" disabled={i === edit.length - 1} aria-label={`Move ${label(k)} down`} onClick={() => move(i, 1)}>Down</Button>
                 <Button size="sm" variant="ghost" aria-label={`Remove ${label(k)}`} onClick={() => setEdit((e) => e!.filter((x) => x !== k))}>Remove</Button></li>))}</ol>
-              : <p className="text-xs text-text-muted">No roles: the person the item is for provides it.</p>}
+              : <p className="text-xs text-text-muted">No roles: the principal applicant provides it.</p>}
             {v.choices.some((c) => !edit.includes(c.key)) ? <div className="flex flex-wrap items-end gap-2">
               <label className="text-xs">Add a role
                 <Select aria-label="Add a role" value={add} onChange={(e) => setAdd(e.target.value)} className="mt-1 block"><option value="">Choose a role…</option>{v.choices.filter((c) => !edit.includes(c.key)).map((c) => <option key={c.key} value={c.key}>{c.label}</option>)}</Select>
