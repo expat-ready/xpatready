@@ -4,6 +4,7 @@ import type { Template } from "./checks.ts";
 import { CERT_ARN_PATTERN, CHALLENGE_MINUTES, NO_DOMAIN, SES_SENDER_PATTERN, SES_SEND_ACTIONS, SIGN_IN_ACTIONS, STAFF_REFRESH_MINUTES, importedSecretName, templateStage } from "./service.ts";
 import { DISTRIBUTION_ID, EDGE, HSTS_SECONDS, LB_IDLE_SECONDS, ORIGIN_HEADER, ORIGIN_KEEPALIVE_SECONDS, ORIGIN_READ_SECONDS, PREFIX_LIST_PATTERN, VIEWER_TLS_HEADER, VIEWER_TLS_OK } from "./edge.ts";
 import { edgeLogBuckets, lockedBuckets, scanRolesOf } from "./checks.ts";
+import { webAclArnPattern, webAclName } from "./waf.ts";
 import { MALWARE_SCAN_SERVICE, MANAGED_RULE, VALIDATION_OBJECT } from "./malware-scan.ts";
 import { ARCHIVE_WRITE_ONLY_ROLE, archiveIds } from "./audit-archive.ts";
 export { SIGN_IN_ACTIONS };
@@ -697,7 +698,9 @@ export function edgeFindings(t: Template, prefixList: string): string[] {
   if (c.DefaultRootObject !== undefined) out.push(`a default root object ${json(c.DefaultRootObject)}`);
   for (const k of ["ContinuousDeploymentPolicyId", "Staging", "TrustedKeyGroups"]) if (c[k] !== undefined && c[k] !== false) out.push(`${k} is set: not part of this row`);
   if (c.Restrictions !== undefined) out.push(`restrictions ${json(c.Restrictions).slice(0, 100)}: no geo restriction (expats apply from abroad)`); // break R2-m2: absent, not read through
-  if (c.WebACLId !== undefined) out.push("WebACLId is set: a paid feature this row does not add");
+  // AWS-WAF: the stage's own web ACL, by ARN (lib/waf.ts; wafFindings in checks.ts reads the ACL itself)
+  const st = templateStage(t);
+  if (!(typeof c.WebACLId === "string" && st !== undefined && webAclArnPattern(st).test(c.WebACLId))) out.push(`WebACLId ${json(c.WebACLId)} is not this stage's web ACL ARN (${st ? webAclName(st) : "no stage"}): AWS WAF must sit in front of the distribution`);
   const origins = arr(c.Origins);
   if (origins.length !== 1) out.push(`${origins.length} origins, not 1`);
   const o = origins[0], oc = (g(o, "CustomOriginConfig") ?? {}) as Record<string, unknown>;

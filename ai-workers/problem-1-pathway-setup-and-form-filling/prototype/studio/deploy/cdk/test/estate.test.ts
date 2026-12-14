@@ -37,9 +37,14 @@ test("PF-8a region fail: a us-east-1 stack added to the app, or nested in a home
   const edge = new Stack(app, "xr-edge", { env: { region: "us-east-1" } }); // e.g. a CloudFront certificate stack
   new s3.Bucket(edge, "Stray", { removalPolicy: RemovalPolicy.DESTROY });
   const f = regionFindings(allStacks(app), REGION_ALLOW);
+  // AWS-WAF (review R2-1): us-east-1 is allowed only for a stage's own xr-<stage>-waf stack, so this one is refused as a stack
   assert.ok(f.some((l) => l.startsWith("xr-edge: stack region us-east-1")), f.join("; "));
+  const { app: app3 } = buildApp(); // any other region: the stack itself
+  new s3.Bucket(new Stack(app3, "xr-elsewhere", { env: { region: "eu-west-1" } }), "Stray", { removalPolicy: RemovalPolicy.DESTROY });
+  const f3 = regionFindings(allStacks(app3), REGION_ALLOW);
+  assert.ok(f3.some((l) => l.startsWith("xr-elsewhere: stack region eu-west-1")), f3.join("; "));
   const { app: app2, stacks } = buildApp();
-  const nested = new NestedStack(stacks.production, "Extra");
+  const nested = new NestedStack(stacks.production!, "Extra");
   new CfnParameter(nested, "Where", { default: "us-west-2" }); // a region hidden in a parameter default (review m1)
   const f2 = regionFindings(allStacks(app2));
   assert.ok(f2.some((l) => l.includes("xr-production/Extra") && l.includes("us-west-2")), f2.join("; "));
