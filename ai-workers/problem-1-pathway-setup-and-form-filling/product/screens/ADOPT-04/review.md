@@ -172,3 +172,29 @@ Journey score: no screen change in this push; round 3's 9.5/10 stands.
 **Verdict: Approve** (no open Important).
 
 Reviewer: Approve 019652b814ddfcb382f43730738ecdd6f218b163
+
+## Round 7 (delta 7067dc67: a push after Approve, diff only: `git diff 019652b8..7067dc67 -- prototype`)
+
+**0 Important, 0 Nit, 0 Pre-existing** (new in this round).
+
+Scope: two code files. Records-only changes were not reviewed.
+
+1. **`move()` same-page test is correct (`web/src/components/workspace.tsx:188-193`).** The tab's path and the new path are both absolute here: React Router's `useNavigate` resolves a relative `to` before it calls the tab navigator (`:322-323`), and `createPath` keeps `pathname+search+hash`. So `split(/[?#]/)[0]` compares pathnames. Every lazy page is chosen by pathname only: `lazyPage` is used only for route elements (`App.tsx:28-56`, the module `routes.tsx` files), and no page picks a lazy component by query or hash. So a query or hash move on the same pathname renders a component that is already loaded and cannot suspend, and does not need the transition. The mismatches that can happen (case, as in `/Tasks` vs `/tasks`, or a trailing slash) count as "another page", so they fall back to the transition, which is the safe side. If a transition is still pending, `now.current` holds the old path, so a follow-up move also takes the transition. Round-1 finding I2 (the frame stays while the next page's chunk loads) still holds for a move to another pathname: in `check_adopt04_split_browser`, the "move: during" row (header, links, skeleton) passes.
+2. **The pf6f race still tests the race (`tests/check_pf6f_callback_browser.ts:107-109`).** `waitForRequest` resolves once the L1 post has been sent. The route holds that post for 4 s, so the L2 hash change always posts while L1 is still waiting, and L1 answers after L2. This is stronger than the old 300 ms, which could fire before the lazy page had posted. Mutation: I removed `if (code !== latest) return;` (`web/src/modules/platform/callback-page.tsx:61`). The check went to **10/11, `FAIL PF-6f (breaker M1)`**. I restored it with `git checkout`.
+
+| Check | Result |
+|---|---|
+| `isolated.sh r7 4478 start --ttl 60 AI_LIVE=off PLATFORM_IDENTITY=local PLATFORM_SYSTEM_IDENTITY=local` | started on :4478; stopped and removed afterwards |
+| `check_pf117_staff_browser.ts 4478 xr_studio_r7` | 61/61 PASS |
+| `check_adopt04_split_browser.ts 4478 xr_studio_r7` | 59/59 PASS |
+| `check_pf6f_callback_browser.ts 4478 xr_studio_r7` | 11/11 PASS |
+| `check_adopt03_error_boundary_browser.ts 4478 xr_studio_r7` | 88/88 PASS |
+| pf6f mutation (M1 guard removed), fresh copy r7m :4479 | 10/11, the M1 row FAILs, as expected; restored, copy removed |
+| `check_pf31_multitab_browser.ts`, fresh copy r7f :4480 | 76/76 PASS |
+| `bash product/tools/flaky-guard.sh origin/main...HEAD` | exit 0, "no wait, retry or skip added to a test" |
+
+Journey score: no screen change in this push; round 3's 9.5/10 stands.
+
+**Verdict: Approve** (no open Important).
+
+Reviewer: Approve 7067dc670c504bb5a18cc86868dfb4e0f08a7cd5

@@ -7,3 +7,11 @@ Lead read the diff: <the PR's full head SHA>  (reviewer-gate: the PR touches the
 
 2. Then: ready, label `review: approved`.
 3. PR body: add the lane's counts from the comments "Counts on c5f66741" (issuecomment-7677232753) and "Counts on 92122704" (issuecomment-7677550534). Add "R2-1: accepted by the tech lead, follow-up ADOPT-04b (#6907)". Add "Question for the tech lead: split `SignInCard` out of `platform/frame.tsx` so /sign-in/callback is public again (follow-up)".
+
+## Staged 14 Dec (rounds 6 and 7, as the tech lead asked on #6866, issuecomment-7687033674)
+
+Round 6 approved 019652b8 (the hold-banner check wait). Round 7 approved 7067dc67: `move()` in `components/workspace.tsx` uses the transition only for a move to another page (a same-page query or hash change is immediate, CI parts (8) pf117), and the PF-6f race waits for the first post (CI parts (1)). Both are in product/screens/ADOPT-04/review.md. Every later commit is records only: `git diff 7067dc670c504bb5a18cc86868dfb4e0f08a7cd5..<PR head> --stat` shows only review.md and this file.
+
+Reviewer: Approve 7067dc670c504bb5a18cc86868dfb4e0f08a7cd5
+
+The Lead-read line needs a re-read: 7067dc67 changes app code (`components/workspace.tsx`, 5 lines in `move()`) since the tech lead's read of 019652b8.
