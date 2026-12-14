@@ -48,7 +48,7 @@ Mutation (each fix put back as on main, tests kept, then restored):
 * `markOf` openDays → `n`; `draftProblems` old words; `whyOf` → `""`; `placedOf` → `""`: `check_minor_batch_r3.ts` **5/16, exit 1**. Every FIX line of QA-894, QA-891, QA-367 and QA-620 fails; only the fail-side lines pass.
 * `people/edit.ts` flag removed: `check_fo9a_phone_edit.ts` **39/40**, exit 1 (FAIL "QA-540 FIX: …flagged a possible match").
 * `platform-settings/service.ts` old words: `check_pf115_registry.ts` **25/26**, exit 1 (FAIL "a refused value is named in the schema's own words").
-* `whyOf` → `""` on a copy: `check_c75_review_runs_api.ts` QA-367 line FAIL; `C6.12-breadth` old guard `!fsTable`: C6.12-22 FAIL (results in the round's comment file).
+* `whyOf` → `""`, on a fresh copy: `check_c75_review_runs_api.ts` **44/45**, exit 1 (FAIL "QA-367 C7.6: an AI finding's line … carries its reason"). `C6.12-breadth` with the old guard `!fsTable`, on a fresh copy after its setup: exit 1, with C6.12-22 a FAIL instead of HELD.
 
 Duplicate check: searched `BACKLOG*.md` and `history/BACKLOG-done-*.md` (MINOR-BATCH-R3 and each id: none), the open PRs' titles, bodies and files (71 open on 14 Dec; found #6898 closing QA-302 and QA-76, left to it), `qa/BUGS.md` and main's code; none other. Kept clear of open PRs' files: none of this PR's files is in an open PR (checked 14 Dec against every open PR's file list); `qa/BUGS.md` is edited by several qa PRs, and only these 8 rows change.
 
