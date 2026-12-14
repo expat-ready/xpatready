@@ -9,16 +9,25 @@ Title: qa: QA860-LAZY-WAIT keep the injected field out of <main> (find "/" check
   * `qa/check_qa876_find_late_frame_focus.ts` (its field)
 
   Both find their elements by id and send key events to them directly, so where the elements sit does not matter to what they check.
-* **Not changed, for a follow-up row (asked: "otherwise list them"):** `check_pf18s_help_browser.ts:220`, `check_pl13_pay_sign_mobile_browser.ts:173`, `check_fo7s1_invoices_browser.ts:150` and `:254`, `check_fo7s2_card_browser.ts:310`, `check_fo7s2_pay_browser.ts:281`, `check_fo7s3a_p2_trust_browser.ts:295`, `check_fo7s3a_p3_trust_requests_browser.ts:299` and `check_fo7s3a_payments_trust_browser.ts:311`. Their planted element is the fail side of a scan that looks only inside `main`: axe with `"main"`, the `[data-figure]` scan, the PL-13 target measure. Moved to `<body>`, the scan would no longer see the planted fault, and each fail check would pass for the wrong reason. They plant on a page that has already been scanned and settled, not right after a navigation, and they pass today. If they need protecting, the safe change is a settle wait before the plant, kept inside `main`: Question for the tech lead, a follow-up row (proposed name QA860-LAZY-WAIT-2).
+* **Not changed, listed for a follow-up row (proposed QA860-LAZY-WAIT-2), as allowed by the ask's "otherwise list them":** in all eight, a plant dropped by a remount makes its fail check fail loudly; none can pass falsely. So the risk is a flake, not a hidden fault. Kept out of this main fix so it stays small and runs fast.
+  * Plants that must stay inside `main`, because their scan is scoped to `main` (axe via `serious()` / `axe(q, "main")`): `check_pf18s_help_browser.ts:220`, `check_fo7s1_invoices_browser.ts:254`, `check_fo7s2_card_browser.ts:310`, `check_fo7s2_pay_browser.ts:281`, `check_fo7s3a_p2_trust_browser.ts:295`, `check_fo7s3a_p3_trust_requests_browser.ts:299`, `check_fo7s3a_payments_trust_browser.ts:311`. For these, the safe change is a settle wait before the plant.
+  * Plants whose scan reads the whole page, so the plant could move to `<body>`: `check_fo7s1_invoices_browser.ts:150` (the `[data-figure]` scan, `:127`) and `check_pl13_pay_sign_mobile_browser.ts:173` (the target measure reads `document`). For PL-13, the plant goes on `<body>` in normal flow, not in a fixed box: a fixed box would hide the planted 600 px width from the sideways-scroll check.
+  * Two of them plant right after a navigation (`goto` plus one `waitFor`), the same shape that failed in qa860, so they go first: `check_pl13_pay_sign_mobile_browser.ts:171-173` and `check_fo7s3a_payments_trust_browser.ts:309-311`.
 
 ## Done when
 * `check_qa860_find_slash_tabs.ts` passes 5 times in a row on a fresh isolated copy from current main 91b5e761 (`zsh studio/tools/isolated.sh runtime_lazywait 4491 start --ttl 60 PLATFORM_IDENTITY=local`, then `tsx studio/tests/check_qa860_find_slash_tabs.ts 4491 xr_studio_runtime_lazywait` ×5): **5 of 5, exit 0 each, 6/6 PASS each.**
 * Putting the old injection back with a forced remount fails T4 (see Mutation).
-* The two qa876 checks pass 3 times each on a fresh copy: `check_qa876_narrow_slash.ts` 3 of 3 exit 0 (3/3 PASS each), `qa/check_qa876_find_late_frame_focus.ts` 3 of 3 exit 0 (2/2 PASS each).
+* The two qa876 checks pass 3 times each on a fresh copy: `check_qa876_narrow_slash.ts` 3 of 3 exit 0 (3/3 PASS each; again 3 of 3 after the Nit fix), `qa/check_qa876_find_late_frame_focus.ts` 3 of 3 exit 0 (2/2 PASS each).
 
 Stop after 3 tries. Tries used: 1.
 
 Mutation: in throw-away copies of the check, `<main>` is replaced by a fresh copy right after the injection, just before T4's focus, as a lazy route remount does. With the old injection (`document.querySelector("main")?.prepend(i)`): exit 1, `TimeoutError` (the CI failure). With the new injection: T4 PASS (`{"value":"/","inBox":false}`), exit 0. The copies were deleted after the run.
+
+## Review
+* Diff-only reviewer, round 1 on 2bec89375a: Changes, 1 Important, 1 Nit.
+  * Important: the body's reasons for the untouched plants were partly wrong. Fixed: the list above, with the scope and after-a-navigation facts as the reviewer found them in the code.
+  * Nit: `m?.prepend` on a div that was just created. Fixed: `m.append(a, i)`.
+  * The reviewer confirmed: T4 cannot pass vacuously (`slashOpens` asks only whether the key came from a text field), and the qa876 checks make no pointer clicks and compare focus by identity.
 
 ## Checks
 * `run-suites.sh --changed origin/main..HEAD` on b0b083f8ee: exit 0. `graph.mjs --check`: exit 0. `count-any`: 413 (same as base). ESLint on the 3 changed files: exit 0.
