@@ -53,8 +53,12 @@ on:
 concurrency:
   # SPD-2 item 5 (Lead 4, 22 Nov 15:10 IST; P-802): a newer push to the same PR supersedes its older run here; a merge-queue
   # batch (head mergify/...) and a run by hand are never cancelled. P-371's "never cancel" is about cancelling runs by hand.
-  # A push has its own group per commit (PIPE-MAIN-SMOKE): one shared group would let GitHub drop a waiting main run.
-  group: pr-suites-${{ github.event.pull_request.number || inputs.head && format('dispatch-{0}', inputs.head) || format('push-{0}', github.sha) }}
+  # MAIN-SMOKE-COALESCE (Lead 2, 14 Dec 15:1x IST; was: a group per commit, PIPE-MAIN-SMOKE): push runs share one group per
+  # branch, never cancelled in progress, so at most one runs and one waits; a newer push replaces the waiting one (shown
+  # cancelled, which queue-blocked.py leaves out). Nothing goes untested: a push run tests main's last GREEN smoke..its
+  # commit (header), so the next run covers every commit a replaced run would have. 19 merges in 6 h had meant 19 full
+  # runs queued for machines (runs-waiting.py 14:4x: 73 waiting). Undo: format('push-{0}', github.sha) below.
+  group: pr-suites-${{ github.event.pull_request.number || inputs.head && format('dispatch-{0}', inputs.head) || format('push-{0}', github.ref) }}
   cancel-in-progress: "${{ github.event_name == 'pull_request' && !startsWith(github.event.pull_request.head.ref, 'mergify/') }}"
 permissions: {}
 jobs:
