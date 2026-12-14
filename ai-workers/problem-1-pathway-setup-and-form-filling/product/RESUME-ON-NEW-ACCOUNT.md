@@ -121,7 +121,7 @@ Filled by Lead 10, 14 Dec 09:3x IST, for the switch the founder approved at week
 * P1013-APPROVALS-TOOLS-CUT, P1013-MIGRATIONS-OUT-OF-ALONE, P1013-DEAD-RULES, RUNS-WAITING-JOBS (pipeline): after https://github.com/expat-ready/xpatready/pull/7009 merges, one at a time; rows on https://github.com/expat-ready/xpatready/pull/7021.
 * ROUTE-ERROR-RESIDUALS (screens, https://github.com/expat-ready/xpatready/pull/7031) and RDS-OWNER-LOGIN-ROLE (runtime/deploy, Answers Lead ruling (b) owner login role): running lanes, restart yes below.
 * FIRM-DAY-PAYMENTS-LEDGER: approved incl. r2-a, starts after https://github.com/expat-ready/xpatready/pull/7012 merges.
-* Follow-up rows owed on the Answers Lead's next records PR: SE2-TEAM-REFUSAL-WORDS (+ the SE-2 round-4 Nit and breaker Minor), TOKENS-OUT-OF-PATH, AWS-WAF-STRIPE-ALLOW, STRIPE-PROOF-RECORD-FROM-RUN, RDS-ROTATION-CHECK-GAPS.
+* Follow-up rows TOKENS-OUT-OF-PATH, AWS-WAF-STRIPE-ALLOW, STRIPE-PROOF-RECORD-FROM-RUN and RDS-ROTATION-CHECK-GAPS are on https://github.com/expat-ready/xpatready/pull/6986 (06e7671775). Still owed: the SE-2 round-4 Nit and breaker Minor added to row SE2-TEAM-REFUSAL-WORDS (new account's Lead).
 
 | Title | Old session | Branch | PR | Last state (app view 09:21 IST) | Restart |
 |---|---|---|---|---|---|
@@ -205,6 +205,21 @@ Filled by Lead 10, 14 Dec 09:3x IST, for the switch the founder approved at week
 | (no lane) records P-1022/P-1023 | — | claude/answers-rows-1214i | https://github.com/expat-ready/xpatready/pull/6988 | duplicate of #6986; founder closes | no |
 | (no lane) pipeline route-sweep ALLOW CP1-PORTAL-Q | — | lead/route-sweep-portal-q | https://github.com/expat-ready/xpatready/pull/6834 | Lead read fd3bbccf49; founder merge (pipeline file) | no |
 | (no lane) SA5-CASE-FIELDS | — | claude/adoring-darwin-61hd4k | https://github.com/expat-ready/xpatready/pull/6879 | Lead read b4f16842c9; label + queue | if red |
+
+**Hand-over lines for the quiet lanes (B2, Lead 10, 14 Dec 09:4x IST; desk 6 types only the "restart yes" ones into their lanes):**
+Source: Enforcer C11 at 09:24 IST (quiet with work left) plus each PR's head and last comment, read through the GitHub API at 09:3x IST. Desk 6 types each line into the lane's prompt box (Return, not Cmd+Return); the lane posts it as the PR's LAST comment. Rows with no lane are posted by the desk, or left as the "no lane" rows in RESUME §6.
+
+| PR | Lane (old session) | Hand-over line |
+|---|---|---|
+| https://github.com/expat-ready/xpatready/pull/6527 | Runtime R1.1 DD-3 production image (cse_0193mKovbYvbpRrGYRpxhM1i) | `Hand-over: done compiled production image + migrate image; ci, pr-rules, pr-suites, gates, deploy-synth, skeleton green on the head / next founder merges (deploy.yml is a pipeline file), then the lane is done / head d7e53c3caf280c932603001ddbe18685ba3d2bdd / restart no` |
+| https://github.com/expat-ready/xpatready/pull/6879 | SA5-CASE-FIELDS (cse_0193mKoxCjHKuNrRNJoBD1hP) | `Hand-over: done case messages fields (shared contract ports/messages.ts); Lead read b4f16842c9; Approve line for 0f342c40 staged / next desk posts the staged Approve on the current head, then label; re-run only a red part / head b4f16842c975ea4c3a455c7d55d0588c7d7bc53b / restart yes if red, else no` |
+| https://github.com/expat-ready/xpatready/pull/6855 | qa after-merge 13 Dec (lane ended; superseded) | `Hand-over: done after-merge 13 Dec in progress (main 47917b773); superseded by #7036 (after-merge 14 Dec PASS, 42 merges) / next close this draft when #7036 merges / head 7bca6add2014bca948a376263f8b23125bb66955 / restart no` |
+| https://github.com/expat-ready/xpatready/pull/6973 | DEMO-RESET-TIMELINE (queued) | `Hand-over: done the demo reset no longer adds a timeline line; suite usage line fixed (LR-110 parse) / next in the Mergify queue; nothing to push / head 636309f7496436a1c476b67b1fed6afefeee7591 / restart no (yes only if dequeued)` |
+| https://github.com/expat-ready/xpatready/pull/6834 | no lane (Lead pipeline branch) | `Hand-over: done 9 ALLOW entries for the CP1-PORTAL-Q doors in route-sweep.ts; Lead read fd3bbccf49 / next founder merge (pipeline file) / head fd3bbccf49bf4a4ac6729231318ab334809fb856 / restart no` |
+| https://github.com/expat-ready/xpatready/pull/6987 | no lane (dependabot) | `Hand-over: done npm minor/patch group (69 updates) / next Mergify queues it when green; nothing to push / head 1b3007fd6b42184f81b995844937e35a4328b4b0 / restart no` |
+| https://github.com/expat-ready/xpatready/pull/6988 | no lane (records, duplicate of #6986) | `Hand-over: done P-1022/P-1023 rows, now carried by #6986 / next founder closes this PR / head 68066c671236833fdf03d82eceb2b5c868b0c4c1 / restart no` |
+
+The "+1 quiet 1–3 days" in C11 was not named by the Enforcer, so it is not in this table. RESUME §6 lists every lane.
 
 ## 7. Dry run on paper, Fri 11 Dec 05:3x IST (against the live state)
 
