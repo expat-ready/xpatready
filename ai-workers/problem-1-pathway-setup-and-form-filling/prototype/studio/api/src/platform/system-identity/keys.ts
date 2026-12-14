@@ -64,7 +64,7 @@ export const SYSTEM_ROLES = Object.freeze({
   "platform-content-author": "Content author", "platform-content-reviewer": "Content reviewer", "platform-content-approver": "Content approver",
 } as const);
 /** IJ-4 (P-841 ruling 4): the Studio's duties, each from one system/content:* key (migration
- *  20261213200000_platform-system__ij4_content_roles gives them to the three content roles). A staff member's
+ *  20261214130000_platform-system__ij4_content_roles gives them to the three content roles). A staff member's
  *  duties in the Studio are exactly the keys they hold; none of these keys, no Studio. */
 export const CONTENT_DUTY_KEYS = Object.freeze({ author: "system/content:author", review: "system/content:review", sme: "system/content:sme", approve: "system/content:approve" } as const);
 export const contentDutiesOf = (keys: readonly string[]): string[] => Object.entries(CONTENT_DUTY_KEYS).filter(([, k]) => keys.includes(k)).map(([d]) => d);

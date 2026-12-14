@@ -33,7 +33,7 @@ if (PORT === "4400") { console.log("refused: never the demo on :4400"); process.
 const STUDIO = join(import.meta.dirname, "..");
 let pass = 0, fail = 0;
 const ok = (label: string, cond: unknown, info?: unknown) => { if (cond) { pass++; console.log(`PASS  ${label}`); } else { fail++; console.log(`FAIL  ${label}  ${JSON.stringify(info ?? "").slice(0, 600)}`); } };
-const MIG = readFileSync(join(STUDIO, "prisma", "migrations", "20261213200000_platform-system__ij4_content_roles", "migration.sql"), "utf8");
+const MIG = readFileSync(join(STUDIO, "prisma", "migrations", "20261214130000_platform-system__ij4_content_roles", "migration.sql"), "utf8");
 /** The keys each content role holds, as the migration seeds them. */
 const keysOf = (role: string) => [...MIG.matchAll(new RegExp(`\\('${role}', '(system/content:[a-z]+)'\\)`, "g"))].map((m) => m[1]).sort();
 

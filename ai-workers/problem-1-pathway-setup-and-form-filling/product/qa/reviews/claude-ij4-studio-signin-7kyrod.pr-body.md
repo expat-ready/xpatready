@@ -1,6 +1,6 @@
 Title: runtime: IJ-4 — the Studio's API on our staff sign-in (migration; shared contract: core.ts actor, AuditPort CaseActor)
 
-**Migration** (`20261213200000_platform-system__ij4_content_roles`: three content roles and four keys) and **a changed shared contract** (`core.ts` `Actor` gains `ContentStaffActor`; `ports/audit.ts` `CaseActor` takes `ourstaff:<id>` on configuration lines). Permissions path. Runtime lane. Live AI off, US$0.
+**Migration** (`20261214130000_platform-system__ij4_content_roles`: three content roles and four keys) and **a changed shared contract** (`core.ts` `Actor` gains `ContentStaffActor`; `ports/audit.ts` `CaseActor` takes `ourstaff:<id>` on configuration lines). Permissions path. Runtime lane. Live AI off, US$0.
 
 **IJ-4** (BACKLOG, front door rows; P-841 ruling 4: "the Studio moves to real sign-in now, everywhere, before Release 1"; `design/front-door-concept-2026-11-25.md` §5).
 

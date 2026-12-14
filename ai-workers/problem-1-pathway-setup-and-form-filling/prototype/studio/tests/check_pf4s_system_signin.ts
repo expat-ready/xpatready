@@ -340,7 +340,7 @@ ok("PF-4s DW1 pass/fail (mixed-case path, the guard's match of its own): /API/Sy
     ["system/template:edit", "(Sample, no Appendix A row) Draft an ExpatReady template", [Own, "platform-content-publisher"]],
     ["system/template:publish", "(Sample, no Appendix A row) Publish or roll back an ExpatReady template", [Own, "platform-content-publisher"]],
     ["system/template:test-send", "(Sample, no Appendix A row) Send me a test of an ExpatReady template", [Own, "platform-content-publisher"]],
-    // IJ-4's migration (20261213200000_platform-system__ij4_content_roles; P-841 ruling 4): the Studio's duties, on
+    // IJ-4's migration (20261214130000_platform-system__ij4_content_roles; P-841 ruling 4): the Studio's duties, on
     // the three content roles as the simulated configuration people held them (Sample: Appendix A names no key).
     ["system/content:author", "(Sample, no Appendix A row) Edit the Studio's configuration", ["platform-content-author"]],
     ["system/content:review", "(Sample, no Appendix A row) Read and review the Studio's configuration", ["platform-content-author", "platform-content-reviewer", "platform-content-approver"]],
