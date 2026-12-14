@@ -11,7 +11,7 @@ export type Template = { Resources?: Record<string, Resource>; Parameters?: unkn
 export type SynthStack = { name: string; region: string; template: Template };
 /** A region other than the home one, allowed only inside resources of these CloudFormation types; with `stackTypes`, a
  *  whole stack may sit in that region when it holds resources of only those types (PF-8rc: the backup copy vault). */
-export type RegionAllowance = { region: string; types: string[]; stackTypes?: string[] };
+export type RegionAllowance = { region: string; types: string[]; stackTypes?: string[]; stackNames?: RegExp };
 /** The estate's one allowance (PF-8rc, P-586): the plan's copy rule names ca-west-1, and a ca-west-1 stack may hold only
  *  the copy vault and its key. Nothing else outside ca-central-1. */
 export const REGION_ALLOW: RegionAllowance[] = [{ region: COPY_REGION, types: ["AWS::Backup::BackupPlan"], stackTypes: ["AWS::KMS::Key", "AWS::KMS::Alias", "AWS::Backup::BackupVault"] },
@@ -19,7 +19,9 @@ export const REGION_ALLOW: RegionAllowance[] = [{ region: COPY_REGION, types: ["
   // ARN. The ACL holds rules, not data; its log lines go to the ca-central-1 WAF log bucket.
   // Only the distribution's WebACLId may name us-east-1, and only as a stage's own web ACL ARN (regionFindings strips that
   // one value before scanning; break A2): no resource type is allowed the region as a whole.
-  { region: WAF_REGION, types: [], stackTypes: WAF_STACK_TYPES }];
+  // Review R2-1: the whole-stack allowance holds only for a stage's own WAF stack by name, in every mode (domain, F3, edge),
+  // so any other us-east-1 stack is refused as a stack, whatever it holds.
+  { region: WAF_REGION, types: [], stackTypes: WAF_STACK_TYPES, stackNames: /^xr-(staging|production)-waf$/ }];
 
 export const HOME = "ca-central-1";
 // An AWS region name anywhere in a string: us-east-1, ca-west-1, ap-southeast-2, us-gov-west-1, us-isof-south-1,
@@ -131,7 +133,7 @@ export function regionFindings(stacks: SynthStack[], allow: RegionAllowance[] = 
   const ownBuckets = new Set(stacks.flatMap((s) => resources(s.template, "AWS::S3::Bucket").map(([id]) => `${s.name}/${id}`)));
   for (const s of stacks) {
     const types = [...new Set(Object.values(s.template.Resources ?? {}).map((r) => r.Type))];
-    const stackOk = allow.find((a) => a.region === s.region && a.stackTypes);
+    const stackOk = allow.find((a) => a.region === s.region && a.stackTypes && (!a.stackNames || a.stackNames.test(s.name)));
     if (s.region !== HOME && !stackOk) out.push(`${s.name}: stack region ${s.region}, not ${HOME}`);
     if (s.region !== HOME && stackOk) for (const t of types.filter((t) => !stackOk.stackTypes!.includes(t))) out.push(`${s.name}: ${t} in region ${s.region}, where only ${stackOk.stackTypes!.join(", ")} may be`);
     const here = (region: string, type: string) => region === s.region && !!stackOk?.stackTypes?.includes(type); // the copy stack's own region, inside its allowed types
@@ -636,7 +638,7 @@ export const WAF_REQUIRED_GROUPS = ["AWSManagedRulesCommonRuleSet", "AWSManagedR
  *  sets (test/waf.test.ts pins waf.ts's constants to these and reads the API's doors). */
 export const WAF_BAR = {
   window: 300, signInLimit: 100, hooksLimit: 300, hooksPath: "/api/hooks/", logPrefix: "aws-waf-logs-",
-  signInPaths: ["/api/platform/session/", "/api/portal/session/", "/api/portal/password/", "/api/portal/invitations/", "/api/system/session/", "/api/system/invites/"],
+  signInPaths: ["/api/platform/session/", "/api/portal/session/", "/api/portal/password/", "/api/portal/invitations/", "/api/system/session/", "/api/system/invites/", "/api/public/invitations/"],
   countedCoreRules: ["SizeRestrictions_BODY"],
   redactedHeaders: ["authorization", "cookie", "x-staff-session", "x-support-session", "x-api-key"],
 };

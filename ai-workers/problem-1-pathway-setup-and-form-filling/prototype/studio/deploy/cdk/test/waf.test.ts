@@ -137,18 +137,29 @@ test("AWS-WAF: lib/waf.ts's values meet the check's own bar (review R1-2: the ch
 const files = (dir: string): string[] => readdirSync(dir).flatMap((n) => { const p = join(dir, n); return statSync(p).isDirectory() ? files(p) : /\.tsx?$/.test(n) ? [p] : []; });
 
 test("AWS-WAF: every sign-in door in the API (@StaffSignIn, @PortalSignIn, @SystemSignIn) sits under a rate-limited prefix; the webhooks under /api/hooks/", () => {
+  // review R2-2: a method's whole decorator block (one line or several) and a class-level mark both count; @Controller
+  // in either quote style
   const doors: string[] = [];
+  const SIGN_IN = /@(StaffSignIn|PortalSignIn|SystemSignIn)\(/, ROUTE = /@(?:Get|Post|Put|Patch|Delete|All)\(\s*(?:["'`]([^"'`]*)["'`])?\s*\)/;
   for (const f of files(API)) {
-    let controller = "";
-    for (const line of readFileSync(f, "utf8").split("\n")) {
-      const c = /^@Controller\("([^"]*)"\)/.exec(line.trim());
-      if (c) controller = c[1];
-      const route = /@(?:Get|Post|Put|Patch|Delete)\("([^"]*)"\)/.exec(line);
-      if (route && /@(StaffSignIn|PortalSignIn|SystemSignIn)\(/.test(line)) doors.push(`/${controller}/${route[1]}`.replace(/\/+/g, "/").toLowerCase());
+    let controller = "", classMark = false, block = "";
+    for (const raw of readFileSync(f, "utf8").split("\n")) {
+      const line = raw.trim();
+      const c = /^@Controller\(\s*(?:["'`]([^"'`]*)["'`])?/.exec(line);
+      if (c) { controller = c[1] ?? ""; block = line; continue; }
+      if (/^(export\s+)?(abstract\s+)?class\s/.test(line)) { classMark = SIGN_IN.test(block); block = ""; continue; }
+      if (!line.startsWith("@") && block === "") continue;
+      block += " " + line;
+      if (!/\{/.test(line.replace(/@\w+\([^)]*\)/g, ""))) continue; // the method's signature (its opening brace) ends the block
+      const route = ROUTE.exec(block);
+      if (route && (classMark || SIGN_IN.test(block))) doors.push(`/${controller}/${route[1] ?? ""}`.replace(/\/+/g, "/").replace(/\/$/, "").toLowerCase());
+      block = "";
     }
   }
   assert.ok(doors.length >= 15, `found only ${doors.length} doors: the scan is broken\n${doors.join("\n")}`);
-  for (const d of ["/api/platform/session/sign-in", "/api/platform/session/callback", "/api/portal/session/sign-in", "/api/portal/password/forgot"]) assert.ok(doors.includes(d), d);
+  for (const d of ["/api/platform/session/sign-in", "/api/platform/session/callback", "/api/portal/session/sign-in", "/api/portal/password/forgot", "/api/portal/password/reset/:firmkey/:token"]) assert.ok(doors.includes(d), d);
+  // the staff invitation link is an open read, not a marked door: covered by name (review R2-3)
+  assert.ok(SIGN_IN_PATHS.some((p) => "/api/public/invitations/x/accept".startsWith(p)));
   const outside = doors.filter((d) => !SIGN_IN_PATHS.some((p) => d.startsWith(p)));
   assert.deepEqual(outside, [], "a sign-in door outside SIGN_IN_PATHS");
   for (const f of ["platform/billing/routes.ts", "client-money/card/routes.ts"]) assert.ok(readFileSync(join(API, f), "utf8").includes(`@Controller("${HOOKS_PATH.slice(1, -1)}")`), f);
@@ -157,7 +168,7 @@ test("AWS-WAF: every sign-in door in the API (@StaffSignIn, @PortalSignIn, @Syst
 test("AWS-WAF: every credential header the web app or the API reads is redacted from the WAF log", () => {
   const web = join(API, "..", "..", "web", "src");
   const src = [...files(API), ...files(web)].map((f) => readFileSync(f, "utf8")).join("\n");
-  const sessionish = [...new Set([...src.matchAll(/["'](x-[a-z0-9-]*(?:session|token|auth|key)[a-z0-9-]*)["']/gi)].map((m) => m[1].toLowerCase()))];
+  const sessionish = [...new Set([...src.matchAll(/["'`](x-[a-z0-9-]*(?:session|token|auth|key)[a-z0-9-]*)["'`]/gi)].map((m) => m[1].toLowerCase()))];
   assert.ok(sessionish.includes("x-staff-session") && sessionish.includes("x-support-session"), sessionish.join(", "));
   for (const h of sessionish) assert.ok(REDACTED_HEADERS.includes(h), `${h} is not redacted from the WAF log`);
 });
@@ -201,6 +212,18 @@ test("AWS-WAF break A1, W1, B1: the whole app's WAF logs go only to the Canadian
   // metrics off as a string, and the ACL's own metrics
   caught("staging", "metrics or sampled requests off", (t) => { rule(t, "xr-sign-in-rate").VisibilityConfig.CloudWatchMetricsEnabled = "false"; });
   caught("staging", "the web ACL's metrics", (t) => { acl(t).VisibilityConfig.SampledRequestsEnabled = false; });
+});
+
+test("AWS-WAF review R2-1: in every mode, a us-east-1 stack other than a stage's own WAF stack is refused, whatever it holds", () => {
+  for (const ctx of [{}, { "xr:domain": "none", "xr:sesSender": "verified@sample.example", "xr:certArn": "arn:aws:acm:ca-central-1:123456789012:certificate/0f1e2d3c-4b5a-6978-8a9b-0c1d2e3f4a5b" }, { ...EDGE, ...WEB_ACL_CONTEXT }]) {
+    const app = allStacks(buildApp({ context: ctx }).app);
+    const stray: SynthStack = { name: "xr-extra", region: "us-east-1", template: { Resources: {
+      Acl: clone(tpl("xr-staging-waf")).Resources!.WebAcl,
+      Log: { Type: "AWS::WAFv2::LoggingConfiguration", Properties: { ResourceArn: { "Fn::GetAtt": ["Acl", "Arn"] }, LogDestinationConfigs: ["arn:aws:logs:us-east-1:123456789012:log-group:aws-waf-logs-x"] } } } } };
+    const f = regionFindings([...app, stray], REGION_ALLOW);
+    assert.ok(f.some((l) => l.startsWith("xr-extra: stack region us-east-1")), `${JSON.stringify(ctx)}\n${f.join("\n")}`);
+    assert.ok(wafAppFindings([...app, stray], "count").some((l) => l.startsWith("xr-extra: AWS WAF resources outside")));
+  }
 });
 
 test("AWS-WAF: xr:wafMode outside edge mode is refused in words", () => {

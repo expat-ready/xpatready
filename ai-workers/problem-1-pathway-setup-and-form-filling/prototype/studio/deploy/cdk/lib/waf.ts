@@ -40,10 +40,11 @@ export const WAF_LOG_PREFIX = "aws-waf-logs-";
 export const wafLogBucketName = (stage: Stage) => `${WAF_LOG_PREFIX}xr-${stage}-${Aws.ACCOUNT_ID}`;
 /** The sign-in doors, by prefix: every route the API marks @StaffSignIn, @PortalSignIn or @SystemSignIn (no session yet:
  *  staff password, code, passkey and callback; the client portal's password, forgot-password and invitation doors; our
- *  staff's invitations) sits under one of these. test/waf.test.ts reads the API's routes and fails on a door outside them.
+ *  staff's invitations; and the staff invitation link `/api/public/invitations/:token[/accept]`, marked @OpenRead, review
+ *  R2-3) sits under one of these. test/waf.test.ts reads the API's routes and fails on a door outside them.
  *  Staff session refresh and end sit under the first too (Sample limit; the count week shows whether a shared office
  *  address needs a higher one). */
-export const SIGN_IN_PATHS = ["/api/platform/session/", "/api/portal/session/", "/api/portal/password/", "/api/portal/invitations/", "/api/system/session/", "/api/system/invites/"];
+export const SIGN_IN_PATHS = ["/api/platform/session/", "/api/portal/session/", "/api/portal/password/", "/api/portal/invitations/", "/api/system/session/", "/api/system/invites/", "/api/public/invitations/"];
 export const HOOKS_PATH = "/api/hooks/";
 /** Sample: requests per viewer address per window. Valid windows are 60, 120, 300 and 600 seconds (aws-cdk-lib 2.278.0,
  *  RateBasedStatement `evaluationWindowSec`). */

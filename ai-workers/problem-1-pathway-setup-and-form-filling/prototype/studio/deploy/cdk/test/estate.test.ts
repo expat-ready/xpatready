@@ -37,8 +37,8 @@ test("PF-8a region fail: a us-east-1 stack added to the app, or nested in a home
   const edge = new Stack(app, "xr-edge", { env: { region: "us-east-1" } }); // e.g. a CloudFront certificate stack
   new s3.Bucket(edge, "Stray", { removalPolicy: RemovalPolicy.DESTROY });
   const f = regionFindings(allStacks(app), REGION_ALLOW);
-  // AWS-WAF: us-east-1 now holds the web ACL stacks, so a stray us-east-1 stack is caught by what it holds (a bucket)
-  assert.ok(f.some((l) => l.startsWith("xr-edge: AWS::S3::Bucket in region us-east-1, where only AWS::WAFv2::WebACL, AWS::WAFv2::LoggingConfiguration may be")), f.join("; "));
+  // AWS-WAF (review R2-1): us-east-1 is allowed only for a stage's own xr-<stage>-waf stack, so this one is refused as a stack
+  assert.ok(f.some((l) => l.startsWith("xr-edge: stack region us-east-1")), f.join("; "));
   const { app: app3 } = buildApp(); // any other region: the stack itself
   new s3.Bucket(new Stack(app3, "xr-elsewhere", { env: { region: "eu-west-1" } }), "Stray", { removalPolicy: RemovalPolicy.DESTROY });
   const f3 = regionFindings(allStacks(app3), REGION_ALLOW);

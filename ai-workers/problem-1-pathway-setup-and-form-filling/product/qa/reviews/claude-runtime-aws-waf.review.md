@@ -85,3 +85,83 @@ Reviewer: Changes babe9d5de6457c78cedc6911aef939d2238422a7
 To fix before Approve:
 1. Redact `x-staff-session` (and any other credential header) in the WAF log, with a failing test first (finding 1).
 2. In checks.ts, make the redacted-header list, the counted core rules and the rate limits literal, and pin the waf.ts constants to them (finding 2).
+
+# Round 2 (diff only)
+
+Reviewed commit: `3f1d54abfff3dab2bd4bc10072ec8764574ef759`. Read only `git diff babe9d5de6..3f1d54abf` (REVIEW.md §6, P-277). Infrastructure (AWS CDK, synth only), so there is no screen or journey and no journey score.
+
+**1 Important, 2 Nit, 0 Pre-existing**
+
+## Evidence run
+* `cd ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/deploy/cdk && npm test`: **exit 0, 291 tests, 291 pass, 0 fail** (about 52 s).
+* Probe (a scratch test, removed afterwards; nothing committed): I built the **non-edge** app (`buildApp()`) and added a stack `xr-extra` in us-east-1. It held a `WebACL` and a `LoggingConfiguration` writing to `arn:aws:logs:us-east-1:…:log-group:aws-waf-logs-x`.
+  * `regionFindings(…, REGION_ALLOW)`, `typeFindings`, `resourcePolicyFindings` and `bypassFindings` returned `[]`.
+  * `wafAppFindings` returned `xr-extra: AWS WAF resources outside a stage's xr-<stage>-waf stack`.
+* The same probe ran the door scan's line logic on a door whose `@PortalSignIn(…)` sits on the line after its `@Post(…)`: **0 doors found**.
+
+## Round 1 findings
+* **R1-1 (Important, credential headers in the WAF log): fixed, root cause.**
+  * `REDACTED_HEADERS` now adds `x-staff-session`, `x-support-session` and `x-api-key` (waf.ts:59).
+  * `wafFindings` requires every header in `WAF_BAR.redactedHeaders` (checks.ts:717). A planted template without `x-staff-session` is caught (waf.test.ts:100).
+  * A source scan of api/src and web/src for `x-…session|token|auth|key` headers requires each one to be redacted.
+  * I listed every `x-` header in both trees. The only other credential-like ones are webhook signatures (`x-hub-signature-256`, `x-boldsign-signature`). Each is an HMAC over one payload, not a reusable credential.
+* **R1-2 (Important, the check read waf.ts's constants): fixed.**
+  * checks.ts no longer imports the limits, paths, counted rules or headers from waf.ts. It holds its own literal `WAF_BAR` (checks.ts:641).
+  * waf.test.ts pins waf.ts to the bar: an exact set for the counted rules, headers and paths, and ceilings for the limits.
+  * New planted cases cover the hooks limit at 301 and a counted rule renamed to `CrossSiteScripting_BODY`.
+* **R1-3 (Nit, rule order): fixed.** `rateLast < groupFirst` (checks.ts:701-703), with the planted case "runs before a rate rule".
+* **R1-4 (Nit, runbook): fixed.** RUNBOOK-deploy.md now has an "AWS WAF in edge mode" paragraph with the fifth value and the order.
+* **R1-5 (Nit, bucket by name) and break B1: fixed.**
+  * `wafLogBucket` matches the whole `Fn::Join` name exactly.
+  * `wafLogStackOnly` admits the WAF-log branch only in a stack holding exactly one bucket and one policy, and `wafLogDelivery` requires the same.
+  * A home data bucket given that name keeps its data rules (tested).
+  * This fails safe: an extra resource in the log stack sends the bucket back to the data-bucket rules, which it fails.
+* **Break A2: fixed.**
+  * The us-east-1 allowance now has `types: []`. `withoutWebAcl` drops only a distribution's `WebACLId`, and only when it is a plain string matching a stage's anchored `webAclArnPattern`. The rest of the distribution is scanned as before.
+  * Planted us-east-1 origin, Lambda@Edge and foreign-ACL values are caught.
+  * In an edge stack, a stage's ARN on the wrong stage is still caught by `edgeFindings`.
+* **Break W1: fixed.** `wafFindings` refuses `Conditions`, `Transform` and `Mappings` sections and any resource `Condition`. `wafAppFindings` does the same for the log stack.
+* **Break A1: fixed in edge mode only.** See finding R2-1.
+* **wafAppFindings and stack names:**
+  * It selects stacks by resource type (`AWS::WAFv2::*`), not by name. So WAF types in a stack with any other name are flagged (probe above).
+  * WAF Classic or Regional types in a us-east-1 stack fall outside `WAF_STACK_TYPES` and are refused by the region guard's `stackTypes` rule.
+* **R2 (`xr:wafMode` outside edge mode): fixed** (app.ts:24, tested).
+
+## Findings
+
+**R2-1. Important: the break A1 fix is wired only into the edge app (data-residency guard gap; fix covers the symptom, not the root cause).**
+* **Where:**
+  * `deploy/cdk/lib/checks.ts:22`: the us-east-1 `REGION_ALLOW` entry, which applies in every mode.
+  * `deploy/cdk/test/edge.test.ts:56`: the only whole-app call of `wafAppFindings`.
+  * The README's "Guards" line says "`wafAppFindings` runs over every stack".
+* **The bug:** in domain (non-edge) mode, no test runs `wafAppFindings`. `service.test.ts:357` runs the whole-app guards without it, and waf.test.ts's non-edge check looks only for stack names containing `-waf`. The region guard still lets any us-east-1 stack hold `WAFv2::WebACL` and `LoggingConfiguration`. So a stack with another name that logs viewers' addresses to us-east-1 passes every guard (probe above). That is break A1, still open in the other mode.
+* **Fix (failing test first), either of:**
+  * Add `...wafAppFindings(nd, "count")` to the non-edge whole-app guard (`service.test.ts:357`, or the estate whole-app test), with the `xr-extra` plant from waf.test.ts:439 also run against `buildApp()`'s stacks.
+  * Or limit the us-east-1 allowance to stacks named `xr-(staging|production)-waf`, inside `regionFindings`.
+
+**R2-2. Nit: the source scans are bound to one line and to two quote styles (test scan too narrow).**
+* **Where:** `deploy/cdk/test/waf.test.ts:147` and `:160`.
+* **The door scan:** it counts a door only when the route decorator and `@StaffSignIn` / `@PortalSignIn` / `@SystemSignIn` sit on the **same line** (probe: a two-line door gives 0).
+  * It also misses a class-level sign-in decorator. Nest reads these from the class as well (`getAllAndOverride(…, [handler, class])`, api/src/core.ts:139).
+  * It misses `@Controller('…')` in single quotes and `@Controller({ path })`.
+  * Every door is one-line today, and the `>= 15` floor would not notice one more door being missed.
+* **The header scan:** it matches only `"…"` and `'…'`, so a header written in backticks is not seen (`x-staff-session` appears 8 times in backticks today; it is caught only through its double-quoted uses).
+* **Fix:** for doors, gather each method's decorator block (the lines from one member to the next) and apply class-level marks to every route in that class. For headers, add the backtick to the quote class.
+
+**R2-3. Nit: `/api/public/invitations/:token/accept` is outside the sign-in prefixes (README wording).**
+* This door (`api/src/platform/identity/session/routes.ts:107`) is `@OpenRead`, not a sign-in decorator, so the scan is right not to list it. But the README's list of doors ("the client portal's password, forgot-password and invitation doors; our staff's invitations") reads as if firm staff invitations are covered. Breaker S1 named this door.
+* **Fix:** in waf.ts:41-45 and the README, name it as not rate-limited and say why (a single-use token), or add `/api/public/invitations/` to both `SIGN_IN_PATHS` and `WAF_BAR`.
+
+## Questions (left-out work, P-582)
+* The wider `/api/platform/session/` prefix now also counts staff `refresh` and `end` against 100 per 5 minutes per address. In block mode a shared office address could reach that limit. The README names the count week as the control. Keep that step before `xr:wafMode=block`.
+* Breaker minors not answered in this diff, for the Lead to row or close:
+  * L1 is answered by `wafAppFindings`.
+  * R1: an ACL ARN from another account passes the 12-digit pattern.
+  * P6: no `aws:SourceArn` condition; still Unconfirmed.
+
+## Verdict
+Round 2 is the last round (REVIEW.md §6). One Important (R2-1) is still open, so the verdict is Block, and the tech lead decides: a fix with a `Lead allows round 3:` line, or a fresh reviewer.
+
+Reviewer: Block 3f1d54abfff3dab2bd4bc10072ec8764574ef759
+
+To fix: R2-1 (run `wafAppFindings` over the non-edge app as well, or limit the us-east-1 allowance to `xr-<stage>-waf` stacks, with the stray-stack plant as the failing test).
