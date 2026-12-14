@@ -109,11 +109,11 @@ try {
   const [tOwner, tManager, tOfficer, tOther] = [await staff("sample-firm", "user-R"), await staff("sample-firm", "user-T"), await staff("sample-firm", "user-O"), await staff("sample-solo", "user-S")];
   const keysOf = (actor: string) => sql(`select string_agg(distinct p.permission_key, ',' order by p.permission_key) from platform_role_grant g join platform_role_permission p on p.role = g.role
     join platform_staff s on s.id = g.staff_id where s.actor_id = '${actor}' and g.ended_at is null and p.permission_key in ('agent/case:edit', 'agent/portal:list', 'agent/portal:manage')`);
-  const panel = (t: string, co = CO) => call(base, "GET", `/api/platform/client-identity/companies/${co}/portal`, { token: t });
-  const roster = (t: string, caseId: string, body: unknown, co = CO) => call(base, "PUT", `/api/platform/client-identity/companies/${co}/portal/roster/${caseId}`, { token: t, body });
+  const panel = (t: string, co: string = CO) => call(base, "GET", `/api/platform/client-identity/companies/${co}/portal`, { token: t });
+  const roster = (t: string, caseId: string, body: unknown, co: string = CO) => call(base, "PUT", `/api/platform/client-identity/companies/${co}/portal/roster/${caseId}`, { token: t, body });
   const header = (t: string, caseId: string) => call(base, "GET", `/api/platform/client-identity/files/${caseId}/portal`, { token: t });
   const items = (t: string, caseId: string, body: unknown) => call(base, "PUT", `/api/platform/client-identity/files/${caseId}/portal/employer-items`, { token: t, body });
-  const rosterRows = (co = CO) => sql(`select coalesce(string_agg(case_id::text, ',' order by case_id), '') from platform_client_roster_file where fo_company_id = '${co}'`);
+  const rosterRows = (co: string = CO) => sql(`select coalesce(string_agg(case_id::text, ',' order by case_id), '') from platform_client_roster_file where fo_company_id = '${co}'`);
   const lines = (action: string, firm = FA) => Number(sql(`select count(*) from audit_event where action = '${action}' and firm_id = '${firm}'`));
   const allLines = () => Number(sql(`select count(*) from audit_event where action like 'platform.client.roster_file_%' or action like 'platform.portal.employer_items_%'`));
   const vis = (caseId: string) => sql(`select coalesce((select employer_items_on::text || ' ' || coalesce(portal_on::text, 'null') from platform_client_case_visibility where case_id = '${caseId}'), 'none')`);
