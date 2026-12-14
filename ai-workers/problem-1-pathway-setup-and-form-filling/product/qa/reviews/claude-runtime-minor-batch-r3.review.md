@@ -107,3 +107,88 @@ Not given. This is a runtime minor-batch code review with no screen item (no `sc
 Changes: fix Important 1 to 4 (each has a clear fix above), each with a line that fails first; then round 2, diff only.
 
 Reviewer: Changes c126bd2ce82db070988673a94b370d5ab15d2b56
+
+# Round 2
+
+Head reviewed: `e5cd3c5d7226066001b2dc399d28996565a47787`. Base unchanged (`3bc0a01d700cd33f09d508e7d3ad3960106b4193`).
+I read the round-2 diff in full (`git diff c126bd2ce8..HEAD`: going-cold.ts, recipes service.ts and routes.ts, merge/review.ts, people/edit.ts, readiness-inputs.ts, the automation contract.ts and follow-ups.tsx, three checks, BUGS.md, BUGS-CLOSED.md and the PR body). I also read the whole diff again where these changes touch it. Rules: root `REVIEW.md`, `rules/review-judgement-rules.md`.
+
+**0 Important, 3 Nit (new); round-1 Important 1 to 4 answered**
+
+## What I ran
+* `check_minor_batch_r3.ts` on the head: 20/20, exit 0. The capped count call took 13.78 ms. A five-year idle lead reads 523 open days with `openDaysMore: true`.
+* `check_fo9a_phone_edit.ts` (scratch database on :54329): 42 passed, 0 failed.
+* Mutations, each restored with `git checkout`:
+  * `keptBetween` guard removed from `flagPhoneMatch`: 41/1. Only the I3 line fails.
+  * `flagPhoneMatch` call removed from `editEmail`: 41/1. Only the email-and-phone line fails.
+  * `readiness-inputs.ts` put back as at round 1: 17/20. The three new QA-367 lines fail, showing ": Round 1: MAJOR · …" and ": Round 1: raised nothing on this fact."
+* Equivalence probe of the new `openDaysSince` against round 1's version:
+  * Setup: 12,000 random (last, now) pairs up to 400 days apart; zones Toronto (with a closed day), Kolkata and London; a Saturday-only firm and a Saturday-and-Monday firm; DST included.
+  * Result: 0 differences, so the per-day `zonedInstant` was removed without changing the count.
+  * Cap boundary (Kolkata, Mon to Fri): 730 calendar days gives {520, more: false}; 731 gives {521, more: true}, while the real count is 521; 732 gives {521, more: true}, while the real count is 522. See Nit R2-2.
+* `grep markOf(`: the 5-minute scan (`recipes/service.ts:175`) calls it without `count`. Only the one-record read (`service.ts:210`) passes `true`.
+* Not run (they need isolated copies, which I was told not to use): the c75 server check (the body gives 45/0), the five QA-420 runs and the pf115 and pf116 runs. I read the c75 line instead (below).
+
+## Round-1 findings
+* **1. Important, QA-894 scan cost: Answered.**
+  * `going-cold.ts:57-62`: `markOf` counts only when `count` is true. The scan passes no flag, so it costs what it did on main: `coldFrom` only, `openDays` = the setting.
+  * `going-cold.ts:39-52`: the walk is capped at 731 calendar days. It compares local dates as text, with no instant per day, and says `more` past the cap.
+  * `follow-ups.tsx:69` shows "more than N". `contract.ts:38` and `ColdView` carry `openDaysMore?`.
+  * Proofs: `check_minor_batch_r3.ts:36-37` (the scan's mark stays the setting, and fails if the scan counts) and `:34-35` (a time bound).
+  * Small wording and boundary points remain: Nits R2-1 and R2-2.
+* **2. Important, QA-367 reason shape: Answered.**
+  * `readiness-inputs.ts:28-33` (`ROUND_REASON`) matches the real `said` shape, `engine/runtime/form-review.ts:170-172`: `ROUND_WORDS` is "Round 1" or "Round 2 (blind checker)", severities are upper case.
+  * It takes the first round that raised the finding and strips "Round n: SEV · ". "raised nothing" and "failed the rules" lines add nothing. A bare sentence is kept as it is.
+  * Unit lines now use the stored shape (`check_minor_batch_r3.ts:51-58`). The c75 line (`check_c75_review_runs_api.ts:92`) now refuses "Round n", "· " and "raised nothing" after the quote.
+  * Left from round 1's suggested fix, not blocking: the reason is not shortened, so it can still run to 600 characters (`form-review.ts:162`) on the Ready to file line. This is a polish point for a later row, not a defect.
+* **3. Important, QA-540 re-flags a kept-separate pair: Answered.**
+  * `people/edit.ts:48-53` (`flagPhoneMatch`) checks `keptBetween` (now exported from `duplicates/merge/review.ts:68`), which follows merge chains on both sides. A pair staff kept apart gets no flag.
+  * Fail-side line `check_fo9a_phone_edit.ts:108-113`. The mutation proves it.
+  * See Nit R2-3 for a narrower miss that remains.
+* **4. Important, QA-420 closed too early: Answered.**
+  * QA-420 is no longer in `BUGS-CLOSED.md` (grep: 0 rows). It is back in `BUGS.md` as Open, noting the five 14/0 runs and that the quarantine is the tech lead's step (`tools/run-suites.sh:145`).
+  * The body asks this as Question 4.
+* **5. Nit, stale header pointer: Answered.** `check_minor_batch_r3.ts:8` now points to `check_fo9a_phone_edit.ts`.
+* **6. Nit, no match lock on the edit: Not changed, but named.** The body's "Pre-existing" list names it as left-out work. That is acceptable for a Nit no worse than main.
+* **Question 1, `{ email, phone }` body: Answered.**
+  * `edit.ts:142-144` runs the same `flagPhoneMatch` when the number changes, and adds the match to that audit line's detail (ids only).
+  * Line `check_fo9a_phone_edit.ts:115-118`. The mutation proves it.
+* **P1 and P2 (pre-existing):** both are named in the body's "Pre-existing" list. P2's header line (`check_fo9a_phone_edit.ts:13`) is unchanged. They are left for later rows, as round 1 said.
+
+## New findings (round 2)
+
+### R2-1. Nit: the records say "more than 731 open days", but the screen shows a smaller count (bug class: record claims words the app does not show)
+* `qa/BUGS-CLOSED.md` (QA-894 row) and the PR body's QA-894 line say the count is shown as "more than 731 open days".
+* 731 is the cap in calendar days (`going-cold.ts:38`). The screen shows the open days counted inside it (`going-cold.ts:51`, `follow-ups.tsx:69`). For a Monday-to-Friday firm idle five years, it reads "more than 523 open days" (my run).
+* The screen is right; the record is wrong.
+* Fix: say "stops after 731 calendar days and reads 'more than N open days', N being the open days counted (about 520 for a five-day week)".
+
+### R2-2. Nit: at exactly the cap, the count is exact but reads "more than" (bug class: off-by-one at a boundary)
+* `going-cold.ts:46-51`. When `now` falls on the 731st local date after the last activity (minute reached), the loop counts that day. It then leaves through the cap and returns `more: true`.
+* Probe: 731 days gives {521, more: true} while the real count is 521. So for that one day the lead reads "more than 521 open days".
+* Harmless in practice: it lasts one day per record, and a "more than" is shown only after two years idle.
+* Fix: after the loop, return `more: nextDate(d) < today || (nextDate(d) === today && reached)`. Alternatively, walk one extra day before saying `more`.
+
+### R2-3. Nit: when the newest match is kept separate, an older live person with the same number is not tried (bug class: first match only; a missed flag, never a wrong one)
+* `people/edit.ts:49-50`. `possibleMatch` (`sales/arrival.ts:53`) returns only the newest live person with the number. If that pair is KEPT_SEPARATE, `flagPhoneMatch` gives up.
+* Steps:
+  1. Persons A (older) and C (newer) both have +1 416 555 0100.
+  2. B was kept separate from C, but not from A.
+  3. Fix number gives B that number.
+  4. No flag, although A is a possible match nobody has decided on.
+* Main's arrival path has the same first-match shape (and P1), and the change never adds a wrong flag. So this is a Nit.
+* Fix: exclude the kept-separate ids in the match query, or try the next match, as `possibleMatch` already does for a tombstone.
+
+## Items checked and found sound (round 2)
+* **`openDaysSince` rewrite:** the result is the same as round 1's within the cap (probe above), including DST, closed days and a firm open on no weekday. `reached` compares "HH:MM" text, which is fine for zero-padded h23.
+* **`openDaysMore` on the wire:** present only when true (`service.ts:211`), optional in the web contract. Older readers ignore it.
+* **`keptBetween`:**
+  * It is now called inside the edit's transaction after the person's row lock. It only reads, and it is firm-scoped.
+  * The same root (`rx === ry`) gives null. That case cannot arise, because `possibleMatch` excludes the person itself and `mergedIntoId: null`.
+* **`editEmail` audit:** the match is added only when a lead was flagged. The detail stays ids only (PF-23). The email audit line is unchanged.
+* **`whyOf` regex:** `[^:·]{1,40}` cannot take a reason's own colon as the label. A reason containing "· " is captured whole by `(.+)`.
+
+## Verdict
+Every round-1 Important (1 to 4) is answered in code, each with a line that fails first; I proved that by mutation for 2 and 3 and for the email-and-phone body. The three new points are Nits and can go in a later row or a follow-up commit.
+
+Verdict: Approve e5cd3c5d7226066001b2dc399d28996565a47787
