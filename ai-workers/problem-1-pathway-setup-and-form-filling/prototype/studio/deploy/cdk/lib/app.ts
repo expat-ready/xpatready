@@ -21,7 +21,10 @@ export function buildApp(props: AppProps = {}): { app: App; stacks: Partial<Reco
   const homes = STAGES.filter((stage) => !edge || app.node.tryGetContext(`xr:webAclArn:${stage}`) !== undefined);
   const stacks: Partial<Record<Stage, EstateStack>> = Object.fromEntries(homes.map((stage) => [stage, new EstateStack(app, `xr-${stage}`, { stage })]));
   for (const stage of homes) stacks[stage]!.addStackDependency(copies[stage], "the plan copies into this vault");
-  if (!edge) return { app, stacks, copies };
+  if (!edge) {
+    if (app.node.tryGetContext("xr:wafMode") !== undefined) throw new Error("xr:wafMode is for xr:edge=cloudfront only (AWS WAF sits on the edge's distribution)");
+    return { app, stacks, copies };
+  }
   const mode = (app.node.tryGetContext("xr:wafMode") ?? "count") as WafMode;
   const wafs = Object.fromEntries(STAGES.map((stage) => {
     const logs = new WafLogsStack(app, `xr-${stage}-waf-logs`, { stage, logDays: EDGE_LOG_DAYS, abortDays: EDGE_ABORT_DAYS });

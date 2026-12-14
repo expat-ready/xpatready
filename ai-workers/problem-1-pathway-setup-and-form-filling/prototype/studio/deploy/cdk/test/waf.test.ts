@@ -4,14 +4,14 @@
 // copy, so no check is blind. Synth only: no AWS account, key or network. Run: npm test.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { readFileSync, readdirSync, statSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { allStacks, buildApp } from "../lib/app.ts";
-import { REGION_ALLOW, WAF_REQUIRED_GROUPS, bucketFindings, regionFindings, resourcePolicyFindings, typeFindings, wafFindings, type Template } from "../lib/checks.ts";
+import { REGION_ALLOW, WAF_BAR, WAF_REQUIRED_GROUPS, bucketFindings, regionFindings, resourcePolicyFindings, typeFindings, wafAppFindings, wafFindings, type SynthStack, type Template } from "../lib/checks.ts";
 import { DISTRIBUTION_ID } from "../lib/edge.ts";
 import { edgeFindings } from "../lib/service-checks.ts";
-import { HOOKS_PATH, MANAGED_GROUPS, SIGN_IN_PATHS, WAF_REGION } from "../lib/waf.ts";
+import { COUNTED_CORE_RULES, HOOKS_LIMIT, HOOKS_PATH, MANAGED_GROUPS, REDACTED_HEADERS, SIGN_IN_LIMIT, SIGN_IN_PATHS, WAF_LOG_PREFIX, WAF_REGION, WINDOW_SECONDS } from "../lib/waf.ts";
 import { WEB_ACL_CONTEXT, sampleWebAclArn } from "./fixtures/web-acl.ts";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -23,6 +23,7 @@ const stacks = build();
 const blockStacks = build({ "xr:wafMode": "block" });
 const tpl = (name: string, from = stacks) => from.find((s) => s.name === name)!.template;
 const clone = (t: Template): Template => JSON.parse(JSON.stringify(t));
+const json = (v: unknown) => JSON.stringify(v ?? null);
 type J = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any -- planted templates are edited freely
 const acl = (t: Template) => t.Resources!.WebAcl.Properties as J;
 const rule = (t: Template, name: string) => (acl(t).Rules as J[]).find((r) => r.Name === name || r.Statement?.ManagedRuleGroupStatement?.Name === name)!;
@@ -64,6 +65,7 @@ test("AWS-WAF fail: any managed group removed, pinned, overridden wrongly, or me
   for (const g of WAF_REQUIRED_GROUPS) caught("staging", `0 rules use the managed group ${g}`, (t) => { acl(t).Rules = (acl(t).Rules as J[]).filter((r) => r.Statement?.ManagedRuleGroupStatement?.Name !== g); });
   caught("production", "is pinned to version", (t) => { rule(t, "AWSManagedRulesKnownBadInputsRuleSet").Statement.ManagedRuleGroupStatement.Version = "Version_1.0"; });
   caught("staging", "is not scoped off /api/hooks/", (t) => { delete rule(t, "AWSManagedRulesCommonRuleSet").Statement.ManagedRuleGroupStatement.ScopeDownStatement; });
+  caught("staging", "rule overrides", (t) => { rule(t, "AWSManagedRulesCommonRuleSet").Statement.ManagedRuleGroupStatement.RuleActionOverrides[0].Name = "CrossSiteScripting_BODY"; });
   caught("staging", "rule overrides", (t) => { rule(t, "AWSManagedRulesCommonRuleSet").Statement.ManagedRuleGroupStatement.RuleActionOverrides.push({ Name: "CrossSiteScripting_BODY", ActionToUse: { Count: {} } }); });
   caught("staging", "rule overrides", (t) => { rule(t, "AWSManagedRulesAmazonIpReputationList").Statement.ManagedRuleGroupStatement.RuleActionOverrides = [{ Name: "AWSManagedIPReputationList", ActionToUse: { Count: {} } }]; });
   caught("staging", "excludes rules", (t) => { rule(t, "AWSManagedRulesCommonRuleSet").Statement.ManagedRuleGroupStatement.ExcludedRules = [{ Name: "NoUserAgent_HEADER" }]; });
@@ -75,6 +77,7 @@ test("AWS-WAF fail: either rate rule removed, widened, unscoped, or blocking whe
   caught("staging", "0 rules named xr-sign-in-rate", (t) => { acl(t).Rules = (acl(t).Rules as J[]).filter((r) => r.Name !== "xr-sign-in-rate"); });
   caught("production", "0 rules named xr-hooks-rate", (t) => { acl(t).Rules = (acl(t).Rules as J[]).filter((r) => r.Name !== "xr-hooks-rate"); });
   caught("staging", "xr-sign-in-rate's limit", (t) => { rule(t, "xr-sign-in-rate").Statement.RateBasedStatement.Limit = 100000; });
+  caught("staging", "xr-hooks-rate's limit", (t) => { rule(t, "xr-hooks-rate").Statement.RateBasedStatement.Limit = 301; });
   caught("staging", "per viewer address", (t) => { rule(t, "xr-sign-in-rate").Statement.RateBasedStatement.AggregateKeyType = "CONSTANT"; });
   caught("staging", "window", (t) => { rule(t, "xr-sign-in-rate").Statement.RateBasedStatement.EvaluationWindowSec = 600; });
   caught("staging", "xr-sign-in-rate is not scoped", (t) => { rule(t, "xr-sign-in-rate").Statement.RateBasedStatement.ScopeDownStatement.OrStatement.Statements.pop(); });
@@ -83,6 +86,7 @@ test("AWS-WAF fail: either rate rule removed, widened, unscoped, or blocking whe
   caught("staging", "xr-sign-in-rate's action", (t) => { rule(t, "xr-sign-in-rate").Action = { Count: {} }; }, "block");
   caught("staging", "allows: an allow rule skips", (t) => { (acl(t).Rules as J[]).push({ Name: "open", Priority: 9, Action: { Allow: {} }, Statement: {}, VisibilityConfig: { CloudWatchMetricsEnabled: true, SampledRequestsEnabled: true } }); });
   caught("staging", "rule priorities repeat", (t) => { rule(t, "xr-hooks-rate").Priority = 0; });
+  caught("staging", "runs before a rate rule", (t) => { rule(t, "xr-sign-in-rate").Priority = 9; });
 });
 
 test("AWS-WAF fail: the web ACL's scope, default, name, and its log (destination, redaction, filter)", () => {
@@ -93,6 +97,7 @@ test("AWS-WAF fail: the web ACL's scope, default, name, and its log (destination
   caught("staging", "0 logging configurations", (t) => { delete t.Resources!.WebAclLogging; });
   caught("staging", "not this stage's ca-central-1 WAF log bucket", (t) => { (t.Resources!.WebAclLogging.Properties as J).LogDestinationConfigs = ["arn:aws:s3:::aws-waf-logs-elsewhere"]; });
   caught("staging", "keeps the cookie header", (t) => { (t.Resources!.WebAclLogging.Properties as J).RedactedFields = [{ SingleHeader: { Name: "authorization" } }]; });
+  caught("staging", "keeps the x-staff-session header", (t) => { const p = t.Resources!.WebAclLogging.Properties as J; p.RedactedFields = (p.RedactedFields as J[]).filter((f) => f.SingleHeader.Name !== "x-staff-session"); });
   caught("staging", "a logging filter", (t) => { (t.Resources!.WebAclLogging.Properties as J).LoggingFilter = { DefaultBehavior: "DROP", Filters: [] }; });
 });
 
@@ -119,16 +124,85 @@ test("AWS-WAF: edge mode builds a stage's home stack only with its own web ACL A
   assert.ok(!allStacks(buildApp().app).some((s) => s.name.includes("-waf")));
 });
 
-test("AWS-WAF: each sign-in door the rule covers is still a route in the API, and the webhooks are under /api/hooks/", () => {
-  const routes = [
-    { file: "platform/identity/session/routes.ts", controller: "api/platform", posts: ["session/sign-in", "session/passkey"] },
-    { file: "platform/client-identity/routes.ts", controller: "api/portal/session", posts: ["sign-in"] },
-  ];
-  const found = routes.flatMap(({ file, controller, posts }) => {
-    const src = readFileSync(join(API, file), "utf8");
-    assert.ok(src.includes(`@Controller("${controller}")`), `${file}: @Controller("${controller}")`);
-    return posts.map((p) => { assert.ok(src.includes(`@Post("${p}")`), `${file}: @Post("${p}")`); return `/${controller}/${p}`; });
-  });
-  assert.deepEqual(found.sort(), [...SIGN_IN_PATHS].sort());
+test("AWS-WAF: lib/waf.ts's values meet the check's own bar (review R1-2: the check does not read them)", () => {
+  assert.deepEqual(MANAGED_GROUPS, WAF_REQUIRED_GROUPS);
+  assert.deepEqual([WINDOW_SECONDS, HOOKS_PATH, WAF_LOG_PREFIX], [WAF_BAR.window, WAF_BAR.hooksPath, WAF_BAR.logPrefix]);
+  assert.ok(SIGN_IN_LIMIT <= WAF_BAR.signInLimit && HOOKS_LIMIT <= WAF_BAR.hooksLimit);
+  assert.deepEqual([...SIGN_IN_PATHS].sort(), [...WAF_BAR.signInPaths].sort());
+  assert.deepEqual(COUNTED_CORE_RULES, WAF_BAR.countedCoreRules);
+  assert.deepEqual([...REDACTED_HEADERS].sort(), [...WAF_BAR.redactedHeaders].sort());
+});
+
+/** Every file under a folder (the API's source), recursively. */
+const files = (dir: string): string[] => readdirSync(dir).flatMap((n) => { const p = join(dir, n); return statSync(p).isDirectory() ? files(p) : /\.tsx?$/.test(n) ? [p] : []; });
+
+test("AWS-WAF: every sign-in door in the API (@StaffSignIn, @PortalSignIn, @SystemSignIn) sits under a rate-limited prefix; the webhooks under /api/hooks/", () => {
+  const doors: string[] = [];
+  for (const f of files(API)) {
+    let controller = "";
+    for (const line of readFileSync(f, "utf8").split("\n")) {
+      const c = /^@Controller\("([^"]*)"\)/.exec(line.trim());
+      if (c) controller = c[1];
+      const route = /@(?:Get|Post|Put|Patch|Delete)\("([^"]*)"\)/.exec(line);
+      if (route && /@(StaffSignIn|PortalSignIn|SystemSignIn)\(/.test(line)) doors.push(`/${controller}/${route[1]}`.replace(/\/+/g, "/").toLowerCase());
+    }
+  }
+  assert.ok(doors.length >= 15, `found only ${doors.length} doors: the scan is broken\n${doors.join("\n")}`);
+  for (const d of ["/api/platform/session/sign-in", "/api/platform/session/callback", "/api/portal/session/sign-in", "/api/portal/password/forgot"]) assert.ok(doors.includes(d), d);
+  const outside = doors.filter((d) => !SIGN_IN_PATHS.some((p) => d.startsWith(p)));
+  assert.deepEqual(outside, [], "a sign-in door outside SIGN_IN_PATHS");
   for (const f of ["platform/billing/routes.ts", "client-money/card/routes.ts"]) assert.ok(readFileSync(join(API, f), "utf8").includes(`@Controller("${HOOKS_PATH.slice(1, -1)}")`), f);
+});
+
+test("AWS-WAF: every credential header the web app or the API reads is redacted from the WAF log", () => {
+  const web = join(API, "..", "..", "web", "src");
+  const src = [...files(API), ...files(web)].map((f) => readFileSync(f, "utf8")).join("\n");
+  const sessionish = [...new Set([...src.matchAll(/["'](x-[a-z0-9-]*(?:session|token|auth|key)[a-z0-9-]*)["']/gi)].map((m) => m[1].toLowerCase()))];
+  assert.ok(sessionish.includes("x-staff-session") && sessionish.includes("x-support-session"), sessionish.join(", "));
+  for (const h of sessionish) assert.ok(REDACTED_HEADERS.includes(h), `${h} is not redacted from the WAF log`);
+});
+
+// --- round 1 breaker (qa/reviews/claude-runtime-aws-waf.break-report.md): each break that got through, now caught
+const swap = (from: SynthStack[], name: string, f: (t: Template) => void): SynthStack[] => from.map((s) => { if (s.name !== name) return s; const t = clone(s.template); f(t); return { ...s, template: t }; });
+
+test("AWS-WAF break A2: only the distribution's own web ACL ARN may name us-east-1; any other us-east-1 setting on a distribution is caught", () => {
+  assert.deepEqual(regionFindings(stacks, REGION_ALLOW), []);
+  const plant = swap(stacks, "xr-staging", (t) => { const c = t.Resources![DISTRIBUTION_ID].Properties!.DistributionConfig as J; c.Origins[0].DomainName = "origin.s3.us-east-1.amazonaws.com"; });
+  assert.ok(regionFindings(plant, REGION_ALLOW).some((l) => l.includes("xr-staging/EdgeDistribution") && l.includes("us-east-1")));
+  const lambda = swap(stacks, "xr-staging", (t) => { const c = t.Resources![DISTRIBUTION_ID].Properties!.DistributionConfig as J; c.DefaultCacheBehavior.LambdaFunctionAssociations = [{ EventType: "viewer-request", LambdaFunctionARN: "arn:aws:lambda:us-east-1:123456789012:function:x:1" }]; });
+  assert.ok(regionFindings(lambda, REGION_ALLOW).some((l) => l.includes("names region us-east-1")));
+  // a web ACL ARN that is not a stage's own (another name) is scanned, so its region is a finding
+  const other = swap(stacks, "xr-staging", (t) => { (t.Resources![DISTRIBUTION_ID].Properties!.DistributionConfig as J).WebACLId = "arn:aws:wafv2:us-east-1:123456789012:global/webacl/other/473e64fd-f30b-4765-81a0-62ad96dd167a"; });
+  assert.ok(regionFindings(other, REGION_ALLOW).some((l) => l.includes("names region us-east-1")));
+});
+
+test("AWS-WAF break A1, W1, B1: the whole app's WAF logs go only to the Canadian bucket; a stray ACL, a condition, a removed log stack are caught", () => {
+  assert.deepEqual(wafAppFindings(stacks, "count"), []);
+  assert.deepEqual(wafAppFindings(blockStacks, "block"), []);
+  // A1: another us-east-1 stack with an ACL logging to a us-east-1 log group
+  const stray: SynthStack = { name: "xr-extra", region: "us-east-1", template: { Resources: {
+    Acl: clone(tpl("xr-staging-waf")).Resources!.WebAcl,
+    Log: { Type: "AWS::WAFv2::LoggingConfiguration", Properties: { ResourceArn: { "Fn::GetAtt": ["Acl", "Arn"] }, LogDestinationConfigs: ["arn:aws:logs:us-east-1:123456789012:log-group:aws-waf-logs-x"] } } } } };
+  assert.ok(wafAppFindings([...stacks, stray], "count").some((l) => l.startsWith("xr-extra: AWS WAF resources outside")));
+  // A1 inside the real stack: a destination built from the stack's own region
+  assert.ok(wafAppFindings(swap(stacks, "xr-staging-waf", (t) => { (t.Resources!.WebAclLogging.Properties as J).LogDestinationConfigs = [{ "Fn::Join": ["", ["arn:aws:firehose:", { Ref: "AWS::Region" }, ":123456789012:deliverystream/aws-waf-logs-x"]] }]; }), "count").some((l) => l.includes("not this stage's ca-central-1 WAF log bucket")));
+  // W1: a condition on the logging, or on the bucket
+  assert.ok(wafAppFindings(swap(stacks, "xr-staging-waf", (t) => { (t.Resources!.WebAclLogging as J).Condition = "Never"; (t as J).Conditions = { Never: { "Fn::Equals": ["a", "b"] } }; }), "count").some((l) => l.includes("has a Condition")));
+  assert.ok(wafAppFindings(swap(stacks, "xr-production-waf-logs", (t) => { const [id] = Object.keys(t.Resources!).filter((k) => t.Resources![k].Type === "AWS::S3::Bucket"); (t.Resources![id] as J).Condition = "Never"; }), "count").some((l) => l.includes("a condition")));
+  // the log stack removed, or holding something else
+  assert.ok(wafAppFindings(stacks.filter((s) => s.name !== "xr-staging-waf-logs"), "count").some((l) => l.includes("no xr-staging-waf-logs stack")));
+  assert.ok(wafAppFindings(swap(stacks, "xr-staging-waf-logs", (t) => { t.Resources!.Extra = { Type: "AWS::SNS::Topic", Properties: {} }; }), "count").some((l) => l.includes("not exactly this stage's WAF log bucket")));
+  // B1: a data bucket in the home stack given the WAF log bucket's name keeps every data-bucket rule
+  const home = clone(tpl("xr-staging"));
+  const [data] = Object.entries(home.Resources!).find(([, r]) => r.Type === "AWS::S3::Bucket" && json(r.Properties?.BucketEncryption).includes("aws:kms"))!;
+  (home.Resources![data].Properties as J).BucketName = { "Fn::Join": ["", ["aws-waf-logs-xr-staging-", { Ref: "AWS::AccountId" }]] };
+  delete (home.Resources![data].Properties as J).VersioningConfiguration;
+  assert.ok(bucketFindings(home).some((l) => l.includes(`${data}: versioning not enabled`)));
+  // metrics off as a string, and the ACL's own metrics
+  caught("staging", "metrics or sampled requests off", (t) => { rule(t, "xr-sign-in-rate").VisibilityConfig.CloudWatchMetricsEnabled = "false"; });
+  caught("staging", "the web ACL's metrics", (t) => { acl(t).VisibilityConfig.SampledRequestsEnabled = false; });
+});
+
+test("AWS-WAF: xr:wafMode outside edge mode is refused in words", () => {
+  assert.throws(() => buildApp({ context: { "xr:wafMode": "block" } }), /xr:wafMode is for xr:edge=cloudfront only/);
 });

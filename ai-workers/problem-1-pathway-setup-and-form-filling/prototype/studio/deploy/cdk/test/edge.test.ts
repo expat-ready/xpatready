@@ -10,7 +10,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { Stack } from "aws-cdk-lib";
 import { allStacks, buildApp } from "../lib/app.ts";
-import { REGION_ALLOW, availabilityFindings, backupFindings, bucketFindings, bypassFindings, edgeLogBuckets, regionFindings, resourcePolicyFindings, typeFindings, vaultFindings, type Template } from "../lib/checks.ts";
+import { REGION_ALLOW, availabilityFindings, backupFindings, bucketFindings, bypassFindings, edgeLogBuckets, regionFindings, resourcePolicyFindings, typeFindings, vaultFindings, wafAppFindings, type Template } from "../lib/checks.ts";
 import { DISTRIBUTION_ID } from "../lib/edge.ts";
 import { alarmFindings, retentionFindings } from "../lib/observability.ts";
 import { AppService, NO_DOMAIN, STAFF_REFRESH_MINUTES } from "../lib/service.ts";
@@ -52,8 +52,8 @@ for (const s of homes) {
       ...filesTaskFindings(s.template), ...signInTaskFindings(s.template, stage), ...retentionFindings(s.template, stage), ...alarmFindings(s.template, stage), ...backupFindings(s, edge)], []);
   });
 }
-test("PF-8cf: the region, bypass, resource-policy, type and vault guards pass on the whole edge app (every stack)", () =>
-  assert.deepEqual([...regionFindings(edge, REGION_ALLOW), ...bypassFindings(edge), ...resourcePolicyFindings(edge), ...typeFindings(edge), ...vaultFindings(edge)], []));
+test("PF-8cf: the region, bypass, resource-policy, type, vault and WAF guards pass on the whole edge app (every stack)", () =>
+  assert.deepEqual([...regionFindings(edge, REGION_ALLOW), ...bypassFindings(edge), ...resourcePolicyFindings(edge), ...typeFindings(edge), ...vaultFindings(edge), ...wafAppFindings(edge, "count")], []));
 
 test("PF-8cf fail: edgeFindings fails a domain stack and an F3 (self-signed) stack; the F3 and listener checks fail an edge stack", () => {
   const domainStaging = allStacks(buildApp().app).find((s) => s.name === "xr-staging")!.template;

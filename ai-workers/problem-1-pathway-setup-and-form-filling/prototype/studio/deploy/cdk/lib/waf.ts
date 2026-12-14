@@ -11,7 +11,7 @@
 // WAF stack's deploy, like xr:cfPrefixList: synth needs no account and no cross-region lookup. Order and why: README.
 //
 // Rules, in order (the first match that allows or blocks ends the evaluation; a count goes on):
-//  1. xr-sign-in-rate: per viewer address, the sign-in doors over SIGN_IN_LIMIT in WINDOW_SECONDS → block (count in count mode).
+//  1. xr-sign-in-rate: per viewer address, the sign-in doors (SIGN_IN_PATHS) over SIGN_IN_LIMIT in WINDOW_SECONDS → block (count in count mode).
 //  2. xr-hooks-rate: per viewer address, /api/hooks/* over HOOKS_LIMIT → COUNT ONLY, in both modes. Stripe's webhooks
 //     arrive there and must never be blocked: the row allows "that rule counts, or allows Stripe's published IP list".
 //     Stripe's list (stripe.com/files/ips, docs.stripe.com/ips) was not reached from this lane (the proxy refuses both
@@ -38,9 +38,12 @@ export const webAclArnPattern = (stage: Stage) => new RegExp(`^arn:aws:wafv2:us-
  *  "The name that you give the destination must start with `aws-waf-logs-`"); the account makes it unique. */
 export const WAF_LOG_PREFIX = "aws-waf-logs-";
 export const wafLogBucketName = (stage: Stage) => `${WAF_LOG_PREFIX}xr-${stage}-${Aws.ACCOUNT_ID}`;
-/** The sign-in doors (api/src: platform/identity/session/routes.ts staff password, code and passkey; platform/client-
- *  identity/routes.ts the client portal's password door). test/waf.test.ts checks each is still a route in the API. */
-export const SIGN_IN_PATHS = ["/api/platform/session/sign-in", "/api/platform/session/passkey", "/api/portal/session/sign-in"];
+/** The sign-in doors, by prefix: every route the API marks @StaffSignIn, @PortalSignIn or @SystemSignIn (no session yet:
+ *  staff password, code, passkey and callback; the client portal's password, forgot-password and invitation doors; our
+ *  staff's invitations) sits under one of these. test/waf.test.ts reads the API's routes and fails on a door outside them.
+ *  Staff session refresh and end sit under the first too (Sample limit; the count week shows whether a shared office
+ *  address needs a higher one). */
+export const SIGN_IN_PATHS = ["/api/platform/session/", "/api/portal/session/", "/api/portal/password/", "/api/portal/invitations/", "/api/system/session/", "/api/system/invites/"];
 export const HOOKS_PATH = "/api/hooks/";
 /** Sample: requests per viewer address per window. Valid windows are 60, 120, 300 and 600 seconds (aws-cdk-lib 2.278.0,
  *  RateBasedStatement `evaluationWindowSec`). */
@@ -50,8 +53,10 @@ export const HOOKS_LIMIT = 300;
 export const MANAGED_GROUPS = ["AWSManagedRulesCommonRuleSet", "AWSManagedRulesKnownBadInputsRuleSet", "AWSManagedRulesAmazonIpReputationList"];
 /** The core set's rules that only count: uploads (tus chunks, documents) are large bodies. */
 export const COUNTED_CORE_RULES = ["SizeRestrictions_BODY"];
-/** Never written to the WAF log: the session cookie and any bearer token. */
-export const REDACTED_HEADERS = ["authorization", "cookie"];
+/** Never written to the WAF log: every request header that carries a credential (review R1-1): the bearer token, the
+ *  cookies, the staff session (web/src/lib/api.ts), our staff's support session (platform/support-session), and an API
+ *  key header (the app only sends one, to BoldSign; redacted should a caller ever send one to us). */
+export const REDACTED_HEADERS = ["authorization", "cookie", "x-staff-session", "x-support-session", "x-api-key"];
 
 const startsWith = (path: string): wafv2.CfnWebACL.StatementProperty => ({
   byteMatchStatement: { fieldToMatch: { uriPath: {} }, positionalConstraint: "STARTS_WITH", searchString: path, textTransformations: [{ priority: 0, type: "LOWERCASE" }] },
