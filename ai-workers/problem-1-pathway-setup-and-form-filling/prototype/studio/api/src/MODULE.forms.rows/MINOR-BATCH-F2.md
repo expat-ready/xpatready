@@ -1,0 +1,2 @@
+Tests: `tests/check_forms_minor_batch_f2.ts` (QA-202 planted runs stay in the copy's STUDIO_VAR/runs, QA-203 an uncaptioned box named in words, QA-267 a condition released only once published, QA-268 a reader must require the question's condition, QA-269 Preview's REQUIRE, QA-335 one "write by hand" line per question).
+Tests: `tests/check_forms_qa138_live_off_browser.cjs` (QA-138: with AI off, Draft with AI greys Live with the reason and starts on Saved).
