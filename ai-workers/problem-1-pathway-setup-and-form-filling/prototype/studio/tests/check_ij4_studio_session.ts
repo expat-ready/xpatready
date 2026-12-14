@@ -22,6 +22,7 @@ import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { apartFromRequest, CASE_SIDE, need, starterOf, STUDIO_SIDE, studioSessionRequest } from "../api/src/core.ts";
 import { contentActorOf } from "../api/src/features/studio-staff-door.ts";
+import { stopFinderRun } from "../api/src/finder.ts";
 import { AuditEventAdapter, AuditRefused } from "../api/src/platform/audit/audit-event.ts";
 import { requestScope } from "../api/src/platform/observability/log.ts";
 import { CONTENT_DUTY_KEYS, contentDutiesOf, SYSTEM_ROLES } from "../api/src/platform/system-identity/keys.ts";
@@ -105,8 +106,15 @@ async function decisions() {
   const live = await starterOf(fakeDb("ACTIVE"), author.id), gone = await starterOf(fakeDb("DEACTIVATED"), author.id);
   const stopped = (() => { try { need(gone, "author"); return "ran"; } catch (e) { return String((e as Error).message); } })();
   ok("IJ-4 fail (review nit 6): a starter deactivated since the launch has no duty, so the finder's author check stops the run", live.duties.join() === "author,review" && gone.duties.length === 0 && stopped !== "ran", { live: live.duties, gone: gone.duties, stopped });
+  // Review nit 11: a finder run its starter's duty check refused is FAILED, and so are its steps: none stays WAITING.
+  const rows = { batch: [{ id: "b1", status: "RUNNING", message: "" }], job: ["RUNNING", "WAITING", "WAITING", "WAITING", "WAITING", "WAITING"].map((status, i) => ({ id: `j${i}`, batchId: "b1", status, message: "" })) };
+  const hit = (r: Record<string, unknown>, w: Record<string, unknown>) => Object.entries(w).every(([k, v]) => v && typeof v === "object" && "in" in v ? (v as { in: unknown[] }).in.includes(r[k]) : r[k] === v);
+  const upd = (list: Record<string, unknown>[]) => ({ updateMany: async (a: { where: Record<string, unknown>; data: Record<string, unknown> }) => { const m = list.filter((r) => hit(r, a.where)); m.forEach((r) => Object.assign(r, a.data)); return { count: m.length }; } });
+  await stopFinderRun({ aiBatch: upd(rows.batch), draftingJob: upd(rows.job) } as never, "b1", new Error("Only the content author can do this."));
+  ok("IJ-4 fail (review nit 11): a refused finder run is FAILED with the reason, its running step FAILED and its waiting steps SKIPPED (none left WAITING)",
+    rows.batch[0].status === "FAILED" && /stopped: Only the content author/.test(rows.batch[0].message) && rows.job[0].status === "FAILED" && rows.job.slice(1).every((j) => j.status === "SKIPPED" && /stopped before this step/.test(j.message)), rows);
   const src = (f: string) => readFileSync(join(STUDIO, "api", "src", f), "utf8");
-  ok("IJ-4 pass (review finding 5): the AI queue and the form finder start each step apart from the request", /apartFromRequest\(`ai-step:\$\{id\}`, \(\) => this\.step\(id\)\)/.test(src("ai.ts")) && /apartFromRequest\(`finder:\$\{batchId\}`, \(\) => this\.execute\(batchId\)\)/.test(src("finder.ts")));
+  ok("IJ-4 pass (review finding 5): the AI queue and the form finder start each step apart from the request", /apartFromRequest\(`ai-step:\$\{id\}`, \(\) => this\.step\(id\)\)/.test(src("ai.ts")) && /apartFromRequest\(`finder:\$\{batchId\}`, \(\) => this\.execute\(batchId\)\)\.catch\(\(e\) => stopFinderRun\(/.test(src("finder.ts")));
   ok("IJ-4 pass (review nits 6, 9): the finder run and the AI draft step both re-check their starter's author duty", [src("ai.ts"), src("finder.ts")].every((f) => /await starterOf\([^\n]*\n\s*need\(actor, "author"\)/.test(f)));
 
 }
