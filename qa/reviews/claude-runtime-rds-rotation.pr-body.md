@@ -1,0 +1,69 @@
+Infrastructure as code only (deploy/cdk); no app code, no migration, no shared contract. Changed shared file: `eslint-suppressions.json` loses one entry (a lint problem in `checks.ts` this row removed).
+
+## Explainer
+What changed: the database's admin password is now looked after by AWS itself: RDS keeps it in Secrets Manager under our own encryption key and changes it on a schedule, so no one ever holds a password that never changes. Performance Insights (AWS's view of which queries load the database) is switched on, and AWS Budgets emails the on-call address when the month's spend passes 80 % and 100 % of a Sample amount.
+Why: the founder's ask (14 Dec 07:0x IST: "fix those real gaps … switch on those features, and test it"), vendor-audit item 4. Before this the admin password was made once by CDK and never rotated, Performance Insights was off, and nothing warned before spend ran away.
+What could break: (1) the deploy deletes the old CDK-made admin secret, and each rotation changes `xr_admin`'s password with no overlap: anything that signs in as `xr_admin` stops. If the app's owner address (`xr/<stage>/DATABASE_OWNER_URL`, used by the job runner and migrations) signs in as `xr_admin`, the first rotation stops jobs and migrations. Runbook §8 step 1 checks this before the deploy (it prints the role name only), and stops there if it is `xr_admin` (see Questions). (2) Performance Insights must be supported on staging's `db.t4g.medium` (Unconfirmed until the staging deploy). (3) A budget covers the whole AWS account: if staging and production share one, each budget sees both.
+
+## What and why
+Row **RDS-ROTATION-INSIGHTS** (vendor-audit section, `origin/claude/answers-vendor-rows-1214`, reaches main with its records PR), word for word: "The database admin password rotates by itself, Performance Insights is on, and AWS Budgets warns before spend runs away."
+* `lib/estate.ts`: `credentials: Credentials.fromUsername("xr_admin", { encryptionKey: key })` with `manageMasterUserPassword: true` (was `fromGeneratedSecret`). This is **RDS-managed** rotation, not the hosted rotation Lambda: the Lambda would need a route from the isolated data subnets to Secrets Manager (a VPC endpoint, paid), and aws-cdk-lib 2.278.0 refuses `addRotationSingleUser` once RDS manages the password ("RDS automatically rotates the master password when it manages the secret"). The managed secret is on the stage KMS key (`MasterUserSecret.KmsKeyId`), which answers the row's "which one fits a KMS-keyed secret". Performance Insights is on with the stage key and 7 days (`PI_DAYS`, CloudFormation's default and the free retention).
+* `lib/observability.ts`: one `AWS::Budgets::Budget` per home stack, `xr-<stage>-monthly`, monthly cost, Sample US$300 for staging and US$1,500 for production, with alerts on **actual** spend over **80 %** and **100 %** (`BUDGET_ALERT_PCTS`), each emailing exactly the on-call address parameter (`OnCallEmail`, PF-23c's).
+* `lib/checks.ts`: `databaseFindings` now also fails a database whose admin password is not RDS-managed, a template that sets the password, a managed secret or Performance Insights on a key the stack does not define, Performance Insights off, or retention other than 7 days. The new `budgetFindings` requires exactly one budget, monthly cost, a positive US$ amount, the 80 % and 100 % actual-spend alerts, and the on-call address only. The region guard admits `OnCallEmail` as an EMAIL subscriber's `Address` and nowhere else on the budget. `AWS::Budgets::Budget` is added to `ESTATE_TYPES`.
+* `test/rotation-insights.test.ts` (new): passes on the four real home stacks (domain and no-domain), and names each broken copy (7 database breaks, 8 budget breaks). `test/observability.test.ts`: the region-guard cases cover the budget (an SNS subscriber, the address in its name). `test/edge.test.ts`: PF-8cf's "nothing else moves" hashes for the two home stacks are this row's; the copy stacks are unchanged.
+* `deploy/RUNBOOK-secrets.md` §8: the staging steps (owner-role pre-check, `cdk diff`, deploy, the forced rotation, the health check after it, the evidence file). `deploy/cdk/README.md`: the database and checks lines.
+
+## Plan
+1. CDK: rotation, Performance Insights and the budget (done). 2. Guards and tests, pass and fail, with one mutation (done). 3. Runbook steps for staging (done). 4. Reviewer agent on the exact head. 5. **Staging proof** under the founder's AWS session (this lane's AWS keys are refused: `aws sts get-caller-identity` → `InvalidClientTokenId`): runbook §8 steps 1–7. Production stays on hold (STATE).
+
+## Done when (stop after 3 tries)
+* `cdk synth` shows rotation on the admin secret, Performance Insights on with the stage key, and the budget with two alerts. **Met:** `npm run synth` exit 0; the template diff of `xr-staging` against main is below.
+* `checks.ts` tests fail if any of them is removed. **Met:** `node --test test/rotation-insights.test.ts` exit 0 (6 pass); each removal named; the mutation below.
+* On staging: one rotation run, then the app's health check still passes (the app reads the new password). **Not met yet: needs the founder's AWS session** (RUNBOOK-secrets.md §8; see Questions).
+* Full suites green; `Reviewer: Approve <head>`.
+
+Mutation: estate.ts admin credentials back to main's `fromGeneratedSecret("xr_admin")` (no `manageMasterUserPassword`) -> `test/rotation-insights.test.ts` fails 4 of 6 ("the admin password is not managed (and rotated) by RDS"), exit 1; restored, exit 0
+
+## Checks and results
+* `cd deploy/cdk && node --test test/*.test.ts` → 281 pass, 0 fail, exit 0
+* `npx eslint deploy/cdk/` → exit 0
+* `npm run synth` → exit 0
+* `cdk diff xr-staging` (offline half): the synthesized `xr-staging` template, main vs this branch:
+```
+[-] AWS::SecretsManager::Secret xrstagingDatabaseSecret… (the old CDK-made admin secret)
+[-] AWS::SecretsManager::SecretTargetAttachment DatabaseSecretAttachmentE5D1B020
+[~] AWS::RDS::DBInstance DatabaseB269D8BB
+     MasterUserPassword : {{resolve:secretsmanager:…:SecretString:password::}} -> (removed)
+     EnablePerformanceInsights : -> true
+     ManageMasterUserPassword : -> true
+     MasterUserSecret : -> {"KmsKeyId":{"Fn::GetAtt":["DataKey17AFBB84","Arn"]}}
+     PerformanceInsightsKMSKeyId : -> {"Fn::GetAtt":["DataKey17AFBB84","Arn"]}
+     PerformanceInsightsRetentionPeriod : -> 7
+[+] AWS::Budgets::Budget ObservabilityMonthlyBudgetE2545274
+```
+  The live `npx cdk diff xr-staging -c xr:domain=lab.expatready.com -c xr:serviceTasks=1` needs AWS credentials: runbook §8 step 2 expects exactly this.
+* `run-suites.sh --changed origin/main..HEAD` selects ALL (the `eslint-suppressions.json` line maps to every suite), so per `/next` §4 only the touched files' suites ran here (the CDK suite above, eslint); the PR's GitHub check runs the rest.
+* `node product/tools/graph.mjs --check` → exit 0
+* `node tools/count-any.mjs --against origin/main` → 413 at base, 413 now, exit 0
+
+## Vendor facts (P-170)
+* aws-cdk-lib 2.278.0 (`node_modules/aws-cdk-lib/aws-rds/lib/rds.generated.d.ts`, CloudFormation's own property docs, read 14 Dec): `ManageMasterUserPassword` "Specifies whether to manage the master user password with AWS Secrets Manager" and "Can't manage the master user password with AWS Secrets Manager if `MasterUserPassword` is specified"; `PerformanceInsightsRetentionPeriod` "Valid Values: `7`, month * 31 …, `731`. Default: `7` days"; `PerformanceInsightsKMSKeyId` "If you do not specify a value … Amazon RDS uses your default KMS key".
+* aws-cdk-lib 2.278.0 (`aws-rds/lib/instance.js`): "Cannot add rotation when `manageMasterUserPassword` is enabled. RDS automatically rotates the master password when it manages the secret."
+* **Unconfirmed** (docs.aws.amazon.com and aws.amazon.com are not reachable from this lane's network): RDS's default rotation period (7 days); whether turning management on for an existing instance sets a new password at once; that 7-day Performance Insights retention is free; how many AWS Budgets are free.
+
+## Cost
+Sample, Unconfirmed: Performance Insights at 7 days is AWS's free tier; AWS Budgets' first budgets are free (two budgets here, one per stack). The managed secret replaces the CDK one (one secret either way). No paid run in this PR (synth and tests only).
+
+## On the demo
+Nothing changes at :4400 (infrastructure only).
+
+Docs read: aws-cdk-lib@2.278.0 aws-rds DatabaseInstanceProps manageMasterUserPassword, performanceInsight*, CfnDBInstance MasterUserSecret (the package's own .d.ts and instance.js in node_modules; no Context7 in this lane)
+Docs read: aws-cdk-lib@2.278.0 aws-budgets CfnBudget (the package's own budgets.generated.d.ts)
+
+Duplicate check: searched BACKLOG*.md and history/BACKLOG-done-*.md (rotation, Performance Insights, Budgets, manageMasterUserPassword), open PRs, main's deploy/cdk and qa/BUGS.md; none (PF-8s rotates the app's own secrets, not the RDS admin password; no Budgets row), as the row says.
+
+## Questions
+* **Question for the tech lead: does `xr/staging/DATABASE_OWNER_URL` sign in as `xr_admin`?** `tools/rds-shape-check.sh` runs the migrations as `xr_admin`, which suggests it does. If so, the first rotation stops the job runner and the migration task (the readiness check includes the job queue). My recommendation: before the staging deploy, a small row that gives the owner its own login role (e.g. `xr_owner`, with RUNBOOK-secrets §3's two-role turns), so the RDS-rotated admin password is used only by people in an emergency. Runbook §8 step 1 checks this and stops if it is `xr_admin`.
+* **For the founder (AWS session):** runbook §8 steps 1–7 on staging: the pre-check, `cdk diff`, `cdk deploy xr-staging`, one forced rotation, the health check after it. This lane's AWS keys are refused (`InvalidClientTokenId`), so it cannot run them.
+
+Context share: about 45 % of this session.
