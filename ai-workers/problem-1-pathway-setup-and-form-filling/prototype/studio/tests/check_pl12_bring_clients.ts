@@ -6,9 +6,10 @@
 //   BC2 the runs make 50 people and 10 cases, each case on the program its row named (Visitor visa → vv.single, Study
 //       permit → sp.outside: the configured Sample's programs), origin IMPORT, Not started;
 //   BC3 a re-run adds nothing: the same people file again creates no one; the case batch cannot run twice (409);
-//   BC4 a row whose program is unknown ("Golden passport", mapped to nothing: P-170, never a guess) is not imported as a
-//       case and says why in words (see "Questions" in the PR: AG18-CASE writes it as SKIP with its reason, not ERROR);
-//   BC5 undo: see "Questions" in the PR (AG18-CASE keeps the cases an undo meets, each listed "Kept" with its reason);
+//   BC4 a row whose program is unknown ("Golden passport", mapped to nothing) is SKIP with the engine's reason "No program
+//       or service: not imported as a case" and makes no case: nothing is guessed (P-170; tech lead's answer 3, 14 Dec);
+//   BC5 undo (tech lead's answer 2, 14 Dec: AG18-CASE's rule): the case batch's undo keeps the 10 cases, each listed Kept
+//       with "is a case"; the people batch's undo then removes the 40 people no case uses and keeps the 10 a case uses;
 //   BC6 the checklist: "Import your clients" is not done on the new firm before its first run, and done after; a run that
 //       imported nothing (FAILED) does not tick it;
 //   BC7 walls: firm B's Owner sees none of firm A's imports, people or cases, and firm B's checklist item stays not done;
@@ -23,6 +24,7 @@ import { chromium } from "playwright";
 import { seedSampleFirms } from "../api/src/platform/seed-sample-firms.ts";
 import { ensureBookingWording, seedFirmFrontOffice } from "../api/src/front-office/firm-seed.ts";
 import { recorder } from "./runtime/api.ts";
+import { NO_PROGRAM_LINE } from "../api/src/platform/import/engine.ts";
 import launchLib from "../acceptance/lib/launch-options.cjs";
 const { default: AxeBuilder } = createRequire(import.meta.url)("@axe-core/playwright") as typeof import("@axe-core/playwright");
 
@@ -113,8 +115,8 @@ try {
   ok("BC1 cases: the dry run lists 10 CREATE rows (60 CREATE with the people) and writes no case", upC.status === 201 && dryC.status < 300 && count(prevC, "CREATE") === 10 && count(prevC, "CREATE") + count(prevP, "CREATE") === 60 && (await caseCount()) === 0,
     { up: upC.status, dry: dryC.body, rows: prevC.map((r) => `${r.row}:${r.outcome}:${r.reasons.map((x) => x.words).join("|")}`) });
   const golden = prevC.find((r) => r.row === 11);
-  ok("BC4: the row with an unknown program (\"Golden passport\", mapped to nothing) is not imported as a case and says why in words; never guessed",
-    !!golden && golden.outcome !== "CREATE" && golden.reasons.some((x) => /No program or service|program/i.test(x.words)), golden);
+  ok("BC4: the row with an unknown program (\"Golden passport\", mapped to nothing) is SKIP with \"No program or service: not imported as a case\"; never guessed",
+    !!golden && golden.outcome === "SKIP" && golden.reasons.some((x) => x.words === NO_PROGRAM_LINE), golden);
   await call(A.token, "POST", `/platform/imports/${upC.body.id}/run`, { dryRunHash: dryC.body.dryRunHash });
   const vC = await settle(A.token, upC.body.id);
   const made = await db.case.findMany({ where: { firmId: A.id, importBatchId: upC.body.id }, select: { id: true, combinationId: true, origin: true, automationState: true, client: { select: { foPersonId: true } } } });
@@ -139,9 +141,17 @@ try {
   const undoC = await call(A.token, "POST", `/platform/imports/${upC.body.id}/undo`, { confirm: true });
   const uC = await settle(A.token, upC.body.id);
   const undoRows = await rowsOf(A.token, upC.body.id, "UNDO");
-  ok("BC5 undo (AG18-CASE's rule on main, see Questions): the case batch's undo ends and lists each of the 10 cases as Kept with its reason in words; no case lost silently",
-    undoC.status < 300 && uC?.state === "UNDONE" && undoRows.length === 10 && undoRows.every((r) => r.outcome === "SKIP" && r.reasons.some((x) => x.words.includes("keeps the cases"))) && (await caseCount()) === 10,
+  ok("BC5 undo, cases: the case batch's undo ends and keeps the 10 cases, each listed Kept (SKIP) with \"is a case\"",
+    undoC.status < 300 && uC?.state === "UNDONE" && undoRows.length === 10 && undoRows.every((r) => r.outcome === "SKIP" && r.reasons.some((x) => x.words.includes("is a case"))) && (await caseCount()) === 10,
     { undo: undoC.status, state: uC?.state, rows: undoRows.slice(0, 2) });
+  const undoP = await call(A.token, "POST", `/platform/imports/${upP.body.id}/undo`, { confirm: true });
+  const uP = await settle(A.token, upP.body.id);
+  const undoPRows = await rowsOf(A.token, upP.body.id, "UNDO");
+  const withCase = new Set(MATTERS.map(([e]) => e));
+  const left = await db.foPerson.findMany({ where: { firmId: A.id, email: { endsWith: `-${run}@sample.invalid` } }, select: { email: true } });
+  ok("BC5 undo, people: the people batch's undo removes the 40 people no case uses and keeps the 10 a case uses (listed Kept with its reason)",
+    undoP.status < 300 && uP?.state === "UNDONE" && count(undoPRows, "CREATE") === 40 && count(undoPRows, "SKIP") === 10 && left.length === 10 && left.every((p) => withCase.has(p.email ?? "")),
+    { undo: undoP.status, state: uP?.state, removed: count(undoPRows, "CREATE"), kept: count(undoPRows, "SKIP"), left: left.length });
   ok("BC6: an undo does not untick \"Import your clients\" (one run finished)", (await importDone(A.token)) === true);
 
   // ------------------------------------------------------------------------------------------------ BC6 fail, BC7 walls
