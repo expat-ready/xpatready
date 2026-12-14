@@ -149,8 +149,10 @@ const tsx = (f) => spawnSync(path.join(STUDIO, "node_modules", ".bin", "tsx"), [
     // still scrolls the page now and then; that scroll, just after the tooltip opened, closed it. One is made here every
     // run; the chip's tooltip must stay open for the keyboard user (as status.tsx's Tip does).
     await p.evaluate(() => new Promise((r) => requestAnimationFrame(() => { window.scrollBy(0, window.scrollY > 40 ? -40 : 40); requestAnimationFrame(r); })));
-    await p.getByRole("tooltip").waitFor(T);
-    ok("C8.3 walk 10 pass (m5, BIC-14): the chip's tooltip opens on keyboard focus and says how it differs from \"Changed since review\"", /Approved earlier; a fact on it changed since, so the representative checks it again\./.test(await p.getByRole("tooltip").innerText()));
+    // QA-624, QA-529: one auto-waiting read (the tooltip with its words), never a waitFor and then a second innerText call
+    // that waits 30 s when the tooltip re-renders in between; the outcome is the step's result, said either way.
+    const tipSaid = await p.getByRole("tooltip").filter({ hasText: /Approved earlier; a fact on it changed since, so the representative checks it again\./ }).first().waitFor(T).then(() => true, () => false);
+    ok("C8.3 walk 10 pass (m5, BIC-14): the chip's tooltip opens on keyboard focus and says how it differs from \"Changed since review\"", tipSaid, tipSaid ? undefined : await p.getByRole("tooltip").allInnerTexts());
     await shot("10-withdrawn-tooltip");
     await p.locator("[data-reapprove]").click();
     await p.waitForURL((u) => !u.pathname.endsWith(d.r1), T);

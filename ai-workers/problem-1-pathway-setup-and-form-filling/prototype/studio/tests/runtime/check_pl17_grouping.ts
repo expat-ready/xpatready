@@ -160,6 +160,38 @@ prop("property 4: with no added question, the parts on the base are the parts cu
   return per(plain) === per(based) && partition(plain) === partition(based);
 }), 300);
 
+prop("property 4 (QA439-DECIDERS-FIRST): an answer that takes away a section's first questions (a common-law declaration after \"Married\") never moves the parts that remain: they keep the order of the parts cut with no answers", fc.property(viewArb, fc.nat(), (ps, pick) => {
+  const before = viewOf(ps), base = partMapOf(clientParts(before));
+  const own = before.sections.filter((s) => !isRelative(s.subjectId) && s.questions.filter((q) => !q.group).length > 1);
+  if (!own.length) return true;
+  const sec = own[pick % own.length], gone = new Set(sec.questions.filter((q) => !q.group).slice(0, 1).map((q) => q.fact));
+  const after = clientParts({ ...before, sections: before.sections.map((s) => (s === sec ? { ...s, questions: s.questions.filter((q) => !gone.has(q.fact)) } : s)) }, base);
+  const keysNow = after.sections.map((s) => `${s.subjectId}|${s.section}`), was = clientParts(before, base).sections.map((s) => `${s.subjectId}|${s.section}`).filter((k) => keysNow.includes(k));
+  return JSON.stringify(was) === JSON.stringify(keysNow.filter((k) => was.includes(k)));
+}), 300);
+{ // The retest's case: a declaration's two questions and a military question share a part; the military list's question
+  // comes first in its section. "Married" takes the declaration's questions away.
+  const one = { hidden: false, required: true, answer: null, problem: false };
+  const v0 = viewOf([{ sections: [{ singles: [one, one], grouped: 0 }, { singles: [one], grouped: 1 }], relatives: [], sibling: false }]);
+  const s1 = v0.sections[1]; s1.questions = [...s1.questions.filter((q) => q.group), ...s1.questions.filter((q) => !q.group)];
+  const base = partMapOf(clientParts(v0)), married = { ...v0, sections: [{ ...v0.sections[0], questions: [] }, s1] } as QuestionnaireView;
+  const keys = (b: typeof base) => clientParts(married, b).sections.map((x) => (x.group ? "list" : x.questions.map((q) => q.fact).join("+")));
+  const now = keys(base), plain = keys(new Map(base) as typeof base);
+  ok("QA439-DECIDERS-FIRST pass: after \"Married\" takes the declaration's questions, the part they shared stays before the list part", JSON.stringify(now) === JSON.stringify(["f.s1.0", "list"]), now);
+  ok("QA439-DECIDERS-FIRST fail-before: without the base's order that part moves behind the list (its first question now comes later)", JSON.stringify(plain) === JSON.stringify(["list", "f.s1.0"]), plain);
+}
+
+{ // Review I2 (round 1): a part the base does not name (one only an answer adds, as "Details of who pays" after "Other")
+  // lands right after the part before it, never at the end.
+  const one = { hidden: false, required: true, answer: null, problem: false };
+  const five = [one, one, one, one, one]; // a full part each, so no two sections share one
+  const v = viewOf([{ sections: [{ singles: five, grouped: 0 }, { singles: five, grouped: 0 }, { singles: five, grouped: 0 }], relatives: [], sibling: false }]);
+  const without = { ...v, sections: [v.sections[0], v.sections[2]] } as QuestionnaireView, base = partMapOf(clientParts(without));
+  const now = clientParts(v, base).sections.map((x) => x.questions[0]?.fact);
+  ok("QA439-DECIDERS-FIRST pass: a part an answer adds comes right after the part before it, before the parts after it", JSON.stringify(now) === JSON.stringify(["f.s0.0", "f.s1.0", "f.s2.0"]), now);
+  ok("QA439-DECIDERS-FIRST pass: the base names only the parts it had (the added one is new to it)", !base.order?.some((k) => k.endsWith(`|${v.sections[1].section}`)), base.order);
+}
+
 // 5. Checks, order, ids.
 prop("property 5: a check on a question names the part that holds it", fc.property(viewArb, (ps) => {
   const v = clientParts(viewOf(ps));

@@ -35,6 +35,39 @@ export const FinderLaunchBody = FinderBody.extend({
 /** POST /combinations/:id/forms: attach a library form by hand. */
 export const AttachBody = z.object({ formKey: code, who: z.string().optional() });
 
+/** CS-98r-2: the library's mark on a form filed only online, with no PDF published (gov_form_def.draft_from). It means
+ *  online-only only on a form with no edition: C2.10's parked drafting option stored the same word on forms with editions
+ *  (review r1 Nit 2). */
+export const ONLINE_ONLY_FORM = "ONLINE_ONLY";
+/** An online-only library form: so marked and holding no edition at all (a parked online capture has editions, and stays
+ *  refused at release: W1-02, P-102). */
+export const isOnlineOnlyForm = (def: { draftFrom?: string | null; editions: unknown[] }) => def.draftFrom === ONLINE_ONLY_FORM && def.editions.length === 0;
+
+/** Breaker r2 minor 3, r3 minors 1-2: hidden characters (direction overrides, zero-width and filler characters) shown to
+ *  the immigration expert as words; a soft hyphen copied from a page is allowed (review r3 Question 1). */
+const HIDDEN = /(?!\u00AD)[\p{Cf}\p{Default_Ignorable_Code_Point}]/u;
+const plain = (what: string) => [(v: string) => !HIDDEN.test(v), `Give the ${what} as plain text, without hidden formatting characters.`] as const;
+/** CS-98r-2 (Lead 12 on #5845, option A; G5/P-248 "an online-only form"; P-171 (3)): a form the government publishes
+ *  no PDF of, filed only in its own online system (LMIA Online), added to the library by an author with its official
+ *  page, the page's own words and the date read (P-170). It has no edition: nothing is uploaded or captured (P-102's
+ *  online ingest stays parked). */
+export const OnlineOnlyBody = z.object({
+  formKey: code,
+  title: z.string().trim().min(3, "Give the form's title as its page names it (3 to 200 characters).").max(200, "Give the form's title as its page names it (3 to 200 characters).").refine(...plain("form's title")),
+  account: z.enum(IRCC_ACCOUNTS).refine((a) => a !== "PAPER", "Name the online system the form is filed in."),
+  source: z.object({
+    page: z.string().trim().min(3).max(200).refine(...plain("page's name")),
+    url: z.string().trim().max(300, "Paste the address of the form's official page (at most 300 characters).").url("Paste the address of the form's official page."), // review r3 Nit 3
+    // Breaker r1 m3: words, not invisible characters (letters left once zero-width and format characters are removed).
+    quote: z.string().trim().min(10, "Quote the page's own words (10 to 400 characters).").max(400, "Quote the page's own words (10 to 400 characters).")
+      .refine((q) => (q.replace(/[\p{Cf}\p{Default_Ignorable_Code_Point}\s]/gu, "").match(/\p{L}/gu) ?? []).length >= 10, "Quote the page's own words (10 to 400 characters).")
+      .refine(...plain("page's words")),
+    // Breaker r1 m2: a real calendar date, not after today.
+    read: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "The date the page was read, YYYY-MM-DD.")
+      .refine((d) => { const t = new Date(`${d}T00:00:00Z`); return !Number.isNaN(t.getTime()) && t.toISOString().slice(0, 10) === d && d <= new Date(Date.now() + 14 * 3600e3).toISOString().slice(0, 10); } /* review r2 Nit 2: today anywhere (UTC+14 at most) */, "The date the page was read: a real date, not after today."), // utc-day: a source's read date belongs to no firm; it must only be today somewhere, so the bound is UTC+14
+  }),
+});
+
 /** P-319: what a form is to IRCC's rules, set per form in the library (gov_form_def.form_role; the database refuses any
  *  other value). family_information: [IRCC-F09] Guide 5256, "the Family Information form (IMM 5707 or IMM 5645)". */
 export const FORM_ROLES = ["family_information"] as const;

@@ -65,6 +65,8 @@ const step = (name, ok, detail) => { ok ? pass++ : fail++; console.log(`${ok ? "
   step("picker: one person picker in the Studio header, in three groups", await picker(p).count() === 1 && JSON.stringify(await picker(p).locator("optgroup").evaluateAll((g) => g.map((x) => x.label))) === JSON.stringify(["ExpatReady staff", "Firm", "Clients"]));
   await picker(p).selectOption("user-O");
   await p.waitForURL((u) => u.pathname === "/cases", { timeout: 15000 }).catch(() => {});
+  // ADOPT-04: the case area loads on first use; until it draws, the Studio's frame (and its picker) stays on screen.
+  await p.getByRole("button", { name: "Open a case" }).waitFor({ timeout: 15000 }).catch(() => {});
   step("picker: choosing the Case officer in the Studio opens the case list as them", new URL(p.url()).pathname === "/cases" && await stored(p) === "user-O", p.url());
   step("BR-1: the change is said (Now: Case officer (simulated))", await said(p, /Now: Case officer \(simulated\)/));
   await where(p);
@@ -129,6 +131,7 @@ const step = (name, ok, detail) => { ok ? pass++ : fail++; console.log(`${ok ? "
     if (process.env.GITHUB_STEP_SUMMARY) require("node:fs").appendFileSync(process.env.GITHUB_STEP_SUMMARY, `${note}\n`);   // a green run shows no suite log
   }
   await toCases.click(); await p.waitForURL((u) => u.pathname === "/cases", { timeout: 15000 }).catch(() => {});
+  await p.getByRole("button", { name: "Open a case" }).waitFor({ timeout: 15000 }).catch(() => {});   // ADOPT-04: the case area loads on first use
   step("frame: a plain click opens the case list as the case officer, said once", await stored(p) === "user-O" && await said(p, /Now: Case officer \(simulated\)/) && await p.getByRole("button", { name: "Open a case" }).isVisible().catch(() => false));
   await p.context().close();
 
