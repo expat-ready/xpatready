@@ -205,7 +205,10 @@ export function PersonPicker({ area }: { area: "studio" | "cases" | "client" }) 
     if (next === "sign-in") { nav("/sign-in"); return; }
     if (next === id) return;
     setActor(next);
-    const studioNow = area === "studio", studioNext = isStudioPerson(next);
+    // ADOPT-04: after a move to another area, this frame can still be on screen while that area's code loads; the address,
+    // not the frame drawn, says which area the person is in (the case area is /cases and /clients, the Studio the rest).
+    const studioNow = !/^\/(cases|clients)(\/|$)/.test(window.location.pathname);
+    const studioNext = isStudioPerson(next);
     if (studioNow !== studioNext) nav(homeOf(next));
   };
   // IR-1: recording mode hides "Acting as" and Simulated; the hand-off buttons still move the film from person to person.

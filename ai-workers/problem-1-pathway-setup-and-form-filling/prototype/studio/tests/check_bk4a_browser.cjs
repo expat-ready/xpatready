@@ -80,6 +80,7 @@ const step = (name, ok, detail) => { ok ? pass++ : fail++; console.log(`${ok ? "
   // 3. BR-6: an unknown stored person → sign-in; no stored person → the Configuration author, as before.
   p = await fresh("user-Z");
   await p.goto(`${BASE}/`); await p.waitForURL((u) => u.pathname === "/sign-in", { timeout: 15000 }).catch(() => {});
+  await p.locator("[data-sign-in-unknown]").waitFor({ timeout: 15000 }).catch(() => {});   // ADOPT-04: the sign-in page loads its code on first use
   step("BR-6: a stored person this workspace does not know opens the sign-in page, which says why", new URL(p.url()).pathname === "/sign-in" && await p.locator("[data-sign-in-unknown]").getByText("Choose who you are").isVisible(), p.url());
   step("BR-6 fail side: no red refusal (\"did not accept the simulated person\") on the way", !/did not accept the simulated person/.test(await p.locator("body").innerText()));
   await p.goto(`${BASE}/cases/${caseId}`); await p.waitForURL((u) => u.pathname === "/sign-in", { timeout: 15000 }).catch(() => {});
