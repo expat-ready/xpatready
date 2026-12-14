@@ -330,6 +330,12 @@ try {
   const fr = { firmId: A, who: (x: string) => Prisma.sql`${Prisma.raw(x)}.firm_id = ${A}::uuid`, zone: "UTC", from: null, to: null };
   const ageing = await withFirm(A, () => db.$queryRaw<{ due: bigint }[]>`select o.due::bigint as due from (${openSql(fr as never, new Date().toISOString().slice(0, 10))}) o where o.person_id = ${PZ}::uuid`);
   const aged = ageing.reduce((t, r) => t + Number(r.due), 0);
+  // Fresh review F-I1: fees collected (both money dashboards) leaves out what the bank holds back and counts a failed refund as never paid out.
+  const { collectedSql } = await import("../api/src/client-money/reports/metrics.ts");
+  const frZ = { ...fr, who: (x: string) => Prisma.sql`${Prisma.raw(x)}.firm_id = ${A}::uuid and ${Prisma.raw(x)}.person_id = ${PZ}::uuid` };
+  const coll = await withFirm(A, () => db.$queryRaw<{ currency: string; amount: string }[]>`${collectedSql(frZ as never)}`);
+  const collected = Number(coll.find((r) => r.currency === "CAD")?.amount ?? 0);
+  ok("CDR fresh review F-I1 fail: fees collected for that client → 2,000.00 (the open and the lost dispute held back, the failed refund never paid out, the won one paid)", collected === 200000, coll);
   ok("CDR review I1 pass: one client with an open dispute, a lost one, a failed refund and a won one → the invoices owe 2,000.00, and the summary's owed, the statement's closing balance and the ageing report's due say the same",
     views.map((v) => v.statusWord).join(",") === "Disputed,Open,Paid,Paid" && owed === 200000 && extra === 0 && cad?.owedMinor === owed && inv?.closingMinor === owed && aged === owed
     && st.items.some((x) => x.kind === "CARD_DISPUTE" && x.amountMinor === 100000) && st.items.some((x) => x.kind === "REFUND_FAILED" && x.amountMinor === -30000), [views.map((v) => [v.statusWord, v.dueMinor]), cad, inv, aged, st.items?.map((x) => [x.kind, x.amountMinor])]);

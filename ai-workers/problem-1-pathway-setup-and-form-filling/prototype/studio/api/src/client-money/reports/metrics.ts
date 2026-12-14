@@ -19,7 +19,7 @@
 //     for the firm (AG-6-59 rules 5-6), the answer holds no trust figure (an empty list of figures);
 //   * Overdue ageing (AG-14-14): issued invoices with a balance (status-sql.ts DUE_SQL's terms, set-based) that are not written off, by days
 //     past the due date on the firm's today; "Current" is not yet past due (or no due date). The date range does not
-//     apply (it is today's book). "Disputed" (MS-D24) is not marked: no dispute is recorded on main (not known);
+//     apply (it is today's book). "Disputed" (MS-D24) is not marked: a disputed invoice's due includes what the dispute holds (money_invoice_disputed), by its due date;
 //   * Tax collected (AG-14-37): the tax on issued invoices' lines, by issue day, per tax name and currency. The tax name
 //     is the cited table's (tax/canada-gst-hst.ts) for the line's rate: 5 % is GST, 13-15 % HST; a rate the table does
 //     not hold is named by its percentage. Issue day and credit notes not deducted: AG-14 §13 Q10 leaves both to the
@@ -109,11 +109,19 @@ export const billedSql = (fr: Frame) => Prisma.sql`
     union all select i.currency::text, -c.amount_minor::bigint, ${onOrAfterIssue(fr, dayIn(fr, Prisma.sql`c.created_at`))} from money_credit_note c ${ON_INVOICE("c")} where ${issued(fr)}
   ) x where true ${inPeriod(Prisma.sql`x.day`, fr)} group by x.currency`;
 /** Fees collected, each fact signed and dated as the statement's INVOICES lines (exported for the plan check). Money paid
- *  beyond the bill counts until it is refunded (the refund takes it off); credit applied never counts (FO-7r break M1). */
+ *  beyond the bill counts until it is refunded (the refund takes it off); credit applied never counts (FO-7r break M1).
+ *  CONNECT-DISPUTES-REFUNDS (fresh review F-I1): a failed refund never took money off, and what a card dispute holds back is
+ *  taken off at the dispute's newest step, as the statement's CARD_DISPUTE line (the same per-step limit: X-CDR-STEPS). */
 export const collectedSql = (fr: Frame) => Prisma.sql`
   select x.currency, sum(x.amount)::text as amount from (
     select i.currency::text as currency, p.amount_minor::bigint as amount, ${onOrAfterIssue(fr, paidDay(fr, Prisma.sql`p.received_at`))} as day from money_payment p ${ON_INVOICE("p")} where ${issued(fr)} and p.received_into = 'OPERATING'
     union all select i.currency::text, -r.amount_minor::bigint, ${onOrAfterIssue(fr, dayIn(fr, Prisma.sql`r.created_at`))} from money_refund r join money_payment p on p.firm_id = r.firm_id and p.id = r.payment_id ${ON_INVOICE("p")} where ${issued(fr)}
+      and not exists (select 1 from money_refund_failure x where x.firm_id = r.firm_id and x.refund_id = r.id)
+    union all select i.currency::text, -h.held::bigint, ${onOrAfterIssue(fr, dayIn(fr, Prisma.sql`d.at`))}
+      from (select distinct x.payment_id from money_card_dispute x where x.firm_id = ${fr.firmId}::uuid) dp join money_payment p on p.firm_id = ${fr.firmId}::uuid and p.id = dp.payment_id ${ON_INVOICE("p")}
+      join lateral (select x.created_at as at from money_card_dispute x where x.firm_id = p.firm_id and x.payment_id = p.id order by x.seq desc limit 1) d on true
+      cross join lateral (select money_payment_disputed(p.firm_id, p.id) as held) h
+      where ${issued(fr)} and p.method = 'CARD' and p.received_into = 'OPERATING' and h.held > 0
     union all select i.currency::text, -e.amount_minor::bigint, ${onOrAfterIssue(fr, dayIn(fr, Prisma.sql`e.created_at`))} from money_trust_entry e ${ON_INVOICE("e")} where ${issued(fr)} and e.kind = 'WITHDRAWAL_TO_INVOICE'
     union all select i.currency::text, -c.amount_minor::bigint, ${onOrAfterIssue(fr, dayIn(fr, Prisma.sql`c.created_at`))} from money_trust_entry c join money_trust_entry w on w.firm_id = c.firm_id and w.id = c.corrects_entry_id ${ON_INVOICE("w")} where ${issued(fr)} and c.kind = 'CORRECTION'
     union all select i.currency::text, -coalesce(c.overpaid_minor, 0)::bigint, ${onOrAfterIssue(fr, dayIn(fr, Prisma.sql`c.created_at`))} from money_credit_note c ${ON_INVOICE("c")} where ${issued(fr)} and c.overpaid_choice = 'OVERPAID_REFUND'

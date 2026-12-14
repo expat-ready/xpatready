@@ -122,3 +122,68 @@ Reviewer: Changes f173fd7d32d1bc2d0a1b0d56ea1561d869b8605b
 
 Verdict: Block 5629124daa63027b511eb89a698c1c2a0ff466f9
 Reviewer: Block 5629124daa63027b511eb89a698c1c2a0ff466f9
+
+## Fresh reviewer, whole head (9c2b7d9e3a7bef89606f4024e65832c0b3bbb188)
+
+**SHA reviewed: 9c2b7d9e3a7bef89606f4024e65832c0b3bbb188**, the whole diff against the merge base b98370b0e5cb019e70f51d99b688378512361b5f (REVIEW.md §6, the fresh reviewer's whole-head review the tech lead chose). Read from a frozen copy of that commit, never from the shared checkout. Risky PR (client money, a migration): every Important must be fixed or resolved with a one-line reason (§5). I wrote my own findings down (`fresh/own-findings.md` in the scratchpad) before I opened the two earlier rounds, the break report or the PR body.
+
+1 Important, 2 Nit, 0 Pre-existing (the one pre-existing item seen again is round 2's P1, not repeated)
+
+### What I ran (snapshot of 9c2b7d9; scratch databases on 127.0.0.1:54329; mutations and probes in a scratch copy, nothing in the repository changed)
+* The local cluster on :54329 was stopped when I started, so I started it with `pg_ctl` (start.sh's data folder). It is still running.
+* `tests/check_connect_disputes_refunds.ts`: **34 passed, 0 failed, exit 0**.
+* Mutation from the Done-when line (the dispute ignored: `return` at the top of `CardDisputes.dispute`): **12 passed, 22 failed, exit 1**. Every dispute test fails, so the line is proved.
+* Mutation (the trust DISPUTED guard off, `trust/money-out.ts:126`): **32 passed, 2 failed, exit 1** (R2-I2 and R2-M1). Round 2's R2-I2 is really held by a test.
+* `check_fo7a_money_schema` 122/0 exit 0 · `check_fo7b_refunds` 29/0 exit 0 · `check_fo7lk_lock_order` 16/0 exit 0 · `check_fo7t_money_out` 51/0 exit 0.
+* `check_pfr2cm_metrics`: 45/1 (DW8 at 230 ms) with 7 suites in parallel; **46/0, exit 0** alone.
+* `check_fo7r_statement`: 45/1 (S8, route 329 ms) in parallel; alone **46/0, exit 0** at head (page 1 230 ms, route 280 ms). The base gives 46/0 (245 ms, route 281 ms) the same way. This is round 2's P1 (timing noise at the budget line), not this diff.
+* `check_pf12_walls`: 106/5, exit 1. **The base b98370b gives the same 5 failures in the same setup.** All 5 are the real `main.ts` start, which cannot resolve a module from an extracted copy (ERR_MODULE_NOT_FOUND), so the cause is the environment. Every table and trigger-owner assertion passes, the two new tables included.
+* `npm run -s typecheck`: exit 1. All 8 "new" errors are in `../p2/*` and `../contracts/portal-capture.ts` (`ajv` and `@anthropic-ai/sdk` do not resolve from the snapshot copy). None is in a file this PR changes.
+* Rollback: I applied every migration to a scratch database and then `rollback.sql` (exit 0). It left 0 of the new tables, index, functions and type. `money_invoice_due` is identical to FO-7ts's text (`diff -w`), and `migration.sql` re-applies (exit 0).
+* Probe `probe_fresh_race.ts` tested my suspicion of a stale read. The rail is read before the party and invoice locks, so I suspected a `created` and a `closed` handled at once could leave a stale OPEN step. **The suspicion was wrong.** The hook takes the firm's advisory lock first (`card/account.ts:79,147`), so events of one firm run one at a time, and each reads the rail under that lock. No finding.
+* Probe `probe_fresh_collected.ts`: proof of I1 below, exit 1.
+* Journey test (journey-test skill, reviewer role): **not scored, not applicable**. No screen is named, and the PR changes no flow a person can walk on the demo. "Disputed" appears only after a signed Connect event, and the demo has no Stripe account.
+
+### Findings
+
+**F-I1 (Important): "Fees collected" still counts a card payment the bank took back, so the money dashboard disagrees with the invoice, the summary and the statement**
+* Bug class: twin drift (one money figure, a reader left behind). It is the same class as round 1's I1, in a reader that round did not name, so this is not a repeat.
+* Where: `api/src/client-money/reports/metrics.ts:113-120` (`collectedSql`, the widget `reports.money.fees_collected` on both money dashboards, `platform/reports/dashboards.ts:22,33`). It sums operating payments, refunds, trust and credit-note refunds, and never reads `money_card_dispute`. Its own comment says it is "signed and dated as the statement's INVOICES lines", but the statement now has a CARD_DISPUTE line and this query has no matching term. `metrics.ts:22` also still says "no dispute is recorded on main".
+* Failure scenario (probe, through the app's own hook): an invoice of 1,000.00 is paid by card, then `charge.dispute.closed` arrives with the rail reading `lost`. The invoice reads Open, paid 0, due 1,000.00. The summary, the statement and the ageing agree with that (test "CDR review I1"). Fees collected for the firm stays **CAD 1,000.00** before and after (`{"before":[{"currency":"CAD","amount":"100000"}],"after":[{"currency":"CAD","amount":"100000"}]}`). An Owner reads 1,000.00 collected that the bank took back. The same happens while the dispute is open, when Stripe has already debited the amount.
+* Out of scope here: the failed-refund side of this query is a known limit the PR names with a reason I accept ("the cash-flow refund line … lists the refund as it happened"; no CARD refund can exist before FO-7c part 3). The dispute side is not named anywhere: not in the known limits, X-CDR-STEPS or X-CDR-CREDIT.
+* Fix (root cause): add the statement's CARD_DISPUTE arm to `collectedSql` (minus what disputes hold back now, at the newest step's day, which is the same rule as statement.ts and the same X-CDR-STEPS limit for past periods). Assert `fees_collected` in "CDR review I1", and fix the `metrics.ts:22` comment. If the tech lead prefers, resolve it with a one-line reason that folds it into X-CDR-STEPS ("fees collected per dispute step"), which needs the same per-step hold.
+
+**F-N1 (Nit): `InvoiceFacts.disputeOpen` and `disputedMinor` are optional** (`ports/client-money.ts:73,75`). The one caller passes both today (facts.ts:49). A later caller that leaves them out would read "Paid" or "Refunded" on a disputed invoice without any type error. Bug class: optional where required. Fix: make both required.
+
+**F-N2 (Nit): the PR body's check lines are stale.** "Checks" says 29 passed and quotes the mutation as 7/15 "run on f173fd7". The head gives 34/0, and the Done-when mutation gives 12/22 (above). Bug class: stale evidence. Fix: restate both lines for the head.
+
+### Round 1, round 2 and the breaker: does the head resolve each?
+| Earlier finding | At 9c2b7d9 |
+|---|---|
+| Review I1 (reports said 0 owed) | **Fixed** for owed and due: ageing `openSql`, summary and statement all hold disputes back, and "CDR review I1" proves they agree at 2,000.00. One reader was missed: F-I1 (fees collected). |
+| Review I2 (firm-first index) | **Fixed**: `("firm_id","seq")`. FO-7a gives 122/0. |
+| Review N1 (repeated won line), N2 / breaker m1 (sum not capped) | **Fixed**: test "CDR review N1". `money_payment_disputed` uses `least(sum, payment − counted refunds)`. |
+| Review questions (refund while open; Credited order) | Refund while open: **fixed** by breaker M2 plus R2-I1. Order: Credited and Written off outrank Disputed, and the guards read `openDisputeMinor`, not the word. **Fixed.** Credit applied to a Disputed invoice: nothing in `api/src` writes an APPLIED entry today (credit is applied only on drafts), so there is nothing to race now. It stays in X-CDR-CREDIT. |
+| R2-I1 (dispute step raced a refund or payment) | **Fixed, root cause.** `disputes.ts:139-141` takes the party's trust lock and then the invoice row before reading `last`. The order is the firm's account lock, then FO-7lk, and no path takes the account lock after a party lock. "CDR review R2-I1" and `check_fo7lk_lock_order` (16/0) pass. |
+| R2-I2 (trust refusal untested) | **Fixed**: the mutation above makes it fail. |
+| R2-I3 / breaker R2-m2 (statement line is today's hold) | **Known limit accepted**: X-CDR-STEPS, approved by the tech lead. |
+| R2-N1 (header comments) | **Fixed**: statement.ts:3-5 and summary.ts:3-4. |
+| P1 (S8 timing) | Still timing noise at the line: it fails under load, and head and base pass alike when run alone. It stays pre-existing. |
+| Breaker M1-M4 | **Fixed**, each by a named test that passes (M1, M2, M3, M4). |
+| Breaker M5, R2-m3, R2-n1 | **Known limit accepted**: X-CDR-CREDIT. |
+| Breaker R2-M1, R2-m1, R2-m4 | **Fixed**: the guards read the held amount (`openDisputeMinor`). Tests R2-M1, R2-m1 and R2-m4 pass. |
+| Breaker m2 (`seq` settable), m3 (deauthorized account), m4 (`prevented`), m5 (inquiries hold) | **Reasons accepted**: insert-only, written by the hook only; as payment events; marked Unconfirmed; cautious by choice. |
+
+### Checked and found right
+* `invoiceStatus` and `statusSql` give the same order and terms (Draft, Written off, Credited, Disputed, Refunded only with no hold, Paid, Overdue, Part paid, Open). Paid is `operating − refunded(not failed) − disputed + trust + applied` in facts.ts, FACTS_LATERAL and `money_invoice_due`. The refund term in `money_invoice_due` keeps FO-7ts's `received_into = 'OPERATING'` filter, as before.
+* Idempotency: the receipt is stored once under the firm lock in the same transaction. A step is written only on a change of state or amount, there is a unique index on `(firm_id, event_id, stripe_dispute_id)`, and there is one failure per refund. The signature is checked before the body is read. Figures and state come from `readDispute`/`readRefund` on the event's account, never from the body.
+* PF-12: both tables have RLS forced, `pf12_firm` and `0_pf12_firm_first`. Both trigger functions are SECURITY DEFINER, owned by `xr_wall_reader`, with a fixed search_path. Both tables are insert-only (update, delete and truncate triggers).
+* Refund limit: `leftToRefund` takes the hold off, and the database cap still counts failed refunds, so it refuses more, never less.
+
+### Questions (left-out work, P-582)
+* A failed card refund cannot yet be "refunded another way", as its audit line tells the person to do. `money_refund_write`'s cap, `money_credit_kept_holds` and `Refunds.refunded` (refunds.ts:180) still count the failed refund, and the REFUND_EXTRA offer would be refused. This is unreachable now (no CARD refund writer). Please make sure FO-7c part 3's row carries the PR's "one counted refund rule" as a Done-when line.
+* The ageing report, `overdue_total` and the summary's overdue days count a Disputed invoice past its due date as overdue, but the list's Overdue filter does not, because the word is Disputed. Decide which reading the dashboards should use (X-12 could hold it).
+* The REFUNDS and PAYMENTS exports (exports.ts:205) carry no dispute steps or refund failures. The accountant's export may need them later.
+
+Fresh reviewer: Changes 9c2b7d9e3a7bef89606f4024e65832c0b3bbb188
+Verdict: Changes 9c2b7d9e3a7bef89606f4024e65832c0b3bbb188

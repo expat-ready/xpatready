@@ -70,9 +70,9 @@ export type StatusWord = z.infer<typeof StatusWord>;
  *  (operating payments less refunds, plus trust applied and not returned); `today` and `dueDate` are YYYY-MM-DD. */
 export type InvoiceFacts = { issued: boolean; totalMinor: number; creditedMinor: number; writtenOffMinor: number; hasWriteOff: boolean; paidMinor: number; refundedMinor: number; dueDate: string | null; today: string;
   /** CONNECT-DISPUTES-REFUNDS: a card payment's dispute is open now (its amount is already out of `paidMinor`). */
-  disputeOpen?: boolean;
+  disputeOpen: boolean;
   /** CONNECT-DISPUTES-REFUNDS: what open or lost disputes hold back (break M3: a chargeback is not a refund). */
-  disputedMinor?: number };
+  disputedMinor: number };   // required (fresh review F-N1): a caller that leaves them out must not read Paid on a disputed invoice
 /** The one derivation (FO-7r and FO-7t reuse it). Order: a draft; settled by a write-off; fully credited; every payment
  *  refunded; nothing left to pay; past the due date with something left; part paid; open. */
 export function invoiceStatus(f: InvoiceFacts): StatusWord {
