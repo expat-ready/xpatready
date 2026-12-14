@@ -72,6 +72,12 @@ Docs read: none (no new library API: bash, jq and the aws CLI calls the job alre
 * The job already matches: it generates each password, masks it, writes it only to the secret, and prints none (the "No secrets printed" case).
 * The runbook paragraph did not match. It told a person to read `estate.<actor id>` in the AWS console and add the key to an app. That sentence now says nobody reads or types them: the job's rerun check is the real sign-in.
 * The script's header comment no longer says "the founder's open session".
+* **The smoke and wall user paragraphs (`RUNBOOK-deploy.md` §2, formerly :44 and :50), at Lead 8's request on this PR (not a new row):** both described a person setting a password and keeping the authenticator key by hand.
+  * Those hand steps (`smoke-staff.json`, `create-secret`, `wall.json`, the CloudShell merge) are retired and are in git history.
+  * The smoke user's paragraph now cites P-1022 (#6986): a remake goes through a job the tech lead names, never by hand.
+  * The wall user's paragraph points to its job. The job paragraph's "with the guard above" (which was in the removed hand command) now names the job's own guard.
+  * Every fact other steps rely on is kept: the secret, its fields, `SmokeStaffRead`, the SKIP and the S8 exception.
+  * `check_sec1_walls_smoke.ts` (which reads the runbook's `"wall"` shape) passes 31/31.
 
 **Known gaps**
 * **SE-4-EXIT4:** exit 4 (bound earlier, not in the secret) resets that person's password, though concept §3 (c) allows that only for someone who never signed in. SE-4a's exit 4 cannot tell. The tech lead (Lead 7) accepted this as a recorded gap, scoped to staging-only Sample people: never a real person, never production. The follow-up row is SE-4-EXIT4. `wall` and `leaver` do the same today (pre-existing).
