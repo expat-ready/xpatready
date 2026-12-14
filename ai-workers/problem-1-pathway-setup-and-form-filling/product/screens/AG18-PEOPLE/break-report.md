@@ -97,3 +97,54 @@ Where: `import-client.ts:51` throws a plain Error, which the engine records as `
   because a check on `fo_person` refused it.
 
 Verdict: Changes 539d57fc762b16fb1302cb8362882bbfae250328
+
+## Round 2
+
+Commit `39cb037c1d8132f3c9839bae1d50a69b9e577ca4`, diff since `539d57fc76` only. Copy on port 4734
+(`xr_studio_ag18_people2`), one new Sample firm; scratch `b3.mts` (output `b3.out`), in process as before. No live AI.
+
+**Re-tried**
+* **F1 (note): fixed.** Two client rows imported, a client note written on one, batch undone. Undo rows
+  `1:SKIP:client_in_use`, `2:CREATE`; the noted client, its note and its person are kept (1/1/1), the other client and
+  person removed, batch `UNDONE`. `import-client.ts:73-78`.
+* **F1 (work location): fixed.** A `corp_employer_location` row on an imported client, then undo: `1:SKIP:client_in_use`,
+  client, location and person kept (1/1/1); no `undo_failed`.
+* **F1 race: held.** A note insert takes `FOR KEY SHARE` on the client (`case_note_check_insert`), as does the location's
+  foreign key, so the undo's `FOR UPDATE` waits for it: with a note insert open, `for update nowait` on that client
+  failed with "could not obtain lock". A note cannot slip in between the check and the delete.
+* **F2: fixed.** Two batches, different people, one old number, `svc.work` for both at once, 6 tries (3 with the second
+  in lower case, `race-n`): one client holds the number every time (`n=1`), the loser's row is
+  `ERROR:old_number_taken` with its words, never `write_failed`, and neither job threw. Nothing half-written: the
+  loser's row transaction rolls back, so its person is not left behind (one of the two people per try).
+* **F5: fixed.** `---` and `#` give `no_letter_or_digit` in the trial run and the run, also on a row that is not a
+  client. Arabic-Indic digits are still kept; a control character is still `not_text`.
+* **F6: fixed.** 199 × `a` + `😀`: the name ends `61 f0 9f 98 80`, 200 characters, no replacement character.
+* **F4: fixed by reading.** `type`, `contact type`, `owner`, `responsible`, `assigned to` and `client id` are gone from
+  the suggested names (`person.ts:76-78`).
+
+**Still open (answered in the PR body, not re-raised)**
+* F3 Minor: `DUP-1` / `dup-1` in one file still preview `CREATE`, `CREATE` and run `CREATE`, `ERROR:old_number_taken`.
+  It is now the tech lead's Question (3).
+* F7 Minor: left as the PR says (not re-run).
+* R2-1 Minor (known limit, stated in the PR): a client whose own fields were edited after the import (file owner
+  reassigned, name changed) is still removed by the undo (`1:CREATE`, client gone). The person target keeps a person
+  edited since (AG-18-41); the client keeps no edit history, so this cannot be seen today.
+
+**What held in the fixes**
+* **Unique index vs. AG18-CASE.** AG18-CASE's old number is `runtime_case.old_system_number`, a different table, so
+  the new index never sees it. `party-search.ts:111-116` only reads `upper()`, which the index matches. Only an imported
+  client can hold a number (the check needs `import_batch_id`), so no direct client creation can collide.
+* **Naming the refusal.** `P2002` turns into `old_number_taken` only when the row has an old number. The other unique
+  keys on `case_client` are the id, the counter's client number (serialised by `case_client_next_number`) and
+  `prospect_id` (null here), so in practice no other violation is misnamed. The engine records the
+  `ImportRowRefused` outside the aborted transaction (`engine.ts:390`).
+* **Undo frees the number.** After the undo removed `PLAIN-1`, a new batch with `plain-1` imported cleanly.
+* **Removal stays in the firm.** `removeOfBatch` reads and deletes with `firmScope` and the batch id. A count other
+  than 1 refuses the removal.
+* **Migration.** On a copy with 11 numbered clients, `rollback.sql` then `migration.sql` ran in one transaction, which
+  was then rolled back, and the unique index came back. No row existing before this row has an old number, so the
+  unique index cannot fail on them. Not run: a database that already applied the round 1 version of this same migration
+  (e.g. the round 1 copy) keeps the non-unique index, because Prisma does not run a migration twice. This affects only
+  branch copies, not main.
+
+Verdict: Approve 39cb037c1d8132f3c9839bae1d50a69b9e577ca4
