@@ -30,6 +30,7 @@ export function notProven(src: string): string[] | null {
 const withoutMarker = (src: string) => src.split("\n").filter((l) => !l.includes("NOT PROVEN ON STRIPE YET")).join("\n");
 /** What the guard asks of git: is a commit in HEAD's history, and a file's text at a commit (null: none). */
 export type History = { isAncestor(commit: string): boolean; fileAt(commit: string, file: string): string | null };
+const WALK = "tests/journeys/stripe-proof.ts";
 const STEP_OK = (r: ProofRecord, step: Step) => {
   const s = r.steps.find((x) => x.step === step && x.verdict === "PASS");
   if (!s || step === "K") return false;
@@ -39,7 +40,9 @@ const STEP_OK = (r: ProofRecord, step: Step) => {
  *  call's file the same at that commit as now, its marker line aside. */
 export function proves(records: ProofRecord[], call: { file: string; step: Step }, src: string, h: History): boolean {
   return records.some((r) => r.mode === "test" && r.dirty === false && typeof r.commit === "string" && /^[0-9a-f]{40}$/.test(r.commit) && STEP_OK(r, call.step)
-    && h.isAncestor(r.commit) && (() => { const then = h.fileAt(r.commit!, call.file); return then !== null && withoutMarker(then) === withoutMarker(src); })());
+    && h.isAncestor(r.commit) && (() => { const then = h.fileAt(r.commit!, call.file); return then !== null && withoutMarker(then) === withoutMarker(src); })()
+    // Review round 2 Nit 1: the walk that made the record is the walk on this branch (a weakened walk proves nothing).
+    && (() => { const then = h.fileAt(r.commit!, WALK); return then !== null && then === read(WALK); })());
 }
 /** Each call removed from its line with no proving record; each name on a line that is no call of that file. */
 export function problems(read: (file: string) => string, records: ProofRecord[], h: History): string[] {
@@ -97,6 +100,7 @@ ok("L2 fail: a commit not in HEAD's history is no proof (break M1)", left("refun
 ok("L2 fail: a dirty run is no proof", left("refund", [rec({ dirty: true })]));
 ok("L2 fail: the adapter changed since the record's commit (break M1)", left("refund", [rec({ commit: OLD })], hist((c, f) => (c === OLD ? read(f).replace("async refund(", "async refund (") : read(f)))));
 ok("L2 pass: only the marker line changed since the record's commit", !left("refund", [rec({ commit: OLD })], hist((c, f) => (c === OLD ? read(f) : without("refund")(f)))));
+ok("L2 fail: the walk changed since the record's commit (review round 2 Nit 1)", left("refund", [rec()], hist((_c, f) => (f === WALK ? read(f).replace("must(again.id === r.id", "must(true") : read(f)))));
 ok("L2 fail: a C4 record does not prove C1's createAccount", left("createAccount", [rec()]));
 
 // L3: a name on the line that is no call of the file, and a call the file lost, are both caught.

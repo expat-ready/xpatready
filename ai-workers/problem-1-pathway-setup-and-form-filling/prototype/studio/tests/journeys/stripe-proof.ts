@@ -30,7 +30,7 @@
 // Webhooks.d.ts); docs.stripe.com is not reachable from a cloud lane. The test payment methods (TEST_CARD_OK,
 // TEST_CARD_FAILS_CHARGE) are Stripe's test fixtures: Unconfirmed from its page here; a wrong id fails its step in words.
 // Clean-up, once, at the end, also after a failed step or a SIGINT/SIGTERM (the walk stops at the next step, cleans up
-// and exits 130; a second signal exits at once): each object is queued for clean-up as soon as it exists, and a failed
+// and exits 130; a wait ends at its next poll; a second signal changes nothing, so clean-up still runs): each object is queued for clean-up as soon as it exists, and a failed
 // clean-up is logged by its error. A SIGKILL (a job's hard timeout) can still leave test objects (US$0). The test clocks deleted (their customers and subscriptions with them),
 // the plan customer's subscription cancelled and the customer deleted, the products archived, the C1 account deleted.
 // Prices stay with their archived products (Stripe deletes no used price). The record carries the commit and whether the
@@ -85,12 +85,16 @@ export const STEP_IDS: Record<Exclude<Step, "K">, Record<string, string>> = {
 /** The commit the walk ran on, and whether the adapters had changes not in it (a dirty record proves nothing). */
 function commitOf(env: NodeJS.ProcessEnv): { commit: string | null; dirty: boolean } {
   try {
-    const commit = env.GITHUB_SHA ?? execFileSync("git", ["rev-parse", "HEAD"], { encoding: "utf8" }).trim();
-    const dirty = execFileSync("git", ["status", "--porcelain", "--", ...new Set(PROOF_CALLS.map((c) => `${STUDIO}/${c.file}`))], { encoding: "utf8" }).trim() !== "";
+    // Break round 2 (m1): the commit is always git's own; a GITHUB_SHA that names another commit makes no record.
+    const commit = execFileSync("git", ["rev-parse", "HEAD"], { cwd: STUDIO, encoding: "utf8" }).trim();
+    if (env.GITHUB_SHA && env.GITHUB_SHA !== commit) return { commit: null, dirty: true };
+    // Dirty: the adapters, what they import for the walk, and this walk itself (review round 2 Nit 1, break m1).
+    const dirty = execFileSync("git", ["status", "--porcelain", "--", ...DIRTY_PATHS.map((f) => `${STUDIO}/${f}`)], { cwd: STUDIO, encoding: "utf8" }).trim() !== "";
     return { commit: /^[0-9a-f]{40}$/.test(commit) ? commit : null, dirty };
   } catch { return { commit: null, dirty: true }; }
 }
 const STUDIO = new URL("../..", import.meta.url).pathname.replace(/\/$/, "");
+export const DIRTY_PATHS = [...new Set(PROOF_CALLS.map((c) => c.file)), "api/src/client-money/card/rail.ts", "ports/plan-change.ts", "ports/billing.ts", "api/src/platform/billing/webhook.ts", "tests/journeys/stripe-proof.ts"];
 
 export const TEST_CARD_OK = "pm_card_visa";
 export const TEST_CARD_FAILS_CHARGE = "pm_card_chargeCustomerFail";
@@ -101,11 +105,13 @@ const must = (cond: unknown, what: string): void => { if (!cond) throw new StepF
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 /** Moves a test clock and waits until Stripe says it is ready (TestClock.Status: advancing | ready | internal_failure). */
+let stopNow: () => boolean = () => false;
 async function advance(stripe: Stripe, clock: string, to: number) {
   await stripe.testHelpers.testClocks.advance(clock, { frozen_time: to });
   for (let i = 0; i < 90; i++) {
     const c = await stripe.testHelpers.testClocks.retrieve(clock);
     if (c.status === "ready") return;
+    if (stopNow()) throw new StepFail("stopped by a signal");
     must(c.status !== "internal_failure", `test clock ${clock} failed to advance`);
     await sleep(2000);
   }
@@ -113,7 +119,7 @@ async function advance(stripe: Stripe, clock: string, to: number) {
 }
 async function until<T>(read: () => Promise<T>, ok: (v: T) => boolean, tries = 15): Promise<T> {
   let v = await read();
-  for (let i = 1; i < tries && !ok(v); i++) { await sleep(2000); v = await read(); }
+  for (let i = 1; i < tries && !ok(v) && !stopNow(); i++) { await sleep(2000); v = await read(); }
   return v;
 }
 
@@ -127,6 +133,7 @@ export async function runProof(env: NodeJS.ProcessEnv, log: (s: string) => void 
     return record;
   }
   Object.assign(record, commitOf(env));
+  stopNow = stopped;
   const stripe = new Stripe(key!, { maxNetworkRetries: 2, timeout: 20_000 });
   const run = `proof-${Date.now().toString(36)}`, since = Math.floor(Date.now() / 1000) - 5, whsec = `whsec_${run}${"0".repeat(24)}`;
   const rail = new StripeCardRail(stripe, whsec), plan = new StripePlanChange(stripe), billing = new StripeBilling(stripe);
@@ -163,7 +170,8 @@ export async function runProof(env: NodeJS.ProcessEnv, log: (s: string) => void 
     await step("C2", async (ids) => {
       const base = { account, amountMinor: 100, currency: "CAD" as const, description: `Proof ${run}`, metadata: { invoice_id: run, proof: run }, successUrl: "https://example.com/ok", cancelUrl: "https://example.com/cancel" };
       const first = await rail.createHostedPayment({ ...base, idempotencyKey: `${run}-c2a` });
-      cleanup.push(() => stripe.checkout.sessions.expire(first.id, {}, { stripeAccount: account }));
+      // Review round 2 Nit 2: expireOtherHostedPayments expires this one on a good run; only another error is a leftover.
+      cleanup.push(() => stripe.checkout.sessions.retrieve(first.id, {}, { stripeAccount: account }).then((x) => (x.status === "open" ? stripe.checkout.sessions.expire(first.id, {}, { stripeAccount: account }) : x)));
       const second = await rail.createHostedPayment({ ...base, idempotencyKey: `${run}-c2b` });
       cleanup.push(() => stripe.checkout.sessions.expire(second.id, {}, { stripeAccount: account }));
       ids.first = first.id; ids.second = second.id;
@@ -295,7 +303,9 @@ const isMain = process.argv[1] && import.meta.url.endsWith(process.argv[1].repla
 if (isMain) {
   const at = process.argv.indexOf("--record"), out = at > 0 ? process.argv[at + 1] : null;
   let stop = false;
-  for (const sig of ["SIGINT", "SIGTERM"] as const) process.on(sig, () => { if (stop) process.exit(130); stop = true; console.log(`stripe-proof: ${sig}: stopping after this call, then clean-up (again: exit now)`); });
+  // Break round 2 (m2): GitHub's cancel sends SIGINT then SIGTERM; both only stop the walk (a wait ends at its next poll),
+  // so clean-up still runs before the exit; only GitHub's final SIGKILL can cut it short.
+  for (const sig of ["SIGINT", "SIGTERM"] as const) process.on(sig, () => { if (!stop) console.log(`stripe-proof: ${sig}: stopping at the next call, then clean-up`); stop = true; });
   runProof(process.env, console.log, () => stop).then((r) => {
     if (out) writeFileSync(out, JSON.stringify(r, null, 2) + "\n");
     const fails = r.steps.filter((s) => s.verdict === "FAIL").length, pass = r.steps.filter((s) => s.verdict === "PASS").length;
