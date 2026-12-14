@@ -256,6 +256,8 @@ let customer: Stripe.Customer | null = null, sub: Stripe.Subscription | null = n
 let firmCustomer: string | null = null, firmSub: Stripe.Subscription | null = null, firmRelay: StripeRelay | null = null, browser: Browser | null = null;
 /** W13: the test clock (deleting it deletes its customer and subscription) and its relay. */
 let clockId: string | null = null, tcRelay: StripeRelay | null = null, tcCustomer: string | null = null, tcPrice: string | undefined;
+/** review r2 Nit 1: set when W13's 15-minute limit fires; the abandoned drive stops at its next advance or wait. */
+let tcStop = false;
 /** The clean-up, once (the end, or a signal): relay stopped, subscription cancelled, customer deleted; at most 60 s. */
 let cleaning: Promise<void> | null = null, setupChild: ReturnType<typeof spawn> | null = null;
 const cleanUp = () => cleaning ??= Promise.race([(async () => {
@@ -309,6 +311,7 @@ async function testClockDrive(price: string) {
   for (let i = 0; i < 40; i++) { link = one(`select coalesce(stripe_subscription_id, '') || '|' || status from platform_subscription where firm_id = ${F} and status <> 'ENDED'`); if (link.startsWith(sub13.id)) break; await wait(500); }
   ok("STRIPE-TEST-CLOCK W13: the clock's trialing subscription is linked to the firm (stripe_subscription_id set, TRIAL)", !(linked instanceof Error) && link === `${sub13.id}|TRIAL`, { delivered: !(linked instanceof Error), ours: link.replace(/^sub_\w+/, "sub_…") });
   const advance = async (to: number) => {
+    if (tcStop) throw new Error("W13 stopped: its 15-minute limit");
     await stripe.testHelpers.testClocks.advance(clock.id, { frozen_time: to });
     for (let i = 0; i < 60; i++) {
       const st = (await stripe.testHelpers.testClocks.retrieve(clock.id)).status;
@@ -329,7 +332,7 @@ async function testClockDrive(price: string) {
   };
   const first = async (type: string) => { const d = await tcRelay!.waitFor(type, () => true, 120_000).catch(() => null); return d ? receipt(d) : null; };
   const ours = () => one(`select s.status || '|' || f.status from platform_subscription s join platform_firm f on f.id = s.firm_id where s.firm_id = ${F} and s.stripe_subscription_id = '${sub13.id}'`).split("|");
-  const settle = async (want: (o: string[]) => boolean) => { let o = ours(); for (let i = 0; i < 60 && !want(o); i++) { await tcRelay!.poll().catch(() => 0); await wait(1_000); o = ours(); } return o; };
+  const settle = async (want: (o: string[]) => boolean) => { let o = ours(); for (let i = 0; i < 60 && !want(o) && !tcStop; i++) { await tcRelay!.poll().catch(() => 0); await wait(1_000); o = ours(); } return o; };
 
   await advance(t0 + 4 * DAY + 3_600);
   const upcoming = await first("invoice.upcoming");
@@ -350,7 +353,7 @@ async function testClockDrive(price: string) {
   const failed: TcFailed[] = [];
   for (const d of [...tcRelay.delivered.values()].filter((x) => x.type === "invoice.payment_failed")) {
     const ev = await stripe.events.retrieve(d.id), inv = ev.data.object as Stripe.Invoice;
-    failed.push({ ...(await receipt(d)), invoice: inv.id ?? "", attempt: inv.attempt_count, at: seenAt.get(d.id) ?? ev.created });
+    failed.push({ ...(await receipt(d)), invoice: inv.id ?? "", attempt: inv.attempt_count, at: seenAt.get(d.id) ?? t0 + 26 * DAY + 2 * 3_600 });   // review r2 Nit 2: one clock only (seen after the last stamp: the last advance's time)
   }
   failed.sort((a, b) => a.at - b.at || a.attempt - b.attempt);
   const sEnd = await stripe.subscriptions.retrieve(sub13.id);
@@ -361,7 +364,7 @@ async function testClockDrive(price: string) {
   console.log(`EVIDENCE  W13 at day 26: Stripe ${final.stripe}, ours ${final.ours}, the invoice's next payment attempt ${final.nextAttempt === null ? "none (no retry left)" : `still at ${new Date(final.nextAttempt * 1000).toISOString()}`}`);
   const problems = dunningProblems({ upcoming, trialWillEnd, failed, afterFirst, final });
   ok("STRIPE-TEST-CLOCK W13: on the test clock, invoice.upcoming (day 3) and trial_will_end (day 7) reach our webhook, matched to the firm", !problems.some((p) => /upcoming|trial_will_end/.test(p)), problems);
-  ok("STRIPE-TEST-CLOCK W13: the failed payment and Smart Retries: attempt 1 at the trial's end, then at least one retry on the same invoice within 2 weeks, each relayed, stored once and matched", !problems.some((p) => /payment_failed|attempt|invoices|retry more/.test(p)), problems);
+  ok("STRIPE-TEST-CLOCK W13: the failed payment and Smart Retries: attempt 1 at the trial's end, then at least one retry on the same invoice within 2 weeks, each relayed, stored once and matched", !problems.some((p) => /payment_failed|attempt_count|failed payment attempt|invoices|retry more/.test(p)), problems);   // review r2 Nit 3: not the end state's "still scheduled"
   ok("STRIPE-TEST-CLOCK W13: the dunning states: past_due → ours OVERDUE (firm Active) after the first failure; with no retry left, ours as webhook.ts maps Stripe's end state", !problems.some((p) => /after the|still scheduled|end state/.test(p)), problems);
   console.log("HELD  STRIPE-TEST-CLOCK W13: the expiring-card event is not driven (customer.source.expiring is legacy Card/Source only; payment_method.automatically_updated is network-driven); the five customer emails are live-mode only: the LAUNCH check in stripe-setup.ts");
 }
@@ -585,7 +588,7 @@ try {
   // 15-minute limit (walk.mjs stops the walk at 40), then the clean-up deletes the clock whatever W13 was doing.
   if (tcPrice) {
     let limit: ReturnType<typeof setTimeout> | undefined;
-    const late = new Promise<never>((_, no) => { limit = setTimeout(() => no(new Error("not finished within 15 minutes")), 15 * 60_000); });
+    const late = new Promise<never>((_, no) => { limit = setTimeout(() => { tcStop = true; no(new Error("not finished within 15 minutes")); }, 15 * 60_000); });
     try { await Promise.race([testClockDrive(tcPrice), late]); } catch (e) { ok("STRIPE-TEST-CLOCK W13: the test-clock drive ran to its end", false, { error: (e as Error).message }); } finally { clearTimeout(limit); }
   } else ok("STRIPE-TEST-CLOCK W13: the test-clock drive ran (W3 gave no monthly price)", false);
   await cleanUp();
