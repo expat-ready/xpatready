@@ -21,7 +21,7 @@ Mutation: api/src/demo.ts releaseWithSources with the drop list emptied (the exe
 ## Checks
 * `tests/check_qa115_lmia_sample.ts` (isolated copy :4436): 15 PASS, 0 FAIL (exit 0).
 * Mutation above: 13 PASS, 2 FAIL (exit 1); restored.
-* SUITES_LINE
+* `run-suites.sh --changed origin/main..HEAD` chose 623 suites (demo.ts is shared: every browser suite), so the suites of the touched paths ran by their usage lines, each on its own isolated copy: `acceptance/C5.4.test.ts` 27/27 (exit 0), `acceptance/C3.16.test.ts` 59/59 (exit 0), `tests/check_g2_answer_key_gate_firm.ts` 27/27 (exit 0) (the callers of Start With an LMIA), `tests/check_s7_load.ts` 23/0 (exit 0) (the sample loader), `tests/check_demo_off.ts` 12/12 (exit 0). The PR's check runs the rest.
 * `node product/tools/graph.mjs --check`: exit 0. `count-any.mjs --against origin/main`: 413 at base, 413 now (exit 0).
 * eslint on the two files: exit 0.
 
