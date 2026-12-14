@@ -165,6 +165,28 @@ try {
   await axe(page, "the case page with the added status expiry (1440)"); await shot(page, "e3-added");
   await page.setViewportSize({ width: 400, height: 900 }); await page.waitForTimeout(300);
   ok("GJ14-FIX e3 pass: no sideways scroll at 400 px", await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth) <= 1);
+  // ------------------------------------------------------------------ e4 corrected meanwhile: the offers follow (breaker M1)
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const mine = one(`select id from case_milestone where case_id = '${X}' and milestone_key = 'status_expiry' and cancelled_at is null`);
+  await staff("POST", `/runtime/cases/${X}/milestones/${mine}/cancel`, owner, { reason: "Checking a correction (Sample)." });
+  await page.reload(); await page.locator("[data-case-title]").waitFor({ timeout: 60_000 }); await offer.waitFor({ timeout: 30_000 });
+  await offer.click(); await ed.waitFor({ timeout: 10_000 });
+  ok("GJ14-FIX e4 pass: the date field offers from today to 10 years ahead (breaker m2)",
+    await ed.locator("[data-gov-field='expiresOn']").getAttribute("min") === today && await ed.locator("[data-gov-field='expiresOn']").getAttribute("max") === `${Number(today.slice(0, 4)) + 10}${today.slice(4)}`,
+    [await ed.locator("[data-gov-field='expiresOn']").getAttribute("min"), await ed.locator("[data-gov-field='expiresOn']").getAttribute("max")]);
+  const filing = one(`select filing_id from case_decision where id = '${D}'`), fid = one(`select firm_id from case_decision where id = '${D}'`);
+  sql(`insert into case_decision (id, firm_id, case_id, filing_id, kind, outcome, decided_on, recorded_by) values (gen_random_uuid(), '${fid}', '${X}', '${filing}', 'DECISION', 'REFUSED', '${letterDay}', 'staff:seed-gj14fix')`);
+  await ed.locator("[data-gov-field='expiresOn']").fill(expiresOn);
+  await ed.locator("[data-gov-expiry-send]").click();
+  await refusal.waitFor({ timeout: 15_000 }).catch(() => {});
+  ok("GJ14-FIX e4 fail: the decision corrected to Refused meanwhile → 409 DECISION_SUPERSEDED in plain words; nothing written",
+    (await refusal.innerText().catch(() => "")).startsWith("This decision was corrected since.") && openSteps() === 0, await ed.innerText().catch(() => ""));
+  await ed.getByRole("button", { name: "Back" }).click();
+  const discard2 = page.getByRole("button", { name: /Discard|Yes/ }); if (await discard2.count()) await discard2.first().click();
+  await page.locator("[data-gov-dialog='expiry']").waitFor({ state: "detached", timeout: 10_000 }).catch(() => {});
+  await page.locator("[data-gov-expiry-offer]").waitFor({ state: "detached", timeout: 15_000 }).catch(() => {});
+  ok("GJ14-FIX e4 pass: without a reload, the offer is gone once the filing's latest decision is a refusal (breaker M1: the decisions read refreshes after a 409)",
+    (await page.locator("[data-gov-expiry-offer]").count()) === 0);
   ok("GJ14-FIX: no page error in the walk", errs.length === 0, errs);
   void today;
 } catch (e) {

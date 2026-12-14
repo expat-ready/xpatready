@@ -300,6 +300,10 @@ function ExpiryDialog({ caseId, d, onClose, onLost, initial, onDraft }: DialogPr
   const restored = Object.values(initial).some(Boolean), typed = !!(expiresOn || reference);
   // One key per opening: a double click or a retry after a lost answer records one step (STANDARDS §4).
   const idem = React.useMemo(() => `sa1b-${crypto.randomUUID()}`, []);
+  // Breaker m2: the picker offers what the API accepts, from today (or the decision's date, if later) to 10 years ahead
+  // (the Sample limit). A hint only: the API decides in the firm's zone and its words show at the date.
+  const today = React.useMemo(() => new Date().toLocaleDateString("en-CA"), []);
+  const lowest = d.decidedOn > today ? d.decidedOn : today, highest = `${Number(today.slice(0, 4)) + 10}${today.slice(4)}`;
   const box = React.useRef<HTMLDivElement>(null);
   const { busy, err, setErr, send, focusError } = useSend(caseId, onClose, onLost, box);
   const submit = () => {
@@ -312,7 +316,7 @@ function ExpiryDialog({ caseId, d, onClose, onLost, initial, onDraft }: DialogPr
     <Dialog open onOpenChange={(o) => { if (!o) onClose(); }} title="Add status expiry" guard description={`From the letter of the approval${d.person ? ` for ${d.person}` : ""} decided ${day(d.decidedOn)}. The date is the one on the letter; the app never works one out.`}>
       <form noValidate onSubmit={(e) => { e.preventDefault(); submit(); }}>
         <div ref={box} className="flex flex-col gap-3" data-gov-dialog="expiry">
-          <Field label="Status expires on" hint="The new status end date on the decision letter" error={err.expiresOn ?? null}><Input type="date" value={expiresOn} min={d.decidedOn} onChange={(e) => setExpires(e.target.value)} data-gov-field="expiresOn" /></Field>
+          <Field label="Status expires on" hint="The new status end date on the decision letter" error={err.expiresOn ?? null}><Input type="date" value={expiresOn} min={lowest} max={highest} onChange={(e) => setExpires(e.target.value)} data-gov-field="expiresOn" /></Field>
           <Field label="Reference (optional)" hint={`The number on the letter · ${chars(reference)} / ${MILESTONE_REFERENCE_MAX}`} error={err.reference ?? null}><Input value={reference} onChange={(e) => setReference(e.target.value)} data-gov-field="reference" /></Field>
           <Notice tone="warn" title="Check the date"><span data-gov-cannot-change>The date can't be changed later; if it's wrong, cancel the step and add it again.</span></Notice>
           {restored ? <Notice tone="info" title="Signed in again"><span data-gov-restored>What you typed is kept. Nothing was sent yet.</span></Notice> : null}
