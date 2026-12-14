@@ -41,3 +41,17 @@ Not scored on this check. This is a runtime minor-bug batch with no screen item 
 The PR body already names it: QA-302/QA-76 (#6898), QA-412, QA-213, QA-254, QA-541, QA-1086 (files of open PRs), QA-798 point (1), QA-1146 (Question 1), `setup_vv_m3.ts` S2w/S7a (Question 2), qa's `check_r133_phone_doors_http.ts` 403 (Question 3), QA-420 off QUARANTINE (Question 4). Nothing more to add.
 
 Verdict: Changes 9e0c5e5f8276766022d12bf90920a0a76cafc2d7
+
+## Round 2
+
+Diff only (REVIEW.md §6): `git diff 9e0c5e5f82..a4053ae380`, 5 files: `qa/BUGS.md`, the PR body, this file (round 1 committed word for word), `tests/check_fo12b_recipes.ts`, `tests/check_fo4as_assign_browser.ts`. No app code changed.
+
+**0 Important, 0 Nit, 0 Pre-existing** (new in this diff; round 1's Nits 3-5 are left by the builder, as allowed).
+
+* **Finding 1 (wiring untested): fixed.**
+  * QA-894 is fixed and I checked it. `check_fo12b_recipes.ts:154-155` reads the route's own service (`svc.ofRecord`) and asserts `openDays` equals the open days really passed, and that this is more than the setting of 7. I ran it with no server: **57 passed, 0 failed, exit 0**. Then I took `true` out of `recipes/service.ts:210` `markOf(…)`: **56 passed, 1 failed, exit 1**, `FAIL QA-894 FIX (R1.36) … {"got":7,"want":8}`. I restored the file; `git status` is clean.
+  * QA-620 is fixed, but I did not run the browser check. `check_fo4as_assign_browser.ts:137-146` writes a `lead.created` audit line in `placedWords`' own words for a web-form lead. It then reads the Owner history on the screen and requires "Arrived; the default owner rule gave it to <name>" with no staff id. The line goes through `lead-owner.tsx:79`, so taking out `placedOf` makes it fail. This browser check needs a server, which this round did not allow, so its numbers (28/0, and 27/28 with the mutation) are the builder's.
+  * The audit line is written by hand, not by a real arrival. That is acceptable: the screen is what is under test, and `placedWords`' words are proved against `placedOf` in `check_minor_batch_r3.ts`.
+* **Finding 2 (the merge undid other work's records): fixed.** At HEAD, the QA-370, QA-371, QA-372 and QA-413 rows of `qa/BUGS.md` are byte-identical to origin/main's (the same md5 on both). `git diff origin/main...HEAD -- qa/BUGS.md` now touches only this PR's rows: QA-420's note and the seven rows moved to BUGS-CLOSED.md.
+
+Verdict: Approve a4053ae3806263a1be48e4a744aa18cd3eccad41
