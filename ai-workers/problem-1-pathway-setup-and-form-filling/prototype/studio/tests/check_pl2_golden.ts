@@ -4,18 +4,22 @@
 //   pass: after the one command, the Owner's pipeline has values in >= 4 stages; the family case has >= 3 of its filings
 //         submitted; no open lead or prospect name matches samples/demo-residue-names.json; the walk residue written
 //         before is closed or lost (never deleted), each with one audit line; GET /api/demo/golden gives the
-//         "Last reset" time and the golden check; a second run sweeps nothing and passes again; QA1082-WON-PROSPECT: the
+//         "Last reset" time and the golden check; a second run sweeps nothing and passes again. QA-1081: no form copy of the
+//         family case is "Out of date" (Forms' newest copy of each applying form); its readiness names only the fourth
+//         filing, with no "Must fix" but the representative's review and the validated-copy line. QA1082-WON-PROSPECT: the
 //         board shows the seeded prospects, Retainer sent >= 1, and exactly one Won – client (E_SIGNED) whose retainer reads
 //         Signed (fails on main before it: 0 won).
 //   fail: the refusal: PLATFORM_ENVIRONMENT test, production or unset, or a non-demo workspace, refuses; the command
 //         against a port where no copy answers changes nothing (exit 3); before the sweep the check finds the residue
-//         (ok false; the sweep is what clears it); a finish without RESET is refused.
+//         (ok false; the sweep is what clears it); a finish without RESET is refused. QA-1081: a newest copy out of date is
+//         named; a Must fix other than the two left on purpose is named; the thin case (release 1, nothing submitted) does
+//         not read finished.
 //   zsh studio/tools/isolated.sh pl2_golden 4691 start PLATFORM_IDENTITY=local && tsx studio/tests/check_pl2_golden.ts 4691 xr_studio_pl2_golden
 import { PrismaPg } from "@prisma/adapter-pg";
 import { PrismaClient } from "@prisma/client";
 import { spawnSync } from "node:child_process";
 import { join } from "node:path";
-import { checkGolden, goldenRefusal, MIN_SUBMITTED, MIN_VALUED_STAGES, readResidue, residueHit } from "../api/src/demo-golden-check.ts";
+import { checkGolden, familyReadiness, familyReads, goldenRefusal, MIN_SUBMITTED, MIN_VALUED_STAGES, outOfDateCopies, readFamily, readResidue, residueHit, type PrepareRead } from "../api/src/demo-golden-check.ts";
 import { readDemoFrontOffice } from "../api/src/demo-front-office.ts";
 
 const PORT = Number(process.argv[2] ?? 4691), DB = process.argv[3] ?? "xr_studio_pl2_golden", BASE = `http://localhost:${PORT}`, STUDIO = join(import.meta.dirname, "..");
@@ -41,6 +45,24 @@ ok("PL-2 fail: local but not the demo workspace refuses", goldenRefusal({ PLATFO
 ok("PL-2 pass: local and the demo workspace may run", goldenRefusal({ PLATFORM_ENVIRONMENT: "local" }, true) === null);
 ok("PL-2 pass: the residue list matches a walk's name and none of the seed's", residueHit("Rae Walk (Sample)", pats) && residueHit("Lee Sample", pats)
   && file.leads.every((l) => !residueHit(`${l.givenNames} ${l.familyName}`, pats)));
+// ---- QA-1081 fail twins (unit: the two reads on the routes' own shapes)
+const copy = (out_of_date: boolean) => ({ out_of_date, stale: false, locked: null });
+ok("QA-1081 fail: a form whose newest copy is out of date is named (the Online IMM 5257 on main)", outOfDateCopies({ forms: [{ form: "IMM 5257", person: "Client A", applies: true, copies: [copy(true)] }] }).join() === "IMM 5257 for Client A");
+ok("QA-1081 pass: an earlier copy out of date, or a form that no longer applies, is not named", outOfDateCopies({ forms: [{ form: "IMM 5257", person: "Client A", applies: true, copies: [copy(false), copy(true)] }, { form: "IMM 5475", person: "Client A", applies: false, copies: [copy(true)] }] }).length === 0);
+const prep = (extra: { code: string; item?: string; words: string; severity?: string }[], open = 1): PrepareRead => ({
+  filings: [{ id: "f1", label: "Filing 1" }, { id: "f2", label: "Filing 2" }],
+  figures: [{ filing: "f1", submitted: open < 2 }, { filing: "f2", submitted: false }], case_figure: { state_filing: "f2", score_filing: "f2" },
+  readiness: [{ filing: "f1", blocks: [], warns: [] }, { filing: "f2", blocks: [{ code: "barcode_not_validated", item: "i1", words: "no validated copy" }],
+    warns: [{ code: "representative_review", words: "not reviewed", severity: "critical" }, { code: "missing_signature", item: "i1", words: "IMM 5257 must be signed in pen by the person.", severity: "critical" }, { code: "hand_write", item: "i1", words: "write by hand", severity: "warning" }, ...extra] }] });
+const fine = familyReadiness(prep([]));
+ok("QA-1081 pass: one filing open, named by the header, waiting only for the representative's review and the validated copy", familyReads({ outOfDate: [], readiness: fine }) && fine.waitsFor.length === 2, fine);
+const extra = familyReadiness(prep([{ code: "missing_signature", item: "i9", words: "Filing 2: another form must be signed", severity: "critical" }]));
+ok("QA-1081 fail: any other Must fix is named and the case does not read finished", !familyReads({ outOfDate: [], readiness: extra }) && extra.mustFix.length === 1, extra);
+ok("QA-1081 fail: two filings open does not read finished", !familyReads({ outOfDate: [], readiness: familyReadiness(prep([], 2)) }));
+const unset = familyReadiness(prep([{ code: "missing_signature", item: "i1", words: "Filing 2: how IMM 5257 is signed is not set on the release's line", severity: "critical" }]));
+ok("QA-1081 fail: a signature line of the barcode form other than \"signed in pen\" stays a Must fix (review N2)", unset.mustFix.length === 1 && !familyReads({ outOfDate: [], readiness: unset }), unset);
+ok("QA-1081 fail: a copy out of date does not read finished", !familyReads({ outOfDate: ["IMM 5257 for Client A"], readiness: fine }));
+
 const none = golden(1);
 ok("PL-2 fail: the command against a port where no copy answers exits 3 and changes nothing", none.status === 3, none.stdout + none.stderr);
 
@@ -111,6 +133,20 @@ try {
   ok("PL-2 pass: each change wrote its audit line (one close, one lost)", audits1 - audits0 === 2, { audits0, audits1 });
   ok("PL-2 pass: GET /api/demo/golden gives the Last reset time and the golden check", last.status === 200 && typeof last.body?.lastReset === "string" && last.body?.golden?.ok === true
     && last.body.golden.at >= last.body.lastReset && last.body.allowed === true, last.body);
+
+  // ---- QA-1081: the family case reads finished (the server's own reads, through the product's routes as the case officer)
+  const g = last.body?.golden?.check as { outOfDate?: string[]; readiness?: { open: string[]; named: string[]; mustFix: string[]; waitsFor: string[] } } | undefined;
+  ok("QA-1081 pass: no form copy of the family case is Out of date after the reset", Array.isArray(g?.outOfDate) && g!.outOfDate!.length === 0, g?.outOfDate);
+  ok("QA-1081 pass: the case's readiness names only the fourth filing, no Must fix but the representative's review or the validated-copy line",
+    !!g?.readiness && g.readiness.open.length === 1 && g.readiness.named.join() === g.readiness.open.join() && g.readiness.mustFix.length === 0 && (after.filings - after.submitted) === 1, g?.readiness);
+  ok("QA-1081 pass: the script's words show in the command's output (read back, waiting)", /forms: no copy out of date/.test(run.stdout) && /readiness: open: .+; waits for /.test(run.stdout), run.stdout);
+  const read = async <T,>(who: string, path: string) => { const r = await fetchOnce(`${BASE}/api${path}`, { method: "GET", headers: { "x-actor": who } }); return r.status < 300 ? await r.json() as T : null; };
+  // The thin case of the story the command just loaded (each reset deletes the cases of the load before it).
+  const thin = (await demo("GET", "status")).body?.story?.cases?.thin as string | undefined;
+  const thinReads = thin ? await readFamily(read, thin) : null;
+  ok("QA-1081 fail: the thin case (release 1, nothing answered or submitted) does not read finished: both routes answer and its Must fix lines are named",
+    !!thinReads && !thinReads.outOfDate.includes("Forms could not be read") && !thinReads.readiness.mustFix.includes("Ready to file could not be read")
+    && thinReads.readiness.open.length >= 1 && thinReads.readiness.mustFix.length > 0 && !familyReads(thinReads), thinReads);
 
   // ---- pass: a second run sweeps nothing and passes
   const again = golden();

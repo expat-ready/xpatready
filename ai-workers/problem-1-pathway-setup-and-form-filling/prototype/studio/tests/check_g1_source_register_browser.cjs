@@ -73,7 +73,10 @@ const step = (name, ok, detail) => { ok ? pass++ : fail++; console.log(`${ok ? "
     await add5.focus(); await p.keyboard.press("Enter"); await card(n5.address).waitFor(); await p.waitForTimeout(200);
     step("C5.4 keyboard: Enter on Add source opens the Source panel with focus inside it", await p.evaluate(() => !!document.activeElement?.closest("[role=dialog]")));
     const c5 = card(n5.address);
-    step("C5.4 §4 (review m6): the words start as the item's own quote (item_quote)", !!n5.item_quote && (await field(c5, "The words that state the number").inputValue()) === n5.item_quote, n5.item_quote);
+    // QA-177 (MINOR-BATCH-S2) narrows review m6: the item's own quote is filled in only when it states the number (here
+    // 5, in its own digits); this item's quote does not, so the words start empty (check_minor_batch_s2.ts has both).
+    const stated5 = /(^|[^\d.,])5(?![\d.,]\d)/.test(n5.item_quote ?? "");
+    step("C5.4 §4 (review m6, QA-177): the words start as the item's own quote only when it states the number, else empty", !!n5.item_quote && (await field(c5, "The words that state the number").inputValue()) === (stated5 ? n5.item_quote : ""), n5.item_quote);
     step("C5.4 §4: a missing number opens on Official source, with the item's own quote filled in and today's date", (await c5.getByRole("radio", { name: "Official source" }).isChecked()) && (await field(c5, "Date read").inputValue()) === new Date().toISOString().slice(0, 10));
     await field(c5, "Official address").fill("http://www.canada.ca/x"); await field(c5, "The words that state the number").fill("Test data, not an official quote: at least five years ago");
     await field(c5, "Date read").fill("1989-05-01");

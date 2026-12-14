@@ -52,8 +52,8 @@ export function ReleaseNotice({ caseId }: { caseId: string }) {
     <TipProvider>
       <Notice tone="info" className="py-2.5" action={<Button ref={opener} size="sm" variant="secondary" data-release-open onClick={() => setOpen(true)}>What changes for this case</Button>}>
         <p className="text-text" data-release-notice>
-          <span className="font-semibold">{v.target.label} of {v.combination} is out</span>{v.target.demo ? <> <Pill tone="warn" title="Sample content released as a Demo release: never a real publish (G3)">Demo release</Pill></> : null} (released {day(v.target.released_at)}). This case stays on {v.current.label} until you move it.{" "}
-          <Tip tip={RELEASE_TIP}><button type="button" className="inline-flex translate-y-0.5 rounded-sm text-text-muted outline-none focus-visible:ring-2 focus-visible:ring-primary" aria-label="What a release is"><Info className="size-3.5" aria-hidden /></button></Tip>
+          <span className="font-semibold">{v.target.label} of {v.combination} is out</span>{v.target.demo ? <> <Pill tone="warn" title="Sample content released as a Demo release: never a real publish">Demo release</Pill></> : null} (released {day(v.target.released_at)}). This case stays on {v.current.label} until you move it.{" "}
+          <Tip tip={RELEASE_TIP}><button type="button" className="-my-1 inline-flex size-6 translate-y-0.5 items-center justify-center rounded-sm text-text-muted outline-none focus-visible:ring-2 focus-visible:ring-primary" aria-label="What a release is"><Info className="size-3.5" aria-hidden /></button></Tip>
         </p>
       </Notice>
       {open ? <ReleasePanel caseId={caseId} close={() => setOpen(false)} returnFocus={() => opener.current} /> : null}
