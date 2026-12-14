@@ -44,7 +44,7 @@ export function FrontDoorPage() {
           <p className="text-xs text-text-muted">{DATA.words} {DATA.note}</p>
         </section>
         <section aria-labelledby="door-try" className="border-t border-border px-4 py-8 text-center">
-          <h2 id="door-try" className="text-xl font-semibold">{START.title}</h2>
+          <h2 id="door-try" className="text-lg font-semibold">{START.title}</h2>
           <Link to="/sign-up" className={cn(out, "mt-4")} data-door-trial="band">Start free trial</Link>
         </section>
         <p id="door-notes" className="mx-auto max-w-5xl px-4 pt-3 text-xs text-text-muted">1 {CARDS.find((c) => c.note)?.note}</p>

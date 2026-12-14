@@ -179,8 +179,8 @@ export function QuestionField({ q, draft, onChange, errors, warnings = [], idBas
   const countryList = q.countries ? <datalist id={listId}>{q.countries.map((c) => <option key={c} value={c} />)}</datalist> : null;
   const notes = (
     <>
-      {errors.map((e, i) => <p key={i} id={i === 0 ? noteId : undefined} className="flex items-start gap-1 text-[13px] font-medium text-text-danger"><AlertCircle className="mt-0.5 size-3.5 shrink-0" aria-hidden />{e}</p>)}
-      {warnings.map((w, i) => <p key={`w${i}`} id={!invalid && i === 0 ? noteId : undefined} className="flex items-start gap-1 text-[13px] font-medium text-text-warn"><AlertCircle className="mt-0.5 size-3.5 shrink-0" aria-hidden />{w}</p>)}
+      {errors.map((e, i) => <p key={i} id={i === 0 ? noteId : undefined} className="flex items-start gap-1 text-sm font-medium text-text-danger"><AlertCircle className="mt-0.5 size-3.5 shrink-0" aria-hidden />{e}</p>)}
+      {warnings.map((w, i) => <p key={`w${i}`} id={!invalid && i === 0 ? noteId : undefined} className="flex items-start gap-1 text-sm font-medium text-text-warn"><AlertCircle className="mt-0.5 size-3.5 shrink-0" aria-hidden />{w}</p>)}
       {!invalid && !warnings.length && note ? <p id={noteId} className="text-xs text-text-muted">{note}</p> : null}
       {why}
     </>
@@ -283,7 +283,7 @@ export function QuestionField({ q, draft, onChange, errors, warnings = [], idBas
           ))}
         </ol>
         <div><Button type="button" variant="secondary" className="h-11" onClick={() => onChange([...rows, { from: {}, to: {}, what: "" }])}><Plus aria-hidden />Add a period</Button></div>
-        {gaps?.length ? <p className="text-[13px] text-text-warn" aria-live="polite">{`Gaps in the 10 years to today: ${gaps.map((g) => g.words).join("; ")}.`}</p> : null}
+        {gaps?.length ? <p className="text-sm text-text-warn" aria-live="polite">{`Gaps in the 10 years to today: ${gaps.map((g) => g.words).join("; ")}.`}</p> : null}
         {notes}
       </fieldset>
     );
@@ -682,9 +682,9 @@ function SqrPart({ view, index, go, order }: { view: View; index: number; go: (i
     <div className="mx-auto max-w-xl">
       <div className="mb-3 flex items-center justify-between gap-3 text-sm">
         <button className="flex min-h-11 items-center gap-1 font-medium text-text-link hover:underline" disabled={status === "saving"} onClick={() => void back()}><ArrowLeft className="size-4" aria-hidden />Back</button>
-        <span role="status" className={cn("text-[13px]", status === "failed" || (needFix && !d.dirty.length) ? "text-text-danger" : "text-text-ok")}>{status === "saving" ? "Saving…" : status === "failed" ? "Some answers were not saved" : d.dirty.length ? "" : needFix ? `Saved: ${needFix} answer${needFix === 1 ? " needs" : "s need"} a fix` : status === "saved" || part.answered ? "✓ Saved" : ""}</span>
+        <span role="status" className={cn("text-sm", status === "failed" || (needFix && !d.dirty.length) ? "text-text-danger" : "text-text-ok")}>{status === "saving" ? "Saving…" : status === "failed" ? "Some answers were not saved" : d.dirty.length ? "" : needFix ? `Saved: ${needFix} answer${needFix === 1 ? " needs" : "s need"} a fix` : status === "saved" || part.answered ? "✓ Saved" : ""}</span>
       </div>
-      <p className="text-[13px] text-text-muted">Part {index + 1} of {total} · {part.title}</p>
+      <p className="text-sm text-text-muted">Part {index + 1} of {total} · {part.title}</p>
       <div className="mb-4 mt-1.5 h-1.5 rounded-full bg-text/10" aria-hidden><div className="h-1.5 rounded-full bg-primary" style={{ width: `${(100 * (index + 1)) / total}%` }} /></div>
 
       {summary && (listed.length || groupOpen) ? (
@@ -828,7 +828,7 @@ function NoneApply({ caseId, s, compact, onAdd, adding }: { caseId: string; s: S
     await qc.invalidateQueries({ queryKey: io.viewKey(caseId) }); setBusy(false);
   }
   if (na?.value) return (
-    <div className={cn("flex flex-wrap items-center gap-2", compact ? "text-[13px]" : "rounded-lg border border-border bg-surface-raised p-3 text-sm")}>
+    <div className={cn("flex flex-wrap items-center gap-2", compact ? "text-sm" : "rounded-lg border border-border bg-surface-raised p-3 text-sm")}>
       <Check className="size-4 text-text-ok" aria-hidden /><span className="font-medium">None apply</span><ConfirmPill a={na} about={s.about_label} />
       {compact ? <span className="text-xs text-text-muted">{na.answered ? `${CHANNEL[na.answered.channel] ?? "answered"} · ${WHO[na.answered.by] ?? "someone"} · ${when(na.answered.at)} · confirmed by ${WHO[na.by] ?? "someone"} ${when(na.at)}` : `${CHANNEL[na.channel] ?? "answered"} · ${WHO[na.by] ?? "someone"} · ${when(na.at)}`}</span> : null}
       <span className="flex-1" />
@@ -837,7 +837,7 @@ function NoneApply({ caseId, s, compact, onAdd, adding }: { caseId: string; s: S
   );
   return (
     <div className={cn("space-y-2", compact ? "" : "rounded-lg border border-dashed border-border-strong p-3")}>
-      <p className={cn("text-text-muted", compact ? "text-[13px]" : "text-sm")}>{compact ? "No entries." : "Nothing added yet. Add an entry, or say that none apply."}{g.required ? " The forms need one or the other before filing." : ""}</p>
+      <p className={cn("text-text-muted", compact ? "text-sm" : "text-sm")}>{compact ? "No entries." : "Nothing added yet. Add an entry, or say that none apply."}{g.required ? " The forms need one or the other before filing." : ""}</p>
       <div className="flex flex-wrap gap-2">
         <Button ref={add} type="button" variant="secondary" size={compact ? "sm" : "default"} className={compact ? "" : "h-11"} busy={adding} onClick={onAdd} aria-label={compact ? `Add an entry: ${whose}` : undefined}><Plus aria-hidden />Add an entry</Button>
         <Button id={`none-apply-${s.subjectId}-${s.section}`} type="button" variant="ghost" size={compact ? "sm" : "default"} className={compact ? "" : "h-11"} busy={busy} onClick={() => void say(true)} aria-label={`None apply: ${whose}`}>None apply</Button>
@@ -853,7 +853,7 @@ function ConfirmMine({ caseId, q, onDone }: { caseId: string; q: Question; onDon
   const [busy, setBusy] = React.useState(false);
   const by = WHO[q.answer!.by] ?? "the person who started the application";
   return (
-    <div className="-mt-3 flex flex-wrap items-center gap-2 rounded-lg bg-surface-sunken px-3 py-2 text-[13px]">
+    <div className="-mt-3 flex flex-wrap items-center gap-2 rounded-lg bg-surface-sunken px-3 py-2 text-sm">
       <span className="flex-1 text-text-muted">Answered by {by}. Keep it as your answer, or change it above.</span>
       <Button type="button" size="sm" variant="secondary" busy={busy} aria-label={`Confirm: ${q.label}`} onClick={async () => { setBusy(true); try { await io.put(caseId, q, q.answer!.value); toast.push({ tone: "ok", text: "Confirmed: it is now your own answer." }); await onDone(); } catch (e) { toast.push({ tone: "danger", text: refusal(e) }); } setBusy(false); }}><Check aria-hidden />Confirm</Button>
     </div>
@@ -865,7 +865,7 @@ function GroupIntro({ questions }: { questions: Question[] }) {
   return (
     <div>
       <h2 className="text-base font-semibold">Entries</h2>
-      <p className="text-[13px] text-text-muted">Each entry asks: {questions.map((q) => q.label.replace(/[?.]$/, "")).join("; ")}.</p>
+      <p className="text-sm text-text-muted">Each entry asks: {questions.map((q) => q.label.replace(/[?.]$/, "")).join("; ")}.</p>
     </div>
   );
 }
@@ -950,23 +950,23 @@ function AgentView({ view }: { view: View }) {
     <div className="space-y-4">
       <Tabs value={who} onValueChange={setWho}>
         <TabsList aria-label="Whose answers" className="h-auto flex-wrap">
-          {people.map(([id, label]) => { const m = view.sections.filter((s) => s.subjectId === id).reduce((n, s) => n + s.missing.length, 0), c = toConfirm.get(id) ?? 0; return <TabsTrigger key={id} value={id} data-tab={id} className="h-auto max-w-full scroll-mt-4 whitespace-normal text-left [overflow-wrap:anywhere]" title={`${m ? `${m} required question(s) not answered` : "Every required question answered"}; ${c ? `${c} answer${c === 1 ? "" : "s"} to confirm (Confirm section)` : "nothing to confirm"}`}>{label}{c ? <span className="ml-1.5 text-[11px] text-text-muted" data-tab-to-confirm={c}>{c} to confirm</span> : null}{m ? <span className="ml-1.5 text-[11px] text-text-muted">{m} missing</span> : null}</TabsTrigger>; })}
+          {people.map(([id, label]) => { const m = view.sections.filter((s) => s.subjectId === id).reduce((n, s) => n + s.missing.length, 0), c = toConfirm.get(id) ?? 0; return <TabsTrigger key={id} value={id} data-tab={id} className="h-auto max-w-full scroll-mt-4 whitespace-normal text-left [overflow-wrap:anywhere]" title={`${m ? `${m} required question(s) not answered` : "Every required question answered"}; ${c ? `${c} answer${c === 1 ? "" : "s"} to confirm (Confirm section)` : "nothing to confirm"}`}>{label}{c ? <span className="ml-1.5 text-xs text-text-muted" data-tab-to-confirm={c}>{c} to confirm</span> : null}{m ? <span className="ml-1.5 text-xs text-text-muted">{m} missing</span> : null}</TabsTrigger>; })}
         </TabsList>
     <TabsContent value={who} className="grid gap-6 lg:grid-cols-[14rem_minmax(0,1fr)]">
       <nav aria-label="Sections" className="hidden lg:block">
         {/* IR-6 (batch #5777, axe target-size): on the case page the sections list sticks below the frame's bar and the
             sticky "On this page" index (--case-jump, set by case-index.tsx), never under them; elsewhere 1rem as before. */}
-        <div className="sticky top-[var(--case-jump,1rem)] max-h-[calc(100vh_-_var(--case-jump,1rem)_-_1rem)] overflow-y-auto pr-1 text-[13px]">
+        <div className="sticky top-[var(--case-jump,1rem)] max-h-[calc(100vh_-_var(--case-jump,1rem)_-_1rem)] overflow-y-auto pr-1 text-sm">
           {mine.map((s) => (
             <a key={s.section} href={`#s-${who}-${s.section}`} className="flex items-center justify-between gap-2 rounded-md px-2 py-1 hover:bg-text/5">
               <span className="truncate" title={s.title}>{s.title}</span>
-              {s.missing.length ? <span className="text-[11px] text-text-muted" title={`${s.missing.length} required question(s) not answered`}>{s.missing.length}</span> : <Check className="size-3 text-text-ok" aria-label="Every required question answered" />}
+              {s.missing.length ? <span className="text-xs text-text-muted" title={`${s.missing.length} required question(s) not answered`}>{s.missing.length}</span> : <Check className="size-3 text-text-ok" aria-label="Every required question answered" />}
             </a>
           ))}
         </div>
       </nav>
       <div className="min-w-0 space-y-4">
-        <p className="text-[13px] text-text-muted">Click Edit on any answer to change it. A change updates every form that uses it, with a message, and needs the section confirmed again.</p>
+        <p className="text-sm text-text-muted">Click Edit on any answer to change it. A change updates every form that uses it, with a message, and needs the section confirmed again.</p>
         {view.checks.filter((c) => c.subjectId === who && !c.section).map((c) => <Notice key={c.id} tone="warn" title="Check">{c.message}</Notice>)}
         <HouseholdReads view={view} subjectId={who} words={{ who: WHO, when, shown }} onChange={(to, fact) => { setWho(to); requestAnimationFrame(() => requestAnimationFrame(() => document.getElementById(lineId(to, fact))?.focus())); }} />
         {mine.map((s) => <AgentSection key={`${s.subjectId}|${s.section}`} view={view} s={s} edit={openEdit} />)}
@@ -1024,13 +1024,13 @@ function AgentSection({ view, s, edit }: { view: View; s: Section; edit: (q: Que
     const a = cellAnswer(q, row);
     if (q.hidden) return (
       <div key={keyOf(q, row)} className="grid gap-x-4 gap-y-1 border-t border-border px-4 py-2.5 first:border-t-0 md:grid-cols-[minmax(0,15rem)_minmax(0,1fr)]">
-        <div className="text-[13px] text-text-muted">{q.label}</div>
-        <div className="text-[13px] text-text-muted">Not asked now: a rule hides it.{a ? " The earlier answer is kept and not used." : ""}</div>
+        <div className="text-sm text-text-muted">{q.label}</div>
+        <div className="text-sm text-text-muted">Not asked now: a rule hides it.{a ? " The earlier answer is kept and not used." : ""}</div>
       </div>
     );
     return (
       <div key={keyOf(q, row)} id={lineId(s.subjectId, q.fact, row)} tabIndex={-1} className="grid scroll-mt-4 gap-x-4 gap-y-1 border-t border-border px-4 py-2.5 outline-none first:border-t-0 focus-visible:ring-2 focus-visible:ring-ring md:grid-cols-[minmax(0,15rem)_minmax(0,1fr)_auto]">
-        <div className="text-[13px] text-text-muted">{q.label}{q.required || /\(optional\)\s*$/i.test(q.label) ? null : <span> (optional)</span>}<ScopeTag q={q} /></div>
+        <div className="text-sm text-text-muted">{q.label}{q.required || /\(optional\)\s*$/i.test(q.label) ? null : <span> (optional)</span>}<ScopeTag q={q} /></div>
         <div className="min-w-0 text-sm">
           {a ? (
             <>
@@ -1051,7 +1051,7 @@ function AgentSection({ view, s, edit }: { view: View; s: Section; edit: (q: Que
       <header className="flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-border px-4 py-3">
         <h2 id={`h-${s.subjectId}-${s.section}`} className="text-base font-semibold">{s.title}</h2>
         {/* B155: a list's section ("Brothers and sisters") is already named by its tab ("…'s brothers and sisters"): no "for" twice. */}
-        {s.about_label.toLowerCase().endsWith(s.title.toLowerCase()) ? null : <span className="text-[13px] text-text-muted">{s.about_label === "The application" ? "once for the application" : `for ${inSentence(s.about_label)}`}</span>}
+        {s.about_label.toLowerCase().endsWith(s.title.toLowerCase()) ? null : <span className="text-sm text-text-muted">{s.about_label === "The application" ? "once for the application" : `for ${inSentence(s.about_label)}`}</span>}
         <span className="flex flex-wrap gap-1.5">
           {/* QA-301 (B150): a declared answer is never counted as "confirmed"; the pill says what is still on the Confirm list. */}
           <Pill title="Answers given (each fills the forms at once), and how many still wait for the officer's Confirm section">{s.answered} answered · {s.answered - s.confirmed} to confirm</Pill>
@@ -1062,12 +1062,12 @@ function AgentSection({ view, s, edit }: { view: View; s: Section; edit: (q: Que
         <span className="flex-1" />
         {/* C6.5 part 2b: "Fill this from documents" (documents-drawer.tsx), staff only (the Agent view). */}
         <DocumentsButton view={view} s={s} />
-        {noneToSend ? <span className="text-[13px] text-text-muted" data-nothing-to-confirm>{s.answered ? "Nothing to confirm: every answer here is confirmed already" : "Nothing to confirm: no answer yet"}</span> : null}
+        {noneToSend ? <span className="text-sm text-text-muted" data-nothing-to-confirm>{s.answered ? "Nothing to confirm: every answer here is confirmed already" : "Nothing to confirm: no answer yet"}</span> : null}
         <Button size="sm" variant={open > 0 ? "default" : "secondary"} disabled={noneToSend} busy={busy} onClick={() => void confirm()} title={noneToSend ? "Nothing to confirm in this section" : "Confirm the answers shown in this section; an answer that changed since you looked is refused, never confirmed unseen"}>
           <Check aria-hidden />Confirm section
         </Button>
       </header>
-      {s.questions.some((q) => q.background) ? <p className="border-b border-border px-4 py-2 text-[13px] text-text-muted" data-background-note>Background answers are the client's. One you record (by phone or in person) is marked <b className="font-medium text-text">Officer</b> and waits for the client to re-confirm it before signing; Confirm section does not confirm it.</p> : null}
+      {s.questions.some((q) => q.background) ? <p className="border-b border-border px-4 py-2 text-sm text-text-muted" data-background-note>Background answers are the client's. One you record (by phone or in person) is marked <b className="font-medium text-text">Officer</b> and waits for the client to re-confirm it before signing; Confirm section does not confirm it.</p> : null}
       {/* P-47 tier 2 (C4.4 part 2): the section's error summary, GOV.UK pattern: each answer to fix and each fired check, linked to its line. */}
       {(s.problems ?? []).length ? (
         <div className="border-b border-border px-4 py-2" data-section-summary>
@@ -1169,7 +1169,7 @@ export function PreviewQuestions({ view, person }: { view: QuestionnaireView; pe
             </header>
             <div className="space-y-3 px-4 py-3">
               {single.map((q) => <QuestionField key={q.fact} q={q} draft={drafts[keyOf(q)]} onChange={(d) => setDrafts((x) => ({ ...x, [keyOf(q)]: d }))} errors={[]} idBase={`pv-${s.subjectId}-${q.fact}`} compact />)}
-              {grouped.length ? <div className="rounded-lg border border-dashed border-border px-3 py-2 text-[13px]"><p className="font-medium">{groupLabel(s.title)}</p><p className="text-xs text-text-muted">Each entry asks: {grouped.map((q) => q.label).join(", ")}</p><p className="mt-1 text-xs text-text-muted">The client adds entries here, or says none apply.</p></div> : null}
+              {grouped.length ? <div className="rounded-lg border border-dashed border-border px-3 py-2 text-sm"><p className="font-medium">{groupLabel(s.title)}</p><p className="text-xs text-text-muted">Each entry asks: {grouped.map((q) => q.label).join(", ")}</p><p className="mt-1 text-xs text-text-muted">The client adds entries here, or says none apply.</p></div> : null}
             </div>
             <footer className="flex justify-between border-t border-border px-4 py-2 text-xs">
               <button type="button" className="text-text-link underline disabled:no-underline disabled:text-text-muted" disabled={at === 0} onClick={() => setOpenKey(keyOfPart(parts[at - 1]))}>Previous section</button>

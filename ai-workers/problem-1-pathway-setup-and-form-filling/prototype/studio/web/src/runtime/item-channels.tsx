@@ -61,8 +61,8 @@ export function ItemChannels({ caseId }: { caseId: string }) {
     <section aria-labelledby="channels-h" className="rounded-xl border border-border bg-surface-raised" data-item-channels>
       <header className="space-y-1 border-b border-border px-4 py-3">
         <h2 id="channels-h" ref={heading} tabIndex={-1} className="text-base font-semibold outline-none">How each form is filed</h2>
-        <p className="text-[13px] text-text-muted">Each form starts on its combination’s channel. Change one person’s form only to a way IRCC accepts; the combination stays as released.</p>
-        {v?.portal_words ? <p className="flex items-center gap-1.5 text-[13px]" data-portal><Lock className="size-3.5 text-text-muted" aria-hidden /><span>{v.portal_words}</span></p> : null}
+        <p className="text-sm text-text-muted">Each form starts on its combination’s channel. Change one person’s form only to a way IRCC accepts; the combination stays as released.</p>
+        {v?.portal_words ? <p className="flex items-center gap-1.5 text-sm" data-portal><Lock className="size-3.5 text-text-muted" aria-hidden /><span>{v.portal_words}</span></p> : null}
       </header>
       {q.isLoading ? <div className="p-4"><Skeleton className="h-16 w-full" /></div>
         : q.isError ? <div className="p-4"><Notice tone="danger" title="How each form is filed could not be loaded">{(q.error as Error).message}</Notice></div>
@@ -76,7 +76,7 @@ export function ItemChannels({ caseId }: { caseId: string }) {
                   {forms.filter((f) => f.subject === p.subject).map((f) => {
                     const fits = f.accepts.includes(f.channel), recorded = readOnly.has(f.filing), onDefault = f.channel === f.line_channel;
                     return (
-                      <li key={f.id} className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 rounded-lg border border-border bg-surface px-3 py-2 text-[13px]" data-channel-item={f.id} data-form={f.form} data-channel={f.channel}>
+                      <li key={f.id} className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 rounded-lg border border-border bg-surface px-3 py-2 text-sm" data-channel-item={f.id} data-form={f.form} data-channel={f.channel}>
                         <span className="mono font-semibold">{f.form}</span>
                         <Pill tone={fits ? "info" : "danger"}><span className="sr-only">Channel: </span>{CHANNEL_WORDS[f.channel]}</Pill>
                         <span className="text-text-muted"><span className="sr-only">Signature: </span>{SIGNATURE_WORDS[f.signature] ?? f.signature}</span>
@@ -155,7 +155,7 @@ function ChannelDialog({ caseId, item, recorded, portal, version, reload, close 
           {CHANNELS.map((c) => {
             const accepted = item.accepts.includes(c), id = `ch-${item.id}-${c}`;
             return (
-              <div key={c} className={`flex items-start gap-2 rounded-lg border border-border px-3 py-2 text-[13px] ${accepted ? "" : "text-text-muted"}`} data-option={c} data-accepted={accepted}>
+              <div key={c} className={`flex items-start gap-2 rounded-lg border border-border px-3 py-2 text-sm ${accepted ? "" : "text-text-muted"}`} data-option={c} data-accepted={accepted}>
                 <input ref={c === to ? chosenRef : undefined} id={id} type="radio" name={`ch-${item.id}`} value={c} className="mt-0.5" checked={to === c} disabled={!accepted || recorded}
                   aria-labelledby={`${id}-name`} aria-describedby={`${id}-note`} onChange={() => { setTo(c); setErrors({}); }} />
                 {/* QA-328: every word of the option selects it (its name, its default and its note), not only the small radio; the
