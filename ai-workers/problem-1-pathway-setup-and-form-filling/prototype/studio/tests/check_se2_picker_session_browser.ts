@@ -6,13 +6,20 @@
 //   P2 then the header's person picker › Client A → no staff session is left, and Client A's case list request (x-actor
 //      user-P) is answered as Client A, never with the firm's cases (fail side of the stale session);
 //   P3 the same through the Sign in page (Front office, then Client A from the cards) (fail side, second path);
-//   P4 a staff session the person made on purpose (the staff sign-in card) is kept when the picker changes person (pass).
+//   P4 a staff session the person made on purpose (the staff sign-in card) is kept when the picker changes person (pass);
+// Round 3 (reviewer I1 and Nit 2 on #6896, d48d729d): every other change of person, not only the two pick paths:
+//   P5 a hand-off button ("Hand to Client A") on a case the front office opened: no runtime call after it carries the
+//      staff session for Client A (fail side);
+//   P6 two tabs share the person: tab 1 Front office, tab 2 picks Client A, tab 1 reloads Cases: it sends no staff session;
+//   P7 the race: Front office, then at once Client A in the header picker: no staff session is kept for Client A.
 // Sample people only; no model call (US$0).
-//   zsh studio/tools/isolated.sh se2pick 4463 start --ttl 30 AI_LIVE=off PLATFORM_IDENTITY=local && trap 'zsh studio/tools/isolated.sh se2pick 4463 stop' EXIT && tsx --tsconfig studio/api/tsconfig.json studio/tests/check_se2_picker_session_browser.ts 4463
+//   zsh studio/tools/isolated.sh se2pick 4463 start --ttl 30 AI_LIVE=off PLATFORM_IDENTITY=local && tsx --tsconfig studio/api/tsconfig.json studio/tests/runtime/setup_visitor_visa.ts 4463 xr_studio_se2pick && trap 'zsh studio/tools/isolated.sh se2pick 4463 stop' EXIT && tsx --tsconfig studio/api/tsconfig.json studio/tests/check_se2_picker_session_browser.ts 4463 xr_studio_se2pick
 import { chromium, type Page } from "playwright";
 import launchLib from "../acceptance/lib/launch-options.cjs";
+import { execFileSync } from "node:child_process";
 
-const PORT = Number(process.argv[2] ?? 4463), BASE = `http://localhost:${PORT}`;
+const PORT = Number(process.argv[2] ?? 4463), BASE = `http://localhost:${PORT}`, DB = process.argv[3] ?? "xr_studio_se2pick";
+const psql = (q: string) => execFileSync("/opt/homebrew/opt/postgresql@18/bin/psql", [`postgresql://xr_studio@127.0.0.1:54329/${DB}`, "-Atc", q], { encoding: "utf8" }).trim();
 let pass = 0, fail = 0;
 const ok = (name: string, c: unknown, detail?: unknown) => { if (c) pass++; else fail++; console.log(`${c ? "PASS" : "FAIL"}  ${name}${!c && detail !== undefined ? ` — ${JSON.stringify(detail).slice(0, 500)}` : ""}`); };
 
@@ -25,6 +32,12 @@ const casesAsTab = (p: Page) => p.evaluate(async () => {
   const r = await fetch("/api/runtime/cases", { headers: { "x-actor": actor, ...(token ? { "x-staff-session": token } : {}) } });
   return { actor, status: r.status, staff: !!token };
 });
+/** Every case-side call the page sends from now on, with its person and whether it carried a staff session. */
+const recordCalls = (p: Page) => {
+  const calls: { url: string; actor: string; staff: boolean }[] = [];
+  p.on("request", (r) => { const u = new URL(r.url()); if (/^\/api\/(runtime\/|releases|activity)/.test(u.pathname)) { const h = r.headers(); calls.push({ url: u.pathname, actor: h["x-actor"] ?? "", staff: !!h["x-staff-session"] }); } });
+  return calls;
+};
 const pickFrontOfficeOnSignIn = async (p: Page) => {
   await p.goto(`${BASE}/sign-in`);
   await p.locator("summary:has-text('More people')").first().click();
@@ -71,6 +84,55 @@ try {
   await r.locator("[data-person-picker] select").selectOption("user-P");
   await r.waitForTimeout(1500);
   ok("SE-2 P4 pass: a staff session made on the staff sign-in card is kept when the picker changes person (only the picker's own is ended)", !!(await staffSession(r)));
+
+  // P5: the hand-off button on a case the front office opened (signed in, the Admin role opens cases).
+  const h = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+  await pickFrontOfficeOnSignIn(h);
+  const vv = psql("select id from combination where combination_key = 'vv.single'");
+  const opened = await h.evaluate(async (vv) => {
+    const t = (JSON.parse(sessionStorage.getItem("xr-staff-session") ?? "{}") as { token?: string }).token ?? "";
+    const r = await fetch("/api/runtime/cases", { method: "POST", headers: { "content-type": "application/json", "x-actor": "user-F", "x-staff-session": t }, body: JSON.stringify({ combinationId: vv, reference: `SE2-P5-${Date.now().toString(36)}`, clientActor: "user-P", principal: { displayName: "Client A" } }) });
+    return { status: r.status, id: ((await r.json().catch(() => ({}))) as { id?: string; case?: { id?: string } }).id ?? "" };
+  }, vv);
+  const caseId = opened.id || psql("select id from runtime_case where created_by = 'user-F' order by created_at desc limit 1");
+  let button = h.locator('[data-handoff-to="user-P"] [data-handoff-button]').first();
+  await h.goto(`${BASE}/cases/${caseId}`);
+  if (!(await button.waitFor({ timeout: 15_000 }).then(() => true, () => false))) { await h.goto(`${BASE}/cases/${caseId}/questionnaire`); button = h.locator('[data-handoff-to="user-P"] [data-handoff-button]').first(); await button.waitFor({ timeout: 20_000 }); }
+  const handCalls = recordCalls(h);
+  await button.click();
+  await h.waitForTimeout(2500);
+  await h.goto(`${BASE}/cases`); await h.waitForTimeout(2000);
+  const leaked = handCalls.filter((c) => c.actor === "user-P" && c.staff);
+  ok("SE-2 P5 fail side (a hand-off button): after Front office hands the case to Client A, no case call as Client A carries the staff session, and none is left in the tab",
+    opened.status === 201 && handCalls.some((c) => c.actor === "user-P") && leaked.length === 0 && !(await staffSession(h)), { opened: opened.status, calls: handCalls.length, leaked: leaked.slice(0, 4) });
+
+  // P6: two tabs share the person (localStorage); each keeps its own staff session (sessionStorage).
+  const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+  const t1 = await ctx.newPage(), t2 = await ctx.newPage();
+  await pickFrontOfficeOnSignIn(t1);
+  await t2.goto(`${BASE}/sign-in`);
+  await t2.locator("summary:has-text('More people')").first().click();
+  await t2.getByRole("button", { name: /Client A/ }).first().click();
+  await t2.waitForTimeout(1000);
+  const tabCalls = recordCalls(t1);
+  await t1.goto(`${BASE}/cases`); await t1.waitForTimeout(2500);
+  const tabLeaked = tabCalls.filter((c) => c.actor === "user-P" && c.staff);
+  ok("SE-2 P6 fail side (another tab chose Client A): tab 1 reloads Cases as Client A and sends no staff session, and the picker's session is gone",
+    tabCalls.some((c) => c.actor === "user-P") && tabLeaked.length === 0 && !(await staffSession(t1)), { calls: tabCalls.length, leaked: tabLeaked.slice(0, 4) });
+  await ctx.close();
+
+  // P7: the race: Front office, then Client A before the staff sign-in answers.
+  const w = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+  await w.goto(`${BASE}/sign-in`);
+  await w.locator("summary:has-text('More people')").first().click();
+  await w.getByRole("button", { name: /Case officer/ }).first().click();
+  await w.goto(`${BASE}/cases`);
+  const sel = w.locator("[data-person-picker] select");
+  await sel.waitFor({ timeout: 20_000 });
+  await w.evaluate(() => { const s = document.querySelector("[data-person-picker] select") as HTMLSelectElement; for (const v of ["user-F", "user-P"]) { s.value = v; s.dispatchEvent(new Event("change", { bubbles: true })); } });
+  await w.waitForTimeout(3000);
+  const raced = await casesAsTab(w);
+  ok("SE-2 P7 fail side (the race): Front office then at once Client A leaves Client A with no staff session", raced.actor === "user-P" && !raced.staff && !(await staffSession(w)), { ...raced, url: w.url() });
 } catch (e) {
   fail++; console.log("FAIL  unexpected error —", e);
 } finally {

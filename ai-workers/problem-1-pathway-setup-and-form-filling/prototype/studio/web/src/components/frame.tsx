@@ -209,7 +209,7 @@ export function PersonPicker({ area }: { area: "studio" | "cases" | "client" }) 
     const studioNow = area === "studio", studioNext = isStudioPerson(next);
     // SE-2 (reviewer I3): a staff-pages person (the front office) is signed in as staff and goes to the staff Home.
     const staff = staffPagesOf(next);
-    if (staff) { void signInSimulatedStaff(staff.firmKey, staff.actorId).then(() => nav(homeOf(next))); return; }
+    if (staff) { void signInSimulatedStaff(staff.firmKey, staff.actorId).then(() => { if (getActor() === next) nav(homeOf(next)); }); return; }   // round 3 Nit 2: only while still that person
     endPickerSession();   // SE-2 round 2 (reviewer I1): the picker's staff session never outlives its person
     if (studioNow !== studioNext) nav(homeOf(next));
   };

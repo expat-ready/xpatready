@@ -5,7 +5,7 @@
 import * as React from "react";
 import { useNavigate } from "react-router-dom";
 import { Check } from "lucide-react";
-import { personChosen, setActor, useActorId, useApi } from "@/lib/api";
+import { getActor, personChosen, setActor, useActorId, useApi } from "@/lib/api";
 import { FIRST_FOUR, GROUP_WORDS, homeOf, PEOPLE, personOf, staffPagesOf, type Group, type Person } from "@/lib/simulated-people";
 import { signInSimulatedStaff, endPickerSession } from "@/modules/platform/session";   // SE-2
 import { Frame } from "@/components/frame";
@@ -31,6 +31,7 @@ export function SignInPage() {
     const staff = staffPagesOf(p.id);
     if (staff) await signInSimulatedStaff(staff.firmKey, staff.actorId);   // SE-2: the staff pages need a staff session
     else endPickerSession();   // SE-2 round 2: the picker's staff session never outlives its person
+    if (getActor() !== p.id) return;   // round 3 Nit 2: another person was chosen while the sign-in was answered
     nav(demo && p.duties.includes("author") ? "/start" : homeOf(p.id));
   };
   const four = FIRST_FOUR.map((x) => personOf(x)!);
