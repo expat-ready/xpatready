@@ -81,6 +81,11 @@ Mutation: owner-role.sql step 4 (the admin's memberships copied to xr_owner) ski
 * R2-m4 (an existing `xr_owner` with app-role memberships the admin lacks passes): stops; `xr_owner` may hold no more than the admin's own. Test: "xr_owner holding an app role the admin does not (the bypass role) stops it".
 * What held, per the breaker: indirect chains, a login role in a group or in the other login role, ADMIN on an app role, running as `xr_app` or as another CREATEROLE role (both stop, the last two with a raw permission error), lock time-out with nothing changed, a re-run gives exit 0.
 
+## Fresh reviewer (REVIEW.md §6, whole head ba4e5878bd0ce6f943245a42e093580b63da0146: Approve, 0 Important, 2 Nits; `product/screens/RDS-OWNER-LOGIN-ROLE/review-fresh.md`)
+* Nit 1 (a session on the owner's address can still `SET ROLE xr_wall_reader`, as the admin's could; the runbook should say so): §3a now says it. This row narrows role-making and the admin password, not data access.
+* Nit 2 (step 3's "same session" is a new one; how the SQL file reaches CloudShell): step 0 added (the §7 sparse checkout of `deploy/`), and step 3 reworded. Runbook text only.
+* Its question: a static check that no migration after CS-W1 makes, alters or grants a role (CI runs as a superuser and would not catch one). See Questions 6.
+
 ## Duplicate check
 Duplicate check: searched BACKLOG*.md and history/BACKLOG-done-*.md ("owner login", "xr_owner", "DATABASE_OWNER_URL"), open PRs (records PRs included: #7021, #6995 name it only as this row), main's code (`xr_owner` appears nowhere) and qa/BUGS.md; none. RDS-ROTATION-INSIGHTS only checks and stops; PF-8b-f5..f8 shaped the roles, not the owner's login.
 
@@ -96,5 +101,7 @@ Nothing changes on :4400 (no app code). Cost US$0 (local throwaway clusters only
 3. Question for the tech lead: accept "every migration after CS-W1 as the new role" for the row's "every migration on main"? Recommendation: yes. The alternative leaves the owner with ADMIN over the wall roles on any new database (break M1), and staging is already past CS-W1.
 4. The job runner as `xr_owner_a`: the breaker started pg-boss 12.38 as it, and every object it made is `xr_owner`'s. Recommendation: §3a step 5's health check, plus one job on staging, is the live proof.
 5. Question for the tech lead: the breaker's pre-existing note (`case_client_validate_link_check()` with an owner that has no BYPASSRLS throws instead of returning `f` when another firm has an old unlinked client) is a row of its own? Recommendation: yes, a runtime row; it does not block this one.
+
+6. Question for the tech lead: a row for a static check in `tests/check_pf8b_f4_migrations.ts` that no migration after CS-W1 makes, alters or grants a role? Without it, such a migration passes CI (superuser) and stops staging's migration task as `xr_owner`; the stop would be loud, not silent. Recommendation: yes, a small runtime row.
 
 Context share: about 40 %.
