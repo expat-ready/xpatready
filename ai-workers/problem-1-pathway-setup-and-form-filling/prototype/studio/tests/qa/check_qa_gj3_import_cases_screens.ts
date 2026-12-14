@@ -97,9 +97,16 @@ try {
 
   // ------------------------------------------------------------------ g1 the firm's clients, by screens
   const importedEmail = `gj3.imported.${tag.toLowerCase()}@example.org`;
-  const g1 = await startImport(page, "People", `GJ3 clients ${tag}`, "clients.csv", `Email,First name,Last name\r\n${importedEmail},Imported,GJ3 Sample\r\n`);
+  const g1 = await startImport(page, "People", `GJ3 clients ${tag}`, "clients.csv", `Email,First name,Last name,Client,Old system number\r\n${importedEmail},Imported,GJ3 Sample,yes,OC-${tag}\r\n`);
+  // AG18-PEOPLE (2), #7107: a row is a client when the file's "Client" column says yes (the firm's client list says so).
+  const asClient = await page.locator('[data-import-as="Client"]').inputValue().catch(() => "");
+  const asOld = await page.locator('[data-import-as="Old system number"]').inputValue().catch(() => "");
   await page.locator("[data-preview]").click();
   await seen(page, '[data-step="preview"]'); await seen(page, "[data-row]");
+  const g1row = { outcome: await page.locator('[data-row="1"]').getAttribute("data-outcome").catch(() => null), reason: (await page.locator('[data-row="1"] [data-reason]').allInnerTexts().catch(() => [])).join("; ") };
+  await shot(page, "g1-preview");
+  ok("GJ3 g1: the People columns match Client and Old system number by name, and the preview says the row becomes a client",
+    asClient === "client" && asOld === "oldSystemNumber" && g1row.outcome === "CREATE" && /Becomes a client/.test(g1row.reason), { asClient, asOld, g1row });
   await page.locator("[data-run]").click();
   const g1done = await seen(page, "[data-done]", 60_000);
   const g1words = g1done ? (await page.locator("[data-done]").innerText()).trim() : "";
@@ -108,6 +115,7 @@ try {
   const importedPerson = one(`select id from fo_person where firm_id = '${A_}' and email = '${importedEmail}'`);
   const importedClient = one(`select id from case_client where firm_id = '${A_}' and fo_person_id = '${importedPerson || "00000000-0000-0000-0000-000000000000"}'`);
   ok("GJ3 g1 data: the imported row is a person of the firm", !!importedPerson, { importedPerson, importedClient: importedClient || "none" });
+  ok("GJ3 g1 data: the imported person is a client of the firm (case_client, QA-1263)", !!importedClient, { importedPerson, importedClient: importedClient || "none" });
 
   // ------------------------------------------------------------------ g2 the firm's open cases, by screens
   const csv = ["Client email,Case no.,Program,Submitted on,Status",
@@ -157,6 +165,9 @@ try {
   const c1 = made.find((x) => x.startsWith(`${OF(1)}|`))?.split("|") ?? [];
   ok("GJ3 g3: Import → \"Done…\"; r1's case exists for the won client, imported (batch), its own case number, old number kept",
     g3done && /Done/.test(g3words) && c1.length === 5 && !!c1[1] && c1[3] !== OF(1) && c1[4] === wonClient, { g3words, made });
+  const c2 = made.find((x) => x.startsWith(`${OF(2)}|`))?.split("|") ?? [];
+  ok("GJ3 g3: r2's case exists for the client imported in g1 (QA-1263), imported (batch), old number kept",
+    c2.length === 5 && !!c2[1] && !!importedClient && c2[4] === importedClient, { c2, importedClient });
   ok("GJ3 g3 data: nothing was made for r3 and r4", !made.some((x) => x.startsWith(`${OF(3)}|`) || x.startsWith(`${OF(4)}|`)), made);
   const c1id = c1.length ? one(`select id from runtime_case where old_system_number = '${OF(1)}'`) : "";
   console.log(`data  r1 case ${c1id}: ${c1.join(" | ")}`);
