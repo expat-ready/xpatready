@@ -1,6 +1,6 @@
 <!-- ADOPT-04 (branch claude/youthful-faraday-ramgvn, PR #6866): steps for the Lead or the Founder desk. A lane's ready, label and PATCH are refused by hook P-911, so they are staged here. -->
 
-1. The reviewer approved the code at 921227048693ca8713695080b8d93c54cbf63f06 (round 3, confirm-only, allowed by the Lead's line on #6866). Every later commit is records only: the reviewer's round-3 notes and this file. Check that `git diff 921227048693ca8713695080b8d93c54cbf63f06..<PR head> --stat` shows only `product/screens/ADOPT-04/review.md` and `product/qa/reviews/claude-youthful-faraday-ramgvn.pr-comments.md`. Then post, with the PR's full head SHA:
+1. The reviewer approved the code at 921227048693ca8713695080b8d93c54cbf63f06 (round 3) and again at b21472b4547fde19d146b7555fe45b7fd6793770 (round 4, delta: the one-line CI `types` fix in tests/check_adopt04_chunks.ts:79; typecheck PASS, chunk check exit 0 with the same counts; see product/screens/ADOPT-04/review.md "Round 4"). Every later commit is records only. Check that `git diff b21472b4547fde19d146b7555fe45b7fd6793770..<PR head> --stat` shows only `product/screens/ADOPT-04/review.md` and this file. Then post, with the PR's full head SHA:
 
 Reviewer: Approve <the PR's full head SHA>
 

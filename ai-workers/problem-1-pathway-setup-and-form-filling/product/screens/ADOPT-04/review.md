@@ -107,3 +107,20 @@ Journey score (reviewer, round 3): **9.5/10**, pass. Unchanged from round 2: vis
 **Verdict: Approve** (no open Important. R2-1 is accepted by the tech lead and moved to ADOPT-04b, #6907).
 
 Reviewer: Approve 921227048693ca8713695080b8d93c54cbf63f06
+
+## Round 4 (delta b21472b4: a push after Approve, diff only: `git diff 6e3a95b1..b21472b4`, 1 file, 1 line)
+
+**0 Important, 0 Nit, 0 Pre-existing** (new in this round. Round 1's finding 6, Pre-existing, stands as logged.)
+
+The whole diff is `studio/tests/check_adopt04_chunks.ts:79`: `readFileSync(…).matchAll(re).flatMap((m) => …)` (an iterator helper, which the api tsconfig's lib does not type: CI TS2339 and TS7006) becomes `[...readFileSync(…).matchAll(re)].flatMap((m: RegExpExecArray) => …)`. Root-cause fix: the array is built from the same iterator in the same order, and `Array.prototype.flatMap` flattens each returned array one level exactly as the iterator's `flatMap` did, so the set of lazy pages is unchanged.
+
+| Check | Result |
+|---|---|
+| `node product/tools/typecheck.mjs` | PASS no new type errors (api 15 known, 0 fixed; web 0) |
+| `npx tsx studio/tests/check_adopt04_chunks.ts` (from `prototype/`, Node 22.23.5, no server, no port) | exit 0. 5 self-tests PASS; rules 1, 2 and 3 PASS. 95 staff, 6 portal and 19 public lazy pages (from 8 files), as round 3. Portal first load 717.0 kB (gzip 223.3 kB), as round 3 |
+
+Journey score: no screen change in this push; round 3's 9.5/10 stands.
+
+**Verdict: Approve** (no open Important).
+
+Reviewer: Approve b21472b4547fde19d146b7555fe45b7fd6793770
