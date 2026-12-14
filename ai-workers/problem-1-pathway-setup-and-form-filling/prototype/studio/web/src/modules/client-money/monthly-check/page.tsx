@@ -142,7 +142,7 @@ function HistoryTable({ currency }: { currency: Currency }) {
                   <td><span className="whitespace-nowrap">{day(c.statementDate)}</span>
                     {/* QA-872: what the hidden columns hold, under the date below their widths (Note below 768 px, Saved by below 1024 px). */}
                     <span className="block max-w-56 text-xs text-text-muted [overflow-wrap:anywhere] md:hidden" data-monthly-note-narrow>Note: {c.note ?? "—"}</span>
-                    <span className="block text-xs text-text-muted [overflow-wrap:anywhere] lg:hidden" data-monthly-saved-by-narrow>Saved by {c.savedByName ?? "a staff member"}, {new Date(c.savedAt).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" })}</span></td>
+                    <span className="block text-xs text-text-muted [overflow-wrap:anywhere] lg:hidden" data-monthly-saved-by-narrow>Saved by {c.savedByName ?? "a staff member"}, {day(new Date(c.savedAt).toLocaleDateString("en-CA"))}</span></td>
                   <td className="whitespace-nowrap tabular-nums">{money(c.bankBalanceMinor, c.currency)}</td>
                   <td className="hidden whitespace-nowrap tabular-nums sm:table-cell">{money(c.expectedMinor, c.currency)}</td>
                   <td className={`whitespace-nowrap tabular-nums ${c.differenceMinor ? "font-semibold text-text-danger" : ""}`} data-monthly-history-difference>{money(c.differenceMinor, c.currency)}</td>

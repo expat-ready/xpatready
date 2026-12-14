@@ -196,6 +196,14 @@ try {
   ok("FO-7m QA-872 breaker m4: at 400 px a 200-character unbroken note leaves that row's Difference in view inside the table", fit.inside, fit);
   const savedBy = await lr.locator("[data-monthly-saved-by-narrow]").innerText();
   ok("FO-7m QA-872 breaker m5: at 400 px the saved-by date reads like the row's date (\"14 Dec 2026\"), not \"Dec 14, 2026\"", /, \d{1,2} [A-Z][a-z]{2} \d{4}$/.test(savedBy.trim()), savedBy);
+  // Fresh review F1: a check saved in September reads "30 Sep 2026" like day(), not ICU's en-GB "30 Sept 2026" (the history answer's savedAt set to 30 Sep).
+  await p.route("**/monthly-check/history**", async (route) => { const r = await route.fetch(), b = await r.json() as { items: { statementDate: string; savedAt: string }[] };
+    for (const c of b.items) if (c.statementDate === "2026-10-15") c.savedAt = "2026-09-30T12:00:00.000Z";
+    await route.fulfill({ response: r, json: b }); });
+  await p.reload(); await lr.waitFor({ timeout: 30_000 });
+  const sept = (await lr.locator("[data-monthly-saved-by-narrow]").innerText()).trim();
+  await p.unroute("**/monthly-check/history**");
+  ok("FO-7m QA-872 fresh review F1: a check saved on 30 Sep reads \", 30 Sep 2026\" at 400 px (not \"Sept\")", sept.endsWith(", 30 Sep 2026"), sept);
 } catch (e) {
   failed++; ok("FO-7m browser: the check ran to the end", false, e instanceof Error ? e.message : String(e));
 } finally { await browser.close(); }

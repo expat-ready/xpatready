@@ -107,3 +107,23 @@ The round-2 diff also commits the round-1 report unchanged. An untracked `claude
 Journey score after round 2: feedback and state, error recovery, and accessibility and screen sizes go from ½ to 1. Speed stays ½ (not measured), so the score is **9.5/10**.
 
 Reviewer: Approve db7810e0a247c5fcacca1473a6192a7e88bfe1ba
+
+# Fresh reviewer (whole head)
+
+Head d2cc5be550081d32f1b8d8beff98505c4f1b09ce, whole diff `git diff origin/main...HEAD` (REVIEW.md §6: a fresh reviewer after the round limit, no earlier round on this PR). **1 Important, 0 Nit, 0 Pre-existing (new)**.
+Fresh isolated copies `rv8a`–`rv8d` on :4495–:4498 (AI_LIVE=off, PLATFORM_IDENTITY=local; all stopped after; never :4400), one suite per copy:
+* `check_fo7s5_statements_browser.ts` 33/33 · `check_fo7s3r_trust_request_list_browser.ts` 23/23 · `check_fo7m_monthly_check_browser.ts` 21/21 · `check_s7_preview_forms_row_browser.cjs` 4/4: exit 0 each.
+* My own walk: Send statement at 375/400/640/1024/1440 px (Balance in view at 400 and up, Date column folded below 640, page never scrolls sideways; 375 px is round 1's N1, 5–6 px, not raised again). Monthly check › Saved checks at 375 and 1024 px (note and saved-by under the date, Difference in view with the 200-character note).
+
+What holds: the trust-request actions are one instance under the request (round 1 I1 fixed at the root); the reference alone breaks anywhere and Entry's words wrap at spaces (breaker M2); the narrow note and saved-by break inside their cell (breaker m4); the preview name button keeps 16rem (QA-282). Each new test line fails on the code it replaces (PR body's mutation runs; the logic of each line matches).
+
+## Important
+**F1. Breaker m5's "one day format" is false in September, and its test fails every September** (bug class: locale date format, calendar-dependent test). `web/src/modules/client-money/monthly-check/page.tsx:145` formats the saved-by day with `toLocaleDateString("en-GB", { month: "short" })`, while the row's date uses `day()` (`invoices/contract.ts:67`, fixed "Sep"). Current ICU (Node 78.3 and Playwright's Chromium) writes en-GB September as "Sept": with a September saved-at the narrow row reads "30 Nov 2026 … Saved by Elena Marchetti, 30 Sept 2026" (walk on rv8c, response's `savedAt` set to 2026-09-30). The suite saves with today's date, so `tests/check_fo7m_monthly_check_browser.ts:198` (`/[A-Z][a-z]{2} \d{4}$/`) fails on any run in September: a gate suite that breaks on its own one month a year. Root cause, not symptom: two formatters for one day format. Fix: use the page's own `day()` on the local calendar day, e.g. `day(new Date(c.savedAt).toLocaleDateString("en-CA"))` (en-CA gives YYYY-MM-DD), and make the test line check a September saved-at (route the history response, or compare with `day()`'s output) so it fails on today's line.
+
+Already raised, not repeated: N1 (375 px statement 6 px), P2 and Question 2 (the wide Saved by column, `page.tsx:150`, still reads "Sep 30, 2026" in en-CA while the narrow line now reads "30 Sep 2026": the same value two ways by width; it belongs to the date-part row).
+
+## Journey score (reviewer, this head): 9/10, pass
+Task completed 1 · next step obvious 1 · plain words 1 · feedback and state 1 · correct data 1 (suites read the database) · error recovery 1 · accessibility and screen sizes 1 (suites' axe lines 0 serious/critical at their widths; no page sideways scroll at any width tried) · speed ½ (no wait over 1 s seen; LCP/CLS not measured) · visual quality ½ (F1: two spellings of one month on one row in September; at 375 px "Saved by …" takes four to five lines in a 100 px cell, readable) · trust and sources 1 (Sample banner kept; no AI here).
+Not tested: a real screen reader, real device rotation (viewport resize only), an intended user's unaided walk (D17/D20 with the founder).
+
+Fresh reviewer: Changes d2cc5be550081d32f1b8d8beff98505c4f1b09ce
