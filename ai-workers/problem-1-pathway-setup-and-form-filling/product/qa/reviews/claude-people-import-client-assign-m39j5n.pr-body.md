@@ -34,12 +34,14 @@ R1.35, row AG18-PEOPLE point (2) (AG-18-85; AG18-D13, AG18-D19; P-992, P-170).
 * **DW6** the other Sample firm sees none of these clients. Its case import cannot find them, and its people import treats the email as new.
 * `tests/check_pf10a_import_schema.ts`, `check_pf10b_import_engine.ts` and `check_pf10t_targets.ts` pass. pf10t is changed in one line only: `Workspace` is added to its providers, because the front office's feature now builds the client adapter with it.
 
-Mutation: drop the `client_in_use` test in `person.ts` `workedOnSince` → `tests/check_ag18_people.ts` DW4 fails (16/17: kept 0, removed 50). Restored, then 17/17.
+Mutation: (M1) drop the `client_in_use` test in `person.ts` `workedOnSince` → `tests/check_ag18_people.ts` DW4 fails (16/17: kept 0, removed 50). (M2) drop the client-note clause from `ofBatch`'s in-use test → DW4 and its note line fail (16/19). (M3) make the old-number index not unique → DW5 race fails (18/19). Each restored, then 19/19.
 
 ## Checks and results
-* `tsx --tsconfig api/tsconfig.json tests/check_ag18_people.ts 4731 xr_studio_ag18_people` on an isolated copy with the migration: **17/17 passed, exit 0**.
-* pf10a, pf10b, pf10t: see the comment after this push.
-* `npm run typecheck`: see the comment after this push. `node product/tools/graph.mjs --check`, `count-any.mjs --against origin/main`: see the comment after this push.
+* Round 1 fixes, on a fresh isolated copy: `zsh tools/isolated.sh ag18_people2 4734 start` then `tsx --tsconfig api/tsconfig.json tests/check_ag18_people.ts 4734 xr_studio_ag18_people2`: **19/19 passed, exit 0**. The first head passed 17/17.
+* `tests/check_pf10t_targets.ts` 38 passed, `check_pf10b_import_engine.ts` 72 passed, `check_pf10a_import_schema.ts` 82 passed: exit 0 each. pf10t was re-run after the round 1 fixes.
+* `--changed` selected every suite because of the migration, so I ran only the suites of the touched files; the PR's check runs the rest. `check_csw3_firm_scope.ts` (own copy) 166/166, `check_csk1_client.ts` (own copy) 65/65, `check_csw4_walls.ts` 65 passed, `check-migration-additive.sh` 59 passed (re-run after round 1): exit 0 each.
+* `npm run typecheck`: no new type error. `node product/tools/graph.mjs --check` exit 0. `count-any.mjs --against origin/main`: 413 = 413.
+* CS-W3's census: `case-clients/import-client` is added to PROVEN with its evidence (79 files, 66 PROVEN).
 
 Docs read: none (no new library API: Prisma client calls and `$queryRaw` as used in person.ts and clients.ts).
 
@@ -47,9 +49,21 @@ Card unchanged: the cards' frozen lines are untouched; this row's items are in `
 
 On the demo: nothing changes until this merges. After it merges, at http://localhost:4400 › Platform › Import › People: upload a CSV with names, an email, a "Client" column set to yes, a "Client number" and a "File owner" (a staff email). The preview says "Becomes a client" on each row. Run it, and the clients appear under Clients with new CL- codes. Then import their open cases (Open cases) by the same emails.
 
-Cost: US$0 (no model call, live AI off, P-175). Context share: about 40% of this session.
+Cost: US$0 (no model call, live AI off, P-175). Context share: about 55% of this session.
 
 Sample values: the aliases and the yes/no words are Sample. No immigration value is set.
+
+## Review rounds
+* Round 1 on `539d57fc76`: reviewer Changes (I1, I2; 2 Nits; 1 Pre-existing), breaker Changes (F1, F2 Major; F3-F7 Minor). Reports: `product/screens/AG18-PEOPLE/review.md`, `break-report.md`. Answers:
+  * I1 / F1 (an undo deleted the notes on an imported client; a work location made it `undo_failed`): "in use" now means a case, a client note or an employer work location names the client, which covers every row that points at `case_client`. Then the client and the person are kept (`client_in_use`), and the adapter refuses to remove one in use. Test: a note on client 11 → kept, and the note survives. Mutation M2. Edits to the client's own fields after the import are not detected: no column records them, and the client keeps no edit history today.
+  * I2 / F2 (two imports at once could give one old number twice): the index is now **unique** on the firm and the upper-case old number. The adapter turns the database's refusal into the row error "old_number_taken". Test: a direct second write is refused by the index's name, and the adapter's write names the row. Mutation M3.
+  * Nit / F4 (column names that catch other columns): "type", "contact type", "owner", "responsible", "assigned to" and "client id" are dropped from the suggested names.
+  * Nit (read and delete by id alone): both now go through `firmScope`, and the delete also needs the batch.
+  * F5 (an old number with no letter or digit was dropped with no word): now a row error, "has no letter or digit". Test row 7.
+  * F6 (the name cut by UTF-16 units): now cut by whole characters (code points).
+  * F3 (a repeated old number in one file): Question (3) below.
+  * F7 (two imports reaching one person at once: the loser reads "could not be written"): only one client is ever made; the wording is Minor and left for point (1)'s match work.
+  * Pre-existing (no database rule of one client per person; a won prospect does not take the person lock): not this row's; for the tech lead.
 
 ## Questions
 * Question for the tech lead (1): the row says "a file owner from the row, **or one question for the whole batch**". The engine has no batch-level answer today; it would need a change to the `Mapping` contract in `ports/import-target.ts` and to the import screen. This PR does the row's column, and a client with no file owner has none, with a note on each such row. My recommendation: the batch question becomes its own small follow-up row (engine + `import-flow.tsx`), because it touches a shared contract and a screen.

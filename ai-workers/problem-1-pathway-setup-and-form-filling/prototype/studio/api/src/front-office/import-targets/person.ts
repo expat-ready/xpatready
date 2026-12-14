@@ -20,7 +20,8 @@
 // row names, else none, noted). A person already a client stays the client they are (nothing new). An old number another
 // client of the firm has, or a file owner who is not the firm's case staff, is a row error; a deactivated one is noted
 // and left out. Undo: the client the batch made is not work since on the person; it is removed with the person (or, for
-// a merge, on its own), unless a case uses it: then the person and the client are kept ("client_in_use").
+// a merge, on its own), unless a case, a client note or an employer work location names it: then the person and the client are kept
+// ("client_in_use"; review r1 I1).
 import { Prisma } from "@prisma/client";
 import { randomUUID } from "node:crypto";
 import type { AuditPort } from "../../../../ports/audit.ts";
@@ -72,9 +73,9 @@ const filledBy = (before: Record<string, string | null>, values: Record<string, 
 const YES = ["yes", "y", "true", "1", "oui"], NO = ["no", "n", "false", "0", "non"];
 /** The client fields (AG18-PEOPLE point (2)): offered only when the case side's client port is given. */
 export const CLIENT_FIELDS: TargetField[] = [
-  { key: "client", label: "Client", required: false, kind: "TEXT", aliases: ["is client", "client?", "type", "contact type"], values: ["yes", "no"], help: "yes: the person is your firm's client. They get a client number from your firm's counter." },
-  { key: "oldSystemNumber", label: "Old system number", required: false, kind: "TEXT", aliases: ["client number", "client no", "client no.", "client id", "old client number", "client code", "client's old number"], help: "The client's number in your old system. Kept on the client and never their client number. Client rows only." },
-  { key: "fileOwner", label: "File owner's email", required: false, kind: "EMAIL", aliases: ["file owner", "owner", "responsible", "assigned to"], help: "A staff member of your firm who works on cases. Client rows only. None: the client has no file owner yet." },
+  { key: "client", label: "Client", required: false, kind: "TEXT", aliases: ["is client", "client?", "is a client"], values: ["yes", "no"], help: "yes: the person is your firm's client. They get a client number from your firm's counter." },
+  { key: "oldSystemNumber", label: "Old system number", required: false, kind: "TEXT", aliases: ["client number", "client no", "client no.", "old client number", "old system number", "client's old number"], help: "The client's number in your old system. Kept on the client and never their client number. Client rows only." },
+  { key: "fileOwner", label: "File owner's email", required: false, kind: "EMAIL", aliases: ["file owner", "file owner email", "client owner"], help: "A staff member of your firm who works on cases. Client rows only. None: the client has no file owner yet." },
 ];
 /** What resolve() adds for create() and merge(): the file owner's staff id (never a column of the file). */
 const OWNER_ID = "_fileOwnerId";
@@ -106,10 +107,11 @@ export class PersonImportTarget implements ImportTarget<Tx> {
   readonly fields: TargetField[];
   readonly ruleWords: Readonly<Record<string, string>> = {
     needs_client: "is for client rows only (say yes in the Client column)",
+    no_letter_or_digit: "has no letter or digit, so it is not a number we can keep",
     old_number_taken: "is already another client's old system number in your firm",
     owner_not_found: "is not a staff member of your firm",
     owner_not_case_staff: "does not work on cases (their role has no case editing)",
-    client_in_use: "is kept: the client this import added has a case now",
+    client_in_use: "is kept: the client this import added has a case, a note or a work location now",
   };
   readonly lines: Readonly<Record<string, string>> = {
     client_new: "Becomes a client: a client number from your firm's counter",
@@ -143,6 +145,8 @@ export class PersonImportTarget implements ImportTarget<Tx> {
       }
       const old = text("oldSystemNumber", c.oldSystemNumber, 100, reasons);
       if (old) v.oldSystemNumber = old;
+      // Breaker F5: a cell with no letter or digit ("---", "#") is a row error, never dropped without a word.
+      else if (c.oldSystemNumber !== undefined && !reasons.some((r) => r.field === "oldSystemNumber")) reasons.push({ field: "oldSystemNumber", rule: "no_letter_or_digit" });
       if (c.fileOwner !== undefined) { const e = normaliseEmail(c.fileOwner); if (e && e.length <= 254) v.fileOwner = e; else reasons.push({ field: "fileOwner", rule: "not_email" }); }
       for (const k of ["oldSystemNumber", "fileOwner"]) if (v[k] && !v.client && !reasons.some((r) => r.field === "client")) reasons.push({ field: k, rule: "needs_client" });
     }

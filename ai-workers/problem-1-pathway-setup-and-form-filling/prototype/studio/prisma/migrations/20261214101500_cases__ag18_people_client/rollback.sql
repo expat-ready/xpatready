@@ -3,7 +3,7 @@
 -- again. Run in one transaction: psql -1 -f rollback.sql.
 BEGIN;
 DROP INDEX IF EXISTS "case_client_import_batch_id_idx";
-DROP INDEX IF EXISTS "case_client_firm_id_old_system_number_idx";
+DROP INDEX IF EXISTS "case_client_firm_id_old_system_number_key";
 ALTER TABLE "case_client" DROP CONSTRAINT IF EXISTS "case_client_old_system_number_ok";
 ALTER TABLE "case_client" DROP COLUMN IF EXISTS "import_batch_id", DROP COLUMN IF EXISTS "old_system_number";
 DELETE FROM "_prisma_migrations" WHERE migration_name = '20261214101500_cases__ag18_people_client';

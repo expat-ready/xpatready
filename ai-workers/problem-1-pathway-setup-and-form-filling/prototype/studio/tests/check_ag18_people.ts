@@ -17,7 +17,7 @@
 // The engine (ImportService) runs in process with fake files, jobs and notifications, the real person target with the
 // case side's client adapter, the real case target and the copy's own Runtime (as tests/check_ag18_case.ts). US$0, no
 // network, no browser. Mutation: drop `client_in_use` in person.ts workedOnSince -> DW4 fails (the used clients' people
-// are removed, so the delete fails or the client is lost).
+// are removed, so the delete fails or the client is lost); make the old-number index not unique -> DW5 race fails.
 //   zsh studio/tools/isolated.sh ag18_people 4731 start && tsx studio/tests/check_ag18_people.ts 4731 xr_studio_ag18_people
 import "reflect-metadata";
 import { Module } from "@nestjs/common";
@@ -53,6 +53,7 @@ const { PersonImportTarget } = await import("../api/src/front-office/import-targ
 const { CaseImportClients } = await import("../api/src/case-clients/import-client.ts");
 const { CaseImportTarget } = await import("../api/src/case-import-target.ts");
 const { dutiesOf } = await import("../api/src/platform/identity/keys.ts");
+const { ImportRowRefused } = await import("../ports/import-target.ts");
 
 @Module({ providers: [Db, Workspace, Audit, { provide: Programs, useValue: { startableMissing: async () => [] } }, Runtime, { provide: FO_PERSON_PORT, useValue: foPersonPort }] }) class ImportApp {}
 const app = await NestFactory.createApplicationContext(ImportApp, { logger: false, abortOnError: false });
@@ -158,11 +159,13 @@ try {
     /* 4 */ ["Sample", "Former", `former-owner-${tag}@sample.invalid`, "yes", "", `former-${tag}@sample.invalid`],
     /* 5 */ ["Sample", "Maybe", `maybe-${tag}@sample.invalid`, "perhaps", "", ""],
     /* 6 */ ["Sample", "Not client", `notclient-${tag}@sample.invalid`, "no", "", ""],
+    /* 7 */ ["Sample", "Dashes", `dashes-${tag}@sample.invalid`, "yes", "---", ""],
   ], `rules-${tag}.csv`);
   const pv = (n: number) => p5.prev.find((r) => r.row === n)!;
   const has = (n: number, rule: string) => pv(n).reasons.some((x) => x.rule === rule);
-  ok("DW5: an old number without the client mark → error; another client's old number (any case) → error; a file owner not on the staff → error; 'perhaps' → error",
-    pv(1).outcome === "ERROR" && has(1, "needs_client") && pv(2).outcome === "ERROR" && has(2, "old_number_taken") && pv(3).outcome === "ERROR" && has(3, "owner_not_found") && pv(5).outcome === "ERROR" && has(5, "not_allowed_value"), p5.prev);
+  ok("DW5: an old number without the client mark → error; another client's old number (any case) → error; a file owner not on the staff → error; 'perhaps' → error; '---' as an old number → error (breaker F5)",
+    pv(1).outcome === "ERROR" && has(1, "needs_client") && pv(2).outcome === "ERROR" && has(2, "old_number_taken") && pv(3).outcome === "ERROR" && has(3, "owner_not_found") && pv(5).outcome === "ERROR" && has(5, "not_allowed_value")
+    && pv(7).outcome === "ERROR" && has(7, "no_letter_or_digit"), p5.prev);
   ok("DW5: a deactivated file owner → noted, imported with no file owner; a 'no' row → a person only, no client line",
     pv(4).outcome === "CREATE" && has(4, "client_owner_inactive") && pv(6).outcome === "CREATE" && !pv(6).reasons.some((x) => x.field === "client"), [pv(4), pv(6)]);
   await runIt(inF, S, p5, F);
@@ -171,6 +174,19 @@ try {
     && sql(`select count(*) from case_client c join fo_person p on p.id = c.fo_person_id where c.firm_id = '${F}' and p.email = 'notclient-${tag}@sample.invalid'`) === "0");
   ok("DW5 words: the rules read in plain words", reasonWords(people as never, { field: "oldSystemNumber", rule: "old_number_taken" }) === "Old system number: is already another client's old system number in your firm"
     && reasonWords(people as never, { field: "client", rule: "client_new" }) === "Becomes a client: a client number from your firm's counter");
+
+  // Review r1 I2: the old number is unique in the firm at the database, so two imports at once cannot both write one; the
+  // adapter names the loser's row "old_number_taken" (the resolve check alone was check-then-insert).
+  const dupe = (() => { try { sql(`update case_client set old_system_number = '${oldNo(2).toLowerCase()}' where firm_id = '${F}' and old_system_number = '${oldNo(3)}'`); return "written"; } catch (e) { return String((e as { stderr?: string }).stderr ?? e); } })();
+  const adapter = new CaseImportClients(() => ws.id());
+  const loser = await inF(() => db.$transaction(async (tx) => {
+    const p = await tx.foPerson.create({ data: { firmId: F, givenNames: "Sample", familyName: "Racer", email: `racer-${tag}@sample.invalid`, phoneReadable: true, createdBy: "test" } });
+    try { await adapter.make(tx as never, { firmId: F, actor: `staff:${S.staffId}`, batchId: p5.id }, { foPersonId: p.id, displayName: "Sample Racer", oldSystemNumber: oldNo(4), fileOwner: null }); return "made"; }
+    catch (e) { return e instanceof ImportRowRefused ? `${e.reason.field}:${e.reason.rule}` : String(e); }
+    finally { await tx.foPerson.delete({ where: { id: p.id } }).catch(() => undefined); }
+  }).catch((e: unknown) => String(e)));
+  ok("DW5 race (review I2): the database refuses a second client with one old number in a firm (any case), and the adapter names the row 'old_number_taken'",
+    /duplicate key value violates unique constraint "case_client_firm_id_old_system_number_key"/.test(dupe) && loser === "oldSystemNumber:old_number_taken", { dupe: dupe.slice(0, 200), loser });
 
   // A known person (the 'no' row's) marked client in a later batch: a merge that makes only the client.
   const pm = await batch(inF, S, "person", PCOLS, [["Sample", "Not client", `notclient-${tag}@sample.invalid`, "yes", `MM-${tag}`, ""]], `merge-${tag}.csv`);
@@ -191,16 +207,22 @@ try {
   await inF(() => svc.undoWork(F, pm.id, S.staffId));
   ok("DW4 merge undo: the client the batch made is removed, the person kept",
     sql(`select count(*) from case_client where import_batch_id = '${pm.id}'`) === "0" && sql(`select count(*) from fo_person where firm_id = '${F}' and email = 'notclient-${tag}@sample.invalid'`) === "1");
+  // Review r1 I1: a client note on an imported client no case uses (client 11): the note's delete trigger would take it
+  // with the client, so the undo keeps the client and its person.
+  sql(`insert into case_note (firm_id, workspace_id, case_client_id, note_key, version, text, author, by_actor)
+    select c.firm_id, c.workspace_id, c.id, gen_random_uuid(), 1, 'Sample note', 'staff:${S.staffId}', 'staff:${S.staffId}' from case_client c join fo_person p on p.id = c.fo_person_id where c.firm_id = '${F}' and p.email = '${email(11)}'`);
   await inF(() => svc.undo(S as never, p1.id, { confirm: true }));
   await inF(() => svc.undoWork(F, p1.id, S.staffId));
   const undo = (await inF(() => svc.rows(S as never, p1.id, { phase: "UNDO" }))).rows as Row[];
   const kept = undo.filter((r) => r.outcome === "SKIP" && r.reasons.some((x) => x.rule === "client_in_use")).length, removed = undo.filter((r) => r.outcome === "CREATE").length;
-  ok("DW4: undo of the people batch keeps the 10 clients a case uses (and their people), removes the other 40 people and their clients",
-    kept === 10 && removed === 40 && sql(`select count(*) from case_client where import_batch_id = '${p1.id}'`) === "10"
+  ok("DW4: undo of the people batch keeps the 10 clients a case uses and the one a note names (and their people), removes the other 39 people and their clients",
+    kept === 11 && removed === 39 && sql(`select count(*) from case_client where import_batch_id = '${p1.id}'`) === "11"
     && sql(`select count(*) from runtime_case k join case_client c on c.id = k.client_id where k.import_batch_id = '${c1.id}' and c.import_batch_id = '${p1.id}'`) === "10"
-    && sql(`select count(*) from fo_person where firm_id = '${F}' and email like 'p%-${tag}@sample.invalid'`) === "10", { kept, removed, undo: undo.slice(0, 2) });
+    && sql(`select count(*) from fo_person where firm_id = '${F}' and email like 'p%-${tag}@sample.invalid'`) === "11", { kept, removed, undo: undo.slice(0, 2) });
+  ok("DW4 fail (review I1): the note on the imported client survives the undo (a note is never lost to an undo)",
+    sql(`select count(*) from case_note n join case_client c on c.id = n.case_client_id join fo_person p on p.id = c.fo_person_id where c.firm_id = '${F}' and p.email = '${email(11)}'`) === "1");
   ok("DW4: each removed client has its case-side audit line naming the undone import",
-    sql(`select count(*) from audit_event where entity = 'case client' and action = 'removed' and detail->>'batchId' = '${p1.id}'`) === "40");
+    sql(`select count(*) from audit_event where entity = 'case client' and action = 'removed' and detail->>'batchId' = '${p1.id}'`) === "39");
 } catch (e) {
   ok("the check ran to its end", false, String((e as Error)?.stack ?? e));
 } finally {

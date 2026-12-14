@@ -18,8 +18,9 @@ export interface ImportClientPort<Tx = unknown> {
   /** Makes the person's client: the next client number from the firm's counter, PERSON, linked to the person, the old
    *  number and the file owner as given, marked with the batch; one audit line. Throws if the person is a client already. */
   make(tx: Tx, ctx: { firmId: string; actor: string; batchId: string }, a: { foPersonId: string; displayName: string; oldSystemNumber: string | null; fileOwner: string | null }): Promise<ImportedClient>;
-  /** The client this batch made for the person, and whether a case uses it (then an undo keeps it). */
+  /** The client this batch made for the person, and whether it is in use: a case, a client note or a work location names
+   *  it (then an undo keeps it). */
   ofBatch(tx: Tx, firmId: string, foPersonId: string, batchId: string): Promise<{ id: string; inUse: boolean } | null>;
-  /** Removes the client this batch made for the person, if it is there; one audit line. Throws when a case uses it. */
+  /** Removes the client this batch made for the person, if it is there; one audit line. Throws when it is in use. */
   removeOfBatch(tx: Tx, ctx: { firmId: string; actor: string; batchId: string }, foPersonId: string): Promise<void>;
 }
