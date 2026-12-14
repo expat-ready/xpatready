@@ -17,7 +17,7 @@ const PORT = process.argv[2] ?? "4439", BASE = `http://localhost:${PORT}`, SHOTS
 const results = [];
 const ok = (name, pass, detail = "") => { results.push(pass); console.log(`${pass ? "PASS" : "FAIL"}  ${name}${detail === "" ? "" : ` — ${typeof detail === "string" ? detail : JSON.stringify(detail).slice(0, 400)}`}`); };
 const T = { timeout: 20000 };
-const FS = "Family sponsorship › Spouse or common-law partner", FS_OPTION = "Spouse or common-law partner · release", VV = /^Visitor visa · release/;
+const FS = "Family sponsorship › Spouse or common-law partner", FS_OPTION = "Spouse or common-law partner · Release", VV = /^Visitor visa · Release/;
 const api = async (path, actor = "user-O") => { const r = await fetch(`${BASE}/api${path}`, { headers: { "x-actor": actor } }); return { status: r.status, body: await r.json().catch(() => null) }; };
 // node:http, not fetch: the checkpoint load can outlast fetch's 300 s header wait on a busy machine.
 const post = (path, body, actor = "user-A") => new Promise((done, failed) => {
