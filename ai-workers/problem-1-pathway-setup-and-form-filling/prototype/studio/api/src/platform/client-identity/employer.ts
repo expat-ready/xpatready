@@ -15,6 +15,7 @@
 // CS-98s3a's employer items exist).
 import { Inject, Injectable } from "@nestjs/common";
 import { Db } from "../../core.ts";
+import { localDate, readFirmCalendar } from "../calendar/working-days.ts";
 import { firmScope, notInFirm } from "../firm-scope.ts";
 import type { ClientContext } from "./keys.ts";
 import { UUID } from "./service.ts";
@@ -32,7 +33,6 @@ export type EmployerFile = {
   status: "OPEN" | "DECIDED" | "WITHDRAWN" | "CLOSED"; openedOn: string; decidedOn: null; closedOn: string | null; itemsOwed: null; counts: Counts | null;
 };
 type Listed = { caseId: string; companyId: string };
-const day = (d: Date) => d.toISOString().slice(0, 10);
 
 @Injectable()
 export class EmployerRoster {
@@ -85,12 +85,15 @@ export class EmployerRoster {
     const seen = new Set<string>(), unique = listed.filter((l) => !seen.has(`${l.caseId}:${l.companyId}`) && seen.add(`${l.caseId}:${l.companyId}`));
     if (!unique.length) return [];
     const ids = unique.map((l) => l.caseId), companyIds = [...new Set(unique.map((l) => l.companyId))];
-    const [cases, jobs, companies] = await Promise.all([
+    const [cases, jobs, companies, cal] = await Promise.all([
       this.db.case.findMany({ where: firmScope(firmId, { id: { in: ids } }), select: { id: true, caseNumber: true, createdAt: true, closedAt: true, closeOutcome: true, clientOfFirm: { select: { foCompanyId: true } } } }),
       this.db.corpJob.findMany({ where: firmScope(firmId, { caseId: { in: ids } }),
         select: { caseId: true, occupationRef: true, positionsRequested: true, positionsApproved: true, currentStep: true, location: { select: { label: true } } } }),
       this.db.foCompany.findMany({ where: firmScope(firmId, { id: { in: companyIds } }), select: { id: true, operatingName: true } }),
+      readFirmCalendar(this.db, firmId),
     ]);
+    // openedOn and closedOn are days the firm reads: the firm's own day in its zone, never the UTC date (utc-day-check).
+    const day = (d: Date) => localDate(cal.zone, d);
     const caseOf = new Map(cases.map((r) => [r.id, r])), jobOf = new Map(jobs.map((j) => [j.caseId, j])), nameOf = new Map(companies.map((r) => [r.id, r.operatingName]));
     return unique.flatMap((l): EmployerFile[] => {
       const r = caseOf.get(l.caseId), j = jobOf.get(l.caseId);
