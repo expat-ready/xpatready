@@ -23,3 +23,12 @@ Reviewer: Approve <the PR's full head SHA>
    * Nit 4: the source note's wrap narrows the Meaning column at 1024 px (189 → 141 px); add a min width to that cell, or wrap only the quoted field id.
    * Nit 5: the Forms status pill also wraps at 1440 px; use `whitespace-normal xl:whitespace-nowrap`.
    * Pre-existing: the same cell's other pills ("Retire returned", "Deletion waiting") never wrap. With a returned retire request the Forms table is 791 px in its 750 px box at 1024 px (772 px with 11 px chips). Make them wrap too, and add a 1024 px check with a returned request.
+
+5. **Item 4 updated (Lead 9's answer, 14 Dec 02:34 UTC): merged main instead of a re-run.**
+   * `453af05a52a3fdc850ec7dd4e9b1e7c25c4e53cf` is a pure merge of origin/main ceed1f1e73 into 5befc61507. It brings only main's changes, so the Approve carries over (PIPE-247c).
+   * The commit after it changes only this file.
+   * Tail-read: `git diff 453af05a52a3fdc850ec7dd4e9b1e7c25c4e53cf..<PR head> --stat` shows only this file, and `git diff 5befc6150750d3414b4c5e0f10c02deed5b571c1 453af05a52a3fdc850ec7dd4e9b1e7c25c4e53cf` equals main's own changes.
+   * On the merged head, in this copy: `check_demo_script.ts` 7/0, `check_pl10_tokens.ts` 70/0, `type-scale.mjs` exit 0 (main's new files are on the scale too), `graph.mjs --check` exit 0.
+   * Then post this line with the PR's full head SHA, and add the label `review: approved` (09:00 list):
+
+Reviewer: Approve <the PR's full head SHA>
