@@ -40,6 +40,8 @@ export const EDGE_ABORT_DAYS = 1;
 export interface EdgeProps {
   stage: "staging" | "production";
   loadBalancer: elbv2.IApplicationLoadBalancer;
+  /** AWS-WAF: the stage's web ACL ARN (xr:webAclArn:<stage>, the WAF stack's WebAclArn output; lib/waf.ts). */
+  webAclArn: string;
 }
 
 export class Edge extends Construct {
@@ -115,6 +117,7 @@ export class Edge extends Construct {
       enableIpv6: true,
       priceClass: cloudfront.PriceClass.PRICE_CLASS_100, // the cheapest; cannot be limited to Canada. No geo restriction: expats apply from abroad
       enableLogging: true, logBucket: this.logs, logIncludesCookies: false,
+      webAclId: props.webAclArn, // AWS-WAF: the us-east-1 web ACL (lib/waf.ts), checked by service-checks.ts edgeFindings
     });
     (this.distribution.node.defaultChild as cloudfront.CfnDistribution).overrideLogicalId(DISTRIBUTION_ID);
   }

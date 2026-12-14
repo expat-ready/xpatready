@@ -6,6 +6,7 @@
 import { ArnFormat, CfnOutput, CfnParameter, Duration, Fn, RemovalPolicy, Stack, Tags, aws_certificatemanager as acm, aws_cognito as cognito, aws_ec2 as ec2, aws_ecr as ecr, aws_ecs as ecs, aws_elasticloadbalancingv2 as elbv2, aws_iam as iam, aws_kms as kms, aws_logs as logs, aws_rds as rds, aws_route53 as route53, aws_route53_targets as targets, aws_s3 as s3, aws_secretsmanager as sm, aws_ses as ses } from "aws-cdk-lib";
 import { Construct } from "constructs";
 import type { AuditArchive } from "./audit-archive.ts"; // AUD-2c
+import { webAclArnPattern, webAclName } from "./waf.ts";
 import { EDGE, Edge, LB_IDLE_SECONDS, ORIGIN_HEADER, PREFIX_LIST_PATTERN, VIEWER_TLS_HEADER, VIEWER_TLS_OK, originSecret } from "./edge.ts";
 
 export type Stage = "staging" | "production";
@@ -130,6 +131,8 @@ export interface AppServiceProps {
   edge?: string;
   /** Edge mode: the CloudFront origin-facing managed prefix list's id (xr:cfPrefixList), required there, refused otherwise. */
   cfPrefixList?: string;
+  /** AWS-WAF: edge mode's web ACL ARN (xr:webAclArn:<stage>, the xr-<stage>-waf stack's WebAclArn output), required there, refused otherwise. */
+  webAclArn?: string;
   /** SES-SENDER: the SES-verified From address (xr:sesSender): required with no domain, else default no-reply@<domain>. */
   sesSender?: string;
   /** The service's task count (xr:serviceTasks): 0, 1 (staging only) or 2, default 2. */
@@ -163,6 +166,8 @@ export class AppService extends Construct {
     if (edge && props.certArn !== undefined) throw new Error("xr:certArn is not used with xr:edge=cloudfront (CloudFront serves its own certificate)");
     if (edge ? !(typeof props.cfPrefixList === "string" && PREFIX_LIST_PATTERN.test(props.cfPrefixList)) : props.cfPrefixList !== undefined)
       throw new Error(edge ? "xr:edge=cloudfront needs -c xr:cfPrefixList=<the id of com.amazonaws.global.cloudfront.origin-facing in ca-central-1> (pl- and 8 to 17 hex)" : "xr:cfPrefixList is for xr:edge=cloudfront only");
+    if (edge ? !(typeof props.webAclArn === "string" && webAclArnPattern(stage).test(props.webAclArn)) : props.webAclArn !== undefined)
+      throw new Error(edge ? `xr:edge=cloudfront needs -c xr:webAclArn:${stage}=<the WebAclArn output of xr-${stage}-waf> (arn:aws:wafv2:us-east-1:<account>:global/webacl/${webAclName(stage)}/<id>; README "AWS WAF")` : `xr:webAclArn:${stage} is for xr:edge=cloudfront only`);
     if (noDomain && !edge && stage === "production") throw new Error("xr:domain=none is for staging only: production needs its domain (a self-signed certificate never serves real clients)");
     if (noDomain && !edge ? !(typeof props.certArn === "string" && CERT_ARN_PATTERN.test(props.certArn)) : !edge && props.certArn !== undefined)
       throw new Error(noDomain ? "xr:domain=none needs -c xr:certArn=<the imported certificate's ACM ARN in ca-central-1> (bin/self-signed-cert.sh prints it)" : "xr:certArn is for xr:domain=none only (a domain stack issues its own certificate)");
@@ -423,7 +428,7 @@ export class AppService extends Construct {
       const fromUs = elbv2.ListenerCondition.httpHeader(ORIGIN_HEADER, [originSecret()]);
       http.addTargets("Studio", { ...targetProps, priority: 1, conditions: [fromUs, elbv2.ListenerCondition.httpHeader(VIEWER_TLS_HEADER, VIEWER_TLS_OK)] });
       http.addAction("OldTls", { priority: 2, conditions: [fromUs], action: elbv2.ListenerAction.fixedResponse(426, { contentType: "text/plain", messageBody: "Your browser's connection is too old; update it" }) });
-      const { distribution } = new Edge(this, "Edge", { stage, loadBalancer });
+      const { distribution } = new Edge(this, "Edge", { stage, loadBalancer, webAclArn: props.webAclArn! });
       // the app's host is the distribution's AWS name (lower case, as the loader requires); firm addresses wait for the domain (R1.24)
       this.task.defaultContainer!.addEnvironment("PLATFORM_ADDRESS_SUFFIX", distribution.distributionDomainName);
       this.task.defaultContainer!.addEnvironment("STUDIO_PUBLIC_URL", `https://${distribution.distributionDomainName}`); // PF-8pu

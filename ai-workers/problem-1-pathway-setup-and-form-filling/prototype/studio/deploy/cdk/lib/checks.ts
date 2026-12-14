@@ -5,6 +5,7 @@
 import { BYPASS_ACTIONS, COPY_REGION, KEY_DESTROY_ACTIONS, RETENTION_DAYS } from "./backup.ts";
 import { SES_SEND_ACTIONS, SIGN_IN_ACTIONS, importedSecretName, templateStage } from "./service.ts";
 import { MALWARE_SCAN_ACTIONS, MALWARE_SCAN_SERVICE } from "./malware-scan.ts";
+import { COUNTED_CORE_RULES, HOOKS_LIMIT, HOOKS_PATH, REDACTED_HEADERS, SIGN_IN_LIMIT, SIGN_IN_PATHS, WAF_LOG_PREFIX, WAF_REGION, WAF_STACK_TYPES, WINDOW_SECONDS, webAclName, type Stage as WafStage, type WafMode } from "./waf.ts";
 type Resource = { Type: string; Properties?: Record<string, unknown> };
 export type Template = { Resources?: Record<string, Resource>; Parameters?: unknown; Outputs?: unknown; Mappings?: unknown; Conditions?: unknown; Rules?: unknown };
 export type SynthStack = { name: string; region: string; template: Template };
@@ -13,7 +14,10 @@ export type SynthStack = { name: string; region: string; template: Template };
 export type RegionAllowance = { region: string; types: string[]; stackTypes?: string[] };
 /** The estate's one allowance (PF-8rc, P-586): the plan's copy rule names ca-west-1, and a ca-west-1 stack may hold only
  *  the copy vault and its key. Nothing else outside ca-central-1. */
-export const REGION_ALLOW: RegionAllowance[] = [{ region: COPY_REGION, types: ["AWS::Backup::BackupPlan"], stackTypes: ["AWS::KMS::Key", "AWS::KMS::Alias", "AWS::Backup::BackupVault"] }];
+export const REGION_ALLOW: RegionAllowance[] = [{ region: COPY_REGION, types: ["AWS::Backup::BackupPlan"], stackTypes: ["AWS::KMS::Key", "AWS::KMS::Alias", "AWS::Backup::BackupVault"] },
+  // AWS-WAF: a CloudFront web ACL and its logging exist only in us-east-1 (lib/waf.ts); the distribution names that ACL's
+  // ARN. The ACL holds rules, not data; its log lines go to the ca-central-1 WAF log bucket.
+  { region: WAF_REGION, types: ["AWS::CloudFront::Distribution"], stackTypes: WAF_STACK_TYPES }];
 
 export const HOME = "ca-central-1";
 // An AWS region name anywhere in a string: us-east-1, ca-west-1, ap-southeast-2, us-gov-west-1, us-isof-south-1,
@@ -252,6 +256,16 @@ export function bucketFindings(t: Template): string[] {
     if (!rules.some((x) => whole(x) && x.AbortIncompleteMultipartUpload?.DaysAfterInitiation === ABORT_UPLOAD_DAYS)) out.push(`${id}: an unfinished upload is not aborted after ${ABORT_UPLOAD_DAYS} day`);
     // PF-8cf: the CloudFront log bucket: S3's own key, lines kept ACCESS_LOG_DAYS, not versioned, plain HTTP refused; ACLs
     // on for CloudFront's log delivery (ObjectWriter), public ACLs still blocked above
+    // AWS-WAF: the WAF log bucket (named aws-waf-logs-…, lib/waf.ts): as the access-log bucket (S3's own key, 90 days, not
+    // versioned, owner-enforced, plain HTTP refused); its writer is WAF's log delivery, by bucket policy
+    if (typeof p.BucketName === "object" && json(p.BucketName).includes(`"${WAF_LOG_PREFIX}xr-`)) {
+      if (json(p.BucketEncryption) !== json({ ServerSideEncryptionConfiguration: [{ ServerSideEncryptionByDefault: { SSEAlgorithm: "AES256" } }] })) out.push(`${id}: the WAF log bucket is not encrypted with S3's own key (AES256)`);
+      if (!rules.some((x) => whole(x) && x.ExpirationInDays === ACCESS_LOG_DAYS) || rules.some((x) => x.Status === "Enabled" && typeof x.ExpirationInDays === "number" && x.ExpirationInDays !== ACCESS_LOG_DAYS)) out.push(`${id}: WAF log lines are not kept exactly ${ACCESS_LOG_DAYS} days`);
+      if (p.VersioningConfiguration !== undefined) out.push(`${id}: the WAF log bucket is versioned (expired lines would stay as old versions)`);
+      if (json(p.OwnershipControls) !== json({ Rules: [{ ObjectOwnership: "BucketOwnerEnforced" }] })) out.push(`${id}: the WAF log bucket does not enforce the bucket owner (no ACLs)`);
+      if (!statementsFor(id).some((s) => s.Effect === "Deny" && json(s.Condition).includes('"aws:SecureTransport":"false"') && anyone(s.Principal) && (s.Action === "s3:*" || json(s.Action) === '["s3:*"]') && onObjects(s, id))) out.push(`${id}: no policy refusing plain HTTP`);
+      continue;
+    }
     if (edgeLogs.has(id)) {
       if (json(p.BucketEncryption) !== json({ ServerSideEncryptionConfiguration: [{ ServerSideEncryptionByDefault: { SSEAlgorithm: "AES256" } }] })) out.push(`${id}: the CloudFront log bucket is not encrypted with S3's own key (AES256)`);
       if (!rules.some((x) => whole(x) && x.ExpirationInDays === ACCESS_LOG_DAYS)) out.push(`${id}: CloudFront log lines are not kept ${ACCESS_LOG_DAYS} days`);
@@ -384,6 +398,20 @@ const logDelivery = (t: Template, policy: Resource, st: Record<string, unknown>)
     && json(st.Condition) === json({ ArnLike: { "aws:SourceArn": { "Fn::GetAtt": source } }, StringEquals: { "aws:SourceAccount": { Ref: "AWS::AccountId" } } });
 };
 
+/** AWS-WAF: the two Allows WAF's log delivery needs on a WAF log bucket (lib/waf.ts WafLogsStack), exactly as written:
+ *  put under AWSLogs/<this account>/ with the bucket-owner ACL, and read the bucket's ACL; both from this account only. */
+const wafLogDelivery = (t: Template, policy: Resource, st: Record<string, unknown>) => {
+  const bucket = (policy.Properties?.Bucket as { Ref?: string } | undefined)?.Ref ?? "";
+  const name = json(t.Resources?.[bucket]?.Properties?.BucketName);
+  if (t.Resources?.[bucket]?.Type !== "AWS::S3::Bucket" || !/^\{"Fn::Join":\["",\["aws-waf-logs-xr-(staging|production)-",\{"Ref":"AWS::AccountId"\}\]\]\}$/.test(name)) return false;
+  const arn = { "Fn::GetAtt": [bucket, "Arn"] }, account = { Ref: "AWS::AccountId" }, delivery = { Service: "delivery.logs.amazonaws.com" };
+  const shapes = [
+    { Action: "s3:PutObject", Condition: { StringEquals: { "aws:SourceAccount": account, "s3:x-amz-acl": "bucket-owner-full-control" } }, Effect: "Allow", Principal: delivery, Resource: { "Fn::Join": ["", [arn, "/AWSLogs/", account, "/*"]] }, Sid: "WafLogDeliveryWrite" },
+    { Action: "s3:GetBucketAcl", Condition: { StringEquals: { "aws:SourceAccount": account } }, Effect: "Allow", Principal: delivery, Resource: arn, Sid: "WafLogDeliveryAclCheck" },
+  ];
+  return shapes.some((x) => json(x) === json(st));
+};
+
 /** PF-8rc break B4 (c), round 2 R2-1/R2-5: every KMS key policy and vault access policy is readable, and every Allow in
  *  it names exactly this account's root (as CDK writes it), never a service, another account or everyone. The account
  *  root's own reach is the governance-mode limit (B1). Every bucket policy is readable and only denies (round 3, R3-2). */
@@ -397,7 +425,7 @@ export function resourcePolicyFindings(stacks: SynthStack[]): string[] {
     if (a.unreadable !== undefined) { out.push(`${at}: its policy cannot be read: ${a.unreadable}`); continue; }
     // a bucket policy only denies (the plain-HTTP deny); access comes from IAM in this account (round 3, R3-2)
     // PF-F1c: the one Allow: S3's logging service writing one data bucket's lines under its prefix in an access-log bucket
-    if (r.Type === "AWS::S3::BucketPolicy") { for (const st of a.st) if (!logDelivery(s.template, r, st)) out.push(`${at}: allows ${json(st.Action)} to ${json(st.Principal)}; a bucket policy may only deny`); continue; }
+    if (r.Type === "AWS::S3::BucketPolicy") { for (const st of a.st) if (!logDelivery(s.template, r, st) && !wafLogDelivery(s.template, r, st)) out.push(`${at}: allows ${json(st.Action)} to ${json(st.Principal)}; a bucket policy may only deny`); continue; }
     // PF-8b: an ECS execution role of this stack may decrypt the key only through Secrets Manager here (its own secrets)
     const execIds = new Set(Object.values(s.template.Resources ?? {}).filter((x) => x.Type === "AWS::ECS::TaskDefinition").map((x) => (x.Properties?.ExecutionRoleArn as { "Fn::GetAtt"?: [string] })?.["Fn::GetAtt"]?.[0]));
     const ecsExec = (st: Record<string, unknown>) => { const g = (st.Principal as { AWS?: { "Fn::GetAtt"?: [string] } | { "Fn::GetAtt"?: [string] }[] })?.AWS; if (Object.keys(st.Principal ?? {}).length !== 1) return false;
@@ -572,6 +600,7 @@ export const ESTATE_TYPES = ["AWS::Backup::BackupPlan", "AWS::Backup::BackupSele
   "AWS::EC2::VPC", "AWS::EC2::VPCGatewayAttachment", "AWS::IAM::Policy", "AWS::IAM::Role", "AWS::KMS::Alias", "AWS::KMS::Key", "AWS::RDS::DBInstance",
   "AWS::RDS::DBParameterGroup", "AWS::RDS::DBSubnetGroup", "AWS::S3::Bucket", "AWS::S3::BucketPolicy", "AWS::SecretsManager::Secret", "AWS::SecretsManager::SecretTargetAttachment",
   // PF-8b: the service, its image, load balancer, firm addresses, mail and sign-in pools (each read by lib/service-checks.ts)
+  "AWS::WAFv2::WebACL", "AWS::WAFv2::LoggingConfiguration", // AWS-WAF (lib/waf.ts; wafFindings)
   "AWS::CertificateManager::Certificate", "AWS::Cognito::UserPool", "AWS::Cognito::UserPoolClient", "AWS::EC2::SecurityGroupEgress", "AWS::EC2::SecurityGroupIngress",
   "AWS::ECR::Repository", "AWS::ECS::Cluster", "AWS::ECS::Service", "AWS::ECS::TaskDefinition", "AWS::ElasticLoadBalancingV2::Listener",
   "AWS::ElasticLoadBalancingV2::LoadBalancer", "AWS::ElasticLoadBalancingV2::TargetGroup", "AWS::Route53::HostedZone", "AWS::Route53::RecordSet", "AWS::SES::EmailIdentity",
@@ -581,4 +610,78 @@ export const ESTATE_TYPES = ["AWS::Backup::BackupPlan", "AWS::Backup::BackupSele
   "AWS::GuardDuty::MalwareProtectionPlan"]; // PF-F3g: the documents bucket's malware plan (lib/service-checks.ts malwareScanFindings)
 export function typeFindings(stacks: SynthStack[]): string[] {
   return stacks.flatMap((s) => Object.entries(s.template.Resources ?? {}).filter(([, r]) => !ESTATE_TYPES.includes(r.Type)).map(([id, r]) => `${s.name}/${id}: ${r.Type} is not an estate type`));
+}
+
+/** AWS-WAF: the managed groups the row names (core rule set, known bad inputs, IP reputation), written out here, not
+ *  read from lib/waf.ts, so a group dropped there is a finding, not a shorter list. */
+export const WAF_REQUIRED_GROUPS = ["AWSManagedRulesCommonRuleSet", "AWSManagedRulesKnownBadInputsRuleSet", "AWSManagedRulesAmazonIpReputationList"];
+
+/** AWS-WAF (lib/waf.ts): the stage's web ACL stack holds exactly one web ACL (scope CLOUDFRONT, default allow) with the
+ *  sign-in rate rule, the webhook rate rule (count only: Stripe's senders are never blocked), the three AWS managed groups
+ *  (each scoped off /api/hooks/*; the core set's body-size rule counts), every action in `mode`, and its logging to this
+ *  stage's ca-central-1 WAF log bucket with the session cookie and bearer token redacted. An empty list = pass. */
+export function wafFindings(t: Template, stage: WafStage, mode: WafMode): string[] {
+  const out: string[] = [];
+  const acls = resources(t, "AWS::WAFv2::WebACL");
+  if (acls.length !== 1) return [`${acls.length} web ACLs, not 1`];
+  const [aclId, acl] = acls[0], p = acl.Properties ?? {};
+  for (const [id, r] of Object.entries(t.Resources ?? {})) if (!WAF_STACK_TYPES.includes(r.Type)) out.push(`${id}: ${r.Type} in the WAF stack`);
+  if (p.Name !== webAclName(stage)) out.push(`the web ACL is named ${json(p.Name)}, not ${webAclName(stage)}`);
+  if (p.Scope !== "CLOUDFRONT") out.push(`the web ACL's scope is ${json(p.Scope)}, not CLOUDFRONT`);
+  if (json(p.DefaultAction) !== json({ Allow: {} })) out.push(`the default action is ${json(p.DefaultAction)}, not allow`);
+  type Stmt = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any -- a CloudFormation statement, read by key
+  const rules = (p.Rules as Stmt[] | undefined) ?? [];
+  const byName = (n: string) => rules.filter((r) => r.Name === n);
+  const startsWith = (st: Stmt | undefined, path: string) => json(st?.ByteMatchStatement) === json({ FieldToMatch: { UriPath: {} }, PositionalConstraint: "STARTS_WITH", SearchString: path, TextTransformations: [{ Priority: 0, Type: "LOWERCASE" }] });
+  const blockOrCount = mode === "block" ? { Block: {} } : { Count: {} };
+  const rate = (name: string, limit: number, action: unknown, scope: (s: Stmt | undefined) => boolean) => {
+    const found = byName(name);
+    if (found.length !== 1) { out.push(`${found.length} rules named ${name}, not 1`); return; }
+    const r = found[0], rb = r.Statement?.RateBasedStatement as Stmt | undefined;
+    if (!rb) { out.push(`${name} is not a rate-based rule`); return; }
+    if (rb.AggregateKeyType !== "IP") out.push(`${name} counts by ${json(rb.AggregateKeyType)}, not per viewer address (IP)`);
+    if (!(typeof rb.Limit === "number" && rb.Limit <= limit)) out.push(`${name}'s limit ${json(rb.Limit)} is not at most ${limit}`);
+    if (rb.EvaluationWindowSec !== WINDOW_SECONDS) out.push(`${name}'s window ${json(rb.EvaluationWindowSec)} is not ${WINDOW_SECONDS} s`);
+    if (!scope(rb.ScopeDownStatement)) out.push(`${name} is not scoped to its paths: ${json(rb.ScopeDownStatement).slice(0, 160)}`);
+    if (json(r.Action) !== json(action)) out.push(`${name}'s action is ${json(r.Action)}, not ${json(action)}`);
+  };
+  rate("xr-sign-in-rate", SIGN_IN_LIMIT, blockOrCount, (s) => {
+    const parts = (s?.OrStatement?.Statements as Stmt[] | undefined) ?? [];
+    return parts.length === SIGN_IN_PATHS.length && SIGN_IN_PATHS.every((path) => parts.some((x) => startsWith(x, path)));
+  });
+  // Stripe's webhook senders must never be blocked: this rule only counts, in both modes
+  rate("xr-hooks-rate", HOOKS_LIMIT, { Count: {} }, (s) => startsWith(s, HOOKS_PATH));
+  for (const g of WAF_REQUIRED_GROUPS) {
+    const found = rules.filter((r) => r.Statement?.ManagedRuleGroupStatement?.Name === g);
+    if (found.length !== 1) { out.push(`${found.length} rules use the managed group ${g}, not 1`); continue; }
+    const r = found[0], m = r.Statement.ManagedRuleGroupStatement as Stmt;
+    if (m.VendorName !== "AWS") out.push(`${g}'s vendor is ${json(m.VendorName)}, not AWS`);
+    if (m.Version !== undefined) out.push(`${g} is pinned to version ${json(m.Version)} (AWS's default version keeps it current)`);
+    if (json(r.OverrideAction) !== json(mode === "block" ? { None: {} } : { Count: {} })) out.push(`${g}'s override ${json(r.OverrideAction)} is not ${mode === "block" ? "none (the group's own actions)" : "count"}`);
+    if (!(m.ScopeDownStatement?.NotStatement && startsWith(m.ScopeDownStatement.NotStatement.Statement, HOOKS_PATH))) out.push(`${g} is not scoped off ${HOOKS_PATH} (Stripe's webhooks would meet it)`);
+    const overrides = (m.RuleActionOverrides as Stmt[] | undefined) ?? [];
+    const want = g === "AWSManagedRulesCommonRuleSet" ? COUNTED_CORE_RULES : [];
+    if (json(overrides) !== json(want.map((n) => ({ ActionToUse: { Count: {} }, Name: n })))) out.push(`${g}'s rule overrides ${json(overrides)} are not ${json(want)} counted`);
+    if (m.ExcludedRules !== undefined) out.push(`${g} excludes rules ${json(m.ExcludedRules)}`);
+  }
+  if (rules.length !== 2 + WAF_REQUIRED_GROUPS.length) out.push(`${rules.length} rules, not ${2 + WAF_REQUIRED_GROUPS.length}`);
+  // the order: the rate rules first (a managed group's block never hides a sign-in burst from the count)
+  const prio = rules.map((r) => r.Priority as number);
+  if (new Set(prio).size !== prio.length) out.push(`rule priorities repeat: ${json(prio)}`);
+  for (const r of rules) {
+    if (!r.VisibilityConfig?.CloudWatchMetricsEnabled || !r.VisibilityConfig?.SampledRequestsEnabled) out.push(`${r.Name}: metrics or sampled requests off`);
+    if (r.Action?.Allow !== undefined) out.push(`${r.Name} allows: an allow rule skips every rule after it`);
+  }
+  const logs = resources(t, "AWS::WAFv2::LoggingConfiguration");
+  if (logs.length !== 1) out.push(`${logs.length} logging configurations, not 1`);
+  for (const [, l] of logs) {
+    const lp = l.Properties ?? {};
+    if (json(lp.ResourceArn) !== json({ "Fn::GetAtt": [aclId, "Arn"] })) out.push(`the logging is for ${json(lp.ResourceArn)}, not this web ACL`);
+    const dest = json(lp.LogDestinationConfigs);
+    if (dest !== json([{ "Fn::Join": ["", [`arn:aws:s3:::${WAF_LOG_PREFIX}xr-${stage}-`, { Ref: "AWS::AccountId" }]] }])) out.push(`the WAF log goes to ${dest}, not this stage's ca-central-1 WAF log bucket`);
+    const red = ((lp.RedactedFields as Stmt[] | undefined) ?? []).map((f) => String(f.SingleHeader?.Name ?? "").toLowerCase());
+    for (const h of REDACTED_HEADERS) if (!red.includes(h)) out.push(`the WAF log keeps the ${h} header (a session or token in a log)`);
+    if (lp.LoggingFilter !== undefined) out.push(`a logging filter ${json(lp.LoggingFilter).slice(0, 80)}: every request is logged`);
+  }
+  return out;
 }
