@@ -72,3 +72,41 @@ Diff read: `git diff 336904ab2c3a4cd00fc62d022874e42add1bea6a 8c876a4e30f909b0e0
 * Done when says "two resets in a row leave the timeline length unchanged". With the code compared again, a copy's first reset can add one correct line per prospect whose code moved, and only the resets after it are quiet (T2 now measures those). This was round 1's fix option (a), and the PR body states it. The tech lead may want the row's wording to match.
 
 Verdict: Approve 8c876a4e30f909b0e093a47ccf949d90bd306998
+
+---
+
+## Fresh reviewer (whole head eba9cae04e)
+
+Scope: the whole head `eba9cae04e68d67ec77812c6c2c5a26c582f7223` against its merge base with origin/main (`6e736dcb7`), `git diff 6e736dcb7..eba9cae04e`. Root `REVIEW.md` §6: this reviewer has had no earlier round on this PR. I read the judgement rules. Rule 12 holds: every file in the diff belongs to the row (the code, its test, the row fragment and the records).
+This is a fix PR and it fixes the **root cause**. The skipped line now depends on whether the client is really the same (code, person or company, name, kind), and the catch-up's order keeps codes stable from one reset to the next.
+
+**0 Important, 1 Nit, 0 Pre-existing**
+
+### How I checked
+* Read `prospect-won.ts` at head in full, plus the audit port's write (`platform/audit/audit-event.ts:64-67`: the `firm_id` column, the platform audit workspace, `flattenValues` → `<field>_after`), the timeline read (`front-office/sales/timeline.ts:40-54`), the reset (`demo.ts:593`, `:627`, `:665-676`) and the `audit_event` indexes (`prisma/schema/audit.prisma:55-58`).
+* Checked against Done when:
+  * **A first win still writes its one line.** When no line exists, `was` is undefined, so `remade` is false and the line is written.
+  * **A line only when the code really changed.** `clientNumber` is part of the sameness test (`prospect-won.ts:119`), so a moved code always writes a line that names the new code.
+  * **Resets in a row add none once the code is settled.** The order is the standing win's `seq` (`:170`), which is the same on every reset, so the codes repeat.
+* Who reads the line: no API or web code reads the prospect's `client.created` audit line's `clientId` (grep on `api/src` and `web/src`). The `client.created` outbox event goes on the client (`subjectId: client.id`), not the prospect, so the timeline does not show it and it is still sent on every remake.
+* Concurrency: the read runs after `pg_advisory_xact_lock(prospect-won:<id>)` (`:75`) and after the `held` check, so no new race.
+* Missing `firm_id` or `_after` fields (lines written before AUD-1b or R1.8) count as "not the same", so the line is written, which is the old behaviour.
+* Isolated copy `rt_fresh` on :4437, built from this head (`AI_LIVE=off PLATFORM_IDENTITY=local`), stopped and dropped after each run. I never used :4400. US$0.
+  * `tests/check_demo_reset_timeline.ts 4437 xr_studio_rt_fresh` (`PROSPECT_WON_POLL_MS=500`): **9/9 passed, exit 0.**
+    * Codes were CL-00002..5 before the first reset and CL-00001..4 after it, in win order `[1,2,3,4]`. Each of the four got one line naming its new code.
+    * The second and third resets left the same codes, line counts `[2,2,2,2]` and Ana's timeline length 4 → 4.
+    * T3 wrote its line (4 → 5).
+  * `tests/check_fo8_prospect_won.ts` (poll 3600000): **50/50.**
+  * `tests/check_ir2c_demo_front_office.ts`: **16 passed, 0 failed.**
+* I did not re-run the mutants. From the code, main writes a line on every remake, so T2's `lines(ana) === lines1[0]` must fail. The round-1 reviewer's reading and the builder's 5/8 agree.
+* Journey test (`.claude/skills/journey-test`): **not applicable, no score.** This runtime row changes no screen. The one thing a user sees, the prospect timeline's length and text, is checked through the copy's own timeline route (T1–T3).
+
+### Findings
+**1. Nit: the comment says a reset "gives each the code it had". That is only true for prospects won once** (bug class: claim wider than code)
+`api/src/case-clients/prospect-won.ts:111` and `:158`. The catch-up orders by the **standing** (newest) win's `seq` (`:170`). A prospect won again later (Undo convert then Convert, or Change type) keeps its first code while its client lives (`held`). After a reset it is remade in the order of its newer win, so its code can move. The rule still holds: the code really changed, its line names the new code, and later resets are quiet. So Done when is met and nothing is wrong on the timeline.
+Fix (optional): order by each prospect's first `prospect.won` `seq` (a `min(seq)` per prospect), or reword the two comments to "the order they were last won".
+
+### Questions (left-out work, P-582)
+* None new. The `MODULE.cases.md` card line waits on #6958, as the PR body and round 1 already say.
+
+Fresh reviewer: Approve eba9cae04e68d67ec77812c6c2c5a26c582f7223
