@@ -102,3 +102,26 @@ Fresh reviewer, a context that did not make the merge, diff-only on da651f7e..dd
 * **Findings:** none.
 
     Reviewer: Approve dda63f59efc28b2aa291d99356ece61b9699aad3
+
+## Diff-only review and Approve: eighth main merge (AG18-PEOPLE (2) #7107, #7001, #6866) and the re-date to 20261214200000 (tech lead, comment 7712824906)
+
+Tail after the approved head 34ec09ab28adfd7cfd56ef080dbc85439ca146b0:
+1. 1cb118b6c1f8def0fd1b95523349186ca5c506db merges origin/main (66f35504). Changes beyond Git's auto-merge:
+   * **CS-W3 census conflict:** main's entries were kept (AG18-PEOPLE's `case-clients/import-client`) and this row's `job-offer` was added on top: 81 files, 68 PROVEN, SETS_FIRM 13.
+   * **Re-date:** the migration folder `20261214095000_shared__ag17_offer` becomes `20261214200000_shared__ag17_offer`, the stamp the tech lead assigned. `migration.sql` is byte-identical, and `rollback.sql` changes only in its DELETE line. pr-rules had refused 20261214095000, because main's newest is now 20261214101500.
+   * **PR body:** its migration paragraph (line 16) names the new folder.
+2. The commit that adds this note changes only review records: this file, plus the reviewer's Nit fixed in the PR body's line 16 ("byte-identical since 20261213150000").
+
+Checks on the merge:
+* typecheck: PASS, no new type errors.
+* migration-slots: PASS against 20261214101500. pr-migration-stamp: PASS.
+* AG17-OFFER 35/0, PF-21d 86/0, CS-W4 65/0, FO-9b 89/0, PF-11x 18/0, B164 68/0, HUMAN-REVIEW-1 22/0, DEMO-SCRIPT 7/0, PF-12 111/0, PF-26 64/0, 23/0 and 19/0, CS-98a 33/0.
+* CS-W3 166/166, on a fresh isolated copy.
+
+Fresh reviewer, a context that did not make the merge, diff-only on 34ec09ab..1cb118b6:
+* **The remerge-diff:** it holds only the census, the rename and the PR-body line. The maps hold PROVEN 68, SETS_FIRM 13 and ALLOW 0, with no duplicates. The live census lists 81 files, the same set as the maps.
+* **The re-stamp:** `migration.sql` is unchanged, and `rollback.sql` changes only on line 11. The old stamps remain only in review records, and no test names the folder literally: `check_ag17_offer_generate.ts:20` finds it by pattern.
+* **The PR's own content:** it is otherwise unchanged. In `retainers/service.ts` only the hunk offsets moved, plus one context line that main changed.
+* **Findings:** no Important. One Nit: the PR body claimed "byte-identical through every re-stamp", but the first re-stamp, 349d1043, also changed the body. The Nit is fixed in this commit.
+
+    Reviewer: Approve 1cb118b6c1f8def0fd1b95523349186ca5c506db
