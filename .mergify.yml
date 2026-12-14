@@ -472,7 +472,47 @@ scopes:
 # record), records (every file a record). Records are told by their files (the definition product/tools/records-only.sh
 # uses: under product/, never product/tools/, a .md, image, .txt or .html), no longer by the label "records": the
 # workflow that set that label went with the switch.
+# Pipeline control plan (Lead 7, founder yes via desk 5, 13 Dec ~18:0x IST). An urgent fix jumps the queue but keeps every
+# gate: the label "urgent" routes a PR with app code to the queue "urgent" (listed first: a PR goes to the first queue rule
+# whose queue_conditions it matches, in file order, docs.mergify.com/merge-queue/rules), checked alone (batch_size 1)
+# with product's checks and merge conditions. The priority rule (high, 3000, over the default medium, 2000) puts it ahead of
+# the others in whatever queue it joins, never by stopping a running batch (allow_checks_interruption: false,
+# docs.mergify.com/merge-queue/priority). The label decides only order: the checks still decide whether it merges.
+# Who can add it: anyone who can label, and agents and the founder share one GitHub login, so no condition here tells the
+# Lead from a lane (the PR that added this says why); the Enforcer's C09 is to list every urgent merge. Undo: delete
+# priority_rules and the queue "urgent".
+priority_rules:
+  - name: urgent
+    conditions:
+      - label = urgent
+    priority: high
+    allow_checks_interruption: false
 queue_rules:
+  - name: urgent
+    batch_size: 1
+    batch_max_failure_resolution_attempts: 2
+    batch_max_wait_time: 2 min
+    queue_conditions:
+      - base = main
+      - -draft
+      - head-repo-full-name = expat-ready/xpatready
+      - check-success = Claude Approvals
+      - check-success = ci
+      - check-success = pr-rules
+      - check-success = pr-suites
+      - check-success = gates
+      - label = urgent
+      # app code only (product's own pattern): an urgent pipeline or records PR keeps its own queue, ahead by priority.
+      - files ~= ^(?!(\.github/|\.githooks/|\.mergify\.yml$|\.claude/|AGENTS\.md$|CLAUDE\.md$|ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/|ai-workers/problem-1-pathway-setup-and-form-filling/product/([^/]+/)*[^/]+\.(md|png|jpe?g|gif|webp|svg|txt|html)$))
+      - or:
+          - check-success = xfa-engine
+          - -files ~= ^(packages/xfa-engine/|tsconfig\.base\.json$|\.nvmrc$|\.github/workflows/xfa-engine\.yml$)
+    merge_conditions:
+      - check-success = ci
+      - or:
+          - check-success = skeleton
+          - -files ~= ^ai-workers/problem-1-pathway-setup-and-form-filling/prototype/(studio/(api|web|engine|contracts|prisma|samples|deploy)/|studio/(package\.json|package-lock\.json|prisma\.config\.ts|Dockerfile|Dockerfile\.dockerignore|tools/skeleton-smoke\.sh)$|contracts/|p2/[^/]+\.ts$|p5/.*\.ts$|env/node/)
+    merge_method: merge
   - name: verdicts
     batch_size: 2   # P-715: was 6; a failed batch bounces at most one other PR
     batch_max_failure_resolution_attempts: 2
@@ -485,10 +525,16 @@ queue_rules:
       - check-success = ci
       - check-success = pr-rules
       - check-success = pr-suites
-      # every file a record (no file that is not one)
-      - -files ~= ^(?!ai-workers/problem-1-pathway-setup-and-form-filling/product/(?!tools/)([^/]+/)*[^/]+\.(md|png|jpe?g|gif|webp|svg|txt|html)$)
+      # Pipeline control plan (Lead 7, founder yes via desk 5, 13 Dec ~18:0x IST): a qa PR is told by its "qa:" title (the
+      # opener and the qa skill set it; no label or branch marks qa PRs: their branches are claude/<random>), and it may
+      # carry its own test code. Every file is a record or sits under product/qa/ or the studio's tests/; a PR with a
+      # file that is not a record also needs gates green, as product does. Was: every file a record and qa/CAPABILITIES.md
+      # changed (P-664), which sent 9 of the last 11 merged qa: PRs to records or product. Undo: restore those two lines.
       - "title ~= ^qa:"
-      - files ~= qa/CAPABILITIES\.md$
+      - -files ~= ^(?!(ai-workers/problem-1-pathway-setup-and-form-filling/product/(?!tools/)([^/]+/)*[^/]+\.(md|png|jpe?g|gif|webp|svg|txt|html)$|ai-workers/problem-1-pathway-setup-and-form-filling/product/qa/|ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/tests/))
+      - or:
+          - check-success = gates
+          - -files ~= ^(?!ai-workers/problem-1-pathway-setup-and-form-filling/product/(?!tools/)([^/]+/)*[^/]+\.(md|png|jpe?g|gif|webp|svg|txt|html)$)
     merge_conditions:
       - check-success = ci
     merge_method: merge

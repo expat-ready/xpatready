@@ -3,7 +3,7 @@
 // person control (the Studio's demo menu stays out of it, P-35): every call goes through `staffApi`'s bearer token.
 // Until someone is signed in it shows the sign-in card; a session ended by a newer sign-in shows "Signed in elsewhere".
 import * as React from "react";
-import { NavLink, useLocation } from "react-router-dom";
+import { Link, NavLink, useLocation } from "react-router-dom";
 import { useQueryClient } from "@tanstack/react-query";
 import { Frame, useWhere, type Crumb } from "@/components/frame";
 import { Button, Field, Input, Notice } from "@/components/ui/controls";
@@ -11,6 +11,8 @@ import type { Me } from "@/modules/front-office/sales/contract";
 import { cn } from "@/lib/utils";
 import { DEMO_MENU } from "./home/release-one-menu";   // the Demo group (BK-384, review I2)
 import { navSections, placeCrumb, type NavEntry } from "./nav-config";   // ADOPT-05: the one nav config
+import { hubSectionOf, normPath, SETTINGS_PATH, underSettings } from "./settings/hub-sections";   // ADOPT-13: the settings hub
+import { SettingsMenu } from "./settings/settings-menu";
 import { useDemoOn } from "@/lib/api";   // DEMO-MENU: the Demo group only where /api/demo is served
 import { useDemoChrome, useRecording } from "@/lib/demo-chrome";   // IR-1
 import { signOutStaff, staffApi, StaffApiError, useLocalSignIn, useMe, useRestoringSession, useSessionEnd, useStaffToken } from "./session";
@@ -80,7 +82,13 @@ function AccountMenu({ me, small }: { me: Me; small?: boolean }) {
   const item = ({ isActive }: { isActive: boolean }) => cn("flex min-h-9 shrink-0 items-center whitespace-nowrap rounded-lg px-3 text-sm outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50", isActive ? "bg-primary/10 font-medium text-text-link" : "text-text hover:bg-text/5");
   // ADOPT-05 (CR-870): the groups and their entries from the one nav config (nav-config.ts), the same in both menus; an
   // entry keeps the attribute of the list it comes from (data-account-section with its count, or data-work-link).
-  const link = (e: NavEntry) => e.source === "account"
+  // ADOPT-13 (challenge M4): on a page inside the hub the "Settings" entry is marked too, with aria-current="true" (the
+  // hub page itself, its own address, keeps NavLink's "page").
+  const { pathname } = useLocation();
+  const inSettings = normPath(pathname) !== SETTINGS_PATH && underSettings(pathname);
+  const link = (e: NavEntry) => e.to === SETTINGS_PATH && inSettings
+    ? <Link key={e.to} to={e.to} aria-current="true" className={item({ isActive: true })} data-account-section={e.to}>{e.label}</Link>
+    : e.source === "account"
     ? <NavLink key={e.to} to={e.to} end className={item} data-account-section={e.to}>{e.label}{e.count === "tasks-badge" ? <TasksCount keys={me.keys} /> : null}</NavLink>
     : <NavLink key={e.to} to={e.to} end title={e.hint} className={item} data-work-link={e.to}>{e.label}</NavLink>;
   const sections = navSections(me.keys);
@@ -100,6 +108,11 @@ function AccountMenu({ me, small }: { me: Me; small?: boolean }) {
     : <div className="hidden w-52 shrink-0 border-r border-border bg-surface-raised p-3 md:block" data-staff-menu>
         {sections.map((s, i) => <nav aria-label={s.group.label} key={s.group.id} className={i ? "mt-4" : undefined} data-nav-group={s.group.id}>{head(s.group.label)}{s.entries.map(link)}</nav>)}
         {demoOn ? <nav aria-label="Demo" className={cn("mt-4 pt-2", demoBox)}>{head("Demo · public pages")}{demo}</nav> : null}</div>;
+}
+
+/** ADOPT-13 (concept Q2): a hub section's own page with the hub's menu beside it from 1280 px; the 18 pages are not edited. */
+function HubSection({ keys, children }: { keys: readonly string[]; children: React.ReactNode }) {
+  return <div className="xl:flex xl:items-start xl:gap-6" data-settings-layout><SettingsMenu keys={keys} /><div className="min-w-0 flex-1">{children}</div></div>;
 }
 
 function Place({ crumbs, back, area }: { crumbs: Crumb[]; back: { to: string; label: string } | null; area?: Area }) {
@@ -149,7 +162,10 @@ export function PlatformFrame({ crumbs = [], back = null, area, children }: { cr
         : because === "SIGNED_IN_ELSEWHERE" ? <SignedInElsewhere /> : <SignInCard focus={had.current} again={because === "SIGN_IN_AGAIN"} />)
         : me.isError && !who ? <SignInCard failed={refused} />
           : !who || !pending.checked ? <p role="status" className="text-sm text-text-muted" data-loading>Checking who is signed in…</p>
-            : <><div hidden={!!pending.terms}><MeCtx.Provider value={who}>{area ? null : <AccountMenu me={who} small />}<RouteBoundary home={{ to: "/home", label: "Go to your home" }}>{children}</RouteBoundary></MeCtx.Provider></div>
+            : <><div hidden={!!pending.terms}><MeCtx.Provider value={who}>{area ? null : <AccountMenu me={who} small />}{(() => {   // ADOPT-03: the page fails inside its boundary; ADOPT-13: the hub's menu stays beside it
+                const page = <RouteBoundary home={{ to: "/home", label: "Go to your home" }}>{children}</RouteBoundary>;
+                return !area && hubSectionOf(loc.pathname) ? <HubSection keys={who.keys}>{page}</HubSection> : page;
+              })()}</MeCtx.Provider></div>
               {pending.terms ? <TermsPage token={token} terms={pending.terms} signOut={() => void signOut()} leaving={leaving} /> : null}</>}
     </Frame>
   );

@@ -76,7 +76,8 @@ self_test() {
   got=$(printf '%s\n' "$R/tools/merge-guard.sh" | T="$d" route 2>/dev/null); rm -rf "$d"
   [ "$got" = full ] && echo "PASS  change-kind.sh failing → full" || { echo "FAIL  change-kind.sh failing gave $got"; bad=1; }
   # The tooling paths are the ones .mergify.yml's pipeline queue selects (one list, two readers).
-  local m; m=$(grep -oE '^\s+- -files ~= \^\(\?!\(.*' .mergify.yml | head -1)
+  # The pipeline queue's own line (#6867 put a verdicts line of the same shape earlier in the file).
+  local m; m=$(awk '/^  - name: pipeline$/{f=1} f && /^[ ]+- -files ~= \^\(\?!\(/{print; exit}' .mergify.yml)
   for p in '\.github/' '\.githooks/' '\.mergify\.yml$' '\.claude/' 'AGENTS\.md$' 'CLAUDE\.md$' 'product/tools/'; do
     grep -qF -- "$p" <<< "$m" || { echo "FAIL  .mergify.yml's pipeline queue does not name $p"; bad=1; }
   done

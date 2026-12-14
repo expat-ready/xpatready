@@ -20,6 +20,7 @@ const when = z.string().nullable();
 export const LeadRow = z.object({
   id: z.string(), number: z.string(), name: z.string(), state: z.string(), source: z.string(), interestedIn: z.string().nullable(),
   ownerStaffId: z.string().nullable(), owner: z.string().nullable(), arrivedAt: z.string(), possibleMatch: z.boolean(), fixNumber: z.boolean(),
+  handedFrom: z.string().nullable().optional(),   // AG1-LEAVER (AG-1-50): a leaver's hand-over left it unassigned
 });
 export type LeadRow = z.infer<typeof LeadRow>;
 export const LeadRows = z.array(LeadRow);

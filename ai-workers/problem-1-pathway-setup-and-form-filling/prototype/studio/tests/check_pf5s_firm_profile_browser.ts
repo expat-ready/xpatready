@@ -24,6 +24,7 @@ import { chromium, type Browser, type Locator, type Page } from "playwright";
 import { ACCOUNT_SECTIONS, visibleSections } from "../web/src/modules/platform/account-sections.ts";
 import { client, recorder } from "./runtime/api.ts";
 import launchLib from "../acceptance/lib/launch-options.cjs";
+import { hubItem, openHub } from "./lib/settings-hub.ts";   // ADOPT-13: the firm entries sit in the settings hub
 const { default: AxeBuilder } = createRequire(import.meta.url)("@axe-core/playwright") as typeof import("@axe-core/playwright");
 
 const [PORT, DBNAME] = [Number(process.argv[2] ?? 4747), process.argv[3] ?? "xr_studio_pf5sfp"];
@@ -91,7 +92,8 @@ let failed = 0;
 try {
   // ---------------------------------------------------------------------------------------------- FP1
   const po = await tab(TOWNER); await po.goto(`${BASE}/account`); await po.locator('[data-staff-menu]').waitFor({ timeout: 60_000 });
-  const entry = po.locator('[data-staff-menu] [data-account-section="/platform/firm-profile"]');
+  await openHub(po);   // ADOPT-13: Firm profile is in the settings hub (Settings in the side menu)
+  const entry = hubItem(po, "/platform/firm-profile");
   ok("PF-5s S5 FP1 pass: My account offers \"Firm profile\" to the Owner, and it opens the page", (await entry.innerText()).trim() === "Firm profile" && (await entry.click(), await po.locator("[data-profile-section=details]").waitFor({ timeout: 20_000 }).then(() => true, () => false)));
   ok("PF-5s S5 FP1 pass: the Owner's page has the six detail fields, the Owner's billing email field, a Save, and the firm's legal fields as text only",
     (await po.locator("[data-profile-field]").count()) === 7 && (await save(po).count()) === 1 && (await po.locator('[data-profile-value="legalName"], [data-profile-value="operatingName"], [data-profile-value="countryCode"], [data-profile-value="key"]').count()) === 4
