@@ -1,6 +1,6 @@
-Title: runtime: SA1B-VALIDITY — document validity against the filing date and the stay (migration 20261213160000_shared__sa1b_validity)
+Title: runtime: SA1B-VALIDITY — document validity against the filing date and the stay (migration 20261214170000_shared__sa1b_validity)
 
-Migration (additive, after main's newest 20261213150100): `prisma/migrations/20261213160000_shared__sa1b_validity/`, with its `rollback.sql`. The tech lead reads it before it queues (P-601, P-823). It adds two nullable columns:
+Migration (additive, after main's newest 20261214055200 and #7107's 20261214101500): `prisma/migrations/20261214170000_shared__sa1b_validity/`, with its `rollback.sql`. The tech lead reads it before it queues (P-601, P-823). It adds two nullable columns:
 * `document_type.expiry_reference` (`SUBMISSION` or `END_OF_STAY`), with two checks: the value check, and a rule that a non-draft type carrying a reference day must have its citation.
 * `filing.target_filing_on` (DATE).
 
@@ -112,8 +112,23 @@ No Completes line: R1.70 has other parts, and qa reads this with R1.70.
 
 On the demo: nothing visible yet. It is API only, and readiness shows the warnings in the case's document list once a type has a reference day and a filing has a target date. Cost: US$0, live AI off. Size: about 450 logic lines plus a 207-line test.
 
+## Re-dated and merged (the tech lead, Lead 2, comment 7707004598)
+The tech lead read the migration and its rollback on 070c3a6b3e: "No schema objection". They asked for three things: merge main once, re-date the folder, and run a diff-only review.
+* `29049dbbc9`: merged origin/main once, with no conflict.
+* `4fcf6a0c60`: renamed the folder from `20261213160000_shared__sa1b_validity` to `20261214170000_shared__sa1b_validity`. The only other change is the header and DELETE line of `rollback.sql`. The SQL body is unchanged, and no code, test or card named the old stamp. The review files keep the old name as history.
+* At `4fcf6a0c60`, on isolated copy `rt_v5` :4442, all exit 0:
+  * `check_sa1b_validity.ts` **53/53**
+  * `check_csd5_flags.ts` 41/41
+  * `check_csd5_flags_browser.ts` 40/40
+  * `check_csd5c_type_defaults.ts` 24/24
+* Also at `4fcf6a0c60`:
+  * `migration-slots.py check origin/main..HEAD`: PASS, 1 new migration after main's newest, 20261214055200.
+  * `utc-day-check.py`: ok.
+  * `npm run typecheck`: no new errors (15 known, 0 new).
+* Round 5 (diff only, `75bbf158f0..4fcf6a0c60`): see `screens/SA1B-VALIDITY/review.md`.
+
 ## Question for the tech lead
-* **Round 4 needs your line (REVIEW.md §6).** A round after 2 needs `Lead allows round 4:`. Round 3 was allowed by the founder. Round 4 was needed only because the LR-138 utc-day check refused two lines this PR added, and the fix is comment-only (`75bbf158f0`). Recommendation: allow it on the PR as is, or name a fresh reviewer for the whole head.
+* **Rounds 4 and 5 need your lines (REVIEW.md §6):** `Lead allows round 5:`, as your comment 7707004598 offers, and then `Lead read the diff: <head>` on the head. Round 4 (comment-only LR-138 fix, `75bbf158f0`) and round 5 (merge and re-date) are both diff-only.
 
 ## Questions
 1. **Visitor record:** no combination exists in the sample library, so none is listed. Recommendation: the row that configures one adds its key and fact to `samples/stay-validity.json`.
