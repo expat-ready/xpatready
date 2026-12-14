@@ -41,6 +41,18 @@ let failed = 0; const ok = (name, pass, detail) => { if (!pass) failed++; consol
   ok("QA-391 fail: locking a copy of a form that no longer applies as Filed is refused (409, kept, never filed)", lock.status === 409 && /no longer applies/.test(lock.body?.detail ?? "") && /never filed/.test(lock.body?.detail ?? ""), lock);
   const after = (await call("GET", `/runtime/cases/${fam.id}/forms`)).body.forms.flatMap((f) => f.copies).find((c) => c.id === keptCopy?.id);
   ok("QA-391 fail: the refused copy stays as it was (not locked)", !!after && !after.locked, after?.locked);
+  // QA-1081 (#6765): the story now makes each Online IMM 5257's copy from today's facts, so none is out of date after it.
+  // QA-391b's out-of-date "Copy, not for filing" is made here through the product's own routes: the filing still open (the
+  // Paper IMM 5257 waiting for its validated copy) is filed Online with a reason by the case officer, then the client
+  // changes one of that person's own text answers, so the copy made before reads "Facts changed since this copy was made".
+  const prep = (await call("GET", `/runtime/cases/${fam.id}/prepare`)).body;
+  const paper = (prep?.items ?? []).find((i) => i.kind === "form" && i.form === "IMM 5257" && i.channel === "PAPER");
+  const toOnline = paper ? await call("PATCH", `/runtime/items/${paper.id}/channel`, { channel: "ONLINE", reason: "QA-391b check: filed Online instead (Sample)", version: prep.version }) : { status: 0 };
+  const kase = (await call("GET", `/runtime/cases/${fam.id}`)).body, client = kase?.client ?? "user-P";
+  const qs = paper ? (await call("GET", `/runtime/cases/${fam.id}/questionnaire?mode=agent`)).body.sections.filter((x) => x.subjectId === paper.subject).flatMap((x) => x.questions) : [];
+  const q = qs.find((x) => !x.group && !x.hidden && x.value_type === "text" && !x.options?.length && !x.shape?.phone && x.answer && !/email|uci|number|passport|name/i.test(x.fact));
+  const changed = q ? await call("PUT", `/runtime/cases/${fam.id}/answers/${q.subjectId}/${q.fact}`, { value: "QA391B SAMPLE CHANGE", expectedId: q.answer.id }, client) : { status: 0 };
+  ok("QA-391b setup: an Online IMM 5257 copy made before a fact changed (the open filing filed Online with a reason, then the client changes one of their text answers)", toOnline.status < 300 && changed.status < 300, { paper: paper?.id, toOnline: toOnline.status, fact: q?.fact, changed: changed.status, body: changed.body?.detail });
   // The screen, at 1440 px, as the case officer.
   const b = await chromium.launch(require("../acceptance/lib/launch-options.cjs").chromiumOptions({ headless: true })); const ctx = await b.newContext({ viewport: { width: 1440, height: 1000 } });   // LR-183: the shared browser rule
   await ctx.addInitScript((a) => { try { localStorage.setItem("xr-actor", a); } catch {} }, OFFICER);
