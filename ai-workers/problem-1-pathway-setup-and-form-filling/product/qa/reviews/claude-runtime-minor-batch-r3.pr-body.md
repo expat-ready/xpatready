@@ -42,6 +42,7 @@ Checks on the branch (each on its own fresh isolated copy where it needs one):
 * `check_fo4as_assign_browser.ts` (owner history): **27/0, exit 0**
 * `acceptance/C6.12-breadth.test.ts` after `setup_visitor_visa.ts` and `setup_vv_m3.ts` (its header's run): **exit 0, C6.12-22 HELD** (it was a FAIL). `setup_vv_m3.ts` itself reports 2 FAILs on this copy, S2w and S7a ("Cannot PUT /api/library/fees"). This PR does not touch it (Question 2).
 * `check_c613_filing_changes_browser.cjs` (QA-420): **14/0, exit 0, five runs in a row**, each on a fresh copy, first try
+* `run-suites.sh --changed origin/main..HEAD` chose **888 suites** (24 files; `going-cold.ts` and `platform-settings/service.ts` reach every browser suite). Run twice in this cloud session, it was stopped at the session's 30-minute and then 2-hour limit before printing any result: **not run to the end here**. The PR's `pr-suites` check runs them.
 * `node product/tools/graph.mjs --check`: exit 0; `count-any.mjs --against origin/main`: exit 0 (413 = 413)
 
 Mutation (each fix put back as on main, tests kept, then restored):
