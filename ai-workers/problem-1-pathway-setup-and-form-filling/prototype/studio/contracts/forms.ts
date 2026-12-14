@@ -43,6 +43,14 @@ export const ACCOUNT_WORDS: Record<IrccAccount | "ANY", string> = {
 /** Break m6: the account inside a sentence. "No account (paper filing)" is not an account to go "through". */
 export const throughAccount = (a: string) => (a === "PAPER" ? "on paper, with no IRCC account" : `through the ${ACCOUNT_WORDS[a as "ANY"] ?? a}`);
 export const accountSubject = (a: string) => (a === "PAPER" ? "paper filing (no IRCC account)" : `the ${ACCOUNT_WORDS[a as "ANY"] ?? a}`);
+/** IRCC-FACTS-168-324 (QA-324, P-1028, P-137): the place an Online form is typed into, named as the filing's own line
+ *  names it ("Filed through APR Portal" → "the APR Portal"), so one filing never names it two ways. With no account or
+ *  a paper filing nothing is typed into an account: the generic "the IRCC account". */
+export const placeOf = (a: string | null | undefined) => (a && a !== "PAPER" ? accountSubject(a) : "the IRCC account");
+const Cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
+/** CHANNEL_MEANS for one filing: "the IRCC account" there is the filing's own place (placeOf). */
+export const channelMeans = (c: Channel, a: string | null | undefined) =>
+  CHANNEL_MEANS[c].replace("The IRCC account", Cap(placeOf(a))).replace("the IRCC account's", `${placeOf(a)}'s`);
 /** C1.6 (P-61, P-143): a line's channel in words, an Online line with its portal: the IRCC account the combination files
  *  through ("Online · IRCC secure account"), or that none is set yet. Read by the Programs row and the combination page. */
 export const channelWithPortal = (c: Channel, account: string | null | undefined) =>

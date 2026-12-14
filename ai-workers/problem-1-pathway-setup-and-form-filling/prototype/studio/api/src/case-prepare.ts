@@ -19,7 +19,7 @@ import type { Response } from "express";
 import PDF_SECTIONS from "../../contracts/pdf-sections.json" with { type: "json" };
 import { z } from "zod";
 import { problemFromZod } from "../../contracts/programs.ts";
-import { ACCOUNT_WORDS, CHANNEL_WORDS, isBarcodeForm, throughAccount } from "../../contracts/forms.ts";
+import { ACCOUNT_WORDS, CHANNEL_WORDS, isBarcodeForm, placeOf as onlinePlace, throughAccount } from "../../contracts/forms.ts";
 import { acceptsOf } from "../../engine/channels.ts";
 import { caseChecklist } from "../../engine/runtime/case-checklist.ts";
 import { caseView, checkValue, isClientField, knownOf, optionsOf } from "../../engine/runtime/case.ts";
@@ -55,7 +55,7 @@ const filedThrough = (account: string) => (account === "PAPER" ? throughAccount(
 /** IRCC-FACTS-168-324 (QA-324, P-1028, P-137): the place an Online form is typed into, by the name the filing's own line
  *  uses ("Filed through APR Portal"), so one filing never names it two ways ("the IRCC account" beside "APR Portal").
  *  Null with no account or a paper filing (nothing is typed into an account); the screens then keep "the IRCC account". */
-const portalName = (account: string | null) => (account && account !== "PAPER" ? `the ${ACCOUNT_WORDS[account as "ANY"] ?? account}` : null);
+const portalName = (account: string | null) => (account && account !== "PAPER" ? onlinePlace(account) : null);
 
 type H = string | undefined;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -622,11 +622,11 @@ export class CasePrepare {
       for (const i of items) {
         if (i.kind !== "form" || !("form" in i) || !i.form || i.state === "out_of_date") continue;
         const x = newest.get(`${i.form}|${i.subject}`), old = x && x.configReleaseId !== pin.configReleaseId ? pins.find((p) => p.id === x.configReleaseId) : undefined;
-        let note = old ? draftNote(diffOf(old.id, old.snapshot, pin.configReleaseId, relSnap).forms.get(i.form), { from: old.label, to: curLabel }) : null;
+        let note = old ? draftNote(diffOf(old.id, old.snapshot, pin.configReleaseId, relSnap).forms.get(i.form), { from: old.label, to: curLabel, place: onlinePlace(releasedAccount(relSnap)) }) : null;
         // Review m3 (round 1): sections entered in the portal before the move, on a form the move changed, are marked by
         // the release too (no fact lines, no Undo; the entries themselves are never changed).
         const entered = "channel" in i && i.channel === "ONLINE" ? (enteredBy.get(i.id) ?? []).filter((e) => e.enteredAt.getTime() < pin.pinnedAt.getTime()) : [];
-        if (!note && entered.length) note = releaseOutOfDate(diffOf(prev.id, prev.snapshot, pin.configReleaseId, relSnap).forms.get(i.form), { from: prev.label, to: curLabel }, "entry in the IRCC account");
+        if (!note && entered.length) note = releaseOutOfDate(diffOf(prev.id, prev.snapshot, pin.configReleaseId, relSnap).forms.get(i.form), { from: prev.label, to: curLabel }, `entry in ${onlinePlace(releasedAccount(relSnap))}`);
         if (note) Object.assign(i, { release_note: note, ...(entered.length && !old ? { release_out_of_date_entered: true } : {}) });
       }
     }

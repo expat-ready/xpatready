@@ -142,7 +142,7 @@ export type Effects = { fill_again: EffectLine[]; filed_another_way: EffectLine[
 export const EFFECT_KEYS = ["fill_again", "filed_another_way", "no_longer_required", "withdrawn", "kept_out_of_date"] as const;
 
 /** BR-4: what a move would do to each piece of work, in exactly one group. A new form appears only under What changes. */
-export function effectsOf(diff: ReleaseDiff, x: CaseInputs, work: Work[], reviews: Review[], touched: Map<string, string[]>, labels: { to: string }): Effects {
+export function effectsOf(diff: ReleaseDiff, x: CaseInputs, work: Work[], reviews: Review[], touched: Map<string, string[]>, labels: { to: string; place?: string }): Effects {
   const e: Effects = { fill_again: [], filed_another_way: [], no_longer_required: [], withdrawn: [], kept_out_of_date: [], unchanged: { count: 0, words: "" } };
   const person = (id: string) => x.people.find((p) => p.id === id)?.label ?? "Someone on the case";
   for (const w of work) {
@@ -162,7 +162,7 @@ export function effectsOf(diff: ReleaseDiff, x: CaseInputs, work: Work[], review
     if (!d) { e.unchanged.count++; continue; }
     if (d.kinds.includes("channel") || d.kinds.includes("signing")) {
       const online = d.after.startsWith(CHANNEL_WORDS.ONLINE);
-      e.filed_another_way.push(line(`${labels.to} files ${w.form} as ${d.after}${w.finished ? `; this ${w.kind === "signed_scan" ? "signed scan" : "copy"} is kept and is not what you file` : ""}.${online ? " Enter it in the IRCC account from the answer sheet." : ` Press Fill to make it on ${labels.to}.`}`, !online && w.kind === "copy"));
+      e.filed_another_way.push(line(`${labels.to} files ${w.form} as ${d.after}${w.finished ? `; this ${w.kind === "signed_scan" ? "signed scan" : "copy"} is kept and is not what you file` : ""}.${online ? ` Enter it in ${labels.place ?? "the IRCC account"} from the answer sheet.` : ` Press Fill to make it on ${labels.to}.`}`, !online && w.kind === "copy"));
       continue;
     }
     if (d.kinds.includes("map") || d.kinds.includes("edition")) {
@@ -262,9 +262,9 @@ export function targetOf<R extends { version: number }>(releases: readonly R[], 
 
 /** BR-4, BR-6 (challenge B1): the mark on a form whose newest copy is a draft made on the release the case left, which
  *  the move changed: made on the earlier release; the officer presses Fill (never filled again by the move itself). */
-export function draftNote(d: FormDiff | undefined, labels: { from: string; to: string }): string | null {
+export function draftNote(d: FormDiff | undefined, labels: { from: string; to: string; place?: string }): string | null {
   if (!d || d.kinds.every((k) => k === "rule" || k === "added" || k === "removed")) return null;
-  if (d.kinds.includes("channel") && d.after.startsWith("Online")) return `Filed another way now: the copy was made on ${labels.from}; ${labels.to} files ${d.form} Online, typed into the IRCC account from the answer sheet. The copy is kept and is not filed.`;
+  if (d.kinds.includes("channel") && d.after.startsWith("Online")) return `Filed another way now: the copy was made on ${labels.from}; ${labels.to} files ${d.form} Online, typed into ${labels.place ?? "the IRCC account"} from the answer sheet. The copy is kept and is not filed.`;
   if (d.kinds.includes("channel") || d.kinds.includes("signing")) return `Filed another way now: the copy was made on ${labels.from}; ${labels.to} files ${d.form} as ${d.after}. Press Fill to make it on ${labels.to}; the old copy stays in the history.`;
   return `To fill again: the copy was made on ${labels.from} and ${labels.to} ${d.kinds.includes("edition") ? `files ${d.form} on ${d.after}` : `fills ${d.form}'s form fields differently`}. Press Fill to make it on ${labels.to}; the old copy stays in the history.`;
 }

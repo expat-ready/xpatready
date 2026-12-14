@@ -13,7 +13,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { api, ApiError, useApi, useToast } from "@/lib/api";
 import { Button, Dialog, Field, Input, Notice, Pill } from "@/components/ui/controls";
 import { Skeleton } from "@/components/ui/skeleton";
-import { CHANNEL_MEANS, CHANNEL_WORDS, CHANNELS, SIGNATURE_WORDS, type Channel, type Signature } from "../../../contracts/forms";
+import { CHANNEL_WORDS, CHANNELS, SIGNATURE_WORDS, channelMeans, placeOf, type Channel, type Signature } from "../../../contracts/forms";
 import { noRetryOnRefusal } from "./questionnaire";
 import { useFirm } from "./team";
 
@@ -157,7 +157,7 @@ function ChannelDialog({ caseId, item, recorded, portal, version, reload, close 
                   {c === item.line_channel ? <span className="text-text-muted"> · the combination’s default</span> : null}
                   {c === item.channel ? <span className="text-text-muted"> · filed this way now</span> : null}
                   <p id={`${id}-note`} className="text-text-muted">
-                    {accepted ? CHANNEL_MEANS[c] : c === "NOT_NEEDED" ? "Not accepted here: the Form library does not record that the IRCC account asks this form itself." : "Not accepted here."}
+                    {accepted ? channelMeans(c, portal) : c === "NOT_NEEDED" ? `Not accepted here: the Form library does not record that ${placeOf(portal)} asks this form itself.` : "Not accepted here."}
                   </p>
                 </div>
               </div>

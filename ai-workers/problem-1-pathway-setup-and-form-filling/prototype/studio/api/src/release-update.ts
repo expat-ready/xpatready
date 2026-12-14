@@ -8,6 +8,7 @@ import { assessmentOnlyRelease } from "../../engine/eligibility/gates.ts";
 import { ASSESSMENT_ONLY_CASE_WORDS } from "../../engine/programs.ts";
 import { releaseForms } from "../../engine/runtime/forms.ts"; // C7.8: a form the new release holds replaces an added one
 import { Body, Controller, Get, Headers, HttpCode, HttpException, HttpStatus, Inject, Injectable, Param, Post } from "@nestjs/common";
+import { placeOf } from "../../contracts/forms.ts";
 import { problemFromZod } from "../../contracts/programs.ts";
 import { RELEASE_MOVE_REASON, ReleaseMove, type ReleaseLastMove, type ReleaseMoved, type ReleaseUpdate } from "../../contracts/runtime.ts";
 import { checkValue } from "../../engine/runtime/case.ts";
@@ -98,7 +99,7 @@ export class ReleaseUpdates {
     const diff = diffOf(cur.id, cur.snapshot, target.id, target.snapshot);
     const inputs = caseInputs(cur.snapshot, target.snapshot, combo.combinationKey, st, today, true);
     const { filings, reviewed } = known;
-    const labels = { to: target.label };
+    const labels = { to: target.label, place: placeOf((target.snapshot as { combination?: { portal?: string | null } }).combination?.portal) }; // QA-324
     const touched = touchedFilings(diff, inputs, filings, labels);
     const work = await this.work(c, names);
     const effects = effectsOf(diff, inputs, work, filings.map((f) => ({ filing: f.id, label: f.label, counts: reviewed.has(f.id) })), touched, labels);
@@ -114,7 +115,7 @@ export class ReleaseUpdates {
     const combo = await this.combination(c);
     const diff = diffOf(prev.id, prev.snapshot, cur.id, cur.snapshot);
     const inputs = caseInputs(prev.snapshot, cur.snapshot, combo.combinationKey, st, new Date(), false);
-    const labels = { to: cur.label };
+    const labels = { to: cur.label, place: placeOf((cur.snapshot as { combination?: { portal?: string | null } }).combination?.portal) }; // QA-324
     const touched = touchedFilings(diff, inputs, filings, labels);
     const work = await this.work(c, names, cur.pinnedAt, (rel) => rel !== cur.id);
     const reviews = await this.db.filingReview.findMany({ where: { filingId: { in: filings.map((f) => f.id) }, reviewedAt: { lt: cur.pinnedAt } }, orderBy: [{ reviewedAt: "desc" }], select: { filingId: true } });

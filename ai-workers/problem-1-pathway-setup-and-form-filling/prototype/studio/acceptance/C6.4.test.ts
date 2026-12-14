@@ -74,7 +74,7 @@ await main("C6.4", "Document checklist per person (Visitor visa)", async () => {
   await travels("alone");
   l = await custody("sole");
   ok("C6.4-8d2 pass (R3, QA-168): travelling alone, sole custody adds the custody documents; shared custody too", has(l, K1, CUSTODY) && !has(l, K1, ADOPT) && has(await custody("shared"), K1, CUSTODY), of(l, K1).map((x) => x.label));
-  await travels("both_parents");
+  await travels("alone"); // review Nit 5: alone, so "not the custody documents" is decided by the custody answer
   l = await custody("adopted");
   ok("C6.4-8e pass (R3): adopted, the adoption or guardianship papers, not the custody documents", has(l, K1, ADOPT) && !has(l, K1, CUSTODY), of(l, K1).map((x) => x.label));
   l = await custody("guardian");
