@@ -33,7 +33,7 @@ export type PortalStream = z.infer<typeof PortalStream>;
 
 /** `GET /api/portal/todos` (CP1-PORTAL-TODO): `dueOn` a day (YYYY-MM-DD) or null; `reason` the firm's, when sent back. */
 export const PortalTodo = z.object({ id: z.string(), caseId: z.string(), caseNumber: z.string(), caseTitle: z.string(), kind: z.string(), title: z.string(), person: z.string(),
-  dueOn: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable(), status: z.string(), statusWords: z.string(), reason: z.string().nullable() });
+  dueOn: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable(), status: z.string(), statusWords: z.string(), reason: z.string().nullable(), door: z.literal("questions").optional() });
 export type PortalTodo = z.infer<typeof PortalTodo>;
 
 /** The pages' own words (concept §5; English only, AG-15-37). copy.ts is (b2)'s; these are (b3)'s two pages. */
@@ -144,7 +144,7 @@ export function UpdateList({ updates, showCase }: { updates: PortalStream["updat
 function TodoRow({ t, firmKey }: { t: PortalTodo; firmKey: string }) {
   return (
     <li className="flex flex-col gap-1 rounded-lg border border-border bg-surface-raised p-4" data-portal-todo={t.id} data-todo-status={t.status}>
-      <Link to={`/portal/${encodeURIComponent(firmKey)}/cases/${encodeURIComponent(t.caseId)}`} aria-label={HOME.openTodo(t.title, t.person)}
+      <Link to={`/portal/${encodeURIComponent(firmKey)}/cases/${encodeURIComponent(t.caseId)}${t.door === "questions" ? `/questions?todo=${encodeURIComponent(t.id)}` : ""}`} aria-label={HOME.openTodo(t.title, t.person)} data-todo-door={t.door ?? "case"}
         className="inline-flex min-h-11 items-center self-start text-base font-semibold text-text-link underline outline-none [overflow-wrap:anywhere] focus-visible:ring-2 focus-visible:ring-primary" dir="auto" data-todo-title>{t.title}</Link>
       <p className="text-sm text-text-muted [overflow-wrap:anywhere]"><span dir="auto">{t.person}</span> · <span className="whitespace-nowrap tabular-nums" data-todo-case>{t.caseNumber}</span> · <span dir="auto">{t.caseTitle}</span></p>
       <p className="flex flex-wrap gap-2 text-sm">

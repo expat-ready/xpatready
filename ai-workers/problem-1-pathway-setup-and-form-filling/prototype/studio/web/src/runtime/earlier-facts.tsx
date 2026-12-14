@@ -67,7 +67,7 @@ export function EarlierFactsCard({ caseId }: { caseId: string }) {
     <section aria-labelledby="earlier-facts-h" className="rounded-xl border border-border bg-surface-raised" data-earlier-facts>
       <header className="flex flex-wrap items-baseline gap-x-3 gap-y-1 border-b border-border px-4 py-3">
         <h2 id="earlier-facts-h" className="flex items-center gap-2 text-base font-semibold"><History className="size-4" aria-hidden />Facts from an earlier case</h2>
-        <p className="text-[13px] text-text-muted">{q.data!.principal} has {list.length === 1 ? "an earlier case" : `${list.length} earlier cases`} with this firm. Nothing is copied until you tick a fact and re-confirm it; the earlier case never changes.</p>
+        <p className="text-sm text-text-muted">{q.data!.principal} has {list.length === 1 ? "an earlier case" : `${list.length} earlier cases`} with this firm. Nothing is copied until you tick a fact and re-confirm it; the earlier case never changes.</p>
       </header>
       <div className="space-y-4 p-4">
         {list.length > 1 ? <fieldset><legend className="text-sm font-medium">Earlier case</legend>

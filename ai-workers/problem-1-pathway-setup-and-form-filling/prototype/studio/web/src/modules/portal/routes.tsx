@@ -6,6 +6,7 @@ import { AccountPage } from "./account-page";
 import { ActivatePage } from "./activate-page";
 import { CasePage, NotFound } from "./case-page";
 import { HOME, HomePage } from "./home-page";
+import { QUESTIONS, QuestionsPage } from "./questions-page";
 import { ForgotPasswordPage, ResetPasswordPage, SignInPage } from "./sign-in-page";
 import { COPY } from "./copy";
 import { PortalGate } from "./states";
@@ -17,6 +18,8 @@ export const routes: ModuleRoute[] = [
   // CP1-PASSWORD (GJ10): the forgot-password email's link, and the signed-in client's password and devices.
   { path: "/portal/:firmKey/reset/:token", element: <ResetPasswordPage /> },
   { path: "/portal/:firmKey/account", element: <PortalGate title={COPY.accountTitle}>{(s) => <AccountPage {...s} />}</PortalGate> },
+  // CP1-PORTAL-Q: a "To answer" to-do's door, the case's family-link questionnaire through the portal's own door.
+  { path: "/portal/:firmKey/cases/:id/questions", element: <PortalGate title={QUESTIONS.title}>{(s) => <QuestionsPage {...s} />}</PortalGate> },
   { path: "/portal/:firmKey/cases/:id", element: <PortalGate title={HOME.caseTitle}>{(s) => <CasePage {...s} />}</PortalGate> },
   { path: "/portal/:firmKey", element: <PortalGate title={HOME.title}>{(s) => <HomePage {...s} />}</PortalGate> },
   // Any other address under a firm's portal (/cases, /cases/, /cases/x/y, /nope) is the portal's own Not found, never the
