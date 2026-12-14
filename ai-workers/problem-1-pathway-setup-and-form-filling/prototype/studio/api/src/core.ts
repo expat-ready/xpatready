@@ -255,6 +255,29 @@ export class Workspace {
 const TYPED_WORD: Readonly<Record<string, string>> = { system: "system:studio", rules: "system:rules" };
 /** The word a reader shows for a stored actor: a mapped word reads as its bare word, as before AUD-1m. */
 export const actorWordOf = (actor: string) => Object.keys(TYPED_WORD).find((k) => TYPED_WORD[k] === actor) ?? actor;
+/** IJ-5 (P-841; P-65, P-266): the one key a second-person rule compares. A stored actor word and a person's id are the
+ *  same person when their keys match: a typed word (`ourstaff:<id>`, `staff:<id>`) compares its id in lower case, so one
+ *  staff member is one key however their id was spelt; a simulated person's id (`user-A`) compares as written. Never a
+ *  name: two staff members with one display name are two people. Empty is nobody, never anybody. */
+export const actorKey = (word: string | null | undefined): string => {
+  const w = String(word ?? "").trim(), m = /^(ourstaff|staff):(.+)$/i.exec(w);
+  return m ? `${m[1].toLowerCase()}:${m[2].toLowerCase()}` : w;
+};
+export const sameActor = (a: string | null | undefined, b: string | null | undefined) => { const x = actorKey(a); return x !== "" && x === actorKey(b); };
+/** IJ-5: the name a reader shows for a stored actor word. A simulated person's id keeps its simulated name (older history:
+ *  `user-A` reads "Configuration author", QA-74); one of our staff reads their name from `names` (content-staff.ts
+ *  ourStaffNames, read by the caller), else "ExpatReady staff member", never their raw id; any other word as before. */
+export const OUR_STAFF_WORDS = "ExpatReady staff member";
+/** IJ-5 (Lead 8 on #6888): one of our staff's configuration lines as a firm's staff member reads it: what was done, to
+ *  which item, never who by name (the line's own words begin with the staff member's name, Audit.log's convention). */
+export const ourStaffLineWords = (e: { action: string; entity: string; entityKey: string | null }) =>
+  `${OUR_STAFF_WORDS} ${e.action} the ${e.entity}${e.entityKey ? ` "${e.entityKey}"` : ""}`.slice(0, 600);
+export function actorNameOf(word: string, names?: ReadonlyMap<string, string>): string {
+  const w = word.trim(), sim = [...ACTORS, ...RUNTIME_ACTORS].find((p) => p.id === w);
+  if (sim) return sim.name;
+  if (/^ourstaff:/i.test(w)) return names?.get(actorKey(w)) ?? OUR_STAFF_WORDS;
+  return actorWordOf(w);
+}
 /** IJ-1: a signed-in staff member with no actor id acts on cases under their staff id; the trail's word for them is
  *  `staff:<id>` (FIRM_STAFF), never a bare id (the insert trigger has no type for one). */
 const STAFF_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;

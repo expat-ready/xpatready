@@ -33,3 +33,18 @@ export async function contentActorById(db: Pick<PrismaClient, "platSystemStaff" 
   const keys = roles.length ? (await db.platSystemRolePermission.findMany({ where: { roleCode: { in: roles } }, select: { permissionKey: true } })).map((k) => k.permissionKey).filter((k) => SYSTEM_KEY.test(k)) : [];
   return contentActorOf({ staffId: staff.id, name: staff.displayName, roles, keys: [...new Set(keys)].sort() });
 }
+
+/** IJ-5 (P-841): what a reader shows for the staff the given actor words name (`ourstaff:<id>`), keyed by core.ts actorKey,
+ *  for a reader that names the people of a release, a sign-off or an activity line. Lead 8's ruling on #6888 (Question 9):
+ *  a staff member's name shows only to our own staff (the Studio's readers, `"name"`); a reader firm staff also reach (the
+ *  case side's /api/releases) shows their role (`"role"`: their content roles' display names, e.g. "Content approver"),
+ *  never their name. In a firm's own request the wall hides our staff (plat_system_* "no firm"): nothing is found, and
+ *  the reader says "ExpatReady staff member" (studio.ts activity). Other words are skipped; one query. A staff member no longer here is left out
+ *  (the reader says "ExpatReady staff member"). */
+export async function ourStaffNames(db: Pick<PrismaClient, "platSystemStaff">, words: readonly (string | null | undefined)[], show: "name" | "role" = "name"): Promise<Map<string, string>> {
+  const ids = [...new Set(words.flatMap((w) => String(w ?? "").split(",")).map((w) => w.trim()).filter((w) => /^ourstaff:/i.test(w)).map((w) => w.slice(OURSTAFF.length).toLowerCase()).filter((id) => UUID.test(id)))];
+  if (!ids.length) return new Map();
+  const rows = await db.platSystemStaff.findMany({ where: { id: { in: ids } }, select: { id: true, displayName: true, grants: { where: { endedAt: null }, select: { roleCode: true } } } });
+  const roleOf = (codes: string[]) => [...new Set(codes.filter((c) => c.startsWith("platform-content-") && Object.hasOwn(SYSTEM_ROLES, c)).map((c) => SYSTEM_ROLES[c as keyof typeof SYSTEM_ROLES]))].sort().join(" · ") || "ExpatReady staff member";
+  return new Map(rows.map((r) => [`${OURSTAFF}${r.id.toLowerCase()}`, show === "name" ? r.displayName : roleOf(r.grants.map((g) => g.roleCode))]));
+}

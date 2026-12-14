@@ -7,7 +7,7 @@ import type { ProposalItem as Row } from "@prisma/client";
 import { z } from "zod";
 import { problemFromZod } from "../../contracts/programs.ts";
 import { AGREEMENT_WORDS, BANDS, BatchDecisionBody, DecideBody, PROPOSAL_KIND_WORDS, ProposalsQuery, type Band, type ChangeBatch, type ProposalGroup, type ProposalsView, type QueueProposal, type Reading } from "../../contracts/review-proposals.ts";
-import { ACTORS, actorOf, Audit, Db, fail, need, STARTING_ROLES, Workspace, type Actor } from "./core.ts";
+import { ACTORS, actorOf, Audit, Db, fail, need, sameActor, STARTING_ROLES, Workspace, type Actor } from "./core.ts";
 import { changeView, decideChange, nearOf, type NearView } from "./library-changes.ts";
 import { BATCH_MAX, bulkWhy, checkReads, decide, libraryNearPool, lineTitle, NEAR_BULK_WHY, needsNearReason, needsNearReasonForEdit, ON_ITS_PAGE, pendingNewFields, twinsThatReuse, undo, UNDO_SECONDS, type NearPool } from "./proposals.ts";
 import { Screen02 } from "./screen02.ts";
@@ -141,7 +141,7 @@ export class ReviewProposals {
   }
   private batchView(actor: Actor, id: string, list: Awaited<ReturnType<Db["libraryChange"]["findMany"]>>, near: Map<string, NearView>): ChangeBatch {
     const waiting = list.filter((c) => c.status === "WAITING");
-    const mine = list.some((c) => c.proposedBy === actor.id || c.appliedBy === actor.id);
+    const mine = list.some((c) => sameActor(c.proposedBy, actor.id) || sameActor(c.appliedBy, actor.id));   // IJ-5
     const why = !(actor.duties as readonly string[]).includes("review") ? `${actor.name} (simulated) does not hold the review duty.`
       : mine ? "You accepted these proposals, so a different person approves or returns them." : !waiting.length ? "Every item of this decision is already decided." : null;
     return { id, by: nameOf(list[0].proposedBy), by_id: list[0].proposedBy, at: list[0].proposedAt.toISOString(), count: waiting.length, items: list.map((c) => ({ ...changeView(c), near: near.get(c.id) ?? null })) as unknown as ChangeBatch["items"], can_decide: !why, why_not: why };

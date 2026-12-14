@@ -29,7 +29,7 @@ import { basename, join } from "node:path";
 import { promisify } from "node:util";
 import { manifest } from "../../engine/import.ts";
 import { editionMonth, newestEdition } from "../../engine/programs.ts";
-import { ACTORS, Audit, Db, fail, need, OFFICIAL, PY, ROOT, STUDIO, VAR, Workspace, type Actor } from "./core.ts";
+import { ACTORS, Audit, Db, fail, need, OFFICIAL, PY, ROOT, sameActor, STUDIO, VAR, Workspace, type Actor } from "./core.ts";
 import { recordApproval, Sources } from "./sources.ts";
 import { Finder } from "./finder.ts";
 import { forgetDeletion } from "./library-deletions.ts";
@@ -169,7 +169,7 @@ export class Intake {
   async decideHeld(actor: Actor, id: string, decision: "approve" | "reject", body: { note?: string; irccPage?: string }) {
     need(actor, "review");
     const h = await this.heldFile(id, decision === "reject");
-    if (h.createdBy === actor.id) fail("You uploaded this file, so a different person checks its source.", HttpStatus.FORBIDDEN);
+    if (sameActor(h.createdBy, actor.id)) fail("You uploaded this file, so a different person checks its source.", HttpStatus.FORBIDDEN);
     if (decision === "reject") {
       if (!body?.note?.trim()) fail("Say why it is rejected, so the uploader knows.");
       if (body.note!.length > 300) fail("Keep the reason under 300 characters.");

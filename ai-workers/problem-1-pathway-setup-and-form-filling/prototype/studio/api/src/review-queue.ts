@@ -6,7 +6,7 @@ import { Controller, Get, Headers, HttpException, HttpStatus, Inject, Injectable
 import { KIND_WORDS, ReviewQueueQuery, type QueueFilter, type QueueItem, type QueueKind, type ReviewQueue } from "../../contracts/review-queue.ts";
 import { problemFromZod } from "../../contracts/programs.ts";
 import { buildSnapshots, effective, type Snapshot } from "../../engine/snapshot.ts";
-import { ACTORS, actorOf, Db, Workspace, type Actor } from "./core.ts";
+import { ACTORS, actorOf, Db, sameActor, Workspace, type Actor } from "./core.ts";
 import { Studio } from "./studio.ts";
 import { KIND_NOUN, actionWord, unapprovedWhy, acceptsView, roleView, unapprovedOf } from "./library-changes.ts";
 import { fillsView } from "./who-fills.ts";
@@ -189,7 +189,7 @@ export class ReviewQueueService {
       const snaps = await buildSnapshots(this.db, workspaceId, open.map((s) => s.combinationId), "draft");
       const gates = await this.studio.releaseGates(open.map((s) => ({ combinationId: s.combinationId, sha256: snaps.get(s.combinationId)!.sha256 })));
       for (const s of open) {
-        const c = combo.get(s.combinationId), gate = gates.get(s.combinationId)!, mine = s.submittedBy === actor.id;
+        const c = combo.get(s.combinationId), gate = gates.get(s.combinationId)!, mine = sameActor(s.submittedBy, actor.id);
         const changes = (s.changeSummary as unknown[]).length, href = `/c/${s.combinationId}/review`;
         const base = { id: `submission:${s.id}`, kind: "release" as const, title: c?.path ?? "A combination", by: nameOf(s.submittedBy), at: s.submittedAt.toISOString(), cost_usd: null, forms: formsOfCombination(s.combinationId), combination: s.combinationId };
         // Review Must 1: the same new-field check as both release routes, so "Release" is never offered on a refusal.
@@ -205,7 +205,7 @@ export class ReviewQueueService {
     // Shared fields by name (Screen 04 M1): the key stays under Details.
     const names = new Map((merges.length ? await this.db.canonicalField.findMany({ where: { workspaceId, canonicalFieldKey: { in: merges.flatMap((m) => [m.keepKey, m.mergeKey]) } }, orderBy: { version: "desc" }, select: { canonicalFieldKey: true, label: true } }) : []).reverse().map((f) => [f.canonicalFieldKey, f.label ?? f.canonicalFieldKey]));
     for (const m of merges) {
-      const mine = m.proposedBy === actor.id, gone = names.get(m.mergeKey) ?? m.mergeKey, keep = names.get(m.keepKey) ?? m.keepKey;
+      const mine = sameActor(m.proposedBy, actor.id), gone = names.get(m.mergeKey) ?? m.mergeKey, keep = names.get(m.keepKey) ?? m.keepKey;
       out.push({ id: `merge:${m.id}`, kind: "merge", title: `${gone} → ${keep}`, by: nameOf(m.proposedBy), at: m.proposedAt.toISOString(), cost_usd: null, forms: formsOfFields([m.keepKey, m.mergeKey]), combination: null,
         what: `Merge two shared fields: "${gone}" goes away and redirects to "${keep}". Reason: ${m.reason}`,
         ...(holds(actor, "review") && !mine ? { state: "needs" as const, waiting_on: null, next: { label: "Approve or reject the merge", href: `/review/merge/${m.id}`, note: null } } : { state: "waiting" as const, waiting_on: mine ? "You proposed it; a different person approves or rejects it." : "A content publisher approves or rejects it.", next: null }) });
