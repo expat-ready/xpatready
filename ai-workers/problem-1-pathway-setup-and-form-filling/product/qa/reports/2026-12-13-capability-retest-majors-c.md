@@ -50,6 +50,8 @@ so none is closed on this ground.
 
 ## Questions for the Lead
 1. PL-16c-1 now has its QA-1124 fix on main. Should it be re-scored for M3 in the next UI scoring round (P-1012)?
+2. QA-211 was open as the founder's preference (a stricter P-120 reading: the person confirms or rewrites each near-duplicate reason). It is closed as not-a-defect. Should the founder be asked whether to make that stricter reading a backlog row?
+3. QA-497 and QA-314 are closed on two local first tries each, with no CI first-try record since their fixes; the Majors B round held QA-931 until 5 CI first-try records. Is the lower bar acceptable, or should both be held until CI picks their suites?
 
 ## Suggestions
 * *Later · Scaffolding*: QA-525's H4 could also assert `/steps` and `/response-sent` (a test-hardening row, not a bug).

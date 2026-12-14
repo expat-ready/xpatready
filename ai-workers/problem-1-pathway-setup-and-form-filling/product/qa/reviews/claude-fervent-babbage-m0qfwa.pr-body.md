@@ -4,7 +4,7 @@
 
 * **Closed after retest (Majors):** QA-497, QA-314, QA-885, QA-928, QA-929, QA-930, QA-931, QA-1091, QA-1124.
   * Each check ran twice, first try, on its own isolated copy through `run-suites.sh --only`.
-  * Every suite has CI first-try records since its fix, except held (QA-497), qa206 (QA-314) and c212 (QA-931), which no pr-suites run picked after their fixes. Those three rest on the local first tries.
+  * Every suite has CI first-try records since its fix, except held (QA-497) and qa206 (QA-314), which no pr-suites run picked after their fixes (c212, QA-931, has first-try records after #6687: reviewer round 1). Those two rest on the local first tries.
   * No retry-only pass of any of these suites appears in a repo comment after its fix.
   * QA-885 is closed on main's keyed walks-stripe run 49121378790 (j_57 27/0).
 * **QA-808:** its row moved to `BUGS-CLOSED.md`. It was closed 1 Dec, fixed by #4529.
