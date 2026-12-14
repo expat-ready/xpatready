@@ -1,4 +1,8 @@
-Title: runtime: TEST-FLAKES-17 — the retry-only checks in qa/BUGS.md wait on state, not on time (QA-815, QA-752, QA-624, QA-529, QA-503, QA-788, QA-789, QA-787, QA-1079, QA-865)
+Title: qa: TEST-FLAKES-17 records — PR body results and review round 1 after #6886 merged
+
+Records only: this body file and `product/qa/reviews/test-flakes-17-review-r1.md`. The test change itself merged in #6886 (3bc0a01d70); these two commits were held while #6886 sat in the merge queue (B193). No app code, no tests. US$0, live AI off.
+
+## Earlier body (#6886)
 
 Test only: 9 files under `studio/tests/`. No app code, schema, contract or shared file. US$0, live AI off.
 
@@ -34,7 +38,11 @@ That is 16 rows. The 17th the brief counts is not taken here, because another ro
 Each of the 14 suites, and journey j_20, passes 5 runs in a row on its first try (local `run-suites.sh --only`, which does not retry; `walk.mjs j_20`), each on a fresh isolated copy.
 
 ## Checks and results
-RESULTS_HERE
+* **5 runs in a row, first try, no retry, each on a fresh isolated copy, at 211a5620be** (`run-suites.sh --only "<the 14>"` ×5, then `walk.mjs j_20` ×5): every run had **14 PASS, 0 FAIL**, and every j_20 walk had **66 PASS, 0 FAIL**. Per suite, 5 of 5 each time: ag9_reject 17/17 · aud4s 63/63 · bk3_links 56/56 · c613 14/14 · c83_review 25/25 · c92 19/19 · csd6_reads 16/16 · fo7s5 30/30 · fo8_prospect_won 50/50 · pf21rs 67/67 · s5_leadcheck 21/21 · s5_slice3 35/35 · tk7 11/11 · w1_structure 149/149.
+* CS-D6 W3's three quarantined keyboard lines: **15 of 15 PASS** over the 5 runs (evidence for CS-D6-W3K).
+* Mutation: `CSD6_FORCE_W3_FAIL=1` printed the two keyboard-path lines as FAIL with a note, and the walk went on (exit 0, because the lines are quarantined).
+* Try 1 (6e6cb6ae1c): pf21rs failed at once with `ReferenceError: __name is not defined`. My page-side wait used a named function, and tsx wraps that in `__name`. Fixed in 211a5620be. That is 2 tries of the 3 allowed.
+* `run-suites.sh --changed origin/main..HEAD`: **exit 0** at 97d5209d2d (21 chosen: the 9 changed, the suites that name them, the smoke set; 18 PASS, 0 FAIL; check_pf21rs_browser.ts is listed "quarantined" by run-suites' automatic list (P-205), and it passed 5 of 5 above with `--only`)
 * `graph.mjs --check` **exit 0**; `count-any.mjs --against origin/main` **exit 0** (413 = 413).
 
 Mutation: check_csd6_reads_browser.ts with CSD6_FORCE_W3_FAIL=1 (focus moved off the ⋯ before Enter) -> the W3 keyboard line prints FAIL, and the walk goes on
