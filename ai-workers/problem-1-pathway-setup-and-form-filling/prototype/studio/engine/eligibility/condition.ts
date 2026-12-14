@@ -23,7 +23,8 @@ export function evalCondition(s: Snapshot, known: Known, tree: any, about: strin
  *  a window between two samples); facts given are never replaced. */
 export function falseAtAnyAge(s: Snapshot, known: Known, tree: unknown, about: string, from: Date): boolean {
   if (!tree || typeof tree !== "object") return false;
-  const { subjectKind: _k, ...node } = tree as { subjectKind?: string };
+  const node: Record<string, unknown> = { ...(tree as Record<string, unknown>) };
+  delete node.subjectKind;
   const text = JSON.stringify(node);
   const derived = ((s.derived_fields ?? []) as (DerivedField & { executable?: boolean })[]).filter((d) => d.executable && CALCULATIONS[d.calculation] && text.includes(`"${d.id}"`));
   const facts = factsOf(known, about), unset = (v: unknown) => v === undefined || v === null || v === "";
@@ -35,7 +36,7 @@ export function falseAtAnyAge(s: Snapshot, known: Known, tree: unknown, about: s
     for (let k = 0; k <= 130; k++) {
       const on = new Date(start); on.setUTCFullYear(on.getUTCFullYear() + k);
       const at = { ...facts };
-      for (const d of open) at[d.reference] = on.toISOString().slice(0, 10);
+      for (const d of open) at[d.reference] = on.toISOString().slice(0, 10); // utc-day: `on` is a constructed midnight-UTC day from today's UTC date, the same UTC day render's ageGate reads `today` in
       if (evaluate(node as unknown as PredicateNode, at, derived).result !== false) return false;
     }
     return true;
