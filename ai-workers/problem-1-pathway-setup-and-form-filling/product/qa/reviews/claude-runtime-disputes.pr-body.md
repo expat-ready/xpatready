@@ -57,7 +57,7 @@ Each fix has a test that fails on f173fd7 and passes now (run with the fixes put
 
 ## Tech lead's decision after round 2 (Lead 9, 14 Dec)
 * Round 3 is a fresh reviewer's whole-head review ("money paths get a fresh full read"), posted as `Fresh reviewer: <verdict> <full head SHA>`.
-* X-CDR-STEPS and X-CDR-CREDIT: yes, as later rows in the vendor-audit section. That section is only on the records branch (claude/answers-vendor-rows-1214, PR 6995, open), so this PR does not touch BACKLOG.md; the rows, ready to paste there:
+* X-CDR-STEPS and X-CDR-CREDIT: yes, as later rows in the vendor-audit section. The Answers Lead added them word for word on the records branch claude/answers-records-1214-next (5dfb0441); this PR does not touch BACKLOG.md. The rows as added:
 
 | X-CDR-STEPS | runtime (client money: statements; later) | **A statement reprinted for a past period never changes after a later dispute step.** Today the CARD_DISPUTE line is the hold now, dated at the dispute's newest step; a won dispute leaves no line. One statement line per dispute step, carrying the change in the hold (lag over `money_card_dispute` by seq). | A statement for a period printed before and after a later step (won, lost, amount changed) reads the same; the running balance never exceeds the invoice's due; a mutation (the hold now, not the step's change) FAILS. Stop after 3 tries. | From CONNECT-DISPUTES-REFUNDS review R2-I3, breaker R2-m2 · Touch: `reports/statement.ts`, tests · Size S |
 | X-CDR-CREDIT | runtime (client money: credit; later; money path: Lead read + breaker) | **Credit kept from a payment the bank took back is never spent or shown as backed.** Credit kept from a disputed card payment can still be applied elsewhere; applying credit to an invoice with an open dispute has no DISPUTED refusal; nothing in the app reverses kept credit; with kept credit and a partial open dispute the statement owes 300.00 where the invoice, summary and ageing say 0, and the audit line names all kept credit as unbacked. Also: a dispute arriving first still sends "payment succeeded" and the receipt (decide the words). | Tests: credit from a disputed payment refused or held while the dispute is open; credit applied to an invoice with an open dispute → 409 DISPUTED; a reversal of kept credit as a new ledger row; the statement, invoice, summary and ageing agree in the kept-credit case; a mutation FAILS each. Stop after 3 tries. | From CONNECT-DISPUTES-REFUNDS review round 2, breaker M5 residual, R2-m3, R2-n1 · Touch: the credit path, `card/disputes.ts`, `reports/statement.ts`, tests · Size M |
@@ -68,6 +68,10 @@ Each fix has a test that fails on f173fd7 and passes now (run with the fixes put
 * F-N2: the check lines above are re-run on the head.
 * The fresh reviewer's questions for the tech lead (FO-7c part 3: one counted-refund rule as a Done-when line; ageing and summary count a Disputed invoice past due as overdue while the list's Overdue filter does not; the refunds and payments exports have no dispute or failed-refund rows): recorded here for the tech lead, no change in this PR.
 * Checks on the fix: typecheck exit 0; check_connect_disputes_refunds 35/0, pfr2cm_metrics 46/0, fo7b_invoices 108/0, fo7r_statement 46/0, fo7r3_exports 49/0, each exit 0.
+
+## Lead read (money path)
+* Lead read the diff: the Answers Lead, for Lead 9, read the money and migration diff at ffcf3e9cb34a0c0b4e0148cf337fb622d4e14093: fine. Migration 20261214070000 is additive and walled (RLS forced, pf12 policy, firm-first trigger, firm_id in the foreign keys, xr_wall_reader's grant given and taken back in the file); rollback.sql restores `money_invoice_due` word for word; `money_invoice_due` differs from main's only by the failed-refund exclusion and `+ money_invoice_disputed`; `disputes.ts` reads from the rail on the event's own account, every lookup is firm-scoped, and the lock order is the trust lock, then the invoice row.
+* Tail: 4086e1bd375ccf39de857ec4e12d7bfd31ae0a05 and every commit after ffcf3e9 touch only files under `product/qa/reviews/` (records); the Lead ruled that 4086e1bd carries the approval.
 
 ## Deviations and known limits
 * Review R2-I3: the statement's CARD_DISPUTE line is today's hold, dated at the dispute's newest step, so a statement for a past period printed after a later step shows the later hold, and a won dispute leaves no line. Proposed X-row: X-CDR-STEPS.
@@ -92,7 +96,6 @@ On the demo: nothing new to click. The status filter has a "Disputed" choice, an
 
 ## Questions for the tech lead
 * Round 3: the stop rule's 3 tries are used (round 2 was a Block). Question for the tech lead: allow round 3 (a diff-only review of the round-2 fixes) or name a fresh reviewer's whole-head review? Recommendation: a fresh whole-head review, since the money path changed twice.
-* X-CDR-STEPS and X-CDR-CREDIT as above: add them to the vendor-audit section?
 * Money path: please read the diff before the Approve line (Lead read). The breaker report is attached on the PR.
 * A Disputed invoice offers no Record payment or pay link (`OWING` stays Open, Overdue, Part paid). Recommendation: keep it that way until the dispute closes.
 
