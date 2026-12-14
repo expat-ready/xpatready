@@ -5,9 +5,10 @@
 # failure with the reason otherwise, failure "re-run" when GitHub cannot be read. OBSERVE ONLY: no queue and no ruleset
 # requires it yet (step B, after 24 h of agreement with ready-opener, is a separate founder-merged change).
 # No pull_request_target (RG-NO-PRT, 14 Dec): GitHub blocks it on public repositories by default, so every such run
-# ended in startup_failure; turning it on would run with secrets on untrusted heads. ci.yml's reviewer-gate.py is the
-# gate, and the events below judge each PR within minutes: only the instant run on open or push is lost.
-# Why these events: each runs MAIN's copy of this file (the key's
+# ended in startup_failure; turning it on would run with secrets on untrusted heads. The same rule still holds each PR
+# through ready-opener (ready-opener.sh rule 2, judge_pr()) and Claude Approvals holds the merge; ci.yml's
+# reviewer-gate.py call covers only a full run started by workflow_dispatch. The events below judge each PR within
+# minutes: only the instant run on open or push is lost. Why these events: each runs MAIN's copy of this file (the key's
 # environment admits main only), the PR is read only through the API as data, and nothing of the PR is checked out
 # (write-token.py T1-T3). The App token asks for exactly checks: write, pull-requests: read and contents: read
 # (explicit permission-* inputs: write-token.py A1). Founder step first (A607): the App needs Checks: Read and write.

@@ -6,7 +6,7 @@ Title: pipeline: RG-NO-PRT — reviewer-gate drops pull_request_target (GitHub b
 
 **What is lost, and what is not:**
 * **Lost:** only the instant run when a PR opens or gets a push.
-* **Not lost:** the gate itself. `ci.yml` runs `reviewer-gate.py` on every PR (line 157), and that is what holds a merge.
+* **Not lost:** the gate itself. On a PR the same rule (`reviewer-gate.py` `judge_pr()`) runs through ready-opener (`ready-opener.sh` rule 2), which never used `pull_request_target`, and Claude Approvals holds the merge. `ci.yml`'s `reviewer-gate.py` call (line 157) runs only in a full run started by `workflow_dispatch`. (Review round 1 corrected an earlier wording that said ci.yml ran it on every PR.)
 * **Still judged within minutes:** `reviewer-gate.yml` still runs on a "Reviewer:" or "Lead read" comment (`issue_comment`), when `ci` completes (`workflow_run`), when Claude Approvals completes (`check_run`), and every 20 minutes (`schedule`). Nothing requires its check run yet: it is observe-only, LAB-AUT-1 step A.
 
 **Change:**
