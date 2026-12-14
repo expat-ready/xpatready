@@ -12,7 +12,12 @@
 //   * the Customer Portal's one configuration (PORTAL_FEATURES: card, invoices, cancel at period end, plan switching off)
 //     through ensurePortalConfiguration, the same function the portal hand-off uses, read back and compared: a
 //     configuration that differs is a conflict;
-//   * Smart Retries "within 14 days" and the account's tax registrations have no API here (dashboard): checklist lines.
+//   * Stripe's dashboard-only Billing settings (Smart Retries, the five customer emails, the upcoming-renewal event,
+//     disputed payments, the tax registrations) have no API here: checklist lines, each with the state read, the mode
+//     and the date (STRIPE-EMAILS-RETRIES: the desk's read of the sandbox, 14 Dec 2026), plus the LAUNCH steps for the
+//     live account. Stripe sends those emails to the Stripe customer's address (the firm's billing email), not to
+//     SA-4-53's Owner and Admin set; our own billing emails (emails/billing-emails.ts) send none of the five, so none is
+//     sent twice.
 // Test keys only, everywhere: a live key is refused before any call (sk_live_/rk_live_), and PLATFORM_ENVIRONMENT=production
 // is refused. STRIPE_TEST_SECRET_KEY wins over PLATFORM_STRIPE_SECRET_KEY; the run prints which it used (never the key).
 //   DATABASE_URL=… STRIPE_TEST_SECRET_KEY=sk_test_… tsx api/src/platform/billing/stripe-setup.ts [--dry-run]
@@ -28,8 +33,24 @@ export type PriceLine = { code: string; interval: Interval; priceId: string | nu
 export type Conflict = { code: string; interval: Interval; lookupKey: string; priceId: string; reasons: string[] };
 export type SetUpResult = { prices: PriceLine[]; conflicts: Conflict[]; portal: { id: string | null; created: boolean; problems: string[] }; checklist: string[] };
 
-export const SMART_RETRIES_LINE = "Dashboard › Billing › Revenue recovery › Retries: Smart Retries on, retry for up to 2 weeks, then pause or mark unpaid (PF-16; no API for this setting)";
-export const TAX_LINE = "Dashboard › Tax: the account's Canadian registrations (GST/HST, and QST where registered) and a default product tax code; Stripe Tax adds tax only where the account is registered (A46 row 21)";
+/** When and where the settings below were read: the desk, signed in as the founder, in the account "Expat Ready", a
+ *  Stripe sandbox (test mode; banner "Verify your business": no live account is activated yet). */
+export const SETTINGS_READ = "read 14 Dec 2026 (IST) in the sandbox (test mode) by the desk";
+/** The customer emails Stripe sends from Billing settings; the dashboard shows them greyed out in the sandbox: "Settings
+ *  that affect live integration are disabled, but can be edited in live mode." */
+export const CUSTOMER_EMAILS = ["trial ending reminder (7 days before)", "upcoming renewals", "expiring cards", "failed card payments", "failed bank debits"] as const;
+export const SMART_RETRIES_LINE = `Dashboard › Billing › Revenue recovery › Retries: Smart Retries ON for cards, "Retry up to 8 times within 2 weeks"; ${SETTINGS_READ}; live: not set yet (PF-16; no API for this setting)`;
+export const CUSTOMER_EMAILS_LINE = `Dashboard › Billing › Customer emails: ${CUSTOMER_EMAILS.join(", ")}: all OFF, greyed out in the sandbox (editable only in live mode); ${SETTINGS_READ}; Stripe sends them to the Stripe customer's address (the firm's billing email), not SA-4-53's Owner and Admin set; our emails send none of them`;
+export const RENEWAL_EVENT_LINE = `Dashboard › Billing › Upcoming renewal events: 7 days before; ${SETTINGS_READ}`;
+export const DISPUTES_LINE = `Dashboard › Billing › Manage disputed payments: leave the subscription past-due; ${SETTINGS_READ}`;
+export const TAX_LINE = "Dashboard › Tax: the account's Canadian registrations (GST/HST, and QST where registered) and a default product tax code; Stripe Tax adds tax only where the account is registered (A46 row 21); registrations as they stand: not read (no Stripe test key in the lane, 14 Dec 2026)";
+/** Steps for the live account, added 14 Dec 2026: none can be done before Stripe activates it. */
+export const LAUNCH_LINES = [
+  `LAUNCH (added 14 Dec 2026; at live activation, before the first live charge): switch ON all five customer emails in live mode (${CUSTOMER_EMAILS.join(", ")}) and record each state and date here`,
+  "LAUNCH (added 14 Dec 2026; at live activation): confirm Smart Retries ON in live mode (cards, up to 8 times within 2 weeks) and record the state and date here",
+  "LAUNCH (added 14 Dec 2026; at live activation): confirm the live account's tax registrations (GST/HST, and QST where registered) and record them and the date here",
+] as const;
+export const CHECKLIST = [SMART_RETRIES_LINE, CUSTOMER_EMAILS_LINE, RENEWAL_EVENT_LINE, DISPUTES_LINE, TAX_LINE, ...LAUNCH_LINES] as const;
 export const lookupKey = (code: string, interval: Interval) => `xr-plan-${code}-${interval}-v1`;
 
 /** A test key, or the reason it is refused. Checked before the library is even made. */
@@ -106,7 +127,7 @@ export async function setUpStripe(stripe: Stripe, plans: PlanRow[], opts: { dryR
     const p = found.get(w.lookupKey), reasons = p ? priceProblems(p, w) : [];
     if (p && reasons.length) conflicts.push({ code: w.plan.code, interval: w.interval, lookupKey: w.lookupKey, priceId: p.id, reasons });
   }
-  const checklist = [SMART_RETRIES_LINE, TAX_LINE];
+  const checklist: string[] = [...CHECKLIST];
   if (conflicts.length || opts.dryRun) {
     for (const w of want) prices.push({ code: w.plan.code, interval: w.interval, priceId: found.get(w.lookupKey)?.id ?? null, created: false, amountCents: w.amountCents });
     return { prices, conflicts, portal: { id: null, created: false, problems: [] }, checklist };
