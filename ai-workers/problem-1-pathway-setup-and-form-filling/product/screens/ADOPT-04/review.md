@@ -224,3 +224,27 @@ Journey score: no screen change in this push; round 3's 9.5/10 stands.
 **Verdict: Approve** (no open Important).
 
 Reviewer: Approve 2426eba19600c8f11287d9e42222858e137de76f
+
+## Round 9 (delta 50b5285f: a push after Approve, diff only: `git diff 2426eba1..50b5285f -- prototype`)
+
+**0 Important, 0 Nit, 0 Pre-existing**
+
+Scope: one test file, `tests/check_w1_structure_browser.cjs:474-476`. Records-only changes were not reviewed.
+
+1. **The new wait fixes the cause, not just the symptom (fix PR: root cause).** Before, the test waited for any `[aria-busy="true"]`. ADOPT-04's `PageLoading` (`web/src/modules.tsx:113-121`) is `aria-busy="true"` too. So while the structure chunk was still loading, the wait ended on the page skeleton, and the count ran before `structure.tsx:296` showed its status. Now the test waits for the structure page's own `role=status` "Loading the program structure" (15 s, `.catch`). The `.catch` hides nothing: the step that comes next still asserts `count() === 1`. The filter is by text, so the page skeleton's own status ("Loading the page") cannot match.
+2. **The mutation is caught.** In `web/src/pages/structure.tsx:296`, I removed `role="status"` from the "Loading the program structure" span and restarted the copy. Result: **148/149, `FAIL loading: skeleton lines with a status for screen readers`**, and only that step failed. Changing the text would fail the same way, because the same filter is used for the wait and the count.
+3. **No other check is misled in the same way.** I searched `tests/` for waits on `aria-busy`. Nearly all of them are "settle" waits for `aria-busy` to *go away* (for example `check_c75_*`, `check_w1_programs_s2.cjs:39`, `j_70.ts:137`). The skeleton's `aria-busy` only makes those stricter: they wait until the page's code has loaded. Only three tests wait for `aria-busy` to *appear*: `check_pf13_branding_browser.ts:264` (`[data-branding-save]`), `check_pf18ns_bell_browser.ts:311` (the notifications `ul`) and `check_pf21s_complaints_browser.ts:217` (the record drawer's button; it waits for it to be removed). Each is scoped to its own element, so `PageLoading` cannot match them. The changed line was the only unscoped wait for `[aria-busy="true"]` to appear.
+
+| Check | Result |
+|---|---|
+| `isolated.sh r9 4484 start --ttl 60 AI_LIVE=off PLATFORM_IDENTITY=local` | started on :4484; stopped and removed afterwards |
+| `check_w1_structure_browser.cjs 4484 xr_studio_r9` at 50b5285f, fresh copy | 149/149 PASS, exit 0 |
+| mutation: `role="status"` removed at `structure.tsx:296`, copy restarted | 148/149, exit 1, only the loading step failed (finding 2) |
+| restore | `git checkout HEAD -- web/src/pages/structure.tsx`; `git status` shows no changes under `prototype/` |
+| `bash product/tools/flaky-guard.sh origin/main...HEAD` | exit 0, "no wait, retry or skip added to a test" |
+
+Journey score: this push changes no screen; round 3's 9.5/10 stands.
+
+**Verdict: Approve** (no open Important).
+
+Reviewer: Approve 50b5285f12229fe2929d19ffadcba896d72319c8
