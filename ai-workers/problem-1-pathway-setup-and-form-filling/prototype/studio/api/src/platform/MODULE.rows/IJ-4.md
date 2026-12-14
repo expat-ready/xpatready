@@ -1,0 +1,3 @@
+Tables: IJ-4 (migration 20261214130000_platform-system__ij4_content_roles): `plat_system_role` gains the three content roles (Content author, Content reviewer, Content approver; check `plat_system_role_code_set` replaces `_six`); `plat_system_role_permission` gains `system/content:author|review|sme|approve` on them (Sample, no Appendix A row).
+Entry points: IJ-4: `CONTENT_DUTY_KEYS`, `contentDutiesOf` (`system-identity/keys.ts`); `SAMPLE_SYSTEM_STAFF` adds three Sample content staff (Local only); AuditPort's `CaseActor` takes `ourstaff:<id>` on a configuration line only, in that staff member's own request (`audit/audit-event.ts` recordCase).
+Tests: `tests/check_ij4_studio_session.ts`, `tests/check_pf4s_system_signin.ts`, `tests/check_pf17_demo_signin.ts`

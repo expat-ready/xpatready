@@ -317,8 +317,14 @@ try {
   ok("CS-K1 DW2 fail: no two clients of the firm share a number, and no case of the copy is without a client",
     copySql(`select count(*) from (select client_number from case_client where firm_key = 'sample-firm' group by workspace_id, client_number having count(*) > 1) x`) === "0" && copySql(`select count(*) from runtime_case where client_id is null`) === "0");
   const audit = copySql(`select summary from audit_event where entity = 'case client' and entity_key = '${first.body?.client_record?.id}'`);
-  ok("CS-K1 DW2 pass: the new client writes an audit line (its code, never the name), and no client.created event (Lead 61)",
-    !!audit && audit.includes(first.body?.client_record?.number) && !audit.includes("Sample Client K") && copySql(`select count(*) from module_event where type = 'client.created'`) === "0", audit);
+  // Lead 61: a directly opened case's client sends no client.created. The demo seed's won prospect (QA1082-WON-PROSPECT)
+  // legitimately sends one through FO-8 (prospect-won.ts), so the count is scoped: none names a client opened here, and
+  // every client.created in the copy names a client made from that same won prospect (never a directly opened one).
+  const direct = [viaCopy, first, ...two].map((r) => `'${r.body?.client_record?.id}'`).join(",");
+  const createdEvents = { direct: copySql(`select count(*) from module_event where type = 'client.created' and (payload->>'client_id' in (${direct}) or subject_id in (${direct}))`),
+    notFromProspect: copySql(`select count(*) from module_event e left join case_client c on c.id::text = e.payload->>'client_id' where e.type = 'client.created' and (c.prospect_id is null or c.prospect_id::text is distinct from e.payload->>'prospect_id')`) };
+  ok("CS-K1 DW2 pass: the new client writes an audit line (its code, never the name), and no client.created event (Lead 61): none for a directly opened client, every one in the copy from a won prospect",
+    !!audit && audit.includes(first.body?.client_record?.number) && !audit.includes("Sample Client K") && createdEvents.direct === "0" && createdEvents.notFromProspect === "0", { audit, createdEvents });
 
   // DW3: reuse; an unknown id is 404
   const counts = () => copySql(`select (select count(*) from runtime_case) || ':' || (select count(*) from case_client) || ':' || (select string_agg(next_value::text, ',' order by firm_key) from case_client_counter)`);
