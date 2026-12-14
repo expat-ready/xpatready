@@ -144,12 +144,26 @@ try {
   await owner.unroute(`**/api/platform/cases/${caseId}/portal-switch`);
   await owner.route(`**/api/platform/cases/${caseId}/portal-switch`, (r) => r.request().method() === "PUT" ? r.fulfill(fake(403, refused.text)) : r.continue());
   await owner.reload(); await settled(owner);
+  // Meanwhile someone else turns it off (the page still shows on): after the refusal the switch must show the stored value.
+  await swApi(TR, caseId, false);
   await owner.locator("[data-portal-switch-control]").click();
   await owner.locator("[data-portal-switch-problem]").waitFor({ timeout: 15_000 }).catch(() => undefined);
   const shown403 = (await owner.locator("[data-portal-switch-problem]").innerText().catch(() => "")).trim();
-  ok("U3 pass: a 403 on the switch's change shows the server's words where the person acted, and the switch shows the stored value (still on)",
-    !!w403 && shown403 === w403 && (await owner.locator("[data-case-portal-switch]").getAttribute("data-case-portal-switch")) === "on", { shown403, w403 });
+  ok("U3 pass: a 403 on the switch's change shows the server's words where the person acted",
+    !!w403 && shown403 === w403 && (await owner.locator("[data-portal-switch-problem]").getAttribute("role")) === "alert", { shown403, w403 });
+  const reread = await owner.waitForFunction(() => document.querySelector("[data-case-portal-switch]")?.getAttribute("data-case-portal-switch") === "off", undefined, { timeout: 10_000 }).then(() => true, () => false);
+  ok("U3 fail: after the refusal the switch does not keep the value the page had (on): it re-reads and shows the stored value (off)", reread);
   await owner.unroute(`**/api/platform/cases/${caseId}/portal-switch`);
+  // A double click sends one change, not two (which would end where it started).
+  await swApi(TR, caseId, true); await owner.reload(); await settled(owner);
+  let puts = 0; const count = (q: import("playwright").Request) => { if (q.method() === "PUT" && q.url().includes("/portal-switch")) puts++; };
+  owner.on("request", count);
+  await owner.locator("[data-portal-switch-control]").dblclick();
+  await owner.waitForFunction(() => document.querySelector("[data-case-portal-switch]")?.getAttribute("data-case-portal-switch") === "off", undefined, { timeout: 10_000 }).catch(() => undefined);
+  await owner.waitForTimeout(1_500); owner.off("request", count);
+  const dbl = await swApi(TR, caseId);
+  ok("U3 fail (double click): a double click on the switch sends one PUT and the case ends off, not back on", puts === 1 && dbl.body?.portalOn === false, { puts, stored: dbl.body?.portalOn });
+  await swApi(TR, caseId, true); await owner.reload(); await settled(owner);
 
   // ------------------------------------------------------------------------------------------------ U4 the firm default
   const VV = sql(`select id from combination where combination_key = 'vv.single'`);
