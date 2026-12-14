@@ -73,12 +73,14 @@ try {
     staffLines.length > 0 && said.every((l) => !/[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/.test(l)) && staffLines.some((l) => /added: [0-9]+/.test(l)), said.map((l) => l.replace(/[^\s"]+@[^\s"]+/g, "<email>")));
   ok("DS1 fail (break m1): two start-ups at once on one database both carry on (neither stops on the other's insert)", twice.every((t) => t.status === "fulfilled"), twice.map((t) => t.status === "rejected" ? String(t.reason).slice(0, 200) : "ok"));
   const rows = sql(`select s.email || '|' || s.display_name || '|' || s.status || '|' || string_agg(g.role_code, ',') from plat_system_staff s join plat_system_role_grant g on g.staff_id = s.id group by s.id order by s.email`).split("\n");
-  ok("DS1 pass: local with the stand-in, the start-up seed adds the Sample Platform Owner and the Sample Support member, active, one role each",
-    rows.length === 2 && rows.some((r) => r === "ops.sample@expatready.example.com|Platform Owner (Sample)|ACTIVE|platform-owner") && rows.some((r) => r === "support.sample@expatready.example.com|Support (Sample)|ACTIVE|platform-support"), rows);
+  // IJ-4 (P-841): and the Studio's three Sample content staff, one content role each.
+  ok("DS1 pass: local with the stand-in, the start-up seed adds the Sample Platform Owner, the Sample Support member and IJ-4's three Sample content staff, active, one role each",
+    rows.length === 5 && ["content.author.sample@expatready.example.com|Content author (Sample)|ACTIVE|platform-content-author", "content.reviewer.sample@expatready.example.com|Content reviewer (Sample)|ACTIVE|platform-content-reviewer", "content.approver.sample@expatready.example.com|Content approver (Sample)|ACTIVE|platform-content-approver"].every((r) => rows.includes(r))
+    && rows.some((r) => r === "ops.sample@expatready.example.com|Platform Owner (Sample)|ACTIVE|platform-owner") && rows.some((r) => r === "support.sample@expatready.example.com|Support (Sample)|ACTIVE|platform-support"), rows);
   sql(`update plat_system_role_grant set role_code = 'platform-auditor' where staff_id = (select id from plat_system_staff where email = 'support.sample@expatready.example.com')`);
   await seedSampleOnStart(env({ PLATFORM_ENVIRONMENT: "local", PLATFORM_SYSTEM_IDENTITY: "local" }));
   ok("DS1 fail: a second start adds nobody and leaves a changed person's roles as they are (adds only who is missing)",
-    ours() === 2 && sql(`select g.role_code from plat_system_role_grant g join plat_system_staff s on s.id = g.staff_id where s.email = 'support.sample@expatready.example.com'`) === "platform-auditor", ours());
+    ours() === SAMPLE_SYSTEM_STAFF.length && sql(`select g.role_code from plat_system_role_grant g join plat_system_staff s on s.id = g.staff_id where s.email = 'support.sample@expatready.example.com'`) === "platform-auditor", ours());
   sql(`update plat_system_role_grant set role_code = 'platform-support' where staff_id = (select id from plat_system_staff where email = 'support.sample@expatready.example.com')`);
   const clock = new (class extends PlatformClock { override now() { return Date.now(); } })();
   const identity = new SystemIdentity(owner as never, new SystemLocalIdentity(null, () => clock.now()), clock);
