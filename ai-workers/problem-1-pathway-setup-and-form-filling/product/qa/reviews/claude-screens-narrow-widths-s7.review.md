@@ -127,3 +127,14 @@ Task completed 1 · next step obvious 1 · plain words 1 · feedback and state 1
 Not tested: a real screen reader, real device rotation (viewport resize only), an intended user's unaided walk (D17/D20 with the founder).
 
 Fresh reviewer: Changes d2cc5be550081d32f1b8d8beff98505c4f1b09ce
+
+# Fresh reviewer, round 2 (diff only, `git diff d2cc5be550..804298ebab`)
+
+Head 804298ebab7adc88137374d11ae303a68113aa25. **0 Important, 0 Nit, 0 Pre-existing (new)**.
+* **F1: fixed at the root.** `monthly-check/page.tsx:145` now formats with the page's own `day()` on the browser's local calendar day (`toLocaleDateString("en-CA")` gives YYYY-MM-DD), so the row's date and the saved-by date come from one formatter.
+* New line "FO-7m QA-872 fresh review F1" routes the history answer to a 30 Sep 12:00Z saved-at and expects ", 30 Sep 2026". The builder's mutation run (21/22 on d2cc5be550's `page.tsx`, only this line failing with "Sept") matches what I saw in round 1.
+* `check_fo7m_monthly_check_browser.ts` on fresh copy `rv8e` :4499 (stopped after): 22/22, exit 0. F1 line: "Saved by Elena Marchetti, 30 Sep 2026".
+* The rest of the diff is the PR body's answer and my round-1 section, committed unchanged.
+Journey score: visual quality goes from ½ to 1 (one month spelling). **9.5/10.**
+
+Fresh reviewer: Approve 804298ebab7adc88137374d11ae303a68113aa25
