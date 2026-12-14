@@ -105,6 +105,17 @@ try {
   const lone = await add(R, { givenNames: "Noor", familyName: "Alone", phone: "13" });
   await people.editPhone(R, lone.person.id, { phone: "+1 416 555 0178" });
   ok("QA-540 fail side: a fixed number no one else has flags nothing", flagOf(lone.person.id) === "-", flagOf(lone.person.id));
+  // Review r1 I3: a pair staff already decided to keep apart (Kept separate) is not flagged again by a later Fix number.
+  const kept = await add(R, { givenNames: "Ines", familyName: "Onfile", phone: "416.555.0179" });
+  const apart = await add(R, { givenNames: "Ines", familyName: "Apart", phone: "14" });
+  const [lo, hi] = [kept.person.id, apart.person.id].sort();
+  sql(`insert into fo_dup_review (firm_id, low_id, high_id, score, reasons, status, decided_by, decided_at) values ('${A}', '${lo}', '${hi}', 60, '[]'::jsonb, 'KEPT_SEPARATE', 'staff:test', now())`);
+  await people.editPhone(R, apart.person.id, { phone: "+1 416 555 0179" });
+  ok("QA-540 fail side (review r1 I3): a pair staff marked Kept separate is not flagged again when Fix number gives them the same number", flagOf(apart.person.id) === "-" && person(apart.person.id) === "+14165550179|true|+14165550179", { flag: flagOf(apart.person.id), db: person(apart.person.id) });
+  // Review r1 question: the email-and-phone body (`{ email, phone }`, QA-779's one change) runs the same check.
+  const both = await add(R, { givenNames: "Mia", familyName: "Twice", phone: "15" });
+  await people.editEmail(R, both.person.id, { email: "mia.twice@example.org", phone: "+1 416 555 0177" });
+  ok("QA-540 FIX (review r1 question): the email-and-phone body that fixes the number flags the open lead too (with either live person who has that number)", [first.person.id, twin.person.id].includes(flagOf(both.person.id)), flagOf(both.person.id));
 
   // ------------------------------------------------------------------------------------- E2: own or all; another firm is 404
   const bea = await add(SOLO, { givenNames: "Bea", familyName: "Otherfirm", phone: "12" });

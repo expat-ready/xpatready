@@ -65,7 +65,7 @@ async function rootsOf(tx: Tx | PrismaClient, firmId: string, ids: string[]): Pr
 /** The Kept separate decision that keeps the two people's records apart: a KEPT_SEPARATE pair with one side in each
  *  person's live record (the root and every record merged into it, through any number of merges), or null. A merge
  *  never joins two records a person decided to keep apart (pair-model.md §1). */
-async function keptBetween(tx: Tx | PrismaClient, firmId: string, x: string, y: string): Promise<{ id: string } | null> {
+export async function keptBetween(tx: Tx | PrismaClient, firmId: string, x: string, y: string): Promise<{ id: string } | null> {
   const r = await rootsOf(tx, firmId, [x, y]), rx = r.get(x)!, ry = r.get(y)!;
   if (rx === ry) return null;
   const [kept] = await tx.$queryRaw<{ id: string }[]>`

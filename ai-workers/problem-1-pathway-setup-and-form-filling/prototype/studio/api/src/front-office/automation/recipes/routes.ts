@@ -3,7 +3,7 @@
 //   GET    /api/front-office/automation/recipes                         agent/template:configure   the firm's four recipes, steps, people in each
 //   POST   /api/front-office/automation/recipes/:key/on | /off          agent/template:configure   on: { key, on }; off also ends runs and cancels queued steps
 //   PATCH  /api/front-office/automation/recipes/:key/steps/:position    agent/template:configure   { subject?, body?, delayMinutes?, mode? } (AUTO | ASK | OFF)
-//   GET    /api/front-office/automation/leads/:id | prospects/:id        agent/prospect:show        { goingCold: { cold, since, lastActivityAt, openDays } | null, enrolledIn: [...] }
+//   GET    /api/front-office/automation/leads/:id | prospects/:id        agent/prospect:show        { goingCold: { cold, since, lastActivityAt, openDays, openDaysMore? } | null, enrolledIn: [...] }
 //   POST   /api/front-office/automation/leads/:id/follow-up | prospects/:id/follow-up   agent/prospect:sequence   { recipeKey }
 // Every body reaches a strict zod schema (unknown field 422) and a path id that is not a uuid is the one not-found (PF-28).
 // The going-cold number and Message many's frequency limit are firm settings (library.ts), changed through the platform's

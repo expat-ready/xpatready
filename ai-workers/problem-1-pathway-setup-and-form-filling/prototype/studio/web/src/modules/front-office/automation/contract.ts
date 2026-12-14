@@ -35,7 +35,7 @@ export const Step = z.object({ position: z.number(), dueAt: iso, state: z.string
 export const Run = z.object({ id: z.string(), recipeKey: z.string(), label: z.string(), state: z.string(), exitReason: z.string().nullable(), startedAt: iso, endedAt: iso.nullable(), steps: z.array(Step) });
 export type Run = z.infer<typeof Run>;
 export const RecordAutomation = z.object({
-  goingCold: z.object({ cold: z.boolean(), openDays: z.number(), since: iso, lastActivityAt: iso }).nullable(),
+  goingCold: z.object({ cold: z.boolean(), openDays: z.number(), openDaysMore: z.boolean().optional(), since: iso, lastActivityAt: iso }).nullable(),
   enrolledIn: z.array(Run),
 });
 export type RecordAutomation = z.infer<typeof RecordAutomation>;
