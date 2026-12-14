@@ -12,7 +12,7 @@ What changed:
 
 Why: the founder answered QA-371 and QA-438.
 
-What could break: nothing. This is the records text only. RULES.md is folded to P-1021 (IDX-66), and the old page is kept in `history/RULES-2026-12-14-0620-answers-lead.md` (the docs check allows at most 3 rows of lag).
+What could break: nothing. This is the records text only. RULES.md is folded to P-1021 (IDX-66), and the old page is kept in `history/RULES-2026-12-14-0550-answers-lead.md` (the docs check allows at most 3 rows of lag).
 
 Note: the founder cited "C6.17 BR-6". In B139's concept the key-detail rule is BR-3 (BR-6 is documents). P-1019 records both, and the cite isn't changed silently.
 

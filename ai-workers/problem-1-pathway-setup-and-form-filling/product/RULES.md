@@ -1,4 +1,4 @@
-# Rule register (as of **P-1021**, 14 Dec 06:20 IST, Answers Lead for Lead 7; earlier: `history/RULES-2026-12-14-0620-answers-lead.md`)
+# Rule register (as of **P-1021**, 14 Dec 05:50 IST, Answers Lead for Lead 7; earlier: `history/RULES-2026-12-14-0550-answers-lead.md`)
 
 One line per rule: `ID | rule | enforced by | as of` (P-611, P-615); what each field and ID form means, word for word: `rules/register-legend.md`.
 
