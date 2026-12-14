@@ -97,3 +97,22 @@ Checks, copy `rv2_gj14` :4480 (local sign-in, AI off, fresh start each; stopped 
 Journey score (reviewer role): **9.5/10, pass**, unchanged (Speed ½: LCP/CLS not measured). BIC-18 Met after a refusal too. Could not check: as round 1.
 
 Verdict: Approve 833fdcb6d7c3560929b94ae5a45a77388667c553
+
+## Round 2, on head ff00f14cdd (reviewer, 14 Dec 2026; diff only `502acdd..ff00f14cddcbbfcd6275fb1424ff37206d408a28`)
+A separate pass on the head named in the request. The round-2 section above (on 833fdcb6d7, committed in 16ea5cde2e while this pass ran)
+covers the same code: `833fdcb6d7..ff00f14cdd` changes only the PR body (records), so its findings stand and are not repeated (REVIEW.md §4).
+**Summary: 0 Important, 0 Nit, 0 Pre-existing** (new in this pass). Round 2 Nit 1 (29 February `max`) stays open, safe to leave. Not risky (§5).
+* Round 1 Nit 1 / breaker M1: fixed at the root cause, as round 2 above says. Also checked: the open dialog is mounted from `act`
+  (`milestones.tsx:158`), not from the offers list, so after the refresh drops the offer the dialog stays with its refusal words.
+* Breaker m2: fixed, as above; `min` also covers BEFORE_DECISION (`case-status-expiry.ts:70`).
+* PR body (`product/qa/reviews/claude-runtime-gj14-fix.pr-body.md`): Done-when counts (23/23, 26/26, 30/30), the second mutation and the
+  review lines match the runs below; "Reviewer round 2: (pending)" is for the builder to fill.
+
+Checks, copy `rv3_gj14` :4481 (PLATFORM_IDENTITY=local, AI_LIVE=off, fresh start before each, stopped after): browser check
+23/23 exit 0, twice (e4 min/max `["2026-12-14","2036-12-14"]`) · qa check 26/26 exit 0 · `check_csdl3_milestones_browser.ts`
+(Record and Cancel share the changed `useSend`) 22/22 · eslint on the two changed source files clean.
+
+Journey score (reviewer role): **9.5/10, pass**, unchanged (Error recovery 1 now proved by e4; Speed ½: LCP/CLS not measured under
+JOURNEY_STRICT=1). Could not check: a real screen reader; an intended user's walk (D17/D20, founder's).
+
+Verdict: Approve ff00f14cddcbbfcd6275fb1424ff37206d408a28
