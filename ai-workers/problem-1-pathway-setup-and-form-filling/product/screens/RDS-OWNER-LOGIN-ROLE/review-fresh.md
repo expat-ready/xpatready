@@ -62,3 +62,10 @@ Not applicable: there is no screen and no app code, and :4400 is unchanged. No j
 **Verdict: Approve.** No Important is open. The two Nits do not block.
 
 Fresh reviewer: Approve ba4e5878bd0ce6f943245a42e093580b63da0146
+
+## Head 7bdcd27 (diff only: `git diff ba4e5878bd..7bdcd27686`)
+**0 Important, 0 Nit, 0 Pre-existing.** The diff changes only the RUNBOOK-secrets.md §3a wording and the records (this file, the PR body). There is no SQL, check-script or app change.
+* **Nit 1: fixed.** A new §3a bullet (RUNBOOK-secrets.md:62) says the owner's address can `SET ROLE xr_wall_reader`, a BYPASSRLS role, as the admin's could. It says the row narrows role-making and the admin password, not data access, and that the owner's address stays as secret as the admin's. This matches what I checked on 15455.
+* **Nit 2: fixed.** Step 3 now opens "A new `psql` session as the admin". The new step 0 takes the file from a sparse checkout and runs from `…/prototype/studio`, so `deploy/owner-role.sql` is found. In step 0, `sparse-checkout set` replaces §7's path list rather than adding to it ("the same … as §7"). That does no harm, so it is not a finding.
+
+Fresh reviewer: Approve 7bdcd2768638ea50e0b3d57922fdfc8ba91d3d41
