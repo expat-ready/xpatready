@@ -12,4 +12,6 @@ Comment 2 (review line, round 2):
 
 Reviewer: Block c30fc2a92b5f6fc09a6b9c253b66825a5f6baa6b
 
-Round 3 needs the Lead's `Lead allows round 3:` line on #6896 before it runs.
+Comment 3 (review line, round 3, diff-only on the merge-main head; review Changes, breaker Changes):
+
+Reviewer: Changes d48d729d95d419e6111bdc6c65d6f1a7f4b672f4
