@@ -10,10 +10,12 @@ import { useInfiniteQuery } from "@tanstack/react-query";
 import { Button, Field, Input, Notice, Panel, Table } from "@/components/ui/controls";
 import { problemOf } from "@/modules/front-office/sales/contract";
 import { endSession, setStaffToken, staffApi, StaffApiError, staffToken, useStaffToken } from "@/modules/platform/session";
-import { day, money } from "../invoices/contract";
+import { money } from "../invoices/contract";
+import { dateWords } from "@/lib/format";
 import { accountTitle, lineWords, linesOf, PAGE, periodProblem, periodQuery, SEND_KEY, Sent, sendBody, sentWords, StatementPage, WORDING, type Period } from "./contract";
 
-const at = (iso: string) => day(iso.slice(0, 10));
+/** QA-813: the one formatter (lib/format.ts), the UTC day as before (QA-881 decides the money day). */
+const at = (iso: string) => dateWords(iso, "UTC");
 
 /** The PDF needs the bearer token, so it is fetched and saved, not linked (as the invoice PDF). */
 async function downloadPdf(base: string, q: Record<string, string>) {

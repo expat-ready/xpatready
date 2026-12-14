@@ -19,6 +19,7 @@ import { PersonEmail } from "./person-email";
 import { SalesFrame, useStaff } from "./sales-frame";
 import { staffApi, StaffApiError } from "./session";
 import { arrivedLabel } from "./time";
+import { useFirmZone } from "@/lib/firm-zone";
 import { ExportLine, ExportMoreMenu, PersonExportScope } from "../person-export/export-menu";
 import { IdentityCheckPanel } from "../compliance/identity/identity-panel";
 import { AssessmentPanel } from "../assessment/assessment-panel";
@@ -42,6 +43,7 @@ const NAMES = typeof Intl.DisplayNames === "function" ? new Intl.DisplayNames(["
 const currencyLabel = (c: string) => { const n = NAMES?.of(c); return n && n !== c ? `${c}, ${n}` : c; };
 const DONE: Record<Act, (p: Prospect) => string> = { value: (p) => (p.valueCents === null ? `The value of ${p.number} is cleared.` : `The value of ${p.number} is ${money(p.valueCents, p.currency)}.`), lost: (p) => `${p.number} is marked lost.`, convert: (p) => `${p.number} is now a client.`, undo: (p) => `Convert undone. ${p.number} is back in ${p.stage.label}.` };
 function ProspectBody({ id }: { id: string }) {
+  const zone = useFirmZone();   // QA-613: times in the firm's zone, never the browser's
   const me = useStaff(), owners = useOwners(), move = useMove(), toast = useToast(), qc = useQueryClient();
   const key = ["fo", "prospects", "one", id];
   const one = useQuery({ queryKey: key, retry: false, queryFn: async () => Prospect.parse(await staffApi(`/front-office/prospects/${encodeURIComponent(id)}`)) });
@@ -143,7 +145,7 @@ function ProspectBody({ id }: { id: string }) {
             {row("From lead", <Link to={`/front-office/leads/${p.leadId}`} className="text-text-link hover:underline">{p.leadNumber}</Link>)}
             {row("Value", <span className="flex flex-wrap items-center gap-x-3 gap-y-1"><span data-value>{p.valueCents === null ? <span className="text-text-muted">Not set</span> : money(p.valueCents, p.currency)}</span>
               {can(me, KEY.edit) ? <Button variant="link" size="sm" aria-label={`${p.valueCents === null ? "Set value" : "Change value"}: ${name}, ${p.number}`} onClick={() => start("value")}>{p.valueCents === null ? "Set value" : "Change value"}</Button> : null}</span>)}
-            {row("Engaged", arrivedLabel(p.engagedAt))}
+            {row("Engaged", arrivedLabel(p.engagedAt, zone))}
             {owners.oneUser ? null : row("Owner", <span data-owner>{owners.name(p.ownerStaffId)}</span>)}
             {p.stage.kind === "WON" ? row("Won by", p.wonVia === "CONVERTED" ? "Convert to client" : "A signed retainer") : null}
             {p.lostReason ? row("Why lost", <span data-lost-reason>{p.lostReason.label}{p.lostNote ? ` · ${p.lostNote}` : ""}</span>) : null}

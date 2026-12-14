@@ -28,6 +28,7 @@ import { SalesFrame, useStaff } from "./sales-frame";
 import { DayInput, dayParam, rangeError, SourceFilter, useAddressSources } from "./source-filter";
 import { staffApi, StaffApiError } from "./session";
 import { arrivedLabel } from "./time";
+import { useFirmZone } from "@/lib/firm-zone";
 import { useSavedList, ViewsMenu } from "@/modules/platform/saved-views";
 import { HelpTip } from "@/modules/platform/help/help-tip";   // PL-9: the "?" beside this step
 const LIST_WORDS = ["stage", "owner", "from", "to", "source"] as const;   // PF-22s part 5: what a saved view of the Pipeline keeps
@@ -139,6 +140,7 @@ function BoardView() {
   );
 }
 function ListView() {
+  const zone = useFirmZone();   // QA-613: times in the firm's zone, never the browser's
   const me = useStaff(), owners = useOwners(), move = useMove();
   const [params, setParams] = useSearchParams(), type = pipeOf(params);
   const board = useBoard(type);   // the stages, for the Stage filter and "Move to…"
@@ -180,7 +182,7 @@ function ListView() {
                     <td><Pill tone={p.stage.kind === "WON" ? "ok" : p.stage.kind === "LOST" ? "neutral" : "info"}>{p.stage.label}</Pill></td>
                     {owners.oneUser ? null : <td data-owner>{owners.name(p.ownerStaffId)}</td>}
                     <td>{p.valueCents === null ? <span className="text-text-muted">Not set</span> : money(p.valueCents, p.currency)}</td>
-                    <td>{arrivedLabel(p.engagedAt)}</td>
+                    <td>{arrivedLabel(p.engagedAt, zone)}</td>
                     <td className={lost ? undefined : "text-right"}>{lost ? p.lostReason?.label ?? "" : can(me, KEY.edit) && p.stage.kind === "ACTIVE" ? <MoveMenu prospect={p} from={stages.find((s) => s.key === p.stage.key)?.id ?? ""} stages={stages} move={move} /> : null}</td>
                   </tr>
                 ))}

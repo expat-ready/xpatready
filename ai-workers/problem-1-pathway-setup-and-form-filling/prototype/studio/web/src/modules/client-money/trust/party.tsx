@@ -24,6 +24,7 @@ import { REFUND_KEY, RefundToClient } from "./refund-to-client";   // FO-7s3b pa
 import { TrustMoneyIn } from "./requests/actions";
 import { REQUEST_KEY, requestListPath, requestPath, RequestList, statusWords } from "./requests/contract";   // FO-7s3r part 2
 import { PreparedActions, useActionAnswer } from "./requests/prepared-actions";
+import { dateWords } from "@/lib/format";
 
 const NOT_TRACKED = "Not tracked yet";
 /** A negative trust figure is never bare (BR-3, DW7): red, with its label. */
@@ -36,7 +37,9 @@ const ROWS: { label: string; of: (f: Figures) => React.ReactNode; trust?: boolea
   { label: "Trust held", of: (f) => (f.trustMinor === null ? "—" : f.trustMinor < 0 ? <Short minor={f.trustMinor} currency={f.currency} /> : money(f.trustMinor, f.currency)), trust: true },
   { label: "Credit", of: (f) => money(f.creditMinor, f.currency) }, { label: "Unbilled", of: () => NOT_TRACKED },
 ];
-const at = (iso: string) => new Date(iso).toLocaleDateString("en-CA", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
+/** QA-813: the one formatter (lib/format.ts), so the ledger reads "1 Dec 2026" as the statement beside it does; the money day
+ *  stays the UTC day it was stored as (which day money belongs to is QA-881, the Lead's, not this). */
+const at = (iso: string) => dateWords(iso, "UTC");
 
 /** One ledger per currency (BR-4; concept (e) "Trust ledger — … (CAD)"): FO-7t's order (seq) is per party and currency, so
  *  newest first holds only within one currency (break M2). */
