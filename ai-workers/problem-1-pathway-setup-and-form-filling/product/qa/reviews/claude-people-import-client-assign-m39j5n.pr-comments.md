@@ -10,3 +10,7 @@ Question for the tech lead: this PR adds a migration (`20261214101500_cases__ag1
 Question for the tech lead: questions (1)-(3) and the pre-existing item in the PR body: the batch-wide file-owner question as its own row; a new firm's officer refused by AG18-CASE's opening; repeated old numbers in one file; no database rule of one client per person.
 
 Question for the tech lead: CI `fast`/`ci` failed on `1c3f7c206e` (PF-0c: ImportClientPort had a real adapter and no contract). The next head adds `ports/contracts/import-client-port.contract.ts` and its run in `tests/check_ag18_people.ts` (26/26 on a fresh copy); no app code, no migration change. Please post "Lead allows round 3: <head>" so a reviewer can Approve the new head, and carry "Lead read the diff" to it (the migration is unchanged since `1c3f7c206e`).
+
+Reviewer: Approve ae65e1184e02b8f1d4c41113275ee6f86365e161
+
+Round 3 (diff only since 1c3f7c206e, the PF-0c contract): reviewer Approve, 0 Important, 3 Nits (owner_not_case_staff not covered by the contract; make never given a real file owner; the "another firm may hold it" case checks only oldNumberTaken). Left as follow-ups so the head does not move again. The commit after ae65e118 changes only `screens/AG18-PEOPLE/review.md` and this file.

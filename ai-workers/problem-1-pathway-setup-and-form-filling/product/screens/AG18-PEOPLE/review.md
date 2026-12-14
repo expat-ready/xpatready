@@ -169,3 +169,37 @@ The same journeys as round 1 (J1-J7), walked again through DW1-DW6 at this head.
 **Verdict: Approve.** Nothing Important is open. Both round-1 Importants on this risky PR are fixed, each with a failing-first test. The three Nits are optional.
 
 Reviewer: Approve 39cb037c1d8132f3c9839bae1d50a69b9e577ca4
+
+## Round 3 (diff only: `1c3f7c206e..ae65e1184e`)
+The tech lead started this round after CI went red on `1c3f7c206e`. The failure was PF-0c (each port has a contract test): `ImportClientPort` had a real adapter, `CaseImportClients`, and no contract. I did not see the `Lead allows round 3:` line myself (REVIEW.md §6); the tech lead confirms it. The migration is unchanged in this diff, so the Lead's "Lead read the diff" line still has to be carried to `ae65e1184e`.
+
+**Summary: 0 Important, 3 Nit, 0 Pre-existing.** This is a fix PR and it fixes the root cause: it adds the missing contract and its run by the one adapter. It does not just quiet the check.
+
+Diff scope: four files. `ports/contracts/import-client-port.contract.ts` (new), `tests/check_ag18_people.ts` (+14), the PR body and the comments file. No app code, no migration and no port signature changed.
+
+What I checked:
+* **The cases follow the port file's promises (`ports/import-client.ts`) and are not vacuous.** Each case has positive and negative checks:
+  * `make`: numbers come from the counter (CL-, one after another); a second client for one person is refused.
+  * `oldNumberTaken`: compares in upper case. The stored value `T-xxxxxxxx` is checked with its lower-case form, so the case test really runs. The number is not taken in another firm.
+  * The second `make` is refused only as `ImportRowRefused` with `old_number_taken` / `oldSystemNumber`, so a plain error does not pass.
+  * `fileOwnerOf`: returns an id for an active member, `owner_inactive` for a deactivated one (the harness's `former-` account is DEACTIVATED at line 85) and `owner_not_found` for an unknown email.
+  * `ofBatch`: returns `inUse` false or true, and null for another batch.
+  * `removeOfBatch`: removes an unused client; for a client in use it refuses and the client stays.
+* **Firm walls are firm.** Another firm sees none of the clients (`clientOf`), cannot find this firm's staff (`fileOwnerOf`) and does not see the old number as taken. Each check runs through `h.run(otherFirmId, …)` inside `withFirm`, so it goes through the real firm scope.
+* **It follows the pattern.** It uses `defineContract`, `expect` and `expectRefused` from `contract.ts`, has a typed harness, uses only Sample values and imports only `ports/` files (rule 3). That matches `work-handover-port.contract.ts` and `mail-port.contract.ts`.
+* **The harness is sound.** Each run is one `db.$transaction` inside `withFirm`, so a refusal rolls it back. Each case uses new people and batch ids, so there are no collisions with the main test's 50 rows. `use` writes a real `case_note`, which is one of the three in-use reasons in `ofBatch`. The call is `runContract(..., "CaseImportClients", harness, ok)`, inside the `try`, so a broken case reports red.
+* **Commands I ran myself:**
+  * `node tools/check-port-contracts.mjs`: 51 ports, `ImportClientPort ×1`, 0 problems.
+  * `npm run typecheck`: 0 `error TS`.
+  * I did not run the DB check again; the builder reports 26/26 on a fresh copy.
+
+Findings (all Nit; optional follow-ups, no new round needed):
+1. **Nit: test gap.** `ports/contracts/import-client-port.contract.ts:22,62-67`: the `owner_not_case_staff` branch of `FileOwnerOf` is a port promise, but no case covers it. Fix: add a `staff.noCase` email to the harness (a staff member with no case duty) and expect `owner_not_case_staff`.
+2. **Nit: test gap.** `ports/contracts/import-client-port.contract.ts:33-34`: every `make` passes `fileOwner: null`, so "the file owner as given" is never checked with a real id. Fix: pass the id from `fileOwnerOf(staff.active)` in case 1 and expect `found.fileOwner` to equal it.
+3. **Nit: the case name claims more than it checks.** `ports/contracts/import-client-port.contract.ts:50`: the name says "another firm may hold it", but the case only checks that `oldNumberTaken` is false in the other firm. Fix: either do a `make` with the same number in `otherFirmId`, or change the name to "not taken in another firm".
+
+Journey score: there is no screen change in this round, so round 2's **8.5 / 10** stands.
+
+**Verdict: Approve.** Nothing Important is open; the three Nits are optional.
+
+Reviewer: Approve ae65e1184e02b8f1d4c41113275ee6f86365e161
