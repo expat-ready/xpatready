@@ -27,6 +27,15 @@ const problem = (status: number, title: string, detail: string, extra: Record<st
   new HttpException({ type: `https://expatready.local/problems/${title.toLowerCase().replace(/[^a-z]+/g, "-")}`, title, status, detail, ...extra }, status);
 /** The fields a condition reads (the same reading as engine/validate.ts and engine/snapshot.ts). */
 const fieldsOf = (c: unknown) => (c ? [...JSON.stringify(c).matchAll(/"field":"([^"]+)"/g)].map((m) => m[1]) : []);
+/** QA-147: a line's "only if" in words. A condition typed in IRCC's words often starts with its own "if" ("if using an
+ *  authorized representative"), "only if" or "when": that word is dropped, so the line never reads "only if if …". */
+export const onlyIfWords = (plain: string | null, missing: string) => {
+  // Break m5: repeated lead words go too ("If if married"); a word only starting with "if" stays ("ifé", Unicode-aware);
+  // nothing left but punctuation ("when?") reads as the missing condition.
+  const t = plain?.trim().replace(/^(?:(?:only\s+if|if|when)(?![\p{L}\p{N}])[\s,:]*)+/iu, "");
+  return `only if ${t && /[\p{L}\p{N}]/u.test(t) ? t : missing}`;
+};
+
 /** Two "only if"s are the same when both are "always", or both read the same condition. */
 const sameCondition = (a: { attachMode: string; predicateJson: unknown }, b: { attachMode: string; predicateJson: unknown }) =>
   a.attachMode === b.attachMode && (a.attachMode === "COMBINATION_MANDATORY" || JSON.stringify(a.predicateJson ?? null) === JSON.stringify(b.predicateJson ?? null));
@@ -120,7 +129,7 @@ export class LinesBulk {
       ...(line.kind === "form" ? await db.combinationForm.findMany({ where: { id: { in: supersededIds } }, select: { id: true, status: true, attachMode: true, predicateJson: true, conditionPlain: true } }) : await db.documentRequirement.findMany({ where: { id: { in: supersededIds } }, select: { id: true, status: true, attachMode: true, predicateJson: true, conditionPlain: true } })).map((r) => [r.id, r] as [string, typeof r]),
     ]);
     const reqsOf = new Map<string, (typeof reqs)[number][]>(); for (const r of newestBy(reqs.map((x) => ({ ...x, lineageKey: `${x.combinationId}|${x.lineageKey}` }))).values()) { const k = r.combinationId; reqsOf.set(k, [...(reqsOf.get(k) ?? []), r]); }
-    const whenWords = (r: { attachMode: string; conditionPlain: string | null }) => (r.attachMode === "COMBINATION_MANDATORY" ? "always" : `only if ${r.conditionPlain ?? "its own condition"}`);
+    const whenWords = (r: { attachMode: string; conditionPlain: string | null }) => (r.attachMode === "COMBINATION_MANDATORY" ? "always" : onlyIfWords(r.conditionPlain, "its own condition"));
     const submitted = new Set<string>(); const seen = new Set<string>();
     for (const s of subs) { if (seen.has(s.combinationId)) continue; seen.add(s.combinationId); if (s.status === "SUBMITTED") submitted.add(s.combinationId); }
 
@@ -423,7 +432,7 @@ export class LinesBulk {
 
   private async sourceLine(db: Tx, src: { id: string; label: string; workspaceId: string }, kind: "form" | "document", key: string): Promise<SourceLine> {
     const gone = () => problem(404, "Not on this combination", `That line is not on "${src.label}" any more. Reload the page.`);
-    const when = (r: { attachMode: string; conditionPlain: string | null }) => (r.attachMode === "COMBINATION_MANDATORY" ? "always" : `only if ${r.conditionPlain ?? "its condition"}`);
+    const when = (r: { attachMode: string; conditionPlain: string | null }) => (r.attachMode === "COMBINATION_MANDATORY" ? "always" : onlyIfWords(r.conditionPlain, "its condition"));
     if (kind === "form") {
       const r = (await db.combinationForm.findMany({ where: { combinationId: src.id, lineageKey: key }, orderBy: { version: "desc" }, take: 1, include: { form: { select: { formKey: true, displayName: true, formKind: true } } } }))[0];
       if (!r || r.status === "RETIRED") throw gone();

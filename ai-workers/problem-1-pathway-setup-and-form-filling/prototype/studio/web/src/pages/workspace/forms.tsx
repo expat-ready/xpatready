@@ -317,7 +317,11 @@ function LineDrawer({ id, l, d, startChoices = false, onClose, onRemoved }: { id
   const [busy, setBusy] = React.useState(false);
   // Review m1 on #627: a saved From age is a published number, so its source state is refreshed with the line.
   const refresh = () => { for (const k of [["combination", id], ["combination-summary", id], ["config", id], ["sources", id], ["catalogue"], ["draft"]]) void qc.invalidateQueries({ queryKey: k }); };
+  // Break m6: Enter pressed several times in one tick sends one save (busy state is not set until the next render).
+  const saving = React.useRef(false);
   const save = async () => {
+    if (saving.current) return;
+    saving.current = true;
     setBusy(true); setErrors({});
     try {
       const age = minAge.trim() === "" ? null : Number(minAge);
@@ -339,7 +343,7 @@ function LineDrawer({ id, l, d, startChoices = false, onClose, onRemoved }: { id
       for (const x of err.problem?.errors ?? []) fe[x.field] = x.message;
       if (Object.keys(fe).length) setErrors(fe); else toast.push({ tone: "danger", text: err.message });
       if (err.status === 409) refresh();
-    } finally { setBusy(false); }
+    } finally { setBusy(false); saving.current = false; }
   };
   // P-116 (drift check 8): removing asks first, naming the form; Undo stays on the Forms tab while the draft is open.
   const [confirming, setConfirming] = React.useState(false);
@@ -354,6 +358,8 @@ function LineDrawer({ id, l, d, startChoices = false, onClose, onRemoved }: { id
   return (
     <Panel open onOpenChange={(o) => !o && onClose()} title={`${l.code} · ${l.title}`} description={l.edition ? `Edition ${l.edition} · ${l.boxes} form fields matched` : "No edition read yet"}
       badge={l.origin === "AI_PROPOSAL" ? <Pill tone="ai">Picked by AI · Sample</Pill> : null}
+      // QA-118: Enter in Copies, From age or the condition's words saves to the draft, as the Save to draft button does.
+      onEnter={() => { if (!busy && !saving.current && !confirming) void save(); }}
       footer={footer}>
       <div className="space-y-5">
         {l.quote ? <p className="rounded-lg bg-surface px-3 py-2 text-xs text-text-muted">IRCC's words: "{l.quote}"</p> : null}
@@ -361,10 +367,10 @@ function LineDrawer({ id, l, d, startChoices = false, onClose, onRemoved }: { id
           <Field label="Who fills it" hint="Each person it names fills their own." error={errors.who}><Select value={who} onChange={(e) => setWho(e.target.value)}>{FORM_WHO.map(([v, t]) => <option key={v} value={v}>{t}</option>)}</Select></Field>
           <div className="flex flex-col gap-1.5">
             {/* G1 PR 2c (concept §4, m3): a saved "From age" is a published number; it needs a source before release. */}
-            <Field label="From age (optional)" hint={!l.minAge ? "Leave empty for any age." : ageAnswered ? "Its source is recorded: see Source below." : "Needs a source before release."} error={errors.minAge}><Input inputMode="numeric" value={minAge} onChange={(e) => setMinAge(e.target.value.replace(/[^0-9]/g, "").slice(0, 2))} placeholder="Any age" /></Field>
+            <Field label="From age (optional)" hint={!l.minAge ? "Leave empty for any age." : ageAnswered ? "Its source is recorded: see Source below." : "Needs a source before release."} error={errors.minAge}><Input data-enter-saves inputMode="numeric" value={minAge} onChange={(e) => setMinAge(e.target.value.replace(/[^0-9]/g, "").slice(0, 2))} placeholder="Any age" /></Field>
             {l.minAge ? <ItemSources id={id} kind="threshold" suffix={`form:${l.code}`} address="min_age" variant="link" /> : null}
           </div>
-          {!l.document ? <Field label="Copies" hint="Copies of this form for each person it names, 1 to 9. Sample." error={errors.copies}><Input inputMode="numeric" value={copies} onChange={(e) => { setCopies(e.target.value.slice(0, 3)); setErrors(({ copies: _c, ...rest }) => rest); }} placeholder="1" /></Field> : null}
+          {!l.document ? <Field label="Copies" hint="Copies of this form for each person it names, 1 to 9. Sample." error={errors.copies}><Input data-enter-saves inputMode="numeric" value={copies} onChange={(e) => { setCopies(e.target.value.slice(0, 3)); setErrors(({ copies: _c, ...rest }) => rest); }} placeholder="1" /></Field> : null}
         </div>
         <fieldset className="space-y-3">
           <legend className="text-xs font-medium">Only if</legend>
@@ -373,7 +379,7 @@ function LineDrawer({ id, l, d, startChoices = false, onClose, onRemoved }: { id
             <label className="flex items-center gap-2"><input type="radio" name="onlyif" checked={mode === "only_if"} onChange={() => setMode("only_if")} aria-label="Only if" /> Only if…</label>
           </div>
           {mode === "only_if" ? <>
-            <Field label="In plain words" hint="Shown to staff and clients as the reason." error={errors.conditionPlain}><Input value={words} onChange={(e) => setWords(e.target.value)} placeholder="Is in a common-law union" /></Field>
+            <Field label="In plain words" hint="Shown to staff and clients as the reason." error={errors.conditionPlain}><Input data-enter-saves value={words} onChange={(e) => setWords(e.target.value)} placeholder="Is in a common-law union" /></Field>
             <div className="rounded-lg border border-border p-3">
               <p className="mb-2 text-xs text-text-muted">{cond ? "The rule a case checks:" : "No rule yet: a case cannot tell whom this form applies to, and release waits for a rule. Build it here."}</p>
               <ConditionBuilder value={cond} onChange={setCond} fields={fields.list} />
