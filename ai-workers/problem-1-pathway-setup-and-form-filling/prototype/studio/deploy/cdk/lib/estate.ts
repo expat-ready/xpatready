@@ -8,7 +8,7 @@
 import { Duration, RemovalPolicy, Stack, Tags, type StackProps, aws_backup as backup, aws_ec2 as ec2, aws_iam as iam, aws_kms as kms, aws_rds as rds, aws_s3 as s3 } from "aws-cdk-lib";
 import type { Construct } from "constructs";
 import { backupPlan } from "./backup.ts";
-import { ABORT_UPLOAD_DAYS, ACCESS_LOG_DAYS } from "./checks.ts";
+import { ABORT_UPLOAD_DAYS, ACCESS_LOG_DAYS, PI_DAYS } from "./checks.ts";
 import { Observability } from "./observability.ts";
 import { AuditArchive } from "./audit-archive.ts"; // AUD-2c
 import { MalwareScan, malwareScanRole } from "./malware-scan.ts"; // PF-F3g
@@ -77,7 +77,16 @@ export class EstateStack extends Stack {
       deletionProtection: true,
       removalPolicy: RemovalPolicy.SNAPSHOT,
       parameterGroup: parameters,
-      credentials: rds.Credentials.fromGeneratedSecret("xr_admin", { encryptionKey: this.key }), // never in code or env
+      // RDS-ROTATION-INSIGHTS: RDS manages the admin password in Secrets Manager, encrypted with the stage key, and
+      // rotates it itself (no rotation Lambda, so nothing needs a route out of the isolated subnets). Was
+      // fromGeneratedSecret, which CDK made once and nothing ever rotated. Never in code or env.
+      credentials: rds.Credentials.fromUsername("xr_admin", { encryptionKey: this.key }),
+      manageMasterUserPassword: true,
+      // Performance Insights on, its data encrypted with the stage key, kept 7 days (the CloudFormation default and
+      // the free retention; PI_DAYS in checks.ts)
+      enablePerformanceInsights: true,
+      performanceInsightEncryptionKey: this.key,
+      performanceInsightRetention: PI_DAYS as rds.PerformanceInsightRetention,
       copyTagsToSnapshot: true,
       autoMinorVersionUpgrade: true,
     });

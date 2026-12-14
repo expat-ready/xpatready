@@ -239,10 +239,12 @@ const withoutF3g = (t0: Template) => {
   return t;
 };
 const sha = (t: Template) => createHash("sha256").update(JSON.stringify(withoutF3g(t))).digest("hex");
+// RDS-ROTATION-INSIGHTS moved the two home stacks on purpose (admin rotation, Performance Insights, the budget): their
+// hashes are this row's; the copy stacks are unchanged.
 const BEFORE = {
   domain: { "xr-staging-copy": "a2e50d99163cc6fdc94b58606dcfcd48d0b32e0bfea2a3233229269dbea01f74", "xr-production-copy": "312760d08969b7f527e0d2a47f54e7d70a079f6b0316eb15e4428e44c204106b",
-    "xr-staging": "7a8dbf0dd402bff7bae62865260864b40d56bc6980324ef2d94bca6ee812533a", "xr-production": "397a1b0ad58e3b86296608ab2dc7780aca240d1fae8ed6535ab23be5f0e0fe59" },
-  f3: { "xr-staging": "7cdc12e2cc05b63d1f5173b56e9f17bcb805e623800e79c00498b070476a4e15", "xr-production": "397a1b0ad58e3b86296608ab2dc7780aca240d1fae8ed6535ab23be5f0e0fe59" },
+    "xr-staging": "7f33808eb871ca7261bffb6ba17324f411433e7af7c7eba7ffea222ef1963287", "xr-production": "8b79e3ab309db6518e79d2152bfbc5812cbe4c9108005b024c113a88d01016b3" },
+  f3: { "xr-staging": "1c88f465903d03eaef3370e12df38530fd3494673c5eb98d1c6323b993023958", "xr-production": "8b79e3ab309db6518e79d2152bfbc5812cbe4c9108005b024c113a88d01016b3" },
 };
 test("PF-8cf nothing else moves: the four domain-mode templates and F3's staging and production hash identical to before this row", () => {
   for (const s of allStacks(buildApp().app)) assert.equal(sha(s.template), BEFORE.domain[s.name as keyof typeof BEFORE.domain], s.name);

@@ -15,12 +15,15 @@
 // Levels: the 5xx page is derived from NFR5-15's SLO "5xx<0.1%" (ADR line 201) times a fast-burn factor; NFR5-14 asks
 // that SLO breaches page (ADR line 195). Every other level is Sample (P-170): the requirements say what pages, not at
 // what level; the job-age limit is the app's STUCK_JOB_MS. A slow burn (just over 0.1% for days) does not page here.
-import { CfnParameter, RemovalPolicy, Stack, Duration, aws_cloudwatch as cw, aws_cloudwatch_actions as actions, aws_logs as logs, aws_sns as sns, aws_sns_subscriptions as subs } from "aws-cdk-lib";
+import { CfnParameter, RemovalPolicy, Stack, Duration, aws_budgets as budgets, aws_cloudwatch as cw, aws_cloudwatch_actions as actions, aws_logs as logs, aws_sns as sns, aws_sns_subscriptions as subs } from "aws-cdk-lib";
 import { Construct } from "constructs";
-import { ON_CALL_PARAMETER } from "./checks.ts";
+import { BUDGET_ALERT_PCTS, ON_CALL_PARAMETER } from "./checks.ts";
 
 export const LOG_RETENTION_DAYS = 90;
 export const NAMESPACE = "ExpatReady/Alarms";
+/** RDS-ROTATION-INSIGHTS: one monthly cost budget per stack, emailing the on-call address at BUDGET_ALERT_PCTS
+ *  (checks.ts) of the actual spend. The amounts are Sample (US$ a month; the founder sets the real ones). */
+export const BUDGET_SAMPLE_USD: Record<string, number> = { staging: 300, production: 1500 };
 /** The alert kinds (ports/alert.ts ALERT_KINDS) PF-23c's row names; send_cap_reached is not one of them. */
 export const ALARMED_ALERT_KINDS = ["audit_write_failed", "audit_chain_break", "job_stuck", "privacy_clock_near", "breach_clock_near"] as const;
 /** NFR5-15 (ADR line 201): "5xx<0.1%", the error-rate SLO. */
@@ -78,6 +81,22 @@ export class Observability extends Construct {
     });
     this.onCall = new sns.Topic(this, "OnCall", { topicName: `xr-${props.stage}-on-call`, displayName: `Expat Ready ${props.stage} alarms` });
     this.onCall.addSubscription(new subs.EmailSubscription(email.valueAsString));
+
+    // RDS-ROTATION-INSIGHTS: AWS Budgets warns the on-call address at 80 % and at 100 % of a Sample monthly amount of
+    // actual cost. A budget covers the whole account it is in (no filter): staging and production in one account would
+    // each see both stages' spend.
+    new budgets.CfnBudget(this, "MonthlyBudget", {
+      budget: {
+        budgetName: `xr-${props.stage}-monthly`,
+        budgetType: "COST",
+        timeUnit: "MONTHLY",
+        budgetLimit: { amount: BUDGET_SAMPLE_USD[props.stage] ?? BUDGET_SAMPLE_USD.staging, unit: "USD" }, // Sample
+      },
+      notificationsWithSubscribers: BUDGET_ALERT_PCTS.map((threshold) => ({
+        notification: { notificationType: "ACTUAL", comparisonOperator: "GREATER_THAN", threshold, thresholdType: "PERCENTAGE" },
+        subscribers: [{ subscriptionType: "EMAIL", address: email.valueAsString }],
+      })),
+    });
 
     const metric: Record<string, cw.Metric> = {};
     for (const [name, f] of Object.entries(FILTERS)) {

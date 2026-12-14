@@ -56,14 +56,19 @@ test("PF-23c region guard: only the on-call email subscription may read a deploy
   assert.deepEqual(run(home.template), []);
   assert.equal(home.template.Parameters && (home.template.Parameters as any).OnCallEmail.AllowedPattern, ON_CALL_PARAMETER.allowedPattern);
   const subId = () => Object.keys(home.template.Resources!).find((k) => home.template.Resources![k].Type === "AWS::SNS::Subscription")!;
-  const breaks: [string, (t: any) => void][] = [
-    ["a default", (t) => { t.Parameters.OnCallEmail.Default = "someone@example.com"; }],
-    ["a looser pattern", (t) => { t.Parameters.OnCallEmail.AllowedPattern = ".*"; }],
-    ["another protocol", (t) => { t.Resources[subId()].Properties.Protocol = "https"; }],
-    ["another resource", (t) => { t.Resources.Stray = { Type: "AWS::SNS::Topic", Properties: { DisplayName: { Ref: "OnCallEmail" } } }; }],
-    ["another parameter", (t) => { t.Parameters.Other = { Type: "String" }; t.Resources[subId()].Properties.Endpoint = { Ref: "Other" }; }],
+  const budgetId = () => Object.keys(home.template.Resources!).find((k) => home.template.Resources![k].Type === "AWS::Budgets::Budget")!;
+  // a broken parameter is named once per resource that reads it: the subscription and the budget's two alerts (3)
+  const breaks: [string, (t: any) => void, number][] = [
+    ["a default", (t) => { t.Parameters.OnCallEmail.Default = "someone@example.com"; }, 3],
+    ["a looser pattern", (t) => { t.Parameters.OnCallEmail.AllowedPattern = ".*"; }, 3],
+    ["another protocol", (t) => { t.Resources[subId()].Properties.Protocol = "https"; }, 1],
+    ["another resource", (t) => { t.Resources.Stray = { Type: "AWS::SNS::Topic", Properties: { DisplayName: { Ref: "OnCallEmail" } } }; }, 1],
+    ["another parameter", (t) => { t.Parameters.Other = { Type: "String" }; t.Resources[subId()].Properties.Endpoint = { Ref: "Other" }; }, 1],
+    // RDS-ROTATION-INSIGHTS: the budget may read the address only as an EMAIL subscriber's Address
+    ["a budget SNS subscriber", (t) => { t.Resources[budgetId()].Properties.NotificationsWithSubscribers[0].Subscribers[0].SubscriptionType = "SNS"; }, 1],
+    ["the address in the budget's name", (t) => { t.Resources[budgetId()].Properties.Budget.BudgetName = { Ref: "OnCallEmail" }; }, 1],
   ];
-  for (const [why, mutate] of breaks) { const t = clone(home.template); mutate(t); assert.equal(run(t).length, 1, why); }
+  for (const [why, mutate, n] of breaks) { const t = clone(home.template); mutate(t); assert.equal(run(t).length, n, why); }
   // the exemption never switches off the joined dynamic-reference check on that subscription (review R2-M1)
   const joined = clone(home.template);
   joined.Resources[subId()].Properties.Region = { "Fn::Join": ["", ["{{resol", "ve:ssm:/xr/region}}"]] };

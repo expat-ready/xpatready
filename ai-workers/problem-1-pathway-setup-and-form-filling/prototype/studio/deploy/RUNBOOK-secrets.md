@@ -92,3 +92,21 @@ cd ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/deploy/c
 ```
 
 The evidence file is written under `deploy/evidence/` of that copy: commit it from there or copy its text to the Mac (it holds no value). Exit 137 with no output means the kernel stopped it for memory: the last stderr line names the stage; send it to the tech lead.
+
+## 8. The database admin password: RDS rotates it (RDS-ROTATION-INSIGHTS; staging first, production on hold)
+
+RDS manages `xr_admin`'s password in Secrets Manager. The secret is named `rds!db-…` by RDS and encrypted with the stage key, and RDS rotates it on its own schedule. CDK no longer makes the admin secret (`fromGeneratedSecret`); **the deploy deletes the old CDK-made secret** (`…DatabaseSecret…`, DeletionPolicy Delete), and RDS then holds the only copy. Nothing in the app reads the admin password, and it must stay that way: a rotation changes it with no overlap (Unconfirmed: AWS's page was not reachable from the lane; the CloudFormation property docs in aws-cdk-lib 2.278.0 say only "Specifies whether to manage the master user password with AWS Secrets Manager" and "Can't manage the master user password with AWS Secrets Manager if `MasterUserPassword` is specified"). Performance Insights (stage key, 7 days) and the monthly budget (80 % and 100 % to the on-call address) come with the same deploy.
+
+Under the founder's own AWS session (Mac or CloudShell), in `deploy/cdk` with `npm ci` done. **Staging only** (STATE's production hold).
+
+1. **Before anything: which role the app's owner address signs in as.** This prints the user name only; the value stays in memory:
+   `aws secretsmanager get-secret-value --region ca-central-1 --secret-id xr/staging/DATABASE_OWNER_URL --query SecretString --output text | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>console.log(new URL(s.trim()).username))'`
+   If it prints **`xr_admin`**, stop: the job runner and the migration task sign in with the admin password, and the first rotation stops them. Tell the tech lead (the fix is an owner login role of its own, with §3's turns). Go on only if it prints another role.
+2. `npx cdk diff xr-staging -c xr:domain=lab.expatready.com -c xr:serviceTasks=1` (the stage's usual values). Expect exactly this and nothing else: the old admin secret and its attachment removed; the database changed in place, with `MasterUserPassword` removed and `ManageMasterUserPassword`, `MasterUserSecret` (stage key), `EnablePerformanceInsights`, `PerformanceInsightsKMSKeyId` (stage key) and `PerformanceInsightsRetentionPeriod` 7 added; one `AWS::Budgets::Budget` added. A replacement of the database means stop.
+3. `npx cdk deploy xr-staging` with the same values. The on-call address parameter keeps its value.
+4. Read the managed secret and check it: `arn=$(aws rds describe-db-instances --region ca-central-1 --query "DBInstances[?TagList[?Key=='xr:stage' && Value=='staging']].MasterUserSecret.SecretArn" --output text)`, then `aws secretsmanager describe-secret --region ca-central-1 --secret-id "$arn" --query '{key:KmsKeyId,on:RotationEnabled,rules:RotationRules}'`. Expect the stage key (`alias/xr-staging-data`'s target in `aws kms list-aliases`) and rotation on.
+5. **One forced rotation:** `aws secretsmanager rotate-secret --region ca-central-1 --secret-id "$arn"; echo "exit $?"`. Then, until the newest version is `AWSCURRENT` (a minute or two): `aws secretsmanager list-secret-version-ids --region ca-central-1 --secret-id "$arn" --query 'Versions[].[VersionId,VersionStages,CreatedDate]'`.
+6. **The app's health check after it:** `curl -fsS https://app.staging.lab.expatready.com/api/health/ready; echo "exit $?"` must answer 200 with `"status":"ok"`, both right away and again 5 minutes later (pooled connections have been renewed by then). Then run `bash tools/deploy-smoke.sh https://app.staging.lab.expatready.com` (from the studio folder) and note its exit code.
+7. Write `deploy/evidence/rds-rotation-staging-<UTC date>.md`: each command above with its exit code and the version ids and stages. Never a value. Commit it on the row's branch, or paste it in the PR.
+
+Production: the same steps, only after the hold in STATE is lifted and on the founder's word.

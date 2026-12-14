@@ -85,11 +85,21 @@ const opaque = (t: Template, v: unknown): string[] => {
 export const ON_CALL_PARAMETER = { name: "OnCallEmail", allowedPattern: "^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$" } as const;
 const withoutOnCallEmail = (t: Template, r: Resource): Resource => {
   const p = r.Properties ?? {}, param = ((t.Parameters ?? {}) as Record<string, Record<string, unknown>>)[ON_CALL_PARAMETER.name];
-  const ok = r.Type === "AWS::SNS::Subscription" && p.Protocol === "email" && json(p.Endpoint) === json({ Ref: ON_CALL_PARAMETER.name })
-    && param?.Type === "String" && param.Default === undefined && param.AllowedPattern === ON_CALL_PARAMETER.allowedPattern;
-  if (!ok) return r;
-  const { Endpoint: _, ...rest } = p;
-  return { ...r, Properties: rest };
+  const paramOk = param?.Type === "String" && param.Default === undefined && param.AllowedPattern === ON_CALL_PARAMETER.allowedPattern;
+  if (!paramOk) return r;
+  const ref = json({ Ref: ON_CALL_PARAMETER.name });
+  if (r.Type === "AWS::SNS::Subscription" && p.Protocol === "email" && json(p.Endpoint) === ref) {
+    const rest = { ...p }; delete rest.Endpoint;
+    return { ...r, Properties: rest };
+  }
+  // RDS-ROTATION-INSIGHTS: the budget's EMAIL subscribers may name the same address, as `Address` and nothing else
+  type Sub = { SubscriptionType?: unknown; Address?: unknown };
+  const notes = p.NotificationsWithSubscribers as { Subscribers?: Sub[] }[] | undefined;
+  if (r.Type === "AWS::Budgets::Budget" && Array.isArray(notes)) {
+    const strip = (x: Sub): Sub => { if (x?.SubscriptionType !== "EMAIL" || json(x.Address) !== ref) return x; const rest = { ...x }; delete rest.Address; return rest; };
+    return { ...r, Properties: { ...p, NotificationsWithSubscribers: notes.map((n) => (Array.isArray(n?.Subscribers) ? { ...n, Subscribers: n.Subscribers.map(strip) } : n)) } };
+  }
+  return r;
 };
 const regionsIn = (v: unknown, defaults: Record<string, string> = {}) => new Set((json(flatten(v, defaults)).match(REGION_RE) ?? []).map((r) => r.toLowerCase().replace(/^(.*-\d+).*$/, "$1")));
 /** True when a KMS key reference points at an AWS::KMS::Key defined in this template (not an alias such as aws/rds). */
@@ -184,12 +194,27 @@ export function databaseFindings(t: Template, days = 35): string[] {
     const params = (pg?.Ref && t.Resources?.[pg.Ref]?.Properties?.Parameters) as Record<string, string> | undefined;
     if (params?.["rds.force_ssl"] !== "1") out.push(`${id}: rds.force_ssl is not on`);
     if (params?.log_error_verbosity !== "terse") out.push(`${id}: log_error_verbosity is not terse`);
+    // RDS-ROTATION-INSIGHTS: RDS manages and rotates the admin password, in a secret on this stack's own key; no
+    // password in the template. Performance Insights on, on this stack's own key, kept the free 7 days.
+    if (p.ManageMasterUserPassword !== true) out.push(`${id}: the admin password is not managed (and rotated) by RDS`);
+    if (p.MasterUserPassword !== undefined) out.push(`${id}: the template sets the admin password`);
+    const adminKey = (p.MasterUserSecret as { KmsKeyId?: unknown } | undefined)?.KmsKeyId;
+    if (!ownKey(t, adminKey)) out.push(`${id}: the admin password's secret is not on a key this stack defines (${json(adminKey)})`);
+    if (p.EnablePerformanceInsights !== true) out.push(`${id}: Performance Insights is off`);
+    else {
+      if (!ownKey(t, p.PerformanceInsightsKMSKeyId)) out.push(`${id}: Performance Insights is not on a key this stack defines (${json(p.PerformanceInsightsKMSKeyId)})`);
+      if (p.PerformanceInsightsRetentionPeriod !== PI_DAYS) out.push(`${id}: Performance Insights kept ${json(p.PerformanceInsightsRetentionPeriod)} days, not the free ${PI_DAYS}`);
+    }
   }
   return out;
 }
 
 /** PF-F1c: the server access logs are kept this many days (the row's value; the app log group's 90 days, PF-23c). */
 export const ACCESS_LOG_DAYS = 90;
+/** RDS-ROTATION-INSIGHTS: Performance Insights' free retention (the CloudFormation default, 7 days). */
+export const PI_DAYS = 7;
+/** RDS-ROTATION-INSIGHTS: the budget emails the on-call address at these percentages of the actual monthly spend. */
+export const BUDGET_ALERT_PCTS = [80, 100] as const;
 /** PF-F1c: an upload started and never finished is aborted after this many days (its parts are billed until then). */
 export const ABORT_UPLOAD_DAYS = 1;
 type Rule = { Status?: string; Prefix?: unknown; TagFilters?: unknown; ObjectSizeGreaterThan?: unknown; ObjectSizeLessThan?: unknown; ExpirationInDays?: number; NoncurrentVersionExpiration?: { NoncurrentDays?: number }; AbortIncompleteMultipartUpload?: { DaysAfterInitiation?: number } };
@@ -565,6 +590,27 @@ export function bypassFindings(stacks: SynthStack[]): string[] {
   return out;
 }
 
+/** RDS-ROTATION-INSIGHTS: exactly one AWS Budgets budget, a monthly cost budget with a positive US$ amount, alerting
+ *  on actual spend at each of BUDGET_ALERT_PCTS, each alert emailing the on-call address parameter and nothing else. */
+export function budgetFindings(t: Template): string[] {
+  const out: string[] = [], all = resources(t, "AWS::Budgets::Budget");
+  if (all.length !== 1) out.push(`${all.length} budgets, not 1`);
+  for (const [id, r] of all) {
+    const b = (r.Properties?.Budget ?? {}) as { BudgetType?: unknown; TimeUnit?: unknown; BudgetLimit?: { Amount?: unknown; Unit?: unknown } };
+    if (b.BudgetType !== "COST" || b.TimeUnit !== "MONTHLY") out.push(`${id}: not a monthly cost budget (${json(b.BudgetType)}, ${json(b.TimeUnit)})`);
+    if (!(typeof b.BudgetLimit?.Amount === "number" && b.BudgetLimit.Amount > 0) || b.BudgetLimit?.Unit !== "USD") out.push(`${id}: no positive US$ amount (${json(b.BudgetLimit)})`);
+    const notes = (r.Properties?.NotificationsWithSubscribers ?? []) as { Notification?: Record<string, unknown>; Subscribers?: { SubscriptionType?: unknown; Address?: unknown }[] }[];
+    const got = notes.map((n) => n.Notification).filter((n) => n?.NotificationType === "ACTUAL" && n.ComparisonOperator === "GREATER_THAN" && n.ThresholdType === "PERCENTAGE").map((n) => n!.Threshold);
+    for (const pct of BUDGET_ALERT_PCTS) if (!got.includes(pct)) out.push(`${id}: no alert on actual spend over ${pct} %`);
+    if (notes.length !== BUDGET_ALERT_PCTS.length) out.push(`${id}: ${notes.length} alerts, not ${BUDGET_ALERT_PCTS.length}`);
+    for (const n of notes) {
+      const subs = n.Subscribers ?? [];
+      if (subs.length !== 1 || subs[0].SubscriptionType !== "EMAIL" || json(subs[0].Address) !== json({ Ref: ON_CALL_PARAMETER.name })) out.push(`${id}: the ${json(n.Notification?.Threshold)} % alert does not email exactly the on-call address (${json(subs)})`);
+    }
+  }
+  return out;
+}
+
 /** The resource types the estate is made of (round 2: a Lambda function, a custom resource or any type nobody reviewed
  *  could carry data or permissions the other checks do not read). A new type joins this list by a reviewed PR. */
 export const ESTATE_TYPES = ["AWS::Backup::BackupPlan", "AWS::Backup::BackupSelection", "AWS::Backup::BackupVault", "AWS::EC2::EIP", "AWS::EC2::InternetGateway",
@@ -578,6 +624,7 @@ export const ESTATE_TYPES = ["AWS::Backup::BackupPlan", "AWS::Backup::BackupSele
   "AWS::Logs::LogGroup", "AWS::Logs::MetricFilter", "AWS::CloudWatch::Alarm", "AWS::SNS::Topic", "AWS::SNS::Subscription", // PF-23c: logs, alarms, the on-call topic
   // PF-8cf edge mode: the distribution, its three policies, and the load balancer's listener rules (lib/service-checks.ts edgeFindings)
   "AWS::CloudFront::Distribution", "AWS::CloudFront::CachePolicy", "AWS::CloudFront::OriginRequestPolicy", "AWS::CloudFront::ResponseHeadersPolicy", "AWS::ElasticLoadBalancingV2::ListenerRule",
+  "AWS::Budgets::Budget", // RDS-ROTATION-INSIGHTS: the monthly cost budget (lib/observability.ts budgetFindings)
   "AWS::GuardDuty::MalwareProtectionPlan"]; // PF-F3g: the documents bucket's malware plan (lib/service-checks.ts malwareScanFindings)
 export function typeFindings(stacks: SynthStack[]): string[] {
   return stacks.flatMap((s) => Object.entries(s.template.Resources ?? {}).filter(([, r]) => !ESTATE_TYPES.includes(r.Type)).map(([id, r]) => `${s.name}/${id}: ${r.Type} is not an estate type`));
