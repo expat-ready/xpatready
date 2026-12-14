@@ -59,5 +59,9 @@ Card unchanged: row fragments added instead (P-712).
 * **Reviewer round 2, whole head** (fresh, on ff00f14cdd, after the session was restored; the earlier round-2 reviewer had in fact finished): Approve ff00f14cddcbbfcd6275fb1424ff37206d408a28, 0 Important, 0 Nit; journey 9.5/10. Its runs on copy `rv3_gj14` :4481: browser check 23/23 twice, qa check 26/26, `check_csdl3_milestones_browser.ts` 22/22 (Record and Cancel share the changed `useSend`), eslint clean.
 * **Code head:** 833fdcb6d7c3560929b94ae5a45a77388667c553. Every commit after it changes only this body and `screens/GJ14-FIX/review.md` (`git diff --stat 833fdcb6d7..HEAD`).
 
-## Question for the tech lead
-Both round-2 reviewers approved (833fdcb6d7 diff-only; ff00f14cdd whole head), but committing their review text moved the head, so no Approve names the final head. The diff since ff00f14cdd is records only (review.md, this body). May the `Reviewer: Approve <full head sha>` line name the final head on that basis, or do you want a `Lead allows round 3:` line for a records-only re-check? Recommendation: allow it as records-only (no code changed since the whole-head Approve).
+## Question for the tech lead (answered)
+Both round-2 reviewers approved (833fdcb6d7 diff-only; ff00f14cdd whole head), but committing their review text moved the head. Asked whether the Approve line may name the final head or needs a round 3.
+Lead 1's answer (via the desk, 14 Dec): no new review; the Approve stays on the whole-head round 2, ff00f14cddcbbfcd6275fb1424ff37206d408a28. The diff after it is `screens/GJ14-FIX/review.md` and this body only, so the records tail carries it. The Lead posts the line on the PR.
+
+Staged (for the Lead to post):
+Reviewer: Approve ff00f14cddcbbfcd6275fb1424ff37206d408a28
