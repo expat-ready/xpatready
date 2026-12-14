@@ -17,3 +17,7 @@ Comment 3 (the merge of main for the conflict GitHub showed, P-270; no diff-only
 Reviewer: Approve 3751ffbacb3db17a8f427a28b438214b11de4658
 
 The commit that adds Comment 3 changes only this records file.
+
+Comment 4 (a fresh reviewer's whole-head review, REVIEW.md §6, asked by desk 5 for the Lead, 14 Dec 05:5x IST: 0 Important, 2 Nit; it replaces Comment 3, whose head had a Lead read but no review; the founder posts it, then Ready):
+
+Fresh reviewer: Approve 8f29f52a01bb9368962a280db55c508e7d214e4d
