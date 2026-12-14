@@ -291,3 +291,6 @@ Fresh reviewer: Approve fc3014c240bebdb983439dbe6a87538344cd46b9
 ## Round: RUNBOOK staged commands (tech lead on #7026), diff-only
 * On 754a73b: **Changes**, 2 Important (`$EDGE` undefined and not word-split in zsh; the count-week rule "no counted match" could never be met and contradicted the README), 4 Nits (burst proof could lock out real users; placeholder ARN wording; edge mode must already be on; `npm ci` first). All fixed in 24554dc5dab9a03125f97a8275adc3445c5473a1.
 * On 24554dc: **Approve**, 0 Important. Nits left for the person running it, not fixed (would move the head): spread the burst over the minute and keep sending within 5 minutes until 403s appear (WAF's rate rule acts after a delay); replace both `<…>` placeholders in the `EDGE=(…)` line before running it (a left `<` reads as a redirect and fails, safely).
+
+## Round: gates eslint fix, diff-only
+* `gates` on 9d18337: 5 no-unused-vars beyond the baseline (4 from this PR, 1 the baselined `_` at lib/checks.ts:100 pushed over its file count). Fixed in 6d40151; local eslint deploy/cdk clean, cdk npm test 293 pass. Fresh reviewer: **Approve** 6d40151f197eedbb650fcbda654f30eb7eb793e1, no findings.
