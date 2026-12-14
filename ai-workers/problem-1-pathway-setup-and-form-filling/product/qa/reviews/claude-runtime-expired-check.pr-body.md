@@ -28,7 +28,7 @@ A test shows that a check whose passport expired yesterday no longer clears the 
   * At 6f1e66257c, a null expiry not counting: **1 FAIL** (the no-expiry Send).
   * Restored after each: 9/0.
 * `check_fo13s_identity_browser.ts`: **39/39 passed**. `check_fo13i_identity.ts`: **27 passed, 0 failed**.
-* `graph.mjs --check` **exit 0**; `count-any.mjs --against origin/main` **exit 0** (413 = 413); `run-suites.sh --changed origin/main..HEAD` selects ALL, because a shared file is touched. Here I run the 21 suites that use the identity check or the retainer Send, by `--only`; their result is added when the run ends. The PR's GitHub check runs the rest.
+* `graph.mjs --check` **exit 0**; `count-any.mjs --against origin/main` **exit 0** (413 = 413); `run-suites.sh --changed origin/main..HEAD` selects ALL, because a shared file is touched. Here I run the 21 suites that use the identity check or the retainer Send, by `--only`; all **21 PASS, exit 0** at 3ae4ec5479. They include fo5_retainers 248/0, fo5s retainer screens 66/66, fo6 signing 71/0, fo13c 46/0, pf6b 42/0 and ir2c demo 16/0. The PR's GitHub check runs the rest.
 
 Mutation: compliance/identity/service.ts countingChecks returns every check, expiry ignored -> check_qa612_expired_check.ts FAILS (the expired Send's in-date warning); inDate >= changed to > FAILS 5; a null expiry not counting FAILS 1
 Duplicate check: searched BACKLOG.md and history/BACKLOG-done-*.md (QA612, QA-612, expired identity), open PRs (expir, identity, QA-612), main's code (`git grep -i expir` in retainers/ and compliance/identity/), qa/BUGS.md (QA-612 is the source bug); none
