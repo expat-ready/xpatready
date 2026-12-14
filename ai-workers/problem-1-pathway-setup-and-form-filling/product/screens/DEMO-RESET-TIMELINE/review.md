@@ -110,3 +110,26 @@ Fix (optional): order by each prospect's first `prospect.won` `seq` (a `min(seq)
 * None new. The `MODULE.cases.md` card line waits on #6958, as the PR body and round 1 already say.
 
 Fresh reviewer: Approve eba9cae04e68d67ec77812c6c2c5a26c582f7223
+
+---
+
+## Diff-only after the fresh Approve (eba9cae04e..af1f9c78e9)
+
+Scope: only `git diff eba9cae04e68d67ec77812c6c2c5a26c582f7223..af1f9c78e9f8b678167231dac2e2356a42824c3d` (root `REVIEW.md` §6: a push after Approve gets a diff-only review of that push). It touches three files:
+* `product/qa/reviews/claude-runtime-demo-reset-timeline.pr-comments.md` and this file's fresh-reviewer section: records only (the staged `Fresh reviewer: Approve eba9cae04e…` line and the review notes). No code.
+* `studio/tests/check_demo_reset_timeline.ts:17`: the one code-side change, to the usage comment only. `tsx --tsconfig studio/api/tsconfig.json studio/tests/…` became `tsx studio/tests/…`. No executable line changed.
+
+This is a fix PR for CI part 23 (`its usage line names isolated.sh but not as "isolated.sh <name> <port> start [KEY=V ...] && tsx (or node) studio/tests/check_demo_reset_timeline.ts"`). It fixes the **root cause**: the `--tsconfig …` between `tsx` and the path stopped the LR-110 (usage line must name its isolated copy in the parsed form) regex at `product/tools/run-suites.sh:419` from matching, so the suite fell to the `elif` at `:430` and failed without running.
+
+**0 Important, 0 Nit, 0 Pre-existing**
+
+### How I checked
+* Replayed the parser's own regex (`run-suites.sh:419`) in bash on the new first `studio/tests/check_demo_reset_timeline.ts` line (`grep -m1`, as `:403` does). It matches: name `rt_drt`, port `4438`, env ` AI_LIVE=off PLATFORM_IDENTITY=local PROSPECT_WON_POLL_MS=500`, tool `tsx`, args ` 4438 xr_studio_rt_drt`. So `PROSPECT_WON_POLL_MS=500` still goes to `isolated.sh … start` (`:424`) and to the retry's `recopy` (`:425`).
+* Dropping `--tsconfig` loses nothing in CI: the runner's `$TSX` (`run-suites.sh:159`) is `tsx --tsconfig $S/api/tsconfig.json`, and that is what runs the suite (`:426`).
+* Ran `bash product/tools/run-suites.sh --only "check_demo_reset_timeline.ts"` from the repository root at af1f9c78e9. It used an isolated copy (prefix `runtime_`, port +14000, never :4400) with Postgres on 127.0.0.1:54329. Result: **`| check_demo_reset_timeline.ts | PASS | 140 s | 9/9 passed |`**. The log (`studio/var/suites/check_demo_reset_timeline.log`) shows T1, T4 setup and the T4 code-order checks passing on that copy.
+* Journey test: not applicable, no score (records and a test comment only; no screen changed).
+
+### Findings
+None. The earlier fresh-review Nit 1 (the "the code it had" comments at `prospect-won.ts:111`/`:158`) is outside this diff and is unchanged. It stays as recorded above.
+
+Fresh reviewer: Approve af1f9c78e9f8b678167231dac2e2356a42824c3d
