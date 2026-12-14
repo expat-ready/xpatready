@@ -183,7 +183,7 @@ export async function runProof(env: NodeJS.ProcessEnv, log: (s: string) => void 
     });
 
     await step("C3", async (ids) => {
-      const pi = await stripe.paymentIntents.create({ amount: 150, currency: "cad", payment_method: TEST_CARD_OK, payment_method_types: ["card"], confirm: true, metadata: { invoice_id: run, proof: run } }, { stripeAccount: account, idempotencyKey: `${run}-c3` });
+      const pi = await stripe.paymentIntents.create({ amount: 150, currency: "cad", payment_method: TEST_CARD_OK, allowed_payment_method_types: ["card"], confirm: true, metadata: { invoice_id: run, proof: run } }, { stripeAccount: account, idempotencyKey: `${run}-c3` });
       ids.payment_intent = pi.id; shared.intent = pi.id;
       // Break m1: refunded at the end if C4 did not (the same key as C4: one refund either way).
       cleanup.push(() => stripe.refunds.create({ payment_intent: pi.id, amount: 150 }, { stripeAccount: account, idempotencyKey: `${run}-c4` }));
@@ -269,7 +269,7 @@ export async function runProof(env: NodeJS.ProcessEnv, log: (s: string) => void 
       await advance(stripe, c.clock, c.now + 2 * DAY);
       const paused = await until(() => billing.subscription(sub.id), (s) => s.status === "paused");
       must(paused.status === "paused" && SUB_OF.paused === "PAYMENT_HOLD", `after the trial: ${paused.status}`);
-      const si = await stripe.setupIntents.create({ customer: c.customer, payment_method: TEST_CARD_OK, payment_method_types: ["card"], confirm: true, usage: "off_session" });
+      const si = await stripe.setupIntents.create({ customer: c.customer, payment_method: TEST_CARD_OK, allowed_payment_method_types: ["card"], confirm: true, usage: "off_session" });
       ids.setup_intent = si.id;
       await billing.useCardAndResume(sub.id, si.id);
       const back = await until(() => billing.subscription(sub.id), (s) => s.status === "active");

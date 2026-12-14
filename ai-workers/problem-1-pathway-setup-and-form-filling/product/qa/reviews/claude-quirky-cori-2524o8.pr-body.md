@@ -37,6 +37,8 @@ Mutation: studio/api/src/client-money/card/stripe-rail.ts NOT PROVEN line "listS
 
 * Fresh reviewer round 3 on 4b83dc6fc4 (whole head, REVIEW.md §6): Approve, 0 Important. Nits left for the record follow-up (no code push after the Approve): `proves()` to also compare the DIRTY_PATHS files at the record's commit; `fileURLToPath` for the walk's STUDIO path (a folder with spaces gives `commit: null`, failing closed); the proposed job's comment says `always()` where its condition is `!cancelled()`. Its first Nit (14 for 24 in Checks) is fixed here. After the Approve, this body moved from the repo-root `qa/reviews/` to `product/qa/reviews/`, where the opener reads it (OPENER-ROOT-BODY); no code changed.
 
+* After the founder's Approve on 91125e5: the PR's `types` check failed on 3c843ddf6 (`node product/tools/typecheck.mjs`: "2 new type error(s)": TS2561 `payment_method_types` does not exist in `PaymentIntentCreateParams` / `SetupIntentCreateParams`, stripe-proof.ts lines 186 and 272; stripe@23.1.0 names it `allowed_payment_method_types`, CHANGELOG and esm/resources/PaymentIntents.d.ts). Fixed: both calls use `allowed_payment_method_types: ["card"]`; `typecheck.mjs` now "PASS no new type errors (15 known, 0 fixed)" (exit 0); the guard 25 passed, 0 failed. `walk j_57` on this PR fails only its keyless "part missing: test-mode proof, part 5: no test connected account on this copy" steps (12 PASS, 14 FAIL), as on the other open client-money PR (claude/runtime-disputes); this PR changes only comments in client-money.
+
 ## Checks
 * `tsx --tsconfig studio/api/tsconfig.json studio/tests/check_stripe_proof_lines.ts`: 25 passed, 0 failed (exit 0).
 * The mutation above: 24 passed, 1 failed (exit 1); file restored.
