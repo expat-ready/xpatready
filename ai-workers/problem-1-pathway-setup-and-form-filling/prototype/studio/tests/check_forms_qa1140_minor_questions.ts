@@ -1,16 +1,18 @@
 // QA-1140 (Major, forms): on a Visitor visa case whose application date is not in yet, an adult was asked the two
 // required "If under 18" questions (who they travel with, custody), and "travels with" has no true answer for an adult.
 // Fixed in engine/render.ts (falseAtAnyAge): the adult is asked the application date, not the minor's facts; a child
-// still is. Isolated copy only, never :4400. US$0.
-//   zsh studio/tools/isolated.sh forms_q1140 4451 start --ttl 30 && trap 'zsh studio/tools/isolated.sh forms_q1140 4451 stop' EXIT &&
-//   tsx studio/tests/runtime/setup_visitor_visa.ts 4451 xr_studio_forms_q1140 && tsx studio/acceptance/lib/setup_vv_m3.ts 4451 xr_studio_forms_q1140 &&
-//   tsx studio/tests/check_forms_qa1140_minor_questions.ts 4451 xr_studio_forms_q1140
-import { CLIENT, agent, call, main, needVisitorVisa, ok, openCase, yearsAgo } from "../acceptance/lib/m3.ts";
+// still is. Isolated copy only, never :4400. US$0. It resets its copy and loads the configured checkpoint itself (as
+// check_b155_siblings.ts does), so the suite runner (run-suites.sh) runs it by its one usage line on its own copy.
+//   zsh studio/tools/isolated.sh forms_q1140 4451 start && tsx studio/tests/check_forms_qa1140_minor_questions.ts 4451 xr_studio_forms_q1140
+import { AUTHOR, CLIENT, PORT, agent, call, main, needVisitorVisa, ok, openCase, yearsAgo } from "../acceptance/lib/m3.ts";
 
 type Q = { subjectId: string; fact: string; required: boolean; hidden: boolean };
 const U18 = ["person.travels_with", "person.custody"];
 
 await main("qa-1140-minor-questions", "QA-1140: the 'If under 18' questions are asked of minors only (C6.2, C6.4)", async () => {
+  if (PORT === 4400) { console.log("STOP  never the demo (:4400): this check resets its copy"); process.exit(2); }
+  const reset = await call("POST", "/demo/reset", { confirm: "RESET" }, AUTHOR), load = await call("POST", "/demo/load", { sample: "configured" }, AUTHOR);
+  if (reset.status >= 300 || load.status >= 300) { console.log(`STOP  the configured checkpoint did not load: reset ${reset.status}, load ${load.status} ${JSON.stringify(load.body?.detail ?? "").slice(0, 300)}`); process.exit(2); }
   const c = await openCase(needVisitorVisa(), [
     { role: "principal", name: "Sample Client A", dob: yearsAgo(40) },
     { role: "child", name: "Sample Child 10", dob: yearsAgo(10) },
