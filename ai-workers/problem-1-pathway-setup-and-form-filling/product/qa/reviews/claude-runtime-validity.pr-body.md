@@ -1,6 +1,6 @@
-Title: runtime: SA1B-VALIDITY — document validity against the filing date and the stay (migration 20261214170000_shared__sa1b_validity)
+Title: runtime: SA1B-VALIDITY — document validity against the filing date and the stay (migration 20261214220800_shared__sa1b_validity)
 
-Migration (additive, after main's newest 20261214055200 and #7107's 20261214101500): `prisma/migrations/20261214170000_shared__sa1b_validity/`, with its `rollback.sql`. The tech lead reads it before it queues (P-601, P-823). It adds two nullable columns:
+Migration (additive, after main's newest 20261214055200 and #7107's 20261214101500 and CP1-ACTIVITY's 20261214190000): `prisma/migrations/20261214220800_shared__sa1b_validity/`, with its `rollback.sql`. The tech lead reads it before it queues (P-601, P-823). It adds two nullable columns:
 * `document_type.expiry_reference` (`SUBMISSION` or `END_OF_STAY`), with two checks: the value check, and a rule that a non-draft type carrying a reference day must have its citation.
 * `filing.target_filing_on` (DATE).
 
@@ -170,7 +170,12 @@ pr-suites parts (19) on bb8ede9767 failed in `check_csw4_walls.ts`: {"unlisted":
 * The migration stamp `20261214170000_shared__sa1b_validity` is kept: migration-slots PASS, 1 new migration against main's newest `20261214101500`.
 * Checks re-run on the merge: check_csw4_walls 65 passed, 0 failed. check_csw3_firm_scope 166/166 (isolated copy, PLATFORM_IDENTITY=local). check_sa1b_validity 55/55, check_csd5_flags 41/41, check_csd5_flags_browser 40/40, check_csd5c_type_defaults 24/24 (isolated copy). Typecheck: no new errors (15 known, 0 fixed).
 
+## Re-dated again (pr-rules in the merge queue, 14 Dec 2026, 22:08 UTC)
+* pr-rules failed on `a80637d553` in the queue: "its stamp 20261214170000 is not after main's newest migration 20261214190000". Main's newest migration is CP1-ACTIVITY's `20261214190000_front-office-activity__cp1_activity_view_document`, which adds one enum value to `FoPortalActivityKind` and touches nothing this row uses. The branch still merges cleanly with main, so main is not merged (P-270).
+* The folder is renamed to `20261214220800_shared__sa1b_validity`, the stamp the check named. rollback.sql's header and its `DELETE FROM "_prisma_migrations"` line follow. `migration.sql` is byte-for-byte unchanged.
+
 ## Question for the tech lead
+* **Round 9 (diff-only review of the re-date):** `Lead allows round 9:`, then `Lead read the diff: <head>` and `Reviewer: Approve <head>` on the new head.
 * **Round 8 (diff-only review of the merge of main for #7107's conflict):** `Lead allows round 8:`, then `Lead read the diff: <head>` and `Reviewer: Approve <head>` on the new head.
 * **Rounds 4 and 5 need your lines (REVIEW.md §6):** `Lead allows round 5:` (and round 6, the diff-only review of this run's merge of main), as your comment 7707004598 offers, and then `Lead read the diff: <head>` on the head. Round 4 (comment-only LR-138 fix, `75bbf158f0`) and round 5 (merge and re-date) are both diff-only.
 

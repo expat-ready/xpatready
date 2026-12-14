@@ -16,7 +16,7 @@ The lane hook refuses a lane posting a gate line, marking a PR ready or labellin
 11. `Reviewer: Approve 161c9f5fb84430cc792d270fd25a6bb2788ee6b3` (round 8, diff only, 739b168b50..161c9f5fb8, done on the tech lead's comment 7712825316). This is the merge of main (29d5da58ed) for #7107's conflict in CS-W3's PROVEN list: both entries are kept, PROVEN 68, census 81. 0 Important, 0 Nit. It is staged in `qa/reviews/claude-runtime-validity.approve`. Every commit after 161c9f5fb8 is a record only.
 
 **Left for the Lead, in order** (the tech lead read the migration on 070c3a6b3e: no schema objection; the folder is renamed since, and its body is unchanged):
-1. `Lead allows round 8:` (REVIEW.md §6), as comment 7712825316 offers (round 7 was allowed on 739b168b50) (round 5 was allowed in comment 7707619963).
-2. `Lead read the diff: <head>` on the head (`prisma/migrations/20261214170000_shared__sa1b_validity/`).
+1. `Lead allows round 9:` (REVIEW.md §6) for the re-date (round 8 was allowed in comment 7713630614) (round 5 was allowed in comment 7707619963).
+2. `Lead read the diff: <head>` on the head (`prisma/migrations/20261214220800_shared__sa1b_validity/`, re-dated after round 8).
 3. `Reviewer: Approve <full head sha>` on the head. ready-opener then marks the draft ready.
 4. The proposed rows under "Rows for the Lead" in the PR body: ASSUMPTIONS C13, compliance-trace IRCC-P3-12, the focus-list line for R1.70, and the backlog size correction.
