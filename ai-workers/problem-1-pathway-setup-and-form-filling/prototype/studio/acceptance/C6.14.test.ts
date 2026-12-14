@@ -2,7 +2,8 @@
 // product/screens/B136/concept.md r2). A line asked once for the couple ("couple_once", C3.16's Household) or once for
 // the application ("case", Filing) is one checklist item with providers: the document type's default roles (a library
 // change a second person approves, released with the next release), matched among everyone on the case, nobody under 18
-// or of unknown age; none set or none left, the person the item is for provides it; the case officer changes them with a
+// or of unknown age; none set or none left, the principal applicant provides it (P-1025, QA-332: never a person under 18);
+// the case officer changes them with a
 // reason. Visitor visa's "Marriage certificate copy" on the configured checkpoint (the roles are Sample, Unconfirmed:
 // expert; AGENTS rule 4: they show the mechanism, not what IRCC asks). No AI (US$0). Every step through the product's
 // own routes; no SQL write.
@@ -49,8 +50,8 @@ await main("C6.14", "One document for the whole application: one item, default p
   // ------------------------------------------------------------------ before: a case on the checkpoint's release
   const A = await marriedCase(FAMILY.slice(0, 2));
   let m = linesOf(await list(A.id, A.officer), MARRIAGE);
-  ok("C6.14-1 pass (BR-2, BR-5; SA-1B-151 r1): before any roles, the marriage certificate is one item, on the spouse's list, provided by the person it is for",
-    m.length === 1 && m[0].on === "Sample Spouse A" && m[0].shared === "couple" && names(m[0].providers) === "Sample Spouse A" && m[0].providers_rule === "first_applicant" && /names no provider/.test(m[0].providers_words ?? ""), m);
+  ok("C6.14-1 pass (BR-2, BR-5; SA-1B-151 r1): before any roles, the marriage certificate is one item, on the spouse's list, provided by the principal applicant (P-1025)",
+    m.length === 1 && m[0].on === "Sample Spouse A" && m[0].shared === "couple" && names(m[0].providers) === "Sample Client A" && m[0].providers_rule === "principal" && /names no provider/.test(m[0].providers_words ?? ""), m);
 
   // ------------------------------------------------------------------ BR-1: the library change, refusals first
   const propose = (key: string, roles: string[], actor = AUTHOR, reason = "C6.14 pack: SA-1B-151 r5's example (Sample).") => call("POST", `/library/document-types/${key}/providers`, { roles, reason }, actor);
@@ -87,7 +88,7 @@ await main("C6.14", "One document for the whole application: one item, default p
 
   // ------------------------------------------------------------------ a case pinned to the earlier release keeps its fallback
   m = linesOf(await list(A.id, A.officer), MARRIAGE);
-  ok("C6.14-12 pass (challenge M3): the case pinned to the earlier release still has the person it is for as provider", m.length === 1 && names(m[0].providers) === "Sample Spouse A" && m[0].providers_rule === "first_applicant", m.map((x) => [x.on, names(x.providers)]));
+  ok("C6.14-12 pass (challenge M3): the case pinned to the earlier release still has its fallback, the principal applicant, as provider", m.length === 1 && names(m[0].providers) === "Sample Client A" && m[0].providers_rule === "principal", m.map((x) => [x.on, names(x.providers)]));
 
   // ------------------------------------------------------------------ BR-2, BR-3: a new case: one item, two providers
   const B = await marriedCase(FAMILY);
@@ -103,8 +104,8 @@ await main("C6.14", "One document for the whole application: one item, default p
   // ------------------------------------------------------------------ BR-4, BR-5: under 18 and unknown age are skipped
   const C = await marriedCase([{ role: "principal", name: "Sample Client C", dob: null }, { role: "spouse_or_partner", name: "Sample Spouse C", dob: yearsAgo(17) }]);
   m = linesOf(await list(C.id, C.officer), MARRIAGE);
-  ok("C6.14-17 fail → fallback (BR-4, BR-5; SA-1B-151 r3): a principal of unknown age and a spouse of 17 are both skipped, so the person the item is for provides it, and the words say why",
-    m.length === 1 && names(m[0].providers) === "Sample Spouse C" && m[0].providers_rule === "first_applicant" && /cannot be checked/.test(m[0].providers_words ?? "") && /is 17 on/.test(m[0].providers_words ?? ""), m.map((x) => x.providers_words));
+  ok("C6.14-17 fail → fallback (BR-4, BR-5; P-1025, QA-332): a principal of unknown age and a spouse of 17 are both skipped by the roles, so the principal applicant provides it, never the 17-year-old, and the words say why",
+    m.length === 1 && names(m[0].providers) === "Sample Client C" && !m[0].providers.some((p) => p.label === "Sample Spouse C") && m[0].providers_rule === "principal" && /Sample Client C, the principal applicant, provides it/.test(m[0].providers_words ?? "") && /cannot be checked/.test(m[0].providers_words ?? "") && /is 17 on/.test(m[0].providers_words ?? ""), m.map((x) => x.providers_words));
   await answer(C.id, C.subjects["Sample Client C"], "person.date_of_birth", yearsAgo(18), C.officer);
   m = linesOf(await list(C.id, C.officer), MARRIAGE);
   ok("C6.14-18 pass (BR-4): once the principal's birth date shows 18 today, the principal is named and the spouse of 17 still is not", names(m[0]?.providers) === "Sample Client C" && m[0]?.providers_rule === "type_roles", names(m[0]?.providers));
