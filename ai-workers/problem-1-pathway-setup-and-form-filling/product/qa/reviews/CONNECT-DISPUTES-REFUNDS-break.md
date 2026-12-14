@@ -32,7 +32,7 @@ SHA: f173fd7d32d1bc2d0a1b0d56ea1561d869b8605b (branch claude/runtime-disputes). 
 ### M5 (Major): a dispute breaks the kept-credit rule, so credit kept from a payment survives that payment's chargeback and can be spent
 * Repro (X6): pay by card (1,000.00), then record a 500.00 overpayment and `Refunds.choose(KEEP_AS_CREDIT)`. Set the rail to lost and POST closed. Then insert an APPLIED −500.00 on another invoice of the same client.
 * Actual: the dispute step is written with no check, and the invoice reads Part paid with 500.00 due. Applying the credit is ACCEPTED, so the same 500.00 is counted both as paid on invoice 1 and as credit on invoice 2. `money_credit_kept_holds(A, inv)` now raises ("must stay paid over … (now -500.00): reverse the kept credit first"). Every later refund, trust entry or line change on that invoice is refused until the credit is unwound by hand.
-* Cause: the trigger `money_card_dispute_write` (migration 20261214070000) never calls `money_credit_kept_holds`, which the other writers do.
+* Cause: the trigger `money_card_dispute_write` (migration 20261214180000) never calls `money_credit_kept_holds`, which the other writers do.
 
 ### Minor and Nit
 * **m1 (Minor):** disputes are capped one row at a time, never in total. Two dispute ids on one 1,000.00 payment (X2) give `Disputed due=200000`. Stripe allows one dispute per charge, so this is reachable only through a misbehaving rail or the SQL path. Trigger `money_card_dispute_write` checks `NEW.amount_minor > p.amount_minor` only.
