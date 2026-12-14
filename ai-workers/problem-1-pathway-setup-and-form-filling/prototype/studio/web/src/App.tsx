@@ -158,7 +158,7 @@ function Shell() {
         {/* DEMO-MENU: the Demo menu only where /api/demo is served (a local copy); off it every demo route is a 404. */}
         {demoOn && !recording ? <DemoControls loaded={!!session.data?.sampleLoaded} programsExist={(session.data?.counts?.programs ?? 0) > 0} /> : null}
         {/* BK-4a: the one person picker (all nine people, three groups); QA-54's case person is in it too. */}
-        <PersonPicker area="studio" />
+        <PersonPicker />
         <ThemeToggle />
       </>}
       band={!casePerson ? <DraftBar /> : null}
