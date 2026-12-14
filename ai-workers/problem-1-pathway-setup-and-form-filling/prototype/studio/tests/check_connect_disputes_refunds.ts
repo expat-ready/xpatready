@@ -262,6 +262,27 @@ try {
   rail.dispute(acctA, pi7, "dp_Cdr7", "needs_response"); await hook("charge.dispute.created", acctA, "evt_cdr_created_7", "dp_Cdr7");
   const h7 = await tryIt(() => withFirm(A, () => money.record(ctxOf(A, "user-R"), I7, { method: "BANK_TRANSFER", amountMinor: 100000, idempotencyKey: "cdr-m4-pay-7" })));
   ok("CDR break M4 fail: a payment recorded by hand on a Disputed invoice → 409 DISPUTED, nothing saved", !h7.ok && h7.status === 409 && h7.code === "DISPUTED" && count(`money_payment where invoice_id = '${I7}'`) === 1, h7);
+  // Review round 2 (R2-I2): trust never pays a Disputed invoice (the same firm with trust on; no balance, so a payable invoice says NOT_AVAILABLE).
+  sql(`select set_config('app.firm_id', '${A}', false); update money_payment_settings set trust_answer = 'YES', trust_answered_by = 'seed:CDR', trust_answered_at = now() where firm_id = '${A}'`);
+  const { applyTrust } = await import("../api/src/client-money/trust/money-out.ts");
+  const tr = (inv: string) => tryIt(() => withFirm(A, () => db.$transaction((tx) => applyTrust(tx as never, auditEvent, { firmId: A, by: "staff:cdr", today: new Date().toISOString().slice(0, 10), invoiceId: inv, amountMinor: 100 }))));
+  const t7 = await tr(I7), t1 = await tr(I1);
+  ok("CDR review R2-I2 fail: paying a Disputed invoice from trust → 409 DISPUTED, no trust entry; an Open invoice is refused for another reason (no balance)",
+    !t7.ok && t7.status === 409 && t7.code === "DISPUTED" && !t1.ok && t1.code !== "DISPUTED" && count(`money_trust_entry where invoice_id in ('${I7}', '${I1}')`) === 0, [t7, t1]);
+  // Review round 2 (R2-I1): a dispute step waits for the invoice's lock, as a refund or a payment takes it.
+  const I9 = await invoice(A, PA), pi9 = await paidByCard(A, acctA, I9);
+  rail.dispute(acctA, pi9, "dp_Cdr9", "needs_response");
+  let during = "x";
+  await withFirm(A, () => db.$transaction(async (tx) => {
+    await tx.$queryRaw`select 1 from money_invoice where firm_id = ${A}::uuid and id = ${I9}::uuid for update`;
+    const pending = hook("charge.dispute.created", acctA, "evt_cdr_lock_9", "dp_Cdr9");
+    await new Promise((r) => setTimeout(r, 1500));
+    during = steps("dp_Cdr9");
+    void pending.catch(() => undefined);
+  }, { timeout: 20_000 }));
+  for (let i = 0; i < 40 && steps("dp_Cdr9") === ""; i++) await new Promise((r) => setTimeout(r, 250));
+  ok("CDR review R2-I1 fail: while a refund or payment holds the invoice's lock, the dispute event waits (nothing written), then writes its step once the lock is released",
+    during === "" && steps("dp_Cdr9") === "OPEN/100000" && (await view(A, I9)).statusWord === "Disputed", { during, after: steps("dp_Cdr9") });
   // M5: credit kept from a disputed payment: the line says to reverse it.
   const I8 = await invoice(A, PA), pi8 = await paidByCard(A, acctA, I8, 150000), pay8 = sql(`select id from money_payment where invoice_id = '${I8}'`);
   const k8 = await tryIt(() => withFirm(A, () => refunds.choose(ctxOf(A, "user-R"), pay8, { choice: "KEEP_AS_CREDIT" })));

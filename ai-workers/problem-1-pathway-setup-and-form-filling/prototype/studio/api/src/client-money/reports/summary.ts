@@ -1,6 +1,7 @@
 // FO-7r part 1 (R1.111; AG-6-28 rules 1-2; shape r1-111-shape.md, Lead 4 on #3634): the money summary of one client,
 // per case (and before a case) and per currency, then per currency for the client: billed, paid, paid from trust,
-// credited, written off, refunded, owed, days the oldest invoice is overdue, trust balance, credit. Paid is money
+// credited, written off, refunded, owed, days the oldest invoice is overdue, trust balance, credit (CONNECT-DISPUTES-REFUNDS:
+// refunded nets the statement's REFUND_FAILED lines, and paid leaves out what its CARD_DISPUTE lines hold back). Paid is money
 // received (into operating less its refunds, plus trust applied): credit applied is the same money again, so it is its
 // own figure, `creditAppliedMinor`, never added to paid (break M1). `waitingMinor` is money paid beyond the bill that
 // waits for a person's choice (refund or keep as credit); the statement's closing balance is owed − waiting. Unbilled items have

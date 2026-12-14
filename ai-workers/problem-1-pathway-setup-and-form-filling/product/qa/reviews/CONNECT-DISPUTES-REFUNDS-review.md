@@ -56,3 +56,69 @@ Note for the tech lead: while this review ran (from 01:42 UTC), someone else was
 
 Verdict: Changes f173fd7d32d1bc2d0a1b0d56ea1561d869b8605b
 Reviewer: Changes f173fd7d32d1bc2d0a1b0d56ea1561d869b8605b
+
+# Round 2 (5629124)
+
+**SHA reviewed: 5629124daa63027b511eb89a698c1c2a0ff466f9.** Diff only (REVIEW.md §6, P-277): `git diff f173fd7d32d1bc2d0a1b0d56ea1561d869b8605b..5629124daa -- prototype/studio`, plus the round-1 review, the breaker's report and the PR body's "Round 1 findings". Risky PR (client money, a migration): every Important must be fixed or resolved with a one-line reason (§5).
+
+3 Important, 1 Nit, 1 Pre-existing
+
+## What I ran (committed tree of 5629124, clean checkout; scratch DBs on 127.0.0.1:54329)
+* `tests/check_connect_disputes_refunds.ts`: **29 passed, 0 failed, exit 0**.
+* `tests/check_pfr2cm_metrics.ts`: **46 passed, 0 failed**. `tests/check_fo7a_money_schema.ts`: **122 passed, 0 failed** (round-1 I2).
+* `tests/check_fo7r_statement.ts`: **45 passed, 1 failed** (S8, the 300 ms budget), twice at 5629124. The same test at f173fd7 in a throwaway worktree, run alternately: one failure (page 1 at 362 ms) and one pass. The in-database times at 5629124 (243 ms and 235 ms) are no slower than at f173fd7 (362 ms and 247 ms). The failure is noise at the budget line, not this diff: see P1.
+* Journey test (journey-test skill, reviewer role): **not scored, not applicable**, as in round 1. The diff changes no screen or flow a person can walk. The two new statement line words appear only after a signed Connect event, and the demo has no Stripe account.
+
+## Round-1 findings
+| Finding | Status |
+|---|---|
+| Review I1 (the reports said 0 owed on a disputed invoice) | **Fixed in 5629124.** `openSql` (metrics.ts:165-167, 177) holds back `money_invoice_disputed` and drops failed refunds. The statement adds `CARD_DISPUTE` and `REFUND_FAILED` (statement.ts:214-219), and the summary adds them up (summary.ts:51-52, 58). "CDR review I1" sets up one client with an open dispute, a lost dispute, a failed refund and a won dispute. It proves owed = the summary's owed = the statement's closing balance = the ageing report's due = 2,000.00. The arithmetic checks out: REFUND (+r) plus REFUND_FAILED (−r) nets in `refunded`, and CARD_DISPUTE (+hold) comes off `operating`. This fixes the root cause for the totals. The new statement line has its own period defect (R2-I3). |
+| Review I2 (firm-first index) | **Fixed in 5629124.** The index is `("firm_id","seq")` in migration.sql:37 and `@@unique([firmId, seq])` in the Prisma schema, with the rollback drop added. FO-7a gives 122/0. |
+| Review N1, N2 / breaker m1 | Fixed (the N1 test; `money_payment_disputed` caps at the payment less its counted refunds). |
+| Breaker M1 (a dispute before its payment was dropped) | **Fixed in 5629124.** disputes.ts:62-67 reads the intent. It records the payment only through `CardPayments.paid`, the one recorder: our-page metadata, firm match and an idempotent intent key. The lock order is the same as a payment event's (the account lock, then `recordCard`'s locks), and the receipt email goes on `after`. "CDR break M1" proves one payment, Disputed, and no second payment from the late event. |
+| Breaker M2 (refund after a chargeback) | **Fixed in 5629124** for the read: refunds.ts:165-167, and the "CDR break M2" test gives 409 OVER_REFUND with 0.00 refundable. The guard can be raced: see R2-I1. |
+| Breaker M3 (lost dispute on a partly refunded payment read Refunded) | **Fixed in 5629124.** The hold is capped at the payment less its counted refunds (migration.sql `money_payment_disputed`). "Refunded" needs no hold in both twins: ports/client-money.ts:91 `!f.disputedMinor` and status-sql.ts:37 `f.disputed = 0`, so the order matches word for word (Draft, Written off, Credited, Disputed, Refunded, Paid, Overdue, Part paid, Open). `invoiceStatus` has one caller (facts.ts:49), and it passes both `disputeOpen` and `disputedMinor`. The test proves Open with 1,000.00 due in facts and SQL. |
+| Breaker M4 (hand and trust payments on a Disputed invoice) | **Hand payment fixed in 5629124** (money.ts:121, test "CDR break M4"). The trust refusal (money-out.ts:253) is in the code, but no test proves it: R2-I2. Both guards can be raced: R2-I1. |
+| Breaker M5 (kept credit left unbacked after a chargeback) | **Resolved, reason accepted.** A chargeback is a bank fact that cannot be refused, and the kept credit may already be spent. So a person decides: the lost or opened line names the amount (`keptCreditMinor`, disputes.ts:87-91), Owners are alerted, and the test proves the line. The question below covers the rest. |
+
+## New findings (all inside the round-2 diff)
+
+### R2-I1 (Important): the new DISPUTED and dispute-hold refusals can be raced, because the dispute writer never takes the invoice's lock
+* Bug class: stale read / race (A622).
+* Where: three new checks read dispute state under the invoice row lock: `invoices/refunds.ts:165-167` (`leftToRefund` subtracts `money_payment_disputed`), `invoices/money.ts:121` (record refuses Disputed) and `trust/money-out.ts:253` (trust refuses Disputed). The other side does not use that lock. `card/disputes.ts:81` inserts the step holding only the firm's account advisory lock (`card/account.ts:79, 147`). The `money_card_dispute_write` trigger takes no lock on the payment or the invoice, and `money_refund_write`'s database cap still ignores disputes (the PR's known limits). Nothing serialises the two writers.
+* What happens: staff refund the card payment (or record a hand or trust payment) while the bank's dispute event is being handled. The refund reads a hold of 0 under the invoice lock, and the hook inserts OPEN or LOST without waiting. Both commit, and the client is paid back twice (breaker M2), or trust pays a disputed invoice (breaker M4). No database check catches it afterwards.
+* Fix (root cause): in `CardDisputes.dispute`, before reading `last`, take the invoice's locks the way `recordCard` does (`InvoiceMoney`'s lock: the party's trust lock, then `money_invoice … for update` of `pay.invoiceId`). The order then stays account lock → trust lock → invoice row (FO-7lk). The refund, record and trust paths never take the account lock, so no cycle forms. Either add a test with two transactions (the refund holds the invoice lock, and the dispute event must wait and then see the refund), or name the residual race as a known limit with an X-row. On a risky PR, a one-line reason the tech lead accepts also resolves it.
+
+### R2-I2 (Important): the trust refusal on a Disputed invoice is claimed but not tested
+* Bug class: test proves nothing (a claim without a test).
+* Where: `trust/money-out.ts:252-253`. The PR body says "the trust path has the same guard … and `check_fo7t_money_out` passes", but that suite has no disputed invoice. Deleting line 253 leaves every suite green. Breaker M4's worst harm was client trust money paying fees, which is exactly this path.
+* Fix: add to "CDR break M4" an `applyTrust` on I7 (trust on, a deposit for the client) that expects 409 DISPUTED and an unchanged `money_trust_entry` count. Confirm the test fails with line 253 removed.
+
+### R2-I3 (Important): the statement's CARD_DISPUTE line is today's hold, dated at the newest step, so reprinting a past period changes it
+* Bug class: current state dated as history (wrong data per period).
+* Where: `reports/statement.ts:216-219`. There is one line per payment. Its amount is `money_payment_disputed(p)` now, and its date is the newest step's `created_at`, and it disappears when the hold is 0. Every other line in the ledger is a fact at its own time: statement.ts:3-5 says "every fact that changes what the client owes …, in time order", and the period's opening and closing come from that (statement.ts:18-20).
+* What happens: a dispute opens on 1 Dec and is lost on 15 Jan. A December statement printed (or emailed, FO-7r part 2) in December closes 1,000.00 higher. Reprinted in February, the same December statement closes 1,000.00 lower, because the line has moved to 15 Jan. If instead the dispute is won, the line vanishes: January has no line explaining why the balance the client was sent dropped. Totals over all time (the summary, the I1 test with no period) are right, so the I1 test cannot see this.
+* Fix: one CARD_DISPUTE line per step, dated at that step. Its amount is the payment's hold after the step less the hold before it (the same capped rule, using `lag` over the payment's steps by `seq`). A won dispute then shows a minus line, and the sum still equals `money_payment_disputed`. Add an S-case with `from`/`to` around an OPEN step and a later LOST or WON step. Alternatively, resolve it with a one-line reason and a known-limit line plus an X-row ("statement shows disputes as of today").
+
+### R2-N1 (Nit): the statement's and summary's own descriptions do not list the two new line kinds
+* Bug class: doc drift.
+* Where: `reports/statement.ts:3-13` (the INVOICES line list and "term for term, the facts FACTS_LATERAL reads") and `reports/summary.ts`'s header. Both still describe paid as operating − refunded + trust + applied.
+* Fix: add "a card refund that failed (−), what a card dispute holds back (+)" and "− disputed".
+
+### P1 (Pre-existing): FO-7r S8's 300 ms budget fails about half the time on this machine
+* Bug class: flaky timing test.
+* Where: `tests/check_fo7r_statement.ts:349`. It failed at f173fd7 too (page 1 at 362 ms), so it is not this diff. Log it for a later row (median of more runs, or a margin), not in this PR.
+
+## What I checked in the new code and found right
+* `money_payment_disputed`: the newest step per dispute, OPEN or LOST, summed, then `least(…, payment − refunds not failed)` and `greatest(0, …)`. It is STABLE with a fixed search_path, runs with the caller's rights (RLS applies), and the rollback drops it before `money_invoice_disputed`. `money_invoice_disputed` now sums it over the invoice's CARD/OPERATING payments only, the same set the trigger allows.
+* `Refunds.leftToRefund`: own = amount − refunded − kept − held. The hold is capped at amount − refunded, so `own` can be negative only through `kept`, and `Math.max(0, own)` was already there.
+* `openSql`'s `dp` term calls the function only for invoices that have a dispute row, and the `rf` change matches FACTS_LATERAL's failed-refund rule. The metrics suite is still 46/0.
+* The dispute of amount 0 (breaker nit) now records nothing (disputes.ts:59). The N1 short-cut is firm-scoped (disputes.ts:77).
+* The web contract and the PDF words carry both new kinds (contract.ts:51, statement-document.ts:27).
+
+## Questions (left-out work, P-582)
+* Breaker M5 remainder: credit kept from a payment whose dispute holds money can still be applied to another invoice until a person reverses it. Recommendation: an X-row to refuse applying KEPT credit whose source payment has a hold.
+* Applying client credit (`money_credit_entry` APPLIED) to a Disputed invoice is a third way to pay it, and it has no DISPUTED refusal. Recommendation: the same X-row, or X-12.
+
+Verdict: Block 5629124daa63027b511eb89a698c1c2a0ff466f9
+Reviewer: Block 5629124daa63027b511eb89a698c1c2a0ff466f9

@@ -84,6 +84,12 @@ export class CardDisputes {
     if (!pay || pay.method !== "CARD" || pay.receivedInto !== "OPERATING" || !pay.invoiceId) return `${recorded}a dispute naming no card payment of this firm: ignored`;
     if (pay.currency !== d.currency) return "a dispute in another currency than its payment: ignored";
     const state = disputeState(d.status), amount = Math.min(Math.max(d.amountMinor, 1), pay.amountMinor);
+    // Review round 2 (R2-I1): FO-7lk's lock order, as a refund, a payment by hand or from trust takes it (the party's trust
+    // lock, then the invoice row), before the dispute's state is read: a refund at the same moment waits for this step, or
+    // this step for the refund, so the refund's "what is left" always counts the dispute.
+    const [lk] = await tx.$queryRaw<{ party: string | null; currency: string }[]>`select coalesce(person_id, company_id)::text as party, currency::text as currency from money_invoice where firm_id = ${f}::uuid and id = ${pay.invoiceId}::uuid`;
+    if (lk?.party) await tx.$executeRaw`select money_trust_lock(${f}::uuid, ${lk.party}::uuid, ${lk.currency}::"MoneyCurrency")`;
+    await tx.$queryRaw`select 1 from money_invoice where firm_id = ${f}::uuid and id = ${pay.invoiceId}::uuid for update`;
     const last = await tx.moneyCardDispute.findFirst({ where: firmScope(firmId, { stripeDisputeId: d.id }), orderBy: { seq: "desc" }, select: { state: true, amountMinor: true } });
     if (last && last.state === state && last.amountMinor === amount) return `dispute ${state.toLowerCase()}: no change`;
     if (!last && state === "WON") {

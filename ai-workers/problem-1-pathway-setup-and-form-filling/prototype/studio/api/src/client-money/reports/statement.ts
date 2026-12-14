@@ -1,5 +1,7 @@
 // FO-7r part 1 (R1.111; AG-6-28 rules 1, 3; AG-6-30; shape r1-111-shape.md, Lead 4 on #3634): the client statement as
-// data, the source of the PDF and the emailed statement (part 2). Two accounts, each per currency, never added together:
+// data, the source of the PDF and the emailed statement (part 2). Two accounts, each per currency, never added together
+// (CONNECT-DISPUTES-REFUNDS adds two INVOICES line kinds: REFUND_FAILED, a failed card refund's amount back (−), and
+// CARD_DISPUTE, what card disputes hold back from a payment now (+), dated at the dispute's newest step):
 //   * INVOICES: every fact that changes what the client owes on their issued invoices, in time order, each signed as it
 //     moves the balance: the invoice issued (+ its stored total, money_invoice_total), a payment into operating (−), a
 //     refund of a payment (+), trust applied (− the withdrawal) and a correction of it (+), money a credit note's "Refund

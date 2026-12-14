@@ -10,7 +10,7 @@ What could break: invoice status and due amounts for invoices with a disputed ca
 ## What and why (row CONNECT-DISPUTES-REFUNDS, word for word from origin/claude/answers-vendor-rows-1214)
 Done when: Tests per event on the fake rail: invoice paid → dispute created → invoice reads disputed and the balance is outstanding; dispute lost → reversal recorded; dispute won → paid again; refund failed → the refund is undone and the alert shows. The same event twice changes nothing. A mutation (the dispute ignored) FAILS the dispute test. Unknown event types still ignored. Breaker report attached. Stop after 3 tries.
 
-Stop after 3 tries (try 2 of 3: round 1's reviewer and breaker asked for changes, all fixed below).
+Stop after 3 tries (try 3 of 3: round 1 Changes, round 2 Block (reviewer, 3 Important). Round 2's findings are fixed or resolved below. A round 3 waits on the tech lead: see Questions).
 
 Duplicate check: searched BACKLOG*.md and history/BACKLOG-done-*.md ("dispute", "refund.failed"), open PRs (titles and branches: dispute, refund, stripe, connect), main's code (`api/src`, `ports`, `prisma/migrations`: "charge.dispute", "refund.failed", "dispute") and qa/BUGS.md; none (FO-7c: Connect built, no dispute handling; X-12: disputed-invoice screens, later; metrics.ts says "no dispute is recorded on main").
 
@@ -37,7 +37,16 @@ Each fix has a test that fails on f173fd7 and passes now (run with the fixes put
 * Review question 3: Written off and Credited now outrank Disputed, so a credited invoice still refuses a recorded payment.
 * Breaker nit (a 0 amount became a 0.01 hold): fixed; a dispute of no amount records nothing.
 
+## Round 2 findings, each answered once (reviewed 5629124daa63027b511eb89a698c1c2a0ff466f9; fixes in the next head)
+* R2-I1 (race: a dispute step written beside a refund or payment): fixed. `CardDisputes.dispute` takes FO-7lk's lock order (the party's trust lock, then the invoice row) before reading the dispute's state, as refunds and payments do. Test "CDR review R2-I1": a transaction holding the invoice lock makes the dispute event wait (nothing written), then the step lands. With the lock removed: 30 passed, 1 failed, exit 1.
+* R2-I2 (trust refusal untested): fixed with test "CDR review R2-I2": paying a Disputed invoice from trust gives 409 DISPUTED and no trust entry; an Open invoice is refused for another reason.
+* R2-I3 (the statement's CARD_DISPUTE line is today's hold, dated at the newest step): resolved as a known limit (below), with a proposed X-row. Every reader agrees on what is owed now; only a reprint of a past period can move. Recommendation: X-CDR-STEPS, one statement line per dispute step carrying the change in the hold.
+* R2-N1: the statement and summary header comments now name the two new line kinds.
+* P1 (FO-7r S8 timing): the dispute line now starts from the firm's disputes (none: nothing read). `check_fo7r_statement` gives 46 passed, exit 0 on 6147523.
+
 ## Deviations and known limits
+* Review R2-I3: the statement's CARD_DISPUTE line is today's hold, dated at the dispute's newest step, so a statement for a past period printed after a later step shows the later hold, and a won dispute leaves no line. Proposed X-row: X-CDR-STEPS.
+* Left for an X-row (reviewer's questions): credit kept from a disputed payment can still be applied elsewhere, and applying client credit to a Disputed invoice has no DISPUTED refusal. Recommendation: one row, X-CDR-CREDIT.
 * Not changed, on purpose: `money_refund_write`'s cap, `money_credit_kept_holds` and `ledger-check.ts` L4 still count a failed refund, so they refuse more, never less. The cash-flow refund line in `metrics.ts` and `exports.ts` lists the refund as it happened. No CARD refund can exist on main until FO-7c part 3. Recommendation: FO-7c part 3 swaps them for one "counted refund" rule.
 * Breaker minors left, each with a reason: (a) the app role can set `seq` on a hand-written step: only the hook writes the table, and a step is insert-only; (b) a dispute on a deauthorized account is written on its receipt only (as payment events, `payments.ts` unread); (c) `prevented` counted as won: Unconfirmed, read from the status list in stripe 23.1.0 `Disputes.d.ts`; (d) an inquiry (`warning_*`) holds the full amount: cautious by choice (review question 2), wording for the Lead.
 * `metrics.ts` MS-D24 "Disputed" count stays "not known"; the screens are X-12.
@@ -57,6 +66,8 @@ Card unchanged: the frozen lines stay; this row's tables, entry points and test 
 On the demo: nothing new to click. The status filter has a "Disputed" choice, and an invoice reaches that state only through a signed Connect event (no Stripe account on the demo).
 
 ## Questions for the tech lead
+* Round 3: the stop rule's 3 tries are used (round 2 was a Block). Question for the tech lead: allow round 3 (a diff-only review of the round-2 fixes) or name a fresh reviewer's whole-head review? Recommendation: a fresh whole-head review, since the money path changed twice.
+* X-CDR-STEPS and X-CDR-CREDIT as above: add them to the vendor-audit section?
 * Money path: please read the diff before the Approve line (Lead read). The breaker report is attached on the PR.
 * A Disputed invoice offers no Record payment or pay link (`OWING` stays Open, Overdue, Part paid). Recommendation: keep it that way until the dispute closes.
 
