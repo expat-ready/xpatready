@@ -29,3 +29,16 @@ The whole load run: no p95, no error rate, no VOID check. CAPABILITIES.md is unc
 
 ## Next step (once the seed is in)
 The desk dispatches `load-sec3` from main with firms_today=1 when no deploy is queued and never with zap-baseline; qa then triages the run's `sec3-load-report` artifact against the budgets, run id in the record PR.
+
+## Round 2 (Lead 7's ask, 14 Dec ~00:35Z): SE-5b checked on GitHub; local dry run
+**SE-5b has no PR.** BACKLOG SE-5 (line 1298) names three parts, 5a/5b/5c, one PR each; 5b = "the Visitor visa program with releases 1 and 2". A GitHub search for "SE-5" PRs finds only #6806 (records: the SE rows, merged) and SE-4 work (#6901 concept, #6955 SE-4c, both open); no SE-5a, SE-5b or SE-5c PR exists, open or merged. SE-5 also waits on the founder's design-page Question 3 (estate on `sample-firm` or `sample-demo`) and SE-4.
+**Staging still has no release:** the last three deploys (49178961395, 49182889855, 49183901277; 13 Dec 23:28Z to 14 Dec 00:16Z) succeeded; 49183901277's check 6b: `WARN seed: staging holds no released combination`. So no load run (0 of 3 tries used).
+
+**Dry run, here, no staging request:** k6 v1.7.1 from its GitHub release, SHA-256 checked (cc127a65…655b, as load-sec3.yml pins).
+| Check | Result |
+|---|---|
+| `SEC3_K6=<k6> npx tsx tests/check_sec3_load.ts` | **42 passed, 0 failed** (incl. k6 refuses `https://app.expatready.com` and `http://127.0.0.1:4400` before any request, exit 107; the session token stays out of the summary; refusals never echo credentials) |
+| `k6 run tools/load/sec3.k6.js` against localhost | refused at init, exit 107: the script runs only on `app.staging.lab.expatready.com` or the `xr-staging-app-*` load balancer (`sec3-lib.mjs:12`), so a full local run is not possible by design |
+The script needed no change; nothing was rewritten. No password, key or token was used or written (P-1022).
+
+**Waiting on, in order:** SE-5b's PR (none yet: the Visitor visa program, releases 1 and 2, added to `tools/staging-reset.ts`) merged → the desk runs `staging-reset.ts --dry-run`, then the real run, on staging → a deploy's check 6b prints `PASS seed: one Sample case opened` → one load-sec3 dispatch (firms_today=1). Shorter path if the Lead prefers: any released combination on staging (e.g. the five provincial streams from #6763's reset, if staging has a Provincial nominees program) is enough for check 6b; then SE-5b is not needed for SEC-3.
