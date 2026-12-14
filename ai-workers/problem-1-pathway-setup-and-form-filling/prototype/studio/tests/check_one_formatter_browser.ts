@@ -58,7 +58,7 @@ async function arrived(p: Page): Promise<string> {
   await p.goto(`${BASE}/front-office/leads/${LID}`);
   const s = p.locator('span[title$=" ago"]').first();
   await s.waitFor({ timeout: 30_000 });
-  await p.waitForFunction(() => !!document.querySelector('span[title$=" ago"]')?.textContent?.trim(), null, { timeout: 15_000 }).catch(() => undefined);
+  await p.waitForFunction(() => !!document.querySelector('span[title$=" ago"]')?.textContent?.trim(), null, { timeout: 15_000 });   // fails loudly if the zone never comes
   return (await s.innerText()).trim();
 }
 
