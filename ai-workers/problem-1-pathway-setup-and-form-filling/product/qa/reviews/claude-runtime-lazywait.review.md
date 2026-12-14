@@ -59,3 +59,34 @@ null. Use `m.append(a, i)`.
   today, so nothing is lost now. If it ever became location-aware, a field inside `main` would also need covering.
 
 Reviewer: Changes 2bec89375ad370337d05567ab917fc1e988e7a93
+
+# Review: claude/runtime-lazywait (QA860-LAZY-WAIT), round 2 (diff only)
+
+Reviewed head: 0462d9d058491d7191092eeb68294fd9b19e7c06, diff `2bec89375a..0462d9d058` (3 files: PR body, this review, `check_qa876_narrow_slash.ts`).
+Tests only. No app walk and no journey score, as in round 1.
+
+**0 Important, 0 Nit, 0 Pre-existing**
+
+## Earlier findings
+* **#1 Important: fixed.** I checked each claim in `claude-runtime-lazywait.pr-body.md:12-15` against the code at this head:
+  * There are 7 main-scoped axe plants, each with `include("main")` or `serious(..., scope = "main")`: `pf18s:220`
+    (`axe(q, "main")`, `:66`), `fo7s1:254` (`:119`), `fo7s2_card:310` (`:87`), `fo7s2_pay:281` (`:94`),
+    `fo7s3a_p2:295` (`:107`), `fo7s3a_p3:299` (`:103`) and `fo7s3a_payments_trust:311` (`:102`).
+  * Two plants read the whole page: `fo7s1:150` (its fail reads `figures(po)`, the `:127` page-wide locator) and
+    `pl13:173` (`host.prepend(d)`, read by the document-wide measure).
+  * Two plants come right after a navigation: `pl13:171-173` and `fo7s3a_payments_trust:309-311` (`goto` plus one
+    `waitFor`). Both are correct.
+  * All eight are listed for QA860-LAZY-WAIT-2, and the two after a navigation are marked to go first. The tech lead's
+    "otherwise list them" allows this.
+  * The "fail loudly, never a false pass" reasoning holds. Every fail check asserts that the planted fault is found.
+  * The PL-13 caution about a fixed box hiding the 600 px width from the sideways-scroll check is sound advice for the
+    follow-up.
+* **#2 Nit: fixed, with no change in behaviour.** `check_qa876_narrow_slash.ts:34` is now `m.append(a, i)`. The old
+  `prepend(i); prepend(a)` on an empty div gave the order [a, i]. `append(a, i)` gives the same order and keeps the
+  same ids, attributes and parent. `m` is created on the line above and can never be null.
+
+## New in this diff
+Nothing outside the two fixes. The builder says the narrow check passed again 3 of 3 after the Nit fix. I accept that
+claim and did not re-run it; it matches a change that keeps the same behaviour.
+
+Reviewer: Approve 0462d9d058491d7191092eeb68294fd9b19e7c06
