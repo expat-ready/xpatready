@@ -7,7 +7,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { Stack, aws_route53 as route53 } from "aws-cdk-lib";
 import { allStacks, buildApp } from "../lib/app.ts";
-import { REGION_ALLOW, bypassFindings, regionFindings, resourcePolicyFindings, typeFindings, type Template } from "../lib/checks.ts";
+import { REGION_ALLOW, bypassFindings, regionFindings, resourcePolicyFindings, typeFindings, type Template, wafAppFindings } from "../lib/checks.ts";
 import { AppService, DEFAULT_DOMAIN, MIN_TASKS, NO_DOMAIN, STAFF_REFRESH_DAYS, STAFF_REFRESH_MINUTES } from "../lib/service.ts";
 import { addressSuffixFindings, exposureFindings, noDomainFindings, imageFindings, listenerFindings, loaderSettings, logFindings, mailFindings, poolFindings, roleFindings, secretReadFindings, spreadFindings, taskDefinitions, taskSettingFindings, wildcardFindings } from "../lib/service-checks.ts";
 
@@ -354,7 +354,7 @@ test("PF-8b F3 xr:certArn: required in no-domain mode, an ACM ARN in ca-central-
 });
 
 test("PF-8b F3 no domain: every estate guard still passes (region, bypass, resource policies, types, and the service's own checks)", () => {
-  assert.deepEqual([...regionFindings(nd, REGION_ALLOW), ...bypassFindings(nd), ...resourcePolicyFindings(nd), ...typeFindings(nd)], []);
+  assert.deepEqual([...regionFindings(nd, REGION_ALLOW), ...bypassFindings(nd), ...resourcePolicyFindings(nd), ...typeFindings(nd), ...wafAppFindings(nd, "count")], []);
   assert.deepEqual([...taskSettingFindings(ndStaging, SETTINGS, "staging"), ...secretReadFindings(ndStaging), ...spreadFindings(ndStaging), ...exposureFindings(ndStaging), ...listenerFindings(ndStaging),
     ...roleFindings(ndStaging, "staging"), ...poolFindings(ndStaging, "staging", NO_DOMAIN), ...imageFindings(ndStaging), ...logFindings(ndStaging, "staging")], []);
 });

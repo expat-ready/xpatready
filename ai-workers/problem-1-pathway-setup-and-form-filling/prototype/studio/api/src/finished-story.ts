@@ -250,6 +250,11 @@ export async function finishFamilyCase(r: Routes, caseId: string, s: StorySample
       }
     }
     for (const i of p.items.filter((x) => x.kind === "form" && x.channel !== "ONLINE" && x.signature !== "HAND_SCANNED")) if (await copyOf(r, officer, caseId, i)) copies++;
+    // QA-1081: an Online form's PDF is a copy for checking, never filed (P-145), but Forms shows its newest copy: the one the
+    // configured checkpoint made on release 1 reads "Out of date" after the move and the new facts, so one is made from
+    // today's facts too, as the case officer would press "Generate a new copy".
+    let checking = 0;
+    for (const i of online) if (await copyOf(r, officer, caseId, i)) checking++;
     p = await prepare();
     const notDone = p.items.filter((i) => i.kind === "form" && i.channel === "ONLINE" && i.state !== "done");
     // A barcode copy still waiting for its Validate (never one already read back: its own words name Validate too).
@@ -257,7 +262,7 @@ export async function finishFamilyCase(r: Routes, caseId: string, s: StorySample
     const forms = [...new Set(p.items.filter((i) => i.kind === "form" && i.channel !== "ONLINE" && i.signature !== "HAND_SCANNED").map((i) => i.form ?? ""))].sort();
     const why = [notDone.length ? `${notDone.length} of ${online.length} Online IMM 5257 items stay To do: ${[...new Set(notDone.map((i) => i.reason ?? ""))].join(" ")}` : "" /* QA-309: each item names what it waits on */, toValidate.length ? `${toValidate.length} barcode PDF${toValidate.length === 1 ? "" : "s"} not read back: ${HELD.validate}.` : ""].filter(Boolean).join(" ");
     // Review m6 (9 Nov): QA-153 is said with what the stage shows, never as something it still waits on (it waits on nothing for it).
-    return { status: notDone.length || toValidate.length ? "partial" : "done", shows: `${online.length} Online IMM 5257 answer sheet${online.length === 1 ? "" : "s"}, ${ticked} section${ticked === 1 ? "" : "s"} ticked "Entered in the portal" by the case officer; ${copies} PDF cop${copies === 1 ? "y" : "ies"} filled from the confirmed facts (${forms.join(", ")})${forms.includes("IMM 5645") ? `; ${HELD.family}` : ""}`, why: why || null };
+    return { status: notDone.length || toValidate.length ? "partial" : "done", shows: `${online.length} Online IMM 5257 answer sheet${online.length === 1 ? "" : "s"}, ${ticked} section${ticked === 1 ? "" : "s"} ticked "Entered in the portal" by the case officer; ${copies} PDF cop${copies === 1 ? "y" : "ies"} filled from the confirmed facts (${forms.join(", ")}), and ${checking} cop${checking === 1 ? "y" : "ies"} of the Online IMM 5257 for checking, not for filing${forms.includes("IMM 5645") ? `; ${HELD.family}` : ""}`, why: why || null };
   });
 
   // C8.1: IMM 5476 printed, signed by hand, its scan uploaded, in that order.

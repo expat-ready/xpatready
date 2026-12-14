@@ -85,7 +85,7 @@ export function SubmissionPanel({ caseId }: { caseId: string }) {
     <section aria-labelledby="submission-h" className="rounded-xl border border-border bg-surface-raised" data-submission>
       <header className="flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-border px-4 py-3">
         <h2 id="submission-h" tabIndex={-1} className="text-base font-semibold outline-none">Submission to IRCC</h2><HelpTip id="submission" />
-        <p className="min-w-0 flex-1 text-[13px] text-text-muted">Record what IRCC acknowledged, once per submission. A recorded submission is read-only.</p>
+        <p className="min-w-0 flex-1 text-sm text-text-muted">Record what IRCC acknowledged, once per submission. A recorded submission is read-only.</p>
       </header>
       {q.isLoading ? <div className="p-4"><Skeleton className="h-16 w-full" /></div>
         : q.isError ? <div className="p-4"><Notice tone="danger" title="The submission could not be loaded">{(q.error as Error).message}</Notice></div>
@@ -110,7 +110,7 @@ export function SubmissionPanel({ caseId }: { caseId: string }) {
                     <span className="flex-1" />
                     {recorded ? null : <Button size="sm" disabled={notReady.length > 0} aria-describedby={notReady.length ? `sub-why-${g.id}` : undefined} onClick={(e) => { back.current = e.currentTarget; setRecording(g); }}>Record the submission…</Button>}
                   </div>
-                  {!recorded && notReady.length ? <p id={`sub-why-${g.id}`} className="mt-1 text-[13px] text-text-muted">Opens once every filing is Ready to file: {notReady.map((f) => `${whoOf(f)} (${statusOf(f.status).words})`).join(", ")}.</p> : null}
+                  {!recorded && notReady.length ? <p id={`sub-why-${g.id}`} className="mt-1 text-sm text-text-muted">Opens once every filing is Ready to file: {notReady.map((f) => `${whoOf(f)} (${statusOf(f.status).words})`).join(", ")}.</p> : null}
                   <ul className="mt-2 space-y-3">{fs.map((f) => <FilingLine key={f.id} f={f} onCorrect={(from, uci) => { back.current = from; setCorrecting({ f, uci }); }} />)}</ul>
                   <FeeBlock view={v!} group={g} first={gi === 0} />
                 </section>
@@ -125,6 +125,8 @@ export function SubmissionPanel({ caseId }: { caseId: string }) {
 }
 
 type UciLine = { subject: string; person: string; uci: string | null };
+// QA-294: each correction button names its filing (and the UCI ones the person), so two recorded filings' buttons never
+// share an accessible name (WCAG 2.4.6); each name starts with the button's visible words (WCAG 2.5.3).
 function FilingLine({ f, onCorrect }: { f: Filing; onCorrect: (from: HTMLElement, uci?: UciLine) => void }) {
   const s = statusOf(f.status), r = f.record;
   return (
@@ -134,21 +136,21 @@ function FilingLine({ f, onCorrect }: { f: Filing; onCorrect: (from: HTMLElement
         <Pill tone={s.tone}>{s.words}</Pill>
       </div>
       {r ? <>
-        <dl className="mt-2 grid grid-cols-1 gap-x-6 gap-y-1.5 text-[13px] sm:grid-cols-[max-content_1fr]" data-record>
+        <dl className="mt-2 grid grid-cols-1 gap-x-6 gap-y-1.5 text-sm sm:grid-cols-[max-content_1fr]" data-record>
           <dt className="text-text-muted">Application number</dt>
-          <dd className="flex flex-wrap items-center gap-2"><span className="font-mono" data-number>{r.application_number}</span><Button size="sm" variant="ghost" onClick={(e) => onCorrect(e.currentTarget)}>Correct a number…</Button></dd>
+          <dd className="flex flex-wrap items-center gap-2"><span className="font-mono" data-number>{r.application_number}</span><Button size="sm" variant="ghost" aria-label={`Correct a number… on ${f.label}`} onClick={(e) => onCorrect(e.currentTarget)}>Correct a number…</Button></dd>
           <dt className="text-text-muted">Submitted on</dt><dd>{day(r.submitted_on)}{r.portal ? ` · ${through(r.portal)}` : ""}</dd>
           <dt className="text-text-muted">Our reference</dt><dd className="[overflow-wrap:anywhere]">{r.our_reference}</dd>
           <dt className="text-text-muted">Fee receipt</dt><dd><FeeReceipt f={f} r={r} /></dd>
           <dt className="text-text-muted">UCI</dt>
           <dd><ul className="space-y-0.5" data-ucis>{r.ucis.map((u) => <li key={u.subject} className="flex flex-wrap items-center gap-2 [overflow-wrap:anywhere]" data-uci={u.subject}>
             <span>{u.person}: {u.uci ? <span className="font-mono">{u.uci}</span> : <span className="text-text-muted">none given</span>}</span>
-            <Button size="sm" variant="ghost" aria-label={`${u.uci ? "Correct" : "Add"} ${u.person}’s UCI`} onClick={(e) => onCorrect(e.currentTarget, u as UciLine)}>{u.uci ? "Correct…" : "Add…"}</Button></li>)}</ul></dd>
+            <Button size="sm" variant="ghost" aria-label={`${u.uci ? "Correct" : "Add"} ${u.person}’s UCI on ${f.label}`} onClick={(e) => onCorrect(e.currentTarget, u as UciLine)}>{u.uci ? "Correct…" : "Add…"}</Button></li>)}</ul></dd>
           <dt className="text-text-muted">Prepared by · Reviewed by</dt><dd data-prepared-reviewed>{r.prepared_by.name} · {r.reviewed_by ? (r.reviewed_by.self ? "Self-reviewed" : r.reviewed_by.name) : "Not reviewed (the review was passed with a reason)"}</dd>
         </dl>
         {r.corrections.length ? <div className="mt-2" data-corrections>
-          <p className="text-[12px] font-medium text-text-muted">Corrections</p>
-          <ul className="mt-0.5 space-y-0.5 text-[12px] text-text-muted">{r.corrections.map((c, i) => <li key={i} className="[overflow-wrap:anywhere]">{when(c.at)}: {c.by} {c.field === "uci" ? (c.before ? `corrected ${c.person}’s UCI from ` : `added ${c.person}’s UCI `) : "corrected "}{c.before ? <><span className="font-mono">{c.before}</span> to </> : null}<span className="font-mono">{c.after}</span>: “{c.reason}”</li>)}</ul>
+          <p className="text-xs font-medium text-text-muted">Corrections</p>
+          <ul className="mt-0.5 space-y-0.5 text-xs text-text-muted">{r.corrections.map((c, i) => <li key={i} className="[overflow-wrap:anywhere]">{when(c.at)}: {c.by} {c.field === "uci" ? (c.before ? `corrected ${c.person}’s UCI from ` : `added ${c.person}’s UCI `) : "corrected "}{c.before ? <><span className="font-mono">{c.before}</span> to </> : null}<span className="font-mono">{c.after}</span>: “{c.reason}”</li>)}</ul>
         </div> : null}
       </> : null}
     </li>

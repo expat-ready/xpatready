@@ -18,7 +18,7 @@
 //   * TRUST (only while trust shows, AG-6-59 rules 5-6): the client's trust entries in the ledger's own order (seq, as
 //     trust/reads.ts), with the running balance per currency.
 // The running balance is summed in the database over every line of the account (window, never a loop here), then the
-// period (from/to, days in UTC as facts.ts's dayOf, Sample) keeps its lines; opening is the balance before `from`,
+// period (from/to, the firm's days: platform.time_zone, P-1026, as Money › Invoices) keeps its lines; opening is the balance before `from`,
 // closing the balance at the end of `to`. Paged on the server (AG-6-30: 50 by default, at most 200, keyset cursor).
 // Who: the caller's C5 scope (invoices by scopeSql, trust entries by their case or party); firm: the session's. Reads only.
 import { Prisma, type PrismaClient } from "@prisma/client";
@@ -27,6 +27,8 @@ import { firmScope } from "../../platform/firm-scope.ts";
 import { parseInput } from "../../platform/http/input.ts";
 import type { StaffContext } from "../../platform/identity/keys.ts";
 import { UUID } from "../invoices/drafts.ts";
+import { firmZone } from "../invoices/facts.ts";
+import { localDate } from "../../platform/calendar/working-days.ts";
 import { Day, Stamp, bad, cursorOf, cursorText, pageSizeOf, trustShows } from "../reads/common.ts";
 import { failClosed, scopeSql, type MoneyScope, type ScopeOf } from "../reads/visibility.ts";
 import { kindOf, partyCol, partyFor, seenSql, sortMemory, type Party } from "./common.ts";
@@ -34,7 +36,9 @@ import { kindOf, partyCol, partyFor, seenSql, sortMemory, type Party } from "./c
 type Tx = Prisma.TransactionClient;
 export const LINE_KINDS = ["INVOICE", "PAYMENT", "REFUND", "PAID_FROM_TRUST", "PAID_FROM_TRUST_CORRECTED", "RETURNED_FROM_TRUST", "CREDIT_APPLIED", "CREDIT_APPLIED_REVERSED", "CREDIT_NOTE", "WRITE_OFF", "KEPT_AS_CREDIT", "KEPT_AS_CREDIT_REVERSED", "REFUND_FAILED", "CARD_DISPUTE"] as const;
 export type Account = "INVOICES" | "TRUST";
-export type StatementLine = { account: Account; currency: "CAD" | "USD"; at: string; kind: string; reference: string | null; invoiceId: string | null; caseId: string | null; amountMinor: number; balanceAfterMinor: number };
+/** `day` is the line's day on the firm's calendar (platform.time_zone, P-1026), the day its period cuts it by: screens
+ *  and the PDF print it, never `at`'s UTC date. */
+export type StatementLine = { account: Account; currency: "CAD" | "USD"; at: string; day: string; kind: string; reference: string | null; invoiceId: string | null; caseId: string | null; amountMinor: number; balanceAfterMinor: number };
 export type AccountTotals = { account: Account; currency: "CAD" | "USD"; openingMinor: number; closingMinor: number; lines: number };
 export type Statement = { party: Party; period: { from: string | null; to: string | null }; trustShows: boolean; accounts: AccountTotals[]; items: StatementLine[]; pageSize: number; next: string | null };
 
@@ -78,7 +82,11 @@ export async function invoiceIdsOf(tx: Tx, f: string, p: Party, scope: MoneyScop
 
 /** The CTEs `inv` (the client's issued invoices in scope) and `l` (every line of the client's accounts the caller may
  *  see, with its sort key (acct, currency, k, o, r, id, inv): r is the fact's own time, so facts moved to the issue time keep their order (break round 2 m1) and signed amount). summary.ts reads the same lines. */
-export function ledgerCtes(f: string, p: Party, scope: MoneyScope, caseId: string | undefined, showTrust: boolean, invoiceIds: string | null): Prisma.Sql {
+export function ledgerCtes(f: string, p: Party, scope: MoneyScope, caseId: string | undefined, showTrust: boolean, invoiceIds: string | null, zone?: string): Prisma.Sql {
+  // a payment recorded by its day only is stored at that day's 00:00 UTC (invoices/money.ts): with the firm's zone it
+  // counts from that day's start in the zone, so a period of the firm's days holds it on its own day (P-1026). Without a
+  // zone (summary.ts: sums per invoice, never cut by day) the stored time is kept.
+  const recv = zone ? Prisma.sql`(case when p.received_at = date_trunc('day', p.received_at, 'UTC') then ((p.received_at at time zone 'UTC')::date::timestamp at time zone ${zone}::text) else p.received_at end)` : Prisma.sql`p.received_at`;
   const IDS = Prisma.sql`(select ids.a from ids)::uuid[]`;
   const onCase = (x: string) => caseId ? Prisma.sql`and ${Prisma.raw(x)}.case_id = ${caseId}::uuid` : Prisma.empty;
   const trust = showTrust ? Prisma.sql`union all
@@ -110,7 +118,7 @@ export function ledgerCtes(f: string, p: Party, scope: MoneyScope, caseId: strin
     -- nor falls in a period before it (review m1, m2)
     l (acct, currency, k, o, r, id, inv, at, kind, reference, invoice_id, case_id, amount) as (
       select 0, i.currency::text, i.issued_at, 1, i.issued_at, i.id, i.id, i.issued_at, 'INVOICE', i.number, i.id, i.case_id, i.total::bigint from inv i
-      union all select 0, i.currency::text, greatest(p.received_at, i.issued_at), 2, p.received_at, p.id, i.id, greatest(p.received_at, i.issued_at), 'PAYMENT', coalesce(p.reference, i.number), i.id, i.case_id, -p.amount_minor::bigint
+      union all select 0, i.currency::text, greatest(${recv}, i.issued_at), 2, p.received_at, p.id, i.id, greatest(${recv}, i.issued_at), 'PAYMENT', coalesce(p.reference, i.number), i.id, i.case_id, -p.amount_minor::bigint
         from money_payment p join inv i on i.id = p.invoice_id where p.firm_id = ${f}::uuid and p.invoice_id = any(${IDS}) and p.received_into = 'OPERATING'
       union all select 0, i.currency::text, greatest(r.created_at, i.issued_at), 3, r.created_at, r.id, i.id, greatest(r.created_at, i.issued_at), 'REFUND', coalesce(p.reference, i.number), i.id, i.case_id, r.amount_minor::bigint
         from money_refund r join money_payment p on p.firm_id = r.firm_id and p.id = r.payment_id join inv i on i.id = p.invoice_id where r.firm_id = ${f}::uuid and p.invoice_id = any(${IDS})
@@ -158,8 +166,8 @@ export class MoneyStatement {
     const f = firmScope(ctx.firmId).firmId, scope = await this.scopeOf(ctx), caseId = q.caseId?.toLowerCase();
     return this.db.$transaction(async (tx) => {
       await sortMemory(tx);
-      const party = await partyFor(tx, f, kind, id, scope), showTrust = await trustShows(tx, f);
-      return { party, period: { from: q.from ?? null, to: q.to ?? null }, trustShows: showTrust, ...(await read(tx, runSql(ledgerCtes(f, party, scope, caseId, showTrust, await invoiceIdsOf(tx, f, party, scope, caseId))), q.from, q.to, pageSize, after)) };
+      const party = await partyFor(tx, f, kind, id, scope), showTrust = await trustShows(tx, f), zone = await firmZone(tx, f);   // P-1026: the firm's days
+      return { party, period: { from: q.from ?? null, to: q.to ?? null }, trustShows: showTrust, ...(await read(tx, runSql(ledgerCtes(f, party, scope, caseId, showTrust, await invoiceIdsOf(tx, f, party, scope, caseId), zone)), zone, q.from, q.to, pageSize, after)) };
     }, { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead });
   }
 }
@@ -167,8 +175,8 @@ export class MoneyStatement {
 /** Every line of the period at once (up to `limit` + 1, so a caller can tell it is over), with its accounts, inside the
  *  caller's transaction: part 2's PDF and Send statement read the whole statement in one query and one snapshot, never
  *  page by page (break M4, m1 on #3753). */
-export async function allLines(tx: Tx, f: string, party: Party, scope: MoneyScope, caseId: string | undefined, showTrust: boolean, from: string | undefined, to: string | undefined, limit: number) {
-  return read(tx, runSql(ledgerCtes(f, party, scope, caseId, showTrust, await invoiceIdsOf(tx, f, party, scope, caseId))), from, to, limit + 1, null, true);
+export async function allLines(tx: Tx, f: string, party: Party, scope: MoneyScope, caseId: string | undefined, showTrust: boolean, zone: string, from: string | undefined, to: string | undefined, limit: number) {
+  return read(tx, runSql(ledgerCtes(f, party, scope, caseId, showTrust, await invoiceIdsOf(tx, f, party, scope, caseId), zone)), zone, from, to, limit + 1, null, true);
 }
 
 /** The whole statement's SQL (part 2: every line of the period at once): one running sum over every line of each account
@@ -213,9 +221,10 @@ export function readSql(base: Prisma.Sql, start: Prisma.Sql | null, end: Prisma.
     select (select coalesce(json_agg(t order by t.acct, t.currency), '[]'::json) from t) as totals, (select coalesce(json_agg(p order by p.n), '[]'::json) from p) as rows`;
 }
 
-/** The period's totals per account and currency, and one page of its lines (each with its running balance). */
-async function read(tx: Tx, base: Prisma.Sql, from: string | undefined, to: string | undefined, pageSize: number, after: z.infer<typeof Cursor> | null, whole = false) {
-  const start = from ? Prisma.sql`(${from}::date::timestamp at time zone 'UTC')` : null, end = to ? Prisma.sql`((${to}::date + 1)::timestamp at time zone 'UTC')` : null;
+/** The period's totals per account and currency, and one page of its lines (each with its running balance). The period's
+ *  days are the firm's (`zone`, platform.time_zone: P-1026, QA-881), as Money › Invoices filters and the exports cut. */
+async function read(tx: Tx, base: Prisma.Sql, zone: string, from: string | undefined, to: string | undefined, pageSize: number, after: z.infer<typeof Cursor> | null, whole = false) {
+  const start = from ? Prisma.sql`(${from}::date::timestamp at time zone ${zone}::text)` : null, end = to ? Prisma.sql`((${to}::date + 1)::timestamp at time zone ${zone}::text)` : null;
   const inPeriod = Prisma.sql`${start ? Prisma.sql`run.at >= ${start}` : Prisma.sql`true`} and ${end ? Prisma.sql`run.at < ${end}` : Prisma.sql`true`}`;
   const cur = after ? Prisma.sql`(run.acct, run.currency, run.k, run.o, run.r, run.id, run.inv) > (${after.a}::int, ${after.c}::text, (${after.t}::timestamp at time zone 'UTC'), ${after.o}::int, (${after.r}::timestamp at time zone 'UTC'), ${after.id}::uuid, ${after.v}::uuid)` : Prisma.sql`true`;
   // one statement: the lines are computed once (run, materialized), the totals and the page both read from it (break
@@ -226,7 +235,7 @@ async function read(tx: Tx, base: Prisma.Sql, from: string | undefined, to: stri
   const page = rows.slice(0, pageSize), last = page.at(-1), acct = (a: number): Account => a === 0 ? "INVOICES" : "TRUST";
   return {
     accounts: totals.map((t) => ({ account: acct(t.acct), currency: t.currency, openingMinor: Number(t.opening), closingMinor: Number(t.closing), lines: t.lines })),
-    items: page.map((r) => ({ account: acct(r.acct), currency: r.currency, at: `${r.at}Z`, kind: r.kind, reference: r.reference, invoiceId: r.invoiceId, caseId: r.caseId, amountMinor: Number(r.amount), balanceAfterMinor: Number(r.balance) })),
+    items: page.map((r) => ({ account: acct(r.acct), currency: r.currency, at: `${r.at}Z`, day: localDate(zone, new Date(`${r.at}Z`)), kind: r.kind, reference: r.reference, invoiceId: r.invoiceId, caseId: r.caseId, amountMinor: Number(r.amount), balanceAfterMinor: Number(r.balance) })),
     pageSize, next: rows.length > pageSize && last ? cursorText({ a: last.acct, c: last.currency, t: last.k, o: last.o, r: last.r, id: last.id, v: last.inv }) : null,
   };
 }
