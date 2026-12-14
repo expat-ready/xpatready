@@ -10,22 +10,27 @@ Why: P-1025 (the founder, 14 Dec, answering QA-612): "an identity check stops co
 What could break: other places that read identity checks (person export, firm export, demo seed) only list checks and decide nothing, so they are unchanged. FO-13i's own refusal now uses the shared `inDate` rule; its suite still passes 27/27.
 
 ## Plan
-1. One rule in `compliance/identity/service.ts`: `firmToday`, `inDate` and `countingChecks`.
+1. One rule in `compliance/identity/service.ts`: `firmToday` and `inDate`. `countingChecks` filters a person's checks with that same `inDate`, never a second copy as a query filter (review r1 I-1).
 2. The retainer Send's warning uses `countingChecks`, and the list answer gains `expired`.
 3. On the panel: the "Expired" mark, and the in-date warning when every check has expired.
 4. Tests: a new API suite and a QA-612 case in the panel's browser suite, plus the mutation.
 
 ## Done when; stop after 3 tries
 A test shows that a check whose passport expired yesterday no longer clears the warning and reads "Expired" on the panel, and that an in-date check still counts. A mutation that ignores expiry FAILS it.
-* `tests/check_qa612_expired_check.ts` (API, test clock): a check with an expiry of today is recorded, then the clock moves one day on. Send then warns "No in-date identity check is recorded for Client X Sample." on the answer and the audit line, and the list says `expired: true`. An in-date check gives no warning and `expired: false`.
+* `tests/check_qa612_expired_check.ts` (API, test clock): on day 0, a signer whose only check expires on the firm's today gets no warning, and neither does one whose only check has no expiry. Then a check with an expiry of today is recorded and the clock moves one day on. Send then warns "No in-date identity check is recorded for Client X Sample." on the answer and the audit line, and the list says `expired: true`. An in-date check gives no warning and `expired: false`.
 * `tests/check_fo13s_identity_browser.ts`, QA-612 case: a passport that expired yesterday shows "Expired" on its row and the in-date warning on the panel. One expiring today shows neither.
 
 ## Checks and results
-* `check_qa612_expired_check.ts`: **7 passed, 0 failed**. Mutation (`inDate` always true, `countingChecks` ignoring expiry): **2 FAILs**, the list's `expired: true` and the Send's warning. Restored: 7/0.
+* `check_qa612_expired_check.ts`: **9 passed, 0 failed**. Mutations, each run on its own:
+  * At 2b1c047ed1, expiry ignored (`inDate` always true and the count ignoring expiry): **2 FAILs**.
+  * At 6f1e66257c, `countingChecks` ignoring expiry: **1 FAIL** (the expired Send's warning).
+  * At 6f1e66257c, `>=` changed to `>` in `inDate`: **5 FAILs**.
+  * At 6f1e66257c, a null expiry not counting: **1 FAIL** (the no-expiry Send).
+  * Restored after each: 9/0.
 * `check_fo13s_identity_browser.ts`: **39/39 passed**. `check_fo13i_identity.ts`: **27 passed, 0 failed**.
 * `graph.mjs --check` **exit 0**; `count-any.mjs --against origin/main` **exit 0** (413 = 413); `run-suites.sh --changed origin/main..HEAD`: running (result added here when it ends).
 
-Mutation: compliance/identity/service.ts inDate returns true and countingChecks drops the expiry filter (expiry ignored) -> check_qa612_expired_check.ts FAILS 2 (the list's expired: true; the Send's in-date warning)
+Mutation: compliance/identity/service.ts countingChecks returns every check, expiry ignored -> check_qa612_expired_check.ts FAILS (the expired Send's in-date warning); inDate >= changed to > FAILS 5; a null expiry not counting FAILS 1
 Duplicate check: searched BACKLOG.md and history/BACKLOG-done-*.md (QA612, QA-612, expired identity), open PRs (expir, identity, QA-612), main's code (`git grep -i expir` in retainers/ and compliance/identity/), qa/BUGS.md (QA-612 is the source bug); none
 Docs read: none (no new library API; Prisma `count` with an OR on a DATE column, as used elsewhere in this code)
 
@@ -33,10 +38,15 @@ On the demo: at :4400, open a lead whose identity check has an expired document.
 Cost: US$0. Context share: small.
 
 ## Review
-* Round 1 on 2b1c047ed1: in progress (Opus reviewer agent).
+* Round 1 on 2b1c047ed1 (`qa/reviews/qa612-expired-check-review-r1.md`): Changes, 1 Important.
+  * I-1: the Send's count wrote the in-date rule a second time as a Prisma filter, and the expiry-day and no-expiry cases were untested. Fixed in 6f1e66257c: one `inDate` rule, and both Sends are tested, each with its mutation.
+  * The reviewer also checked time zones (four session zones), the other callers, the warning and audit lines, and the panel. No other findings. Journey score 9/10.
+* Round 2 on 6f1e66257c (diff only): in progress.
 
 ## Questions
-None.
+Two questions from the reviewer, left out of this row (they are not in its Done when).
+1. **A panel left open past the firm's midnight** shows "Expired" only after the list loads again. Recommendation: no change. The Send, where the rule matters, always decides on the server.
+2. **A retainer already sent is not warned again** when its signer's document expires later. Recommendation: the tech lead decides whether a follow-up row is wanted. P-1025 speaks of the check counting, and the warning is on Send.
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
 
