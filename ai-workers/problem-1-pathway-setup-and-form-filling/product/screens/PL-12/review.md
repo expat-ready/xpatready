@@ -63,3 +63,5 @@ nothing of A. A Case Officer not seeing the item is covered by IR-4 FR1 fail (on
 (D17/D20 stay with the founder); the case import by screens (API only, as the brief scoped).
 
 Verdict: Approve 4268ab8559c6dc2c60eaf8b89c56b69ab75a0b6a
+
+Round 2 (diff only since 4268ab85): records only. Verdict: Approve 043d25d4714bd599c304e46384ecb35456bc0864
