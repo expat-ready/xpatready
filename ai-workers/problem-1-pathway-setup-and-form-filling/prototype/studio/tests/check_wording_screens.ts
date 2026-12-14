@@ -7,7 +7,7 @@
 //   tsx studio/tests/check_wording_screens.ts
 import { readFileSync } from "node:fs";
 import { execFileSync } from "node:child_process";
-import { missingPermission, permissionAction } from "../api/src/platform/identity/permission-words.ts";
+import { hasOwnWords, missingPermission, permissionAction } from "../api/src/platform/identity/permission-words.ts";
 import { renderLine, type Row } from "../api/src/platform/audit/firm-read/render.ts";
 import { featureName } from "../api/src/platform/analytics/feature-names.ts";
 import { withoutCodes } from "../web/src/runtime/plain-words.ts";
@@ -23,10 +23,19 @@ const staff = missingPermission(["agent/staff:manage"]), sys = missingPermission
 ok("QA-504 pass: a missing agent/staff:manage reads \"Your role does not let you manage staff. Ask your firm's Owner or an Admin if you need it.\"",
   staff === "Your role does not let you manage staff. Ask your firm's Owner or an Admin if you need it.", staff);
 ok("QA-504 pass: a platform key names the Platform Owner; see, see your own and see every read as words",
-  /manage platform config\. Ask the Platform Owner/.test(sys) && permissionAction("agent/case:view.own") === "see your own case" && permissionAction("agent/lead:view.all") === "see every lead" && permissionAction("agent/invoice:show") === "see invoice", sys);
-const grepKeys = (() => { try { return execFileSync("grep", ["-rn", "permission this needs (", ROOT + "api/src"], { encoding: "utf8" }); } catch { return ""; } })();
-ok("QA-504 fail: no refusal in api/src prints the key (\"the permission this needs (agent/…)\"), and no sentence the helper makes holds a key",
-  grepKeys === "" && ![staff, sys, missingPermission(["agent/case:edit", "agent/case:view.all"])].some((s) => KEY.test(s)), grepKeys.slice(0, 400));
+  /manage the platform settings\. Ask the Platform Owner/.test(sys) && permissionAction("agent/case:view.own") === "see your own cases" && permissionAction("agent/prospect:view.all") === "see everyone's prospects" && permissionAction("agent/invoice:show") === "see invoices", sys);
+// Review r1 I2: every key literal in api/src reads as words of its own, never the key and never a hyphenated verb.
+const grepOut = (args: string[]) => { try { return execFileSync("grep", args, { encoding: "utf8" }); } catch { return ""; } };
+const allKeys = [...new Set((grepOut(["-rhoE", String.raw`"(agent|system)/[a-z-]+:[a-z.-]+"`, ROOT + "api/src"]).match(/(agent|system)\/[a-z-]+:[a-z.-]+/g) ?? []).concat(["agent/report:view.own", "agent/report:view.all", "agent/report:view-financial", "agent/report:export"]))];
+const unworded = allKeys.filter((k) => !hasOwnWords(k) || KEY.test(permissionAction(k)) || /[:/]|\{t\}/.test(permissionAction(k)));
+ok(`QA-504 pass (review r1 I2): all ${allKeys.length} key literals in api/src have words of their own ("share notes with the client", "set when booking types can be booked")`,
+  allKeys.length > 140 && unworded.length === 0 && permissionAction("agent/note:share-with-client") === "share notes with the client" && permissionAction("agent/booking-event-type:configure-availability") === "set when booking types can be booked", unworded);
+ok("QA-504 fail: an unknown verb or area still reads as words, never the key", permissionAction("agent/new-area:do-thing") === "do thing new area" && !hasOwnWords("agent/new-area:do-thing"));
+// Review r1 I3 and Pre-existing 1: no 403 MISSING_PERMISSION line in api/src builds its words from a key. One named
+// exception: front-office/booking/service.ts:122, held by open PR #6796 (it is changed once that PR merges).
+const keyed = grepOut(["-rn", "MISSING_PERMISSION", ROOT + "api/src"]).split("\n").filter((l) => /permission this needs \(|This needs the permission \$|no report permission \(|needs \$\{REPORT_KEYS/.test(l) && !l.includes("front-office/booking/service.ts"));
+ok("QA-504 fail: no refusal in api/src prints the key (the guards, reports, the booking feed and consult), and no sentence the helper makes holds a key",
+  keyed.length === 0 && ![staff, sys, missingPermission(["agent/case:edit", "agent/case:view.all"])].some((t) => KEY.test(t)), keyed.map((l) => l.slice(ROOT.length, ROOT.length + 160)));
 
 // ------------------------------------------------------------------------------------------------ QA-169: change sets
 const cs = src("engine/change-set.ts");
@@ -42,6 +51,9 @@ ok("QA-870 pass: a switch change reads \"Setting changed: At-risk marks\" and \"
 ok("QA-870 fail: neither the line nor its change shows the key, the firm's key or true/false",
   !/case\.at_risk_marks|sample-firm|\btrue\b|\bfalse\b/.test(`${sw.summary} ${sw.changes.map((c) => c.words).join(" ")}`), sw);
 
+const notSwitch = renderLine(row({ action: "x.y", entity: "case", detail: { paid_from: false, paid_to: true } }), new Map());
+ok("QA-870 fail (review r1 Nit 1): a field that is not a setting keeps its true/false", notSwitch.changes[0]?.words === "paid: false → true", notSwitch.changes);
+
 // ------------------------------------------------------------------------------------------------ QA-890: usage
 ok("QA-890 pass: the three counted features read as words (\"Invite a staff member\", \"Open a case\", \"Upload a document\")",
   featureName("staff_invite") === "Invite a staff member" && featureName("case_open") === "Open a case" && featureName("document_upload") === "Upload a document" && featureName("portal") === "Portal");
@@ -49,6 +61,14 @@ ok("QA-890 fail: the Usage table shows no code cell, and the CSV writes the feat
   !src("web/src/modules/system/business-page.tsx").includes("<code>{u.feature}</code>") && src("api/src/platform/analytics/routes.ts").includes('csvRow(["Usage", featureName(u.feature)'));
 
 // ------------------------------------------------------------------------------------------------ QA-1116: finished story
+// Review r1 I4: the real stage titles and lines of api/src/finished-story.ts, read from the file.
+const story = src("api/src/finished-story.ts");
+const titles = [...story.matchAll(/await stage\("[^"]+", "([^"]+)"/g)].map((m) => m[1]);
+const shownTitles = titles.map(withoutCodes), codeLeft = shownTitles.filter((t) => /\((?:C\d|P-|QA-|BR-)/.test(t));
+ok(`QA-1116 pass (review r1 I4): the ${titles.length} stage titles read without codes ("The family case moves to release 2")`,
+  titles.length >= 8 && codeLeft.length === 0 && shownTitles.includes("The family case moves to release 2") && shownTitles.includes("Facts answered and confirmed by the right people"), shownTitles);
+ok("QA-1116 fail: the page reads the title through withoutCodes; a short real code in brackets (\"(T4)\", \"(IMM5257)\") is kept (review r1 Nit 2)",
+  /withoutCodes\(s\.title\)/.test(src("web/src/components/demo-finished-story.tsx")) && withoutCodes("a slip (T4) and (IMM5257)") === "a slip (T4) and (IMM5257)");
 const told = withoutCodes("Every form waits on no fact (C9.5). Fields are named on Ready to file (QA-165). Checks pass (C6.1–C6.3, C6.18), with a reason (P-46, P-171); one action (BR-11): each.");
 ok("QA-1116 pass: the finished story's words read without codes in brackets",
   told === "Every form waits on no fact. Fields are named on Ready to file. Checks pass, with a reason; one action: each.", told);

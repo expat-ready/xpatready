@@ -44,13 +44,14 @@ const fieldWords = (f: string) => FIELD_WORDS[f]
   ?? (/^[a-z][a-z0-9]*[A-Z][A-Za-z0-9]*$/.test(f) ? (f.charAt(0).toUpperCase() + f.slice(1).replace(/[A-Z]+(?![a-z])|[A-Z]/g, (c) => ` ${c.length > 1 ? c : c.toLowerCase()}`)) : f);
 const ISO = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?Z$/;
 const valueWords = (v: string) => {
-  if (v === "true" || v === "false") return v === "true" ? "On" : "Off";   // QA-870: a switch reads On or Off, never true/false
   if (!ISO.test(v) || Number.isNaN(Date.parse(v))) return v;
   const d = new Date(v), day = d.toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" }).replace("Sept", "Sep");
   return `${day}, ${d.toISOString().slice(11, 19)} UTC`;
 };
 export const plainChange = (c: Change): Change => {
-  const field = fieldWords(c.field), from = valueWords(c.from), to = valueWords(c.to);
+  // QA-870: a setting switch (a dotted key) reads On or Off, never true/false; any other field keeps its value (review r1 Nit 1).
+  const sw = (v: string) => (SETTING_KEY.test(c.field) && (v === "true" || v === "false") ? (v === "true" ? "On" : "Off") : valueWords(v));
+  const field = fieldWords(c.field), from = sw(c.from), to = sw(c.to);
   return field === c.field && from === c.from && to === c.to ? c : { field, from, to, words: `${field}: ${from} → ${to}` };
 };
 const CASE_ID = /\bcase[\s-]+[0-9a-f]{8}(?:-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})?\b/gi;

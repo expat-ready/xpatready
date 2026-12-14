@@ -192,7 +192,7 @@ try {
   ok("PF-116 pass: the new policy applies at once (the session's idle end is now 30 minutes after the last activity)", idle30.body.session?.idleEndsAt === new Date(Date.parse(idle30.body.session?.lastActiveAt ?? "") + 30 * MIN).toISOString(), idle30);
   for (const [who, id] of [["Admin", ADMIN], ["Support", SUPPORT]] as const) {
     const t = (await signIn(id)).token, r = await call(base, "PUT", L, { token: t, body: { value: { idleMinutes: 45, absoluteMinutes: 600, mode: "ENFORCED" }, reason: "Sample" } });
-    ok(`PF-116 fail (SA-12-27): ${who} is refused (403 in words naming system/platform-config:manage), the refusal audited`, r.status === 403 && r.body.code === "MISSING_PERMISSION" && /system\/platform-config:manage/.test(r.body.detail ?? "") && refusedLines(id, "MISSING_PERMISSION") === 1, r);
+    ok(`PF-116 fail (SA-12-27): ${who} is refused (403 in words: "manage the platform settings", never the key), the refusal audited`, r.status === 403 && r.body.code === "MISSING_PERMISSION" && /manage the platform settings/.test(r.body.detail ?? "") && !/platform-config:/.test(r.body.detail ?? "") && refusedLines(id, "MISSING_PERMISSION") === 1, r);
   }
   const put = async (value: unknown, reason: string | null = "Sample", at = base) => { const t = (await signIn(OWNER, at)).token; return call(at, "PUT", L, { token: t, body: reason === null ? { value } : { value, reason } }); };
   const noReason = await put({ idleMinutes: 45, absoluteMinutes: 600, mode: "ENFORCED" }, null);
