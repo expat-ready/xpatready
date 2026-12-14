@@ -43,8 +43,8 @@ Tries: 2 of 3 on the new test at round 1 (try 1: 9/11, the test's own chip locat
 
 ## Review findings, each answered once
 * **Reviewer round 1 on ff281bec5: Changes.**
-* **Important (test: QA371L-7 read the panel before it refetched, so the API's earlier date passed): fixed in the next commit.** The test waits (loudly) for "8 Jul 2028", the date typed in the panel, and asserts "Work permit valid until 8 Jul 2028" with no "6 May 2028".
-* **Nit (`isLastCurrent` was true for a one-stage case on no route: a save with no key details answered 200 and wrote an audit line "(the route's last stage)"): fixed in the next commit.** The rule needs the case's route. Fail test QA371L-9 plus the audit count; mutation above.
+* **Important (test: QA371L-7 read the panel before it refetched, so the API's earlier date passed): fixed in d48aa9566.** The test waits (loudly) for "8 Jul 2028", the date typed in the panel, and asserts "Work permit valid until 8 Jul 2028" with no "6 May 2028".
+* **Nit (`isLastCurrent` was true for a one-stage case on no route: a save with no key details answered 200 and wrote an audit line "(the route's last stage)"): fixed in d48aa9566.** The rule needs the case's route. Fail test QA371L-9 plus the audit count; mutation above.
 
 ## Deviations (said, not silent)
 * "Last stage" is read as "no stage of the case's route has a higher order", stricter than `nextOf`'s "no NOT_STARTED next stage", so a current stage is never treated as the last while any stage follows it.
