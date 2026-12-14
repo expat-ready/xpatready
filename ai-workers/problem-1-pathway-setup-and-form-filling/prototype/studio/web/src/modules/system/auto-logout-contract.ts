@@ -96,7 +96,7 @@ export function draftProblems(d: Pick<Draft, "idle" | "absolute">): Omit<DraftEr
   if (a === null) e.absolute = "Minutes, a whole number.";
   else if (a < ABSOLUTE.min) e.absolute = `At least ${ABSOLUTE.min} minutes.`;
   else if (a > ABSOLUTE.max) e.absolute = "At most 1,440 minutes (24 hours).";
-  if (!e.idle && !e.absolute && i! >= a!) e.idle = "The idle minutes are fewer than the absolute minutes.";
+  if (!e.idle && !e.absolute && i! >= a!) e.idle = `The idle minutes must be fewer than the absolute minutes (${a}).`;   // QA-891: the rule, as the server says it
   return Object.keys(e).length ? e : null;
 }
 export const draftValue = (d: Draft) => ({ idleMinutes: Number(d.idle.trim()), absoluteMinutes: Number(d.absolute.trim()), mode: d.mode });

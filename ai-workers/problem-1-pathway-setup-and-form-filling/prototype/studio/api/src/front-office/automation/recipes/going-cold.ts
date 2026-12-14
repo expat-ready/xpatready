@@ -31,9 +31,23 @@ export function coldFrom(last: Date, n: number, cal: FirmCalendar): Date {
   return zonedInstant(d, hhmmIn(cal.zone, last), cal.zone);
 }
 
+/** QA-894: the open days that have passed since `last` by `now` (each counted at the same wall-clock minute, as rule 3),
+ *  so a lead idle for 40 days says its own count, not the firm's setting. Counts calendar days when the firm is open on
+ *  no weekday (as coldFrom). Bounded: ten years of days at most. */
+export function openDaysSince(last: Date, now: Date, cal: FirmCalendar): number {
+  const anyOpen = cal.hours.some((h) => h.day !== "SAT" && h.day !== "SUN"), at = hhmmIn(cal.zone, last);
+  let d = localDate(cal.zone, last), counted = 0;
+  for (let i = 0; i < 3660; i++) {
+    d = nextDate(d);
+    if (zonedInstant(d, at, cal.zone).getTime() > now.getTime()) break;
+    if (!anyOpen || isOpenDay(d, cal)) counted++;
+  }
+  return counted;
+}
+
 export function markOf(last: Date, n: number, cal: FirmCalendar, now: Date): ColdMark {
-  const since = coldFrom(last, n, cal);
-  return { cold: now.getTime() >= since.getTime(), since, lastActivityAt: last, openDays: n };
+  const since = coldFrom(last, n, cal), cold = now.getTime() >= since.getTime();
+  return { cold, since, lastActivityAt: last, openDays: cold ? Math.max(n, openDaysSince(last, now, cal)) : n };
 }
 
 export const goingColdDays = (db: Db, firmId: string) => readSetting<number>(db, firmId, GOING_COLD_DAYS.key);

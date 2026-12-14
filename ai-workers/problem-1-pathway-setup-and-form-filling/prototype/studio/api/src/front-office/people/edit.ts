@@ -28,6 +28,7 @@ import { phoneE164Exact } from "../duplicates/phone.ts";
 import { Duplicates } from "../duplicates/service.ts";
 import { actorOf, email as emailRule, notFound, sees, text, unprocessable, UUID, visibilityOf, type Tx } from "../sales/common.ts";
 import { SALES_PORTS, type SalesPorts } from "../sales/public.ts";
+import { possibleMatch } from "../sales/arrival.ts";
 
 /** The field's sentence for a number we cannot read (rev 17.21 ruling, worded by the brief). */
 export const UNREADABLE_PHONE = "This is not a phone number we can read. Add the country code, for example +1 416 555 0100.";
@@ -81,8 +82,12 @@ export class PeopleEdit {
       // The same number again changes nothing: no write, no audit line (breaker F4).
       if (p.phone === phone && p.readable) return { personId: p.id, phone, fixNumber: false, version: p.updated_at.toISOString() };
       const after = await tx.foPerson.update({ where: { id }, data: { phone, phoneReadable: true }, select: { id: true, phone: true, phoneReadable: true, updatedAt: true } });
+      // QA-540: a fixed number re-runs FO-9a's possible-match check, as an arrival does: the person's open leads not yet
+      // flagged are flagged with the other live person who has that number (a flag, never a merge; staff decide).
+      const match = await possibleMatch(tx, ctx.firmId, { givenNames: null, familyName: null, email: null, phone: { phone, readable: true } }, id);
+      const flagged = match ? (await tx.foLead.updateMany({ where: firmScope(ctx.firmId, { personId: id, state: "OPEN" as const, possibleMatchPersonId: null }), data: { possibleMatchPersonId: match } })).count : 0;
       await this.ports.audit.record(tx, { firmId: ctx.firmId, actor: actorOf(ctx), action: PHONE_EDIT_ACTION, entity: "fo_person", entityKey: id,
-        summary: `Staff ${ctx.staffId} changed the phone number of person ${id}.`, detail: { foPersonId: id, staffId: ctx.staffId },
+        summary: `Staff ${ctx.staffId} changed the phone number of person ${id}.`, detail: { foPersonId: id, staffId: ctx.staffId, ...(flagged ? { possibleMatchPersonId: match, leadsFlagged: flagged } : {}) },
         before: { phone: p.phone, phoneReadable: p.readable }, after: { phone: after.phone, phoneReadable: after.phoneReadable } });
       return { personId: after.id, phone: after.phone, fixNumber: !after.phoneReadable, version: after.updatedAt.toISOString() };
     });

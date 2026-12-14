@@ -7,7 +7,8 @@
 // into the suites when it passes). Rules and one browser read; no model call (US$0).
 // Held parts (tech lead, Lead 30 on #1233, 7 Nov; P-284, P-334 (6), P-330 (7)): -22 (sponsorship) and -23 (the child
 // study question) are outside the Visitor visa journey under the founder's answer to Q1 (6 Nov, P-380), rows S1 and S2.
-// While its part is still absent (-22: no fs.spouse entry in the fee table; -23: no release asks the question) each prints
+// While its part is still absent (-22: no fs.spouse entry in the fee table, or Spouse or common-law partner not released
+// on this copy (QA-414: the fee entry came first, with M3-S1); -23: no release asks the question) each prints
 // HELD with that reason and is never counted green or red; once its part exists it is an ordinary PASS or FAIL again
 // (the self-releasing guard of C11.3.test.ts AT-5). C6.12 counts Works on the Visitor visa part only (P-380 Q1).
 // Needs first, on a fresh copy: tests/runtime/setup_visitor_visa.ts, then acceptance/lib/setup_vv_m3.ts (as C6.12).
@@ -33,7 +34,7 @@ await main("C6.12 breadth", "Filings and fees: the parts C6.12 is Partial for", 
   // (1) Spouse or partner sponsorship: two filings (sponsorship, PR) in one submission group.
   const fsReleased = Number(sql("select count(*) from config_release r join combination c on c.id=r.combination_id where c.combination_key='fs.spouse'") ?? 0);
   const fsTable = combos["fs.spouse"];
-  held("C6.12-22 pass (Partial: sponsorship): spouse or partner sponsorship is two filings, the sponsorship and the PR application, in one submission group — Spouse or common-law partner is released and its fee lines are set per filing", !fsTable, fsReleased > 0 && !!fsTable && (fsTable.lines ?? []).some((k) => /sponsorship/.test(k)) && (fsTable.lines ?? []).some((k) => /^pr_/.test(k)) && Object.values(fsTable.modes ?? {}).some((m) => /co_file/.test(m)),
+  held("C6.12-22 pass (Partial: sponsorship): spouse or partner sponsorship is two filings, the sponsorship and the PR application, in one submission group — Spouse or common-law partner is released and its fee lines are set per filing", !fsTable || fsReleased === 0, fsReleased > 0 && !!fsTable && (fsTable.lines ?? []).some((k) => /sponsorship/.test(k)) && (fsTable.lines ?? []).some((k) => /^pr_/.test(k)) && Object.values(fsTable.modes ?? {}).some((m) => /co_file/.test(m)),
     { released: fsReleased, feeTable: fsTable ?? "no fs.spouse entry in samples/fee-table.json (only vv.single today)" });
   // (2) The case officer's question for an accompanying child of a student or worker.
   const studyQ = Number(sql("select count(*) from config_release where snapshot::text ~* '(study|studies)[^\"]{0,40}(6|six) months or more'") ?? 0);
