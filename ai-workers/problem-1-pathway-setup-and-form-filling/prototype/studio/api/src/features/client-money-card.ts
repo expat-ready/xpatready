@@ -90,7 +90,7 @@ export function cardFeatureFor(env: string | undefined) {
   providers: [{ provide: PaymentAccounts, useFactory: (db: Db, money?: InvoiceMoney, mail?: MailPort, notifications?: NotificationPort<never>) => {
     const { rail, notReady, onboardNotReady } = cardRail();
     return new PaymentAccounts(db, { rail, notReady, onboardNotReady, audit: auditEvent, clock: systemClock, mail: mail ?? null, notifications: notifications ?? null, appUrl: appUrl(), firmOfAccount: firmOfAccount(db), payments: money ? paymentsOf(money) : null,
-      disputes: new CardDisputes({ rail, audit: auditEvent, notifications: notifications ?? null }) });
+      disputes: new CardDisputes({ rail, audit: auditEvent, notifications: notifications ?? null, payments: money ? paymentsOf(money) : null }) });
   }, inject: [Db, { token: InvoiceMoney, optional: true }, { token: MAIL_PORT, optional: true }, { token: NOTES, optional: true }] }, CardPollJobs,
   { provide: CardPay, useFactory: (db: Db) => {
     const { rail, notReady } = cardRail(), v = new PgMoneyVisibility(db);

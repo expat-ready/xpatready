@@ -12,6 +12,7 @@ CREATE OR REPLACE FUNCTION money_invoice_due(f uuid, inv uuid) RETURNS bigint LA
             FROM "money_credit_entry" a WHERE a.firm_id = f AND a.invoice_id = inv AND a.kind = 'APPLIED') $$;
 DROP FUNCTION money_invoice_dispute_open(uuid, uuid);
 DROP FUNCTION money_invoice_disputed(uuid, uuid);
+DROP FUNCTION money_payment_disputed(uuid, uuid);
 DROP TABLE "money_refund_failure";
 DROP TABLE "money_card_dispute";
 DROP FUNCTION money_card_dispute_write();

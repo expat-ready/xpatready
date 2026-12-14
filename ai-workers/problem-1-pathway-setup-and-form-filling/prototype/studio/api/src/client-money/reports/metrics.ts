@@ -138,7 +138,9 @@ export const openSql = (fr: Frame, today: string) => {
       cn as (select c.invoice_id as id, sum(c.amount_minor::bigint) as v, sum(coalesce(c.overpaid_minor, 0)::bigint) filter (where c.overpaid_choice = 'OVERPAID_REFUND') as back
         from money_credit_note c join inv on inv.id = c.invoice_id where c.firm_id = ${F} group by 1),
       op as (select p.invoice_id as id, sum(p.amount_minor::bigint) as v from money_payment p join inv on inv.id = p.invoice_id where p.firm_id = ${F} and p.received_into = 'OPERATING' group by 1),
-      rf as (select p.invoice_id as id, sum(r.amount_minor::bigint) as v from money_refund r join money_payment p on p.firm_id = r.firm_id and p.id = r.payment_id join inv on inv.id = p.invoice_id where r.firm_id = ${F} group by 1),
+      rf as (select p.invoice_id as id, sum(r.amount_minor::bigint) as v from money_refund r join money_payment p on p.firm_id = r.firm_id and p.id = r.payment_id join inv on inv.id = p.invoice_id where r.firm_id = ${F}
+        and not exists (select 1 from money_refund_failure x where x.firm_id = r.firm_id and x.refund_id = r.id) group by 1),   -- CONNECT-DISPUTES-REFUNDS (review I1): a failed refund is not refunded
+      dp as (select inv.id, money_invoice_disputed(${F}, inv.id) as v from inv where exists (select 1 from money_card_dispute x join money_payment p on p.firm_id = x.firm_id and p.id = x.payment_id where x.firm_id = ${F} and p.invoice_id = inv.id)),
       tw as (select x.id, sum(x.v) as v from (
           select e.invoice_id as id, -e.amount_minor::bigint as v from money_trust_entry e join inv on inv.id = e.invoice_id where e.firm_id = ${F} and e.kind = 'WITHDRAWAL_TO_INVOICE'
           union all select w.invoice_id, -c.amount_minor::bigint from money_trust_entry c join money_trust_entry w on w.firm_id = c.firm_id and w.id = c.corrects_entry_id join inv on inv.id = w.invoice_id where c.firm_id = ${F} and c.kind = 'CORRECTION') x group by 1),
@@ -150,8 +152,8 @@ export const openSql = (fr: Frame, today: string) => {
       rv as (select r.reverses_entry_id as entry, sum(r.amount_minor::bigint) as v from money_credit_entry r where r.firm_id = ${F} and r.reverses_entry_id in (select ae.entry from ae) group by 1),
       ap as (select ae.id, -sum(ae.v + coalesce(rv.v, 0)) as v from ae left join rv on rv.entry = ae.entry group by 1)
     select inv.currency::text as currency, inv.case_id, inv.person_id, inv.company_id, (${today}::date - inv.due_date)::int as days,
-           greatest(0, coalesce(tot.v, 0) - coalesce(cn.v, 0) - (coalesce(op.v, 0) - coalesce(rf.v, 0) + greatest(coalesce(tw.v, 0) - coalesce(cn.back, 0), 0) + coalesce(ap.v, 0))) as due
-      from inv left join tot on tot.id = inv.id left join cn on cn.id = inv.id left join op on op.id = inv.id left join rf on rf.id = inv.id left join tw on tw.id = inv.id left join ap on ap.id = inv.id`;
+           greatest(0, coalesce(tot.v, 0) - coalesce(cn.v, 0) - (coalesce(op.v, 0) - coalesce(rf.v, 0) - coalesce(dp.v, 0) + greatest(coalesce(tw.v, 0) - coalesce(cn.back, 0), 0) + coalesce(ap.v, 0))) as due
+      from inv left join tot on tot.id = inv.id left join cn on cn.id = inv.id left join op on op.id = inv.id left join rf on rf.id = inv.id left join tw on tw.id = inv.id left join ap on ap.id = inv.id left join dp on dp.id = inv.id`;
 };
 
 /** The C5 condition on an open-invoice row `o` (case_id, person_id, company_id): scopeSql's rule. */

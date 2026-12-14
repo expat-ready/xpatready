@@ -34,7 +34,7 @@ CREATE TABLE "money_card_dispute" (
     CONSTRAINT "money_card_dispute_amount_check" CHECK ("amount_minor" > 0),
     CONSTRAINT "money_card_dispute_ids_check" CHECK ("stripe_dispute_id" ~ '^(dp|du)_[A-Za-z0-9]{1,64}$' AND "event_id" ~ '^evt_[A-Za-z0-9_]{1,250}$')
 );
-CREATE UNIQUE INDEX "money_card_dispute_seq_key" ON "money_card_dispute"("seq");
+CREATE UNIQUE INDEX "money_card_dispute_firm_id_seq_key" ON "money_card_dispute"("firm_id", "seq");
 CREATE UNIQUE INDEX "money_card_dispute_firm_id_event_id_stripe_dispute_id_key" ON "money_card_dispute"("firm_id", "event_id", "stripe_dispute_id");
 CREATE INDEX "money_card_dispute_firm_id_payment_id_idx" ON "money_card_dispute"("firm_id", "payment_id");
 CREATE INDEX "money_card_dispute_firm_id_stripe_dispute_id_idx" ON "money_card_dispute"("firm_id", "stripe_dispute_id");
@@ -92,12 +92,21 @@ CREATE TRIGGER money_card_dispute_no_truncate BEFORE TRUNCATE ON "money_card_dis
 CREATE TRIGGER money_refund_failure_insert_only BEFORE UPDATE OR DELETE ON "money_refund_failure" FOR EACH ROW EXECUTE FUNCTION money_insert_only();
 CREATE TRIGGER money_refund_failure_no_truncate BEFORE TRUNCATE ON "money_refund_failure" FOR EACH STATEMENT EXECUTE FUNCTION money_insert_only();
 
--- What disputes hold back from an invoice's card payments now: each dispute's newest step, OPEN or LOST. Caller's rights.
+-- What disputes hold back from one card payment now: each dispute's newest step, OPEN or LOST, summed, and never more
+-- than the payment less its refunds that did not fail (break M3 and m1: a dispute on a partly refunded payment, or two
+-- disputes on one payment, never hold back more than the payment still pays). Caller's rights.
+CREATE FUNCTION money_payment_disputed(f uuid, pay uuid) RETURNS bigint LANGUAGE sql STABLE SET search_path = pg_catalog, public, pg_temp AS
+  $$ SELECT greatest(0, least(
+       (SELECT coalesce(sum(d.amount_minor), 0) FROM (
+          SELECT DISTINCT ON (x.stripe_dispute_id) x.state, x.amount_minor FROM "money_card_dispute" x
+           WHERE x.firm_id = f AND x.payment_id = pay ORDER BY x.stripe_dispute_id, x.seq DESC) d WHERE d.state IN ('OPEN', 'LOST')),
+       (SELECT p.amount_minor - coalesce((SELECT sum(r.amount_minor) FROM "money_refund" r WHERE r.firm_id = p.firm_id AND r.payment_id = p.id
+            AND NOT EXISTS (SELECT 1 FROM "money_refund_failure" x WHERE x.firm_id = r.firm_id AND x.refund_id = r.id)), 0)
+          FROM "money_payment" p WHERE p.firm_id = f AND p.id = pay)))::bigint $$;
+-- What disputes hold back from an invoice's card payments now.
 CREATE FUNCTION money_invoice_disputed(f uuid, inv uuid) RETURNS bigint LANGUAGE sql STABLE SET search_path = pg_catalog, public, pg_temp AS
-  $$ SELECT coalesce(sum(d.amount_minor), 0)::bigint FROM (
-       SELECT DISTINCT ON (x.stripe_dispute_id) x.state, x.amount_minor FROM "money_card_dispute" x JOIN "money_payment" p ON p.firm_id = x.firm_id AND p.id = x.payment_id
-        WHERE x.firm_id = f AND p.invoice_id = inv ORDER BY x.stripe_dispute_id, x.seq DESC) d
-     WHERE d.state IN ('OPEN', 'LOST') $$;
+  $$ SELECT coalesce(sum(money_payment_disputed(f, p.id)), 0)::bigint FROM "money_payment" p
+      WHERE p.firm_id = f AND p.invoice_id = inv AND p.method = 'CARD' AND p.received_into = 'OPERATING' $$;
 -- Whether a dispute on the invoice's card payments is open now (the status word "Disputed").
 CREATE FUNCTION money_invoice_dispute_open(f uuid, inv uuid) RETURNS boolean LANGUAGE sql STABLE SET search_path = pg_catalog, public, pg_temp AS
   $$ SELECT EXISTS (SELECT 1 FROM (

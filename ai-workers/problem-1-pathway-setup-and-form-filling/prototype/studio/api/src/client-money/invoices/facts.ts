@@ -46,7 +46,7 @@ export async function invoiceFacts(tx: Tx, firmId: string, id: string, today: st
   const issued = inv.issuedAt !== null;
   const view = InvoiceView.parse({ id: inv.id, status: issued ? "ISSUED" : "DRAFT", number: inv.number, personId: inv.personId, companyId: inv.companyId, currency: inv.currency, billToProvince: inv.billToProvince, deposit: inv.deposit, lines,
     subtotalMinor: lines.reduce((s, x) => s + x.amountMinor, 0), taxMinor: lines.reduce((s, x) => s + x.taxMinor, 0), totalMinor,
-    statusWord: invoiceStatus({ issued, totalMinor, creditedMinor, writtenOffMinor, hasWriteOff: n(f.write_offs) > 0, paidMinor, refundedMinor, dueDate: f.due, today, disputeOpen: f.dispute_open }),
+    statusWord: invoiceStatus({ issued, totalMinor, creditedMinor, writtenOffMinor, hasWriteOff: n(f.write_offs) > 0, paidMinor, refundedMinor, dueDate: f.due, today, disputeOpen: f.dispute_open, disputedMinor: n(f.disputed) }),
     dueDate: f.due, paidMinor, creditedMinor, writtenOffMinor, dueMinor: issued ? Math.max(0, openMinor - paidMinor) : 0, extraMinor: Math.max(0, paidMinor - openMinor - n(f.kept)) });
   return { view, caseId: inv.caseId, issuedOn: f.issued, trustPaidMinor, openMinor };
 }

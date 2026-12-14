@@ -31,10 +31,10 @@ const PAID = Prisma.sql`(f.operating - f.refunded - f.disputed + f.trust + f.app
 /** The status word of `i` with `f` (FACTS_LATERAL) on `today` (YYYY-MM-DD), in invoiceStatus's order. */
 export const statusSql = (today: string) => Prisma.sql`case
     when i.issued_at is null then 'Draft'
-    when f.dispute_open then 'Disputed'
     when f.write_offs > 0 then 'Written off'
     when f.credited > 0 and f.credited >= f.total then 'Credited'
-    when f.refunded > 0 and ${PAID} <= 0 then 'Refunded'
+    when f.dispute_open then 'Disputed'
+    when f.refunded > 0 and f.disputed = 0 and ${PAID} <= 0 then 'Refunded'
     when f.total - f.credited - f.written - ${PAID} <= 0 then 'Paid'
     when i.due_date is not null and ${today}::date > i.due_date then 'Overdue'
     when ${PAID} > 0 then 'Part paid'

@@ -775,7 +775,7 @@ enum MoneyCardDisputeState {
 /// reversal); WON gives it back. Written by the Connect hook only. Insert-only.
 model MoneyCardDispute {
   id              String                @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  seq             BigInt                @unique @default(autoincrement())
+  seq             BigInt                @default(autoincrement())
   firmId          String                @map("firm_id") @db.Uuid
   paymentId       String                @map("payment_id") @db.Uuid
   stripeDisputeId String                @map("stripe_dispute_id")
@@ -787,6 +787,7 @@ model MoneyCardDispute {
 
   payment MoneyPayment @relation(fields: [firmId, paymentId], references: [firmId, id], onDelete: Restrict, onUpdate: Restrict)
 
+  @@unique([firmId, seq])
   @@unique([firmId, eventId, stripeDisputeId])
   @@index([firmId, paymentId])
   @@index([firmId, stripeDisputeId])

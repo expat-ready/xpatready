@@ -22,10 +22,13 @@ import { firmScope } from "../../platform/firm-scope.ts";
 import { logPort } from "../../platform/observability/log.ts";
 import { MONEY } from "../invoices/drafts.ts";
 import { CARD_ACTOR } from "../invoices/money.ts";
+import type { CardPayments } from "./payments.ts";
 import { DISPUTE_EVENT_TYPES, REFUND_EVENT_TYPES, RailAccountGone, RailNotOurs, type CardRail, type RailDispute, type RailEvent, type RailRefund } from "./rail.ts";
 
 type Tx = Prisma.TransactionClient;
-export type CardDisputePorts = { rail: CardRail; audit: AuditPort<Tx>; notifications?: NotificationPort<Tx> | null };
+/** `payments` (break M1): a dispute can reach us before the payment's own event; the disputed intent succeeded, so it is
+ *  recorded first through the payment recorder, then the dispute applies to it. */
+export type CardDisputePorts = { rail: CardRail; audit: AuditPort<Tx>; notifications?: NotificationPort<Tx> | null; payments?: Pick<CardPayments, "paid"> | null };
 
 /** Stripe's dispute status (Disputes.d.ts Dispute.Status, stripe 23.1.0) to our state. Closed in the firm's favour
  *  (won; warning_closed: an inquiry closed with no chargeback; prevented) gives the money back; lost is the reversal; every
@@ -48,10 +51,10 @@ export class CardDisputes {
   static handles(type: string): boolean { return DISPUTE_EVENT_TYPES.has(type) || REFUND_EVENT_TYPES.has(type); }
 
   /** One verified dispute or refund event of `firmId`'s connected account, in the hook's transaction. Answers the receipt's outcome. */
-  async onEvent(tx: Tx, firmId: string, ev: RailEvent & { account: string }): Promise<string> {
+  async onEvent(tx: Tx, firmId: string, ev: RailEvent & { account: string }, after: (() => Promise<void>)[] = []): Promise<string> {
     const row = await tx.moneyPaymentAccount.findFirst({ where: firmScope(firmId, { stripeAccountId: ev.account }), select: { id: true } });
     if (!row) return "not this firm's account now: ignored";
-    return DISPUTE_EVENT_TYPES.has(ev.type) ? this.dispute(tx, firmId, ev) : this.refund(tx, firmId, ev);
+    return DISPUTE_EVENT_TYPES.has(ev.type) ? this.dispute(tx, firmId, ev, after) : this.refund(tx, firmId, ev);
   }
 
   private async read<T>(what: string, f: () => Promise<T>): Promise<T | string> {
@@ -63,29 +66,44 @@ export class CardDisputes {
     }
   }
 
-  private async dispute(tx: Tx, firmId: string, ev: RailEvent & { account: string }): Promise<string> {
+  private async dispute(tx: Tx, firmId: string, ev: RailEvent & { account: string }, after: (() => Promise<void>)[]): Promise<string> {
     if (!ev.dispute) return "no dispute named: nothing to record";
     const d = await this.read<RailDispute>("dispute", () => this.p.rail.readDispute(ev.account, ev.dispute!));
     if (typeof d === "string") return d;
     if (d.id !== ev.dispute || !d.intent) return "the rail answered another dispute, or one naming no payment: nothing recorded";
     const f = firmScope(firmId).firmId;
-    const pay = await tx.moneyPayment.findFirst({ where: firmScope(firmId, { stripePaymentIntentId: d.intent }), select: { id: true, invoiceId: true, method: true, receivedInto: true, currency: true, amountMinor: true } });
-    if (!pay || pay.method !== "CARD" || pay.receivedInto !== "OPERATING" || !pay.invoiceId) return "a dispute naming no card payment of this firm: ignored";
+    if (d.amountMinor <= 0) return "a dispute of no amount: nothing to record";   // break nit: never a 0.01 hold
+    const find = () => tx.moneyPayment.findFirst({ where: firmScope(firmId, { stripePaymentIntentId: d.intent! }), select: { id: true, invoiceId: true, method: true, receivedInto: true, currency: true, amountMinor: true } });
+    let pay = await find(), recorded = "";
+    if (!pay && this.p.payments) {
+      // Break M1: the dispute came before the payment's own event (or the poll). The intent is read from the rail and, if it
+      // succeeded on one of our pay pages for this firm, recorded now by the one recorder, so the dispute is never dropped.
+      const intent = await this.read("payment", () => this.p.rail.readPaymentIntent(ev.account, d.intent!));
+      if (typeof intent !== "string" && intent.id === d.intent && intent.status === "succeeded") { recorded = `${await this.p.payments.paid(tx, firmId, intent, `dispute event ${ev.id}`, after)}; `; pay = await find(); }
+    }
+    if (!pay || pay.method !== "CARD" || pay.receivedInto !== "OPERATING" || !pay.invoiceId) return `${recorded}a dispute naming no card payment of this firm: ignored`;
     if (pay.currency !== d.currency) return "a dispute in another currency than its payment: ignored";
     const state = disputeState(d.status), amount = Math.min(Math.max(d.amountMinor, 1), pay.amountMinor);
     const last = await tx.moneyCardDispute.findFirst({ where: firmScope(firmId, { stripeDisputeId: d.id }), orderBy: { seq: "desc" }, select: { state: true, amountMinor: true } });
     if (last && last.state === state && last.amountMinor === amount) return `dispute ${state.toLowerCase()}: no change`;
     if (!last && state === "WON") {
-      // Closed in the firm's favour before we ever saw it open: nothing was held back, so nothing changes; written down once.
+      // Closed in the firm's favour before we ever saw it open: nothing was held back, so nothing changes; written down once
+      // (review N1: a later event about the same won dispute writes nothing more).
+      if (await tx.auditEvent.findFirst({ where: firmScope(firmId, { action: "payment.card_dispute_won", detail: { path: ["disputeId"], equals: d.id } }), select: { id: true } })) return "dispute won (never seen open): already written down";
       await this.line(tx, firmId, "payment.card_dispute_won", pay.invoiceId, `A card payment of ${pay.currency} ${MONEY(amount)} was disputed and the dispute closed in the firm's favour; the payment counts as before.`, { disputeId: d.id, paymentId: pay.id, eventId: ev.id, status: d.status, amountMinor: amount }, null, "WON");
       return "dispute won (never seen open): no change";
     }
     await tx.moneyCardDispute.create({ data: { firmId: f, paymentId: pay.id, stripeDisputeId: d.id, state, amountMinor: amount, currency: pay.currency, eventId: ev.id } });
     const inv = await tx.moneyInvoice.findFirst({ where: firmScope(firmId, { id: pay.invoiceId }), select: { number: true } });
-    await this.line(tx, firmId, ACTION[state], pay.invoiceId, `A card payment of ${pay.currency} ${MONEY(amount)} on ${inv?.number ?? "an invoice"} was ${WORDS[state]}.`,
-      { disputeId: d.id, paymentId: pay.id, eventId: ev.id, status: d.status, amountMinor: amount, currency: pay.currency }, last?.state ?? null, state);
+    // Break M5: credit kept from this payment is no longer backed while the bank holds it. Nothing a person chose is undone
+    // here (the credit may be spent already); the line says what to do, and the database's kept-credit rule names it too.
+    const [k] = state === "WON" ? [{ n: "0" }] : await tx.$queryRaw<{ n: string }[]>`select coalesce(sum(e.amount_minor + coalesce((select sum(r.amount_minor) from money_credit_entry r where r.firm_id = e.firm_id and r.reverses_entry_id = e.id), 0)), 0)::text as n
+      from money_credit_entry e where e.firm_id = ${firmScope(firmId).firmId}::uuid and e.kind = 'KEPT' and e.payment_id = ${pay.id}::uuid`;
+    const kept = Number(k.n), keptWords = kept > 0 ? ` ${pay.currency} ${MONEY(kept)} kept as credit from this payment is no longer backed: reverse the kept credit.` : "";
+    await this.line(tx, firmId, ACTION[state], pay.invoiceId, `A card payment of ${pay.currency} ${MONEY(amount)} on ${inv?.number ?? "an invoice"} was ${WORDS[state]}.${keptWords}`,
+      { disputeId: d.id, paymentId: pay.id, eventId: ev.id, status: d.status, amountMinor: amount, currency: pay.currency, keptCreditMinor: kept }, last?.state ?? null, state);
     if (state !== "WON") await this.tellOwners(tx, firmId, NOTIFICATION_KIND.CARD_PAYMENT_DISPUTED);
-    return `dispute ${last ? `${last.state} → ` : ""}${state} (${pay.currency} ${MONEY(amount)})`;
+    return `${recorded}dispute ${last ? `${last.state} → ` : ""}${state} (${pay.currency} ${MONEY(amount)})`;
   }
 
   private async refund(tx: Tx, firmId: string, ev: RailEvent & { account: string }): Promise<string> {

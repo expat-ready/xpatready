@@ -151,7 +151,7 @@ export class PaymentAccounts {
       // by card/payments.ts in this same transaction, with this receipt: a failure rolls both back, so the retry handles it.
       // CONNECT-DISPUTES-REFUNDS: a dispute or refund event (card/disputes.ts), the same way: one receipt, one transaction.
       const outcome = PAYMENT_EVENT_TYPES.has(ev.type) && this.ports.payments ? await this.ports.payments.onEvent(tx, firmId, ev, after)
-        : CardDisputes.handles(ev.type) && this.ports.disputes ? await this.ports.disputes.onEvent(tx, firmId, ev) : await this.apply(tx, firmId, ev, after);
+        : CardDisputes.handles(ev.type) && this.ports.disputes ? await this.ports.disputes.onEvent(tx, firmId, ev, after) : await this.apply(tx, firmId, ev, after);
       await tx.webhookReceipt.updateMany({ where: firmScope(firmId, { service: RECEIPT_SERVICE, eventId: ev.id }), data: { handledAt: this.ports.clock.now(), outcome: `${ev.type}: ${outcome}`.slice(0, 200) } });
       return { received: true };
     }, { timeout: 30_000 });

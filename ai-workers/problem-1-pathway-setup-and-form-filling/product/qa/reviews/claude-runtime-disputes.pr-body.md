@@ -10,7 +10,7 @@ What could break: invoice status and due amounts for invoices with a disputed ca
 ## What and why (row CONNECT-DISPUTES-REFUNDS, word for word from origin/claude/answers-vendor-rows-1214)
 Done when: Tests per event on the fake rail: invoice paid → dispute created → invoice reads disputed and the balance is outstanding; dispute lost → reversal recorded; dispute won → paid again; refund failed → the refund is undone and the alert shows. The same event twice changes nothing. A mutation (the dispute ignored) FAILS the dispute test. Unknown event types still ignored. Breaker report attached. Stop after 3 tries.
 
-Stop after 3 tries (try 1 of 3 so far).
+Stop after 3 tries (try 2 of 3: round 1's reviewer and breaker asked for changes, all fixed below).
 
 Duplicate check: searched BACKLOG*.md and history/BACKLOG-done-*.md ("dispute", "refund.failed"), open PRs (titles and branches: dispute, refund, stripe, connect), main's code (`api/src`, `ports`, `prisma/migrations`: "charge.dispute", "refund.failed", "dispute") and qa/BUGS.md; none (FO-7c: Connect built, no dispute handling; X-12: disputed-invoice screens, later; metrics.ts says "no dispute is recorded on main").
 
@@ -23,15 +23,30 @@ Duplicate check: searched BACKLOG*.md and history/BACKLOG-done-*.md ("dispute", 
 4. **Reads**: `invoices/facts.ts` and its SQL twin `reads/status-sql.ts` take OPEN and LOST disputes out of "paid", drop failed refunds from "refunded", and give the status word "Disputed" when a dispute is open. `card/pay.ts` refuses a new card pay link on a Disputed invoice (code `DISPUTED`, so no double charge). The web contract has the word, its tone and its hint. The `status=DISPUTED` filter is accepted.
 5. **Wiring**: `features/client-money-card.ts` passes `CardDisputes` (rail, audit, notifications) into `PaymentAccounts`.
 
+## Round 1 findings, each answered once (reviewed f173fd7d32d1bc2d0a1b0d56ea1561d869b8605b)
+Each fix has a test that fails on f173fd7 and passes now (run with the fixes put aside: 22 passed, 5 failed, exit 1 for M1-M5; 28 passed, 1 failed, exit 1 for I1).
+* Review I1 (the reports said 0 owed on a disputed invoice): fixed. The client statement gets two new line kinds, `CARD_DISPUTE` (what a dispute holds back, one line per payment) and `REFUND_FAILED` (a failed refund's amount back). The summary adds them up the same way. The ageing report (`metrics.ts` openSql) holds disputes back and leaves failed refunds out. Test: "CDR review I1".
+* Review I2 (firm-first index): fixed. The index is `money_card_dispute_firm_id_seq_key (firm_id, seq)`; `check_fo7a_money_schema` gives 122 passed, exit 0.
+* Review N1 (a repeated "won" line): fixed. Test: "CDR review N1".
+* Review N2 and breaker m1 (two disputes on one payment held twice): fixed. New `money_payment_disputed` holds back at most the payment less its refunds that did not fail.
+* Breaker M1 (a dispute before its payment's event was dropped): fixed. The disputed intent is read from the rail and, if it succeeded on our pay page, recorded first through the one recorder (`CardPayments.paid`). Test: "CDR break M1".
+* Breaker M2 (a payment lost to a chargeback could be refunded again): fixed. `Refunds.leftToRefund` takes the dispute hold off. Test: "CDR break M2".
+* Breaker M3 (lost dispute on a partly refunded payment read "Refunded"): fixed. The hold is capped, and "Refunded" never applies while a dispute holds money back (port and SQL twin). Test: "CDR break M3".
+* Breaker M4 (hand and trust payments accepted on a Disputed invoice): fixed. `invoices/money.ts` record and `trust/money-out.ts` refuse with 409 DISPUTED. Test: "CDR break M4" (hand record; the trust path has the same guard, under its own lock, and `check_fo7t_money_out` passes).
+* Breaker M5 (kept credit left unbacked): resolved, with a reason. The bank's chargeback is a fact and cannot be refused, and kept credit may already be spent, so nothing a person chose is undone automatically. The lost/opened line names the kept credit to reverse (`keptCreditMinor`), Owners are alerted, and the database's kept-credit rule names the same remedy on the next write. Test: "CDR break M5".
+* Review question 3: Written off and Credited now outrank Disputed, so a credited invoice still refuses a recorded payment.
+* Breaker nit (a 0 amount became a 0.01 hold): fixed; a dispute of no amount records nothing.
+
 ## Deviations and known limits
-* Not changed, on purpose: `money_refund_write`'s cap and `money_credit_kept_holds` still count a failed refund, so they refuse more, never less. The reports' refund sums (`metrics.ts`, `statement.ts`, `exports.ts`, `ledger-check.ts` L4) also still count it. No CARD refund can exist on main until FO-7c part 3, so this changes nothing today. Recommendation: FO-7c part 3 swaps them for one "counted refund" rule.
-* Disputed money is not marked on the reports yet. `metrics.ts` MS-D24 "Disputed" stays "not known", and the screens are X-12.
+* Not changed, on purpose: `money_refund_write`'s cap, `money_credit_kept_holds` and `ledger-check.ts` L4 still count a failed refund, so they refuse more, never less. The cash-flow refund line in `metrics.ts` and `exports.ts` lists the refund as it happened. No CARD refund can exist on main until FO-7c part 3. Recommendation: FO-7c part 3 swaps them for one "counted refund" rule.
+* Breaker minors left, each with a reason: (a) the app role can set `seq` on a hand-written step: only the hook writes the table, and a step is insert-only; (b) a dispute on a deauthorized account is written on its receipt only (as payment events, `payments.ts` unread); (c) `prevented` counted as won: Unconfirmed, read from the status list in stripe 23.1.0 `Disputes.d.ts`; (d) an inquiry (`warning_*`) holds the full amount: cautious by choice (review question 2), wording for the Lead.
+* `metrics.ts` MS-D24 "Disputed" count stays "not known"; the screens are X-12.
 * Dispute on a payment that was already partly refunded: the hold is the dispute's own amount, capped at the payment.
 * Fixtures are built from the `stripe` 23.1.0 types, not recorded from Stripe: docs.stripe.com is not on the cloud allowlist, and `stripe trigger` needs the founder's test keys. The real-Stripe proof is STRIPE-PROOF-TEST-MODE.
 
 ## Checks
-* `tsx --tsconfig studio/api/tsconfig.json studio/tests/check_connect_disputes_refunds.ts`: **22 passed, 0 failed, exit 0** (each Done-when bullet has a pass and a fail; also the SQL twin and `money_invoice_due` agree, the walls, the unsigned door, the insert-only rule).
-Mutation: the hook ignores dispute events (`dispute = false && CardDisputes.handles(ev.type)` in `card/account.ts` `receive`) → `check_connect_disputes_refunds.ts` **7 passed, 15 failed, exit 1** ("CDR dispute pass … FAIL"); restored → 22 passed, exit 0.
+* `tsx --tsconfig studio/api/tsconfig.json studio/tests/check_connect_disputes_refunds.ts`: **29 passed, 0 failed, exit 0** (each Done-when bullet has a pass and a fail; also the SQL twin, `money_invoice_due` and the reports agree, the walls, the unsigned door, the insert-only rule, and one test per round-1 finding).
+Mutation: the hook ignores dispute events (`dispute = false && CardDisputes.handles(ev.type)` in `card/account.ts` `receive`) → `check_connect_disputes_refunds.ts` **7 passed, 15 failed, exit 1** ("CDR dispute pass … FAIL", run on f173fd7); restored → passed, exit 0.
 * `npx prisma migrate diff` (scratch database with every migration → `prisma/schema`): nothing for the new tables.
 * Suites: see the lines below.
 

@@ -70,6 +70,10 @@ const { auditEvent } = await import("../api/src/platform/audit/audit-event.ts");
 const { InvoiceMoney } = await import("../api/src/client-money/invoices/money.ts");
 const { InvoiceDrafts } = await import("../api/src/client-money/invoices/drafts.ts");
 const { withFirm } = await import("../api/src/platform/firm-scope.ts");
+const { Refunds } = await import("../api/src/client-money/invoices/refunds.ts");
+const { MoneySummary } = await import("../api/src/client-money/reports/summary.ts");
+const { MoneyStatement } = await import("../api/src/client-money/reports/statement.ts");
+const { openSql } = await import("../api/src/client-money/reports/metrics.ts");
 
 const owner = new PrismaClient({ adapter: new PrismaPg({ connectionString: urlOf(), options: "-c TimeZone=UTC" }) });
 const clock = new (class extends PlatformClock { override now() { return Date.now(); } })();
@@ -80,7 +84,7 @@ let app: { close(): Promise<void> } | null = null;
 try {
   const moneyOf = (db: InstanceType<typeof Db>) => new InvoiceMoney(db, auditEvent, { now: () => new Date() }, null, undefined, async () => "ALL");
   const accounts = { provide: PaymentAccounts, useFactory: (db: InstanceType<typeof Db>) => new PaymentAccounts(db, { rail, audit: auditEvent, clock: { now: () => new Date() }, appUrl: "https://app.example.test", firmOfAccount: firmOfAccount(db),
-    notifications: notes, payments: new CardPayments({ rail, audit: auditEvent, money: moneyOf(db) }), disputes: new CardDisputes({ rail, audit: auditEvent, notifications: notes }) }), inject: [Db] };
+    notifications: notes, ...(() => { const payments = new CardPayments({ rail, audit: auditEvent, money: moneyOf(db) }); return { payments, disputes: new CardDisputes({ rail, audit: auditEvent, notifications: notes, payments }) }; })() }), inject: [Db] };
   const providers = [Db, { provide: APP_GUARD, useClass: ConfigReadGuard }, { provide: PlatformClock, useValue: clock }, { provide: IDENTITY_PORT, useValue: local }, PlatformIdentity, PlatformGuard,
     { provide: APP_GUARD, useExisting: PlatformGuard }, { provide: APP_INTERCEPTOR, useClass: FirmWallsInterceptor }, accounts];
   @Module({ controllers: [StripeConnectHookController] as never[], providers: providers as never[] }) class TestApp {}
@@ -113,8 +117,8 @@ try {
   const acctA = await connect(A), acctB = await connect(B);
   let n = 0;
   /** An invoice paid by card through the hook (the processor's own event), as FO-7c2b records it. Answers its intent. */
-  const paidByCard = async (firm: string, account: string, inv: string) => {
-    const s = await rail.createHostedPayment({ account, amountMinor: 100000, currency: "CAD", description: "Invoice (Sample)", metadata: { firm_id: firm, invoice_id: inv },
+  const paidByCard = async (firm: string, account: string, inv: string, amountMinor = 100000) => {
+    const s = await rail.createHostedPayment({ account, amountMinor, currency: "CAD", description: "Invoice (Sample)", metadata: { firm_id: firm, invoice_id: inv },
       successUrl: "https://app.example.test/done", cancelUrl: "https://app.example.test/back", idempotencyKey: `cdr-page-${++n}` });
     const e = rail.pageEvent(s.id, "pay")!; const r = await post(e.body, e.signature);
     if (r.status !== 200) throw new Error(`pay hook ${r.status}`);
@@ -224,6 +228,75 @@ try {
   rail.refundState(acctA, pi4, "re_CdrNotOurs", "failed", 30000, "declined");
   const strange = await hook("refund.failed", acctA, "evt_cdr_refund_strange", "re_CdrNotOurs");
   ok("CDR refund fail: a failed refund this firm never made (the firm's own dashboard) → ignored, nothing written", strange.status === 200 && count(`money_refund_failure`) === 1 && outcome("evt_cdr_refund_strange").includes("ignored"), outcome("evt_cdr_refund_strange"));
+
+  // ------------------------------------------------------------------------- breaker round 1 (each Major: a fail test)
+  const refunds = new Refunds(db, auditEvent, { now: () => new Date() }, async () => "ALL" as never);
+  const tryIt = async <T>(f: () => Promise<T>): Promise<{ ok: true; v: T } | { ok: false; status: number; code: string }> => { try { return { ok: true, v: await f() }; } catch (e) { const r = (e as { getResponse?: () => { code?: string } }).getResponse?.(); return { ok: false, status: (e as { getStatus?: () => number }).getStatus?.() ?? 500, code: String(r?.code ?? (e as Error).message) }; } };
+  // M1: the dispute arrives before the payment's own event: the payment is recorded first, then disputed; never dropped.
+  const I5 = await invoice(A, PA);
+  const s5 = await rail.createHostedPayment({ account: acctA, amountMinor: 100000, currency: "CAD", description: "Invoice (Sample)", metadata: { firm_id: A, invoice_id: I5 }, successUrl: "https://app.example.test/done", cancelUrl: "https://app.example.test/back", idempotencyKey: `cdr-page-${++n}` });
+  rail.succeed(acctA, s5.id, new Date());
+  const pi5 = (await rail.readPaymentIntent(acctA, `pi_Fake${s5.id.split("_").pop()}`)).id;
+  rail.dispute(acctA, pi5, "dp_Cdr5", "needs_response");
+  const early = await hook("charge.dispute.created", acctA, "evt_cdr_early_5", "dp_Cdr5");
+  const v5 = await view(A, I5);
+  const late = rail.event("payment_intent.succeeded", acctA, { id: pi5, object: "payment_intent", status: "succeeded" }, "evt_cdr_late_5"); await post(late.body, late.signature);
+  ok("CDR break M1 fail→pass: a dispute before its payment's event → the payment is recorded (once) and the invoice reads Disputed with 1,000.00 outstanding; the late payment event records no second payment",
+    early.status === 200 && v5.statusWord === "Disputed" && v5.dueMinor === 100000 && steps("dp_Cdr5") === "OPEN/100000" && count(`money_payment where invoice_id = '${I5}'`) === 1 && (await view(A, I5)).statusWord === "Disputed", [v5, outcome("evt_cdr_early_5")]);
+  // M2: a payment lost to a chargeback is not refunded again.
+  const pay1 = sql(`select id from money_payment where invoice_id = '${I1}'`);
+  const r2 = await tryIt(() => withFirm(A, () => refunds.refund(ctxOf(A, "user-R"), pay1, { amountMinor: 100000, method: "BANK_TRANSFER", reason: "Sample", idempotencyKey: "cdr-m2-refund-1" })));
+  const st2 = await withFirm(A, () => db.$transaction((tx) => refunds.standing(tx as never, A, pay1)));
+  ok("CDR break M2 fail: a card payment lost to the bank → nothing left to refund (409 OVER_REFUND; the refund offer is 0.00), so the client is never paid back twice",
+    !r2.ok && r2.status === 409 && r2.code === "OVER_REFUND" && st2?.refundableMinor === 0 && count(`money_refund where payment_id = '${pay1}'`) === 0, [r2, st2]);
+  // M3: a lost dispute on a partly refunded payment holds back only what the payment still pays: Open, not Refunded.
+  const I6 = await invoice(A, PA), pi6 = await paidByCard(A, acctA, I6), pay6 = sql(`select id from money_payment where invoice_id = '${I6}'`);
+  const r6 = await tryIt(() => withFirm(A, () => refunds.refund(ctxOf(A, "user-R"), pay6, { amountMinor: 30000, method: "BANK_TRANSFER", reason: "Sample", idempotencyKey: "cdr-m3-refund-6" })));
+  rail.dispute(acctA, pi6, "dp_Cdr6", "lost"); await hook("charge.dispute.closed", acctA, "evt_cdr_closed_6", "dp_Cdr6");
+  rail.dispute(acctA, pi6, "dp_Cdr6b", "lost"); await hook("charge.dispute.closed", acctA, "evt_cdr_closed_6b", "dp_Cdr6b");
+  const v6 = await view(A, I6), s6 = await sqlStatus(A, I6);
+  ok("CDR break M3 (and m1) fail: refunded 300.00, then two lost disputes of 1,000.00 → held back only 700.00: the invoice reads Open with 1,000.00 due (never Refunded, never more than its total), and takes a pay link",
+    r6.ok && v6.statusWord === "Open" && v6.dueMinor === 100000 && s6.s === "Open" && s6.due === 100000 && notPayable(v6) === null, [r6, v6, s6]);
+  // M4: no money by hand on a Disputed invoice.
+  const I7 = await invoice(A, PA), pi7 = await paidByCard(A, acctA, I7);
+  rail.dispute(acctA, pi7, "dp_Cdr7", "needs_response"); await hook("charge.dispute.created", acctA, "evt_cdr_created_7", "dp_Cdr7");
+  const h7 = await tryIt(() => withFirm(A, () => money.record(ctxOf(A, "user-R"), I7, { method: "BANK_TRANSFER", amountMinor: 100000, idempotencyKey: "cdr-m4-pay-7" })));
+  ok("CDR break M4 fail: a payment recorded by hand on a Disputed invoice → 409 DISPUTED, nothing saved", !h7.ok && h7.status === 409 && h7.code === "DISPUTED" && count(`money_payment where invoice_id = '${I7}'`) === 1, h7);
+  // M5: credit kept from a disputed payment: the line says to reverse it.
+  const I8 = await invoice(A, PA), pi8 = await paidByCard(A, acctA, I8, 150000), pay8 = sql(`select id from money_payment where invoice_id = '${I8}'`);
+  const k8 = await tryIt(() => withFirm(A, () => refunds.choose(ctxOf(A, "user-R"), pay8, { choice: "KEEP_AS_CREDIT" })));
+  rail.dispute(acctA, pi8, "dp_Cdr8", "lost"); await hook("charge.dispute.closed", acctA, "evt_cdr_closed_8", "dp_Cdr8");
+  ok("CDR break M5 fail: 500.00 kept as credit from a payment then lost to the bank → the reversal's line names the kept credit to reverse (keptCreditMinor 50000)",
+    k8.ok && count(`audit_event where action = 'payment.card_dispute_lost' and entity_key = '${I8}' and summary like '%reverse the kept credit%' and (detail->>'keptCreditMinor')::int = 50000`) === 1, [k8, sql(`select summary from audit_event where action = 'payment.card_dispute_lost' and entity_key = '${I8}'`)]);
+
+  // ------------------------------------------------------------------------- review round 1 I1: the reports agree with the invoice
+  const PZ = person(A);
+  const IZ1 = await invoice(A, PZ), piZ1 = await paidByCard(A, acctA, IZ1);
+  rail.dispute(acctA, piZ1, "dp_CdrZ1", "needs_response"); await hook("charge.dispute.created", acctA, "evt_cdr_z1", "dp_CdrZ1");
+  const IZ2 = await invoice(A, PZ), piZ2 = await paidByCard(A, acctA, IZ2);
+  rail.dispute(acctA, piZ2, "dp_CdrZ2", "lost"); await hook("charge.dispute.closed", acctA, "evt_cdr_z2", "dp_CdrZ2");
+  const IZ3 = await invoice(A, PZ), piZ3 = await paidByCard(A, acctA, IZ3), payZ3 = sql(`select id from money_payment where invoice_id = '${IZ3}'`);
+  sql(`select set_config('app.firm_id', '${A}', false); insert into money_refund (firm_id, payment_id, amount_minor, currency, reason, route, stripe_refund_id, idempotency_key, created_by) values ('${A}', '${payZ3}', 30000, 'CAD', 'Sample refund', 'CARD', 're_CdrZ3', 'cdr-refund-z3', 'seed:CDR')`);
+  rail.refundState(acctA, piZ3, "re_CdrZ3", "failed", 30000, "declined"); await hook("refund.failed", acctA, "evt_cdr_z3", "re_CdrZ3");
+  const IZ4 = await invoice(A, PZ), piZ4 = await paidByCard(A, acctA, IZ4);
+  rail.dispute(acctA, piZ4, "dp_CdrZ4", "warning_needs_response"); await hook("charge.dispute.created", acctA, "evt_cdr_z4a", "dp_CdrZ4");
+  rail.dispute(acctA, piZ4, "dp_CdrZ4", "won"); await hook("charge.dispute.closed", acctA, "evt_cdr_z4b", "dp_CdrZ4");
+  const views = await Promise.all([IZ1, IZ2, IZ3, IZ4].map((i) => view(A, i)));
+  const owed = views.reduce((t, v) => t + v.dueMinor, 0), extra = views.reduce((t, v) => t + v.extraMinor, 0);
+  const ALL = async () => "ALL" as never, ctxZ = ctxOf(A, "user-R");
+  const sum = await withFirm(A, () => new MoneySummary(db, ALL).summary(ctxZ, "person", PZ)), cad = sum.totals.find((t: { currency: string }) => t.currency === "CAD") as { owedMinor: number; waitingMinor: number };
+  const st = await withFirm(A, () => new MoneyStatement(db, ALL).statement(ctxZ, "person", PZ, {})) as unknown as { accounts: { account: string; currency: string; closingMinor: number }[]; items: { kind: string; amountMinor: number }[] };
+  const inv = st.accounts.find((a) => a.account === "INVOICES" && a.currency === "CAD");
+  const fr = { firmId: A, who: (x: string) => Prisma.sql`${Prisma.raw(x)}.firm_id = ${A}::uuid`, zone: "UTC", from: null, to: null };
+  const ageing = await withFirm(A, () => db.$queryRaw<{ due: bigint }[]>`select o.due::bigint as due from (${openSql(fr as never, new Date().toISOString().slice(0, 10))}) o where o.person_id = ${PZ}::uuid`);
+  const aged = ageing.reduce((t, r) => t + Number(r.due), 0);
+  ok("CDR review I1 pass: one client with an open dispute, a lost one, a failed refund and a won one → the invoices owe 2,000.00, and the summary's owed, the statement's closing balance and the ageing report's due say the same",
+    views.map((v) => v.statusWord).join(",") === "Disputed,Open,Paid,Paid" && owed === 200000 && extra === 0 && cad?.owedMinor === owed && inv?.closingMinor === owed && aged === owed
+    && st.items.some((x) => x.kind === "CARD_DISPUTE" && x.amountMinor === 100000) && st.items.some((x) => x.kind === "REFUND_FAILED" && x.amountMinor === -30000), [views.map((v) => [v.statusWord, v.dueMinor]), cad, inv, aged, st.items?.map((x) => [x.kind, x.amountMinor])]);
+  // Review N1: the won-before-seen-open line is written once.
+  const IZ5 = await invoice(A, PZ), piZ5 = await paidByCard(A, acctA, IZ5);
+  rail.dispute(acctA, piZ5, "dp_CdrZ5", "won"); await hook("charge.dispute.closed", acctA, "evt_cdr_z5a", "dp_CdrZ5"); await hook("charge.dispute.updated", acctA, "evt_cdr_z5b", "dp_CdrZ5");
+  ok("CDR review N1 fail: a dispute first seen already won, then another event about it → one audit line, no step, Paid", count(`audit_event where action = 'payment.card_dispute_won' and detail->>'disputeId' = 'dp_CdrZ5'`) === 1 && steps("dp_CdrZ5") === "" && (await view(A, IZ5)).statusWord === "Paid");
 
   // ------------------------------------------------------------------------- the database's own rules
   const offline = sql(`select id from money_payment where invoice_id = '${I1}'`);

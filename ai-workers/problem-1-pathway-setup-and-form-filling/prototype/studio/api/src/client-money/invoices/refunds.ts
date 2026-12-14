@@ -162,7 +162,9 @@ export class Refunds {
    *  invoice's payments, no more than the invoice is still paid over beyond that credit (the database's
    *  money_credit_kept_holds: kept credit stays backed; reverse the credit first). */
   private async leftToRefund(tx: Tx, firm: string, p: Pay): Promise<{ left: number; heldAsCredit: number }> {
-    const own = p.amountMinor - (await this.refunded(tx, firm, p.id)) - (await this.kept(tx, firm, p.id));   // what was kept from this payment stays backed by it (break R2-1)
+    // CONNECT-DISPUTES-REFUNDS (break M2): what a card dispute holds back (open, or lost to the bank) is not the firm's to refund.
+    const [dp] = await tx.$queryRaw<{ n: string }[]>`select money_payment_disputed(${firmScope(firm).firmId}::uuid, ${p.id}::uuid)::text as n`;
+    const own = p.amountMinor - (await this.refunded(tx, firm, p.id)) - (await this.kept(tx, firm, p.id)) - Number(dp.n);   // what was kept from this payment stays backed by it (break R2-1)
     const [k] = await tx.$queryRaw<{ n: string }[]>`select money_invoice_credit(${firmScope(firm).firmId}::uuid, ${p.invoiceId}::uuid, 'KEPT')::text as n`;
     const heldAsCredit = Number(k.n);
     if (heldAsCredit <= 0) return { left: Math.max(0, own), heldAsCredit: 0 };
