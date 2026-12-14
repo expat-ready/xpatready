@@ -65,6 +65,11 @@ Round 1 (`Reviewer: Changes 37528f1ddd6487a886b8385dc18b5518a2eb5eb9`; record in
   * Main's MINOR-BATCH-S2 status is kept for QA-177, QA-178, QA-179, QA-204, QA-319 and QA-320 (this PR left them unchanged).
   * No row this PR closed was edited on main.
   * `git show --remerge-diff --format= --stat 4090e84ca4` gives `qa/BUGS.md | 23 ++---` and 1 file changed: the resolution touches only that records file, so the Approve on b0cbd90922 carries.
+* **Second merge of main, c2bea7e595 (the tech lead, 14 Dec: 613cc04994 conflicted with main again).** The rows were resolved one by one against the merge base. No row needed both sides:
+  * QA-321 keeps this PR's status (main left it unchanged);
+  * QA-326 keeps main's edit (this PR left it unchanged);
+  * QA-325 and QA-327 stay closed as main closed them (they are in `BUGS-CLOSED.md`; this PR never touched them).
+  * `git show --remerge-diff --format= --stat c2bea7e595` gives `qa/BUGS.md | 7 -------` and 1 file changed: the resolution touches only that records file.
 * **Pre-existing 1** (the same approve-then-write race in `releaseFills`, `releaseFormFieldCondition`, `releaseSupplies` and the other releasers, rooted in `screen02.ts:135-137`) and **Pre-existing 2** (ten other checks still write into or move files out of the shared `p2/runs`, for example `check_forms_c34_ai.ts`): not in this batch's rows. Questions 4 and 5 below.
 
 ## Explainer
