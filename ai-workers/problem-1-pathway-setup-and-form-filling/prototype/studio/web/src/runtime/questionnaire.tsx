@@ -41,7 +41,7 @@ export type CasePerson = { subject_id: string; role: string; role_label?: string
 export type CanAdd = { role: string; label: string; max: number; has: number };
 /** C6.11: the case team in the header (staff only; Sample firm, stand-in SI-9). */
 export type CaseTeamLine = { firm: { key: string; name: string; solo: boolean } | null; representative: { id: string; name: string; licence: { body: string; number: string } | null } | null; officers: { id: string; name: string }[] };
-export type CaseInfo = { id: string; /** A24-1 (P-492, CS-7) */ case_number: string; /** The firm's own reference, optional since A24-1. */ reference: string | null; status: string; combination_id: string; client: string; pin: { release_version: number; sha256: string; pinned_at: string; revision: number }; release?: { label: string }; people: CasePerson[]; can_add?: CanAdd[]; team?: CaseTeamLine; /** CS-K1: the case's client record; FO-98c (S3): a COMPANY client's live contacts, for staff. */ client_record?: { id: string; number: string; display_name: string; display_kind: "PERSON" | "COMPANY"; contacts?: { name: string; roles: string[] }[] } | null; employer_link?: EmployerLink };
+export type CaseInfo = { id: string; /** A24-1 (P-492, CS-7) */ case_number: string; /** The firm's own reference, optional since A24-1. */ reference: string | null; status: string; combination_id: string; client: string; pin: { release_version: number; sha256: string; pinned_at: string; revision: number }; release?: { label: string; /** QA-158: a Demo release (C5.5) */ demo?: boolean }; people: CasePerson[]; can_add?: CanAdd[]; team?: CaseTeamLine; /** CS-K1: the case's client record; FO-98c (S3): a COMPANY client's live contacts, for staff. */ client_record?: { id: string; number: string; display_name: string; display_kind: "PERSON" | "COMPANY"; contacts?: { name: string; roles: string[] }[] } | null; employer_link?: EmployerLink };
 /** private_people (C6.16, client view only): people kept private from the client, with their progress only. */
 export type View = QuestionnaireView & { case: CaseInfo; private_people?: { subject_id: string; label: string; progress: ProgressOnly }[] };
 type Section = ViewSection;
@@ -365,10 +365,13 @@ export function putAnswer(caseId: string, q: Question, value: unknown, row?: str
   return api<SaveResult>(`/runtime/cases/${caseId}/answers/${q.subjectId}/${q.fact}`, { method: "PUT", json: { value, expectedId: seen?.id ?? null, ...(row ? { row } : {}) } });
 }
 
-/** C6.16: where the one-part-per-screen questionnaire reads and saves: the client's runtime routes (the default), or an
- *  adult's own link (/api/link/*, link/link-page.tsx), with the same screens and the same rules on the server. */
+/** C6.16: where the one-part-per-screen questionnaire reads and saves: the client's runtime routes (the default), an
+ *  adult's own link (/api/link/*, link/link-page.tsx), or CP1-PORTAL-Q: the signed-in client's portal session on the same
+ *  family-link questionnaire (/api/portal/cases/:id/*, modules/portal/questions-page.tsx), with the same screens and the
+ *  same rules on the server. The portal draws the family link's screens; its people's link lines ("Send to …") and the
+ *  hand-off stay on the family link (no email, no link from the portal: Lead 18 on #6716). */
 export type QuestionnaireIo = {
-  mode: "client" | "link";
+  mode: "client" | "link" | "portal";
   /** The query key prefix to refresh after a save, and the key of the view a part reads back after saving. */
   /** freshKey: the exact query of the view this person sees (QA-445: never another person's cached view). */
   viewKey: (caseId: string) => unknown[]; freshKey: (caseId: string, actor: string) => unknown[];
@@ -376,12 +379,15 @@ export type QuestionnaireIo = {
   addRow: (caseId: string, subjectId: string, group: string) => Promise<unknown>;
   removeRow: (caseId: string, subjectId: string, row: string) => Promise<unknown>;
   noneApply: (caseId: string, subjectId: string, group: string, body: { noneApply: boolean; expectedId: string | null }) => Promise<unknown>;
+  /** "This is right" on an answer the case officer recorded for the client (absent on an own link, which has ConfirmMine). */
+  reconfirm?: (caseId: string, answerId: string, value: unknown) => Promise<{ message: string }>;
 };
 const RUNTIME_IO: QuestionnaireIo = {
   mode: "client", viewKey: (id) => ["runtime", "view", id], freshKey: (id, actor) => ["runtime", "view", id, "sqr", actor], put: putAnswer,
   addRow: (id, subject, group) => api(`/runtime/cases/${id}/groups/${subject}/rows`, { method: "POST", json: { group } }),
   removeRow: (id, subject, row) => api(`/runtime/cases/${id}/groups/${subject}/rows/${row}`, { method: "DELETE" }),
   noneApply: (id, subject, group, body) => api(`/runtime/cases/${id}/groups/${subject}/${group}/none-apply`, { method: "PUT", json: body }),
+  reconfirm: (id, answer, value) => api<{ message: string }>(`/runtime/cases/${id}/answers/${answer}/reconfirm`, { method: "POST", json: { value } }),
 };
 export const QuestionnaireIoContext = React.createContext<QuestionnaireIo>(RUNTIME_IO);
 export const refusal = (e: unknown) => (e instanceof ApiError ? (e.status === 409 ? `${e.message}` : e.problem.errors?.[0]?.message ?? e.message) : (e as Error).message);
@@ -511,12 +517,14 @@ export function Sqr({ view, order = (v: View) => byPerson(v).sections }: { view:
 
 function SqrOverview({ view, open }: { view: View; open: (i: number) => void }) {
   const io = React.useContext(QuestionnaireIoContext), link = io.mode === "link";
-  const [params] = useSearchParams(), from = params.get("from"); // BK-4c: who handed the questionnaire over
+  const [params] = useSearchParams(), from = io.mode === "client" ? params.get("from") : null; // BK-4c: who handed the questionnaire over (staff desk only: never on a link or the portal, CP1-PORTAL-Q)
   const passed = passedParts(view.case.id);
   const parts = view.sections, done = parts.filter((s) => partState(s, passed, view.checks).done).length;
   const next = parts.findIndex((s) => !partState(s, passed, view.checks).done);
   // C6.16: a person kept private from the client has no parts here, only their progress; Send to … sits under each adult.
-  const privacy = usePeoplePrivacy(link ? null : view.case.id);
+  // CP1-PORTAL-Q: the portal reads no link lines (its people's links are sent from the family link only); a private adult is
+  // still their progress only (view.private_people, from the server).
+  const privacy = usePeoplePrivacy(io.mode === "client" ? view.case.id : null);
   const priv = view.private_people ?? [];
   const at = personAt(view.case.people); // B128: a relative after their person; the application after the principal
   const people = [...new Map<string, string>([...parts.map((s) => [s.subjectId, s.about_label] as const), ...priv.map((p) => [p.subject_id, p.label] as const)]).entries()].sort((a, b) => at(a[0]) - at(b[0]));
@@ -524,8 +532,8 @@ function SqrOverview({ view, open }: { view: View; open: (i: number) => void }) 
   return (
     <div className="mx-auto max-w-xl space-y-5">
       <div>
-        <div className="flex items-center gap-1"><h1 className="text-2xl font-semibold">{link ? "Your questions" : "Client questionnaire"}</h1><HelpTip id={link ? "your-questions" : "questionnaire"} /></div>
-        <p className="mt-1 text-sm text-text-muted">{link ? `Case ${caseWords(view.case)}. You answer your own questions. Each answer is saved when you press Save; to come back later, open your link again and ask for a new code.` : <>Case {caseWords(view.case)}. You answer for everyone travelling on this application{relativesWords(view)}. Each answer is saved when you press Save; you can stop and come back at any time.</>}</p>
+        <div className="flex items-center gap-1"><h1 className="text-2xl font-semibold">{link || io.mode === "portal" ? "Your questions" : "Client questionnaire"}</h1><HelpTip id={link ? "your-questions" : "questionnaire"} /></div>
+        <p className="mt-1 text-sm text-text-muted">{link ? `Case ${caseWords(view.case)}. You answer your own questions. Each answer is saved when you press Save; to come back later, open your link again and ask for a new code.` : <>Case {io.mode === "portal" ? view.case.case_number : caseWords(view.case)}. You answer for everyone travelling on this application{relativesWords(view)}. Each answer is saved when you press Save; you can stop and come back at any time.</>}</p>
       </div>
       <RecordedForYou view={view} open={open} />
       <div className="rounded-xl border border-border bg-surface-raised p-4">
@@ -732,14 +740,14 @@ function SqrPart({ view, index, go, order }: { view: View; index: number; go: (i
 
 /** C6.18 (P-244): re-confirm one background answer the case officer recorded (the version shown), as the client. */
 function useReconfirm(caseId: string) {
-  const qc = useQueryClient(), toast = useToast();
+  const qc = useQueryClient(), toast = useToast(), io = React.useContext(QuestionnaireIoContext);
   const [busy, setBusy] = React.useState<string | null>(null);
   async function reconfirm(a: Answer) {
     setBusy(a.id);
     // Break M1 on #1246: the value the client sees goes with it; a changed answer is refused (it is saved instead).
-    try { const r = await api<{ message: string }>(`/runtime/cases/${caseId}/answers/${a.id}/reconfirm`, { method: "POST", json: { value: a.value } }); toast.push({ tone: "ok", text: r.message }); }
+    try { const r = await (io.reconfirm ?? RUNTIME_IO.reconfirm!)(caseId, a.id, a.value); toast.push({ tone: "ok", text: r.message }); }
     catch (e) { toast.push({ tone: "danger", text: refusal(e) }); }
-    await qc.invalidateQueries({ queryKey: ["runtime", "view", caseId] });
+    await qc.invalidateQueries({ queryKey: io.viewKey(caseId) });
     setBusy(null);
   }
   return { busy, reconfirm };
