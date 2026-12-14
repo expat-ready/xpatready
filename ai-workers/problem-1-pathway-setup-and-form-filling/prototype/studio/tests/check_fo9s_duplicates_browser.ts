@@ -230,7 +230,8 @@ try {
   ok("FO-9s D8 m3: unticking the details clears the note's error at once", !(await o.locator("[data-add-lead]").innerText()).includes("The first note is too long"));
   await o.keyboard.press("Escape"); await answerConfirm(o, true, 1_500); await o.waitForTimeout(300);   // IR-15
   // M1: a long name without spaces wraps in the choice box and on Save at 375 px (no sideways scroll).
-  const longGiven = `Maximiliana${"x".repeat(40)}`;
+  // QA-745: the run tag in the long name too (same length), so an earlier run's long-named person is never a second match.
+  const longGiven = `Maximiliana${run}${"x".repeat(Math.max(0, 40 - run.length))}`;
   await post(tok.O, { requestId: randomUUID(), givenNames: longGiven, familyName: "Park", email: `long.${run}@example.org`, source: "Phone call", confirmedNew: true });
   const { p: narrow } = await pageAs(tok.O, 375); await openPanel(narrow);
   await typeIn(narrow, "First name", longGiven); await typeIn(narrow, "Email", `long.${run}@example.org`);
