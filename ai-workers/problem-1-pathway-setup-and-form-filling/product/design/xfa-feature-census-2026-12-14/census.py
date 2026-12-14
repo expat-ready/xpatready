@@ -416,6 +416,20 @@ def render(rows):
         only = [r["label"] for r in users if hard_gaps(r) == [key]]
         L.append(f"| {name} (`{key}`) | {', '.join(r['label'] for r in users) or '·'} | {len(users)} | {', '.join(only) or '·'} |")
     L.append("")
+    L.append("### Table G. Cumulative unlock: hard gap classes closed in order of size (smallest first)")
+    L.append("")
+    L.append("| Step | Gap class closed | Editions newly free of hard gaps | Editions free so far |")
+    L.append("|---|---|---|---|")
+    done = []
+    free = [r["label"] for r in rows if not hard_gaps(r)]
+    L.append(f"| 0 | (today) | {', '.join(free) or '·'} | {len(free)} of {len(rows)} |")
+    for i, key in enumerate(UNLOCK_ORDER, 1):
+        done.append(key)
+        now = [r["label"] for r in rows if set(hard_gaps(r)) <= set(done)]
+        new = [x for x in now if x not in free]
+        free = now
+        L.append(f"| {i} | `{key}` | {', '.join(new) or '·'} | {len(free)} of {len(rows)} |")
+    L.append("")
     L.append("### Table D. Detail per feature family (all 18 editions together)")
     L.append("")
     agg = collections.defaultdict(collections.Counter)
@@ -469,6 +483,8 @@ def render(rows):
 
 
 HARD = [g[0] for g in GAPS if g[0] != "host"]
+# Smallest first, by the size estimates in the doc (§5); gate_other has no instance in the 18 editions.
+UNLOCK_ORDER = ["es3", "picture", "formcalc", "bind", "flow", "occur", "gate_other"]
 
 
 def hard_gaps(r):
