@@ -200,12 +200,13 @@ function useSend(caseId: string, onClose: () => void, onLost: () => void, box: R
   const [tick, setTick] = React.useState(0);
   const focusError = () => setTick((t) => t + 1);
   React.useEffect(() => { if (tick && !busy) (box.current?.querySelector<HTMLElement>('[aria-invalid="true"]') ?? box.current?.querySelector<HTMLElement>("[data-gov-refusal]"))?.focus(); }, [tick, busy, box]);
-  // Break M1: a cancel can end the case's at-risk mark, so its marks are read again with the steps.
-  const refresh = () => Promise.all([qc.invalidateQueries({ queryKey: ["pf", "case-milestones", caseId] }), qc.invalidateQueries({ queryKey: ["pf", "case-at-risk", caseId] }), qc.invalidateQueries({ queryKey: ["runtime"] })]);
+  // Break M1: a cancel can end the case's at-risk mark, so its marks are read again with the steps. GJ14-FIX: the decisions
+  // too (the status expiry offers), after a write and after a 409, so an offer never stays on a decision corrected since.
+  const refresh = () => Promise.all([qc.invalidateQueries({ queryKey: ["pf", "case-milestones", caseId] }), qc.invalidateQueries({ queryKey: ["pf", "case-at-risk", caseId] }), qc.invalidateQueries({ queryKey: ["pf", "case-decisions", caseId] }), qc.invalidateQueries({ queryKey: ["runtime"] })]);
   const send = async (path: string, json: unknown, ok: string) => {
     if (busy) return;
     setBusy(true); setErr({});
-    try { await staffApi(path, { method: "POST", json }); await refresh(); void qc.invalidateQueries({ queryKey: ["pf", "case-decisions", caseId] }); toast.push({ tone: "ok", text: ok }); onClose(); } catch (e) {
+    try { await staffApi(path, { method: "POST", json }); await refresh(); toast.push({ tone: "ok", text: ok }); onClose(); } catch (e) {
       if (e instanceof StaffApiError && e.status === 401) { onLost(); return; }   // the session ended: the section says nothing was recorded
       if (e instanceof StaffApiError && e.status === 409) await refresh().catch(() => undefined);   // the section as it is now, before the words take the focus (break m1)
       const fields = e instanceof StaffApiError ? e.problem.fields ?? {} : {};
