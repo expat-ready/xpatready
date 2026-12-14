@@ -11,8 +11,8 @@ Main b98370b0e (#6976). Decisions P-1009 and P-606.
 ## Bugs
 0 Blocker · 0 Critical · 0 Major · 1 Minor open (QA-326). Nothing new.
 
-## Questions for the tech lead
-QA-326: should S2w and S7a be labelled as expected FAILs (not built: W4, G8) in the set-up's header, or does each get a backlog row?
+## The tech lead's answer (Lead 9, 14 Dec)
+S2w and S7a are expected failures, cited by QA-326. QA-326 is the only BUGS row naming them; the quarantine list and `tools/known-failures.tsv` name neither, so no new row is written. S7a's fix is BACKLOG R2; no backlog row names S2w.
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
 

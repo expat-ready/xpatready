@@ -35,7 +35,7 @@ Today's repro on a fresh copy `qa_vvm3` (:4471), on main b98370b0e:
 No headed walk: the cloud copy has no display. Not covered: 400 and 1024 px, axe, keyboard, the double run of the headless replay for QA-325's rows, coverage (c8), and the graph. The capability rows were not re-scored, because the row asked only for the three findings.
 
 ## Questions for the Lead
-* QA-326: should S2w and S7a become the "expected FAIL" lines the set-up's header already lists (M3-0, M3-8)? The other way is to give them a backlog row: W4 (a fee table as data) and G8 (a signer line in the release check). Until one of these happens, every gate-b pack that adds this set-up on the fixture logs exit 1 before it runs.
+* QA-326, answered by Lead 9 (14 Dec): S2w and S7a are expected failures if a BUGS row or the quarantine list names them, otherwise each gets its own BUGS row. Checked on main 14 Dec: QA-326 names both (by label, with the failing output); the quarantine list (`tools/pr-suites-quarantine.txt`) and `tools/known-failures.tsv` name neither. So they are **expected failures, cited by QA-326**, and no new row is written. S7a's fix is BACKLOG R2 ("setup S7a"); no backlog row names S2w.
 
 ## Suggestions
 * *Later · Scaffolding:* label S2w and S7a "not built (W4, G8)" in `setup_vv_m3.ts`'s header, as M3-0 and M3-8 are, so its exit 1 is read as expected.
