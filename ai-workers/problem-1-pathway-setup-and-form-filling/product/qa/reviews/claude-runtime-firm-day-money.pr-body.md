@@ -56,6 +56,9 @@ Cost: US$0 (live AI off, no model call). Context share: medium.
 * Left as Nit/Minor, order within one day only (days, sums and paging right): reviewer N2 = breaker r2-b (a day-only payment sorts at 00:00 UTC's local time in the export file, first in the statement) and breaker r2-a (on a fall-back day the repeated hour sorts by wall-clock text). Both go in the follow-up row below.
 * Reports: `product/qa/reviews/claude-runtime-firm-day-money.review.md`, `….break-report.md`.
 
+## Follow-up (tech lead, Lead 9, 02:49 UTC, 14 Dec: "agreed. Keep this PR to its Touch")
+One runtime row under P-1026, shaped by the Answers Lead: **"Payment entry and the trust ledger on the firm's day"** (size S): `invoices/money.ts:104` and `:131`, the Record payment form, `to-move/page.tsx`, `trust/party.tsx:39`, plus the export's order within one day (reviewer N2, breaker r2-a and r2-b).
+
 ## Questions
 None for the founder. Question for the tech lead: payment entry still uses the UTC day as "today" (`invoices/money.ts`, the Record payment form, `to-move/page.tsx`) and the client's trust ledger prints the UTC day (`trust/party.tsx`). Recommendation: one follow-up runtime row under P-1026, "Payment entry and the trust ledger on the firm's day", Size S, also taking the export's order within a day (N2/r2-b, r2-a); no Canadian zone counts a non-future day wrong today.
 Question for the tech lead (recommendation: no): the ready export's link end is still written in UTC ("17 Nov 2026, 23:10 UTC"); it is a time, not a day, and is labelled. Change it to the firm's zone in a later row only if asked.
