@@ -133,7 +133,7 @@ function portalRuleCases() {
  *  webhook.ts maps it (TC_OURS: the contract's map, written out here as the expected value). */
 type TcEvent = { id: string; type: string; stored: number; handled: boolean; outcome: string };
 type TcFailed = TcEvent & { invoice: string; attempt: number; at: number };
-type TcRecord = { upcoming: TcEvent | null; trialWillEnd: TcEvent | null; failed: TcFailed[]; afterFirst: { stripe: string; ours: string; firm: string }; final: { stripe: string; ours: string; nextAttempt: number | null } };
+type TcRecord = { upcoming: TcEvent | null; trialWillEnd: TcEvent | null; failed: TcFailed[]; afterFirst: { stripe: string; ours: string; firm: string }; final: { stripe: string; ours: string; nextAttempt: number | null; invoiceStatus: string } };
 const TC_OURS: Record<string, string> = { past_due: "OVERDUE", unpaid: "PAYMENT_HOLD", paused: "PAYMENT_HOLD", canceled: "ENDED" };
 const TC_RETRY_WINDOW_S = 14 * 86_400 + 3_600;
 function tcEventProblems(e: TcEvent | null, type: string): string[] {
@@ -155,7 +155,10 @@ function dunningProblems(r: TcRecord): string[] {
   if (f.length && f[f.length - 1].at - f[0].at > TC_RETRY_WINDOW_S) out.push("a retry more than 2 weeks after the first attempt");
   if (r.afterFirst.stripe !== "past_due" || r.afterFirst.ours !== "OVERDUE" || r.afterFirst.firm !== "ACTIVE") out.push(`after the first failure: Stripe ${r.afterFirst.stripe}, ours ${r.afterFirst.ours}, firm ${r.afterFirst.firm} (past_due, OVERDUE, ACTIVE expected)`);
   if (r.final.nextAttempt !== null) out.push("a retry is still scheduled (next_payment_attempt set): not after the last retry");
-  if (!(r.final.stripe in TC_OURS)) out.push(`after the last retry Stripe says ${r.final.stripe}, not an end state (${Object.keys(TC_OURS).join(", ")})`);
+  // fresh review Nit 1: with "mark the invoice uncollectible" as the end setting, Stripe sets the subscription back to
+  // active (webhook.ts's header): a valid end state when the last invoice is uncollectible and ours is ACTIVE.
+  if (r.final.stripe === "active" && r.final.invoiceStatus === "uncollectible") { if (r.final.ours !== "ACTIVE") out.push(`after the last retry: Stripe active with the invoice uncollectible, ours ${r.final.ours} (ACTIVE expected)`); }
+  else if (!(r.final.stripe in TC_OURS)) out.push(`after the last retry Stripe says ${r.final.stripe}, not an end state (${Object.keys(TC_OURS).join(", ")})`);
   else if (r.final.ours !== TC_OURS[r.final.stripe]) out.push(`after the last retry: Stripe ${r.final.stripe}, ours ${r.final.ours} (${TC_OURS[r.final.stripe]} expected)`);
   return out;
 }
@@ -163,8 +166,8 @@ function dunningProblems(r: TcRecord): string[] {
 function dunningRuleCases() {
   const ev = (type: string, id: string): TcEvent => ({ id, type, stored: 1, handled: true, outcome: `${type}: stripe trialing` });
   const fl = (n: number, at: number): TcFailed => ({ ...ev("invoice.payment_failed", `evt_f${n}`), invoice: "in_1", attempt: n, at });
-  const good: TcRecord = { upcoming: ev("invoice.upcoming", "evt_u"), trialWillEnd: ev("customer.subscription.trial_will_end", "evt_t"), failed: [fl(1, 0), fl(2, 3 * 86_400), fl(3, 7 * 86_400)], afterFirst: { stripe: "past_due", ours: "OVERDUE", firm: "ACTIVE" }, final: { stripe: "canceled", ours: "ENDED", nextAttempt: null } };
-  const passes: TcRecord[] = [good, { ...good, final: { stripe: "unpaid", ours: "PAYMENT_HOLD", nextAttempt: null } }, { ...good, failed: good.failed.slice(0, 2) }];
+  const good: TcRecord = { upcoming: ev("invoice.upcoming", "evt_u"), trialWillEnd: ev("customer.subscription.trial_will_end", "evt_t"), failed: [fl(1, 0), fl(2, 3 * 86_400), fl(3, 7 * 86_400)], afterFirst: { stripe: "past_due", ours: "OVERDUE", firm: "ACTIVE" }, final: { stripe: "canceled", ours: "ENDED", nextAttempt: null, invoiceStatus: "open" } };
+  const passes: TcRecord[] = [good, { ...good, final: { stripe: "unpaid", ours: "PAYMENT_HOLD", nextAttempt: null, invoiceStatus: "open" } }, { ...good, failed: good.failed.slice(0, 2) }, { ...good, final: { stripe: "active", ours: "ACTIVE", nextAttempt: null, invoiceStatus: "uncollectible" } }];
   // review r1 Nit 3: each broken run must raise the problem it is about (its pattern), not just any problem
   const fails: Array<[string, TcRecord, RegExp]> = [
     ["no upcoming event", { ...good, upcoming: null }, /no invoice\.upcoming delivered/],
@@ -175,12 +178,13 @@ function dunningRuleCases() {
     ["attempts out of order", { ...good, failed: [good.failed[1], good.failed[0]] }, /not 1, 2, … in order/],
     ["a retry after 2 weeks", { ...good, failed: [good.failed[0], { ...good.failed[1], at: 15 * 86_400 }] }, /more than 2 weeks/],
     ["ours still TRIAL after the first failure", { ...good, afterFirst: { ...good.afterFirst, ours: "TRIAL" } }, /after the first failure/],
-    ["ours OVERDUE when Stripe canceled", { ...good, final: { stripe: "canceled", ours: "OVERDUE", nextAttempt: null } }, /ENDED expected/],
-    ["Stripe still active after the retries", { ...good, final: { stripe: "active", ours: "ACTIVE", nextAttempt: null } }, /not an end state/],
-    ["past_due with a retry still scheduled (review r1 I2)", { ...good, final: { stripe: "past_due", ours: "OVERDUE", nextAttempt: 30 * 86_400 } }, /still scheduled/],
+    ["ours OVERDUE when Stripe canceled", { ...good, final: { stripe: "canceled", ours: "OVERDUE", nextAttempt: null, invoiceStatus: "open" } }, /ENDED expected/],
+    ["Stripe still active after the retries", { ...good, final: { stripe: "active", ours: "ACTIVE", nextAttempt: null, invoiceStatus: "open" } }, /not an end state/],
+    ["active with the invoice uncollectible but ours OVERDUE", { ...good, final: { stripe: "active", ours: "OVERDUE", nextAttempt: null, invoiceStatus: "uncollectible" } }, /ACTIVE expected/],
+    ["past_due with a retry still scheduled (review r1 I2)", { ...good, final: { stripe: "past_due", ours: "OVERDUE", nextAttempt: 30 * 86_400, invoiceStatus: "open" } }, /still scheduled/],
   ];
   const wrong = [...passes.filter((r) => dunningProblems(r).length).map((r) => ({ shouldPass: dunningProblems(r) })), ...fails.filter(([, r, why]) => !dunningProblems(r).some((p) => why.test(p))).map(([n, r]) => ({ shouldFail: n, got: dunningProblems(r) }))];
-  ok(`STRIPE-TEST-CLOCK W13 rule (no Stripe call): a recorded dunning run and ${passes.length - 1} like it pass; ${fails.length} broken ones (a missing or unmatched event, no Smart Retry, a duplicate, two invoices, out of order, past 2 weeks, a wrong state, a retry still scheduled) each fail for its own reason`, wrong.length === 0, wrong);
+  ok(`STRIPE-TEST-CLOCK W13 rule (no Stripe call): a recorded dunning run and ${passes.length - 1} like it pass; ${fails.length} broken ones (a missing or unmatched event, no Smart Retry, a duplicate, two invoices, out of order, past 2 weeks, a wrong state, a retry still scheduled, active with an uncollectible invoice but ours not ACTIVE) each fail for its own reason`, wrong.length === 0, wrong);
 }
 /** QA-1066: the subscription's entry on the portal's first page (Stripe's redesigned portal), a link or button whose
  *  name holds the subscription's Stripe product name (the plan's name, stripe-setup.ts); never matches an empty name. */
@@ -335,8 +339,9 @@ async function testClockDrive(price: string) {
   const settle = async (want: (o: string[]) => boolean) => { let o = ours(); for (let i = 0; i < 60 && !want(o) && !tcStop; i++) { await tcRelay!.poll().catch(() => 0); await wait(1_000); o = ours(); } return o; };
 
   await advance(t0 + 4 * DAY + 3_600);
-  const upcoming = await first("invoice.upcoming");
+  let upcoming = await first("invoice.upcoming");
   await advance(t0 + 8 * DAY);
+  upcoming ??= await first("invoice.upcoming");   // fresh review Nit 2: a renewal-event setting under 7 days fires after day 4
   const trialWillEnd = await first("customer.subscription.trial_will_end");
   await advance(t0 + 10 * DAY + 2 * 3_600);
   await tcRelay.waitFor("invoice.payment_failed", () => true, 120_000).catch(() => null);
@@ -357,11 +362,11 @@ async function testClockDrive(price: string) {
   }
   failed.sort((a, b) => a.at - b.at || a.attempt - b.attempt);
   const sEnd = await stripe.subscriptions.retrieve(sub13.id);
-  const oEnd = await settle((o) => o[0] === TC_OURS[sEnd.status]);
+  const oEnd = await settle((o) => o[0] === (TC_OURS[sEnd.status] ?? "ACTIVE"));
   const lastInvoice = failed.length ? await stripe.invoices.retrieve(failed[failed.length - 1].invoice) : null;
-  const final = { stripe: sEnd.status, ours: oEnd[0] ?? "", nextAttempt: lastInvoice ? lastInvoice.next_payment_attempt : null };
+  const final = { stripe: sEnd.status, ours: oEnd[0] ?? "", nextAttempt: lastInvoice ? lastInvoice.next_payment_attempt : null, invoiceStatus: lastInvoice?.status ?? "" };
   console.log(`EVIDENCE  W13 failed attempts on the clock: ${failed.map((f) => `#${f.attempt} ${f.id} (${f.invoice}, seen by day ${((f.at - t0) / DAY).toFixed(1)})`).join("; ") || "none"}`);
-  console.log(`EVIDENCE  W13 at day 26: Stripe ${final.stripe}, ours ${final.ours}, the invoice's next payment attempt ${final.nextAttempt === null ? "none (no retry left)" : `still at ${new Date(final.nextAttempt * 1000).toISOString()}`}`);
+  console.log(`EVIDENCE  W13 at day 26: Stripe ${final.stripe}, ours ${final.ours}, the invoice ${final.invoiceStatus}, its next payment attempt ${final.nextAttempt === null ? "none (no retry left)" : `still at ${new Date(final.nextAttempt * 1000).toISOString()}`}`);
   const problems = dunningProblems({ upcoming, trialWillEnd, failed, afterFirst, final });
   ok("STRIPE-TEST-CLOCK W13: on the test clock, invoice.upcoming (day 3) and trial_will_end (day 7) reach our webhook, matched to the firm", !problems.some((p) => /upcoming|trial_will_end/.test(p)), problems);
   ok("STRIPE-TEST-CLOCK W13: the failed payment and Smart Retries: attempt 1 at the trial's end, then at least one retry on the same invoice within 2 weeks, each relayed, stored once and matched", !problems.some((p) => /payment_failed|attempt_count|failed payment attempt|invoices|retry more/.test(p)), problems);   // review r2 Nit 3: not the end state's "still scheduled"

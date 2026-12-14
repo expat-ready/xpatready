@@ -26,7 +26,7 @@ Proven in test mode by W13 (once its run on main is green):
 * `invoice.upcoming` (the 7-day renewal event) and `customer.subscription.trial_will_end` fire on the clock and reach our webhook, matched to the firm: the triggers of the upcoming-renewal and trial-ending emails.
 * A failed card payment at the trial's end (`invoice.payment_failed`, attempt 1): Stripe past_due, ours OVERDUE, the firm Active.
 * Smart Retries: further attempts on the same invoice, `attempt_count` rising, within 2 weeks (the sandbox setting: up to 8 times within 2 weeks), each reaching our webhook once. Each attempt is timed by the clock time it was first seen at (an upper bound), not by the event's `created`.
-* The end state after the last retry (the invoice's `next_payment_attempt` null: no retry left): Stripe's status, and ours as webhook.ts maps it (canceled → ENDED, unpaid or paused → PAYMENT_HOLD, past_due → OVERDUE). Which end state Stripe picks is the account's setting, not read by the desk: the run records it.
+* The end state after the last retry (the invoice's `next_payment_attempt` null: no retry left): Stripe's status, and ours as webhook.ts maps it (canceled → ENDED, unpaid or paused → PAYMENT_HOLD, past_due → OVERDUE, or active with the last invoice marked uncollectible → ACTIVE). Which end state Stripe picks is the account's setting, not read by the desk: the run records it.
 
 Not proven in test mode:
 * The five customer emails themselves (trial ending reminder, upcoming renewal, expiring card, failed card payment, failed bank debit): the settings are greyed out in the sandbox and can be edited only in live mode.
