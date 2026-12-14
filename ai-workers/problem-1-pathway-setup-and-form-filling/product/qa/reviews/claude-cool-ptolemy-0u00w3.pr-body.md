@@ -24,12 +24,13 @@ Mutation: not applicable (no business rule; a read-only census). The script's `-
 ## Checks and results
 * `bash design/xfa-feature-census-2026-12-14/run.sh --check <dir>`: exit 0; step 0 engine built unchanged (04e9c149ab), step 1 XFA packets extracted (pypdf), step 2 engine probe, step 3 census: **18 of 18 editions**; **the spike's first refusal found among the census findings for 16 of 16 refused editions** (the script fails otherwise); step 4 the doc's generated block matches a fresh run.
 * `run-suites.sh --changed origin/main..HEAD`: exit 0 · `graph.mjs --check`: exit 0 · `count-any.mjs --against origin/main`: 413, no rise · `pr-body-check.py`: exit 0.
-* `git diff --stat origin/main...HEAD`: only the design page and its script folder; no engine or app file.
+* `git diff --stat origin/main...HEAD`: only the design page, its script folder and this branch's qa/reviews records; no engine or app file.
+* Fresh reviewer: round 1 (full head 72c4249dedd62284330d052440e4279f193d378f) 0 Important, 3 Nit, all fixed in 82c00eaf; round 2 (diff since) 0 Important, 1 Nit (this record's range, fixed in a records-only commit). Verdict lines for the Lead: `qa/reviews/claude-cool-ptolemy-0u00w3.pr-comments.md`.
 
 ## What the census found (short)
 * Flowed layout (`lr-tb`, plus colSpan and overflow) is in **15 of 18** editions; the spike saw it on 2 (its first refusal hid it on 13).
 * Hard gap classes: flow 15, ES3 dialect 7 (two `const` lines in a shared library, a lookup table with a leading XML comment, three placeholder stubs), pictures 6, repeating sections 6, FormCalc 2 (5 of 6 scripts are a comment plus a bare reference; the sixth is one `if … sum(…[*])`), binds 2. Nothing else is refused at load.
-* Unlock order: pictures frees IMM 1294; flow frees 9 more (12 of 18); repeating sections the last 6 (18 of 18). About 31.5 lane-days, 26-38, **estimated**.
+* Unlock order: pictures frees IMM 1294; flow frees 9 more (12 of 18); repeating sections the last 6 (18 of 18). About 31.5 lane-days, 28.5-34.5 by the class ranges, **estimated**.
 
 Duplicate check: searched BACKLOG.md (B170j sizing row P-474, B189 static writer: different gap), history/BACKLOG-done-*.md, qa/BUGS.md, open PRs (none on XFA or census), main's design notes (ag7109 spike §4 records first refusals only); none.
 Docs read: none (no new library API).
