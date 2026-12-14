@@ -68,7 +68,7 @@ export const firmToday = async (db: PrismaClient, firmId: string, atMs: number) 
 /** QA-612 (P-1025; the firm's own rule, P-735; Unconfirmed: no counsel): a check counts while its document is in date: no
  *  expiry given, or an expiry on or after the firm's today. One rule for the retainer Send's warning and the panel's
  *  "Expired" (a document that expires today still counts today, as FO-13i part 2 records it). */
-export const inDate = (expiry: Date | string | null, today: string) => expiry === null || (typeof expiry === "string" ? expiry : expiry.toISOString().slice(0, 10)) >= today;
+export const inDate = (expiry: Date | string | null, today: string) => expiry === null || (typeof expiry === "string" ? expiry : expiry.toISOString().slice(0, 10)) >= today;   // utc-day: documentExpiry is a DATE column (Prisma gives midnight UTC), so its UTC date is the stored day
 /** How many of a person's checks still count (QA-612): the retainer Send warns when none does. The same `inDate` as the
  *  panel's `expired` (review r1 I-1: one rule, never a second copy as a query filter). */
 export async function countingChecks(db: PrismaClient, firmId: string, personId: string, atMs: number): Promise<number> {
@@ -227,7 +227,7 @@ export class IdentityChecks {
       personId: p.id,
       checks: rows.map((r) => ({
         id: r.id, kind: "IDENTITY_CHECK" as const, method: r.method, methodDetail: r.methodDetail, documentType: r.documentType, issuingCountry: r.issuingCountry,
-        documentExpiry: r.documentExpiry?.toISOString().slice(0, 10) ?? null, expired: !inDate(r.documentExpiry, today), documentNumberLast4: r.documentNumberLast4, details: r.detailsCorroborated,
+        documentExpiry: r.documentExpiry?.toISOString().slice(0, 10) ?? null, expired: !inDate(r.documentExpiry, today), documentNumberLast4: r.documentNumberLast4, details: r.detailsCorroborated,   // utc-day: documentExpiry is a DATE column, its UTC date is the stored day
         hasCopy: r.copyFileKey !== null, checkedBy: { staffId: r.checkedBy, name: r.checker.displayName }, checkedAt: r.checkedAt.toISOString(),
       })),
     };
