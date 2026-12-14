@@ -144,6 +144,23 @@ The tech lead read the migration and its rollback on 070c3a6b3e: "No schema obje
 * `migration-slots.py check origin/main..HEAD`: PASS. `npm run typecheck`: exit 0. `graph.mjs --check`: exit 0. `count-any.mjs`: 413, the same as the base.
 * Round 6 (diff only, `4ea8e784d1..head`: the merge of main and the records): its verdict is staged as `qa/reviews/claude-runtime-validity.approve` once the reviewer approves the exact head (reviewer-gate path 2).
 
+## CS-W3/CS-W4 census (the tech lead, Lead 2, comment 7709526493)
+pr-suites parts (19) on bb8ede9767 failed in `check_csw4_walls.ts`: {"unlisted":["filing: document-validity"]}. The new `api/src/document-validity.ts` queries the walled table `filing`, but it was not on CS-W3's census lists. Main's census had grown since this row was first reviewed. Fixed in `4244e70df9`, which changes test files only:
+* **Proof that the filing reads are firm-scoped:**
+  * `GET|POST /api/runtime/filings/:id/target-filing-date` are staff routes behind PF-4's guard (`@CaseRead`), so the door sets the signed-in firm.
+  * `FilingTargets.reach` reaches the filing's case through `Runtime.reach` before any use, and an unknown or other-firm filing is the one 404.
+  * `filingsOfCase` runs only inside `case-prepare.ts`'s readiness and `submission.ts`'s record, both PROVEN requests.
+  * The file has no start-up, timer or queue entry.
+* **The test:** `check_sa1b_validity.ts` gains a pass and a fail. The Sample solo firm's staff reading or setting this firm's filing get 404 on both doors, and nothing is written. The firm's own staff read it (200).
+* **The census:** `tests/check_csw3_firm_scope.ts` puts `document-validity` on PROVEN with that proof. The census goes to 80 files, with 67 PROVEN and 13 SETS_FIRM. No check is loosened.
+* **Results at `4244e70df9`, all exit 0:**
+  * `check_csw4_walls.ts` 65/0
+  * `check_csw3_firm_scope.ts` 166/166 (isolated copy `rt_csw3` :4496, local identity)
+  * `check_sa1b_validity.ts` **55/55**, `check_csd5_flags.ts` 41/41, `check_csd5_flags_browser.ts` 40/40, `check_csd5c_type_defaults.ts` 24/24 (isolated copy `rt_v7` :4442)
+* **Mutation:** with the PROVEN entry removed, `check_csw4_walls.ts` fails with the same "unlisted" line (then restored).
+* Main was not merged again (no conflict; P-270).
+* Round 7 (diff only, `bb8ede9767..4244e70df9`): see `screens/SA1B-VALIDITY/review.md`.
+
 ## Question for the tech lead
 * **Rounds 4 and 5 need your lines (REVIEW.md §6):** `Lead allows round 5:` (and round 6, the diff-only review of this run's merge of main), as your comment 7707004598 offers, and then `Lead read the diff: <head>` on the head. Round 4 (comment-only LR-138 fix, `75bbf158f0`) and round 5 (merge and re-date) are both diff-only.
 
