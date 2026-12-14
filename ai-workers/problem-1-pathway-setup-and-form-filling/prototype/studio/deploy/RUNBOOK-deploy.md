@@ -61,6 +61,46 @@ The command refuses a wall user with the smoke user's own email (its sign-out wo
 
 **Edge mode (PF-8cf, `deploy/cdk/README.md` "Edge mode"):** the stage's URL is `https://<EdgeAddress>` (CloudFront's own certificate, so no `SMOKE_INSECURE`). Before the first edge deploy, in this order: read CloudFront's origin-facing prefix list id and check its name is `com.amazonaws.global.cloudfront.origin-facing` (synth checks only the id's shape); deploy staging with `-c xr:domain=none -c xr:edge=cloudfront -c xr:cfPrefixList=<pl-id> -c xr:sesSender=<the SES-verified address>`; smoke-test staging at its `EdgeAddress`; production only after the founder's OK on A556's cost. Production on its edge address has no firm address, so the smoke test's firm check (required for production) cannot pass there until a later row decides it (PF-8cf part 2 notes). **Once production runs on CloudFront, every production deploy carries the same four values** (`-c xr:domain=none -c xr:edge=cloudfront -c xr:cfPrefixList=<pl-id> -c xr:sesSender=<the SES-verified address>`; without `xr:sesSender` synth stops, SES-SENDER): without `xr:edge` the command line builds production in domain mode and the distribution is replaced, its address lost for good (a refusing guard is a later row).
 
+**AWS WAF in edge mode (AWS-WAF, `deploy/cdk/README.md` "AWS WAF"):** from this row on, an edge-mode `cdk deploy xr-<stage>` needs `-c xr:wafMode:<stage>=<count|block>` (the stage's current mode: once it is `block`, every deploy carries `block`) and `-c xr:webAclArn:<stage>=<the WebAclArn output of xr-<stage>-waf>` as well as the values above. Without either the app builds no home stack in edge mode, and the deploy stops with "no stack matches" (safe: no distribution goes out without its web ACL, and no blocking ACL goes back to count). The first time: `cdk deploy xr-<stage>-waf` with the same values and `-c xr:wafMode:<stage>=count` (it deploys `xr-<stage>-waf-logs` first), read its `WebAclArn` output, then `cdk deploy xr-<stage>` with it. `block` comes after the count week. Production waits for the founder's cost yes and STATE's production hold.
+
+**Staging WAF, step by step (tech lead on #7026; the founder or the desk, from a clone of `main` in `deploy/cdk`, with the founder's credentials; staging only).** Staging must already run in edge mode (PF-8cf, above); if it does not, step 1's second diff shows a whole new distribution: stop there. First install the pinned tools and set staging's usual edge values once, as an array (works in zsh and bash):
+```bash
+npm ci
+```
+```bash
+EDGE=(-c xr:domain=none -c xr:edge=cloudfront -c xr:cfPrefixList=<pl-id> -c xr:sesSender=<the SES-verified address>)
+```
+
+1. Diff first. The diffs must show only the new `xr-staging-waf-logs` and `xr-staging-waf` stacks and the one `[+] Added: .WebACLId` on `EdgeDistribution`; anything else stops the step and goes to the tech lead.
+```bash
+npx cdk diff xr-staging-waf "${EDGE[@]}" -c xr:wafMode:staging=count
+```
+```bash
+npx cdk diff xr-staging "${EDGE[@]}" -c xr:wafMode:staging=count -c xr:webAclArn:staging=arn:aws:wafv2:us-east-1:<your 12-digit account number>:global/webacl/xr-staging-edge/00000000-0000-0000-0000-000000000000
+```
+(Before the web ACL exists, the second diff takes this placeholder ARN, a uuid of zeros; synth checks only the ARN's shape, not the account or the ACL.)
+
+2. Deploy the web ACL in count mode (it deploys `xr-staging-waf-logs` first), read its `WebAclArn` output, then deploy staging with it:
+```bash
+npx cdk deploy xr-staging-waf "${EDGE[@]}" -c xr:wafMode:staging=count
+```
+```bash
+npx cdk deploy xr-staging "${EDGE[@]}" -c xr:wafMode:staging=count -c xr:webAclArn:staging=<the WebAclArn output>
+```
+
+3. A week in count mode, then read the WAF log in `aws-waf-logs-xr-staging-<account>`. Some counted matches are there by design and are ignored: `xr-hooks-rate` (it always counts) and `SizeRestrictions_BODY` (it always counts, uploads are large bodies). Any other counted match on normal use (an upload, a form save, a sign-in), or an office address near 100 sign-in requests in 5 minutes, stops the step and goes to the tech lead; a rule or limit change is a PR merged before block. Otherwise deploy both stacks with `block`:
+```bash
+npx cdk deploy xr-staging-waf "${EDGE[@]}" -c xr:wafMode:staging=block
+```
+```bash
+npx cdk deploy xr-staging "${EDGE[@]}" -c xr:wafMode:staging=block -c xr:webAclArn:staging=<the WebAclArn output>
+```
+From then on every deploy of either stack carries `block`. Then the row's two proofs:
+* **Sign-in burst:** from an address no one else signs in from (a shared office would be locked out of every sign-in door for up to 5 minutes), send about 150 `POST /api/platform/session/sign-in` requests within a minute with an email that is not a user (so no real or smoke account is locked). The first requests get the app's own refusal; once AWS applies the rate rule (it takes effect after a short delay, so a few requests past 100 may still pass), the rest get **403** from CloudFront. Keep the status codes as the evidence.
+* **Stripe:** a signed test webhook sent from the Stripe dashboard (test mode) to staging's hook address still shows **2xx** in its delivery log (the hooks rate rule only counts; blocking with Stripe's list is AWS-WAF-STRIPE-ALLOW).
+
+4. Production stays held (STATE's production hold and the founder's cost yes). Teaching `deploy.yml` the WAF values is a later pipeline row.
+
 **Known gap until PF-8d (Lead 5 on #4426):** `/api/health/ready` does not name the environment today, so the smoke test's environment check is **expected to fail** on every stage, and every deploy puts the earlier digest back, until PF-8d adds `environment` to the ready answer. PF-8d merges before the first deploy.
 
 ## 3. Roll back
