@@ -1,4 +1,8 @@
-Title: runtime: TEST-FLAKES-17 — the retry-only checks in qa/BUGS.md wait on state, not on time (QA-815, QA-752, QA-624, QA-529, QA-503, QA-788, QA-789, QA-787, QA-1079, QA-865)
+Title: qa: TEST-FLAKES-17 records — PR body results and review round 1 after #6886 merged
+
+Records only: this body file and `product/qa/reviews/test-flakes-17-review-r1.md`. The test change itself merged in #6886 (3bc0a01d70); these two commits were held while #6886 sat in the merge queue (B193). No app code, no tests. US$0, live AI off.
+
+## Earlier body (#6886)
 
 Test only: 9 files under `studio/tests/`. No app code, schema, contract or shared file. US$0, live AI off.
 
