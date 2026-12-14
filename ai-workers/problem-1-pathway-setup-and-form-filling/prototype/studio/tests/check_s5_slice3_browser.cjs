@@ -62,11 +62,14 @@ const step = (name, ok, detail) => { ok ? pass++ : fail++; console.log(`${ok ? "
   const ended = async () => { for (let i = 0; i < 900 && sql("select count(*) from ai_batch where status in ('QUEUED','RUNNING')") !== "0"; i++) await new Promise((r) => setTimeout(r, 100)); };
   await p.route("**/forms/find/latest", async (r) => { await ended(); await r.continue().catch(() => {}); });
   await p.reload(); await p.getByRole("tablist", { name: "Combination" }).waitFor();
-  await p.locator('[data-line="IMM 5257"]').waitFor({ timeout: 90000 }).catch(() => {});
+  // QA-782 (batch #3515, first try): the line can render a moment before its "Picked by AI · Sample" mark and IRCC's words,
+  // so the check waits for the line that carries both (bounded; a timeout fails the step with what the line showed),
+  // never for the bare line with its timeout swallowed.
+  const row = p.locator('[data-line="IMM 5257"]');
+  const marked = await row.filter({ hasText: "Picked by AI · Sample" }).filter({ hasText: /"[^"]{20,}/ }).first().waitFor({ timeout: 90000 }).then(() => true, () => false);
   await p.unroute("**/forms/find/latest");
   await settle();
-  const row = p.locator('[data-line="IMM 5257"]');
-  step("C11.15 pass: the forms AI picked are lines, marked \"Picked by AI · Sample\" with IRCC's words, also when the tab first reads the run after it ended (LR-110)", await row.count() === 1 && /Picked by AI · Sample/.test(await row.innerText()) && /"[^"]{20,}/.test(await row.innerText()));
+  step("C11.15 pass: the forms AI picked are lines, marked \"Picked by AI · Sample\" with IRCC's words, also when the tab first reads the run after it ended (LR-110)", marked && await row.count() === 1 && /Picked by AI · Sample/.test(await row.innerText()) && /"[^"]{20,}/.test(await row.innerText()), await row.innerText().catch(() => "no IMM 5257 line"));
   step("C11.15: the finder line says what the find did, saved answers at US$0, and that it is Sample", /AI found \d+ forms?/.test(await finder.innerText()) && /Saved, US\$0/.test(await finder.innerText()) && /Sample until the immigration expert confirms/.test(await finder.innerText()), (await finder.innerText()).split("\n").slice(0, 2).join(" | "));
   await state("forms-found-by-ai");
 
