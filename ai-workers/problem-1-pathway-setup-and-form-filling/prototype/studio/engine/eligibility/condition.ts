@@ -1,7 +1,7 @@
 // AS-1m (P-588, contract v0.1 §2.6): evalCondition, moved unchanged from engine/render.ts (which re-exports it), so
 // engine/eligibility/ never reaches engine/runtime/ (render.ts imports runtime/relatives.ts and compared.ts). One
 // condition for one person: contracts/rules.ts evaluate over the person's facts (R6b, the resolver's factsOf).
-import { CALCULATIONS, evaluate, type PredicateNode, type Truth } from "../../../contracts/rules.ts";
+import { CALCULATIONS, evaluate, type DerivedField, type PredicateNode, type Truth } from "../../../contracts/rules.ts";
 import type { Snapshot } from "../snapshot.ts";
 import { factsOf, type Known } from "../resolver.ts";
 
@@ -19,20 +19,20 @@ export function evalCondition(s: Snapshot, known: Known, tree: any, about: strin
  *  that date is unanswered. An age in whole years takes each value once a year, so reading the date as `from` and each
  *  of the next 100 anniversaries meets every age the person can have. Only for conditions whose unanswered dates are
  *  all age references (a day count can cross a window between two samples); facts given are never replaced. */
-export function falseAtAnyAge(s: Snapshot, known: Known, tree: any, about: string, from: Date): boolean {
-  if (!tree) return false;
-  const { subjectKind: _k, ...node } = tree;
+export function falseAtAnyAge(s: Snapshot, known: Known, tree: unknown, about: string, from: Date): boolean {
+  if (!tree || typeof tree !== "object") return false;
+  const { subjectKind: _k, ...node } = tree as { subjectKind?: string };
   const text = JSON.stringify(node);
-  const derived = (s.derived_fields ?? []).filter((d: any) => d.executable && CALCULATIONS[d.calculation] && text.includes(`"${d.id}"`));
+  const derived = ((s.derived_fields ?? []) as (DerivedField & { executable?: boolean })[]).filter((d) => d.executable && CALCULATIONS[d.calculation] && text.includes(`"${d.id}"`));
   const facts = factsOf(known, about), unset = (v: unknown) => v === undefined || v === null || v === "";
-  const open = derived.filter((d: any) => d.reference && unset(facts[d.reference]));
-  if (!open.length || open.some((d: any) => d.calculation !== "age_in_years")) return false;
+  const open = derived.filter((d) => d.reference && unset(facts[d.reference]));
+  if (!open.length || open.some((d) => d.calculation !== "age_in_years")) return false;
   try {
     for (let k = 0; k <= 100; k++) {
       const on = new Date(from); on.setUTCFullYear(on.getUTCFullYear() + k);
       const at = { ...facts };
       for (const d of open) at[d.reference] = on.toISOString().slice(0, 10);
-      if (evaluate(node as PredicateNode, at, derived).result !== false) return false;
+      if (evaluate(node as unknown as PredicateNode, at, derived).result !== false) return false;
     }
     return true;
   } catch { return false; }
