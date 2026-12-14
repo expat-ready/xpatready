@@ -40,7 +40,7 @@ function decisions() {
   ok("IJ-5 pass (key): a simulated id compares as written (older rows)", sameActor("user-A", "user-A") && !sameActor("user-A", "user-B") && actorKey("user-A") === "user-A");
   const author = { user_id: actorKey(a), role: "content_publisher" }, other = { user_id: actorKey(b), role: "content_publisher" };
   ok("IJ-5 fail (canRelease): the author approving their own staff-id draft is refused", !canRelease({ author, submitter: author, approver: author, configuration_sha256: "x" }, "x").ok);
-  ok("IJ-5 fail (canRelease): the submitter approving is refused, though another staff member authored", /submitter/.test(canRelease({ author: other, submitter: author, approver: author, configuration_sha256: "x" }, "x").reason ?? ""));
+  ok("IJ-5 fail (canRelease): the submitter approving is refused, though another staff member authored", /submitter/.test((canRelease({ author: other, submitter: author, approver: author, configuration_sha256: "x" }, "x") as { reason?: string }).reason ?? ""));
   ok("IJ-5 pass (canRelease): two different staff members release", canRelease({ author, submitter: author, approver: other, configuration_sha256: "x" }, "x").ok);
   const names = new Map([[a, "Content author (Sample)"]]);
   ok("IJ-5 pass (names): older history keeps its simulated names: user-A reads 'Configuration author'", actorNameOf("user-A") === "Configuration author" && peopleNames("user-A") === "Configuration author" && peopleNames("user-A,user-B") === "Configuration author, Approver" && peopleNames("user-O,system:rules") === "Case officer, rules");
