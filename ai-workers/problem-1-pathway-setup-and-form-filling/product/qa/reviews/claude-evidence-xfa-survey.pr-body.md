@@ -1,4 +1,4 @@
-Title: evidence: XFA-ENGINE-SURVEY — tool survey for AG-7-109 on all 18 Paper editions (part 1; part 3 after the census)
+Title: evidence: XFA-ENGINE-SURVEY — tool survey and build vs buy vs extend for AG-7-109 on all 18 Paper editions
 
 No migration, no schema, no money or permission change, no shared contract file changed. Records and a scratch harness only (no app code).
 
@@ -6,7 +6,8 @@ No migration, no schema, no money or permission change, no shared contract file 
 What changed, in plain words:
 1. A new design page, `design/xfa-engine-survey-2026-12-14.md`: every tool we could find that might show and edit IRCC's dynamic XFA forms in our app, scored on six lines (renders and edits in the browser; keeps the form's own Validate and barcode; no Adobe changed-document warning; where it runs and Canada; licence and cost; upkeep and vendor risk), each claim with its official page, quote and date, and each marked tested or untested.
 2. A hands-on run of the free tool pdf.js on our forms: it lays out all 18 Paper editions with boxes to type into, and its save of typed values into blank IMM 5257 keeps both IRCC signatures; it does not run the form's scripts (no Validate, no barcode).
-3. A harness folder `design/xfa-engine-survey-2026-12-14/` (spike code, not app code) to re-run that: `run.sh`.
+3. Build vs buy vs extend, written against lane B170j-0's census (its branch head ab924e69ac): recommendation **extend our engine**, about 44.5 lane-days (39-51, estimated), with a 2-day Foxit trial check only if the founder signs up; 28 Feb 2027 holds for all 18 editions only on three lanes in parallel, on four conditions; IMM 5257 and IMM 1295 hold either way. No new tool, so no STANDARDS §1 gate entry (a draft entry is kept for Foxit, used only if its trial passes).
+4. A harness folder `design/xfa-engine-survey-2026-12-14/` (spike code, not app code) to re-run that: `run.sh`.
 
 Why: the founder's ask of 14 Dec ("extensive tool research … find the best-in-class engine"), brief from Lead 9 via Founder desk 6; scope changed by Lead 9 the same morning: this lane does the survey; the feature census is lane B170j-0; part 3 (build vs buy vs extend) is written here once the census is on its branch.
 
@@ -20,7 +21,7 @@ Starts from (reuse rule): `design/ag7109-spike-2026-12-08.md`, `design/xfa-reuse
 Plan:
 1. Part 1, tool survey: commercial (Adobe PDF Services, Embed, AEM Forms; Foxit; Apryse; iText; Aspose; Nutrient; FormVu; Datalogics; others) and open source (pdf.js, PDFium with XFA, others). Done in this push, open-source report being folded in.
 2. Hands-on on blank IMM 5257, free tiers only: pdf.js done (exit 0); Aspose evaluation blocked after 3 tries (its .NET runtime needs OpenSSL 1.1).
-3. Part 3 against the census once B170j-0's file is on its branch.
+3. Part 3 against the census (B170j-0 head ab924e69ac): done; re-checked if the census changes before it merges.
 
 Done when: the doc is merged with the tool survey (every tool row cited), part 3 written against the census with lane-days and a 28 Feb 2027 verdict, and a recommendation (a STANDARDS §1 gate entry if it brings a new tool); a fresh reviewer approves. Test: `bash design/xfa-engine-survey-2026-12-14/run.sh` prints exit 0 on every step. Stop after 3 tries on any failing step and report.
 
