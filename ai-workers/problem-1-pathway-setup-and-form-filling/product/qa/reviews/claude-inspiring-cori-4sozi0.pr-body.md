@@ -36,7 +36,7 @@ Mutation: `portalName` made to return null (`false && account …` in `api/src/c
 Code head ab7176742f. Every suite ran on its own fresh isolated copy, never :4400.
 * `tests/check_ircc_facts_168_324.ts`: **7/7, exit 0** (copy evidence_facts on :4471, configured checkpoint).
 * `acceptance/C6.4.test.ts`: **31/31, exit 0** (same copy, after the mutation was restored).
-* `tests/check_b171_account_words.ts`, `tests/check_bk13_zero_code_run.ts`, `acceptance/C7.3-screen.test.ts`, `tests/check_s5_slice2_browser.cjs`: SUITES-PENDING
+* `tests/check_b171_account_words.ts`, `tests/check_bk13_zero_code_run.ts`, `acceptance/C7.3-screen.test.ts`, `tests/check_s5_slice2_browser.cjs` on one fresh copy (evidence_facts2, :4472): **14/14, 43/43, 15/15, 63/63, each exit 0**
 * `npm run typecheck`: PASS, no new type errors (15 known, 0 new). eslint on the 7 changed TypeScript files: exit 0. `graph.mjs --check`: exit 0. `count-any.mjs`: 413 at base 413.
 * `run-suites.sh --changed` selects ALL (`fill-case.ts` is shared), so I ran only the touched files' suites here; the PR's full check runs the rest.
 * `module-cards.py pr`: 0 modules touched. Its one FAIL is `api/src/MODULE.cases.md: 41 lines, over 40`, which is on origin/main as it stands (last changed by QA1076-DOOR's head 3d5cc7758f), not on this branch.
