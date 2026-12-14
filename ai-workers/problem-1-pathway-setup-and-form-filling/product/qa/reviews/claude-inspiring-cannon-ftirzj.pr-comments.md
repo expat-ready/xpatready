@@ -21,3 +21,9 @@ The commit that adds Comment 3 changes only this records file.
 Comment 4 (a fresh reviewer's whole-head review, REVIEW.md §6, asked by desk 5 for the Lead, 14 Dec 05:5x IST: 0 Important, 2 Nit; it replaces Comment 3, whose head had a Lead read but no review; the founder posts it, then Ready):
 
 Fresh reviewer: Approve 8f29f52a01bb9368962a280db55c508e7d214e4d
+
+Comment 5 (diff-only round since 8f29f52a01, P-277, asked by Lead 2 at 19:40 IST 14 Dec after main made the PR dirty: a fresh reviewer compared the PR's own change at 8f29f52a01 and at b95d8549. `engine/import.ts` and `check_s7_load.ts` have identical patch ids. BUGS.md and BUGS-CLOSED.md add and remove the same sets of lines. All of main's rows in BUGS-CLOSED.md are unchanged; only the 8 rows are added, each once, and none is left in BUGS.md. There are no conflict markers. 0 Important. 1 Nit: the head was not pushed yet when it was reviewed. Comment 5 replaces Comment 4.):
+
+Reviewer: Approve b95d854900cdbf3e41a823efb83ab5ae4d641b28
+
+The commit that adds Comment 5 changes only this records file.
