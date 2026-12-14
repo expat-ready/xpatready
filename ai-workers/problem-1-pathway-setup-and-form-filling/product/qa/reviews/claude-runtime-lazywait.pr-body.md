@@ -21,7 +21,7 @@ Stop after 3 tries. Tries used: 1.
 Mutation: in throw-away copies of the check, `<main>` is replaced by a fresh copy right after the injection, just before T4's focus, as a lazy route remount does. With the old injection (`document.querySelector("main")?.prepend(i)`): exit 1, `TimeoutError` (the CI failure). With the new injection: T4 PASS (`{"value":"/","inBox":false}`), exit 0. The copies were deleted after the run.
 
 ## Checks
-* `run-suites.sh --changed`: test files only; their own runs are above. The PR's checks run the rest.
+* `run-suites.sh --changed origin/main..HEAD` on b0b083f8ee: exit 0. `graph.mjs --check`: exit 0. `count-any`: 413 (same as base). ESLint on the 3 changed files: exit 0.
 
 Duplicate check: searched BACKLOG*.md, history/BACKLOG-done-*.md, qa/BUGS.md for "LAZY-WAIT" and "qa860-other", and the files of every open PR for check_qa860/check_qa876; none.
 Docs read: none (no new library API).
