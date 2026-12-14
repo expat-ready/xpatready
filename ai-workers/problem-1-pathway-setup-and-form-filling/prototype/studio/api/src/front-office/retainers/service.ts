@@ -24,6 +24,7 @@ import { licensedStaff } from "../../platform/identity/licensed.ts";
 import { parseInput, strict } from "../../platform/http/input.ts";
 import { z } from "zod";
 import { EVERYONE_SEES_ALL, readSetting } from "../../platform/settings.ts";
+import { countingChecks } from "../compliance/identity/service.ts";
 import { winProspect } from "../sales/prospects.ts";
 import { endRetainerSigning, lockRetainerSigning, prepareRetainerSigning } from "../signing/service.ts";
 import { assertDisclosurePrinted, clearance, disclosureFor, lockParty, partyOf } from "../compliance/conflict/gate.ts";
@@ -627,10 +628,11 @@ export class Retainers {
     await this.conflictCleared(ctx, r, page.version.values);   // FO-13c
     // FO-13i (Code SOR/2022-128 s. 24(2)(a): "seeking corroboration of the information if possible", current to
     // 2026-10-19, read 16 Nov 2026 by Lead B): a signer with no identity check is a warning on the answer and the audit
-    // line, never a block. Unconfirmed: no counsel.
+    // line, never a block. Unconfirmed: no counsel. QA-612 (P-1025): a check whose document has expired no longer counts.
     const signer = r.signerPersonId ? await this.db.foPerson.findFirst({ where: { firmId: ctx.firmId, id: r.signerPersonId }, select: { id: true, givenNames: true, familyName: true } }) : null;
-    const noCheck = !!signer && (await this.db.foIdentityCheck.count({ where: { firmId: ctx.firmId, personId: signer.id } })) === 0;
-    const warnings = noCheck ? [`No identity check is recorded for ${nameOf(signer!) || "the signer"}.`] : [];
+    const noCheck = !!signer && (await countingChecks(this.db, ctx.firmId, signer.id, this.clock.now())) === 0;
+    const onlyExpired = noCheck && (await this.db.foIdentityCheck.count({ where: { firmId: ctx.firmId, personId: signer!.id } })) > 0;
+    const warnings = noCheck ? [`No ${onlyExpired ? "in-date " : ""}identity check is recorded for ${nameOf(signer!) || "the signer"}.`] : [];
     // FO-6 part 3: the signing request in this same step (the adapter's envelope now; its rows in this transaction; the
     // envelope cancelled when the transaction does not commit). A consultation agreement is FO-3c's.
     const signing = r.kind === "RETAINER" ? await prepareRetainerSigning(this.db, this.files, ctx, r, { audit: this.audit, now: () => new Date(this.clock.now()) }) : null;
@@ -644,7 +646,7 @@ export class Retainers {
       const n = await tx.foRetainer.updateMany({ where: { firmId: ctx.firmId, id: r.id, status: "DRAFT", currentVersion: r.currentVersion }, data: { status: "SENT" } });
       if (n.count !== 1) conflict("This agreement changed at the same time. Open it again.", "CHANGED");
       await tx.foRetainerVersion.updateMany({ where: { firmId: ctx.firmId, retainerId: r.id, n: r.currentVersion }, data: { sentAt: now } });
-      await this.audit.record(tx, { ...this.line(ctx, "retainer.sent", r.id, `Sent (version ${r.currentVersion})${noCheck ? "; warning: no identity check is recorded for the signer" : ""}`, { retainerId: r.id, version: r.currentVersion, ...(noCheck ? { warning: "NO_IDENTITY_CHECK", signerPersonId: signer!.id } : {}) }), entity: "fo_retainer",
+      await this.audit.record(tx, { ...this.line(ctx, "retainer.sent", r.id, `Sent (version ${r.currentVersion})${noCheck ? `; warning: no ${onlyExpired ? "in-date " : ""}identity check is recorded for the signer` : ""}`, { retainerId: r.id, version: r.currentVersion, ...(noCheck ? { warning: "NO_IDENTITY_CHECK", signerPersonId: signer!.id } : {}) }), entity: "fo_retainer",
         before: { status: "DRAFT", sentAt: null }, after: { status: "SENT", sentAt: now.toISOString() } });
       await signing?.record(tx);
       await this.event(tx, ctx.firmId, EVENT.RETAINER_SENT, { retainerId: r.id, kind: agreementKind(r.kind), prospectId: r.prospectId, version: r.currentVersion });
