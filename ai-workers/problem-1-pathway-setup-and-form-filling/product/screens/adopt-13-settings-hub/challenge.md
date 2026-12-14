@@ -112,3 +112,6 @@ None. Q1–Q4 are for the tech lead, who approves under P-223 (4). My answers: Q
 ## Agreement
 
 ## Build discoveries
+* **The hub page lists the groups at every width (13 Dec, builder; review N6, break B5).** §8 m2 said "below 1280 px the body list; at 1280 px and wider the column alone". Built as the challenge's own m2 instead: the hub page shows the body list at every width and never the column. At 1440 px a 13 rem column beside an empty page would be a narrow list in a wide space, and the body list gives each group its own card (`hub-page.tsx`). Section pages are as §8 M2 says (the column from 1280 px). The tech lead may overrule this; the change would be about 3 lines.
+* **Addresses as the router reads them (break B3, B4).** React Router matches any case, decoded, with or without a trailing slash, so `hubSectionOf` does the same (`normPath`): `/platform/TEAM` and `/platform/team/` mark Team like `/platform/team`.
+* **Two landmarks named "Settings" (review I3, break B1).** The side group is "Settings" (§9 Q3), so the hub's menu is named "Settings sections"; its group names are plain labels, not headings, as in the side menu (review N5, break B2).

@@ -22,7 +22,9 @@ let failed = 0; const ok = (name, pass, detail) => { if (!pass) failed++; consol
 // The client's own view in the questionnaire's order (person by person, a relative after their person) and its "done".
 const clientParts = async (caseId, passed) => {
   const v = (await call("GET", `/runtime/cases/${caseId}/questionnaire`, "user-P")).body;
-  const at = (id) => { const [own, rel] = id.split("/"); return v.case.people.findIndex((p) => p.subject_id === own) + (rel ? 0.5 : 0); };
+  // QA439-DECIDERS-FIRST: as questionnaire.tsx personAt, the application's parts right after the principal's.
+  const principal = v.case.people.findIndex((p) => p.role === "principal");
+  const at = (id) => { const [own, rel] = id.split("/"), i = v.case.people.findIndex((p) => p.subject_id === own); return (principal >= 0 && v.case.people[i]?.role === "case" ? principal + 0.75 : i) + (rel ? 0.5 : 0); };
   return [...v.sections].sort((a, b) => at(a.subjectId) - at(b.subjectId)).map((s) => {
     const invalid = s.questions.some((q) => (q.group ? q.rows.some((r) => r.answer?.problems.length) : q.answer?.problems.length));
     const k = `${s.subjectId}|${s.section}`;
@@ -63,22 +65,28 @@ const nextNotDone = (parts, from) => { for (let k = 1; k < parts.length; k++) { 
       await p.getByRole("button", { name: btn }).first().click(); const d = p.getByRole("dialog"); await d.getByLabel("Name").fill(name); await d.getByRole("button", { name: "Add", exact: true }).click(); await p.waitForTimeout(1500);
     }
     await p.getByRole("button", { name: "Hand to Client A (simulated)" }).click(); await p.waitForTimeout(2000);
-    await p.getByRole("button", { name: "Start", exact: true }).first().click(); await p.waitForTimeout(1200);
     const m = p.locator("main");
     if (fam === "Visitor visa") {
-      ok("QA-445 setup: part 1 is Details of visit to Canada", /Part 1 of \d+ · Details of visit to Canada/.test(await m.innerText()));
-      await m.getByLabel("Purpose of the visit to Canada").selectOption({ label: "Family Visit" });
-      await m.getByLabel("Street number").fill("12"); await m.getByLabel("Street name").fill("Sample Street"); await m.getByLabel("City or town").fill("Toronto");
-      await m.getByLabel("Country", { exact: true }).fill("Canada");
-      await m.getByLabel(/Name of a person or institution/).fill("Sample Host Q"); await m.getByLabel(/Relationship of the person/).fill("Cousin");
-      await m.getByLabel(/Funds available/).fill("8000");
-      for (const [lg, d, mo] of [["Planned first day", "14", "06"], ["Planned last day", "20", "07"]]) { const fsx = m.locator("fieldset", { hasText: lg }); await fsx.getByLabel("Day").fill(d); await fsx.getByLabel("Month").fill(mo); await fsx.getByLabel("Year").fill("2027"); }
+      // QA439-DECIDERS-FIRST: the application's parts now come right after the principal's (as the engine orders them),
+      // so the visit part is opened from the overview wherever it is, and only the answers it shows are typed.
+      await m.locator("li button", { hasText: /^Details of visit to Canada/ }).first().click(); await p.waitForTimeout(1200);
+      const head = /Part (\d+) of \d+ · Details of visit to Canada/.exec(await m.innerText());
+      ok("QA-445 setup: the overview opens Details of visit to Canada", !!head);
+      const before = new URL(p.url()).searchParams.get("part");
+      const has = async (l) => (await l.count()) > 0;
+      if (await has(m.getByLabel("Purpose of the visit to Canada"))) await m.getByLabel("Purpose of the visit to Canada").selectOption({ label: "Family Visit" });
+      for (const [l, v] of [["Street number", "12"], ["Street name", "Sample Street"], ["City or town", "Toronto"]]) if (await has(m.getByLabel(l))) await m.getByLabel(l).fill(v);
+      if (await has(m.getByLabel("Country", { exact: true }))) await m.getByLabel("Country", { exact: true }).fill("Canada");
+      for (const [l, v] of [[/Name of a person or institution/, "Sample Host Q"], [/Relationship of the person/, "Cousin"], [/Funds available/, "8000"]]) if (await has(m.getByLabel(l))) await m.getByLabel(l).fill(v);
+      for (const [lg, d, mo] of [["Planned first day", "14", "06"], ["Planned last day", "20", "07"]]) { const fsx = m.locator("fieldset", { hasText: lg }); if (!(await has(fsx))) continue; await fsx.getByLabel("Day").fill(d); await fsx.getByLabel("Month").fill(mo); await fsx.getByLabel("Year").fill("2027"); }
       await shot("01-part1-filled");
       await m.getByRole("button", { name: "Save and continue" }).click(); await p.waitForTimeout(2500);
       const after = new URL(p.url()).searchParams.get("part"); const text = await m.innerText();
-      ok("QA-445 setup: the part saved", /✓ Saved|Part 2 of|Client questionnaire/.test(text));
-      ok("QA-445 fail today: Save and continue on part 1 opens another part (or the overview), not part 1 again", after !== "1", { part: after, head: text.slice(0, 160) });
+      ok("QA-445 setup: the part saved", /✓ Saved|Part \d+ of|Client questionnaire/.test(text));
+      ok("QA-445 fail today: Save and continue on the visit part opens another part (or the overview), not the same part again", after !== before, { part: after, was: before, head: text.slice(0, 160) });
       await shot("02-after-part1");
+    } else {
+      await p.getByRole("button", { name: "Start", exact: true }).first().click(); await p.waitForTimeout(1200);
     }
     // The row's words, press by press.
     const passedSet = () => p.evaluate((id) => { try { return JSON.parse(localStorage.getItem(`xr-passed-${id}`) ?? "[]"); } catch { return []; } }, caseId).then((x) => new Set(x));

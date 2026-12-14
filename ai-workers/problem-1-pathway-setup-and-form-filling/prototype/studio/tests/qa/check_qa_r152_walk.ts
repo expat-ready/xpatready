@@ -24,6 +24,7 @@ import { createRequire } from "node:module";
 import { join } from "node:path";
 import { chromium, type Page } from "playwright";
 import { client, recorder } from "../runtime/api.ts";
+import { openFromHub } from "../lib/settings-hub.ts";   // ADOPT-13: the firm entries sit in the settings hub
 
 const launchLib = createRequire(import.meta.url)("../../acceptance/lib/launch-options.cjs") as { chromiumOptions: (o: Record<string, unknown>) => Record<string, unknown> };
 const [PORT, DBNAME] = [Number(process.argv[2] ?? 4471), process.argv[3] ?? "xr_studio_qa152"];
@@ -61,7 +62,7 @@ try {
   const p = await page(ownerEmail!);
   await p.goto(`${BASE}/account`); await p.waitForLoadState("networkidle").catch(() => undefined);
   const O = await tokenOf(p);
-  await p.getByRole("link", { name: "Connections", exact: true }).first().click();
+  await openFromHub(p, "/platform/connections");   // ADOPT-13: Settings in the side menu, then Connections on the hub
   await p.getByRole("button", { name: "Connect your email" }).click();
   await p.getByRole("button", { name: "Gmail" }).click();
   await p.getByRole("button", { name: "Allow (test mailbox)" }).click({ timeout: 20_000 });
