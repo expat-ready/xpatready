@@ -66,7 +66,7 @@ let app: { close(): Promise<void> } | undefined;
 type Kind = { kind: string; count: number; first?: string[]; notes: string[] };
 type Work = { to: string | null; moved: number; unassigned: number; needs: { kind: string; id: string; label: string; why: string }[]; failed?: string };
 type Body = { kinds?: Kind[]; count?: number; receivers?: { id: string; name: string }[]; suggested?: { id: string; why: string } | null; status?: string | number; work?: Work;
-  fields?: Record<string, string>; detail?: string; items?: { id: string; handedFrom?: string }[] };
+  fields?: Record<string, string>; detail?: string; code?: string; items?: { id: string; handedFrom?: string }[] };
 
 const HOUR = 3_600_000;
 const now = new Date(Math.ceil((Date.now() + 2 * HOUR) / HOUR) * HOUR);   // the booking service's clock, on the hour
@@ -333,6 +333,37 @@ try {
     read10.body.kinds?.find((x) => x.kind === "cases")?.count === 1 && d10.status === 200
       && (await team(other10)).some((m) => m.user_id === l10c) && !(await team(own10)).some((m) => m.user_id === l10c) && (await team(own10)).some((m) => m.user_id === c10c),
     { read: read10.body.kinds, other: await team(other10), own: await team(own10) });
+
+  // ---------------------------------------------------------------- L11 the sender re-checked under the firm's lock
+  // AG1-LEAVER-LOCK (#6764 break m2): the later hand-over takes the firm's lock and reads the sender again, as every staff
+  // change (inFirm). An Admin past the guard is deactivated before the transaction (in a module's prepare, which runs
+  // after the guard's read and before the lock): refused 401, nothing handed over, no module applied.
+  const A11 = await person("admin11", "ADMIN"), L11 = await person("leaver11", "CASE_OFFICER"), l11lead = await lead(L11);
+  const d11 = await deactivate(L11);   // no `work`: their lead stays theirs, to hand over later
+  const midway = Object.assign(fakeWorkHandover("zz-midway", { count: 1 }), {
+    async prepare() { await q("update platform_staff set status = 'DEACTIVATED', updated_at = now() where id = $1", [A11]); return null; } });
+  registerWorkHandover(midway);
+  const late11 = await call("POST", `/api/platform/staff/${L11}/hand-over`, A11, { work: { to: U } });
+  unregisterWorkHandover("zz-midway");
+  ok("L11 fail (AG1-LEAVER-LOCK): a sender deactivated between the guard's read and the hand-over is refused (401) and nothing is handed over",
+    d11.status === 200 && (await statusOf(A11)) === "DEACTIVATED" && late11.status === 401 && late11.body.code === "SESSION_REVOKED"
+      && (await ownersOf([l11lead]))[0] === L11 && midway.applied.length === 0,
+    { d11: d11.status, status: late11.status, body: late11.body, lead: await ownersOf([l11lead]), applied: midway.applied.length });
+  // Review N1 / break m2: the other refusals of the same check on this path, each moving nothing.
+  const midwayCase = async (label: string, change: (who: string) => Promise<unknown>, status: number, code: string) => {
+    const who = await person(`admin11-${label}`, "ADMIN");
+    let err: unknown = null;   // prepare's errors are swallowed by prepareWork: a change that did not happen fails here, loudly
+    const spy = Object.assign(fakeWorkHandover(`zz-${label}`, { count: 1 }), { async prepare() { try { await change(who); } catch (e) { err = e; } return null; } });
+    registerWorkHandover(spy);
+    const r = await call("POST", `/api/platform/staff/${L11}/hand-over`, who, { work: { to: U } });
+    unregisterWorkHandover(`zz-${label}`);
+    ok(`L11 fail (AG1-LEAVER-LOCK, ${label}): refused ${status} ${code} and nothing is handed over`,
+      err === null && r.status === status && r.body.code === code && (await ownersOf([l11lead]))[0] === L11 && spy.applied.length === 0, { err: String(err), status: r.status, body: r.body, applied: spy.applied.length });
+  };
+  await midwayCase("demoted", (who) => q("update platform_role_grant set ended_at = now(), ended_by = 'seed:ag1l' where staff_id = $1 and ended_at is null", [who]).then(() => q("insert into platform_role_grant (id, firm_id, staff_id, role, granted_by) values (gen_random_uuid(), $1, $2, 'CASE_OFFICER', 'seed:ag1l')", [FA, who])), 409, "ROLES_CHANGED");
+  await midwayCase("signed-out", (who) => q("insert into platform_session_revocation (id, firm_id, staff_id, revoked_at, reason) values (gen_random_uuid(), $1, $2, now(), 'sign-out-everywhere')", [FA, who]), 401, "SESSION_REVOKED");
+  const B11 = await person("admin11b", "ADMIN"), ok11 = await call("POST", `/api/platform/staff/${L11}/hand-over`, B11, { work: { to: U } });
+  ok("L11 pass: an active Admin's hand-over of the same person then moves their lead", ok11.status === 200 && (await ownersOf([l11lead]))[0] === U, ok11.body);
 
   // ---------------------------------------------------------------- PF-0c: WorkHandoverPort's contract, every adapter
   // ports/contracts/work-handover-port.contract.ts, run by the fake, by each module's handler (by name) and by every
