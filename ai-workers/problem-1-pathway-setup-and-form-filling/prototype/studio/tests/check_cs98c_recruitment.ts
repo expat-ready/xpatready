@@ -45,6 +45,7 @@ const { clockOf, fileClockOf, requirementsOf, runOf } = await import("../api/src
 const { factsOf } = await import("../api/src/case-delivery/corporate/summary.ts");
 const { stepOf } = await import("../api/src/case-delivery/corporate/step.ts");
 
+const req28b = () => ({ key: "k", kinds: ["k"], min: 28, window: 90, sample: true, activeUntilDecision: false });
 const T = "2027-01-20", at = (d: string) => `${d}T15:00:00.000Z`;
 const day = (n: number) => new Date(Date.parse(`${T}T00:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10);
 const fixed = new FakeClock(at(T));
@@ -130,6 +131,18 @@ try {
   ok("CS-98c DW1 fail: at day 27 it is still running (\"day 27 of 28\"), not met", ch(r, "hw.bank")?.words === "day 27 of 28", ch(r, "hw.bank"));
   const gap = runOf([{ startOn: day(-20), endOn: day(-6) }, { startOn: day(-4), endOn: null }], T), joined = runOf([{ startOn: day(-20), endOn: day(-6) }, { startOn: day(-5), endOn: null }], T);
   ok("CS-98c DW1 gap: a one-day gap restarts the run (day 4); without the gap the runs join (day 20)", gap?.days === 4 && joined?.days === 20, [gap, joined]);
+  // Review r1 I1: a run that met the minimum still counts after the channel is reposted.
+  const repost = [{ kind: "k", startOn: "2027-01-01", endOn: "2027-02-15" }, { kind: "k", startOn: "2027-03-01", endOn: null }];
+  ok("review r1 I1 pass: a 46-day run then a repost: submitted 10 Mar → \"satisfied\"; before submission on 10 Mar → \"minimum met\" (not \"day 9 of 28\")",
+    clockOf(req28b(), repost, "2027-03-10", "2027-03-10").state === "SATISFIED" && clockOf(req28b(), repost, "2027-03-10", null).words === "minimum met", [clockOf(req28b(), repost, "2027-03-10", "2027-03-10"), clockOf(req28b(), repost, "2027-03-10", null)]);
+  const oldThenNew = [{ kind: "k", startOn: "2026-09-01", endOn: "2026-09-30" }, { kind: "k", startOn: day(-3), endOn: null }];
+  ok("review r1 I1 fail: a met run that has left its window does not count: the repost reads \"day 3 of 28\"; submitted today → \"expired\"",
+    clockOf(req28b(), oldThenNew, T, null).words === "day 3 of 28" && clockOf(req28b(), oldThenNew, T, T).state === "EXPIRED", clockOf(req28b(), oldThenNew, T, null));
+  // Review r1 I2: a ONE_OF group's kinds never join into one run.
+  const anyOf = { ...req28b(), key: "one_of", kinds: ["a", "b"] };
+  ok("review r1 I2 fail: kind a for 15 days, then kind b for the next 15 → not met (\"day 15 of 28\")",
+    clockOf(anyOf, [{ kind: "a", startOn: day(-30), endOn: day(-16) }, { kind: "b", startOn: day(-15), endOn: null }], T, null).words === "day 15 of 28");
+  ok("review r1 I2 pass: one kind of the group for 30 days → \"minimum met\"", clockOf(anyOf, [{ kind: "a", startOn: day(-30), endOn: null }, { kind: "b", startOn: day(-15), endOn: null }], T, null).words === "minimum met");
   await fixed.set(at(T));
 
   // ---------------------------------------------------------------------------------------------- DW2 the least-advanced channel
@@ -172,6 +185,12 @@ try {
   r = await api(TA, "POST", `${R(F)}/candidates`, { candidates: [{ name: "jose  SAMPLE SMITH.", receivedOn: day(-1) }], differentPerson: true });
   ok("CS-98c DW5 pass: \"Different person\" saves it", r.status === 201 && Number(sql(`select count(*) from corp_candidate where case_id = '${F}'`)) === n0 + 1, r.body);
 
+  const plain = (await rec(F))?.candidates?.find((c: { name: string }) => c.name === "Sample Flagged Hired")?.id;
+  r = await api(TA, "PATCH", `${R(F)}/candidates/${plain}`, { name: "sample flagged ONE" });
+  const renamed = await api(TA, "PATCH", `${R(F)}/candidates/${plain}`, { name: "Sample Flagged Hired", differentPerson: true });
+  ok("review r1 nit: a rename onto another entry's name → 409 SAME_NAME, unchanged; a rename to its own name with Different person → 200",
+    r.status === 409 && r.body?.code === "SAME_NAME" && sql(`select name from corp_candidate where id = '${plain}'`) === "Sample Flagged Hired" && renamed.status === 200, [r.body, renamed.status]);
+
   // ---------------------------------------------------------------------------------------------- DW8 the ad against the job
   r = await api(TA, "PATCH", `${R(F)}/channels/${C1}`, { ad: { wageMinor: 3000 } });
   const wage = (r.body?.warnings ?? []).filter((w: { code: string; detail: { field: string } }) => w.code === "AD_DIFFERS" && w.detail.field === "wage");
@@ -183,6 +202,16 @@ try {
   ok("CS-98c DW8 pass: another location and dutiesMatch false → CRITICAL for each, naming the field", fields === "duties,location", r.body?.warnings);
   await api(TA, "PATCH", `${R(F)}/channels/${C2}`, { ad: { locationId: null, dutiesMatch: true } });
   ok("CS-98c DW8: the recruitment warnings are the file's own, passed the CS-98b way (in GET warnings)", ((await api(TA, "GET", `/runtime/cases/${F}/corporate/warnings`)).body?.warnings ?? []).some((w: { code: string }) => w.code === "PROOF_MISSING"));
+
+  // ---------------------------------------------------------------------------------------------- review r1 I3: the file summary
+  // The summary is CS-98b's route on the system day (not RECRUITMENT_CLOCK), so the clock's words are checked by shape here.
+  const sum = (await api(TA, "GET", `/runtime/cases/${F}/corporate/summary`)).body;
+  const items = (step: string) => (sum?.steps?.find((x: { step: string }) => x.step === step)?.items ?? []) as { key: string; status: string; reason: string | null; due: string | null }[];
+  const recItems = items("ADVERTISING_RECRUITMENT"), setupW = items("SET_UP").find((i) => i.key === "warnings");
+  ok("review r1 I3 pass: Advertising & recruitment lists the clock (its words), candidates, rejection reasons, ads and the recruitment warnings (Open: PROOF_MISSING)",
+    recItems.map((i) => i.key).join() === "channels,candidates,rejection_reasons,ads,recruitment_warnings" && /^Clock: .+\(Sample rule\)$/.test(recItems[0].reason ?? "") && recItems[0].status === "IN_PROGRESS"
+    && recItems.find((i) => i.key === "rejection_reasons")?.status === "DONE" && /PROOF_MISSING/.test(recItems.find((i) => i.key === "recruitment_warnings")?.reason ?? ""), recItems);
+  ok("review r1 I3 fail: the recruitment warnings never show under Set-up", !/PROOF_MISSING|AD_DIFFERS|REJECTION/.test(setupW?.reason ?? ""), setupW);
 
   // ---------------------------------------------------------------------------------------------- DW6 Change stream (BR-8)
   // Change stream (CS-98b part 2) is not on main yet: the new file is opened on the low-wage combination and linked

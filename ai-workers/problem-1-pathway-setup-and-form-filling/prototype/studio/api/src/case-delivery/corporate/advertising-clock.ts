@@ -4,7 +4,7 @@
 //   * AG-17-23@616923e8: each required channel runs for at least the stream's minimum number of CONSECUTIVE days inside
 //     the window; the file's clock shows "day X of Y" for the least-advanced required channel. A day counts once it has
 //     passed: a channel started 10 days ago has run 10 days ("day 10 of 28"); an ended channel ran start..end inclusive.
-//     Channels of one kind make one run; a gap of a day restarts it (the latest run counts).
+//     Channels of one kind make one run; a gap of a day restarts it. A run that already met the minimum keeps counting.
 //   * Window: the minimum must fall inside the `window_days` before submission. An ended run's latest submission date is
 //     end + window - minimum + 1 (the last day it may be submitted on); a run still posted keeps moving with the days and has none (AG-17-24@e402b00f).
 //   * AG-17 §6.C's states: not started → running → minimum met → window closing → expired (CRITICAL), or satisfied on
@@ -20,6 +20,9 @@
 //     channel once advertising has started → CRITICAL. The after-submission "no channel active" MAJOR is CS-98d's.
 import type { SnapRules } from "../../../../engine/corporate-rules.ts";
 import { warn, type Warning } from "./checks.ts";
+
+/** The recruitment warnings' codes (the file summary keeps them out of Set-up, under Advertising & recruitment). */
+export const RECRUITMENT_CODES = new Set(["ADVERTISING_EXPIRED", "ADVERTISING_TOO_SHORT", "REQUIRED_CHANNEL_MISSING", "PROOF_MISSING", "REJECTION_REASON_MISSING", "AD_DIFFERS"]);
 
 /** Sample (no official source: a working margin, not a rule): "window closing" shows this many days before the latest
  *  submission date. */
@@ -65,37 +68,52 @@ export function requirementsOf(rules: SnapRules[] | null, stream: string, on: st
   return anyOf.length ? [...req, one("one_of", anyOf)] : req;
 }
 
-/** The latest run of consecutive days of these channels, counted to `upTo` (the day before it is the last that counted). */
-export function runOf(spans: Pick<Span, "startOn" | "endOn">[], upTo: string): { start: string; last: string; days: number; open: boolean } | null {
-  const yesterday = addDays(upTo, -1);
+type Run = { start: string; last: string; days: number; open: boolean };
+/** Every run of consecutive days of these channels, oldest first, counted to `upTo` (the day before it is the last that counted). */
+export function runsOf(spans: Pick<Span, "startOn" | "endOn">[], upTo: string): Run[] {
+  const yesterday = addDays(upTo, -1), runs: Omit<Run, "days">[] = [];
   const ps = spans.filter((s) => s.startOn <= upTo).map((s) => ({ start: s.startOn, last: s.endOn && s.endOn < yesterday ? s.endOn : yesterday, open: !s.endOn || s.endOn >= upTo }))
     .sort((a, b) => a.start.localeCompare(b.start));
-  let run: { start: string; last: string; open: boolean } | null = null;
   for (const p of ps) {
-    if (run && p.start <= addDays(run.last, 1)) run = { start: run.start, last: p.last > run.last ? p.last : run.last, open: run.open || p.open };
-    else run = { ...p };
+    const run = runs.at(-1);
+    if (run && p.start <= addDays(run.last, 1)) runs[runs.length - 1] = { start: run.start, last: p.last > run.last ? p.last : run.last, open: run.open || p.open };
+    else runs.push({ ...p });
   }
-  return run ? { ...run, days: Math.max(0, daysBetween(run.start, run.last) + 1) } : null;
+  return runs.map((r) => ({ ...r, days: Math.max(0, daysBetween(r.start, r.last) + 1) }));
 }
+/** The latest run (a gap restarts the count). */
+export const runOf = (spans: Pick<Span, "startOn" | "endOn">[], upTo: string): Run | null => runsOf(spans, upTo).at(-1) ?? null;
 
-/** One requirement's clock on a day, before submission (`submittedOn` null) or at it. */
+/** One requirement's clock on a day, before submission (`submittedOn` null) or at it. Runs are counted per channel kind,
+ *  so two kinds of a ONE_OF group never join into one run (review r1 I2). A run that met the minimum still counts after
+ *  the channel is reposted (review r1 I1): the requirement is read from its best run, and "day X of Y" from the current
+ *  run only while no run still counts. */
 export function clockOf(req: Requirement, spans: Span[], today: string, submittedOn: string | null): ChannelClock {
-  const mine = spans.filter((s) => req.kinds.includes(s.kind));
   const base = { ...req, day: 0, runStart: null, earliestComplete: null, latestSubmission: null };
   if (req.min === null || req.window === null) return { ...base, state: "NOT_KNOWN", words: "not known: the release holds no minimum or window" };
-  const at = submittedOn ?? today, run = runOf(mine, at);
-  if (!run) return { ...base, state: "NOT_STARTED", words: "not started" };
-  const r = { ...base, day: run.days, runStart: run.start, earliestComplete: addDays(run.start, req.min), latestSubmission: run.open ? null : addDays(run.last, req.window - req.min + 1) };
-  const of = `day ${run.days} of ${req.min}`;
+  const min = req.min, window = req.window, at = submittedOn ?? today;
+  const runs = req.kinds.flatMap((k) => runsOf(spans.filter((s) => s.kind === k), at));
+  if (!runs.length) return { ...base, state: "NOT_STARTED", words: "not started" };
+  const latest = (r: Run) => (r.open ? null : addDays(r.last, window - min + 1));
+  const view = (r: Run) => ({ ...base, day: r.days, runStart: r.start, earliestComplete: addDays(r.start, min), latestSubmission: latest(r) });
+  const met = runs.filter((r) => r.days >= min);
+  const best = (rs: Run[]) => [...rs].sort((a, b) => Number(b.open) - Number(a.open) || (latest(b) ?? "").localeCompare(latest(a) ?? "") || b.days - a.days)[0];
+  const current = [...runs].sort((a, b) => Number(b.open) - Number(a.open) || b.last.localeCompare(a.last) || b.days - a.days)[0];
   if (submittedOn) {
-    const inWindow = daysBetween(run.start > addDays(at, -req.window) ? run.start : addDays(at, -req.window), run.last) + 1;
-    if (inWindow >= req.min) return { ...r, state: "SATISFIED", words: "satisfied" };
-    return run.days >= req.min ? { ...r, state: "EXPIRED", words: "expired" } : { ...r, state: "TOO_SHORT", words: `too short: ${of}` };
+    const inWindow = (r: Run) => daysBetween(r.start > addDays(at, -window) ? r.start : addDays(at, -window), r.last) + 1;
+    const fits = runs.filter((r) => inWindow(r) >= min);
+    if (fits.length) return { ...view(best(fits)), state: "SATISFIED", words: "satisfied" };
+    return met.length ? { ...view(best(met)), state: "EXPIRED", words: "expired" } : { ...view(current), state: "TOO_SHORT", words: `too short: day ${current.days} of ${min}` };
   }
-  if (run.days < req.min) return run.open ? { ...r, state: "RUNNING", words: of } : { ...r, state: "TOO_SHORT", words: `too short: ended at ${of}` };
-  if (r.latestSubmission && today > r.latestSubmission) return { ...r, state: "EXPIRED", words: "expired" };
-  if (r.latestSubmission && daysBetween(today, r.latestSubmission) <= CLOSING_DAYS) return { ...r, state: "WINDOW_CLOSING", words: `window closing: submit by ${r.latestSubmission}` };
-  return { ...r, state: "MINIMUM_MET", words: "minimum met" };
+  const valid = met.filter((r) => r.open || today <= latest(r)!);
+  if (valid.length) {
+    const r = view(best(valid));
+    if (r.latestSubmission && daysBetween(today, r.latestSubmission) <= CLOSING_DAYS) return { ...r, state: "WINDOW_CLOSING", words: `window closing: submit by ${r.latestSubmission}` };
+    return { ...r, state: "MINIMUM_MET", words: "minimum met" };
+  }
+  const of = `day ${current.days} of ${min}`;
+  if (current.open) return { ...view(current), state: "RUNNING", words: of };
+  return met.length ? { ...view(best(met)), state: "EXPIRED", words: "expired" } : { ...view(current), state: "TOO_SHORT", words: `too short: ended at ${of}` };
 }
 
 const PROGRESS: Record<ClockState, number> = { NOT_KNOWN: -1, EXPIRED: 0, TOO_SHORT: 0, NOT_STARTED: 1, RUNNING: 2, WINDOW_CLOSING: 3, MINIMUM_MET: 4, SATISFIED: 5 };

@@ -22,14 +22,13 @@ import { PermissionKeys, problem, staffOf, type StaffContext } from "../../platf
 import type { ClockPort } from "../../../../ports/clock.ts";
 import type { DocumentRenderPort } from "../../../../ports/render.ts";
 import { ymdToday } from "./checks.ts";
-import { bandOfCombination, fileClockOf, refsOf, requirementsOf, streamOfKind } from "./advertising-clock.ts";
+import { RECRUITMENT_CODES, bandOfCombination, fileClockOf, refsOf, requirementsOf, streamOfKind } from "./advertising-clock.ts";
 import { REPORT_TEMPLATE, reportData } from "./report.ts";
 import { recomputeStep } from "./step.ts";
 import { factsOf } from "./summary.ts";
 
 type Tx = Prisma.TransactionClient;
 export const RECRUITMENT_CLOCK = "CS98C_RECRUITMENT_CLOCK", RECRUITMENT_RENDER = "CS98C_RECRUITMENT_RENDER";
-export const RECRUITMENT_CODES = new Set(["ADVERTISING_EXPIRED", "ADVERTISING_TOO_SHORT", "REQUIRED_CHANNEL_MISSING", "PROOF_MISSING", "REJECTION_REASON_MISSING", "AD_DIFFERS"]);
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const notFound = (what = "LMIA file"): never => problem(404, "Not found", `No such ${what} in your firm.`, { code: "NOT_FOUND" });
 const invalid = (field: string, detail: string, code = "INVALID"): never => problem(400, "Check the details", detail, { code, fields: { [field]: detail } });
@@ -61,7 +60,7 @@ export const CandidatesBody = z.strictObject({
   /** AG-17-26: "Different person" after the same-name offer saves the entries anyway. */
   differentPerson: z.boolean().optional(),
 });
-export const CandidatePatch = z.strictObject(Object.fromEntries(Object.entries(CandidateFields).map(([k, v]) => [k, (v as z.ZodTypeAny).optional()])) as { [K in keyof typeof CandidateFields]: z.ZodOptional<(typeof CandidateFields)[K]> });
+export const CandidatePatch = z.strictObject({ ...(Object.fromEntries(Object.entries(CandidateFields).map(([k, v]) => [k, (v as z.ZodTypeAny).optional()])) as { [K in keyof typeof CandidateFields]: z.ZodOptional<(typeof CandidateFields)[K]> }), differentPerson: z.boolean().optional() });
 
 function parsed<S extends z.ZodType>(schema: S, b: unknown): z.infer<S> {
   const r = schema.safeParse(b && typeof b === "object" && !Array.isArray(b) ? b : {});
@@ -212,8 +211,12 @@ export class CorporateRecruitment {
     await this.write(ctx, caseId, async (tx, f) => {
       const was = f.candidateRows.find((c) => c.id === candidateId) ?? notFound("candidate");
       this.checkRefs(f, b, "");
-      await tx.corpCandidate.update({ where: { id: was.id }, data: { ...b, ...(b.receivedOn !== undefined ? { receivedOn: date(b.receivedOn) } : {}) } });
-      return { action: "lmia_file.candidate_changed", summary: `candidate log entry changed (${Object.keys(b).join(", ")})`, detail: { candidateId: was.id, changed: Object.keys(b) }, out: null };
+      const { differentPerson, ...data } = b;
+      // AG-17-26 (review r1 nit): a rename onto another entry's name gets the same offer as a new entry.
+      const other = b.name !== undefined ? f.candidateRows.find((c) => c.id !== was.id && sameName(c.name) === sameName(b.name!)) : undefined;
+      if (other && !differentPerson) problem(409, "Same person?", `${other.name} is already logged (received ${day(other.receivedOn)}). Same person?`, { code: "SAME_NAME", offers: [{ index: 0, name: b.name, entryId: other.id }] });
+      await tx.corpCandidate.update({ where: { id: was.id }, data: { ...data, ...(b.receivedOn !== undefined ? { receivedOn: date(b.receivedOn) } : {}) } });
+      return { action: "lmia_file.candidate_changed", summary: `candidate log entry changed (${Object.keys(data).join(", ")})`, detail: { candidateId: was.id, changed: Object.keys(data) }, out: null };
     });
     return this.record(ctx, caseId);
   }

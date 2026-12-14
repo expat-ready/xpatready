@@ -44,14 +44,14 @@ Mutation: api/src/case-delivery/corporate/recruitment.ts write's `await recomput
 Mutation: api/src/case-delivery/corporate/advertising-clock.ts one REJECTION_REASON_MISSING per candidate instead of one combined -> check_cs98c_recruitment.ts fails (DW4 pass FAIL, 30/31, exit 1)
 
 ## Checks and results
-* `tests/check_cs98c_recruitment.ts` on a fresh isolated copy (`isolated.sh rt_cs98c 4699`): **31 passed, 0 failed, exit 0**.
+* `tests/check_cs98c_recruitment.ts` on a fresh isolated copy (`isolated.sh rt_cs98c 4699`): **38 passed, 0 failed, exit 0** after review round 1 (31/31 on c01953c8fb).
 * On the same copy: `check_cs98b_lmia_setup.ts` **47/47, exit 0**; `check_cs98a_corporate_schema.ts` **33 passed, 0 failed, exit 0** (its re-stamp check leaves later corp_ migrations out).
 * `tsc -p api/tsconfig.json`: no error in the changed files. `eslint` on the changed files: clean. `graph.mjs --check`: G1 0, G2 0, G4 0, G5 0. `count-any.mjs --against origin/main`: 413, unchanged.
 * `module-cards.py tree`: the same 33 FAILs as on `main` (`MODULE.cases.md` was already 41 lines); the card row is `api/src/MODULE.cases.rows/CS-98c.md`, and the frozen lines are untouched.
 * Duplicate check: searched BACKLOG (CS-98*, CS-DL1, PF-19c, PF-18np, X-20), the open PRs (`recruitment`, `advertising`, `candidate`), `main`'s code (`git grep recruitment|corpCandidate|advertising-clock`: only CS-98a's tables and CS-98r's rule rows) and `qa/BUGS.md` (none); none.
 * Docs read: none (no new library API; Nest's `StreamableFile` is already used by `platform/audit/access/report.ts`).
 * Card: `api/src/MODULE.cases.rows/CS-98c.md` (Entry points, Tables, Tests).
-* Size: 730 changed lines (about 360 code, 180 test, 20 schema and migration), under 800.
+* Size: about 830 changed lines after review round 1 (730 on c01953c8fb), about 420 of them code; the review's fixes take it just over 800, and the brief's part 2 still holds reminders, the import and the offer.
 
 ## Deviations (said, not silent)
 * **A migration outside the touch list** (Question 1). AG-17-32's ad check needs the ad's wage, hours, location and duties tick stored somewhere, and CS-98a's channel table has no such columns. I added four nullable columns to `corp_recruitment_channel` (null = pre-filled from the job, the same). The row's breaker line says "no"; this makes it a schema PR.
@@ -64,7 +64,13 @@ Mutation: api/src/case-delivery/corporate/advertising-clock.ts one REJECTION_REA
 2. DW6 stands in for Change stream (CS-98b part 2, not on `main`): the test writes the STREAM_CHANGED link itself. *Recommendation:* CS-98b part 2's suite adds the same assertion through its real route.
 3. Storing the report as a case document: which person and document type does an LMIA file's document hang on? *Recommendation:* part 2 stores it through FilesPort under a corporate document type that CS-98s3a's checklist names, and keeps the download.
 
-## Reviewer
-Pending: the screen-reviewer's verdict is staged after this push.
+## Review round 1 (reviewer on c01953c8fb: Changes; answered on the next head)
+Report: `qa/reviews/cs98c-review-r1.md`.
+* I1 (an earlier run that met the minimum was dropped after a repost): fixed. `runsOf` keeps every run; the requirement reads its best run (open first, then the latest submission date), and "day X of Y" from the current run only while no run still counts. Tests: `review r1 I1` pass (46 days then a repost: satisfied at submission, "minimum met" before) and fail (a met run out of its window does not count: the repost reads day 3; submitted → expired).
+* I2 (a ONE_OF group joined two kinds into one run): fixed. Runs are counted per kind. Tests: `review r1 I2` fail (a 15 days then b 15 days → day 15 of 28) and pass (one kind 30 days → minimum met).
+* I3 (the summary items were left out, and recruitment warnings showed under Set-up): fixed in `summary.ts`. Advertising & recruitment now lists the clock (its words, due on the latest submission date), the candidate log, rejection reasons, ads matching the job, and the recruitment warnings. Set-up's warnings item no longer counts the recruitment codes. Tests: `review r1 I3` pass and fail. The summary is CS-98b's route on the system day, so its clock words are checked by shape.
+* Nit, no index for the new key: added (`corp_recruitment_channel_firm_id_ad_location_id_idx`, same migration).
+* Nit, a rename skipped "Same person?": fixed (409 `SAME_NAME`, `differentPerson` to go on). Test: `review r1 nit`.
+* Nit, DW7 uses a header and a token that is not a staff session, not a real client session: kept. A client token is 403 on every case-side route by `core.ts`'s plane rule, which `check_pf4p_client_identity.ts` already proves. This test proves the recruitment routes declare no portal access and sit outside `/api/portal`.
 
 On the demo: API only, no screen yet (CS-98s1 is next). Cost: US$0. Context share: about 35%.
