@@ -59,9 +59,17 @@ async function newFirm(tag: string) {
   const firm = await db.platformFirm.create({ data: { key, operatingName: `Sample Firm ${tag.toUpperCase()} ${run}`, countryCode: "CA", status: "ACTIVE", ownerEmail, contactEmail: ownerEmail } });
   const s = await db.platformStaff.create({ data: { firmId: firm.id, email: ownerEmail, displayName: `Sample Owner ${tag.toUpperCase()}`, status: "ACTIVE" } });
   await db.platformRoleGrant.create({ data: { firmId: firm.id, staffId: s.id, role: "OWNER" as never, grantedBy: "test:pl12" } });
+  // Sign-up leaves a new firm on a trial of its chosen plan (PF-5s; no Stripe call here): the Sample "team" plan.
+  const plan = await db.platformPlan.findFirstOrThrow({ where: { code: "team" }, select: { id: true } });
+  await db.platformSubscription.create({ data: { firmId: firm.id, planId: plan.id, status: "TRIAL" } });
   await db.$transaction((tx) => seedFirmFrontOffice(tx, firm.id));
   await db.$transaction((tx) => ensureBookingWording(tx, firm.id));
-  return { id: firm.id, key, token: await signIn(key, ownerEmail) };
+  const token = await signIn(key, ownerEmail);
+  // The Owner saves their own licence record through My licence's route (AG1-LICENCE; Sample values, as the seed's): a
+  // firm opens a case only with a default representative of record (firms.ts), here its one licensed Owner.
+  const lic = await call(token, "PUT", `/platform/staff/${s.id}/credential`, { representativeType: "rcic", licensingBody: "CICC", licenceNumber: `R9${run.slice(-5)}` });
+  if (lic.status >= 300) { console.error(`STOP  the Owner's licence was refused: ${lic.status} ${JSON.stringify(lic.body).slice(0, 300)}`); process.exit(2); }
+  return { id: firm.id, key, token };
 }
 const ready = async (tok: string) => (await call(tok, "GET", "/platform/me/firm-ready")).body as { items: { key: string; done: boolean }[] };
 const importDone = async (tok: string) => (await ready(tok)).items.find((i) => i.key === "import")?.done;
@@ -83,7 +91,9 @@ const A = await newFirm("a"), B = await newFirm("b");
 ok("setup: two new firms (A, B) with their Owners signed in; the configured Sample's Visitor visa and Study permit released", !!VV && !!SP && !!A.token && !!B.token, { VV, SP });
 
 const people = Array.from({ length: 50 }, (_, i) => ({ given: `Client${i + 1}`, family: `Sample${run}`, email: `pl12-c${i + 1}-${run}@sample.invalid` }));
-const PEOPLE_CSV = ["First name,Last name,Email", ...people.map((p) => `${p.given},${p.family},${p.email}`)].join("\n") + "\n";
+// AG18-PEOPLE (2) (#7107): "Client: yes" makes each person a case client, so the case rows find them (Lead 14 (1) stands).
+const PEOPLE_CSV = ["First name,Last name,Email,Client", ...people.map((p) => `${p.given},${p.family},${p.email},yes`)].join("\n") + "\n";
+const PEOPLE_COLS = { columns: { "First name": "givenNames", "Last name": "familyName", Email: "email", Client: "client" } };
 const MATTERS: [string, string][] = Array.from({ length: 10 }, (_, i) => [people[i].email, i < 6 ? "Visitor visa" : "Study permit"]);
 const CASE_ROWS = [...MATTERS.map(([e, p], i) => `${e},${p},OLD-${run}-${i + 1}`), `${people[10].email},Golden passport,OLD-${run}-11`];
 const CASE_CSV = ["Client email,Program,Case number", ...CASE_ROWS].join("\n") + "\n";
@@ -97,13 +107,14 @@ try {
 
   // ------------------------------------------------------------------------------------------------ BC1, BC2: people
   const upP = await call(A.token, "POST", `/platform/imports?target=person&source=${encodeURIComponent("Old CRM clients")}`, undefined, PEOPLE_CSV);
-  const dryP = await call(A.token, "POST", `/platform/imports/${upP.body?.id}/dry-run`, { columns: { "First name": "givenNames", "Last name": "familyName", Email: "email" } });
+  const dryP = await call(A.token, "POST", `/platform/imports/${upP.body?.id}/dry-run`, PEOPLE_COLS);
   const prevP = await rowsOf(A.token, upP.body?.id);
   const personCount = () => db.foPerson.count({ where: { firmId: A.id, email: { endsWith: `-${run}@sample.invalid` } } });
   ok("BC1 people: the dry run lists 50 CREATE rows and writes no one", upP.status === 201 && dryP.status < 300 && count(prevP, "CREATE") === 50 && prevP.length === 50 && (await personCount()) === 0, { up: upP.status, dry: dryP.body, n: prevP.length });
   await call(A.token, "POST", `/platform/imports/${upP.body.id}/run`, { dryRunHash: dryP.body.dryRunHash });
   const vP = await settle(A.token, upP.body.id);
-  ok("BC2 people: the run makes 50 people in firm A (COMPLETED, 50 created)", vP?.state === "COMPLETED" && vP?.counts?.created === 50 && (await personCount()) === 50, vP);
+  ok("BC2 people: the run makes 50 people in firm A, each a case client (COMPLETED, 50 created)", vP?.state === "COMPLETED" && vP?.counts?.created === 50 && (await personCount()) === 50
+    && (await db.caseClient.count({ where: { firmId: A.id, displayKind: "PERSON", foPersonId: { in: (await db.foPerson.findMany({ where: { firmId: A.id, email: { endsWith: `-${run}@sample.invalid` } }, select: { id: true } })).map((x) => x.id) } } })) === 50, vP);
   ok("BC6 pass: once one import run has finished, firm A's checklist ticks \"Import your clients\"", (await importDone(A.token)) === true, await ready(A.token));
 
   // ------------------------------------------------------------------------------------------------ BC1, BC2, BC4: cases
@@ -131,7 +142,7 @@ try {
   const again = await call(A.token, "POST", `/platform/imports/${upC.body.id}/run`, { dryRunHash: dryC.body.dryRunHash });
   ok("BC3 cases: the case batch cannot run twice (409 ALREADY_RUN) and still holds 10 cases", again.status === 409 && (await caseCount()) === 10, again.body);
   const upP2 = await call(A.token, "POST", `/platform/imports?target=person&source=${encodeURIComponent("Old CRM clients")}`, undefined, PEOPLE_CSV);
-  const dryP2 = await call(A.token, "POST", `/platform/imports/${upP2.body?.id}/dry-run`, { columns: { "First name": "givenNames", "Last name": "familyName", Email: "email" } });
+  const dryP2 = await call(A.token, "POST", `/platform/imports/${upP2.body?.id}/dry-run`, PEOPLE_COLS);
   const prevP2 = await rowsOf(A.token, upP2.body?.id);
   await call(A.token, "POST", `/platform/imports/${upP2.body.id}/run`, { dryRunHash: dryP2.body.dryRunHash });
   const vP2 = await settle(A.token, upP2.body.id);
