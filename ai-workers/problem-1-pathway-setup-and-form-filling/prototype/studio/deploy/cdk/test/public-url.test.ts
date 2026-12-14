@@ -3,6 +3,7 @@
 // local copy). Domain mode: https://app.<the stack's domain>; edge mode: https://<the distribution's name>; no-domain F3:
 // https://<the load balancer's name>. Each a pass on the real synth and a fail on a planted http:// or missing value.
 // Synth only: no AWS account, key or network. Run: npm test.
+import { WEB_ACL_CONTEXT } from "./fixtures/web-acl.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { allStacks, buildApp } from "../lib/app.ts";
@@ -35,8 +36,8 @@ const cases: { mode: string; t: Template; want: (t: Template) => unknown }[] = [
   { mode: "domain, staging (xr:domain=lab.expatready.com)", t: stack({ "xr:domain": "lab.expatready.com" }, "xr-staging"), want: () => "https://app.staging.lab.expatready.com" },
   { mode: "domain, production (default)", t: stack({}, "xr-production"), want: () => `https://app.${DEFAULT_DOMAIN}` },
   { mode: "domain, staging (default)", t: stack({}, "xr-staging"), want: () => `https://app.staging.${DEFAULT_DOMAIN}` },
-  { mode: "edge, staging", t: stack({ "xr:domain": NO_DOMAIN, "xr:sesSender": SENDER, "xr:edge": "cloudfront", "xr:cfPrefixList": PL }, "xr-staging"), want: () => join({ "Fn::GetAtt": [DISTRIBUTION_ID, "DomainName"] }) },
-  { mode: "edge, production", t: stack({ "xr:domain": NO_DOMAIN, "xr:sesSender": SENDER, "xr:edge": "cloudfront", "xr:cfPrefixList": PL }, "xr-production"), want: () => join({ "Fn::GetAtt": [DISTRIBUTION_ID, "DomainName"] }) },
+  { mode: "edge, staging", t: stack({ "xr:domain": NO_DOMAIN, "xr:sesSender": SENDER, "xr:edge": "cloudfront", "xr:cfPrefixList": PL, ...WEB_ACL_CONTEXT }, "xr-staging"), want: () => join({ "Fn::GetAtt": [DISTRIBUTION_ID, "DomainName"] }) },
+  { mode: "edge, production", t: stack({ "xr:domain": NO_DOMAIN, "xr:sesSender": SENDER, "xr:edge": "cloudfront", "xr:cfPrefixList": PL, ...WEB_ACL_CONTEXT }, "xr-production"), want: () => join({ "Fn::GetAtt": [DISTRIBUTION_ID, "DomainName"] }) },
   { mode: "no-domain F3, staging", t: stack({ "xr:domain": NO_DOMAIN, "xr:sesSender": SENDER, "xr:certArn": ARN }, "xr-staging"), want: (t) => join({ "Fn::GetAtt": [idOf(t, "AWS::ElasticLoadBalancingV2::LoadBalancer"), "DNSName"] }) },
 ];
 

@@ -74,8 +74,10 @@ const run = Date.now().toString(36).slice(-5);
   await o.goto(`${BASE}/cases`); await o.getByRole("button", { name: "Open a case" }).click();
   const dlg = o.getByRole("dialog"); await dlg.waitFor();
   step("QA-41 C6.1: the Open a case dialog puts focus on its first field, not on Close (Enter on Close throws the form away)", !/^Close$/.test(await focused(o)), await focused(o));
+  await dlg.locator("select").first().locator("option", { hasText: /^Visitor visa/ }).first().waitFor({ state: "attached", timeout: 15000 }).catch(() => {}); // the options load after the dialog opens
   const label = (await dlg.locator("select").first().locator("option").allInnerTexts()).find((x) => x.startsWith("Visitor visa"));
-  step(`QA-38 C6.1: the combination list names the release the case will use (Visitor visa · release ${latest})`, label === `Visitor visa · release ${latest}`, label);
+  const want = `Release ${sql(`select coalesce(pv.version, cr.version) from config_release cr left join pack_version pv on pv.id = cr.pack_version_id where cr.combination_id='${vv}' and cr.version=${latest}`)}`; // QA-140: the option names the pack number (releaseLabel), not the combination's own version
+  step(`QA-38 C6.1: the combination list names the release the case will use (Visitor visa · ${want})`, label === `Visitor visa · ${want}` || label === `Visitor visa · ${want} · Demo release`, label);
   await dlg.getByLabel("Your own reference (optional)").fill(`QA-EXP-${run}`); await dlg.getByLabel("Principal applicant's name").fill("Sample Applicant N");
   await dlg.getByRole("button", { name: "Open case" }).click(); await o.waitForURL(/\/cases\/[0-9a-f-]{36}$/);
   const caseId = o.url().split("/").pop();
