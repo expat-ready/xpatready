@@ -1,6 +1,6 @@
 records: P-1019–P-1021 (QA-371 yes, QA-438 block, #6867 auto-merge) and rows QA371-LAST-STAGE-KEYS, QA438-STUDY-PERMIT-GATE
 
-Answers Lead, for Lead 7. The founder's answers were typed to Founder desk 5 at 06:0x IST on 14 Dec.
+Answers Lead, for Lead 7. The founder's answers were typed to Founder desk 5 at about 05:45 IST on 14 Dec.
 
 ## Explainer
 What changed:
