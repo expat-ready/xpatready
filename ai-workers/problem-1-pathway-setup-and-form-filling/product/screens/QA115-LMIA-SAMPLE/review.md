@@ -40,3 +40,15 @@ This is a runtime row, not a screen. The screen-review rubric and the journey te
 - `releaseSha` stays `rel.configuration_sha256` of the full c1-v3, while the imported rows are a subset. The `loadSteps` fixture path has done the same since QA-115, so nothing new here. If provenance should say "c1-v3 less 4 lines", that needs its own row.
 
 Reviewer: Approve ca0bca334f39d07ef00853719e937f8cf246635e
+
+## Round 2 (diff only, P-277): `ca0bca334f..772dd7916d`
+**0 Important, 0 Nit, 0 Pre-existing** (no new findings)
+
+The diff touches three files. The two records files (the PR body and this review) are skipped, as §2 says. The only code change is in `tests/check_qa115_lmia_sample.ts`, which changes 3 lines:
+- **Nit 1: fixed.** The header (lines 7-8) now gives each mutation its own count: filter removed gives 13/2, list emptied gives 11/4. These match what I measured in round 1.
+- **Question, audit count: taken up.** Line 57 now requires `\b4 document lines ...`. The audit line prints `drop.length`, so an emptied or misread drop list now also fails this check, not only the exempt checks.
+- **Nit 2: kept, with a reason in the PR body (line 37).** I accept the reason: the PR stays within the loader the row names, and a missed key now fails loudly through the 4-line audit check.
+
+I did not rerun the suites. The code diff only changes a comment and tightens a regex, and the coordinator reports 15 passed, exit 0.
+
+Reviewer: Approve 772dd7916df50ac120a7c7ca7e1f757725e24abe
