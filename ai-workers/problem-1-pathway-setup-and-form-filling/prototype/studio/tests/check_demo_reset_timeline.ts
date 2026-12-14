@@ -14,7 +14,7 @@
 //   T3 fail: when the prospect's line names another front-office person, the remade client is not "the same", and its
 //      line is written.
 // Sample rows only; US$0, no model call; live AI off. Run from prototype/:
-//   zsh studio/tools/isolated.sh rt_drt 4438 start AI_LIVE=off PLATFORM_IDENTITY=local PROSPECT_WON_POLL_MS=500 && tsx --tsconfig studio/api/tsconfig.json studio/tests/check_demo_reset_timeline.ts 4438 xr_studio_rt_drt
+//   zsh studio/tools/isolated.sh rt_drt 4438 start AI_LIVE=off PLATFORM_IDENTITY=local PROSPECT_WON_POLL_MS=500 && tsx studio/tests/check_demo_reset_timeline.ts 4438 xr_studio_rt_drt
 import "reflect-metadata";
 import { PrismaPg } from "@prisma/adapter-pg";
 import { PrismaClient } from "@prisma/client";
