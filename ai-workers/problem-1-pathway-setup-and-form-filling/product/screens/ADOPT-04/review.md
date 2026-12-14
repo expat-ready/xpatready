@@ -198,3 +198,29 @@ Journey score: no screen change in this push; round 3's 9.5/10 stands.
 **Verdict: Approve** (no open Important).
 
 Reviewer: Approve 7067dc670c504bb5a18cc86868dfb4e0f08a7cd5
+
+## Round 8 (delta 2426eba1: a push after Approve, diff only: `git diff 7067dc67..2426eba1 -- prototype`)
+
+**0 Important, 0 Nit, 1 Pre-existing**
+
+Scope: one code file, `web/src/modules/platform/terms/terms-gate.tsx` `focusBack()`. Records-only changes were not reviewed.
+
+1. **The wait for the heading is correct (`terms-gate.tsx:50-62`).** If `main h1` is already there, the old path runs and returns. If it is not there, one `MutationObserver` watches `document.body`. On the first change that brings a `main h1`, it disconnects, clears its timer, and focuses the heading only when focus is still on `body` or null. So a focus the person has moved in the meantime is never taken. The 10 s timer disconnects it if no heading comes. Nothing else holds the observer, so nothing leaks past 10 s. `stop` is read only inside the callback, which runs after the `const` is set (observer callbacks are microtasks), so there is no temporal-dead-zone error. `focusBack` can run twice after Accept: once from the 50 ms timer in `accept` (`:81`) and once from `onCloseAutoFocus` (`:98`). Each run can start its own observer. Both stop at the same heading. The first one focuses it. The second then sees focus off `body` and does nothing. That is harmless.
+2. **No wrong `h1` can take the focus.** The loading skeleton `PageLoading` (`web/src/modules.tsx:113-121`) has no heading. `RouteLoading` (`App.tsx:99-105`) only puts that skeleton inside `PlatformFrame`'s `main`. The only `h1` in that frame is the "Sign in to your firm" card (`modules/platform/frame.tsx:57`), and it shows only to a person who is signed out, never right after Accept. The terms page's own `h1` sits in a Radix portal under `body`, outside `main`. Only the shown workspace tab's box is in the document (`components/workspace.tsx:327`), so a hidden tab's `h1` cannot match. The first `main h1` to appear is therefore the returned page's own heading. WCAG 2.4.3 (focus order) is met: focus goes back to the element the person was on, and if that is gone, to the heading of the page they return to. This now holds while the page's code is still loading.
+3. **Pre-existing (not in this diff; a test race, symptom). Class: flaky test.** `tests/check_pf5t_terms_browser.ts:167` sometimes fails with `locator.click: Timeout 30000ms exceeded … [data-terms-more] … element is not visible`. That is the crash after DW7, with 27 rows passed. It happened 2 of 6 times at 2426eba1 and 2 of 4 times with `terms-gate.tsx` put back to 7067dc67, so this push did not cause it. Likely cause: after `publish()`, the gate's `/platform/me/terms` query (`terms-gate.tsx:22`, default react-query refetch) reads again, shows the terms page, and hides the page underneath before the click. Fix: in that test, open the terms page by clicking "Show more" in a way that cannot race (for example, stop the gate's refetch with a route hold until the click is sent). Or make the row accept the terms page arriving before the click. It is CI's risk to re-run, not a defect in the app.
+
+| Check | Result |
+|---|---|
+| `isolated.sh r8 4482 start --ttl 60 AI_LIVE=off PLATFORM_IDENTITY=local` | started on :4482; stopped and removed afterwards |
+| `check_pf5t_terms_browser.ts 4482 xr_studio_r8` at 2426eba1, 6 runs | 4 × 35/35 PASS; 2 × crash at `:167` (Show more not visible, finding 3); DW7 passed in all 6 |
+| temporary copy, `account-page-*.js` held 1.5 s before the `/account` click (`:149`), at 2426eba1 | 35/35 PASS, twice |
+| mutation: `terms-gate.tsx` back to 7067dc67, copy restarted, delayed copy | **26/35, `FAIL PF-5t DW7 (review m2): after I accept, the focus moves to the returned page's heading`**, twice, as expected |
+| same mutation, plain check, 4 runs | 2 × 35/35, 2 × crash at `:167` (finding 3 is pre-existing) |
+| restore | `git checkout HEAD -- terms-gate.tsx`; temporary test deleted; `git diff HEAD -- prototype` empty |
+| `bash product/tools/flaky-guard.sh origin/main...HEAD` | exit 0, "no wait, retry or skip added to a test" |
+
+Journey score: no screen change in this push; round 3's 9.5/10 stands.
+
+**Verdict: Approve** (no open Important).
+
+Reviewer: Approve 2426eba19600c8f11287d9e42222858e137de76f

@@ -15,3 +15,11 @@ Round 6 approved 019652b8 (the hold-banner check wait). Round 7 approved 7067dc6
 Reviewer: Approve 7067dc670c504bb5a18cc86868dfb4e0f08a7cd5
 
 The Lead-read line needs a re-read: 7067dc67 changes app code (`components/workspace.tsx`, 5 lines in `move()`) since the tech lead's read of 019652b8.
+
+## Staged 14 Dec, round 8 (replaces the round-7 line above)
+
+Round 8 approved 2426eba1: `focusBack()` in `modules/platform/terms/terms-gate.tsx` waits (at most 10 s) for the page's heading when the page underneath is still loading (CI parts (21), check_pf5t DW7). Mutation proven: the old code fails DW7 with the account chunk held. Every later commit is records only: `git diff 2426eba19600c8f11287d9e42222858e137de76f..<PR head> --stat` shows only review.md and this file.
+
+Reviewer: Approve 2426eba19600c8f11287d9e42222858e137de76f
+
+Lead-read: app code changed since the read of 019652b8 in `components/workspace.tsx` (7067dc67) and `modules/platform/terms/terms-gate.tsx` (2426eba1). Reviewer's pre-existing note: check_pf5t can crash at line 167 ("Show more" not visible after publish()) about 2 runs in 6 locally, with or without 2426eba1; a test race, not this change.
