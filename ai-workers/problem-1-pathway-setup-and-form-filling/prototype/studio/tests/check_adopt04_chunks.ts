@@ -76,7 +76,7 @@ export function planeOf(src: string): Plane {
 export function lazyPages(files: string[]): string[] {
   const out = new Set<string>();
   for (const f of files) {
-    for (const [, spec] of readFileSync(f, "utf8").matchAll(/lazyPage\(\s*(?:async\s*)?\(\)\s*=>[\s\S]*?(?=\n(?:const|export|\}\);))/g).flatMap((m) => [...m[0].matchAll(/import\(\s*["'`]([^"'`]+)["'`]\s*\)/g)])) {
+    for (const [, spec] of [...readFileSync(f, "utf8").matchAll(/lazyPage\(\s*(?:async\s*)?\(\)\s*=>[\s\S]*?(?=\n(?:const|export|\}\);))/g)].flatMap((m: RegExpExecArray) => [...m[0].matchAll(/import\(\s*["'`]([^"'`]+)["'`]\s*\)/g)])) {
       const abs = spec.startsWith("@/") ? join(WEB, "src", spec.slice(2)) : resolve(dirname(f), spec);
       out.add(relative(WEB, abs.endsWith(".tsx") ? abs : `${abs}.tsx`));
     }
