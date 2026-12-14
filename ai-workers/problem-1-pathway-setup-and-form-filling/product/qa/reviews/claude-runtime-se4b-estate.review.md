@@ -143,3 +143,39 @@ Reviewer: Block c239dcfac097c579920b740e78557ab8f5a23e3b
 Every round-1 Important finding is now fixed (I-1, I-2, I-4) or resolved with a recorded reason (I-3).
 
 Reviewer: Approve f11b44749d4008e6bb5480c1bfd8b00693171915
+
+---
+
+# Round 4 (diff only: `git diff 456744b398..7aada40067`, the founder's P-1022)
+
+0 Important, 0 Nit, 0 Pre-existing.
+
+- **Head reviewed:** `7aada400677cd051a8df3418e2db83b3435ef4da`. This is a push after Approve. Under `REVIEW.md` §6 it gets a diff-only review and needs the tech lead's round line (see "Round permission" at the end).
+- **The decision, as relayed by the coordinator:** P-1022 (the founder, 14 Dec: yes). Agents generate and keep every Sample staging password in `xr/staging/SMOKE_STAFF_TOTP`. Nobody types one, and none appears in chat, logs, PR text or files. A job reads the secret only inside itself (P-1003, `DECISIONS.md:245`).
+
+## The diff
+- **`deploy/RUNBOOK-deploy.md:60`:** the sentence "To sign in as one of them, read `estate.<actor id>` in the AWS console … add its `totpKey` to an authenticator app" is gone. It now says nobody reads or types these passwords or keys. The job generates each one, keeps it only in the secret and reads it only inside itself. Its rerun check (and SE-4d's proof) is the real sign-in. This matches P-1022 and P-1003.
+  - The rest of the paragraph is unchanged: the terms acceptances note and the open-session note (challenge m2 and m5).
+- **`tools/staging-wall-user.sh:50`:** a header comment only ("the founder's open session" becomes "any open session"). No code changed.
+- **`pr-body.md`:** the summary sentence is updated, and a "P-1022" section is added. Both describe the diff correctly.
+- **Tests:** `tests/check_staging_wall_user_job.ts` is not in this diff. The only script change is inside a `#` comment, so the earlier result (63/63 at `f11b44749d`) carries over. I did not rerun it for a comment-only change.
+
+## The whole branch: does anything have a person read or type an estate password? No.
+I searched the branch's versions of the script, test, runbook and PR body for "console", "authenticator app", "to sign in as", "read `estate`" and "type".
+- **Script:** the only "console" is the ECS console for a long-running task (`:221`), which involves no secret. The only "authenticator app" is the wall/leaver PASS line (`:426`), which says the job itself set it up. The estate path:
+  - generates each password (`openssl rand`);
+  - masks it and the key in GitHub (`mask`);
+  - writes them only to the secret file inputs, which are deleted at once;
+  - prints none: the test's `clean()` checks the mixed run's output against every password, key and token, and so did the breaker.
+- **Test:** no instruction for a person.
+- **Runbook:** the estate paragraph now forbids reading or typing these passwords and keys (above).
+- **PR body:** `:73` mentions the removed sentence only to record that it was removed.
+
+## Questions for the tech lead (left-out work, P-582; outside this diff, so not findings)
+1. **`DECISIONS.md` has no P-1022 row yet.** The PR body and the runbook cite it. The Lead records the row.
+2. **Two older runbook paragraphs predate this PR.** The smoke user (`RUNBOOK-deploy.md:44`) and the wall user (`:50`) still describe a person setting up an authenticator app and keeping the key Cognito shows. If P-1022 ("every Sample staging password") covers those two users, a later row should update these paragraphs or retire them.
+
+## Round permission
+This push after Approve is round 4. Under `REVIEW.md` §6 the verdict below counts only with the tech lead's written round line on the PR, or as a fresh reviewer's `Fresh reviewer:` line. Until then it is recorded, not posted.
+
+Reviewer: Approve 7aada400677cd051a8df3418e2db83b3435ef4da
