@@ -305,7 +305,7 @@ try {
   const may10 = await exportOf(tA, "2025-05-10", "2025-05-10", ["PAYMENTS"]), may9 = await exportOf(tA, "2025-05-09", "2025-05-09", ["PAYMENTS"]);
   ok("FO-7r3 E14 pass: a payment recorded as received on 10 May (stored 00:00 UTC) is in 10 May's file, dated 2025-05-10", pD.status === 201 && may10.out.PAYMENTS!.some((r) => r[1] === "DAY-ONLY" && r[0] === "2025-05-10" && r[11] === "2025-05-10"), { pD: pD.body, rows: may10.out.PAYMENTS });
   ok("FO-7r3 E14 fail: not in 9 May's file", !may9.out.PAYMENTS!.some((r) => r[1] === "DAY-ONLY"), may9.out.PAYMENTS);
-  const stOn = async (who: string, day: string) => (await call(tA, "GET", `/front-office/money/parties/person/${who}/statement?from=${day}&to=${day}&pageSize=200`)).body as { items: { kind: string; reference: string | null }[] };
+  const stOn = async (who: string, day: string) => (await call(tA, "GET", `/front-office/money/parties/person/${who}/statement?from=${day}&to=${day}&pageSize=200`)).body as { items: { kind: string; reference: string | null; day: string }[] };
   const st10 = await stOn(PZ, "2025-05-10"), st9 = await stOn(PZ, "2025-05-09");
   ok("FO-7r3 E15 pass (QA-881): that day-only payment is on 10 May in the statement too (its stored 00:00 UTC is the firm's 9 May evening), not on 9 May",
     st10.items.some((l) => l.kind === "PAYMENT" && l.reference === "DAY-ONLY") && !st9.items.some((l) => l.kind === "PAYMENT" && l.reference === "DAY-ONLY"), { st10: st10.items, st9: st9.items });
@@ -321,7 +321,7 @@ try {
   const pdfOn = async (day: string) => { const r = await fetch(`${base}/api/front-office/money/parties/person/${P6}/statement.pdf?from=${day}&to=${day}`, { headers: { authorization: `Bearer ${tA}` } });
     return [...Buffer.from(await r.arrayBuffer()).toString("latin1").matchAll(/\(((?:\\.|[^\\)])*)\) Tj/g)].map((m) => m[1]!.replace(/\\(.)/g, "$1")).join("\n"); };
   const [l5, l6, x5, x6, s5, s6, d5] = [await listOn("2026-12-05"), await listOn("2026-12-06"), await exportOn("2026-12-05"), await exportOn("2026-12-06"), await stOn(P6, "2026-12-05"), await stOn(P6, "2026-12-06"), await pdfOn("2026-12-05")];
-  const stInv = (st: { items: { kind: string }[] }) => st.items.filter((l) => l.kind === "INVOICE").length;
+  const stInv = (st: { items: { kind: string; day: string }[] }) => st.items.filter((l) => l.kind === "INVOICE" && l.day === "2026-12-05").length;   // each line's day (what screens print) is the firm's
   ok(`FO-7r3 E15 pass (QA-881): on 5 Dec, Invoices lists 3, the export holds 3 dated 2026-12-05 and the statement 3 invoice lines (firm zone: ${zoneSet})`,
     l5.length === 3 && l5.every((x) => x.issuedOn === "2026-12-05") && x5.length === 3 && x5.every((r) => r[0] === "2026-12-05" && r[11] === "2026-12-05") && stInv(s5) === 3,
     { l5, x5, s5: s5.items });

@@ -237,7 +237,7 @@ try {
     notes.length === 7 && notes.every(([, t]) => t === NO_RECORDS) && csvText.trim().split(/\r?\n/).length === 1 && csvText.startsWith("date,") && csv.suggestedFilename() === "payments-2001-01-01-to-2001-01-31.csv", { notes, csvText: csvText.slice(0, 200), name: csv.suggestedFilename() });
   axeAll.push(...(await serious(p)).map((x) => `exports ready: ${x}`)); await shot(p, "exports-empty-1440");
   await p.locator("[data-export-again]").click(); await p.locator("[data-export-start]").waitFor({ timeout: 30_000 });
-  const today = new Date().toISOString().slice(0, 10);
+  const today = await p.locator("[data-export-to]").inputValue();   // QA-881 (P-1026): the form opens on the firm's today (GET exports/period), the day the export cuts
   await p.locator("[data-export-from]").fill(`${today.slice(0, 8)}01`); await p.locator("[data-export-to]").fill(today);
   // break m1: five clicks in one task (faster than any person) still start one export
   // PF-14's jobs live in pg-boss's own schema (platform_jobs), one row per key, never deleted (pgboss-jobs.ts)

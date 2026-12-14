@@ -139,7 +139,7 @@ export class StatementSend {
       const label = caseId ? sum.cases.find((c) => c.caseId === caseId)?.caseLabel ?? null : null;
       const view = { accounts: st.accounts, period: { from: q.from ?? null, to: q.to ?? null }, trustShows: showTrust };
       return { q, client: party, caseId, accounts: st.accounts, lines: st.items.length, issuedOn, head, email: who.email?.trim() || null,
-        data: statementData(view, st.items, sum, head, issuedOn, zone, caseId ? { caseId, label } : null) };
+        data: statementData(view, st.items, sum, head, issuedOn, caseId ? { caseId, label } : null) };
     }, { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead });
   }
 

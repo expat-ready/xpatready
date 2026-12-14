@@ -26,6 +26,7 @@ import { parseInput } from "../../platform/http/input.ts";
 import type { StaffContext } from "../../platform/identity/keys.ts";
 import { UUID } from "../invoices/drafts.ts";
 import { firmZone } from "../invoices/facts.ts";
+import { localDate } from "../../platform/calendar/working-days.ts";
 import { Day, Stamp, bad, cursorOf, cursorText, pageSizeOf, trustShows } from "../reads/common.ts";
 import { failClosed, scopeSql, type MoneyScope, type ScopeOf } from "../reads/visibility.ts";
 import { kindOf, partyCol, partyFor, seenSql, sortMemory, type Party } from "./common.ts";
@@ -33,7 +34,9 @@ import { kindOf, partyCol, partyFor, seenSql, sortMemory, type Party } from "./c
 type Tx = Prisma.TransactionClient;
 export const LINE_KINDS = ["INVOICE", "PAYMENT", "REFUND", "PAID_FROM_TRUST", "PAID_FROM_TRUST_CORRECTED", "RETURNED_FROM_TRUST", "CREDIT_APPLIED", "CREDIT_APPLIED_REVERSED", "CREDIT_NOTE", "WRITE_OFF", "KEPT_AS_CREDIT", "KEPT_AS_CREDIT_REVERSED"] as const;
 export type Account = "INVOICES" | "TRUST";
-export type StatementLine = { account: Account; currency: "CAD" | "USD"; at: string; kind: string; reference: string | null; invoiceId: string | null; caseId: string | null; amountMinor: number; balanceAfterMinor: number };
+/** `day` is the line's day on the firm's calendar (platform.time_zone, P-1026), the day its period cuts it by: screens
+ *  and the PDF print it, never `at`'s UTC date. */
+export type StatementLine = { account: Account; currency: "CAD" | "USD"; at: string; day: string; kind: string; reference: string | null; invoiceId: string | null; caseId: string | null; amountMinor: number; balanceAfterMinor: number };
 export type AccountTotals = { account: Account; currency: "CAD" | "USD"; openingMinor: number; closingMinor: number; lines: number };
 export type Statement = { party: Party; period: { from: string | null; to: string | null }; trustShows: boolean; accounts: AccountTotals[]; items: StatementLine[]; pageSize: number; next: string | null };
 
@@ -219,7 +222,7 @@ async function read(tx: Tx, base: Prisma.Sql, zone: string, from: string | undef
   const page = rows.slice(0, pageSize), last = page.at(-1), acct = (a: number): Account => a === 0 ? "INVOICES" : "TRUST";
   return {
     accounts: totals.map((t) => ({ account: acct(t.acct), currency: t.currency, openingMinor: Number(t.opening), closingMinor: Number(t.closing), lines: t.lines })),
-    items: page.map((r) => ({ account: acct(r.acct), currency: r.currency, at: `${r.at}Z`, kind: r.kind, reference: r.reference, invoiceId: r.invoiceId, caseId: r.caseId, amountMinor: Number(r.amount), balanceAfterMinor: Number(r.balance) })),
+    items: page.map((r) => ({ account: acct(r.acct), currency: r.currency, at: `${r.at}Z`, day: localDate(zone, new Date(`${r.at}Z`)), kind: r.kind, reference: r.reference, invoiceId: r.invoiceId, caseId: r.caseId, amountMinor: Number(r.amount), balanceAfterMinor: Number(r.balance) })),
     pageSize, next: rows.length > pageSize && last ? cursorText({ a: last.acct, c: last.currency, t: last.k, o: last.o, r: last.r, id: last.id, v: last.inv }) : null,
   };
 }

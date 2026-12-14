@@ -125,6 +125,7 @@ try {
     accts === "INVOICES CAD, INVOICES USD, TRUST CAD" && cad?.closingMinor === 120000
       && st.accounts.find((a) => a.account === "INVOICES" && a.currency === "USD")?.closingMinor === 40000
       && st.accounts.find((a) => a.account === "TRUST")?.closingMinor === 20000, { accts, accounts: st?.accounts });
+  const shownDays = await p.locator('[data-statement-line="INVOICE"] [data-statement-day]').evaluateAll((els) => els.map((e) => e.getAttribute("data-statement-day")));   // QA-881: read against the list's day in W3
   ok("J-111 W1: the statement panel has 0 serious axe findings", (await serious("[data-statement-panel]")).length === 0, await serious("[data-statement-panel]"));
 
   // ----------------------------------------------------------------------------------------------------------- W2
@@ -141,6 +142,7 @@ try {
   const listedDays = ((await api(TBILL, "GET", `${M}/invoices?partyKind=PERSON&partyId=${PB}&pageSize=50`)).body?.items as { issuedOn: string | null }[] | undefined ?? []).map((x) => x.issuedOn);
   const today = listedDays.length === 3 && listedDays.every((d) => d === listedDays[0]) && listedDays[0] ? listedDays[0] : "not known";
   ok("J-111 W3: the client's three invoices share one firm's day (issuedOn), the day this walk types", today !== "not known", listedDays);
+  ok("J-111 W1 (QA-881): the statement on screen dates the three invoices on that same firm's day, never the UTC day", shownDays.length === 3 && shownDays.every((d) => d === today), { shownDays, today, utcDay: new Date().toISOString().slice(0, 10) });
   await p.goto(`${BASE}/money/invoices`);   // the Money area's home (MONEY_AREA.home); its menu shows Exports only with agent/billing:export
   const exportsLink = p.locator('[data-money-menu="Exports"]:visible').first();
   await exportsLink.waitFor({ timeout: 60_000 }); await exportsLink.click();

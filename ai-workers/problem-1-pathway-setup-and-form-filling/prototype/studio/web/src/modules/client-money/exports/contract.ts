@@ -48,11 +48,12 @@ export function periodProblem(from: string, to: string): { field: "from" | "to";
  *  the firm's days, as the server gives them: never the browser's clock nor the UTC day (QA-881). */
 export const DefaultPeriod = z.object({ zone: z.string(), from: z.string(), to: z.string() });
 export type DefaultPeriod = z.infer<typeof DefaultPeriod>;
-/** The copy under a ready export: the days are the firm's, named by the zone the request was cut in. */
-export const cutWords = (zone: string) => `days are your firm's, in ${zone}`;
-/** "17 Nov 2026, 23:10 UTC" (review N2, N4: the invoices' day() passed in, so this file keeps no app import): the link's end, in the same zone as the period. */
+/** The copy under an export: the zone its request was cut in (the firm's since P-1026; UTC for one requested before). */
+export const cutWords = (zone: string) => `days are cut in ${zone}`;
+/** "17 Nov 2026, 23:10 UTC" (review N2, N4: the invoices' day() passed in, so this file keeps no app import): the link's end,
+ *  a moment, not a day of the period, labelled UTC (the period's days are the firm's since P-1026). */
 export function whenWords(iso: string, day: (d: string) => string): string {
-  const t = new Date(iso).toISOString();   // utc-day: the link's end is shown in UTC, the zone the export's period is cut in
+  const t = new Date(iso).toISOString();   // utc-day: the link's end is a moment shown in UTC and labelled so
   return `${day(t.slice(0, 10))}, ${t.slice(11, 16)} UTC`;
 }
 /** The export id in the page's address (?export=<id>), so a reload or a later visit finds it; anything else is no id. */

@@ -196,7 +196,8 @@ function pageSql(f: string, kind: ExportKind, from: string, to: string, zone: st
   // invoices page on (firm_id, issued_at, id); every other kind by its text key k: its counted day and its time to the
   // microsecond (the trust ledger: holder, currency and seq, so each running balance reads in order: review M1), then id
   const keyed = (k: string, id: string) => Prisma.sql`${after ? Prisma.sql`and (${sql(k)}, ${Prisma.raw(id)}) > (${after.k}::text, ${after.id}::uuid)` : Prisma.empty} order by ${sql(k)}, ${Prisma.raw(id)} limit ${PAGE}`;
-  const T = (c: string, at: string) => `(to_char(${c}, 'YYYY-MM-DD') || to_char(${at} at time zone 'UTC', '"T"HH24:MI:SS.US'))`;
+  // the counted day and the time of day, both in the period's zone, so rows within one day keep their time order (breaker m1)
+  const T = (c: string, at: string) => `(to_char(${c}, 'YYYY-MM-DD') || to_char(${at} at time zone $Z, '"T"HH24:MI:SS.US'))`;
   const on = (own: string, t: string) => ({ own, c: `greatest(${own}, ${day("i.issued_at")})`, t: `greatest(${t}, i.issued_at)` });
   const D = { p: on(paid("p.received_at"), "p.received_at"), x: on(day("x.created_at"), "x.created_at"), c: on(day("c.created_at"), "c.created_at"), w: on(day("w.created_at"), "w.created_at"), n: on(day("n.created_at"), "n.created_at") };
   const pick = (d: { own: string; c: string; t: string }) => sql(`${T(d.c, d.t)} as k, ${d.own} as oday, ${d.c} as cday`);

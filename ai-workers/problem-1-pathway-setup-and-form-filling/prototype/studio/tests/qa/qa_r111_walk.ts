@@ -118,9 +118,10 @@ try {
   ok("W2: Send statement says it was sent and to whom", /sent/i.test(sentText) && sentText.includes(NAME), sentText.slice(0, 300));
 
   // ---------------------------------------------------------------- W4: wrong input on Exports
-  const today = new Date().toISOString().slice(0, 10), yday = new Date(Date.now() - 86_400_000).toISOString().slice(0, 10);
   const px = await tab(TBILL);
   await exportsPage(px);
+  // QA-881 (P-1026): Exports and the statement cut the firm's days; the form opens on the firm's today (GET exports/period)
+  const today = await px.locator("[data-export-to]").inputValue(), yday = new Date(Date.parse(`${today}T00:00:00Z`) - 86_400_000).toISOString().slice(0, 10);   // utc-day: calendar arithmetic on the firm's day
   await shot(px, "exports-start");
   const jobs0 = sql(`select count(*) from audit_event where action = 'money_export.created'`);
   await px.locator("[data-export-from]").fill(today); await px.locator("[data-export-to]").fill(yday);

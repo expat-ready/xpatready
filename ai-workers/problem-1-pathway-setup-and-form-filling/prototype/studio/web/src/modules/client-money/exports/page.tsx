@@ -114,7 +114,7 @@ function StartForm({ trustShows, trustUnknown, period, onStarted }: { trustShows
         <Field label="From" error={err("from")}><Input type="date" value={from} onChange={(ev) => { setFrom(ev.target.value); id.current = null; }} data-export-from /></Field>
         <Field label="To" error={err("to")}><Input type="date" value={to} onChange={(ev) => { setTo(ev.target.value); id.current = null; }} data-export-to /></Field>
       </div>
-      <p className="-mt-3 text-xs text-text-muted" data-export-zone>The {cutWords(period.zone)}, the same days as Money › Invoices and the client statement.</p>
+      <p className="-mt-3 text-xs text-text-muted" data-export-zone>Days are your firm's, in {period.zone}: the same days as Money › Invoices and the client statement.</p>
       <fieldset className="flex flex-col gap-2">
         <legend className="mb-1 text-xs font-medium text-text">Files (one CSV each)</legend>
         <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
