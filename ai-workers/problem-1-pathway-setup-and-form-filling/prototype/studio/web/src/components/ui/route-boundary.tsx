@@ -30,20 +30,23 @@ function TestThrow() {
 type Props = { at: string; nav: string; home: { to: string; label: string } | null; probe: boolean; children: React.ReactNode };
 
 /** ROUTE-ERROR-RESIDUALS (ADOPT-03 break m1): after Try again draws the page afresh, keyboard focus goes to the page's main
- *  heading (as the portal's PageHeading does), else its main region, never left on <body>. `col` is the element the error
- *  state sat in (the page's column; the page is drawn there again), so the search stays inside this boundary; a page still
- *  loading its heading is waited for (up to 3 s), and a person who has moved focus meanwhile keeps it. */
+ *  heading (as the portal's PageHeading does), never left on <body>. `col` is the element the error state sat in (the
+ *  page's column; the page is drawn there again), so the search stays inside this boundary. Until the heading is drawn
+ *  (a page still loading, or one with none) focus waits on the main region (tabindex -1), then moves to the heading if it
+ *  comes within 3 s (breaker r1 m1: never 3 s on <body>); a person who has moved focus meanwhile keeps it. */
 function focusPage(col: HTMLElement | null) {
   if (!col) return;
   const until = Date.now() + 3000;
+  let placed: HTMLElement | null = null;
+  const put = (el: HTMLElement) => { if (!el.hasAttribute("tabindex")) el.setAttribute("tabindex", "-1"); el.focus({ preventScroll: true }); placed = el; };
   const step = () => {
     if (!col.isConnected) return;
-    if (document.activeElement && document.activeElement !== document.body) return;
+    const a = document.activeElement;
+    if (a && a !== document.body && a !== placed) return;   // the person moved it
     const h = col.querySelector<HTMLElement>("h1");
-    const to = h ?? (Date.now() > until ? col.closest<HTMLElement>("main") ?? col.querySelector<HTMLElement>("main") : null);
-    if (!to) { if (Date.now() <= until) requestAnimationFrame(step); return; }   // review r1 Nit 1: never an endless loop
-    if (!to.hasAttribute("tabindex")) to.setAttribute("tabindex", "-1");
-    to.focus({ preventScroll: true });
+    if (h) { put(h); return; }
+    if (!placed) { const m = col.closest<HTMLElement>("main") ?? col.querySelector<HTMLElement>("main"); if (m) put(m); }
+    if (Date.now() <= until) requestAnimationFrame(step);   // review r1 Nit 1: never an endless loop
   };
   requestAnimationFrame(step);
 }

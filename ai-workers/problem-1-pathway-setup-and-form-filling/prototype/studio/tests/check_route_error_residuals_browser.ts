@@ -8,7 +8,9 @@
 //         at 1024 and 375 px; with the switch off, the keyboard reaches Try again and Enter draws the page afresh, and
 //         document.activeElement is then the page's h1 or its main region inside the frame, never BODY; axe-core WCAG 2.2 A/AA
 //         on the page after Try again, 0 violations;
-//   m1 fail side: a retry that fails again leaves the error state (its own Try again), never a focused page;
+//   m1 fail side: a retry that fails again leaves the error state (focus is then on BODY, as on main: a later row), never a
+//         focused page heading;
+//   m1, a page with no h1 (/c/nothing-here, breaker r1 m1): within 1 s of Try again focus is on its main region, never BODY;
 //   m2: a link to the address already shown (the staff menu's Tasks on a failed /tasks) clears the failure once the switch is off.
 // Mutations (the PR body): guess()'s try removed → every M3 line FAILs (URIError, empty #root); focusPage's call removed → the
 // m1 focus lines FAIL (BODY).
@@ -94,11 +96,12 @@ for (const c of RETRY) for (const width of [1024, 375]) {
   await go(p, c.url);
   const failed = await shown(p, "[data-route-error]");
   ok(`ROUTE-ERROR-RESIDUALS m1 setup (${width} px): ${c.name} fails inside its frame on the switch`, failed);
+  if (!failed) { await ctx.close(); continue; }   // breaker r1 m2: a setup that did not fail is reported, never a crash
   await off(p);
   let reached = false;
   for (let i = 0; i < 80 && !reached; i++) { await p.keyboard.press("Tab"); reached = await p.evaluate(() => document.activeElement?.hasAttribute("data-route-error-retry") ?? false); }
   ok(`ROUTE-ERROR-RESIDUALS m1 (${width} px): ${c.name}: the keyboard reaches Try again`, reached);
-  if (reached) await p.keyboard.press("Enter"); else await p.locator("[data-route-error-retry]").click();
+  if (reached) await p.keyboard.press("Enter"); else await p.locator("[data-route-error-retry]").click({ timeout: 5_000 }).catch((e) => ok(`ROUTE-ERROR-RESIDUALS m1 (${width} px): ${c.name}: Try again clicked`, false, String(e).slice(0, 120)));
   const back = await p.getByRole("heading", { level: 1, name: c.h1 }).waitFor({ timeout: 15_000 }).then(() => true, () => false);
   await p.waitForFunction(() => document.activeElement && document.activeElement !== document.body, null, { timeout: 5_000 }).catch(() => undefined);
   const at = await focused(p);
@@ -120,6 +123,21 @@ for (const c of RETRY) for (const width of [1024, 375]) {
   const at = await focused(p);
   ok("ROUTE-ERROR-RESIDUALS m1 fail side: a retry that fails again keeps the error state, focus never on a page heading",
     await p.locator("[data-route-error]").count() === 1 && !at.startsWith("H1:Plans"), at);
+  await ctx.close();
+}
+
+{ // a page with no h1 (breaker r1 m1): focus waits on the main region, never 3 s on BODY.
+  const { ctx, p } = await open({ staff: true, width: 1440, fail: "/c/nothing-here" });
+  await go(p, "/c/nothing-here");
+  if (await shown(p, "[data-route-error]")) {
+    await off(p);
+    await p.locator("[data-route-error-retry]").focus();
+    await p.keyboard.press("Enter");
+    await p.waitForTimeout(1000);
+    const at = await focused(p), h1 = await p.locator("#root main h1").count();
+    ok("ROUTE-ERROR-RESIDUALS m1: /c/nothing-here (no h1) 1 s after Try again: focus on its main region (or a heading), not BODY",
+      at !== "BODY" && (at.startsWith("MAIN") || at.startsWith("H1:")), { at, h1 });
+  } else ok("ROUTE-ERROR-RESIDUALS m1 setup: /c/nothing-here fails on the switch", false);
   await ctx.close();
 }
 
