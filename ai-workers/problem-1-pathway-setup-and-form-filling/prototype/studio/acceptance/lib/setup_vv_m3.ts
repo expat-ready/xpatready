@@ -88,7 +88,10 @@ await main("Setup", "Visitor visa release 2 for the M3 path (Super Admin, M2)", 
       plain: "a child under 18 travelling alone, with another adult (signed by both parents, naming the adult responsible in Canada) or with one parent (from the other parent; with sole custody, from the parent who has it)", cite: CITE.letter },
     { name: "Copy of the minor's birth certificate", who: "each_applicant", mode: "ANSWER_CONDITIONAL", condition: travels(["alone", "one_parent"]), plain: "a child under 18 travelling alone or with one parent", cite: CITE.birth },
     { name: "Copy of the absent parent's signed passport or national ID", who: "each_applicant", mode: "ANSWER_CONDITIONAL", condition: travels(["one_parent", "another_adult"]), plain: "a child under 18 travelling with one parent or with another adult: a copy for each parent not travelling (both parents when with another adult), in one file", cite: CITE.absentId },
-    { name: "Custody documents", who: "each_applicant", mode: "ANSWER_CONDITIONAL", condition: custody(["sole", "shared"]), plain: "a child under 18 in sole custody (the custody decree) or shared custody", cite: CITE.custody },
+    // IRCC-FACTS-168-324 (QA-168, P-1028): IMM 5484 (05-2026) p. 1 asks custody documents only of "Minors travelling alone
+    // or with one parent", so a child with both parents (or with another adult, covered by the letter) gets no custody line.
+    { name: "Custody documents", who: "each_applicant", mode: "ANSWER_CONDITIONAL", condition: { op: "and", subjectKind: "PERSON", args: [{ op: "lt", field: "person.age_years", value: 18 }, { op: "in", field: "person.custody", value: ["sole", "shared"] }, { op: "in", field: "person.travels_with", value: ["alone", "one_parent"] }] },
+      plain: "a child under 18 in sole custody (the custody decree) or shared custody, travelling alone or with one parent", cite: CITE.custody },
     { name: "Adoption or guardianship papers", who: "each_applicant", mode: "ANSWER_CONDITIONAL", condition: custody(["adopted", "guardian"]), plain: "a child under 18 who is adopted or under guardianship", cite: CITE.adopt },
     // VV-R16 (medical exam: a stay over 6 months AND a listed country, a public-health job or a super visa) needs a
     // country-history question the library does not have: FQ-11, not set up here.

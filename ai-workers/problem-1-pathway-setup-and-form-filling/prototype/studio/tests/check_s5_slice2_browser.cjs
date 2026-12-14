@@ -201,7 +201,7 @@ const step = (name, ok, detail) => { ok ? pass++ : fail++; console.log(`${ok ? "
   await o.locator('[data-online-form="IMM 1295"]').waitFor({ timeout: 15000 }).catch(loud("the case lists IMM 1295 as filed Online"));
   const onl = await o.locator('[data-online-form="IMM 1295"]').innerText().catch(() => "");
   // P-145 (forms slice 1): the Online row says how it is filed and that its PDF is only a copy, not for filing.
-  step("C7.6 QA-40 pass: the case still names IMM 1295 and says in words it is filed Online in a later wave, its PDF a copy not for filing (P-145)", /IMM 1295 · filed Online \(later wave\)/.test(onl.replace(/\s+/g, " ")) && /It is filed online: the case officer types it into the IRCC account/.test(onl.replace(/\s+/g, " ")) && /PDF copy, not for filing/.test(onl), onl.replace(/\s+/g, " ").slice(0, 200));
+  step("C7.6 QA-40 pass: the case still names IMM 1295 and says in words it is filed Online in a later wave, its PDF a copy not for filing (P-145)", /IMM 1295 · filed Online \(later wave\)/.test(onl.replace(/\s+/g, " ")) && /It is filed online: the case officer types it into the (IRCC account|IRCC secure account|IRCC Portal|APR Portal|PR Portal)\b/ /* IRCC-FACTS-168-324: the case's own account */.test(onl.replace(/\s+/g, " ")) && /PDF copy, not for filing/.test(onl), onl.replace(/\s+/g, " ").slice(0, 200));
   step("C7.6 QA-40 fail-guard: a form filed as a PDF (IMM 5257 SCH1) is not in the Online rows", await o.locator('[data-online-form="IMM 5257 SCH1"]').count() === 0);
   await o.locator('[data-online-form="IMM 1295"]').scrollIntoViewIfNeeded();
   n++; await o.screenshot({ path: path.join(SHOTS, `${String(n).padStart(2, "0")}-case-online-form-1440.png`) });

@@ -101,10 +101,18 @@
                 "sole",
                 "shared"
               ]
+            },
+            {
+              "op": "in",
+              "field": "person.travels_with",
+              "value": [
+                "alone",
+                "one_parent"
+              ]
             }
           ]
         },
-        "conditionPlain": "a child under 18 in sole custody (the custody decree) or shared custody",
+        "conditionPlain": "a child under 18 in sole custody (the custody decree) or shared custody, travelling alone or with one parent",
         "sourceQuote": "IMM 5484 (05-2026), Document checklist for a temporary resident visa, page 1: \"Minors travelling alone or with one parent must provide custody documents or a letter of authorization from the other non accompanying parent or a letter of authorization signed by both parents or legal guardians.\" (downloaded 2026-10-19). canada.ca, Minor children travelling to Canada (page dated 2025-01-23, read 2026-11-02); official page, may change: \"The parent travelling with the child should carry copies of the legal custody documents.\"; \"they should bring a copy of the custody decree.\"",
         "sourceFile": "https://www.canada.ca/content/dam/ircc/documents/pdf/english/kits/forms/imm5484/01-05-2026/imm5484e.pdf"
       },

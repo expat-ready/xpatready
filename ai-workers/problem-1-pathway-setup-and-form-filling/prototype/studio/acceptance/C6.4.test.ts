@@ -68,7 +68,13 @@ await main("C6.4", "Document checklist per person (Visitor visa)", async () => {
   ok("C6.4-8c fail (R3): with both parents, none of the three travel lines", !has(l, K1, LETTER) && !has(l, K1, BIRTH) && !has(l, K1, ABSENT), of(l, K1).map((x) => x.label));
   const custody = async (v: string) => { await answer(c.id, K1, "person.custody", v, CLIENT); return (await get()).l; };
   l = await custody("sole");
-  ok("C6.4-8d pass (R3): sole custody adds the custody documents; shared custody too", has(l, K1, CUSTODY) && !has(l, K1, ADOPT) && has(await custody("shared"), K1, CUSTODY), of(l, K1).map((x) => x.label));
+  // IRCC-FACTS-168-324 (QA-168, P-1028, P-170): IMM 5484 (05-2026) p. 1, "Minors travelling alone or with one parent must
+  // provide custody documents ...": with both parents, sole or shared custody asks no custody documents.
+  ok("C6.4-8d fail (R3, QA-168): with both parents, sole or shared custody adds no custody documents (IMM 5484 p. 1: \"Minors travelling alone or with one parent\")", !has(l, K1, CUSTODY) && !has(l, K1, ADOPT) && !has(await custody("shared"), K1, CUSTODY), of(l, K1).map((x) => x.label));
+  await travels("alone");
+  l = await custody("sole");
+  ok("C6.4-8d2 pass (R3, QA-168): travelling alone, sole custody adds the custody documents; shared custody too", has(l, K1, CUSTODY) && !has(l, K1, ADOPT) && has(await custody("shared"), K1, CUSTODY), of(l, K1).map((x) => x.label));
+  await travels("both_parents");
   l = await custody("adopted");
   ok("C6.4-8e pass (R3): adopted, the adoption or guardianship papers, not the custody documents", has(l, K1, ADOPT) && !has(l, K1, CUSTODY), of(l, K1).map((x) => x.label));
   l = await custody("guardian");

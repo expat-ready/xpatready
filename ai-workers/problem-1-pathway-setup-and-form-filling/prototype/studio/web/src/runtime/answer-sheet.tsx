@@ -26,7 +26,7 @@ type SheetSection = { key: string; title: string; named?: false; version: string
   changes?: { label: string; person: string; was: string | null; now: string | null }[]; unticked?: { at: string; by: string; reason: string } | null };
 export type Sheet = { item: string; form: string; subject: string; order_basis: string; order_note: string; sections: SheetSection[] };
 type PrepItem = { id: string; kind: string; form?: string; channel?: string; subject: string; person: string; filing: string; state: string; reason?: string };
-type Prep = { reference?: string; portal_words?: string | null; derived: boolean; items: PrepItem[]; filings: { id: string; read_only?: boolean }[] };
+type Prep = { reference?: string; portal_name?: string | null; portal_words?: string | null; derived: boolean; items: PrepItem[]; filings: { id: string; read_only?: boolean }[] };
 
 const STAFF = new Set(["user-O", "user-R", "user-T", "user-S"]);
 /** An item's state in words and its pill's tone (the case page's Online line uses the words too). */
@@ -60,6 +60,8 @@ export function AnswerSheetPage() {
   const nameOf = (u: string) => firm.data?.users.find((x) => x.id === u)?.name ?? "the case team";
   useWhere(!sheet.isLoading && !prep.isLoading ? [{ label: "Cases", to: "/cases" }, { label: prep.data?.reference ?? "Case", to: `/cases/${id}` }, { label: sheet.data ? `${sheet.data.form} answer sheet` : "Answer sheet" }] : null); // BK-3
   const back = <Link to={`/cases/${id}`} className="text-text-link underline">Back to the case</Link>;
+  // IRCC-FACTS-168-324 (QA-324): the place is named as the filing's own line names it ("the APR Portal"), never two ways.
+  const place = prep.data?.portal_name ?? "the IRCC account";
   if (!officer) return <Notice title="This page is for the case officer">The answer sheet is what the firm types into the IRCC account; a client never sees it. {back}</Notice>;
   if (sheet.isLoading) return <div className="mx-auto max-w-6xl space-y-3" aria-busy="true"><Skeleton className="h-8 w-1/3" /><Skeleton className="h-40 w-full" /></div>;
   if (sheet.isError) {
@@ -67,7 +69,7 @@ export function AnswerSheetPage() {
     return (
       <div className="mx-auto max-w-6xl" data-sheet-error={status}>
         <Notice tone={status === 409 || status === 422 ? "warn" : "danger"} title={status === 404 ? "No such answer sheet" : status === 409 ? "This form has no answer sheet" : "The answer sheet could not be opened"}>
-          {e.message} {status === 409 && / is filed as /.test(e.message) ? <>To type it into the IRCC account, change how it is filed under “How each form is filed” on the case. </> : null}{back}
+          {e.message} {status === 409 && / is filed as /.test(e.message) ? <>To type it into {place}, change how it is filed under “How each form is filed” on the case. </> : null}{back}
         </Notice>
       </div>
     );
@@ -89,7 +91,7 @@ export function AnswerSheetPage() {
     <div className="mx-auto max-w-6xl space-y-4" data-answer-sheet={s.item}>
       <header className="space-y-1">
         <h1 className="text-2xl font-semibold [overflow-wrap:anywhere]">{s.form} answer sheet · {item?.person ?? ""}</h1>
-        <p className="text-sm text-text-muted">Type these answers into the IRCC account, section by section. Copy gives each answer as the IRCC account takes it.</p>
+        <p className="text-sm text-text-muted">Type these answers into {place}, section by section. Copy gives each answer as {place} takes it.</p>
         {prep.data?.portal_words ? <p className="flex items-center gap-1.5 text-[13px]" data-portal><Lock className="size-3.5 text-text-muted" aria-hidden />{prep.data.portal_words}</p> : null}
         {item ? <p className="flex flex-wrap items-center gap-2 text-[13px]" data-item-state={item.state}><Pill tone={tone}>{stateWord}</Pill><span className="text-text-muted [overflow-wrap:anywhere]">{item.reason}</span></p>
           : prep.isError ? <Notice tone="warn" title="The form’s state could not be read">{(prep.error as Error).message} The answers below are current; reload to see whether the filing is submitted.</Notice> : null}

@@ -23,7 +23,7 @@ import { newestEdition } from "../../engine/editions.ts";
 import { personName } from "./form-additions.ts";
 import { caseView } from "../../engine/runtime/case.ts";
 import { changedFacts, changedGroups, copyOnlyForms, formCoverage, groupFacts, gateOf, inputHash, isGateFact, markNothingRecorded, notApplyingWhy, notApplyingWords, pdfForms, readiness, releaseForms, blocksLock, type FormFact, type GatePlacement, type GroupFact, type OnForm } from "../../engine/runtime/forms.ts";
-import { CHANNEL_WORDS, isBarcodeForm, NOT_FOR_FILING, type Channel } from "../../contracts/forms.ts";
+import { ACCOUNT_WORDS, CHANNEL_WORDS, isBarcodeForm, NOT_FOR_FILING, type Channel } from "../../contracts/forms.ts";
 import { acceptsOf, answerSheetOnly, answerSheetOnlyWords, lineOf, notAcceptedWords } from "../../engine/channels.ts";
 import type { BoxRow } from "../../engine/render.ts";
 import { actorOf, Audit, CaseRead, Db, fail, PROTOTYPE, PY, ROOT, VAR, VAR_ROOT, type Actor } from "./core.ts";
@@ -461,7 +461,10 @@ export class CaseForms implements OnModuleInit {
     if (x.lockedAt) conflict(`This copy is already locked (${LOCK_KINDS[x.lockedKind as keyof typeof LOCK_KINDS]}); a locked copy never changes.`);
     // P-145: a copy of a form filed Online is never filed or uploaded.
     const channel = chosen(this.runtime.snapshotOf(c), await this.itemChannels(c.id), x.formNumber, x.subjectId);
-    if (channel === "ONLINE") conflict(`${x.formNumber} is filed Online: this PDF is a ${NOT_FOR_FILING.toLowerCase()}. Type the answers into the IRCC account from the answer sheet.`);
+    // IRCC-FACTS-168-324 (QA-324): the place named as the filing's own line names it (its pinned release's account).
+    const portal = (this.runtime.releaseSnapshotOf(c) as { combination?: { portal?: string | null } }).combination?.portal;
+    const place = portal && portal !== "PAPER" ? `the ${ACCOUNT_WORDS[portal as "ANY"] ?? portal}` : "the IRCC account";
+    if (channel === "ONLINE") conflict(`${x.formNumber} is filed Online: this PDF is a ${NOT_FOR_FILING.toLowerCase()}. Type the answers into ${place} from the answer sheet.`);
     // C11.6, row C3: a copy made while the form was filed Online for this person carries "Copy, not for filing" on its pages.
     if (copyNotForFiling(this.runtime.snapshotOf(c), x))
       conflict(`This copy of ${x.formNumber} was made while it was filed Online, so it is stamped "${NOT_FOR_FILING}". Generate a new copy and lock that one.`);
