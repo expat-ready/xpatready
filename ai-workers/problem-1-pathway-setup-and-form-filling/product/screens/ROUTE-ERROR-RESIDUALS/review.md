@@ -51,3 +51,48 @@ BIC-20 (accessible and keyboard-complete): **Met** for the retry path; the keybo
 - Findings 3 and 4 need a row each (or one shared row): focus after a failed retry, and plain words plus an h1 on the combination page's error card for an undecodable id.
 
 Reviewer: Approve 68a6bc696c6250cda78ff3f170af37929542b796
+
+---
+
+# Round 2 (PR 7031): diff only
+
+Commit 0cc8072be3fa60d23c3c2e6de7670c9be29ff94d. I read only `git diff 68a6bc696c..0cc8072be3` (REVIEW.md §6, P-277). The code changes are in
+`web/src/components/ui/route-boundary.tsx` (focusPage) and `tests/check_route_error_residuals_browser.ts`; the rest is the review and break files.
+Copy used: :4471 (db xr_studio_screens_rer), serving bundle index-BOjwlMOb.js, which holds the new focusPage. Never :4400.
+
+**0 Important, 1 Nit, 0 Pre-existing**
+
+There were no Important findings in round 1, so nothing was open going in. It is a fix PR, and each change fixes the root cause.
+
+## Earlier findings: what the diff did with them
+| Round-1 item | Diff | Checked |
+|---|---|---|
+| Review Nit 1 (unbounded retry loop) | route-boundary.tsx:49: rAF is scheduled again only while `Date.now() <= until` | Fixed. The loop now ends after 3 s on every path. |
+| Review Nit 2 (the /tasks focus proof is timing-dependent) | No code change, as asked | Nothing further to check. |
+| Review Pre-existing 3 (focus on BODY after a failed retry) | Only comments: the test header lines 11-12 and route-boundary.tsx:62 now say BODY, a later row | The words now match what happens. The row is still owed (round-1 Questions). |
+| Breaker m1 (a page with no h1 left focus on BODY for 3 s) | route-boundary.tsx:44-48: focus goes to `main` at once and moves to the h1 if one appears within 3 s; a person's own move is kept (`a !== placed`) | Fixed at the root. See the evidence below. |
+| Breaker m2 (the test crashed when the /tasks setup did not fail) | test:99 `continue` after the setup line records FAIL; the fallback click has a 5 s timeout and a `.catch` that records FAIL | Fixed. A failed setup is now a FAIL line, not a crash. |
+
+## Evidence (my own runs on :4471)
+- `tests/check_route_error_residuals_browser.ts 4471 xr_studio_screens_rer`: **42/42**. The new line is PASS with `{"at":"MAIN in main","h1":0}`.
+- `tests/check_adopt03_error_boundary_browser.ts 4471 xr_studio_screens_rer`: **88/88**.
+- **Mutation:** I swapped round 1's focusPage into the served bundle by Playwright route interception, leaving the build untouched. On /c/nothing-here, focus 1 s after Try again is **BODY** with the old code and **MAIN** with the head code; at 4 s both are MAIN. So the new test line (test:138) fails without the change.
+- **A person's move is kept:** on /c/nothing-here I pressed Tab 300 ms after Try again. Focus went to a link (A) and was still there at 4 s, so the loop did not take it back.
+- **No side effect when the h1 is there at once:** on /pricing, focus is on the H1 and `main` gets no tabindex. Only pages without a ready h1 get `tabindex="-1"` on main, as round 1's 3 s fallback already did.
+- A focus ring on `main` (index.css:26 `:focus-visible`) shows only on pages that have no h1. That is a visible focus indicator, as WCAG 2.4.7 asks, so it is not a finding.
+
+## Findings
+1. **Nit** (focus taken back after a click, edge race): route-boundary.tsx:45 and 48.
+   - What happens: once `main` holds focus and has `tabindex="-1"`, a click on plain text inside main also focuses `main`. That element is `placed`, so the loop takes it for "not moved" and moves focus to a late h1 within the 3 s window.
+   - Why it is only a Nit: the move uses preventScroll, it can happen only in the first 3 s, and it only matters on a page whose h1 comes late.
+   - Fix if wanted: also stop on a `pointerdown` or `keydown` seen after `put()`, for example a one-time `document` listener that sets `placed = null` and lets the loop return.
+
+## Journey (reviewer role)
+I did not walk a new journey in round 2: the diff changes only focus timing on the retry path, and I walked that path myself above (keyboard Enter on Try again, Tab during the wait, at 1440 px). Round 1's score stands at **8/10, pass** (`journey-test-reviewer-2026-12-14.md`), not re-scored; this round adds no journey report.
+
+## Questions (left-out work, P-582)
+- These are unchanged from round 1. Findings 3 and 4 there (focus after a failed retry, and the raw server message with no h1 on /c/%E0%A4%A) still need their rows.
+
+Verdict: **Approve**. No Important is open.
+
+Reviewer: Approve 0cc8072be3fa60d23c3c2e6de7670c9be29ff94d
