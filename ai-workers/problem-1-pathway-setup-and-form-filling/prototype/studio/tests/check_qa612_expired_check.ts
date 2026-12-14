@@ -2,7 +2,8 @@
 // once its document expires. A check recorded through FO-13i's API with an expiry of the firm's today, then the test
 // clock moved one day on, is a passport that expired yesterday: the retainer Send for that signer still warns ("No
 // in-date identity check is recorded for …", on the answer and the audit line) and the person's check list marks it
-// `expired: true`; a check of an in-date passport clears the warning and reads `expired: false`. Legal point:
+// `expired: true`; a check of an in-date passport clears the warning and reads `expired: false`, as does, on its expiry
+// day, a check expiring on the firm's today and a check with no expiry (review r1 I-1). Legal point:
 // Unconfirmed: no counsel. The panel's "Expired" is tests/check_fo13s_identity_browser.ts's QA-612 case.
 // One scratch database (every migration, the Sample firms, FO-1a's front-office seed), a Nest app of the two features'
 // own classes beside PF-4's guard and the local sign-in stand-in, with a test clock. No server of the app, no browser, no
@@ -102,6 +103,23 @@ try {
   ok("QA-612 setup: both checks record (an expiry of today is still in date: FO-13i part 2)", cx.status === 201 && cy.status === 201, [cx, cy]);
   ok("QA-612 pass: on its expiry day the check still counts (`expired: false`)", cx.body.expired === false, cx.body);
 
+  // Day 0 Sends (review r1 I-1): a signer whose only check expires on the firm's today, and one whose only check names no
+  // document (no expiry), are not warned.
+  clearingConflicts(db, { retainers: Retainers.prototype });   // FO-13c: the conflict check first
+  const svc = app.get(Retainers), ctxR = { staffId: R.id, firmId: A, firmKey: "sample-firm", roles: [], keys: [], duties: [], authTime: 0, via: "local" as const };
+  const tpl = await svc.uploadTemplate(ctxR, { name: "QA-612 retainer" }, { bytes: buildDocx(["Client {client.name}", "{#fees}", "{label}: {amount}", "{/fees}"]), size: 1000 });
+  const draftFor = async (p: string) => (await svc.draft(ctxR, prospectOf(p), { templateId: tpl.id, fees: [{ label: "Fee", amountMinor: 100000, when: "ON_SIGNING" }] })).id;
+  const warningOf = (rid: string) => sql(`select coalesce(detail->>'warning', 'none') from audit_event where action = 'retainer.sent' and entity_key = '${rid}'`);
+  const PT = person("Client T"), PN = person("Client N");
+  const ct = await call("POST", `people/${PT}/identity-checks`, passport(TODAY));
+  const cn = await call("POST", `people/${PN}/identity-checks`, { requestId: crypto.randomUUID(), method: "IN_PERSON", details: ["NAME"] });
+  const rt = await draftFor(PT), rn = await draftFor(PN);
+  const st = await call("POST", `retainers/${rt}/send`, { expectedVersion: 1 }), sn = await call("POST", `retainers/${rn}/send`, { expectedVersion: 1 });
+  ok("QA-612 fail: on its expiry day (the firm's today) a check still clears the Send's warning (answer and audit line)",
+    ct.status === 201 && st.status === 200 && st.body.status === "SENT" && st.body.warnings?.length === 0 && warningOf(rt) === "none", [ct.status, st.body?.warnings, warningOf(rt)]);
+  ok("QA-612 fail: a check with no expiry (no document named) still clears the Send's warning (answer and audit line)",
+    cn.status === 201 && cn.body.expired === false && sn.status === 200 && sn.body.status === "SENT" && sn.body.warnings?.length === 0 && warningOf(rn) === "none", [cn.status, sn.body?.warnings, warningOf(rn)]);
+
   // Day 1: the clock moves one day on, so Client X's passport expired yesterday.
   nowMs += DAY;
   ok("QA-612: the test clock's firm day is now the day after Client X's expiry", dayIn(nowMs) > TODAY, { today: dayIn(nowMs), expiry: TODAY });
@@ -109,10 +127,6 @@ try {
   ok("QA-612 pass: a check whose passport expired yesterday is listed with `expired: true`", lx.status === 200 && lx.body.checks.length === 1 && lx.body.checks[0].expired === true, lx.body);
   ok("QA-612 fail: an in-date check is listed with `expired: false`", ly.status === 200 && ly.body.checks.length === 1 && ly.body.checks[0].expired === false, ly.body);
 
-  clearingConflicts(db, { retainers: Retainers.prototype });   // FO-13c: the conflict check first
-  const svc = app.get(Retainers), ctxR = { staffId: R.id, firmId: A, firmKey: "sample-firm", roles: [], keys: [], duties: [], authTime: 0, via: "local" as const };
-  const tpl = await svc.uploadTemplate(ctxR, { name: "QA-612 retainer" }, { bytes: buildDocx(["Client {client.name}", "{#fees}", "{label}: {amount}", "{/fees}"]), size: 1000 });
-  const draftFor = async (p: string) => (await svc.draft(ctxR, prospectOf(p), { templateId: tpl.id, fees: [{ label: "Fee", amountMinor: 100000, when: "ON_SIGNING" }] })).id;
   const rx = await draftFor(PX), ry = await draftFor(PY);
   const sx = await call("POST", `retainers/${rx}/send`, { expectedVersion: 1 });
   const lineX = sql(`select summary || '|' || coalesce(detail->>'warning', 'none') from audit_event where action = 'retainer.sent' and entity_key = '${rx}'`);

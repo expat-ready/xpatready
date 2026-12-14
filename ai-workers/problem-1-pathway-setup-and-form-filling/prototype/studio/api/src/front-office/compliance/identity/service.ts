@@ -69,10 +69,12 @@ export const firmToday = async (db: PrismaClient, firmId: string, atMs: number) 
  *  expiry given, or an expiry on or after the firm's today. One rule for the retainer Send's warning and the panel's
  *  "Expired" (a document that expires today still counts today, as FO-13i part 2 records it). */
 export const inDate = (expiry: Date | string | null, today: string) => expiry === null || (typeof expiry === "string" ? expiry : expiry.toISOString().slice(0, 10)) >= today;
-/** How many of a person's checks still count (QA-612): the retainer Send warns when none does. */
+/** How many of a person's checks still count (QA-612): the retainer Send warns when none does. The same `inDate` as the
+ *  panel's `expired` (review r1 I-1: one rule, never a second copy as a query filter). */
 export async function countingChecks(db: PrismaClient, firmId: string, personId: string, atMs: number): Promise<number> {
   const today = await firmToday(db, firmId, atMs);
-  return db.foIdentityCheck.count({ where: firmScope(firmId, { personId, OR: [{ documentExpiry: null }, { documentExpiry: { gte: new Date(`${today}T00:00:00Z`) } }] }) });
+  const rows = await db.foIdentityCheck.findMany({ where: firmScope(firmId, { personId }), select: { documentExpiry: true } });
+  return rows.filter((r) => inDate(r.documentExpiry, today)).length;
 }
 const text = (v: unknown) => (v === undefined || v === null || (typeof v === "string" && !v.trim()) ? null : v);
 
