@@ -45,6 +45,7 @@ The challenge's question for the founder (Sample staging passwords in the secret
 **After approval: P-1022 (the founder, 14 Dec: yes).** Agents generate and keep every Sample staging password in `xr/staging/SMOKE_STAFF_TOTP`. Nobody types one, and none appears in chat, logs, PR text or files (P-1003).
 * concept.md §1: it no longer has the founder typing a password. The job is what signs in.
 * concept.md §7: records "P-1022: yes" beside the founder question.
+* concept.md §3 (c): no longer has the founder read `estate.<actor>` in the AWS console (review round 2, I-1). It uses SE-4b's runbook wording: the job generates, keeps and reads each password and key only inside itself. "the founder's open session" now reads "an open session".
 * Checked against P-1022:
   * SE-4a: no password, Cognito's message suppressed. Matches, unchanged.
   * SE-4b's job: generates, masks and writes the password only to the secret. Matches.
