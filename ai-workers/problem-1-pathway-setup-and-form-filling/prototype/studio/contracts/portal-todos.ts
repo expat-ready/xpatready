@@ -9,6 +9,9 @@ export type TodoStatus = keyof typeof TODO_STATUS;
 export type PortalTodo = {
   id: string; caseId: string; caseNumber: string; caseTitle: string; kind: StillNeededItem["kind"]; title: string; person: string;
   dueOn: string | null; status: TodoStatus; statusWords: string; reason: string | null;
+  /** CP1-PORTAL-Q: where the to-do is done in the portal. "questions": a "To answer" to-do opens its part of the case's
+   *  family-link questionnaire (/portal/:firmKey/cases/:caseId/questions?todo=<id>); absent: the case's page. */
+  door?: "questions";
 };
 export const TODO_SEP = "~";
 

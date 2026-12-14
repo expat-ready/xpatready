@@ -29,7 +29,7 @@ export function PricingPage() {
     <Frame area="outside" title="Pricing">
       <Place />
       <section aria-labelledby="pricing-h" className="mx-auto mt-6 max-w-5xl" data-pricing>
-        <div className="flex items-center gap-1"><h1 id="pricing-h" className="text-xl font-semibold">Plans for immigration firms</h1><HelpTip id="pricing" /></div>
+        <div className="flex items-center gap-1"><h1 id="pricing-h" className="text-2xl font-semibold">Plans for immigration firms</h1><HelpTip id="pricing" /></div>
         <p className="mt-1 text-sm text-text-muted">No card needed.{plans.length && plans.every((p) => p.trialDays > 0) ? " Every plan starts with a free trial." : ""} Plan names and prices are Sample.</p>
         <fieldset className="mt-4 inline-flex rounded-lg border border-border p-1" data-period>
           <legend className="sr-only">Billing period</legend>

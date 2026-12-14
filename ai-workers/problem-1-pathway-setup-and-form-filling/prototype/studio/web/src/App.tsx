@@ -173,7 +173,7 @@ function Shell() {
           <p className="px-2 pb-1 pt-4 text-xs font-medium text-text-muted">History</p>
           {nav.slice(9).map((n) => <NavItem key={n.to} {...n} />)}
           <p className="px-2 pb-1 pt-4 text-xs font-medium text-text-muted">Elsewhere</p><NavItem to="/home" label="Staff home" icon={DoorOpen} />{/* DEMO-LINK, BK-384: the staff Home's left menu reaches every Release 1 screen */}
-          {demoChrome ? <div className="mt-auto rounded-lg border border-border bg-surface p-3 text-[11px] leading-relaxed text-text-muted" data-demo-footer>
+          {demoChrome ? <div className="mt-auto rounded-lg border border-border bg-surface p-3 text-xs leading-relaxed text-text-muted" data-demo-footer>
             Simulated people; local PostgreSQL demo database. AI drafting uses the guarded prototype route (synthetic or public official inputs only). Not production.
           </div> : null}
         </nav>
@@ -225,7 +225,7 @@ function DraftBar() {
   const x = d.data, rows = x.rows.length;
   // Short on purpose (early look item 6): what it is, how many, and the one way to release.
   return (
-    <div className={cn("flex flex-wrap items-center gap-3 border-b px-4 py-1.5 text-[13px] md:px-6", x.changes ? "border-warn/30 bg-warn/10 text-text" : "border-border bg-surface text-text-muted")} role="status">
+    <div className={cn("flex flex-wrap items-center gap-3 border-b px-4 py-1.5 text-sm md:px-6", x.changes ? "border-warn/30 bg-warn/10 text-text" : "border-border bg-surface text-text-muted")} role="status">
       {x.changes ? <span title={`One shared workspace draft across ${rows} combination${rows === 1 ? "" : "s"}. The release review lists each combination and its change count. Released content stays as approved until a new release.`}><b className="font-semibold">Draft</b> · <span data-draft-bar-words>{draftBarWords(x.changes, rows, x.library?.length ?? 0)}</span></span>
         : <span>No unreleased changes.{x.last ? ` Firms use Release ${x.last.version}.` : ""}</span>}
       <span className="flex-1" />
@@ -238,7 +238,7 @@ function NavItem({ to, label, icon: Icon, active, badge }: { to: string; label: 
   return (
     <NavLink to={to} end={to === "/content"} className={({ isActive }) => cn("flex items-center gap-2.5 rounded-lg px-2 py-1.5 text-sm text-text-muted outline-none hover:bg-text/5 hover:text-text focus-visible:ring-[3px] focus-visible:ring-ring/50",(active ?? isActive) && "bg-primary/10 font-medium text-text-link")}>
       <Icon className="size-4" />{label}
-      {badge ? <span className="ml-auto rounded-md bg-[#7c3aed]/12 px-1.5 text-[11px] font-semibold tabular-nums text-[#6d28d9] dark:text-[#c4b5fd]" aria-label={`${badge} waiting for you`}>{badge}</span> : null}
+      {badge ? <span className="ml-auto rounded-md bg-[#7c3aed]/12 px-1.5 text-xs font-semibold tabular-nums text-[#6d28d9] dark:text-[#c4b5fd]" aria-label={`${badge} waiting for you`}>{badge}</span> : null}
     </NavLink>
   );
 }
@@ -264,11 +264,11 @@ function DemoControls({ loaded, programsExist }: { loaded: boolean; programsExis
   const [loadOpen, setLoadOpen] = React.useState(false);
   const [loaded6, setLoaded6] = React.useState<SixLoad | null>(null);
   // S7 (P-148): the menu loads the six agreed combinations; the older sample is the suites' fixture only, never offered here.
-  const load = useAction(() => api<SixLoad>("/demo/load", { method: "POST", json: { sample: "six" } }), { success: (r) => `Sample starting point loaded in ${r.seconds.toFixed(1)} s`, invalidate: [[]], onDone: (r) => { setLoadOpen(false); setLoaded6(r); navTo("/content"); } });
+  const load = useAction(() => api<SixLoad>("/demo/load", { method: "POST", json: { sample: "six" } }), { success: (r) => `Sample starting point loaded in ${r.seconds.toFixed(1)} s`, invalidate: [[]], onDone: (r) => { setLoadOpen(false); setLoaded6(r); navTo("/content"); } , errorsInPlace: true });
   // C10.1: the configured checkpoint (the M2 gate): the six, then each DEMO.md row through the screens' services.
   const [confOpen, setConfOpen] = React.useState(false);
   const [configured, setConfigured] = React.useState<ConfiguredLoad | null>(null);
-  const loadConf = useAction(() => api<ConfiguredLoad>("/demo/load", { method: "POST", json: { sample: "configured" } }), { success: (r) => `Configured checkpoint loaded in ${r.seconds.toFixed(1)} s`, invalidate: [[]], onDone: (r) => { setConfOpen(false); setConfigured(r); navTo("/content"); } });
+  const loadConf = useAction(() => api<ConfiguredLoad>("/demo/load", { method: "POST", json: { sample: "configured" } }), { success: (r) => `Configured checkpoint loaded in ${r.seconds.toFixed(1)} s`, invalidate: [[]], onDone: (r) => { setConfOpen(false); setConfigured(r); navTo("/content"); } , errorsInPlace: true });
   // C5.4 on the six (F6): With an LMIA – inside Canada gets the reviewed work-permit release's setup as its draft, so its
   // Review and release tab shows the published numbers that need a source (G1, P-279). Opens that tab when done. Nothing
   // is released (P-322): Release 1 comes from its sources, then submit, sign-off and approve. Sample (QA-214): c1-v3 is
@@ -276,8 +276,10 @@ function DemoControls({ loaded, programsExist }: { loaded: boolean; programsExis
   // C10.2: the finished story (DEMO.md checkpoint 3), a job followed in its own dialog.
   const [storyOpen, setStoryOpen] = React.useState(false);
   const [relOpen, setRelOpen] = React.useState(false);
-  const relSources = useAction(() => api<{ combinationId: string; label: string; held: number }>("/demo/release-with-sources", { method: "POST", json: {} }), { success: (r) => `"${r.label}" has the reviewed setup as its draft: answer its ${r.held} number${r.held === 1 ? "" : "s"} without a source to release it (Sample, from the outside-Canada release c1-v3)`, invalidate: [[]], onDone: (r) => { setRelOpen(false); navTo(`/c/${r.combinationId}/review`); } });
+  const relSources = useAction(() => api<{ combinationId: string; label: string; held: number }>("/demo/release-with-sources", { method: "POST", json: {} }), { success: (r) => `"${r.label}" has the reviewed setup as its draft: answer its ${r.held} number${r.held === 1 ? "" : "s"} without a source to release it (Sample, from the outside-Canada release c1-v3)`, invalidate: [[]], onDone: (r) => { setRelOpen(false); navTo(`/c/${r.combinationId}/review`); } , errorsInPlace: true });
   // Demo-only controls in one menu (P-35): scaffolding, never part of the product.
+  // QA-286: a load the API refuses (a person without the author duty: 403) says why inside its dialog, not only in a
+  // toast behind it (errorsInPlace); closing the dialog clears it.
   const item = "flex cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 outline-none data-[highlighted]:bg-text/5 data-[disabled]:cursor-default data-[disabled]:opacity-50";
   return (
     <div className="flex items-center gap-1.5">
@@ -303,8 +305,9 @@ function DemoControls({ loaded, programsExist }: { loaded: boolean; programsExis
       <ResetDialog open={resetOpen} onOpenChange={setResetOpen} />
       <FinishedStoryDialog open={storyOpen} onOpenChange={setStoryOpen} />
       <ResetToSixDialog open={sixOpen} onOpenChange={setSixOpen} onDone={(r) => { setLoaded6(r); navTo("/content"); }} />
-      <Dialog open={loadOpen} onOpenChange={(o) => { if (!load.isPending) setLoadOpen(o); }} title="Load the sample starting point?" description="Everything after this goes through the real screens and rules. US$0: no live AI call."
-        footer={<><Button variant="ghost" disabled={load.isPending} onClick={() => setLoadOpen(false)}>Cancel</Button><Button busy={load.isPending} onClick={() => load.mutate(undefined)}><Upload /> Load sample</Button></>}>
+      <Dialog open={loadOpen} onOpenChange={(o) => { if (!load.isPending) { setLoadOpen(o); if (!o) load.reset(); } }} title="Load the sample starting point?" description="Everything after this goes through the real screens and rules. US$0: no live AI call."
+        footer={<><Button variant="ghost" disabled={load.isPending} onClick={() => { setLoadOpen(false); load.reset(); }}>Cancel</Button><Button busy={load.isPending} onClick={() => load.mutate(undefined)}><Upload /> Load sample</Button></>}>
+        {load.error ? <div className="mb-3" data-load-refused><Notice tone="danger" title="Not loaded">{load.error.message}</Notice></div> : null}
         <ul className="list-disc space-y-1 pl-5 text-sm" data-load-brings>
           <li>Structure: 5 Retail combinations + 1 Corporate <Pill tone="warn">Sample</Pill> (P-112)</li>
           <li>Their official PDFs, guides and checklists in the Form library (from saved copies)</li>
@@ -313,8 +316,9 @@ function DemoControls({ loaded, programsExist }: { loaded: boolean; programsExis
         </ul>
         <p className="mt-3 text-sm text-text-muted">A file that is still missing shows as "Not found · Upload PDF" on that combination, never hidden. Nothing is released: a second person approves every library item.</p>
       </Dialog>
-      <Dialog open={relOpen} onOpenChange={(o) => { if (!relSources.isPending) setRelOpen(o); }} title="Start With an LMIA from its reviewed release?" description="Loads the outside-Canada release c1-v3 as a Sample draft; answer its sources to release it. US$0: no live AI call."
-        footer={<><Button variant="ghost" disabled={relSources.isPending} onClick={() => setRelOpen(false)}>Cancel</Button><Button busy={relSources.isPending} onClick={() => relSources.mutate(undefined)}><Upload /> Load as a draft</Button></>}>
+      <Dialog open={relOpen} onOpenChange={(o) => { if (!relSources.isPending) { setRelOpen(o); if (!o) relSources.reset(); } }} title="Start With an LMIA from its reviewed release?" description="Loads the outside-Canada release c1-v3 as a Sample draft; answer its sources to release it. US$0: no live AI call."
+        footer={<><Button variant="ghost" disabled={relSources.isPending} onClick={() => { setRelOpen(false); relSources.reset(); }}>Cancel</Button><Button busy={relSources.isPending} onClick={() => relSources.mutate(undefined)}><Upload /> Load as a draft</Button></>}>
+        {relSources.error ? <div className="mb-3" data-load-refused><Notice tone="danger" title="Not loaded">{relSources.error.message}</Notice></div> : null}
         <ul className="list-disc space-y-1 pl-5 text-sm" data-release-sources-brings>
           <li>"With an LMIA – inside Canada" gets the forms, documents, rules and checks of c1-v3, a reviewed release for a work permit applied for from <strong>outside</strong> Canada, as its draft, not as a release. It stays <Pill tone="warn">Sample</Pill>: this is not the inside-Canada combination's own source-backed setup</li>
           <li>Its Review and release tab lists every published number (fees, ages, dates) and whether it has a source; each one without a source has Add source</li>
@@ -322,8 +326,9 @@ function DemoControls({ loaded, programsExist }: { loaded: boolean; programsExis
         </ul>
         <p className="mt-3 text-sm text-text-muted">Once only after Reset to the six. One shortcut: its shared library items (fields, sections, document types, field maps) come in as the reviewed release's, already in the library, so no paid AI drafting runs again. The combination itself is approved and released only through those steps.</p>
       </Dialog>
-      <Dialog open={confOpen} onOpenChange={(o) => { if (!loadConf.isPending) setConfOpen(o); }} title="Load the configured checkpoint?" description="The sample starting point, then each demo row done through the same screens' rules by the people who hold each duty. US$0: no live AI call."
-        footer={<><Button variant="ghost" disabled={loadConf.isPending} onClick={() => setConfOpen(false)}>Cancel</Button><Button busy={loadConf.isPending} onClick={() => loadConf.mutate(undefined)}><Upload /> Load the configured checkpoint</Button></>}>
+      <Dialog open={confOpen} onOpenChange={(o) => { if (!loadConf.isPending) { setConfOpen(o); if (!o) loadConf.reset(); } }} title="Load the configured checkpoint?" description="The sample starting point, then each demo row done through the same screens' rules by the people who hold each duty. US$0: no live AI call."
+        footer={<><Button variant="ghost" disabled={loadConf.isPending} onClick={() => { setConfOpen(false); loadConf.reset(); }}>Cancel</Button><Button busy={loadConf.isPending} onClick={() => loadConf.mutate(undefined)}><Upload /> Load the configured checkpoint</Button></>}>
+        {loadConf.error ? <div className="mb-3" data-load-refused><Notice tone="danger" title="Not loaded">{loadConf.error.message}</Notice></div> : null}
         <ul className="list-disc space-y-1 pl-5 text-sm" data-conf-brings>
           <li>Everything Load sample brings (the six combinations <Pill tone="warn">Sample</Pill>)</li>
           <li>The saved AI answers reviewed by the Configuration author and applied; a second person approves the new library items</li>

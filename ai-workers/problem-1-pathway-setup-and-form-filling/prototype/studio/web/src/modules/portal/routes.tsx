@@ -22,6 +22,11 @@ const PortalHome = lazyPage(async () => {
   const [{ PortalGate }, { HOME, HomePage }] = await Promise.all([import("./states"), import("./home-page")]);
   return function PortalHome() { return <PortalGate title={HOME.title}>{(s) => <HomePage {...s} />}</PortalGate>; };
 });
+// CP1-PORTAL-Q (#6805): the questionnaire's page, lazy like the others.
+const PortalQuestions = lazyPage(async () => {
+  const [{ PortalGate }, { QUESTIONS, QuestionsPage }] = await Promise.all([import("./states"), import("./questions-page")]);
+  return function PortalQuestions() { return <PortalGate title={QUESTIONS.title}>{(s) => <QuestionsPage {...s} />}</PortalGate>; };
+});
 const PortalNotFound = lazyPage(async () => {
   const [{ PortalGate }, { NotFound }, { HOME }] = await Promise.all([import("./states"), import("./case-page"), import("./home-page")]);
   return function PortalNotFound() { return <PortalGate title={HOME.pageNotFoundTitle}>{(s) => <NotFound firmKey={s.firmKey} firm={s.me.firm.name} title={HOME.pageNotFoundTitle} />}</PortalGate>; };
@@ -34,6 +39,8 @@ export const routes: ModuleRoute[] = [
   // CP1-PASSWORD (GJ10): the forgot-password email's link, and the signed-in client's password and devices.
   { path: "/portal/:firmKey/reset/:token", element: <ResetPasswordPage /> },
   { path: "/portal/:firmKey/account", element: <PortalAccount /> },
+  // CP1-PORTAL-Q: a "To answer" to-do's door, the case's family-link questionnaire through the portal's own door.
+  { path: "/portal/:firmKey/cases/:id/questions", element: <PortalQuestions /> },
   { path: "/portal/:firmKey/cases/:id", element: <PortalCase /> },
   { path: "/portal/:firmKey", element: <PortalHome /> },
   // Any other address under a firm's portal (/cases, /cases/, /cases/x/y, /nope) is the portal's own Not found, never the

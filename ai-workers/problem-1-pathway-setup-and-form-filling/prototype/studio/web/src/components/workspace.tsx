@@ -53,8 +53,14 @@ const PUBLIC = /^\/(sign-in|sign-up|sign|link|inbox|pricing|book|invitation|fron
 const SIGN_LINK = /^\/(sign|money\/pay)(\/|$)/;
 const here = () => window.location.pathname + window.location.search + window.location.hash;
 const newId = () => Math.random().toString(36).slice(2, 10);
-/** Until a page names itself: the address's last part in words. */
-const guess = (path: string) => { const last = itemOf(path).split("/").filter(Boolean).pop(); return last ? decodeURIComponent(last).replace(/[-_]/g, " ").replace(/^./, (c) => c.toUpperCase()) : "Home"; };
+/** Until a page names itself: the address's last part in words. ROUTE-ERROR-RESIDUALS (ADOPT-03 break M3): a part that does
+ *  not decode (`/c/%E0%A4%A`) reads as "Page", as where.ts reads it raw, so the page draws its own not-found state. */
+const guess = (path: string) => {
+  const last = itemOf(path).split("/").filter(Boolean).pop();
+  if (!last) return "Home";
+  let words: string; try { words = decodeURIComponent(last); } catch { return "Page"; }
+  return words.replace(/[-_]/g, " ").replace(/^./, (c) => c.toUpperCase());
+};
 
 type Ws = { tabs: Tab[]; active: string; notice: string | null; activate: (id: string) => void; close: (id: string) => void; dirty: Set<string>; mounted: Set<string> };
 const WsCtx = React.createContext<Ws | null>(null);
