@@ -27,10 +27,12 @@ What changed:
   * P-1026: QA881-FIRM-DAY-MONEY.
   * P-1027: QA-241 closed, and later row X-Bulk-accept.
   * P-1028: IRCC-FACTS-168-324.
-* RULES is folded to P-1028 (IDX-67). IDX-55 and IDX-56 were moved word for word to `rules/goal-and-order.md` (the 25 KB wall).
+  * P-1029 (founder, 09:1x IST, relayed by Lead 9): the 18 Paper editions' view-and-edit engine is scoped in. P-470's "small fixes only" is lifted for it, and two research lanes run first: XFA-ENGINE-SURVEY and B170j-0 XFA-FEATURE-CENSUS (both rows in BACKLOG, after AG7109-0). The B170j steps 1–6 patches wait for the recommendation.
+* RULES is folded to P-1028 (IDX-67); P-1029 is one row behind, within the 3-row limit. IDX-55 and IDX-56 were moved word for word to `rules/goal-and-order.md` (the 25 KB wall).
 
 Why: 37 open rows weren't code bugs. Only the founder decides Conflicts and Ambiguities.
 
 What could break: nothing in the app. https://github.com/expat-ready/xpatready/pull/6898 (sweep A) also edits BUGS.md and BUGS-CLOSED.md, with different rows; whichever merges second takes main. QA-645 is left to #6898.
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
+* origin/main merged in at 09:1x IST (qa/BUGS.md kept row by row: this branch's closures and routing, plus main's row edits; QA-185 keeps both notes).
