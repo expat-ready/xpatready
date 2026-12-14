@@ -14,9 +14,9 @@ Records only: `qa/BUGS.md` → `qa/BUGS-CLOSED.md`, 7 rows. No app code, no test
 | QA-815 | Already fixed by TEST-FLAKES-17 (6e6cb6ae1c): waits for the used Undo to detach (lines 213-216) | Closed by evidence |
 | QA-752 | Already fixed by TEST-FLAKES-17: waits on the judged state, refusal detached and status words empty (lines 408-411) | Closed by evidence |
 | QA-753 | Already fixed: the copy starts with `PROSPECT_WON_POLL_MS=3600000` (usage line), so the server's poll no longer races DW4 | Closed by evidence |
-| QA-624 | Already fixed by TEST-FLAKES-17: one auto-waiting read of the tooltip with its words (line 152) | Closed by evidence |
-| QA-515 | Same timeout as QA-314, fixed by aa40113201 (held 1.5 s list read, CPU 4x, on every run) | Closed by evidence |
-| QA-519 | Same, the last step of the same check | Closed by evidence |
+| QA-624 | Already fixed by TEST-FLAKES-17: the focus scroll lands before Tab (line 146), then one auto-waiting read of the tooltip with its words (line 154) | Closed by evidence |
+| QA-515 | Same check as QA-314: its race was fixed on main on 20 Nov (a bounded wait for one unnamed part after the panel detaches, lines 86-88); aa40113201 holds the list read 1.5 s on every run (lines 76-77). The row names no step and kept no log, so it closes on its own rule, three first-try greens | Closed by evidence |
+| QA-519 | The "joins" toast step of the same check, after the same wait (lines 86-88, then Enter on line 98) | Closed by evidence |
 
 So no check needed a new wait: every retry-only check the brief names already waits on a condition on main. What was missing was the proof, so each one was run three times, each on its own fresh isolated copy started with its own usage line, every run its first try.
 
@@ -26,7 +26,7 @@ Item: none (a bug-batch row; `task-spec.py` has no Release 1 row for it)
 1. Re-read each of the 11 rows against main's check code and the open PRs. 2. Leave those an open PR already closes. 3. For the rest, find the wait in the check; if missing, add it with a step that fails without it (none were missing). 4. Run each fixed check 3 times first-try on fresh copies. 5. Move the rows with their proof.
 
 ## Done when
-Done when: each of the six checks below passes 3 runs out of 3, each on a fresh isolated copy and on its first try, on main 3bc0a01d70; the 7 rows are in `qa/BUGS-CLOSED.md` with that proof; and the reviewer approves. Stop after 3 tries (1 used).
+Done when: each of the six checks below passes 3 runs out of 3, each on a fresh isolated copy and on its first try, on main 3bc0a01d70; the 7 rows are in `qa/BUGS-CLOSED.md` with that proof; and the reviewer approves. Stop after 3 tries (2 used).
 
 Runs (3 lanes in parallel on :4433-:4435, each run its own copy `tw<lane>_<suite>`, started with the suite's usage-line settings and stopped after):
 
@@ -39,9 +39,13 @@ Runs (3 lanes in parallel on :4433-:4435, each run its own copy `tw<lane>_<suite
 | `tests/check_c83_review_browser.cjs` (QA-624) | 25/0, exit 0 | 25/0, exit 0 | 25/0, exit 0 |
 | `tests/check_forms_qa206_name_browser.cjs` (QA-515, QA-519) | 16/0, exit 0 | 16/0, exit 0 | 16/0, exit 0 |
 
-Mutation: none in this PR. No check or app line changes; each wait was already on main and had its own mutation in the PR that added it (TEST-FLAKES-17, QA-314's fix aa40113201, the fo7s5 and fo8 fixes). Re-mutating them here would only repeat those PRs.
+Mutation: none in this PR. No check or app line changes; each wait was already on main and had its own mutation in the PR that added it (TEST-FLAKES-17, aa40113201, the qa206 hold, the fo7s5 and fo8 fixes). Re-mutating them here would only repeat those PRs.
 
 Duplicate check: searched `BACKLOG*.md` and `history/BACKLOG-done-*.md` (TEST-WAITS and the 11 ids), the 69 open PRs' titles, bodies and files (found #6884, which closes QA-314, QA-929 and QA-931 after retest, and #6898, which closes QA-514 as Superseded; both left to those PRs), `qa/BUGS.md` and main's tests; none other. Kept clear of open PRs' files: only `qa/BUGS.md` and `qa/BUGS-CLOSED.md` change, and only these 7 rows.
+
+Review round 1 (screen-reviewer on 5d82c482be): Changes, 1 Important, 2 Nits, each fixed in this head. I1: QA-515 and QA-519 said "CPU 4x on every run", but `CPU` is set by no usage line; the rows now cite the real wait (lines 86-88) and the hold (76-77), and say the race was fixed on 20 Nov, not by aa40113201. N1: QA-624 now cites lines 146 and 154, not the comment on line 152. N2: QA-515 closes on its own rule (three first-try greens): it names no step and its log was not kept. The reviewer's own CPU=4 run of the qa206 check: 16/0, exit 0.
+
+Checks: `run-suites.sh --changed origin/main..HEAD` on 5d82c482be: exit 0 (records only: the smoke set).
 
 Docs read: none (no new library API).
 On the demo: nothing changes on :4400 (records only).
