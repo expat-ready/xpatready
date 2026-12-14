@@ -41,6 +41,8 @@ const lead = (door: string, source: string, owner: string) => {
   const p = sql(`insert into fo_person (id, firm_id, given_names, family_name, email, created_by, updated_at) values (gen_random_uuid(), '${A}', 'Src${++n}${run}', 'Sample', 'fo4sf${n}.${run}@example.org', 'test', now()) returning id`);
   return sql(`insert into fo_lead (id, firm_id, person_id, door, source, owner_staff_id, created_by, updated_at) values (gen_random_uuid(), '${A}', '${p}', '${door}', '${source}', '${owner}', 'test', now()) returning id`);
 };
+// QA-501: a run stopped between DW3's move and its hand-back leaves the Case Officer a test Referral lead; give it back.
+sql(`update fo_lead set owner_staff_id = '${T.id}' where firm_id = '${A}' and owner_staff_id = '${O.id}' and source = 'Referral' and person_id in (select id from fo_person where firm_id = '${A}' and email like 'fo4sf%@example.org')`);
 const L = {
   tWeb: lead("WEB_FORM", "WEBSITE", T.id), tMan: lead("MANUAL", "Phone call", T.id), tBook: lead("BOOKING", "Referral", T.id), tComma: lead("MANUAL", "Event, Toronto", T.id),
   oWeb: lead("WEB_FORM", "WEBSITE", O.id), oMan: lead("MANUAL", "Phone call", O.id), oBook: lead("BOOKING", "Phone call", O.id),
@@ -175,9 +177,14 @@ ok("FO-4sf DW3 pass: Try again loads the sources and the filtered list follows",
 await p.goto(`${BASE}/front-office/leads?view=all&source=FAX`); await p.locator(`tr[data-lead-row="${numberOf(L.tBook)}"]`).waitFor({ timeout: 30_000 });
 ok("FO-4sf DW3 fail: an unknown ?source= in the address is ignored: no chip, every source listed, no error", (await p.locator("[data-source-chip]").count()) === 0 && (await p.getByRole("alert").count()) === 0);
 // Fail side: a source with no lead in this view says so and offers All sources.
-sql(`update fo_lead set owner_staff_id = '${O.id}' where id = '${L.tBook}'`);   // the Case Manager now owns no Referral lead
+// QA-501: every Referral lead the Case Manager owns moves (an earlier run's tBook too), and each is handed back right after
+// the step, so the Case Officer owns no Referral lead when the next run's DW2 asks.
+const movedRef = rawSql(`update fo_lead set owner_staff_id = '${O.id}' where firm_id = '${A}' and owner_staff_id = '${T.id}' and source = 'Referral' returning id`).split("\n").map((x) => x.trim()).filter((x) => /^[0-9a-f-]{36}$/.test(x));
 await p.goto(`${BASE}/front-office/leads?view=mine&source=Referral`); await p.locator("[data-empty]").waitFor({ timeout: 30_000 });
 ok("FO-4sf DW3 fail: a source with none of the person's own leads (Mine) says so in plain words and offers All sources", /No leads from Referral here/.test(await p.locator("[data-empty]").innerText()) && (await p.locator("[data-source-clear]").count()) === 1);
+sql(`update fo_lead set owner_staff_id = '${T.id}' where id in (${movedRef.map((x) => `'${x}'`).join(", ")})`);
+ok("FO-4sf cleanup (QA-501): the Referral leads moved for DW3 are the Case Manager's again, so the Case Officer owns none of this run's",
+  movedRef.includes(L.tBook) && sql(`select count(*) from fo_lead where id in (${movedRef.map((x) => `'${x}'`).join(", ")}) and owner_staff_id <> '${T.id}'`) === "0", movedRef);
 ok("FO-4sf: no page error in the browser", errors.length === 0, errors);
 await db.$disconnect();
 await browser.close();
