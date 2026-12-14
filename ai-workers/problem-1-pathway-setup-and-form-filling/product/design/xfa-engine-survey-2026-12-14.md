@@ -1,0 +1,179 @@
+# XFA engine survey: which tool can show and edit all 18 IRCC Paper editions in the app (AG-7-109)
+
+**Row:** XFA-ENGINE-SURVEY (evidence lane). Brief from the tech lead (Lead 9) through Founder desk 6, 14 Dec 2026; the founder's ask, word for word: "first let's start finding the tool... extensive tool research: PDF APIs, Adobe APIs, other tools, open-source tools... detailed analysis to find the best-in-class engine... analyse all the PDFs together and come up with one holistic rule engine, non-duplicative, canonical, which can render all of those forms. And let's scope that in." Scope: AG-7-109 (edit a filled form in the app) for all 18 Paper editions; this widens P-470 by the founder's word. Scope change (Lead 9, 14 Dec): this lane writes **part 1, the tool survey**, now; **part 2, the feature census**, is lane B170j-0 XFA-FEATURE-CENSUS (`design/xfa-feature-census-2026-12-14.md`); **part 3, build vs buy vs extend**, is written here only once that census is on its branch or merged, against it.
+
+**Starts from, not redone:** `design/ag7109-spike-2026-12-08.md` (our engine: 2 of 18 editions open for editing; six gap classes; the IMM 5257 browser round trip with Validate, 5 of 5 barcodes and both IRCC signatures kept), `design/xfa-reuse-analysis-2026-11-11.md` (our engine adopted part by part, P-464..P-470), `design/xfa-writer-trial-2026-11-13.md` (our writer and the engine write the same data on all 18 editions). Flattening (iText pdfXFA and the like) stays ruled out: it turns the form into a plain picture of itself, so IRCC's own Validate button and the 2D barcode it builds are gone.
+
+**Cost:** US$0. No account, key, trial sign-up or paid tier was used. Sample values only (made-up, never submitted). Harness: `design/xfa-engine-survey-2026-12-14/` (spike code, not app code; PDFs and outputs stay out of git).
+
+## 1. In one paragraph
+
+**No tool on the market, paid or free, is shown by its own documentation to do all four things AG-7-109 needs on IRCC's forms: lay out a dynamic XFA form in the browser, let a person type into it, run the form's own scripts (the Validate button and the barcode it builds), and save it so IRCC's two signatures still verify.** Adobe's own cloud and browser products refuse dynamic XFA outright (PDF Services API: "Dynamic XFA format is not supported and will result in an error"; PDF Embed API lists "XFA forms" as unsupported). Adobe's AEM Forms draws XFA in the browser as HTML5 but needs the form's design file (XDP), not the PDF, shows barcodes as "a non-interactive area", and is an enterprise contract. Apryse, Nutrient, Aspose, Syncfusion, Qoppa, GdPicture and PDFlib do not render dynamic XFA. **One commercial tool claims the whole browser half: Foxit PDF SDK for Web** ("Support for Rendering Dynamic XFA forms", v9.2; "Dynamic XFA form-fill functionality" with scripting, v10.0). It is untested here: its trial needs a sign-up, which goes to the founder. Foxit says nothing official on keeping Adobe's usage rights after a save. **Two engines were measured on our forms today, both free:** our own engine (the spike: 2 of 18 editable, with Validate and barcodes) and **Mozilla pdf.js 6.5.438**, which this survey ran: it lays out **all 13 dynamic Paper editions** and shows the 5 static ones through their plain form fields (18 of 18 with boxes to type into), and its save of typed values into blank IMM 5257 kept **both IRCC signatures verified and the original bytes intact**; but pdf.js **does not run the form's scripts at all**, so no Validate and no barcode. The Adobe Reader re-open of any browser-saved copy is still unmeasured (it needs the Mac, as in the spike). **Part 3 (build, buy or extend) waits for the census**; what this survey already shows is that "buy" has one candidate to trial (Foxit) and "extend" has two bases (our engine for scripts, pdf.js for layout).
+
+## 2. What the tools must do (the scoring lines)
+
+| # | Line | Why |
+|---|---|---|
+| L1 | **Renders and edits dynamic XFA in the browser** | AG-7-109: the person sees the real IRCC form and types into it |
+| L2 | **Keeps the form's own Validate button and the 2D barcode working after save** | IRCC's Paper route needs the barcode page the form's own Validate builds (P-171) |
+| L3 | **Adobe Reader opens the saved file with no changed-document warning** | the copy must still be IRCC's Reader-extended form (the UR3 usage-rights signature and DocMDP certification verify) |
+| L4 | **Server or client, and data residency (Canada)** | client facts must not leave Canada on a service we do not control |
+| L5 | **Licence and cost at our scale** | US$0 unless the founder approves |
+| L6 | **Upkeep and vendor risk** | XFA was deprecated in PDF 2.0; a vendor may drop it |
+
+Marks: **Yes**, **Partly**, **No**, **Not stated** (no official page says either way). **T** = tested here or in our earlier reports on our own forms; **U** = untested, the vendor's own words only.
+
+## 3. The tools, scored
+
+### 3.1 Summary table
+
+| Tool | L1 render + edit in browser | L2 Validate + barcode after save | L3 no Reader warning | L4 where it runs, Canada | L5 licence, cost | L6 upkeep, vendor risk | Sources |
+|---|---|---|---|---|---|---|---|
+| **Our engine** (`packages/xfa-engine`, ours since P-470) | **Partly (T)**: 2 of 18 editions editable (IMM 5257, IMM 1295); 2 open with nothing to edit; 14 refused, six gap classes | **Yes (T)** on IMM 5257: the form's own Validate ran, 5 of 5 barcodes decoded, 186 of 186 positions agree | **Not measured**: both IRCC signatures verify after save (T), Adobe re-open needs the Mac | client (Web Worker in the browser) or our server; data stays in our stack | ours, US$0 | ours to keep; every gap is our patch (P-470: "a long list is the warning that we have started rebuilding") | S1, S2 |
+| **Mozilla pdf.js** 6.5.438 (`enableXfa`) | **Partly (T)**: lays out all 13 dynamic Paper editions, 35 to 341 boxes each, and the 5 static ones as plain form fields; typed values save | **No (T)**: does not run XFA scripts (the form's `<script>` is read, never executed; only a button's URL is turned into a link) | **Not measured**: both IRCC signatures verify after save, original bytes kept (T on IMM 5257) | client (browser); nothing leaves the device | Apache-2.0, US$0 | Mozilla, monthly releases; XFA kept for Firefox | §4.1, O1-O4 |
+| **Foxit PDF SDK for Web** | **Yes (U)**: "Support for Rendering Dynamic XFA forms" (v9.2), "Dynamic XFA form-fill functionality" with "dynamic scripting capabilities" (v10.0) | **Not stated** (scripts run, U; PDF417 barcode page not stated) | **Not stated** for the SDK; Foxit's own knowledge base says no non-Adobe product can keep or change usage rights | client (browser, WebAssembly); self-host | quote only; trial needs a sign-up (founder) | active: XFA fixes in every release 9.2 to 11.1 | F1-F7 |
+| **Adobe PDF Services API** (Acrobat Services) | **No (U)**: import and export of form data: "Dynamic XFA format is not supported and will result in an error" | No | n/a | Adobe cloud, regions US and Europe only: **no Canada** | 500 free transactions a month; paid by written agreement | Adobe | A1-A4 |
+| **Adobe PDF Embed API** | **No (U)**: unsupported form fields include "XFA forms", "barcode fields", "fields with JavaScript" | No | n/a | client, Adobe-hosted script | free | Adobe | A5 |
+| **Adobe AEM Forms** (6.5 on-premise; as a Cloud Service) | **Partly (U)**: HTML5 Forms draws an XFA design in the browser, but "a form design that is saved as a PDF file cannot be rendered as HTML" (needs the XDP); scripts run with limits | **No (U)**: "barcodes and signatures fields … appear as a non-interactive area"; data import "does not support form calculations, validation, or scripting" | **Partly (U)**: its Reader Extensions service can apply usage rights (it "overwrites existing usage rights"); re-extending IRCC's certified form is a legal question. **Unconfirmed: no counsel.** | server; 6.5 self-hosted (Canada possible); Cloud lists region "can2 - Canada", subject to entitlement | enterprise contract, by form submissions and renditions; no published price | **6.5 core support ends 28 Feb 2027**; HTML5 Forms on Cloud Service is Early Access or new (pages disagree) | A6-A14 |
+| **Adobe Acrobat / Reader** (desktop) | No in our app (desktop only) | **Yes**: the reference: IRCC's forms are built for it | Yes | the person's computer | free Reader | the reference, not an engine | A15-A17 |
+| **iText Core + pdfXFA** (Apryse group) | **No (U)**: Core fills XFA data only (`fillXfaForm`); pdfXFA flattens to a static PDF | **No**: pdfXFA "can execute JavaScript inside XFA forms when flattening", but the output is a flat PDF (ruled out: no Validate, no live barcode) | Core: **Yes (U)** in append mode ("Reader enabling will be preserved"), the same shape as our own writer | server (Java, .NET) | AGPL or commercial by yearly PDF volume; no published price | owned by Apryse since 2022, still sold | I1-I7 |
+| **Apryse** (WebViewer, Server SDK) | **No (U)**: "very limited support for XFA"; dynamic XFA listed as unsupported | No | No (support answer: rights "removed whenever you re-save") | client or server, self-host | quote, from US$1,500 | — | P1-P4 |
+| **Aspose.PDF** | **No (U)**: staff: "no plans for dynamic XFA engine support"; converting to AcroForm removes the XFA | No (forum: scripts not executed) | Not stated (has an option that removes the usage-rights dictionary) | server SDK; Aspose Cloud | published: US$1,199 to US$16,786 perpetual; metered from US$1,999 a month | — | AS1-AS5; trial §4.2 |
+| **IDRsolutions FormVu** | **Partly (U)**: converts XFA to HTML5 on a server; "Display Dynamic XFA - Supported"; JavaScript emulated in part | No PDF comes out, so no barcode page; PDF417 not stated | n/a (no PDF) | server converts, browser shows; self-host | published: US$20,000 a year self-hosted; cloud US$1,800 a month | — | D1-D4 |
+| **Datalogics APDFL + Forms Extension** (Adobe PDF Library) | No: server flatten or convert only | No (flattens) | Not stated | server | add-on from US$1,999 a year | — | D5-D7 |
+| **Nutrient** (PSPDFKit), **GdPicture** | **No (U)**: "XFA forms aren't supported; convert them to AcroForms first" | No | n/a | — | quote | — | N1-N2 |
+| **Syncfusion, Qoppa, PDFlib, Accusoft ImageGear, LEADTOOLS, ComPDFKit** | **No (U)** for dynamic XFA in the browser (each in its own words, §3.3) | No | Syncfusion: No ("we removed this permission") | — | — | — | X1-X6 |
+| **PDFium with XFA** (open source) | see §3.2 | | | | | | O5-O7 |
+
+### 3.2 Notes per tool (what decides each row)
+
+* **Our engine.** The only tool that has run IRCC's own Validate and produced the barcode page in a browser, measured (spike §3). Its reach is the problem: 2 of 18. The six gap classes (repeating sections, FormCalc, picture patterns, binds, script parse, flowed layout) are the census's input.
+* **pdf.js.** Measured here (§4.1). Its layout reaches every dynamic Paper edition, which is exactly where our engine is weakest; its missing piece, scripts, is exactly where our engine is strong. It saves the data the right way for IRCC's signatures: an incremental update, template untouched, both signatures verified. It does not run any script, so it never builds the barcode page and never answers Validate.
+* **Foxit PDF SDK for Web.** The only paid tool whose own pages claim rendering and filling dynamic XFA with scripts in the browser. Everything that matters to us is untested: whether IRCC's scripts run in it, whether the barcode page builds, whether its save keeps UR3 and DocMDP. Foxit's own knowledge-base page says the opposite on usage rights for non-Adobe products in general (F6). A hands-on trial is the only way to know; it needs a sign-up (Question for the tech lead, §6).
+* **Adobe AEM Forms.** Adobe's own engine, on a server. It starts from the XDP design, not the PDF, and the IRCC files are encrypted; pulling the XDP out is a step no Adobe page describes for them. Its HTML5 forms show barcodes as non-interactive, so the barcode page would have to come from a second render to PDF and Reader Extensions, which also raises the legal point of re-extending a government form. **Unconfirmed: no counsel.** On-premise 6.5's core support ends on our own date, 28 Feb 2027 (A13).
+* **iText Core** in append mode does what our own writer (`prototype/p5/fill.py`) already does and is proven in Adobe (writer trial: 0 differences over 2,693 values, signatures 25 of 25). It brings nothing new for AG-7-109.
+
+### 3.3 Sources
+
+**How these were read (say it plainly):** this cloud session's network refuses the vendors' own hosts (adobe.com, experienceleague.adobe.com, developer.adobe.com, helpx.adobe.com, apryse.com, foxit.com, itextpdf.com, aspose.com, nutrient.io, syncfusion.com all answered "host not resolvable"). Every quote below marked **(excerpt)** is the text the web search returned **from that official page**, read 14 Dec 2026; the page itself was not opened, and no page date was visible unless one is given. They are very likely verbatim, but a person on the Mac should open each before it is quoted in a decision (Question for the tech lead, §6). pdf.js lines marked **(read)** were read in the package's own source here.
+
+| ID | Claim | Official page (heading) | Quote | Date |
+|---|---|---|---|---|
+| S1 | Our engine: 2 of 18 editable, Validate and barcodes on IMM 5257 | `design/ag7109-spike-2026-12-08.md` §3, §4 | "2 of 18 open for editing; 2 more open but show nothing to edit; 14 are refused" | 8 Dec 2026 (T) |
+| S2 | Our writer and the engine keep both IRCC signatures | `design/xfa-writer-trial-2026-11-13.md` | "Both signatures stay intact on every copy (25 of 25 on each side)" | 13 Nov 2026 (T) |
+| O1 | pdf.js does not execute XFA scripts | `pdfjs-dist@6.5.438` `legacy/build/pdf.worker.mjs`, class `template_Script` (line 54394) and button click handling (line 51683-51686) | scripts are parsed as `StringObject`; a click script is only read by `recoverJsURL(event.script[$content])` **(read)** | 6.5.438 (T) |
+| O2-O7 | pdf.js docs, PDFium XFA, others | filled in from the open-source report (§3.4) | | |
+| F1 | Foxit Web renders dynamic XFA | developers.foxit.com/products/changelog/9.2 ("Foxit PDF SDK Changelog v9.2") | "Web: Support for Rendering Dynamic XFA forms" **(excerpt)** | v9.2 |
+| F2 | Foxit Web fills dynamic XFA | developers.foxit.com/products/changelog/10.0 | "Introduced Dynamic XFA form-fill functionality" **(excerpt)** | v10.0 |
+| F3 | with scripts | foxit.com/company/press/9219.html (launch of PDF SDK for Web 10.0) | XFA forms can "fully utilize dynamic scripting capabilities" **(excerpt)** | v10.0 |
+| F4 | product page | developers.foxit.com/pdf-sdk/web | "capture, present, move, process, output, update and print information associated with static and dynamic XFA forms" **(excerpt)** | not shown |
+| F5 | XML export and re-import fixed | developers.foxit.com/products/changelog/11.1 | "Fixed dynamic XFA form export to XML then re-import preventing field values from writing back." **(excerpt)** | v11.1 |
+| F6 | usage rights, non-Adobe products | developers.foxit.com/developer-hub/document/adobe-reader-extensions-usage-rights (Quick PDF Library knowledge base, a retired product) | "not possible for … any other non-Adobe owned product, to either create PDFs with extended usage rights or modify the extended usage rights" **(excerpt)** | not shown |
+| F7 | price | Foxit developer pricing page | trial only, price by quote **(excerpt)** | not shown |
+| A1 | PDF Services: import rejects dynamic XFA | developer.adobe.com/document-services/docs/overview/pdf-services-api/howtos/import-pdf-form-data ("Import PDF Form Data") | "Only Static XFA files are supported. Dynamic XFA format is not supported and will result in an error." **(excerpt)** | not shown |
+| A2 | PDF Services: export the same | …/howtos/export-pdf-form-data ("Export PDF Form Data") | the same sentence **(excerpt)** | not shown |
+| A3 | PDF Services regions | …/howtos/service-region-configuration-for-apis ("Region Configuration") | regions "ue1" (United States) and "ew1" (Europe); "All documents will be processed in the specified region." **(excerpt)** | not shown |
+| A4 | PDF Services free tier | developer.adobe.com/document-services/pricing/pdf-services-api/ | "500 free Document Transactions per month … No credit card or commitment required" **(excerpt)** | not shown |
+| A5 | PDF Embed API unsupported fields | developer.adobe.com/document-services/docs/overview/pdf-embed-api/howtos ("How Tos") | unsupported: "XFA forms", "digital signature fields", "barcode fields", "fields with JavaScript or calculation/validation" **(excerpt)** | not shown |
+| A6 | AEM 6.5 HTML5 needs XDP | experienceleague.adobe.com/en/docs/experience-manager-65/content/forms/developer-reference/programming-aem-forms-jee/performing-service-operations-using-apis/rendering-forms-html ("Rendering Forms as HTML") | "A form design that is saved as a PDF file cannot be rendered as HTML." **(excerpt)** | not shown |
+| A7 | AEM HTML5: barcodes not interactive | …/experience-manager-65/content/forms/html5-forms/faq ("FAQ for HTML5 forms") | "barcodes and signatures fields are not relevant in HTML or mobile scenarios. These fields appear as a non-interactive area." **(excerpt)** | not shown |
+| A8 | AEM data import: no scripts | …/performing-service-operations-using-apis/importing-exporting-data ("Importing and Exporting Data") | "does not support form calculations, validation, or scripting" **(excerpt)** | not shown |
+| A9 | AEM usage rights overwrite | …/performing-service-operations-using-apis/assigning-usage-rights ("Assigning Usage Rights") | "overwrites existing usage rights with the ones you specify" **(excerpt)** | not shown |
+| A10 | AEM Barcoded Forms service | …/experience-manager-65/content/forms/use-document-services/using-barcoded-forms-service | "Dynamic forms are not supported. Interactive forms are not decoded correctly, unless they are flattened." **(excerpt)** | not shown |
+| A11 | AEM Cloud HTML5 Forms status | …/experience-manager-cloud-service/content/forms/html5-forms/faqhtml5 | "The HTML5 Forms capability is offered as part of Early Access Program." **(excerpt)**; release notes 2026.6.0 list "render your existing XFA-based form templates in HTML5" as new | release 2026.6.0 |
+| A12 | AEM Cloud Canada region | developer.adobe.com/experience-cloud/cloud-manager/guides/api-usage/creating-programs-and-environments | "can2 - Canada"; "the set of available regions will vary based on capacity and entitlements" **(excerpt)** | not shown |
+| A13 | AEM 6.5 support end | experienceleague.adobe.com/en/docs/experience-cloud-kcs/kbarticles/ka-42541 ("AEM 6.5 On-premise support timelines and service pack policy") | core support ends 28 Feb 2027, extended to 28 Feb 2028; "SP26 is the last planned service pack" **(excerpt)** | not shown |
+| A14 | AEM licence | helpx.adobe.com/legal/product-descriptions/aem-cloud-service.html | sized by "Form Submissions per year" and "Document Renditions per year" **(excerpt)** | not shown |
+| A15 | Acrobat cannot edit XFA design | helpx.adobe.com/acrobat/desktop/troubleshoot/pdf-viewing-editing-issues/cannot-edit-xfa-forms.html | Acrobat Pro "does not support direct editing" **(excerpt)** | not shown |
+| A16 | Dynamic XFA needs Reader | helpx.adobe.com/experience-manager/using/pdf_forms_and_documents.html | dynamic XFA PDFs "render on the client in Adobe Reader" **(excerpt)** | not shown |
+| A17 | Acrobat Sign | helpx.adobe.com/sign/web/kb/does-adobe-sign-support-xfa-pdf-adobe-sign.html | "supports Static XFA PDF but does not support Dynamic XFA PDF" **(excerpt)** | not shown |
+| I1 | iText Core fills XFA data | kb.itextpdf.com/itext/how-to-fill-out-a-pdf-file-programmatically-dynami | "Using fillXfaForm() with just the data is sufficient" **(excerpt)** | not shown |
+| I2 | iText keeps rights in append mode | kb.itextpdf.com/itext/how-to-fill-xfa-form-using-itext-without-breaking- | "Fill out the form in append mode. This will result in a bigger file size, but Reader enabling will be preserved." **(excerpt)** | not shown |
+| I3 | iText cannot create Reader rights | kb.itextpdf.com/itext/can-i-create-a-reader-enabled-pdf-using-itext | "iText, nor any other non-Adobe software, doesn't have access to Adobe's private key" **(excerpt)** | not shown |
+| I4 | pdfXFA flattens | itextpdf.com/products/flatten-pdf-pdfxfa | "allows you to flatten dynamic XFA forms to static PDF" **(excerpt)** | not shown |
+| I5 | pdfXFA runs scripts when flattening | kb.itextpdf.com/itext/flatten-xfa-using-pdfxfa | "pdfXFA can execute JavaScript inside XFA forms when flattening" **(excerpt)** | latest release 5.0.8 |
+| I6 | iText licence | itextpdf.com/how-buy/legal/copyright-intellectual-property | "Apryse Group NV makes the iText product available under … the Affero General Public License (AGPL) or through a Commercial License" **(excerpt)** | not shown |
+| I7 | iText pricing | itextpdf.com/how-buy/commercial/volume-based-license | "pricing for this license is based on the specific volume of PDFs that your company processes" **(excerpt)** | not shown |
+| P1 | Apryse XFA | docs.apryse.com/core/faq/xfa-lifecycle-support/ ("Does the Apryse SDK support XFA/LifeCycle PDF forms?") | "PDFNet SDK currently offers very limited support for XFA (i.e. Adobe LiveCycle) forms." **(excerpt)** | not shown |
+| P2 | Apryse dynamic XFA | support.apryse.com/…/35000251570-unsupported-livecycle-dynamic-xfa-forms | title: "Unsupported: LiveCycle Dynamic XFA forms" **(excerpt)** | not shown |
+| P3 | Apryse rights on re-save | community.apryse.com/t/remove-usage-rights-in-reader-with-pdfnet/685 (staff answer, forum) | "'enable rights' will be removed whenever you re-save a 'rights-enabled' file using PDFNet SDK or any other third party PDF" **(excerpt)** | not shown |
+| P4 | Apryse price | apryse.com/pricing | packages from "$1,500" **(excerpt)** | not shown |
+| AS1 | Aspose dynamic XFA | forum.aspose.com/t/plans-to-support-flattening-dynamic-xfa-pdfs/330315 (staff answer, forum) | "currently there's no plans for dynamic XFA engine support" **(excerpt)** | not shown |
+| AS2 | Aspose XFA to AcroForm | docs.aspose.com/pdf/net/xfa-forms/ ("Working with XFA Forms") | `document.Form.Type = FormType.Standard` **(excerpt)** | not shown |
+| AS3 | Aspose scripts | forum.aspose.com/t/xfa-initialize-javascript-events-do-not-fire-after-save/314822 (forum) | title: "XFA initialize JavaScript events do not fire after Save" **(excerpt)** | not shown |
+| AS4 | Aspose price | purchase.aspose.com/pricing/pdf/net/ | Developer Small Business US$1,199 … Site OEM US$16,786 **(excerpt)** | not shown |
+| AS5 | Aspose evaluation | docs.aspose.com/pdf/cpp/licensing/ | watermark "Evaluation Only. Created with Aspose.PDF." **(excerpt)** | not shown |
+| D1 | FormVu converts XFA to HTML5 | idrsolutions.com/docs/formvu/faqs/which-pdf-files-does-formvu-support | "allows the conversion of PDF files containing AcroForm or XFA forms to HTML5" **(excerpt)** | not shown |
+| D2 | FormVu dynamic XFA | idrsolutions.com/docs/faq/what-pdf-features-are-supported | "Display Dynamic XFA - Supported (FormVu only)" **(excerpt)** | not shown |
+| D3 | FormVu JavaScript partial | idrsolutions.com/docs/formvu/tutorials/enabling-pdf-javascript | "not able to emulate all methods" **(excerpt)** | not shown |
+| D4 | FormVu price | idrsolutions.com/formvu/pricing | Cloud API $1,800/month; Self-Hosted Server $20,000/year **(excerpt)** | not shown |
+| D5 | APDFL needs Forms Extension | kb.datalogics.com/article/…-138.html | "to process dynamic XFA documents with APDFL, you will need the optional PDF Forms Extension add-on" **(excerpt)** | not shown |
+| D6 | Forms Extension flattens | datalogics.com/pdf-form-functions | "Flattening a dynamic XFA form correctly requires the SDK to first run the full XFA rendering pass" **(excerpt)** | not shown |
+| D7 | price | same page | from $1,999 a year with APDFL **(excerpt)** | not shown |
+| N1 | Nutrient | nutrient.io/guides/web/forms/ | "XFA forms aren't supported; convert them to AcroForms first" **(excerpt)** | not shown |
+| N2 | GdPicture | gdpicture.com/guides/gdpicture/GdPicture.NET.14~GdPicture14.GdPicturePDF~RemoveXFAFormFieldsData.html | "For purely XFA files, this method will lead to loss of the document contents" **(excerpt)** | GdPicture.NET 14 |
+| X1 | Syncfusion viewer | help.syncfusion.com/document-processing/pdf/pdf-viewer/maui/form-filling-overview | "PDF documents that contain an XFA form cannot be loaded in the PDF Viewer" **(excerpt)** | not shown |
+| X2 | Syncfusion rights | syncfusion.com/forums/174709 (staff answer, forum) | "not preserving Adobe Usage rights (UR3) during the XFA form filling process instead we removed this permission" **(excerpt)** | not shown |
+| X3 | Qoppa | kbdeveloper.qoppa.com/tag/xfa/ | "Dynamic LiveCycle Forms can not be rendered in any of Qoppa's libraries and components" **(excerpt)** | not shown |
+| X4 | PDFlib | pdflib.com PLOP 5.5 manual | "You cannot process dynamic XFA forms since these are not genuine PDF documents" **(excerpt)** | v5.5 |
+| X5 | Accusoft | help.accusoft.com/ImageGear/v26.6/xfa-support.html | "does not support rendering of dynamic XFA content" **(excerpt)** | v26.6 |
+| X6 | ComPDFKit, LEADTOOLS | their Web SDK docs | dynamic XFA in a browser: not found | — |
+
+### 3.4 Open-source report
+
+(Filled in at the next step: pdf.js documentation and issues, PDFium with XFA, PDFBox, poppler, MuPDF.)
+
+## 4. Hands-on (free tiers only, blank IMM 5257, Sample values)
+
+### 4.1 pdf.js 6.5.438 (Apache-2.0, npm `pdfjs-dist`), measured 14 Dec 2026
+
+Re-run: `node design/xfa-engine-survey-2026-12-14/pdfjs-probe.mjs <pdfjs-dist dir> <forms dir> <out dir>` and `pdfjs-roundtrip.mjs`, then `python3 -I savecheck.py <p1 dir> <saved> <blank> Name=VALUE …` (exit codes below). Node 22.23.5, cloud lane, no browser (the layout tree pdf.js hands its viewer, counted).
+
+**Reach on the 18 Paper editions** (the spike's list; four more files in the folder, IMM 0008 Schedule 4, IMM 5406, IMM 5669, IMM 5782, also open: 13, 98, 320 and 67 boxes):
+
+| # | Edition | Kind (pdf.js) | Pages | Boxes laid out | of which buttons | Our engine (spike §4) |
+|---|---|---|---|---|---|---|
+| 1 | IMM 5257 | dynamic | 5 | 263 | 5 | editable |
+| 2 | IMM 1295 | dynamic | 5 | 257 | 5 | editable |
+| 3 | IMM 5645 | static | 2 | 145 | 6 | opens, nothing to edit |
+| 4 | IRM 0002 | static | 1 | 23 | 3 | opens, nothing to edit |
+| 5 | IMM 0008 | dynamic | 6 | 245 | 7 | refused (repeating section) |
+| 6 | IMM 0008 DEP | dynamic | 3 | 81 | 1 | refused (script parse) |
+| 7 | IMM 1294 | dynamic | 5 | 266 | 5 | refused (picture "zero") |
+| 8 | IMM 1344 | dynamic | 7 | 276 | 4 | refused (FormCalc) |
+| 9 | IMM 5257 SCH1 | dynamic | 3 | 203 | 27 | refused (explicit bind) |
+| 10 | IMM 5409 | static | 1 | 49 | 9 | refused (FormCalc) |
+| 11 | IMM 5475 | dynamic | 2 | 35 | 7 | refused (picture "A") |
+| 12 | IMM 5476 | static | 4 | 76 | 13 | refused (picture "A") |
+| 13 | IMM 5532 | dynamic | 8 | 341 | 0 | refused (global bind) |
+| 14 | IMM 5562 | dynamic | 3 | 79 | 16 | refused (repeating section) |
+| 15 | IMM 5604 | static | 1 | 29 | 10 | refused (script parse) |
+| 16 | IMM 5646 | dynamic | 3 | 184 | 14 | refused (repeating section) |
+| 17 | IMM 5707 | dynamic | 3 | 98 | 16 | refused (repeating section) |
+| 18 | IMM 5710 | dynamic | 5 | 259 | 5 | refused (picture "X") |
+
+**18 of 18 open with boxes to type into**: 13 dynamic through pdf.js's own XFA layout, 5 static through their plain form fields (pdf.js then shows the PDF's page drawing, not XFA). Probe exit 0. **Not measured:** whether the layout matches Adobe's page for page, and how it looks in a real browser. pdf.js counts more boxes on IMM 5257 than our engine (263 against 194); the two count differently, and the reason was not traced.
+
+**Edit and save, IMM 5257** (`pdfjs-roundtrip.mjs`, exit 0; `savecheck.py`, exit 0): three boxes typed (FamilyName SAMPLE, GivenName TESTER, UCI 0000000000), saved in 1.1-1.2 s (1,365,471 → 1,452,954 bytes), re-opened with the three values. Outside pdf.js: **DocMDP verified, UR3 verified**, the blank's bytes kept at the start (an incremental update), the XFA template unchanged, the three values in the form's data, poppler 0 errors.
+
+**What it cannot do (read in its source, O1):** run the form's scripts. So: no Validate button, no barcode page, no form message boxes, no calculated boxes, no "add a row" in repeating sections, no show-hide of sections by answers (IRCC's forms hide and show whole sections on answers). It shows the form as first laid out.
+
+### 4.2 Aspose.PDF for Python 26.11.0, evaluation mode (no key)
+
+**Not run: blocked after 3 tries.** The package installs from PyPI, but its bundled .NET runtime cannot start here: first "Couldn't find a valid ICU package installed on the system", then with `CLR_ICU_VERSION_OVERRIDE=74` "No usable version of libssl was found", then with `CLR_OPENSSL_VERSION_OVERRIDE=3` "Cannot get required symbol ERR_put_error from libssl" (it needs OpenSSL 1.1; this machine has 3). Its Node package is not on npm (404). Aspose states no dynamic XFA engine (AS1), so the trial would only have measured whether its save keeps IRCC's signatures; the script is kept (`aspose-probe.py`) for a machine with OpenSSL 1.1.
+
+### 4.3 Not tried, and why
+
+* **Foxit PDF SDK for Web, Apryse, iText pdfXFA, Nutrient, FormVu:** a trial needs a sign-up or a key: the founder's call (§6).
+* **Adobe PDF Services API:** free tier needs an Adobe developer account; its own docs refuse dynamic XFA (A1), so there is nothing to trial.
+* **AEM Forms:** enterprise contract; no free tier.
+
+## 5. Part 3: build, buy or extend our engine
+
+**Waiting for the census** (B170j-0, `design/xfa-feature-census-2026-12-14.md`), as Lead 9 directed: written against it once it is on its branch or merged.
+
+## 6. Questions for the tech lead
+
+1. **Foxit trial (founder):** Foxit PDF SDK for Web is the one paid tool that claims dynamic XFA with scripts in the browser. A 30-day trial needs a sign-up and gives a licence key. Recommendation: the founder signs up; this lane runs the trial on blank IMM 5257 and IMM 0008 with Sample values (the IMM 5257 round trip of the spike, and the 18-edition reach table), US$0.
+2. **Verified quotes:** vendor hosts are refused by this session's network. Recommendation: either allow adobe.com, experienceleague.adobe.com, developer.adobe.com, helpx.adobe.com, foxit.com, developers.foxit.com, itextpdf.com and kb.itextpdf.com for this lane, or a person on the Mac opens the pages for the rows the decision rests on (A1, A5, A6, A7, A13, F1-F6, I2).
+3. **The Mac line** (as in the spike): Adobe Reader 10+ re-opening a browser-saved IMM 5257 (ours and pdf.js's). It is the one number L3 needs for every row.
