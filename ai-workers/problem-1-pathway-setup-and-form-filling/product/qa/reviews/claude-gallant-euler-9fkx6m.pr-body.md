@@ -4,16 +4,16 @@ No migration; no shared contract changed (copy and one pure helper per class; `a
 
 ## Explainer
 What changed: five places where a staff member (or a visitor) read a key, a code or an untrue sentence now read plain words.
-* **Permission refusals (QA-504):** every platform 403 `MISSING_PERMISSION` said "Your roles do not include the permission this needs (agent/staff:manage)." It now says "Your role does not let you manage staff. Ask your firm's Owner or an Admin if you need it." (a platform key names the Platform Owner). One helper, `api/src/platform/identity/permission-words.ts`, used by all nine places that built the old sentence (the platform and system guards, platform settings, banner, message templates and their test send, booking settings, case notes).
+* **Permission refusals (QA-504):** every platform 403 `MISSING_PERMISSION` said "Your roles do not include the permission this needs (agent/staff:manage)." It now says "Your role does not let you manage staff. Ask your firm's Owner or an Admin if you need it." (a platform key names the Platform Owner). One helper, `api/src/platform/identity/permission-words.ts` (a word table for every verb and area of the 152 key literals in `api/src`), used by every place that built a sentence from a key: the platform and system guards, platform settings, banner, message templates and their test send, booking settings, case notes, reports ("Your roles include no report permission (agent/report:view.own, …)" → "Your role does not let you see reports."), the booking feed and consult ("This needs the permission agent/booking:list." → "… see bookings."). One left: `front-office/booking/service.ts:122` is held by open PR #6796 (named in the test).
 * **Change-set check (QA-169):** R4 said "no.such is not in the shared library."; it now says "This field is not in the shared library: choose one from the library's list." (or "This section …").
-* **Activity log (QA-870):** "Firm sample-firm: setting case.at_risk_marks changed" with "case.at_risk_marks: false → true" now reads "Setting changed: At-risk marks" with "At-risk marks: Off → On". Any dotted setting key reads as its words ("firm.time_zone" → "Time zone"); a switch reads On or Off. The raw key stays under Advanced and in the CSV's stored sentence.
+* **Activity log (QA-870):** "Firm sample-firm: setting case.at_risk_marks changed" with "case.at_risk_marks: false → true" now reads "Setting changed: At-risk marks" with "At-risk marks: Off → On". Any dotted setting key reads as its words ("firm.time_zone" → "Time zone"); a setting switch reads On or Off (any other field keeps true/false). The raw key stays under Advanced and in the CSV's stored sentence.
 * **Usage table and CSV (QA-890):** features were code cells (`staff_invite`, `case_open`, `document_upload`); they now read "Invite a staff member", "Open a case", "Upload a document" (`api/src/platform/analytics/feature-names.ts`, read by the page and the CSV).
-* **Demo › Load the finished story (QA-1116, in part):** each step's result and its "Still waits" line are shown without codes in brackets ("(C9.5)", "(C6.1–C6.3, C6.18)", "(QA-285)", "(P-46, P-171)", "(BR-11)"); a bracket of words or an edition ("IMM 5257 (09-2023)") is kept. `withoutCodes` in `web/src/runtime/plain-words.ts`.
+* **Demo › Load the finished story (QA-1116, in part):** each step's title, result and "Still waits" line are shown without codes in brackets ("(C9.5)", "(C6.1–C6.3, C6.18)", "(QA-285)", "(P-46, P-171)", "(BR-11)"); a bracket of words, an edition ("IMM 5257 (09-2023)") or any other code ("(T4)") is kept: only our own code families are taken out. `withoutCodes` in `web/src/runtime/plain-words.ts`.
 * **Booking page (QA-809):** "We have sent the details to <email>." claimed a send a later job may refuse; it now reads "We will email the details to <email>. If nothing arrives, check the address."
 * **Review page refusal (QA-393 (c), in part):** a client opening a case's Review page read "This page is for the case officer"; it now reads "This page is for the firm's staff" (the representative of record works the case too).
 
 Why: EXPERIENCE §5 and STANDARDS (plain words, no keys or decision numbers on the main path); the brief's WORDING-SCREENS batch.
-What could break: a test or script that matched the old words. The four suites that did are updated here (`check_pf115_registry.ts`, `check_aud4_firm_log.ts`, `check_ir9_plain_words.ts`, `check_pf118_business_browser.ts`, `journeys/j_118.ts`, `check_fo3w_booking_browser.ts`, `check_c75_review_page_browser.cjs`). The 403's `code` (`MISSING_PERMISSION`) and status are unchanged, so no caller that reads the code changes.
+What could break: a test or script that matched the old words. The suites that did are updated here: `check_pf115_registry.ts`, `check_pf116_staff_timeout.ts`, `check_aud4_firm_log.ts`, `check_ir9_plain_words.ts`, `check_pf118_business_browser.ts`, `check_fo3a2_feed.ts`, `check_fo3w_booking_browser.ts`, `check_c75_review_page_browser.cjs`, `journeys/j_115.ts`, `j_116.ts`, `j_118.ts`, `j_119.ts`, `qa/qa_r118_business_walk.ts`. The 403's `code` (`MISSING_PERMISSION`) and status are unchanged, so no caller that reads the code changes.
 
 ## What and why
 The tech lead's brief WORDING-SCREENS (no BACKLOG row: `task-spec.py WORDING-SCREENS` finds none; the brief is the spec): about 30 plain-wording fixes on staff screens from `qa/BUGS.md`, naming QA-1120, QA-504, QA-410, QA-171, QA-172, QA-169, QA-139, QA-249, QA-870, QA-890, QA-1116, QA-1143; skip QA-1112 (#6880) and every file of an open PR. Copy only.
@@ -46,20 +46,22 @@ Touch: the files in the diff only; none is in an open PR's file list (checked ag
 3. `tests/check_wording_screens.ts`: a pass and a fail line per class; the old-word assertions in seven suites move to the new words.
 
 ## Done when; stop after 3 tries on any one failing check
-Done when: `tsx studio/tests/check_wording_screens.ts` exits 0 (15 lines: a pass and a fail per class), the seven updated suites pass, and the PR's checks are green.
+Done when: `tsx studio/tests/check_wording_screens.ts` exits 0 (20 lines: a pass and a fail per class, plus the review's), the seven updated suites pass, and the PR's checks are green.
 * QA-504: **QA-504 pass** (agent and system keys in words) and **QA-504 fail** (no `permission this needs (` left in `api/src`, no key in any sentence).
 * QA-169: **QA-169 pass/fail**. QA-870: **QA-870 pass/fail**. QA-890: **QA-890 pass/fail**. QA-1116: **QA-1116 pass/fail**. QA-809: **QA-809 pass/fail**. QA-393 (c): **QA-393 (c) pass/fail**.
 
-Mutation: revert render.ts, engine/change-set.ts, type-page.tsx, review.tsx, business-page.tsx, analytics/routes.ts and demo-finished-story.tsx to main (git stash) -> check_wording_screens.ts 5 passed, 10 failed (exit 1): QA-169, QA-870, QA-809, QA-393 (c) pass and fail lines, QA-890 fail, QA-1116 fail
+Mutation: (round 0 head) revert render.ts, engine/change-set.ts, type-page.tsx, review.tsx, business-page.tsx, analytics/routes.ts and demo-finished-story.tsx to main (git stash) -> check_wording_screens.ts 5 passed, 10 failed (exit 1): QA-169, QA-870, QA-809, QA-393 (c) pass and fail lines, QA-890 fail, QA-1116 fail
 Mutation: main itself (no permission-words.ts) -> check_wording_screens.ts cannot load (exit 1); a guard put back to the old template string -> "QA-504 fail" fails (its scan of api/src)
 
 ## Review findings, each answered once
-(The reviewer's round follows.)
+* Reviewer round 1 on f81b5326585ad1790c88d254b6dd6652b6ee6475: Block. I1 (the API did not compile: banner/service.ts's import inside a multi-line import): fixed in 807ba8dc9 (found by the isolated copy failing to start; `npm run typecheck` then: no new type errors). I2 (multi-word verbs read badly: "share with client note"): fixed in c4ef42743, word tables for every verb and area; fail test "QA-504 pass (review r1 I2)" reads all 152 key literals of `api/src`. I3 (reports still printed keys): fixed in c4ef42743, plus the booking feed and consult (the review's Pre-existing 1); booking/service.ts left (open PR #6796), named in "QA-504 fail". I4 (the stage titles kept their codes): fixed, the title goes through `withoutCodes`; test "QA-1116 pass (review r1 I4)" reads the real titles from `finished-story.ts`. Nit 1 (On/Off on any audit line): fixed, setting keys only; test "QA-870 fail (review r1 Nit 1)". Nit 2 (strips "(T4)"): fixed, our own code families only; tested in "QA-1116 fail".
 
 ## Checks
-* `tsx studio/tests/check_wording_screens.ts`: 15 passed, 0 failed (exit 0).
+* `tsx studio/tests/check_wording_screens.ts`: 20 passed, 0 failed (exit 0).
 * `tsx studio/tests/check_ir9_plain_words.ts`: 21 passed, 0 failed (exit 0).
-* `run-suites.sh --changed origin/main..HEAD`: (result follows).
+* `run-suites.sh --changed origin/main..HEAD` chose 951 suites (the shared guard): per `/next` §4 only the touched files' suites ran here, with `--only`; the PR's check runs the rest.
+* Round 0 (807ba8dc9): check_ag11_docchase 32/32, check_aud4_firm_log 33/33, check_pf115_registry 26/26, check_fo3w_booking_browser 67/67, check_c75_review_page_browser 37/37 (exit 0 each); check_pf118_business_browser failed B4 on the old "permission" word: fixed in c4ef42743.
+* `npm run typecheck`: no new type errors (15 known, 0 fixed), exit 0.
 * `graph.mjs --check`: exit 0. `count-any.mjs --against origin/main`: 413, the same as the base. eslint on every changed file: exit 0.
 
 ## On the demo
