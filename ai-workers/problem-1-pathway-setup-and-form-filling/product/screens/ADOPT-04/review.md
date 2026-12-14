@@ -147,3 +147,28 @@ Journey score: no screen change in this push; round 3's 9.5/10 stands.
 **Verdict: Approve** (no open Important).
 
 Reviewer: Approve 1429f4c667532bbec841903d22864322db40c2c0
+
+## Round 6 (delta 019652b8: a push after Approve, diff only: `git diff 1429f4c6..019652b8`)
+
+**0 Important, 0 Nit, 0 Pre-existing** (new in this round).
+
+Scope: the only code change is `studio/tests/check_pf5sp3_hold_banner_browser.ts:92-93` (1 wait plus a comment). Records-only files (`review.md`, `qa/reviews/*.pr-comments.md`) were not reviewed.
+
+1. **The new wait cannot turn a broken page into a pass.** `waitFor({ state: "detached", timeout: 30_000 }).catch(() => undefined)` only delays the count. It never replaces it. If the billing page kept the link, the wait would time out, `.catch` would fall through, and `count() === 0` at `:94` would still fail. I checked this with a mutation. I removed `here !== "/settings/billing"` from the hold-banner link (`web/src/modules/platform/trial-banner.tsx:68`), restarted the copy to rebuild, and the check went to **12/13 with `FAIL PF-5s-p3 H2: "Go to Plan and billing" opens Plan and billing, where the banner keeps no link to itself`**. I then restored it with `git checkout`, and it passes 13/13 again. The wait also cannot end early on the wrong page. The link detaches only when Tasks unmounts, and `:94` also needs `[data-hold-banner]` count 1, so it counts on the billing page. On a broken page the cost is 30 s. A broken page cannot be hidden.
+2. **URL first, page later: no new user-facing issue in this diff.** `move()` (`web/src/components/workspace.tsx:189-190`) updates the tab inside `startTransition` and calls `pushState` straight away. While a chunk is loading, the address already shows the new page and the old page stays on screen. Round 2 accepted this design as the fix for round-1 finding 2 ("frame disappears while a page loads"), and rounds 3-5 approved it. This push does not change it. To the user, the moment lasts as long as one small chunk takes to load (milliseconds on a warm cache). Back, reload and copy-link all go to the new address, which is correct. The only effect is that the click shows nothing until the page arrives, which belongs with the loading-feedback follow-up already accepted under R2-1 (ADOPT-04b). Raising it here would be outside the round-6 diff (P-293, "a push after Approve gets a diff-only review"), so it is not a finding.
+
+| Check | Result |
+|---|---|
+| `isolated.sh r6 4474 start --ttl 60 AI_LIVE=off PLATFORM_IDENTITY=local` | started on :4474 (xr_studio_r6); stopped and removed after each run |
+| `npx tsx studio/tests/check_pf5sp3_hold_banner_browser.ts 4474 xr_studio_r6` (head) | 13/13 PASS |
+| same, mutation (`trial-banner.tsx:68` without the billing-page condition, rebuilt) | 12/13, the H2 "no link to itself" row FAILs, as expected |
+| same, after `git checkout` restore and rebuild | 13/13 PASS |
+| `bash product/tools/flaky-guard.sh origin/main...HEAD` | exit 0, "no wait, retry or skip added to a test" |
+
+Note (not part of this review): during the run, an uncommitted edit to `studio/tests/check_pf6f_callback_browser.ts` appeared in this working copy. It did not come from me and is not in 019652b8, so I did not review or touch it.
+
+Journey score: no screen change in this push; round 3's 9.5/10 stands.
+
+**Verdict: Approve** (no open Important).
+
+Reviewer: Approve 019652b814ddfcb382f43730738ecdd6f218b163
