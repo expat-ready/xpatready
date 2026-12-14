@@ -210,10 +210,7 @@ const esc = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
   await p.locator("[data-page-note] [data-note-undo]").click();
   await row("Family sponsorship").waitFor();
   step("C11.9 P-116 amended pass: Undo brings the names back in place (same numbers)", await numOf("Family sponsorship") === "2.2" && await numOf("Spouse or common-law partner") === "2.2.1" && /Undone: "Family sponsorship" is back/.test(await p.locator("[data-page-note]").innerText()));
-  // QA-815: the page note says "Undone" a render before the used Undo button leaves it: wait on that state (bounded, its
-  // result counted), never read the count the moment the row is back. A second Undo that stays still fails here.
-  const undoGone = await p.locator("[data-note-undo], [data-undo]").first().waitFor({ state: "detached", timeout: 5000 }).then(() => true, () => false);
-  step("C11.9 QA-58 fail-guard: once used, the Undo is gone (no second Undo offered)", undoGone && await p.locator("[data-note-undo], [data-undo]").count() === 0);
+  step("C11.9 QA-58 fail-guard: once used, the Undo is gone (no second Undo offered)", await p.locator("[data-note-undo], [data-undo]").count() === 0);
   // Someone else's draft: it goes to a second person.
   sql(`update program_def set created_by = 'user-C' where label in ('Family sponsorship','Spouse or common-law partner')`);
   await open();
@@ -474,8 +471,8 @@ const esc = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
   await state("long-name");
   await p.route("**/api/structure?*", async (r) => { await new Promise((x) => setTimeout(x, 1500)); await r.continue().catch(() => undefined); });
   await p.goto(`${BASE}/structure`);
-  // ADOPT-04: the route's own skeleton ([data-page-loading], also aria-busy) shows while the page's chunk loads; wait for the page's.
-  await p.locator('[aria-busy="true"]:not([data-page-loading])').waitFor();
+  // ADOPT-04: the page's own code may still be loading (its skeleton is aria-busy too); wait for the structure's status.
+  await p.getByRole("status").filter({ hasText: "Loading the program structure" }).waitFor({ timeout: 15_000 }).catch(() => undefined);
   step("loading: skeleton lines with a status for screen readers", await p.getByRole("status").filter({ hasText: "Loading the program structure" }).count() === 1);
   await p.screenshot({ path: path.join(SHOTS, `${String(++n).padStart(2, "0")}-loading-1440.png`) });
   await p.unroute("**/api/structure?*");
