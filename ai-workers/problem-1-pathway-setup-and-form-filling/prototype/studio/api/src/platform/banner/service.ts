@@ -20,8 +20,8 @@ import { lineText } from "../system-identity/guard.ts";
 import type { SystemStaffContext } from "../system-identity/keys.ts";
 import { SystemIdentity } from "../system-identity/service.ts";
 import type { CallLine } from "../system-identity/staff.ts";
-import {
 import { missingPermission } from "../../platform/identity/permission-words.ts";
+import {
   EditBody, END_MAX_DAYS, EndBody, OVERLAP_WORDS, TIME_WORDS, PLATFORM_CONFIG_MANAGE, PLATFORM_CONFIG_VIEW, PublishBody,
   type BannerList, type BannerStatus, type FirmBannerAnswer, type Severity, type StaffBannerView,
 } from "./contract.ts";
