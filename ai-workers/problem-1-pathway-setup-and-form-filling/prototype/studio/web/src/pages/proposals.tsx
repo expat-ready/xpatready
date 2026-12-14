@@ -42,7 +42,8 @@ export function ProposalsPage() {
   React.useEffect(() => { if (!asked && groups.length) setSp({ group: view.data?.group?.id ?? groups[0].id }, { replace: true }); }, [asked, groups.length]);
   const [open, setOpen] = React.useState<QueueProposal | null>(null);
   const [picked, setPicked] = React.useState<Set<string>>(new Set());
-  const [undoable, setUndoable] = React.useState<{ batchId: string; n: number; until: number } | null>(null);
+  // QA-136: how the batch was decided, so its notice never says a rejection waits for a second person.
+  const [undoable, setUndoable] = React.useState<{ batchId: string; n: number; until: number; rejected?: boolean } | null>(null);
   React.useEffect(() => setPicked(new Set()), [asked]);
 
   const g = view.data?.group ?? null;
@@ -103,7 +104,7 @@ export function ProposalsPage() {
               ) : <Skeleton className="h-64" />}
             </div>
           )}
-        {open ? <SidePanel p={open} onClose={() => setOpen(null)} onDone={(r, n) => { setOpen(null); if (r) setUndoable({ batchId: r.batchId, n, until: Date.now() + (view.data?.undo_seconds ?? 10) * 1000 }); }} /> : null}
+        {open ? <SidePanel p={open} onClose={() => setOpen(null)} onDone={(r, n, rejected) => { setOpen(null); if (r) setUndoable({ batchId: r.batchId, n, rejected, until: Date.now() + (view.data?.undo_seconds ?? 10) * 1000 }); }} /> : null}
       </div>
     </TipProvider>
   );
@@ -137,15 +138,15 @@ function BandTable({ band, items, onOpen, picked, setPicked, bulk, max }: { band
   );
 }
 
-function UndoBar({ batchId, n, until, onGone }: { batchId: string; n: number; until: number; onGone: () => void }) {
+function UndoBar({ batchId, n, until, rejected, onGone }: { batchId: string; n: number; until: number; rejected?: boolean; onGone: () => void }) {
   const [now, setNow] = React.useState(Date.now());
   React.useEffect(() => { const t = setInterval(() => setNow(Date.now()), 250); return () => clearInterval(t); }, []);
   const left = Math.max(0, Math.ceil((until - now) / 1000));
   React.useEffect(() => { if (!left) onGone(); }, [left]);
   const undo = useAction(() => api(`/review/proposals/undo/${batchId}`, { method: "POST" }), { invalidate: inv, success: `Undone: ${plural(n, "proposal")} waiting again.`, onDone: onGone });
   return (
-    <Notice tone="ok" title={`Decided ${plural(n, "proposal")}`} action={<Button size="sm" variant="secondary" busy={undo.isPending} onClick={() => undo.mutate(undefined)}><Undo2 className="size-4" aria-hidden />Undo ({left} s)</Button>}>
-      Any new library item waits for a second person on To review. Undo is offered for {left} more second{left === 1 ? "" : "s"}.
+    <Notice tone="ok" title={`${rejected ? "Rejected" : "Decided"} ${plural(n, "proposal")}`} action={<Button size="sm" variant="secondary" busy={undo.isPending} onClick={() => undo.mutate(undefined)}><Undo2 className="size-4" aria-hidden />Undo ({left} s)</Button>}>
+      {rejected ? "Nothing was added to the library." : "Any new library item waits for a second person on To review."} Undo is offered for {left} more second{left === 1 ? "" : "s"}.
     </Notice>
   );
 }
@@ -160,10 +161,11 @@ function Reading({ label, r, rules = false }: { label: string; r: QueueProposal[
   );
 }
 
-function SidePanel({ p, onClose, onDone }: { p: QueueProposal; onClose: () => void; onDone: (r: DecideResult | null, n: number) => void }) {
+function SidePanel({ p, onClose, onDone }: { p: QueueProposal; onClose: () => void; onDone: (r: DecideResult | null, n: number, rejected: boolean) => void }) {
   const [reason, setReason] = React.useState("");
-  const run = useAction((b: { action: "accept" | "edit" | "reject"; payload?: unknown }) => api<DecideResult>("/review/proposals/decide", { method: "POST", json: { ids: [p.id], action: b.action, reason: reason.trim() || null, payload: b.payload } }),
-    { invalidate: inv, success: (r) => (r.items[0]?.joined ? "Decided. The library already holds a section of that name, so this part joins it; nothing new was added." : r.items[0]?.landedAs ? `Decided. It landed as ${r.items[0].landedAs}.` : "Decided."), onDone: (r) => onDone(r, 1) });
+  const rejecting = React.useRef(false);
+  const run = useAction((b: { action: "accept" | "edit" | "reject"; payload?: unknown }) => { rejecting.current = b.action === "reject"; return api<DecideResult>("/review/proposals/decide", { method: "POST", json: { ids: [p.id], action: b.action, reason: reason.trim() || null, payload: b.payload } }); },
+    { invalidate: inv, success: (r) => (rejecting.current ? "Rejected. Nothing was added to the library." : r.items[0]?.joined ? "Decided. The library already holds a section of that name, so this part joins it; nothing new was added." : r.items[0]?.landedAs ? `Decided. It landed as ${r.items[0].landedAs}.` : "Decided."), onDone: (r) => onDone(r, 1, rejecting.current) });
   const checkPayload = p.readings.check?.payload ?? null;
   const differ = p.agreement === "differ" && !!checkPayload;
   // QA-196 (tech lead, 4 Nov): a form check warns unless the person makes it a serious warning before Accept (an edit).
