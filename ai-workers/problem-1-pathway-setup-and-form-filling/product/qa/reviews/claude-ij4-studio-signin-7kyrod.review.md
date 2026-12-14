@@ -421,3 +421,83 @@ the shared audit contract), so every Important must be fixed before Approve (LR-
 Approve: no Important is open. Nit 11 is safe to leave or to fix in passing.
 
 Fresh reviewer: Approve 8f874d4437106130d2b0a4493d462e933cf650a1
+
+## Round 5 (head aa673403d6, since 8f874d4437)
+
+This is a diff-only review of the pushes after round 4's Approve (REVIEW.md, P-293), from `git diff 8f874d4437 aa673403d6` and
+`git log --first-parent 8f874d4437..aa673403d6`. The new commits are two merges of origin/main (4efaa037d9, cc2133709c), the CI fix
+778daf4d10 and the records commit aa673403d6. This is a risky PR (permissions, a migration, a shared audit contract), so LR-133 applies.
+
+**0 Important, 2 Nit, 0 Pre-existing**
+
+### What I checked
+* **The merges leave the approved work intact.**
+  * Of the PR's 22 files, `git diff 8f874d4437 aa673403d6` touches only eight: the PR body, this file, the `MODULE.rows/IJ-4.md`
+    fragment, a comment in `keys.ts`, the migration (renamed), and three tests (two path strings and the PF-115 check).
+  * `core.ts`, `studio-staff-door.ts`, `audit-event.ts`, `ports/audit.ts`, `content-staff.ts`, `sample-staff.ts`, `staff.ts`,
+    `ai.ts`, `finder.ts` and `sources.ts` are byte-identical to the approved head.
+  * Main did not touch any of them between the old merge base (e57e8e959a) and the new one (b98370b0e5). So no merge result
+    hid a change in them, and none dropped a change from main.
+* **Main's new code works with IJ-4.** I read every new or changed API file that main brought in.
+  * One new configuration route: `POST /api/library/forms/online-only` (`form-library.ts:574`). It is on STUDIO_SIDE, so the
+    door guards it when a session is sent. It takes its person from `actorOf(x-actor)`, which the door replaces with its
+    marker, and it checks `need(actor, "author")` (`form-library.ts:421`). Its audit line is `audit.log(..., actor.id, ...)`,
+    the same path as the routes approved in round 4.
+  * The other new routes are `/api/platform/staff/:id/open-work` and `/api/platform/staff/:id/hand-over` (work handover,
+    `@PermissionKeys("agent/staff:manage")`). They are under `/api/platform`, which is in NOT_STUDIO, so they are the platform
+    guard's and not the door's.
+  * Main's new audit write (`booking.host_handed_over`) uses the firm's `ports.audit.record`, on the front-office side, not a
+    configuration line.
+  * Main has no new system role list. The new sweep (`check_all_screens_sweep_browser.ts`) signs in with session storage.
+    The web still sends `x-staff-session` only on CASE_SIDE (`web/src/lib/api.ts:25`) and never `x-system-session`, so the
+    door does not change what the sweep sees until IJ-6.
+  * Main's `contracts/ai-work.ts` and `web/src/pages/ai.tsx` change only the cost cell on the screen. They are unrelated to
+    `api/src/ai.ts`.
+* **Migration rename (778daf4d10).** `git diff -M` reports a 100% rename, so the content is unchanged. The area
+  `platform-system` is a real schema file (`prisma/schema/platform-system.prisma`, which holds `plat_system_role`). The stamp
+  is kept and is the newest one (after main's 20261213140100). `migration-slots.py check origin/main..aa673403d6`: **PASS**,
+  1 new migration. No code or test still names the old folder.
+* **The PF-115 test change is honest.**
+  * SA-12-27 (SA-12 v2.9 §, functional doc line 457) says only the Platform Owner may change the security settings and
+    "Any other staff role can **at most** view them (`system/platform-config:view`)". View is a ceiling, not a duty for every role.
+  * The "every staff role holds :view" rule comes from PF-115's own migration
+    (`20261203083300_shared__pf115_registry/migration.sql:14-16`, "every staff role (the six of SA7-D8)", Sample). The new check
+    keeps exactly that: the six SA7-D8 roles hold `:view` and only the Owner holds `:manage`.
+  * It also adds a check that the three content roles hold no `system/platform-config:*` key, which is stricter, not looser.
+  * The check no longer counts all roles. The total of nine is still asserted by `check_pf4s_system_signin` DW4
+    (`roles.length === 9`) and by `check_ij4_studio_session` (roles line).
+  * No requirement gap is hidden. Content staff getting nothing outside the Studio matches the door's own rule (a Platform
+    Owner reads nothing in the Studio, and a content author reads nothing in the platform settings).
+* **Runs, on a fresh isolated copy at :4599** (AI_LIVE=off, both local sign-in stand-ins; never :4400):
+  * `check_ij4_studio_session` **53 passed, 0 failed**, exit 0.
+  * `check_pf115_registry` (its own throwaway databases) **26 passed, 0 failed**. The SA-12-27 line passes.
+  * After the copy was stopped, the working tree was clean, so nothing needed restoring.
+
+### Findings
+#### 12. Nit: Question 3 still names the old migration area
+* **Where:** `product/qa/reviews/claude-ij4-studio-signin-7kyrod.pr-body.md:88` ("It is in the `platform-system-identity` slot").
+* **What happens:** the migration is now `20261213200000_platform-system__ij4_content_roles`. A Lead reading the question looks
+  for a folder that no longer exists.
+* **Bug class:** stale record after a rename.
+* **Fix:** say "the `platform-system` area (schema file `platform-system.prisma`)".
+
+#### 13. Nit: Question 10 misstates SA-12-27
+* **Where:** `pr-body.md:99` ("SA-12-27 gives every staff role `system/platform-config:view`").
+* **What happens:** SA-12-27 says other roles may "at most view" the settings. The "every role" grant is PF-115's Sample
+  choice for the six SA7-D8 roles. As written, the question suggests the PR breaks a requirement, which it does not.
+* **Bug class:** misquoted requirement in a question to the Lead.
+* **Fix:** reword the question. SA-12-27 caps the other roles at view. PF-115 (Sample) gave `:view` to SA7-D8's six roles, and
+  the content roles get none. Ask the Lead to confirm that content staff should not read the platform settings. Keep the same
+  recommendation.
+
+### Earlier findings
+* Round 4's Nit 11 is unchanged (no code in this diff touches `finder.ts`). It is still Question 9.
+* No earlier Important is open. None of rounds 1-4's fixes is touched by this diff.
+
+### Screen review and journey test
+* **Not applicable (no screen).** The diff is merges, a folder rename, a test and records. The web still sends `x-actor` until IJ-6.
+* **Journey score: n/a.** The API acceptance run (53/0) stands in for it, as in round 4.
+
+**Verdict: Approve.** No Important is open. Nits 12 and 13 are records only and safe to fix in passing.
+
+Reviewer: Approve aa673403d66f4d0f4a0c399169cafb65dbafbcfe
