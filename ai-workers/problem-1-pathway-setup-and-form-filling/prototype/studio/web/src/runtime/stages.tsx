@@ -2,7 +2,7 @@
 // header, a stage strip (GOV.UK task-list statuses) when the case is on a route: each stage's status, the current one's
 // deadline (Sample) and "Start next stage: <name>" when a next stage exists. The dialog says before the click what comes
 // along, what is asked again, who files nothing, what is unrecorded and the deadline; one transaction, "This cannot be
-// undone". A stage chip opens its own record in a side panel (read only; a done-before stage's key details editable).
+// undone". A stage chip opens its own record in a side panel (read only; a done-before stage's key details editable, and the route's last stage's while it is current, P-1019).
 // "Open a case" adds an "Earlier stages" step when the chosen combination is a later stage of a route. Every word, count
 // and date comes from the server (GET /runtime/cases/:id/stages, …/stages/next, …/stages/:stage); identical with AI off.
 import * as React from "react";
@@ -88,7 +88,7 @@ export function StageStrip({ caseId }: { caseId: string }) {
   );
 }
 
-type StageRecord = CaseStageView & { read_only: boolean; filings: { id: string; person: string; status: string; active: boolean; application_number: string | null; recorded_on: string | null }[];
+type StageRecord = CaseStageView & { read_only: boolean; key_details_editable: boolean; filings: { id: string; person: string; status: string; active: boolean; application_number: string | null; recorded_on: string | null }[];
   documents: { id: string; person: string; document_type: string; file_name: string; uploaded_at: string }[]; lines: { person: string; document_type: string; state: string }[] };
 
 /** A stage's own record (BR-6, m2): read only; a done-before stage's key details can be corrected. */
@@ -111,7 +111,7 @@ function StagePanel({ caseId, stageId, close, returnFocus }: { caseId: string; s
   return (
     <Panel open onOpenChange={(o) => { if (!o) close(); }} returnFocus={returnFocus} title={s?.name ?? "Stage"} badge={s ? <Pill tone={TONE[s.state]}>{s.words}</Pill> : null}
       description={s ? (s.state === "CURRENT" ? "The stage the case works on now." : s.state === "DONE_BEFORE" ? "Made before the firm took the case: nothing is filed here." : s.state === "ENDED_NEXT_STARTED" ? "Kept as it was when the next stage started: read only." : "Not started yet.") : undefined}
-      footer={<><Button variant="ghost" onClick={() => { close(); setTimeout(() => returnFocus()?.focus(), 0); }}>Close</Button>{edit ? <Button busy={busy} onClick={() => void save()}>Save key details</Button> : s?.state === "DONE_BEFORE" ? <Button variant="secondary" onClick={() => setEdit(Object.fromEntries(s.key_details.map((d) => [d.field, d.value ?? ""])))}>Edit key details</Button> : null}</>}>
+      footer={<><Button variant="ghost" onClick={() => { close(); setTimeout(() => returnFocus()?.focus(), 0); }}>Close</Button>{edit ? <Button busy={busy} onClick={() => void save()}>Save key details</Button> : s?.key_details_editable ? <Button variant="secondary" onClick={() => setEdit(Object.fromEntries(s.key_details.map((d) => [d.field, d.value ?? ""])))}>Edit key details</Button> : null}</>}>
       {q.isLoading ? <Skeleton className="h-40 w-full" /> : q.isError ? <Notice tone="danger" title="This stage could not be read">{(q.error as Error).message}</Notice> : s ? (
         <div className="space-y-5 text-sm" data-stage-panel={s.key}>
           <section><h3 className="mb-1 font-semibold">Key details</h3>

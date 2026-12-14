@@ -62,6 +62,11 @@ async function writeSameEveryStage(tx: Tx, c: Reached, snap: Snapshot, defs: { f
  *  its weekday, a mark when it falls on a weekend or a day the firm is closed, and Missed once it is before today in the
  *  firm's zone (the contract's optional fields, always set here). */
 export type DeadlineShown = Required<NonNullable<CaseStageView["deadline"]>>;
+/** P-1019: the stage is the case's CURRENT stage and no stage of its route comes after it (it records its own key details). */
+export function isLastCurrent(stages: { ord: number; state: string }[], s: { ord: number; state: string }): boolean {
+  return s.state === "CURRENT" && !stages.some((x) => x.ord > s.ord);
+}
+
 export function showDeadline(d: CaseStageView["deadline"], cal: FirmCalendar, today: string): DeadlineShown | null {
   if (!d) return null;
   const day = d.due ? (() => { try { return dayMark(d.due, cal); } catch (e) { if (e instanceof RangeError && e.message === NO_SUCH_DATE) return null; throw e; } })() : null;
@@ -151,7 +156,7 @@ export class CaseStagesService {
     const filings = await this.db.filing.findMany({ where: { caseId: c.id, stageId: s!.id }, orderBy: [{ createdAt: "asc" }, { id: "asc" }], include: { record: { select: { submittedOn: true, applicationNumber: true } } } });
     const lines = await this.db.checklistLine.findMany({ where: { caseId: c.id, stageId: s!.id }, orderBy: [{ createdAt: "asc" }, { id: "asc" }],
       include: { documents: { where: s!.endedAt ? { uploadedAt: { lte: s!.endedAt } } : {}, orderBy: { uploadedAt: "asc" }, select: { id: true, fileName: true, documentType: true, uploadedAt: true } } } });
-    return { ...view, read_only: s!.state !== "CURRENT",
+    return { ...view, read_only: s!.state !== "CURRENT", key_details_editable: s!.state === "DONE_BEFORE" || isLastCurrent(c.stages, s!),
       filings: filings.map((f) => ({ id: f.id, person: people.get(f.subjectId) ?? "A person", status: f.status, active: f.active, application_number: f.record?.applicationNumber ?? f.applicationNumber ?? null, recorded_on: f.record?.submittedOn?.toISOString().slice(0, 10) ?? null })),
       documents: lines.flatMap((l) => l.documents.map((d) => ({ id: d.id, person: people.get(l.subjectId) ?? "A person", document_type: d.documentType, file_name: d.fileName, uploaded_at: d.uploadedAt.toISOString() }))),
       lines: lines.map((l) => ({ person: people.get(l.subjectId) ?? "A person", document_type: l.documentType, state: l.state })) };
@@ -282,12 +287,14 @@ export class CaseStagesService {
   }
 
   /** BR-3: a done-before stage's key details, edited later on its panel (typed by their field; the same-at-every-stage
-   *  detail is also written as the principal's answer, by the officer, channel "stage record"). */
+   *  detail is also written as the principal's answer, by the officer, channel "stage record"). P-1019 (QA-371): the
+   *  route's last stage, while CURRENT, records its own the same way: it never gets a next stage to record them with. */
   async keyDetails(actor: Actor, caseId: string, stageId: string, body: unknown) {
     const c = await this.reach(actor, caseId);
     const s = c.stages.find((x) => x.id === stageId);
     if (!s) fail("No such stage on this case.", HttpStatus.NOT_FOUND);
-    if (s!.state !== "DONE_BEFORE") problem(409, "Not possible now", s!.state === "CURRENT" ? "The current stage's key details are recorded when the next stage starts." : s!.state === "NOT_RECORDED" ? "This stage was not recorded when the case opened; recording it later is not built yet (it stays Not recorded)." : "Only a stage done before we started has its details edited here; an ended stage is kept as it was.", { code: "not_done_before" });
+    const lastCurrent = isLastCurrent(c.stages, s!);
+    if (s!.state !== "DONE_BEFORE" && !lastCurrent) problem(409, "Not possible now", s!.state === "CURRENT" ? "The current stage's key details are recorded when the next stage starts." : s!.state === "NOT_RECORDED" ? "This stage was not recorded when the case opened; recording it later is not built yet (it stays Not recorded)." : "Only a stage done before we started has its details edited here; an ended stage is kept as it was.", { code: "not_done_before" });
     const b = parse(StageKeyDetails, body);
     if (b.stage_version !== s!.version) stale();
     const spec = readSpec(s!.spec), checked = checkKeyDetails(spec.key_details, b.key_details, "key_details");
@@ -297,13 +304,13 @@ export class CaseStagesService {
     await this.db.$transaction(async (tx) => {
       await tx.$queryRaw`SELECT id FROM runtime_case WHERE id = ${c.id}::uuid FOR NO KEY UPDATE`;
       const now = await tx.caseStage.findUnique({ where: { id: s!.id } });
-      if (!now || now.version !== b.stage_version) stale();
+      if (!now || now.version !== b.stage_version || now.state !== s!.state) stale();
       const stored = { ...(now!.keyDetails as Record<string, StoredDetail>) };
       for (const d of spec.key_details) { if (!(d.field in b.key_details)) continue; const v = values[d.field]; if (v === undefined) delete stored[d.field]; else if (stored[d.field]?.value !== v) stored[d.field] = { value: v, by: actor.id, at: at.toISOString() }; }
       await tx.caseStage.update({ where: { id: s!.id }, data: { keyDetails: stored as object, recordedBy: actor.id, recordedAt: at, version: { increment: 1 } } });
       await writeSameEveryStage(tx, c, snap, spec.key_details, values, actor.id, at);
     });
-    await this.audit.log(c.workspaceId, actor.id, "changed", "case", c.id, `${actor.name} changed the key details of "${s!.staffName}" (done before we started) on case ${short(c.id)}`);
+    await this.audit.log(c.workspaceId, actor.id, "changed", "case", c.id, `${actor.name} changed the key details of "${s!.staffName}" (${lastCurrent ? "the route's last stage" : "done before we started"}) on case ${short(c.id)}`);
     return this.stage(actor, c.id, s!.id);
   }
 }
