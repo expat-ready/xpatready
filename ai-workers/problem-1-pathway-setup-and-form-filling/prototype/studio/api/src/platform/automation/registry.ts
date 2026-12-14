@@ -39,6 +39,15 @@ export const RecipeDef = z.strictObject({
 export type RecipeDef = z.input<typeof RecipeDef>;
 export type Recipe = z.output<typeof RecipeDef>;
 
+/** QA-696 (P-1025 (1)): a message's class is fixed by its template, never chosen by its caller. The template is the
+ *  registered step (recipe key and position): its class is the one sent, and a firm's copy of the step can only make it
+ *  stricter (MARKETING), never lighter (break m6). Undefined only when neither the registry nor a copy knows the step. */
+export function templateClassOf(registry: { get(key: string): Recipe | undefined }, key: string, position: number, copyClass?: string | null): z.infer<typeof StepClass> | undefined {
+  const registered = registry.get(key)?.steps[position - 1]?.class;
+  if (registered === undefined && (copyClass === undefined || copyClass === null)) return undefined;
+  return registered === "MARKETING" || copyClass === "MARKETING" ? "MARKETING" : "SERVICE";
+}
+
 /** Who a step may go to (the engine's EnrolShape): a front-office person or a case party, never staff. */
 export const SubjectKind = z.enum(["FO_PERSON", "CASE_PARTY"]);
 export type SubjectKind = z.infer<typeof SubjectKind>;

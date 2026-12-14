@@ -34,7 +34,7 @@ import { DocumentReceivedPayload, DocumentRequestedPayload, EVENT } from "../../
 import type { JobPort, JobRun } from "../../../ports/jobs.ts";
 import type { MessagePort } from "../../../ports/messages.ts";
 import { NOTIFICATION_KIND, type NotificationPort } from "../../../ports/notifications.ts";
-import type { AutomationRegistry, RecipeDef } from "../platform/automation/registry.ts";
+import { templateClassOf, type AutomationRegistry, type RecipeDef } from "../platform/automation/registry.ts";
 import { firmScope, withFirm } from "../platform/firm-scope.ts";
 import { logPort } from "../platform/observability/log.ts";
 import { joinPieces, readSetting, registerSetting } from "../platform/settings.ts";
@@ -165,16 +165,18 @@ export class DocumentChase {
     return was?.success ? was.data : now;
   }
 
-  /** The firm's copy of a row: on, and its wording; no copy yet → the registry's. Sends only on Send automatically. */
-  private async message(tx: Tx, firmId: string, key: string): Promise<{ send: boolean; why: string; subject: string; body: string }> {
+  /** The firm's copy of a row: on, and its wording; no copy yet → the registry's. Sends only on Send automatically. Its
+   *  class is the template's (QA-696, P-1025 (1)): the registered step's, a copy only stricter; never this caller's. */
+  private async message(tx: Tx, firmId: string, key: string): Promise<{ send: boolean; why: string; subject: string; body: string; class: "SERVICE" | "MARKETING" }> {
     const def = this.d.registry.get(key);
-    if (!def) return { send: false, why: "not registered", subject: "", body: "" };
-    const mine = await tx.autoRecipe.findFirst({ where: firmScope(firmId, { key }), select: { on: true, steps: { where: { position: 1 }, select: { mode: true, subject: true, body: true } } } });
+    if (!def) return { send: false, why: "not registered", subject: "", body: "", class: "MARKETING" };
+    const mine = await tx.autoRecipe.findFirst({ where: firmScope(firmId, { key }), select: { on: true, steps: { where: { position: 1 }, select: { mode: true, subject: true, body: true, class: true } } } });
     const step = mine?.steps[0] ?? def.steps[0];
+    const cls = templateClassOf(this.d.registry, key, 1, mine?.steps[0]?.class) ?? "MARKETING";
     const on = mine ? mine.on : def.defaultOn;
-    if (!on) return { send: false, why: "switched off", subject: step.subject, body: step.body };
-    if ((step.mode ?? "AUTO") !== "AUTO") return { send: false, why: step.mode === "OFF" ? "message switched off" : "waits for a person's approval (not built for this message)", subject: step.subject, body: step.body };
-    return { send: true, why: "", subject: step.subject, body: step.body };
+    if (!on) return { send: false, why: "switched off", subject: step.subject, body: step.body, class: cls };
+    if ((step.mode ?? "AUTO") !== "AUTO") return { send: false, why: step.mode === "OFF" ? "message switched off" : "waits for a person's approval (not built for this message)", subject: step.subject, body: step.body, class: cls };
+    return { send: true, why: "", subject: step.subject, body: step.body, class: cls };
   }
 
   /** The person's address: their own link's (an accepted one first, else the newest live one), as AG9-REQUEST's ask. */
@@ -227,7 +229,7 @@ export class DocumentChase {
       if (!m.send) return { acknowledged: false, task: !!task, why: m.why };
       const to = await this.addressOf(tx, c.id, p.subjectId);
       if (!to) return { acknowledged: false, task: !!task, why: "no working link with an email address" };
-      const r = await this.d.messages.send(tx, { firmId, person: { kind: "CASE_PARTY", id: p.subjectId }, channel: "EMAIL", class: "SERVICE", address: to,
+      const r = await this.d.messages.send(tx, { firmId, person: { kind: "CASE_PARTY", id: p.subjectId }, channel: "EMAIL", class: m.class, address: to,
         content: { subject: m.subject, text: `${m.body}\n\nReceived: ${label}` }, idempotencyKey: `case.document.received:${p.documentId}` });
       if (!r.repeated) outbox = r.outboxId;
       return { acknowledged: !r.repeated && r.state !== "SUPPRESSED" && r.state !== "FAILED" && r.state !== "BOUNCED", task: !!task, why: r.state };
@@ -274,7 +276,7 @@ export class DocumentChase {
       // By name, so the client reads the same order each time.
       const list = lines.map((l, i) => ({ name: names[i], due: l.dueOn })).sort((x, y) => x.name.localeCompare(y.name))
         .map((l) => `- ${l.name}${l.due ? ` (due ${l.due.toISOString().slice(0, 10)})` : ""}`).join("\n");   // utc-day: due_on is a date column (no time)
-      const r = await this.d.messages.send(tx, { firmId, person: { kind: "CASE_PARTY", id: p.subjectId }, channel: "EMAIL", class: "SERVICE", address: to,
+      const r = await this.d.messages.send(tx, { firmId, person: { kind: "CASE_PARTY", id: p.subjectId }, channel: "EMAIL", class: m.class, address: to,
         content: { subject: m.subject, text: `${m.body}\n\n${list}` }, idempotencyKey: chaseKey(p.subjectId, at, p.n) });
       if (!r.repeated) outbox = r.outboxId;
       // Review I1: the file owner is told only when a reminder really went (not refused by the gate, not failed, not a
