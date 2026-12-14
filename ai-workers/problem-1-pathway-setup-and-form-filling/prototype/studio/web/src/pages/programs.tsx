@@ -307,10 +307,11 @@ export function ProgramsPage() {
               </select>
             ) : null}
             <StatusChips value={filter} counts={counts} onChange={(k) => set({ f: k === "all" ? null : k }, true)} />
+            {/* QA-179: the count names its unit ("5 combinations"); To review's Needs you counts items and says so. */}
             <Tip tip={NEED_YOU}>
               <button type="button" aria-pressed={needsOnly} onClick={() => set({ n: needsOnly ? null : "1" }, true)} data-needs-you
                 className={cn("inline-flex h-8 items-center gap-1.5 rounded-full border px-3 text-sm outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50", needsOnly ? "border-warn bg-warn/10 font-semibold text-text-warn" : "border-border-strong bg-surface-raised text-text hover:bg-text/5")}>
-                <span className="size-1.5 rounded-full bg-warn" aria-hidden />Needs you<span className="tabular-nums text-xs font-semibold">{mineNeeds}</span>
+                <span className="size-1.5 rounded-full bg-warn" aria-hidden />Needs you<span className="tabular-nums text-xs font-semibold" data-needs-you-count={mineNeeds}>{mineNeeds} combination{mineNeeds === 1 ? "" : "s"}</span>
               </button>
             </Tip>
           </div>

@@ -201,7 +201,9 @@ export const releaseLineProblems = (s: Pick<Snapshot, "forms" | "document_requir
  *  the snapshot's filing order. */
 export function formsWithoutFieldMap(s: Pick<Snapshot, "forms" | "field_maps">): { form_number: string; title?: string; edition: string | null; olderMapped: boolean }[] {
   const maps = s.field_maps as (FieldMap & { form_edition?: string | null; channel?: string | null })[];
-  return (s.forms as (FormLine & { title?: string })[]).filter((f) => (f.form_kind ?? "data_form") === "data_form")
+  // CS-98r-2 (G5/P-248 counts "an online-only form" as a form line; P-171 (3); Lead 12 on #5845): a line the library holds
+  // as online-only has no PDF to map, so it is not asked for a field map. Only such a line: every PDF line still is.
+  return (s.forms as (FormLine & { title?: string; online_only_filing?: boolean })[]).filter((f) => (f.form_kind ?? "data_form") === "data_form" && !f.online_only_filing)
     .map((f) => ({ f, inUse: pdfMapInUse(maps, f.form_number) })).filter(({ inUse }) => !inUse?.entries.length)
     .map(({ f, inUse }) => ({ form_number: f.form_number, title: f.title, edition: inUse?.form_edition ?? null,
       olderMapped: !!inUse && maps.some((m) => m !== inUse && m.form_number === f.form_number && m.channel !== "ONLINE" && m.entries.length) }));
