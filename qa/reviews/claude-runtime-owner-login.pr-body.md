@@ -30,7 +30,7 @@ Row **RDS-OWNER-LOGIN-ROLE**. Its text is on `claude/answers-records-1214-next` 
 1. owner-role.sql (done). 2. RDS-shape proof as the new role, fresh and handover, with mutations (done). 3. Runbook §3a (done). 4. Reviewer and breaker (schema and permissions) on the exact head. 5. Staging: the founder's AWS session runs §3a; then RDS-ROTATION-INSIGHTS's deploy may go. Production stays on hold.
 
 ## Done when (stop after 3 tries)
-* On an RDS-shaped database (`tools/rds-shape-check.sh`), every migration on main applies as the new role, and `xr_admin` is never used. **Met:** `PGBIN=/usr/lib/postgresql/18/bin bash tools/rds-shape-check.sh 15431` gives 51 PASS, `all passed`, exit 0. The one admin step is the person's `owner-role.sql`; the connection-log lines show no admin session after it.
+* On an RDS-shaped database (`tools/rds-shape-check.sh`), every migration on main applies as the new role, and `xr_admin` is never used. **Met:** `PGBIN=/usr/lib/postgresql/18/bin bash tools/rds-shape-check.sh 15431` gives 53 PASS, `all passed`, exit 0. The one admin step is the person's `owner-role.sql`; the connection-log lines show no admin session after it.
 * The PF-12 wall checks (`tests/check_pf12_walls.ts`) pass. See Checks; it runs on the lane's own cluster (see Questions).
 * A staging runbook (steps and exit codes, never a value) ends with §8 step 1 printing the new role's name. **Written:** RUNBOOK-secrets.md §3a step 7. **Not run yet:** it needs the founder's AWS session (this lane has no AWS access).
 
@@ -38,8 +38,15 @@ Mutation: owner-role.sql step 5 (default privileges for xr_owner) removed -> `to
 Mutation: owner-role.sql step 3 (the admin's memberships copied to xr_owner) skipped -> `tools/rds-shape-check.sh` fails both handover clusters ("must be owner of function money_trust_request_write", "must be able to SET ROLE xr_case_lookup"), 8 failed, exit 1; restored, exit 0
 
 ## Checks and results
-* `PGBIN=/usr/lib/postgresql/18/bin bash tools/rds-shape-check.sh 15431`: 51 PASS, all passed, exit 0 (on main before this change: all passed, exit 0)
+* `PGBIN=/usr/lib/postgresql/18/bin bash tools/rds-shape-check.sh 15431`: 53 PASS, all passed, exit 0 (on main before this change: all passed, exit 0)
 * SUITES_PLACEHOLDER
+
+## Review round 1 (reviewer agent on 62a61c5b92e658fbef076f976f8ad2240501f2c7: Changes, 1 Important, 3 Nits; `product/screens/RDS-OWNER-LOGIN-ROLE/review.md`)
+* I1 (a second run fails where the admin has no BYPASSRLS, as staging's has none: PostgreSQL 16+ refuses even a restated NOBYPASSRLS): fixed in the next commit. ALTER ROLE now names only the attributes that must change. A BYPASSRLS change the admin cannot make stops with a `stopped:` line. The first handover cluster now runs with an admin without BYPASSRLS, and `mode=handover` twice passes there ("run again changes nothing and passes (admin BYPASSRLS: f)").
+* N1 (tablespaces the admin owns are moved by REASSIGN): fixed; they are handed back like the other databases.
+* N2 (no lock timeout while the job runner is live): fixed with `SET LOCAL lock_timeout = '10s'`. Nothing changes on a timeout; run it again.
+* N3 (default privileges WITH GRANT OPTION or on schemas): fixed; the script stops on either and names it (no migration sets them).
+* Reviewer's question (pg-boss never started as `xr_owner_a`): see Questions 4.
 
 ## Duplicate check
 Duplicate check: searched BACKLOG*.md and history/BACKLOG-done-*.md ("owner login", "xr_owner", "DATABASE_OWNER_URL"), open PRs (records PRs included: #7021, #6995 name it only as this row), main's code (`xr_owner` appears nowhere) and qa/BUGS.md; none. RDS-ROTATION-INSIGHTS only checks and stops; PF-8b-f5..f8 shaped the roles, not the owner's login.
@@ -53,6 +60,7 @@ Nothing changes on :4400 (no app code). Cost US$0 (local throwaway clusters only
 ## Questions
 1. Question for the tech lead: how does a person reach staging's database as the admin (the way `xr_app`'s password was set)? The repository does not say, and §3a says "not known". Recommendation: AWS CloudShell in a VPC environment in the database's subnets, with psql; the founder runs it.
 2. Question for the tech lead: `tests/check_pf12_walls.ts` builds its scratch databases on the lane's superuser cluster (54329, `xr_studio`), not on an RDS shape. The RDS-shaped wall lines run as the owner in `rds-shape-check.sh`. Recommendation: count that as the row's "PF-12 wall checks pass", and run check_pf12_walls as it is for no regression. Making it RDS-shaped would be a row of its own.
+4. pg-boss was not started as `xr_owner_a` here; only `prisma migrate deploy` and psql ran as it. pg-boss reads `current_user`-independent SQL on its own schema, which REASSIGN moves to `xr_owner`. Recommendation: §3a step 5's health check plus one job run on staging is the proof.
 3. Production's empty database needs `mode=fresh` (CREATEROLE BYPASSRLS) before the first migrations, then `mode=handover`. Recommendation: keep that order in §3a and decide nothing more until production's hold is lifted.
 
 Context share: about 40 %.

@@ -128,6 +128,8 @@ out=$(migrate "$H" xr_admin "$STUDIO/var/rds-shape-$H.config.ts"); rm -f "$STUDI
 ok "$L: the admin applied every migration up to $SPLIT" "$(echo "$out" | has 'All migrations have been successfully applied')" "1"
 h() { psql -h 127.0.0.1 -p "$H" -d xr_rds -At -U "$OWNER" -c "$1" 2>&1 | tail -1; }
 hall() { psql -h 127.0.0.1 -p "$H" -d xr_rds -At -U xr_app -c "$1" 2>&1; }
+# review I1: staging's admin has no BYPASSRLS (RUNBOOK-secrets.md §4); the first handover cluster's admin loses it here
+[ "$H" = $((PORT + 5)) ] && psql -h 127.0.0.1 -p "$H" -U postgres -d postgres -qc "ALTER ROLE xr_admin NOBYPASSRLS" >/dev/null
 hout=$(owner_role "$H" handover)
 ok "$L: owner-role.sql mode=handover moves the admin's database to xr_owner" "$(echo "$hout" | has 'xr_owner owns database xr_rds')" "1"
 hadmin=$(admin_sessions "$H")
@@ -146,6 +148,8 @@ ok "$L: the sealed-store count runs for the owner (PF-8s part 3b, EXECUTE for th
 psql -h 127.0.0.1 -p "$H" -d xr_rds -At -U postgres -c "insert into platform_firm (id, key, operating_name, country_code, contact_email, updated_at) values ('11111111-1111-1111-1111-111111111111','walls-a','Firm A','CA','a@example.test',now()), ('22222222-2222-2222-2222-222222222222','walls-b','Firm B','CA','b@example.test',now())" >/dev/null
 ok "$L: walls after the handover: xr_app as firm A reads only firm A, with no firm none" \
   "$(hall "select set_config('app.firm_id','11111111-1111-1111-1111-111111111111',false); select string_agg(key, ',') from platform_firm" | tail -1),$(hall 'select count(*) from platform_firm' | tail -1)" "walls-a,0"
+ok "$L: owner-role.sql mode=handover run again changes nothing and passes (admin BYPASSRLS: $(psql -h 127.0.0.1 -p "$H" -At -U postgres -d postgres -c "select rolbypassrls from pg_roles where rolname = 'xr_admin'"))" "$(owner_role "$H" handover | has 'xr_owner owns database xr_rds')" "1"
+hadmin=$(admin_sessions "$H")
 ok "$L: the admin opened no session after the handover (server connection log)" "$(admin_sessions "$H")" "$hadmin"
 ok "$L: a person's emergency path stays: the admin may act as xr_owner" "$(psql -h 127.0.0.1 -p "$H" -d xr_rds -At -U postgres -c "select pg_has_role('xr_admin','xr_owner','SET')")" "t"
 rm -rf "$HCONF"

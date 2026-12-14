@@ -25,12 +25,15 @@
   SELECT 1/0 AS no_mode_given;
 \endif
 BEGIN;
+-- step 4 takes every table's lock until COMMIT while the job runner is live: wait at most 10 s for one, then stop (nothing
+-- changed); run it again at a quieter minute
+SET LOCAL lock_timeout = '10s';
 SELECT set_config('xr_owner_role.mode', :'mode', true) AS mode;
 DO $owner$
 DECLARE
   mode text := current_setting('xr_owner_role.mode');
   admin text := current_user;
-  r record; login text; attrs text; others text[];
+  r record; login text; attrs text; others text[]; spaces text[]; want_cr boolean := (current_setting('xr_owner_role.mode') = 'fresh');
 BEGIN
   IF mode NOT IN ('fresh', 'handover') THEN
     RAISE EXCEPTION 'owner-role.sql: mode must be fresh or handover, not %', mode;
@@ -51,12 +54,21 @@ BEGIN
   END IF;
 
   -- 1. the owner role; its attributes follow the mode (fresh: what PF-12 and CS-W1 need; handover: none of them)
-  --    (SUPERUSER and REPLICATION are named only when the role is made: only a superuser may name them in ALTER ROLE)
-  attrs := 'NOLOGIN NOCREATEDB ' || CASE mode WHEN 'fresh' THEN 'CREATEROLE BYPASSRLS' ELSE 'NOCREATEROLE NOBYPASSRLS' END;
+  --    (ALTER ROLE names an attribute only when it must change: PostgreSQL 16+ lets only a role with BYPASSRLS name
+  --    BYPASSRLS, and only a superuser name SUPERUSER or REPLICATION, even to restate them; staging's admin has no BYPASSRLS)
   IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'xr_owner') THEN
-    EXECUTE 'CREATE ROLE xr_owner NOSUPERUSER NOREPLICATION ' || attrs;
+    EXECUTE 'CREATE ROLE xr_owner NOLOGIN NOSUPERUSER NOREPLICATION NOCREATEDB '
+      || CASE WHEN want_cr THEN 'CREATEROLE BYPASSRLS' ELSE 'NOCREATEROLE NOBYPASSRLS' END;
   ELSE
-    EXECUTE 'ALTER ROLE xr_owner ' || attrs;
+    SELECT concat_ws(' ', CASE WHEN rolcanlogin THEN 'NOLOGIN' END, CASE WHEN rolcreatedb THEN 'NOCREATEDB' END,
+                     CASE WHEN rolcreaterole <> want_cr THEN CASE WHEN want_cr THEN 'CREATEROLE' ELSE 'NOCREATEROLE' END END,
+                     CASE WHEN rolbypassrls <> want_cr THEN CASE WHEN want_cr THEN 'BYPASSRLS' ELSE 'NOBYPASSRLS' END END)
+      INTO attrs FROM pg_roles WHERE rolname = 'xr_owner';
+    IF attrs LIKE '%BYPASSRLS%' AND NOT (SELECT rolbypassrls FROM pg_roles WHERE rolname = admin) THEN
+      RAISE EXCEPTION 'owner-role.sql stopped: xr_owner''s BYPASSRLS must change (to %) and % has no BYPASSRLS to change it', CASE WHEN want_cr THEN 'on' ELSE 'off' END, admin
+        USING HINT = 'Ask the tech lead: on Amazon RDS a role with BYPASSRLS (rds_superuser''s grant) makes that change once.';
+    END IF;
+    IF attrs <> '' THEN EXECUTE 'ALTER ROLE xr_owner ' || attrs; END IF;
   END IF;
   -- the admin: a member with xr_owner's rights (REASSIGN OWNED and ALTER DATABASE need them), for a person's emergency use
   EXECUTE format('GRANT xr_owner TO %I WITH INHERIT TRUE, SET TRUE', admin);
@@ -66,7 +78,10 @@ BEGIN
     IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = login) THEN
       EXECUTE format('CREATE ROLE %I LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS', login);
     ELSE
-      EXECUTE format('ALTER ROLE %I LOGIN NOCREATEDB NOCREATEROLE NOBYPASSRLS', login);
+      SELECT concat_ws(' ', CASE WHEN NOT rolcanlogin THEN 'LOGIN' END, CASE WHEN rolcreatedb THEN 'NOCREATEDB' END,
+                       CASE WHEN rolcreaterole THEN 'NOCREATEROLE' END, CASE WHEN rolbypassrls THEN 'NOBYPASSRLS' END)
+        INTO attrs FROM pg_roles WHERE rolname = login;
+      IF attrs <> '' THEN EXECUTE format('ALTER ROLE %I ', login) || attrs; END IF;
     END IF;
     EXECUTE format('GRANT xr_owner TO %I WITH INHERIT FALSE, SET TRUE', login);
     EXECUTE format('ALTER ROLE %I SET role = %L', login, 'xr_owner');
@@ -84,10 +99,15 @@ BEGIN
 
   -- 4. ownership: everything the admin owns in this database (tables, sequences, functions, types, schemas, the
   --    migrations table, the job runner's schema) and this database itself; an extension's own objects keep their owner. REASSIGN OWNED also moves every OTHER
-  --    database the admin owns (tried on PostgreSQL 18): those are handed back at once, in this same transaction.
+  --    database and tablespace the admin owns (tried on PostgreSQL 18): those are handed back at once, in this same
+  --    transaction.
   SELECT coalesce(array_agg(d.datname::text), '{}') INTO others FROM pg_database d
     WHERE d.datdba = (SELECT oid FROM pg_roles WHERE rolname = admin) AND d.datname <> current_database();
+  SELECT coalesce(array_agg(t.spcname::text), '{}') INTO spaces FROM pg_tablespace t WHERE t.spcowner = (SELECT oid FROM pg_roles WHERE rolname = admin);
   EXECUTE format('REASSIGN OWNED BY %I TO xr_owner', admin);
+  FOR i IN 1 .. coalesce(array_length(spaces, 1), 0) LOOP
+    EXECUTE format('ALTER TABLESPACE %I OWNER TO %I', spaces[i], admin);
+  END LOOP;
   FOR i IN 1 .. coalesce(array_length(others, 1), 0) LOOP
     EXECUTE format('ALTER DATABASE %I OWNER TO %I', others[i], admin);
   END LOOP;
@@ -98,11 +118,15 @@ BEGIN
   IF EXISTS (SELECT 1 FROM pg_default_acl d WHERE d.defaclrole = (SELECT oid FROM pg_roles WHERE rolname = admin) AND d.defaclnamespace = 0) THEN
     RAISE EXCEPTION 'owner-role.sql stopped: % has default privileges for every schema; no migration sets those, so ask the tech lead', admin;
   END IF;
+  IF EXISTS (SELECT 1 FROM pg_default_acl d, aclexplode(d.defaclacl) a WHERE d.defaclrole = (SELECT oid FROM pg_roles WHERE rolname = admin)
+             AND (a.is_grantable OR d.defaclobjtype NOT IN ('r', 'S', 'f', 'T'))) THEN
+    RAISE EXCEPTION 'owner-role.sql stopped: % has a default privilege WITH GRANT OPTION or on schemas; no migration sets those, so ask the tech lead', admin;
+  END IF;
   FOR r IN SELECT n.nspname, d.defaclobjtype, a.privilege_type, a.grantee
            FROM pg_default_acl d JOIN pg_namespace n ON n.oid = d.defaclnamespace, aclexplode(d.defaclacl) a
            WHERE d.defaclrole = (SELECT oid FROM pg_roles WHERE rolname = admin) LOOP
     EXECUTE format('ALTER DEFAULT PRIVILEGES FOR ROLE xr_owner IN SCHEMA %I GRANT %s ON %s TO %s', r.nspname, r.privilege_type,
-      CASE r.defaclobjtype WHEN 'r' THEN 'TABLES' WHEN 'S' THEN 'SEQUENCES' WHEN 'f' THEN 'FUNCTIONS' WHEN 'T' THEN 'TYPES' WHEN 'n' THEN 'SCHEMAS' END,
+      CASE r.defaclobjtype WHEN 'r' THEN 'TABLES' WHEN 'S' THEN 'SEQUENCES' WHEN 'f' THEN 'FUNCTIONS' WHEN 'T' THEN 'TYPES' END,
       CASE WHEN r.grantee = 0 THEN 'PUBLIC' ELSE quote_ident(pg_get_userbyid(r.grantee)) END);
   END LOOP;
 
