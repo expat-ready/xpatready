@@ -54,7 +54,14 @@ try {
   await sw(true);
   const before = counts();
   const todos = ((await api(A.token, "GET", "/portal/todos")).body as unknown as { todos: PortalTodo[] }).todos;
-  const t = todos.find((x) => x.status === "to_answer" && x.caseId === caseId)!, docTodo = todos.find((x) => x.kind === "document")!;
+  // B3 saves one answer and expects the wizard to move on, so the to-do is one whose item asks one question: a part with
+  // more left keeps the client on it with the summary (QA-36). Which to-do comes first follows the questionnaire's order
+  // (QA-439 put the principal's Personal details, four questions, first), so it is chosen by its question count, not place;
+  // a list's item ("Entries in …") is one line too, but has no one field to answer, so it is left out.
+  const items = ((await api(A.token, "GET", `/portal/cases/${caseId}/still-needed`)).body as { items?: { id: string; questions: string[] }[] } | null)?.items ?? [];
+  const oneQ = new Set(items.filter((i) => i.questions.length === 1 && !/^Entries in /.test(i.questions[0])).map((i) => i.id));
+  const asked = todos.filter((x) => x.status === "to_answer" && x.caseId === caseId);
+  const t = asked.find((x) => oneQ.has(x.id.slice(x.id.indexOf("~") + 1)))!, docTodo = todos.find((x) => x.kind === "document")!;
   const itemId = t.id.slice(t.id.indexOf("~") + 1);
 
   // --------------------------------------------------------------------------------------------------- B1
