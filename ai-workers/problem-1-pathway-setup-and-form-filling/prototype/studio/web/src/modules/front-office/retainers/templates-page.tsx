@@ -16,7 +16,7 @@ import { Loading } from "../sales/loading";
 import { SalesFrame, useStaff } from "../sales/sales-frame";
 import { staffApi, StaffApiError, staffToken } from "../sales/session";
 import { TemplateChecklist } from "./contract";
-import { dateWords } from "@/lib/format";
+import { dateWords, LOADING_TIME } from "@/lib/format";
 import { useFirmZone } from "@/lib/firm-zone";
 
 const KEY = "agent/retainer:configure-template";
@@ -38,8 +38,8 @@ async function saveFile(path: string, name: string) {
   if (!res.ok) throw new Error();
   const a = document.createElement("a"); a.href = URL.createObjectURL(await res.blob()); a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 30_000);   // review m9
 }
-/** QA-613: through the one formatter (lib/format.ts), in the firm's zone; nothing while the zone loads. */
-const day = (iso: string, zone: string | null) => (zone ? dateWords(iso, zone) : "");
+/** QA-613: through the one formatter (lib/format.ts), in the firm's zone; "…" while the zone loads. */
+const day = (iso: string, zone: string | null) => (zone ? dateWords(iso, zone) : LOADING_TIME);
 
 function TemplatesBody() {
   const zone = useFirmZone();   // QA-613: dates in the firm's zone, never the browser's

@@ -8,14 +8,14 @@ import { useQuery } from "@tanstack/react-query";
 import { z } from "zod";
 import { Notice } from "@/components/ui/controls";
 import { staffApi } from "../sales/session";
-import { dateTimeWords } from "@/lib/format";
+import { dateTimeWords, LOADING_TIME } from "@/lib/format";
 import { useFirmZone } from "@/lib/firm-zone";
 
 const Signing = z.object({
   signers: z.array(z.object({ role: z.string(), name: z.string(), declinedAt: z.string().nullable().optional(), declineReason: z.string().nullable().optional() })),
 }).passthrough();
-/** QA-613: through the one formatter (lib/format.ts), in the firm's zone; nothing while the zone loads. */
-const day = (iso: string, zone: string | null) => (zone ? dateTimeWords(iso, zone) : "");
+/** QA-613: through the one formatter (lib/format.ts), in the firm's zone; "…" while the zone loads. */
+const day = (iso: string, zone: string | null) => (zone ? dateTimeWords(iso, zone) : LOADING_TIME);
 /** A sentence's full stop, never a second one after "a.m." (the walk: "4:48 a.m.."). */
 const stop = (s: string) => (s.endsWith(".") ? s : `${s}.`);
 

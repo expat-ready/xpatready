@@ -169,7 +169,7 @@ try {
   await openRetainer(r, RA); await firmCard(r).getByRole("checkbox").waitFor({ timeout: 15_000 });
   const cardText = await firmCard(r).innerText();
   ok("R1.54 FO-6ds r154 A-1 pass: the representative sees \"Sign for the firm\" with \"<client> signed on <date>. You sign last, as the representative.\"",
-    await r.getByRole("heading", { name: "Sign for the firm" }).count() === 1 && /signed on [A-Z][a-z]{2} \d{1,2}, \d{4}\. You sign last, as the representative\./.test(cardText), cardText);
+    await r.getByRole("heading", { name: "Sign for the firm" }).count() === 1 && /signed on \d{1,2} [A-Z][a-z]{2} \d{4}\. You sign last, as the representative\./   /* ONE-FORMATTER: "2 Dec 2026" */.test(cardText), cardText);
   for (const w of [375, 1024, 1440]) {
     await r.setViewportSize({ width: w, height: 900 });
     const wide = await r.evaluate(() => document.documentElement.scrollWidth - window.innerWidth), h = (await r.getByRole("button", { name: "Sign for the firm" }).boundingBox())?.height ?? 0;

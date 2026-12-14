@@ -16,6 +16,8 @@ import { PrismaClient } from "@prisma/client";
 import { chromium, type Page } from "playwright";
 import { seedSampleFirmsFrontOffice } from "../api/src/front-office/firm-seed.ts";
 import { seedSampleFirms } from "../api/src/platform/seed-sample-firms.ts";
+import { readSetting, TIME_ZONE } from "../api/src/platform/settings.ts";
+import { dateWords } from "../web/src/lib/format.ts";
 import { client, recorder } from "./runtime/api.ts";
 import launchLib from "../acceptance/lib/launch-options.cjs";
 const { default: AxeBuilder } = createRequire(import.meta.url)("@axe-core/playwright") as typeof import("@axe-core/playwright");
@@ -105,7 +107,8 @@ try {
   // ---------------------------------------------------------------------------------------------- the retainer page
   await openRetainer(r, D.id); await r.locator("[data-declined-panel] [data-decline-reason]").waitFor({ timeout: 15_000 }).catch(() => undefined);
   const panel = (await r.locator("[data-declined-panel]").innerText().catch(() => "")).replace(/\s+/g, " ");
-  const date = new Date().toLocaleDateString("en-CA", { dateStyle: "medium" });
+  // ONE-FORMATTER (QA-613): the decline's date reads in the firm's zone through the one formatter ("13 Dec 2026, 19:53").
+  const date = dateWords(new Date().toISOString(), await readSetting<string>(db, A, TIME_ZONE.key));
   ok("R1.55 J-55 W3 / FO-5sd pass: after the client's decline the retainer page reads Declined with the client's reason word for word and the date",
     (await status(r).innerText()) === "Declined" && (await r.locator("[data-decline-reason]").innerText({ timeout: 2_000 }).catch(() => "(none shown)")) === REASON && panel.includes(`${D.name} declined version 1 on ${date}`), panel.slice(0, 260));
   ok("R1.55 FO-5sd: the panel's sentence ends with one full stop (never \"a.m..\")", !/\.\.(\s|$)/.test(panel), panel.slice(0, 120));

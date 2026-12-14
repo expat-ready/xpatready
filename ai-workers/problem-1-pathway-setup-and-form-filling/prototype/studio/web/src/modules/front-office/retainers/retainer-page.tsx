@@ -22,14 +22,14 @@ import { DeclinedNotice } from "./declined";
 import { OFFLINE_FROM, SignedOfflinePanel, WITHDRAWABLE, WithdrawPanel } from "./end-panels";
 import { FirmSignCard, SignedFiles } from "./firm-sign";
 import { HelpTip } from "@/modules/platform/help/help-tip";   // PL-9: the "?" beside this step
-import { dateTimeWords } from "@/lib/format";
+import { dateTimeWords, LOADING_TIME } from "@/lib/format";
 import { useFirmZone } from "@/lib/firm-zone";
 
 type Row = { label: string; amount: string; when: string; dueOn: string };
 const rowsOf = (r: Retainer): Row[] => r.version.fees.map((f) => ({ label: f.label, amount: f.amountMinor === null ? "" : (Number(f.amountMinor) / 100).toFixed(2), when: f.when, dueOn: f.dueOn ?? "" }));
 const when = (code: string) => WHEN.find(([k]) => k === code)?.[1] ?? code;
-/** QA-613: through the one formatter (lib/format.ts), in the firm's zone; nothing while the zone loads. */
-const day = (iso: string | null, zone: string | null) => (zone ? dateTimeWords(iso, zone) : "");
+/** QA-613: through the one formatter (lib/format.ts), in the firm's zone; "…" while the zone loads. */
+const day = (iso: string | null, zone: string | null) => (!iso ? "" : zone ? dateTimeWords(iso, zone) : LOADING_TIME);
 /** A company contact's role in words (review n3). */
 const ROLE: Record<string, string> = { SIGNATORY: "Signatory", PRIMARY: "Primary contact", HR: "HR", BILLING: "Billing", OTHER: "Other" };
 const BLOCKER_FIELD: Record<string, string> = { fees: "fo-fees", representativeStaffId: "fo-rep", "client.name": "fo-values", signerPersonId: "fo-signer" };

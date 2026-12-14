@@ -16,13 +16,13 @@ import { useStaff } from "../sales/sales-frame";
 import { staffApi, StaffApiError, staffToken } from "../sales/session";
 import { CONSENT_TEXT, CONSENT_TEXT_VERSION, R_KEY, SigningState, type Retainer } from "./contract";
 import { NewTabLink } from "@/components/new-tab-link";
-import { dateWords } from "@/lib/format";
+import { dateWords, LOADING_TIME } from "@/lib/format";
 import { useFirmZone } from "@/lib/firm-zone";
 
 const POLL_MS = 10_000, POLL_MAX_MS = 60_000;   // A-4: every 10 s while it waits, doubling on a failure, at most a minute
 const RENEW_BEFORE_MS = 30_000;                  // A-3: a fresh link 30 s before the frame's link ends, while it has not loaded
-/** QA-613: through the one formatter (lib/format.ts), in the firm's zone; nothing while the zone loads. */
-const day = (iso: string | null | undefined, zone: string | null) => (zone ? dateWords(iso, zone) : "");
+/** QA-613: through the one formatter (lib/format.ts), in the firm's zone; "…" while the zone loads. */
+const day = (iso: string | null | undefined, zone: string | null) => (!iso ? "" : zone ? dateWords(iso, zone) : LOADING_TIME);
 const LOST = "We could not open the signing page. Try again.";
 const WORDING = "The consent wording changed. Open the agreement again to read it.";
 /** A-5 (challenge m2): the API's LINK_LOST says "Send it again", which a Client signed retainer cannot do; this page offers
