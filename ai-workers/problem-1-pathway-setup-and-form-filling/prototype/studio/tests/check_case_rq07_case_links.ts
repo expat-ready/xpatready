@@ -202,10 +202,14 @@ try {
   const [c1, c2, c3] = [randomUUID(), randomUUID(), randomUUID()], SW = randomUUID();
   S(`set session_replication_role = replica; insert into runtime_case (id, workspace_id, combination_id, client_actor_id, created_by, case_number, firm_key, firm_id) values
     ('${c1}', '${SW}', '${randomUUID()}', 'user-P', 'user-O', 'C-1999-00001', 'sample-firm', '${SA}'), ('${c2}', '${SW}', '${randomUUID()}', 'user-P', 'user-O', 'C-1999-00002', 'sample-firm', '${SA}'), ('${c3}', '${SW}', '${randomUUID()}', 'user-P', 'user-O', 'C-1999-00003', 'sample-solo', '${SB}')`);
-  const casesBefore = S(`select md5(string_agg(t::text, ',' order by id)) from runtime_case t`);
+  // AG18-CASE: a later migration may add a column to runtime_case (additive); "unchanged" is every column the cases had
+  // before, compared value for value, never the row's width.
+  const caseCols = S(`select string_agg(quote_ident(column_name), ',' order by ordinal_position) from information_schema.columns where table_schema = current_schema() and table_name = 'runtime_case'`);
+  const casesHash = () => S(`select md5(string_agg(row(${caseCols})::text, ',' order by id)) from runtime_case`);
+  const casesBefore = casesHash();
   for (const d of migs.filter((x) => x >= NEW)) F(join(MIG, d, "migration.sql"));
   ok("RQ-07 M2 pass: on a copy with existing cases the migration applies (with every later one); the cases are unchanged and case_link starts empty",
-    S(`select md5(string_agg(t::text, ',' order by id)) from runtime_case t`) === casesBefore && S(`select count(*) from case_link`) === "0");
+    casesHash() === casesBefore && S(`select count(*) from case_link`) === "0");
   ok("RQ-07 M2 fail: the migration does not apply twice", /already exists/.test(errOf(() => F(join(MIG, NEW, "migration.sql")))));
   S(`create table if not exists _prisma_migrations (migration_name text)`);
   F(join(MIG, NEW, "rollback.sql"));
