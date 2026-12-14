@@ -74,3 +74,28 @@ Changes: one open Important (finding 1). It is a wording fix in two rows and the
 Findings 2 and 3 can be fixed in the same push.
 
 Reviewer: Changes 5d82c482becf8f68c037392a17b1f33506f7d995
+
+---
+
+# Round 2 (diff only)
+
+Head reviewed: `06417372adc3b152b84f9e6edde7ae8f247cdb44`. Read only `git diff 5d82c482be..06417372ad` (REVIEW.md §6):
+`qa/BUGS-CLOSED.md` (rows QA-624, QA-515 and QA-519 reworded), the PR body, and this review file committed as written.
+No test, app or `qa/BUGS.md` change; the Type, Capability and Found cells of the three edited rows are unchanged.
+
+**0 Important, 0 Nit, 0 Pre-existing** (new in this round)
+
+* **Finding 1 (Important): fixed.** QA-515 and QA-519 now cite the wait (`check_forms_qa206_name_browser.cjs:86-88`), the
+  hold (76-77) and Enter on Accept (98), which match the file. They date the race fix to 20 Nov and give aa40113201 only as
+  the hold. The "CPU 4x on every run" claim is gone from the rows and the body. The CPU=4 pass is given as the reviewer's
+  single run (16/0, exit 0), which is what was run.
+* **Finding 2 (Nit): fixed.** QA-624 and the body cite lines 146 and 154.
+* **Finding 3 (Nit): fixed.** QA-515 says it names no step, kept no log, and closes on its own rule (three first-try greens).
+* The body's new round-1 answers paragraph matches the findings above. Its "Stop after 3 tries (2 used)" is consistent with
+  one fix round. Its line "`run-suites.sh --changed origin/main..HEAD` on 5d82c482be: exit 0" is the builder's own run; I
+  did not re-run it, and it does not change the closure evidence.
+
+## Verdict
+Approve: no open Important; both Nits fixed. Not a risky PR (records only, REVIEW.md §5).
+
+Reviewer: Approve 06417372adc3b152b84f9e6edde7ae8f247cdb44
