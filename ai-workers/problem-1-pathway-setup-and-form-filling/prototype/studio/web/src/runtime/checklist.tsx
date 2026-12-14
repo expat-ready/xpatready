@@ -11,6 +11,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { api, ApiError, useActorId, useApi } from "@/lib/api";
 import { Button, Dialog, Field, Input, Notice, Pill } from "@/components/ui/controls";
 import { Skeleton } from "@/components/ui/skeleton";
+import { Tip, TipProvider } from "@/components/status";   // PL22-K5-PLAIN (QA-1121): a tooltip on hover and focus for the icon-only line menu
 import { StandIn } from "@/components/stand-in";
 import { ACCEPT_FROM, MAX_OTHER_NAME, MISSING_STATES, NOT_APPLICABLE_FROM, REJECT_FROM, REQUEST_FROM, UPLOAD_FROM, WAIVE_FROM, type LineState, type StoredDocument } from "../../../contracts/documents";
 import { lineId, noRetryOnRefusal } from "./questionnaire";
@@ -309,11 +310,11 @@ function LineRow({ caseId, p, people, l, nameOf }: { caseId: string; p: Person; 
         <input ref={file} type="file" className="sr-only" tabIndex={-1} aria-hidden accept="application/pdf,image/jpeg,image/png" data-upload-input
           onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; if (f) void upload(f); }} />
         <MenuRoot modal={false}>
-          <DropdownMenu.Trigger asChild><Button ref={trigger} size="sm" variant="ghost" aria-label={`Actions for ${label}`} aria-busy={busy || uploading || undefined} data-line-menu>
+          <TipProvider><Tip tip={`Actions for ${label}`}><DropdownMenu.Trigger asChild><Button ref={trigger} size="sm" variant="ghost" aria-label={`Actions for ${label}`} aria-busy={busy || uploading || undefined} data-line-menu>
             {/* Review r2: a spinner while the line's request runs, without disabling the button (focus stays on it). */}
-            {busy || uploading ? <span className="size-3.5 animate-spin motion-reduce:animate-none rounded-full border-2 border-current border-t-transparent" aria-hidden data-line-busy /> : <MoreHorizontal />}</Button></DropdownMenu.Trigger>
+            {busy || uploading ? <span className="size-3.5 animate-spin motion-reduce:animate-none rounded-full border-2 border-current border-t-transparent" aria-hidden data-line-busy /> : <MoreHorizontal />}</Button></DropdownMenu.Trigger></Tip></TipProvider>
           <DropdownMenu.Portal>
-            <DropdownMenu.Content align="end" sideOffset={4} onCloseAutoFocus={(e) => { if (signingIn.current) { signingIn.current = false; e.preventDefault(); } }} className="z-50 min-w-[220px] rounded-lg border border-border bg-surface-raised p-1 text-sm shadow-lg">
+            <DropdownMenu.Content align="end" sideOffset={4} onCloseAutoFocus={(e) => { if (signingIn.current) { signingIn.current = false; e.preventDefault(); } }} className="z-[70] min-w-[220px] rounded-lg border border-border bg-surface-raised p-1 text-sm shadow-lg">
               {/* AG9-REJECT (AG-9-7, AG-9-10): a file in review is accepted once its virus check passed (review I-1), or rejected with a reason the client reads. */}
               {ACCEPT_FROM.includes(l.state) && currents.length && currents.every((d) => !d.scan || d.scan === "CLEAN") ? <DropdownMenu.Item className={item} disabled={busy} onSelect={() => void accept()} data-action="accept">Accept the file</DropdownMenu.Item> : null}
               {REJECT_FROM.includes(l.state) && currents.length ? <DropdownMenu.Item className={item} onSelect={() => setNa("reject")} data-action="reject">Reject the file…</DropdownMenu.Item> : null}
