@@ -69,3 +69,33 @@ A real screen reader; an intended user's unaided walk (D17/D20, the founder's); 
 **Verdict: Block** — fix finding 1 (a failing-then-passing test for "From the lead"), then round 2 (diff only).
 
 Reviewer: Changes 52eb40ccf1218979797359047901f615241b06b6
+
+# Round 2 (diff only, P-277)
+
+Diff `52eb40cc..246abeaa7b48404a35dc4adcaa2fd711acac85fd`: `tests/check_cs106c_case_scores.ts` (+2 checks, heading regex
+pinned), `web/src/runtime/eligibility.tsx:171` (fallback), the PR body, and my round-1 files. Nothing raised outside it.
+
+**0 Important, 0 Nit, 0 Pre-existing**
+
+## Earlier findings
+1. **Important 1 (From the lead untested): fixed, root cause of the gap.** `check_cs106c_case_scores.ts:256-262` reads the
+   lead result's release from the database (pack number and internal counter) and requires every API
+   `from_lead.results[].release_label` to equal `Release <pack>`; `:294` pins the heading to `From the lead (Release <pack>, date)`;
+   `:295-297` requires every `[data-lead-release]` to read `Release <pack>` and the block text to hold no `Release <internal>`.
+   Cannot pass empty: `leadPack > 0` fails when there is no lead result or no pack (`coalesce(…, 0)`), `leadPack !== leadInternal`
+   fails if the copy cannot tell the two apart, `fl?.results?.every` is falsy with no `from_lead`, and `leadLines.length > 0`.
+   The heading and lines both render `release_label` (`eligibility-scores.tsx:69,73`), so an API or page regression is caught.
+   Rerun on my own copy (`isolated.sh cs106c2 4479`, never :4400): green **48 passed, 0 failed, exit 0**. Mutation
+   (`release_label: \`Release ${r.version}\`` in `fromLead`, `assessments.ts:151`): **45 passed, 3 failed, exit 1**, the API line
+   (`leadPack 4, leadInternal 3, labels ["Release 3"]`), the heading and the lead lines. Restored (`git status` clean), copy stopped.
+2. **Nit 2 (fallback to internal counter): fixed.** `eligibility.tsx:171` is now `c.release?.label ?? ""`.
+
+## Journey score
+Raised to **9.5/10** (pass): "Correct data" now 1, the From-the-lead block proven in the browser by the test above;
+"Trust and sources" stays ½ (demo chrome 403, not this diff).
+
+The audit-text question (`case-stages.ts:277`) is in the PR body's Questions for the tech lead; not a finding here.
+
+**Verdict: Approve** (no open Important).
+
+Reviewer: Approve 246abeaa7b48404a35dc4adcaa2fd711acac85fd

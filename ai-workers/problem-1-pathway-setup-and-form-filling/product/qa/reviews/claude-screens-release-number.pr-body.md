@@ -38,6 +38,11 @@ Docs read: none (no new library API).
 * Reviewer round 1 on 52eb40ccf1218979797359047901f615241b06b6: Changes.
   * Important 1 ("From the lead" label untested): fixed in the next commit. `check_cs106c_case_scores.ts` now reads the lead's release's pack number from the database. It asserts that the API's `from_lead.results[].release_label`, the block heading "From the lead (Release <pack>, date)" and every `[data-lead-release]` read "Release <pack>". It also asserts the block never prints the internal counter, and it fails loudly if the two numbers ever match. On this copy they are pack 4 and internal 3. Green: 48 passed, 0 failed, exit 0. Mutation (`release_label: \`Release ${r.version}\`` in `fromLead`): 45 passed, 3 failed, exit 1 (the API line, the heading and the lead lines, each reading "Release 3"). Restored.
   * Nit 2 (fallback to the internal counter on the tab line): fixed. The fallback is now `?? ""`.
+* Reviewer round 2 (diff only, 52eb40cc..246abeaa): Approve, 0 Important, 0 Nit. The reviewer reran CS-106c on its own copy (48/0), then with the round-1 mutation (45/3, exit 1). Journey score 9.5/10.
+  The commit after 246abeaa adds only the reviewer's round-2 notes (`screens/QA140-RELEASE-NUMBER/review.md`) and this body. It changes no code.
+
+Reviewer: Approve 246abeaa7b48404a35dc4adcaa2fd711acac85fd
+
   * Lead question (audit text at `case-stages.ts:277` says "on release <internal>"): outside this row. Added under Questions.
 
 ## Questions
