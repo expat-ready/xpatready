@@ -59,7 +59,7 @@ All the runs below were at merge `ec7445c889` (origin/main merged in), on isolat
 * `check_csd5c_type_defaults.ts` **24/24**.
 
 Also, at `75bbf158f0`:
-* `utc-day-check.py origin/main`: ok, exit 0. It was red on two added lines at `ec7445c889`. The fix is comment-only: a `// utc-day:` reason on `document-validity.ts:31` (`day()` reads only `@db.Date` columns) and on `submission.ts:170` (`checkedOn` is an audit stamp that nothing compares). A round-4 diff review is running on this commit.
+* `utc-day-check.py origin/main`: ok, exit 0. It was red on two added lines at `ec7445c889`. The fix is comment-only: a `// utc-day:` reason on `document-validity.ts:31` (`day()` reads only `@db.Date` columns) and on `submission.ts:170` (`checkedOn` is an audit stamp that nothing compares). A round-4 diff review approved this commit (below).
 * `migration-slots.py check origin/main..HEAD`: PASS. This PR has 1 new migration, after main's newest, 20261213150100.
 * `graph.mjs --check`: exit 0.
 * `count-any.mjs --against origin/main`: 413, the same as the base.
@@ -79,7 +79,13 @@ Also, at `75bbf158f0`:
   * `8c6a8d4ada` adds only the round-3 review files.
   * `ec7445c889` is a clean merge of origin/main, with no conflict (`/next` §5 step 2). The migration stamp 20261213160000 is still after main's newest, 20261213150100.
   * `75bbf158f0` adds the two comment-only `utc-day:` reasons (LR-138).
-  * Otherwise the approved code is unchanged. A round-4 diff review of `abc4015a39..75bbf158f0` is running.
+  * Otherwise the approved code is unchanged.
+* **Round 4 (diff only, `abc4015a39..75bbf158f0`):** **Approve** `75bbf158f00f0704c20468c2071a4a825b98fa18`, with 0 Important and 2 Nit. Row test re-run: 53/53.
+  * Both `utc-day:` reasons are true.
+  * The merge of main overlaps only in `engine/snapshot.ts` and `engine/validate.ts`, and the hunks there are disjoint from this branch's code.
+  * Nit 9: `day()` is also used on a UTC midnight built from a checked string, so the comment is narrower than the use.
+  * Nit 10: `checked_on` is a bare UTC day stored beside the firm's `submitted_on`, so a filing recorded in the firm's evening shows the check a day later. It matches readiness's UTC "today" (`case-document-flags.ts:99`, on main). Both Nits are left as they are.
+  * The later head `be91686f71` and its successors add only records (this body and the review files).
 * **Nit 8, left as it is:** sp.outside's fact has no automated guard; it was checked by hand on both configured releases in round 3. Recommendation: a later Minor row that loops the data check over every row of the table.
 
 ## Rows for the Lead (proposed; builders do not edit them, P-314)
@@ -105,6 +111,9 @@ Mutation: `if (exp >= end) return [];` was removed from `validityWarnings` (`api
 No Completes line: R1.70 has other parts, and qa reads this with R1.70.
 
 On the demo: nothing visible yet. It is API only, and readiness shows the warnings in the case's document list once a type has a reference day and a filing has a target date. Cost: US$0, live AI off. Size: about 450 logic lines plus a 207-line test.
+
+## Question for the tech lead
+* **Round 4 needs your line (REVIEW.md §6).** A round after 2 needs `Lead allows round 4:`. Round 3 was allowed by the founder. Round 4 was needed only because the LR-138 utc-day check refused two lines this PR added, and the fix is comment-only (`75bbf158f0`). Recommendation: allow it on the PR as is, or name a fresh reviewer for the whole head.
 
 ## Questions
 1. **Visitor record:** no combination exists in the sample library, so none is listed. Recommendation: the row that configures one adds its key and fact to `samples/stay-validity.json`.

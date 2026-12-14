@@ -49,3 +49,8 @@ Not tested: a real screen reader, or an intended user's own walk (D17/D20 stay w
 * **Correct data: 1.** People who are only declared on a filing (not accompanying) are no longer checked on the submission record (review nit 7).
 * **Trust and sources: ½.** This is unchanged: the compliance-trace and ASSUMPTIONS rows are still only proposals for the PR.
 * **Score: 8/10.** No criterion is at 0. The four ½ scores (Next step, Accessibility, Visual quality, Trust and sources) cost 2 points. The score is the same as in round 2, but journey 4 now holds on every combination in the table. The API-level pass stands.
+
+## Round 4 (reviewer, 14 Dec, head 75bbf158f0, diff only)
+* The app code changes only by two `// utc-day:` comments and a merge of main that touches none of the row's code paths. `check_sa1b_validity.ts` passes 53/53 on isolated copy :4441.
+* Every criterion keeps its round-3 score. "Trust and sources" stays ½: the PR body (`be91686f71`) now carries the C13 and IRCC-P3-12 rows, but the PR is not open yet.
+* **Score: 8/10.**

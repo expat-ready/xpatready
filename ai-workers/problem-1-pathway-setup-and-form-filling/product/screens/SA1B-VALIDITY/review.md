@@ -208,3 +208,73 @@ The fix commit breaks nothing I can find:
 * Every Important from rounds 1–2 and the break report is now fixed, so the LR-133 condition for a risky PR is met. No Important is open.
 
 Verdict: Approve abc4015a39508105151ac2d129fbcf5c900fa333
+
+---
+
+# SA1B-VALIDITY: review, round 4 (diff only)
+
+Commit reviewed: `75bbf158f00f0704c20468c2071a4a825b98fa18`. This is a push after round 3's Approve (`abc4015a39`), so I read only the diff since then (REVIEW.md §6):
+* `8c6a8d4ada`: review files only.
+* `ec7445c889`: a merge of main, read as `git diff 8c6a8d4ada ec7445c889`.
+* `75bbf158f0`: comment-only, read as `git show`.
+
+The head is now `be91686f71`, which adds only `qa/reviews/claude-runtime-validity.pr-body.md` (a record). Its app code is the same as `75bbf158f0`. The PR is still risky because of the migration (§5, LR-133: a risky PR must have every Important fixed or resolved before Approve).
+
+**0 Important, 2 Nit, 0 Pre-existing** (numbering continues from round 3)
+
+## What I ran
+* `check_sa1b_validity.ts` passed **53/53** once, on my own isolated copy `rv4` (:4441), with the working tree at `75bbf158f0`'s app code. The copy is now stopped. Log: `/tmp/claude-0/s/204713551732/scratchpad/rv4-test.log`.
+* `utc-day-check.py`:
+  * on `ec7445c889..75bbf158f0`: ok, exit 0;
+  * on the merge alone: exit 0;
+  * on the branch range `e57e8e959a..75bbf158f0`: ok, exit 0.
+
+## (a) Are the two `utc-day:` reasons true?
+* **`day()` (`api/src/document-validity.ts:31`): true. It is never called on the clock.** Every call site:
+  * `:72`, `:124` and `:136` pass `Filing.targetFilingOn` (`@db.Date`, `prisma/schema/filings.prisma:64`);
+  * `:94` passes `CaseDocument.expiresOn` (`@db.Date`, `prisma/schema/evidence.prisma:89`), selected at `submission.ts:169`;
+  * `:32` (`realDay`) passes `new Date(\`${x}T00:00:00Z\`)`, a UTC midnight built from a checked `YYYY-MM-DD` string. That is also correct, but it is not a column (Nit 9).
+  * `day` is not exported. No `day(new Date())`, `day(now)` or `day(clock.now())` exists in the file.
+* **`checkedOn` (`api/src/submission.ts:170`): true as written.**
+  * Its only use is `submittedValidity(..., { checkedOn })` (`:175`), which writes it to `validity.checked_on` (`document-validity.ts:97`) inside `filedFacts`.
+  * Nothing in `api/`, `engine/`, `contracts/` or `web/src` reads `checked_on`.
+  * Every comparison uses `at.submittedOn` (`document-validity.ts:94`).
+  * It also matches the UTC "today" that readiness itself uses for this check (`case-document-flags.ts:99`). Switching only `checkedOn` to the firm's day would make the record and readiness disagree.
+  * So it is not a "today" that decides anything, and the comment holds. The remaining risk is only in how a person reads it (Nit 10).
+
+## (b) Does the merge change anything this branch relies on?
+**No.**
+* Main and this branch both touch only two files: `engine/snapshot.ts` and `engine/validate.ts`. In both, main's hunks are separate from this branch's code:
+  * **`engine/snapshot.ts`:** main changes `formEditions` (online-only filing, around `:204-212`). It does not touch `SnapTypeDefaults` or `typeDefaults` (`:226`).
+  * **`engine/validate.ts`:** main changes `diff()`: the placement labels (QA-410) and the online-only form line (CS-98r-2). It does not touch `defaultsLine`/`REF_W` (`:519-525`) or the document-type change line (`:438`).
+* These imports have unchanged signatures:
+  * `checkValue`, `caseView`, `knownOf`, `optionsOf` and `isClientField` (`engine/runtime/case.ts`: only the person ranking changes internally);
+  * `acceptsOf` (main only adds `onlineSystemWords`);
+  * `pdfMapInUse` and `formsWithoutFieldMap` (one extra filter, same shape);
+  * `CaseActorGuard` and `checkedCaseFile` (`case-checklist.ts`: only `addOther` reorders).
+* The merge does not touch these at all: `core.ts`, `runtime.ts`, `contracts/{forms,documents,runtime}.ts`, `engine/runtime/{forms,submission-record}.ts`, `api/src/submission-record.ts`, `library-items.ts`.
+* **Migrations:** main adds `20261213140100_forms__cs98r2_online_account` and `20261213150100_cases__sa1b_keydates_decision`. The second adds `case_milestone.decision_id` and touches no table this branch uses. `20261213160000_shared__sa1b_validity` is still the newest.
+
+## New findings
+**9. Nit: the `day()` reason is narrower than its use (bug class: comment narrower than its use).**
+* `document-validity.ts:31` says the helper is applied "only to @db.Date columns", but `:32` (`realDay`) also calls it on a UTC midnight it builds itself.
+* **Fix:** add "and realDay's own `T00:00:00Z` parse" to the reason.
+
+**10. Nit: `checked_on` is a bare UTC day beside the firm's `submitted_on` (bug class: date without its zone).**
+* `submission.ts:170` and `document-validity.ts:97`: a filing recorded in the firm's evening (Toronto) is stored with `checked_on` one day after `submitted_on`. Anyone reading the record would take that as a later check.
+* Nothing compares it, so this is not a bug today.
+* **Fix:** store the instant (`checked_at: new Date().toISOString()`), or name the field `checked_on_utc`. Either way, the `utc-day` comment is no longer needed.
+
+## Questions (named, not findings)
+* **Rounds:** REVIEW.md §6 needs the tech lead's written line for a review after round 2, and this is round 4. I found no `Lead allows round 4:` line in the row's files. Round 3 rested on the founder's own words. The builder or the tech lead records the line on the PR, or the tech lead treats this check as needing none. The merge alone would keep the approval under §6, but `75bbf158f0` edits PR files.
+* **Rows:** round 2's condition is now met in the PR body. `be91686f71` carries the C13 and IRCC-P3-12 rows under "Rows for the Lead".
+
+## Journey test (reviewer, round 4)
+**8/10, unchanged.** The only app-code change is two comments, and the row test still passes 53/53. "Trust and sources" stays at ½ until the PR is open with its rows. See the round-4 note in `journey-test-reviewer-2026-12-13.md`.
+
+## Verdict
+* Both `utc-day:` reasons are true. The merge changes nothing this branch relies on.
+* No Important is open from any round, so the LR-133 condition still holds. Nits 9 and 10 are optional.
+* This verdict covers `75bbf158f0` and the records-only `be91686f71` above it.
+
+Verdict: Approve 75bbf158f00f0704c20468c2071a4a825b98fa18
