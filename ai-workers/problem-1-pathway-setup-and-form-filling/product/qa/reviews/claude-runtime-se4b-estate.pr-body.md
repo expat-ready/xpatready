@@ -14,7 +14,7 @@ The run treats outcomes per person:
 * The write proof and the task definition copy happen only before the first person who needs making (break B1). So a rerun where everyone already signs in writes nothing and starts no task.
 * Each person keeps their own authenticator-code step file, because Cognito takes a code only once per user.
 
-`WALL_FIRM` and `WALL_EMAIL` are refused with `estate`. A file person whose address is the secret's smoke, wall or leaver user is never made. The task's two shared steps (the stack lookup and the task run) are now the functions `prepare_task` and `run_task`, which all three kinds use. `wall` and `leaver` are unchanged, and their 41 cases still pass. The runbook gets one paragraph covering how the founder reads a person's sign-in, the Sample terms acceptances, and that a rerun ends an open session.
+`WALL_FIRM` and `WALL_EMAIL` are refused with `estate`. A file person whose address is the secret's smoke, wall or leaver user is never made. The task's two shared steps (the stack lookup and the task run) are now the functions `prepare_task` and `run_task`, which all three kinds use. `wall` and `leaver` are unchanged, and their 41 cases still pass. The runbook gets one paragraph covering the Sample terms acceptances, that a rerun ends an open session, and that nobody reads or types these passwords (P-1022).
 
 **Plan.** Done in this order: read the concept (§3 a and c, §5), move the shared task steps into functions, write the estate block, write the tests (a multi-person fake door; the fake `aws` keeps exit codes and passwords per actor), run them, run a mutation, then the reviewer and the breaker.
 
@@ -67,6 +67,11 @@ Docs read: none (no new library API: bash, jq and the aws CLI calls the job alre
 
 **Review round 2 (c239dcfac0): reviewer Block, only for I-3 (the question below; it accepts the reason given); breaker Approve.**
 * Breaker r2-m1 (Minor): fixed on this branch, as the tech lead asked. The id and address guards now use `[[ $value =~ $RE ]]`, which matches the whole value, in place of line-by-line `grep`. A test with a line break in both an actor id and an address was added.
+
+**P-1022 (the founder, 14 Dec: yes), checked on this branch.** Agents generate and keep every Sample staging password in `xr/staging/SMOKE_STAFF_TOTP`. Nobody types one, and none appears in chat, logs, PR text or files (P-1003).
+* The job already matches: it generates each password, masks it, writes it only to the secret, and prints none (the "No secrets printed" case).
+* The runbook paragraph did not match. It told a person to read `estate.<actor id>` in the AWS console and add the key to an app. That sentence now says nobody reads or types them: the job's rerun check is the real sign-in.
+* The script's header comment no longer says "the founder's open session".
 
 **Known gaps**
 * **SE-4-EXIT4:** exit 4 (bound earlier, not in the secret) resets that person's password, though concept §3 (c) allows that only for someone who never signed in. SE-4a's exit 4 cannot tell. The tech lead (Lead 7) accepted this as a recorded gap, scoped to staging-only Sample people: never a real person, never production. The follow-up row is SE-4-EXIT4. `wall` and `leaver` do the same today (pre-existing).

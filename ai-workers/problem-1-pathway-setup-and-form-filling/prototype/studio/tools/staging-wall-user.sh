@@ -47,7 +47,7 @@
 # finishes the rest). WALL_FIRM and WALL_EMAIL are refused. A person missing on staging is a WARN (the seed carrier adds
 # them, never a hand insert); a refusal is a FAIL for that person and the job goes on to the next, ending 1. The making run
 # accepts each person's pending terms, the Owner's firm-level terms included: Sample acceptances, "Unconfirmed: no
-# counsel". A rerun signs each person in, which ends the founder's open session as that person.
+# counsel". A rerun signs each person in, which ends any open session as that person.
 # bash 3.2 compatible. Needs aws, curl, jq, openssl. Never calls a model; US$0.
 set -uo pipefail
 BASE="${STAGING_URL:-}"; BASE="${BASE%/}"
