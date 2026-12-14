@@ -45,6 +45,7 @@ import { seedSampleFirms } from "../../api/src/platform/seed-sample-firms.ts";
 import { client, recorder } from "../runtime/api.ts";
 import launchLib from "../../acceptance/lib/launch-options.cjs";
 import { autoConfirm } from "../lib/confirm-dialog.ts";   // IR-15: the app's own confirm dialog
+import { hubItem, openHub } from "../lib/settings-hub.ts";   // ADOPT-13: the firm entries sit in the settings hub
 const { default: AxeBuilder } = createRequire(import.meta.url)("@axe-core/playwright") as typeof import("@axe-core/playwright");
 
 const [NAME, PORT] = [process.argv[2] ?? "j46", Number(process.argv[3] ?? 4446)];
@@ -131,7 +132,8 @@ const NEEDS = "[needs PF-19s screens + PF-19c part 1 API, #3179]";
 try {
   // ---------------------------------------------------------------------------------------------- W1 the box saves
   const p = await signIn(R); const TR = await pageToken(p);
-  const entry = p.locator('[data-staff-menu] a[href="/platform/templates"], [data-staff-menu] [data-account-section="/platform/templates"]');
+  await openHub(p);   // ADOPT-13: Templates is in the settings hub (Settings in the side menu)
+  const entry = hubItem(p, "/platform/templates");
   const hasEntry = await seen(entry, 15_000);
   ok(`J-46 W1: the Owner signs in on the sign-in card and finds Templates in My account's menu (no address typed) [needs PF-19s]`, hasEntry);
   if (hasEntry) {

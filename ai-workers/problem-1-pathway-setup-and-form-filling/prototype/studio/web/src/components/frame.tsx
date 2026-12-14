@@ -7,6 +7,7 @@
 import * as React from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { ArrowLeft, ArrowRight, X } from "lucide-react";
+import { RouteBoundary } from "@/components/ui/route-boundary";   // ADOPT-03
 import { getActor, onActorChange, setActor, useActorId, useToast } from "@/lib/api";
 import { CASE_OFFICER, GROUP_WORDS, homeOf, isFirmStaff, isStudioPerson, PEOPLE, personOf, STUDIO_AUTHOR, type Group } from "@/lib/simulated-people";
 import { cn } from "@/lib/utils";
@@ -91,10 +92,12 @@ function WhereLine({ area, where, staff }: { area: Area; where: Where; staff: bo
 
 /** The frame: header (brand, the area's name, the area's controls), an optional band under it, an optional menu column,
  *  and the main column that starts with the "where am I" line. */
-export function Frame({ area, title, logo, subtitle, home, badge, controls, band, menu, staff = false, workspace = false, children }: {
+export function Frame({ area, title, logo, subtitle, home, badge, controls, band, menu, staff = false, workspace = false, pageBoundary = false, children }: {
   area: Area; title: string; /** IR-3: the firm's logo beside its name (a link on this address; hidden if it does not load). */ logo?: string | null; subtitle?: string; home?: string; badge?: React.ReactNode; controls?: React.ReactNode; band?: React.ReactNode; menu?: React.ReactNode; staff?: boolean;
   /** PF-31 (EXPERIENCE §2.13): a staff area's pages open in workspace tabs; the strip sits under the header and the menu's links open or focus a tab. */
-  workspace?: boolean; children: React.ReactNode;
+  workspace?: boolean;
+  /** ADOPT-03: the page draws its own RouteBoundary inside this frame (PlatformFrame's), so the test switch is that one's. */ pageBoundary?: boolean;
+  children: React.ReactNode;
 }) {
   const loc = useLocation();
   const [own, setOwn] = React.useState<Where | null>(null);
@@ -138,7 +141,8 @@ export function Frame({ area, title, logo, subtitle, home, badge, controls, band
         <main className="min-w-0 flex-1 px-4 py-5 md:px-6">
           <WhereCtx.Provider value={setOwn}>
             <WhereLine area={area} where={where} staff={staff} />
-            {children}
+            {/* ADOPT-03: a page that fails shows its error here, inside the frame; the menus stay usable. */}
+            <RouteBoundary probe={!pageBoundary} home={home ? { to: home, label: staff || workspace ? "Go to your home" : "Go to the home page" } : null}>{children}</RouteBoundary>
           </WhereCtx.Provider>
         </main>
       </div>

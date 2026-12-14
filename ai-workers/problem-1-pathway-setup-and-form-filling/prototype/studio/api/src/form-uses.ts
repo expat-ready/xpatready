@@ -44,12 +44,24 @@ export async function formUses(db: Db, workspaceId: string, code: string, except
   const p = pending ? "A change to it is already open." : null;
   const history = (await db.auditEvent.findMany({ where: { workspaceId, entityKey: code }, orderBy: { at: "desc" }, take: 10, select: { at: true, actor: true, summary: true } })).map((r) => ({ at: r.at.toISOString(), by: nameOf(r.actor) ?? (actorWordOf(r.actor) === "system" ? "The studio" : r.actor), what: r.summary }));
   return { key: code, label: `${code} · ${def.displayName}`, trail: [code], retired: !!def.retiredAt, released: wasReleased, uses,
-    can: {
-      delete: p ?? (approved ? "Its approved official file is kept, never deleted: retire it instead." : wasReleased ? "It was released, so it is retired, never deleted (released versions and cases point to its exact edition)." : retiredOnly.length ? `A retired line on ${trails.get(retiredOnly[0].combinationId) ?? retiredOnly[0].combination.label} still points to it: retire it instead.` : blocking.length ? `Still used: ${blocking.slice(0, 3).map((u) => u.label).join("; ")}. Remove it there first.` : def.retiredAt ? "It is retired." : null),
-      retire: p ?? (def.retiredAt ? "It is already retired." : !wasReleased && !approved && !retiredOnly.length && !blocking.some((u) => u.retireOk) ? "It was never released and has no approved file: delete it instead." : blocking.filter((u) => !u.retireOk).length ? `Still used: ${blocking.filter((u) => !u.retireOk).slice(0, 3).map((u) => u.label).join("; ")}${blocking.filter((u) => !u.retireOk).length > 3 ? ` and ${blocking.filter((u) => !u.retireOk).length - 3} more` : ""}.` : null),
-      restore: p ?? (!def.retiredAt ? "It is not retired." : null),
-    },
+    can: formCan({ pending: p, approved, wasReleased, retiredAt: !!def.retiredAt, retiredOnlyOn: retiredOnly.length ? trails.get(retiredOnly[0].combinationId) ?? retiredOnly[0].combination.label : null, blocking }),
     pending: pending ? { id: pending.id, action: pending.action as "DELETE" | "RETIRE" | "RESTORE", by: nameOf(pending.proposedBy) } : null, history };
+}
+
+/** The guard's three answers (null: allowed) from what uses the form. QA-109: a form never released but kept (an approved
+ *  official file, or a retired line pointing to it) and still listed by a combination's draft is neither deleted nor
+ *  retired yet: Delete says to remove it there first, then retire it, never "retire it instead" while Retire is refused
+ *  too (the row showed a greyed Delete pointing at a Retire it did not offer). */
+export function formCan(f: { pending: string | null; approved: boolean; wasReleased: boolean; retiredAt: boolean; retiredOnlyOn: string | null; blocking: { label: string; retireOk?: boolean }[] }) {
+  const { pending: p, approved, wasReleased, retiredOnlyOn, blocking } = f;
+  const stillUsed = blocking.filter((u) => !u.retireOk);
+  const usedWords = `Still used: ${stillUsed.slice(0, 3).map((u) => u.label).join("; ")}${stillUsed.length > 3 ? ` and ${stillUsed.length - 3} more` : ""}`;
+  const kept = approved ? "its approved official file is kept, never deleted" : retiredOnlyOn ? `a retired line on ${retiredOnlyOn} still points to it` : null;
+  return {
+    delete: p ?? (!wasReleased && kept && stillUsed.length ? `${usedWords}. Remove it there first, then retire it: ${kept}.` : approved ? "Its approved official file is kept, never deleted: retire it instead." : wasReleased ? "It was released, so it is retired, never deleted (released versions and cases point to its exact edition)." : retiredOnlyOn ? `A retired line on ${retiredOnlyOn} still points to it: retire it instead.` : blocking.length ? `Still used: ${blocking.slice(0, 3).map((u) => u.label).join("; ")}. Remove it there first.` : f.retiredAt ? "It is retired." : null),
+    retire: p ?? (f.retiredAt ? "It is already retired." : !wasReleased && !approved && !retiredOnlyOn && !blocking.some((u) => u.retireOk) ? "It was never released and has no approved file: delete it instead." : stillUsed.length ? `${usedWords}.` : null),
+    restore: p ?? (!f.retiredAt ? "It is not retired." : null),
+  };
 }
 
 /** P-51: one of these files is on the manifest, approved by a second person, or downloaded from canada.ca (kept). */

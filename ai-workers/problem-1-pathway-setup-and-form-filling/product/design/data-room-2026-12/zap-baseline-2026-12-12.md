@@ -39,3 +39,14 @@ Filed by the SEC-2 evidence lane, cloud, Opus 5.5 medium, US$0. The workflow is 
 * **Re-run:** Actions → zap-baseline → Run workflow on main, once DD-1a is deployed to staging (rows SEC-2a and SEC-2b). Do not run it in the same minutes as SEC-3's k6 load test.
 
 Legal and compliance points: none here. The SOC 2 gap list's CC6.6 and CC7.1 point ahead to DD-1's ZAP baseline, and this page is that evidence. Linking it from CC7.1 is a later records edit. The PIA does not cite it (Unconfirmed: no counsel).
+
+## Re-scan, 13 Dec 2026 (SEC-2a, SEC-2b; after DD-1a)
+* **Run:** [49089724668](https://github.com/expat-ready/xpatready/actions/runs/49089724668), started by hand on main at 1624c66b80184a60542c74b8ef958a03ff443ff0 by the Founder desk (a lane cannot start a workflow, P-911). Scan job 151004909723 ran 09:11:10–09:13:36 UTC; both jobs succeeded. Same target, image and options as above. The report is the run's artifact `zap-baseline-49089724668-1`.
+* **Staging:** deploy run 49087621304 (1624c66b8) staging success 08:51:39 UTC; DD-1a (#6514, ba79a4b00) is in it. No deploy run was open at the start, and none was created during the scan (deploy runs read at 09:15 UTC: the newest was created 08:32:36 UTC).
+* **Try 1** (run 49087616954, 08:32 UTC) did not scan: its guard skipped it while deploy runs 49087436911 and 49087621304 were open ("2 deploy run(s) still open: no scan this time").
+* **Result:** 37 URLs. FAIL-NEW 0, WARN-NEW 7, INFO 0, IGNORE 0, PASS 61.
+  * `PASS: Content Security Policy (CSP) Header Not Set [10038]`: **SEC-2a's Medium is gone.**
+  * `PASS: Anti-clickjacking Header [10020]`: **SEC-2b's Medium is gone** (SEC-2b's framing check follows in its own PR).
+  * Gone with them: 10035 (HSTS), 10021 (nosniff), 10037 (X-Powered-By), all fixed by DD-1a's helmet.
+  * Still there, as triaged above: 10063 Permissions Policy (Low, 5), 90004 COEP (Low, 9), 10015, 10049, 10027, 10109 (Info).
+  * **New: `CSP: Wildcard Directive [10055]` x 8** on `/`, `/robots.txt`, `/sitemap.xml` (the root twice). Its risk is Medium in ZAP's source (`ContentSecurityPolicyScanRule.buildWildcardAlert`, `Alert.RISK_MEDIUM`; zaproxy/zap-extensions main, read 13 Dec 2026). It appears now because a CSP exists at all. The likely directive is DD-1a's `frame-src 'self' blob: https:` (any https site may be framed by our pages; the signing provider's page needs one host). This is not confirmed: the log does not name the directive, and this lane cannot reach the artifact store. Read the alert's "Other info" in the run's report. **Triage:** a question for the tech lead on #6800 (recommendation: a new row that narrows `frame-src` to the signing provider's host); no row yet.

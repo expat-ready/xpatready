@@ -170,14 +170,21 @@ try {
   note("d: case calls after deactivation (Back, then the case again, no reload)", calls());
   const r2 = caseRead(), list2 = sent.find((s) => s.path === "GET /api/runtime/cases");
   const words2 = (await p.locator("main, [role=alert], [role=status]").allInnerTexts().catch(() => [] as string[])).join(" | ").replace(/\s+/g, " ").slice(0, 300);
-  ok("d fail (QA-622, the person, no reload): after deactivation their next case reads are refused (none answers 200)", caseReads().length > 0 && caseReads().every((x) => x.status !== 200) && (!list2 || list2.status !== 200), { r2, list2, n: caseReads().length, words2 });
+  // GJ re-walk 13 Dec (after IJ-3 #6564): the refusal can come at the list, before any case read; what counts is that their
+  // next runtime request is refused (401) in plain words and nothing they send answers 200.
+  ok("d fail (QA-622, the person, no reload): after deactivation their next case requests are refused (401, none answers 200) with words on the page", sent.length > 0 && sent.every((x) => x.status !== 200) && sent.some((x) => x.status === 401) && /sign-in is no longer valid/i.test(words2), { r2, list2, n: caseReads().length, words2 });
   // And a reload of the case page.
   sent.length = 0;
   await p.reload(); await p.waitForLoadState("networkidle").catch(() => undefined); await p.waitForTimeout(1500);
   await shot("d3-after-deactivate-reload.png");
   note("d: case calls after a reload", calls());
   const r3 = caseRead(), shown3 = await p.getByText(`QA6409-A-${run}`).first().isVisible().catch(() => false);
-  ok("d fail (QA-622, the person, reload): after deactivation a reload does not show them the case", !shown3 && (!r3 || r3.status !== 200), { shown3, r3 });
+  // IJ-3 (#6564, merged): on a LOCAL copy a request with no staff session still meets the simulated person's door (Known
+  // gap Q2, kept on Local only by the row); off local it is 401 ACTOR_HEADER_REFUSED (check_ij3_no_actor_header parts 2-3
+  // and the door line below). So on this local copy the reload must never carry their ended session again, and nothing
+  // read with a session answers 200; the page is then the Studio's simulated person, not them.
+  ok("d fail (QA-622, the person, reload): after deactivation a reload never sends their ended session, and no read with a session answers 200", sent.length > 0 && sent.every((x) => !x.session && !x.bearer) && !sent.some((x) => x.session && x.status === 200), { shown3, r3, calls: calls() });
+  note("d (reload, local only): the page falls back to the simulated person (Q2, Local only by IJ-3); case shown", shown3);
   // The same requests through the API.
   const deadRead = await api("GET", `/runtime/cases/${cA}`, { "x-actor": r1?.actor ?? "user-O", "x-staff-session": token || "none" });
   ok("d fail (QA-622, API): their old session beside the browser's simulated person reads no case (not 200)", deadRead.status !== 200, { s: deadRead.status, token: !!token, actor: r1?.actor });

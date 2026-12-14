@@ -39,6 +39,7 @@ import { moduleRoutes } from "@/modules";
 import { useTabActive, WorkspaceRouter } from "@/components/workspace";   // PF-31: one router per workspace tab
 import { RootRoute } from "@/modules/front-door/root-route";   // IR-12 BR-1: the front door
 import { NotFoundBody, NotFoundPage } from "@/components/not-found-page";   // IR-12 BR-6
+import { PlatformFrame } from "@/modules/platform/frame";   // ADOPT-03: the staff frame around a staff address no page answers
 
 
 export default function App() {
@@ -65,8 +66,16 @@ export const CONTENT_ADDRESS = /^\/(content|start|review|structure|c|library|rel
 /** IR-12 BR-6: the top table's last route: a Content address opens Content; any other address is the not-found page. */
 function ContentOrNotFound() {
   const loc = useLocation();
-  return CONTENT_ADDRESS.test(loc.pathname) ? <KnownPerson><Shell /></KnownPerson> : <NotFoundPage />;
+  return CONTENT_ADDRESS.test(loc.pathname) ? <KnownPerson><Shell /></KnownPerson>
+    : STAFF_ADDRESS.test(loc.pathname) && !PUBLIC_UNDER_STAFF.test(loc.pathname) ? <PlatformFrame crumbs={[{ label: "Page not found" }]}><NotFoundBody back={{ to: "/home", label: "Back to Home" }} /></PlatformFrame>
+      : <NotFoundPage />;
 }
+
+/** ADOPT-03: an unknown address under a firm staff area is the not-found body inside the staff frame (its menus usable;
+ *  signed out, the frame's own sign-in card). The client's own pages under them (a payment link, a web form) are public:
+ *  an unknown address there stays the public not-found page. */
+export const STAFF_ADDRESS = /^\/(home|tasks|platform|front-office|money|account|settings)(\/|$)/i;   // break m3: the router ignores case
+const PUBLIC_UNDER_STAFF = /^\/(money\/pay|front-office\/web-form)(\/|$)/i;
 
 /** IR-12 BR-7 scaffolding (Lead 52, Q2): a Local-only page that fails on purpose, to prove the error page. Off a local copy
  *  (where /api/demo is not served) it is the not-found page. */

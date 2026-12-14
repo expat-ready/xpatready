@@ -106,7 +106,7 @@ export type TaskView = {
   hostType: string | null; host: HostView | "RESTRICTED"; context: { type: string; id: string } | null;
 };
 const cut = (d: string | null) => (d === null || d.length <= 3990 ? d : `${[...d].slice(0, 1990).join("")}…`);
-const valuesOf = (r: Row) => ({ title: r.title, description: cut(r.description), descriptionChars: r.description === null ? 0 : [...r.description].length, category: r.category, assignee: r.assigneeStaffId, dueAt: r.dueAt?.toISOString() ?? null, dueZone: r.dueZone,
+export const valuesOf = (r: Row) => ({ title: r.title, description: cut(r.description), descriptionChars: r.description === null ? 0 : [...r.description].length, category: r.category, assignee: r.assigneeStaffId, dueAt: r.dueAt?.toISOString() ?? null, dueZone: r.dueZone,
   priority: r.priority, status: r.status, cancelReason: r.cancelReason, hostType: r.hostType, host: r.hostId, contextType: r.contextType, context: r.contextId, version: r.version });
 
 export type { Row as TaskRow };

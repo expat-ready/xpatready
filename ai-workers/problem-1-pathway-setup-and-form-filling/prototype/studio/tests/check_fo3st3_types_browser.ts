@@ -295,7 +295,7 @@ try {
   await shot(pt, "read-only-1440"); await axe("FO-3st3 read-only panel (Case Manager)", pt);
   await pt.context().close();
   const pb = await open(bTok, 1440, HOME, "h1");
-  ok("FO-3st3 J-T4 fail: Billing and finance has no Booking types menu entry and gets the refusal, no list", (await pb.locator("[data-menu-booking-types]").count()) === 0 && (await pb.locator("main").innerText()).includes("You do not have permission to do this. Ask an Owner or Admin.") && (await pb.locator("[data-type-row]").count()) === 0);
+  ok("FO-3st3 J-T4 fail: Billing and finance has no Booking types menu entry and gets the refusal, no list", (await pb.locator("[data-menu-booking-types]").count()) === 0 && (await pb.locator("main [data-no-access]").innerText().catch(() => "")).includes("Ask your firm's Owner or Admin.") && (await pb.locator("[data-type-row]").count()) === 0);
   await pb.context().close();
 
   // ------------------------------------------------------------------------------------------- Delete

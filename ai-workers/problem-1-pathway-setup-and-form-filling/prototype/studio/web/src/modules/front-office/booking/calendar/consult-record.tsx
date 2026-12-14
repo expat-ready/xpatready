@@ -22,6 +22,7 @@ import { staffApi, StaffApiError } from "@/modules/platform/session";
 import { Loading } from "@/modules/front-office/sales/loading";
 import { Lead } from "@/modules/front-office/sales/contract";
 import type { FeedItem } from "./contract";
+import { noAccessLine } from "@/components/ui/no-access";
 
 export const ConsultRecord = z.object({
   id: z.string(), bookingId: z.string(), version: z.number(), timeSpentMinutes: z.number(), bookedMinutes: z.number(), notes: z.string().nullable(),
@@ -45,7 +46,7 @@ const WORDS = {
   duplicate: "This item is already in the list.",
   notAttended: "The attendance changed. Reload to see it.",
   stale: "Someone else saved this record. Reload to see their changes.",
-  refused: "You do not have permission to do this. Ask an Owner or Admin.",
+  refused: noAccessLine(),
 } as const;
 const money = (minor: number) => (minor / 100).toLocaleString("en-CA", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 /** "1500", "1500.5" or "1,500.50" → minor units. A comma is read only as a thousands mark in its place: "1 500,50",
