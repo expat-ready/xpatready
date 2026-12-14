@@ -1,4 +1,4 @@
-Title: evidence: STRIPE-PROOF-TEST-MODE — a keyed Stripe test-mode proof of the Connect card rail, the plan change and test clocks; "NOT PROVEN ON STRIPE YET" kept per call until a run record proves it
+Title: evidence: STRIPE-PROOF-TEST-MODE — a keyed Stripe test-mode proof walk for the Connect card rail, the plan change and test clocks; "NOT PROVEN ON STRIPE YET" kept per call until a run record proves it
 
 No migration; no shared contract changed. No pipeline file changed: the walks-stripe job is proposed below for the tech lead (a lane may not edit it, P-314).
 
@@ -21,15 +21,18 @@ BACKLOG row STRIPE-PROOF-TEST-MODE (vendor-audit section, on `claude/answers-ven
 
 ## Done when; stop after 3 tries on any one failing check
 Done when (the row): the PR carries one test-mode run log per path with Stripe's object ids and our audit lines; `stripe-rail.ts` loses "NOT PROVEN ON STRIPE YET" only for proven calls; a keyed qa walk re-runs it; the breaker's report attached.
-* Only proven calls lose the line: **L1** (shipped files), **L2** pass/fail (no record, FAIL, HELD, live, no-id records are no proof; a C4 record proves only C4's calls), **L3** (unknown names, lost calls) in `tsx studio/tests/check_stripe_proof_lines.ts`.
+* Only proven calls lose the line: **L1** (shipped files), **L2** pass/fail (a record proves a call only when it is test mode, a clean run, on a commit in HEAD's history, its step PASS with that step's own Stripe ids (acct_, cs_, pi_, re_, evt_, sub_, clock_), and the adapter file unchanged since but for the marker line; a C4 record proves only C4's calls), **L3** (unknown names, a lost method declaration, a second marker or one moved after the imports) in `tsx studio/tests/check_stripe_proof_lines.ts`.
 * No key, a live key, or no account → nothing is called, every step HELD: **L4**.
 * One run log per path with Stripe ids: `stripe-proof.ts --record` on Stripe test mode (steps C1–C5, P1, T1, T2). **Not met in this PR yet:** the key is reachable only on main or the Mac (Questions).
 * A keyed walk re-runs it: the proposed `stripe_proof` job in walks-stripe (on main, on a merge touching its paths or a dispatch). **Not met in this PR:** the tech lead adds the job.
 
-Mutation: studio/api/src/client-money/card/stripe-rail.ts NOT PROVEN line "listSucceededIntents, refund, verifyEvent" -> "listSucceededIntents, verifyEvent" -> "L1 pass" fails (14 passed, 1 failed, exit 1)
+Mutation: studio/api/src/client-money/card/stripe-rail.ts NOT PROVEN line "listSucceededIntents, refund, verifyEvent" -> "listSucceededIntents, verifyEvent" -> "L1 pass" fails (21 passed, 1 failed, exit 1)
+
+## Review findings, each answered once
+* Breaker round 1 on 64fe892963, Changes. M3 (the body said no pipeline file changed while the commit changed walks-stripe.yml): fixed in 93b5fe5e61 (the workflow is back to main's; the job is a proposal below). M1 (a forged record passed: any id shape, no commit, a stale commit): fixed, see L2 (8 fail cases incl. the breaker's forged record). M2 (a signal did not stop the walk): fixed, the walk stops at the next step, marks it FAIL "stopped by a signal", cleans up and exits 130; a second signal exits at once; a SIGKILL can still leave test objects (header). m1 (clean-up gaps): fixed, each object queued as it is made (the second account, both sessions, the C3 payment refunded with C4's key, the subscription) and a failed clean-up logged. m2: fixed, a call is a method declaration (L3 with the breaker's comment case). m3: fixed, one `//` marker line before the first import (L3: a second line, one moved into a string). m4 (prices pile up): kept, Stripe deletes no used price; products are archived (said in the header).
 
 ## Checks
-* `tsx --tsconfig studio/api/tsconfig.json studio/tests/check_stripe_proof_lines.ts`: 15 passed, 0 failed (exit 0).
+* `tsx --tsconfig studio/api/tsconfig.json studio/tests/check_stripe_proof_lines.ts`: 22 passed, 0 failed (exit 0).
 * The mutation above: 14 passed, 1 failed (exit 1); file restored.
 * The proposed job, applied on a scratch copy: `bash product/tools/check-walks-stripe.sh` exit 0, and the file parses (yaml.safe_load).
 * The keyed walk itself: not run (no key in a cloud lane); its no-key path is L4.

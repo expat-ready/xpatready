@@ -28,11 +28,16 @@
 // Stripe facts read from the pinned package's own types (stripe@23.1.0: TestHelpers/TestClocks.d.ts, Subscriptions.d.ts,
 // Webhooks.d.ts); docs.stripe.com is not reachable from a cloud lane. The test payment methods (TEST_CARD_OK,
 // TEST_CARD_FAILS_CHARGE) are Stripe's test fixtures: Unconfirmed from its page here; a wrong id fails its step in words.
-// Clean-up, once, at the end or on SIGINT/SIGTERM: the test clocks deleted (their customers and subscriptions with them),
+// Clean-up, once, at the end, also after a failed step or a SIGINT/SIGTERM (the walk stops at the next step, cleans up
+// and exits 130; a second signal exits at once): each object is queued for clean-up as soon as it exists, and a failed
+// clean-up is logged by its error. A SIGKILL (a job's hard timeout) can still leave test objects (US$0). The test clocks deleted (their customers and subscriptions with them),
 // the plan customer's subscription cancelled and the customer deleted, the products archived, the C1 account deleted.
+// Prices stay with their archived products (Stripe deletes no used price). The record carries the commit and whether the
+// adapter files had uncommitted changes (a dirty run proves nothing, check_stripe_proof_lines.ts).
 // US$0 (test mode charges nothing), no model call, no live mail, no app copy needed. The key is never printed.
 //   STRIPE_PROOF_KEYED=1 PLATFORM_STRIPE_SECRET_KEY=sk_test_… J57_STRIPE_ACCOUNT=acct_… tsx --tsconfig studio/api/tsconfig.json studio/tests/journeys/stripe-proof.ts [--record <file.json>]
 import "reflect-metadata";
+import { execFileSync } from "node:child_process";
 import { writeFileSync } from "node:fs";
 import Stripe from "stripe";
 import { StripeCardRail } from "../../api/src/client-money/card/stripe-rail.ts";
@@ -65,7 +70,22 @@ export const PROOF_CALLS: { file: string; call: string; step: Step }[] = [
   { file: "api/src/platform/billing/stripe.ts", call: "subscription", step: "T2" },
 ];
 /** A run record: what a keyed run proved, committed under evidence/stripe-proof/ by the person who ran it. */
-export type ProofRecord = { mode: "test"; ranAt: string; commit: string | null; steps: { step: Step; verdict: "PASS" | "FAIL" | "HELD"; ids: Record<string, string>; lines: string[] }[] };
+export type ProofRecord = { mode: "test"; ranAt: string; commit: string | null; dirty: boolean; steps: { step: Step; verdict: "PASS" | "FAIL" | "HELD"; ids: Record<string, string>; lines: string[] }[] };
+
+/** The Stripe ids a PASS must carry, per step (break M1): a record without them proves nothing. */
+export const STEP_IDS: Record<Exclude<Step, "K">, Record<string, string>> = {
+  C1: { account: "acct_" }, C2: { first: "cs_", second: "cs_" }, C3: { payment_intent: "pi_" }, C4: { refund: "re_" },
+  C5: { paid_event: "evt_", refund_event: "evt_" }, P1: { subscription: "sub_", schedule: "sub_sched_" }, T1: { clock: "clock_", subscription: "sub_" }, T2: { clock: "clock_", subscription: "sub_" },
+};
+/** The commit the walk ran on, and whether the adapters had changes not in it (a dirty record proves nothing). */
+function commitOf(env: NodeJS.ProcessEnv): { commit: string | null; dirty: boolean } {
+  try {
+    const commit = env.GITHUB_SHA ?? execFileSync("git", ["rev-parse", "HEAD"], { encoding: "utf8" }).trim();
+    const dirty = execFileSync("git", ["status", "--porcelain", "--", ...new Set(PROOF_CALLS.map((c) => `${STUDIO}/${c.file}`))], { encoding: "utf8" }).trim() !== "";
+    return { commit: /^[0-9a-f]{40}$/.test(commit) ? commit : null, dirty };
+  } catch { return { commit: null, dirty: true }; }
+}
+const STUDIO = new URL("../..", import.meta.url).pathname.replace(/\/$/, "");
 
 export const TEST_CARD_OK = "pm_card_visa";
 export const TEST_CARD_FAILS_CHARGE = "pm_card_chargeCustomerFail";
@@ -92,8 +112,8 @@ async function until<T>(read: () => Promise<T>, ok: (v: T) => boolean, tries = 1
   return v;
 }
 
-export async function runProof(env: NodeJS.ProcessEnv, log: (s: string) => void = console.log): Promise<ProofRecord> {
-  const record: ProofRecord = { mode: "test", ranAt: new Date().toISOString(), commit: env.GITHUB_SHA ?? null, steps: [] };
+export async function runProof(env: NodeJS.ProcessEnv, log: (s: string) => void = console.log, stopped: () => boolean = () => false): Promise<ProofRecord> {
+  const record: ProofRecord = { mode: "test", ranAt: new Date().toISOString(), commit: null, dirty: true, steps: [] };
   const key = env.PLATFORM_STRIPE_SECRET_KEY ?? env.STRIPE_TEST_SECRET_KEY, account = env.J57_STRIPE_ACCOUNT ?? "";
   const keyed = env.STRIPE_PROOF_KEYED === "1", bad = keyProblem(key);
   if (!keyed || bad || !/^acct_[A-Za-z0-9]{1,64}$/.test(account)) {
@@ -101,6 +121,7 @@ export async function runProof(env: NodeJS.ProcessEnv, log: (s: string) => void 
     for (const s of STEPS) { record.steps.push({ step: s, verdict: "HELD", ids: {}, lines: [why] }); log(`HELD ${s}: ${why}`); }
     return record;
   }
+  Object.assign(record, commitOf(env));
   const stripe = new Stripe(key!, { maxNetworkRetries: 2, timeout: 20_000 });
   const run = `proof-${Date.now().toString(36)}`, since = Math.floor(Date.now() / 1000) - 5, whsec = `whsec_${run}${"0".repeat(24)}`;
   const rail = new StripeCardRail(stripe, whsec), plan = new StripePlanChange(stripe), billing = new StripeBilling(stripe);
@@ -109,6 +130,8 @@ export async function runProof(env: NodeJS.ProcessEnv, log: (s: string) => void 
 
   async function step(s: Step, body: (ids: Record<string, string>, lines: string[]) => Promise<void>) {
     const ids: Record<string, string> = {}, lines: string[] = [];
+    // Break M2: a stop signal ends the walk at the next step; clean-up still runs.
+    if (stopped()) { record.steps.push({ step: s, verdict: "FAIL", ids, lines: ["stopped by a signal"] }); log(`FAIL ${s}: stopped by a signal`); return; }
     try { await body(ids, lines); record.steps.push({ step: s, verdict: "PASS", ids, lines }); log(`PASS ${s} ${JSON.stringify(ids)}`); }
     catch (e) {
       const why = e instanceof StepFail ? e.message : `${(e as Error).name}: ${String((e as Error).message).slice(0, 300)}`;
@@ -124,6 +147,7 @@ export async function runProof(env: NodeJS.ProcessEnv, log: (s: string) => void 
       const a = await rail.createAccount({ firmId, idempotencyKey: `${run}-c1` }); ids.account = a.id;
       cleanup.push(() => stripe.accounts.del(a.id));
       const again = await rail.createAccount({ firmId, idempotencyKey: `${run}-c1` });
+      if (again.id !== a.id) cleanup.push(() => stripe.accounts.del(again.id));
       must(again.id === a.id, `the same idempotency key made a second account (${again.id})`);
       const link = await rail.accountLink({ account: a.id, refreshUrl: "https://example.com/refresh", returnUrl: "https://example.com/return" });
       must(new URL(link.url).hostname === "connect.stripe.com", `the onboarding link is not on connect.stripe.com`);
@@ -134,19 +158,22 @@ export async function runProof(env: NodeJS.ProcessEnv, log: (s: string) => void 
     await step("C2", async (ids) => {
       const base = { account, amountMinor: 100, currency: "CAD" as const, description: `Proof ${run}`, metadata: { invoice_id: run, proof: run }, successUrl: "https://example.com/ok", cancelUrl: "https://example.com/cancel" };
       const first = await rail.createHostedPayment({ ...base, idempotencyKey: `${run}-c2a` });
+      cleanup.push(() => stripe.checkout.sessions.expire(first.id, {}, { stripeAccount: account }));
       const second = await rail.createHostedPayment({ ...base, idempotencyKey: `${run}-c2b` });
+      cleanup.push(() => stripe.checkout.sessions.expire(second.id, {}, { stripeAccount: account }));
       ids.first = first.id; ids.second = second.id;
       must(new URL(first.url).hostname === "checkout.stripe.com", "the hosted page is not on checkout.stripe.com");
       const n = await rail.expireOtherHostedPayments(account, run, second.id);
       must(n >= 1, `expired ${n} sessions, wanted the first`);
       const [a, b] = await Promise.all([stripe.checkout.sessions.retrieve(first.id, {}, { stripeAccount: account }), stripe.checkout.sessions.retrieve(second.id, {}, { stripeAccount: account })]);
       must(a.status === "expired" && b.status === "open", `after expiring: first ${a.status}, second ${b.status}`);
-      await stripe.checkout.sessions.expire(second.id, {}, { stripeAccount: account });
     });
 
     await step("C3", async (ids) => {
       const pi = await stripe.paymentIntents.create({ amount: 150, currency: "cad", payment_method: TEST_CARD_OK, payment_method_types: ["card"], confirm: true, metadata: { invoice_id: run, proof: run } }, { stripeAccount: account, idempotencyKey: `${run}-c3` });
       ids.payment_intent = pi.id; shared.intent = pi.id;
+      // Break m1: refunded at the end if C4 did not (the same key as C4: one refund either way).
+      cleanup.push(() => stripe.refunds.create({ payment_intent: pi.id, amount: 150 }, { stripeAccount: account, idempotencyKey: `${run}-c4` }));
       const read = await rail.readPaymentIntent(account, pi.id);
       must(read.status === "succeeded" && read.amountMinor === 150 && read.currency === "CAD" && read.metadata.invoice_id === run, `read back ${JSON.stringify(read)}`);
       const listed = await rail.listSucceededIntents(account, new Date(since * 1000));
@@ -191,6 +218,7 @@ export async function runProof(env: NodeJS.ProcessEnv, log: (s: string) => void 
       const cus = await stripe.customers.create({ payment_method: TEST_CARD_OK, invoice_settings: { default_payment_method: TEST_CARD_OK }, metadata: { proof: run } }, { idempotencyKey: `${run}-p1-cus` });
       cleanup.push(() => stripe.customers.del(cus.id));
       const sub = await stripe.subscriptions.create({ customer: cus.id, items: [{ price: a.id }], metadata: { proof: run } }, { idempotencyKey: `${run}-p1-sub` });
+      cleanup.push(() => stripe.subscriptions.cancel(sub.id));
       Object.assign(ids, { price_a: a.id, price_b: b.id, customer: cus.id, subscription: sub.id });
       const c0 = await plan.current(sub.id);
       must(c0.priceId === a.id && c0.status === "active", `current reads ${c0.priceId} ${c0.status}`);
@@ -207,7 +235,6 @@ export async function runProof(env: NodeJS.ProcessEnv, log: (s: string) => void 
       must(c3.scheduleId === null && c3.pendingPriceId === null && c3.priceId === b.id, "the released schedule still shows");
       await stripe.subscriptions.update(sub.id, { cancel_at_period_end: true });
       must((await plan.current(sub.id)).cancelAtPeriodEnd, "cancel at the period's end is not read");
-      cleanup.push(() => stripe.subscriptions.cancel(sub.id));
     });
 
     const clockCustomer = async (label: string, card: string | null) => {
@@ -254,7 +281,7 @@ export async function runProof(env: NodeJS.ProcessEnv, log: (s: string) => void 
       lines.push(`attempts ${tries0} → ${tries1}; Stripe ${end.status} → ours ${ours}`);
     });
   } finally {
-    for (const f of cleanup.reverse()) await f().catch(() => undefined);
+    for (const f of cleanup.reverse()) await f().catch((e: Error) => log(`clean-up failed (left in the test account): ${String(e.message).slice(0, 200)}`));
   }
   return record;
 }
@@ -263,11 +290,11 @@ const isMain = process.argv[1] && import.meta.url.endsWith(process.argv[1].repla
 if (isMain) {
   const at = process.argv.indexOf("--record"), out = at > 0 ? process.argv[at + 1] : null;
   let stop = false;
-  for (const sig of ["SIGINT", "SIGTERM"] as const) process.on(sig, () => { stop = true; });
-  runProof(process.env).then((r) => {
+  for (const sig of ["SIGINT", "SIGTERM"] as const) process.on(sig, () => { if (stop) process.exit(130); stop = true; console.log(`stripe-proof: ${sig}: stopping after this call, then clean-up (again: exit now)`); });
+  runProof(process.env, console.log, () => stop).then((r) => {
     if (out) writeFileSync(out, JSON.stringify(r, null, 2) + "\n");
     const fails = r.steps.filter((s) => s.verdict === "FAIL").length, pass = r.steps.filter((s) => s.verdict === "PASS").length;
     console.log(`stripe-proof: ${pass} PASS, ${fails} FAIL, ${r.steps.length - pass - fails} HELD${out ? ` (record: ${out})` : ""}`);
-    process.exit(fails || stop ? 1 : 0);
+    process.exit(stop ? 130 : fails ? 1 : 0);
   }, (e) => { console.error(`stripe-proof: stopped: ${(e as Error).message}`); process.exit(1); });
 }
