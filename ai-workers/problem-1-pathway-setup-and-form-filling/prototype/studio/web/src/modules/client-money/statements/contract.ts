@@ -14,7 +14,7 @@ export const PAGE = 200;
 
 const Cur = z.string();
 export const Line = z.object({
-  account: z.enum(["INVOICES", "TRUST"]), currency: Cur, at: z.string(), kind: z.string(), reference: z.string().nullable(),
+  account: z.enum(["INVOICES", "TRUST"]), currency: Cur, at: z.string(), day: z.string(), kind: z.string(), reference: z.string().nullable(),
   amountMinor: z.number().int(), balanceAfterMinor: z.number().int(),
 });
 export type Line = z.infer<typeof Line>;
