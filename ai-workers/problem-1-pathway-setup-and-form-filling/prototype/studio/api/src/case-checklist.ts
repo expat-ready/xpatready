@@ -430,8 +430,9 @@ export class CaseChecklists {
   /** AG9-REQUEST (AG-9-63): the case officer adds an "Other" document, named in words, for one person: a line of its own
    *  on that person's list only, requested at once with its due date. */
   async addOther(actor: Actor, caseId: string, body: unknown) {
-    const b = parse(AddOther, body);
+    // NIGHTLY-RED-1211 (j_10 W5): the case first (a malformed or unknown id is 404, the case side's rule), then the body.
     const c = await this.r.reach(actor, caseId, "officer");
+    const b = parse(AddOther, body);
     const due = await this.dueFor(c, b.due_on);
     const list = await this.stored(c);
     const person = list.derived ? list.people.find((p) => p.subject === b.subject_id.toLowerCase()) : undefined;

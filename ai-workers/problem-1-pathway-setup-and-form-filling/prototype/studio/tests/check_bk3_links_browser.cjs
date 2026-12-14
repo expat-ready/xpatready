@@ -131,8 +131,11 @@ const step = (name, ok, detail) => { ok ? pass++ : fail++; console.log(`${ok ? "
     await p.locator("[data-asked-off]").waitFor({ timeout: 15000 }).catch(() => {});
     step(`${W}: /cases?open=<no release> says no case can open on it`, /no release a case can open on/.test((await p.locator("[data-asked-off]").textContent().catch(() => "")) ?? ""));
     await p.getByRole("dialog").getByRole("button", { name: "Cancel" }).click();
-    await p.getByRole("dialog").waitFor({ state: "detached", timeout: 15000 }).catch(() => {});
-    step(`${W}: Cancel closes the dialog and drops ?open from the address`, await p.getByRole("dialog").count() === 0 && new URL(p.url()).search === "", p.url());
+    // QA-503: the dialog goes a render before the address drops ?open (375 px, a loaded runner): wait on both states,
+    // bounded, and judge what was seen; never read the address the moment the dialog detaches.
+    const closedDlg = await p.getByRole("dialog").waitFor({ state: "detached", timeout: 15000 }).then(() => true, () => false);
+    const dropped = await p.waitForURL((u) => u.search === "", { timeout: 15000 }).then(() => true, () => false);
+    step(`${W}: Cancel closes the dialog and drops ?open from the address`, closedDlg && dropped && await p.getByRole("dialog").count() === 0 && new URL(p.url()).search === "", p.url());
     await p.reload(); await p.locator("h1").first().waitFor({ timeout: 30000 }); await p.waitForTimeout(500);
     step(`${W}: a reload after Cancel does not reopen the dialog`, await p.getByRole("dialog").count() === 0);
     // Review m3: a released combination that is not ready for new cases (the server's startable check, here answered so

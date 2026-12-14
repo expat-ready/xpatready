@@ -117,8 +117,8 @@ try {
   const added = await said(pl), row = sql(`select host_type || '|' || host_id || '|' || context_type || '|' || context_id || '|' || priority || '|' || assignee_staff_id || '|' || (due_zone is not null) from plat_task where title = '${title}'`);
   // The panel says "Task added." at once and then reads its list again: wait for the new task there (a fixed count raced
   // the re-read on a loaded runner, merge-queue run 47464241272: inPanel 0 with the task saved), then count it once.
-  await pl.locator("[data-record-task]", { hasText: title }).first().waitFor({ timeout: 15_000 }).catch(() => undefined);
-  const inPanel = await pl.locator("[data-record-task]", { hasText: title }).count(), focusOnNew = await pl.waitForFunction((t) => document.activeElement?.textContent === t, title, { timeout: 5_000 }).then(() => true, () => false);
+  const shownInPanel = await pl.locator("[data-record-task]", { hasText: title }).first().waitFor({ timeout: 15_000 }).then(() => true, () => false);
+  const inPanel = shownInPanel ? await pl.locator("[data-record-task]", { hasText: title }).count() : 0, focusOnNew = await pl.waitForFunction((t) => document.activeElement?.textContent === t, title, { timeout: 5_000 }).then(() => true, () => false);
   const po = await tab(tO); await po.goto(`${BASE}/tasks`); await po.locator("[data-tasks-page] table").waitFor({ timeout: 60_000 });
   const inMine = await po.locator("[data-task-row]", { hasText: title }).waitFor({ timeout: 15_000 }).then(() => 1, () => 0);
   ok("TK7-1 BR-9: Add a task on a lead (typed \"22 Nov 2030\", 17:30, High, given to the Case Officer) → in the panel with focus on it, on the person with the lead as context and a zone, and in the officer's My Tasks; fail: a 201-character title and a refused \"①\" are stopped on the field, nothing saved",
