@@ -44,15 +44,16 @@
 // STRIPE-TEST-CLOCK (Lead 8, 14 Dec 2026; the founder's ask of 07:2x IST): the customer emails cannot be switched on in a
 // sandbox (greyed out, live mode only: STRIPE-EMAILS-RETRIES), so this step proves Smart Retries and the dunning states on
 // a Stripe test clock; the emails stay on the launch checklist (stripe-setup.ts LAUNCH_LINES).
-//   W13 (the test clock): a second firm by the sign-up door; a test clock; a customer on it (metadata firm_id) with the
-//       test card that attaches and then fails every charge (4000000000000341, Stripe's test PaymentMethod
-//       pm_card_chargeCustomerFail) as its default; the firm's subscription row pointed at that customer on this copy (a
-//       clock holds only the customers made on it, and webhook.ts ignores a subscription of another customer); a 10-day
-//       trial on a W3 monthly price. The clock is advanced: day 4 (invoice.upcoming, the 7-day renewal event the desk read),
+//   W13 (the test clock): a second firm by the sign-up door (its Stripe customer, metadata firm_id, made by the sign-up);
+//       a test clock attached to that customer (TestClockCreateParams.customer: "Existing customer this test clock will be
+//       attached to"); the test card that attaches and then fails every charge (4000000000000341, Stripe's test
+//       PaymentMethod pm_card_chargeCustomerFail) as its default; a 10-day trial on a W3 monthly price. The clock is advanced: day 4 (invoice.upcoming, the 7-day renewal event the desk read),
 //       day 8 (customer.subscription.trial_will_end, 3 days before the trial ends), day 10 + 2 h (the first invoice,
 //       attempted an hour after it is made: invoice.payment_failed attempt 1; Stripe past_due, ours OVERDUE, the firm
-//       Active), then 16 days more in three steps (Smart Retries' attempts within 2 weeks: attempt_count rising on the
-//       same invoice), then Stripe's status after the last retry and ours by webhook.ts's map. Every event is relayed to
+//       Active), then day 17, 24 + 2 h and 26 + 2 h (Smart Retries' attempts within 2 weeks: attempt_count rising on
+//       the same invoice; each attempt stamped with the clock time it was first seen at, an upper bound), then, with no
+//       retry left (the invoice's next_payment_attempt null), Stripe's status and ours by webhook.ts's map. Six advances,
+//       each awaited up to 2 minutes; W13 runs after W12 (so it never delays R1.91's own steps) with one 15-minute limit. Every event is relayed to
 //       the copy's webhook and its receipt read back (stored once, handled, a firm matched); each event id is printed as an
 //       EVIDENCE line. The rule is dunningProblems below; its pass and fail cases also run with no key.
 //       Not driven (package docs, stripe@23.1.0 Events.d.ts): customer.source.expiring "only works with legacy integrations
@@ -132,7 +133,7 @@ function portalRuleCases() {
  *  webhook.ts maps it (TC_OURS: the contract's map, written out here as the expected value). */
 type TcEvent = { id: string; type: string; stored: number; handled: boolean; outcome: string };
 type TcFailed = TcEvent & { invoice: string; attempt: number; at: number };
-type TcRecord = { upcoming: TcEvent | null; trialWillEnd: TcEvent | null; failed: TcFailed[]; afterFirst: { stripe: string; ours: string; firm: string }; final: { stripe: string; ours: string } };
+type TcRecord = { upcoming: TcEvent | null; trialWillEnd: TcEvent | null; failed: TcFailed[]; afterFirst: { stripe: string; ours: string; firm: string }; final: { stripe: string; ours: string; nextAttempt: number | null } };
 const TC_OURS: Record<string, string> = { past_due: "OVERDUE", unpaid: "PAYMENT_HOLD", paused: "PAYMENT_HOLD", canceled: "ENDED" };
 const TC_RETRY_WINDOW_S = 14 * 86_400 + 3_600;
 function tcEventProblems(e: TcEvent | null, type: string): string[] {
@@ -153,6 +154,7 @@ function dunningProblems(r: TcRecord): string[] {
   if (f.some((e, i) => e.attempt !== i + 1)) out.push(`attempt_count ${f.map((e) => e.attempt).join(", ")}, not 1, 2, … in order`);
   if (f.length && f[f.length - 1].at - f[0].at > TC_RETRY_WINDOW_S) out.push("a retry more than 2 weeks after the first attempt");
   if (r.afterFirst.stripe !== "past_due" || r.afterFirst.ours !== "OVERDUE" || r.afterFirst.firm !== "ACTIVE") out.push(`after the first failure: Stripe ${r.afterFirst.stripe}, ours ${r.afterFirst.ours}, firm ${r.afterFirst.firm} (past_due, OVERDUE, ACTIVE expected)`);
+  if (r.final.nextAttempt !== null) out.push("a retry is still scheduled (next_payment_attempt set): not after the last retry");
   if (!(r.final.stripe in TC_OURS)) out.push(`after the last retry Stripe says ${r.final.stripe}, not an end state (${Object.keys(TC_OURS).join(", ")})`);
   else if (r.final.ours !== TC_OURS[r.final.stripe]) out.push(`after the last retry: Stripe ${r.final.stripe}, ours ${r.final.ours} (${TC_OURS[r.final.stripe]} expected)`);
   return out;
@@ -161,22 +163,24 @@ function dunningProblems(r: TcRecord): string[] {
 function dunningRuleCases() {
   const ev = (type: string, id: string): TcEvent => ({ id, type, stored: 1, handled: true, outcome: `${type}: stripe trialing` });
   const fl = (n: number, at: number): TcFailed => ({ ...ev("invoice.payment_failed", `evt_f${n}`), invoice: "in_1", attempt: n, at });
-  const good: TcRecord = { upcoming: ev("invoice.upcoming", "evt_u"), trialWillEnd: ev("customer.subscription.trial_will_end", "evt_t"), failed: [fl(1, 0), fl(2, 3 * 86_400), fl(3, 7 * 86_400)], afterFirst: { stripe: "past_due", ours: "OVERDUE", firm: "ACTIVE" }, final: { stripe: "canceled", ours: "ENDED" } };
-  const passes: TcRecord[] = [good, { ...good, final: { stripe: "unpaid", ours: "PAYMENT_HOLD" } }, { ...good, failed: good.failed.slice(0, 2) }];
-  const fails: Array<[string, TcRecord]> = [
-    ["no upcoming event", { ...good, upcoming: null }],
-    ["trial_will_end matched no firm", { ...good, trialWillEnd: { ...good.trialWillEnd!, outcome: "customer.subscription.trial_will_end: no firm matched" } }],
-    ["only the first attempt (no Smart Retry)", { ...good, failed: good.failed.slice(0, 1) }],
-    ["a failed payment stored twice", { ...good, failed: [good.failed[0], { ...good.failed[1], stored: 2 }] }],
-    ["attempts on two invoices", { ...good, failed: [good.failed[0], { ...good.failed[1], invoice: "in_2" }] }],
-    ["attempts out of order", { ...good, failed: [good.failed[1], good.failed[0]] }],
-    ["a retry after 2 weeks", { ...good, failed: [good.failed[0], { ...good.failed[1], at: 15 * 86_400 }] }],
-    ["ours still TRIAL after the first failure", { ...good, afterFirst: { ...good.afterFirst, ours: "TRIAL" } }],
-    ["ours OVERDUE when Stripe canceled", { ...good, final: { stripe: "canceled", ours: "OVERDUE" } }],
-    ["Stripe still active after the retries", { ...good, final: { stripe: "active", ours: "ACTIVE" } }],
+  const good: TcRecord = { upcoming: ev("invoice.upcoming", "evt_u"), trialWillEnd: ev("customer.subscription.trial_will_end", "evt_t"), failed: [fl(1, 0), fl(2, 3 * 86_400), fl(3, 7 * 86_400)], afterFirst: { stripe: "past_due", ours: "OVERDUE", firm: "ACTIVE" }, final: { stripe: "canceled", ours: "ENDED", nextAttempt: null } };
+  const passes: TcRecord[] = [good, { ...good, final: { stripe: "unpaid", ours: "PAYMENT_HOLD", nextAttempt: null } }, { ...good, failed: good.failed.slice(0, 2) }];
+  // review r1 Nit 3: each broken run must raise the problem it is about (its pattern), not just any problem
+  const fails: Array<[string, TcRecord, RegExp]> = [
+    ["no upcoming event", { ...good, upcoming: null }, /no invoice\.upcoming delivered/],
+    ["trial_will_end matched no firm", { ...good, trialWillEnd: { ...good.trialWillEnd!, outcome: "customer.subscription.trial_will_end: no firm matched" } }, /trial_will_end evt_t outcome/],
+    ["only the first attempt (no Smart Retry)", { ...good, failed: good.failed.slice(0, 1) }, /1 failed payment attempt/],
+    ["a failed payment stored twice", { ...good, failed: [good.failed[0], { ...good.failed[1], stored: 2 }] }, /stored 2 times/],
+    ["attempts on two invoices", { ...good, failed: [good.failed[0], { ...good.failed[1], invoice: "in_2" }] }, /on 2 invoices/],
+    ["attempts out of order", { ...good, failed: [good.failed[1], good.failed[0]] }, /not 1, 2, … in order/],
+    ["a retry after 2 weeks", { ...good, failed: [good.failed[0], { ...good.failed[1], at: 15 * 86_400 }] }, /more than 2 weeks/],
+    ["ours still TRIAL after the first failure", { ...good, afterFirst: { ...good.afterFirst, ours: "TRIAL" } }, /after the first failure/],
+    ["ours OVERDUE when Stripe canceled", { ...good, final: { stripe: "canceled", ours: "OVERDUE", nextAttempt: null } }, /ENDED expected/],
+    ["Stripe still active after the retries", { ...good, final: { stripe: "active", ours: "ACTIVE", nextAttempt: null } }, /not an end state/],
+    ["past_due with a retry still scheduled (review r1 I2)", { ...good, final: { stripe: "past_due", ours: "OVERDUE", nextAttempt: 30 * 86_400 } }, /still scheduled/],
   ];
-  const wrong = [...passes.filter((r) => dunningProblems(r).length).map((r) => ({ shouldPass: dunningProblems(r) })), ...fails.filter(([, r]) => !dunningProblems(r).length).map(([n]) => ({ shouldFail: n }))];
-  ok(`STRIPE-TEST-CLOCK W13 rule (no Stripe call): a recorded dunning run and ${passes.length - 1} like it pass; ${fails.length} broken ones (a missing or unmatched event, no Smart Retry, a duplicate, two invoices, out of order, past 2 weeks, a wrong state) fail`, wrong.length === 0, wrong);
+  const wrong = [...passes.filter((r) => dunningProblems(r).length).map((r) => ({ shouldPass: dunningProblems(r) })), ...fails.filter(([, r, why]) => !dunningProblems(r).some((p) => why.test(p))).map(([n, r]) => ({ shouldFail: n, got: dunningProblems(r) }))];
+  ok(`STRIPE-TEST-CLOCK W13 rule (no Stripe call): a recorded dunning run and ${passes.length - 1} like it pass; ${fails.length} broken ones (a missing or unmatched event, no Smart Retry, a duplicate, two invoices, out of order, past 2 weeks, a wrong state, a retry still scheduled) each fail for its own reason`, wrong.length === 0, wrong);
 }
 /** QA-1066: the subscription's entry on the portal's first page (Stripe's redesigned portal), a link or button whose
  *  name holds the subscription's Stripe product name (the plan's name, stripe-setup.ts); never matches an empty name. */
@@ -251,7 +255,7 @@ let customer: Stripe.Customer | null = null, sub: Stripe.Subscription | null = n
 /** W6–W11: the signed-up firm's customer and subscription (cleaned up too), its relay and the browser. */
 let firmCustomer: string | null = null, firmSub: Stripe.Subscription | null = null, firmRelay: StripeRelay | null = null, browser: Browser | null = null;
 /** W13: the test clock (deleting it deletes its customer and subscription) and its relay. */
-let clockId: string | null = null, tcRelay: StripeRelay | null = null;
+let clockId: string | null = null, tcRelay: StripeRelay | null = null, tcCustomer: string | null = null, tcPrice: string | undefined;
 /** The clean-up, once (the end, or a signal): relay stopped, subscription cancelled, customer deleted; at most 60 s. */
 let cleaning: Promise<void> | null = null, setupChild: ReturnType<typeof spawn> | null = null;
 const cleanUp = () => cleaning ??= Promise.race([(async () => {
@@ -260,6 +264,7 @@ const cleanUp = () => cleaning ??= Promise.race([(async () => {
   await firmRelay?.stop(5_000).catch(() => undefined);
   await tcRelay?.stop(5_000).catch(() => undefined);
   if (clockId) await stripe.testHelpers.testClocks.del(clockId).catch((e: Error) => console.log(`  clean-up: test clock not deleted: ${e.message}`));
+  if (tcCustomer) await stripe.customers.del(tcCustomer).catch(() => undefined);   // review r1 I1: never left behind (usually gone with its clock)
   await browser?.close().catch(() => undefined);
   if (firmSub) await stripe.subscriptions.cancel(firmSub.id).catch((e: Error) => console.log(`  clean-up: the firm's subscription not cancelled: ${e.message}`));
   if (firmCustomer) await stripe.customers.del(firmCustomer).catch((e: Error) => console.log(`  clean-up: the firm's customer not deleted: ${e.message}`));
@@ -281,18 +286,20 @@ for (const sig of ["SIGTERM", "SIGINT"] as const) {
 async function testClockDrive(price: string) {
   const DAY = 86_400, tag = `${run}-tc`;
   const { F, firmId } = await signUpFirm(tag, "W13");
+  // review r1 I1: the sign-up's own customer (metadata firm_id), attached to the clock; no second customer, no row changed.
+  let cid: string | null = null;
+  for (let i = 0; i < 40 && !cid; i++) { cid = one(`select coalesce(stripe_customer_id, '') from platform_subscription where firm_id = ${F}`) || null; if (!cid) await wait(500); }
+  if (!cid) throw new Error("W13: no Stripe customer from the sign-up");
+  tcCustomer = cid;
   const t0 = Math.floor(Date.now() / 1000);
-  const clock = await stripe.testHelpers.testClocks.create({ frozen_time: t0, name: `xr ${tag}` });
+  const clock = await stripe.testHelpers.testClocks.create({ frozen_time: t0, customer: cid, name: `xr ${tag}` });
   clockId = clock.id;
-  const c = await stripe.customers.create({ name: `Sample firm ${tag}`, test_clock: clock.id, metadata: { firm_id: firmId, xr_walk: run } });
+  const c = { id: cid };
   let pm: string | null = null, pmError = "";
   try { pm = (await stripe.paymentMethods.attach("pm_card_chargeCustomerFail", { customer: c.id })).id; } catch (e) { pmError = `${(e as Error).constructor.name} ${String((e as { code?: unknown }).code ?? "")}`.trim(); }
-  ok("STRIPE-TEST-CLOCK W13: a test clock, a customer on it, and the test card 4000000000000341 (pm_card_chargeCustomerFail: attaches, then every charge fails) attached", !!pm, { pmError });
+  ok("STRIPE-TEST-CLOCK W13: a test clock attached to the firm's own Stripe customer, and the test card 4000000000000341 (pm_card_chargeCustomerFail: attaches, then every charge fails) attached", !!pm, { pmError });
   if (!pm) return;
   await stripe.customers.update(c.id, { invoice_settings: { default_payment_method: pm } });
-  // A clock holds only the customers made on it, and webhook.ts ignores a subscription of another customer than the row's:
-  // on this copy only, the new firm's row is pointed at the clock's customer before anything is relayed.
-  sql(`update platform_subscription set stripe_customer_id = '${c.id}' where firm_id = ${F} and status <> 'ENDED'`);
   tcRelay = new StripeRelay({ stripe, webhookUrl: `${BASE}/api/hooks/stripe`, signingKey: hookSecret, sinceSeconds: t0 - 5, log: (l) => console.log(`  ${l}`),
     only: (e) => (e.data.object as { customer?: string }).customer === c.id,
     types: ["customer.subscription.created", "customer.subscription.updated", "customer.subscription.deleted", "customer.subscription.trial_will_end", "invoice.upcoming", "invoice.created", "invoice.finalized", "invoice.payment_failed", "invoice.marked_uncollectible"] });
@@ -303,13 +310,13 @@ async function testClockDrive(price: string) {
   ok("STRIPE-TEST-CLOCK W13: the clock's trialing subscription is linked to the firm (stripe_subscription_id set, TRIAL)", !(linked instanceof Error) && link === `${sub13.id}|TRIAL`, { delivered: !(linked instanceof Error), ours: link.replace(/^sub_\w+/, "sub_…") });
   const advance = async (to: number) => {
     await stripe.testHelpers.testClocks.advance(clock.id, { frozen_time: to });
-    for (let i = 0; i < 150; i++) {
+    for (let i = 0; i < 60; i++) {
       const st = (await stripe.testHelpers.testClocks.retrieve(clock.id)).status;
       if (st === "ready") return;
       if (st === "internal_failure") throw new Error("the test clock reported internal_failure");
       await wait(2_000);
     }
-    throw new Error("the test clock was not ready within 300 s");
+    throw new Error("the test clock was not ready within 120 s");
   };
   const receipt = async (d: { id: string; type: string }): Promise<TcEvent> => {
     const id = d.id.replace(/[^A-Za-z0-9_]/g, "");
@@ -334,23 +341,28 @@ async function testClockDrive(price: string) {
   const o1 = await settle((o) => o[0] === "OVERDUE");
   const afterFirst = { stripe: s1.status, ours: o1[0] ?? "", firm: o1[1] ?? "" };
   console.log(`EVIDENCE  W13 after the first failed payment: Stripe ${afterFirst.stripe}, ours ${afterFirst.ours}, firm ${afterFirst.firm}`);
-  for (const to of [t0 + 17 * DAY, t0 + 24 * DAY, t0 + 26 * DAY + 2 * 3_600]) { await advance(to); await tcRelay.poll().catch(() => 0); }
-  for (let i = 0; i < 5; i++) { await tcRelay.poll().catch(() => 0); await wait(1_000); }
+  // review r1 Nit 2: each failed attempt is stamped with the clock time it was first seen at (an upper bound on when it
+  // ran), not Event.created (whose clock is not documented in the package)
+  const seenAt = new Map<string, number>();
+  const stamp = async (at: number) => { for (let i = 0; i < 5; i++) { await tcRelay!.poll().catch(() => 0); await wait(1_000); } for (const d of tcRelay!.delivered.values()) if (d.type === "invoice.payment_failed" && !seenAt.has(d.id)) seenAt.set(d.id, at); };
+  await stamp(t0 + 10 * DAY + 2 * 3_600);
+  for (const to of [t0 + 17 * DAY, t0 + 24 * DAY + 2 * 3_600, t0 + 26 * DAY + 2 * 3_600]) { await advance(to); await stamp(to); }
   const failed: TcFailed[] = [];
   for (const d of [...tcRelay.delivered.values()].filter((x) => x.type === "invoice.payment_failed")) {
     const ev = await stripe.events.retrieve(d.id), inv = ev.data.object as Stripe.Invoice;
-    failed.push({ ...(await receipt(d)), invoice: inv.id ?? "", attempt: inv.attempt_count, at: ev.created });
+    failed.push({ ...(await receipt(d)), invoice: inv.id ?? "", attempt: inv.attempt_count, at: seenAt.get(d.id) ?? ev.created });
   }
   failed.sort((a, b) => a.at - b.at || a.attempt - b.attempt);
   const sEnd = await stripe.subscriptions.retrieve(sub13.id);
   const oEnd = await settle((o) => o[0] === TC_OURS[sEnd.status]);
-  const final = { stripe: sEnd.status, ours: oEnd[0] ?? "" };
-  console.log(`EVIDENCE  W13 failed attempts on the clock: ${failed.map((f) => `#${f.attempt} ${f.id} (${f.invoice}, day ${((f.at - t0) / DAY).toFixed(1)})`).join("; ") || "none"}`);
-  console.log(`EVIDENCE  W13 after the last retry (day 26): Stripe ${final.stripe}, ours ${final.ours}`);
+  const lastInvoice = failed.length ? await stripe.invoices.retrieve(failed[failed.length - 1].invoice) : null;
+  const final = { stripe: sEnd.status, ours: oEnd[0] ?? "", nextAttempt: lastInvoice ? lastInvoice.next_payment_attempt : null };
+  console.log(`EVIDENCE  W13 failed attempts on the clock: ${failed.map((f) => `#${f.attempt} ${f.id} (${f.invoice}, seen by day ${((f.at - t0) / DAY).toFixed(1)})`).join("; ") || "none"}`);
+  console.log(`EVIDENCE  W13 at day 26: Stripe ${final.stripe}, ours ${final.ours}, the invoice's next payment attempt ${final.nextAttempt === null ? "none (no retry left)" : `still at ${new Date(final.nextAttempt * 1000).toISOString()}`}`);
   const problems = dunningProblems({ upcoming, trialWillEnd, failed, afterFirst, final });
   ok("STRIPE-TEST-CLOCK W13: on the test clock, invoice.upcoming (day 3) and trial_will_end (day 7) reach our webhook, matched to the firm", !problems.some((p) => /upcoming|trial_will_end/.test(p)), problems);
   ok("STRIPE-TEST-CLOCK W13: the failed payment and Smart Retries: attempt 1 at the trial's end, then at least one retry on the same invoice within 2 weeks, each relayed, stored once and matched", !problems.some((p) => /payment_failed|attempt|invoices|retry more/.test(p)), problems);
-  ok("STRIPE-TEST-CLOCK W13: the dunning states: past_due → ours OVERDUE (firm Active) after the first failure; after the last retry ours as webhook.ts maps Stripe's end state", !problems.some((p) => /after the/.test(p)), problems);
+  ok("STRIPE-TEST-CLOCK W13: the dunning states: past_due → ours OVERDUE (firm Active) after the first failure; with no retry left, ours as webhook.ts maps Stripe's end state", !problems.some((p) => /after the|still scheduled|end state/.test(p)), problems);
   console.log("HELD  STRIPE-TEST-CLOCK W13: the expiring-card event is not driven (customer.source.expiring is legacy Card/Source only; payment_method.automatically_updated is network-driven); the five customer emails are live-mode only: the LAUNCH check in stripe-setup.ts");
 }
 
@@ -427,9 +439,7 @@ try {
     ok("R1.91 W5: the event signed with another secret → 400", forged.status === 400, { status: forged.status });
   }
 
-  // W13 (STRIPE-TEST-CLOCK): its own try, so a W13 failure stops neither W6–W12 nor the clean-up.
-  const tcPrice = rows.find((r) => /^price_/.test(r.pm))?.pm;
-  try { if (!tcPrice) throw new Error("no monthly price from W3"); await testClockDrive(tcPrice); } catch (e) { ok("STRIPE-TEST-CLOCK W13: the test-clock drive ran to its end", false, { error: (e as Error).message }); }
+  tcPrice = rows.find((r) => /^price_/.test(r.pm))?.pm;   // W13 runs after W12 (the finally below), on W3's monthly price
 
   // W6: a firm of our own, signed up by the public door (R1.90 walks its screens), so the sign-up makes its Stripe
   // customer (metadata firm_id) on the copy's real adapter; then its trialing subscription through the API.
@@ -571,6 +581,13 @@ try {
 } catch (e) {
   ok("R1.91: the walk ran to its end", false, { error: (e as Error).message });
 } finally {
+  // W13 (STRIPE-TEST-CLOCK), review r1 I3: after W6–W12 (whatever their verdict), so it never delays R1.91's own steps; one
+  // 15-minute limit (walk.mjs stops the walk at 40), then the clean-up deletes the clock whatever W13 was doing.
+  if (tcPrice) {
+    let limit: ReturnType<typeof setTimeout> | undefined;
+    const late = new Promise<never>((_, no) => { limit = setTimeout(() => no(new Error("not finished within 15 minutes")), 15 * 60_000); });
+    try { await Promise.race([testClockDrive(tcPrice), late]); } catch (e) { ok("STRIPE-TEST-CLOCK W13: the test-clock drive ran to its end", false, { error: (e as Error).message }); } finally { clearTimeout(limit); }
+  } else ok("STRIPE-TEST-CLOCK W13: the test-clock drive ran (W3 gave no monthly price)", false);
   await cleanUp();
 }
 process.exit(summary() ? 1 : 0);
