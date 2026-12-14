@@ -22,7 +22,7 @@
 \set ON_ERROR_STOP on
 BEGIN;
 -- step 4 takes every table's lock until COMMIT while the job runner is live: wait at most 10 s for one, then stop (nothing
--- changed; app queries on that table may wait as long); run it again at a quieter minute
+-- changed); a query on a table already locked waits until COMMIT (a second or so) or the stop; run it at a quiet minute
 SET LOCAL lock_timeout = '10s';
 DO $owner$
 DECLARE
@@ -133,9 +133,11 @@ BEGIN
   IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname IN ('xr_owner', 'xr_owner_a', 'xr_owner_b') AND (rolsuper OR rolreplication)) THEN
     RAISE EXCEPTION 'owner-role.sql stopped: an owner role is a superuser or may replicate; it was made outside this script';
   END IF;
-  -- who may act as xr_owner: the admin and the two login roles, nobody else
-  SELECT string_agg(m.member::regrole::text, ', ') INTO path FROM pg_auth_members m
-    WHERE m.roleid = 'xr_owner'::regrole AND pg_get_userbyid(m.member) NOT IN (admin, 'xr_owner_a', 'xr_owner_b');
+  -- who may act as xr_owner, by any chain of memberships (review r2 I5: through a login role too): the admin and the two
+  -- login roles, nobody else (the admin's own members are the admin's business: PF-12 checks xr_app's)
+  WITH RECURSIVE down(oid) AS (SELECT m.member FROM pg_auth_members m WHERE m.roleid = 'xr_owner'::regrole
+      UNION SELECT m.member FROM pg_auth_members m JOIN down ON m.roleid = down.oid WHERE pg_get_userbyid(down.oid) <> admin)
+    SELECT string_agg(DISTINCT down.oid::regrole::text, ', ') INTO path FROM down WHERE pg_get_userbyid(down.oid) NOT IN (admin, 'xr_owner_a', 'xr_owner_b');
   IF path IS NOT NULL THEN
     RAISE EXCEPTION 'owner-role.sql stopped: % may act as xr_owner (a membership made outside this script)', path;
   END IF;

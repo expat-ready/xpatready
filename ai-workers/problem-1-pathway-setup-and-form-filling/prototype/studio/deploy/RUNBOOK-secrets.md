@@ -65,7 +65,7 @@ The ring's value is `<version>:<key>`, newest first by convention, e.g. `2:<new 
   * the reader is a member of the admin (PF-12's loop; the line names the chain);
   * a role made outside the script holds something extra (another member of `xr_owner`, a login role in another role, `xr_owner` in a role outside the app's, a database-level start role).
   It clears an expiry (`VALID UNTIL`) on a login role.
-* **Locks:** the hand-over takes every table's lock until it commits. It waits at most 10 s for one (`lock_timeout`), so app queries on a busy table may wait up to 10 s. Run it at a quiet minute; after a lock time-out nothing has changed, so run it again.
+* **Locks:** the hand-over takes every table's lock until it commits. It waits at most 10 s for each lock (`lock_timeout`). Meanwhile, and until it commits, app queries on the tables it already holds wait too. Run it at a quiet minute; after a lock time-out nothing has changed, so run it again.
 
 Under the founder's own AWS session, from a place that reaches the database privately with `psql` 16 or newer. **Not known from the repository:** how a person reached staging's database as the admin before (the way `xr_app`'s password was set); that path is used here too. Never a password or an address in a command line, a file or a log: `psql` asks for the admin's password (from the RDS-managed or CDK-made admin secret, read in the console by the founder), and `\password` takes each new one typed and sends it hashed. **Staging only** (STATE's production hold).
 
@@ -84,7 +84,7 @@ Under the founder's own AWS session, from a place that reaches the database priv
 
 **Rollback:** before step 4, nothing uses the new roles: leave them. After it, put the previous version of the secret back (`aws secretsmanager update-secret-version-stage … --move-to-version-id <previous>`) and deploy; `xr_admin` keeps `xr_owner`'s rights, so the old address still reaches every table.
 
-**Production:** the same steps, only after the hold in STATE is lifted and on the founder's word. On its empty database the first migration task runs as the admin, as staging's did, and only then come these steps. That way the admin, not `xr_owner`, makes the wall roles. `tools/rds-shape-check.sh` runs that order: admin up to CS-W1, then the hand-over, then the owner.
+**Production:** the same steps, only after the hold in STATE is lifted and on the founder's word. On its empty database the first migration task runs as the admin, as staging's did (it applies every migration then on main, the two that make roles among them), and only then come these steps. That way the admin, not `xr_owner`, makes the wall roles. `tools/rds-shape-check.sh` proves both orders: admin up to CS-W1 only, and admin up to all but the last 3.
 
 ## 4. Rotating the secret-box key (firms' own credentials: Zoom tokens, calendar tokens, mailbox passwords)
 

@@ -63,3 +63,93 @@ Not applicable. There is no screen and no app code, and :4400 is unchanged. No j
 **Verdict: Block** (on the skill's terms). Fix finding 1, then ask for round 2 (diff only).
 
 Reviewer: Changes 62a61c5b92e658fbef076f976f8ad2240501f2c7
+
+# Review round 2: diff only (`62a61c5b92..33e553df6c`)
+
+Head `33e553df6ccae603ad88a30351719dd6d66a7db7`. I read only the diff since round 1: `deploy/owner-role.sql`, `tools/rds-shape-check.sh`, `deploy/RUNBOOK-secrets.md` §3a, and the PR body. The break report was read for context only. Risky PR (permissions, sign-in), so REVIEW.md §5 applies.
+
+**1 Important, 2 Nit, 0 Pre-existing**
+
+## What I ran
+* `PGBIN=/usr/lib/postgresql/18/bin bash tools/rds-shape-check.sh 15451; echo exit $?` gave 43 PASS, `all passed`, exit 0. This matches the PR body's count.
+* I ran my own probe on a throwaway PG 18 cluster (port 15460, removed afterwards). It is RDS-shaped: the admin is non-superuser with CREATEROLE, CREATEDB and BYPASSRLS, and is a member of `rds_superuser`. It had a stub `_prisma_migrations` row for CS-W1. Results are in finding 5 and below.
+* Rollback of a refusal on a database that has not been handed over yet:
+  * Setup: a new database, the admin owns table `t2`, `xr_owner_b VALID UNTIL '2030-01-01'`, and `GRANT xr_owner TO xr_app` made as postgres.
+  * Result: `stopped: xr_app may act as xr_owner`, exit 3.
+  * Afterwards `t2` and the database are still `xr_admin`'s, and the expiry is still `2030-01-01`. The refusal happens after REASSIGN (step 6) and is still fully undone: the error closes the psql session with the transaction open.
+
+## Round-1 findings
+* **I1 (a re-run fails for an admin without BYPASSRLS): fixed, root cause.**
+  * `owner-role.sql:57-64` and `:74-81` name an attribute only when it must change.
+  * A BYPASSRLS removal the admin cannot make stops with a `stopped:` line (`:60-63`, `:78-80`).
+  * Proved by two lines, both PASS: `rds-shape-check.sh:107-109` (the re-run passes and leaves `SIG` and `MSIG` unchanged) and `:142-143` (the staging-shaped hand-over, with `xr_admin NOBYPASSRLS` set before the first run).
+* **N1 (tablespaces): fixed** (`owner-role.sql:103`, `:108-110`).
+* **N2 (lock wait): fixed** (`owner-role.sql:26`, runbook "Locks" bullet). See Nit 7 for the wording.
+* **N3 (default privileges WITH GRANT OPTION or on schemas): fixed.** `owner-role.sql:115-119` stops by name instead of copying wrongly.
+
+## The design change: is "Departure from the row" sound and honestly stated?
+* **Sound.**
+  * The two role-making migrations are the only ones: a grep of `prisma/migrations/*/migration.sql` for CREATE ROLE finds `20261116013000_pf12_firm_walls` and `20261118090000_csw1_firm_id` only.
+  * PostgreSQL 16+ grants the maker ADMIN, and a non-bootstrap role cannot revoke that grant. That is the right reason not to let `xr_owner` make roles.
+  * The script refuses to run before CS-W1 (`owner-role.sql:36-40`).
+  * It refuses an `xr_owner` holding ADMIN on any role (`:150-154`).
+  * `rds-shape-check.sh:74-75` proves `xr_owner` holds ADMIN on nothing.
+  * The breaker's M1 therefore cannot come back through this script.
+* **Honestly stated.**
+  * The PR body names the row's words, says what it does instead, and gives the counts. I checked them: 260 migrations, 108 up to CS-W1, so 152 apply as the owner.
+  * It puts the choice to the tech lead (Question 3).
+  * It is right that staging, being past CS-W1, sees no difference.
+  * One wording slip on production is Nit 6.
+
+## Findings (new, all inside the diff)
+5. **Important.** Bug class: incomplete guard (a membership chain left unchecked).
+   * **Where:** `deploy/owner-role.sql:136-148`.
+   * **The claim:** the comment says "who may act as xr_owner: the admin and the two login roles, nobody else". The test line `rds-shape-check.sh:74-75` says "only the admin and the two login roles may act as it (break M1, M2)".
+   * **The gap:** the guard checks who is a direct member of `xr_owner` (`:137-138`) and what the login roles hold (`:143-145`). It never checks **who is a member of `xr_owner_a`/`_b`**. Each login role has SET on `xr_owner`, so a role granted a login role can `SET ROLE xr_owner`. From there it can `SET ROLE xr_wall_reader` (BYPASSRLS).
+   * **Probe:** an `xr_owner_a` made beforehand, then `GRANT xr_owner_a TO xr_app`, then `owner-role.sql`. The script printed `xr_owner owns database xr_rds` and exited 0. Then, as `xr_app`:
+     * `set role xr_owner; select current_user` gave `xr_owner`;
+     * `set role xr_wall_reader` gave `xr_wall_reader|t` (BYPASSRLS).
+   * **Scope:** this is the same pre-existing-extras class as the breaker's M2, which this diff claims to close.
+   * **What limits it:** the app's start-up check (`api/src/platform/firm-scope.ts:654`, `pg_has_role(current_user, owner, 'MEMBER')`) would refuse to serve. I checked: `pg_has_role('xr_app','xr_owner','MEMBER')` is `t`. That covers `xr_app` and the roles it may SET to. Any other login role granted `xr_owner_a`/`_b` passes silently.
+   * **Fix (root cause):**
+     * In step 6, also refuse any `pg_auth_members` row with `roleid` in (`xr_owner_a`, `xr_owner_b`) and a member other than the admin. The admin's own row is the creator's ADMIN-only grant.
+     * Add one refusal line to rds-shape-check: `GRANT xr_owner_a TO xr_app` stops it, naming it, and `MSIG` is unchanged afterwards.
+6. **Nit.** Bug class: record says a different order from the one it proves.
+   * **Where:** `deploy/RUNBOOK-secrets.md` §3a "Production".
+   * **What it says:** "the first migration task runs as the admin, as staging's did". That task applies every migration on main, so on production none of today's 260 would apply as `xr_owner`. The same paragraph then says `rds-shape-check.sh` "runs that order: admin up to CS-W1".
+   * **What the test covers:** the order the paragraph describes is the staging-shaped cluster's (`:132-154`), which also passes. So nothing is unproven, but the two orders are mixed up.
+   * **Fix:** say "the staging-shaped cluster in rds-shape-check runs that order", or have production's first task stop at CS-W1. The PR body's "152 of 260" is right only for the second choice.
+7. **Nit.** Bug class: wording understates a wait.
+   * **Where:** the runbook's "Locks" bullet and `owner-role.sql:24-25`.
+   * **What it says:** "app queries on a busy table may wait up to 10 s".
+   * **What happens:** once the script holds a table's lock, app queries on that table wait until COMMIT, which is the rest of the script's run, not 10 s.
+   * **Fix:** "…may wait until the script ends (seconds)".
+
+## What held (checked, no finding)
+* **Each refusal really rolls back.** Every check is a `RAISE EXCEPTION` inside the one `DO` block between `BEGIN` and `COMMIT`, run with `ON_ERROR_STOP`. I confirmed this above for ownership and expiry, and `rds-shape-check.sh:167` confirms it for memberships.
+* **The CS-W1 check** reads `finished_at` and `rolled_back_at`.
+* **The loop guard** now follows the whole chain and names it (break m3).
+* **The database-level start role check** (`:156-161`) needs exactly the two role-level `role=xr_owner` settings and no other `role=` setting.
+* **The membership hash** (`MSIG`) covers every `pg_auth_members` row touching an `xr%` role with its three options. It is equal across the fresh cluster, the staging-shaped cluster, the re-run and the refusals.
+* **The stop paths** (`rds-shape-check.sh:112-130`) are main's again, run as `xr_admin`.
+* **The staging-shaped cluster:**
+  * The admin applies all but the last 3 migrations, then loses BYPASSRLS before the hand-over (staging's shape).
+  * Its `SIG` (rights and owners) and `MSIG` equal the first cluster's.
+  * The connection log shows no admin session afterwards.
+* **Runbook §3a otherwise matches the script:** the NOTICE text, the `stopped:` lines, the clearing of an expiry, the step-3 role and `admin_option` checks, and `openssl rand -hex 32` (no URL-encoding). It holds no values.
+
+## Done when (round 2)
+* **Every migration on main as the new role, `xr_admin` never used:** met for every migration after CS-W1 on both cluster shapes. The departure is sound and stated, and it is the tech lead's call (PR Question 3).
+* **PF-12 wall checks pass:** unchanged from round 1. The RDS-shaped wall lines pass as the owner.
+* **The runbook ends with §8 step 1 printing the new role:** written (step 7), not run (no AWS session in this lane).
+
+## Journey test (reviewer role)
+Not applicable, as in round 1: no screen and no app code, and :4400 is unchanged. No score is given.
+
+## Questions (left-out work, P-582)
+* The admin itself remains a way to reach `xr_owner` for any role granted the admin, on purpose (the emergency route). Anything already granted the admin on RDS (`rds_superuser` sits above it, not below) can be checked by the person at §3a step 3 if the tech lead wants it named.
+* My round-1 question on pg-boss is answered: the breaker started pg-boss 12.38 as `xr_owner_a` (PR body).
+
+**Verdict: Block.** This is round 2, and Important 5 is open (REVIEW.md §6: the tech lead decides). Fix: one more refusal in `owner-role.sql` step 6 for members of the login roles, plus its rds-shape-check line. A push after this is round 3 and needs the `Lead allows round 3:` line.
+
+Reviewer: Block 33e553df6ccae603ad88a30351719dd6d66a7db7

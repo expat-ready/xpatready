@@ -156,7 +156,9 @@ ok "$L: the admin opened no session after the hand-over (server connection log)"
 # --- break M2, m1: roles made outside the script with something extra are refused, and nothing changes
 hsup "GRANT xr_owner TO xr_app" >/dev/null
 ok "a membership in xr_owner made outside the script stops owner-role.sql, naming it" "$(owner_role "$H" | has 'stopped: xr_app may act as xr_owner')" "1"
-hsup "REVOKE xr_owner FROM xr_app" >/dev/null; hsup "GRANT rds_superuser TO xr_owner_a" >/dev/null
+hsup "REVOKE xr_owner FROM xr_app" >/dev/null; hsup "GRANT xr_owner_a TO xr_app" >/dev/null
+ok "a membership in a login role (a chain to xr_owner) stops it, naming the role (review r2 I5)" "$(owner_role "$H" | has 'stopped: xr_app may act as xr_owner')" "1"
+hsup "REVOKE xr_owner_a FROM xr_app" >/dev/null; hsup "GRANT rds_superuser TO xr_owner_a" >/dev/null
 ok "a login role holding more than SET on xr_owner stops it" "$(owner_role "$H" | has 'stopped: a login role holds more than SET on xr_owner')" "1"
 hsup "REVOKE rds_superuser FROM xr_owner_a" >/dev/null; hsup "GRANT rds_superuser TO xr_owner" >/dev/null
 ok "xr_owner in a role outside the app's stops it" "$(owner_role "$H" | has 'stopped: xr_owner holds ADMIN on, or a membership outside')" "1"
