@@ -122,7 +122,7 @@ export class InvoiceReads {
   private async plan(ctx: StaffContext, query: unknown): Promise<Plan | null> {
     const q = parseInput(Query, query ?? {}), pageSize = pageSizeOf(q.pageSize), after = cursorOf(q.after, InvoiceCursor);
     const codes = q.status === undefined ? [] : q.status.split(",");
-    if (codes.length > 8 || codes.some((c) => !Object.hasOwn(STATUS_CODES, c))) return bad("status", `status is one or more of ${Object.keys(STATUS_CODES).join(", ")}, separated by commas.`);
+    if (codes.length > Object.keys(STATUS_CODES).length || codes.some((c) => !Object.hasOwn(STATUS_CODES, c))) return bad("status", `status is one or more of ${Object.keys(STATUS_CODES).join(", ")}, separated by commas.`);
     if ((q.partyKind === undefined) !== (q.partyId === undefined)) return bad("partyId", "partyKind and partyId go together.");
     if (q.issuedFrom && q.issuedTo && q.issuedFrom > q.issuedTo) return bad("issuedTo", "issuedFrom is after issuedTo.");
     // overdue=true narrows to the Overdue word; with a status filter both must hold (no Overdue in it: an empty page)

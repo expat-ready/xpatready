@@ -1,0 +1,29 @@
+{
+ "source": "NOT recorded from Stripe and NOT copied from Stripe's API reference: docs.stripe.com is not reachable on the cloud network (14 Dec 2026). Built field by field from Stripe's own published types in the `stripe` package 23.1.0 (esm/resources/Events.d.ts RefundUpdatedEvent; Disputes.d.ts Dispute; Refunds.d.ts Refund), read 14 Dec 2026. The test replaces the event id, the account and the object ids. To be replaced by events recorded in Stripe test mode (STRIPE-PROOF-TEST-MODE). The ids are Sample.",
+ "event": {
+  "id": "evt_1SampleCdr",
+  "account": "acct_1SampleCdr00001",
+  "type": "refund.updated",
+  "data": {
+   "object": {
+    "id": "re_SampleCdr",
+    "object": "refund",
+    "amount": 30000,
+    "charge": "ch_SampleCdr",
+    "currency": "cad",
+    "payment_intent": "pi_SampleCdr",
+    "status": "succeeded",
+    "metadata": {}
+   }
+  },
+  "object": "event",
+  "api_version": "2026-10-28.endive",
+  "created": 1797206400,
+  "livemode": false,
+  "pending_webhooks": 1,
+  "request": {
+   "id": null,
+   "idempotency_key": null
+  }
+ }
+}

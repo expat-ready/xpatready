@@ -5,12 +5,13 @@
 import { z } from "zod";
 
 export const Currency = z.enum(["CAD", "USD"]);
-export const StatusWord = z.enum(["Draft", "Open", "Part paid", "Paid", "Overdue", "Credited", "Refunded", "Written off"]);
+export const StatusWord = z.enum(["Draft", "Open", "Part paid", "Paid", "Overdue", "Credited", "Refunded", "Written off", "Disputed"]);
 export type StatusWord = z.infer<typeof StatusWord>;
 /** The list filter's codes (FO-7q's `status=`), in the concept's order, with FO-7b's words. */
 export const STATUSES: { code: string; word: StatusWord }[] = [
   { code: "DRAFT", word: "Draft" }, { code: "OPEN", word: "Open" }, { code: "PART_PAID", word: "Part paid" }, { code: "PAID", word: "Paid" },
   { code: "OVERDUE", word: "Overdue" }, { code: "CREDITED", word: "Credited" }, { code: "REFUNDED", word: "Refunded" }, { code: "WRITTEN_OFF", word: "Written off" },
+  { code: "DISPUTED", word: "Disputed" },
 ];
 
 /** FO-7q part 3 (#3306): the party's kind and stored name (null when none is stored), and the case number. */
@@ -74,11 +75,12 @@ export const billToWord = (b: z.infer<typeof BillTo>) => (b?.name ? b.name : b?.
 export const KIND_WORD: Record<Line["kind"], string> = { FEE: "Fee", DISBURSEMENT: "Disbursement", GOVERNMENT_FEE: "Government fee" };
 /** A rate in parts per million as people read it: 130000 → "13%", 49750 → "4.975%". */
 export const rateWord = (ppm: number) => `${(ppm / 10000).toLocaleString("en-CA", { maximumFractionDigits: 4 })}%`;
-export const STATUS_TONE: Record<StatusWord, string> = { Draft: "neutral", Open: "info", "Part paid": "info", Paid: "ok", Overdue: "danger", Credited: "neutral", Refunded: "neutral", "Written off": "neutral" };
+export const STATUS_TONE: Record<StatusWord, string> = { Draft: "neutral", Open: "info", "Part paid": "info", Paid: "ok", Overdue: "danger", Credited: "neutral", Refunded: "neutral", "Written off": "neutral", Disputed: "danger" };
 /** What each status chip means, for its tooltip (BIC-14). */
 export const STATUS_HINT: Record<StatusWord, string> = {
   Draft: "Not issued yet: no number, nothing owed.", Open: "Issued, nothing paid yet, not past its due date.", "Part paid": "Some of it is paid.", Paid: "Nothing left to pay.",
   Overdue: "Past its due date with something left to pay.", Credited: "Cancelled by credit notes.", Refunded: "Every payment on it was refunded.", "Written off": "The rest was written off.",
+  Disputed: "The card holder's bank disputes a card payment on it: that amount is outstanding until the dispute closes.",
 };
 /** The list's filters, kept in the address (concept (a)). */
 export type Filters = { status: string; issuedFrom: string; issuedTo: string; overdue: boolean };

@@ -64,15 +64,18 @@ export const LineView = z.strictObject({
 export type LineView = z.infer<typeof LineView>;
 
 /** FO-7b part 1b. The status word, derived from facts and never stored (AG-6-1 rule 7; row FO-7b's words). */
-export const StatusWord = z.enum(["Draft", "Open", "Part paid", "Paid", "Overdue", "Credited", "Refunded", "Written off"]);
+export const StatusWord = z.enum(["Draft", "Open", "Part paid", "Paid", "Overdue", "Credited", "Refunded", "Written off", "Disputed"]);
 export type StatusWord = z.infer<typeof StatusWord>;
 /** The facts a status is read from, all in the invoice's currency and minor units. `paidMinor` is money received on it
  *  (operating payments less refunds, plus trust applied and not returned); `today` and `dueDate` are YYYY-MM-DD. */
-export type InvoiceFacts = { issued: boolean; totalMinor: number; creditedMinor: number; writtenOffMinor: number; hasWriteOff: boolean; paidMinor: number; refundedMinor: number; dueDate: string | null; today: string };
+export type InvoiceFacts = { issued: boolean; totalMinor: number; creditedMinor: number; writtenOffMinor: number; hasWriteOff: boolean; paidMinor: number; refundedMinor: number; dueDate: string | null; today: string;
+  /** CONNECT-DISPUTES-REFUNDS: a card payment's dispute is open now (its amount is already out of `paidMinor`). */
+  disputeOpen?: boolean };
 /** The one derivation (FO-7r and FO-7t reuse it). Order: a draft; settled by a write-off; fully credited; every payment
  *  refunded; nothing left to pay; past the due date with something left; part paid; open. */
 export function invoiceStatus(f: InvoiceFacts): StatusWord {
   if (!f.issued) return "Draft";
+  if (f.disputeOpen) return "Disputed";   // CONNECT-DISPUTES-REFUNDS: never "Paid" while the card holder's bank disputes it
   if (f.hasWriteOff) return "Written off";
   if (f.creditedMinor > 0 && f.creditedMinor >= f.totalMinor) return "Credited";
   if (f.refundedMinor > 0 && f.paidMinor <= 0) return "Refunded";
