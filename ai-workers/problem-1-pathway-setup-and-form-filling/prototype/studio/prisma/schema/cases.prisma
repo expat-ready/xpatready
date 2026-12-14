@@ -182,6 +182,11 @@ model CaseClient {
   /// WonAssessment), set once by FO-8's listener (a trigger refuses a change); null for a direct opening or a lead never
   /// assessed. Shown on the case's assessment page as "From the lead", read-only, never copied onto a case run (BR-12).
   leadAssessment Json? @map("lead_assessment")
+  /// AG18-PEOPLE (2), AG18-D13: the client's number in the firm's old system, kept as "Old system number" (an imported
+  /// client only; the client number is the counter's). 1-100 characters, trimmed, no control characters (a check).
+  oldSystemNumber String? @map("old_system_number")
+  /// AG18-PEOPLE (2): the people-import batch that made the client (no foreign key); its undo removes only this client.
+  importBatchId String? @map("import_batch_id") @db.Uuid
   createdBy    String   @map("created_by")
   createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz
 

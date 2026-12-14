@@ -19,7 +19,7 @@ import { join } from "node:path";
 import type { Prisma } from "@prisma/client";
 import { costUsd } from "../../../p2/ledger.ts";
 import { EXPERIMENT_CAP_USD, LEDGER_DIR, MAX_ATTEMPTS, MAX_PAID_ATTEMPTS_PER_FORM, OVERRIDE_CEILING_USD, RUN_CAP_USD } from "../../../p2/policy.ts";
-import { ACTORS, Audit, Db, fail, need, PROTOTYPE, Workspace, type Actor } from "./core.ts";
+import { ACTORS, apartFromRequest, Audit, Db, fail, need, PROTOTYPE, starterOf, Workspace, type Actor } from "./core.ts";
 /** A person by name on every AI work view (Screen 02 board view 10): never an internal id. */
 const personName = (id: string) => ACTORS.find((a) => a.id === id)?.name ?? "A person";
 /** A4 (Screen 02 slice 2, challenge point 5): a step's parts as it ran them, read-only, in plain counts. */
@@ -423,7 +423,7 @@ export class Ai implements OnModuleInit {
     while (this.active < MAX_PARALLEL && this.queue.length) {
       const id = this.queue.shift()!;
       this.active++;
-      void this.step(id).catch(() => undefined).finally(() => { this.active--; this.pump(); });
+      void apartFromRequest(`ai-step:${id}`, () => this.step(id)).catch(() => undefined).finally(() => { this.active--; this.pump(); });
     }
   }
 
@@ -437,7 +437,8 @@ export class Ai implements OnModuleInit {
     try {
       const fault = process.env.STUDIO_FAULT_SOURCE; // induced test fault, only in an isolated test server started with this variable
       if (fault) { const a = await this.db.sourceAttachment.findUnique({ where: { id: j.attachmentId! } }); if (a && a.fileName === fault) throw new Error("Induced test fault: this form was stopped on purpose on this test copy. Retry the failed step; after three attempts it needs a person."); }
-      const actor = ACTORS.find((a) => a.id === j.startedBy) ?? ACTORS[0];
+      const actor = await starterOf(this.db, j.startedBy);   // IJ-4 (breaker M1): our staff too, never user-A in their place
+      need(actor, "author");   // IJ-4 (review nit 9): a starter who lost the author duty since the launch stops here
       if (j.kind === "reuse_map") {
         const r = await this.sources.reuseForm(actor, j.attachmentId!, {});
         await this.db.draftingJob.updateMany({ where: { id, status: "RUNNING" }, data: { status: "APPLIED", costUsd: 0, finishedAt: new Date(), message: `Added ${r.form} from the library to the draft (reviewed field map; no AI call).` } });

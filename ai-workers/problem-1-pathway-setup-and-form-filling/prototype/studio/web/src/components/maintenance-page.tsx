@@ -25,7 +25,7 @@ function Page({ a, onCheck, busy }: { a: MaintenanceAnswer; onCheck: () => void;
       <main aria-labelledby="mm-heading" className="w-full max-w-xl rounded-xl border border-border bg-surface-raised p-6 shadow-sm">
         <img src="/brand/expat-ready-notagline-dark.svg" alt="" className="mb-4 h-6 dark:hidden" data-mm-brand />
         <img src="/brand/expat-ready-notagline.svg" alt="" className="mb-4 hidden h-6 dark:block" />
-        <h1 id="mm-heading" ref={heading} tabIndex={-1} className="text-xl font-semibold outline-none">{C.en.heading}</h1>
+        <h1 id="mm-heading" ref={heading} tabIndex={-1} className="text-2xl font-semibold outline-none">{C.en.heading}</h1>
         <p lang="fr" className="mt-0.5 text-sm text-text-muted">{C.fr.heading}</p>
         <p dir="auto" className="mt-4 border-l-4 border-border pl-3 text-sm [overflow-wrap:anywhere]" data-mm-message="en">{a.en}</p>
         <p lang="fr" dir="auto" className="mt-3 border-l-4 border-border pl-3 text-sm [overflow-wrap:anywhere]" data-mm-message="fr">{a.fr}</p>

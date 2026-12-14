@@ -29,12 +29,19 @@ const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? o
  *  and a case show (engine/render.ts through previewRender), so it can never disagree with them. A question about the
  *  application is no role's, and one a condition hides is not asked yet. A form's fact counts though its section is not
  *  chosen (Study permit: its one chosen section is about the application). A role the release does not hold is not asked. */
-function rolesWithoutQuestions(s: Snapshot, participants: Participant[]) {
+function rolesWithoutQuestions(s: Snapshot, participants: Participant[]): { roles: Participant[]; conditional: number } {
   const filing = applicants(participants);
-  if (!s.placements.length) return filing; // nothing placed, nothing asked (render asks only a placed fact)
+  if (!s.placements.length) return { roles: filing, conditional: 0 }; // nothing placed, nothing asked (render asks only a placed fact)
   const { people, r } = previewRender(s);
-  const asked = new Set(r.questions.filter((q) => q.about !== FILING && q.status !== "hidden by a condition").map((q) => roleOf(people, q.about)));
-  return filing.filter((p) => people.some((x) => x.role === p.role) && !asked.has(p.role));
+  const mine = r.questions.filter((q) => q.about !== FILING);
+  const hidden = (q: { status: string }) => q.status === "hidden by a condition";
+  const asked = new Set(mine.filter((q) => !hidden(q)).map((q) => roleOf(people, q.about)));
+  const roles = filing.filter((p) => people.some((x) => x.role === p.role) && !asked.has(p.role));
+  // QA-274 (P-1025): the conditional placements (questions a condition hides) these roles would be asked, each placement
+  // once however many people it asks, so a person whose only questions are conditional is told they may still come.
+  const without = new Set(roles.map((p) => p.role));
+  const conditional = new Set(mine.filter((q) => hidden(q) && without.has(roleOf(people, q.about))).map((q) => q.fact)).size;
+  return { roles, conditional };
 }
 
 /** Where the row's setup stands (draft): forms attached as sources and not set up yet, and what moves them on. */
@@ -82,10 +89,12 @@ export function missingItems(s: Snapshot, participants: Participant[], problems:
   const unmapped = formsWithoutFieldMap(s).map((f) => f.form_number); // QA-180: the rule release reads too
   if (unmapped.length) out.push(line("form_without_edition", `No form fields mapped yet for ${unmapped.join(", ")}.`, "Draft setup", " (AI maps the form fields from the form)"));
   // Founder finding F2: one cause, one line, with what to do next (not one line per person role).
-  const roles = rolesWithoutQuestions(s, participants).map((p) => p.label);
+  const without = rolesWithoutQuestions(s, participants), roles = without.roles.map((p) => p.label);
   // With its forms set up, questions come from the library's placements for the fields the forms read; AI drafting maps
   // boxes and never writes questions (api/src/ai.ts), so the step is a person's: add them on the Configuration tab.
-  if (roles.length) out.push(line("role_without_questions", `No questions yet for ${roles.join(", ")}.`, "Add questions", " (Configuration › Questions and sections)"));
+  // QA-274 (P-1025): questions a condition hides are counted apart, in the founder's words.
+  const more = without.conditional ? ` · ${without.conditional} more may be asked once an answer decides` : "";
+  if (roles.length) out.push(line("role_without_questions", `No questions yet for ${roles.join(", ")}${more}.`, "Add questions", " (Configuration › Questions and sections)"));
   // How a form is filed: its own line.
   const isFiling = (p: Problem) => p.where === "Forms";
   // V3 B1: a form with no field map is the form_without_edition line above, never a second "cannot be filed" line.

@@ -16,7 +16,7 @@ import { staffApi, StaffApiError } from "../session";
 import { ActionDrawer, keptAction } from "./action-drawer";
 import { ACTION, type Action, allowedActions, canAct, canChangeHandler, CATEGORY, CHANNEL, day, dayTime, daysLeftWords, Detail, EVENT, fromOf, KIND, nameOf, nextAction, NOT_FOUND, otherActions, OUTCOME, READ_ONLY, statusOf, word, zoneName } from "./contract";
 
-const Sample = ({ what = "Sample" }: { what?: string }) => <span className="ml-1 text-[11px] text-text-muted">{what}</span>;
+const Sample = ({ what = "Sample" }: { what?: string }) => <span className="ml-1 text-xs text-text-muted">{what}</span>;
 function Fact({ label, children }: { label: string; children: React.ReactNode }) {
   return <div className="grid gap-0.5 border-b border-border py-2.5 last:border-b-0"><dt className="text-xs text-text-muted">{label}</dt><dd className="text-sm [overflow-wrap:anywhere]">{children}</dd></div>;
 }
@@ -76,7 +76,7 @@ function RecordBody({ id }: { id: string }) {
         </p>
       </header>
       {c.overdue && left ? <Notice tone="warn" title="Needs you">This complaint was due to be acknowledged by {day(c.acknowledgeBy, zone)} ({left.text}).</Notice> : null}
-      {c.status === "CLOSED" ? <Notice tone="info" title={`Closed on ${c.closedAt ? day(c.closedAt, zone) : "—"} · outcome: ${word(OUTCOME, c.outcome)}`}>A closed complaint is kept as it is; add a note if something more happens. <span className="text-[11px]">Outcomes are a Sample list.</span></Notice> : null}
+      {c.status === "CLOSED" ? <Notice tone="info" title={`Closed on ${c.closedAt ? day(c.closedAt, zone) : "—"} · outcome: ${word(OUTCOME, c.outcome)}`}>A closed complaint is kept as it is; add a note if something more happens. <span className="text-xs">Outcomes are a Sample list.</span></Notice> : null}
       {c.status === "OPEN" && !canAct(me, c) ? <p className="text-sm text-text-muted" data-read-only>{READ_ONLY}</p> : null}
       {canAct(me, c) ? <NextStep c={c} me={me} onAct={open} primary={primary} /> : null}
       {canAct(me, c) ? <ActionDrawer action={act && (!restoredAct.current || allowedActions(me, c).includes(act)) ? act : null} onAct={open} onClose={() => setAct(null)} complaint={c.id} dates={c} zone={zone} handlerId={c.handlerStaffId} onLost={() => { setAct(null); setLost(true); }} returnFocus={() => (opener.current?.isConnected && opener.current.dataset.act ? opener.current : primary.current ?? heading.current)} /> : null}

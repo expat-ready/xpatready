@@ -115,10 +115,15 @@ function HubSection({ keys, children }: { keys: readonly string[]; children: Rea
   return <div className="xl:flex xl:items-start xl:gap-6" data-settings-layout><SettingsMenu keys={keys} /><div className="min-w-0 flex-1">{children}</div></div>;
 }
 
+/** The crumb App.tsx gives a staff address no route matches. */
+export const NOT_FOUND_CRUMB = "Page not found";
+
 function Place({ crumbs, back, area }: { crumbs: Crumb[]; back: { to: string; label: string } | null; area?: Area }) {
   const loc = useLocation();
   // ADOPT-05 Q2 (the tech lead on #6626): the first crumb names the page's menu group ("Firm settings › Team"), from the nav config.
-  useWhere([area ? { label: area.label, to: area.home } : placeCrumb(loc.pathname), ...crumbs], back);
+  // QA-1164: a page not found belongs to no area, so its trail is "Page not found" alone (never "My account" for /platform/x).
+  const lost = crumbs.length === 1 && crumbs[0].label === NOT_FOUND_CRUMB && !crumbs[0].to;
+  useWhere([...(lost ? [] : [area ? { label: area.label, to: area.home } : placeCrumb(loc.pathname)]), ...crumbs], back);
   return null;
 }
 /** FO-3st1: a staff area other than My account (Bookings) inside this one session holder: its name on the place line and

@@ -2,6 +2,8 @@
 
 **Asked by:** the tech lead (Lead 2), started by the Founder desk, 14 Dec. **Main:** f383b08e1 (the rows were read on 73bbde9bc; main moved during the sweep, and none of the files cited below changed between the two: `git diff --stat 73bbde9bc f383b08e1` over them is empty). **Where:** cloud qa copy, branch `claude/dazzling-heisenberg-0vdpsj`. **Cost:** US$0, live AI off.
 
+**Merged with main d85cec838 (14 Dec ~22:1x UTC, after #7006, the tech lead's order):** all 24 rows were word for word the same on that main, and none of the six had been closed elsewhere; main's `qa/BUGS.md` and `BUGS-CLOSED.md` kept, only this sweep's changes added.
+
 ## Verdict
 24 rows checked: **6 closed with proof**, **18 still happen** (each re-dated in its row with what main shows). Short of the aim of 50: every other open Minor row in scope is named or edited by an open PR (below).
 
