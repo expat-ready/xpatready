@@ -87,3 +87,85 @@ I wrote the journeys from the row, walked them through the engine as DW1-DW6, an
 Fix list for Approve: findings 1 and 2, each with a failing test first.
 
 Reviewer: Changes 539d57fc762b16fb1302cb8362882bbfae250328
+
+---
+
+# Round 2 (diff only, P-277: round 2 reads only the commits since round 1)
+
+Head `39cb037c1d8132f3c9839bae1d50a69b9e577ca4`, diff `git diff 539d57fc76..39cb037c1d` (two commits: `5ade510901`, which adds the file to the CS-W3 census (the firm-wall check of every case-side file), and `39cb037c1d`, the round-1 fixes). Still a risky PR (schema and migration, REVIEW.md §5).
+
+**0 Important, 3 Nit, 0 Pre-existing.** Both round-1 Importants are fixed at the root cause, and each has a test that fails without its fix. Round 1's Pre-existing item (finding 5, no database rule of one client per person) is still open and still not this PR's.
+
+## What I ran
+* `tsx tests/check_ag18_people.ts 4734 xr_studio_ag18_people2` on the isolated copy at this head: **19/19 passed** twice. The first run took 2 min 15 s (a cold tsx start). The second took 6 s.
+* I read the copy's database (port 54329, `xr_studio_ag18_people2`):
+  * The foreign keys that point to `case_client` come only from `runtime_case` and `corp_employer_location`.
+  * The only other column that names a client is `case_note.case_client_id`, which has no foreign key and is held by triggers.
+  * The new unique index `case_client_firm_id_old_system_number_key` is there.
+  * The bodies of `case_note_check_insert` and `case_note_follow_case`.
+* CS-W3 census: `csw3-spike.sh census` lists 79 files, and `case-clients/import-client.ts` is among them. PROVEN has 66 entries, SETS_FIRM 13 and ALLOW 0, so 66 + 13 = 79. The no-entry pattern (`NO_ENTRY`) does not match the file.
+
+## Round-1 findings
+* **I1 (finding 1): fixed, root cause.**
+  * `import-client.ts:74-78` now counts the client as in use when any row names it: a case, a client note or an employer work location. That is every table that points at `case_client` (checked in the database above).
+  * `person.ts:251` returns `client_in_use` for a created row and for a merged row alike. So an undo keeps the client and its person with a reason, and never deletes notes or ends in `undo_failed`.
+  * Race: `ofBatch` takes `FOR UPDATE` on the client first (`import-client.ts:74`). The note insert trigger takes `FOR KEY SHARE` on the same client row, and so does the location foreign key. A note or location written at the same moment therefore waits, or it came first and is counted (stale read, A622: closed).
+  * Fail test: `check_ag18_people.ts:237-251`. It writes a note on client 11, undoes, and expects 11 kept, 39 removed and the note still there.
+  * The test fails without the fix. Without the `case_note` clause, client 11 is removed and the `case_note_follow_client` trigger deletes the note, so `kept === 11` and the note count both fail. I worked this out from the code and did not run the mutation, because this review may edit only this file.
+  * Also tightened: `removeOfBatch` now reads and deletes through `firmScope` and the batch (`import-client.ts:86-88`), which closes round-1 Nit 4.
+* **I2 (finding 2): fixed, root cause.**
+  * `migration.sql:12` is now `CREATE UNIQUE INDEX … (firm_id, upper(old_system_number)) WHERE old_system_number IS NOT NULL`, and `rollback.sql` drops it by its new name.
+  * `make()` turns a P2002 (unique violation) into `ImportRowRefused(oldSystemNumber, old_number_taken)` (`import-client.ts:59-62`).
+  * The engine records that refusal in a fresh write after the row's transaction rolls back (`engine.ts:390`). So the losing row of two imports at once gets the named row error, not `write_failed`, and nothing is left half written.
+  * Fail test: `check_ag18_people.ts:215-226`. A direct second write is refused by the index's name, and the adapter's `make()` with a taken number returns `oldSystemNumber:old_number_taken`. With a plain index, both writes succeed and the check fails.
+  * The migration is still safe: no existing row has an old number (the column is new in this same migration), so building the unique index cannot fail on old data.
+* **Nit 3 (header suggestions): done.** `person.ts:76-78` drops "type", "contact type", "owner", "responsible", "assigned to" and "client id".
+* **Nit 4: done** (see I1).
+
+## What the fix could break (checked)
+* **Breaker F5:** `person.ts:148-149`. An old number with no letter or digit is now a row error. Blank cells never reach this code: the engine drops a cell that is empty once trimmed (`engine.ts:249`, `:409`, the same rule in the trial run and the run). DW1's rows without an old number and DW5 row 4 still pass as CREATE. DW5 row 7 (`---`) proves the new error.
+* **Breaker F6:** the name is cut by code points (`[...s].slice(0, 200)`), which matches Postgres `char_length`. A trimmed name that is not empty stays not empty.
+* **Undo of a merged person:** the new in-use rule also applies there (`workedOnSince` runs before both `remove` and `restore`), so a merge's client with a note is kept rather than refused.
+
+## Findings (new, all in the diff)
+1. **Nit: the work-location path has no test** (bug class: claim not covered by a test).
+   - `import-client.ts:77` and the PR body both say a work location keeps the client. DW4 covers only the note.
+   - If that clause were dropped, the result would be `undo_failed` (the foreign key `ON DELETE RESTRICT` stops the delete), not lost data, so this does not block.
+   - Fix: one `corp_employer_location` row on a second removable client in DW4.
+2. **Nit: the note query does not name the firm** (bug class: firm wall written in two forms).
+   - `import-client.ts:76` reads `case_note` by `case_client_id` alone. The census reason added in `5ade510901` (`check_csw3_firm_scope.ts:1274`) says "every query names the row's firm through firmScope".
+   - It is safe, because the client id was read inside the firm. But the census reason is now slightly untrue.
+   - Fix: add `firm_id = ${firm}::uuid`, as the other two checks in the same query do.
+3. **Nit: every P2002 is reported as "old number taken"** (bug class: wrong error name).
+   - `import-client.ts:60` maps any unique violation on the insert to `old_number_taken` whenever the row has an old number. That includes `case_client_workspace_id_firm_key_client_number_key`.
+   - That index cannot fire today because the client number comes from the firm's counter.
+   - Fix: also check that the error names `case_client_firm_id_old_system_number_key` (in `e.meta?.target` or the message).
+
+## Journey test (reviewer role; this round's score replaces round 1's)
+The same journeys as round 1 (J1-J7), walked again through DW1-DW6 at this head.
+* **J5, undo:** now holds with a note on a removable client. The client and the note are kept, with "is kept: the client this import added has a case, a note or a work location now".
+* **J7, break:** the second write with the same old number is refused by the database and named on the row.
+
+| Criterion | Score | Evidence |
+|---|---|---|
+| Task completed | 1 | DW1, DW2 |
+| Next step obvious | ½ | Preview lines are clear; still not seen in a browser |
+| Plain words | 1 | DW5 words; the new `no_letter_or_digit` and `client_in_use` lines read plainly |
+| Feedback and state | 1 | Per-row notes and errors, including the race loser's named error |
+| Correct data | 1 | Notes survive an undo (DW4 fail test); old number unique in the database (DW5 race) |
+| Error recovery | 1 | A client in use, whether by a case, a note or a location, is kept with a reason, never `undo_failed` |
+| Accessibility and sizes | ½ | No screen change; not tested in a browser |
+| Speed | 1 | 6 s for the whole check |
+| Visual quality | ½ | Screen unchanged; not seen |
+| Trust and sources | 1 | Sample labels unchanged; the old number is kept apart from the client number |
+
+**Journey score: 8.5 / 10, no criterion at 0** (round 1: 7.5). It meets the pass mark of 8. The three ½ scores wait for a browser walk of the import screen, which this machine cannot do (no Playwright browser).
+
+## What I could not check
+* I did not run the mutations: the I1 and I2 test failures are worked out from the code above.
+* No browser, screen reader or intended user (D17 and D20 stay with the founder).
+* I did not run `check_csw3_firm_scope.ts` end to end, because it needs a copy started with local identity. I checked its census counts by hand against the census script (79 = 66 + 13 + 0).
+
+**Verdict: Approve.** Nothing Important is open. Both round-1 Importants on this risky PR are fixed, each with a failing-first test. The three Nits are optional.
+
+Reviewer: Approve 39cb037c1d8132f3c9839bae1d50a69b9e577ca4
