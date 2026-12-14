@@ -25,8 +25,9 @@
 
 ## 5. Scale (SEC-3)
 * Budgets: read p95 ≤ 300 ms, write p95 ≤ 600 ms, at 10x today's firms, Sample load (SA-1B-278; BACKLOG SEC-3).
-* Load profile: firms_today=1 gives 10 Sample firms and 40 virtual staff, a 5 min ramp and 20 min steady, on four routes (case list, case page, form-fill read: read budget; answer save: write budget) (`qa/reports/2026-12-14-capability-SEC-3.md` "What was checked"; `../../../prototype/studio/tools/load/sec3-lib.mjs`).
-* No run has measured anything yet. Runs 48917824945 and 48917925791 (12 Dec) and 49073606147 (13 Dec) stopped at setup, because the smoke user's firm had no Sample case (k6 exit 108; PR #6529; BACKLOG SEC-3-SEED).
+* Load profile: firms_today=1 sizes the load for 10 Sample firms, which gives 40 virtual staff, a 5 min ramp and 20 min steady. The test covers four routes: case list, case page and form-fill read against the read budget, and answer save against the write budget (`qa/reports/2026-12-14-capability-SEC-3.md` "What was checked"; `../../../prototype/studio/tools/load/sec3-lib.mjs` `sampleLoad`).
+* Limit: all 40 virtual staff share one sign-in as the one staging smoke staff user, so the load reads **one** Sample firm's data, not 10 firms' (`../../../prototype/studio/tools/load/sec3-lib.mjs` `reportTable`; `../../../prototype/studio/tools/load/sec3.k6.js` line 8).
+* No run has measured anything yet. Runs 48917824945 and 48917925791 (12 Dec) and 49073606147 (13 Dec) stopped at setup, because the smoke user's firm had no Sample case. Runs 48917824945 and 49073606147 ended with k6 exit 108 (PR #6529; BACKLOG SEC-3-SEED).
 * The path to a seeded staging is on `main`: the `staging-reset` workflow (dry run by default, `main` only) and its two staging-only grants (#7014). The grants are live only once the founder deploys `xr-deploy-access` (`../../../prototype/studio/deploy/RUNBOOK-deploy.md` §1).
 * **Pending:** p95 per route against both budgets, with the run id (PR #6529).
 * **Pending:** misses, each with a row (BACKLOG SEC-3).
@@ -35,13 +36,13 @@
 * OWASP ZAP 2.17.1 baseline (passive, unauthenticated) of staging: **High 0, Medium 2, Low 5, Info 4** (run 48917211551; `zap-baseline-2026-12-12.md`).
 * Both Mediums (no CSP, no anti-clickjacking) are fixed in code by DD-1a, merged (#6514); their staging re-scans are SEC-2a and SEC-2b (`zap-baseline-2026-12-12.md`; BACKLOG SEC-2a, SEC-2b).
 * Re-scan after DD-1a, 13 Dec: **FAIL-NEW 0, WARN-NEW 7, PASS 61**. Both Mediums are gone (10038 PASS: SEC-2a, #6800; 10020 PASS: SEC-2b, #6821), and so are HSTS, nosniff and X-Powered-By (10035, 10021, 10037) (run 49089724668; `zap-baseline-2026-12-12.md` "Re-scan").
-* One new Medium came with the CSP: `CSP: Wildcard Directive` (10055) x 8, from `frame-src … https:`. It is row SEC-2c (fix open, #6832; BACKLOG SEC-2c).
+* One new Medium came with the CSP: `CSP: Wildcard Directive` (10055) x 8. The scan log does not name the directive. Reading the code finds the cause: `frame-src 'self' blob: https:` (`../../../prototype/studio/api/src/platform/http/security-headers.ts:45`). This is row SEC-2c, and its fix is open (#6832; BACKLOG SEC-2c).
 * SEC-2b's framing check found that the hosted web-form page gets the site-wide `frame-ancestors`, not the form's allowed sites. It is row SEC-2d (BACKLOG SEC-2d; #6821).
 * Supply chain: CycloneDX SBOM and licence scan (`sbom-and-licence-scan.md`).
 
 ## 7. Known gaps, stated plainly
 * **The staging deploy token can act as the AWS account administrator.** Accepted by the founder for Stage 1 only; separate AWS accounts for staging and production come before any real client data (`../../../prototype/studio/deploy/RUNBOOK-deploy.md` "Accepted risk", founder 30 Nov).
-* Security headers: CSP, anti-clickjacking, HSTS and nosniff are proven on staging (run 49089724668). The CSP's wildcard `frame-src` (ZAP 10055, Medium) is still open (BACKLOG SEC-2c, #6832), and so is the web form's per-form framing (BACKLOG SEC-2d).
+* Security headers: CSP, anti-clickjacking, HSTS and nosniff are proven on staging's public pages, by a passive scan without sign-in (run 49089724668). The CSP's wildcard `frame-src` (ZAP 10055, Medium) is still open (BACKLOG SEC-2c, #6832), and so is the web form's per-form framing (BACKLOG SEC-2d).
 * SOC 2: not started as an audit; the gap list has 25 met, 22 partly met, 14 gaps of 61 criteria (`soc2-tsc-gap-list.md`; BACKLOG PL-5).
 * No load numbers yet: staging needs a Sample case first (section 5; BACKLOG SEC-3; PR #6529).
 * The case wall is not yet shown on staging, only in CI (section 2; R1.3).
