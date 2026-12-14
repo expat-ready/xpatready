@@ -32,11 +32,21 @@ Also: `check_pl3_pricing_claims.ts` 9/9 and `check_ir4_firm_ready_browser.ts` 25
 2. **"Undo removes the 10 cases" against AG18-CASE.** Answer: AG18-CASE is right. The undo keeps the cases and lists them "Kept: is a case", and it removes the people no case uses. The brief's clause is withdrawn. The check now asserts exactly this (BC5, cases and people).
 3. **Unknown program: SKIP or ERROR.** Answer: SKIP with the engine's reason is right, and P-170 holds because nothing is guessed. A program retired after mapping stays an ERROR. The check now expects SKIP with `NO_PROGRAM_LINE` (BC4).
 
+## Review round 1 (head 4268ab8559c6dc2c60eaf8b89c56b69ab75a0b6a)
+Reviewer (Opus, `screens/PL-12/review.md`): **Approve**, 0 Important, 2 Nit, 1 Pre-existing, journey 9/10. Breaker (Opus, `screens/PL-12/break-report.md`): **Approve**, no Blocker or Major, 3 Minor. Listed here, not changed (a code change would need another round; none breaks the brief):
+* Nit: `check_pl3_pricing_claims.ts:10` still says the pins were copied on 7 Dec; R1.35 was added from qa's 11 Dec verdict.
+* Nit / Pre-existing: the item says "clients and open matters", but the Import page's subtitle (`import/contract.ts:48`, from before AG18-CASE) says "Bring people in from a spreadsheet (CSV)". The page does offer "Open cases". This is a wording follow-up for the import screen's owner.
+* Minor: a run where every row is SKIP ends COMPLETED with 0 created, and it ticks the item. That follows "done when one import run has finished"; only FAILED (nothing imported, every row an error) is left out. The comment's "nothing was imported" wording is looser than the code.
+* Minor: every existing firm without an import now sees the checklist again (for example, 2 of 7). A firm with nothing to import cannot dismiss the item. IR-4's list has no dismiss, which is a product question for the tech lead.
+* Minor (both agents): see question 4.
+
+**Question for the tech lead 4:** the Pricing line cites R1.35. qa's Works verdict (11 Dec) covered contacts only; the open-cases import (#6661, 14 Dec) and client rows (#7107) merged after it. This PR's check proves "open matters" through the API, but qa has not walked it by screens. Recommendation: qa re-walks R1.35 with "Open cases" before or right after this merges, and the line stays as the backlog row words it.
+
 ## Plan
 1. Pricing line: `OFFER` in `pricing-claims.ts` (claims check scans it), rendered in `pricing-page.tsx` (done).
 2. `firm-ready.ts`: item `import` (key agent/import:run), done = a batch of the firm with `finished_at` set and not FAILED; `firm-ready.tsx` words and link (done).
 3. `check_pl12_bring_clients.ts`: 24/24 after the merge of main (done).
-4. Reviewer (Opus) and breaker on the head, once unblocked.
+4. Reviewer (Opus) and breaker on the head (done: both Approve 4268ab85).
 
 Mutation: (1) drop `state: { not: "FAILED" }` from the import read → "BC6 fail / BC7" fails (firm B's FAILED run would tick). (2) drop the `import` item from FIRM_READY_ITEMS → BC6 pass and IR-4 FR1 fail. (3) change the OFFER text → BC8 pass fails. Not yet run as a set: blocked before review.
 
