@@ -57,3 +57,16 @@ Tail after 74db77050174efef0ac0c19b0409c9c80c44fc42 (the whole-diff read):
 2. The commit that adds this note changes only this review file.
 
 Expected next: #6661 (AG18-CASE) goes first, so there will be one more census conflict here, 76 files / 63 PROVEN.
+
+## Tail for the Lead's re-read: fifth main merge (CS-98b, #6749) and the migration re-stamp
+
+Tail after the read head 785a47344cee4f90b137b13c5bc36ec3e0b1e58c:
+1. d9052e96b9 changes only this review file (the tail note above).
+2. c5ff23a512c01ff508c1b719c94b7f43ee2304f5 merges origin/main (CS-98b brought migration 20261214000800). Changes beyond Git's auto-merge:
+   * Migration folder re-stamped `20261213150300_shared__ag17_offer` -> `20261214095000_shared__ag17_offer` (git mv, contents unchanged); `rollback.sql` names the new folder. migration-slots PASS against 20261214000800.
+   * `api/src/case-export/firm-sections.ts`: both case tables kept (`lmia-job-offers` and main's `lmia-warning-passes`).
+   * `prisma/schema/case-corporate.prisma`: both models kept (`CorpJobOffer` and main's `CorpWarningPass`); `CorpJob` already lists both back-relations.
+   * `tests/check_cs98a_corporate_schema.ts` DW6: main's filter, comment names both AG17-OFFER and CS-98b.
+   * `tests/check_csw3_firm_scope.ts` census: 78 files, 65 PROVEN, SETS_FIRM 13 (main's 77/64 plus this row's job-offer).
+   Suites on the merge: AG17-OFFER 35/0, PF-21d 86/0, CS-W4 65/0, FO-9b 89/0, PF-11x 18/0, B164 68/0, HUMAN-REVIEW-1 22/0, DEMO-SCRIPT 7/0, PF-12 111/0, PF-26 64/0, 23/0 and 19/0, CS-98a 33/0, CS-98b 47/47 and CS-W3 166/166 (each on a fresh isolated copy).
+3. The commit that adds this note changes only this review file.
