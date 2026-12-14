@@ -6,6 +6,7 @@ import { appendFileSync, mkdirSync } from "node:fs";
 import { actorOf, Db, fail, need, VAR_ROOT, Workspace, type Actor } from "./core.ts";
 import { checkGolden, GOLDEN_LOG, goldenRefusal, lastLine, RESET_LOG, sweepResidue } from "./demo-golden-check.ts";
 import { readDemoFrontOffice } from "./demo-front-office.ts";
+import { routesAt } from "./finished-story.ts";
 import { firmIdByKey } from "./firms.ts";
 import { Leads } from "./front-office/sales/leads.ts";
 import { Prospects } from "./front-office/sales/prospects.ts";
@@ -33,7 +34,10 @@ export class DemoGolden {
     const firmId = await firmIdByKey(this.db, file.firmKey);
     if (!firmId) fail("The Sample firm does not exist: run Demo › Load the finished story first.", HttpStatus.CONFLICT);
     const sweep = await sweepResidue(this.db, firmId!, { leads: leads!, prospects: prospects! }, file);
-    const check = await checkGolden(this.db, await this.ws.id(), familyCaseId, file);
+    // QA-1081: the family case read through the product's own routes, as its case officer sees Forms and Ready to file.
+    const routes = routesAt();
+    const read = async <T,>(who: string, path: string) => { const r = await routes.call(who, "GET", path); return r.status < 300 ? r.body as T : null; };
+    const check = await checkGolden(this.db, await this.ws.id(), familyCaseId, file, undefined, read);
     const at = new Date().toISOString();
     mkdirSync(VAR_ROOT, { recursive: true });
     appendFileSync(GOLDEN_LOG(), JSON.stringify({ at, by: actor.id, ok: check.ok, sweep, check }) + "\n");
