@@ -14,6 +14,7 @@
 // case's platform firm (runtime_case.firm_id, CS-W1). demo_message keeps a copy, written only after MessagePort answers
 // QUEUED (Build Lead C's ruling), so the demo inbox and its delete-when-the-link-dies rule stay as they are. A gate
 // refusal (a suppressed address) changes nothing and says so; a case whose firm has no platform firm sends nothing.
+import { linkAct, logClientAct } from "./front-office/activity/client-acts.ts";
 import { Body, Controller, Delete, Get, Headers, HttpCode, HttpException, HttpStatus, Inject, Injectable, Ip, Param, Post, Put, Query, UseGuards, type CanActivate, type ExecutionContext } from "@nestjs/common";
 import { Prisma } from "@prisma/client";
 import { createHash, randomBytes, randomInt, randomUUID } from "node:crypto";
@@ -463,20 +464,26 @@ export class PersonLinks {
     return this.r.linkView(c, link.subjectId);
   }
   async answer(auth: H, caseId: string, subjectId: string, field: string, body: unknown) {
-    const { c, w } = await this.scoped(auth, caseId, subjectId);
-    return this.r.saveAnswer(c, w, subjectId, field, body, () => this.r.linkView(c, w.own!));
+    const { c, w, link, person } = await this.scoped(auth, caseId, subjectId);
+    return this.saved(link, person.role, await this.r.saveAnswer(c, w, subjectId, field, body, () => this.r.linkView(c, w.own!)));
   }
   async addRow(auth: H, caseId: string, subjectId: string, body: unknown) {
-    const { c, w } = await this.scoped(auth, caseId, subjectId);
-    return this.r.saveRow(c, w, subjectId, body);
+    const { c, w, link, person } = await this.scoped(auth, caseId, subjectId);
+    return this.saved(link, person.role, await this.r.saveRow(c, w, subjectId, body));
   }
   async removeRow(auth: H, caseId: string, subjectId: string, row: string) {
-    const { c, w } = await this.scoped(auth, caseId, subjectId);
-    return this.r.dropRow(c, w, subjectId, row);
+    const { c, w, link, person } = await this.scoped(auth, caseId, subjectId);
+    return this.saved(link, person.role, await this.r.dropRow(c, w, subjectId, row));
   }
   async noneApply(auth: H, caseId: string, subjectId: string, group: string, body: unknown) {
-    const { c, w } = await this.scoped(auth, caseId, subjectId);
-    return this.r.saveNoneApply(c, w, subjectId, group, body, () => this.r.linkView(c, w.own!));
+    const { c, w, link, person } = await this.scoped(auth, caseId, subjectId);
+    return this.saved(link, person.role, await this.r.saveNoneApply(c, w, subjectId, group, body, () => this.r.linkView(c, w.own!)));
+  }
+  /** CP1-ACTIVITY: a questionnaire save that succeeded leaves one QUESTIONNAIRE_PROGRESS act (fire-and-forget); a refused
+   *  save threw before this, so it leaves none. */
+  private saved<T>(link: { id: string; firmId: string | null; caseId: string; subjectId: string }, role: string, out: T): T {
+    logClientAct(this.db, linkAct(this.db, link, role, "QUESTIONNAIRE_PROGRESS"), "QUESTIONNAIRE_PROGRESS", "link");
+    return out;
   }
 
   /** GET /api/demo/inbox?address=: the email stand-in (SI-20). Demo workspace only (404 elsewhere); messages not yet

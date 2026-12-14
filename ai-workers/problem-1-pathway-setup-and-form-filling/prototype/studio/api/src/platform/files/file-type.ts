@@ -185,15 +185,18 @@ const MEDIA_KIND: Record<string, FileKind> = Object.fromEntries([
 const extOf = (n: string) => /\.([A-Za-z0-9]{1,5})$/.exec(n)?.[1]?.toLowerCase();
 /** The last path part; control, markup and invisible or direction characters removed; trailing dots and spaces dropped
  *  (Windows drops them too: "passport.exe." is "passport.exe"). */
-const cleanBase = (name: string | undefined) => String(name ?? "").split(/[\\/]/).pop()!
-  .replace(/[\u0000-\u001f\u007f<>"*?:|]/g, "").replace(/[​-‏‪-‮⁦-⁩﻿]/g, "").replace(/[.\s]+$/, "").trim();
+/** Trailing dots and whitespace dropped by a plain loop, in linear time: the pattern /[.\s]+$/ took polynomial time on a
+ *  long run of spaces or tabs not at the end (CodeQL js/polynomial-redos, alert 116). Same result for every input. */
+const dropTrailingDots = (s: string) => { let end = s.length; while (end > 0 && (s[end - 1] === "." || /\s/.test(s[end - 1]))) end--; return s.slice(0, end); };
+export const cleanBase = (name: string | undefined) => dropTrailingDots(String(name ?? "").split(/[\\/]/).pop()!
+  .replace(/[\u0000-\u001f\u007f<>"*?:|]/g, "").replace(/[​-‏‪-‮⁦-⁩﻿]/g, "")).trim();
 
 /** Every known extension stripped from the end (a double extension is cleaned: passport.pdf.exe), then the person's own
  *  extension when it already names the bytes' kind (IMG_0001.JPG stays), else the bytes' extension. Never empty. */
 export function correctedName(name: string | undefined, kind: FileKind): string {
   const original = cleanBase(name), own = extOf(original);
   let base = original;
-  for (let e; (e = extOf(base)) && KNOWN_EXT.has(e);) base = base.slice(0, -(e.length + 1)).replace(/[.\s]+$/, "");
+  for (let e; (e = extOf(base)) && KNOWN_EXT.has(e);) base = dropTrailingDots(base.slice(0, -(e.length + 1)));
   base = Array.from(base.replace(/^\.+/, "")).slice(0, 190).join("") || "document";
   const ext = own && EXT_KIND[own] === kind ? original.slice(-own.length) : KINDS[kind].extension;
   return `${base}.${ext}`;
