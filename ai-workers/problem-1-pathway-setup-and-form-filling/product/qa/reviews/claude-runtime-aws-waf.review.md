@@ -232,3 +232,58 @@ What holds (checked, not findings):
 Fresh reviewer: Changes 277b855d8306d5db33cd7966d2b573d767c23427
 
 To fix: F-1 (sampling off, check inverted, planted test) and F-2 (the block-mode persistence line, or a per-stage mode).
+
+## Fresh reviewer 2 (whole head)
+Head `fc3014c240bebdb983439dbe6a87538344cd46b9`, whole diff `git diff origin/main...fc3014c24` (REVIEW.md §6: a fresh context with no earlier round on this PR). I formed this view from the code first, then compared it with the sections above.
+
+**0 Important, 1 Nit, 1 Pre-existing**
+
+Commands, in `prototype/studio/deploy/cdk`:
+* `npm test`: **exit 0** (293 tests, 293 pass, 0 fail).
+* `npm run synth`: **exit 0** (default mode, no WAF stacks, as designed).
+* An extra edge-mode synth (`CDK_CONTEXT_JSON` with `xr:edge=cloudfront`, `xr:wafMode:staging=block` and a Sample `xr:webAclArn:staging`, output in the scratchpad) gave **exit 0**. It produced `xr-staging-waf` (us-east-1) with one `AWS::WAFv2::WebACL` and one `LoggingConfiguration`, and `xr-staging-waf-logs` (ca-central-1). The rules in order: `xr-sign-in-rate` Block, `xr-hooks-rate` Count, then the three AWS managed groups with override None. `SampledRequestsEnabled` is false. The `xr-staging` distribution's `WebACLId` is the ARN given.
+
+Journey test (journey-test skill, reviewer role): **not applicable, no score.** This change is infrastructure only (CDK synth): it has no screen and no running app, and no port is used.
+
+What holds (checked, not findings):
+* **The Done-when line is met.** Synth holds one web ACL per stage on the distribution, with the three managed groups and the two rate rules. `wafFindings` (lib/checks.ts) fails when any of them is removed (test/waf.test.ts:63-90), and it checks against its own bar (`WAF_REQUIRED_GROUPS`, `WAF_BAR`), not against waf.ts's values. The WAF log goes to the stage's ca-central-1 bucket (`wafAppFindings`).
+* **Stripe's webhook senders are never blocked.**
+  * `xr-hooks-rate` counts in both modes (waf.ts:129), and the check pins that.
+  * The managed groups are scoped off `/api/hooks/` (waf.ts:111).
+  * Every route under `/api/hooks/` is a signature-checked webhook: `stripe`, `stripe-connect` and `signing/:provider`.
+* **The sign-in doors.** The door scan (waf.test.ts:139) finds every door the API marks with `@StaffSignIn`, `@PortalSignIn` or `@SystemSignIn` under `SIGN_IN_PATHS`. The `LOWERCASE` transform matches the case-insensitive routing Express uses by default.
+* **The region guard.** A us-east-1 stack is allowed only under the name `xr-<stage>-waf` and only with the two WAF types. us-east-1 may appear on a distribution only in `WebACLId`, and only as a stage's own ACL ARN (checks.ts:24, `withoutWebAcl`).
+* **No unapproved new spend in the pipeline (rule 80).** Nothing is deployed, the production hold and the founder's cost yes stand, and no workflow uses the new context keys.
+
+Earlier fresh-reviewer findings, checked against this head:
+* **F-1 (sampled requests in us-east-1): fixed at the root.**
+  * `visibility()` sets `sampledRequestsEnabled: false` for the ACL and every rule (waf.ts:70).
+  * The check now requires false (checks.ts:662 for the ACL, :711 for each rule).
+  * Planted `true` and missing values are caught, at ACL level and for one rule in each mode (waf.test.ts:221-224).
+  * The wording is corrected (checks.ts:19, README "AWS WAF" first bullet).
+* **F-2 (block mode falling back to count): fixed at the root.**
+  * The mode is now per stage (`xr:wafMode:<stage>`), required, with no default (app.ts:23-27). Without it, the stage's WAF stack and home stack are not built, so a deploy stops ("no stack matches") instead of downgrading.
+  * An unscoped `xr:wafMode` is refused, and so is any mode outside edge mode.
+  * Tests: waf.test.ts:239-253, including a mixed staging-block / production-count build.
+  * RUNBOOK-deploy.md:62 and README step (4) say that every deploy carries the stage's current mode.
+* **N-1: fixed.** The README rule list now says "the sign-in doors (below)".
+
+### N-1 Nit: "holds rules and counts, not requests" leaves out the rate-limited address list kept in us-east-1
+* **Where:** lib/checks.ts:19 and README.md:117 ("It holds rules and request counts").
+* **The gap:** the two per-IP rate rules make AWS WAF keep the viewer addresses it is currently rate-limiting. aws-cdk-lib 2.278.0, `wafv2.generated.d.ts:1334`: "you can retrieve the list of IP addresses that AWS WAF is currently rate limiting for a rule through the API call `GetRateBasedStatementManagedKeys`". That list is held with the CLOUDFRONT ACL in us-east-1. It is short-lived personal data (SA-8-30), and the row's per-IP rate rules make it unavoidable, so it does not block this change.
+* **Fix:** name it in the README "AWS WAF" bullet as "Unconfirmed: no counsel", next to the other residency notes, so the founder sees it.
+* **Bug class:** incomplete residency claim.
+
+### P-1 Pre-existing: one-time tokens in URL paths reach the edge logs
+* **Where:** api/src/platform/client-identity/password.ts:265 and :268 (`/api/portal/password/reset/:firmKey/:token`), and the staff invitation link `/api/public/invitations/:token`.
+* **The gap:** these tokens are part of the URL path. CloudFront's access log already records that path (lib/edge.ts:119, on main). The WAF log now records the same `uri` in the same account, in ca-central-1, for the same 90 days.
+* **Why this change cannot fix it:** WAF can only redact the whole `UriPath`, and that would make the count week's log useless.
+* **Root fix (a later row):** take the tokens out of the path, for example in a fragment or a POST body.
+* **Bug class:** secret in URL.
+
+### Questions (left-out work, P-582)
+* The open questions listed above are unchanged: an ACL ARN from another account, no `aws:SourceArn` on log delivery, the deploy workflow running `cdk deploy`, and cross-region S3 logging for a CLOUDFRONT ACL (Unconfirmed until the first deploy). I raise nothing new on them.
+* Stripe's published IP list, which would allow switching `xr-hooks-rate` to block, is a later row once the list is read and cited (waf.ts:15-19).
+* P-1 above needs its own row.
+
+Fresh reviewer: Approve fc3014c240bebdb983439dbe6a87538344cd46b9

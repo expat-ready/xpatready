@@ -16,7 +16,8 @@ export type RegionAllowance = { region: string; types: string[]; stackTypes?: st
  *  the copy vault and its key. Nothing else outside ca-central-1. */
 export const REGION_ALLOW: RegionAllowance[] = [{ region: COPY_REGION, types: ["AWS::Backup::BackupPlan"], stackTypes: ["AWS::KMS::Key", "AWS::KMS::Alias", "AWS::Backup::BackupVault"] },
   // AWS-WAF: a CloudFront web ACL and its logging exist only in us-east-1 (lib/waf.ts); the distribution names that ACL's
-  // ARN. The ACL holds rules and counts, not requests (sampling off, wafFindings); its log lines go to the ca-central-1 WAF log bucket.
+  // ARN. The ACL holds rules and counts, not requests (sampling off, wafFindings), plus the addresses a rate rule is limiting
+  // now (README "AWS WAF": Unconfirmed, no counsel); its log lines go to the ca-central-1 WAF log bucket.
   // Only the distribution's WebACLId may name us-east-1, and only as a stage's own web ACL ARN (regionFindings strips that
   // one value before scanning; break A2): no resource type is allowed the region as a whole.
   // Review R2-1: the whole-stack allowance holds only for a stage's own WAF stack by name, in every mode (domain, F3, edge),
