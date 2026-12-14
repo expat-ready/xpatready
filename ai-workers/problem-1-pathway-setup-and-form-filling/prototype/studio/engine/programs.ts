@@ -37,10 +37,10 @@ function rolesWithoutQuestions(s: Snapshot, participants: Participant[]): { role
   const hidden = (q: { status: string }) => q.status === "hidden by a condition";
   const asked = new Set(mine.filter((q) => !hidden(q)).map((q) => roleOf(people, q.about)));
   const roles = filing.filter((p) => people.some((x) => x.role === p.role) && !asked.has(p.role));
-  // QA-274 (P-1025): the questions a condition hides for these roles, each once per role (a question asked of each
-  // child is one question), so a person whose only questions are conditional is told they may still come.
+  // QA-274 (P-1025): the conditional placements (questions a condition hides) these roles would be asked, each placement
+  // once however many people it asks, so a person whose only questions are conditional is told they may still come.
   const without = new Set(roles.map((p) => p.role));
-  const conditional = new Set(mine.filter((q) => hidden(q) && without.has(roleOf(people, q.about))).map((q) => `${roleOf(people, q.about)}|${q.fact}`)).size;
+  const conditional = new Set(mine.filter((q) => hidden(q) && without.has(roleOf(people, q.about))).map((q) => q.fact)).size;
   return { roles, conditional };
 }
 

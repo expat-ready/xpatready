@@ -2,7 +2,7 @@
 // role_without_questions line (engine/programs.ts missingItems) reads "No questions yet for <roles> · N more may be asked
 // once an answer decides" when a SHOW condition hides N of their questions, and "No questions yet for <roles>." alone when
 // nothing is hidden. Pure: the real work-permit release fixture, no database, no browser, no AI.
-// The expected N comes from the same release with no condition (each role's questions, each fact once), not from the code
+// The expected N comes from the same release with no condition (each conditional placement once), not from the code
 // under test. Mutation: count no conditional question (conditional = 0) and the first check FAILS.
 //   tsx studio/tests/check_qa274_conditional_count.ts
 import { readFileSync } from "node:fs";
@@ -25,14 +25,16 @@ const line = (s: Snapshot) => missingItems(s, people, []).filter((i) => i.code =
 const SHOW_ONLY_IF = { subjectKind: "PERSON", op: "eq", field: "person.qa274_sample_never_answered", value: true };
 const allConditional = { ...full, placements: (full.placements as object[]).map((p) => ({ ...p, condition: SHOW_ONLY_IF, condition_effect: "SHOW", condition_plain: "a Sample fact is true" })) } as Snapshot;
 
-// Oracle: the questions of the Principal and the Spouse in the release with no condition, each fact once per role.
+// Oracle: the placements the Principal or the Spouse is asked in the same release with no condition, each placement
+// once (a question asked of both is one placement), read from the snapshot's placements and that render.
 const { people: renderPeople, r } = previewRender(full);
-const expected = new Set(r.questions.filter((q) => q.about !== FILING).map((q) => ({ role: roleOf(renderPeople, q.about), fact: q.fact }))
-  .filter((x) => x.role === "principal" || x.role === "spouse_or_partner").map((x) => `${x.role}|${x.fact}`)).size;
+const placed = new Set((full.placements as { fact: string }[]).map((p) => p.fact));
+const expected = new Set(r.questions.filter((q) => q.about !== FILING && ["principal", "spouse_or_partner"].includes(roleOf(renderPeople, q.about))).map((q) => q.fact)
+  .filter((f) => placed.has(f))).size;
 
 const m = line(allConditional);
-ok(`QA-274 pass: every placement with a SHOW condition reads the N-more words with N = ${expected} (each role's questions, each fact once)`,
-  expected > 0 && m.length === 1 && m[0].text === `No questions yet for Principal applicant, Spouse or partner · ${expected} more may be asked once an answer decides. Next step: Add questions (Configuration › Questions and sections).`, m.map((x) => x.text));
+ok(`QA-274 pass: every placement with a SHOW condition reads the N-more words with N = ${expected} (each conditional placement once)`,
+  expected > 0 && expected <= placed.size && m.length === 1 && m[0].text === `No questions yet for Principal applicant, Spouse or partner · ${expected} more may be asked once an answer decides. Next step: Add questions (Configuration › Questions and sections).`, m.map((x) => x.text));
 
 // A role with none: the same release, its forms read only the Principal (tests/check_screen01_rules.ts B78 m18): the
 // Spouse has no question at all, hidden or not.
