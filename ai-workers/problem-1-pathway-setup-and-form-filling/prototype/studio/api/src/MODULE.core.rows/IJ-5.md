@@ -1,0 +1,1 @@
+Tests: `tests/check_ij5_second_person_staff.ts` (IJ-5: the second-person rules compare our staff ids, `actorKey`/`sameActor`; readers name our staff to our staff only, `actorNameOf`, `peopleNames`, `ourStaffLineWords`)
