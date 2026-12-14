@@ -115,7 +115,7 @@ On the demo: nothing visible yet. It is API only, and readiness shows the warnin
 ## Re-dated and merged (the tech lead, Lead 2, comment 7707004598)
 The tech lead read the migration and its rollback on 070c3a6b3e: "No schema objection". They asked for three things: merge main once, re-date the folder, and run a diff-only review.
 * `29049dbbc9`: merged origin/main once, with no conflict.
-* `4fcf6a0c60`: renamed the folder from `20261213160000_shared__sa1b_validity` to `20261214170000_shared__sa1b_validity`. The only other change is the header and DELETE line of `rollback.sql`. The SQL body is unchanged, and no code, test or card named the old stamp. The review files keep the old name as history.
+* `4fcf6a0c60` and `4ea8e784d1`: renamed the folder from `20261213160000_shared__sa1b_validity` to `20261214170000_shared__sa1b_validity`. The only other change is the header and DELETE line of `rollback.sql`; that edit was left out of 4fcf6a0c60 and added in 4ea8e784d1. The SQL body is unchanged, and no code, test or card named the old stamp. The review files keep the old name as history.
 * At `4fcf6a0c60`, on isolated copy `rt_v5` :4442, all exit 0:
   * `check_sa1b_validity.ts` **53/53**
   * `check_csd5_flags.ts` 41/41
