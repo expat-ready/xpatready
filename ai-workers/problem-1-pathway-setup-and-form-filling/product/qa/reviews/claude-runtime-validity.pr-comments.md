@@ -17,6 +17,6 @@ The lane hook refuses a lane posting a gate line, marking a PR ready or labellin
 
 **Left for the Lead, in order** (the tech lead read the migration on 070c3a6b3e: no schema objection; the folder is renamed since, and its body is unchanged):
 1. `Lead allows round 9:` (REVIEW.md §6) for the re-date (round 8 was allowed in comment 7713630614) (round 5 was allowed in comment 7707619963).
-2. `Lead read the diff: <head>` on the head (`prisma/migrations/20261214220800_shared__sa1b_validity/`, re-dated after round 8).
+2. `Lead read the diff: <head>` on the head (`prisma/migrations/20261214210000_shared__sa1b_validity/`, re-dated after round 8).
 3. `Reviewer: Approve <full head sha>` on the head. ready-opener then marks the draft ready.
 4. The proposed rows under "Rows for the Lead" in the PR body: ASSUMPTIONS C13, compliance-trace IRCC-P3-12, the focus-list line for R1.70, and the backlog size correction.

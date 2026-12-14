@@ -1,6 +1,6 @@
-Title: runtime: SA1B-VALIDITY — document validity against the filing date and the stay (migration 20261214220800_shared__sa1b_validity)
+Title: runtime: SA1B-VALIDITY — document validity against the filing date and the stay (migration 20261214210000_shared__sa1b_validity)
 
-Migration (additive, after main's newest 20261214055200 and #7107's 20261214101500 and CP1-ACTIVITY's 20261214190000): `prisma/migrations/20261214220800_shared__sa1b_validity/`, with its `rollback.sql`. The tech lead reads it before it queues (P-601, P-823). It adds two nullable columns:
+Migration (additive, after main's newest 20261214055200 and #7107's 20261214101500 and CP1-ACTIVITY's 20261214190000): `prisma/migrations/20261214210000_shared__sa1b_validity/`, with its `rollback.sql`. The tech lead reads it before it queues (P-601, P-823). It adds two nullable columns:
 * `document_type.expiry_reference` (`SUBMISSION` or `END_OF_STAY`), with two checks: the value check, and a rule that a non-draft type carrying a reference day must have its citation.
 * `filing.target_filing_on` (DATE).
 
@@ -170,9 +170,10 @@ pr-suites parts (19) on bb8ede9767 failed in `check_csw4_walls.ts`: {"unlisted":
 * The migration stamp `20261214170000_shared__sa1b_validity` is kept: migration-slots PASS, 1 new migration against main's newest `20261214101500`.
 * Checks re-run on the merge: check_csw4_walls 65 passed, 0 failed. check_csw3_firm_scope 166/166 (isolated copy, PLATFORM_IDENTITY=local). check_sa1b_validity 55/55, check_csd5_flags 41/41, check_csd5_flags_browser 40/40, check_csd5c_type_defaults 24/24 (isolated copy). Typecheck: no new errors (15 known, 0 fixed).
 
-## Re-dated again (pr-rules in the merge queue, 14 Dec 2026, 22:08 UTC)
-* pr-rules failed on `a80637d553` in the queue: "its stamp 20261214170000 is not after main's newest migration 20261214190000". Main's newest migration is CP1-ACTIVITY's `20261214190000_front-office-activity__cp1_activity_view_document`, which adds one enum value to `FoPortalActivityKind` and touches nothing this row uses. The branch still merges cleanly with main, so main is not merged (P-270).
-* The folder is renamed to `20261214220800_shared__sa1b_validity`, the stamp the check named. rollback.sql's header and its `DELETE FROM "_prisma_migrations"` line follow. `migration.sql` is byte-for-byte unchanged.
+## Re-dated again and merged main (the tech lead, Lead 2, comment 7715651963)
+* #6891 merged CP1-ACTIVITY's migration `20261214190000_front-office-activity__cp1_activity_view_document`, which adds one enum value to `FoPortalActivityKind` and touches nothing this row uses. That made this row's stamp older than main's newest, so pr-rules failed in the queue and the PR was dequeued.
+* A first re-date to `20261214220800` (`13c2baa6cc`, the stamp pr-rules suggested) was replaced on the tech lead's comment by `20261214210000_shared__sa1b_validity`, which fits between the stamps in flight (#6780's 20261214200000 and #7032's 20261214220000). rollback.sql's header and its `DELETE FROM "_prisma_migrations"` line follow. `migration.sql` is byte-for-byte unchanged.
+* origin/main was merged once, with no conflict.
 
 ## Question for the tech lead
 * **Round 9 (diff-only review of the re-date):** `Lead allows round 9:`, then `Lead read the diff: <head>` and `Reviewer: Approve <head>` on the new head.
