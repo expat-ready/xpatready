@@ -19,17 +19,25 @@ For each row: `git log origin/main --grep 'QA-n'` for a merged PR naming it, the
 | # | Fixed by | Proof on main |
 |---|---|---|
 | QA-423 | #6932 MINOR-BATCH-S4 (merge 564b5ee59) | `contracts/status-words.ts:16` "… approved library change(s) wait(s) for a release on Review and release"; `tests/check_uxa3_words_rules.ts` 6/6, exit 0 |
-| QA-424 | #6932 | `web/src/lib/document-lines.ts` `savedLineWords`; `tests/check_qa424_425_document_lines.ts` 12/12, exit 0; browser check: browser check pending (this run) |
+| QA-424 | #6932 | `web/src/lib/document-lines.ts` `savedLineWords`; `tests/check_qa424_425_document_lines.ts` 12/12, exit 0; browser check: `check_qa424_425_documents_browser.cjs` 12/12, exit 0 |
 | QA-425 | #6932 (the hint part; merging the twins stays data work for the forms lane) | `document-lines.ts:27` `typeChoiceWords` "· used in N combination(s)" / "· not used yet"; same two checks |
-| QA-501 | #6997 TEST-FLAKES-B (merge e625dda21) | `tests/check_fo4sf_source_filter.ts` hands the Referral leads back after DW3, and any a stopped run left; two runs on one copy pending |
-| QA-503 | #6886 TEST-FLAKES-17 (merge 3bc0a01d7) | `tests/check_bk3_links_browser.cjs` waits for the dialog to detach and the address to drop ?open before judging; run pending |
-| QA-797 | #6997 (merge e625dda21) | `tests/journeys/j_96.ts` W7's planted row has its own `created_by` and is removed when W7 ends and before it starts; two runs on one copy pending |
+| QA-501 | #6997 TEST-FLAKES-B (merge e625dda21) | `tests/check_fo4sf_source_filter.ts` hands the Referral leads back after DW3, and any a stopped run left; 35/35 twice on one copy, exit 0, the QA-501 cleanup line PASS both times |
+| QA-503 | #6886 TEST-FLAKES-17 (merge 3bc0a01d7) | `tests/check_bk3_links_browser.cjs` waits for the dialog to detach and the address to drop ?open before judging; `check_bk3_links_browser.cjs` 56/56, exit 0 (375 and 1440 px) |
+| QA-797 | #6997 (merge e625dda21) | `tests/journeys/j_96.ts` W7's planted row has its own `created_by` and is removed when W7 ends and before it starts; j_96 27/27 twice on one copy, exit 0, the QA-797 cleanup line PASS both times |
 
 ## Still happen (18), code read on main
 QA-422 (`pages/review.tsx:144-147`), QA-433 (`runtime/filing-changes.tsx:74`), QA-434 (`runtime/employer.tsx:43-47`), QA-436 (`runtime/representative-review.tsx`, no next step), QA-512 (no route declares a LICENCE-class key), QA-513 (Ambiguity unanswered; `tests/qa/check_r16_deny_sweep.ts` run by nothing in CI), QA-571 (moved mail to the current host only, `booking/service.ts:723`; the connected-calendar sync now covers the old host's calendar, line 726), QA-609 (`firm-scope.ts` `asBypass` checks no line was written), QA-615 (`invoices/drafts.ts` transactions have no `maxWait`/`timeout`), QA-623 (`cognito.ts:58` `secondStep: true` from the setting), QA-625 (sweep reads only `api/src/**/*.ts`), QA-626 (`consent-store.ts:145-155` through `msg_outbox`), QA-627 (`unsubscribe.ts:57-60` headers on service mail), QA-755 (needs the shared demo read on the Mac), QA-796 (no preview on `retainers/templates-page.tsx`), QA-810 (`sales/arrival.ts:165` queues the arrival merge for web-form arrivals), QA-811 (only the daily-cap alert, `messages.ts:425`), QA-812 (`sales/arrival-port.ts:38` attaches to an open prospect only). The line in each row says the same.
 
 ## Checks run (f383b08e1, cloud, AI_LIVE=off)
-Pure checks: `check_uxa3_words_rules.ts` 6/6 exit 0; `check_qa424_425_document_lines.ts` 12/12 exit 0. Isolated-copy runs (qa_sc :4471): in progress, results added in the next commit.
+Pure checks: `check_uxa3_words_rules.ts` 6/6 exit 0; `check_qa424_425_document_lines.ts` 12/12 exit 0. Isolated copy qa_sc :4471 (fresh database, started and stopped in the same command):
+| Check | Rows | Result |
+|---|---|---|
+| `node tests/check_qa424_425_documents_browser.cjs 4471 xr_studio_qa_sc` | QA-424, QA-425 | 12/12, exit 0 |
+| `node tests/check_bk3_links_browser.cjs 4471` | QA-503 | 56/56, exit 0 |
+| `npx tsx tests/check_fo4sf_source_filter.ts 4471 xr_studio_qa_sc`, twice | QA-501 | 35/35 and 35/35, exit 0 |
+| `npx tsx tests/journeys/j_96.ts qa_sc 4471`, twice | QA-797 | 27/27 and 27/27, exit 0 |
+
+First try of fo4sf and j_96 stopped at setup (exit 2, "local sign-in stand-in is off": the copy was started without `PLATFORM_IDENTITY=local`); the second try, with it, is the result above.
 
 ## What I could not test
 QA-755 (shared demo on the Mac). The 18 still-failing rows were read in code, not walked on screens: no fix has merged for any of them, so a walk would only repeat the row's own evidence.

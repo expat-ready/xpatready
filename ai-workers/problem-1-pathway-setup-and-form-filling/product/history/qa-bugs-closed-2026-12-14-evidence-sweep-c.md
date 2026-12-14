@@ -4,7 +4,7 @@ Sweep C (records only, from the tech lead): the open Minor rows in the top half 
 
 ## QA-423 — closed 14 Dec 2026, sweep C
 
-Proof: Fixed by #6932 MINOR-BATCH-S4 (merged 14 Dec, merge commit 564b5ee59, names QA-423 in its title). On main f383b08e1, `contracts/status-words.ts` line 16: with only library changes waiting the bar reads `${library} approved library change(s) wait(s) for a release on Review and release`; the old words "released with the next release" are gone. The row's check `tests/check_uxa3_words_rules.ts` (its QA-423 line) is on main.
+Proof: Fixed by #6932 MINOR-BATCH-S4 (merged 14 Dec, merge commit 564b5ee59, names QA-423 in its title). On main f383b08e1, `contracts/status-words.ts` line 16: with only library changes waiting the bar reads `${library} approved library change(s) wait(s) for a release on Review and release`; the old words "released with the next release" are gone. The row's check `tests/check_uxa3_words_rules.ts` (its QA-423 line) is on main. Run on main f383b08e1: `check_uxa3_words_rules.ts` 6/6, exit 0.
 
 Row as it stood in `qa/BUGS.md`:
 
@@ -12,7 +12,7 @@ Row as it stood in `qa/BUGS.md`:
 
 ## QA-424 — closed 14 Dec 2026, sweep C
 
-Proof: Fixed by #6932 MINOR-BATCH-S4 (merged 14 Dec, merge commit 564b5ee59, names QA-424 in its title). On main f383b08e1, `web/src/lib/document-lines.ts` `savedLineWords` names the saved line and whose it is, and `pages/workspace/documents.tsx` moves the list to that person; checks `tests/check_qa424_425_document_lines.ts` and `tests/check_qa424_425_documents_browser.cjs` are on main (the browser one failed on main 9f1516ae9 before the fix, per #6932's mutation note).
+Proof: Fixed by #6932 MINOR-BATCH-S4 (merged 14 Dec, merge commit 564b5ee59, names QA-424 in its title). On main f383b08e1, `web/src/lib/document-lines.ts` `savedLineWords` names the saved line and whose it is, and `pages/workspace/documents.tsx` moves the list to that person; checks `tests/check_qa424_425_document_lines.ts` and `tests/check_qa424_425_documents_browser.cjs` are on main (the browser one failed on main 9f1516ae9 before the fix, per #6932's mutation note). Run on main f383b08e1 (isolated copy, AI_LIVE=off): `check_qa424_425_document_lines.ts` 12/12 and `check_qa424_425_documents_browser.cjs` 12/12, exit 0.
 
 Row as it stood in `qa/BUGS.md`:
 
@@ -20,7 +20,7 @@ Row as it stood in `qa/BUGS.md`:
 
 ## QA-425 — closed 14 Dec 2026, sweep C
 
-Proof: Fixed, the hint part, by #6932 MINOR-BATCH-S4 (merged 14 Dec, merge commit 564b5ee59, names QA-425 in its title). On main f383b08e1, `web/src/lib/document-lines.ts` line 27 `typeChoiceWords` reads "<name> · used in N combination(s)" or "<name> · not used yet" for each Document type and alternative. Merging the near-twin library types stays with the forms lane and the expert (not part of this row's fix; data work).
+Proof: Fixed, the hint part, by #6932 MINOR-BATCH-S4 (merged 14 Dec, merge commit 564b5ee59, names QA-425 in its title). On main f383b08e1, `web/src/lib/document-lines.ts` line 27 `typeChoiceWords` reads "<name> · used in N combination(s)" or "<name> · not used yet" for each Document type and alternative. Merging the near-twin library types stays with the forms lane and the expert (not part of this row's fix; data work). Run on main f383b08e1 (isolated copy, AI_LIVE=off): `check_qa424_425_document_lines.ts` 12/12 and `check_qa424_425_documents_browser.cjs` 12/12, exit 0.
 
 Row as it stood in `qa/BUGS.md`:
 
@@ -28,7 +28,7 @@ Row as it stood in `qa/BUGS.md`:
 
 ## QA-501 — closed 14 Dec 2026, sweep C
 
-Proof: Fixed by #6997 TEST-FLAKES-B (merged 14 Dec, merge commit e625dda21, names QA-501 in its title; commit 8f01308a1). On main f383b08e1, `tests/check_fo4sf_source_filter.ts` first hands back any Referral lead an earlier run left with the Case Officer, then moves the Case Manager's Referral leads for DW3 and hands each back right after the step, with an ok line "FO-4sf cleanup (QA-501)"; the pack no longer leaks its owner change into a second run.
+Proof: Fixed by #6997 TEST-FLAKES-B (merged 14 Dec, merge commit e625dda21, names QA-501 in its title; commit 8f01308a1). On main f383b08e1, `tests/check_fo4sf_source_filter.ts` first hands back any Referral lead an earlier run left with the Case Officer, then moves the Case Manager's Referral leads for DW3 and hands each back right after the step, with an ok line "FO-4sf cleanup (QA-501)"; the pack no longer leaks its owner change into a second run. Run on main f383b08e1: 35/35 twice on one isolated copy, exit 0, the cleanup line PASS both times.
 
 Row as it stood in `qa/BUGS.md`:
 
@@ -36,7 +36,7 @@ Row as it stood in `qa/BUGS.md`:
 
 ## QA-503 — closed 14 Dec 2026, sweep C
 
-Proof: Fixed by #6886 TEST-FLAKES-17 (merged 14 Dec, merge commit 3bc0a01d7, names QA-503 in its title; commit 6e6cb6ae1). On main f383b08e1, `tests/check_bk3_links_browser.cjs` waits, bounded, for both the dialog to detach and the address to drop ?open (waitForURL) before judging "Cancel closes the dialog and drops ?open from the address", instead of reading the address the moment the dialog detaches (the race the row names).
+Proof: Fixed by #6886 TEST-FLAKES-17 (merged 14 Dec, merge commit 3bc0a01d7, names QA-503 in its title; commit 6e6cb6ae1). On main f383b08e1, `tests/check_bk3_links_browser.cjs` waits, bounded, for both the dialog to detach and the address to drop ?open (waitForURL) before judging "Cancel closes the dialog and drops ?open from the address", instead of reading the address the moment the dialog detaches (the race the row names). Run on main f383b08e1: `check_bk3_links_browser.cjs` 56/56 on an isolated copy, exit 0.
 
 Row as it stood in `qa/BUGS.md`:
 
@@ -44,7 +44,7 @@ Row as it stood in `qa/BUGS.md`:
 
 ## QA-797 — closed 14 Dec 2026, sweep C
 
-Proof: Fixed by #6997 TEST-FLAKES-B (merged 14 Dec, merge commit e625dda21, names QA-797 in its title; commit 8f01308a1). On main f383b08e1, `tests/journeys/j_96.ts` W7 writes its planted imbalance with its own `created_by` ("seed:J-96-W7-plant"), removes any one a stopped run left before it starts, removes its own when W7 ends, and proves the ledger balanced again ("J-96 W7 cleanup (QA-797)"), so a second run on one copy starts from a balanced ledger.
+Proof: Fixed by #6997 TEST-FLAKES-B (merged 14 Dec, merge commit e625dda21, names QA-797 in its title; commit 8f01308a1). On main f383b08e1, `tests/journeys/j_96.ts` W7 writes its planted imbalance with its own `created_by` ("seed:J-96-W7-plant"), removes any one a stopped run left before it starts, removes its own when W7 ends, and proves the ledger balanced again ("J-96 W7 cleanup (QA-797)"), so a second run on one copy starts from a balanced ledger. Run on main f383b08e1: j_96 27/27 twice on one isolated copy, exit 0, the cleanup line PASS both times.
 
 Row as it stood in `qa/BUGS.md`:
 
