@@ -40,3 +40,12 @@ Answers Lead's tail read: `Lead read the diff: 332744a3a89644d70b258f9685597fd43
     Reviewer: Approve 332744a3a89644d70b258f9685597fd4306926b8
 
 This commit changes only this review file, which keeps the read.
+
+## Tail for the 09:00 read: third main merge (Answers Lead, 02:34 UTC: "the Approve carries over", PIPE-247c)
+
+Tail after the read head 332744a3a89644d70b258f9685597fd4306926b8:
+1. 2744fb615d changes only this review file (the staged Approve line).
+2. f36304dafb1c6658d0a95724ef54b4e95e3255d1 is the merge of origin/main (28 commits). It has no conflict and brings only main's changes; this PR's own files are untouched. migration-slots PASS (20261213150300 against main's newest 20261213140100). Suites on the merge: AG17-OFFER 35/0, PF-21d 86/0, CS-W4 65/0, FO-9b 89/0, PF-11x 18/0, B164 68/0, HUMAN-REVIEW-1 22/0, DEMO-SCRIPT 7/0, PF-12 111/0, PF-26 64/0, 23/0 and 19/0, CS-W3 166/166 on a fresh isolated copy.
+3. The commit that adds this note changes only this review file.
+
+The merge started the fresh pr-suites run. On 2744fb61, part 6 timed out after 50 minutes on the full set (job 151314878766; the last suite to start was check_qa401_person_rights_browser.cjs).
