@@ -218,7 +218,9 @@ for (const [key, label] of [["vv.single", "Visitor visa"], ["sp.outside", "Study
   const d2 = await approveAll(r2);
   ok(`QA-446 ${label} setup: the representative approved round 2`, d2.length === filings.length && d2.every((x) => x === "approved"), d2);
   const read2 = filings.map((x) => caseFactsOf(r2, x.id));
-  const appQs = A2.secs.filter((s) => s.subjectId === caseSubject).flatMap((s) => s.questions).filter((q) => !q.group && q.answer && q.answer.by === CLIENT && typeof q.answer.value === "string");
+  const appQs = A2.secs.filter((s) => s.subjectId === caseSubject).flatMap((s) => s.questions).filter((q) => !q.group && q.answer && q.answer.by === CLIENT && typeof q.answer.value === "string" && !(q as { options?: unknown[] | null }).options?.length);
+  // QA439-DECIDERS-FIRST: a free-text answer only ("Sample Officer Edit" is a valid value there): the application's deciding
+  // answers now come first, and a coded one (the service language) would take free text the forms cannot read.
   const pick = appQs.find((q) => read2.every((f) => f.has(q.fact))) ?? appQs.find((q) => read2.some((f) => f.has(q.fact)));
   const edit = pick ? await call("PUT", `/runtime/cases/${c.id}/answers/${caseSubject}/${pick.fact}`, { value: "Sample Officer Edit", expectedId: pick.answer!.id }, officer) : null;
   // Review round 2: and an application answer no filing's forms read, one that decides which forms there are (whether
