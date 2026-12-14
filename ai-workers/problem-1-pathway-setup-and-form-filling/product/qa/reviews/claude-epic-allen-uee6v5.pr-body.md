@@ -60,6 +60,11 @@ Round 1 (`Reviewer: Changes 37528f1ddd6487a886b8385dc18b5518a2eb5eb9`; record in
   * **I-1, the call sites were not covered:** the copy view now builds its list with `copyByHand` (`form-by-hand-lines.ts`, called by `fill-case.ts`). New lines test it with a check-box group and a caption-only field, assert that `fill-case.ts` calls it, and assert that the New edition review table shows `row.name ?? row.caption`. Each line fails with its call site reverted (fill-case.ts at cda0fb8461; review-items.tsx showing `row.caption`).
   * **N-1:** a signature field is `^sign(ature)?` followed by a digit, `[`, `_` or the end, so SignificantDate and SignedPlace stay plain form fields. The new line fails on cda0fb8461's `impact-ai.ts`.
   * Results: `check_forms_minor_batch_f2.ts` 35/0; `typecheck.mjs` no new errors; `check_bk13_zero_code_run.ts` 45/45, `check_b107_representative_copies.ts` 28/28, `check_bk25_own_statement.ts` 28/28, `check_c91_impact_api.ts` 34/34, `check_screen02_slice2.ts` 56/0.
+* **Merge of main 4090e84ca4 (PIPE-247c; Mergify dequeued the PR at 03:29 UTC with a `qa/BUGS.md` conflict).** Rows were resolved one by one against the merge base. No row needed both sides: each conflicting row was changed on one side only.
+  * This PR's status is kept for QA-190, QA-202, QA-203 and QA-321 (main left them unchanged).
+  * Main's MINOR-BATCH-S2 status is kept for QA-177, QA-178, QA-179, QA-204, QA-319 and QA-320 (this PR left them unchanged).
+  * No row this PR closed was edited on main.
+  * `git show --remerge-diff --format= --stat 4090e84ca4` gives `qa/BUGS.md | 23 ++---` and 1 file changed: the resolution touches only that records file, so the Approve on b0cbd90922 carries.
 * **Pre-existing 1** (the same approve-then-write race in `releaseFills`, `releaseFormFieldCondition`, `releaseSupplies` and the other releasers, rooted in `screen02.ts:135-137`) and **Pre-existing 2** (ten other checks still write into or move files out of the shared `p2/runs`, for example `check_forms_c34_ai.ts`): not in this batch's rows. Questions 4 and 5 below.
 
 ## Explainer
