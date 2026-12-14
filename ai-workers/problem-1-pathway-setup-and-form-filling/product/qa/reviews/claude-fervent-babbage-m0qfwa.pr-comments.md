@@ -17,3 +17,16 @@
 4. No conflict markers are left.
 
 The commit after 0beece15 adds only this section to this file.
+
+## Diff-only review of the second merge tail (14 Dec ~20:3x IST, after #7082; fresh reviewer, read-only)
+
+**Reviewer: Approve 368fc125f5d82fb6e27412e457e82484dc387a44**: 0 Important, 0 Nit, 0 Pre-existing.
+
+368fc125 merges origin/main (2807c63c) into the approved head 4c191da7 at the Lead's ask (Lead 2); records only. There was one conflict hunk in `qa/BUGS.md`. QA-1120 and QA-1121 are left out because main closed them (#7082). QA-1091 is left out because this branch closes it.
+
+1. Every line of main's BUGS.md is kept, except this branch's 17 closures and its approved QA-1110 note. Main's new rows (QA-1210, QA-1211 and their retest note) are in, and none of main's removals came back.
+2. The only rows removed from BUGS.md, compared with main, are the 17 closures: QA-808, 497, 211, 210, 314, 525, 861, 862, 876, 885, 917, 928–931, 1091 and 1123. BUGS-CLOSED.md differs from main by the same 18 rows as on 4c191da7 (the 17 closures plus QA-1124).
+3. Compared with main, the merge changes only the branch's 5 qa/ files, and they are unchanged from the approved head.
+4. No conflict markers are left.
+
+The commit after 368fc125 adds only this section to this file.
