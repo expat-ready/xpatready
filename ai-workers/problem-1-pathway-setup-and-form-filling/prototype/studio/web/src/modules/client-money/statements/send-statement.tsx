@@ -55,7 +55,7 @@ function Preview({ base, period }: { base: string; period: Period }) {
                   <tr key={`${l.at}-${i}`} data-statement-line={l.kind}>
                     {/* QA-813: below 640 px the date sits under the entry, so Balance stays in view; words wrap at spaces. */}
                     <td className="hidden whitespace-nowrap sm:table-cell">{at(l.at)}</td>
-                    <td className="[overflow-wrap:break-word]">{lineWords(l.kind)}{l.reference ? ` ${l.reference}` : ""}<span className="block text-xs text-text-muted sm:hidden" data-statement-line-date>{at(l.at)}</span></td>
+                    <td>{lineWords(l.kind)}{l.reference ? <> <span className="[overflow-wrap:anywhere]" data-statement-reference>{l.reference}</span></> : null}<span className="block text-xs text-text-muted sm:hidden" data-statement-line-date>{at(l.at)}</span></td>
                     <td className="whitespace-nowrap tabular-nums" data-figure>{money(l.amountMinor, l.currency)}</td>
                     <td className="whitespace-nowrap tabular-nums">{money(l.balanceAfterMinor, l.currency)}</td>
                   </tr>

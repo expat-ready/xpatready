@@ -159,6 +159,15 @@ try {
     }));
     ok("FO-7s3r QA-846 pass: at 400 px Ada's three actions show inside the table's visible box, one set only",
       JSON.stringify(seen.map((x) => x.t)) === JSON.stringify(["Send", "Edit amount…", "Don't send…"]) && seen.every((x) => x.inside) && await narrow.locator(`[data-prepared-actions="${ada.q}"]`).count() === 1, seen);
+    // Breaker m3 (round 1): between 768 and 900 px (where round 1 put the actions in their own column) they stay in view.
+    const mid: unknown[] = [];
+    for (const w of [768, 820, 900]) {
+      await narrow.setViewportSize({ width: w, height: 900 }); await narrow.waitForTimeout(400);
+      const at = await narrow.locator(`[data-prepared-actions="${ada.q}"] button`).evaluateAll((bs) => bs.map((b) => { const box = b.closest('[role="region"]')!.getBoundingClientRect(), r = b.getBoundingClientRect(); return r.width > 0 && r.left >= box.left - 1 && r.right <= box.right + 1 && r.right <= window.innerWidth; }));
+      if (at.length !== 3 || !at.every(Boolean)) mid.push({ w, at });
+    }
+    await narrow.setViewportSize({ width: 400, height: 900 }); await narrow.waitForTimeout(400);
+    ok("FO-7s3r QA-846 breaker m3: at 768, 820 and 900 px Ada's three actions are inside the table's visible box", mid.length === 0, mid);
     // Review I1 (round 1): a width change across 768 px (a phone turned, a window zoomed) keeps an open Edit amount dialog
     // and its typed value; nothing is remounted.
     await narrow.locator(`[data-prepared-actions="${ada.q}"] [data-action="EDIT_AMOUNT"]`).click();

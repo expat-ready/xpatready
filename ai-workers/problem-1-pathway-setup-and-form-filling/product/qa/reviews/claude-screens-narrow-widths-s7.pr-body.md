@@ -40,7 +40,7 @@ Docs read: none (no new library API).
 
 ## Done when
 * `studio/tests/check_s7_preview_forms_row_browser.cjs` exits 0 (QA-282, with its fail side at 1440 px).
-* `check_fo7s5_statements_browser.ts` (line "FO-7s5 QA-813"), `check_fo7s3r_trust_request_list_browser.ts` (lines "FO-7s3r QA-846" and "QA-846 review I1"), `check_fo7m_monthly_check_browser.ts` (lines "FO-7m QA-872" pass and fail side) exit 0, each on a fresh isolated copy.
+* `check_fo7s5_statements_browser.ts` (line "FO-7s5 QA-813"), `check_fo7s3r_trust_request_list_browser.ts` (lines "FO-7s3r QA-846", "QA-846 breaker m3" and "QA-846 review I1"), `check_fo7m_monthly_check_browser.ts` (lines "FO-7m QA-872" pass and fail side, "breaker m4", "breaker m5"), and fo7s5's "QA-813 breaker M2" exit 0, each on a fresh isolated copy.
 * The reviewer approves the head.
 
 US$0, live AI off. Stop after 3 tries on the same failing test, then "Question for the tech lead" here.
@@ -55,11 +55,22 @@ Round 1, head 1c201a4ebdd7b4156bc81ec688e55fb82a359fd5: reviewer **Changes** (1 
 * P1 (Pre-existing): the Preview's sub-tabs scroll the page sideways at 375 px; no BUGS row. Same question as QA-1115 (Question 1).
 * P2 (Pre-existing): a narrow Saved checks row reads "30 Nov 2026" then "Saved by …, Dec 14, 2026": with QA-813's date part (Question 2).
 
+Round 2, head db7810e0a247c5fcacca1473a6192a7e88bfe1ba: reviewer **Approve** (I1 fixed at the root; N2 fixed; N1, P1, P2 answered; journey 9.5/10).
+
+Breaker, round 1 head 1c201a4eb: **Changes**. Report: `qa/reviews/claude-screens-narrow-widths-s7.break.md`. Answers, fixed in round 3:
+* 1 (Major): the same as review I1, fixed in round 2.
+* 2 (Major): a long unbroken payment reference widened Entry and pushed Balance and Amount out at 400 and 1024 px. Fixed: Entry's words wrap only at spaces, and the reference alone sits in its own span with `overflow-wrap: anywhere`, so it breaks instead of widening the column. New line "FO-7s5 QA-813 breaker M2" (a CAD 0.01 deposit with a 100-character reference, the API's limit; every Balance inside at 400 and 1024 px).
+* 3 (Minor): from 768 to about 900 px the actions sat past the table's edge. Already gone in round 2 (actions under the request at every width); proved by the new line "FO-7s3r QA-846 breaker m3" at 768, 820 and 900 px.
+* 4 (Minor): an unbroken note or saver name pushed Difference off at phone width. Fixed: the narrow note and saved-by lines break anywhere. New line "FO-7m QA-872 breaker m4" (a 200-character unbroken note, saved through the API since the table is insert-only; Difference inside at 400 px).
+* 5 (Minor): "30 Nov 2026" and "Dec 14, 2026" in one cell. Fixed: the saved-by date uses the row's day format ("14 Dec 2026"). New line "FO-7m QA-872 breaker m5". This also settles review P2.
+
+Mutation for round 3 (fresh copies, round 2's files checked back in): fo7s5 31/33 (with round 2's `send-statement.tsx`: "breaker M2" fails, Balance outside at 400 px; the QA-813 pass line fails too, on the same long-reference lines); fo7m 19/21 (with round 2's `monthly-check/page.tsx`: "breaker m4" fails, Difference right edge 504 px in a 384 px box; "breaker m5" fails, "Dec 14, 2026"); fo7s3r 21/23 with round 1's `party.tsx` ("breaker m3" fails at 768 and 820 px, beside "review I1").
+
 Mutation for round 2: `check_fo7s3r_trust_request_list_browser.ts` on round 1's `party.tsx` (fresh copy): 21/22, exit 1; the failing line is "review I1" (`kept1024: false, kept400: false`).
 
 ## Checks and results
 * `check_s7_preview_forms_row_browser.cjs`: 4/4 (setup and 3 lines), exit 0.
-* `check_fo7m_monthly_check_browser.ts` 18/18 · `check_fo7s3r_trust_request_list_browser.ts` 22/22 (round 2; round 1 21/21) · `check_fo7s5_statements_browser.ts` 31/31: exit 0, each on its own fresh isolated copy of the branch.
+* Round 3: `check_fo7m_monthly_check_browser.ts` 21/21 · `check_fo7s3r_trust_request_list_browser.ts` 23/23 · `check_fo7s5_statements_browser.ts` 33/33 (round 2: 18/18, 22/22, 31/31): exit 0, each on its own fresh isolated copy of the branch.
 * `typecheck.mjs` (api and web): no new type errors (15 known), exit 0. `graph.mjs --check`: exit 0. `count-any.mjs --against origin/main`: 413 = base.
 * Every touched file is a web page or its suite, so the suites above are the touched files' own; the PR's own check runs the rest, and `/run full` is owed once per head (staged for the Lead).
 

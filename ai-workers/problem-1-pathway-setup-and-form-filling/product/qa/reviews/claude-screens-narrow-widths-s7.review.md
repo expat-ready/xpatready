@@ -85,3 +85,25 @@ Important findings:
 * I1 `web/src/modules/client-money/trust/party.tsx:111,117` (hook at `:81`): an Owner on a phone opens Edit amount, types, rotates to landscape: the dialog closes unasked, the amount is lost and focus goes to the page body.
 
 Reviewer: Changes 1c201a4ebdd7b4156bc81ec688e55fb82a359fd5
+
+# Round 2 (diff only, `git diff 1c201a4eb..db7810e0a`, P-277)
+
+Head db7810e0a247c5fcacca1473a6192a7e88bfe1ba. **0 Important, 0 Nit, 0 Pre-existing (new)**. Fresh copies `rv7` on :4476 (build checked as round 2's; stopped after).
+* `check_fo7s3r_trust_request_list_browser.ts`: 22/22, including the new line "FO-7s3r QA-846 review I1" (`kept1024: true, kept400: true`).
+* `check_s7_preview_forms_row_browser.cjs` (own fresh copy): 4/4; the 1440 line now uses `.every` with one line per name.
+
+**I1: fixed at the root.** `party.tsx` drops `useWide` and the Actions column; one `PreparedActions` sits under the request at
+every width (`data-request-actions`), so a width change remounts nothing. My round-1 walk re-run on round 2:
+* 400 → 1024 px with Edit amount… open and 1500.00 typed: dialog open, value kept, focus in the input.
+* 1024 → 400 px with Don't send… open and a reason typed: the same.
+* Send refused at 400 px, then 1024 px: the "Not sent" notice stays (`before=1 after=1`); the request stays unsent with no number.
+* One set at 375/400/1024/1440; keyboard order request link › Send › Edit amount… › Don't send…; axe 0 serious or critical at all four widths and in the Edit dialog at 400.
+* 1440 without the Actions column reads well: Request, Status, Amount, Estimated tax, Total due and Paid all show, with the three buttons under the request (screenshot `trust-1440.png`, scratchpad). At 1024 Don't send… wraps to a second line under Send, which is tidy.
+The new test line covers the Edit dialog; the refusal and Don't send cases are covered by the same structural change (walked above).
+
+**N2: fixed** (`check_s7_preview_forms_row_browser.cjs:43`). **N1: answered**: the padding is `Table`'s in `components/ui/controls.tsx`, which open PRs hold. That's an acceptable reason for a Nit.
+**P1, P2: answered**, each tied to the PR's Questions 1 and 2 for the tech lead. Fine.
+The round-2 diff also commits the round-1 report unchanged. An untracked `claude-screens-narrow-widths-s7.break.md` in the worktree is not part of this head and was not reviewed.
+Journey score after round 2: feedback and state, error recovery, and accessibility and screen sizes go from ½ to 1. Speed stays ½ (not measured), so the score is **9.5/10**.
+
+Reviewer: Approve db7810e0a247c5fcacca1473a6192a7e88bfe1ba
