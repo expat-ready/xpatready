@@ -8,3 +8,5 @@ Round 2 (diff only since 539d57fc): the reviewer and the breaker both Approve 39
 Question for the tech lead: this PR adds a migration (`20261214101500_cases__ag18_people_client`: two nullable columns on `case_client`, a check, a unique partial index and a plain partial index; additive, with a rollback). P-823 needs your "Lead read the diff: <head>" line before the ready opener can make the draft ready.
 
 Question for the tech lead: questions (1)-(3) and the pre-existing item in the PR body: the batch-wide file-owner question as its own row; a new firm's officer refused by AG18-CASE's opening; repeated old numbers in one file; no database rule of one client per person.
+
+Question for the tech lead: CI `fast`/`ci` failed on `1c3f7c206e` (PF-0c: ImportClientPort had a real adapter and no contract). The next head adds `ports/contracts/import-client-port.contract.ts` and its run in `tests/check_ag18_people.ts` (26/26 on a fresh copy); no app code, no migration change. Please post "Lead allows round 3: <head>" so a reviewer can Approve the new head, and carry "Lead read the diff" to it (the migration is unchanged since `1c3f7c206e`).

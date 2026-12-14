@@ -54,6 +54,9 @@ const { CaseImportClients } = await import("../api/src/case-clients/import-clien
 const { CaseImportTarget } = await import("../api/src/case-import-target.ts");
 const { dutiesOf } = await import("../api/src/platform/identity/keys.ts");
 const { ImportRowRefused } = await import("../ports/import-target.ts");
+const { runContract } = await import("../ports/contracts/contract.ts");
+const { importClientPortContract } = await import("../ports/contracts/import-client-port.contract.ts");
+const { randomUUID } = await import("node:crypto");
 
 @Module({ providers: [Db, Workspace, Audit, { provide: Programs, useValue: { startableMissing: async () => [] } }, Runtime, { provide: FO_PERSON_PORT, useValue: foPersonPort }] }) class ImportApp {}
 const app = await NestFactory.createApplicationContext(ImportApp, { logger: false, abortOnError: false });
@@ -223,6 +226,17 @@ try {
     sql(`select count(*) from case_note n join case_client c on c.id = n.case_client_id join fo_person p on p.id = c.fo_person_id where c.firm_id = '${F}' and p.email = '${email(11)}'`) === "1");
   ok("DW4: each removed client has its case-side audit line naming the undone import",
     sql(`select count(*) from audit_event where entity = 'case client' and action = 'removed' and detail->>'batchId' = '${p1.id}'`) === "39");
+
+  // PF-0c: ImportClientPort's contract, run by its one adapter (CaseImportClients) on this new firm and the Sample solo firm.
+  const harness = () => ({
+    port: new CaseImportClients(() => ws.id()) as never, firmId: F, otherFirmId: FB,
+    run: <T,>(firmId: string, fn: (tx: unknown) => Promise<T>) => withFirm(firmId, () => db.$transaction((tx) => fn(tx))),
+    newPerson: async (firmId: string) => (await withFirm(firmId, () => db.foPerson.create({ data: { firmId, givenNames: "Sample", familyName: `Contract ${randomUUID().slice(0, 8)}`, phoneReadable: true, createdBy: "test" } }))).id,
+    batchId: () => randomUUID(),
+    staff: { active: `officer-${tag}@sample.invalid`, inactive: `former-${tag}@sample.invalid`, unknown: `nobody-${tag}@sample.invalid` },
+    use: async (clientId: string) => { sql(`insert into case_note (firm_id, workspace_id, case_client_id, note_key, version, text, author, by_actor) select firm_id, workspace_id, id, gen_random_uuid(), 1, 'Sample note', 'staff:${S.staffId}', 'staff:${S.staffId}' from case_client where id = '${clientId}'`); },
+  });
+  await runContract(importClientPortContract, "CaseImportClients", harness, ok);
 } catch (e) {
   ok("the check ran to its end", false, String((e as Error)?.stack ?? e));
 } finally {
