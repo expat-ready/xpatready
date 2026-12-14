@@ -75,3 +75,25 @@ D1-D20: not re-scored for a fix row; D17/D20 simulated only (no intended user wa
 A real screen reader; LCP/CLS under JOURNEY_STRICT=1; an intended user's unaided walk (founder's).
 
 Verdict: Approve 502acdd27db17b14ad05aace4be635c31495c1bb
+
+## Round 2 (reviewer, 14 Dec 2026): diff only, `502acdd..833fdcb6d7c3560929b94ae5a45a77388667c553` (REVIEW.md §6)
+**Summary: 0 Important, 1 Nit, 0 Pre-existing.** Diff: `web/src/runtime/milestones.tsx` (+9/-4), browser check (+22, e4). Not risky (§5).
+* **Round 1 Nit 1 = breaker Major 1 (stale offer after a 409): fixed, root cause.** `milestones.tsx:205` adds `["pf","case-decisions",caseId]`
+  to `refresh`, run after a success and, awaited, after every 409 (`:211`) before the words take focus; the prefix matches the query key
+  `[…, caseId, token]` (`case-decision.tsx:54`), so the offers (`:121-124`) and the decision panel re-read together. Record and Cancel share
+  `refresh`: one more read on their 409s, harmless. e4 adds a later REFUSED decision while the dialog is open → 409 in words, 0 steps, and
+  after Back the offer is gone with no reload. Without the change nothing re-reads decisions after a 409 (`["runtime"]` does not match
+  `["pf",…]`; no focus event headless), so the line would fail as the breaker's log did. Reasoned, not mutation-run (no product edits).
+* **Breaker minor 2 (picker limits): fixed.** `:306` min = later of today and the decision date, max = today + 10 years, the API's own string
+  rule (`case-status-expiry.ts:68`). Form is `noValidate`: hints only; the API judges in the firm's zone (comment `:303-304`). e4 checks it.
+
+Checks, copy `rv2_gj14` :4480 (local sign-in, AI off, fresh start each; stopped after): browser check 23/23 twice · qa check 26/26 (k2 API 201)
+· eslint clean. The demo PostgreSQL on 54329 was down at start; started with `start.sh`'s own `pg_ctl` line.
+
+### Findings (round 2)
+1. **Nit (date arithmetic edge)** `web/src/runtime/milestones.tsx:306`: on 29 February `highest` is `2038-02-29`, not a real date, so the
+   browser drops `max` that day (the API still refuses later dates in words; nothing written). Fix: use 02-28 when today is 02-29, or leave it.
+
+Journey score (reviewer role): **9.5/10, pass**, unchanged (Speed ½: LCP/CLS not measured). BIC-18 Met after a refusal too. Could not check: as round 1.
+
+Verdict: Approve 833fdcb6d7c3560929b94ae5a45a77388667c553
