@@ -17,7 +17,7 @@ import { Button, Dialog, Field, Input, Notice, Pill, Select, Textarea } from "@/
 import { Skeleton } from "@/components/ui/skeleton";
 import { useToast } from "@/lib/api";
 import { staffApi, StaffApiError, useMe, useStaffToken } from "@/modules/platform/session";
-import { CancelMilestoneBody, MILESTONE_NOTE_MAX, MILESTONE_REASON_MAX, MILESTONE_REFERENCE_MAX, RecordMilestoneBody, type CaseMilestonesView, type MilestoneView } from "../../../contracts/milestones";
+import { CancelMilestoneBody, MILESTONE_NOTE_MAX, MILESTONE_REASON_MAX, MILESTONE_REFERENCE_MAX, RecordMilestoneBody, reminderWords, type CaseMilestonesView, type MilestoneView } from "../../../contracts/milestones";
 import { whenSure } from "@/components/ui/confirm-dialog";   // IR-15: the app's own confirm, not window.confirm
 
 const EDIT = "agent/case:edit";
@@ -48,8 +48,6 @@ const withWeekday = (d: string) => `${WEEKDAY[new Date(`${d}T12:00:00Z`).getUTCD
 const dayOf = (at: string) => new Date(at).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
 /** How far off the due date is, in words (colour is never the only sign). */
 export const dueWords = (n: number) => n === 0 ? "due today" : n > 0 ? `in ${n} day${n === 1 ? "" : "s"}` : `overdue by ${-n} day${n === -1 ? "" : "s"}`;
-/** A reminder's words: offset 0 is counted back to the last open day, so "on the day" only when it falls on the due date. */
-const offsetWords = (o: number, d: string, due: string | null) => o === 0 ? (d === due ? "on the day" : "the last working day before") : `${o} working day${o === 1 ? "" : "s"} before`;
 /** Characters, not UTF-16 units (the API counts the same way). */
 const chars = (t: string) => [...t].length;
 /** The contract's own checks (STANDARDS §7: no rule copied into the web): the first message per field. */
@@ -104,7 +102,7 @@ export function GovernmentSteps({ caseId }: { caseId: string }) {
     <section aria-labelledby="gov-steps-h" className="rounded-xl border border-border bg-surface-raised" data-gov-steps>
       <header className="flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-border px-4 py-3">
         <h2 id="gov-steps-h" ref={heading} tabIndex={-1} className="text-base font-semibold outline-none focus-visible:ring-2 focus-visible:ring-primary">Government steps</h2>
-        <p className="min-w-0 basis-full text-sm text-text-muted sm:basis-0 sm:flex-1">What IRCC asked for, with the due date on its letter. Reminders are planned 7 and 2 working days before, and on the last working day by the due date.</p>
+        <p className="min-w-0 basis-full text-sm text-text-muted sm:basis-0 sm:flex-1">What IRCC asked for, with the due date on its letter. Reminders are planned 7 and 2 working days before, and on the last working day by the due date; a status expiry from a decision letter reminds 30, 15, 7 and 2 days before.</p>
         {mayEdit ? <Button size="sm" variant="secondary" className="max-[520px]:w-full" onClick={open({ kind: "record" })} data-gov-record>Record a step…</Button> : null}
       </header>
       {lost ? <div className="px-4 pt-3"><Notice tone="warn" title="Your firm staff sign-in ended"><span data-gov-session-lost>{lost.kind === "record" ? "Record a step" : `Cancel: ${lost.m.words}`} was not sent: nothing was recorded. Sign in again: what you typed is kept and opens again.</span></Notice></div> : null}
@@ -146,7 +144,7 @@ function StepRow({ m, mayEdit, open, mark, showMark }: { m: MilestoneView; mayEd
         <p className="text-xs text-text-muted">Recorded by {m.recordedBy.name ?? "a staff member"} on {dayOf(m.recordedAt)}</p>
         {mark ? <p className="text-xs" data-gov-at-risk-event>Marked at risk on {dayOf(mark.markedAt)}: the due date of {day(mark.dueOn)} passed.</p> : null}
         {cancelled ? <p className="text-xs" data-gov-cancelled>Cancelled by {m.cancelled!.by.name ?? "a staff member"} on {dayOf(m.cancelled!.at)} · Reason: <bdi>{m.cancelled!.reason}</bdi></p>
-          : m.reminders.length ? <p className="text-xs text-text-muted" data-gov-reminders>Reminders planned: {m.reminders.map((r) => `${withWeekday(r.day)} (${offsetWords(r.offset, r.day, m.dueOn)})`).join(", ")}</p>
+          : m.reminders.length ? <p className="text-xs text-text-muted" data-gov-reminders>Reminders planned: {m.reminders.map((r) => `${withWeekday(r.day)} (${reminderWords(r.offset, r.day, m.dueOn, m.reminderDays)})`).join(", ")}</p>
             : m.dueOn ? <p className="text-xs text-text-muted" data-gov-reminders>No reminder still to come.</p> : null}
       </div>
       {mayEdit && !cancelled ? <Button size="sm" variant="ghost" className="max-[520px]:w-full" onClick={open({ kind: "cancel", m })} data-gov-cancel aria-label={`Cancel ${m.words}${m.dueOn ? `, due ${day(m.dueOn)}` : ""}`}>Cancel…</Button> : null}
