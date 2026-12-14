@@ -16,7 +16,7 @@ import { cn } from "@/lib/utils";
 import { PlatformFrame, usePlatformStaff } from "../frame";
 import { endSession, staffApi, StaffApiError, staffToken, useStaffToken } from "../session";
 import { activeFilters, ADVANCED, apiQuery, AUDIT_KEY, COPY, defaults, DONE_BY, emptyTitle, fileName, KeepPeriods, Page, rangeProblem, readFilters, sentence, when, whenFull, writeFilters,
-  type Filters, type Line, type Names, type Person } from "./contract";
+  supportReasonOf, type Filters, type Line, type Names, type Person } from "./contract";
 
 const Shell = ({ children, action }: { children: React.ReactNode; action?: React.ReactNode }) => (
   <div className="mx-auto flex max-w-6xl flex-col gap-4">
@@ -48,6 +48,7 @@ function OpenLine({ line, zone, person, onOnlyPerson }: { line: Line; zone: stri
       <dl className="grid gap-x-6 gap-y-1 sm:grid-cols-[max-content_1fr]">
         <dt className="text-xs font-medium text-text-muted">Action</dt><dd className="[overflow-wrap:anywhere]">{line.actionWords ?? "No name yet (its code is under Advanced)"}</dd>
         <dt className="text-xs font-medium text-text-muted">Area</dt><dd>{line.areaWords}</dd>
+        {supportReasonOf(a.detail) ? <><dt className="text-xs font-medium text-text-muted">Reason</dt><dd className="[overflow-wrap:anywhere]" data-audit-reason>{supportReasonOf(a.detail)}</dd></> : null}
         <dt className="text-xs font-medium text-text-muted">Done by</dt>
         <dd className="flex flex-wrap items-center gap-x-3 gap-y-1"><span>{DONE_BY[a.actorType] ?? a.actorType} · {line.who}{person && !person.active ? " (left the firm)" : ""}</span>
           {line.staffId ? <Button variant="outline" size="sm" onClick={() => onOnlyPerson(line.staffId!)} data-audit-only-person>{COPY.onlyPerson}</Button> : null}</dd>

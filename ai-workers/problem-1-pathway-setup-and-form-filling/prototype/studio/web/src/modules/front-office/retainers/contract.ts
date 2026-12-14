@@ -39,9 +39,9 @@ export const STATUS: Record<string, { label: string; tone: string; tip: string }
   CLIENT_SIGNED: { label: "Client signed", tone: "warn", tip: "The client signed. The representative signs for the firm." },
   SIGNED: { label: "Signed", tone: "ok", tip: "Signed by the client and the firm. It can no longer change." },
   SIGNED_OFFLINE: { label: "Signed on paper", tone: "ok", tip: "Recorded as signed on paper. It can no longer change." },
-  DECLINED: { label: "Declined", tone: "warn", tip: "The client declined. Edit and resend makes a new version." },
+  DECLINED: { label: "Declined", tone: "warn", tip: "The client declined. Edit makes a new version to send again." },
   WITHDRAWN: { label: "Withdrawn", tone: "neutral", tip: "Withdrawn. Prepare a new retainer if needed." },
-  EXPIRED: { label: "Expired", tone: "neutral", tip: "Not signed in time. Edit and resend makes a new version." },
+  EXPIRED: { label: "Expired", tone: "neutral", tip: "Not signed in time. Edit makes a new version to send again." },
 };
 /** FO-5's EDITABLE list (service.ts): Edit is offered on these (BR-9); once the client signed it is gone. */
 export const EDITABLE = ["DRAFT", "SENT", "VIEWED", "DECLINED", "EXPIRED"];
