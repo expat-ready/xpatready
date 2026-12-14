@@ -83,8 +83,9 @@ const staffCtx = async () => {
   await p.route(/assets\/leads-page-.*\.js$/, async (r) => { await gate; await r.continue(); });
   await p.goto(BASE + "/home"); await p.locator("h1").first().waitFor({ timeout: 15000 });
   const before = { header: await p.locator("header").count(), links: await p.locator("a[data-work-link]").count() };
+  const asked = p.waitForRequest(/assets\/leads-page-.*\.js$/, { timeout: 15000 });
   await p.locator('a[data-work-link="/front-office/leads"]').first().click();
-  await p.waitForTimeout(600);   // the chunk is held: what a person sees meanwhile
+  await asked;   // the chunk is asked for and held: what a person sees meanwhile
   const during = { header: await p.locator("header").count(), links: await p.locator("a[data-work-link]").count(), skeleton: await p.locator("[data-page-loading]").count() };
   ok(`move: /home → Leads with its chunk held keeps the staff header and menus (before ${JSON.stringify(before)}, during ${JSON.stringify(during)})`, before.header > 0 && before.links > 0 && during.header === before.header && during.links === before.links);
   release(); await p.waitForURL(/\/front-office\/leads$/);
@@ -108,7 +109,7 @@ const staffCtx = async () => {
   p.on("pageerror", () => undefined);
   await p.route(/assets\/leads-page-.*\.js$/, (r) => r.fulfill({ status: 404, body: "" }));
   await p.goto(BASE + "/front-office/leads");
-  await p.waitForTimeout(4000);
+  await p.getByText(/went wrong|could not|try again/i).first().waitFor({ timeout: 20000 }).catch(() => undefined);
   const text = await p.locator("body").innerText();
   ok(`fail: a chunk that never loads reloads once only (${loads} loads) and then shows an error, not a blank page or a skeleton`, loads === 2 && /went wrong|could not|try again|reload/i.test(text) && await p.locator("[data-page-loading]").count() === 0, text.slice(0, 200));
   await ctx.close();
