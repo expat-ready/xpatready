@@ -187,3 +187,29 @@ Reviewer: Block 5629124daa63027b511eb89a698c1c2a0ff466f9
 
 Fresh reviewer: Changes 9c2b7d9e3a7bef89606f4024e65832c0b3bbb188
 Verdict: Changes 9c2b7d9e3a7bef89606f4024e65832c0b3bbb188
+
+## Fresh reviewer, re-review (diff ffcf3e9cb34a0c0b4e0148cf337fb622d4e14093)
+
+**Diff only** (REVIEW.md §6): `git diff 9c2b7d9e3a7bef89606f4024e65832c0b3bbb188 ffcf3e9cb34a0c0b4e0148cf337fb622d4e14093` (6 files), plus the PR body's "Fresh reviewer's findings" section. I ran everything from a frozen copy of ffcf3e9; the mutation and the probe ran in a scratch copy of it.
+
+0 Important, 0 Nit, 0 Pre-existing (new)
+
+### What I ran
+* `tests/check_connect_disputes_refunds.ts`: **35 passed, 0 failed, exit 0**.
+* Mutation (`reports/metrics.ts` back as on 9c2b7d9): **34 passed, 1 failed, exit 1**. Only "CDR fresh review F-I1" fails, so the new test holds the fix.
+* My F-I1 probe (`probe_fresh_collected.ts`, a lost chargeback of 1,000.00): fees collected goes from CAD 1,000.00 to **CAD 0** and the invoice reads Open with 1,000.00 due (**6 passed, 0 failed, exit 0**; it failed on 9c2b7d9).
+* `check_pfr2cm_metrics` **46/0, exit 0**. `check_fo7b_invoices` **108/0, exit 0**.
+* `npm run -s typecheck`: exit 1. These are the same 8 errors as on 9c2b7d9, all in `../p2` and `../contracts` (`ajv` and `@anthropic-ai/sdk` do not resolve from the snapshot copy). None is in a changed file, and none comes from the now-required `InvoiceFacts` fields.
+
+### Each answer
+| Finding | At ffcf3e9 |
+|---|---|
+| F-I1 (fees collected counted money the bank took back) | **Fixed, root cause.** `collectedSql` (metrics.ts:113-127) has the statement's CARD_DISPUTE term: `money_payment_disputed` now, at the newest step, CARD into OPERATING only, filtered by the frame's firm and `issued(fr)`, with `inPeriod` on the outer query. It also leaves out failed refunds, which matches ageing and the statement. Dating each step is the accepted X-CDR-STEPS limit. The comment at metrics.ts:22 is corrected. Proved by the new test, its mutation and my probe. |
+| F-N1 (optional fields) | **Fixed.** `disputeOpen` and `disputedMinor` are required (ports/client-money.ts:73,75), and FO-7b's status table passes both (108/0). |
+| F-N2 (stale check lines) | **Fixed.** The check line reads 35/0 and the mutation numbers are restated for the head. My own Done-when mutation earlier (a `return` in `CardDisputes.dispute`) gave 12/22; the builder's (in the hook's `receive` and `handle`) gives 8/27. Both fail the dispute tests. |
+| Questions (counted-refund rule for FO-7c part 3; Disputed and overdue; exports) | Recorded for the tech lead in the PR body, as asked. They are not findings. |
+
+No open Important. Each Important on this risky PR is fixed (§5), and the two known limits (X-CDR-STEPS, X-CDR-CREDIT) have the tech lead's approval.
+
+Fresh reviewer: Approve ffcf3e9cb34a0c0b4e0148cf337fb622d4e14093
+Verdict: Approve ffcf3e9cb34a0c0b4e0148cf337fb622d4e14093
