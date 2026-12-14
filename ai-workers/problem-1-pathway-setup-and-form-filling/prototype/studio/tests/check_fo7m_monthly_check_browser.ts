@@ -178,6 +178,13 @@ try {
   const wide: string[] = [];
   for (const w of [375, 1024, 1440]) { await p.setViewportSize({ width: w, height: 900 }); await settled(p); if (await sideways(p)) wide.push(String(w)); }
   ok("FO-7m B5 pass: no sideways scroll at 375, 1024 and 1440 px", wide.length === 0, wide);
+  // QA-872 (MINOR-BATCH-S7): at 400 px the saved check with a difference still says its note and who saved it (visible text).
+  await p.setViewportSize({ width: 400, height: 900 }); await settled(p);
+  const diffRow = p.locator("[data-monthly-history-row]", { has: p.locator("[data-monthly-history-difference]", { hasText: "CAD 20.00" }) }).first();
+  const narrow = await diffRow.innerText();   // innerText leaves out what is display:none
+  ok("FO-7m QA-872 pass: at 400 px the row with CAD 20.00 shows its note \"Bank fee not yet recorded\" and \"Saved by\"", /Bank fee not yet recorded/.test(narrow) && /Saved by /.test(narrow), narrow);
+  await p.setViewportSize({ width: 1440, height: 900 }); await settled(p);
+  ok("FO-7m QA-872 fail side: at 1440 px the note shows once, in its own column", (await diffRow.innerText()).split("Bank fee not yet recorded").length === 2);
 } catch (e) {
   failed++; ok("FO-7m browser: the check ran to the end", false, e instanceof Error ? e.message : String(e));
 } finally { await browser.close(); }

@@ -76,10 +76,18 @@ function Ledger({ param, id, currency, cases }: { param: string; id: string; cur
   );
 }
 
+/** QA-846: true from Tailwind's md (48rem, at any default font size, as find-box.tsx reads it), following resizes. */
+const WIDE = "(min-width: 48rem)";
+function useWide() {
+  const [wide, set] = React.useState(() => typeof window === "undefined" || window.matchMedia(WIDE).matches);
+  React.useEffect(() => { const m = window.matchMedia(WIDE), on = () => set(m.matches); on(); m.addEventListener("change", on); return () => m.removeEventListener("change", on); }, []);
+  return wide;
+}
+
 /** FO-7s3r part 2: the client's trust requests (`GET …/trust/requests?party=`, newest first, 50 a page). A deposit request
  *  is the one prepared from a signed retainer (it names its retainer version); its words and figures are the server's. */
 function TrustRequests({ party, name }: { party: { kind: "person" | "company"; id: string }; name: string }) {
-  const token = useStaffToken(), me = usePlatformStaff(), acts = me.keys.includes(REQUEST_KEY);
+  const token = useStaffToken(), me = usePlatformStaff(), acts = me.keys.includes(REQUEST_KEY), wide = useWide();
   const q = useInfiniteQuery({
     queryKey: ["fo", "money", "trust", "requests", token, party.kind, party.id], enabled: !!token, retry: false, initialPageParam: null as string | null,
     queryFn: async ({ pageParam }) => RequestList.parse(await staffApi(requestListPath(party, pageParam))), getNextPageParam: (last) => last.next,
@@ -91,19 +99,22 @@ function TrustRequests({ party, name }: { party: { kind: "person" | "company"; i
       <h3 className="text-base font-semibold">Trust requests</h3>
       {answer.line}
       {!q.data ? failed ?? <Loading label="Loading the trust requests" rows={2} /> : !rows.length ? <p data-requests-empty className="text-sm text-text-muted">No trust requests for this client yet.</p> : (
-        <Table label="Trust requests" head={["Request", "Status", "Amount", "Estimated tax", "Total due", "Paid", ...(acts ? ["Actions"] : [])]} headClass={[undefined, undefined, "hidden md:table-cell", "hidden md:table-cell", undefined, "hidden lg:table-cell", undefined]}>
+        <Table label="Trust requests" head={["Request", "Status", "Amount", "Estimated tax", "Total due", "Paid", ...(acts ? ["Actions"] : [])]} headClass={[undefined, undefined, "hidden md:table-cell", "hidden md:table-cell", undefined, "hidden lg:table-cell", "hidden md:table-cell"]}>
           {rows.map((r) => {
             const kind = r.retainerVersionId ? "Deposit request" : "Trust request";
             return (
               <tr key={r.id} data-request-row={r.status}>
                 <td><Link to={requestPath(r.id)} className="text-text-link underline underline-offset-2" data-request-link>{r.number ? `${r.number} · ${kind}` : `${kind} (not sent)`}</Link>
-                  <span className="block text-xs text-text-muted [overflow-wrap:anywhere]">{r.purpose} · {at(r.createdAt)}</span></td>
+                  <span className="block text-xs text-text-muted [overflow-wrap:anywhere]">{r.purpose} · {at(r.createdAt)}</span>
+                  {/* QA-846: below 768 px the actions sit under the request, in view, not in a column past the table's edge (one copy
+                      only, so its open dialog or refusal is never split between two). */}
+                  {acts && !wide && r.status === "Prepared" ? <div className="mt-2" data-request-actions-narrow><PreparedActions r={r} name={name} compact onDone={answer.onDone} /></div> : null}</td>
                 <td data-request-status>{statusWords(r.status)}</td>
                 <td className="hidden whitespace-nowrap tabular-nums md:table-cell">{money(r.amountMinor, r.currency)}</td>
                 <td className="hidden whitespace-nowrap tabular-nums md:table-cell">{r.estimatedTaxMinor === null ? "—" : money(r.estimatedTaxMinor, r.currency)}</td>
                 <td className="whitespace-nowrap font-medium tabular-nums" data-request-total>{money(r.totalMinor, r.currency)}{r.estimatedTaxMinor ? <span className="block text-xs font-normal text-text-muted">incl. estimated tax</span> : null}</td>
                 <td className="hidden whitespace-nowrap tabular-nums lg:table-cell">{money(r.paidMinor, r.currency)}</td>
-                {acts ? <td>{r.status === "Prepared" ? <PreparedActions r={r} name={name} compact onDone={answer.onDone} /> : null}</td> : null}
+                {acts ? <td className="hidden md:table-cell">{wide && r.status === "Prepared" ? <PreparedActions r={r} name={name} compact onDone={answer.onDone} /> : null}</td> : null}
               </tr>
             );
           })}

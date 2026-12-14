@@ -1,0 +1,1 @@
+Tests: `tests/check_s7_preview_forms_row_browser.cjs` and the QA-813, QA-846, QA-872 lines in `check_fo7s5_statements_browser.ts`, `check_fo7s3r_trust_request_list_browser.ts`, `check_fo7m_monthly_check_browser.ts` (MINOR-BATCH-S7: narrow widths).

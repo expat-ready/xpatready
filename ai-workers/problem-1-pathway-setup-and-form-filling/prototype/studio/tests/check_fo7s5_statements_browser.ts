@@ -287,6 +287,20 @@ try {
     if (w !== 1440) { axeAll.push(...(await serious(q, "[role=dialog]")).map((x) => `panel@${w}: ${x}`)); await shot(q, `statement-panel-${w}`); }
     await q.context().close();
   }
+  // QA-813 (MINOR-BATCH-S7): at 400 px every statement line's Balance is inside its table's visible box (no sideways scroll
+  // inside the table to read it), and the Entry words wrap at spaces, never inside a word.
+  {
+    const q = await tab(TBILL, 400);
+    await partyPage(q); await q.locator("[data-send-statement]").click(); await q.locator("[data-statement-panel]").waitFor({ timeout: 30_000 }); await preview(q);
+    const lines = await q.locator("[data-statement-panel] [data-statement-line]").evaluateAll((rows) => rows.map((tr) => {
+      const box = tr.closest('[role="region"]')!.getBoundingClientRect(), cells = [...tr.querySelectorAll("td")].filter((c) => c.getClientRects().length);
+      const last = cells[cells.length - 1].getBoundingClientRect(), entry = cells[cells.length - 3];   // Entry, Amount, Balance are the last three
+      return { balance: cells[cells.length - 1].innerText, inside: last.right <= box.right + 1, wrap: entry ? getComputedStyle(entry).overflowWrap : "none" };
+    }));
+    ok("FO-7s5 QA-813 pass: at 400 px each line's Balance is in view inside its table, and Entry never breaks inside a word",
+      lines.length > 0 && lines.every((l) => l.inside && l.wrap !== "anywhere"), lines.slice(0, 4));
+    await q.context().close();
+  }
   ok("FO-7s5 K: no sideways scroll at 375, 1024 and 1440 px on Exports and the Send statement panel", !wide.length, wide);
   ok("FO-7s5 K: axe-core finds 0 serious or critical issues (WCAG 2.2 A/AA) on the panel and the export states, three widths", !axeAll.length, axeAll);
   ok("FO-7s5 K: no page error in the browser", !errs.length, errs);

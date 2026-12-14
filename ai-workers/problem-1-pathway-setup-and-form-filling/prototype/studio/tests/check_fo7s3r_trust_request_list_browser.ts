@@ -149,6 +149,18 @@ try {
     /Deposit request \(not sent\)/.test(adaRow) && /Prepared, waiting for you/.test(adaRow) && /CAD 1,000\.00/.test(adaRow) && /CAD 130\.00/.test(adaRow) && /CAD 1,130\.00/.test(adaRow)
     && JSON.stringify(await acts(po, ada.q).allInnerTexts()) === JSON.stringify(["Send", "Edit amount…", "Don't send…"]), adaRow);
   axeAll.push(...(await serious(po)).map((x) => `party-1440: ${x}`));
+  // QA-846 (MINOR-BATCH-S7): at 400 px Send, Edit amount and Don't send are all inside the table's visible box (none past
+  // its edge, reachable only by scrolling the table sideways), and there is one set of them.
+  {
+    const narrow = await tab(tR, 400); await partyPage(narrow, ada.pid);
+    const seen = await narrow.locator(`[data-prepared-actions="${ada.q}"] button`).evaluateAll((bs) => bs.map((b) => {
+      const box = b.closest('[role="region"]')!.getBoundingClientRect(), r = b.getBoundingClientRect();
+      return { t: (b as HTMLElement).innerText, inside: r.width > 0 && r.left >= box.left - 1 && r.right <= box.right + 1 && r.right <= window.innerWidth };
+    }));
+    ok("FO-7s3r QA-846 pass: at 400 px Ada's three actions show inside the table's visible box, one set only",
+      JSON.stringify(seen.map((x) => x.t)) === JSON.stringify(["Send", "Edit amount…", "Don't send…"]) && seen.every((x) => x.inside) && await narrow.locator(`[data-prepared-actions="${ada.q}"]`).count() === 1, seen);
+    await narrow.context().close();
+  }
   const pr = await tab(tRO);
   await partyPage(pr, ada.pid);
   const roRow = await rowText(pr, ada.q);

@@ -1,0 +1,64 @@
+Title: screens: MINOR-BATCH-S7 — narrow widths: QA-813 (layout), QA-282, QA-846, QA-872 fixed; QA-1115 a question; QA-505, QA-426, QA-413, QA-373, QA-385, QA-394, QA-137 left open (their files are in open PRs)
+
+Shared contract changed: none. No migration, no schema, no API change, no money or permission change. Screens minor batch, PR 2 of the Desk's bug plan (Desk 5 for the Lead, 14 Dec): narrow-width layouts at 375, 400 and 1024 px.
+
+## Explainer
+What changed, in plain words:
+1. Send statement at 400 px (QA-813, the layout part): each line's date moves under its entry below 640 px, so the Balance column (what a statement is for) stays in view, and entry words wrap at spaces ("Invoice INV-0001", never "Invo/ice"). The date-format part of QA-813 ("1 Dec 2026" beside "Dec 1, 2026") is not in this PR (the Desk's plan names the layout part).
+2. A client's Trust requests at 400 px (QA-846): Send, Edit amount… and Don't send… sit under the request below 768 px, in view, instead of in an Actions column past the table's edge. One set of actions is drawn at any width (a width hook, not two copies hidden by CSS), so an open dialog or a refusal is never split between two.
+3. Money › Monthly check, Saved checks, on a phone (QA-872): under the date, the row now says its note ("Note: Bank fee pending") below 768 px and who saved it below 1024 px, where those columns are hidden. A red difference always comes with its reason.
+4. A combination's Preview › Forms and coverage at 1024 px (QA-282): the form's name keeps at least 16rem, so the line wraps its pill, reason and bar onto a new line instead of squeezing the name to a word a line. At 1440 px nothing changes.
+
+Why: the Desk's bug plan, PR 2 (QA-813 layout part, QA-505, QA-426, QA-413, QA-385, QA-373, QA-282, QA-137, QA-846, QA-872, QA-1115, QA-394).
+
+What could break: (a) tests that read the trust-request Actions column at 1440 px: unchanged there (21/21); (b) the statement table's Date column is hidden below 640 px, its date shown in the Entry cell (`check_fo7s5_statements_browser.ts` reads lines by `data-statement-line`, whole passes); (c) Saved checks' first cell holds more text below 1024 px.
+
+## What and why
+Duplicate check: searched `BACKLOG*.md` (MINOR-BATCH-S5 and FIRM-ZONE rows: none of the twelve), `history/BACKLOG-done-*.md`, the bodies and titles of all 69 open PRs (QA-813, QA-282, QA-846, QA-872, QA-1115, QA-394, QA-385, QA-137: none; QA-505, QA-426, QA-413, QA-373 are named only as left open in #6932, #6921 and #6909, or by their files), main's code at 3bc0a01d7 and `qa/BUGS.md`. None.
+
+Re-check on main 3bc0a01d7 first: the four fixed rows still happen (each new line fails on main, below). QA-1115 measured on main: at 1024 px the seven tabs need 859 px in a 752 px row; at 1280 and 1440 px one row.
+
+Left open, with the reason (files in open PRs, skipped as the Lead asked):
+* QA-505: `web/src/runtime/team.tsx` is in #6906 and #6883.
+* QA-426: `web/src/components/frame.tsx` is in #6896 and #6883.
+* QA-413: `web/src/runtime/filing-changes.tsx` is in #6833.
+* QA-373: `web/src/runtime/stages.tsx` is in #6921.
+* QA-385: the toasts are drawn in `web/src/components/ui/controls.tsx` (#6883, #6885) and raised through `web/src/lib/api.ts` (#6906).
+* QA-394: `web/src/pages/review-items.tsx` is in #6897.
+* QA-137: `web/src/pages/library.tsx` is in #6883 and #6938.
+* QA-1115: Question 1 (a ruling, not a file): `web/src/pages/combination.tsx:123` wraps the tabs on purpose (K13 break M1: "the tabs wrap instead of scrolling, so no tab or badge is ever cut off at any width or zoom"), and QA-1115 asks for one scrolling row.
+
+Plan, as built:
+* `web/src/modules/client-money/statements/send-statement.tsx`: Date column `hidden sm:table-cell`; the date under the entry below 640 px (`data-statement-line-date`); Entry `[overflow-wrap:break-word]` in place of `anywhere`.
+* `web/src/modules/client-money/trust/party.tsx`: `useWide()` (md, 48rem, as `find-box.tsx` reads it); Actions column `hidden md:table-cell`; below md the one `PreparedActions` under the request (`data-request-actions-narrow`).
+* `web/src/modules/client-money/monthly-check/page.tsx`: under the date, "Note: …" (`md:hidden`, `data-monthly-note-narrow`) and "Saved by …" (`lg:hidden`, `data-monthly-saved-by-narrow`).
+* `web/src/pages/preview.tsx`: the name button `flex-[1_1_16rem]` (`data-form-name-button`).
+
+Card rows: `web/src/pages/MODULE.rows/MINOR-BATCH-S7.md`, `web/src/MODULE.rows/MINOR-BATCH-S7.md`. `module-cards.py pr` still names `api/src/MODULE.cases.md` at 41 lines: not touched here, the same on main, trimmed by #6958.
+
+Docs read: none (no new library API; `window.matchMedia` as `find-box.tsx` and `calendar-page.tsx` already use it).
+
+## Done when
+* `studio/tests/check_s7_preview_forms_row_browser.cjs` exits 0 (QA-282, with its fail side at 1440 px).
+* `check_fo7s5_statements_browser.ts` (line "FO-7s5 QA-813"), `check_fo7s3r_trust_request_list_browser.ts` (line "FO-7s3r QA-846"), `check_fo7m_monthly_check_browser.ts` (lines "FO-7m QA-872" pass and fail side) exit 0, each on a fresh isolated copy.
+* The reviewer approves the head.
+
+US$0, live AI off. Stop after 3 tries on the same failing test, then "Question for the tech lead" here.
+
+Mutation: MUTATION_LINES
+
+## Checks and results
+CHECK_LINES
+
+## On the demo
+At :4400: Money › a client with trust lines › Send statement, at 400 px (Balance in view). A client with a prepared deposit request at 400 px (Send, Edit amount…, Don't send… under it). Money › Monthly check, save a check with a difference and a note, at 400 px. Immigration programs › Visitor visa › Preview › Studio view › Forms and coverage at 1024 px.
+
+## Questions
+1. Question for the tech lead (QA-1115): one row of tabs at 1024 px (EXPERIENCE §2.2) needs either a scrolling tab row, reversing K13 break M1's "wrap, so no tab is ever cut off", or shorter tab names ("Smart questionnaire (SQR)" alone is 200 px; the row is 107 px too wide). My recommendation: shorter names below 1280 px ("Questionnaire", "Release"), keeping the wrap as the fallback, as a row with the founder's word on the names.
+2. Question for the tech lead (QA-813's date part): the trust ledger (`trust/party.tsx`, en-CA "Dec 1, 2026") and the statement panel ("1 Dec 2026") still read dates two ways. My recommendation: the next screens batch moves the ledger to the panel's day format, with FIRM-ZONE's hook.
+
+Cost: US$0. Context share: about 75%.
+
+🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+https://claude.ai/code/session_0193mKotdoHyEq2ubyVohXqH
