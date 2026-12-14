@@ -12,7 +12,7 @@
 //       published combinations' fee lines with an official citation (canada.ca, page, IRCC's words, date read); a summary
 //       quote, a non-canada.ca address or an unpublished combination adds none.
 //   PN6 axe (WCAG 2.2 A/AA, every impact) clean on /trust at 375 and 1440, no sideways scroll, no page error.
-// Loads the configured sample when the copy has no release (about 2 min). US$0, live AI off.
+// Loads the configured sample when the copy has no release (about 2 min), after a reset if the copy holds a Structure (QA-1118). US$0, live AI off.
 //   zsh studio/tools/isolated.sh screens_pl14 4616 start && tsx studio/tests/check_pl14_proof_numbers_browser.ts 4616 xr_studio_screens_pl14
 import "reflect-metadata";
 import { createRequire } from "node:module";
@@ -100,6 +100,13 @@ let browser: Browser | null = null;
 let planted: string | null = null;
 try {
   if (Number(sql("select count(*) from config_release") || "0") === 0) {
+    // QA-1118: a copy that holds a Structure but no release refuses a load (409 "Reset the demo first"): reset it first,
+    // as PL-1's and PL-20's checks do (the copy has no release, so the reset loses nothing this check reads).
+    const named = Number(sql("select count(*) from program_def") || "0");
+    if (named > 0) {
+      const reset = await call("POST", "/demo/reset", { confirm: "RESET" }, AUTHOR);
+      ok("PL-14 setup (QA-1118): a copy holding a Structure but no release is reset before the load", reset.status < 300, { named, reset: reset.status });
+    }
     console.log("loading the configured sample (about 2 min)…");
     const r = await call("POST", "/demo/load", { sample: "configured" }, AUTHOR);
     if (r.status >= 300) throw new Error(`STOP  the configured sample did not load: ${r.status} ${JSON.stringify(r.body).slice(0, 200)}`);
