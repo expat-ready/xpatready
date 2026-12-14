@@ -17,7 +17,7 @@ What could break: nothing. It is one card's prose; the frozen `Tests.`, `Tables.
   * on main: `FAIL  …/MODULE.cases.md: 41 lines, over 40`, exit 1
   * on this branch: `PASS  module cards: 0 module(s) touched, 15 cards`, exit 0
 * The same check with this PR's own change (the card itself): PASS, exit 0. Its frozen lines gain nothing.
-* `module-cards.py tree`: the card no longer appears. The tree still fails on main and here for other cards' row fragments and three unclaimed files (`person-link.bypass.ts`, `portal-todos.ts`, `still-needed.ts`, `team-handover.ts`); none of that is this row's.
+* `module-cards.py tree`: the card no longer appears. The tree still fails on main and here for other cards' row fragments and four unclaimed files (`person-link.bypass.ts`, `portal-todos.ts`, `still-needed.ts`, `team-handover.ts`); none of that is this row's.
 * `bash product/tools/check-module-cards.sh`: on main 16 fixtures fail; on this branch 4. The 4 also fail on main: 3 are `tree` fixtures that read the whole tree (above), and 1 is "module-cards.yml: no BASE: HEAD^1 for the pr step" (the workflow file is not in `.github/workflows/`). Not this row's.
 
 Duplicate check: searched open PRs and `BACKLOG*.md` for "MODULE.cases" and "MODULE-CASES-TRIM"; none.
