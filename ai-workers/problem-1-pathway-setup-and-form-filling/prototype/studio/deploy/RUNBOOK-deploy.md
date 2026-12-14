@@ -61,6 +61,36 @@ The command refuses a wall user with the smoke user's own email (its sign-out wo
 
 **AWS WAF in edge mode (AWS-WAF, `deploy/cdk/README.md` "AWS WAF"):** from this row on, an edge-mode `cdk deploy xr-<stage>` needs `-c xr:wafMode:<stage>=<count|block>` (the stage's current mode: once it is `block`, every deploy carries `block`) and `-c xr:webAclArn:<stage>=<the WebAclArn output of xr-<stage>-waf>` as well as the values above. Without either the app builds no home stack in edge mode, and the deploy stops with "no stack matches" (safe: no distribution goes out without its web ACL, and no blocking ACL goes back to count). The first time: `cdk deploy xr-<stage>-waf` with the same values and `-c xr:wafMode:<stage>=count` (it deploys `xr-<stage>-waf-logs` first), read its `WebAclArn` output, then `cdk deploy xr-<stage>` with it. `block` comes after the count week. Production waits for the founder's cost yes and STATE's production hold.
 
+**Staging WAF, step by step (tech lead on #7026; the founder or the desk, from a clone of `main` in `deploy/cdk`, with the founder's credentials; staging only).** `EDGE` stands for staging's usual edge values above: `-c xr:domain=none -c xr:edge=cloudfront -c xr:cfPrefixList=<pl-id> -c xr:sesSender=<the SES-verified address>`.
+
+1. Diff first. The diffs must show only the new `xr-staging-waf-logs` and `xr-staging-waf` stacks and the one `[+] Added: .WebACLId` on `EdgeDistribution`; anything else stops the step and goes to the tech lead.
+```bash
+npx cdk diff xr-staging-waf $EDGE -c xr:wafMode:staging=count
+```
+```bash
+npx cdk diff xr-staging $EDGE -c xr:wafMode:staging=count -c xr:webAclArn:staging=arn:aws:wafv2:us-east-1:<account>:global/webacl/xr-staging-edge/00000000-0000-0000-0000-000000000000
+```
+(Before the web ACL exists, the second diff takes this placeholder ARN with the real account number (a uuid of zeros); synth refuses any ARN of another shape.)
+
+2. Deploy the web ACL in count mode (it deploys `xr-staging-waf-logs` first), read its `WebAclArn` output, then deploy staging with it:
+```bash
+npx cdk deploy xr-staging-waf $EDGE -c xr:wafMode:staging=count
+```
+```bash
+npx cdk deploy xr-staging $EDGE -c xr:wafMode:staging=count -c xr:webAclArn:staging=<the WebAclArn output>
+```
+
+3. After a week in count mode (the WAF log in `aws-waf-logs-xr-staging-<account>` shows no counted match on normal traffic), the same two deploys with `block`:
+```bash
+npx cdk deploy xr-staging-waf $EDGE -c xr:wafMode:staging=block
+```
+```bash
+npx cdk deploy xr-staging $EDGE -c xr:wafMode:staging=block -c xr:webAclArn:staging=<the WebAclArn output>
+```
+Then the row's two proofs: a burst of more than 100 sign-in requests from one address within five minutes (for example `POST /api/platform/session/…`) gets **403** from CloudFront, and a signed Stripe test webhook sent from the Stripe dashboard still shows **2xx** in its delivery log (the hooks rate rule only counts, AWS-WAF-STRIPE-ALLOW).
+
+4. Production stays held (STATE's production hold and the founder's cost yes). Teaching `deploy.yml` the WAF values is a later pipeline row.
+
 **Known gap until PF-8d (Lead 5 on #4426):** `/api/health/ready` does not name the environment today, so the smoke test's environment check is **expected to fail** on every stage, and every deploy puts the earlier digest back, until PF-8d adds `environment` to the ready answer. PF-8d merges before the first deploy.
 
 ## 3. Roll back
