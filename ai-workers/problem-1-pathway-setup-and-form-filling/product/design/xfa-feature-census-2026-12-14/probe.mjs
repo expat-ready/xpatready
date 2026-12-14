@@ -9,7 +9,11 @@
 //    (xfa.host.messageBox, app.alert, this.resolveNode, ...); a script object counts as data only when the engine's own
 //    looksLikeMarkup says so (model/template/scripts.ts); for FormCalc the engine's isBareSomReference;
 //  * layout: every subform, exclGroup and field the layout layer would not model (layout/box/unsupported.ts rules:
-//    lr-tb, rl-tb, rl-row, colSpan other than 1, overflow, comb), checked on the template node by the same rules.
+//    lr-tb, rl-tb, rl-row, colSpan other than 1, overflow, comb; and layout/box/build.ts: a rotated container with children),
+//    checked on the template node by the same rules;
+//  * also into gate: the merge's own load checks, per node: model/form/locale.ts assertSupportedLocales (a num or date
+//    picture in a locale other than English), model/form/bind-items.ts assertBindItemsSupported, and parseSom on every
+//    explicit bind ref (model/som). (Checks added after review round 1 of PR 7034.)
 import { readFileSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { pathToFileURL } from 'node:url';
@@ -19,6 +23,9 @@ const imp = (p) => import(pathToFileURL(`${engine}/dist/${p}`).href);
 const { parseTemplate, assertSupported, diagnosticPath, isBareSomReference } = await imp('model/template/index.js');
 const { compilePicture } = await imp('model/picture/index.js');
 const { looksLikeMarkup } = await imp('model/template/scripts.js');
+const { assertSupportedLocales } = await imp('model/form/locale.js');
+const { assertBindItemsSupported } = await imp('model/form/bind-items.js');
+const { parseSom } = await imp('model/som/index.js');
 const { parse } = createRequire(`${engine}/package.json`)('acorn');
 
 const JS = 'application/x-javascript';
@@ -97,6 +104,17 @@ for (const ed of editions) {
       note(gate, feature, node);
     }
     if (node.className === 'picture') {
+      try { assertSupportedLocales({ namespace: model.namespace, nodes: [node] }); } catch (e) {
+        note(gate, String(e.message).replace(/^Unsupported XFA feature: /, '').replace(/ at .*$/s, ''), node);
+      }
+    }
+    if (node.className === 'field') {
+      try { assertBindItemsSupported({ template: node }); } catch (e) { note(gate, String(e.message).replace(/^Unsupported XFA feature: /, '').replace(/ "[^"]*"$/, ''), node); }
+    }
+    if (node.className === 'bind' && (node.attr('ref') ?? '').trim() !== '') {
+      try { parseSom(node.attr('ref').trim()); } catch (e) { note(gate, 'bind ref SOM the resolver refuses: ' + String(e.message).replace(/^Unsupported XFA feature: SOM expression "[^"]*": /, ''), node); }
+    }
+    if (node.className === 'picture') {
       const ctx = node.parent?.className ?? '?';
       const src = node.content.trim();
       if (src === '') continue;
@@ -112,6 +130,9 @@ for (const ed of editions) {
       if (node.children.some((c) => c.className === 'overflow')) note(layout, 'overflow', node);
       const widget = node.children.find((c) => c.className === 'ui')?.children.find((c) => c.className !== 'extras' && c.className !== 'picture');
       if (widget?.children.some((c) => c.className === 'comb')) note(layout, 'comb', node);
+      const rotate = Number(node.attr('rotate') ?? '0');
+      const boxed = node.children.some((c) => ['subform', 'exclGroup', 'field', 'draw', 'area', 'subformSet'].includes(c.className));
+      if (node.className !== 'field' && node.className !== 'draw' && rotate % 360 !== 0 && boxed) note(layout, 'rotated container with children', node);
     }
     if (node.className === 'script') {
       const ct = (node.attr('contentType') ?? '').trim().toLowerCase() || FC;

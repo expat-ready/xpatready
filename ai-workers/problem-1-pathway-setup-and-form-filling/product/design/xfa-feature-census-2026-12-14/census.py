@@ -184,7 +184,7 @@ def count_template(path):
             if any(isinstance(ch.tag, str) and local(ch) == "execute" for ch in e):
                 c["event_execute"] += 1
         if n == "calculate":
-            sets["calculate_override"][e.get("override") or "error"] += 1
+            sets["calculate_override"][e.get("override") or "(absent: engine default disabled)"] += 1
         if n == "pageArea":
             pass
         if n == "breakBefore" or n == "breakAfter":
@@ -347,15 +347,20 @@ def yn(v):
     return str(v) if v else "·"
 
 
+def gate_key(k):
+    """The gap class of one load-gate refusal text (shared by GAPS, gap_count and findings)."""
+    return "occur" if k.startswith("repeating") else "bind" if "bind" in k and not k.startswith("bindItems") else "formcalc" if k.startswith("FormCalc") else "gate_other"
+
+
 GAPS = [
     # key, plain name, test on a row
     ("occur", "Repeating or optional sections (occur other than 1/1/1; instanceManager)", lambda r: bool(r["repeating"]) or bool(r["scripts"]["instance_api"])),
     ("formcalc", "FormCalc beyond a bare SOM reference (a second script language)", lambda r: bool(r["scripts"]["fc_not_bare"])),
     ("picture", "Picture clauses the engine refuses (text A/X/0, locale, other)", lambda r: bool(r["pictures"]["refused"])),
-    ("bind", "Binds: explicit ref, match=global/dataRef", lambda r: any(k.startswith("explicit bind") or k.startswith("bind match") for k in r["gate"])),
+    ("bind", "Binds: explicit ref, match=global/dataRef", lambda r: any(gate_key(k) == "bind" for k in r["gate"])),
     ("es3", "JavaScript that does not parse as ES3 (the engine's parser)", lambda r: bool(r["scripts"]["js_es3_fail"])),
-    ("flow", "Flowed layout lr-tb / rl-tb (and colSpan, overflow, comb)", lambda r: bool(r["layout_refused"])),
-    ("gate_other", "Other load-gate refusals (proto content, use/usehref, subformSet, variables child)", lambda r: any(not (k.startswith("repeating") or k.startswith("explicit bind") or k.startswith("bind match") or k.startswith("FormCalc")) for k in r["gate"])),
+    ("flow", "Flowed layout lr-tb / rl-tb (and colSpan, overflow, comb, rotated containers)", lambda r: bool(r["layout_refused"])),
+    ("gate_other", "Other load refusals (proto content, use/usehref, subformSet, variables child, locale picture, bindItems)", lambda r: any(gate_key(k) == "gate_other" for k in r["gate"])),
     ("host", "Soft: host / object-model calls the engine records as unsupported and skips", lambda r: bool(r["scripts"]["unsupported_api"])),
 ]
 
@@ -495,7 +500,7 @@ def findings(r):
     """Every refused or unsupported instance of one edition, as (gap key, text)."""
     out = []
     for k, v in r["gate"].items():
-        key = "occur" if k.startswith("repeating") else "bind" if ("bind" in k) else "formcalc" if k.startswith("FormCalc") else "gate_other"
+        key = gate_key(k)
         out.append((key, f"gate: {k} ×{v['count']} (first `{v['first']}`)"))
     for k, v in r["layout_refused"].items():
         out.append(("flow", f"layout: {k} ×{v['count']} (first `{v['first']}`)"))
@@ -537,13 +542,13 @@ def gap_count(r, key):
     if key == "picture":
         return str(len(r["pictures"]["refused"]))
     if key == "bind":
-        return str(sum(v["count"] for k, v in r["gate"].items() if k.startswith("explicit bind") or k.startswith("bind match")))
+        return str(sum(v["count"] for k, v in r["gate"].items() if gate_key(k) == "bind" and not k.startswith("bind ref SOM")))
     if key == "es3":
         return str(len(r["scripts"]["js_es3_fail"]))
     if key == "flow":
         return str(sum(v["count"] for v in r["layout_refused"].values()))
     if key == "gate_other":
-        return str(sum(v["count"] for k, v in r["gate"].items() if not (k.startswith("repeating") or k.startswith("explicit bind") or k.startswith("bind match") or k.startswith("FormCalc"))))
+        return str(sum(v["count"] for k, v in r["gate"].items() if gate_key(k) == "gate_other"))
     if key == "host":
         return str(sum(r["scripts"]["unsupported_api"].values()))
     return "?"
