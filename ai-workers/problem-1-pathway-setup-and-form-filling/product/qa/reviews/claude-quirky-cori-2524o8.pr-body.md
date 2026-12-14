@@ -35,9 +35,11 @@ Mutation: studio/api/src/client-money/card/stripe-rail.ts NOT PROVEN line "listS
 
 * Round 2 on f2e4e1e007 (diff since 64fe892963): reviewer Approve (Nit 1: the dirty check covered only the adapters; Nit 2: C2's clean-up logged a false failure), breaker Changes. Fixed in the next push: the dirty check covers the adapters, `card/rail.ts`, `ports/plan-change.ts`, `ports/billing.ts`, `billing/webhook.ts` and the walk; the commit is always git's own and a `GITHUB_SHA` naming another commit makes no record (breaker m1); a record proves nothing if the walk file changed since its commit (fail test L2 "the walk changed since the record's commit"); C2 expires its first session only if still open (Nit 2); a signal also ends a clock wait or a poll at its next poll, and a second signal no longer exits before clean-up (breaker m2). Resolved with a reason: breaker M1 (a hand-written record on HEAD with well-shaped made-up ids still passes): no offline check can tell a real Stripe id from a made-up one; a record is a new file under `studio/evidence/stripe-proof/` in its PR's diff, and its ids are checkable in the Stripe test dashboard. Question for the tech lead below (a CODEOWNERS line). Breaker m3 (one PR can shrink both lists): resolved, both lists and the marker line show in that PR's diff; the same CODEOWNERS line covers it. Round 3 is a fresh reviewer's whole-head review (REVIEW.md §6).
 
+* Fresh reviewer round 3 on 4b83dc6fc4 (whole head, REVIEW.md §6): Approve, 0 Important. Nits left for the record follow-up (no code push after the Approve): `proves()` to also compare the DIRTY_PATHS files at the record's commit; `fileURLToPath` for the walk's STUDIO path (a folder with spaces gives `commit: null`, failing closed); the proposed job's comment says `always()` where its condition is `!cancelled()`. Its first Nit (14 for 24 in Checks) is fixed here. After the Approve, this body moved from the repo-root `qa/reviews/` to `product/qa/reviews/`, where the opener reads it (OPENER-ROOT-BODY); no code changed.
+
 ## Checks
 * `tsx --tsconfig studio/api/tsconfig.json studio/tests/check_stripe_proof_lines.ts`: 25 passed, 0 failed (exit 0).
-* The mutation above: 14 passed, 1 failed (exit 1); file restored.
+* The mutation above: 24 passed, 1 failed (exit 1); file restored.
 * The proposed job, applied on a scratch copy: `bash product/tools/check-walks-stripe.sh` exit 0, and the file parses (yaml.safe_load).
 * The keyed walk itself: not run (no key in a cloud lane); its no-key path is L4.
 
