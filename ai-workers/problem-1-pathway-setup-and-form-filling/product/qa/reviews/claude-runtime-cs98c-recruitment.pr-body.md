@@ -1,0 +1,70 @@
+Title: CS-98c part 1 (R1.80): the LMIA recruitment record: channels, the advertising clock, candidates, the ad check and the report (API)
+Migration: `20261214120000_shared__cs98c_recruitment` (area file `prisma/schema/case-corporate.prisma`, for the Lead's migration read, P-601, P-823): four nullable columns on `corp_recruitment_channel` (the ad as posted), one composite key to the same firm's employer location, one CHECK. Additive only; no existing row changes. Shared contract: none (`contracts/` unchanged; the bodies live in `recruitment.ts`).
+
+**CS-98c part 1 (R1.80, GJ7 Employer and LMIA, the chain's second link after CS-98b, #6749), runtime lane.** Live AI off, US$0.
+
+## Explainer
+What changed: staff can now keep an LMIA file's recruitment record through the API. They log advertising channels with dates and proof, log applicants with residence status, outcome and rejection reason, and read the advertising clock ("day 10 of 28", "minimum met", "window closing", "expired", "satisfied") with the earliest recruitment-complete date and the latest submission date. They mark where an ad's wage, hours or location differ from the job, and tick whether its duties match. They can download the final recruitment report as a PDF. The recruitment warnings join the file's own warnings list, so they are waived or acknowledged as CS-98b's are.
+Why: GJ7's "recruitment evidence bundle" is this record with its report (the Lead's answer to the shaping file's Q3). CS-98d and CS-98s1 read it next.
+What could break: (1) `summary.ts`'s `factsOf` now reads the channel and candidate rows (it counted them) and adds the recruitment warnings to the file's list. CS-98b's suite passes unchanged (47/47). (2) The new columns are nullable, so no existing row changes. (3) No screen changes.
+
+## What and why
+Row **CS-98c** (BACKLOG; brief `design/briefs/CS-98c.md` with Lead 4's amendment of 22 Nov). Requirements: AG-17-22@2d297de3, AG-17-23@616923e8, AG-17-24@e402b00f, AG-17-26@e0210523, AG-17-27@e41b355f, AG-17-28@9778fee0, AG-17-29@d2cad3df, AG-17-30@ab4f1961, AG-17-32@7c77d1f8; AG-17 BR-2, BR-7, BR-8; AG17-D28 (no new key).
+* **Routes** (`api/src/case-delivery/corporate/recruitment.ts`), behind PF-4's keys, in the session's firm; another firm's file, or one the viewer may not see, is 404. None is under `/api/portal`:
+  * `GET /api/runtime/cases/:id/corporate/recruitment` (show): the clock, channels, candidates (with the release's labels) and the recruitment warnings.
+  * `POST …/recruitment/channels`, `PATCH …/recruitment/channels/:channelId` (edit): kind from the release's CHANNEL_KIND list, where posted, link, start and end, active until the decision, proof documents (each must be a document of this file), and the ad's facts. A kind of the other stream → 400 `OTHER_STREAM` (BR-8).
+  * `POST …/recruitment/candidates` (edit): one or up to 200 at once. A name already on the file, or twice in the batch (case, punctuation and accents ignored), → 409 `SAME_NAME` with "<Name> is already logged (received <date> via <channel>). Same person?", and nothing is written. `differentPerson: true` saves them (AG-17-26). `PATCH …/recruitment/candidates/:candidateId` (edit). Residence status, outcome and reason must be on the release's lists.
+  * `POST …/recruitment/report` (show): the PDF through `DocumentRenderPort` (`case.corporate.recruitment_report`), with one audit line. A render failure → 502 `RENDER_FAILED`, nothing written.
+  * Every write locks the case row, writes, writes one audit line (applicants by id and count, never by name) and calls `recomputeStep` in its transaction.
+* **The clock** (`advertising-clock.ts`, pure, on `ClockPort`'s day; no immigration value in code):
+  * The requirements are the pinned release's advertising rows whose channel kind belongs to the file's band (the CHANNEL_KIND list's `flags.stream`). The band of the confirmed combination is read as CS-98b's proposal reads it: a combination a wage-threshold row serves is high-wage. A ONE_OF group is one requirement.
+  * A day counts once it has passed: started 10 days ago → "day 10 of 28". Channels of one kind make one run, and a one-day gap restarts it.
+  * An ended run's latest submission date is end + window − minimum + 1, the last day its minimum still fits the window. A run still posted has none.
+  * The file's clock is its least-advanced requirement (AG-17-23). The earliest recruitment-complete date is the latest of the requirements' (start + minimum); the latest submission date is the earliest of theirs (AG-17-24).
+  * "Window closing" shows 7 days before the latest submission date. That margin is **Sample** (`CLOSING_DAYS`, no official source: a working margin, not a rule).
+* **Warnings** (AG-17-29, §3.4), in the file's list through checks.ts's `warn` (fingerprinted, passed the CS-98b way): `ADVERTISING_EXPIRED` and `ADVERTISING_TOO_SHORT` (CRITICAL); `REQUIRED_CHANNEL_MISSING` (CRITICAL, once advertising has started); `PROOF_MISSING` (one combined MAJOR); `REJECTION_REASON_MISSING` (one combined CRITICAL for candidates whose residence status is flagged `needs_rejection_reason`, not hired, with no reason: AG-17-27, BR-7); `AD_DIFFERS` (CRITICAL per field, naming wage, hours, location or duties and the ad: AG-17-32, BR-2).
+* **The report** (`report.ts`): channels with dates and proof, applicant counts by residence status and outcome, and every candidate with outcome and rejection reason. A candidate carries only the file's fields; the free-text note is never printed (AG-17-30). The wording is a Sample starter text until PF-19c registers the kind.
+
+## Plan
+1. Duplicate check (below). 2. Migration and schema (done). 3. Clock, warnings, service, routes, report (done). 4. Test: a pass and a fail per Done-when line on a fixed clock, plus mutations (done). 5. Opus reviewer (the row says breaker: no; the schema change is said under Deviations). 6. Stage the Approve line and push this body; the qa PR opener App opens the PR.
+
+## Done when (BACKLOG CS-98c, word for word); stop after 3 tries on any failing step
+Tested with a pass and a fail each, on a fixed clock (FakeClock on `RECRUITMENT_CLOCK`, 2027-01-20), in `tests/check_cs98c_recruitment.ts`:
+* "a channel started 10 days ago against a Sample 28-day minimum shows "day 10 of 28", and at day 28 shows "minimum met";" → `CS-98c DW1` (pass: day 10 of 28; pass: at day 28 minimum met; fail: not day 11, and 9 days reads day 9; fail: at day 27 still running; gap: a one-day gap restarts the run) and `CS-98c DW2` (the file's clock is the least-advanced channel)
+* "a channel whose window passed before submission → CRITICAL "expired";" → `CS-98c DW3` (pass: CRITICAL expired on both channels; pass/fail: submitted on 3 Dec → expired, on 2 Dec → satisfied; fail: inside the window, no warning; on its last day "window closing")
+* "three rejections with one reason → one combined warning, not three;" → `CS-98c DW4`, read as the brief rewords it (AG-17-27, BR-7): pass: three flagged candidates with no reason → ONE combined CRITICAL (count 3); fail: unflagged → none; reasons recorded → gone
+* "an ad whose wage differs from the job's → CRITICAL;" → `CS-98c DW8` (pass: CRITICAL naming "wage" and the ad; fail: the same wage, hours and location → none; pass: location and duties each CRITICAL)
+* "after Change stream the new file's clock starts at "not started";" → `CS-98c DW6` (pass: the new low-wage file reads "not started"; fail: the old file's channel counts nothing towards the new stream, and logging it there → 400 OTHER_STREAM). Change stream itself is CS-98b part 2, not on `main`: the test opens the new file and writes the STREAM_CHANGED link as Change stream will (Question 2).
+* "the report PDF lists every channel and candidate with outcomes and carries no candidate's personal data beyond the file's fields;" → `CS-98c DW10` (pass: a PDF with every channel, its dates and proof, every candidate with outcome and reason, counts by status; fail: the note and another file's candidates absent; fail: a render failure → 502, nothing written)
+* "a client-portal read of candidates → refused" → `CS-98c DW7` (fail: the case's client actor, or a token that is not a staff session → 401, no candidate in the answer, no route under /api/portal; pass: the firm's staff 200, another firm 404)
+* Also: `CS-98c DW5` (the same-name offer; Different person saves) and `AG-17-22` (one audit line per write; the stored step equals a fresh recompute, Advertising & recruitment).
+
+Mutation: api/src/case-delivery/corporate/advertising-clock.ts runOf counting today as a full day (`yesterday = upTo`) -> check_cs98c_recruitment.ts fails (DW1 and DW2 FAIL, 26/31, exit 1)
+Mutation: api/src/case-delivery/corporate/recruitment.ts write's `await recomputeStep(tx, caseId)` removed -> check_cs98c_recruitment.ts fails (AG-17-22 FAIL, 30/31, exit 1)
+Mutation: api/src/case-delivery/corporate/advertising-clock.ts one REJECTION_REASON_MISSING per candidate instead of one combined -> check_cs98c_recruitment.ts fails (DW4 pass FAIL, 30/31, exit 1)
+
+## Checks and results
+* `tests/check_cs98c_recruitment.ts` on a fresh isolated copy (`isolated.sh rt_cs98c 4699`): **31 passed, 0 failed, exit 0**.
+* On the same copy: `check_cs98b_lmia_setup.ts` **47/47, exit 0**; `check_cs98a_corporate_schema.ts` **33 passed, 0 failed, exit 0** (its re-stamp check leaves later corp_ migrations out).
+* `tsc -p api/tsconfig.json`: no error in the changed files. `eslint` on the changed files: clean. `graph.mjs --check`: G1 0, G2 0, G4 0, G5 0. `count-any.mjs --against origin/main`: 413, unchanged.
+* `module-cards.py tree`: the same 33 FAILs as on `main` (`MODULE.cases.md` was already 41 lines); the card row is `api/src/MODULE.cases.rows/CS-98c.md`, and the frozen lines are untouched.
+* Duplicate check: searched BACKLOG (CS-98*, CS-DL1, PF-19c, PF-18np, X-20), the open PRs (`recruitment`, `advertising`, `candidate`), `main`'s code (`git grep recruitment|corpCandidate|advertising-clock`: only CS-98a's tables and CS-98r's rule rows) and `qa/BUGS.md` (none); none.
+* Docs read: none (no new library API; Nest's `StreamableFile` is already used by `platform/audit/access/report.ts`).
+* Card: `api/src/MODULE.cases.rows/CS-98c.md` (Entry points, Tables, Tests).
+* Size: 730 changed lines (about 360 code, 180 test, 20 schema and migration), under 800.
+
+## Deviations (said, not silent)
+* **A migration outside the touch list** (Question 1). AG-17-32's ad check needs the ad's wage, hours, location and duties tick stored somewhere, and CS-98a's channel table has no such columns. I added four nullable columns to `corp_recruitment_channel` (null = pre-filled from the job, the same). The row's breaker line says "no"; this makes it a schema PR.
+* **One PR, not the brief's two parts.** The Lead's message named `report.ts` and the row's whole Done-when for this PR, so the report and the ad check are here. Still part 2: reminders on the two dates through CS-DL1's jobs (AG-17-73), the CSV import (X-20, Lead 61's ruling), and the job offer's check (AG17-OFFER's, with the same rule).
+* **The report is a download, not yet a stored case document** (Question 3). AG-17-28 says it is stored on the file. A case document needs a person and a document type of the release (`case-documents.ts`), and an LMIA file has none for this yet.
+* **"day X of Y" counts passed days**: started 10 days ago is day 10, as the row's example reads; the posting day counts once it has passed.
+
+## Questions for the tech lead
+1. The four ad columns on `corp_recruitment_channel` (above): keep them here, or move the ad check to part 2 behind its own schema row? *Recommendation:* keep them. They are additive and nullable, and the row's Done-when needs the check.
+2. DW6 stands in for Change stream (CS-98b part 2, not on `main`): the test writes the STREAM_CHANGED link itself. *Recommendation:* CS-98b part 2's suite adds the same assertion through its real route.
+3. Storing the report as a case document: which person and document type does an LMIA file's document hang on? *Recommendation:* part 2 stores it through FilesPort under a corporate document type that CS-98s3a's checklist names, and keeps the download.
+
+## Reviewer
+Pending: the screen-reviewer's verdict is staged after this push.
+
+On the demo: API only, no screen yet (CS-98s1 is next). Cost: US$0. Context share: about 35%.

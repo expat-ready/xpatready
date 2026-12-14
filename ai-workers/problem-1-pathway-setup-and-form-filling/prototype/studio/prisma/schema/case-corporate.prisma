@@ -72,8 +72,9 @@ model CorpEmployerLocation {
   createdBy   String   @map("created_by")
   createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz
 
-  client CaseClient @relation("CorpLocationClient", fields: [clientId, firmId], references: [id, firmId], onDelete: Restrict, onUpdate: Restrict)
-  jobs   CorpJob[]
+  client     CaseClient @relation("CorpLocationClient", fields: [clientId, firmId], references: [id, firmId], onDelete: Restrict, onUpdate: Restrict)
+  jobs       CorpJob[]
+  adChannels CorpRecruitmentChannel[] @relation("CorpChannelAdLocation")
 
   @@unique([firmId, id])
   @@index([firmId, clientId])
@@ -182,10 +183,17 @@ model CorpRecruitmentChannel {
   activeUntilDecision Boolean @default(false) @map("active_until_decision")
   /// The case documents that prove it (case_document ids).
   proofDocumentIds  String[]  @default([]) @map("proof_document_ids") @db.Uuid
+  /// CS-98c (AG-17-32, BR-2): the ad as posted, where it differs from the job's details; null = pre-filled from the job
+  /// (the same). Wage in whole cents an hour in the job's currency; the location one of the employer's. Duties: one tick (null = not ticked yet).
+  adWageMinor       Int?      @map("ad_wage_minor")
+  adHoursPerWeek    Decimal?  @map("ad_hours_per_week") @db.Decimal(5, 2)
+  adLocationId      String?   @map("ad_location_id") @db.Uuid
+  dutiesMatch       Boolean?  @map("duties_match")
   createdBy         String    @map("created_by")
   createdAt         DateTime  @default(now()) @map("created_at") @db.Timestamptz
 
-  job        CorpJob         @relation(fields: [caseId, firmId], references: [caseId, firmId], onDelete: Cascade, onUpdate: Restrict)
+  job        CorpJob               @relation(fields: [caseId, firmId], references: [caseId, firmId], onDelete: Cascade, onUpdate: Restrict)
+  adLocation CorpEmployerLocation? @relation("CorpChannelAdLocation", fields: [firmId, adLocationId], references: [firmId, id], onDelete: Restrict, onUpdate: Restrict)
   candidates CorpCandidate[]
 
   @@unique([firmId, caseId, id])
