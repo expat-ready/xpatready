@@ -19,6 +19,7 @@ import { AnswerSheetPage } from "./answer-sheet"; // C7.3 (QA-317)
 import { SubmissionPanel } from "./submission"; // C8.2
 import { CaseDecisionPanel, CaseEndLine, CaseStatusPill } from "./case-decision"; // CS-C1s
 import { TasksPanel } from "@/modules/platform/tasks/tasks-panel";
+import { CasePortalSwitch } from "@/modules/platform/client-access/portal-switch";   // CP1-PORTAL-SWITCH-UI (QA-1265)
 import { CaseNotesPanel } from "./case-notes"; // CS-NT1 part 4
 import { DocumentsPanel } from "./checklist"; // C6.4 (a)
 import { CaseTeamChip, OpeningTeam, useFirm } from "./team";
@@ -477,6 +478,8 @@ function CasePage() {
           <p className="text-sm text-text-muted" data-case-household-line>{v.summary.questions} questions for this household · {v.summary.answered} answered · <span data-household-to-confirm={v.summary.answered - v.summary.confirmed}>{v.summary.answered - v.summary.confirmed} to confirm</span> · {v.summary.missing} required not answered · {v.summary.not_asked} questions of the release not asked here (no form of this case reads them)</p>
           {confirmTabs.length ? <p className="text-sm text-text-muted" data-household-tabs>To confirm, in the Agent view: {confirmTabs.map((t, i) => <React.Fragment key={t.id}>{i ? " " : ""}<span className="whitespace-nowrap">{i ? "· " : ""}<a href={tabHash(t.id)} data-household-tab={t.id} className="inline-flex min-h-6 items-center whitespace-normal font-medium text-text-link hover:underline">{t.label} ({t.n})</a></span></React.Fragment>)}</p> : null}
           <p className="text-sm text-text-muted">Notes: <NotesLine caseId={c.id} /></p>
+          {/* CP1-PORTAL-SWITCH-UI (QA-1265): the case's Client portal switch, for staff holding agent/portal:configure-visibility. */}
+          <CasePortalSwitch caseId={c.id} />
         </CaseDetails>
       </div>
       {/* IR-6 (S1, BR-2 to BR-4, BR-8): the Overview first, then the sticky index; every panel below keeps its ids and

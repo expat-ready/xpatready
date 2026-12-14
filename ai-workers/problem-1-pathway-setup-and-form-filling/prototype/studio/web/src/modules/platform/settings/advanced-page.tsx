@@ -12,6 +12,7 @@ import { cn } from "@/lib/utils";
 import { Link } from "react-router-dom";
 import { PlatformFrame, usePlatformStaff } from "../frame";
 import { staffApi, StaffApiError, useStaffToken } from "../session";
+import { FirmPortalDefault } from "../client-access/portal-switch";   // CP1-PORTAL-SWITCH-UI (QA-1265)
 
 type Switch = { name: string; label: string; on: boolean; words: string; canChange: boolean };
 const KEY = (t: string | null) => ["pf", "firm-switches", t];
@@ -70,6 +71,8 @@ function AdvancedBody() {
       {q.data.switches.map((s) => <SwitchRow key={s.name} s={s} busy={busy === s.name} onFlip={(x) => void flip(x)} problem={problem?.name === s.name ? problem.text : null} />)}
     </ul>
     <p className="text-sm text-text-muted" data-firm-switches-note>A change takes effect at once and applies only to deadlines missed after it: marks already made stay in each case's history. Every change is recorded in the Activity log with who made it.</p>
+    {/* CP1-PORTAL-SWITCH-UI (QA-1265): the firm's portal default for new cases, for agent/portal:configure-policy only. */}
+    {me ? <FirmPortalDefault keys={me.keys} /> : null}
     {me?.keys.includes("agent/template:configure") ? <p className="text-sm" data-advanced-timings><Link to="/platform/advanced/timings" className="text-text-link underline underline-offset-4">Timings</Link>: when each automatic message goes.</p> : null}
   </>);
 }
