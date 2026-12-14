@@ -229,6 +229,12 @@ try {
   ok("J-69 W6 (missing: CS-D6's weekly reminder): a redelivered reminder job adds no second reminder for the same person and document", built === "registered" && done.length > 0 && aboutB.length > 0 && new Set(inner.sent().map((r) => `${r.staffId}|${r.item.id}|${r.kind}`)).size === before6, { built, done: done.length });
 
   // ---------------------------------------------------------------------------------------------- W7 sizes, axe, errors
+  // NIGHTLY-RED-1211 (nightly 49088756853): W4's sign-in (repTok2, used again in W5) ended the browser's own session from W2's dialog (one
+  // session per person, PF-4), and since IJ-3 (#6564) an ended session is refused 401 instead of falling back to the
+  // simulated person: the case page said "This case could not be opened". The browser lets go of that ended session (as
+  // signing out does) and opens the page as the simulated representative again, as W1 did on this local copy.
+  await ctx.clearCookies();
+  await p.evaluate(() => { try { sessionStorage.removeItem("xr-staff-session"); localStorage.removeItem("xr-staff-signed-in"); } catch { /* storage refused */ } });
   for (const width of [400, 1024, 1440]) {
     await p.setViewportSize({ width, height: 900 }); await open(); await p.waitForTimeout(300);
     const wide = await p.evaluate(() => { const el = document.querySelector("[data-documents-panel]")!; return { panel: el.scrollWidth - el.clientWidth, page: document.documentElement.scrollWidth - document.documentElement.clientWidth, right: el.getBoundingClientRect().right - window.innerWidth }; });
