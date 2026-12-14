@@ -68,12 +68,13 @@ export function ToReviewPage() {
 
         <div className="flex flex-wrap items-center gap-2">
           <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Show items">
+            {/* QA-179: each count names its unit ("17 items"); Programs' Needs you counts combinations and says so. */}
             {VIEWS.map(([k, word]) => {
               const on = filter === k;
               return (
                 <button key={k} type="button" aria-pressed={on} onClick={() => set({ f: k === "needs" ? null : k })}
                   className={cn("h-8 rounded-full border px-3 text-sm outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50", on ? "border-primary bg-primary font-semibold text-white" : "border-border bg-surface-raised text-text hover:bg-text/5")}>
-                  {word} · <span className="tabular-nums">{d?.counts[k] ?? "…"}</span>
+                  {word} · <span className="tabular-nums" data-view-count={d?.counts[k]}>{d ? `${d.counts[k]} item${d.counts[k] === 1 ? "" : "s"}` : "…"}</span>
                 </button>
               );
             })}
