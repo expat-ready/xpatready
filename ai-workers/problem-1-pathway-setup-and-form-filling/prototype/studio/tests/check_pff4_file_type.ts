@@ -11,7 +11,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { crc32 } from "node:zlib";
 import {
-  ALL_KINDS, KINDS, MAX_BYTES, MAX_IMAGE_PIXELS, NOTHING_STORED, SCRIPTS_FLAG, checkDeclared, checkFile, correctedName, detect, type FileKind, type Refused,
+  ALL_KINDS, KINDS, MAX_BYTES, MAX_IMAGE_PIXELS, NOTHING_STORED, SCRIPTS_FLAG, checkDeclared, checkFile, cleanBase, correctedName, detect, type FileKind, type Refused,
 } from "../api/src/platform/files/file-type.ts";
 
 const FIX = join(import.meta.dirname, "fixtures", "file-types");
@@ -192,6 +192,22 @@ const hostile = bytes("%PDF-1.7\n" + "/#4a#53".repeat(Math.floor((9 * MB) / 7)))
 const t3 = performance.now(); const rHost = checkFile({ bytes: hostile }, images); const ms3 = performance.now() - t3;
 ok(`PF-F4: a 9 MB hostile PDF at an images-only door is refused before its whole-file scan (${ms3.toFixed(1)} ms, under 50)`, refused(rHost, "NOT_ALLOWED_TYPE") && ms3 < 50, { ms3 });
 ok(`PF-F4: the limits are the built constants (SA-8-58): 25 MB documents, 10 MB images`, MAX_BYTES.document === 25 * MB && MAX_BYTES.image === 10 * MB);
+
+// ---- the name clean-up runs in linear time (CodeQL js/polynomial-redos, alert 116; CP1-ACTIVITY on #6891) -----------
+// The old /[.\s]+$/ took about a second on 50,000 spaces or tabs before a last letter; the plain loop takes well under 100 ms.
+const longNames: [string, string, string][] = [["50,000 tabs then x", "\t".repeat(50_000) + "x", "x"], ["50,000 spaces then x", " ".repeat(50_000) + "x", "x"]];
+for (const [what, name, want] of longNames) {
+  const t = performance.now(); const got = cleanBase(name); const ms = performance.now() - t;
+  ok(`PF-F4: a name of ${what} is cleaned in ${ms.toFixed(1)} ms (under 100) to "${want}"`, got === want && ms < 100, { got: got.slice(0, 20), ms });
+}
+const tc = performance.now(); const longExt = correctedName("a" + " ".repeat(50_000) + "b.pdf", "pdf"); const msExt = performance.now() - tc;
+ok(`PF-F4: a name of 50,000 spaces before its known extension is named in ${msExt.toFixed(1)} ms (under 100)`, msExt < 100 && longExt.endsWith(".pdf"), { msExt });
+ok(`PF-F4: trailing dots and whitespace are still dropped ("passport.exe. " is "passport.exe"; "a. ." plus a no-break space is "a"; ". " is "")`,
+  cleanBase("passport.exe. ") === "passport.exe" && cleanBase("a. .\u00a0") === "a" && cleanBase(". ") === "" && cleanBase("dir/x.pdf..") === "x.pdf");
+const oldClean = (n: string) => String(n).split(/[\\/]/).pop()!.replace(/[\u0000-\u001f\u007f<>"*?:|]/g, "").replace(/[\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g, "").replace(/[.\s]+$/, "").trim();
+const edgeNames = ["passport.pdf", "  a b . ", "x.\u3000.", "a\u00a0.\u2028", "..", "", "IMG_0001.JPG. . .", "c:\\dir\\f .pdf .", "a.\u200b.", "\ufeff. x .\t"];
+const diff = edgeNames.filter((n) => cleanBase(n) !== oldClean(n));
+ok(`PF-F4: the loop gives the same result as the old pattern on ${edgeNames.length} edge names (dots, spaces, Unicode spaces, paths)`, diff.length === 0, diff);
 
 // ---- every refusal lists the allowed types and ends "Nothing was stored." ------------------------------------------
 const bad = refusals.filter((r) => !r.message.endsWith(` ${NOTHING_STORED}`) || !/Allowed here: [A-Z]/.test(r.message));
