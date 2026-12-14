@@ -4,15 +4,17 @@
 # staged line; a merge from main keeps its parent's Approve, PIPE-247c; a Lead-read path needs the Lead's read, P-823),
 # failure with the reason otherwise, failure "re-run" when GitHub cannot be read. OBSERVE ONLY: no queue and no ruleset
 # requires it yet (step B, after 24 h of agreement with ready-opener, is a separate founder-merged change).
-# Why these events: each runs MAIN's copy of this file (pull_request_target: the base branch's, and the key's
-# environment admits main only), the PR is read only through the API as data, and nothing of the PR is checked out
-# (write-token.py T1-T3). The App token asks for exactly checks: write, pull-requests: read and contents: read
-# (explicit permission-* inputs: write-token.py A1). Founder step first (A607): the App needs Checks: Read and write.
+# Why these events: each runs MAIN's copy of this file (the key's environment admits main only), the PR is read only
+# through the API as data, and nothing of the PR is checked out (write-token.py T1-T3). No pull_request_target (13 Dec):
+# GitHub restricts it on public repositories by default, so every such run ended in startup_failure (1,876 runs, e.g.
+# run 49106682530: "GitHub restricts `pull_request_target` on public repositories by default"). A push is judged when
+# its ci run completes (workflow_run), a verdict when Claude Approvals completes (check_run) or a gate line is posted
+# (issue_comment), and the schedule sweeps every open claude/** PR as the backstop. The App token asks for exactly
+# checks: write, pull-requests: read and contents: read (explicit permission-* inputs: write-token.py A1). Founder step
+# first (A607): the App needs Checks: Read and write.
 # One run per PR at a time (no cancel, P-371); the job updates the App's one check run on the head, never adds a second.
 name: reviewer-gate
 on:
-  pull_request_target:
-    types: [opened, synchronize, reopened, ready_for_review]
   issue_comment:
     types: [created]
   workflow_run:
@@ -30,14 +32,12 @@ on:
         type: string
 permissions: {}
 concurrency:
-  group: reviewer-gate-${{ github.event.pull_request.number || github.event.issue.number || inputs.pr || github.event.workflow_run.pull_requests[0].number || github.event.check_run.pull_requests[0].number || 'sweep' }}
+  group: reviewer-gate-${{ github.event.issue.number || inputs.pr || github.event.workflow_run.pull_requests[0].number || github.event.check_run.pull_requests[0].number || 'sweep' }}
   cancel-in-progress: false
 jobs:
   judge:
     if: >-
       ${{ github.event_name == 'workflow_dispatch' || github.event_name == 'schedule'
-      || (github.event_name == 'pull_request_target' && startsWith(github.event.pull_request.head.ref, 'claude/')
-      && github.event.pull_request.head.repo.full_name == github.repository)
       || (github.event_name == 'workflow_run' && github.event.workflow_run.event == 'pull_request' && github.event.workflow_run.pull_requests[0].number)
       || (github.event_name == 'check_run' && github.event.check_run.name == 'Claude Approvals' && github.event.check_run.pull_requests[0].number)
       || (github.event.issue.pull_request
@@ -63,7 +63,7 @@ jobs:
           GH_TOKEN: ${{ steps.app.outputs.token }}
           APP_ID: ${{ vars.QA_PR_APP_ID }}
           REPO: ${{ github.repository }}
-          PR: ${{ github.event.pull_request.number || github.event.issue.number || inputs.pr || github.event.workflow_run.pull_requests[0].number || github.event.check_run.pull_requests[0].number }}
+          PR: ${{ github.event.issue.number || inputs.pr || github.event.workflow_run.pull_requests[0].number || github.event.check_run.pull_requests[0].number }}
         run: |
           G=ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/reviewer-gate.py
           if [ -n "$PR" ]; then exec python3 -I "$G" --repo "$REPO" --pr "$PR" --post-check; fi
