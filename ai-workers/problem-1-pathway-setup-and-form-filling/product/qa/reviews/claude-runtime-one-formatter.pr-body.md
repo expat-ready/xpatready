@@ -6,7 +6,7 @@ Desk 5's plan for the Lead (14 Dec). The plan's other bugs are left out because 
 What changed: front-office and money screens used to write dates and times each in their own way, in the **browser's** time zone. A lead that arrived at 22:30 on 1 Dec in Toronto read "Dec 2, 2026, 12:30 p.m." to a colleague whose laptop was set to Tokyo. The retainer page wrote "Sent Dec 2, 2026, 6:46 a.m." next to the bell's "01:46, Times in America/Toronto" (QA-613). The trust ledger wrote "Dec 1, 2026" beside the statement's "1 Dec 2026" (QA-813).
 Now one formatter, `web/src/lib/format.ts`, writes every one of these dates as "1 Dec 2026" and every date with a time as "1 Dec 2026, 22:30". The zone is always named: staff screens pass the **firm's** zone, and money days stay the UTC day they were stored as. A new route, `GET /api/platform/clock`, gives any signed-in staff member the firm's zone (`{ zone }`, from OfficeClockPort's `zoneFor(firm, null)`). `useFirmZone()` (`web/src/lib/firm-zone.ts`) reads it once per session.
 Why: STANDARDS (times in the firm's zone; one date format per screen). The server's rules already use the firm's zone, so the screens now show the same day the rules act on.
-What could break: the times in these places now read "2 Dec 2026, 06:46" (24-hour) instead of "Dec 2, 2026, 6:46 a.m.". Any check reading the old text would fail; the suites that read these screens are listed under Checks. While the zone loads (one call per session), a time is blank rather than in the wrong zone.
+What could break: the times in these places now read "2 Dec 2026, 06:46" (24-hour) instead of "Dec 2, 2026, 6:46 a.m.", and September is "Sep". Any check reading the old text would fail; the four that did are updated (see Checks). While the zone loads (one call per session), a time reads "…" rather than one in the wrong zone. If the clock route cannot be read, the screen falls back to the browser's zone, as before this PR.
 
 ## Plan (as built)
 1. API: `FirmClockController` (`api/src/platform/settings/offices/routes.ts`, `@AnyStaff`), registered in `features/platform-settings-personal.ts`.
@@ -21,15 +21,19 @@ What could break: the times in these places now read "2 Dec 2026, 06:46" (24-hou
   * R1: a Read-only person (no settings key) gets the firm's zone from the route; no session gets 401.
   * L1 (QA-613): in a browser set to Asia/Tokyo, the lead page's Arrived reads "1 Dec 2026, 22:30" (Toronto), not the browser's 2 Dec. Also axe-core 0 serious at 1440 and 375 px, and no sideways scroll at 375.
   * Z1: after the firm moves to Asia/Kolkata, the same lead reads "2 Dec 2026, 09:00", and the route follows.
-* Tries used: 1.
+* Tries used: 2 (round 1's review found four checks on the old text and "Sept"; fixed in 38683b56af).
 
 Mutation: web/src/modules + api/src/platform/settings + api/src/features at origin/main (lib/format.ts kept) -> check_one_formatter.ts 6 passed 6 failed (A1, A2, G1, G2, G3) and check_one_formatter_browser.ts 3/9 (R1 404 "Cannot GET /api/platform/clock"; L1 and Z1 read "Dec 2, 2026, 12:30 p.m.", the browser's zone, which is QA-613 itself) FAILS
 
 ## Checks and results
-* `check_one_formatter.ts`: **12 passed, 0 failed** (exit 0).
+* `check_one_formatter.ts`: **15 passed, 0 failed** (exit 0; 12 in round 1, then F5 "Sep" pass/fail and G4 added after review r1).
 * `check_one_formatter_browser.ts` on an isolated copy: **9/9** (exit 0).
 * Mutation (above): main's code fails both checks.
-* `run-suites.sh --changed origin/main..HEAD` selects ALL (a feature file and `web/src/lib` are shared), so I ran the suites that read these screens' dates by their usage lines (`run-suites.sh --only`): RESULTS_PENDING
+* `run-suites.sh --changed origin/main..HEAD` selects ALL (a feature file and `web/src/lib` are shared), so I ran the suites that read these screens' dates by their usage lines (`run-suites.sh --only`).
+  * On 38683b56af (the head; exit 0): check_one_formatter 15/0, check_one_formatter_browser 9/9, check_fo5sd_declined_browser 20/20, check_fo6ds_r154_browser 43/43, check_pf26s_export_browser 66/66, check_fo7s5_statements_browser 30/30, check_fo13s_identity_browser 36/36; journey j_110 (`walk.mjs j_110`) 14 passed, 0 failed.
+  * On fed0939797 (round 1, unchanged files since): check_fo13s_conflict_browser 41/41, check_fo4as_assign_browser 27/27, check_fo4p2b_prospect_activity_browser 30/30, check_fo5_retainers 248/0, check_fo5s3_end_panels_browser 23/23, check_fo5s_retainer_screens_browser 66/66, check_fo6ds_send_browser 51/51, check_fo7s3b_tomove_browser 32/32, check_fo7s3r_trust_request_list_browser 20/20, check_pf18a_offices 87/0.
+  * The round-1 run failed fo5sd (3) and r154 (1) on the old en-CA text; the reviewer also named pf26s and j_110 (I1). All four now build their expected text with the one formatter.
+  * The rest of ALL is the PR's GitHub check, and `/run full` once per head (staged for the Lead).
 * `npm run typecheck`: PASS, no new type errors (api 15 known, web 0). eslint on the changed files: exit 0.
 * `node product/tools/graph.mjs --check`: exit 0. `count-any.mjs --against origin/main`: 413 = base 413.
 * `module-cards.py pr`: the platform card's row file `api/src/platform/MODULE.rows/ONE-FORMATTER.md` names the route and both checks. The tool's one FAIL is pre-existing on main: `api/src/MODULE.cases.md` is 41 lines on origin/main, and this PR does not touch it.
