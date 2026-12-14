@@ -242,7 +242,8 @@ test("AWS-WAF: xr:wafMode:<stage> outside edge mode, and an unscoped xr:wafMode 
 });
 
 test("AWS-WAF review F-2: a deploy that forgets the stage's mode builds neither its WAF stack nor its home stack (it stops; block never falls back to count)", () => {
-  const { "xr:wafMode:staging": _, ...noStagingMode } = WEB_ACL_CONTEXT;
+  const noStagingMode: Record<string, string> = { ...WEB_ACL_CONTEXT };
+  delete noStagingMode["xr:wafMode:staging"];
   const names = allStacks(buildApp({ context: { ...EDGE, ...noStagingMode } }).app).map((s) => s.name);
   for (const n of ["xr-staging", "xr-staging-waf", "xr-staging-waf-logs"]) assert.ok(!names.includes(n), n);
   for (const n of ["xr-production", "xr-production-waf"]) assert.ok(names.includes(n), n);

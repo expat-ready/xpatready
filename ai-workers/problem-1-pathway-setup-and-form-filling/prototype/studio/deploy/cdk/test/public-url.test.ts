@@ -3,7 +3,7 @@
 // local copy). Domain mode: https://app.<the stack's domain>; edge mode: https://<the distribution's name>; no-domain F3:
 // https://<the load balancer's name>. Each a pass on the real synth and a fail on a planted http:// or missing value.
 // Synth only: no AWS account, key or network. Run: npm test.
-import { WEB_ACL_CONTEXT, sampleWebAclArn } from "./fixtures/web-acl.ts";
+import { WEB_ACL_CONTEXT } from "./fixtures/web-acl.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { allStacks, buildApp } from "../lib/app.ts";

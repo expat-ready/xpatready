@@ -4,7 +4,7 @@
 // hand in SES ca-central-1 (PF-4bv) as `-c xr:sesSender=<address>` (never written in the repository: it is the founder's
 // own), and the task may send only as that identity. Each rule: a pass on the real stacks and a fail on a broken copy.
 // Synth only: no AWS account, key or network. Sample addresses only. Run: npm test.
-import { WEB_ACL_CONTEXT, sampleWebAclArn } from "./fixtures/web-acl.ts";
+import { WEB_ACL_CONTEXT } from "./fixtures/web-acl.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";

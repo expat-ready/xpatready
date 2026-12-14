@@ -105,7 +105,8 @@ const withoutOnCallEmail = (t: Template, r: Resource): Resource => {
 const withoutWebAcl = (r: Resource): Resource => {
   const c = r.Properties?.DistributionConfig as Record<string, unknown> | undefined;
   if (r.Type !== "AWS::CloudFront::Distribution" || typeof c?.WebACLId !== "string" || !(["staging", "production"] as const).some((st) => webAclArnPattern(st).test(c.WebACLId as string))) return r;
-  const { WebACLId: _, ...rest } = c;
+  const rest = { ...c };
+  delete rest.WebACLId;
   return { ...r, Properties: { ...r.Properties, DistributionConfig: rest } };
 };
 const regionsIn = (v: unknown, defaults: Record<string, string> = {}) => new Set((json(flatten(v, defaults)).match(REGION_RE) ?? []).map((r) => r.toLowerCase().replace(/^(.*-\d+).*$/, "$1")));
