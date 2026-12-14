@@ -74,3 +74,8 @@ Report: `qa/reviews/cs98c-review-r1.md`.
 * Nit, DW7 uses a header and a token that is not a staff session, not a real client session: kept. A client token is 403 on every case-side route by `core.ts`'s plane rule, which `check_pf4p_client_identity.ts` already proves. This test proves the recruitment routes declare no portal access and sit outside `/api/portal`.
 
 On the demo: API only, no screen yet (CS-98s1 is next). Cost: US$0. Context share: about 35%.
+
+## Review round 2 (reviewer on 5a6a99a2f9: Approve)
+Report: `qa/reviews/cs98c-review-r2.md`. The three round-1 Importants are fixed at the root; no new Important. Two nits are left for part 2, each with its reason: the summary test checks the clock item by shape only, because the summary route reads the system day, not the fixed clock; and a patch carrying only `differentPerson` writes an empty audit line.
+
+Reviewer: Approve 5a6a99a2f92e94e680bc41ea7ed28f1385cf0e06
