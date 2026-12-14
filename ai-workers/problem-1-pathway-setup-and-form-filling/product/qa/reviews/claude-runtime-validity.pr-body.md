@@ -134,8 +134,18 @@ The tech lead read the migration and its rollback on 070c3a6b3e: "No schema obje
   * Every commit after `4ea8e784d1` is a record only.
   * Note: a builder copy that applied the migration under its old name needs its database reset. Re-applying under the new name fails on `ADD COLUMN`.
 
+## Merged main again, checks re-run (unattended run, 14 Dec 2026)
+* `ed8c7e708f`: merged origin/main (18 commits, no conflict). Main adds no migration after 20261214055200 and touches none of this row's files (its QA612 expired check is the front-office identity check).
+* `run-suites.sh --changed` picked every suite (shared files), so only this row's suites ran here, by their usage lines (`/next` §4); the PR's own check runs the rest. On isolated copy `rt_v6` :4437, all exit 0:
+  * `check_sa1b_validity.ts` **53/53**
+  * `check_csd5_flags.ts` 41/41
+  * `check_csd5_flags_browser.ts` 40/40
+  * `check_csd5c_type_defaults.ts` 24/24
+* `migration-slots.py check origin/main..HEAD`: PASS. `npm run typecheck`: exit 0. `graph.mjs --check`: exit 0. `count-any.mjs`: 413, the same as the base.
+* Round 6 (diff only, `4ea8e784d1..head`: the merge of main and the records): its verdict is staged as `qa/reviews/claude-runtime-validity.approve` once the reviewer approves the exact head (reviewer-gate path 2).
+
 ## Question for the tech lead
-* **Rounds 4 and 5 need your lines (REVIEW.md §6):** `Lead allows round 5:`, as your comment 7707004598 offers, and then `Lead read the diff: <head>` on the head. Round 4 (comment-only LR-138 fix, `75bbf158f0`) and round 5 (merge and re-date) are both diff-only.
+* **Rounds 4 and 5 need your lines (REVIEW.md §6):** `Lead allows round 5:` (and round 6, the diff-only review of this run's merge of main), as your comment 7707004598 offers, and then `Lead read the diff: <head>` on the head. Round 4 (comment-only LR-138 fix, `75bbf158f0`) and round 5 (merge and re-date) are both diff-only.
 
 ## Questions
 1. **Visitor record:** no combination exists in the sample library, so none is listed. Recommendation: the row that configures one adds its key and fact to `samples/stay-validity.json`.
