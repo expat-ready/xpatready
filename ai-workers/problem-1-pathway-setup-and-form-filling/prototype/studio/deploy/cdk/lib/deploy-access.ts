@@ -41,6 +41,14 @@ export const migrationFamily = (s: Stage) => `xr-${s}-migrate-deploy`;
 /** STAGING-SEED part 2: the family the wall-user job registers its copy of the service's task definition under
  *  (.github/workflows/staging-wall-user.yml; staging only). */
 export const WALL_OWNER_FAMILY = "xr-staging-wall-owner";
+/** L-PIPE11 route A2 (Lead 9): staging's service task definition family, as CDK names it from the construct path
+ *  xr-staging/App/Task (lib/service.ts; Names.uniqueId). test/deploy-access.test.ts synthesises the estate and fails if
+ *  the family drifts. .github/workflows/staging-reset.yml runs tools/staging-reset.ts from it. */
+export const STAGING_SERVICE_FAMILY = "xrstagingAppTask7031B6E4";
+/** The app's log group (lib/observability.ts) and the service container's stream prefix (lib/service.ts: prefix
+ *  "studio", container "studio"; ECS writes studio/studio/<task id>). */
+export const STAGING_APP_LOGS = "/xr/staging/app";
+export const SERVICE_LOG_STREAMS = "studio/studio/*";
 /** The only `sub` values each role trusts. No tag: a tag can point at an unmerged commit whose own workflow then runs
  *  (product/tools/write-token.py, W0/W1); deploy by tag waits for a row whose check main's copy runs (Lead 6 on #4426). */
 export const DEPLOY_SUBJECTS: Record<Stage, readonly string[]> = {
@@ -98,6 +106,13 @@ export function grantsFor(s: Stage): Record<string, Grant> {
       WallOwnerRun: { actions: ["ecs:RunTask"], resources: [ARN("ecs", `task-definition/${WALL_OWNER_FAMILY}:*`)], conditions: { ArnLike: { "ecs:cluster": ARN("ecs", `cluster/${stackName(s)}-*`) } } },
       WallUserPassword: { actions: ["cognito-idp:AdminSetUserPassword"], resources: [ARN("cognito-idp", "userpool/*")], conditions: { StringEquals: { "aws:ResourceTag/xr:stage": "staging", "aws:ResourceTag/xr:pool": "staff" } } },
       SmokeStaffWrite: { actions: ["secretsmanager:PutSecretValue"], resources: [ARN("secretsmanager", `secret:${SMOKE_STAFF_SECRET_ID}-??????`)] },
+      // L-PIPE11 route A2 (Lead 9), staging only: .github/workflows/staging-reset.yml (tools/staging-reset-task.sh) runs
+      // tools/staging-reset.ts as one task of the service's own task definition family, in staging's cluster only, and
+      // prints that task's log. No new PassRole: the family's task and execution roles are xr-staging-AppTask… roles, so
+      // MigrationRoles above (xr-staging-* to ecs-tasks only) already passes them; a narrower second PassRole would grant
+      // nothing more and nothing less. DescribeTasks: MigrationRun (task/xr-staging-*/*).
+      ResetRun: { actions: ["ecs:RunTask"], resources: [ARN("ecs", `task-definition/${STAGING_SERVICE_FAMILY}:*`)], conditions: { ArnLike: { "ecs:cluster": ARN("ecs", `cluster/${stackName(s)}-*`) } } },
+      ResetLogRead: { actions: ["logs:GetLogEvents"], resources: [ARN("logs", `log-group:${STAGING_APP_LOGS}:log-stream:${SERVICE_LOG_STREAMS}`)] },
     } : {}),
   };
 }
