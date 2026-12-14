@@ -74,12 +74,48 @@ function openOnFirstField(e: Event) {
   (field ?? box)?.focus();
 }
 
+/** QA-123 (WCAG 2.4.3): the element that had focus when a dialog or panel opened (the button that opened it), read
+ *  during the render that opens it, before Radix moves focus inside. On close, focus goes back there when the caller
+ *  names no `returnFocus` and it is still on the page; without it, a panel opened without a Radix trigger dropped focus
+ *  to the page body (QA-110, QA-123, QA-437). */
+function useOpener(open: boolean) {
+  // React's "adjust state while rendering" pattern (no ref read in render, react-hooks/refs): the opening render notes
+  // the element that has focus, before Radix moves it inside.
+  const focusedNow = () => { if (typeof document === "undefined") return null; const el = document.activeElement as HTMLElement | null; return el && el !== document.body ? el : null; };
+  const [was, setWas] = React.useState(open);
+  const [opener, setOpener] = React.useState<HTMLElement | null>(() => (open ? focusedNow() : null));
+  if (open !== was) { setWas(open); if (open) setOpener(focusedNow()); }
+  // Only when focus is lost (on the page body or a node gone with the dialog): a page that moved focus itself on close
+  // (the Stages strip's heading after a start, C6.17 review M3) keeps it.
+  return () => {
+    const now = document.activeElement;
+    const lost = !now || now === document.body || !now.isConnected;
+    return lost && opener?.isConnected ? opener : null;
+  };
+}
+
+/** QA-118 (STANDARDS keyboard): Enter in a one-line field marked `data-enter-saves`, in a panel that names `onEnter`,
+ *  does what its primary button does (no panel is a <form>). Only marked fields (break B2: Enter in a field with
+ *  suggestions picks one, never saves a half-built rule); never in a panel opened over this one (review I-1, break B1:
+ *  React passes a key up through portals), nor while typing an accent. */
+function enterKey(onEnter: (() => void) | undefined) {
+  return onEnter ? (e: React.KeyboardEvent<HTMLElement>) => {
+    const t = e.target as HTMLElement;
+    // Review I-1: React passes a key up through portals, so Enter in a panel opened over this one (its Sources) is not ours.
+    if (!e.currentTarget.contains(t)) return;
+    if (e.key !== "Enter" || e.defaultPrevented || e.nativeEvent.isComposing || e.shiftKey || e.altKey || e.ctrlKey || e.metaKey) return;
+    if (!(t instanceof HTMLInputElement) || !t.hasAttribute("data-enter-saves")) return;
+    e.preventDefault();
+    onEnter();
+  } : undefined;
+}
+
 /** guard: once a field in the dialog was changed, closing it by Escape, the X or the overlay asks before discarding.
  *  initialFocus: the field to start in, asked when the content mounts (else the first field). */
 export function Dialog({ open, onOpenChange, title, description, children, footer, wide, guard, initialFocus, returnFocus }: { open: boolean; onOpenChange: (o: boolean) => void; title: string; description?: React.ReactNode; children?: React.ReactNode; footer?: React.ReactNode; wide?: boolean; guard?: boolean; initialFocus?: () => HTMLInputElement | null | undefined;
   /** A dialog opened without a Radix trigger: where the focus goes when it closes (as Panel's, WCAG 2.4.3; PF-21rs A1 break B1). */
   returnFocus?: () => HTMLElement | null | undefined }) {
-  const touched = React.useRef(false), shown = useTabActive();
+  const touched = React.useRef(false), shown = useTabActive(), opener = useOpener(open);
   // A new opening starts untouched, however the last one closed (a Cancel button skips `change`: PF-21rs A1 review m3).
   React.useEffect(() => { if (open) touched.current = false; }, [open]);
   const close = () => { touched.current = false; onOpenChange(false); };
@@ -93,7 +129,7 @@ export function Dialog({ open, onOpenChange, title, description, children, foote
     <DialogPrimitive.Root open={open && shown} onOpenChange={change}>
       <DialogPrimitive.Portal>
         <DialogPrimitive.Overlay className="fixed inset-0 z-50 bg-black/40 backdrop-blur-[2px]" />
-        <DialogPrimitive.Content onOpenAutoFocus={(e) => { const el = initialFocus?.(); if (el && !el.disabled) { e.preventDefault(); el.focus(); } else openOnFirstField(e); }} onCloseAutoFocus={(e) => { const el = returnFocus?.(); if (el) { e.preventDefault(); el.focus(); } }} className={cn("fixed left-1/2 top-1/2 z-50 flex max-h-[88vh] w-[calc(100vw-2rem)] -translate-x-1/2 -translate-y-1/2 flex-col rounded-xl border border-border bg-surface-raised shadow-xl outline-none", wide ? "max-w-4xl" : "max-w-lg")}>
+        <DialogPrimitive.Content onOpenAutoFocus={(e) => { const el = initialFocus?.(); if (el && !el.disabled) { e.preventDefault(); el.focus(); } else openOnFirstField(e); }} onCloseAutoFocus={(e) => { const el = returnFocus?.() ?? opener(); if (el) { e.preventDefault(); el.focus(); } }} className={cn("fixed left-1/2 top-1/2 z-50 flex max-h-[88vh] w-[calc(100vw-2rem)] -translate-x-1/2 -translate-y-1/2 flex-col rounded-xl border border-border bg-surface-raised shadow-xl outline-none", wide ? "max-w-4xl" : "max-w-lg")}>
           <div className="flex items-start justify-between gap-4 border-b border-border px-6 py-4">
             <div>
               <DialogPrimitive.Title className="text-base font-semibold [overflow-wrap:anywhere]">{title}</DialogPrimitive.Title>
@@ -121,7 +157,7 @@ function askedClose(o: boolean, confirmClose: (() => boolean | Promise<boolean>)
 
 /** The team's right-anchored panel (Dialog variant="panel" / Sheet, P-48): any pane that collects a value. Pinned
  *  header (title, optional badge), scrolling body, pinned footer (Close left, primary right). */
-export function Panel({ open, onOpenChange, title, description, badge, children, footer, bodyLabel, returnFocus, confirmClose, wide }: { open: boolean; onOpenChange: (o: boolean) => void; title: string; description?: React.ReactNode; badge?: React.ReactNode; children: React.ReactNode; footer?: React.ReactNode;
+export function Panel({ open, onOpenChange, title, description, badge, children, footer, bodyLabel, returnFocus, confirmClose, wide, onEnter }: { open: boolean; onOpenChange: (o: boolean) => void; title: string; description?: React.ReactNode; badge?: React.ReactNode; children: React.ReactNode; footer?: React.ReactNode;
   /** G1 PR 2b (review MJ-2, WCAG 2.4.3): a panel opened without a Radix trigger names where focus goes when it closes
    *  (the button that opened it, or the next one when that row left the list); otherwise focus would fall to the page. */
   returnFocus?: () => HTMLElement | null | undefined;
@@ -133,7 +169,10 @@ export function Panel({ open, onOpenChange, title, description, badge, children,
   bodyLabel?: string;
   /** CS-D5 (Lead 4 on #3005): a document preview may take up to 60% of the window (at most 960 px) from 1024 px, full
    *  width below: a recorded exception to the 480-560 px side panel, so small print on a scan can be read. */
-  wide?: boolean }) {
+  wide?: boolean;
+  /** QA-118: what Enter in a one-line field does (the primary button's action); without it Enter does nothing. */
+  onEnter?: () => void }) {
+  const opener = useOpener(open);
   // S6 1b (Lead early look): while a side panel is open, toasts move clear of it (styles/index.css), so they never cover
   // its footer's Accept or Reject.
   const shown = useTabActive();
@@ -143,7 +182,7 @@ export function Panel({ open, onOpenChange, title, description, badge, children,
       <DialogPrimitive.Portal>
         {/* PF-31: a side panel starts below the workspace strip (--ws-top), so the open items stay one click away. */}
         <DialogPrimitive.Overlay className="fixed inset-x-0 bottom-0 top-[var(--ws-top,0px)] z-50 bg-black/25" />
-        <DialogPrimitive.Content onOpenAutoFocus={openOnFirstField} onInteractOutside={(e) => { if ((e.target as Element | null)?.closest?.("[data-workspace-strip]")) e.preventDefault(); }} onCloseAutoFocus={(e) => { const el = returnFocus?.(); if (el) { e.preventDefault(); el.focus(); } }} className={`fixed bottom-0 right-0 top-[var(--ws-top,0px)] z-50 flex w-full ${wide ? "lg:max-w-[min(60vw,960px)]" : "max-w-[560px]"} flex-col border-l border-border bg-surface-raised shadow-xl outline-none`}>
+        <DialogPrimitive.Content onOpenAutoFocus={openOnFirstField} onKeyDown={enterKey(onEnter)} onInteractOutside={(e) => { if ((e.target as Element | null)?.closest?.("[data-workspace-strip]")) e.preventDefault(); }} onCloseAutoFocus={(e) => { const el = returnFocus?.() ?? opener(); if (el) { e.preventDefault(); el.focus(); } }} className={`fixed bottom-0 right-0 top-[var(--ws-top,0px)] z-50 flex w-full ${wide ? "lg:max-w-[min(60vw,960px)]" : "max-w-[560px]"} flex-col border-l border-border bg-surface-raised shadow-xl outline-none`}>
           <div className="flex items-start justify-between gap-4 border-b border-border px-6 py-4">
             <div className="min-w-0">
               <div className="flex flex-wrap items-center gap-2"><DialogPrimitive.Title className="min-w-0 text-lg font-semibold [overflow-wrap:anywhere]">{title}</DialogPrimitive.Title>{badge}</div>
