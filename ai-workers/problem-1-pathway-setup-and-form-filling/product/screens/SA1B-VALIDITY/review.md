@@ -467,3 +467,41 @@ Why: the tech lead's comment 7712825316. #7107 (AG18-PEOPLE) merged and conflict
 * This is round 8. The round line stays the tech lead's (`Lead allows round 8:`, REVIEW.md §6).
 
 Reviewer: Approve 161c9f5fb84430cc792d270fd25a6bb2788ee6b3
+
+# Round 9 (diff only: `a80637d553..3591c2d9ff`)
+**0 Important, 0 Nit, 0 Pre-existing.**
+
+Why: the tech lead's comment 7715651963. #6891 (CP1-ACTIVITY) merged migration `20261214190000`, which made this row's `20261214170000` older than main's newest, so pr-rules dequeued the PR. Scope (P-277, diff only): `13c2baa6cc` (first re-date to `20261214220800`), merge `4998b8937a` of origin/main (`6ee1fc84d2`, #6891), and `3591c2d9ff` (re-date to `20261214210000`). Nothing outside the diff is raised.
+
+## (a) Is `migration.sql` unchanged? Yes.
+* `git diff -M a80637d553 3591c2d9ff --stat -- '*sa1b_validity*'`: `migration.sql` is a pure rename (R100, 0 lines). The schema the tech lead read on `070c3a6b3e` is byte for byte the same.
+
+## (b) Does `rollback.sql` follow? Yes.
+* `rollback.sql` (R089) changes in two lines only: the header (`:1`) and the `DELETE FROM "_prisma_migrations"` line (`:11`). Both name `20261214210000_shared__sa1b_validity`. The DROP lines are untouched.
+
+## (c) Is any live reference to an old stamp left? No.
+* `git grep -e 20261214170000 -e 20261214220800 3591c2d9ff` finds only history: review rounds 5 to 8 in this file, the round-5 note in `journey-test-reviewer-2026-12-13.md:59`, the PR body's earlier round sections (`:118`, `:170`) and its re-date note (`:175`), and the round-5 line in `pr-comments.md:11`.
+* The PR title, the PR body's migration paragraph (`:3`), the Lead's to-do list in `pr-comments.md` (item 2) and the folder itself all name `20261214210000`.
+
+## (d) Did the merge bring anything of this row's into conflict? No.
+* The merge's parents are `13c2baa6cc` and `6ee1fc84d2` (#6891). `git diff origin/main...3591c2d9ff --stat` lists the same 24 files as round 8, all this row's own.
+* Against round 8's head (`git diff origin/main...a80637d553` against `git diff origin/main...3591c2d9ff`), the only hunks that differ are the folder name, the two `rollback.sql` lines and the PR-body and pr-comments records. No line of this row's code, schema, sample or checks changed.
+* origin/main has moved on since (to `91b5e761fa`). It still merges cleanly (`git merge-tree`), and its newest migration is still `20261214190000`.
+
+## (e) Is the stamp in the right slot? Yes.
+* `migration-slots.py check origin/main..3591c2d9ff`: **PASS**, 1 new migration against main's newest `20261214190000`.
+* `20261214210000` is after main's newest and between the stamps in flight (#6780's `20261214200000` and #7032's `20261214220000`), as the tech lead asked. If #7032 merges first, this row needs one more re-date. That is the queue's order to settle, not a finding.
+
+## Re-run
+* `check_csw4_walls.ts` at `3591c2d9ff`: **65 passed, 0 failed**.
+* I did not re-run csw3 or the database suites. I accept the builder's 166/166, 55/55, 41/41, 40/40 and 24/24, because the diff changes no code and no migration body.
+
+## Journey test (reviewer, round 9)
+**8/10, unchanged.** The diff touches no app code or screen.
+
+## Verdict
+* `migration.sql` is byte-identical, `rollback.sql` follows, no live old stamp is left, the merge kept this row's files intact and migration-slots passes. No finding is raised, so no number from 15 on is used. Nits 12, 13 and 14 from earlier rounds stay optional.
+* No Important is open from any round, so the LR-133 condition (risky PR: schema or migration) holds.
+* This is round 9. The round line stays the tech lead's (`Lead allows round 9:`, REVIEW.md §6).
+
+Reviewer: Approve 3591c2d9fffa37b03fe67d3d176a21b54f39294d
