@@ -84,12 +84,17 @@ if (loaded) {
   ok(`QA-222: row 10 names its problems in whole words (${why.length} characters; cut pieces: ${cut.map((c) => `"${c.slice(-30)}"`).join(", ") || "none"})`, !!ten && cut.length === 0, { shows: ten?.shows, why: why.slice(0, 600) });
 } else console.log("QA-222: not read (the copy already held the checkpoint; run on a fresh copy)");
 
-// QA-205: one file, one edition label: IMM 5475's file is labelled the same wherever an edition label is stored.
+// QA-205: one file, one edition label: IMM 5475's file (and IRM 0002's, the row's second case) is labelled the same
+// wherever an edition label is stored, and every edition file of the library carries one label.
 {
   const tables = sql(`select table_name from information_schema.columns where column_name='edition_label' and table_schema='public'`).split("\n").filter(Boolean);
-  const labels = new Set<string>();
-  for (const t of tables) for (const l of sql(`select distinct edition_label from "${t}" where edition_label ilike '%5475%'`).split("\n").filter(Boolean)) labels.add(l);
-  ok(`QA-205: IMM 5475 carries one edition label across ${tables.length} tables (reads ${[...labels].join(" | ") || "none"})`, labels.size === 1, [...labels]);
+  for (const form of ["IMM 5475", "IRM 0002"]) {
+    const labels = new Set<string>();
+    for (const t of tables) for (const l of sql(`select distinct edition_label from "${t}" where edition_label ilike '${form}%'`).split("\n").filter(Boolean)) labels.add(l);
+    ok(`QA-205: ${form} carries one edition label across ${tables.length} tables (reads ${[...labels].join(" | ") || "none"})`, labels.size === 1, [...labels]);
+  }
+  const multi = sql(`select official_file || ': ' || string_agg(distinct edition_label, ' | ') from form_edition where official_file is not null group by official_file having count(distinct edition_label) > 1`).split("\n").filter(Boolean);
+  ok(`QA-205: no library file carries two edition labels (${multi.join("; ") || "none"})`, multi.length === 0, multi);
 }
 
 // QA-216 (last: it replaces the checkpoint with the six): after Reset to the six, no combination's finder line reads as a
