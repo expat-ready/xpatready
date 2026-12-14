@@ -60,7 +60,7 @@ Nothing changes on :4400 (no app code). Cost US$0 (local throwaway clusters only
 ## Questions
 1. Question for the tech lead: how does a person reach staging's database as the admin (the way `xr_app`'s password was set)? The repository does not say, and §3a says "not known". Recommendation: AWS CloudShell in a VPC environment in the database's subnets, with psql; the founder runs it.
 2. Question for the tech lead: `tests/check_pf12_walls.ts` builds its scratch databases on the lane's superuser cluster (54329, `xr_studio`), not on an RDS shape. The RDS-shaped wall lines run as the owner in `rds-shape-check.sh`. Recommendation: count that as the row's "PF-12 wall checks pass", and run check_pf12_walls as it is for no regression. Making it RDS-shaped would be a row of its own.
-4. pg-boss was not started as `xr_owner_a` here; only `prisma migrate deploy` and psql ran as it. pg-boss reads `current_user`-independent SQL on its own schema, which REASSIGN moves to `xr_owner`. Recommendation: §3a step 5's health check plus one job run on staging is the proof.
+4. pg-boss was not started as `xr_owner_a` here; only `prisma migrate deploy` and psql ran as it. Not verified here: whether pg-boss does anything that depends on the session's role; its schema, if the admin made it, is moved to `xr_owner` by REASSIGN. Recommendation: §3a step 5's health check plus one job run on staging is the proof.
 3. Production's empty database needs `mode=fresh` (CREATEROLE BYPASSRLS) before the first migrations, then `mode=handover`. Recommendation: keep that order in §3a and decide nothing more until production's hold is lifted.
 
 Context share: about 40 %.
