@@ -16,12 +16,17 @@
 // Each change writes one audit line in its transaction; setting the value a file already has writes nothing. The platform
 // guard answers 403 without the key (a Case Officer holds agent/case:edit but not agent/portal:manage). PF-28's order: a
 // malformed id is the one 404 before the body is read (422), then the company or file (404).
+// * Only files the caller may see (caseScope, CS-S1's one rule: view.all, or view.own and file owner or team row); any
+//   other is left out of the panel and is the one 404 on the header, the toggle and the switch (review I1).
+// * A merged-away company (FO-9b): its files keep it as their client, so taking a file off its roster goes through the
+//   file's own company id even after the merge (break M1: access is never stuck on); putting one on needs a live company.
 // Not here: each seat's listed files for scope "Only these files" (CP9-3's platform_client_seat_file; the panel adds
 // `files[]` per seat once it is on main), the screens (CP9-5). Legal reading Unconfirmed: no counsel.
 import { Inject, Injectable } from "@nestjs/common";
 import type { Prisma } from "@prisma/client";
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
+import { caseScope, caseScopeWhere } from "../../../case-access.ts";
 import { Db } from "../../../core.ts";
 import { STEP_LABELS, type Step } from "../../../case-delivery/corporate/summary.ts";
 import { auditEvent } from "../../audit/audit-event.ts";
@@ -62,7 +67,7 @@ export class CompanyRoster {
           return { seatId: s.id, contactId: s.foCompanyContactId, personId: s.account.personId, name: p ? [p.givenNames, p.familyName].filter(Boolean).join(" ") : "", email: p?.email ?? null,
             kind: s.kind, status: s.status, scope: s.scope, accountStatus: s.account.status, lastSignIn: s.account.lastSignInAt?.toISOString() ?? null };
         }),
-        files: await this.files(this.db, firm, id),
+        files: await this.files(this.db, ctx, id),
       };
     });
   }
@@ -73,8 +78,9 @@ export class CompanyRoster {
     const { on } = parseInput(Switch, input);
     const firm = ctx.firmId, co = companyId.toLowerCase(), id = caseId.toLowerCase(), by = actorWord(ctx.staffId);
     await withFirm(firm, () => this.db.$transaction(async (tx) => {
-      await this.company(tx, firm, co);
-      await this.lmiaFile(tx, firm, id, co);
+      // Break M1: off works through a merged-away company too (taking access away never waits); on needs a live one.
+      await this.company(tx, firm, co, !on);
+      await this.lmiaFile(tx, ctx, id, co);
       // One statement each way (the roster's unique key), so two clicks at once write one change and one line.
       const rows = on
         ? await tx.$queryRaw<{ id: string }[]>`insert into platform_client_roster_file (id, firm_id, fo_company_id, case_id, created_by)
@@ -85,13 +91,13 @@ export class CompanyRoster {
         summary: on ? "an LMIA file was put on its company's portal" : "an LMIA file was taken off its company's portal",
         detail: { companyId: co, caseId: id, manual: true }, before: { onRoster: !on }, after: { onRoster: on } });
     }));
-    return this.panel(ctx, co);
+    return on || (await this.live(firm, co)) ? this.panel(ctx, co) : withFirm(firm, () => this.fileView(this.db, ctx, id));
   }
 
   /** GET files/:caseId/portal (agent/portal:list): the file header's line: on the roster? employer items on? */
   async filePortal(ctx: StaffContext, caseId: string): Promise<FilePortal> {
     idOk(caseId, "LMIA file");
-    return withFirm(ctx.firmId, () => this.fileView(this.db, ctx.firmId, caseId.toLowerCase()));
+    return withFirm(ctx.firmId, () => this.fileView(this.db, ctx, caseId.toLowerCase()));
   }
 
   /** PUT files/:caseId/portal/employer-items { on } (agent/portal:manage): the file's employer-items switch; sends nothing. */
@@ -100,7 +106,9 @@ export class CompanyRoster {
     const { on } = parseInput(Switch, input);
     const firm = ctx.firmId, id = caseId.toLowerCase(), by = actorWord(ctx.staffId);
     return withFirm(firm, () => this.db.$transaction(async (tx) => {
-      await this.lmiaFile(tx, firm, id);
+      await this.lmiaFile(tx, ctx, id);
+      // Break m1: off on a file with no row is already off: nothing is made or written.
+      if (!on && !(await tx.platClientCaseVisibility.findFirst({ where: firmScope(firm, { caseId: id }), select: { id: true } }))) return this.fileView(tx, ctx, id);
       // CP1-PORTAL-SWITCH's pattern: the case's one row made first if missing (portal_on stays null: the firm's default),
       // then locked, so two requests on the same file run one after the other and each change writes its one line.
       await tx.$executeRaw`insert into platform_client_case_visibility (id, firm_id, case_id, updated_by) values (${randomUUID()}::uuid, ${firm}::uuid, ${id}::uuid, ${by})
@@ -114,13 +122,14 @@ export class CompanyRoster {
           summary: on ? "the employer's items were set to show in the portal for an LMIA file" : "the employer's items were set to firm only for an LMIA file",
           detail: { caseId: id, manual: true }, before: { employerItemsOn: row.on }, after: { employerItemsOn: on } });
       }
-      return this.fileView(tx, firm, id);
+      return this.fileView(tx, ctx, id);
     }));
   }
 
   /** The company's LMIA files (its case client's cases with an LMIA job), open first, then newest first. */
-  private async files(db: Reader, firm: string, companyId: string): Promise<PanelFile[]> {
-    const cases = await db.case.findMany({ where: firmScope(firm, { clientOfFirm: { foCompanyId: companyId }, corpJob: { isNot: null } }),
+  private async files(db: Reader, ctx: StaffContext, companyId: string): Promise<PanelFile[]> {
+    const firm = ctx.firmId;
+    const cases = await db.case.findMany({ where: { AND: [caseScopeWhere(await caseScope(db, ctx)), firmScope(firm, { clientOfFirm: { foCompanyId: companyId }, corpJob: { isNot: null } })] },
       orderBy: [{ createdAt: "desc" }, { id: "asc" }], select: { id: true, caseNumber: true, closedAt: true, corpJob: { select: { occupationRef: true, currentStep: true } } } });
     const ids = cases.map((c) => c.id);
     const [roster, vis] = ids.length ? await Promise.all([
@@ -134,8 +143,8 @@ export class CompanyRoster {
       .sort((a, b) => Number(a.step === STEP_LABELS.CLOSED) - Number(b.step === STEP_LABELS.CLOSED));
   }
 
-  private async fileView(db: Reader, firm: string, caseId: string): Promise<FilePortal> {
-    const co = await this.lmiaFile(db, firm, caseId);
+  private async fileView(db: Reader, ctx: StaffContext, caseId: string): Promise<FilePortal> {
+    const firm = ctx.firmId, co = await this.lmiaFile(db, ctx, caseId);
     const [c, r, v] = await Promise.all([
       db.foCompany.findFirst({ where: firmScope(firm, { id: co }), select: { operatingName: true } }),
       db.platClientRosterFile.findFirst({ where: firmScope(firm, { foCompanyId: co, caseId }), select: { id: true } }),
@@ -144,18 +153,23 @@ export class CompanyRoster {
     return { caseId, company: { id: co, name: c?.operatingName ?? "" }, onRoster: !!r, employerItemsOn: v?.employerItemsOn ?? false };
   }
 
-  /** The firm's own LMIA file (a case with an LMIA job whose client is a company), of `companyId` when given; returns its
-   *  company. Anything else is the one 404. */
-  private async lmiaFile(db: Reader, firm: string, caseId: string, companyId?: string): Promise<string> {
-    const c = await db.case.findFirst({ where: firmScope(firm, { id: caseId, corpJob: { isNot: null } }), select: { clientOfFirm: { select: { foCompanyId: true } } } });
+  /** The firm's own LMIA file (a case with an LMIA job whose client is a company) that the caller may see (caseScope), of
+   *  `companyId` when given; returns its company. Anything else is the one 404. */
+  private async lmiaFile(db: Reader, ctx: StaffContext, caseId: string, companyId?: string): Promise<string> {
+    const c = await db.case.findFirst({ where: { AND: [caseScopeWhere(await caseScope(db, ctx)), firmScope(ctx.firmId, { id: caseId, corpJob: { isNot: null } })] },
+      select: { clientOfFirm: { select: { foCompanyId: true } } } });
     const co = c?.clientOfFirm?.foCompanyId;
     if (!co || (companyId && co !== companyId)) return notInFirm("LMIA file");
     return co;
   }
 
-  /** The firm's own live (not merged-away) company; anything else is the one 404. */
-  private async company(db: Reader, firm: string, companyId: string) {
-    const c = await db.foCompany.findFirst({ where: firmScope(firm, { id: companyId, mergedIntoId: null }), select: { id: true } });
+  /** The firm's own live (not merged-away) company, or also a merged-away one when `merged`; anything else is the one 404. */
+  private async company(db: Reader, firm: string, companyId: string, merged = false) {
+    const c = await db.foCompany.findFirst({ where: firmScope(firm, { id: companyId, ...(merged ? {} : { mergedIntoId: null }) }), select: { id: true } });
     return c ?? notInFirm("company");
+  }
+
+  private async live(firm: string, companyId: string) {
+    return withFirm(firm, async () => !!(await this.db.foCompany.findFirst({ where: firmScope(firm, { id: companyId, mergedIntoId: null }), select: { id: true } })));
   }
 }

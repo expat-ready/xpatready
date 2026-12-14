@@ -13,6 +13,8 @@ What could break: nothing that runs today: new routes only, no screen calls them
   * `setRoster` — `PUT …/portal/roster/:caseId { on }` (`agent/portal:manage`, BR-12): one statement each way on the roster's unique key (`insert … on conflict do nothing returning` / `delete … returning`), so a repeat or two clicks at once write one row and one line. Off removes the file from every seat (they read the roster; CP9-3's per-seat listings cascade with the row). Answers the panel.
   * `filePortal` — `GET /api/platform/client-identity/files/:caseId/portal` (`agent/portal:list`): `{ caseId, company: {id, name}, onRoster, employerItemsOn }` for the file header (BR-13's line and the m3 chip).
   * `setEmployerItems` — `PUT …/files/:caseId/portal/employer-items { on }` (`agent/portal:manage`): `employer_items_on` (off by default); CP1-PORTAL-SWITCH's row pattern (row made if missing, locked, one line per change); `portal_on` is never written here. Allowed while the file is off the roster (m3); sends nothing.
+  * Only files the caller may see (`caseScope`, CS-S1's one rule: `view.all`, or `view.own` with file owner or a team row): any other is left out of the panel and is the one 404 on the header, toggle and switch (review I1, break m2).
+  * After a company merge (FO-9b keeps the file's client on the merged-away company): "off" works through the file's own company id, answering the file header's line; "on" needs a live company (break M1). "Off" on a file never switched makes no row (break m1).
   * 404 for another firm's company or file, a merged-away company, another company's file, a case with no LMIA job, a malformed id (PF-28's order: id 404, then body 422, then the record 404). Audit actions: `platform.client.roster_file_added` / `_removed`, `platform.portal.employer_items_on` / `_off`, each with the case id, no name or email.
 * `staff/routes.ts`: `CompanyRosterController`, the four routes, keys as BR-9.
 * `features/platform-company-roster.ts` (new): registers it (CP9-2's feature file unchanged, so its provider-count check holds).
@@ -30,8 +32,9 @@ Stop after 3 tries on the same failing test, then "Question for the tech lead".
 * the panel read lists seats and files of this company only: **P pass** one seat (not C2's), two LMIA files (not the plain case, not C2's file); **P fail** another firm's staff → 404.
 
 ## Checks
-* `tsx … tests/check_cp9_2b_staff_routes.ts`: **25 passed, 0 failed** (exit 0).
-* Mutation: `lmiaFile` without the company match (`if (!co)`) → 3 FAIL (C2's file accepted on CO's roster, then the counts), restored → 25/0.
+* `tsx … tests/check_cp9_2b_staff_routes.ts`: **32 passed, 0 failed** (exit 0).
+* Mutation: `lmiaFile` without the company match (`if (!co)`) → 3 FAIL; without `caseScope` → 4 FAIL (I1, M1 rows); the switch without its row lock → the 8-click race FAIL in 2 of 3 runs; each restored → 32/0.
+* Type check of the changed files and their imports (`tsc --noEmit`, a files-only tsconfig): exit 0 (the whole project runs out of memory in this container).
 
 Duplicate check: searched `BACKLOG.md` and `history/BACKLOG-done-*.md` (CP9-2b only as this row), open PRs (#6779 CP9-3 is the employer's read; it touches neither `staff/routes.ts` nor a staff route), `main`'s code (`client-identity/staff/routes.ts` has portal invite/manage for principals only; `company-seats.ts` no read or roster route; nothing writes `platform_client_roster_file` or `employer_items_on`), `qa/BUGS.md` (none); none.
 Docs read: none (no new library API: NestJS decorators, Prisma client and zod as already used in `company-seats.ts` and `portal-switch.ts`).
@@ -40,6 +43,12 @@ Card: `api/src/platform/MODULE.rows/CP9-2b.md`.
 On the demo: nothing to click yet (no screen until CP9-5). Through the API at :4400 as Owner: `GET /api/platform/client-identity/companies/<company id>/portal`.
 Cost: US$0 (no model call, live AI off).
 
+## Review and break
+* Round 1 (reviewer, `qa/reviews/claude-runtime-cp9-2b.review.md`) on 482c093403: **Changes**: I1 no `caseScope` → fixed (both reads and all writes, test pair K fail/K pass); I2 no race on the switch → 8-click race test; N3 id-before-body order → tested; P1 (Pre-existing) `portal-switch.ts` `ownCase` also skips `caseScope`: not this row (CP1-PORTAL-SWITCH's file), question 3.
+* Break round 1 (`qa/reviews/claude-runtime-cp9-2b.break.md`) on 482c093403: 0 Blocker, 1 Major, 2 Minor: M1 merged company → fixed ("off" through the file's own company; tests); m1 "off" made a row → fixed (test); m2 = I1.
+
 ## Questions for the tech lead
 1. **Each seat's listed files (`files[]` in §6's seat row).** They live in CP9-3's `platform_client_seat_file` (#6779, queued, not on main yet). Recommend: this PR ships the panel without the per-seat list; the seat's scope is in it; the list is one line in `panel` once #6779 is on main (CP9-5 needs it, so either a one-line follow-up here or CP9-5 adds it).
 2. **Route names.** §6 names `PUT /api/runtime/cases/:id/corporate/portal-switch` for the file's switch; the row says "under the client-identity staff routes". Recommend the row: `PUT /api/platform/client-identity/files/:caseId/portal/employer-items` (and `GET …/files/:caseId/portal`), so it never mixes with CP1-PORTAL-SWITCH's `…/cases/:caseId/portal-switch` (the client's own portal switch).
+3. **`caseScope` on CP1-PORTAL-SWITCH's route** (review P1, pre-existing on main): `portal-switch.ts` `ownCase` reads by firm only. Recommend a small row for it (not this PR's file).
+4. **The survivor's panel after a company merge** (break M1's rest): the survivor's panel does not list the merged-away company's files or seats; they stay reachable through the file header and the old company's id for "off". Recommend the merge rule for seats and roster is settled with FO-9b's owner (follow `merged_into_id` or move the rows at merge), as one row.

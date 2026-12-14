@@ -191,6 +191,40 @@ try {
     lines("platform.client.roster_file_added") === 2 && lines("platform.client.roster_file_removed") === 1 && lines("platform.portal.employer_items_on") === 2 && lines("platform.portal.employer_items_off") === 1 && allLines() === 6
       && sql(`select count(*) from audit_event where (action like 'platform.client.roster_file_%' or action like 'platform.portal.employer_items_%') and (case_id is null or firm_id <> '${FA}')`) === "0");
   ok("CP9-2b A fail: no line holds an email address or a name", sql(`select count(*) from audit_event where (action like 'platform.client.roster_file_%' or action like 'platform.portal.employer_items_%') and (detail::text ~ '@|Pat|Contact' or summary ~ '@|Pat')`) === "0");
+
+  // Round 1 fixes (review I1, I2, N3; break M1, m1, m2), each with its counts from here.
+  const before = allLines();
+  const sRace = await Promise.all(Array.from({ length: 8 }, (_, i) => items(i % 2 ? tManager : tOwner, F2.id, { on: true })));
+  ok("CP9-2b S fail (review I2): eight \"on\" clicks at once on the switch → all 200, one line", sRace.every((r) => r.status === 200 && r.body.employerItemsOn === true) && allLines() === before + 1
+    && lines("platform.portal.employer_items_on") === 3, sRace.map((r) => r.status));
+  const neverOff = await items(tOwner, F3.id, { on: false });
+  ok("CP9-2b S fail (break m1): \"off\" on a file never switched → 200 off, no row made, no line", neverOff.status === 200 && neverOff.body.employerItemsOn === false && vis(F3.id) === "none" && allLines() === before + 1, neverOff.body);
+  const order1 = await roster(tOwner, "nope", { on: "yes" }), order2 = await items(tOwner, "nope", {}), order3 = await roster(tOwner, F1.id, { on: "yes" }, "nope");
+  ok("CP9-2b F fail (review N3): a malformed id with a bad body → 404 (the id first), on both writes", order1.status === 404 && order2.status === 404 && order3.status === 404, [order1.status, order2.status, order3.status]);
+
+  // Review I1, break m2: only files the caller may see (caseScope). user-T (Case Manager: portal:manage) loses view.all and
+  // keeps view.own, with an open team row on F1 only: F1 is in the panel and changeable; F2 is left out and the one 404.
+  sql(`delete from platform_role_permission where role = 'CASE_MANAGER' and permission_key = 'agent/case:view.all';
+    insert into platform_role_permission (role, permission_key) values ('CASE_MANAGER', 'agent/case:view.own') on conflict do nothing;
+    insert into case_team_member (id, firm_id, workspace_id, case_id, user_id, role, assigned_by) values (gen_random_uuid(), '${FA}', '${W}', '${F1.id}', 'user-T', 'OFFICER', 'seed:cp92b')`);
+  const tOwn = await staff("sample-firm", "user-T"), mid = allLines();
+  const pOwn = await panel(tOwn), hOwn2 = await header(tOwn, F2.id), rOwn2 = await roster(tOwn, F2.id, { on: false }), iOwn2 = await items(tOwn, F2.id, { on: false });
+  ok("CP9-2b K fail (review I1): view.own without a part on F2 → F2 left out of the panel; its header, toggle and switch → 404; nothing written",
+    pOwn.status === 200 && pOwn.body.files?.map((f) => f.caseId).join() === F1.id && hOwn2.status === 404 && rOwn2.status === 404 && iOwn2.status === 404
+      && rosterRows().includes(F2.id) && vis(F2.id) === "true null" && allLines() === mid, [pOwn.body.files, hOwn2.status, rOwn2.status, iOwn2.status]);
+  const rOwn1 = await roster(tOwn, F1.id, { on: true }), iOwn1 = await items(tOwn, F1.id, { on: false });
+  ok("CP9-2b K pass (review I1): with a team row on F1 the same person puts it on the roster and switches its items off → 200, two lines",
+    rOwn1.status === 200 && rosterRows().includes(F1.id) && iOwn1.status === 200 && iOwn1.body.employerItemsOn === false && allLines() === mid + 2, [rOwn1.status, iOwn1.body]);
+
+  // Break M1: CO merged into C2 (FO-9b keeps the files' client on CO). F2 can still be taken off through its own company id;
+  // putting a file on a merged-away company's roster → 404; the merged-away company's panel → 404.
+  sql(`set session_replication_role = replica; update fo_company set merged_into_id = '${C2}', merged_at = now() where id = '${CO}'; set session_replication_role = origin;`);
+  const m0 = allLines();
+  const mOff = await roster(tOwner, F2.id, { on: false }), mOn = await roster(tOwner, F1.id, { on: true }), mPanel = await panel(tOwner), mViaSurvivor = await roster(tOwner, F2.id, { on: false }, C2);
+  ok("CP9-2b R pass (break M1): after a merge, F2 comes off through its own (merged-away) company → 200 with the file's line (onRoster false), one line",
+    mOff.status === 200 && mOff.body.caseId === F2.id && mOff.body.onRoster === false && !rosterRows().includes(F2.id) && allLines() === m0 + 1 && lines("platform.client.roster_file_removed") === 2, mOff.body);
+  ok("CP9-2b R fail (break M1): after a merge, \"on\" through the merged-away company → 404; its panel → 404; the survivor's id for CO's file → 404",
+    mOn.status === 404 && mPanel.status === 404 && mViaSurvivor.status === 404 && allLines() === m0 + 1, [mOn.status, mPanel.status, mViaSurvivor.status]);
 } finally {
   for (const a of apps) await a.close().catch(() => undefined);
   try { execFileSync(join(BIN, "dropdb"), [...PG, "--if-exists", "--force", DB]); } catch { /* left for the next run's drop */ }
