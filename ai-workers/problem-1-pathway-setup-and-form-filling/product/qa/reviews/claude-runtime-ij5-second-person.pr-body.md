@@ -69,7 +69,10 @@ Docs read: none (no new library API).
 * Round 2 at 7ceffb3e4a (`screen-reviewer`, diff since 99521221746): **Approve**, 0 Important, 0 Nit; every round 1 finding fixed; its own run 37/0. It also checked that a different approver still releases after the `[""]` fallback (201).
 * Breaker round 2 at 7ceffb3e4a: the Blocker is fixed (409 "you submitted it" on approve, 403 on pack release, nothing released; with no author truly found, `author_id` ""). Minor 2 and 3 fixed; review-queue "mine" holds with a re-cased id. One new Minor:
   * m5 (`sameRevision`, made async in round 1, read the person's name with `this.db` inside `saveRequirement`'s open transaction, so 15 or more stale saves at once filled the connection pool: P2028, 500s): fixed in the next commit. `sameRevision` reads with the caller's client (the transaction). Fail test first, part (g): `{"409":7,"500":18}`, then 25 × 409.
-* That push follows round 2, so per REVIEW.md §6 a fresh reviewer reviews the whole current head (`Fresh reviewer:` line).
+* That push follows round 2, so per REVIEW.md §6 a fresh reviewer reviewed the whole current head.
+* Fresh reviewer at 33c85646d4 (`qa/reviews/claude-runtime-ij5-second-person.fresh-review.md`, whole head, own view before reading the earlier reports): **Approve**, 0 Important, 1 Nit, 1 Pre-existing. Its own run 39/0. Its own mutation (the `[""]` fallback removed) gave 38/1, with part (f) at 201. Journey score (API only) 8.5/10.
+  * N1 (Nit: the combination's "approved by" shows a stored word that is neither simulated nor `ourstaff:`, e.g. `system:studio`, where it said "Approver"; Studio-only readers): left. A code push now would need a further review round; Question 5.
+  * P1 (Pre-existing: the "only the owner can do this" checks still compare raw ids: `library-changes.ts` 215 and 296, `lifecycle.ts` 284 and 346, `library-items.ts:284`, `intake.ts:158`, `proposals.ts:970`; they fail closed, never a way round a second-person rule): Question 5.
   * m4 (our staff's own session gets 401 on /api/activity and /api/releases, case-side paths; from IJ-4): IJ-4's Question 4 already gives it to IJ-6, which moves the Studio pages onto the session.
 
 ## Questions
@@ -79,4 +82,6 @@ Docs read: none (no new library API).
 3. Question for the tech lead (reviewer's question 1): firm staff still receive the raw `ourstaff:<uuid>` in `/api/releases` (`author`, `submitter`, `approver`) and in `actor` on `/api/activity`. Ruling 9 covers names, not ids, so I kept them (the web's names are IJ-6's). Recommendation: drop our staff's ids from firm reads in IJ-6, when the pages move to the session and stop needing them.
 4. Question for the tech lead (reviewer's question 3): some Studio name helpers still look only in the simulated list and say "A person" or "Another person" for our staff (`library-changes.ts` 215 and 296, `lifecycle.ts:284`, `document-supplies.ts:87`, `impact.ts:80`, `intake.ts` 148 and 203). Recommendation: IJ-6 takes them with the pages (one `actorNameOf` call each), else an X-row.
 
-Context share: about 45%. Cost: US$0.
+5. Question for the tech lead (fresh reviewer N1, P1): the "approved by" fallback for a non-staff stored word, and the owner-only checks that still compare raw ids (they fail closed, so an owner whose stored id differs in letter case is refused). Recommendation: IJ-6 takes both with Question 4's name helpers (one `sameActor` or `actorNameOf` call each), else one small runtime X-row.
+
+Context share: about 55%. Cost: US$0.
