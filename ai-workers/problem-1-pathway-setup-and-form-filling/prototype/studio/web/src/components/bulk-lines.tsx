@@ -8,6 +8,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { X } from "lucide-react";
 import { COPY_FROM_INTRO, OUTCOME_WORDS, PREVIEW_INTRO, PREVIEW_REMOVE_INTRO, UNDO_REFUSED_TITLE, undoRefusedHint, type ApplyResult, type BulkCombination, type BulkOp, type CopyFromApplied, type CopyFromResult, type LineKind, type Outcome, type PreviewResult, type PreviewTarget, type UndoResult } from "../../../contracts/lines-bulk";
 import { api, ApiError } from "@/lib/api";
+import { focusSoon } from "@/lib/focus-soon";
 import { Button, Dialog, Notice, Pill, Select } from "@/components/ui/controls";
 import { Spinner } from "@/components/ui/spinner";
 
@@ -37,17 +38,11 @@ export function useBulkLines(combinationId: string) {
   const opener = React.useRef<HTMLElement | null>(null);
   const undoBtn = React.useRef<HTMLButtonElement | null>(null);
   React.useEffect(() => { if (!toast || !shown || held) return; const h = setTimeout(() => setShown(false), 12_000); return () => clearTimeout(h); }, [toast, shown, held]);
-  /** Focus goes to `el` for a few frames, until the closing dialog has handed focus back (WCAG 2.4.3). */
+  /** Focus goes to `el` for a few frames, until the closing dialog has handed focus back (WCAG 2.4.3; lib/focus-soon, FOCUS-FRAME). */
   // Only while focus is lost (on the page body): once the person moves focus on, it is never taken back.
-  const focusSoon = (get: () => HTMLElement | null | undefined, tries = 20, force = false) => {
-    const el = get();
-    if (el?.isConnected && document.activeElement === el) return; // it holds: done
-    const lost = !document.activeElement || document.activeElement === document.body || !!document.activeElement.closest("[data-bulk-dialog]");
-    if (el?.isConnected && (lost || force)) el.focus();
-    if (tries > 0) requestAnimationFrame(() => focusSoon(get, tries - 1, force));
-  };
+  const lost = () => !document.activeElement || document.activeElement === document.body || !!document.activeElement.closest("[data-bulk-dialog]");
   const remember = () => { opener.current = (document.querySelector('[aria-haspopup="menu"][data-state="open"]') ?? document.activeElement) as HTMLElement | null; };
-  const back = () => focusSoon(() => opener.current);
+  const back = () => focusSoon(() => opener.current, { frames: 20, may: lost, retake: true });
   // Every tab of every combination may show a changed line: everything is read again.
   const refresh = () => void qc.invalidateQueries();
   const say = (t: Toast) => { setToast(t); setShown(true); };
@@ -58,7 +53,7 @@ export function useBulkLines(combinationId: string) {
       catch (e) { setShown(false); setToast(null); setRefused({ title: UNDO_REFUSED_TITLE(op), text: msg(e), hint: undoRefusedHint(op, short) }); refresh(); }
     } });
     // After Add, focus goes to the toast's Undo (the dialog's own close would hand it back to the menu's button).
-    focusSoon(() => undoBtn.current, 30, true);
+    focusSoon(() => undoBtn.current, { frames: 30, retake: true });
   };
   const runUndo = async () => { if (!toast?.undo || undoing) return; setUndoing(true); try { await toast.undo(); } finally { setUndoing(false); } };
   const undoButton = (where: "toast" | "note") => toast?.undo ? (

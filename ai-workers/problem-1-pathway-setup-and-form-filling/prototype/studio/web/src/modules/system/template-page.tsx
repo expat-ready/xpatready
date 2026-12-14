@@ -14,6 +14,7 @@ import { useQuery } from "@tanstack/react-query";
 import { FoldOut } from "@/components/fold-out";
 import { Button, Dialog, Field, Input, Notice, Pill, Table, Textarea } from "@/components/ui/controls";
 import { queryClient } from "@/lib/api";
+import { focusSoon as focusOnceDrawn } from "@/lib/focus-soon";
 import { momentWords } from "./contract";
 import { SystemFrame, takeArrival, useSystemStaff } from "./frame";
 import { systemApi, SystemApiError, useSystemToken } from "./session";
@@ -171,8 +172,11 @@ function TemplateBody() {
   };
   const insert = (f: string) => {
     const el = bodyRef.current, at = el ? el.selectionStart : shown.body.length, end = el ? el.selectionEnd : at, mark = `{{ ${f} }}`;
-    setText({ body: shown.body.slice(0, at) + mark + shown.body.slice(end) });
-    requestAnimationFrame(() => { if (el) { el.focus(); el.setSelectionRange(at + mark.length, at + mark.length); } });
+    const next = shown.body.slice(0, at) + mark + shown.body.slice(end);
+    setText({ body: next });
+    // FOCUS-FRAME: focus and the caret move once the new text is drawn in the box, never on a bet that the next frame
+    // comes first (the same pattern #5586 fixed in the channel tabs).
+    focusOnceDrawn(() => bodyRef.current, { ready: (b) => (b as HTMLTextAreaElement).value === next, then: (b) => (b as HTMLTextAreaElement).setSelectionRange(at + mark.length, at + mark.length) });
   };
   const tabs = t.channels;
   const onTabKey = (e: React.KeyboardEvent) => {
