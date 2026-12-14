@@ -347,3 +347,37 @@ Commit reviewed: `4ea8e784d19bb7da7b2007c953460a193b583330`. I read only `75bbf1
 * Finding 11 is fixed. No Important is open from any round, so the LR-133 condition holds. Nit 12 is optional.
 
 Verdict: Approve 4ea8e784d19bb7da7b2007c953460a193b583330
+
+---
+
+# Round 6 (fresh reviewer, diff only: `4ea8e784d1..d09c283949`)
+**0 Important, 1 Nit, 0 Pre-existing.**
+
+Scope (P-277, diff only): one merge of origin/main (`ed8c7e708f`, 18 commits from main up to `ea474b1c44`), plus the record commits `d2c96fa821`, `91d2ffedb7` and `d09c283949`. Nothing outside that diff is raised.
+
+## Checked
+* **This row's files are unchanged.** `git diff 4ea8e784d1..HEAD` restricted to the touch list is empty. The list is `api/src/{document-validity,features/document-validity,case-document-flags,case-prepare,document-type-defaults,submission}.ts`, `engine/{snapshot,validate}.ts`, `samples/stay-validity.json`, `prisma/migrations/20261214170000_shared__sa1b_validity/`, `prisma/schema/{filings,library}.prisma` and `tests/check_sa1b_validity.ts`.
+* **The merge is clean, with no hidden edits.** `git diff ed8c7e708f^2 HEAD -- prototype` (main against the head) lists exactly this row's 16 files. So the merge changed nothing beyond main's own commits, and the row's code is the code approved in round 5.
+* **No new migration.** The diff touches no file under `prisma/`. The newest folder is still `20261214170000_shared__sa1b_validity`, after main's newest, `20261214055200_cases__ag18_case`.
+* **Main's new code cannot reach this row.**
+  * Main adds no code that reads or writes `document_type.expiry_reference`, `filing.target_filing_on` or the row's validity warnings. The only `document_type` / `documentType` hits in main's added lines are the `fo_identity_check.document_type` column, a different table (`tests/check_qa612_expired_check.ts`, `identity-panel.tsx`).
+  * QA612's `inDate`/`firmToday`/`countingChecks` (`front-office/compliance/identity/service.ts:66-78`) and the retainer Send warning work only on `fo_identity_check`. The client-money report changes stay inside `client-money/reports/*`.
+  * Neither side imports the other. None of main's changed modules imports a row file, and no row file imports `identity`, `retainers` or `client-money`.
+* **Re-run:** on isolated copy `rv6` :4438 at `d09c283949`, `check_sa1b_validity.ts` passed **53/53** (exit 0). That matches the builder's report.
+* **PR body (`qa/reviews/claude-runtime-validity.pr-body.md`).** The new round-5 summary matches this file: finding 11 fixed in `4ea8e784d1`, Nit 12 left, 53/53. The rename bullet now names both commits correctly. The "Merged main again" section is accurate: 18 commits, no conflict, no migration after 20261214055200, none of this row's files touched.
+
+## New finding
+**13. Nit: the record for the Lead says the head's app code still equals `4ea8e784d1`, which is no longer true (bug class: stale record after merge).**
+* `qa/reviews/claude-runtime-validity.pr-comments.md:12` says "Every commit after 4ea8e784d1 is a record only … The app code at the head equals 4ea8e784d1". That line was written in `91d2ffedb7`, before the merge `ed8c7e708f` brought in main's app code (QA612, client-money reports).
+* `:15` asks only for `Lead allows round 5:`, while the PR body (`pr-body.md:148`) also asks for round 6.
+* **Fix:** reword `:12` to say "this row's files at the head equal 4ea8e784d1; everything else equals main at `ea474b1c44`", and add a line for the round-6 verdict. Records only; it does not block.
+
+## Journey test (reviewer, round 6)
+**8/10, unchanged.** The diff changes none of this row's code or screens, so the round-5 journey result still holds. See `journey-test-reviewer-2026-12-13.md`.
+
+## Verdict
+* The merge of main is clean and has no overlap in meaning with this row. The row's code is byte-identical to the round-5 approval, and its check passes 53/53 at the head.
+* No Important is open from any round, so the LR-133 condition (risky PR: schema or migration) holds. Nits 12 and 13 are optional.
+* This is round 6: it still needs the tech lead's round line (REVIEW.md §6), as the PR body asks.
+
+Verdict: Approve d09c283949df51c2681226f050d1ae9d82ed5aaf
