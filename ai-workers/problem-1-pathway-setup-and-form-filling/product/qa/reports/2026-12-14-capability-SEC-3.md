@@ -42,3 +42,12 @@ The desk dispatches `load-sec3` from main with firms_today=1 when no deploy is q
 The script needed no change; nothing was rewritten. No password, key or token was used or written (P-1022).
 
 **Waiting on, in order:** SE-5b's PR (none yet: the Visitor visa program, releases 1 and 2, added to `tools/staging-reset.ts`) merged → the desk runs `staging-reset.ts --dry-run`, then the real run, on staging → a deploy's check 6b prints `PASS seed: one Sample case opened` → one load-sec3 dispatch (firms_today=1). Shorter path if the Lead prefers: any released combination on staging (e.g. the five provincial streams from #6763's reset, if staging has a Provincial nominees program) is enough for check 6b; then SE-5b is not needed for SEC-3.
+
+## Round 3 (Lead 8 via desk 5, 14 Dec): "run on what main's reset gives today, without the streams" — seed NOT confirmable
+Checked in main's code (origin/main, 14 Dec):
+* `tools/staging-reset.ts` steps a–c (`seedSampleFirms`, `seedSampleFirmsFrontOffice`, `resetSampleFirmSettings`, lines 165-172) add firms, staff, grants, front office and settings only: **no configuration, no release, no case.** The only releases the reset makes are step d's provincial streams (lines 181-192).
+* The load needs at least one case on the smoke firm, or setup aborts: `sec3.k6.js` setup, "the Sample firm needs at least one case" (exit 108).
+* A case opens only on a released combination: `deploy-smoke.sh` check 6b (lines 258-273) opens one Sample case on the first combination `GET /api/runtime/openable` names, and otherwise WARNs "staging holds no released combination" (deploy 49183901277, 14 Dec 00:16Z).
+**So "without the streams" means 0 cases: a dispatch would end exit 108, a try spent for nothing (as 49073606147).** Seed status for desk 5: NOT confirmed; no dispatch yet. Tries used: 0 of 3.
+The streams would be the release the load reads, not what it measures: SEC-3 times case list, case page, form-fill read and answer save, not stream content. Not covered in the run either way: provincial stream content, Configurator authoring, release and client-link routes (only the four routes above are measured).
+Ways to a confirmed seed (Lead decides): (A, recommended) desk runs the reset **with** step d; if staging has a Provincial nominees program, one stream releases, the next deploy's check 6b prints PASS and qa tells desk 5 to dispatch. (B) If not, the Lead's A2 on #6466: release one combination on staging by the app's own release screens. (C) Wait for SE-5b (no PR yet).
