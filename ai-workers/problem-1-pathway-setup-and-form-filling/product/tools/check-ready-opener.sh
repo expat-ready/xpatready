@@ -407,7 +407,8 @@ RG="$TOOLS/../../../../.github/workflows/reviewer-gate.yml"
 ok "reviewer-gate.yml: main-copy events only, environment, checkout of main, App token naming exactly checks: write + reads, PR through env:, observe only" "$(python3 -I - "$RG" "$TOOLS/../../../../.mergify.yml" <<'PY' && echo 1
 import re, sys, yaml
 w = yaml.safe_load(open(sys.argv[1])); on = w[True] if True in w else w["on"]
-assert set(on) == {"pull_request_target", "issue_comment", "workflow_run", "check_run", "schedule", "workflow_dispatch"}, on
+# No pull_request_target (13 Dec): GitHub restricts it on public repositories by default (every run startup_failure).
+assert set(on) == {"issue_comment", "workflow_run", "check_run", "schedule", "workflow_dispatch"}, on
 assert w["permissions"] == {} and w["concurrency"]["cancel-in-progress"] is False, w
 (name, j), = w["jobs"].items()
 assert j["environment"] == "qa-pr-opener" and j["permissions"] == {"contents": "read"}, j
@@ -416,7 +417,7 @@ assert co["with"] == {"ref": "main", "persist-credentials": False}, co
 assert {k: v for k, v in app["with"].items() if k.startswith("permission-")} == {"permission-checks": "write", "permission-pull-requests": "read", "permission-contents": "read"}, app
 assert "${{" not in step["run"] and "--post-check" in step["run"] and not re.search(r"comment\.body|head\.ref|head_branch", str(step["env"])), step
 assert "'Claude Approvals'" in j["if"], j["if"]
-assert "github.event.pull_request.head.repo.full_name == github.repository" in j["if"], j["if"]
+assert "pull_request_target" not in j["if"] and "github.event.pull_request" not in str(w), j["if"]
 m = open(sys.argv[2]).read()   # step A is observe only, and a queue run never moves a PR's head (design note §2.2)
 assert "reviewer-gate" not in m, "a .mergify.yml condition names reviewer-gate: that is step B"
 assert re.search(r"(?m)^  mode: parallel", m) and not re.search(r"allow_inplace_checks:\s*true", m), "in-place queue checks became possible"
