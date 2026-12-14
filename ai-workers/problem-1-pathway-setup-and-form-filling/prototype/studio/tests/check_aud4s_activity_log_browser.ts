@@ -405,7 +405,10 @@ try {
   await p.locator("[data-audit-export]").focus(); await p.keyboard.press("Enter"); await p.locator('[role="dialog"]').waitFor(); await p.locator("[data-audit-export-confirm]").click();
   await p.locator("[data-audit-export-error]").waitFor();
   await p.locator('[data-audit-filter="area"]').selectOption("team"); await settled(p);
-  const errGone = await p.locator("[data-audit-export-error]").count() === 0, saidGone = (await said(p)) === "";
+  // QA-752: the list is not busy before the filtered read starts, so settled() can return at once: wait on the state this
+  // step judges (the refusal gone, the status words empty), bounded, and judge what was seen; never read at once.
+  const errGone = await p.locator("[data-audit-export-error]").waitFor({ state: "detached", timeout: 10_000 }).then(() => true, () => false);
+  const saidGone = await p.waitForFunction(() => document.querySelector("[data-audit-said]")?.textContent === "", undefined, { timeout: 10_000 }).then(() => true, () => false) && (await said(p)) === "";
   ok("AUD-4s break m3, m6: narrowing the filters takes away the last export's refusal and the last status words; fail side: they showed before the change", errGone && saidGone, { errGone, saidGone });
   await p.unroute("**/api/platform/audit/export?*");
 

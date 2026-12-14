@@ -5,5 +5,5 @@ BEGIN;
 DROP INDEX IF EXISTS "runtime_case_firm_id_old_system_number_idx";
 ALTER TABLE "runtime_case" DROP CONSTRAINT IF EXISTS "runtime_case_start_stage_ok", DROP CONSTRAINT IF EXISTS "runtime_case_automation_state_ok", DROP CONSTRAINT IF EXISTS "runtime_case_old_system_number_ok";
 ALTER TABLE "runtime_case" DROP COLUMN IF EXISTS "submitted_on", DROP COLUMN IF EXISTS "start_stage", DROP COLUMN IF EXISTS "automation_state", DROP COLUMN IF EXISTS "old_system_number";
-DELETE FROM "_prisma_migrations" WHERE migration_name = '20261213150000_cases__ag18_case';
+DELETE FROM "_prisma_migrations" WHERE migration_name = '20261214055200_cases__ag18_case';
 COMMIT;

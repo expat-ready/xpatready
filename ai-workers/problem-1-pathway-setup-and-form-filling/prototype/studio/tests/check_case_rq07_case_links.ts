@@ -172,16 +172,20 @@ try {
   ok("RQ-07 DW6 fail: no route of the controller is left undeclared (each names exactly one key, never a staff-only fallback)", ["link", "end", "list"].every((m) => keysOf(m).length === 1));
 
   // CS-V1 (CSV1-RQ07-ZOD): the route reads its body through the contract's schema before the service: a missing or a
-  // malformed field is 422 naming the field, and the service is never called (nothing written); a correct body reaches it.
+  // malformed field is 400 naming the field (the case side's status, #2619; NIGHTLY-RED-1211 j_10 W5), and the service is
+  // never called (nothing written); a correct body reaches it. A case id that is not a uuid is 404 before the body is read.
   let reached = 0;
   const route = new CaseLinksController({ link: async () => { reached++; return { ok: true }; } } as never);
   const viaRoute = (b: unknown) => run(async () => route.link({ platform: all }, A1.id, b));
   const rowsBefore = count();
   const missing = await viaRoute({ kind: "RELATED" }), malformed = await viaRoute({ toCaseId: "not-a-uuid", kind: "RELATED" });
-  ok("CS-V1 RQ-07 route fail: a body with a missing field (no toCaseId) is 422 naming toCaseId and never reaches the service (so nothing can be written)",
-    missing.status === 422 && missing.body?.code === "INVALID_BODY" && !!missing.body?.fields?.toCaseId && reached === 0 && count() === rowsBefore, { status: missing.status, fields: missing.body?.fields, reached });
-  ok("CS-V1 RQ-07 route fail: a body with a malformed field (toCaseId not an id) is 422 naming toCaseId and never reaches the service (so nothing can be written)",
-    malformed.status === 422 && malformed.body?.code === "INVALID_BODY" && !!malformed.body?.fields?.toCaseId && reached === 0 && count() === rowsBefore, { status: malformed.status, fields: malformed.body?.fields, reached });
+  ok("CS-V1 RQ-07 route fail: a body with a missing field (no toCaseId) is 400 naming toCaseId and never reaches the service (so nothing can be written)",
+    missing.status === 400 && missing.body?.code === "INVALID_BODY" && !!missing.body?.fields?.toCaseId && reached === 0 && count() === rowsBefore, { status: missing.status, fields: missing.body?.fields, reached });
+  ok("CS-V1 RQ-07 route fail: a body with a malformed field (toCaseId not an id) is 400 naming toCaseId and never reaches the service (so nothing can be written)",
+    malformed.status === 400 && malformed.body?.code === "INVALID_BODY" && !!malformed.body?.fields?.toCaseId && reached === 0 && count() === rowsBefore, { status: malformed.status, fields: malformed.body?.fields, reached });
+  const badId = await run(async () => route.link({ platform: all }, "not-a-uuid", {}));
+  ok("CS-V1 RQ-07 route fail (NIGHTLY-RED-1211, j_10 W5): a case id that is not a uuid is 404 even with a bad body, and never reaches the service",
+    badId.status === 404 && badId.body?.code === "NOT_FOUND" && badId.body?.detail === "No such case in your firm." && reached === 0 && count() === rowsBefore, { status: badId.status, code: badId.body?.code, reached });
   const fine = await viaRoute({ toCaseId: A3.id, kind: "RELATED" });
   ok("CS-V1 RQ-07 route pass: a correct body reaches the service", fine.status === 200 && reached === 1, { status: fine.status, reached });
 
