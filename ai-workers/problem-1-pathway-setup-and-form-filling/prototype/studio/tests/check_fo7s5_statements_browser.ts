@@ -211,7 +211,7 @@ try {
   const po = await tab(TOFFICER);
   await exportsPage(po);
   const oMenu = await po.locator('nav[aria-label="Money"] [data-money-menu]').allInnerTexts();
-  ok("FO-7s5 E2 pass: a Case Officer (no agent/billing:export) has no Exports in the menu and the page says \"You do not have access to exports\"",
+  ok("FO-7s5 E2 pass: a Case Officer (no agent/billing:export) has no Exports in the menu and the page shows the shared no-access state (ADOPT-19)",
     !oMenu.includes("Exports") && (await po.locator("[data-exports-refused]").count()) === 1 && (await po.locator("[data-export-start]").count()) === 0, { oMenu });
   await po.context().close();
 

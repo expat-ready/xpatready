@@ -184,4 +184,7 @@ rules:
       # fails ci through check-docs.sh.
       - "ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/sle-watch.py"
       - "ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/check-glossary.py"
+      # QA-1131 (Lead 7, 13 Dec): queue-only-merge.py, run by queue-only-merge.yml on every push to main (its exit code
+      # decides that job) and read by the Enforcer's C09; the approvals-caller test in check-ready-opener.sh names it.
+      - "ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/queue-only-merge.py"
     verdict: { claude: blocks }

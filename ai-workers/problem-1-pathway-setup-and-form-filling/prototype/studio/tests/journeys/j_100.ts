@@ -27,6 +27,7 @@ import { join } from "node:path";
 import { chromium, type Page } from "playwright";
 import { client, recorder } from "../runtime/api.ts";
 import launchLib from "../../acceptance/lib/launch-options.cjs";
+import { openFromHub } from "../lib/settings-hub.ts";   // ADOPT-13: the firm entries sit in the settings hub
 
 const NAME = process.argv[2] ?? "j100", PORT = Number(process.argv[3] ?? 4436), DBNAME = `xr_studio_${NAME}`, BASE = `http://localhost:${PORT}`;
 const SHOTS = join(import.meta.dirname, "..", "..", "..", "..", "product", "screens", "J-100", "screenshots"); mkdirSync(SHOTS, { recursive: true });
@@ -137,7 +138,7 @@ try {
   await signIn();
   ok("R1.100 W4: the Owner signs in by the sign-in card and is not asked again (every current version was accepted at sign-up)", (await p.locator("[data-terms-page]").count()) === 0 && (await p.locator("[data-account]").count()) === 1);
   await shot(p, "w4-signed-in-1440");
-  await p.locator('[data-staff-menu] [data-account-section="/platform/terms"]').click();
+  await openFromHub(p, "/platform/terms");   // ADOPT-13: Settings in the side menu, then Terms on the hub
   await p.locator("[data-acceptance]").first().waitFor({ timeout: 20_000 });
   const rows = await p.locator("[data-acceptance]").allInnerTexts();
   const who = email.split("@")[0];   // the Owner's display name (the sign-up's email before the @)
