@@ -69,7 +69,7 @@ sql(`insert into workspace (id, key, label) values ('00000000-0000-4000-8000-000
 for (const k of ["PLATFORM_IDENTITY", "PLATFORM_SAMPLE_SEED", "PLATFORM_LOCAL_SECRET", "IMPORT_CHECK_TARGET"]) delete process.env[k];
 process.env.PLATFORM_ENVIRONMENT = "local";
 
-const { ConfigReadGuard, Db } = await import("../api/src/core.ts");
+const { ConfigReadGuard, Db, Workspace } = await import("../api/src/core.ts");
 const { seedSampleFirms } = await import("../api/src/platform/seed-sample-firms.ts");
 const { PlatformClock } = await import("../api/src/platform/identity/port.ts");
 const { LocalIdentity } = await import("../api/src/platform/identity/local.ts");
@@ -131,7 +131,7 @@ let app: { close(): Promise<void> } | null = null;
 let svc: InstanceType<typeof ImportService> | null = null;
 try {
   const providers = [Db, { provide: APP_GUARD, useClass: ConfigReadGuard }, { provide: PlatformClock, useValue: clock }, { provide: IDENTITY_PORT, useValue: local }, PlatformIdentity, PlatformGuard, { provide: APP_GUARD, useExisting: PlatformGuard },
-    { provide: IMPORT_TARGETS, useValue: targets }, { provide: CONSENT_PORT, useValue: consentStore }, FrontOfficeImportTargets, { provide: SALES_PORTS, useValue: { audit: auditEvent, consent: consentStore } },
+    { provide: IMPORT_TARGETS, useValue: targets }, { provide: CONSENT_PORT, useValue: consentStore }, Workspace, FrontOfficeImportTargets, { provide: SALES_PORTS, useValue: { audit: auditEvent, consent: consentStore } },
     { provide: ImportService, useFactory: (d: InstanceType<typeof Db>) => (svc = new ImportService({ db: d, audit: auditEvent, files, targets: targets as never, jobs, notifications: fakeNotifications(), programs })), inject: [Db] }];
   @Module({ controllers: [PlatformIdentityController, ImportController, ServicesController] as never[], providers: providers as never[] }) class TestApp {}
   const nest = await NestFactory.create(TestApp, { logger: false }); await nest.listen(0, "127.0.0.1"); app = nest;

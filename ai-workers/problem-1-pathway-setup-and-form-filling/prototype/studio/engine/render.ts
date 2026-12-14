@@ -15,7 +15,7 @@ import { aboutOf, conditionSubjects, formSigners, isFilingFact, kkey, lineHolder
 import { FILING, PRINCIPAL_CHILDREN_WHEN, ROLE } from "../contracts/resolver.ts";
 import { isListRelation, listBoxWords, relativeOf } from "./runtime/relatives.ts";
 import { comparedFacts } from "./runtime/compared.ts";
-import { evalCondition, type Cond } from "./eligibility/condition.ts";
+import { evalCondition, falseAtAnyAge, type Cond } from "./eligibility/condition.ts";
 export { aboutOf, conditionSubjects, formSigners, kkey, lineHolders, peopleFor, signsForOthers, subjectsFor };
 export type { Known, Person, Role } from "./resolver.ts";
 
@@ -208,6 +208,11 @@ export function render(s: Snapshot, people: Person[], known: Known, opts: { docu
 
   // ------------------------------------------------------------ conditions: facts that decide what applies
   const deciders = new Map<string, { fact: string; about: string; decides: Set<string> }>();
+  // QA-1140: a condition that waits on the date ages are worked out on (the application date) but is false at every age
+  // the person can have from today on asks that date, never its other facts: a 40-year-old is not asked "If under 18".
+  const refDates = new Set(((s.derived_fields ?? []) as { executable?: boolean; reference?: string }[]).filter((d) => d.executable && d.reference).map((d) => d.reference!));
+  const notYet = (missing: string[], tree: unknown, subject: string): string[] =>
+    tree && missing.some((m) => refDates.has(m)) && falseAtAnyAge(s, known, tree, subject, today) ? missing.filter((m) => refDates.has(m)) : missing;
   const addDecider = (missing: string[], about: string, what: string) => { for (const m of missing) { if (m.startsWith("(")) continue; const a = isFilingFact(m, place.get(m)) ? FILING : about; const k = `${a}|${m}`; const d = deciders.get(k) ?? { fact: m, about: a, decides: new Set<string>() }; d.decides.add(what); deciders.set(k, d); } };
   // QA-149: an answered fact that a condition reads still decides it, decided or not, so it stays on the case and can be
   // changed (a child's "travelling alone" answered yes added a line, then the question was gone and could not be undone).
@@ -259,7 +264,7 @@ export function render(s: Snapshot, people: Person[], known: Known, opts: { docu
     for (const person of people.filter((x) => x.role === l.role && x.applies)) {
       const what = `whether ${person.label} files their own ${String(l.addsFiling!.filing ?? "application").toLowerCase()} application`;
       const c = lineCondition(s, known, people, person.id, tree);
-      if (c.applies === "cannot_tell") addDecider(c.missing, c.about ?? person.id, what);
+      if (c.applies === "cannot_tell") addDecider(notYet(c.missing, tree, c.about ?? person.id), c.about ?? person.id, what);
       keepAnswered(tree, conditionSubjects(people, person.id, tree.subjectKind), what);
     }
   }
@@ -269,7 +274,7 @@ export function render(s: Snapshot, people: Person[], known: Known, opts: { docu
   const checklist = s.document_requirements.flatMap((d) => {
     return lineHolders(people, d.who).map((person) => {
       const c = lineCondition(s, known, people, person, d.condition);
-      if (c.applies === "cannot_tell") addDecider(c.missing, c.about ?? person, `whether "${d.document_type}" is needed`);
+      if (c.applies === "cannot_tell") addDecider(notYet(c.missing, d.condition, c.about ?? person), c.about ?? person, `whether "${d.document_type}" is needed`);
       keepAnswered(d.condition, d.condition ? conditionSubjects(people, person, d.condition.subjectKind) : [], `whether "${d.document_type}" is needed`);
       return { lineage: d.lineage, requirement: d.document_type, document_type_key: (d as { document_type_key?: string }).document_type_key ?? null, person, person_label: label(person), base_or_conditional: d.base_or_conditional, provided_by: d.provided_by, applies: c.applies, missing: c.missing,
         status: c.applies === false ? "Not needed" : c.applies === "cannot_tell" ? "Cannot tell yet" : "Needed", why: d.condition_plain ?? (d.base_or_conditional === "base" ? "required for every person it names" : d.note ?? ""), source_quote: d.source_quote, origin: d.origin, item_status: d.status };
@@ -301,7 +306,7 @@ export function render(s: Snapshot, people: Person[], known: Known, opts: { docu
     const kind = r.when?.subjectKind;
     // R2: a rule's condition subject kind (CASE → the filing, a role → its people) wins over its "for whom".
     const subjects = subjectsFor(people, r.for_whom, kind === "EACH_APPLICANT" || kind === "EACH_PERSON" ? undefined : kind);
-    const results = subjects.map((person) => { const c = evalCondition(s, known, r.when, person); if (c.applies === "cannot_tell") addDecider(c.missing, person, r.then); keepAnswered(r.when, [person], r.then); return { person, person_label: label(person), applies: c.applies, missing: c.missing }; });
+    const results = subjects.map((person) => { const c = evalCondition(s, known, r.when, person); if (c.applies === "cannot_tell") addDecider(notYet(c.missing, r.when, person), person, r.then); keepAnswered(r.when, [person], r.then); return { person, person_label: label(person), applies: c.applies, missing: c.missing }; });
     return { id: r.id, then: r.then, when_plain: r.when_plain, for_whom: r.for_whom, results, origin: r.origin, item_status: r.status };
   });
 
@@ -326,7 +331,7 @@ export function render(s: Snapshot, people: Person[], known: Known, opts: { docu
       if (eff === "OPTIONAL" && c.applies === true) required = false;
       // Grounding audit finding 3: a question's own condition is decided by other answers; those questions are asked
       // (for the same person, or once for the case) so the dependent question can become reachable.
-      if (c.applies === "cannot_tell") addDecider(c.missing, subject, `whether "${p.question_text || f?.meaning || fact}" is asked`);
+      if (c.applies === "cannot_tell") addDecider(notYet(c.missing, p.condition, subject), subject, `whether "${p.question_text || f?.meaning || fact}" is asked`);
       keepAnswered(p.condition, [subject], `whether "${p.question_text || f?.meaning || fact}" is asked`);
     }
     const kv = known.get(kkey(about, fact)) ?? (rows.length ? known.get(kkey(about, fact, rows[0])) : undefined);
