@@ -83,3 +83,28 @@ The full video's length and every frame (I looked at 4 of the 12 shots). The cap
 live. Nobody walked it unaided, which stays with the founder (DEMO-RECORD).
 
 Verdict: Approve a1dd4c94f7b4ab97f808743483e1f39538c31934
+
+## Round 2 (diff only: `git diff a1dd4c94f7..5db1710a6d`, 3 commits)
+
+**0 Important, 1 Nit, 0 Pre-existing.** The diff is records only: the PR body file, plus this review and the journey-test
+file, committed word for word (`git diff 5db1710a6d` on both is empty). There was no Important in round 1 to check.
+
+**The PR body against the evidence.** Run 3 (12/12, exit 0, `2026-12-14T10-13-57`), the mutation (7 of 12, exit 1,
+scenes 6–10 naming the chrome) and my round 1 (Approve, 0/3/4, my run on :4493 12/12) match the logs and this file. The
+provenance line "film on 7061a7fb39 plus the edit committed unchanged as a1dd4c94f7; app main 2a770bec5d" agrees with
+finding 4. Commit times can't prove "unchanged", but my clean run on a1dd4c94f7 independently gives the same 12/12.
+Scene 5 is disclosed as Question 1. Runs 1 and 2 are the builder's own and I did not see their logs; they claim nothing
+the PR needs.
+
+**Each finding answered once.** Nit 2 is fixed in the private home at 5314aea; line 36 now reads "… once #6799 has merged
+(on 2a770bec5d it marks none)". Nits 1 and 3 and Pre-existing 4 are carried to the proposed PL-6b row (Question 3),
+which also covers re-filming scene 5. Pre-existing 5 goes to qa (Question 2), 6 to the Lead, and 7 to qa as a visual Minor.
+All seven are answered, once each.
+
+8. **Nit: describes a different symptom** (the PR body's Pre-existing 5 answer and its Question 2). The body says "the
+   select shows a name its state does not hold". The code says otherwise: `retainer-card.tsx:26` sets `repId`, so the
+   state does hold the name. The bug is the stale field error from `:44`, which nothing clears when the effect fills the
+   select, plus a button that stays enabled while the lists load (`:71`). Fix: word Question 2 as in finding 5, so qa
+   checks the right thing.
+
+Verdict: Approve 5db1710a6d0359a91ec38807abdee35a8dc96631
