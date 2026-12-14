@@ -155,3 +155,33 @@ Journeys: (1) The case officer resets, then opens the family case. Forms shows "
 Approve. No Important is open. The three Nits and the round-1 questions do not block.
 
 Fresh reviewer: Approve a1554dee24e3070b5b052e373c59369051865640
+
+## Fresh reviewer (3341f559, QA-391b test)
+
+0 Important, 1 Nit, 0 Pre-existing.
+
+Scope (REVIEW.md §6, diff only): `git diff a1554dee24..3341f559b0`. It changes one test file, `prototype/studio/tests/check_qa391_kept_forms_browser.cjs:44-55` (12 added lines, nothing removed). The other three files are this PR's records. I read the whole test to check the later steps.
+
+**Does the test still prove QA-391b's rule?** Yes. Neither assertion changed (lines 73 and 75). Line 73 says no "Copy, not for filing" row tells the user "to file it". Line 75 says at least one such row reads "Facts changed since this copy was made", and every such row says "generate a new copy to check the current answers". `onlineOld.length > 0` is still required, so an empty set still fails, as it did in CI part 20. The fix supplies the out-of-date Online copy that the story used to leave behind as a side effect of the QA-1081 bug. It does not loosen the rule. Making the state inside the test is the right root-cause fix: the old step depended on the bug this PR removes.
+
+**Are the routes used as a person would?** Yes.
+* The case officer (`user-O`) changes the open filing's Paper IMM 5257 to Online with a reason and the plan's `version`, through `PATCH /runtime/items/:id/channel` (`case-prepare.ts:1024`).
+* The case's own client actor (`kase.client`, which is `clientActorId`, `runtime.ts:525`) changes an existing answer with `expectedId`, through `PUT answers`.
+
+There are no SQL writes in this part, and the new set-up step (line 55) fails if either call is refused or if no Paper IMM 5257 or no fitting question is found (status 0).
+
+**Can the fact filter pick something odd?** It allows only a single text answer that already exists. It excludes group rows, hidden questions, option lists and phone numbers, and any fact matching email, UCI, number, passport or name. It never picks a deciding Yes/No or option question, so no form's applicability changes, and QA-391a/c ran before this step in any case. An odd pick fails rather than passing falsely: a refused value fails line 55, and a fact the copy does not read leaves `onlineOld` empty, which fails line 75. See Nit 1.
+
+**Does it disturb the later steps?** No.
+* The thin-case child (M2) is on a different case.
+* The Partner steps (M1, M3) re-read the forms after this step. If the open filing is the Partner's, their IMM 5257 is now Online and its copy is out of date. That copy is still `GENERATED`, unlocked and has no by-hand fields, so `toLock` can still choose it. Once the Partner is not travelling it is still a kept row, and M1 and M3 assert only the reason, "never filed" and the by-hand words. They do not assert channel or freshness.
+
+Run by me: a fresh isolated copy of 3341f559 (`tools/isolated.sh rv6765 4463 start`, stopped on exit, never :4400), running `node tests/check_qa391_kept_forms_browser.cjs 4463 xr_studio_rv6765`. Result: **25 PASS, 0 FAIL, "all passed"**, including the new `QA-391b setup` and `QA-391b pass` lines. This matches the builder's run.
+
+Findings:
+1. **Nit**, `tests/check_qa391_kept_forms_browser.cjs:53` (test robustness). The question filter does not require a fact that the IMM 5257 copy actually reads. It takes the first fitting text answer of that person in questionnaire order. If the questionnaire is reordered, the change could land on a fact the copy does not use. The failure would then show at line 75 with only row keys, not at the set-up step that names the fact (line 55 prints `fact` only on failure). Fix: prefer a fact the form reads, or have line 75's failure detail include `q.fact`. It fails closed, so it does not block.
+
+Journey test: no screen or product code changed in this push. The journey score above (8/10, provisional) stands for the product. This push only restores a regression check that guards it.
+
+Verdict: Approve 3341f559b013dc9acd62abd8c0c652eb10ee42d3
+Fresh reviewer: Approve 3341f559b013dc9acd62abd8c0c652eb10ee42d3

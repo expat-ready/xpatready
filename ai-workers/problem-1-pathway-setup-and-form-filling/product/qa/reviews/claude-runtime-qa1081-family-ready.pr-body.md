@@ -64,3 +64,5 @@ Duplicate check: searched BACKLOG*.md (only this row; PL-2, IR-2, SE-3 named in 
 - N2: `demo-golden-check.ts:87` could excuse the representative-review line only when `owes === "representative"` (the "representative left the firm" line is staff's; the story never raises it).
 - N3: `demo-golden.sh` prints a Must fix with the server's "CRITICAL: " prefix on FAIL; strip it for plain words.
 Recommendation: one small follow-up PR for the three, after this merges.
+
+**After Ready: pr-suites part 20** failed `check_qa391_kept_forms_browser.cjs` step QA-391b (it relied on the story leaving the Online IMM 5257 copies out of date, the bug this PR fixes). Fixed in 3341f559b0, test only: the test makes its own out-of-date "Copy, not for filing" through the product's routes (the open filing's Paper IMM 5257 filed Online with a reason, then the client changes one of that person's text answers). Fresh isolated copy: 25 PASS, exit 0 (builder and reviewer each ran it). Fresh reviewer: Approve 3341f559b0, 0 Important, 1 Nit (name the changed fact in the step's failure detail; follow-up with the three above).
