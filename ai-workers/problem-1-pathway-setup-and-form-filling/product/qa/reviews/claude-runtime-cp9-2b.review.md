@@ -57,3 +57,51 @@ Changes: fix 1 and 2, each with a failing test first (REVIEW.md §7). Then round
 **Verdict: Block** (open Important: 1, 2; screen-skill wording)
 
 Reviewer: Changes 482c0934034e0dfb36f11361bd022df2a8124447
+
+---
+
+# Review round 2 (diff only): `482c0934034e0dfb36f11361bd022df2a8124447..629c106b94cca1af1eae4eb6f5894fe3c9596324`
+
+0 Important, 1 Nit, 0 Pre-existing
+
+Read only `git diff 482c093403..629c106b94`: `company-roster.ts` and the test. The records files in the diff (`.break.md`, `.pr-body.md`, this file) are skipped under REVIEW.md §2.
+
+## What I ran
+* Head: `tsx … tests/check_cp9_2b_staff_routes.ts` → **32 passed, 0 failed**.
+* No lock: removed `for update` (`company-roster.ts` employer-items row read) and ran it 3 times. Runs 1 and 2 → 30/2 (the I2 race and the m1 count both fail); run 3 → 32/0. That matches the builder's "fails in 2 of 3". A concurrency proof can only fail when the race actually happens, so I accept it.
+* Two more mutations, then restored (`git status` clean):
+  * `caseScopeWhere` dropped from `lmiaFile()`;
+  * `parseInput` moved ahead of `idOk` in `setEmployerItems`.
+  Result: **27/5**. The K pass/fail I1 pair, the N3 order test and the two M1 tests fail.
+
+## Round-1 findings
+1. **Important 1 (missing case-scope check): fixed, at the root cause.**
+   * `files()` and `lmiaFile()` now AND `caseScopeWhere(await caseScope(db, ctx))` with the firm scope.
+   * `lmiaFile()` is the one gate for the header, the toggle and the switch, and `fileView()` goes through it.
+   * Proved by the K fail/K pass pair: user-T with `view.own` and a team row on F1 only. F2 is left out of the panel and gets 404 on its header, toggle and switch, with nothing written. F1 is changeable, with two lines.
+   * The mutation above shows the test bites.
+2. **Important 2 (race claimed, not run): fixed.** There is now an 8-click race on the switch: all 200, one line. It fails without the lock (see above).
+3. **Nit 3 (untested order): fixed.** A malformed id with a bad body → 404 on both writes, including a malformed company id (order3). Mutation-checked.
+4. **Pre-existing 4:** left as the PR's question 3, which is the right home for it.
+
+## New in this diff (break M1, m1)
+* **M1: off through a merged-away company; on needs a live one.** Tested both ways. `company(…, !on)` together with `lmiaFile(…, co)` still requires the file's own client company to be `co`, so the merge does not open any other file.
+* **m1: off on a file never switched.** The early return makes no row and no line. Tested. It runs without the row lock, but there is no row to race on. A concurrent "on" then creates the row and writes its own single line, the same result as running off before on.
+
+5. **Nit (two response shapes on one route):** `company-roster.ts:94`. `PUT …/portal/roster/:caseId` answers the panel `{companyId, extraOn, seats, files}` when the company is live. After a merge it answers the file's `FilePortal` `{caseId, company, onRoster, employerItemsOn}` instead.
+   * The reason holds: the merged-away company's panel is 404.
+   * But CP9-5 has to branch on the shape, and the class comment does not name this.
+   * Fix: one line in the header comment (or always answer `FilePortal` for "off" once the company is merged away, as it does now, and name it in the MODULE card). Wording only, no blocker.
+
+## Questions
+No new ones. The PR's questions 1 to 4 cover the left-out work, including 4: the survivor's panel after a merge.
+
+## Journey test
+Still not applicable: API-only row, no screen until CP9-5.
+
+## Verdict
+No open Important. Each round-1 Important is fixed with a test that fails without the fix (REVIEW.md §5 is satisfied for this permissions PR).
+
+**Verdict: Approve**
+
+Reviewer: Approve 629c106b94cca1af1eae4eb6f5894fe3c9596324
