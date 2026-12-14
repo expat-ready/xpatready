@@ -14,3 +14,26 @@ export function evalCondition(s: Snapshot, known: Known, tree: any, about: strin
   try { const e = evaluate(node as PredicateNode, factsOf(known, about), derived); return { applies: e.result, missing: e.missing }; }
   catch (e) { return { applies: "cannot_tell", missing: [`(not executable: ${(e as Error).message.slice(0, 80)})`] }; }
 }
+
+/** QA-1140: whether a condition is false whatever the date ages are worked out on turns out to be, from `from` on, while
+ *  that date is unanswered. An age in whole years takes each value once a year, so reading the date as `from` and each
+ *  of the next 100 anniversaries meets every age the person can have. Only for conditions whose unanswered dates are
+ *  all age references (a day count can cross a window between two samples); facts given are never replaced. */
+export function falseAtAnyAge(s: Snapshot, known: Known, tree: any, about: string, from: Date): boolean {
+  if (!tree) return false;
+  const { subjectKind: _k, ...node } = tree;
+  const text = JSON.stringify(node);
+  const derived = (s.derived_fields ?? []).filter((d: any) => d.executable && CALCULATIONS[d.calculation] && text.includes(`"${d.id}"`));
+  const facts = factsOf(known, about), unset = (v: unknown) => v === undefined || v === null || v === "";
+  const open = derived.filter((d: any) => d.reference && unset(facts[d.reference]));
+  if (!open.length || open.some((d: any) => d.calculation !== "age_in_years")) return false;
+  try {
+    for (let k = 0; k <= 100; k++) {
+      const on = new Date(from); on.setUTCFullYear(on.getUTCFullYear() + k);
+      const at = { ...facts };
+      for (const d of open) at[d.reference] = on.toISOString().slice(0, 10);
+      if (evaluate(node as PredicateNode, at, derived).result !== false) return false;
+    }
+    return true;
+  } catch { return false; }
+}
