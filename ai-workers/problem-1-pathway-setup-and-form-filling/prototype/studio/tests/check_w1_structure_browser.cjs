@@ -474,7 +474,8 @@ const esc = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
   await state("long-name");
   await p.route("**/api/structure?*", async (r) => { await new Promise((x) => setTimeout(x, 1500)); await r.continue().catch(() => undefined); });
   await p.goto(`${BASE}/structure`);
-  await p.locator('[aria-busy="true"]').waitFor();
+  // ADOPT-04: the route's own skeleton ([data-page-loading], also aria-busy) shows while the page's chunk loads; wait for the page's.
+  await p.locator('[aria-busy="true"]:not([data-page-loading])').waitFor();
   step("loading: skeleton lines with a status for screen readers", await p.getByRole("status").filter({ hasText: "Loading the program structure" }).count() === 1);
   await p.screenshot({ path: path.join(SHOTS, `${String(++n).padStart(2, "0")}-loading-1440.png`) });
   await p.unroute("**/api/structure?*");
