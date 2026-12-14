@@ -1,6 +1,6 @@
 # qa findings closed on 14 Dec 2026 by close-by-evidence sweep C (moved word for word from `qa/BUGS.md`, AGENTS.md rule 8)
 
-Sweep C (records only, from the tech lead): the open Minor rows in the top half of `qa/BUGS.md`'s table that no open PR names or edits, re-checked on main f383b08e1 by the merged PR that names each and by reading main's code. Report: `qa/reports/2026-12-14-close-by-evidence-sweep-c.md`.
+Sweep C (records only, from the tech lead): the open Minor rows in the top half of `qa/BUGS.md`'s table that no open PR names or edits, re-checked on main f383b08e1 by the merged PR that names each and by reading main's code. Report: `qa/reports/2026-12-14-close-by-evidence-sweep-c.md`. Merged with main d85cec838 after #7006: every row below was word for word the same there. QA-425 was not closed: it stays open in `qa/BUGS.md`, narrowed to the merge of the near-twin types (reviewer, 14 Dec).
 
 ## QA-423 — closed 14 Dec 2026, sweep C
 
@@ -17,14 +17,6 @@ Proof: Fixed by #6932 MINOR-BATCH-S4 (merged 14 Dec, merge commit 564b5ee59, nam
 Row as it stood in `qa/BUGS.md`:
 
 | QA-424 | UX · Minor (qa explore, A25 sweep; main 3ea36a0d3) | C4.9 (Documents tab) · EXPERIENCE (feedback; a save never silently does nothing) | main 3ea36a0d3 | **Screen: Visitor visa › Documents › Add a document.** Saving "Marriage certificate copy" for the Spouse or partner closes the dialog with no message, and the list stays on its "Principal applicant · 9" filter, so the new line is not in sight (only the spouse's count moves 10 → 11 and the banner's count). Simplest fix: a toast naming the line, and the list switches to the line's person. Value medium · cost S (QA-419 M1 is the empty Save on the same dialog). Evidence: `shots/11` | screens | Fixed (MINOR-BATCH-S4, branch claude/peaceful-franklin-7cghov: Save shows the toast `"Marriage certificate copy" added to the draft for the spouse or partner` and the list moves to the Spouse or partner, filters cleared, the new line in sight; checks `tests/check_qa424_425_document_lines.ts` and `tests/check_qa424_425_documents_browser.cjs`, the browser one fails on main 9f1516ae9); qa retest |
-
-## QA-425 — closed 14 Dec 2026, sweep C
-
-Proof: Fixed, the hint part, by #6932 MINOR-BATCH-S4 (merged 14 Dec, merge commit 564b5ee59, names QA-425 in its title). On main f383b08e1, `web/src/lib/document-lines.ts` line 27 `typeChoiceWords` reads "<name> · used in N combination(s)" or "<name> · not used yet" for each Document type and alternative. Merging the near-twin library types stays with the forms lane and the expert (not part of this row's fix; data work). Run on main f383b08e1 (isolated copy, AI_LIVE=off): `check_qa424_425_document_lines.ts` 12/12 and `check_qa424_425_documents_browser.cjs` 12/12, exit 0.
-
-Row as it stood in `qa/BUGS.md`:
-
-| QA-425 | UX · Minor (qa explore, A25 sweep; main 3ea36a0d3) | C4.9, C3.x shared library · P-120 (near duplicates) | main 3ea36a0d3 | **Screen: Add a document requirement › Document type.** The library offers near-twins with no hint which to pick: "Marriage certificate copy" / "Marriage certificate or licence (photocopy)"; "Fee payment receipt" / "Proof of fee payment (processing fee and other applicable fees receipt)"; "Passport information page copy" / "Passport or travel document information page photocopy". Simplest fix: show "used in N combinations" beside each choice now; merging the twins is data work for the forms lane with the expert. Value medium · cost S (hint) / M (merge). Evidence: `shots/10` | screens (hint), forms (merge) | Fixed, the hint part (MINOR-BATCH-S4, branch claude/peaceful-franklin-7cghov: each type in Document type and Add an alternative reads "Marriage certificate copy · used in 1 combination" or "… · not used yet"; same two checks, fail on main 9f1516ae9). The merge of the twins stays with the forms lane and the expert; qa retest |
 
 ## QA-501 — closed 14 Dec 2026, sweep C
 

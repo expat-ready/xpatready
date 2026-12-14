@@ -5,7 +5,7 @@
 **Merged with main d85cec838 (14 Dec ~22:1x UTC, after #7006, the tech lead's order):** all 24 rows were word for word the same on that main, and none of the six had been closed elsewhere; main's `qa/BUGS.md` and `BUGS-CLOSED.md` kept, only this sweep's changes added.
 
 ## Verdict
-24 rows checked: **6 closed with proof**, **18 still happen** (each re-dated in its row with what main shows). Short of the aim of 50: every other open Minor row in scope is named or edited by an open PR (below).
+24 rows checked: **5 closed with proof**, **1 narrowed** (QA-425: the hint is fixed; the merge of the near-twin types stays open with the forms lane, at the diff-only reviewer's Important finding), **18 still happen** (each re-dated in its row with what main shows). Short of the aim of 50: every other open Minor row in scope is named or edited by an open PR (below).
 
 ## Scope and selection
 * Table of `qa/BUGS.md` on main 73bbde9bc: lines 31 to 382 (352 rows); the middle line is line 206. Top half: lines 31-206.
@@ -17,14 +17,14 @@
 ## Method
 For each row: `git log origin/main --grep 'QA-n'` for a merged PR naming it, the PR's body read (`gh api`), and main's code read at the lines the row names. Closed only where a merged PR names the row **and** main's code shows the fix. Then the checks those PRs added or changed were run on this commit (table below).
 
-## Closed (6)
+## Closed (5) and narrowed (1)
 | # | Fixed by | Proof on main |
 |---|---|---|
 | QA-423 | #6932 MINOR-BATCH-S4 (merge 564b5ee59) | `contracts/status-words.ts:16` "… approved library change(s) wait(s) for a release on Review and release"; `tests/check_uxa3_words_rules.ts` 6/6, exit 0 |
 | QA-424 | #6932 | `web/src/lib/document-lines.ts` `savedLineWords`; `tests/check_qa424_425_document_lines.ts` 12/12, exit 0; browser check: `check_qa424_425_documents_browser.cjs` 12/12, exit 0 |
-| QA-425 | #6932 (the hint part; merging the twins stays data work for the forms lane) | `document-lines.ts:27` `typeChoiceWords` "· used in N combination(s)" / "· not used yet"; same two checks |
+| QA-425 (narrowed, stays open) | #6932, the hint part only; the merge of the twins is still open (forms, with the expert) | `document-lines.ts:27` `typeChoiceWords` "· used in N combination(s)" / "· not used yet"; same two checks |
 | QA-501 | #6997 TEST-FLAKES-B (merge e625dda21) | `tests/check_fo4sf_source_filter.ts` hands the Referral leads back after DW3, and any a stopped run left; 35/35 twice on one copy, exit 0, the QA-501 cleanup line PASS both times |
-| QA-503 | #6886 TEST-FLAKES-17 (merge 3bc0a01d7) | `tests/check_bk3_links_browser.cjs` waits for the dialog to detach and the address to drop ?open before judging; `check_bk3_links_browser.cjs` 56/56, exit 0 (375 and 1440 px) |
+| QA-503 | #6886 TEST-FLAKES-17 (merge 3bc0a01d7) | `tests/check_bk3_links_browser.cjs` waits for the dialog to detach and the address to drop ?open before judging; `check_bk3_links_browser.cjs` 56/56, exit 0 (375 and 1440 px; one run: the code change removes the race) |
 | QA-797 | #6997 (merge e625dda21) | `tests/journeys/j_96.ts` W7's planted row has its own `created_by` and is removed when W7 ends and before it starts; j_96 27/27 twice on one copy, exit 0, the QA-797 cleanup line PASS both times |
 
 ## Still happen (18), code read on main
