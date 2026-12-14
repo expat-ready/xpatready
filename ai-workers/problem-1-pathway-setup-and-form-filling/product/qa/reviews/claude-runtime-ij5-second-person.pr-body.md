@@ -47,7 +47,8 @@ Explainer: not applicable (no screen change; API only, the web is IJ-6).
 ## Checks
 * `node tools/typecheck.mjs` at 99521221746: PASS, no new type errors (api 15 known, web 0). The first run found one in the new test's own `canRelease(...).reason` read, fixed in 99521221746.
 * `node product/tools/graph.mjs --check` exit 0; `count-any.mjs --against origin/main`: 413 → 413.
-* `run-suites.sh --changed origin/main..HEAD` selects ALL (`core.ts` is shared), so per `/next` §4 I run the touched files' suites by their usage lines (`--only`); results below.
+* `run-suites.sh --changed origin/main..HEAD` selects ALL (`core.ts` is shared), so per `/next` §4 I ran the touched files' suites by their usage lines (`--only`), each on its own fresh copy: **11 of 11 PASS, exit 0**. Results: `check_ij5_second_person_staff` 37/0, `check_ij4_studio_session` 54/0, `check_aud1m_case_writes` 17/0, `check_case_feed` 42/42, `check_c41_section_order` 32/32, `check_f8_empty_release` 16/16, `check_c615_document_sets` 34/34, `check_ai_orchestration` 22/22, `check_b112_merge_supplies_about` 10/0, `check_csw3_firm_scope` 166/166, `check_g2_answer_key_gate` 74/74.
+* `node tools/typecheck.mjs` at 4b2749cd51 (round 1 fixes): PASS, no new type errors.
 * Walk: no screen change (API only); IJ-6 brings the pages.
 
 Docs read: none (no new library API).
