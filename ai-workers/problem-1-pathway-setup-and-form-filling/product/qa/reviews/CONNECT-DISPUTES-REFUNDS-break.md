@@ -53,3 +53,42 @@ SHA: f173fd7d32d1bc2d0a1b0d56ea1561d869b8605b (branch claude/runtime-disputes). 
 * The SQL twin, the facts and `money_invoice_due` agreed in every scenario (X1-X11). The function is signed, the facts take max(0).
 
 Breaker: Changes f173fd7d32d1bc2d0a1b0d56ea1561d869b8605b. Major: M1 a dispute before its payment is dropped (Paid while disputed) · M2 a refund ignores chargebacks (paid back twice) · M3 LOST on a partly refunded payment reads Refunded/SETTLED with more than the total due · M4 offline and trust payments accepted on a Disputed invoice (trust pays fees later paid) · M5 a dispute breaks the kept-credit rule (credit spent twice).
+
+## Round 2 (5629124)
+SHA 5629124daa63027b511eb89a698c1c2a0ff466f9, diff from f173fd7 only. Breaker run, 14 Dec 2026. The branch moved on in the shared checkout during the run (6147523, acefeeb, adecb4f), so every result below comes from a `git archive` copy of 5629124 in the scratchpad. The harness is the 5629124 check's own setup with absolute imports into that copy: `/tmp/claude-0/s/847376426243/scratchpad/breaker/attack3.ts`, output `out3.txt`. The row's own check gives 31 passed, 0 failed. One mistake by this run: a scratch copy of the check (`tests/.cdr_tmp_breaker.ts`) was briefly left in the working tree. The builder's commit acefeeb picked it up, and adecb4f took it out of the index. The working copy is removed and the tree is clean.
+
+### Round 1 reproductions, re-run
+* **M1: fixed.** X3 (dispute before payment): `recorded CAD 1,000.00 from dispute event …; dispute OPEN`. The late payment event records nothing more: one payment, `Disputed due=100000`, and the processor's retry is a duplicate.
+* **M2: fixed.** X4 (refund after a lost dispute): `standing` gives `refundableMinor 0`, and the refund is refused with 409 OVER_REFUND (`leftMinor 0`).
+* **M3: fixed.** X1 (400 refunded offline, then 1,000 lost): `Open paid=0 due=100000`. The sql read and `money_invoice_due` agree, and the invoice takes a pay link again. Two disputes on one payment (X2) give `due=100000`, so breaker m1 is also fixed.
+* **M4: fixed for the Disputed word.** X5 and Y5: record (bank transfer, cheque or trust) and `applyTrust` on a Disputed invoice each get 409 DISPUTED, and nothing is written. But see R2-M1: the guard keys on the status word.
+* **M5: accepted with the stated reason** (a chargeback can't be refused). X6 is unchanged: the step is written, and applying the kept credit by SQL is still accepted. The lost/opened line now names the credit to reverse. Residual: no route in `api/src` writes a REVERSED credit entry, so the remedy the line and the alert name has no action in the app. The wording "reverse the kept credit first" was already used before this row, and see R2-m3 for the amount.
+
+### New findings
+**R2-M1 (Major): an invoice that reads "Written off" with a disputed card payment still takes trust money. After the dispute is won, the same fees are paid twice (M4's harm through status order).**
+* Repro (Y6), every step through the app's own services: invoice 1,000.00; record a bank transfer of 500.00 and pay the other 500.00 by card; refund the bank 500.00; `WriteOffs.writeOff` writes off the 500.00 now due. The card's 500.00 is then disputed (`needs_response`): the invoice reads `Written off`, `due=50000`, `due_fn=50000`. `applyTrust` 500.00 is ACCEPTED, and so are a trust-received payment and a bank payment of 500.00 each. The dispute is won: `Written off paid=150000 extra=100000`, `money_trust_paid` 500.00.
+* Effect: client trust money paid fees that the won card payment also covers. The whole lifecycle stays in the "Written off" word, which takes no pay link (`SETTLED`).
+* Cause: the new guards test `statusWord === "Disputed"` (`invoices/money.ts:121`, `trust/money-out.ts:125`). Review question 3 put "Written off" (and "Credited") ahead of Disputed (`ports/client-money.ts:80-82`), so an open dispute is invisible to both guards whenever the word is "Written off". The guard should read the dispute itself (`disputeOpen`, or `money_invoice_disputed` > 0), not the word.
+
+**R2-m1 (Minor): a write-off is accepted on a Disputed invoice and hides the open dispute.** Y5: a Disputed invoice is written off for 1,000.00, which is the amount the bank holds. The invoice then reads `Written off due=0`, and a hand payment of 1,000.00 is accepted. After the dispute is won it reads `Written off extra=200000`. `write-offs/write-off.ts:45` refuses only an invoice already written off.
+
+**R2-m2 (Minor): the statement's CARD_DISPUTE line carries today's hold at the date of the dispute's newest step, so the running balance and past periods are rewritten.**
+* Repro (Y7): a CARD refund of 1,000.00, then a dispute opens (hold capped at 0); 1.1 s later the refund fails. Lines: `REFUND:100000→100000 | CARD_DISPUTE:100000→200000 | REFUND_FAILED:-100000→100000`, so a statement cut between the two shows 2,000.00 owed on a 1,000.00 invoice. Y8: a dispute opened and later won loses its line entirely, so a reprint of the period in which it was open no longer shows it.
+* Cause: `reports/statement.ts:133` takes `money_payment_disputed` (now) at `d.at` (the newest step).
+
+**R2-m3 (Minor): kept credit plus a partial dispute: the statement disagrees with the invoice, the summary and the ageing report, and the line overstates the unbacked credit.**
+* Repro (Y9): 1,500.00 paid by card on a 1,000.00 invoice, 500.00 kept as credit, then 300.00 disputed (open). Invoice `due=0`, summary owed 0, ageing 0, `due_fn=-20000`; the statement's closing balance is 300.00 (`…KEPT_AS_CREDIT:50000→0 | CARD_DISPUTE:30000→30000`).
+* The line says "CAD 500.00 kept as credit … is no longer backed", but only 300.00 is unbacked (`card/disputes.ts:100-102` sums the kept credit, not min(kept, hold)). The I1 claim that "they say the same" fails in this combination.
+
+**R2-m4 (Minor): an open dispute that holds nothing still blocks money in.** Y1: a payment refunded in full by card, then a dispute is opened. The hold is 0, because Stripe caps a dispute at the charge less its refunds. The invoice reads `Disputed due=100000`, and a bank transfer of 1,000.00 is refused with 409 DISPUTED, although the bank holds nothing. `money_invoice_dispute_open` ignores the cap.
+
+**R2-n1 (Nit): when the dispute comes first, the client is still thanked for paying.** Y4e: the payment the dispute path records emits `payment.succeeded` and `invoice.paid`, and queues the client's card receipt email (`card/payments.ts:80`). By then the dispute is already known.
+
+### What held (round 2)
+* The M1 path never records the wrong thing: another firm's intent on this account (Y4a: not recorded, `other_firm`, B stays Open); an intent that has not succeeded (Y4b: ignored); a deposit invoice (Y4c), USD on a CAD invoice (Y4d), an unknown invoice (Y4h): each `notRecorded` with its reason, written down once across a dispute event, an update and a late payment event; a Credited invoice (Y4g): recorded as extra, then held.
+* Double-recording: dispute first, then the checkout event and the payment-intent event (Y4e), gives one payment. Two dispute events and two payment events at once (Y4f) give one payment, one OPEN step and status 200 each.
+* `money_payment_disputed` caps: 300 open plus a 700.00 refund (Y2): the offer is exactly 700.00, 701.00 is refused, LOST reads `Open due=100000`; a 400.00 refund, 600 lost and 600 open (Y3): hold 600, 0 left to refund; a failed CARD refund (Y1): the hold rises to 1,000.00 when it fails, and LOST reads `Open due=100000`.
+* Facts, the sql read, `money_invoice_due`, the summary, the statement's closing balance and the ageing report agreed in Y1, Y2, Y3, Y7 and Y8. The exception is the kept-credit case in R2-m3.
+* Status order: Credited outranks Disputed and still refuses a recorded payment. A dispute first seen as lost before its payment (Y10) records the payment, then LOST, and reads Open with 1,000.00 due.
+
+Breaker: Changes 5629124daa63027b511eb89a698c1c2a0ff466f9. M1-M4 fixed, M5 accepted. New Major R2-M1: a trust payment is accepted on a "Written off" invoice whose card payment is disputed, so the fees are paid twice when the dispute is won. The guards read the status word, not the dispute.

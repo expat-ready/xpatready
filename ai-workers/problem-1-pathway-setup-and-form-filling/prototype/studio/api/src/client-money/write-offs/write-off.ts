@@ -43,6 +43,8 @@ export class WriteOffs {
       if (!inv.issued) refuse("DRAFT", "A draft cannot be written off: edit or delete it instead. Nothing was saved.");
       const before = (await invoiceFacts(tx, firmId, id, today)) ?? notFound("invoice");
       if (before.view.statusWord === "Written off") refuse("ALREADY_WRITTEN_OFF", `${inv.number} is already written off. Nothing was saved.`);
+      // CONNECT-DISPUTES-REFUNDS (break round 2 R2-m1): a write-off would hide the dispute behind "Written off"; wait for it to close.
+      if (before.openDisputeMinor > 0) refuse("DISPUTED", `${inv.number} has a card payment disputed by the card holder's bank: it can be written off once the dispute closes. Nothing was saved.`);
       const amount = before.view.dueMinor;
       if (amount <= 0) refuse("NOTHING_DUE", `Nothing is due on ${inv.number}, so there is nothing to write off. Nothing was saved.`);
       const [text] = await tx.$queryRaw<{ ok: boolean }[]>`select money_text_ok(${w.reason}, 200) as ok`;

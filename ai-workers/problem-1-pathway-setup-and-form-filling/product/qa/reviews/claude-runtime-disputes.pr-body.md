@@ -44,6 +44,17 @@ Each fix has a test that fails on f173fd7 and passes now (run with the fixes put
 * R2-N1: the statement and summary header comments now name the two new line kinds.
 * P1 (FO-7r S8 timing): the dispute line now starts from the firm's disputes (none: nothing read). `check_fo7r_statement` gives 46 passed, exit 0 on 6147523.
 
+## Breaker round 2 findings, each answered once (broke 5629124daa63027b511eb89a698c1c2a0ff466f9: Changes)
+* M1–M4 fixed, M5 accepted (breaker re-ran each). Residual of M5: nothing in the app reverses kept credit yet: in X-CDR-CREDIT below.
+* R2-M1 (Major: a Written off invoice with a disputed card payment still took a hand or trust payment): fixed. The guards on a recorded payment, a trust payment and a write-off now test what an open dispute holds (`openDisputeMinor`, from the facts read), never the status word, because "Written off" and "Credited" outrank "Disputed". A lost dispute holds nothing open: the invoice is owed again and takes money (test R2-I2 keeps that). Test "CDR break R2-M1".
+* R2-m1 (a Disputed invoice could be written off): fixed, 409 DISPUTED. Test "CDR break R2-m1".
+* R2-m4 (a dispute that holds nothing still blocked payments): fixed by the same guard. Test "CDR break R2-m4".
+* Mutation (the three guards back to the status word, the write-off guard off): 31 passed, 3 failed, exit 1; restored: 34 passed, 0 failed, exit 0.
+* R2-m2 (the statement's dispute line is today's hold at the newest step's date): the same as review R2-I3, a known limit, X-CDR-STEPS.
+* R2-m3 (kept credit plus a partial open dispute: the statement owes 300.00 where the other reads say 0; the line names all kept credit as unbacked): a known limit, in X-CDR-CREDIT.
+* R2-n1 (dispute first: recording the payment still sends "payment succeeded" and the receipt): a known limit, in X-CDR-CREDIT's note; the payment did succeed at the processor.
+* Checks on the fix: typecheck exit 0; check_connect_disputes_refunds 34/0 exit 0; r196_write_offs 40/0, fo7b_invoices 108/0, fo7t_money_out 51/0, fo7c_card_payments 57/0, fo7b_refunds 29/0, fo7q_reads 56/0, each exit 0.
+
 ## Deviations and known limits
 * Review R2-I3: the statement's CARD_DISPUTE line is today's hold, dated at the dispute's newest step, so a statement for a past period printed after a later step shows the later hold, and a won dispute leaves no line. Proposed X-row: X-CDR-STEPS.
 * Left for an X-row (reviewer's questions): credit kept from a disputed payment can still be applied elsewhere, and applying client credit to a Disputed invoice has no DISPUTED refusal. Recommendation: one row, X-CDR-CREDIT.

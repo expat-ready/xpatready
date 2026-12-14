@@ -21,7 +21,7 @@ export const dayOf = (d: Date) => d.toISOString().slice(0, 10);
 export const firmDay = async (db: Prisma.TransactionClient | PrismaClient, firmId: string, now: Date) => localDate(await firmZone(db, firmId), now);
 /** The firm's zone (platform.time_zone): the invoice date is the day of `issued_at` in it (fresh review round 3, Lead 7). */
 export const firmZone = (db: Prisma.TransactionClient | PrismaClient, firmId: string) => readSetting<string>(db, firmId, TIME_ZONE.key);
-export type Facts = { view: InvoiceView; caseId: string | null; issuedOn: string | null; trustPaidMinor: number; openMinor: number };
+export type Facts = { view: InvoiceView; caseId: string | null; issuedOn: string | null; trustPaidMinor: number; openMinor: number; openDisputeMinor: number };
 
 export async function invoiceFacts(tx: Tx, firmId: string, id: string, today: string): Promise<Facts | null> {
   const inv = await tx.moneyInvoice.findFirst({ where: firmScope(firmId, { id }), include: { lines: { orderBy: { position: "asc" } } } });
@@ -48,5 +48,5 @@ export async function invoiceFacts(tx: Tx, firmId: string, id: string, today: st
     subtotalMinor: lines.reduce((s, x) => s + x.amountMinor, 0), taxMinor: lines.reduce((s, x) => s + x.taxMinor, 0), totalMinor,
     statusWord: invoiceStatus({ issued, totalMinor, creditedMinor, writtenOffMinor, hasWriteOff: n(f.write_offs) > 0, paidMinor, refundedMinor, dueDate: f.due, today, disputeOpen: f.dispute_open, disputedMinor: n(f.disputed) }),
     dueDate: f.due, paidMinor, creditedMinor, writtenOffMinor, dueMinor: issued ? Math.max(0, openMinor - paidMinor) : 0, extraMinor: Math.max(0, paidMinor - openMinor - n(f.kept)) });
-  return { view, caseId: inv.caseId, issuedOn: f.issued, trustPaidMinor, openMinor };
+  return { view, caseId: inv.caseId, issuedOn: f.issued, trustPaidMinor, openMinor, openDisputeMinor: f.dispute_open ? n(f.disputed) : 0 };   // break round 2 R2-M1: what an open dispute holds (a lost one is owed again)
 }

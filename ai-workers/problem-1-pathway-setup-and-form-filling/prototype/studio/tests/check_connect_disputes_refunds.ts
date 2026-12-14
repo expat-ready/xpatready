@@ -269,6 +269,25 @@ try {
   const t7 = await tr(I7), t1 = await tr(I1);
   ok("CDR review R2-I2 fail: paying a Disputed invoice from trust → 409 DISPUTED, no trust entry; an Open invoice is refused for another reason (no balance)",
     !t7.ok && t7.status === 409 && t7.code === "DISPUTED" && !t1.ok && t1.code !== "DISPUTED" && count(`money_trust_entry where invoice_id in ('${I7}', '${I1}')`) === 0, [t7, t1]);
+  // Break round 2 (R2-M1, R2-m1, R2-m4): the held amount decides, never the status word.
+  const { WriteOffs } = await import("../api/src/client-money/write-offs/write-off.ts");
+  const wo = new WriteOffs(db as never, auditEvent, { now: () => new Date() }, async () => "ALL");
+  const w7 = await tryIt(() => withFirm(A, () => wo.writeOff(ctxOf(A, "user-R"), I7, { reason: "Sample write-off" })));
+  ok("CDR break R2-m1 fail: a Disputed invoice cannot be written off (409 DISPUTED, no write-off)", !w7.ok && w7.status === 409 && w7.code === "DISPUTED" && count(`money_write_off where invoice_id = '${I7}'`) === 0, w7);
+  const IW = await invoice(A, PA), piW = await paidByCard(A, acctA, IW, 50000);
+  const wW = await tryIt(() => withFirm(A, () => wo.writeOff(ctxOf(A, "user-R"), IW, { reason: "Sample write-off" })));
+  rail.dispute(acctA, piW, "dp_CdrW", "needs_response"); await hook("charge.dispute.created", acctA, "evt_cdr_created_w", "dp_CdrW");
+  const vW = await view(A, IW);
+  const hW = await tryIt(() => withFirm(A, () => money.record(ctxOf(A, "user-R"), IW, { method: "BANK_TRANSFER", amountMinor: 50000, idempotencyKey: "cdr-r2m1-pay-w" })));
+  const tW = await tr(IW);
+  ok("CDR break R2-M1 fail: a Written off invoice whose card payment is then disputed (500.00 held) → a hand payment and a trust payment are both refused 409 DISPUTED, nothing saved",
+    wW.ok && vW.statusWord === "Written off" && vW.dueMinor === 50000 && !hW.ok && hW.code === "DISPUTED" && !tW.ok && tW.code === "DISPUTED"
+      && count(`money_payment where invoice_id = '${IW}'`) === 1 && count(`money_trust_entry where invoice_id = '${IW}'`) === 0, [wW, vW, hW, tW]);
+  const IR = await invoice(A, PA), piR = await paidByCard(A, acctA, IR), payR = sql(`select id from money_payment where invoice_id = '${IR}'`);
+  sql(`select set_config('app.firm_id', '${A}', false); insert into money_refund (firm_id, payment_id, amount_minor, currency, reason, route, stripe_refund_id, idempotency_key, created_by) values ('${A}', '${payR}', 100000, 'CAD', 'Sample refund', 'CARD', 're_CdrR', 'cdr-refund-r', 'seed:CDR')`);
+  rail.dispute(acctA, piR, "dp_CdrR", "needs_response"); await hook("charge.dispute.created", acctA, "evt_cdr_created_r", "dp_CdrR");
+  const hR = await tryIt(() => withFirm(A, () => money.record(ctxOf(A, "user-R"), IR, { method: "BANK_TRANSFER", amountMinor: 100000, idempotencyKey: "cdr-r2m4-pay-r" })));
+  ok("CDR break R2-m4 fail: a dispute on a payment already refunded in full holds nothing → a bank payment is recorded", hR.ok, hR);
   // Review round 2 (R2-I1): a dispute step waits for the invoice's lock, as a refund or a payment takes it.
   const I9 = await invoice(A, PA), pi9 = await paidByCard(A, acctA, I9);
   rail.dispute(acctA, pi9, "dp_Cdr9", "needs_response");
