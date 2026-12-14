@@ -18,7 +18,7 @@ import { useParams } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { Button, Field, Input, Notice, Textarea } from "@/components/ui/controls";
 import { Loading } from "../sales/loading";
-import { CodeSent, Consented, Declined, door, Hosted, isProblem, LOST, NO_ANSWER, payDoor, PayLink, untilServer, NOT_WORK, REASON_MAX, reasonCount, Session, State, Verified, type Brand, type Offline, type Problem, type Summary, type ToPay, type Waiting } from "./contract";
+import { CodeSent, Consented, Declined, door, Hosted, isProblem, LOST, NO_ANSWER, payDoor, PayLink, untilServer, NOT_WORK, NOT_WORK_NEXT, NOT_WORK_WHY, nextStep, REASON_MAX, reasonCount, Session, State, Verified, type Brand, type Offline, type Problem, type Summary, type ToPay, type Waiting } from "./contract";
 import { SignFrame } from "./frame";
 import { NewTabLink } from "@/components/new-tab-link";
 import { HelpTip } from "@/modules/platform/help/help-tip";   // PL-9: the "?" beside this step
@@ -86,10 +86,13 @@ export function SignPage() {
   }, [token]);
 
   if (view.kind === "loading") return <SignFrame title="Your agreement"><Loading label="Loading your agreement" rows={3} /></SignFrame>;
-  if (view.kind === "not-found") return <SignFrame title={NOT_WORK}><Plain state="not-found" text={NOT_WORK} /></SignFrame>;
+  if (view.kind === "not-found") return <SignFrame title={NOT_WORK}><Plain state="not-found" text={NOT_WORK} why={NOT_WORK_WHY} next={NOT_WORK_NEXT} /></SignFrame>;
   if (view.kind === "error") return <SignFrame title="Your agreement"><Plain state="error" text={view.message} /></SignFrame>;
   if (view.kind === "pay") return <SignFrame firm={firm} brand={brand} title="Pay your invoice"><PayView token={token} p={view.p} setView={setView} reload={load} /></SignFrame>;
-  if (view.kind === "ended") return <SignFrame firm={firm} brand={brand} title={view.message}><Plain state={view.state.toLowerCase()} text={view.message} firm={firm} /></SignFrame>;
+  if (view.kind === "ended") {
+    const next = nextStep(view.state, view.firm);   // QA-1112: the way forward under the door's sentence; it carries the reply line, so no footer
+    return <SignFrame firm={firm} brand={brand} title={view.message} reply={!next}><Plain state={view.state.toLowerCase()} text={view.message} firm={firm} next={next} /></SignFrame>;
+  }
   return (
     <SignFrame firm={firm} brand={brand} title={`Sign your ${view.w.document}`}>
       <WaitingView token={token} view={view} setView={setView} reload={load} />
@@ -105,11 +108,20 @@ function Said({ text, firm }: { text: string; firm?: string }) {
   return <>{parts.map((x, i) => <React.Fragment key={i}>{i ? <bdi>{firm}</bdi> : null}{x}</React.Fragment>)}</>;
 }
 
-/** A sentence and nothing to press: ended, not found, or no answer. Focus starts on it so it is read first. */
-function Plain({ state, text, firm }: { state: string; text: string; firm?: string }) {
+/** A sentence and nothing to press: ended, not found, or no answer. Focus starts on it so it is read first. QA-1112: under
+ *  it, what may have happened (`why`) and what to do next (`next`), so no link that ends the page is a dead end. */
+function Plain({ state, text, firm, why, next }: { state: string; text: string; firm?: string; why?: string; next?: string | null }) {
   const h = React.useRef<HTMLHeadingElement>(null);
   React.useEffect(() => { h.current?.focus(); }, [text]);
-  return <h1 ref={h} tabIndex={-1} className="text-xl font-semibold outline-none [overflow-wrap:anywhere]" data-sign-state={state}><Said text={text} firm={firm} /></h1>;
+  const head = <h1 ref={h} tabIndex={-1} className="text-xl font-semibold outline-none [overflow-wrap:anywhere]" data-sign-state={state}><Said text={text} firm={firm} /></h1>;
+  if (!why && !next) return head;
+  return (
+    <div className="space-y-3">
+      {head}
+      {why ? <p className="text-base text-text-muted" data-sign-why>{why}</p> : null}
+      {next ? <div data-sign-next><h2 className="text-base font-semibold">What to do next</h2><p className="mt-1 text-base [overflow-wrap:anywhere]"><Said text={next} firm={firm} /></p></div> : null}
+    </div>
+  );
 }
 
 function WaitingView({ token, view, setView, reload }: { token: string; view: Extract<View, { kind: "waiting" }>; setView: (v: View) => void; reload: () => Promise<void> }) {
