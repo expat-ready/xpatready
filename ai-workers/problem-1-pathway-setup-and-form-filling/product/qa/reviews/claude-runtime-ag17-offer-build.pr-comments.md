@@ -86,3 +86,19 @@ Fresh reviewer, a context that did not make the merge, diff-only on 0f6f1e9d..f9
 * **Findings:** none.
 
     Reviewer: Approve f939451b7409e5defbf75c96d0467fd313d76e31
+
+## Diff-only review and Approve: seventh main merge (CP1-PORTAL-Q, #6805, and others), as the desk asked for Lead 2 (14 Dec 21:55 IST)
+
+Tail after the approved head da651f7ed1a0728d9d978f974170310ca8cb295f:
+1. dda63f59efc28b2aa291d99356ece61b9699aad3 merges origin/main (fbca9672, with CP1-PORTAL-Q and four others). The one conflict was the CS-W3 census in `tests/check_csw3_firm_scope.ts`. Main's entries were kept (CP1-PORTAL-Q's `portal-questionnaire`) and this row's `case-delivery/corporate/job-offer` was added on top: 80 files, 67 PROVEN, SETS_FIRM 13. The migration stays `20261214095000_shared__ag17_offer`, after main's newest `20261214055200_cases__ag18_case`; migration-slots PASS.
+2. The commit that adds this note changes only this review file.
+
+Suites on the merge: AG17-OFFER 35/0, PF-21d 86/0, CS-W4 65/0, FO-9b 89/0, PF-11x 18/0, B164 68/0, HUMAN-REVIEW-1 22/0, DEMO-SCRIPT 7/0, PF-12 111/0, PF-26 64/0, 23/0 and 19/0, CS-98a 33/0, CS-W3 166/166 (fresh isolated copy).
+
+Fresh reviewer, a context that did not make the merge, diff-only on da651f7e..dda63f59:
+* **The remerge-diff:** it shows only the three census lines. The merged maps hold PROVEN 67, SETS_FIRM 13 and ALLOW 0, with 80 unique keys. `job-offer` and `portal-questionnaire` each appear once, on PROVEN. The live census lists 80 files.
+* **The PR's own files:** `git diff f383b08e..da651f7e` and `git diff fbca9672..dda63f59` are the same 33 files (+1233/-36). They differ only in the census lines and two hunk offsets.
+* **The migration:** its tree is identical before and after the merge, and `migration-slots check fbca9672..dda63f59` passes.
+* **Findings:** none.
+
+    Reviewer: Approve dda63f59efc28b2aa291d99356ece61b9699aad3
