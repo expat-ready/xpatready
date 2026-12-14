@@ -224,11 +224,13 @@ def ci_green(runs):
 
 
 def main_smoke(repo, branch):
-    """(act, note): the ACT line when the newest finished pr-suites push run on the branch is red (PIPE-MAIN-SMOKE)."""
-    runs = [r for r in api("repos/%s/actions/workflows/pr-suites.yml/runs?event=push&branch=%s&per_page=30" % (repo, branch), dict).get("workflow_runs") or []
+    """(act, note): the ACT line when the newest finished pr-suites push run on the branch is red (PIPE-MAIN-SMOKE).
+    MAIN-SMOKE-SUPERSEDE (14 Dec): push runs share one group per branch, so GitHub drops older waiting runs (cancelled);
+    finished runs only, 100 a page, so a burst of dropped runs never hides a real red as "not measured"."""
+    runs = [r for r in api("repos/%s/actions/workflows/pr-suites.yml/runs?event=push&status=completed&branch=%s&per_page=100" % (repo, branch), dict).get("workflow_runs") or []
             if r.get("status") == "completed" and r.get("conclusion") not in ("cancelled", "skipped") and r.get("head_branch") == branch]
     if not runs:
-        return None, "main smoke: no finished pr-suites push run on %s in the newest 30: not measured" % branch
+        return None, "main smoke: no finished pr-suites push run on %s in the newest 100: not measured" % branch
     bad = [r for r in runs if r.get("conclusion") in ("failure", "timed_out", "startup_failure", "action_required")]
     last = max(runs, key=lambda r: r.get("created_at") or "")
     if bad:
