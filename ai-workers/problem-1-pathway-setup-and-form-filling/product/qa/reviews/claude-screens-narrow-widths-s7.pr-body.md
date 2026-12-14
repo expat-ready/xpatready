@@ -45,10 +45,13 @@ Docs read: none (no new library API; `window.matchMedia` as `find-box.tsx` and `
 
 US$0, live AI off. Stop after 3 tries on the same failing test, then "Question for the tech lead" here.
 
-Mutation: MUTATION_LINES
+Mutation: each new line was run on main's code. The three money suites with main's `send-statement.tsx`, `trust/party.tsx` and `monthly-check/page.tsx` checked back in (each suite on its own fresh copy): fo7m 17/18, fo7s3r 20/21, fo7s5 30/31, exit 1 each, and the one failing line in each is this PR's: "FO-7m QA-872 pass" (the row reads only "30 Nov 2026 CAD 189.50 CAD 20.00"), "FO-7s3r QA-846 pass" (Edit amount… and Don't send… outside the table's box), "FO-7s5 QA-813 pass" (Balance "CAD 2,655.50" outside the box, Entry `overflow-wrap: anywhere`). `check_s7_preview_forms_row_browser.cjs` on a copy of main: 2 of its 3 lines failed (the name button 220 px at 1024; one name on 4 lines); its 1440 fail side passed.
 
 ## Checks and results
-CHECK_LINES
+* `check_s7_preview_forms_row_browser.cjs`: 4/4 (setup and 3 lines), exit 0.
+* `check_fo7m_monthly_check_browser.ts` 18/18 · `check_fo7s3r_trust_request_list_browser.ts` 21/21 · `check_fo7s5_statements_browser.ts` 31/31: exit 0, each on its own fresh isolated copy of the branch.
+* `typecheck.mjs` (api and web): no new type errors (15 known), exit 0. `graph.mjs --check`: exit 0. `count-any.mjs --against origin/main`: 413 = base.
+* Every touched file is a web page or its suite, so the suites above are the touched files' own; the PR's own check runs the rest, and `/run full` is owed once per head (staged for the Lead).
 
 ## On the demo
 At :4400: Money › a client with trust lines › Send statement, at 400 px (Balance in view). A client with a prepared deposit request at 400 px (Send, Edit amount…, Don't send… under it). Money › Monthly check, save a check with a difference and a note, at 400 px. Immigration programs › Visitor visa › Preview › Studio view › Forms and coverage at 1024 px.
