@@ -21,7 +21,7 @@ export const kindLabel = (k: string) => KINDS.find((x) => x.kind === k)?.label ?
 export const kindsFor = (trustShows: boolean) => KINDS.filter((k) => trustShows || !("trust" in k)).map((k) => k.kind as Kind);
 
 export const ExportState = z.object({
-  id: z.string(), state: z.enum(["QUEUED", "READY", "FAILED", "EXPIRED"]), from: z.string(), to: z.string(), kinds: z.array(z.string()),
+  id: z.string(), state: z.enum(["QUEUED", "READY", "FAILED", "EXPIRED"]), from: z.string(), to: z.string(), zone: z.string(), kinds: z.array(z.string()),
   requestedAt: z.string(), expiresAt: z.string(), rows: z.record(z.string(), z.number().int()).nullable(),
   files: z.array(z.object({ kind: z.string(), url: z.string() })),
 });
@@ -44,11 +44,12 @@ export function periodProblem(from: string, to: string): { field: "from" | "to";
   if (to < from) return { field: "to", words: "The last day is before the first day." };
   return null;
 }
-/** The default period: this month so far, in UTC days, as the API cuts them ("Period cut in UTC"). */
-export function thisMonth(now = new Date()): { from: string; to: string } {
-  const to = now.toISOString().slice(0, 10);   // utc-day: the export API cuts periods in UTC days ("Period cut in UTC", FO-7r part 3)
-  return { from: `${to.slice(0, 8)}01`, to };
-}
+/** GET …/exports/period: the zone a new export is cut in (the firm's, P-1026) and the default period, this month so far in
+ *  the firm's days, as the server gives them: never the browser's clock nor the UTC day (QA-881). */
+export const DefaultPeriod = z.object({ zone: z.string(), from: z.string(), to: z.string() });
+export type DefaultPeriod = z.infer<typeof DefaultPeriod>;
+/** The copy under a ready export: the days are the firm's, named by the zone the request was cut in. */
+export const cutWords = (zone: string) => `days are your firm's, in ${zone}`;
 /** "17 Nov 2026, 23:10 UTC" (review N2, N4: the invoices' day() passed in, so this file keeps no app import): the link's end, in the same zone as the period. */
 export function whenWords(iso: string, day: (d: string) => string): string {
   const t = new Date(iso).toISOString();   // utc-day: the link's end is shown in UTC, the zone the export's period is cut in

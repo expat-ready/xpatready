@@ -14,6 +14,9 @@ export class MoneyExportsController {
   @Post() @HttpCode(202) @PermissionKeys("agent/billing:export")
   request(@Req() r: R, @Body() b: unknown) { return this.exports.request(staffOf(r), b); }
 
+  @Get("period") @PermissionKeys("agent/billing:export")   // before ":id", so "period" is never read as an export id
+  period(@Req() r: R) { return this.exports.period(staffOf(r)); }
+
   @Get(":id") @PermissionKeys("agent/billing:export")
   state(@Req() r: R, @Param("id") id: string) { return this.exports.state(staffOf(r), id); }
 

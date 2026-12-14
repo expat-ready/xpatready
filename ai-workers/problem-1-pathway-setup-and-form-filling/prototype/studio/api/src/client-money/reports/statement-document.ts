@@ -8,6 +8,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { PDF, RenderData, type DocumentRenderPort, type RenderedDocument } from "../../../../ports/render.ts";
+import { localDate } from "../../platform/calendar/working-days.ts";
 import { textPdf } from "../invoices/documents.ts";
 import { MONEY } from "../invoices/drafts.ts";
 import type { Statement, StatementLine } from "./statement.ts";
@@ -32,15 +33,16 @@ export const lineWords = (kind: string) => WORDS[kind] ?? kind;
 
 export type StatementHead = { firmName: string; firmAddress: string; billTo: string };
 
-/** The statement's names, every figure printed from the reads' digits. `lines` is every line of the period (all pages). */
-export function statementData(st: Pick<Statement, "accounts" | "period" | "trustShows">, lines: StatementLine[], sum: Summary, head: StatementHead, issuedOn: string,
+/** The statement's names, every figure printed from the reads' digits. `lines` is every line of the period (all pages);
+ *  each is printed on the firm's day (`zone`, platform.time_zone: P-1026), the day its period was cut by. */
+export function statementData(st: Pick<Statement, "accounts" | "period" | "trustShows">, lines: StatementLine[], sum: Summary, head: StatementHead, issuedOn: string, zone: string,
   forCase: { caseId: string; label: string | null } | null = null): RenderData {
   const period = (st.period.from || st.period.to ? `${st.period.from ?? "the first entry"} to ${st.period.to ?? issuedOn}` : "Everything")
     + (forCase ? `, case ${forCase.label ?? "on file"} only` : "");   // break M2: a narrowed statement says what it is narrowed to
   const accounts = st.accounts.map((a) => {
     const title = a.account === "INVOICES" ? `Invoices and payments (${a.currency})` : `Trust (${a.currency})`;
     const rows = lines.filter((l) => l.account === a.account && l.currency === a.currency)
-      .map((l) => `${l.at.slice(0, 10)}  ${lineWords(l.kind)}${l.reference ? ` ${l.reference}` : ""}  ${a.currency} ${SIGNED(l.amountMinor)}  balance ${a.currency} ${SIGNED(l.balanceAfterMinor)}`);
+      .map((l) => `${localDate(zone, new Date(l.at))}  ${lineWords(l.kind)}${l.reference ? ` ${l.reference}` : ""}  ${a.currency} ${SIGNED(l.amountMinor)}  balance ${a.currency} ${SIGNED(l.balanceAfterMinor)}`);
     return [title, `Opening balance: ${a.currency} ${SIGNED(a.openingMinor)}`, ...(rows.length ? rows : ["No entries in this period"]), `Closing balance: ${a.currency} ${SIGNED(a.closingMinor)}`, ""].join("\n");
   }).join("\n");
   // AG-6-28 rule 3: each case's trust balance in plain words. The case is named by its number: the case's program name

@@ -1,0 +1,2 @@
+Entry points: QA881-FIRM-DAY-MONEY (R1.111, P-1026): GET /api/front-office/money/exports/period (`reports/exports.ts` `MoneyExports.period`), agent/billing:export: the firm's zone and this month so far in the firm's days (the Exports screen's default period); exports and the client statement (JSON and PDF) cut and print days in the firm's zone (platform.time_zone), as Money › Invoices.
+Tests: `tests/check_fo7r3_exports.ts` (E14, E15).
