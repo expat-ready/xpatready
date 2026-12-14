@@ -22,6 +22,7 @@ import { OtherDocuments, type CaseKind, type OtherDocument } from "./other-docum
 import { resumableUpload, sessionEnded, type ResumableUploadHandle, type UploadState } from "@/lib/resumable-upload"; // CS-D1 part 3
 import { endSession, staffToken, useStaffToken } from "@/modules/platform/session";
 import { SignInCard } from "@/modules/platform/frame";
+import { providedBy, providersRuleWords } from "./providers-words";
 
 /** What the panel reads of a line as the API answers it (api/src/case-checklist.ts StoredLine, from the engine's PersonLine
  *  in engine/runtime/case-checklist.ts). Declared here, not imported: the engine file reads Node modules the web build has not. */
@@ -280,8 +281,8 @@ function LineRow({ caseId, p, people, l, nameOf }: { caseId: string; p: Person; 
       <div className="min-w-0"><p className="font-medium [overflow-wrap:anywhere]" data-line-label>{l.label}</p>
         <p className="text-xs text-text-muted" data-who>{l.who_words}</p>
         {l.shared ? <div className="mt-1 text-xs" data-shared={l.shared}>
-          <p className="[overflow-wrap:anywhere]"><span className="font-medium">Shared</span> · Provided by <span data-providers>{(l.providers ?? []).map((x) => x.label).join(" and ")}</span></p>
-          <p className="text-text-muted [overflow-wrap:anywhere]" data-providers-rule={l.providers_rule ?? ""}>{l.providers_rule === "changed" ? `Chosen by the case officer${l.providers_change?.at ? ` on ${when(l.providers_change.at)}` : ""}${l.providers_change?.by ? ` (${nameOf(l.providers_change.by)})` : ""}: ${l.providers_change?.reason ?? ""}` : l.providers_rule === "type_roles" ? "Default from the document type" : "The principal applicant, as no one else can provide it"}</p></div> : null}</div>
+          <p className="[overflow-wrap:anywhere]"><span className="font-medium">Shared</span> · Provided by <span data-providers>{providedBy(l)}</span></p>
+          <p className="text-text-muted [overflow-wrap:anywhere]" data-providers-rule={l.providers_rule ?? ""}>{l.providers_rule === "changed" ? `Chosen by the case officer${l.providers_change?.at ? ` on ${when(l.providers_change.at)}` : ""}${l.providers_change?.by ? ` (${nameOf(l.providers_change.by)})` : ""}: ${l.providers_change?.reason ?? ""}` : providersRuleWords(l)}</p></div> : null}</div>
       {/* Break m3: a kept line says so once, in its reason (the API's words); no second "Kept" label. */}
       <div className="min-w-0"><Pill tone={TONE[l.state] ?? "neutral"}><span data-state-words>{l.state_words}</span></Pill>
         {/* M3-S4 (P-172): the release says this line can never be waived; Ready to file waits until it is received. */}

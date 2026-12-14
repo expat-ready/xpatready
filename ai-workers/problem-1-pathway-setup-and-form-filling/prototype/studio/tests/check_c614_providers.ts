@@ -62,7 +62,7 @@ ok("BR-4: mayProvide refuses unknown age and under 18, accepts 18", !mayProvide(
 // BR-5: fallback.
 r = run({});
 ok("BR-5 pass (P-1025): no roles on the type: the principal applicant provides it, though the item is on the spouse's list, and the words say the type names none", ids(lines(r, "marriage")[0].providers) === "A" && lines(r, "marriage")[0].providers_rule === "principal" && /names no provider/.test(lines(r, "marriage")[0].providers_words ?? ""));
-ok("BR-5 fail: a shared item is never left without a provider", providersFor(["sponsor"], candidatesOf(family.filter((p) => p.role !== "sponsor"), adults, ON), ON).providers.length === 1);
+ok("BR-5 fail: an adult principal is there, so a shared item with no role match is never left without a provider", providersFor(["sponsor"], candidatesOf(family.filter((p) => p.role !== "sponsor"), adults, ON), ON).providers.length === 1);
 // QA332-NO-MINOR-PROVIDER (P-1025, QA-332; F18 question 3): when nobody can provide by the type's roles, the principal
 // applicant provides, never the filing's first applicant or the item's holder; nobody under 18 is ever named. The C6.14
 // case: a principal of unknown age and a spouse of 17; the couple's item is on the spouse's list.
@@ -77,6 +77,14 @@ ok("BR-5 fail: a shared item is never left without a provider", providersFor(["s
     x?.providers.length === 0 && x.providers_rule === "principal" && /nobody on the case can provide it yet/.test(x.providers_words ?? ""), [ids(x?.providers), x?.providers_words]);
   x = it(known({ "B|person.date_of_birth": "2009-06-01" }), []);
   ok("QA-332 pass: no roles on the type, spouse 17: the principal applicant is named", ids(x?.providers) === "A" && x?.providers_rule === "principal", ids(x?.providers));
+  // Review I-1: with nobody named, the Documents line says so (never "the principal applicant"), as the API's words do.
+  const { providedBy, providersRuleWords } = await import("../web/src/runtime/providers-words.ts");
+  x = it(known({ "A|person.date_of_birth": "2009-06-01", "B|person.date_of_birth": "2009-07-01" }));
+  ok("QA-332 fail (review I-1): a shared line with nobody named reads \"Provided by nobody yet\" and that the case officer chooses, as the API says; never the principal",
+    providedBy(x) === "nobody yet" && /case officer chooses/.test(providersRuleWords(x)) && !/principal/.test(providersRuleWords(x)) && /case officer chooses/.test(x?.providers_words ?? ""), [providedBy(x), providersRuleWords(x)]);
+  x = it(known({ "B|person.date_of_birth": "2009-06-01" }));
+  ok("QA-332 pass (review I-1): with the principal named by the fallback, the line reads the principal's name and \"The principal applicant, as no one else can provide it\"",
+    providedBy(x) === "Client A" && /^The principal applicant/.test(providersRuleWords(x)), [providedBy(x), providersRuleWords(x)]);
   // The dialog's words and the API's agree: both name the principal applicant as the fallback, and nobody under 18.
   const { readFileSync } = await import("node:fs");
   const read = (f: string) => readFileSync(new URL(f, import.meta.url), "utf8");
