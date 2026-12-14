@@ -59,3 +59,8 @@ Not tested: a real screen reader, or an intended user's own walk (D17/D20 stay w
 * The app code changes only by a merge of main (no hunk in the row's code paths), and the migration folder is renamed to `20261214170000_shared__sa1b_validity` with its SQL unchanged. `check_sa1b_validity.ts` passes 53/53 on isolated copy rv5 (:4443), which applied the migration under its new name.
 * Every criterion keeps its round-4 score.
 * **Score: 8/10.**
+
+## Round 7 (reviewer, 14 Dec, head 4244e70df9, diff only)
+* Only test files change: the CS-W3 PROVEN entry and two firm-wall lines in `check_sa1b_validity.ts`. No app code or screen changes. `check_sa1b_validity.ts` passes 55/55 on isolated copy rv7 (:4447). Another firm's staff get 404 on reading and setting the date, and nothing is written.
+* Every criterion keeps its round-5 score.
+* **Score: 8/10.**

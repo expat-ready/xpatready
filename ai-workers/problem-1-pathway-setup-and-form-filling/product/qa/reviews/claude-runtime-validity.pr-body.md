@@ -159,7 +159,11 @@ pr-suites parts (19) on bb8ede9767 failed in `check_csw4_walls.ts`: {"unlisted":
   * `check_sa1b_validity.ts` **55/55**, `check_csd5_flags.ts` 41/41, `check_csd5_flags_browser.ts` 40/40, `check_csd5c_type_defaults.ts` 24/24 (isolated copy `rt_v7` :4442)
 * **Mutation:** with the PROVEN entry removed, `check_csw4_walls.ts` fails with the same "unlisted" line (then restored).
 * Main was not merged again (no conflict; P-270).
-* Round 7 (diff only, `bb8ede9767..4244e70df9`): see `screens/SA1B-VALIDITY/review.md`.
+* **Round 7 (diff only, `bb8ede9767..4244e70df9`): Approve `4244e70df9919ee7b7ae9f1df05aeee7e66928f7`**, with 0 Important and 1 Nit. Staged in `qa/reviews/claude-runtime-validity.approve`.
+  * The reviewer re-ran `check_csw4_walls.ts` (65/0) and `check_sa1b_validity.ts` (55/55).
+  * The proof holds: the routes are behind `@CaseRead`, `Runtime.reach` runs before the filing is used, and the only callers of `filingsOfCase` are on PROVEN. SETS_FIRM would be wrong, because the file has no `withFirm`.
+  * Neither check is weakened.
+  * Nit 14, optional, is left as it is: with the walls on, the other firm's 404 may come from the filing read itself, so the new test cannot tell whether `Runtime.reach` ran.
 
 ## Question for the tech lead
 * **Rounds 4 and 5 need your lines (REVIEW.md §6):** `Lead allows round 5:` (and round 6, the diff-only review of this run's merge of main), as your comment 7707004598 offers, and then `Lead read the diff: <head>` on the head. Round 4 (comment-only LR-138 fix, `75bbf158f0`) and round 5 (merge and re-date) are both diff-only.

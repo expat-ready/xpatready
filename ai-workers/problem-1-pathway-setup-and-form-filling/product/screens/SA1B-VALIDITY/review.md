@@ -381,3 +381,56 @@ Scope (P-277, diff only): one merge of origin/main (`ed8c7e708f`, 18 commits fro
 * This is round 6: it still needs the tech lead's round line (REVIEW.md §6), as the PR body asks.
 
 Verdict: Approve d09c283949df51c2681226f050d1ae9d82ed5aaf
+
+---
+
+# Round 7 (diff only: `bb8ede9767..4244e70df9`)
+**0 Important, 1 Nit, 0 Pre-existing.**
+
+Why: the tech lead's comment 7709526493. pr-suites part 19 failed because `check_csw4_walls.ts` reported `{"unlisted":["filing: document-validity"]}`. Scope (P-277, diff only): one commit, two test files. Nothing outside the diff is raised.
+
+## (a) Is the proof true? Yes.
+* **Door only.** `api/src/document-validity.ts:150-155`: both routes sit on `@CaseRead()` `@Controller("api/runtime")`.
+  * The case firm door (`features/case-firm-door.ts`) tags a staff x-actor's request with that person's firm. PF-12's FirmWallsInterceptor (the firm walls) then runs the handler's queries as that firm.
+  * Neither `document-validity.ts` nor `features/document-validity.ts` matches `NO_ENTRY` (grep finds nothing). The feature registers only a controller and a provider (`features/document-validity.ts:4`), so there is no start-up, timer or queue entry.
+* **Reach before use.** `FilingTargets.reach` (`:114-121`) reads the filing by id (`:117`), then calls `Runtime.reach(actor, f.caseId, "officer")` (`:119`) before it returns. A 404 from that call becomes the same "No such filing" answer.
+  * `Runtime.reach` (`runtime.ts:182-196`) gives 404 when `c.firmId !== firmIdOfActor`, checks the staff scope, and with `whole()` also gives 404 when the case's firm is not the request's firm (`:204`).
+  * `read` (`:127`) and `set` (`:134`) use `f` only after `reach` returns. The write (`:141`) runs on that `f.id`.
+* **Callers of `filingsOfCase`** (grep over `api/src`): `case-prepare.ts:683` and `submission.ts:168` only. Both files are on PROVEN (`check_csw3_firm_scope.ts:1265-1266`). `case-document-flags.ts:22` imports only pure functions and types.
+* **The right list is PROVEN.** CS-W3's definitions are at `check_csw3_firm_scope.ts:1253-1257`.
+  * PROVEN means case-table queries that run only inside a request behind the door. That is this file.
+  * SETS_FIRM is for a run outside a request that calls `withFirm`. This file has neither, so putting it on SETS_FIRM would fail the `unset` check at `:1306`.
+
+## (b) Is either check weakened? No.
+* **CS-W3 census counts:** 79 → 80 files and PROVEN 66 → 67. SETS_FIRM stays at 13 and ALLOW stays at 0. Each count goes up by exactly the one file, and each history string gains one clause.
+* **Logic unchanged:** the census logic (`extra`, `stale`, `NO_ENTRY`, the two-lists check), the planted-file fail (`:1312-1317`) and the `NO_ENTRY` mutation fails are not touched.
+* **CS-W4:** `check_csw4_walls.ts` and `tests/fixtures/` are not in the diff (`git diff --stat` is empty for them), so its `unlisted` and planted logic is as before.
+* **Re-run:** csw4 gives **65 passed, 0 failed**. I did not re-run csw3 (it needs its own copy). I accept the builder's 166/166, because the diff changes only list data and the counts that match it.
+
+## (c) What the new test proves
+* `check_sa1b_validity.ts:160-168` sends `user-S` (the Sample solo firm's representative) to read and to set firm A's real filing. `user-S` holds the duty "case", so the 403 for staff only cannot be what answers.
+  * The test asserts 404 on both doors, no audit row, and the date still null when firm A's officer reads it back. It also asserts firm A's officer reads the filing with 200.
+* **Re-run on isolated copy rv7 (:4447, `xr_studio_rv7`) at 4244e70df9:** **55/55**, exit 0. Both new lines pass: `[404,404,0,{…"target_filing_on":null…}]`.
+* **What it proves:** end to end, another firm cannot read or write this filing, and nothing is written. That is the PROVEN claim: the reads run in the door's firm.
+* **What it does not prove:** it does not isolate `FilingTargets.reach`'s own firm check (Nit 14).
+
+## (d) Anything else in the diff wrong? No Important.
+* The `f.soloRep ?? "user-S"` fallback names the same seeded person (`core.ts:60`, `firmKey: "sample-solo"`), as `setup_c83_walk.ts:43` and `check_qa1076_client_two_firms.ts:39` do.
+* The other firm's POST sends a valid body, so the answer is the firm 404 and not the 400 for a bad body.
+
+## New finding
+**14. Nit: the firm-wall test does not catch a `reach()` that skips the case's firm check (bug class: test proves nothing for one layer).**
+* With the walls on, the filing read at `document-validity.ts:117` probably already finds nothing for `user-S`. The test would then answer 404 at `:118`, before `Runtime.reach` runs.
+* So deleting `:119`, or a `Runtime.reach` without its firm comparison, would still pass `check_sa1b_validity.ts:166`. I did not mutate source to confirm which line answers (this round writes only the review).
+* This is defence in depth, not a hole: the walls are the PROVEN claim, and `Runtime.reach`'s firm check has its own tests (`acceptance/C6.11.test.ts`).
+* **Fix (optional):** add one pure check that builds `FilingTargets` with a stub `db.filing.findUnique` returning another firm's filing and a `Runtime` whose `reach` throws 404. Assert the answer is 404 "No such filing", then assert a `reach` that resolves lets it through.
+
+## Journey test (reviewer, round 7)
+**8/10, unchanged.** The diff touches no app code or screen. See the round-7 note in `journey-test-reviewer-2026-12-13.md`.
+
+## Verdict
+* (a) The PROVEN proof is true and PROVEN is the right list. (b) Neither check is weakened. (c) The new test fails when another firm can read or write the filing, though not for a lost `reach()` alone (Nit 14). (d) Nothing else is wrong.
+* No Important is open from any round, so the LR-133 condition (risky PR: schema or migration) holds. Nits 12, 13 and 14 are optional.
+* This is round 7. It was asked for by the tech lead's comment 7709526493; the round line stays the tech lead's (REVIEW.md §6).
+
+Verdict: Approve 4244e70df9919ee7b7ae9f1df05aeee7e66928f7
