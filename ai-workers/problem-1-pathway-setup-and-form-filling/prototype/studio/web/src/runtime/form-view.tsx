@@ -75,10 +75,10 @@ export function FormView({ id, copyId, label, onClose }: { id: string; copyId: s
   return (
     <section id={id} aria-labelledby={`${id}-h`} className="space-y-2 rounded-lg border border-border bg-surface px-3 py-2" data-form-view={copyId} data-view-state={q.isLoading ? "loading" : failed ? "page_failed" : q.isError ? "error" : drawn ? "page" : d?.status}>
       <div className="flex flex-wrap items-center gap-2">
-        <h4 id={`${id}-h`} ref={heading} tabIndex={-1} className="text-[13px] font-semibold outline-none">
+        <h4 id={`${id}-h`} ref={heading} tabIndex={-1} className="text-sm font-semibold outline-none">
           {label}{pages ? <span className="font-normal text-text-muted"> · <span data-view-page aria-live="polite">Page {shown} of {pages}</span></span> : null}
         </h4>
-        {loading && !q.isLoading ? <span className="text-[12px] text-text-muted" data-view-loading>Drawing page {page}…</span> : null}
+        {loading && !q.isLoading ? <span className="text-xs text-text-muted" data-view-loading>Drawing page {page}…</span> : null}
         <span className="flex-1" />
         {pages && pages > 1 ? <>
           <Button size="sm" variant="secondary" className={AT_END} aria-disabled={atStart || loading} onClick={() => go(shown - 1)} aria-label={atStart ? "Previous page (this is the first page)" : `Previous page (page ${shown - 1} of ${pages})`} data-view-prev>Previous</Button>
@@ -90,12 +90,12 @@ export function FormView({ id, copyId, label, onClose }: { id: string; copyId: s
           <p className="[overflow-wrap:anywhere]">{failed}</p>
           <Button size="sm" variant="secondary" className="mt-1.5" onClick={again} data-view-retry>Try again</Button>
         </Notice></div> : null}
-      {drawn ? <p className="text-[12px] text-text-muted">Read-only: the form as our form engine draws it from this copy. Nothing here changes the copy; to file it or validate it in Adobe, download it. Adobe draws the barcodes.</p> : null}
+      {drawn ? <p className="text-xs text-text-muted">Read-only: the form as our form engine draws it from this copy. Nothing here changes the copy; to file it or validate it in Adobe, download it. Adobe draws the barcodes.</p> : null}
       {drawn ? (
           <div ref={box} role="region" tabIndex={0} aria-label={`${label}, page ${drawn.page} of ${drawn.pages}, drawn read-only: scroll with the arrow keys or Page Down`} className="max-h-[75vh] overflow-auto rounded border border-border bg-[#7a7a7a] outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50" data-view-scroll>
             <iframe title={`${label}, page ${drawn.page} of ${drawn.pages} (read-only)`} sandbox="" srcDoc={drawn.html} tabIndex={-1} scrolling="no" style={{ width: px(drawn.widthPt), height: px(drawn.heightPt) }} className="mx-auto block border-0 bg-white" data-view-frame />
           </div>)
-        : q.isLoading ? <div aria-busy="true" aria-live="polite" className="space-y-1"><span className="text-[13px] text-text-muted">Drawing page {page}…</span><Skeleton className="h-64 w-full" /></div>
+        : q.isLoading ? <div aria-busy="true" aria-live="polite" className="space-y-1"><span className="text-sm text-text-muted">Drawing page {page}…</span><Skeleton className="h-64 w-full" /></div>
         : q.isError ? <Notice tone="danger" title="The form could not be shown"><p>{(q.error as Error).message}</p><Button size="sm" variant="secondary" className="mt-1.5" onClick={again} data-view-retry>Try again</Button></Notice>
         : d?.status === "not_available" && SHORT_LIVED.has(d.code) ? <div data-view-why={d.code}><Notice tone="warn" title={`Page ${page} could not be drawn this time`}>
             <p className="[overflow-wrap:anywhere]">{engineWords(d.reason)}</p>
@@ -103,7 +103,7 @@ export function FormView({ id, copyId, label, onClose }: { id: string; copyId: s
           </Notice></div>
         : d?.status === "not_available" ? <div data-view-why={d.code}><Notice tone="warn" title="This form cannot be shown here">
             <p>Our form engine cannot open this form yet, so it is not drawn here. Download the copy to read it in Adobe.</p>
-            <p className="mt-1 text-[12px] text-text-muted [overflow-wrap:anywhere]" data-view-reason>Why, in the engine's own words: {engineWords(d.reason)}</p>
+            <p className="mt-1 text-xs text-text-muted [overflow-wrap:anywhere]" data-view-reason>Why, in the engine's own words: {engineWords(d.reason)}</p>
           </Notice></div>
         : d?.status === "no_page" ? <Notice tone="warn" title="No such page">{`This copy has ${d.pages} page${d.pages === 1 ? "" : "s"}.`}</Notice>
         : <Notice tone="danger" title="The form could not be shown">The server's answer could not be read.</Notice>}

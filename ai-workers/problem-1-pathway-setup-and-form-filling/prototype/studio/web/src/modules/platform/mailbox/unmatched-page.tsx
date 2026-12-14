@@ -150,7 +150,7 @@ function Unmatched() {
 export function UnmatchedPage() {
   return (
     <PlatformFrame crumbs={[{ label: WORDS.unmatchedTitle }]}>
-      <h1 className="mb-1 text-xl font-semibold">{WORDS.unmatchedTitle}</h1>
+      <h1 className="mb-1 text-2xl font-semibold">{WORDS.unmatchedTitle}</h1>
       <p className="mb-4 text-sm text-text-muted">{WORDS.unmatchedIntro}</p>
       <Unmatched />
     </PlatformFrame>

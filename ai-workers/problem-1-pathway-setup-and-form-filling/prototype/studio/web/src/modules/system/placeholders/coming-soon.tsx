@@ -16,7 +16,7 @@ export function ComingSoon({ path }: { path: string }) {
   const label = PLATFORM_SECTIONS.find((s) => s.path === path)?.label ?? "Console";
   return (
     <SystemFrame crumbs={[{ label }]}>
-      <h1 className="mb-4 text-xl font-semibold">{label}</h1>
+      <h1 className="mb-4 text-2xl font-semibold">{label}</h1>
       <Body path={path} />
     </SystemFrame>
   );
