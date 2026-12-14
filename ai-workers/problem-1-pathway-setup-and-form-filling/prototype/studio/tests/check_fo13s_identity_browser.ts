@@ -4,7 +4,8 @@
 // the firm's own rule, P-735) with nothing stored, today saves; BR-3 an expiry with no document; BR-5 a text file named
 // .pdf; BR-7 one row for a Save; BR-8 the keys (Billing and finance: no Record, no Open copy; Read-only: Open copy, no
 // Record); M1 the panel on the prospect page too; M4 the error summary. Also a keyboard-only Save, axe-core (WCAG 2.2 AA),
-// no sideways scroll and screenshots at 375, 1024 and 1440 px. Seeds the Sample firms itself. US$0, no model call.
+// no sideways scroll and screenshots at 375, 1024 and 1440 px; QA-612 (P-1025) an expired check's row says "Expired".
+// Seeds the Sample firms itself. US$0, no model call.
 //   zsh studio/tools/isolated.sh screens_fo13s 4561 start PLATFORM_IDENTITY=local PROSPECT_WON_POLL_MS=500 && tsx studio/tests/check_fo13s_identity_browser.ts 4561 xr_studio_screens_fo13s
 import "reflect-metadata";
 import { PrismaPg } from "@prisma/adapter-pg";
@@ -227,6 +228,28 @@ try {
     await panel(p).getByRole("button", { name: "Record a check" }).click(); await drawer(p).waitFor(); await shot(p, `panel-${w}`);
     await p.context().close();
   }
+  // ------------------------------------------------------------------- QA-612 (P-1025): an expired check says "Expired"
+  // Stored straight in the table (the API refuses a past expiry, FO-13i part 2): a passport that expired yesterday (firm
+  // time) and, on a second person, one that expires today. The expired row says "Expired" and the panel says the Send's
+  // in-date warning; today's row does not. Legal point: Unconfirmed: no counsel.
+  const expiredPerson = (tag: string, expiry: string) => {
+    const pid = sql(`insert into fo_person (id, firm_id, given_names, family_name, email, created_by, updated_at) values (gen_random_uuid(), '${A}', 'Client ${tag}${run}', 'Sample', 'qa612-${tag.toLowerCase()}-${run}@example.com', 'test', now()) returning id`);
+    const lid = sql(`insert into fo_lead (id, firm_id, person_id, door, source, owner_staff_id, created_by, updated_at) values (gen_random_uuid(), '${A}', '${pid}', 'MANUAL', 'WEBSITE', '${O.id}', 'test', now()) returning id`);
+    sql(`insert into fo_identity_check (id, firm_id, person_id, method, document_type, issuing_country, document_expiry, document_number_last4, details_corroborated, checked_by)
+      values (gen_random_uuid(), '${A}', '${pid}', 'IN_PERSON', 'PASSPORT', 'CA', DATE '${expiry}', 'AB12', ARRAY['NAME']::"FoIdentityDetail"[], '${O.id}')`);
+    return lid;
+  };
+  const LEXP = expiredPerson("X", YESTERDAY), LNOW = expiredPerson("Y", TODAY);
+  const xp = await pageAs(tok.O);
+  await xp.goto(`${BASE}/front-office/leads/${LEXP}`); await panel(xp).locator("[data-check]").first().waitFor({ timeout: 30_000 });
+  ok("QA-612 pass: a check whose passport expired yesterday says \"Expired\" on its row, and the panel says the Send's in-date warning",
+    (await panel(xp).locator("[data-check] [data-expired]").innerText()).trim() === "Expired" && (await panel(xp).locator("[data-expired-only]").innerText()).includes(`No in-date identity check is recorded for Client X${run} Sample.`), await panel(xp).innerText());
+  await shot(xp, "expired-check-1440"); await axe(xp, "the lead page with an expired check");
+  await xp.goto(`${BASE}/front-office/leads/${LNOW}`); await panel(xp).locator("[data-check]").first().waitFor({ timeout: 30_000 });
+  ok("QA-612 fail: a check that expires today still counts: no \"Expired\" and no warning",
+    (await panel(xp).locator("[data-expired]").count()) === 0 && (await panel(xp).locator("[data-expired-only], [data-no-check]").count()) === 0, await panel(xp).innerText());
+  await xp.context().close();
+
   ok("FO-13s: no page error in any browser step", errors.length === 0, errors);
 } finally {
   await browser.close(); await db.$disconnect(); rmSync(WORK, { recursive: true, force: true });
