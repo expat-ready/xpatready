@@ -191,6 +191,7 @@ R1.69	2	each file has a fingerprint	confirmed	qa/reports/2026-11-25-qa10-works-r
 R1.69	3	a keep-period reminder fires	confirmed	qa/reports/2026-11-25-qa10-works-r168-r169.md	e397c7dc	2026-11-25
 R1.70	1	A document carries expiry, translation and notarisation flags that the checklist reads	confirmed	qa/reports/2026-11-24-capability-R1.70.md	f0bc6017	2026-11-24
 R1.72	1	A won prospect hands over into a case with its applicants, representative and pinned release	confirmed	qa/reports/2026-11-20-capability-r172-screen.md	ff699741	2026-11-20
+R1.72	2	a case links another case of the firm (re-application, worker permit, stream change, related), shows the link both ways, ends it without deleting, and "New case from this case" opens a new case already linked	confirmed	qa/reports/after-merge-20261214.md	ceed1f1e7	2026-12-14
 R1.73	1	As C6.17	confirmed	qa/CAPABILITIES.md	fe388b64	2026-11-16
 R1.74	1	A stage's government deadline is worked out from its rule and shown	confirmed	qa/reports/2026-11-21-capability-R1.74-works-qa12.md	b6fdc65e	2026-11-24
 R1.74	2	it reminds the case's people before it falls due	confirmed	qa/reports/2026-11-21-capability-R1.74-works-qa12.md	b6fdc65e	2026-11-24

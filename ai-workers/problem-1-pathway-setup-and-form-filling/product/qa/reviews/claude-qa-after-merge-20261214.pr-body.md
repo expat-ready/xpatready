@@ -1,8 +1,16 @@
-Title: qa: after-merge 14 Dec — in progress (main ceed1f1e7)
+Title: qa: after-merge 14 Dec — PASS, 42 merges (98/98 runs); R1.72 c2, R1.85 c3 confirmed
 
-qa after-merge round on main ceed1f1e7 (47917b773..ceed1f1e7, 42 merges). **Interim, pushed before the account switch:** 74 of 74 runs green (batch 1 complete; ADOPT-19 re-scored PASS, built file deleted); R1.85 clause 3 confirmed; QA-1131 fixed on main by #6861 (queue-only-merge green on every push since); graph G3 442, no new Gap. Report: `qa/reports/after-merge-20261214.md`.
+qa after-merge round on main ceed1f1e7 (47917b773..ceed1f1e7, 42 merges), plus the four rows #6855 left without a verdict (#6782, #6775, #6771, #6753) and the Answers Lead's answers there (13 Dec 14:58 UTC).
 
-**To resume (Handover, P-218):** on this branch, rerun the checks the report lists as pending, each twice on a fresh isolated copy with its usage-line settings. Then add R1.72 clause 2 if `check_case_rq07b_links_page*.ts` pass (the Answers Lead's wording on #6855, 13 Dec 14:58 UTC), and replace this body with the final verdict table.
+**Verdict: PASS.** 98 of 98 runs exit 0 (49 checks and journeys, each twice on fresh isolated copies). Every merge has a verdict: `qa/reports/after-merge-20261214.md`. No new bug (0 Blocker · 0 Critical · 0 Major · 0 Minor). QA-1131 is fixed on main by #6861.
+
+Records only:
+* `qa/clauses.tsv` and `qa/CAPABILITIES.md`: R1.72 clause 2 (case links), R1.85 clause 3 (human review), both confirmed this round.
+* `qa/GRAPH.md` regenerated: G3 442, no new Gap.
+* `qa/built/ADOPT-19.md` re-scored PASS and deleted.
+* The report.
+
+Question for the tech lead: main-smoke has sat queued on the last 12 main pushes.
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
 
