@@ -135,7 +135,7 @@ try {
   const who = await Promise.all([adminT, supportT, firmT].map((t) => call(base, "PUT", D, { token: t, body: { value: ["evil.example"], reason: "Sample" } })));
   const whoRevert = await Promise.all([adminT, supportT].map((t) => call(base, "POST", `${D}/revert`, { token: t, body: { version: 1, reason: "Sample" } })));
   ok("PF-115 fail (SA-12-27): an Admin and a Support member are refused (403 MISSING_PERMISSION, in words) on change and revert, each refusal one REFUSED audit line; a firm Owner's token is refused (403 FIRM_SESSION_REFUSED); no version is written",
-    who[0].status === 403 && who[1].status === 403 && who[0].body?.code === "MISSING_PERMISSION" && /permission this needs \(system\/platform-config:manage\)/.test(who[0].body?.detail ?? "")
+    who[0].status === 403 && who[1].status === 403 && who[0].body?.code === "MISSING_PERMISSION" && /does not let you manage platform config\. Ask the Platform Owner/.test(who[0].body?.detail ?? "")
     && who[2].status === 403 && who[2].body?.code === "FIRM_SESSION_REFUSED" && whoRevert.every((r) => r.status === 403)
     && lines("REFUSED", "/api/system/platform-settings/:key", ADMIN) === 1 && lines("REFUSED", "/api/system/platform-settings/:key", SUPPORT) === 1
     && lines("REFUSED", "/api/system/platform-settings/:key/revert", ADMIN) === 1 && lines("REFUSED", "/api/system/platform-settings/:key/revert", SUPPORT) === 1

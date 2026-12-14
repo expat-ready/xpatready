@@ -141,7 +141,7 @@ try {
   const x = await api(tOwner, X);
   const one = Number(sql(`select count(*) from audit_event where action = 'cross_tenant.access' and firm_id is null and detail->>'route' = '/api/system/analytics/export' and actor = 'ourstaff:${ownerId}' and actor_type = 'OUR_STAFF' and detail->>'file' = 'business-numbers-${THIS}.csv'`));
   ok("PF-118 B3 pass (SA-9-17): the CSV downloads as text/csv, named for its night, with the numbers and the Usage table as counts only",
-    x.status === 200 && /^text\/csv/.test(x.type) && x.disposition.includes(`business-numbers-${THIS}.csv`) && x.text.includes("Business,Active firms,11,9") && x.text.includes("Business,Share of trials converted,40 %,75 %") && x.text.includes("Usage,billing,7,")
+    x.status === 200 && /^text\/csv/.test(x.type) && x.disposition.includes(`business-numbers-${THIS}.csv`) && x.text.includes("Business,Active firms,11,9") && x.text.includes("Business,Share of trials converted,40 %,75 %") && x.text.includes("Usage,Billing,7,")
     && !/@|mrr|revenue|\$/i.test(x.text), { status: x.status, type: x.type, disposition: x.disposition, text: x.text.slice(0, 300) });
   ok("PF-118 B3 pass (SA-9-17): exactly one audit line for the download (who: the Owner's own word; when; which file: detail.file names business-numbers-<night>.csv), on the platform's trail",
     auditLines() === n0 + 1 && one === 1, { before: n0, after: auditLines(), one });

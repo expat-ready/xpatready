@@ -6,3 +6,9 @@ export const plainWords = (words: string) => words.replace(/^CRITICAL: /, "").re
 export const isMustFix = (l: { words: string; severity?: string }) => l.severity === "critical" || /^CRITICAL: /.test(l.words);
 /** A line where no tag is shown (a refusal's list): "Must fix: <sentence>" for a critical one, the sentence otherwise. */
 export const taggedWords = (l: { words: string; severity?: string }) => `${isMustFix(l) ? "Must fix: " : ""}${plainWords(l.words)}`;
+/** WORDING-SCREENS (QA-1116): a sentence built for the record names its capability, decision and bug numbers in brackets
+ *  ("(C9.5)", "(C6.1–C6.3, C6.18)", "(QA-285)", "(P-46, P-171)", "(BR-11)"); a person reads it without them. A bracket
+ *  that holds words as well as a code is kept. */
+const CODE = String.raw`(?:[A-Z]{1,3}-?\d+(?:\.\d+)?(?:[a-z])?(?:\s*[–-]\s*[A-Z]{0,3}-?\d+(?:\.\d+)?)?)`;
+const CODES_IN_BRACKETS = new RegExp(String.raw`\s*\(${CODE}(?:,\s*${CODE})*\)`, "g");
+export const withoutCodes = (words: string) => words.replace(CODES_IN_BRACKETS, "").replace(/\s+([.,;:])/g, "$1");

@@ -50,7 +50,7 @@ const signIn = renderLine(row({ entity: "platform_staff", summary: "A staff memb
 ok("IR-9 pass: a sign-in line reads \"Last sign-in: (empty) → 6 Dec 2026, 18:17:31 UTC\", never the raw lastSignInAt; the raw before and after stay whole under Advanced",
   signIn.changes[0]?.words === "Last sign-in: (empty) → 6 Dec 2026, 18:17:31 UTC" && !JSON.stringify(signIn.changes).includes("lastSignInAt") && (signIn.advanced.detail as Record<string, unknown>).lastSignInAt_after === "2026-12-06T18:17:31.597Z", signIn.changes);
 const setting = renderLine(row({ detail: { key: "firm.time_zone", from: "America/Toronto", to: "America/Vancouver" } }), new Map());
-ok("IR-9 pass: a field already in words is unchanged (\"firm.time_zone: America/Toronto → America/Vancouver\")", setting.changes[0]?.words === "firm.time_zone: America/Toronto → America/Vancouver", setting.changes);
+ok("IR-9 pass (QA-870): a setting's key reads as its words (\"Time zone: America/Toronto → America/Vancouver\")", setting.changes[0]?.words === "Time zone: America/Toronto → America/Vancouver", setting.changes);
 const ID = "a85ee27a-1b2c-4d3e-8f90-0123456789ab";
 const lines = [`Case officer marked a filing Ready to file on case a85ee27a (0 warnings passed with a reason)`, `Case officer took case ${ID} as its case officer (Unassigned cases)`,
   `Case officer passed "Signed in pen" (CRITICAL) on case a85ee27a: checked`].map((summary) => renderLine(row({ summary, case_id: ID }), new Map()));

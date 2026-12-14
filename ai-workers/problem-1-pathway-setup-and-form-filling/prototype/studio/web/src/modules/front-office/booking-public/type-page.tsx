@@ -259,7 +259,7 @@ function Confirmation({ base, answer: b, email, phone }: { base: string; answer:
         <p className="font-semibold [overflow-wrap:anywhere]">{whenWords(new Date(b.startsAt), b.timeZone)}, with <bdi>{b.firm.name}</bdi></p>
         <p className="[overflow-wrap:anywhere]"><bdi>{b.typeName}</bdi>, {minutes} minutes, {MODE_WORDS[b.mode]}</p>
         <p data-join>{join}</p>
-        <p className="text-text-muted">We have sent the details to {email}.</p>
+        <p className="text-text-muted" data-booking-mail-line>We will email the details to {email}. If nothing arrives, check the address.</p>
         <div className="mt-2 flex flex-wrap gap-2">
           <a className={cn(buttonVariants({ size: "lg" }), "h-11")} href={`/api/public/bookings/${encodeURIComponent(b.manageToken)}/ics`} download="invite.ics">Add to calendar</a>
           <a className={cn(buttonVariants({ variant: "outline", size: "lg" }), "h-11")} href={manage}>Reschedule</a>
