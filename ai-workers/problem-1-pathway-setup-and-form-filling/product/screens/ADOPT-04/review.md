@@ -367,3 +367,33 @@ Journey score (reviewer, scoped to the person picker and the top-bar bell, the b
 **Verdict: Approve.** No Important finding is open. Pre-existing 1 goes to ADOPT-04b's scope (#6907).
 
 Reviewer: Approve 78157cf019960202a51432c98f6b2f6386462235
+
+## Round 13 (fresh, diff only: 78157cf0..a06d552a)
+
+**0 Important, 2 Nit, 0 Pre-existing**
+
+Scope: `git diff 78157cf019960202a51432c98f6b2f6386462235..a06d552a161db835423bb0daf6075e64adf95c0f`, which has two test files (`tests/check_bk4a.ts`, `tests/check_pf5t_terms_browser.ts`) and two records (this file and `qa/reviews/claude-youthful-faraday-ramgvn.pr-comments.md`). No app code changed. I checked the builder's claims. 78157cf0 removed `PersonPicker`'s `area` prop: `frame.tsx:192` is `PersonPicker()`, and its callers are `App.tsx:161`, `runtime/cases.tsx:84`, `:112` and `runtime/clients.tsx:81`. The old BK-4a (2) regex looked for `area="studio"`, so it could no longer match. For pf5t, the frame's terms read (`terms-gate.tsx:22`) and banner read (`platform-banner.tsx:57`, `refetchOnMount: "always"`) both fire on a move, which fits the 428 race the builder describes.
+
+**The changes**
+- **`check_bk4a.ts:51`: fixed at the root cause.** The check now looks for `<PersonPicker />` in `App.tsx` and `runtime/cases.tsx`. That is the only way to render the propless picker. It still fails if a caller drops the picker from `App.tsx`, or from both case frames, or passes a prop again. It adds no wait, retry or skip.
+- **`check_pf5t_terms_browser.ts:165-170`: fixed at the root cause.** During the move to Settings > Terms, the test records every `/api/` request. After `[data-terms-more]` is drawn, it waits for each recorded request to answer (`Request.response()` resolves with null on a failure, so an aborted read cannot reject). Only then does it publish. After the publish, the next server call is Show more's, so the 428 the assertion relies on now comes from the click under test. Before this change, a background read could bring up the terms page and cover the button. That made the test time out, and the same race could also have passed the row without Show more's own 428 path running. The assertion is unchanged (`p.url() === at` and the terms page lists exactly `PRIVACY_NOTICE`). If the app's in-page 428 handling breaks, `termsPage` still times out at 20 s. The new wait is a condition on real requests, not a timer, retry or skip, and flaky-guard agrees. The 2.1 s `waitForTimeout` above it was already there before this diff.
+
+**Findings**
+1. **Nit: BK-4a (2) no longer pins the main case frame's picker.** `tests/check_bk4a.ts:51`, bug class: a check weakened by a looser pattern. `runtime/cases.tsx` has two `<PersonPicker />`: `:84` in `RuntimeApp` and `:112` in `NotACasePerson`. The old regex matched only `:84`. A mutant of `cases.tsx` with the picker removed from `:84` still passes the new regex (probe below). The browser check `check_bk4a_browser.cjs` still covers the picker in the case area, so this is a Nit. Fix: anchor the pattern to `<CaseAreaNav \/>\}<PersonPicker \/>`, or require two matches in `cases.tsx`.
+2. **Nit: the in-flight drain makes one pass and has no time limit.** `tests/check_pf5t_terms_browser.ts:170`, bug class: a residual test race. The listener stops before the drain, so a read that starts after a tracked one answers (a dependent query) is not waited for, and could still meet the 428 before the click. If a request never answers, `Promise.all` waits with no bound, while every other wait in the file is bounded at 20 s. The risk is low: there is no streaming endpoint (`lib/maintenance.ts:5`: no EventSource), the banner's next interval read comes after 5 min (`BANNER_READ_MS`), and the builder reports 35/35 twice. Fix: keep the listener on, repeat the drain until no new request was recorded, and wrap it in a 20 s `Promise.race` that throws.
+
+| Check | Result |
+|---|---|
+| `git diff 78157cf0..a06d552a --stat` | 2 tests and 2 records; no app code |
+| `npx tsx tests/check_bk4a.ts` (studio) | 22/22 PASS |
+| mutant probe: the `cases.tsx:84` picker removed in memory, new BK-4a (2) regex applied | still matches (Nit 1) |
+| `bash product/tools/flaky-guard.sh 78157cf0...a06d552a` | exit 0, "no wait, retry or skip added to a test" |
+| `npx eslint tests/check_bk4a.ts tests/check_pf5t_terms_browser.ts` | exit 0 |
+| `node product/tools/typecheck.mjs` | web 0 errors; api 15 known, 0 new: PASS |
+| browser run of `check_pf5t_terms_browser.ts` on an isolated copy | not run: this environment has no PostgreSQL on 127.0.0.1:54329 and no Playwright Chromium. The builder reports that it failed every time before the fix and passed 35/35 twice after; CI `parts (2)` confirms it on this head. |
+
+Journey score (reviewer): **9.5/10, carried from round 12**. This diff changes no app code or screen behaviour, so I did not run a new journey, and the round-12 score of 78157cf0's screens stands.
+
+**Verdict: Approve.** No Important finding is open. Nits 1 and 2 are optional hardening of the two tests.
+
+Reviewer: Approve a06d552a161db835423bb0daf6075e64adf95c0f
