@@ -6,7 +6,7 @@ Desk 5's plan for the Lead (14 Dec). The plan's other bugs are left out because 
 What changed: front-office and money screens used to write dates and times each in their own way, in the **browser's** time zone. A lead that arrived at 22:30 on 1 Dec in Toronto read "Dec 2, 2026, 12:30 p.m." to a colleague whose laptop was set to Tokyo. The retainer page wrote "Sent Dec 2, 2026, 6:46 a.m." next to the bell's "01:46, Times in America/Toronto" (QA-613). The trust ledger wrote "Dec 1, 2026" beside the statement's "1 Dec 2026" (QA-813).
 Now one formatter, `web/src/lib/format.ts`, writes every one of these dates as "1 Dec 2026" and every date with a time as "1 Dec 2026, 22:30". The zone is always named: staff screens pass the **firm's** zone, and money days stay the UTC day they were stored as. A new route, `GET /api/platform/clock`, gives any signed-in staff member the firm's zone (`{ zone }`, from OfficeClockPort's `zoneFor(firm, null)`). `useFirmZone()` (`web/src/lib/firm-zone.ts`) reads it once per session.
 Why: STANDARDS (times in the firm's zone; one date format per screen). The server's rules already use the firm's zone, so the screens now show the same day the rules act on.
-What could break: the times in these places now read "2 Dec 2026, 06:46" (24-hour) instead of "Dec 2, 2026, 6:46 a.m.", and September is "Sep". Any check reading the old text would fail; the four that did are updated (see Checks). While the zone loads (one call per session), a time reads "…" rather than one in the wrong zone. If the clock route cannot be read, the screen falls back to the browser's zone, as before this PR.
+What could break: the times in these places now read "2 Dec 2026, 06:46" (24-hour) instead of "Dec 2, 2026, 6:46 a.m.", and September is "Sep". Any check reading the old text would fail; the four that did are updated (see Checks). While the zone loads (one call per session), a time reads "…" rather than one in the wrong zone. If the clock route cannot be read, the screen falls back to the browser's zone, as before this PR, and does not yet say so (review r2 N2, a follow-up).
 
 ## Plan (as built)
 1. API: `FirmClockController` (`api/src/platform/settings/offices/routes.ts`, `@AnyStaff`), registered in `features/platform-settings-personal.ts`.
@@ -46,7 +46,18 @@ On the demo: at :4400, sign in as the Case Officer, open Sales › Leads › any
 Cost: US$0. Context share: medium.
 
 ## Review
-REVIEW_PENDING
+* **Round 1** (screen-reviewer, `qa/reviews/one-formatter-review-r1.md`): **Changes fed093979771cef2fb24708320b36685b09431c5**. 2 Important, 3 Nit. All five answered in 38683b56af:
+  * I1 (four checks still read the old en-CA text): fixed; all four re-run green.
+  * I2 ("Sept" from en-GB): fixed; the formatter has its own month table, and F5 tests it.
+  * N1: fixed by guard line G4.
+  * N2: fixed; "…" while the zone loads, and the browser's zone only if the clock route fails.
+  * N3 (unreadable date): fixed; it reads "".
+* **Round 2** (diff only, `qa/reviews/one-formatter-review-r2.md`): **Approve 38683b56af37daded4928fa218c752f46c139cb0**. 0 Important, 2 Nit.
+  * Journey score 8.5/10 (round 1). The reviewer re-ran the unit check (15/0, under both tsconfigs) and the browser check (9/9).
+* **Round 2's Nits**: not fixed here, because a code push would need a third round (`Lead allows round 3:`). Proposed for the follow-up PR in Questions:
+  * (N1) G4's `startsWith("iso")` / `startsWith("d:")` exemptions let `arrivedLabel(isoArrived)` pass without a zone. Drop both clauses (the `day` helpers' own definitions are `const day = (iso…`, which can be matched by the `const` instead).
+  * (N2) When the clock route cannot be read, the browser-zone fallback is not named on screen. Say "(your computer's time)", or keep "…" with a title saying why.
+* After 38683b56af this branch adds only this body and the review files (no code).
 
 ## Questions
 1. **QA-922, QA-311, QA-330 and QA-1129 are not in this PR, because each one's file is held by an open PR.**
@@ -54,7 +65,7 @@ REVIEW_PENDING
    * QA-311 and QA-330: `dayOf` lives in `engine/runtime/readiness.ts`, which is in #6833.
    * QA-1129: the case page, `case-overview.tsx` and `cases.tsx`, is in #6883 and #6885.
 
-   Recommendation: a follow-up PR on this formatter once those merge. For QA-311/330, `dayOf` should call `dayWords` (Toronto, "8 Nov 2026"), and the action should take one name. For QA-922, `dateTimeWords(acceptedAt, zone)`. For QA-1129, a phone formatter added to `lib/format.ts`.
+   Recommendation: a follow-up PR on this formatter once those merge. It also takes round 2's two Nits (G4's exemptions; naming the browser-zone fallback). For QA-311/330, `dayOf` should call `dayWords` (Toronto, "8 Nov 2026"), and the action should take one name. For QA-922, `dateTimeWords(acceptedAt, zone)`. For QA-1129, a phone formatter added to `lib/format.ts`.
 2. **The Leads list** (`leads-page.tsx`, #6796) still shows the browser's zone until it passes `useFirmZone()`. That is a one-line follow-up after #6796. Recommendation: the same follow-up PR.
 3. **Which zone: the firm's, or the reader's office?** This PR uses the firm's zone, as QA-613 and FIRM-ZONE ask. The bell and Needs you use the reader's office zone, else the firm's (BR-7). For a firm with one office the two are the same. Recommendation: keep the firm's zone for records (leads, retainers, checks), and the reader's office zone for personal lists. One line for the Lead to confirm.
 
