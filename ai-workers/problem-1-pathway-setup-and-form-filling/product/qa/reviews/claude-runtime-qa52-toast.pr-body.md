@@ -27,4 +27,5 @@ Docs read: none (no new library API: Playwright `locator().filter({ hasText })` 
 Cost: US$0 (no model call).
 
 ## Review
-* Round 1 (diff-only reviewer): pending.
+* Round 1 (diff-only reviewer, `qa/reviews/claude-runtime-qa52-toast.review.md`) on a016094f3c: **Approve**, 0 Important, 0 Nit, 0 Pre-existing (selector is the one toast stack, used by other checks; expectations unchanged; toast2 cannot read a stale toast: a full page load between, and its step rejects "removed").
+* Round 2 (diff since a016094f3c: this body and the review record only): see the PR comment.
