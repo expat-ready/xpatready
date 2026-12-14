@@ -1,0 +1,47 @@
+Title: [Critical QA-1210] runtime + screens: GJ14-FIX — status expiry on an app-recorded decision (QA-1210) and "Add status expiry" in Government steps (QA-1211)
+
+No migration. No new route. One shared contract field added: `MilestoneView.decisionId` (`contracts/milestones.ts`, additive; null on every step but a status expiry).
+
+**GJ14-FIX (Lead 1's row, comment of 14 Dec 12:5x IST on #7051; Item R1.80), runtime + screens, US$0, live AI off, cloud lane.** Fixes the two findings that keep GJ14 "Renewal or extension" at fail in `qa/golden-journeys-2026-12-14b.md`.
+
+## Explainer
+What changed:
+* **QA-1210 (Critical).** `POST …/milestones/status-expiry` refused every decision recorded through the app with 409 DECISION_SUPERSEDED. Cause: `case_decision.recorded_at` is stamped by `now()` in microseconds; the service counted "later decisions on the filing" with `recordedAt > d.recordedAt`, where `d.recordedAt` is the millisecond `Date` Prisma read back, so a decision was later than itself. The count is now one SQL statement that compares the rows in the database (`x.recorded_at > d.recorded_at`, or the same stamp and a greater id), never a round-tripped timestamp (`api/src/features/case-status-expiry.ts`).
+* **QA-1211 (Major).** The case page's Government steps now lists, for each filing whose latest decision is Approved and has no status expiry open, "Approved for <person>, decided <date>" with an **Add status expiry…** button. Its dialog takes the status end date from the letter and an optional reference, and posts to `…/milestones/status-expiry` with one idempotency key per opening. Refusals in plain words: 422 DATE_PAST, DATE_TOO_FAR and BEFORE_DECISION at the date field; 409 STATUS_EXPIRY_EXISTS, DECISION_SUPERSEDED, DECISION_REFUSED, CASE_CLOSED and IDEMPOTENCY_KEY_REUSED in the dialog with "Nothing was changed." A lost staff sign-in keeps what was typed, as the section's other dialogs do (`web/src/runtime/milestones.tsx`).
+* To know which filings already have one, the step view names its decision (`decisionId`, from the column migration 20261213150100 added).
+
+Why: GJ14 counts only when walked by screens (P-1009); the qa lane's walk failed on these two lines.
+
+What could break: (1) the status-expiry route's superseded check (now SQL; K5 keeps both its old cases and adds two); (2) Government steps for every case (one more read, `useCaseDecisions`, already shared by the decision panel and the header: the same query key, so no extra request); (3) the three dialogs share one draft keeper (`keep`), which retired two `react-hooks/immutability` suppressions.
+
+## What and why
+* `api/src/features/case-status-expiry.ts`: the later-decision count in SQL (firm, case, filing `is not distinct from`, kind DECISION).
+* `api/src/features/case-milestones.ts`, `contracts/milestones.ts`: `decisionId` on `MilestoneView`.
+* `web/src/runtime/milestones.tsx`: the offers list, `ExpiryDialog`, plain words for the codes above, the decisions read refreshed after a write.
+* `tests/check_sa1b_keydates.ts`: K5 adds a decision stamped `15:00:00.123456Z` (as `now()` stamps) and a correction 333 µs later in the same millisecond.
+* `tests/check_gj14fix_status_expiry_browser.ts` (new): the act walked by screens.
+* `tests/qa/check_qa_gj14_renewal_screens.ts`: taken unchanged from `claude/qa-golden-journeys-20261214b` (the qa lane's check; also on that branch's PR).
+* Module rows: `api/src/features/MODULE.rows/GJ14-FIX.md`, `web/src/runtime/MODULE.rows/GJ14-FIX.md`.
+
+## Done when; stop after 3 tries on any one check
+* `check_qa_gj14_renewal_screens.ts` passes with no test-only truncation, twice: **26/26, twice** (see the note on the count below).
+* `check_sa1b_keydates.ts` green: **30/30**.
+* `check_gj14fix_status_expiry_browser.ts`: **20/20**.
+* Reviewer and breaker rounds (results below).
+
+Mutation: restoring the old `tx.caseDecision.count({ … recordedAt: { gt: d.recordedAt } … })` makes `check_sa1b_keydates.ts` fail "SA1B K5 pass (QA-1210): an approval recorded at a sub-millisecond time … is its filing's latest decision" (29/30, exit 1). Tree restored after.
+
+**Note on 27/27 (for the Lead and qa):** the qa check has 27 lines only when its "k2 cause" line runs, and that line runs only after a 409 DECISION_SUPERSEDED, to apply the test-only truncation. With QA-1210 fixed the 409 never comes, so the truncation never runs and the check has 26 lines: 26/26 is the "no truncation" result. Its k2 "by screens" line passes on its static search of `web/src` for the route; `check_gj14fix_status_expiry_browser.ts` walks the act itself.
+
+## Checks and results
+* `check_sa1b_keydates.ts` (scratch database): 30/30, exit 0.
+* `check_csdl3_milestones.ts` (neighbour, the step view): 43/43, exit 0.
+* `check_qa_gj14_renewal_screens.ts`, isolated copy `qa_gj14` :4476, PLATFORM_IDENTITY=local, AI_LIVE=off, fresh copy each run: run 1 26/26 exit 0, run 2 26/26 exit 0; the k2 API line: 201 on the decision recorded by the dialog a moment before.
+* `check_gj14fix_status_expiry_browser.ts`, same kind of copy: 20/20, exit 0 (axe clean on the open dialog and on the case page after; no sideways scroll at 400 px; no page error).
+* `npm run typecheck`: no new type errors (15 known, 0 fixed). eslint on the changed files: clean.
+* `module-cards.py pr`: fails only on `api/src/MODULE.cases.md` at 41 lines, which is 41 lines on origin/main too (not touched here).
+
+Card unchanged: row fragments added instead (P-712).
+
+## Reviews
+(filled in at each round)
