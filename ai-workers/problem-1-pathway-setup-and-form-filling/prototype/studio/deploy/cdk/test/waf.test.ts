@@ -20,7 +20,7 @@ const PL = "pl-38a64351";
 const EDGE = { "xr:domain": "none", "xr:sesSender": "verified@sample.example", "xr:edge": "cloudfront", "xr:cfPrefixList": PL };
 const build = (extra: Record<string, unknown> = {}) => allStacks(buildApp({ context: { ...EDGE, ...WEB_ACL_CONTEXT, ...extra } }).app);
 const stacks = build();
-const blockStacks = build({ "xr:wafMode": "block" });
+const blockStacks = build({ "xr:wafMode:staging": "block", "xr:wafMode:production": "block" });
 const tpl = (name: string, from = stacks) => from.find((s) => s.name === name)!.template;
 const clone = (t: Template): Template => JSON.parse(JSON.stringify(t));
 const json = (v: unknown) => JSON.stringify(v ?? null);
@@ -112,14 +112,15 @@ test("AWS-WAF fail: the WAF log bucket's settings, and a bucket policy grant bey
 
 test("AWS-WAF: edge mode builds a stage's home stack only with its own web ACL ARN; a malformed or other stage's ARN is refused in words", () => {
   const names = (ctx: Record<string, unknown>) => allStacks(buildApp({ context: { ...EDGE, ...ctx } }).app).map((s) => s.name);
-  // first step: the WAF stacks alone, no distribution without its web ACL
-  assert.deepEqual(names({}).filter((n) => /^xr-(staging|production)$/.test(n)), []);
-  assert.ok(names({}).includes("xr-staging-waf") && names({}).includes("xr-staging-waf-logs"));
-  assert.deepEqual(names({ "xr:webAclArn:staging": sampleWebAclArn("staging") }).filter((n) => /^xr-(staging|production)$/.test(n)), ["xr-staging"]);
+  // first step: the stage's WAF stacks alone (its mode named), no distribution without its web ACL; nothing at all without the mode
+  const first = names({ "xr:wafMode:staging": "count" });
+  assert.deepEqual(first.filter((n) => /^xr-(staging|production)(-waf.*)?$/.test(n)), ["xr-staging-waf-logs", "xr-staging-waf"]);
+  assert.deepEqual(names({}).filter((n) => /^xr-(staging|production)(-waf.*)?$/.test(n)), []);
+  assert.deepEqual(names({ "xr:wafMode:staging": "count", "xr:webAclArn:staging": sampleWebAclArn("staging") }).filter((n) => /^xr-(staging|production)$/.test(n)), ["xr-staging"]);
   for (const bad of ["", "473e64fd-f30b-4765-81a0-62ad96dd167a", sampleWebAclArn("production"), sampleWebAclArn("staging").replace("us-east-1", "ca-central-1"), `${sampleWebAclArn("staging")}x`])
-    assert.throws(() => buildApp({ context: { ...EDGE, "xr:webAclArn:staging": bad } }), /xr:edge=cloudfront needs -c xr:webAclArn:staging=/, bad);
+    assert.throws(() => buildApp({ context: { ...EDGE, "xr:wafMode:staging": "count", "xr:webAclArn:staging": bad } }), /xr:edge=cloudfront needs -c xr:webAclArn:staging=/, bad);
   assert.throws(() => buildApp({ context: { "xr:domain": "none", "xr:sesSender": "verified@sample.example", "xr:certArn": "arn:aws:acm:ca-central-1:123456789012:certificate/0f1e2d3c-4b5a-6978-8a9b-0c1d2e3f4a5b", ...WEB_ACL_CONTEXT } }), /xr:webAclArn:staging is for xr:edge=cloudfront only/);
-  assert.throws(() => buildApp({ context: { ...EDGE, "xr:wafMode": "off" } }), /xr:wafMode must be one of count, block/);
+  assert.throws(() => buildApp({ context: { ...EDGE, "xr:wafMode:staging": "off" } }), /xr:wafMode:staging must be one of count, block/);
   // not in edge mode: no WAF stack at all (the domain and F3 stacks are unchanged)
   assert.ok(!allStacks(buildApp().app).some((s) => s.name.includes("-waf")));
 });
@@ -215,8 +216,12 @@ test("AWS-WAF break A1, W1, B1: the whole app's WAF logs go only to the Canadian
   delete (home.Resources![data].Properties as J).VersioningConfiguration;
   assert.ok(bucketFindings(home).some((l) => l.includes(`${data}: versioning not enabled`)));
   // metrics off as a string, and the ACL's own metrics
-  caught("staging", "metrics or sampled requests off", (t) => { rule(t, "xr-sign-in-rate").VisibilityConfig.CloudWatchMetricsEnabled = "false"; });
-  caught("staging", "the web ACL's metrics", (t) => { acl(t).VisibilityConfig.SampledRequestsEnabled = false; });
+  caught("staging", "metrics off", (t) => { rule(t, "xr-sign-in-rate").VisibilityConfig.CloudWatchMetricsEnabled = "false"; });
+  caught("staging", "the web ACL's metrics are off", (t) => { acl(t).VisibilityConfig.CloudWatchMetricsEnabled = false; });
+  // review F-1: sampled requests on (whole requests, unredacted, kept in us-east-1), on the ACL or on one rule
+  caught("staging", "the web ACL keeps sampled requests", (t) => { acl(t).VisibilityConfig.SampledRequestsEnabled = true; });
+  caught("production", "xr-hooks-rate keeps sampled requests", (t) => { rule(t, "xr-hooks-rate").VisibilityConfig.SampledRequestsEnabled = true; });
+  caught("staging", "AWSManagedRulesCommonRuleSet keeps sampled requests", (t) => { delete rule(t, "AWSManagedRulesCommonRuleSet").VisibilityConfig.SampledRequestsEnabled; }, "block");
 });
 
 test("AWS-WAF review R2-1: in every mode, a us-east-1 stack other than a stage's own WAF stack is refused, whatever it holds", () => {
@@ -231,6 +236,18 @@ test("AWS-WAF review R2-1: in every mode, a us-east-1 stack other than a stage's
   }
 });
 
-test("AWS-WAF: xr:wafMode outside edge mode is refused in words", () => {
-  assert.throws(() => buildApp({ context: { "xr:wafMode": "block" } }), /xr:wafMode is for xr:edge=cloudfront only/);
+test("AWS-WAF: xr:wafMode:<stage> outside edge mode, and an unscoped xr:wafMode anywhere, are refused in words", () => {
+  assert.throws(() => buildApp({ context: { "xr:wafMode:staging": "block" } }), /xr:wafMode:staging is for xr:edge=cloudfront only/);
+  assert.throws(() => buildApp({ context: { ...EDGE, ...WEB_ACL_CONTEXT, "xr:wafMode": "block" } }), /xr:wafMode is per stage/);
+});
+
+test("AWS-WAF review F-2: a deploy that forgets the stage's mode builds neither its WAF stack nor its home stack (it stops; block never falls back to count)", () => {
+  const { "xr:wafMode:staging": _, ...noStagingMode } = WEB_ACL_CONTEXT;
+  const names = allStacks(buildApp({ context: { ...EDGE, ...noStagingMode } }).app).map((s) => s.name);
+  for (const n of ["xr-staging", "xr-staging-waf", "xr-staging-waf-logs"]) assert.ok(!names.includes(n), n);
+  for (const n of ["xr-production", "xr-production-waf"]) assert.ok(names.includes(n), n);
+  // the mode is the stage's own: staging in block leaves production in count
+  const mixed = build({ "xr:wafMode:staging": "block" });
+  assert.deepEqual(wafFindings(tpl("xr-staging-waf", mixed), "staging", "block"), []);
+  assert.deepEqual(wafFindings(tpl("xr-production-waf", mixed), "production", "count"), []);
 });

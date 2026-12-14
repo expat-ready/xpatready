@@ -165,3 +165,70 @@ Round 2 is the last round (REVIEW.md §6). One Important (R2-1) is still open, s
 Reviewer: Block 3f1d54abfff3dab2bd4bc10072ec8764574ef759
 
 To fix: R2-1 (run `wafAppFindings` over the non-edge app as well, or limit the us-east-1 allowance to `xr-<stage>-waf` stacks, with the stray-stack plant as the failing test).
+
+## Fresh reviewer (whole head)
+Head `277b855d8306d5db33cd7966d2b573d767c23427`, whole diff `git diff origin/main...277b855d8` (REVIEW.md §6: the two rounds are used, so this is a fresh context with no earlier round). I formed this view before reading the rounds above and compared afterwards. Neither Important below was raised in rounds 1–2 or the break report.
+
+**2 Important, 1 Nit, 0 Pre-existing**
+
+Commands, in `prototype/studio/deploy/cdk`:
+* `npm test`: **exit 0** (292 tests, 292 pass, 0 fail).
+* `npm run synth`: **exit 0**.
+
+Journey test (journey-test skill, reviewer role): **not applicable, no score.** This is infrastructure only (CDK synth, no UI, no running app). No screen and no port is involved.
+
+What holds (checked, not findings):
+* The Done-when line is met. Synth holds one web ACL per stage, scope CLOUDFRONT, in us-east-1, with the three managed groups and the two rate rules. The distribution carries it as `WebACLId` (edge.ts:120; `edgeFindings` service-checks.ts:701-703).
+* `wafFindings` fails when any group or rate rule is removed (waf.test.ts:63-90), and it uses its own bar (`WAF_REQUIRED_GROUPS`, `WAF_BAR`), not waf.ts's values.
+* The webhook rule counts in both modes. The managed groups are scoped off `/api/hooks/`.
+* The log goes to the stage's ca-central-1 bucket (`wafAppFindings`).
+* Round 2's open R2-1 is fixed: `stackNames` sits on the us-east-1 allowance (checks.ts:24), and a stray us-east-1 stack is refused in every mode (waf.test.ts:222-232).
+* Edge mode without an ARN builds no home stack, so no distribution goes out without its ACL.
+
+### F-1 Important: sampled requests keep full, unredacted requests (session tokens, viewers' addresses) in us-east-1, and the check requires them
+* **Where:**
+  * waf.ts:65 (`sampledRequestsEnabled: true` on the ACL and every rule).
+  * checks.ts:660 and checks.ts:708 make "sampled requests off" a finding, so the guard *enforces* the leak.
+  * The claim is wrong in waf.ts:5-7, checks.ts:19 ("The ACL holds rules, not data") and README.md:117 ("It holds rules, never data").
+  * waf.ts:57-60 and README.md:122 ("every credential header redacted") are defeated by sampling.
+* **Evidence:** from the pinned aws-cdk-lib 2.278.0, `node_modules/aws-cdk-lib/aws-wafv2/lib/wafv2.generated.d.ts`:
+  * :7110: `sampledRequestsEnabled` makes AWS WAF "store a sampling of the web requests that match the rules … view the sampled requests through the AWS WAF console".
+  * :7116: "Request sampling doesn't provide a field redaction option, and any field redaction that you specify in your logging configuration doesn't affect sampling."
+  * :597 says the same from the logging side.
+* **Effect:** a CLOUDFRONT web ACL lives in us-east-1. Its samples therefore hold viewers' addresses (personal data, SA-8-30, as waf.ts:4 itself says) and the `authorization`, `cookie`, `x-staff-session` and `x-support-session` headers, unredacted, outside Canada. This breaks the row's constraint "data must stay in Canada" and the redaction promise.
+* **Bug class:** data residency, secret in logs, guard enforces the wrong value.
+* **Fix:**
+  * Set `sampledRequestsEnabled: false` in `visibility()` (keep CloudWatch metrics: they hold counts only).
+  * Invert checks.ts:660 and :708 to require `SampledRequestsEnabled === false`.
+  * Add a planted `true` (ACL-level and one rule) that `wafFindings` must catch.
+  * Correct the "holds rules, never data" wording.
+  * `DataProtectionConfig` is not a substitute: the samples would still sit in us-east-1.
+
+### F-2 Important: block mode silently reverts to count on any later deploy that omits `-c xr:wafMode=block`
+* **Where:**
+  * app.ts:26 (`xr:wafMode ?? "count"`, one global default).
+  * app.ts:33 (`xr-<stage>` depends on `xr-<stage>-waf`).
+  * README.md:123 step (4) and RUNBOOK-deploy.md:62 ("`-c xr:wafMode=block` comes after the count week").
+* **Effect:**
+  * `cdk deploy xr-<stage>` deploys the stacks it depends on unless `--exclusively` is passed. Any later home-stack deploy (a task count, a secret, an SES change) therefore redeploys the web ACL.
+  * Without the flag, that redeploy puts every rule back in count, with no error or warning. Sign-in rate limiting and the managed groups are switched off silently.
+  * RUNBOOK-deploy.md:60 already lists the values "every production deploy carries". This PR adds `xr:webAclArn` to that list (and that one fails safe), but not `xr:wafMode`, which fails open.
+* **Bug class:** silent security downgrade, missing runbook step.
+* **Fix (either one):**
+  * Say in README "AWS WAF" and RUNBOOK-deploy.md:62: "once a stage is in block mode, every `cdk deploy` of `xr-<stage>` or `xr-<stage>-waf` carries `-c xr:wafMode=block`; without it the ACL goes back to count".
+  * Better: a per-stage key `xr:wafMode:<stage>`, so a staging deploy cannot change production's mode, and the runbook line above.
+
+### N-1 Nit: README's rule list names fewer doors than the rule covers
+* **Where:** README.md:118, rule (1), names only "the staff password, code and passkey doors or the client portal's password door".
+* **The rule covers seven prefixes:** the system doors, both invitation prefixes and the public invitation link (waf.ts:47; README.md:121 lists them).
+* **Fix:** say "the sign-in doors (below)".
+* **Bug class:** doc drift.
+
+### Questions (left-out work, P-582)
+* Earlier breaker minors R1 and P6 are still open as the earlier round listed them: an ACL ARN from another account, and no `aws:SourceArn` on log delivery. No new finding.
+* Teaching the deploy workflow to run `cdk deploy` (named in the PR body) is a founder-merged pipeline row.
+* Cross-region S3 logging for a CLOUDFRONT ACL stays Unconfirmed until the first deploy's log objects arrive. If AWS refuses it, the deploy fails loudly, which is acceptable.
+
+Fresh reviewer: Changes 277b855d8306d5db33cd7966d2b573d767c23427
+
+To fix: F-1 (sampling off, check inverted, planted test) and F-2 (the block-mode persistence line, or a per-stage mode).

@@ -16,7 +16,7 @@ export type RegionAllowance = { region: string; types: string[]; stackTypes?: st
  *  the copy vault and its key. Nothing else outside ca-central-1. */
 export const REGION_ALLOW: RegionAllowance[] = [{ region: COPY_REGION, types: ["AWS::Backup::BackupPlan"], stackTypes: ["AWS::KMS::Key", "AWS::KMS::Alias", "AWS::Backup::BackupVault"] },
   // AWS-WAF: a CloudFront web ACL and its logging exist only in us-east-1 (lib/waf.ts); the distribution names that ACL's
-  // ARN. The ACL holds rules, not data; its log lines go to the ca-central-1 WAF log bucket.
+  // ARN. The ACL holds rules and counts, not requests (sampling off, wafFindings); its log lines go to the ca-central-1 WAF log bucket.
   // Only the distribution's WebACLId may name us-east-1, and only as a stage's own web ACL ARN (regionFindings strips that
   // one value before scanning; break A2): no resource type is allowed the region as a whole.
   // Review R2-1: the whole-stack allowance holds only for a stage's own WAF stack by name, in every mode (domain, F3, edge),
@@ -657,7 +657,9 @@ export function wafFindings(t: Template, stage: WafStage, mode: WafMode): string
   if (p.Scope !== "CLOUDFRONT") out.push(`the web ACL's scope is ${json(p.Scope)}, not CLOUDFRONT`);
   if (json(p.DefaultAction) !== json({ Allow: {} })) out.push(`the default action is ${json(p.DefaultAction)}, not allow`);
   const vc = p.VisibilityConfig as Record<string, unknown> | undefined;
-  if (vc?.CloudWatchMetricsEnabled !== true || vc?.SampledRequestsEnabled !== true) out.push("the web ACL's metrics or sampled requests are off");
+  // review F-1: sampled requests are whole requests kept in us-east-1, unredacted: off, on the ACL and every rule
+  if (vc?.CloudWatchMetricsEnabled !== true) out.push("the web ACL's metrics are off");
+  if (vc?.SampledRequestsEnabled !== false) out.push("the web ACL keeps sampled requests (whole requests, unredacted, in us-east-1)");
   // break W1: nothing in the WAF stack is conditional (a false condition would drop the ACL or its logging at deploy)
   for (const k of ["Conditions", "Transform", "Mappings"] as const) if ((t as Record<string, unknown>)[k] !== undefined) out.push(`a ${k} section in the WAF stack`);
   for (const [id, r] of Object.entries(t.Resources ?? {})) if ((r as { Condition?: unknown }).Condition !== undefined) out.push(`${id} has a Condition: it may not be created`);
@@ -705,7 +707,8 @@ export function wafFindings(t: Template, stage: WafStage, mode: WafMode): string
   const groupFirst = Math.min(...rules.filter((r) => r.Statement?.ManagedRuleGroupStatement).map((r) => Number(r.Priority)));
   if (!(rateLast < groupFirst)) out.push(`a managed group (priority ${groupFirst}) runs before a rate rule (priority ${rateLast})`);
   for (const r of rules) {
-    if (r.VisibilityConfig?.CloudWatchMetricsEnabled !== true || r.VisibilityConfig?.SampledRequestsEnabled !== true) out.push(`${r.Name}: metrics or sampled requests off`);
+    if (r.VisibilityConfig?.CloudWatchMetricsEnabled !== true) out.push(`${r.Name}: metrics off`);
+    if (r.VisibilityConfig?.SampledRequestsEnabled !== false) out.push(`${r.Name} keeps sampled requests (whole requests, unredacted, in us-east-1)`);
     if (r.Action?.Allow !== undefined) out.push(`${r.Name} allows: an allow rule skips every rule after it`);
   }
   const logs = resources(t, "AWS::WAFv2::LoggingConfiguration");

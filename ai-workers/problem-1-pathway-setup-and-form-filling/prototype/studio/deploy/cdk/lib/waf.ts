@@ -20,7 +20,12 @@
 //  3–5. AWS's managed groups: core rule set, known bad inputs, IP reputation; each scoped to every path but /api/hooks/*
 //     (a webhook body is the sender's, not a person's form: the core set's body rules would read Stripe's JSON).
 //     The core set's SizeRestrictions_BODY counts, never blocks: tus uploads and document uploads send large bodies.
-// Mode (`-c xr:wafMode`): `count` (the default; the row: count mode first for one week on staging) or `block`.
+// Mode (`-c xr:wafMode:<stage>`, required, no default: review F-2): `count` (first, one week on staging, the row) or
+// `block`. Without it the stage's WAF and home stacks are not built, so a deploy that forgets it stops, never downgrades.
+// Sampled requests are OFF (review F-1): AWS keeps sampled requests whole in the ACL's region, and "any field redaction
+// that you specify in your logging configuration doesn't affect sampling" (aws-cdk-lib 2.278.0, VisibilityConfig
+// `sampledRequestsEnabled`): with it on, viewers' addresses and session headers would sit in us-east-1. Metrics (counts
+// only) stay on.
 // Limits are Sample values (not from an official source): the WAF log of the count week sets the real ones.
 import { CfnOutput, LegacyStackSynthesizer, Stack, Aws, Duration, RemovalPolicy, aws_iam as iam, aws_s3 as s3, aws_wafv2 as wafv2, type StackProps } from "aws-cdk-lib";
 import type { Construct } from "constructs";
@@ -62,7 +67,7 @@ export const REDACTED_HEADERS = ["authorization", "cookie", "x-staff-session", "
 const startsWith = (path: string): wafv2.CfnWebACL.StatementProperty => ({
   byteMatchStatement: { fieldToMatch: { uriPath: {} }, positionalConstraint: "STARTS_WITH", searchString: path, textTransformations: [{ priority: 0, type: "LOWERCASE" }] },
 });
-const visibility = (name: string): wafv2.CfnWebACL.VisibilityConfigProperty => ({ cloudWatchMetricsEnabled: true, metricName: name, sampledRequestsEnabled: true });
+const visibility = (name: string): wafv2.CfnWebACL.VisibilityConfigProperty => ({ cloudWatchMetricsEnabled: true, metricName: name, sampledRequestsEnabled: false });
 
 /** The ca-central-1 stack holding the WAF log bucket: lines kept EDGE_LOG_DAYS (90, as CloudFront's), S3's own key,
  *  owner-enforced (no ACLs), plain HTTP refused. WAF's log delivery writes with the policy below (written here so
@@ -101,7 +106,7 @@ export class WafStack extends Stack {
   constructor(scope: Construct, id: string, props: StackProps & { stage: Stage; mode: WafMode }) {
     super(scope, id, { ...props, env: { region: WAF_REGION }, synthesizer: new LegacyStackSynthesizer(), description: `Expat Ready ${props.stage}: AWS WAF on the CloudFront distribution (AWS-WAF), ${props.mode} mode` });
     const { stage, mode } = props;
-    if (!WAF_MODES.includes(mode)) throw new Error(`xr:wafMode must be one of ${WAF_MODES.join(", ")}`);
+    if (!WAF_MODES.includes(mode)) throw new Error(`xr:wafMode:${stage} must be one of ${WAF_MODES.join(", ")}`);
     const blockOrCount = mode === "block" ? { block: {} } : { count: {} };
     const notHooks: wafv2.CfnWebACL.StatementProperty = { notStatement: { statement: startsWith(HOOKS_PATH) } };
     const managed = (name: string, priority: number): wafv2.CfnWebACL.RuleProperty => ({
