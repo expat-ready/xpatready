@@ -78,18 +78,27 @@ for attempt in 1 2 3 4 5 6; do
   token=""; prev=""
   while :; do
     if [ -n "$token" ]; then
-      aws logs get-log-events --log-group-name "$LOGS" --log-stream-name "$stream" --start-from-head --next-token "$token" >"$TMP/ev.json" 2>/dev/null || break
+      aws logs get-log-events --log-group-name "$LOGS" --log-stream-name "$stream" --start-from-head --next-token "$token" >"$TMP/ev.json" 2>"$TMP/err" || break
     else
-      aws logs get-log-events --log-group-name "$LOGS" --log-stream-name "$stream" --start-from-head >"$TMP/ev.json" 2>/dev/null || break
+      aws logs get-log-events --log-group-name "$LOGS" --log-stream-name "$stream" --start-from-head >"$TMP/ev.json" 2>"$TMP/err" || break
     fi
     n=$(jq '.events | length' "$TMP/ev.json"); [ "$n" -gt 0 ] && { jq -r '.events[].message' "$TMP/ev.json"; got=1; }
     prev=$token; token=$(jq -r '.nextForwardToken // empty' "$TMP/ev.json")
     [ -z "$token" ] || [ "$token" = "$prev" ] && break
   done
-  [ "$got" = 1 ] && break
+  # review N2: once lines came, read once more after a pause (CloudWatch may still be delivering the tail)
+  if [ "$got" = 1 ]; then
+    sleep 10
+    while [ -n "$token" ] && aws logs get-log-events --log-group-name "$LOGS" --log-stream-name "$stream" --start-from-head --next-token "$token" >"$TMP/ev.json" 2>"$TMP/err"; do
+      jq -r '.events[].message' "$TMP/ev.json"
+      prev=$token; token=$(jq -r '.nextForwardToken // empty' "$TMP/ev.json"); [ "$token" = "$prev" ] && break
+    done
+    break
+  fi
   sleep 10
 done
-[ "$got" = 1 ] || echo "(no log lines could be read from $LOGS $stream)"
+# review N1: say why no line could be read (e.g. AccessDenied before xr-deploy-access is redeployed with ResetLogRead)
+[ "$got" = 1 ] || echo "(no log lines could be read from $LOGS $stream$( [ -s "$TMP/err" ] && printf ': %s' "$(head -1 "$TMP/err" | sed -E 's/[0-9]{12}/************/g')"))"
 echo "----- end of the task's log -----"
 
 reason=$(jq -r '.stoppedReason // empty' "$TMP/task.json")

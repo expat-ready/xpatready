@@ -10,8 +10,9 @@
 #   * dry_run (default true): the refusals, then reads only (which Sample firms and streams are there); writes nothing.
 #     dry_run false: the Sample firms, their front office and settings, and the five provincial streams (Sample data only).
 #   * Concurrency group staging-security-scans, shared with load-sec3.yml (never in the same minutes as a load run), no
-#     cancel. It refuses to start while a staging deploy is queued or running (the deploy's smoke test reads the same
-#     firm, and a new task definition would replace the one being run).
+#     cancel (GitHub keeps one pending run per group: dispatch only when the group is idle, or a newer pending run drops
+#     the older one). It refuses to start while a staging deploy or staging walk is queued or running (they read the same
+#     firms, and a deploy's new task definition would replace the one being run).
 #   * Grants (staging role only): ResetRun (RunTask on the service family in staging's cluster), ResetLogRead (this task's
 #     log stream prefix only), with the existing StackRead, TaskDefinitionRead, MigrationRun (DescribeTasks) and
 #     MigrationRoles (PassRole xr-staging-* to ECS tasks). They reach AWS when the founder deploys xr-deploy-access by
@@ -49,15 +50,17 @@ jobs:
           [ "$GITHUB_REF" = refs/heads/main ] || { echo "::error::staging-reset runs from main only (staging's role trusts main)"; exit 1; }
           [ -n "$ROLE_ARN" ] || { echo "::error::the repository variable AWS_STAGING_DEPLOY_ROLE_ARN is empty"; exit 1; }
           case "$ROLE_ARN" in *:role/xr-github-deploy-staging) ;; *) echo "::error::AWS_STAGING_DEPLOY_ROLE_ARN is not the staging deploy role"; exit 1;; esac
-      - name: no staging deploy queued or running
+      - name: no staging deploy or staging walk queued or running (review I1; the walk reads the Sample firms the reset rewrites)
         run: |
           set -euo pipefail
-          busy=0
-          for st in queued in_progress waiting pending requested; do
-            n=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/deploy.yml/runs?status=$st&per_page=1" --jq '.total_count')
-            busy=$((busy + n))
+          for wf in deploy.yml staging-walk.yml; do
+            busy=0
+            for st in queued in_progress waiting pending requested; do
+              n=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/$wf/runs?status=$st&per_page=1" --jq '.total_count')
+              busy=$((busy + n))
+            done
+            [ "$busy" = 0 ] || { echo "::error::a $wf run is queued or running: start staging-reset again when it has finished"; exit 1; }
           done
-          [ "$busy" = 0 ] || { echo "::error::a deploy run is queued or running: start staging-reset again when it has finished"; exit 1; }
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           persist-credentials: false
@@ -77,7 +80,7 @@ jobs:
           log="$RUNNER_TEMP/staging-reset.log"
           env -u ACTIONS_ID_TOKEN_REQUEST_TOKEN -u ACTIONS_ID_TOKEN_REQUEST_URL -u GH_TOKEN bash "$STUDIO/tools/staging-reset-task.sh" 2>&1 | tee "$log"
           code=${PIPESTATUS[0]}
-          { echo "### staging-reset ($( [ "$RESET_DRY_RUN" = 1 ] && echo dry run || echo real run))"; echo '```'; grep -E '^(INFO|FAIL|Sample firms|front office|settings|provincial streams|Dry run|Refused)|: .* (released|not released)' "$log" | grep -v '::' | head -40; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          { echo "### staging-reset ($( [ "$RESET_DRY_RUN" = 1 ] && echo dry run || echo real run))"; echo '```'; grep -E '^(INFO|FAIL|Sample firms|front office|settings|provincial streams|Dry run|Refused)|: .* (released|not released)' "$log" | grep -v '::' | head -40 | sed -E 's/[0-9]{12}/************/g'; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
           case "$code" in
             0) ;;
             1) echo "::error::a reset step failed (exit 1; its FAIL line above names it). If it is the provincial streams on a missing Provincial nominees program: route B (the tech lead)"; exit 1;;
