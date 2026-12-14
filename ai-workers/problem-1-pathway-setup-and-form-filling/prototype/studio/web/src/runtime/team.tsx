@@ -68,7 +68,7 @@ export function CaseTeamChip({ caseId, line }: { caseId: string; line: CaseTeamL
   const opener = React.useRef<HTMLButtonElement>(null);
   const rep = line.representative, offs = line.officers.map((o) => o.name).join(", ");
   return (
-    <div className="mt-1.5 flex flex-wrap items-center gap-2 text-[13px]" data-testid="case-team">
+    <div className="mt-1.5 flex flex-wrap items-center gap-2 text-sm" data-testid="case-team">
       <span className="rounded-full border border-border px-2.5 py-0.5" title="Representative of record (licensed, on IMM 5476) · case officers. The firm admin changes them, with history; a new representative asks for a new IMM 5476.">
         {rep ? <>{rep.name}{rep.licence ? <span className="text-text-muted"> · {rep.licence.body} {rep.licence.number}</span> : null}</> : <span className="text-warn">No representative of record yet</span>}
         <span className="text-text-muted"> · </span>{offs || <span className="text-text-muted">no case officer</span>}
@@ -87,10 +87,11 @@ function TeamDialog({ caseId, close, returnFocus }: { caseId: string; close: () 
   const [ending, setEnding] = React.useState<string | null>(null), [endWhy, setEndWhy] = React.useState("");
   const [err, setErr] = React.useState<Record<string, string>>({});
   // An error goes under its own field (break m3): the person chosen, or the reason; a refusal with no field under the reason.
+  // QA-297: only there (errorsInPlace): no toast repeats it or stays beside the success toast.
   const onErr = (field: string) => (e: Error) => { const user = e instanceof ApiError ? e.field("userId") : null, why = e instanceof ApiError ? e.field("reason") : null; setErr({ [`${field}User`]: user ?? "", [field]: why ?? (user ? "" : e.message) }); };
-  const change = useAction(() => api(`/runtime/cases/${caseId}/team/representative`, { method: "PUT", json: { userId: rep, reason, expectedRepresentative: team.data?.representative?.id ?? null } }), { success: "Representative of record changed: a new IMM 5476 is needed", invalidate: [["runtime"]], onDone: () => { setRep(""); setReason(""); setErr({}); } });
-  const addOff = useAction(() => api(`/runtime/cases/${caseId}/team/officers`, { method: "POST", json: { userId: add } }), { success: "Case officer assigned", invalidate: [["runtime"]], onDone: () => { setAdd(""); setErr({}); } });
-  const endOff = useAction(() => api(`/runtime/cases/${caseId}/team/officers/${ending}/end`, { method: "POST", json: { reason: endWhy } }), { success: "Case officer taken off the case", invalidate: [["runtime"]], onDone: () => { setEnding(null); setEndWhy(""); setErr({}); } });
+  const change = useAction(() => api(`/runtime/cases/${caseId}/team/representative`, { method: "PUT", json: { userId: rep, reason, expectedRepresentative: team.data?.representative?.id ?? null } }), { success: "Representative of record changed: a new IMM 5476 is needed", invalidate: [["runtime"]], onDone: () => { setRep(""); setReason(""); setErr({}); }, errorsInPlace: true });
+  const addOff = useAction(() => api(`/runtime/cases/${caseId}/team/officers`, { method: "POST", json: { userId: add } }), { success: "Case officer assigned", invalidate: [["runtime"]], onDone: () => { setAdd(""); setErr({}); }, errorsInPlace: true });
+  const endOff = useAction(() => api(`/runtime/cases/${caseId}/team/officers/${ending}/end`, { method: "POST", json: { reason: endWhy } }), { success: "Case officer taken off the case", invalidate: [["runtime"]], onDone: () => { setEnding(null); setEndWhy(""); setErr({}); }, errorsInPlace: true });
   const t = team.data, f = firm.data;
   const repChoices = f?.users.filter((u) => u.may_represent && u.id !== t?.representative?.id) ?? [];
   const addChoices = f?.users.filter((u) => u.may_be_officer && !t?.officers.some((o) => o.id === u.id)) ?? [];
@@ -135,7 +136,7 @@ function TeamDialog({ caseId, close, returnFocus }: { caseId: string; close: () 
           </section>
           <section aria-labelledby="t-hist" className="space-y-2">
             <h3 id="t-hist" className="flex items-center gap-1.5 font-semibold"><History className="size-4" aria-hidden />History</h3>
-            <ul className="space-y-1 text-[13px]">{t!.history.map((h, i) => (
+            <ul className="space-y-1 text-sm">{t!.history.map((h, i) => (
               <li key={i} className="flex flex-wrap gap-x-2"><span className="font-medium">{h.user}</span><Pill>{h.role === "LEAD_REPRESENTATIVE" ? "Representative of record" : "Case officer"}</Pill>
                 <span className="text-text-muted">from {when(h.assigned_at)} by {h.assigned_by}{h.ended_at ? ` to ${when(h.ended_at)} by ${h.ended_by}` : " · now"}</span>{h.reason ? <span className="[overflow-wrap:anywhere]">“{h.reason}”</span> : null}</li>))}
             </ul>

@@ -20,6 +20,10 @@
 //   R1  (review I1, N2; break I3) a chase the gate refuses tells no one; a retried job sends and tells once; a request
 //       the sweep failed to read is read again; a failing event does not hold back the next one
 //   F1  another firm's case → nothing (a chase job or a receipt carrying the other firm's id)
+//   K1  (QA696-CLASS-PER-TEMPLATE; QA-696 (1), P-1025) a message's class is its template's, never the caller's: a
+//       template registered MARKETING is sent as MARKETING (the chase code asks for nothing), so the real consent gate
+//       (ConsentStore) refuses a person with no consent; the SERVICE template still sends; a firm's copy marked SERVICE
+//       never lightens a MARKETING template (templateClassOf, the automation engine's rule too)
 //   tsx studio/tests/check_ag11_docchase.ts
 import "reflect-metadata";
 import { execFileSync } from "node:child_process";
@@ -49,6 +53,9 @@ const { DocumentChase, CHASE_JOB, CHASE_CADENCE, RECIPE, chaseKey } = await impo
 const { DocumentRequestedPayload, EVENT } = await import("../ports/events.ts");
 const { fakeJobs } = await import("../ports/jobs.ts");
 const { fakeNotifications, NOTIFICATION_KIND } = await import("../ports/notifications.ts");
+const { ConsentStore } = await import("../api/src/platform/messages/consent/consent-store.ts");
+const { templateClassOf } = await import("../api/src/platform/automation/registry.ts");
+const { LIBRARY } = await import("../api/src/documents/chase.ts");
 
 const DAY = 86_400_000;
 try {
@@ -279,6 +286,54 @@ try {
   await chase.sweep();
   ok("AG11-DOCCHASE R1 pass (break I3): an event that fails does not hold back a later one (another firm's request is queued in the same sweep), and is tried again until it goes",
     nextQueued === 1 && stuckReads === 2 && jobs.jobs.filter((j) => j.key === chaseKey(stuck.subject, tStuck, 1)).length === 1, { nextQueued, stuckReads });
+
+  // ---------------------------------------------------------------- K1 (QA-696) the class is the template's
+  // A MessagePort stub whose gate is the real consent store's decision on the class the send carries.
+  const consent = new ConsentStore(auditEvent, clock);
+  const gatedSends: { key: string; person: string; cls: string; state: string; reason: string | null }[] = [];
+  const gated = {
+    async send(tx: unknown, m: { firmId: string; person: { kind: "CASE_PARTY"; id: string }; channel: "EMAIL"; class: "TRANSACTIONAL" | "SERVICE" | "MARKETING"; address: string; idempotencyKey: string }) {
+      const d = await consent.allows(tx as never, { firmId: m.firmId, subject: m.person, channel: m.channel, address: m.address, class: m.class });
+      const state = d.allowed ? "QUEUED" : "SUPPRESSED", reason = d.allowed ? null : d.reason;
+      gatedSends.push({ key: m.idempotencyKey, person: m.person.id, cls: m.class, state, reason });
+      return { outboxId: randomUUID(), state, reason, repeated: false };
+    },
+    async dispatch() { return; },
+  };
+  const chaseWith = (classOf: "SERVICE" | "MARKETING") => {
+    const reg = new AutomationRegistry();
+    for (const r of LIBRARY) reg.register({ ...r, steps: r.steps.map((st) => ({ ...st, class: classOf })) });
+    return new DocumentChase({ db, jobs: fakeJobs(clock), messages: gated as never, audit: auditEvent, clock, registry: reg, typeName: async (_s, t) => PINNED.get(t) ?? t });
+  };
+  const runOnce = async (dc: InstanceType<typeof DocumentChase>, c: C) => {
+    const t = await request(c);
+    await clock.advance({ days: 5, minutes: 1 });
+    return dc.runChase({ payload: { caseId: c.id, subjectId: c.subject, requestedAt: t.toISOString(), n: 1, cadence: { firstDays: 5, everyDays: 7, reminders: 4 } }, key: chaseKey(c.subject, t, 1), firmId: FA });
+  };
+  const of = (c: C) => gatedSends.filter((x) => x.person === c.subject);
+  ok("QA696-CLASS-PER-TEMPLATE K1 pass (unit): the registered step's class is the one sent; a copy marked SERVICE never lightens a MARKETING template; a copy may make a SERVICE one MARKETING",
+    templateClassOf({ get: () => ({ steps: [{ class: "MARKETING" }] }) as never }, "x.y", 1, "SERVICE") === "MARKETING"
+      && templateClassOf({ get: () => ({ steps: [{ class: "SERVICE" }] }) as never }, "x.y", 1, "SERVICE") === "SERVICE"
+      && templateClassOf({ get: () => ({ steps: [{ class: "SERVICE" }] }) as never }, "x.y", 1, "MARKETING") === "MARKETING"
+      && templateClassOf({ get: () => undefined }, "x.y", 1) === undefined);
+  // Firm A's copies of the two rows (made in O1) carry no steps: the registry's step is the template.
+  const mk = newCase(), mkR = await runOnce(chaseWith("MARKETING"), mk);
+  ok("QA696-CLASS-PER-TEMPLATE K1 fail: the Missing documents template registered MARKETING is sent as MARKETING (not the SERVICE the chase used to ask for), so the consent gate refuses a person who never consented: nothing sent",
+    of(mk).length === 1 && of(mk)[0].cls === "MARKETING" && of(mk)[0].state === "SUPPRESSED" && !mkR.sent, { sends: of(mk), mkR });
+  const sv = newCase(), svR = await runOnce(chaseWith("SERVICE"), sv);
+  ok("QA696-CLASS-PER-TEMPLATE K1 pass: the same chase on its SERVICE template (as registered in the app) still sends, as SERVICE",
+    of(sv).length === 1 && of(sv)[0].cls === "SERVICE" && of(sv)[0].state === "QUEUED" && svR.sent, { sends: of(sv), svR });
+  // The other send (review r1 nit 1): "Document received" registered MARKETING is sent as MARKETING too.
+  const rc = newCase(), rcR = await chaseWith("MARKETING").onReceived(FA, { caseId: rc.id, lineId: rc.lines[0].id, subjectId: rc.subject, documentId: randomUUID(), receivedAt: clock.now().toISOString() });
+  ok("QA696-CLASS-PER-TEMPLATE K1 fail: the Document received template registered MARKETING is sent as MARKETING, refused without consent (no acknowledgement)",
+    of(rc).length === 1 && of(rc)[0].cls === "MARKETING" && of(rc)[0].state === "SUPPRESSED" && !rcR.acknowledged, { sends: of(rc), rcR });
+  // A firm's copy of the step marked SERVICE on a MARKETING template: still MARKETING.
+  const rid = sql(`select id from auto_recipe where firm_id = '${FA}' and key = '${RECIPE.MISSING}'`);
+  sql(`insert into auto_recipe_step (id, firm_id, recipe_id, position, delay_minutes, class, mode, subject, body) values (gen_random_uuid(), '${FA}', '${rid}', 1, 0, 'SERVICE', 'AUTO', 'Documents still needed (copy)', 'Please upload them (copy).')`);
+  const cp = newCase(), cpR = await runOnce(chaseWith("MARKETING"), cp);
+  ok("QA696-CLASS-PER-TEMPLATE K1 fail: a firm's copy of the step marked SERVICE does not lighten the MARKETING template: sent as MARKETING, refused without consent",
+    of(cp).length === 1 && of(cp)[0].cls === "MARKETING" && of(cp)[0].state === "SUPPRESSED" && !cpR.sent, { sends: of(cp), cpR });
+  sql(`delete from auto_recipe_step where recipe_id = '${rid}'`);
 
   // ---------------------------------------------------------------- F1 another firm's case
   const fa = newCase(), tf = await request(fa);
