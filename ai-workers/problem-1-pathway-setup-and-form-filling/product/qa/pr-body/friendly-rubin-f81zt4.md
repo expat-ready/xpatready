@@ -1,6 +1,6 @@
 Title: pipeline: L-PIPE11 A2 — staging-reset workflow (main only, dry run default) and its two staging grants (R1.80; the founder merges)
 
-This is a pipeline PR (Lead 9, route A2 for SEC-3). It proposes `.github/workflows/staging-reset.yml` as `product/screens/L-PIPE11-A2/staging-reset.yml.proposed` (P-314: a qa copy may not write `.github/workflows/`; the founder copies it into place at merge, as with `screens/STAGING-SEED-2/staging-wall-user.yml.proposed`) and adds `prototype/studio/tools/staging-reset-task.sh`, two statements on the staging deploy role in `deploy/cdk/lib/deploy-access.ts` (with their tests), and one line each in `deploy/RUNBOOK-deploy.md` and `deploy/cdk/README.md`. It also carries the qa SEC-3 report rounds 1-4 (`product/qa/reports/2026-12-14-capability-SEC-3.md`): records only. Pipeline and policy files: **the founder merges, and copies the `.proposed` file to `.github/workflows/staging-reset.yml` in the same merge.**
+This is a pipeline PR (Lead 9, route A2 for SEC-3). It proposes `.github/workflows/staging-reset.yml` as `product/screens/L-PIPE11-A2/staging-reset.yml.proposed` (P-314: a qa copy may not write `.github/workflows/`; Lead 9 moves it into place in one commit on this branch) and adds `prototype/studio/tools/staging-reset-task.sh`, two statements on the staging deploy role in `deploy/cdk/lib/deploy-access.ts` (with their tests), and one line each in `deploy/RUNBOOK-deploy.md` and `deploy/cdk/README.md`. It also carries the qa SEC-3 report rounds 1-4 (`product/qa/reports/2026-12-14-capability-SEC-3.md`): records only. Pipeline and policy files: **the founder merges; Lead 9's commit puts the `.proposed` file at `.github/workflows/staging-reset.yml` before that.**
 
 Duplicate check: origin/main at the merge in this head; no workflow runs `tools/staging-reset.ts` (`grep -l staging-reset .github/workflows/*` empty on main), and no open PR touches `deploy-access.ts`'s reset.
 
@@ -124,7 +124,9 @@ Two statements added to the staging role's policy; nothing else changes (no trus
 
 **Done when (Lead 9):** after the founder merges and deploys `xr-deploy-access`: a dispatch with `dry_run=true` prints the expected account (last four) and role and exits 0; then `dry_run=false` prints `<stream>: … released`; then the next staging deploy's smoke shows `PASS  seed: …`. If the reset exits 1 on a missing Provincial nominees program: stop, route B. Stop after 3 tries per step.
 
-**Review:** one fresh reviewer round; its verdict line follows as a comment (staged, not posted). **Question for the tech lead** (IAM path): staged as a comment, not posted (P-1018).
+**Lead 9's answers on the three points (14 Dec):** (1) keep `environment` off the job; no trust change. (2) keep `MigrationRoles` as is; narrowing it is a later row, X-MIGRATION-PASSROLE-NARROW. (3) keep `ResetLogRead`. **Placement:** this lane pushes nothing after the PR opens. Lead 9 adds one commit moving `product/screens/L-PIPE11-A2/staging-reset.yml.proposed` to `.github/workflows/staging-reset.yml` byte for byte, and posts the Lead read on that head. After the founder merges, deploying `xr-deploy-access` is the founder's step; then qa runs the dry run.
+
+**Review:** one fresh reviewer round; its verdict line follows as a comment (staged, not posted). **Question for the tech lead** (IAM path): answered by Lead 9 (above).
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
 
