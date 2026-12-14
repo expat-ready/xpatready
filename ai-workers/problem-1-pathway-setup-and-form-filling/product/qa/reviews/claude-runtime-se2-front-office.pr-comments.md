@@ -21,3 +21,5 @@ Comment 4 (review line, round 4, the last; diff-only d48d729d..13a06051 on the p
 Reviewer: Approve 13a06051ef1e60ef8552cc45d3ab293bbf693a11
 
 Note: the only commit after 13a06051ef is this lane's reviews-file update (this file and the PR body file under product/qa/reviews/, no app code).
+
+Change 3 (after Comment 4): mark #6896 ready for review and add its merge label. A lane's `ready_for_review` call was refused by hook P-911 ("is not one of the two allowed paths").
