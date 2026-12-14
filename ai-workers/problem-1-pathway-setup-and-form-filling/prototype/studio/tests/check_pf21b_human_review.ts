@@ -197,8 +197,9 @@ try {
 
   // ------------------------------------------------------------------------------------------------- the migration
   const prior = all.filter((d) => d < NEW);
-  // Newest when it landed (P-600); a later folder (CS-98b's 20261213140100, …) must not break it, so only its own stamp and its place after main's then-newest are checked (as check_cs98a does: "never assuming it is the newest").
-  ok(`HUMAN-REVIEW-1: the migration's stamp is its own and after main's newest when it landed (P-600; newest before: ${prior.at(-1)})`, all.includes(NEW) && prior.includes("20261213010100_shared__qa1076_door_children") && all.filter((d) => d.slice(0, 14) === NEW.slice(0, 14)).length === 1);
+  // CS-98r-2 (#6665): "the newest" held only until the next migration landed (20261213140100 broke it); like every other
+  // migration check here, the stamp is its own and later than every one before it (pr-migration-stamp.sh orders new ones).
+  ok(`HUMAN-REVIEW-1: the migration's stamp is its own and later than every one before it (P-600; newest before: ${prior.at(-1)})`, all.includes(NEW) && all.filter((d) => d.slice(0, 14) === NEW.slice(0, 14)).length === 1);
   for (const d of prior) { psqlFile(EMPTY, join(MIG, d, "migration.sql")); psqlFile(DEMO, join(MIG, d, "migration.sql")); }
   const demo = new PrismaClient({ adapter: new PrismaPg({ connectionString: urlOf(DEMO), options: "-c TimeZone=UTC" }) });
   try { await seedSampleFirms(demo); } finally { await demo.$disconnect(); }

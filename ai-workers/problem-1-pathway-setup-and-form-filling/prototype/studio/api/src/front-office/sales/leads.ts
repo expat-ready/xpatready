@@ -18,6 +18,7 @@ import { dayRange, ownerAsked } from "./prospects.ts";
 import { SALES_PORTS, type SalesPorts } from "./public.ts";
 import { leadsSeenWhere, sourcesChecked, sourcesSeen } from "./source-filter.ts";
 import { livePersonId } from "../duplicates/merge/follow.ts";
+import { handedFrom } from "../../platform/identity/handed-from.ts";
 
 export const VIEWS = ["unassigned", "mine", "all", "closed"] as const;
 type View = (typeof VIEWS)[number];
@@ -66,11 +67,14 @@ export class Leads {
     const now = new Date(this.ports.now?.() ?? Date.now());
     const oldest = rows.filter((l) => l.state === "OPEN").reduce<Date | null>((m, l) => (!m || l.arrivedAt < m ? l.arrivedAt : m), null);
     const windows = oldest ? openWindows(oldest, now, cal) : null;   // once per list (review M4)
+    // AG1-LEAVER (AG-1-50): an unowned lead a leaver's hand-over skipped says "From <name>".
+    const from = v === "unassigned" ? await handedFrom(this.db, ctx.firmId, "fo.lead.handover", [EVENT.LEAD_TAKEN], rows.filter((l) => l.ownerStaffId === null).map((l) => l.id)) : new Map<string, string>();
     return rows.filter((l) => v === "unassigned" || sees(vis, ctx, unowned(l.ownerStaffId) ? null : l.ownerStaffId)).map((l) => ({
       id: l.id, number: l.number, name: nameOf(l.person), state: l.state, source: l.source, interestedIn: l.interestedIn?.label ?? null,
       ownerStaffId: l.ownerStaffId, owner: ownerLabel(l.ownerStaffId ? staff.get(l.ownerStaffId) : undefined), arrivedAt: l.arrivedAt,
       possibleMatch: l.possibleMatchPersonId !== null, fixNumber: !l.person.phoneReadable,
       waitedOpenMinutes: l.state === "OPEN" && windows ? openMinutesIn(windows, l.arrivedAt, now) : null,
+      ...(from.has(l.id) ? { handedFrom: from.get(l.id)! } : {}),
     }));
   }
 
