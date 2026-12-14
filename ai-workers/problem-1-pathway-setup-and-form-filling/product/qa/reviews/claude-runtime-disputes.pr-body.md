@@ -1,6 +1,6 @@
 Title: runtime: CONNECT-DISPUTES-REFUNDS — migration: a chargeback or a failed card refund never leaves an invoice paid (R1.57)
 
-Migration (add-only: `20261214180000_client-money__connect_disputes_refunds`, with `rollback.sql`). Changed shared contracts: `ports/client-money.ts` (`StatusWord` gains "Disputed"), `ports/notifications.ts` (two kinds added).
+Migration (add-only: `20261214220000_client-money__connect_disputes_refunds`, with `rollback.sql`). Changed shared contracts: `ports/client-money.ts` (`StatusWord` gains "Disputed"), `ports/notifications.ts` (two kinds added).
 
 ## Explainer
 What changed: the Connect webhook (`POST /api/hooks/stripe-connect`) now handles `charge.dispute.created`, `charge.dispute.updated`, `charge.dispute.closed`, `refund.updated` and `refund.failed`. A dispute opened makes the invoice read **Disputed**, never Paid, with the amount outstanding again. A lost dispute records the reversal, and the amount stays outstanding. A won dispute makes it **Paid** again. A failed card refund stops counting as refunded, so the amount is owed back to the client again, and each Owner gets an alert.
@@ -70,7 +70,7 @@ Each fix has a test that fails on f173fd7 and passes now (run with the fixes put
 * Checks on the fix: typecheck exit 0; check_connect_disputes_refunds 35/0, pfr2cm_metrics 46/0, fo7b_invoices 108/0, fo7r_statement 46/0, fo7r3_exports 49/0, each exit 0.
 
 ## Lead read (money path)
-* Lead read the diff: the Answers Lead, for Lead 9, read the money and migration diff at ffcf3e9cb34a0c0b4e0148cf337fb622d4e14093: fine. Migration 20261214070000 (re-dated 20261214180000 on 14 Dec, the Lead's answer) is additive and walled (RLS forced, pf12 policy, firm-first trigger, firm_id in the foreign keys, xr_wall_reader's grant given and taken back in the file); rollback.sql restores `money_invoice_due` word for word; `money_invoice_due` differs from main's only by the failed-refund exclusion and `+ money_invoice_disputed`; `disputes.ts` reads from the rail on the event's own account, every lookup is firm-scoped, and the lock order is the trust lock, then the invoice row.
+* Lead read the diff: the Answers Lead, for Lead 9, read the money and migration diff at ffcf3e9cb34a0c0b4e0148cf337fb622d4e14093: fine. Migration 20261214070000 (re-dated 20261214180000, then 20261214220000, on 14 Dec, the Lead's answers) is additive and walled (RLS forced, pf12 policy, firm-first trigger, firm_id in the foreign keys, xr_wall_reader's grant given and taken back in the file); rollback.sql restores `money_invoice_due` word for word; `money_invoice_due` differs from main's only by the failed-refund exclusion and `+ money_invoice_disputed`; `disputes.ts` reads from the rail on the event's own account, every lookup is firm-scoped, and the lock order is the trust lock, then the invoice row.
 * Tail: 4086e1bd375ccf39de857ec4e12d7bfd31ae0a05 and every commit after ffcf3e9 touch only files under `product/qa/reviews/` (records); the Lead ruled that 4086e1bd carries the approval.
 
 ## Deviations and known limits

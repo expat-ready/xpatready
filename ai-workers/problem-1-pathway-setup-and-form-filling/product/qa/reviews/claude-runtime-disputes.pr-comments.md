@@ -34,3 +34,20 @@ The lane posts these on the PR in this order when it opens (the opener's run wai
 * the merge 1e541e5e is clean, and main's newest migration is still 20261214094800.
 
 The j_57 reasoning holds. One nit, no change: check_stripe_proof_lines.ts:53 does not check that a KEPT_UNPROVEN name is still a method of the file; that gap was already there, and L0 contains it. The Approve is staged in `claude-runtime-disputes.approve`; the commit after it changes only this branch's records files.
+
+**The Lead's answer 7715652497 (Lead 2, 03:43 IST), done (15 Dec):** origin/main merged once (d9b0744f). One conflict: `api/src/features/client-money-card.ts`, where main's CP1-ACTIVITY (7f0b09a7) made `paymentsOf(money)` into `paymentsOf(money, db)`. Resolved by keeping this PR's `disputes: new CardDisputes(...)` and using main's `paymentsOf(money, db)` for both `payments`. The migration is re-dated to `20261214220000_client-money__connect_disputes_refunds`, after main's newest 20261214190000 (#6891); the stamps in flight are 20261214200000 (#6780) and 20261214210000 (#7058). migration.sql is renamed byte for byte, and rollback.sql's run line and DELETE line name the new folder. The pointer lines in the review, break and PR-body records follow the new name; the earlier entries in this file keep what was true then.
+
+Checks in this commit, run locally:
+
+| Check | Result |
+|---|---|
+| migration slots | see the PR comment |
+| check_stripe_proof_lines | 25 passed, 0 failed |
+| CONNECT-DISPUTES-REFUNDS | 35 passed, 0 failed |
+| FO-7b | 108 passed, 0 failed |
+| PF-11 | 82 passed, 0 failed |
+| PF-11x-p2 | 16 passed, 0 failed |
+| CP1-ACTIVITY (main's test for the conflicted file, on an isolated server) | 26 passed, 0 failed |
+| typecheck | PASS, 15 known, 0 new |
+
+rollback.sql was run again on the local demo database under the new name, and `prisma migrate deploy` then applied every migration in order. The diff-only reviewer's Approve names this commit, which is the PR's exact head; no records commit follows it, so the Approve line is in the PR comment, not in `.approve`.

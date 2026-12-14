@@ -1,6 +1,6 @@
 -- Rollback of CONNECT-DISPUTES-REFUNDS: money_invoice_due back to FO-7ts's (20261119080000_fo7ts_ledgers), then the add-only parts.
 -- Not a migration. In one transaction, after any code using these tables is rolled back:
---   psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -1 -f prisma/migrations/20261214180000_client-money__connect_disputes_refunds/rollback.sql
+--   psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -1 -f prisma/migrations/20261214220000_client-money__connect_disputes_refunds/rollback.sql
 CREATE OR REPLACE FUNCTION money_invoice_due(f uuid, inv uuid) RETURNS bigint LANGUAGE sql STABLE SET search_path = pg_catalog, public, pg_temp AS
   $$ SELECT money_invoice_total(f, inv)
        - (SELECT coalesce(sum(c.amount_minor), 0) FROM "money_credit_note" c WHERE c.firm_id = f AND c.invoice_id = inv)
@@ -21,4 +21,4 @@ DROP FUNCTION money_card_dispute_write();
 DROP FUNCTION money_refund_failure_write();
 DROP INDEX "money_refund_firm_id_id_key";
 DROP TYPE "MoneyCardDisputeState";
-DELETE FROM "_prisma_migrations" WHERE "migration_name" = '20261214180000_client-money__connect_disputes_refunds';
+DELETE FROM "_prisma_migrations" WHERE "migration_name" = '20261214220000_client-money__connect_disputes_refunds';

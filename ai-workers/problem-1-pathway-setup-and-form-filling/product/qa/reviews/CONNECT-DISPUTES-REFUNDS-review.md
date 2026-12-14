@@ -25,7 +25,7 @@ Note for the tech lead: while this review ran (from 01:42 UTC), someone else was
 
 ### I2 (Important): the migration adds a money_ index without firm_id first, and FO-7a's schema check fails
 * Bug class: broken house rule (firm-first index, PF-12 walls).
-* Where: `prisma/migrations/20261214180000_client-money__connect_disputes_refunds/migration.sql:37` (`CREATE UNIQUE INDEX "money_card_dispute_seq_key" ON "money_card_dispute"("seq")`) and `prisma/schema/client-money.prisma` (`MoneyCardDispute.seq … @unique`).
+* Where: `prisma/migrations/20261214220000_client-money__connect_disputes_refunds/migration.sql:37` (`CREATE UNIQUE INDEX "money_card_dispute_seq_key" ON "money_card_dispute"("seq")`) and `prisma/schema/client-money.prisma` (`MoneyCardDispute.seq … @unique`).
 * Evidence: `tests/check_fo7a_money_schema.ts` at f173fd7 gives **120 passed, 2 failed**: `FAIL FO-7a pass: firm_id is first in every index of every money_ table … — "money_card_dispute_seq_key"`. Its negative case fails as a result. The rule's only exception is the Stripe account id index (client-money.prisma "the one money_ index without firm_id first").
 * Fix: `@@unique([firmId, seq])` / `("firm_id", "seq")`, and the matching rollback. Ordering stays correct: `money_invoice_disputed` and `money_invoice_dispute_open` already filter by firm, and `seq` is still a single BIGSERIAL. Then run `check_fo7a_money_schema` in the PR's suite lines.
 
