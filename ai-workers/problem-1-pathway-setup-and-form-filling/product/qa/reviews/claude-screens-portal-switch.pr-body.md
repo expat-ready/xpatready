@@ -23,13 +23,18 @@ Row's Done when, word for word: "tests/check_cp1_portal_switch_ui_browser.ts pas
 * U2 without the key: a Case Officer's case page has no switch (pass); the same PUT with that session is 403 and the case is unchanged (fail).
 * U3 another firm: the case page itself is walled for another firm's Owner, so the 404 on screen is the page's "This case could not be opened · No such case." with no switch, and the switch's GET and PUT answer 404 (pass); firm A's Owner sees the switch (fail). The switch's own refusal words: the real 404 (another firm) and 403 (Case Officer) answers replayed onto the Owner's page show the server's words where the person acted.
 * U4 firm default: the Owner sets it on by keyboard; a case opened after it is on, following the default, in the API and on the page (pass); a case opened before keeps off; a Case Officer has no default section and its PUT is 403 (fail).
+* U3 also: after a refused change the switch re-reads and shows the stored value (someone else turned it off meanwhile); a double click sends one PUT.
 * U5 keyboard only (U1, U4); axe WCAG 2.2 A/AA on main of the case page and Advanced at 400, 1024, 1440 px, no sideways scroll.
 
-Mutation: pending (filled in before the review).
+Mutation: portal-switch.tsx both key gates removed (`may` true for anyone signed in) -> "U2 pass: a Case Officer … no Client portal switch" and "U4 fail: a Case Officer's Settings › Advanced has no Client portal default" fail (25/27, exit 1, fresh copy); restored.
+Mutation: portal-switch.tsx `refusal()` always "Not changed. Try again." and the case switch's re-read after a refusal removed -> the U3 404 and 403 server's-words steps and "U3 fail: after the refusal … shows the stored value (off)" fail (24/27, exit 1, fresh copy); restored.
+Mutation: portal-switch.tsx the double-click hold and the button's busy guard removed -> "U3 fail (double click): … sends one PUT" fails with 2 PUTs (26/27, exit 1, fresh copy); restored. (The hold alone removed still passed: the busy guard stops the second click in Chromium; both stay.)
 
 ## Checks and results
 * Isolated copy (cp1swui, :4442, AI_LIVE=off, PLATFORM_IDENTITY=local): `check_cp1_portal_switch_ui_browser.ts` 25/25, exit 0.
-* `tsc --noEmit` (web) clean.
+* `tsc --noEmit` (web) clean; `graph.mjs --check` exit 0; `count-any` 413 = 413.
+* `run-suites.sh --changed` selects every suite (the case page is shared); per `/next` §4 the `--direct` set ran: 16 suites, exit 0 on ce978af199 (`check_all_screens_sweep_browser` 9/9, `check_bk3_frame_browser` 431/431, `check_cp1_stillneeded_family_browser` 14/14, `check_qa621_persona_door_production` 21/21 …; `check_screen01_api` quarantined, P-205). The PR's GitHub check runs the rest.
+* Reviews: round 1 on 68e92ddaa2 **Changes** (1 Important, 3 Nit, 1 Pre-existing; `screens/CP1-PORTAL-SWITCH-UI/review.md`, journey 8.5/10). I1 (no Mutation lines): fixed, the three lines above. N1 (re-read after a refusal and double click untested): two fail-able steps added in ce978af199, each proven by a mutation. N2 (Advanced's "Two switches"): fixed, the header names the two firm switches. N3 (switch hard to find): the Details label now ends "portal"; placement is Question 1. P1 (graph.mjs misses template-string `staffApi` calls): left for a later tool row. Also removed: the default's refresh of open case switches (no step could fail it; the case page re-reads on open).
 
 Duplicate check: searched BACKLOG.md and history/BACKLOG-done-*.md (CP1-PORTAL-SWITCH is the backend row, done; CP9-5 is the employer roster's switch, different), open PRs (page 1-3: #6838 CP1-PORTAL-SIGN and #6834 a route sweep, neither touches these files), main's code (no web/src caller of portal-switch or portal/default) and qa/BUGS.md (QA-1265 not on main's copy); none.
 Docs read: none (no new library API)

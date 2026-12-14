@@ -93,7 +93,6 @@ export function FirmPortalDefault({ keys }: { keys: readonly string[] }) {
     try {
       const saved = Default.parse(await staffApi("/platform/portal/default", { method: "PUT", json: { on: !on } }));
       qc.setQueryData(key, saved);
-      await qc.invalidateQueries({ queryKey: ["pf", "portal-switch"] });   // the case pages show the firm's default
       toast.push({ tone: "ok", text: `Client portal for new cases turned ${saved.on ? "on" : "off"}` });
     } catch (e) {
       setProblem(refusal(e));

@@ -60,7 +60,7 @@ function AdvancedBody() {
   const header = (
     <header>
       <h1 className="text-2xl font-semibold">Advanced</h1>
-      <p className="mt-1 text-sm text-text-muted">In My account: Advanced. Two switches for your whole firm, both on unless an Owner or Admin turns one off.</p>
+      <p className="mt-1 text-sm text-text-muted">In My account: Advanced. Switches for your whole firm: Escalation and At-risk marks are on unless an Owner or Admin turns one off.</p>
     </header>
   );
   const wrap = (body: React.ReactNode) => <div className="mx-auto flex max-w-3xl flex-col gap-5">{header}{body}</div>;
