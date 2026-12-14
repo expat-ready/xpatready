@@ -39,3 +39,14 @@ Round 11 approves 583c39cd, with 0 Important, 1 Nit and 0 Pre-existing; see prod
 Reviewer: Approve 583c39cd479a1e1cafc9ee71baa58960f5745dac
 
 Lead-read: app code changed since the read of 019652b8: `components/workspace.tsx` (7067dc67), `modules/platform/terms/terms-gate.tsx` (2426eba1), `components/frame.tsx` `pick()` (4d87a436 + 583c39cd).
+
+## Staged 14 Dec, round 12 (fresh reviewer, diff only 583c39cd..78157cf0; replaces the round-11 line above)
+
+Round 12 approves 78157cf0 (0 Important, 0 Nit, 1 Pre-existing), as recorded in product/screens/ADOPT-04/review.md under "Round 12".
+- It covers the CI fixes on f7906069. `gates`: the unused `area` prop is removed from PersonPicker and its 4 callers. `parts (18)`: pf18ns waits for the licence page to draw before it opens the bell; a probe proves this (29/29 with the wait, 18 steps without it, the CI stop). `fast`: main is merged and now holds #7053.
+- The Pre-existing finding is a top-bar panel opened during a page load closing when the page arrives. It is from the R2-1 family, so it belongs with ADOPT-04b (#6907), with a browser row that fails today.
+- Every later commit is records only: `git diff 78157cf019960202a51432c98f6b2f6386462235..<PR head> --stat` shows only review.md and this file.
+
+Reviewer: Approve 78157cf019960202a51432c98f6b2f6386462235
+
+Lead-read: since the read of 019652b8, app code has changed in `components/workspace.tsx` (7067dc67), `modules/platform/terms/terms-gate.tsx` (2426eba1), `components/frame.tsx` (4d87a436, 583c39cd, 78157cf0), and `App.tsx`, `runtime/cases.tsx` and `runtime/clients.tsx` (78157cf0: the picker's prop removed).

@@ -328,3 +328,42 @@ Journey score (scoped to the person picker, the one screen behaviour this range 
 **Verdict: Approve.** No Important finding is open. Nit 1 is optional.
 
 Reviewer: Approve 583c39cd479a1e1cafc9ee71baa58960f5745dac
+
+## Round 12 (fresh, diff only: 583c39cd..78157cf0)
+
+**0 Important, 0 Nit, 1 Pre-existing**
+
+Scope: `git log 583c39cd..78157cf0`. f7906069 is records only. ff4cae9d is a clean merge of origin/main: `git show --remerge-diff ff4cae9d` is empty (0 lines). Main's web changes in that merge are 5 page files (`help-tip.tsx`, `runtime/checklist.tsx`, `employer.tsx`, `filing-changes.tsx`, `release-update.tsx`). Main changed nothing in `App.tsx`, `modules.tsx` or any `routes.tsx`, so it added no eager page import. `check_adopt04_chunks.ts` passes. 78157cf0 is the real change. I did not re-review earlier rounds.
+
+**The change**
+- **CI `gates` eslint (`'area'` unused in PersonPicker): fixed at the root cause.** `web/src/components/frame.tsx:192` `PersonPicker()` takes no props now. I checked the four callers: `App.tsx:161`, `runtime/cases.tsx:84`, `:112` and `runtime/clients.tsx:81`, and `grep PersonPicker` finds no other user. Nothing read the prop: since 4d87a436 the body chooses the area from the address (`frame.tsx:210`). Typecheck web has 0 errors, so no reference is left. Behaviour is the same: bk4a 48/48 and adopt04 split 61/61, including round 11's held-chunk and `/CASES` picker rows.
+- **CI parts (18), `tests/check_pf18ns_bell_browser.ts:243`: fixed at the test's root cause.** The test opened the bell while the licence page's chunk loaded, so the panel was in `RouteLoading`'s staff frame (`App.tsx:99-104`). That frame unmounts when the page arrives, and the panel goes with it. The new line `:242` is a condition wait: `[data-page-loading]` detached, bounded at 20 s. If the skeleton is already gone it returns at once. If the skeleton never goes, it throws, the run stops and the step count falls short, so it still fails loudly. It is not a sleep, a retry or a skip, and flaky-guard agrees. Proved by probe (rows below): with the licence chunk held 6 s and only the first `/notifications/items` held 10 s, the run passes 29/29 with the wait. With the wait line removed it stops after 18 steps in `openPanel` (`:95`, called from the line after the wait), which is CI's failure.
+
+**Findings**
+1. **Pre-existing: a panel opened in the top bar while a page's code loads closes when the page arrives.** Bug class: state lost on remount (the loading frame is a second frame). Affected code: `App.tsx:99-104`, where `RouteLoading` draws its own `PlatformFrame`. On a first visit to a page, the bell panel (and likewise the account menu or the person picker's open state) belongs to that frame. When the page draws its own frame, the panel disappears without a word. The person can open it again, and no data is lost. The window is the chunk's load time, short on a warm cache. 78157cf0 did not cause this; it was introduced earlier in this PR with the loading design the tech lead accepted under R2-1. It is the same family as R2-1 (the frame drawn while a chunk loads), so per P-293 it is logged here, not blocking. Fix, for a later row: widen ADOPT-04b (#6907). Either its idle prefetch removes the fallback for staff pages, or the fallback renders inside the same frame instance (Suspense below the frame, not around it). Add a browser row: open the bell with a page chunk held, then check the panel is still open after the page arrives. That row fails today.
+
+| Check | Result |
+|---|---|
+| `git show --remerge-diff ff4cae9d` | empty |
+| `git diff f7906069 ff4cae9d -- web/src/{App,modules}.tsx **/routes.tsx` | no change; `npx tsx tests/check_adopt04_chunks.ts`: PASS |
+| `zsh tools/isolated.sh rev12 4483 start AI_LIVE=off PLATFORM_IDENTITY=local` | started on :4483 |
+| `npx tsx tests/check_pf18ns_bell_browser.ts 4483 xr_studio_rev12` | 29/29 PASS |
+| probe (licence chunk held 6 s, first notifications list held 10 s), with the wait | 29/29 PASS, exit 0 |
+| same probe, wait line removed | exit 1 after 18/18, stops in `openPanel` waiting for panel rows (CI's failure) |
+| `git checkout HEAD -- tests/check_pf18ns_bell_browser.ts` | restored |
+| `npx tsx tests/check_adopt04_split_browser.ts 4483 xr_studio_rev12` | 61/61 PASS |
+| `node tests/check_bk4a_browser.cjs 4483` | 48/48 PASS |
+| `npx eslint` on frame.tsx, App.tsx, runtime/cases.tsx, runtime/clients.tsx, the bell test | exit 0, no output |
+| `node product/tools/typecheck.mjs` | web 0 errors; api 15 known, 0 new: PASS |
+| `bash product/tools/flaky-guard.sh origin/main...HEAD` | exit 0, "no wait, retry or skip added to a test" |
+| `zsh tools/isolated.sh rev12 4483 stop` | stopped and removed; `git status` clean apart from this file |
+
+Journey score (reviewer, scoped to the person picker and the top-bar bell, the behaviours this range touches): **9.5/10**.
+- The person picker behaves as in round 11.
+- The bell's count and panel work once the page has drawn.
+- Visual and feedback stay at ½ off, for R2-1's family (Pre-existing 1, carried by ADOPT-04b).
+- I could not test with a real screen reader.
+
+**Verdict: Approve.** No Important finding is open. Pre-existing 1 goes to ADOPT-04b's scope (#6907).
+
+Reviewer: Approve 78157cf019960202a51432c98f6b2f6386462235
