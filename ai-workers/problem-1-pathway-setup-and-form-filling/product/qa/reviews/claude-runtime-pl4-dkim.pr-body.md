@@ -24,10 +24,11 @@ The synth check fails a stack whose DKIM key is not 2048-bit (mutation: drop the
 * Fail twin: `PL-4 fail: a DKIM key left unpinned, or pinned to 1024 bits, is caught` (both cases).
 * Not in this PR (the row's other lines, the desk's after merge): the Gmail "Show original" SPF/DKIM/DMARC = PASS evidence under `evidence/`, and the List-Unsubscribe check on a "message many" mail; they need a stage with a domain (STAGING-DOMAIN #6117). So no `Completes:` line.
 
-Mutation: lib/service.ts the `dkimIdentity` line removed -> "PF-8b pass (xr-staging): SES signs with DKIM (2048-bit) …", "(xr-production)" and "PF-8b the domain is a parameter (review t1)" fail, 55/58 (exit 1); reverted.
+Mutation: lib/service.ts the `dkimIdentity` line removed -> "PF-8b pass (xr-staging): SES signs with DKIM (2048-bit) …", "(xr-production)" and "PF-8b the domain is a parameter (review t1)" fail, 55/58 in test/service.test.ts (273/276 for the whole `npm test`), exit 1; reverted.
 
 ## Checks
 * `deploy/cdk`: `npm test` 276/276 pass, exit 0; `npm run synth` exit 0 (both templates carry `RSA_2048_BIT`).
+* `run-suites.sh --changed origin/main..HEAD` selects every suite (277 units; stopped by its 15-min timeout here, exit 124), so per `/next` §4 only the touched files' suites ran (`deploy/cdk` `npm test`, above); the PR's GitHub check runs the rest. `graph.mjs --check` exit 0; `count-any.mjs` 413 = base 413.
 * Before the hash-guard line: 275/276, the PF-8cf hash guard failed on xr-staging (expected: the pin is a real template change); after: 276/276.
 
 Docs read: aws-cdk-lib@2.278.0 aws-ses EmailIdentity `dkimIdentity`, `DkimIdentity.easyDkim`, `EasyDkimSigningKeyLength` (the package's own typings, `node_modules/aws-cdk-lib/aws-ses/lib/email-identity.d.ts:171-232`, and `ses.generated.d.ts:1318` `NextSigningKeyLength` "RSA_1024_BIT | RSA_2048_BIT")
@@ -35,6 +36,9 @@ Docs read: aws-cdk-lib@2.278.0 aws-ses EmailIdentity `dkimIdentity`, `DkimIdenti
 On the demo: nothing visible (deploy code only); :4400 unchanged.
 Cost: US$0 (synth only; nothing deployed, no live AWS resource touched; live AI off).
 Size: S.
+
+## Review
+* Round 1 (dee14f74979b9f001a98f02d7a708d871d040944): Approve, 0 Important, 1 Nit (`qa/reviews/pl4-dkim-review-r1.md`). Nit N1 (the 55/58 count named without its file): fixed in this body.
 
 ## Questions
 * None blocking. For the desk after the founder's merge: `cdk diff xr-staging` with the deploy's own context; with `-c xr:domain=none` the diff should be empty (no identity in that mode), so the pin first reaches AWS when staging gets its domain (#6117) or in production.
