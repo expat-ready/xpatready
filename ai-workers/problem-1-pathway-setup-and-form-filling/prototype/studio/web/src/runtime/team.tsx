@@ -68,7 +68,7 @@ export function CaseTeamChip({ caseId, line }: { caseId: string; line: CaseTeamL
   const opener = React.useRef<HTMLButtonElement>(null);
   const rep = line.representative, offs = line.officers.map((o) => o.name).join(", ");
   return (
-    <div className="mt-1.5 flex flex-wrap items-center gap-2 text-[13px]" data-testid="case-team">
+    <div className="mt-1.5 flex flex-wrap items-center gap-2 text-sm" data-testid="case-team">
       <span className="rounded-full border border-border px-2.5 py-0.5" title="Representative of record (licensed, on IMM 5476) · case officers. The firm admin changes them, with history; a new representative asks for a new IMM 5476.">
         {rep ? <>{rep.name}{rep.licence ? <span className="text-text-muted"> · {rep.licence.body} {rep.licence.number}</span> : null}</> : <span className="text-warn">No representative of record yet</span>}
         <span className="text-text-muted"> · </span>{offs || <span className="text-text-muted">no case officer</span>}
@@ -136,7 +136,7 @@ function TeamDialog({ caseId, close, returnFocus }: { caseId: string; close: () 
           </section>
           <section aria-labelledby="t-hist" className="space-y-2">
             <h3 id="t-hist" className="flex items-center gap-1.5 font-semibold"><History className="size-4" aria-hidden />History</h3>
-            <ul className="space-y-1 text-[13px]">{t!.history.map((h, i) => (
+            <ul className="space-y-1 text-sm">{t!.history.map((h, i) => (
               <li key={i} className="flex flex-wrap gap-x-2"><span className="font-medium">{h.user}</span><Pill>{h.role === "LEAD_REPRESENTATIVE" ? "Representative of record" : "Case officer"}</Pill>
                 <span className="text-text-muted">from {when(h.assigned_at)} by {h.assigned_by}{h.ended_at ? ` to ${when(h.ended_at)} by ${h.ended_by}` : " · now"}</span>{h.reason ? <span className="[overflow-wrap:anywhere]">“{h.reason}”</span> : null}</li>))}
             </ul>

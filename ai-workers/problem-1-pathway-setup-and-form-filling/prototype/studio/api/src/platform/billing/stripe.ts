@@ -2,6 +2,8 @@
 // Test-mode keys only (PLATFORM_STRIPE_SECRET_KEY; config refuses a live key outside production), never in a lane: CI runs
 // this adapter on recorded Stripe answers through the library's fetch client (tests/check_pf5_signup_billing.ts). Each
 // creating call carries an idempotency key, so a retried request never makes a second customer or session.
+// Test-clock proof (tests/journeys/stripe-proof.ts T1, T2): a trial that pauses and resumes, a renewal that fails.
+// NOT PROVEN ON STRIPE YET: useCardAndResume, subscription
 import Stripe from "stripe";
 // Part 2: events are read with the library's own signature check (constructEvent: HMAC SHA-256 over `t.payload`, 300
 // seconds' tolerance, Webhooks.js DEFAULT_TOLERANCE); the portal's one configuration is found by its metadata or made once.

@@ -41,9 +41,9 @@ export function PrivateProgress({ label, progress, children }: { label: string; 
   return (
     <div className="rounded-xl border border-border bg-surface-raised p-4" data-private-progress>
       <p className="flex items-center gap-2 text-sm font-medium"><Lock className="size-4 text-text-muted" aria-hidden />{label} is answering on their own link</p>
-      <p className="mt-1 text-[13px] text-text-muted">{progressLine(progress)}</p>
+      <p className="mt-1 text-sm text-text-muted">{progressLine(progress)}</p>
       <div className="mt-2 h-2 rounded-full bg-text/10" role="progressbar" aria-label={`Parts ${label} has done`} aria-valuemin={0} aria-valuemax={progress.asked} aria-valuenow={progress.done}><div className="h-2 rounded-full bg-primary" style={{ width: `${pct}%` }} /></div>
-      <p className="mt-2 text-[13px] text-text-muted">Their answers are private to them and the firm.</p>
+      <p className="mt-2 text-sm text-text-muted">Their answers are private to them and the firm.</p>
       {children}
     </div>
   );
@@ -113,7 +113,7 @@ export function PrincipalPersonLine({ caseId, person }: { caseId: string; person
   const resend = useResend(caseId, person);
   const l = person.link, live = person.can.take_back;
   if (person.is_client) return null; // review M1: the case's client, whatever their role after Make principal
-  if (!person.adult) return person.why_not && /date of birth/.test(person.why_not) ? <p className="mb-2 text-[13px] text-text-muted">{person.why_not}</p> : null;
+  if (!person.adult) return person.why_not && /date of birth/.test(person.why_not) ? <p className="mb-2 text-sm text-text-muted">{person.why_not}</p> : null;
   // Resend goes to the newest address (the kept one once accepted, or the one staff set after it, QA-359); another
   // address only before acceptance (BR-3).
   const actions = (
@@ -126,24 +126,24 @@ export function PrincipalPersonLine({ caseId, person }: { caseId: string; person
   let body: React.ReactNode;
   if (person.private.on && person.progress) body = (
     <PrivateProgress label={person.label} progress={person.progress}>
-      {l?.principal_words ? <p className="mt-2 text-[13px] text-text-muted">{l.principal_words}{person.resend?.kind === "firm" ? "" : ` You can resend it to ${person.resend?.to_masked ?? l.email_masked}, or ask the firm.`}</p> : null}
-      {resendOf(person).where ? <p className="mt-2 text-[13px] text-text-muted" data-resend-where>{resendOf(person).where}</p> : null}
+      {l?.principal_words ? <p className="mt-2 text-sm text-text-muted">{l.principal_words}{person.resend?.kind === "firm" ? "" : ` You can resend it to ${person.resend?.to_masked ?? l.email_masked}, or ask the firm.`}</p> : null}
+      {resendOf(person).where ? <p className="mt-2 text-sm text-text-muted" data-resend-where>{resendOf(person).where}</p> : null}
       {actions}
     </PrivateProgress>
   );
   else if (l && l.state === "sent") body = (
     <div className="rounded-xl border border-border bg-surface-raised p-4" data-link-sent>
       <p className="flex items-center gap-2 text-sm"><Mail className="size-4 text-text-muted" aria-hidden />Sent to {l.email_masked} on {day(l.sent_at)}.</p>
-      <p className="mt-1 text-[13px] text-text-muted">{person.label} has not opened it yet; you can still answer for them.</p>
-      {resendOf(person).where ? <p className="mt-1 text-[13px] text-text-muted" data-resend-where>{resendOf(person).where}</p> : null}
+      <p className="mt-1 text-sm text-text-muted">{person.label} has not opened it yet; you can still answer for them.</p>
+      {resendOf(person).where ? <p className="mt-1 text-sm text-text-muted" data-resend-where>{resendOf(person).where}</p> : null}
       {actions}
     </div>
   );
   else body = (
     <div className="flex flex-wrap items-center gap-2" data-send-to>
       <Button size="sm" variant="secondary" className="h-auto min-h-10 max-w-full whitespace-normal py-2 text-left [overflow-wrap:anywhere]" onClick={() => setDialog("send")}><Send aria-hidden />Send to {person.label}…</Button>
-      <TipProvider><Tip focusable tip={LINK_WORDS.dialogTip}><span className="inline-flex items-center gap-1 rounded text-[13px] text-text-muted outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"><Info className="size-4" aria-hidden />{person.label} answers their own questions</span></Tip></TipProvider>
-      {l?.principal_words ? <p className="w-full text-[13px] text-text-muted" data-link-ended>{l.principal_words}</p> : null}
+      <TipProvider><Tip focusable tip={LINK_WORDS.dialogTip}><span className="inline-flex items-center gap-1 rounded text-sm text-text-muted outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"><Info className="size-4" aria-hidden />{person.label} answers their own questions</span></Tip></TipProvider>
+      {l?.principal_words ? <p className="w-full text-sm text-text-muted" data-link-ended>{l.principal_words}</p> : null}
     </div>
   );
   return (
@@ -164,14 +164,14 @@ export function OfficerPeoplePanel({ caseId }: { caseId: string }) {
       <header className="flex flex-wrap items-center gap-2 border-b border-border px-4 py-3">
         <h2 id="own-links" className="text-base font-semibold">Own links and privacy</h2>
         <ProposedStandIn today="links and codes go to a demo inbox by address (Demo workspace only)" later="the team's email sending (AG-10)" />
-        <p className="w-full text-[13px] text-text-muted">Staff always see and edit every answer. An adult who answers on their own link is kept private from {q.data?.principal ?? "the principal"}, who then sees their progress only.</p>
+        <p className="w-full text-sm text-text-muted">Staff always see and edit every answer. An adult who answers on their own link is kept private from {q.data?.principal ?? "the principal"}, who then sees their progress only.</p>
       </header>
       {q.isLoading ? <p className="px-4 py-3 text-sm text-text-muted">Loading who answers for each person…</p> : q.isError ? <div className="p-3"><Notice tone="danger" title="Who answers could not be loaded">{(q.error as Error).message}</Notice></div> : (
         <Table dense label="Who answers for each person" head={["Person", "Answers", "Progress", ""]}>
           {q.data!.people.map((p) => (
             <tr key={p.subject_id} data-person={p.subject_id}>
               <td className="px-3 py-2 align-top"><span className="font-medium [overflow-wrap:anywhere]">{p.label}</span><span className="block text-xs text-text-muted">{p.role.replace(/_/g, " ")}{p.is_client ? " · the client: their own family link" : ""}</span></td>
-              <td className="px-3 py-2 align-top text-[13px]">
+              <td className="px-3 py-2 align-top text-sm">
                 {p.private.on ? <Pill tone="info"><Lock className="size-3" aria-hidden />Private from {q.data!.principal}</Pill> : null}
                 {/* BIC-14: the reason is visible, not only in a tooltip (staff only: the client's API never carries it). */}
                 {p.private.on && p.private.why ? <span className="mt-0.5 block text-xs text-text-muted" data-private-why>Since {p.private.at ? day(p.private.at) : "—"} · {p.private.by ?? "—"}: {p.private.why}</span> : null}
@@ -179,7 +179,7 @@ export function OfficerPeoplePanel({ caseId }: { caseId: string }) {
                 {!p.adult && p.role !== "principal" ? <span className="block text-xs text-text-muted">{p.why_not}</span> : null}
                 {p.link?.why ? <span className="block text-xs text-text-muted">{p.link.why}</span> : null}
               </td>
-              <td className="px-3 py-2 align-top text-[13px] text-text-muted">{p.progress ? progressLine(p.progress) : "—"}</td>
+              <td className="px-3 py-2 align-top text-sm text-text-muted">{p.progress ? progressLine(p.progress) : "—"}</td>
               <td className="px-3 py-2 align-top">
                 <div className="flex flex-wrap justify-end gap-1.5">
                   {p.can.send && !p.link ? <Button size="sm" variant="secondary" onClick={() => setOpen({ kind: "send", person: p })}><Send aria-hidden />Send…</Button> : null}
@@ -212,7 +212,7 @@ export function ProposedStandIn({ today, later }: { today: string; later: string
   if (useRecording()) return null;   // IR-1: recording mode hides the chip, as StandIn
   return (
     <TipProvider><Tip focusable tip={<>Today: {today}<br />Later: {later}<br /><span className="text-text-muted">Proposed for the stand-ins register</span></>}>
-      <span className="inline-flex h-5 items-center whitespace-nowrap rounded-full border border-dashed border-border-strong px-2 text-[11px] font-medium text-text-muted outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50">Stand-in</span>
+      <span className="inline-flex h-5 items-center whitespace-nowrap rounded-full border border-dashed border-border-strong px-2 text-xs font-medium text-text-muted outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50">Stand-in</span>
     </Tip></TipProvider>
   );
 }
