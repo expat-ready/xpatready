@@ -33,7 +33,7 @@ import { compareRounds } from "../../engine/agreement.ts";
 import { mentionsOf, officialUrl, pageLinks, pageText, parseFormPage, parseFormsIndex, textFingerprint } from "../../engine/canada.ts";
 import { FinderBody, FinderLaunchBody, normaliseCode, type FinderMode } from "../../contracts/form-library.ts";
 import { canadaSource, CanadaError, type CanadaSource } from "./canada.ts";
-import { ACTORS, Audit, Db, need, PROTOTYPE, PY, ROOT, STUDIO, VAR, Workspace, type Actor } from "./core.ts";
+import { apartFromRequest, Audit, Db, need, PROTOTYPE, PY, ROOT, starterOf, STUDIO, VAR, Workspace, type Actor } from "./core.ts";
 import { aboutUsd, lastFinishedUsd } from "./finder-cost.ts";
 import { aiLive, overrideOf, Sources, type LaunchOverride } from "./sources.ts";
 import { checkOverride, costPlanNow, endedOverrides, spendOverride } from "./cost-gate.ts";
@@ -177,6 +177,16 @@ export function onlyWords(code: string, r: FinderResult, line: "added" | "alread
   return `${code}: AI did not name it on these pages this time; its line is unchanged. Remove it if it no longer applies.`;
 }
 
+/** A finder run that stopped (an error, or its starter's author duty refused, IJ-4 review nit 11): the run is FAILED
+ *  with the reason, and its steps say so too: one running is FAILED, those still waiting are SKIPPED, never left
+ *  "Waits for the step before it". */
+export async function stopFinderRun(db: Pick<Db, "aiBatch" | "draftingJob">, batchId: string, e: unknown) {
+  const why = `The form finder stopped: ${(e instanceof Error ? e.message : String(e)).slice(0, 300)}`, at = new Date();
+  await db.aiBatch.updateMany({ where: { id: batchId, status: { in: ["QUEUED", "RUNNING"] } }, data: { status: "FAILED", finishedAt: at, message: why } });
+  await db.draftingJob.updateMany({ where: { batchId, status: "RUNNING" }, data: { status: "FAILED", finishedAt: at, message: why } });
+  await db.draftingJob.updateMany({ where: { batchId, status: { in: ["WAITING", "QUEUED"] } }, data: { status: "SKIPPED", finishedAt: at, message: "Not run: the form finder stopped before this step." } });
+}
+
 @Injectable()
 export class Finder implements OnModuleInit {
   private canada: CanadaSource = canadaSource();
@@ -288,9 +298,7 @@ export class Finder implements OnModuleInit {
       throw e;
     }
     await this.audit.log(workspaceId, actor.id, "started", "form finder", combinationId, `${actor.name} started the form finder for "${plan.combination.label}" (${b.mode === "live" ? `live AI, at most US$${plan.totals.worst_usd.toFixed(2)}` : b.mode === "replay" ? "saved AI answers, US$0" : "rules only, US$0"})${override ? `; continued past ${override.limits.join(", ")} (override ${override.id})` : ""}`, override ? { override_id: override.id, run_key: override.run_key } : undefined, combinationId);
-    void this.execute(batchId).catch(async (e) => {
-      await this.db.aiBatch.updateMany({ where: { id: batchId, status: { in: ["QUEUED", "RUNNING"] } }, data: { status: "FAILED", finishedAt: new Date(), message: `The form finder stopped: ${(e as Error).message.slice(0, 300)}` } });
-    });
+    void apartFromRequest(`finder:${batchId}`, () => this.execute(batchId)).catch((e) => stopFinderRun(this.db, batchId, e));
     return this.view(batchId);
   }
 
@@ -336,7 +344,8 @@ export class Finder implements OnModuleInit {
     const trail = names.join(" › ");
     // The combination itself (its key): what a saved answer belongs to (Lead decision 28 Oct).
     const combinationKey = (await this.db.combination.findUnique({ where: { id: combinationId }, select: { combinationKey: true } }))?.combinationKey ?? combinationId;
-    const actor = ACTORS.find((a) => a.id === b.startedBy) ?? ACTORS[0];
+    const actor = await starterOf(this.db, b.startedBy);   // IJ-4 (breaker M1): our staff too, never user-A in their place
+    need(actor, "author");   // IJ-4 (review nit 6): a starter who lost the author duty since the launch stops here
     const result: FinderResult = { pages: [], printed: [], attach: [], missing: [], decide: [], not_for: [], dropped: [] };
     const wanted = async () => !(await this.db.aiBatch.findUnique({ where: { id: batchId } }))?.cancelRequested;
 
