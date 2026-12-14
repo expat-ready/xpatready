@@ -10,7 +10,8 @@
 // (Retainer templates › Download a starter template › Upload, by screens, as J-53/J-61 do). Nothing is written by SQL.
 // Out (git-ignored): studio/var/demo-capture/<stamp>/ video.webm, NN-<scene>.png, capture.json (per scene: PASS|FAIL, url,
 // chrome found, errors, notes; the main commit). Exit 0 only when every scene passes; 1 a scene failed; 2 usage; 3 the copy.
-//   from prototype/:  npx tsx --tsconfig studio/api/tsconfig.json studio/tests/demo/capture-demo.ts [name=pl6cap] [port=4486] [--keep] [--recording-off]
+//   from prototype/:  npx tsx --tsconfig studio/api/tsconfig.json studio/tests/demo/capture-demo.ts [name=pl6cap] [port=4486] [--keep] [--recording-off] [--print-args]
+//   (positional "pl6cap 4486" works too, QA-1117)
 //   --recording-off is the mutation: recording mode stays off, so the demo chrome shows and the run must exit 1, naming it.
 //   (it stops any copy of that name, starts a fresh one, resets it with demo-golden.sh, films, then stops the copy
 //   unless --keep)
@@ -23,8 +24,16 @@ import launchLib from "../../acceptance/lib/launch-options.cjs";
 const args = process.argv.slice(2).filter((a) => !a.startsWith("--"));
 const KEEP = process.argv.includes("--keep");
 const RECORDING_OFF = process.argv.includes("--recording-off");   // the mutation: film with the demo chrome showing; the run must fail
-const NAME = args[0] ?? "pl6cap", PORT = Number(args[1] ?? 4486);
+// QA-1117: the usage line's name=… port=… and the positional form both work (a key=value never read as a name or a port).
+const keyed = args.filter((a) => /^(name|port)=/.test(a)), positional = args.filter((a) => !/^(name|port)=/.test(a));
+if (keyed.length && positional.length) { console.log("usage: name=… port=… or two positional values, not both mixed"); process.exit(2); }   // review N1
+const named = Object.fromEntries(keyed.map((a) => [a.slice(0, a.indexOf("=")), a.slice(a.indexOf("=") + 1)]));
+const NAME = named.name ?? positional[0] ?? "pl6cap", PORT = Number(named.port ?? positional[1] ?? 4486);
+if (!NAME || !Number.isInteger(PORT) || PORT < 1024 || PORT > 65535) { console.log(`usage: a name and a port 1024-65535 (got "${NAME}", ${PORT})`); process.exit(2); }   // review N1
 if (PORT === 4400 || !Number.isInteger(PORT)) { console.log("refused: a port of an isolated copy, never the demo on :4400"); process.exit(2); }
+// QA-1117's check: --print-args says what was read and stops (no copy, no film); main reads "name=x port=4476" as the
+// name "name=x" and the port NaN, and refuses with exit 2.
+if (process.argv.includes("--print-args")) { console.log(`name=${NAME} port=${PORT}`); process.exit(0); }
 const STUDIO = join(import.meta.dirname, "..", ".."), PRODUCT = join(STUDIO, "..", "..", "product");
 const BASE = `http://localhost:${PORT}`;
 const STAMP = new Date().toISOString().replace(/[:.]/g, "-").slice(0, 19);

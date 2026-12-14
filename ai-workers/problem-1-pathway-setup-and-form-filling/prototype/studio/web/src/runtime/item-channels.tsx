@@ -21,6 +21,8 @@ type ChannelItem = {
   id: string; kind: "form"; filing: string; subject: string; person: string; form: string;
   channel: Channel; line_channel: Channel; accepts: Channel[]; accepts_quote: string | null; signature: Signature;
   channel_changed: { by: string | null; at: string | null; reason: string | null } | null;
+  /** C7.8 (B141 BR-7): set when the case officer added this form to the filing (case-prepare.ts). */
+  added?: { tag: string; at: string } | null;
 };
 type Person = { subject: string; label: string; role: string; applies: boolean };
 type View = { derived: boolean; why?: string; portal: string | null; portal_words: string | null; version: string; people: Person[];
@@ -28,6 +30,8 @@ type View = { derived: boolean; why?: string; portal: string | null; portal_word
 
 const ROLE: Record<string, string> = { principal: "Principal applicant", spouse_or_partner: "Spouse or partner", child: "Child" };
 const words = (c: readonly string[]) => c.map((x) => CHANNEL_WORDS[x as Channel] ?? x).join(" · ");
+/** Breaker F6: the day the server records it on (engine/runtime/added-forms.ts dayWords reads UTC), never the browser's zone. */
+const dayOnly = (iso: string) => new Date(iso).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
 const day = (iso: string | null) => (iso ? new Date(iso).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) : "");
 /** Paper through an IRCC account is an accommodation (the server's rule, engine/runtime/prepare.ts channelChange). */
 const paperNeedsReason = (to: Channel, portal: string | null) => to === "PAPER" && !!portal && portal !== "PAPER";
@@ -81,8 +85,10 @@ export function ItemChannels({ caseId }: { caseId: string }) {
                         <Button ref={(b) => { buttons.current[f.id] = b; }} size="sm" variant="secondary" disabled={recorded} aria-busy={opening === f.id || undefined} aria-describedby={recorded ? `ch-ro-${f.id}` : undefined}
                           aria-label={`Change channel: ${f.form} for ${p.label}`} onClick={() => void openFresh(f.id)}>Change channel</Button>
                         <p className="min-w-0 basis-full text-text-muted [overflow-wrap:anywhere]" data-channel-why>
-                          {onDefault || !f.channel_changed ? <>The combination’s default.</>
-                            : <>Changed from {CHANNEL_WORDS[f.line_channel]} (the combination’s default) by {nameOf(f.channel_changed.by)} on {day(f.channel_changed.at)}{f.channel_changed.reason ? <>: “{f.channel_changed.reason}”</> : null}.</>}
+                          {/* QA-356: a form the case officer added is not the combination's: say who added it and the channel chosen then. */}
+                          {f.added && (onDefault || !f.channel_changed) ? <span data-channel-added>{f.added.tag} on {dayOnly(f.added.at)}, as {CHANNEL_WORDS[f.line_channel]} (chosen when it was added). Not part of the combination.</span>
+                            : onDefault || !f.channel_changed ? <>The combination’s default.</>
+                            : <>Changed from {CHANNEL_WORDS[f.line_channel]} ({f.added ? "chosen when it was added" : "the combination’s default"}) by {nameOf(f.channel_changed.by)} on {day(f.channel_changed.at)}{f.channel_changed.reason ? <>: “{f.channel_changed.reason}”</> : null}.</>}
                           {!fits ? <span className="text-text-danger" data-not-accepted> IRCC does not accept {CHANNEL_WORDS[f.channel]} for {f.form} here: choose a way it accepts.</span> : null}
                           {recorded ? <span id={`ch-ro-${f.id}`}> Submitted to IRCC: how it is filed no longer changes.</span> : null}
                         </p>
@@ -151,15 +157,17 @@ function ChannelDialog({ caseId, item, recorded, portal, version, reload, close 
             return (
               <div key={c} className={`flex items-start gap-2 rounded-lg border border-border px-3 py-2 text-[13px] ${accepted ? "" : "text-text-muted"}`} data-option={c} data-accepted={accepted}>
                 <input ref={c === to ? chosenRef : undefined} id={id} type="radio" name={`ch-${item.id}`} value={c} className="mt-0.5" checked={to === c} disabled={!accepted || recorded}
-                  aria-describedby={`${id}-note`} onChange={() => { setTo(c); setErrors({}); }} />
-                <div className="min-w-0">
-                  <label htmlFor={id} className={`font-medium text-text ${accepted ? "cursor-pointer" : ""}`}>{CHANNEL_WORDS[c]}</label>
+                  aria-labelledby={`${id}-name`} aria-describedby={`${id}-note`} onChange={() => { setTo(c); setErrors({}); }} />
+                {/* QA-328: every word of the option selects it (its name, its default and its note), not only the small radio; the
+                    radio's name stays the way's own words (aria-labelledby), its note its description. */}
+                <label htmlFor={id} className={`min-w-0 flex-1 ${accepted && !recorded ? "cursor-pointer" : ""}`}>
+                  <span id={`${id}-name`} className="font-medium text-text">{CHANNEL_WORDS[c]}</span>
                   {c === item.line_channel ? <span className="text-text-muted"> · the combination’s default</span> : null}
                   {c === item.channel ? <span className="text-text-muted"> · filed this way now</span> : null}
-                  <p id={`${id}-note`} className="text-text-muted">
+                  <span id={`${id}-note`} className="block text-text-muted">
                     {accepted ? CHANNEL_MEANS[c] : c === "NOT_NEEDED" ? "Not accepted here: the Form library does not record that the IRCC account asks this form itself." : "Not accepted here."}
-                  </p>
-                </div>
+                  </span>
+                </label>
               </div>
             );
           })}
