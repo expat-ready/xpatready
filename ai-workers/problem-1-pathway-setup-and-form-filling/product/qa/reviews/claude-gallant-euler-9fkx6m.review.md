@@ -287,3 +287,65 @@ Not tested: a real screen reader, and an intended user's unaided walk (D17/D20, 
 **Verdict: Approve.** No Important is open. Nit 1, Nit 2 and Pre-existing 1 can go to a later row.
 
 Fresh reviewer: Approve f54c0e5fb8fef943fef65fa5755f0204ec1ae322
+
+---
+
+# Fresh reviewer (diff-only, re-stage): f54c0e5fb8fef943fef65fa5755f0204ec1ae322..36c046db46d3964d759c6b5d1b435ea67c13769a
+
+Scope: only this diff (REVIEW.md §4). It changes 2 files, both records: `qa/reviews/claude-gallant-euler-9fkx6m.pr-body.md` (+7 −1) and this file (+115). No app code, test, tool or gate file changed. Not a risky PR (§5).
+
+**1 Important, 2 Nit, 0 Pre-existing**
+
+## What I checked
+* `git diff --stat`: 2 files, both under `product/qa/reviews/`.
+* `pr-body-check.py --body … --title "<the body's Title: line>"`: PASS, exit 0. It checks the "Completes:" line, that no personal name appears, and the STANDARDS §1 line.
+* The round lines are true. "Fresh reviewer round 1 on f54c0e5 (whole head): Approve, 0 Important; journey 9/10" matches the section above. The section's Nit 1, Nit 2 and Pre-existing 1 are carried into the row as stated. "After it, only records changed" matches this diff.
+* No person is named; the row uses roles only (Client A, the case officer, the Owner, an Admin). It invents no value: the provinces and territories are names, not immigration values.
+* The row's text against `qa/BUGS.md`:
+  * QA-393 (a) and (b): match.
+  * QA-523: matches.
+  * QA-1116: matches the release names; the bracket comes from the round-2 note.
+  * QA-1143: matches.
+* The PRs named in "Waits on" and the files they hold (from `gh api …/pulls/<n>/files`):
+  * #6765: `finished-story.ts`.
+  * #6883: `answer-sheet.tsx`, `case-decision.tsx`, `cases.tsx` and `representative-review.tsx`.
+  * #6885: `cases.tsx`.
+  * #6921: `representative-review.tsx`.
+  * #6938: `engine/runtime/case.ts`.
+  * #6833: none of them.
+
+## Findings
+### Important 1: the new row drops the rest of QA-393 (c), so that open bug has no row (record not true to the bugs it names)
+The problem is in `pr-body.md:77` (the WORDING-SCREENS-2 row). The row takes QA-393 (a) and (b) only. Three places say the rest of (c) is still to do:
+* this body's own table, `pr-body.md:31`: "(c) on the case page and answer sheet … left open";
+* the old recommendation, kept at `:80`: "taking QA-393 (a, b, the rest of c)";
+* the earlier fresh review's Questions: "the rest of (c)".
+
+The bug is still on main:
+* `web/src/runtime/answer-sheet.tsx:63`: "This page is for the case officer";
+* `web/src/runtime/cases.tsx:428`: the same words.
+
+None of the open PRs names QA-393. Once the Lead copies the row into BACKLOG, nothing owns (c).
+
+This is the symptom of a lost item; the root cause is that the row was written from the brief's list, not from the table at `:31`.
+
+Fix: add **QA-393 (c)** to the row: "the case page and answer sheet, opened by Client A, read 'This page is for the firm's staff' (the representative of record works the case too)". Its files, `answer-sheet.tsx` and `cases.tsx`, are already in Touches.
+
+### Nit 1: the row's Touches leaves out where QA-393 (a)'s words come from
+"No such case." is the API's detail, from `api/src/review-runs.ts:42`. The web's `representative-review.tsx:120` only shows that message.
+
+Fix: add `api/src/review-runs.ts` to Touches.
+
+### Nit 2: "Waits on" names #6833, which holds none of the row's files
+#6833 changes:
+* `checklist.tsx`, `employer.tsx`, `filing-changes.tsx` and `release-update.tsx`;
+* `help-tip.tsx`;
+* `engine/runtime/filings.ts` and `readiness.ts`.
+
+None of these are in the row's Touches, so waiting on #6833 only delays the row.
+
+Fix: drop #6833 from "Waits on" (in the row and in the answered Question), or say why the row waits on it.
+
+**Verdict: Changes.** Important 1 is open, and its fix is one clause in the row. Fixing it is a records-only push, and that push gets a diff-only review (P-293).
+
+Fresh reviewer: Changes 36c046db46d3964d759c6b5d1b435ea67c13769a
