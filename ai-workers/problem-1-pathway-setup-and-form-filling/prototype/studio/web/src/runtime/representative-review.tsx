@@ -17,6 +17,7 @@ import { TooltipProvider } from "@/components/ui/tooltip";
 import { Tip } from "@/components/status";
 import { cn } from "@/lib/utils";
 import type { FormStamp, ReviewRound, ReviewRoundFiling } from "../../../contracts/runtime";
+import { contradicts, roundsWords } from "./review-check-words";
 import { noRetryOnRefusal, useCaseWhere } from "./questionnaire";
 import { FoldOut } from "@/components/fold-out";
 
@@ -174,12 +175,13 @@ export function RepresentativeReviewPage() {
                           {k.key === "default:documents" && k.live ? <span className="text-text-muted"> (when sent: {String((k.live as { verified: number }).verified)} of {String((k.live as { required: number }).required)})</span> : null}
                           {k.source === "program" ? <span className="text-text-muted"> · Sample</span> : null}
                           {k.ticked ? <span className="block text-[12px] text-text-muted">Ticked by {k.ticked.name}, {when(k.ticked.at)}</span> : null}
+                          {k.ticked && contradicts(k) ? <span className="block text-[12px] text-text-warn" data-check-contradicts>{contradicts(k)}</span> : null}
                         </label>
                       </li>
                     ))}
                   </ul>
                   {f.decided?.reasons?.length ? <div className="pt-1 text-[13px]" data-reasons><span className="font-semibold">Sent back: </span>{f.decided.reasons.map((r, i) => <span key={i} className="block [overflow-wrap:anywhere]">“{r.text}”</span>)}</div> : null}
-                  {f.history.length > 1 ? <p className="pt-1 text-[12px] text-text-muted" data-history>Rounds of this filing: {f.history.map((h) => `${h.filing_round} ${h.status.replace("_", " ")}`).join(" · ")}</p> : null}
+                  {f.history.length > 1 ? <p className="pt-1 text-[12px] text-text-muted" data-history>{roundsWords(f.history)}</p> : null}
                 </div>
               </section>
             ))}
