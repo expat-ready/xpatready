@@ -27,6 +27,8 @@ export async function ensurePortalConfiguration(stripe: Stripe): Promise<{ id: s
   return { id: made.id, created: true };
 }
 
+// Test-clock proof (tests/journeys/stripe-proof.ts T1, T2): a trial that pauses and resumes, a renewal that fails.
+// NOT PROVEN ON STRIPE YET: useCardAndResume, subscription
 export class StripeBilling implements BillingPort {
   private portalConfig: string | null = null;
   constructor(private readonly stripe: Stripe, private readonly webhookSecret: string | null = null) {}

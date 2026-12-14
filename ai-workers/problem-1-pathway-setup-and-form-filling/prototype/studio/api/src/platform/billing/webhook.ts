@@ -36,7 +36,7 @@ const ACTOR = "system:billing";
 const problem = (status: number, code: string, title: string, detail: string) => new HttpException({ type: `https://expatready.local/problems/${code.toLowerCase().replace(/_/g, "-")}`, title, status, detail, code }, status);
 
 /** Stripe's status → ours (contracts §7). `incomplete` changes nothing (a Checkout not finished). */
-const SUB_OF: Partial<Record<BillingSubscription["status"], PlatformSubscriptionStatus>> = {
+export const SUB_OF: Partial<Record<BillingSubscription["status"], PlatformSubscriptionStatus>> = {
   trialing: "TRIAL", active: "ACTIVE", past_due: "OVERDUE", unpaid: "PAYMENT_HOLD", paused: "PAYMENT_HOLD", canceled: "ENDED",
 };
 /** The moves allowed (contracts §7, SA-4-11): ENDED is final; a hold leaves only to Active (paid) or Ended. */

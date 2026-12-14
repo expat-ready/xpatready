@@ -21,6 +21,12 @@
 # j_91's verdict), so one keyed walk at a time on the shared test account. The marked blocks (account-check,
 # key-check, j57-on-main) are run with pass and fail cases by product/tools/check-walks-stripe.sh, which the job also
 # runs first (its own self-check).
+# STRIPE-PROOF-TEST-MODE (vendor audit item 5, founder 14 Dec): job stripe_proof calls our own Stripe adapters once each
+# on test mode (tests/journeys/stripe-proof.ts: the Connect card rail, the plan change, test clocks for a paused trial and a
+# failed renewal), with the same key and account checks, after j_57 (one keyed run at a time). It needs no app copy. Its
+# run record (Stripe ids per step, no key) is uploaded as stripe-proof-<sha> and printed in the summary; a call leaves its
+# "NOT PROVEN ON STRIPE YET" line only when that record is committed under studio/evidence/stripe-proof/ with its step PASS
+# (tests/check_stripe_proof_lines.ts).
 # Safety: read-only token, no input reaches the shell; US$0 (Stripe test mode charges nothing; live AI off).
 name: walks-stripe
 on:
@@ -44,6 +50,7 @@ on:
       - ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/web/src/modules/client-money/**   # the pay page j_57 walks (Copilot on #5086)
       - ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/api/src/platform/audit/**   # the decline's audit record (Copilot on #5086)
       - ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/tests/journeys/j_91.ts
+      - ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/tests/journeys/stripe-proof.ts   # STRIPE-PROOF-TEST-MODE
       - ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/tests/journeys/stripe-relay.ts
       - ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/tests/journeys/walk.mjs
       - ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/tests/journeys/record.ts
@@ -207,3 +214,48 @@ jobs:
         run: |
           f="$RUNNER_TEMP/walk/walk.json"; [ -f "$f" ] || { echo "no walk.json" >> "$GITHUB_STEP_SUMMARY"; exit 0; }
           node -e 'const v=require(process.argv[1]); console.log(`### j_57 on Stripe test mode at ${v.sha.slice(0,9)}: exit ${v.exit}, ${v.pass} PASS, ${v.fail} FAIL, ${v.held} HELD\n${v.failed.map((l)=>"* "+l).join("\n")}`)' "$f" >> "$GITHUB_STEP_SUMMARY"
+  stripe_proof:
+    needs: j_57   # one keyed run at a time on the shared test account; always(): it runs whatever j_57's verdict
+    if: ${{ always() && github.ref == 'refs/heads/main' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment: stripe-test   # as j_91: PLATFORM_STRIPE_TEST_SECRET_KEY, deployment branches main only
+    env:
+      P: ai-workers/problem-1-pathway-setup-and-form-filling/product
+      S: ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version-file: .nvmrc
+      - name: set up like a cloud session (cloud-setup.sh, as walks.yml)
+        run: bash "$P/tools/cloud-setup.sh"
+      # The key and the account reach this step only (as j_91 and j_57); each is checked whole before any call.
+      - name: prove the adapters on Stripe test mode (sk_test_ only, never printed)
+        env:
+          PLATFORM_STRIPE_SECRET_KEY: ${{ secrets.PLATFORM_STRIPE_TEST_SECRET_KEY }}
+          J57_STRIPE_ACCOUNT: ${{ vars.J57_STRIPE_ACCOUNT }}
+        run: |
+          if ! [[ "$PLATFORM_STRIPE_SECRET_KEY" =~ ^sk_test_[A-Za-z0-9]{8,255}$ ]]; then
+            echo "::error title=stripe_proof::no Stripe test-mode secret key in the environment stripe-test (sk_test_ then 8 to 255 letters or digits), or this run is not on main; nothing was called"; exit 1
+          fi
+          if ! [[ "$J57_STRIPE_ACCOUNT" =~ ^acct_[A-Za-z0-9]{1,64}$ ]]; then
+            echo "::error title=stripe_proof::the repository variable J57_STRIPE_ACCOUNT is not a connected account id (acct_…); nothing was called"; exit 1
+          fi
+          mkdir -p "$RUNNER_TEMP/proof"
+          cd "$S/.." && STRIPE_PROOF_KEYED=1 GITHUB_SHA="$GITHUB_SHA" ./studio/node_modules/.bin/tsx --tsconfig studio/api/tsconfig.json studio/tests/journeys/stripe-proof.ts --record "$RUNNER_TEMP/proof/stripe-proof-$GITHUB_SHA.json"
+      - name: upload the run record, whatever the verdict
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: stripe-proof-${{ github.sha }}
+          path: ${{ runner.temp }}/proof
+          if-no-files-found: ignore
+          overwrite: true
+          retention-days: 90
+      - name: summary (each step, its verdict and Stripe's ids)
+        if: always()
+        run: |
+          f="$RUNNER_TEMP/proof/stripe-proof-$GITHUB_SHA.json"; [ -f "$f" ] || { echo "no run record" >> "$GITHUB_STEP_SUMMARY"; exit 0; }
+          node -e 'const r=require(process.argv[1]); console.log(`### Stripe test-mode proof at ${String(r.commit).slice(0,9)}\n`+r.steps.map((s)=>`* ${s.step} ${s.verdict} ${JSON.stringify(s.ids)} ${s.lines.join(" / ")}`).join("\n"))' "$f" >> "$GITHUB_STEP_SUMMARY"

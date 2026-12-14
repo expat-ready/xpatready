@@ -1,8 +1,10 @@
 // FO-7c part 1: CardRail's real adapter, Stripe Connect through Stripe's own library (the `stripe` package PF-5 installed;
 // no new package). A firm's account is made by controller properties and every payment call names it (`stripeAccount`:
 // the Stripe-Account header, a direct charge). Test-mode keys only, never in CI or a lane: there the rail is the fake.
-// NOT PROVEN ON STRIPE YET: step 0's docs read was blocked on the cloud network, so only the event check below runs in
-// the suite (it needs no network); the calls are written to the library's types and wait on the founder's test account.
+// The calls are written to the library's types (step 0's docs read was blocked on the cloud network); only the event check
+// runs in the suite (no network). tests/journeys/stripe-proof.ts calls each once on Stripe test mode; a call leaves the
+// list below only when a committed run record shows its step PASS (check_stripe_proof_lines.ts, STRIPE-PROOF-TEST-MODE).
+// NOT PROVEN ON STRIPE YET: createAccount, accountLink, readAccount, createHostedPayment, expireOtherHostedPayments, readPaymentIntent, listSucceededIntents, refund, verifyEvent
 import Stripe from "stripe";
 import { AccountId, AccountLinkInput, CreateAccountInput, HostedPaymentInput, envelopeOf, RailAccountGone, RailNotOurs, RailRefused, RailSignatureError, RefundInput, type CardRail, type RailAccount, type RailIntent } from "./rail.ts";
 
