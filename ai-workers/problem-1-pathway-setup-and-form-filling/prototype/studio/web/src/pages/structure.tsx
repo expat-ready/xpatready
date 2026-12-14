@@ -411,9 +411,10 @@ function Row({ n, num, selected, current, justAdded, canAuthor, words, onEdit, o
       {wide ? <span className="text-xs text-text-muted max-xl:hidden" data-used-by-line>{leaf ? <Tip tip={USED_TIP}><span><span className="sr-only">Used by: </span>{usedBy(c)}</span></Tip> : null}</span> : null}
       <RowAction kind={a.kind} why={why} tip={a.kind === "DELETE" ? TIP.DELETE(a.below.length, a.immediate) : a.kind === "RETIRE" ? TIP.RETIRE(a.withCombination) : a.kind === "RESTORE" ? TIP.RESTORE : TIP.WITHDRAW(n.label)}
         canEdit={canAuthor} name={n.label} tabIndex={tab} reasonId={reasonId} onEdit={onEdit} onAction={onAction} editTip={TIP.edit(leaf, canAuthor)}
-        reasonOnControl onWhere={canAuthor && a.why ? onEdit : undefined} className={list ? "max-sm:col-start-2 max-sm:justify-start" : "max-sm:col-start-2 max-sm:row-start-2"} />
-      {/* The reason a state greys the action is on the control (PL-22-K4, A631): shown on focus and hover with "See where
-          used", announced through aria-describedby; no line under the row. Edit opens the same Where used panel. */}
+        reasonOnControl onWhere={canAuthor && a.why && (a.kind === "DELETE" || a.kind === "RETIRE") ? onEdit : undefined} className={list ? "max-sm:col-start-2 max-sm:justify-start" : "max-sm:col-start-2 max-sm:row-start-2"} />
+      {/* The reason a state greys the action is on the control (PL-22-K4, A631): shown on focus and hover as text, announced
+          through aria-describedby; no line under the row. "See where used" is a visible link beside it (QA-1126) and opens
+          the same Where used panel as Edit. */}
       {/* A returned change (QA-59): who returned it and why, as visible text, with Send again beside the row's Withdraw. */}
       {n.pending?.status === "RETURNED" ? (
         <p className={cn("col-span-full -mt-0.5 pb-0.5 text-xs text-text-danger", list ? "pl-[4.25rem] max-sm:pl-[3rem]" : ["pl-[3.25rem]", "pl-[3.75rem]", "pl-[5.5rem]", "pl-[7rem]"][level], "max-sm:pl-7")} data-returned>
