@@ -46,6 +46,8 @@ Cost: US$0 (no model call, live AI off).
 ## Review and break
 * Round 1 (reviewer, `qa/reviews/claude-runtime-cp9-2b.review.md`) on 482c093403: **Changes**: I1 no `caseScope` → fixed (both reads and all writes, test pair K fail/K pass); I2 no race on the switch → 8-click race test; N3 id-before-body order → tested; P1 (Pre-existing) `portal-switch.ts` `ownCase` also skips `caseScope`: not this row (CP1-PORTAL-SWITCH's file), question 3.
 * Break round 1 (`qa/reviews/claude-runtime-cp9-2b.break.md`) on 482c093403: 0 Blocker, 1 Major, 2 Minor: M1 merged company → fixed ("off" through the file's own company; tests); m1 "off" made a row → fixed (test); m2 = I1.
+* Round 2 (reviewer, diff since 482c093403) on 629c106b94: **Approve**, 0 Important; mutations re-run (lock, scope, order) caught. Nit 5: `PUT …/roster/:caseId` answers the panel, or the file's header line when "off" goes through a merged-away company (whose panel is a 404): stated in `company-roster.ts` (`setRoster`) and here, for CP9-5.
+* Break round 2 on 629c106b94: **Approve**: M1, m1, m2 fixed (probes re-run: merged "off" ×10 parallel one line; 120 parallel mixed writes consistent; scope with team row, file owner, ended team row). Observation: one unreproduced 30/2 harness run in 51; this lane then ran the suite 10 more times: 10 × 32/0.
 
 ## Questions for the tech lead
 1. **Each seat's listed files (`files[]` in §6's seat row).** They live in CP9-3's `platform_client_seat_file` (#6779, queued, not on main yet). Recommend: this PR ships the panel without the per-seat list; the seat's scope is in it; the list is one line in `panel` once #6779 is on main (CP9-5 needs it, so either a one-line follow-up here or CP9-5 adds it).

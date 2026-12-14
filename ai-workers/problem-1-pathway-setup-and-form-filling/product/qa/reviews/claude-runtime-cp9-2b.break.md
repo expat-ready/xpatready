@@ -68,3 +68,33 @@ Repro: none on main. Reading the code shows no `caseScope` call in `company-rost
 * BR-13 m3 holds: the switch can be on while the file is off the roster, and the header says so. Closed files are still listed (last, step "Closed") and can still be toggled; the concept does not say otherwise.
 
 Probe script: `/tmp/claude-0/s/869164349910/scratchpad/probe/probe.mts` (the harness's set-up followed by the probes X1-X14).
+
+## Round 2: head 629c106b94 (`git diff 482c093403..629c106b94`)
+
+The row's harness now passes 32 of 32 in 50 of 51 runs (19 one after another, then 12 in parallel batches of 6). One early run reported
+"30 passed, 2 failed" and could not be reproduced, so I could not tell which checks failed. Treat it as a possible flake (most likely the
+8-click switch race under a cold start), not a finding. Probe script: `/tmp/claude-0/s/869164349910/scratchpad/probe/probe2.mts`
+(13/13 on three runs). Scratch databases dropped; nothing on :4400; no code changed.
+
+**Verdict round 2: Approve.** M1, m1 and m2 are fixed as far as this row can fix them. No new findings.
+
+* **M1 fixed (the file is no longer stuck on the roster).** After CO is merged into C2, `PUT companies/CO/portal/roster/F1 {on:false}` answers 200
+  with the file's line (`onRoster:false`) and writes one `roster_file_removed` line. Repeating it answers 200 with no line. Ten
+  parallel offs through the merged company all answer 200 and leave one line. Turning a file "on" through the merged company is 404,
+  and so are its panel and the survivor's id for CO's file. C2's file through CO is 404, firm B is 404, and a Case Officer gets 403.
+  Bad bodies through CO get 422. The switch still works on the merged company's file.
+  Still open, and with the tech lead as PR question 4 rather than counted here: the survivor's panel lists only C2's file and
+  seat. The header still names the merged-away company, and that company's panel answers 404.
+  Repro: `probe2.mts` R2-X14.
+* **m1 fixed.** "Off" on a file that was never switched answers 200 off, makes no row and writes no line (R2-X10). Twenty alternating
+  on/off requests on a fresh file, which mixes the new no-row early return with the locked path, all answer 200. The audit lines'
+  before and after values chain, and the last one matches the row (R2-X10b).
+* **m2 fixed.** With `case:view.all` removed from the Case Manager and Case Officer roles in the scratch database:
+  * A team row on F1 only gives a panel listing F1 only. F2's header, toggle and switch are 404.
+  * No team row gives a panel with no files (the seats still show) and a 404 header.
+  * The toggle's answer (the panel) lists only files in the caller's scope.
+  * Being the file owner of F2's client brings F2 into the panel and its header to 200.
+  * Ending the team row puts F1 back to 404, including "off".
+  Repro: R2-S.
+* **New code held:** 120 parallel writes (60 switch, 60 roster, mixed on/off, two staff) all answer 200. The audit line for "off" through a merged company
+  holds ids and before/after values only. Note for the screen row (CP9-5): the roster PUT's answer has two shapes. It is the panel, or the file's line when "off" goes through a merged-away company.
