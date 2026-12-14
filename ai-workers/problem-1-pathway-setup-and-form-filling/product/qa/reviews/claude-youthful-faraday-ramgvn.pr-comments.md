@@ -56,3 +56,16 @@ Lead-read: since the read of 019652b8, app code has changed in `components/works
 - `fast` and `parts (16)`: check_bk4a.ts BK-4a (2) still looked for the removed `area` prop; it now looks for `<PersonPicker />` in App.tsx and runtime/cases.tsx (22/22).
 - `parts (2)`: in check_pf5t_terms_browser.ts, a banner or terms read from the move to Settings > Terms was still in flight when the test published, met the 428 first and hid Show more. The test now waits for the reads asked so far to answer before it publishes. It failed every time locally before the fix, and passed 35/35 twice after.
 - No app code changed after 78157cf0: `git diff 78157cf019960202a51432c98f6b2f6386462235..<PR head> --stat` shows these two tests, review.md and this file. The tech lead decides whether the round-12 Approve stands or a fresh reviewer is needed for the two test changes.
+
+## Round 13 (diff only 78157cf0..a06d552a): Approve a06d552a, 0 Important, 2 Nit (follow-ups)
+
+Reviewer: Approve a06d552a161db835423bb0daf6075e64adf95c0f
+
+## Round 14 (diff only, the main merge 73e2d1a0: #6805's CP1-PORTAL-Q route kept as a lazy page)
+
+- Round 14 approves the merge: 0 Important, 0 Nit, 0 Pre-existing. The questions route keeps #6805's gate title, page and props, in main's route order.
+- The other six files both sides changed merged without overlap.
+- Checks: chunk check PASS (portal 719.0 kB, 223.7 kB gzip) and typecheck 15 known, 0 new. Locally, check_cp1_portal_q_browser passed 18/18, check_cp1_portal_q 39/39 and split 61/61.
+- The one commit after 73e2d1a0 holds records only (review.md and this file).
+
+Reviewer: Approve 73e2d1a0ea3445131c7a5bdb3989f29595d1b55a

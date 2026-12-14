@@ -397,3 +397,41 @@ Journey score (reviewer): **9.5/10, carried from round 12**. This diff changes n
 **Verdict: Approve.** No Important finding is open. Nits 1 and 2 are optional hardening of the two tests.
 
 Reviewer: Approve a06d552a161db835423bb0daf6075e64adf95c0f
+
+## Round 14 (fresh, diff only: merge commit 73e2d1a0, origin/main into the branch)
+
+**0 Important, 0 Nit, 0 Pre-existing**
+
+Scope: merge commit `73e2d1a0ea3445131c7a5bdb3989f29595d1b55a` (parents `15fcf3f6` branch, `fbca9672` main). I looked only at what the merge did: the one conflict and the files that both sides changed.
+
+**The conflict: `web/src/modules/portal/routes.tsx`**
+- `git diff origin/main 73e2d1a0 -- routes.tsx` shows only the ADOPT-04 change. All eager page imports were replaced by `lazyPage` loaders, and each route's element is now a lazy wrapper. Nothing from #6805 is lost. The combined diff (`git show 73e2d1a0`) has exactly two resolution lines, `PortalQuestions` (`routes.tsx:26-29`) and its route (`routes.tsx:42`).
+- The route is present: `/portal/:firmKey/cases/:id/questions` → `<PortalQuestions />`. The loader renders `<PortalGate title={QUESTIONS.title}>{(s) => <QuestionsPage {...s} />}</PortalGate>`. That is the same gate title, page and props as #6805's eager element on main. `PortalGate`, `QUESTIONS` and `QuestionsPage` come from `./states` and `./questions-page`, the same modules main imported them from. #6805's route comment is kept.
+- Imports and exports: main's eager imports (`AccountPage`, `ActivatePage`, `CasePage`, `NotFound`, `HOME`, `HomePage`, `QUESTIONS`, `QuestionsPage`, the three sign-in pages and `PortalGate`) are all still reached through a dynamic `import()`. `COPY` stays static. The only export, `routes`, is unchanged. Nothing else in `web/src` imports `questions-page` (grep).
+- Route order matches main's: activate, sign-in, forgot-password, reset, account, cases/:id/questions, cases/:id, `/portal/:firmKey`, `/portal/:firmKey/*`.
+
+**Other files changed on both sides** (`git diff --name-only` from the merge base to each parent, intersected). These merged automatically, and I read each pair of hunks:
+- `web/src/App.tsx`. The branch made the static page imports lazy and wrapped Routes in Suspense. Main's hunks (`text-[11px]`/`text-[13px]` → `text-xs`/`text-sm`, QA-286 `load.reset()` and `data-load-refused` in DemoControls) touch other lines. Main added no new page import or route to App.tsx, so there is no eager page to make lazy. The merged imports (`App.tsx:1-23`) include no page.
+- `web/src/components/frame.tsx`. The branch removed `PersonPicker`'s `area` prop. Main changed only class names inside `PersonPicker`. No caller in the merged tree still passes `area` (`grep "PersonPicker area"`: 0).
+- `web/src/components/workspace.tsx`. The branch added a transition in `navigate` (around `:187`). Main's ROUTE-ERROR-RESIDUALS rewrote `guess` (`:55`). The two do not interact.
+- `web/src/runtime/cases.tsx` and `runtime/clients.tsx`. The branch changed the picker call. Main changed only class names on other lines.
+- `tests/check_w1_structure_browser.cjs`. The branch changed the wait at around `:476`. Main's QA-1126 block is at `:186-211`. They are separate.
+- #6805's new `questions-page.tsx` imports `@/runtime/questionnaire` and `@/modules/front-office/sales/loading`. Neither is a lazy page. The chunk check (rules 2 and 3) passes with it in the portal plane.
+
+**Findings**
+None.
+
+| Check | Result |
+|---|---|
+| `git diff origin/main 73e2d1a0 -- routes.tsx`, `git show 73e2d1a0 -- routes.tsx` | the route is present, with the same gate title, page and props as main; no import or export lost; same order |
+| files changed on both sides (merge base to each parent) | 7: routes.tsx and the 6 above; all hunks are separate |
+| `npx tsx tests/check_adopt04_chunks.ts` (studio) | PASS: 203 chunks, lazy pages 95 staff, 7 portal, 19 public; portal first load 719.0 kB (gzip 223.7 kB), the same as the builder's figures |
+| `node ../../product/tools/typecheck.mjs` (studio) | web 0 errors; api 15 known, 0 new: PASS |
+| `npx eslint src/modules/portal/routes.tsx` (web) | no problems |
+| browser checks (`check_cp1_portal_q_browser`, `check_cp1_portal_q`, `check_adopt04_split_browser`) | not re-run here. Weighed as the builder reports them (18/18, 39/39, 61/61). They agree with the static reading above. |
+
+Journey score (reviewer): **9.5/10, carried from round 12**. The merge changes no screen behaviour beyond loading #6805's questionnaire page lazily, with the same gate and skeleton as the other portal pages. So I did not run a new journey.
+
+**Verdict: Approve.** No Important finding is open.
+
+Reviewer: Approve 73e2d1a0ea3445131c7a5bdb3989f29595d1b55a
