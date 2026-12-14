@@ -18,7 +18,7 @@ const VERB: Record<string, string> = {
   "request-work": "ask clients for work through {t}", "configure-form": "set up the form of {t}", "configure-pipeline": "set up the stages of {t}",
   "configure-source": "set up the sources of {t}", "log-call": "log calls with {t}", "configure-template": "set up the templates of {t}",
   countersign: "countersign {t}", "offline-sign": "record a paper signature on {t}", "update-card": "change the card for {t}", "dsr-manage": "handle data requests",
-  "legal-hold": "place a legal hold", address: "change a firm's address", "approve-change": "approve changes to {t}", "test-send": "send a test of {t}", "view-financial": "see the money figures in {t}",
+  "legal-hold": "place a legal hold", address: "change a firm's address", "approve-change": "approve changes to {t}", "test-send": "send a test of {t}", "view-financial": "see the money figures in {t}", refund: "refund {t} payments",
 };
 const AREA: Record<string, string> = {
   case: "cases", report: "reports", client: "clients", staff: "staff", note: "notes", task: "tasks", document: "documents", invoice: "invoices", payment: "payments",

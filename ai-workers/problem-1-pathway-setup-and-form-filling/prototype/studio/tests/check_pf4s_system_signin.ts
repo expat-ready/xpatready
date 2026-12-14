@@ -251,7 +251,7 @@ ok("PF-4s DW1 pass/fail (mixed-case path, the guard's match of its own): /API/Sy
   // --------------------------------------------------------- DW3: permissions are the roles' system/* keys, on the server
   handled = 0;
   const refundSupport = await call(A.base, "POST", "/api/system/test/refunds/r-1", { token: support, body: {} });
-  ok("PF-4s DW3 fail (SA-7-11, SA-7-14): a Support person (no system/billing:refund) → 403 MISSING_PERMISSION naming the key; the handler never runs", refundSupport.status === 403 && refundSupport.body.code === "MISSING_PERMISSION" && /system\/billing:refund/.test(refundSupport.body.detail) && handled === 0, refundSupport);
+  ok("PF-4s DW3 fail (SA-7-11, SA-7-14): a Support person (no system/billing:refund) → 403 MISSING_PERMISSION in words ('refund billing payments', never the key); the handler never runs", refundSupport.status === 403 && refundSupport.body.code === "MISSING_PERMISSION" && /refund billing payments/.test(refundSupport.body.detail) && !/billing:refund/.test(refundSupport.body.detail) && handled === 0, refundSupport);
   const refundBilling = await call(A.base, "POST", "/api/system/test/refunds/r-2", { token: billing, body: {} });
   ok("PF-4s DW3 pass (SA-7-11; Appendix A ticks Billing on the refunds row): a Billing person → 200", refundBilling.status === 201 && refundBilling.body.refunded === "r-2" && handled === 1, refundBilling);
   const both = await call(A.base, "GET", "/api/system/me", { token: await tokenOf(BOTH) });

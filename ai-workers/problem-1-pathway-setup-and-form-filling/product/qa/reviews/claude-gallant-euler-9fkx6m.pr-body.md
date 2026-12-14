@@ -13,7 +13,7 @@ What changed: five places where a staff member (or a visitor) read a key, a code
 * **Review page refusal (QA-393 (c), in part):** a client opening a case's Review page read "This page is for the case officer"; it now reads "This page is for the firm's staff" (the representative of record works the case too).
 
 Why: EXPERIENCE §5 and STANDARDS (plain words, no keys or decision numbers on the main path); the brief's WORDING-SCREENS batch.
-What could break: a test or script that matched the old words. The suites that did are updated here: `check_pf115_registry.ts`, `check_pf116_staff_timeout.ts`, `check_aud4_firm_log.ts`, `check_ir9_plain_words.ts`, `check_pf118_business_browser.ts`, `check_fo3a2_feed.ts`, `check_fo3w_booking_browser.ts`, `check_c75_review_page_browser.cjs`, `journeys/j_115.ts`, `j_116.ts`, `j_118.ts`, `j_119.ts`, `qa/qa_r118_business_walk.ts`. The 403's `code` (`MISSING_PERMISSION`) and status are unchanged, so no caller that reads the code changes.
+What could break: a test or script that matched the old words. The suites that did are updated here: `check_pf115_registry.ts`, `check_pf116_staff_timeout.ts`, `check_pf4s_system_signin.ts`, `check_pfr1_reports.ts`, `check_aud4_firm_log.ts`, `check_ir9_plain_words.ts`, `check_pf118_business_browser.ts`, `check_fo3a2_feed.ts`, `check_fo3w_booking_browser.ts`, `check_c75_review_page_browser.cjs`, `journeys/j_115.ts`, `j_116.ts`, `j_118.ts`, `j_119.ts`, `qa/qa_r118_business_walk.ts`. The 403's `code` (`MISSING_PERMISSION`) and status are unchanged, so no caller that reads the code changes.
 
 ## What and why
 The tech lead's brief WORDING-SCREENS (no BACKLOG row: `task-spec.py WORDING-SCREENS` finds none; the brief is the spec): about 30 plain-wording fixes on staff screens from `qa/BUGS.md`, naming QA-1120, QA-504, QA-410, QA-171, QA-172, QA-169, QA-139, QA-249, QA-870, QA-890, QA-1116, QA-1143; skip QA-1112 (#6880) and every file of an open PR. Copy only.
@@ -61,6 +61,7 @@ Mutation: main itself (no permission-words.ts) -> check_wording_screens.ts canno
 * `tsx studio/tests/check_ir9_plain_words.ts`: 21 passed, 0 failed (exit 0).
 * `run-suites.sh --changed origin/main..HEAD` chose 951 suites (the shared guard): per `/next` §4 only the touched files' suites ran here, with `--only`; the PR's check runs the rest.
 * Round 0 (807ba8dc9): check_ag11_docchase 32/32, check_aud4_firm_log 33/33, check_pf115_registry 26/26, check_fo3w_booking_browser 67/67, check_c75_review_page_browser 37/37 (exit 0 each); check_pf118_business_browser failed B4 on the old "permission" word: fixed in c4ef42743.
+* Round 1 (after the review's fixes): check_wording_screens 20/20, check_pf118_business_browser 20/20, check_fo3a2_feed 26/26, check_fo3a2_consult_record 39/39, check_pf116_staff_timeout 34/34, check_pf115_registry 26/26, check_pfr1_reports 72/72, check_pf4s_system_signin 104/104, check_fo7r3_exports 49/49, check_aud4_firm_log 33/33, check_ir9_plain_words 21/21, check_ag11_docchase 32/32 (exit 0 each; pf115, pfr1 and pf4s after their old key-word assertions moved to the new words).
 * `npm run typecheck`: no new type errors (15 known, 0 fixed), exit 0.
 * `graph.mjs --check`: exit 0. `count-any.mjs --against origin/main`: 413, the same as the base. eslint on every changed file: exit 0.
 
