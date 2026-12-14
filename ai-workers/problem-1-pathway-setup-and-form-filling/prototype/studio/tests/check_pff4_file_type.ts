@@ -194,7 +194,8 @@ ok(`PF-F4: a 9 MB hostile PDF at an images-only door is refused before its whole
 ok(`PF-F4: the limits are the built constants (SA-8-58): 25 MB documents, 10 MB images`, MAX_BYTES.document === 25 * MB && MAX_BYTES.image === 10 * MB);
 
 // ---- the name clean-up runs in linear time (CodeQL js/polynomial-redos, alert 116; CP1-ACTIVITY on #6891) -----------
-// The old /[.\s]+$/ took about a second on 50,000 spaces or tabs before a last letter; the plain loop takes well under 100 ms.
+// The old /[.\s]+$/ took about a second on 50,000 spaces before a last letter; the plain loop takes well under 100 ms. The
+// tabs case is a regression check only: cleanBase removes control characters (tabs too) before that step.
 const longNames: [string, string, string][] = [["50,000 tabs then x", "\t".repeat(50_000) + "x", "x"], ["50,000 spaces then x", " ".repeat(50_000) + "x", "x"]];
 for (const [what, name, want] of longNames) {
   const t = performance.now(); const got = cleanBase(name); const ms = performance.now() - t;
@@ -204,8 +205,9 @@ const tc = performance.now(); const longExt = correctedName("a" + " ".repeat(50_
 ok(`PF-F4: a name of 50,000 spaces before its known extension is named in ${msExt.toFixed(1)} ms (under 100)`, msExt < 100 && longExt.endsWith(".pdf"), { msExt });
 ok(`PF-F4: trailing dots and whitespace are still dropped ("passport.exe. " is "passport.exe"; "a. ." plus a no-break space is "a"; ". " is "")`,
   cleanBase("passport.exe. ") === "passport.exe" && cleanBase("a. .\u00a0") === "a" && cleanBase(". ") === "" && cleanBase("dir/x.pdf..") === "x.pdf");
-const oldClean = (n: string) => String(n).split(/[\\/]/).pop()!.replace(/[\u0000-\u001f\u007f<>"*?:|]/g, "").replace(/[\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g, "").replace(/[.\s]+$/, "").trim();
-const edgeNames = ["passport.pdf", "  a b . ", "x.\u3000.", "a\u00a0.\u2028", "..", "", "IMG_0001.JPG. . .", "c:\\dir\\f .pdf .", "a.\u200b.", "\ufeff. x .\t"];
+// The edge names hold no control characters, so the old clean-up is copied here without its control-character step.
+const oldClean = (n: string) => String(n).split(/[\\/]/).pop()!.replace(/[<>"*?:|]/g, "").replace(/[\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g, "").replace(/[.\s]+$/, "").trim();
+const edgeNames = ["passport.pdf", "  a b . ", "x.\u3000.", "a\u00a0.\u2028", "..", "", "IMG_0001.JPG. . .", "c:\\dir\\f .pdf .", "a.\u200b.", "\ufeff. x .\u2003"];
 const diff = edgeNames.filter((n) => cleanBase(n) !== oldClean(n));
 ok(`PF-F4: the loop gives the same result as the old pattern on ${edgeNames.length} edge names (dots, spaces, Unicode spaces, paths)`, diff.length === 0, diff);
 
