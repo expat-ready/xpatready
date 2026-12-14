@@ -90,11 +90,11 @@ export function AnswerSheetPage() {
       <header className="space-y-1">
         <h1 className="text-2xl font-semibold [overflow-wrap:anywhere]">{s.form} answer sheet · {item?.person ?? ""}</h1>
         <p className="text-sm text-text-muted">Type these answers into the IRCC account, section by section. Copy gives each answer as the IRCC account takes it.</p>
-        {prep.data?.portal_words ? <p className="flex items-center gap-1.5 text-[13px]" data-portal><Lock className="size-3.5 text-text-muted" aria-hidden />{prep.data.portal_words}</p> : null}
-        {item ? <p className="flex flex-wrap items-center gap-2 text-[13px]" data-item-state={item.state}><Pill tone={tone}>{stateWord}</Pill><span className="text-text-muted [overflow-wrap:anywhere]">{item.reason}</span></p>
+        {prep.data?.portal_words ? <p className="flex items-center gap-1.5 text-sm" data-portal><Lock className="size-3.5 text-text-muted" aria-hidden />{prep.data.portal_words}</p> : null}
+        {item ? <p className="flex flex-wrap items-center gap-2 text-sm" data-item-state={item.state}><Pill tone={tone}>{stateWord}</Pill><span className="text-text-muted [overflow-wrap:anywhere]">{item.reason}</span></p>
           : prep.isError ? <Notice tone="warn" title="The form’s state could not be read">{(prep.error as Error).message} The answers below are current; reload to see whether the filing is submitted.</Notice> : null}
-        <p className="text-[13px]" data-progress data-to-tick={toTick}>{toTick ? `${toTick} of ${n} section${n === 1 ? "" : "s"} still to tick “Entered in the portal”` : `Every section is ticked “Entered in the portal”${waits ? `; ${waits} answer${waits === 1 ? "" : "s"} still to answer or confirm` : ""}`}</p>
-        <p className="text-[13px] text-text-muted" data-order-note>{s.order_note}</p>
+        <p className="text-sm" data-progress data-to-tick={toTick}>{toTick ? `${toTick} of ${n} section${n === 1 ? "" : "s"} still to tick “Entered in the portal”` : `Every section is ticked “Entered in the portal”${waits ? `; ${waits} answer${waits === 1 ? "" : "s"} still to answer or confirm` : ""}`}</p>
+        <p className="text-sm text-text-muted" data-order-note>{s.order_note}</p>
         {readOnly ? <Notice title="Submitted to IRCC">This filing is recorded as submitted: its sheet is read only.</Notice> : null}
       </header>
       {!s.sections.length ? <Notice title="Nothing to enter yet">This form has no section for this person on the case’s release yet.</Notice> : null}
@@ -114,7 +114,7 @@ function SectionCard({ n, x, nameOf, item, caseId, readOnly }: { n: number; x: S
     <li className="rounded-xl border border-border bg-surface-raised" data-section={x.key} aria-labelledby={hid}>
       <header className="flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-border px-4 py-3">
         <h2 id={hid} className="text-base font-semibold [overflow-wrap:anywhere]"><span className="text-text-muted">{n}.</span> {x.title}</h2>
-        {x.named === false ? <span className="text-[13px] text-text-muted">Not named yet in this release</span> : null}
+        {x.named === false ? <span className="text-sm text-text-muted">Not named yet in this release</span> : null}
         <span className="flex-1" />
         <span data-section-state>{state}</span>
       </header>
@@ -128,9 +128,9 @@ function SectionCard({ n, x, nameOf, item, caseId, readOnly }: { n: number; x: S
             </tbody>
           </table>
         </div>
-      ) : <p className="px-4 py-3 text-[13px] text-text-muted">No answer to type in this section{x.waiting.length ? " yet" : ""}.</p>}
+      ) : <p className="px-4 py-3 text-sm text-text-muted">No answer to type in this section{x.waiting.length ? " yet" : ""}.</p>}
       {x.waiting.length ? (
-        <FoldOut className="border-t border-border px-4 py-2 text-[13px]" open data-waiting summaryClassName="font-medium" summary={<>Still to answer or confirm ({x.waiting.length})</>}>
+        <FoldOut className="border-t border-border px-4 py-2 text-sm" open data-waiting summaryClassName="font-medium" summary={<>Still to answer or confirm ({x.waiting.length})</>}>
           <ul className="mt-1 list-disc space-y-0.5 pl-5 text-text-muted">{x.waiting.map((w) => <li key={`${w.subject}|${w.fact}`}>{w.label} <span className="whitespace-nowrap">· {w.person}</span></li>)}</ul>
         </FoldOut>
       ) : null}
@@ -149,10 +149,10 @@ function AnswerRow({ a }: { a: SheetAnswer }) {
       <td className="min-w-40 [overflow-wrap:anywhere] max-sm:min-w-0" data-label="Answer:">
         <span className="mono" data-copy-text>{a.copy_text}</span>
         {a.to_confirm ? <span className="ml-2"><Pill tone="warn">To confirm</Pill></span> : null}
-        {a.to_confirm && a.why ? <span className="mt-0.5 block text-[12px] text-text-muted" data-why>{a.why}</span> : null}
+        {a.to_confirm && a.why ? <span className="mt-0.5 block text-xs text-text-muted" data-why>{a.why}</span> : null}
         {parts.length > 1 ? (
           <ul className="mt-1 space-y-1" aria-label={`Parts of ${a.label}`}>
-            {parts.map((p) => <li key={p.part} className="flex items-center gap-2 text-[13px]" data-copy-scope><span className="text-text-muted">{partWords(p.part)}:</span><span className="mono" data-copy-part>{p.text}</span><CopyButton text={p.text} label={`Copy ${partWords(p.part)} of ${a.label} for ${a.person}`} small /></li>)}
+            {parts.map((p) => <li key={p.part} className="flex items-center gap-2 text-sm" data-copy-scope><span className="text-text-muted">{partWords(p.part)}:</span><span className="mono" data-copy-part>{p.text}</span><CopyButton text={p.text} label={`Copy ${partWords(p.part)} of ${a.label} for ${a.person}`} small /></li>)}
           </ul>
         ) : null}
       </td>
@@ -227,7 +227,7 @@ function EnteredTick({ x, nameOf, item, caseId, readOnly }: { x: SheetSection; n
     void send("unentered", { version: x.version, entered_at: x.entered?.at, reason }, `The tick came off “${x.title}”: it counts as still to tick.`, "tick");
   };
   return (
-    <div className="space-y-2 border-t border-border px-4 py-3 text-[13px]" data-tick={current ? "entered" : x.out_of_date ? "cleared" : "not-entered"}>
+    <div className="space-y-2 border-t border-border px-4 py-3 text-sm" data-tick={current ? "entered" : x.out_of_date ? "cleared" : "not-entered"}>
       {x.out_of_date && x.entered ? (
         <div className="[overflow-wrap:anywhere]" data-changes role="note" aria-label={`Why the tick on ${x.title} was cleared`}>
           <p>Ticked by {nameOf(x.entered.by)}, {when(x.entered.at)}; {x.changes?.length ? `${x.changes.length === 1 ? "this answer" : "these answers"} changed since, so the tick no longer counts:` : "an answer here changed since, so the tick no longer counts."}</p>

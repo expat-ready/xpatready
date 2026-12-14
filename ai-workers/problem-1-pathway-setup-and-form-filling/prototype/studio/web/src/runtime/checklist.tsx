@@ -95,7 +95,7 @@ export function DocumentsPanel({ caseId, caseSubject, nameOf }: { caseId: string
       <header className="flex flex-wrap items-baseline gap-x-3 gap-y-1 border-b border-border px-4 py-3">
         <h2 id="documents-h" tabIndex={-1} className="flex items-center gap-2 text-base font-semibold outline-none">Documents
           <StandIn id="SI-14" today="Requests, uploads and file states are kept here for the demo; the checklist rules are ours." later="Document storage, requests, versions and file status come from the team's document management module." /></h2>
-        <p className="text-[13px] text-text-muted">What each person must provide, from the case's release. Each line says why it is there.</p>
+        <p className="text-sm text-text-muted">What each person must provide, from the case's release. Each line says why it is there.</p>
       </header>
       {q.isLoading ? <div className="p-4"><Skeleton className="h-16 w-full" /></div>
         : q.isError ? <div className="p-4"><Notice tone="danger" title="The documents could not be loaded">{(q.error as Error).message}</Notice></div>
@@ -177,7 +177,7 @@ function PersonDocuments({ caseId, caseSubject, p, people, nameOf, kinds }: { ca
       {p.translations?.length ? <ul className="mt-2 divide-y divide-border rounded-lg border border-border" aria-label={`Translations for ${p.label}`} data-translations>{p.translations.map((t) => (
         <li key={t.id} className="px-3 py-2.5 text-sm" data-translation-line={t.document_id} data-translation-state={t.state}>
           <p className="font-medium">{t.label} <Pill tone={t.state === "provided" ? "ok" : "warn"}>{t.state === "provided" ? "Provided" : "Needed"}</Pill></p>
-          <p className="text-[13px] [overflow-wrap:anywhere]">{t.words}</p>
+          <p className="text-sm [overflow-wrap:anywhere]">{t.words}</p>
           <FoldOut className="mt-0.5" summaryClassName="text-xs text-text-link" summary="Source"><p className="mt-1 text-xs text-text-muted [overflow-wrap:anywhere]">“{t.quote}” ({t.source})</p></FoldOut>
         </li>))}</ul> : null}
       {p.waiting.length ? (
@@ -186,10 +186,10 @@ function PersonDocuments({ caseId, caseSubject, p, people, nameOf, kinds }: { ca
           <ul className="mt-1 space-y-1">{p.waiting.map((l) => (
             <li key={l.id} className="rounded-lg border border-dashed border-border px-3 py-2 text-sm" data-waiting-line={l.lineage}>
               <span className="font-medium">{l.label}</span> <span className="text-xs text-text-muted">{l.who_words}</span>
-              <p className="text-[13px] text-text-muted [overflow-wrap:anywhere]">{l.missing.length ? whyWaiting(l.reason) : l.reason}</p>
+              <p className="text-sm text-text-muted [overflow-wrap:anywhere]">{l.missing.length ? whyWaiting(l.reason) : l.reason}</p>
               {/* M3-S4 re-review m8: a never waivable line that may be needed blocks Ready to file until it is answered. */}
-              {l.never_waivable ? <p className="text-[13px] font-medium" data-never-waivable>Never waived: Ready to file waits until this is answered and, if it is needed, received</p> : null}
-              {l.missing.length ? <p className="text-[13px]">{l.missing.every((x) => x.answered) ? "Check, in the Agent view" : "Answer first, in the Agent view"}: {l.missing.map((x, i) => { const to = lineId(x.on === "case" ? caseSubject : x.subject ?? p.subject, x.key); return <React.Fragment key={x.key}>{i ? ", " : ""}<a className="text-text-link underline" href={`#${to}`} data-answer-first={x.key}
+              {l.never_waivable ? <p className="text-sm font-medium" data-never-waivable>Never waived: Ready to file waits until this is answered and, if it is needed, received</p> : null}
+              {l.missing.length ? <p className="text-sm">{l.missing.every((x) => x.answered) ? "Check, in the Agent view" : "Answer first, in the Agent view"}: {l.missing.map((x, i) => { const to = lineId(x.on === "case" ? caseSubject : x.subject ?? p.subject, x.key); return <React.Fragment key={x.key}>{i ? ", " : ""}<a className="text-text-link underline" href={`#${to}`} data-answer-first={x.key}
                 // The Agent view opens the tab the question is on (the application's, or the person's) on the address
                 // change; the same link twice is announced again.
                 onClick={() => { if (window.location.hash === `#${to}`) window.dispatchEvent(new HashChangeEvent("hashchange")); }}>{unquoted(x.question)}{x.on === "case" ? " (for the application)" : ""}</a></React.Fragment>; })}</p> : null}
@@ -198,7 +198,7 @@ function PersonDocuments({ caseId, caseSubject, p, people, nameOf, kinds }: { ca
       <OtherDocuments caseId={caseId} subject={p.subject} label={p.label} docs={p.other_documents ?? []} kinds={kinds} nameOf={nameOf} />
       {p.not_needed.length ? (
         <FoldOut className="mt-2 text-sm" data-not-needed summaryClassName="text-xs font-medium text-text-muted" summary={<>Not needed now ({p.not_needed.length})</>}>
-          <ul className="mt-1 space-y-1">{p.not_needed.map((l) => <li key={l.id} className="text-[13px]"><span className="font-medium">{l.label}</span>: <span className="text-text-muted">{l.reason}</span></li>)}</ul>
+          <ul className="mt-1 space-y-1">{p.not_needed.map((l) => <li key={l.id} className="text-sm"><span className="font-medium">{l.label}</span>: <span className="text-text-muted">{l.reason}</span></li>)}</ul>
         </FoldOut>) : null}
     </section>
   );
@@ -290,7 +290,7 @@ function LineRow({ caseId, p, people, l, nameOf }: { caseId: string; p: Person; 
         {l.never_waivable ? <p className="mt-0.5 text-xs font-medium" data-never-waivable>{l.state === "not_applicable" || l.state === "waived" ? "Never waived now: it still blocks Ready to file; request it again" : l.never_if?.length ? `Never waived if ${l.never_if.join(", ")} calls for it: Ready to file waits until it is received or that answer rules it out` : "Never waived: Ready to file waits until it is received"}</p> : null}
         {l.state_reason ? <p className="mt-0.5 text-xs text-text-muted [overflow-wrap:anywhere]">{l.state_reason}</p> : null}
         {l.due_on && MISSING_STATES.includes(l.state) ? <p className="mt-0.5 text-xs" data-due-on={l.due_on}>Due {dueWords(l.due_on)}</p> : null}</div>
-      <div className="min-w-0 text-[13px] [overflow-wrap:anywhere]"><p data-reason>{l.reason}</p>
+      <div className="min-w-0 text-sm [overflow-wrap:anywhere]"><p data-reason>{l.reason}</p>
         {/* WCAG 2.5.8 (batch #3518): a 24 px target, as the file name below it now is a button too. */}
         {l.quote ? <FoldOut className="mt-0.5" summaryClassName="inline-flex min-h-6 items-center text-xs text-text-link" summary="Source"><p className="mt-1 text-xs text-text-muted [overflow-wrap:anywhere]" data-quote>{l.quote}</p></FoldOut> : null}
         {l.set ? <div className="mt-1 text-xs" data-line-set={l.set.mode}><p>{l.set.words}</p>

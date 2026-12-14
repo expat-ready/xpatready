@@ -3,7 +3,8 @@
 // edit of either is caught; a colour whose components and hex disagree is refused; the type scale has at most 5 sizes;
 // the email layout reads its colours and sizes from the file (no raw hex or px in its code, and every value shows in a
 // rendered email); the raw hex count in web/src is recorded (tools/hex-baseline.json) and a rise fails; every text
-// colour is at least 4.5:1 on every surface in the light and the dark sheet. Each rule has a failing case. No server,
+// colour is at least 4.5:1 on every surface in the light and the dark sheet; no type size in web/src is off the scale
+// (QA-1110, tools/type-scale.mjs). Each rule has a failing case. No server,
 // no model call (US$0).
 //   tsx studio/tests/check_pl10_tokens.ts
 import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -13,6 +14,7 @@ import { spawnSync } from "node:child_process";
 import ts from "typescript";
 import { build, PATHS, SCRIPT as TOKENS } from "../tools/tokens.mjs";
 import { baselineOf, countHex, SCRIPT as COUNT_HEX } from "../tools/count-hex.mjs";
+import { offScale, scaleOf, SCRIPT as TYPE_SCALE } from "../tools/type-scale.mjs";
 import { EMAIL_TOKENS } from "../api/src/platform/messages/layout/email-tokens.ts";
 import { emailLayout } from "../api/src/platform/messages/layout/email-layout.ts";
 import type { EmailBrand } from "../api/src/platform/branding/branding.ts";
@@ -105,6 +107,47 @@ for (const [mode, s] of [["light", light], ["dark", sheet("dark")]] as const) {
   for (const t of texts) for (const b of surfaces) { const r = ratio(s[t], s[b]); ok(`PL-10 5 ${mode}: --color-${t} on --color-${b} is at least 4.5:1`, r >= 4.5, `${s[t]} on ${s[b]}: ${r.toFixed(2)}:1`); }
 }
 ok("PL-10 5 fail case: the team's own neutral-600 on the light surface (about 4.43:1) is below 4.5:1 and refused", ratio(resolve("{erv2.neutral.600}"), light.surface) < 4.5, ratio(resolve("{erv2.neutral.600}"), light.surface).toFixed(2));
+
+// 6. QA-1110, QA-1123: every type size in web/src is on the token file's scale; any off-scale size fails, no baseline.
+const typed = node([TYPE_SCALE]);
+ok("QA-1110 6: type-scale.mjs passes: no type size in web/src is off the team scale", typed.status === 0, typed.stdout.trim().split("\n").slice(-3).join(" | "));
+ok("QA-1110 6: the scale it checks is the token file's (12, 14, 16, 18, 24 px)", scaleOf(STUDIO).join(",") === "12,14,16,18,24", scaleOf(STUDIO));
+const sc = scaleOf(STUDIO), found = (f: string, s: string) => offScale(f, s, sc).map((b: { found: string }) => b.found.split(" (")[0]);
+const mixed = found("x.tsx", `const a = <p className="text-[11px] md:text-[13px] text-[12px] text-[0.8rem]"><h1 className="text-xl">Hi</h1></p>;`).sort();
+ok("QA-1110 6 fail case: 11 px, 13 px, 12 px written as a one-off, a rem one-off and text-xl (20 px) are each found",
+  JSON.stringify(mixed) === JSON.stringify(["md:text-[13px]", "text-[0.8rem]", "text-[11px]", "text-[12px]", "text-xl"].sort()), mixed);
+ok("QA-1110 6 fail case: an inline fontSize of 13 and a CSS font-size of 13px are found; 14px and the --er-font-size token are not",
+  JSON.stringify(found("x.tsx", `const s = { fontSize: 13 }; const t = { fontSize: "14px" };`)) === JSON.stringify(["fontSize: 13"]) && JSON.stringify(found("x.css", `a { font-size: 13px; } b { font-size: 14px; } c { font-size: var(--er-font-size-sm); }`)) === JSON.stringify(["font-size: 13px"]));
+ok("QA-1110 6: on-scale classes, colour one-offs and comments are not counted (text-xs, sm:text-sm, text-2xl/7, text-[#abcdef], // text-[13px])",
+  found("x.tsx", `// text-[13px] in a comment\nconst a = <p className="text-xs sm:text-sm text-base text-lg text-2xl/7 text-[#abcdef] text-text-muted">x</p>;`).length === 0);
+// Round 1 review (#6883): every Tailwind 4 form that sets a font size is caught; colours, scale tokens and sentences are not.
+const ONE_OFFS = ["text-[1.5vw]", "text-[10pt]", "text-[50%]", "text-[calc(1rem-3px)]", "text-[clamp(1rem,2vw,2rem)]", "text-[larger]", "text-(length:--x)", "text-[length:var(--x)]", "[&>p]:text-[11px]", "!text-xl", "text-xl!", "text-3xl/7"];
+const missed = ONE_OFFS.filter((c) => found("x.tsx", `const a = "${c}";`).length !== 1);
+ok("QA-1110 6 fail case: vw, pt, %, calc(), clamp(), a keyword, length: hints, an arbitrary variant, ! either side and a /line-height are each found", missed.length === 0, missed);
+const COLOURS = ["text-[#abcdef]", "text-[rgb(1,2,3)]", "text-[var(--color-text)]", "text-(--color-x)", "text-[color:var(--x)]", "text-[--x]", "text-text-muted", "text-2xl/7"];
+const flagged = COLOURS.filter((c) => found("x.tsx", `const a = "${c}";`).length);
+ok("QA-1110 6: colour one-offs, a bare var() (Tailwind reads it as colour) and on-scale sizes with a line height are not counted", flagged.length === 0, flagged);
+const CODE: Record<string, string> = { "JSX fontSize={11}": `const t = <text fontSize={11}>x</text>;`, 'JSX fontSize="11"': `const t = <text fontSize="11">x</text>;`, "shorthand { fontSize }": `const o = { fontSize };`, "style.fontSize =": `el.style.fontSize = "13px";`, "font: \"13px Inter\"": `const o = { font: "13px Inter" };`, "setProperty": `el.style.setProperty("font-size", "13px");` };
+const codeMissed = Object.entries(CODE).filter(([, s]) => found("x.tsx", s).length !== 1).map(([k]) => k);
+ok("QA-1110 6 fail case: a font size in code is found as a JSX attribute, a shorthand it cannot read, style.fontSize =, a font shorthand and setProperty", codeMissed.length === 0, codeMissed);
+const CSS: Record<string, string> = { "@apply text-[13px]": `a { @apply text-[13px]; }`, "@apply text-xl": `a { @apply font-bold text-xl; }`, "font: 13px/1.4": `a { font: 13px/1.4 Inter; }`, "--text-xs: 11px": `@theme { --text-xs: 11px; }`, "font-size: 10pt": `a { font-size: 10pt; }` };
+const cssMissed = Object.entries(CSS).filter(([, s]) => found("x.css", s).length !== 1).map(([k]) => k);
+ok("QA-1110 6 fail case: in CSS, @apply off the scale, a font shorthand, a redefined Tailwind size and a pt size are found", cssMissed.length === 0, cssMissed);
+const fine = [found("x.tsx", `const o = { fontSize: "var(--er-font-size-sm)", font: "600 14px/1.4 Inter" }; const t = <text fontSize={14}>Use text-xl for headings</text>;`), found("x.css", `a { font-size: var(--text-sm); } b { font-size: inherit; } c { font-family: Inter; --text-xs--line-height: 1rem; }`)].flat();
+ok("QA-1110 6: scale tokens, inherit, 14 px in code and a sentence naming text-xl are not counted", fine.length === 0, fine);
+// Round 2 review (#6883): a new theme size, a redefined scale token, CSS inside code strings and more key forms are found;
+// !important, a token with a fallback and named colours are not.
+const R2: Record<string, [string, string]> = { "@theme --text-2xs: 10px": ["x.css", `@theme { --text-2xs: 10px; }`], "--er-font-size-sm: 13px outside tokens.css": ["x.css", `:root { --er-font-size-sm: 13px; }`], "cssText": ["x.ts", `el.style.cssText = "font-size: 13px";`], "a template sheet": ["x.js", "const CSS = `h2{font-size:1.25rem}`;"], '"font-size" key': ["x.ts", `const o = { "font-size": 13 };`], '["fontSize"] key': ["x.ts", `const o = { ["fontSize"]: 13 };`], 'setProperty("font")': ["x.ts", `el.style.setProperty("font", "13px Inter");`], "{ fontSize = 13 } default": ["x.ts", `function f({ fontSize = 13 }) { return fontSize; }`] };
+const r2Missed = Object.entries(R2).filter(([, [f, s]]) => found(f, s).length !== 1).map(([k]) => k);
+ok("QA-1110 6 fail case: a new --text-* size, a scale token redefined outside tokens.css, CSS in a code string, quoted and computed keys, setProperty(\"font\") and a default are each found", r2Missed.length === 0, r2Missed);
+const r2Fine = [found("x.css", `a { font-size: 14px !important; } b { font-size: var(--er-font-size-sm, 14px); } c { --text-xs--line-height: 1rem; }`), found("x.tsx", `const a = "text-[red] text-[theme(colors.red.500)]";`)].flat();
+ok("QA-1110 6: !important on a scale size, a scale token with a fallback, a --text-*--line-height sub-key and named or theme() colours are not counted", r2Fine.length === 0, r2Fine);
+const typeCopy = mkdtempSync(join(tmpdir(), "pl10-type-"));
+mkdirSync(join(typeCopy, "web", "src", "styles"), { recursive: true }); copyFileSync(PATHS.json, join(typeCopy, "web", "src", "styles", "tokens.tokens.json"));
+const typeRun = (cls: string) => { writeFileSync(join(typeCopy, "web", "src", "page.tsx"), `export const P = () => <p className="${cls}">x</p>;\n`); return spawnSync(process.execPath, [TYPE_SCALE], { cwd: STUDIO, encoding: "utf8", env: { ...process.env, TYPE_ROOT: typeCopy } }); };
+const onScale = typeRun("text-sm"), offScaleRun = typeRun("text-[13px]");
+ok("QA-1110 6 fail case: on a copy, type-scale.mjs passes with text-sm and exits 1 with text-[13px], naming the file and line", onScale.status === 0 && offScaleRun.status === 1 && /web\/src\/page\.tsx:1 {2}text-\[13px\]/.test(offScaleRun.stdout), { onScale: onScale.status, off: offScaleRun.stdout.trim() });
+rmSync(typeCopy, { recursive: true, force: true });
 
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

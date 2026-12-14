@@ -20,7 +20,7 @@ function Body() {
 export function SecurityPage() {
   return (
     <PlatformFrame crumbs={[{ label: "Security" }]}>
-      <h1 className="mb-4 text-xl font-semibold">Security</h1>
+      <h1 className="mb-4 text-2xl font-semibold">Security</h1>
       <Body />
     </PlatformFrame>
   );

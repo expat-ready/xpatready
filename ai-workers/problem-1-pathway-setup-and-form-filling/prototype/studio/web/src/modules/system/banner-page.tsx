@@ -218,7 +218,7 @@ function Body() {
   const opener = React.useRef<HTMLElement | null>(null), publishButton = React.useRef<HTMLButtonElement>(null);
   const [said, setSaid] = React.useState("");
   const header = (action: React.ReactNode) => <header className="flex flex-wrap items-start justify-between gap-3">
-    <div><h1 className="text-xl font-semibold">{COPY.title}</h1><p className="mt-1 text-sm text-text-muted">{COPY.lead}</p></div>{action}</header>;
+    <div><h1 className="text-2xl font-semibold">{COPY.title}</h1><p className="mt-1 text-sm text-text-muted">{COPY.lead}</p></div>{action}</header>;
   if (!allowed) return <>{header(null)}<Notice tone="warn"><span data-not-yours="/system/banner">{COPY.notYours}</span></Notice></>;
   if (q.isError) return <>{header(null)}<Notice tone="danger" title={COPY.readFailed} action={<Button variant="outline" size="sm" onClick={() => void q.refetch()}>Retry</Button>}>
     <span data-banner-read-error>{q.error instanceof SystemApiError ? q.error.message : ""}</span></Notice></>;
