@@ -8,4 +8,8 @@ Fresh reviewer (Opus, fresh context, diff f383b08e10..c543f4dad7 only), 14 Dec. 
 
 The tech lead's answers (comment 7700335644): QA-864 stays open on its own row (see QA929-VIEWS-FOCUS); the next after-merge round measures QA-1113 and QA-868.
 
-Reviewer: Approve c543f4dad703c39eaf6d9ffc6c5dd33b327bae24
+Round 1 (head c543f4dad703c39eaf6d9ffc6c5dd33b327bae24): Approve.
+
+Round 2, after merging origin/main 2807c63cd4 (#7082 edited BUGS.md): fresh reviewer (Opus, diff 2807c63cd4..87d4f7c1f0 only). 0 Important; the same 4 Nits. It confirms the 14 rows are moved once each, none already closed on main, and the 58 other changed rows differ from main only by the Sweep D note.
+
+Reviewer: Approve 87d4f7c1f0ef23f8d008c44ed38a21889d523af6
