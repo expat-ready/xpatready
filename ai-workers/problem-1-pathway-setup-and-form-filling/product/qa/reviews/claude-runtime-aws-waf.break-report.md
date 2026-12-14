@@ -41,3 +41,44 @@ The scripts are in the session scratchpad, not committed. Baseline: `npm test` g
 Verdict: five Majors (A1, A2/A2c, W1, B1). Each is a guard that a planted template or a careless edit gets past, and three of them are about data residency.
 
 Breaker: Changes babe9d5de6457c78cedc6911aef939d2238422a7
+
+## Round 2 @ 3f1d54abfff3dab2bd4bc10072ec8764574ef759 (diff babe9d5de6..3f1d54abf only)
+
+Method: same as round 1, run on a `git archive` copy of 3f1d54abf. While this round ran, the branch moved to ff63a8a38f in the shared checkout; that commit was **not** reviewed.
+Baseline at 3f1d54abf: every WAF test passes; `regionFindings`, `typeFindings`, `resourcePolicyFindings`, `bucketFindings` and `wafAppFindings` are empty on the edge app (count and block).
+
+### Round-1 breaks, re-run
+| # | Now | Finding text (abridged) |
+|---|---|---|
+| A2 | **Caught** (Lambda@Edge ARN, S3 origin, log bucket in us-east-1 on a 2nd distribution in a new ca-central-1 stack) | `xr-extra/D (AWS::CloudFront::Distribution) names region us-east-1` |
+| A2c | **Caught** (2nd distribution in `xr-staging`) | `xr-staging/D2 (…Distribution) names region us-east-1` |
+| A1 | **Caught** (an extra us-east-1 stack with an ACL logging to `arn:aws:logs:{Ref AWS::Region}`; a LoggingConfiguration in the home stack) | `xr-extra: AWS WAF resources outside a stage's xr-<stage>-waf stack`; in the home stack, the region finding as well |
+| W1 | **Caught** (on the logging, on the ACL, on the log bucket's policy) | `WebAclLogging has a Condition: it may not be created`, `a Conditions section in the WAF stack`, `xr-staging-waf-logs: a condition (the bucket may not be created)` |
+| B1 | **Caught** (documents bucket renamed `aws-waf-logs-xr-staging-<acct>`, set to AES256, versioning and access log removed) | `DocumentsBucket…: versioning not enabled` / `not KMS-encrypted` / `not logged to an access-log bucket` |
+| W2 | **Caught** (groups at 0–2, rate rules at 3–4, block mode; also only the hooks rule moved to 7) | `a managed group (priority 0) runs before a rate rule (priority 4)` |
+| W3 | **Caught** (`"false"` on a rule; the ACL's own VisibilityConfig off) | `…: metrics or sampled requests off`; `the web ACL's metrics or sampled requests are off` |
+| L1 | **Caught** | `xr-staging-waf: no xr-staging-waf-logs stack (its log bucket)` |
+| R2 | **Caught** (`block`, `off`, `count`, `null` outside edge mode) | `xr:wafMode is for xr:edge=cloudfront only …` |
+| S1 | **Partly.** Every `@StaffSignIn`/`@PortalSignIn`/`@SystemSignIn` door is now under a prefix (18 doors, including callback, forgot, reset, activate). `POST /api/public/invitations/:token/accept` (an `@OpenRead` token door, named in round 1) is still outside `SIGN_IN_PATHS` (waf.ts:46) and outside the scan. | Minor, still open |
+| R1 | **Not changed.** A staging ARN in account 999999999999 builds; `edgeFindings` and every guard pass | Minor, still open |
+| P6 | **Not changed.** `aws:SourceAccount` only, no `aws:SourceArn` (waf.ts:87–90) | Minor, still open (Unconfirmed shape) |
+
+### New code, attacked
+| # | Attempt | Result | Sev |
+|---|---|---|---|
+| N1 | Door scan (test/waf.test.ts, the `@Controller`/route loop) with sample sources: the sign-in decorator on its own line above `@Post`; `@Post` above with the decorator below; `@Post('x')` in single quotes; `@Post()` with no path; `@PortalSignIn` on the class | **Not seen as a door in any of these** (0 doors, so the outside list is empty). The only safety net is the `>= 15` floor, and 18 doors exist today, so up to 3 can be lost silently. `@Controller({ path: "api/public/y" })` after a covered controller in the same file **inherits that controller's path**, so the door is reported as `/api/portal/session/door` and passes. A lone `@Controller()` fails the test (it is reported outside), which is safe. | Minor |
+| N2 | `xr-staging-waf` emptied (no ACL, no logging), or removed from the stack list | `wafAppFindings` = `[]` and every whole-app guard = 0. It only checks stacks that already hold `AWS::WAFv2::*` resources, and never requires one WAF stack for each edge home stack. Today the per-stage `wafFindings` test in waf.test.ts catches it ("0 web ACLs", or a crash on the missing stack); `edge.test.ts`'s whole-app test alone does not. | Minor |
+| N3 | `RedactedFields` wrapped in `Fn::If` (not an array) | `wafFindings` **throws** `TypeError: … .map is not a function` (checks.ts:718) instead of returning words. The test goes red, so the change cannot merge, but the reason is not given in words. | Minor |
+| N4 | Credential-header scan regex (`x-…(session\|token\|auth\|key)…`, quoted literals only) | Today it finds `x-staff-session` and `x-support-session` (both redacted); the app's other request headers (`x-actor`, `x-request-id`, `x-xr-background`, `if-match`, `tus-resumable`) are not credentials. It would miss a future header named `…-secret`, `…-signature`, `…-csrf` or `…-password`, one without the `x-` prefix, or one built in a template literal or by concatenation. | Minor |
+
+### Held (round 2)
+* `withoutWebAcl`: it strips only a plain-string `WebACLId` that matches a stage's ARN pattern on an `AWS::CloudFront::Distribution`. Written as `Fn::Join`, the same ARN is scanned and caught (`names region us-east-1`). An `Fn::ImportValue` or parameter is caught by `opaque`. A classic-WAF UUID, or the other stage's ARN, passes the region guard (it names no region), and `edgeFindings` catches it (`is not this stage's web ACL ARN`). With `REGION_ALLOW` set to `types: []`, no type is allowed us-east-1 as a whole.
+* `wafLogBucket`/`wafLogStackOnly`: the exact name together with a stack holding only a bucket and its policy is required. A copy of the logs stack under another name passes, but it is in ca-central-1 and its bucket name clashes with the real one at deploy (no residency path). A logs-stack policy pointed at a foreign bucket: `may only deny` plus `no policy refusing plain HTTP`. The logs stack moved to us-east-1: 3 findings.
+* `wafAppFindings`: a nested `AWS::CloudFormation::Stack` in the WAF stack is caught three ways. A logging config in the home stack (its ARN region built with `Fn::Select`/`Fn::Split`) is caught by both guards.
+* Rule order: a missing `Priority` gives NaN, which is a finding. Priorities as strings (`"0"`…) pass and keep the order. `0` and `"0"`, or a negative priority, are not flagged, but AWS refuses them at deploy (no bypass).
+* `WAF_BAR`: the bar is now independent of waf.ts. The pin test fails if waf.ts loosens a value; a tighter limit passes, as the comment says.
+* Note: the WAF log keeps URI paths with tokens (`/api/portal/password/reset/:firmKey/:token`, invitation links). The CloudFront and load-balancer logs already hold these, in the same kind of 90-day bucket, so this is not a new exposure and not a finding.
+
+Verdict round 2: all five round-1 Majors (A1, A2/A2c, W1, B1) and the Minors W2, W3, L1 and R2 are now caught. Open: Minors S1 (the public invitation door), R1, P6, and the new N1–N4. No Blocker and no Major.
+
+Breaker: Approve 3f1d54abfff3dab2bd4bc10072ec8764574ef759

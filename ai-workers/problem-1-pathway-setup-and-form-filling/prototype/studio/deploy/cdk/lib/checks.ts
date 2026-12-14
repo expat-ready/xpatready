@@ -715,7 +715,8 @@ export function wafFindings(t: Template, stage: WafStage, mode: WafMode): string
     if (json(lp.ResourceArn) !== json({ "Fn::GetAtt": [aclId, "Arn"] })) out.push(`the logging is for ${json(lp.ResourceArn)}, not this web ACL`);
     const dest = json(lp.LogDestinationConfigs);
     if (dest !== json([{ "Fn::Join": ["", [`arn:aws:s3:::${WAF_BAR.logPrefix}xr-${stage}-`, { Ref: "AWS::AccountId" }]] }])) out.push(`the WAF log goes to ${dest}, not this stage's ca-central-1 WAF log bucket`);
-    const red = ((lp.RedactedFields as Stmt[] | undefined) ?? []).map((f) => String(f.SingleHeader?.Name ?? "").toLowerCase());
+    // break R2-N3: a value that is not a plain list (an Fn::If) is read as empty, so every header shows as kept, not a crash
+    const red = (Array.isArray(lp.RedactedFields) ? (lp.RedactedFields as Stmt[]) : []).map((f) => String(f?.SingleHeader?.Name ?? "").toLowerCase());
     for (const h of WAF_BAR.redactedHeaders) if (!red.includes(h)) out.push(`the WAF log keeps the ${h} header (a session or token in a log)`);
     if (lp.LoggingFilter !== undefined) out.push(`a logging filter ${json(lp.LoggingFilter).slice(0, 80)}: every request is logged`);
   }
@@ -729,6 +730,12 @@ export function wafFindings(t: Template, stage: WafStage, mode: WafMode): string
 export function wafAppFindings(stacks: SynthStack[], mode: WafMode): string[] {
   const out: string[] = [];
   const wafTypes = (s: SynthStack) => Object.values(s.template.Resources ?? {}).some((r) => r.Type.startsWith("AWS::WAFv2::"));
+  // break R2-N2: every home stack whose distribution names a web ACL has its stage's WAF stack, holding a web ACL
+  for (const s of stacks.filter((x) => /^xr-(staging|production)$/.test(x.name))) {
+    const named = resources(s.template, "AWS::CloudFront::Distribution").some(([, r]) => (r.Properties?.DistributionConfig as Record<string, unknown> | undefined)?.WebACLId !== undefined);
+    const waf = stacks.find((x) => x.name === `${s.name}-waf`);
+    if (named && !(waf && resources(waf.template, "AWS::WAFv2::WebACL").length)) out.push(`${s.name}: its distribution names a web ACL, but no ${s.name}-waf stack holds one`);
+  }
   for (const s of stacks.filter(wafTypes)) {
     const m = /^xr-(staging|production)-waf$/.exec(s.name);
     if (!m) { out.push(`${s.name}: AWS WAF resources outside a stage's xr-<stage>-waf stack`); continue; }

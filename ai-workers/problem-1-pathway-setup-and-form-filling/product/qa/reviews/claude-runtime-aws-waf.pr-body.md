@@ -38,14 +38,14 @@ The home stack changes only `WebACLId`. `xr-staging-waf-logs` (1 bucket, 1 bucke
 ## Done when; stop after 3 tries
 Row: "`cdk synth` holds one web ACL on the distribution with the three managed groups and the two rate rules, and a `checks.ts` test fails if any is removed. Staging deployed in count mode, then block: a burst of sign-in requests over the limit gets 403 from CloudFront, and a signed Stripe test webhook still gets through (the delivery log shows 2xx). The WAF log goes to the stage's log bucket."
 * **Synth part (this PR), each with its test:** `test/waf.test.ts` "AWS-WAF pass (staging|production, count and block)" (one ACL, three groups, two rate rules, logging); "the distribution carries this stage's web ACL"; "any managed group removed …" (each of the three removed → `0 rules use the managed group <g>`); "either rate rule removed …" (each removed → `0 rules named …`); "the web ACL's scope, default, name, and its log"; "the WAF log bucket's settings"; "edge mode builds a stage's home stack only with its own web ACL ARN"; "each sign-in door the rule covers is still a route in the API" (reads `api/src` routes, so a renamed door fails).
-  * `cd …/deploy/cdk && npm test` → `# pass 291 # fail 0`, exit 0 (main: 275 tests; 16 new).
+  * `cd …/deploy/cdk && npm test` → `# pass 292 # fail 0`, exit 0 (main: 275 tests; 17 new).
   * `npm run synth` (the deploy-synth job's command) → exit 0.
 * **Staging part (after merge, the founder's AWS session; not done in this PR):** README "AWS WAF" › Order (1)–(4). The proofs: the WAF log objects in `aws-waf-logs-xr-staging-<account>`; a burst of 101+ `POST /api/platform/session/sign-in` in 5 minutes gets 403 from CloudFront in block mode (WAF's rate check runs about every few seconds, so a short tail passes; Unconfirmed: AWS's page not reached); `stripe trigger payment_intent.succeeded` in test mode against `https://<EdgeAddress>/api/hooks/stripe` shows 2xx in Stripe's delivery log.
 
 Mutation: waf.ts the IP reputation group dropped (`MANAGED_GROUPS.slice(0, 2)`) -> waf.test.ts "AWS-WAF pass (staging|production …)", "any managed group removed …" and "lib/waf.ts's values meet the check's own bar" fail (`node --test test/waf.test.ts` exit 1, 4 of 16 fail, at 18f5c5079); restored: exit 0
 
 ## Checks and results
-* `npm test` (deploy/cdk): exit 0, 291 pass, 0 fail. `npm run synth`: exit 0. `cdk diff xr-staging` at 18f5c5079: the same single change (`WebACLId`), exit 0.
+* `npm test` (deploy/cdk): exit 0, 292 pass, 0 fail. `npm run synth`: exit 0. `cdk diff xr-staging` at 18f5c5079: the same single change (`WebACLId`), exit 0.
 * `bash P/tools/run-suites.sh --changed origin/main..HEAD`: see the comment after the run (in progress at the first push).
 * `node P/tools/graph.mjs --check`: see the comment.
 * `count-any.mjs --against origin/main`: exit 0 (413 = base).
@@ -72,6 +72,15 @@ Context share: about 50% of this lane's window.
 * Break A1 Major, WAF logs to us-east-1 from a stray stack or a region `Ref`: fixed in 18f5c5079 (`wafAppFindings` over every stack, in edge.test.ts's whole-app guards).
 * Break W1 Major, a condition switching the logging off: fixed in 18f5c5079 (no `Conditions` section and no resource `Condition` in either WAF stack).
 * Break Minors: rule order, metrics `"false"`, doors outside the rule (callback, forgot, reset, invitations), the log stack removed, and `xr:wafMode` outside edge mode: all fixed in 18f5c5079 with a test each. Not fixed, with reasons: a web ACL ARN from another account (synth has no account to compare: the deploy's own account owns the ACL it just created, and CloudFront refuses another account's ACL, Unconfirmed); no `aws:SourceArn` on the log delivery grant (its ARN would name us-east-1 in the Canadian stack; the grant is this account's log delivery only, under `AWSLogs/<account>/`, and the bucket stays in Canada).
+
+## Review round 2 (diff only from babe9d5de6; reviewer Block, breaker Approve, both at 3f1d54abf)
+* R2-1 Important, the us-east-1 allowance held in every mode but `wafAppFindings` ran only on the edge app: fixed at the root in ff63a8a38 (the allowance names the stack, `xr-<stage>-waf`, so any other us-east-1 stack is refused in domain, F3 and edge mode; `wafAppFindings` joins the no-domain whole-app guard; a test plants a stray us-east-1 WAF stack in each mode).
+* R2-2 Nit and break N1, the door scan bound to one line and one quote style: fixed in ff63a8a38 (decorator blocks over several lines, class-level marks, any quote style; the header scan reads backticks).
+* R2-3 Nit and break S1, `/api/public/invitations/:token/accept` not covered: fixed in ff63a8a38 (added to `SIGN_IN_PATHS` and `WAF_BAR`).
+* Break N2 Minor, no WAF stack required for a home stack naming an ACL: fixed in the next commit (`wafAppFindings`; WAF stack removed or emptied is a finding).
+* Break N3 Minor, an `Fn::If` redaction list crashed the check: fixed in the next commit (read as empty, so a finding).
+* Break N4 Minor, the credential-header word list: left. It is complete today, and the redaction list is checked against the bar, so a new header needs a deliberate edit. Break R1 (an ARN from another account) and P6 (no `aws:SourceArn`): reasons in round 1, unchanged.
+* Round 2 was the last round (REVIEW.md §6), so a fresh reviewer reviews the whole head: `Fresh reviewer: <verdict> <sha>`.
 
 ## Questions
 1. **Question for the tech lead: the staging deploy cannot run through the image deploy workflow.** `deploy.yml` deploys the image only. RUNBOOK-deploy.md line 96: "A change to the estate itself (`deploy/cdk/`) is deployed by hand with `cdk deploy` (README)". The staging role (`deploy-access.ts`) updates only `xr-staging` and has no us-east-1 or WAF grants. My recommendation: a founder settings step, once, in CloudShell (`ca-central-1`) after merge:

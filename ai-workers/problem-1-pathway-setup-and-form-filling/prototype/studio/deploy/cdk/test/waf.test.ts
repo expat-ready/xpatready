@@ -200,6 +200,11 @@ test("AWS-WAF break A1, W1, B1: the whole app's WAF logs go only to the Canadian
   // W1: a condition on the logging, or on the bucket
   assert.ok(wafAppFindings(swap(stacks, "xr-staging-waf", (t) => { (t.Resources!.WebAclLogging as J).Condition = "Never"; (t as J).Conditions = { Never: { "Fn::Equals": ["a", "b"] } }; }), "count").some((l) => l.includes("has a Condition")));
   assert.ok(wafAppFindings(swap(stacks, "xr-production-waf-logs", (t) => { const [id] = Object.keys(t.Resources!).filter((k) => t.Resources![k].Type === "AWS::S3::Bucket"); (t.Resources![id] as J).Condition = "Never"; }), "count").some((l) => l.includes("a condition")));
+  // break R2-N2: the WAF stack removed or emptied while the distribution still names its ACL
+  assert.ok(wafAppFindings(stacks.filter((s) => s.name !== "xr-staging-waf"), "count").some((l) => l.includes("no xr-staging-waf stack holds one")));
+  assert.ok(wafAppFindings(swap(stacks, "xr-staging-waf", (t) => { t.Resources = {}; }), "count").some((l) => l.includes("no xr-staging-waf stack holds one")));
+  // break R2-N3: a redaction list behind Fn::If is a finding, not a crash
+  caught("staging", "keeps the cookie header", (t) => { const p = t.Resources!.WebAclLogging.Properties as J; p.RedactedFields = { "Fn::If": ["C", p.RedactedFields, []] }; });
   // the log stack removed, or holding something else
   assert.ok(wafAppFindings(stacks.filter((s) => s.name !== "xr-staging-waf-logs"), "count").some((l) => l.includes("no xr-staging-waf-logs stack")));
   assert.ok(wafAppFindings(swap(stacks, "xr-staging-waf-logs", (t) => { t.Resources!.Extra = { Type: "AWS::SNS::Topic", Properties: {} }; }), "count").some((l) => l.includes("not exactly this stage's WAF log bucket")));
