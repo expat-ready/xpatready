@@ -248,3 +248,43 @@ Journey score: this push changes no screen; round 3's 9.5/10 stands.
 **Verdict: Approve** (no open Important).
 
 Reviewer: Approve 50b5285f12229fe2929d19ffadcba896d72319c8
+
+## Round 10 (fresh, diff only: 2426eba1..0308ddae)
+
+**3 Important, 1 Nit, 0 Pre-existing**
+
+Scope: the commits after 2426eba1 up to PR head 0308ddae. They are 871e8384 (main merged in), 802bf367 and 50b5285f, a4a5bd47 (its conflict resolution), 4d87a436 (app code), and 0308ddae (its conflict resolution). I did not review the records-only commits (260ac555, f644d32f). Paths below are under `prototype/studio/`.
+
+**Merge 871e8384.** `git show --remerge-diff 871e8384` is empty, so git resolved everything itself and the merge adds nothing of its own. Main's side changes no `App.tsx`, no `routes.tsx`, no `modules.tsx` and no route registry (`git diff 2426eba1 871e8384 -- web/src`: no added `<Route`, `lazy` or page import). `npx tsx tests/check_adopt04_chunks.ts` printed `PASS: ADOPT-04 chunk check`: every named public page and the portal home load lazily, and no staff page is in the first load.
+
+1. **Important: the a4a5bd47 conflict resolution reverts main's QA-815 fix (QA-815 is the flaky Undo check). Bug class: merge drops a fix (test weakened).** At `tests/check_w1_structure_browser.cjs:213`, `git show --remerge-diff a4a5bd47` shows that the resolution deleted main's 4 lines from TEST-FLAKES-17 (6e6cb6ae). Those lines are the QA-815 wait: `const undoGone = await …first().waitFor({ state: "detached", timeout: 5000 })…` and the step `undoGone && count() === 0`. The resolution put back the old read-at-once `count() === 0`. Only the 802bf367 side carried those lines, through the main merge. They were outside the conflict hunk at `:474`, so the most likely cause is that the 50b5285f side of the whole file was taken. `git diff 48747152 HEAD` on this file shows the loss. If this PR merges, main loses the fix, and QA-815 (closed by evidence on main in TEST-WAITS) can fail again as a pass-on-retry flake. This is in the sub-range 2426eba1..a4a5bd47. Fix: restore main's lines 213-216 (`git show 48747152:<file>` has them) and keep 50b5285f's `:474-476`. The flaky guard does not catch this, because it looks only for added waits, not removed ones.
+2. **Important: in 4d87a436, the area test is case-sensitive, but the router is not. Bug class: case-sensitive path match.** At `web/src/components/frame.tsx:210`, `/^\/(cases|clients)(\/|$)/` has no `i` flag. React Router matches `/cases/*` without regard to case, so `/CASES` and `/Cases` draw the case area while `studioNow` is `true`. Probe on rev10 at 0308ddae: user-O on `/CASES` (and on `/Cases`) picks the Content reviewer. The page stays on `/CASES` and shows the BR-8 notice "Cases are worked by the firm" (`[data-not-case-person]` = 1), not the Studio. The same pick on `/cases` goes to `/content`. With `frame.tsx` at 4d87a436^ (the `area` prop), all three addresses go to `/content`, so this is a regression that the change adds. A firm person picked on a Studio address cannot hit it, because Studio addresses never match. Fix: `/^\/(cases|clients)(\/|$)/i`, with a check row for an upper-case case address.
+3. **Important: no test fails without the 4d87a436 app fix. Bug class: the test proves nothing (claim not proved).** The commit says a pick in the old frame, while the next area's code is loading, now moves to the right area. I reverted `frame.tsx` to 4d87a436^ and restarted the copy. `check_bk4a_browser.cjs` still passed **48/48, twice**. The new test wait at `tests/check_bk4a_browser.cjs:69` waits until the case area has drawn before the pick at `:75`, so the test never picks in the old frame. My scratchpad probe shows that the fix itself works. It holds every `assets/*.js` request for 4 s, picks the Case officer in the Studio, and then, while the Studio frame is still drawn at `/cases`, picks the Content reviewer. At HEAD it lands on `/content`. With the old line it stays on `/cases`. Fix: add that held-chunk pick as a row in `tests/check_adopt04_split_browser.ts`, next to the "move: … with its chunk held" row (`:90`), so the row fails with the old line. Together with finding 2, this is a root-cause fix that has no test.
+4. **Nit: a wait whose result no step checks. Bug class: weak assertion.** At `tests/check_bk4a_browser.cjs:69`, the "Open a case" wait swallows its timeout, and the step at `:71` checks only the address and the stored person. If the case area never drew, that step would still pass. The other new waits do fail loudly when the behaviour is wrong: `:85` is followed by `:86`, which asserts `[data-sign-in-unknown]` is visible; `:134` is followed by `:135`, which asserts "Open a case" is visible; and `check_w1_structure_browser.cjs:475` is followed by `:476`, which counts the status (round 9, finding 2). Fix: add `&& await p.getByRole("button", { name: "Open a case" }).isVisible()` to `:71`.
+
+**Callers of `PersonPicker.pick()` (4d87a436), apart from finding 2.** `App.tsx:161` (`area="studio"`) is drawn only under the `*` route (`ContentOrNotFound`), never on `/cases*` or `/clients*`. `runtime/cases.tsx:84` and `:112` (`"cases"`/`"client"`) are under `/cases/*`. `runtime/clients.tsx:81` is under `/clients/*`. So for lower-case addresses, the address gives the same answer as the old prop. `(\/|$)` keeps out `/casesX`. `/sign-in`, `/link`, `/inbox` and the platform module pages draw no `PersonPicker`. "Sign-in page…" returns before the test. Workspace tabs: only the shown tab is in the document, and the address is the shown tab's, so the answer is right there too.
+
+**Merge 0308ddae.** The remerge diff touches only `check_bk4a_browser.cjs:85` (two copies of the same wait, differing only in the comment), and the resolution keeps one. Nothing else.
+
+| Check | Result |
+|---|---|
+| `git show --remerge-diff 871e8384` | empty (no hand resolution) |
+| `npx tsx tests/check_adopt04_chunks.ts` | `PASS: ADOPT-04 chunk check` |
+| `git show --remerge-diff a4a5bd47` | `:474` resolved to 50b5285f's wait (as approved in round 9); **`:213-216` QA-815 wait deleted** (finding 1) |
+| `git show --remerge-diff 0308ddae` | only the duplicate wait at bk4a `:85` |
+| `isolated.sh rev10 4483 start --ttl 90 AI_LIVE=off PLATFORM_IDENTITY=local` | started on :4483 |
+| `check_bk4a_browser.cjs 4483` at 0308ddae, 2 runs | 48/48 PASS, exit 0, twice |
+| probe (scratchpad): held chunks, pick in the old frame; `/CASES`, `/Cases`, `/cases` | HEAD: `/content`; `/CASES` and `/Cases` stay on BR-8's notice, `/cases` goes to `/content` (finding 2) |
+| mutation: `frame.tsx` set to 4d87a436^, copy restarted | probe: stays on `/cases` (the fix is real); `check_bk4a_browser.cjs` **48/48 twice** (finding 3); restored with `git checkout HEAD --` |
+| stop, then a fresh start; `check_w1_structure_browser.cjs 4483 xr_studio_rev10` | 149 passed, 0 failed, exit 0 (one run cannot show the reopened race in finding 1) |
+| `bash product/tools/flaky-guard.sh origin/main...HEAD` | exit 0, "no wait, retry or skip added to a test" |
+| `isolated.sh rev10 4483 stop` | stopped and removed; `git status` clean |
+
+Journey score (scoped to the person picker, the one screen behaviour this range changes): **9.0/10**. Studio → Case officer → Content reviewer works, including while the case area's code is held. A typed upper-case case address leaves the Content reviewer on BR-8's notice instead of the Studio (½ off on task completed, finding 2). Round 3's 9.5/10 stands for everything else. I could not test with a real screen reader.
+
+**Sub-range 2426eba1..a4a5bd471515bc5c62613e3902115de4403b51b6:** not approvable on its own, because of finding 1 (the waits in 802bf367 and 50b5285f are sound; the a4a5bd47 resolution is what is wrong).
+**Full range to 0308ddae:** not approvable, because of findings 1, 2 and 3.
+
+**Verdict: Block.** To fix: (1) restore main's QA-815 lines at `check_w1_structure_browser.cjs:213-216`; (2) add the `i` flag at `frame.tsx:210`; (3) add a held-chunk pick row (plus an upper-case address row) that fails without the fix.
+
+Reviewer: Block 0308ddaedd427cdcb71433e9f0a034f7e7071d1b

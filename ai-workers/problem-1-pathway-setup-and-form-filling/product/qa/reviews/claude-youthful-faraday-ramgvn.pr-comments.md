@@ -23,3 +23,11 @@ Round 8 approved 2426eba1: `focusBack()` in `modules/platform/terms/terms-gate.t
 Reviewer: Approve 2426eba19600c8f11287d9e42222858e137de76f
 
 Lead-read: app code changed since the read of 019652b8 in `components/workspace.tsx` (7067dc67) and `modules/platform/terms/terms-gate.tsx` (2426eba1). Reviewer's pre-existing note: check_pf5t can crash at line 167 ("Show more" not visible after publish()) about 2 runs in 6 locally, with or without 2426eba1; a test race, not this change.
+
+## Staged 14 Dec, round 10 (fresh reviewer, diff only 2426eba1..0308ddae, as the tech lead asked on #6866 at 12:5x IST; replaces the round-8 line above)
+
+The range was widened from 2426eba1..a4a5bd4715 to the head 0308ddae, because the old-account session pushed 260ac555, 4d87a436 (app code: `components/frame.tsx` `pick()`) and 0308ddae after the Lead's answer. Verdict: **Block**, 3 Important and 1 Nit, details in product/screens/ADOPT-04/review.md "Round 10". The sub-range to a4a5bd47 alone is also a Block (finding 1).
+
+Reviewer: Block 0308ddaedd427cdcb71433e9f0a034f7e7071d1b
+
+Fixes waiting for the tech lead's go (nothing is pushed until #7053 merges): (1) put back QA-815's Undo wait in tests/check_w1_structure_browser.cjs:213, which the a4a5bd47 hand merge dropped; (2) add the `i` flag to the address test in frame.tsx:210; (3) a held-chunk pick row and an upper-case address row in tests/check_adopt04_split_browser.ts that fail without the fix; Nit: "Open a case" visible in the bk4a step at :71.
