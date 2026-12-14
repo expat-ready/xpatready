@@ -28,7 +28,7 @@ import { asBypass, firmScope, touchEachFirm, withFirm } from "../platform/firm-s
 import { logPort } from "../platform/observability/log.ts";
 import { readSpec } from "../routes-data.ts";
 import { REMINDER_SWEEP_USE } from "./deadlines.bypass.ts";
-import { MILESTONE_JOB, milestoneRemindersOf } from "./milestones.ts";
+import { isoDay, MILESTONE_JOB, milestoneRemindersOf } from "./milestones.ts";
 import { REMINDER_JOB, remindersOf, stillToCome } from "./plan.ts";
 
 export const SWEEP_JOB = "case_deadlines.sweep";
@@ -88,7 +88,7 @@ export class CaseDeadlines {
       if (q.queued) queued.push(r.key);
     }
     const s = await this.steps(c);
-    for (const m of s.steps) for (const r of stillToCome(milestoneRemindersOf(m.id, m.due, s.round, s.cal), this.p.clock.now(), s.cal)) {
+    for (const m of s.steps) for (const r of stillToCome(milestoneRemindersOf(m.id, m.due, s.round, s.cal, m.key), this.p.clock.now(), s.cal)) {
       const q = await this.p.jobs.schedule(MILESTONE_JOB, r.at, { caseId: c.id, milestoneId: m.id, offset: r.offset, due: m.due, day: r.day, round: s.round }, { key: r.key, firmId: c.firmId! });
       if (q.queued) queued.push(r.key);
     }
@@ -97,8 +97,8 @@ export class CaseDeadlines {
 
   /** The case's open steps with a valid due date (any route basis: ruling 3), the round and the firm's calendar. */
   private async steps(c: NonNullable<CaseRow>, only?: string) {
-    const rows = await this.p.db.caseMilestone.findMany({ where: { caseId: c.id, cancelledAt: null, dueOn: { not: null }, ...(only ? { id: only } : {}), ...(c.firmId ? { firmId: c.firmId } : {}) }, select: { id: true, dueOn: true } });
-    const steps = rows.map((r) => ({ id: r.id, due: r.dueOn!.toISOString().slice(0, 10) })).filter((r) => { try { calendarDate(r.due); return true; } catch { return false; } });
+    const rows = await this.p.db.caseMilestone.findMany({ where: { caseId: c.id, cancelledAt: null, dueOn: { not: null }, ...(only ? { id: only } : {}), ...(c.firmId ? { firmId: c.firmId } : {}) }, select: { id: true, dueOn: true, milestoneKey: true } });
+    const steps = rows.map((r) => ({ id: r.id, key: r.milestoneKey, due: isoDay(r.dueOn!) })).filter((r) => { try { calendarDate(r.due); return true; } catch { return false; } });
     const round = await this.p.db.moduleEvent.count({ where: { type: EVENT.CASE_REOPENED, subjectId: c.id } });
     const { cal, today } = await deadlineDay(this.p.db as never, this.p.clock, c.firmKey);
     return { steps, round, cal, today };
@@ -113,7 +113,7 @@ export class CaseDeadlines {
     let n = 0;
     if (l) for (const r of remindersOf(c.id, l.stageId, l.due, l.round, l.cal)) if (await this.p.jobs.cancel(r.key)) n++;
     const s = await this.steps(c);
-    for (const m of s.steps) for (const r of milestoneRemindersOf(m.id, m.due, s.round, s.cal)) if (await this.p.jobs.cancel(r.key)) n++;
+    for (const m of s.steps) for (const r of milestoneRemindersOf(m.id, m.due, s.round, s.cal, m.key)) if (await this.p.jobs.cancel(r.key)) n++;
     return n;
   }
 
@@ -124,14 +124,14 @@ export class CaseDeadlines {
    *  has another key, and its handler finds the step cancelled). */
   async onMilestoneCancelled(e: CaseMilestonePayload): Promise<number> {
     const p = CaseMilestonePayload.parse(e);
-    const m = await this.p.db.caseMilestone.findFirst({ where: { id: p.milestoneId, caseId: p.caseId }, select: { id: true, dueOn: true, cancelledAt: true, case: { select: { firmKey: true } } } });
+    const m = await this.p.db.caseMilestone.findFirst({ where: { id: p.milestoneId, caseId: p.caseId }, select: { id: true, dueOn: true, cancelledAt: true, milestoneKey: true, case: { select: { firmKey: true } } } });
     if (!m || !m.cancelledAt || !m.dueOn) return 0;
     const due = m.dueOn.toISOString().slice(0, 10);
     try { calendarDate(due); } catch { return 0; }
     const round = await this.p.db.moduleEvent.count({ where: { type: EVENT.CASE_REOPENED, subjectId: p.caseId } });
     const { cal } = await deadlineDay(this.p.db as never, this.p.clock, m.case.firmKey);
     let n = 0;
-    for (let r = 0; r <= round; r++) for (const x of milestoneRemindersOf(m.id, due, r, cal)) if (await this.p.jobs.cancel(x.key)) n++;
+    for (let r = 0; r <= round; r++) for (const x of milestoneRemindersOf(m.id, due, r, cal, m.milestoneKey)) if (await this.p.jobs.cancel(x.key)) n++;
     return n;
   }
 
@@ -217,7 +217,7 @@ export class CaseDeadlines {
     if (!c || c.status !== "OPEN" || c.firmId !== firmId) return 0;
     const s = await this.steps(c, p.milestoneId), m = s.steps[0];
     // Stale unless today's state plans this very job: the step open, the same due date, round and run time.
-    const want = m ? milestoneRemindersOf(m.id, m.due, s.round, s.cal).find((r) => r.offset === p.offset) : null;
+    const want = m ? milestoneRemindersOf(m.id, m.due, s.round, s.cal, m.key).find((r) => r.offset === p.offset) : null;
     if (!m || !want || want.key !== key || s.today > want.day) return 0;
     const staff = await this.recipients(c.id, firmId);
     await this.p.db.$transaction(async (tx) => {
