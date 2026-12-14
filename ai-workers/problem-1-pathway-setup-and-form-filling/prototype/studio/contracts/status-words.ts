@@ -12,7 +12,8 @@ export const USED_BY_NOTHING_YET = "Nothing yet: not released";
  *  `total` is the draft's whole count (combinations' + library's). */
 export function draftBarWords(total: number, combinations: number, library: number): string {
   const own = Math.max(0, total - library), s = (n: number) => (n === 1 ? "" : "s");
-  if (!combinations) return `${library} change${s(library)} in the shared library, released with the next release`;
+  // QA-423: a combination's own Approve and release leaves these out; they wait for a release on Review and release.
+  if (!combinations) return `${library} approved library change${s(library)} wait${library === 1 ? "s" : ""} for a release on Review and release`;
   return `${own} change${s(own)} across ${combinations} combination${s(combinations)}${library ? ` · ${library} in the shared library` : ""}`;
 }
 /** A Live combination's open setup items are for its next release: firms keep using the released one meanwhile. */

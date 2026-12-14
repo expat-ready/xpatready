@@ -6,6 +6,7 @@ import { signInAddressOf } from "../identity/session/routes.ts";
 import { ClientActivation } from "./activation.ts";
 import { Db } from "../../core.ts";
 import { logClientAct } from "../../front-office/activity/client-acts.ts";
+import { EmployerRoster } from "./employer.ts";
 import { PortalClient, PortalSignIn, clientActorWord, clientOf, type ClientContext } from "./keys.ts";
 import { ClientIdentity } from "./service.ts";
 import { ClientPasswordSignIn } from "./sign-in.ts";
@@ -38,6 +39,18 @@ export class PortalController {
     logClientAct(this.db, { firmId: c.firmId, personId: c.personId, kind: "VIEW", caseId: out.caseId, caseNumber: out.caseNumber, source: "portal", sourceRef: c.accountId, actor: clientActorWord(c.personId) });
     return out;
   }
+}
+
+/** CP9-3: the employer's roster read for a seat's account (employer.ts): read-only, roster files only, BR-3's fields only. */
+@Controller("api/portal/employer")
+export class PortalEmployerController {
+  constructor(@Inject(EmployerRoster) private readonly roster: EmployerRoster) {}
+
+  @Get("files") @PortalClient("the files on the rosters of the companies where the account holds an active seat")
+  files(@Req() r: R) { return this.roster.files(clientOf(r)); }
+
+  @Get("files/:caseId") @PortalClient("one roster file the account's seat may read; any other id is the one 404")
+  file(@Req() r: R, @Param("caseId") caseId: string) { return this.roster.file(clientOf(r), caseId); }
 }
 
 /** PF-4pa part 1: the invitation link → a password, the account ACTIVE and a session; every dead link is the one 404. */

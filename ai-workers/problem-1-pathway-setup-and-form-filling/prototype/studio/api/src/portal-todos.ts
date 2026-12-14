@@ -6,9 +6,10 @@
 //                              the firm default); earliest due first, undated last; then case number, then the list's order.
 //   GET /api/portal/todos/:id  one to-do; the id is `<caseId>~<item id>`. Another client's, another firm's, a case whose
 //                              portal is off, an item no longer open or a malformed id are the portal's one 404.
-// A to-do opens its case's page in the portal, where the same item is listed (no new flow). The questionnaire, signing and
-// pay doors, and agreement and payment to-dos, are not here: none of the three doors can issue a fresh link from a client's
-// portal session without a change inside its own module (Lead 12 on #6627 Q1 (b): name it, a row of its own).
+// A to-do opens its case's page in the portal, where the same item is listed (no new flow). CP1-PORTAL-Q: a "To answer"
+// to-do carries `door: "questions"`, its part of the case's family-link questionnaire through the portal's own door
+// (portal-questionnaire.ts; no link minted, emailed or superseded). The signing and pay doors, and agreement and payment
+// to-dos, are not here: rows CP1-PORTAL-SIGN and CP1-PORTAL-PAY (Lead 12 on #6627 Q1 (b); Lead 18 on #6716).
 import { Controller, Get, Header, Inject, Injectable, Param, Req } from "@nestjs/common";
 import { TODO_SEP, TODO_STATUS, todoOrder, type PortalTodo, type TodoStatus } from "../../contracts/portal-todos.ts";
 import { CaseChecklists } from "./case-checklist.ts";
@@ -57,6 +58,7 @@ export class PortalTodos {
       return {
         id: `${k.caseId}${SEP}${i.id}`, caseId: k.caseId, caseNumber: k.caseNumber, caseTitle: k.title, kind: i.kind, title: i.label, person: i.person.label,
         dueOn: i.opens.kind === "document" ? due.get(i.opens.line_id) ?? null : null, status, statusWords: TODO_STATUS[status], reason: status === "sent_back" ? i.note : null,
+        ...(status === "to_answer" ? { door: "questions" as const } : {}),
       };
     });
   }

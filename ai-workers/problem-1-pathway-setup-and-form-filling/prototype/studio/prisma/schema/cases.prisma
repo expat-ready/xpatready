@@ -53,6 +53,15 @@ model Case {
   /// case's own firm (trigger case_import_batch_of_firm at insert: no Prisma relation, which would need a back-relation in
   /// platform-import.prisma, another area's file).
   importBatchId     String?   @map("import_batch_id") @db.Uuid
+  /// AG18-CASE (AG-18-102): the case's number in the firm's old system, kept as text and searchable within the firm
+  /// (index on firm and upper case, in the migration); never the case number. Only on an IMPORT case (a check).
+  oldSystemNumber   String?   @map("old_system_number")
+  /// AG18-CASE (AG-18-23 rule 13; Lead 14): ACTIVE · NOT_STARTED (an imported case; AG18-QUIET reads it at the send).
+  automationState   String    @default("ACTIVE") @map("automation_state")
+  /// AG18-CASE (AG-18-95, AG-7-63 rule 8): an imported open case's starting stage, FIRST_DELIVERY · SUBMITTED; SUBMITTED
+  /// exactly when the file carried a submission date (submitted_on). Only on an IMPORT case (a check).
+  startStage        String?   @map("start_stage")
+  submittedOn       DateTime? @map("submitted_on") @db.Date
 
   /// A case keeps its combination: deleting a combination with cases is refused (reset deletes cases first).
   combination  Combination       @relation(fields: [combinationId], references: [id], onDelete: Restrict)
@@ -561,6 +570,10 @@ model CaseMilestone {
   /// STANDARDS §4: the record request's key and its sha256; the same key again returns this row.
   idempotencyKey         String? @map("idempotency_key")
   idempotencyFingerprint String? @map("idempotency_fingerprint") @db.VarChar(64)
+  /// SA1B-KEYDATES: the approved decision a status expiry comes from; set exactly when milestoneKey is status_expiry
+  /// (check case_milestone_decision_check; no foreign key, so CS-C1's TRUNCATE refusal keeps its words: the insert
+  /// trigger checks it is an APPROVED DECISION of the same case and firm).
+  decisionId   String?   @map("decision_id") @db.Uuid
 
   case     Case @relation(fields: [caseId], references: [id], onDelete: Cascade)
   caseFirm Case @relation("CaseMilestoneCaseFirm", fields: [caseId, firmId], references: [id, firmId], onDelete: Cascade, onUpdate: Restrict)
@@ -568,6 +581,7 @@ model CaseMilestone {
   @@unique([caseId, idempotencyKey])
   @@index([firmId, caseId])
   @@index([dueOn])
+  @@index([decisionId])
   @@map("case_milestone")
 }
 

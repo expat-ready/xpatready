@@ -18,6 +18,10 @@ import { PartyHits, partyPath, SEARCH_KEY, SHORTFALL_LABEL, shortfallWords, TRUS
 import { NoAccess } from "@/components/ui/no-access";
 import { FeatureOff } from "@/components/ui/feature-off";
 
+/** QA-1161: why a page under Money asks for an invoice permission. The heading stays "Money" and no trust word shows: a
+ *  refused person's firm may have trust off (AG-6-59, FO-7m B6), and the refusal is drawn before that is known. */
+export const TRUST_REFUSED_WHY = "This page reads your clients' invoices, so it needs that permission."   // review I1: true whether or not trust is on;
+
 function Finder() {
   const token = useStaffToken(), [text, setText] = React.useState(""), q = text.trim();
   const hits = useQuery({ queryKey: ["fo", "money", "parties", token, q], enabled: !!token && q.length >= 2, retry: false,
@@ -41,7 +45,7 @@ function Finder() {
 function Body() {
   const me = usePlatformStaff(), allowed = me.keys.includes(TRUST_KEY), q = useShortfall(allowed);
   const header = <header className="flex flex-col gap-2"><MoneyMenuSmall keys={me.keys} /><h1 className="text-2xl font-semibold">{q.data ? "Trust" : "Money"}</h1></header>;
-  if (!allowed) return <div className="flex flex-col gap-4">{header}<NoAccess need={TRUST_KEY} data-trust-refused /></div>;
+  if (!allowed) return <div className="flex flex-col gap-4">{header}<NoAccess need={TRUST_KEY} data-trust-refused>{TRUST_REFUSED_WHY}</NoAccess></div>;
   if (q.isError) {
     const e = q.error instanceof StaffApiError ? q.error : null;
     return <div className="flex flex-col gap-4">{header}{e?.status === 404

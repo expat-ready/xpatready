@@ -40,7 +40,7 @@ export function EmployerLinkLine({ link, loading, error, caseId }: { link?: Empl
   return (
     <TipProvider>
     <div className="text-sm" data-testid="employer-link">
-      <p className="flex flex-wrap items-center gap-1 font-medium">Relies on an employer case<Tip tip={TIP}><button type="button" aria-label="About: relies on an employer case" className="inline-flex rounded-sm text-text-muted focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2"><Info className="size-3.5" aria-hidden /></button></Tip>
+      <p className="flex flex-wrap items-center gap-1 font-medium">Relies on an employer case<Tip tip={TIP}><button type="button" aria-label="About: relies on an employer case" className="-my-1 inline-flex size-6 shrink-0 items-center justify-center rounded-sm text-text-muted focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2"><Info className="size-3.5" aria-hidden /></button></Tip>
         {caseId && (link?.offered || linked) ? <StandIn id="SI-10" today={SI10.today} later={SI10.later} /> : null}</p>
       {loading ? <Skeleton className="mt-1 h-4 w-2/3" /> : error ? <p className="text-xs text-danger">{error}</p>
         : linked ? <p ref={linkedLine} tabIndex={-1} className="rounded-sm text-xs text-text-muted outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50" data-testid="employer-linked"><span className="font-medium text-text">{linked.label}</span> · {linked.facts.length ? `facts copied ${dateWords(linked.created_at)}; later changes there are not copied` : `linked ${dateWords(linked.created_at)}; nothing was copied (this case kept its own values)`}</p>

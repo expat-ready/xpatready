@@ -123,9 +123,9 @@ try {
   const TRUSTWORD = /\btrust\b/i, solo = await tab(TSOLO);
   for (const path of ["/money/trust", "/money/to-move", "/money/monthly-check"]) {
     await solo.goto(`${BASE}${path}`); await solo.locator("main [data-feature-off]").waitFor({ timeout: 60_000 });
-    const banner = (await solo.locator("main [data-feature-off]").innerText()).trim(), main = await solo.locator("main").innerText();
-    ok(`ADOPT-19 F pass: trust off, ${path} shows the one FeatureOff banner, only "This page is not available for your firm.", no trust word`,
-      banner === "This page is not available for your firm." && !TRUSTWORD.test(main) && (await solo.locator("main [data-no-access]").count()) === 0, { banner, main: main.slice(0, 200) });
+    const banner = (await solo.locator("main [data-feature-off] [data-feature-off-title]").innerText()).trim(), main = await solo.locator("main").innerText();
+    ok(`ADOPT-19 F pass: trust off, ${path} shows the one FeatureOff banner, its one sentence "This page is not available for your firm." (QA-1162: and its way home), no trust word`,
+      banner === "This page is not available for your firm." && (await solo.locator("main [data-feature-off] [data-feature-off-home]").count()) === 1 && !TRUSTWORD.test(main) && (await solo.locator("main [data-no-access]").count()) === 0, { banner, main: main.slice(0, 200) });
   }
   ok("ADOPT-19 F fail: the same scan catches a planted trust word", TRUSTWORD.test("Trust is turned off for your firm."));
   await solo.context().close();

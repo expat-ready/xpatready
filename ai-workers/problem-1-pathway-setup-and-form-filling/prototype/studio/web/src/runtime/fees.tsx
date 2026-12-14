@@ -52,7 +52,7 @@ function sourcesOf(totals: Total[], lines: FeeLine[]): Source[] {
 function NoFee({ notFiling, declared }: { notFiling: NotFiling[]; declared: Applicant[] }) {
   if (!notFiling.length && !declared.length) return null;
   return (
-    <ul className="mt-2 space-y-0.5 text-[13px]" data-fee-not-filing>
+    <ul className="mt-2 space-y-0.5 text-sm" data-fee-not-filing>
       {notFiling.map((n) => <li key={n.subject} className="[overflow-wrap:anywhere]" data-fee-no-filing={n.subject}><span className="font-medium">{n.label}: no fee.</span> <span className="text-text-muted">{n.why}</span></li>)}
       {declared.map((a) => <li key={`declared-${a.subject}`} className="[overflow-wrap:anywhere]" data-fee-declared={a.subject}><span className="font-medium">{a.label}:</span> <span className="text-text-muted">Declared only: no fee</span></li>)}
     </ul>
@@ -62,8 +62,8 @@ function NoFee({ notFiling, declared }: { notFiling: NotFiling[]; declared: Appl
 /** B151 (until or after B152): where a recorded group's fees come from: as recorded on its day (B152's snapshot), or, for
  *  a group recorded before B152, as worked out today, which is not the amount recorded. Nothing for an unrecorded group. */
 function RecordedNote({ group, filings }: { group: Group; filings: Filing[] }) {
-  if (group.fees_recorded?.at) return <p className="mt-0.5 text-[13px] text-text-muted" data-fees-recorded={group.fees_recorded.at}>Fees as recorded on {new Date(group.fees_recorded.at).toLocaleDateString("en-CA", { day: "numeric", month: "long", year: "numeric" })}</p>;
-  if (filings.some((f) => f.record)) return <p className="mt-0.5 text-[13px] text-text-muted" data-fees-recorded="today">Fees as worked out today, not the amount recorded</p>;
+  if (group.fees_recorded?.at) return <p className="mt-0.5 text-sm text-text-muted" data-fees-recorded={group.fees_recorded.at}>Fees as recorded on {new Date(group.fees_recorded.at).toLocaleDateString("en-CA", { day: "numeric", month: "long", year: "numeric" })}</p>;
+  if (filings.some((f) => f.record)) return <p className="mt-0.5 text-sm text-text-muted" data-fees-recorded="today">Fees as worked out today, not the amount recorded</p>;
   return null;
 }
 
@@ -74,8 +74,8 @@ export function FeeBlock({ view, group, first }: { view: FeesView; group: Group;
   // people with no filing, and every declared-only applicant of the case's filings), never an amount.
   if (view.fees_worked_out === false) return !first ? null : (
     <div className="mt-3" data-fees={group.id} data-fees-worked-out="false">
-      <h4 id={h} className="text-[13px] font-semibold">Fees</h4>
-      <p className="mt-1 text-[13px] text-text-muted [overflow-wrap:anywhere]">{view.fees_why ?? "The fees are not worked out for this case."}</p>
+      <h4 id={h} className="text-sm font-semibold">Fees</h4>
+      <p className="mt-1 text-sm text-text-muted [overflow-wrap:anywhere]">{view.fees_why ?? "The fees are not worked out for this case."}</p>
       <NoFee notFiling={view.not_filing ?? []} declared={view.filings.flatMap((f) => f.applicants.filter((a) => a.mode === "declared_only")).filter((a, i, all) => all.findIndex((x) => x.subject === a.subject) === i)} />
     </div>
   );
@@ -87,11 +87,11 @@ export function FeeBlock({ view, group, first }: { view: FeesView; group: Group;
   const waiting = lines.filter((l) => l.waiting).length;
   return (
     <div className="mt-3" data-fees={group.id}>
-      <h4 id={h} className="text-[13px] font-semibold">Fees</h4>
+      <h4 id={h} className="text-sm font-semibold">Fees</h4>
       <RecordedNote group={group} filings={filings} />
       {/* Break m4: the table is named by its caption, which lists the submission's filings, so six split submissions
           (each "One submission") are told apart by a screen reader. */}
-      <table className="mt-1 w-full table-fixed border-collapse text-left text-[13px]">
+      <table className="mt-1 w-full table-fixed border-collapse text-left text-sm">
         <caption className="sr-only">Fees for {name}: {filings.map((f) => f.label).join(", ")}</caption>
         <colgroup><col className="w-[34%]" /><col className="w-[16%]" /><col /></colgroup>
         <thead className="text-xs text-text-muted"><tr>
@@ -103,7 +103,7 @@ export function FeeBlock({ view, group, first }: { view: FeesView; group: Group;
           const mine = lines.filter((l) => l.filing === f.id), declared = f.applicants.filter((a) => a.mode === "declared_only");
           return (
             <tbody key={f.id} data-fee-filing={f.id}>
-              <tr><th scope="rowgroup" colSpan={3} className="pt-2 pb-1 text-[12px] font-semibold text-text [overflow-wrap:anywhere]">{f.label}</th></tr>
+              <tr><th scope="rowgroup" colSpan={3} className="pt-2 pb-1 text-xs font-semibold text-text [overflow-wrap:anywhere]">{f.label}</th></tr>
               {mine.map((l) => {
                 const other = f.owner && l.subject !== f.owner.subject ? f.applicants.find((a) => a.subject === l.subject)?.label : null;
                 return (
@@ -127,7 +127,7 @@ export function FeeBlock({ view, group, first }: { view: FeesView; group: Group;
           );
         })}
       </table>
-      {totals.length ? <ul className="mt-2 space-y-0.5 text-[13px]" data-fee-totals>
+      {totals.length ? <ul className="mt-2 space-y-0.5 text-sm" data-fee-totals>
         {totals.map((t) => { const basis = basisOf(t), w = lines.filter((l) => l.key === t.line && l.waiting).length; return <li key={t.line} className="[overflow-wrap:anywhere]" data-fee-total-line={t.line}><span className="font-medium">{t.label}: {cadWords(t.total_cents)}{w ? " so far" : ""}</span>{w ? <span className="text-text-muted"> · {w} not counted yet</span> : null}{basis ? <span className="text-text-muted"> · <span data-fee-basis>{basis}</span></span> : null} <span className="text-text-muted">· {t.why}</span></li>; })}
       </ul> : null}
       {/* Challenge M2: while a fee waits for a fact the total is not final, and says so (the server leaves the line out). */}
