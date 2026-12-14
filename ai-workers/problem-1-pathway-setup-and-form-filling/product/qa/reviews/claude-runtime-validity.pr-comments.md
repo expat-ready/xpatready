@@ -13,9 +13,10 @@ The lane hook refuses a lane posting a gate line, marking a PR ready or labellin
 8. `Reviewer: Approve d09c283949df51c2681226f050d1ae9d82ed5aaf` (round 6, diff only, 4ea8e784d1..d09c283949: the merge of main and records; 0 Important, 1 Nit (this file's stale line, fixed in the next commit)).
 9. A fresh reviewer approved 009f130bff (round 7 in the other run's count; records only), staged in bb8ede9767.
 10. `Reviewer: Approve 4244e70df9919ee7b7ae9f1df05aeee7e66928f7` (round 7, diff only, bb8ede9767..4244e70df9, done on the tech lead's comment 7709526493). This is the CS-W3/CS-W4 census fix: `document-validity` is on CS-W3's PROVEN list with its proof, and the firm-wall test is added. 0 Important, 1 Nit: Nit 14, optional, says the new test cannot tell the walls' 404 from Runtime.reach's. It is staged in `qa/reviews/claude-runtime-validity.approve`. Every commit after 4244e70df9 is a record only.
+11. `Reviewer: Approve 161c9f5fb84430cc792d270fd25a6bb2788ee6b3` (round 8, diff only, 739b168b50..161c9f5fb8, done on the tech lead's comment 7712825316). This is the merge of main (29d5da58ed) for #7107's conflict in CS-W3's PROVEN list: both entries are kept, PROVEN 68, census 81. 0 Important, 0 Nit. It is staged in `qa/reviews/claude-runtime-validity.approve`. Every commit after 161c9f5fb8 is a record only.
 
 **Left for the Lead, in order** (the tech lead read the migration on 070c3a6b3e: no schema objection; the folder is renamed since, and its body is unchanged):
-1. `Lead allows round 7:` (REVIEW.md §6), as comment 7709526493 offers (round 5 was allowed in comment 7707619963).
+1. `Lead allows round 8:` (REVIEW.md §6), as comment 7712825316 offers (round 7 was allowed on 739b168b50) (round 5 was allowed in comment 7707619963).
 2. `Lead read the diff: <head>` on the head (`prisma/migrations/20261214170000_shared__sa1b_validity/`).
 3. `Reviewer: Approve <full head sha>` on the head. ready-opener then marks the draft ready.
 4. The proposed rows under "Rows for the Lead" in the PR body: ASSUMPTIONS C13, compliance-trace IRCC-P3-12, the focus-list line for R1.70, and the backlog size correction.

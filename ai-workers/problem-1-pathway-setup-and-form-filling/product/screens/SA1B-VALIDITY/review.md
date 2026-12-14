@@ -434,3 +434,36 @@ Why: the tech lead's comment 7709526493. pr-suites part 19 failed because `check
 * This is round 7. It was asked for by the tech lead's comment 7709526493; the round line stays the tech lead's (REVIEW.md §6).
 
 Verdict: Approve 4244e70df9919ee7b7ae9f1df05aeee7e66928f7
+
+# Round 8 (diff only: `739b168b50..161c9f5fb8`)
+**0 Important, 0 Nit, 0 Pre-existing.**
+
+Why: the tech lead's comment 7712825316. #7107 (AG18-PEOPLE) merged and conflicted with this PR in CS-W3's PROVEN list. Scope (P-277, diff only): merge `011e523e92` of origin/main (`29d5da58ed`) and one PR-body record commit (`161c9f5fb8`). Nothing outside the diff is raised.
+
+## (a) Does the resolution keep both entries intact? Yes.
+* `git diff 29d5da58ed 161c9f5fb8 -- tests/check_csw3_firm_scope.ts` (against main) adds only this row's `"document-validity"` PROVEN entry (`:1275`), word for word as round 7 approved it. The two census lines change from 80 to 81 and from 67 to 68, and only this row's clause is added.
+* `git diff 739b168b50 161c9f5fb8 -- tests/check_csw3_firm_scope.ts` (against this branch) adds only main's `"case-clients/import-client"` entry (`:1276`), word for word as #7107 wrote it. The census texts gain main's clause "80 with AG18-PEOPLE's case-clients/import-client" / "67 with …" before this row's clause.
+* Nothing from either side is dropped. No other line in the file differs on either side.
+
+## (b) Are the counts and texts right? Yes.
+* PROVEN 66 + 2 = 68 and census 79 + 2 = 81. SETS_FIRM stays at 13 and ALLOW stays at 0. Each history string goes up by one step per row, in merge order (main first, then this row).
+* The census logic (`extra`, `stale`, `NO_ENTRY`, the two-lists check) and the planted-file fails are not touched.
+
+## (c) Did the merge bring anything else odd? No.
+* `git diff 29d5da58ed 161c9f5fb8 --stat` lists 24 files. All of them are this row's own files (the SA1B-VALIDITY records, `document-validity.ts` and its feature, the touched readers, schema, migration, sample and checks). Nothing from main is reverted.
+* The merge's parents are `739b168b50` and `29d5da58ed`. `011e523e92..161c9f5fb8` touches only `qa/reviews/claude-runtime-validity.pr-body.md` (+6), and that record matches the facts above.
+* **Migration:** `20261214170000_shared__sa1b_validity` is still the newest in `prisma/migrations/`. Main's newest is `20261214101500_cases__ag18_people_client`. This diff adds no migration.
+
+## Re-run
+* `check_csw4_walls.ts` at `161c9f5fb8`: **65 passed, 0 failed**.
+* I did not re-run csw3 or the database suites. I accept the builder's 166/166, 55/55, 41/41, 40/40 and 24/24, because the merge changes only list data and the counts that match it.
+
+## Journey test (reviewer, round 8)
+**8/10, unchanged.** The diff touches no app code or screen.
+
+## Verdict
+* The conflict resolution is exact, the counts are right and the migration is still the newest. No finding is raised, so no number from 15 on is used. Nits 12, 13 and 14 from earlier rounds stay optional.
+* No Important is open from any round, so the LR-133 condition (risky PR: schema or migration) holds.
+* This is round 8. The round line stays the tech lead's (`Lead allows round 8:`, REVIEW.md §6).
+
+Reviewer: Approve 161c9f5fb84430cc792d270fd25a6bb2788ee6b3
