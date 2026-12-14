@@ -121,3 +121,31 @@ Verdict: Approve 6c0d6b2c5ad9d953f4e968c220fe1cdc4f9a08d1
 Re-run at 31041e2684 with `run-suites.sh --only check_pf21b_human_review.ts`: PASS, 22 passed, 0 failed. Journey test not run: no screen or route behaviour changed.
 
 Verdict: Approve 31041e2684c7b392133eea4d5cac442e0cd76920
+
+## Round: re-stamp 2 and main merge 2 (8c2b2e3969..a7b7ad16f9)
+
+0 Important, 0 Nit, 0 Pre-existing. Diff only (P-277, P-293): `git diff 8c2b2e3969 a7b7ad16f9`. That range has two commits: `48e95caf78`, the re-stamp, and `a7b7ad16f9`, a merge of origin/main `feaadc42aa`. The re-stamp fixes the root cause of the pr-rules failure: main's CS-98r-2 had taken the stamp `20261213140100`.
+
+1. **The migration SQL is byte-identical.** `git show 48e95caf78 -M` shows `migration.sql` as R100. The blob is `08f3037fcb` at both the old and the new path. The only edits are these two lines:
+   - `rollback.sql:8`: the `migration_name` is now `20261214000800_shared__cs98b_lmia_setup`.
+   - `claude-runtime-cs98b.pr-body.md:1`: the Migration line now names the new folder.
+2. **The order is safe.** `20261213140100_forms__cs98r2_online_account/migration.sql` only adds the column `gov_form_def.online_account` and its check. This PR's migration only touches `corp_job` and the new `corp_warning_pass`, so the two migrations share no table. At HEAD, the newest folders are `…140000_platform-register__human_review`, then `…140100_forms__cs98r2_online_account`, then `20261214000800_shared__cs98b_lmia_setup`.
+3. **No live reference to the old name remains.** `git grep 20261213140100_shared HEAD` matches only the historical rounds earlier in this file. The new name appears only in `rollback.sql` and the pr-body. No test names the folder.
+4. **pf21b equals main.** `git diff origin/main HEAD -- '*check_pf21b_human_review.ts'` is empty, and so is the same diff against `feaadc42aa`. The PR therefore no longer changes this file, so the earlier round's pf21b fix (31041e2684) is replaced by main's own fix for the same assertion from CS-98r-2 #6665. Main's assertion is "own stamp, present". It passes with this PR's later, unique stamp.
+5. **The csw3 resolution keeps both sides.**
+   - Main's `team-handover` (AG1-LEAVER) entry stays at `check_csw3_firm_scope.ts:1282`. The three CS-98b PROVEN entries (`case-delivery/corporate/setup|summary|step`) are identical to their text at 8c2b2e3969.
+   - Counts: evaluating the literals gives PROVEN 63 (main 60 + 3), SETS_FIRM 13 and ALLOW 0. The asserts read `now.length === 76` and `proven.length === 63`. The history text adds "76 with CS-98b's LMIA set-up" and "63 with CS-98b's three LMIA set-up files" after main's AG1-LEAVER entries.
+   - `csw3-spike.sh census` run at HEAD lists 76 files, including the three corporate files and `team-handover.ts`.
+6. **Nothing else of this PR's own work changed.** I compared, per file, the +/- lines from the old merge base `2ab258d30e` to `8c2b2e3969` against those from `feaadc42aa` to HEAD (the migration path renamed).
+   - All 25 remaining files match, except the three expected ones: the pr-body and `rollback.sql` (the stamp line) and csw3 (the census lines above).
+   - `check_pf21b_human_review.ts` has left the PR's file set, as in point 4.
+7. **Main moved again since the merge.** It is now `e7b97788c5`: #6889, ALL-SCREENS-SWEEP evidence files only, with no migration. `git merge-tree HEAD origin/main` is clean, so no new merge is needed.
+
+Checks run at a7b7ad16f9:
+- `migration-slots.py check origin/main..HEAD`: PASS. There is 1 new migration, after main's newest `20261213140100`.
+- `pr-migration-stamp.sh a7b7ad16f9…`: PASS against today's main `e7b97788c522`.
+- `utc-day-check.py origin/main..HEAD`: ok.
+
+The suite numbers are the builder's (csw3 166/166, cs98b 47/47, cs98a 33/0, pf21b 22/0, qa621 21/0, pf11x export 18/0, plus mergify scopes). I did not reproduce them because no database was available to this review; the census count above was the only part I re-ran. Journey test not run: no screen or route behaviour changed.
+
+Verdict: Approve a7b7ad16f95f1bc61c69c4f261588988ae423d47
