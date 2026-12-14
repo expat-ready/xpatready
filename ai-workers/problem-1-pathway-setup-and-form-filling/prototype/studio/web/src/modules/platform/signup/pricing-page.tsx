@@ -5,6 +5,7 @@
 // PL-3 (G12): each card's "What's included" is read from the plan table (seats, trial and its platform_plan_limit rows,
 // never typed); a trust strip links to the public Trust page; five questions; claims only from pricing-claims.ts. Plan
 // names show without "(Sample)": the page's Sample data ribbon and its lead line label them (IR-2a).
+// PL-12 (CR-356): one offer line under the plans, "Bring your clients: CSV import of clients and open matters." (OFFER).
 import * as React from "react";
 import { PublicFooter } from "@/components/public-footer";   // IR-13
 import { Link } from "react-router-dom";
@@ -13,7 +14,7 @@ import { Frame, useWhere } from "@/components/frame";
 import { buttonVariants, Notice } from "@/components/ui/controls";
 import { cn } from "@/lib/utils";
 import { call, money, Plans, type Period, type Problem } from "./api";
-import { COUNSEL, FAQ, STRIP, TRUST_PATH } from "./pricing-claims";
+import { COUNSEL, FAQ, OFFER, STRIP, TRUST_PATH } from "./pricing-claims";
 import { included, plainPlanName } from "./pricing-included";
 import { HelpTip } from "@/modules/platform/help/help-tip";   // PL-9: the "?" beside this step
 
@@ -64,6 +65,8 @@ export function PricingPage() {
                 })}
               </ul>
               <div className="mt-6 space-y-6" data-pricing-proof>
+              {/* PL-12 (CR-356): the offer line, from the claims file (no setup time: Sample until the founder states one) */}
+              {OFFER.map((o) => <p key={o.id} className="text-sm" data-offer={o.id}><span className="font-semibold">{o.title}:</span> {o.text}</p>)}
               <section aria-labelledby="pricing-trust-h" className="rounded-xl border border-border bg-surface p-4" data-trust-strip>
                 <h2 id="pricing-trust-h" className="sr-only">How we protect your firm's data</h2>
                 <ul className="grid gap-4 text-sm md:grid-cols-3">
