@@ -28,17 +28,25 @@ Docs read: none (no new library API).
 Card unchanged: web-shell (front-office and audit pages) and engine cards: copy only, no entry point, table, invariant or test line changes; web-pages gets its row file. `api/src/MODULE.cases.md` at 41 lines is already so on main (not touched here).
 
 ## Done when
-`studio/tests/check_wording_runtime_forms.ts` exits 0 (9/9), and each of its lines fails on main (the file cannot load there: the helpers it reads do not exist) and under its class's mutation (below). The touched pages' suites pass on fresh isolated copies.
+`studio/tests/check_wording_runtime_forms.ts` exits 0 (10/10), and each of its lines fails on main (the file cannot load there: the helpers it reads do not exist) and under its class's mutation (below). The touched pages' suites pass on fresh isolated copies.
 Stop after 3 tries, then "Question for the tech lead" on the PR.
 
-Mutation: each class reverted one at a time in the working tree, the test re-run: client question (DRAFTED key renamed) fails WRF-1 you and they; "{them}" back to "{you}" fails WRF-1 they ("related to they"); `supportReasonOf` returning null fails WRF-2 QA-802; "runs" for one fails WRF-2 QA-889; "n open days" fails WRF-2 QA-894; "Edit and resend" back fails WRF-3 QA-853; the save hint removed fails WRF-3 QA-852/854; the preview showing typed words, and the browser's locale for the date, each fail WRF-4 QA-1163; "is 0" back fails WRF-4 QA-1144 (a). On origin/main the file exits 1 (an import the change adds).
+Mutation: each class reverted one at a time in the working tree, the test re-run: client question (DRAFTED key renamed) fails WRF-1 you and they; "{them}" back to "{you}" fails WRF-1 they ("related to they"); `supportReasonOf` returning null fails WRF-2 QA-802; "runs" for one fails WRF-2 QA-889; "n open days" fails WRF-2 QA-894; "Edit and resend" back fails WRF-3 QA-853; the save hint removed fails WRF-3 QA-852/854; the withdrawn link offered without the draft permission (in the page, or in `showsPrepareLink`) fails WRF-3 review I1; September as "Sept" fails WRF-4 QA-1163; the preview showing typed words, and the browser's locale for the date, each fail WRF-4 QA-1163; "is 0" back fails WRF-4 QA-1144 (a). On origin/main the file exits 1 (an import the change adds).
 
 ## Checks and results
-* `tsx studio/tests/check_wording_runtime_forms.ts`: 9/9, exit 0.
+* `tsx studio/tests/check_wording_runtime_forms.ts`: 10/10, exit 0.
 * `tsx studio/tests/qa/qa_pl16_wording.ts` (qa's own check for QA-1064, QA-1065, failing on main 0/4): 4/4.
 * `npm run typecheck`: no new type errors (web 0; api 15 known, unchanged). eslint on the touched files: exit 0.
 * `node product/tools/graph.mjs --check`: exit 0. `count-any.mjs --against origin/main`: 413 = 413.
-* `run-suites.sh --changed` selects every suite (a shared engine file); the touched pages' suites by their usage lines (`run-suites.sh --only …`): SUITES_RESULT
+* `run-suites.sh --changed` selects every suite (a shared engine file); the touched pages' suites by their usage lines (`run-suites.sh --only …`, each on its own fresh isolated copy), exit 0 on 22b448f955: aud4s_activity_log_browser 63/63, b164_no_engine_keys 68/68, fo12s_automation_browser 68/68, fo15s_assessment_browser 56/56, pl16_client_words 60/60, pl16c_release_words 40/40, pl16c1_field_error 10/10, wording_runtime_forms 10/10; the retainer suites re-run after the round-1 fix, exit 0: fo5sd_declined_browser 20/20, fo5s3_end_panels_browser 23/23, fo5s_retainer_screens_browser 66/66.
+
+## Review
+Round 1 (screen-reviewer on 50ee2930365fd165e075ee70d37f05b17cce4236, `product/screens/WORDING-RUNTIME-FORMS/review.md`, journey score 8/10): Changes.
+* I1 (Important) the withdrawn link showed to a read-only person: fixed in 22b448f955 (`showsPrepareLink` asks the draft permission, as the prospect card's Prepare does; test line WRF-3 review I1).
+* N1 "13 Sept 2026": fixed in 22b448f955 ("Sep", as `platform/terms/contract.ts` does; test date 3 Sep 2026).
+* N2 "person or place" → "person or organisation": fixed in 22b448f955.
+* N3 the `SUITES_RESULT` placeholder: filled above.
+* Pre-existing: other short dates in the app read "Sept": not in this row.
 
 ## On the demo
 :4400 after merge. Sales › a declined retainer: "Edit makes version 3 to send again"; Edit with nothing changed: "Change something above to save version 3." A withdrawn retainer: "Open prospect P-… to prepare a new retainer". My account › Activity log › ExpatReady staff access › open a support-session line: "Reason: …". A lead › Assess › Run: "History (1 run)". Follow-ups on an idle lead: "No activity for 7 or more open days". Shared library › Fields › a field › Client wording: "The client reads:" and, while typing, "Preview of your change, not yet accepted:".
