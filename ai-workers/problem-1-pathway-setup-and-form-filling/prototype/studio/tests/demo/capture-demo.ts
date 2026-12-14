@@ -171,7 +171,11 @@ try {
     4: async () => {
       await go(`/front-office/prospects/${prospectId}`);
       const card = p.locator("[data-retainer-card]"); await card.getByRole("button", { name: "Prepare retainer" }).click({ timeout: 30_000 });
-      const prep = p.getByRole("dialog", { name: "Prepare retainer" }); await prep.getByRole("button", { name: "Prepare retainer" }).click();
+      const prep = p.getByRole("dialog", { name: "Prepare retainer" });
+      // a person picks the representative once the list has loaded (14 Dec: a click before it loaded showed "Choose the representative")
+      const rep = prep.getByLabel("Representative"); await rep.locator("option:not([value=''])").first().waitFor({ state: "attached", timeout: 30_000 });
+      await rep.selectOption({ index: 1 }); await hold(800);
+      await prep.getByRole("button", { name: "Prepare retainer" }).click();
       await p.waitForURL(/\/front-office\/retainers\//, { timeout: 15_000 }); retainerId = p.url().match(/retainers\/([^/?#]+)/)?.[1] ?? "";
       await p.getByLabel("Fee 1: amount").waitFor({ timeout: 30_000 }); await hold(2_000);
       await p.getByLabel("Fee 1: amount").fill("4500.00");   // Sample: the prospect's value in the seed (demo-front-office.json)
@@ -213,12 +217,10 @@ try {
       await p.locator("#forms").scrollIntoViewIfNeeded(); await hold(4_000);
       return [];
     },
-    9: async () => {
-      const docs = p.locator("[data-case-section]").filter({ hasText: "Documents" }).first();
-      if (await docs.count()) { await docs.scrollIntoViewIfNeeded(); await hold(2_500); }
-      await p.locator("#review").scrollIntoViewIfNeeded(); await hold(3_500);
-      const replayed = await p.getByText(/Replayed|replayed: US\$0/).count();
-      return [replayed ? `the replayed AI words show (${replayed})` : "no replayed AI review on the family case: the script's scene 9 fallback (Rules findings only) applies"];
+    9: async () => {   // the script (re-worded 12 Dec, QA-1080): Submission's "Prepared by · Reviewed by", by role
+      const who = p.locator("[data-prepared-reviewed]").first();
+      await who.waitFor({ timeout: 30_000 }); await who.evaluate((e) => e.scrollIntoView({ block: "center" })); await hold(4_000);
+      return [`Prepared by · Reviewed by: ${(await who.innerText()).trim()}`];
     },
     10: async () => {
       await p.locator("#review").scrollIntoViewIfNeeded(); await hold(2_000);
