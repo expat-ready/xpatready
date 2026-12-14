@@ -11,10 +11,11 @@ import { Link, useLocation } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Button, Field, Input, Notice, Select } from "@/components/ui/controls";
 import { useToast } from "@/lib/api";
+import { isRefusal, NoAccess } from "@/components/ui/no-access";
 import { PlatformFrame } from "../frame";
 import { staffApi, StaffApiError, useStaffToken } from "../session";
 import { Skeleton } from "@/components/ui/skeleton";
-import { BOOKING_TIMINGS_PATH, fromDraft, PAGE_PATH, RECIPES_PATH, savePlan, toDraft, UNITS, waitProblems, type Recipe, type Unit } from "./contract";
+import { BOOKING_TIMINGS_PATH, CONFIGURE_KEY, fromDraft, PAGE_PATH, RECIPES_PATH, savePlan, toDraft, UNITS, waitProblems, type Recipe, type Unit } from "./contract";
 
 const KEY = (t: string | null) => ["pf", "automatic-messages", t];
 type Draft = { amount: string; unit: Unit };
@@ -106,6 +107,7 @@ function Body() {
     </header>
   );
   const wrap = (body: React.ReactNode) => <div className="mx-auto flex max-w-3xl flex-col gap-5">{header}{body}</div>;
+  if (isRefusal(q.error)) return wrap(<NoAccess need={CONFIGURE_KEY} data-timings-refused />);   // QA-1181: the shared not-allowed state
   if (q.isError) return wrap(<Notice tone="danger" title="Could not load the timings" action={<Button variant="secondary" size="sm" onClick={() => void q.refetch()}>Try again</Button>}><span data-timings-error>{q.error instanceof StaffApiError && q.error.status < 500 ? q.error.message : "Please reload the page."}</span></Notice>);
   if (!q.data) return wrap(<div role="status" aria-label="Loading the timings" className="flex flex-col gap-3" data-loading>{[0, 1].map((i) => <Skeleton key={i} className="h-40 rounded-xl" />)}</div>);
   const live = q.data.filter((r) => r.registered);

@@ -1,6 +1,6 @@
 # Golden-journey scorecard, 14 Dec 2026 (b): GJ re-walk (R1.GJ; previous `golden-journeys-2026-12-14a.md`, 11/15)
 
-**qa milestone golden journeys, lane "GJ re-walk", next batch** (P-1009: a journey counts only when proven by this lane's walk). This lane replaces the qa lane of the same title from the old account (account switch, 14 Dec). The plan: GJ14 now, on main **4874715276** (SA1B-KEYDATES #6741 merged). Then GJ3 once AG18-CASE (#6661) merges, and GJ10 once CP1-PORTAL-Q (#6805) merges; both PRs are polled.
+**qa milestone golden journeys, lane "GJ re-walk", next batch** (P-1009: a journey counts only when proven by this lane's walk). This lane replaces the qa lane of the same title from the old account (account switch, 14 Dec). The plan: GJ14 now, on main **4874715276** (SA1B-KEYDATES #6741 merged). Then GJ3 once AG18-CASE (#6661) merges, and GJ10 once CP1-PORTAL-Q (#6805) merges; both PRs are polled. **Batch 5 (GJ3) ran on main f383b08e10, see below.**
 
 The run used a cloud qa copy on main **4874715276** (`cloud-setup.sh`, then `lane.sh setup`). Live AI was off, so the run cost US$0. Nothing in the app was changed. The one test change is qa's own new check, `tests/qa/check_qa_gj14_renewal_screens.ts`. Every walk ran on its own isolated copy (qa_gj14 :4476), never on :4400. All runs were headless, because a cloud copy has no display. Screenshots stay on the qa copy's scratch folder.
 
@@ -24,28 +24,60 @@ The run used a cloud qa copy on main **4874715276** (`cloud-setup.sh`, then `lan
 
 How the check got to 25/27 (fixes to the check's own setup only, nothing in the product): the first runs waited on the decision dialog's body for a footer button; used a client with no conflict check, which RQ-03's door rightly refuses ("Record a conflict-of-interest check for this client first"); and read the earlier case's steps before they loaded. The last two runs: 25/27 each, the same two k2 lines.
 
+## Batch 5: GJ3 walked, **part** (score stays **11/15**)
+
+The run used main **f383b08e10** (it holds AG18-CASE, #6661, merged 14 Dec 12:58 UTC as 851e8cbc4d), with a fresh `lane.sh setup` and the isolated copy qa_gj3 :4477, never :4400. Live AI was off (US$0). qa's one new check is `tests/qa/check_qa_gj3_import_cases_screens.ts`.
+
+| # | Journey | Result | Evidence on f383b08e10 | What holds it |
+|---|---|---|---|---|
+| GJ3 | **Firm ready to work** | **part** (AG18-CASE works; the journey's "clients, then cases" order does not) | **check_qa_gj3_import_cases_screens 17/19, twice** (the same two lines failed both runs; exit 1). Builder checks on the same copy: `check_ag18_case.ts` 35/35 exit 0, `check_pf10s_import_browser.ts` 21/21. The journey's other steps (j_92, j_23, j_5, j_35, j_87, j_57 keyed, check_ag7_importcase) were proven on 13 Dec (`golden-journeys-2026-12-13.md`); they were not re-run here. | **QA-1263** (Gap · Major): people imported in Settings › Import are not clients, so the open-cases import refuses their rows. **QA-1264** (UX · Minor): Cases › Search cases does not find a case by its old system number. |
+
+**GJ3 by screens** (the Sample firm's Owner, 1440 px; Settings › Import, the one engine):
+* **g1 pass.** New import offers **People** and **Open cases**. People, one client row → "Done: 1 created, 0 merged, 0 skipped, 0 not imported." Underneath: a firm person, and **no client** for that person.
+* **g2, with Open cases chosen (four rows), the columns matched by their names.**
+  * Next: programs lists "PR" and "Citizenship". "PR" was mapped to the pack's Visitor visa program and "Citizenship" to "Not a case", both confirmed.
+  * In the preview, r1 (a client the firm won through the front office, submitted 12 Oct 2026) is **CREATE "Starts at: Submitted; No owner: the case is unassigned"**, pass. r3 (an unknown email) is an error in words: "Client's email: no client of your firm has this email (a case import never creates a client)", pass. r4 is "No program or service: not imported as a case", pass.
+  * **r2 FAIL.** r2 is the client imported in g1, and it gives the same error: "no client of your firm has this email". A firm moving in imports its clients and then their open cases (GJ3's order), and the case import cannot use the clients it has just imported. Making those people clients is in AG18-PEOPLE (2), "a client row also gets a client number", which is not built. → **QA-1263**.
+  * Underneath, the preview wrote no case.
+* **g3 pass.** Import → "Done: 1 created, 0 merged, 1 skipped, 2 not imported." Underneath: one case for the won client, imported (batch set), Open, its own case number (C-2026-0000n), old number "OF-…-1" kept. Nothing was made for r3 or r4.
+* **g4, finding the case by its old number:**
+  * The firm's find box finds it. The hit reads "C-2026-00004 · Client GJ3 Won Sample · Case · Matched: File number" and opens that case's page, pass.
+  * **FAIL:** Cases › Search cases with the same number says **"No case matches "OF-…-1""**. Its help text lists the case number, your own reference, a person's name or an IRCC application number, and no old number. AG-18-102 says the old number is searchable, and the Cases list is where staff search cases. → **QA-1264**.
+* **g5 pass.** axe 0 WCAG 2.2 A/AA violations on Programs, Preview and the result. No sideways scroll at 400 px on Settings › Import. No page error.
+
+Fixes to the check's own driving only: the find box's opener button is shown only on narrow screens, so at 1440 the check types into the box directly.
+
+## The tech lead's answer on GJ14 (#7051, 14 Dec 07:03 UTC)
+
+GJ14 must pass by screens (P-1009), so it stays a fail at 11/15. A new lane, **GJ14-FIX** (runtime + screens; R1.80), fixes QA-1210 (the compare done in SQL or by id, plus a sub-millisecond fixture in check_sa1b_keydates) and QA-1211 (an "Add status expiry" act in the case page's Government steps). It is done when `check_qa_gj14_renewal_screens.ts` passes 27/27 twice without the test-only truncation. qa then re-walks GJ14 with the same check. That answers Question 1 below.
+
 ## Still to prove in this lane (polled with gh)
 
 | # | Waits on | State |
 |---|---|---|
-| GJ3 | AG18-CASE, #6661 (QA-1069) | open (14 Dec ~01:55 UTC) |
-| GJ10 | CP1-PORTAL-Q, #6805 | open (14 Dec ~01:55 UTC) |
-| GJ14 | QA-1210 and QA-1211 fixed | re-walk with the same check |
+| GJ3 | QA-1263 (imported people become clients: AG18-PEOPLE (2)) and QA-1264 | re-walk with `check_qa_gj3_import_cases_screens.ts` |
+| GJ10 | CP1-PORTAL-Q, #6805 | open, in the merge queue (14 Dec 13:07 UTC) |
+| GJ14 | GJ14-FIX (QA-1210, QA-1211) | re-walk with `check_qa_gj14_renewal_screens.ts` |
 
 ## Bugs
 
-* **New: QA-1210** (Bug · Critical, runtime) and **QA-1211** (Gap · Major, screens). Both rows in `qa/BUGS.md`; one replayable check, `tests/qa/check_qa_gj14_renewal_screens.ts`, whose k2 lines fail today and pass when fixed.
+* **New: QA-1210** (Bug · Critical, runtime) and **QA-1211** (Gap · Major, screens). Both rows are in `qa/BUGS.md`. One replayable check, `tests/qa/check_qa_gj14_renewal_screens.ts`, has two k2 lines that fail today and pass once fixed. The lane GJ14-FIX takes both.
+* **New: QA-1263** (Gap · Major, runtime + screens: imported people are not clients, so their cases cannot be imported) and **QA-1264** (UX · Minor, screens: Cases › Search cases does not find the old number). Both rows are in `qa/BUGS.md`. One replayable check, `tests/qa/check_qa_gj3_import_cases_screens.ts`, has the g2 r2 line and the g4 Cases-search line, which fail today and pass once fixed.
+* **QA-1069** (open cases cannot be imported): AG18-CASE now imports open cases for the firm's existing clients by screens (g2 r1, g3). I leave it for the tech lead to close or narrow it to QA-1263.
 
 ## Questions for the tech lead
 
-1. QA-1211: SA1B-KEYDATES' row says "runtime + screens", and #6741 merged API only. Does GJ14 need the screen to pass (my reading: yes, a journey is walked by screens, P-1009), and which lane takes a SA1B-KEYDATES-UI row? I recommend the case-page Government steps section: an "Add status expiry" act shown on an approved decision.
+1. QA-1211: SA1B-KEYDATES' row says "runtime + screens", and #6741 merged API only. Does GJ14 need the screen to pass (my reading: yes, a journey is walked by screens, P-1009), and which lane takes a SA1B-KEYDATES-UI row? I recommend the case-page Government steps section: an "Add status expiry" act shown on an approved decision. **Answered** (07:03 UTC on #7051): yes; the GJ14-FIX lane takes it.
+2. QA-1263: GJ3 reads "import clients and open cases". Today the people import makes persons and not clients, and the case import finds only clients. Should AG18-PEOPLE's part (2) (a client row gets a client number) move ahead of its other parts, so that GJ3 can pass? Or should the case import accept a firm person with no client yet, making the client as conversion does? I recommend AG18-PEOPLE (2): one client row in the people import, and the case import unchanged.
 
 ## Not tested, and why
 
 * **Headed walk:** not possible, because a cloud lane has no display. These are scripted person walks, headless.
 * **Shared demo (:4400) and staging:** not walked, because the demo is not served on this cloud copy and a cloud lane cannot reach staging.
 * **The reminder arriving on its day** in a browser: it is 30 days away on a live copy; proven with a fake clock in check_sa1b_keydates K2.
+* **GJ3's other steps** (j_92, j_23, j_5, j_35, j_87, j_57 keyed, check_ag7_importcase) were not re-run on f383b08e10, because GJ3 cannot pass while QA-1263 is open. They were last proven on 13 Dec.
+* **The case-import edge cases** (no dates, a status with no date, owners, crash resume, another firm, country, date format) are the builder's check_ag18_case, 35/35 on this copy. They were not walked by screens.
 
-## Hand-over (the PR comment was refused in this session, so it is kept here)
+## Hand-over
 
-Hand-over: done GJ14 walked by screens on main 4874715276 — fail (11/15 stays), QA-1210 Critical + QA-1211 Major, check_qa_gj14_renewal_screens 25/27 twice / next GJ3 when #6661 merges, GJ10 when #6805 merges (both open), GJ14 re-walk after QA-1210 and QA-1211 / head: the commit that adds this line / restart yes
+Hand-over: done GJ14 fail (GJ14-FIX lane fixing), GJ3 walked on main f383b08e10 — part, QA-1263 Major + QA-1264 Minor, check_qa_gj3_import_cases_screens 17/19 twice; 11/15 stays / next GJ10 when #6805 merges (in the queue), then GJ14 after GJ14-FIX, GJ3 after QA-1263 / head: the commit that adds this line / restart yes

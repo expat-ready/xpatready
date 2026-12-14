@@ -40,6 +40,8 @@ export const PLATFORM_TABLES: readonly TableSpec[] = [
   // CP9-1: the employer-portal seats, roster files and the per-case switch (firm content, no secret column).
   ["client-seats", "Client portal seats", "PlatClientSeat"], ["client-roster-files", "Client portal roster files", "PlatClientRosterFile"],
   ["client-case-visibility", "Client portal case visibility", "PlatClientCaseVisibility"],
+  // CP9-3: the files a scoped seat ("Only these files") may read (firm content, no secret column).
+  ["client-seat-files", "Client portal seat files", "PlatClientSeatFile"],
   ["message-settings", "Message settings", "MsgFirm", ["firmId"]], ["consent-wordings", "Consent wordings", "MsgConsentWording"], ["suppressions", "Addresses not to message", "MsgSuppression"],
   ["notifications", "Notifications", "MsgNotification", undefined, ["idempotency_key"]], ["mailboxes", "Connected mailboxes", "MsgMailbox", undefined, ["sync_cursor"]],
   ["emails", "Emails", "MsgEmail"], ["unmatched-emails", "Emails not yet filed", "MsgUnmatched"], ["address-links", "Addresses linked to records", "MsgAddressLink"],
