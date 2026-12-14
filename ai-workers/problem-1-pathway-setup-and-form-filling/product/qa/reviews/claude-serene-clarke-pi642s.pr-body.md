@@ -55,6 +55,8 @@ Suites: `--changed` chose 907 suites (render.ts is shared by most), so per `/nex
   * Re-run locally: gates' eslint step PASS; fast's tools step PASS (`count-any` 413/413, `utc-day-check` ok, the rest exit 0). The only exception is one `check-lead-sync.sh` line, which fails the same way on origin/main in this container (a root-writable sandbox).
   * Pure check 12/12. No conflict with origin/main, so no merge.
 
+* **Round 4 (4a207dfae5, diff since 1e2aa38096): Approve**, 0 Important, 2 Nit. This round fixes pr-suites part 3 (run 49278912899), where this PR's own `check_forms_qa1140_minor_questions.ts` stopped with "Database not reachable … Setup missing". The cause: its usage was split over three lines, so `run-suites.sh` ran it with no isolated copy. It now has one usage line and loads the configured checkpoint itself, as `check_b155_siblings.ts` does. `run-suites.sh --only` that suite: PASS 4/4.
+
 ## Explainer
 What changed: which deciding questions a case asks while the application date is unanswered.
 Why: QA-1140 (Major): an adult had no true answer to a required question.

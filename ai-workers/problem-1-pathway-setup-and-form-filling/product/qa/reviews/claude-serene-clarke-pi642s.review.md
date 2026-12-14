@@ -132,3 +132,19 @@ Pre-existing (`render.ts:106`, `:70`): the engine takes "today" as the UTC day. 
 **Verdict: Approve.**
 
 Reviewer: Approve daa583a3f2b3df13c1c6031234bdbf3e84a41ecc
+
+## Round 4 (diff only: `1e2aa38096..4a207dfae5`, a fresh reviewer, 14 Dec)
+
+**0 Important, 2 Nit.** pr-suites part 3 (run 49278912899) failed on this PR's own suite. `run-suites.sh` takes the first line naming `studio/tests/<file>` as the suite's run. Here that was the bare `tsx` line, so the suite ran with no isolated copy and stopped: "Database not reachable … Setup missing". The fix:
+* The header is now one usage line. It matches run-suites.sh's grep and regex: name `forms_q1140`, port 4451.
+* The suite now resets its copy and loads the configured checkpoint itself (lines 13-15). The block is character for character the same as `check_b155_siblings.ts` lines 50-52: it refuses :4400, and it checks both statuses before `needVisitorVisa()`.
+* The four assertions are unchanged. The two fail-guards only pass if the checkpoint holds `vv.single` with the "If under 18" conditions.
+* Builder's run: `run-suites.sh --only check_forms_qa1140_minor_questions.ts` PASS 4/4 (135 s). The reviewer did not re-run it.
+
+Nits:
+* `m3.ts:54`: the "Setup missing" hint would now point to the wrong fix. The same is true for b155.
+* `--ttl 30` was dropped. The runner ignores it.
+
+**Verdict: Approve.**
+
+Reviewer: Approve 4a207dfae50a3b2a4056b81f21b5e23936e26db0
