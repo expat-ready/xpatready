@@ -561,6 +561,10 @@ model CaseMilestone {
   /// STANDARDS §4: the record request's key and its sha256; the same key again returns this row.
   idempotencyKey         String? @map("idempotency_key")
   idempotencyFingerprint String? @map("idempotency_fingerprint") @db.VarChar(64)
+  /// SA1B-KEYDATES: the approved decision a status expiry comes from; set exactly when milestoneKey is status_expiry
+  /// (check case_milestone_decision_check; no foreign key, so CS-C1's TRUNCATE refusal keeps its words: the insert
+  /// trigger checks it is an APPROVED DECISION of the same case and firm).
+  decisionId   String?   @map("decision_id") @db.Uuid
 
   case     Case @relation(fields: [caseId], references: [id], onDelete: Cascade)
   caseFirm Case @relation("CaseMilestoneCaseFirm", fields: [caseId, firmId], references: [id, firmId], onDelete: Cascade, onUpdate: Restrict)
@@ -568,6 +572,7 @@ model CaseMilestone {
   @@unique([caseId, idempotencyKey])
   @@index([firmId, caseId])
   @@index([dueOn])
+  @@index([decisionId])
   @@map("case_milestone")
 }
 
