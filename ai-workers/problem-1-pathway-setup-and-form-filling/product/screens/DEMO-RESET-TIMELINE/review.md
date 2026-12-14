@@ -42,3 +42,33 @@ Fix: pick one and record the tech lead's choice on the PR.
 * Done when cites main `9675287ce` in BACKLOG, while the body and the test cite `6e736dcb7`. Not a finding: say which one the failing run used.
 
 Verdict: Changes 336904ab2c3a4cd00fc62d022874e42add1bea6a
+
+---
+
+# Review round 2: DEMO-RESET-TIMELINE (diff only)
+
+Diff read: `git diff 336904ab2c3a4cd00fc62d022874e42add1bea6a 8c876a4e30f909b0e093a47ccf949d90bd306998 -- ai-workers` (`prospect-won.ts`, the test, the PR body, this file). Nothing outside that diff is raised.
+
+**0 Important, 0 Nit, 0 Pre-existing (new)**
+
+## Round 1 findings
+* **Important 1 (stale data shown): fixed, root cause.**
+  * `prospect-won.ts:119` compares `detail->>'clientNumber'` with the new code again, so a line is never kept for a code that now belongs to another client.
+  * `catchUpProspectsWon` (`prospect-won.ts:159-170`) remakes clients in win order (`order by w.seq` over the `distinct on` subquery; the inner `order by` still leads with the `distinct on` keys, as it must). Codes therefore keep their order across resets.
+  * A copy's first reset can still move codes down once, where a code was held by a client the reset does not remake. Each prospect then gets one correct line, and later resets add none. This is route (a) plus (b) from round 1, and the PR body and test header say so.
+* **Nit 2 (unindexed query): fixed.** The read filters on the `firm_id` column (`${firmId}::uuid`; the index on firm and time serves `order by at desc`). A line with no `firm_id` (written before AUD-1b) reads as "not the same", so a line is written. That is safe.
+* **Pre-existing 3 (renumbering order): fixed by the same order change.** Not a new finding.
+
+## Test (`tests/check_demo_reset_timeline.ts`)
+* Isolated copy `rev_drt2` on :4436, built from 8c876a4 (`AI_LIVE=off PLATFORM_IDENTITY=local PROSPECT_WON_POLL_MS=500`); stopped and dropped afterwards. Never :4400; US$0.
+  * **9/9 passed.**
+  * Codes were CL-00002..5 before the first reset and CL-00001..4 after it, in win order (`[1,2,3,4]`). After the second and third resets: same codes, no line added on any of the four prospects. T3 still writes its one line.
+* T4 checks the I1 fix directly (every newest line names the current code), and that check does not depend on the order.
+* The win-order step has a 1-in-24 chance of passing with prospect-id ordering, because ids are random. As a guard for P1 that is acceptable, and the I1 check does not rely on it.
+* Changing the event count to "at least one more" is justified by the poll racing the reset. The remade client's event is still required, so the step does not become vacuous.
+* I did not re-run the mutants. The builder's results (id-order mutant 8/9, main 5/8) match what the code shows.
+
+## Questions (for the tech lead, not findings)
+* Done when says "two resets in a row leave the timeline length unchanged". With the code compared again, a copy's first reset can add one correct line per prospect whose code moved, and only the resets after it are quiet (T2 now measures those). This was round 1's fix option (a), and the PR body states it. The tech lead may want the row's wording to match.
+
+Verdict: Approve 8c876a4e30f909b0e093a47ccf949d90bd306998
