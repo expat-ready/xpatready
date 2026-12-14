@@ -116,3 +116,34 @@ Journey score: unchanged parts stand. Plain words rises to 1 with I1 fixed: **9 
 **Verdict: Approve.** No open Important. Risky-PR rule (§5): the one Important is fixed.
 
 Reviewer: Approve d8184b0be00c8d13a130e5c4deb4d7f58935b8fc
+
+## Round 3 (diff only: 9fa451ca4..4b9920c7f)
+
+0 Important, 0 Nit, 0 Pre-existing.
+
+Scope: `git diff 9fa451ca4..4b9920c7f` is one file. In
+`prototype/studio/tests/check_s6_refusal_states_browser.ts:8-10` the two-line `npx tsx` usage comment is replaced by one line.
+Nothing else in the file or the PR changed. This is a fix PR for the pr-suites part 8 failure (run 49232524981, "Database
+`xr_studio_s6` does not exist"). It fixes the **root cause**: the usage line did not match the one-line form that
+`product/tools/run-suites.sh:417` needs (LR-110), so the suite ran as a plain suite with no copy of its own. The symptom
+was the missing database.
+
+Checked (in bash, as run-suites.sh runs it):
+- `grep -m1 -E "studio/tests/check_s6_refusal_states_browser.ts"` (run-suites.sh:404) now picks the new line, and the
+  run-suites.sh:417 regex matches it. It gives name `s6`, port `4461`, two settings (`AI_LIVE=off`,
+  `PLATFORM_IDENTITY=local`), tool `tsx` and args ` 4461 xr_studio_s6`. With a lane prefix (tried with `p1`, slot shift
+  to 5461) the args are rewritten to ` 5461 xr_studio_p1s6 `, so a lane reads its own copy.
+- Copy clash: no other suite in `studio/tests/` uses copy name `s6`. Port 4461 is also the usage port of 9 other suites
+  (for example check_b155_siblings, check_forms_c36_rule_facts and check_csnt1n_person_note_browser). This is the existing
+  pattern, not a clash. run-suites.sh starts, runs and stops each copy in turn (lines 419-423). Separate lanes and slots
+  are shifted by `iname`/`iport` (lines 200-201).
+- I did not re-run the browser check. The builder reports 18/18 on a fresh isolated copy started from this exact line, and
+  the diff touches only a comment.
+
+Round count: this is a third round (a push after the round-2 Approve, REVIEW.md §6). I found no `Lead allows round 3:`
+line in the repository. I could not read the PR comments here. The approval below should be posted only with the tech
+lead's line, or the tech lead turns it into a `Fresh reviewer:` line.
+
+**Verdict: Approve**
+
+Reviewer: Approve 4b9920c7f0c4df9a809ff7401a19b51e1a695c99
