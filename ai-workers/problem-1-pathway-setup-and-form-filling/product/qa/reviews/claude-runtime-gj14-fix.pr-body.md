@@ -19,23 +19,32 @@ What could break: (1) the status-expiry route's superseded check (now SQL; K5 ke
 * `api/src/features/case-milestones.ts`, `contracts/milestones.ts`: `decisionId` on `MilestoneView`.
 * `web/src/runtime/milestones.tsx`: the offers list, `ExpiryDialog`, plain words for the codes above, the decisions read refreshed after a write.
 * `tests/check_sa1b_keydates.ts`: K5 adds a decision stamped `15:00:00.123456Z` (as `now()` stamps) and a correction 333 µs later in the same millisecond.
-* `tests/check_gj14fix_status_expiry_browser.ts` (new): the act walked by screens.
+* `tests/check_gj14fix_status_expiry_browser.ts` (new): the act walked by screens (e1-e4), including a correction to Refused made meanwhile (e4).
+* Breaker m2: the date picker offers today to 10 years ahead (what the API accepts; the API still decides, in the firm's zone).
 * `tests/qa/check_qa_gj14_renewal_screens.ts`: taken unchanged from `claude/qa-golden-journeys-20261214b` (the qa lane's check; also on that branch's PR).
 * Module rows: `api/src/features/MODULE.rows/GJ14-FIX.md`, `web/src/runtime/MODULE.rows/GJ14-FIX.md`.
 
 ## Done when; stop after 3 tries on any one check
 * `check_qa_gj14_renewal_screens.ts` passes with no test-only truncation, twice: **26/26, twice** (see the note on the count below).
 * `check_sa1b_keydates.ts` green: **30/30**.
-* `check_gj14fix_status_expiry_browser.ts`: **20/20**.
+* `check_gj14fix_status_expiry_browser.ts`: **23/23**.
 * Reviewer and breaker rounds (results below).
 
-Mutation: restoring the old `tx.caseDecision.count({ … recordedAt: { gt: d.recordedAt } … })` makes `check_sa1b_keydates.ts` fail "SA1B K5 pass (QA-1210): an approval recorded at a sub-millisecond time … is its filing's latest decision" (29/30, exit 1). Tree restored after.
+Mutation: restoring the old `tx.caseDecision.count({ … recordedAt: { gt: d.recordedAt } … })` makes `check_sa1b_keydates.ts` fail "SA1B K5 pass (QA-1210): an approval recorded at a sub-millisecond time … is its filing's latest decision" (29/30, exit 1). Tree restored after. Second mutation (breaker M1): dropping the decisions refresh from `useSend`'s `refresh()` fails "GJ14-FIX e4 pass: without a reload, the offer is gone once the filing's latest decision is a refusal" (21/23, exit 1). Tree restored after.
+
+Docs read: none (no new library API).
 
 **Note on 27/27 (for the Lead and qa):** the qa check has 27 lines only when its "k2 cause" line runs, and that line runs only after a 409 DECISION_SUPERSEDED, to apply the test-only truncation. With QA-1210 fixed the 409 never comes, so the truncation never runs and the check has 26 lines: 26/26 is the "no truncation" result. Its k2 "by screens" line passes on its static search of `web/src` for the route; `check_gj14fix_status_expiry_browser.ts` walks the act itself.
 
 ## Checks and results
+* On head 833fdcb6d7 (after breaker round 1):
+  * `check_qa_gj14_renewal_screens.ts`, fresh isolated copy `qa_gj14` :4476 each run: **26/26 exit 0, twice**.
+  * `check_gj14fix_status_expiry_browser.ts`, isolated copy `gj14fix` :4477: **23/23 exit 0**.
+  * `check_sa1b_keydates.ts`: **30/30 exit 0**.
+* Earlier, on 92bc9cf402 / 98b98717fc:
 * `check_sa1b_keydates.ts` (scratch database): 30/30, exit 0.
 * `check_csdl3_milestones.ts` (neighbour, the step view): 43/43, exit 0.
+* `check_csdl3_milestones_browser.ts` (neighbour, Government steps by screens), isolated copy `csdl3b` :4651: 22/22, exit 0.
 * `check_qa_gj14_renewal_screens.ts`, isolated copy `qa_gj14` :4476, PLATFORM_IDENTITY=local, AI_LIVE=off, fresh copy each run: run 1 26/26 exit 0, run 2 26/26 exit 0; the k2 API line: 201 on the decision recorded by the dialog a moment before.
 * `check_gj14fix_status_expiry_browser.ts`, same kind of copy: 20/20, exit 0 (axe clean on the open dialog and on the case page after; no sideways scroll at 400 px; no page error).
 * `npm run typecheck`: no new type errors (15 known, 0 fixed). eslint on the changed files: clean.
@@ -44,4 +53,6 @@ Mutation: restoring the old `tx.caseDecision.count({ … recordedAt: { gt: d.rec
 Card unchanged: row fragments added instead (P-712).
 
 ## Reviews
-(filled in at each round)
+* **Reviewer round 1** (fresh, on 502acdd27d): Approve, 0 Important, 1 Nit; journey score 9.5/10. Its own runs: browser check 20/20 twice, qa check 26/26, sa1b 30/30, csdl3 43/43. Nit 1 (decisions read not refreshed after a 409): fixed in f772b3c091. Full: `prototype/studio/screens/GJ14-FIX/review.md`.
+* **Breaker round 1** (on 502acdd27d): 1 Major, 1 Minor; QA-1210's server fix held under every attack (corrections, same-microsecond tie, 6 parallel posts → one 201, idempotent replays, other firm 404, READ_ONLY 403 and no offer, closed case, 10-year limit, hostile text, family case, sign-in lost, keyboard, 200% zoom). M1 (stale offer after DECISION_SUPERSEDED / DECISION_REFUSED until a reload): fixed in f772b3c091, proven by e4 in 833fdcb6d7 (mutation 21/23). m2 (date picker limits): fixed in 833fdcb6d7. Out of scope, noted: a family case's status expiry line does not name whose it is (SA1B-KEYDATES), 15 px sideways scroll at 320 px from the case index links, READ_ONLY 403 on GET …/decisions, control characters in a reference refused with length words. Full: `prototype/studio/screens/GJ14-FIX/break-report.md`.
+* **Reviewer round 2**: (pending)
