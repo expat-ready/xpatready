@@ -42,6 +42,7 @@ import { AutomationTimingsPage } from "./automation/timings-page";
 import { ConnectionsPage, EmailPage } from "./mailbox/mailboxes-page";
 import { UnmatchedPage } from "./mailbox/unmatched-page";
 import { HelpPage } from "./help/help-page";
+import { SettingsHubPage } from "./settings/hub-page";
 
 export const routes: ModuleRoute[] = [
   { path: "/sign-in/callback", element: <CallbackPage /> },
@@ -70,6 +71,7 @@ export const routes: ModuleRoute[] = [
   { path: "/sign-up", element: <SignUpPage /> },   // PF-5s part 1 (public): Sign up, then Check your email
   { path: "/sign-up/verify", element: <VerifyPage /> },   // PF-5s part 1 (public): the email's link (PF-5's door writes it)
   { path: "/sign-up/invited", element: <InvitedSignUpPage /> },   // PF-5s S8 (public): a private sign-up link (R1.90; PF-5's GET|POST /api/public/signup/:token)
+  { path: "/platform/settings", element: <SettingsHubPage /> },   // ADOPT-13 (R1.92): the settings hub; each section keeps its own address below
   { path: "/settings/billing", element: <BillingPage /> },   // PF-5s part 2: Plan and billing (PF-5 part 2 returns from Stripe here)
   { path: "/platform/offices", element: <OfficesPage /> },   // PF-18s part 1: Offices (Owner and Admin)
   { path: "/platform/offices/:id", element: <OfficesPage /> },   // PF-31: one office's edit at its own address (a workspace tab)

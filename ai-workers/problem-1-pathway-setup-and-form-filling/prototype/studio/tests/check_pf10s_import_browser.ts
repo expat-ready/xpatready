@@ -11,6 +11,7 @@ import { chromium, type Page } from "playwright";
 import { client, recorder } from "./runtime/api.ts";
 import { COPY, doneWords, importWords, runBlocked, stateWords, stepOf, templateCsv, usedElsewhere, type Batch } from "../web/src/modules/platform/import/contract.ts";
 import launchLib from "../acceptance/lib/launch-options.cjs";
+import { hubHas } from "./lib/settings-hub.ts";   // ADOPT-13: the firm entries sit in the settings hub
 
 const { ok, summary } = recorder();
 const { default: AxeBuilder } = createRequire(import.meta.url)("@axe-core/playwright") as typeof import("@axe-core/playwright");
@@ -136,11 +137,13 @@ try {
   // BR-5: the Case Officer.
   const o = await signIn("user-O");
   await o.goto(`${BASE}/account`); await seen(o, "[data-account-section]");
-  const entry = await o.locator('[data-account-section="/platform/import"]').count();
+  const entry = await hubHas(o, "/platform/import");   // ADOPT-13: the hub lists the officer's sections
   await o.goto(`${BASE}/platform/import`);
   ok("PF-10s BR-5 fail: the Case Officer sees no Import entry and /platform/import says no access", entry === 0 && await seen(o, "[data-no-access]"), { entry });
-  const r = await signIn("user-R"); await r.goto(`${BASE}/account`); await seen(r, "[data-account-section]");
-  ok("PF-10s BR-5 pass: the Owner sees Import after Templates in My account's menu", await r.evaluate(() => [...document.querySelectorAll("[data-account-section]")].map((e) => e.getAttribute("data-account-section")).join(" ").includes("/platform/templates /platform/import")));
+  // ADOPT-13 (the tech lead's Q1 (A)): the settings hub puts Templates under Messages and Import under Data.
+  const r = await signIn("user-R"); await r.goto(`${BASE}/account`); await hubHas(r, "/platform/import");
+  const groupOfItem = (x: string) => r.locator(`[data-settings-hub] [data-settings-group]:has([data-settings-section="${x}"])`).getAttribute("data-settings-group");
+  ok("PF-10s BR-5 pass: the Owner sees Import in the settings hub's Data group, and Templates under Messages", await groupOfItem("/platform/import") === "data" && await groupOfItem("/platform/templates") === "messages");
   ok("PF-10s: no page error", errors.length === 0, errors.slice(0, 3));
 } catch (e) {
   ok("PF-10s: the check ran to its end", false, String(e).slice(0, 500));

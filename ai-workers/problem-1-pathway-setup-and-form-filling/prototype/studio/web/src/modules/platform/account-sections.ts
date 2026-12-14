@@ -15,6 +15,7 @@ export const ACCOUNT_SECTIONS: AccountSection[] = [
   { label: "Calendar", path: "/account/calendar", key: null, group: "account" },   // FO-3s5: own calendar connection, no key, every plan (AG-4-59, AG-4-40)
   { label: "Email", path: "/account/email", key: null, group: "account" },   // PF-19ms (R1.52): own mailbox, no key (AG-10-68 rule 7)
   { label: "Unmatched", path: "/platform/unmatched", key: null, group: "clients" },   // PF-19ms (challenge m6): everyone may own personal entries; the server filters
+  { label: "Settings", path: "/platform/settings", key: null, group: "firm" },   // ADOPT-13 (R1.92): the settings hub; in the side menu in place of the firm entries below (they sit in the hub, settings/hub-sections.ts); every role sees Advanced and Trust (no key), so no key here
   { label: "Connections", path: "/platform/connections", key: "agent/integration-mail-receive:manage", group: "firm" },   // PF-19ms (R1.52): firm mailboxes, Owner and Admin (AG-10-62 §8)
   { label: "Notifications", path: "/account/notifications", key: "agent/notification:manage-preferences", group: "account" },   // PF-18s part 3: everyone's own (all six roles hold the key)
   { label: "Team", path: "/platform/team", key: "agent/staff:manage", group: "firm" },   // PF-6 part 2a

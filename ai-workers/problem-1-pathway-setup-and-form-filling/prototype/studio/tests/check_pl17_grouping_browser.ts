@@ -10,6 +10,7 @@
 import { createRequire } from "node:module";
 import { chromium, type Page } from "playwright";
 import launchLib from "../acceptance/lib/launch-options.cjs";
+import { personRank } from "../engine/runtime/person-rank.ts"; // QA439-DECIDERS-FIRST: the page's own order
 
 const { default: AxeBuilder } = createRequire(import.meta.url)("@axe-core/playwright") as typeof import("@axe-core/playwright");
 const TAGS = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"];
@@ -54,9 +55,10 @@ if (!caseId) { await b.close(); console.log(`\n${pass} passed, ${fail} failed`);
 
 // 2. The client's view, by the API.
 type Part = { subjectId: string; section: string; title: string; group: unknown; questions: { fact: string; hidden: boolean; group: string | null }[] };
-const view = (await call("GET", `/runtime/cases/${caseId}/questionnaire`, undefined, CLIENT)).body as { sections: Part[]; case: { people: { subject_id: string }[] } } | null;
-// In the page's order (web/src/runtime/questionnaire.tsx byPerson): person by person, a relative right after their person.
-const at = (id: string) => { const [own, r] = id.split("/"); return (view?.case.people.findIndex((x) => x.subject_id === own) ?? 0) + (r ? 0.5 : 0); };
+const view = (await call("GET", `/runtime/cases/${caseId}/questionnaire`, undefined, CLIENT)).body as { sections: Part[]; case: { people: { subject_id: string; role: string }[] } } | null;
+// In the page's order (web/src/runtime/questionnaire.tsx byPerson, the client's: engine/runtime/person-rank.ts): person by
+// person, a relative right after their person, the application after the principal and theirs (QA439-DECIDERS-FIRST).
+const at = personRank((view?.case.people ?? []).map((x) => ({ id: x.subject_id, role: x.role })));
 const parts = [...(view?.sections ?? [])].sort((a, b) => at(a.subjectId) - at(b.subjectId));
 const relative = (p: Part) => p.subjectId.includes("/"), list = (p: Part) => !!p.group;
 ok("PL17-A1 the client reads their questionnaire", parts.length > 0, parts.length);
