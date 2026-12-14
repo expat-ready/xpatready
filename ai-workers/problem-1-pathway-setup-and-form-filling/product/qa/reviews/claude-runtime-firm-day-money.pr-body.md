@@ -51,8 +51,13 @@ On the demo: http://localhost:4400/money/exports as the Billing person: the form
 
 Cost: US$0 (live AI off, no model call). Context share: medium.
 
+## Review round 2 (819c9fe2a, then d0a779dca: a rename of this file only)
+* Reviewer: Approve d0a779dca (0 Important; journey score 9/10, the point off is the trust ledger's day, the follow-up below). Breaker: Approve d0a779dca (M1 fixed: panel = statement = PDF = export days in 30 period checks over 5 zones and both DST days; m1 fixed: 2,600 payments over 3 keyset pages in Toronto, Kiritimati and St_Johns on DST days, none lost or repeated; M2 reason accepted for Canadian zones).
+* Left as Nit/Minor, order within one day only (days, sums and paging right): reviewer N2 = breaker r2-b (a day-only payment sorts at 00:00 UTC's local time in the export file, first in the statement) and breaker r2-a (on a fall-back day the repeated hour sorts by wall-clock text). Both go in the follow-up row below.
+* Reports: `product/qa/reviews/claude-runtime-firm-day-money.review.md`, `….break-report.md`.
+
 ## Questions
-None for the founder. Question for the tech lead: payment entry still uses the UTC day as "today" (`invoices/money.ts`, the Record payment form, `to-move/page.tsx`) and the client's trust ledger prints the UTC day (`trust/party.tsx`). Recommendation: one follow-up runtime row under P-1026, "Payment entry and the trust ledger on the firm's day", Size S; no Canadian zone is wrong today.
+None for the founder. Question for the tech lead: payment entry still uses the UTC day as "today" (`invoices/money.ts`, the Record payment form, `to-move/page.tsx`) and the client's trust ledger prints the UTC day (`trust/party.tsx`). Recommendation: one follow-up runtime row under P-1026, "Payment entry and the trust ledger on the firm's day", Size S, also taking the export's order within a day (N2/r2-b, r2-a); no Canadian zone counts a non-future day wrong today.
 Question for the tech lead (recommendation: no): the ready export's link end is still written in UTC ("17 Nov 2026, 23:10 UTC"); it is a time, not a day, and is labelled. Change it to the firm's zone in a later row only if asked.
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
