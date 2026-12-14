@@ -50,3 +50,9 @@ Round 12 approves 78157cf0 (0 Important, 0 Nit, 1 Pre-existing), as recorded in 
 Reviewer: Approve 78157cf019960202a51432c98f6b2f6386462235
 
 Lead-read: since the read of 019652b8, app code has changed in `components/workspace.tsx` (7067dc67), `modules/platform/terms/terms-gate.tsx` (2426eba1), `components/frame.tsx` (4d87a436, 583c39cd, 78157cf0), and `App.tsx`, `runtime/cases.tsx` and `runtime/clients.tsx` (78157cf0: the picker's prop removed).
+
+## After round 12: CI fixes on 8f7717a4 (tests only, dc6eab4d)
+
+- `fast` and `parts (16)`: check_bk4a.ts BK-4a (2) still looked for the removed `area` prop; it now looks for `<PersonPicker />` in App.tsx and runtime/cases.tsx (22/22).
+- `parts (2)`: in check_pf5t_terms_browser.ts, a banner or terms read from the move to Settings > Terms was still in flight when the test published, met the 428 first and hid Show more. The test now waits for the reads asked so far to answer before it publishes. It failed every time locally before the fix, and passed 35/35 twice after.
+- No app code changed after 78157cf0: `git diff 78157cf019960202a51432c98f6b2f6386462235..<PR head> --stat` shows these two tests, review.md and this file. The tech lead decides whether the round-12 Approve stands or a fresh reviewer is needed for the two test changes.
