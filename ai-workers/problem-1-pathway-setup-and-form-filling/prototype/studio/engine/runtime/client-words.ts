@@ -119,7 +119,7 @@ export const DRAFTED: Readonly<Record<string, string>> = {
   "person.accompanies_subject": "Will {you} come to Canada with the principal applicant?",
   "case.accompanies_principal_applicant": "Will the family member come to Canada with the principal applicant?",
   "case.subject_is_principal_applicant": "Is this form about the principal applicant, not their spouse, partner or dependent child?",
-  "case.visit_contact_relationship": "How is the person or place you will visit in Canada related to you?",
+  "case.visit_contact_relationship": "How is the person or organisation you will visit in Canada related to you?",
   "relationship.accompanies_subject_to_canada": "Will this family member come to Canada with the applicant?",
   "relationship.has_no_siblings": "Is it true that {you} have no brothers or sisters at all?",
   "relationship.has_no_children": "Is it true that {you} have no children at all?",

@@ -7,7 +7,7 @@ import { clientQuestion } from "../engine/runtime/client-words.ts";
 import { COPY, supportReasonOf } from "../web/src/modules/platform/audit/contract.ts";
 import { historyWords } from "../web/src/modules/front-office/assessment/contract.ts";
 import { goingColdWords } from "../web/src/modules/front-office/automation/contract.ts";
-import { STATUS } from "../web/src/modules/front-office/retainers/contract.ts";
+import { showsPrepareLink, STATUS } from "../web/src/modules/front-office/retainers/contract.ts";
 import { acceptedDay, clientReads } from "../web/src/pages/client-words-copy.ts";
 import { recorder } from "./runtime/api.ts";
 const { ok, summary } = recorder();
@@ -39,11 +39,14 @@ ok("WRF-3 (QA-853): the text names the button it means (\"Edit\"), never \"Edit 
   !/data-next-step>Edit and resend/.test(declined) && /data-next-step>Edit makes version/.test(declined) && !/Edit and resend/.test(STATUS.DECLINED.tip + STATUS.EXPIRED.tip), STATUS.DECLINED.tip);
 ok("WRF-3 (QA-852, QA-854): a disabled Save says why, and a withdrawn retainer links to its prospect",
   /data-save-hint>Change something above to save version/.test(page) && /data-withdrawn-prospect>Open prospect/.test(page));
+ok("WRF-3 (QA-854, review I1): the withdrawn retainer's link shows only to someone who may prepare a retainer, never to a read-only person",
+  showsPrepareLink("WITHDRAWN", true, true) && !showsPrepareLink("WITHDRAWN", true, false) && !showsPrepareLink("WITHDRAWN", false, true) && !showsPrepareLink("DECLINED", true, true)
+  && /showsPrepareLink\(r\.status, r\.mayChange, can\(me, R_KEY\.draft\)\)/.test(page));
 
 // Class 4, what is shown is what is stored, in the team's date (QA-1163) and a check that says what is wrong (QA-1144 (a)).
 const r = clientReads("Where were you born?", "Where were him born?"), same = clientReads("Where were you born?", " Where were you born? ");
 ok("WRF-4 (QA-1163): \"The client reads\" shows the stored wording; typed words are a labelled preview; the date reads 13 Dec 2026",
-  r.reads === "Where were you born?" && r.preview === "Where were him born?" && same.preview === null && acceptedDay("2026-12-13T10:00:00Z") === "13 Dec 2026"
+  r.reads === "Where were you born?" && r.preview === "Where were him born?" && same.preview === null && acceptedDay("2026-12-13T10:00:00Z") === "13 Dec 2026" && acceptedDay("2026-09-03T10:00:00Z") === "3 Sep 2026"
   && !/toLocaleDateString\(\)/.test(src("web/src/pages/client-words-panel.tsx")), { r, day: acceptedDay("2026-12-13T10:00:00Z") });
 ok("WRF-4 (QA-1144 (a)): the funds check no longer says a negative amount \"is 0\"", !/for the stay is 0\./.test(src("tests/runtime/setup_visitor_visa.ts")));
 

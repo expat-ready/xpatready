@@ -17,7 +17,7 @@ import { can, Prospect } from "../sales/contract";
 import { Loading } from "../sales/loading";
 import { SalesFrame, useStaff } from "../sales/sales-frame";
 import { staffApi, StaffApiError, staffToken } from "../sales/session";
-import { cad, centsIn, isNoFee, NO_FEE, EDITABLE, R_KEY, Representatives, Retainer, STATUS, TemplateChecklist, Templates, VALUE_LABELS, WHEN } from "./contract";
+import { cad, centsIn, isNoFee, NO_FEE, EDITABLE, R_KEY, showsPrepareLink, Representatives, Retainer, STATUS, TemplateChecklist, Templates, VALUE_LABELS, WHEN } from "./contract";
 import { DeclinedNotice } from "./declined";
 import { OFFLINE_FROM, SignedOfflinePanel, WITHDRAWABLE, WithdrawPanel } from "./end-panels";
 import { FirmSignCard, SignedFiles } from "./firm-sign";
@@ -155,7 +155,7 @@ function RetainerBody({ id }: { id: string }) {
       {r.status === "DECLINED" ? <DeclinedNotice retainerId={r.id} client={client} version={r.version.n} mayEdit={mayEdit} /> : null}   {/* FO-5sd */}
       {!EDITABLE.includes(r.status) ? <Notice tone="info" title={r.status === "WITHDRAWN" ? "This retainer is withdrawn. Prepare a new one from the prospect." : `${client} has already signed. This retainer can no longer change.`}
         action={r.status === "SIGNED" ? <SignedFiles retainerId={r.id} client={client} />
-          : r.status === "WITHDRAWN" && r.prospect && r.mayChange ? <Link to={`/front-office/prospects/${r.prospect.id}`} className="text-sm text-text-link hover:underline" data-withdrawn-prospect>Open prospect {r.prospect.number} to prepare a new retainer</Link> : undefined} /> : null}   {/* QA-854 */}
+          : r.prospect && showsPrepareLink(r.status, r.mayChange, can(me, R_KEY.draft)) ? <Link to={`/front-office/prospects/${r.prospect.id}`} className="text-sm text-text-link hover:underline" data-withdrawn-prospect>Open prospect {r.prospect.number} to prepare a new retainer</Link> : undefined} /> : null}   {/* QA-854 */}
       {r.status === "CLIENT_SIGNED" || r.status === "SIGNED" ? <FirmSignCard r={r} client={client} repName={repName(r.representativeStaffId)} onChanged={reread} /> : null}
       {warnings.map((w) => <Notice key={w} tone="warn" title={w} />)}
       {error && !error.field && error.code !== "SEND_BLOCKED" ? <Notice tone="danger" title={error.text} action={noDisclosure && form ? (options[0].prints && !templateId ? <Button variant="link" size="sm" busy={save.isPending} onClick={resave}>Save version {next} with the disclosure</Button>

@@ -44,6 +44,9 @@ export const STATUS: Record<string, { label: string; tone: string; tip: string }
   EXPIRED: { label: "Expired", tone: "neutral", tip: "Not signed in time. Edit makes a new version to send again." },
 };
 /** FO-5's EDITABLE list (service.ts): Edit is offered on these (BR-9); once the client signed it is gone. */
+/** QA-854 (review I1): a withdrawn retainer's way on, "Open prospect … to prepare a new retainer", only for someone who
+ *  may change this retainer and may prepare one (the prospect card's own Prepare asks R_KEY.draft too). */
+export const showsPrepareLink = (status: string, mayChange: boolean, mayDraft: boolean) => status === "WITHDRAWN" && mayChange && mayDraft;
 export const EDITABLE = ["DRAFT", "SENT", "VIEWED", "DECLINED", "EXPIRED"];
 /** A new retainer can be prepared when the prospect has none open (FO-5's one-live rule; BR-10 M2). */
 export const CLOSED = ["WITHDRAWN", "EXPIRED"];
