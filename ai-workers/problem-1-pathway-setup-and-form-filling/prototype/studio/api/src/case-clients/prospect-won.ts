@@ -103,7 +103,22 @@ async function makeClient(tx: Tx, deps: ProspectWonDeps, firmId: string, deliver
   const client = await tx.caseClient.create({ data: { ...where, firmId, clientNumber: Number(n), ...subject, fileOwner: p.owner_staff_id, ...(p.assessment ? { leadAssessment: p.assessment } : {}), createdBy: PROSPECT_WON_ACTOR } });   // CS-106c: the lead's result, kept once
   const clientNumber = code(client.clientNumber);
   // The line sits on the prospect (the audit port takes area entities only until AUD-1 moves the case side onto it).
-  await deps.audit.record(tx, { firmId, actor: PROSPECT_WON_ACTOR, action: EVENT.CLIENT_CREATED, entity: "fo_prospect", entityKey: p.prospect_id,
+  // DEMO-RESET-TIMELINE: a demo reset deletes the case side's clients but keeps the prospect's trail (the platform's
+  // chained lines), so the catch-up remakes the client. When the prospect's newest client.created line already names
+  // this same client (its code, and the same front-office person or company, name and kind), the remade client writes no
+  // second line; client.created is still sent. A remade client with another code writes its line, so the timeline never
+  // names a code that is now another client's (review r1 I1); the catch-up remakes clients in the order they were won,
+  // so a reset gives each the code it had (catchUpProspectsWon below).
+  // The line's firm is its firm_id column (indexed with at; the port writes it with the detail's firmId, which
+  // front-office/sales/timeline.ts filters on).
+  const [was] = await tx.$queryRaw<{ number: string | null; person: string | null; company: string | null; name: string | null; kind: string | null }[]>`
+    select detail->>'clientNumber' as number, detail->>'foPersonId_after' as person, detail->>'foCompanyId_after' as company, detail->>'displayName_after' as name, detail->>'kind' as kind
+      from audit_event
+     where firm_id = ${firmId}::uuid and entity = 'fo_prospect' and entity_key = ${p.prospect_id} and action = ${EVENT.CLIENT_CREATED}
+     order by at desc, id limit 1`;
+  const remade = !!was && was.number === clientNumber && was.kind === client.displayKind && was.name === client.displayName
+    && (was.person ?? null) === (client.foPersonId ?? null) && (was.company ?? null) === (client.foCompanyId ?? null);
+  if (!remade) await deps.audit.record(tx, { firmId, actor: PROSPECT_WON_ACTOR, action: EVENT.CLIENT_CREATED, entity: "fo_prospect", entityKey: p.prospect_id,
     summary: `The won prospect became client ${clientNumber}; "Open a case?" is offered.`, detail: { clientId: client.id, clientNumber, prospectId: p.prospect_id, kind: client.displayKind, wonVia: p.won_via },
     before: null, after: { clientNumber, displayName: client.displayName, displayKind: client.displayKind, foPersonId: client.foPersonId, foCompanyId: client.foCompanyId, fileOwner: client.fileOwner } });
   await tx.moduleEvent.create({ data: { firmId, type: EVENT.CLIENT_CREATED, subjectId: client.id, payload: ClientCreatedPayload.parse({ firm_id: firmId, prospect_id: p.prospect_id, client_id: client.id, client_number: clientNumber }) } });
@@ -139,8 +154,11 @@ export async function catchUpProspectsWon(db: PrismaClient, deps: ProspectWonDep
   /** CS-K1 part 2: how each prospect runs (the app's poller: as its own firm, withFirm); a suite or the tool runs it as is.
    *  It may answer null: the prospect is not tried this run (the poller's backoff after a failure, PF-12b). */
   each: <T>(firmId: string, fn: () => Promise<T>, prospectId: string) => Promise<T | null> = (_f, fn) => fn()): Promise<WonCatchUp> {
+  // DEMO-RESET-TIMELINE (review r1 P1): in the order the prospects were won (each one's standing win), not by prospect
+  // id, so a demo reset, which starts the client numbers again, gives each remade client the code it had.
   const rows = await db.$queryRaw<{ firm_id: string; prospect_id: string; payload: unknown }[]>`
-    select distinct on (e.firm_id, e.subject_id) e.firm_id::text as firm_id, e.subject_id as prospect_id, e.payload
+    select w.firm_id, w.prospect_id, w.payload from (
+    select distinct on (e.firm_id, e.subject_id) e.firm_id::text as firm_id, e.subject_id as prospect_id, e.payload, e.seq
       from module_event e join platform_firm f on f.id = e.firm_id
      where e.type = ${EVENT.PROSPECT_WON} and f.status::text not in ('DELETED', 'ABANDONED')
        and not exists (select 1 from module_event u where u.firm_id = e.firm_id and u.subject_id = e.subject_id and u.type = ${EVENT.PROSPECT_UNCONVERTED} and u.seq > e.seq)
@@ -148,7 +166,8 @@ export async function catchUpProspectsWon(db: PrismaClient, deps: ProspectWonDep
        and not exists (select 1 from case_client c where c.firm_id = e.firm_id and c.workspace_id = ${deps.workspaceId}::uuid and c.prospect_id::text = e.subject_id
              -- a client with no case whose kind is no longer the won subject's is taken again: it follows the prospect
              and (c.display_kind = case when e.payload->'subject'->>'subject' = 'PERSON' then 'PERSON' else 'COMPANY' end or exists (select 1 from runtime_case r where r.client_id = c.id)))
-     order by e.firm_id, e.subject_id, e.seq desc`;
+     order by e.firm_id, e.subject_id, e.seq desc) w
+     order by w.seq`;
   const out: WonCatchUp = { results: [], failed: [] };
   for (const r of rows) {
     try { const made = await each(r.firm_id, () => onProspectWon(db, { type: EVENT.PROSPECT_WON, firmId: r.firm_id, payload: r.payload }, deps), r.prospect_id); if (made) out.results.push(made); }   // made null: not tried this run (PF-12b backoff)
