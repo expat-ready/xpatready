@@ -66,7 +66,7 @@ let app: { close(): Promise<void> } | undefined;
 type Kind = { kind: string; count: number; first?: string[]; notes: string[] };
 type Work = { to: string | null; moved: number; unassigned: number; needs: { kind: string; id: string; label: string; why: string }[]; failed?: string };
 type Body = { kinds?: Kind[]; count?: number; receivers?: { id: string; name: string }[]; suggested?: { id: string; why: string } | null; status?: string | number; work?: Work;
-  fields?: Record<string, string>; detail?: string; items?: { id: string; handedFrom?: string }[] };
+  fields?: Record<string, string>; detail?: string; code?: string; items?: { id: string; handedFrom?: string }[] };
 
 const HOUR = 3_600_000;
 const now = new Date(Math.ceil((Date.now() + 2 * HOUR) / HOUR) * HOUR);   // the booking service's clock, on the hour
