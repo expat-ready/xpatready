@@ -18,10 +18,11 @@
 // themselves come from Stripe's events, FO-7c). Sample firm only; US$0, no Stripe call, live AI off.
 // Screenshots (deviceScaleFactor 1) in product/screens/fo-7s-money/build/. Run from prototype/:
 //   zsh studio/tools/isolated.sh fo7s2 4762 start AI_LIVE=off PLATFORM_IDENTITY=local && tsx studio/tests/check_fo7s2_card_browser.ts 4762 xr_studio_fo7s2
+// (CPU_THROTTLE=4 before tsx slows every tab's CPU 4x, as on a slow CI shard; QA-930.)
 import { mkdirSync } from "node:fs";
 import { createRequire } from "node:module";
 import { join } from "node:path";
-import { chromium, type Browser, type Page } from "playwright";
+import { chromium, type Browser, type Locator, type Page } from "playwright";
 import launchLib from "../acceptance/lib/launch-options.cjs";
 import { READ_FAILED, said, safeStripeUrl } from "../web/src/modules/client-money/settings/card-payments/contract.ts";
 import { client, recorder } from "./runtime/api.ts";
@@ -59,10 +60,25 @@ const audits = () => sql(`select count(*) from audit_event where firm_id = '${A}
 
 const browser: Browser = await chromium.launch(launchLib.chromiumOptions({ headless: process.env.HEADED !== "1" }));   // LR-183: the shared launch order
 const errs: string[] = [];
+/** QA930-FOCUS-REST (review Nit 2): a wait's result as a boolean: false only on a timeout (any other error throws). */
+const inTime = (w: Promise<unknown>) => w.then(() => true, (e: Error) => { if (e.name === "TimeoutError") return false; throw e; });
+/** QA-930: waits (up to ms) until focus is inside the refusal's focusable box; false only on a timeout (any other error throws). */
+const focusedOnRefusal = (p: Page, ms = 10_000) =>
+  inTime(p.waitForFunction(() => !!document.activeElement?.closest("[tabindex='-1']")?.querySelector("[data-card-refused]"), undefined, { timeout: ms }));
+/** QA930-FOCUS-REST: the same wait for any element (by selector); false only on a timeout. */
+const focusedOn = (p: Page, sel: string, ms = 10_000) => inTime(p.waitForFunction((q) => !!document.activeElement?.matches(q), sel, { timeout: ms }));
+/** QA930-FOCUS-REST: waits until a new sign-in (another token than `old`) is stored; false only on a timeout. */
+const newSignIn = (p: Page, old: string, ms = 15_000) => inTime(p.waitForFunction((o) => JSON.parse(sessionStorage.getItem("xr-staff-session") ?? "{}").token !== o, old, { timeout: ms }));
+/** QA930-FOCUS-REST: a wait whose timeout goes into the check's own line (never swallowed): false only on a timeout. */
+const shows = (l: Locator, ms: number) => inTime(l.waitFor({ timeout: ms }));
+/** What has focus now, for a failed line's detail (review Nit). */
+const focusNow = (p: Page) => p.evaluate(() => (document.activeElement?.outerHTML ?? "none").split(">")[0] + ">");
 const tab = async (token: string, width = 1440) => {
   const ctx = await browser.newContext({ viewport: { width, height: 900 }, deviceScaleFactor: 1, colorScheme: "light", reducedMotion: "reduce" });
   await ctx.addInitScript((t) => { if (!sessionStorage.getItem("xr-staff-session")) sessionStorage.setItem("xr-staff-session", JSON.stringify({ token: t, expiresAt: Date.now() + 3_600_000 })); }, token);
   const p = await ctx.newPage(); p.on("pageerror", (e) => errs.push(e.message));
+  // QA-930: CPU_THROTTLE=4 slows the page's CPU (Chromium's own throttling) to reproduce a slow CI shard.
+  if (Number(process.env.CPU_THROTTLE) > 1) await (await ctx.newCDPSession(p)).send("Emulation.setCPUThrottlingRate", { rate: Number(process.env.CPU_THROTTLE) });
   return p;
 };
 const open = async (p: Page, q = "") => { await p.goto(`${BASE}/money/settings/getting-paid${q}`); await p.locator('[data-card-words], [data-card-error]').first().waitFor({ timeout: 60_000 }); };
@@ -109,7 +125,28 @@ try {
   await open(po); await po.locator("[data-card-step]").click();
   await po.locator("[data-card-refused]").waitFor({ timeout: 20_000 });
   ok("FO-7s2 S3 pass: on a server with no Stripe key, Connect says \"Card payments are not set up on this server yet. Nothing was changed.\"", (await po.locator("[data-card-refused]").innerText()) === "Card payments are not set up on this server yet. Nothing was changed.");
-  ok("FO-7s2 K pass: after the refusal, focus is on its words, never the page (review m2)", await po.evaluate(() => !!document.activeElement?.closest("[tabindex='-1']")?.querySelector("[data-card-refused]")));
+  // QA-930: the page moves focus in the next animation frame, so the check waits on the focus state, never reads it at once.
+  ok("FO-7s2 K pass: after the refusal, focus is on its words, never the page (review m2)", await focusedOnRefusal(po), await focusNow(po));
+  {
+    // QA-930 (review round 1, Important): the page itself sometimes left focus on the page (its frame ran before the refusal
+    // was drawn, about 1 in 20 by keyboard). Twenty refused Connects by keyboard, each must end with focus on the words.
+    const missed: string[] = [];
+    for (let i = 0; i < 20; i++) {
+      await po.locator("[data-card-step]").focus(); await po.keyboard.press("Enter");
+      if (!(await focusedOnRefusal(po, 5_000))) missed.push(`#${i + 1}: ${await focusNow(po)}`);
+    }
+    ok("FO-7s2 K fail: in 20 refused Connects by keyboard, focus never stays on the page (QA-930)", missed.length === 0, missed);
+  }
+  {
+    // QA-930 fail step: the wait itself catches a refusal that never takes focus (and accepts one focused a frame later).
+    const pz = await browser.newPage();
+    await pz.setContent(`<button id="b">Connect</button><div tabindex="-1" id="n"><span data-card-refused>Refused.</span></div>`);
+    await pz.focus("#b");
+    ok("FO-7s2 K fail: a refusal that never takes focus is caught by the wait (QA-930)", !(await focusedOnRefusal(pz, 1_000)));
+    await pz.evaluate(() => requestAnimationFrame(() => (document.getElementById("n") as HTMLElement).focus()));
+    ok("FO-7s2 K pass: a refusal focused in the next frame is found by the wait (QA-930)", await focusedOnRefusal(pz, 1_000));
+    await pz.close();
+  }
   ok("FO-7s2 S3 fail: nothing was written (no account, no audit line) and the page stayed here", sql(`select status from money_payment_account where firm_id = '${A}'`) === "NOT_CONNECTED" && audits() === before && po.url().startsWith(BASE), { audits: [before, audits()], url: po.url() });
 
   // ---------------------------------------------------------------------------------------------- S4: step-up first, then Stripe
@@ -143,6 +180,15 @@ try {
   ok("FO-7s2 S4 (pure): only Stripe's set-up host (or the fake rail's) on https and the default port is followed (break m7)", safeStripeUrl("https://connect.stripe.com/setup/e/acct_1/x") && !safeStripeUrl("http://connect.stripe.com/x") && !safeStripeUrl("https://connect.stripe.com:8443/x") && !safeStripeUrl("https://evil.stripe.com/x") && !safeStripeUrl("https://u@connect.stripe.com/x") && !safeStripeUrl("https://stripe.com.evil.example/x") && !safeStripeUrl("javascript:alert(1)"));
 
   // ---------------------------------------------------------------------------------------------- S4 M1: Cancel drops it
+  // QA930-FOCUS-REST (review round 1, Important): a plain Cancel, and a plain Escape, on "Confirm it's you" put focus back on
+  // Connect, never on the page (review m2, break m5; WCAG 2.4.3). Nothing is sent either way.
+  for (const how of ["Cancel", "Escape"] as const) {
+    calls = 0;
+    await open(ps); await ps.locator("[data-card-step]").focus(); await ps.keyboard.press("Enter"); await dialog.waitFor({ timeout: 20_000 });
+    if (how === "Cancel") await dialog.getByRole("button", { name: "Cancel" }).click(); else await ps.keyboard.press("Escape");
+    const back = await focusedOn(ps, "[data-card-step]", 5_000);
+    ok(`FO-7s2 K pass: ${how} on "Confirm it's you" puts focus back on Connect, never on the page (QA930-FOCUS-REST)`, back && calls === 1, { calls, focus: await focusNow(ps) });
+  }
   // Break M1: "Sign in again" slowed by 2.5 s, Cancel pressed meanwhile: when the sign-in lands, no Connect is sent.
   calls = 0; answer = "https://connect.fake-rail.example/setup/acct_fo7s2sample/2";
   // Round 2: both of the dialog's calls are slowed (its /platform/me read comes before it keeps the change), so Cancel lands
@@ -156,12 +202,13 @@ try {
   if (!ps.url().startsWith(BASE)) await open(ps);
   await ps.locator("[data-card-words]").waitFor({ timeout: 30_000 });
   await ps.unroute("**/api/platform/me"); await ps.unroute("**/api/platform/session/local");
-  await ps.waitForTimeout(3000);   // the slowed sign-in lands
+  // QA930-FOCUS-REST: waits until the slowed sign-in is stored and focus is on the button, never a fixed sleep.
+  const landed = await newSignIn(ps, TOWNER), settled = landed && await focusedOn(ps, "[data-card-step]");   // review Nit 3: which wait failed
   TOWNER = await ps.evaluate(() => JSON.parse(sessionStorage.getItem("xr-staff-session") ?? "{}").token as string);
-  ok("FO-7s2 K pass: after a Cancel while the sign-in was slow, focus is back on the button once the page settles (break round 2 m8)", await ps.locator("[data-card-step]").evaluate((el) => el === document.activeElement));
+  ok("FO-7s2 K pass: after a Cancel while the sign-in was slow, focus is back on the button once the page settles (break round 2 m8)", settled, { landed, focus: await focusNow(ps) });
   // Break round 2 M1(a): Back from Getting paid while the slow sign-in runs (no Cancel): nothing is sent from the page left.
   calls = 0;
-  await ps.goto(`${BASE}/money/invoices`); await ps.waitForLoadState("networkidle").catch(() => undefined);
+  await ps.goto(`${BASE}/money/invoices`);   // QA930-FOCUS-REST: the click below waits for the menu itself (no silent catch)
   await ps.locator('nav[aria-label="Money"] [data-money-menu="Getting paid"]').click(); await ps.locator("[data-card-step]").waitFor({ timeout: 30_000 });
   await ps.locator("[data-card-step]").click(); await dialog.waitFor({ timeout: 20_000 });
   for (const path of ["**/api/platform/session/local"]) await ps.route(path, async (r) => { await new Promise((ok2) => setTimeout(ok2, 2500)); await r.continue(); });
@@ -169,7 +216,8 @@ try {
   await ps.goBack(); await ps.waitForTimeout(9000);
   ok("FO-7s2 S4 M1 fail: browser Back during a slow sign-in again (the change already kept) sends no Connect from the page left; the browser stays here", calls === 1 && ps.url().startsWith(`${BASE}/money/invoices`), { calls, url: ps.url() });
   await ps.unroute("**/api/platform/session/local");
-  await ps.waitForTimeout(3000);
+  // QA930-FOCUS-REST: waits until the slowed sign-in is stored (never a fixed sleep); a timeout is its own failed line.
+  ok("FO-7s2 S4 M1 pass: the slow sign-in again still lands after Back (the new session is stored)", await newSignIn(ps, TOWNER));
   TOWNER = await ps.evaluate(() => JSON.parse(sessionStorage.getItem("xr-staff-session") ?? "{}").token as string);
 
   // ---------------------------------------------------------------------------------------------- S5: back from Stripe
@@ -195,40 +243,40 @@ try {
   // On this copy (local) the fake rail reads any account as charges enabled, so the real check moves PENDING → ACTIVE.
   setState("PENDING", false);
   const pc = await tab(TOWNER); await open(pc, "?account=return");
-  await pc.getByText("Clients can pay invoices by card. Money goes to your own Stripe account.").waitFor({ timeout: 20_000 }).catch(() => undefined);
+  const returnActive = await shows(pc.getByText("Clients can pay invoices by card. Money goes to your own Stripe account.", { exact: true }), 20_000);
   await shot(pc, "card-return-checked-1440");
   ok("FO-7c part 5 pass: back from Stripe (seeded Pending), the page's own check reads the account from the rail and shows Active in words, with no stale \"checking\" line and no Check again",
-    (await pc.locator("[data-card-words]").innerText()) === "Clients can pay invoices by card. Money goes to your own Stripe account." && (await pc.locator("[data-card-back]").count()) === 0 && (await pc.locator("[data-card-check]").count()) === 0
+    returnActive && (await pc.locator("[data-card-words]").innerText()) === "Clients can pay invoices by card. Money goes to your own Stripe account." && (await pc.locator("[data-card-back]").count()) === 0 && (await pc.locator("[data-card-check]").count()) === 0
     && sql(`select status::text from money_payment_account where firm_id = '${A}'`) === "ACTIVE");
   setState("PENDING", false);
   await open(pc);
   const offered = await pc.locator("[data-card-check]").count(), noReturnCheck = sql(`select status::text from money_payment_account where firm_id = '${A}'`);
   await pc.locator("[data-card-check]").click();
-  await pc.getByText("Clients can pay invoices by card. Money goes to your own Stripe account.").waitFor({ timeout: 20_000 }).catch(() => undefined);
+  const checkedActive = await shows(pc.getByText("Clients can pay invoices by card. Money goes to your own Stripe account.", { exact: true }), 20_000);
   ok("FO-7c part 5 pass: Pending offers Check again (opening the page alone reads nothing from Stripe); pressing it reads the account and shows Active",
-    offered === 1 && noReturnCheck === "PENDING" && (await pc.locator("[data-card-words]").innerText()) === "Clients can pay invoices by card. Money goes to your own Stripe account." && sql(`select status::text from money_payment_account where firm_id = '${A}'`) === "ACTIVE", { offered, noReturnCheck });
-  const focused = await pc.evaluate(() => document.activeElement?.hasAttribute("data-card-words") ?? false), announced = await pc.locator("[data-card-checked]").innerText();
+    checkedActive && offered === 1 && noReturnCheck === "PENDING" && (await pc.locator("[data-card-words]").innerText()) === "Clients can pay invoices by card. Money goes to your own Stripe account." && sql(`select status::text from money_payment_account where firm_id = '${A}'`) === "ACTIVE", { offered, noReturnCheck });
+  const focused = await focusedOn(pc, "[data-card-words]"), announced = await pc.locator("[data-card-checked]").innerText();
   ok("FO-7c part 5 pass (review N1, breaker Minor 3): after Check again, focus is on the status words (the button left with Pending) and a status line says it was checked",
-    focused && announced === "Checked with Stripe just now. Clients can pay invoices by card. Money goes to your own Stripe account.", { focused, announced });
+    focused && announced === "Checked with Stripe just now. Clients can pay invoices by card. Money goes to your own Stripe account.", { focused, announced, focus: await focusNow(pc) });
   setState("PENDING", false); await open(pc);
   await pc.route("**/api/front-office/money/payment-account/check", (r) => r.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ status: "PENDING", chargesEnabled: false, payoutsEnabled: false, alert: null }) }));
-  await pc.locator("[data-card-check]").click(); await pc.locator("[data-card-checked]", { hasText: "Checked" }).waitFor({ timeout: 10_000 }).catch(() => undefined);
+  await pc.locator("[data-card-check]").click(); const stillChecked = await shows(pc.locator("[data-card-checked]", { hasText: "Checked" }), 10_000);
   ok("FO-7c part 5 pass (breaker Minor 2): Stripe still Pending → Check again still says it checked (\"Checked with Stripe just now. Stripe is checking your details.\") and stays offered",
-    (await pc.locator("[data-card-checked]").innerText()) === "Checked with Stripe just now. Stripe is checking your details." && (await pc.locator("[data-card-check]").count()) === 1);
+    stillChecked && (await pc.locator("[data-card-checked]").innerText()) === "Checked with Stripe just now. Stripe is checking your details." && (await pc.locator("[data-card-check]").count()) === 1);
   await pc.unroute("**/api/front-office/money/payment-account/check");
   setState("PENDING", false);
   await pc.route("**/api/front-office/money/payment-account/check", (r) => r.fulfill({ status: 502, contentType: "application/problem+json", body: JSON.stringify({ status: 502, code: "PAYMENT_ACCOUNT_NOT_READABLE", title: "Not read", detail: "upstream acct_x" }) }));
   await open(pc, "?account=return");
-  await pc.locator("[data-card-check-error]").waitFor({ timeout: 10_000 }).catch(() => undefined);
+  const failShown = await shows(pc.locator("[data-card-check-error]"), 10_000);
   const failText = await pc.locator("[data-card-payments]").innerText();
   ok("FO-7c part 5 fail: a check Stripe cannot answer (the account cannot be read) shows the page's read-failed words, keeps the stored status (Pending) and Check again, never the server's text",
-    (await pc.locator("[data-card-check-error]").innerText()) === READ_FAILED && (await pc.locator("[data-card-words]").innerText()) === "Stripe is checking your details." && (await pc.locator("[data-card-check]").count()) === 1 && !/acct_|Not read/.test(failText)
+    failShown && (await pc.locator("[data-card-check-error]").innerText()) === READ_FAILED && (await pc.locator("[data-card-words]").innerText()) === "Stripe is checking your details." && (await pc.locator("[data-card-check]").count()) === 1 && !/acct_|Not read/.test(failText)
     && (await pc.locator("[data-card-back]").count()) === 0 && (await pc.locator("[data-card-checked]").innerText()) === "", failText);   // breaker Nit 1: no "Stripe now checks" beside it
   await pc.unroute("**/api/front-office/money/payment-account/check");
   setState("PENDING", false);
   await pc.route("**/api/front-office/money/payment-account/check", (r) => r.fulfill({ status: 503, contentType: "application/problem+json", body: JSON.stringify({ status: 503, code: "PAYMENT_ACCOUNT_NOT_SET_UP", title: "Card payments are not set up here", detail: "x" }) }));
-  await open(pc); await pc.locator("[data-card-check]").click(); await pc.locator("[data-card-check-error]").waitFor({ timeout: 10_000 }).catch(() => undefined);
-  ok("FO-7c part 5 fail (breaker Nit 2): a server with no Stripe settings says so on Check again, not \"try again in a minute\"", (await pc.locator("[data-card-check-error]").innerText()) === "Card payments are not set up on this server yet. Nothing was changed.");
+  await open(pc); await pc.locator("[data-card-check]").click(); const notSetUp = await shows(pc.locator("[data-card-check-error]"), 10_000);
+  ok("FO-7c part 5 fail (breaker Nit 2): a server with no Stripe settings says so on Check again, not \"try again in a minute\"", notSetUp && (await pc.locator("[data-card-check-error]").innerText()) === "Card payments are not set up on this server yet. Nothing was changed.");
   await pc.unroute("**/api/front-office/money/payment-account/check");
   setState("NOT_CONNECTED", false); await open(pc);
   ok("FO-7c part 5 fail: with no account, no Check again (Connect with Stripe only)", (await pc.locator("[data-card-check]").count()) === 0 && (await pc.locator("[data-card-step]").innerText()) === "Connect with Stripe");

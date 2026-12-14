@@ -32,7 +32,7 @@ import type { FilesPort } from "../../ports/files.ts";
 import { checkFile, KINDS, NOTHING_STORED, SCRIPTS_FLAG, type Checked, type FileKind, type RefusalReason } from "./platform/files/file-type.ts";
 import { flagsOf, translationLines, type DocFlags, type TranslationLine } from "./case-document-flags.ts"; // CS-D7
 import type { SnapTypeDefaults } from "../../engine/snapshot.ts";
-import { DocumentRequestedPayload, EVENT } from "../../ports/events.ts";   // AG9-REQUEST
+import { DocumentReceivedPayload, DocumentRequestedPayload, EVENT } from "../../ports/events.ts";   // AG9-REQUEST, AG11-DOCCHASE
 import type { MessagePort } from "../../ports/messages.ts";
 import { normaliseAddress } from "../../ports/consent.ts";
 import { logPort } from "./platform/observability/log.ts";
@@ -430,8 +430,9 @@ export class CaseChecklists {
   /** AG9-REQUEST (AG-9-63): the case officer adds an "Other" document, named in words, for one person: a line of its own
    *  on that person's list only, requested at once with its due date. */
   async addOther(actor: Actor, caseId: string, body: unknown) {
-    const b = parse(AddOther, body);
+    // NIGHTLY-RED-1211 (j_10 W5): the case first (a malformed or unknown id is 404, the case side's rule), then the body.
     const c = await this.r.reach(actor, caseId, "officer");
+    const b = parse(AddOther, body);
     const due = await this.dueFor(c, b.due_on);
     const list = await this.stored(c);
     const person = list.derived ? list.people.find((p) => p.subject === b.subject_id.toLowerCase()) : undefined;
@@ -633,7 +634,7 @@ export class CaseChecklists {
    *  uploader, `audit` (a signed-in staff member's `staff:<id>`) on the audit lines, else `id`. CS-D1 part 1: `stored` is
    *  the file's key, already in FilesPort: the rail's own for an upload door (PF-F3's gate judges its reads), else the one
    *  withStoredCaseFile put (with its id). */
-  async storeOnLine(tx: Prisma.TransactionClient, t: LineTarget, bytes: Uint8Array, checked: Awaited<ReturnType<typeof checkedCaseFile>>, by: { id: string; name: string; audit?: string }, stored: { key: string; docId?: string }) {
+  async storeOnLine(tx: Prisma.TransactionClient, t: LineTarget, bytes: Uint8Array, checked: Awaited<ReturnType<typeof checkedCaseFile>>, by: { id: string; name: string; audit?: string; duties?: readonly string[] }, stored: { key: string; docId?: string }) {
     const { c, row, shown, person, id, member } = t;
     const docId = stored.docId ?? randomUUID(), key = stored.key, sha256 = createHash("sha256").update(bytes).digest("hex");
     const audit = new Audit(tx as unknown as Db), auditBy = by.audit ?? by.id;
@@ -652,6 +653,13 @@ export class CaseChecklists {
     await tx.caseDocument.create({ data: { id: docId, workspaceId: c.workspaceId, subjectId: row.subjectId, documentType: member.key, checklistLineId: id, fileName: checked.name,
       mediaType: checked.mediaType, sizeBytes: bytes.length, sha256, firmId: c.firmId, storageKey: key, uploadedBy: by.id, uploadedAt: now, language: was?.language ?? null } });
     await this.recount(tx, audit, by, auditBy, c, t, member.key);
+    // AG11-DOCCHASE (AG-11-22, AG-11-96): a client's file that makes a line staff asked for Received writes
+    // `document.received` in this transaction (the acknowledgement and the officer's review task read it). Asked: the line
+    // was Rejected (asked again), or staff requested it (a `document.requested`; a line a partial set upload moved to
+    // Requested by itself was not asked, break I2). Once per line received: an "all of" set's earlier files write none
+    // (break n4). A staff upload, or a line never asked, writes none.
+    if (c.firmId && met && clientUpload(by) && (row.state === "rejected" || (row.state === "requested" && await tx.moduleEvent.count({ where: { firmId: c.firmId, type: EVENT.DOCUMENT_REQUESTED, subjectId: id } }) > 0)))
+      await tx.moduleEvent.create({ data: { firmId: c.firmId, type: EVENT.DOCUMENT_RECEIVED, subjectId: id, payload: DocumentReceivedPayload.parse({ caseId: c.id, lineId: id, subjectId: row.subjectId, documentId: docId, receivedAt: now.toISOString() }) } });
     await audit.log(c.workspaceId, auditBy, "uploaded", "case document", docId, `${by.name} uploaded ${shown.set && member.key !== shown.document.key ? `${member.name} (in the set for ${shown.label})` : shown.label} for the ${person.role} on case ${short(c.id)} (${checked.extension.toUpperCase()}, ${bytes.length} bytes${checked.flagWords})`);
     return docId;
   }
@@ -680,6 +688,14 @@ export class CaseChecklists {
     if (!d) fail("No such document.", HttpStatus.NOT_FOUND);
     return readCaseFile(this.files, d!);
   }
+}
+
+/** AG11-DOCCHASE (AG-9-62 rule 9's doors): an upload is the client's when it came through the person's own link
+ *  (`person:<id>`, documents/client-link-door.ts) or from a signed-in client on the checklist upload (no case duty); a
+ *  staff member's (the staff door, or anyone with the case duty) is not. */
+export function clientUpload(by: { id: string; duties?: readonly string[] }): boolean {
+  if (by.id.startsWith("person:")) return true;
+  return Array.isArray(by.duties) && !by.duties.includes("case") && by.duties.includes("answer");
 }
 
 /** Runs before the upload is read (guards come before interceptors): someone with no case duty (configuration people)

@@ -9,6 +9,7 @@
 const path = require("node:path"); const fs = require("node:fs");
 const { chromium } = require("../node_modules/playwright");
 const AxeBuilder = require("../node_modules/@axe-core/playwright").default;
+const { openCaseDetails } = require("./lib/case-details.cjs"); // PL-22-K5: the header's IDs and links are in Details
 const PORT = Number(process.argv[2] ?? 4442);
 const BASE = `http://localhost:${PORT}`;
 const ROOT = path.resolve(__dirname, "..", "..", "..");
@@ -94,9 +95,9 @@ const step = (name, ok, detail) => { ok ? pass++ : fail++; console.log(`${ok ? "
     await dlg.getByRole("button", { name: "Open case" }).click();
     await p.waitForURL((u) => /^\/cases\/[0-9a-f-]{36}$/.test(u.pathname), { timeout: 30000 }).catch(() => {});
     const caseId = new URL(p.url()).pathname.split("/")[2];
-    await p.locator("[data-case-release]").waitFor({ timeout: 30000 }).catch(() => {});
+    await openCaseDetails(p, 30000); await p.locator("[data-case-release]").waitFor({ timeout: 30000 }).catch(() => {});
     const made = (await api(`/runtime/cases/${caseId}/questionnaire?mode=agent`, { actor: "user-O" })).body?.case;
-    step(`${W}: opening the case lands on it (${reference})`, made?.reference === reference && (await p.locator("h1").first().textContent())?.includes(reference), { url: p.url(), made: made?.reference });
+    step(`${W}: opening the case lands on it (${reference})`, made?.reference === reference && (await p.locator("[data-case-own-reference]").first().textContent())?.includes(reference), { url: p.url(), made: made?.reference });
     step(`${W}: the case is on the combination chosen`, made?.combination_id === released.combination_id, made?.combination_id);
     // (b) The case's release pill opens its combination in the Studio.
     const pill = p.locator("[data-case-release]");
@@ -130,8 +131,11 @@ const step = (name, ok, detail) => { ok ? pass++ : fail++; console.log(`${ok ? "
     await p.locator("[data-asked-off]").waitFor({ timeout: 15000 }).catch(() => {});
     step(`${W}: /cases?open=<no release> says no case can open on it`, /no release a case can open on/.test((await p.locator("[data-asked-off]").textContent().catch(() => "")) ?? ""));
     await p.getByRole("dialog").getByRole("button", { name: "Cancel" }).click();
-    await p.getByRole("dialog").waitFor({ state: "detached", timeout: 15000 }).catch(() => {});
-    step(`${W}: Cancel closes the dialog and drops ?open from the address`, await p.getByRole("dialog").count() === 0 && new URL(p.url()).search === "", p.url());
+    // QA-503: the dialog goes a render before the address drops ?open (375 px, a loaded runner): wait on both states,
+    // bounded, and judge what was seen; never read the address the moment the dialog detaches.
+    const closedDlg = await p.getByRole("dialog").waitFor({ state: "detached", timeout: 15000 }).then(() => true, () => false);
+    const dropped = await p.waitForURL((u) => u.search === "", { timeout: 15000 }).then(() => true, () => false);
+    step(`${W}: Cancel closes the dialog and drops ?open from the address`, closedDlg && dropped && await p.getByRole("dialog").count() === 0 && new URL(p.url()).search === "", p.url());
     await p.reload(); await p.locator("h1").first().waitFor({ timeout: 30000 }); await p.waitForTimeout(500);
     step(`${W}: a reload after Cancel does not reopen the dialog`, await p.getByRole("dialog").count() === 0);
     // Review m3: a released combination that is not ready for new cases (the server's startable check, here answered so

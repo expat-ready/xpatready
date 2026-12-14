@@ -8,6 +8,7 @@
 const path = require("node:path"); const fs = require("node:fs");
 const { chromium } = require("../../node_modules/playwright");
 const AxeBuilder = require("../../node_modules/@axe-core/playwright").default;
+const { openCaseDetails } = require("../lib/case-details.cjs"); // PL-22-K5: the reference and the release are in the case's Details
 const { speed } = require("../speed_budget.cjs"); // P-184: speed budgets judged only when the Mac is not busy
 
 const PORT = process.argv[2] ?? "4430", BASE = `http://localhost:${PORT}`;
@@ -86,7 +87,8 @@ const call = async (method, url, body, actor) => { const r = await fetch(`${BASE
   await o.getByRole("button", { name: "Open case" }).click(); await idle(o);
   await o.waitForURL(/\/cases\/[0-9a-f-]{36}$/);
   const caseId = o.url().split("/").pop();
-  step("officer pass: the case opens on the released visitor visa, pinned to its release", await shows(o.getByRole("heading", { level: 1, name: new RegExp(`R1C-${run}`) })) && await shows(o.locator("[data-case-release]").filter({ hasText: /^Release \d+\b/ }).first())); // BK-4a: the pill also names its person
+  await openCaseDetails(o);
+  step("officer pass: the case opens on the released visitor visa, pinned to its release", await shows(o.locator("[data-case-own-reference]").filter({ hasText: new RegExp(`R1C-${run}`) }).first()) && await shows(o.locator("[data-case-release]").filter({ hasText: /^Release \d+\b/ }).first())); // BK-4a: the pill also names its person
   await o.getByRole("button", { name: "Add spouse or partner" }).click(); await o.getByLabel("Name", { exact: true }).fill("Sample Spouse C"); await o.getByRole("button", { name: "Add", exact: true }).click(); await idle(o);
   await o.getByRole("button", { name: "Add child" }).click(); await o.getByLabel("Name", { exact: true }).fill("Sample Child C"); await o.getByRole("button", { name: "Add", exact: true }).click(); await idle(o);
   await o.getByRole("button", { name: "Add spouse or partner" }).click(); await o.getByLabel("Name", { exact: true }).fill("Sample Spouse D"); await o.getByRole("button", { name: "Add", exact: true }).click(); await idle(o);
@@ -111,18 +113,24 @@ const call = async (method, url, body, actor) => { const r = await fetch(`${BASE
   step("client: the overview says what to do and how saving works", await shows(c.getByRole("heading", { name: "Client questionnaire" })) && await shows(c.getByText(/0 of \d+ parts done/)));
   await state(c, "client-overview", [390]);
   await c.getByRole("button", { name: /^Start/ }).click(); await idle(c);
+  // QA439-DECIDERS-FIRST: the principal's own parts come first (Personal details: the date of birth and marital status
+  // the forms wait for), then the application's, which this walk answers: they start at Part A.
+  step("client: Start opens Part 1, the principal's own (not the application's)", await shows(c.getByText(/^Part 1 of \d+/)) && await gone(c.getByText("Answered once for the whole application.")));
+  let A = 0;
+  for (let n = 2; n <= 80 && !A; n++) { await c.goto(`${BASE}/cases/${caseId}/questionnaire?part=${n}`); await c.getByText(new RegExp(`^Part ${n} of \\d+`)).waitFor({ timeout: WAIT }); if (await c.getByText("Answered once for the whole application.").isVisible()) A = n; }
+  const P = (k) => new RegExp(`^Part ${A + k - 1} of \\d+`), P2 = (j, k) => new RegExp(`^Part (${A + j - 1}|${A + k - 1}) of \\d+`);
   step("labels: answers read as the form's map labels them (\"Visitor visa\", not the code \"VisitorVisa\")", await shows(c.getByRole("group", { name: /visitor visa or a transit visa/ }).getByLabel("Visitor visa")) && await gone(c.getByText("VisitorVisa")));
-  step("client: part 1 is about the application, answered once", await shows(c.getByText("Answered once for the whole application.")) && await shows(c.getByText(/^Part 1 of \d+/)));
+  step(`client: the application's parts start after the principal's (Part ${A}), answered once`, A > 1 && await shows(c.getByText("Answered once for the whole application.")) && await shows(c.getByText(P(1))));
   await c.getByRole("group", { name: /visitor visa or a transit visa/ }).getByLabel("Visitor visa").check();
   const lang = c.getByRole("group", { name: /Official language/ });
   await lang.getByRole("radio").first().check();
   await state(c, "client-part-radio", [390]);
   await saveAndContinue(c);
-  step("client pass: Save and continue saves and moves to the next part", await shows(c.getByText(/^Part 2 of \d+/)));
+  step("client pass: Save and continue saves and moves to the next part", await shows(c.getByText(P(2))));
   // Your visit: dates, money, a select, a repeating group; a bad amount shows the summary and keeps the other answers
   await shows(c.getByRole("heading", { level: 1, name: "Your visit" }));
   const visit = await c.getByRole("heading", { level: 1 }).textContent();
-  step("client: part 2 is the visit (the application's parts come first)", visit === "Your visit", visit);
+  step("client: the application's next part is the visit", visit === "Your visit", visit);
   await c.getByLabel("What is the main purpose of the visit?").selectOption({ index: 1 });
   const start = c.getByRole("group", { name: /When will the visit start/ });
   await start.getByLabel("Day").fill("3"); await start.getByLabel("Month").fill("7"); await start.getByLabel("Year").fill("2027");
@@ -143,14 +151,14 @@ const call = async (method, url, body, actor) => { const r = await fetch(`${BASE
   await end.getByLabel("Day").fill("28"); await c.getByLabel(/How much money/).fill("0");
   await saveAndContinue(c);
   const checkBox = c.getByRole("alert").filter({ hasText: "Check these answers" });
-  step("checks fail-guard: a visit ending before it starts and an amount of 0 keep the part open with \"Check these answers\", linked to both fields", await shows(checkBox) && await shows(checkBox.getByRole("link", { name: /visit end.*ends before it starts/i })) && await shows(checkBox.getByRole("link", { name: /money.*is 0/i })) && await shows(c.getByText(/^Part 2 of \d+/)));
+  step("checks fail-guard: a visit ending before it starts and an amount of 0 keep the part open with \"Check these answers\", linked to both fields", await shows(checkBox) && await shows(checkBox.getByRole("link", { name: /visit end.*ends before it starts/i })) && await shows(checkBox.getByRole("link", { name: /money.*is 0/i })) && await shows(c.getByText(P(2))));
   await state(c, "client-section-checks", [390]);
   v = (await call("GET", `/runtime/cases/${caseId}/questionnaire`, undefined, "user-P")).body;
   step("checks: the answers behind the warnings are stored (warn, never block, P-71)", qOf(v, "The application", "case.intended_stay_to")?.answer?.value === "2027-02-28" && v.checks.length === 2, v.checks.map((x) => x.id));
   await end.getByLabel("Day").fill("31"); await end.getByLabel("Month").fill("7"); await c.getByLabel(/How much money/).fill("5000");
   // PL-17 (R1.80): a list's entries stay whole on a part of their own, so the people to visit come right after the visit.
   await saveAndContinue(c);
-  step("PL-17: the visit's questions save and the list of people to visit is the next part", await shows(c.getByText(/^Part 3 of \d+/)) && await shows(c.getByRole("heading", { level: 1, name: /^Your visit/ })));
+  step("PL-17: the visit's questions save and the list of people to visit is the next part", await shows(c.getByText(P(3))) && await shows(c.getByRole("heading", { level: 1, name: /^Your visit/ })));
   step("groups (review M2): a repeating group says what an entry asks", await shows(c.getByRole("heading", { name: "Entries" })) && await shows(c.getByText(/Each entry asks: Name of a person or organisation you will visit; Their relationship to you; Their address in Canada/)));
   // Lead, break M3: an empty group offers an entry or "none apply"; the principal's own answer is Declared and needs no
   // officer confirmation (P-72, as P-242 words it: QA-301).
@@ -180,35 +188,35 @@ const call = async (method, url, body, actor) => { const r = await fetch(`${BASE
   await c.getByRole("region", { name: "Entry 2" }).getByRole("button", { name: "Remove", exact: true }).last().click(); await idle(c);
   step("client: removing an entry asks first, then removes it (history kept)", await gone(c.getByRole("region", { name: "Entry 2" })) && await shows(c.getByText("Entry removed. Its answers are kept in the case history.")));
   await saveAndContinue(c);
-  step("client pass: the fixed part saves and moves on", await shows(c.getByText(/^Part 4 of \d+/)), await c.getByRole("alert").allTextContents());
+  step("client pass: the fixed part saves and moves on", await shows(c.getByText(P(4))), await c.getByRole("alert").allTextContents());
   // PR 10 review (1): Back with a refused save stays on the part with the typing and the reason (two parts back: the list
   // part sits between, PL-17)
   await c.getByRole("button", { name: "Back", exact: true }).click();
-  await shows(c.getByText(/^Part 3 of \d+/));
+  await shows(c.getByText(P(3)));
   await c.getByRole("button", { name: "Back", exact: true }).click();
-  await shows(c.getByText(/^Part 2 of \d+/));
+  await shows(c.getByText(P(2)));
   await c.getByLabel(/How much money/).fill("");
   await c.getByRole("button", { name: "Back", exact: true }).click();
-  step("back fail-guard (PR 10 review): a refused save on Back keeps the client on the part, with what they typed and the reason, focused", await shows(c.getByRole("alert").filter({ hasText: "There is a problem" }).getByRole("link", { name: /money.*changed but not cleared/i })) && await shows(c.getByText(/^Part 2 of \d+/)) && (await c.getByLabel(/How much money/).inputValue()) === "" && await until(c, () => document.activeElement?.textContent?.startsWith("There is a problem") ?? false));
+  step("back fail-guard (PR 10 review): a refused save on Back keeps the client on the part, with what they typed and the reason, focused", await shows(c.getByRole("alert").filter({ hasText: "There is a problem" }).getByRole("link", { name: /money.*changed but not cleared/i })) && await shows(c.getByText(P(2))) && (await c.getByLabel(/How much money/).inputValue()) === "" && await until(c, () => document.activeElement?.textContent?.startsWith("There is a problem") ?? false));
   await c.getByLabel(/How much money/).fill("5000");
   await saveAndContinue(c);
   // PL-17: the next part not done may be past the list part (QA-441), so "moves on" is any later part.
-  step("back pass: once fixed, the part saves and moves on again", await shows(c.getByText(/^Part [34] of \d+/)));
+  step("back pass: once fixed, the part saves and moves on again", await shows(c.getByText(P2(3, 4))));
   // qa QA-36 (Lead decision, P-47): Back and Save and continue leave a part the same way
-  for (let i = 0; i < 2 && !(await c.getByText(/^Part 2 of \d+/).isVisible()); i++) { await c.getByRole("button", { name: "Back", exact: true }).click(); await shows(c.getByText(/^Part [23] of \d+/)); }
-  await shows(c.getByText(/^Part 2 of \d+/));
+  for (let i = 0; i < 2 && !(await c.getByText(P(2)).isVisible()); i++) { await c.getByRole("button", { name: "Back", exact: true }).click(); await shows(c.getByText(P2(2, 3))); }
+  await shows(c.getByText(P(2)));
   const start2 = c.getByRole("group", { name: /When will the visit start/ });
   await start2.getByLabel("Day").fill("31"); await start2.getByLabel("Month").fill("2");
   await c.getByRole("button", { name: "Back", exact: true }).click();
-  step("QA-36 fail-guard: Back with an impossible date saves it, flags it on the part and says it needs a fix (never a plain \"✓ Saved\")", await shows(c.getByText(/^Part 2 of \d+/)) && await shows(c.getByRole("alert").getByRole("link", { name: /visit start.*real date/i })) && await shows(c.getByText("Saved: 1 answer needs a fix")) && await gone(c.getByText("✓ Saved")));
+  step("QA-36 fail-guard: Back with an impossible date saves it, flags it on the part and says it needs a fix (never a plain \"✓ Saved\")", await shows(c.getByText(P(2))) && await shows(c.getByRole("alert").getByRole("link", { name: /visit start.*real date/i })) && await shows(c.getByText("Saved: 1 answer needs a fix")) && await gone(c.getByText("✓ Saved")));
   v = (await call("GET", `/runtime/cases/${caseId}/questionnaire`, undefined, "user-P")).body;
   step("QA-36 pass: the answer is stored (never lost) and flagged underneath", qOf(v, "The application", "case.intended_stay_from")?.answer?.value === "2027-02-31" && qOf(v, "The application", "case.intended_stay_from")?.answer?.problems.length === 1);
   await c.getByRole("button", { name: "leave them for now and go back" }).click();
-  step("QA-36 pass: the person may still leave in the direction they chose", await shows(c.getByText(/^Part 1 of \d+/)));
+  step("QA-36 pass: the person may still leave in the direction they chose", await shows(c.getByText(P(1))));
   await saveAndContinue(c);
   await start2.getByLabel("Day").fill("3"); await start2.getByLabel("Month").fill("7");
   await saveAndContinue(c);
-  step("QA-36 pass: fixed, the part moves on with \"✓ Saved\"", await shows(c.getByText(/^Part [34] of \d+/)));
+  step("QA-36 pass: fixed, the part moves on with \"✓ Saved\"", await shows(c.getByText(P2(3, 4))));
   v = (await call("GET", `/runtime/cases/${caseId}/questionnaire`, undefined, "user-P")).body;
   const host = qOf(v, "The application", "case.visit_contact_address_in_canada");
   step("data: the repeating group holds one live entry with its address in parts; the fixed values are stored clean", host?.rows.length === 1 && host.rows[0].answer?.value?.city === "Toronto" && qOf(v, "The application", "case.funds_available_cad")?.answer?.value === "5000" && qOf(v, "The application", "case.intended_stay_to")?.answer?.value === "2027-07-31" && v.checks.length === 0, v.checks);

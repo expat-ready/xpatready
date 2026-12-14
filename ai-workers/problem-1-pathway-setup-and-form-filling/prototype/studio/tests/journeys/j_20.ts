@@ -42,7 +42,8 @@
 //      firm's invitation; the downgrade check refuses another firm's usage.
 //   W12 400, 1024 and 1440 px: Invite people's flagged rows, no sideways scroll, axe clean.
 //   Labelled setup for W9-W10 (Sample, no product route): a second Sample plan "Sample Lower 2 (J-20)" with its limits;
-//   W10's case gate needs the configured checkpoint, loaded through the copy's own POST /api/demo/load.
+//   W10's case gate needs the configured checkpoint, loaded through the copy's own POST /api/demo/load and awaited
+//   before W9 counts (QA-1085); the lower plan's case limits are the active cases counted then (none over, none free).
 // Fails on the fake (P-606): W2's judges are read before Send (no invitation for A or B), W4's before Send (no invitation
 // for the second row), W6's before Accept (no staff row for A).
 // Not here (their own suites): the change-plan route's own downgrade refusal with fake Stripe (check_pf16_billing_rules.ts
@@ -66,6 +67,7 @@ import { withFirm } from "../../api/src/platform/firm-scope.ts";
 import { client, recorder } from "../runtime/api.ts";
 import launchLib from "../../acceptance/lib/launch-options.cjs";
 import { autoConfirm } from "../lib/confirm-dialog.ts";   // IR-15: the app's own confirm dialog
+import { openFromHub, sectionMenuHas } from "../lib/settings-hub.ts";   // ADOPT-13: the firm entries sit in the settings hub
 const { default: AxeBuilder } = createRequire(import.meta.url)("@axe-core/playwright") as typeof import("@axe-core/playwright");
 
 const [NAME, PORT] = [process.argv[2] ?? "j20", Number(process.argv[3] ?? 4420)];
@@ -156,7 +158,7 @@ const noSideways = (p: Page) => p.evaluate(() => {
 });
 const axeSerious = async (p: Page) => (await new AxeBuilder({ page: p }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]).analyze()).violations.filter((v) => v.impact === "serious" || v.impact === "critical").map((v) => v.id);
 const keep = (email: string) => { const id = sql(`select coalesce((select id::text from platform_invitation where email = '${email}' and revoked_at is null and accepted_at is null limit 1), '')`); if (id) invited.push(id); };
-// The configured checkpoint (W10's case gate needs a released individual combination): loaded now, awaited at W10.
+// The configured checkpoint (W10's case gate needs a released individual combination): loaded now, awaited at W9 (QA-1085).
 const comboId = () => sql(`select c.id from combination c where c.combination_key = 'vv.single' and exists (select 1 from config_release r where r.combination_id = c.id) limit 1`);
 const loading = comboId() ? Promise.resolve({ status: 200, body: null }) : call("POST", "/demo/load", { sample: "configured" }, "user-A").catch((e) => ({ status: 0, body: String(e) }));
 
@@ -350,8 +352,10 @@ try {
     && Number(sql(`select count(*) from platform_invitation where email like 'j20-g%-${run}@sample-firm.example.com'`)) === 0, { status: r51.status, code: r51.body?.code, detail: r51.body?.detail });
 
   // ========================================================== W9: a downgrade that breaks a limit is refused with the list
-  const billingLink = owner.locator('[data-account-section="/settings/billing"]:visible').first();
-  if (await billingLink.count()) await billingLink.click(); else await owner.goto(`${BASE}/settings/billing`);
+  // QA-1085: the configured checkpoint's load opens the Sample family case in this firm (checkpoint step 120), so W9 counts
+  // the firm's cases only once that load has answered: awaited here on its own response, never a fixed sleep.
+  const cfg = await Promise.race([loading, wait(240_000).then(() => ({ status: 0, body: "timed out" }))]);
+  await openFromHub(owner, "/settings/billing");   // ADOPT-13: Settings in the side menu, then Plan and billing on the hub
   await owner.locator("[data-billing-summary], [data-billing-refused]").first().waitFor({ timeout: 30_000 });
   await shot(owner, "W9-plan-and-billing-1440");
   console.log(`NOTE  W9 (screen): Plan and billing shows "${(await owner.locator("[data-billing-summary] h2").innerText().catch(() => "?")).trim()}"; there is no change of plan on our own screens yet (R1.91 / PF-16's screen, not built), so the refusal's list is not walked on a screen.`);
@@ -370,11 +374,13 @@ try {
   ok("J-20 W9 (underneath: PlanBookings.book, the route's check): the move to Solo is refused 409 DOWNGRADE_CONFLICTS listing each conflict (seats: used, limit, the amount to remove, SA-4-56's words); nothing booked",
     solo.status === 409 && solo.body?.code === "DOWNGRADE_CONFLICTS" && seatC?.used === u3 && seatC?.limit === Number(target[2]) && seatC?.reduce === u3 - Number(target[2])
     && String(solo.body?.detail ?? "").includes(`You have ${u3} staff; ${target[1]} allows ${target[2]}. Remove ${u3 - Number(target[2])} staff or choose a larger plan.`) && sql(`select count(*) from platform_subscription_change where firm_id = '${A_FIRM}'`) === changesBefore, solo.body);
-  // A lower Sample plan that breaks nothing: the seats in use now, no active cases, the same storage as the firm's plan.
+  // A lower Sample plan that breaks nothing: the seats in use now, the active cases counted now (the check's own count,
+  // PgCaseCount), the same storage as the firm's plan.
   limit(used() + 5);
+  const lowerCases = await withFirm(A_FIRM, () => new PgCaseCount(db as never, "sample-firm").activeCounts());
   const lowerSeats = used(), storage = sql(`select coalesce(limit_value::text, 'null') from platform_plan_limit where plan_id = '${PLAN_ID}' and metric = 'STORAGE_MB'`);
   sql(`insert into platform_plan (id, code, name, seats_limit) values (gen_random_uuid(), '${LOWER2}', 'Sample Lower 2 (J-20)', ${lowerSeats})`);
-  sql(`insert into platform_plan_limit (plan_id, metric, limit_value) select id, m::platform_limit_metric, v from platform_plan, (values ('ACTIVE_INDIVIDUAL_CASES', 0), ('ACTIVE_CORPORATE_CASES', 0), ('STORAGE_MB', ${storage})) x(m, v) where code = '${LOWER2}'`);
+  sql(`insert into platform_plan_limit (plan_id, metric, limit_value) select id, m::platform_limit_metric, v from platform_plan, (values ('ACTIVE_INDIVIDUAL_CASES', ${lowerCases.individual}), ('ACTIVE_CORPORATE_CASES', ${lowerCases.corporate}), ('STORAGE_MB', ${storage})) x(m, v) where code = '${LOWER2}'`);
   const fine = await outcome(() => withFirm(A_FIRM, () => bookings.book(A_FIRM, LOWER2, OWNER_ACTOR)));
   const booking = fine.value as { id?: string; toPlan?: string; atOnce?: boolean; effectiveAt?: string } | undefined;
   ok("J-20 W9 (underneath): a lower plan that breaks no limit is booked for the renewal, with one audit line",
@@ -391,7 +397,6 @@ try {
     && /this\.entitlements\(tx\)\.check\(firm!\.key, group === "corporate" \? "active_corporate_cases" : "active_individual_cases"/.test(runtime) && /runtime\.useEntitlements\(\(tx\) => new PgEntitlements\(tx/.test(bind)
     && /new PgEntitlements\(this\.db, this\.now\)\.check\(firmId, "storage_mb"/.test(storageSrc) && /new EntitledFiles\(/.test(retainers)
     && /platform_entitlement_limit\(/.test(limitsSrc) && /seatLimitOf\(this\.db, firmId\)/.test(staffRead) && !LIMIT_READ.test(/async seats\([\s\S]*?\n {2}\}/.exec(staffRead)?.[0] ?? "seats_limit") && !LIMIT_READ.test(seatRoomBody) && !LIMIT_READ.test(/class EntitledFiles[\s\S]*$/.exec(storageSrc)?.[0] ?? "x"), { seatRoom: seatRoomBody.length });
-  const cfg = await Promise.race([loading, wait(240_000).then(() => ({ status: 0, body: "timed out" }))]);
   const VV = comboId();
   ok("J-20 W10 setup: the configured checkpoint is loaded (an individual combination with a release)", !!VV, { status: cfg.status });
   const firmRt = await call("GET", "/runtime/firm", undefined, "user-O");
@@ -400,8 +405,8 @@ try {
   const W10P = mail("w4");
   const seatGate = await api("POST", "/platform/staff/invitations", { email: W10P, roles: ["READ_ONLY"] });
   const caseGate = await openCase();
-  ok("J-20 W10: the one booked lower plan is read at once by both gates: the invite 409 PLAN_LIMIT_REACHED (seats, its limit) and the case 409 PLAN_LIMIT_REACHED (active individual cases, 0); nothing stored",
-    seatGate.status === 409 && seatGate.body?.metric === "seats" && seatGate.body?.limit === lowerSeats && caseGate.status === 409 && caseGate.body?.code === "PLAN_LIMIT_REACHED" && caseGate.body?.metric === "active_individual_cases" && caseGate.body?.limit === 0 && invitations(W10P) === 0,
+  ok("J-20 W10: the one booked lower plan is read at once by both gates: the invite 409 PLAN_LIMIT_REACHED (seats, its limit) and the case 409 PLAN_LIMIT_REACHED (active individual cases, the count at W9); nothing stored",
+    seatGate.status === 409 && seatGate.body?.metric === "seats" && seatGate.body?.limit === lowerSeats && caseGate.status === 409 && caseGate.body?.code === "PLAN_LIMIT_REACHED" && caseGate.body?.metric === "active_individual_cases" && caseGate.body?.limit === lowerCases.individual && invitations(W10P) === 0,
     { seat: [seatGate.status, seatGate.body?.limit, seatGate.body?.detail], case: [caseGate.status, caseGate.body?.metric, caseGate.body?.limit] });
   await team(owner);
   const line = (await owner.locator("[data-seat-line]").innerText()).trim();
@@ -422,7 +427,7 @@ try {
   await officer.goto(`${BASE}/platform/team`);
   await officer.locator("[data-team-refused], [data-seat-line]").first().waitFor({ timeout: 30_000 });
   ok("J-20 W11: a Case Officer opening Team by URL sees the refusal, no Invite people", (await officer.locator("[data-team-refused]").count()) === 1 && (await officer.locator("[data-invite-open]").count()) === 0
-    && (await officer.locator('[data-account-section="/platform/team"]').count()) === 0);
+    && (await sectionMenuHas(officer, "/platform/team")) === 0);
   const tO = await pageToken(officer), tT = await localToken("sample-firm", T_EMAIL), W11P = mail("w5");
   const oBatch = await apiAs(tO, "POST", "/platform/staff/invitations/batch", { rows: [{ email: W11P, roles: ["READ_ONLY"] }] });
   const tBatch = await apiAs(tT, "POST", "/platform/staff/invitations/batch", { rows: [{ email: W11P, roles: ["READ_ONLY"] }] });

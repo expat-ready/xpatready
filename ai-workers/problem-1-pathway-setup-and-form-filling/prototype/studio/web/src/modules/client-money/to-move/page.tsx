@@ -21,6 +21,8 @@ import { MONEY_AREA, MoneyMenuSmall } from "../area";
 import { day, money } from "../invoices/contract";
 import { partyPath, TRUST_KEY } from "../trust/contract";
 import { askHeading, batchesOf, directionWord, EMPTY_WORDS, lineKey, lineWords, Recorded, TO_MOVE_API, TO_MOVE_KEY, ToMoveList, type Direction, type MoveLine } from "./contract";
+import { NoAccess } from "@/components/ui/no-access";
+import { FeatureOff } from "@/components/ui/feature-off";
 
 /** FO-7t part 3 refuses a day after its own (UTC) today, so the latest day offered is that one (the firm's-day change is the
  *  Lead's UTC-day write-paths row); the default is the person's own day when it is not later (review I1, as record-payment's
@@ -121,11 +123,11 @@ function Body() {
   }
 
   const header = <header className="flex flex-col gap-2"><MoneyMenuSmall keys={me.keys} /><h1 className="text-2xl font-semibold">{q.data ? "To move" : "Money"}</h1></header>;
-  if (!allowed) return <div className="flex flex-col gap-4">{header}<Notice tone="info" title="Not available"><span data-tomove-refused>You don't have access to this page.</span></Notice></div>;
+  if (!allowed) return <div className="flex flex-col gap-4">{header}<NoAccess need={TO_MOVE_KEY} data-tomove-refused /></div>;
   if (q.isError && !q.data) {
     const e = q.error instanceof StaffApiError ? q.error : null;
     return <div className="flex flex-col gap-4">{header}{e?.status === 404
-      ? <Notice tone="info" title="Not available"><span data-tomove-off>This page is not available for your firm.</span></Notice>
+      ? <FeatureOff data-tomove-off />
       : <Notice tone="danger" title="Could not load this page"><span data-tomove-error>{e?.message ?? "Please reload the page."}</span></Notice>}</div>;
   }
   if (!q.data) return <div className="flex flex-col gap-4">{header}<Loading label="Loading the list" rows={3} /></div>;
