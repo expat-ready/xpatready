@@ -192,6 +192,15 @@ try {
   ok("CP9-3 R2 fail (break m3): a file closed otherwise reads CLOSED, not WITHDRAWN", (sql(`update runtime_case set close_outcome = 'CLOSED_BY_STAFF', withdrawn_at = null, withdraw_reason = null where id = '${cases.FA2.id}'`), (await file(tP, cases.FA2.id)).body.status === "CLOSED"));
   sql(`update runtime_case set status = 'OPEN', closed_at = null, closed_reason = null, close_outcome = null, withdrawn_at = null, withdraw_reason = null where id = '${cases.FA2.id}'`);
 
+  // R2 day (utc-day-check, Lead 1 on #6779): openedOn is the firm's own day in its zone (Sample default America/Toronto),
+  // never the UTC date: a file opened at 03:30 UTC on 2 June (23:30 on 1 June in Toronto) reads 1 June, the firm's day.
+  const openedAt = sql(`select created_at from runtime_case where id = '${cases.FA1.id}'`);
+  sql(`update runtime_case set created_at = '2026-06-02T03:30:00Z' where id = '${cases.FA1.id}'`);
+  const early = await file(tP, cases.FA1.id);
+  ok("CP9-3 R2 pass (firm day): a file opened at 03:30 UTC on 2 June reads openedOn 2026-06-01 in the firm's zone", early.body?.openedOn === "2026-06-01", early.body);
+  ok("CP9-3 R2 fail (firm day): it never reads the UTC date 2026-06-02", early.body?.openedOn !== "2026-06-02", early.body);
+  sql(`update runtime_case set created_at = '${openedAt}' where id = '${cases.FA1.id}'`);
+
   // R4: a scoped seat
   const scoped = keep(await files(tS));
   ok("CP9-3 R4 pass: a scoped seat sees only its listed file", scoped.status === 200 && JSON.stringify(ids(scoped)) === JSON.stringify([cases.FA2.id]) && keep(await file(tS, cases.FA2.id)).status === 200, scoped.body);
