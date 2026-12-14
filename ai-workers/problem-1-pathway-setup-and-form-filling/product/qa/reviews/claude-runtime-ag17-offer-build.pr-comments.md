@@ -32,3 +32,11 @@ Answers Lead's tail read: `Lead read the diff: 0fba6041b9d1476fcb23e5d3f8ef85f95
     Reviewer: Approve 0fba6041b9d1476fcb23e5d3f8ef85f95f442e76
 
 This file's own commit comes after 0fba6041 and changes only this records file. If the ready-opener needs the Approve to name the PR's head, post it with the head as it is at 09:00.
+
+## Staged for the founder (09:00): Approve after the second main merge (replaces the 0fba6041 line above)
+
+Answers Lead's tail read: `Lead read the diff: 332744a3a89644d70b258f9685597fd4306926b8`. This merge brings in main feaadc42 (#6665). 33 of 34 file patches are identical to 0fba6041's. `check_pf21b_human_review.ts` drops out of this PR, since it now equals main's (CS-98r-2). The 0fba6041 line above no longer applies.
+
+    Reviewer: Approve 332744a3a89644d70b258f9685597fd4306926b8
+
+This commit changes only this review file, which keeps the read.
