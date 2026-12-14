@@ -40,6 +40,10 @@ All on one isolated copy `fk35` :4461 (`isolated.sh fk35 4461 start --ttl 60 PLA
   * N2: W3 awaits the Columns step's own GET `/imports/attestation` (`attestRead: true` in both runs).
   * P1: the box's leaving after the tick is counted (`attestGone`), no silent catch.
   * Results: j_35 **21/21, 21/21** (fresh copy, then the used copy). PL-14 on Structure 17, release 0: **32/32, exit 0**.
+* **Review round 2** (d50a835a06): 0 Important, 0 Nit, 0 Pre-existing. The reviewer re-ran j_35 twice at d50a835a06 on its own copy `rvj35b`: 21/21 both times, the used-copy run with `attestRead` true. It also ran the PL-14 guard and capture-demo's argument refusals, each exit 2.
+
+Reviewer: Approve d50a835a060cf59fa334352b40d3b0bd6fef85b3 (staged for the PR head in `product/qa/reviews/claude-intelligent-lovelace-o65kr7.approve`)
+
 * `graph.mjs --check` **exit 0**; `count-any.mjs --against origin/main` **exit 0** (413 = 413).
 
 Mutation: main's journeys/j_35.ts run a second time on the same isolated copy -> 19/21, W1 and W3 print FAIL; main's check_pl14_proof_numbers_browser.ts on a copy with a Structure and no release -> 7/8, exit 1; main's capture-demo.ts name=qapl6cap port=4476 -> refused, exit 2
