@@ -1,0 +1,2 @@
+Entry points: `/portal/:firmKey/cases/:id/questions[?todo=<to-do id>]` (CP1-PORTAL-Q, R1.62: `modules/portal/questions-page.tsx` `QuestionsPage`): the family-link questionnaire (`runtime/questionnaire.tsx` `Sqr`, `QuestionnaireIo` mode "portal") over `/api/portal/cases/:id/*` through `portalApi`; Home's "To answer" to-do opens it at its own part.
+Tests: tests/check_cp1_portal_q_browser.ts, tests/check_cp1_portal_todo_browser.ts (unchanged)
