@@ -33,17 +33,17 @@ const signIn = async (firmKey: string, who: { actorId: string } | { email: strin
 };
 await fetch(`${BASE}/api/platform/me`).catch(() => null);
 const db = new PrismaClient({ adapter: new PrismaPg({ connectionString: `postgresql://xr_studio@127.0.0.1:54329/${DBNAME}` }) });
-const firm = await db.platformFirm.findUniqueOrThrow({ where: { key: "sample-firm" } }), run = Date.now().toString(36).slice(-5);
-const person = async (role: string) => {   // as check_adopt19_no_access_browser.ts: a fresh person of one role, terms accepted
-  const s = await db.platformStaff.create({ data: { firmId: firm.id, email: `s6-${role.toLowerCase()}-${run}@sample-firm.example.com`, displayName: `Sample ${role.toLowerCase()} ${run}`, status: "ACTIVE" } });
-  await db.platformRoleGrant.create({ data: { firmId: firm.id, staffId: s.id, role: role as never, grantedBy: "test:s6" } });
-  const t = await signIn("sample-firm", { email: s.email });
+const firm = await db.platformFirm.findUniqueOrThrow({ where: { key: "sample-firm" } }), soloFirm = await db.platformFirm.findUniqueOrThrow({ where: { key: "sample-solo" } }), run = Date.now().toString(36).slice(-5);
+const person = async (role: string, at = { firm, key: "sample-firm" }) => {   // as check_adopt19_no_access_browser.ts: a fresh person of one role, terms accepted
+  const s = await db.platformStaff.create({ data: { firmId: at.firm.id, email: `s6-${role.toLowerCase()}-${run}@${at.key}.example.com`, displayName: `Sample ${role.toLowerCase()} ${run}`, status: "ACTIVE" } });
+  await db.platformRoleGrant.create({ data: { firmId: at.firm.id, staffId: s.id, role: role as never, grantedBy: "test:s6" } });
+  const t = await signIn(at.key, { email: s.email });
   const pending = await (await fetch(`${BASE}/api/platform/me/terms`, { headers: { authorization: `Bearer ${t}` } })).json().catch(() => ({})) as { pending?: { id?: string; versionId?: string }[] };
   const ids = (pending.pending ?? []).map((x) => x.versionId ?? x.id).filter(Boolean);
   if (ids.length) await fetch(`${BASE}/api/platform/me/terms/accept`, { method: "POST", headers: { authorization: `Bearer ${t}`, "content-type": "application/json" }, body: JSON.stringify({ versionIds: ids }) });
   return t;
 };
-const [TREAD, TOFFICER] = [await person("READ_ONLY"), await person("CASE_OFFICER")];
+const [TREAD, TOFFICER, TSOLOREAD] = [await person("READ_ONLY"), await person("CASE_OFFICER"), await person("READ_ONLY", { firm: soloFirm, key: "sample-solo" })];
 await db.$disconnect();
 const TOWNER = await signIn("sample-firm", { actorId: "user-R" }), TSOLO = await signIn("sample-solo", { actorId: "user-S" });
 const RAW = /agent\/[a-z-]+:/, TRUSTWORD = /\btrust\b/i;
@@ -71,6 +71,13 @@ try {
     const o = await tab(TOWNER); await settle(o, path, `main ${rows}`);
     ok(`S6 A ${qa} fail side: the Owner at ${path} sees the rows and no not-allowed state`, (await o.locator(`main ${rows}`).count()) > 0 && (await o.locator("main [data-no-access]").count()) === 0);
     await o.context().close();
+    // Break m1: a 403 that is not a missing permission (here NOT_LICENSED, answered by the browser) stays the page's error
+    const m = await tab(TOWNER);
+    await m.route("**/api/front-office/automation/recipes", (r) => r.fulfill({ status: 403, contentType: "application/problem+json", body: JSON.stringify({ status: 403, title: "Not allowed", detail: "Only a licensed consultant can do this", code: "NOT_LICENSED" }) }));
+    await settle(m, path, "main [data-no-access], main [data-auto-error], main [data-timings-error]");
+    ok(`S6 A ${qa} break m1: a 403 NOT_LICENSED at ${path} shows the page's error with the server's words, not the not-allowed state`,
+      (await m.locator("main [data-no-access]").count()) === 0 && /Only a licensed consultant can do this/.test(await m.locator("main").innerText()));
+    await m.context().close();
   }
 
   // B: QA-504 — the API's words and the Team page that shows them word for word
@@ -100,8 +107,14 @@ try {
     const p = await tab(TREAD); await settle(p, "/money/trust", "main [data-no-access]");
     const t = await p.locator("main [data-no-access]").innerText(), main = await p.locator("main").innerText();
     ok("S6 D QA-1161 pass: the Trust refusal says the page reads clients' invoices, so it needs \"Invoice: show\"; no trust word, no raw key",
-      t.includes("\"Invoice: show\"") && t.includes("This page reads your clients' invoices and the money held for them, so it needs that permission.") && !TRUSTWORD.test(main) && !RAW.test(main), t);
+      t.includes("\"Invoice: show\"") && t.includes("This page reads your clients' invoices, so it needs that permission.") && !TRUSTWORD.test(main) && !RAW.test(main), t);
     await p.context().close();
+    // Review I1: the same refusal in a trust-off firm (Sample solo) says nothing true only of a trust account, and no trust word
+    const q = await tab(TSOLOREAD); await settle(q, "/money/trust", "main [data-no-access], main [data-feature-off]");
+    const solo = await q.locator("main").innerText();
+    ok("S6 D QA-1161 review I1: a Read-only person in the trust-off Sample solo firm reads the same why line, no \"money held\", no trust word",
+      (await q.locator("main [data-no-access]").count()) === 1 && solo.includes("This page reads your clients' invoices, so it needs that permission.") && !/money held/i.test(solo) && !TRUSTWORD.test(solo), solo.slice(0, 300));
+    await q.context().close();
   }
 
   // E: QA-1164 — the trail of a staff address no route matches (fail side: a real Settings page keeps its area)

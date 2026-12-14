@@ -7,7 +7,7 @@ What changed, in plain words:
 1. A person without the permission for a firm page, opening it by its address, now reads the permission in words: "You need the "Staff: manage" permission. Ask your firm's Owner or Admin." It used to read "Your roles do not include the permission this needs (agent/staff:manage)." This is the firm staff guard's one sentence, so Team, Licences and every other page that shows the server's refusal get it at once (QA-504). The raw key stays in the answer's new `missing` field, for code and checks.
 2. Settings › Automatic messages and Settings › Advanced › Timings, opened by a Case Officer, show the shared "You don't have access to this" state with "Template: configure" and a way home. They used to show a red "Could not load…" box with the server's words (QA-1180, QA-1181).
 3. When a Money page is turned off for the firm (trust off: To move, Trust, Monthly check), the banner keeps its one sentence and now has "Go to your home" (QA-1162).
-4. A Read-only person opening Money › Trust is told why an invoice permission guards the page: "This page reads your clients' invoices and the money held for them, so it needs that permission." (QA-1161).
+4. A Read-only person opening Money › Trust is told why an invoice permission guards the page: "This page reads your clients' invoices, so it needs that permission." (QA-1161).
 5. A wrong address under Settings (/platform/no-such-page) has the trail "Page not found" alone. It used to read "My account › Page not found" (QA-1164).
 
 Why: the Desk's bug plan, PR 1: error, refused and not-found wording in the shared page components (QA-393, QA-504, QA-1161, QA-1162, QA-1164, QA-1180, QA-1181).
@@ -28,7 +28,7 @@ Where this PR differs from qa's expected words (never silently):
 
 Plan, as built:
 * `api/src/platform/identity/keys.ts`: `keyWords` (the web's rule, `staff/contract.ts`), `missingWords`, `missingPermission(keys)` (403, `MISSING_PERMISSION`, `missing: [...]`). `guard.ts` calls it.
-* `web/src/components/ui/no-access.tsx`: `isRefusal(e)` (a 403). `feature-off.tsx`: "Go to your home" (`data-feature-off-home`; `inline` leaves it out, as NoAccess does).
+* `web/src/components/ui/no-access.tsx`: `isRefusal(e)` (a 403 with code `MISSING_PERMISSION`; any other 403 stays the page's error). `feature-off.tsx`: "Go to your home" (`data-feature-off-home`; `inline` leaves it out, as NoAccess does).
 * `web/src/modules/platform/automation/automatic-messages-page.tsx`, `timings-page.tsx`: a refused read shows `NoAccess need={CONFIGURE_KEY}` (`data-auto-refused`, `data-timings-refused`).
 * `web/src/modules/client-money/trust/home.tsx`: `TRUST_REFUSED_WHY` under the refusal.
 * `web/src/modules/platform/frame.tsx`: `Place` drops the area crumb when the only crumb is App.tsx's "Page not found" (App.tsx itself is in #6906, #6883 and #6866, so it is not edited).
@@ -40,7 +40,7 @@ Card rows: `api/src/platform/MODULE.rows/MINOR-BATCH-S6.md`, `web/src/components
 Docs read: none (no new library API).
 
 ## Done when
-* `studio/tests/check_s6_refusal_states_browser.ts` exits 0 on an isolated copy (`PLATFORM_IDENTITY=local`): lines A (QA-1180, QA-1181), B (QA-504), C (QA-1162), D (QA-1161), E (QA-1164), each with its fail side.
+* `studio/tests/check_s6_refusal_states_browser.ts` exits 0 on an isolated copy (`PLATFORM_IDENTITY=local`): lines A (QA-1180, QA-1181, with break m1), B (QA-504), C (QA-1162), D (QA-1161, with review I1), E (QA-1164), each with its fail side.
 * `check_adopt19_no_access_browser.ts`, `check_pf20s_automatic_messages_browser.ts`, `check_pf6_staff_browser.ts` exit 0.
 * The reviewer approves the head.
 
@@ -48,12 +48,23 @@ US$0, live AI off. Stop after 3 tries on the same failing test, then "Question f
 
 Mutation: the new check run on main's code (copy `s6` started from 3bc0a01d7 before any edit): 7 passed, 8 failed, exit 8. Every fix line failed: A QA-1180 and QA-1181 (no `[data-no-access]`, "Could not load"), B QA-504 twice (detail "…needs (agent/staff:manage)."), C QA-1162 twice (no home link; Enter stays on /money/to-move), D QA-1161 (no why line), E QA-1164 (trail "My account › Page not found"). The 7 that passed are the pure words lines, the fail sides and "no page error". One bug class per line group.
 
+## Review rounds
+Round 1, head fa9050d0a097473648c7f1f68b5d3f7e7fdfe9e3: reviewer **Changes** (1 Important, 3 Nit, 2 Pre-existing; journey 8.5/10), breaker **Approve** (2 Minor). Reports: `qa/reviews/claude-screens-minor-batch-s6.review.md`, `.break.md`.
+* I1 (Important; the breaker's m2 is the same point): the Trust refusal's why line said "and the money held for them", untrue for a firm with trust off (AG-6-59). Fixed in round 2: "This page reads your clients' invoices, so it needs that permission." New line "S6 D QA-1161 review I1": a Read-only person in the trust-off Sample solo firm.
+* m1 (Minor, breaker): any 403 on the two automation pages showed the not-allowed state naming "Template: configure". Fixed in round 2: only `MISSING_PERMISSION` does; NOT_LICENSED or a proxy's 403 stays the page's error. New lines "break m1" on both pages (a 403 NOT_LICENSED answered by the browser).
+* N1 (Nit): `keys.ts`'s words rule copies the web's `keyWords`. Not fixed: the web contract imports the `@/` alias, which the Node check cannot load; the breaker compared both rules on dotted, dashed and malformed keys and they agree. Listed for a later row (one shared file the two import).
+* N2 (Nit) and the breaker's observation: `frame.tsx` spots the not-found page by App.tsx's literal "Page not found". App.tsx is in #6906, #6883 and #6866; it should import `NOT_FOUND_CRUMB` once they merge. Line E catches a drift.
+* N3 (Nit): `FeatureOff`'s `inline` has no caller. Kept: it mirrors NoAccess's, for a panel use, and costs one line.
+* P1, P2 (Pre-existing): refused Team and Licences have no h1; a Read-only person in a trust-off firm gets the refusal before the feature-off banner. Both the same on main; later rows.
+
+Mutation for round 2: the check run on round 1's `no-access.tsx` and `trust/home.tsx` (fresh copy): 14 passed, 4 failed, exit 4. The 4 are the two "break m1" lines and both D lines.
+
 ## Checks and results
-* `tests/check_s6_refusal_states_browser.ts`: 15/15, exit 0 (fresh copy of the branch, twice).
+* `tests/check_s6_refusal_states_browser.ts`: 18/18, exit 0 on a fresh copy of round 2 (round 1: 15/15, twice).
 * `check_adopt19_no_access_browser.ts` 23/23 · `check_pf20s_automatic_messages_browser.ts` 52/52 · `check_pf6_staff_browser.ts` 93/93 · `check_adopt13_settings_hub_browser.ts` 45/45 · `check_adopt03_error_boundary_browser.ts` 88/88 · `check_adopt05_nav_shell_browser.ts` 43/43 · `check_fo7s3b_ledger_browser.ts` 40/40 · `check_fo7s3b_tomove_browser.ts` 32/32 · `check_fo7m_monthly_check_browser.ts` 16/16 · `journeys/j_20.ts` 66/66: each exit 0, each on its own fresh isolated copy.
 * `check_pfr1_reports.ts` 72/72 · `check_bk3_frame.ts` 156/156 · `check_pf6b_permission_rules.ts` 42/42: exit 0.
 * `journeys/j_6.ts`: 58/63 here. The 5 fails are its P1-A4 lines, which spawn `tsx` for `check_pf6b_permission_rules.ts`; this cloud copy has no `tsx` on PATH, so the spawn printed nothing. The same suite run directly (above) is 42/42. Every J-6 line that reads the Team refusal passes (it compares the page with the server's words, which still match).
-* `check_all_screens_sweep_browser.ts`: see the line below, added when it finishes.
+* `check_all_screens_sweep_browser.ts`: 9/9, exit 0: 0 findings, QA-1180 and QA-1181 no longer seen.
 * `typecheck.mjs` (api and web): no new type errors (15 known, 0 new), exit 0. `graph.mjs --check`: exit 0. `count-any.mjs --against origin/main`: 413 = base.
 * `run-suites.sh --changed` chose every suite (the guard is shared), so the touched files' suites ran by name, as above. The PR's own check runs the rest: `/run full` is owed once per head (staged for the Lead in `claude-screens-minor-batch-s6.pr-comments.md`).
 

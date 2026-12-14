@@ -20,7 +20,7 @@ import { FeatureOff } from "@/components/ui/feature-off";
 
 /** QA-1161: why a page under Money asks for an invoice permission. The heading stays "Money" and no trust word shows: a
  *  refused person's firm may have trust off (AG-6-59, FO-7m B6), and the refusal is drawn before that is known. */
-export const TRUST_REFUSED_WHY = "This page reads your clients' invoices and the money held for them, so it needs that permission.";
+export const TRUST_REFUSED_WHY = "This page reads your clients' invoices, so it needs that permission."   // review I1: true whether or not trust is on;
 
 function Finder() {
   const token = useStaffToken(), [text, setText] = React.useState(""), q = text.trim();
