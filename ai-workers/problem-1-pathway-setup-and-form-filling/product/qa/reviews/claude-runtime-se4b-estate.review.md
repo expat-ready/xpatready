@@ -179,3 +179,50 @@ I searched the branch's versions of the script, test, runbook and PR body for "c
 This push after Approve is round 4. Under `REVIEW.md` §6 the verdict below counts only with the tech lead's written round line on the PR, or as a fresh reviewer's `Fresh reviewer:` line. Until then it is recorded, not posted.
 
 Reviewer: Approve 7aada400677cd051a8df3418e2db83b3435ef4da
+
+---
+
+# Round 5 (diff only: `git diff f7f20cec46..4fca9fe95e`, Lead 8's answers to round-4 questions 1 and 2)
+
+0 Important, 0 Nit, 0 Pre-existing.
+
+Head reviewed: `4fca9fe95e84f5cf7fa1ecb2815f022d9dee22c7`. The diff touches `deploy/RUNBOOK-deploy.md` §2 and the PR body only. No script or test changes.
+
+Round-4 question 1 (P-1022 had no `DECISIONS.md` row): Lead 8 says it is recorded in #6986. Question 2 (the smoke and wall paragraphs): done in this PR, at Lead 8's request.
+
+## Every fact other steps and tests rely on is kept
+| Fact | Where it is now | Who relies on it |
+|---|---|---|
+| Secret name `xr/staging/SMOKE_STAFF_TOTP`, ca-central-1 | `RUNBOOK-deploy.md:44` | `deploy-smoke.sh`, the job |
+| Smoke shape `{"email","password","totpKey"}` | `:44` | `deploy-smoke.sh` check 6 |
+| `SmokeStaffRead` (staging deploy role only, after `xr-deploy-access` is redeployed, §1) | `:44`, `:50` | the deploy workflow |
+| Wall shape `{… "wall": {"email","password","totpKey"}}` in the same secret | `:50` | `check_sec1_walls_smoke.ts:217` reads it |
+| The SKIP until the secret exists | `:48` | `deploy-smoke.sh:198` |
+| The S8 exception (PF-8s secrets live check) for the tech lead | `:48` | the S8 check |
+| Code once per 30 seconds; `SMOKE_INSECURE=1` caution | `:48` | the smoke test |
+| "No hand edits while a dispatch runs" | `:53` (unchanged) | the job's known limit |
+
+- `tests/check_sec1_walls_smoke.ts`, run here at `4fca9fe95e`: **31/31 pass**, including "SEC-1 runbook: … its \"wall\" field".
+- The `RUNBOOK-deploy.md §2` pointers in `deploy-smoke.sh:198` ("make the smoke staff user") and `:347` (the `"wall"` field) still land on the right paragraphs. `:198` now leads to "the tech lead names a job", which is correct under P-1022.
+
+## No remaining text has a person type or keep a staging password
+I searched the whole runbook for "password", "keep the key", "totpKey", "create-secret", "put-secret-value", "smoke-staff.json", "wall.json", "by hand" and "type".
+- Every staging-secret hit now either describes the job doing it, or says the hand steps are retired and are in git history:
+  - smoke user: `:45-46`;
+  - wall user: `:50-51`;
+  - estate: `:57`.
+- The remaining "by hand" lines (`:28`, `:67`, `:84`, `:95`, `:96`) are deploys, rollbacks and task-definition cleanup with AWS credentials. None of them involves a staging sign-in password.
+
+## The job guard wording is true to the script
+- **The runbook (`:51`) says** the job merges the `"wall"` field "with its own guard (the smoke user's fields kept, never the smoke user's email, a wall already there left as it is; `SmokeStaffWrite`)".
+- **The script does all three.** Its merge in `tools/staging-wall-user.sh` (step 5) is `select(has($f) | not) | . + {($f): $w[0]} | select(… (.[$f].email|ascii_downcase) != (.email|ascii_downcase))`:
+  - `. + {…}` keeps the other fields;
+  - the last `select` refuses the smoke user's email (step 1 also refuses it up front);
+  - `select(has($f) | not)`, together with the rerun path that exits before any change, leaves a wall already there as it is.
+  - The write goes through `put_checked`, with the R4-I1 "landed and kept" check.
+- **The old wording** ("with the guard above") pointed at the removed hand command. Its guard was the same select minus the has-check, so the new wording is accurate and not weaker.
+
+## Round permission
+This is a push after Approve: round 5. As in rounds 3 and 4, the verdict counts only with the tech lead's written round line on the PR, or as a fresh reviewer's `Fresh reviewer:` line (`REVIEW.md` §6). Until then it is recorded, not posted.
+
+Reviewer: Approve 4fca9fe95e84f5cf7fa1ecb2815f022d9dee22c7
