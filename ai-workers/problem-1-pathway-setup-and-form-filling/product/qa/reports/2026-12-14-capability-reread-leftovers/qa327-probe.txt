@@ -1,0 +1,12 @@
+PASS  setup: Demo › Load the configured checkpoint (after Reset)
+PASS  setup: the case has a barcode form for Client A (C1's own line)
+PASS  setup: IMM 5257 switched to Paper for Client A with a written reason (C11.6's step, not under test)
+PASS  setup: IMM 5257 is on Paper
+PASS  underneath: /prepare has a block barcode_not_validated naming IMM 5257
+PASS  screen: the readiness panel shows "Blocks: fix it" and names IMM 5257
+PASS  screen: no "Pass with a reason" button on the barcode block (22 on other lines)
+PASS  screen: pressing Ready to file is refused and the filing stays not ready (NOT_STARTED)
+PASS  underneath: a pass on the barcode block is refused (409) and nothing is recorded
+PASS  no page error
+10/10 passed
+exit 0

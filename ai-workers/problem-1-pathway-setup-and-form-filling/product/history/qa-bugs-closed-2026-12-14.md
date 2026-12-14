@@ -1,0 +1,17 @@
+# qa findings closed on 14 Dec 2026 (moved word for word from `qa/BUGS.md`, AGENTS.md rule 8)
+
+## QA-325 — closed 14 Dec 2026 after the capability re-read QA-REREAD-LEFTOVERS
+
+Closed by the qa lane (`qa/reports/2026-12-14-capability-reread-leftovers.md`, main b98370b0e). The gap was five rows moved to Works without gate A's walk to the next capability's first step. Each part now has a recorded gate A PASS by screens: C3.16 (9 Nov, `qa/reports/2026-11-09-c316.md`); C11.6, C6.12 and C9.2 (9 Nov, `qa/reports/2026-11-09-gate-a-walks.md`; C11.6 again 18 Nov, `qa/reports/2026-11-18-after-merge.md`); C6.13 (9 Nov after #1421, `qa/reports/2026-11-09-c613.md`). On main's head today their packs are green on fresh isolated copies of the configured checkpoint (`tools/gate-b.mjs`, GATE_B_DATA=checkpoint, exit 0): C6.12 24/24, C6.12-breadth 5/5, C6.13 32/32, C9.2 19/19, C11.6 14/14. Limit: the gate A walks were not repeated by screens today; the row's gap was the missing walk, and it is filled.
+
+Row as it stood in `qa/BUGS.md`:
+
+| QA-325 | Gap · Minor (qa lane, Opus re-read of earlier Sonnet verdicts, 9 Nov; **Minor ruled by the tech lead, Lead 40, 9 Nov**: an evidence gap with no product fault, it must not refuse product PRs through gate B) | C3.16 (closed 9 Nov), C6.13, C9.2, C6.12, C11.6 · gate A (P-317, P-348 (3)) | main 04ade2b70 and earlier | **Five rows moved to Works without gate A's walk to the next capability's first step.** Quoted from their own reports: `2026-11-08-rescore3.md` "Gate A to the next capability was walked only for C7.6"; `2026-11-08-rescore-batch2.md` "Gate A for C9.2, C11.6 and C3.16 was not walked to the next capability's first step. C11.6 was read on screen only." C6.12's record shows a read of the case page only. Their packs stand: nothing here says the product is wrong. Expected: walk each by screens to the next capability's first step; a pass moves the row back. Evidence: `qa/reports/2026-11-09-opus-reread.md`. **C3.16's part closed 9 Nov (qa lane): walked by screens on a fresh copy of the six to C1.3's first step, main cfaa199f4; the Opus reader: gate A PASS, Works (`qa/reports/2026-11-09-c316.md`).** | qa | Open |
+
+## QA-327 — closed 14 Dec 2026 after the capability re-read QA-REREAD-LEFTOVERS
+
+Closed by the qa lane (`qa/reports/2026-12-14-capability-reread-leftovers.md`, main b98370b0e). All three parts are now shown. (1) A barcode form on Paper: C7.6.test.ts switches IMM 5257 to Paper (`asPaper`) and C7.6-6 checks it blocks; 27/27, exit 0 on the configured checkpoint today. (2) The barcode block refuses a pass: C7.6-6b (409, nothing recorded). qa's own by-screens probe `studio/tests/qa/check_qa327_barcode_block_by_screens.ts` 10/10, exit 0 (copy qa_327, :4475, 1440 px): the Ready to file panel shows "Blocks: fix it" on IMM 5257 with no "Pass with a reason…" button (22 other lines have one), Ready to file is refused and the filing stays Not started, and the pass route answers 409. (3) Row C7.6's words now name the `no_copy` warning.
+
+Row as it stood in `qa/BUGS.md`:
+
+| QA-327 | Gap · Minor (qa lane, Opus re-read, 9 Nov) | C7.6 · row C7.6 | `0e26bfbe8` | qa's C7.6 probe does not show a barcode form on Paper, or that the barcode block refuses a pass, and the row's words do not name the `no_copy` warning. The pack may already cover the first two: not checked. Evidence: `qa/reports/2026-11-09-opus-reread.md` | qa | Open |
