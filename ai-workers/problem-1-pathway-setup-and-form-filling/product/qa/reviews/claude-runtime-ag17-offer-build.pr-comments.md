@@ -49,3 +49,11 @@ Tail after the read head 332744a3a89644d70b258f9685597fd4306926b8:
 3. The commit that adds this note changes only this review file.
 
 The merge started the fresh pr-suites run. On 2744fb61, part 6 timed out after 50 minutes on the full set (job 151314878766; the last suite to start was check_qa401_person_rights_browser.cjs).
+
+## Tail for the read: fourth main merge (tech lead, 14 Dec 11:5x IST: "Lead read: OK 785a47344cee4f90b137b13c5bc36ec3e0b1e58c")
+
+Tail after 74db77050174efef0ac0c19b0409c9c80c44fc42 (the whole-diff read):
+1. 785a47344cee4f90b137b13c5bc36ec3e0b1e58c merges origin/main after the 05:53 UTC `-conflict` dequeue. The only change beyond Git's auto-merge is the CS-W3 census: SA1B-KEYDATES's case-status-expiry plus this row's job-offer, giving 75 files, 62 PROVEN and SETS_FIRM 13. migration-slots PASS (20261213150300 against main's newest 20261213150100). Suites on the merge are in the PR comment of 05:5x UTC; CS-W3 166/166 on a fresh isolated copy.
+2. The commit that adds this note changes only this review file.
+
+Expected next: #6661 (AG18-CASE) goes first, so there will be one more census conflict here, 76 files / 63 PROVEN.
