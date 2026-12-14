@@ -34,6 +34,9 @@ Stop after 3 tries on the same failing test, then "Question for the tech lead".
 ## Checks
 * `tsx … tests/check_cp9_2b_staff_routes.ts`: **32 passed, 0 failed** (exit 0).
 * Mutation: `lmiaFile` without the company match (`if (!co)`) → 3 FAIL; without `caseScope` → 4 FAIL (I1, M1 rows); the switch without its row lock → the 8-click race FAIL in 2 of 3 runs; each restored → 32/0.
+* Suites of the touched files (`run-suites.sh --changed` chose 215 suites on shared risk tags; stopped after 22 min per `/next` §4, the PR's GitHub check runs the rest): `check_cp9_2_company_seats.ts` 55/0, `check_pf4pw_portal_access.ts` 74/0, `check_features_registry.ts` 27/0, `check_pf12_walls.ts` 111/0, `check_csw4_walls.ts` 65/0, `check_csw3_firm_scope.ts` 166/166 on a fresh isolated copy built from the branch (`isolated.sh rt_cp92b 4496 start --ttl 60` … stop in the same command), each exit 0.
+* `node product/tools/graph.mjs --check`: exit 0. `count-any.mjs --against origin/main`: 413 at base, 413 now.
+* Walk at 1440 px: no screen in this row (the panel is CP9-5); API-only, walked by the suite's HTTP calls.
 * Type check of the changed files and their imports (`tsc --noEmit`, a files-only tsconfig): exit 0 (the whole project runs out of memory in this container).
 
 Duplicate check: searched `BACKLOG.md` and `history/BACKLOG-done-*.md` (CP9-2b only as this row), open PRs (#6779 CP9-3 is the employer's read; it touches neither `staff/routes.ts` nor a staff route), `main`'s code (`client-identity/staff/routes.ts` has portal invite/manage for principals only; `company-seats.ts` no read or roster route; nothing writes `platform_client_roster_file` or `employer_items_on`), `qa/BUGS.md` (none); none.
@@ -46,7 +49,7 @@ Cost: US$0 (no model call, live AI off).
 ## Review and break
 * Round 1 (reviewer, `qa/reviews/claude-runtime-cp9-2b.review.md`) on 482c093403: **Changes**: I1 no `caseScope` → fixed (both reads and all writes, test pair K fail/K pass); I2 no race on the switch → 8-click race test; N3 id-before-body order → tested; P1 (Pre-existing) `portal-switch.ts` `ownCase` also skips `caseScope`: not this row (CP1-PORTAL-SWITCH's file), question 3.
 * Break round 1 (`qa/reviews/claude-runtime-cp9-2b.break.md`) on 482c093403: 0 Blocker, 1 Major, 2 Minor: M1 merged company → fixed ("off" through the file's own company; tests); m1 "off" made a row → fixed (test); m2 = I1.
-* Round 2 (reviewer, diff since 482c093403) on 629c106b94: **Approve**, 0 Important; mutations re-run (lock, scope, order) caught. Nit 5: `PUT …/roster/:caseId` answers the panel, or the file's header line when "off" goes through a merged-away company (whose panel is a 404): stated in `company-roster.ts` (`setRoster`) and here, for CP9-5.
+* Round 2 (reviewer, diff since 482c093403) on 629c106b94: **Approve**, 0 Important; mutations re-run (lock, scope, order) caught. Nit 5: `PUT …/roster/:caseId` answers the panel, or the file's header line when "off" goes through a merged-away company (whose panel is a 404): stated here, for CP9-5 (no code change after the Approve).
 * Break round 2 on 629c106b94: **Approve**: M1, m1, m2 fixed (probes re-run: merged "off" ×10 parallel one line; 120 parallel mixed writes consistent; scope with team row, file owner, ended team row). Observation: one unreproduced 30/2 harness run in 51; this lane then ran the suite 10 more times: 10 × 32/0.
 
 ## Questions for the tech lead
