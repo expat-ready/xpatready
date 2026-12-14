@@ -1,3 +1,5 @@
+Title: runtime: R1.80 — QA-332 the principal applicant provides when nobody else can; nobody under 18 is named
+
 Changes no schema. Changed contract: the checklist line's `providers_rule` value `first_applicant` is renamed `principal` (worked out on each read, never stored; its only reader, `web/src/runtime/checklist.tsx`, changes here; `product/screens/B136/concept.md:34` still names the old value, see Questions).
 
 ## Explainer
@@ -33,6 +35,7 @@ Mutation: case-checklist.ts the fallback names the item's holder (the spouse, th
 * `run-suites.sh --changed` chose 922 suites (effectively all, through `engine/runtime/case-checklist.ts` and `api/src/document-providers.ts`): per `/next` §4 only the touched files' suites ran here; the PR's full check runs the rest.
 
 Review round 1 (Opus reviewer, 298eb1751bb6e56bbc3941a5ac2117fbefe61972): Changes. I-1 (a shared line with nobody named read "The principal applicant") fixed in the next commit with a fail test; Nit 2 (a test name no longer true) fixed; Nit 3 under Questions.
+Review round 2 (diff-only, ce9382bf75525188eb314f664d697cccfbc79990): Approve (I-1 fixed; the reviewer's own mutation 32/33, exit 1). Review: `product/screens/QA332-NO-MINOR-PROVIDER/review.md`.
 
 Duplicate check: searched BACKLOG*.md, history/BACKLOG-done-*.md, open PRs (QA-332: only the records PR #6986 that adds this row), main's code, qa/BUGS.md; none.
 Docs read: none (no new library API)

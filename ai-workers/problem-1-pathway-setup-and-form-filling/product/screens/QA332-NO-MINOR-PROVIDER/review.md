@@ -60,3 +60,25 @@ person the item is for provides it" (left on purpose; a schema path is risky). B
 **Verdict: Changes** (open Important 1).
 
 Reviewer: Changes 298eb1751bb6e56bbc3941a5ac2117fbefe61972
+
+## Round 2 (diff only, P-277): `298eb1751b..ce9382bf75525188eb314f664d697cccfbc79990`
+
+**0 Important, 0 Nit, 0 Pre-existing** (new in this diff)
+
+Read only `git diff 298eb1751bb6e56bbc3941a5ac2117fbefe61972..ce9382bf75525188eb314f664d697cccfbc79990`.
+
+* **Important 1: fixed (root cause of the disagreement).** `web/src/runtime/providers-words.ts` (new, pure) gives the line's
+  "Provided by" text and rule line from the API's own fields; `web/src/runtime/checklist.tsx:284-285` uses it. With an empty
+  list the line reads "Provided by nobody yet" and "Nobody on the case can provide it yet (nobody under 18 provides a document):
+  the case officer chooses who provides it", which agrees with the engine's words. The "changed" branch is untouched and cannot
+  meet an empty list (api/src/case-checklist.ts:296 keeps the fallback's rule when the officer's choice empties).
+  * `tests/check_c614_providers.ts` on ce9382bf (separate worktree): **33/33, exit 0**; the two new checks "QA-332 fail
+    (review I-1)" and "QA-332 pass (review I-1)" pass.
+  * My mutation (empty list reads "the principal applicant" and the rule line falls through to "The principal applicant, as no
+    one else can provide it"): **32/33, exit 1** ("QA-332 fail (review I-1)" fails). The fix is proved.
+* **Nit 2: fixed.** The test at `tests/check_c614_providers.ts:65` now names its precondition (an adult principal is there).
+* **Nit 3: left**, moved to the PR body's Questions for the tech lead; accepted (a Nit does not block).
+
+Verdict: Approve ce9382bf75525188eb314f664d697cccfbc79990
+
+Reviewer: Approve ce9382bf75525188eb314f664d697cccfbc79990
