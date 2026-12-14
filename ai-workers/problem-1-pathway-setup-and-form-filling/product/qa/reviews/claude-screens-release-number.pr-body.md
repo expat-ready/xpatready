@@ -25,7 +25,7 @@ Mutation: `fresh` in `api/src/assessments.ts` changed to `release_label: \`Relea
 ## Checks
 * `tests/check_qa140_release_number.ts`: 24/24, exit 0 (above).
 * `tests/check_c69_runs.ts` (case check runs, the touched service): 94/94, exit 0.
-* `tests/check_cs106c_case_scores.ts` (From the lead, own copy with `PLATFORM_IDENTITY=local PROSPECT_WON_POLL_MS=3600000`): 46 passed, 0 failed, exit 0.
+* `tests/check_cs106c_case_scores.ts` (From the lead, own copy with `PLATFORM_IDENTITY=local PROSPECT_WON_POLL_MS=3600000`): 48 passed, 0 failed, exit 0, with two new R1.80 lines.
 * `run-suites.sh --changed origin/main..HEAD` selects every suite (eligibility.tsx sits in the shell around every page), so per `/next` §4 the touched files' suites ran here and the PR's check runs the rest.
 * `npm run typecheck`: no new type errors (15 known, 0 fixed). `graph.mjs --check`: exit 0. `count-any.mjs --against origin/main`: 413, the same as the base.
 * Walk at 1440 and 375 px: case page, Details open, header pill "Release 3"; case check tab with a run, "Release 3" on the tab line and the run line (the test's browser part).
@@ -35,9 +35,13 @@ Duplicate check: searched BACKLOG*.md and history/BACKLOG-done-*.md (QA-140, QA1
 Docs read: none (no new library API).
 
 ## Review findings, each answered once
-* (filled after the reviewer's round)
+* Reviewer round 1 on 52eb40ccf1218979797359047901f615241b06b6: Changes.
+  * Important 1 ("From the lead" label untested): fixed in the next commit. `check_cs106c_case_scores.ts` now reads the lead's release's pack number from the database. It asserts that the API's `from_lead.results[].release_label`, the block heading "From the lead (Release <pack>, date)" and every `[data-lead-release]` read "Release <pack>". It also asserts the block never prints the internal counter, and it fails loudly if the two numbers ever match. On this copy they are pack 4 and internal 3. Green: 48 passed, 0 failed, exit 0. Mutation (`release_label: \`Release ${r.version}\`` in `fromLead`): 45 passed, 3 failed, exit 1 (the API line, the heading and the lead lines, each reading "Release 3"). Restored.
+  * Nit 2 (fallback to the internal counter on the tab line): fixed. The fallback is now `?? ""`.
+  * Lead question (audit text at `case-stages.ts:277` says "on release <internal>"): outside this row. Added under Questions.
 
 ## Questions
+* Question for the tech lead (from the reviewer): the admin audit line at `api/src/case-stages.ts:277` says "on release <internal counter>". Under P-1024 it could say "Release <pack>". Not a case page, so this needs a row of its own if wanted. I recommend a one-line runtime row.
 * Question for the tech lead: QA-140 closes only when both this PR and #6885 merge. I recommend qa closes it then, after one walk: Open a case, then the case header, then the case check tab, all reading the same "Release N".
 
 On the demo: after merge, at :4400, open a Visitor visa case and its case check tab. The tab line and each run read "Release N", the number the Studio shows under Releases and the case header shows in Details.
