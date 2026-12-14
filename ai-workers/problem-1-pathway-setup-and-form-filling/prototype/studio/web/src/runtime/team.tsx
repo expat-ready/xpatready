@@ -87,10 +87,11 @@ function TeamDialog({ caseId, close, returnFocus }: { caseId: string; close: () 
   const [ending, setEnding] = React.useState<string | null>(null), [endWhy, setEndWhy] = React.useState("");
   const [err, setErr] = React.useState<Record<string, string>>({});
   // An error goes under its own field (break m3): the person chosen, or the reason; a refusal with no field under the reason.
+  // QA-297: only there (errorsInPlace): no toast repeats it or stays beside the success toast.
   const onErr = (field: string) => (e: Error) => { const user = e instanceof ApiError ? e.field("userId") : null, why = e instanceof ApiError ? e.field("reason") : null; setErr({ [`${field}User`]: user ?? "", [field]: why ?? (user ? "" : e.message) }); };
-  const change = useAction(() => api(`/runtime/cases/${caseId}/team/representative`, { method: "PUT", json: { userId: rep, reason, expectedRepresentative: team.data?.representative?.id ?? null } }), { success: "Representative of record changed: a new IMM 5476 is needed", invalidate: [["runtime"]], onDone: () => { setRep(""); setReason(""); setErr({}); } });
-  const addOff = useAction(() => api(`/runtime/cases/${caseId}/team/officers`, { method: "POST", json: { userId: add } }), { success: "Case officer assigned", invalidate: [["runtime"]], onDone: () => { setAdd(""); setErr({}); } });
-  const endOff = useAction(() => api(`/runtime/cases/${caseId}/team/officers/${ending}/end`, { method: "POST", json: { reason: endWhy } }), { success: "Case officer taken off the case", invalidate: [["runtime"]], onDone: () => { setEnding(null); setEndWhy(""); setErr({}); } });
+  const change = useAction(() => api(`/runtime/cases/${caseId}/team/representative`, { method: "PUT", json: { userId: rep, reason, expectedRepresentative: team.data?.representative?.id ?? null } }), { success: "Representative of record changed: a new IMM 5476 is needed", invalidate: [["runtime"]], onDone: () => { setRep(""); setReason(""); setErr({}); }, errorsInPlace: true });
+  const addOff = useAction(() => api(`/runtime/cases/${caseId}/team/officers`, { method: "POST", json: { userId: add } }), { success: "Case officer assigned", invalidate: [["runtime"]], onDone: () => { setAdd(""); setErr({}); }, errorsInPlace: true });
+  const endOff = useAction(() => api(`/runtime/cases/${caseId}/team/officers/${ending}/end`, { method: "POST", json: { reason: endWhy } }), { success: "Case officer taken off the case", invalidate: [["runtime"]], onDone: () => { setEnding(null); setEndWhy(""); setErr({}); }, errorsInPlace: true });
   const t = team.data, f = firm.data;
   const repChoices = f?.users.filter((u) => u.may_represent && u.id !== t?.representative?.id) ?? [];
   const addChoices = f?.users.filter((u) => u.may_be_officer && !t?.officers.some((o) => o.id === u.id)) ?? [];

@@ -157,15 +157,17 @@ function ChannelDialog({ caseId, item, recorded, portal, version, reload, close 
             return (
               <div key={c} className={`flex items-start gap-2 rounded-lg border border-border px-3 py-2 text-[13px] ${accepted ? "" : "text-text-muted"}`} data-option={c} data-accepted={accepted}>
                 <input ref={c === to ? chosenRef : undefined} id={id} type="radio" name={`ch-${item.id}`} value={c} className="mt-0.5" checked={to === c} disabled={!accepted || recorded}
-                  aria-describedby={`${id}-note`} onChange={() => { setTo(c); setErrors({}); }} />
-                <div className="min-w-0">
-                  <label htmlFor={id} className={`font-medium text-text ${accepted ? "cursor-pointer" : ""}`}>{CHANNEL_WORDS[c]}</label>
+                  aria-labelledby={`${id}-name`} aria-describedby={`${id}-note`} onChange={() => { setTo(c); setErrors({}); }} />
+                {/* QA-328: every word of the option selects it (its name, its default and its note), not only the small radio; the
+                    radio's name stays the way's own words (aria-labelledby), its note its description. */}
+                <label htmlFor={id} className={`min-w-0 flex-1 ${accepted && !recorded ? "cursor-pointer" : ""}`}>
+                  <span id={`${id}-name`} className="font-medium text-text">{CHANNEL_WORDS[c]}</span>
                   {c === item.line_channel ? <span className="text-text-muted"> · the combination’s default</span> : null}
                   {c === item.channel ? <span className="text-text-muted"> · filed this way now</span> : null}
-                  <p id={`${id}-note`} className="text-text-muted">
+                  <span id={`${id}-note`} className="block text-text-muted">
                     {accepted ? CHANNEL_MEANS[c] : c === "NOT_NEEDED" ? "Not accepted here: the Form library does not record that the IRCC account asks this form itself." : "Not accepted here."}
-                  </p>
-                </div>
+                  </span>
+                </label>
               </div>
             );
           })}
