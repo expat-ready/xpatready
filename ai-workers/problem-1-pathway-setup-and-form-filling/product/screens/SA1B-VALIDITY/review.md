@@ -278,3 +278,72 @@ The head is now `be91686f71`, which adds only `qa/reviews/claude-runtime-validit
 * This verdict covers `75bbf158f0` and the records-only `be91686f71` above it.
 
 Verdict: Approve 75bbf158f00f0704c20468c2071a4a825b98fa18
+
+---
+
+# SA1B-VALIDITY: review, round 5 (diff only)
+
+Commit reviewed: `4ea8e784d19bb7da7b2007c953460a193b583330`. I read only `75bbf158f0..4ea8e784d1` (REVIEW.md §6). The tech lead asked for this review in PR comment 7707004598, so that comment is the written line for this round. The PR is still risky because it has a migration (§5, LR-133).
+* `29049dbbc9`: a merge of origin/main. Main's own side is `git diff 4874715276 29049dbbc9^2`.
+* `4fcf6a0c60`: the rename to `20261214170000_shared__sa1b_validity`.
+* `4ea8e784d1`: rollback.sql names the new folder. This was left out of `4fcf6a0c60`.
+* `e7d4c26262`, `070c3a6b3e`, `a489ed078f`: records only.
+
+**1 Important (fixed at head), 1 Nit, 0 Pre-existing** (numbering continues from round 4)
+
+## What I ran
+* `check_sa1b_validity.ts`: **53/53**, once, on my own copy rv5 (:4443), with the working tree's app code at `4ea8e784d1`. The copy is stopped. Log: `/tmp/claude-0/s/204713551732/scratchpad/rv5-test.log`.
+* `migration-slots.py check origin/main..4ea8e784d1` after a fresh fetch: `PASS ... 1 new migration(s) against main's newest 20261214055200`.
+
+## (a) Is the rename complete?
+**Yes, at `4ea8e784d1`.**
+* `migration.sql` is a 100 % rename (`git diff -M --summary 75bbf158f0 4ea8e784d1`), so its SQL is unchanged.
+* `rollback.sql` changes only in its header and its `DELETE FROM "_prisma_migrations"` line. Both name `20261214170000_shared__sa1b_validity`.
+* `git grep 20261213160000 4ea8e784d1` finds the old stamp only in records: `break-report.md:34`, review files and the PR records. No code, test, row card or schema file names it.
+
+## (b) Is the stamp after every migration on main?
+**Yes.**
+* After `git fetch`, main's newest migration is `20261214055200_cases__ag18_case`. `20261214170000` is after it, and it is within two days of today (14 Dec), so migration-slots passes.
+* No test asserts "this is the newest migration" in a way the new stamp could break:
+  * every `before.at(-1)` / `d < NEW` check in `tests/` only looks at stamps before its own;
+  * `check_pf117_invites.ts:356` has `at(-1) === NEW || <unique stamp>`, which still holds;
+  * the old time bomb, `check_csnk1_name_key.ts` (RT-08), is not in this diff.
+* `check_sa1b_validity.ts` does not name the migration folder, so the rename cannot break it.
+
+## (c) Does the merge change anything this branch relies on?
+**No.**
+* Main's side of the merge edits two of the branch's 16 files. In both, the edits are separate from the row's code:
+  * `api/src/case-prepare.ts:650`: `plainWhy(b.why, (f) => askedAs.get(f))`. The new argument is optional (`fill-case.ts:99`).
+  * `engine/validate.ts:438`: the provider wording changes ("the principal applicant"). `defaultsLine(x, a.get(key))` stays at the end of the same line. No row test asserts the old wording.
+* Of the modules the seven named files import, main changes `engine/programs.ts`, `engine/runtime/{case-checklist,case,filings}.ts` and `api/src/fill-case.ts`:
+  * `providersFor` loses its `holder` parameter, and `ProvidersRule` renames `first_applicant` to `principal`. No branch file calls or names either one.
+  * `case.ts` adds `emailProblems`, `filings.ts` changes wording only, and `plainWhy` is covered above.
+  * `document-validity.ts`, `case-document-flags.ts`, `submission.ts`, `document-type-defaults.ts` and `engine/snapshot.ts` are not touched by main.
+* **Conflicts in meaning: none found.**
+  * Main adds no code that writes `document_type` rows or defaults: no `documentType.create/update/upsert` and no `insert into document_type` in `git diff 4874715276 29049dbbc9^2`.
+  * Main adds no reader of `filed_facts`, `expiry_reference` or `target_filing_on`.
+  * The one new writer, `tests/check_cs98b_lmia_setup.ts:222`, inserts a `filing` without `target_filing_on` (nullable) and a `filing_record` with `filed_facts = '[]'`. Both are valid with this branch's schema.
+  * Main's two new migrations touch `corp_job`/`corp_warning_pass` and `runtime_case` only.
+
+## New findings
+**11. Important, fixed in `4ea8e784d1` (bug class: stale name after rename).**
+* At `4fcf6a0c60`, `prisma/migrations/20261214170000_shared__sa1b_validity/rollback.sql:1` and `:11` still named `20261213160000_shared__sa1b_validity`. The commit message said they named the new folder.
+* Running that rollback would have dropped the columns but left the `_prisma_migrations` row in place. `migrate deploy` would then treat the migration as applied while its columns were missing.
+* `4ea8e784d1` fixes the root cause: both lines now name the new folder. It is resolved at the head reviewed here.
+
+**12. Nit: no test ties rollback.sql to its own folder (bug class: test proves nothing).**
+* Nothing failed when finding 11 was present, because `check_sa1b_validity.ts` never reads `rollback.sql`.
+* **Fix:** add one line, as `check_ag7_importcase.ts:248` does: read the folder's `rollback.sql` and assert `BEGIN;`, `COMMIT;` and `DELETE ... WHERE "migration_name" = '<own folder name>'`, with the name taken from the folder's path.
+
+## Questions (named, not findings)
+* Any database copy that applied the migration under its old name (builder copies only; it was never on main) has a `_prisma_migrations` row for `20261213160000`. Re-applying under the new name fails on `ADD COLUMN`, so reset those copies rather than migrate them.
+* While I was reviewing, the builder pushed `d2c96fa821`, which changes only the PR body (a record; no app code: `git diff --stat 4ea8e784d1 d2c96fa821 -- prototype` is empty). This verdict covers it as well.
+
+## Journey test (reviewer, round 5)
+**8/10, unchanged.** See the round-5 note in `journey-test-reviewer-2026-12-13.md`.
+
+## Verdict
+* (a) The rename is complete at the head. (b) The stamp is after main's newest, and no test breaks. (c) The merge changes nothing this branch relies on.
+* Finding 11 is fixed. No Important is open from any round, so the LR-133 condition holds. Nit 12 is optional.
+
+Verdict: Approve 4ea8e784d19bb7da7b2007c953460a193b583330

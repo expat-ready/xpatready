@@ -54,3 +54,8 @@ Not tested: a real screen reader, or an intended user's own walk (D17/D20 stay w
 * The app code changes only by two `// utc-day:` comments and a merge of main that touches none of the row's code paths. `check_sa1b_validity.ts` passes 53/53 on isolated copy :4441.
 * Every criterion keeps its round-3 score. "Trust and sources" stays ½: the PR body (`be91686f71`) now carries the C13 and IRCC-P3-12 rows, but the PR is not open yet.
 * **Score: 8/10.**
+
+## Round 5 (reviewer, 14 Dec, head 4ea8e784d1, diff only)
+* The app code changes only by a merge of main (no hunk in the row's code paths), and the migration folder is renamed to `20261214170000_shared__sa1b_validity` with its SQL unchanged. `check_sa1b_validity.ts` passes 53/53 on isolated copy rv5 (:4443), which applied the migration under its new name.
+* Every criterion keeps its round-4 score.
+* **Score: 8/10.**

@@ -125,7 +125,14 @@ The tech lead read the migration and its rollback on 070c3a6b3e: "No schema obje
   * `migration-slots.py check origin/main..HEAD`: PASS, 1 new migration after main's newest, 20261214055200.
   * `utc-day-check.py`: ok.
   * `npm run typecheck`: no new errors (15 known, 0 new).
-* Round 5 (diff only, `75bbf158f0..4fcf6a0c60`): see `screens/SA1B-VALIDITY/review.md`.
+* **Round 5 (diff only, `75bbf158f0..4ea8e784d1`): Approve `4ea8e784d19bb7da7b2007c953460a193b583330`**, with 1 Important (fixed at the head) and 1 Nit. The reviewer re-ran `check_sa1b_validity.ts`: 53/53.
+  * The rename is complete.
+  * The stamp is after main's newest, 20261214055200, and no test's "newest migration" check breaks.
+  * The merge touches only hunks separate from this row's code (`case-prepare.ts` `plainWhy`, the `validate.ts` provider wording). Main adds no writer of `document_type` and no reader of `filed_facts`, `expiry_reference` or `target_filing_on`.
+  * Finding 11 (Important): at `4fcf6a0c60`, `rollback.sql` still named the old folder. It was fixed at its root in `4ea8e784d1`.
+  * Nit 12 is left as it is: no test checks that `rollback.sql` names its own folder.
+  * Every commit after `4ea8e784d1` is a record only.
+  * Note: a builder copy that applied the migration under its old name needs its database reset. Re-applying under the new name fails on `ADD COLUMN`.
 
 ## Question for the tech lead
 * **Rounds 4 and 5 need your lines (REVIEW.md §6):** `Lead allows round 5:`, as your comment 7707004598 offers, and then `Lead read the diff: <head>` on the head. Round 4 (comment-only LR-138 fix, `75bbf158f0`) and round 5 (merge and re-date) are both diff-only.
