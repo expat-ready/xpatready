@@ -16,11 +16,12 @@ Found on main b98370b0e: the header no longer exists anywhere in the code, and t
 ## Done when (this row); stop after 3 tries
 Done when: `tests/check_qa115_lmia_sample.ts` passes on a fresh isolated copy: on the loaded sample the LMIA lines (Copy of LMIA, Job offer letter) are present, the exempt lines and the not-configured header are absent; the demo and sample suites stay green.
 
-Mutation: api/src/demo.ts releaseWithSources with the drop list emptied (the exempt lines put back) -> the two "no LMIA-exempt line" checks on Start With an LMIA FAIL (13 PASS, 2 FAIL, exit 1)
+Mutation: api/src/demo.ts releaseWithSources with its filter removed (the exempt lines put back) -> the two "no LMIA-exempt line" checks on Start With an LMIA FAIL (13 PASS, 2 FAIL, exit 1)
+Mutation: samples/programs.json wp.family's drop_documents emptied -> both loads' exempt checks FAIL (11 PASS, 4 FAIL, exit 1; the reviewer's run)
 
 ## Checks
 * `tests/check_qa115_lmia_sample.ts` (isolated copy :4436): 15 PASS, 0 FAIL (exit 0).
-* Mutation above: 13 PASS, 2 FAIL (exit 1); restored.
+* Mutations above: 13 PASS, 2 FAIL and 11 PASS, 4 FAIL (exit 1 each); restored.
 * `run-suites.sh --changed origin/main..HEAD` chose 623 suites (demo.ts is shared: every browser suite), so the suites of the touched paths ran by their usage lines, each on its own isolated copy: `acceptance/C5.4.test.ts` 27/27 (exit 0), `acceptance/C3.16.test.ts` 59/59 (exit 0), `tests/check_g2_answer_key_gate_firm.ts` 27/27 (exit 0) (the callers of Start With an LMIA), `tests/check_s7_load.ts` 23/0 (exit 0) (the sample loader), `tests/check_demo_off.ts` 12/12 (exit 0). The PR's check runs the rest.
 * `node product/tools/graph.mjs --check`: exit 0. `count-any.mjs --against origin/main`: 413 at base, 413 now (exit 0).
 * eslint on the two files: exit 0.
@@ -30,6 +31,13 @@ Duplicate check: searched BACKLOG.md and history/BACKLOG-done-*.md, open PRs (re
 Docs read: none (no new library API).
 On the demo: :4400 › Demo › Reset to the six, then Demo › Start With an LMIA from its reviewed release; open With an LMIA – inside Canada › Documents: Copy of LMIA and Job offer letter are listed, no "Employment contract (LMIA-exempt job)", no R204(c) line.
 Cost: US$0 (no model call; live AI off).
+## Review round 1 (ca0bca334f39d07ef00853719e937f8cf246635e): reviewer Approve, 0 Important, 2 Nits
+Report: `product/screens/QA115-LMIA-SAMPLE/review.md`.
+* Nit 1 (mutation counts): fixed, each mutation with its own count (test header and this body).
+* Nit 2 (the drop-list lookup in demo.ts duplicates `dropOf` in 300-reviewed-release-documents.ts): kept, so this PR touches only the sample loader the row names; a missed key there fails loudly in this path (the 4-line audit check and the exempt checks). A follow-up can share one helper.
+* Question (audit count could be 0): fixed, the check expects 4.
+* Question (imported rows keep the full c1-v3 hash): unchanged, as the suites' fixture has done since QA-115; not this row.
+
 Questions: none.
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)

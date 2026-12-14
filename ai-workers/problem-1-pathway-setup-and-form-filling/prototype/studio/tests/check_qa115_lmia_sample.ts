@@ -4,8 +4,8 @@
 // (after Reset to the six, With an LMIA – inside Canada, wp.lmia_inside). On each: the LMIA lines (Copy of LMIA, Job
 // offer letter) are there, the LMIA-exempt lines ("Employment contract (LMIA-exempt job)", the R204(c) nomination, the
 // IMM 5802 offer) and the post-graduation line are not, and the combination's words carry no "not configured yet"
-// header. Mutation: put the exempt lines back (samples/programs.json wp.family's drop_documents emptied, or the filter
-// in demo.ts releaseWithSources removed) and the exempt checks FAIL. Sample data; no model call (US$0).
+// header. Mutations: the filter in demo.ts releaseWithSources removed -> 13 PASS, 2 FAIL; samples/programs.json
+// wp.family's drop_documents emptied -> 11 PASS, 4 FAIL (both loads). Sample data; no model call (US$0).
 //   zsh studio/tools/isolated.sh runtime_qa115 4436 start && tsx studio/tests/check_qa115_lmia_sample.ts 4436 xr_studio_runtime_qa115
 import { execFileSync } from "node:child_process";
 
@@ -54,7 +54,7 @@ const checkSample = (where: string, key: string) => {
   ok("setup: Demo › Start With an LMIA from its reviewed release loads its draft", r.status < 300 && r.body?.release === null, words(r));
   checkSample("Start With an LMIA, With an LMIA – inside Canada", "wp.lmia_inside");
   const line = sql(`select summary from audit_event where action='loaded' and entity='reviewed release' order by at desc limit 1`);
-  ok("QA-115: the load's audit line says how many lines an LMIA job cannot have were left out", /\d+ document lines an LMIA job cannot have left out/.test(line), line.slice(0, 300));
+  ok("QA-115: the load's audit line says the 4 lines an LMIA job cannot have were left out", /\b4 document lines an LMIA job cannot have left out/.test(line), line.slice(0, 300));
 
   console.log(`\n${pass} passed, ${fail} failed`);
   process.exit(fail ? 1 : 0);
