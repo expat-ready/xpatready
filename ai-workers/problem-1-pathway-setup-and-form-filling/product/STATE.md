@@ -1,8 +1,8 @@
 # State — one page (rewritten by the tech lead, P-188; the history is git)
 
-current_lead: local_d6b88b60-ed0d-46a9-911f-66eacb002753 Lead 1 · 14 Dec 11:30 IST (new account; took over from Lead 10 local_558d9c9d, not reachable on the new account)
+current_lead: local_f17147ee-d1df-4d13-949d-07ecc0da68e1 Lead 2 · 14 Dec 14:57 IST (took over from Lead 1 local_d6b88b60, context; Lead 1 ended 14:57 IST)
 
-updated: 2026-12-14 11:3x IST (Lead 1, new account)
+updated: 2026-12-14 20:56 IST (Lead 2: current_lead line only)
 
 🛑 **Production hold (Lead 98, 10 Dec):** no `cdk deploy xr-production` carries #6349 (USER_AUTH on the staff App client) before PF-4bp-lim merges; staging only. #6349 deploy lines (checked against code): `npx cdk diff xr-staging -c xr:domain=lab.expatready.com -c xr:serviceTasks=1`, then deploy only on exactly the two UserPoolClient ExplicitAuthFlows changes.
 
