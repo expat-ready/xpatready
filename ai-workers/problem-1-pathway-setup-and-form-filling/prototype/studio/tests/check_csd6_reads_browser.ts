@@ -151,14 +151,17 @@ try {
   const QUARANTINE = "QUARANTINED (L-PIPE8 P5; fix row BACKLOG CS-D6-W3K; known-failures csd6-w3-keyboard; fix by 2026-12-14)";
   const known = (name: string, c: boolean, detail?: unknown) => console.log(`${QUARANTINE} ${c ? "PASS" : "FAIL"}  ${name}${!c && detail !== undefined ? ` — ${JSON.stringify(detail).slice(0, 400)}` : ""}`);
   await page.keyboard.press("Escape");
-  await page.waitForFunction(() => document.activeElement?.hasAttribute("data-line-menu"), undefined, { timeout: 5_000 }).catch(() => undefined);
-  known("CS-D6 W3: closing the dialog hands focus back to the line's ⋯ button", await row.locator("[data-line-menu]").evaluate((e) => e === document.activeElement));
+  const backOnMenu = await page.waitForFunction(() => document.activeElement?.hasAttribute("data-line-menu"), undefined, { timeout: 5_000 }).then(() => true, () => false);
+  known("CS-D6 W3: closing the dialog hands focus back to the line's ⋯ button", backOnMenu && await row.locator("[data-line-menu]").evaluate((e) => e === document.activeElement));
   // fresh review I1: a keyboard step that fails says FAIL on its quarantined line and the walk goes on (no throw): the
   // menu's wait is bounded, and when the menu did not open the arrow keys are not pressed at all.
   // CSD6_FORCE_W3_FAIL=1 (the quarantine's own proof): focus is moved off the ⋯ before Enter, so the keyboard path fails.
   if (process.env.CSD6_FORCE_W3_FAIL === "1") await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
   await page.keyboard.press("Enter");
   const menuOpen = await page.locator('[data-action="file-details"]').waitFor({ timeout: 5_000 }).then(() => true, () => false);
+  // QA-789: Radix moves focus into the opened menu a frame after it mounts; arrow keys pressed before that are lost, and
+  // Enter then lands on nothing. Wait on that state (focus inside the menu, bounded), then step to the item.
+  if (menuOpen) await page.waitForFunction(() => !!document.activeElement?.closest('[role="menu"]'), undefined, { timeout: 5_000 }).then(() => true, () => console.log(`${QUARANTINE} note  focus did not move into the ⋯ menu in 5 s`));
   if (menuOpen) {
     for (let i = 0; i < 12 && !(await page.locator('[data-action="file-details"]').evaluate((e) => e === document.activeElement || e.hasAttribute("data-highlighted"))); i++) await page.keyboard.press("ArrowDown");
     await page.keyboard.press("Enter");

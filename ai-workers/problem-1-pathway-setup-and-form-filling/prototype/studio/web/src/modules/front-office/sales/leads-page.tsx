@@ -138,6 +138,7 @@ function LeadsBody() {
                         <Link to={`/front-office/leads/${l.id}`} state={{ from: view }} className="font-medium text-text-link hover:underline [overflow-wrap:anywhere]">{l.name}</Link>
                         <div className="mt-0.5 flex flex-wrap items-center gap-1 text-xs text-text-muted">
                           <span>{l.number}</span>
+                          {!l.ownerStaffId && l.handedFrom ? <span data-handed-from>{`From ${l.handedFrom}`}</span> : null}
                           {l.possibleMatch ? <Pill tone="info" title="Someone with the same email or phone is already on file. Open the lead to see who.">Possible match</Pill> : null}
                           {l.fixNumber ? <Pill tone="warn" title="The phone number could not be read. Open the lead to fix it.">Fix number</Pill> : null}
                         </div>
