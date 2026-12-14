@@ -29,7 +29,7 @@ Done when: QA-1140's own check line (`tests/qa/check_qa_client_link_explore_1213
 |---|---|---|---|
 | QA-1140's own line | `tests/qa/check_qa_client_link_explore_1213.ts` step QA-1140 | FAIL (`["person.travels_with","person.custody"]`) | PASS |
 | new check, server | `tests/check_forms_qa1140_minor_questions.ts` | 2/4 (both QA-1140 lines FAIL) | 4/4 |
-| new check, pure | `tests/check_forms_qa1140_minor_questions_pure.ts` | fails (no `falseAtAnyAge`) | 10/10 |
+| new check, pure | `tests/check_forms_qa1140_minor_questions_pure.ts` | fails (no `falseAtAnyAge`) | 12/12 |
 | a minor principal still asked, an adult principal still not | `tests/qa/check_qa_r3_minor_principal.ts` | 4/4 | 4/4 |
 | C6.4 document checklist pack | `acceptance/C6.4.test.ts` | — | 30/30, exit 0 |
 | the deciding question still asked (QA-1102) | `tests/qa/check_qa_vv_1102_decider.ts` | — | 6/6 |
@@ -39,7 +39,12 @@ All on one isolated copy (`isolated.sh forms_q1140 4451`, setup_visitor_visa the
 
 Mutation: taking `notYet` out (the stashed run) fails both QA-1140 lines; sampling only two endpoints fails the pure "age window for a 15-year-old" line.
 
-Suites: `--changed` chose 907 suites (render.ts is shared by most), so per `/next` §4 the touched files' suites ran here (above) and `run-suites.sh --changed --direct` (the 7 smoke suites): RESULT_DIRECT. The PR's own check runs the rest. `graph.mjs --check` exit 0; `count-any` 413 (base 413); typecheck: no new type errors (15 known).
+Suites: `--changed` chose 907 suites (render.ts is shared by most), so per `/next` §4 the touched files' suites ran here (above) and `run-suites.sh --changed --direct` (the 7 smoke suites): 855 suites, again everything, so stopped; instead the 7 smoke suites' server and engine ones by their usage lines, each on a fresh copy: `check_engine.ts` 44/44, `check_screen01_api.ts` 135 passed 0 failed, `check_w1_structure.ts` 81/81 (73/81 when run after screen01 on the same copy: it needs its own copy, as its usage line says); browser smoke suites (`check_dv_backbone_browser.cjs`) and `check_ir12_claims.ts`, `check_w1_start_setup.ts` left to the PR's check. The PR's own check runs the rest. `graph.mjs --check` exit 0; `count-any` 413 (base 413); typecheck: no new type errors (15 known).
+
+## Review
+* **Round 1 (b59fcf4b7d): Approve**, 0 Important, 1 Nit (`qa/reviews/claude-serene-clarke-pi642s.review.md`).
+  * N1 (from 29 February, adding a year lands on 1 March and can step over one age; sampling stopped at 100): fixed in the next commit. The start is 28 February from a 29 February, and ages are met up to 130. Two pure lines, each failing on b59fcf4b7d (10/12) and passing here (12/12). All checks in the table re-run after the fix on the restarted copy: unchanged.
+  * The reviewer's question (an "Age in whole years" worked out from a case date in the past, `api/src/worked-out.ts:21`) is added to Question 1.
 
 ## Explainer
 What changed: which deciding questions a case asks while the application date is unanswered.
@@ -53,7 +58,7 @@ On the demo: open a new Visitor visa case with an adult principal and a child of
 Cost: US$0. Context share: about 30%.
 
 ## Questions
-1. For the tech lead: the engine assumes the application date is today or later while it is unanswered (as `case-checklist.ts` does). A firm entering an earlier date later gets the minor's questions back if someone was under 18 then. Recommendation: keep; a past application date on an unfiled case is rare.
+1. For the tech lead: the engine assumes the application date is today or later while it is unanswered (as `case-checklist.ts` does). A firm entering an earlier date later gets the minor's questions back if someone was under 18 then. The reviewer adds: a Configurator user may pick "Age in whole years" from any case date (`api/src/worked-out.ts:21`); one in the past would ask the other facts late, never lose them. Recommendation: keep; a past application date on an unfiled case is rare, and the date itself is always still asked.
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
 

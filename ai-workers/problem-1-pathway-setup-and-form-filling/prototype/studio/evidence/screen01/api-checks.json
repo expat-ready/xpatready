@@ -1,12 +1,12 @@
 {
- "at": "2026-11-02T05:30:36.011Z",
+ "at": "2026-12-14T00:57:56.018Z",
  "pass": 135,
  "fail": 0,
  "log": [
   {
    "name": "setup: sample inputs load",
    "ok": true,
-   "detail": 7.288
+   "detail": 6.506
   },
   {
    "name": "BR-1 pass: Individual shows only Individual programs; Corporate only Corporate",
@@ -140,7 +140,7 @@
   {
    "name": "BR-8: a combination never released is In setup",
    "ok": true,
-   "detail": "In setup"
+   "detail": "In progress"
   },
   {
    "name": "BR-12 pass: + Add picks a library form; its mapped edition becomes a form line",
@@ -206,7 +206,7 @@
    "name": "P-23: the shared draft lists the changed combination with its change count",
    "ok": true,
    "detail": {
-    "changes": 172,
+    "changes": 184,
     "rows": [
      "Spouse of a student"
     ]
@@ -280,18 +280,19 @@
    "name": "QA-1 pass: submitted and signed, the combination will be released",
    "ok": true,
    "detail": {
-    "combinationId": "26655825-90b0-45de-acda-7629f4c3bbe1",
+    "combinationId": "bb6dedf4-a1c7-4d9f-a489-a9c0351e285f",
     "label": "Spouse of a student",
     "path": [
      "Work permits",
      "Open work permit",
      "Spouse of a student"
     ],
-    "changes": 172,
+    "changes": 184,
     "held": false,
     "why": null,
     "self": false,
-    "released": false
+    "released": false,
+    "demo": true
    }
   },
   {
@@ -315,7 +316,7 @@
   {
    "name": "P-23 fail: a release against a changed draft is refused (review again)",
    "ok": true,
-   "detail": "The draft now has 172 changes, not 173. Review the list again, then release."
+   "detail": "The draft now has 184 changes, not 185. Review the list again, then release."
   },
   {
    "name": "BR-14 fail: someone who changed the draft cannot release it (self-approval refused)",
@@ -362,10 +363,15 @@
    "detail": "1:PUBLISHED"
   },
   {
+   "name": "P-23: the draft is empty after the release",
+   "ok": true
+  },
+  {
    "name": "BR-8 fail: released but not startable is Not ready, with each missing item",
    "ok": true,
    "detail": [
-    "No questions yet for Principal applicant, Spouse or partner, Child. Next step: Add questions (Configuration › Questions and sections)."
+    "No questions yet for Principal applicant, Spouse or partner, Child. Next step: Add questions (Configuration › Questions and sections).",
+    "208 rules do not resolve (first: organisation.address: Child: \"Complete address of an organisation\" is needed by IMM 1295, but nobody is asked for it. Fix: ask it in a library section this combination uses, or have the case officer fill it.). Next step: fix them on the Configuration tab."
    ]
   },
   {
@@ -374,44 +380,84 @@
    "detail": "Live · Release 1"
   },
   {
-   "name": "P-23: the draft is empty after the release",
-   "ok": true
-  },
-  {
    "name": "filters: Not ready shows exactly that row with its program and category",
    "ok": true,
    "detail": {
-    "needs": 0,
-    "live": 2,
+    "needs": 2,
+    "live": 1,
     "all": 23,
     "ready": 1,
     "not_ready": 1,
     "in_setup": 5,
-    "in_progress": 5,
+    "in_progress": 6,
     "not_started": 16,
     "ai_proposals": 0,
     "retired": 0
    }
   },
   {
-   "name": "BR-10 pass: the row's counts are the engine's counts for that configuration",
+   "name": "BR-10 pass (UX-A part 1): the row's counts are the engine's counts for that configuration, questions the chips' sum",
    "ok": true,
    "detail": {
     "row": {
      "documents": 22,
      "documentsAlways": 2,
      "documentsIf": 20,
-     "questions": 295,
+     "questions": 377,
      "sections": 18,
-     "rules": 39
+     "rules": 39,
+     "questionsByRole": [
+      {
+       "role": "principal",
+       "label": "Principal applicant",
+       "questions": 143
+      },
+      {
+       "role": "spouse_or_partner",
+       "label": "Spouse or partner",
+       "questions": 110
+      },
+      {
+       "role": "child",
+       "label": "Child",
+       "questions": 109
+      },
+      {
+       "role": "representative",
+       "label": "Representative",
+       "questions": 15
+      }
+     ]
     },
     "want": {
      "documents": 22,
      "documentsAlways": 2,
      "documentsIf": 20,
-     "questions": 295,
+     "questions": 377,
      "sections": 18,
-     "rules": 39
+     "rules": 39,
+     "questionsByRole": [
+      {
+       "role": "principal",
+       "label": "Principal applicant",
+       "questions": 143
+      },
+      {
+       "role": "spouse_or_partner",
+       "label": "Spouse or partner",
+       "questions": 110
+      },
+      {
+       "role": "child",
+       "label": "Child",
+       "questions": 109
+      },
+      {
+       "role": "representative",
+       "label": "Representative",
+       "questions": 15
+      }
+     ]
     }
    }
   },
@@ -444,6 +490,7 @@
     "edition": "IMM 1344 (09-2024)",
     "published": "2026-09-17",
     "sha256": "bb11ccbd585d371d770edd32eb2ee646f6b9f355dba0c523a309641c736174d2",
+    "editionFrom": "printed",
     "message": "IMM 1344 (09-2024) added to the library as a new form (read from the file)."
    }
   },
@@ -526,6 +573,7 @@
    "detail": {
     "files": 4,
     "in_library": 2,
+    "older_in_library": 0,
     "added": 0,
     "attached": 0,
     "held": 1,
@@ -663,7 +711,7 @@
    "ok": true,
    "detail": {
     "live": 2,
-    "shown": 1
+    "shown": 2
    }
   },
   {
@@ -683,11 +731,11 @@
    "name": "P-49 / F1: every row is in Needs work or Live; the needs filter and count are the person's Needs you",
    "ok": true,
    "detail": {
-    "needs": 0,
+    "needs": 1,
     "live": 2,
     "all": 23,
-    "ready": 1,
-    "not_ready": 1,
+    "ready": 2,
+    "not_ready": 0,
     "in_setup": 5,
     "in_progress": 5,
     "not_started": 16,
@@ -963,7 +1011,7 @@
   {
    "name": "performance: a filtered catalogue answers in under 200 ms with the sample data",
    "ok": true,
-   "detail": "7 ms · load 3.9 on 4 cores"
+   "detail": "6 ms · load 1.5 on 4 cores"
   },
   {
    "name": "QA-6 fail: a name of symbols only is refused on its field in plain words; nothing is created",
@@ -998,7 +1046,7 @@
     "label": "With an LMIA",
     "combinations": 1,
     "hasSetup": true,
-    "combinationId": "1d6bbc40-8678-4b92-bf3b-3ecaa81a8cf1"
+    "combinationId": "19791ab8-2ebe-457e-a707-256e5009639c"
    }
   },
   {
@@ -1014,7 +1062,7 @@
   {
    "name": "QA-5: the app still shows it at the real time",
    "ok": true,
-   "detail": "2026-11-02T05:30:27.628Z"
+   "detail": "2026-12-14T00:57:47.326Z"
   },
   {
    "name": "QA-5 condition: the database's own zone is not UTC on this machine, so the check above is a real test of the fix",
@@ -1032,7 +1080,7 @@
    "detail": [
     [
      201,
-     7.031
+     6.019
     ],
     [
      409,

@@ -16,9 +16,11 @@ export function evalCondition(s: Snapshot, known: Known, tree: any, about: strin
 }
 
 /** QA-1140: whether a condition is false whatever the date ages are worked out on turns out to be, from `from` on, while
- *  that date is unanswered. An age in whole years takes each value once a year, so reading the date as `from` and each
- *  of the next 100 anniversaries meets every age the person can have. Only for conditions whose unanswered dates are
- *  all age references (a day count can cross a window between two samples); facts given are never replaced. */
+ *  that date is unanswered. An age in whole years goes up by one each year, so reading the date as `from` and each of
+ *  the next 130 anniversaries meets each age from today's to 130. From a 29 February the start is 28 February (review
+ *  N1: adding a year to 29 February lands on 1 March and could step over one age; a day earlier can only add a sample,
+ *  so it never settles more). Only for conditions whose unanswered dates are all age references (a day count can cross
+ *  a window between two samples); facts given are never replaced. */
 export function falseAtAnyAge(s: Snapshot, known: Known, tree: unknown, about: string, from: Date): boolean {
   if (!tree || typeof tree !== "object") return false;
   const { subjectKind: _k, ...node } = tree as { subjectKind?: string };
@@ -28,8 +30,10 @@ export function falseAtAnyAge(s: Snapshot, known: Known, tree: unknown, about: s
   const open = derived.filter((d) => d.reference && unset(facts[d.reference]));
   if (!open.length || open.some((d) => d.calculation !== "age_in_years")) return false;
   try {
-    for (let k = 0; k <= 100; k++) {
-      const on = new Date(from); on.setUTCFullYear(on.getUTCFullYear() + k);
+    const start = new Date(Date.UTC(from.getUTCFullYear(), from.getUTCMonth(), from.getUTCDate()));
+    if (start.getUTCMonth() === 1 && start.getUTCDate() === 29) start.setUTCDate(28);
+    for (let k = 0; k <= 130; k++) {
+      const on = new Date(start); on.setUTCFullYear(on.getUTCFullYear() + k);
       const at = { ...facts };
       for (const d of open) at[d.reference] = on.toISOString().slice(0, 10);
       if (evaluate(node as unknown as PredicateNode, at, derived).result !== false) return false;

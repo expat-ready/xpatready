@@ -28,4 +28,8 @@ ok("QA-1140 fail-guard: no date of birth: not settled", falseAtAnyAge(s, person(
 ok("QA-1140 fail-guard: the application date answered: nothing to sample (the plain evaluation decides)", falseAtAnyAge(s, person(born(40), { "case|case.application_date": "2026-12-20" }), minor, "P1", today) === false);
 ok("QA-1140 fail-guard: a day count (not an age) is never sampled", falseAtAnyAge(s, person(born(40), { "P1|person.passport_expiry_date": "2027-01-01" }), { op: "lt", field: "person.passport_days_left", value: 30 }, "P1", today) === false);
 ok("QA-1140 fail-guard: no condition: not settled", falseAtAnyAge(s, person(born(40)), null, "P1", today) === false);
+// Review N1 (round 1): from 29 February, adding a year lands on 1 March, so an age could be stepped over.
+const leap = new Date("2028-02-29T00:00:00Z"), seventeen = { op: "eq", field: "person.age_years", value: 17 };
+ok("N1 fail-guard: from 29 Feb 2028, born 1 Mar 2011 (16, turns 17 the next day): 'age is 17' is not settled", falseAtAnyAge(s, person("2011-03-01"), seventeen, "P1", leap) === false);
+ok("N1 fail-guard: a newborn's 'age 101 or more' is not settled (ages up to 130 are met)", falseAtAnyAge(s, person(born(0)), { op: "gte", field: "person.age_years", value: 101 }, "P1", today) === false);
 process.exitCode = summary() ? 1 : 0; // B160: a FAIL line fails the suite
