@@ -79,3 +79,42 @@ The tech lead should keep a row for the follow-up PR.
 **Verdict: Block** until finding 1 is fixed (REVIEW §4 calls this "Changes").
 
 Reviewer: Changes 50ee2930365fd165e075ee70d37f05b17cce4236
+
+---
+
+## Round 2 (diff only, P-277: `git diff 50ee2930365fd165e075ee70d37f05b17cce4236..1744f2a4a294c51de4766ce21e52a4ce98808de8`)
+
+**1 Important, 0 Nit, 0 Pre-existing**
+
+Read only the two commits since round 1 (22b448f955, 1744f2a4a2). `npx tsx tests/check_wording_runtime_forms.ts` from
+`prototype/studio`: **10/10 passed**, exit 0. No browser check: the diff changes one condition, which the pure test
+line covers. The page wiring is pinned by the line's source match. Journey score: the round-1 **8/10** stands. Nothing in this
+diff changes a journey step except the read-only case of finding 1, which is now closed.
+
+### Round-1 findings
+* **Finding 1 (I1), withdrawn link shown to a read-only person: fixed, root cause.** `retainers/contract.ts:50`
+  `showsPrepareLink(status, mayChange, mayDraft)` asks for WITHDRAWN, `mayChange` and the draft permission. `retainer-page.tsx:158`
+  passes `can(me, R_KEY.draft)`, the same permission the prospect card's own Prepare asks (`retainer-card.tsx:40`, `mayPrepare`)
+  and the same one `mayEdit` uses (`retainer-page.tsx:102`). The old `r.status === "WITHDRAWN"` test now lives inside the helper,
+  so no other status gains the link. Test line "WRF-3 (QA-854, review I1)" checks all four cases and that the page calls the
+  helper with `can(me, R_KEY.draft)`. Dropping the permission from either place fails it.
+* **N1 "Sept": fixed.** `client-words-copy.ts:3` adds `.replace("Sept", "Sep")`. This holds on ICU builds with either form.
+  WRF-4 now asserts "3 Sep 2026".
+* **N2 "person or place": fixed.** `engine/runtime/client-words.ts:122` now reads "person or organisation".
+* **N3 PR body placeholder: fixed.** `SUITES_RESULT` is replaced with named suite counts, the I1 mutation and a Review section that answers each finding once.
+
+### New in this diff
+1. **Important: stray test-run output committed** (bug class: run artefact committed). Commit 1744f2a4a2 adds
+   `var/pl16c1-field-error-long-1440.png` and `var/pl16c1-field-error-slot-1440.png` at the **repository root**. They are
+   screenshots that `tests/check_pl16c1_field_error.ts:52,61` writes to a cwd-relative `var/`. Running the suite from the repo root put them
+   outside the ignored `**/studio/var/` (`.gitignore:32`). Neither is on main, and the PR body does not claim them. They are about 310 KB of
+   binary output that has nothing to do with the row (AGENTS.md rule 1: no logs or run output in the repository). **Fix:** `git rm var/pl16c1-field-error-*.png`
+   on the branch. The test's path is outside this diff and is not raised here.
+
+### Verdict
+Each round-1 finding is fixed correctly and completely. One new Important remains: the two committed screenshots. It is a
+one-command fix that does not touch code. Under REVIEW §6, an Important still open after round 2 is a Block, and the tech lead decides.
+
+**Verdict: Block**. To fix: remove `var/pl16c1-field-error-long-1440.png` and `var/pl16c1-field-error-slot-1440.png` from the branch.
+
+Reviewer: Block 1744f2a4a294c51de4766ce21e52a4ce98808de8

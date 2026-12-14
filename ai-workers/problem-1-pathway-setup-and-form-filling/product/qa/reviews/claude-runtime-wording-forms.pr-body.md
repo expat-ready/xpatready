@@ -48,6 +48,8 @@ Round 1 (screen-reviewer on 50ee2930365fd165e075ee70d37f05b17cce4236, `product/s
 * N3 the `SUITES_RESULT` placeholder: filled above.
 * Pre-existing: other short dates in the app read "Sept": not in this row.
 
+Round 2 (screen-reviewer on 1744f2a4a294c51de4766ce21e52a4ce98808de8, diff since round 1): I1, N1, N2, N3 confirmed fixed; one new Important: two test screenshots (`var/pl16c1-field-error-{long,slot}-1440.png`, written by `check_pl16c1_field_error.ts` when run from the repository root) were committed by mistake. Removed in the next commit; no code changed. Round 3: a fresh reviewer's whole-head review (REVIEW.md §6).
+
 ## On the demo
 :4400 after merge. Sales › a declined retainer: "Edit makes version 3 to send again"; Edit with nothing changed: "Change something above to save version 3." A withdrawn retainer: "Open prospect P-… to prepare a new retainer". My account › Activity log › ExpatReady staff access › open a support-session line: "Reason: …". A lead › Assess › Run: "History (1 run)". Follow-ups on an idle lead: "No activity for 7 or more open days". Shared library › Fields › a field › Client wording: "The client reads:" and, while typing, "Preview of your change, not yet accepted:".
 
