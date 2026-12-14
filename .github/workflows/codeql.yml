@@ -25,6 +25,13 @@ on:
   schedule:
     - cron: "23 21 * * 0"   # weekly, Monday 02:53 IST
 permissions: { contents: read }
+# CI-TRIGGER-TRIM (Lead 9, 14 Dec; tooling audit via desk 5): one group per pull request or branch. A newer push to a PR
+# cancels that PR's older analysis (as pr-suites does; a Mergify batch never). On main a running analysis is never cancelled (each
+# merge would cancel the last, and none would finish); GitHub keeps it and only the newest waiting one, which analyses
+# main's newest code. The weekly schedule has its own group.
+concurrency:
+  group: codeql-${{ github.event_name == 'schedule' && 'weekly' || github.event.pull_request.number || github.ref_name }}
+  cancel-in-progress: "${{ github.event_name == 'pull_request' && !startsWith(github.event.pull_request.head.ref, 'mergify/') }}"
 jobs:
   analyze:
     name: Analyze (${{ matrix.language }})
