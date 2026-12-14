@@ -15,7 +15,7 @@ import { HttpException, Inject, Injectable } from "@nestjs/common";
 import type { Prisma } from "@prisma/client";
 import { Audit, Db } from "./core.ts";
 import { caseScope, caseScopeWhere, type CaseScope } from "./case-access.ts";
-import { problem, type StaffContext } from "./platform/identity/keys.ts";
+import { forbidden, problem, type StaffContext } from "./platform/identity/keys.ts";
 import { CaseLinkBody, CASE_LINK_KINDS, type CaseLinksView } from "../../contracts/runtime.ts";
 
 type Tx = Prisma.TransactionClient;
@@ -26,6 +26,9 @@ export const KIND_WORDS: Record<Kind, string> = { WORKER_PERMIT: "worker permit"
 
 const notFound = (what = "case"): never => problem(404, "Not found", `No such ${what} in your firm.`, { code: "NOT_FOUND" });
 const conflict = (detail: string, code: string): never => problem(409, "Not possible now", detail, { code });
+/** AG-7-53 rule 5: making a link needs agent/case:edit (the routes' declared key, features/case-links.ts). */
+const LINK_KEY = "agent/case:edit";
+const noKey = (): never => forbidden("Opening a case linked to another needs the right to edit cases (agent/case:edit). Nothing was opened.");
 
 function parsed(b: unknown) {
   const r = CaseLinkBody.safeParse(b && typeof b === "object" && !Array.isArray(b) ? b : {});
@@ -78,6 +81,38 @@ export class CaseLinks {
       await this.audit(tx, ctx, from, "case.link.created", `Linked to ${to.caseNumber} (${KIND_WORDS[kind]})`, { linkId: row.id, toCaseId: to.id, toCaseNumber: to.caseNumber, kind });
       return this.lineOf(row, from.id, { id: to.id, caseNumber: to.caseNumber, canOpen: true });
     });
+  }
+
+  /** RQ-07 part 2: whether this person may open a new case linked from `caseId` ("New case from this case"), checked
+   *  before anything is written: agent/case:edit (rule 5; 403), and the earlier case is the firm's and in their scope
+   *  (rule 6; 404 in part 1's words otherwise). `linkOpening` checks both again inside the opening's transaction. */
+  async mayLinkFrom(ctx: StaffContext, caseId: string): Promise<void> {
+    if (!ctx.keys.includes(LINK_KEY)) noKey();
+    if (!(await this.visible(this.db, await caseScope(this.db, ctx), caseId))) notFound("case to link to");
+  }
+
+  /** RQ-07 part 2 (AG-7-1 r9(b), P-492 (2)): links a case being opened (`opened`, the link's `from`) to the earlier case
+   *  (`toCaseId`), in the caller's transaction, so a refused link leaves no case (the opening rolls back with it). Part 1's
+   *  checks: agent/case:edit, the earlier case of the firm and in the reader's scope; the opened case is read by id and
+   *  firm only (it is the caller's own, written in this transaction). One `case.link.created` line on the opened case. */
+  async linkOpening(tx: Tx, ctx: StaffContext, opened: { id: string; caseNumber: string }, toCaseId: string, kind: Kind): Promise<void> {
+    if (!ctx.keys.includes(LINK_KEY)) noKey();
+    const from = await tx.case.findFirst({ where: { id: opened.id, firmId: ctx.firmId }, select: { id: true, workspaceId: true, caseNumber: true } });
+    if (!from) return notFound();
+    const to = await this.visible(tx, await caseScope(tx, ctx), toCaseId);
+    if (!to) return notFound("case to link to");
+    await tx.$queryRaw`select id from runtime_case where id = ${to.id}::uuid and firm_id = ${ctx.firmId}::uuid for no key update`;
+    const row = await tx.caseLink.create({ data: { firmId: ctx.firmId, fromCaseId: from.id, toCaseId: to.id, kind, createdBy: `staff:${ctx.staffId}` } });
+    await this.audit(tx, ctx, from, "case.link.created", `Opened as ${KIND_WORDS[kind]} ${to.caseNumber}`, { linkId: row.id, toCaseId: to.id, toCaseNumber: to.caseNumber, kind, opening: true });
+  }
+
+  /** Review r1 I-1: the link a case was opened with (linkOpening's own audit line names it), or null; a retry of the
+   *  opening's create-request key must ask for the same one. */
+  async openingLinkOf(ctx: StaffContext, caseId: string): Promise<{ caseId: string; kind: string } | null> {
+    const [row] = await this.db.$queryRaw<{ to_case_id: string; kind: string }[]>`select l.to_case_id::text, l.kind::text from audit_event a
+      join case_link l on l.id = (a.detail->>'linkId')::uuid and l.firm_id = ${ctx.firmId}::uuid
+      where a.action = 'case.link.created' and a.entity = 'case' and a.entity_key = ${caseId} and a.detail->>'opening' = 'true' limit 1`;
+    return row ? { caseId: row.to_case_id, kind: row.kind } : null;
   }
 
   /** POST cases/:id/links/:link/end: ends a link of this case, once; it stays on record (AG-7-53 rule 4). */

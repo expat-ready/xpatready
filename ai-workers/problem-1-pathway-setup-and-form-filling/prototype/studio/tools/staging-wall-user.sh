@@ -12,7 +12,8 @@
 #      xr-staging-wall-owner and runs tools/first-owner.ts --accept-in-task in it (--expect-pool: the stack's staff
 #      pool; --dry-run when WALL_DRY_RUN is 1): the app's own first-Owner invitation, accepted in that task, no email;
 #      The task's exit says: 0 made (dry: would make), 2 refused, 3 no such firm
-#      (stop and ask the tech lead, Lead 6 (e)), 4 already on the firm's staff. The copy stays registered (review I2: AWS
+#      (stop and ask the tech lead, Lead 6 (e)), 4 already on the firm's staff, 5 (dry run only) the Sample firm
+#      sample-demo is not here yet and a real run adds it first through seedDemoFirm (STAGING-DEMO-FIRM). The copy stays registered (review I2: AWS
 #      lets only a grant on every task definition deregister one, which would reach production's; the copy runs only
 #      through the staging role's WallOwnerRun, in staging's cluster);
 #   3. (not dry) a new password through Cognito's AdminSetUserPassword (Permanent) on the stack's staff pool;
@@ -29,12 +30,28 @@
 # wall-owner@sample-demo.example.com: a Sample address; Cognito's own email is suppressed, so no mail goes to it),
 # WALL_POLL_SECONDS (default 10). Prints no password, key, code, token or value of the secret (generated values are
 # masked in GitHub's log first). Exit 0 done or nothing to do, 1 a failure, 3 the firm is not on staging (ask).
+# R15-C4 (QA-1090; Lead 4 on #6509): WALL_KIND=leaver (default wall) makes, the same way and into the same secret, the
+# staging walk's leaver instead: a Case officer of the smoke user's OWN firm, {"leaver": {email, password, totpKey}}, that
+# tests/check_r15c4_deactivation_walk.ts deactivates and reactivates. Its firm is not a setting (WALL_FIRM is refused):
+# before step 1's rerun check the job signs the smoke user in once through our doors, reads GET /api/platform/me for its
+# firm and staff id, and stops (exit 1, nothing changed) unless it holds agent/staff:manage; then signs it out. Step 2's
+# task runs tools/staging-member.ts --accept-in-task (the app's own invite as the smoke user, Case officer only, and its
+# accept; exits 0 made, 2 refused, 3 no such firm, 4 already its active Case officer) in the same task family; steps 3-5
+# as for the wall. WALL_EMAIL defaults to leaver-r15c4@staging-walk.example.com (a Sample address; no mail goes to it).
 # bash 3.2 compatible. Needs aws, curl, jq, openssl. Never calls a model; US$0.
 set -uo pipefail
 BASE="${STAGING_URL:-}"; BASE="${BASE%/}"
 [ -n "$BASE" ] || { echo "STAGING_URL is required" >&2; exit 2; }
 DRY="${WALL_DRY_RUN:-1}"; case "$DRY" in 0|1) ;; *) echo "WALL_DRY_RUN must be 1 or 0" >&2; exit 2;; esac
-FIRM="${WALL_FIRM:-sample-demo}"; EMAIL="${WALL_EMAIL:-wall-owner@sample-demo.example.com}"; POLL="${WALL_POLL_SECONDS:-10}"
+KIND="${WALL_KIND:-wall}"; case "$KIND" in wall|leaver) ;; *) echo "WALL_KIND must be wall or leaver" >&2; exit 2;; esac
+FIELD="$KIND"   # the secret's field this job writes: "wall" (check 8's second firm) or "leaver" (R15-C4)
+if [ "$KIND" = leaver ]; then
+  [ -z "${WALL_FIRM:-}" ] || { echo "WALL_FIRM is not taken with WALL_KIND=leaver: the leaver's firm is the smoke user's own, read from GET /api/platform/me" >&2; exit 2; }
+  FIRM="smoke-firm-unread"; EMAIL="${WALL_EMAIL:-leaver-r15c4@staging-walk.example.com}"
+else
+  FIRM="${WALL_FIRM:-sample-demo}"; EMAIL="${WALL_EMAIL:-wall-owner@sample-demo.example.com}"
+fi
+POLL="${WALL_POLL_SECONDS:-10}"
 printf '%s' "$FIRM" | grep -qE '^[a-z0-9-]{1,40}$' || { echo "WALL_FIRM must be a firm key (a-z, 0-9, -)" >&2; exit 2; }
 printf '%s' "$EMAIL" | grep -qE '^[A-Za-z0-9._+-]{1,64}@[A-Za-z0-9.-]{1,120}$' || { echo "WALL_EMAIL must be a plain email address" >&2; exit 2; }
 STACK="xr-staging"; FAMILY="xr-staging-wall-owner"   # deploy/cdk/lib/deploy-access.ts WALL_OWNER_FAMILY (the run grant)
@@ -42,9 +59,9 @@ SECRET_ID="xr/staging/SMOKE_STAFF_TOTP"              # deploy-access.ts SMOKE_ST
 INSECURE=(); [ "${SMOKE_INSECURE:-}" = 1 ] && INSECURE=(-k)
 umask 077; TMP="$(mktemp -d)"
 trap 'rm -rf "$TMP"' EXIT
-pass() { echo "PASS  wall: $*"; }
-info() { echo "INFO  wall: $*"; }
-die() { echo "FAIL  wall: $*"; exit "${2:-1}"; }
+pass() { echo "PASS  $FIELD: $*"; }
+info() { echo "INFO  $FIELD: $*"; }
+die() { echo "FAIL  $FIELD: $*"; exit "${2:-1}"; }
 mask() { [ "${GITHUB_ACTIONS:-}" = true ] && echo "::add-mask::$1"; return 0; }
 get() { curl -sS ${INSECURE[@]+"${INSECURE[@]}"} -o "$2" -w '%{http_code}' --max-time 20 "${@:3}" "$1" 2>"$TMP/curl.err" || true; }
 field() { jq -r --arg k "$1" '.[$k] // empty | strings' "$2" 2>/dev/null; }
@@ -122,7 +139,7 @@ terms_and_me() {
     jq -nc --argjson v "$ids" '{versionIds: $v}' >"$TMP/accept.json"
     ac=$(get "$BASE/api/platform/me/terms/accept" "$TMP/accepted.json" -X POST -H 'content-type: application/json' -H @"$1" --data-binary @"$TMP/accept.json")
     [ "$ac" = 200 ] && [ "$(jq -r '.pending | length' "$TMP/accepted.json" 2>/dev/null)" = 0 ] || { echo "fail:POST me/terms/accept answered $ac"; return; }
-    echo "INFO  wall: its pending terms were accepted through our own me/terms routes ($n version(s))" >&2
+    echo "INFO  $FIELD: its pending terms were accepted through our own me/terms routes ($n version(s))" >&2
   fi
   echo ok
 }
@@ -156,21 +173,39 @@ put_checked() {
 ver=$(read_secret) && [ -n "$ver" ] || die "$SECRET_ID could not be read ($(grep -oE '\(([A-Za-z]+Exception)\)' "$TMP/aws.err" | head -1)); nothing was changed"
 secret=$(cat "$TMP/cur.json"); rm -f "$TMP/cur.json"
 printf '%s' "$secret" | jq -e '(.email | type) == "string" and (.password | type) == "string" and (.totpKey | type) == "string"' >/dev/null 2>&1 || { secret=""; die "$SECRET_ID is not the smoke user's object {email, password, totpKey}; nothing was changed"; }
-printf '%s' "$secret" | jq -e --arg e "$EMAIL" '(.email | ascii_downcase) != ($e | ascii_downcase)' >/dev/null || { secret=""; die "WALL_EMAIL is the smoke user's own email: the wall user must be another firm's staff member"; }
-if printf '%s' "$secret" | jq -e 'has("wall")' >/dev/null 2>&1; then
-  printf '%s' "$secret" | jq -ce '.wall | {email, password} | select((.email | type) == "string" and (.password | type) == "string")' >"$TMP/w-signin.json" 2>/dev/null || { secret=""; die "the secret's \"wall\" field is not {email, password, totpKey}; nothing was changed (the tech lead decides)"; }
-  wkey=$(b32hex "$(printf '%s' "$secret" | jq -r '.wall.totpKey // empty')") && [ -n "$wkey" ] || { secret=""; die "the secret's wall totpKey is not a base32 key; nothing was changed"; }
+printf '%s' "$secret" | jq -e --arg e "$EMAIL" '(.email | ascii_downcase) != ($e | ascii_downcase)' >/dev/null || { secret=""; die "WALL_EMAIL is the smoke user's own email: the $FIELD user must be another staff member"; }
+other=$([ "$KIND" = wall ] && echo leaver || echo wall)
+printf '%s' "$secret" | jq -e --arg e "$EMAIL" --arg o "$other" '((.[$o].email? // "") | ascii_downcase) != ($e | ascii_downcase)' >/dev/null 2>&1 || { secret=""; die "WALL_EMAIL is the secret's $other user: the wall user and the leaver are two people"; }
+# R15-C4: the leaver's firm is the smoke user's own; the smoke user must hold agent/staff:manage (it invites here and
+# deactivates in the walk). One sign-in through our doors, GET me, then signed out (no deploy runs: the workflow checks).
+INVITER=""
+if [ "$KIND" = leaver ]; then
+  printf '%s' "$secret" | jq -c '{email, password}' >"$TMP/s-signin.json"
+  skey=$(b32hex "$(printf '%s' "$secret" | jq -r '.totpKey')") || skey=""
+  [ -n "$skey" ] || { secret=""; rm -f "$TMP/s-signin.json"; die "the smoke user's totpKey is not a base32 key; nothing was changed"; }
+  got=$(sign_in "$TMP/s-signin.json" "$skey" "$TMP/s.h"); skey=""; rm -f "$TMP/s-signin.json"
+  [ "$got" = code ] || { secret=""; die "the smoke user does not sign in through our doors (the password door: $got); nothing was changed"; }
+  mc=$(get "$BASE/api/platform/me" "$TMP/sme.json" -H @"$TMP/s.h"); sign_out "$TMP/s.h"
+  FIRM=$(field firmKey "$TMP/sme.json"); INVITER=$(field staffId "$TMP/sme.json")
+  manage=$(jq -r '(.keys // []) | index("agent/staff:manage") != null' "$TMP/sme.json" 2>/dev/null); rm -f "$TMP/sme.json"
+  [ "$mc" = 200 ] && printf '%s' "$FIRM" | grep -qE '^[a-z0-9-]{1,40}$' && printf '%s' "$INVITER" | grep -qE '^[0-9a-f-]{36}$' || { secret=""; die "the smoke user's GET /api/platform/me answered $mc without its firm and staff id; nothing was changed"; }
+  [ "$manage" = true ] || { secret=""; die "the smoke user does not hold agent/staff:manage on its firm, so it can neither invite the leaver nor deactivate it in the walk: the tech lead decides who manages there (R15-C4); nothing was changed"; }
+  info "the smoke user signs in, is on its firm with agent/staff:manage, and was signed out again (the leaver goes on that firm)"
+fi
+if printf '%s' "$secret" | jq -e --arg f "$FIELD" 'has($f)' >/dev/null 2>&1; then
+  printf '%s' "$secret" | jq -ce --arg f "$FIELD" '.[$f] | {email, password} | select((.email | type) == "string" and (.password | type) == "string")' >"$TMP/w-signin.json" 2>/dev/null || { secret=""; die "the secret's \"$FIELD\" field is not {email, password, totpKey}; nothing was changed (the tech lead decides)"; }
+  wkey=$(b32hex "$(printf '%s' "$secret" | jq -r --arg f "$FIELD" '.[$f].totpKey // empty')") && [ -n "$wkey" ] || { secret=""; die "the secret's $FIELD totpKey is not a base32 key; nothing was changed"; }
   # Break R2-1: only this job's own wall user is signed in and has its terms accepted; any other is the tech lead's
-  printf '%s' "$secret" | jq -e --arg e "$EMAIL" '(.wall.email | ascii_downcase) == ($e | ascii_downcase)' >/dev/null || { secret=""; wkey=""; rm -f "$TMP/w-signin.json"; die "the secret's wall user is not WALL_EMAIL (another wall, made by hand or for another firm); nothing was changed: the tech lead decides"; }
+  printf '%s' "$secret" | jq -e --arg e "$EMAIL" --arg f "$FIELD" '(.[$f].email | ascii_downcase) == ($e | ascii_downcase)' >/dev/null || { secret=""; wkey=""; rm -f "$TMP/w-signin.json"; die "the secret's $FIELD user is not WALL_EMAIL (another wall, made by hand or for another firm); nothing was changed: the tech lead decides"; }
   secret=""
   got=$(sign_in "$TMP/w-signin.json" "$wkey" "$TMP/w.h"); wkey=""; rm -f "$TMP/w-signin.json"
-  [ "$got" = code ] || die "the secret holds a wall user, but it does not sign in (the password door: $got); nothing was changed. If a run just stopped, wait 30 seconds (a code is taken once per step) and run again; otherwise the tech lead decides (never overwritten by this job)"
+  [ "$got" = code ] || die "the secret holds a $FIELD user, but it does not sign in (the password door: $got); nothing was changed. If a run just stopped, wait 30 seconds (a code is taken once per step) and run again; otherwise the tech lead decides (never overwritten by this job)"
   # Every rerun, dry or real, only lists the wall user's pending terms (Lead 7 on #6561); it accepts nothing
   tm=$(terms_and_me "$TMP/w.h" list); sign_out "$TMP/w.h"
   case "$tm" in
-    ok) pass "the wall user in $SECRET_ID signs in (password, then authenticator code), has no pending terms and Home's read answers 200; nothing changed"; exit 0;;
-    pending:*) echo "WARN  wall: the wall user in $SECRET_ID signs in, but has ${tm#pending:} pending terms version(s): check 8 meets the terms gate until they are accepted, which is a separate, named run (the tech lead); nothing changed"; exit 0;;
-    *) die "the wall user in $SECRET_ID signs in, but ${tm#fail:}; nothing changed: the tech lead looks";;
+    ok) pass "the $FIELD user in $SECRET_ID signs in (password, then authenticator code), has no pending terms and Home's read answers 200; nothing changed"; exit 0;;
+    pending:*) echo "WARN  $FIELD: the $FIELD user in $SECRET_ID signs in, but has ${tm#pending:} pending terms version(s): check 8 meets the terms gate until they are accepted, which is a separate, named run (the tech lead); nothing changed"; exit 0;;
+    *) die "the $FIELD user in $SECRET_ID signs in, but ${tm#fail:}; nothing changed: the tech lead looks";;
   esac
 fi
 # Break B1: a real run proves it may write the secret before it changes anything (the same value written back: a new
@@ -184,7 +219,7 @@ if [ "$DRY" = 0 ]; then
   [ "$pc" = 3 ] && { secret=""; die "another write reached $SECRET_ID just after this run's check and was left as it is; nothing else changed: run again"; }
 fi
 secret=""
-info "$SECRET_ID holds no wall user yet"
+info "$SECRET_ID holds no $FIELD user yet"
 
 # 2. the stack's own resources, then the first-Owner task
 res=$(aws cloudformation list-stack-resources --stack-name "$STACK" --output text \
@@ -204,31 +239,47 @@ name=$(jq -r '.containerDefinitions | if length == 1 then .[0].name else empty e
 [ -n "$name" ] || die "the service's task definition does not hold exactly one container"
 COPY=$(aws ecs register-task-definition --cli-input-json "file://$TMP/copy.json" --query taskDefinition.taskDefinitionArn --output text) && [ -n "$COPY" ] || die "could not register the task definition copy under $FAMILY"
 info "task definition copy ${COPY##*/} registered (it stays registered: no grant narrower than every task definition may deregister it)"
-cmd=$(jq -nc --arg f "$FIRM" --arg e "$EMAIL" --arg p "$pool" --argjson dry "$DRY" '["./node_modules/.bin/tsx","--tsconfig","api/tsconfig.json","tools/first-owner.ts","--accept-in-task","--firm",$f,"--email",$e,"--name","Sample Wall Owner","--expect-pool",$p] + (if $dry == 1 then ["--dry-run"] else [] end)')
+if [ "$KIND" = leaver ]; then
+  cmd=$(jq -nc --arg f "$FIRM" --arg e "$EMAIL" --arg i "$INVITER" --arg p "$pool" --argjson dry "$DRY" '["./node_modules/.bin/tsx","--tsconfig","api/tsconfig.json","tools/staging-member.ts","--accept-in-task","--firm",$f,"--email",$e,"--inviter",$i,"--expect-pool",$p] + (if $dry == 1 then ["--dry-run"] else [] end)')
+else
+  cmd=$(jq -nc --arg f "$FIRM" --arg e "$EMAIL" --arg p "$pool" --argjson dry "$DRY" '["./node_modules/.bin/tsx","--tsconfig","api/tsconfig.json","tools/first-owner.ts","--accept-in-task","--firm",$f,"--email",$e,"--name","Sample Wall Owner","--expect-pool",$p] + (if $dry == 1 then ["--dry-run"] else [] end)')
+fi
 jq -nc --arg n "$name" --argjson c "$cmd" '{containerOverrides: [{name: $n, command: $c}]}' >"$TMP/overrides.json"
-task=$(aws ecs run-task --cluster "$cluster" --task-definition "$COPY" --launch-type FARGATE --count 1 --started-by "wall-${GITHUB_RUN_ID:-local}" \
+task=$(aws ecs run-task --cluster "$cluster" --task-definition "$COPY" --launch-type FARGATE --count 1 --started-by "$FIELD-${GITHUB_RUN_ID:-local}" \
   --network-configuration "awsvpcConfiguration={subnets=[$subnets],securityGroups=[$sg],assignPublicIp=DISABLED}" --overrides "file://$TMP/overrides.json" --query 'tasks[0].taskArn' --output text)
 [ "$task" != None ] || task=""
-[ -n "$task" ] || die "the first-Owner task did not start"
+[ -n "$task" ] || die "the $( [ "$KIND" = leaver ] && echo staging-member || echo first-Owner) task did not start"
 status=""; fails=0
 for _ in $(seq 1 90); do
   if status=$(aws ecs describe-tasks --cluster "$cluster" --tasks "$task" --query 'tasks[0].lastStatus' --output text); then fails=0
-  else fails=$((fails + 1)); status=""; [ "$fails" -lt 3 ] || die "cannot read the first-Owner task (3 failed polls in a row)"; fi
+  else fails=$((fails + 1)); status=""; [ "$fails" -lt 3 ] || die "cannot read the task (3 failed polls in a row)"; fi
   [ "$status" = STOPPED ] && break
   sleep "$POLL"
 done
-[ "$status" = STOPPED ] || die "the first-Owner task still runs after 15 minutes; watch it in the ECS console"
+[ "$status" = STOPPED ] || die "the task still runs after 15 minutes; watch it in the ECS console"
 code=$(aws ecs describe-tasks --cluster "$cluster" --tasks "$task" --output text --query 'tasks[0].containers[0].exitCode')
 logs="CloudWatch /xr/staging/app, stream studio/$name/${task##*/}"
+if [ "$KIND" = leaver ]; then case "$code" in
+  0) [ "$DRY" = 1 ] && { pass "DRY RUN: the smoke user's firm is on staging and the smoke user may invite there. A real run (dry_run false) would: invite one Case officer as the smoke user and accept it in the task (no email), set its password (Cognito admin, the staff pool), set up its authenticator and accept its pending terms (our own routes), prove a fresh sign-in, and write the \"leaver\" field. No app data and no secret were written (only the task definition copy and its one task)."; exit 0; }
+     pass "the leaver was invited as the smoke user and accepted in the task (Case officer, no email)";;
+  4) [ "$DRY" = 1 ] && { pass "DRY RUN: the leaver is already the smoke firm's active Case officer (made earlier). A real run would set its password, set up its authenticator and write the \"leaver\" field. No app data and no secret were written."; exit 0; }
+     info "the leaver is already the smoke firm's active Case officer (made earlier): going on with its password and authenticator";;
+  3) die "the smoke user's firm is not found by the task, so no leaver can be made: ask the tech lead. No app data was written, and the secret's value is unchanged." 3;;
+  2) die "the staging-member task refused (exit 2; its words: $logs). No app data was written, and the secret's value is unchanged$( [ "$DRY" = 1 ] && printf ' (dry run)')";;
+  *) die "the staging-member task failed (exit ${code:-none}; $logs)";;
+esac; else
 case "$code" in
   0) [ "$DRY" = 1 ] && { pass "DRY RUN: $FIRM is on staging and may take its first Owner. A real run (dry_run false) would: invite and accept it in the task (no email), set its password (Cognito admin, the staff pool), set up its authenticator and accept its pending terms (our own routes), prove a fresh sign-in, and write the \"wall\" field. No app data and no secret were written (only the task definition copy and its one task)."; exit 0; }
      pass "$FIRM's first Owner was invited and accepted in the task (no email)";;
   4) [ "$DRY" = 1 ] && { pass "DRY RUN: $FIRM is on staging and the wall user is already on its staff (made earlier). A real run would set its password, set up its authenticator and write the \"wall\" field. No app data and no secret were written."; exit 0; }
      info "the wall user is already on $FIRM's staff (made earlier): going on with its password and authenticator";;
+  5) [ "$DRY" = 1 ] && { pass "DRY RUN: $FIRM is not on staging yet; a real run (dry_run false) first adds it through seedDemoFirm (the Sample firm, internal plan, no staff), then invites and accepts its first Owner in the task (no email), sets its password, sets up its authenticator, accepts its pending terms, proves a fresh sign-in and writes the \"wall\" field. No app data and no secret were written (only the task definition copy and its one task)."; exit 0; }
+     die "the first-Owner task answered exit 5 (dry run only) on a real run ($logs). The secret's value is unchanged";;
   3) die "$FIRM is not on staging, so no wall user can be made: stop and ask the tech lead (Lead 6 on #6466, (e)). No app data was written, and the secret's value is unchanged." 3;;
   2) die "the first-Owner task refused (exit 2; its words: $logs). No app data was written, and the secret's value is unchanged$( [ "$DRY" = 1 ] && printf ' (dry run)')";;
   *) die "the first-Owner task failed (exit ${code:-none}; $logs)";;
 esac
+fi
 
 # 3. a new password, through Cognito's admin API on the staff pool (the file keeps it off every command line)
 password="Wall-$(openssl rand -base64 18 | tr '+/' '-_' | tr -d '=\n')-a1A"; mask "$password"
@@ -249,24 +300,24 @@ sign_out "$TMP/b.h"
 
 # 5. the secret: the smoke user's fields kept, the wall user added (the runbook's own guard), only if no wall arrived
 #    meanwhile (break B6); tried three times (its write was proven in step 1)
-printf '{"email":"%s","password":"%s","totpKey":"%s"}' "$EMAIL" "$password" "$key32" >"$TMP/wall.json"; password=""
+printf '{"email":"%s","password":"%s","totpKey":"%s"}' "$EMAIL" "$password" "$key32" >"$TMP/wall.json"; password=""   # (wall.json: this run's object, either kind)
 written=no
 for try in 1 2 3; do
   # (a concurrent write found by put_checked is put back, then the next try reads it and merges again; a later write
   #  is left as it is, and if it kept this run's wall the wall counts as written, review R4-I1)
-  if [ "$try" != 1 ] && read_secret >/dev/null && jq -e --slurpfile w "$TMP/wall.json" '.wall == $w[0]' "$TMP/cur.json" >/dev/null 2>&1; then written=yes; rm -f "$TMP/cur.json"; break; fi
+  if [ "$try" != 1 ] && read_secret >/dev/null && jq -e --arg f "$FIELD" --slurpfile w "$TMP/wall.json" '.[$f] == $w[0]' "$TMP/cur.json" >/dev/null 2>&1; then written=yes; rm -f "$TMP/cur.json"; break; fi
   rm -f "$TMP/cur.json"
-  if v=$(read_secret) && jq -ce --slurpfile w "$TMP/wall.json" 'select(has("wall") | not) | . + {wall: $w[0]} | select((.email|type)=="string" and (.password|type)=="string" and (.wall.totpKey|type)=="string" and ((.wall.email|ascii_downcase) != (.email|ascii_downcase)))' "$TMP/cur.json" >"$TMP/merged.json" \
+  if v=$(read_secret) && jq -ce --arg f "$FIELD" --slurpfile w "$TMP/wall.json" 'select(has($f) | not) | . + {($f): $w[0]} | select((.email|type)=="string" and (.password|type)=="string" and (.[$f].totpKey|type)=="string" and ((.[$f].email|ascii_downcase) != (.email|ascii_downcase)))' "$TMP/cur.json" >"$TMP/merged.json" \
     && put_checked "$TMP/merged.json" "$v"; then written=yes; rm -f "$TMP/cur.json"; break; fi
   rm -f "$TMP/cur.json"
   [ "$try" = 3 ] || sleep 5
 done
 rm -f "$TMP/wall.json" "$TMP/merged.json"
-[ "$written" = yes ] || { key32=""; die "the wall could not be merged into $SECRET_ID (a wall written there meanwhile, or the write refused 3 times); its authenticator key is lost with this run: the tech lead resets its two-step"; }
-pass "the \"wall\" field was written to $SECRET_ID (the smoke user's fields kept)"
+[ "$written" = yes ] || { key32=""; die "the $FIELD could not be merged into $SECRET_ID (a $FIELD written there meanwhile, or the write refused 3 times); its authenticator key is lost with this run: the tech lead resets its two-step"; }
+pass "the \"$FIELD\" field was written to $SECRET_ID (the smoke user's fields kept)"
 hex=$(b32hex "$key32"); key32=""
 got=$(sign_in "$TMP/signin.json" "$hex" "$TMP/b2.h"); hex=""; rm -f "$TMP/signin.json"
-[ "$got" = code ] || die "the fresh sign-in did not pass (the password door: $got); the wall is saved: a rerun reports its state, the tech lead decides the rest"
+[ "$got" = code ] || die "the fresh sign-in did not pass (the password door: $got); the $FIELD is saved: a rerun reports its state, the tech lead decides the rest"
 tm=$(terms_and_me "$TMP/b2.h" accept); sign_out "$TMP/b2.h"
-[ "$tm" = ok ] || die "signed in again, but ${tm#fail:}; the wall is saved: a rerun reports its state (pending terms are a separate, named run)"
-pass "a fresh sign-in (password, then a code of a later step) passed, no terms are pending and Home's read answered 200; the next staging deploy's check 8 runs the walls"
+[ "$tm" = ok ] || die "signed in again, but ${tm#fail:}; the $FIELD is saved: a rerun reports its state (pending terms are a separate, named run)"
+pass "a fresh sign-in (password, then a code of a later step) passed, no terms are pending and Home's read answered 200; $( [ "$KIND" = leaver ] && echo "the next staging-walk run's deactivation step (R15-C4) uses it" || echo "the next staging deploy's check 8 runs the walls")"

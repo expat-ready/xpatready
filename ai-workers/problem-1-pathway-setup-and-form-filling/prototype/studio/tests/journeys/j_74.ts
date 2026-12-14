@@ -212,7 +212,7 @@ try {
   ok("J-74 W6c axe: Needs you has no WCAG 2.2 A/AA violation", vh.length === 0, vh.map((x) => x.id));
   await item(m1).locator("[data-needs-you-open]").focus(); await po.keyboard.press("Enter");
   await po.waitForURL(`${BASE}/cases/${caseId}`, { timeout: 30_000 }); await po.locator("[data-gov-steps] [data-gov-step]").first().waitFor({ timeout: 30_000 });
-  const landed = await po.locator(`[data-gov-step="${m1}"]`).innerText(), header = await po.locator("[data-case-number-h]").innerText();
+  const landed = await po.locator(`[data-gov-step="${m1}"]`).innerText(), header = (await po.locator("[data-case-number-h]").textContent()) ?? "";   // PL-22-K5: in Details
   ok(`J-74 W6c: opening it (keyboard) lands on case ${NUMBER}, whose Government steps line names the step and its due date ${words(due)}; the item is read`,
     header === NUMBER && landed.includes("Biometrics instruction letter") && landed.includes(words(due)) && one(`select read_at is not null from msg_notification where id = '${noteOf(m1)}'`) === "t", { header, landed });
   await reach(line1.locator("[data-gov-cancel]")); await p.keyboard.press("Enter"); await gov("cancel").waitFor();

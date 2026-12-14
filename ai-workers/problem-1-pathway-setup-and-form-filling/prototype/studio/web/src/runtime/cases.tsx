@@ -40,12 +40,13 @@ import { OfficerPeoplePanel } from "./privacy"; // C6.16
 import { RepresentativeReviewLatest, RepresentativeReviewPage } from "./representative-review"; // C8.3
 import { HandOff, handedFrom } from "./hand-off"; // BK-4c
 import { clientCardState } from "./client-card"; // QA-427
-import { CaseOverview } from "./case-overview"; // IR-6
+import { CaseDetails, CaseOverview, NotesLine, PeopleCards } from "./case-overview"; // IR-6, PL-22-K5
 import { CaseIndex, useJumpOnLoad } from "./case-index"; // IR-6
 import { LazySection, useOpenSections } from "./case-lazy"; // PL-1
-import { caseTitle, nearestDue, nextStepOf, urgentStep, peopleLine } from "./case-overview-rules"; // IR-6
+import { caseTitle, nearestDue, nextStepOf, urgentStep } from "./case-overview-rules"; // IR-6
 import { useStages } from "./stages"; // IR-6: the program name and the dates of the Overview
 import { useCaseDecisions } from "./case-decision"; // IR-6: a closed case's next step
+import { CaseLinksLine, NewCaseFromThisCase } from "./case-links"; // RQ-07 part 2
 import type { MilestoneDeadline } from "../../../contracts/milestones";
 import { CaseAreaNav } from "./clients"; // CS-K1s
 import { useRecording } from "@/lib/demo-chrome";   // IR-1: recording mode
@@ -398,11 +399,6 @@ function ClientCasesPage() {
 
 // ------------------------------------------------------------------ officer: one case
 
-// IR-6 (S1, review round 1 nit): the client questionnaire card's state in the Overview's line, in words.
-const QUESTIONNAIRE_WORDS: Record<string, string> = { "client-answers": "Client questionnaire: the client still owes answers", confirm: "Client questionnaire: answered, to confirm",
-  prepare: "Client questionnaire: answered and confirmed", "in-review": "Client questionnaire: answered", approved: "Client questionnaire: answered", submitted: "Client questionnaire: closed (submitted)",
-  loading: "Client questionnaire: loading", failed: "Client questionnaire: could not be read" };
-
 function CasePage() {
   const { id } = useParams();
   const actor = useActorId();
@@ -453,48 +449,60 @@ function CasePage() {
   const step = nextStepOf({ closed: c.status === "OPEN" ? null : closeOutcome === "WITHDRAWN" ? "The case is withdrawn." : "The case is closed.", stepDue: urgentStep(govSteps), card: cardState, client: client?.name ?? clientName, toConfirm, round: inReview?.number ?? null });
   return (
     <div className="mx-auto max-w-7xl space-y-5">
-      <div className="flex flex-wrap items-start gap-x-6 gap-y-3">
-        {/* Review round 1, I4 (BIC-20): the title's column keeps a reading width, so at 200 % zoom the card wraps under it. */}
-        <div className="min-w-[min(100%,26rem)] flex-1">
-          <h1 className="flex flex-wrap items-center gap-x-2 gap-y-1 text-2xl font-semibold [overflow-wrap:anywhere]"><span data-case-title>{title}</span><span data-case-number-h className="text-base font-normal tabular-nums text-text-muted">{c.case_number}</span>{c.reference ? <span className="text-base font-normal text-text-muted" data-case-own-reference>{c.reference}</span> : null}<CaseStatusPill caseId={c.id} status={c.status} /><CaseAtRiskPill caseId={c.id} open={c.status === "OPEN"} /><ReleasePill c={c} /></h1>
-          <CaseEndLine caseId={c.id} />
+      {/* PL-22-K5 (A631; PL-22a audit K5; ledger K-16 "record home"): the first viewport holds the title, one status, the
+          Next step panel and the people cards. The IDs, the release, the client line, the case team, the employer link and
+          the household's question counts fold into Details (closed by default, kept per case): moved, never removed. */}
+      {/* At 1024 px and up the home fills the first screen (title to people cards), so the index and the panels start below
+          it: the first viewport is the home alone (K5 measure: words in view at 1440). */}
+      <div className="flex flex-col gap-5 lg:min-h-[calc(100svh-12.5rem)]" data-case-home-area>
+      <div className="space-y-2" data-case-home>
+        <h1 className="flex flex-wrap items-center gap-x-2 gap-y-1 text-2xl font-semibold [overflow-wrap:anywhere]"><span data-case-title>{title}</span><CaseStatusPill caseId={c.id} status={c.status} /><CaseAtRiskPill caseId={c.id} open={c.status === "OPEN"} /></h1>
+        <CaseEndLine caseId={c.id} />
+        {/* RQ-07 part 2 (AG-7-53 r2): the case's links, both ways; "New case from this case" (AG-7-1 r9(b), P-492 (2)). */}
+        <CaseLinksLine caseId={c.id} />
+        <NewCaseFromThisCase caseId={c.id} clientId={c.client_record?.id ?? null} />
+        {/* Review r1 I1: keyed by case, so moving to another case inside the app reads that case's own state. */}
+        <CaseDetails key={c.id} caseId={c.id}>
+          <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-text-muted">Case number <span data-case-number-h className="font-medium tabular-nums text-text">{c.case_number}</span>{c.reference ? <><span aria-hidden>·</span>Reference <span className="font-medium text-text" data-case-own-reference>{c.reference}</span></> : null}<span aria-hidden>·</span><ReleasePill c={c} /></p>
           {/* BK-3 PR 3 (P-447 (2)): the case names its client and opens their page; the person acting stays the same.
               A24-3 (P-492, CS-8): by the client person's name (one client per case), then a link to the simulated login's cases
               (review m2: it says where it goes; the person acting stays the same). */}
           {/* FO-98c (S3, challenge M4): a company's case names the company as its client, marked employer, with its live
               contacts; the principal applicant stays in People and filings, so the header never gives the client two names. */}
-          {c.client_record?.display_kind === "COMPANY" ? <p className="mt-1 text-sm text-text-muted" data-case-client-line data-case-employer>Client: <Link to={`/clients/${c.client_record.id}`} className="inline-flex min-h-6 items-center font-medium text-text-link [overflow-wrap:anywhere] hover:underline" data-case-client-name>{c.client_record.display_name}</Link> (employer){c.client_record.contacts?.length ? <>{" "}<span aria-hidden>·</span>{" "}Contacts: <span className="text-text [overflow-wrap:anywhere]" data-case-employer-contacts>{c.client_record.contacts.slice(0, 3).map((k) => `${k.name.trim() || "(no name)"} (${k.roles.map((r) => ROLE_WORDS[r] ?? r).join(", ")})`).join(", ")}</span>{c.client_record.contacts.length > 3 ? <>{", "}<Link to={`/clients/${c.client_record.id}`} className="inline-flex min-h-6 items-center font-medium text-text-link hover:underline" data-case-employer-more>and {c.client_record.contacts.length - 3} more</Link></> : null}</> : <>{" "}<span aria-hidden>·</span>{" "}No contact on file</>}</p>
-          : <p className="mt-1 text-sm text-text-muted" data-case-client-line>Client: <span className="font-medium text-text [overflow-wrap:anywhere]" data-case-client-name>{clientOf(c.people)?.label ?? client?.name ?? "not named yet"}</span>{" "}
+          {c.client_record?.display_kind === "COMPANY" ? <p className="text-sm text-text-muted" data-case-client-line data-case-employer>Client: <Link to={`/clients/${c.client_record.id}`} className="inline-flex min-h-6 items-center font-medium text-text-link [overflow-wrap:anywhere] hover:underline" data-case-client-name>{c.client_record.display_name}</Link> (employer){c.client_record.contacts?.length ? <>{" "}<span aria-hidden>·</span>{" "}Contacts: <span className="text-text [overflow-wrap:anywhere]" data-case-employer-contacts>{c.client_record.contacts.slice(0, 3).map((k) => `${k.name.trim() || "(no name)"} (${k.roles.map((r) => ROLE_WORDS[r] ?? r).join(", ")})`).join(", ")}</span>{c.client_record.contacts.length > 3 ? <>{", "}<Link to={`/clients/${c.client_record.id}`} className="inline-flex min-h-6 items-center font-medium text-text-link hover:underline" data-case-employer-more>and {c.client_record.contacts.length - 3} more</Link></> : null}</> : <>{" "}<span aria-hidden>·</span>{" "}No contact on file</>}</p>
+          : <p className="text-sm text-text-muted" data-case-client-line>Client: <span className="font-medium text-text [overflow-wrap:anywhere]" data-case-client-name>{clientOf(c.people)?.label ?? client?.name ?? "not named yet"}</span>{" "}
             <span aria-hidden>·</span>{" "}<Link to={`/cases/clients/${encodeURIComponent(c.client)}`} data-case-client className="inline-flex min-h-6 items-center font-medium text-text-link hover:underline">{client ? `${client.name}'s cases` : "The client's cases"}</Link></p>}
           {c.team ? <CaseTeamChip caseId={c.id} line={c.team} /> : null}
-          {c.employer_link ? <div className="mt-1"><EmployerLinkLine link={c.employer_link} caseId={c.id} /></div> : null}
-          <p className="mt-1 text-sm text-text-muted">{v.summary.questions} questions for this household · {v.summary.answered} answered · <span data-household-to-confirm={v.summary.answered - v.summary.confirmed}>{v.summary.answered - v.summary.confirmed} to confirm</span> · {v.summary.missing} required not answered · {v.summary.not_asked} questions of the release not asked here (no form of this case reads them)</p>
-          {confirmTabs.length ? <p className="mt-1 text-sm text-text-muted" data-household-tabs>To confirm, in the Agent view: {confirmTabs.map((t, i) => <React.Fragment key={t.id}>{i ? " " : ""}<span className="whitespace-nowrap">{i ? "· " : ""}<a href={tabHash(t.id)} data-household-tab={t.id} className="inline-flex min-h-6 items-center whitespace-normal font-medium text-text-link hover:underline">{t.label} ({t.n})</a></span></React.Fragment>)}</p> : null}
-        </div>
-        <div className="rounded-lg border border-border bg-surface-raised p-3 text-sm">
-          <p className="font-medium">Client questionnaire</p>
-          {/* BK-4c (BR-2, BR-4, BR-7): the questionnaire is the case's own client's; the hand-off carries who hands back (?from=). */}
-          {/* Break M1 (BR-2): "Next: <client>" only while the client owes required answers and no review round waits; a
-              round waiting: no button here (Ready to file hands to the representative). QA-427 (P-498): the card reads the
-              case: submitted, nothing more is asked of the client; the client done, it names the case's next step (confirm
-              the answers, prepare the forms, or Ready to file after approval), and the client may still check. */}
-          {!client ? <p className="text-xs text-text-muted">The client answers on their phone, for everyone travelling.</p>
-            : cardState === "loading" ? <Skeleton className="mt-1.5 h-8 w-56" />
-            : cardState === "failed" ? <div className="mt-1.5 text-[13px]" data-client-card="failed"><p className="text-text-muted">Where the case stands for {client.name} could not be read.</p><Button size="sm" variant="secondary" className="mt-1.5" onClick={() => { void clientView.refetch(); void prep.refetch(); void rounds.refetch(); }}>Try again</Button></div>
-            : cardState === "submitted" ? <p className="mt-1.5 text-[13px] text-text-muted" data-client-card="submitted">Submitted to IRCC. Nothing more is asked of {client.name} on this case.</p>
-            : cardState === "in-review" && inReview ? <p className="mt-1.5 text-[13px] text-text-muted" data-client-card="in-review">{client.name} answers on their phone, for everyone travelling. Round {inReview.number} is with the representative of record now.</p>
-            : cardState === "client-answers" ? <div data-client-card="client-answers"><HandOff className="mt-1.5" {...handToClient} line={<>{client.name} answers on their phone, for everyone travelling.</>} /></div>
-            : <div data-client-card={cardState}>
-                <HandOff className="mt-1.5" {...handToClient} line={<>{client.name} has answered every part and can still check the answers.</>} />
-              </div>}
-        </div>
+          {c.employer_link ? <div><EmployerLinkLine link={c.employer_link} caseId={c.id} /></div> : null}
+          <p className="text-sm text-text-muted" data-case-household-line>{v.summary.questions} questions for this household · {v.summary.answered} answered · <span data-household-to-confirm={v.summary.answered - v.summary.confirmed}>{v.summary.answered - v.summary.confirmed} to confirm</span> · {v.summary.missing} required not answered · {v.summary.not_asked} questions of the release not asked here (no form of this case reads them)</p>
+          {confirmTabs.length ? <p className="text-sm text-text-muted" data-household-tabs>To confirm, in the Agent view: {confirmTabs.map((t, i) => <React.Fragment key={t.id}>{i ? " " : ""}<span className="whitespace-nowrap">{i ? "· " : ""}<a href={tabHash(t.id)} data-household-tab={t.id} className="inline-flex min-h-6 items-center whitespace-normal font-medium text-text-link hover:underline">{t.label} ({t.n})</a></span></React.Fragment>)}</p> : null}
+          <p className="text-sm text-text-muted">Notes: <NotesLine caseId={c.id} /></p>
+        </CaseDetails>
       </div>
-      {/* IR-6 (S1, BR-2 to BR-4, BR-7, BR-8): the Overview first, then the sticky index; every panel below keeps its ids
-          and hooks (BR-5) and only moves into the index's order. The client card's "Next:" line is the Overview's Next step
-          now (one "Next" on the page, BR-3). */}
-      <CaseOverview caseId={c.id} people={peopleLine(c.people)} step={step} onRetry={() => { void clientView.refetch(); void prep.refetch(); void rounds.refetch(); }}
-        due={due} dueLoading={stages.isLoading} dueFailed={stages.isError} onDueRetry={() => void stages.refetch()}
-        questionnaire={<span data-overview-questionnaire={cardState}>{QUESTIONNAIRE_WORDS[cardState] ?? ""}</span>} />
+      {/* IR-6 (S1, BR-2 to BR-4, BR-8): the Overview first, then the sticky index; every panel below keeps its ids and
+          hooks (BR-5) and only moves into the index's order. One "Next" on the page (BR-3). */}
+      <CaseOverview caseId={c.id} step={step} onRetry={() => { void clientView.refetch(); void prep.refetch(); void rounds.refetch(); }}
+        due={due} dueLoading={stages.isLoading} dueFailed={stages.isError} onDueRetry={() => void stages.refetch()} />
+      <PeopleCards people={c.people} roleOf={roleOf} aside={
+          <div className="h-full rounded-xl border border-border bg-surface-raised px-4 py-3 text-sm">
+            <p className="font-medium">Client questionnaire</p>
+            {/* BK-4c (BR-2, BR-4, BR-7): the questionnaire is the case's own client's; the hand-off carries who hands back (?from=). */}
+            {/* Break M1 (BR-2): "Next: <client>" only while the client owes required answers and no review round waits; a
+                round waiting: no button here (Ready to file hands to the representative). QA-427 (P-498): the card reads the
+                case: submitted, nothing more is asked of the client; the client done, it names the case's next step (confirm
+                the answers, prepare the forms, or Ready to file after approval), and the client may still check. */}
+            {!client ? <p className="text-xs text-text-muted">The client answers on their phone, for everyone travelling.</p>
+              : cardState === "loading" ? <Skeleton className="mt-1.5 h-8 w-56" />
+              : cardState === "failed" ? <div className="mt-1.5 text-[13px]" data-client-card="failed"><p className="text-text-muted">Where the case stands for {client.name} could not be read.</p><Button size="sm" variant="secondary" className="mt-1.5" onClick={() => { void clientView.refetch(); void prep.refetch(); void rounds.refetch(); }}>Try again</Button></div>
+              : cardState === "submitted" ? <p className="mt-1.5 text-[13px] text-text-muted" data-client-card="submitted">Submitted to IRCC. Nothing more is asked of {client.name} on this case.</p>
+              : cardState === "in-review" && inReview ? <p className="mt-1.5 text-[13px] text-text-muted" data-client-card="in-review">{client.name} answers on their phone, for everyone travelling. Round {inReview.number} is with the representative of record now.</p>
+              : cardState === "client-answers" ? <div data-client-card="client-answers"><HandOff className="mt-1.5" {...handToClient} line={<>{client.name} answers on their phone, for everyone travelling.</>} /></div>
+              : <div data-client-card={cardState}>
+                  <HandOff className="mt-1.5" {...handToClient} line={<>{client.name} has answered every part and can still check the answers.</>} />
+                </div>}
+          </div>
+      } />
+      </div>
       <CaseIndex />
       {open ? <ReleaseNotice caseId={c.id} /> : null}
       {/* C6.13 (B135): people with their filings, Make principal, Remove filing and Add filing back. C6.19: a returning

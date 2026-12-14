@@ -26,6 +26,7 @@ import { seedSampleFirmsFrontOffice } from "../api/src/front-office/firm-seed.ts
 import { seedSampleFirms } from "../api/src/platform/seed-sample-firms.ts";
 import { client, recorder } from "./runtime/api.ts";
 import launchLib from "../acceptance/lib/launch-options.cjs";
+import caseDetails from "./lib/case-details.cjs"; // PL-22-K5: the client line is in the case's Details
 const { default: AxeBuilder } = createRequire(import.meta.url)("@axe-core/playwright") as typeof import("@axe-core/playwright");
 
 const [PORT, DBNAME] = [Number(process.argv[2] ?? 4562), process.argv[3] ?? "xr_studio_fo98c"];
@@ -198,6 +199,7 @@ try {
   await who.selectOption({ value: W.people.Ravi });
   await p.locator("[data-open-case]").click();
   await p.waitForURL(/\/cases\/[0-9a-f-]{36}/, { timeout: 20_000 }).catch(() => undefined);
+  await caseDetails.openCaseDetails(p);
   await p.locator("[data-case-employer]").waitFor({ timeout: 15_000 }).catch(() => undefined);
   const line = await text(p, "[data-case-client-line]");
   ok("FO-98c C5 pass + C4 pass: a live contact (Ravi) opens one case; its header names the company as client (employer) with Lena, Omar and Ravi, not Ella",
@@ -218,7 +220,7 @@ try {
     (await text(p, "[data-client-contacts]")).includes("(no name)") && shortOpts.length === 4 && await p.locator("[data-offer-contact-short]").first().isDisabled() && shortOpts.some((o) => o.startsWith("(no name)")), shortOpts);
   // Break m2: a case of a company with five contacts names the first three and links to the rest (Lena opens it).
   const s5 = await open(S.client, { combinationId: WORKER, principalContactId: S.people.Lena });
-  await p.goto(`${BASE}/cases/${s5.body?.id}`);
+  await p.goto(`${BASE}/cases/${s5.body?.id}`); await caseDetails.openCaseDetails(p);
   await p.locator("[data-case-employer]").waitFor({ timeout: 15_000 }).catch(() => undefined);
   ok("FO-98c C4 pass (break m2): a company with five contacts: the case header names three and links \"and 2 more\" to the client page",
     s5.status === 201 && (await text(p, "[data-case-employer-more]")) === "and 2 more" && (await p.locator("[data-case-employer-more]").getAttribute("href")) === `/clients/${S.client}`, [s5.status, await text(p, "[data-case-client-line]")]);
@@ -229,6 +231,7 @@ try {
     (await p.locator("[data-client-contacts]").count()) === 0 && (await p.locator("[data-offer-program-select], [data-offer-principal-select]").count()) === 0);
   await p.locator("[data-open-case]").click();
   await p.waitForURL(/\/cases\/[0-9a-f-]{36}/, { timeout: 20_000 }).catch(() => undefined);
+  await caseDetails.openCaseDetails(p);
   await p.locator("[data-case-client-line]").waitFor({ timeout: 15_000 }).catch(() => undefined);
   ok("FO-98c C4 fail: a person client's case shows no employer line (its Client line is the person's, as before)",
     casesOf(P.client) === 1 && (await p.locator("[data-case-employer]").count()) === 0 && (await text(p, "[data-case-client-line]")).includes(P.name));

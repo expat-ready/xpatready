@@ -18,7 +18,7 @@ import { z } from "zod";
 import { workHandovers, type HandoverResult, type OpenWork } from "../../../../ports/work-handover.ts";
 import { Db } from "../../core.ts";
 import { firmScope, notInFirm } from "../firm-scope.ts";
-import { FIELD_ERROR_STATUS } from "../http/input.ts";
+import { FIELD_ERROR_STATUS, idParam, parseInput } from "../http/input.ts";
 import { logPort } from "../observability/log.ts";
 import { lockFirmAsActor } from "./actor-lock.ts";
 import { actorWord } from "./audit.ts";
@@ -30,6 +30,8 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /** The deactivate request's `work`: all to one colleague, or skip (each item to its Unassigned list, "From <name>"). */
 export const WorkChoice = z.union([z.literal("skip"), z.strictObject({ to: z.string().regex(UUID, "Choose a member of your firm").transform((s) => s.toLowerCase()) })]);
+/** The later hand-over's body (PF-28): only `work`, "skip" or `{ to: <uuid> }`, in plain words (break F8). */
+const HandOverBody = z.strictObject({ work: z.union([z.literal("skip"), z.strictObject({ to: z.string().regex(UUID) })], { error: "Choose a colleague, or leave their work unassigned." }) });
 
 const refused = (detail: string, field: string): never => {
   throw new HttpException({ type: "https://expatready.local/problems/work-handover-refused", title: "Nothing changed", status: FIELD_ERROR_STATUS, detail, code: "INVALID", fields: { work: field } }, FIELD_ERROR_STATUS);
@@ -175,5 +177,11 @@ export class WorkHandoverController {
   @Get(":id/open-work") @PermissionKeys("agent/staff:manage")
   open(@Req() r: { platform?: StaffContext }, @Param("id") id: string) { return this.w.open(staffOf(r), id); }
   @Post(":id/hand-over") @HttpCode(200) @PermissionKeys("agent/staff:manage")
-  handOver(@Req() r: { platform?: StaffContext }, @Param("id") id: string, @Body() b: { work?: unknown }) { return this.w.handOver(staffOf(r), id, b ?? {}); }
+  handOver(@Req() r: { platform?: StaffContext }, @Param("id") id: string, @Body() b: { work?: unknown }) {
+    // PF-28: the id, then the body through a zod parse at the door (a missing or wrong-typed work, or another field, is a
+    // 422 naming it before any read); the service then checks the choice against the firm (who, active, keys).
+    const sid = idParam(id, "staff member");
+    parseInput(HandOverBody, b ?? {});
+    return this.w.handOver(staffOf(r), sid, b ?? {});
+  }
 }

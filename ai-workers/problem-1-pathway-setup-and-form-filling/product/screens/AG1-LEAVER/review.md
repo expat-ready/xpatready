@@ -126,3 +126,58 @@ Scope: `studio/tests/check_csw3_firm_scope.ts:1272,1289-1291`, `studio/tests/che
 - **Run on dff674f:** `tests/check_ag1_leaver_handover.ts`: 95 PASS, 0 FAIL, exit 0. The CS-W3 suite was not run here, as instructed (it needs an isolated copy). The PR body reports 165/165.
 
 Verdict: Approve dff674f75d964132288d0dd9284da9ba555fc7b5
+
+## Diff-only re-review b24e719 (diff 8d6d107..b24e719, REVIEW.md round after Approve, P-293)
+0 Important, 1 Nit, 0 Pre-existing.
+
+Scope: `studio/tests/check_pf6_staff_browser.ts:71-73`, `studio/tests/journeys/j_75.ts:148,152-153`, and the PR body file. Why it changed: pr-suites part 1 failed on f2620bc at PF-6 BR-6. This is a root-cause fix to the test, not a symptom fix. The dialog (`deactivate-dialog.tsx`) now shows `data-act-confirm` only for a person with no open work; otherwise it shows `data-handover-unassign` and `data-handover-confirm`. The Owner (R) has open work, so the old locator could never appear.
+- **`act` picks the right button in every call.** I read all five `act()` calls.
+  - `:115` (`sign-out-everywhere`), `:125` and `:205` (`reactivate`) open `person-panel.tsx:27`'s confirm dialog. It has only `data-act-confirm`, and the deactivate dialog is not open at the same time.
+  - `:119` (X, deactivate with an empty reason) and `:224` (R, BR-6) open the deactivate dialog. That dialog draws exactly one of the two buttons, never both (`some ? … : later ? null : …`), so `.first()` has only one match.
+  - **Loading race.** While the dialog is still reading, a disabled `data-act-confirm` is drawn. `act` fills `data-act-reason` first, and that field is drawn only once the read is done (`d && !later`), so the click always comes after the final button is shown. Playwright also re-resolves a locator whose element is detached.
+- **The check is not weaker.** "Deactivate and leave them unassigned" sends the same `reason` with `work: "skip"`. That is the plain deactivation for a person with work, and it gives no picker error on the client (`how === "unassign"`). The server's BR-6 refusal is shown in `data-act-error` (`err.all`, since it is not a `work`/`tasks` field error). The assertion is still the exact SA-6-44 words plus `status = ACTIVE`. `:119`'s empty-reason case gets the same server words on either button. `:121`'s direct `data-act-confirm` click on X (no work) is unchanged.
+- **J-75's new words match the code.**
+  - The dialog's count reads `${name} has ${d.count} open items.`.
+  - With a receiver chosen, `fillWork` gives `` `${workWords(n)} moved to ${owner}.` `` = "3 open items moved to <Case Manager>.". Here n = moved + unassigned, which is 3 for a leaver who holds only the 3 tasks, as the My Tasks check (`tHas === 3`) agrees.
+  - The new label's "Hand over and deactivate" is the button's text.
+  - The DB checks (`tHas`, `DEACTIVATED`) are unchanged.
+- **The PR body is accurate.** The "Fourth CI fix" section matches the diff and the dialog's rule. Browser suites were not run here, as instructed; the PR body reports PF-6 93/93, J-75 12/12, J-5 41/41 on isolated copies. `j_5.ts:93` still clicks `data-act-confirm`, which is consistent with "J-5 unchanged" if its person has no open work, and the reported 41/41 agrees.
+
+Nit 1 (stale comment, wording): `studio/tests/journeys/j_75.ts:13`, the header still says "… 3 open tasks moved to <Case Manager>", while W8 now checks "open items". Fix: change it to "3 open items moved to <Case Manager>" in a later touch. This does not block.
+
+Verdict: Approve b24e719462a30f90cd902908e3903b66743a2d45
+
+## Diff-only re-review 7dfd65f (diff 82b606a..7dfd65f, REVIEW.md round after Approve, P-293)
+0 Important, 1 Nit, 0 Pre-existing.
+
+Scope: `studio/api/src/platform/identity/work-handover.ts:21,32-33,179-185`, `studio/tests/journeys/j_75.ts:12-13`, and the PR body file. Why it changed: pr-suites part 13 failed on 82b606a. `check_pf28_inputs.ts` (PF-28, every door checks its input) found two problems. (a) The later hand-over body reached no zod parse. (b) Its "missing" probe answered 404, because the service looked the person up before it checked the body. This is a root-cause fix, not a symptom fix: the route now parses the body at the door. No allow-list entry or count was changed.
+- **The order is right: id, then body, then service.** `idParam(id, "staff member")` gives the same 404 words as the service's `notInFirm("staff member")`. Next, `parseInput(HandOverBody, b ?? {})` runs before any read. Then the service runs. `@PermissionKeys("agent/staff:manage")` is unchanged.
+- **The service is unchanged.** The diff does not touch it. It still checks the firm lock, that the person is in the firm, that they are DEACTIVATED (409), and who may receive the work (in the firm, active, holding the keys) through `prepareWork`/`applyWork`. Its own extra-field check (`:154-157`) can no longer be reached from this route, but it is kept and is harmless.
+- **I probed the schema (zod 4, the repo's copy).**
+  - `{}`, `{work:5}`, `{work:"x"}` and `{work:{to:5}}` each give one issue on `work`, in the words "Choose a colleague, or leave their work unassigned.". That is break F8 (plain words, never zod's default), so F8 is kept.
+  - `{work:"skip",reason:"x"}` gives `unrecognized_keys`, and `fieldsOf` turns it into `fields.reason = "This field is not allowed here."`. So the strict body still names the extra field (break R2-3).
+  - Arrays, strings and `null` give a 422 on `body`.
+  - `{work:"skip"}` and `{work:{to:<uuid>}}` pass.
+- **What the route now answers differently.**
+  - **Extra field.** It was title "Nothing changed", detail "This request takes only work.", and the words "Not a field of this request.". It is now PF-28's shared "Check the details" with "This field is not allowed here.". It is still 422 and still on that field.
+  - **Missing `work` on an active person.** It was 409 and is now 422, because the body is checked before any read, as PF-28 asks.
+  - **L7.** It asserts only `status === 422 && fields.reason`, so it still holds. I ran it on 7dfd65f: `tests/check_ag1_leaver_handover.ts` gave 95 PASS, 0 FAIL.
+  - **The dialog.** `deactivate-dialog.tsx:74-82` sends only `{ work: "skip" }` or `{ work: { to } }`, where `to` is a listed receiver's id. Its `f.field("work")` path therefore sees the same `work` refusals as before. `person-panel.tsx:118` passes the body through unchanged. Nothing it depends on changed.
+- **`HandOverBody` matches `WorkChoice` in what it accepts:** "skip", or a strict `{ to: <uuid> }`. The service re-parses with `WorkChoice`, which lowercases the id. The one difference is Nit 1 below.
+- **J-75's header matches the dialog.** It now reads "Hand all open work to" (`deactivate-dialog.tsx:119`), "Hand over and deactivate" (`:97`) and "3 open items moved to" (W8's check at `:152-153`). This closes Nit 1 of the b24e719 review.
+- **The PR body is accurate.** The "Fifth CI fix" section matches the diff: the failure lines, `idParam` then `parseInput` before any read, and the service's checks unchanged. It does not mention that the extra-field answer's title and words changed to PF-28's shared ones. That is harmless, because the field and the status are the same. PF-28 52/52 and the dialog check 6/6 were not run here, as instructed.
+
+Nit 1 (inconsistent schema, plain words): `studio/api/src/platform/identity/work-handover.ts:33`. `HandOverBody`'s inner `z.string().regex(UUID)` has no message, while `WorkChoice` (`:31`) has "Choose a member of your firm". So `{work:{to:"nope"}}` answers on `fields["work.to"]` with the generic "This is not in the expected format." instead of a plain `work` refusal. That is not zod's default, and the dialog can never send it. Fix: build the body as `z.strictObject({ work: WorkChoice }, …)` with the F8 words on the union, or give the regex the same message. This does not block.
+
+Verdict: Approve 7dfd65f8174ee3fad437e54dd340925bd4f72de8
+
+## Diff-only re-review 92fa3a57fd (merge of origin/main into 0cb73ff, REVIEW.md round after Approve, P-293)
+0 Important, 0 Nit, 0 Pre-existing.
+
+Scope: the conflict resolution in `studio/tests/check_csw3_firm_scope.ts` only. I read `git diff 0cb73ff 92fa3a57fd` and `git diff 92fa3a57fd^2 92fa3a57fd` (main's side) for that file.
+- **Main's side (`92fa3a57fd^2..92fa3a57fd`)** adds only this PR's work: the `"team-handover"` PROVEN entry (`:1278`), with the same words as at 0cb73ff, and the two census checks (`:1295-1297`). Those checks now expect `now.length === 73`, `proven.length === 60` and `setsFirm.length === 13`, and their descriptions name both "72 with AG11-DOCCHASE's document chase, 73 with AG1-LEAVER's team-handover" and "13 SETS_FIRM with AG11-DOCCHASE's document chase, 60 PROVEN with AG1-LEAVER's team-handover". The sums add up: main had 72 = 59 PROVEN + 13 SETS_FIRM + 0 ALLOW, and this PR adds one PROVEN file.
+- **This PR's side (`0cb73ff..92fa3a57fd`)** brings in main's work unchanged: the `"documents/chase"` SETS_FIRM entry (AG11-DOCCHASE), and QA1076-DOOR's three lookups. Those are the `FNS` list, the DW8 count of nine with the owned-function string and the column SELECTs, and the new `kids` policy check. The resolution changes none of them.
+- **Nothing of main was reverted.** `git diff 92fa3a57fd^2 92fa3a57fd --stat` is byte-identical to the PR's own `git diff 92fa3a57fd^2...0cb73ff --stat`: the same 38 files, 2022 insertions and 79 deletions.
+- **Results.** The builder reports CS-W3 166/166 on an isolated copy, AG1 server test 95 PASS 0 FAIL, and static sweeps, port contracts and graph exit 0. I did not rerun them, as instructed. The arithmetic above matches a green CS-W3.
+
+Verdict: Approve 92fa3a57fdaea9fb32604e71bb6d7e2e2524570f

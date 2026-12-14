@@ -36,12 +36,13 @@
     },
     "GJ11": {
       "title": "A form to an IRCC-ready PDF",
-      "passing": false,
-      "scorecard": "product/qa/golden-journeys-2026-12-11.md",
+      "passing": true,
+      "passedOn": "f573c2568c0fab7224fc239c5ae17c427b4c06c6",
+      "scorecard": "product/qa/golden-journeys-2026-12-13c.md",
       "steps": [
         { "pack": "C7.1-application-type", "what": "each applicant's IRCC forms fill from their own answers, read back from the generated files" },
         { "pack": "C7.2", "what": "a validated copy is read back and its barcodes compared with the facts; one that cannot be read never passes (Adobe Validate itself is the desk's Mac step); on the checkpoint step 1 loaded" },
-        { "pack": "C7.6", "what": "only the barcode form's own Validate stops Ready to file; warnings are passed with a reason; before C8.3; in either order the second pack's client refusal meets QA-1076 (the simulated client in two firms) until it is fixed" },
+        { "pack": "C7.6", "what": "only the barcode form's own Validate stops Ready to file; warnings are passed with a reason; before C8.3 (either order passes since QA1076-DOOR, #6632: the simulated client in two firms gets the route's 403)" },
         { "pack": "C8.3", "what": "the representative reviews and approves each form; a later fact change withdraws only that form's approval" },
         { "pack": "C7.10-screen", "what": "by screens: the readiness figure reaches Ready at 100, the case officer presses Ready to file, and Record the submission opens" }
       ]

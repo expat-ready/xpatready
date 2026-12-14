@@ -29,6 +29,7 @@ import { chromium, type Page } from "playwright";
 import { agent, call, confirmAll, FAMILY, firms, openCase, PORT, sql } from "../acceptance/lib/m3.ts";
 import { recorder } from "./runtime/api.ts";
 import launchLib from "../acceptance/lib/launch-options.cjs";
+import caseDetails from "./lib/case-details.cjs"; // PL-22-K5: the header's IDs and links are in Details
 
 const { ok, summary } = recorder();
 const BASE = `http://localhost:${PORT}`, STUDIO = join(import.meta.dirname, "..");
@@ -95,7 +96,7 @@ async function as(actor: string): Promise<Page> { const p = await ctx.newPage();
 /** On screen: the household line's number and each tab's "to confirm", in the officer's Agent view. */
 async function screenCounts(caseId: string, shot: string) {
   const p = await as(officer);
-  await p.goto(`${BASE}/cases/${caseId}`);
+  await p.goto(`${BASE}/cases/${caseId}`); await caseDetails.openCaseDetails(p);
   const hh = p.locator("[data-household-to-confirm]"); await hh.waitFor({ timeout: 60_000 });
   await p.locator("[data-tab]").first().waitFor({ timeout: 60_000 });
   // A tab shows "N to confirm" only when N > 0 (QA-417): no count on a tab reads as 0.
@@ -217,7 +218,9 @@ for (const [key, label] of [["vv.single", "Visitor visa"], ["sp.outside", "Study
   const d2 = await approveAll(r2);
   ok(`QA-446 ${label} setup: the representative approved round 2`, d2.length === filings.length && d2.every((x) => x === "approved"), d2);
   const read2 = filings.map((x) => caseFactsOf(r2, x.id));
-  const appQs = A2.secs.filter((s) => s.subjectId === caseSubject).flatMap((s) => s.questions).filter((q) => !q.group && q.answer && q.answer.by === CLIENT && typeof q.answer.value === "string");
+  const appQs = A2.secs.filter((s) => s.subjectId === caseSubject).flatMap((s) => s.questions).filter((q) => !q.group && q.answer && q.answer.by === CLIENT && typeof q.answer.value === "string" && !(q as { options?: unknown[] | null }).options?.length);
+  // QA439-DECIDERS-FIRST: a free-text answer only ("Sample Officer Edit" is a valid value there): the application's deciding
+  // answers now come first, and a coded one (the service language) would take free text the forms cannot read.
   const pick = appQs.find((q) => read2.every((f) => f.has(q.fact))) ?? appQs.find((q) => read2.some((f) => f.has(q.fact)));
   const edit = pick ? await call("PUT", `/runtime/cases/${c.id}/answers/${caseSubject}/${pick.fact}`, { value: "Sample Officer Edit", expectedId: pick.answer!.id }, officer) : null;
   // Review round 2: and an application answer no filing's forms read, one that decides which forms there are (whether

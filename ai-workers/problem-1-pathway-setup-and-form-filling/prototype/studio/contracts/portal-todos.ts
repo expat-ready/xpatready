@@ -1,0 +1,21 @@
+// CP1-PORTAL-TODO (R1.62): a signed-in client's to-do as GET /api/portal/todos answers it (api/src/portal-todos.ts), its
+// status words and its order. Pure: no store, no decorators.
+import type { StillNeededItem } from "./still-needed.ts";
+
+/** The words a to-do's status reads in (Sample copy; English only, AG-15-37). */
+export const TODO_STATUS = { to_answer: "To answer", to_send: "To send", sent_back: "Sent back to you" } as const;
+export type TodoStatus = keyof typeof TODO_STATUS;
+/** `id` is `<caseId>~<Still needed item id>`; `dueOn` a day (YYYY-MM-DD) or null; `reason` the firm's, only when sent back. */
+export type PortalTodo = {
+  id: string; caseId: string; caseNumber: string; caseTitle: string; kind: StillNeededItem["kind"]; title: string; person: string;
+  dueOn: string | null; status: TodoStatus; statusWords: string; reason: string | null;
+};
+export const TODO_SEP = "~";
+
+/** Earliest due first, undated last; then case number; then the case list's own order (documents, then answers). */
+export function todoOrder(a: PortalTodo, b: PortalTodo, listed: ReadonlyMap<string, number>): number {
+  if (a.dueOn !== b.dueOn) return a.dueOn === null ? 1 : b.dueOn === null ? -1 : a.dueOn < b.dueOn ? -1 : 1;
+  // Break F7: numbers compared as numbers ("C-2026-100000" after "C-2026-99999").
+  if (a.caseNumber !== b.caseNumber) return a.caseNumber.localeCompare(b.caseNumber, "en", { numeric: true });
+  return (listed.get(a.id) ?? 0) - (listed.get(b.id) ?? 0);
+}

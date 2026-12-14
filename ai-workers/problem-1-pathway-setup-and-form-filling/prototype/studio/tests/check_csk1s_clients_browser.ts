@@ -25,6 +25,7 @@ import { OFFER_REFUSED } from "../api/src/case-clients/prospect-won.ts";
 import { ClientOfferView } from "../contracts/runtime.ts";
 import { client, recorder } from "./runtime/api.ts";
 import launchLib from "../acceptance/lib/launch-options.cjs";
+import caseDetails from "./lib/case-details.cjs"; // PL-22-K5: the client line is in the case page's Details
 const { default: AxeBuilder } = createRequire(import.meta.url)("@axe-core/playwright") as typeof import("@axe-core/playwright");
 
 const [PORT, DBNAME] = [Number(process.argv[2] ?? 4643), process.argv[3] ?? "xr_studio_csk1s_clients"];
@@ -194,7 +195,7 @@ try {
   await press(page, page.getByRole("button", { name: "Open the case" }));
   await page.waitForURL(/\/cases\/[0-9a-f-]{36}$/, { timeout: 60_000 });
   const benCase = new URL(page.url()).pathname.split("/").pop()!;
-  await page.getByText(`Client: ${ben.name}`).first().waitFor({ timeout: 60_000 });
+  await caseDetails.openCaseDetails(page); await page.getByText(`Client: ${ben.name}`).first().waitFor({ timeout: 60_000 });
   const benRep = sql(`select user_id from case_team_member where case_id = '${benCase}' and role = 'LEAD_REPRESENTATIVE' and ended_at is null`);
   ok("CS-K1s DW3 pass: one press of \"Open the case\" opens exactly one case for the client, on the offer's program and representative, and lands on it",
     casesOf(benClient!.id) === 1 && sql(`select client_id from runtime_case where id = '${benCase}'`) === benClient!.id && sql(`select combination_id from runtime_case where id = '${benCase}'`) === VV && benRep === "user-T",
@@ -245,7 +246,7 @@ try {
   await openClient(mixed, eve.client.id);
   await mixed.getByRole("button", { name: "Open the case" }).click();
   await mixed.waitForURL(/\/cases\/[0-9a-f-]{36}$/, { timeout: 60_000 });
-  await mixed.getByText(`Client: ${eve.name}`).first().waitFor({ timeout: 60_000 });
+  await caseDetails.openCaseDetails(mixed); await mixed.getByText(`Client: ${eve.name}`).first().waitFor({ timeout: 60_000 });
   const mixedActor = await mixed.evaluate(() => localStorage.getItem("xr-actor"));
   ok("CS-K1s DW3 pass (breaker M1): signed in as firm A while acting as the solo firm's person, \"Open the case\" lands on the case it opened (not \"No such case\"), acting as the staff member's own person (user-R), said by the person notice",
     !/No such case/.test(await mixed.locator("main").innerText()) && mixedActor === "user-R" && casesOf(eve.client.id) === 1 && (await mixed.getByText("Now: Representative (simulated)").count()) >= 1, mixedActor);
@@ -253,7 +254,7 @@ try {
   await openClient(mixed, eve.client.id);
   await mixed.evaluate(() => localStorage.setItem("xr-actor", "user-S"));
   await mixed.locator("[data-client-case]").first().click();
-  await mixed.getByText(`Client: ${eve.name}`).first().waitFor({ timeout: 60_000 });
+  await caseDetails.openCaseDetails(mixed); await mixed.getByText(`Client: ${eve.name}`).first().waitFor({ timeout: 60_000 });
   ok("CS-K1s DW3 pass (breaker M1): a case link on the client page opens the case as the staff member's own person too", !/No such case/.test(await mixed.locator("main").innerText()));
   await mixed.context().close();
 

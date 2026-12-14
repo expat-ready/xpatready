@@ -26,6 +26,7 @@ import { chromium, type Browser, type Locator, type Page } from "playwright";
 import { recorder } from "./runtime/api.ts";
 import { timingSentence } from "../web/src/modules/platform/automation/contract.ts";
 import launchLib from "../acceptance/lib/launch-options.cjs";
+import { sectionMenuHas } from "./lib/settings-hub.ts";   // ADOPT-13: the firm entries sit in the settings hub
 const { default: AxeBuilder } = createRequire(import.meta.url)("@axe-core/playwright") as typeof import("@axe-core/playwright");
 
 const [PORT, DBNAME] = [Number(process.argv[2] ?? 4671), process.argv[3] ?? "xr_studio_pf20s"];
@@ -61,7 +62,8 @@ await setWait("fo.no_show", 1, 60); await setWait("fo.no_show", 2, 2 * 1440); aw
 const START = await recipes();
 ok("PF-20s setup: the Owner reads the registered automatic messages (the front office's four), the three follow-ups off and every step AUTO",
   START.length >= 4 && ["fo.new_lead", "fo.no_show", "fo.going_cold", "fo.post_consult"].every((k) => START.some((r) => r.key === k))
-    && START.filter((r) => r.key !== "fo.new_lead").every((r) => !r.on && r.steps.every((s) => s.mode === "AUTO")), START.map((r) => `${r.key}:${r.on}`));
+    // AG11-DOCCHASE: the case side's two fixed document messages are on from the start; only the front office's follow-ups start off.
+    && START.filter((r) => r.module === "fo" && r.key !== "fo.new_lead").every((r) => !r.on && r.steps.every((s) => s.mode === "AUTO")), START.map((r) => `${r.key}:${r.on}`));
 
 // ------------------------------------------------------------------------------------------------ the browser
 const browser: Browser = await chromium.launch(launchLib.chromiumOptions({ headless: process.env.HEADED !== "1", slowMo: process.env.HEADED === "1" ? 200 : 0 }));
@@ -110,7 +112,7 @@ try {
     sentences[START.findIndex((r) => r.key === "fo.no_show")] === "Sent 1 hour after the start, then 2 days after the start. Change timings" && sentences[START.findIndex((r) => r.key === "fo.new_lead")] === "Sent at once. Change timings", sentences);
   ok("PF-20s J1 pass: the state shown is the stored one: new lead Send automatically, the three follow-ups Off",
     await pressed(owner, "fo.new_lead") === "Send automatically" && await pressed(owner, "fo.no_show") === "Off" && await pressed(owner, "fo.going_cold") === "Off");
-  ok("PF-20s J1 pass: the Owner has the menu entry", await owner.locator('[data-staff-menu] [data-account-section="/platform/automatic-messages"]').count() === 1);
+  ok("PF-20s J1 pass: the Owner has the menu entry", await sectionMenuHas(owner, "/platform/automatic-messages") === 1);   // ADOPT-13: the hub's menu beside the page
   await fits(owner, "Automatic messages (Owner)", "list");
   await owner.setViewportSize({ width: 375, height: 900 }); await owner.waitForTimeout(200);
   const choiceH = await owner.locator("[data-auto-choice]").evaluateAll((els) => Math.min(...els.map((e) => e.getBoundingClientRect().height)));
@@ -121,7 +123,7 @@ try {
   await open(officer); await officer.locator('[data-staff-menu] [data-account-section="/home"]').waitFor({ timeout: 30_000 });
   const refused = await api(TO, "GET", R);
   ok("PF-20s J1 fail (BR-10): a Case Officer has no menu entry, the page shows the server's refusal and no row, and the API answers 403",
-    await officer.locator('[data-staff-menu] [data-account-section="/platform/automatic-messages"]').count() === 0 && await officer.locator("[data-auto-error]").count() === 1 && await officer.locator("[data-auto-row]").count() === 0 && refused.status === 403, refused.status);
+    await sectionMenuHas(officer, "/platform/automatic-messages") === 0 && await officer.locator("[data-auto-error]").count() === 1 && await officer.locator("[data-auto-row]").count() === 0 && refused.status === 403, refused.status);
   await officer.goto(`${BASE}/platform/advanced`); await officer.locator("[data-firm-switch]").first().waitFor({ timeout: 60_000 });
   const ownerAdv = await tab(TR, "user-R"); await ownerAdv.goto(`${BASE}/platform/advanced`); await ownerAdv.locator("[data-firm-switch]").first().waitFor({ timeout: 60_000 });
   ok("PF-20s J1 (challenge m5): Advanced shows the Timings link to the Owner and not to a Case Officer",

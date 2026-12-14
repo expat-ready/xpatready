@@ -17,7 +17,7 @@
 #   bash enforcer.sh --weekly PCT --sessions FILE --desk FILE [--canary FILE] [--sessions-live FILE]
 #                    [--main-copy DIR] [--no-stamp]      (no --clone: the clone is always $ENFORCER_DIR/clone)
 #   bash enforcer.sh --ids                prints "lead <id>" and "desk <id>" from the records (no network); exit 1 if one is missing
-#   bash enforcer.sh --self-test          C02, C16-C21, ids, own folder, GitHub hosts on fake files (no network); exit 0 when all pass
+#   bash enforcer.sh --self-test          C02, C14, C16-C21, ids, own folder, GitHub hosts on fake files (no network); exit 0 when all pass
 #     --weekly    "Weekly · all models" percent from get_usage           (C15)
 #     --sessions  list_sessions output, verbatim JSON (limit 100)         (C07, C08, C20, C21)
 #     --desk      list_events of the Founder desk, limit 2, verbatim      (C08)
@@ -338,6 +338,59 @@ c20() {   # $1 free GB, $2 sessions JSON, $3 now epoch
   else pass C20 disk-25 "$1 GB free (25 or more)$a"; fi
 }
 
+# C14 disk (DISK-ALARM, founder top fix 3, 12 Dec "go ahead and fix all of those on my behalf"): free space on / under
+# 10 GB is red ONCE PER DIP, not every hour as the generic red rule did (each GB lost changed the line, so a new push).
+# The push names the 3 biggest folders under the home folder that du can read and the oldest tmp_pack_* over 5 min
+# (the main copy's .git and the clone's). Under 3 GB, once more in the same dip, and the Founder desk is told too (the
+# DESK line; the Lead gets this report every run, SKILL.md step 8). The dip rides in the stamp as "disk-dip <10|3>
+# <first epoch>" while free stays under 10; 10 GB or more ends it. tmp_pack over 1 GiB in the main copy stays a FAIL.
+# df and du are the real commands (the self-test puts a stub df on PATH and fake folders in HOME); du runs on push runs only.
+DISKDIP=""; DISKPUSH=""
+c14() {   # $1 the previous stamp's message, $2 the main copy, $3 the clone, $4 now epoch; sets free (GB, C20 reads it)
+  local kb tp lvl seen at step what big old
+  kb=$(df -Pk / 2>/dev/null | awk 'NR==2 {print $4}'); DISKDIP=""; DISKPUSH=""
+  tp=$(find "$2/.git/objects/pack" "$2/.git/worktrees" -name 'tmp_pack_*' -type f -exec du -k {} + 2>/dev/null | awk '{s += $1} END {print s + 0}')
+  seen=$(sed -nE 's/.*disk-dip (10|3) ([0-9]+).*/\1/p' <<<"$1" | head -1); at=$(sed -nE 's/.*disk-dip (10|3) ([0-9]+).*/\2/p' <<<"$1" | head -1)
+  if ! [[ "$kb" =~ ^[0-9]+$ ]]; then free=""; [ -n "$seen" ] && DISKDIP="disk-dip $seen $at"   # a bad read keeps the dip
+    fail C14 disk "unreadable: df / -> Lead: check disk"; return; fi
+  free=$((kb / 1048576))
+  if [ "$free" -ge 10 ] && [ -n "$seen" ] && [ "$free" -lt 12 ]; then DISKDIP="disk-dip $seen $at"; fi   # the dip ends at 12 GB (no flapping at 10)
+  if [ "$free" -ge 10 ]; then
+    if [ "$tp" -gt 1048576 ]; then fail C14 disk "${free} GB free on /, tmp_pack $((tp / 1024)) MiB (over 1 GiB) -> Lead: prune tmp_pack_* over 5 min old"
+    else pass C14 disk "${free} GB free on /, tmp_pack $((tp / 1024)) MiB"; fi; return; fi
+  lvl=10; [ "$free" -lt 3 ] && lvl=3
+  step="Lead: free space now (disk.sh), prune tmp_pack_* over 5 min old"; [ "$lvl" -eq 3 ] && step="Lead and desk: free space now (disk.sh), prune tmp_pack_* over 5 min old"
+  if [ -n "$seen" ] && { [ "$seen" -eq 3 ] || [ "$lvl" -eq 10 ]; }; then   # the same dip, no deeper: no second push
+    DISKDIP="disk-dip $seen $at"
+    fail C14 disk "${free} GB free on / (under $lvl), the founder was pushed at this dip's start (under $seen) -> $step"; return; fi
+  DISKDIP="disk-dip $lvl ${at:-$4}"
+  # du at most 60 s, in the background and then killed with its children (review of DISK-ALARM round 1: a slow walk or a
+  # macOS privacy prompt must not hang the run); du writes each folder as it finishes, so a cut walk lists those done; ~/Library only by its caches and Xcode's data.
+  local duf="${TMPDIR:-/tmp}/c14-du.$$" dp n=0
+  ls -d "$HOME"/* "$HOME"/.[!.]* "$HOME/Library/Caches" "$HOME/Library/Developer" 2>/dev/null | grep -vxF "$HOME/Library" | tr '\n' '\0' | xargs -0 du -skx > "$duf" 2>/dev/null &
+  dp=$!; while kill -0 "$dp" 2>/dev/null && [ "$n" -lt "${C14_DU_SECS:-60}" ]; do sleep 1; n=$((n + 1)); done
+  pkill -P "$dp" 2>/dev/null; kill "$dp" 2>/dev/null
+  big=$(sort -rn "$duf" 2>/dev/null | head -3 | awk -F'\t' -v h="$HOME/" '{p = $2; if (index(p, h) == 1) p = "~/" substr(p, length(h) + 1); printf "%s%s ", (NR > 1 ? ", " : ""), p; if ($1 >= 1048576) printf "%.1f GB", $1 / 1048576; else printf "%d MB", $1 / 1024}'); rm -f "$duf"
+  old=$(find "$2/.git" "$3/.git" -name 'tmp_pack_*' -type f -mmin +5 2>/dev/null | python3 -I -c 'import os, sys, time
+f = [l.rstrip("\n") for l in sys.stdin if l.strip()]
+f = [p for p in f if os.path.exists(p)]
+h = os.path.expanduser("~") + "/"
+if f: p = min(f, key=os.path.getmtime); print("%s (%d MiB, %d min old)" % ("~/" + p[len(h):] if p.startswith(h) else p, os.path.getsize(p) >> 20, (time.time() - os.path.getmtime(p)) // 60))' 2>/dev/null)
+  what="${free} GB free on / (under $lvl); biggest under ~: ${big:-unreadable}; oldest tmp_pack over 5 min: ${old:-none}"
+  red C14 disk "$what -> $step"; DISKPUSH="💾 C14 $(cut -c1-400 <<<"$what") → $step"
+  [ "$lvl" -eq 3 ] && DESKTXT="${DESKTXT}💾 disk under 3 GB: $what: tell the founder and the Lead · "
+}
+
+# C09's QUEUE-ONLY-MERGE part (founder top fix 3, 12 Dec): the suffix C09's line carries, from queue-only-merge.py's exit
+# code and output: "" when every merge in 24 h was Mergify's or a records/pipeline merge P-214 allows; else the flagged PRs.
+c09qs() {   # $1 the tool's exit code, $2 its output
+  case "$1" in
+    0) ;;
+    1) printf '; around the queue in 24 h: %s' "$(sed -nE 's/^FLAG  [0-9a-f]+ (#[0-9?]+): by hand, ([0-9]+ product files?),.*/\1 by hand (\2)/p' <<<"$2" | head -5 | paste -sd ',' - | sed 's/,/, /g')";;
+    *) printf '; queue-only-merge unreadable: %s' "$(tail -1 <<<"$2" | cut -c1-80)";;
+  esac
+}
+
 if [ "$SELF" -eq 1 ]; then   # fake Lead copies under $TMPDIR; prints one ok/FAILED line per case
   d=$(mktemp -d "${TMPDIR:-/tmp}/enf-selftest.XXXXXX") && mkdir -p "$d/.git" || exit 2; bad=0
   t() { local want=$1 prev=$2 got; got=$(c02 "$d" "$prev"); case "$got" in "$want"*) echo "ok      $3";; *) echo "FAILED  $3: got: $got"; bad=1;; esac; }
@@ -541,6 +594,15 @@ if [ "$SELF" -eq 1 ]; then   # fake Lead copies under $TMPDIR; prints one ok/FAI
     printf '## Start here\n| A5 | 30 Nov | x | waits on the founder |\n' > "$d/S1.md"
     c "FAIL C19 founder-pending: unreadable: no \"## Founder asks\" section" "C19: no Founder asks section: FAIL, not a silent PASS" c19 "$d/S1.md" "$R/cockpit-data.py" "$E"
   else echo "skip    C18, C19: no product tools at $R (run the self-test in the repository)"; fi
+  is "$(c09qs 0 'OK    abc #1: mergify')" "" "C09 queue-only-merge: nothing flagged: no suffix"
+  is "$(c09qs 1 "$(printf 'OK    aaa #1: mergify\nFLAG  bbb #2: by hand, 1 product file, e.g. x\nFLAG  ccc #3: by hand, 12 product files, e.g. y\nqueue-only-merge: 2 flagged of 3')")" \
+    "; around the queue in 24 h: #2 by hand (1 product file), #3 by hand (12 product files)" "C09 queue-only-merge: flagged merges named on C09's line"
+  is "$(c09qs 2 'queue-only-merge: unreadable: no .mergify.yml')" "; queue-only-merge unreadable: queue-only-merge: unreadable: no .mergify.yml" "C09 queue-only-merge: unreadable is said, never silent"
+  if [ -f "$R/queue-only-merge.py" ]; then   # C09's QUEUE-ONLY-MERGE part: the tool's own made-up history
+    qt=$(python3 -I "$R/queue-only-merge.py" --self-test 2>&1); qrc=$?
+    [ "$qrc" -eq 0 ] && echo "ok      C09 queue-only-merge: of a Mergify, a manual product, a records and a pipeline merge, only the manual product one is flagged" \
+      || { echo "FAILED  C09 queue-only-merge self-test (exit $qrc): $(grep -m1 FAILED <<<"$qt")"; bad=1; }
+  else echo "skip    C09 queue-only-merge: no product tools at $R"; fi
 
   ses "e1|Enforcer 2 Dec 07:59|false|false|7200" "e2|Enforcer 2 Dec 09:59|true|false|0" "e3|Enforcer 1 Dec|false|true|90000" "e4|Enforcer 2 Dec 09:29|false|false|1500" \
       "l1|screens A|false|false|7200" > "$d/se.json"
@@ -551,6 +613,46 @@ if [ "$SELF" -eq 1 ]; then   # fake Lead copies under $TMPDIR; prints one ok/FAI
   c "PASS C20 disk-25: 30 GB free (25 or more); no finished Enforcer session" "C20: nothing to archive: PASS" c20 30 "$d/se0.json" "$E"
   c "PASS C20 disk-25: 30 GB free (25 or more); finished Enforcer sessions unreadable" "C20: unreadable sessions: the disk still decides" c20 30 "$d/bad.json" "$E"
   c "FAIL C20 disk-25: unreadable: free disk" "C20: no df answer: FAIL" c20 "" "$d/se.json" "$E"
+  # C14 disk once per dip (DISK-ALARM): a stub df on PATH (DFK = its free KiB), fake folders in HOME, an old tmp_pack.
+  mkdir -p "$d/bin" "$d/home/big" "$d/home/mid" "$d/home/small" "$d/home/.cache" "$d/mc/.git/objects/pack" "$d/cl/.git/objects/pack"
+  printf '#!/bin/sh\n[ -n "$DFK" ] || exit 1\nprintf "Filesystem 1024-blocks Used Available Capacity Mounted on\\n/dev/disk1 500000000 400000000 %%s 90%%%% /\\n" "$DFK"\n' > "$d/bin/df"; chmod +x "$d/bin/df"
+  head -c 3000000 /dev/zero > "$d/home/big/f"; head -c 2000000 /dev/zero > "$d/home/.cache/f"; head -c 1000000 /dev/zero > "$d/home/mid/f"; : > "$d/home/small/f"
+  head -c 1048576 /dev/zero > "$d/mc/.git/objects/pack/tmp_pack_old"; touch -t 202601010000 "$d/mc/.git/objects/pack/tmp_pack_old"; : > "$d/cl/.git/objects/pack/tmp_pack_new"
+  g() { DFK=${1:+$(( $1 * 1048576 + 1000 ))} PATH="$d/bin:$PATH" HOME="$d/home" c14 "$2" "$d/mc" "$d/cl" "$E"; }
+  c "PASS C14 disk: 20 GB free on /, tmp_pack 1 MiB" "C14: 20 GB: PASS" g 20 ""
+  is "$DISKDIP|$DISKPUSH|$free" "||20" "C14: 20 GB: no dip, no push, C20 reads 20"
+  c "FAIL C14 red disk: 9 GB free on / (under 10); biggest under ~: ~/big 2 MB, ~/.cache 1 MB, ~/mid 0 MB; oldest tmp_pack over 5 min: $d/mc/.git/objects/pack/tmp_pack_old (1 MiB," \
+    "C14: 9 GB, a new dip: red with the 3 biggest folders and the oldest tmp_pack over 5 min (not the new one)" g 9 "enforcer x"
+  is "$DISKDIP|${DISKPUSH%%;*}|$DESKTXT" "disk-dip 10 $E|💾 C14 9 GB free on / (under 10)|" "C14: 9 GB: one push, the stamp marks the dip, the desk not told"
+  c "FAIL C14 disk: 9 GB free on / (under 10), the founder was pushed at this dip's start" "C14: 9 GB again in the same dip: FAIL, no red" g 9 "x disk-dip 10 $E red C05:1 at 1"
+  is "$DISKDIP|$DISKPUSH" "disk-dip 10 $E|" "C14: the same dip: no second push, the marker carried"
+  c "FAIL C14 red disk: 2 GB free on / (under 3); biggest under ~: ~/big" "C14: 2 GB after the 10 GB push: red again (deeper)" g 2 "x disk-dip 10 $E"
+  is "$DISKDIP|${DISKPUSH%%;*}|${DESKTXT%% free*}" "disk-dip 3 $E|💾 C14 2 GB free on / (under 3)|💾 disk under 3 GB: 2 GB" "C14: 2 GB: one push, and the desk is told (DESK line)"
+  c "FAIL C14 disk: 2 GB free on / (under 3), the founder was pushed at this dip's start (under 3) -> Lead and desk" "C14: 2 GB again: FAIL, no red" g 2 "x disk-dip 3 $E"
+  is "$DISKPUSH|$DESKTXT" "|" "C14: 2 GB again: no second push, no second desk message"
+  c "FAIL C14 disk: 5 GB free on / (under 10), the founder was pushed" "C14: back up to 5 GB in the same dip: no push" g 5 "x disk-dip 3 $E"
+  c "PASS C14 disk: 11 GB free on /" "C14: 11 GB in a dip: PASS" g 11 "x disk-dip 3 $E"
+  is "$DISKDIP" "disk-dip 3 $E" "C14: 11 GB keeps the dip (it ends at 12 GB: no push each time free crosses 10)"
+  c "FAIL C14 disk: unreadable: df /" "C14: a bad df read in a dip: FAIL" g "" "x disk-dip 10 $E"
+  is "$DISKDIP" "disk-dip 10 $E" "C14: a bad df read keeps the dip (no second push after it)"
+  c "PASS C14 disk: 12 GB free on /" "C14: 12 GB ends the dip" g 12 "x disk-dip 3 $E"
+  is "$DISKDIP" "" "C14: the dip's marker is dropped at 10 GB or more"
+  c "FAIL C14 red disk: 9 GB free on / (under 10)" "C14: a new dip after the end: red again" g 9 "x 0 FAIL"
+  c "FAIL C14 red disk: 2 GB free on / (under 3)" "C14: straight to 2 GB: red" g 2 ""
+  is "${DESKTXT%%:*}" "💾 disk under 3 GB" "C14: straight to 2 GB: the desk is told"
+  c "FAIL C14 disk: unreadable: df /" "C14: no df answer: FAIL, never a silent PASS" g "" ""
+  printf '#!/bin/sh\n[ "$1" = -skx ] || exec %s "$@"\nshift; for a; do printf "5\\t%%s\\n" "$a"; done\nsleep 30\n' "$(command -v du)" > "$d/bin/du"; chmod +x "$d/bin/du"; t0=$(date +%s)   # hangs only on c14'"'"'s walk
+  C14_DU_SECS=2 c "FAIL C14 red disk: 9 GB free on / (under 10); biggest under ~: ~/" "C14: a du that hangs is cut after its time limit, the push still goes" g 9 ""
+  is "$(( $(date +%s) - t0 < 10 ))" "1" "C14: the hanging du did not hold the run (under 10 s with a 2 s limit)"; rm -f "$d/bin/du"
+  wired=$(grep -c '^\[ -n "\$DISKPUSH" \] && PUSHTXT="\${DISKPUSH}' "$0")
+  is "$wired" "1" "C14: the dip's push text goes on the PUSH line"
+  # The self-test can never push (Lead 17 on #6690, after the 00:26 IST stray stamp): a copy whose self-test dies at its
+  # first line, with git, gh and curl on PATH logging every call, must stop with exit 2 and call none of them.
+  mkdir -p "$d/nb"; for x in git gh curl; do printf '#!/bin/sh\necho "%s $*" >> "%s/calls"\nexit 1\n' "$x" "$d/nb" > "$d/nb/$x"; chmod +x "$d/nb/$x"; done
+  sed 's|^  d=$(mktemp -d "${TMPDIR:-/tmp}/enf-selftest|  : $(( 1 + )); &|' "$0" > "$d/nb/broken.sh"
+  PATH="$d/nb:$PATH" ENFORCER_DIR="$d/nbe" bash "$d/nb/broken.sh" --self-test > "$d/nb/out" 2>&1; nrc=$?
+  is "$(grep -c '^  : \$(( 1 + )); ' "$d/nb/broken.sh")|$nrc|$(grep -c 'no live run' "$d/nb/out")|$(cat "$d/nb/calls" 2>/dev/null | grep -c .)" "1|2|1|0" \
+    "self-test: a shell error inside it stops with exit 2 and calls no git, gh or curl (it can never push a stamp)"
   pt=$(grep -vF 'portability guard' "$0" | grep -nE "sed [^|]*s/.*\\\\[tn][^a-z]*/" | head -1)   # portability guard: BSD sed writes \t and \n in a replacement as t and n
   [ -z "$pt" ] && echo "ok      portable: no sed replacement uses \\t or \\n" || { echo "FAILED  portable: a sed replacement uses \\t or \\n (BSD sed on the Mac): $pt"; bad=1; }   # portability guard
   hd=$(awk -v q="'" '   # here-doc guard: a here-doc body inside a command substitution needs an even count of q (bash 3.2)
@@ -574,6 +676,9 @@ print("name %s, description %d chars" % (d["name"], len(d["description"])))' "$s
   else echo "skip    SKILL.md front matter: no SKILL.md beside $0 (run the self-test in the repository)"; fi
   rm -rf "$d"; exit "$bad"
 fi
+# A shell error inside the self-test (an arithmetic error aborts the whole if block in bash) must never fall through to
+# the live run below: 13 Dec 00:26 IST it did, and a self-test pushed a stamp (DISK-ALARM's first try). Stop here.
+[ "$SELF" -eq 1 ] && { echo "FAILED  self-test aborted before its end (a shell error above): no live run"; rm -rf "${d:-}"; exit 2; }
 TOKEN=$(gh auth token 2>/dev/null) || TOKEN=""
 [ -n "$TOKEN" ] || { echo "FAIL C00 red setup: no GitHub token (gh auth token) -> Lead: fix gh auth on the Mac"; echo "PUSH: Enforcer could not run: no GitHub token on the Mac"; exit 1; }
 export GH_TOKEN="$TOKEN"
@@ -585,9 +690,29 @@ ep() { [[ "${1:-}" =~ ^[0-9]{10}$ ]] && [ "$1" -le $((NOW + 300)) ] && echo "$1"
 mins() { python3 -I -c 'import sys,datetime as d; t=d.datetime.fromisoformat(sys.argv[1].replace("Z","+00:00")); print(int((int(sys.argv[2])-t.timestamp())//60))' "$1" "$NOW" 2>/dev/null; }
 
 # Scratch clone of origin/main (never `timeout` around a fetch: a killed fetch leaves GBs of tmp_pack garbage).
-AUTH="http.extraheader=Authorization: basic $(printf 'x-access-token:%s' "$TOKEN" | base64 | tr -d '\n')"
-if [ ! -d "$CLONE/.git" ]; then git -c "$AUTH" clone -q --depth 500 --single-branch -b main "https://github.com/$REPO.git" "$CLONE" 2>&1 | tail -2
-else git -C "$CLONE" -c "$AUTH" fetch -q --depth 500 origin main 2>&1 | tail -2; git -C "$CLONE" checkout -q -f --detach FETCH_HEAD; fi
+# The token reaches git once, from the environment, scoped to github.com (review of ENF-SHALLOW-CLONE round 1: env plus
+# -c sent the header twice; and -c put it in ps): every git call below, and the on-demand fetches of a filtered clone.
+export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0="http.https://github.com/.extraheader" \
+  GIT_CONFIG_VALUE_0="Authorization: basic $(printf 'x-access-token:%s' "$TOKEN" | base64 | tr -d '\n')"
+# ENF-SHALLOW-CLONE (12 Dec: a full re-clone took 2.6 GB of .git with the disk near 10 GB; Lead 16 hand-built the fix):
+# the clone borrows the main copy's objects (--reference: .git/objects/info/alternates, about 3 MB of its own .git, full
+# history, so every check sees what a full clone sees), core.commitGraph off as on Lead 16's hand-built copy. With no
+# usable main copy (none, or shallow: git refuses a shallow reference), --depth 500 --filter=blob:none (about 200 MB of
+# .git; old files come on demand, with the token above). A partial main copy is no reference either (its objects are
+# not all there). A clone of the other kind, or one whose fetch or checkout fails or whose HEAD tree or history cannot
+# be read (the main copy pruned an object), is deleted and made again, once.
+REF="$MAIN/.git/objects"; [ -d "$REF" ] && [ ! -f "$MAIN/.git/shallow" ] && [ -z "$(git -C "$MAIN" config remote.origin.promisor 2>/dev/null)" ] || REF=""
+clone_kind() { [ -s "$CLONE/.git/objects/info/alternates" ] && echo ref || echo filter; }
+clone_make() { rm -rf "$CLONE"
+  if [ -n "$REF" ]; then git clone -q --reference "$MAIN" --single-branch -b main "https://github.com/$REPO.git" "$CLONE" 2>&1 | tail -2
+    git -C "$CLONE" config core.commitGraph false 2>/dev/null
+  else git clone -q --depth 500 --filter=blob:none --single-branch -b main "https://github.com/$REPO.git" "$CLONE" 2>&1 | tail -2; fi; }
+clone_update() { if [ -n "$REF" ]; then git -C "$CLONE" fetch -q origin main 2>&1 | tail -2
+  else git -C "$CLONE" fetch -q --depth 500 origin main 2>&1 | tail -2; fi; [ "${PIPESTATUS[0]}" -eq 0 ] || return 1
+  git -C "$CLONE" checkout -q -f --detach FETCH_HEAD 2>&1 | tail -2; [ "${PIPESTATUS[0]}" -eq 0 ] || return 1
+  git -C "$CLONE" cat-file -e 'HEAD^{tree}' 2>/dev/null && git -C "$CLONE" rev-list --count HEAD >/dev/null 2>&1; }
+if [ ! -d "$CLONE/.git" ] || [ "$(clone_kind)" != "$([ -n "$REF" ] && echo ref || echo filter)" ]; then clone_make
+elif ! clone_update; then clone_make; fi
 T="$CLONE/$P/tools"; [ -f "$T/sle-watch.py" ] || { echo "FAIL C00 red setup: scratch clone $CLONE has no tools -> Lead: delete $CLONE"; echo "PUSH: Enforcer could not run: scratch clone broken"; exit 1; }
 cd "$CLONE" || exit 1
 W=$(mktemp -d "${TMPDIR:-/tmp}/enforcer.XXXXXX"); trap 'rm -rf "$W"' EXIT
@@ -595,7 +720,7 @@ gh() { bash "$T/gh.sh" "$@"; }   # gh with the TLS fallback (P-363), as the tool
 TO=$(ids "$MAIN/$P/CURRENT-LEAD.md" "$CLONE/$P/CURRENT-LEAD.md"); LEAD_ID=$(sed -n 's/^lead //p' <<<"$TO"); DESK_ID=$(sed -n 's/^desk //p' <<<"$TO")
 
 # The previous run's stamp (refs/heads/enforcer/stamp): C01 reads its "lead-told <epoch>" marker.
-git -c "$AUTH" fetch -q --depth 1 origin "+refs/heads/enforcer/stamp:refs/enforcer/stamp" 2>/dev/null
+git fetch -q --depth 1 origin "+refs/heads/enforcer/stamp:refs/enforcer/stamp" 2>/dev/null
 prev_msg=$(git log -1 --format=%B refs/enforcer/stamp 2>/dev/null); TOLD=""
 
 # C01 the Lead's 30-min check ran in the last 35 min (newest of lead-watch's local stamp and the pushed
@@ -604,7 +729,7 @@ prev_msg=$(git log -1 --format=%B refs/enforcer/stamp 2>/dev/null); TOLD=""
 # stamp) that still sees the same old check: red, the founder is pushed. Over 50 is red regardless. A retry seconds
 # later stays yellow (reviewer, 09:2x).
 t_loc=$(ep "$(tr -d '[:space:]' < "$LW/last-check" 2>/dev/null)")
-git -c "$AUTH" fetch -q --depth 1 origin "+refs/heads/lead/check-stamp:refs/enforcer/lead-stamp" 2>/dev/null
+git fetch -q --depth 1 origin "+refs/heads/lead/check-stamp:refs/enforcer/lead-stamp" 2>/dev/null
 t_rem=$(ep "$(git show refs/enforcer/lead-stamp:lead-check-stamp.json 2>/dev/null | jq -r '.epoch // 0' 2>/dev/null)")
 t=$(( t_loc > t_rem ? t_loc : t_rem ))
 if [ "$t" -eq 0 ]; then red C01 lead-check "unreadable: no valid local or pushed check stamp (missing, not an epoch, or in the future) -> founder: say \"take over now\" to the standby"
@@ -739,10 +864,15 @@ else row=$(jq -c --arg id "$DESK_ID" '[.[] | select(.sessionId == $id)][0] // em
 # C09 merge queue held by checks or red main (queue-blocked.py: main's guards, failed merge batches, dequeues in 2 h).
 qb=$(python3 -I "$T/queue-blocked.py" 2>&1); rc=$?
 # PIPE-MAIN-SMOKE: "ACT   main red: ..." (pr-suites on a push to main failed) comes first and asks for a plain revert.
-if grep -q '^ACT   main red' <<<"$qb"; then red C09 queue-held "$(grep -m1 '^ACT   main red' <<<"$qb" | sed 's/^ACT *//' | cut -c1-220) -> Lead: open a plain git revert of the merge that broke main now"
-elif grep -q '^ACT' <<<"$qb"; then red C09 queue-held "$(grep '^ACT' <<<"$qb" | head -2 | sed 's/^ACT *//' | cut -c1-140 | tr '\n' ' ') -> Lead: read and merge the check-only fix"
-elif grep -q '^checks .*not held' <<<"$qb"; then pass C09 queue-held "main's guards green, no failed batch or dequeue in 2 h"
-else fail C09 queue-held "unreadable (queue-blocked.py exit $rc): $(tail -1 <<<"$qb" | cut -c1-120) -> Lead: run queue-blocked.py"; fi
+# QUEUE-ONLY-MERGE (founder top fix 3, 12 Dec): a merge on main in the last 24 h that Mergify did not make and that is not
+# one P-214 allows by hand (Mergify's own "records" and "pipeline" queues: every file a record, or a pipeline path or a
+# record) is named on C09's line; a C09 that would pass is a FAIL for the Lead (queue-only-merge.py, also CI on main).
+qo=$(python3 -I "$T/queue-only-merge.py" --since-hours 24 --ref HEAD 2>&1); qs=$(c09qs "$?" "$qo")
+if grep -q '^ACT   main red' <<<"$qb"; then red C09 queue-held "$(grep -m1 '^ACT   main red' <<<"$qb" | sed 's/^ACT *//' | cut -c1-220)$qs -> Lead: open a plain git revert of the merge that broke main now"
+elif grep -q '^ACT' <<<"$qb"; then red C09 queue-held "$(grep '^ACT' <<<"$qb" | head -2 | sed 's/^ACT *//' | cut -c1-140 | tr '\n' ' ')$qs -> Lead: read and merge the check-only fix"
+elif grep -q '^checks .*not held' <<<"$qb" && [ -n "$qs" ]; then fail C09 queue-held "main's guards green, no failed batch or dequeue in 2 h$qs -> Lead: ask the founder why each was merged by hand, outside P-214, and record it"
+elif grep -q '^checks .*not held' <<<"$qb"; then pass C09 queue-held "main's guards green, no failed batch or dequeue in 2 h; every merge in 24 h by Mergify or P-214"
+else fail C09 queue-held "unreadable (queue-blocked.py exit $rc): $(tail -1 <<<"$qb" | cut -c1-120)$qs -> Lead: run queue-blocked.py"; fi
 
 # C10 a "Question for the tech lead" unanswered over 20 min (SLE Q, the age it prints).
 if [ "$SLE_OK" -eq 0 ]; then fail C10 question-20 "unreadable: sle-watch.py gave no dump -> Lead: run sle-watch.py"
@@ -781,13 +911,7 @@ case $rc in
   *) fail C13 reads-owed "unreadable (after-read-owed.sh exit $rc): $(tail -1 <<<"$ao" | cut -c1-100) -> Lead: run after-read-owed.sh";;
 esac
 
-# C14 disk: free under 10 GB is red; tmp_pack garbage over 1 GiB in the main copy's .git (plan §8 step 9) is a FAIL.
-free=$(df -g "$MAIN" 2>/dev/null | awk 'NR==2 {print $4}')
-kb=$(find "$MAIN/.git/objects/pack" "$MAIN/.git/worktrees" -name 'tmp_pack_*' -type f -exec du -k {} + 2>/dev/null | awk '{s += $1} END {print s + 0}')
-if [ -z "$free" ]; then fail C14 disk "unreadable: df $MAIN -> Lead: check disk"
-elif [ "$free" -lt 10 ]; then red C14 disk "${free} GB free (under 10), tmp_pack $((kb / 1024)) MiB -> Lead: free space (disk.sh), prune tmp_pack_* over 5 min old"
-elif [ "$kb" -gt 1048576 ]; then fail C14 disk "${free} GB free, tmp_pack $((kb / 1024)) MiB (over 1 GiB) -> Lead: prune tmp_pack_* over 5 min old"
-else pass C14 disk "${free} GB free, tmp_pack $((kb / 1024)) MiB"; fi
+c14 "$prev_msg" "$MAIN" "$CLONE" "$NOW"   # C14 disk, once per dip (DISK-ALARM; function above)
 
 # C15 weekly plan over 90% (get_usage, passed with --weekly).
 if ! [[ "$WEEKLY" =~ ^[0-9]{1,3}$ ]]; then fail C15 weekly-plan "unreadable: --weekly not given -> enforcer session: read get_usage"
@@ -806,8 +930,8 @@ c21 "$CANARY" "$NOW" "$SESS" "$LIVE"   # the live file always: missing or unread
 # passed; only C05's push names its finding, every other check's push is its step. Each red line's signature (its text without
 # minute and hour counts; ids like R1.87 and #4488 stay) and first push time ride in the stamp as
 # "red <Cnn>:<sig> at <epoch>"; the text is cut by characters, never mid-arrow or mid-emoji.
-REDS=""; PUSHTXT=""
-if [ "$reds" -gt 0 ]; then
+REDS=""; PUSHTXT=""; RL_OTHER=$(grep -E '^FAIL C[0-9]+ red ' <<<"$LINES" | grep -v '^FAIL C14 red ')   # C14 pushes once per dip (DISKPUSH)
+if [ -n "$RL_OTHER" ]; then
   PYPUSH=$(cat <<'PY'
 import hashlib, re, sys
 now, prev = int(sys.argv[1]), sys.argv[2]
@@ -825,10 +949,11 @@ text = " · ".join(push)
 print(" ".join(keep)); print((text[:180] + "…") if len(text) > 181 else text)
 PY
 )
-  out=$(grep -E '^FAIL C[0-9]+ red ' <<<"$LINES" | python3 -I -c "$PYPUSH" "$NOW" "$prev_msg"); prc=$?
+  out=$(python3 -I -c "$PYPUSH" "$NOW" "$prev_msg" <<<"$RL_OTHER"); prc=$?
   if [ "$prc" -eq 0 ] && [ -n "$(sed -n 1p <<<"$out")" ]; then REDS=$(sed -n 1p <<<"$out"); PUSHTXT=$(sed -n 2p <<<"$out")
-  else REDS=""; PUSHTXT="$(grep -E '^FAIL C[0-9]+ red ' <<<"$LINES" | sed -E 's/^FAIL (C[0-9]+) red [^:]+: .* -> (.*)$/\1 \2/' | tr '\n' ' ' | cut -c1-170) (dedupe step failed: every red pushed)"; fi
+  else REDS=""; PUSHTXT="$(sed -E 's/^FAIL (C[0-9]+) red [^:]+: .* -> (.*)$/\1 \2/' <<<"$RL_OTHER" | tr '\n' ' ' | cut -c1-170) (dedupe step failed: every red pushed)"; fi
 fi
+[ -n "$DISKPUSH" ] && PUSHTXT="${DISKPUSH}${PUSHTXT:+ · $PUSHTXT}"
 c16keep=$(c16carry "$LINES" "$prev_msg"); [ -n "$c16keep" ] && REDS="${REDS:+$REDS }$c16keep"
 
 # Stamp for the lead-gap alarm (A530 (4)): one empty-tree commit on refs/heads/enforcer/stamp, message = the IST time,
@@ -838,8 +963,8 @@ if [ "$STAMP" -eq 1 ]; then
   par=$(git rev-parse -q --verify 'refs/enforcer/stamp^{commit}' 2>/dev/null)
   et=$(git hash-object -t tree -w /dev/null)
   c=$(GIT_AUTHOR_NAME=enforcer GIT_AUTHOR_EMAIL=enforcer@invalid GIT_COMMITTER_NAME=enforcer GIT_COMMITTER_EMAIL=enforcer@invalid \
-      git commit-tree "$et" ${par:+-p "$par"} -m "enforcer $(TZ=Asia/Kolkata /bin/date '+%d %b %H:%M IST') epoch $NOW: $fails FAIL ($reds red)${TOLD:+ $TOLD}${GATE:+ $GATE}${LOW:+ $LOW}${LDESK:+ $LDESK}${REMIND:+ $REMIND}${DEPS:+ $DEPS}${REDS:+ $REDS}")
-  if [ -n "$c" ] && git -c "$AUTH" push -q origin "${c}:refs/heads/enforcer/stamp" 2>/dev/null; then st="stamp pushed ${c:0:9}"
+      git commit-tree "$et" ${par:+-p "$par"} -m "enforcer $(TZ=Asia/Kolkata /bin/date '+%d %b %H:%M IST') epoch $NOW: $fails FAIL ($reds red)${TOLD:+ $TOLD}${GATE:+ $GATE}${LOW:+ $LOW}${LDESK:+ $LDESK}${REMIND:+ $REMIND}${DEPS:+ $DEPS}${DISKDIP:+ $DISKDIP}${REDS:+ $REDS}")
+  if [ -n "$c" ] && git push -q origin "${c}:refs/heads/enforcer/stamp" 2>/dev/null; then st="stamp pushed ${c:0:9}"
   else st="stamp push refused"; fail C00 stamp "refs/heads/enforcer/stamp push refused: the 45-min alarm will not see this run -> Lead: check the token and the ref"; fi
 fi
 

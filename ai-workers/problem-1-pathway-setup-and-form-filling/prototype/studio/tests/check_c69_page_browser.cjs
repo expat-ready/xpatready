@@ -73,8 +73,15 @@ const step = (name, ok, detail) => { ok ? pass++ : fail++; console.log(`${ok ? "
   step("C6.9 page pass: empty state in words: \"No case check yet … nothing is sent anywhere\"", /No case check yet for Sample Client A\. It reads the answers on file against this application's rules; nothing is sent anywhere\./.test(await text()));
   await state("empty");
 
-  await tabTo(/Run case check/); await p.keyboard.press("Enter"); await settle();
-  step("C6.9 page pass (review M1, WCAG 2.4.3): after Run case check, focus is on the result's heading (the button became Run again)", await focusIs() === "#result", await focusIs());
+  // QA-1091: settle() alone raced here. The button's busy state renders on a later task than press() resolving (the
+  // query library's own setTimeout 0), so settle() could see "not busy" before the run began and read focus while the
+  // run was still sending (focus on the page: line 77's CI first tries, 7 and 8 Dec); and the re-read after the run is
+  // not marked busy, so the result could still be missing. So wait for the run's own end: its button has become Run
+  // again (the re-read is shown), then for focus on the result's heading (5 s; a time-out fails the step below, naming where focus is).
+  await tabTo(/Run case check/); await p.keyboard.press("Enter");
+  await p.getByRole("button", { name: "Run again", exact: true }).waitFor({ timeout: 30000 });
+  const focused = await p.waitForFunction(() => document.activeElement?.id === "result", null, { timeout: 5000 }).then(() => true, () => false); await settle();
+  step("C6.9 page pass (review M1, WCAG 2.4.3): after Run case check, focus is on the result's heading (the button became Run again)", focused && await focusIs() === "#result", await focusIs());
   step("C6.9 page pass: Run case check gives \"Can't tell yet — needs 3 facts\", each rule Not answered with the facts it reads", /Can't tell yet — needs 3 facts/.test(await text()) && (await p.getByText("Not answered", { exact: true }).count()) === 2 && /Passport number: not answered/.test(await text()));
   step("C6.9 page pass: the officer's judgement lines, the disclaimer and \"Run by Case officer\" are shown", /Officer's judgement, not checked by rules[\s\S]*Has enough money for the stay/.test(await text()) && /Disclaimer\s*Indicative only/.test(await text()) && /Run by Case officer/.test(await text()));
   // P-407 (screens/C6.9/concept-ux-2026-11-07.md): the scorecard revision.

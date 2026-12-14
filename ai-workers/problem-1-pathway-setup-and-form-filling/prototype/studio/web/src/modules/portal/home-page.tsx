@@ -5,6 +5,9 @@
 // merged (b1) read: `date` is already the firm's day (YYYY-MM-DD in platform.time_zone), so the page formats it and never
 // moves it to the browser's zone; "last update" is the person's newest delivered update (FO-14 as merged; Lead 36 on #5333 Q2).
 // Not built (concept §6b): links to other modules' pages, per-case "last update", French.
+// CP1-PORTAL-TODO (R1.62): "To do" above the cases: the open to-dos of every open case whose portal is on (GET /api/portal/todos),
+// earliest due first, undated last; each opens its case's page, where the same item is listed (no new flow). The questionnaire,
+// signing and pay doors are rows of their own (none can issue a fresh link from a portal session yet).
 import * as React from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useParams } from "react-router-dom";
@@ -27,6 +30,11 @@ export const PortalStream = z.object({
   updates: z.array(z.object({ at: z.string(), date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/), text: z.string(), caseId: z.string().nullable(), caseNumber: z.string().nullable() })),
 });
 export type PortalStream = z.infer<typeof PortalStream>;
+
+/** `GET /api/portal/todos` (CP1-PORTAL-TODO): `dueOn` a day (YYYY-MM-DD) or null; `reason` the firm's, when sent back. */
+export const PortalTodo = z.object({ id: z.string(), caseId: z.string(), caseNumber: z.string(), caseTitle: z.string(), kind: z.string(), title: z.string(), person: z.string(),
+  dueOn: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable(), status: z.string(), statusWords: z.string(), reason: z.string().nullable() });
+export type PortalTodo = z.infer<typeof PortalTodo>;
 
 /** The pages' own words (concept §5; English only, AG-15-37). copy.ts is (b2)'s; these are (b3)'s two pages. */
 export const HOME = {
@@ -53,6 +61,13 @@ export const HOME = {
   notFoundBody: "Check the link, or go to your cases.",
   pageNotFoundTitle: "We can't find that page",
   goToCases: "Go to your cases",
+  toDo: "To do",
+  noTodos: "Nothing to do right now.",
+  due: (d: string) => `Due ${d}`,
+  noDue: "No due date",
+  firmReason: "Your firm's reason:",
+  openTodo: (title: string, person: string) => (person ? `Open ${title}, ${person}` : `Open ${title}`),
+  showAllTodos: (n: number) => `Show all ${n}`,
 } as const;
 
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
@@ -70,6 +85,9 @@ export function instantWords(iso: string): string {
 const portalRead = { retry: false, refetchOnWindowFocus: true } as const;
 export function usePortalCases({ firmKey, token }: SignedIn) {
   return useQuery({ ...portalRead, queryKey: ["portal", firmKey, "cases", token], queryFn: async () => z.array(PortalCase).parse(await portalApi("/cases", { token })) });
+}
+export function usePortalTodos({ firmKey, token }: SignedIn) {
+  return useQuery({ ...portalRead, queryKey: ["portal", firmKey, "todos", token], queryFn: async () => z.object({ todos: z.array(PortalTodo) }).parse(await portalApi("/todos", { token })).todos });
 }
 export function usePortalStream({ firmKey, token }: SignedIn, caseId?: string, enabled = true) {
   return useQuery({ ...portalRead, enabled, queryKey: ["portal", firmKey, "stream", caseId ?? null, token],
@@ -122,6 +140,36 @@ export function UpdateList({ updates, showCase }: { updates: PortalStream["updat
   );
 }
 
+/** One to-do: what, whose and which case, its due day and status, the firm's reason when sent back; one link to its case. */
+function TodoRow({ t, firmKey }: { t: PortalTodo; firmKey: string }) {
+  return (
+    <li className="flex flex-col gap-1 rounded-lg border border-border bg-surface-raised p-4" data-portal-todo={t.id} data-todo-status={t.status}>
+      <Link to={`/portal/${encodeURIComponent(firmKey)}/cases/${encodeURIComponent(t.caseId)}`} aria-label={HOME.openTodo(t.title, t.person)}
+        className="inline-flex min-h-11 items-center self-start text-base font-semibold text-text-link underline outline-none [overflow-wrap:anywhere] focus-visible:ring-2 focus-visible:ring-primary" dir="auto" data-todo-title>{t.title}</Link>
+      <p className="text-sm text-text-muted [overflow-wrap:anywhere]"><span dir="auto">{t.person}</span> · <span className="whitespace-nowrap tabular-nums" data-todo-case>{t.caseNumber}</span> · <span dir="auto">{t.caseTitle}</span></p>
+      <p className="flex flex-wrap gap-2 text-sm">
+        <span className="rounded-full border border-border px-2 py-0.5" data-todo-status-words>{t.statusWords}</span>
+        {t.dueOn ? <time dateTime={t.dueOn} data-todo-due={t.dueOn}>{HOME.due(dayWords(t.dueOn))}</time> : <span data-todo-due="">{HOME.noDue}</span>}
+      </p>
+      {t.reason ? <p className="text-base [overflow-wrap:anywhere]" dir="auto" data-todo-reason><span className="font-medium">{HOME.firmReason}</span> {t.reason}</p> : null}
+    </li>
+  );
+}
+
+/** The first TODO_FOLD to-dos (the soonest due), the rest behind "Show all n" (a fresh case misses many answers). */
+const TODO_FOLD = 5;
+function TodoList({ todos, firmKey }: { todos: PortalTodo[]; firmKey: string }) {
+  const [all, setAll] = React.useState(false);
+  const shown = all ? todos : todos.slice(0, TODO_FOLD);
+  return (
+    <>
+      <ol id="portal-todo-list" className="flex flex-col gap-3" data-portal-todo-count={todos.length}>{shown.map((t) => <TodoRow key={t.id} t={t} firmKey={firmKey} />)}</ol>
+      {todos.length > TODO_FOLD ? <button type="button" className="min-h-11 self-start text-sm font-medium text-text-link underline" aria-expanded={all} aria-controls="portal-todo-list" onClick={() => setAll(!all)} data-todo-fold>
+        <FoldArrow open={all} />{all ? HOME.showLess : HOME.showAllTodos(todos.length)}</button> : null}
+    </>
+  );
+}
+
 function CaseCard({ c, firmKey }: { c: PortalCase; firmKey: string }) {
   return (
     <li>
@@ -140,7 +188,7 @@ function CaseCard({ c, firmKey }: { c: PortalCase; firmKey: string }) {
 /** Home (concept §4): who is signed in, their cases, then the firm's updates with "Last update". */
 export function HomePage(s: SignedIn) {
   const { me, firmKey } = s;
-  const cases = usePortalCases(s), stream = usePortalStream(s);
+  const cases = usePortalCases(s), stream = usePortalStream(s), todos = usePortalTodos(s);
   const firm = me.firm.name;
   // "Last update" is the server's lastUpdate; its firm-zone day is that update's own `date` (the newest delivered one).
   const last = stream.data?.lastUpdate ? stream.data.updates.find((u) => u.at === stream.data!.lastUpdate) ?? null : null;
@@ -148,6 +196,13 @@ export function HomePage(s: SignedIn) {
   return (
     <div className="flex flex-col gap-8" data-portal-home>
       <PageHeading>{COPY.welcome(me.name)}</PageHeading>
+      <section aria-labelledby="portal-todos" className="flex flex-col gap-3" data-portal-todos={todos.isPending ? "loading" : todos.isError ? "error" : todos.data.length ? "todos" : "empty"}>
+        <h2 id="portal-todos" tabIndex={-1} className="text-lg font-semibold outline-none">{HOME.toDo}</h2>
+        {todos.isPending ? <Loading label={COPY.loading} rows={2} />
+          : todos.isError ? <ReadFailed problem={todos.error} retry={() => void todos.refetch()} what="todos" headingId="portal-todos" />
+          : todos.data.length ? <TodoList todos={todos.data} firmKey={firmKey} />
+          : <p className="text-base" data-portal-no-todos>{HOME.noTodos}</p>}
+      </section>
       <section aria-labelledby="portal-cases" className="flex flex-col gap-3" data-portal-cases={cases.isPending ? "loading" : cases.isError ? "error" : cases.data.length ? "cases" : "empty"}>
         <h2 id="portal-cases" tabIndex={-1} className="text-lg font-semibold outline-none">{HOME.yourCases}</h2>
         {cases.isPending ? <Loading label={COPY.loading} rows={2} />

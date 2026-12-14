@@ -38,6 +38,7 @@ import { seedSampleFirms } from "../../api/src/platform/seed-sample-firms.ts";
 import { catchUpProspectsWon, onProspectWon } from "../../api/src/case-clients/prospect-won.ts";
 import { client, recorder } from "../runtime/api.ts";
 import launchLib from "../../acceptance/lib/launch-options.cjs";
+import caseDetails from "../lib/case-details.cjs"; // PL-22-K5: the client line and the release are in the case page's Details
 const { default: AxeBuilder } = createRequire(import.meta.url)("@axe-core/playwright") as typeof import("@axe-core/playwright");
 
 const [NAME, PORT] = [process.argv[2] ?? "j72", Number(process.argv[3] ?? 4472)];
@@ -143,7 +144,7 @@ const casePage = async (caseId: string, who: string, tag: string) => {
   const release = sql(`select coalesce(v.version, r.version) from pack_work_pin p join config_release r on r.id = p.config_release_id left join pack_version v on v.id = r.pack_version_id where p.case_id = '${caseId}'`);   // releaseLabel
   const users = (await api(null, "GET", "/runtime/firm", undefined, "user-O")).body?.users ?? [];
   const repName = users.find((u: { id: string }) => u.id === repActor)?.name as string;
-  await page.goto(`${BASE}/cases/${caseId}`); await page.getByText(`Client: ${who}`).first().waitFor({ timeout: 60_000 });
+  await page.goto(`${BASE}/cases/${caseId}`); await caseDetails.openCaseDetails(page); await page.getByText(`Client: ${who}`).first().waitFor({ timeout: 60_000 });
   await page.getByRole("table").getByText("Principal applicant").first().waitFor({ timeout: 30_000 });
   const text = await page.locator("main").innerText();
   ok(`J-72 ${tag} pass: the case page shows the client, ${who} as principal applicant, the representative of record (${repName}) and the pinned release (Release ${release})`,

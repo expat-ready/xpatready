@@ -11,6 +11,7 @@ import { usePlatformStaff } from "@/modules/platform/frame";
 import { problemOf } from "@/modules/front-office/sales/contract";
 import { endSession, staffApi, StaffApiError, staffToken } from "@/modules/platform/session";
 import { Assignees, BookingTypes, hhmm, longWhen, MODE_WORDS, Preview, shortDay, TYPES_KEY, wallToIso, Warnings } from "./contract";
+import { NoAccess, noAccessLine } from "@/components/ui/no-access";
 
 type Warn = { code: string; label: string };
 class NeedsAnyway extends Error { constructor(readonly warnings: Warn[]) { super("Book anyway?"); } }
@@ -41,7 +42,7 @@ export function useBookAnyway(send: (extra: { bookAnyway?: boolean; acceptedWarn
       done();
     } catch (e) {
       if (e instanceof NeedsAnyway) setWarnings(e.warnings);
-      else setError(e instanceof StaffApiError && e.status === 403 ? "You do not have permission to do this. Ask an Owner or Admin." : e instanceof Error ? e.message : "Not saved. Please try again.");
+      else setError(e instanceof StaffApiError && e.status === 403 ? noAccessLine()   /* generic: this hook also serves Reschedule (agent/booking:edit), review round 2 I2 */ : e instanceof Error ? e.message : "Not saved. Please try again.");
     } finally { setBusy(false); }
   };
   const ask = warnings ? (
@@ -123,7 +124,7 @@ export function NewBookingDialog({ zone, hostNames, onClose }: { zone: string; h
     <Dialog open onOpenChange={(o) => { if (!o) onClose(); }} title="New booking" guard
       footer={<><Button variant="outline" onClick={() => onClose()}>Close</Button><Button disabled={!ready || write.asking} busy={write.busy && !write.asking} onClick={() => void write.go(false)} data-book>Book</Button></>}>
       <div className="flex flex-col gap-3">
-        {types.isError ? <Notice tone="warn" title="You cannot see the booking types.">You do not have permission to do this. Ask an Owner or Admin.</Notice> : null}
+        {types.isError ? (types.error instanceof StaffApiError && types.error.status === 403 ? <NoAccess need={TYPES_KEY} inline /> : <Notice tone="danger" title="Could not load the booking types.">Close this and try again in a moment.</Notice>) : null}
         <Field label="Person" hint="Search by name or lead number">
           <Input type="search" value={find} onChange={(e) => setFind(e.target.value)} data-person-find />
         </Field>

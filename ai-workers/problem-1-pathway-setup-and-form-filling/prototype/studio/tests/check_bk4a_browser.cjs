@@ -11,6 +11,7 @@
 const path = require("node:path"); const fs = require("node:fs");
 const { chromium } = require("../node_modules/playwright");
 const AxeBuilder = require("../node_modules/@axe-core/playwright").default;
+const { openCaseDetails } = require("./lib/case-details.cjs"); // PL-22-K5: the header's IDs and links are in Details
 const PORT = Number(process.argv[2] ?? 4442);
 const BASE = `http://localhost:${PORT}`;
 const ROOT = path.resolve(__dirname, "..", "..", "..");
@@ -104,6 +105,7 @@ const step = (name, ok, detail) => { ok ? pass++ : fail++; console.log(`${ok ? "
   await p.locator("[data-handoff=client]").first().waitFor({ timeout: 30000 }).catch(() => {}); // BK-4c: the case page's hand-off to its client
   step("BR-8: the case page then opens as the case officer", await p.locator("[data-not-case-person]").count() === 0 && new URL(p.url()).pathname === `/cases/${caseId}`);
   // Review M2 (BR-1): the case's release pill says on screen who you become in the Studio.
+  await openCaseDetails(p);
   const pill = p.locator("[data-case-release]");
   step("review M2: the release pill shows \"(as Configuration author)\" on screen, and its name starts with its words", /\(as Configuration author\)/.test(await pill.innerText()) && (await pill.getAttribute("aria-label")).startsWith((await pill.innerText()).replace(/\s+/g, " ").trim().replace(/ ?→$/, "")), { text: await pill.innerText(), name: await pill.getAttribute("aria-label") });
   // The frame link names who it acts as; Back afterwards changes nobody.

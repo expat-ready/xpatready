@@ -126,7 +126,7 @@ async function walk() {
     // 4. The case page.
     const casePath = `/cases/${theCase.id}`;
     const FORMS = 'section[aria-labelledby="forms-h"]';
-    await screen(page, `Case page (${casePath}, ${theCase.reference})`, OFFICER, casePath, (p) => p.getByRole("heading", { level: 1 }).filter({ hasText: theCase.reference }),
+    await screen(page, `Case page (${casePath}, ${theCase.reference})`, OFFICER, casePath, (p) => p.locator("[data-case-home]").filter({ has: p.getByRole("heading", { level: 1 }) }).filter({ hasText: theCase.reference }),   // PL-22-K5: the reference is in the case home's Details (text, not shown until opened)
       undefined, { reads: /^\/api\/runtime\/cases\/[^/]+\/forms$/, section: FORMS });
     // 5. Its forms: Prepare application on the case page, loaded with at least one form (or the words that none applies).
     await screen(page, `Forms (Prepare application on ${theCase.reference})`, OFFICER, casePath, (p) => p.locator(`${FORMS} li, ${FORMS} p:has-text("No form applies")`),

@@ -203,7 +203,7 @@ try {
   await shot(c, "w5-team-host-filter-1440");
   const d = await signIn(D.email);
   await go(d, "/front-office/bookings");
-  const dMenu = await d.locator('nav[aria-label="Bookings"] a[href="/front-office/bookings"]').count(), dRefused = (await d.locator("main").innerText()).includes("You do not have permission to do this.");
+  const dMenu = await d.locator('nav[aria-label="Bookings"] a[href="/front-office/bookings"]').count(), dRefused = (await d.locator("main [data-no-access]").count()) === 1;   // ADOPT-19: the shared no-access state
   await shot(d, "w5-no-key-refused-1440");
   await go(d, `/front-office/bookings/${ofI.id}`);
   const dOther = await d.getByText("This booking is not available.").waitFor({ timeout: 15_000 }).then(() => true, () => false);

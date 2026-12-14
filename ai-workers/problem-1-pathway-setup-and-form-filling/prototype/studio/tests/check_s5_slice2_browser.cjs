@@ -10,6 +10,7 @@
 const path = require("node:path"); const fs = require("node:fs"); const { execFileSync } = require("node:child_process");
 const { chromium } = require("../node_modules/playwright");
 const AxeBuilder = require("../node_modules/@axe-core/playwright").default;
+const { openCaseDetails } = require("./lib/case-details.cjs"); // PL-22-K5: the header's IDs and links are in Details
 const { sourceEveryNumber } = require("./fixtures/source-every-number.cjs"); // G1 (C5.4): a release needs every number sourced
 const PORT = Number(process.argv[2] ?? 4435), DB = process.argv[3] ?? "xr_studio_runtime_s5e";
 const BASE = `http://localhost:${PORT}`;
@@ -192,6 +193,7 @@ const step = (name, ok, detail) => { ok ? pass++ : fail++; console.log(`${ok ? "
   await dlg.getByRole("button", { name: "Open case" }).click();
   await o.waitForURL(/\/cases\/[0-9a-f-]{36}$/, { timeout: 30000 }).catch(loud("the new case opens"));
   // BK-4a: the case's release pill also names its person ("Release 2 (as Configuration author)"), so it is read by its attribute.
+  await openCaseDetails(o, 30000).catch(loud("the case page's Details opens")); // PL-22-K5: the release is in Details
   const pill = o.locator("[data-case-release]").first();
   await pill.waitFor({ timeout: 15000 }).catch(loud("the case names its release"));
   const pillRelease = (await pill.textContent().catch(() => "") ?? "").replace(/\s*\(as [^)]*\)\s*$/, "").trim();

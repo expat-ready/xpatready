@@ -12,8 +12,8 @@
 //      c. an invited user with no `actor_id` (Case officer) gets the case pages their keys allow: the list and the case
 //         (200), as their staff id; an invited Billing and finance person (agent/case:show, no agent/case:edit) reads
 //         the case (200) and is refused a write (403, nothing written);
-//      d. another firm's session on the case: 404; a session that is not valid reads as none (the simulated person's
-//         door, Known gap Q2 until IJ-3).
+//      d. another firm's session on the case: 404; a session that is not valid is 401 (IJ-3; it read as none before,
+//         Known gap Q2).
 // No model call, US$0. Run from prototype/ (never :4400; run-suites.sh reads the next line, then stops the copy):
 //   zsh studio/tools/isolated.sh rt_ij1 4591 start AI_LIVE=off PLATFORM_IDENTITY=local && tsx studio/tests/check_ij1_session_actor.ts 4591 xr_studio_rt_ij1
 // By hand: start with --ttl 60, run tsx with --tsconfig studio/api/tsconfig.json, then isolated.sh rt_ij1 4591 stop.
@@ -88,7 +88,7 @@ async function decisions() {
   ok("IJ-1 fail (door): a session that is not valid and no known person: a read is 401 (ConfigReadGuard's check, asked here)", (await outcome(madeUp)) === 401);
   const madeUpPerson = req(aCase, { "x-actor": "user-O", "x-staff-session": "made-up" });
   const r5 = await outcome(madeUpPerson);
-  ok("IJ-1 pass (door): a session that is not valid with a simulated person reads as none (Q2 until IJ-3)", r5 === 0 && seen(madeUpPerson).who === "user-O" && seen(madeUpPerson).firm === A, r5);
+  ok("IJ-1 fail (door, since IJ-3): a session that is not valid with a simulated person is 401 (never read as none)", r5 === 401, r5);
   const link = req("/api/link/session", { "x-staff-session": "session-A" });
   ok("IJ-1 pass (door): a link route never takes the staff session as its person", (await outcome(link)) === 0 && inRequest(link, () => statusOf(() => actorOf(undefined))) === 401);
 }
@@ -201,7 +201,7 @@ async function throughApi() {
   const madeUp = await api("GET", `/runtime/cases/${cA}`, { "x-staff-session": "not-a-session" });
   ok("IJ-1 fail (d): a session that is not valid and no person is 401", madeUp.status === 401, madeUp.status);
   const madeUpO = await api("GET", `/runtime/cases/${cA}`, { "x-actor": "user-O", "x-staff-session": "not-a-session" });
-  ok("IJ-1 pass (d): a session that is not valid with a simulated person reads as none (Q2 on a local copy, until IJ-3)", madeUpO.status === 200, madeUpO.status);
+  ok("IJ-1 fail (d, since IJ-3): a session that is not valid with a simulated person is 401 SESSION_ENDED, on a local copy too", madeUpO.status === 401 && madeUpO.body?.code === "SESSION_ENDED", madeUpO);
 }
 
 await decisions();

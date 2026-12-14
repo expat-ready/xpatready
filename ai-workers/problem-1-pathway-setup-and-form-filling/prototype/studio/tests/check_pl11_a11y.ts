@@ -27,6 +27,7 @@ import { seedSampleFirmsFrontOffice } from "../api/src/front-office/firm-seed.ts
 import { seedSampleFirms } from "../api/src/platform/seed-sample-firms.ts";
 import { recorder } from "./runtime/api.ts";
 import launchLib from "../acceptance/lib/launch-options.cjs";
+import caseDetails from "./lib/case-details.cjs"; // PL-22-K5: the header's IDs and links are in Details
 
 const { default: AxeBuilder } = createRequire(import.meta.url)("@axe-core/playwright") as typeof import("@axe-core/playwright");
 const { ok, summary } = recorder();
@@ -345,6 +346,7 @@ try {
   const cs = await context({ actor: officer });
   await cs.p.goto(`${BASE}/cases/${kase.id}`); await page(cs.p, "Case (/cases/:id)", h1());
   // Breaker r1 m1 (2.4.3): closing the Case team dialog puts focus back on "Case team", so the next Tab goes on from there.
+  await caseDetails.openCaseDetails(cs.p);
   await cs.p.locator("[data-case-team-open]").first().click();
   const team = cs.p.getByRole("dialog", { name: "Case team" }); await team.waitFor({ timeout: 15_000 });
   await cs.p.keyboard.press("Escape"); await team.waitFor({ state: "detached", timeout: 10_000 });

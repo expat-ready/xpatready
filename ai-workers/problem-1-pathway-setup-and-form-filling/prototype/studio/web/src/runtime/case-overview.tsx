@@ -1,6 +1,6 @@
 // IR-6 (concept screens/IR-6/concept.md §1 S1, §3 BR-1 to BR-8, §4): the case page's Overview, the first thing on the page.
-// Three cards at 1440 px (readiness ring · next step · deadline) and one line under them (people, notes, the client
-// questionnaire card's state). Every value is the server's: the ring is the lowest filing's figure from /prepare (C7.10),
+// Three cards at 1440 px (readiness ring · next step · deadline); PL-22-K5: the people cards and the client questionnaire
+// card under them, the IDs and the rest of the old header in Details. Every value is the server's: the ring is the lowest filing's figure from /prepare (C7.10),
 // the counts are the filings' own states, the next step is the client card's rule (client-card.ts) plus a closed case and
 // a government step due, the deadline is the stages read's (stage deadline and open steps with the server's days left).
 // Each card draws its own loading, empty and error state (BIC-18); one primary button in the whole Overview (BIC-11).
@@ -15,6 +15,7 @@ import { useCaseNotes } from "./case-notes";
 import { dueWords } from "./milestones";
 import { figureCounts, type Due, type NextStep } from "./case-overview-rules";
 import { HelpTip } from "@/modules/platform/help/help-tip";   // PL-9: the "?" beside this step
+import { FoldOut } from "@/components/fold-out";   // BK-2: the one fold-out (PL-22-K5 Details)
 
 const CARD = "flex min-w-0 flex-col gap-2 rounded-xl border border-border bg-surface-raised px-4 py-3";
 const day = (iso: string) => new Date(`${iso.slice(0, 10)}T00:00:00Z`).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
@@ -86,7 +87,7 @@ function DeadlineCard({ due, loading, failed, onRetry }: { due: Due | null; load
 }
 
 /** BR-7: the note count and the latest date; notes need the staff sign-in, and without it the line says so. */
-function NotesLine({ caseId }: { caseId: string }) {
+export function NotesLine({ caseId }: { caseId: string }) {
   const token = useStaffToken(), q = useCaseNotes(caseId);
   const notes = q.data?.notes ?? [], latest = notes.map((n) => n.writtenAt).sort().at(-1);
   const words = !token ? "Sign in to see notes" : q.isLoading ? "Notes loading" : q.isError ? "Notes could not be read"
@@ -94,9 +95,46 @@ function NotesLine({ caseId }: { caseId: string }) {
   return <a href="#notes" className="inline-flex min-h-6 items-center text-text-link hover:underline" data-overview-notes={!token ? "sign-in" : notes.length}>{words}</a>;
 }
 
-/** The Overview: three cards, then the people, notes and questionnaire line. `id="overview"` is the index's first stop. */
-export function CaseOverview({ caseId, people, step, onRetry, due, dueLoading, dueFailed, onDueRetry, questionnaire }: {
-  caseId: string; people: string; step: NextStep; onRetry: () => void; due: Due | null; dueLoading: boolean; dueFailed: boolean; onDueRetry: () => void; questionnaire: React.ReactNode;
+/** PL-22-K5 (A631; K-16 "record home", ledger A630): the Details fold-out under the title. Closed by default; its open
+ *  state is kept per case in this browser (a private window: it starts closed each time). Native <details> (FoldOut):
+ *  Tab reaches it, Enter or Space opens it, a screen reader says expanded or collapsed. The IDs, the client line, the
+ *  case team, the employer link, the household's question counts and the notes line live inside: moved, never removed. */
+export const detailsKey = (caseId: string) => `xr-case-details:${caseId}`;
+export function CaseDetails({ caseId, children }: { caseId: string; children: React.ReactNode }) {
+  const [open, setOpen] = React.useState(() => { try { return localStorage.getItem(detailsKey(caseId)) === "open"; } catch { return false; } });
+  const onToggle = (e: React.SyntheticEvent<HTMLDetailsElement>) => {
+    const now = e.currentTarget.open; setOpen(now);
+    try { if (now) localStorage.setItem(detailsKey(caseId), "open"); else localStorage.removeItem(detailsKey(caseId)); } catch { /* private window */ }
+  };
+  return (
+    <FoldOut open={open} onToggle={onToggle} data-case-details={open ? "open" : "closed"} className="text-sm"
+      summary={<><span className="font-medium">Details</span><span className="whitespace-pre text-text-muted"> · IDs, client, team, questions</span></>}
+      summaryClassName="inline-flex min-h-6 items-center rounded-sm text-text-link outline-none focus-visible:ring-[3px] focus-visible:ring-primary/40">
+      <div className="mt-2 space-y-1.5 border-l-[3px] border-border pl-3" hidden={!open} data-case-details-body>{children}</div>
+    </FoldOut>
+  );
+}
+
+/** PL-22-K5: the people cards, one per person on the case (name and role; changed only in People and filings), and the
+ *  client questionnaire card beside them (its hand-off stays one click away). */
+export function PeopleCards<P extends { label: string; role: string }>({ people, roleOf, aside }: { people: P[]; roleOf: (p: P) => string; aside?: React.ReactNode }) {
+  const rest = people.filter((p) => p.role !== "case");
+  return (
+    <section aria-labelledby="overview-people-h" className="space-y-2" data-case-people-cards>
+      <h3 id="overview-people-h" className="text-sm font-semibold">People</h3>
+      <div className="flex flex-wrap items-stretch gap-3">
+        {rest.length ? <ul className="grid min-w-0 flex-[2_1_24rem] grid-cols-[repeat(auto-fill,minmax(10rem,1fr))] gap-3" data-overview-people={rest.length}>
+          {rest.map((p, i) => <li key={i} className={CARD} data-overview-person={p.role}><span className="font-medium [overflow-wrap:anywhere]">{p.label}</span><span className="text-[13px] text-text-muted">{roleOf(p)}</span></li>)}
+        </ul> : <p className="flex-[2_1_24rem] text-[13px] text-text-muted" data-overview-people={0}>No people on this case yet</p>}
+        {aside ? <div className="min-w-0 flex-[1_1_20rem]">{aside}</div> : null}
+      </div>
+    </section>
+  );
+}
+
+/** The Overview: the Next step panel (readiness · next step · deadline). `id="overview"` is the index's first stop. */
+export function CaseOverview({ caseId, step, onRetry, due, dueLoading, dueFailed, onDueRetry }: {
+  caseId: string; step: NextStep; onRetry: () => void; due: Due | null; dueLoading: boolean; dueFailed: boolean; onDueRetry: () => void;
 }) {
   return (
     <section id="overview" aria-labelledby="overview-h" tabIndex={-1} className="space-y-2 outline-none" data-case-section="overview">
@@ -107,11 +145,6 @@ export function CaseOverview({ caseId, people, step, onRetry, due, dueLoading, d
         <NextStepCard step={step} onRetry={onRetry} />
         <DeadlineCard due={due} loading={dueLoading} failed={dueFailed} onRetry={onDueRetry} />
       </div>
-      <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[13px] text-text-muted" data-overview-line>
-        <span data-overview-people className="[overflow-wrap:anywhere]">{people}</span><span aria-hidden>·</span>
-        <NotesLine caseId={caseId} /><span aria-hidden>·</span>
-        <span>{questionnaire}</span>
-      </p>
     </section>
   );
 }

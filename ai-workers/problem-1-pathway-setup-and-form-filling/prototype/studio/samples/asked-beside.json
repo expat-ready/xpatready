@@ -1,0 +1,15 @@
+{
+  "about": "QA-439 (QA439-DECIDERS-FIRST; QA-440's note on the child's full name; P-319: data, never code): a question the forms read of every person, which the library placed in the section of the first form box it groups (a form only some people file), is asked beside the person's other questions named here instead, through the author's own placement route (api/src/features/checkpoint/098-asked-beside.ts), before release 1. What is asked does not change, only its section. Sample, Unconfirmed: expert.",
+  "questions": [
+    {
+      "fact": "person.full_name",
+      "beside": ["person.given_names", "person.family_name"],
+      "why": "IMM 5645 reads every child's full name and IMM 5409 (the common-law declaration) the partners'; the library placed it in IMM 5409's section, so a child born in 2024 and single kept a part named \"Statutory declaration of common-law union\" for their name alone (QA-439 retest, 16 Nov). Their name is asked with their other name questions."
+    },
+    {
+      "fact": "person.studies_six_months_or_more",
+      "beside": ["person.date_of_birth"],
+      "why": "The Study permit child's line adds a study permit (IMM 1294) when it is Yes, and IMM 5257 is filed for the child when it is No (samples/conditional-filings.json, samples/form-setup.json), so it decides most of the child's Personal details; step 085 placed it alone in the combination's chosen section, \"Details of intended study in Canada\", so the child's list began there (QA-439 retest, 16 Nov). It is asked with the person's date of birth, the other answer the forms wait for; still rule only, so only the people its rule decides are asked it."
+    }
+  ]
+}

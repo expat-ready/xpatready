@@ -1,0 +1,1 @@
+Entry points: `lib/api.ts` `api()` (IJ-3): a signed-in staff member's session (`x-staff-session`) goes on `/runtime/*` and on the two case reads outside it, `/releases` and `/activity` (api core.ts `CASE_SIDE`), so they keep working off a local copy where `x-actor` alone is refused.

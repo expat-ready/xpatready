@@ -30,6 +30,7 @@ export const NOTIFICATION_KIND = {
   MAILBOX_FAILED: "mailbox-failed", // PF-19mc (R1.52): a connected mailbox stopped working (its token was refused at a check); the mailbox's person and each Owner (AG-16-16); item: the firm
   LEAD_REPLIED: "lead-replied", // PF-19mi part 3 (R1.52): an email was filed by rule to a lead or prospect I own, in a mailbox not my own (AG-10-11; AG-10-69 rule 9: lead-replied on the lead and prospect rungs); item: the lead or the prospect
   CALENDAR_DISCONNECTED: "calendar-disconnected", // FO-3s4 (R1.43): my own calendar connection was refused by its provider (AG-4-43, AG-16-16); item: the connection, opening My account → Calendar
+  DOCUMENTS_CHASED: "documents-chased", // AG11-DOCCHASE (R1.63): a client was chased for documents still missing on a case whose file I own (AG-11-15); item: the case
 } as const;
 export type NotificationKind = (typeof NOTIFICATION_KIND)[keyof typeof NOTIFICATION_KIND];
 /** Each kind's group, from AG-16 §3.3 "What is in it": a kind without a group fails the type check. */
@@ -51,6 +52,7 @@ export const NOTIFICATION_GROUP: Record<NotificationKind, NotificationGroup> = {
   [NOTIFICATION_KIND.FILES_SCANNER_DOWN]: "FIRM_AND_CONNECTIONS",
   [NOTIFICATION_KIND.MAILBOX_FAILED]: "FIRM_AND_CONNECTIONS",
   [NOTIFICATION_KIND.CALENDAR_DISCONNECTED]: "FIRM_AND_CONNECTIONS",
+  [NOTIFICATION_KIND.DOCUMENTS_CHASED]: "NEEDS_YOU",
   [NOTIFICATION_KIND.LEAD_REPLIED]: "CLIENT_MESSAGED_ME",
 };
 /** What a notification points at. Consumers add their own. */

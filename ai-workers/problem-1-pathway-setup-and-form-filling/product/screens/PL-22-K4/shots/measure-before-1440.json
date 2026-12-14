@@ -1,0 +1,58 @@
+{
+ "S-B": {
+  "path": "/structure",
+  "title": "Program structure · ExpatReady · Content",
+  "h1": {
+   "text": "Program structure",
+   "y": 181,
+   "x": 248,
+   "size": "24px",
+   "weight": "600",
+   "font": "\"Inter Variable\""
+  },
+  "h2": [],
+  "column": {
+   "left": 248,
+   "width": 1168
+  },
+  "sizes": {
+   "14px": 27,
+   "24px": 1,
+   "12px": 137,
+   "16px": 2
+  },
+  "radii": {
+   "8px": 13,
+   "12px": 4,
+   "3.35544e+07px": 8,
+   "4px": 2
+  },
+  "buttonHeights": {
+   "36px": 1,
+   "32px": 9,
+   "20px": 9,
+   "28px": 28,
+   "16px": 9
+  },
+  "wordsFirstViewport": 412,
+  "filledButtonsFirstViewport": 1,
+  "whereLine": {
+   "y": 114,
+   "h": 45
+  },
+  "sideScroll": false,
+  "ribbon": true,
+  "axe": {
+   "serious": 0,
+   "critical": 0,
+   "rules": []
+  },
+  "extra": {
+   "scrollW": 1440,
+   "retireInRows": 9,
+   "blockedInRows": 9,
+   "rows": 14,
+   "wide": []
+  }
+ }
+}

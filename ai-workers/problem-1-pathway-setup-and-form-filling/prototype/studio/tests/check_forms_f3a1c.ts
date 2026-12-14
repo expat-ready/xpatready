@@ -105,6 +105,27 @@ const planOf = async (attachmentId: string, mode = "STUB", draftAgain = false) =
   const otherSide = queuedFor === v5707 ? s5707 : v5707;
   r = await call("POST", `/attachments/${otherSide}/draft`, { mode: "replay" });
   ok("C3.1: D4 while that draft is queued, a later draft of the same file in the other visa is refused (409, in words)", r.status === 409 && /Being mapped in (Visitor|Super) visa: the AI draft is queued/.test(r.body.message), r.body.message);
+  // FORMS-LAUNCH-RACE (#6543 (19)): the losing launch of two is often re-planned after the winner has queued, so its plan no
+  // longer matches the one it reviewed. That launch is refused in the "Being mapped in …" words, made here step by step
+  // (deterministic); a plan that changed in any other way as well still says "The work changed …".
+  const replay = (id: string) => call("POST", "/ai/plan", { scope: { kind: "source", ids: [id] }, mode: "REPLAY" });
+  const start = (scope: unknown, planSha256: string, key: string) => call("POST", "/ai/batches", { scope, mode: "REPLAY", idempotencyKey: `f3a1c-${key}-${Date.now()}`, planSha256 });
+  const WORK_CHANGED = "The work changed since you reviewed it (a source, a draft or a running step changed). Review the updated plan, then start again.";
+  sql(`delete from drafting_job where kind='field_map' and attachment_id in ('${v5707}','${s5707}')`);
+  const lateS = await replay(s5707), winV = await replay(v5707);
+  r = await start({ kind: "source", ids: [v5707] }, winV.body.plan_sha256, "win");
+  const lose = await start({ kind: "source", ids: [s5707] }, lateS.body.plan_sha256, "lose");
+  ok("C3.1: FORMS-LAUNCH-RACE fail case: a launch whose plan was reviewed before the same file was queued elsewhere: 409 \"Being mapped in Visitor visa …\", never \"The work changed\"; one job",
+    r.status < 300 && lose.status === 409 && /^Being mapped in Visitor visa: the AI draft is queued\./.test(lose.body.message) && sql(`select count(*) from drafting_job where kind='field_map' and attachment_id in ('${v5707}','${s5707}')`) === "1", [r.status, lose.status, lose.body?.message]);
+  sql(`delete from drafting_job where kind='field_map' and attachment_id in ('${v5707}','${s5707}')`);
+  const superVisa = { kind: "combinations", ids: [sql(`select id from combination where label='Super visa'`)] };
+  const lateC = await call("POST", "/ai/plan", { scope: superVisa, mode: "REPLAY" });
+  r = await start({ kind: "source", ids: [v5707] }, (await replay(v5707)).body.plan_sha256, "win2");
+  const stubS = await call("POST", `/attachments/${aS}/draft`, { mode: "stub" }); // a second change: the Super visa's IMM 5257 is now queued
+  const changed = await start(superVisa, lateC.body.plan_sha256, "changed");
+  ok("C3.1: FORMS-LAUNCH-RACE fail case: queued elsewhere and another change to the plan (its IMM 5257 queued): 409 \"The work changed …\", nothing queued",
+    r.status < 300 && stubS.status < 300 && changed.status === 409 && changed.body.message === WORK_CHANGED && sql(`select count(*) from drafting_job where kind='field_map' and attachment_id='${s5707}'`) === "0", [r.status, stubS.status, changed.status, changed.body?.message]);
+  sql(`delete from drafting_job where attachment_id='${aS}' and mode='STUB'`);
   // Break m1: two launches of the same two files in opposite order at the same moment take their locks in one order:
   // one is queued, the other refused in words (409), never a 500 from a deadlock.
   sql(`delete from drafting_job where kind='field_map' and attachment_id in ('${v5707}','${s5707}')`);

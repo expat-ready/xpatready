@@ -27,6 +27,10 @@ export const CASE_EVENT = {
    *  written in the request's transaction; module_event.subject_id is the checklist line id. AG11-DOCCHASE's fixed
    *  missing-document chase reads it (P-960 (2)). Ids and the date only. */
   DOCUMENT_REQUESTED: "document.requested",
+  /** A client stored a file on a line staff had asked for (Requested or Rejected), through the person's own link or the
+   *  checklist upload (AG11-DOCCHASE; AG-11-22, AG-11-96). Written in the upload's transaction; a staff upload writes none.
+   *  module_event.subject_id is the checklist line id. The fixed "Document received" message and the review task read it. */
+  DOCUMENT_RECEIVED: "document.received",
 } as const;
 
 const Uuid = z.string().uuid();
@@ -73,3 +77,10 @@ export const DocumentRequestedPayload = z.strictObject({
   caseId: Uuid, lineId: Uuid, subjectId: Uuid, dueOn: z.string().regex(/^\d{4}-\d{2}-\d{2}$/), requestedAt: z.iso.datetime({ offset: true }),
 });
 export type DocumentRequestedPayload = z.infer<typeof DocumentRequestedPayload>;
+
+/** `document.received` (AG11-DOCCHASE): the case, the line, the person and the stored file; ids and the time only (never a
+ *  file's name or contents: a consumer reads the line). */
+export const DocumentReceivedPayload = z.strictObject({
+  caseId: Uuid, lineId: Uuid, subjectId: Uuid, documentId: Uuid, receivedAt: z.iso.datetime({ offset: true }),
+});
+export type DocumentReceivedPayload = z.infer<typeof DocumentReceivedPayload>;
