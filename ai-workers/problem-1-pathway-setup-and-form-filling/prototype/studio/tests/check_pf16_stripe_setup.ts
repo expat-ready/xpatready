@@ -11,13 +11,14 @@
 import { PrismaPg } from "@prisma/adapter-pg";
 import { PrismaClient } from "@prisma/client";
 import { execFileSync, spawnSync } from "node:child_process";
-import { existsSync, readdirSync } from "node:fs";
+import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import Stripe from "stripe";
 import { PORTAL_FEATURES } from "../ports/billing.ts";
 import { StripeBilling, ensurePortalConfiguration } from "../api/src/platform/billing/stripe.ts";
 import { CHECKLIST, CUSTOMER_EMAILS, CUSTOMER_EMAILS_LINE, DISPUTES_LINE, LAUNCH_LINES, RENEWAL_EVENT_LINE, SMART_RETRIES_LINE, TAX_LINE, applyToPlans, cliArgs, keyProblem, lookupKey, portalProblems, priceColumns, setUpStripe, wanted, type PlanRow } from "../api/src/platform/billing/stripe-setup.ts";
 import { SOURCE_ACTIONS, emailOf } from "../api/src/platform/billing/emails/billing-emails.ts";
+import { CANCEL_SET_ACTION, CANCEL_UNDONE_ACTION } from "../api/src/platform/billing/emails/actions.ts";
 import { BILLING_EVENT_TYPES, StripeRelay, relayArgs, relayFromKey } from "./journeys/stripe-relay.ts";
 
 const STUDIO = join(import.meta.dirname, ".."), MIG = join(STUDIO, "prisma", "migrations");
@@ -132,7 +133,7 @@ ok("R1.91-1 wanted: two prices per plan with a Sample price; none for a period w
   // STRIPE-EMAILS-RETRIES: each line names the state the desk read in the sandbox (14 Dec 2026), the mode and the date.
   const READ = /read 14 Dec 2026 \(IST\) in the sandbox \(test mode\)/;
   ok("STRIPE-EMAILS-RETRIES the run's checklist is every line, in order: Smart Retries, the customer emails, the renewal event, disputes, tax, then the three LAUNCH steps", JSON.stringify(r.checklist) === JSON.stringify([SMART_RETRIES_LINE, CUSTOMER_EMAILS_LINE, RENEWAL_EVENT_LINE, DISPUTES_LINE, TAX_LINE, ...LAUNCH_LINES]) && CHECKLIST.length === 8, r.checklist);
-  ok("STRIPE-EMAILS-RETRIES Smart Retries: ON, cards, up to 8 times within 2 weeks, read in the sandbox on 14 Dec 2026, live not set yet", /Smart Retries ON for cards, "Retry up to 8 times within 2 weeks"/.test(SMART_RETRIES_LINE) && READ.test(SMART_RETRIES_LINE) && /live: not set yet/.test(SMART_RETRIES_LINE), SMART_RETRIES_LINE);
+  ok("STRIPE-EMAILS-RETRIES Smart Retries: ON, cards, up to 8 times within 2 weeks, read in the sandbox on 14 Dec 2026, no live account yet", /Smart Retries ON for cards, "Retry up to 8 times within 2 weeks"/.test(SMART_RETRIES_LINE) && READ.test(SMART_RETRIES_LINE) && /live: no live account yet \(LAUNCH step below\)/.test(SMART_RETRIES_LINE), SMART_RETRIES_LINE);
   ok("STRIPE-EMAILS-RETRIES the five customer emails are named, all OFF and greyed out in the sandbox (live mode only), sent to the Stripe customer's address, not the Owner and Admin set", CUSTOMER_EMAILS.length === 5 && CUSTOMER_EMAILS.every((e) => CUSTOMER_EMAILS_LINE.includes(e)) && ["trial ending reminder (7 days before)", "upcoming renewals", "expiring cards", "failed card payments", "failed bank debits"].every((e) => (CUSTOMER_EMAILS as readonly string[]).includes(e)) && /all OFF, greyed out in the sandbox \(editable only in live mode\)/.test(CUSTOMER_EMAILS_LINE) && READ.test(CUSTOMER_EMAILS_LINE) && /firm's billing email\), not SA-4-53's Owner and Admin set/.test(CUSTOMER_EMAILS_LINE), CUSTOMER_EMAILS_LINE);
   ok("STRIPE-EMAILS-RETRIES the upcoming renewal event is 7 days, and a disputed payment leaves the subscription past-due, each read in the sandbox on 14 Dec 2026", /Upcoming renewal events: 7 days before/.test(RENEWAL_EVENT_LINE) && /leave the subscription past-due/.test(DISPUTES_LINE) && READ.test(RENEWAL_EVENT_LINE) && READ.test(DISPUTES_LINE), [RENEWAL_EVENT_LINE, DISPUTES_LINE]);
   ok("STRIPE-EMAILS-RETRIES tax registrations: recorded as not read (no test key in the lane), dated 14 Dec 2026", /registrations as they stand: not read \(no Stripe test key in the lane, 14 Dec 2026\)/.test(TAX_LINE), TAX_LINE);
@@ -220,10 +221,16 @@ ok("R1.91-1 wanted: two prices per plan with a Sample price; none for a period w
     ok(`R1.91-1 portal check: ${name} is exactly one named conflict`, p.length === 1 && want.test(p[0]), p);
   }
 }
-// STRIPE-EMAILS-RETRIES no second email: the audit lines the Stripe webhook writes for every event it reads (a failed
-// payment, a trial ending, a renewal: platform.subscription.synced, or move_refused) send none of our billing emails, and
-// no email our sweep sends is one of Stripe's five; only a cancel the firm set (its own confirmation) is mailed.
-ok("STRIPE-EMAILS-RETRIES no second email: our billing-emails sweep sends nothing for the webhook's lines (invoice.payment_failed, a trial ending, a renewal)", BILLING_EVENT_TYPES.includes("invoice.payment_failed") && ["platform.subscription.synced", "platform.subscription.move_refused"].every((action) => emailOf({ action, actor: "system:billing" }) === null && !(SOURCE_ACTIONS as readonly string[]).includes(action)) && SOURCE_ACTIONS.every((a) => !/payment|trial_will_end|invoice|renew|card_expir/.test(a)));
+// STRIPE-EMAILS-RETRIES no second email (review r1 Nit 1): every audit action the Stripe webhook writes, read from
+// webhook.ts itself (each `action:` of its audit.record calls: literals, and the cancel constants of emails/actions.ts),
+// for whatever event it reads (a failed payment, a trial ending, a renewal). Only the cancel the firm set is mailed (our own
+// cancel confirmation); every other line sends none of our billing emails, so none of Stripe's five is sent twice.
+{
+  const src = readFileSync(join(STUDIO, "api/src/platform/billing/webhook.ts"), "utf8"), named: Record<string, string> = { CANCEL_SET_ACTION, CANCEL_UNDONE_ACTION };
+  const actions = [...src.matchAll(/action:\s*([^,]+?),\s*entity:/g)].flatMap(([, expr]) => [...expr.matchAll(/"([a-z_.]+)"|\b(CANCEL_[A-Z_]+_ACTION)\b/g)].map(([, lit, id]) => lit ?? named[id] ?? `unknown ${id}`)).sort();
+  const want = ["platform.subscription.cancel_set", "platform.subscription.cancel_undone", "platform.subscription.move_refused", "platform.subscription.synced"];
+  ok("STRIPE-EMAILS-RETRIES no second email: of the webhook's audit actions (read from webhook.ts), only the firm's own cancel is mailed; none of Stripe's five emails is sent by our sweep", JSON.stringify([...new Set(actions)]) === JSON.stringify(want) && actions.every((action) => (emailOf({ action, actor: "system:billing" }) === null) === (action !== CANCEL_SET_ACTION)) && SOURCE_ACTIONS.every((a) => !/payment|trial|invoice|renew|card|expir|debit/.test(a)), actions);
+}
 ok("R1.91-1 priceColumns: each period's id, and null for a period the plan table no longer prices", JSON.stringify([...priceColumns({ prices: [{ code: "team", interval: "month", priceId: "price_a", created: true, amountCents: 1 }], conflicts: [], portal: { id: null, created: false, problems: [] }, checklist: [] }, TEAM)]) === JSON.stringify([["team", { stripeMonthlyPrice: "price_a", stripeYearlyPrice: null }]]));
 
 // ── the price ids reach platform_plan (scratch database) ────────────────────────────────────────────────────────────

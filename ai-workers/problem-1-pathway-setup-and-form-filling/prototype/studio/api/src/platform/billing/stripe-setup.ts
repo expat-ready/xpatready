@@ -39,7 +39,7 @@ export const SETTINGS_READ = "read 14 Dec 2026 (IST) in the sandbox (test mode) 
 /** The customer emails Stripe sends from Billing settings; the dashboard shows them greyed out in the sandbox: "Settings
  *  that affect live integration are disabled, but can be edited in live mode." */
 export const CUSTOMER_EMAILS = ["trial ending reminder (7 days before)", "upcoming renewals", "expiring cards", "failed card payments", "failed bank debits"] as const;
-export const SMART_RETRIES_LINE = `Dashboard › Billing › Revenue recovery › Retries: Smart Retries ON for cards, "Retry up to 8 times within 2 weeks"; ${SETTINGS_READ}; live: not set yet (PF-16; no API for this setting)`;
+export const SMART_RETRIES_LINE = `Dashboard › Billing › Revenue recovery › Retries: Smart Retries ON for cards, "Retry up to 8 times within 2 weeks"; ${SETTINGS_READ}; live: no live account yet (LAUNCH step below) (PF-16; no API for this setting)`;
 export const CUSTOMER_EMAILS_LINE = `Dashboard › Billing › Customer emails: ${CUSTOMER_EMAILS.join(", ")}: all OFF, greyed out in the sandbox (editable only in live mode); ${SETTINGS_READ}; Stripe sends them to the Stripe customer's address (the firm's billing email), not SA-4-53's Owner and Admin set; our emails send none of them`;
 export const RENEWAL_EVENT_LINE = `Dashboard › Billing › Upcoming renewal events: 7 days before; ${SETTINGS_READ}`;
 export const DISPUTES_LINE = `Dashboard › Billing › Manage disputed payments: leave the subscription past-due; ${SETTINGS_READ}`;
