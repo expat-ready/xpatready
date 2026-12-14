@@ -234,7 +234,7 @@ try {
     && svc.allowed.status === 200 && one(svc.allowed, "ALLOWED:"), svc);
   ok("PF-115 pass (review n1): a refused value is named in the schema's own words",
     bad.empty.body?.fields?.value === "Keep at least one approved domain." && bad.dup.body?.fields?.value === "Each domain once." && /lower-case domain name/.test(bad.upper.body?.fields?.["value.0"] ?? "")
-    && lo.notBelow.body?.fields?.["value.idleMinutes"] === "The idle minutes are fewer than the absolute minutes.", { empty: bad.empty.body?.fields, upper: bad.upper.body?.fields, notBelow: lo.notBelow.body?.fields });
+    && lo.notBelow.body?.fields?.["value.idleMinutes"] === "The idle minutes must be fewer than the absolute minutes (120).", { empty: bad.empty.body?.fields, upper: bad.upper.body?.fields, notBelow: lo.notBelow.body?.fields });
   // Breaker m3: a stored version that no longer passes the schema (written past the service) is refused in words, never a 500;
   // the list flags a current value that fails its schema.
   const nBad = Number(sql(`select max(version) from plat_setting_version where key = 'staff.auto_logout'`)) + 1;
