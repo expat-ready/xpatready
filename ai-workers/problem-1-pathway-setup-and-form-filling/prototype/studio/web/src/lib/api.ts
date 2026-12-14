@@ -101,7 +101,9 @@ export function useSessionView() {
   const failed = known && !session.data?.actor;
   return { session, known, failed, canAuthor: (session.data?.actor?.duties ?? []).includes("author") };
 }
-export function useAction<V = any, R = any>(fn: (v: V) => Promise<R>, opts: { success?: string | ((r: R) => string); invalidate?: unknown[][]; onDone?: (r: R) => void } = {}) {
+/** `errorsInPlace` (MINOR-BATCH-R2, QA-286, QA-297): the screen shows the refusal where the person acted (under its field,
+ *  or in its dialog), so no toast repeats it, and none is left beside the success toast after a retry succeeds. */
+export function useAction<V = any, R = any>(fn: (v: V) => Promise<R>, opts: { success?: string | ((r: R) => string); invalidate?: unknown[][]; onDone?: (r: R) => void; errorsInPlace?: boolean } = {}) {
   const qc = useQueryClient();
   const toast = useToast();
   return useMutation<R, Error, V>({
@@ -110,7 +112,7 @@ export function useAction<V = any, R = any>(fn: (v: V) => Promise<R>, opts: { su
     // blocks release (tab badge, setup strip, Overview tile, Review and release) and the next step.
     onSuccess: (r) => { for (const k of opts.invalidate ?? [[]]) { void qc.invalidateQueries({ queryKey: k }); if ((k[0] === "combination" || k[0] === "config") && typeof k[1] === "string") void qc.invalidateQueries({ queryKey: ["combination-summary", k[1]] }); } if (opts.success) toast.push({ tone: "ok", text: typeof opts.success === "function" ? opts.success(r) : opts.success }); opts.onDone?.(r); },
     // PF-113 part 2 (BR-10, challenge m1): the maintenance page says it; no toast under it or after the return.
-    onError: (e) => { if (isMaintenanceError(e)) return; toast.push({ tone: "danger", text: e.message }); },
+    onError: (e) => { if (isMaintenanceError(e) || opts.errorsInPlace) return; toast.push({ tone: "danger", text: e.message }); },
   });
 }
 
