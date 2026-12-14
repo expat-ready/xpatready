@@ -64,5 +64,15 @@ export function problem(status: number, title: string, detail: string, extra: Re
 }
 export function unauthorized(detail: string, code = "NOT_SIGNED_IN"): never { return problem(401, "Sign in again", detail, { code }); }
 export function forbidden(detail: string, code = "NOT_ALLOWED"): never { return problem(403, "Not allowed", detail, { code }); }
+/** QA-504: a permission key in words, as the Roles page and the web's NoAccess show it (agent/staff:manage → "Staff: manage";
+ *  the same rule as web/src/modules/platform/staff/contract.ts keyWords). */
+export const keyWords = (k: string) => { const [noun, verb] = k.replace(/^agent\//, "").split(":"); const n = noun.replace(/-/g, " "); return `${n.charAt(0).toUpperCase()}${n.slice(1)}: ${(verb ?? "").replace(/[-.]/g, " ")}`; };
+/** QA-504: the refusal for missing keys in plain words (never the raw key in the sentence); the keys stay in `missing` for
+ *  code and checks. */
+export const missingWords = (keys: readonly string[]) => {
+  const w = keys.map((k) => `"${keyWords(k)}"`), list = w.length > 1 ? `${w.slice(0, -1).join(", ")} and ${w[w.length - 1]}` : w[0];
+  return `You need the ${list} permission${w.length > 1 ? "s" : ""}. Ask your firm's Owner or Admin.`;
+};
+export function missingPermission(keys: readonly string[]): never { return problem(403, "Not allowed", missingWords(keys), { code: "MISSING_PERMISSION", missing: [...keys] }); }
 /** PF-6b (ruling 3): a LICENCE-class key alone is not enough; the person also needs their licence record. */
 export const NOT_LICENSED = "Only a licensed consultant can do this";

@@ -17,6 +17,9 @@ export const permissionWords = (key: string) => keyWords(key);
 export const noAccessLine = (key?: string) =>
   key ? `You need the "${permissionWords(key)}" permission. ${NO_ACCESS_ASK}` : `You don't have permission to do this. ${NO_ACCESS_ASK}`;
 
+/** QA-1180, QA-1181: a data call the server refused (403). A page whose own read is refused shows NoAccess, never an error. */
+export const isRefusal = (e: unknown) => (e as { status?: unknown } | null)?.status === 403;
+
 export type NoAccessProps = Omit<React.ComponentProps<"section">, "children"> & {
   /** The permission key the page needs (shown in words). */
   need?: string;
