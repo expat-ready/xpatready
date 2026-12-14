@@ -36,3 +36,4 @@ What could break: nothing in the app. https://github.com/expat-ready/xpatready/p
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
 * origin/main merged in at 09:1x IST (qa/BUGS.md kept row by row: this branch's closures and routing, plus main's row edits; QA-185 keeps both notes).
+* Rows added 14 Dec 09:4x IST (Answers Lead answers on #7025, #7026 and the RDS lane): TOKENS-OUT-OF-PATH, AWS-WAF-STRIPE-ALLOW, STRIPE-PROOF-RECORD-FROM-RUN, and RDS-ROTATION-CHECK-GAPS (word for word from the RDS lane's PR body), placed after IRCC-FACTS-168-324.
