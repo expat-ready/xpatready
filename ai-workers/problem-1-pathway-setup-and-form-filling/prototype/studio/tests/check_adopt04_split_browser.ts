@@ -6,7 +6,8 @@
 //   move (review r1 I2): /home → Leads (a menu link: a new workspace tab) with the Leads chunk held back keeps the staff header and
 //         menus on screen (the skeleton inside the staff frame), then Leads draws;
 //   recovery (review r1 I3): a chunk that answers 404 once (an old file name after a deploy) reloads the page once and it draws;
-//   fail: a chunk that never loads reloads once only (no loop) and then shows the tab's error page.
+//   fail: a chunk that never loads reloads once only (no loop) and then shows the tab's error page;
+//   picker (review r10): a pick in the old frame while the case area's code is held, and on /CASES, goes by the address.
 // US$0, no model.
 //   zsh studio/tools/isolated.sh screens_adopt04 4471 start AI_LIVE=off PLATFORM_IDENTITY=local && tsx studio/tests/check_adopt04_split_browser.ts 4471 xr_studio_screens_adopt04
 import "reflect-metadata";
@@ -112,6 +113,34 @@ const staffCtx = async () => {
   await p.getByText(/went wrong|could not|try again/i).first().waitFor({ timeout: 20000 }).catch(() => undefined);
   const text = await p.locator("body").innerText();
   ok(`fail: a chunk that never loads reloads once only (${loads} loads) and then shows an error, not a blank page or a skeleton`, loads === 2 && /went wrong|could not|try again|reload/i.test(text) && await p.locator("[data-page-loading]").count() === 0, text.slice(0, 200));
+  await ctx.close();
+}
+// Picker (review r10, 4d87a436): a pick made in the old frame while the next area's code loads goes by the address.
+const simulated = async (who: string) => {
+  const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+  await ctx.addInitScript((a) => { if (!sessionStorage.getItem("adopt04-set")) { localStorage.setItem("xr-actor", a); sessionStorage.setItem("adopt04-set", "1"); } }, who);
+  return ctx;
+};
+const pickerOf = (p: import("playwright").Page) => p.locator('header select[aria-label="Simulated person"]');
+{
+  const ctx = await simulated("user-A"); const p = await ctx.newPage(); let release!: () => void; const gate = new Promise<void>((r) => { release = r; });
+  await p.goto(BASE + "/content"); await p.locator("[data-where]").first().waitFor({ timeout: 15000 });
+  await p.route(/\/assets\/.*\.js$/, async (r) => { await gate; await r.continue().catch(() => undefined); });   // every chunk not yet here is held
+  await pickerOf(p).selectOption("user-O");
+  await p.waitForURL((u) => u.pathname === "/cases", { timeout: 15000 });
+  const frameHeld = await p.locator("[data-frame]").first().getAttribute("data-frame");
+  await pickerOf(p).selectOption("user-C");   // the Studio's picker, still on screen while the case area's code is held
+  const moved = await p.waitForURL((u) => u.pathname === "/content", { timeout: 10000 }).then(() => true, () => false);
+  release();
+  ok(`picker: with the case area's code held (frame on screen: ${frameHeld}), choosing the Content reviewer still opens the Studio (${new URL(p.url()).pathname})`, moved && await p.evaluate(() => localStorage.getItem("xr-actor")) === "user-C");
+  await ctx.close();
+}
+{
+  const ctx = await simulated("user-O"); const p = await ctx.newPage();
+  await p.goto(BASE + "/CASES"); await p.getByRole("button", { name: "Open a case" }).waitFor({ timeout: 15000 });
+  await pickerOf(p).selectOption("user-C");
+  const moved = await p.waitForURL((u) => u.pathname === "/content", { timeout: 10000 }).then(() => true, () => false);
+  ok(`picker: on /CASES (the router ignores case), choosing the Content reviewer opens the Studio (${new URL(p.url()).pathname})`, moved && await p.getByText("Cases are worked by the firm").first().waitFor({ state: "detached", timeout: 10000 }).then(() => true, () => false));   // the case area's notice may show until the Studio draws
   await ctx.close();
 }
 ok("no page error on the way", errors.length === 0, errors);

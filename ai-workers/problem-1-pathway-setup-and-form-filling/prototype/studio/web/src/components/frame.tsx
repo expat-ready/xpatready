@@ -207,7 +207,7 @@ export function PersonPicker({ area }: { area: "studio" | "cases" | "client" }) 
     setActor(next);
     // ADOPT-04: after a move to another area, this frame can still be on screen while that area's code loads; the address,
     // not the frame drawn, says which area the person is in (the case area is /cases and /clients, the Studio the rest).
-    const studioNow = !/^\/(cases|clients)(\/|$)/.test(window.location.pathname);
+    const studioNow = !/^\/(cases|clients)(\/|$)/i.test(window.location.pathname);   // the router ignores case (review r10)
     const studioNext = isStudioPerson(next);
     if (studioNow !== studioNext) nav(homeOf(next));
   };
