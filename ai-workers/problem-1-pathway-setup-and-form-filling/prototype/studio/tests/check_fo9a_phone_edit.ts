@@ -94,6 +94,29 @@ try {
   ok("FO-9a phone E1 pass: a 10-digit number with no country is read as Canada's (Sample default region CA)", local.phone === "+14165550199");
   ok("FO-9a phone E1 fail: the earlier number is gone (one phone per person; nothing kept beside it)", !sql(`select phone from fo_person where id = '${uk.person.id}'`).includes("44"));
 
+  // QA-540 (MINOR-BATCH-R3): a fixed number re-runs FO-9a's possible-match check, as an arrival does. Fails on main 3bc0a01d70.
+  const flagOf = (personId: string) => sql(`select coalesce(possible_match_person_id::text, '-') from fo_lead where person_id = '${personId}'`);
+  const first = await add(R, { givenNames: "Mia", familyName: "Onfile", phone: "416.555.0177" });
+  const twin = await add(R, { givenNames: "Mia", familyName: "Again", phone: "12" });
+  ok("QA-540 setup: a lead on file with +14165550177, and a second person whose number is unreadable (not flagged yet)", first.person.phone === "+14165550177" && twin.person.fixNumber === true && flagOf(twin.person.id) === "-", { first: first.person, twin: flagOf(twin.person.id) });
+  await people.editPhone(R, twin.person.id, { phone: "+1 416 555 0177" });
+  ok("QA-540 FIX: Fix number gives the second person the first one's number → their open lead is flagged a possible match of the first (a flag, never a merge)",
+    flagOf(twin.person.id) === first.person.id && Number(sql(`select count(*) from fo_person where id in ('${first.person.id}', '${twin.person.id}') and merged_into_id is null`)) === 2, { flag: flagOf(twin.person.id), first: first.person.id });
+  const lone = await add(R, { givenNames: "Noor", familyName: "Alone", phone: "13" });
+  await people.editPhone(R, lone.person.id, { phone: "+1 416 555 0178" });
+  ok("QA-540 fail side: a fixed number no one else has flags nothing", flagOf(lone.person.id) === "-", flagOf(lone.person.id));
+  // Review r1 I3: a pair staff already decided to keep apart (Kept separate) is not flagged again by a later Fix number.
+  const kept = await add(R, { givenNames: "Ines", familyName: "Onfile", phone: "416.555.0179" });
+  const apart = await add(R, { givenNames: "Ines", familyName: "Apart", phone: "14" });
+  const [lo, hi] = [kept.person.id, apart.person.id].sort();
+  sql(`insert into fo_dup_review (firm_id, low_id, high_id, score, reasons, status, decided_by, decided_at) values ('${A}', '${lo}', '${hi}', 60, '[]'::jsonb, 'KEPT_SEPARATE', 'staff:test', now())`);
+  await people.editPhone(R, apart.person.id, { phone: "+1 416 555 0179" });
+  ok("QA-540 fail side (review r1 I3): a pair staff marked Kept separate is not flagged again when Fix number gives them the same number", flagOf(apart.person.id) === "-" && person(apart.person.id) === "+14165550179|true|+14165550179", { flag: flagOf(apart.person.id), db: person(apart.person.id) });
+  // Review r1 question: the email-and-phone body (`{ email, phone }`, QA-779's one change) runs the same check.
+  const both = await add(R, { givenNames: "Mia", familyName: "Twice", phone: "15" });
+  await people.editEmail(R, both.person.id, { email: "mia.twice@example.org", phone: "+1 416 555 0177" });
+  ok("QA-540 FIX (review r1 question): the email-and-phone body that fixes the number flags the open lead too (with either live person who has that number)", [first.person.id, twin.person.id].includes(flagOf(both.person.id)), flagOf(both.person.id));
+
   // ------------------------------------------------------------------------------------- E2: own or all; another firm is 404
   const bea = await add(SOLO, { givenNames: "Bea", familyName: "Otherfirm", phone: "12" });
   const other = await refusal(() => people.editPhone(R, bea.person.id, { phone: "+1 416 555 0100" }));

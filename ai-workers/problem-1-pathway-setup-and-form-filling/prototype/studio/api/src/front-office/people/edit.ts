@@ -28,6 +28,8 @@ import { phoneE164Exact } from "../duplicates/phone.ts";
 import { Duplicates } from "../duplicates/service.ts";
 import { actorOf, email as emailRule, notFound, sees, text, unprocessable, UUID, visibilityOf, type Tx } from "../sales/common.ts";
 import { SALES_PORTS, type SalesPorts } from "../sales/public.ts";
+import { possibleMatch } from "../sales/arrival.ts";
+import { keptBetween } from "../duplicates/merge/review.ts";
 
 /** The field's sentence for a number we cannot read (rev 17.21 ruling, worded by the brief). */
 export const UNREADABLE_PHONE = "This is not a phone number we can read. Add the country code, for example +1 416 555 0100.";
@@ -39,6 +41,16 @@ export const NOT_AN_EMAIL = "This is not an email address. Check it, for example
 export const EMAIL_EDIT_ACTION = "front_office.person.email_changed";
 export const EMAIL_HIDDEN_MATCH = "Someone you cannot open already has this email address. Ask a manager to check whether this is the same person.";
 const VERSION_SENTENCE = "The person's version as read.";
+
+/** QA-540: a fixed number re-runs FO-9a's possible-match check, as an arrival does. The person's open leads not yet flagged
+ *  are flagged with the other live person who has that number (a flag, never a merge); a pair staff kept apart
+ *  (Kept separate, FO-9b part 2) is never flagged again. */
+async function flagPhoneMatch(tx: Tx, firmId: string, id: string, phone: string): Promise<{ match: string | null; flagged: number }> {
+  const found = await possibleMatch(tx, firmId, { givenNames: null, familyName: null, email: null, phone: { phone, readable: true } }, id);
+  const match = found && !(await keptBetween(tx, firmId, id, found)) ? found : null;
+  if (!match) return { match: null, flagged: 0 };
+  return { match, flagged: (await tx.foLead.updateMany({ where: firmScope(firmId, { personId: id, state: "OPEN" as const, possibleMatchPersonId: null }), data: { possibleMatchPersonId: match } })).count };
+}
 
 @Injectable()
 export class PeopleEdit {
@@ -81,8 +93,12 @@ export class PeopleEdit {
       // The same number again changes nothing: no write, no audit line (breaker F4).
       if (p.phone === phone && p.readable) return { personId: p.id, phone, fixNumber: false, version: p.updated_at.toISOString() };
       const after = await tx.foPerson.update({ where: { id }, data: { phone, phoneReadable: true }, select: { id: true, phone: true, phoneReadable: true, updatedAt: true } });
+      // QA-540: a fixed number re-runs FO-9a's possible-match check, as an arrival does: the person's open leads not yet
+      // flagged are flagged with the other live person who has that number (a flag, never a merge; staff decide).
+      // Review r1 I3: a pair staff already decided to keep apart (Kept separate, FO-9b part 2) is never flagged again.
+      const { match, flagged } = await flagPhoneMatch(tx, ctx.firmId, id, phone);
       await this.ports.audit.record(tx, { firmId: ctx.firmId, actor: actorOf(ctx), action: PHONE_EDIT_ACTION, entity: "fo_person", entityKey: id,
-        summary: `Staff ${ctx.staffId} changed the phone number of person ${id}.`, detail: { foPersonId: id, staffId: ctx.staffId },
+        summary: `Staff ${ctx.staffId} changed the phone number of person ${id}.`, detail: { foPersonId: id, staffId: ctx.staffId, ...(flagged ? { possibleMatchPersonId: match, leadsFlagged: flagged } : {}) },
         before: { phone: p.phone, phoneReadable: p.readable }, after: { phone: after.phone, phoneReadable: after.phoneReadable } });
       return { personId: after.id, phone: after.phone, fixNumber: !after.phoneReadable, version: after.updatedAt.toISOString() };
     });
@@ -123,7 +139,9 @@ export class PeopleEdit {
       // The entity is written in each call, not spread: the audit sweep (tests/check_case_feed.ts) reads it from the literal.
       const line = { firmId: ctx.firmId, actor: actorOf(ctx), entityKey: id, detail: { foPersonId: id, staffId: ctx.staffId } };
       if (newEmail) await this.ports.audit.record(tx, { ...line, entity: "fo_person", action: EMAIL_EDIT_ACTION, summary: `Staff ${ctx.staffId} changed the email address of person ${id}.`, before: { email: p.email }, after: { email: after.email } });
-      if (newPhone) await this.ports.audit.record(tx, { ...line, entity: "fo_person", action: PHONE_EDIT_ACTION, summary: `Staff ${ctx.staffId} changed the phone number of person ${id}.`,
+      // QA-540 (review r1 question): a number fixed through this body runs the same possible-match check as editPhone.
+      const fx = newPhone && phone !== null ? await flagPhoneMatch(tx, ctx.firmId, id, phone) : { match: null, flagged: 0 };
+      if (newPhone) await this.ports.audit.record(tx, { ...line, ...(fx.flagged ? { detail: { ...line.detail, possibleMatchPersonId: fx.match, leadsFlagged: fx.flagged } } : {}), entity: "fo_person", action: PHONE_EDIT_ACTION, summary: `Staff ${ctx.staffId} changed the phone number of person ${id}.`,
         before: { phone: p.phone, phoneReadable: p.readable }, after: { phone: after.phone, phoneReadable: after.phoneReadable } });
       return { personId: after.id, email: after.email, phone: after.phone, fixNumber: !after.phoneReadable, version: after.updatedAt.toISOString(), changed: newEmail };
     });
