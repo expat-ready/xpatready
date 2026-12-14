@@ -80,7 +80,7 @@ await main("QA371-LAST-STAGE-KEYS", "the route's last stage records its own key 
     await dlg.getByRole("button", { name: "Edit key details" }).click();
     await dlg.getByLabel(/Work permit valid until/).fill("2028-07-08");
     await dlg.getByRole("button", { name: "Save key details" }).click();
-    await dlg.getByText("8 Jul 2028").or(dlg.getByText("Jul 8, 2028")).first().waitFor({ timeout: 10_000 }).catch(() => undefined);
+    await dlg.getByRole("button", { name: "Edit key details" }).waitFor({ timeout: 10_000 });   // saved: the edit closes (fails loudly when it never does)
     const t = (await dlg.innerText()).replace(/\s+/g, " ");
     ok("QA371L-7 pass (panel, 1440 px): the work permit stage's panel offers Edit key details; the saved date reads on the panel, never \"Not recorded\"",
       sql(`select key_details->'${validField}'->>'value' from case_stage where id='${last.id}'`) === "2028-07-08" && /Work permit valid until ?[^A-Za-z]*\d/.test(t) && !/Work permit valid until ?Not recorded/.test(t), { panel: t.slice(0, 400) });

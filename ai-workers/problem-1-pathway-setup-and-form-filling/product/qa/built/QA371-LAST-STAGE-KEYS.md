@@ -1,0 +1,1 @@
+QA371-LAST-STAGE-KEYS (R1.80, P-1019, QA-371 second half; branch claude/runtime-lastkeys): on a multi-stage case, the route's last stage, while it is the current stage, records its own key details ("Work permit valid until", the UCI) from its panel's Edit key details, like a stage done before we started; earlier current stages still record theirs when the next stage starts.
