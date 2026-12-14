@@ -88,6 +88,8 @@ Context share: about 50% of this lane's window.
 * N-1 Nit, the README door list in rule (1): fixed ("the sign-in doors (below)").
 * Second fresh reviewer (whole head fc3014c24): **Approve**, 0 Important. N-1 Nit (the addresses a rate rule is limiting sit in us-east-1): named in the README as Unconfirmed: no counsel, in the next commit. P-1 Pre-existing (one-time tokens in URL paths, `/api/portal/password/reset/…/:token` and `/api/public/invitations/:token`, reach CloudFront's log on main and now the WAF log, both in Canada for 90 days): a later row moves the tokens out of the path. Question for the tech lead: shape that row.
 
+* RUNBOOK round (tech lead on #7026): fresh reviewer **Changes** on 754a73b (2 Important, 4 Nits, all fixed), then **Approve** on 24554dc5dab9a03125f97a8275adc3445c5473a1; its 2 Nits are noted in the review record (spread the burst and keep sending until 403s; replace the `EDGE` placeholders first).
+
 ## Questions
 1. **Question for the tech lead: the staging deploy cannot run through the image deploy workflow.** `deploy.yml` deploys the image only. RUNBOOK-deploy.md line 96: "A change to the estate itself (`deploy/cdk/`) is deployed by hand with `cdk deploy` (README)". The staging role (`deploy-access.ts`) updates only `xr-staging` and has no us-east-1 or WAF grants. My recommendation: a founder settings step, once, in CloudShell (`ca-central-1`) after merge:
    ```bash
