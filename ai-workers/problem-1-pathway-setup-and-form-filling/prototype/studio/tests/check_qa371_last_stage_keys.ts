@@ -70,6 +70,16 @@ await main("QA371-LAST-STAGE-KEYS", "the route's last stage records its own key 
   const endedPut = await put(C, ended.id, ended.version, { [validField]: VALID });
   ok("QA371L-6 fail: the ended study permit stage is still kept as it was (409 not_done_before)", endedPut.status === 409 && endedPut.body?.code === "not_done_before", { status: endedPut.status, words: words(endedPut) });
 
+  // Review r1 Nit: a case on no route (one stage) is not a route's last stage: its current stage is still refused.
+  const lone = rows.find((r) => r.startable && !r.stage && r.combination_id !== first.combination_id && !sql(`select 1 from route, jsonb_array_elements(stages) s where s->>'combination_key' = (select combination_key from combination where id='${r.combination_id}') limit 1`));
+  const loneMade = lone ? await call("POST", "/runtime/cases", { combinationId: lone.combination_id, reference: `QA371N-${run}`, clientActor: CLIENT, principal: { displayName: "Sample Client B" } }) : null;
+  const loneStage = loneMade?.body?.id ? (await stagesOf(loneMade.body.id)).stages.find((x) => x.state === "CURRENT") : undefined;
+  const lonePut = loneStage ? await put(loneMade!.body.id, loneStage.id, loneStage.version, {}) : null;
+  ok("QA371L-9 fail (review r1 Nit): the current stage of a case on no route is still refused (409 not_done_before, today's words); its version stays",
+    lonePut?.status === 409 && lonePut.body?.code === "not_done_before" && words(lonePut) === TODAY_WORDS && sql(`select version from case_stage where id='${loneStage?.id}'`) === String(loneStage?.version),
+    { lone: !!lone, made: loneMade?.status, status: lonePut?.status, words: lonePut ? words(lonePut) : null });
+  ok("QA371L-4 pass: the audit line is written only for the last stage's save (none for refused ones)", Number(sql(`select count(*) from audit_event where summary like '%(the route''s last stage)%'`)) === 1);
+
   // ---------------------------------------------------------------- the panel at 1440 px
   const w = await walker(`http://127.0.0.1:${PORT}`);
   try {
@@ -80,10 +90,11 @@ await main("QA371-LAST-STAGE-KEYS", "the route's last stage records its own key 
     await dlg.getByRole("button", { name: "Edit key details" }).click();
     await dlg.getByLabel(/Work permit valid until/).fill("2028-07-08");
     await dlg.getByRole("button", { name: "Save key details" }).click();
-    await dlg.getByRole("button", { name: "Edit key details" }).waitFor({ timeout: 10_000 });   // saved: the edit closes (fails loudly when it never does)
+    // Review r1 Important: wait for the date typed here (not the earlier API value) to read on the panel; fails loudly.
+    await dlg.getByText("8 Jul 2028").waitFor({ timeout: 10_000 });
     const t = (await dlg.innerText()).replace(/\s+/g, " ");
-    ok("QA371L-7 pass (panel, 1440 px): the work permit stage's panel offers Edit key details; the saved date reads on the panel, never \"Not recorded\"",
-      sql(`select key_details->'${validField}'->>'value' from case_stage where id='${last.id}'`) === "2028-07-08" && /Work permit valid until ?[^A-Za-z]*\d/.test(t) && !/Work permit valid until ?Not recorded/.test(t), { panel: t.slice(0, 400) });
+    ok("QA371L-7 pass (panel, 1440 px): the work permit stage's panel offers Edit key details; the date typed there (8 Jul 2028) reads on the panel, never \"Not recorded\"",
+      sql(`select key_details->'${validField}'->>'value' from case_stage where id='${last.id}'`) === "2028-07-08" && /Work permit valid until ?8 Jul 2028/.test(t) && !/6 May 2028/.test(t), { panel: t.slice(0, 400) });
     await p.getByRole("button", { name: "Close" }).first().click();
     await p.locator('button[data-state="ENDED_NEXT_STARTED"]').click();
     ok("QA371L-8 fail (panel): the ended stage's panel offers no edit", (await p.getByRole("dialog").getByRole("button", { name: "Edit key details" }).count()) === 0);
