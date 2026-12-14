@@ -1,4 +1,4 @@
--- Rollback of 20261213170000_front-office-activity__cp1_activity_view_document (CP1-ACTIVITY), in one transaction: stops
+-- Rollback of 20261214190000_front-office-activity__cp1_activity_view_document (CP1-ACTIVITY), in one transaction: stops
 -- in words if a VIEW_DOCUMENT event is kept (the stream is insert-only: such a row cannot go back to seven kinds);
 -- otherwise puts back the seven-kind FoPortalActivityKind and deletes this folder's row from _prisma_migrations. No
 -- check, trigger or function compares the kind to a value, so nothing else is restored.
@@ -26,7 +26,7 @@ DROP TYPE "FoPortalActivityKind_before_cp1_activity";
 DO $$
 BEGIN
   IF to_regclass('public._prisma_migrations') IS NOT NULL THEN
-    DELETE FROM "_prisma_migrations" WHERE migration_name = '20261213170000_front-office-activity__cp1_activity_view_document';
+    DELETE FROM "_prisma_migrations" WHERE migration_name = '20261214190000_front-office-activity__cp1_activity_view_document';
   END IF;
 END $$;
 COMMIT;
