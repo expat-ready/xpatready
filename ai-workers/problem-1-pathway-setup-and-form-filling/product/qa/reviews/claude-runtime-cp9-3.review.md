@@ -85,3 +85,27 @@ Scope: only the two commits since round 1 (ff36356674 runtime fix, a1520a39b3 re
 The round-1 Important (I1) is fixed, and so are N3, m1 and m3. The fix for N2/M1 leaves a new, order-dependent list/file mismatch (finding 4). This is a risky PR, and finding 4 is open after round 2, so the verdict is Block; the tech lead decides (REVIEW.md §6). The fix is a few lines and one test.
 
 Verdict: Block a1520a39b30c51a032b7dbe289fb4e0e61b12a4c
+
+## Round after 873b6fe5bd: diff-only (merge of main + UTC-day fix), head 04ece731883a2c07a0fa01a1b33e5c9e4a4a15ea
+
+Scope (P-293, a push after Approve is a diff-only review of that push): `699d105f` (merge of origin/main) and `git diff 699d105f..HEAD` (f00097bf, 04ece731). c102414d was a restamp only. Nothing outside this diff is raised.
+
+**0 Important, 0 Nit, 0 Pre-existing.**
+
+### Checks run by the reviewer
+* **Merge is clean.** `git show --cc 699d105f` has no combined-diff (`@@@`) hunks, so no conflict was resolved by hand. origin/main is an ancestor of HEAD.
+* **Migration order.** `migration-slots.py check origin/main..HEAD`: PASS. `20261213150200_platform-client-identity__cp93_seat_files` is the only new migration and is still after main's newest one (20261213150100).
+* **Suite.** `npx tsx --tsconfig api/tsconfig.json tests/check_cp9_3_employer_roster.ts` (scratch DB `xr_studio_cp93_scratch_<pid>` on :54329, never :4400): 48 PASS, 0 FAIL, exit 0. This includes the two new `R2 pass/fail (firm day)` checks.
+* **The test fails when the bug is back.** The reviewer put the UTC slice back in `employer.ts:96` (`d.toISOString().slice(0, 10)`) and reran: 46 PASS, 2 FAIL (both firm-day checks read `openedOn: "2026-06-02"`), exit 1. The file was then restored with `git checkout` and the tree is clean.
+* **UTC-day check.** `python3 -I product/tools/utc-day-check.py origin/main`: `ok`. No added app-code line cuts a timestamp down to a day.
+
+### The fix, checked
+* **The day is right.** `employer.ts:96` uses `localDate(cal.zone, d)`, the same helper the firm calendar uses, for `openedOn` and `closedOn` (`employer.ts:108`). 03:30 UTC on 2 June is 23:30 on 1 June in Toronto, so the file reads 2026-06-01. This is the root-cause fix for the Lead's red, not a fix of the symptom: the module-level UTC `day` is removed.
+* **The read stays inside the firm.** `readFirmCalendar(this.db, firmId)` (`employer.ts:93`) reads settings through `readSetting`, which runs `platformFirmSetting.findFirst({ where: firmScope(firmId, { key }) })`. It uses the same `this.db` and the same `firmId` as the other three reads in that `Promise.all`, so it sits under the same firm wall. A firm with no setting gets the registry default (the Sample America/Toronto).
+* **Cost.** Each `views()` call makes up to three small keyed setting reads (zone, hours, closed days). They run once per call, not once per file, and in parallel with the existing reads. Only `zone` is used, so reading just the zone setting would save two reads. That is not worth a finding: `pay.ts` and `runtime.ts` already use the helper the same way.
+* **Test hygiene.** `check_cp9_3_employer_roster.ts:197` saves `created_at` first and `:202` writes it back. The column is TIMESTAMPTZ, and the `psql -At` text it was saved as (with its offset) reads back to the same instant. The restore is not in a `finally`, but a throw ends the run and drops the scratch database, so later checks cannot see a stale value.
+
+### Summary
+The merge is clean, the migration is still the newest, and the UTC-day red is fixed at its root. A pass test and a fail test cover the fix, and the fail test was shown to go red when the old code is put back. No Important is open.
+
+Verdict: Approve 04ece731883a2c07a0fa01a1b33e5c9e4a4a15ea
