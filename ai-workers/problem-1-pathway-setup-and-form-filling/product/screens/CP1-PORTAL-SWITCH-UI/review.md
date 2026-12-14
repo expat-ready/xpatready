@@ -53,3 +53,34 @@ A real screen reader; an intended user's unaided walk (D17/D20 stay with the fou
 Journey score (reviewer, the one score for this check): **8.5/10, pass** (`journey-test-reviewer-2026-12-14.md`).
 
 Reviewer: Changes 68e92ddaa27ba89392af694de8b05259715abb7c
+
+# Round 2 (diff only, P-277)
+
+Reviewer (same fresh context as round 1, did not build it) · diff `68e92ddaa2..a5a0406776` (commits `ce978af199`, `a5a0406776`) · 14 Dec 2026. I read only that diff and raise nothing outside it.
+
+**0 Important, 1 Nit, 0 Pre-existing**
+
+## What I ran
+* Isolated copy `rev2swui` on :4448 (AI_LIVE=off, PLATFORM_IDENTITY=local), fresh database, web bundle rebuilt by `isolated.sh` for this commit: `npx tsx studio/tests/check_cp1_portal_switch_ui_browser.ts 4448 xr_studio_rev2swui`: **27/27, exit 0** (3 min 19 s). The two new steps passed: "U3 fail: after the refusal … shows the stored value (off)" and "U3 fail (double click): … sends one PUT and the case ends off" (`{"puts":1,"stored":false}`). Copy stopped afterwards; working tree clean.
+* I did not rerun the builder's three mutations myself (a rerun means editing app code and rebuilding the bundle, which is outside what a reviewer writes). I read each new step and checked that the mutation it names would make it fail (below).
+
+## Round-1 findings, one by one
+| # | Round 1 | Now | Held |
+|---|---|---|---|
+| 1 Important: LR-138 (mutation line per rule) | `pr-body.md:28` "Mutation: pending" | `pr-body.md:29-31` has three lines in the `<rule removed> -> <test> fails (exit N)` form: both key gates (`portal-switch.tsx:49`, `:90`) → U2 pass and U4 fail, 25/27 exit 1; `refusal()` and the re-read (`:22`, `:58`) → U3 404/403 words and the new re-read step, 24/27 exit 1; the double-click hold and busy guard (`:48/51`, `:29`) → the new double-click step, 26/27 exit 1. My fourth suggestion (the default's refresh of open cases) is answered by removing that line (`portal-switch.tsx:96` in round 1) and saying why in the "Reviews:" line. | **Fixed** |
+| 2 Nit: re-read after refusal and double click untested | U3's 403 step started "on" and expected "on" | `check_cp1_portal_switch_ui_browser.ts:147-155`: the stored value is turned off through the API under a page still showing on, then the 403 is replayed and the step waits for "off". Without `:58` the cached "on" stays and the step fails (staleTime 2 s, no window-focus refetch, `lib/api.ts:68`). `:157-166` counts PUTs over a `dblclick` and reads the stored value back. The builder's note that the hold alone removed still passed (the busy guard catches it in Chromium) is honest; both guards stay. | **Fixed** |
+| 3 Nit: Advanced header "Two switches" | `advanced-page.tsx:63` | Now "Switches for your whole firm: Escalation and At-risk marks are on unless an Owner or Admin turns one off." True for the Owner (three sections, the portal default off) and the Case Officer (two). The note's position above the portal section was left as is; that part was optional. | **Fixed** |
+| 4 Nit: switch hard to find | `case-overview.tsx:111` label | Label now "Details · IDs, client, team, questions, portal". Placement stays the PR's Question 1 to the Lead. | **Fixed** (smallest fix) |
+| 5 Pre-existing: `graph.mjs` misses template-string `staffApi` calls | | Left for a later tool row, as asked. | Logged |
+
+**The removed refresh (`portal-switch.tsx`, the line after `:95`):** checked against the server. A default change saves the old value on every case that followed it (`api/.../portal-switch.ts:94-97`), so no open case's `portalOn` changes. Only an already-open case page's "Follows the firm's default (…)" words could be stale, and that page reads again on its next mount (staleTime 2 s). That matches any other open tab and does not count as a finding.
+
+## New finding
+6. **Nit: a claim in the PR body is now out of date (stale claim).** `product/qa/reviews/claude-screens-portal-switch.pr-body.md:34` still reads "`check_cp1_portal_switch_ui_browser.ts` 25/25, exit 0" on cp1swui :4442. This diff added two steps, so the check now has 27, as the Mutation lines (`:29-31`, "/27") say. **Fix:** replace it with the 27/27 run on the reviewed commit (mine: 27/27, exit 0 on :4448, `a5a0406776`).
+
+## Journey score
+Not walked again: the diff changes only one label, one header sentence and the check. Round 1's walk (`journey-test-reviewer-2026-12-14.md`) stands, and the label now names "portal" where J1 lost time. Journey score (reviewer, the one score for this check): **8.5/10, pass**.
+
+**Verdict: Approve** (no open Important; Nit 6 is optional).
+
+Reviewer: Approve a5a0406776e0c3226adf8e231c985bd59aa051af
