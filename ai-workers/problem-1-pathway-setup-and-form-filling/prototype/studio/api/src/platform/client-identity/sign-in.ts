@@ -5,7 +5,8 @@
 //   their right password is wrong once the limit holds it. Never sooner than the staff door's MIN_REFUSAL_MS (identity/session/sign-in.ts), and an unknown email
 //   costs one key derivation as a known one does, so a known email takes as long as an unknown one.
 // * Only after the right password: a SUSPENDED account → PF-4p's 401 CLIENT_PAUSED, REVOKED → CLIENT_REVOKED (not active
-//   yet → CLIENT_NOT_ACTIVE), a merged-away record (FO-9b) → #4572's CLIENT_MERGED words, a closed firm → FIRM_CLOSED.
+//   yet → CLIENT_NOT_ACTIVE), a merged-away record (FO-9b) → #4572's CLIENT_MERGED words, a closed firm → FIRM_CLOSED;
+//   a seat-only account whose company seats all ended → 403 SEAT_REVOKED in seatAccess's words (CP9-3, CP9-C BR-7).
 // * A sign-in moves last_sign_in_at under the account's row lock, writes `platform.client.sign_in` as the client and one
 //   SIGN_IN event (FO-14's recordPortalActivity), in one transaction. A refused try on a known account writes
 //   `platform.client.sign_in_refused` (no password, no email); an unknown email, an unknown firm and a try over the limit
@@ -30,6 +31,7 @@ import { CLIENT_CREDENTIAL_PORT, type ClientCredentialPort } from "./credential.
 import { clientActorWord } from "./keys.ts";
 import { CLIENT_LOCAL_TTL_SECONDS, ClientLocalIdentity } from "./local.ts";
 import { CLIENT_IDENTITY_PORT, clientEmailOf, refuseClientStatus } from "./service.ts";
+import { seatAccess } from "./staff/company-seats.ts";
 
 /** Sample, as the staff door's per email and address (LIMITS.emailAddress). */
 export const CLIENT_SIGN_IN_LIMIT = 5;
@@ -96,9 +98,9 @@ export class ClientPasswordSignIn {
         await this.line(tx, a, "platform.client.sign_in_refused", "a client's sign-in was refused (the password changed while it was checked)", { why: "password changed" }, null, null);
         return { stale: true as const };
       }
-      const why = !row ? "REVOKED" : row.status !== "ACTIVE" ? row.status : !person?.live ? "MERGED" : null;
+      const why = !row ? "REVOKED" : row.status !== "ACTIVE" ? row.status : !person?.live ? "MERGED" : (await seatOnlyEnded(tx, firmId, a)) ? "SEAT_REVOKED" : null;
       if (why) {
-        await this.line(tx, a, "platform.client.sign_in_refused", `a client's sign-in was refused (${why === "MERGED" ? "the record was merged into another" : `account ${why.toLowerCase().replace(/_/g, " ")}`})`, { status: why }, null, null);
+        await this.line(tx, a, "platform.client.sign_in_refused", `a client's sign-in was refused (${why === "MERGED" ? "the record was merged into another" : why === "SEAT_REVOKED" ? "every company seat ended" : `account ${why.toLowerCase().replace(/_/g, " ")}`})`, { status: why }, null, null);
         return { refused: why };
       }
       const at = Math.max(this.clock.now(), (row!.last?.getTime() ?? 0) + 1, (row!.ended?.getTime() ?? 0) + 1);
@@ -109,6 +111,11 @@ export class ClientPasswordSignIn {
     });
     if ("stale" in out) { await settle(since); return refused(); }   // the password changed while it was checked: as a wrong one
     if ("refused" in out && out.refused === "FIRM_CLOSED") return problem(401, "Portal closed", FIRM_CLOSED, { code: "FIRM_CLOSED" });
+    // CP9-3 (BR-7, the Lead's ruling (1) on #6740): seatAccess says the ended seat in its own words, "Your access to <company>'s files has ended."
+    if ("refused" in out && out.refused === "SEAT_REVOKED") {
+      await seatAccess(this.db, firmId, a.id, (await newestSeatCompany(this.db, firmId, a.id)) ?? "");
+      return refused();   // review N3: a seat granted since the refusal was decided: the one 401, the person signs in again
+    }
     if ("refused" in out) return out.refused === "MERGED" ? problem(401, "Account moved", MERGED, { code: "CLIENT_MERGED" }) : refuseClientStatus(out.refused);
     this.tries.give(pair);
     return { token: issuer.issue(a.id, { authTimeMs: out.at }), tokenType: "Bearer", expiresIn: CLIENT_LOCAL_TTL_SECONDS, firmKey: firm.key };
@@ -118,4 +125,18 @@ export class ClientPasswordSignIn {
   private line(tx: Prisma.TransactionClient, a: Account, action: string, summary: string, detail: Record<string, string | null>, before: Record<string, string | null> | null, after: Record<string, string | null> | null) {
     return auditEvent.record(tx, { firmId: a.firmId, actor: clientActorWord(a.personId), action, entity: "platform_client_account", entityKey: a.id, summary, detail: { accountId: a.id, ...detail }, before, after });
   }
+}
+
+/** CP9-3 (BR-7, CP9-C §7 Q2): a seat-only account whose seats all ended: it has seats, none live, and its person is the
+ *  principal client of no case. Such a sign-in is refused (403 SEAT_REVOKED) after the password matched, never an empty
+ *  Home. A paused seat keeps signing in (its reads answer 403 SEAT_SUSPENDED); a person with their own case keeps theirs. */
+async function seatOnlyEnded(tx: Prisma.TransactionClient, firmId: string, a: { id: string; personId: string }) {
+  const [o] = await tx.$queryRaw<{ seats: number; live: number; principal: number }[]>`select
+    (select count(*)::int from platform_client_seat s where s.firm_id = ${firmId}::uuid and s.account_id = ${a.id}::uuid) as seats,
+    (select count(*)::int from platform_client_seat s where s.firm_id = ${firmId}::uuid and s.account_id = ${a.id}::uuid and s.status <> 'REVOKED') as live,
+    (select count(*)::int from case_client k join runtime_case c on c.client_id = k.id and c.firm_id = k.firm_id where k.firm_id = ${firmId}::uuid and k.fo_person_id = ${a.personId}::uuid) as principal`;
+  return !!o && o.seats > 0 && o.live === 0 && o.principal === 0;
+}
+async function newestSeatCompany(db: Db, firmId: string, accountId: string) {
+  return (await db.platClientSeat.findFirst({ where: firmScope(firmId, { accountId }), orderBy: [{ createdAt: "desc" }, { id: "asc" }], select: { foCompanyId: true } }))?.foCompanyId;
 }
