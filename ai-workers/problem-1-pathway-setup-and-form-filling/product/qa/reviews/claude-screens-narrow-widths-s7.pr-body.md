@@ -5,13 +5,13 @@ Shared contract changed: none. No migration, no schema, no API change, no money 
 ## Explainer
 What changed, in plain words:
 1. Send statement at 400 px (QA-813, the layout part): each line's date moves under its entry below 640 px, so the Balance column (what a statement is for) stays in view, and entry words wrap at spaces ("Invoice INV-0001", never "Invo/ice"). The date-format part of QA-813 ("1 Dec 2026" beside "Dec 1, 2026") is not in this PR (the Desk's plan names the layout part).
-2. A client's Trust requests at 400 px (QA-846): Send, Edit amount… and Don't send… sit under the request below 768 px, in view, instead of in an Actions column past the table's edge. One set of actions is drawn at any width (a width hook, not two copies hidden by CSS), so an open dialog or a refusal is never split between two.
+2. A client's Trust requests (QA-846): Send, Edit amount… and Don't send… now sit under the request at every width, in view, instead of in an Actions column past the table's edge on a phone. The column is gone. One instance at every width, so turning a phone or zooming a window never closes an open dialog or drops a typed amount or a refusal (review round 1, I1).
 3. Money › Monthly check, Saved checks, on a phone (QA-872): under the date, the row now says its note ("Note: Bank fee pending") below 768 px and who saved it below 1024 px, where those columns are hidden. A red difference always comes with its reason.
 4. A combination's Preview › Forms and coverage at 1024 px (QA-282): the form's name keeps at least 16rem, so the line wraps its pill, reason and bar onto a new line instead of squeezing the name to a word a line. At 1440 px nothing changes.
 
 Why: the Desk's bug plan, PR 2 (QA-813 layout part, QA-505, QA-426, QA-413, QA-385, QA-373, QA-282, QA-137, QA-846, QA-872, QA-1115, QA-394).
 
-What could break: (a) tests that read the trust-request Actions column at 1440 px: unchanged there (21/21); (b) the statement table's Date column is hidden below 640 px, its date shown in the Entry cell (`check_fo7s5_statements_browser.ts` reads lines by `data-statement-line`, whole passes); (c) Saved checks' first cell holds more text below 1024 px.
+What could break: (a) at 1440 px the trust-request actions move from their own column to under the request (tests find them by `data-prepared-actions`: 22/22); (b) the statement table's Date column is hidden below 640 px, its date shown in the Entry cell (`check_fo7s5_statements_browser.ts` reads lines by `data-statement-line`, whole passes); (c) Saved checks' first cell holds more text below 1024 px.
 
 ## What and why
 Duplicate check: searched `BACKLOG*.md` (MINOR-BATCH-S5 and FIRM-ZONE rows: none of the twelve), `history/BACKLOG-done-*.md`, the bodies and titles of all 69 open PRs (QA-813, QA-282, QA-846, QA-872, QA-1115, QA-394, QA-385, QA-137: none; QA-505, QA-426, QA-413, QA-373 are named only as left open in #6932, #6921 and #6909, or by their files), main's code at 3bc0a01d7 and `qa/BUGS.md`. None.
@@ -30,26 +30,36 @@ Left open, with the reason (files in open PRs, skipped as the Lead asked):
 
 Plan, as built:
 * `web/src/modules/client-money/statements/send-statement.tsx`: Date column `hidden sm:table-cell`; the date under the entry below 640 px (`data-statement-line-date`); Entry `[overflow-wrap:break-word]` in place of `anywhere`.
-* `web/src/modules/client-money/trust/party.tsx`: `useWide()` (md, 48rem, as `find-box.tsx` reads it); Actions column `hidden md:table-cell`; below md the one `PreparedActions` under the request (`data-request-actions-narrow`).
+* `web/src/modules/client-money/trust/party.tsx`: the Actions column removed; the one `PreparedActions` under the request at every width (`data-request-actions`).
 * `web/src/modules/client-money/monthly-check/page.tsx`: under the date, "Note: …" (`md:hidden`, `data-monthly-note-narrow`) and "Saved by …" (`lg:hidden`, `data-monthly-saved-by-narrow`).
 * `web/src/pages/preview.tsx`: the name button `flex-[1_1_16rem]` (`data-form-name-button`).
 
 Card rows: `web/src/pages/MODULE.rows/MINOR-BATCH-S7.md`, `web/src/MODULE.rows/MINOR-BATCH-S7.md`. `module-cards.py pr` still names `api/src/MODULE.cases.md` at 41 lines: not touched here, the same on main, trimmed by #6958.
 
-Docs read: none (no new library API; `window.matchMedia` as `find-box.tsx` and `calendar-page.tsx` already use it).
+Docs read: none (no new library API).
 
 ## Done when
 * `studio/tests/check_s7_preview_forms_row_browser.cjs` exits 0 (QA-282, with its fail side at 1440 px).
-* `check_fo7s5_statements_browser.ts` (line "FO-7s5 QA-813"), `check_fo7s3r_trust_request_list_browser.ts` (line "FO-7s3r QA-846"), `check_fo7m_monthly_check_browser.ts` (lines "FO-7m QA-872" pass and fail side) exit 0, each on a fresh isolated copy.
+* `check_fo7s5_statements_browser.ts` (line "FO-7s5 QA-813"), `check_fo7s3r_trust_request_list_browser.ts` (lines "FO-7s3r QA-846" and "QA-846 review I1"), `check_fo7m_monthly_check_browser.ts` (lines "FO-7m QA-872" pass and fail side) exit 0, each on a fresh isolated copy.
 * The reviewer approves the head.
 
 US$0, live AI off. Stop after 3 tries on the same failing test, then "Question for the tech lead" here.
 
 Mutation: each new line was run on main's code. The three money suites with main's `send-statement.tsx`, `trust/party.tsx` and `monthly-check/page.tsx` checked back in (each suite on its own fresh copy): fo7m 17/18, fo7s3r 20/21, fo7s5 30/31, exit 1 each, and the one failing line in each is this PR's: "FO-7m QA-872 pass" (the row reads only "30 Nov 2026 CAD 189.50 CAD 20.00"), "FO-7s3r QA-846 pass" (Edit amount… and Don't send… outside the table's box), "FO-7s5 QA-813 pass" (Balance "CAD 2,655.50" outside the box, Entry `overflow-wrap: anywhere`). `check_s7_preview_forms_row_browser.cjs` on a copy of main: 2 of its 3 lines failed (the name button 220 px at 1024; one name on 4 lines); its 1440 fail side passed.
 
+## Review rounds
+Round 1, head 1c201a4ebdd7b4156bc81ec688e55fb82a359fd5: reviewer **Changes** (1 Important, 2 Nit, 2 Pre-existing; journey 8/10). Report: `qa/reviews/claude-screens-narrow-widths-s7.review.md`.
+* I1 (Important): round 1's `useWide` hook mounted a different `PreparedActions` when the width crossed 768 px, so an open Edit amount dialog closed, a typed amount and a "Not sent" refusal were lost, and focus fell to the body. Fixed in round 2 at the root: no hook; one instance under the request at every width, so nothing remounts. New line "FO-7s3r QA-846 review I1" (400 → 1024 → 400 px with Edit amount open and 1500.00 typed).
+* N1 (Nit): at 375 px the first statement table still scrolls 6 px inside itself (cell padding; Balance readable). Not fixed: the padding is `Table`'s, in `components/ui/controls.tsx` (#6883, #6885). Listed for the next batch.
+* N2 (Nit): the 1440 px fail side used `.some`. Fixed: every line keeps its pill on the name's row and every name on one line.
+* P1 (Pre-existing): the Preview's sub-tabs scroll the page sideways at 375 px; no BUGS row. Same question as QA-1115 (Question 1).
+* P2 (Pre-existing): a narrow Saved checks row reads "30 Nov 2026" then "Saved by …, Dec 14, 2026": with QA-813's date part (Question 2).
+
+Mutation for round 2: `check_fo7s3r_trust_request_list_browser.ts` on round 1's `party.tsx` (fresh copy): 21/22, exit 1; the failing line is "review I1" (`kept1024: false, kept400: false`).
+
 ## Checks and results
 * `check_s7_preview_forms_row_browser.cjs`: 4/4 (setup and 3 lines), exit 0.
-* `check_fo7m_monthly_check_browser.ts` 18/18 · `check_fo7s3r_trust_request_list_browser.ts` 21/21 · `check_fo7s5_statements_browser.ts` 31/31: exit 0, each on its own fresh isolated copy of the branch.
+* `check_fo7m_monthly_check_browser.ts` 18/18 · `check_fo7s3r_trust_request_list_browser.ts` 22/22 (round 2; round 1 21/21) · `check_fo7s5_statements_browser.ts` 31/31: exit 0, each on its own fresh isolated copy of the branch.
 * `typecheck.mjs` (api and web): no new type errors (15 known), exit 0. `graph.mjs --check`: exit 0. `count-any.mjs --against origin/main`: 413 = base.
 * Every touched file is a web page or its suite, so the suites above are the touched files' own; the PR's own check runs the rest, and `/run full` is owed once per head (staged for the Lead).
 

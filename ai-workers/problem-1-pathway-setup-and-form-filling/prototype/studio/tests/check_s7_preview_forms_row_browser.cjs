@@ -40,7 +40,7 @@ let fails = 0; const ok = (name, pass, info) => { if (!pass) fails++; console.lo
       at1024.length > 0 && at1024.every((r) => r.w >= 255 && !r.overlap), at1024.filter((r) => r.w < 255 || r.overlap).slice(0, 5));
     ok("QA-282 pass: at 1024 px no form name takes more than 3 lines", at1024.every((r) => r.lines <= 3), at1024.map((r) => [r.text, r.lines]).filter((x) => x[1] > 3).slice(0, 5));
     const at1440 = await measure(1440);
-    ok("QA-282 fail side: at 1440 px the pill stays on the name's row for at least one line (the wrap happens only where it must)", at1440.some((r) => r.sameRow && !r.overlap), at1440.slice(0, 3));
+    ok("QA-282 fail side: at 1440 px every line keeps its pill on the name's row and every name on one line (the wrap happens only where it must; review N2)", at1440.length > 0 && at1440.every((r) => r.sameRow && !r.overlap && r.lines === 1), at1440.filter((r) => !r.sameRow || r.overlap || r.lines !== 1).slice(0, 3));
   } catch (e) { fails++; console.log(`STOP  ${e.message}`); }
   await b.close();
   console.log(fails ? `\n${fails} failing` : "\nall passed");

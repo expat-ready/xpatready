@@ -159,6 +159,15 @@ try {
     }));
     ok("FO-7s3r QA-846 pass: at 400 px Ada's three actions show inside the table's visible box, one set only",
       JSON.stringify(seen.map((x) => x.t)) === JSON.stringify(["Send", "Edit amount…", "Don't send…"]) && seen.every((x) => x.inside) && await narrow.locator(`[data-prepared-actions="${ada.q}"]`).count() === 1, seen);
+    // Review I1 (round 1): a width change across 768 px (a phone turned, a window zoomed) keeps an open Edit amount dialog
+    // and its typed value; nothing is remounted.
+    await narrow.locator(`[data-prepared-actions="${ada.q}"] [data-action="EDIT_AMOUNT"]`).click();
+    await narrow.locator("[data-edit-amount]").waitFor({ timeout: 15_000 }); await narrow.locator("[data-edit-amount]").fill("1500.00");
+    await narrow.setViewportSize({ width: 1024, height: 900 }); await narrow.waitForTimeout(600);
+    const kept1024 = (await dialog(narrow).count()) === 1 && (await narrow.locator("[data-edit-amount]").inputValue().catch(() => "")) === "1500.00";
+    await narrow.setViewportSize({ width: 400, height: 900 }); await narrow.waitForTimeout(600);
+    const kept400 = (await dialog(narrow).count()) === 1 && (await narrow.locator("[data-edit-amount]").inputValue().catch(() => "")) === "1500.00";
+    ok("FO-7s3r QA-846 review I1: 400 → 1024 → 400 px with Edit amount open and 1500.00 typed: the dialog stays open with 1500.00 (nothing saved)", kept1024 && kept400, { kept1024, kept400 });
     await narrow.context().close();
   }
   const pr = await tab(tRO);
