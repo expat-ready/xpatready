@@ -45,3 +45,7 @@ How the check got to 25/27 (fixes to the check's own setup only, nothing in the 
 * **Headed walk:** not possible, because a cloud lane has no display. These are scripted person walks, headless.
 * **Shared demo (:4400) and staging:** not walked, because the demo is not served on this cloud copy and a cloud lane cannot reach staging.
 * **The reminder arriving on its day** in a browser: it is 30 days away on a live copy; proven with a fake clock in check_sa1b_keydates K2.
+
+## Hand-over (the PR comment was refused in this session, so it is kept here)
+
+Hand-over: done GJ14 walked by screens on main 4874715276 — fail (11/15 stays), QA-1210 Critical + QA-1211 Major, check_qa_gj14_renewal_screens 25/27 twice / next GJ3 when #6661 merges, GJ10 when #6805 merges (both open), GJ14 re-walk after QA-1210 and QA-1211 / head: the commit that adds this line / restart yes
