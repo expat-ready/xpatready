@@ -218,11 +218,6 @@ for (const m of appSrc.matchAll(/import\s+(?:type\s+)?\{([^}]+)\}\s+from\s+"(@\/
   const f = [...importsOf(APP)].find((x) => x.startsWith(`${S}/web/src/${m[2].slice(2)}.`) || x.startsWith(`${S}/web/src/${m[2].slice(2)}/index.`));
   if (f) appImports.set(f, m[1].split(",").map((s) => s.trim().replace(/^type\s+/, "").split(/\s+as\s+/).pop()).filter(Boolean));
 }
-// ADOPT-04: a page App.tsx loads on first use (const X = lazyPage(() => import("@/pages/x").then(...))) is its import too.
-for (const m of appSrc.matchAll(/const\s+([A-Z][A-Za-z0-9_]*)\s*=\s*lazyPage\(\s*(?:async\s*)?\(\)\s*=>[^;]*?import\(\s*"(@\/[^"]+)"\s*\)/g)) {
-  const f = [...importsOf(APP)].find((x) => x.startsWith(`${S}/web/src/${m[2].slice(2)}.`) || x.startsWith(`${S}/web/src/${m[2].slice(2)}/index.`));
-  if (f) appImports.set(f, [...(appImports.get(f) ?? []), m[1]]);
-}
 const webFiles = walk(`${S}/web/src`).filter((f) => /\.(tsx?|mjs)$/.test(f));
 function webPick(f) {
   const rel = f.slice(`${S}/web/`.length);
