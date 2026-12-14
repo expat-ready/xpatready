@@ -1,6 +1,6 @@
 # Golden-journey scorecard, 14 Dec 2026 (b): GJ re-walk (R1.GJ; previous `golden-journeys-2026-12-14a.md`, 11/15)
 
-**qa milestone golden journeys, lane "GJ re-walk", next batch** (P-1009: a journey counts only when proven by this lane's walk). This lane replaces the qa lane of the same title from the old account (account switch, 14 Dec). The plan: GJ14 now, on main **4874715276** (SA1B-KEYDATES #6741 merged). Then GJ3 once AG18-CASE (#6661) merges, and GJ10 once CP1-PORTAL-Q (#6805) merges; both PRs are polled. **Batch 5 (GJ3) ran on main f383b08e10, see below.**
+**qa milestone golden journeys, lane "GJ re-walk", next batch** (P-1009: a journey counts only when proven by this lane's walk). This lane replaces the qa lane of the same title from the old account (account switch, 14 Dec). The plan: GJ14 now, on main **4874715276** (SA1B-KEYDATES #6741 merged). Then GJ3 once AG18-CASE (#6661) merges, and GJ10 once CP1-PORTAL-Q (#6805) merges; both PRs are polled. **Batch 5 (GJ3) ran on main f383b08e10, and batch 6 (GJ10) on dfaeb3af8b; see below.**
 
 The run used a cloud qa copy on main **4874715276** (`cloud-setup.sh`, then `lane.sh setup`). Live AI was off, so the run cost US$0. Nothing in the app was changed. The one test change is qa's own new check, `tests/qa/check_qa_gj14_renewal_screens.ts`. Every walk ran on its own isolated copy (qa_gj14 :4476), never on :4400. All runs were headless, because a cloud copy has no display. Screenshots stay on the qa copy's scratch folder.
 
@@ -47,6 +47,28 @@ The run used main **f383b08e10** (it holds AG18-CASE, #6661, merged 14 Dec 12:58
 
 Fixes to the check's own driving only: the find box's opener button is shown only on narrow screens, so at 1440 the check types into the box directly.
 
+## Batch 6: GJ10 walked, **parts missing** (score stays **11/15**)
+
+The run used main **dfaeb3af8b** (it holds CP1-PORTAL-Q, #6805, merged 14 Dec 16:10 UTC as c863e3b016), on the isolated copy qa_gj10 :4478 (never :4400), live AI off, US$0. qa's one new check is `tests/qa/check_qa_gj10_portal_screens.ts`.
+
+| # | Journey | Result | Evidence on dfaeb3af8b | What holds it |
+|---|---|---|---|---|
+| GJ10 | **Client portal** | **parts missing** (P-606: CP1-PORTAL-SIGN is #6838, open; CP1-PORTAL-PAY has no PR; #6805's body: "R1.62 stays open until CP1-PORTAL-SIGN and CP1-PORTAL-PAY"). Not scored. | **check_qa_gj10_portal_screens 23/24, twice** (the same line failed both runs; exit 1). Builder check `check_cp1_portal_q_browser.ts` 18/18 on the same copy. | **QA-1265** (Gap · Major): no screen lets the firm turn the client portal on, for a case or as the firm's default, so by screens a client's portal never shows a to-do. Then the two doors above. |
+
+**GJ10 by screens** (a client of the Sample firm at 1440 and 375 px, and the firm's Owner for the switch). Setup used CP1-STILLNEEDED's Sample family: a case with three people and requested items, and the client invited with a password set through the API.
+* **c1 pass.** Sign in: a wrong password gives "That didn't work. If you're sure of your password, wait 15 minutes and try again."; the email is kept and the password cleared. The right password opens Home.
+* **c2 FAIL by screens.** With the case's portal off (the firm default, Sample: off), Home lists no to-do. The firm's Owner looks for the switch:
+  * The staff case page has no portal switch.
+  * Settings (Firm, People, Messages, Data, Billing, Help; "Advanced" holds two other switches) has no portal entry.
+  * `web/src` never calls `…/portal-switch` or `…/portal/default`.
+  * → **QA-1265**. To walk the rest, the check turns it on through the API (`PUT /api/platform/cases/:id/portal-switch`, 200).
+* **c3 pass.** After a normal refresh, Home lists 5 to-dos. "National identity document: Do you hold a national identity document?" opens that part of the questionnaire, headed by its title. "No" and "Save and continue" move on, and the case's Still needed no longer asks it.
+* **c4 pass.** A document to-do ("Fee payment receipt") opens the case's page. Its Still needed says "Answer and upload these on your secure link; each leaves this list once it is done." No dead link.
+* **c5 pass.** On Account, a wrong current password gives "That isn't your current password." on its field. The right one gives "Your password was changed. You've been signed out on your other devices."; the session from before is ended (401). The old password no longer signs in; the new one does.
+* **c6 pass.** Forgot password gives the same answer for an unknown email as for a known one ("If an account uses that email, we've sent it a link… 30 minutes…").
+* **c7 pass.** axe found 0 WCAG 2.2 A/AA violations and no sideways scroll on Home with to-dos, the questionnaire part, the case page and Account, each at 375 and 1440 px. No page error. The portal pages called only `/api/portal/*` and `/api/public/*`, never `x-actor`.
+* **c8 not walked.** Agreement and payment to-dos have no door on main (CP1-PORTAL-SIGN #6838, CP1-PORTAL-PAY).
+
 ## The tech lead's answer on GJ14 (#7051, 14 Dec 07:03 UTC)
 
 GJ14 must pass by screens (P-1009), so it stays a fail at 11/15. A new lane, **GJ14-FIX** (runtime + screens; R1.80), fixes QA-1210 (the compare done in SQL or by id, plus a sub-millisecond fixture in check_sa1b_keydates) and QA-1211 (an "Add status expiry" act in the case page's Government steps). It is done when `check_qa_gj14_renewal_screens.ts` passes 27/27 twice without the test-only truncation. qa then re-walks GJ14 with the same check. That answers Question 1 below.
@@ -56,13 +78,14 @@ GJ14 must pass by screens (P-1009), so it stays a fail at 11/15. A new lane, **G
 | # | Waits on | State |
 |---|---|---|
 | GJ3 | QA-1263 (imported people become clients: AG18-PEOPLE (2)) and QA-1264 | re-walk with `check_qa_gj3_import_cases_screens.ts` |
-| GJ10 | CP1-PORTAL-Q, #6805 | open, in the merge queue (14 Dec 13:07 UTC) |
+| GJ10 | QA-1265 (a staff portal switch on screen), CP1-PORTAL-SIGN #6838 (open), CP1-PORTAL-PAY (no PR) | re-walk with `check_qa_gj10_portal_screens.ts` once all three are on main |
 | GJ14 | GJ14-FIX (QA-1210, QA-1211) | re-walk with `check_qa_gj14_renewal_screens.ts` |
 
 ## Bugs
 
 * **New: QA-1210** (Bug · Critical, runtime) and **QA-1211** (Gap · Major, screens). Both rows are in `qa/BUGS.md`. One replayable check, `tests/qa/check_qa_gj14_renewal_screens.ts`, has two k2 lines that fail today and pass once fixed. The lane GJ14-FIX takes both.
 * **New: QA-1263** (Gap · Major, runtime + screens: imported people are not clients, so their cases cannot be imported) and **QA-1264** (UX · Minor, screens: Cases › Search cases does not find the old number). Both rows are in `qa/BUGS.md`. One replayable check, `tests/qa/check_qa_gj3_import_cases_screens.ts`, has the g2 r2 line and the g4 Cases-search line, which fail today and pass once fixed.
+* **New: QA-1265** (Gap · Major, screens: the firm cannot turn the client portal on by screens). Its row is in `qa/BUGS.md`. One replayable check, `tests/qa/check_qa_gj10_portal_screens.ts`, has the c2 by-screens line, which fails today and passes once fixed.
 * **QA-1069** (open cases cannot be imported): AG18-CASE now imports open cases for the firm's existing clients by screens (g2 r1, g3). I leave it for the tech lead to close or narrow it to QA-1263.
 
 ## Questions for the tech lead
@@ -70,14 +93,20 @@ GJ14 must pass by screens (P-1009), so it stays a fail at 11/15. A new lane, **G
 1. QA-1211: SA1B-KEYDATES' row says "runtime + screens", and #6741 merged API only. Does GJ14 need the screen to pass (my reading: yes, a journey is walked by screens, P-1009), and which lane takes a SA1B-KEYDATES-UI row? I recommend the case-page Government steps section: an "Add status expiry" act shown on an approved decision. **Answered** (07:03 UTC on #7051): yes; the GJ14-FIX lane takes it.
 2. QA-1263: GJ3 reads "import clients and open cases". Today the people import makes persons and not clients, and the case import finds only clients. Should AG18-PEOPLE's part (2) (a client row gets a client number) move ahead of its other parts, so that GJ3 can pass? Or should the case import accept a firm person with no client yet, making the client as conversion does? I recommend AG18-PEOPLE (2): one client row in the people import, and the case import unchanged.
 
+## Questions for the tech lead (added with batch 6)
+
+3. QA-1265: CP1-PORTAL-SWITCH (#6649) was a runtime row ("a staff toggle on the case"), and it merged with the API only. With the Sample firm default off, no client sees a to-do unless someone calls the API. Which lane takes the screen? I recommend one row, "screens", with two parts: a "Client portal: on/off" switch in the staff case page's header (key `agent/portal:configure-visibility`), and the firm default in Settings › Firm (key `agent/portal:configure-policy`).
+
 ## Not tested, and why
 
 * **Headed walk:** not possible, because a cloud lane has no display. These are scripted person walks, headless.
 * **Shared demo (:4400) and staging:** not walked, because the demo is not served on this cloud copy and a cloud lane cannot reach staging.
 * **The reminder arriving on its day** in a browser: it is 30 days away on a live copy; proven with a fake clock in check_sa1b_keydates K2.
 * **GJ3's other steps** (j_92, j_23, j_5, j_35, j_87, j_57 keyed, check_ag7_importcase) were not re-run on f383b08e10, because GJ3 cannot pass while QA-1263 is open. They were last proven on 13 Dec.
+* **GJ10's document upload in the portal:** the portal sends the client to their secure (family) link to upload, by design (case-page.tsx "no door from here yet"). The upload itself is CP1-UPLOAD-STATE, which was proven on 13 Dec and not re-run here.
+* **GJ10's sign-in lock-out after repeated failures, and the reset link's use:** these are check_cp1_password and check_cp1_password_browser (55/0, 27/0 on 13 Dec), not re-run here.
 * **The case-import edge cases** (no dates, a status with no date, owners, crash resume, another firm, country, date format) are the builder's check_ag18_case, 35/35 on this copy. They were not walked by screens.
 
 ## Hand-over
 
-Hand-over: done GJ14 fail (GJ14-FIX lane fixing), GJ3 walked on main f383b08e10 — part, QA-1263 Major + QA-1264 Minor, check_qa_gj3_import_cases_screens 17/19 twice; 11/15 stays / next GJ10 when #6805 merges (in the queue), then GJ14 after GJ14-FIX, GJ3 after QA-1263 / head: the commit that adds this line / restart yes
+Hand-over: done GJ14 fail (GJ14-FIX lane fixing); GJ3 part (QA-1263, QA-1264); GJ10 walked on main dfaeb3af8b — parts missing (CP1-PORTAL-SIGN #6838, CP1-PORTAL-PAY), QA-1265 Major (no staff screen for the portal switch), check_qa_gj10_portal_screens 23/24 twice; 11/15 stays / next re-walk GJ14 after GJ14-FIX, GJ3 after QA-1263, GJ10 after QA-1265 + SIGN + PAY / head: the commit that adds this line / restart yes
