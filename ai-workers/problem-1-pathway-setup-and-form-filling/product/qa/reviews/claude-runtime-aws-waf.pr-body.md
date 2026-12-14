@@ -61,7 +61,7 @@ On the demo: nothing changes at :4400 (deploy code only).
 Cost: US$0 in this PR (synth only). The staging deploy adds AWS WAF charges: the founder's figure is about US$10–20 a month (not read from AWS's pricing page). Production waits for the founder's cost yes, and STATE's production hold stands: no `cdk deploy xr-production`.
 Context share: about 50% of this lane's window.
 
-## Review round 1 (reviewer and breaker at babe9d5de6; files `qa/reviews/claude-runtime-aws-waf.review.md`, `.break-report.md`)
+## Review round 1 (reviewer and breaker at babe9d5de6; files `product/qa/reviews/claude-runtime-aws-waf.review.md`, `.break-report.md`)
 * R1-1 Important, staff session in the WAF log: fixed in 18f5c5079 (`x-staff-session`, `x-support-session`, `x-api-key` redacted; test "every credential header … is redacted").
 * R1-2 Important, the check read waf.ts's constants: fixed in 18f5c5079 (`WAF_BAR` literal; a test pins waf.ts to it).
 * R1-3 Nit, rule order claimed not checked: fixed in 18f5c5079 ("runs before a rate rule").
