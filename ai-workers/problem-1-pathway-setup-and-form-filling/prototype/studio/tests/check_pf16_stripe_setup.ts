@@ -227,7 +227,10 @@ ok("R1.91-1 wanted: two prices per plan with a Sample price; none for a period w
 // cancel confirmation); every other line sends none of our billing emails, so none of Stripe's five is sent twice.
 {
   const src = readFileSync(join(STUDIO, "api/src/platform/billing/webhook.ts"), "utf8"), named: Record<string, string> = { CANCEL_SET_ACTION, CANCEL_UNDONE_ACTION };
-  const actions = [...src.matchAll(/action:\s*([^,]+?),\s*entity:/g)].flatMap(([, expr]) => [...expr.matchAll(/"([a-z_.]+)"|\b(CANCEL_[A-Z_]+_ACTION)\b/g)].map(([, lit, id]) => lit ?? named[id] ?? `unknown ${id}`)).sort();
+  const actions = [...src.matchAll(/action:\s*([^,]+?),\s*entity:/g)].flatMap(([, expr]) => {   // review r2 Nit 1: any other constant, or an expression with no action in it, fails by name
+    const got = [...expr.matchAll(/"([a-z_.]+)"|\b([A-Z][A-Z0-9_]*)\b/g)].map(([, lit, id]) => lit ?? named[id] ?? `unknown ${id}`);
+    return got.length ? got : [`unknown ${expr.trim()}`];
+  }).sort();
   const want = ["platform.subscription.cancel_set", "platform.subscription.cancel_undone", "platform.subscription.move_refused", "platform.subscription.synced"];
   ok("STRIPE-EMAILS-RETRIES no second email: of the webhook's audit actions (read from webhook.ts), only the firm's own cancel is mailed; none of Stripe's five emails is sent by our sweep", JSON.stringify([...new Set(actions)]) === JSON.stringify(want) && actions.every((action) => (emailOf({ action, actor: "system:billing" }) === null) === (action !== CANCEL_SET_ACTION)) && SOURCE_ACTIONS.every((a) => !/payment|trial|invoice|renew|card|expir|debit/.test(a)), actions);
 }

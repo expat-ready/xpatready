@@ -18,22 +18,24 @@ BACKLOG row STRIPE-EMAILS-RETRIES (vendor-audit section, on `claude/answers-vend
 
 ## Done when; stop after 3 tries on any one failing check
 Done when: the checklist matches the desk's evidence, the reviewer's Approve is staged on the current head, and the suites are green.
-* The checklist matches the evidence: **STRIPE-EMAILS-RETRIES** checks in `tsx studio/tests/check_pf16_stripe_setup.ts`: the run's checklist is the eight lines in order; Smart Retries ON, cards, up to 8 times within 2 weeks, read in the sandbox 14 Dec 2026, live not set; the five emails named, all OFF and greyed out, sent to the Stripe customer's address; the renewal event 7 days and disputes past-due; tax registrations not read; three dated LAUNCH steps.
+* The checklist matches the evidence: **STRIPE-EMAILS-RETRIES** checks in `tsx studio/tests/check_pf16_stripe_setup.ts`: the run's checklist is the eight lines in order; Smart Retries ON, cards, up to 8 times within 2 weeks, read in the sandbox 14 Dec 2026, no live account yet; the five emails named, all OFF and greyed out, sent to the Stripe customer's address; the renewal event 7 days and disputes past-due; tax registrations not read; three dated LAUNCH steps.
 * No second email: **STRIPE-EMAILS-RETRIES no second email**: every audit action `webhook.ts` writes, read from the file (for any Stripe event it reads: `invoice.payment_failed`, a trial ending, a renewal), is exactly synced, move_refused, cancel_set and cancel_undone; only cancel_set (our own cancel confirmation) is mailed; no action our sweep mails is a payment, invoice, renewal, trial, card or debit event.
 * Suites green: the PR's checks.
 
 Mutation: stripe-setup.ts "Retry up to 8 times" -> "Retry up to 6 times" -> "STRIPE-EMAILS-RETRIES Smart Retries: ON, cards, up to 8 times …" fails (exit 1)
 Mutation: billing-emails.ts emailOf mails "platform.subscription.synced" -> "STRIPE-EMAILS-RETRIES no second email" fails (exit 1)
 Mutation: billing-emails.ts emailOf mails "platform.subscription.move_refused" -> "STRIPE-EMAILS-RETRIES no second email" fails (exit 1)
+Mutation: webhook.ts a new audit call with `action: SOME_ACTION` -> "STRIPE-EMAILS-RETRIES no second email" fails (exit 1)
 
 ## Checks
 * `tsx studio/tests/check_pf16_stripe_setup.ts`: 76 passed, 0 failed (exit 0); the live (test mode) line SKIPPED by name: no STRIPE_TEST_SECRET_KEY in this lane (the GitHub Actions job runs it).
-* Each mutation above: 75 passed, 1 failed (exit 1), file restored. After the round 1 Nit fixes: 76 passed, 0 failed.
+* Each mutation above: 75 passed, 1 failed (exit 1), file restored. After the round 1 and round 2 Nit fixes: 76 passed, 0 failed.
 * `graph.mjs --check`: exit 0. `count-any.mjs --against origin/main`: 413, the same as the base. `module-cards.py`: exit 0.
 * No walk at 1440 px: no screen shows these lines (a set-up script's printout).
 
 ## Review findings, each answered once
 * Reviewer round 1 (Opus) on 8bdf35e575, Approve, 0 Important, 2 Nit (`product/qa/reviews/stripe-emails-retries-review-r1.md`; it re-ran the suite and 6 mutations of its own, each caught). Nit 1 (the no-second-email test kept its own copy of the webhook's actions and overclaimed): fixed, the test reads every `action:` of `webhook.ts`'s audit calls and asserts only the firm's own cancel is mailed; mutation below. Nit 2 ("live: not set yet" read as an existing live setting): fixed, "live: no live account yet (LAUNCH step below)". Its questions (screenshots; a test key to read the tax registrations) are under Deviations and Questions.
+* Reviewer round 2 on 969a42d1d1, Approve, 0 Important, 2 Nit (`stripe-emails-retries-review-r2.md`). Nit 1 (the action parser skipped any constant other than CANCEL_*: a webhook call with `action: SOME_ACTION` mailing a plan change passed): fixed, any other constant, or an expression with no action, is listed as `unknown …` and fails the exact-set check; mutation below. Nit 2 ("live not set" left in Done when): fixed. Round 3 is a fresh reviewer's whole-head review (REVIEW.md §6).
 
 ## Deviations and interpretations (said, not silent)
 * The row names four emails; the dashboard shows five (failed bank debits too): all five are recorded and in the LAUNCH step, per the desk's evidence.
