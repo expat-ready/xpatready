@@ -1,6 +1,6 @@
 # Security and scale brief, for an outside technical reviewer (SEC-5; DD-4 pack, CR-832; P-999)
 
-**Status: final draft, 14 Dec 2026** (skeleton 13 Dec, #6809). SEC-1, SEC-2 (with SEC-2a, SEC-2b) and SEC-4 are filled from their reports. SEC-3 is the one line still marked **Pending**: its numbers go in section 5 when the load run lands (PR #6529). Read on `main` 246f1fa9a. Staging only: production holds no client data (P-988). Every line below ends with its evidence (a file in this repository: bare names are in this folder, `qa/` paths under the `product/` folder; a GitHub Actions run id or PR number; or a capability row id from `qa/CAPABILITIES.md`). Legal points: *Unconfirmed: no counsel*.
+**Status: final draft, 14 Dec 2026** (skeleton 13 Dec, #6809). SEC-1, SEC-2 (with SEC-2a, SEC-2b) and SEC-4 are filled from their reports. SEC-3 is the one line still marked **Pending**: its numbers go in section 5 when the load run lands, after IJ-4, IJ-5 and STAGING-RESET-STREAMS (PR #6529). Read on `main` 246f1fa9a. Staging only: production holds no client data (P-988). Every line below ends with its evidence (a file in this repository: bare names are in this folder, `qa/` paths under the `product/` folder; a GitHub Actions run id or PR number; or a capability row id from `qa/CAPABILITIES.md`). Legal points: *Unconfirmed: no counsel*.
 
 ## 1. Hosting
 * One container image (NestJS API, React web, engine, jobs) on AWS ECS, PostgreSQL on RDS (KMS-encrypted), files in S3, all in ca-central-1 (`c4-container.md`; R1.1).
@@ -29,6 +29,8 @@
 * Limit: all 40 virtual staff share one sign-in as the one staging smoke staff user, so the load reads **one** Sample firm's data, not 10 firms' (`../../../prototype/studio/tools/load/sec3-lib.mjs` `reportTable`; `../../../prototype/studio/tools/load/sec3.k6.js` line 8).
 * No run has measured anything yet. Runs 48917824945 and 48917925791 (12 Dec) and 49073606147 (13 Dec) stopped at setup, because the smoke user's firm had no Sample case. Runs 48917824945 and 49073606147 ended with k6 exit 108 (PR #6529; BACKLOG SEC-3-SEED).
 * The path to a seeded staging is on `main`: the `staging-reset` workflow (dry run by default, `main` only) and its two staging-only grants (#7014). The grants are live only once the founder deploys `xr-deploy-access` (`../../../prototype/studio/deploy/RUNBOOK-deploy.md` §1).
+* On 14 Dec the founder deployed the grants, and the reset ran twice. The dry run passed its staging-only checks (run 49291479733). The real run loaded no stream: staging refuses the simulated people that the stream loader signs in as (401, by design), so staging still holds no case (run 49305975887; `../../../prototype/studio/tools/provincial-streams-load.ts` line 39; PR #6529).
+* SEC-3 now waits on three rows, in order: IJ-4 (staff sign-in to the Studio, #6888), then IJ-5 (second-person rules on staff ids), then STAGING-RESET-STREAMS (the stream loader signs in as IJ-4's content staff), then a fresh reset and a staging deploy whose check 6b opens one Sample case. It is not measured by 15 Dec 05:00 IST (tech lead's ruling, PR #6529 comment 7702700167).
 * **Pending:** p95 per route against both budgets, with the run id (PR #6529).
 * **Pending:** misses, each with a row (BACKLOG SEC-3).
 
