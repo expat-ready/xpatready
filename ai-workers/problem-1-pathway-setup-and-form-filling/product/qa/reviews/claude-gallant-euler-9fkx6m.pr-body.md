@@ -1,0 +1,74 @@
+Title: screens: WORDING-SCREENS — plain words on staff screens: QA-504, QA-169, QA-870, QA-890, QA-809 fixed, QA-1116 and QA-393 in part; 7 named rows skipped (in open PRs or not on main)
+
+No migration; no shared contract changed (copy and one pure helper per class; `api/src/studio.ts` untouched).
+
+## Explainer
+What changed: five places where a staff member (or a visitor) read a key, a code or an untrue sentence now read plain words.
+* **Permission refusals (QA-504):** every platform 403 `MISSING_PERMISSION` said "Your roles do not include the permission this needs (agent/staff:manage)." It now says "Your role does not let you manage staff. Ask your firm's Owner or an Admin if you need it." (a platform key names the Platform Owner). One helper, `api/src/platform/identity/permission-words.ts`, used by all nine places that built the old sentence (the platform and system guards, platform settings, banner, message templates and their test send, booking settings, case notes).
+* **Change-set check (QA-169):** R4 said "no.such is not in the shared library."; it now says "This field is not in the shared library: choose one from the library's list." (or "This section …").
+* **Activity log (QA-870):** "Firm sample-firm: setting case.at_risk_marks changed" with "case.at_risk_marks: false → true" now reads "Setting changed: At-risk marks" with "At-risk marks: Off → On". Any dotted setting key reads as its words ("firm.time_zone" → "Time zone"); a switch reads On or Off. The raw key stays under Advanced and in the CSV's stored sentence.
+* **Usage table and CSV (QA-890):** features were code cells (`staff_invite`, `case_open`, `document_upload`); they now read "Invite a staff member", "Open a case", "Upload a document" (`api/src/platform/analytics/feature-names.ts`, read by the page and the CSV).
+* **Demo › Load the finished story (QA-1116, in part):** each step's result and its "Still waits" line are shown without codes in brackets ("(C9.5)", "(C6.1–C6.3, C6.18)", "(QA-285)", "(P-46, P-171)", "(BR-11)"); a bracket of words or an edition ("IMM 5257 (09-2023)") is kept. `withoutCodes` in `web/src/runtime/plain-words.ts`.
+* **Booking page (QA-809):** "We have sent the details to <email>." claimed a send a later job may refuse; it now reads "We will email the details to <email>. If nothing arrives, check the address."
+* **Review page refusal (QA-393 (c), in part):** a client opening a case's Review page read "This page is for the case officer"; it now reads "This page is for the firm's staff" (the representative of record works the case too).
+
+Why: EXPERIENCE §5 and STANDARDS (plain words, no keys or decision numbers on the main path); the brief's WORDING-SCREENS batch.
+What could break: a test or script that matched the old words. The four suites that did are updated here (`check_pf115_registry.ts`, `check_aud4_firm_log.ts`, `check_ir9_plain_words.ts`, `check_pf118_business_browser.ts`, `journeys/j_118.ts`, `check_fo3w_booking_browser.ts`, `check_c75_review_page_browser.cjs`). The 403's `code` (`MISSING_PERMISSION`) and status are unchanged, so no caller that reads the code changes.
+
+## What and why
+The tech lead's brief WORDING-SCREENS (no BACKLOG row: `task-spec.py WORDING-SCREENS` finds none; the brief is the spec): about 30 plain-wording fixes on staff screens from `qa/BUGS.md`, naming QA-1120, QA-504, QA-410, QA-171, QA-172, QA-169, QA-139, QA-249, QA-870, QA-890, QA-1116, QA-1143; skip QA-1112 (#6880) and every file of an open PR. Copy only.
+
+**Scope said, not silent: 7 named rows fixed or in part, not about 30.** The duplicate check found five of the twelve named rows already in open PRs, one not on main and one whose only code path is in an open PR's files; the remaining open UX rows in the screens area mostly touch files that open PRs hold (cases.tsx, case-decision.tsx, answer-sheet.tsx, representative-review.tsx, App.tsx, finished-story.ts, engine/runtime/case.ts) or are layout or behaviour, not copy. Rather than pad the batch with rows in those files, this PR stops at what is free and copy-only; a second batch can take the rest once those PRs merge (Questions).
+
+| Row | Outcome |
+|---|---|
+| QA-504 | Fixed (every platform 403's words) |
+| QA-169 | Fixed (the change-set check) |
+| QA-870 | Fixed (the Activity log's setting lines) |
+| QA-890 | Fixed (Usage table and CSV) |
+| QA-809 | Fixed (booking page) |
+| QA-1116 | In part: the codes in brackets are gone; "moved the case from Release 1 to Release 7, the Visitor visa's release 2" (two release names) is built in `api/src/finished-story.ts`, which open PR #6765 holds: left open |
+| QA-393 | In part: (c) on the Review page; (c) on the case page and answer sheet, (a) and (b) are in `cases.tsx`, `answer-sheet.tsx`, `representative-review.tsx`, held by #6883, #6885, #6921: left open |
+| QA-1120 | Skipped: open PR #6833 (PL22-K5-PLAIN) fixes it |
+| QA-410 | Skipped: open PR #6921 (MINOR-BATCH-S3) fixes it |
+| QA-139, QA-171 | Skipped: open PR #6906 (MINOR-BATCH-R2) fixes them |
+| QA-172 | Skipped: open PR #6909 (MINOR-BATCH-S2) closes it with proof |
+| QA-1143 | Skipped: the options' labels are made in `engine/runtime/case.ts` `optionsOf`, held by #6938 (MINOR-BATCH-F3, which fixes QA-442, the same family) and #6805 |
+| QA-249 | Not reproduced on main 3bc0a01d7: no "(values: …)" label text is left in `api/`, `engine/`, `web/src` or `samples/`; for qa to re-check on a walk |
+| QA-1112 | Skipped per the brief (#6880) |
+| QA-523 | Skipped: `case-decision.tsx` is in #6883 |
+
+Touch: the files in the diff only; none is in an open PR's file list (checked against all open PRs' files at 3bc0a01d7, 14 Dec).
+
+## Plan
+1. One helper per class, so the words are made in one place: `permission-words.ts` (QA-504), `feature-names.ts` (QA-890), `withoutCodes` (QA-1116); the Activity log's `render.ts` reads setting keys and switch values as words (QA-870).
+2. Replace each old sentence at its source (nine refusal sites, the change-set R4 line, the booking line, the Review refusal).
+3. `tests/check_wording_screens.ts`: a pass and a fail line per class; the old-word assertions in seven suites move to the new words.
+
+## Done when; stop after 3 tries on any one failing check
+Done when: `tsx studio/tests/check_wording_screens.ts` exits 0 (15 lines: a pass and a fail per class), the seven updated suites pass, and the PR's checks are green.
+* QA-504: **QA-504 pass** (agent and system keys in words) and **QA-504 fail** (no `permission this needs (` left in `api/src`, no key in any sentence).
+* QA-169: **QA-169 pass/fail**. QA-870: **QA-870 pass/fail**. QA-890: **QA-890 pass/fail**. QA-1116: **QA-1116 pass/fail**. QA-809: **QA-809 pass/fail**. QA-393 (c): **QA-393 (c) pass/fail**.
+
+Mutation: revert render.ts, engine/change-set.ts, type-page.tsx, review.tsx, business-page.tsx, analytics/routes.ts and demo-finished-story.tsx to main (git stash) -> check_wording_screens.ts 5 passed, 10 failed (exit 1): QA-169, QA-870, QA-809, QA-393 (c) pass and fail lines, QA-890 fail, QA-1116 fail
+Mutation: main itself (no permission-words.ts) -> check_wording_screens.ts cannot load (exit 1); a guard put back to the old template string -> "QA-504 fail" fails (its scan of api/src)
+
+## Review findings, each answered once
+(The reviewer's round follows.)
+
+## Checks
+* `tsx studio/tests/check_wording_screens.ts`: 15 passed, 0 failed (exit 0).
+* `tsx studio/tests/check_ir9_plain_words.ts`: 21 passed, 0 failed (exit 0).
+* `run-suites.sh --changed origin/main..HEAD`: (result follows).
+* `graph.mjs --check`: exit 0. `count-any.mjs --against origin/main`: 413, the same as the base. eslint on every changed file: exit 0.
+
+## On the demo
+At :4400 after merge: as a Case officer open /platform/team (the refusal names "manage staff" and the Owner or an Admin); as an Owner turn At-risk marks off on My account › Advanced, then open the Activity log; Console › Analytics › Usage; Demo › Load the finished story; a public booking page's confirmation.
+
+## Questions
+* For the tech lead: the brief asked for about 30 fixes; 7 rows are here and 8 named rows are skipped as duplicates of open PRs (table above). Recommendation: a WORDING-SCREENS-2 row once #6765, #6833, #6883, #6885, #6921 and #6938 merge, taking QA-393 (a, b, the rest of c), QA-523, QA-1116's release names and QA-1143 if #6938 leaves it.
+* For the tech lead: QA-504's expected words name "who can grant it". The sentence names the firm's Owner or an Admin for every firm key (the roles that manage staff roles), and the Platform Owner for every `system/` key. Recommendation: keep; a per-key "who holds it" list would read the live role table, a larger change.
+
+Duplicate check: searched BACKLOG*.md and history/BACKLOG-done-*.md (no WORDING-SCREENS row), open PRs at 14 Dec (titles and file lists: #6833 QA-1120, #6921 QA-410, #6906 QA-139/QA-171, #6909 QA-172, #6880 QA-1112, #6938 QA-442 family of QA-1143), main's code at 3bc0a01d7 and qa/BUGS.md; found those, skipped; none for the 7 rows here.
+Docs read: none (no new library API).
+Cost: US$0 (no model call; live AI off). Context share: about 45% of this session.
