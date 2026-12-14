@@ -501,3 +501,78 @@ This is a diff-only review of the pushes after round 4's Approve (REVIEW.md, P-2
 **Verdict: Approve.** No Important is open. Nits 12 and 13 are records only and safe to fix in passing.
 
 Reviewer: Approve aa673403d66f4d0f4a0c399169cafb65dbafbcfe
+
+## Round 6 (head 6dd5615ed2, since 528c5c1905)
+
+This is a diff-only review of `git diff 528c5c1905 6dd5615ed2`, asked for by the tech lead (Lead 8, as relayed by the
+coordinator). There are two commits: d15bd7d584 fixes Nit 11 and records the Lead's answers to Questions 9 and 10, and
+6dd5615ed2 updates the PR body's checks. Three files changed: `api/src/finder.ts` (+11/-3),
+`tests/check_ij4_studio_session.ts` (+9/-1) and the PR body. This is a risky PR (LR-133).
+
+**0 Important, 2 Nit, 0 Pre-existing**
+
+### What I checked
+* **The fix is correct (root cause, not symptom).** `stopFinderRun` (`finder.ts:183-188`) replaces the old `.catch`
+  (`finder.ts:301`). That `.catch` used to end only the batch.
+  * **Only this run's rows.** All three writes are `updateMany` with `id: batchId` (the batch) or `batchId` (the steps), so
+    another run's batch or steps cannot match.
+  * **Only rows still open.** The batch changes only from QUEUED or RUNNING, as before. Steps change only from RUNNING to
+    FAILED, or from WAITING or QUEUED to SKIPPED. A step already ended is never overwritten. That covers COMPLETED,
+    NEEDS_PERSON, BLOCKED, FAILED, SKIPPED, and CANCELLED (from a Stop through `step()` at `:310`, or a restart through `:201`).
+  * **A concurrent cancel or finish.**
+    * A Stop (`:894`) only sets `cancelRequested`. The run itself marks its WAITING steps CANCELLED, and `stopFinderRun` does not touch those.
+    * `finish()` turns WAITING into SKIPPED before it ends the batch (`:326-329`). If `finish` or `linkFinderGuides` throws
+      after that, the batch update matches nothing and no open step is left to change.
+    * The step updates do not depend on the batch update's count. I found no order of events where that leaves a wrong
+      status, because an ended batch has no open steps.
+  * **A step left RUNNING mid-step.** `step()` catches its own `fn` errors and marks the step FAILED (`:317-320`). So a step
+    stays RUNNING only when a database write throws inside `step()` itself. `stopFinderRun` marks it FAILED with the reason, which is right.
+  * **The refusal Nit 11 named.** `need(actor, "author")` at `:348` runs before any step starts. So all six steps are WAITING,
+    and they become SKIPPED with "Not run: the form finder stopped before this step." The batch is FAILED with "The form
+    finder stopped: <reason>".
+  * **Non-Error throws.** `e instanceof Error ? e.message : String(e)` is safer than the old `(e as Error).message`, which
+    would itself have thrown on a non-Error and left the batch RUNNING.
+* **No path that worked before changes.** `execute`, `step`, `finish`, `cancel` and the restart sweep are unchanged. The
+  new code runs only in the rejection handler, which before ended the batch alone. The batch update is the same, apart
+  from the safer message.
+* **The test proves the stated case.** The part 1 test (`check_ij4_studio_session.ts:109-115`) runs `stopFinderRun` on an
+  in-memory store: one batch RUNNING, steps 1 RUNNING and 2-6 WAITING. It checks the batch is FAILED with the reason, step 1
+  is FAILED, and steps 2-6 are SKIPPED with the words.
+  * If either step update were removed, the test would fail: step 1 would stay RUNNING or the others WAITING. That matches
+    the PR body's fail-first claim.
+  * The source check at `:117` now also pins the `.catch(... stopFinderRun(` wiring, so the helper cannot be bypassed silently.
+  * It does not prove that rows of another batch, or steps already ended, are left alone (Nit 14).
+* **Run on a fresh isolated copy at :4601** (AI_LIVE=off, both local sign-in stand-ins; never :4400):
+  * `check_ij4_studio_session` **54 passed, 0 failed**, exit 0, including the new Nit 11 line.
+  * The copy is stopped and the working tree was clean after the run.
+* **PR body.** It is accurate on the fix, the 54/0 count and the Lead's answers. Q9 sends names to IJ-5 under a condition,
+  and Nit 11 is fixed here. Q10 is "no", so content roles get no platform-settings view, kept as built. That matches what
+  the PF-115 check enforces. Round 5's Nits 12 and 13 remain fixed. One stale line is Nit 15.
+
+### Findings
+#### 14. Nit: the Nit 11 test does not cover another batch or a step that has already ended
+* **Where:** `tests/check_ij4_studio_session.ts:110` (the `rows` fixture).
+* **What happens:** every row in the fixture belongs to `b1` and is open. A regression that dropped `batchId` from a
+  step `where`, or widened the status filter, would still pass. The code is right today (`finder.ts:185-187`), so this is
+  only test coverage.
+* **Bug class:** a test that does not pin the scope it claims.
+* **Fix:** add a WAITING step with `batchId: "b2"` and a COMPLETED (or CANCELLED) step in `b1`, then assert both are unchanged.
+
+#### 15. Nit: the PR body still says Nit 11 is left for a follow-up
+* **Where:** `pr-body.md:83` ("11 (Nit: ...): left for a follow-up; no data or permission effect. Question 9.").
+* **What happens:** the next bullet and the answer to Q9 say it is fixed here, so the record contradicts itself.
+* **Bug class:** stale record.
+* **Fix:** change it to "fixed in d15bd7d584 (`stopFinderRun`)".
+
+### Earlier findings
+* **Nit 11 (round 4):** fixed at the root cause (see above).
+* **Nits 12 and 13 (round 5):** they stay fixed.
+* No earlier Important is open.
+
+### Screen review and journey test
+* **Not applicable (no screen).** The diff is a background error path in the API, a test and records.
+* **Journey score: n/a.** The API acceptance run (54/0) stands in for it.
+
+**Verdict: Approve.** No Important is open. Nits 14 and 15 are safe to fix in passing.
+
+Reviewer: Approve 6dd5615ed282b789c28857a4171c2fee1bb8513c
