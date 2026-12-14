@@ -28,7 +28,7 @@ A test shows that a check whose passport expired yesterday no longer clears the 
   * At 6f1e66257c, a null expiry not counting: **1 FAIL** (the no-expiry Send).
   * Restored after each: 9/0.
 * `check_fo13s_identity_browser.ts`: **39/39 passed**. `check_fo13i_identity.ts`: **27 passed, 0 failed**.
-* `graph.mjs --check` **exit 0**; `count-any.mjs --against origin/main` **exit 0** (413 = 413); `run-suites.sh --changed origin/main..HEAD`: running (result added here when it ends).
+* `graph.mjs --check` **exit 0**; `count-any.mjs --against origin/main` **exit 0** (413 = 413); `run-suites.sh --changed origin/main..HEAD` selects ALL, because a shared file is touched. Here I run the 21 suites that use the identity check or the retainer Send, by `--only`; their result is added when the run ends. The PR's GitHub check runs the rest.
 
 Mutation: compliance/identity/service.ts countingChecks returns every check, expiry ignored -> check_qa612_expired_check.ts FAILS (the expired Send's in-date warning); inDate >= changed to > FAILS 5; a null expiry not counting FAILS 1
 Duplicate check: searched BACKLOG.md and history/BACKLOG-done-*.md (QA612, QA-612, expired identity), open PRs (expir, identity, QA-612), main's code (`git grep -i expir` in retainers/ and compliance/identity/), qa/BUGS.md (QA-612 is the source bug); none
@@ -41,7 +41,8 @@ Cost: US$0. Context share: small.
 * Round 1 on 2b1c047ed1 (`qa/reviews/qa612-expired-check-review-r1.md`): Changes, 1 Important.
   * I-1: the Send's count wrote the in-date rule a second time as a Prisma filter, and the expiry-day and no-expiry cases were untested. Fixed in 6f1e66257c: one `inDate` rule, and both Sends are tested, each with its mutation.
   * The reviewer also checked time zones (four session zones), the other callers, the warning and audit lines, and the panel. No other findings. Journey score 9/10.
-* Round 2 on 6f1e66257c (diff only): in progress.
+* Round 2 on 6f1e66257c, diff only (`qa/reviews/qa612-expired-check-review-r2.md`): **Approve**, 0 findings. The reviewer confirmed 9/9 passing and reran the `>=`→`>` mutation (5 FAILs) and the null-expiry mutation (1 FAIL).
+* Later commits change only this body file and the review records, so they get confirm-only reviews.
 
 ## Questions
 Two questions from the reviewer, left out of this row (they are not in its Done when).
