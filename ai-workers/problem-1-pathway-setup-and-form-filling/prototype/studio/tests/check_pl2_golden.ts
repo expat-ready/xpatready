@@ -169,6 +169,9 @@ try {
   // ---- pass: a second run sweeps nothing and passes
   const again = golden();
   ok("PL-2 pass: a second run sweeps nothing and passes", again.status === 0 && /residue: 0 leads closed, 0 prospects marked lost/.test(again.stdout), again.stdout + again.stderr);
+  // Review Nit 1: the ledger the server writes is this one only when both share P2_LEDGER_DIR (run-suites and isolated.sh
+  // pass it down); on the Mac's shared ledger an approved paid run of another lane during this check would fail it.
+  ok("QA-1080 pass: the spend ledger is still unchanged after the second reset", ledgerSum() === ledger0, { before: ledger0, after: ledgerSum() });
 } finally {
   await db.$disconnect();
 }
