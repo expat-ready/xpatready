@@ -1,6 +1,6 @@
 # State — one page (rewritten by the tech lead, P-188; the history is git)
 
-current_lead: local_558d9c9d-8480-4bc0-a466-0173737304ee Lead 10 · 14 Dec 09:22 IST (took over from Lead 9 local_d0a73cf1-7642-4790-b844-eb9b1ef71ec2, context 68% (P-973 (e)); Lead 9 sent "take over now")
+current_lead: local_d0a73cf1-7642-4790-b844-eb9b1ef71ec2 Lead 9 · 14 Dec 07:26 IST (took over from Lead 8 local_dd011780, context 89% (P-973 (e)); Lead 8 sent "take over now")
 
 updated: 2026-12-14 07:26 IST (Lead 8, hand-over)
 
