@@ -12,13 +12,21 @@
 //         (ok false; the sweep is what clears it); a finish without RESET is refused. QA-1081: a newest copy out of date is
 //         named; a Must fix other than the two left on purpose is named; the thin case (release 1, nothing submitted) does
 //         not read finished.
+//   QA-1080 (demo scene 9, the guardrail): pass: one Documents line of the family case holds a value from a saved AI
+//         read, replayed, awaiting Confirm & use; the spend ledger is the same after the reset as before (no model call).
+//         fail: the thin case (nothing uploaded) holds no such value; a ledger with one more line reads as changed.
+//         (b), a saved AI review that replays on Review, waits on a recorded live review of the story's values (Lead).
 //   zsh studio/tools/isolated.sh pl2_golden 4691 start PLATFORM_IDENTITY=local && tsx studio/tests/check_pl2_golden.ts 4691 xr_studio_pl2_golden
 import { PrismaPg } from "@prisma/adapter-pg";
 import { PrismaClient } from "@prisma/client";
 import { spawnSync } from "node:child_process";
+import { createHash } from "node:crypto";
+import { appendFileSync, existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { checkGolden, familyReadiness, familyReads, goldenRefusal, MIN_SUBMITTED, MIN_VALUED_STAGES, outOfDateCopies, readFamily, readResidue, residueHit, type PrepareRead } from "../api/src/demo-golden-check.ts";
 import { readDemoFrontOffice } from "../api/src/demo-front-office.ts";
+import { LEDGER_DIR } from "../../p2/policy.ts";
 
 const PORT = Number(process.argv[2] ?? 4691), DB = process.argv[3] ?? "xr_studio_pl2_golden", BASE = `http://localhost:${PORT}`, STUDIO = join(import.meta.dirname, "..");
 if (PORT === 4400) { console.log("refused: this check resets the demo; run it on an isolated copy, never the demo (:4400)"); process.exit(2); }
@@ -34,6 +42,23 @@ const demo = async (method: string, path: string, body?: unknown, type = "applic
 };
 const golden = (port = PORT) => spawnSync("bash", [join(STUDIO, "tools", "demo-golden.sh"), String(port)], { encoding: "utf8", timeout: 1_200_000 });
 const file = readDemoFrontOffice(), pats = readResidue();
+/** QA-1080 (3): the spend ledger as it stands (its file's checksum; "none" when no file yet). */
+const ledgerSum = (dir = LEDGER_DIR) => { const f = join(dir, "spend.jsonl"); return existsSync(f) ? createHash("sha256").update(readFileSync(f)).digest("hex") : "none"; };
+type Waiting = { fact: string; state: string; replayed: boolean; source?: { reader?: string } };
+/** QA-1080 (1): the values of a case read from a document that wait for Confirm & use, replayed from a saved AI read,
+ *  read as the case's officer (QA-1081's reader) on the drawer's own route; null when a route refuses. */
+const waitingValues = async (caseId: string): Promise<Waiting[] | null> => {
+  const get = async <T,>(who: string, path: string) => { const r = await fetchOnce(`${BASE}/api${path}`, { method: "GET", headers: { "x-actor": who } }); return r.status < 300 ? await r.json() as T : null; };
+  const officer = (await get<{ team?: { officers?: { id: string }[] } }>("user-O", `/runtime/cases/${caseId}`))?.team?.officers?.[0]?.id ?? "user-O";
+  const p = await get<{ proposals: Waiting[] }>(officer, `/runtime/cases/${caseId}/proposals`);
+  return p ? p.proposals.filter((x) => x.state === "proposed" && x.replayed && x.source?.reader === "ai_vision") : null;
+};
+{
+  const dir = mkdtempSync(join(tmpdir(), "qa1080-ledger-"));
+  appendFileSync(join(dir, "spend.jsonl"), "{}\n"); const a = ledgerSum(dir); appendFileSync(join(dir, "spend.jsonl"), "{}\n");
+  ok("QA-1080 fail: a ledger with one more line reads as changed", a !== ledgerSum(dir) && ledgerSum(join(dir, "none")) === "none");
+  rmSync(dir, { recursive: true, force: true });
+}
 
 // ---- fail: the refusal (unit: the server reads the environment at each call)
 ok("PL-2 fail: PLATFORM_ENVIRONMENT=test refuses", goldenRefusal({ PLATFORM_ENVIRONMENT: "test" }, true) !== null);
@@ -61,6 +86,7 @@ const unset = familyReadiness(prep([{ code: "missing_signature", item: "i1", wor
 ok("QA-1081 fail: a signature line of the barcode form other than \"signed in pen\" stays a Must fix (review N2)", unset.mustFix.length === 1 && !familyReads({ outOfDate: [], readiness: unset }), unset);
 ok("QA-1081 fail: a copy out of date does not read finished", !familyReads({ outOfDate: ["IMM 5257 for Client A"], readiness: fine }));
 
+const ledger0 = ledgerSum(); // before the first load of the story below
 const none = golden(1);
 ok("PL-2 fail: the command against a port where no copy answers exits 3 and changes nothing", none.status === 3, none.stdout + none.stderr);
 
@@ -131,9 +157,21 @@ try {
     !!thinReads && !thinReads.outOfDate.includes("Forms could not be read") && !thinReads.readiness.mustFix.includes("Ready to file could not be read")
     && thinReads.readiness.open.length >= 1 && thinReads.readiness.mustFix.length > 0 && !familyReads(thinReads), thinReads);
 
+  // ---- QA-1080: the guardrail to show (scene 9), and no model call
+  const family = (await demo("GET", "status")).body?.story?.cases?.family as string | undefined;
+  const waiting = family ? await waitingValues(family) : null;
+  ok("QA-1080 pass: one Documents value of the family case, from a saved AI read (replayed), waits for Confirm & use", !!waiting && waiting.length === 1 && waiting[0].fact === "case.funds_available_cad", waiting);
+  const thinWaiting = thin ? await waitingValues(thin) : null;
+  ok("QA-1080 fail: the thin case (nothing uploaded) has no value waiting for Confirm & use", !!thinWaiting && thinWaiting.length === 0, thinWaiting);
+  ok("QA-1080 pass: the spend ledger is unchanged by the reset (no model call, US$0)", ledgerSum() === ledger0, { before: ledger0, after: ledgerSum() });
+  console.log("NOTE  QA-1080 (b): a saved AI review that replays on Review waits on one recorded live review of the story's final values (question to the tech lead on the PR)");
+
   // ---- pass: a second run sweeps nothing and passes
   const again = golden();
   ok("PL-2 pass: a second run sweeps nothing and passes", again.status === 0 && /residue: 0 leads closed, 0 prospects marked lost/.test(again.stdout), again.stdout + again.stderr);
+  // Review Nit 1: the ledger the server writes is this one only when both share P2_LEDGER_DIR (run-suites and isolated.sh
+  // pass it down); on the Mac's shared ledger an approved paid run of another lane during this check would fail it.
+  ok("QA-1080 pass: the spend ledger is still unchanged after the second reset", ledgerSum() === ledger0, { before: ledger0, after: ledgerSum() });
 } finally {
   await db.$disconnect();
 }
