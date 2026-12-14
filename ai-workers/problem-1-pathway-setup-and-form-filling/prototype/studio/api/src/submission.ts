@@ -167,7 +167,7 @@ export class Submission {
     // The same reading as readiness (break N3): each filing's owner and everyone on it, the answers as checked.
     const vFilings = anyReference(types) ? await filingsOfCase(this.db, c.id) : [];
     const validityDocs = vFilings.length ? await this.db.caseDocument.findMany({ where: { subjectId: { in: [...new Set(vFilings.flatMap((f) => f.subjects))] }, current: true }, select: { id: true, subjectId: true, documentType: true, expiresOn: true, fileName: true } }) : null;
-    const checked = answers.filter((x) => checkValue(s, x.field, x.value, new Date()).length === 0), caseSubject = people.find((p) => p.role === "case")?.subjectId, checkedOn = new Date().toISOString().slice(0, 10);
+    const checked = answers.filter((x) => checkValue(s, x.field, x.value, new Date()).length === 0), caseSubject = people.find((p) => p.role === "case")?.subjectId, checkedOn = new Date().toISOString().slice(0, 10); // utc-day: a UTC stamp of when the check ran, kept on the record for audit only; every comparison uses the filing's own submitted_on
     const validityOf = (l: { filing: string; submitted_on: string }) => {
       const f = vFilings.find((x) => x.id === l.filing);
       if (!validityDocs || !f) return [];

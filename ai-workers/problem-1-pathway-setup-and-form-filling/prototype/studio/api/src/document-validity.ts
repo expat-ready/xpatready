@@ -28,7 +28,7 @@ export const STAY_RULE = STAY as unknown as StayRule;
 export type Warning = { key: string; words: string };
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
-const day = (d: Date) => d.toISOString().slice(0, 10);
+const day = (d: Date) => d.toISOString().slice(0, 10);   // utc-day: applied only to @db.Date columns (expires_on, target_filing_on), which arrive as UTC midnight; their ISO date is the stored day
 const realDay = (x: unknown): string | null => (typeof x === "string" && DAY.test(x) && !Number.isNaN(Date.parse(`${x}T00:00:00Z`)) && day(new Date(`${x}T00:00:00Z`)) === x ? x : null);
 
 export type ValidityAt = {
