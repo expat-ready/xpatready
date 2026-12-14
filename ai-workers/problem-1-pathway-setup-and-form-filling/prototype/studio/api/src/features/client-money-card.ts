@@ -21,6 +21,7 @@ import { PaymentAccounts } from "../client-money/card/account.ts";
 import { fakeCardRail, type CardRail, type FakeCardRail } from "../client-money/card/rail.ts";
 import { assertFakePayPageAllowed, FAKE_PAY_ROUTE, FAKE_PAY_SOURCE, FakePayPageController } from "../client-money/card/fake-pay-page.ts";
 import { CardPay } from "../client-money/card/pay.ts";
+import { CardDisputes } from "../client-money/card/disputes.ts";
 import { CardPayments } from "../client-money/card/payments.ts";
 import { CardPoll } from "../client-money/card/poll.ts";
 import { InvoiceMoney } from "../client-money/invoices/money.ts";
@@ -88,7 +89,8 @@ export function cardFeatureFor(env: string | undefined) {
   controllers: [PaymentAccountController, StripeConnectHookController, PayLinkController, PublicPayController, ...(local ? [FakePayPageController] : [])],
   providers: [{ provide: PaymentAccounts, useFactory: (db: Db, money?: InvoiceMoney, mail?: MailPort, notifications?: NotificationPort<never>) => {
     const { rail, notReady, onboardNotReady } = cardRail();
-    return new PaymentAccounts(db, { rail, notReady, onboardNotReady, audit: auditEvent, clock: systemClock, mail: mail ?? null, notifications: notifications ?? null, appUrl: appUrl(), firmOfAccount: firmOfAccount(db), payments: money ? paymentsOf(money) : null });
+    return new PaymentAccounts(db, { rail, notReady, onboardNotReady, audit: auditEvent, clock: systemClock, mail: mail ?? null, notifications: notifications ?? null, appUrl: appUrl(), firmOfAccount: firmOfAccount(db), payments: money ? paymentsOf(money) : null,
+      disputes: new CardDisputes({ rail, audit: auditEvent, notifications: notifications ?? null, payments: money ? paymentsOf(money) : null }) });
   }, inject: [Db, { token: InvoiceMoney, optional: true }, { token: MAIL_PORT, optional: true }, { token: NOTES, optional: true }] }, CardPollJobs,
   { provide: CardPay, useFactory: (db: Db) => {
     const { rail, notReady } = cardRail(), v = new PgMoneyVisibility(db);

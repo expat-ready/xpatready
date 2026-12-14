@@ -70,6 +70,8 @@ export async function payAllowed(db: Tx | PrismaClient, firmId: string): Promise
 export function notPayable(v: InvoiceView): { code: string; detail: string } | null {
   if (v.status !== "ISSUED") return { code: "DRAFT", detail: "Issue the invoice first: a draft has no pay link. Nothing was changed." };
   if (v.statusWord === "Credited" || v.statusWord === "Written off" || v.statusWord === "Refunded") return { code: "SETTLED", detail: `${v.number} is ${v.statusWord.toLowerCase()}: it takes no payment. Nothing was changed.` };
+  // CONNECT-DISPUTES-REFUNDS: while the card holder's bank disputes a payment, a second card payment would charge twice.
+  if (v.statusWord === "Disputed") return { code: "DISPUTED", detail: `${v.number} has a card payment disputed by the card holder's bank: it takes no new card payment until the dispute closes. Nothing was changed.` };
   if (v.deposit) return { code: "DEPOSIT", detail: `${v.number} is a deposit ("On signing"): a card payment goes into the firm's operating account, so a deposit takes no pay link. Nothing was changed.` };
   if (v.dueMinor <= 0) return { code: "NOTHING_DUE", detail: `Nothing is left to pay on ${v.number}. Nothing was changed.` };
   return null;
