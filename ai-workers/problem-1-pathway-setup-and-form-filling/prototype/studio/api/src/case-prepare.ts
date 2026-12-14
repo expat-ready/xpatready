@@ -29,7 +29,7 @@ import { addedFilings } from "../../engine/runtime/added-filings.ts";
 import { blocksLock, changedGroups, formCoverage, gateOf, groupFacts, inputHash, markNothingRecorded, readiness as formReadiness, type FormFact, type GatePlacement, type GroupFact } from "../../engine/runtime/forms.ts";
 import { factChanges, markKey, outOfDateReason, representativeWords, restoredFromOf, undoTarget, type ChangeWords, type FactChange } from "../../engine/runtime/out-of-date.ts";
 import { REPRESENTATIVE } from "../../engine/runtime/team.ts";
-import { changesOf, partsInFormOrder, sectionHash, sheetOf as layOut, sheetWords, waitsOf, type FormPart, type Layout, type Sheet, type SheetAnswer } from "../../engine/runtime/answer-sheet.ts";
+import { changesOf, originOf, partsInFormOrder, sectionHash, sheetOf as layOut, sheetWords, waitsOf, type FormPart, type Layout, type Sheet, type SheetAnswer } from "../../engine/runtime/answer-sheet.ts";
 import { formPartsOf } from "./form-parts.ts";
 import { BIOMETRICS_STEP, biometricsWaits, channelChange, channelOf, paperLine, prepareVersion, readBackOf, wantedItems, type FormLine, type PaperValidated } from "../../engine/runtime/prepare.ts";
 import { lineCondition, render, type Role } from "../../engine/render.ts";
@@ -940,7 +940,9 @@ function sheetOf(item: { itemKey: string; subjectId: string }, s: ReturnType<Run
   const qs = view.sections.flatMap((x) => x.questions), filing = people.find((p) => p.role === "case")?.subjectId;
   const vouch = (subject: string, fact: string) => view.sections.find((x) => x.subjectId === subject && x.group?.none_apply?.value && x.questions.some((q) => q.fact === fact))?.group?.none_apply
     ?? (() => { const g = gateOf(s.placements as GatePlacement[], fact); const a = g ? qs.find((q) => q.subjectId === subject && q.fact === g)?.answer : null; return a?.value === false ? a : null; })();
-  const origin = (subject: string, fact: string) => { const a = answers.find((x) => x.subjectId === subject && x.field === fact); if (a) return a.origin?.channel ?? a.channel; const v = vouch(subject, fact); return v?.answered?.channel ?? v?.channel; };
+  // QA-348, QA-379: an application fact ("case") reads the case subject's answer; a value kept from a document names it.
+  const own = originOf(answers, filing);
+  const origin = (subject: string, fact: string) => { const o = own(subject, fact); if (o !== undefined) return o; const v = vouch(subject === "case" ? filing ?? subject : subject, fact); return v?.answered?.channel ?? v?.channel; };
   const layout = layoutOf(item.itemKey, s, parts) ?? { basis: "pdf_twin" as const, sections: {} };
   // P-411 (B150 review M2): the officer types from this sheet, so each answer carries who gave it and whether it is still to confirm.
   const markOf = (about: string, fact: string, row: number | null) => {
