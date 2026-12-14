@@ -6,7 +6,7 @@ Title: qa: milestone M3-UI round 5 — ADOPT-04 9.5 after #6866, counts (UI prov
 |---|---|---|
 | ADOPT-04 code split per route | **9.5**, no Must failed, **counts** | 66f35504f1 (#6866) |
 | PL-22-K4 re-score | 9.5, counts (merged in #7113) | 2807c63cd4 (#6837) |
-| PL-6 | not scored | not on main: #7076 open (records only; film blocked on ffmpeg-1013) |
+| PL-6 | **not scorable here**, try 3 of 3 (stop): no film; this container cannot record (ffmpeg-1013 missing) | on main (#7076, 21:05 UTC) |
 | PL-12 | not scored | not on main: #7101 open |
 | PL-4 | not scored | not on main: #7087 open; staging mail test not run |
 
@@ -28,7 +28,7 @@ Title: qa: milestone M3-UI round 5 — ADOPT-04 9.5 after #6866, counts (UI prov
 
 Files: `qa/ui-proven-2026-12-14-m3-round5.md` (report, ADOPT-04 section), `qa/BUGS.md` (QA-1290, QA-1291), `qa/reports/2026-12-14-milestone-m3-r5/*.txt` (check and walk output), `studio/tests/qa/m3-ui-1214/walks-a4.cjs` and two replays (`probe-a4-placeholder.cjs`, `probe-a4-dblclick.cjs`, each exits 1 today).
 
-Check-ins every 30 minutes for #7076, #7087 and #7101.
+Check-ins every 30 minutes for #7087 and #7101.
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
 

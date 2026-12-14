@@ -7,14 +7,14 @@
 |---|---|---|---|---|---|---|
 | PL-22-K4 | Program structure `/structure` (re-score after QA1126-WHERE-USED, #6837) | **9.5** (was 9) | none (BIC-14 now **Met**; QA-1126 closed) | **yes** (already counted 13 Dec; stays counted) | 1 | 2807c63cd4 |
 | ADOPT-04 | Code split per route: each page loads on first use, with a loading state (portal, public and staff pages) | **9.5** | none | **yes** | 1 | 66f35504f1 (#6866 merged 20:20 UTC) |
-| PL-6 | Silent fallback capture of the demo script | not scored | n/a | no | 0 | **not on main**: #7076 open (records only; the film is still blocked on ffmpeg-1013 in the cloud) |
+| PL-6 | Silent fallback capture of the demo script | **not scorable here** | n/a | no | **3 of 3 (stop)** | on main since 21:05 UTC (#7076: the capture script re-worded, records only) |
 | PL-12 | Bring your clients (Pricing line, "Import your clients") | not scored | n/a | no | 0 | **not on main**: #6661 merged ~13:00 UTC, but PL-12's own #7101 is open |
 | PL-4 | Mail authentication production-grade | not scored | n/a | no | 0 | **not on main**: #7087 open; the staging mail test has not run |
 
 **Count: UI proven 23/28** (22 once #7006 merges, + ADOPT-04). PL-22-K4 was one of the 22 (lane 2, 13 Dec, 9); its re-score keeps it counted and closes its one BIC-14 Partly. Bugs: **0 Blocker · 0 Critical · 0 Major · 2 Minor new** (QA-1290 and QA-1291, both on main before ADOPT-04, not its regressions); **QA-1126 closed** on retest (`qa/BUGS-CLOSED.md`).
 
 ## Poll
-origin/main was polled every 10 minutes from 09:50 UTC: 71280c0cf4 → 3a5dd93f4b (#7069, a pipeline batch size) → 246f1fa9ad → 73bbde9bcf (#6661) → f383b08e10 → 2807c63cd4 (#6837, found at the 14:42 UTC check). Then, at the tech lead's word, a check-in every 30 minutes from 17:52 UTC (the 10-minute poll stopped at its 2-hour limit at 16:41): #6866 found merged at the 20:27 UTC check-in (66f35504f1). Check-ins go on for #7076, #7087 and #7101.
+origin/main was polled every 10 minutes from 09:50 UTC: 71280c0cf4 → 3a5dd93f4b (#7069, a pipeline batch size) → 246f1fa9ad → 73bbde9bcf (#6661) → f383b08e10 → 2807c63cd4 (#6837, found at the 14:42 UTC check). Then, at the tech lead's word, a check-in every 30 minutes from 17:52 UTC (the 10-minute poll stopped at its 2-hour limit at 16:41): #6866 found merged at the 20:27 UTC check-in (66f35504f1). #7076 (PL-6) found merged at the 21:29 UTC check-in. Check-ins go on for #7087 and #7101.
 
 ---
 
@@ -44,6 +44,9 @@ The Approver sees the same 18 rows and **no** "See where used" link. Their Delet
 **Scores:** task 1 · next step 1 · plain words 1 (the loading and error words) · feedback 1 (a loading state on every first visit) · data 1 (nothing stored; each page shows the same data as before) · recovery ½ (**QA-1291**: a double click on Home's "Leads" opens a second page; it opened Pipeline before ADOPT-04 and opens Tasks now, because the old menus stay while Leads' code loads. The fault is older than this row, but it is on this row's walked path, scored as ADOPT-13's QA-504 was) · a11y and sizes 1 · speed 1 (a client's first load is about a fifth of the old bundle) · visual 1 · trust 1.
 **§6:** BIC-18 M (loading and failure states drawn, in words) · BIC-13 M (the failure says what happened and offers Reload and Home) · BIC-20 M (axe 0, keyboard) · others N-A. **§7:** UXL-05 M (the staff frame stays while a page loads) · others N-A.
 **Seen, not findings of this row:** after a move by the menu, focus is on the page body, and staff pages keep the tab title "ExpatReady" (no staff page sets its own title; only public pages do). Both are the same before and after the split.
+
+## PL-6 — silent fallback capture · not scorable here · try 3 of 3 (stop)
+**Run:** main with #7076 (merged 21:05 UTC). #7076 changes `studio/tests/demo/capture-demo.ts`: scene 4 picks the representative, and scene 9 shows Submission's "Prepared by · Reviewed by". It adds no film. PL-6 has no screen of its own (it films the demo screens), so there is nothing to score without the video. This container still cannot record one: a one-page `recordVideo` test is refused with "browserContext.newPage: Executable doesn't exist at /opt/pw-browsers/ffmpeg-1013/ffmpeg-linux". `/opt/pw-browsers` holds ffmpeg-1011 only, and re-installing Playwright is not allowed here (`reports/2026-12-14-milestone-m3-r5/pl6-video-check.txt`). This is the third try (lane 1 on 13 Dec, round 4, and this one), so the stop rule applies. PL-6 stays uncounted until the film is made where ffmpeg-1013 exists (on the Mac, or in a GitHub job that installs it: #7006's question 2 and #7113's question 2).
 
 ## New findings
 * **QA-1290** · Bug (in the test or the find box) · Minor · PF-30s `check_pf30s_find_box_browser.ts` F12 r5-2 fails on main: "the placeholder is not cut off" is 30, 30 and 6 px at 768, 850 and 1024. The same three fail on main before ADOPT-04 (cae6ca30f2^1), so it is older than ADOPT-04. The screenshot at 768 shows "Find a person or file" whole, so the check's canvas measure may not match what is drawn. Owning lane: screens. Replay: `studio/tests/qa/m3-ui-1214/probe-a4-placeholder.cjs`.
