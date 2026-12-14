@@ -41,7 +41,7 @@ function focusPage(col: HTMLElement | null) {
     if (document.activeElement && document.activeElement !== document.body) return;
     const h = col.querySelector<HTMLElement>("h1");
     const to = h ?? (Date.now() > until ? col.closest<HTMLElement>("main") ?? col.querySelector<HTMLElement>("main") : null);
-    if (!to) { requestAnimationFrame(step); return; }
+    if (!to) { if (Date.now() <= until) requestAnimationFrame(step); return; }   // review r1 Nit 1: never an endless loop
     if (!to.hasAttribute("tabindex")) to.setAttribute("tabindex", "-1");
     to.focus({ preventScroll: true });
   };
@@ -56,7 +56,7 @@ class Boundary extends React.Component<Props, { failed: boolean; round: number; 
   // Any move clears it, a link to the same address too (break m2: each navigation has its own key).
   componentDidUpdate(prev: Props) {
     if (this.state.failed && (prev.at !== this.props.at || prev.nav !== this.props.nav)) this.setState({ failed: false });
-    if (this.col) { const col = this.col; this.col = null; if (!this.state.failed) focusPage(col); }   // failed again: its own Try again stays
+    if (this.col) { const col = this.col; this.col = null; if (!this.state.failed) focusPage(col); }   // failed again: the error state is drawn afresh (focus on it: a later row, review r1 P-1)
   }
   again = (e: React.MouseEvent<HTMLElement>) => {
     this.col = e.currentTarget.closest<HTMLElement>("[data-route-error]")?.parentElement ?? null;
