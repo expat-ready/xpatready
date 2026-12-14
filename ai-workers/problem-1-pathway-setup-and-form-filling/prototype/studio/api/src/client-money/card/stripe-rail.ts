@@ -4,7 +4,7 @@
 // The calls are written to the library's types (step 0's docs read was blocked on the cloud network); only the event check
 // runs in the suite (no network). tests/journeys/stripe-proof.ts calls each once on Stripe test mode; a call leaves the
 // list below only when a committed run record shows its step PASS (check_stripe_proof_lines.ts, STRIPE-PROOF-TEST-MODE).
-// NOT PROVEN ON STRIPE YET: createAccount, accountLink, readAccount, createHostedPayment, expireOtherHostedPayments, readPaymentIntent, listSucceededIntents, refund, verifyEvent
+// NOT PROVEN ON STRIPE YET: createAccount, accountLink, readAccount, createHostedPayment, expireOtherHostedPayments, readPaymentIntent, listSucceededIntents, refund, readDispute, readRefund, verifyEvent
 import Stripe from "stripe";
 import { AccountId, AccountLinkInput, CreateAccountInput, HostedPaymentInput, envelopeOf, RailAccountGone, RailNotOurs, RailRefused, RailSignatureError, RefundInput, type CardRail, type RailAccount, type RailDispute, type RailIntent, type RailRefund } from "./rail.ts";
 
@@ -113,7 +113,7 @@ export class StripeCardRail implements CardRail {
   }
 
   /** CONNECT-DISPUTES-REFUNDS (stripe 23.1.0 Disputes.d.ts, Refunds.d.ts): read on the firm's account, never from the
-   *  event's body. NOT PROVEN ON STRIPE YET (STRIPE-PROOF-TEST-MODE). */
+   *  event's body. Both are named on this file's not-proven marker line above its imports (STRIPE-PROOF-TEST-MODE). */
   async readDispute(account: string, disputeId: string): Promise<RailDispute> {
     let d: Stripe.Dispute;
     try { d = await this.stripe.disputes.retrieve(disputeId, {}, { stripeAccount: AccountId.parse(account) }); } catch (e) { throw gone(e, "dispute"); }

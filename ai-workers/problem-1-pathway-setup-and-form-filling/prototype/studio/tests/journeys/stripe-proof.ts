@@ -73,6 +73,10 @@ export const PROOF_CALLS: { file: string; call: string; step: Step }[] = [
  *  Stripe's event with a secret of its own, so verifyEvent is proven only by a real signed Connect delivery. */
 export const KEPT_UNPROVEN: { file: string; call: string; why: string }[] = [
   { file: "api/src/client-money/card/stripe-rail.ts", call: "verifyEvent", why: "needs a delivery signed by Stripe with the Connect endpoint's own secret" },
+  // CONNECT-DISPUTES-REFUNDS: the two reads behind a chargeback and a failed card refund. No step of this walk opens a
+  // dispute or fails a refund, so neither can be proven here; they stay on the NOT PROVEN line until a walk step does.
+  { file: "api/src/client-money/card/stripe-rail.ts", call: "readDispute", why: "no step of this walk opens a dispute (CONNECT-DISPUTES-REFUNDS)" },
+  { file: "api/src/client-money/card/stripe-rail.ts", call: "readRefund", why: "no step of this walk fails a refund (CONNECT-DISPUTES-REFUNDS)" },
 ];
 /** A run record: what a keyed run proved, committed under evidence/stripe-proof/ by the person who ran it. */
 export type ProofRecord = { mode: "test"; ranAt: string; commit: string | null; dirty: boolean; steps: { step: Step; verdict: "PASS" | "FAIL" | "HELD"; ids: Record<string, string>; lines: string[] }[] };
