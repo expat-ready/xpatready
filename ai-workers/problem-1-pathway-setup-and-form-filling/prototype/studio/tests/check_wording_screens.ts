@@ -26,7 +26,7 @@ ok("QA-504 pass: a platform key names the Platform Owner; see, see your own and 
   /manage the platform settings\. Ask the Platform Owner/.test(sys) && permissionAction("agent/case:view.own") === "see your own cases" && permissionAction("agent/prospect:view.all") === "see everyone's prospects" && permissionAction("agent/invoice:show") === "see invoices", sys);
 // Review r1 I2: every key literal in api/src reads as words of its own, never the key and never a hyphenated verb.
 const grepOut = (args: string[]) => { try { return execFileSync("grep", args, { encoding: "utf8" }); } catch { return ""; } };
-const allKeys = [...new Set((grepOut(["-rhoE", String.raw`"(agent|system)/[a-z-]+:[a-z.-]+"`, ROOT + "api/src"]).match(/(agent|system)\/[a-z-]+:[a-z.-]+/g) ?? []).concat(["agent/report:view.own", "agent/report:view.all", "agent/report:view-financial", "agent/report:export"]))];
+const allKeys = [...new Set((grepOut(["-rhoE", String.raw`"(agent|system)/[a-z-]+:[a-z.-]+"`, ROOT + "api/src"]).match(/(agent|system)\/[a-z-]+:[a-z.-]+/g) ?? ([] as string[])).concat(["agent/report:view.own", "agent/report:view.all", "agent/report:view-financial", "agent/report:export"]))];
 const unworded = allKeys.filter((k) => !hasOwnWords(k) || KEY.test(permissionAction(k)) || /[:/]|\{t\}/.test(permissionAction(k)));
 ok(`QA-504 pass (review r1 I2): all ${allKeys.length} key literals in api/src have words of their own ("share notes with the client", "set when booking types can be booked")`,
   allKeys.length > 140 && unworded.length === 0 && permissionAction("agent/note:share-with-client") === "share notes with the client" && permissionAction("agent/booking-event-type:configure-availability") === "set when booking types can be booked", unworded);

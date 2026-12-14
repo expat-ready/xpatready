@@ -106,3 +106,69 @@ Not run. The API at this head does not start (Important 1), so no journey can be
 4. `withoutCodes(s.title)` and a real-text test (Important 4)
 
 Reviewer: Block f81b5326585ad1790c88d254b6dd6652b6ee6475
+
+---
+
+# Round 2 (diff only): head 17bfac6f46aa7564c6f1a92e5e0bffcfbf9ae773
+
+Scope: only `git diff f81b532..17bfac6` (commits 807ba8dc9, c4ef42743, 1f8fd54c4, 17bfac6f4), per REVIEW.md §6.
+
+**1 Important, 0 Nit, 0 Pre-existing**
+
+## Round-1 findings
+| Round 1 | Status at 17bfac6 | Evidence |
+|---|---|---|
+| Important 1 (banner import, API would not build) | **Fixed** (root cause) | `banner/service.ts:23-24` imports are in the right order. The isolated copy started and answered on :4461. |
+| Important 2 (refusal words for multi-word verbs) | **Fixed** (root cause) | `VERB`/`AREA` tables in `permission-words.ts`. `check_wording_screens.ts` reads all 152 key literals, and every one has words of its own. On the copy the refusals read: "manage staff", "manage the firm's switches", "see the activity log". |
+| Important 3 (reports refusals printed keys) | **Fixed** | `reports/routes.ts:52,63,74,105`, plus the booking feed (`feed.ts:51`) and consult (`consult/service.ts:57`). `booking/service.ts:122` is left as a named exception (open PR #6796), which I accept. |
+| Important 4 (stage titles kept their codes) | **Fixed** (root cause) | `demo-finished-story.tsx:78` uses `withoutCodes(s.title)`. Walked live: all 8 titles show without codes. |
+| Nit 1 (On/Off on every boolean) | Fixed | `render.ts` limits On/Off to setting keys, with its own fail check. |
+| Nit 2 (codes regex too wide) | Fixed | The regex now matches only our own code families; "(T4)" and "(IMM5257)" are kept. |
+
+## New in this diff
+
+### Important 5: the new test breaks CI's type check (type error in a test; a claim the tests do not prove)
+`prototype/studio/tests/check_wording_screens.ts:29` gives four `TS2322: Type 'string' is not assignable to type 'never'` errors. `(… .match(/…/g) ?? [])` types the empty array as `never[]`, so `.concat(["agent/report:view.own", …])` does not type-check.
+
+`node product/tools/typecheck.mjs` (CI's "types" job, P-291) exits 1 and reports these as new errors that are not in `typecheck-known.txt`. Base 3bc0a01d7 has no error in this file. The PR body's "typecheck: no new errors" is therefore not true.
+
+The run also listed two `../p2/runner.ts` errors (a missing `@anthropic-ai/sdk` and an implicit `any`). Those come from my sandbox lacking p2's packages; base shows the same, so they are not this PR's.
+
+Fix (one line): `(grepOut([...]).match(/…/g) ?? ([] as string[]))`, or wrap the match as `[...(… ?? [])]`. Then rerun `typecheck.mjs`, which should exit 0.
+
+## What I ran at 17bfac6
+* `check_wording_screens.ts`: 20 passed, 0 failed.
+* `check_ir9_plain_words.ts`: 21/21.
+* With `--tsconfig api/tsconfig.json`, each on its own scratch database:
+
+  | Suite | Result |
+  |---|---|
+  | `check_aud4_firm_log.ts` | 33/33 |
+  | `check_pf115_registry.ts` | 26/26 |
+  | `check_fo3a2_feed.ts` | 26/26 |
+  | `check_pfr1_reports.ts` | 72/72 |
+  | `check_pf4s_system_signin.ts` | 104/104 |
+  | `check_pf116_staff_timeout.ts` | 34/34 |
+* `check_pf118_business_browser.ts` (Usage table and CSV): 20/20, on its own isolated copy `rvw2b` :4462 with `PLATFORM_SYSTEM_IDENTITY=local`.
+* `tsc -p web/tsconfig.json`: clean.
+* `typecheck.mjs`: exit 1 (Important 5).
+
+## Journey test (reviewer role)
+Walked as a person on an isolated copy (`isolated.sh rvw2 4461`, `AI_LIVE=off PLATFORM_IDENTITY=local`; never :4400), then stopped it:
+1. **Case officer, by address, /platform/team:** "Not available · Your role does not let you manage staff. Ask your firm's Owner or an Admin if you need it." No key appears. The API's 403s for the firm switch and the Activity log read in the same way.
+2. **Owner turns At-risk marks off, then on; My account › Activity log:** "Setting changed: At-risk marks" with "At-risk marks: On → Off" and then "Off → On". The page shows no `case.at_risk_marks`, no true/false and no firm key. The CSV export still has the stored sentence and the raw `case.at_risk_marks: true → false`, as its comment promises.
+3. **Author, Demo › Load the finished story (by screens, RESET typed):** finished, and all 8 titles read without codes ("The family case moves to release 2" …). The results keep "IMM 5257", "IMM 5476" and "IMM 5645".
+4. **Console › Business › Usage:** covered by the pf118 browser suite, which passed (the features are named in words and the CSV reads "Usage,Billing").
+
+Notes for a later row, not findings:
+* One "Still waits" line still shows "(P-349 row 12b's method, samples/validated-imm5257-paper.json)". That is HELD text in `finished-story.ts`, which this diff does not touch, and the PR names QA-1116 as only partly fixed.
+* "refund billing payments" (for `system/billing:refund`) reads a little stiffly.
+
+**Journey score: 8/10.** Every screen the PR touches reads plain words and the walks finish. I took points off for the remaining decision code in one "Still waits" line and the stiff refund wording. Neither is a defect this diff adds.
+
+**Verdict: Block (round 2; REVIEW.md §6: an Important still open after round 2 is a Block, and the tech lead decides).** Fix list:
+1. `tests/check_wording_screens.ts:29`: type the empty array (`?? ([] as string[])`) so `typecheck.mjs` exits 0 (Important 5).
+
+Everything else from round 1 is fixed. Once this one line is fixed and `typecheck.mjs` exits 0, I see nothing else blocking.
+
+Reviewer: Block 17bfac6f46aa7564c6f1a92e5e0bffcfbf9ae773

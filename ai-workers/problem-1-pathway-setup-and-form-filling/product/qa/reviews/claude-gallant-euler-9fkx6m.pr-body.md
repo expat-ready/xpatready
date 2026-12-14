@@ -56,13 +56,15 @@ Mutation: main itself (no permission-words.ts) -> check_wording_screens.ts canno
 ## Review findings, each answered once
 * Reviewer round 1 on f81b5326585ad1790c88d254b6dd6652b6ee6475: Block. I1 (the API did not compile: banner/service.ts's import inside a multi-line import): fixed in 807ba8dc9 (found by the isolated copy failing to start; `npm run typecheck` then: no new type errors). I2 (multi-word verbs read badly: "share with client note"): fixed in c4ef42743, word tables for every verb and area; fail test "QA-504 pass (review r1 I2)" reads all 152 key literals of `api/src`. I3 (reports still printed keys): fixed in c4ef42743, plus the booking feed and consult (the review's Pre-existing 1); booking/service.ts left (open PR #6796), named in "QA-504 fail". I4 (the stage titles kept their codes): fixed, the title goes through `withoutCodes`; test "QA-1116 pass (review r1 I4)" reads the real titles from `finished-story.ts`. Nit 1 (On/Off on any audit line): fixed, setting keys only; test "QA-870 fail (review r1 Nit 1)". Nit 2 (strips "(T4)"): fixed, our own code families only; tested in "QA-1116 fail".
 
+* Reviewer round 2 on 17bfac6f46aa7564c6f1a92e5e0bffcfbf9ae773 (diff since f81b532): Block. I1–I4, Nit 1 and Nit 2 confirmed fixed; journey walk 8/10 on an isolated copy (Team refusal, Activity log, finished story, Usage). I5 (new: `check_wording_screens.ts:29` typed `never[]`, 4 TS2322, `typecheck.mjs` exit 1): fixed, `?? ([] as string[])`; `npm run typecheck`: no new type errors (15 known), exit 0. Its two notes for a later row: a "Still waits" line keeps "(P-349 row 12b's method, …)" (words inside a bracket, in `finished-story.ts`, held by #6765) and "refund billing payments" reads stiffly (kept: no screen shows it today; a word table entry when a screen does). Round 3 is a fresh reviewer's whole-head review (REVIEW.md §6).
+
 ## Checks
 * `tsx studio/tests/check_wording_screens.ts`: 20 passed, 0 failed (exit 0).
 * `tsx studio/tests/check_ir9_plain_words.ts`: 21 passed, 0 failed (exit 0).
 * `run-suites.sh --changed origin/main..HEAD` chose 951 suites (the shared guard): per `/next` §4 only the touched files' suites ran here, with `--only`; the PR's check runs the rest.
 * Round 0 (807ba8dc9): check_ag11_docchase 32/32, check_aud4_firm_log 33/33, check_pf115_registry 26/26, check_fo3w_booking_browser 67/67, check_c75_review_page_browser 37/37 (exit 0 each); check_pf118_business_browser failed B4 on the old "permission" word: fixed in c4ef42743.
 * Round 1 (after the review's fixes): check_wording_screens 20/20, check_pf118_business_browser 20/20, check_fo3a2_feed 26/26, check_fo3a2_consult_record 39/39, check_pf116_staff_timeout 34/34, check_pf115_registry 26/26, check_pfr1_reports 72/72, check_pf4s_system_signin 104/104, check_fo7r3_exports 49/49, check_aud4_firm_log 33/33, check_ir9_plain_words 21/21, check_ag11_docchase 32/32 (exit 0 each; pf115, pfr1 and pf4s after their old key-word assertions moved to the new words).
-* `npm run typecheck`: no new type errors (15 known, 0 fixed), exit 0.
+* `npm run typecheck` after round 2's fix: no new type errors (15 known, 0 fixed), exit 0 (the earlier run at 807ba8dc9 came before the test's typed line).
 * `graph.mjs --check`: exit 0. `count-any.mjs --against origin/main`: 413, the same as the base. eslint on every changed file: exit 0.
 
 ## On the demo
