@@ -31,3 +31,11 @@ The range was widened from 2426eba1..a4a5bd4715 to the head 0308ddae, because th
 Reviewer: Block 0308ddaedd427cdcb71433e9f0a034f7e7071d1b
 
 Fixes waiting for the tech lead's go (nothing is pushed until #7053 merges): (1) put back QA-815's Undo wait in tests/check_w1_structure_browser.cjs:213, which the a4a5bd47 hand merge dropped; (2) add the `i` flag to the address test in frame.tsx:210; (3) a held-chunk pick row and an upper-case address row in tests/check_adopt04_split_browser.ts that fail without the fix; Nit: "Open a case" visible in the bk4a step at :71.
+
+## Staged 14 Dec, round 11 (fresh reviewer, diff only 0308ddae..583c39cd, as the tech lead asked at 13:2x IST; replaces the round-10 Block above)
+
+Round 11 approves 583c39cd, with 0 Important, 1 Nit and 0 Pre-existing; see product/screens/ADOPT-04/review.md "Round 11". All four round-10 findings are fixed. Both new picker rows were proved by mutation: the old line gives 60/61, and so does a missing `i` flag. Every later commit is records only: `git diff 583c39cd479a1e1cafc9ee71baa58960f5745dac..<PR head> --stat` shows only review.md and this file. The optional Nit (split check line 135: also require `frameHeld === "studio"`) is left as a follow-up, so the approved head does not move.
+
+Reviewer: Approve 583c39cd479a1e1cafc9ee71baa58960f5745dac
+
+Lead-read: app code changed since the read of 019652b8: `components/workspace.tsx` (7067dc67), `modules/platform/terms/terms-gate.tsx` (2426eba1), `components/frame.tsx` `pick()` (4d87a436 + 583c39cd).

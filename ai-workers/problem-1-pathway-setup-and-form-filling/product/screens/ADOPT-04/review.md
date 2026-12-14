@@ -288,3 +288,43 @@ Journey score (scoped to the person picker, the one screen behaviour this range 
 **Verdict: Block.** To fix: (1) restore main's QA-815 lines at `check_w1_structure_browser.cjs:213-216`; (2) add the `i` flag at `frame.tsx:210`; (3) add a held-chunk pick row (plus an upper-case address row) that fails without the fix.
 
 Reviewer: Block 0308ddaedd427cdcb71433e9f0a034f7e7071d1b
+
+## Round 11 (fresh, diff only: 0308ddae..583c39cd)
+
+**0 Important, 1 Nit, 0 Pre-existing**
+
+Scope: `git diff 0308ddae 583c39cd`. c8bd5d7c is records only (this file and the pr-comments file). The app and test changes are in 4 files under `prototype/studio/`. I did not re-review earlier rounds.
+
+**Round 10 findings**
+- **R10-1 (QA-815 Undo wait, the flaky Undo check): fixed.** `git fetch origin main; git diff origin/main HEAD -- tests/check_w1_structure_browser.cjs` shows one hunk only, at `:474-478`: this PR's ADOPT-04 loading wait (approved in round 9). Main's `undoGone` wait at `:213-216` is back, word for word. On a fresh database, `check_w1_structure_browser.cjs` passed both the QA-58 fail-guard step and the loading step.
+- **R10-2 (case-sensitive area test): fixed.** At `web/src/components/frame.tsx:210` the test is now `/^\/(cases|clients)(\/|$)/i`.
+- **R10-3 (no test fails without the fix): fixed.** There are two new rows in `tests/check_adopt04_split_browser.ts:118-145`. Both are bounded condition waits (`waitForURL`, `waitFor` detached). Each result feeds `ok(...)`, so a wrong behaviour turns the row into a FAIL instead of a silent pass. I proved this by mutation:
+  - `frame.tsx:210` set to `const studioNow = area === "studio";`, copy restarted (bundle rebuilt): the **held-chunk row FAILS** ("frame on screen: studio … (/cases)") and the run is 60/61.
+  - The `i` flag removed, copy restarted: the **/CASES row FAILS** ("(/CASES)") and the run is 60/61.
+  - After each mutation I restored the file with `git checkout HEAD -- web/src/components/frame.tsx`.
+- **R10-4 (Nit, a wait whose result no step checks): fixed.** `tests/check_bk4a_browser.cjs:70` now also asserts that "Open a case" is visible.
+
+**Findings (this diff)**
+1. **Nit: the held-chunk row reports which frame is on screen but does not assert it. Bug class: weak assertion (a precondition is not checked).** At `tests/check_adopt04_split_browser.ts:131`/`:135`, `frameHeld` only goes into the row's label. The row proves the fix only while the pick happens in the Studio frame (`frameHeld === "studio"`, which is true today). If the case area's chunk were ever preloaded or cached, the row would pick in the case frame. It would still pass at HEAD, but it would no longer fail for the old `area` line. Fix: add `frameHeld === "studio" &&` to the condition at `:135`.
+
+| Check | Result |
+|---|---|
+| `git diff origin/main HEAD -- tests/check_w1_structure_browser.cjs` | only the `:474-478` ADOPT-04 loading wait |
+| `zsh tools/isolated.sh rev11 4483 start AI_LIVE=off PLATFORM_IDENTITY=local` | started on :4483 |
+| `npx tsx tests/check_adopt04_split_browser.ts 4483 xr_studio_rev11` at HEAD | 61/61 PASS (run twice, before and after the mutations) |
+| mutation `studioNow = area === "studio"` + restart | held-chunk row FAIL, 60/61 |
+| mutation: `i` flag removed + restart | /CASES row FAIL, 60/61 |
+| `node tests/check_bk4a_browser.cjs 4483` at HEAD | 48/48 PASS, exit 0 |
+| stop, fresh start; `node tests/check_w1_structure_browser.cjs 4483 xr_studio_rev11` | 149 passed, 0 failed |
+| `npx tsx tests/check_adopt04_chunks.ts` | `PASS: ADOPT-04 chunk check` |
+| `bash product/tools/flaky-guard.sh origin/main...HEAD` | exit 0, "no wait, retry or skip added to a test" |
+| `zsh tools/isolated.sh rev11 4483 stop` | stopped and removed; `git status` clean apart from this file |
+
+Journey score (scoped to the person picker, the one screen behaviour this range changes): **9.5/10**.
+- Studio → Case officer → Content reviewer lands in the Studio, including while the case area's code is held and on a typed `/CASES`.
+- Round 10's half point off (task completed) is recovered.
+- I could not test with a real screen reader.
+
+**Verdict: Approve.** No Important finding is open. Nit 1 is optional.
+
+Reviewer: Approve 583c39cd479a1e1cafc9ee71baa58960f5745dac
