@@ -14,6 +14,7 @@
 //         the release naming each by their staff id and their name;
 //      d. older history: a line written as user-A still reads "Configuration author"; our staff's lines read their name;
 //         a firm's staff member never reads it;
+//      g. 25 stale saves at once of a document line our staff saved last: each 409 naming them, none 500 (breaker m5);
 //      f. a draft with no author found (a form's role approved on To review): its submitter still cannot approve (breaker);
 //      e. a library change waiting on To review, its proposer's id re-cased: the proposer cannot decide it (403), another
 //         content staff member can.
@@ -184,6 +185,17 @@ async function throughApi() {
   ok("IJ-5 fail (e): the proposer cannot decide their own library change, however their id is spelt (403)", mineBack.status === 403 && /A different person decides/.test(JSON.stringify(mineBack.body)) && sql(`select status from library_change where id = '${lc}'`) === "WAITING", mineBack);
   const otherBack = await as(R.token)("POST", `/library/changes/${lc}/return`, { note: "IJ-5: returned by a second person" });
   ok("IJ-5 pass (e): another content staff member decides it (returned)", otherBack.status < 300 && sql(`select status || '|' || decided_by from library_change where id = '${lc}'`) === `RETURNED|ourstaff:${R.id}`, otherBack);
+
+  // g. breaker m5 (round 2): a stale save of a document line our staff saved last answers 409 naming them, never 500. The
+  // name is read in the save's own transaction (25 at once used to fill the connection pool: P2028, 500s).
+  const cfg = (await as(A.token)("GET", `/combinations/${wp}/config`)).body, req = cfg?.snapshot?.document_requirements?.[0];
+  const reqBody = (base?: string) => ({ documentTypeKey: req.document_type_key, attachMode: req.base_or_conditional === "conditional" ? "ANSWER_CONDITIONAL" : "COMBINATION_MANDATORY", condition: req.condition, conditionPlain: req.condition_plain, appliesToRoles: req.who, providedBy: req.provided_by, sourceQuote: req.source_quote, sourceFile: req.source_file, ...(base ? { baseRevision: base } : {}) });
+  const reqPath = `/combinations/${wp}/requirements/${encodeURIComponent(req?.lineage ?? "")}`;
+  const mine = await as(A.token)("PATCH", reqPath, reqBody());
+  ok("IJ-5 setup (g): the author saves a document line, so its newest row is theirs", !!req && mine.status < 300, { req: !!req, status: mine.status, body: words(mine) });
+  const stale = await Promise.all(Array.from({ length: 25 }, () => as(A.token)("PATCH", reqPath, reqBody("2020-01-01T00:00:00.000Z"))));
+  const tally: Record<number, number> = {}; for (const r of stale) tally[r.status] = (tally[r.status] ?? 0) + 1;
+  ok("IJ-5 fail (g, breaker m5): 25 stale saves at once each answer 409 'Changed by Content author (Sample)', none 500", stale.every((r) => r.status === 409 && /Changed by Content author \(Sample\)/.test(words(r))), tally);
 }
 
 decisions();

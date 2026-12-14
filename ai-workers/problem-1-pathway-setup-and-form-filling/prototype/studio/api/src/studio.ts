@@ -916,7 +916,7 @@ export class Studio {
         if (await tx.documentRequirement.findFirst({ where: { combinationId, lineageKey: key } })) key = `${key}:${Date.now().toString(36)}`;
         return tx.documentRequirement.create({ data: { workspaceId, combinationId, lineageKey: key, ...data, version: 1, status: "DRAFT", updatedBy: actor.id } });
       }
-      const rows = await tx.documentRequirement.findMany({ where: { combinationId, lineageKey: lineage } }); await this.sameRevision(rows, b.baseRevision); return (await revise(tx.documentRequirement, rows, data, actor.id, strip)).row;
+      const rows = await tx.documentRequirement.findMany({ where: { combinationId, lineageKey: lineage } }); await this.sameRevision(rows, b.baseRevision, tx); return (await revise(tx.documentRequirement, rows, data, actor.id, strip)).row;
     });
     await this.audit.log(workspaceId, actor.id, lineage ? "updated" : "created", "document requirement", row.lineageKey, `${actor.name} ${lineage ? "changed" : "added"} a ${b.attachMode === "ANSWER_CONDITIONAL" ? "conditional" : "base"} document requirement in "${c.label}" (draft v${row.version})`, data, combinationId);
     return row;
@@ -1010,10 +1010,12 @@ export class Studio {
 
   /** Optimistic concurrency for draft edits: the editor sends the revision it opened (the newest row's save time). If
    *  someone saved this item since, the change is refused rather than silently overwriting theirs. */
-  private async sameRevision(rows: { version: number; updatedAt: Date; updatedBy: string }[], base?: string) {
+  /** IJ-5 (breaker m5): `db` is the caller's client: inside a transaction, the transaction itself, so naming the person
+   *  never needs a second connection while it holds one (many stale saves at once filled the pool: P2028, 500). */
+  private async sameRevision(rows: { version: number; updatedAt: Date; updatedBy: string }[], base?: string, db: Pick<Db, "platSystemStaff"> = this.db) {
     if (!base) return;
     const newest = [...rows].sort((a, b) => b.version - a.version)[0];
-    if (newest && newest.updatedAt.toISOString() !== base) fail(`Changed by ${actorNameOf(newest.updatedBy, await ourStaffNames(this.db, [newest.updatedBy]))} at ${newest.updatedAt.toISOString().slice(11, 19)} UTC while you were editing. Your change was not saved; reopen the item to see the current version.`, HttpStatus.CONFLICT);
+    if (newest && newest.updatedAt.toISOString() !== base) fail(`Changed by ${actorNameOf(newest.updatedBy, await ourStaffNames(db, [newest.updatedBy]))} at ${newest.updatedAt.toISOString().slice(11, 19)} UTC while you were editing. Your change was not saved; reopen the item to see the current version.`, HttpStatus.CONFLICT);
   }
 
   /** Revision tokens for the draft editors (not part of the configuration or its fingerprint). */

@@ -97,3 +97,76 @@ member", "never the raw `ourstaff:<uuid>`".
 - review-proposals' `appliedBy` path (needs AI-drafted proposals; AI off): the same `sameActor` call as the parts above.
 - Client link and portal routes: grep only, no configuration names are read there.
 - Concurrent approve by two staff members (pre-existing, not IJ-5); the web (IJ-6, not built here).
+
+# Round 2 (commit `7ceffb3e4aa85157d162f215eb5650042c9f2e97`)
+
+Copy: `isolated.sh br2_ij5 4598 start --ttl 60 AI_LIVE=off PLATFORM_IDENTITY=local PLATFORM_SYSTEM_IDENTITY=local`,
+started from 7ceffb3e and stopped at the end. The builder committed 033a6498 and f08e2941 during the round; both change
+records only, no code. Baseline: `tests/check_ij5_second_person_staff.ts 4598 xr_studio_br2_ij5`: 37 passed, 0 failed.
+Live AI off, US$0.
+
+**Verdict: the Blocker is fixed; one new Minor.** B1, m2 and m3 are fixed. m1 and m4 are left to the tech lead / IJ-6
+and are not re-reported here.
+
+## Rechecks
+- **B1 (one person submits and approves): fixed.** In a clean case on `wp.family`, the content author proposed IMM 5409's
+  role and the reviewer approved it on To review. The author (given the approver role) submitted, the reviewer signed,
+  then the author approved: **409** "Release refused: you submitted it, so a different person releases it (BR-14)".
+  POST /api/pack/release gave **403**. Nothing was released (count 4 → 4).
+  - Control: the content approver then released it as v5, whose `author_id` is `""`. That confirms no author was found,
+    so the new `authors.length ? authors : [""]` path (`studio.ts:1127`) was the one tested.
+  - The same held for IMM 5476 (v4, where a "renamed" line made the reviewer the author) and for the test's IMM 1295
+    run. It also held with `x-actor: user-B` added (409).
+  - Other ways to get an empty author list:
+    - A field rename approved by a second person is released straight to the library, so the combination has nothing
+      to submit.
+    - Audit lines cannot be aged or removed: the `aud_event_no_change` trigger refuses UPDATE. So "every author line
+      gone" cannot be faked.
+    - The submitter check now runs on every path.
+- **m2 (/api/releases to firm staff): fixed.** I read it with `x-staff-session` (POST /api/platform/session/local
+  sample-firm, user-R, secondStep). `names` shows "Content author" for author and submitter and "Content approver" for
+  approver on v2 to v5. Older rows keep their simulated names ("Configuration author", "Approver"). No "(Sample)" name
+  and no `ourstaff:` appear inside `names`; the top-level raw ids are m1.
+- **m3 (409 "Changed by …"): fixed.** Each case below was a stale save by the approver (given the author role):
+  - PATCH on combination forms (IMM 5475), rules (R-01) and document requirements: each gave 409 "Changed by Content
+    author (Sample) at … UTC".
+  - Last saver stored as `OURSTAFF:<UPPER>`: the 409 still names the content author.
+  - An unknown staff uuid, or `ourstaff:not-a-uuid`: "ExpatReady staff member", never the raw id.
+- **Review queue "mine": holds.** The author (given the reviewer role) proposed IMM 5802's role, and I then set
+  `proposed_by` to upper case. Their own To review (`?filter=all`) shows it as `waiting`: "You proposed it; a different
+  person approves or returns it". The reviewer sees `needs`. A returned change with the proposer's id re-cased offers
+  "Correct or withdraw" to its proposer. Approving their own change gave 403. A firm session on /review-queue gave 403.
+- Firm /api/activity (173 lines): 69 lines read "ExpatReady staff member" and none carries a staff name. The only
+  "(Sample)" strings come from Sample program names.
+
+## New finding
+**m5 Minor. 15 or more stale saves at once on a document requirement return 500 and hold the API's connections for
+about 5 s.**
+- Why: the 409's name lookup (`sameRevision` → `ourStaffNames(this.db, …)`, `studio.ts:1016`) now runs while
+  `saveRequirement` holds an interactive transaction (`studio.ts:908`, `919`). The lookup uses `this.db`, not `tx`, so
+  it needs a second pool connection. When the pool is full, every holder waits for another connection until the
+  transaction times out (Prisma P2028, `studio.ts:908` in `var/isolated-logs/br2_ij5-api.log`).
+- Did: parallel PATCH /combinations/wp/requirements/:lineage with one stale `baseRevision`.
+  - Newest row by `ourstaff:<A>`: 1, 5 or 10 at once gave all 409. 15 gave 5×409 + 10×500, 25 gave 1×409 + 24×500,
+    60 gave 9–17×409 + 43–51×500, each taking about 5 s.
+  - The same 60 with the newest row set to `user-A` (no lookup): 60×409 in 0.6 s, repeated twice.
+- Expected: every save gets 409 "Changed by …".
+- Scope: rules and forms run the lookup outside a transaction and are not affected. `document-sets.ts:116` passes `tx`.
+  Such load is unlikely with a handful of content staff, but while it lasts it holds the whole pool.
+
+## Held (round 2)
+- Audit lines are insert-only (UPDATE refused by trigger).
+- Concurrent rule saves on one base: one 200 and one 409, with nothing overwritten.
+- A firm session on Studio routes gets 403.
+
+## Not a finding (noted)
+- The To review list's `by` and "Returned by" read "A person" for our staff (`review-queue.ts:56` `nameOf`). The PR
+  body leaves the Studio's "A person" fallbacks to later work.
+- A role-only change approved on To review leaves the release with no author. Its proposer could release it if someone
+  else submits it. This is guarded by the second person on To review and predates IJ-5, whose rule (one person does not
+  both submit and approve) holds.
+
+## Not exercised
+- A held upload with `created_by` re-cased in the queue: it uses the same `sameActor`, and round 1 covered the decide
+  routes.
+- The web pages (IJ-6).

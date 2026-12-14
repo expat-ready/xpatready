@@ -30,11 +30,12 @@ Duplicate check: searched `BACKLOG*.md` and `history/BACKLOG-done-*.md` (IJ-5 on
 ## Done when
 Done when: `tests/check_ij5_second_person_staff.ts` shows the same staff member cannot submit and approve one release; two different content staff can; an old line written as `user-A` still reads "Configuration author"; and the reviewer approves. Stop after 3 tries (1 used: the test passed on its first run; round 1 then made it fail on main).
 
-`tests/check_ij5_second_person_staff.ts` on a fresh isolated copy (`isolated.sh rt_ij5 4595 start AI_LIVE=off PLATFORM_IDENTITY=local PLATFORM_SYSTEM_IDENTITY=local`): **37 passed, 0 failed, exit 0** at the round 2 commit (34 at 4b2749cd51, 29 at 99521221746). Parts (a) and (c) alone would pass on main too, because IJ-4 already stores staff ids in lower case (review finding 1). Parts (b) and (e), and part 1's key checks, are the ones main's raw `===` fails. On the Sample's work-permit combination, through the API with the three Sample content staff's sessions:
+`tests/check_ij5_second_person_staff.ts` on a fresh isolated copy (`isolated.sh rt_ij5 4595 start AI_LIVE=off PLATFORM_IDENTITY=local PLATFORM_SYSTEM_IDENTITY=local`): **39 passed, 0 failed, exit 0** at the m5 fix commit (37 at 7ceffb3e4a, 34 at 4b2749cd51, 29 at 99521221746). Parts (a) and (c) alone would pass on main too, because IJ-4 already stores staff ids in lower case (review finding 1). Parts (b) and (e), and part 1's key checks, are the ones main's raw `===` fails. On the Sample's work-permit combination, through the API with the three Sample content staff's sessions:
 * `PASS  IJ-5 fail (a): they cannot sign their own submission (403)`
 * `PASS  IJ-5 fail (a): the same staff member cannot submit and approve one release (409, a different person releases it)` (an author who also holds the approver role), and nothing released
 * `PASS  IJ-5 fail (b): however the id is spelt, the submitter cannot sign their own submission (403)` and `… cannot approve what they submitted (409, 'you submitted it')`. An approver who also holds the author role submits another staff member's change; the stored id is then re-cased to `OURSTAFF:<ID>`. Nothing released.
 * `PASS  IJ-5 fail (f, breaker Blocker): with no author found, the submitter still cannot approve (409, 'you submitted it')`. The draft's one change is a form's role, approved on To review, so no author is found; the same staff member submits and approves. Without the fix: `FAIL … status 201` (released).
+* `PASS  IJ-5 fail (g, breaker m5): 25 stale saves at once each answer 409 'Changed by Content author (Sample)', none 500`. Before the fix: `FAIL … {"409":7,"500":18}`.
 * `PASS  IJ-5 fail (e): the proposer cannot decide their own library change, however their id is spelt (403)`; `PASS  IJ-5 pass (e): another content staff member decides it (returned)`
 * `PASS  IJ-5 pass (c): two different content staff release it (201)`; the release row names them by `ourstaff:<id>`; the combination says who approved by name; `/api/releases` by role
 * `PASS  IJ-5 pass (d): an old line written as user-A still reads 'Configuration author'`; our staff's line reads their name; a firm's staff member reads "ExpatReady staff member" and the line's words without the name
@@ -65,6 +66,10 @@ Docs read: none (no new library API).
   * m1 (firm staff still receive our staff's raw ids on /api/releases and /api/activity): not a name; Question 3.
   * m2 (/api/releases read with a real firm session said "ExpatReady staff member", not the role): fixed in 4b2749cd51 (each column's fixed role words, no database read).
   * m3 (the 409 "Changed by …" message did not name our staff): fixed in 4b2749cd51 (review nit 3).
+* Round 2 at 7ceffb3e4a (`screen-reviewer`, diff since 99521221746): **Approve**, 0 Important, 0 Nit; every round 1 finding fixed; its own run 37/0. It also checked that a different approver still releases after the `[""]` fallback (201).
+* Breaker round 2 at 7ceffb3e4a: the Blocker is fixed (409 "you submitted it" on approve, 403 on pack release, nothing released; with no author truly found, `author_id` ""). Minor 2 and 3 fixed; review-queue "mine" holds with a re-cased id. One new Minor:
+  * m5 (`sameRevision`, made async in round 1, read the person's name with `this.db` inside `saveRequirement`'s open transaction, so 15 or more stale saves at once filled the connection pool: P2028, 500s): fixed in the next commit. `sameRevision` reads with the caller's client (the transaction). Fail test first, part (g): `{"409":7,"500":18}`, then 25 × 409.
+* That push follows round 2, so per REVIEW.md §6 a fresh reviewer reviews the whole current head (`Fresh reviewer:` line).
   * m4 (our staff's own session gets 401 on /api/activity and /api/releases, case-side paths; from IJ-4): IJ-4's Question 4 already gives it to IJ-6, which moves the Studio pages onto the session.
 
 ## Questions
