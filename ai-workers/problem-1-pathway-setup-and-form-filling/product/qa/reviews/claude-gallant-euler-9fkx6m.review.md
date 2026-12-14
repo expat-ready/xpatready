@@ -172,3 +172,118 @@ Notes for a later row, not findings:
 Everything else from round 1 is fixed. Once this one line is fixed and `typecheck.mjs` exits 0, I see nothing else blocking.
 
 Reviewer: Block 17bfac6f46aa7564c6f1a92e5e0bffcfbf9ae773
+
+---
+
+# Fresh reviewer (REVIEW.md §6, after the 2-round limit): whole head f54c0e5fb8fef943fef65fa5755f0204ec1ae322
+
+Scope: the whole diff `git diff 3bc0a01d7..f54c0e5fb` (41 files), read by a reviewer with no earlier round on this PR. Not a risky PR (§5): copy and pure helpers only. The 403 status and `code` (`MISSING_PERMISSION`) are unchanged, and no guard decides differently.
+
+**0 Important, 2 Nit, 1 Pre-existing**
+
+## What I ran at f54c0e5fb
+* `npm run -s typecheck`: "PASS no new type errors (15 known, 0 fixed)". api: 15 known errors; web: 0.
+* `npx eslint` on all 37 changed .ts/.tsx/.cjs files: exit 0.
+* `npx tsx tests/check_wording_screens.ts`: 20 passed, 0 failed, exit 0.
+* Each suite below ran on its own fresh isolated copy, `fr3` on :4443 (screens lane, never :4400). The copy was stopped afterwards.
+
+  | Suite | Result |
+  |---|---|
+  | `check_pf118_business_browser.ts` | 20/20 |
+  | `journeys/j_115.ts` | 25/25 |
+  | `journeys/j_116.ts` | 57/57 |
+  | `journeys/j_118.ts` | 16/16 (see note) |
+  | `journeys/j_119.ts` | 26/26 |
+  | `check_fo3w_booking_browser.ts` | 67/67 |
+  | `check_c75_review_page_browser.cjs` | 37/37 |
+  | `qa/qa_r118_business_walk.ts` | 42/42 |
+  | `check_adopt19_no_access_browser.ts` | 23/23 |
+  | `qa/check_qa_r148_bounce_seen.ts` | 6/8, with B2 (QA-809) passing |
+
+  * j_118: it failed W3 and W4 only when run on the same database right after pf118. Its usage seed is `on conflict do nothing`. On a fresh copy it passes, so the failure comes from the test setup, not this PR.
+  * r148: B1 and B4 are the open bugs QA-808 and QA-811, which that file reproduces on purpose.
+* Old words: I searched `tests/` and `acceptance/` for:
+  * the old sentences: "permission this needs (", "include no report permission", "This needs the permission", "Exporting a report needs", "is not in the shared library.", "We have sent the details" and "Firm …: setting";
+  * key strings asserted inside a 403 detail;
+  * any regex on "permission".
+
+  Every suite that runs in `run-suites.sh` is updated. The only hit left is Nit 2, a qa walk that is not in CI. `check_sec1_walls_smoke.ts:77` is a mock server's own reply and asserts nothing about the API. `NOT_YOURS` ("…this page needs.") is the web's own text, carries no key and is unchanged.
+* Words for real keys:
+  * All 152 key literals in `api/src` go through `permissionAction` with words of their own; the test walks them.
+  * The identity guard requires *all* the declared keys. For several missing keys it joins them with "or", which in the negative ("does not let you A or B") is still true.
+  * Live on the copy, as the Case officer: GET /api/platform/staff gives "Your role does not let you manage staff. Ask your firm's Owner or an Admin if you need it." GET /api/platform/audit gives "…see the activity log…".
+* Nothing needed is hidden:
+  * The Activity log rewrite (`render.ts`) is firm-only. Its only caller is `firm-read/service.ts:152`, so dropping "Firm sample-firm:" loses nothing.
+  * The "(reason)" tail of a setting line is kept. The raw key stays under Advanced and in the CSV.
+  * No free-text search reads the rendered words.
+  * I checked every dotted setting key in `api/src` (45). Each reads sensibly from its last part, and none collides on the Activity log, because `client_money.*` are template names, not settings.
+  * `withoutCodes` strips only our own code families. The change-set R4 line is the one place where something is lost (Nit 1).
+
+## Findings
+
+### Nit 1: the R4 refusal no longer says which item it means (identifier lost with the key)
+`engine/change-set.ts:257` now reads "This field is not in the shared library: choose one from the library's list." Before, it named `it.key`. `web/src/ChangePreview.tsx:60` renders only `p.message` and not `p.item`. So when a change has several items and one has an unknown key, the person cannot tell which item is wrong.
+
+The wording is the one QA-169's own row suggests, so this is a Nit and not a breach of rule 100.
+
+Fix: name the item's position (for example, "Change 2: this field …") or the item's name when it has one, or render `p.item` in `ChangePreview`.
+
+### Nit 2: a qa walk still expects the old refusal words (test left on old words)
+`tests/qa/check_r16_walk.ts:69` W4 tests `/not allowed|permission|can't|cannot/i` against the Team refusal. The page now reads "Your role does not let you manage staff…", which matches none of them, so W4 would fail.
+
+Today the walk stops earlier, at W3's sign-in (`getByLabel(/Work email/i)` times out, line 58, which this diff does not touch). It is also not a `run-suites.sh` suite. So nothing fails now.
+
+Fix: add `does not let you` to the regex.
+
+### Pre-existing 1: other change-set R4 lines still print raw keys (raw key in user words)
+These lines in `engine/change-set.ts` still show raw keys:
+* line 174: "The condition reads ${k}, which is not in the library"
+* line 253: "The key ${it.key} is already taken"
+* line 264: "${it.into} is not an active field"
+
+This is the same class as QA-169, in lines this diff does not change. They need a later row. `front-office/booking/service.ts:122` is already named and held by #6796.
+
+## Journey test (reviewer role, `.claude/skills/journey-test`)
+Walked on the isolated copy `fr3` on :4443 through a headless Playwright browser, by what a person sees.
+
+Journeys:
+1. **Case officer types /platform/team, at 400 px and 1440 px.**
+   * The page shows "Not available · Your role does not let you manage staff. Ask your firm's Owner or an Admin if you need it."
+   * No key appears and there is no sideways scroll. It loaded in about 1.0–1.2 s.
+   * The screenshot is in the scratchpad.
+2. **Case officer opens /platform/activity-log and /platform/reports.**
+   * The Activity log shows its own words ("You do not have access to the activity log. Ask your firm's Owner…").
+   * Reports loads the officer's own dashboard.
+   * The API's 403s read in words, and the status and code are unchanged.
+3. **Owner reads the Activity log, Console Usage and CSV, the finished story, the booking confirmation and the client on the Review page.** These were walked by the scripted suites above, each passing on a fresh copy:
+   * j_118 and pf118: Usage shows "Portal" and "Invite a staff member", and the CSV has "Usage,Portal,9".
+   * fo3w: "We will email the details to …".
+   * c75: "This page is for the firm's staff".
+   * QA-870's On/Off lines: `check_wording_screens.ts`. The round-2 live walk confirmed them.
+
+Score:
+
+| Criterion | Score | Evidence |
+|---|---|---|
+| Task completed | 1 | |
+| Next step obvious | 1 | The refusal names who to ask. |
+| Plain words | ½ | One HELD "Still waits" bracket in `finished-story.ts` (#6765). Nit 1. |
+| Feedback and state | 1 | |
+| Correct data | 1 | 403 and its code unchanged; audit lines unchanged. |
+| Error recovery | ½ | The refusal says whom to ask but offers no link or next action. |
+| Accessibility and screen sizes | 1 | axe clean in pf118, j_115 to j_119 and adopt19; 400 px with no sideways scroll. |
+| Speed | 1 | Under 1.2 s. |
+| Visual quality | 1 | |
+| Trust and sources | 1 | The Sample banner is shown; there is no AI on these screens. |
+
+**Journey score: 9/10. Pass.**
+
+Not tested: a real screen reader, and an intended user's unaided walk (D17/D20, which stay with the founder).
+
+## Questions (left-out work, P-582)
+* These are already named in the PR body: QA-393 (a), (b) and the rest of (c); QA-1116's release names; `booking/service.ts:122`.
+* New: the change-set R4 lines in Pre-existing 1 need a row.
+
+**Verdict: Approve.** No Important is open. Nit 1, Nit 2 and Pre-existing 1 can go to a later row.
+
+Fresh reviewer: Approve f54c0e5fb8fef943fef65fa5755f0204ec1ae322
