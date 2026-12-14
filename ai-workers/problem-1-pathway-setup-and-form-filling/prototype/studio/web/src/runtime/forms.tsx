@@ -104,8 +104,10 @@ function ValidatedState({ caseId, c, form }: { caseId: string; c: FormCopy; form
   const qc = useQueryClient(); const toast = useToast();
   const input = React.useRef<HTMLInputElement>(null);
   const [busy, setBusy] = React.useState(false);
+  // QA-516: a refused file (the unchanged copy, not validated) is said on the line until the next upload, not only in a toast.
+  const [refused, setRefused] = React.useState<string | null>(null);
   async function send(file: File) {
-    setBusy(true);
+    setBusy(true); setRefused(null);
     try {
       const fd = new FormData(); fd.append("file", file, file.name);
       const r = await api<{ copy?: FormCopy }>(`/runtime/form-copies/${c.id}/validated`, { method: "POST", body: fd });
@@ -114,7 +116,7 @@ function ValidatedState({ caseId, c, form }: { caseId: string; c: FormCopy; form
       const back = r.copy?.validated;
       toast.push(back?.current ? { tone: "ok", text: `${form}: validated copy read back` } : { tone: "danger", text: `${form}: read back, not validated. ${back?.words ?? ""}`.trim() });
       void qc.invalidateQueries({ queryKey: ["runtime", "view", caseId] });
-    } catch (e) { toast.push({ tone: "danger", text: (e as Error).message }); }
+    } catch (e) { toast.push({ tone: "danger", text: (e as Error).message }); setRefused((e as Error).message); }
     finally { setBusy(false); if (input.current) input.current.value = ""; }
   }
   const v = c.validated;
@@ -125,6 +127,10 @@ function ValidatedState({ caseId, c, form }: { caseId: string; c: FormCopy; form
       {/* IR-10: the read-back's own pill is part of the form's one status; what to do about a read-back that does not count
           stays here, beside its button (BK-19, review M3 on #1679: the barcode check's words wrap at any width). */}
       {v && notCounted && !c.validated_elsewhere ? <span className="min-w-0 text-[12px] text-text-warn [overflow-wrap:anywhere]" data-validated-words>{v.words}</span> : null}
+      {/* QA-516: the refusal's words stay here until the next upload; a counted read-back says its barcodes in words (P-46). */}
+      {/* Fresh review F1: one state per copy (keyed by its id), and never on a copy gone out of date. */}
+      {refused && !c.out_of_date ? <span role="status" className="min-w-0 text-[12px] text-text-danger [overflow-wrap:anywhere]" data-validated-refused>{refused}</span> : null}
+      {!refused && v?.current && v.barcodes?.expected ? <span className="text-[12px] text-text-muted" data-validated-barcodes>Barcodes {v.barcodes.decoded} of {v.barcodes.expected} read</span> : null}
       {c.out_of_date ? null : <>
         <input ref={input} type="file" accept="application/pdf" className="sr-only" aria-label={`Validated copy of ${form}`} onChange={(e) => { const x = e.target.files?.[0]; if (x) void send(x); }} />
         <Button size="sm" variant="secondary" busy={busy} onClick={() => input.current?.click()}>{v && v.current ? "Read back again" : "Read back the validated copy"}</Button>
@@ -199,7 +205,7 @@ function FormRow({ caseId, f, recorded }: { caseId: string; f: CaseForm; recorde
         <span className="inline-flex min-w-0" data-form-status={status.tone}><Pill tone={status.tone} className="whitespace-normal">
           {status.parts.map((t, i) => <React.Fragment key={t}>{i ? <span aria-hidden> · </span> : null}<span data-status-part>{t === "Facts confirmed" ? <><Check className="mr-0.5 inline size-3 align-[-0.1em]" aria-hidden />{t}</> : t}</span></React.Fragment>)}
         </Pill></span>
-        {f.applies && f.for_filing && f.needs_validate && latest?.status === "GENERATED" ? <ValidatedState caseId={caseId} c={latest} form={f.form} /> : null}
+        {f.applies && f.for_filing && f.needs_validate && latest?.status === "GENERATED" ? <ValidatedState key={latest.id} caseId={caseId} c={latest} form={f.form} /> : null}
         <span className="flex-1" />
         {f.applies ? <Button size="sm" variant={!latest || latest.out_of_date || latest.status === "FAILED" ? "default" : "secondary"} busy={working || (latest ? busy(latest) : false)} onClick={() => void generate()}>
           <RefreshCw aria-hidden />{latest ? "Generate a new copy" : "Generate a copy"}
