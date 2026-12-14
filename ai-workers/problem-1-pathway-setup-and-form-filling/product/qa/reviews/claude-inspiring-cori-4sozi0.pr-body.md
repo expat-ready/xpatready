@@ -18,6 +18,8 @@ Two immigration facts settled from IRCC's own sources (P-1028, P-170, P-797), ea
   * The answer sheet now reads "Type these answers into the APR Portal, section by section. Copy gives each answer as the APR Portal takes it.", and its 409 line reads "To type it into the APR Portal, …".
   * The case's Online line now reads "the case officer types it into the APR Portal from its answer sheet".
   * The lock refusal for an Online form's copy now reads "Type the answers into the APR Portal from the answer sheet." (`fill-case.ts`).
+  * (Review round 1, Important 1) The Change channel dialog of the same filing now reads "Typed into the APR Portal's own screens from the answer sheet" and "The APR Portal asks these questions itself" (`channelMeans`). A release move's notes now read "Enter it in the APR Portal…" and "typed into the APR Portal from the answer sheet" (`engine/runtime/release-update.ts`, through `labels.place` from the release's own account).
+  * One helper does all of it: `placeOf(account)` in `contracts/forms.ts`, built on the existing `accountSubject`. With no account or on paper it gives the generic "the IRCC account". Out of scope, because it is not a case's filing: the set-up preview's later-wave line (`engine/runtime/preview.ts` `LATER_WAVE_ONLINE`, Pathway Configurator).
   * The client's notice still says "the IRCC account": the client cannot read Prepare.
 * **What the sources do not settle (so not guessed, row rule):** whether IRCC's own name for a paid representative's Visitor visa portal is "APR Portal", "Representative Portal" or "Authorized Paid Representatives Portal". No saved Visitor visa page names it; Guide 5289's "Representative Portal" is the spousal guide. The account name stays the combination's set-up value: Sample, **Unconfirmed: expert** (as `contracts/forms.ts` already says). Renaming it would touch every combination's account words and the C11.6 and B171 packs. That is outside this row's touch list, so it goes to Questions.
 
@@ -26,14 +28,17 @@ Two immigration facts settled from IRCC's own sources (P-1028, P-170, P-797), ea
 
 ## Done when
 * Each answer cited in this PR with page, quote and date read: above (QA-168: IMM 5484 p. 1; QA-324: the visitor-visa page and Guide 5289, with the remaining name marked Unconfirmed).
-* A test per change that FAILS on main: `tests/check_ircc_facts_168_324.ts`. On main, R1-1 fails because both parents with shared custody gets the custody line. R2-1 fails because Prepare has no `portal_name`. R3-1 fails because the sheet says "Type these answers into the IRCC account". In the pack, `acceptance/C6.4.test.ts` C6.4-8d is now the QA-168 fail step. Its old form ("sole custody adds the custody documents" with both parents) is kept as C6.4-8d2, for a child travelling alone.
+* A test per change that FAILS on main: `tests/check_ircc_facts_168_324.ts` (12 steps). On main these fail: R1-1 (both parents with shared custody gets the custody line), R2-1 (Prepare has no `portal_name`), R2-2 (the release-move note says "the IRCC account"), R2-4 (the lock refusal says "the IRCC account"), R3-1 (the sheet says "Type these answers into the IRCC account"), R3-2 (the case's Online line) and R3-3 (the Change channel dialog). The reviewer's run of round 1's version on main: 5/8, with R1-1, R2-1 and R3-1 failing. In the pack, `acceptance/C6.4.test.ts` C6.4-8d is now the QA-168 fail step. Its old form ("sole custody adds the custody documents" with both parents) is kept as C6.4-8d2, for a child travelling alone.
 * If a source doesn't settle it, the line says "Unconfirmed" and nothing is guessed: the portal's official name, above and in Questions.
 * Stop after 3 tries on the same test, then "Question for the tech lead" on this PR.
 
 Mutation: `portalName` made to return null (`false && account …` in `api/src/case-prepare.ts`) on the isolated copy, restarted. The check went red: 5/7, with R2-1 and R3-1 failing. After restoring the code: 7/7.
 
 ## Checks and results
-Code head ab7176742f. Every suite ran on its own fresh isolated copy, never :4400.
+**Round 2, code head de4b561238** (the review fixes). Fresh isolated copies, never :4400:
+* `tests/check_ircc_facts_168_324.ts` **12/12**, `acceptance/C6.4.test.ts` **31/31**, `tests/check_b171_account_words.ts` **13/13**, `acceptance/C9.5.test.ts` **49/49**, `tests/check_c95_release_update_browser.ts` **36/36**, each exit 0 (one copy, evidence_facts3 on :4476). `tests/check_forms_channels.ts` **107/107, exit 0**, on its own fresh copy: it starts from an empty copy, and on the shared one it stopped at its import job. `tests/check_c95_release_update.ts` (pure) **34/34**. typecheck: no new errors (15 known). eslint on the 10 changed TypeScript files: exit 0.
+
+**Round 1, code head ab7176742f:**
 * `tests/check_ircc_facts_168_324.ts`: **7/7, exit 0** (copy evidence_facts on :4471, configured checkpoint).
 * `acceptance/C6.4.test.ts`: **31/31, exit 0** (same copy, after the mutation was restored).
 * `tests/check_b171_account_words.ts`, `tests/check_bk13_zero_code_run.ts`, `acceptance/C7.3-screen.test.ts`, `tests/check_s5_slice2_browser.cjs` on one fresh copy (evidence_facts2, :4472): **14/14, 43/43, 15/15, 63/63, each exit 0**
@@ -51,7 +56,18 @@ Card unchanged: no module card's files changed, by `module-cards.py pr`.
 On the demo: at :4400, open a Visitor visa case › a child's questionnaire › "Who the child travels with" = Both parents and custody = Shared: the Documents panel shows no "Custody documents" line. Change it to One parent and the line appears, quoting IMM 5484 page 1. Then open an IMM 5257 answer sheet: "Type these answers into the APR Portal", beside "Filed through APR Portal".
 Cost: US$0 (live AI off, no model call). Breaker: not needed (no money, schema or permissions path).
 
+## Reviews
+* Round 1 on 668685d68c (Opus reviewer, `product/qa/reviews/claude-inspiring-cori-4sozi0.review.md`): **Changes**, with 3 Important, 2 Nit and 1 Pre-existing.
+  * Important 1 (the channel dialog and the release notes still said "the IRCC account") is fixed in de4b561238, with checks R2-2, R2-3 and R3-3.
+  * Important 2 (R3-2 passed before the page had loaded) is fixed in de4b561238: it now waits for the row and fails if the row is missing.
+  * Important 3 (the lock refusal was untested) is fixed in de4b561238, with check R2-4.
+  * Nit 4 (duplicated logic) is fixed: `placeOf` is built on `accountSubject`.
+  * Nit 5 is fixed: C6.4-8e/8e2 and R1-3 now run with the child travelling alone.
+  * Pre-existing: `/api/demo/status` answers 403 to the case officer. That is not this row's; it is listed for the tech lead.
+  * The reviewer's question (does a child travelling with another adult need custody documents?) is in Questions.
+
 ## Questions
+* Question for the tech lead (from the reviewer): `samples/sample-rules.json:13`, a Sample rule this row does not touch, reads the same IMM 5484 sentence as also covering a child travelling with another adult ("travels alone or with a person other than their parents"). The custody line now follows IMM 5484's literal "alone or with one parent". With another adult, the IMM 5881 letter signed by both parents stays. My recommendation: keep the literal reading, and mark the Sample rule's wider reading "Unconfirmed: expert" in its own row.
 * Question for the tech lead: the official name of a paid representative's portal for a Visitor visa. The saved sources say "IRCC Portal" (applicants) and "Representative Portal" (Guide 5289, spousal). My recommendation: a sources row that saves canada.ca's "Authorized paid representatives portal" page from the Mac (canada.ca is blocked in the cloud) and then sets `ACCOUNT_WORDS.APR_PORTAL` to IRCC's own words. Until then, "APR Portal" stays the Sample, Unconfirmed: expert set-up value.
 * Question for the tech lead: please close QA-168 and QA-324 in `qa/BUGS.md` at merge (builders do not edit records).
 
