@@ -40,3 +40,26 @@ A fix PR. For part (a) it fixes the root cause: the story now uploads the exact 
 Not walked, so no score. This diff changes no screen, only the demo seed and a check. The person-visible result (the Documents drawer showing CAD 14,200, "Replayed", "Differs from the current answer" and Confirm & use) comes from the existing drawer, which this PR does not touch. I checked it at the data level only, through the drawer's own route in the live run above. A browser walk of scene 9 belongs to qa's rehearsal re-walk once (b) lands.
 
 Reviewer: Approve c0eaea2fc25fc96de680a96acc9fb01f37fbb75a
+
+# Review round 2: claude/runtime-qa1080-guardrail-seed at 55509a70e72610b047192b16e21b65b55ec24c47
+
+Diff only, per root `REVIEW.md` (P-277, P-293: round 2 looks only at the diff since round 1): `git diff c0eaea2f..55509a70` (3 files: `tests/check_pl2_golden.ts` +3, the PR body, and the round-1 review file). Reviewer: Claude, round 2.
+
+**0 Important, 0 Nit, 0 Pre-existing**
+
+## Round-1 findings
+
+* **Nit 1 (the ledger was compared only after the first reset): fixed.** `tests/check_pl2_golden.ts:174` compares `ledgerSum()` with `ledger0` (taken at `:89`, before the first story load) again after the second `golden()` run (`:170`), inside the same `try`. The comment at `:172-173` gives the shared-`P2_LEDGER_DIR` condition and the Mac's shared-ledger caveat. I checked the comment's claim. `run-suites.sh:160` exports a scratch `P2_LEDGER_DIR`. `tools/isolated.sh:90` starts the server with `env … "$@"` and does not clear the environment, so a set `P2_LEDGER_DIR` reaches the server by inheritance. When the variable is unset, the test and the server resolve the same default through `ledgerDirFrom` (`p2/policy.ts`). The claim holds. The body now says "after the first reset and (since review Nit 1) after the second", which matches the code.
+* **Nit 2 (a comment at `fundsPdf()`): declined, and the reason is accepted.** `acceptance/lib/fixtures.ts` is outside the row's Touch list. A changed `fundsPdf()` fails golden step (1) at once, and `finished-story.ts:14` names the coupling. A Nit does not block, and the declined reason is written in the PR body.
+
+## Rest of the diff
+
+* PR body: the count is now 37/0 (5 QA-1080 steps: 3 pass, 2 fail twins; I counted 5 `ok(` calls tagged QA-1080 in the file). The `SUITES_PENDING` placeholder is replaced by the four touched-file suites' results, each run at c0eaea2f. That is enough, because this push changes only one assertion in a test file and no app code. The answers to round 1 are recorded.
+* The review file shows up in the diff because the builder committed round 1's review. Nothing in it changed.
+* Not re-run by me. The change adds one assertion that uses helpers already exercised in round 1's live run (36/0 on :4697). The builder's evidence is 37/0 on a fresh isolated copy at this head. Live AI stayed off, with no model call, and I did not start anything on :4400.
+
+## Journey test (reviewer role)
+
+Not walked, so no score, as in round 1: this diff touches no screen.
+
+Reviewer: Approve 55509a70e72610b047192b16e21b65b55ec24c47
