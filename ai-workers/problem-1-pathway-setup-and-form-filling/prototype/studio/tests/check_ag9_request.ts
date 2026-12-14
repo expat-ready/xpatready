@@ -186,6 +186,13 @@ try {
   ok("AG9-REQUEST RQ3 pass: the principal's list does not have it", principals.length > 0 && !principals.some((l) => l.label === otherName || l.id === mine?.id), { principal: principals.map((l) => l.label) });
 
   // -------------------------------------------------------------------------------------------------- RQ4
+  // NIGHTLY-RED-1211 (j_10 W5): Add an Other line finds the case and who may act before it reads the body, as the case
+  // side does: a malformed id is 404, another firm's staff 404 and a client 403, each with an empty body; nothing added.
+  const nOther = (await linesOf(S)).length, eOther = caseEvents();
+  const badId = await call("POST", `/runtime/cases/not-a-uuid/checklist/other`, {}, OFFICER);
+  const badFirm = await call("POST", `/runtime/cases/${caseId}/checklist/other`, {}, OTHER_FIRM), badClient = await call("POST", `/runtime/cases/${caseId}/checklist/other`, {}, CLIENT);
+  ok("AG9-REQUEST RQ4 fail (NIGHTLY-RED-1211): an Other line with an empty body is refused for who asks before the body: malformed case id 404, another firm 404, a client 403; nothing added, no event",
+    badId.status === 404 && badFirm.status === 404 && badClient.status === 403 && (await linesOf(S)).length === nOther && caseEvents() === eOther, { badId: badId.status, badFirm: badFirm.status, badClient: badClient.status });
   const some = (await missing()).find((l) => !l.other)!, e4 = caseEvents(), v4 = some.version;
   const o1 = await call("POST", `/runtime/checklist-lines/${some.id}/request`, { due_on: day(5) }, OTHER_FIRM);
   const o2 = await call("POST", `/runtime/cases/${caseId}/checklist/request-missing`, { due_on: day(5) }, OTHER_FIRM);
