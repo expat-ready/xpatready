@@ -16,7 +16,8 @@ import { mkdirSync, readdirSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { seedSampleFirmsFrontOffice } from "../api/src/front-office/firm-seed.ts";
 import { LocalFiles } from "../api/src/front-office/files.ts";
-import { coldFrom, markOf } from "../api/src/front-office/automation/recipes/going-cold.ts";
+import { coldFrom, markOf, openDaysSince } from "../api/src/front-office/automation/recipes/going-cold.ts";
+import { readFirmCalendar } from "../api/src/platform/calendar/working-days.ts";
 import { GOING_COLD_DAYS, LIBRARY, RECIPE } from "../api/src/front-office/automation/recipes/library.ts";
 import { MAX_TRIES, RecipesPoll } from "../api/src/front-office/automation/recipes/poll.ts";
 import { foPersonQuiet } from "../api/src/front-office/automation/recipes/quiet.ts";
@@ -150,6 +151,8 @@ try {
   call(warm, new Date("2026-10-28T14:00:00Z"));
   const coldMark = await svc.ofRecord(R, "lead", cold.id), warmMark = await svc.ofRecord(R, "lead", warm.id);
   ok("FO-12b G pass (AG-2-39 §11 \"web-form lead nobody touched\"): a lead untouched since its arrival shows the mark, counted from arrivedAt", coldMark.goingCold?.cold === true && coldMark.goingCold.since === "2026-10-30T14:00:00.000Z" && coldMark.goingCold.lastActivityAt === "2026-10-21T14:00:00.000Z", coldMark);
+  const coldCount = openDaysSince(new Date("2026-10-21T14:00:00Z"), clock.now(), await readFirmCalendar(db, A)).days;   // QA-894 at the route's own read (fresh review: the helper alone was tested)
+  ok("QA-894 FIX (R1.36): the lead's own read counts the open days that really passed since its last activity, more than the firm's 7", coldMark.goingCold?.openDays === coldCount && coldCount > 7 && coldMark.goingCold?.openDaysMore !== true, { got: coldMark.goingCold?.openDays, want: coldCount });
   ok("FO-12b G fail (AG-2-39 rule 5): a call logged on day 5 starts the count again: no mark", warmMark.goingCold?.cold === false && warmMark.goingCold.lastActivityAt === "2026-10-28T14:00:00.000Z", warmMark);
   await tx((t) => messages.send(t, { firmId: A, person: { kind: "FO_PERSON", id: cold.person.id }, channel: "EMAIL", class: "SERVICE", address: `cora.x@example.com`, content: { subject: "Sample", text: "Sample" }, idempotencyKey: `fo12b:${randomUUID()}` }));
   ok("FO-12b G fail (AG-2-39 rule 5): an automatic message to the person does not reset the count (still cold, same last activity)", (await svc.ofRecord(R, "lead", cold.id)).goingCold?.lastActivityAt === "2026-10-21T14:00:00.000Z");

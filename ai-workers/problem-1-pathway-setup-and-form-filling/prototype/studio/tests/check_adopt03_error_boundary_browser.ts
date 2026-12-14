@@ -100,7 +100,9 @@ for (const c of CASES) {
       await p.locator(c.menu.link).first().click();
       await p.waitForURL((u) => u.pathname === c.menu!.to, { timeout: 15_000 }).catch(() => undefined);
       await p.waitForLoadState("networkidle").catch(() => undefined);
-      ok(`ADOPT-03 pass: ${c.name}: a link in the frame still moves (to ${c.menu.to}) and the error state goes`, new URL(p.url()).pathname === c.menu.to && await p.locator("[data-route-error]").count() === 0, p.url());
+      // ADOPT-04 (Lead OK on #6866): a move is a React transition, committed a moment after the address changes: wait for the error state to go (5 s, then FAIL), never one read.
+      const gone = await p.locator("[data-route-error]").first().waitFor({ state: "detached", timeout: 5_000 }).then(() => true, () => false);
+      ok(`ADOPT-03 pass: ${c.name}: a link in the frame still moves (to ${c.menu.to}) and the error state goes`, new URL(p.url()).pathname === c.menu.to && gone, p.url());
       await go(p, c.url);
       ok(`ADOPT-03 pass: ${c.name}: back at the page with the switch still on, it fails again (the switch, not chance)`, await shown(p, `${c.frame} [data-route-error]`));
     }

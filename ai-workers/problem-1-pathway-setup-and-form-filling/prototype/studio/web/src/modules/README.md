@@ -4,9 +4,11 @@ A module adds its own pages here, one folder per module, never in `App.tsx` (the
 
 ```tsx
 // web/src/modules/front-office/routes.tsx
-import type { ModuleRoute } from "@/modules";
-import { LeadsBoard } from "./leads-board";
-import { LeadPage } from "./lead-page";
+import { lazyPage, type ModuleRoute } from "@/modules";
+// ADOPT-04: pages load on first use, in their own chunks (never `import { LeadPage } from "./lead-page"` here:
+// tests/check_adopt04_chunks.ts fails a page in the first load).
+const LeadsBoard = lazyPage(() => import("./leads-board").then((m) => m.LeadsBoard));
+const LeadPage = lazyPage(() => import("./lead-page").then((m) => m.LeadPage));
 
 export const routes: ModuleRoute[] = [
   { path: "/front-office/leads", element: <LeadsBoard /> },
