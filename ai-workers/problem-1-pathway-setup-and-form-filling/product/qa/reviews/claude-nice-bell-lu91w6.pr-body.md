@@ -42,6 +42,15 @@ Docs read: none (no new library API)
 
 The challenge's question for the founder (Sample staging passwords in the secret the staging deploy role reads; recommended: yes, the smoke user is already there) is left for the Lead.
 
+**After approval: P-1022 (the founder, 14 Dec: yes).** Agents generate and keep every Sample staging password in `xr/staging/SMOKE_STAFF_TOTP`. Nobody types one, and none appears in chat, logs, PR text or files (P-1003).
+* concept.md §1: it no longer has the founder typing a password. The job is what signs in.
+* concept.md §7: records "P-1022: yes" beside the founder question.
+* Checked against P-1022:
+  * SE-4a: no password, Cognito's message suppressed. Matches, unchanged.
+  * SE-4b's job: generates, masks and writes the password only to the secret. Matches.
+  * SE-4b's runbook paragraph told a person to read the entry in the AWS console. It is changed on #6939.
+  * The proposed workflow: prints none. Matches.
+
 **After approval: SE-4c's proposed file updated (for the Lead's workflow PR).** `screens/SE-4/staging-wall-user.yml.proposed` and `workflows.diff` now match main's workflow, which already has #6788's leaver kind, plus SE-4's lines. The update has one fix:
 * The job's estate WARN lines read `WARN  estate-<actor id>:` (SE-4b), which the earlier grep `^WARN  (wall|leaver|estate):` never matched (break m4 on SE-4b).
 * A separate line now matches `^WARN  estate-[A-Za-z0-9_-]+:` and prints one `::warning::` with the count.
