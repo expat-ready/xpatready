@@ -147,6 +147,18 @@ The tech lead could not re-run pr-suites parts (22), so on their answer I merged
 
 migration-slots: PASS.
 
+## Fourth merge of main (00:11 UTC 14 Dec: dequeued for a conflict after #6665, LMIA-RELEASE)
+Merged origin/main in 5223c2e9dc (P-270). Only `tests/check_pf21b_human_review.ts` conflicted. #6665 (CS-98r-2) had changed the same "newest migration" line to the same form, "its own stamp, later than every one before it", so I took main's line. The census did not change: 74 files, 61 PROVEN, 13 SETS_FIRM. The migration stamp 20261213150100 is still after main's newest, 20261213140100. After the merge, all exit 0:
+- `check_csw3_firm_scope.ts` 166/166 (isolated copy)
+- `check_sa1b_keydates.ts` 28/28
+- `check_csdl3_milestones.ts` 43/43
+- `check_pf12_walls.ts` 111/0
+- `check_csw4_walls.ts` 65/0
+- `check_pf21b_human_review.ts` 22/0
+- `check_demo_script.ts` 7/0
+
+migration-slots: PASS.
+
 ## Questions
 1. **Watch after close (SA-1B-233 rules 4 and 6, AG17-D63):** a status date is meant to keep reminding after the case closes, plus a 90-day point. Today CS-DL3 cancels a closed case's step reminders, and this row keeps that. Recommendation: a follow-up row (runtime), "status expiry watched after close", which changes the close sweep for `status_expiry` only.
 2. **Reminder offsets:** they come from the requirement (SA-1B-233 rule 4), not from canada.ca, and are labelled Sample. Recommendation: keep them Sample until the expert confirms (P-541).

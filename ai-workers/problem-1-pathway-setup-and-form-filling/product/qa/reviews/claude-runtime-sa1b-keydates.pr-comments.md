@@ -20,3 +20,6 @@ The lane hook refuses a lane marking a PR ready, labelling it or posting a gate 
 
 **Third merge of main (22:37 UTC, Lead's answer 7681802988):** origin/main merged cleanly in 2eeddf411b, bringing #6918 (check_demo_script's fix) and #6945. There were no conflicts.
 5. Staged for the founder's 09:00 run: `Reviewer: Approve <head after 2eeddf411b>`. The head is the commit that records this merge, named in the PR comment asking for the tail read.
+
+**Fourth merge of main (00:11 UTC 14 Dec):** merged in 5223c2e9dc. Only the pf21b "newest migration" line conflicted, and I took main's line (#6665). The census is unchanged.
+6. Staged for the founder's 09:00 run: `Reviewer: Approve <head after 5223c2e9dc>`. This replaces item 5's head.
