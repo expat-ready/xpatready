@@ -34,7 +34,7 @@ The row's Done when says "every migration on main applies as the new role". The 
 1. owner-role.sql (done). 2. RDS-shape proof as the new role, with mutations (done). 3. Runbook §3a (done). 4. Reviewer and breaker (schema and permissions) on the exact head; round 2 owed. 5. Staging: the founder's AWS session runs §3a; then RDS-ROTATION-INSIGHTS's deploy may go. Production stays on hold.
 
 ## Done when (stop after 3 tries)
-* On an RDS-shaped database (`tools/rds-shape-check.sh`), every migration on main applies as the new role, and `xr_admin` is never used. **Met for every migration after CS-W1** (the departure above): `PGBIN=/usr/lib/postgresql/18/bin bash tools/rds-shape-check.sh 15431` gives 44 PASS, `all passed`, exit 0. The connection-log lines show no admin session after the hand-over.
+* On an RDS-shaped database (`tools/rds-shape-check.sh`), every migration on main applies as the new role, and `xr_admin` is never used. **Met for every migration after CS-W1** (the departure above): `PGBIN=/usr/lib/postgresql/18/bin bash tools/rds-shape-check.sh 15431` gives 48 PASS, `all passed`, exit 0. The connection-log lines show no admin session after the hand-over.
 * The PF-12 wall checks (`tests/check_pf12_walls.ts`) pass. **Met:** 111 passed, exit 0, on the lane's own cluster (see Questions 2); the RDS-shaped wall lines pass as the owner in `rds-shape-check.sh`.
 * A staging runbook (steps and exit codes, never a value) ends with §8 step 1 printing the new role's name. **Written:** RUNBOOK-secrets.md §3a step 7. **Not run yet:** it needs the founder's AWS session (this lane has no AWS access).
 
@@ -42,7 +42,7 @@ Mutation: owner-role.sql step 6 (default privileges for xr_owner) removed -> `to
 Mutation: owner-role.sql step 4 (the admin's memberships copied to xr_owner) skipped -> `tools/rds-shape-check.sh` fails "every migration after CS-W1 applies" ("must be owner of function money_trust_request_write") and the staging cluster's ("must be able to SET ROLE xr_case_lookup"), 9 failed, exit 1; restored, exit 0
 
 ## Checks and results
-* `PGBIN=/usr/lib/postgresql/18/bin bash tools/rds-shape-check.sh 15431`: 44 PASS, all passed, exit 0 (on main before this change: all passed, exit 0)
+* `PGBIN=/usr/lib/postgresql/18/bin bash tools/rds-shape-check.sh 15431`: 48 PASS, all passed, exit 0 (on main before this change: all passed, exit 0)
 * `run-suites.sh --changed origin/main..HEAD` (at 530b07ca61): 26 chosen, exit 1. 22 passed, `check_screen01_api.ts` is quarantined, and 2 failed from clashes, not code. `check_pf8b_f7_data_walls.ts` ("cluster started" failed): its default port 15461 was in the breaker agent's port range, which was running at the same time. `check_pf4_identity.ts` (database `xr_studio_pf4` missing mid-run): another run at the same time. Each was re-run alone on its own usage line: f7 on port 15491, 17/17, exit 0; pf4 on an isolated copy (`isolated.sh … start PLATFORM_IDENTITY=local PLATFORM_SAMPLE_SEED=on`, then `tsx --tsconfig api/tsconfig.json tests/check_pf4_identity.ts 18541`), 121/121, exit 0. Neither suite reads the changed files: run-suites chose them by name match.
 * `tsx --tsconfig api/tsconfig.json tests/check_pf12_walls.ts` (the PF-12 wall checks, on the lane's cluster): 111 passed, 0 failed, exit 0
 * `node product/tools/graph.mjs --check`: exit 0
@@ -71,6 +71,15 @@ Mutation: owner-role.sql step 4 (the admin's memberships copied to xr_owner) ski
 * m4 (`openssl rand -base64 32` shows the password and needs URL-encoding): §3a uses `openssl rand -hex 32` into the clipboard.
 * Already there before this PR (the breaker's note): `case_client_validate_link_check()` runs with the owner's rights, and an owner without BYPASSRLS sees one firm. Not this row. Question for the tech lead: a row of its own (Questions 5).
 * What held, per the breaker: escaping the start role gives nothing; pg-boss 12.38 started as `xr_owner_a` and every object it made is `xr_owner`'s; no RESET, DISCARD or SET ROLE in pg-boss, the app's pools or the migrations; no value is printed anywhere.
+
+## Break round 2 (breaker agent on 33e553df6ccae603ad88a30351719dd6d66a7db7: Changes, 1 Major, 4 Minor; the same report, "Round 2")
+* Round 1 re-tested on 33e553d: M1, M2, M3, m1 fixed; m2 gone; m4 fixed (read only). m3 could not be reached: PostgreSQL refuses that chain after CS-W1.
+* R2-M1 (a membership in a login role, or through a group, gives `xr_app` the owner): the same as review r2 I5, fixed at 928f4fd. The group case was spot-checked by the breaker; the test is "a membership in a login role (a chain to xr_owner) stops it".
+* R2-m1 (other settings on a login role are kept: search_path, read-only, statement_timeout, CONNECTION LIMIT 0): any setting but `role=xr_owner`, at any level, now stops it by name, and a connection limit is cleared. Tests: "any other setting on a login role (a planted search_path) stops it" and "an expiry and a connection limit on a login role are cleared".
+* R2-m2 (an existing `xr_owner` that owns another database keeps it): stops by name. Test: "xr_owner owning another database stops it".
+* R2-m3 (raw error on an empty database): the CS-W1 check now runs through EXECUTE and stops with its own line. Test: "on an empty database it stops before anything, naming CS-W1".
+* R2-m4 (an existing `xr_owner` with app-role memberships the admin lacks passes): stops; `xr_owner` may hold no more than the admin's own. Test: "xr_owner holding an app role the admin does not (the bypass role) stops it".
+* What held, per the breaker: indirect chains, a login role in a group or in the other login role, ADMIN on an app role, running as `xr_app` or as another CREATEROLE role (both stop, the last two with a raw permission error), lock time-out with nothing changed, a re-run gives exit 0.
 
 ## Duplicate check
 Duplicate check: searched BACKLOG*.md and history/BACKLOG-done-*.md ("owner login", "xr_owner", "DATABASE_OWNER_URL"), open PRs (records PRs included: #7021, #6995 name it only as this row), main's code (`xr_owner` appears nowhere) and qa/BUGS.md; none. RDS-ROTATION-INSIGHTS only checks and stops; PF-8b-f5..f8 shaped the roles, not the owner's login.

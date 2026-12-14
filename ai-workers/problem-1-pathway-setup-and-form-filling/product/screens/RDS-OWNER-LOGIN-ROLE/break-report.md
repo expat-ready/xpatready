@@ -91,3 +91,63 @@ Set-up: throwaway PostgreSQL 18 clusters on 15460–15465. Each was shaped like 
 * No password or address appears in the SQL or in the shape check. The §3a step 7 command prints only the user name.
 
 Verdict: Changes 62a61c5b92e658fbef076f976f8ad2240501f2c7
+
+# Round 2 (target 33e553df6ccae603ad88a30351719dd6d66a7db7)
+
+Set-up: `deploy/owner-role.sql` and `tools/rds-shape-check.sh` were taken from 33e553d with `git archive`. The branch moved to 928f4fd during this round (review r2 I5), and that commit is not tested here, except for the one line marked "928f4fd" under R2-M1. Every test used PostgreSQL 18 throwaway clusters on 15470–15479, shaped like RDS. The admin is `xr_admin`: CREATEROLE, CREATEDB and BYPASSRLS, a member of `rds_superuser`, and it applied every migration up to `20261118090000_csw1_firm_id`. Each case ran on a fresh copy of that cluster. All clusters were removed afterwards. Line numbers refer to 33e553d.
+
+## Round-1 findings, re-tested
+* **M1: fixed.** After the hand-over, `xr_owner` holds ADMIN on no role. Every grant row on `xr_owner*` has `admin_option=f`, apart from the admin's implicit ADMIN on the roles it made. As `xr_owner_a`, each of these is refused with `Only roles with the ADMIN option`: `GRANT xr_wall_reader TO xr_app`, `REVOKE xr_staff_bypass FROM xr_app`, `GRANT xr_staff_bypass TO xr_owner_a` and `GRANT xr_owner TO xr_app`.
+* **M2: fixed for what it named.**
+  * `xr_owner` in `rds_superuser` with `xr_app` → `xr_owner`: stopped, "xr_app may act as xr_owner", exit 3.
+  * `xr_owner_a` in `rds_superuser` and in `xr_staff_bypass`: stopped, naming both, exit 3.
+  * VALID UNTIL 2030: becomes `infinity`, exit 0.
+* **M3: held.** A transaction held `platform_firm` for 25 s. The script stopped after 11 s with `canceling statement due to lock timeout`, exit 3, and `platform_firm` was still the admin's. Run again after the lock was released: exit 0. §3a now warns that app queries can wait.
+* **m1: fixed.** `ALTER ROLE xr_owner_b IN DATABASE xr_rds SET role='none'` stops the script with the RESET hint. A start-role setting in another database (`IN DATABASE postgres`) stops it too.
+* **m2: gone**, along with `mode=fresh`.
+* **m3: not reachable at this stage.** After CS-W1 the admin is already a member of the reader, so PostgreSQL itself refuses to build the chain `xr_admin > mid > xr_wall_reader` ("role mid is a member of role xr_wall_reader"). The guard's new message was therefore not exercised.
+* **m4: fixed in §3a** (`openssl rand -hex 32` into the clipboard). Checked by reading the text only.
+
+## New findings
+**R2-M1. Major: a membership in a login role lets `xr_app` act as `xr_owner`, and the script still ends with exit 0.**
+* Steps: as the admin, before the script, run `CREATE ROLE xr_owner_a LOGIN; GRANT xr_owner_a TO xr_app WITH SET TRUE`. Then run `owner-role.sql`.
+* Result: the script ends with exit 0 and "xr_owner owns database xr_rds". Then, as `xr_app`: `SET ROLE xr_owner` gives `SET`, `current_user` is `xr_owner`, and `ALTER TABLE platform_firm NO FORCE ROW LEVEL SECURITY` gives `ALTER TABLE`. The internet-facing role can take down a wall.
+* The same happens through a group: `GRANT xr_owner_b TO grp; GRANT grp TO xr_app`, exit 0, and then `SET ROLE xr_owner` works.
+* Expected: a stop. The script's own claim at `owner-role.sql:136` is "who may act as xr_owner: the admin and the two login roles, nobody else".
+* Cause: `:137-138` looks only at direct members of `xr_owner`, and `:143-145` looks only at what the login roles are members of, never at who is a member of them. PostgreSQL 16+ follows SET along the whole chain `xr_app → xr_owner_a → xr_owner`.
+* 928f4fd (review r2 I5) follows the chain with a recursive query. Against its SQL, the group case stops with "grp, xr_app may act as xr_owner", exit 3. That was one run, not a full re-test.
+
+**R2-m1. Minor: settings other than `role` on a login role made earlier are kept.**
+* Cause: `:156-161` look only at `role=…`.
+* `ALTER ROLE xr_owner_a SET search_path = evil, public` (schema `evil` made by the admin; the script hands it over to `xr_owner`): exit 0. Then `prisma migrate deploy` as `xr_owner_a` creates the unqualified functions in `evil` and fails at `20261118200000_fo7ts_money_settings` with `permission denied for schema evil` (`ALTER FUNCTION money_trust_answer_move() OWNER TO xr_wall_reader`). The migration is recorded as failed and blocks every later migration until a person resolves it.
+* Also kept, each with exit 0:
+  * `default_transaction_read_only = on`: every write fails as read-only;
+  * `IN DATABASE xr_rds SET statement_timeout = '1ms'`;
+  * `CONNECTION LIMIT 0`: `FATAL: too many connections for role "xr_owner_a"`.
+* All of these fail loudly at the first deploy, and each needs an admin to have planted it.
+
+**R2-m2. Minor: an `xr_owner` made earlier that owns another database keeps it.**
+* Steps: the admin runs `CREATE ROLE xr_owner; GRANT xr_owner TO xr_admin; CREATE DATABASE side OWNER xr_owner`, and a table in `side` belongs to `xr_owner`. Then the script.
+* Result: exit 0. `xr_owner_a` then connects to `side` as `xr_owner`, creates a table and drops `side_t`.
+* Cause: the checks at `:129-154` never look at what `xr_owner` owns outside this database: `pg_database.datdba`, or shared objects in `pg_shdepend`. The owner's address therefore reaches more than the app's database.
+
+**R2-m3. Minor: on a database with no `_prisma_migrations`, the CS-W1 guard prints a raw error, not its `stopped:` line.**
+* Steps: an empty database, i.e. production's before its first migration task.
+* Result: `ERROR: relation "_prisma_migrations" does not exist`, exit 3, nothing changed. PL/pgSQL plans the whole `OR` expression at `:36-37`, so the `to_regclass` short-circuit never helps, and the HINT ("Apply the migrations up to it as the admin first") is never shown. §3a only says what to do after a `stopped:` line.
+
+**R2-m4. Minor: an `xr_owner` made earlier with extra app-role memberships passes.**
+* Steps: `GRANT xr_staff_bypass TO xr_owner WITH SET TRUE, INHERIT TRUE; GRANT xr_data TO xr_owner`. Result: exit 0, and both memberships remain.
+* Cause: `:150-151` accepts any app role, not only the memberships copied from the admin, though the comment says "copied from the admin … nothing else".
+* No new power: the owner owns the tables already. But the role graph no longer matches the shape check's membership hash (MSIG).
+
+## What held in round 2
+* These all stop by name, with exit 3 and nothing changed:
+  * an indirect chain into `xr_owner` (`mid` in `xr_owner`, `xr_app` in `mid`): "mid may act as xr_owner";
+  * a login role in a group (`grp` holding `xr_staff_bypass`, `xr_owner_a` with INHERIT in `grp`);
+  * a login role inside the other login role;
+  * `xr_owner` with ADMIN on `xr_app`.
+* Running it as `xr_app` is refused by name. As a second CREATEROLE member of `rds_superuser` (`ops`), it stops with `permission denied for table _prisma_migrations`, exit 3, in one transaction. An `xr_owner` grant made by `postgres` with INHERIT stops at `permission denied to grant role "xr_owner"`, exit 3 (a raw error, but a stop).
+* Run twice: the second run gives exit 0 and only "already granted" notices.
+* `tools/rds-shape-check.sh` from 33e553d on 15474–15479 gave 43/43 PASS, exit 0.
+
+Verdict: Changes 33e553df6ccae603ad88a30351719dd6d66a7db7

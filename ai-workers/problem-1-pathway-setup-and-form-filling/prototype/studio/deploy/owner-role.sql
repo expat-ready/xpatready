@@ -33,8 +33,12 @@ BEGIN
   IF admin IN ('xr_owner', 'xr_owner_a', 'xr_owner_b') OR admin = ANY (app_roles) THEN
     RAISE EXCEPTION 'owner-role.sql stopped: run as the admin (the RDS master user), not as %', admin;
   END IF;
-  IF to_regclass('public._prisma_migrations') IS NULL OR NOT EXISTS (SELECT 1 FROM _prisma_migrations
-       WHERE migration_name = '20261118090000_csw1_firm_id' AND finished_at IS NOT NULL AND rolled_back_at IS NULL) THEN
+  -- (EXECUTE: a plain reference to the table would fail on an empty database before this line could stop it, break r2 m3)
+  IF to_regclass('public._prisma_migrations') IS NULL THEN path := NULL; ELSE
+    EXECUTE 'SELECT max(migration_name) FROM _prisma_migrations WHERE migration_name = $1 AND finished_at IS NOT NULL AND rolled_back_at IS NULL'
+      INTO path USING '20261118090000_csw1_firm_id';
+  END IF;
+  IF path IS NULL THEN
     RAISE EXCEPTION 'owner-role.sql stopped: the admin has not applied 20261118090000_csw1_firm_id here yet'
       USING HINT = 'Apply the migrations up to it as the admin first (the two that make roles), then run this.';
   END IF;
@@ -73,7 +77,8 @@ BEGIN
     ELSE
       SELECT concat_ws(' ', CASE WHEN NOT rolcanlogin THEN 'LOGIN' END, CASE WHEN rolcreatedb THEN 'NOCREATEDB' END,
                        CASE WHEN rolcreaterole THEN 'NOCREATEROLE' END, CASE WHEN rolbypassrls THEN 'NOBYPASSRLS' END,
-                       CASE WHEN rolvaliduntil IS NOT NULL AND rolvaliduntil <> 'infinity' THEN 'VALID UNTIL ''infinity''' END)
+                       CASE WHEN rolvaliduntil IS NOT NULL AND rolvaliduntil <> 'infinity' THEN 'VALID UNTIL ''infinity''' END,
+                       CASE WHEN rolconnlimit <> -1 THEN 'CONNECTION LIMIT -1' END)
         INTO attrs FROM pg_roles WHERE rolname = login;
       IF attrs LIKE '%BYPASSRLS%' AND NOT (SELECT rolbypassrls FROM pg_roles WHERE rolname = admin) THEN
         RAISE EXCEPTION 'owner-role.sql stopped: % has BYPASSRLS and % has none to take it away', login, admin;
@@ -148,11 +153,26 @@ BEGIN
   IF path IS NOT NULL THEN
     RAISE EXCEPTION 'owner-role.sql stopped: a login role holds more than SET on xr_owner (%)', path;
   END IF;
-  -- what xr_owner holds: the app roles' memberships copied from the admin, never ADMIN, nothing else (no rds_superuser)
+  -- what xr_owner holds: the app roles' memberships copied from the admin (no more than the admin's), never ADMIN,
+  -- nothing else (no rds_superuser) (break r2 m4)
   SELECT string_agg(m.roleid::regrole::text, ', ') INTO path FROM pg_auth_members m
-    WHERE m.member = 'xr_owner'::regrole AND (m.admin_option OR NOT pg_get_userbyid(m.roleid) = ANY (app_roles));
+    WHERE m.member = 'xr_owner'::regrole AND (m.admin_option OR NOT pg_get_userbyid(m.roleid) = ANY (app_roles)
+      OR NOT EXISTS (SELECT 1 FROM pg_auth_members a WHERE a.member = (SELECT oid FROM pg_roles WHERE rolname = admin) AND a.roleid = m.roleid
+                     AND (a.inherit_option OR NOT m.inherit_option) AND (a.set_option OR NOT m.set_option)));
   IF path IS NOT NULL THEN
     RAISE EXCEPTION 'owner-role.sql stopped: xr_owner holds ADMIN on, or a membership outside the app''s roles in: %', path;
+  END IF;
+  -- xr_owner owns no other database (break r2 m2: the login roles would act as its owner there)
+  SELECT string_agg(d.datname::text, ', ') INTO path FROM pg_database d WHERE d.datdba = 'xr_owner'::regrole AND d.datname <> current_database();
+  IF path IS NOT NULL THEN
+    RAISE EXCEPTION 'owner-role.sql stopped: xr_owner owns another database (%)', path USING HINT = 'Ask the tech lead: xr_owner was made outside this script.';
+  END IF;
+  -- each login role has exactly one setting, role=xr_owner for every database, and nothing else (break r2 m1: a planted
+  -- search_path, read-only default or time-out would stop migrations or the job runner)
+  IF EXISTS (SELECT 1 FROM pg_db_role_setting s JOIN pg_roles l ON l.oid = s.setrole
+             WHERE l.rolname IN ('xr_owner_a', 'xr_owner_b') AND (s.setdatabase <> 0 OR s.setconfig <> ARRAY['role=xr_owner'])) THEN
+    RAISE EXCEPTION 'owner-role.sql stopped: a login role has a setting other than role=xr_owner'
+      USING HINT = 'ALTER ROLE <it> [IN DATABASE <db>] RESET <setting>, as the admin, then run this again.';
   END IF;
   -- each login role starts as xr_owner, with no other setting of role (a database-level one would override it)
   IF (SELECT count(*) FROM pg_db_role_setting s JOIN pg_roles l ON l.oid = s.setrole

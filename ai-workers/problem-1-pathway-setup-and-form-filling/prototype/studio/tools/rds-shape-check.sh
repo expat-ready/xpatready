@@ -163,9 +163,17 @@ ok "a login role holding more than SET on xr_owner stops it" "$(owner_role "$H" 
 hsup "REVOKE rds_superuser FROM xr_owner_a" >/dev/null; hsup "GRANT rds_superuser TO xr_owner" >/dev/null
 ok "xr_owner in a role outside the app's stops it" "$(owner_role "$H" | has 'stopped: xr_owner holds ADMIN on, or a membership outside')" "1"
 hsup "REVOKE rds_superuser FROM xr_owner" >/dev/null; hsup "ALTER ROLE xr_owner_b IN DATABASE xr_rds SET role = 'none'" >/dev/null
-ok "a database-level start role that overrides xr_owner stops it" "$(owner_role "$H" | has 'stopped: a login role does not start as xr_owner')" "1"
-hsup "ALTER ROLE xr_owner_b IN DATABASE xr_rds RESET role" >/dev/null; hsup "ALTER ROLE xr_owner_a VALID UNTIL '2030-01-01'" >/dev/null
-ok "an expiry on a login role is cleared (it would stop the job runner on that day)" "$(owner_role "$H" | has 'xr_owner owns database xr_rds'),$(hsup "select coalesce(rolvaliduntil::text, 'none') from pg_roles where rolname = 'xr_owner_a'")" "1,infinity"
+ok "a database-level start role that overrides xr_owner stops it" "$(owner_role "$H" | has 'stopped: a login role has a setting other than role=xr_owner')" "1"
+hsup "ALTER ROLE xr_owner_b IN DATABASE xr_rds RESET role" >/dev/null; hsup "ALTER ROLE xr_owner_a SET search_path = x" >/dev/null
+ok "any other setting on a login role (a planted search_path) stops it (break r2 m1)" "$(owner_role "$H" | has 'stopped: a login role has a setting other than role=xr_owner')" "1"
+hsup "ALTER ROLE xr_owner_a RESET search_path" >/dev/null; hsup "CREATE DATABASE xr_other OWNER xr_owner" >/dev/null
+ok "xr_owner owning another database stops it (break r2 m2)" "$(owner_role "$H" | has 'stopped: xr_owner owns another database (xr_other)')" "1"
+hsup "DROP DATABASE xr_other" >/dev/null; hsup "GRANT xr_staff_bypass TO xr_owner WITH INHERIT TRUE, SET TRUE" >/dev/null
+ok "xr_owner holding an app role the admin does not (the bypass role) stops it (break r2 m4)" "$(owner_role "$H" | has 'stopped: xr_owner holds ADMIN on, or a membership outside')" "1"
+hsup "REVOKE xr_staff_bypass FROM xr_owner" >/dev/null; hsup "ALTER ROLE xr_owner_a VALID UNTIL '2030-01-01' CONNECTION LIMIT 0" >/dev/null
+ok "an expiry and a connection limit on a login role are cleared (they would stop the job runner)" "$(owner_role "$H" | has 'xr_owner owns database xr_rds'),$(hsup "select coalesce(rolvaliduntil::text, 'none')||','||rolconnlimit from pg_roles where rolname = 'xr_owner_a'")" "1,infinity,-1"
+hsup "CREATE DATABASE xr_empty OWNER xr_admin" >/dev/null
+ok "on an empty database it stops before anything, naming CS-W1 (break r2 m3)" "$(psql -h 127.0.0.1 -p "$H" -d xr_empty -U xr_admin -v ON_ERROR_STOP=1 -qf "$STUDIO/deploy/owner-role.sql" 2>&1 | has 'stopped: the admin has not applied 20261118090000_csw1_firm_id')" "1"
 ok "…and after the refusals every membership is still the first cluster's" "$(h "$MSIG")" "$fresh_msig"
 
 echo "$([ "$fails" = 0 ] && echo "all passed" || echo "$fails failed")"
