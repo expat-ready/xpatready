@@ -13,8 +13,9 @@
 //      → succeeded, the amount, CAD; listSucceededIntents → it is listed.
 //   C4 (refund): refund → re_, and the same idempotency key again → the same re_ (one refund, not two).
 //   C5 (each webhook arrives): Stripe's own payment_intent.succeeded and charge.refunded events for C3 are in the
-//      account's events; verifyEvent on payment_intent.succeeded signed with a per-run secret → the event id and intent;
-//      a wrong signature → RailSignatureError. Our record of the payment from that event is j_57 W5 (the same hook).
+//      account's events; our envelope reading through verifyEvent (signed here with a per-run secret) → the event id,
+//      account and intent; a wrong signature → RailSignatureError. This does not prove Stripe's own Connect signing, so
+//      verifyEvent keeps its NOT PROVEN line (KEPT_UNPROVEN). The app's record of the payment is j_57 W5.
 //   P1 (plan change): a customer with Stripe's test card on monthly price A; current → A; preview of B → a CAD preview;
 //      changeNow → B (upgrade now); scheduleAtRenewal(A) → sub_sched_, pending A (downgrade at renewal); releaseSchedule →
 //      no schedule, nothing pending; cancel at the period's end set → current reads cancelAtPeriodEnd.
@@ -60,7 +61,6 @@ export const PROOF_CALLS: { file: string; call: string; step: Step }[] = [
   { file: "api/src/client-money/card/stripe-rail.ts", call: "readPaymentIntent", step: "C3" },
   { file: "api/src/client-money/card/stripe-rail.ts", call: "listSucceededIntents", step: "C3" },
   { file: "api/src/client-money/card/stripe-rail.ts", call: "refund", step: "C4" },
-  { file: "api/src/client-money/card/stripe-rail.ts", call: "verifyEvent", step: "C5" },
   { file: "api/src/platform/billing/plan-change/stripe-plan-change.ts", call: "current", step: "P1" },
   { file: "api/src/platform/billing/plan-change/stripe-plan-change.ts", call: "preview", step: "P1" },
   { file: "api/src/platform/billing/plan-change/stripe-plan-change.ts", call: "changeNow", step: "P1" },
@@ -68,6 +68,11 @@ export const PROOF_CALLS: { file: string; call: string; step: Step }[] = [
   { file: "api/src/platform/billing/plan-change/stripe-plan-change.ts", call: "releaseSchedule", step: "P1" },
   { file: "api/src/platform/billing/stripe.ts", call: "useCardAndResume", step: "T1" },
   { file: "api/src/platform/billing/stripe.ts", call: "subscription", step: "T2" },
+];
+/** Calls this walk cannot prove, kept on their NOT PROVEN line whatever a record says (review round 1, I-1): C5 signs
+ *  Stripe's event with a secret of its own, so verifyEvent is proven only by a real signed Connect delivery. */
+export const KEPT_UNPROVEN: { file: string; call: string; why: string }[] = [
+  { file: "api/src/client-money/card/stripe-rail.ts", call: "verifyEvent", why: "needs a delivery signed by Stripe with the Connect endpoint's own secret" },
 ];
 /** A run record: what a keyed run proved, committed under evidence/stripe-proof/ by the person who ran it. */
 export type ProofRecord = { mode: "test"; ranAt: string; commit: string | null; dirty: boolean; steps: { step: Step; verdict: "PASS" | "FAIL" | "HELD"; ids: Record<string, string>; lines: string[] }[] };

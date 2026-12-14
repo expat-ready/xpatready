@@ -26,13 +26,15 @@ Done when (the row): the PR carries one test-mode run log per path with Stripe's
 * One run log per path with Stripe ids: `stripe-proof.ts --record` on Stripe test mode (steps C1–C5, P1, T1, T2). **Not met in this PR yet:** the key is reachable only on main or the Mac (Questions).
 * A keyed walk re-runs it: the proposed `stripe_proof` job in walks-stripe (on main, on a merge touching its paths or a dispatch). **Not met in this PR:** the tech lead adds the job.
 
-Mutation: studio/api/src/client-money/card/stripe-rail.ts NOT PROVEN line "listSucceededIntents, refund, verifyEvent" -> "listSucceededIntents, verifyEvent" -> "L1 pass" fails (21 passed, 1 failed, exit 1)
+Mutation: studio/api/src/client-money/card/stripe-rail.ts NOT PROVEN line "listSucceededIntents, refund, verifyEvent" -> "listSucceededIntents, verifyEvent" -> "L1 pass" fails (23 passed, 1 failed, exit 1)
 
 ## Review findings, each answered once
 * Breaker round 1 on 64fe892963, Changes. M3 (the body said no pipeline file changed while the commit changed walks-stripe.yml): fixed in 93b5fe5e61 (the workflow is back to main's; the job is a proposal below). M1 (a forged record passed: any id shape, no commit, a stale commit): fixed, see L2 (8 fail cases incl. the breaker's forged record). M2 (a signal did not stop the walk): fixed, the walk stops at the next step, marks it FAIL "stopped by a signal", cleans up and exits 130; a second signal exits at once; a SIGKILL can still leave test objects (header). m1 (clean-up gaps): fixed, each object queued as it is made (the second account, both sessions, the C3 payment refunded with C4's key, the subscription) and a failed clean-up logged. m2: fixed, a call is a method declaration (L3 with the breaker's comment case). m3: fixed, one `//` marker line before the first import (L3: a second line, one moved into a string). m4 (prices pile up): kept, Stripe deletes no used price; products are archived (said in the header).
 
+* Reviewer round 1 on 64fe892963, Changes. I-1 (verifyEvent would lose its line on a self-signed event): fixed, verifyEvent is in `KEPT_UNPROVEN` and must stay on the line whatever a record says (fail test L3 "verifyEvent removed even with a PASS record for C5"). I-2 (records never go stale, any id passes): fixed with breaker M1 above (a clean run on an ancestor commit, the file unchanged since but for the marker, each step's own id prefix; the commit and git history stand in for the suggested file hash). Nit 1 (signals): fixed with breaker M2. Nit 2 (the call list could shrink unseen): fixed, guard L0 pins the 16 calls. Nit 3 (ports/plan-change.ts not in the paths): fixed in the proposed job. Pre-existing (`always()` runs keyed jobs after a cancel): the proposed job uses `!cancelled()`; j_57's own line is for the tech lead. Its body points: C5's wording corrected (Deviations); the breaker's report is the breaker entries in this section.
+
 ## Checks
-* `tsx --tsconfig studio/api/tsconfig.json studio/tests/check_stripe_proof_lines.ts`: 22 passed, 0 failed (exit 0).
+* `tsx --tsconfig studio/api/tsconfig.json studio/tests/check_stripe_proof_lines.ts`: 24 passed, 0 failed (exit 0).
 * The mutation above: 14 passed, 1 failed (exit 1); file restored.
 * The proposed job, applied on a scratch copy: `bash product/tools/check-walks-stripe.sh` exit 0, and the file parses (yaml.safe_load).
 * The keyed walk itself: not run (no key in a cloud lane); its no-key path is L4.
@@ -63,6 +65,7 @@ index b2e4ca32cb..626bb4a06d 100644
        - ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/api/src/platform/audit/**   # the decline's audit record (Copilot on #5086)
        - ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/tests/journeys/j_91.ts
 +      - ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/tests/journeys/stripe-proof.ts   # STRIPE-PROOF-TEST-MODE
++      - ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/ports/plan-change.ts   # the plan-change adapter's port (review round 1, Nit 3)
        - ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/tests/journeys/stripe-relay.ts
        - ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/tests/journeys/walk.mjs
        - ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/tests/journeys/record.ts
@@ -72,7 +75,7 @@ index b2e4ca32cb..626bb4a06d 100644
            node -e 'const v=require(process.argv[1]); console.log(`### j_57 on Stripe test mode at ${v.sha.slice(0,9)}: exit ${v.exit}, ${v.pass} PASS, ${v.fail} FAIL, ${v.held} HELD\n${v.failed.map((l)=>"* "+l).join("\n")}`)' "$f" >> "$GITHUB_STEP_SUMMARY"
 +  stripe_proof:
 +    needs: j_57   # one keyed run at a time on the shared test account; always(): it runs whatever j_57's verdict
-+    if: ${{ always() && github.ref == 'refs/heads/main' }}
++    if: ${{ !cancelled() && github.ref == 'refs/heads/main' }}   # review round 1: a cancelled run does not start it
 +    runs-on: ubuntu-latest
 +    timeout-minutes: 30
 +    environment: stripe-test   # as j_91: PLATFORM_STRIPE_TEST_SECRET_KEY, deployment branches main only
@@ -118,7 +121,7 @@ index b2e4ca32cb..626bb4a06d 100644
 ```
 
 ## Deviations and interpretations (said, not silent)
-* "Pay an invoice by card" is proven at the rail: C3 confirms a PaymentIntent on the firm's account with Stripe's test card (a fixture), then our `readPaymentIntent` and `listSucceededIntents` read it; the hosted page paid by a person and the booking from the webhook are j_57 W4–W5 (keyed on main, passing). "See each webhook arrive and record": C5 proves Stripe made the events and our `verifyEvent` reads them; the record is j_57 W5's. Recording a refund event waits on CONNECT-DISPUTES-REFUNDS (the hook ignores `refund.*` today).
+* "Pay an invoice by card" is proven at the rail: C3 confirms a PaymentIntent on the firm's account with Stripe's test card (a fixture), then our `readPaymentIntent` and `listSucceededIntents` read it; the hosted page paid by a person and the booking from the webhook are j_57 W4–W5 (keyed on main, passing). "See each webhook arrive and record": C5 proves Stripe made the events and that our envelope reading picks out the event, account and intent, but it signs them with its own secret, so it does not prove Stripe's Connect signing: `verifyEvent` keeps its NOT PROVEN line (`KEPT_UNPROVEN`, guard L3) until a delivery signed by Stripe with the endpoint's own secret is verified. The record is j_57 W5's. Recording a refund event waits on CONNECT-DISPUTES-REFUNDS (the hook ignores `refund.*` today).
 * "Cancel" through the adapter: the adapter has no cancel call (the portal does it, j_91 W12); P1 checks only that `current` reads a cancel at the period's end.
 * "Our audit lines": the walk calls adapters, not the app, so it writes no audit lines; the app-level lines are j_57's and j_91's.
 * Stripe facts are read from the pinned package's own types (docs.stripe.com is not reachable from this lane). The two test payment methods (`pm_card_visa`, `pm_card_chargeCustomerFail`) and the Smart Retries behaviour: Unconfirmed from Stripe's page; a wrong id or retries switched off fails its step in words.

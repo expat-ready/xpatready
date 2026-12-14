@@ -10,7 +10,7 @@ import { execFileSync } from "node:child_process";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { PROOF_CALLS, STEPS, STEP_IDS, runProof, type ProofRecord, type Step } from "./journeys/stripe-proof.ts";
+import { KEPT_UNPROVEN, PROOF_CALLS, STEPS, STEP_IDS, runProof, type ProofRecord, type Step } from "./journeys/stripe-proof.ts";
 
 const STUDIO = join(dirname(fileURLToPath(import.meta.url)), "..");
 const RECORDS = join(STUDIO, "evidence", "stripe-proof");
@@ -47,7 +47,8 @@ export function problems(read: (file: string) => string, records: ProofRecord[],
   for (const f of new Set(PROOF_CALLS.map((c) => c.file))) {
     const src = read(f), listed = notProven(src);
     if (listed === null) { out.push(`${f}: the NOT PROVEN line is malformed (one \`//\` line before the first import)`); continue; }
-    for (const n of listed) if (!PROOF_CALLS.some((c) => c.file === f && c.call === n)) out.push(`${f}: ${n} on the NOT PROVEN line is no call the walk proves`);
+    for (const n of listed) if (!PROOF_CALLS.some((c) => c.file === f && c.call === n) && !KEPT_UNPROVEN.some((c) => c.file === f && c.call === n)) out.push(`${f}: ${n} on the NOT PROVEN line is no call the walk proves`);
+    for (const k of KEPT_UNPROVEN.filter((x) => x.file === f)) if (!listed.includes(k.call)) out.push(`${f}: ${k.call} left the NOT PROVEN line, but the walk cannot prove it (${k.why})`);
     for (const c of PROOF_CALLS.filter((x) => x.file === f)) {
       if (!new RegExp(`^[ \\t]+(async[ \\t]+)?${c.call}[ \\t]*\\(`, "m").test(src)) out.push(`${f}: no call ${c.call}`);
       if (!listed.includes(c.call) && !proves(records, c, src, h)) out.push(`${f}: ${c.call} left the NOT PROVEN line with no PASS record for ${c.step}`);
@@ -65,6 +66,14 @@ const read = (f: string) => readFileSync(join(STUDIO, f), "utf8");
 const records: ProofRecord[] = existsSync(RECORDS) ? readdirSync(RECORDS).filter((f) => f.endsWith(".json")).map((f) => JSON.parse(readFileSync(join(RECORDS, f), "utf8"))) : [];
 
 // L1: the shipped files and records.
+// L0 (review round 1, Nit 2): the walk's call list cannot shrink unseen: every Stripe call of the three adapters is pinned here.
+const PINNED = ["stripe-rail.ts:createAccount", "stripe-rail.ts:accountLink", "stripe-rail.ts:readAccount", "stripe-rail.ts:createHostedPayment",
+  "stripe-rail.ts:expireOtherHostedPayments", "stripe-rail.ts:readPaymentIntent", "stripe-rail.ts:listSucceededIntents", "stripe-rail.ts:refund", "stripe-rail.ts:verifyEvent",
+  "stripe-plan-change.ts:current", "stripe-plan-change.ts:preview", "stripe-plan-change.ts:changeNow", "stripe-plan-change.ts:scheduleAtRenewal", "stripe-plan-change.ts:releaseSchedule",
+  "stripe.ts:useCardAndResume", "stripe.ts:subscription"];
+const have = [...PROOF_CALLS, ...KEPT_UNPROVEN].map((c) => `${c.file.replace(/^.*\//, "")}:${c.call}`).sort();
+ok("L0 pass: the walk proves or keeps exactly the 16 pinned calls", JSON.stringify(have) === JSON.stringify([...PINNED].sort()), have.join(", "));
+
 const now = problems(read, records, gitHistory);
 ok(`L1 pass: every proved call is named on its NOT PROVEN line or has a PASS record (${records.length} records)`, now.length === 0, now.join("; "));
 
@@ -96,6 +105,7 @@ ok("L3 fail: an unknown name on the line", planted((s) => s.replace("NOT PROVEN 
 ok("L3 fail: a call the file no longer has, a comment naming it aside (break m2)", planted((s) => s.replace(/async refund\(/, "// refund(\n  async refundIt(")).some((p) => p.includes("no call refund")));
 ok("L3 fail: a second marker line (break m3)", planted((s) => s + "\n// NOT PROVEN ON STRIPE YET: payOut\n").some((p) => p.includes("malformed")));
 ok("L3 fail: the marker moved into a string after the imports (break m3)", planted((s) => { const l = s.split("\n"), i = l.findIndex((x) => x.includes("NOT PROVEN ON STRIPE YET")); const [m] = l.splice(i, 1); return l.join("\n") + `\nconst x = \`\n${m}\n\`;\n`; }).some((p) => p.includes("malformed")));
+ok("L3 fail: verifyEvent removed even with a PASS record for C5 (review round 1, I-1)", problems((f) => (f === rail ? read(f).replace(", verifyEvent", "") : read(f)), [rec({}, { step: "C5", ids: { paid_event: "evt_1abcdefg", refund_event: "evt_2abcdefg" } })], hist()).some((p) => p.includes("verifyEvent left")));
 ok("L3 pass: every step of the walk is a known step", PROOF_CALLS.every((c) => (STEPS as readonly string[]).includes(c.step)));
 
 // L4: no key → every step HELD, nothing called (fetch would throw).
