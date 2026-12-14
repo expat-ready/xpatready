@@ -1,11 +1,35 @@
-Title: qa: after-merge 14 Dec — PASS #7015 (QA-332 closed), 1 new UX Minor QA-1212 (main 8570518f3)
+Title: qa: after-merge 14 Dec — PASS 11 of 11 (a151b853c..fbca96724), QA-1110, QA-274, QA-332 closed, 1 new UX Minor QA-1212
 
-qa after-merge round on main 8570518f3 (a151b853c..8570518f3: #7015 plus qa and records merges).
+qa after-merge round, a151b853c..fbca96724: 14 merges. It covers the tech lead's list (#6832, #7038, #6837, #7031, #7013, #7051, #7082, #7037, #7015), then #6805 and #6883 (app code) and #6881, #7093, #7116 (records), which merged while the round ran. Two sessions worked it. The scheduled session tested #7015 on 8570518f3. The Lead's session (Lead 2, through the Founder desk) tested the rest on fbca96724.
 
-**Verdict: PASS.** #7015 (R1.80 QA332-NO-MINOR-PROVIDER, P-1025): C6.14.test.ts 35/35 ×2 on the configured checkpoint (gate B, fresh copies); check_c614_providers.ts 33/33 ×2; new `tests/qa/check_qa332_principal_provides_browser.ts` 14/14 ×2 at 400/1024/1440 px. QA-332 closed. New QA-1212 (UX · Minor): a principal of unknown age is named on the line but greyed out in the Who provides dialog. 0 Blocker · 0 Critical · 0 Major · 1 Minor.
+**Verdict: PASS, per merge:**
 
-Records only: `qa/reports/after-merge-20261214-1608.md`, `qa/BUGS.md`, `qa/BUGS-CLOSED.md`, `history/qa-bugs-closed-2026-12-14.md`, `qa/GRAPH.md` (G3 455: CS-98b and AG18-CASE routes from before this range), one qa check and its README line.
+| Merge | Verdict |
+|---|---|
+| #6832 SEC-2c | PASS (dd1a 45/45) |
+| #7038 | PASS (records) |
+| #6837 | PASS (w1 154/154) |
+| #7031 | PASS (42/42) |
+| #7013 | PASS (qa274 4/4) |
+| #7051 | PASS (GJ14 check 25/27; the 2 FAILs are the open QA-1210/1211 lines) |
+| #7082, #7037 | PASS (records) |
+| #7015 | PASS (c614 33/33, C6.14 35/35 on the checkpoint, qa332 browser 14/14) |
+| #6805 CP1-PORTAL-Q | PASS (39/39, 18/18, to-do 20/20 and 14/14, csw3 166/166) |
+| #6883 type scale | PASS (pl10 70/70; qa audit on 5 screens: only 12/14/16/18/24 px) |
+
+Every check ran twice, each run on a fresh isolated copy, exit 0. The all-screens sweep passed 9/9 ×2.
+
+**Bugs:** 0 Blocker · 0 Critical · 0 Major · 1 Minor. New: QA-1212 (UX, C6.14). Closed with proof: QA-1110 (Major), QA-274 and QA-332. R1.62 stays Works: CP1-PORTAL-Q is re-scored and its `qa/built` file deleted.
+
+**Questions for the tech lead:** in the report. They cover:
+* 30 merges between ceed1f1e7 and #6832 that have no after-merge verdict
+* whether CP1-PORTAL-Q becomes R1.62 clause 4
+* P-1025, which has no row in DECISIONS.md
+* QA-1212
+* the stale after-merge PRs
+
+Records only: `qa/reports/after-merge-20261214-1608.md`, `qa/BUGS.md`, `qa/BUGS-CLOSED.md`, `history/qa-bugs-closed-2026-12-14.md`, `qa/CAPABILITIES.md` (R1.62 note), `qa/GRAPH.md`, `qa/built/CP1-PORTAL-Q.md` (deleted), and one qa check with its README line.
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
 
-https://claude.ai/code/session_01Ln6TiPmWQbX9J9khXdYi4P
+https://claude.ai/code/session_0142rSKGeDPPST9un3cfBNCw
