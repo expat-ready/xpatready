@@ -29,13 +29,39 @@ function TestThrow() {
 
 type Props = { at: string; nav: string; home: { to: string; label: string } | null; probe: boolean; children: React.ReactNode };
 
+/** ROUTE-ERROR-RESIDUALS (ADOPT-03 break m1): after Try again draws the page afresh, keyboard focus goes to the page's main
+ *  heading (as the portal's PageHeading does), else its main region, never left on <body>. `col` is the element the error
+ *  state sat in (the page's column; the page is drawn there again), so the search stays inside this boundary; a page still
+ *  loading its heading is waited for (up to 3 s), and a person who has moved focus meanwhile keeps it. */
+function focusPage(col: HTMLElement | null) {
+  if (!col) return;
+  const until = Date.now() + 3000;
+  const step = () => {
+    if (!col.isConnected) return;
+    if (document.activeElement && document.activeElement !== document.body) return;
+    const h = col.querySelector<HTMLElement>("h1");
+    const to = h ?? (Date.now() > until ? col.closest<HTMLElement>("main") ?? col.querySelector<HTMLElement>("main") : null);
+    if (!to) { requestAnimationFrame(step); return; }
+    if (!to.hasAttribute("tabindex")) to.setAttribute("tabindex", "-1");
+    to.focus({ preventScroll: true });
+  };
+  requestAnimationFrame(step);
+}
+
 class Boundary extends React.Component<Props, { failed: boolean; round: number; when: string }> {
   state = { failed: false, round: 0, when: "" };
+  col: HTMLElement | null = null;   // set by Try again: where focus goes once the page is drawn again
   static getDerivedStateFromError() { return { failed: true, when: new Date().toISOString().slice(0, 19).replace("T", " ") }; }
   componentDidCatch(e: unknown) { console.error(e); }
   // Any move clears it, a link to the same address too (break m2: each navigation has its own key).
-  componentDidUpdate(prev: Props) { if (this.state.failed && (prev.at !== this.props.at || prev.nav !== this.props.nav)) this.setState({ failed: false }); }
-  again = () => this.setState((s) => ({ failed: false, round: s.round + 1 }));
+  componentDidUpdate(prev: Props) {
+    if (this.state.failed && (prev.at !== this.props.at || prev.nav !== this.props.nav)) this.setState({ failed: false });
+    if (this.col) { const col = this.col; this.col = null; if (!this.state.failed) focusPage(col); }   // failed again: its own Try again stays
+  }
+  again = (e: React.MouseEvent<HTMLElement>) => {
+    this.col = e.currentTarget.closest<HTMLElement>("[data-route-error]")?.parentElement ?? null;
+    this.setState((s) => ({ failed: false, round: s.round + 1 }));
+  };
   render() {
     if (!this.state.failed) return <React.Fragment key={this.state.round}>{this.props.probe ? <TestThrow /> : null}{this.props.children}</React.Fragment>;
     const { at } = this.props, home = this.props.home ?? { to: homePageHref(), label: "Go to the home page" };   // a frame with no home: the site's
