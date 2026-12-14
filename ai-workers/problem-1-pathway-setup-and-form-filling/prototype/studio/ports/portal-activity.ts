@@ -11,7 +11,8 @@ import { z } from "zod";
 /** The injection token the API binds the adapter to (api/src/features/front-office-activity.ts). */
 export const PORTAL_ACTIVITY_PORT = Symbol.for("front-office.PortalActivityPort");
 
-export const PORTAL_ACTIVITY_KINDS = ["SIGN_IN", "VIEW", "UPLOAD", "QUESTIONNAIRE_PROGRESS", "SUBMIT", "SIGNED", "PAID"] as const;
+// CP1-ACTIVITY (CR-647; CP-1-89): VIEW_DOCUMENT, a client opened their documents list (the link's own documents).
+export const PORTAL_ACTIVITY_KINDS = ["SIGN_IN", "VIEW", "UPLOAD", "QUESTIONNAIRE_PROGRESS", "SUBMIT", "SIGNED", "PAID", "VIEW_DOCUMENT"] as const;
 export type PortalActivityKind = (typeof PORTAL_ACTIVITY_KINDS)[number];
 
 const Id = z.string().regex(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i).transform((v) => v.toLowerCase());
