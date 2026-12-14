@@ -1,4 +1,4 @@
-Migration: `20261213140100_shared__cs98b_lmia_setup` (area file `prisma/schema/case-corporate.prisma`, for the Lead's migration read, P-601, P-823): eight nullable columns on `corp_job` and one new walled table `corp_warning_pass`; additive only. `shared__` because `.mergify.yml` has no `mig-case-corporate` slot yet (migration-slots.py's own fix). Shared contract: new `contracts/case-corporate.ts`; `api/tsconfig.json` gains one include (`src/case-delivery/**/*.ts`, so the new folder's decorators compile).
+Migration: `20261214000800_shared__cs98b_lmia_setup` (area file `prisma/schema/case-corporate.prisma`, for the Lead's migration read, P-601, P-823): eight nullable columns on `corp_job` and one new walled table `corp_warning_pass`; additive only. `shared__` because `.mergify.yml` has no `mig-case-corporate` slot yet (migration-slots.py's own fix). Shared contract: new `contracts/case-corporate.ts`; `api/tsconfig.json` gains one include (`src/case-delivery/**/*.ts`, so the new folder's decorators compile).
 
 **CS-98b part 1 (R1.98, GJ7 Employer and LMIA; lane tag W3-3), runtime lane.** Live AI off, US$0.
 

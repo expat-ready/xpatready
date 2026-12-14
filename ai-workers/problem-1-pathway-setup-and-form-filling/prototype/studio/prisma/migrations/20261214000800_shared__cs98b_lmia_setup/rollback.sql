@@ -5,5 +5,5 @@ DROP TABLE IF EXISTS "corp_warning_pass";
 ALTER TABLE "corp_job" DROP CONSTRAINT IF EXISTS "corp_job_setup_facts";
 ALTER TABLE "corp_job" DROP COLUMN IF EXISTS "placed_at", DROP COLUMN IF EXISTS "placed_by", DROP COLUMN IF EXISTS "placed_step", DROP COLUMN IF EXISTS "prevailing_wage_source",
   DROP COLUMN IF EXISTS "stream_reason", DROP COLUMN IF EXISTS "threshold_read", DROP COLUMN IF EXISTS "workforce_low_wage", DROP COLUMN IF EXISTS "workforce_total";
-DELETE FROM "_prisma_migrations" WHERE migration_name = '20261213140100_shared__cs98b_lmia_setup';
+DELETE FROM "_prisma_migrations" WHERE migration_name = '20261214000800_shared__cs98b_lmia_setup';
 COMMIT;
