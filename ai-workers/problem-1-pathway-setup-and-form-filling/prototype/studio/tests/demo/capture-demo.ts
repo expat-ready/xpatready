@@ -25,9 +25,11 @@ const args = process.argv.slice(2).filter((a) => !a.startsWith("--"));
 const KEEP = process.argv.includes("--keep");
 const RECORDING_OFF = process.argv.includes("--recording-off");   // the mutation: film with the demo chrome showing; the run must fail
 // QA-1117: the usage line's name=… port=… and the positional form both work (a key=value never read as a name or a port).
-const named = Object.fromEntries(args.filter((a) => /^(name|port)=/.test(a)).map((a) => a.split("=", 2) as [string, string]));
-const positional = args.filter((a) => !/^(name|port)=/.test(a));
+const keyed = args.filter((a) => /^(name|port)=/.test(a)), positional = args.filter((a) => !/^(name|port)=/.test(a));
+if (keyed.length && positional.length) { console.log("usage: name=… port=… or two positional values, not both mixed"); process.exit(2); }   // review N1
+const named = Object.fromEntries(keyed.map((a) => [a.slice(0, a.indexOf("=")), a.slice(a.indexOf("=") + 1)]));
 const NAME = named.name ?? positional[0] ?? "pl6cap", PORT = Number(named.port ?? positional[1] ?? 4486);
+if (!NAME || !Number.isInteger(PORT) || PORT < 1024 || PORT > 65535) { console.log(`usage: a name and a port 1024-65535 (got "${NAME}", ${PORT})`); process.exit(2); }   // review N1
 if (PORT === 4400 || !Number.isInteger(PORT)) { console.log("refused: a port of an isolated copy, never the demo on :4400"); process.exit(2); }
 // QA-1117's check: --print-args says what was read and stops (no copy, no film); main reads "name=x port=4476" as the
 // name "name=x" and the port NaN, and refuses with exit 2.

@@ -29,6 +29,8 @@ import { PROOF_KEYS, proofWord } from "../web/src/modules/platform/trust/proof-w
 const { default: AxeBuilder } = createRequire(import.meta.url)("@axe-core/playwright") as typeof import("@axe-core/playwright");
 const PORT = Number(process.argv[2] ?? 4616), DBNAME = process.argv[3] ?? "xr_studio_screens_pl14";
 const BASE = `http://localhost:${PORT}`, AUTHOR = "user-A";
+// Review I1: the setup may reset the copy (QA-1118), so the demo is refused before any call.
+if (PORT === 4400 || DBNAME === "xr_studio_demo") { console.log("refused: an isolated copy only, never the demo (:4400, xr_studio_demo)"); process.exit(2); }
 const TAGS = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"];
 const STRIP = fileURLToPath(new URL("../web/src/modules/platform/trust/proof-numbers.tsx", import.meta.url));
 const TOOL = fileURLToPath(new URL("../tools/proof-numbers.ts", import.meta.url));

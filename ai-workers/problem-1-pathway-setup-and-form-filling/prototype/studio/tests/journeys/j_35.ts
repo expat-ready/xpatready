@@ -132,6 +132,8 @@ try {
     hasEntry && empty && dl?.suggestedFilename() === "people-import-template.csv" && tpl.split("\r\n")[0] === "Given names,Family name,Email,Phone,Language,Email marketing consent", { hasEntry, empty, batches0, file: dl?.suggestedFilename(), head: tpl.split("\r\n")[0] });
 
   // ---------------------------------------------------------------------------------------------- W2 the file
+  // Review N2: the Columns step's own confirmation read (GET …/imports/attestation) is awaited before W3 judges the box.
+  const attestRead = p.waitForResponse((r) => r.url().endsWith("/api/platform/imports/attestation") && r.request().method() === "GET", { timeout: 30_000 }).then(() => true, () => false);
   const onColumns = await upload(p, "Old CRM");
   const offered = Object.fromEntries(await Promise.all(["First name", "Last name", "Email", "Phone", "Marketing"].map(async (h) => [h, await p.locator(`[data-import-as="${h}"]`).inputValue().catch(() => "")])));
   await shot(p, "w2-columns-1440");
@@ -147,10 +149,11 @@ try {
   // renders only while the firm's attestation answers current: null, so the used-copy read is the API's own answer
   // (current set) and the box absent, never an absence read on a timer.
   const attestShown = attest0 === 0 ? await seen(p.locator("[data-attest]"), 10_000)
-    : !(await api(TR, "/platform/imports/attestation")).body?.current || (await p.locator("[data-attest]").count()) > 0;
-  if (attestShown) { await p.locator("[data-attest-tick]").click(); await p.locator("[data-attest]").waitFor({ state: "detached", timeout: 10_000 }).catch(() => undefined); }
+    : !(await attestRead) || !(await api(TR, "/platform/imports/attestation")).body?.current || (await p.locator("[data-attest]").count()) > 0;
+  // Review P1: the box's leaving after the tick is counted, never a silent catch.
+  const attestGone = !attestShown || await p.locator("[data-attest-tick]").click().then(() => p.locator("[data-attest]").waitFor({ state: "detached", timeout: 10_000 })).then(() => true, () => false);
   ok("J-35 W3: a field one column uses is disabled in the others; the consent column is refused on the declaration until ticked; the Owner confirms the attestation once (not asked again on a used copy)",
-    usedDisabled && declRefused && attestShown === (attest0 === 0) && sql(`select count(*) from plat_import_attestation where firm_id = '${A}'`) === "1", { usedDisabled, declRefused, attestShown, attest0 });
+    usedDisabled && declRefused && attestShown === (attest0 === 0) && attestGone && sql(`select count(*) from plat_import_attestation where firm_id = '${A}'`) === "1", { usedDisabled, declRefused, attestShown, attestGone, attest0, attestRead: await attestRead });
   await p.locator("[data-preview]").click();
 
   // ---------------------------------------------------------------------------------------------- W4 the preview

@@ -34,6 +34,12 @@ All on one isolated copy `fk35` :4461 (`isolated.sh fk35 4461 start --ttl 60 PLA
 * `POST /api/demo/load {"sample":"six"}` on the copy → `program_def` 17, `config_release` 0. Main's PL-14 check: **7/8, exit 1** ("STOP the configured sample did not load: 409 … The Structure already has names"). This PR's check: **32/32, exit 0**, with the line "PL-14 setup (QA-1118): a copy holding a Structure but no release is reset before the load — {named:17, reset:201}".
 * capture-demo `--print-args`: `name=qapl6cap port=4476` → `name=qapl6cap port=4476` exit 0; `qapl6cap 4476` → the same, exit 0; `port=4477` → `name=pl6cap port=4477` exit 0; `name=x port=4400` → refused, exit 2. Main: `name=qapl6cap port=4476` → refused, exit 2.
 * `run-suites.sh --changed origin/main..HEAD` chose 441 suites (capture-demo.ts and j_35.ts are reached through shared helpers: cp1-family.ts, walk-plan.mjs). So, per `/next` §4, only the touched files' suites ran here, as listed above, and the PR's GitHub check runs the rest.
+* **Review round 1** (b4b5cc8ad8, `Reviewer: Changes`): all four findings are fixed in the next commit and re-run on a fresh copy `fk35b` :4462.
+  * I1 (Important): PL-14 now refuses :4400 and `xr_studio_demo` before any call. `… 4400 x` and `… 4470 xr_studio_demo` are both refused, exit 2.
+  * N1: capture-demo refuses a mix of `key=` and positional arguments (`name=x 4476` → exit 2), and a port outside 1024–65535 (`port=` → exit 2). `name=a=b` keeps `a=b`.
+  * N2: W3 awaits the Columns step's own GET `/imports/attestation` (`attestRead: true` in both runs).
+  * P1: the box's leaving after the tick is counted (`attestGone`), no silent catch.
+  * Results: j_35 **21/21, 21/21** (fresh copy, then the used copy). PL-14 on Structure 17, release 0: **32/32, exit 0**.
 * `graph.mjs --check` **exit 0**; `count-any.mjs --against origin/main` **exit 0** (413 = 413).
 
 Mutation: main's journeys/j_35.ts run a second time on the same isolated copy -> 19/21, W1 and W3 print FAIL; main's check_pl14_proof_numbers_browser.ts on a copy with a Structure and no release -> 7/8, exit 1; main's capture-demo.ts name=qapl6cap port=4476 -> refused, exit 2
