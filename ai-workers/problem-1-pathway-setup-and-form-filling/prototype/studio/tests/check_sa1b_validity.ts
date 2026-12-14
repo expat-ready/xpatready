@@ -157,6 +157,15 @@ await main("SA1B-VALIDITY", "document validity against the filing date and the s
   r = await call("POST", `/runtime/filings/00000000-0000-4000-8000-000000000000/target-filing-date`, { target_filing_on: inDays(35), seen: null }, c.officer);
   ok("SA-1B-155 fail: an unknown filing is 404", r.status === 404, r.body);
   const audits = () => Number(sql(`select count(*) from audit_event where entity_key='${F}' and action='target filing date set'`) ?? "-1");
+  // CS-W3 PROVEN (Lead 2 on #7058): the filing reads run in the door's firm. Another firm's staff (the Sample solo firm's
+  // representative, duty "case") reading or setting this firm's filing get the one 404, and nothing is written.
+  const otherFirm = f.soloRep ?? "user-S";
+  const rOther = await call("GET", `/runtime/filings/${F}/target-filing-date`, undefined, otherFirm);
+  r = await call("POST", `/runtime/filings/${F}/target-filing-date`, { target_filing_on: inDays(35), seen: null }, otherFirm);
+  const after = await call("GET", `/runtime/filings/${F}/target-filing-date`, undefined, c.officer);
+  ok("CS-W3 fail (another firm): the other firm's staff reading or setting this firm's filing get 404, and nothing is written",
+    rOther.status === 404 && r.status === 404 && audits() === 0 && after.body?.target_filing_on === null, [rOther.status, r.status, audits(), after.body]);
+  ok("CS-W3 pass (own firm): the firm's own staff read the same filing (200)", after.status === 200 && after.body?.filing === F, after.body);
   r = await call("POST", `/runtime/filings/${F}/target-filing-date`, { target_filing_on: inDays(35) }, c.officer);
   ok("SA-1B-155 fail (STANDARDS §4): a save without the date it read is refused (400)", r.status === 400 && /seen/.test(words(r)), r.body);
   r = await call("POST", `/runtime/filings/${F}/target-filing-date`, { target_filing_on: inDays(35), seen: null }, c.officer);
