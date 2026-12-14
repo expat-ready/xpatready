@@ -1,4 +1,4 @@
-records: bug-list pass: 11 closed with evidence, 9 routed, 21 founder questions (desk 5's bug plan)
+records: bug-list pass + founder answers: 13 closed, 28 routed, P-1019 to P-1028, RULES as of P-1028
 
 Answers Lead, for Lead 7 (desk 5's bug plan, agreed by Lead 7 for Lead 8). Records only, no app code.
 
@@ -18,6 +18,16 @@ What changed:
   * later rows X-Skeleton-paths and X-Item-proof-completes (pipeline; the lab is frozen);
   * qa row QA-REREAD-LEFTOVERS (QA-325, 326, 327).
 * **`qa/reports/2026-12-14-founder-questions-bugs.md`:** the 21 founder questions, one recommendation each.
+
+**Also in this PR:**
+* claude/answers-rows-1214i, merged in: P-1019 to P-1023, rows QA371-LAST-STAGE-KEYS and QA438-STUDY-PERMIT-GATE, and RULES IDX-66.
+* The founder's answers of 06:2x IST, 14 Dec:
+  * P-1024: 11 records rewordings, in row RECORDS-REWORD-1214; QA-140's change is screens row QA140-RELEASE-NUMBER.
+  * P-1025: QA-274, 115, 332, 612, 696 as build rows; QA-265 closed with no change.
+  * P-1026: QA881-FIRM-DAY-MONEY.
+  * P-1027: QA-241 closed, and later row X-Bulk-accept.
+  * P-1028: IRCC-FACTS-168-324.
+* RULES is folded to P-1028 (IDX-67). IDX-55 and IDX-56 were moved word for word to `rules/goal-and-order.md` (the 25 KB wall).
 
 Why: 37 open rows weren't code bugs. Only the founder decides Conflicts and Ambiguities.
 

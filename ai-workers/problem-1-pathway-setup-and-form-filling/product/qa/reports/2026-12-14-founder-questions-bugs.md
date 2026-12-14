@@ -2,6 +2,12 @@
 
 Records pass on `qa/BUGS.md` (desk 5's bug plan, agreed by Lead 7). Prepared by the Answers Lead, for the founder through desk 5. Each line has one recommendation. Answer "yes" to take it, or give your own. Rows stay open until you answer. Legal points are **Unconfirmed: no counsel**. An immigration fact is never settled by a choice: it comes from an official source, cited (P-170, P-797).
 
+**Answered, 06:2x IST, 14 Dec (desk 5's selectable questions):**
+* All recommendations taken: "Yes to all 11", "Yes, all six", QA-881 "Firm's local day", QA-241 "Keep, add later row".
+* QA-168 and QA-324 go to a lane, to be settled from IRCC sources.
+* Recorded as P-1024 to P-1028. The rows that carry them out are QA140-RELEASE-NUMBER, QA274-CONDITIONAL-COUNT, QA115-LMIA-SAMPLE, QA332-NO-MINOR-PROVIDER, QA612-EXPIRED-CHECK, QA696-CLASS-PER-TEMPLATE, QA881-FIRM-DAY-MONEY, IRCC-FACTS-168-324, RECORDS-REWORD-1214 and X-Bulk-accept.
+* QA-265 and QA-241 are closed as decided.
+
 **At a glance:**
 * 21 questions: 14 Ambiguities, 6 Conflicts and 1 decision (QA-241).
 * 11 of them only reword a record to what was already built and accepted: QA-451, 592, 480, 500, 513, 755, 1083, 1084, 1145, 140 and 381. One "yes to all records rewordings" covers them.
