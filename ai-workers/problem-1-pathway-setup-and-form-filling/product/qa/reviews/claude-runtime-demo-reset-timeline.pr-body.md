@@ -19,6 +19,8 @@ What could break: a real second win (the prospect won again after its client row
 * **Question 2** (main SHA): the row names 9675287ce; this body's runs used origin/main 6e736dcb7, the newer main the branch starts from. `prospect-won.ts` is the same file on both (`git diff 9675287ce 6e736dcb7 -- …/prospect-won.ts` is empty).
 
 ## Done when; stop after 3 tries
+**Reworded by the tech lead on this PR (Answers Lead for Lead 7, 14 Dec 00:07 UTC):** "Resets in a row add no line to the won prospect's timeline once its client's code is settled; a line is added only when the client's code really changed; a first win still writes its one line; the demo reset suites stay green." The line that proves resets 2 and 3 add none is T2: "a reset in a row again: the timeline is still the same length, the same code, no line on any of the four". The first reset's line, which is added only where the code moved, is T4's first line.
+
 `tests/check_demo_reset_timeline.ts` passes, with a pass and a fail, on an isolated copy, through the copy's own routes, real demo reset and poll:
 * T1 pass: a first win writes its one `client.created` line, and the timeline (200) shows it.
 * T4: four prospects won (Ana, Quin, Rex, Sol). After a reset every newest line names the code the client has now. A prospect gains a line only if its code changed, and the codes keep the win order.
