@@ -87,3 +87,32 @@ A real screen reader; an intended user's unaided walk (D17, D20 stay with the fo
 **Verdict: Changes.** Fix I1 (one sentence and one test line), then a round-2 diff-only review.
 
 Reviewer: Changes fa9050d0a097473648c7f1f68b5d3f7e7fdfe9e3
+
+## Round 2 (diff only, P-277: `git diff fa9050d0a..d8184b0be`)
+
+Head reviewed: d8184b0be00c8d13a130e5c4deb4d7f58935b8fc. Read only the round-2 diff: `no-access.tsx`, `trust/home.tsx`,
+`check_s6_refusal_states_browser.ts`, the PR body and the breaker's file.
+
+**0 Important, 0 Nit, 0 Pre-existing (new). Round-1 status: I1 fixed; N1–N3 and P1–P2 answered with reasons, accepted.**
+
+* **I1: fixed, at the root cause.** `trust/home.tsx:23` now reads "This page reads your clients' invoices, so it needs that permission.", which is
+  true whether trust is on or off. The new line "S6 D QA-1161 review I1" signs in a Read-only person in the trust-off Sample solo firm. It
+  asserts the why line, no "money held" and no trust word. On round 1's file that line fails (the builder's mutation: 4 of 18 fail; I read it
+  and agree it would fail, since the old sentence contains "money held").
+* **Breaker m1 (in the diff): fixed and sound.** `no-access.tsx:22`: `isRefusal` needs `status === 403 && problem.code === "MISSING_PERMISSION"`.
+  `StaffApiError` has `readonly problem: Problem` (`platform/session.ts:233`), so the check reads a real field. The guard still sends that
+  code (`keys.ts` `missingPermission`), so QA-1180 and QA-1181 still show the not-allowed state: lines A pass, and `check_pf20s` J1 52/52.
+  The new "break m1" lines intercept the recipes read with a 403 NOT_LICENSED and check that the page's own error shows. That is a real fail side.
+* **Answers to round 1:** N1 (shared words rule needs a shared file the Node check can load: later row), N2 (wait for App.tsx's PRs) and N3
+  (keep `inline`) are reasonable. P1 and P2 are logged for later rows. No change is asked for.
+* In the diff, not a finding: the `TRUST_REFUSED_WHY` line ends with its `;` inside the trailing comment (`home.tsx:23`). Automatic
+  semicolon insertion makes this harmless; typecheck and CI lint cover it.
+
+Runs, on my own fresh isolated copy rv6b at :4466 (`AI_LIVE=off PLATFORM_IDENTITY=local`; never :4400; stopped and removed after):
+`npx tsx tests/check_s6_refusal_states_browser.ts 4466 xr_studio_rv6b` **18/18, exit 0** · `check_pf20s_automatic_messages_browser.ts` **52/52**.
+
+Journey score: unchanged parts stand. Plain words rises to 1 with I1 fixed: **9 / 10, pass** (speed stays ½: no `JOURNEY_STRICT` run).
+
+**Verdict: Approve.** No open Important. Risky-PR rule (§5): the one Important is fixed.
+
+Reviewer: Approve d8184b0be00c8d13a130e5c4deb4d7f58935b8fc
