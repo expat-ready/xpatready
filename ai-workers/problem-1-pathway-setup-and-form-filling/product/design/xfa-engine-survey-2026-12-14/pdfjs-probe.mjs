@@ -1,5 +1,5 @@
 // XFA-ENGINE-SURVEY harness only (not app code). pdf.js XFA mode on the blank IRCC forms.
-// node pdfjs-probe.mjs <pdfjs-dist dir> <forms dir> <out dir>   prints one JSON line per form
+// node pdfjs-probe.mjs <pdfjs-dist dir> <forms dir> <out dir>   prints one JSON line per form; exit 1 when any form fails to open or shows no box
 import fs from 'node:fs'; import path from 'node:path'; import { pathToFileURL } from 'node:url';
 const [pdfjsDir, formsDir, outDir] = process.argv.slice(2);
 const pdfjs = await import(pathToFileURL(path.join(pdfjsDir, 'legacy/build/pdf.mjs')).href);
@@ -10,6 +10,7 @@ function walk(n, acc) { if (!n || typeof n !== 'object') return;
   if (nm === 'button') acc.buttons++;
   if (cls.includes('xfaField')) acc.fields++;
   (n.children || []).forEach(c => walk(c, acc)); }
+let bad = 0;
 for (const f of fs.readdirSync(formsDir).filter(f => f.endsWith('.pdf')).sort()) {
   const r = { form: f };
   try {
@@ -24,5 +25,7 @@ for (const f of fs.readdirSync(formsDir).filter(f => f.endsWith('.pdf')).sort())
     Object.assign(r, acc);
     r.hasJSActions = Object.keys((await doc.getJSActions()) || {}).length;
   } catch (e) { r.error = String(e.message || e).slice(0, 200); }
+  if (r.error || !r.fields) bad++;
   console.log(JSON.stringify(r));
 }
+process.exit(bad ? 1 : 0);
