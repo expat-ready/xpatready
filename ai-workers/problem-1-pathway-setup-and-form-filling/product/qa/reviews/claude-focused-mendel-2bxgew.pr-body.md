@@ -1,0 +1,37 @@
+Title: runtime: C4.5 QA115-LMIA-SAMPLE — the With an LMIA sample shows one LMIA-required case
+
+## Explainer
+What changed: Demo › "Start With an LMIA from its reviewed release" no longer puts the LMIA-exempt document lines ("Employment contract (LMIA-exempt job)", the R204(c) nomination, the IMM 5802 offer) or the post-graduation line on "With an LMIA – inside Canada". The suites' fixture's With an LMIA and the configured checkpoint already left them out; now all three loads agree. The load's audit line says how many lines were left out.
+Why: BACKLOG row QA115-LMIA-SAMPLE (Item R1.80; QA-115), decision P-1025 (founder, 14 Dec): the "With an LMIA" sample shows one LMIA-required case, with no exempt lines and no "not configured" header. Sample data, labelled Sample.
+What could break: only the demo control `POST /api/demo/release-with-sources`: its draft has 4 fewer document lines (and so may hold fewer numbers for a source; C5.4 reads that count, it does not fix it). A drop name that matches no release line stops the load with a 500 in words, as the fixture's load already does.
+
+## What and why
+The row, word for word: "**The "With an LMIA" sample shows one LMIA-required case (P-1025, QA-115).** Drop the LMIA-exempt lines ("Employment contract (LMIA-exempt job)", the R204(c) nomination) and the header "Documents specific to an LMIA are not configured yet" from that sample. Sample data, labelled Sample."
+Found on main b98370b0e: the header no longer exists anywhere in the code, and the suites' fixture (`POST /demo/load`, wp.family) and the configured checkpoint (`300-reviewed-release-documents.ts`) already drop the exempt lines by `samples/programs.json` wp.family's `drop_documents`. The one load that still put them on a With an LMIA combination was `releaseWithSources` (Demo › Start With an LMIA, on the six's wp.lmia_inside): it imported c1-v3's configuration whole. It now uses the same drop list (`lmiaDropDocuments()` in `api/src/demo.ts`, read from the same sample file, one source of truth).
+
+## Plan
+1. `api/src/demo.ts`: `lmiaDropDocuments()` reads wp.family's `drop_documents`; `releaseWithSources` filters c1-v3's document lines by it (a name matching no line stops the load) and names the count in its audit line.
+2. `tests/check_qa115_lmia_sample.ts`: the row's test on both loaded samples (the fixture's With an LMIA; Reset to the six then Start With an LMIA).
+
+## Done when (this row); stop after 3 tries
+Done when: `tests/check_qa115_lmia_sample.ts` passes on a fresh isolated copy: on the loaded sample the LMIA lines (Copy of LMIA, Job offer letter) are present, the exempt lines and the not-configured header are absent; the demo and sample suites stay green.
+
+Mutation: api/src/demo.ts releaseWithSources with the drop list emptied (the exempt lines put back) -> the two "no LMIA-exempt line" checks on Start With an LMIA FAIL (13 PASS, 2 FAIL, exit 1)
+
+## Checks
+* `tests/check_qa115_lmia_sample.ts` (isolated copy :4436): 15 PASS, 0 FAIL (exit 0).
+* Mutation above: 13 PASS, 2 FAIL (exit 1); restored.
+* SUITES_LINE
+* `node product/tools/graph.mjs --check`: exit 0. `count-any.mjs --against origin/main`: 413 at base, 413 now (exit 0).
+* eslint on the two files: exit 0.
+
+## Notes
+Duplicate check: searched BACKLOG.md and history/BACKLOG-done-*.md, open PRs (records PRs too), main's code, qa/BUGS.md; found #6878 (draft, runtime minor batch R1) closes QA-115 in `qa/BUGS.md` with no code change, judged on the suites' fixture only; it does not touch `demo.ts` or this test, and P-1025 (after it) routed QA-115 to this row. Not a duplicate of code; the Lead may want #6878's QA-115 closing line to name this PR.
+Docs read: none (no new library API).
+On the demo: :4400 › Demo › Reset to the six, then Demo › Start With an LMIA from its reviewed release; open With an LMIA – inside Canada › Documents: Copy of LMIA and Job offer letter are listed, no "Employment contract (LMIA-exempt job)", no R204(c) line.
+Cost: US$0 (no model call; live AI off).
+Questions: none.
+
+🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+https://claude.ai/code/session_0193mKowkK3WCSzuLFHRHKoA
