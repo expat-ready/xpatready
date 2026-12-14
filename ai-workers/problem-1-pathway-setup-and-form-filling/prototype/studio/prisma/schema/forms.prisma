@@ -60,6 +60,10 @@ model GovFormDef {
   /// Which source drafting reads for this form (P-62 §1, C2.10): PDF_FIRST (the PDF version first, then the online
   /// screens for what differs; the default) or ONLINE_ONLY (the online screens alone: the PDF version is not reused).
   draftFrom   String  @default("PDF_FIRST") @map("draft_from")
+  /// CS-98r-2 (Lead 14, option A): the online system a form with no PDF (ONLINE_ONLY, no edition) is filed in, e.g.
+  /// LMIA_ONLINE (contracts/forms.ts IRCC_ACCOUNTS but PAPER; the database refuses any other value). Released on the
+  /// snapshot line as online_only_account; a release whose combination is filed in another system is refused.
+  onlineAccount String? @map("online_account")
   /// X5 (P-156 (1)): when IRCC's forms index last listed this number (the library fill, US$0), and the index's date
   /// modified for it then.
   listedOnIndexAt   DateTime? @map("listed_on_index_at") @db.Timestamptz
