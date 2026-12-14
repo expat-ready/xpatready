@@ -43,7 +43,7 @@ export type HeldFileView = { id: string; file: string; kind: string; code: strin
 
 /** The new-edition impact review (board view 7, C9.1). */
 export type ImpactChange = "unchanged" | "reworded" | "new" | "removed";
-export type ImpactRow = { dataPath: string; caption: string; section: string | null; change: ImpactChange; was?: string; field?: string | null; outcome?: string };
+export type ImpactRow = { dataPath: string; caption: string; /** QA-203: display name for a row with no printed caption (impact-ai.ts boxName). */ name?: string; section: string | null; change: ImpactChange; was?: string; field?: string | null; outcome?: string };
 export type ImpactReview = {
   id: string; form: string; title: string; edition: string | null; library_edition: string | null; uploaded_by: string; at: string;
   counts: { form_fields: number } & Record<ImpactChange, number>; rows: ImpactRow[];

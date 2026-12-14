@@ -8,7 +8,7 @@
 //     reasons, and an agreed field whose rules pass is Ready (P-121). The planted run file is removed at the end.
 //   zsh studio/tools/isolated.sh forms_b4 4458 start && tsx studio/tests/check_gcore_b4_field_map_check.ts 4458 xr_studio_forms_b4
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -119,15 +119,14 @@ for (const [sig, code] of [["SIGINT", 130], ["SIGTERM", 143]] as const) process.
   ok("G-CORE B4: an edition label is read into its code and edition, anything else is refused", editionParts(EDITION)?.code === "IMM 5257" && editionParts("IMM 5257 SCH1 (09-2023)")?.code === "IMM 5257 SCH1" && editionParts("no edition") === null);
 
   // ───────────── 2. On an isolated copy: a recorded checker run replays with the draft
-  const planted = join(RUNS, `${job.job_id}-live-20261103t000000000z-b4test.json`);
-  // The C11.14 result (#671's runs, 3 Nov) committed IMM 5257's real checker run, which would replay instead of the planted
-  // one: it waits in the copy's var folder while this part runs and is put back after, also on Ctrl-C or a stop; a folder a
-  // killed run of this check left is put back first. As tests/check_forms_c34_ai.ts.
-  const aside = join(import.meta.dirname, "..", "var", "b4-real-runs");
-  const putBack = () => { if (!existsSync(aside)) return; for (const f of readdirSync(aside)) renameSync(join(aside, f), join(RUNS, f)); rmSync(aside, { recursive: true, force: true }); };
-  putBack(); mkdirSync(aside, { recursive: true });
-  for (const f of readdirSync(RUNS).filter((x) => x.startsWith(`${job.job_id}-live-`) && !x.endsWith("-b4test.json"))) renameSync(join(RUNS, f), join(aside, f));
-  process.on("exit", () => { rmSync(planted, { force: true }); putBack(); });
+  // QA-202: planted in this isolated copy's own runs folder (STUDIO_VAR/runs, tools/isolated.sh), which only this copy's
+  // server reads, before the shared p2/runs (api/src/rounds.ts copyRunsDir). So the C11.14 result's committed real checker
+  // run (#671's runs, 3 Nov) no longer has to be moved out of p2/runs, where another copy would miss it, while this runs.
+  const copyRuns = join(import.meta.dirname, "..", "var", `isolated-${DB.replace(/^xr_studio_/, "")}`, "runs");
+  mkdirSync(copyRuns, { recursive: true });
+  const planted = join(copyRuns, `${job.job_id}-live-20261103t000000000z-b4test.json`);
+  const shared = readdirSync(RUNS).sort().join(",");
+  process.on("exit", () => { rmSync(planted, { force: true }); });
   try {
     // Recorded as the paid runner records it: its answer leaves a form field to a person (DROPPED), so p2/convert.ts
     // marks the run "completed_with_unresolved" (tech lead, 3 Nov: a run planted "completed" hid that such runs never paired).
@@ -151,7 +150,8 @@ for (const [sig, code] of [["SIGINT", 130], ["SIGTERM", 143]] as const) process.
     const ready = all.filter((x) => x[1] === "ready");
     ok("C11.14 AT-3 pass: High (Ready) only when both rounds agree and the rules ran and passed, and some are", ready.length > 0 && ready.every((x) => x[0] === "agreed" && Number(x[2]) >= 2) && Number(sql(`select count(*) from proposal_item where run_id = '${d.body?.id}' and confidence = 'ready' and exists (select 1 from jsonb_array_elements(rules) r where (r->>'passed')::boolean = false)`)) === 0, { ready: ready.length });
     ok("P-121: no live call was made (the checker round was replayed)", sql(`select coalesce(sum(cost_usd), 0)::numeric(10,2) from drafting_job where id = '${d.body?.id}'`) === "0.00");
-  } finally { rmSync(planted, { force: true }); putBack(); }
+  } finally { rmSync(planted, { force: true }); }
+  ok("QA-202: the shared p2/runs folder is untouched by this check (nothing planted there, nothing moved out)", readdirSync(RUNS).sort().join(",") === shared);
   ok("cleanup: the planted checker run is removed (committed runs unchanged)", !existsSync(planted));
 
   console.log(`\n${pass} PASS ${fail} FAIL`);
