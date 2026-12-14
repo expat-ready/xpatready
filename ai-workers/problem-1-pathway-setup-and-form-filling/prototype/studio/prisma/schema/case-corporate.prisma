@@ -107,6 +107,19 @@ model CorpJob {
   wageCheck           CorpWageCheck @default(NOT_CHECKED) @map("wage_check")
   /// The file's step on the LMIA board (CS-98b writes it; grouped, counted and paged in SQL by the index).
   currentStep         CorpStep      @default(SET_UP) @map("current_step")
+  /// CS-98b: why staff chose a stream other than the proposal (AG-17-9), and the wage-threshold row read for the
+  /// proposal as it stood (value, currency, region, effective date, source or Sample; AG-17-8).
+  streamReason        String?       @map("stream_reason")
+  thresholdRead       Json?         @map("threshold_read")
+  /// AG-17-10: where staff found the prevailing wage, when the release's table holds none.
+  prevailingWageSource String?      @map("prevailing_wage_source")
+  /// Sample until the LMIA pre-filing questionnaire exists (AG17-D33; Lead 61 on #1882): the workforce at the location.
+  workforceTotal      Int?          @map("workforce_total")
+  workforceLowWage    Int?          @map("workforce_low_wage")
+  /// AG-17-55, BR-16: the forward override (a later step only, before submission), with who and when; recomputeStep clears it.
+  placedStep          CorpStep?     @map("placed_step")
+  placedBy            String?       @map("placed_by")
+  placedAt            DateTime?     @map("placed_at") @db.Timestamptz
   createdBy           String        @map("created_by")
   createdAt           DateTime      @default(now()) @map("created_at") @db.Timestamptz
   updatedAt           DateTime      @default(now()) @updatedAt @map("updated_at") @db.Timestamptz
@@ -120,6 +133,7 @@ model CorpJob {
   candidates CorpCandidate[]
   contacts   CorpOfficerContact[]
   links      CorpCaseLink[]
+  passes     CorpWarningPass[]
 
   @@unique([caseId, firmId])
   @@index([firmId, currentStep])
@@ -276,4 +290,23 @@ model CorpJobOffer {
 
   @@index([firmId, caseId])
   @@map("corp_job_offer")
+}
+
+/// CS-98b (BR-6): a set-up warning passed on the file. CRITICAL is waived with a reason (agent/case:waive-deficiency); the
+/// others are acknowledged. A pass holds for the warning as it was (its fingerprint): a changed fact raises it again.
+model CorpWarningPass {
+  id          String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  firmId      String   @default(dbgenerated("(NULLIF(current_setting('app.firm_id'::text, true), ''::text))::uuid")) @map("firm_id") @db.Uuid
+  caseId      String   @map("case_id") @db.Uuid
+  code        String
+  level       String
+  fingerprint String
+  reason      String?
+  passedBy    String   @map("passed_by")
+  passedAt    DateTime @default(now()) @map("passed_at") @db.Timestamptz
+
+  job CorpJob @relation(fields: [caseId, firmId], references: [caseId, firmId], onDelete: Cascade, onUpdate: Restrict)
+
+  @@unique([firmId, caseId, code, fingerprint])
+  @@map("corp_warning_pass")
 }

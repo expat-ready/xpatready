@@ -48,6 +48,8 @@ export const CASE_TABLES: { readonly cases: readonly TableSpec[]; readonly forms
     ["lmia-case-links", "Links between LMIA and other cases", "CorpCaseLink"],
     // AG17-OFFER (GJ7): the job offers generated on an LMIA file (template version, hashes, printed values) and their sends.
     ["lmia-job-offers", "LMIA job offers (generated, and sent for signature)", "CorpJobOffer"],
+    // CS-98b part 1: the set-up warnings passed on a file (waived with a reason, or acknowledged), by whom and when.
+    ["lmia-warning-passes", "LMIA warnings passed (waived or acknowledged, with the reason)", "CorpWarningPass"],
   ],
   forms: [
     ["answer-subjects", "Each person answered for", "AnswerSubject"], ["answers", "Answers (with their history)", "ClientCanonicalAnswer"],
