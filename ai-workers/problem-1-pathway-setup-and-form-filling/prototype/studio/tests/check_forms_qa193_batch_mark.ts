@@ -7,7 +7,7 @@
 //   zsh studio/tools/isolated.sh forms_q193 4455 start && tsx studio/tests/check_forms_qa193_batch_mark.ts 4455 xr_studio_forms_q193
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { checkerJob, FIELD_MAP_CHECK } from "../api/src/field-map-check.ts";
 import { roundJob, RUNS } from "../api/src/rounds.ts";
@@ -36,7 +36,11 @@ const j = checkerJob(draft, EDITION)!, job = roundJob(j.step, true, j.ctx);
 const record = { caller: "live", contract_valid: true, raw_output: draft.raw_output,
   drafting_run: { run_id: `${job.job_id}-live-q193test`, status: "completed_with_unresolved", kind: "field_map", inputs: { combination: job.combination, official_files: job.inputs, configuration_version: "studio-add-form" }, usage: { cost_usd: 0, input_tokens: 0, output_tokens: 0 }, attempts: [{ n: 1, outcome: "ok" }] },
   launch_evidence: { template_sha256: sha(readFileSync(join(PROTOTYPE, "p2", "prompts", FIELD_MAP_CHECK.check))) } };
-const planted = join(RUNS, `${job.job_id}-live-20261103t000000000z-q193test${PORT}.json`);
+// QA-202: planted in this isolated copy's own runs folder (STUDIO_VAR/runs, tools/isolated.sh), which only this copy's
+// server reads (api/src/rounds.ts copyRunsDir), never the shared p2/runs another copy or the demo reads.
+const COPY_RUNS = join(import.meta.dirname, "..", "var", `isolated-${DB.replace(/^xr_studio_/, "")}`, "runs");
+mkdirSync(COPY_RUNS, { recursive: true });
+const planted = join(COPY_RUNS, `${job.job_id}-live-20261103t000000000z-q193test${PORT}.json`);
 
 (async () => {
   try {
