@@ -38,11 +38,18 @@ export type TargetField = z.output<typeof TargetField>;
 export type RowCheck = { reasons: Reason[] } | { values: Record<string, string>; naturalKey: string | null };
 /** Who imports, for which batch, and whether the importer ticked the declaration that the people in the file agreed to what
  *  a consent column says (AG-18-45). */
-export const ImportContext = z.strictObject({ firmId: FirmId, actor: AuditActor, batchId: z.string().uuid(), sourceName: z.string().min(1).max(200), declared: z.boolean() });
+export const ImportContext = z.strictObject({ firmId: FirmId, actor: AuditActor, batchId: z.string().uuid(), sourceName: z.string().min(1).max(200), declared: z.boolean(),
+  /** AG18-CASE (AG-18-23 rule 14): the file row being written (from 1), given to create(): with the batch, the re-run key of a
+   *  target whose record is written outside the row's transaction (a case's own opening), so a resumed job makes none twice. */
+  rowNumber: z.number().int().positive().optional() });
 export type ImportContext = z.infer<typeof ImportContext>;
 export type Existing = { id: string; values: Record<string, string | null> };
 /** AG18-CLOSEDa: what the engine passes to check() beside the cells. */
 export type CheckOptions = { program?: string | null };
+/** AG18-CASE: what a target's resolve() gives: reasons (the row is an error), or notes shown on the row (never an error:
+ *  a "Starts at" line, a warning) with the values create() gets (resolve may add what it found, e.g. a record's id); `skip`:
+ *  the row is not imported as a record (its notes say why). */
+export type RowResolve = { reasons: Reason[] } | { notes: Reason[]; values: Record<string, string>; skip?: boolean };
 /** One import target. `Tx` is the engine's transaction for one row (Prisma's in the API). */
 export interface ImportTarget<Tx = unknown> {
   readonly key: string;
@@ -61,6 +68,17 @@ export interface ImportTarget<Tx = unknown> {
    *  row's program name to — "PROGRAM:<combinationKey>" or "SERVICE:<id>" — or null (mapped to nothing, unconfirmed, or
    *  the cell empty: the engine notes the row ENGINE_RULE.noProgram); `opts` is absent for a target without one. */
   check(cells: Record<string, string>, opts?: CheckOptions): RowCheck;
+  /** AG18-CASE (optional): the row against the firm's records, after check() passed — what a pure check cannot know (a
+   *  client found by a reference, an owner who is deactivated). Read only, in the dry run and again in the row's own write
+   *  transaction; the same answer in both for an unchanged firm. */
+  resolve?(tx: Tx, firmId: string, values: Record<string, string>, opts?: CheckOptions): Promise<RowResolve>;
+  /** AG18-CASE (optional): the words of a target's own rules. `ruleWords` follow the field's label ("Client's email: <words>");
+   *  `lines` are said as they are, with no label (a note such as "Starts at: Submitted"). A rule in neither reads as its name. */
+  readonly ruleWords?: Readonly<Record<string, string>>;
+  readonly lines?: Readonly<Record<string, string>>;
+  /** Optional (AG18-CASE, breaker r1 M1/M2): the record this row's create already committed in its own transaction, found
+   *  by the row's re-run key, when the engine's row write failed after it; the engine then records the row as created. */
+  recover?(tx: Tx, ctx: ImportContext): Promise<{ id: string } | null>;
   /** The firm's record with this natural key, if any (in the row's transaction). */
   find(tx: Tx, firmId: string, naturalKey: string): Promise<Existing | null>;
   /** The fields a merge would fill: those empty on the record that the row gives (AG-18-38). Empty: nothing new. */
@@ -82,6 +100,9 @@ export interface ImportTarget<Tx = unknown> {
    *  field `before` had, nor one the row did not give. */
   restore(tx: Tx, ctx: ImportContext, id: string, before: Record<string, string | null>, values: Record<string, string>): Promise<void>;
 }
+/** A target's refusal of one row with a named reason (AG18-CASE review r1 I2): the engine records it as that row's error,
+ *  in place of "could not be saved". */
+export class ImportRowRefused extends Error { constructor(readonly reason: Reason) { super(`row refused: ${reason.rule}`); this.name = "ImportRowRefused"; } }
 /** A target's store cannot be reached (not a fault of the row): the engine stops the job, to be retried from the first
  *  row not written. Any other error a target throws makes that row an error and the run goes on. */
 export class ImportTargetUnavailable extends Error { constructor(m = "the record store is not reachable") { super(m); this.name = "ImportTargetUnavailable"; } }

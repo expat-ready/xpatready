@@ -4,6 +4,7 @@
 // hand in SES ca-central-1 (PF-4bv) as `-c xr:sesSender=<address>` (never written in the repository: it is the founder's
 // own), and the task may send only as that identity. Each rule: a pass on the real stacks and a fail on a broken copy.
 // Synth only: no AWS account, key or network. Sample addresses only. Run: npm test.
+import { WEB_ACL_CONTEXT } from "./fixtures/web-acl.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -20,7 +21,7 @@ const ARN = "arn:aws:acm:ca-central-1:123456789012:certificate/0f1e2d3c-4b5a-697
 const PL = "pl-38a64351";
 const SENDER = "verified@sample.example";
 const F3 = { "xr:domain": NO_DOMAIN, "xr:sesSender": SENDER, "xr:certArn": ARN };
-const EDGE = { "xr:domain": NO_DOMAIN, "xr:sesSender": SENDER, "xr:edge": "cloudfront", "xr:cfPrefixList": PL };
+const EDGE = { "xr:domain": NO_DOMAIN, "xr:sesSender": SENDER, "xr:edge": "cloudfront", "xr:cfPrefixList": PL, ...WEB_ACL_CONTEXT };
 const tpl = (all: SynthStack[], name: string) => all.find((s) => s.name === name)!.template;
 const clone = <T>(v: T): T => JSON.parse(JSON.stringify(v));
 type R = { Type: string; Properties?: { PolicyDocument: { Statement: Record<string, unknown>[] }; [k: string]: unknown } };
@@ -64,7 +65,7 @@ test("SES-SENDER pass (domain): each stage sends as no-reply@<its domain>, on th
 
 test("SES-SENDER fail: no domain without xr:sesSender, a sender that is not one bare address, or one off the stack's domain stops synth in words", () => {
   assert.throws(() => buildApp({ context: { "xr:domain": NO_DOMAIN, "xr:certArn": ARN } }), /xr:domain=none needs -c xr:sesSender=<the email address verified in Amazon SES in ca-central-1>/);
-  assert.throws(() => buildApp({ context: { "xr:domain": NO_DOMAIN, "xr:edge": "cloudfront", "xr:cfPrefixList": PL } }), /xr:domain=none needs -c xr:sesSender/);
+  assert.throws(() => buildApp({ context: { "xr:domain": NO_DOMAIN, "xr:edge": "cloudfront", "xr:cfPrefixList": PL, ...WEB_ACL_CONTEXT } }), /xr:domain=none needs -c xr:sesSender/);
   for (const bad of ["Expat Ready <verified@sample.example>", "verified @sample.example", "verified@", "a@b@sample.example", 7])
     assert.throws(() => buildApp({ context: { ...F3, "xr:sesSender": bad } }), /xr:sesSender must be one bare email address/, String(bad));
   assert.throws(() => buildApp({ context: { "xr:sesSender": "someone@elsewhere.example" } }), /xr:sesSender must be an address @staging\.expatready\.com/);
