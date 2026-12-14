@@ -1122,8 +1122,9 @@ export class Studio {
     if (waiting.length) fail(`Release refused: ${unapprovedWhy(waiting)}.`, HttpStatus.CONFLICT);
     const sub = (gate as { sub: ReviewSubmission }).sub;
     const authors = await this.draftAuthors(id, snapshot, c.workspaceId);
-    // IJ-5 (review finding 5): with no author found, the submitter is still checked (canRelease runs once, as its author).
-    for (const author of authors.length ? authors : [sub.submittedBy]) {
+    // IJ-5 (review finding 5, breaker Blocker): with no author found, canRelease still runs once, with no author (an empty
+    // key, never anybody), so the submitter is refused in its own words.
+    for (const author of authors.length ? authors : [""]) {
       const check = canRelease({ author: { user_id: actorKey(author), role: "content_publisher" }, submitter: { user_id: actorKey(sub.submittedBy), role: "content_publisher" }, approver: { user_id: actorKey(actor.id), role: "content_publisher" }, configuration_sha256: sha256 }, sub.draftSha256);
       if (!check.ok) { await this.audit.log(c.workspaceId, actor.id, "refused", "release", c.combinationKey, `Release refused: ${check.reason}`); fail(`Release refused: ${check.reason.replace("self-approval refused: approver is the author", "you changed this draft, so a different person releases it (BR-14)").replace("self-approval refused: approver is the submitter", "you submitted it, so a different person releases it (BR-14)")}.`, HttpStatus.CONFLICT); }
     }

@@ -14,6 +14,7 @@
 //         the release naming each by their staff id and their name;
 //      d. older history: a line written as user-A still reads "Configuration author"; our staff's lines read their name;
 //         a firm's staff member never reads it;
+//      f. a draft with no author found (a form's role approved on To review): its submitter still cannot approve (breaker);
 //      e. a library change waiting on To review, its proposer's id re-cased: the proposer cannot decide it (403), another
 //         content staff member can.
 // Parts a and c alone would pass on main too (IJ-4 stores ids in lower case, review finding 1): parts b and e, and the
@@ -95,7 +96,7 @@ async function throughApi() {
   const before = released();
 
   // a. one staff member who holds author and approver: changes, submits, cannot sign their own, cannot approve
-  let end = grant(A.id, "platform-content-approver");
+  let end = grant(A.id, "platform-content-approver");   // reassigned in parts b and f
   try {
     const m = await change(A.token);
     ok("IJ-5 setup (a): the author (who also holds approver) changes the draft as themselves", m.status < 300 && sql(`select actor from audit_event where combination_id = '${wp}' and action = 'updated' order by at desc limit 1`) === `ourstaff:${A.id}`, m);
@@ -144,6 +145,23 @@ async function throughApi() {
   ok("IJ-5 pass (c): the releases list (firm staff read it too) says their roles, never their names or ids", list.status === 200 && top?.names?.submitter === "Content author" && top?.names?.approver === "Content approver" && /Content author/.test(top?.names?.author ?? "") && !/ourstaff:|\(Sample\)/.test(JSON.stringify(top?.names)), top?.names);
   const combo = await as(R.token)("GET", `/combinations/${wp}`);
   ok("IJ-5 pass (c): the combination's releases say who approved by name", combo.status === 200 && combo.body?.releases?.[0]?.approver === "Content approver (Sample)", combo.body?.releases?.[0]?.approver);
+
+  // f. breaker Blocker (round 1): a draft with no author found (its one change, a form's role, was proposed and approved
+  // on To review, so it left no draft row and no authoring line on the combination) still refuses its submitter. Setup:
+  // the Sample's one retired form line written as user-A (which always counted as an author) is set aside by SQL, as the
+  // breaker did; the draft's fingerprint does not change.
+  sql(`update combination_form set status = 'SUPERSEDED' where combination_id = '${wp}' and status = 'RETIRED'`);
+  const role = await as(A.token)("POST", `/library/forms/${encodeURIComponent("IMM 1295")}/role`, { role: "family_information", reason: "IJ-5: a role-only change" });
+  const roleOk = await as(R.token)("POST", `/library/changes/${role.body?.id}/approve`, {});
+  ok("IJ-5 setup (f): the author proposes a form's role and the reviewer approves it on To review", role.status < 300 && roleOk.status < 300, { role: role.status, roleOk: roleOk.status, body: words(roleOk) });
+  end = grant(A.id, "platform-content-approver");
+  try {
+    const roleSub = await as(A.token)("POST", `/combinations/${wp}/submit`, { note: "IJ-5 f" });
+    ok("IJ-5 setup (f): the author (who also holds approver) submits the role-only draft (201)", roleSub.status === 201, roleSub);
+    await sign(R.token);
+    const n = released(), self = await as(A.token)("POST", `/combinations/${wp}/approve`);
+    ok("IJ-5 fail (f, breaker Blocker): with no author found, the submitter still cannot approve (409, 'you submitted it')", self.status === 409 && /you submitted it/.test(words(self)) && released() === n, self);
+  } finally { end(); }
 
   // d. older history: a line written as user-A still reads 'Configuration author'; our staff's lines read their name
   const old = await api("PATCH", `/combinations/${wp}`, { "x-actor": "user-A" }, { description: `IJ-5 written as user-A ${Date.now().toString(36)}` });   // a local copy's simulated person, as older history was written
