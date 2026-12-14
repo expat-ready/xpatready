@@ -1,0 +1,1 @@
+Tests: `tests/check_w1_structure_browser.cjs` (QA-1126: `RowAction reasonOnControl`: the tooltip holds the reason as text only, 0 links; "See where used" is a visible link beside the greyed control, reached by Tab, opening the Where used panel)

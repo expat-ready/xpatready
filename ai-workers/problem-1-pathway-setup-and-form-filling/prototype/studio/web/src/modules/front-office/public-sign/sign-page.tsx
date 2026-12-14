@@ -113,7 +113,7 @@ function Said({ text, firm }: { text: string; firm?: string }) {
 function Plain({ state, text, firm, why, next }: { state: string; text: string; firm?: string; why?: string; next?: string | null }) {
   const h = React.useRef<HTMLHeadingElement>(null);
   React.useEffect(() => { h.current?.focus(); }, [text]);
-  const head = <h1 ref={h} tabIndex={-1} className="text-xl font-semibold outline-none [overflow-wrap:anywhere]" data-sign-state={state}><Said text={text} firm={firm} /></h1>;
+  const head = <h1 ref={h} tabIndex={-1} className="text-2xl font-semibold outline-none [overflow-wrap:anywhere]" data-sign-state={state}><Said text={text} firm={firm} /></h1>;
   if (!why && !next) return head;
   return (
     <div className="space-y-3">
@@ -147,7 +147,7 @@ function WaitingView({ token, view, setView, reload }: { token: string; view: Ex
   return (
     <div className="flex flex-col gap-6" data-sign-state="waiting">
       <div className="flex flex-col gap-1">
-        <h1 className="text-xl font-semibold [overflow-wrap:anywhere]"><Said text={w.message} firm={w.firm} /></h1>
+        <h1 className="text-2xl font-semibold [overflow-wrap:anywhere]"><Said text={w.message} firm={w.firm} /></h1>
         <p className="text-sm text-text-muted" data-sign-dates>Version {w.version} · {w.summary ? <>Sent {when(w.summary.sentAt)} · Open until {when(w.summary.expiresAt)}</> : "Sent for your signature"}</p>
       </div>
       {w.summary ? <WhatYouSign token={token} summary={w.summary} live={w.codeRequired ? step === "consent" || step === "frame" : step === "frame"} codeRequired={w.codeRequired} /> : null}
@@ -335,7 +335,7 @@ function PayView({ token, p, setView, reload }: { token: string; p: ToPay; setVi
   };
   return (
     <div className="flex flex-col gap-6" data-sign-state="to_pay">
-      <h1 ref={h} tabIndex={-1} className="text-xl font-semibold outline-none [overflow-wrap:anywhere]"><Said text={p.message} firm={p.firm} /></h1>
+      <h1 ref={h} tabIndex={-1} className="text-2xl font-semibold outline-none [overflow-wrap:anywhere]"><Said text={p.message} firm={p.firm} /></h1>
       <ol className="flex flex-wrap gap-x-4 gap-y-1 text-sm" aria-label="Steps">
         <li className="text-text-muted line-through decoration-1">1. Sign<span className="sr-only"> (done)</span></li>
         <li aria-current="step" className="font-semibold text-text">2. Pay</li>

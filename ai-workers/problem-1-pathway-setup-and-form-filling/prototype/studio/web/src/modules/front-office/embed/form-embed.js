@@ -44,14 +44,14 @@
 
   var CSS = ":host{all:initial;display:block;color:#1c2430;font:16px/1.5 system-ui,-apple-system,'Segoe UI',Roboto,sans-serif}"
     + "*{box-sizing:border-box}.xr{max-width:32rem;border:1px solid #d5dae1;border-radius:12px;background:#fff;padding:20px}"
-    + "h2{margin:0 0 4px;font-size:1.25rem;line-height:1.3;overflow-wrap:anywhere}form{display:flex;flex-direction:column;gap:14px;margin-top:14px;position:relative}"
-    + "label{display:block;font-weight:600;font-size:.9rem;margin-bottom:4px}.hint{font-size:.8rem;color:#4a5563;margin:0 0 4px}"
+    + "h2{margin:0 0 4px;font-size:1.125rem;line-height:1.3;overflow-wrap:anywhere}form{display:flex;flex-direction:column;gap:14px;margin-top:14px;position:relative}"
+    + "label{display:block;font-weight:600;font-size:.875rem;margin-bottom:4px}.hint{font-size:.75rem;color:#4a5563;margin:0 0 4px}"
     + "input[type=text],input[type=email],input[type=tel],select{width:100%;min-height:44px;font:inherit;color:inherit;background:#fff;border:1px solid #8a94a3;border-radius:8px;padding:8px 10px}"
     + "input:focus-visible,select:focus-visible,button:focus-visible,.sum:focus-visible{outline:3px solid var(--expatready-focus,#1d4ed8);outline-offset:2px}"
-    + "[aria-invalid=true]{border-color:#b42318}.err{color:#b42318;font-size:.85rem;margin:4px 0 0}"
-    + ".tick{display:flex;gap:8px;align-items:flex-start;font-weight:400;font-size:.9rem}.tick input{width:20px;height:20px;margin:2px 0 0;flex:none}"
+    + "[aria-invalid=true]{border-color:#b42318}.err{color:#b42318;font-size:.875rem;margin:4px 0 0}"
+    + ".tick{display:flex;gap:8px;align-items:flex-start;font-weight:400;font-size:.875rem}.tick input{width:20px;height:20px;margin:2px 0 0;flex:none}"
     + "button{min-height:44px;align-self:flex-start;font:inherit;font-weight:600;color:#fff;background:var(--expatready-accent,#1d4ed8);border:0;border-radius:8px;padding:10px 18px;cursor:pointer}"
-    + "button[disabled]{opacity:.7;cursor:progress}.sum{border:1px solid #d5dae1;border-left:4px solid #b42318;border-radius:8px;padding:10px 12px;font-size:.9rem}"
+    + "button[disabled]{opacity:.7;cursor:progress}.sum{border:1px solid #d5dae1;border-left:4px solid #b42318;border-radius:8px;padding:10px 12px;font-size:.875rem}"
     + ".sum p{margin:0;font-weight:600}.sum ul,.sum .why{margin:4px 0 0;padding-left:18px;color:#4a5563;font-weight:400}.sum .why{padding:0}"
     + ".trap{position:absolute;left:-9999px;width:1px;height:1px;overflow:hidden}.thanks{white-space:pre-line;margin:8px 0 0}";
 
