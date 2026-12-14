@@ -130,10 +130,13 @@ export function ledgerCtes(f: string, p: Party, scope: MoneyScope, caseId: strin
       -- happened), and what a card dispute holds back now (open, or lost to the bank) is owed again, one line per payment.
       union all select 0, i.currency::text, greatest(x.created_at, i.issued_at), 13, x.created_at, x.id, i.id, greatest(x.created_at, i.issued_at), 'REFUND_FAILED', coalesce(p.reference, i.number), i.id, i.case_id, -r.amount_minor::bigint
         from money_refund_failure x join money_refund r on r.firm_id = x.firm_id and r.id = x.refund_id join money_payment p on p.firm_id = r.firm_id and p.id = r.payment_id join inv i on i.id = p.invoice_id where x.firm_id = ${f}::uuid and p.invoice_id = any(${IDS})
-      union all select 0, i.currency::text, greatest(d.at, i.issued_at), 14, d.at, d.id, i.id, greatest(d.at, i.issued_at), 'CARD_DISPUTE', coalesce(p.reference, i.number), i.id, i.case_id, money_payment_disputed(p.firm_id, p.id)
-        from money_payment p join inv i on i.id = p.invoice_id
+      -- driven by the firm's disputes (none: nothing read), never a lookup per payment (FO-7r S8's 300 ms)
+      union all select 0, i.currency::text, greatest(d.at, i.issued_at), 14, d.at, d.id, i.id, greatest(d.at, i.issued_at), 'CARD_DISPUTE', coalesce(p.reference, i.number), i.id, i.case_id, h.held
+        from (select distinct x.payment_id from money_card_dispute x where x.firm_id = ${f}::uuid) dp
+        join money_payment p on p.firm_id = ${f}::uuid and p.id = dp.payment_id join inv i on i.id = p.invoice_id
         join lateral (select x.id, x.created_at as at from money_card_dispute x where x.firm_id = p.firm_id and x.payment_id = p.id order by x.seq desc limit 1) d on true
-        where p.firm_id = ${f}::uuid and p.invoice_id = any(${IDS}) and p.method = 'CARD' and p.received_into = 'OPERATING' and money_payment_disputed(p.firm_id, p.id) > 0
+        cross join lateral (select money_payment_disputed(p.firm_id, p.id) as held) h
+        where p.invoice_id = any(${IDS}) and p.method = 'CARD' and p.received_into = 'OPERATING' and h.held > 0
       union all select 0, i.currency::text, greatest(c.created_at, i.issued_at), 9, c.created_at, c.id, i.id, greatest(c.created_at, i.issued_at), 'CREDIT_NOTE', coalesce(c.number, i.number), i.id, i.case_id, -c.amount_minor::bigint
         from money_credit_note c join inv i on i.id = c.invoice_id where c.firm_id = ${f}::uuid and c.invoice_id = any(${IDS})
       union all select 0, i.currency::text, greatest(w.created_at, i.issued_at), 10, w.created_at, w.id, i.id, greatest(w.created_at, i.issued_at), 'WRITE_OFF', i.number, i.id, i.case_id, -w.amount_minor::bigint

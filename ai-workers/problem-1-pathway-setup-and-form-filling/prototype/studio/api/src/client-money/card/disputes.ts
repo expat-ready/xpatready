@@ -112,7 +112,7 @@ export class CardDisputes {
     if (typeof r === "string") return r;
     if (r.id !== ev.refund) return "the rail answered another refund: nothing recorded";
     if (!REFUND_FAILED.has(r.status)) return `refund ${r.status.slice(0, 40)}: nothing to record`;
-    const ours = await tx.moneyRefund.findFirst({ where: firmScope(firmId, { stripeRefundId: r.id, route: "CARD" }), select: { id: true, amountMinor: true, currency: true, paymentId: true, payment: { select: { invoiceId: true } }, failure: { select: { id: true } } } });
+    const ours = await tx.moneyRefund.findFirst({ where: firmScope(firmId, { stripeRefundId: r.id, route: "CARD" as const }), select: { id: true, amountMinor: true, currency: true, paymentId: true, payment: { select: { invoiceId: true } }, failure: { select: { id: true } } } });
     if (!ours) { logPort.info("card_refund_failed_unmatched", { firmId, eventId: ev.id }); return "a failed refund naming no card refund of this firm: ignored"; }
     if (ours.failure) return "refund failed: already recorded";
     const reason = codeOf(r.failureReason ?? (r.status === "canceled" ? "canceled" : null));
