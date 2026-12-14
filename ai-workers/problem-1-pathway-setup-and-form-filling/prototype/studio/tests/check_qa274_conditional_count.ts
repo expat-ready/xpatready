@@ -14,7 +14,7 @@ import { FILING } from "../contracts/resolver.ts";
 import type { Snapshot } from "../engine/snapshot.ts";
 
 let pass = 0, fail = 0;
-const ok = (name: string, c: boolean, detail?: unknown) => { c ? pass++ : fail++; console.log(`${c ? "PASS" : "FAIL"}  ${name}${detail !== undefined ? ` — ${JSON.stringify(detail).slice(0, 300)}` : ""}`); };
+const ok = (name: string, c: boolean, detail?: unknown) => { if (c) pass++; else fail++; console.log(`${c ? "PASS" : "FAIL"}  ${name}${detail !== undefined ? ` — ${JSON.stringify(detail).slice(0, 300)}` : ""}`); };
 
 const c1 = JSON.parse(readFileSync(join(import.meta.dirname, "fixtures", "screen01-work-permit-release.json"), "utf8"));
 const full = { ...c1 } as Snapshot;
