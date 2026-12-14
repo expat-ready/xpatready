@@ -31,7 +31,7 @@ Records: QA-894, QA-891, QA-367, QA-540, QA-620, QA-414 and QA-384 move from `qa
 **Plan.** 1. Re-read each row on main. 2. Leave those an open PR owns or closes. 3. Fix the rest, each with a line that fails on main. 4. Mutate each fix and see its line fail. 5. Records.
 
 ## Done when
-Done when: `check_minor_batch_r3.ts` (new) and the changed lines of `check_fo9a_phone_edit.ts`, `check_c75_review_runs_api.ts`, `check_pf115_registry.ts`, `check_pf116_staff_timeout.ts` and `acceptance/C6.12-breadth.test.ts` pass on the branch, each fix's line fails with the fix reverted, and the reviewer approves. Stop after 3 tries (2 used: round 1 on c126bd2ce8 asked for changes, 4 Important, all answered here).
+Done when: `check_minor_batch_r3.ts` (new) and the changed lines of `check_fo9a_phone_edit.ts`, `check_c75_review_runs_api.ts`, `check_pf115_registry.ts`, `check_pf116_staff_timeout.ts` and `acceptance/C6.12-breadth.test.ts` pass on the branch, each fix's line fails with the fix reverted, and the reviewer approves. Stop after 3 tries (2 used: round 1 on c126bd2ce8 asked for changes, 4 Important, all answered; round 2 approved e5cd3c5d72). After the merge of main (9e0c5e5f82, which touched `qa/BUGS.md`, a file of this PR), a fresh reviewer (REVIEW.md §6, new count) on the whole head asked for changes, 2 Important, both answered below.
 
 Checks on the branch (each on its own fresh isolated copy where it needs one):
 * `tsx --tsconfig studio/api/tsconfig.json studio/tests/check_minor_batch_r3.ts` (new, no server): **20/20, exit 0**
@@ -56,6 +56,13 @@ Duplicate check: searched `BACKLOG*.md` and `history/BACKLOG-done-*.md` (MINOR-B
 Docs read: none (no new library API).
 On the demo (:4400 after merge): a lead idle for weeks reads its real open-day count under Follow-ups; Security settings › Auto-logout with idle 120 and absolute 60 says "The idle minutes must be fewer than the absolute minutes (60)."; Ready to file's AI finding line ends with why; Fix number on a lead whose new number another person has flags it a possible match; a lead's Owner history says which rule gave it to whom.
 Cost: US$0, no model call.
+
+## Fresh review (whole head 9e0c5e5f82, 14 Dec): answers
+* **I1 (QA-894 and QA-620 tested only in their helpers):** fixed. `check_fo12b_recipes.ts` gains "QA-894 FIX (R1.36)": the lead's own read (`FrontOfficeRecipes.ofRecord`, the route's service) gives the open days really passed (8 on the test's clock), not the firm's 7: **57/0, exit 0**; with `true` removed from `recipes/service.ts` `markOf(...)`: **56/57, exit 1** (got 7, want 8). `check_fo4as_assign_browser.ts` gains "QA-620 FIX (R1.32)": a web-form arrival the default owner rule gave to the Case Officer, with its arrival audit line in `arrival.ts` placedWords' words, reads "Arrived; the default owner rule gave it to <name>" on the lead's Owner history, never a staff id: **28/0, exit 0**; with `placedOf(...)` removed from `lead-owner.tsx`: **27/28, exit 1**. Neither file is in any other open PR (98 open, 14 Dec).
+* **I2 (the merge undid other work's records):** fixed. QA-413, QA-370, QA-371 and QA-372 in `qa/BUGS.md` are main's text again (#6921's notes). `qa/BUGS.md` now differs from main only in this PR's 8 rows (QA-420 noted; QA-540, QA-414, QA-384, QA-367, QA-620, QA-894, QA-891 moved), and `qa/BUGS-CLOSED.md` only by those 7 rows added.
+* Nits (left, as round 2's were): Kept separate stops the whole match search (R2-3); `check_minor_batch_r3.ts`'s 40 ms speed line could go red on a slow runner; the record's "more than 731 open days" wording (R2-1).
+
+Re-run on the merged head 9e0c5e5f82 (main 487471527 merged in), each on a fresh copy where it needs one: `check_minor_batch_r3.ts` 20/20; `check_fo9a_phone_edit.ts` 42/0; `check_pf115_registry.ts` 26/0; `check_pf116_staff_timeout.ts` 34/0; `check_qa890_idle_words.ts` 3/3; `check_c75_review_runs_api.ts` 45/0; `check_fo4as_assign_browser.ts` 27/0 (28/0 with the new line); C6.12-breadth exit 0 with C6.12-22 HELD (`setup_vv_m3.ts` the same 2 FAILs, Question 2); `check_c613_filing_changes_browser.cjs` 14/0; `graph.mjs --check` and `count-any.mjs` exit 0. All exit 0.
 
 ## Questions
 1. QA-1146: rewrite `check_runtime_r1c.cjs`'s questionnaire walk to today's parts (its "main purpose of the visit" label is gone), or retire it with C6.2's evidence moved to a CI pack? I recommend retiring it into a C6.2 pack, as the row allows. r1a is green.

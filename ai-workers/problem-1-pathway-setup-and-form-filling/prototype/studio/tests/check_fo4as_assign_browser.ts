@@ -134,6 +134,17 @@ try {
   await o.locator("[data-owner-history] li", { hasText: "took it" }).waitFor({ timeout: 10_000 });
   ok("FO-4as AS4 (AG-2-86, rule 4): Take it by screens makes the Case Officer the owner, and the history reads \"<name> took it\" with the time", ownerOf(a4.id) === O.id && (await history(o)).includes(`${O.name} took it`), await history(o));
 
+  // ---------------------------------------------------------------- QA-620 (R1.32): the owner history says which rule placed an arrival
+  // A web-form arrival the default owner rule gave to the Case Officer, with the arrival's own audit line in
+  // sales/arrival.ts placedWords' words (the rule applies only to web-form and booking doors; fresh review on #7016:
+  // the words were tested only in placed-words.ts, never on the screen).
+  const a620 = lead(A, `Rui${run}`);
+  sql(`update fo_lead set door = 'WEB_FORM', owner_staff_id = '${O.id}' where id = '${a620.id}'`);
+  sql(`insert into audit_event (id, workspace_id, firm_id, actor, action, entity, entity_key, summary, detail) select gen_random_uuid(), workspace_id, firm_id, 'system:web-form', 'lead.created', 'fo_lead', '${a620.id}', 'Lead ${a620.number} arrived by the web form, assigned to staff ${O.id} by the default owner rule.', jsonb_build_object('firmId', lower('${A}'), 'door', 'WEB_FORM', 'ownerStaffId', '${O.id}') from audit_event where firm_id = '${A}' and entity = 'fo_lead' and action = 'lead.taken' order by at desc limit 1`);
+  await openLead(o, a620);
+  await o.locator("[data-owner-history] li", { hasText: "Arrived" }).waitFor({ timeout: 10_000 });
+  ok("QA-620 FIX (R1.32): the owner history of a rule-placed arrival reads \"Arrived; the default owner rule gave it to <Case Officer>\", by name, never a staff id", (await history(o)).includes(`Arrived; the default owner rule gave it to ${O.name}`) && !(await history(o)).includes(O.id), await history(o));
+
   // ---------------------------------------------------------------- AS4b: a deactivated assignee keeps their name
   const tmpName = `Sample Temp ${run}`;
   const tmp = sql(`insert into platform_staff (id, firm_id, email, display_name, actor_id, updated_at) values (gen_random_uuid(), '${A}', 'fo4as-tmp-${run}@sample-firm.example.com', '${tmpName}', 'fo4as-tmp-${run}', now()) returning id`);
