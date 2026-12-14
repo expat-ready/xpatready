@@ -165,7 +165,13 @@ pr-suites parts (19) on bb8ede9767 failed in `check_csw4_walls.ts`: {"unlisted":
   * Neither check is weakened.
   * Nit 14, optional, is left as it is: with the walls on, the other firm's 404 may come from the filing read itself, so the new test cannot tell whether `Runtime.reach` ran.
 
+## Merged main once more (the tech lead, Lead 2, comment 7712825316)
+* #7107 (AG18-PEOPLE) merged and also moved CS-W3's PROVEN list from 66 to 67, so Mergify dequeued this PR (`-conflict`). Merge `011e523e92` brings in origin/main (`29d5da58ed`). The only conflict was in `tests/check_csw3_firm_scope.ts`. Both PROVEN entries are kept (`case-clients/import-client` and `document-validity`), with PROVEN 68 and census 81. The census texts keep main's wording and add this row's step after it. No shared record conflicted.
+* The migration stamp `20261214170000_shared__sa1b_validity` is kept: migration-slots PASS, 1 new migration against main's newest `20261214101500`.
+* Checks re-run on the merge: check_csw4_walls 65 passed, 0 failed. check_csw3_firm_scope 166/166 (isolated copy, PLATFORM_IDENTITY=local). check_sa1b_validity 55/55, check_csd5_flags 41/41, check_csd5_flags_browser 40/40, check_csd5c_type_defaults 24/24 (isolated copy). Typecheck: no new errors (15 known, 0 fixed).
+
 ## Question for the tech lead
+* **Round 8 (diff-only review of the merge of main for #7107's conflict):** `Lead allows round 8:`, then `Lead read the diff: <head>` and `Reviewer: Approve <head>` on the new head.
 * **Rounds 4 and 5 need your lines (REVIEW.md §6):** `Lead allows round 5:` (and round 6, the diff-only review of this run's merge of main), as your comment 7707004598 offers, and then `Lead read the diff: <head>` on the head. Round 4 (comment-only LR-138 fix, `75bbf158f0`) and round 5 (merge and re-date) are both diff-only.
 
 ## Questions
