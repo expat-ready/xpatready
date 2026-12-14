@@ -47,6 +47,14 @@ Suites: `--changed` chose 907 suites (render.ts is shared by most), so per `/nex
   * The reviewer's question (an "Age in whole years" worked out from a case date in the past, `api/src/worked-out.ts:21`) is added to Question 1.
 * **Round 2 (a9fdb00dd1, diff since b59fcf4b7d): Approve**, 0 Important, 0 Nit. N1 fixed at its cause; the two new lines fail on b59fcf4b7d and pass here; pure 12/12, server 4/4. Staged as `qa/reviews/claude-serene-clarke-pi642s.approve` (the reviewer's line, P-1018: nothing posted).
 
+* **Round 3 (daa583a3f2, diff since eb023ea2c7): Approve**, 0 Important, 0 Nit. It fixes CI run 49257176389's two code findings and nothing else:
+  * gates (eslint, LR-083): `_k` was unused in `falseAtAnyAge`. The function now copies the tree and deletes `subjectKind`, and behaviour is byte-identical.
+  * fast (LR-138 UTC day): line `condition.ts:39` gets a `// utc-day:` reason. The sampled day is a constructed midnight-UTC day, the same UTC day `ageGate` reads.
+  * The explicit-any count was not the cause: 413, the same as the base.
+  * No new suppression, no new `any`.
+  * Re-run locally: gates' eslint step PASS; fast's tools step PASS (`count-any` 413/413, `utc-day-check` ok, the rest exit 0). The only exception is one `check-lead-sync.sh` line, which fails the same way on origin/main in this container (a root-writable sandbox).
+  * Pure check 12/12. No conflict with origin/main, so no merge.
+
 ## Explainer
 What changed: which deciding questions a case asks while the application date is unanswered.
 Why: QA-1140 (Major): an adult had no true answer to a required question.

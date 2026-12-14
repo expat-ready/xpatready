@@ -116,3 +116,19 @@ The comment no longer says "every age"; it now states the range from today's age
 **Verdict: Approve.**
 
 Reviewer: Approve a9fdb00dd1927a9dba4e3c1d9a57d833950d54dc
+
+## Round 3 (diff only: `eb023ea2..daa583a3f2`, a fresh reviewer, 14 Dec)
+
+**0 Important, 0 Nit.** One pre-existing point is outside the diff.
+
+Behaviour is unchanged. `{ ...tree }` followed by `delete node.subjectKind` copies the same keys in the same order. It deletes from the copy, so `tree` is not mutated. `JSON.stringify(node)` and the evaluate input are byte-identical. eslint on `condition.ts` exits 0, so the `_k` finding is gone. The pure check passes 12/12.
+
+The `utc-day` reason (`condition.ts:39`) is true. `on` is a midnight-UTC day built from `from`'s UTC date. `from` is render's `today`, the same UTC day that `ageGate` reads. `ageInYears` compares Y/M/D parts. This is not the firm's-local "now" cut that LR-138 targets. The reason matches the existing `corporate-rules.ts:14` and `case.ts:664`.
+
+No new explicit `any` and no new suppression: the file's count is 2 before and after.
+
+Pre-existing (`render.ts:106`, `:70`): the engine takes "today" as the UTC day. Between 00:00 and 05:30 IST, someone whose birthday is that local day is one year younger. This change follows that convention and adds nothing to it.
+
+**Verdict: Approve.**
+
+Reviewer: Approve daa583a3f2b3df13c1c6031234bdbf3e84a41ecc
