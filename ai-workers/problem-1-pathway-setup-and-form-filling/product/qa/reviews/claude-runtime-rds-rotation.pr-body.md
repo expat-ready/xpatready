@@ -81,3 +81,7 @@ Duplicate check: searched BACKLOG*.md and history/BACKLOG-done-*.md (rotation, P
 * **For the founder (AWS session), after #7039's §3a has run on staging:** runbook §8 steps 1–7 on staging: the pre-check, `cdk diff`, `cdk deploy xr-staging`, one forced rotation, the health check after it. This lane's AWS keys are refused (`InvalidClientTokenId`), so it cannot run them.
 
 Context share: about 45 % of this session.
+
+## Review round 3 (reviewer agent, diff only, on a5467025a496e31b1127eb3947606a6a474e73fe: Approve, 0 Important, 1 Nit)
+* Nit 6 (§8 says "§3a", which is on #7039's branch, not on this one, if this PR merges first): not changed. Step 1's first mention names "RDS-OWNER-LOGIN-ROLE's §3a … PR #7039", and the hold keeps any deploy from running before §3a has run; a text-only change would reset the Approve for no safety gain.
+* Consistent with #7039's §3a (step 1 expects `xr_admin` before, `xr_owner_a` after, `xr_owner_b` at the next turn); step 1's command byte-identical on both branches; no duplication; the hold matches `tools/rollback.sh` (`--use-previous-template`). CDK suite 282 pass, 0 fail.

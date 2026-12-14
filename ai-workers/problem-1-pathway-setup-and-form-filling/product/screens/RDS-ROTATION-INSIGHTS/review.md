@@ -63,3 +63,22 @@ Step 7 then asks for each command's output in an evidence file or the PR, which 
 * Production: the same §8 steps are on hold (STATE). The budget's account-wide scope (staging and production in one account) is stated in the README and needs no fix here.
 
 Reviewer: Changes a3b81d3904d1faf2ea4c83ec25b0cde053a3af8d
+
+# Round 3 (diff only)
+
+A push after the round 2 Approve of `fbb9f178727ea789ebc778352c0f4f055986b572` (P-293 counts it as a round; REVIEW.md §6). Read only `git diff fbb9f178..a5467025 -- …/prototype/studio/deploy/`: `deploy/RUNBOOK-secrets.md` §8, 3 lines added and 1 removed. The merge of origin/main and the records commits are not reviewed. HEAD's `deploy/` matches `a5467025`.
+
+**0 Important, 1 Nit, 0 Pre-existing**
+
+### 6. Nit: "§3a" does not exist in this file until #7039 merges (cross-reference, ordering)
+`deploy/RUNBOOK-secrets.md:102` and `:106` say "§3a" and "Run §3a first". On this branch the file goes from §3 to §4, so if this PR merges first, a reader finds no §3a. Line 102 names "RDS-OWNER-LOGIN-ROLE's §3a … PR #7039", so the reader can still find it, and the hold keeps it safe: nothing is deployed until that section has been run. **Fix if wanted:** on line 106, write "Run RDS-OWNER-LOGIN-ROLE's §3a (PR #7039) first" as well, or merge #7039 first.
+
+## Checked and fine
+* **Consistent with #7039's §3a:** its step 1 expects §8 step 1 to print `xr_admin`. Its step 7 runs "the same command as RDS-ROTATION-INSIGHTS's §8 step 1" and must print `xr_owner_a`. Its next turn moves to `xr_owner_b`. The new step 1 expects `xr_owner_a` or `xr_owner_b`, which matches both. The step 1 command is byte-identical on both branches.
+* **No duplication of #7039:** step 1 points to §3a and does not repeat its SQL, passwords or secret steps. #7039's diff has no §8, so the two PRs edit different sections.
+* **The hold is correct:** `tools/rollback.sh:2-3,9,62` is the deploy step of `deploy.yml`, and it runs `update-stack --use-previous-template`. So a merge-triggered staging deploy cannot carry this row's CDK change, and only a hand `cdk deploy xr-staging` can. `RUNBOOK-deploy.md:97,99` agrees, and its "stack first" deploy is the example named in the hold.
+* **No value printed:** the step 1 command is unchanged from round 2 (finding 3's fix kept). The new text prints nothing.
+* The `xr_admin` stop branch still gives its evidence, the PF-12 loop error in the migration file. Dropping the `tools/rds-shape-check.sh` mention there is fine, because #7039's §3a now holds that proof. "Any other role: stop and tell the tech lead" closes the remaining case.
+* `cd deploy/cdk && node --test test/*.test.ts`: 282 pass, 0 fail.
+
+Reviewer: Approve a5467025a496e31b1127eb3947606a6a474e73fe
