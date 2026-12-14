@@ -323,6 +323,10 @@ try {
   const sv = newCase(), svR = await runOnce(chaseWith("SERVICE"), sv);
   ok("QA696-CLASS-PER-TEMPLATE K1 pass: the same chase on its SERVICE template (as registered in the app) still sends, as SERVICE",
     of(sv).length === 1 && of(sv)[0].cls === "SERVICE" && of(sv)[0].state === "QUEUED" && svR.sent, { sends: of(sv), svR });
+  // The other send (review r1 nit 1): "Document received" registered MARKETING is sent as MARKETING too.
+  const rc = newCase(), rcR = await chaseWith("MARKETING").onReceived(FA, { caseId: rc.id, lineId: rc.lines[0].id, subjectId: rc.subject, documentId: randomUUID(), receivedAt: clock.now().toISOString() });
+  ok("QA696-CLASS-PER-TEMPLATE K1 fail: the Document received template registered MARKETING is sent as MARKETING, refused without consent (no acknowledgement)",
+    of(rc).length === 1 && of(rc)[0].cls === "MARKETING" && of(rc)[0].state === "SUPPRESSED" && !rcR.acknowledged, { sends: of(rc), rcR });
   // A firm's copy of the step marked SERVICE on a MARKETING template: still MARKETING.
   const rid = sql(`select id from auto_recipe where firm_id = '${FA}' and key = '${RECIPE.MISSING}'`);
   sql(`insert into auto_recipe_step (id, firm_id, recipe_id, position, delay_minutes, class, mode, subject, body) values (gen_random_uuid(), '${FA}', '${rid}', 1, 0, 'SERVICE', 'AUTO', 'Documents still needed (copy)', 'Please upload them (copy).')`);

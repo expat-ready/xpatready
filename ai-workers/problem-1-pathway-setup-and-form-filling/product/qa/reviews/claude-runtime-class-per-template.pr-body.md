@@ -21,14 +21,16 @@ P-1025 (founder, 14 Dec) answers QA-696 (1): a message's class (SERVICE or MARKE
   * The Missing documents template, registered as MARKETING, goes out as MARKETING. A person who never consented is refused (SUPPRESSED) and nothing is sent.
   * The same chase on its SERVICE template (as registered in the app) still sends, as SERVICE.
   * A firm's copy of the step marked SERVICE does not lighten a MARKETING template.
+  * The "Document received" template, registered as MARKETING, goes out as MARKETING too. It is refused without consent and no acknowledgement is sent (review round 1, nit 1).
   * Unit check: `templateClassOf`'s three cases.
 * Stop after 3 tries.
 
-Mutation: chase.ts sends the caller's class again (`class: "SERVICE"` in place of `class: m.class`). `check_ag11_docchase.ts` then FAILS: 34/36, exit 1, on both K1 "fail" checks. Reverted after.
+Mutation: chase.ts sends the caller's class again (`class: "SERVICE"` in place of `class: m.class`). `check_ag11_docchase.ts` then FAILS: 34/36, exit 1, on both K1 "fail" checks. Reverted after. The same mutation on the receipt line alone (chase.ts:232) fails the receipt check: 36/37, exit 1.
 
 ## Checks and results
-* `tsx studio/tests/check_ag11_docchase.ts`: 36/36, exit 0.
-* `run-suites.sh --changed origin/main..HEAD`: see the line below.
+* `tsx studio/tests/check_ag11_docchase.ts`: 37/37, exit 0.
+* `run-suites.sh --changed origin/main..HEAD` chose 450 suites (shared files), so per `/next` §4 only the suites of the touched files ran here, each with exit 0: `check_ag11_docchase.ts`, `check_pf20_engine.ts` (62/62), `check_pf19r_every_sender.ts` and `check_fo12b_recipes.ts`. The PR's check runs the rest.
+* `tsc --noEmit -p api/tsconfig.json`: exit 0.
 * `node product/tools/graph.mjs --check`: exit 0.
 * `count-any.mjs --against origin/main`: 413 → 413, exit 0.
 
@@ -42,7 +44,7 @@ Card unchanged: the platform module card's invariants and entry points do not ch
 No screen changes. At :4400, the Automatic messages page still lists "Document received" and "Missing documents" as before. Their emails go out with the class registered for them (SERVICE), as before.
 
 ## Questions
-* Question for the tech lead: MailPort callers still choose a class per send. Billing exit notices, billing emails and the complaint reminder send SERVICE to a named staff member and TRANSACTIONAL to a bare address, under one `templateKey`. None of them is a marketing template, so no consent is skipped today. Strict "class per template" there would need one class per templateKey plus a person for every recipient. Recommendation: a follow-up row, or a ruling that TRANSACTIONAL for an address with no person record stays allowed. This PR does not touch them (the row's example and test are the chase).
+* Question for the tech lead: MailPort callers still choose a class per send. Billing exit notices, billing emails and the complaint reminder send SERVICE to a named staff member and TRANSACTIONAL to a bare address, under one `templateKey`. None of them is a marketing template, so no consent is skipped today. Strict "class per template" there would need one class per templateKey plus a person for every recipient. Recommendation: a follow-up row, or a ruling that TRANSACTIONAL for an address with no person record stays allowed. This PR does not touch them (the row's example and test are the chase). Some MessagePort callers also choose their own class, all as TRANSACTIONAL: `case-checklist.ts:509`, `reupload-ask.ts:50` and `front-office/activity/service.ts:65`. The last one is pre-existing and riskier: a staff member's free text goes to a front-office person as TRANSACTIONAL under no template, so promotional text there would skip marketing consent. Recommendation: one later row covering all of these (review round 1, nit 2 and the pre-existing finding).
 
 Cost: US$0. Context share: about 30%.
 
