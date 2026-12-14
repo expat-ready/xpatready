@@ -191,7 +191,12 @@ export function WorkspaceRouter({ children }: { children: React.ReactNode }) {
     const path = typeof to === "string" ? to : createPath(to), { tabs: ts } = now.current;
     const other = ts.find((t) => t.id !== id && itemOf(t.path) === itemOf(path));
     if (other) { show(other.id, path, how, state); return; }
-    setWs((s) => ({ ...s, tabs: s.tabs.map((t) => (t.id === id ? { ...t, path, state, nav: t.nav + 1, type: how === "push" ? NavigationType.Push : NavigationType.Replace } : t)) }));
+    // ADOPT-04 (review r1 I2): a move to another page is a transition, so a page whose chunk is still loading keeps the current
+    // page and its frame on screen. A change of query or hash on the same page stays immediate: a filter or box that reads the
+    // address must show its new value at once (check_pf117_staff_browser: Show deactivated).
+    const update = () => setWs((s) => ({ ...s, tabs: s.tabs.map((t) => (t.id === id ? { ...t, path, state, nav: t.nav + 1, type: how === "push" ? NavigationType.Push : NavigationType.Replace } : t)) }));
+    const samePage = ts.find((t) => t.id === id)?.path.split(/[?#]/)[0] === path.split(/[?#]/)[0];
+    if (samePage) update(); else React.startTransition(update);
     if (id === now.current.active) window.history[how === "push" ? "pushState" : "replaceState"]({ ws: id, usr: state ?? null }, "", path);
   }, [show]);
   const leave = React.useCallback((id: string, path: string) => {

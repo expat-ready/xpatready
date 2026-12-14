@@ -189,7 +189,7 @@ const MOVES = /^(ArrowUp|ArrowDown|ArrowLeft|ArrowRight|Home|End|PageUp|PageDown
 /** BK-4a (concept §5, P-484): the one person picker, the same in every area. A native select (keyboard-complete; the
  *  browser checks pick a person with selectOption) in the team's three sign-in groups; its last option opens the sign-in
  *  page. Choosing someone who works in another area goes to their first page. */
-export function PersonPicker({ area }: { area: "studio" | "cases" | "client" }) {
+export function PersonPicker() {   // ADOPT-04 (4d87a436): the address, not the frame drawn, says which area the person is in
   const id = useActorId();
   const nav = useNavigate();
   const me = personOf(id);
@@ -205,7 +205,10 @@ export function PersonPicker({ area }: { area: "studio" | "cases" | "client" }) 
     if (next === "sign-in") { nav("/sign-in"); return; }
     if (next === id) return;
     setActor(next);
-    const studioNow = area === "studio", studioNext = isStudioPerson(next);
+    // ADOPT-04: after a move to another area, this frame can still be on screen while that area's code loads; the address,
+    // not the frame drawn, says which area the person is in (the case area is /cases and /clients, the Studio the rest).
+    const studioNow = !/^\/(cases|clients)(\/|$)/i.test(window.location.pathname);   // the router ignores case (review r10)
+    const studioNext = isStudioPerson(next);
     if (studioNow !== studioNext) nav(homeOf(next));
   };
   // IR-1: recording mode hides "Acting as" and Simulated; the hand-off buttons still move the film from person to person.

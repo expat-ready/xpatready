@@ -78,7 +78,7 @@ const MeCtx = React.createContext<Me | null>(null);
 /** /clients/*: the case area's frame around the staff pages. */
 export function ClientsApp() {
   return (
-    <Frame area="cases" title="Cases" home="/cases" staff controls={<><CaseAreaNav /><PersonPicker area="cases" /></>}>
+    <Frame area="cases" title="Cases" home="/cases" staff controls={<><CaseAreaNav /><PersonPicker /></>}>
       <SessionRestored>{/* QA-1075 */}
       <StaffOnly>
         <PlatformBanner />
