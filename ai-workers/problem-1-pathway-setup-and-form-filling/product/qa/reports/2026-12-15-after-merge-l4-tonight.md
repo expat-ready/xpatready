@@ -13,7 +13,7 @@
 | PR | Check | Run 1 | Run 2 |
 |---|---|---|---|
 | #7018 | `tests/check_wording_screens.ts` (QA-169, QA-870, QA-890, QA-809, QA-1116 and QA-393 (c) pass and fail lines) | 15/15, exit 0 | 15/15, exit 0 |
-| #7239 | `tests/check_staging_content_staff_job.ts` (the tool's local tests, no AWS) | 38/38, exit 0 | STAFF2 |
+| #7239 | `tests/check_staging_content_staff_job.ts` (the tool's local tests, no AWS) | 38/38, exit 0 | 38/38, exit 0 |
 | #7239 | `cmp` of the proposed workflow file with `.github/workflows/staging-content-staff.yml` | exit 0 (byte for byte) | — |
 | #7210 | `tests/runtime/check_qa1127_client_boxes.ts` | 32/32, exit 0 | 32/32, exit 0 |
 | #7210 | `tests/runtime/check_pl17_grouping.ts` (QA-388: parts never move) | 32/32, exit 0 | 32/32, exit 0 |
