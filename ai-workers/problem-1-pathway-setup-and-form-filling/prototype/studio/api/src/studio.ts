@@ -446,6 +446,9 @@ export class Studio {
     const gate = await keyGateOf(this.db, id, snapshot, sha256); // G2 (C5.5): answer-key tests, read only
     const problems = await this.problems(c.workspaceId, snapshot, id, gate);
     const sub = await this.db.reviewSubmission.findFirst({ where: { combinationId: id }, orderBy: { submittedAt: "desc" } });
+    // QA-141: a new library item still waiting for a second person refuses release (approve, below); Review and release
+    // says so before Approve is pressed, in the refusal's own words.
+    const waiting = await unapprovedOf(this.db, c.workspaceId, snapshot);
     const staffNames = await ourStaffNames(this.db, c.releases.map((r) => r.approverId));   // IJ-5: a release our staff approved names them
     return {
       combination: { id: c.id, key: c.combinationKey, label: c.label, description: c.description, participants: c.participants, source_basis: c.sourceBasis, basis_note: await this.basisNote(c), created_by: c.createdBy },
@@ -456,6 +459,7 @@ export class Studio {
         // BK-11: the release's forms and their fill trials as frozen at release; null for a release made before BK-11.
         fill_trials: fillTrialsOf(r.summary) })),
       draft: { sha256, matches_release: !!last && last.sha256 === sha256, changes, problems, counts: this.counts(snapshot),
+        waiting_library: waiting.length ? `Release waits: ${unapprovedWhy(waiting)}.` : null,
         // G2 BR-9: what a release would rest on (per item and key), and whether it would be a Demo release.
         answer_keys: { demo: gate.demo, judged: gate.judged, items: gate.items.map((i) => ({ ...i, keys: i.keys.map((k) => ({ ...k, changed_since_release: changedSince(last?.summary, k) })) })) } },
       submission: sub ? { ...sub, stale: sub.status === "SUBMITTED" && sub.draftSha256 !== sha256 } : null,
