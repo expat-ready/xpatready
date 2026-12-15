@@ -238,6 +238,8 @@ try {
   await go(p2, "/account"); await api(TO, "POST", "/platform/me/notifications/read-all"); await p2.locator('[data-staff-menu] [data-account-section="/home"]').click(); await waitCount(p2, 0);
   await assignToO();
   await p2.locator('[data-staff-menu] [data-account-section="/account/licence"]').click(); await p2.waitForURL(`${BASE}/account/licence`);
+  // ADOPT-04: the licence page loads on first use; a bell opened in the loading frame goes when the page arrives (CI parts (18)).
+  await p2.locator("[data-page-loading]").waitFor({ state: "detached", timeout: 20_000 });
   ok("PF-18ns DW1 (review m1): moving to another page inside the app, right after a count was read, reads it again: the bell says 1 at once (no reload)", await waitCount(p2, 1, 3_000));
   await api(TO, "POST", "/platform/me/notifications/read-all"); await assignToO();   // after the last count read, before the panel opens
   await openPanel(p2);

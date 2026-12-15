@@ -115,8 +115,8 @@ await main("Setup", "Visitor visa release 2 for the M3 path (Super Admin, M2)", 
   }
   // S6a (R3): the two facts the lines read arrive through C3.6 ("add the fact this rule needs", P-158) with their answer
   // values, are accepted by the second person, then asked per person in Your visit. Values Researched (as above).
-  // qa Major on #493: the lines are on every applicant, so until the application date settles each age every applicant
-  // may be asked (the release's age is worked out on that date); the words hold for an adult too.
+  // qa Major on #493: the lines are on every applicant, so until the application date settles each age a person who may
+  // still be under 18 on it is asked; QA-1140: one who cannot be (an adult) is not (engine/render.ts, falseAtAnyAge).
   const facts = [
     { fact: "person.travels_with", label: "Who the child travels with", meaning: `Who a child under 18 travels to Canada with. ${ON_PAGE}.`, values: ["Both parents", "One parent", "Another adult", "Alone"], question: "If under 18: who is this person travelling to Canada with?" },
     { fact: "person.custody", label: "Custody of the child", meaning: `The custody arrangement for a child under 18. ${ON_PAGE}.`, values: ["Not applicable", "Shared", "Sole", "Adopted", "Guardian"], question: "If under 18: what is the custody arrangement for this person?" },

@@ -85,6 +85,7 @@ scopes:
           - "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/api/src/case-notes/*.ts"   # card api-cases (CS-NT1 part 1, #2999)
           - "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/api/src/documents/*.ts"   # card api-cases (CS-D6 part 2, #3497)
           - "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/api/src/case-export/*.ts"   # card api-cases (CS-X1, R1.34, #4936)
+          - "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/api/src/case-delivery/corporate/*.ts"   # card api-cases (CS-98b part 1, #6749; folded from #6786)
           - "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/api/src/assessments.ts"
           - "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/api/src/team.ts"
           - "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/api/src/person-link.ts"
@@ -514,7 +515,7 @@ queue_rules:
           - -files ~= ^ai-workers/problem-1-pathway-setup-and-form-filling/prototype/(studio/(api|web|engine|contracts|prisma|samples|deploy)/|studio/(package\.json|package-lock\.json|prisma\.config\.ts|Dockerfile|Dockerfile\.dockerignore|tools/skeleton-smoke\.sh)$|contracts/|p2/[^/]+\.ts$|p5/.*\.ts$|env/node/)
     merge_method: merge
   - name: verdicts
-    batch_size: 2   # P-715: was 6; a failed batch bounces at most one other PR
+    batch_size: 6   # Lead 2, 14 Dec 18:4x IST (desk 1 proposal, founder merges): 0 of the last 30 batches failed on a test (20 were reset by merges outside the queue, 9 merged, 1 still a draft); more PRs per batch run on the same jobs. Undo: 2. Before: 2 (P-715: was 6; a failed batch bounces at most one other PR)
     batch_max_failure_resolution_attempts: 2
     batch_max_wait_time: 2 min
     queue_conditions:
@@ -539,7 +540,7 @@ queue_rules:
       - check-success = ci
     merge_method: merge
   - name: product
-    batch_size: 2   # P-715: was 6; a failed batch bounces at most one other PR
+    batch_size: 4   # Lead 2, 14 Dec 18:4x IST (desk 1 proposal, founder merges): 0 of the last 30 batches failed on a test, so a failed batch bouncing three others is rare; more PRs per batch run on the same jobs. Undo: 2. Before: 2 (P-715: was 6; a failed batch bounces at most one other PR)
     batch_max_failure_resolution_attempts: 2
     # F6 (founder 6 Nov): 5 min (was 2 min), so batches fill.
     batch_max_wait_time: 5 min
@@ -642,7 +643,7 @@ queue_rules:
       - check-success = ci
     merge_method: merge
   - name: records
-    batch_size: 2   # P-715: was 6; a failed batch bounces at most one other PR
+    batch_size: 6   # founder 14 Dec, Lead 2 proposal (records throughput); P-715 had set 2 (undo: 2): a failed batch bounces at most one other PR
     batch_max_failure_resolution_attempts: 2
     batch_max_wait_time: 2 min
     # Pipeline lane brief from Lead 47, 7 Dec 12:2x IST (P-936): unset, Mergify used an automatic timeout "of 3 minutes 17 seconds, derived from this queue's recent CI runtime" and dequeued #5663 three times (CHECKS_TIMEOUT, 06:03, 06:11 and 06:38 UTC; draft batches #5666, #5669, #5679: "ci" never reported, its job waiting for a machine under the 180-job cap). 60 min covers a queued batch. Undo: remove this line.

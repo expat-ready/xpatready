@@ -18,7 +18,8 @@ import { caseView } from "../../engine/runtime/case.ts";
 import { ownerOf } from "../../engine/runtime/privacy.ts";
 import type { StillNeeded } from "../../contracts/still-needed.ts";
 import { CaseChecklists } from "./case-checklist.ts";
-import { actorOf, CaseRead, OpenRead, RUNTIME_ACTORS } from "./core.ts";
+import { actorOf, CaseRead, Db, OpenRead, RUNTIME_ACTORS } from "./core.ts";
+import { familyAct, logClientAct } from "./front-office/activity/client-acts.ts";
 import { LinkOnlyGuard, PersonLinks } from "./person-link.ts";
 import { READ_FIRST } from "./documents/client-link-door.ts";
 import { Runtime, type Reached } from "./runtime.ts";
@@ -89,9 +90,13 @@ export class PortalStillNeededController {
 @CaseRead()
 @Controller("api/runtime/cases")
 export class CaseStillNeededController {
-  constructor(@Inject(Runtime) private readonly r: Runtime, @Inject(StillNeededRead) private readonly read: StillNeededRead) {}
+  constructor(@Inject(Runtime) private readonly r: Runtime, @Inject(StillNeededRead) private readonly read: StillNeededRead, @Inject(Db) private readonly db: Db) {}
   // The family link: the case's own client (or its staff) reach it as they reach the questionnaire; anyone else is refused there.
+  // CP1-ACTIVITY: the client's documents list on their family link (this read), once answered, leaves one VIEW_DOCUMENT act.
   @Get(":id/still-needed") async family(@Headers("x-actor") a: string | undefined, @Param("id") id: string) {
-    return this.read.forReader(await this.r.reach(actorOf(a), id, "read"), null);
+    const who = actorOf(a), out = await this.read.forReader(await this.r.reach(who, id, "read"), null);
+    const act = familyAct(this.db, who, { caseId: id }, "VIEW_DOCUMENT");
+    if (act) logClientAct(this.db, act, "VIEW_DOCUMENT", "family-link");
+    return out;
   }
 }

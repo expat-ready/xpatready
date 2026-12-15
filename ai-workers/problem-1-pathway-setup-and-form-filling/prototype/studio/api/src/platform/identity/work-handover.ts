@@ -20,6 +20,7 @@ import { Db } from "../../core.ts";
 import { firmScope, notInFirm } from "../firm-scope.ts";
 import { FIELD_ERROR_STATUS, idParam, parseInput } from "../http/input.ts";
 import { logPort } from "../observability/log.ts";
+import { lockFirmAsActor } from "./actor-lock.ts";
 import { actorWord } from "./audit.ts";
 import { PermissionKeys, problem, staffOf, type StaffContext } from "./keys.ts";
 
@@ -158,7 +159,7 @@ export class WorkHandover {
     const leaverId = id.toLowerCase();
     const prepared = await prepareWork(this.db, { firmId: s.firmId, firmKey: s.firmKey, leaverId }, body.work);   // outside reads first (fresh-review I1)
     const done = await this.db.$transaction(async (tx) => {
-      await tx.$queryRaw`select id from platform_firm where id = ${firmScope(s.firmId).firmId}::uuid for no key update`;   // as PF-6's staff changes
+      await lockFirmAsActor(tx, s);   // AG1-LEAVER-LOCK (#6764 break m2): the firm's lock and the actor again under it, as PF-6's staff changes (inFirm)
       const t = await tx.platformStaff.findFirst({ where: firmScope(s.firmId, { id: leaverId }), select: { id: true, displayName: true, status: true } });
       if (!t) return notInFirm("staff member");
       if (t.status !== "DEACTIVATED") problem(409, "Not deactivated", "Their work is handed over when they are deactivated.", { code: "NOT_DEACTIVATED" });

@@ -185,6 +185,7 @@ export const ACCESS: Access[] = [
   { path: "/portal/:firmKey/reset/:token", plane: "public", key: null, url: `/portal/sample-firm/reset/${LINK}`, why: "web/src/modules/portal/sign-in-page.tsx" },
   { path: "/portal/:firmKey/account", plane: "portal", key: null, url: "/portal/sample-firm/account", why: "web/src/modules/portal/states.tsx:52-60" },
   { path: "/portal/:firmKey/cases/:id", plane: "portal", key: null, sample: "select '/portal/sample-firm/cases/$CASE'", why: "api/src/platform/client-identity/routes.ts:31 @PortalClient (own cases only)" },
+  { path: "/portal/:firmKey/cases/:id/questions", plane: "portal", key: null, sample: "select '/portal/sample-firm/cases/$CASE/questions'", why: "api/src/portal-questionnaire.ts:50 @PortalClient (CP1-PORTAL-Q: own open cases whose portal is on; any other the one 404)" },
   { path: "/portal/:firmKey", plane: "portal", key: null, url: "/portal/sample-firm", why: "web/src/modules/portal/states.tsx:55" },
   { path: "/portal/:firmKey/*", plane: "portal", key: null, skip: "the portal's catch-all (its not-found page): no page of its own", why: "web/src/modules/portal/routes.tsx" },
   { path: "/coverage", plane: "public", key: null, why: "web/src/modules/front-door/coverage-page.tsx" },

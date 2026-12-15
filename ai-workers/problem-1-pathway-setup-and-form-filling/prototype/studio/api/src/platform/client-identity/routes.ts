@@ -4,7 +4,10 @@
 import { Body, Controller, Get, Header, HttpCode, Inject, Param, Post, Req } from "@nestjs/common";
 import { signInAddressOf } from "../identity/session/routes.ts";
 import { ClientActivation } from "./activation.ts";
-import { PortalClient, PortalSignIn, clientOf, type ClientContext } from "./keys.ts";
+import { Db } from "../../core.ts";
+import { logClientAct } from "../../front-office/activity/client-acts.ts";
+import { EmployerRoster } from "./employer.ts";
+import { PortalClient, PortalSignIn, clientActorWord, clientOf, type ClientContext } from "./keys.ts";
 import { ClientIdentity } from "./service.ts";
 import { ClientPasswordSignIn } from "./sign-in.ts";
 
@@ -13,7 +16,7 @@ type Rq = Parameters<typeof signInAddressOf>[0];
 
 @Controller("api/portal")
 export class PortalController {
-  constructor(@Inject(ClientIdentity) private readonly id: ClientIdentity) {}
+  constructor(@Inject(ClientIdentity) private readonly id: ClientIdentity, @Inject(Db) private readonly db: Db) {}
 
   /** The local stand-in's sign-in: refused unless PLATFORM_IDENTITY=local (which is refused in test and production). */
   @Post("session/local") @HttpCode(200) @PortalSignIn("the sign-in door: there is no session yet")
@@ -28,8 +31,26 @@ export class PortalController {
   @Get("cases") @PortalClient("a client's own cases only")
   cases(@Req() r: R) { return this.id.cases(clientOf(r)); }
 
+  /** CP1-ACTIVITY: the case view, once it is answered, leaves one VIEW act (fire-and-forget; the one 404 leaves none). On
+   *  this route only: the portal's other reads of a case (Still needed) check it through ClientIdentity.case too. */
   @Get("cases/:id") @PortalClient("one of a client's own cases; any other id is the one 404")
-  case(@Req() r: R, @Param("id") id: string) { return this.id.case(clientOf(r), id); }
+  async case(@Req() r: R, @Param("id") id: string) {
+    const c = clientOf(r), out = await this.id.case(c, id);
+    logClientAct(this.db, { firmId: c.firmId, personId: c.personId, kind: "VIEW", caseId: out.caseId, caseNumber: out.caseNumber, source: "portal", sourceRef: c.accountId, actor: clientActorWord(c.personId) });
+    return out;
+  }
+}
+
+/** CP9-3: the employer's roster read for a seat's account (employer.ts): read-only, roster files only, BR-3's fields only. */
+@Controller("api/portal/employer")
+export class PortalEmployerController {
+  constructor(@Inject(EmployerRoster) private readonly roster: EmployerRoster) {}
+
+  @Get("files") @PortalClient("the files on the rosters of the companies where the account holds an active seat")
+  files(@Req() r: R) { return this.roster.files(clientOf(r)); }
+
+  @Get("files/:caseId") @PortalClient("one roster file the account's seat may read; any other id is the one 404")
+  file(@Req() r: R, @Param("caseId") caseId: string) { return this.roster.file(clientOf(r), caseId); }
 }
 
 /** PF-4pa part 1: the invitation link → a password, the account ACTIVE and a session; every dead link is the one 404. */
