@@ -2,7 +2,7 @@
 
 current_lead: local_793820dd-4696-4c1c-a1e8-6957c6919de6 Lead 3 · 15 Dec 06:55 IST (took over from Lead 2 local_f17147ee, context 85%)
 
-updated: 2026-12-15 08:35 IST (Lead 3: 🔴 Waiting on the founder line; 2 lines moved to history/STATE-2026-12-15-0835-lead3-moved-lines.md)
+updated: 2026-12-15 08:51 IST (Lead 3: 🔴 Waiting on the founder line; 2 lines moved to history/STATE-2026-12-15-0835-lead3-moved-lines.md)
 
 🔴 **Waiting on the founder (Lead 3, 15 Dec 08:08 IST; each refused to agents or his own merge, P-892):** (1) https://github.com/expat-ready/xpatready/pull/7190 WAF-REDACT merge when ci is green (deploy file; Lead read posted) · (2) https://github.com/expat-ready/xpatready/pull/7032 re-run failed jobs of run 49407886551 + repository variable J57_STRIPE_ACCOUNT · (3) https://github.com/expat-ready/xpatready/pull/6897 reviewer-gate re-run · (4) https://github.com/expat-ready/xpatready/pull/7185 approval decision (Lead Approve refused) · (5) https://github.com/expat-ready/xpatready/pull/7064 merge · (6) PL-6: run the Mac capture line in Terminal · (7) "review: approved" on https://github.com/expat-ready/xpatready/pull/7119 and https://github.com/expat-ready/xpatready/pull/7198 (qa records approval refused to the Lead) · (8) close https://github.com/expat-ready/xpatready/pull/6721 https://github.com/expat-ready/xpatready/pull/6855 https://github.com/expat-ready/xpatready/pull/7022 (refused to Lead 2) · (9) human sample R1.54, R1.106 (product/qa/human-sample.md) · (10) STAGING-SYSTEM-POOL CDK deploy + secret once https://github.com/expat-ready/xpatready/pull/7186 merges.
 
