@@ -88,3 +88,54 @@ Check: 2 Major (B1 underscore-joined hex; B3–B5 per-corner radius longhands), 
 `ui/` today; each lets a future edit pass the check that the row names as its guard.
 
 Breaker: Changes 1bb3cecfa91110929ce38b1881842b3a417f3fb5
+
+## Round 2 (head f3da498dad21c2047171f5b52c88d4ac7ae6522f; fix d68db439f)
+Read only `git diff 1bb3cecfa..HEAD`. No server, US$0, never :4400. Fixtures: `studio/var/brk-pl22b-r2.mts` (imports the
+check with `process.exit` and its log stubbed, calls the exported `scanFile` / `offTokenRadii`); proof that a bypass
+draws: `var/brk-pl22b-r2-browser.cjs` (Chromium `setContent`, no server) and `var/brk-pl22b-r2-tw.mjs` (Tailwind 4.3.1
+`compile`). All under git-ignored `var/`. The check itself: 20 passed, 0 failed; `count-hex.mjs` 72 ≤ 72.
+
+**Round 1 re-run: every fixed form is now found once.** B1/B2 hex joined by `_` → `["#7c3aed"]`; B3 `borderTopLeftRadius: 6`,
+B4 `borderStartStartRadius: "6px"`, B5 `[border-top-left-radius:6px]`, `border-bottom-right-radius` in CSS → 1 each;
+B6 `[--radius-lg:6px]` and `{ "--radius-lg": "6px" }` → 1; B11 `calc(var(--er-radius-md) - 2px)` and `var(…) 6px` → 1;
+B12 `["borderRadius"]: 6` and `{ borderRadius }` → 1; a `.css` and a `.jsx` file → radius and hex found. Held.
+Left out with reasons (B7/B8 run-time names, B9/B10 non-hex colours, routed to PL-22c's guard in the PR's Questions):
+still 0, as stated in the check's header (`check_pl22b_components.ts:7-9`). Accepted; not counted again.
+
+New attempts past `scanFile` (each returned `radii=[] hex=[]`):
+
+| # | Fixture | Draws? | Why missed | Severity |
+|---|---|---|---|---|
+| N1 | `.a{-webkit-border-radius:6px}` (.css); `"[-webkit-border-radius:6px]"`; `{ WebkitBorderRadius: 6 }` | Chromium computes 6px; Tailwind emits `-webkit-border-radius: 6px` | `CSS_DECL` lookbehind `(?<![\w-])` refuses the `-` before `border`; `PROP_KEY` is anchored at `^border` (`:45-47`). The comment "Every CSS radius property" (`:43`) does not hold for the vendor alias | Minor |
+| N2 | `"[--er-radius-md:6px] rounded-(--er-radius-md)"`; `{ "--er-radius-md": "6px", borderRadius: "var(--er-radius-md)" }`; `.a{--er-radius-md:6px}` | Chromium: 6px while "reading the token" | `RADIUS_VAR` (`:49`) and the key test `/^--radius/` (`:67`) look only at Tailwind's `--radius-*`; redefining the token itself is the same hole as round 1 m1 one name over | Minor |
+| N3 | `"shadow-[0_0_1px#7c3aed]"`; `.a{border:1px solid#7c3aed}` (no space before `#`) | Chromium: `rgb(124, 58, 237)`; Tailwind emits `0 0 1px#7c3aed` | `HEX` lookbehind (`:52`) refuses a letter or digit before `#`; CSS tokenises `1px#7c3aed` as two tokens, so it is a valid colour | Minor |
+| N4 | `ref.current.style.borderRadius = "6px"`; `el.style.setProperty("border-radius", "6px")` | yes (DOM) | only `PropertyAssignment` keys and `prop:` strings are read; an assignment or a call is not | Minor |
+| N5 | `const K = "borderRadius"; ({ [K]: 6 })` | yes | computed key read as the text `K` | Minor (run-time family, as B7) |
+| N6 | `"[clip-path:inset(0_round_6px)]"` | rounds the visible corners | not a radius property | Minor |
+| N7 | `bg-[url('data:image/svg+xml,<svg fill=%237c3aed/>')]` | violet fill | `%23` is not `#` | Minor |
+| N8 | `@theme { --radius-*: initial; }` alone | removes Tailwind's scale | `--radius-*:` does not match `RADIUS_VAR`; with a following `--radius-lg:` it is found | Minor |
+| N9 | `.a{border-r\61 dius:6px}` (CSS escape) | valid CSS | escapes not decoded | Minor (contrived) |
+
+False positives (none on today's `components/ui`: `scanFile` over all 15 files returned nothing):
+
+| # | Fixture | Result | Severity |
+|---|---|---|---|
+| F1 | `{ borderRadius: 0 }`, `border-radius: 9999px` (none and full by value) | flagged | Minor |
+| F2 | `rounded-[inherit]` (common for an inner layer matching its parent) | flagged | Minor |
+| F3 | `rounded-[var(--er-radius-md,8px)]` (token with fallback) | flagged | Minor |
+| F4 | `borderRadius: "var(--er-radius-md)" as const`; `o ? "var(--er-radius-md)" : "var(--er-radius-lg)"` | flagged (`tokenValue` needs a bare literal, `:54`) | Minor |
+| F5 | `#add { … }` id selector in `.css`; `<a href="#cafe">` in `.tsx` | counted as hex (count-hex does the same) | Minor |
+| F6 | JSX text "Use rounded-md here" | flagged as a radius | Minor |
+Each F errs toward refusing, and the message names the string, so a builder can see why; none blocks today's code.
+
+Held in round 2: every round 1 fixed form; the token forms the check accepts (`rounded-(--er-radius-*)`,
+`rounded-[var(--er-radius-*)]`, one-corner and whole radii from a token in code, arbitrary property and CSS); comments in
+.ts and .css ignored; files in subfolders and `.css`/`.jsx` read; at-least-15 instead of exactly-15; the check green on
+today's `components/ui`.
+
+### Round 2 summary
+Both round 1 Majors are closed and the Minors fixed as stated. New: 9 Minor bypasses (the most plausible are N1 the
+`-webkit-` alias and N2 a redefined `--er-radius-*`, both drawing 6px in Chromium) and 6 Minor false positives. None hides
+anything in `components/ui` today; no Blocker or Major.
+
+Breaker: Approve f3da498dad21c2047171f5b52c88d4ac7ae6522f

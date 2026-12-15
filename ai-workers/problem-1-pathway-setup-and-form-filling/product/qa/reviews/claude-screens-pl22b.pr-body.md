@@ -21,20 +21,20 @@ How the check decides "on the tokens": it reads Tailwind 4.3.1's own radius scal
 
 ## Done when
 Row: "A check (new `tests/check_pl22b_components.ts` …): 0 raw hex and 0 off-token radius in `web/src/components/ui/` (pass); the same step FAILS on main 9675287ce (5 hex, `rounded-md` present); a mutation line shows a planted `#123456` and a planted `rounded-md` each fail it; `count-hex.mjs` passes with `hex-baseline.json` lowered by the hex removed (never raised); axe colour contrast 0 violations at 1440, 1024 and 375 on /cases/<id> and /content; #6883's `type-scale.mjs` still exits 0; `check_pl10_tokens.ts`, `check_w1_level_tokens.ts` and the golden journeys still pass. Stop after 3 tries."
-* `npx tsx tests/check_pl22b_components.ts`: **17 passed, 0 failed, exit 0**.
-* The same check with `web/src/components/ui` as on main (git stash): **14 passed, 3 failed, exit 1**. Found: controls.tsx with 4 hex; `rounded-md` in badge, controls ×3, skeleton and tooltip; the ai tone not on the role. `ui/` holds 4 raw hex in code, not the row's 5. The row's fifth was the issue number `#5775` in a comment at `confirm-dialog.tsx:29`, which `count-hex` rightly does not count (reviewer r1 Nit 3).
+* `npx tsx tests/check_pl22b_components.ts`: **20 passed, 0 failed, exit 0** (17 at round 1; 3 lines added for the breaker's forms).
+* The same check with `web/src/components/ui` as on main (git stash): **17 passed, 3 failed, exit 1** (14/3 at round 1). Found: controls.tsx with 4 hex; `rounded-md` in badge, controls ×3, skeleton and tooltip; the ai tone not on the role. `ui/` holds 4 raw hex in code, not the row's 5. The row's fifth was the issue number `#5775` in a comment at `confirm-dialog.tsx:29`, which `count-hex` rightly does not count (reviewer r1 Nit 3).
 Stop after 3 tries: 2 tries used (round 1's breaker found forms the first check missed; fixed in round 2).
 
 Mutation: the check plants `text-[#123456]` (hex rule: 1 found) and `rounded-md` (radius rule: 1 found), and both fail it. After round 1 it also plants the breaker's 13 forms (hex joined by `_`, one-corner radii as keys, CSS and arbitrary properties, a redefined `--radius-*`, `calc()` around a token, computed and shorthand keys, a `.css` file), each found once. It also plants 13 off-token forms (`rounded-xs`, `-2xl`, `-3xl`, `-[1.75rem]`, `-[8px]`, `-t-md`, `sm:`, `!` on either side, `-tl-2xl`, a foreign var, an arbitrary variant) and 3 inline or CSS `border-radius` forms, and each is found. 11 on-token forms and a comment are not counted.
 
 ## Checks
-* `check_pl22b_components.ts`: 17/0, exit 0 (above).
+* `check_pl22b_components.ts`: 20/0, exit 0 (above).
 * `check_pl10_tokens.ts`: 76 passed, 0 failed (includes text-ai contrast, light and dark).
 * `check_w1_level_tokens.ts`: 31 passed, 0 failed.
 * `type-scale.mjs`: PASS. `count-hex.mjs`: PASS, 72 (at most 72). `tokens.mjs --check`: PASS.
 * Axe and walk on an isolated copy (`isolated.sh screens_pl22b 4452 start … && trap stop … && tsx var/pl22b-walk.mts`, a lane script, not committed), as the Case officer on a new prepared Visitor visa case (/cases/<id>) and as the Configuration author (/content), at 1440, 1024 and 375 px, in light and dark: **12/12 PASS, exit 0**. Each run had color-contrast 0, serious/critical 0, no page error and no sideways scroll. Elements still drawn at 6 px: 19 on the case page and 11 on Content. Those are page-level `rounded-md`, PL-22c's sweep. Screenshots stay on the lane's copy (git-ignored).
-* `check_aud4s_activity_log_browser.ts` (the selector changed here): 63/63 on the reviewer's copy (:4461). The lane's own run: running.
-* Golden journeys (`run-gj.mjs`, each on its own copy): running.
+* `check_aud4s_activity_log_browser.ts` (the selector changed here): 63/63 on the reviewer's copy (:4461). The lane's own run (`isolated.sh aud4s_b 4443`): **63/63, exit 0**, both "break M1" lines PASS with the words selector.
+* Golden journeys (`run-gj.mjs`, each on its own copy, at 1bb3cecfa; the later commits change only the check and records): GJ4 9/9 steps PASS so far (reset, j_26, j_29, j_106, j_37, j_53, j_54, j_56, j_61); GJ4 j_72, GJ6, GJ11 and GJ15 running, results in the next push.
 * `run-suites.sh --changed origin/main..HEAD` chose 404 suites: `components/ui/badge.tsx` and the others sit in every browser page ("no route found"). So, per `/next` §4, only the touched files' suites ran here (above); the PR's check runs the rest.
 * `graph.mjs --check`: exit 0. `count-any.mjs --against origin/main`: 413, the same as the base.
 
@@ -58,10 +58,13 @@ Card: `web/src/components/MODULE.rows/PL-22b.md`.
   * Nit 2 (Checks "to come"): fixed, numbers above.
   * Nit 3 (wrong cause for 5 vs 4 hex): fixed. It was the `#5775` comment.
 * Round 1 verdict (the worse of the two): Changes.
+* Reviewer round 2 (diff 1bb3cecfa..f3da498da): Approve, 0 Important, 3 Nit, 1 Pre-existing. Breaker round 2: Approve, both Majors closed, nothing new Blocker or Major (20/0; the round 1 fixtures each found once; Tailwind 4.3.1's `compile()` confirms `rounded-[--er-radius-md]` is not a variable).
+  * Not fixed here, with one reason: each is a form no file in `components/ui` uses today (`scanFile` over all 15 files finds nothing), and fixing it would open a third round for a check that PL-22c's repo-wide guard replaces. They are handed to PL-22c's guard as its fixture list, from `screens/PL-22b/review.md` round 2 and `break-report.md` round 2: the project's own token redefined (`--er-radius-md:6px`, reviewer Nit 1, breaker N2); `-webkit-border-radius` (N1); a hex right after a letter (`solid#7c3aed`, N3); radius set by assignment or `setProperty` (reviewer Nit 3, N4); a const computed key, `clip-path … round`, `%23` hex in data URLs, `@theme --radius-*: initial`, escaped names (N5–N9). Also the false hits: `borderRadius: 0` and `9999px`, `rounded-[inherit]`, a token with a fallback, `as const` or a ternary, `#add`/`#cafe` read as hex (Pre-existing since PL-10's count-hex), JSX text naming a class.
+  * Reviewer Nit 2 (stale 17/0 and 14/3): fixed in this body.
 
 ## Questions
 * Question for the tech lead: QA-1111 (primary buttons under 44 px at 375) lists "screens (Button size in `components/ui`, PL-22b)" as its owner, but this row's Done when and touch list do not name button sizes. I recommend a small row of its own (Button `size` in `controls.tsx`, one browser check at 375) rather than widening PL-22b.
-* Question for the tech lead: non-hex colours in the shared components (`bg-black/40`, `bg-black/25` overlays) and count-hex's `_` hole. I recommend PL-22c's guard covers both (the Tailwind palette and `_`-joined hex), so one guard holds pages and components alike.
+* Question for the tech lead: PL-22c's guard should take the round 2 fixture list above (in Review findings). Non-hex colours in the shared components (`bg-black/40`, `bg-black/25` overlays) and count-hex's `_` hole. I recommend PL-22c's guard covers both (the Tailwind palette and `_`-joined hex), so one guard holds pages and components alike.
 * Question for the tech lead (pre-existing, from the breaker): at 375 the "Load the finished story…" tooltip is placed off-screen (`App.tsx:296`, `side="left"`) and the Demo menu runs past the right edge. I recommend one Minor row for the demo menu at 375.
 * Question for the tech lead: P-994's brand list has no violet. I recommend recording `--color-ai` (the violet the screens already used for "AI at work", levels.css) as the token's AI role in the decision ledger.
 
