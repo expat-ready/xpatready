@@ -27,7 +27,9 @@ Base: main · Head: claude/screens-configurator-first-look · Draft
 - `check_x1_overview_strip_browser.cjs`: 29/29, exit 0. `check_screen02_slice1.cjs`: 63/63, exit 0. `check_w1_start_setup_browser.cjs` (its place-line colours step, m6): 43/43, exit 0. That copy was started with its own `STUDIO_AI_LIVE=approved STUDIO_FAKE_LAUNCHER=…`; a first run without them failed its 7 AI-finder steps, which this PR does not touch.
 - `npm run typecheck`: PASS, no new type errors (15 known, 0 fixed).
 - Browser check at 1440 and 390 px (lane rule): the new check walks both widths, including no sideways scroll, axe WCAG 2.2 AA on Immigration programs and the Visitor visa overview (0 violations), and no console errors. I looked at the screenshots myself: a long path ("Retail › Temporary residence › Work permits › Employer-specific work permit › With an LMIA") wraps to two lines on a 390 px card.
-- Step 4 tool results (`run-suites.sh --changed`, `graph.mjs --check`, `count-any.mjs`): added below once run on the pushed head.
+- `run-suites.sh --changed origin/main..HEAD` selected ALL (781 suites: `api/src/studio.ts` is a shared file), so only the touched files' suites ran (above); the PR's GitHub check runs the rest.
+- `node product/tools/graph.mjs --check`: exit 0. `count-any.mjs --against origin/main`: 413, the same as base (exit 0).
+- Reviews: on the exact head, posted as PR comment lines (`Reviewer: <verdict> <full head SHA>`). No commit follows the last review (lane rule).
 
 **Before and after:** before, the cards read "Retail › Temporary residence › Visitors › V…" and the line read "Immigration programs › Temporary residence › Visitors › Visitor visa". After, the cards read the whole path and the line reads "Immigration programs › Retail › Temporary residence › Visitors › Visitor visa". Screenshots are in `product/screens/QA-1313/screenshots/` on the lane's copy (git-ignored).
 
