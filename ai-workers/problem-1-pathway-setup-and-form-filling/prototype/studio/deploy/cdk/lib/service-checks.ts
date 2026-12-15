@@ -1,7 +1,7 @@
 // PF-8b's checks over a synthesized template: pure functions returning plain-words findings (empty = pass), run on the
 // real stacks (must pass) and on broken copies (must fail) by test/service.test.ts, as PF-8a's checks.ts does.
 import type { Template } from "./checks.ts";
-import { CERT_ARN_PATTERN, CHALLENGE_MINUTES, NO_DOMAIN, SES_SENDER_PATTERN, SES_SEND_ACTIONS, SIGN_IN_ACTIONS, STAFF_REFRESH_MINUTES, importedSecretName, templateStage } from "./service.ts";
+import { CERT_ARN_PATTERN, CHALLENGE_MINUTES, NO_DOMAIN, SES_SENDER_PATTERN, SES_SEND_ACTIONS, SIGN_IN_ACTIONS, STAFF_REFRESH_MINUTES, SYSTEM_IDENTITY_STAGES, importedSecretName, templateStage } from "./service.ts";
 import { DISTRIBUTION_ID, EDGE, HSTS_SECONDS, LB_IDLE_SECONDS, ORIGIN_HEADER, ORIGIN_KEEPALIVE_SECONDS, ORIGIN_READ_SECONDS, PREFIX_LIST_PATTERN, VIEWER_TLS_HEADER, VIEWER_TLS_OK } from "./edge.ts";
 import { edgeLogBuckets, lockedBuckets, scanRolesOf } from "./checks.ts";
 import { webAclArnPattern, webAclName } from "./waf.ts";
@@ -564,6 +564,45 @@ export function signInTaskFindings(t: Template, stage: string): string[] {
     }
   }
   if (exact !== 1) out.push(`the task role lacks the sign-in grant (exactly ${SIGN_IN_ACTIONS.length} actions on the staff pool's ARN, once): found ${exact}`);
+  return out;
+}
+
+/** STAGING-SYSTEM-POOL (Lead 2's ruling on #6529): where SYSTEM_IDENTITY_STAGES names the stage, the service's container
+ *  sets PLATFORM_SYSTEM_IDENTITY=cognito, PLATFORM_SYSTEM_COGNITO_USER_POOL_ID as a plain Ref to the pool named
+ *  xr-<stage>-own-staff (never the firm staff's pool: SA-7-1) and PLATFORM_SYSTEM_COGNITO_CLIENT_ID as a plain Ref to that
+ *  pool's one App client (no secret), each once, and that pool requires two-step sign-in (P-567). Elsewhere none of
+ *  PLATFORM_SYSTEM_* is set. Never the local stand-in or its key, on any stage or task definition (the loader refuses
+ *  them outside local; this keeps them out of the template too). */
+export function systemIdentityFindings(t: Template, stage: "staging" | "production", stages: readonly string[] = SYSTEM_IDENTITY_STAGES): string[] {
+  const out: string[] = [];
+  const { service } = taskDefinitions(t);
+  if (!service) return ["no task definition run by the service"];
+  const items = containers(service[1]).flatMap((c) => [...(c.Environment ?? []).map((x) => [x.Name, x.Value] as const), ...(c.Secrets ?? []).map((x) => [x.Name, x.ValueFrom] as const)]);
+  const sys = items.filter(([n]) => n.startsWith("PLATFORM_SYSTEM_"));
+  for (const [id, td] of all(t, "AWS::ECS::TaskDefinition")) for (const c of containers(td)) for (const x of [...(c.Environment ?? []), ...(c.Secrets ?? [])])
+    if (x.Name === "PLATFORM_SYSTEM_LOCAL_SECRET" || (x.Name === "PLATFORM_SYSTEM_IDENTITY" && json((x as { Value?: unknown }).Value) !== json("cognito"))) out.push(`${id}/${c.Name}: ${x.Name} names the local stand-in (never outside a local copy)`);
+  // break m4: only the service's task definition (which the staging reset also runs) signs our staff in; any other one
+  // (the migration task, a later one) carries none of these settings
+  for (const [id, td] of all(t, "AWS::ECS::TaskDefinition")) if (id !== service[0]) for (const c of containers(td)) for (const x of [...(c.Environment ?? []), ...(c.Secrets ?? [])])
+    if (x.Name.startsWith("PLATFORM_SYSTEM_")) out.push(`${id}/${c.Name}: ${x.Name} on a task definition the service does not run (only the service signs our own staff in)`);
+  if (!stages.includes(stage)) {
+    for (const [n] of sys) out.push(`the service sets ${n} on ${stage}, which signs no ExpatReady staff in yet (SYSTEM_IDENTITY_STAGES)`);
+    return out;
+  }
+  const want = ["PLATFORM_SYSTEM_COGNITO_CLIENT_ID", "PLATFORM_SYSTEM_COGNITO_USER_POOL_ID", "PLATFORM_SYSTEM_IDENTITY"];
+  if (json(sys.map(([n]) => n).sort()) !== json(want)) out.push(`the service's settings for our own staff are ${json(sys.map(([n]) => n))}, not exactly ${json(want)}, each once`);
+  const val = (n: string) => sys.find(([x]) => x === n)?.[1];
+  if (json(val("PLATFORM_SYSTEM_IDENTITY")) !== json("cognito")) out.push(`PLATFORM_SYSTEM_IDENTITY is ${json(val("PLATFORM_SYSTEM_IDENTITY"))}, not "cognito"`);
+  const own = all(t, "AWS::Cognito::UserPool").filter(([, p]) => String(p.Properties?.UserPoolName) === `xr-${stage}-own-staff`);
+  const ownId = own.length === 1 ? own[0][0] : undefined;
+  if (!ownId) out.push(`${own.length} pools named xr-${stage}-own-staff, not one`);
+  else if (own[0][1].Properties?.MfaConfiguration !== "ON") out.push(`${ownId}: our own staff's pool without required two-step sign-in (P-567)`);
+  const pv = val("PLATFORM_SYSTEM_COGNITO_USER_POOL_ID");
+  if (!ownId || json(pv) !== json({ Ref: ownId })) out.push(`PLATFORM_SYSTEM_COGNITO_USER_POOL_ID is ${json(pv)}, not a plain Ref to xr-${stage}-own-staff (never the firm staff's pool)`);
+  const app = ownId ? all(t, "AWS::Cognito::UserPoolClient").filter(([, c]) => !isPasskeyClient(c) && refId(c.Properties?.UserPoolId) === ownId) : [];
+  const cv = val("PLATFORM_SYSTEM_COGNITO_CLIENT_ID");
+  if (app.length !== 1 || json(cv) !== json({ Ref: app[0][0] })) out.push(`PLATFORM_SYSTEM_COGNITO_CLIENT_ID is ${json(cv)}, not a plain Ref to xr-${stage}-own-staff's one App client (no secret)`);
+  if (json(pv) === json(env(containers(service[1])[0]).get("PLATFORM_COGNITO_USER_POOL_ID"))) out.push("our own staff and the firm staff share one pool (SA-7-1)");
   return out;
 }
 
