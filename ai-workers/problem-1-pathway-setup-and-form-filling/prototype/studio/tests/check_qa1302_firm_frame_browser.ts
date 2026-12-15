@@ -27,6 +27,10 @@
 //        fast-forwarded as check_pf4br_web_refresh does) the case page's calls still go as the person's own id with the
 //        session, and Sign out still leaves for the simulated case area: the page compares the session's handle, which a
 //        refresh keeps, never the token it replaces. Fail (stand-in): the refresh did happen (a new token was sent).
+//   FF10 (tech lead, comment 7748720940) the server never lets B act as A: a case write that carries person B's staff session
+//        and person A's case-side id (x-actor user-R, the Owner's) is written as B (the case door puts its own marker in
+//        place of x-actor whenever a valid session is sent: case-firm-door.ts sessionPerson, core.ts actorOf), never as A.
+//        Fail (stand-in): the same write with A's own session is written as A, so the audit column does record the person.
 // No model call (US$0). Never the demo. The story is loaded here (reset first) unless the copy already holds a done one.
 //   zsh studio/tools/isolated.sh scr_qa1302 4443 start AI_LIVE=off PLATFORM_IDENTITY=local PLATFORM_SECRET_BOX_KEYS=1:cGY0YnItd2ViLXJlZnJlc2gtc2FtcGxlLWtleS0zMmI= PLATFORM_SECRET_BOX_KEY_VERSION=1 && tsx studio/tests/check_qa1302_firm_frame_browser.ts 4443 xr_studio_scr_qa1302
 import { execFileSync } from "node:child_process";
@@ -235,6 +239,24 @@ try {
     await p.locator('[data-frame="cases"]').waitFor({ timeout: 30_000 }).catch(() => undefined);
     ok("QA-1302 FF9 pass: after the refresh, Sign out on a case page still leaves for the simulated case area", (await p.locator('[data-frame="cases"]').count()) === 1 && (await p.locator("header").getByRole("button", { name: "Sign out" }).count()) === 0);
     await c.close(); }
+
+  // FF10 (tech lead, comment 7748720940): a keeping holder may still send person A's id (user-R) next to a new sign-in's
+  // token (person B); the server takes the person from the token, never from x-actor. API only, no page.
+  { const sessionOf = async (email: string) => (await call("POST", "/platform/session/local", { firmKey: "sample-firm", email, secondStep: true })).body?.token as string | undefined;
+    const tA = await sessionOf(OWNER), tB = await sessionOf("second.representative@sample-firm.example.com");   // B: FF6's person, no simulated id
+    const bId = String(sql(`select lower(id::text) from platform_staff where email = 'second.representative@sample-firm.example.com'`));
+    const runtime = async (method: string, path: string, h: Record<string, string>, body?: unknown) => { const r = await fetch(`${BASE}/api${path}`, { method, headers: { "content-type": "application/json", ...h }, body: body === undefined ? undefined : JSON.stringify(body) }); return { status: r.status, body: await r.json().catch(() => null) as Record<string, any> | null }; }; // eslint-disable-line @typescript-eslint/no-explicit-any -- as call
+    const open = ((await runtime("GET", "/runtime/openable", { "x-actor": "user-O" })).body as unknown as { combination_id: string; startable: boolean }[] | null ?? []).find((r) => r.startable);
+    const opened = async (token: string | undefined, tag: string) => {
+      const r = await runtime("POST", "/runtime/cases", { "x-actor": "user-R", ...(token ? { "x-staff-session": token } : {}) }, { combinationId: open?.combination_id, reference: `FF10-${tag}-${Date.now().toString(36)}`, clientActor: "user-P", principal: { displayName: "Sample Client FF10" } });
+      const id = r.body?.id as string | undefined;
+      return { status: r.status, by: id ? sql(`select coalesce(string_agg(distinct actor, ','), '') from audit_event where case_id = '${id}'`).split(",").filter(Boolean) : [] };
+    };
+    const asA = await opened(tA, "a"), asB = await opened(tB, "b");
+    ok("QA-1302 FF10 fail (stand-in): a case opened with A's own session and x-actor user-R is written as A (user-R)", asA.status === 201 && asA.by.length > 0 && asA.by.every((x) => x === "user-R"), asA);
+    ok("QA-1302 FF10 pass: a case opened with B's session and A's id in x-actor (user-R) is written as B (their own staff id), never as A", !!bId && asB.status === 201 && asB.by.length > 0 && asB.by.every((x) => x === bId || x === `staff:${bId}`), { ...asB, bId });
+    const readB = tB && open ? await runtime("GET", `/runtime/cases/${family}`, { "x-actor": "user-R", "x-staff-session": tB }) : null;
+    ok("QA-1302 FF10 pass: B's session with A's id still reads the family case (200): the session decides, the header is never refused or used", readB?.status === 200, readB?.status); }
 } finally { await b.close(); }
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

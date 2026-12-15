@@ -50,6 +50,13 @@ All on isolated copies on the screens ports (4441 to 4449), never :4400. Final c
   * `check_qa1302_firm_frame_browser.ts` FF9, a remembered password-and-code sign-in whose token is refreshed (Sample key ring in the usage line): the refresh happens (fail stand-in); case calls after it name the person's own id; Sign out after it still leaves. 29/29.
   * CS-DL3 22/22; PF-4br web refresh 40/40.
   * What FF9 cannot show: no firm page outside Cases and Clients sends `x-actor` (they call through `staffApi`), and Sign out also restarts the workspace tab. So putting the old comparison back does not turn an FF9 line red. It guards the outcome, not the line.
+* **The server never lets B act as A (tech lead, comment 7748720940).** A keeping holder can still send person A's case-side id next to a new sign-in's token (person B). The server takes the person from the token:
+  * `api/src/features/case-firm-door.ts` `sessionPerson` (l.166-167): whenever a valid `x-staff-session` is sent on a case path, the door replaces `x-actor` with a one-request marker only it knows.
+  * `api/src/core.ts` `actorOf` (l.110): that marker gives the session's staff member, whatever the header named.
+  * An unknown session is refused (401 SESSION_ENDED). Off a local copy, `x-actor` without a session is refused 401 (`core.ts` `refuseActorHeader`).
+  * No client change is needed.
+  * `check_qa1302_firm_frame_browser.ts` FF10 (API, no page): with B's session plus `x-actor: user-R`, a case opens 201 and its audit lines name B (`staff:<B's id>`), never user-R. Fail stand-in: A's own session is written as user-R. 32/32 on an isolated copy.
+  * Mutation: with the door's `req.headers["x-actor"] = marker` removed, the same write is written as user-R and FF10's pass line is red (run against a mutated isolated copy; restored, nothing committed).
 * Reviews: round 1 at 785ab9a2d4, Block (breaker B1 = reviewer I1, invited staff sent to sign-in; reviewer I2, hand-off words hidden), both fixed with fail tests (FF6, FF7) in 97442ce3cd and af5c3a7647. Round 2 at af5c3a7647: reviewer Approve (0 Important, journey 8.5/10), breaker re-test Approve.
 
 ## On the demo
