@@ -78,3 +78,62 @@ This row has no screen, so the journey is the founder dispatching the job: dry r
 **Verdict: Changes.** Fix #1 (or resolve it with a one-line reason, §5), then ask for round 2 on the diff since `d4e21feabf`.
 
 Reviewer: Changes d4e21feabf79e75e2bc6dddd297ac6f5f04fecc3
+
+# Round 2 (diff only: `git diff d4e21feabf..7ffd208a14a581d6d803867d007e585cd4608bf0`)
+
+**0 Important, 1 Nit, 0 Pre-existing** (P1 from round 1 is unchanged and stays outside this row)
+
+## Proof run by the reviewer
+* `npx tsx --tsconfig studio/api/tsconfig.json studio/tests/check_staging_content_staff_job.ts` (postgres :54329): **38/38 passed**. The new cases pass: "a person holding another role (platform-owner) is refused", "jq got no password, temporary password or authenticator key on its command line", and "4 resume: a pool user left with a password and no authenticator is finished".
+* `deploy/cdk: npx tsx --test test/service.test.ts`: **59/59 pass**. This includes the two new "settings on the migration task" cases (staging and production).
+* My own driver (`/tmp/claude-0/s/705190884499/scratchpad/r2/race.mts`, outside the repo) ran against the new `linkContentStaff`:
+  * **T1, the breaker's M1 case** (unlinked ACTIVE author row with an open `platform-owner` grant): exit 2, "holds another role (platform-owner)". The row is unchanged.
+  * **T1b** (the same row, already linked to the job's sub, so a rerun): also refused.
+  * **T3a** (another connection deactivates the reviewer *inside* the transaction, after its read): Prisma write conflict. The tool reports `staging-content-staff failed (PrismaClientKnownRequestError)`, exits 1, and changes no row.
+  * **T3b** (another connection grants the reviewer `platform-owner` inside the transaction, after its read): the task exits 0 and the reviewer ends up linked with `platform-content-reviewer+platform-owner`. See Nit 5 below. The job still fails at step 4, and a rerun refuses.
+
+## Round-1 findings, one by one
+* **#1 Important, secret on argv: fixed (root cause).**
+  * Every password, temporary password, code and key now reaches `jq` only through its environment (`$ENV.XR_W`, `XR_T`, `XR_K`; `staging-content-staff.sh:98`, `:104`, `:211`, `:217`, `:220`, `:230`, `:237`).
+  * The remaining `--arg` values (`:98-293`) are pool, client, email, role and the run-task command. Secret reads (`:178`, `:293`) pipe the secret through `printf` (a builtin).
+  * The TOTP helpers (`hexbin`, `hmac_sha1`, `totp`, `:53-77`) are shell functions and builtins that feed `openssl` through stdin. They put no key on a process's argv.
+  * The new jq-shim test records jq's argv and checks at least 9 secret values against it. The PR body says it fails on the old job (mutation 5).
+* **#2 Nit, misplaced doc comment: fixed** (`deploy/cdk/lib/service.ts:108-110`; the constants are now above the PF-4br comment).
+* **#3 Nit, resume path untested and needless rerun writes:**
+  * The resume path now has a test ("4 resume", checked above).
+  * The needless rerun write is answered, not removed. Step 6 now says that before all three pass, a rerun writes the secret back as a new version and runs the task again. This is accepted, since it is a Nit.
+* **#4 Nit, founder step not actionable: fixed.** Step 6 says the real run stays red with `EMAIL_DOMAIN_NOT_APPROVED` until Question 1 is decided. After that, the founder runs it again for the green proof.
+* **Breaker M1 (Major), a row holding another role adopted: fixed.**
+  * The in-task tool refuses any row with an open grant other than its one content role (`tools/staging-content-staff.ts:83-86`). This covers dry runs and reruns, and the refusal comes before any write.
+  * The job's step 4 now requires `/api/system/me`'s roles to be exactly `[role]` (`staging-content-staff.sh:114`). A role added after the run therefore fails the job, and the next run refuses.
+  * Confirmed by the PR's test and by my T1/T1b.
+* **Breaker m1** (the task refuses only after the pool users and the secret are made): kept, and now stated in the workflow header and step 6, with a reason (the task needs the subs). Accepted.
+* **Breaker m2** (values on command lines):
+  * jq: fixed, as in #1.
+  * Subs on the RunTask override: Question 7, accepted with a reason (a sub signs no one in).
+  * Not answered: the OIDC token passed as `--web-identity-token "$tok"` (`.yml.proposed`, same as `deploy.yml:113`). It is short-lived, on a single-use runner, and the same pattern already exists on `main`. No finding here: it is outside this diff and the breaker rated it Minor. It belongs with any later fix to `deploy.yml`.
+* **Breaker m3** (read outside the transaction; no audit line):
+  * Reads and writes are now one Serializable transaction (`staging-content-staff.ts:71-104`). A concurrent deactivation fails the task (T3a).
+  * No audit line: Question 6, with a reason (`plat_system_audit` needs an acting staff id). Accepted for Sample staging rows.
+* **Breaker m4** (only the service's task definition checked): fixed.
+  * `service-checks.ts:583-586` flags any `PLATFORM_SYSTEM_*` on a task definition the service does not run.
+  * The new cases cover the migration task on staging and on production. The docstring's "Elsewhere none ... is set" now holds.
+* **Breaker m5** (lost authenticator key) and **m7** (pool-wide grant): Questions 8 and 9, stated as Unconfirmed and as an accepted risk. Both are acceptable for staging only.
+* **Breaker m6** (incomplete busy check): fixed. `staging-wall-user.yml` and `load-sec3.yml` were added, and the header says the check runs once, at the start.
+
+## New finding (in this diff)
+**5. Nit. Docstring overclaims what the transaction catches (bug class: comment drift). Symptom, `tools/staging-content-staff.ts:65-66` and the PR body "Review round 1" m3 bullet.**
+* The text says "a row deactivated or granted between the read and the write fails the run instead".
+* A concurrent deactivation does fail the task (T3a).
+* A role granted concurrently does not (T3b). The transaction only *added* a grant, so it orders before the other insert, and Postgres sees nothing to abort. The task exits 0, and the row holds its content role plus the new one.
+* The job's step 4 exact-role check still fails that run, and a rerun refuses. This is the same outcome as a role granted just after the run, so no protection is lost.
+* Fix: reword it, for example "a row deactivated meanwhile fails the task; a role granted meanwhile fails the job's step 4 check, and the next run refuses".
+
+## Journey test (reviewer role, updated for this diff)
+Only one row changes: **Error recovery ½ → 1**. A stopped run is now finished by the next run (tested), and a person given another role is refused with a plain reason naming who decides. Task completed stays ½ (the real run is red until Question 1 is decided).
+
+**Score: 7.5 of the 8 that apply, 9.4/10 scaled. Pass.**
+
+**Verdict: Approve.** This is a risky PR (permissions and sign-in, REVIEW.md §5). Every round-1 Important is fixed. The breaker's Major M1 is fixed. Each breaker Minor is fixed, or answered with a one-line reason in the PR body (Questions 6-9). Nit 5 is optional.
+
+Reviewer: Approve 7ffd208a14a581d6d803867d007e585cd4608bf0
