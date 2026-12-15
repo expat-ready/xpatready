@@ -18,7 +18,7 @@ const registered = new WeakSet<JobPort>();
 async function reminders(db: Db, jobs: JobPort, clock: ClockPort, notifications?: NotificationPort | null) {
   if (!notifications) return null;
   const r = new RecruitmentReminders({ db: db as never, jobs, notifications: notifications as never, clock });
-  if (!registered.has(jobs)) { registered.add(jobs); await r.register(); }
+  if (!registered.has(jobs)) { registered.add(jobs); try { await r.register(); } catch (e) { registered.delete(jobs); throw e; } }   // review p2 N3, as CS-DL1
   return r;
 }
 

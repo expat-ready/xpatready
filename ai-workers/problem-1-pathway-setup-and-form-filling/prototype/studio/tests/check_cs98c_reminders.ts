@@ -7,7 +7,6 @@
 import "reflect-metadata";
 import { Module } from "@nestjs/common";
 import { APP_GUARD, NestFactory } from "@nestjs/core";
-import { PATH_METADATA } from "@nestjs/common/constants.js";
 import { randomUUID } from "node:crypto";
 import { client, recorder } from "./runtime/api.ts";
 import { FakeClock } from "../ports/clock.ts";
@@ -71,7 +70,7 @@ try {
   const FA = sql(`select id from platform_firm where key = 'sample-firm'`);
   const W = await app.get(Workspace).id();
   const tokenOf = async (firmKey: string, actorId: string) => { const r = await api(null, "POST", "/platform/session/local", { firmKey, actorId, secondStep: true }); if (r.status !== 200) throw new Error(`sign-in ${actorId}: ${JSON.stringify(r.body)}`); return r.body.token as string; };
-  const TA = await tokenOf("sample-firm", "user-R"), TB = await tokenOf("sample-solo", "user-S");
+  const TA = await tokenOf("sample-firm", "user-R");
 
   // ---------------------------------------------------------------------------------------------- fixtures (Sample)
   const run = Date.now().toString(36), SP = `sp${run}`;
@@ -108,7 +107,6 @@ try {
   const F = await open(), G = await open({ locationId: L2 });
   const R = (c: string) => `/runtime/cases/${c}/corporate/recruitment`;
   const rec = async (c: string) => (await api(TA, "GET", R(c))).body;
-  const ch = (b: Res, kind: string) => b.body?.clock?.channels?.find((x: { key: string }) => x.key === kind);
   const audits = (c: string) => Number(sql(`select count(*) from audit_event where entity_key = '${c}' and action like 'lmia_file.%'`));
   ok("setup: a Sample corporate combination with fixture rules (hw.bank cited for the test, hw.national Sample), two files open", !!F && !!G && !!L, [F, G]);
   // The opening makes the file's team: user-R lead representative, user-O officer (CS-DL1's two recipient roles).
@@ -120,8 +118,8 @@ try {
   const C1 = r.body?.channelId as string;
   const k1 = keysOf(F, "waiting");
   ok("DW9 pass: a cited row's running channel registers its \"earliest recruitment complete\" reminders (7, 2, 0 working days before " + day(18) + "), each with its key", r.status === 201 && k1.length === 3 && k1.every((k) => k.includes(`:complete.hw.bank:`) && k.includes(`:${day(18)}:`)), k1);
-  r = await api(TA, "PATCH", `${R(F)}/channels/${C1}`, { wherePosted: "Sample job board (renamed)" });
-  ok("DW9 fail twin: a write that moves no date registers nothing new and cancels nothing (one job per key)", r.status === 200 && keysOf(F).length === 3 && keysOf(F, "waiting").length === 3, keysOf(F));
+  r = await api(TA, "POST", `${R(F)}/candidates`, { candidates: [{ name: "Sample Applicant Zero", receivedOn: day(-3) }] });
+  ok("DW9 fail twin: a write that changes no channel registers nothing new and cancels nothing (one job per key)", r.status === 201 && keysOf(F).length === 3 && keysOf(F, "waiting").length === 3, keysOf(F));
 
   // ---------------------------------------------------------------------------------------------- DW9 Sample: no job
   r = await api(TA, "POST", `${R(G)}/channels`, { kind: "hw.national", wherePosted: "Sample national site", startOn: day(-10) });
@@ -132,6 +130,10 @@ try {
   r = await api(TA, "PATCH", `${R(F)}/channels/${C1}`, { startOn: day(-5) });
   const k2 = keysOf(F, "waiting"), gone = keysOf(F, "cancelled");
   ok("DW9 pass: moving the channel's start date cancels the old reminders and registers the new date's (" + day(23) + ")", r.status === 200 && k2.length === 3 && k2.every((k) => k.includes(`:${day(23)}:`)) && gone.length === 3 && gone.every((k) => k1.includes(k)), { k2, gone });
+
+  r = await api(TA, "PATCH", `${R(F)}/channels/${C1}`, { startOn: day(-10) });
+  const kb = keysOf(F, "waiting");
+  ok("review p2 I3: the date moved back registers its reminders again (a new generation's keys; JobPort never re-queues a cancelled key)", r.status === 200 && kb.length === 3 && kb.every((k) => k.includes(`:${day(18)}:`) && !k1.includes(k)), kb);
 
   r = await api(TA, "PATCH", `${R(F)}/channels/${C1}`, { startOn: day(-40), endOn: day(-2) });
   const k3 = keysOf(F, "waiting"), latest = day(-2 + 63);   // the run's last day is its end date: last + 90 - 28 + 1
@@ -149,10 +151,10 @@ try {
   // ---------------------------------------------------------------------------------------------- working days (pure)
   const cal = { zone: "America/Toronto", hours: ["MON", "TUE", "WED", "THU", "FRI"].map((d) => ({ day: d, opens: "09:00", closes: "17:00" })), closedDays: ["2027-03-01"] };
   const cc = { key: "hw.bank", kinds: ["hw.bank"], min: 28, window: 90, sample: false, activeUntilDecision: false, state: "MINIMUM_MET" as const, day: 30, words: "", runStart: "2027-01-01", earliestComplete: "2027-01-29", latestSubmission: "2027-03-01" };
-  const pl = recruitmentRemindersOf("00000000-0000-4000-8000-000000000001", [cc], null, cal);
-  const on = pl.find((x) => x.offset === 0), two = pl.find((x) => x.offset === 2);
-  ok("DW9 pass: \"on the day\" of a closed Monday lands on the last open day before it (Fri 2027-02-26); 2 working days before is Thu 2027-02-25", on?.day === "2027-02-26" && two?.day === "2027-02-25" && on?.at.toISOString() === "2027-02-26T14:00:00.000Z", pl.map((x) => [x.offset, x.day]));
-  ok("DW9 fail twin: the same plan on an open Monday keeps the date; a submitted file plans nothing", recruitmentRemindersOf("00000000-0000-4000-8000-000000000001", [cc], null, { ...cal, closedDays: [] }).find((x) => x.offset === 0)?.day === "2027-03-01" && recruitmentRemindersOf("x", [cc], "2027-02-01", cal).length === 0);
+  const pl = recruitmentRemindersOf("00000000-0000-4000-8000-000000000001", [cc], null, cal, "2027-01-20");
+  const late = pl.filter((x) => x.item === "latest.hw.bank"), on = late.find((x) => x.offset === 0), two = late.find((x) => x.offset === 2);
+  ok("DW9 pass: \"on the day\" of a closed Monday lands on the last open day before it (Fri 2027-02-26); 2 working days before is Thu 2027-02-25", on?.day === "2027-02-26" && two?.day === "2027-02-25" && on?.at.toISOString() === "2027-02-26T14:00:00.000Z", late.map((x) => [x.offset, x.day]));
+  ok("DW9 fail twin: the same plan on an open Monday keeps the date; a submitted file plans nothing", recruitmentRemindersOf("00000000-0000-4000-8000-000000000001", [cc], null, { ...cal, closedDays: [] }, "2027-01-20").find((x) => x.item === "latest.hw.bank" && x.offset === 0)?.day === "2027-03-01" && recruitmentRemindersOf("x", [cc], "2027-02-01", cal, "2027-01-20").length === 0);
 
   // ---------------------------------------------------------------------------------------------- review nits (part 1)
   const a0 = audits(F);
@@ -172,7 +174,24 @@ try {
     insert into filing_record (id, workspace_id, case_id, filing_id, submission_group_id, our_reference, submitted_on, application_number, prepared_by, recorded_by, filed_facts, firm_id)
     select gen_random_uuid(), f.workspace_id, '${F}', f.id, f.submission_group_id, 'SAMPLE-REF', '${day(-1)}', 'SAMPLE' || substr(md5(f.id::text), 1, 5), 'user-O', 'user-O', '[]', g.firm_id from f, g`);
   const sub = await rec(F), sb = sub?.clock?.channels?.find((x: { key: string }) => x.key === "hw.bank");
+  r = await api(TA, "PATCH", `${R(F)}/channels/${C1}`, { ad: {} });
+  ok("review p2 N2: a channel patch of `{ad: {}}` is 400 NOTHING_TO_CHANGE, no audit line", r.status === 400 && r.body?.code === "NOTHING_TO_CHANGE", r.body);
   ok("fresh nit 1: the filing's submission date is read into the clock (a run ended " + day(-2) + " is SATISFIED on " + day(-1) + ", not expired)", sb?.state === "SATISFIED", sb);
+
+  // ---------------------------------------------------------------------------------------------- time moves dates (review p2 I1, I2)
+  // Last, as the clock only moves forward: file G gets a cited channel with a planned end; no write follows.
+  r = await api(TA, "POST", `${R(G)}/channels`, { kind: "hw.bank", wherePosted: "Sample job board", startOn: day(-5), endOn: day(30) });
+  const gk = keysOf(G, "waiting");
+  ok("review p2 I2 setup: a cited channel with a planned end registers its earliest-complete reminders and one re-plan job the day after the end", r.status === 201 && gk.filter((k) => k.includes(":complete.hw.bank:")).length === 3 && gk.filter((k) => k.includes(":replan:0:" + day(30) + ":")).length === 1 && gk.length === 4, gk);
+  const n0 = notes.sent().length;
+  await fixed.set(new Date(at(day(23))));
+  await jobs.runDue();
+  const due = notes.sent().slice(n0);
+  ok("review p2 I1: on the earliest-complete day itself (minimum now met) the \"on the day\" reminder tells the officer and lead representative; the earlier offsets' days have passed, so they tell nobody late", due.length === 2 && due.every((n) => n.kind === "corporate-recruitment-due" && n.item.id === G), due);
+  await fixed.set(new Date(at(day(31))));
+  await jobs.runDue();
+  const lk = keysOf(G, "waiting").filter((k) => k.includes(":latest.hw.bank:"));
+  ok("review p2 I2: the day after the planned end, with no write, the re-plan job arms the latest-submission reminders (" + day(93) + ")", lk.length === 3 && lk.every((k) => k.includes(`:${day(93)}:`)), keysOf(G));
 } catch (e) {
   ok("the check ran to its end without an exception", false, String((e as { stderr?: string }).stderr ?? (e as Error)?.stack ?? e).slice(0, 1500));
 } finally {

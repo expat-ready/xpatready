@@ -5,8 +5,13 @@
 //   * The dates are advertising-clock.ts's per requirement: "earliest recruitment complete" (while a run is still counting)
 //     and "latest submission" (while the minimum is met and the file is not submitted). AG-17-23, -24.
 //   * Only a cited advertising row reminds (P-412 F13 (b)): a Sample row's dates show "(Sample rule)" and arm nothing.
-//   * A write that moves a date re-plans: the old plan's waiting jobs are cancelled and the new ones queued (keys name the
-//     date, so a moved date is a new key; a missed cancel still tells nobody: the handler re-plans).
+//   * A channel write re-plans: the old plan's waiting jobs are cancelled and the new ones queued. Every key carries the
+//     file's channel-write count `g<n>` (its lmia_file.channel_* audit lines), so a date moved and moved back, or two writes'
+//     syncs interleaving, never needs a key JobPort has already used (it never queues a cancelled key again: review p2 I3);
+//     the handler rebuilds the count, so an old generation's job tells nobody.
+//   * Time moves dates too (review p2 I1, I2): "earliest complete" is planned while its date is today or later, whatever
+//     the run's state; and a channel with a planned end gets a re-plan job the day after it, which arms the "latest
+//     submission" reminders that the ended run now gives, with no write.
 //   * Offsets and time of day are CS-DL1's Sample values (plan.ts). No schema: a job carries its own key and payload.
 import type { Prisma, PrismaClient } from "@prisma/client";
 import { z } from "zod";
@@ -18,7 +23,7 @@ import { REMINDER_OFFSETS, REMINDER_TIME, stillToCome } from "../../case-deadlin
 import { countBack, zonedInstant, type FirmCalendar } from "../../platform/calendar/working-days.ts";
 import { firmScope, withFirm } from "../../platform/firm-scope.ts";
 import { logPort } from "../../platform/observability/log.ts";
-import { bandOfCombination, fileClockOf, requirementsOf, type ChannelClock } from "./advertising-clock.ts";
+import { addDays, bandOfCombination, fileClockOf, requirementsOf, type ChannelClock } from "./advertising-clock.ts";
 import { factsOf } from "./summary.ts";
 
 export const RECRUIT_JOB = "corporate_recruitment.reminder";
@@ -29,23 +34,32 @@ const Payload = z.strictObject({ caseId: z.uuid(), item: z.string().max(120), of
 
 /** One reminder: `item` is `complete.<requirement>` or `latest.<requirement>`. */
 export type RecruitReminder = { item: string; due: string; offset: number; day: string; at: Date; key: string };
-export const recruitKey = (caseId: string, item: string, offset: number, due: string, at: Date) => `${RECRUIT_KEY_PREFIX}${caseId}:${item}:${offset}:${due}:${at.toISOString().slice(0, 16)}`;
+export const recruitKey = (caseId: string, item: string, offset: number, due: string, at: Date, gen: number) => `${RECRUIT_KEY_PREFIX}${caseId}:${item}:${offset}:${due}:${at.toISOString().slice(0, 16)}:g${gen}`;
+/** The re-plan job's time: just after midnight in the firm's zone, the day after a channel's planned end. */
+export const REPLAN_TIME = "00:05";
 const kindOf = (item: string) => (item.startsWith("complete.") ? NOTIFICATION_KIND.CORPORATE_RECRUITMENT_DUE : NOTIFICATION_KIND.CORPORATE_SUBMISSION_LATEST);
 
-/** Every reminder the clocks give (pure): cited requirements only, nothing once the file is submitted. */
-export function recruitmentRemindersOf(caseId: string, clocks: ChannelClock[], submittedOn: string | null, cal: FirmCalendar): RecruitReminder[] {
+/** Every reminder the clocks give (pure): cited requirements only, nothing once the file is submitted. `ends` are the
+ *  planned end dates of the cited requirements' channels; `gen` the file's channel-write count. */
+export function recruitmentRemindersOf(caseId: string, clocks: ChannelClock[], submittedOn: string | null, cal: FirmCalendar, today: string, gen = 0, ends: string[] = []): RecruitReminder[] {
   if (submittedOn) return [];
   const out: RecruitReminder[] = [];
   const add = (item: string, due: string) => {
     for (const offset of REMINDER_OFFSETS) {
       const d = countBack(due, offset, cal), at = zonedInstant(d, REMINDER_TIME, cal.zone);
-      out.push({ item, due, offset, day: d, at, key: recruitKey(caseId, item, offset, due, at) });
+      out.push({ item, due, offset, day: d, at, key: recruitKey(caseId, item, offset, due, at, gen) });
     }
   };
   for (const c of clocks) {
     if (c.sample) continue;
-    if (c.state === "RUNNING" && c.earliestComplete) add(`complete.${c.key}`, c.earliestComplete);
+    if (c.earliestComplete && c.earliestComplete >= today && c.state !== "EXPIRED" && c.state !== "TOO_SHORT") add(`complete.${c.key}`, c.earliestComplete);
     if ((c.state === "MINIMUM_MET" || c.state === "WINDOW_CLOSING") && c.latestSubmission) add(`latest.${c.key}`, c.latestSubmission);
+  }
+  for (const end of [...new Set(ends)]) {
+    const d = addDays(end, 1);
+    if (d < today) continue;
+    const at = zonedInstant(d, REPLAN_TIME, cal.zone);
+    out.push({ item: "replan", due: end, offset: 0, day: d, at, key: recruitKey(caseId, "replan", 0, end, at, gen) });
   }
   return out;
 }
@@ -57,14 +71,18 @@ export class RecruitmentReminders {
 
   async register() { await this.p.jobs.handle(RECRUIT_JOB, async (job) => { await this.run(job); }); }
 
-  /** Today's plan for an open file (empty for a closed or missing one). Runs in the caller's firm. */
-  async planOf(caseId: string): Promise<{ plan: RecruitReminder[]; firmId: string | null; cal: FirmCalendar; today: string }> {
-    const { cal, today } = await deadlineDay(this.p.db as never, this.p.clock);
-    const f = await factsOf(this.p.db as never, caseId, today);
+  /** Today's plan for an open file (empty for a closed or missing one). Runs in the caller's firm, on `db` (a write's
+   *  transaction reads the state before its change: review p2 N1). */
+  async planOf(caseId: string, db: Prisma.TransactionClient | PrismaClient = this.p.db): Promise<{ plan: RecruitReminder[]; firmId: string | null; cal: FirmCalendar; today: string }> {
+    const { cal, today } = await deadlineDay(db as never, this.p.clock);
+    const f = await factsOf(db as never, caseId, today);
     if (!f || f.case.status !== "OPEN" || !f.case.firmId) return { plan: [], firmId: f?.case.firmId ?? null, cal, today };
     const day = (d: Date | null) => (d ? d.toISOString().slice(0, 10) : null);   // utc-day: @db.Date columns
-    const clock = fileClockOf(requirementsOf(f.rules, bandOfCombination(f.rules, f.job.stream), today), f.channelRows.map((x) => ({ kind: x.kind, startOn: day(x.startOn)!, endOn: day(x.endOn) })), today, f.submittedOn);
-    return { plan: recruitmentRemindersOf(caseId, clock.channels, f.submittedOn, cal), firmId: f.case.firmId, cal, today };
+    const reqs = requirementsOf(f.rules, bandOfCombination(f.rules, f.job.stream), today), cited = new Set(reqs.filter((r) => !r.sample).flatMap((r) => r.kinds));
+    const clock = fileClockOf(reqs, f.channelRows.map((x) => ({ kind: x.kind, startOn: day(x.startOn)!, endOn: day(x.endOn) })), today, f.submittedOn);
+    const gen = await db.auditEvent.count({ where: { entity: "case", entityKey: caseId, action: { in: ["lmia_file.channel_added", "lmia_file.channel_changed"] } } });
+    const ends = f.channelRows.filter((x) => x.endOn && cited.has(x.kind)).map((x) => day(x.endOn)!);
+    return { plan: recruitmentRemindersOf(caseId, clock.channels, f.submittedOn, cal, today, gen, ends), firmId: f.case.firmId, cal, today };
   }
 
   /** After a write: cancels `before`'s jobs the new plan no longer gives and queues the new plan's still to come.
@@ -88,7 +106,8 @@ export class RecruitmentReminders {
       const c = await this.p.db.case.findFirst({ where: { id: p.data.caseId, firmId }, select: { id: true } });
       if (!c) return 0;   // another firm's file is not read
       const now = await this.planOf(c.id), want = now.plan.find((r) => r.key === job.key);
-      if (!want || now.today > want.day) return 0;   // stale: the date, plan or run time moved, or the day passed
+      if (!want || now.today > want.day) return 0;   // stale: the date, plan, generation or run time moved, or the day passed
+      if (want.item === "replan") { await this.sync(c.id, []); return 0; }   // review p2 I2: a planned end passed; arm what it gives
       const staff = await this.recipients(c.id, firmId);
       await this.p.db.$transaction(async (tx) => {
         for (const id of staff) await this.p.notifications.notify(tx, { staffId: id }, kindOf(want.item), { kind: "case", id: c.id });

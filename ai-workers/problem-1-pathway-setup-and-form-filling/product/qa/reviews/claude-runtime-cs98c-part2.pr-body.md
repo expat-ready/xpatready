@@ -4,7 +4,7 @@ Base: main · Head: claude/runtime-cs98c-part2 · Draft · stacked on #7083 (CS-
 **CS-98c part 2 (R1.80, GJ7 Employer and LMIA), runtime lane.** No migration, no new package, no screen. Live AI off, US$0.
 
 ## Explainer
-What changed: an LMIA file now reminds its officer and lead representative before its two recruitment dates. While a channel's run is still counting, reminders come before "earliest recruitment complete". Once the minimum is met and the run has ended, they come before "latest submission", the day after which the advertising expires. The reminders use CS-DL1's pattern: 7 and 2 working days before and on the day, at 09:00 in the firm's zone, counted back over the firm's open days (all Sample). A date worked out from a Sample advertising row is shown marked "Sample" and arms nothing (P-412 F13 (b)). A write that moves a date cancels the old reminders and registers the new ones.
+What changed: an LMIA file now reminds its officer and lead representative before its two recruitment dates. While a channel's run is still counting, reminders come before "earliest recruitment complete". Once the minimum is met and the run has ended, they come before "latest submission", the day after which the advertising expires. The reminders use CS-DL1's pattern: 7 and 2 working days before and on the day, at 09:00 in the firm's zone, counted back over the firm's open days (all Sample). A date worked out from a Sample advertising row is shown marked "Sample" and arms nothing (P-412 F13 (b)). A channel write cancels the old reminders and registers the new ones. A planned end date that passes with no write arms the latest-submission reminders through a re-plan job.
 Why: the tech lead's ruling on #7083 ("Then part 2 on this same lane: golden journey GJ7 needs it"); brief `design/briefs/CS-98c.md` DW9.
 What could break: nothing that is already live arms. As with CS-DL1, the reminders register only once a NotificationPort is bound to `CASE_DEADLINE_NOTIFICATIONS` (PF-18n's real adapter is not on main), so the app arms nothing today. Two new notification kinds are added to the port, each with its bell wording.
 
@@ -23,31 +23,47 @@ Row **CS-98c** part 2 (BACKLOG; brief DW9). Requirements: AG-17-23@616923e8, AG-
 
 ## Done when (brief DW9, word for word); stop after 3 tries on any failing step
 "with a cited fixture advertising row, the latest submission date's reminder is registered once with its key; with a Sample row, the date shows "Sample" and no job is registered (P-412 F13 (b)); moving a channel's start date re-registers it (the old job cancelled); a reminder counted in working days onto a closed day lands on the last open day before it." These are tested in `tests/check_cs98c_reminders.ts`, on a fixed clock (2027-01-20) with fake jobs and notifications:
-* Registered once, with its key: `DW9 pass` (3 keyed jobs for earliest-complete) and its fail twin (a write that moves no date queues and cancels nothing). For the latest submission date: `DW9 pass` (2027-03-22 after the run ends).
+* Registered once, with its key: `DW9 pass` (3 keyed jobs for earliest-complete) and its fail twin (a write that changes no channel queues and cancels nothing). For the latest submission date: `DW9 pass` (2027-03-22 after the run ends).
 * Sample: `DW9 Sample` (the date shows `sample: true`, and no job is registered).
-* Moved start date: `DW9 pass` (the 3 old jobs cancelled, the 3 new ones registered).
+* Moved start date: `DW9 pass` (the 3 old jobs cancelled, the 3 new ones registered); moved back: `review p2 I3` (registered again, new keys).
 * Closed day: `DW9 pass` (on the day of a closed Monday → Friday 2027-02-26 at 09:00 Toronto) and its fail twin (an open Monday keeps the date; a submitted file plans nothing).
 * The handler: pass (the officer and the lead representative, once each, kind `corporate-submission-latest`, item the case); fail (a cancelled job's stale key tells nobody); fail (another firm's job tells nobody).
 
 Mutation: api/src/case-delivery/corporate/recruitment-reminders.ts the Sample skip removed -> check_cs98c_reminders.ts fails (DW9 Sample FAIL, 13/14, exit 1)
 Mutation: api/src/case-delivery/corporate/recruitment-reminders.ts sync's cancel removed -> check_cs98c_reminders.ts fails (3 DW9 FAILs, 11/14, exit 1)
 Mutation: api/src/case-delivery/corporate/recruitment-reminders.ts the handler's stale check removed -> check_cs98c_reminders.ts fails (the stale job tells people; the check stops, 7/8, exit 1)
+Mutation: api/src/case-delivery/corporate/recruitment-reminders.ts "earliest complete" planned only while RUNNING (round 1's code) -> check_cs98c_reminders.ts fails (review p2 I1 FAIL, 18/19, exit 1)
+Mutation: api/src/case-delivery/corporate/recruitment-reminders.ts the re-plan job does nothing -> check_cs98c_reminders.ts fails (review p2 I2 FAIL, 18/19, exit 1)
+Mutation: api/src/case-delivery/corporate/recruitment-reminders.ts the generation fixed at 0 -> check_cs98c_reminders.ts fails (review p2 I3 FAIL, 18/19, exit 1)
 
 ## Checks and results
-* `tests/check_cs98c_reminders.ts` on the isolated copy (`rt_cs98c`, :4699): **14 passed, 0 failed, exit 0**.
+* `tests/check_cs98c_reminders.ts` on the isolated copy (`rt_cs98c`, :4699): **19 passed, 0 failed, exit 0** after review round 1 (14/14 on 19ed364486).
 * `tests/check_cs98c_recruitment.ts` on the same copy: **38/38**, unchanged.
 * `tsc -p api/tsconfig.json --noEmit`: no error. `eslint` on the changed files: clean.
 * Card: `api/src/MODULE.cases.rows/CS-98c.md` (part 2's entry points, no table, the test).
 * Card unchanged: `ports/notifications.ts` and the web bell's word map each gain only the add-only lines their own headers ask consumers to add; no entry point, invariant, table or test of those modules changes.
-* Size: about 330 changed lines on top of part 1, about 130 of them code.
+* Size: about 400 changed lines on top of part 1, about 160 of them code.
 
 ## Deviations (said, not silent)
 * **The report is still a download, not a stored case document** (part 1's Question 3, still open). A `case_document` row hangs on a person (`subject_id`) and a document type, and has no case. An LMIA file's employer has neither for this yet. I did not pick them silently.
 * **The consistency check** (AG-17-32, the ad against the job) was done in part 1 (DW8). Its new file `consistency.ts` from the brief's touch list is not needed.
 * **Recipients and offsets** are CS-DL1's (OFFICER and LEAD_REPRESENTATIVE; 7, 2, 0 working days at 09:00, Sample). The brief says lead times come "from CS-98r's table, or are Sample", and CS-98r's table has none.
 
+* **Files opened before this PR, close and reopen** (review r1's questions). A file's reminders are planned at its next channel write, so a file with no write since this merges has none until then. Closing a file cancels nothing, but its jobs tell nobody, because the handler needs the file OPEN. A reopen re-arms at the next channel write; CS-DL1's reopen consumer does not cover these keys. A sweep, like CS-DL1's, would close both gaps. It is not here (it needs a bypass use), and Question 2 asks about it.
+
 ## Questions for the tech lead
 1. Part 1's Question 3 (on #7083) still decides the report's storage. *Recommendation:* a follow-up row stores it through FilesPort under a corporate document type that CS-98s3a's checklist names, and keeps the download.
+2. A sweep for recruitment reminders (files from before this PR, and a reopen), like CS-DL1's every 10 minutes on its own bypass use: a follow-up row, or add it to this PR? *Recommendation:* a follow-up row. While PF-18n's adapter is not bound, nothing arms anyway.
+
+## Review round 1 (reviewer on 19ed364486: Changes; answered on the next head)
+Report: `qa/reviews/cs98c-part2-review-r1.md`.
+* I1 (the "on the day" earliest-complete reminder was stale on its own day): fixed. "Earliest complete" is now planned while its date is today or later, whatever the run's state, unless expired or too short. Test: `review p2 I1` (the clock set to the day; the officer and lead representative told; the earlier offsets tell nobody late).
+* I2 (latest-submission reminders were never armed for a planned end with no write): fixed. A cited channel with a planned end gets a re-plan job at 00:05, firm time, the day after the end. It re-plans and arms what the ended run gives. Test: `review p2 I2` (no write; the clock moved past the end; 3 latest reminders queued).
+* I3 (a cancelled key can never be queued again, so a date moved back lost its reminders): fixed. Every key carries the file's channel-write count `g<n>` (its `lmia_file.channel_*` audit lines), so each channel write plans fresh keys. The handler rebuilds the count, so an old generation tells nobody. Test: `review p2 I3`.
+* N1: "before" is now read in the write's own transaction, after the lock, and a failure there is logged and leaves the write alone.
+* N2: `{ad: {}}` is now 400 NOTHING_TO_CHANGE (the check is on the columns written). Test: `review p2 N2`.
+* N3: the job runner's mark is removed if `register()` fails, as in CS-DL1.
+* The reviewer's questions are under Deviations and Question 2.
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
 

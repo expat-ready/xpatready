@@ -100,7 +100,8 @@ export class CorporateRecruitment {
       const out = await this.db.$transaction(async (tx) => {
         const f = await this.reach(tx, ctx, caseId, true);
         if (f.case.status === "CLOSED") problem(409, "Not possible now", "The recruitment record cannot change on a closed file.", { code: "CLOSED" });
-        if (this.reminders) before = (await this.reminders.planOf(caseId)).plan;   // DW9: the plan before this write (committed state)
+        // DW9: the plan before this write, read in this transaction after the lock (review p2 N1); a failure is logged, never fails the write.
+        if (this.reminders) before = await this.reminders.planOf(caseId, tx).then((x) => x.plan, (err) => { logSyncFailure(caseId, err); return []; });
         const r = await fn(tx, f);
         await new Audit(tx as never).log(f.case.workspaceId, `staff:${ctx.staffId}`, r.action, "case", f.case.id, `${f.case.caseNumber}: ${r.summary}`.slice(0, 600), { ...r.detail, firmId: ctx.firmId } as Prisma.InputJsonValue);
         await recomputeStep(tx, caseId);
@@ -170,7 +171,7 @@ export class CorporateRecruitment {
 
   async editChannel(ctx: StaffContext, caseId: string, channelId: string, body: unknown) {
     const b = parsed(ChannelPatch, body);
-    if (!Object.keys(b).length) invalid("body", "Say what to change.", "NOTHING_TO_CHANGE");
+    if (!Object.keys(CorporateRecruitment.columns(b)).length) invalid("body", "Say what to change.", "NOTHING_TO_CHANGE");   // review p2 N2: `{ad: {}}` too
     await this.write(ctx, caseId, async (tx, f) => {
       const was = f.channelRows.find((c) => c.id === channelId) ?? notFound("channel");
       await this.checkChannel(tx, f, b);
