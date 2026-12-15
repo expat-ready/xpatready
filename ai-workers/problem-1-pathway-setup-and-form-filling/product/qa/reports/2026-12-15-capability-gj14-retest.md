@@ -21,6 +21,7 @@
   * Empty date → "Give the status end date from the letter." at the date. The field is marked invalid and has the focus. Nothing is written.
   * Yesterday's date → "This date has already passed. A status that has ended gives no reminders: check the date on the letter." at the date. Nothing is written.
   * The letter's date and reference, sent by **double click** → **one** status_expiry line on the decision. The offer disappears, and after a reload there is still one step and no offer.
+  * After the reviewer's Minor on 351cdc6dbc, the past-date line was tightened: the words must sit in the date field's own note (`aria-describedby`) and the field must be marked invalid. It then passed **29/29 twice more** (run 3 headed on qa_gj14w3 :4478, run 4 headless on qa_gj14w4 :4479), exit 0.
 * #7074's own `check_gj14fix_status_expiry_browser.ts`: 23/23 on qa_fix (supporting evidence, not the closing proof).
 
 ## GJ14 re-walk (end to end, visible browser)

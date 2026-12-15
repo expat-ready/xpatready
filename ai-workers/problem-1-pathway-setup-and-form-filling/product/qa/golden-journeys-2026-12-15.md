@@ -6,7 +6,7 @@
 
 | Journey | Verdict | Evidence | Bugs |
 |---|---|---|---|
-| GJ14 | **pass** (every part merged, P-606) | `check_qa1211_gj14_expiry_by_screens.ts` (by screens only, the status expiry included) **29/29 twice**: run 1 headed (xvfb, slowMo 200) on qa_gj14w :4478, run 2 headless on qa_gj14w2 :4479, exit 0 both. The 14 Dec check `check_qa_gj14_renewal_screens.ts` **26/26 twice** (qa_gj14 :4476, qa_gj14b :4477), exit 0, with no test-only truncation (its "k2 cause" line runs only on a 409 and did not run). #7074's `check_gj14fix_status_expiry_browser.ts` 23/23. | QA-1210 and QA-1211 **closed**; 0 new |
+| GJ14 | **pass** (every part merged, P-606) | `check_qa1211_gj14_expiry_by_screens.ts` (by screens only, the status expiry included) **29/29 twice**: run 1 headed (xvfb, slowMo 200) on qa_gj14w :4478, run 2 headless on qa_gj14w2 :4479, exit 0 both. After the reviewer's Minor on 351cdc6dbc, the past-date line was tightened: the words must sit in the date field's own note (`aria-describedby`) and the field must be marked invalid. It then passed **29/29 twice more** (run 3 headed on qa_gj14w3 :4478, run 4 headless on qa_gj14w4 :4479), exit 0. The 14 Dec check `check_qa_gj14_renewal_screens.ts` **26/26 twice** (qa_gj14 :4476, qa_gj14b :4477), exit 0, with no test-only truncation (its "k2 cause" line runs only on a 409 and did not run). #7074's `check_gj14fix_status_expiry_browser.ts` 23/23. | QA-1210 and QA-1211 **closed**; 0 new |
 
 **GJ14 by screens** (the Sample firm's Owner at 1440 px; the client and its submitted Visitor visa filing set up through the API, as on 14 Dec: opening and filing are GJ1/GJ5's):
 

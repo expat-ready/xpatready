@@ -6,7 +6,7 @@ Title: qa: capability GJ14-RETEST on main 15b954ed2e — QA-1210 and QA-1211 clo
 
 **Checks and results** (from prototype/, each on its own isolated copy, never :4400, live AI off):
 - `tests/qa/check_qa_gj14_renewal_screens.ts` (QA-1210's and QA-1211's own check): **26/26 exit 0, twice** (qa_gj14 :4476, qa_gj14b :4477). k2 API line: 201 on the filing's only decision, which has a microsecond stamp. The test-only truncation did not run.
-- `tests/qa/check_qa1211_gj14_expiry_by_screens.ts` (**new**: GJ14 by screens only, the status expiry typed in "Add status expiry…"): **29/29 exit 0, twice**. Run 1 was headed under xvfb (qa_gj14w :4478), run 2 headless (qa_gj14w2 :4479).
+- `tests/qa/check_qa1211_gj14_expiry_by_screens.ts` (**new**: GJ14 by screens only, the status expiry typed in "Add status expiry…"): **29/29 exit 0, twice**. Run 1 was headed under xvfb (qa_gj14w :4478), run 2 headless (qa_gj14w2 :4479). After the reviewer's Minor on 351cdc6dbc, the past-date line was tightened: the words must sit in the date field's own note (`aria-describedby`) and the field must be marked invalid. It then passed **29/29 twice more** (run 3 headed on qa_gj14w3 :4478, run 4 headless on qa_gj14w4 :4479), exit 0.
 - #7074's `tests/check_gj14fix_status_expiry_browser.ts`: 23/23 exit 0 (qa_fix :4475).
 - `tests/check_pl22b_components.ts`: 20/20 exit 0, twice. `tools/count-hex.mjs` exit 0 (72 ≤ 72). `tools/type-scale.mjs` exit 0. `check_pl10_tokens.ts` 76/76. `check_w1_level_tokens.ts` 31/31.
 - `tests/qa/check_qa_pl22b_contrast.ts` (**new**: axe colour contrast on /cases/<id> and /content at 1440, 1024 and 375): 7/7 and 6/6, exit 0 (qa_pl22b :4474).
@@ -33,6 +33,8 @@ Title: qa: capability GJ14-RETEST on main 15b954ed2e — QA-1210 and QA-1211 clo
 
 **Questions** (each with my recommendation):
 1. #7184 filed no `qa/built/PL-22b.md`, so I scored PL-22b on its BACKLOG Done-when, as PL-4 was scored. I recommend counting it (26/28). Say if the count needs a journey-test /10 for a row with no screen of its own.
+
+**Review:** the first head, 351cdc6dbc, had `Reviewer: Approve` with two Minors, and both are fixed in this head. The BUGS-CLOSED rows had a 7th cell that GitHub hides; it is now merged into the 6th. The past-date refusal is now tied to the field. This head needs its own Approve.
 
 **Done when:** QA-1210 and QA-1211 are proven twice and closed; GJ14 is re-walked headed and passes; PL-22b is scored. All done.
 

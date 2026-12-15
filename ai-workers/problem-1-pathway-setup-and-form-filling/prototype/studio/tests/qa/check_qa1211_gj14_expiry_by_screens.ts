@@ -114,8 +114,9 @@ try {
     /Give the status end date from the letter\./.test(await ed.innerText()) && await ed.locator("[data-gov-field='expiresOn']").evaluate((el) => el === document.activeElement && el.getAttribute("aria-invalid") === "true") && countSE() === "0");
   await ed.locator("[data-gov-field='expiresOn']").fill(inDays(-1));
   await ed.locator("[data-gov-expiry-send]").click(); await page.waitForTimeout(1500);
-  ok("QA-1211 k2 fail (past date): the API's refusal shows in plain words at the date; nothing written",
-    /already passed/.test(await ed.innerText()) && countSE() === "0", (await ed.innerText()).slice(0, 400));
+  ok("QA-1211 k2 fail (past date): the API's refusal shows in plain words in the date field's own note (aria-describedby), the field marked invalid; nothing written",
+    /already passed/.test(await ed.locator("[data-gov-field='expiresOn']").evaluate((el) => document.getElementById(el.getAttribute("aria-describedby") ?? "")?.textContent ?? ""))
+    && await ed.locator("[data-gov-field='expiresOn']").getAttribute("aria-invalid") === "true" && countSE() === "0", (await ed.innerText()).slice(0, 400));
   await shot(page, "k2-past-refused");
   await ed.locator("[data-gov-field='expiresOn']").fill(expiresOn);
   await ed.locator("[data-gov-field='reference']").fill("SAMPLE-LETTER-GJ14");
