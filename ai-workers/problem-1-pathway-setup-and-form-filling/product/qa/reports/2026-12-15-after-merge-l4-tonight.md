@@ -10,7 +10,7 @@
 * stream C on :4477: the second valid film run;
 * streams D and E on :4476: #7018's suites.
 
-The pure checks (no server) ran without a copy; their exit codes were read from the shell, not logged to files. Settings: AI_LIVE=off, PLATFORM_IDENTITY=local. US$0. :4400 was not touched (none runs here).
+The pure checks (no server) ran without a copy; their output is logged (`nocopy/*.out`, in the qa copy's scratch folder); their exit codes were read from the shell and not written to a file. Settings: AI_LIVE=off, PLATFORM_IDENTITY=local. US$0. :4400 was not touched (none runs here).
 
 **Note:** the local PostgreSQL cluster (:54329) had stopped after the container restarted, leaving a stale pid. The first attempt therefore refused to start copies ("start the demo database first"). I restarted the cluster alone with `pg_ctl -D .tools/solution-1-prototype/pg18-data start` and started no app. Then every copy run started again from the beginning.
 
