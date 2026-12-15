@@ -16,6 +16,7 @@ import { SystemFrame, takeArrival, useSystemStaff } from "./frame";
 import { endSystemSession, systemApi, SystemApiError, systemToken, useSystemToken } from "./session";
 import { momentWords } from "./contract";
 import { NOT_YOURS } from "./placeholders/sections";
+import { featureName } from "../../../../api/src/platform/analytics/feature-names.ts";
 
 export const ANALYTICS_KEY = "system/analytics:view";
 export const Analytics = z.object({
@@ -101,7 +102,7 @@ function UsageTab({ a }: { a: Analytics }) {
         : <Table label="Feature use" head={["Rank", "Feature", "Firms in the last 30 days"]} headClass={["w-20", undefined, "w-1/4 text-right"]}>
           {a.usage.map((u, i) => <tr key={u.feature} data-biz-usage-row={u.feature}>
             <td className="tabular-nums">{i + 1}</td>
-            <th scope="row" className={cn("px-3 py-2 text-left align-top font-normal [overflow-wrap:anywhere]", i < a.usage.length - 1 && "border-b border-border")}><code>{u.feature}</code></th>
+            <th scope="row" className={cn("px-3 py-2 text-left align-top font-normal [overflow-wrap:anywhere]", i < a.usage.length - 1 && "border-b border-border")}>{featureName(u.feature)}</th>
             <td className="text-right tabular-nums" data-biz-usage-firms>{count(u.firms)}</td>
           </tr>)}
         </Table>}
