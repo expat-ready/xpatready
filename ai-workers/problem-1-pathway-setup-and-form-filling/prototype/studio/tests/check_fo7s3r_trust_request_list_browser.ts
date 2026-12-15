@@ -149,6 +149,36 @@ try {
     /Deposit request \(not sent\)/.test(adaRow) && /Prepared, waiting for you/.test(adaRow) && /CAD 1,000\.00/.test(adaRow) && /CAD 130\.00/.test(adaRow) && /CAD 1,130\.00/.test(adaRow)
     && JSON.stringify(await acts(po, ada.q).allInnerTexts()) === JSON.stringify(["Send", "Edit amount…", "Don't send…"]), adaRow);
   axeAll.push(...(await serious(po)).map((x) => `party-1440: ${x}`));
+  // QA-846 (MINOR-BATCH-S7): at 400 px Send, Edit amount and Don't send are all inside the table's visible box (none past
+  // its edge, reachable only by scrolling the table sideways), and there is one set of them.
+  {
+    const narrow = await tab(tR, 400); await partyPage(narrow, ada.pid);
+    const seen = await narrow.locator(`[data-prepared-actions="${ada.q}"] button`).evaluateAll((bs) => bs.map((b) => {
+      const box = b.closest('[role="region"]')!.getBoundingClientRect(), r = b.getBoundingClientRect();
+      return { t: (b as HTMLElement).innerText, inside: r.width > 0 && r.left >= box.left - 1 && r.right <= box.right + 1 && r.right <= window.innerWidth };
+    }));
+    ok("FO-7s3r QA-846 pass: at 400 px Ada's three actions show inside the table's visible box, one set only",
+      JSON.stringify(seen.map((x) => x.t)) === JSON.stringify(["Send", "Edit amount…", "Don't send…"]) && seen.every((x) => x.inside) && await narrow.locator(`[data-prepared-actions="${ada.q}"]`).count() === 1, seen);
+    // Breaker m3 (round 1): between 768 and 900 px (where round 1 put the actions in their own column) they stay in view.
+    const mid: unknown[] = [];
+    for (const w of [768, 820, 900]) {
+      await narrow.setViewportSize({ width: w, height: 900 }); await narrow.waitForTimeout(400);
+      const at = await narrow.locator(`[data-prepared-actions="${ada.q}"] button`).evaluateAll((bs) => bs.map((b) => { const box = b.closest('[role="region"]')!.getBoundingClientRect(), r = b.getBoundingClientRect(); return r.width > 0 && r.left >= box.left - 1 && r.right <= box.right + 1 && r.right <= window.innerWidth; }));
+      if (at.length !== 3 || !at.every(Boolean)) mid.push({ w, at });
+    }
+    await narrow.setViewportSize({ width: 400, height: 900 }); await narrow.waitForTimeout(400);
+    ok("FO-7s3r QA-846 breaker m3: at 768, 820 and 900 px Ada's three actions are inside the table's visible box", mid.length === 0, mid);
+    // Review I1 (round 1): a width change across 768 px (a phone turned, a window zoomed) keeps an open Edit amount dialog
+    // and its typed value; nothing is remounted.
+    await narrow.locator(`[data-prepared-actions="${ada.q}"] [data-action="EDIT_AMOUNT"]`).click();
+    await narrow.locator("[data-edit-amount]").waitFor({ timeout: 15_000 }); await narrow.locator("[data-edit-amount]").fill("1500.00");
+    await narrow.setViewportSize({ width: 1024, height: 900 }); await narrow.waitForTimeout(600);
+    const kept1024 = (await dialog(narrow).count()) === 1 && (await narrow.locator("[data-edit-amount]").inputValue().catch(() => "")) === "1500.00";
+    await narrow.setViewportSize({ width: 400, height: 900 }); await narrow.waitForTimeout(600);
+    const kept400 = (await dialog(narrow).count()) === 1 && (await narrow.locator("[data-edit-amount]").inputValue().catch(() => "")) === "1500.00";
+    ok("FO-7s3r QA-846 review I1: 400 → 1024 → 400 px with Edit amount open and 1500.00 typed: the dialog stays open with 1500.00 (nothing saved)", kept1024 && kept400, { kept1024, kept400 });
+    await narrow.context().close();
+  }
   const pr = await tab(tRO);
   await partyPage(pr, ada.pid);
   const roRow = await rowText(pr, ada.q);
