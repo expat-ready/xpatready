@@ -6,7 +6,7 @@ Base: main · Head: claude/runtime-cs98c-part2 · Draft · stacked on #7083 (CS-
 ## Explainer
 What changed: an LMIA file now reminds its officer and lead representative before its two recruitment dates. While a channel's run is still counting, reminders come before "earliest recruitment complete". Once the minimum is met and the run has ended, they come before "latest submission", the day after which the advertising expires. The reminders use CS-DL1's pattern: 7 and 2 working days before and on the day, at 09:00 in the firm's zone, counted back over the firm's open days (all Sample). A date worked out from a Sample advertising row is shown marked "Sample" and arms nothing (P-412 F13 (b)). A channel write cancels the old reminders and registers the new ones. A planned end date that passes with no write arms the latest-submission reminders through a re-plan job.
 Why: the tech lead's ruling on #7083 ("Then part 2 on this same lane: golden journey GJ7 needs it"); brief `design/briefs/CS-98c.md` DW9.
-What could break: nothing that is already live arms. As with CS-DL1, the reminders register only once a NotificationPort is bound to `CASE_DEADLINE_NOTIFICATIONS` (PF-18n's real adapter is not on main), so the app arms nothing today. Two new notification kinds are added to the port, each with its bell wording.
+What could break: once merged, the reminders arm in the real app. Main binds PF-18n's notification port to `CASE_DEADLINE_NOTIFICATIONS` (`features/platform-notifications.ts`), and `features/platform-jobs.ts` provides the job runner; without both, nothing arms. They arm for cited advertising rows, and all six advertising rows in `samples/lmia-rules.json` on main are cited, so an LMIA file on a release pinned with them gets real reminders. Its officer and lead representative are told at 7 and 2 working days before each date and on the day, at 09:00 (Sample offsets). A file from before this PR, or a reopened file, gets its reminders at its next channel write (Question 2). Two notification kinds are added to the port, each with its bell wording. (Corrected after the third fresh review: an earlier version of this text said PF-18n's adapter was not on main.)
 
 ## What and why
 Row **CS-98c** part 2 (BACKLOG; brief DW9). Requirements: AG-17-23@616923e8, AG-17-24@e402b00f; CS-DL1's AG-7-94 r5, r6 (counting back over working days), AG-13-14 (skip-if-stale), AG-13-15 (one per person and item); P-412 F13 (b) (no reminder from a Sample rule).
@@ -53,7 +53,7 @@ Mutation: api/src/case-delivery/corporate/recruitment-reminders.ts the generatio
 
 ## Questions for the tech lead
 1. Part 1's Question 3 (on #7083) still decides the report's storage. *Recommendation:* a follow-up row stores it through FilesPort under a corporate document type that CS-98s3a's checklist names, and keeps the download.
-2. A sweep for recruitment reminders (files from before this PR, and a reopen), like CS-DL1's every 10 minutes on its own bypass use: a follow-up row, or add it to this PR? *Recommendation:* a follow-up row. While PF-18n's adapter is not bound, nothing arms anyway.
+2. A sweep for recruitment reminders (files from before this PR, and a reopen), like CS-DL1's every 10 minutes on its own bypass use: a follow-up row, or add it to this PR? *Recommendation:* a follow-up row, soon. Main's advertising rows are cited, so files opened before this merge get no recruitment reminders until their next channel write.
 
 ## Review round 1 (reviewer on 19ed364486: Changes; answered on the next head)
 Report: `qa/reviews/cs98c-part2-review-r1.md`.
@@ -79,6 +79,9 @@ Report: `qa/reviews/cs98c-part2-review-fresh.md` (Approve 528fe3b3cf; 0 Importan
 * Part 1's head de03b2f28c, which holds origin/main 05413e435c, is merged in with no conflict. The second fresh review approved 47edbc2285 (0 findings; its report is on the PR as a comment).
 * Found while running the suites on the merged head: `check_cs98b_lmia_setup.ts` could not start. Its test app mounts the corporate feature without the job runner, and the reminders factory required `PlatformJobs`. Fixed in `features/case-corporate.ts`: the job runner is injected as optional, like the notification port, and without either nothing arms. The app itself provides both.
 * On the isolated copy, merged head: `check_cs98c_reminders.ts` **19/19**, `check_cs98c_recruitment.ts` **47/47**, `check_cs98b_lmia_setup.ts` **47/47**, `check_csdl1_deadlines.ts` **64/64**, `check_pf18np_port.ts` **11 passed, 0 failed**; `check-port-contracts.mjs` reports no FAIL; `npm run typecheck` PASS (no new errors); eslint clean.
+
+## Third fresh review (reviewer on 4b0bc83a9f: Changes); answered on the next head (body only)
+Report: posted on the PR as a comment. Its one Important was about this body, not the code. The body said PF-18n's adapter is not on main, so nothing arms. That was false: main binds the notification port to `CASE_DEADLINE_NOTIFICATIONS` and provides `PlatformJobs`. Fixed in "What could break" and in Question 2's reason. The job-runner fix, the merges (no hand resolution) and the suites (19/19, 47/47, 47/47, 64/64) were found sound. The reviewer also logged a pre-existing item: `features/case-deadlines.ts:2-3` makes the same out-of-date claim. That file is not part of this diff; it is left for a later row.
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
 
