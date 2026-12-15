@@ -5,7 +5,12 @@
 //      cognito without its pool and client;
 //   2. tools/staging-content-staff.ts (in the task) on a scratch database (every migration): its refusals write nothing;
 //      a dry run writes nothing; a real run makes the three rows linked by `sub` with their content roles; a rerun
-//      changes nothing; it says when the Sample domain is not an approved staff domain;
+//      changes nothing; STAGING-SAMPLE-DOMAIN (Lead 4, 15 Dec): before the people, it appends ONE new version of
+//      staff.approved_email_domains (the old list plus expatready.example.com, signed system:staging-content-staff, its
+//      reason, no staff trail line) when the domain is missing: (a) test env, missing -> one new version; (b) rerun -> no
+//      new version; (c) production (or anything but test) -> refused, exit 2, nothing written; (d) dry run -> only the
+//      "Would add ... (version N+1)" line, nothing written; a refusal or a newest version that fails its schema writes
+//      neither the version nor the people;
 //   3. the token check against a Cognito double: a token of the own-staff pool, signed with a test key, verified by the
 //      app's own CognitoIdentity and resolved by the app's own SystemIdentity.authenticate to the person the job linked,
 //      with their content keys; a token of the firm staff's pool, another client, an unknown sub, or before the domain is
@@ -75,12 +80,18 @@ const { PlatformClock } = await import("../api/src/platform/identity/port.ts");
 const { SystemIdentity } = await import("../api/src/platform/system-identity/service.ts");
 const { PlatformSettingService } = await import("../api/src/platform/platform-settings/service.ts");
 const { base32, totp } = await import("../api/src/platform/identity/session/sign-in.ts");
-const { CONTENT_STAFF, argsOf, linkContentStaff } = await import("../tools/staging-content-staff.ts");
+const { CONTENT_STAFF, SAMPLE_DOMAIN, argsOf, linkContentStaff } = await import("../tools/staging-content-staff.ts");
 const db = new Db();
 const apps: { close(): void }[] = [];
 
 const refusedBy = (env: Record<string, string>, re: RegExp) => { try { loadPlatformConfig(env); return false; } catch (e) { return e instanceof ConfigRefused && re.test(e.message); } };
 const staffRows = () => sql(`select s.email || ':' || coalesce(s.identity_subject::text, '-') || ':' || s.status || ':' || coalesce(string_agg(g.role_code, '+' order by g.role_code) filter (where g.ended_at is null), '') from plat_system_staff s left join plat_system_role_grant g on g.staff_id = s.id group by s.id order by s.email`);
+// STAGING-SAMPLE-DOMAIN: the approved domains' versions, and a Platform Owner's change as the service writes it (staff:)
+const domainVersions = () => sql("select string_agg(version || '|' || value::text || '|' || changed_by || '|' || changed_by_name || '|' || reason, E'\\n' order by version) from plat_setting_version where key = 'staff.approved_email_domains'");
+const domainCount = () => Number(sql("select count(*) from plat_setting_version where key = 'staff.approved_email_domains'"));
+const auditCount = () => Number(sql("select count(*) from plat_system_audit"));
+const ownerSets = (list: string[]) => sql(`insert into plat_setting_version (id, key, version, value, changed_by, changed_by_name, reason) values (gen_random_uuid(), 'staff.approved_email_domains', (select max(version) + 1 from plat_setting_version where key = 'staff.approved_email_domains'), '${JSON.stringify(list)}', 'staff:' || gen_random_uuid(), 'Sample Owner', 'Sample: the check''s Owner change')`);
+const ADDED = `["expatready.com", "${"expatready.example.com"}"]`;
 const approveDomain = (d: string) => sql(`insert into plat_setting_version (id, key, version, value, changed_by, changed_by_name, reason) values (gen_random_uuid(), 'staff.approved_email_domains', (select max(version) + 1 from plat_setting_version where key = 'staff.approved_email_domains'), '["expatready.com", "${d}"]', 'staff:' || gen_random_uuid(), 'Sample Owner', 'Sample: the check''s domain joins')`);   // as a Platform Owner's change writes it (only version 1 is a seed's)
 
 try {
@@ -112,25 +123,35 @@ try {
   for (const [what, s] of [["PLATFORM_ENVIRONMENT=production", { ...settings, environment: "production" }], ["PLATFORM_ENVIRONMENT=local", { ...settings, environment: "local" }],
     ["the stand-in (PLATFORM_SYSTEM_IDENTITY=local)", { ...settings, systemIdentity: { via: "local", userPoolId: null } }], ["another pool than --expect-pool", { ...settings, systemIdentity: { via: "cognito", userPoolId: FIRM_POOL } }]] as const) {
     const r = await linkContentStaff(db, s, A());
-    ok(`2 fail: ${what} is refused (exit 2) and writes nothing`, r.code === 2 && staffRows() === "", r);
+    ok(`2 fail (c): ${what} is refused in words (exit 2) and writes nothing: no person, no setting version`, r.code === 2 && /^Refused: /.test(r.lines[0] ?? "") && staffRows() === "" && domainCount() === 1, r);
   }
   const dry = await linkContentStaff(db, settings, argsOf(["--in-task", "--expect-pool", POOL, "--staff", CONTENT_STAFF.map((p) => `${p.email}=`).join(","), "--dry-run"]) as never);
-  ok("2 dry run: says it would add each, writes nothing", dry.code === 0 && dry.lines.filter((l) => /^Would add /.test(l)).length === 3 && staffRows() === "", dry);
+  ok("2 dry run: says it would add each, writes nothing", dry.code === 0 && dry.lines.filter((l) => /^Would add content\./.test(l)).length === 3 && staffRows() === "", dry);
+  ok("2 (d) dry run: only says 'Would add expatready.example.com to staff.approved_email_domains (version 2)', and writes no setting version",
+    dry.lines.includes("Would add expatready.example.com to staff.approved_email_domains (version 2)") && domainCount() === 1, { lines: dry.lines, versions: domainVersions() });
+  ok("2 the three content staff are all on the Sample domain the task adds", SAMPLE_DOMAIN === "expatready.example.com" && CONTENT_STAFF.every((p) => p.email.endsWith(`@${SAMPLE_DOMAIN}`)));
+  const audit0 = auditCount();
   const real = await linkContentStaff(db, settings, A());
   const rows = staffRows().split("\n");
   ok("2 pass: a real run makes the three, ACTIVE, linked to their pool users by sub, each holding only its content role",
     real.code === 0 && rows.length === 3 && CONTENT_STAFF.every((p, i) => rows.includes(`${p.email}:${subs[i]}:ACTIVE:${p.role}`)), { real, rows });
-  ok("2 says, as a WARN, that the Sample domain is not an approved staff domain (the guard would refuse them), and changes no setting",
-    real.lines.some((l) => /^WARN {2}expatready\.example\.com is not on staff\.approved_email_domains/.test(l)) && sql("select count(*) from plat_setting_version where key = 'staff.approved_email_domains'") === "1", real.lines);
+  ok("2 (a) test env, domain missing: exactly one new version (2) holding the old list plus expatready.example.com, signed system:staging-content-staff with its reason; version 1 unchanged",
+    real.lines[0] === "Added expatready.example.com to staff.approved_email_domains (version 2), signed system:staging-content-staff: done" && domainCount() === 2
+    && domainVersions().split("\n")[1] === `2|${ADDED}|system:staging-content-staff|Staging content-staff task|Sample content staff on staging (STAGING-SAMPLE-DOMAIN)`
+    && domainVersions().split("\n")[0].startsWith(`1|["expatready.com"]|seed:pf115|`), { lines: real.lines, versions: domainVersions() });
+  ok("2 (a) no line in our staff's trail (it takes only our staff as the actor)", auditCount() === audit0, { before: audit0, after: auditCount() });
   ok("2 prints no sub", !JSON.stringify(real).includes(subs[0]));
   const again = await linkContentStaff(db, settings, A());
-  ok("2 rerun: nothing changed (same rows, no new grant)", again.code === 0 && again.lines.filter((l) => /nothing changed$/.test(l)).length === 3 && staffRows() === rows.join("\n"), again.lines);
+  ok("2 rerun: nothing changed (same rows, no new grant)", again.code === 0 && again.lines.filter((l) => /^content\..*nothing changed$/.test(l)).length === 3 && staffRows() === rows.join("\n"), again.lines);
+  ok("2 (b) rerun: no new version; says the domain is already there", domainCount() === 2 && again.lines[0] === "expatready.example.com is already on staff.approved_email_domains (version 2); nothing changed", { lines: again.lines, versions: domainVersions() });
+  // a Platform Owner takes the Sample domain off again (version 3): a run refused for a person writes no setting version either
+  ownerSets(["expatready.com"]);
   // a row linked to another pool user, or deactivated, is refused and the run writes nothing for anyone
   sql(`update plat_system_staff set identity_subject = null where email = '${CONTENT_STAFF[1].email}'`);
   sql(`update plat_system_staff set identity_subject = '${randomUUID()}' where email = '${CONTENT_STAFF[0].email}'`);
   const linked = await linkContentStaff(db, settings, A());
-  ok("2 fail: a person linked to another pool user is refused, and the run writes nothing (the reviewer's row stays unlinked)",
-    linked.code === 2 && /linked to another pool user/.test(linked.lines.join()) && sql(`select coalesce(identity_subject::text, '-') from plat_system_staff where email = '${CONTENT_STAFF[1].email}'`) === "-", linked);
+  ok("2 fail: a person linked to another pool user is refused, and the run writes nothing (the reviewer's row stays unlinked, no setting version)",
+    linked.code === 2 && /linked to another pool user/.test(linked.lines.join()) && sql(`select coalesce(identity_subject::text, '-') from plat_system_staff where email = '${CONTENT_STAFF[1].email}'`) === "-" && domainCount() === 3, linked);
   sql(`update plat_system_staff set identity_subject = '${subs[0]}' where email = '${CONTENT_STAFF[0].email}'`);
   sql(`update plat_system_staff set status = 'DEACTIVATED' where email = '${CONTENT_STAFF[2].email}'`);
   const gone = await linkContentStaff(db, settings, A());
@@ -145,6 +166,18 @@ try {
   sql(`update plat_system_role_grant set ended_at = now() where role_code = 'platform-content-reviewer'`);
   const mend = await linkContentStaff(db, settings, A());
   ok("2 pass: a missing link and an ended grant are put back (the reviewer linked again, a new open grant)", mend.code === 0 && staffRows() === rows.join("\n"), { mend, rows: staffRows() });
+  ok("2 pass: the domain a Platform Owner took off is added again as a new version (4), never by changing one", domainCount() === 4
+    && mend.lines[0] === "Added expatready.example.com to staff.approved_email_domains (version 4), signed system:staging-content-staff: done" && domainVersions().split("\n")[2].startsWith(`3|["expatready.com"]|staff:`), { lines: mend.lines, versions: domainVersions() });
+  // a newest version written past the service that fails the key's schema: refused in words, nothing written (the tech lead decides)
+  ownerSets(["Not A Domain"]);
+  sql(`update plat_system_role_grant set ended_at = now() where role_code = 'platform-content-reviewer' and ended_at is null`);
+  const bad = await linkContentStaff(db, settings, A());
+  ok("2 fail: a newest version that fails its schema is refused (exit 2); no version and no grant written",
+    bad.code === 2 && /newest version \(5\) does not pass its rules/.test(bad.lines.join()) && domainCount() === 5 && !staffRows().includes("platform-content-reviewer"), { bad, rows: staffRows() });
+  ownerSets(["expatready.com"]);
+  const healed = await linkContentStaff(db, settings, A());
+  ok("2 pass: once a good version is back, the run adds the domain (version 7) and puts the grant back", healed.code === 0 && domainCount() === 7 && staffRows() === rows.join("\n"), { healed, rows: staffRows() });
+  ownerSets(["expatready.com"]);   // part 3 starts with the Sample domain off the list
 
   // ------------------------------------------------------------------------------------------- 3. the token check
   const port = new CognitoIdentity({ userPoolId: POOL, clientId: CLIENT, mfaRequired: true });
@@ -197,14 +230,18 @@ try {
   const leaks = (out: string) => { const s = S(); const vals = [...Object.values(secrets()).flatMap((p) => [p.password, p.totpKey]), ...Object.values(s.users as Record<string, { sub: string }>).map((u) => u.sub), ...(s.issued ?? []), ...Object.keys(s.sessions)]; return vals.filter((v) => v && out.includes(v)); };
 
   const d1 = await job("1");
+  const d1Versions = domainCount();
   ok("4 dry run: exit 0, the task ran with --dry-run on the stack's own-staff pool, no pool user, password or secret written", d1.code === 0 && /PASS {2}content staff: DRY RUN/.test(d1.out)
     && S().calls.filter((c: string) => /admin-create-user|admin-set-user-password|put-secret-value|verify-software-token/.test(c)).length === 0
     && S().tasks && Object.values(S().tasks as Record<string, { cmd: string[] }>).some((t) => t.cmd.includes("--dry-run") && t.cmd[t.cmd.indexOf("--expect-pool") + 1] === POOL)
     && staffRows() === "" && Object.keys(secrets()).length === 0, d1.out.slice(-900));
   const r1 = await job("0");
   const madeRows = staffRows().split("\n");
-  ok("4 real run, domain not approved: the three are made (pool users with an authenticator, rows, secret), then the job FAILs at GET /api/system/me naming EMAIL_DOMAIN_NOT_APPROVED",
-    r1.code === 1 && /EMAIL_DOMAIN_NOT_APPROVED/.test(r1.out) && Object.keys(secrets()).length === 3 && madeRows.length === 3
+  ok("4 dry run: the task only says it would add the Sample domain (version 2); no setting version written",
+    d1.out.includes("Would add expatready.example.com to staff.approved_email_domains (version 2)") && d1Versions === 1, d1.out.slice(-900));
+  ok("4 real run, domain not approved: the task adds it (version 2, system:staging-content-staff), the three are made (pool users with an authenticator, rows, secret), and step 4's PASS line is unchanged",
+    r1.code === 0 && r1.out.includes("PASS  content staff: all 3 signed in afresh (password, then a code of a later step) and GET /api/system/me answered 200 with their content role")
+    && domainCount() === 2 && domainVersions().split("\n")[1].startsWith(`2|${ADDED}|system:staging-content-staff|`) && Object.keys(secrets()).length === 3 && madeRows.length === 3
     && Object.values(S().users as Record<string, { mfa: boolean; emailSent: boolean }>).every((u) => u.mfa && !u.emailSent), r1.out.slice(-1200));
   ok("4 the rows are linked to the pool users' subs and hold their content roles", CONTENT_STAFF.every((p) => madeRows.includes(`${p.email}:${S().users[p.email].sub}:ACTIVE:${p.role}`)), madeRows);
   ok("4 the secret holds each person's password and base32 authenticator key, nothing else", Object.entries(secrets()).every(([e, v]) => CONTENT_STAFF.some((p) => p.email === e) && Object.keys(v).sort().join() === "password,totpKey" && /^[A-Z2-7]+=*$/.test(v.totpKey) && v.password.length >= 20));
@@ -213,11 +250,10 @@ try {
   ok("4 jq got no password, temporary password or authenticator key on its command line (its environment only)",
     existsSync(jqLog) && secretValues().length >= 9 && !secretValues().some((x) => readFileSync(jqLog, "utf8").includes(x)), secretValues().filter((x) => readFileSync(jqLog, "utf8").includes(x)).map((x) => x.slice(0, 3)));
   ok("4 the AWS CLI got no password, session or code on its command line (files only)", !S().calls.some((c: string) => Object.values(secrets()).some((v) => c.includes(v.password))));
-  approveDomain("expatready.example.com");
   const r2 = await job("0", { ...S(), calls: [], tasks: {} });
   ok("4 rerun once the domain is approved: all three sign in (password, then a code) and GET /api/system/me answers 200 with their content role; nothing changed (no write, no task)",
     r2.code === 0 && /all three in xr\/staging\/CONTENT_STAFF sign in .* nothing changed/.test(r2.out) && Object.keys(S().tasks).length === 0
-    && !S().calls.some((c: string) => /admin-create-user|admin-set-user-password|put-secret-value|run-task/.test(c)), r2.out.slice(-900));
+    && !S().calls.some((c: string) => /admin-create-user|admin-set-user-password|put-secret-value|run-task/.test(c)) && domainCount() === 2, r2.out.slice(-900));
   // review round 1 (resume): a run that stopped after the password, before the authenticator: the author's pool user has a
   // password and no authenticator, and is not in the secret. The next run finishes it (new password, Cognito's MFA_SETUP), adds
   // it to the secret, links nothing new, and the three sign in.

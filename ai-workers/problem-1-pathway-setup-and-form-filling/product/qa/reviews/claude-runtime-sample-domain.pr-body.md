@@ -18,12 +18,23 @@ Staging's console has no staff sign-in, so no Platform Owner can add the Sample 
 * `tsx --tsconfig api/tsconfig.json tests/check_setting_version_system_who.ts` exit 0: staff:/seed: rules hold, a system: version cannot overwrite a version.
 * `tests/check_staging_content_staff_job.ts` exit 0 on a scratch database: (a) test env, domain missing -> exactly one new version; (b) rerun -> no new version; (c) production -> refused, nothing written; (d) dry run -> nothing written; and `tools/staging-content-staff.sh` step 4's PASS line unchanged.
 
-Mutation: pending (commit 2)
+Mutation: the domain's create run on a dry run too (`if (!a.dryRun)` dropped) -> tests/check_staging_content_staff_job.ts fails (43/46, exit 1: "2 (d) dry run ... writes no setting version", "2 (a) exactly one new version" and "4 dry run ... no setting version written" red)
+Mutation: the "already on the list" test dropped (always append) -> tests/check_staging_content_staff_job.ts fails (43/46, exit 1: "2 rerun: nothing changed", "2 (b) rerun: no new version" and "4 resume" red: the schema refuses the domain twice, so a rerun is refused instead of a no-op)
 
 Explainer: staging's sign-in job can now let its three Sample content staff in by itself, because the job adds their Sample email domain to the approved list on staging only, as a new recorded version signed by the job.
 
+## How the write works (commit 2)
+In `linkContentStaff`'s one serializable transaction, the same as the people:
+1. a real run first takes the registry's own key lock (`pg_advisory_xact_lock(hashtext('plat_setting_version'), hashtext(key))`, `PlatformSettingService.write`'s), before the snapshot;
+2. after every person check, it reads the newest version of `staff.approved_email_domains` and checks it with the key's own zod schema (`PLATFORM_SETTINGS`). A newest version that fails it, a missing one, or a list the domain cannot join (at most 50) is refused in words, exit 2, and nothing is written. Any refusal still writes neither the version nor the people;
+3. if `expatready.example.com` is missing, it creates version N+1 (old list plus the domain), `changed_by = system:staging-content-staff`, `changed_by_name = Staging content-staff task`, reason `Sample content staff on staging (STAGING-SAMPLE-DOMAIN)`. The database's own triggers keep the order (N+1 exactly) and write-once;
+4. then the people, as before.
+
+The tool's earlier WARN ("this task never changes that setting") is gone: the header says what the task now does, word for word from the brief. `tools/staging-content-staff.sh` is not changed, so step 4's PASS line is unchanged (the job test asserts it word for word on a real run).
+
 ## Checks and results (this copy, live AI off, US$0)
 * `check_setting_version_system_who.ts` 14/14, exit 0.
+* `check_staging_content_staff_job.ts` 46/46, exit 0: (a) "2 (a) test env, domain missing: exactly one new version (2) ..." and "2 (a) no line in our staff's trail"; (b) "2 (b) rerun: no new version"; (c) "2 fail (c): PLATFORM_ENVIRONMENT=production is refused in words (exit 2) and writes nothing: no person, no setting version" (also local, the stand-in, another pool); (d) "2 (d) dry run ..." and "4 dry run ... no setting version written"; step 4's PASS line: "4 real run, domain not approved: the task adds it ... and step 4's PASS line is unchanged". Also: a person refusal writes no version; a domain a Platform Owner took off is added again as a new version; a newest version that fails its schema is refused, nothing written.
 * `migration-slots.py check origin/main..HEAD` PASS; `own-migration-guard.py` PASS.
 
 Docs read: none (no new library API)

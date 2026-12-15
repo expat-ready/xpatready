@@ -12,17 +12,28 @@
 // a deactivated person, or a row linked to another pool user (those are refused: the tech lead decides). --dry-run reads
 // only (a person not yet in the pool may be given as <email>= with no sub). No sign-in happens here: the guard verifies
 // a pool token by `sub` (system-identity/service.ts), so this link is what makes their sign-in theirs.
-// Also says, as a WARN, when the Sample addresses' domain is not on staff.approved_email_domains (PF-115): the guard then
-// refuses their sessions (SA-12-28); this task never changes that setting.
+// STAGING-SAMPLE-DOMAIN (Lead 4, 15 Dec): before the people are made, when PLATFORM_ENVIRONMENT=test and the Sample domain
+// expatready.example.com is missing from staff.approved_email_domains (PF-115; the guard refuses their sessions without
+// it, SA-12-28), this task appends a NEW version of that setting (write-once: no version is ever edited): the old list
+// plus expatready.example.com, under the registry's own key lock and checked by the key's own schema, signed
+// system:staging-content-staff with the reason 'Sample content staff on staging (STAGING-SAMPLE-DOMAIN)', in the same
+// transaction as the people (a refusal writes neither). No line in our staff's trail: it takes only our staff as the actor.
+// A dry run only prints 'Would add expatready.example.com to staff.approved_email_domains (version N+1)'; a rerun changes
+// nothing; PLATFORM_ENVIRONMENT=production, or anything other than test, is refused in words, exit 2, and writes nothing.
 // Prints counts and emails only (Sample addresses), never a sub. Exit 0 done (or, dry, nothing refused), 2 refused, 1 an error.
 import type { PrismaClient } from "@prisma/client";
 import { pathToFileURL } from "node:url";
 import { Db } from "../api/src/core.ts";
 import { platformConfig } from "../api/src/platform/config/settings.ts";
+import { PLATFORM_SETTINGS } from "../api/src/platform/platform-settings/service.ts";
 import { SAMPLE_SYSTEM_STAFF } from "../api/src/platform/system-identity/sample-staff.ts";
 
 /** IJ-4's three Sample content staff: email, Sample name, their one content role. */
 export const CONTENT_STAFF = SAMPLE_SYSTEM_STAFF.filter((p) => p.role.startsWith("platform-content-"));
+/** STAGING-SAMPLE-DOMAIN: the Sample staff domain this task adds on staging, and how its version is signed. */
+export const SAMPLE_DOMAIN = "expatready.example.com";
+export const DOMAINS_KEY = "staff.approved_email_domains";
+export const SYSTEM_WHO = { changedBy: "system:staging-content-staff", changedByName: "Staging content-staff task", reason: "Sample content staff on staging (STAGING-SAMPLE-DOMAIN)" } as const;
 /** A Cognito `sub` (a UUID). */
 const SUB = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
@@ -69,6 +80,9 @@ export async function linkContentStaff(db: DbLike, c: Settings, a: Args): Promis
   if (settings) return { code: 2, lines: [settings] };
   const lines: string[] = [];
   const refused = await db.$transaction(async (db) => {   // db: the transaction
+    // STAGING-SAMPLE-DOMAIN: the registry's own key lock (PlatformSettingService.write's) first, before the transaction's
+    // snapshot, so the newest version read below is the one the new version follows (a real run only; a dry run reads only)
+    if (!a.dryRun) await db.$executeRaw`select pg_advisory_xact_lock(hashtext('plat_setting_version'), hashtext(${DOMAINS_KEY}))`;
     const refusals: string[] = [];
     type Plan = { email: string; sub: string | null; name: string; role: string; staffId: string | null; setSubject: boolean; addGrant: boolean };
     const plans: Plan[] = [];
@@ -86,7 +100,22 @@ export async function linkContentStaff(db: DbLike, c: Settings, a: Args): Promis
       if (row.identitySubject && !s.sub) { refusals.push(`Refused: ${s.email} is already linked to a pool user, but the job found none in the pool; nothing changed (the tech lead decides).`); continue; }
       plans.push({ ...s, name: p.displayName, role: p.role, staffId: row.id, setSubject: !row.identitySubject, addGrant: !row.grants.some((g) => g.roleCode === p.role) });
     }
+    // STAGING-SAMPLE-DOMAIN: the Sample domain on the approved staff domains; the newest version checked by the key's schema.
+    if (c.environment !== "test") refusals.push(`Refused: ${DOMAINS_KEY} is changed by this task only where PLATFORM_ENVIRONMENT is test (staging); nothing changed.`);
+    const cur = await db.platSettingVersion.findFirst({ where: { key: DOMAINS_KEY }, orderBy: { version: "desc" }, select: { version: true, value: true } });
+    const schema = PLATFORM_SETTINGS[DOMAINS_KEY].schema, now = cur ? schema.safeParse(cur.value) : null;
+    let addDomain: { version: number; value: string[] } | null = null;
+    if (!cur || !now?.success) refusals.push(`Refused: ${DOMAINS_KEY}'s newest version ${cur ? `(${cur.version}) does not pass its rules` : "is missing"}; nothing changed (the tech lead decides).`);
+    else if (!now.data.includes(SAMPLE_DOMAIN)) {
+      const next = schema.safeParse([...now.data, SAMPLE_DOMAIN]);
+      if (!next.success) refusals.push(`Refused: ${SAMPLE_DOMAIN} cannot join ${DOMAINS_KEY} (${next.error.issues[0]?.message ?? "its rules refuse it"}); nothing changed (the tech lead decides).`);
+      else addDomain = { version: cur.version + 1, value: next.data };
+    }
     if (refusals.length) return refusals;
+    if (addDomain) {
+      if (!a.dryRun) await db.platSettingVersion.create({ data: { key: DOMAINS_KEY, version: addDomain.version, value: addDomain.value, ...SYSTEM_WHO }, select: { id: true } });
+      lines.push(`${a.dryRun ? "Would add" : "Added"} ${SAMPLE_DOMAIN} to ${DOMAINS_KEY} (version ${addDomain.version})${a.dryRun ? "" : `, signed ${SYSTEM_WHO.changedBy}: done`}`);
+    } else lines.push(`${SAMPLE_DOMAIN} is already on ${DOMAINS_KEY} (version ${cur!.version}); nothing changed`);
     if (!a.dryRun) {
         for (const p of plans) {
         if (p.staffId === null) await db.platSystemStaff.create({ data: { email: p.email, displayName: p.name, identitySubject: p.sub, grants: { create: [{ roleCode: p.role }] } }, select: { id: true } });
@@ -103,11 +132,6 @@ export async function linkContentStaff(db: DbLike, c: Settings, a: Args): Promis
     return null;
   }, { isolationLevel: "Serializable" });
   if (refused) return { code: 2, lines: refused };
-  // SA-12-28: the guard refuses a pool session whose email's domain is not approved; said, never changed here
-  const setting = await db.platSettingVersion.findFirst({ where: { key: "staff.approved_email_domains" }, orderBy: { version: "desc" }, select: { value: true } }).catch(() => null);
-  const domains = Array.isArray(setting?.value) ? (setting!.value as unknown[]).map((d) => String(d).toLowerCase()) : null;
-  for (const d of new Set(a.staff.map((s) => s.email.slice(s.email.lastIndexOf("@") + 1))))
-    if (!domains?.includes(d)) lines.push(`WARN  ${d} is not on staff.approved_email_domains${domains ? ` (${domains.join(", ")})` : " (unreadable)"}: our guard refuses these people's sessions (EMAIL_DOMAIN_NOT_APPROVED, SA-12-28) until a Platform Owner adds it; this task never changes that setting`);
   return { code: 0, lines };
 }
 
