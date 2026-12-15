@@ -80,15 +80,24 @@ function Summary() {
   // R1.91-2 (concept change-plan r2): the Owner's Change plan (BR-1), the period and the booked move (BR-6, challenge M4).
   const canChange = me.keys.includes(CHANGE_KEY);
   // QA-1308 (film path): the period and the booked move are read when the Owner first presses Change plan, never on open,
-  // so a server with no billing provider says so only after a press, in the note under the plan; once read, it stays.
+  // so a server with no billing provider says so only after a press, in the note under the plan; once read, it stays for
+  // this visit (review N1: gcTime 0, so a later visit never shows an old answer without reading it again).
   const [asked, setAsked] = React.useState(false);
-  const st = useQuery({ queryKey: ["pf", "billing", "change-state", token], enabled: !!token && canChange && asked, retry: false, queryFn: async () => ChangeState.parse(await staffApi("/platform/billing/change-plan")) });
+  // Review I1: a press that finds the change blocked (a booked move, a cancel) turns Change plan off under the focus; focus
+  // then goes to the result: Withdraw when a move is booked, else the reason line.
+  const [toResult, setToResult] = React.useState(0), focused = React.useRef(0);   // presses that found it blocked; the last one focused
+  const offLine = React.useRef<HTMLParagraphElement>(null);
+  const st = useQuery({ queryKey: ["pf", "billing", "change-state", token], enabled: !!token && canChange && asked, retry: false, gcTime: 0, queryFn: async () => ChangeState.parse(await staffApi("/platform/billing/change-plan")) });
   const [changing, setChanging] = React.useState(false);
   const [withdrawing, setWithdrawing] = React.useState<"ask" | "busy" | null>(null);
   const [changeNote, setChangeNote] = React.useState<{ tone: "ok" | "danger"; text: string } | null>(null);
   const changeButton = React.useRef<HTMLButtonElement>(null), withdrawButton = React.useRef<HTMLButtonElement>(null), noteBox = React.useRef<HTMLDivElement>(null);
   // Break m2: after a change or a withdrawal focus goes to its result (the button it came from may now be off).
   React.useEffect(() => { if (changeNote) noteBox.current?.focus(); }, [changeNote]);
+  React.useEffect(() => {   // review I1: once the blocked result is drawn (it follows the read's answer), focus it, once per press
+    const to = withdrawButton.current ?? offLine.current;
+    if (toResult > focused.current && to) { focused.current = toResult; to.focus(); }
+  }, [toResult, st.data]);
   const reread = () => { void qc.invalidateQueries({ queryKey: ["pf", "billing", token] }); void qc.invalidateQueries({ queryKey: ["pf", "billing", "change-state", token] }); void qc.invalidateQueries({ queryKey: ["pf", "billing", "invoices", token] }); };
 
   if (q.isError && !b) return <Notice tone="danger" title="Not available"><span data-billing-refused>{refusal(q.error, "Could not load your plan. Please try again.")}</span></Notice>;
@@ -148,7 +157,7 @@ function Summary() {
     setChangeNote(null); setAsked(true);
     const r = await st.refetch();
     if (r.isError || !r.data) { setChangeNote({ tone: "danger", text: refusal(r.error, "We couldn't read your plan's billing. Nothing was changed. Try again.") }); return; }
-    if (!offReason(b, r.data)) setChanging(true);
+    if (!offReason(b, r.data)) setChanging(true); else setToResult((n) => n + 1);
   };
   const checking = asked && st.isFetching && !changing;
   const changeOpen = canChange && b.status !== "ENDED" ? <Button ref={changeButton} variant="outline" onClick={() => void openChange()} busy={checking} disabled={!!off || !!leaving || checking} data-change-plan>Change plan</Button> : null;
@@ -175,7 +184,7 @@ function Summary() {
         {portalButton || cardButton || changeOpen ? (
           <div className="mt-4 flex flex-col gap-2">
             <div className="flex flex-wrap gap-2">{portalButton}{changeOpen}{cardButton}</div>
-            {changeOpen && off ? <p className="text-xs text-text-muted" data-change-off>{off}</p> : null}
+            {changeOpen && off ? <p ref={offLine} tabIndex={-1} className="rounded-md text-xs text-text-muted outline-none focus-visible:ring-2 focus-visible:ring-ring" data-change-off>{off}</p> : null}
             <p className="text-xs text-text-muted">{WORDS.hint}</p>
             {canCard && !canPortal ? <p className="text-xs text-text-muted" data-admin-only>{WORDS.adminOnly}</p> : null}
           </div>

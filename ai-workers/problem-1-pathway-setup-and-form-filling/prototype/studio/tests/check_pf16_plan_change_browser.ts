@@ -265,9 +265,12 @@ try {
   // Withdraw and the reason, and opens no panel.
   await visit(p);
   const bookedOnOpen = await p.locator("[data-change-booked]").count();
-  await p.locator("[data-change-plan]").click(); await p.locator("[data-change-booked]").waitFor({ timeout: 20_000 });
-  ok("QA-1308 BR-6 pass (booked, after a reload): nothing on open; the press shows the booked line and \"Withdraw the booked change first.\", Change plan off, no panel",
-    bookedOnOpen === 0 && (await text(p, "[data-change-off]")) === "Withdraw the booked change first." && await p.locator("[data-change-plan]").isDisabled() && await p.getByRole("dialog", { name: "Change plan" }).count() === 0, { bookedOnOpen });
+  await p.locator("[data-change-plan]").focus(); await p.keyboard.press("Enter"); await p.locator("[data-change-booked]").waitFor({ timeout: 20_000 });
+  // Review round 1, I1: the press turned Change plan off under the focus; focus goes to the result (Withdraw), never <body>.
+  const onWithdraw = await p.waitForFunction(() => document.activeElement?.hasAttribute("data-change-withdraw") ?? false, null, { timeout: 3_000 }).then(() => true, () => false);
+  ok("QA-1308 BR-6 pass (booked, after a reload): nothing on open; the press (keyboard) shows the booked line and \"Withdraw the booked change first.\", Change plan off, no panel, focus on Withdraw",
+    bookedOnOpen === 0 && (await text(p, "[data-change-off]")) === "Withdraw the booked change first." && await p.locator("[data-change-plan]").isDisabled() && await p.getByRole("dialog", { name: "Change plan" }).count() === 0 && onWithdraw,
+    { bookedOnOpen, onWithdraw, focus: await p.evaluate(() => document.activeElement?.tagName) });
   await p.locator("[data-change-withdraw]").click();
   const ask = await text(p, "[data-withdraw-ask]");
   await p.getByRole("button", { name: "Keep it booked" }).click();
