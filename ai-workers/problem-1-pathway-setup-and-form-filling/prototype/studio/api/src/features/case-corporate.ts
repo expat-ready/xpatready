@@ -15,8 +15,8 @@ import type { JobPort } from "../../../ports/jobs.ts";
 import type { NotificationPort } from "../../../ports/notifications.ts";
 
 const registered = new WeakSet<JobPort>();
-async function reminders(db: Db, jobs: JobPort, clock: ClockPort, notifications?: NotificationPort | null) {
-  if (!notifications) return null;
+async function reminders(db: Db, jobs: JobPort | null | undefined, clock: ClockPort, notifications?: NotificationPort | null) {
+  if (!notifications || !jobs) return null;   // a test app without the job runner (CS-98b's suite) arms nothing
   const r = new RecruitmentReminders({ db: db as never, jobs, notifications: notifications as never, clock });
   if (!registered.has(jobs)) { registered.add(jobs); try { await r.register(); } catch (e) { registered.delete(jobs); throw e; } }   // review p2 N3, as CS-DL1
   return r;
@@ -24,4 +24,4 @@ async function reminders(db: Db, jobs: JobPort, clock: ClockPort, notifications?
 
 export default { controllers: [CorporateClientController, CorporateFileController, CorporateRecruitmentController],
   providers: [CorporateSetup, CorporateRecruitment, { provide: RECRUITMENT_CLOCK, useValue: systemClock }, { provide: RECRUITMENT_RENDER, useClass: RecruitmentReportDocuments },
-    { provide: RECRUITMENT_REMINDERS, useFactory: reminders, inject: [Db, PlatformJobs, RECRUITMENT_CLOCK, { token: CASE_DEADLINE_NOTIFICATIONS, optional: true }] }] } satisfies Feature;
+    { provide: RECRUITMENT_REMINDERS, useFactory: reminders, inject: [Db, { token: PlatformJobs, optional: true }, RECRUITMENT_CLOCK, { token: CASE_DEADLINE_NOTIFICATIONS, optional: true }] }] } satisfies Feature;
