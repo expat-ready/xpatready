@@ -18,7 +18,7 @@ import { historyGaps, type Period } from "../../../../contracts/history";
 import { EmployerCaseSource, LINKED_FILE, type EmployerLink } from "./employer";
 import { HouseholdReads, ScopeTag } from "./scope-tag"; // C3.16
 import { DocumentsButton } from "./documents-drawer"; // C6.5 part 2b
-import { caseName, fillsText, groupLabel, inSentence, type QuestionnaireView, type ViewAnswer, type ViewCheck, type ViewQuestion, type ViewSection } from "../../../contracts/runtime";
+import { ADDRESS_BOXES, caseName, fillsText, groupLabel, inSentence, type QuestionnaireView, type ViewAnswer, type ViewCheck, type ViewQuestion, type ViewSection } from "../../../contracts/runtime";
 import type { ProgressOnly } from "../../../contracts/person-link";
 import { PrincipalPersonLine, PrivateProgress, usePeoplePrivacy } from "./privacy"; // C6.16
 import { HandOff, handName, handedFrom } from "./hand-off"; // BK-4c
@@ -94,7 +94,10 @@ export function kindOf(q: Question): Kind {
 }
 
 type Parts = Record<string, string>;
-const ADDRESS: [string, string][] = [["street_number", "Street number"], ["street_name", "Street name"], ["apt_unit", "Apartment or unit (optional)"], ["city", "City or town"], ["province", "Province, state or district (optional)"], ["postal_code", "Postal code (optional)"], ["country", "Country"]];
+/** QA-1127: an address asked in pieces (the client's parts hold at most five boxes) shows only its piece's boxes. */
+const addressBoxes = (q: Question): (readonly [string, string])[] => (q.piece ? ADDRESS_BOXES.filter(([a]) => q.piece!.boxes.includes(a)) : [...ADDRESS_BOXES]);
+/** QA-1127: a later piece of a question asked in pieces repeats piece 1's answer: lists of answers read piece 1 only. */
+export const firstPiece = (q: Pick<Question, "piece">) => !q.piece || q.piece.index === 1;
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 const asParts = (v: unknown): Parts => (v && typeof v === "object" ? Object.fromEntries(Object.entries(v as Record<string, unknown>).map(([k, x]) => [k, String(x ?? "")])) : {});
 const datePartsOf = (v: unknown): Parts => { const [y = "", m = "", d = ""] = typeof v === "string" ? v.split("-") : []; return { y, m: m.replace(/^0(?=\d)/, ""), d: d.replace(/^0(?=\d)/, "") }; };
@@ -309,11 +312,11 @@ export function QuestionField({ q, draft, onChange, errors, warnings = [], idBas
   if (k === "date" || k === "month" || k === "address" || k === "phone") {
     const p = (draft ?? {}) as Parts, set = (part: string, v: string) => onChange({ ...p, [part]: v });
     const parts: [string, string, string][] = k === "date" ? [["d", "Day", "w-16"], ["m", "Month", "w-16"], ["y", "Year", "w-24"]] : k === "month" ? [["m", "Month", "w-16"], ["y", "Year", "w-24"]]
-      : k === "phone" ? [["country_code", "Country code", "w-28"], ["number", "Number", "flex-1 min-w-40"]] : ADDRESS.map(([a, b]) => [a, b, a === "street_name" || a === "city" || a === "country" ? "w-full" : "w-full sm:w-[calc(50%-0.25rem)]"]);
+      : k === "phone" ? [["country_code", "Country code", "w-28"], ["number", "Number", "flex-1 min-w-40"]] : addressBoxes(q).map(([a, b]) => [a, b, a === "street_name" || a === "city" || a === "country" ? "w-full" : "w-full sm:w-[calc(50%-0.25rem)]"]);
     const example = k === "date" ? "For example, 14 6 2019" : k === "month" ? "For example, 6 2019" : k === "phone" ? "Country code without +, for example 91; then the number" : null;
     return (
       <fieldset className={box} aria-describedby={control["aria-describedby"]} id={idBase} tabIndex={-1}>
-        <legend className="mb-1 text-sm font-medium">{label}</legend>
+        <legend className="mb-1 text-sm font-medium">{label}{q.piece ? <span className="font-normal text-text-muted"> ({q.piece.index} of {q.piece.of})</span> : null}</legend>
         {example ? <p className="-mt-0.5 mb-1 text-xs text-text-muted">{example}</p> : null}
         <div className="flex flex-wrap gap-2">
           {parts.map(([part, l, w]) => (
@@ -772,7 +775,7 @@ function ReconfirmLine({ caseId, q, a, changed }: { caseId: string; q: Question;
  *  first on their questionnaire: each is checked one by one (This is right, or Change in its part), before signing. */
 function RecordedForYou({ view, open }: { view: View; open: (i: number) => void }) {
   const { busy, reconfirm } = useReconfirm(view.case.id);
-  const items = view.sections.flatMap((s, i) => s.questions.flatMap((q) => (q.group ? q.rows.map((r) => ({ q, a: r.answer, i, s })) : [{ q, a: q.answer, i, s }])))
+  const items = view.sections.flatMap((s, i) => s.questions.filter(firstPiece).flatMap((q) => (q.group ? q.rows.map((r) => ({ q, a: r.answer, i, s })) : [{ q, a: q.answer, i, s }])))
     .filter((x): x is { q: Question; a: Answer; i: number; s: Section } => !!x.a?.awaits_client);
   if (!items.length) return null;
   return (

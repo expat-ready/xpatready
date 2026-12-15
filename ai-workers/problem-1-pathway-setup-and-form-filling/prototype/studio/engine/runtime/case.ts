@@ -21,7 +21,7 @@ import type { Period } from "../../../contracts/history.ts";
 import { clientQuestion, clientWhy, countryOptions } from "./client-words.ts"; // PL-16
 import { clientParts, partMapOf, type PartMap } from "./client-parts.ts"; // PL-17
 import { personRank } from "./person-rank.ts"; // QA439-DECIDERS-FIRST
-import { Address, byClientFor, byPrincipalFor, CONFIRM_WORDS, groupLabel, type AnswerMark, MINOR, Phone, type QuestionnaireView, type SectionProblem, type ViewCheck, type ViewGroup } from "../../contracts/runtime.ts";
+import { Address, ADDRESS_NEEDS, byClientFor, byPrincipalFor, CONFIRM_WORDS, groupLabel, type AnswerMark, MINOR, Phone, type QuestionnaireView, type SectionProblem, type ViewCheck, type ViewGroup } from "../../contracts/runtime.ts";
 
 export type Participant = { subjectId: string; role: Role | "case"; label: string; applies: boolean;
   /** C6.13 BR-3b: whether this person is the client who answers the questionnaire (set by the runtime; absent in pure
@@ -308,7 +308,7 @@ function checkType(s: Snapshot, field: string, value: unknown, today: Date): str
       const parsed = Address.strict().safeParse(value);
       if (!parsed.success) return ["Enter the address in its parts (street, city, country), as text."];
       const a = parsed.data, out: string[] = [];
-      for (const [k, w] of [["street_name", "street"], ["city", "city or town"], ["country", "country"]] as const) if (!String(a[k] ?? "").trim()) out.push(`Enter the ${w}.`);
+      for (const [k, w] of ADDRESS_NEEDS) if (!String((a as Record<string, unknown>)[k] ?? "").trim()) out.push(`Enter the ${w}.`); // QA-1127: one list, which an address piece reads
       return out;
     }
     default: {

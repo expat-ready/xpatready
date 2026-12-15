@@ -1,12 +1,13 @@
 // PL-17 (R1.80, UX-12, CR-360) engine checks, no database, no server, US$0: the client's questionnaire in shorter parts
 // (engine/runtime/client-parts.ts). Properties on many generated questionnaire views, then a small synthetic release run
 // through caseView (a long section, a repeating group, a condition, a mother and a father spread over two sections):
-//  1. every part that is not a repeating group or a relative holds at most 5 answer boxes (questions, hidden ones too);
-//  2. one part per relative; a repeating group stays one part, whole, under its own key;
+//  1. every part that is not a repeating group holds at most 5 answer boxes (questions here, hidden ones too; QA-1127: a
+//     relative's parts too, and boxes counted per box in tests/runtime/check_qa1127_client_boxes.ts);
+//  2. a relative's questions are in parts of their own (QA-1127: no longer one part); a repeating group stays one part, whole, under its own key;
 //  3. the same facts are asked of the same people, with the same answers (a half-filled copy keeps every answer);
 //  4. the parts do not move while the client answers: the same questions give the same parts and the same total (QA-388);
 //  5. a check names the part that holds its question; the counts add up as before; staff views keep the sections.
-// Mutation: set PART_BOXES to 6 in client-parts.ts and check 1 fails; drop the relative join and check 2 fails; cut the
+// Mutation: set PART_BOXES to 6 in client-parts.ts and check 1 fails; cut a relative's questions into another person's part and check 2 fails; cut the
 // parts on the answered view (no base) and "caseView 4 (review I1)" fails.
 //   tsx studio/tests/runtime/check_pl17_grouping.ts
 import fc from "fast-check";
@@ -70,8 +71,8 @@ const factSet = (v: QuestionnaireView) => v.sections.flatMap((s) => s.questions.
 const partition = (v: QuestionnaireView) => v.sections.flatMap((s) => s.questions.map((q) => `${s.subjectId}|${q.fact}>${s.section}`)).sort().join("\n");
 
 // 1. At most 5 answer boxes per part, other than a repeating group and a relative.
-prop(`property 1: every part that is not a repeating group or a relative holds at most ${PART_BOXES} answer boxes, hidden questions counted`, fc.property(viewArb, (ps) =>
-  clientParts(viewOf(ps)).sections.every((s) => s.group || isRelative(s.subjectId) || s.questions.length <= PART_BOXES)), 300);
+prop(`property 1: every part that is not a repeating group holds at most ${PART_BOXES} answer boxes, a relative's too (QA-1127), hidden questions counted`, fc.property(viewArb, (ps) =>
+  clientParts(viewOf(ps)).sections.every((s) => s.group || s.questions.length <= PART_BOXES)), 300);
 ok("1 fail: a section of 6 questions is never one part (it becomes 3 + 3)", (() => {
   const v = clientParts(viewOf([{ sections: [{ singles: Array.from({ length: 6 }, () => ({ hidden: false, required: true, answer: null, problem: false })), grouped: 0 }], relatives: [], sibling: false }]));
   return v.sections.map((s) => s.questions.length).join(",") === "3,3" && v.sections.map((s) => s.title).join(" | ") === "Title of s0 (1 of 2) | Title of s0 (2 of 2)";
@@ -93,11 +94,11 @@ ok("1 pass: short neighbouring sections of one person share a part (2 + 3 = 5), 
 })());
 
 // 2. One part per relative; a repeating group stays whole under its key.
-prop("property 2: each relative is one part, with every question they were asked", fc.property(viewArb, (ps) => {
+prop("property 2 (QA-1127): a relative's parts hold their questions only, every question they were asked, as few parts as 5 boxes allow", fc.property(viewArb, (ps) => {
   const before = viewOf(ps), after = clientParts(before);
   const rel = [...new Set(before.sections.map((s) => s.subjectId).filter(isRelative))];
-  return rel.every((id) => after.sections.filter((s) => s.subjectId === id).length === 1
-    && after.sections.find((s) => s.subjectId === id)!.questions.length === before.sections.filter((s) => s.subjectId === id).reduce((n, s) => n + s.questions.length, 0));
+  return rel.every((id) => { const mine = after.sections.filter((s) => s.subjectId === id), n = before.sections.filter((s) => s.subjectId === id).reduce((k, s) => k + s.questions.length, 0);
+    return mine.reduce((k, s) => k + s.questions.length, 0) === n && mine.every((s) => s.questions.every((q) => q.subjectId === id)) && (mine.some((s) => s.group) || mine.length <= Math.ceil(n / PART_BOXES) + before.sections.filter((s) => s.subjectId === id).length - 1); });
 }), 300);
 prop("property 2: a repeating group is one part, under the group's own key (add an entry and \"none apply\" use it), holding exactly its questions", fc.property(viewArb, (ps) => {
   const before = viewOf(ps), after = clientParts(before);
@@ -107,11 +108,11 @@ prop("property 2: a repeating group is one part, under the group's own key (add 
     return mine.length === 1 && mine[0].group === s.group && mine[0].questions.every((q) => q.group === s.section) && mine[0].questions.length === s.questions.filter((q) => q.group).length;
   });
 }), 300);
-ok("2 fail: a mother asked in 3 sections was 3 parts; she is 1 part now, named for her", (() => {
+ok("2 fail (QA-1127): a mother asked in 3 sections (2 + 3 + 2 questions) was 1 part of 7; she is 2 parts now (5 and 2), each named by its sections", (() => {
   const before = viewOf([{ sections: [{ singles: [{ hidden: false, required: false, answer: null, problem: false }], grouped: 0 }], relatives: [[2, 3, 2]], sibling: false }]);
   const after = clientParts(before), mine = (v: QuestionnaireView) => v.sections.filter((s) => s.subjectId === "p0/parent_1");
-  return mine(before).length === 3 && mine(after).length === 1 && mine(after)[0].title === "p0/parent_1" && mine(after)[0].questions.length === 7;
-})());
+  return mine(before).length === 3 && mine(after).map((s) => s.questions.length).join() === "5,2" && mine(after).every((s) => s.title.startsWith("Title of"));
+})(), clientParts(viewOf([{ sections: [{ singles: [{ hidden: false, required: false, answer: null, problem: false }], grouped: 0 }], relatives: [[2, 3, 2]], sibling: false }])).sections.filter((s) => s.subjectId === "p0/parent_1").map((s) => `${s.questions.length}:${s.title}`));
 
 // 3. The same facts, the same answers.
 prop("property 3: the same facts are asked of the same people with the same answers and rows, before and after (none lost, none added)", fc.property(viewArb, (ps) => {
@@ -250,7 +251,7 @@ const own = empty.sections.filter((s) => !isRelative(s.subjectId) && !s.group);
 ok("caseView 1: the client's 12-question Personal section is cut into parts of at most 5 (5, 4 … with the hidden one counted), the jobs stay one group", own.length > 0 && own.every((s) => s.questions.length <= PART_BOXES) && empty.sections.filter((s) => s.group).every((s) => s.section === "jobs"),
   empty.sections.map((s) => `${s.subjectId}|${s.section}:${s.questions.length}`));
 ok("caseView 1 (fail): before the regrouping the same view had a part of more than 5 boxes", caseView(S, people, [], [], "sqr", TODAY, [], { partOrder: false }).sections.some((s) => s.questions.length > PART_BOXES));
-ok("caseView 2: each parent is one part (mother and father each asked in Names and Births: 2 sections each before)", ["p0/parent_1", "p0/parent_2", "p1/parent_1", "p1/parent_2"].every((id) => empty.sections.filter((s) => s.subjectId === id).length === 1)
+ok("caseView 2: each parent's two short sections share one part (mother and father each asked in Names and Births: 2 sections each before; QA-1127: they fit in 5 boxes)", ["p0/parent_1", "p0/parent_2", "p1/parent_1", "p1/parent_2"].every((id) => empty.sections.filter((s) => s.subjectId === id).length === 1)
   && ["p0/parent_1", "p0/parent_2"].every((id) => agent([]).sections.filter((s) => s.subjectId === id).length === 2), empty.sections.filter((s) => isRelative(s.subjectId)).map((s) => `${s.subjectId}|${s.section}|${s.title}`));
 ok("caseView 2: the staff view (agent mode) keeps the release's sections, unchanged", agent([]).sections.every((s) => ["personal", "jobs", "names", "births"].includes(s.section)));
 const asked = (v: QuestionnaireView) => v.sections.flatMap((s) => s.questions.map((q) => `${q.subjectId}|${q.fact}`)).sort().join();

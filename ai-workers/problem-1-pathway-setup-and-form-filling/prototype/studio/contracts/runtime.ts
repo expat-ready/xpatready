@@ -215,6 +215,25 @@ export const ConfirmSection = z.object({
 
 export const Address = z.object({ po_box: z.string().optional(), apt_unit: z.string().optional(), street_number: z.string().optional(), street_name: z.string().optional(), city: z.string().optional(), district: z.string().optional(), province: z.string().optional(), postal_code: z.string().optional(), country: z.string().optional() });
 export const Phone = z.object({ type: z.string().optional(), country_code: z.string().optional(), number: z.string().optional(), extension: z.string().optional() });
+/** QA-1127 (BIC-19): the address boxes the client's page draws, in its order, with their words (web QuestionField). */
+export const ADDRESS_BOXES: readonly (readonly [string, string])[] = [["street_number", "Street number"], ["street_name", "Street name"], ["apt_unit", "Apartment or unit (optional)"], ["city", "City or town"], ["province", "Province, state or district (optional)"], ["postal_code", "Postal code (optional)"], ["country", "Country"]];
+/** The address parts an answer must hold, each with the word its problem names ("Enter the city or town."). */
+export const ADDRESS_NEEDS: readonly (readonly [string, string])[] = [["street_name", "street"], ["city", "city or town"], ["country", "country"]];
+/** QA-1127 (BIC-19, "client pages hold at most five inputs per page"): the answer boxes one question draws on the client's
+ *  page, counted as web/src/runtime/questionnaire.tsx QuestionField draws them (a yes/no or a list of choices is one; a date
+ *  is day, month and year; a name is two boxes and its "no given name" tick; each choice of a "choose all" is a tick). A
+ *  period history starts with no rows: it counts one. A piece of an address counts its own boxes. */
+export function clientBoxes(q: Pick<ViewQuestion, "value_type" | "shape" | "options"> & { piece?: ViewQuestion["piece"] }): number {
+  if (q.piece) return q.piece.boxes.length;
+  if (q.shape.phone) return 2;
+  switch (q.value_type) {
+    case "address": return ADDRESS_BOXES.length;
+    case "date": return q.shape.datePrecision === "month" ? 2 : 3;
+    case "person_name": return 3;
+    case "multi_choice": return Math.max(1, q.options?.length ?? 1);
+    default: return 1;
+  }
+}
 
 /** Words shown for an answer's confirmation (P-72, P-78, as P-242 and P-411 amend them: every declared answer fills the
  *  forms at once, marked by who gave it; "confirmed" says only whether it is still on the officer's Confirm list). */
@@ -270,6 +289,10 @@ export type ViewQuestion = {
   fills: { form: string; person: string; subject: string; boxes: number }[];
   /** C6.18 (P-244): a background question (engine/runtime/background.ts); only on the case's own views. */
   background?: boolean;
+  /** QA-1127 (BIC-19), the client's view only: an address with more boxes than a part holds is asked in pieces, each in
+   *  its own part; this piece shows only `boxes` (ADDRESS_BOXES keys) and saves the whole answer (the other boxes as they
+   *  are). Piece 1 of `of` is the question's own place: counts, lists and checks read it, never a later piece. */
+  piece?: { index: number; of: number; boxes: string[] };
 };
 /** A repeating group's own answer: "none apply" (value true) or "entries apply" (false), confirmed like an answer. */
 export type ViewGroup = { required: boolean; client: boolean; rows: number; none_apply: (ViewAnswer & { value: boolean }) | null };
