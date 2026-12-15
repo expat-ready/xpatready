@@ -81,3 +81,65 @@ a real screen reader; an intended user's unaided walk (D17, D20 stay with the fo
 (an untracked file from a separate QA breaker) was not read or used.
 
 Reviewer: Approve 1bb3cecfa91110929ce38b1881842b3a417f3fb5
+
+# Round 2 (diff only, REVIEW.md §6, P-277)
+
+Commit reviewed: `f3da498dad21c2047171f5b52c88d4ac7ae6522f`. Read only `git diff 1bb3cecfa..HEAD`: d68db439f (the check's new
+`scanFile`) and f3da498da (PR body "Review findings, each answered once"; break-report, round 1 review and journey report
+added as records). No file under `web/` changed (`git diff --stat 1bb3cecfa..HEAD -- '*/web/*'` is empty), so the screens and
+the round 1 journey score stand. No server started. US$0, never :4400.
+
+**Summary: 0 Important, 3 Nit, 1 Pre-existing.** Verdict: Approve. Not risky (REVIEW §5).
+
+## What I ran
+* `npx tsx tests/check_pl22b_components.ts` on HEAD: **20 passed, 0 failed, exit 0**.
+* Same with `web/src/components/ui` checked out from base 077245005: **17 passed, 3 failed, exit 1** (controls.tsx 4 hex;
+  `rounded-md` in badge, controls ×3, skeleton, tooltip; ai tone not on the role). Restored with `git checkout HEAD --`; tree clean.
+* Tailwind 4.3.1's own `compile()` on the three variable forms: `rounded-(--er-radius-md)` and `rounded-[var(--er-radius-md)]`
+  give `border-radius: var(--er-radius-md)`; `rounded-[--er-radius-md]` gives `border-radius: --er-radius-md` (invalid CSS).
+  So refusing the bracket form (check line 38-39, `onToken`) is right.
+* 24 one-line fixtures through the exported `scanFile` (runner in the session scratchpad, not committed). Caught as they should be:
+  `max-sm:`, `data-[state=open]:`, `group-hover/x:`, `has-[>p]:`, `rounded-s-md`, `rounded-(--radius-md)`,
+  `rounded-[calc(var(--er-radius-md)-2px)]`, `{"border-top-left-radius":"6px"}`, hex inside a `_`-joined gradient (2 found),
+  hex in `.jsx`, `.mjs` and a CSS custom property. Not counted, as they should not be: "Values are rounded up" (JSX text),
+  `rounded-[var(--er-radius-md)]`. Misses and false hits are below.
+
+## Round 1 findings
+* Breaker B1 (Major, `_`-joined hex): **fixed, root cause** for this check (own `HEX`, `_` no longer in the lookbehind or
+  lookahead; the higher of it and `countHex` is used). The same hole in `count-hex.mjs:24` repo-wide is answered with a
+  reason (PL-22c's guard replaces it; none in `web/src` today) and a Question for the Lead. Accepted.
+* Breaker B3–B5 (Major, one-corner radii): **fixed, root cause** (`PROP` line 45 covers every physical and logical corner, kebab
+  and camel; used for keys, CSS declarations and arbitrary properties). Fixtures in the check and mine pass.
+* Breaker minors: m1 `--radius-*` redefined, m4 `calc()`/computed/shorthand keys, m5 subfolders and `.css`/`.jsx`: fixed, each
+  with a fixture. B7/B8 run-time names: answered with a reason (a code check cannot know the value), named in the header.
+  B9/B10 non-hex colours: outside the row's "raw hex"; sent to PL-22c with a Question. Both reasons accepted.
+* Reviewer r1 Nit 1: fixed (as B3–B5, plus the `rounded-[--er-radius-*]` refusal confirmed above). r1 Nit 3: fixed.
+  r1 Nit 2: partly fixed (axe and walk 12/12 now recorded); golden journeys and the lane's AUD-4s run still read "running"
+  at lines 36–37. Not raised again; CI `pr-suites` still holds it.
+
+## Findings (round 2, all inside the diff)
+1. **Nit** · `prototype/studio/tests/check_pl22b_components.ts:49` and `:67` · bug class: check misses a form (fixes the
+   symptom of m1, not its class). A redefined Tailwind `--radius-*` is now refused, but a redefined token variable is not:
+   `"[--er-radius-md:6px] rounded-(--er-radius-md)"`, `{ "--er-radius-md": "6px" }` and `.a{--er-radius-md:6px}` in a `.css`
+   file each give `radii: []`, and the element draws 6 px. None in `ui/` today. Fix: `/--(?:er-)?radius(?:-[a-z0-9]+)?\s*:/i`
+   at line 49 and `/^--(?:er-)?radius/i` at line 67, with one fixture.
+2. **Nit** · `product/qa/reviews/claude-screens-pl22b.pr-body.md:24`, `:25`, `:31` · bug class: stale evidence. The body
+   still says 17/0 on HEAD and 14/3 on base; the round 2 check gives 20/0 and 17/3. Fix: update the three numbers.
+3. **Nit** · `check_pl22b_components.ts:62-70` (`walk`) · bug class: check misses a form. A radius set by assignment is not
+   seen: `el.style.borderRadius = "6px"` and `el.style.setProperty("border-radius", "6px")` give `[]` (only object keys,
+   strings and CSS are read). Fix: also test `ts.isBinaryExpression` with a `PropertyAccessExpression` left side named by
+   `PROP_KEY`, and a `setProperty` call whose first argument matches `PROP_KEY`; or name the limit in the header as for run-time names.
+
+Dropped (Nit limit): `{ borderRadius: 0 }` and `border-radius: 9999px` are refused while `rounded-none`/`rounded-full` pass
+(a safe false hit, inherited from round 1's rule).
+
+## Pre-existing
+* **Pre-existing** · `prototype/studio/tools/count-hex.mjs:24` (copied into the new `HEX`, check line 52) · bug class: false
+  hit. Visible text or anchors that look like hex are counted: `<p>Step #123</p>` and `href="#add"` each give 1. Since PL-10;
+  for PL-22c's guard (a `#` after `href="`, or JSX text, is not a colour). Not this PR's to fix.
+
+## Journey score
+Unchanged from round 1: **9.5 / 10, pass** (`screens/PL-22b/journey-test-reviewer-2026-12-15.md`). The round 2 diff changes
+no screen, so no new journey run.
+
+Reviewer: Approve f3da498dad21c2047171f5b52c88d4ac7ae6522f
