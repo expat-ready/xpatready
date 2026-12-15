@@ -23,7 +23,7 @@
 #     --desk      list_events of the Founder desk, limit 2, verbatim      (C08)
 #     --canary    list_events of the newest canary session, verbatim      (C21; optional, said in its line when absent)
 #     --sessions-live  the desk's sessions-live.json (default: the desk skill's path)   (C16, C21)
-#     --context   two lines "lead <percent>" and "desk <percent>": context used, from get_usage of each   (C22)
+#     --context   two lines "lead <percent>" and "desk <percent>": context used, from get_usage (C22; default $ENF/in/context.txt)
 # Its own folder (founder 6 Dec night): everything it writes (scratch clone, temp files, the GitHub meter log, the inputs
 # the skill saves) is under $ENFORCER_DIR (default $TMPDIR/enforcer); outside it, only the stamp ref on GitHub.
 # A check is removed when GitHub or a hook enforces it (A529); never more than 22 (A529's 15, raised by A553's five,
@@ -43,7 +43,7 @@ while [ $# -gt 0 ]; do case "$1" in
   --self-test) SELF=1; shift;; --ids) IDS=1; shift;;
   *) echo "usage: enforcer.sh --weekly PCT --sessions FILE --desk FILE [--canary FILE] [--context FILE] [--sessions-live FILE] [--main-copy DIR] [--no-stamp] | --ids | --self-test" >&2; exit 2;; esac; done
 abs() { [ -n "$1" ] && [ -e "$1" ] && echo "$(cd "$(dirname "$1")" && pwd)/$(basename "$1")" || echo "$1"; }
-SESS=$(abs "$SESS"); DESK=$(abs "$DESK"); CANARY=$(abs "$CANARY"); CTX=$(abs "$CTX"); LIVE=$(abs "$LIVE")   # the script works inside its clone below
+SESS=$(abs "$SESS"); DESK=$(abs "$DESK"); CANARY=$(abs "$CANARY"); CTX=$(abs "${CTX:-$ENF/in/context.txt}"); LIVE=$(abs "$LIVE")   # the script works inside its clone below
 P=ai-workers/problem-1-pathway-setup-and-form-filling/product
 NC=22   # checks in this list (the report's "n/22")
 # Every file it writes goes under $ENF: temp files of every tool it calls (TMPDIR), gh.sh's meter log, the app-token cache.
