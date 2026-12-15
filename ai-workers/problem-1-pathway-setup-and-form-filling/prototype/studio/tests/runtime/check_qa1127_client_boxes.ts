@@ -3,11 +3,14 @@
 // (contracts/runtime.ts clientBoxes), not by questions. Main put an address (7 boxes) and 3 questions in one part of 10.
 // Each rule with a pass and a fail-guard. Fails on main: no `clientBoxes`, no `piece` (the import fails, or part 1 has 10).
 // Mutation: count every question as 1 box in clientBoxes and lines 1 and 2 fail; route every problem to piece 1 and line 4
-// fails; count a later piece in the totals and line 5 fails.
+// fails; count a later piece in the totals and line 5 fails; count piece 2 in questionsFor and line 9 fails; route a
+// format problem by message only and line 10 fails.
 //   tsx studio/tests/runtime/check_qa1127_client_boxes.ts
 import { clientBoxes, groupLabel, type QuestionnaireView, type ViewSection } from "../../contracts/runtime.ts";
 import { clientParts, PART_BOXES, partMapOf } from "../../engine/runtime/client-parts.ts";
 import { progressOf } from "../../engine/runtime/privacy.ts";
+import { questionsFor } from "../../engine/runtime/question-count.ts";
+import { fieldFormat, formatProblems } from "../../engine/field-format.ts";
 import { recorder } from "./api.ts";
 
 const { ok, summary } = recorder();
@@ -100,4 +103,19 @@ const jobsNone = (required: boolean) => { const v = view([job("city"), job("coun
   v.sections[0].group = { required, client: true, rows: 0, none_apply: null }; v.sections[0].missing = required ? [groupLabel("Employment")] : []; v.sections[0].title = "Employment"; v.checks = []; return clientParts(v); };
 ok("8 pass (review I1): a later piece of an optional list with no entries reads as its list: both done", (() => { const c = jobsNone(false); return c.sections.length === 2 && prog(c).done === 2; })());
 ok("8 fail-guard: a later piece of a required list with no entries and no \"none apply\" is not done, as its list", (() => { const c = jobsNone(true); return c.sections.length === 2 && prog(c).done === 0; })());
+// 9. Review round 4 I1: the Preview and the Questionnaires chips count a split address once (engine/runtime/question-count.ts).
+const four = view([q("home", "address"), q("a"), q("b"), q("c")]);
+ok("9 pass (review I1): 4 questions, one an address asked in 2 pieces, count 4 in the client's parts", questionsFor(clientParts(four), "p0") === 4 && questionsFor(four, "p0") === 4, { before: questionsFor(four, "p0"), after: questionsFor(clientParts(four), "p0") });
+ok("9 fail-guard: the split happened (the address is in 2 parts), and a hidden address is left out of the asked count", clientParts(four).sections.filter((s) => s.questions.some((x) => x.fact === "home")).length === 2
+  && questionsFor(clientParts(view([{ ...q("home", "address"), hidden: true } as Q, q("a"), q("b"), q("c")])), "p0", true) === 3);
+// 10. Review round 4 I2: a format problem goes to the piece holding its part (a postal code is in piece 2).
+const POSTAL = "form1[0].Page2[0].ContactInformation[0].contact[0].AddressRow2[0].PostalCode[0].PostalCode[0]";
+const pc = fieldFormat([{ form: "IMM 1295", inventoryFile: "prototype/p1/inventory/imm1295e.inventory.json", dataPath: POSTAL, caption: "Postal code", transform: "address_part:postal_code (max 10 chars)" }]);
+const CA = "A Canadian postal code looks like A1A 1A1.", bad = { street_number: "12", street_name: "Main", city: "Ottawa", country: "Canada", postal_code: "12345" };
+ok("10 pass (engine): the format check names the part its problem is about (postal code)", JSON.stringify(formatProblems(pc, bad)) === JSON.stringify([{ message: CA, part: "postal_code" }]), formatProblems(pc, bad));
+const postal = clientParts(view([{ ...q("home", "address", { answer: bad, problems: [CA] }), answer: { ...answerOf("p0|home", bad, [CA]), problem_parts: { [CA]: "postal_code" } } } as unknown as Q, q("a")]));
+const partWith = (i: number) => postal.sections.find((s) => s.questions.some((x) => x.fact === "home" && x.piece?.index === i))!;
+ok("10 pass (review I2): a postal code problem shows on piece 2 (which holds the postal code), never on piece 1", piece(postal, 2).answer?.problems.join() === CA && piece(postal, 1).answer?.problems.length === 0
+  && partWith(2).problems.map((p) => p.message).join() === CA && partWith(1).problems.length === 0, [piece(postal, 1).answer?.problems, piece(postal, 2).answer?.problems]);
+ok("10 fail-guard: piece 2 is not done (it needs fixing) and piece 1 is (its own boxes are fine)", partWith(2).invalid === 1 && partWith(1).invalid === 0, { p1: partWith(1).invalid, p2: partWith(2).invalid });
 summary();

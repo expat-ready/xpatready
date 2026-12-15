@@ -53,7 +53,9 @@ const later = (q: Q) => !!q.piece && q.piece.index > 1;
 const factKey = (subjectId: string, q: Q) => `${subjectId}|${q.fact}${later(q) ? `#${q.piece!.index}` : ""}`;
 /** The address box an address problem names ("Enter the city or town." → city), else null (a problem of the whole). */
 const boxOfProblem = (m: string) => ADDRESS_NEEDS.find(([, word]) => m === `Enter the ${word}.`)?.[0] ?? null;
-const inPiece = (q: Q, m: string) => { const b = boxOfProblem(m); return b ? q.piece!.boxes.includes(b) : q.piece!.index === 1; };
+/** Round 4 I2: a format problem goes to the piece holding the part it is about (answer.problem_parts, set by the
+ *  engine's format check, e.g. a postal code); a problem of the whole address stays with piece 1. */
+const inPiece = (q: Q, m: string) => { const b = boxOfProblem(m) ?? q.answer?.problem_parts?.[m] ?? null; return b && q.piece!.boxes.includes(b) ? true : b && ADDRESS_BOXES.some(([k]) => k === b) ? false : q.piece!.index === 1; };
 
 /** QA-1127: an address with more boxes than a part holds, as pieces of near-equal boxes in the page's order (7 → 4, 3);
  *  each piece keeps the question and its answer, with only the problems of its own boxes. Any other question as it is. */

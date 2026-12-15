@@ -274,6 +274,9 @@ export type AnswerMark = "confirmed" | "declared" | "by_principal" | "by_staff";
 export type ViewAnswer = { id: string; value: unknown; status: "DECLARED" | "VERIFIED"; channel: string; by: string; at: string; answered: { channel: string; by: string; at: string } | null; problems: string[]; confirmed: boolean; why: string;
   /** C6.19 (additive): a copy from the same client's earlier case: its reference, who re-confirmed it here and when. */
   copied_from?: { reference: string; by: string; at: string };
+  /** QA-1127 (additive): for an address, the answer part each format problem is about (message → part), so the
+   *  client's page shows it on the piece that holds that part. */
+  problem_parts?: Record<string, string>;
   /** P-242, P-411: whether the answer is written to the forms now (every current answer is), and who gave it. */
   fills: boolean; mark: AnswerMark;
   /** C6.18 (P-244), background answers only: the staff member who recorded it and when ("Officer"), or null when the

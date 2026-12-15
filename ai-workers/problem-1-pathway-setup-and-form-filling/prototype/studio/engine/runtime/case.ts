@@ -5,7 +5,7 @@
 import { evalCondition, kkey, render, type Known, type Person, type Role } from "../render.ts";
 import { subjectKindOf, type Snapshot } from "../snapshot.ts";
 import { isFilingFact } from "../resolver.ts";
-import { checkFormat, snapshotFieldFormat, writesParts } from "../field-format.ts";
+import { checkFormat, formatProblems, snapshotFieldFormat, writesParts } from "../field-format.ts";
 import { noteList } from "../options.ts";
 import { z } from "zod";
 import { recordedDerivation } from "../../../p5/transforms.ts";
@@ -229,6 +229,17 @@ export function checkValue(sIn: Snapshot, field: string, value: unknown, today =
   const s = judgingMaps(sIn, form); // QA-355 (a): `form` is the copy being judged; without it, the release's maps only
   const typed = checkType(s, field, value, today);
   return typed.length ? typed : checkFormat(snapshotFieldFormat(s as never, field), value, { today });
+}
+
+/** QA-1127: the answer part each format problem of an address is about (message → part), for the page that shows the
+ *  address in pieces; the "Enter the …" problems name their part by ADDRESS_NEEDS. Empty for any other value. */
+export function problemParts(sIn: Snapshot, field: string, value: unknown, today = new Date()): Record<string, string> {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return {};
+  const s = judgingMaps(sIn, null);
+  if (checkType(s, field, value, today).length) return {};
+  const out: Record<string, string> = {};
+  for (const x of formatProblems(snapshotFieldFormat(s as never, field), value, { today })) if (x.part && !(x.message in out)) out[x.message] = x.part;
+  return out;
 }
 
 function checkType(s: Snapshot, field: string, value: unknown, today: Date): string[] {
@@ -510,7 +521,7 @@ export function caseView(s: Snapshot, people: Participant[], answers: Answer[], 
     const fitsRow = (i: number) => (list ? q.rows.includes(i) : q.rows.length ? i < q.rows.length : true);
     const current = answers.filter((a) => a.subjectId === subjectId && a.field === q.fact);
     const live = group ? rows.filter((x) => x.subjectId === subjectId && x.group === group).sort(byOrder) : [];
-    const one = (a: Answer | undefined) => a ? { id: a.id, value: a.value, status: a.status, channel: a.channel, by: a.actor, at: a.at, answered: a.origin ? { channel: a.origin.channel, by: a.origin.actor, at: a.origin.at } : null, ...(a.copiedFrom ? { copied_from: a.copiedFrom } : {}), problems: checkValue(s, q.fact, a.value, today), ...confirm.get(a.id)!, ...officerMark(a),
+    const one = (a: Answer | undefined) => a ? { id: a.id, value: a.value, status: a.status, channel: a.channel, by: a.actor, at: a.at, answered: a.origin ? { channel: a.origin.channel, by: a.origin.actor, at: a.origin.at } : null, ...(a.copiedFrom ? { copied_from: a.copiedFrom } : {}), problems: checkValue(s, q.fact, a.value, today), ...(q.value_type === "address" ? { problem_parts: problemParts(s, q.fact, a.value, today) } : {}), ...confirm.get(a.id)!, ...officerMark(a),
       // Review m6 (#1256): a parent has no link of their own, so their answer waits for the officer, in those words.
       // B150 (P-411): it is on the forms at once, so the words say so; an answer waiting for the client keeps its own words.
       ...(isAskedRelative(q.about) && !confirm.get(a.id)!.confirmed && !a.awaitsClient ? { why: `Declared: it fills the forms now and waits for the officer's "Confirm section" (${list ? `${listWords(list).one} has` : "a parent has"} no link of their own)` } : {}) } : null;
