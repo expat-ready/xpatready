@@ -51,7 +51,7 @@ export type FrontOfficeRecipesDeps = { db: PrismaClient; automation: Automation;
 
 const problem = (status: number, code: string, detail: string) => new HttpException({ type: `https://expatready.local/problems/${code.toLowerCase()}`, title: detail, status, detail, code }, status);
 /** The going-cold mark as the screens read it (AG-2-39 §3): shown from `since`, counted from `lastActivityAt`. */
-export type ColdView = { cold: boolean; openDays: number; since: string; lastActivityAt: string };
+export type ColdView = { cold: boolean; openDays: number; openDaysMore?: boolean; since: string; lastActivityAt: string };
 export const AddShape = z.strictObject({ recipeKey: z.enum(FOLLOW_UPS) });
 
 export class FrontOfficeRecipes {
@@ -207,8 +207,8 @@ export class FrontOfficeRecipes {
     const seen = kind === "lead" ? await this.d.reads.lead(ctx, id) : await this.d.reads.prospect(ctx, id);
     const [recs, n, cal] = await Promise.all([coldRecords(this.d.db, ctx.firmId, kind === "lead" ? { leadIds: [seen.id] } : { prospectIds: [seen.id] }), goingColdDays(this.d.db, ctx.firmId), readFirmCalendar(this.d.db, ctx.firmId)]);
     const personId = kind === "lead" ? (seen as { person: { id: string } }).person.id : await this.#prospectPerson(ctx.firmId, seen.id);
-    const m = recs[0] ? markOf(recs[0].lastActivityAt, n, cal, this.#now()) : null;
-    return { goingCold: m ? { cold: m.cold, openDays: m.openDays, since: m.since.toISOString(), lastActivityAt: m.lastActivityAt.toISOString() } : null, enrolledIn: personId ? await this.d.automation.runsFor(ctx.firmId, { kind: "FO_PERSON", id: personId }) : [] };
+    const m = recs[0] ? markOf(recs[0].lastActivityAt, n, cal, this.#now(), true) : null;   // QA-894: the real count, this one record only
+    return { goingCold: m ? { cold: m.cold, openDays: m.openDays, ...(m.openDaysMore ? { openDaysMore: true } : {}), since: m.since.toISOString(), lastActivityAt: m.lastActivityAt.toISOString() } : null, enrolledIn: personId ? await this.d.automation.runsFor(ctx.firmId, { kind: "FO_PERSON", id: personId }) : [] };
   }
 
   async #prospectPerson(firmId: string, prospectId: string): Promise<string | null> {

@@ -6,7 +6,7 @@ import { Body, Controller, Get, HttpCode, HttpException, Inject, Injectable, Par
 import type { CaseMilestone as Row, Prisma } from "@prisma/client";
 import { createHash } from "node:crypto";
 import type { z } from "zod";
-import { CancelMilestoneBody, MILESTONE_KEYS, MILESTONE_WORDS, RecordMilestoneBody, type CaseMilestonesView, type MilestoneView } from "../../../contracts/milestones.ts";
+import { CancelMilestoneBody, MILESTONE_KEYS, MILESTONE_WORDS, RecordMilestoneBody, STATUS_EXPIRY_KEY, type CaseMilestonesView, type MilestoneView } from "../../../contracts/milestones.ts";
 import { systemClock, type ClockPort } from "../../../ports/clock.ts";
 import { CaseMilestonePayload, EVENT } from "../../../ports/events.ts";
 import { isoDay, milestoneRemindersOf, showDue, wordsOf } from "../case-deadlines/milestones.ts";
@@ -30,7 +30,7 @@ function parsed<S extends z.ZodType>(schema: S, b: unknown): z.infer<S> {
   return problem(400, "Check the details", i.message, { code: "INVALID", fields: { [field]: i.message } });
 }
 
-type CaseHead = { id: string; workspaceId: string; caseNumber: string; firmKey: string; status: string; firmId: string };
+export type CaseHead = { id: string; workspaceId: string; caseNumber: string; firmKey: string; status: string; firmId: string };
 
 @Injectable()
 export class CaseMilestones {
@@ -38,8 +38,9 @@ export class CaseMilestones {
   clock: ClockPort = systemClock;
   constructor(@Inject(Db) private readonly db: Db) {}
 
-  /** The case, if it is the session's firm's (locked for this transaction when `lock`); 404 otherwise. */
-  private async caseOf(tx: Db | Tx, ctx: StaffContext, id: string, lock: boolean): Promise<CaseHead> {
+  /** The case, if it is the session's firm's (locked for this transaction when `lock`); 404 otherwise. caseOf, view, run
+   *  and record_ are shared with ./case-status-expiry.ts (SA1B-KEYDATES), which writes the same lines. */
+  async caseOf(tx: Db | Tx, ctx: StaffContext, id: string, lock: boolean): Promise<CaseHead> {
     if (typeof id !== "string" || !UUID.test(id)) return notFound();
     const hit = lock
       ? await tx.$queryRaw<{ id: string }[]>`select id::text from runtime_case where id = ${id}::uuid and firm_key = ${ctx.firmKey} for update`
@@ -56,27 +57,27 @@ export class CaseMilestones {
     return new Map((await this.db.platformStaff.findMany({ where: { id: { in: ids }, firmId }, select: { id: true, displayName: true } })).map((s) => [s.id, s.displayName]));
   }
 
-  private async view(rows: Row[], c: CaseHead): Promise<MilestoneView[]> {
+  async view(rows: Row[], c: CaseHead): Promise<MilestoneView[]> {
     const names = await this.names(c.firmId, rows.flatMap((r) => [r.recordedBy, r.cancelledBy]));
     const who = (a: string) => { const staffId = a.replace(/^staff:/, ""); return { staffId, name: names.get(staffId) ?? null }; };
     const { cal, today } = await deadlineDay(this.db, this.clock, c.firmKey);
     return rows.map((r) => {
       const due = r.dueOn ? isoDay(r.dueOn) : null, open = !r.cancelledAt;
       let reminders: { offset: number; day: string }[] = [];
-      try { reminders = open && due && c.status === "OPEN" ? milestoneRemindersOf(r.id, due, 0, cal).filter((x) => x.day >= today).map((x) => ({ offset: x.offset, day: x.day })) : []; } catch { reminders = []; }
+      try { reminders = open && due && c.status === "OPEN" ? milestoneRemindersOf(r.id, due, 0, cal, r.milestoneKey).filter((x) => x.day >= today).map((x) => ({ offset: x.offset, day: x.day })) : []; } catch { reminders = []; }
       return { id: r.id, key: r.milestoneKey, words: wordsOf(r.milestoneKey), occurredOn: isoDay(r.occurredOn), dueOn: due, reference: r.reference, note: r.note, recordedAt: r.recordedAt.toISOString(), recordedBy: who(r.recordedBy),
-        cancelled: r.cancelledAt ? { at: r.cancelledAt.toISOString(), by: who(r.cancelledBy ?? ""), reason: r.cancelReason ?? "" } : null, deadline: open && due ? showDue(due, cal, today) : null, reminders };
+        cancelled: r.cancelledAt ? { at: r.cancelledAt.toISOString(), by: who(r.cancelledBy ?? ""), reason: r.cancelReason ?? "" } : null, deadline: open && due ? showDue(due, cal, today) : null, reminders, reminderDays: r.milestoneKey === STATUS_EXPIRY_KEY ? "calendar" : "working", decisionId: r.decisionId ?? null };
     });
   }
 
-  private async run<T>(fn: (tx: Tx) => Promise<T>): Promise<T> {
+  async run<T>(fn: (tx: Tx) => Promise<T>): Promise<T> {
     try { return await this.db.$transaction(fn); } catch (e) {
       if (!(e instanceof HttpException) && /P2034|could not serialize|deadlock/i.test(String((e as Error)?.message ?? e))) conflict("This case changed at the same time. Open it again.", "CHANGED");
       throw e;
     }
   }
 
-  private async record_(tx: Tx, ctx: StaffContext, c: CaseHead, action: string, summary: string, milestoneId: string, milestoneKey: string, type: string) {
+  async record_(tx: Tx, ctx: StaffContext, c: CaseHead, action: string, summary: string, milestoneId: string, milestoneKey: string, type: string) {
     // Ids and codes only: never the note, the reference or a reason (DW7).
     await new Audit(tx as never).log(c.workspaceId, `staff:${ctx.staffId}`, action, "case", c.id, `${c.caseNumber}: ${summary}`.slice(0, 600), { milestoneId, milestoneKey, firmId: c.firmId } as Prisma.InputJsonValue);
     await tx.moduleEvent.create({ data: { firmId: c.firmId, type, subjectId: c.id, payload: CaseMilestonePayload.parse({ caseId: c.id, milestoneId }) } });

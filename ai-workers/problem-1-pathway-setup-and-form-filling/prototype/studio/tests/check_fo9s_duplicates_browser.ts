@@ -40,6 +40,9 @@ const { sql: rawSql } = client(PORT, DBNAME);
 const sql = (q: string) => rawSql(q).split("\n")[0].trim();
 // Letters only: FO-9a matches a name with a digit only exactly, so a digit in the tag would hide the similar-name match.
 const run = Date.now().toString(36).replace(/[0-9]/g, (d) => "abcdefghij"[Number(d)]);
+// QA-745: Lena's phone is this run's own (an earlier run's Lena on the same copy kept 555-0101, and the D8 hint then named
+// two people). 4 digits, never 01xx, so it never meets the other numbers the walks type (0109, 0142, 0177, 0178).
+const LINE = String(2000 + (Date.now() % 7000));
 const db = new PrismaClient({ adapter: new PrismaPg({ connectionString: `postgresql://xr_studio@127.0.0.1:54329/${DBNAME}`, options: "-c TimeZone=UTC" }) });
 await seedSampleFirms(db); await seedSampleFirmsFrontOffice(db);
 const A = sql(`select id from platform_firm where key = 'sample-firm'`);
@@ -59,7 +62,7 @@ const personsByEmail = (email: string) => sql(`select count(*) from fo_person wh
 const personOfLead = (given: string) => sql(`select p.id from fo_lead l join fo_person p on p.id = l.person_id where l.firm_id = '${A}' and l.created_at > now() - interval '1 hour' and exists (select 1 from fo_note n where n.lead_id = l.id and n.text like '%${given}%') limit 1`);
 
 // Sample people the Case Officer owns (so they may open them), and one the Case Manager owns (hidden from the Case Officer).
-const lena = await post(tok.O, { requestId: randomUUID(), givenNames: `Lena${run}`, familyName: "Park", email: `lena.${run}@example.org`, phone: "+1 (416) 555-0101", source: "Phone call", confirmedNew: true });
+const lena = await post(tok.O, { requestId: randomUUID(), givenNames: `Lena${run}`, familyName: "Park", email: `lena.${run}@example.org`, phone: `+1 (416) 555-${LINE}`, source: "Phone call", confirmedNew: true });
 const omar = await post(tok.O, { requestId: randomUUID(), givenNames: `Omar${run}`, familyName: "Haddad", email: `omar.${run}@example.org`, source: "Phone call", confirmedNew: true });
 const hidden = await post(tok.T, { requestId: randomUUID(), givenNames: `Hidden${run}`, familyName: "Sample", email: `hidden.${run}@example.org`, source: "Referral", confirmedNew: true });
 
@@ -93,7 +96,7 @@ try {
   // ---------------------------------------------------------------- D1, D2: a similar name with the same phone
   await openPanel(o);
   await typeIn(o, "First name", `Lena${run}`); await typeIn(o, "Last name (optional)", "Parks");
-  await typeIn(o, "Phone", "416.555.0101");
+  await typeIn(o, "Phone", `416.555.${LINE}`);
   await o.locator("[data-dup-hint]").waitFor({ timeout: 10_000 });
   const hint = await o.locator("[data-dup-hint]").innerText();
   await o.screenshot({ path: join(SHOTS, "fo9s-01-hint-1440.png"), fullPage: true });
@@ -191,10 +194,10 @@ try {
   await typeIn(o, "First name", "Zed");
   const c0 = checks.length;
   await field(o, "Phone").fill("416 555 0177"); await field(o, "Phone").press("Tab");
-  await field(o, "Phone").fill("416 555 0101"); await field(o, "Phone").press("Tab");
+  await field(o, "Phone").fill(`416 555 ${LINE}`); await field(o, "Phone").press("Tab");
   await settle(o);
   const sent = checks.slice(c0);
-  ok("FO-9s D8 m2 (BR-2): two numbers left within the wait send one check, with the newest number", sent.length === 1 && sent[0].includes("416 555 0101"), sent);
+  ok("FO-9s D8 m2 (BR-2): two numbers left within the wait send one check, with the newest number", sent.length === 1 && sent[0].includes(`416 555 ${LINE}`), sent);
   // M2 focus and m1 the live region.
   await o.locator("[data-dup-hint]").waitFor({ timeout: 10_000 });
   ok("FO-9s D8 m1: the always-mounted live region says the hint's title once", (await o.locator("[data-dup-live]").innerText()) === "1 person on file looks like this person.", await o.locator("[data-dup-live]").innerText());
@@ -227,7 +230,8 @@ try {
   ok("FO-9s D8 m3: unticking the details clears the note's error at once", !(await o.locator("[data-add-lead]").innerText()).includes("The first note is too long"));
   await o.keyboard.press("Escape"); await answerConfirm(o, true, 1_500); await o.waitForTimeout(300);   // IR-15
   // M1: a long name without spaces wraps in the choice box and on Save at 375 px (no sideways scroll).
-  const longGiven = `Maximiliana${"x".repeat(40)}`;
+  // QA-745: the run tag in the long name too (same length), so an earlier run's long-named person is never a second match.
+  const longGiven = `Maximiliana${run}${"x".repeat(Math.max(0, 40 - run.length))}`;
   await post(tok.O, { requestId: randomUUID(), givenNames: longGiven, familyName: "Park", email: `long.${run}@example.org`, source: "Phone call", confirmedNew: true });
   const { p: narrow } = await pageAs(tok.O, 375); await openPanel(narrow);
   await typeIn(narrow, "First name", longGiven); await typeIn(narrow, "Email", `long.${run}@example.org`);
@@ -281,7 +285,7 @@ try {
 
   // ---------------------------------------------------------------- D7: keyboard, axe, widths
   await openPanel(o);
-  await typeIn(o, "First name", `Lena${run}`); await typeIn(o, "Last name (optional)", "Parks"); await typeIn(o, "Phone", "416 555 0101");
+  await typeIn(o, "First name", `Lena${run}`); await typeIn(o, "Last name (optional)", "Parks"); await typeIn(o, "Phone", `416 555 ${LINE}`);
   await o.locator("[data-dup-hint]").waitFor({ timeout: 10_000 });
   const axe = await new AxeBuilder({ page: o }).include("[role=dialog]").withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]).analyze();
   ok("FO-9s D7: the panel with the hint passes axe (WCAG 2.1 A and AA)", axe.violations.length === 0, axe.violations.map((v) => `${v.id}: ${v.help}`));
@@ -292,7 +296,7 @@ try {
   await o.keyboard.press("Escape"); await answerConfirm(o, true, 1_500); await o.waitForTimeout(300);   // IR-15
   for (const w of [375, 1024, 1440]) {
     const { p } = await pageAs(tok.O, w); await openPanel(p);
-    await typeIn(p, "First name", `Lena${run}`); await typeIn(p, "Last name (optional)", "Parks"); await typeIn(p, "Phone", "416 555 0101");
+    await typeIn(p, "First name", `Lena${run}`); await typeIn(p, "Last name (optional)", "Parks"); await typeIn(p, "Phone", `416 555 ${LINE}`);
     await p.locator("[data-dup-hint]").waitFor({ timeout: 10_000 });
     await p.locator("[data-dup-hint]").scrollIntoViewIfNeeded();
     await p.screenshot({ path: join(SHOTS, `fo9s-05-hint-${w}.png`) });

@@ -74,7 +74,7 @@ export class DocumentProviders {
     const o = await openProvidersChange(this.db, workspaceId, key);
     return { key, name: current.name, roles: current.defaultProviderRoles.map((k) => ({ key: k, label: label(k) })), choices, uses: await this.uses(workspaceId, key),
       open: o ? { id: o.id, status: o.status as "WAITING" | "RETURNED" | "APPROVED", by: ACTORS.find((a) => a.id === o.proposedBy)?.name ?? "A person", byId: o.proposedBy, reason: o.reason ?? "", note: o.decisionNote, change: providersView(o) } : null,
-      help: "Used only on a line asked once for the application or once for the couple. Nobody under 18 provides; if no one on the case matches, the person the item is for provides it." };
+      help: "Used only on a line asked once for the application or once for the couple. Nobody under 18 provides; if no one on the case matches, the principal applicant provides it (P-1025)." };
   }
 
   async propose(actor: Actor, key: string, body: unknown) {
@@ -114,7 +114,7 @@ export function providersView(c: Pick<LibraryChange, "matches" | "reason">) {
 }
 /** The one line To review and History read. */
 export function providersWords(v: ReturnType<typeof providersView>) {
-  const list = (xs: string[]) => (xs.length ? xs.join(", then ") : "not set (the person the item is for provides it)");
+  const list = (xs: string[]) => (xs.length ? xs.join(", then ") : "not set (the principal applicant provides it)");
   return `Who provides ${v.document} when it is asked once for the application or the couple, for every combination: ${list(v.before)} → ${list(v.after)} (used by ${v.uses} combination${v.uses === 1 ? "" : "s"}: at approval it changes each one's draft, and goes out with each one's next release; nobody under 18 provides; Sample until the immigration expert confirms). Reason: ${v.reason}`;
 }
 

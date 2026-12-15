@@ -26,7 +26,7 @@ type Gate = { key: string; label: string; state: "met" | "not_met" | "not_answer
 type Result = { programKey: string; programLabel: string; outcome: string; score: number | null; maxScore?: number | null; failedGates: string[]; missingInputs: string[]; reviewGates?: string[]; gates: Gate[]; judgement: string[]; belowPassMark?: string[]; scores?: (GridScore & { words: string })[] };
 type Override = { id: string; programKey: string; fromOutcome: string; label: string; reason: string; by: string; name?: string; duty?: string; at: string; outOfDate?: boolean };
 export type Assessment = {
-  id: string; person: string; releaseId: string; packVersion: number; rulesAsOfByProgram: Record<string, string>; disclaimerText: string;
+  id: string; person: string; releaseId: string; packVersion: number; /** QA140-RELEASE-NUMBER (P-1024): "Release N", the pack's number. */ release_label: string; rulesAsOfByProgram: Record<string, string>; disclaimerText: string;
   createdBy: string; createdAt: string; runType: "MANUAL" | "RERUN"; reason: string | null; results: Result[]; inputs?: { fact: string; about: string }[];
   out_of_date: boolean; changed: { fact: string; about: string; was: unknown; now: unknown }[]; release_changed: boolean; not_travelling?: boolean; spouse_changed?: boolean;
   overrides: Override[]; reviewedBy: string | null; reviewedAt: string | null; reviewNote: string | null; reviewStamp?: { name?: string; stamp?: "Reviewed" | "Seen"; duty?: string };
@@ -114,7 +114,7 @@ export function EligibilityCard({ caseId, people }: { caseId: string; people: Ca
         <h2 id="eligibility" className="text-base font-semibold">{CASE_CHECK} (staff only)</h2>
         <StandIn id="SI-1" today={STAND_IN_TODAY} later={STAND_IN_LATER} />
         <span className="flex-1" />
-        <Link to={`/cases/${caseId}/eligibility`} className="text-[13px] font-medium text-text-link hover:underline">Open {CASE_CHECK_SHORT}</Link>
+        <Link to={`/cases/${caseId}/eligibility`} className="text-sm font-medium text-text-link hover:underline">Open {CASE_CHECK_SHORT}</Link>
       </header>
       {q.isLoading ? <div className="px-4 py-3" aria-busy="true"><Skeleton className="h-5 w-1/2" /></div> : q.isError ? <p className="px-4 py-3 text-sm text-text-danger">{(q.error as Error).message}</p> : (
         <ul className="divide-y divide-border">
@@ -168,7 +168,7 @@ export function EligibilityPage() {
       <div className="flex flex-wrap items-start gap-3">
         <div className="min-w-0 flex-1">
           <h1 className="flex flex-wrap items-center gap-2 text-2xl font-semibold [overflow-wrap:anywhere]">{CASE_CHECK} · {caseWords(c)}<StandIn id="SI-1" today={STAND_IN_TODAY} later={STAND_IN_LATER} /></h1>
-          <p className="mt-1 text-sm text-text-muted">{(q.data?.assessments ?? []).find((a) => a.results[0])?.results[0].programLabel ?? "This application"} · release {c.pin.release_version}{latest ? ` · rules as at ${day(Object.values(latest.rulesAsOfByProgram)[0])}` : ""} · staff only: the client never sees a verdict</p>
+          <p className="mt-1 text-sm text-text-muted">{(q.data?.assessments ?? []).find((a) => a.results[0])?.results[0].programLabel ?? "This application"} · <span data-case-check-release>{c.release?.label ?? ""}</span>{latest ? ` · rules as at ${day(Object.values(latest.rulesAsOfByProgram)[0])}` : ""} · staff only: the client never sees a verdict</p>
         </div>
         {person && q.data?.has_rules !== false ? <RunButton caseId={c.id} person={person} first={!runs.length} onAgain={() => setDrawer("run")} onError={setRunError} /> : null}
       </div>
@@ -288,7 +288,7 @@ function Result({ caseId, caseSubject, asked, a, r, runs, open, people = [] }: {
         </div>
       ) : null}
       <div className="rounded-lg border border-border bg-surface px-3 py-2 text-xs text-text-muted"><p className="font-medium text-text">Disclaimer</p><p>{a.disclaimerText}</p></div>
-      <p className="whitespace-pre-line text-xs text-text-muted [overflow-wrap:anywhere]">Run by {nameOf(a.createdBy)} · {when(a.createdAt)} · release {a.packVersion}{a.reason ? ` · reason: ${a.reason}` : ""}{a.reviewedAt ? ` · ${stamp} ${a.reviewStamp?.name ?? nameOf(a.reviewedBy)}, ${when(a.reviewedAt)}${a.reviewNote ? `: ${a.reviewNote}` : ""}` : ""}</p>
+      <p className="whitespace-pre-line text-xs text-text-muted [overflow-wrap:anywhere]">Run by {nameOf(a.createdBy)} · {when(a.createdAt)} · <span data-run-release>{a.release_label}</span>{a.reason ? ` · reason: ${a.reason}` : ""}{a.reviewedAt ? ` · ${stamp} ${a.reviewStamp?.name ?? nameOf(a.reviewedBy)}, ${when(a.reviewedAt)}${a.reviewNote ? `: ${a.reviewNote}` : ""}` : ""}</p>
       <div className="flex flex-wrap items-center gap-2">
         <Button variant="secondary" size="sm" onClick={() => open("override")}>Override result…</Button>
         <Button variant="secondary" size="sm" disabled={!!a.reviewedAt} onClick={() => open("review")}>Mark reviewed…</Button>{a.reviewedAt ? <span className="text-xs text-text-muted">Already marked reviewed</span> : null}

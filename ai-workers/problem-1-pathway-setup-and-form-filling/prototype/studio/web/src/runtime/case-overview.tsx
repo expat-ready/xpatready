@@ -28,9 +28,9 @@ function ReadinessCard({ caseId }: { caseId: string }) {
   const counts = figureCounts(figures);
   let body: React.ReactNode;
   if (q.isLoading) body = <div className="flex items-center gap-3" data-overview-readiness="loading"><Skeleton className="size-16 rounded-full" /><Skeleton className="h-4 w-40" /></div>;
-  else if (q.isError || !v) body = <div className="text-[13px]" data-overview-readiness="error"><p className="text-text-muted">Readiness could not be read.</p><Button size="sm" variant="secondary" className="mt-1.5" onClick={() => void q.refetch()}>Retry</Button></div>;
-  else if (!v.derived) body = <p className="text-[13px] text-text-muted" data-overview-readiness="none">{v.why ?? "Readiness is shown once the case has filings."}</p>;
-  else if (!c) body = <p className="text-[13px]" data-overview-readiness="all-submitted">{figures.length ? "All applications submitted" : "No filing to count yet"}{counts ? <span className="block text-text-muted" data-overview-counts>{counts}</span> : null}</p>;
+  else if (q.isError || !v) body = <div className="text-sm" data-overview-readiness="error"><p className="text-text-muted">Readiness could not be read.</p><Button size="sm" variant="secondary" className="mt-1.5" onClick={() => void q.refetch()}>Retry</Button></div>;
+  else if (!v.derived) body = <p className="text-sm text-text-muted" data-overview-readiness="none">{v.why ?? "Readiness is shown once the case has filings."}</p>;
+  else if (!c) body = <p className="text-sm" data-overview-readiness="all-submitted">{figures.length ? "All applications submitted" : "No filing to count yet"}{counts ? <span className="block text-text-muted" data-overview-counts>{counts}</span> : null}</p>;
   else {
     const s = FIGURE_STATE[c.state], r = 26, len = 2 * Math.PI * r, label = v.filings.find((f) => f.id === c.score_filing)?.label ?? "a filing";
     const stroke = c.state === "ready" ? "var(--color-text-ok, #1a7f37)" : c.state === "attention" ? "var(--color-primary, #0862c5)" : "var(--color-warn, #b45309)";
@@ -39,9 +39,9 @@ function ReadinessCard({ caseId }: { caseId: string }) {
         <svg viewBox="0 0 64 64" className="size-16 shrink-0" role="img" aria-label={`Readiness ${c.score}%, ${s.words}: lowest of the filings not yet submitted, ${label}`} data-overview-ring={c.score}>
           <circle cx="32" cy="32" r={r} fill="none" stroke="currentColor" strokeWidth="6" className="text-border" />
           {c.score > 0 ? <circle cx="32" cy="32" r={r} fill="none" stroke={stroke} strokeWidth="6" strokeLinecap="round" strokeDasharray={`${(len * c.score) / 100} ${len}`} transform="rotate(-90 32 32)" /> : null}
-          <text x="32" y="36" textAnchor="middle" className="fill-current text-[13px] font-semibold tabular-nums" aria-hidden>{c.score}%</text>
+          <text x="32" y="36" textAnchor="middle" className="fill-current text-sm font-semibold tabular-nums" aria-hidden>{c.score}%</text>
         </svg>
-        <div className="min-w-0 text-[13px]">
+        <div className="min-w-0 text-sm">
           <CaseReadinessPill caseId={caseId} />
           {counts ? <p className="mt-1 text-text-muted" data-overview-counts>{counts}</p> : null}
           <a href="#readiness-h" className="mt-0.5 inline-flex min-h-6 items-center text-text-link hover:underline" data-overview-how>How this is worked out</a>
@@ -58,9 +58,9 @@ function NextStepCard({ step, onRetry }: { step: NextStep; onRetry: () => void }
     <section aria-labelledby="overview-next-h" className={CARD} data-overview-next={step.key}>
       <h3 id="overview-next-h" className="text-sm font-semibold">Next step</h3>
       {step.key === "loading" ? <Skeleton className="h-8 w-56" />
-        : step.key === "failed" ? <div className="text-[13px]" data-client-card-next><p className="text-text-muted">Where the case stands could not be read.</p><Button size="sm" variant="secondary" className="mt-1.5" onClick={onRetry}>Try again</Button></div>
+        : step.key === "failed" ? <div className="text-sm" data-client-card-next><p className="text-text-muted">Where the case stands could not be read.</p><Button size="sm" variant="secondary" className="mt-1.5" onClick={onRetry}>Try again</Button></div>
         : <>
-            <p className="text-[13px] [overflow-wrap:anywhere]" data-client-card-next>{step.words}</p>
+            <p className="text-sm [overflow-wrap:anywhere]" data-client-card-next>{step.words}</p>
             {step.button ? <Button asChild size="sm" className="self-start"><a href={step.button.href} data-overview-next-go>{step.button.label}</a></Button> : null}
           </>}
     </section>
@@ -74,9 +74,9 @@ function DeadlineCard({ due, loading, failed, onRetry }: { due: Due | null; load
     <section aria-labelledby="overview-deadline-h" className={CARD} data-overview-deadline={loading ? "loading" : failed ? "error" : due ? (overdue ? "overdue" : "set") : "none"}>
       <h3 id="overview-deadline-h" className="text-sm font-semibold">Deadline</h3>
       {loading ? <Skeleton className="h-8 w-48" />
-        : failed ? <div className="text-[13px]"><p className="text-text-muted">The deadline could not be read.</p><Button size="sm" variant="secondary" className="mt-1.5" onClick={onRetry}>Retry</Button></div>
-        : !due ? <p className="text-[13px] text-text-muted">No deadline set</p>
-        : <div className="text-[13px]">
+        : failed ? <div className="text-sm"><p className="text-text-muted">The deadline could not be read.</p><Button size="sm" variant="secondary" className="mt-1.5" onClick={onRetry}>Retry</Button></div>
+        : !due ? <p className="text-sm text-text-muted">No deadline set</p>
+        : <div className="text-sm">
             <p className="font-medium" title={due.kind === "stage" ? "The current stage's deadline (Sample)" : "The due date on the government's letter"}>{due.shown ?? day(due.due)}
               {overdue ? <> <Pill tone="warn">Overdue</Pill></> : due.daysLeft !== null ? <span className="font-normal text-text-muted"> · {dueWords(due.daysLeft)}</span> : null}</p>
             <p className="text-text-muted [overflow-wrap:anywhere]">{due.label}</p>
@@ -108,7 +108,7 @@ export function CaseDetails({ caseId, children }: { caseId: string; children: Re
   };
   return (
     <FoldOut open={open} onToggle={onToggle} data-case-details={open ? "open" : "closed"} className="text-sm"
-      summary={<><span className="font-medium">Details</span><span className="whitespace-pre text-text-muted"> · IDs, client, team, questions</span></>}
+      summary={<><span className="font-medium">Details</span><span className="whitespace-pre text-text-muted"> · IDs, client, team, questions, portal</span></>}
       summaryClassName="inline-flex min-h-6 items-center rounded-sm text-text-link outline-none focus-visible:ring-[3px] focus-visible:ring-primary/40">
       <div className="mt-2 space-y-1.5 border-l-[3px] border-border pl-3" hidden={!open} data-case-details-body>{children}</div>
     </FoldOut>
@@ -124,8 +124,8 @@ export function PeopleCards<P extends { label: string; role: string }>({ people,
       <h3 id="overview-people-h" className="text-sm font-semibold">People</h3>
       <div className="flex flex-wrap items-stretch gap-3">
         {rest.length ? <ul className="grid min-w-0 flex-[2_1_24rem] grid-cols-[repeat(auto-fill,minmax(10rem,1fr))] gap-3" data-overview-people={rest.length}>
-          {rest.map((p, i) => <li key={i} className={CARD} data-overview-person={p.role}><span className="font-medium [overflow-wrap:anywhere]">{p.label}</span><span className="text-[13px] text-text-muted">{roleOf(p)}</span></li>)}
-        </ul> : <p className="flex-[2_1_24rem] text-[13px] text-text-muted" data-overview-people={0}>No people on this case yet</p>}
+          {rest.map((p, i) => <li key={i} className={CARD} data-overview-person={p.role}><span className="font-medium [overflow-wrap:anywhere]">{p.label}</span><span className="text-sm text-text-muted">{roleOf(p)}</span></li>)}
+        </ul> : <p className="flex-[2_1_24rem] text-sm text-text-muted" data-overview-people={0}>No people on this case yet</p>}
         {aside ? <div className="min-w-0 flex-[1_1_20rem]">{aside}</div> : null}
       </div>
     </section>

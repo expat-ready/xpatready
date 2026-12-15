@@ -35,7 +35,7 @@ export function AddFormButton({ caseId, filing, owner, disabled }: { caseId: str
     <li className="px-4 py-2" data-add-form={filing}>
       {/* r1c on #1248 (390 px): a long name wraps inside the button; the page never scrolls sideways. */}
       <Button ref={btn} size="sm" variant="ghost" className="h-auto min-h-8 max-w-full whitespace-normal py-1 text-left" disabled={!!disabled} title={disabled ?? undefined} onClick={() => setOpen(true)}><Plus aria-hidden /><span className="min-w-0 [overflow-wrap:anywhere]">Add a form to {owner}'s filing</span></Button>
-      {disabled ? <span className="ml-2 text-[13px] text-text-muted">{disabled}</span> : null}
+      {disabled ? <span className="ml-2 text-sm text-text-muted">{disabled}</span> : null}
       {open ? <AddFormPanel caseId={caseId} filing={filing} owner={owner} close={() => setOpen(false)} returnFocus={() => btn.current} /> : null}
     </li>
   );
@@ -90,7 +90,7 @@ function AddFormPanel({ caseId, filing, owner, close, returnFocus }: { caseId: s
                     <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">{f.title}</span>
                     {f.why_not ? <Pill tone="neutral">Not added</Pill> : <Pill tone={f.kind === "fills" ? "ok" : "info"}>{f.kind_words}</Pill>}
                   </div>
-                  <p className="text-[12px] text-text-muted">{f.edition ?? "No current edition"}{f.why_not ? ` · ${f.why_not.words}` : f.blank_why ? ` · ${f.blank_why}` : ""}</p>
+                  <p className="text-xs text-text-muted">{f.edition ?? "No current edition"}{f.why_not ? ` · ${f.why_not.words}` : f.blank_why ? ` · ${f.blank_why}` : ""}</p>
                 </li>
               ))}
             </ul>}
@@ -131,27 +131,27 @@ function Picked({ caseId, filing, form, subject, onAdded }: { caseId: string; fi
       <div className="flex flex-wrap items-center gap-2"><h3 className="min-w-0 text-sm font-semibold [overflow-wrap:anywhere]"><span className="mono">{x.form}</span> · {x.title}</h3><Pill tone={x.kind === "fills" ? "ok" : "info"}>{x.kind_words}</Pill></div>
       {x.why_not ? <Notice tone="warn" title="Not added">{x.why_not.words}</Notice> : null}
       {x.kind === "fills" && x.coverage ? (
-        <div className="text-[13px]" data-coverage={`${x.coverage.fills}/${x.coverage.total}`}>
+        <div className="text-sm" data-coverage={`${x.coverage.fills}/${x.coverage.total}`}>
           <p><strong>{x.coverage.fills} of {x.coverage.total}</strong> form fields fill from this case's confirmed facts. Its filling is proven for this edition; a form field with no confirmed fact on this case stays blank and is listed.</p>
           <FoldOut className="mt-1" summaryClassName="text-text-link" summary={<>Not on file ({x.coverage.boxes.filter((b) => b.state === "not_on_file").length})</>}>
             <ul className="mt-1 max-h-40 list-disc overflow-y-auto pl-5">{x.coverage.boxes.filter((b) => b.state === "not_on_file").map((b) => <li key={b.box} className="[overflow-wrap:anywhere]">{b.label}</li>)}</ul></FoldOut>
         </div>
-      ) : x.kind === "blank" ? <p className="text-[13px]">Blank official PDF: download it, fill it by hand, upload the completed copy.{x.blank_why ? ` ${x.blank_why}` : ""}</p> : null}
-      {x.same_as ? <p className="text-[13px] text-text-muted">{x.same_as.words}</p> : null}
+      ) : x.kind === "blank" ? <p className="text-sm">Blank official PDF: download it, fill it by hand, upload the completed copy.{x.blank_why ? ` ${x.blank_why}` : ""}</p> : null}
+      {x.same_as ? <p className="text-sm text-text-muted">{x.same_as.words}</p> : null}
       <fieldset className="space-y-1">
         <legend className="text-xs font-medium">Filed as</legend>
         {x.channels.length ? x.channels.map((c) => (
-          <label key={c} className="flex items-center gap-2 text-sm"><input type="radio" name={`ch-${form}`} value={c} checked={ch === c} disabled={fixed} onChange={() => setChannel(c)} />{CHANNEL[c] ?? c}{c === x.channel ? <span className="text-[12px] text-text-muted">(the default)</span> : null}</label>
+          <label key={c} className="flex items-center gap-2 text-sm"><input type="radio" name={`ch-${form}`} value={c} checked={ch === c} disabled={fixed} onChange={() => setChannel(c)} />{CHANNEL[c] ?? c}{c === x.channel ? <span className="text-xs text-text-muted">(the default)</span> : null}</label>
         )) : null}
-        <p className={`text-[12px] ${x.channels.length ? "text-text-muted" : "text-text-warn"}`}>{x.channel_why}</p>
+        <p className={`text-xs ${x.channels.length ? "text-text-muted" : "text-text-warn"}`}>{x.channel_why}</p>
       </fieldset>
       <fieldset className="space-y-1">
         <legend className="text-xs font-medium">Signature</legend>
-        <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={signed || pen} disabled={fixed || pen} onChange={(e) => setSigned(e.target.checked)} />{pen ? "Signed in pen" : "Needs a signature"}{(signed || pen) && x.signers_words ? <span className="text-[12px] text-text-muted">({x.signers_words})</span> : null}</label>
+        <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={signed || pen} disabled={fixed || pen} onChange={(e) => setSigned(e.target.checked)} />{pen ? "Signed in pen" : "Needs a signature"}{(signed || pen) && x.signers_words ? <span className="text-xs text-text-muted">({x.signers_words})</span> : null}</label>
         {!signed && !pen ? <Field label="Why it needs no signature" hint="Recorded with the form (required)."><Textarea value={signWhy} onChange={(e) => setSignWhy(e.target.value)} /></Field> : null}
       </fieldset>
       <Field label={paperWhy ? "Why it is filed on Paper (required)" : "Reason (optional)"} hint="Shown on the form's tag."><Input value={reason} onChange={(e) => setReason(e.target.value)} maxLength={500} /></Field>
-      {err ? <p role="alert" className="text-[13px] text-text-danger">{err}</p> : null}
+      {err ? <p role="alert" className="text-sm text-text-danger">{err}</p> : null}
       <Button busy={busy} disabled={!!x.why_not || !ch || (!signed && !pen && !signWhy.trim()) || (paperWhy && !reason.trim())} onClick={() => void add()}>Add to {x.person}'s filing</Button>
     </section>
   );
@@ -180,7 +180,7 @@ export function AddedTag({ caseId, f, recorded }: { caseId: string; f: CaseForm;
       {a.newer_edition ? <Pill tone="info" title={a.newer_edition}>A newer edition exists</Pill> : null}
       {!recorded && !removing ? <Button size="sm" variant="ghost" onClick={() => setRemoving(true)}><Trash2 aria-hidden />Remove from this filing</Button> : null}
       {removing ? (
-        <span role="group" aria-label={`Remove ${f.form}`} className="inline-flex flex-wrap items-center gap-2 text-[13px]">
+        <span role="group" aria-label={`Remove ${f.form}`} className="inline-flex flex-wrap items-center gap-2 text-sm">
           <Input aria-label="Why it is removed (required)" placeholder="Why it is removed (required)" value={why} onChange={(e) => setWhy(e.target.value)} className="h-8 w-64" autoFocus />
           <Button size="sm" variant="destructive" busy={busy} disabled={!why.trim()} onClick={() => void remove()}>Remove {f.form}</Button>
           <Button size="sm" variant="ghost" onClick={() => { setRemoving(false); setWhy(""); }}>Cancel</Button>
@@ -228,7 +228,7 @@ export function BlankRow({ caseId, f, recorded }: { caseId: string; f: CaseForm;
           <Button size="sm" variant={b.completed ? "secondary" : "default"} busy={busy} onClick={() => input.current?.click()}><Upload aria-hidden />{b.completed ? "Upload a new completed copy" : "Upload the completed copy"}</Button>
         </> : null}
       </div>
-      <p className="text-[13px] text-text-muted [overflow-wrap:anywhere]">{f.title}. Fill it by hand{f.channel === "PAPER" ? ", sign it in pen" : ", have it signed"} and upload the completed copy: that one upload is the copy filed. Nothing on it is filled from the case.</p>
+      <p className="text-sm text-text-muted [overflow-wrap:anywhere]">{f.title}. Fill it by hand{f.channel === "PAPER" ? ", sign it in pen" : ", have it signed"} and upload the completed copy: that one upload is the copy filed. Nothing on it is filled from the case.</p>
     </li>
   );
 }

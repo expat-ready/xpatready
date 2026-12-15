@@ -60,6 +60,8 @@ model Filing {
   active            Boolean  @default(true)
   status            String   @default("NOT_STARTED")
   applicationNumber String?  @map("application_number")
+  /// SA1B-VALIDITY (SA-1B-155): the day staff aim to file it, set by staff; documents are checked against it (else today).
+  targetFilingOn    DateTime? @map("target_filing_on") @db.Date
   createdAt         DateTime @default(now()) @map("created_at") @db.Timestamptz
   /// C8.2: the record of the submission (one, BR-15), each person's UCI, the number's corrections, its tasks.
   record            FilingRecord?
