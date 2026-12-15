@@ -68,15 +68,16 @@ export function requirementsOf(rules: SnapRules[] | null, stream: string, on: st
   return anyOf.length ? [...req, one("one_of", anyOf)] : req;
 }
 
-type Run = { start: string; last: string; days: number; open: boolean };
+/** `end`: the latest end date recorded on a run still posted (null when a channel of it has none). */
+type Run = { start: string; last: string; days: number; open: boolean; end: string | null };
 /** Every run of consecutive days of these channels, oldest first, counted to `upTo` (the day before it is the last that counted). */
 export function runsOf(spans: Pick<Span, "startOn" | "endOn">[], upTo: string): Run[] {
   const yesterday = addDays(upTo, -1), runs: Omit<Run, "days">[] = [];
-  const ps = spans.filter((s) => s.startOn <= upTo).map((s) => ({ start: s.startOn, last: s.endOn && s.endOn < yesterday ? s.endOn : yesterday, open: !s.endOn || s.endOn >= upTo }))
+  const ps = spans.filter((s) => s.startOn <= upTo).map((s) => ({ start: s.startOn, last: s.endOn && s.endOn < yesterday ? s.endOn : yesterday, open: !s.endOn || s.endOn >= upTo, end: s.endOn ?? null }))
     .sort((a, b) => a.start.localeCompare(b.start));
   for (const p of ps) {
     const run = runs.at(-1);
-    if (run && p.start <= addDays(run.last, 1)) runs[runs.length - 1] = { start: run.start, last: p.last > run.last ? p.last : run.last, open: run.open || p.open };
+    if (run && p.start <= addDays(run.last, 1)) runs[runs.length - 1] = { start: run.start, last: p.last > run.last ? p.last : run.last, open: run.open || p.open, end: run.end === null || p.end === null ? null : p.end > run.end ? p.end : run.end };
     else runs.push({ ...p });
   }
   return runs.map((r) => ({ ...r, days: Math.max(0, daysBetween(r.start, r.last) + 1) }));
@@ -95,7 +96,10 @@ export function clockOf(req: Requirement, spans: Span[], today: string, submitte
   const runs = req.kinds.flatMap((k) => runsOf(spans.filter((s) => s.kind === k), at));
   if (!runs.length) return { ...base, state: "NOT_STARTED", words: "not started" };
   const latest = (r: Run) => (r.open ? null : addDays(r.last, window - min + 1));
-  const view = (r: Run) => ({ ...base, day: r.days, runStart: r.start, earliestComplete: addDays(r.start, min), latestSubmission: latest(r) });
+  // A run carries dates only if it can reach the minimum: it already has, or it is still posted with no recorded end
+  // before the minimum. An ad recorded to end short of it never completes (fresh reviews I1 on 8b5ed3b69e and 2c03d4953a).
+  const reaches = (r: Run) => r.days >= min || (r.open && (r.end === null || daysBetween(r.start, r.end) + 1 >= min));
+  const view = (r: Run) => ({ ...base, day: r.days, runStart: r.start, earliestComplete: reaches(r) ? addDays(r.start, min) : null, latestSubmission: reaches(r) ? latest(r) : null });
   // A run that ended short of the minimum can never complete: it carries no dates (fresh review I1).
   const undated = { earliestComplete: null, latestSubmission: null };
   const met = runs.filter((r) => r.days >= min);
