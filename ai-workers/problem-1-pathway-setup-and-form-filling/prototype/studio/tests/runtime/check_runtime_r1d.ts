@@ -100,11 +100,11 @@ async function main() {
 
   // ── Lead answer to break M3 (P-71/P-72): a required repeating group with no entries blocks until "none apply" is
   // answered and confirmed for it; "none apply" is a fact like any other.
-  type G = { subjectId: string; section: string; group: { required: boolean; client: boolean; rows: number; none_apply: { id: string; value: boolean; confirmed: boolean; status: string } | null } | null };
+  type G = { subjectId: string; section: string; list_piece?: { index: number; of: number }; group: { required: boolean; client: boolean; rows: number; none_apply: { id: string; value: boolean; confirmed: boolean; status: string } | null } | null };
   const blockedGroups = (x: Form) => x.readiness.missing.filter((m) => m.fact.startsWith("group:")).map((m) => m.fact.slice(6));
   const groupsP = blockedGroups(f);
   ok("M3 fail: IMM 5257 for the principal is blocked by its required groups with no entries, each named and \"not answered\"", groupsP.length >= 2 && f.readiness.missing.filter((m) => m.fact.startsWith("group:")).every((m) => m.reason === "not answered"), groupsP);
-  const sqrGroups = async (actor = CLIENT): Promise<G[]> => ((await call("GET", `/runtime/cases/${caseId}/questionnaire?mode=sqr`, undefined, actor)).body.sections as G[]).filter((x) => x.subjectId === P && x.group);
+  const sqrGroups = async (actor = CLIENT): Promise<G[]> => ((await call("GET", `/runtime/cases/${caseId}/questionnaire?mode=sqr`, undefined, actor)).body.sections as G[]).filter((x) => x.subjectId === P && x.group && (x.list_piece?.index ?? 1) === 1); // QA-1127: a list's later piece (<group>~e2) shows more of its entries' questions; the group is its piece 1
   const gc = (await sqrGroups()).find((x) => groupsP.includes(x.section) && x.group!.client)!.section;
   const put = (g: string, noneApply: boolean, expectedId: string | null, actor = CLIENT, subject = P) => call("PUT", `/runtime/cases/${caseId}/groups/${subject}/${g}/none-apply`, { noneApply, expectedId }, actor);
   r = await put(gc, true, null);
