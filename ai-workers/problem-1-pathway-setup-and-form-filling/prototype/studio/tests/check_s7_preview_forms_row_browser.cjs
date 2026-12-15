@@ -2,8 +2,7 @@
 // button at least 16rem wide, the name never one word a line) and the Applies pill does not cover the name; at 1440 px the
 // same line still fits on one row (the fail side: the fix only wraps where the row is too narrow).
 // Isolated copy only (never :4400):
-//   zsh studio/tools/isolated.sh s7 4462 start AI_LIVE=off PLATFORM_IDENTITY=local && \
-//   node studio/tests/check_s7_preview_forms_row_browser.cjs 4462 xr_studio_s7
+//   zsh studio/tools/isolated.sh s7 4462 start AI_LIVE=off PLATFORM_IDENTITY=local && node studio/tests/check_s7_preview_forms_row_browser.cjs 4462 xr_studio_s7
 const STUDIO = require("path").resolve(__dirname, "..");
 const { chromium } = require(STUDIO + "/node_modules/playwright");
 const { execFileSync } = require("child_process");
