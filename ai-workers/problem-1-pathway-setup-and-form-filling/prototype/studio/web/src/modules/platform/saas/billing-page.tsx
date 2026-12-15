@@ -79,15 +79,16 @@ function Summary() {
   React.useEffect(() => { if (stripeError) errorBox.current?.focus(); }, [stripeError]);
   // R1.91-2 (concept change-plan r2): the Owner's Change plan (BR-1), the period and the booked move (BR-6, challenge M4).
   const canChange = me.keys.includes(CHANGE_KEY);
-  // QA-1308 (film path): the period and the booked move are read when the Owner first presses Change plan, never on open,
-  // so a server with no billing provider says so only after a press, in the note under the plan; once read, it stays for
-  // this visit (review N1: gcTime 0, so a later visit never shows an old answer without reading it again).
+  // QA-1308 (film path): the period and the booked move (BR-6) are read on open only where a billing provider is set up
+  // (the record's planChangeReady, breaker I-1), else when the Owner first presses Change plan; a refusal is said only after
+  // a press, in the note under the plan, never on open. Once read, it stays for this visit (review N1: gcTime 0, so a later
+  // visit never shows an old answer without reading it again).
   const [asked, setAsked] = React.useState(false);
   // Review I1: a press that finds the change blocked (a booked move, a cancel) turns Change plan off under the focus; focus
   // then goes to the result: Withdraw when a move is booked, else the reason line.
   const [toResult, setToResult] = React.useState(0), focused = React.useRef(0);   // presses that found it blocked; the last one focused
   const offLine = React.useRef<HTMLParagraphElement>(null);
-  const st = useQuery({ queryKey: ["pf", "billing", "change-state", token], enabled: !!token && canChange && asked, retry: false, gcTime: 0, queryFn: async () => ChangeState.parse(await staffApi("/platform/billing/change-plan")) });
+  const st = useQuery({ queryKey: ["pf", "billing", "change-state", token], enabled: !!token && canChange && (asked || q.data?.planChangeReady === true), retry: false, gcTime: 0, queryFn: async () => ChangeState.parse(await staffApi("/platform/billing/change-plan")) });
   const [changing, setChanging] = React.useState(false);
   const [withdrawing, setWithdrawing] = React.useState<"ask" | "busy" | null>(null);
   const [changeNote, setChangeNote] = React.useState<{ tone: "ok" | "danger"; text: string } | null>(null);

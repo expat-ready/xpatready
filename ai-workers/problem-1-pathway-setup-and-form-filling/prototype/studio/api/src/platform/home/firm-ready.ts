@@ -13,6 +13,8 @@ import { BRAND_COLOUR } from "../branding/branding.ts";
 import { IMAGE_SETTING } from "../branding/image-setting.ts";
 import { seatLimitOf } from "../entitlements/limits.ts";
 
+/** The key Plan and billing's tax numbers write asks (api/src/platform/billing/routes.ts, PUT billing/tax-numbers). */
+const TAX_NUMBERS_KEY = "agent/subscription:cancel";
 export type FirmReadyKey = "branding" | "team" | "hours" | "web-form" | "retainer" | "import" | "billing";
 /** The items in the order Home shows them, each with the key its page's write route asks (null: everyone's own). */
 export const FIRM_READY_ITEMS: ReadonlyArray<{ key: FirmReadyKey; needs: string | null }> = [
@@ -38,7 +40,7 @@ export class FirmReadiness {
   constructor(@Inject(Db) private readonly db: Db) {}
 
   /** Whether each of `which` is done for this firm (and, for hours, this person); only the items asked are read. */
-  async check(firmId: string, staffId: string, which: readonly FirmReadyKey[]): Promise<Record<FirmReadyKey, boolean>> {
+  async check(firmId: string, staffId: string, which: readonly FirmReadyKey[], o: { taxNumbers: boolean } = { taxNumbers: true }): Promise<Record<FirmReadyKey, boolean>> {
     const want = new Set(which), f = firmScope(firmId).firmId;
     const read = async (k: FirmReadyKey, q: () => Promise<boolean>) => [k, want.has(k) ? await q() : false] as const;
     const pairs = await Promise.all([
@@ -75,14 +77,16 @@ export class FirmReadiness {
       read("import", async () => (await this.db.platImportBatch.count({ where: firmScope(f, { finishedAt: { not: null }, state: { not: "FAILED" as const } }) })) > 0),
       // Billing set up: the firm's live (newest not ENDED, as the webhook reads it) subscription is ACTIVE, i.e. paid, and
       // Plan and billing asks for nothing more (QA-1308: Home and that page agree): the business address saved and, for a
-      // firm we ask (in Canada), its sales tax numbers recorded, read as that page reads them (taxNumbersView).
+      // firm we ask (in Canada), its sales tax numbers recorded, read as that page reads them (taxNumbersView). The tax
+      // numbers count only for a person who may record them (the Owner's agent/subscription:cancel, breaker I-3): an Admin
+      // is never shown a step they cannot finish.
       read("billing", async () => {
         const s = await this.db.platformSubscription.findFirst({ where: firmScope(f, { status: { not: "ENDED" as const } }), orderBy: { createdAt: "desc" }, select: { status: true } });
         if (s?.status !== "ACTIVE") return false;
         const firm = await this.db.platformFirm.findFirst({ where: ownFirm(f), select: { countryCode: true, businessAddress: true } });
         if (!firm) return false;
         const t = taxNumbersView(firm, await taxOf(this.db, f));
-        return t.addressSaved && (!t.asked || t.recorded);
+        return t.addressSaved && (!o.taxNumbers || !t.asked || t.recorded);
       }),
     ]);
     return Object.fromEntries(pairs) as Record<FirmReadyKey, boolean>;
@@ -95,7 +99,7 @@ export class FirmReadiness {
   async forStaff(s: Pick<StaffContext, "firmId" | "staffId" | "keys">): Promise<FirmReady> {
     let mine = itemsFor(s.keys).map((i) => i.key);
     if (mine.includes("team") && await this.oneSeat(s.firmId)) mine = mine.filter((k) => k !== "team");
-    const done = await this.check(s.firmId, s.staffId, mine);
+    const done = await this.check(s.firmId, s.staffId, mine, { taxNumbers: s.keys.includes(TAX_NUMBERS_KEY) });
     const items = mine.map((key) => ({ key, done: done[key] }));
     return { items, done: items.filter((i) => i.done).length, total: items.length };
   }

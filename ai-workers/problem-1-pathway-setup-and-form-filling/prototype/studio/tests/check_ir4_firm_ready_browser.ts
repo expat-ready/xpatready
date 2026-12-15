@@ -188,6 +188,14 @@ try {
   const paidNoAddress = await doneB("billing");
   await db.platformFirm.update({ where: { id: firmB.id }, data: { businessAddress: { street_number: "100", street_name: "Sample Street", city: "Toronto", province_state: "ON", postal_code: "M5V 0A1", country: "CA" } } });
   const paidNoTax = await doneB("billing");
+  // Breaker I-3: an Admin sees the step (agent/subscription:update-card) but may not record the tax numbers (the Owner's
+  // agent/subscription:cancel), so for the Admin the step is done once paid with the address saved.
+  const adminEmail = `ir4-admin-b-${run}@sample-firm.example.com`;
+  const adminB = await db.platformStaff.create({ data: { firmId: firmB.id, email: adminEmail, displayName: `Sample Admin B ${run}`, status: "ACTIVE" } });
+  await db.platformRoleGrant.create({ data: { firmId: firmB.id, staffId: adminB.id, role: "ADMIN", grantedBy: "test:ir4" } });
+  const adminItem = (await ready(await signIn(keyB, adminEmail))).items.find((i) => i.key === "billing");
+  ok("IR-4 FR5 billing (breaker I-3): for an Admin, who may not record tax numbers, a paid firm with its address saved has Set up billing done; for the Owner it waits on the tax numbers",
+    adminItem?.done === true && paidNoTax === false, { adminItem, paidNoTax });
   await db.platformFirmTax.create({ data: { firmId: firmB.id, gstHstNumber: "123456789 RT 0001" } });
   ok("IR-4 FR5 billing: a TRIAL subscription holding a Stripe subscription id (no card) and an older ENDED row are not done; the live row ACTIVE is, once (QA-1308) the address is saved and the tax numbers recorded",
     trialDone === false && paidNoAddress === false && paidNoTax === false && (await doneB("billing")) === true && !!old.id, { trialDone, paidNoAddress, paidNoTax });

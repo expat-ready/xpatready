@@ -99,10 +99,12 @@ async function serve(route: Route) {
   return answer(() => changes.change(owner, body));
 }
 /** The copy's billing read, with what Stripe would say (card on file, cancel set) filled in from the fake. */
-async function billingRead(route: Route) {
+async function billingRead(route: Route, ready: boolean) {
   const r = await route.fetch(), b = await r.json();
   const s = stripe.subs.get("sub_pc1");
-  await route.fulfill({ response: r, json: { ...b, cardOnFile: true, cancelAtPeriodEnd: s?.cancelAtPeriodEnd ?? false, billingAvailable: true } });
+  // QA-1308: a page served by the Stripe fake is a copy with a billing provider (planChangeReady); the copy's own answer
+  // (no key: false) is kept for a page without it.
+  await route.fulfill({ response: r, json: { ...b, cardOnFile: true, cancelAtPeriodEnd: s?.cancelAtPeriodEnd ?? false, billingAvailable: true, planChangeReady: ready || b.planChangeReady } });
 }
 
 async function signIn(email: string) {
@@ -121,7 +123,7 @@ async function newPage(tok: string, o: { width?: number; owner?: boolean } = {})
   ctx.on("request", (r) => { if (/stripe\.com/.test(r.url())) stripeHits.push(r.url()); });
   p.on("pageerror", (e) => errors.push(String(e)));
   if (o.owner !== false) await p.route("**/api/platform/billing/change-plan**", serve);
-  await p.route("**/api/platform/billing", billingRead);
+  await p.route("**/api/platform/billing", (r) => billingRead(r, o.owner !== false));
   return p;
 }
 const visit = async (p: Page) => { await p.goto(`${BASE}/settings/billing`); await p.locator("[data-billing-summary]").waitFor({ timeout: 30_000 }); await p.waitForLoadState("networkidle"); };
@@ -161,7 +163,8 @@ try {
   // Copilot (PR #4781), QA-1308: the press reads the change state (the period) first; the panel waits for it, so it never opens on a guess.
   const ph = await newPage(tO); let release: () => void = () => {}; const held = new Promise<void>((r) => { release = r; });
   await ph.route("**/api/platform/billing/change-plan", async (r) => { if (r.request().method() === "GET") await held; await r.fallback(); });
-  await visit(ph); await ph.locator("[data-change-plan]").click();
+  await ph.goto(`${BASE}/settings/billing`); await ph.locator("[data-change-plan]").waitFor({ timeout: 30_000 });   // the read on open is held: no network idle
+  await ph.locator("[data-change-plan]").click();
   await ph.waitForTimeout(300);
   const offWhileLoading = await ph.locator("[data-change-plan]").isDisabled() && await ph.getByRole("dialog", { name: "Change plan" }).count() === 0;
   release();
@@ -261,16 +264,11 @@ try {
   const focusNote = await p.evaluate(() => !!document.activeElement?.querySelector("[data-change-note]"));
   ok("R1.91-2 keyboard (break m2): after booking, focus is on the result, not lost to the page", focusNote);
   await shot(p, "1440-booked");
-  // QA-1308: a booked move after a reload: no line on open (nothing read); the first press reads it, shows the line with
-  // Withdraw and the reason, and opens no panel.
-  await visit(p);
-  const bookedOnOpen = await p.locator("[data-change-booked]").count();
-  await p.locator("[data-change-plan]").focus(); await p.keyboard.press("Enter"); await p.locator("[data-change-booked]").waitFor({ timeout: 20_000 });
-  // Review round 1, I1: the press turned Change plan off under the focus; focus goes to the result (Withdraw), never <body>.
-  const onWithdraw = await p.waitForFunction(() => document.activeElement?.hasAttribute("data-change-withdraw") ?? false, null, { timeout: 3_000 }).then(() => true, () => false);
-  ok("QA-1308 BR-6 pass (booked, after a reload): nothing on open; the press (keyboard) shows the booked line and \"Withdraw the booked change first.\", Change plan off, no panel, focus on Withdraw",
-    bookedOnOpen === 0 && (await text(p, "[data-change-off]")) === "Withdraw the booked change first." && await p.locator("[data-change-plan]").isDisabled() && await p.getByRole("dialog", { name: "Change plan" }).count() === 0 && onWithdraw,
-    { bookedOnOpen, onWithdraw, focus: await p.evaluate(() => document.activeElement?.tagName) });
+  // QA-1308 (breaker I-1): with a billing provider the booked move shows on open after a reload, as BR-6 says: the line,
+  // Withdraw and "Withdraw the booked change first.", Change plan off.
+  await visit(p); await p.locator("[data-change-booked]").waitFor({ timeout: 20_000 });
+  ok("QA-1308 BR-6 pass (booked, after a reload, with a billing provider): on open the booked line, Withdraw and \"Withdraw the booked change first.\", Change plan off",
+    await p.locator("[data-change-withdraw]").count() === 1 && (await text(p, "[data-change-off]")) === "Withdraw the booked change first." && await p.locator("[data-change-plan]").isDisabled());
   await p.locator("[data-change-withdraw]").click();
   const ask = await text(p, "[data-withdraw-ask]");
   await p.getByRole("button", { name: "Keep it booked" }).click();
@@ -286,6 +284,18 @@ try {
   await p.locator("[data-change-withdraw]").click(); await p.locator("[data-withdraw-confirm]").click();
   await p.locator("[data-change-booked]").waitFor({ state: "detached", timeout: 20_000 });
   ok("R1.91-2 BR-6 fail (withdraw): asked once (\"Keep your current plan after …?\"); Keep it booked changes nothing; Withdraw removes the line, the booking and Stripe's schedule, Change plan on again", /^Keep your current plan after .+\?$/.test(ask ?? "") && kept === "1" && openBookings() === "0" && stripe.renewals.size === 0 && /^Withdrawn\. You stay on Team/.test((await text(p, "[data-change-note]")) ?? "") && await p.locator("[data-change-plan]").isEnabled(), { ask, kept });
+  // Review I1, breaker I-2: a move booked elsewhere (another tab) after the page read the state: the keyboard press reads
+  // it again, shows the booked line, opens no panel, and focus goes to Withdraw, never <body>.
+  await visit(p);
+  const pv2 = await withFirm(A, () => changes.preview(owner, { plan: "solo", period: "month" }));
+  await withFirm(A, () => changes.change(owner, { plan: "solo", period: "month", prorationDate: pv2.prorationDate, kind: pv2.kind, amountDueNowCents: pv2.amountDueNowCents }));
+  const bookedBefore = await p.locator("[data-change-booked]").count();
+  await p.locator("[data-change-plan]").focus(); await p.keyboard.press("Enter"); await p.locator("[data-change-booked]").waitFor({ timeout: 20_000 });
+  const onWithdraw = await p.waitForFunction(() => document.activeElement?.hasAttribute("data-change-withdraw") ?? false, null, { timeout: 3_000 }).then(() => true, () => false);
+  ok("Review I1 pass: a move booked in another tab: the keyboard press shows the booked line, no panel, Change plan off, focus on Withdraw",
+    bookedBefore === 0 && onWithdraw && await p.locator("[data-change-plan]").isDisabled() && await p.getByRole("dialog", { name: "Change plan" }).count() === 0,
+    { bookedBefore, onWithdraw, focus: await p.evaluate(() => document.activeElement?.tagName) });
+  await withFirm(A, () => changes.withdraw(owner));
 
   // ------------------------------------------------------------------------------------------ BR-7 hold and overdue
   await setSub({ status: "OVERDUE" });

@@ -27,7 +27,7 @@ const ITEM: Record<(typeof FIRM_READY_KEYS)[number], { title: string; why: strin
   retainer: { title: "Upload your retainer template", why: "Each new client signs your own retainer.", to: "/front-office/settings/retainer-templates" },
   // PL-12 (CR-356): done once one import run has finished (people or open cases, through PF-10s's Import page).
   import: { title: "Import your clients", why: "Bring your clients and open matters from a spreadsheet (CSV).", to: "/platform/import" },
-  billing: { title: "Set up billing", why: "Add a card, your business address and your sales tax numbers, so your plan carries on after the trial.", to: "/settings/billing" },
+  billing: { title: "Set up billing", why: "Add a card and finish what Plan and billing asks for, so your plan carries on after the trial.", to: "/settings/billing" },
 };
 const known = (k: string): k is keyof typeof ITEM => k in ITEM;
 

@@ -15,6 +15,8 @@ export const Billing = z.object({
   /** SA4-TAXNUM: the firm's sales tax numbers (absent on an older server: not shown). */
   taxNumbers: z.object({ asked: z.boolean(), quebec: z.boolean(), addressSaved: z.boolean(), gstHstNumber: z.string().nullable(), qstNumber: z.string().nullable(), notRegistered: z.boolean(), recorded: z.boolean(), version: z.string().nullable(),
     formats: z.object({ gstHst: z.string(), qst: z.string() }) }).optional(),
+  /** QA-1308: a billing provider is set up here (absent on an older server: read on a press only). */
+  planChangeReady: z.boolean().optional(),
 });
 export type Billing = z.infer<typeof Billing>;
 export type AddressValue = z.infer<typeof Address>;
