@@ -1,4 +1,4 @@
-Title: qa: MINOR-SWEEP-E1 (close by evidence, batch 1) — QA-76..QA-292: 15 Minor rows closed with proof, 53 left open with notes and class tags
+Title: qa: capability MINOR-SWEEP-E1 — QA-76..QA-292: 9 Minor rows closed with proof (each check run twice); open rows noted in the report
 
 Records and one check line only (no app code). Lane: qa, cloud copy, isolated copies only, AI_LIVE off, US$0. Asked by the tech lead through the Founder desk, 15 Dec; batch rule from Lead 3: a records PR as soon as rows are proven, tags on open rows are notes only.
 
@@ -9,8 +9,10 @@ Records and one check line only (no app code). Lane: qa, cloud copy, isolated co
 ## Verdict
 Open Minor rows QA-76..QA-292 on main: 96. Skipped 28 that open PRs close (#6885, #6897, #6898, #6938: 76, 78, 80, 118, 123, 136, 138, 139, 140, 141, 142, 147, 150, 151, 158, 172, 173, 189, 190, 202, 203, 240, 249, 267, 268, 269, 289, 291). **68 checked: 15 closed with proof** (each row's own check or walk, run twice), **53 left open**, each with a one-line note in its row and a class tag below (tags are notes only; nothing moved on them: {'REAL': 32, 'COSMETIC-OFF-JOURNEY': 20, 'DUP': 1}). Fewer than 25 closed: this range holds no more rows that are fixed on main.
 
-## Closed (15)
-QA-104, QA-106, QA-109, QA-112, QA-114, QA-115, QA-116, QA-117, QA-124, QA-177, QA-178, QA-179, QA-186, QA-204, QA-274. Proof per row: `qa/BUGS-CLOSED.md` and `history/qa-bugs-closed-2026-12-15-sweep-e1.md` (rows moved word for word).
+**Merged with main 15 Dec (the tech lead: keep main's rows, delete only the rows closed here; closed rows go in the lane's own file under qa/reports, not into `qa/BUGS-CLOSED.md`):** QA-274 had been closed on main first (qa after-merge 14 Dec, 47317b9936) and QA-177, QA-178, QA-179, QA-186, QA-204 by sweep B2 (9ad870b566), so this PR closes **9**: QA-104, 106, 109, 112, 114, 115, 116, 117, 124. The notes this sweep first wrote into open rows were dropped with main's copy of `qa/BUGS.md`; they stand, with their class tags, in this report and the PR body only.
+
+## Closed here (9)
+QA-104, QA-106, QA-109, QA-112, QA-114, QA-115, QA-116, QA-117, QA-124. Proved too, closed on main first: QA-177, QA-178, QA-179, QA-186, QA-204 (sweep B2), QA-274 (after-merge 14 Dec). Proof per row, rows moved word for word: `qa/reports/2026-12-15-capability-minor-sweep-e1-closed-rows.md`.
 
 ## Checks run (main 72ddc35cc, each twice)
 | Check | Rows | Result |
@@ -95,9 +97,8 @@ QA-91's two checks need STUDIO_AI_LIVE=approved with the fake launcher; this swe
 * QA-261 and QA-216 share one cause (`pages/workspace/finder.tsx:204` reads "AI found N forms" for any run): one forms row fixes both. *Later*, *Capability*.
 
 ## Files
-* `qa/BUGS.md`: 15 rows moved out; 53 rows get a "Sweep E1, 15 Dec" note.
-* `qa/BUGS-CLOSED.md`: 15 rows with proof.
-* `history/qa-bugs-closed-2026-12-15-sweep-e1.md`: the 15 rows word for word, with proof.
+* `qa/BUGS.md`: the 9 rows closed here removed, nothing else (after the merge of main).
+* `qa/reports/2026-12-15-capability-minor-sweep-e1-closed-rows.md`: the 9 rows word for word, with proof.
 * `qa/reports/2026-12-15-capability-minor-sweep-e1.md`: the report.
 * `prototype/studio/tests/qa/check_qa_am_1101b_walk.cjs`: the QA-124 step reads the control's current name.
 

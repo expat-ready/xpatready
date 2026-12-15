@@ -1,6 +1,8 @@
-# qa findings closed on 15 Dec 2026 by MINOR-SWEEP-E1 (moved word for word from `qa/BUGS.md`, AGENTS.md rule 8)
+# qa findings closed on 15 Dec 2026 by MINOR-SWEEP-E1 (moved word for word from `qa/BUGS.md`, AGENTS.md rule 8; this file is the record of the rows closed here: the tech lead, 15 Dec, closed rows go in the lane's own file under qa/reports, not into BUGS-CLOSED.md)
 
 Sweep E1 (records and checks only, from the tech lead): the open Minor rows QA-76..QA-292 that open PRs #6885, #6897, #6898 and #6938 do not close, re-checked on main 72ddc35cc by each row's own check or walk, run twice on isolated copies (AI_LIVE off, US$0). Report: `qa/reports/2026-12-15-capability-minor-sweep-e1.md`.
+
+After the merge of main (15 Dec): QA-274 was closed on main first (qa after-merge 14 Dec, 47317b9936) and QA-177, QA-178, QA-179, QA-186, QA-204 by sweep B2 (9ad870b566); this sweep's proofs agree and are in `qa/reports/2026-12-15-capability-minor-sweep-e1.md`. Closed here: 9.
 
 ## QA-104 — closed 15 Dec 2026, sweep E1
 
@@ -73,45 +75,3 @@ Proof: Fixed on main: the toast is built from `api/src/fact-sources.ts:201` "Pro
 Row as it stood:
 
 | QA-124 | UX · Minor | C4.2 · PRODUCT §4 | 751cbc42 (after-merge) | Bulk toast: "Pre-qualification on on 1 question" … | runtime | Open |
-
-## QA-177 — closed 15 Dec 2026, sweep E1
-
-Proof: Fixed by MINOR-BATCH-S2 (on main): `web/src/components/source-quote.ts:6` `itemQuoteFor` prefills the item's quote only when `statesValue` says it states the number, else empty with the hint. Run on main 72ddc35cc: `tests/check_minor_batch_s2.ts` 21/21 twice on one isolated copy (the check resets it first), exit 0, its "QA-177" lines PASS.
-
-Row as it stood:
-
-| QA-177 | UX · Minor | C5.4 · P-240, P-279 | 8893b4a2 (after-merge) | The Source panel prefills the source words with the item's own quote, which for some numbers does not contain the number ("Passport issue date: before 2019-06-07"), so Save is refused with "These words do not state 2019-06-07" and the author must type the words. The hint says so. Expected: prefill only words that state the number, or leave the field empty with the hint | screens (G1 follow-ups) | Fixed (MINOR-BATCH-S2, branch claude/elegant-fermat-izzody: the Source panel fills in the item's own quote only when it states the number (engine `statesValue`, the server's own test); otherwise the words start empty with "Copy the words from the page that state 18."; check `tests/check_minor_batch_s2.ts` 21/21 on the branch; on main e57e8e959 every fix line fails); qa retest |
-
-## QA-178 — closed 15 Dec 2026, sweep E1
-
-Proof: Not reproduced, closed on its proof (no code): `tests/check_minor_batch_s2.ts` line "QA-178 (proof)": after Approve and release on Review and release the header reads the new release and "draft matches the release" without a reload. Run on main 72ddc35cc: 21/21 twice on one isolated copy (the check resets it first), exit 0, the QA-178 line PASS.
-
-Row as it stood:
-
-| QA-178 | Bug · Minor (timing, not reproduced) | C5.4, C11.10 · EXPERIENCE (one clear state) | 8893b4a2 (after-merge) | Right after Approve and release, the combination header still read "In Release 1 · 17 draft changes" and "Forms 2 to do"; after a reload it was right (Release 2, "draft matches the release"). Expected: the header updates when the release lands | screens | Not reproduced, provisional close, no code (MINOR-BATCH-S2, branch claude/elegant-fermat-izzody, 13 Dec): on main e57e8e959, Approve and release on the Visitor visa Review and release tab turns the header to "In Release 8 · draft matches the release" without a reload; proof line "QA-178 (proof)" in `tests/check_minor_batch_s2.ts`, PASS on main and the branch. qa confirms |
-
-## QA-179 — closed 15 Dec 2026, sweep E1
-
-Proof: Fixed by MINOR-BATCH-S2 (on main): `web/src/pages/programs.tsx:310` "Needs you 5 combinations", `web/src/pages/to-review.tsx:71` "Needs you · n items". Run on main 72ddc35cc: `tests/check_minor_batch_s2.ts` 21/21 twice on one isolated copy (the check resets it first), exit 0, its "QA-179" lines PASS.
-
-Row as it stood:
-
-| QA-179 | UX · Minor | C11.10 · P-273, P-287 (Needs you must match for every role) | dfa0daf4 (after-merge) | Programs' "Needs you" counts combinations (5), and To review's "Needs you" counts rows (16 for the author, 17 for the approver and expert): the same label carries two different numbers. The 2 held files (no combination) count on To review only. The combinations flagged now agree for every role. Expected: one number per label, or each label names its unit ("5 combinations need you" / "17 items need you"), with held files shown on both or named apart | screens (UX-A) | Fixed (MINOR-BATCH-S2, branch claude/elegant-fermat-izzody: each label names its unit: Programs "Needs you 5 combinations", To review "Needs you · 10 items" (every view's count says items); check `tests/check_minor_batch_s2.ts` 21/21 on the branch; on main e57e8e959 every fix line fails); qa retest |
-
-## QA-186 — closed 15 Dec 2026, sweep E1
-
-Proof: Fixed by MINOR-BATCH-S2 (on main): `web/src/pages/release.tsx:48-51` counts only the combinations' own draft changes. Run on main 72ddc35cc: `tests/check_minor_batch_s2.ts` 21/21 twice on one isolated copy (the check resets it first), exit 0, its "QA-186" lines PASS (including break N2, library changes only).
-
-Row as it stood:
-
-| QA-186 | Bug · Minor (seen by a qa helper, screenshot) | C5.x Review and release · EXPERIENCE | 762dbae6 (explore) | Review and release (/release) says "177 draft changes across 2 combinations and 86 library changes": 177 = 91 + 86, so the library changes are counted twice; the bar above says correctly "91 changes across 2 combinations · 86 in the shared library". Evidence `qa/reports/2026-11-03-explore/x-release-177-wording.png`. Expected: "91 … and 86 library changes" | screens | Fixed (MINOR-BATCH-S2, branch claude/elegant-fermat-izzody: Review and release counts the combinations' own draft changes, "3 draft changes across 1 combination and 73 library changes", not the server's total 76 that already adds the library's; check `tests/check_minor_batch_s2.ts` 21/21 on the branch; on main e57e8e959 every fix line fails); qa retest |
-
-## QA-204 — closed 15 Dec 2026, sweep E1
-
-Proof: No longer happens, closed on its proof (no code): Reset to the six now matches "about half a minute". Run on main 72ddc35cc: `tests/check_minor_batch_s2.ts` 21/21 twice on one isolated copy (the check resets it first), exit 0, the "QA-204 (proof)" line (under 45 s) PASS.
-
-Row as it stood:
-
-| QA-204 | UX · Minor | C11.7 · STANDARDS §9 (timings), EXPERIENCE (honest words) | main eaa7d6f4f (after-merge 4 Nov) | Demo › Reset to the six says "This takes about half a minute", but on a fresh isolated copy it took 177.1 s (the done dialog's own figure) with the dialog locked and only "Drafting field maps · step n of 16" in the header. Expected: the dialog states the real time (about 3 minutes) or shows the step count inside the dialog. Evidence `qa/reports/2026-11-04-after-merge/reset-six-done-1440.png` | screens | No longer happens, provisional close, no code (MINOR-BATCH-S2, branch claude/elegant-fermat-izzody, 13 Dec): Reset to the six took 17.0 s and 19.6 s on fresh isolated copies of main e57e8e959 and the branch (the dialog says about half a minute); proof line "QA-204 (proof)" (under 45 s) in `tests/check_minor_batch_s2.ts`. qa confirms |
-
-QA-274 was closed on main first (qa after-merge 14 Dec, 47317b9936); this sweep's proof (`check_qa274_conditional_count.ts` 4/4 twice on 72ddc35cc) agrees and is not recorded again.
