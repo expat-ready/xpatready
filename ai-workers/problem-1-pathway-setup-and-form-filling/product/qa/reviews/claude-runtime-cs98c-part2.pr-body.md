@@ -75,6 +75,11 @@ The reviewer's questions: a failed sync after a commit leaves the file's jobs st
 ## Fresh review on 528fe3b3cf (Approve), then part 1's fix merged in
 Report: `qa/reviews/cs98c-part2-review-fresh.md` (Approve 528fe3b3cf; 0 Important, 2 Nits: a channel write after 09:00 on a reminder day re-sends that day's reminder, though the port marks the existing one unread and adds no row; and the card's key format leaves out `:g<n>` and the re-plan job). Since then, part 1 (#7083) took a fix for its second fresh review (a waiver names the applicants), and that branch is merged in here. This PR's own code is unchanged. On the merged head: `check_cs98c_reminders.ts` **19/19**, `check_cs98c_recruitment.ts` **41/41**, `npm run typecheck` PASS (no new errors).
 
+## Main merged (tech lead's ruling), with part 1's latest; one fix found by the suites
+* Part 1's head de03b2f28c, which holds origin/main 05413e435c, is merged in with no conflict. The second fresh review approved 47edbc2285 (0 findings; its report is on the PR as a comment).
+* Found while running the suites on the merged head: `check_cs98b_lmia_setup.ts` could not start. Its test app mounts the corporate feature without the job runner, and the reminders factory required `PlatformJobs`. Fixed in `features/case-corporate.ts`: the job runner is injected as optional, like the notification port, and without either nothing arms. The app itself provides both.
+* On the isolated copy, merged head: `check_cs98c_reminders.ts` **19/19**, `check_cs98c_recruitment.ts` **47/47**, `check_cs98b_lmia_setup.ts` **47/47**, `check_csdl1_deadlines.ts` **64/64**, `check_pf18np_port.ts` **11 passed, 0 failed**; `check-port-contracts.mjs` reports no FAIL; `npm run typecheck` PASS (no new errors); eslint clean.
+
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
 
 https://claude.ai/code/session_0142rSKJLKR3hD5fXSNsZSRr
