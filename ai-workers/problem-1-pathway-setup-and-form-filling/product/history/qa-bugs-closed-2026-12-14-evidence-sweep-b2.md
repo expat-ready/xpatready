@@ -1,6 +1,6 @@
 # qa findings closed on 14 Dec 2026 by close-by-evidence sweep B2 (moved word for word from `qa/BUGS.md`, AGENTS.md rule 8)
 
-Sweep B2 (R1.80, records only): the open rows QA-100 to QA-499 that no open PR names, re-checked on main 71280c0cf on isolated copies (cloud session, live AI off, US$0). Report: `qa/reports/2026-12-14-close-by-evidence-sweep-b2.md`.
+Sweep B2 (R1.80, records only): the open rows QA-100 to QA-499 that no open PR names, re-checked on main 71280c0cf on isolated copies (cloud session, live AI off, US$0); moved after merging main on 15 Dec, each row as main held it. Report: `qa/reports/2026-12-14-close-by-evidence-sweep-b2.md`.
 
 ## QA-177 — closed 14 Dec 2026, sweep B2
 

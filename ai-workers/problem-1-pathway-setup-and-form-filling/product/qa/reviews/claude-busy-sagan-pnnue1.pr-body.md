@@ -1,12 +1,14 @@
-Title: qa: close-by-evidence sweep B2 (R1.80) — 13 rows of QA-100 to QA-499 closed with proof, 68 re-dated
+Title: qa: close-by-evidence sweep B2 (R1.80) — 13 rows of QA-100 to QA-499 closed with proof, 68 left open with notes in the report
 
-**What and why.** Close-by-evidence sweep B2 (R1.80, records only, like sweep A #6898): the open rows QA-100 to QA-499 in `qa/BUGS.md` that no open PR names (83 of 196), each re-checked on main 71280c0cf. **15 closed with proof**, **2 narrowed** (a part proven fixed, the rest open), **20 re-dated still failing with today's repro**, **46 re-dated not re-walked** (no check of their own; a walk by screens is owed). No new finding.
+**What and why.** Close-by-evidence sweep B2 (R1.80, records only, like sweep A #6898): the open rows QA-100 to QA-499 in `qa/BUGS.md` that no open PR names (83 of 196), each re-checked on main 71280c0cf. **13 closed with proof** (15 proven; QA-347 and QA-356 closed on main meanwhile by sweep D), **2 narrowed** (a part proven fixed, the rest open), **20 still failing with today's repro**, **46 not re-walked** (no check of their own; a walk by screens is owed). No new finding.
 
-**Counts:** in range 83 · closed with proof **13** (15 proven; QA-347 and QA-356 closed on main meanwhile by sweep D) · narrowed 2 · still failing, re-dated with today's repro 20 · re-dated, not re-walked 46 (no check of their own; this does not meet the "Done when", see Questions).
+**Counts:** in range 83 · closed with proof **13** (15 proven; QA-347 and QA-356 closed on main meanwhile by sweep D) · narrowed 2 · still failing with today's repro 20 · not re-walked 46 (no check of their own; this does not meet the "Done when", see Questions).
+
+**Records rule (tech lead, Lead 3, 15 Dec):** in `qa/BUGS.md` this PR only deletes the 13 rows it closes (moved word for word to `BUGS-CLOSED.md` and the history file); it edits no row that stays open. The still-open notes and class tags are below ("Rows left open"), not in the rows.
 
 **Merge with main (15 Dec, at the tech lead's ask):** main had taken sweep D (main f383b08e10), which closed QA-347 and QA-356 and added its own lines to rows in this range. Main's rows and lines are kept; this PR adds only its own: 13 closes (QA-347 and QA-356 dropped here, already closed on main; S3's 22/22 run agrees) and its 14 Dec line on the other 68 rows, after sweep D's.
 
-**Plan.** Group rows by a shared check and run it once on a fresh isolated copy of main (`isolated.sh … start --ttl 60 AI_LIVE=off`, stopped in the same command); write one probe check (`studio/tests/qa/check_sweep_b2_probes.ts`) for old rows with no check of their own; code reads for the rest. Move each closed row as BUGS-CLOSED does: one line there with its proof, the row word for word in `history/qa-bugs-closed-2026-12-14-evidence-sweep-b2.md`, a sweep line in `qa/BUGS.md`. Every other row in range gets a dated 14 Dec line.
+**Plan.** Group rows by a shared check and run it once on a fresh isolated copy of main (`isolated.sh … start --ttl 60 AI_LIVE=off`, stopped in the same command); write one probe check (`studio/tests/qa/check_sweep_b2_probes.ts`) for old rows with no check of their own; code reads for the rest. Move each closed row as BUGS-CLOSED does: one line there with its proof, the row word for word in `history/qa-bugs-closed-2026-12-14-evidence-sweep-b2.md`, nothing else in `qa/BUGS.md`. Every other row in range stays as main has it; its class and note go in the report.
 
 **Checks and results** (each command and its exit code): in the report, `qa/reports/2026-12-14-close-by-evidence-sweep-b2.md` (table "Checks run"). In short: check_minor_batch_s2 21/21 exit 0; check_minor_batch_s3 22/22 exit 0; check_qa376 2/2 exit 0; check_qa447 all passed exit 0; check_pl17_grouping 32/32 exit 0; check_pl17_grouping_browser 22/0 exit 0; check_case_engine 86/86 exit 0; check_sweep_b2_probes 10/14 exit 1 (the 4 FAIL lines are today's repros of QA-155, QA-188 (a), (b) and QA-273).
 
@@ -20,7 +22,7 @@ Title: qa: close-by-evidence sweep B2 (R1.80) — 13 rows of QA-100 to QA-499 cl
 1. The 46 rows not re-walked: recommendation, a sweep B3 with probes for the API-shaped ones and one browser walk per screen for the words rows.
 2. QA-480 (Ambiguity): recommendation, record that SA-06 applies (P-70) and close it.
 
-**Done when:** each closed row carries its proof (below) and every other row in range a dated 14 Dec line; 46 of those lines say "not re-walked", not a repro.
+**Done when:** each closed row carries its proof (below) and every other row in range has its class and note in the report's "Rows left open" table (46 say "not re-walked", not a repro); `qa/BUGS.md` loses only the 13 closed rows.
 
 ## The 13 closures and their proof
 
