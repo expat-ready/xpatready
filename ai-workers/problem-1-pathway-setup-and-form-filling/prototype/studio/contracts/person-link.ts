@@ -42,6 +42,8 @@ export const LINK_WORDS = {
   sessionEnded: "Your session on this link has ended. Open the link from your email again and ask for a new code.",
   /** BR-6 (Unconfirmed: no counsel). */
   consent: "Your answers go to the firm handling this application. The person who started it will see how far you have got, not your answers. The firm can change this.",
+  /** F-10 (QA-1306): the same words naming the firm (BR-6; Unconfirmed: no counsel). */
+  consentFor: (firm: string | null): string => firm ? `Your answers go to ${firm}, the firm handling this application. The person who started it will see how far you have got, not your answers. The firm can change this.` : LINK_WORDS.consent,
   consentNote: "Unconfirmed: no counsel",
   /** The principal's dialog (layout §4). */
   dialog: (who: string) => `${who} gets a link and a code by email. Once they open it, you will see how far they have got, not their answers.`,

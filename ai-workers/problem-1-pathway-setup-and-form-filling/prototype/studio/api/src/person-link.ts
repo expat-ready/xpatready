@@ -28,7 +28,7 @@ import { normaliseAddress } from "../../ports/consent.ts";
 import type { MessagePort, MessageSend } from "../../ports/messages.ts";
 import { actorOf, Audit, CaseRead, Db, fail, isDemoWorkspace, OpenRead, RUNTIME_ACTORS, Workspace, type Actor } from "./core.ts";
 import { MESSAGE_PORT } from "./features/platform-messages.ts";
-import { firmIdByKey } from "./firms.ts";
+import { firmIdByKey, firmNameById } from "./firms.ts";
 import { asBypass, enterFirm, touchFirms } from "./platform/firm-scope.ts";
 import { CASE_DEMO_INBOX } from "./person-link.bypass.ts";
 import { Runtime, type Reached, type Writer } from "./runtime.ts";
@@ -167,6 +167,7 @@ export class PersonLinks {
     // case door already runs this request as the case's firm, which then equals the key's, so the case read above is that
     // firm's; then the case must be whole in it (Runtime.whole).
     const firmId = await this.sendingFirm(c);
+    const firmName = await firmNameById(this.db, firmId); // F-10 (QA-1306): the email names the firm
     this.r.whole(c);
     const p = this.personOf(c, subjectId), label = p.subject.label, now = new Date();
     const adult = this.adultOf(c, p, await this.birthOf(subjectId), now);
@@ -228,7 +229,7 @@ export class PersonLinks {
         await tx.personLink.create({ data: { id, workspaceId: c.workspaceId, caseId: c.id, subjectId, address: address!, addressMasked: masked, addressGivenBy: givenBy, tokenHash: sha(token), sentBy: actor.id, sentAt: now, expiresAt: new Date(now.getTime() + LINK_RULES.linkDays * DAY), sendKey: b.idempotencyKey ?? null } });
         if (open) await tx.personLink.update({ where: { id: open.id }, data: { supersededById: id } });
         const subject = "Answer your own questions for your application (Sample)",
-          text = `You were asked to answer your own questions for an application a firm is handling.\nOpen your link: ${LINK_PATH}${token}\nOpening it sends nothing: press "Send me a code" there. It works for ${LINK_RULES.linkDays} days.`;
+          text = `${firmName ?? "Your immigration firm"} asked you to answer your own questions for your application.\nOpen your link: ${LINK_PATH}${token}\nOpening it sends nothing: press "Send me a code" there. It works for ${LINK_RULES.linkDays} days.`;
         if (await this.mail(tx, firmId, subjectId, { address: address!, subject, body: text, key: `case.link:${id}` }, outbox))
           await tx.demoMessage.create({ data: { workspaceId: c.workspaceId, linkId: id, address: address!, kind: "link", subject, body: text, expiresAt: new Date(now.getTime() + LINK_RULES.linkDays * DAY) } });
         await audit(tx, c.workspaceId, actor.id, open ? "resent" : "sent", subjectId, `${actor.name} ${open ? "sent a new link (the earlier one no longer works)" : "sent a link"} to the ${roleWords(p.role)} on case ${short(c.id)}, to ${masked} (address given by ${nameOf(givenBy)})`);
@@ -442,9 +443,11 @@ export class PersonLinks {
 
   async me(auth: H) {
     const { link, person, session } = await this.signed(auth);
-    const c = await this.db.case.findUnique({ where: { id: link.caseId }, select: { reference: true, caseNumber: true } });
-    return { case_id: link.caseId, subject_id: link.subjectId, person: person.subject.label, case_reference: c ? caseName(c) : null, email_masked: link.addressMasked,
-      consent_needed: !link.consentedAt, consent: LINK_WORDS.consent, consent_note: LINK_WORDS.consentNote, expires_at: session.expiresAt.toISOString() };
+    const c = await this.db.case.findUnique({ where: { id: link.caseId }, select: { reference: true, caseNumber: true, firmKey: true } });
+    // F-10 (QA-1306): the client reads the firm's name, on the consent card and in the page's header.
+    const firmId = c ? await firmIdByKey(this.db, c.firmKey) : null, firm = firmId ? await firmNameById(this.db, firmId) : null;
+    return { case_id: link.caseId, subject_id: link.subjectId, person: person.subject.label, case_reference: c ? caseName(c) : null, email_masked: link.addressMasked, firm,
+      consent_needed: !link.consentedAt, consent: LINK_WORDS.consentFor(firm), consent_note: LINK_WORDS.consentNote, expires_at: session.expiresAt.toISOString() };
   }
   async consent(auth: H) {
     const { link, person } = await this.signed(auth);

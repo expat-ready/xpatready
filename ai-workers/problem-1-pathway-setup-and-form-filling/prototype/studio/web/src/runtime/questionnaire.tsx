@@ -64,8 +64,10 @@ export function useCaseView(caseId: string, mode: Mode) {
 /** BK-3: a case page's place on the frame's line, "Cases › <reference> › <page>". The reference comes from the case's
  *  prepare view, which the case pages already read (same query). */
 export function useCaseWhere(caseId: string, here: string, on = true) {
-  const prep = useApi<{ reference?: string }>(["runtime", "view", caseId, "prepare"], on ? `/runtime/cases/${caseId}/prepare` : null, { retry: noRetryOnRefusal });
-  useWhere(on && prep.data?.reference ? [{ label: "Cases", to: "/cases" }, { label: prep.data.reference, to: `/cases/${caseId}` }, { label: here }] : null);
+  const prep = useApi<{ reference?: string; case_number?: string }>(["runtime", "view", caseId, "prepare"], on ? `/runtime/cases/${caseId}/prepare` : null, { retry: noRetryOnRefusal });
+  // F-10 (QA-1305): the line and the tab name the case by its number, as the case list does (its reference under it there).
+  const name = prep.data?.case_number ?? prep.data?.reference;
+  useWhere(on && name ? [{ label: "Cases", to: "/cases" }, { label: name, to: `/cases/${caseId}` }, { label: here }] : null);
 }
 /** A refusal (4xx) is an answer, not a failure: show it at once instead of retrying. */
 export const noRetryOnRefusal = (n: number, e: Error) => !(e instanceof ApiError && e.status < 500) && n < 1;
@@ -545,7 +547,7 @@ function SqrOverview({ view, open }: { view: View; open: (i: number) => void }) 
     <div className="mx-auto max-w-xl space-y-5">
       <div>
         <div className="flex items-center gap-1"><h1 className="text-2xl font-semibold">{link || io.mode === "portal" ? "Your questions" : "Client questionnaire"}</h1><HelpTip id={link ? "your-questions" : "questionnaire"} /></div>
-        <p className="mt-1 text-sm text-text-muted">{link ? `Case ${caseWords(view.case)}. You answer your own questions. Each answer is saved when you press Save; to come back later, open your link again and ask for a new code.` : <>Case {io.mode === "portal" ? view.case.case_number : caseWords(view.case)}. You answer for everyone travelling on this application{relativesWords(view)}. Each answer is saved when you press Save; you can stop and come back at any time.</>}</p>
+        <p className="mt-1 text-sm text-text-muted">{link ? `Case ${caseWords(view.case)}. You answer your own questions. Each answer is saved when you press Save; to come back later, open your link again and ask for a new code.` : <>Case {view.case.case_number /* F-10 (QA-1305): the number, as the portal reads it */}. You answer for everyone travelling on this application{relativesWords(view)}. Each answer is saved when you press Save; you can stop and come back at any time.</>}</p>
       </div>
       <RecordedForYou view={view} open={open} />
       <div className="rounded-xl border border-border bg-surface-raised p-4">

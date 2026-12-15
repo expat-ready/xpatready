@@ -1,0 +1,105 @@
+// F-10 (tech lead, Lead 3, 15 Dec; the film's first-impression words): QA-1300, QA-1304, QA-1305, QA-1306 walked in a real
+// browser. Recording mode (IR-1) is on as the film is shot; each "off" check proves the switch, not a lost word, hides it.
+//   QA-1300 sign-in: no "Simulated" while recording (off: the words are there).
+//   QA-1304 the family case: no decision number, "US$0" or "Paying is not built" while recording (off: the build note is
+//           kept on the fee basis; the decision number and US$0 are gone either way).
+//   QA-1305 the case's place line and tab name it by its case number, C-…, never its own reference; the client reads it too.
+//   QA-1306 the link email and the client's first page name the firm; no "Unconfirmed: no counsel" in front of the client
+//           while recording (off, on a local copy: our tag is shown); the Send dialog says nothing about a prototype.
+// One own-link send (QA-1306), so run it on an isolated golden copy, never :4400. US$0: no model call.
+//   zsh tools/isolated.sh f10 4441 start --ttl 60 PLATFORM_SAMPLE_SEED=on && trap 'zsh tools/isolated.sh f10 4441 stop' EXIT \
+//     && bash tools/demo-golden.sh 4441 && node tests/check_f10_film_words_browser.cjs 4441
+const { chromium } = require("playwright");
+const PORT = process.argv[2] || "4441";
+const BASE = `http://localhost:${PORT}`;
+const FIRM = "Sample immigration firm";
+const results = [];
+const ok = (name, pass, detail = "") => { results.push(pass); console.log(`${pass ? "PASS" : "FAIL"}  ${name}${detail ? `  (${String(detail).slice(0, 140)})` : ""}`); };
+
+async function ctxAt(b, width, { actor = "", recording = "on" } = {}) {
+  const c = await b.newContext({ viewport: { width, height: width > 500 ? 900 : 844 } });
+  await c.addInitScript(([a, r]) => { if (!sessionStorage.getItem("f10-init")) { if (a) localStorage.setItem("xr-actor", a); if (r === "on") localStorage.setItem("xr-demo-recording", "on"); else localStorage.removeItem("xr-demo-recording"); sessionStorage.setItem("f10-init", "1"); } }, [actor, recording]);
+  return c;
+}
+const body = async (p) => p.locator("body").innerText();
+
+(async () => {
+  const b = await chromium.launch(process.env.PW_CHROMIUM ? { executablePath: process.env.PW_CHROMIUM } : {});
+  const status = await (await fetch(`${BASE}/api/demo/status`, { headers: { "x-actor": "user-A" } })).json();
+  const family = status.story?.cases?.family || process.argv[3];
+  if (!family) { console.log("STOP  no finished story on this copy: run tools/demo-golden.sh first"); process.exit(2); }
+  const caseRow = await (await fetch(`${BASE}/api/runtime/cases/${family}`, { headers: { "x-actor": "user-O" } })).json();
+  const number = caseRow.case_number, reference = caseRow.reference;
+  try {
+    for (const w of [1440, 390]) {
+      for (const rec of ["on", "off"]) {
+        const c = await ctxAt(b, w, { recording: rec }); const p = await c.newPage();
+        await p.goto(`${BASE}/sign-in`, { waitUntil: "networkidle" });
+        await p.getByText(/More people/).first().click(); await p.waitForTimeout(300);
+        const t = await body(p);
+        if (rec === "on") ok(`QA-1300 pass: sign-in says no "Simulated" while recording @${w}`, !/simulated/i.test(t), (t.match(/[^\n]*imulated[^\n]*/) || [""])[0]);
+        else ok(`QA-1300 fail-side: with recording off the sign-in still says "Simulated" (the switch hides it) @${w}`, /Simulated people: no passwords/.test(t) && /· Simulated/.test(t));
+        await c.close();
+      }
+      for (const rec of ["on", "off"]) {
+        const c = await ctxAt(b, w, { actor: "user-O", recording: rec }); const p = await c.newPage();
+        await p.goto(`${BASE}/cases/${family}`, { waitUntil: "networkidle" }); await p.waitForTimeout(1200);
+        // Every fold open, so the words checked are the whole page's.
+        for (const s of await p.locator("details:not([open]) > summary").all()) await s.click().catch(() => null);
+        await p.waitForTimeout(400);
+        const t = await body(p), title = await p.title();
+        const top = t.split("\n").slice(0, 15).join(" ");
+        if (rec === "on") {
+          ok(`QA-1304 pass: no decision number, "US$0" or "Paying is not built" on the case while recording @${w}`, !/P-\d{2,4}|US\$0|Paying is not built/.test(t), (t.match(/P-\d{2,4}|US\$0|Paying is not built/g) || []).join(", "));
+          ok(`QA-1305 pass: the place line and the tab name the case ${number}, not ${reference} @${w}`, /^C-\d{4}-\d{5}$/.test(number) && top.includes(number) && title.includes(number) && !title.includes(reference ?? "\u0000"), title);
+        } else {
+          ok(`QA-1304 fail-side: with recording off the fee basis keeps its build note, and still no decision number or "US$0" @${w}`, /Paying is not built/.test(t) && !/P-380|US\$0 /.test(t.replace(/US\$0\.\d+/g, "")), (t.match(/P-380|US\$0/g) || []).join(", "));
+          ok(`QA-1305 fail-side: the firm's own reference is still on the case (Details), moved from the line, never removed @${w}`, !reference || t.includes(reference));
+        }
+        await c.close();
+      }
+    }
+    // QA-1305: a sub-page's place line (useCaseWhere) and the client's own line.
+    { const c = await ctxAt(b, 1440, { actor: "user-O" }); const p = await c.newPage();
+      await p.goto(`${BASE}/cases/${family}/questionnaire`, { waitUntil: "networkidle" }); await p.waitForTimeout(1200);
+      const title = await p.title();
+      ok("QA-1305 pass: the client questionnaire's place line and tab name the case number", title.includes(number) && !title.includes(reference ?? "\u0000"), title);
+      await c.close(); }
+    { const c = await ctxAt(b, 390, { actor: caseRow.client }); const p = await c.newPage();
+      await p.goto(`${BASE}/cases/${family}/questionnaire`, { waitUntil: "networkidle" }); await p.waitForTimeout(1200);
+      const t = await body(p);
+      ok("QA-1305 pass: the client reads \"Case C-…\", not the firm's reference", t.includes(`Case ${number}.`) && !t.includes(`Case ${reference}`), (t.match(/Case [^\n.]*\./) || [""])[0]);
+      await c.close(); }
+    // QA-1306: one send as the officer, then the client's link at 390 px; the code from the demo inbox.
+    for (const rec of ["on", "off"]) {
+      const c = await ctxAt(b, 1440, { actor: "user-O", recording: rec }); const p = await c.newPage(); p.on("dialog", (d) => d.accept());
+      await p.goto(`${BASE}/cases/${family}`, { waitUntil: "networkidle" });
+      await p.getByRole("button", { name: /^(Send…|Send to a new address…)$/ }).first().click();
+      const dlg = p.locator('[role="dialog"]'); const dlgText = await dlg.innerText();
+      if (rec === "on") ok("QA-1306 pass: the Send dialog says nothing about a prototype while recording", !/prototype/i.test(dlgText));
+      else ok("QA-1306 fail-side: with recording off the Send dialog keeps its prototype hint", /prototype/i.test(dlgText));
+      const to = `f10-${rec}-${Date.now()}@example.com`;
+      await dlg.locator("input").first().fill(to); await dlg.getByRole("button", { name: /^Send/ }).last().click(); await p.waitForTimeout(1500);
+      const inbox = async () => (await (await fetch(`${BASE}/api/demo/inbox?address=${encodeURIComponent(to)}`, { headers: { "x-actor": "user-O" } })).json()).messages || [];
+      const link = (await inbox()).find((m) => m.kind === "link");
+      if (rec === "on") ok("QA-1306 pass: the link email names the firm", !!link && link.body.startsWith(`${FIRM} asked you`) && !/a firm is handling/.test(link.body), link ? link.body.split("\n")[0] : "no link email");
+      if (link) {
+        const q = await (await ctxAt(b, 390, { recording: rec })).newPage();
+        await q.goto(`${BASE}${link.link}`, { waitUntil: "networkidle" }); await q.getByRole("button", { name: "Send me a code" }).click(); await q.waitForTimeout(1200);
+        const code = (((await inbox()).find((m) => m.kind === "code") || {}).body || "").match(/(\d{3}) ?(\d{3})/);
+        await q.locator("input").first().fill(code ? code[1] + code[2] : ""); await q.getByRole("button", { name: "Continue" }).click();
+        await q.getByText("Before you start").waitFor({ timeout: 20_000 });
+        const t = await body(q), header = await q.locator("header").first().innerText();
+        if (rec === "on") {
+          ok('QA-1306 pass: the client\'s first page names the firm and has no "Unconfirmed: no counsel"', !/Unconfirmed: no counsel/.test(t) && t.includes(`Your answers go to ${FIRM}`), t.split("\n").find((l) => /answers go to/.test(l)));
+          ok("QA-1306 pass: the client's page header names the firm", header.includes(FIRM), header.replace(/\s+/g, " "));
+        } else ok('QA-1306 fail-side: with recording off, on a local copy, our counsel tag is shown (the switch hides it)', /Unconfirmed: no counsel/.test(t) && t.includes(`Your answers go to ${FIRM}`));
+        await q.context().close();
+      } else ok(`QA-1306: a link email arrived (recording ${rec})`, false, "no link email");
+      await c.close();
+    }
+  } finally { await b.close(); }
+  const failed = results.filter((r) => !r).length;
+  console.log(`${results.length - failed} passed, ${failed} failed`);
+  process.exit(failed ? 1 : 0);
+})();
