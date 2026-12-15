@@ -136,6 +136,12 @@ try {
   const gone = await linkContentStaff(db, settings, A());
   ok("2 fail: a deactivated person is refused (never reactivated by the job)", gone.code === 2 && /not active/.test(gone.lines.join()), gone);
   sql(`update plat_system_staff set status = 'ACTIVE' where email = '${CONTENT_STAFF[2].email}'`);
+  // break M1: a row holding another open role (platform-owner) is never adopted, and the run writes nothing (the reviewer stays unlinked)
+  sql(`insert into plat_system_role_grant (id, staff_id, role_code) select gen_random_uuid(), id, 'platform-owner' from plat_system_staff where email = '${CONTENT_STAFF[0].email}'`);
+  const owner = await linkContentStaff(db, settings, A());
+  ok("2 fail: a person holding another role (platform-owner) is refused, never linked to the job's pool user, and the run writes nothing",
+    owner.code === 2 && /holds another role \(platform-owner\)/.test(owner.lines.join()) && sql(`select coalesce(identity_subject::text, '-') from plat_system_staff where email = '${CONTENT_STAFF[1].email}'`) === "-", owner);
+  sql(`update plat_system_role_grant set ended_at = now() where role_code = 'platform-owner' and staff_id = (select id from plat_system_staff where email = '${CONTENT_STAFF[0].email}')`);
   sql(`update plat_system_role_grant set ended_at = now() where role_code = 'platform-content-reviewer'`);
   const mend = await linkContentStaff(db, settings, A());
   ok("2 pass: a missing link and an ended grant are put back (the reviewer linked again, a new open grant)", mend.code === 0 && staffRows() === rows.join("\n"), { mend, rows: staffRows() });
@@ -161,6 +167,9 @@ try {
   const state = join(work, "aws-state.json"), fakeAws = join(work, "bin", "aws");
   execFileSync("mkdir", ["-p", join(work, "bin")]);
   writeFileSync(fakeAws, `#!/usr/bin/env bash\nexec node ${JSON.stringify(join(STUDIO, "tests/runtime/fake-aws-content-staff.mjs"))} "$@"\n`); chmodSync(fakeAws, 0o755);
+  // review round 1: jq stands in for itself and records its command line, as the fake aws does (a command line is readable by every process)
+  const jqLog = join(work, "jq-args.log"), realJq = execFileSync("bash", ["-c", "command -v jq"], { encoding: "utf8" }).trim();
+  writeFileSync(join(work, "bin", "jq"), `#!/usr/bin/env bash\nprintf '%s\\n' "$*" >>${JSON.stringify(jqLog)}\nexec ${JSON.stringify(realJq)} "$@"\n`); chmodSync(join(work, "bin", "jq"), 0o755);
   const baseState = (o: Record<string, unknown> = {}) => ({
     secret: { versions: [{ id: "v0", value: "{}" }], current: "v0", previous: null }, users: {}, sessions: {}, used: {}, tasks: {}, calls: [],
     pool: POOL, client: CLIENT, sysEnv: { PLATFORM_SYSTEM_IDENTITY: "cognito", PLATFORM_SYSTEM_COGNITO_USER_POOL_ID: POOL, PLATFORM_SYSTEM_COGNITO_CLIENT_ID: CLIENT },
@@ -200,12 +209,24 @@ try {
   ok("4 the rows are linked to the pool users' subs and hold their content roles", CONTENT_STAFF.every((p) => madeRows.includes(`${p.email}:${S().users[p.email].sub}:ACTIVE:${p.role}`)), madeRows);
   ok("4 the secret holds each person's password and base32 authenticator key, nothing else", Object.entries(secrets()).every(([e, v]) => CONTENT_STAFF.some((p) => p.email === e) && Object.keys(v).sort().join() === "password,totpKey" && /^[A-Z2-7]+=*$/.test(v.totpKey) && v.password.length >= 20));
   ok("4 nothing printed holds a password, key, session, token or sub", leaks(d1.out + r1.out).length === 0, leaks(d1.out + r1.out).map((v) => v.slice(0, 4)));
+  const secretValues = () => [...Object.values(secrets()).flatMap((p) => [p.password, p.totpKey]), ...Object.values(S().users as Record<string, { temp?: string; password?: string; key?: string }>).flatMap((u) => [u.temp, u.password, u.key])].filter((x): x is string => !!x);
+  ok("4 jq got no password, temporary password or authenticator key on its command line (its environment only)",
+    existsSync(jqLog) && secretValues().length >= 9 && !secretValues().some((x) => readFileSync(jqLog, "utf8").includes(x)), secretValues().filter((x) => readFileSync(jqLog, "utf8").includes(x)).map((x) => x.slice(0, 3)));
   ok("4 the AWS CLI got no password, session or code on its command line (files only)", !S().calls.some((c: string) => Object.values(secrets()).some((v) => c.includes(v.password))));
   approveDomain("expatready.example.com");
   const r2 = await job("0", { ...S(), calls: [], tasks: {} });
   ok("4 rerun once the domain is approved: all three sign in (password, then a code) and GET /api/system/me answers 200 with their content role; nothing changed (no write, no task)",
     r2.code === 0 && /all three in xr\/staging\/CONTENT_STAFF sign in .* nothing changed/.test(r2.out) && Object.keys(S().tasks).length === 0
     && !S().calls.some((c: string) => /admin-create-user|admin-set-user-password|put-secret-value|run-task/.test(c)), r2.out.slice(-900));
+  // review round 1 (resume): a run that stopped after the password, before the authenticator: the author's pool user has a
+  // password and no authenticator, and is not in the secret. The next run finishes it (new password, Cognito's MFA_SETUP), adds
+  // it to the secret, links nothing new, and the three sign in.
+  const stopped = { ...S(), calls: [], tasks: {} }, sv = secrets(), author = CONTENT_STAFF[0].email; delete sv[author];
+  Object.assign(stopped.users[author], { mfa: false, key: null }); stopped.secret = { versions: [{ id: "v8", value: JSON.stringify(sv) }], current: "v8", previous: null };
+  const rowsBefore = staffRows(), rs = await job("0", stopped);
+  ok("4 resume: a pool user left with a password and no authenticator is finished, not made again; the secret gains it; the rows stay as they were; all three sign in",
+    rs.code === 0 && /no authenticator yet \(an earlier run stopped\): it is finished, not made again/.test(rs.out) && S().users[author].mfa === true
+    && Object.keys(secrets()).length === 3 && staffRows() === rowsBefore && !S().calls.some((c: string) => /admin-create-user/.test(c)) && leaks(rs.out).length === 0, rs.out.slice(-900));
   // a partial secret: the reviewer is missing from it (an earlier run lost it), so the reviewer's pool user is refused
   const partial = baseState({ ...S(), calls: [], tasks: {} }); const v = secrets(); delete v[CONTENT_STAFF[1].email];
   partial.secret = { versions: [{ id: "v9", value: JSON.stringify(v) }], current: "v9", previous: null };

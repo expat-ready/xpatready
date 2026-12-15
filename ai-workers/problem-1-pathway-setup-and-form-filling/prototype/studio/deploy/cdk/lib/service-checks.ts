@@ -580,6 +580,10 @@ export function systemIdentityFindings(t: Template, stage: "staging" | "producti
   const sys = items.filter(([n]) => n.startsWith("PLATFORM_SYSTEM_"));
   for (const [id, td] of all(t, "AWS::ECS::TaskDefinition")) for (const c of containers(td)) for (const x of [...(c.Environment ?? []), ...(c.Secrets ?? [])])
     if (x.Name === "PLATFORM_SYSTEM_LOCAL_SECRET" || (x.Name === "PLATFORM_SYSTEM_IDENTITY" && json((x as { Value?: unknown }).Value) !== json("cognito"))) out.push(`${id}/${c.Name}: ${x.Name} names the local stand-in (never outside a local copy)`);
+  // break m4: only the service's task definition (which the staging reset also runs) signs our staff in; any other one
+  // (the migration task, a later one) carries none of these settings
+  for (const [id, td] of all(t, "AWS::ECS::TaskDefinition")) if (id !== service[0]) for (const c of containers(td)) for (const x of [...(c.Environment ?? []), ...(c.Secrets ?? [])])
+    if (x.Name.startsWith("PLATFORM_SYSTEM_")) out.push(`${id}/${c.Name}: ${x.Name} on a task definition the service does not run (only the service signs our own staff in)`);
   if (!stages.includes(stage)) {
     for (const [n] of sys) out.push(`the service sets ${n} on ${stage}, which signs no ExpatReady staff in yet (SYSTEM_IDENTITY_STAGES)`);
     return out;

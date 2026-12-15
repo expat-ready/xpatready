@@ -62,38 +62,47 @@ export function settingsRefusal(c: Settings, expectPool: string): string | null 
 export type Result = { code: 0 | 1 | 2; lines: string[] };
 type DbLike = Pick<PrismaClient, "platSystemStaff" | "platSystemRoleGrant" | "platSettingVersion" | "$transaction">;
 
-/** The rows made or checked (or, dry, what would be). Everything is read first; any refusal writes nothing. */
+/** The rows made or checked (or, dry, what would be). Read and written in one serializable transaction (break m3: a row
+ *  deactivated or granted between the read and the write fails the run instead); any refusal writes nothing. */
 export async function linkContentStaff(db: DbLike, c: Settings, a: Args): Promise<Result> {
   const settings = settingsRefusal(c, a.expectPool);
   if (settings) return { code: 2, lines: [settings] };
-  const lines: string[] = [], refusals: string[] = [];
-  type Plan = { email: string; sub: string | null; name: string; role: string; staffId: string | null; setSubject: boolean; addGrant: boolean };
-  const plans: Plan[] = [];
-  for (const s of a.staff) {
-    const p = CONTENT_STAFF.find((x) => x.email === s.email)!;
-    const row = await db.platSystemStaff.findUnique({ where: { email: s.email }, select: { id: true, status: true, identitySubject: true, grants: { where: { endedAt: null }, select: { roleCode: true } } } });
-    const taken = s.sub ? await db.platSystemStaff.findUnique({ where: { identitySubject: s.sub }, select: { email: true } }) : null;
-    if (taken && taken.email !== s.email) { refusals.push(`Refused: ${s.email}'s pool user is already linked to another staff member; nothing changed (the tech lead decides).`); continue; }
-    if (!row) { plans.push({ ...s, name: p.displayName, role: p.role, staffId: null, setSubject: false, addGrant: false }); continue; }
-    if (String(row.status) !== "ACTIVE") { refusals.push(`Refused: ${s.email} is on our staff but not active; nothing changed (a Platform Owner reactivates, or the tech lead decides).`); continue; }
-    if (row.identitySubject && s.sub && row.identitySubject !== s.sub) { refusals.push(`Refused: ${s.email} is linked to another pool user; nothing changed (the tech lead decides).`); continue; }
-    if (row.identitySubject && !s.sub) { refusals.push(`Refused: ${s.email} is already linked to a pool user, but the job found none in the pool; nothing changed (the tech lead decides).`); continue; }
-    plans.push({ ...s, name: p.displayName, role: p.role, staffId: row.id, setSubject: !row.identitySubject, addGrant: !row.grants.some((g) => g.roleCode === p.role) });
-  }
-  if (refusals.length) return { code: 2, lines: refusals };
-  for (const p of plans) {
-    const todo = p.staffId === null ? `add ${p.email} (${p.name}, ${p.role})` : [p.setSubject && `link ${p.email} to its pool user`, p.addGrant && `grant ${p.email} ${p.role}`].filter(Boolean).join(" and ");
-    lines.push(todo ? `${a.dryRun ? "Would " : ""}${todo}${a.dryRun ? "" : ": done"}` : `${p.email}: already here, active, linked to its pool user, holding ${p.role}; nothing changed`);
-  }
-  if (!a.dryRun) await db.$transaction(async (tx) => {
-    for (const p of plans) {
-      if (p.staffId === null) await tx.platSystemStaff.create({ data: { email: p.email, displayName: p.name, identitySubject: p.sub, grants: { create: [{ roleCode: p.role }] } }, select: { id: true } });
-      else {
-        if (p.setSubject) await tx.platSystemStaff.update({ where: { id: p.staffId }, data: { identitySubject: p.sub }, select: { id: true } });
-        if (p.addGrant) await tx.platSystemRoleGrant.create({ data: { staffId: p.staffId, roleCode: p.role }, select: { id: true } });
+  const lines: string[] = [];
+  const refused = await db.$transaction(async (db) => {   // db: the transaction
+    const refusals: string[] = [];
+    type Plan = { email: string; sub: string | null; name: string; role: string; staffId: string | null; setSubject: boolean; addGrant: boolean };
+    const plans: Plan[] = [];
+    for (const s of a.staff) {
+      const p = CONTENT_STAFF.find((x) => x.email === s.email)!;
+      const row = await db.platSystemStaff.findUnique({ where: { email: s.email }, select: { id: true, status: true, identitySubject: true, grants: { where: { endedAt: null }, select: { roleCode: true } } } });
+      const taken = s.sub ? await db.platSystemStaff.findUnique({ where: { identitySubject: s.sub }, select: { email: true } }) : null;
+      if (taken && taken.email !== s.email) { refusals.push(`Refused: ${s.email}'s pool user is already linked to another staff member; nothing changed (the tech lead decides).`); continue; }
+      if (!row) { plans.push({ ...s, name: p.displayName, role: p.role, staffId: null, setSubject: false, addGrant: false }); continue; }
+      if (String(row.status) !== "ACTIVE") { refusals.push(`Refused: ${s.email} is on our staff but not active; nothing changed (a Platform Owner reactivates, or the tech lead decides).`); continue; }
+      if (row.identitySubject && s.sub && row.identitySubject !== s.sub) { refusals.push(`Refused: ${s.email} is linked to another pool user; nothing changed (the tech lead decides).`); continue; }
+      // break M1: a row holding any other open role is never adopted (its pool user's password sits in a secret CI reads)
+      const others = row.grants.map((g) => g.roleCode).filter((r) => r !== p.role);
+      if (others.length) { refusals.push(`Refused: ${s.email} holds another role (${others.sort().join(", ")}); only its one content role may be linked to the job's pool user; nothing changed (the tech lead decides).`); continue; }
+      if (row.identitySubject && !s.sub) { refusals.push(`Refused: ${s.email} is already linked to a pool user, but the job found none in the pool; nothing changed (the tech lead decides).`); continue; }
+      plans.push({ ...s, name: p.displayName, role: p.role, staffId: row.id, setSubject: !row.identitySubject, addGrant: !row.grants.some((g) => g.roleCode === p.role) });
+    }
+    if (refusals.length) return refusals;
+    if (!a.dryRun) {
+        for (const p of plans) {
+        if (p.staffId === null) await db.platSystemStaff.create({ data: { email: p.email, displayName: p.name, identitySubject: p.sub, grants: { create: [{ roleCode: p.role }] } }, select: { id: true } });
+        else {
+          if (p.setSubject) await db.platSystemStaff.update({ where: { id: p.staffId }, data: { identitySubject: p.sub }, select: { id: true } });
+          if (p.addGrant) await db.platSystemRoleGrant.create({ data: { staffId: p.staffId, roleCode: p.role }, select: { id: true } });
+        }
       }
     }
-  });
+    for (const p of plans) {
+      const todo = p.staffId === null ? `add ${p.email} (${p.name}, ${p.role})` : [p.setSubject && `link ${p.email} to its pool user`, p.addGrant && `grant ${p.email} ${p.role}`].filter(Boolean).join(" and ");
+      lines.push(todo ? `${a.dryRun ? "Would " : ""}${todo}${a.dryRun ? "" : ": done"}` : `${p.email}: already here, active, linked to its pool user, holding ${p.role}; nothing changed`);
+    }
+    return null;
+  }, { isolationLevel: "Serializable" });
+  if (refused) return { code: 2, lines: refused };
   // SA-12-28: the guard refuses a pool session whose email's domain is not approved; said, never changed here
   const setting = await db.platSettingVersion.findFirst({ where: { key: "staff.approved_email_domains" }, orderBy: { version: "desc" }, select: { value: true } }).catch(() => null);
   const domains = Array.isArray(setting?.value) ? (setting!.value as unknown[]).map((d) => String(d).toLowerCase()) : null;

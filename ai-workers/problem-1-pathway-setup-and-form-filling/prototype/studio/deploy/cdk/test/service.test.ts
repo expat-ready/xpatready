@@ -577,6 +577,11 @@ test("STAGING-SYSTEM-POOL fail: the firm staff's pool, a missing or doubled sett
     ["a setting named twice", "staging", (t) => svcContainer(t).Environment.push({ ...sysEnv(t)[0] }), /not exactly/],
     ["two-step off on the own-staff pool", "staging", (t) => { for (const [, r] of of(t, "AWS::Cognito::UserPool")) if (r.Properties!.UserPoolName === "xr-staging-own-staff") r.Properties!.MfaConfiguration = "OPTIONAL"; }, /two-step/],
     ["production signs our staff in", "production", (t) => svcContainer(t).Environment.push({ Name: "PLATFORM_SYSTEM_IDENTITY", Value: "cognito" }), /signs no ExpatReady staff in yet/],
+    // break m4: the three settings, exactly as built, copied onto a task definition the service does not run (the migration task)
+    ...(["staging", "production"] as const).map((stage) => [`the settings on the migration task (${stage})`, stage, (t: Template) => {
+      const { service } = taskDefinitions(t), other = of(t, "AWS::ECS::TaskDefinition").find(([id]) => id !== service![0])!;
+      (other[1].Properties!.ContainerDefinitions as { Environment?: unknown[] }[])[0].Environment = [...((other[1].Properties!.ContainerDefinitions as { Environment?: unknown[] }[])[0].Environment ?? []), ...sysEnv(tStaging)];
+    }, /a task definition the service does not run/] as [string, "staging" | "production", (t: Template) => void, RegExp]),
   ];
   for (const [name, stage, plant, words] of cases) {
     const t = clone(stage === "staging" ? tStaging : t0); plant(t);

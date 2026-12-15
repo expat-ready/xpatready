@@ -81,6 +81,8 @@ code_of() {
   echo $((now / 30)) >"$TMP/last.step"
   totp "$1" $((now / 30))
 }
+# Secret values (password, temporary password, code, key) reach jq through its environment ($ENV.XR_*), never as an
+# argument: a command line is readable by every process on the runner (ps, /proc), an environment only by its owner.
 cog() { aws cognito-idp "$1" --region ca-central-1 --cli-input-json "file://$2" --output json 2>"$TMP/aws.err"; }
 
 # sign_in <email> <password> <base32 key> <out bearer file>: Cognito's own two steps (AdminInitiateAuth, then the
@@ -93,22 +95,23 @@ sign_in() {
 }
 sign_in_once() {
   local hex code
-  jq -nc --arg p "$POOL" --arg c "$CLIENT" --arg u "$1" --arg w "$2" '{UserPoolId: $p, ClientId: $c, AuthFlow: "ADMIN_USER_PASSWORD_AUTH", AuthParameters: {USERNAME: $u, PASSWORD: $w}}' >"$TMP/ia.json"
+  XR_W="$2" jq -nc --arg p "$POOL" --arg c "$CLIENT" --arg u "$1" '{UserPoolId: $p, ClientId: $c, AuthFlow: "ADMIN_USER_PASSWORD_AUTH", AuthParameters: {USERNAME: $u, PASSWORD: $ENV.XR_W}}' >"$TMP/ia.json"
   cog admin-initiate-auth "$TMP/ia.json" >"$TMP/ia.out"; local rc=$?; rm -f "$TMP/ia.json"
   [ "$rc" = 0 ] || { rm -f "$TMP/ia.out"; echo "password refused $(awserr)"; return; }
   [ "$(jq -r '.ChallengeName // empty' "$TMP/ia.out")" = SOFTWARE_TOKEN_MFA ] || { echo "Cognito asked for $(jq -r '.ChallengeName // "no second step"' "$TMP/ia.out"), not the authenticator code"; rm -f "$TMP/ia.out"; return; }
   hex=$(b32hex "$3") && [ -n "$hex" ] || { rm -f "$TMP/ia.out"; echo "its totpKey is not a base32 key"; return; }
   code=$(code_of "$hex"); hex=""
-  jq -c --arg p "$POOL" --arg c "$CLIENT" --arg u "$1" --arg k "$code" '{UserPoolId: $p, ClientId: $c, ChallengeName: "SOFTWARE_TOKEN_MFA", Session: .Session, ChallengeResponses: {USERNAME: $u, SOFTWARE_TOKEN_MFA_CODE: $k}}' "$TMP/ia.out" >"$TMP/rc.json"; rm -f "$TMP/ia.out"; code=""
+  XR_K="$code" jq -c --arg p "$POOL" --arg c "$CLIENT" --arg u "$1" '{UserPoolId: $p, ClientId: $c, ChallengeName: "SOFTWARE_TOKEN_MFA", Session: .Session, ChallengeResponses: {USERNAME: $u, SOFTWARE_TOKEN_MFA_CODE: $ENV.XR_K}}' "$TMP/ia.out" >"$TMP/rc.json"; rm -f "$TMP/ia.out"; code=""
   cog admin-respond-to-auth-challenge "$TMP/rc.json" >"$TMP/rc.out"; rc=$?; rm -f "$TMP/rc.json"
   [ "$rc" = 0 ] && [ -n "$(jq -r '.AuthenticationResult.AccessToken // empty' "$TMP/rc.out")" ] || { rm -f "$TMP/rc.out"; echo "authenticator code refused $(awserr)"; return; }
   printf 'authorization: Bearer %s\n' "$(jq -r '.AuthenticationResult.AccessToken' "$TMP/rc.out")" >"$4"; rm -f "$TMP/rc.out"
   echo ok
 }
-# me <bearer file> <role>: GET /api/system/me with the pool's token: "ok", or what it answered
+# me <bearer file> <role>: GET /api/system/me with the pool's token: "ok" when it holds exactly that one role (break M1),
+# or what it answered
 me() {
   local c; c=$(get "$BASE/api/system/me" "$TMP/me.json" -H @"$1"); rm -f "$1"
-  if [ "$c" = 200 ] && jq -e --arg r "$2" '[.roles[]? | if type == "object" then .code else . end] | index($r) != null' "$TMP/me.json" >/dev/null 2>&1; then rm -f "$TMP/me.json"; echo ok; return; fi
+  if [ "$c" = 200 ] && jq -e --arg r "$2" '[.roles[]? | if type == "object" then .code else . end] == [$r]' "$TMP/me.json" >/dev/null 2>&1; then rm -f "$TMP/me.json"; echo ok; return; fi
   echo "GET /api/system/me answered $c$(jq -r '(.code // empty) | " " + .' "$TMP/me.json" 2>/dev/null)"; rm -f "$TMP/me.json"
 }
 # The secret read with its version ($TMP/cur.json), and put_checked as the wall job's (a later write is never undone; an
@@ -205,16 +208,16 @@ if [ "$DRY" = 0 ]; then for e in $todo; do
   jq -nc --arg p "$POOL" --arg u "$e" '{UserPoolId: $p, Username: $u}' >"$TMP/gu.json"
   if ! cog admin-get-user "$TMP/gu.json" >/dev/null; then
     tmp="T-$(openssl rand -base64 18 | tr '+/' '-_' | tr -d '=\n')-a1A"
-    jq -nc --arg p "$POOL" --arg u "$e" --arg t "$tmp" '{UserPoolId: $p, Username: $u, TemporaryPassword: $t, MessageAction: "SUPPRESS", UserAttributes: [{Name: "email", Value: $u}, {Name: "email_verified", Value: "true"}]}' >"$TMP/cu.json"; tmp=""
+    XR_T="$tmp" jq -nc --arg p "$POOL" --arg u "$e" '{UserPoolId: $p, Username: $u, TemporaryPassword: $ENV.XR_T, MessageAction: "SUPPRESS", UserAttributes: [{Name: "email", Value: $u}, {Name: "email_verified", Value: "true"}]}' >"$TMP/cu.json"; tmp=""
     cog admin-create-user "$TMP/cu.json" >/dev/null || { rm -f "$TMP/cu.json" "$TMP/gu.json"; die "AdminCreateUser was refused for $e ($(awserr))"; }
     rm -f "$TMP/cu.json"; pass "$e was added to the own-staff pool (no email: suppressed)"
   fi
   rm -f "$TMP/gu.json"
   password="Content-$(openssl rand -base64 18 | tr '+/' '-_' | tr -d '=\n')-a1A"; mask "$password"
-  jq -nc --arg p "$POOL" --arg u "$e" --arg w "$password" '{UserPoolId: $p, Username: $u, Password: $w, Permanent: true}' >"$TMP/sp.json"
+  XR_W="$password" jq -nc --arg p "$POOL" --arg u "$e" '{UserPoolId: $p, Username: $u, Password: $ENV.XR_W, Permanent: true}' >"$TMP/sp.json"
   cog admin-set-user-password "$TMP/sp.json" >/dev/null || { rm -f "$TMP/sp.json"; die "AdminSetUserPassword was refused for $e ($(awserr))"; }
   rm -f "$TMP/sp.json"
-  jq -nc --arg p "$POOL" --arg c "$CLIENT" --arg u "$e" --arg w "$password" '{UserPoolId: $p, ClientId: $c, AuthFlow: "ADMIN_USER_PASSWORD_AUTH", AuthParameters: {USERNAME: $u, PASSWORD: $w}}' >"$TMP/ia.json"
+  XR_W="$password" jq -nc --arg p "$POOL" --arg c "$CLIENT" --arg u "$e" '{UserPoolId: $p, ClientId: $c, AuthFlow: "ADMIN_USER_PASSWORD_AUTH", AuthParameters: {USERNAME: $u, PASSWORD: $ENV.XR_W}}' >"$TMP/ia.json"
   cog admin-initiate-auth "$TMP/ia.json" >"$TMP/ia.out" || { rm -f "$TMP/ia.json" "$TMP/ia.out"; die "AdminInitiateAuth was refused for $e ($(awserr)); it has a password and no authenticator: a rerun finishes it"; }
   rm -f "$TMP/ia.json"
   [ "$(jq -r '.ChallengeName // empty' "$TMP/ia.out")" = MFA_SETUP ] || { rm -f "$TMP/ia.out"; die "Cognito did not ask $e to set up its authenticator (MFA_SETUP); is two-step required on the own-staff pool?"; }
@@ -224,14 +227,14 @@ if [ "$DRY" = 0 ]; then for e in $todo; do
   key32=$(jq -r '.SecretCode // empty' "$TMP/as.out"); mask "$key32"
   hex=$(b32hex "$key32") && [ -n "$hex" ] || { rm -f "$TMP/as.out" "$TMP/ia.out"; die "Cognito's authenticator key for $e is not base32"; }
   code=$(code_of "$hex"); hex=""
-  jq -c --arg k "$code" '{Session: .Session, UserCode: $k, FriendlyDeviceName: "staging-content-staff job"}' "$TMP/as.out" >"$TMP/vs.json"; rm -f "$TMP/as.out"; code=""
+  XR_K="$code" jq -c '{Session: .Session, UserCode: $ENV.XR_K, FriendlyDeviceName: "staging-content-staff job"}' "$TMP/as.out" >"$TMP/vs.json"; rm -f "$TMP/as.out"; code=""
   aws cognito-idp verify-software-token --region ca-central-1 --cli-input-json "file://$TMP/vs.json" --output json >"$TMP/vs.out" 2>"$TMP/aws.err"; rc=$?; rm -f "$TMP/vs.json"
   [ "$rc" = 0 ] && [ "$(jq -r '.Status // empty' "$TMP/vs.out")" = SUCCESS ] || { rm -f "$TMP/vs.out" "$TMP/ia.out"; die "VerifySoftwareToken did not accept the code for $e ($(awserr)); a rerun finishes it"; }
   jq -c --arg p "$POOL" --arg c "$CLIENT" --arg u "$e" '{UserPoolId: $p, ClientId: $c, ChallengeName: "MFA_SETUP", Session: .Session, ChallengeResponses: {USERNAME: $u}}' "$TMP/vs.out" >"$TMP/rc.json"; rm -f "$TMP/vs.out" "$TMP/ia.out"
   cog admin-respond-to-auth-challenge "$TMP/rc.json" >"$TMP/rc.out"; rc=$?; rm -f "$TMP/rc.json"
   [ "$rc" = 0 ] && [ -n "$(jq -r '.AuthenticationResult.AccessToken // empty' "$TMP/rc.out")" ] || { rm -f "$TMP/rc.out"; key32=""; password=""; die "Cognito did not finish $e's authenticator set-up ($(awserr)): the tech lead resets its two-step"; }
   rm -f "$TMP/rc.out"
-  jq -nc --arg w "$password" --arg k "$key32" '{password: $w, totpKey: $k}' >"$TMP/person.json"; password=""; key32=""
+  XR_W="$password" XR_K="$key32" jq -nc '{password: $ENV.XR_W, totpKey: $ENV.XR_K}' >"$TMP/person.json"; password=""; key32=""
   save "$e" "$TMP/person.json" || { rm -f "$TMP/person.json"; die "$e could not be written into $SECRET_ID (written there meanwhile, or refused 3 times); its authenticator key is lost with this run: the tech lead resets its two-step"; }
   rm -f "$TMP/person.json"
   pass "$e: a password and its authenticator were set up on Cognito's own challenge, and written into $SECRET_ID"

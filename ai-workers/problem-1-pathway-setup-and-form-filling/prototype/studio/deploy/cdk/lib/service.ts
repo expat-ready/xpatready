@@ -105,6 +105,9 @@ export const SIGN_IN_ACTIONS = ["cognito-idp:AdminInitiateAuth", "cognito-idp:Ad
 /** PF-4bs: minutes a staff member has to answer a sign-in challenge (AWS `AuthSessionValidity`, 3 to 15): a first-time
  *  invitee installs an authenticator app inside it (challenge round 1, M4). */
 export const CHALLENGE_MINUTES = 15;
+/** STAGING-SYSTEM-POOL: the stages whose service signs our own staff in (PF-4s on the own-staff pool), and how. */
+export const SYSTEM_IDENTITY_STAGES: readonly Stage[] = ["staging"];
+export const SYSTEM_IDENTITY_SETTING = { PLATFORM_SYSTEM_IDENTITY: "cognito" } as const;
 /** PF-4br part 2 (R1.5; AG-1-56 as AG1-D20 (2) rules it: "no short idle timeout and no maximum session length; after 28 days
  *  unused, sign in again"): the firm staff app client's refresh token lasts 28 days, as the brief and AG1-D20 (2) say (the
  *  tech lead, Lead 45 on #5530, 7 Dec: no to the longest Cognito allows, a security change nobody approved). Our API refreshes with AdminInitiateAuth REFRESH_TOKEN_AUTH, which does not
@@ -114,9 +117,6 @@ export const CHALLENGE_MINUTES = 15;
  *  10 years are valid" (validated as Duration.days(10 * 365)); the SDK's model (@aws-sdk/client-cognito-identity-provider
  *  3.1161.0): "If you don't specify otherwise in the configuration of your app client, your refresh tokens are valid for
  *  30 days." Unconfirmed against a real pool (the staging walk, the founder's). In minutes, as CDK writes it. */
-/** STAGING-SYSTEM-POOL: the stages whose service signs our own staff in (PF-4s on the own-staff pool), and how. */
-export const SYSTEM_IDENTITY_STAGES: readonly Stage[] = ["staging"];
-export const SYSTEM_IDENTITY_SETTING = { PLATFORM_SYSTEM_IDENTITY: "cognito" } as const;
 export const STAFF_REFRESH_DAYS = 28;
 export const STAFF_REFRESH_MINUTES = STAFF_REFRESH_DAYS * 24 * 60;
 
