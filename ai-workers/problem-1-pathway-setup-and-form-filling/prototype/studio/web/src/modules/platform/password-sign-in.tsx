@@ -14,6 +14,9 @@
 // * PF-4bp part 3 (R1.5; concept screens/PF-4bp r2.1 §4, §6): under the password step, "Sign in with a passkey" (only where
 //   the browser can use passkeys, BR-1): the email first, then POST session/passkey/start {email} → the browser's passkey
 //   dialog → POST session/passkey {attempt, credential} → signed in, as the code step's answer (the refresh cookie too).
+// * SA7-AUTH-STG1 (R1.93): `plane="system"` is our own staff's console on Cognito: the same steps on
+//   /api/system/session/cognito and /cognito/code, the token handed to `onToken` (the console's own session, never
+//   setStaffToken), no passkey (SA7-AUTH keeps it), and set-up words that name the console, not a firm.
 // * PF-4bp-su (R1.5): `email` fixes the email (read-only): "Confirm it's you" signs the same person in again on a server that
 //   is not the local stand-in (staff/step-up.tsx).
 import * as React from "react";
@@ -28,9 +31,11 @@ type Stage = { at: "password" } | ({ at: "code"; who: string } & Start);
 type Answer<T> = { ok: true; body: T } | { ok: false; status: number; code: string | null; words: string };
 
 const UNREACHABLE = "Could not reach the server. Check your connection and try again.";
+/** Each plane's two doors: the firm staff's (PF-4bs) and our own staff's console on Cognito (SA7-AUTH-STG1). */
+const DOORS = { firm: { first: "sign-in", second: "sign-in/code" }, system: { first: "/api/system/session/cognito", second: "/api/system/session/cognito/code" } } as const;   // first: the password step; second: the code step
 async function door<T>(path: string, json: unknown): Promise<Answer<T>> {
   let res: Response;
-  try { res = await fetch(`/api/platform/session/${path}`, { method: "POST", headers: { accept: "application/json", "content-type": "application/json" }, body: JSON.stringify(json) }); }
+  try { res = await fetch(path.startsWith("/") ? path : `/api/platform/session/${path}`, { method: "POST", headers: { accept: "application/json", "content-type": "application/json" }, body: JSON.stringify(json) }); }
   catch { return { ok: false, status: 0, code: null, words: UNREACHABLE }; }
   const text = await res.text();
   const data: unknown = text ? (() => { try { return JSON.parse(text); } catch { return text; } })() : null;
@@ -43,7 +48,9 @@ const grouped = (key: string) => key.replace(/(.{4})(?=.)/g, "$1 ");
 
 /** Email and password, then the 6-digit code (or setting up the app first). `onSignedIn` runs after the token is kept.
  *  `start` (PF-4bs3b): a password door's answer got elsewhere (the set-password page), so this opens on its code step. */
-export function PasswordSignIn({ headingLevel = 2, onSignedIn, start, email: fixed }: { headingLevel?: 2 | 3 | 4; onSignedIn?: () => void | Promise<void>; start?: { who: string } & Start; email?: string }) {
+export function PasswordSignIn({ headingLevel = 2, onSignedIn, start, email: fixed, plane = "firm", onToken }: { headingLevel?: 2 | 3 | 4; onSignedIn?: () => void | Promise<void>; start?: { who: string } & Start; email?: string;
+  /** SA7-AUTH-STG1: "system" signs our own staff in to the console; `onToken` keeps that token (it may refuse in words by throwing). */
+  plane?: "firm" | "system"; onToken?: (token: string, expiresIn: number | undefined) => Promise<void> }) {
   const [stage, setStage] = React.useState<Stage>(start ? { at: "code", ...start } : { at: "password" });
   const [email, setEmail] = React.useState(fixed ?? start?.who ?? "");
   const [password, setPassword] = React.useState("");
@@ -51,7 +58,9 @@ export function PasswordSignIn({ headingLevel = 2, onSignedIn, start, email: fix
   const [busy, setBusy] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
   const [copied, setCopied] = React.useState<null | "yes" | "no">(null);
-  const [canPasskey] = React.useState(passkeysWork);
+  const [canPasskeyHere] = React.useState(passkeysWork);
+  const canPasskey = canPasskeyHere && plane === "firm";   // SA7-AUTH keeps our staff's passkeys
+  const doors = DOORS[plane];
   const emailField = React.useRef<HTMLInputElement>(null), passkeyButton = React.useRef<HTMLButtonElement>(null);
   const codeField = React.useRef<HTMLInputElement>(null), passwordField = React.useRef<HTMLInputElement>(null), stepHeading = React.useRef<HTMLHeadingElement>(null);
   const H = headingLevel === 4 ? "h4" : headingLevel === 3 ? "h3" : "h2";
@@ -67,7 +76,7 @@ export function PasswordSignIn({ headingLevel = 2, onSignedIn, start, email: fix
     e.preventDefault();
     setBusy(true); setError(null);
     const who = email.trim();   // break m2: the attempt's email, whatever is typed while it is in flight (the fields are read-only then too)
-    const a = await door<Start>("sign-in", { email: who, password });
+    const a = await door<Start>(doors.first, { email: who, password });
     setPassword("");   // never kept past the first door's answer
     setBusy(false);
     // Break r2 m-a: Next is disabled while busy, so focus would fall to the page; it goes back to the password field.
@@ -83,8 +92,14 @@ export function PasswordSignIn({ headingLevel = 2, onSignedIn, start, email: fix
     const typed = code.replace(/\s/g, "");
     if (!/^\d{6}$/.test(typed)) { setError("Type the 6 digits your authenticator app shows."); return; }
     setBusy(true); setError(null);
-    const a = await door<{ token?: unknown; expiresIn?: unknown } | null>("sign-in/code", { attempt: stage.attempt, code: typed });
+    const a = await door<{ token?: unknown; expiresIn?: unknown } | null>(doors.second, { attempt: stage.attempt, code: typed });
     setBusy(false);
+    if (a.ok && typeof a.body?.token === "string" && plane === "system") {
+      try { await onToken?.(a.body.token, typeof a.body.expiresIn === "number" ? a.body.expiresIn : undefined); }
+      catch (x) { restart(x instanceof Error ? x.message : "Could not sign in. Please try again."); return; }
+      await onSignedIn?.();
+      return;
+    }
     if (a.ok && typeof a.body?.token === "string") {
       // PF-4br part 2: this door also set the HttpOnly refresh cookie: the session is refreshed and a new tab opens signed in.
       setStaffToken(a.body.token, typeof a.body.expiresIn === "number" ? a.body.expiresIn : undefined, { remembered: true });
@@ -131,7 +146,7 @@ export function PasswordSignIn({ headingLevel = 2, onSignedIn, start, email: fix
         <H ref={stepHeading} tabIndex={-1} className="text-sm font-semibold outline-none">{setUp ? "Set up your authenticator app" : "Type your 6-digit code"}</H>
         {setUp && stage.key ? (
           <div className="mt-2 flex flex-col gap-2 text-sm" data-set-up>
-            <p>Your firm asks for a code from an authenticator app each time you sign in. Add ExpatReady to your app now:</p>
+            <p>{plane === "system" ? "The console asks for a code from an authenticator app each time you sign in. Add ExpatReady Console to your app now:" : "Your firm asks for a code from an authenticator app each time you sign in. Add ExpatReady to your app now:"}</p>
             <ol className="ml-5 list-decimal space-y-1">
               <li>In your authenticator app, choose to add an account by typing a key.</li>
               <li>Type this key (spaces don't matter):
@@ -147,7 +162,7 @@ export function PasswordSignIn({ headingLevel = 2, onSignedIn, start, email: fix
             {stage.otpauth?.startsWith("otpauth://") ? <p>On this phone? <a className="text-text-link underline" href={stage.otpauth} data-otpauth>Open the key in your authenticator app</a>.</p> : null}
             <p className="text-text-muted">If you started this before and didn't finish, use this key: an earlier ExpatReady entry in your app may not work.</p>
           </div>
-        ) : <p className="mt-1 text-sm text-text-muted">Open your authenticator app and type the code it shows for ExpatReady.</p>}
+        ) : <p className="mt-1 text-sm text-text-muted">Open your authenticator app and type the code it shows for {plane === "system" ? "ExpatReady Console" : "ExpatReady"}.</p>}
         <form className="mt-4 flex flex-col gap-3" onSubmit={sendCode} noValidate>
           <Field label="6-digit code" hint={<span className="break-all">For {stage.who}</span>}>
             <Input ref={codeField} value={code} onChange={(e) => setCode(e.target.value)} inputMode="numeric" autoComplete="one-time-code" maxLength={9} pattern="[0-9 ]*" required data-code-field />

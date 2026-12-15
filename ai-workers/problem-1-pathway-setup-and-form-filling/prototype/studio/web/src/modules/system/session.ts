@@ -102,6 +102,21 @@ export async function systemSignIn(email: string) {
   setSystemToken(kept?.token ?? r.token, kept?.expiresIn ?? r.expiresIn);
 }
 
+/** SA7-AUTH-STG1: which sign-in this server offers our staff (GET /api/system/session/door, no session needed). */
+export function useSystemDoor() {
+  return useQuery({ queryKey: ["sys-door"], retry: 1, staleTime: Infinity, queryFn: async () => {
+    const res = await fetch("/api/system/session/door", { headers: { accept: "application/json" } });
+    const b = res.ok ? await res.json() as { door?: unknown } : null;
+    if (b?.door !== "cognito" && b?.door !== "stand-in" && b?.door !== "none") throw new Error("door unknown");
+    return b.door as "cognito" | "stand-in" | "none";
+  } });
+}
+/** SA7-AUTH-STG1: keeps the token of a Cognito sign-in (password, then code) as the console's session. */
+export async function systemSignedIn(token: string, expiresIn = 3600) {
+  const kept = await stayToken(token);   // Cognito: the server gives none, so this token is kept
+  setSystemToken(kept?.token ?? token, kept?.expiresIn ?? expiresIn);
+}
+
 /** PF-116 part 2 (concept §8 B1, §9): the door's token lasts an hour (PF-4s); part 1's "stay" gives one for the same session
  *  that runs past the longest absolute end, so the policy, not the token, ends a working session. Asked once, right after a
  *  sign-in, before the token is kept (so no second swap); null when the server gives none (Cognito). A failed call refuses
