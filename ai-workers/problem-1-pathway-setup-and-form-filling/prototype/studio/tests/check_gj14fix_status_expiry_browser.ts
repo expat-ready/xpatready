@@ -10,7 +10,7 @@
 //   e3 that step cancelled (API) → the offer is back; a double click on "Add the status expiry" makes ONE step tied to the
 //      decision, four calendar-day reminders; the offer is gone; focus returns; no page error; no sideways scroll at 400.
 // Run from prototype/:
-//   zsh studio/tools/isolated.sh gj14fix 4477 start --ttl 60 PLATFORM_IDENTITY=local AI_LIVE=off && trap 'zsh studio/tools/isolated.sh gj14fix 4477 stop' EXIT && tsx --tsconfig studio/api/tsconfig.json studio/tests/check_gj14fix_status_expiry_browser.ts 4477 xr_studio_gj14fix
+//   zsh studio/tools/isolated.sh gj14fix 4477 start PLATFORM_IDENTITY=local AI_LIVE=off && tsx studio/tests/check_gj14fix_status_expiry_browser.ts 4477 xr_studio_gj14fix
 import "reflect-metadata";
 import { PrismaPg } from "@prisma/adapter-pg";
 import { PrismaClient } from "@prisma/client";
@@ -116,7 +116,9 @@ try {
   await ed.locator("[data-gov-expiry-send]").click(); await page.waitForTimeout(300);
   ok("GJ14-FIX e1 fail: Add with no date is refused at the date in words; nothing written",
     (await ed.innerText()).includes("Give the status end date from the letter.") && steps() === 0, await ed.innerText());
-  await ed.locator("[data-gov-field='expiresOn']").fill(inDays(-1));
+  // Two days back, not one: the API's "today" is the firm's (Toronto), up to a day behind UTC, so UTC's yesterday can
+  // still be today there (it was, at 03:23 UTC on 15 Dec, and the date was rightly accepted).
+  await ed.locator("[data-gov-field='expiresOn']").fill(inDays(-2));
   await ed.locator("[data-gov-expiry-send]").click();
   await ed.getByText("This date has already passed.").waitFor({ timeout: 15_000 }).catch(() => {});
   ok("GJ14-FIX e1 fail: a date before today is refused (422 DATE_PAST) in plain words at the date, the field marked; nothing written",

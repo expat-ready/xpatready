@@ -59,6 +59,11 @@ Card unchanged: row fragments added instead (P-712).
 * **Reviewer round 2, whole head** (fresh, on ff00f14cdd, after the session was restored; the earlier round-2 reviewer had in fact finished): Approve ff00f14cddcbbfcd6275fb1424ff37206d408a28, 0 Important, 0 Nit; journey 9.5/10. Its runs on copy `rv3_gj14` :4481: browser check 23/23 twice, qa check 26/26, `check_csdl3_milestones_browser.ts` 22/22 (Record and Cancel share the changed `useSend`), eslint clean.
 * **Code head:** 833fdcb6d7c3560929b94ae5a45a77388667c553. Every commit after it changes only this body and `screens/GJ14-FIX/review.md` (`git diff --stat 833fdcb6d7..HEAD`).
 
+## pr-suites part 13 (Lead 3, 15 Dec)
+* The usage line of `check_gj14fix_status_expiry_browser.ts` is now the form run-suites reads: `zsh studio/tools/isolated.sh gj14fix 4477 start PLATFORM_IDENTITY=local AI_LIVE=off && tsx studio/tests/check_gj14fix_status_expiry_browser.ts 4477 xr_studio_gj14fix` (no `--ttl`, `trap` or `--tsconfig`, which its pattern refuses).
+* Run through run-suites (`run-suites.sh --only check_gj14fix_status_expiry_browser.ts`), the walk first failed at e1 (9/10): at 03:23 UTC on 15 Dec the check's "yesterday" (UTC) was still today in the firm's zone (Toronto, 22:23 on 14 Dec), so the API rightly accepted it. A test bug, not a product one: e1 now types two days back. Then **23/23, PASS** through run-suites.
+* Seen, not changed (qa's check): `check_qa_gj14_renewal_screens.ts` k3 also uses `inDays(-1)` for DATE_PAST and can fail the same way between 00:00 and ~05:00 UTC.
+
 ## Question for the tech lead (answered)
 Both round-2 reviewers approved (833fdcb6d7 diff-only; ff00f14cdd whole head), but committing their review text moved the head. Asked whether the Approve line may name the final head or needs a round 3.
 Lead 1's answer (via the desk, 14 Dec): no new review; the Approve stays on the whole-head round 2, ff00f14cddcbbfcd6275fb1424ff37206d408a28. The diff after it is `screens/GJ14-FIX/review.md` and this body only, so the records tail carries it. The Lead posts the line on the PR.
