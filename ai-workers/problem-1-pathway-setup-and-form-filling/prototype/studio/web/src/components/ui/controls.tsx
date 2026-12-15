@@ -135,7 +135,7 @@ export function Dialog({ open, onOpenChange, title, description, children, foote
               <DialogPrimitive.Title className="text-base font-semibold [overflow-wrap:anywhere]">{title}</DialogPrimitive.Title>
               {description ? <DialogPrimitive.Description className="mt-1 text-xs text-text-muted">{description}</DialogPrimitive.Description> : <DialogPrimitive.Description className="sr-only">{title}</DialogPrimitive.Description>}
             </div>
-            <DialogPrimitive.Close className="rounded-md p-1 text-text-muted hover:bg-text/5" aria-label="Close"><X className="size-4" /></DialogPrimitive.Close>
+            <DialogPrimitive.Close className="rounded-lg p-1 text-text-muted hover:bg-text/5" aria-label="Close"><X className="size-4" /></DialogPrimitive.Close>
           </div>
           {children != null && children !== false ? <div className="overflow-y-auto px-6 py-4" onChangeCapture={() => { touched.current = true; }} onInputCapture={() => { touched.current = true; }}>{children}</div> : null}
           {footer ? <div className="flex flex-wrap justify-end gap-2 border-t border-border px-6 py-3">{footer}</div> : null}
@@ -188,7 +188,7 @@ export function Panel({ open, onOpenChange, title, description, badge, children,
               <div className="flex flex-wrap items-center gap-2"><DialogPrimitive.Title className="min-w-0 text-lg font-semibold [overflow-wrap:anywhere]">{title}</DialogPrimitive.Title>{badge}</div>
               {description ? <DialogPrimitive.Description className="mt-1 text-xs text-text-muted">{description}</DialogPrimitive.Description> : <DialogPrimitive.Description className="sr-only">{title}</DialogPrimitive.Description>}
             </div>
-            <DialogPrimitive.Close className="rounded-md p-1 text-text-muted hover:bg-text/5" aria-label="Close"><X className="size-4" /></DialogPrimitive.Close>
+            <DialogPrimitive.Close className="rounded-lg p-1 text-text-muted hover:bg-text/5" aria-label="Close"><X className="size-4" /></DialogPrimitive.Close>
           </div>
           <div className="flex-1 overflow-y-auto px-6 py-4" {...(bodyLabel ? { tabIndex: 0, role: "region", "aria-label": bodyLabel } : {})}>{children}</div>
           {footer ? <div className="flex items-center justify-between gap-2 border-t border-border px-6 py-3">{footer}</div> : null}
@@ -200,14 +200,14 @@ export function Panel({ open, onOpenChange, title, description, badge, children,
 
 const TONE: Record<string, string> = {
   neutral: "border-border bg-surface text-text-muted", info: "border-transparent bg-primary/10 text-text-link", ok: "border-transparent bg-ok/12 text-text-ok",
-  warn: "border-transparent bg-warn/15 text-text-warn", danger: "border-transparent bg-danger/12 text-text-danger", ai: "border-transparent bg-[#7c3aed]/12 text-[#6d28d9] dark:text-[#c4b5fd]", strong: "border-transparent bg-primary text-primary-foreground",
+  warn: "border-transparent bg-warn/15 text-text-warn", danger: "border-transparent bg-danger/12 text-text-danger", ai: "border-transparent bg-ai/12 text-text-ai", strong: "border-transparent bg-primary text-primary-foreground",
 };
 export function Pill({ tone = "neutral", children, className, title }: { tone?: keyof typeof TONE | string; children: React.ReactNode; className?: string; title?: string }) {
-  return <span title={title} className={cn("inline-flex w-fit shrink-0 items-center gap-1 whitespace-nowrap rounded-md border px-1.5 py-0.5 text-xs font-medium leading-4", TONE[tone] ?? TONE.neutral, className)}>{children}</span>;
+  return <span title={title} className={cn("inline-flex w-fit shrink-0 items-center gap-1 whitespace-nowrap rounded-lg border px-1.5 py-0.5 text-xs font-medium leading-4", TONE[tone] ?? TONE.neutral, className)}>{children}</span>;
 }
 
 export function Notice({ tone = "info", title, children, action, className }: { tone?: "info" | "ok" | "warn" | "danger" | "ai"; title?: string; children?: React.ReactNode; action?: React.ReactNode; className?: string }) {
-  const bar: Record<string, string> = { info: "border-l-primary", ok: "border-l-ok", warn: "border-l-warn", danger: "border-l-danger", ai: "border-l-[#7c3aed]" };
+  const bar: Record<string, string> = { info: "border-l-primary", ok: "border-l-ok", warn: "border-l-warn", danger: "border-l-danger", ai: "border-l-ai" };
   return (
     <div role={tone === "danger" ? "alert" : "status"} className={cn("flex items-start justify-between gap-3 rounded-lg border border-border border-l-4 bg-surface-raised px-4 py-3", bar[tone], className)}>
       <div className="min-w-0 text-sm">{title ? <p className="font-semibold">{title}</p> : null}{children ? <div className="mt-0.5 text-text-muted">{children}</div> : null}</div>
