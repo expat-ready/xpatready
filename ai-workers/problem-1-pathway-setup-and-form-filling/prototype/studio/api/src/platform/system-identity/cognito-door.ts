@@ -29,7 +29,7 @@ import { parseInput } from "../http/input.ts";
 import { CognitoSignIn } from "../identity/session/cognito-sign-in.ts";
 import { ATTEMPT_MS, CodeInput, LIMITS, MIN_REFUSAL_MS, SIGN_IN_WORDS, SignInInput, Tries, WINDOW_MS, type CodeAnswer, type PasswordAnswer } from "../identity/session/sign-in.ts";
 import { problem, unauthorized } from "../identity/keys.ts";
-import { PlatformClock } from "../identity/port.ts";
+import { IdentityRefused, PlatformClock } from "../identity/port.ts";
 import { emailOf } from "../identity/service.ts";
 import { SystemIdentity } from "./service.ts";
 import { SystemLocalIdentity } from "./local.ts";
@@ -72,7 +72,8 @@ export class SystemCognitoDoor {
 
   /** Which sign-in this server offers our staff: Cognito's door, the local stand-in, or none (the card says so). */
   door(): { door: "cognito" | "stand-in" | "none" } {
-    if (this.port) return { door: "cognito" };
+    // Breaker m4: only a door that can sign someone in is "cognito" (a pool and app client in ca-central-1, and a sealing key).
+    if (this.port) return { door: this.port.ready !== false && this.box ? "cognito" : "none" };
     return { door: this.id.port instanceof SystemLocalIdentity ? "stand-in" : "none" };
   }
 
@@ -85,6 +86,13 @@ export class SystemCognitoDoor {
     return { port: this.port, box: this.box };
   }
 
+  /** The staff row a token names by its verified subject (our pool's), or null (not verifiable, or no row linked to it). */
+  private async staffOfToken(token: string): Promise<string | null> {
+    let id;
+    try { id = await this.id.port.verify(token); } catch (e) { if (e instanceof IdentityRefused) return null; throw e; }
+    if (!("identitySubject" in id.lookup)) return null;
+    return (await this.db.platSystemStaff.findUnique({ where: { identitySubject: id.lookup.identitySubject }, select: { id: true } }))?.id ?? null;
+  }
   private staffOf(email: string): Promise<Staff | null> { return email ? this.db.platSystemStaff.findUnique({ where: { email }, select: { id: true, displayName: true, status: true } }) : Promise.resolve(null); }
   private line(s: { staffId: string; name: string }, route: string, outcome: "ALLOWED" | "REFUSED", code: string | null, device: string | null) {
     return this.id.audit({ staff: s, method: "POST", route, target: {}, outcome, code, reason: null, device });
@@ -139,10 +147,15 @@ export class SystemCognitoDoor {
     if (this.usedNonces.has(a.n)) return expired();   // a parallel try on this attempt signed in first
     this.usedNonces.set(a.n, a.x); this.byAddress.give(call.address); this.codesByPerson.give(a.u);
     if (!r.token) return problem(502, "Sign-in failed", "The sign-in service answered in a way we cannot use. Try again.", { code: "SIGN_IN_PROVIDER_ERROR" });
-    // The guard's own checks on the new token, before it leaves: its refusal (with its REFUSED line) is the answer.
-    const ctx = await this.id.authenticate(r.token, (s, code) => this.line(s, `${SYSTEM_COGNITO_PATH}/code`, "REFUSED", code, call.device));
-    // The token's person must be the one the email named at the password step.
-    if (!a.p || ctx.staffId !== a.p) { if (who) await this.line(who, `${SYSTEM_COGNITO_PATH}/code`, "REFUSED", "NOT_THE_PERSON_NAMED", call.device); return refused(); }
+    // First (review r1 I2, as the firm door's break m2): the token's person must be the staff row the email named at the
+    // password step, checked before the guard's checks, so a mislinked or unlinked token is the one 401 with the named
+    // person's line, and never another staff member's reason or a line on someone who did not try to sign in.
+    if (!a.p || (await this.staffOfToken(r.token)) !== a.p) { if (who) await this.line(who, `${SYSTEM_COGNITO_PATH}/code`, "REFUSED", "NOT_THE_PERSON_NAMED", call.device); return refused(); }
+    // Then the guard's own checks on the new token, before it leaves: its refusal (with its REFUSED line) is the answer.
+    // Breaker m2: a person deactivated between the two steps gets the one 401 that never says why (the REFUSED line keeps the
+    // reason); the approved-domains refusal keeps its own words (briefed: "refused", and the person can ask a Platform Owner).
+    const ctx = await this.id.authenticate(r.token, (s, code) => this.line(s, `${SYSTEM_COGNITO_PATH}/code`, "REFUSED", code, call.device))
+      .catch((e: unknown) => { const c = (e as { getResponse?: () => { code?: unknown } })?.getResponse?.()?.code; if (c === "STAFF_NOT_ACTIVE") return refused(); throw e; });
     await this.line({ staffId: ctx.staffId, name: ctx.name }, `${SYSTEM_COGNITO_PATH}/code`, "ALLOWED", null, call.device);
     return { token: r.token, tokenType: "Bearer", expiresIn: r.expiresIn ?? 3600 };
   }

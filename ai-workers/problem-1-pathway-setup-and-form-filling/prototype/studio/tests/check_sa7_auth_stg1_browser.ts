@@ -139,6 +139,20 @@ try {
   const who2 = await p2.locator("[data-system-who]").innerText({ timeout: 15_000 }).catch(() => "");
   ok("SA7-STG1 C2 pass: the app's code finishes set-up and reaches /system", who2 === "Sample Newbie" && /\/system\//.test(p2.url()), { who2, url: p2.url() });
 
+  // ---- C3 (review N1, breaker m1): a refusal after the right code (a domain off the list) starts again at the password, in words
+  const off = await person("someone@not-approved.example", "Sample Off-list"); off.secret = randomBytes(20);
+  const p3 = await pageAt(C.base);
+  await p3.locator("[data-email-field]").fill("someone@not-approved.example");
+  await p3.locator("[data-password-field]").fill(PW);
+  await p3.getByRole("button", { name: "Next" }).click();
+  await p3.locator("[data-password-sign-in][data-step='code']").waitFor({ timeout: 15_000 });
+  await p3.locator("[data-code-field]").fill(fake.code("someone@not-approved.example"));
+  await p3.getByRole("button", { name: "Verify" }).click();
+  await p3.locator("[data-password-sign-in][data-step='password'] [data-sign-in-error]").waitFor({ timeout: 15_000 }).catch(() => undefined);
+  const offWords = await p3.locator("[data-sign-in-error]").innerText().catch(() => "");
+  ok("SA7-STG1 C3 a domain off the list: back to the password step with the server's words, no session kept", /domain is not approved/i.test(offWords) && (await p3.locator("[data-password-sign-in][data-step='password']").count()) === 1 && (await p3.evaluate(() => sessionStorage.getItem("xr-system-session"))) === null, offWords);
+  await shot(p3, "c3-domain-refused-1440");
+
   // ---- S: the stand-in where it exists
   const S = await makeApp({ systemPort: new SystemLocalIdentity("sa7-local-standin-key-0123456789abcdef", () => Date.now()) }); apps.push(S.app);
   const ps = await pageAt(S.base);

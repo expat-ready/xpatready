@@ -1,6 +1,6 @@
 // PF-4s part 1 routes: our own staff's sign-in door (the local stand-in only) and who-am-I. Each declares its access
 // (keys.ts); the system guard does the rest. Part 2: staff access (SA-7-4 to SA-7-31; staff.ts), each a step-up change.
-import { Body, Controller, Get, HttpCode, Inject, Param, Optional, Post, Put, Query, Req } from "@nestjs/common";
+import { Body, Controller, Get, Header, HttpCode, Inject, Param, Optional, Post, Put, Query, Req } from "@nestjs/common";
 import { AnySystemStaff, SystemChange, SystemKeys, SystemReason, SystemSignIn, SystemStepUp, systemStaffOf, type SystemStaffContext } from "./keys.ts";
 import { SystemIdentity } from "./service.ts";
 import { ReasonBody, ResetMfaBody, SystemStaffAccess, type CallLine } from "./staff.ts";
@@ -25,11 +25,11 @@ export class SystemIdentityController {
   door() { return this.cognito?.door() ?? { door: "none" as const }; }
 
   /** SA7-AUTH-STG1: the password step on our staff's own Cognito pool (cognito-door.ts): 404 unless PLATFORM_SYSTEM_IDENTITY=cognito. */
-  @Post("session/cognito") @HttpCode(200) @SystemSignIn("the sign-in door: there is no session yet")
+  @Post("session/cognito") @HttpCode(200) @Header("Cache-Control", "no-store") @SystemSignIn("the sign-in door: there is no session yet")
   cognitoPassword(@Req() r: R & Rq, @Body() b: unknown) { return this.cognitoDoor().password(b, { address: signInAddressOf(r), device: deviceOf(r) }); }
 
   /** SA7-AUTH-STG1: the code step (and the first-time authenticator set-up's code), the sealed attempt in the body. */
-  @Post("session/cognito/code") @HttpCode(200) @SystemSignIn("the sign-in door: there is no session yet")
+  @Post("session/cognito/code") @HttpCode(200) @Header("Cache-Control", "no-store") @SystemSignIn("the sign-in door: there is no session yet")
   cognitoCode(@Req() r: R & Rq, @Body() b: unknown) { return this.cognitoDoor().code(b, { address: signInAddressOf(r), device: deviceOf(r) }); }
 
   private cognitoDoor() { return this.cognito ?? problem(404, "Not available", "Sign-in with a password is not switched on for ExpatReady staff on this server (PLATFORM_SYSTEM_IDENTITY=cognito).", { code: "COGNITO_SIGN_IN_OFF" }); }

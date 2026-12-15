@@ -108,7 +108,9 @@ export function PasswordSignIn({ headingLevel = 2, onSignedIn, start, email: fix
     }
     if (a.ok) { setError("The server answered in a way this page does not understand. Start again."); return; }
     // The attempt is over (too old, too many wrong codes, refused): back to the password with the server's words.
-    if (a.code === "ATTEMPT_EXPIRED" || a.code === "SIGN_IN_REFUSED" || a.status === 429) { restart(a.words); return; }
+    // SA7-AUTH-STG1 (review N1, breaker m1): on the console a refusal after the right code (a domain off the list, …) has used
+    // the attempt up, so any 401 but a wrong code starts again with the server's words.
+    if (a.code === "ATTEMPT_EXPIRED" || a.code === "SIGN_IN_REFUSED" || a.status === 429 || (plane === "system" && a.status === 401 && a.code !== "CODE_REFUSED")) { restart(a.words); return; }
     setCode(""); setError(a.words); codeField.current?.focus();
   };
 
@@ -180,7 +182,7 @@ export function PasswordSignIn({ headingLevel = 2, onSignedIn, start, email: fix
   return (
     <div data-password-sign-in data-step="password">
       <H className="sr-only">Email and password</H>
-      {fixed === undefined ? <p className="text-sm text-text-muted">First time here? Install an authenticator app on your phone first: you'll add ExpatReady to it after your password.</p> : null}
+      {fixed === undefined ? <p className="text-sm text-text-muted">First time here? Install an authenticator app on your phone first: you'll add {plane === "system" ? "ExpatReady Console" : "ExpatReady"} to it after your password.</p> : null}
       <form className="mt-3 flex flex-col gap-3" onSubmit={sendPassword}>
         {/* Break M1: type="text", not "email": the browser's own check refuses an accented name and sends a non-English domain as
             punycode, so a staff member the server holds in Unicode could never sign in. The server decides what is an email. */}

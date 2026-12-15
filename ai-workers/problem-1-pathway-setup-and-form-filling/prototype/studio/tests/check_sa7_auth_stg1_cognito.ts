@@ -28,14 +28,14 @@ const ok = (name: string, c: unknown, detail?: unknown) => { c ? pass++ : fail++
 let printed = "";   // everything this process prints, scanned for the password and the codes
 for (const s of [process.stdout, process.stderr]) { const w = s.write.bind(s); s.write = ((chunk: unknown, ...a: unknown[]) => { printed += String(chunk); return (w as (...x: unknown[]) => boolean)(chunk, ...a); }) as typeof s.write; }
 
-type Res = { status: number; body: any };
+type Res = { status: number; body: any; cache: string | null };
 const callAt = async (base: string, method: string, path: string, o: { token?: string; body?: unknown; from?: string } = {}): Promise<Res> => {
   const headers: Record<string, string> = { "content-type": "application/json", "user-agent": "sa7-stg1-check/1" };
   if (o.token) headers.authorization = `Bearer ${o.token}`;
   if (o.from) headers["x-forwarded-for"] = o.from;
   const r = await fetch(`${base}${path}`, { method, headers, body: o.body === undefined ? undefined : JSON.stringify(o.body) });
   const text = await r.text(); let body: any = text; try { body = JSON.parse(text); } catch { /* text */ }
-  return { status: r.status, body };
+  return { status: r.status, body, cache: r.headers.get("cache-control") };
 };
 
 execFileSync(join(BIN, "dropdb"), [...PG, "--if-exists", DB]); execFileSync(join(BIN, "createdb"), [...PG, DB]);
@@ -108,6 +108,7 @@ try {
   ok("SA7-STG1 password step: asked of our staff's own pool, on ADMIN_USER_PASSWORD_AUTH, ContextData naming this door", init?.body.UserPoolId === POOL && init?.body.ClientId === CLIENT && init?.body.AuthFlow === "ADMIN_USER_PASSWORD_AUTH" && (init?.body.ContextData as { ServerPath?: string })?.ServerPath === "/api/system/session/cognito", init?.body);
   ok("SA7-STG1 password step: the attempt never holds Cognito's Session in the clear", fake.sessions.size > 0 && ![...fake.sessions.keys()].some((k) => String(p1.body.attempt).includes(k.slice(0, 64))));
   const c1 = await call("POST", "/api/system/session/cognito/code", { body: { attempt: p1.body.attempt, code: fake.code("owner@expatready.example") }, from: f1 });
+  ok("SA7-STG1 breaker m3: the password step's and the code step's answers are never cached (no-store)", p1.cache === "no-store" && c1.cache === "no-store", [p1.cache, c1.cache]);
   ok("SA7-STG1 code step: the right code → a Bearer token", c1.status === 200 && typeof c1.body.token === "string" && c1.body.tokenType === "Bearer" && c1.body.expiresIn > 0, c1);
   const me = await call("GET", "/api/system/me", { token: c1.body.token });
   ok("SA7-STG1 the session is what the existing guard accepts: GET /api/system/me is the person", me.status === 200 && me.body.staffId === OWNER, me);
@@ -203,6 +204,30 @@ try {
   const c7 = await call("POST", "/api/system/session/cognito/code", { body: { attempt: p7.body.attempt, code: fake.code("twin@expatready.example") }, from: f7 });
   ok("SA7-STG1 fail: a token for another staff member than the email named is the one 401, no token, and a NOT_THE_PERSON_NAMED line", c7.status === 401 && c7.body.code === "SIGN_IN_REFUSED" && !c7.body.token && (await audit(TWIN)).some((l) => l.code === "NOT_THE_PERSON_NAMED"), c7);
 
+  // ---- breaker m2: deactivated between the password step and the code step: the one 401, the reason only in the line
+  const between = await person("between@expatready.example"); fake.users.get("between@expatready.example")!.secret = randomBytes(20);
+  const f10 = from();
+  const p10 = await call("POST", "/api/system/session/cognito", { body: { email: "between@expatready.example", password: PW }, from: f10 });
+  await db.platSystemStaff.update({ where: { id: between }, data: { status: "DEACTIVATED" } });
+  const c10 = await call("POST", "/api/system/session/cognito/code", { body: { attempt: p10.body.attempt, code: fake.code("between@expatready.example") }, from: f10 });
+  ok("SA7-STG1 breaker m2: deactivated between the steps is the one 401 SIGN_IN_REFUSED (never 'deactivated'), no token, a STAFF_NOT_ACTIVE line", p10.status === 200 && c10.status === 401 && c10.body.code === "SIGN_IN_REFUSED" && !/deactivat/i.test(String(c10.body.detail)) && !c10.body.token && (await audit(between)).some((l) => l.code === "STAFF_NOT_ACTIVE"), c10);
+
+  // ---- review r1 I2: the person check comes before the guard's: a token whose person is deactivated, and one linked to no row
+  const goneSub = (await db.platSystemStaff.findUniqueOrThrow({ where: { id: GONE } })).identitySubject!;
+  const mislinked = fake.add("mislinked@expatready.example", PW, goneSub); mislinked.secret = randomBytes(20);
+  const MISLINKED = (await db.platSystemStaff.create({ data: { email: "mislinked@expatready.example", displayName: "Sample mislinked", identitySubject: randomUUID(), grants: { create: [{ roleCode: "platform-owner" }] } } })).id;
+  const goneBefore = (await audit(GONE)).length;
+  const f8 = from();
+  const p8 = await call("POST", "/api/system/session/cognito", { body: { email: "mislinked@expatready.example", password: PW }, from: f8 });
+  const c8 = await call("POST", "/api/system/session/cognito/code", { body: { attempt: p8.body.attempt, code: fake.code("mislinked@expatready.example") }, from: f8 });
+  ok("SA7-STG1 I2 fail: a token whose person is a deactivated staff member is the one 401 (never that member's reason), the line on the named person, none on the other", c8.status === 401 && c8.body.code === "SIGN_IN_REFUSED" && !c8.body.token && (await audit(MISLINKED)).some((l) => l.code === "NOT_THE_PERSON_NAMED") && (await audit(GONE)).length === goneBefore, { c8, gone: await audit(GONE) });
+  const unlinked = fake.add("unlinked@expatready.example", PW); unlinked.secret = randomBytes(20);
+  const UNLINKED = (await db.platSystemStaff.create({ data: { email: "unlinked@expatready.example", displayName: "Sample unlinked", grants: { create: [{ roleCode: "platform-owner" }] } } })).id;
+  const f9 = from();
+  const p9 = await call("POST", "/api/system/session/cognito", { body: { email: "unlinked@expatready.example", password: PW }, from: f9 });
+  const c9 = await call("POST", "/api/system/session/cognito/code", { body: { attempt: p9.body.attempt, code: fake.code("unlinked@expatready.example") }, from: f9 });
+  ok("SA7-STG1 I2 fail: a staff row not linked to its Cognito user is the one 401 with a NOT_THE_PERSON_NAMED line on that person", c9.status === 401 && c9.body.code === "SIGN_IN_REFUSED" && !c9.body.token && (await audit(UNLINKED)).some((l) => l.code === "NOT_THE_PERSON_NAMED"), c9);
+
   // ---- nothing secret printed
   ok("SA7-STG1 the password is never printed", !printed.includes(PW));
 
@@ -224,6 +249,9 @@ try {
   const B = await makeApp({ systemPort: cogId, signIn: port, box: null }); apps.push(B.app);
   const noBox = await callAt(B.base, "POST", "/api/system/session/cognito", { body: { email: "owner@expatready.example", password: PW } });
   ok("SA7-STG1 Cognito without a sealing key: 503 SIGN_IN_NOT_SET_UP", noBox.status === 503 && noBox.body.code === "SIGN_IN_NOT_SET_UP", noBox);
+  ok("SA7-STG1 breaker m4: a Cognito door that cannot work (no sealing key) tells the card none", (await callAt(B.base, "GET", "/api/system/session/door")).body?.door === "none");
+  const NR = await makeApp({ systemPort: cogId, signIn: new CognitoSignIn({ userPoolId: null, clientId: null, mfaRequired: true }) }); apps.push(NR.app);
+  ok("SA7-STG1 breaker m4: a Cognito door with no pool configured tells the card none", (await callAt(NR.base, "GET", "/api/system/session/door")).body?.door === "none");
 
   // ---- configuration: the port is our staff's pool only where PLATFORM_SYSTEM_IDENTITY=cognito; production has no stand-in
   const cfg = (env: Record<string, string>) => { try { return loadPlatformConfig(env as NodeJS.ProcessEnv); } catch (e) { return e as Error; } };
