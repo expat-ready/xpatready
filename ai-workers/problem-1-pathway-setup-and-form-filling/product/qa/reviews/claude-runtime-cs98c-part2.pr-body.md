@@ -1,5 +1,5 @@
 Title: CS-98c part 2 (R1.80): reminders on the LMIA recruitment dates, and part 1's review nits (API)
-Base: main · Head: claude/runtime-cs98c-part2 · Draft · stacked on #7083 (CS-98c part 1): until it merges this PR's diff includes it; review only the commits after 9211aefcb1
+Base: main · Head: claude/runtime-cs98c-part2 · Draft · stacked on #7083 (CS-98c part 1): until it merges this PR's diff includes it; review this PR's own change as `git diff <#7083's head>...HEAD` (three dots; #7083's head is c54a2b7b80 now)
 
 **CS-98c part 2 (R1.80, GJ7 Employer and LMIA), runtime lane.** No migration, no new package, no screen. Live AI off, US$0.
 
@@ -106,3 +106,7 @@ https://claude.ai/code/session_0142rSKJLKR3hD5fXSNsZSRr
   * `prisma migrate status`: up to date.
   * `tools/check-port-contracts.mjs`: 0 problems. `npm run typecheck`: PASS (15 known, no new). eslint on the changed files: clean.
 
+## Round 4 (tech lead, Lead 4): part 1's guarded migration merged in
+* CI's parts (22) was red for the same reason as #7083's parts (6). PF-8b F7's `check_pf8b_f7_data_walls.ts` failed on part 1's migration (the key and CHECK on the walled `corp_recruitment_channel` were not in a guarded DO block). This PR has no fix of its own: part 1's fixed head c54a2b7b80 is merged in, with no conflict.
+* Checks on the merged head: `check_pf8b_f7_data_walls.ts` **17/17**. On a fresh isolated copy: `check_cs98c_reminders.ts` **19/19**, `check_csdl1_deadlines.ts` **64/64**, `check_cs98c_recruitment.ts` **53/53**, `check_cs98b_lmia_setup.ts` **47/47**, and `prisma migrate status` up to date. migration-slots PASS (one migration, part 1's).
+* Line 2 of this body now points at `git diff <#7083's head>...HEAD`, instead of the old commit (the last fresh review's Nit 2).
