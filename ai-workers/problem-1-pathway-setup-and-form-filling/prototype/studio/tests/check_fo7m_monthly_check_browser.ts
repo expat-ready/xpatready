@@ -58,7 +58,8 @@ const tab = async (token: string, width = 1440): Promise<Page> => {
   await ctx.addInitScript((t) => { sessionStorage.setItem("xr-staff-session", JSON.stringify({ token: t, expiresAt: Date.now() + 3_600_000 })); }, token);
   return ctx.newPage();
 };
-const settled = (p: Page) => p.evaluate(() => Promise.all(document.getAnimations().map((a) => a.finished)).then(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))));   // animations ended, two frames painted
+// A cancelled animation (a reload or a re-render mid-transition) rejects its `finished` with AbortError: it has ended all the same.
+const settled = (p: Page) => p.evaluate(() => Promise.all(document.getAnimations().map((a) => a.finished.catch(() => undefined))).then(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))));   // animations ended, two frames painted
 const serious = async (p: Page) => (await settled(p), await new AxeBuilder({ page: p }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]).analyze()).violations
   .filter((v) => v.impact === "serious" || v.impact === "critical").map((v) => `${v.id}: ${v.nodes[0]?.target}`);
 const sideways = (p: Page) => p.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth + 1);

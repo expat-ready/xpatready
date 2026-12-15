@@ -71,6 +71,13 @@ Mutation for round 3 (fresh copies, round 2's files checked back in): fo7s5 31/3
 
 Mutation for round 2: `check_fo7s3r_trust_request_list_browser.ts` on round 1's `party.tsx` (fresh copy): 21/22, exit 1; the failing line is "review I1" (`kept1024: false, kept400: false`).
 
+## Merge of main (15 Dec, main 27c9d4dad)
+Resumed: `origin/main` merged in (1066 commits since 3bc0a01d7), merge commit 575b0135d.
+* One conflict, `send-statement.tsx`: main's QA881-FIRM-DAY-MONEY (819c9fe2a) prints each statement line's firm day (`day(l.day)`, `data-statement-day`) in place of `at(l.at)`. Kept main's behaviour: the Date cell keeps `day(l.day)` and `data-statement-day`, and this PR's narrow date under the entry (`data-statement-line-date`) prints the same `day(l.day)`. This PR's layout (Date column `hidden sm:table-cell`, the reference in its own span) is unchanged.
+* `check_fo7m_monthly_check_browser.ts`: after the merge the suite stopped at the "breaker m4" reload with `page.evaluate: AbortError` (19/20, twice, each on a fresh copy): its `settled()` waited on every animation's `finished`, which rejects when an animation is cancelled mid-reload. `settled()` now treats a cancelled animation as ended (as `qa/check_qa_am_1101c_runtime_walk.cjs` does). Test only; no app change.
+* Rows already fixed on main: none. `monthly-check/page.tsx`, `trust/party.tsx` and `preview.tsx` are unchanged on main since 3bc0a01d7, and main's `send-statement.tsx` still has the Date column at 400 px and Entry `overflow-wrap: anywhere`; QA-813, QA-282, QA-846, QA-872 and QA-1115 are still Open in `qa/BUGS.md`. Nothing dropped. The seven left-open rows are still Open on main too.
+* After the merge, each on its own fresh isolated copy of the branch: `check_fo7s5_statements_browser.ts` 33/33 · `check_fo7s3r_trust_request_list_browser.ts` 23/23 · `check_fo7m_monthly_check_browser.ts` 22/22 (with the `settled()` fix) · `check_s7_preview_forms_row_browser.cjs` 4/4: exit 0 each. `typecheck.mjs`: no new type errors (15 known), exit 0. `graph.mjs --check`: exit 0. `count-any.mjs --against origin/main`: 413 = base. `run-suites.sh --changed` chose every browser suite (399, "no route found" for the money pages), so only the touched files' own suites ran here; the PR's own check runs the rest.
+
 ## Checks and results
 * `check_s7_preview_forms_row_browser.cjs`: 4/4 (setup and 3 lines), exit 0.
 * Round 3: `check_fo7m_monthly_check_browser.ts` 22/22 (round 4) · `check_fo7s3r_trust_request_list_browser.ts` 23/23 · `check_fo7s5_statements_browser.ts` 33/33 (round 2: 18/18, 22/22, 31/31): exit 0, each on its own fresh isolated copy of the branch.
