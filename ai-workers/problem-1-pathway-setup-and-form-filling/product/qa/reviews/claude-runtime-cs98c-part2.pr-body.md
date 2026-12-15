@@ -1,5 +1,5 @@
 Title: CS-98c part 2 (R1.80): reminders on the LMIA recruitment dates, and part 1's review nits (API)
-Base: main · Head: claude/runtime-cs98c-part2 · Draft · stacked on #7083 (CS-98c part 1): until it merges this PR's diff includes it; review this PR's own change as `git diff <#7083's head>...HEAD` (three dots; #7083's head is 81c2245926 now)
+Base: main · Head: claude/runtime-cs98c-part2 · Draft · was stacked on #7083 (CS-98c part 1), which merged on 16 Dec at 04:25 IST (head 81c2245926); this PR's diff against main is now its own change only
 
 **CS-98c part 2 (R1.80, GJ7 Employer and LMIA), runtime lane.** No migration, no new package, no screen. Live AI off, US$0.
 
@@ -115,3 +115,7 @@ https://claude.ai/code/session_0142rSKJLKR3hD5fXSNsZSRr
 * Part 1's head 81c2245926 is merged in, with no conflict. It re-dates the migration to `20261216010000_shared__cs98c_recruitment`, after main's newest (`20261215230000`), with the SQL unchanged. This PR has no migration or code change of its own (migration-slots PASS). On a fresh isolated copy: `prisma migrate status` is up to date, `check_cs98c_reminders.ts` **19/19**, `check_cs98c_recruitment.ts` **53/53**.
 * origin/main is merged in again (round 5): #7032's card dispute and refund notifications landed on the same lines of `ports/notifications.ts`'s kind-to-group map. Resolved by hand, keeping all four entries: this PR's two `MY_DEADLINES` kinds and #7032's two `PAYMENTS` kinds. The web words (`contract.ts`) merged on their own. On a fresh isolated copy: `check_pf18a_notifications.ts` **72/0**, `check_pf18n_notifications.ts` **34/0**, `check_cs98c_reminders.ts` **19/19**, `check_cs98c_recruitment.ts` **53/53**, `check_csdl1_deadlines.ts` **64/64**, and `prisma migrate status` up to date. typecheck PASS (15 known), eslint clean, port contracts 0 problems, migration-slots PASS.
 
+## After #7083 merged (16 Dec, 04:25 IST)
+* pr-rules failed after #7083 merged. The cause was history, not code: this branch had merged main separately from #7083, so the PR had two merge bases with main. The check picked #7083's head, which lacks main's `20261215230000_client-money__connect_disputes_refunds`. Measured from there, the PR seemed to add that migration ("REFUSED … already on main and changed here"; "FAIL migration slots: 0 new migration(s)").
+* origin/main (29954e1ea4, with #7083) is merged in, with no conflict. The PR now has one merge base, adds no migration (migration-slots PASS, 0 new), and its diff against main is part 2's own 13 files. No re-date was needed: part 1's migration is on main.
+* On a fresh isolated copy: `prisma migrate status` up to date, `check_cs98c_reminders.ts` **19/19**, `check_cs98c_recruitment.ts` **53/53**, `check_csdl1_deadlines.ts` **64/64**, `check_pf18a_notifications.ts` **72/0**. typecheck PASS (15 known).
