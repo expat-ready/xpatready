@@ -424,6 +424,7 @@ model MoneyPayment {
   receipt      MoneyReceipt?
   trustEntry   MoneyTrustEntry?
   creditEntries MoneyCreditEntry[]
+  cardDisputes MoneyCardDispute[]
 
   @@unique([firmId, id])
   @@unique([firmId, stripePaymentIntentId])
@@ -452,7 +453,9 @@ model MoneyRefund {
   createdAt      DateTime         @default(now()) @map("created_at") @db.Timestamptz
 
   payment MoneyPayment @relation(fields: [firmId, paymentId], references: [firmId, id], onDelete: Restrict, onUpdate: Restrict)
+  failure MoneyRefundFailure?
 
+  @@unique([firmId, id])
   @@unique([firmId, idempotencyKey])
   @@unique([firmId, stripeRefundId])
   @@unique([firmId, paymentId, refundOrdinal])
@@ -766,4 +769,51 @@ model MoneyInstalment {
 
   @@unique([firmId, planId, position])
   @@map("money_instalment")
+}
+
+/// CONNECT-DISPUTES-REFUNDS: a dispute step's state (the processor's dispute, read from the processor).
+enum MoneyCardDisputeState {
+  OPEN
+  WON
+  LOST
+}
+
+/// CONNECT-DISPUTES-REFUNDS: one step of a processor dispute on a card payment into operating; the dispute's state is
+/// its newest step (seq). OPEN and LOST hold the amount back from what the payment pays (OPEN: "Disputed"; LOST: the
+/// reversal); WON gives it back. Written by the Connect hook only. Insert-only.
+model MoneyCardDispute {
+  id              String                @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  seq             BigInt                @default(autoincrement())
+  firmId          String                @map("firm_id") @db.Uuid
+  paymentId       String                @map("payment_id") @db.Uuid
+  stripeDisputeId String                @map("stripe_dispute_id")
+  state           MoneyCardDisputeState
+  amountMinor     Int                   @map("amount_minor")
+  currency        MoneyCurrency
+  eventId         String                @map("event_id")
+  createdAt       DateTime              @default(now()) @map("created_at") @db.Timestamptz
+
+  payment MoneyPayment @relation(fields: [firmId, paymentId], references: [firmId, id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@unique([firmId, seq])
+  @@unique([firmId, eventId, stripeDisputeId])
+  @@index([firmId, paymentId])
+  @@index([firmId, stripeDisputeId])
+  @@map("money_card_dispute")
+}
+
+/// CONNECT-DISPUTES-REFUNDS: a card refund the processor could not complete, once per refund; the refund then no
+/// longer counts as refunded (its amount is owed back to the client again). Insert-only.
+model MoneyRefundFailure {
+  id        String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  firmId    String   @map("firm_id") @db.Uuid
+  refundId  String   @map("refund_id") @db.Uuid
+  reason    String
+  eventId   String   @map("event_id")
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz
+
+  refund MoneyRefund @relation(fields: [firmId, refundId], references: [firmId, id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@unique([firmId, refundId])
+  @@map("money_refund_failure")
 }
