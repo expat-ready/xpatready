@@ -52,7 +52,13 @@ export class CaseStatusExpiry {
       if (c.status !== "OPEN") conflict("This case is closed: reopen it to record a status expiry.", "CASE_CLOSED");
       const d = await tx.caseDecision.findFirst({ where: { id: b.decisionId, caseId: c.id, firmId: c.firmId, kind: "DECISION" }, select: { id: true, filingId: true, outcome: true, decidedOn: true, recordedAt: true } });
       if (!d) return notFound("decision on this case");
-      const later = await tx.caseDecision.count({ where: { caseId: c.id, filingId: d.filingId, kind: "DECISION", OR: [{ recordedAt: { gt: d.recordedAt } }, { recordedAt: d.recordedAt, id: { gt: d.id } }] } });
+      // QA-1210 (GJ14-FIX): "a later decision on the same filing" is compared in the database, row against row. recorded_at
+      // is stamped by now() in microseconds; the Date Prisma reads back keeps milliseconds, so comparing with it made every
+      // decision recorded by the app count as later than itself (409 on the filing's only decision).
+      const [{ later }] = await tx.$queryRaw<{ later: number }[]>`
+        select count(*)::int as later from case_decision x join case_decision d on d.id = ${d.id}::uuid
+         where x.case_id = d.case_id and x.firm_id = d.firm_id and x.filing_id is not distinct from d.filing_id and x.kind = 'DECISION'
+           and (x.recorded_at > d.recorded_at or (x.recorded_at = d.recorded_at and x.id > d.id))`;
       if (later) conflict("This decision was corrected since: use the filing's latest decision.", "DECISION_SUPERSEDED");
       if (d.outcome !== "APPROVED") conflict("A refusal gives no status date: nothing was recorded.", "DECISION_REFUSED");
       const decided = isoDay(d.decidedOn), { today } = await deadlineDay(tx as never, this.ms.clock, c.firmKey);
