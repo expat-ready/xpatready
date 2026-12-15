@@ -50,12 +50,12 @@ const step = (name, ok, detail) => { ok ? pass++ : fail++; console.log(`${ok ? "
   const cards = await p.locator("[data-sign-in] > div.grid [data-sign-in-as]").evaluateAll((xs) => xs.map((x) => x.getAttribute("data-sign-in-as")));
   step("sign-in: four cards, the first person of each stage (author, Approver, Case officer, Representative)", JSON.stringify(cards) === JSON.stringify(["user-A", "user-B", "user-O", "user-R"]), cards);
   step("sign-in: the heading asks who you are; the line is the page's own (no Back)", await p.getByRole("heading", { level: 1, name: "Who are you today?" }).isVisible() && await p.locator("[data-where-back]").count() === 0);
-  step("sign-in: the other five are under More people (closed)", /More people \(5\)/.test(await p.locator("[data-sign-in-more] summary").innerText()) && !(await p.locator('[data-sign-in-as="user-C"]').isVisible()));
+  step("sign-in: the other six are under More people (closed; SE-2 added the front office person)", /More people \(6\)/.test(await p.locator("[data-sign-in-more] summary").innerText()) && !(await p.locator('[data-sign-in-as="user-C"]').isVisible()));
   step("sign-in: no person picker and no Studio menu on the sign-in page", await picker(p).count() === 0 && await p.locator("[data-menu-column]").count() === 0);
   await axe(p, "the sign-in page");
   await p.screenshot({ path: path.join(SHOTS, "bk4a-sign-in-1440.png") });
   await p.locator("[data-sign-in-more] summary").click();
-  step("sign-in: More people opens to Content reviewer, the representatives and the clients, in their groups", await p.locator('[data-sign-in-as="user-C"]').isVisible() && await p.locator('[data-sign-in-as="user-P"]').isVisible() && await p.getByRole("region", { name: "Clients" }).isVisible());
+  step("sign-in: More people opens to Content reviewer, the front office, the representatives and the clients, in their groups", await p.locator('[data-sign-in-as="user-C"]').isVisible() && await p.locator('[data-sign-in-as="user-F"]').isVisible() && await p.locator('[data-sign-in-as="user-P"]').isVisible() && await p.getByRole("region", { name: "Clients" }).isVisible());
   await p.locator('[data-sign-in-as="user-B"]').click();
   step("BR-1: signing in as the Approver says so once (Now: Approver (simulated))", await said(p, /Now: Approver \(simulated\)/));
   await where(p);

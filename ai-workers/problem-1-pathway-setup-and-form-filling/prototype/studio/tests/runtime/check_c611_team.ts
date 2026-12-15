@@ -89,7 +89,7 @@ async function api() {
 
   // Firm and users.
   const fr = await call("GET", "/runtime/firm", undefined, OFFICER);
-  ok("C6.11: staff read their firm and its users, with the Stand-in words", fr.status === 200 && fr.body.key === "sample-firm" && fr.body.users.length === 3 && fr.body.stand_in?.id === "SI-9", fr.status);
+  ok("C6.11: staff read their firm and its users (4 with SE-2's front office person), with the Stand-in words", fr.status === 200 && fr.body.key === "sample-firm" && fr.body.users.length === 4 && fr.body.stand_in?.id === "SI-9", fr.status);
   const fc = await call("GET", "/runtime/firm", undefined, CLIENT), fa = await call("GET", "/runtime/firm", undefined, AUTHOR), fn = await call("GET", "/runtime/firm", undefined, null);
   ok("C6.11 fail: a client and a configuration person read no firm (403); nobody 401", fc.status === 403 && fa.status === 403 && fn.status === 401, `${fc.status} ${fa.status} ${fn.status}`);
 
