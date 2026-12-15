@@ -351,7 +351,8 @@ export async function finishFamilyCase(r: Routes, caseId: string, s: StorySample
   // still awaited. A line a person marked not applicable or waived is left as it is; a refusal stops here in its words.
   await stage("documents", "Documents: each person's checklist, most lines received (C6.4)", async () => {
     let passports = 0, others = 0, asked = 0, savedBytes = false;
-    const leave = new Set(s.documents.leave_requested);
+    // SE-3 (review round 1, I1): a case not submitted (a partial run) has paid nothing, so its fee receipt line stays Requested.
+    const leave = new Set([...s.documents.leave_requested, ...(opts.only ? [s.documents.fee_receipt_type] : [])]);
     const cl = await get<ChecklistView>(`/runtime/cases/${caseId}/checklist`);
     // Review N3: each line's state is read again before its upload, since one upload may also meet another line (a set).
     const stateOf = async (id: string) => (await get<ChecklistView>(`/runtime/cases/${caseId}/checklist`)).people.flatMap((x) => x.lines).find((x) => x.id === id)?.state;

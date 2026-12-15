@@ -180,23 +180,23 @@
    "reference": "SAMPLE-VV-DOCS-1",
    "client": "user-Q",
    "representative": "user-T",
-   "principal": "Daniel Okafor",
+   "principal": "Rafael Ferreira",
    "people": [
     {
      "role": "spouse_or_partner",
-     "displayName": "Grace Okafor"
+     "displayName": "Ana Ferreira"
     }
    ],
    "facts": {
-    "Daniel Okafor": {
-     "person.family_name": "OKAFOR",
-     "person.given_names": "DANIEL",
+    "Rafael Ferreira": {
+     "person.family_name": "FERREIRA",
+     "person.given_names": "RAFAEL",
      "person.date_of_birth": "1984-02-11",
      "person.sex": "Male"
     },
-    "Grace Okafor": {
-     "person.family_name": "OKAFOR",
-     "person.given_names": "GRACE",
+    "Ana Ferreira": {
+     "person.family_name": "FERREIRA",
+     "person.given_names": "ANA",
      "person.date_of_birth": "1986-09-03",
      "person.sex": "Female"
     }
