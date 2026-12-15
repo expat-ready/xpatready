@@ -85,6 +85,28 @@ const STORE: Record<Role, [string, string] | null> = {
   out: null,
 };
 
+// ALL-SCREENS-SWEEP-BOOKING-SEED (Lead 3, 15 Dec; #7186, #7015): /front-office/bookings/:id opens the firm's first Sample
+// booking. The configured load writes the Owner's bookings for *today* only (PL-18, api/src/demo-bookings.ts: one that
+// would fall on the office's tomorrow is never written), so a run late in the office's evening (#7186: 03:48 UTC, 22:48
+// in Toronto) had none and the route had no address. Before the sweep, when sample-firm holds no booking, the Owner books
+// one through the product's own staff booking (POST /api/front-office/bookings, FO-3sa, "Book anyway" for the warnings a
+// person confirms, as PL-18 does): PL-18's consultation type and its first lead's person, about a day ahead so no clock
+// time refuses it. Sample only; US$0. The route is never skipped: a refused booking fails here, by name.
+const bookingQ = "select t.id from fo_booking t join platform_firm f on f.id = t.firm_id where f.key = 'sample-firm' limit 1";
+if (!sql(bookingQ)) {
+  const pl18 = JSON.parse(readFileSync(join(import.meta.dirname, "..", "samples", "demo-bookings.json"), "utf8")) as { typeSlug: string; hostActorId: string; bookings: { leadRequestId: string }[] };
+  const firm = "(select id from platform_firm where key = 'sample-firm')";
+  const typeId = sql(`select id from fo_consultation_type where firm_id = ${firm} and slug = '${pl18.typeSlug}' and active and deleted_at is null`);
+  const mode = sql(`select modes[1] from fo_consultation_type where id = '${typeId || "00000000-0000-0000-0000-000000000000"}'`);
+  const hostStaffId = sql(`select id from platform_staff where firm_id = ${firm} and actor_id = '${pl18.hostActorId}'`);
+  const personId = sql(`select person_id from fo_arrival_receipt where firm_id = ${firm} and door = 'MANUAL' and intake_key = 'manual:${pl18.bookings[0].leadRequestId}'`);
+  const QUARTER = 15 * 60_000, startsAt = new Date(Math.ceil(Date.now() / QUARTER) * QUARTER + 26 * 3_600_000).toISOString();
+  const res = await fetch(`${BASE}/api/front-office/bookings`, { method: "POST", headers: { "content-type": "application/json", authorization: `Bearer ${tOwner}` },
+    body: JSON.stringify({ typeId, personId, mode, startsAt, timeZone: "America/Toronto", hostStaffId, bookAnyway: true, acceptedWarnings: ["CLOSED_DAY", "OUTSIDE_HOURS", "INSIDE_NOTICE", "BEYOND_WINDOW"] }) });
+  const body = await res.text();
+  ok("setup: sample-firm holds a Sample booking for /front-office/bookings/:id (none from PL-18 at this hour, so the Owner booked one)", res.ok && !!sql(bookingQ), { status: res.status, body: body.slice(0, 300), typeId, mode, hostStaffId, personId, startsAt });
+} else ok("setup: sample-firm holds a Sample booking for /front-office/bookings/:id (PL-18's)", true);
+
 /** May this role open this page, by the rules (the table's plane and key, the role's own keys)? */
 const holds = (key: Access["key"], mine: Set<string>) => key === null || (Array.isArray(key) ? key : [key]).some((k) => mine.has(k));
 function allowed(a: Access, role: Role, keys: Record<Role, Set<string>>): boolean {
