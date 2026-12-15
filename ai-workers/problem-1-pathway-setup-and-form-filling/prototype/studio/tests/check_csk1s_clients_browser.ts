@@ -130,14 +130,17 @@ try {
   await none.goto(`${BASE}/cases`); await none.locator("[data-frame]").waitFor({ timeout: 60_000 });
   await none.waitForResponse((r) => r.url().endsWith("/api/platform/me"), { timeout: 30_000 }).catch(() => null);
   await none.waitForTimeout(300);
+  // QA-1302: the case area's own "Clients" tab (CaseAreaNav) is gone once signed in; the firm's menu lists Clients for every
+  // staff member, as on Home (ADOPT-05: each page checks its own keys), so the page and the API are what refuse here.
   const noneMenu = await none.locator('[data-nav="clients"]').count();
   await none.goto(`${BASE}/clients`); await none.locator("[data-no-access]").waitFor({ timeout: 30_000 });
   const noneApi = await api(TNONE, "GET", "/runtime/clients");
-  ok("CS-K1s DW1 pass: a staff member without agent/case:show has no Clients menu entry; /clients shows the no-access page (a heading and why), never a blank one; the API refuses the list (403)",
+  ok("CS-K1s DW1 pass: a staff member without agent/case:show has no case-area Clients tab; /clients shows the no-access page (a heading and why), never a blank one; the API refuses the list (403)",
     noneMenu === 0 && (await none.getByRole("heading", { name: "Clients" }).count()) === 1 && /Clients are for staff who can see cases/.test(await none.locator("main").innerText()) && noneApi.status === 403, [noneMenu, noneApi.status]);
   await shot(none, "dw1-no-access"); await axe(none, "DW1 the no-access page");
-  await page.goto(`${BASE}/cases`); await page.locator('[data-nav="clients"]').waitFor({ timeout: 60_000 });
-  ok("CS-K1s DW1 fail (stand-in): a staff member with the key has the Clients entry beside Cases", (await page.locator('[data-nav="cases"]').count()) === 1);
+  // QA-1302: signed in, the case area is in the firm's frame, whose menu (ADOPT-05's one nav config) holds Clients beside Cases.
+  await page.goto(`${BASE}/cases`); await page.locator('[data-staff-menu] [data-work-link="/clients"]').waitFor({ timeout: 60_000 });
+  ok("CS-K1s DW1 fail (stand-in): a staff member with the key has the Clients entry beside Cases", (await page.locator('[data-staff-menu] [data-work-link="/cases"]').count()) === 1);
   await none.context().close();
 
   // ------------------------------------------------------------------------------------------- the won clients
