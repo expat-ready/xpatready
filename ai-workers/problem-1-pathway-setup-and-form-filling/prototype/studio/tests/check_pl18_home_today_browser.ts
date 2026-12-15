@@ -79,6 +79,17 @@ ok("PL-18 D1 pass: the reset wrote the Owner's bookings later today (none when t
 const before = { b: Number(sql(`select count(*) from fo_booking where firm_id = '${A}'`)), t: Number(sql(`select count(*) from plat_task where firm_id = '${A}'`)) };
 ok("PL-18 D1 setup: a second reset answers 201", (await reset()) === 201);
 ok("PL-18 D1 fail: a second reset adds no booking and no task", Number(sql(`select count(*) from fo_booking where firm_id = '${A}'`)) === before.b && Number(sql(`select count(*) from plat_task where firm_id = '${A}'`)) === before.t, before);
+// QA-1312 (film path): the golden copy carries no overdue task on the day: the seed writes none, and a seeded task an
+// earlier reset left open and now past due is moved to its date in the file by the next reset (the Tasks service's own
+// edit, its audit line), never a second task.
+const overdueSeeded = () => Number(sql(`select count(*) from plat_task where firm_id = '${A}' and request_key like 'demo-pl18-%' and status = 'OPEN' and due_at < now()`));
+const seededOverdue = overdueSeeded();
+sql(`update plat_task set due_at = now() - interval '1 day' where firm_id = '${A}' and request_key = 'demo-pl18-task-overdue' returning id`);
+const staleBefore = overdueSeeded(), editsBefore = Number(sql(`select count(*) from audit_event where firm_id = '${A}' and action = 'plat.task.edit'`));
+ok("QA-1312 setup: a third reset answers 201", (await reset()) === 201);
+ok("QA-1312 pass: the seed writes no overdue task; a seeded task left past due by an earlier reset is moved to its date by the next reset, through the task's own edit (one audit line), never a second task",
+  seededOverdue === 0 && staleBefore === 1 && overdueSeeded() === 0 && Number(sql(`select count(*) from plat_task where firm_id = '${A}'`)) === before.t
+  && Number(sql(`select count(*) from audit_event where firm_id = '${A}' and action = 'plat.task.edit'`)) === editsBefore + 1, { seededOverdue, staleBefore, after: overdueSeeded() });
 
 // The finished story (Demo › Load the finished story: it empties the demo, loads the configured checkpoint, whose load
 // runs IR-2c's and this row's seed again, and walks the family case to a recorded submission): Home on the story's firm.
@@ -137,6 +148,12 @@ const job = jobs.jobs.find((j) => j.name === MILESTONE_JOB && j.payload.mileston
 if (job) await withFirm(A, () => dl.runMilestoneReminder({ payload: job.payload, key: job.key, firmId: A }));
 const needs = (await api(TR, "GET", "/platform/me/needs-you")).body as { total: number };
 ok("PL-18 D2 setup: an open case, a government step, and its reminder job run for the Owner (the representative)", opened.status < 300 && step.status < 300 && !!job && needs?.total >= 1, { opened: opened.status, step: step.text.slice(0, 200), job: !!job, needs });
+// QA-1312: the seed's tasks are due at Toronto's end of day; in an office zone east of Toronto that is tomorrow there, so
+// the check adds its own task due today, as a person would, when My Tasks would otherwise be empty.
+if (!((await api(TR, "GET", "/platform/tasks/home")).body as { total: number }).total) {
+  const own = await api(TR, "POST", "/platform/tasks", { host: { type: "firm" }, title: "Sample check task for today", priority: "MEDIUM", assigneeStaffId: R, due: { date: today, zone: ZONE } });
+  ok("PL-18 D2 setup: in an office zone east of Toronto, the check adds its own task due today", own.status < 300, own.text.slice(0, 200));
+}
 const tasksHome = (await api(TR, "GET", "/platform/tasks/home")).body as { total: number };
 
 // ------------------------------------------------------------------------------------------------ the browser
@@ -163,6 +180,8 @@ try {
   const text = await p.locator("body").innerText();
   ok("PL-18 D2 pass: Home shows Needs you, Bookings today and My Tasks in that order, each with data", order.filter((o) => o !== "other").join() === "needs,bookings,tasks" && n.needs >= 1 && n.bookings >= 1 && n.tasks >= 1, { order, n });
   ok("PL-18 D2 pass: no \"Release 1 screens\" text on Home (FD-8's remove part)", !/Release 1 screens/i.test(text));
+  const taskLines = await p.locator("[data-home-task]").evaluateAll((l) => l.map((x) => (x as HTMLElement).innerText.replace(/\s+/g, " ").trim()));
+  ok("QA-1312 pass (1440 px): Home's task lines name their record in the title, never \"on Firm\"; none is Overdue", taskLines.length >= 1 && taskLines.every((t) => !/ on Firm\b/.test(t) && !/Overdue/.test(t)), taskLines);
   ok("PL-18 D2 pass: the counts are the API's (needs-you total, today's bookings, tasks/home total)",
     (await p.locator("[data-needs-you-count]").innerText()).startsWith(String(needs.total)) && (await p.locator("[data-home-bookings-count]").innerText()).startsWith(String(shownToday.length)) && (await p.locator("[data-home-tasks-count]").innerText()).startsWith(String(tasksHome.total)),
     { needs: needs.total, bookings: shownToday.length, tasks: tasksHome.total });

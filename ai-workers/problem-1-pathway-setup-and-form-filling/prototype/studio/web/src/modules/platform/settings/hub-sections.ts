@@ -13,10 +13,12 @@ export type HubGroup = { id: string; label: string; paths: readonly string[] };
 export const HUB_GROUPS: readonly HubGroup[] = [
   { id: "firm", label: "Firm", paths: ["/platform/firm-profile", "/platform/offices", "/platform/branding", "/platform/terms", "/platform/advanced"] },
   { id: "people", label: "People", paths: ["/platform/team", "/platform/licences", "/platform/security"] },
-  { id: "messages", label: "Messages", paths: ["/platform/templates", "/platform/automatic-messages", "/platform/connections", "/account/notifications"] },
+  // QA-1315 (Lead 3, 15 Dec; amends ADOPT-13 Q4): one place per setting: Notifications and Help & support are each
+  // person's own and stay in My account only, so the hub lists neither.
+  { id: "messages", label: "Messages", paths: ["/platform/templates", "/platform/automatic-messages", "/platform/connections"] },
   { id: "data", label: "Data", paths: ["/platform/import", "/platform/custom-fields", "/platform/your-data"] },
   { id: "billing", label: "Billing", paths: ["/settings/billing"] },
-  { id: "help", label: "Help", paths: ["/platform/trust", "/platform/support"] },
+  { id: "help", label: "Help", paths: ["/platform/trust"] },
 ];
 
 /** Addresses that sit outside their section's own path but belong to it: the Activity log is reached from Security & your

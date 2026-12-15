@@ -183,8 +183,14 @@ try {
   const trial = await db.platformSubscription.create({ data: { firmId: firmB.id, planId: plan.id, status: "TRIAL", stripeSubscriptionId: `sub_ir4_${run}` } });
   const trialDone = await doneB("billing");
   await db.platformSubscription.update({ where: { id: trial.id }, data: { status: "ACTIVE" } });
-  ok("IR-4 FR5 billing: a TRIAL subscription holding a Stripe subscription id (no card) and an older ENDED row are not done; the live row ACTIVE is",
-    trialDone === false && (await doneB("billing")) === true && !!old.id, { trialDone });
+  // QA-1308: Home agrees with Plan and billing: paid is not enough while that page still asks for the business address
+  // or (a Canadian firm) its sales tax numbers.
+  const paidNoAddress = await doneB("billing");
+  await db.platformFirm.update({ where: { id: firmB.id }, data: { businessAddress: { street_number: "100", street_name: "Sample Street", city: "Toronto", province_state: "ON", postal_code: "M5V 0A1", country: "CA" } } });
+  const paidNoTax = await doneB("billing");
+  await db.platformFirmTax.create({ data: { firmId: firmB.id, gstHstNumber: "123456789 RT 0001" } });
+  ok("IR-4 FR5 billing: a TRIAL subscription holding a Stripe subscription id (no card) and an older ENDED row are not done; the live row ACTIVE is, once (QA-1308) the address is saved and the tax numbers recorded",
+    trialDone === false && paidNoAddress === false && paidNoTax === false && (await doneB("billing")) === true && !!old.id, { trialDone, paidNoAddress, paidNoTax });
 
   // Owner B's hours through Availability's own routes (the step reads their saves, not a row written here): the first
   // read makes Normal hours from the firm's hours; a saved empty week does not tick; a saved week with a window does.

@@ -79,7 +79,10 @@ function Summary() {
   React.useEffect(() => { if (stripeError) errorBox.current?.focus(); }, [stripeError]);
   // R1.91-2 (concept change-plan r2): the Owner's Change plan (BR-1), the period and the booked move (BR-6, challenge M4).
   const canChange = me.keys.includes(CHANGE_KEY);
-  const st = useQuery({ queryKey: ["pf", "billing", "change-state", token], enabled: !!token && canChange, retry: false, queryFn: async () => ChangeState.parse(await staffApi("/platform/billing/change-plan")) });
+  // QA-1308 (film path): the period and the booked move are read when the Owner first presses Change plan, never on open,
+  // so a server with no billing provider says so only after a press, in the note under the plan; once read, it stays.
+  const [asked, setAsked] = React.useState(false);
+  const st = useQuery({ queryKey: ["pf", "billing", "change-state", token], enabled: !!token && canChange && asked, retry: false, queryFn: async () => ChangeState.parse(await staffApi("/platform/billing/change-plan")) });
   const [changing, setChanging] = React.useState(false);
   const [withdrawing, setWithdrawing] = React.useState<"ask" | "busy" | null>(null);
   const [changeNote, setChangeNote] = React.useState<{ tone: "ok" | "danger"; text: string } | null>(null);
@@ -138,8 +141,17 @@ function Summary() {
   };
   // One primary per role (BR-8, BIC-11): the Owner's is the portal; an Admin's is the card.
   const portalButton = canPortal ? <Button onClick={start("portal")} busy={leaving === "portal"} disabled={!!leaving} data-stripe="portal">Manage plan and billing</Button> : null;
-  const off = canChange ? offReason(b, st.data ?? null, st.isError ? refusal(st.error, "We couldn't read your plan's billing. Try again.") : null) : null, booked = canChange && st.data ? bookedLine(st.data, b.plan.code) : null;
-  const changeOpen = canChange && b.status !== "ENDED" ? <Button ref={changeButton} variant="outline" onClick={() => { setChangeNote(null); setChanging(true); }} disabled={!!off || !!leaving || !st.data} data-change-plan>Change plan</Button> : null;
+  const off = canChange ? offReason(b, st.data ?? null) : null, booked = canChange && st.data ? bookedLine(st.data, b.plan.code) : null;
+  // QA-1308: the first press reads the state; a refusal (no billing provider here, 503) is said in the note, and the button
+  // stays on so a later press asks again; a booked move or a cancel shows its line and the panel stays shut.
+  const openChange = async () => {
+    setChangeNote(null); setAsked(true);
+    const r = await st.refetch();
+    if (r.isError || !r.data) { setChangeNote({ tone: "danger", text: refusal(r.error, "We couldn't read your plan's billing. Nothing was changed. Try again.") }); return; }
+    if (!offReason(b, r.data)) setChanging(true);
+  };
+  const checking = asked && st.isFetching && !changing;
+  const changeOpen = canChange && b.status !== "ENDED" ? <Button ref={changeButton} variant="outline" onClick={() => void openChange()} busy={checking} disabled={!!off || !!leaving || checking} data-change-plan>Change plan</Button> : null;
   const cardButton = canCard ? <Button variant={canPortal ? "outline" : "default"} onClick={start("card")} busy={leaving === "card"} disabled={!!leaving} data-stripe="card">{cardLabel(b)}</Button> : null;
 
   return (

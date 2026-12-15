@@ -145,20 +145,28 @@ try {
   const admPrev = await fetch(`${BASE}/api/platform/billing/change-plan/preview`, { method: "POST", headers: { authorization: `Bearer ${tA}`, "content-type": "application/json" }, body: JSON.stringify({ plan: "firm", period: "month" }) });
   ok("R1.91-2 BR-1 fail: an Admin sees the plan but no Change plan; the copy refuses the Admin's preview 403", await pa.locator("[data-change-plan]").count() === 0 && await pa.locator("[data-billing-summary] h2").count() === 1 && admPrev.status === 403, { status: admPrev.status });
   await pa.context().close();
-  // Review Important 4 (the Lead's Q2): on the copy itself (no Stripe key) the Owner's panel says billing is not set up here.
-  const pn = await newPage(tO, { owner: false }); await visit(pn);
-  await pn.locator("[data-change-off]").waitFor({ timeout: 20_000 });
-  const noKey = await text(pn, "[data-change-off]");
-  ok("R1.91-2 BR-7 fail (no Stripe key, review Important 4, break m6/m8): on a copy with no key Change plan is off and says plan changes need our billing provider, not set up on this server (no panel guessing the period)", /not set up on this server\. Nothing was changed\./.test(noKey ?? "") && await pn.locator("[data-change-plan]").isDisabled() && planOf() === "team", { noKey });
+  // Review Important 4 (the Lead's Q2), QA-1308 (film path): on the copy itself (no Stripe key) opening the page asks
+  // nothing and says nothing; pressing Change plan says billing is not set up here, in the note, and opens no panel.
+  const pn = await newPage(tO, { owner: false }); const onOpen: string[] = [];
+  pn.on("request", (r) => { if (r.method() === "GET" && /\/api\/platform\/billing\/change-plan$/.test(new URL(r.url()).pathname)) onOpen.push(r.url()); });
+  await visit(pn);
+  const quietOpen = onOpen.length === 0 && await pn.locator("[data-change-off]").count() === 0 && await pn.locator("[data-change-note]").count() === 0 && await pn.locator("[data-change-plan]").isEnabled();
+  ok("QA-1308 pass: on open Plan and billing reads no change-plan state (no GET change-plan) and shows no billing-provider words; Change plan is on", quietOpen, { onOpen, off: await text(pn, "[data-change-off]") });
+  await pn.locator("[data-change-plan]").click();
+  await pn.locator("[data-change-note]").waitFor({ timeout: 20_000 });
+  const noKey = await text(pn, "[data-change-note]"), noteFocused = await pn.evaluate(() => !!document.activeElement?.querySelector("[data-change-note]"));
+  ok("R1.91-2 BR-7 fail (no Stripe key, review Important 4, break m6/m8; QA-1308): only after the press, the note says plan changes need our billing provider, not set up on this server, focus on it; no panel guessing the period",
+    /not set up on this server\. Nothing was changed\./.test(noKey ?? "") && noteFocused && await pn.getByRole("dialog", { name: "Change plan" }).count() === 0 && onOpen.length === 1 && planOf() === "team", { noKey, noteFocused, reads: onOpen.length });
   await pn.context().close();
-  // Copilot (PR #4781): Change plan stays off until the change state (the period) has loaded, so the panel never opens on a guess.
+  // Copilot (PR #4781), QA-1308: the press reads the change state (the period) first; the panel waits for it, so it never opens on a guess.
   const ph = await newPage(tO); let release: () => void = () => {}; const held = new Promise<void>((r) => { release = r; });
   await ph.route("**/api/platform/billing/change-plan", async (r) => { if (r.request().method() === "GET") await held; await r.fallback(); });
-  await ph.goto(`${BASE}/settings/billing`); await ph.locator("[data-change-plan]").waitFor({ timeout: 30_000 });
-  const offWhileLoading = await ph.locator("[data-change-plan]").isDisabled();
-  release(); await ph.waitForLoadState("networkidle");
-  const onWhenLoaded = await ph.locator("[data-change-plan]:enabled").waitFor({ timeout: 10_000 }).then(() => true, () => false);
-  ok("R1.91-2 BR-1 pass/fail (Copilot, #4781): Change plan is off while the period is still loading, and on once it has", offWhileLoading && onWhenLoaded, { offWhileLoading, onWhenLoaded });
+  await visit(ph); await ph.locator("[data-change-plan]").click();
+  await ph.waitForTimeout(300);
+  const offWhileLoading = await ph.locator("[data-change-plan]").isDisabled() && await ph.getByRole("dialog", { name: "Change plan" }).count() === 0;
+  release();
+  const onWhenLoaded = await ph.getByRole("dialog", { name: "Change plan" }).waitFor({ timeout: 10_000 }).then(() => true, () => false);
+  ok("R1.91-2 BR-1 pass/fail (Copilot, #4781; QA-1308): after the press Change plan is off and no panel shows while the period loads; the panel opens once it has", offWhileLoading && onWhenLoaded, { offWhileLoading, onWhenLoaded });
   await ph.context().close();
   const p = await newPage(tO); await visit(p);
   ok("R1.91-2 BR-1 pass: the Owner sees Change plan, on (an active firm, nothing booked)", await p.locator("[data-change-plan]").isEnabled());
@@ -250,6 +258,13 @@ try {
   const focusNote = await p.evaluate(() => !!document.activeElement?.querySelector("[data-change-note]"));
   ok("R1.91-2 keyboard (break m2): after booking, focus is on the result, not lost to the page", focusNote);
   await shot(p, "1440-booked");
+  // QA-1308: a booked move after a reload: no line on open (nothing read); the first press reads it, shows the line with
+  // Withdraw and the reason, and opens no panel.
+  await visit(p);
+  const bookedOnOpen = await p.locator("[data-change-booked]").count();
+  await p.locator("[data-change-plan]").click(); await p.locator("[data-change-booked]").waitFor({ timeout: 20_000 });
+  ok("QA-1308 BR-6 pass (booked, after a reload): nothing on open; the press shows the booked line and \"Withdraw the booked change first.\", Change plan off, no panel",
+    bookedOnOpen === 0 && (await text(p, "[data-change-off]")) === "Withdraw the booked change first." && await p.locator("[data-change-plan]").isDisabled() && await p.getByRole("dialog", { name: "Change plan" }).count() === 0, { bookedOnOpen });
   await p.locator("[data-change-withdraw]").click();
   const ask = await text(p, "[data-withdraw-ask]");
   await p.getByRole("button", { name: "Keep it booked" }).click();
