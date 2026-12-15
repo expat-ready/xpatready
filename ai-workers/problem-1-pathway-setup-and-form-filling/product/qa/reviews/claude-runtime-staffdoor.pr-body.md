@@ -1,5 +1,7 @@
 Title: runtime: SA7-AUTH-STG1 (R1.93, our team's console) — our own staff sign in with password and authenticator code where PLATFORM_SYSTEM_IDENTITY=cognito
 
+Hand-over: (15 Dec, account switch) done: step 1, the server door (`POST /api/system/session/cognito`, `…/cognito/code`, `GET …/session/door`) and `tests/check_sa7_auth_stg1_cognito.ts` 40/40; API typecheck clean. Next step: step 2, the console card (`web/src/modules/system/frame.tsx`, `session.ts`, `contract.ts`), then the browser check. Head dcfa7babd5e31138ddb928e59ff4ca2b054c4037.
+
 No migration. No changed shared contract. Permissions path (our own staff's sign-in): Lead read before ready.
 
 ## Explainer
