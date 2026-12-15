@@ -5,7 +5,7 @@
 // offer letter) are there, the LMIA-exempt lines ("Employment contract (LMIA-exempt job)", the R204(c) nomination, the
 // IMM 5802 offer) and the post-graduation line are not, and the combination's words carry no "not configured yet"
 // header. Mutations: the filter in demo.ts releaseWithSources removed -> 13 PASS, 2 FAIL; samples/programs.json
-// wp.family's drop_documents emptied -> 11 PASS, 4 FAIL (both loads). Sample data; no model call (US$0).
+// wp.family's drop_documents emptied -> 10 PASS, 5 FAIL (both loads and the audit count). Sample data; no model call (US$0).
 //   zsh studio/tools/isolated.sh runtime_qa115 4436 start && tsx studio/tests/check_qa115_lmia_sample.ts 4436 xr_studio_runtime_qa115
 import { execFileSync } from "node:child_process";
 
