@@ -18,3 +18,16 @@
 | #7210 | `tests/runtime/check_qa1127_client_boxes.ts` | 32/32, exit 0 | 32/32, exit 0 |
 | #7210 | `tests/runtime/check_pl17_grouping.ts` (QA-388: parts never move) | 32/32, exit 0 | 32/32, exit 0 |
 | #7254 | `deploy/cdk npm test` | 298/298, exit 0 | 298/298, exit 0 |
+
+## Copy runs (interim; each on its own fresh isolated copy)
+
+| PR | Row | Check | Run 1 | Run 2 |
+|---|---|---|---|---|
+| #7017 | QA-813 (layout) | `check_fo7s5_statements_browser.ts` | 33/33, exit 0 | 33/33, exit 0 |
+| #7017 | QA-846 | `check_fo7s3r_trust_request_list_browser.ts` | 23/23, exit 0 | 23/23, exit 0 |
+| #7017 | QA-872 | `check_fo7m_monthly_check_browser.ts` | 22/22, exit 0 | 22/22, exit 0 |
+| #7017 | QA-282 (1024 px name column) | `check_s7_preview_forms_row_browser.cjs` | 4/4, exit 0 | 4/4, exit 0 |
+| #7251 | SE-3 | `check_se3_four_cases.ts` (runs `demo-golden.sh` itself) | 16/16, exit 0 | 16/16, exit 0 |
+| #7258 | QA-1300, 1301, 1302, 1304, 1305, 1306, 1307, 1314 | `tests/qa/check_qa_film_path_1215.cjs` after `demo-golden.sh` (golden PASS) | 0/19, exit 1 (still open, as the check expects) | 0/19, exit 1 |
+
+The film-path check's first run (qa4_film_1) did not test anything. It loaded a bare `require("playwright")` and found no browser in this cloud copy. I fixed the check in 8f91b174 (studio Playwright + `launch-options.cjs`) and ran it again on two fresh copies: qa4_film_2 and qa4_film_3.
