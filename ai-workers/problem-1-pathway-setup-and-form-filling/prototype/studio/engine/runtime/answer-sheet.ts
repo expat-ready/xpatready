@@ -67,6 +67,21 @@ export function copyText(v: unknown): string {
 }
 /** The person-facing source of an answer (its first channel): a document read, the client, or the case officer. */
 export const sourceOf = (channel: string | null | undefined): SheetAnswer["source"] => (/document/.test(channel ?? "") ? "Document" : channel === "questionnaire" || channel === "own_link" ? "Client" : "Case officer");
+/** QA-348, QA-379: the sheet's `origin`, from the case's answers. A box about "case" (the application's own facts) reads
+ *  the answer held on the case subject (`filing`), never one with the subject id "case" (none has it, so every such
+ *  answer read "Case officer"). A value whose current version came from a document (an officer's check resolved keeping
+ *  the document's value) names the document, even when the client typed the first answer; any other answer names the
+ *  channel that first gave it. undefined: no answer (the caller may look for the one that vouches for the box). */
+export function originOf(answers: readonly { subjectId: string; field: string; channel: string; origin?: { channel: string } | null }[], filing: string | undefined): Origin {
+  return (subject, fact) => {
+    const who = subject === "case" ? filing ?? subject : subject;
+    const a = answers.find((x) => x.subjectId === who && x.field === fact);
+    if (!a) return undefined;
+    // Review I1 on MINOR-BATCH-F3: only a value read from the document ("document_read"), never the client's own value an
+    // officer checked against one ("checked_against_document"), which keeps its first channel.
+    return a.channel === "document_read" ? a.channel : a.origin?.channel ?? a.channel;
+  };
+}
 /** A section's fingerprint over what it shows: changes when any answer's value changes. */
 export const sectionHash = (answers: { fact: string; subject: string; row: number | null; value: unknown }[]) =>
   createHash("sha256").update(JSON.stringify(answers.map((a) => [a.subject, a.fact, a.row, a.value]).sort((x, y) => JSON.stringify(x).localeCompare(JSON.stringify(y))))).digest("hex");
