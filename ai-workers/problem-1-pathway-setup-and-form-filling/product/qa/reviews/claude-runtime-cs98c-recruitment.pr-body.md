@@ -1,5 +1,5 @@
 Title: CS-98c part 1 (R1.80): the LMIA recruitment record: channels, the advertising clock, candidates, the ad check and the report (API)
-Migration: `20261215110000_shared__cs98c_recruitment` (re-dated in round 3 after main's newest, 20261215100000; its key and CHECK then put in PF-8b F7's guarded DO block, round 4) (area file `prisma/schema/case-corporate.prisma`, for the Lead's migration read, P-601, P-823): four nullable columns on `corp_recruitment_channel` (the ad as posted), one composite key to the same firm's employer location, one CHECK. Additive only; no existing row changes. Shared contract: `contracts/case-corporate.ts` gains one optional field, `fingerprint`, on CS-98b's waive and acknowledge bodies (third fresh review I1; additive, existing callers unchanged). The recruitment bodies live in `recruitment.ts`.
+Migration: `20261216010000_shared__cs98c_recruitment` (re-dated in round 3, and again in round 5 after main's newest, 20261215230000; its key and CHECK in PF-8b F7's guarded DO block since round 4) (area file `prisma/schema/case-corporate.prisma`, for the Lead's migration read, P-601, P-823): four nullable columns on `corp_recruitment_channel` (the ad as posted), one composite key to the same firm's employer location, one CHECK. Additive only; no existing row changes. Shared contract: `contracts/case-corporate.ts` gains one optional field, `fingerprint`, on CS-98b's waive and acknowledge bodies (third fresh review I1; additive, existing callers unchanged). The recruitment bodies live in `recruitment.ts`.
 
 **CS-98c part 1 (R1.80, GJ7 Employer and LMIA, the chain's second link after CS-98b, #6749), runtime lane.** Live AI off, US$0.
 
@@ -139,3 +139,6 @@ Checks on this head: `check_cs98c_recruitment.ts` **43/43** and `check_cs98b_lmi
   * `check_csw3_firm_scope.ts` **166/166** (fresh copy), `check_csw4_walls.ts` **65/0**.
   * `check-migration-additive.sh` PASS. migration-slots PASS (after main's newest, 20261215100000).
 * A local demo database that applied this migration under its old name, `20261215040000`, sees the re-dated folder as new and stops on "column already exists". Only a lane's own demo database can have that, because this PR has never merged; a fresh copy and CI apply it cleanly.
+
+## Round 5 (tech lead, Lead 4): the migration re-dated again
+* #7032 merged `20261215230000_client-money__connect_disputes_refunds` into main, so this PR's `20261215110000` was older than main's newest, and pr-rules' migration-order rule failed. The folder is re-dated to `20261216010000_shared__cs98c_recruitment`, with `migration.sql` byte-identical (a 100% rename). Main's new migration touches only client-money tables. Nothing else changes in this commit.
