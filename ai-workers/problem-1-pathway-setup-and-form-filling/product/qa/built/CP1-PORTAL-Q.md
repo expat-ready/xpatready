@@ -1,1 +1,0 @@
-CP1-PORTAL-Q (R1.62, GJ10; branch claude/runtime-portal-q): a signed-in client opens a "To answer" to-do on portal Home and answers that part of their case's questionnaire in the portal (the family link's own screens and rules, a private adult a count only); the answer leaves the case's Still needed; no link is emailed or made.
