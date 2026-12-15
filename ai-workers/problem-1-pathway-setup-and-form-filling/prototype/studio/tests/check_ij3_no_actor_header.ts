@@ -32,8 +32,8 @@ const iso = (action: string, args: string[] = []) => execFileSync("zsh", [join(S
 const sql = (q: string) => execFileSync("psql", ["-h", "127.0.0.1", "-p", "54329", "-U", "xr_studio", "-d", DB, "-XAtq", "-c", q], { encoding: "utf8" }).trim();
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- API answers are read loosely, as in the other checks
 type Res = { status: number; body: any };
-const api = async (method: string, path: string, headers: Record<string, string> = {}, body?: unknown): Promise<Res> => {
-  const r = await fetch(`${BASE}/api${path}`, { method, headers: { "content-type": "application/json", connection: "close", ...headers }, body: body === undefined ? undefined : JSON.stringify(body), signal: AbortSignal.timeout(120_000) });
+const api = async (method: string, path: string, headers: Record<string, string> = {}, body?: unknown, ms = 120_000): Promise<Res> => {
+  const r = await fetch(`${BASE}/api${path}`, { method, headers: { "content-type": "application/json", connection: "close", ...headers }, body: body === undefined ? undefined : JSON.stringify(body), signal: AbortSignal.timeout(ms) });
   const t = await r.text(); let b: unknown = t || null; try { b = JSON.parse(t); } catch { /* text */ }
   return { status: r.status, body: b };
 };
@@ -103,7 +103,10 @@ try {
   // 1. local: the control, then the lock-out.
   iso("start", ["--ttl", "30", "PLATFORM_IDENTITY=local", "AI_LIVE=off"]);
   ok("setup: the local copy answers /api/health/ready", await ready());
-  const load = await api("POST", "/demo/load", { "x-actor": "user-A" }, { sample: "configured" });
+  // IJ3-SETUP-TIMEOUT: the configured sample's load took 116-121 s on an idle fresh copy (15 Dec, main a046b3204; 105 s at
+  // IJ-3's merge f573c2568c, before more Sample content), so the 120 s every other call gets aborted it on a busy merge-batch
+  // runner (runs 49401778797, 49414715437). Its own limit: 3x the slowest measured, under run-suites' 1200 s per suite.
+  const load = await api("POST", "/demo/load", { "x-actor": "user-A" }, { sample: "configured" }, 360_000);
   const vv = sql("select c.id from combination c where c.combination_key = 'vv.single' and exists (select 1 from config_release r where r.combination_id = c.id)");
   ok("setup: the configured sample is loaded and the Visitor visa is released", load.status < 300 && !!vv, { status: load.status, vv });
   const opened = await api("POST", "/runtime/cases", { "x-actor": "user-O" }, { combinationId: vv, clientActor: "user-P", principal: { displayName: `IJ3 ${rand(6)}` }, idempotencyKey: randomUUID() });

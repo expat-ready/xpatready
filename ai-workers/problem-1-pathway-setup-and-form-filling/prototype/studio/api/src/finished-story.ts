@@ -10,6 +10,8 @@
 import { readFileSync } from "node:fs";
 import { request } from "node:http";
 import { join } from "node:path";
+// QA-1080: the one synthetic statement whose saved AI read is committed (p2/runs, by these exact bytes); one maker of them.
+import { fundsPdf } from "../../acceptance/lib/fixtures.ts";
 import { countryOptions } from "../../engine/runtime/client-words.ts";
 import { STUDIO } from "./core.ts";
 import { sampleFamilyFile } from "./sample-case.ts";
@@ -23,11 +25,17 @@ export type StorySample = {
   documents: { words: string; leave_requested: string[]; fee_receipt_type: string };
   /** IR-2d: IRCC's Transaction Approved page as a synthetic specimen, uploaded as each recorded filing's fee receipt. */
   fee_receipt_page: { words: string; file_name: string };
+  /** QA-1080: one document whose saved AI read is replayed (US$0) and left for a person's Confirm & use (scene 9). */
+  saved_read: { document_type: string; fact: string; file_name: string };
+  /** SE-1: what each specimen's page shows, by document kind (Sample fields, the watermark). */
+  specimens: { watermark: string; notice: string; kinds: SpecimenKind[]; other: SpecimenKind };
   signed_scan_words: string; review_note: string; pass_reason: string;
   record: { our_reference_prefix: string; application_number_prefix: string; uci_prefix: string; fee_receipt: string };
   thin_case: { reference: string; principal: string; client: string };
   paper_line: { person: string; form: string; reason: string; split_reason: string };
 };
+/** SE-1: one document kind's page: `match` finds it in the specimen's words; `name_field` marks a person's name. */
+export type SpecimenKind = { key: string; match: string[]; title: string; fields: { label: string; value: string; name_field?: boolean }[] };
 export const storySample = (): StorySample => JSON.parse(readFileSync(join(STUDIO, "samples", "finished-story.json"), "utf8"));
 
 /** PL-16b: a pick list the Sample record leaves open. On one of IRCC's three country lists (birth, citizenship, passport
@@ -93,13 +101,48 @@ const words = (r: Reply) => { const b = r.body as { detail?: string; message?: s
 class Stop extends Error {}
 const must = <T = unknown>(r: Reply, what: string): T => { if (r.status >= 300) throw new Stop(`${what}: ${words(r)}`); return r.body as T; };
 /** A synthetic one-page PDF standing in for a scan, its own words saying what it is (Sample, never real). */
-// CS-D1t (R1.67): a PDF that opens (one blank page, its words in a comment), as the case upload doors now check.
-const specimen = (text: string) => {
-  const objs = ["<< /Type /Catalog /Pages 2 0 R >>", "<< /Type /Pages /Kids [3 0 R] /Count 1 >>", "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] >>"];
-  let out = `%PDF-1.4\n% ${text.replace(/[\r\n]/g, " ")}\n`; const offs: number[] = [];
+// CS-D1t (R1.67): a PDF that opens, as the case upload doors now check; its words stay in a comment too.
+// SE-1 (A629 "impressing"; design/sample-estate-2026-12.md §3): the page shows them: the kind's title, Sample fields laid
+// out like the real document and a large diagonal watermark, in PDF's standard Helvetica (no font embedded, no library).
+// The kind and its lines are samples/finished-story.json `specimens`, found from the words the story already passes:
+// "<words>: <person>", "<documents.words>: <line>, <person>" or "<words>: <form>". `{name}` is the person (never the
+// word Sample: the residue list refuses it in a name), `{what}` the checklist line, `{form}` the form.
+type SpecimenWords = Pick<StorySample, "specimens" | "documents" | "passport" | "fee_receipt_page" | "signed_scan_words">;
+export const specimen = (text: string, s: SpecimenWords = storySample()) => {
+  const sp = s.specimens, flat = text.replace(/[\r\n]/g, " ");
+  // The story's own words open the text (they hold a colon themselves); what follows ": " is the person, line or form.
+  const head = [s.documents.words, s.passport.words, s.fee_receipt_page.words, s.signed_scan_words].find((w) => flat === w || flat.startsWith(`${w}: `)) ?? flat;
+  const rest = flat.slice(head.length).replace(/^: /, "").trim();
+  const listed = head === s.documents.words, cut = rest.lastIndexOf(", ");
+  const what = listed ? (cut < 0 ? rest : rest.slice(0, cut)) : rest, name = listed ? (cut < 0 ? "" : rest.slice(cut + 2)) : rest;
+  const hay = (listed ? what : head).toLowerCase();
+  const kind = sp.kinds.find((k) => k.match.some((m) => hay.includes(m.toLowerCase()))) ?? sp.other;
+  const fill = (v: string) => v.replace(/\{name\}/g, name).replace(/\{what\}/g, what).replace(/\{form\}/g, rest);
+  // A line whose value needs a person or a form the words do not carry is left off (never "Sample" in a name field).
+  const lines = kind.fields.filter((f) => !(/\{name\}/.test(f.value) && !name) && !(/\{form\}/.test(f.value) && !rest)).map((f) => ({ label: f.label, value: fill(f.value) }));
+  // Helvetica's WinAnsiEncoding: an em dash is byte 0x97; any other character outside Latin-1 is shown as "?".
+  const pdfText = (t: string) => `(${t.replace(/\u2014/g, "\u0097").replace(/[^\x20-\x7e\u0097\u00a0-\u00ff]/g, "?").replace(/[\\()]/g, (c) => `\\${c}`)})`;
+  const ops: string[] = [];
+  // The watermark first, light grey and turned 45 degrees across the page, so the fields stay readable over it.
+  ops.push("q 0.82 g BT /F2 38 Tf 0.7071 0.7071 -0.7071 0.7071 76 142 Tm", `${pdfText(sp.watermark)} Tj ET Q`);
+  ops.push("q 0.2 0.2 0.2 RG 1.2 w 54 54 504 684 re S Q");   // the document's edge
+  ops.push(`BT /F2 20 Tf 0.1 g 72 700 Td ${pdfText(fill(kind.title))} Tj ET`);
+  ops.push(`BT /F1 10 Tf 0.35 g 72 682 Td ${pdfText(sp.notice)} Tj ET`, "q 0.4 G 0.8 w 72 670 m 540 670 l S Q");
+  lines.forEach((l, i) => {
+    const y = 642 - i * 26;
+    ops.push(`BT /F2 10 Tf 0.3 g 72 ${y} Td ${pdfText(l.label)} Tj ET`, `BT /F1 12 Tf 0 g 230 ${y} Td ${pdfText(l.value)} Tj ET`);
+    ops.push(`q 0.8 G 0.5 w 72 ${y - 8} m 540 ${y - 8} l S Q`);
+  });
+  ops.push(`BT /F1 8 Tf 0.4 g 72 72 Td ${pdfText(flat)} Tj ET`);
+  const stream = ops.join("\n");
+  const font = (base: string) => `<< /Type /Font /Subtype /Type1 /BaseFont /${base} /Encoding /WinAnsiEncoding >>`;
+  const objs = ["<< /Type /Catalog /Pages 2 0 R >>", "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+    "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 5 0 R /F2 6 0 R >> >> /Contents 4 0 R >>",
+    `<< /Length ${Buffer.byteLength(stream, "latin1")} >>\nstream\n${stream}\nendstream`, font("Helvetica"), font("Helvetica-Bold")];
+  let out = `%PDF-1.4\n% ${flat.replace(/[^\x20-\x7e]/g, "?")}\n`; const offs: number[] = [];
   objs.forEach((o, i) => { offs.push(Buffer.byteLength(out, "latin1")); out += `${i + 1} 0 obj\n${o}\nendobj\n`; });
   const xref = Buffer.byteLength(out, "latin1");
-  out += `xref\n0 4\n0000000000 65535 f \n${offs.map((o) => `${String(o).padStart(10, "0")} 00000 n \n`).join("")}trailer\n<< /Size 4 /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF\n`;
+  out += `xref\n0 ${objs.length + 1}\n0000000000 65535 f \n${offs.map((o) => `${String(o).padStart(10, "0")} 00000 n \n`).join("")}trailer\n<< /Size ${objs.length + 1} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF\n`;
   return Buffer.from(out, "latin1");
 };
 
@@ -110,6 +153,8 @@ export const HELD = {
   // QA-316 (Lead 37, 9 Nov): no fixed count; the copy's own open form fields are read on each load (paperOpen below).
   paper: "Validate is a person's step in Adobe on the Mac: the Lead validates this copy and reads it back (P-349 row 12b's method, samples/validated-imm5257-paper.json); it is never simulated (P-46, P-171)",
   validate: "Validate is a person's step in Adobe Reader (P-46, P-171): never simulated, so a barcode PDF waits for a person",
+  // QA-1080 (b), P-110, P-227, P-295: a saved review is replayed only for the same form edition and values.
+  review: "No saved AI review of the family's forms matches the story's final values: one live review must first be recorded, its cost shown and approved; the story never calls AI",
 } as const;
 
 type Q = { subjectId: string; fact: string; label?: string; group: string | null; value_type: string; collected_from: string; required: boolean; hidden: boolean; shape: { datePrecision: string; phone: boolean }; options: { key: string; label?: string }[] | null; answer: { id: string; confirmed: boolean; awaits_client?: boolean; officer?: { by: string; at: string } | null } | null; rows: { row: string; answer: { id: string; confirmed?: boolean; awaits_client?: boolean; officer?: { by: string; at: string } | null } | null }[] };
@@ -250,6 +295,11 @@ export async function finishFamilyCase(r: Routes, caseId: string, s: StorySample
       }
     }
     for (const i of p.items.filter((x) => x.kind === "form" && x.channel !== "ONLINE" && x.signature !== "HAND_SCANNED")) if (await copyOf(r, officer, caseId, i)) copies++;
+    // QA-1081: an Online form's PDF is a copy for checking, never filed (P-145), but Forms shows its newest copy: the one the
+    // configured checkpoint made on release 1 reads "Out of date" after the move and the new facts, so one is made from
+    // today's facts too, as the case officer would press "Generate a new copy".
+    let checking = 0;
+    for (const i of online) if (await copyOf(r, officer, caseId, i)) checking++;
     p = await prepare();
     const notDone = p.items.filter((i) => i.kind === "form" && i.channel === "ONLINE" && i.state !== "done");
     // A barcode copy still waiting for its Validate (never one already read back: its own words name Validate too).
@@ -257,7 +307,7 @@ export async function finishFamilyCase(r: Routes, caseId: string, s: StorySample
     const forms = [...new Set(p.items.filter((i) => i.kind === "form" && i.channel !== "ONLINE" && i.signature !== "HAND_SCANNED").map((i) => i.form ?? ""))].sort();
     const why = [notDone.length ? `${notDone.length} of ${online.length} Online IMM 5257 items stay To do: ${[...new Set(notDone.map((i) => i.reason ?? ""))].join(" ")}` : "" /* QA-309: each item names what it waits on */, toValidate.length ? `${toValidate.length} barcode PDF${toValidate.length === 1 ? "" : "s"} not read back: ${HELD.validate}.` : ""].filter(Boolean).join(" ");
     // Review m6 (9 Nov): QA-153 is said with what the stage shows, never as something it still waits on (it waits on nothing for it).
-    return { status: notDone.length || toValidate.length ? "partial" : "done", shows: `${online.length} Online IMM 5257 answer sheet${online.length === 1 ? "" : "s"}, ${ticked} section${ticked === 1 ? "" : "s"} ticked "Entered in the portal" by the case officer; ${copies} PDF cop${copies === 1 ? "y" : "ies"} filled from the confirmed facts (${forms.join(", ")})${forms.includes("IMM 5645") ? `; ${HELD.family}` : ""}`, why: why || null };
+    return { status: notDone.length || toValidate.length ? "partial" : "done", shows: `${online.length} Online IMM 5257 answer sheet${online.length === 1 ? "" : "s"}, ${ticked} section${ticked === 1 ? "" : "s"} ticked "Entered in the portal" by the case officer; ${copies} PDF cop${copies === 1 ? "y" : "ies"} filled from the confirmed facts (${forms.join(", ")}), and ${checking} cop${checking === 1 ? "y" : "ies"} of the Online IMM 5257 for checking, not for filing${forms.includes("IMM 5645") ? `; ${HELD.family}` : ""}`, why: why || null };
   });
 
   // C8.1: IMM 5476 printed, signed by hand, its scan uploaded, in that order.
@@ -280,7 +330,7 @@ export async function finishFamilyCase(r: Routes, caseId: string, s: StorySample
   // types samples/finished-story.json names in documents.leave_requested are requested only, so the list shows a line
   // still awaited. A line a person marked not applicable or waived is left as it is; a refusal stops here in its words.
   await stage("documents", "Documents: each person's checklist, most lines received (C6.4)", async () => {
-    let passports = 0, others = 0, asked = 0;
+    let passports = 0, others = 0, asked = 0, savedBytes = false;
     const leave = new Set(s.documents.leave_requested);
     const cl = await get<ChecklistView>(`/runtime/cases/${caseId}/checklist`);
     // Review N3: each line's state is read again before its upload, since one upload may also meet another line (a set).
@@ -294,8 +344,11 @@ export async function finishFamilyCase(r: Routes, caseId: string, s: StorySample
         // Review N4: the fee payment receipt line carries the same Transaction Approved page the filings' records carry.
         const fee = l.document_type === s.documents.fee_receipt_type;
         const text = passport ? `${s.passport.words}: ${person.label}` : fee ? `${s.fee_receipt_page.words}: ${person.label}` : `${s.documents.words}: ${what}, ${person.label}`;
-        const name = passport ? "passport-page-sample.pdf" : fee ? s.fee_receipt_page.file_name : `${l.document_type.replace(/[^a-z0-9]+/gi, "-").slice(0, 60)}-sample.pdf`;
-        must(await r.upload(officer, `/runtime/checklist-lines/${l.id}/documents`, specimen(text), name), `Upload ${person.label}'s ${what}`);
+        // QA-1080: the first person's line of the saved read's type gets the statement its committed read was made of.
+        const saved = !savedBytes && l.document_type === s.saved_read.document_type;
+        const name = passport ? "passport-page-sample.pdf" : fee ? s.fee_receipt_page.file_name : saved ? s.saved_read.file_name : `${l.document_type.replace(/[^a-z0-9]+/gi, "-").slice(0, 60)}-sample.pdf`;
+        must(await r.upload(officer, `/runtime/checklist-lines/${l.id}/documents`, saved ? fundsPdf() : specimen(text), name), `Upload ${person.label}'s ${what}`);
+        if (saved) savedBytes = true;
         if (passport) passports++; else others++;
       }
     const after = (await get<ChecklistView>(`/runtime/cases/${caseId}/checklist`)).people;
@@ -353,6 +406,21 @@ export async function finishFamilyCase(r: Routes, caseId: string, s: StorySample
     const left = (await prepare()).filings.filter((f) => f.status !== "submitted").map((f) => `${f.label} (${f.status.replace(/_/g, " ")})`);
     const why = [left.length ? `Not recorded yet: ${left.join(", ")}${split.length ? `; split out by the story, waiting for its validated copy (${HELD.paper})` : ""}.` : "", pages.missed.length ? `Recorded, but a fee receipt page was not stored: ${pages.missed.join("; ")}.` : ""].filter(Boolean).join(" ");
     return { status: left.length || pages.missed.length ? "partial" : "done", shows: `${recorded} filings recorded as submitted on ${today} (${p.portal_words ?? p.portal}), one action for the family's submission group (BR-11): each Ready to file first, each with our reference, its own Sample application number and each person's Sample UCI; ${pages.stored} fee receipt page${pages.stored === 1 ? "" : "s"} (Transaction Approved, synthetic, Sample) uploaded; the filings are read-only now${split.length ? `; split out with a reason, to file on its own later: ${split.join(", ")}` : ""}`, why: why || null };
+  });
+  // QA-1080 (demo scene 9, C6.5): the guardrail to show. "Fill this from documents" on the section that asks the saved
+  // read's fact replays the committed AI read of the statement uploaded above (US$0, no model call), and nobody presses
+  // Confirm & use: the value waits for a person. Last, after the record, so the filings' facts and reviews are as before;
+  // a refusal is said, never thrown (the record is saved).
+  await stage("guardrail", "A value read from a document waits for Confirm & use (C6.5)", async () => {
+    const k = s.saved_read;
+    const sec = (await get<{ sections: Section[] }>(`/runtime/cases/${caseId}/questionnaire?mode=agent`)).sections.find((x) => x.questions.some((q) => q.fact === k.fact));
+    if (!sec) return { status: "partial", shows: "No section of this case asks for the value", why: `${k.fact} is not asked on this release. ${HELD.review}.` };
+    const res = await r.call(officer, "POST", `/runtime/cases/${caseId}/sections/${sec.section}/fill-from-documents`, { subjectId: sec.subjectId, mode: "replay" });
+    if (res.status >= 300) return { status: "partial", shows: "The document was not read", why: `${words(res)} ${HELD.review}.` };
+    const b = res.body as { cost_usd?: number; proposals?: { fact: string; state: string; replayed: boolean; differs?: boolean }[] } | null;
+    const p = (b?.proposals ?? []).find((x) => x.fact === k.fact && x.state === "proposed" && x.replayed);
+    return { status: "partial", shows: p ? `One value from a saved AI read (replayed, US$${b?.cost_usd ?? 0}) waits for Confirm & use${p.differs ? "; it differs from the current answer, so Confirm & use would open a check" : ""}` : "No value waits for Confirm & use",
+      why: `${p ? "" : "The saved read proposed nothing for this fact. "}${HELD.review}.` };
   });
   return { stages, release, recorded };
 }

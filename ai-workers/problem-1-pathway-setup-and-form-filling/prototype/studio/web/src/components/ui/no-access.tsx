@@ -17,6 +17,10 @@ export const permissionWords = (key: string) => keyWords(key);
 export const noAccessLine = (key?: string) =>
   key ? `You need the "${permissionWords(key)}" permission. ${NO_ACCESS_ASK}` : `You don't have permission to do this. ${NO_ACCESS_ASK}`;
 
+/** QA-1180, QA-1181: a data call the server refused for a missing permission (403 MISSING_PERMISSION). A page whose own read
+ *  is refused so shows NoAccess, never an error; any other 403 (not licensed, a proxy's page) stays the page's error (break m1). */
+export const isRefusal = (e: unknown) => { const x = e as { status?: unknown; problem?: { code?: unknown } } | null; return x?.status === 403 && x.problem?.code === "MISSING_PERMISSION"; };
+
 export type NoAccessProps = Omit<React.ComponentProps<"section">, "children"> & {
   /** The permission key the page needs (shown in words). */
   need?: string;

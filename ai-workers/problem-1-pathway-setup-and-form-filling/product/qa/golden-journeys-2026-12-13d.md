@@ -68,11 +68,11 @@ The run was on main **4874715276** (#6741 SA1B-KEYDATES merged; copy head 27ef30
 | # | Waits on | State |
 |---|---|---|
 | GJ3 | AG18-CASE, #6661 (QA-1069) | open, approved; in the queue earlier ("Waiting for room in scope `mig-cases`", est. 06:52 UTC) |
-| GJ14 | a screen for the status expiry (QA-1182; no row yet) | the Lead to shape |
+| GJ14 | a screen for the status expiry (QA-1182, open on main as QA-1211; no row yet) | the Lead to shape |
 
 ## Bugs
 
-* **Closed: QA-1085** (Bug · Minor, GJ2) and **QA-622** (Gap · Major, GJ9 and GJ13) in batch 1; **QA-1073** (Gap · Major, GJ8) in batch 2. Batch 3 (GJ13) closed none: no open bug named it. **New in batch 4: QA-1182** (Gap · Major, GJ14). Their rows moved word for word to `history/qa-bugs-closed-2026-12-13-gj-rewalk.md`.
+* **Closed: QA-1085** (Bug · Minor, GJ2) and **QA-622** (Gap · Major, GJ9 and GJ13) in batch 1; **QA-1073** (Gap · Major, GJ8) in batch 2. Batch 3 (GJ13) closed none: no open bug named it. **New in batch 4: QA-1182** (Gap · Major, GJ14). Merge of main, 15 Dec: main already holds this finding as **QA-1211** (Gap · Major, from the parallel GJ14 walk `golden-journeys-2026-12-14b.md` on the same main 4874715276), so QA-1182 is not added to `BUGS.md` as a second open row; QA-1211 is the row to track, and `check_qa_1182_status_expiry_screen.ts` stays as a second failing check for it. Their rows moved word for word to `history/qa-bugs-closed-2026-12-13-gj-rewalk.md`.
 * **No new bug.**
 
 ## Questions for the tech lead
