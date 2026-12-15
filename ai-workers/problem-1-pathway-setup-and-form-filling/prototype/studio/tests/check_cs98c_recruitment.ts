@@ -171,6 +171,14 @@ try {
     sc.state === "TOO_SHORT" && sc.earliestComplete === null && sc.latestSubmission === null && clockOf(req28b(), short, T, T).latestSubmission === null && sf.earliestRecruitmentComplete === null && sf.latestSubmission === null, [sc, sf]);
   const longer = [{ kind: "k", startOn: day(-40), endOn: day(-12) }], lc = clockOf(req28b(), longer, T, null);
   ok("fresh review I1 fail: the same channel run for 29 days meets the minimum and carries both dates", lc.state === "MINIMUM_MET" && lc.earliestComplete === day(-12) && lc.latestSubmission === day(-12 + 90 - 28 + 1), lc);
+  // Second fresh review I1: an ad still posted but recorded to end before its minimum never completes, so it carries no date.
+  const postedShort = [{ kind: "k", startOn: day(-10), endOn: day(5) }], ps = clockOf(req28b(), postedShort, T, null), pf = fileClockOf([req28b()], postedShort, T, null);
+  ok("second fresh review I1 pass: an ad posted 10 days ago and recorded to end in 5 (16 days of 28) reads \"day 10 of 28\" with no earliest-complete date, on the channel or the file",
+    ps.state === "RUNNING" && ps.words === "day 10 of 28" && ps.earliestComplete === null && pf.earliestRecruitmentComplete === null, [ps, pf]);
+  const postedLong = [{ kind: "k", startOn: day(-10), endOn: day(20) }], pl = clockOf(req28b(), postedLong, T, null), plf = fileClockOf([req28b()], postedLong, T, null);
+  const openEnded = clockOf(req28b(), [{ kind: "k", startOn: day(-10), endOn: null }], T, null);
+  ok("second fresh review I1 fail: the same ad recorded to end in 20 days (31 of 28), or with no end, keeps start + 28",
+    pl.earliestComplete === day(18) && plf.earliestRecruitmentComplete === day(18) && openEnded.earliestComplete === day(18), [pl, openEnded]);
   ok("CS-98c DW3 fail: a file inside its window raises no expired warning", !((await rec(F))?.warnings ?? []).some((w: { code: string }) => w.code === "ADVERTISING_EXPIRED"));
 
   // ---------------------------------------------------------------------------------------------- DW4 one combined warning
