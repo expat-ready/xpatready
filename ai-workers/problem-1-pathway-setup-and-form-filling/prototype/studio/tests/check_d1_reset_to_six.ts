@@ -15,6 +15,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { LEDGER_DIR } from "../../p2/policy.ts";
+import { sampleFirmKeys } from "../api/src/platform/seed-sample-firms.ts";
 
 const PORT = Number(process.argv[2] ?? 4431), DB = process.argv[3] ?? "xr_studio_rt_d1";
 const PROTOTYPE = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
@@ -121,7 +122,7 @@ const orphans = () => sql(`select table_name from information_schema.columns whe
   sql(`insert into audit_event (id, workspace_id, actor, action, entity, summary) values ('${randomUUID()}', '${ghost}', 'user-A', 'test', 'd1 ghost', 'planted')`);
   // RESET-CASE-CLIENT (main-smoke part 19, run 49459621729): a case client is walled (CS-W4), so the plain sweep missed
   // one made in the old workspace after the case side was wiped (FO-8's won-prospect catch-up); planted here as a Sample firm's.
-  const [firmId, firmKey] = sql(`select id::text || '|' || key from platform_firm order by created_at limit 1`).split("|");
+  const [firmId, firmKey] = sql(`select id::text || '|' || key from platform_firm where key = '${sampleFirmKeys()[0]}'`).split("|");   // review nit 3: a Sample firm, by its key
   const ghostClient = randomUUID();
   sql(`insert into case_client (id, workspace_id, firm_key, firm_id, client_number, display_name, display_kind, fo_person_id, created_by) values ('${ghostClient}', '${ghost}', '${firmKey}', '${firmId}', 99001, 'D1 ghost client', 'PERSON', '${randomUUID()}', 'd1-test')`);
   const swept = await call("POST", "/demo/reset-to-six", { confirm: "RESET" });
