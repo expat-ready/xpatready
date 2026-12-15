@@ -75,7 +75,8 @@ export const HOME = {
   amountDue: (amount: string) => `Amount due ${amount}`,
   payTodo: (title: string) => `Pay ${title}`,
   paying: "Opening the payment page…",
-  payFailed: "We couldn't open the payment page. It may be paid already. Refresh your to-dos and try again.",
+  payGone: "This invoice can't be paid here now: it may be paid already. Your to-dos are up to date.",
+  payFailed: "We couldn't open the payment page. Check your connection and try again.",
   showAllTodos: (n: number) => `Show all ${n}`,
 } as const;
 
@@ -153,17 +154,28 @@ export function UpdateList({ updates, showCase }: { updates: PortalStream["updat
 const moneyWords = (minor: number, currency: string) => `${currency} ${Math.trunc(minor / 100).toLocaleString("en-CA")}.${String(minor % 100).padStart(2, "0")}`;
 
 /** CP1-PORTAL-PAY: a payment to-do's door: one button that asks for the portal's pay link, then opens the pay page. */
-function PayButton({ t, token }: { t: PortalTodo; token: string }) {
-  const [state, setState] = React.useState<"idle" | "busy" | "failed">("idle");
+// Review I3-I4 (#7188): 44 px tall on a phone (UXL-09); never `disabled` while busy (focus stays on the button, WCAG 2.4.3:
+// a click while busy is ignored, `aria-disabled` says so); no aria-label over the visible words (WCAG 2.5.3); a failure
+// moves focus to its message. A 404 (paid or ended since the list was read) refetches the to-dos; anything else says retry.
+function PayButton({ t, token, firmKey }: { t: PortalTodo; token: string; firmKey: string }) {
+  const qc = useQueryClient();
+  const [state, setState] = React.useState<"idle" | "busy" | "gone" | "failed">("idle");
+  const said = React.useRef<HTMLParagraphElement>(null);
+  React.useEffect(() => { if (state === "gone" || state === "failed") said.current?.focus(); }, [state]);
   const go = async () => {
+    if (state === "busy") return;
     setState("busy");
     try { window.location.assign(PayDoor.parse(await portalApi(`/todos/${encodeURIComponent(t.id)}/pay`, { method: "POST", token })).path); }
-    catch { setState("failed"); }
+    catch (e) {
+      const gone = (e as Problem | null)?.status === 404;
+      setState(gone ? "gone" : "failed");
+      if (gone) void qc.invalidateQueries({ queryKey: ["portal", firmKey, "todos"] });
+    }
   };
   return (
     <>
-      <Button type="button" className="self-start" disabled={state === "busy"} aria-label={HOME.payTodo(t.title)} onClick={() => void go()} data-todo-door="pay" data-todo-title>{state === "busy" ? HOME.paying : HOME.payTodo(t.title)}</Button>
-      {state === "failed" ? <p role="alert" className="text-base" data-todo-pay-failed>{HOME.payFailed}</p> : null}
+      <Button type="button" className="self-start max-sm:h-11 max-sm:px-6" aria-busy={state === "busy" || undefined} aria-disabled={state === "busy" || undefined} onClick={() => void go()} data-todo-door="pay" data-todo-title>{state === "busy" ? HOME.paying : HOME.payTodo(t.title)}</Button>
+      {state === "gone" || state === "failed" ? <p ref={said} tabIndex={-1} role="alert" className="text-base outline-none focus-visible:ring-2 focus-visible:ring-primary" data-todo-pay-failed={state}>{state === "gone" ? HOME.payGone : HOME.payFailed}</p> : null}
     </>
   );
 }
@@ -173,7 +185,7 @@ function PayButton({ t, token }: { t: PortalTodo; token: string }) {
 function TodoRow({ t, firmKey, token }: { t: PortalTodo; firmKey: string; token: string }) {
   return (
     <li className="flex flex-col gap-1 rounded-lg border border-border bg-surface-raised p-4" data-portal-todo={t.id} data-todo-status={t.status}>
-      {t.door === "pay" ? <PayButton t={t} token={token} /> : <Link to={`/portal/${encodeURIComponent(firmKey)}/cases/${encodeURIComponent(t.caseId)}${t.door === "questions" ? `/questions?todo=${encodeURIComponent(t.id)}` : ""}`} aria-label={HOME.openTodo(t.title, t.person)} data-todo-door={t.door ?? "case"}
+      {t.door === "pay" ? <PayButton t={t} token={token} firmKey={firmKey} /> : <Link to={`/portal/${encodeURIComponent(firmKey)}/cases/${encodeURIComponent(t.caseId)}${t.door === "questions" ? `/questions?todo=${encodeURIComponent(t.id)}` : ""}`} aria-label={HOME.openTodo(t.title, t.person)} data-todo-door={t.door ?? "case"}
         className="inline-flex min-h-11 items-center self-start text-base font-semibold text-text-link underline outline-none [overflow-wrap:anywhere] focus-visible:ring-2 focus-visible:ring-primary" dir="auto" data-todo-title>{t.title}</Link>}
       {t.door === "pay" && t.amountDueMinor !== undefined && t.currency ? <p className="text-base font-medium tabular-nums" data-todo-amount={t.amountDueMinor}>{HOME.amountDue(moneyWords(t.amountDueMinor, t.currency))}</p> : null}
       <p className="text-sm text-text-muted [overflow-wrap:anywhere]">{t.person ? <><span dir="auto">{t.person}</span> · </> : null}<span className="whitespace-nowrap tabular-nums" data-todo-case>{t.caseNumber}</span> · <span dir="auto">{t.caseTitle}</span></p>

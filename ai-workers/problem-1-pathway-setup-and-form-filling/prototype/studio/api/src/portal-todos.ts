@@ -23,6 +23,7 @@ import { PAY_ITEM, TODO_SEP, TODO_STATUS, todoOrder, type PortalTodo, type TodoS
 import { CardPay } from "./client-money/card/pay.ts";
 import { CaseChecklists } from "./case-checklist.ts";
 import { notInFirm } from "./platform/firm-scope.ts";
+import { problem } from "./platform/identity/keys.ts";
 import { PortalClient, clientActorWord, clientOf, type ClientContext } from "./platform/client-identity/keys.ts";
 import { ClientIdentity } from "./platform/client-identity/service.ts";
 import { Db } from "./core.ts";
@@ -31,6 +32,16 @@ import { Runtime } from "./runtime.ts";
 import { StillNeededRead } from "./still-needed.ts";
 
 const SEP = TODO_SEP;
+/** Break m2 (#7188): each Pay issues a token and writes an audit line, so a client account gets PAY_PER_MINUTE issues of
+ *  one to-do a minute (Sample, as the pay door's own per-token limit), then 429 with nothing written. In this process. */
+const PAY_WINDOW_MS = 60_000, PAY_PER_MINUTE = 10, PAY_MAX_KEYS = 50_000, payHits = new Map<string, number[]>();
+function payAllowedNow(key: string, now = Date.now()): boolean {
+  if (payHits.size > PAY_MAX_KEYS) for (const [k, v] of payHits) if (!v.some((t) => now - t < PAY_WINDOW_MS)) payHits.delete(k);
+  const list = (payHits.get(key) ?? []).filter((t) => now - t < PAY_WINDOW_MS), ok = list.length < PAY_PER_MINUTE;
+  if (ok) list.push(now);
+  payHits.set(key, list);
+  return ok;
+}
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 @Injectable()
@@ -82,6 +93,7 @@ export class PortalTodos {
   async payLink(c: ClientContext, todoId: string): Promise<{ path: string; number: string; amountDueMinor: number; currency: "CAD" | "USD" }> {
     const t = await this.one(c, todoId);
     if (t.door !== "pay" || !this.pay) return notInFirm("to-do");
+    if (!payAllowedNow(`${c.accountId}|${t.id}`)) return problem(429, "Too many tries", "Too many tries just now. Wait a minute and try again.", { code: "TOO_MANY_REQUESTS" });
     const invoiceId = t.id.slice(t.id.indexOf(SEP) + SEP.length + PAY_ITEM.length);
     try {
       const l = await this.pay.clientLink(c.firmId, c.personId, t.caseId, invoiceId, clientActorWord(c.personId));

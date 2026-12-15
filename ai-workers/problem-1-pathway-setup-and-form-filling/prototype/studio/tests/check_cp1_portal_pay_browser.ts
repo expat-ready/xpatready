@@ -32,7 +32,7 @@ try {
   const d = await api(TR, "POST", "/front-office/money/invoices", { personId: person, currency: "CAD" }), id = String(d.body?.id ?? "");
   sql(`update money_invoice set case_id = '${caseId}' where id = '${id}'`);
   await api(TR, "POST", `/front-office/money/invoices/${id}/lines`, { kind: "FEE", description: "Professional fee: application review (Sample)", unitMinor: 138500 });
-  const iss = await api(TR, "POST", `/front-office/money/invoices/${id}/issue`), number = String(iss.body?.invoice?.number ?? "");
+  const iss = await api(TR, "POST", `/front-office/money/invoices/${id}/issue`), number = String((iss.body?.invoice as { number?: string } | undefined)?.number ?? "");
   const emailed = await api(TR, "POST", `/front-office/money/invoices/${id}/pay-link`), emailPath = new URL(String(emailed.body?.url ?? "http://x/")).pathname;
   await api(TR, "PUT", `/platform/cases/${caseId}/portal-switch`, { on: true });
   ok("PAYB setup: Client A's portal, one issued invoice on the case (CAD 1,385.00), its emailed link, the portal on",
@@ -52,6 +52,24 @@ try {
   const axeHome = (await new AxeBuilder({ page: p }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]).analyze()).violations.map((v) => `${v.id}: ${v.nodes[0]?.target}`);
   ok("PAYB B1 fail: no accessibility violation on Home with the payment to-do (axe, WCAG 2.2 AA)", axeHome.length === 0, axeHome);
   await p.screenshot({ path: join(SHOTS, "home-1440.png"), fullPage: true });
+
+  // ----------------------------------------------------------------------------------------------------- B1b (review I3, I4)
+  { const phone = await browser.newContext({ viewport: { width: 375, height: 800 }, reducedMotion: "reduce" });
+    await phone.addInitScript((t) => { if (!sessionStorage.getItem("xr-portal-session")) sessionStorage.setItem("xr-portal-session", JSON.stringify({ token: t, firmKey: "sample-firm", expiresAt: Date.now() + 3_000_000 })); }, A.token);
+    const m = await phone.newPage(); m.on("pageerror", (e) => errs.push(e.message)); await m.goto(home); await settled(m);
+    const btn = m.locator(`[data-portal-todo="${caseId}~pay:${id}"] [data-todo-door=pay]`), h = (await btn.boundingBox())?.height ?? 0;
+    ok("PAYB B1b pass (review I3, UXL-09): at 375 px the Pay button is at least 44 px tall", h >= 44, h);
+    for (const [status, want, words] of [[500, "failed", "Check your connection"], [404, "gone", "may be paid already"]] as const) {
+      await m.route("**/api/portal/todos/*/pay", (r) => r.fulfill({ status, contentType: "application/problem+json", body: JSON.stringify({ status, title: "x", detail: "x" }) }));
+      await btn.focus(); await m.keyboard.press("Enter");
+      const said = m.locator(`[data-todo-pay-failed="${want}"]`); await said.waitFor({ timeout: 10_000 }).catch(() => undefined);
+      const focused = await m.evaluate(() => document.activeElement?.getAttribute("data-todo-pay-failed") ?? document.activeElement?.tagName ?? null);
+      ok(`PAYB B1b fail (review I4): a ${status} on Pay: the message "${words}…" shows and takes focus (never lost to the page)`, (await said.textContent().catch(() => ""))?.includes(words) === true && focused === want, { focused });
+      await m.unroute("**/api/portal/todos/*/pay");
+      if (status === 404) break;
+      await m.reload(); await settled(m);
+    }
+    await phone.close(); }
 
   // ----------------------------------------------------------------------------------------------------- B2: Pay
   await row.locator("[data-todo-door=pay]").click();

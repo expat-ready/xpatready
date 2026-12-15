@@ -25,6 +25,13 @@
 //     (another client's or firm's invoice, paid, credited, written off, a draft, a deposit, a trust request, a firm that
 //     takes no payment) is the portal's one 404. No staff key is asked; staff `makeLink` is unchanged.
 //   * The public door (read, session) opens an invoice by either hash: the same page, amount and currency.
+//   * Break M1 on #7188: two live links on one invoice. Each new hosted page expires every other page of the invoice, and
+//     the processor answers a repeated idempotency key with its first page, so `session` keeps which link made the newest
+//     page (`pay_page_link_hash`) and a count of switches (`pay_page_turn`, in the key when above 0): a switch of link takes
+//     a new key and a live page; a repeat on the same link answers the same page. An invoice paid by one link only keeps
+//     turn 0, its key as before.
+//   * Staff makeLink ends the portal's link too (break m1): a staff link replaces every earlier link; the client can open
+//     a fresh one from the portal, which never ends the emailed one.
 import { createHash, randomBytes } from "node:crypto";
 import type { Prisma, PrismaClient } from "@prisma/client";
 import type { AuditPort } from "../../../../ports/audit.ts";
@@ -112,10 +119,11 @@ export class CardPay {
       if (!f) return notFound("invoice");
       const why = notPayable(f.view); if (why) refuse(why.code, why.detail);
       const had = (await tx.moneyInvoice.findFirst({ where: firmScope(firmId, { id }), select: { payLinkTokenHash: true } }))?.payLinkTokenHash ?? null;
-      await tx.moneyInvoice.updateMany({ where: firmScope(firmId, { id }), data: { payLinkTokenHash: sha(token) } });
+      const portal = (await tx.moneyInvoice.findFirst({ where: firmScope(firmId, { id }), select: { portalPayTokenHash: true } }))?.portalPayTokenHash ?? null;
+      await tx.moneyInvoice.updateMany({ where: firmScope(firmId, { id }), data: { payLinkTokenHash: sha(token), portalPayTokenHash: null } });   // break m1 (#7188): every earlier link ends
       await this.p.audit.record(tx, { firmId, actor: staffActor(ctx), action: "invoice.pay_link_made", entity: "money_invoice", entityKey: id,
-        summary: `Pay link made for ${f.view.number}: ${f.view.currency} ${MONEY(f.view.dueMinor)} due${had ? "; the earlier link stops working" : ""}.`,
-        detail: { invoiceId: id, number: f.view.number, dueMinor: f.view.dueMinor, replaced: had !== null }, before: { payLink: had ? "set" : "none" }, after: { payLink: "set" } });
+        summary: `Pay link made for ${f.view.number}: ${f.view.currency} ${MONEY(f.view.dueMinor)} due${had ? "; the earlier link stops working" : ""}${portal ? "; the client portal's link stops working" : ""}.`,
+        detail: { invoiceId: id, number: f.view.number, dueMinor: f.view.dueMinor, replaced: had !== null, ...(portal ? { portalLinkEnded: true } : {}) }, before: { payLink: had ? "set" : "none", ...(portal ? { portalPayLink: "set" } : {}) }, after: { payLink: "set", ...(portal ? { portalPayLink: "none" } : {}) } });
       return f.view;
     }, { timeout: 30_000 });
     return { invoiceId: id, number: v.number, currency: v.currency, amountDueMinor: v.dueMinor, url: `${this.p.appUrl}${PAY_PATH}/${token}` };
@@ -230,18 +238,24 @@ export class CardPay {
       return oneAtATime(first.id, async () => {
         const snap = await db.$transaction(async (tx) => {
           const f = await invoiceFacts(tx, firmId, first.id, await firmDay(tx, firmId, this.p.clock.now()));   // Lead 7 (review I1): the firm's day, as the staff view
-          return { f, payments: await tx.moneyPayment.count({ where: firmScope(firmId, { invoiceId: first.id }) }) };
+          const page = await tx.moneyInvoice.findFirst({ where: firmScope(firmId, { id: first.id }), select: { payPageLinkHash: true, payPageTurn: true } });
+          return { f, payments: await tx.moneyPayment.count({ where: firmScope(firmId, { invoiceId: first.id }) }), page };
         }, { isolationLevel: "RepeatableRead" });
         if (!snap.f || notPayable(snap.f.view)) return notWork();
         const v = snap.f.view, back = `${this.p.appUrl}${PAY_PATH}/${token as string}`, slot = Math.floor(this.p.clock.now().getTime() / SLOT_MS) * SLOT_MS;
         const ask = { account, amountMinor: v.dueMinor, currency: v.currency, description: `Invoice ${v.number}`,
           metadata: { firm_id: firmId, invoice_id: v.id }, successUrl: `${back}/done`, cancelUrl: back, expiresAtSec: Math.floor((slot + SLOT_MS + MIN_LIFE_MS) / 1000) };
+        // Break M1 (#7188): a switch of link (another live link made the newest page) takes the next turn, so a new key.
+        const mine = sha(token as string), was = snap.page?.payPageTurn ?? 0, by = snap.page?.payPageLinkHash ?? null;
+        const turn = by === null || by === mine ? was : was + 1, keyed = turn > 0 ? { ...ask, turn } : ask;
         let s: { id: string; url: string };
-        try { s = await this.p.rail.createHostedPayment({ ...ask, idempotencyKey: `fo7c-pay-${v.id}-${snap.payments}-${sha(JSON.stringify(ask)).slice(0, 40)}` }); } catch (e) {
+        try { s = await this.p.rail.createHostedPayment({ ...ask, idempotencyKey: `fo7c-pay-${v.id}-${snap.payments}-${sha(JSON.stringify(keyed)).slice(0, 40)}` }); } catch (e) {
           if (!(e instanceof RailRefused || e instanceof RailAccountGone)) throw e;   // refused, Stripe down, or the account no longer ours
           logPort.warn("card_pay_refused_by_rail", { invoiceId: v.id, kind: e instanceof RailAccountGone ? "account gone" : e.kind });
           return offline(v);
         }
+        if (by !== mine || turn !== was || snap.page?.payPageTurn == null)   // only on a change: a repeat writes nothing
+          await db.moneyInvoice.updateMany({ where: firmScope(firmId, { id: v.id, payPageTurn: snap.page?.payPageTurn ?? null }), data: { payPageLinkHash: mine, payPageTurn: turn } });
         try { await this.p.rail.expireOtherHostedPayments(account, v.id, s.id); } catch (e) {
           logPort.warn("card_pay_expire_failed", { invoiceId: v.id, kind: e instanceof RailRefused ? e.kind : e instanceof Error ? e.constructor.name : "unknown" });   // the old page lapses by its own expiry
         }

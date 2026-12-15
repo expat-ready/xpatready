@@ -8,7 +8,7 @@
 //   (`payee_person_id`), with the ledger's owner left out (that is another party's ledger: rule 3);
 // * credit entries (money held to the person's credit); move lines (operating ↔ trust moves for the person);
 // * the person's tax treatment.
-// Left out, with why: an invoice's and a trust request's pay-link token hash, and an invoice's portal pay-link hash (CP1-PORTAL-PAY) (credentials, not data about the person); money_to_move and
+// Left out, with why: an invoice's and a trust request's pay-link token hash, an invoice's portal pay-link hash and its card-page link hash and turn (CP1-PORTAL-PAY; plumbing) (credentials, not data about the person); money_to_move and
 // money_trust_shortfall (views worked out from the trust entries already here). A company's money is the company's: a
 // contact of a company is never its bill-to party here (rule 3: "for a company, each contact is exported through their
 // own person record"). Nothing here is soft-deleted (a reversal is its own row), so no item carries `deleted`.
@@ -49,7 +49,7 @@ export const clientMoneyExporter: PersonExporter<Tx> = {
     const moves = await tx.moneyMoveLine.findMany({ where: firmScope(s.firmId, mine), orderBy: byTime });
     const tax = await tx.moneyPartyTaxTreatment.findMany({ where: firmScope(s.firmId, mine), orderBy: [{ updatedAt: "asc" }, { id: "asc" }] });
     return [
-      { name: "invoices", title: "Invoices", items: invoices.map((i) => plainRow(drop(i, "payLinkTokenHash", "portalPayTokenHash"))) },
+      { name: "invoices", title: "Invoices", items: invoices.map((i) => plainRow(drop(i, "payLinkTokenHash", "portalPayTokenHash", "payPageLinkHash", "payPageTurn"))) },
       { name: "payments", title: "Payments, refunds and receipts", items: payments.map(plainRow) },
       { name: "trust-requests", title: "Requests for money in trust", items: requests.map((r) => plainRow(drop(r, "payLinkTokenHash"))) },
       { name: "trust-entries", title: "Trust ledger", items: entries.map(plainRow) },
