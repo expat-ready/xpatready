@@ -122,6 +122,21 @@ function inBaseOrder(parts: ViewSection[], order: string[]): ViewSection[] {
 /** A list part's title: the section's own when the part is all of it, else the section's title naming its list. */
 const listTitle = (s: ViewSection) => (s.questions.some((q) => !q.group) ? `${s.title}: list` : s.title);
 
+/** QA-1127 (BIC-19): a repeating group's part, in pieces when one entry has more boxes than a part holds (an employment
+ *  entry: 7 questions, 9 boxes → 5 and 4). Piece 1 keeps the group's key and the list (its counts, "none apply" and the
+ *  rows); a later piece, key `<group>~e<n>` (never a key of the section's own pieces, `~<n>`), holds the other questions of the same entries, counted as a part with no list.
+ *  Cut on the group's questions (hidden ones too), never on answers, so the parts never move (QA-388). */
+function listParts(id: string, title: string, units: Unit[], group: ViewSection["group"]): ViewSection[] {
+  const qs = units.flatMap((u) => u.questions), cut = pieces(qs, PART_BOXES, () => false, boxes);
+  if (cut.length < 2) return [partOf(id, title, units, group)];
+  const from = units[0].from;
+  return cut.map((piece, i) => {
+    const name = `${title} (${i + 1} of ${cut.length})`, unit = [{ id, title: name, from, questions: piece }];
+    if (i === 0) return partOf(id, name, unit, group);
+    return { ...partOf(`${id}~e${i + 1}`, name, unit, null), group, list_piece: { index: i + 1, of: cut.length } };
+  });
+}
+
 /** The client's parts of a questionnaire view (see the head of this file). Sections in, parts out, each person's parts
  *  where that person first shows. `base`: the parts of the same questionnaire with no answers given (partMapOf); a
  *  question it holds stays in its part, so an answer never re-cuts the parts; a question only an answer adds (a form
@@ -145,7 +160,7 @@ export function clientParts<V extends QuestionnaireView>(v: V, base?: PartMap, s
       const groups = run.filter((s) => s.group);
       if (groups.length <= 1) {
         const g = groups[0], units = run.map((s) => ({ id: s.section, title: s.title, from: s, questions: s.questions }));
-        push(partOf(g ? g.section : run[0].section, g && run.length === 1 ? g.title : run[0].about_label, units, g?.group ?? null));
+        listParts(g ? g.section : run[0].section, g && run.length === 1 ? g.title : run[0].about_label, units, g?.group ?? null).forEach(push);
       } else run.forEach(push); // never met: two repeating groups of one relative stay as they are
       continue;
     }
@@ -173,7 +188,7 @@ export function clientParts<V extends QuestionnaireView>(v: V, base?: PartMap, s
         if (size + n > PART_BOXES) close();
         open.push(unit); size += n;
       });
-      if (grouped.length) { close(); push(partOf(s.section, listTitle(s), [{ id: s.section, title: s.title, from: s, questions: grouped }], s.group)); }
+      if (grouped.length) { close(); listParts(s.section, listTitle(s), [{ id: s.section, title: s.title, from: s, questions: grouped }], s.group).forEach(push); }
     }
     close();
   }
@@ -192,7 +207,7 @@ export function clientParts<V extends QuestionnaireView>(v: V, base?: PartMap, s
   const checks: ViewCheck[] = v.checks.map((c) => (c.fact && c.section !== null && partOfFact.has(`${c.subjectId}|${c.fact}`) ? { ...c, section: partOfFact.get(`${c.subjectId}|${c.fact}`)! } : c));
   // The view's totals count a question once: a later piece's answer and its missing line are piece 1's (QA-1127).
   const once = (x: ViewSection) => { const own = x.questions.filter((q) => !later(q)), dup = new Set(x.questions.filter(later).map((q) => q.label).filter((l) => !own.some((q) => q.label === l)));
-    const all = sectionAnswers(own, x.group); return { answered: all.length, confirmed: all.filter((a) => a.confirmed).length, missing: x.missing.filter((m) => !dup.has(m)).length }; };
+    const all = sectionAnswers(own, x.list_piece ? null : x.group); return { answered: all.length, confirmed: all.filter((a) => a.confirmed).length, missing: x.missing.filter((m) => !dup.has(m)).length }; };
   const totals = sections.map(once);
   return { ...v, sections, checks, summary: { ...v.summary, answered: totals.reduce((n, x) => n + x.answered, 0), confirmed: totals.reduce((n, x) => n + x.confirmed, 0), missing: totals.reduce((n, x) => n + x.missing, 0) } };
 }
@@ -218,7 +233,8 @@ function byBase(run: ViewSection[], base: PartMap, groupKeys: Set<string>): View
     else add(bucket(`${s.section}~new`, s.title, null, s), s, q);
   }
   return order.flatMap((b) => {
-    if (!b.added) return [partOf(b.id, b.group ? b.title : [...new Set(b.units.map((u) => u.title))].join(" · "), b.units, b.group)];
+    if (b.group) return listParts(b.id, b.title, b.units, b.group);
+    if (!b.added) return [partOf(b.id, [...new Set(b.units.map((u) => u.title))].join(" · "), b.units, b.group)];
     // Questions only an answer added: their own section's new parts, at most PART_BOXES each.
     const qs = b.units.flatMap((u) => u.questions), cut = pieces(qs, PART_BOXES, () => false, boxes);
     return cut.map((piece, i) => partOf(cut.length === 1 ? b.id : `${b.id}${i + 1}`, cut.length > 1 ? `${b.title} (${i + 1} of ${cut.length})` : b.title, [{ id: b.id, title: b.title, from: b.added!, questions: piece }], null));

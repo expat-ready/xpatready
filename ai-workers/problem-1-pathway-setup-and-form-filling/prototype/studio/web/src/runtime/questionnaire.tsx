@@ -607,7 +607,9 @@ function SqrPart({ view, index, go, order }: { view: View; index: number; go: (i
   const warningsOf = (q: Question, row?: string) => [...checksOf(q, row), ...missingOf(q, row)];
   const listed = cells.filter(({ q, row }) => problemsOf(q, row).length || warningsOf(q, row).length);
   // A required group with no entries and no "none apply" (review r1d-none-apply M1): named in the summary, linked to "None apply".
-  const groupOpen = !!part.group?.required && part.group.rows === 0 && !part.group.none_apply?.value;
+  // QA-1127: a later piece of a list (part.list_piece) shows its entries' other questions; the list itself is piece 1's.
+  const listed1 = !part.list_piece || part.list_piece.index === 1;
+  const groupOpen = listed1 && !!part.group?.required && part.group.rows === 0 && !part.group.none_apply?.value;
   const errorsListed = listed.some(({ q, row }) => problemsOf(q, row).length);
 
   async function save(): Promise<boolean> {
@@ -678,7 +680,7 @@ function SqrPart({ view, index, go, order }: { view: View; index: number; go: (i
   const needFix = cells.filter(({ q, row }) => (cellAnswer(q, row)?.problems.length ?? 0) > 0).length;
   // PL-17: a list's entries are a part of their own, so with no entry its "None apply" is the part's only answer; its words
   // are said here as an answered question's are (whose answer it is and what it does).
-  const groupWords = part.group && part.group.rows === 0 ? part.group.none_apply?.why : undefined;
+  const groupWords = listed1 && part.group && part.group.rows === 0 ? part.group.none_apply?.why : undefined;
   const confirmWords = [...new Set([...cells.map(({ q, row }) => cellAnswer(q, row)?.why), groupWords].filter(Boolean))];
 
   return (
@@ -716,12 +718,13 @@ function SqrPart({ view, index, go, order }: { view: View; index: number; go: (i
         {grouped.length ? (
           <div className="space-y-3">
             <GroupIntro questions={grouped} />
-            <NoneApply caseId={caseId} s={part} onAdd={() => void addRow()} adding={adding} />
+            {listed1 ? <NoneApply caseId={caseId} s={part} onAdd={() => void addRow()} adding={adding} />
+              : !rows.length ? <Notice tone="info" title="No entries yet">Entries are added in the part before this one. With none, press Save and continue.</Notice> : null}
             {rows.map((r) => (
               <section key={r.row} aria-label={`Entry ${r.index + 1}`} className="space-y-4 rounded-xl border border-border bg-surface-raised p-4">
                 <div className="flex items-center justify-between gap-2">
                   <h2 className="text-sm font-semibold">Entry {r.index + 1}</h2>
-                  {removing === r.row ? (
+                  {!listed1 ? null : removing === r.row ? (
                     <span className="flex items-center gap-2 text-xs">Remove this entry?<Button type="button" size="sm" variant="destructive" onClick={() => void removeRow(r.row)}>Remove</Button><Button type="button" size="sm" variant="ghost" onClick={() => setRemoving(null)}>Keep</Button></span>
                   ) : <Button type="button" size="sm" variant="ghost" onClick={() => setRemoving(r.row)}><Trash2 aria-hidden />Remove</Button>}
                 </div>
@@ -729,7 +732,7 @@ function SqrPart({ view, index, go, order }: { view: View; index: number; go: (i
                 {grouped.filter((q) => inEntry(q, r.row, grouped)).map((q) => field(q, r.row))}
               </section>
             ))}
-            {rows.length ? <Button type="button" variant="secondary" className="h-11" busy={adding} onClick={() => void addRow()}><Plus aria-hidden />Add another</Button> : null}
+            {rows.length && listed1 ? <Button type="button" variant="secondary" className="h-11" busy={adding} onClick={() => void addRow()}><Plus aria-hidden />Add another</Button> : null}
           </div>
         ) : null}
         <div className="space-y-2 pt-2">

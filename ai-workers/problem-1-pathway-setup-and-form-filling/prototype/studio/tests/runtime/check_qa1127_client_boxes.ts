@@ -75,4 +75,14 @@ ok("5 pass: a check on the address names piece 1's part", (() => { const p1 = cu
 // 6. A relative the forms describe is cut too (QA-1127: before, one part of all their questions).
 const mother = clientParts(view([q("n1", "person_name", { subjectId: "p0/parent_1" }), q("dob", "date", { subjectId: "p0/parent_1" }), q("pob", "text", { subjectId: "p0/parent_1" }), q("addr", "address", { subjectId: "p0/parent_1" })], "parent", "p0/parent_1"));
 ok("6 pass: a mother's name (3), birth date (3), birthplace (1) and address (7) are parts of at most 5 boxes, all hers", mother.sections.every((s) => boxesOfPart(s) <= PART_BOXES && s.subjectId === "p0/parent_1") && mother.sections.length >= 4, mother.sections.map(boxesOfPart));
+// 7. A repeating group whose entry is over the cap (an employment entry: 7 questions, two month dates, 9 boxes).
+const job = (fact: string, vt = "text", month = false) => ({ ...q(fact, vt, { month }), group: "jobs", rows: [{ row: "r1", index: 0, fits: true, answer: null }] }) as unknown as Q;
+const jobsView = (() => { const v = view([job("city"), job("country"), job("employer"), job("from", "date", true), job("title"), job("province"), job("to", "date", true)], "jobs");
+  v.sections[0].group = { required: true, client: true, rows: 1, none_apply: null }; v.sections[0].title = "Employment"; v.checks = []; return v; })();
+const jobs = clientParts(jobsView);
+ok("7 pass: the employment entry (9 boxes) is 2 parts, 5 and 4 boxes, each over the same entry", jobs.sections.map(boxesOfPart).join() === "5,4" && jobs.sections.every((s) => s.questions.every((x) => x.rows.length === 1)), jobs.sections.map((s) => `${s.section}:${boxesOfPart(s)}`));
+ok("7 pass: piece 1 keeps the group's key and the list; piece 2 is marked a later piece of it", jobs.sections[0].section === "jobs" && !jobs.sections[0].list_piece && jobs.sections[1].section === "jobs~e2" && jobs.sections[1].list_piece?.index === 2 && !!jobs.sections[1].group);
+ok("7 fail-guard: a list whose entry fits (3 questions) stays one part under its own key", (() => { const v = view([job("a"), job("b"), job("c")], "jobs"); v.sections[0].group = { required: true, client: true, rows: 1, none_apply: null }; v.checks = []; const c = clientParts(v); return c.sections.length === 1 && c.sections[0].section === "jobs"; })());
+ok("7 pass: a later list piece never counts the list's own missing line or its \"none apply\"", (() => { const v = jobsView; v.sections[0].missing = ["Add your jobs"]; v.sections[0].title = "Employment"; const c = clientParts(v);
+  return c.sections[1].missing.length === 0; })());
 summary();

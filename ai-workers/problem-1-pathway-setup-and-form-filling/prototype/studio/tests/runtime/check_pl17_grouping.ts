@@ -100,12 +100,13 @@ prop("property 2 (QA-1127): a relative's parts hold their questions only, every 
   return rel.every((id) => { const mine = after.sections.filter((s) => s.subjectId === id), n = before.sections.filter((s) => s.subjectId === id).reduce((k, s) => k + s.questions.length, 0);
     return mine.reduce((k, s) => k + s.questions.length, 0) === n && mine.every((s) => s.questions.every((q) => q.subjectId === id)) && (mine.some((s) => s.group) || mine.length <= Math.ceil(n / PART_BOXES) + before.sections.filter((s) => s.subjectId === id).length - 1); });
 }), 300);
-prop("property 2: a repeating group is one part, under the group's own key (add an entry and \"none apply\" use it), holding exactly its questions", fc.property(viewArb, (ps) => {
+prop("property 2: a repeating group's list is one part, under the group's own key (add an entry and \"none apply\" use it); QA-1127: an entry over 5 boxes goes on in later pieces (`<key>~e<n>`), together exactly its questions", fc.property(viewArb, (ps) => {
   const before = viewOf(ps), after = clientParts(before);
   return before.sections.filter((s) => s.group).every((s) => {
-    const parts = after.sections.filter((x) => x.subjectId === s.subjectId && x.questions.some((q) => q.group));
-    const mine = parts.filter((x) => x.section === s.section);
-    return mine.length === 1 && mine[0].group === s.group && mine[0].questions.every((q) => q.group === s.section) && mine[0].questions.length === s.questions.filter((q) => q.group).length;
+    const mine = after.sections.filter((x) => x.subjectId === s.subjectId && (x.section === s.section || x.section.startsWith(`${s.section}~e`)) && x.questions.some((q) => q.group));
+    const list = mine.filter((x) => x.section === s.section);
+    return list.length === 1 && list[0].group === s.group && !list[0].list_piece && mine.every((x) => x.questions.every((q) => q.group === s.section) && x.questions.length <= PART_BOXES)
+      && mine.reduce((n, x) => n + x.questions.length, 0) === s.questions.filter((q) => q.group).length;
   });
 }), 300);
 ok("2 fail (QA-1127): a mother asked in 3 sections (2 + 3 + 2 questions) was 1 part of 7; she is 2 parts now (5 and 2), each named by its sections", (() => {
