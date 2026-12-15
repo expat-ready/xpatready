@@ -26,13 +26,13 @@ What could break: nothing on the firm side. The adapter gains an optional `serve
 
 ## Plan
 1. Server door, routes and wiring, plus the recorded-shape test (done, this push).
-2. Console sign-in card (`web/src/modules/system/frame.tsx`, `session.ts`, `contract.ts`): ask `session/door`. On `cognito`, show email, then password, then code (with the set-up key on a first sign-in). Show the stand-in only on `stand-in`. Remove the "Local stand-in sign-in…" wording wherever the stand-in is absent (this closes the film Minor).
-3. A browser check: sign in on the card with password plus a code and reach `/system`, over the fake Cognito. Also the stand-in card locally.
+2. Console sign-in card (done) (`web/src/modules/system/frame.tsx`, `session.ts`, `contract.ts`; `platform/password-sign-in.tsx` gains `plane="system"`): ask `session/door`. On `cognito`, show email, then password, then code (with the set-up key on a first sign-in). Show the stand-in only on `stand-in`. Remove the "Local stand-in sign-in…" wording wherever the stand-in is absent (this closes the film Minor).
+3. A browser check (done, `tests/check_sa7_auth_stg1_browser.ts` 11/11): sign in on the card with password plus a code and reach `/system`, over the fake Cognito, at 1440 px; first-time set-up; the stand-in card locally; a server with none.
 4. Suites, walk at 1440 px, fresh exact-head review plus the breaker (permissions), then the Lead read, then ready.
 
 ## Done when; stop after 3 tries
 * `tests/check_sa7_auth_stg1_cognito.ts` (recorded shapes, `tests/fixtures/pf4bs-cognito`) passes: the password step, the code step, set-up, a wrong code (401), a pool without two-step (503), a domain off the list (refused), the stand-in still working locally, and production config with no stand-in. **40/40, exit 0 (this push).**
-* A browser check signs in on the card with password plus a code and reaches `/system` (step 3, not yet).
+* `tests/check_sa7_auth_stg1_browser.ts`: a browser check signs in on the card with password plus a code and reaches `/system` (and a wrong code stays on the code step, set-up finishes with the app's code, the stand-in still signs in where it exists, "not set up" with no stand-in words where neither). **11/11, exit 0.**
 
 Mutation: to do at step 4.
 
