@@ -83,8 +83,9 @@ const codeOf = (ch: string): number | null => { const c = ch.codePointAt(0)!; re
  *  "·" and "–" print as themselves). */
 export const asPrinted = (s: string): string => [...s].map((ch) => (codeOf(ch) === null ? "?" : ch)).join("");
 /** A PDF string literal body: printable ASCII as itself (\\, ( and ) escaped), any other WinAnsi code as an octal escape,
- *  so the file stays ASCII and every byte offset is its character offset. */
-const literal = (s: string) => [...s].map((ch) => { const c = codeOf(ch); if (c === null) return "?"; if (c > 0x7e) return `\\${c.toString(8).padStart(3, "0")}`; return /[\\()]/.test(ch) ? `\\${ch}` : ch; }).join("");
+ *  so the file stays ASCII and every byte offset is its character offset. "/" is written \\057 (AG17-OFFER, break m3 on
+ *  #6780): printed text never reads as a PDF name such as /XFA or /Encrypt in the file's bytes. */
+const literal = (s: string) => [...s].map((ch) => { const c = codeOf(ch); if (c === null) return "?"; if (c > 0x7e || ch === "/") return `\\${c.toString(8).padStart(3, "0")}`; return /[\\()]/.test(ch) ? `\\${ch}` : ch; }).join("");
 
 /** A PDF of these lines, 44 to a page (Helvetica 11, WinAnsiEncoding), every offset exact. */
 export function textPdf(lines: string[]): Uint8Array {
@@ -116,7 +117,8 @@ export const textPdfLines = (pdf: Uint8Array): string[] => [...new TextDecoder()
 /** The demo's and CI's Word to PDF for the client copy: the copy's paragraphs as a plain text PDF (the PF-Fp fake prints
  *  only a fingerprint, so a person walking the demo could not read the copy). The real converter replaces it in FO-5p part 2
  *  (features/front-office-assessment-share.ts). Never throws, as the port asks. */
-export function docxTextPdf(opts: { timeoutMs?: number; delayMs?: number } = {}): DocumentPdfPort & { readonly calls: number } {
+export const UNPRINTABLE = "the text has characters this PDF cannot print";
+export function docxTextPdf(opts: { timeoutMs?: number; delayMs?: number; refuseUnprintable?: boolean } = {}): DocumentPdfPort & { readonly calls: number } {
   // The port's time limit, as every adapter keeps it (DocumentPdfPort's contract, PF-Fp); delayMs is the contract's slow
   // converter only. `calls` counts the files that passed the checks and reached the conversion (the contract's sent()).
   let calls = 0;
@@ -130,7 +132,14 @@ export function docxTextPdf(opts: { timeoutMs?: number; delayMs?: number } = {})
       const late = new Promise<PdfResult>((res) => { timer = setTimeout(() => res({ pdf: null, failure: "TIMEOUT", detail: `no answer within ${limit} ms` }), limit); });
       const convert = (async (): Promise<PdfResult> => {
         if (opts.delayMs) await new Promise((r) => setTimeout(r, opts.delayMs));
-        try { return { pdf: { bytes: textPdf(docxParagraphs(docx).flatMap((l) => wrap(l))), contentType: PDF }, failure: null }; }
+        try {
+          const lines = docxParagraphs(docx).flatMap((l) => wrap(l));
+          // AG17-OFFER (break m4 on #6780): a document that is signed must print what the Word file says; a character this
+          // font lacks (it would print "?") is no PDF, said so, rather than a different text. Checked on the lines as printed
+          // (after wrap), so a tab or a line ending the PDF never prints is no refusal (review I6, round 2).
+          if (opts.refuseUnprintable && lines.some((l) => asPrinted(l) !== l)) return { pdf: null, failure: "FAILED", detail: UNPRINTABLE };
+          return { pdf: { bytes: textPdf(lines), contentType: PDF }, failure: null };
+        }
         catch (e) { return { pdf: null, failure: "FAILED", detail: String(e).slice(0, 200) }; }
       })();
       try { return await Promise.race([convert, late]); } finally { clearTimeout(timer); }

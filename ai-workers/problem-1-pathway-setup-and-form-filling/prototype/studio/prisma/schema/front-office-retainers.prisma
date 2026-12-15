@@ -16,10 +16,12 @@
 // shapes, CAD only. Money is in minor units (cents). Every value seeded or shown from here is Sample.
 
 /// What an agreement is (rows rev 6.2): the retainer agreement, or the consultation agreement the booking sends (FO-3c).
-/// An amendment or a consultation agreement never makes a client (contracts §7 §2.3-§2.4).
+/// An amendment or a consultation agreement never makes a client (contracts §7 §2.3-§2.4). JOB_OFFER (AG17-OFFER): an
+/// LMIA file's job offer template (the job placeholders); it is never drafted as a retainer, only generated on the file.
 enum FoRetainerKind {
   RETAINER
   CONSULTATION
+  JOB_OFFER
 }
 
 /// A retainer's state (FO-5 row; AG-05 C2). DRAFT → SENT → VIEWED → CLIENT_SIGNED → SIGNED is the signing path (FO-6
@@ -84,6 +86,8 @@ model FoRetainerTemplate {
 
   firm      PlatformFirm @relation(fields: [firmId], references: [id], onDelete: Restrict, onUpdate: Restrict)
   retainers FoRetainer[]
+  /// AG17-OFFER: the job offers made from a JOB_OFFER template.
+  jobOffers CorpJobOffer[]
 
   @@unique([firmId, name])
   /// The target of fo_retainer's (firm_id, template_id) key.
