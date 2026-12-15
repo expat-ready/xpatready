@@ -1,0 +1,49 @@
+Title: runtime: NIGHTLY-FIX-1215 — LMIA-file routes answer 404 to a malformed id before the body (J-10 W5, QA-1292); J-22 W6 finds Branding in the settings hub
+
+Fixes two failures in nightly run 49569948994 (job 152632937287, main a16091a9e8). US$0, live AI off. Touches `api/src/case-delivery/corporate/routes.ts`, `tests/check_cs98b_lmia_setup.ts`, `tests/journeys/j_22.ts`. No schema, contract or web change.
+
+## Explainer
+What changed:
+(1) The LMIA-file routes (CS-98b part 1) read the body before the id. So a malformed id with an empty or bad body answered 400, where the contract (R1.10, J-10 W5) wants 404. Each route with a body now checks its `:id` is a UUID first, as `form-additions.ts` does ("a malformed id is the one not-found, before the body"). A malformed id gives 404 NOT_FOUND ("No such client / LMIA file in your firm."). The body check is not changed: with a well-formed id, a bad body is still 400 naming its field. The firm lookup stays in the service.
+The tech lead named four routes. Walking j_10 with only those four fixed, W5 still failed on two more on the same controllers: `POST cases/:id/corporate/warnings/:code/waive` and `PUT cases/:id/corporate/step-override` (the nightly log cut them off at "PO…"). They had the same cause, so they got the same one-line fix, plus `…/acknowledge` beside waive. Without them J-10 W5 cannot pass.
+The fix is in `routes.ts`, not `setup.ts`, because open PRs #7083 and #7192 both edit `setup.ts`. No baton is needed.
+(2) J-22 W6 looked for Branding in My account's menu, which ADOPT-13 (#6813) left. It now opens the settings hub through Settings in the side menu, and finds Branding there with no address typed, as j_23 W1 does (`tests/lib/settings-hub.ts`). It is as strict as before: the entry must be found, and the Branding form must open.
+What could break: nothing for a well-formed id. Only a malformed id changes, from 400 to 404.
+
+## Red 2 nights running
+* J-22 W6 failed on both nights: tonight's run and the run before it (49249587212, 14 Dec, f1ef4a0286, walks batch 1 job 151536788858: "FAIL J-22 W6 … My account's menu").
+* J-10 W5 passed on 14 Dec (129 routes) and is red only tonight (148 routes), after CS-98b part 1 merged.
+
+## Plan
+1. Duplicate check. 2. id-first check in routes.ts, plus a pass/fail pair in the CS-98b suite. 3. J-22 W6 to the settings hub. 4. j_10 once and j_22 twice on fresh copies, the touched route suites, the fast sweep. 5. Fresh exact-head review. 6. The tech lead reads the diff before ready.
+
+## Done when; stop after 3 tries
+J-10 W5 passes, and j_22 runs 12/12 twice on a fresh copy (`tests/journeys/walk.mjs j_10` and `j_22`). The touched route suite (`check_cs98b_lmia_setup.ts`) and the fast sweep exit 0. After 3 failed tries on the same test: stop and post "Question for the tech lead".
+
+## Checks and results
+* `check_cs98b_lmia_setup.ts` on fresh copy rt_cs98b :4698: **49/49, exit 0**. Its new pair:
+  * Fail: 7 routes × malformed id + unknown field → `[404×7]`.
+  * Pass: the firm's own ids → 400 with a field error on each; PATCH job and acknowledge name `pf28Unknown`; nothing written.
+* `walk.mjs j_10` with only the tech lead's four routes fixed: **20/21, exit 1**. W5 named just waive and step-override → 400. This is why they are in this PR.
+* Pending (next step): `walk.mjs j_10` and `walk.mjs j_22` ×2 on the head, `run-suites.sh --changed`, the fast sweep, `graph.mjs --check`, `count-any.mjs`, and the mutation run.
+
+Mutation: routes.ts idOf() made to pass every id through → the NIGHTLY-FIX-1215 fail case FAILs (the 7 routes answer 400) (to be run and recorded on the head)
+Duplicate check: searched BACKLOG.md, history/BACKLOG-done-*.md, open PRs (58; #7083 and #7192 touch corporate/setup.ts, not these files; none fixes this), main's code, qa/BUGS.md; found QA-1292 (the bug record of failure (1), which this PR fixes; no second fix); none for J-22 W6
+Docs read: none (no new library API)
+Card unchanged: no entry point, invariant, table or test line of MODULE.cases.md changes (a malformed-id answer only)
+
+On the demo: nothing visible changes on :4400.
+Cost: US$0.
+
+## Review
+Not yet: a fresh exact-head review after the walks pass.
+
+## Questions
+None yet. Two more routes than the brief named are fixed (see Explainer). Tell me if they should go in a separate row.
+
+## Hand-over
+Hand-over: (fills in on push; see the PR comment)
+
+🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+https://claude.ai/code/session_0142rSKKqvRbRab2P4ozRPNk
