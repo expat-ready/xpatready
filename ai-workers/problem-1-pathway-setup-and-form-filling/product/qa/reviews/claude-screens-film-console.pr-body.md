@@ -30,10 +30,14 @@ Mutation: film-words.ts without the "Sample:" strip → "FAIL  recording on: the
 Mutation: frame.tsx showing the stand-in line always (`{true ? …}`) and integrations-page.tsx without the film mapping (`filmIntegration(i, false && recording)`), on isolated film_mut :4476 → "FAIL  QA-1301 console sign-in card has no stand-in line @1440 recording on" and "FAIL  QA-1309 Integrations shows no internal words @1440 recording on  (Services 9 Stand-in on this copy · 2 Working)", the same at 390, 22/28, exit 1; files restored.
 
 ## Checks
-CHECKS
+* `run-suites.sh --changed origin/main..HEAD` selects ALL (`modules/system/contract.ts` is a shared contract), so by the skill the suites of the touched files ran: `run-suites.sh --only "…"` at 66a3998254, exit 0, 10/10 PASS: check_console_routes_browser.ts 11/11, check_ir1_recording_browser.ts 24/24, check_pf115_registry_browser.ts 32/32, check_pf115_security_contract.ts 21/21, check_pf119_integrations.ts 35/35, check_pf119_integrations_browser.ts 15/15, check_pf17_console_browser.ts 32/32, check_pf1_module_routes.ts 28/28, check_pf4s_system_signin.ts 104/104, check_qa1309_film_words.ts. The PR's GitHub check runs the rest.
+* `graph.mjs --check`: exit 0. `count-any.mjs --against origin/main`: 413, the same as the base. `pr-body-check.py`: exit 0.
+* `module-cards.py pr`: "0 module(s) touched" (no card owed); its one FAIL is `api/src/MODULE.cases.md: 41 lines, over 40`, a card on main this PR does not touch (pre-existing).
+* Walk at 1440 px (and 390): the browser check is the walk by screens: console sign-in card → sign in → Integrations → Security settings, recording on and off, 28/28.
 
 ## Deviations and interpretations (said, not silent)
 * The lane's do-not-touch list names "frame.tsx", owned by #7267 and #7272. Those PRs own `web/src/components/frame.tsx` and `web/src/modules/platform/frame.tsx`. QA-1301's card is in `web/src/modules/system/frame.tsx`, which neither open PR touches, so this PR changes that file only (3 lines). If the lead meant every frame.tsx, the fix moves to the lead's call.
+* Staging (Lead 4, 15 Dec: lane SA7-AUTH-STG1 removes the staging wording): this PR uses the firm card's rule, `useDemoChrome` (a local copy and not recording), so the stand-in line is also hidden off a local copy, staging included. The overlap is that line only: `COPY.signInLead` in `modules/system/contract.ts` and its `<p>` in `modules/system/frame.tsx`. If SA7-AUTH-STG1 rewords it, whichever PR merges second takes the other's split.
 * `lib/demo-chrome.ts` is touched by #7267 (it adds `unPriced`). This PR only imports `useDemoChrome` and `useRecording` from it, so there is no change and no conflict.
 * QA-1309 also lists Firms (plans "(Sample)", Account manager "None", Storage "—") and the staff name "Platform Owner (Sample)", and the console shows the "Sample data" banner. The lane's ask is Integrations and Security settings only, so those stay open on QA-1309.
 * The film words ("Demo service on this copy", "Local demo sign-in", "Demo billing") are this lane's choice; the API's words are unchanged.
