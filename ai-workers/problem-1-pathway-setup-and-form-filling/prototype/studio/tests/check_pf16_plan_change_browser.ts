@@ -157,8 +157,10 @@ try {
   await pn.locator("[data-change-plan]").click();
   await pn.locator("[data-change-note]").waitFor({ timeout: 20_000 });
   const noKey = await text(pn, "[data-change-note]"), noteFocused = await pn.evaluate(() => !!document.activeElement?.querySelector("[data-change-note]"));
-  ok("R1.91-2 BR-7 fail (no Stripe key, review Important 4, break m6/m8; QA-1308): only after the press, the note says plan changes need our billing provider, not set up on this server, focus on it; no panel guessing the period",
-    /not set up on this server\. Nothing was changed\./.test(noKey ?? "") && noteFocused && await pn.getByRole("dialog", { name: "Change plan" }).count() === 0 && onOpen.length === 1 && planOf() === "team", { noKey, noteFocused, reads: onOpen.length });
+  // Round 3 (fresh review N-3, N-4): the billing read already says there is no billing provider, so the press asks nothing
+  // (no request bound to 503, no console error) and the words are business words, no "server".
+  ok("R1.91-2 BR-7 fail (no Stripe key, review Important 4, break m6/m8; QA-1308; round 3 N-3, N-4): only after the press, the note says plan changes are not available yet, our billing provider not connected, focus on it; no change-plan request; no panel guessing the period",
+    /^Plan changes are not available yet: our billing provider is not connected\. Nothing was changed\.$/.test(noKey ?? "") && !/server/i.test(noKey ?? "") && noteFocused && await pn.getByRole("dialog", { name: "Change plan" }).count() === 0 && onOpen.length === 0 && planOf() === "team", { noKey, noteFocused, reads: onOpen.length });
   await pn.context().close();
   // Copilot (PR #4781), QA-1308: the press reads the change state (the period) first; the panel waits for it, so it never opens on a guess.
   const ph = await newPage(tO); let release: () => void = () => {}; const held = new Promise<void>((r) => { release = r; });

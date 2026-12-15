@@ -13,7 +13,8 @@ import { PlanBookings } from "../platform/entitlements/plan-booking.ts";
 import { BillingEmails } from "../platform/billing/emails/billing-emails.ts";
 
 /** R1.91-2 (review Important 4, the Lead's Q2): a server with no Stripe key cannot change plan; it says so in words. */
-export const NO_KEY = "Plan changes need our billing provider, which is not set up on this server. Nothing was changed.";
+// QA-1308 round 3 (review N-4): business words, the same as the page's WORDS.planChangeNotReady (no "server").
+export const NO_KEY = "Plan changes are not available yet: our billing provider is not connected. Nothing was changed.";
 
 export default {
   controllers: [PlanChangeController],

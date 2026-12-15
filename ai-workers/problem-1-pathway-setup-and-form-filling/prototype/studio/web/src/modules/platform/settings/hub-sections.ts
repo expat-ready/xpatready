@@ -11,7 +11,8 @@ export type HubGroup = { id: string; label: string; paths: readonly string[] };
 
 /** The row's six groups and their order (BR-1). */
 export const HUB_GROUPS: readonly HubGroup[] = [
-  { id: "firm", label: "Firm", paths: ["/platform/firm-profile", "/platform/offices", "/platform/branding", "/platform/terms", "/platform/advanced"] },
+  // QA-1315 round 3 (Lead 4 on Question 4): the side menu's group is "Firm"; this group is named by what it holds.
+  { id: "firm", label: "Firm details", paths: ["/platform/firm-profile", "/platform/offices", "/platform/branding", "/platform/terms", "/platform/advanced"] },
   { id: "people", label: "People", paths: ["/platform/team", "/platform/licences", "/platform/security"] },
   // QA-1315 (Lead 3, 15 Dec; amends ADOPT-13 Q4): one place per setting: Notifications and Help & support are each
   // person's own and stay in My account only, so the hub lists neither.
@@ -21,8 +22,7 @@ export const HUB_GROUPS: readonly HubGroup[] = [
   { id: "help", label: "Help", paths: ["/platform/trust"] },
 ];
 
-/** Addresses that sit outside their section's own path but belong to it: the Activity log is reached from Security & your
- *  data (AUD-4s C5). Every other sub-address is found by its section's path prefix (/platform/offices/<id> is Offices). */
+/** Addresses that sit outside their section's own path but belong to it: the Activity log is reached from Your data (AUD-4s C5). Every other sub-address is found by its section's path prefix (/platform/offices/<id> is Offices). */
 const ALSO: Readonly<Record<string, string>> = { "/platform/activity-log": "/platform/your-data" };
 
 /** An address as the router matches it (break B3, B4): decoded, any case, no trailing slash. */

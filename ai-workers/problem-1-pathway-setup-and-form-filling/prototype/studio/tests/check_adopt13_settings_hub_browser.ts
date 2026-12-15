@@ -35,7 +35,7 @@ const { ok, summary } = recorder();
 
 // ------------------------------------------------------------------------------------------------ the row's table (fixed)
 const ROW: [string, string[]][] = [
-  ["Firm", ["/platform/firm-profile", "/platform/offices", "/platform/branding", "/platform/terms", "/platform/advanced"]],
+  ["Firm details", ["/platform/firm-profile", "/platform/offices", "/platform/branding", "/platform/terms", "/platform/advanced"]],
   ["People", ["/platform/team", "/platform/licences", "/platform/security"]],
   ["Messages", ["/platform/templates", "/platform/automatic-messages", "/platform/connections"]],   // QA-1315: Notifications is My account's only
   ["Data", ["/platform/import", "/platform/custom-fields", "/platform/your-data"]],

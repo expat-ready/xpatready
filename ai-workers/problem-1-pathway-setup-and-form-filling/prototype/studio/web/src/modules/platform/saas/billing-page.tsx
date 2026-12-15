@@ -152,10 +152,13 @@ function Summary() {
   // One primary per role (BR-8, BIC-11): the Owner's is the portal; an Admin's is the card.
   const portalButton = canPortal ? <Button onClick={start("portal")} busy={leaving === "portal"} disabled={!!leaving} data-stripe="portal">Manage plan and billing</Button> : null;
   const off = canChange ? offReason(b, st.data ?? null) : null, booked = canChange && st.data ? bookedLine(st.data, b.plan.code) : null;
-  // QA-1308: the first press reads the state; a refusal (no billing provider here, 503) is said in the note, and the button
-  // stays on so a later press asks again; a booked move or a cancel shows its line and the panel stays shut.
+  // QA-1308: the first press reads the state; a refusal is said in the note, and the button stays on so a later press asks
+  // again; a booked move or a cancel shows its line and the panel stays shut. Round 3 (review N-3): where the billing read
+  // already says there is no billing provider, the press says so and asks nothing (no request bound to fail).
   const openChange = async () => {
-    setChangeNote(null); setAsked(true);
+    setChangeNote(null);
+    if (b.planChangeReady === false) { setChangeNote({ tone: "danger", text: WORDS.planChangeNotReady }); return; }
+    setAsked(true);
     const r = await st.refetch();
     if (r.isError || !r.data) { setChangeNote({ tone: "danger", text: refusal(r.error, "We couldn't read your plan's billing. Nothing was changed. Try again.") }); return; }
     if (!offReason(b, r.data)) setChanging(true); else setToResult((n) => n + 1);

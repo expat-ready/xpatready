@@ -106,6 +106,9 @@ export const money = (cents: number, currency: string) => { try { return `${(cen
 
 export const PROVINCES = ["AB", "BC", "MB", "NB", "NL", "NS", "NT", "NU", "ON", "PE", "QC", "SK", "YT"] as const;
 export const WORDS = {
+  // QA-1308 round 3 (review N-3, N-4): a copy with no billing provider says so on the press, in business words, asking nothing.
+  // The same words as the change-plan routes' NO_KEY (api/src/features/platform-billing-rules.ts).
+  planChangeNotReady: "Plan changes are not available yet: our billing provider is not connected. Nothing was changed.",
   hint: "Opens Stripe's secure billing page. You'll come back here.",
   adminOnly: "Only the Owner can change the plan or cancel.",
   addressNeeded: "Needed before your first invoice: we use it to work out tax.",
