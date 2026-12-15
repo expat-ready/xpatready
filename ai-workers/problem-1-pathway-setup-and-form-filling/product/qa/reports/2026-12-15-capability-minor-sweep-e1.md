@@ -7,6 +7,8 @@
 ## Verdict
 Open Minor rows QA-76..QA-292 on main: 96. Skipped 28 that open PRs close (#6885, #6897, #6898, #6938: 76, 78, 80, 118, 123, 136, 138, 139, 140, 141, 142, 147, 150, 151, 158, 172, 173, 189, 190, 202, 203, 240, 249, 267, 268, 269, 289, 291). **68 checked: 15 closed with proof** (each row's own check or walk, run twice), **53 left open**, each with a one-line note in its row and a class tag below (tags are notes only; nothing moved on them: {'REAL': 32, 'COSMETIC-OFF-JOURNEY': 20, 'DUP': 1}). Fewer than 25 closed: this range holds no more rows that are fixed on main.
 
+**Merged with main 15 Dec (Lead 3: keep main's rows, delete only the rows closed here):** QA-274 had been closed on main first (qa after-merge 14 Dec, 47317b9936), so this PR closes **14**; the notes this sweep wrote into open rows were dropped with main's copy of  and stand in this report and the PR body only.
+
 ## Closed (15)
 QA-104, QA-106, QA-109, QA-112, QA-114, QA-115, QA-116, QA-117, QA-124, QA-177, QA-178, QA-179, QA-186, QA-204, QA-274. Proof per row: `qa/BUGS-CLOSED.md` and `history/qa-bugs-closed-2026-12-15-sweep-e1.md` (rows moved word for word).
 
