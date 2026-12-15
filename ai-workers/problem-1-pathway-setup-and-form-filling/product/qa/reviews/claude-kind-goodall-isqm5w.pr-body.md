@@ -1,9 +1,9 @@
-Title: qa: MINOR-SWEEP-E2 — close by evidence, QA-298..QA-521: 9 closed, 68 left open with notes
+Title: qa: MINOR-SWEEP-E2 — close by evidence, QA-298..QA-521: 9 closed, 68 left open
 
 Records and qa checks only: `product/qa/BUGS.md`, `product/qa/BUGS-CLOSED.md`, `product/qa/reports/2026-12-15-close-by-evidence-e2.md`, this body, and one qa check (`tests/qa/check_qa371_current_stage_uci_words.ts`). No app code. Live AI off, US$0, isolated copies only (never :4400).
 
 ## Explainer
-What changed: 9 Minor findings that are fixed on main move to `BUGS-CLOSED.md` with their proof; the other 68 in the range stay open, each with a one-line "Sweep E2" note saying what main shows today.
+What changed: 9 Minor findings that are fixed on main move to `BUGS-CLOSED.md` with their proof; the other 68 in the range stay open, unedited in `BUGS.md`; what main shows today for each, with its class tag, is in this body and the report (Lead 3 on #7194: BUGS.md loses only the closed rows).
 Why: the tech lead's MINOR-SWEEP-E2: close by evidence the open Minor rows QA-298 to QA-521 that the open PRs #6885, #6897, #6898, #6938 do not already close.
 What could break: nothing in the app. A row closed here wrongly would hide a real fault; each closed row names the check that passed twice on main.
 

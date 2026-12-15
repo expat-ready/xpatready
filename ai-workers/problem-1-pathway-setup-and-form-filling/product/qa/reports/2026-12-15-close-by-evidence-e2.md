@@ -3,7 +3,7 @@
 **Asked by:** the tech lead, through the Founder desk. **Main:** 0772450056 (checks run there); merged with main 8c5272cbe5 before the push (its app changes, document validity and stay validity, touch none of the files cited below). **Where:** cloud qa copy, isolated copies only (:4473 configured checkpoint, :4474 PLATFORM_IDENTITY=local, :4475 and :4476 fresh), AI_LIVE=off, US$0. Shared demo (:4400) not touched.
 
 ## Verdict
-**77 rows checked; 9 closed with proof, 68 left open** with a one-line note each in `qa/BUGS.md` ("Sweep E2"). Below the tech lead's 25 for a batch: most rows in this range still happen on main, so this is one PR.
+**77 rows checked; 9 closed with proof, 68 left open**; their notes and class tags are in this report and the PR body (the tech lead, Lead 3, on #7194: `qa/BUGS.md` loses only the closed rows; no open row is edited). Below the tech lead's 25 for a batch: most rows in this range still happen on main, so this is one PR.
 Class tags on the open rows (notes only; nothing moved on them): REAL 47 · COSMETIC-OFF-JOURNEY 19 · DUP 2 · GONE 0.
 
 ## Scope
