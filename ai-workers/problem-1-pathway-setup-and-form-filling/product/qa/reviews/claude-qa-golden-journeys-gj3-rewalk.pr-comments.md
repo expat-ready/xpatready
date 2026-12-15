@@ -11,3 +11,7 @@ Round 2, diff-only, after the merge of origin/main (once, after #7151; the tech 
 * The records agree. One non-blocking nit: batch 7's wording says the QA-1266/1267 rows "are in qa/BUGS.md", and batch 8 supersedes that.
 
 Reviewer: Approve d0deecf9035395c116ac50d931b151d95b6227e1
+
+Round 3 (diff-only reviewer, fresh context, 15 Dec): merge of origin/main 735be01ee1 into 695b41fbdd. Every file other than the branch's own eight is byte-identical to main. BUGS.md is a clean 3-way merge: main's file minus only the QA-1263 row. BUGS-CLOSED.md is a union: all of main's rows, plus QA-1263, QA-1266 and QA-1267 once each, with no conflict markers. Already on main, not from this merge: QA-1124 appears twice.
+
+Reviewer: Approve 47c1ef7f4f1afff73c901785dd13b5daa8a4d83d
