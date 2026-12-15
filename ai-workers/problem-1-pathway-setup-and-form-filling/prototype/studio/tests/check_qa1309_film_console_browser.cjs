@@ -5,9 +5,9 @@
 //                   sideways scroll at 390.
 //   recording OFF — the same three pages keep every word for us (the control): the stand-in line, "Stand-in on this
 //                   copy", "Go-live value (SA-12-28). Sample: …".
-// Read-only on the copy. Run on an isolated golden copy, never :4400 (from studio/):
-//   zsh tools/isolated.sh film_console 4475 start --ttl 60 PLATFORM_IDENTITY=local PLATFORM_SYSTEM_IDENTITY=local PLATFORM_SAMPLE_SEED=on \
-//     && trap 'zsh tools/isolated.sh film_console 4475 stop' EXIT && bash tools/demo-golden.sh 4475 && node tests/check_qa1309_film_console_browser.cjs 4475
+// Read-only on the copy, never :4400. Its usage line (run-suites.sh starts and stops the copy):
+//   zsh studio/tools/isolated.sh film_console 4475 start PLATFORM_IDENTITY=local PLATFORM_SYSTEM_IDENTITY=local PLATFORM_SAMPLE_SEED=on && node studio/tests/check_qa1309_film_console_browser.cjs 4475
+// The golden copy as filmed: the same, then `bash tools/demo-golden.sh 4475` before the check (from studio/).
 // Screenshots (git-ignored): product/screens/QA-1309/screenshots/. US$0: no model call.
 const { mkdirSync } = require("node:fs");
 const { join } = require("node:path");
@@ -31,7 +31,20 @@ const text = (p) => p.locator("main, body").first().innerText();
 const sideways = (p) => p.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
 async function settle(p, sel) { await p.locator(sel).first().waitFor({ timeout: 20_000 }); await p.waitForLoadState("networkidle"); }
 
+/** A fresh copy lists every service as "Not checked yet" until the checks job's first round (within 5 minutes of the
+ *  server starting; checks.ts). Wait for it on the server's own answer, so the page is read with real states. */
+async function checked() {
+  const t = (await (await fetch(`${BASE}/api/system/session/local`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ email: OWNER, secondStep: true }) })).json()).token;
+  if (!t) { console.log(`STOP  our sign-in refused for ${OWNER} (PLATFORM_SYSTEM_IDENTITY=local, PLATFORM_SAMPLE_SEED=on)`); process.exit(2); }
+  for (const end = Date.now() + 7 * 60_000; Date.now() < end; await new Promise((r) => setTimeout(r, 10_000))) {
+    const items = (await (await fetch(`${BASE}/api/system/integrations`, { headers: { authorization: `Bearer ${t}` } })).json()).items ?? [];
+    if (items.length && items.every((i) => i.state !== null)) return;
+  }
+  console.log("STOP  the integrations were not checked within 7 minutes of the copy starting"); process.exit(2);
+}
+
 (async () => {
+  await checked();
   const b = await chromium.launch(process.env.PW_CHROMIUM ? { executablePath: process.env.PW_CHROMIUM } : {});
   try {
     for (const w of [1440, 390]) for (const rec of [true, false]) {
