@@ -23,6 +23,7 @@ Cloud qa copy (`lane.sh bind qa` + `setup`). Every check ran on its own fresh is
 * **New: QA-1320 (UX · Minor).** It is older than #7210 and was seen on its new screens.
 * Bugs: **0 Blocker · 0 Critical · 0 Major · 1 Minor new.**
 * Open rows: 221 → **221**. One row closed, one new.
+* After merging origin/main 8c1fb3d947 (#7258, the film-path rows QA-1300 to QA-1315, with QA-1311 withdrawn as a duplicate of QA-1128), `qa/BUGS.md` holds **236** open rows: 221 + 15.
 
 ## Rows closed with evidence
 
