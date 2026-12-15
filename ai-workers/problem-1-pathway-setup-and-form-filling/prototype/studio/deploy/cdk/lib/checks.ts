@@ -508,7 +508,7 @@ export const ECS_EXEC_ACTIONS = ["ecr:BatchCheckLayerAvailability", "ecr:BatchGe
 // bucket, through the data key: allowed here for any task role, and held by service-checks.ts filesTaskFindings to the
 // service's task role only, each statement exact (review M1)
 // PF-4bs: and calls the eight sign-in actions, held by service-checks.ts signInTaskFindings to the service's task role
-// and the staff pool's ARN only, exactly
+// and the staff pool's ARN only, exactly (and, on staging alone, two of them on the own-staff pool's ARN: SA7-AUTH-STG1)
 // AUD-2c: and writes the audit archive with its own keep-until date, through the archive key (held by audit-archive.ts
 // archiveTaskFindings to the service's task role, the archive bucket and its key only, exactly)
 export const ECS_TASK_ACTIONS = ["ses:SendEmail", "ses:SendRawEmail", "s3:GetObject", "s3:PutObject", "s3:ListBucket", "kms:GenerateDataKey", "kms:Decrypt", "s3:GetObjectTagging", "s3:PutObjectRetention", "s3:GetObjectRetention", "kms:Encrypt", ...SIGN_IN_ACTIONS];

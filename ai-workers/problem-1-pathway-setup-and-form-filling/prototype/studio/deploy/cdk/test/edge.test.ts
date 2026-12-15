@@ -13,7 +13,7 @@ import { allStacks, buildApp } from "../lib/app.ts";
 import { REGION_ALLOW, availabilityFindings, backupFindings, bucketFindings, bypassFindings, edgeLogBuckets, regionFindings, resourcePolicyFindings, typeFindings, vaultFindings, wafAppFindings, type Template } from "../lib/checks.ts";
 import { DISTRIBUTION_ID } from "../lib/edge.ts";
 import { alarmFindings, retentionFindings } from "../lib/observability.ts";
-import { AppService, NO_DOMAIN, STAFF_REFRESH_MINUTES } from "../lib/service.ts";
+import { AppService, NO_DOMAIN, STAFF_REFRESH_MINUTES, SYSTEM_SIGN_IN_ACTIONS } from "../lib/service.ts";
 import { edgeFindings, noEdgeFindings, exposureFindings, filesTaskFindings, imageFindings, listenerFindings, loaderSettings, logFindings, noDomainFindings, roleFindings, secretReadFindings, signInTaskFindings, spreadFindings, taskDefinitions, taskSettingFindings } from "../lib/service-checks.ts";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -248,6 +248,14 @@ const withoutF3g = (t0: Template) => {
   const asBuilt: Record<string, string> = { PLATFORM_SYSTEM_IDENTITY: JSON.stringify("cognito"), PLATFORM_SYSTEM_COGNITO_USER_POOL_ID: JSON.stringify({ Ref: ownPool }), PLATFORM_SYSTEM_COGNITO_CLIENT_ID: JSON.stringify({ Ref: ownApp }) };
   for (const r of Object.values(t.Resources ?? {})) if (r.Type === "AWS::ECS::TaskDefinition")
     for (const c of r.Properties!.ContainerDefinitions as { Environment?: { Name: string; Value: unknown }[] }[]) if (c.Environment) c.Environment = c.Environment.filter((e) => asBuilt[e.Name] !== JSON.stringify(e.Value));
+  // SA7-AUTH-STG1 (Lead 4 on #7282): only our own staff's sign-in grant, exactly as built (Allow, exactly
+  // AdminInitiateAuth and AdminRespondToAuthChallenge, on the own-staff pool's ARN alone), is taken out (held by
+  // service-checks.ts signInTaskFindings and sign-in-task.test.ts); any other action, pool or shape still changes the hash
+  const ownGrant = JSON.stringify({ Action: [...SYSTEM_SIGN_IN_ACTIONS], Effect: "Allow", Resource: { "Fn::GetAtt": [ownPool, "Arn"] } });
+  for (const r of Object.values(t.Resources ?? {})) if (r.Type === "AWS::IAM::Policy") {
+    const doc = r.Properties!.PolicyDocument as { Statement: unknown[] };
+    doc.Statement = doc.Statement.filter((st) => JSON.stringify(st) !== ownGrant);
+  }
   // STAGING-DKIM-UNBLOCK: PL-4's filter of a 2048-bit DkimSigningAttributes is gone: the template carries no key length
   // again, so the hashes below match it as built, and any DkimSigningAttributes (2048 included) changes the hash
   return t;

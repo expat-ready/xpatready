@@ -1,13 +1,13 @@
 // PF-8b's checks over a synthesized template: pure functions returning plain-words findings (empty = pass), run on the
 // real stacks (must pass) and on broken copies (must fail) by test/service.test.ts, as PF-8a's checks.ts does.
 import type { Template } from "./checks.ts";
-import { CERT_ARN_PATTERN, CHALLENGE_MINUTES, NO_DOMAIN, SES_SENDER_PATTERN, SES_SEND_ACTIONS, SIGN_IN_ACTIONS, STAFF_REFRESH_MINUTES, SYSTEM_IDENTITY_STAGES, importedSecretName, templateStage } from "./service.ts";
+import { CERT_ARN_PATTERN, CHALLENGE_MINUTES, NO_DOMAIN, SES_SENDER_PATTERN, SES_SEND_ACTIONS, SIGN_IN_ACTIONS, STAFF_REFRESH_MINUTES, SYSTEM_IDENTITY_STAGES, SYSTEM_SIGN_IN_ACTIONS, importedSecretName, templateStage } from "./service.ts";
 import { DISTRIBUTION_ID, EDGE, HSTS_SECONDS, LB_IDLE_SECONDS, ORIGIN_HEADER, ORIGIN_KEEPALIVE_SECONDS, ORIGIN_READ_SECONDS, PREFIX_LIST_PATTERN, VIEWER_TLS_HEADER, VIEWER_TLS_OK } from "./edge.ts";
 import { edgeLogBuckets, lockedBuckets, scanRolesOf } from "./checks.ts";
 import { webAclArnPattern, webAclName } from "./waf.ts";
 import { MALWARE_SCAN_SERVICE, MANAGED_RULE, VALIDATION_OBJECT } from "./malware-scan.ts";
 import { ARCHIVE_WRITE_ONLY_ROLE, archiveIds } from "./audit-archive.ts";
-export { SIGN_IN_ACTIONS };
+export { SIGN_IN_ACTIONS, SYSTEM_SIGN_IN_ACTIONS };
 
 type Res = { Type: string; Properties?: Record<string, unknown> };
 /** A nested template value by path (unknown when any step is missing). */
@@ -532,8 +532,11 @@ export function filesTaskFindings(t: Template, region = "ca-central-1"): string[
  *  key (no condition, no NotAction or NotResource); and that grant is there once. A Statement written as one object is
  *  read; an unreadable one is a finding. No other task definition runs as that role, and the service's container names
  *  each setting once. Shapes this function does not read (Fn::If in Action, NotResource alone, managed policies by ARN)
- *  are refused by checks.ts bypassFindings, which runs beside it. */
-export function signInTaskFindings(t: Template, stage: string): string[] {
+ *  are refused by checks.ts bypassFindings, which runs beside it.
+ *  SA7-AUTH-STG1 (Lead 4 on #7282): where `stages` (SYSTEM_IDENTITY_STAGES) names the stage, the one other Cognito statement
+ *  allowed is our own staff's sign-in grant, there exactly once: Allow, exactly SYSTEM_SIGN_IN_ACTIONS, on `Fn::GetAtt [<the
+ *  pool named xr-<stage>-own-staff>, Arn]` alone; on any other stage (production) no statement may name that pool. */
+export function signInTaskFindings(t: Template, stage: string, stages: readonly string[] = SYSTEM_IDENTITY_STAGES): string[] {
   const out: string[] = [];
   const { service } = taskDefinitions(t);
   if (!service) return ["no task definition run by the service"];
@@ -550,7 +553,10 @@ export function signInTaskFindings(t: Template, stage: string): string[] {
   for (const [id, p] of [...all(t, "AWS::IAM::Policy"), ...all(t, "AWS::IAM::ManagedPolicy")]) for (const r of arr(p.Properties?.Roles)) { const rid = refId(r); if (rid && taskRoles.has(rid)) reaching.push([id, rid, g(p.Properties, "PolicyDocument")]); }
   for (const rid of taskRoles) for (const ip of arr(g(t.Resources?.[rid], "Properties", "Policies"))) reaching.push([`${rid} inline`, rid, g(ip, "PolicyDocument")]);
   const want = json({ Action: [...SIGN_IN_ACTIONS].sort(), Effect: "Allow", Resource: { "Fn::GetAtt": [pool, "Arn"] } });
-  let exact = 0;
+  const ownPool = Object.entries(t.Resources ?? {}).find(([, r]) => r?.Type === "AWS::Cognito::UserPool" && String(r?.Properties?.UserPoolName) === `xr-${stage}-own-staff`)?.[0] ?? null;
+  const ownStaffGrant = stages.includes(stage) && ownPool;
+  const wantOwn = ownStaffGrant ? json({ Action: [...SYSTEM_SIGN_IN_ACTIONS].sort(), Effect: "Allow", Resource: { "Fn::GetAtt": [ownPool, "Arn"] } }) : null;
+  let exact = 0, exactOwn = 0;
   for (const [where, rid, doc] of reaching) {
     // review M1 (break B1): a Statement written as one object is read as a list of one, as checks.ts statementsOf does;
     // anything else is a finding, never read as empty
@@ -562,10 +568,12 @@ export function signInTaskFindings(t: Template, stage: string): string[] {
     if (rid !== role) { out.push(`${where}: task role ${rid} is granted ${json(st.Action ?? st.NotAction)}: only the service's task role may call Cognito`); continue; }
     const got = json({ ...st, Action: [...arr(Array.isArray(st.Action) ? st.Action : [st.Action]).map(String)].sort() });
     if (got === want) exact++;
+    else if (wantOwn && got === wantOwn) exactOwn++;
     else out.push(`${where}: the task role's grant ${json(st).slice(0, 200)} is not the sign-in grant (exactly ${SIGN_IN_ACTIONS.length} actions on the staff pool's ARN)`);
     }
   }
   if (exact !== 1) out.push(`the task role lacks the sign-in grant (exactly ${SIGN_IN_ACTIONS.length} actions on the staff pool's ARN, once): found ${exact}`);
+  if (ownStaffGrant && exactOwn !== 1) out.push(`the task role lacks our own staff's sign-in grant on ${stage} (exactly ${SYSTEM_SIGN_IN_ACTIONS.join(" and ")} on the own-staff pool's ARN, once): found ${exactOwn}`);
   return out;
 }
 
