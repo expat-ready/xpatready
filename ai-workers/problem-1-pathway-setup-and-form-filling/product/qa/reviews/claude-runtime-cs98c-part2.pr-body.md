@@ -72,6 +72,9 @@ Report: `qa/reviews/cs98c-part2-review-r2.md`. All three round-1 Importants are 
 3. The generation count has no index to use. Fix later: add the firm to its filter, so the `(firm_id, at)` index applies.
 The reviewer's questions: a failed sync after a commit leaves the file's jobs stale until the next channel write (logged); the I2 test has no Sample-channel twin (the code filters Sample channels out). Both go into Question 2's follow-up row, if the tech lead agrees.
 
+## Fresh review on 528fe3b3cf (Approve), then part 1's fix merged in
+Report: `qa/reviews/cs98c-part2-review-fresh.md` (Approve 528fe3b3cf; 0 Important, 2 Nits: a channel write after 09:00 on a reminder day re-sends that day's reminder, though the port marks the existing one unread and adds no row; and the card's key format leaves out `:g<n>` and the re-plan job). Since then, part 1 (#7083) took a fix for its second fresh review (a waiver names the applicants), and that branch is merged in here. This PR's own code is unchanged. On the merged head: `check_cs98c_reminders.ts` **19/19**, `check_cs98c_recruitment.ts` **41/41**, `npm run typecheck` PASS (no new errors).
+
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
 
 https://claude.ai/code/session_0142rSKJLKR3hD5fXSNsZSRr
