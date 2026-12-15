@@ -114,7 +114,7 @@ const CODE = /\b(?:P|C|D|QA|SA)-\d+\b/, TEAM = /evidence lane|fill trial|forms s
     await p.locator(`[data-questions] tr[data-fact="${f3.fact}"]`).first().locator("[data-row-tick]").check();
     await p.locator("[data-bulk-pq]").selectOption("on"); await settle(p); await p.waitForTimeout(1200);
     const toast = (await p.locator('[role="status"], [aria-live]').allInnerTexts()).join(" | ").replace(/\s+/g, " ");
-    step("QA-124 C4.2 bulk: the toast reads in plain words (no doubled word)", !/\b(\w+) \1\b/i.test(toast) && /Pre-qualification/i.test(toast), toast.slice(0, 200));
+    step("QA-124 C4.2 bulk: the toast reads in plain words (no doubled word)", !/\b(\w+) \1\b/i.test(toast) && /Pre-qualification|Prospect questionnaire|PQR/i.test(toast), toast.slice(0, 200)); // MINOR-SWEEP-E1, 15 Dec: the control is now named "Prospect questionnaire (PQR)"
     await p.screenshot({ path: path.join(SHOTS, "c42-bulk-toast-1440.png") });
     await p.context().close(); }
   // two tabs on one row: the second save from an old version is refused in words, nothing lost
