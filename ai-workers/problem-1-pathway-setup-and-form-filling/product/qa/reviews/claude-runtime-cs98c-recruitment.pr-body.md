@@ -1,5 +1,5 @@
 Title: CS-98c part 1 (R1.80): the LMIA recruitment record: channels, the advertising clock, candidates, the ad check and the report (API)
-Migration: `20261215040000_shared__cs98c_recruitment` (area file `prisma/schema/case-corporate.prisma`, for the Lead's migration read, P-601, P-823): four nullable columns on `corp_recruitment_channel` (the ad as posted), one composite key to the same firm's employer location, one CHECK. Additive only; no existing row changes. Shared contract: `contracts/case-corporate.ts` gains one optional field, `fingerprint`, on CS-98b's waive and acknowledge bodies (third fresh review I1; additive, existing callers unchanged). The recruitment bodies live in `recruitment.ts`.
+Migration: `20261215110000_shared__cs98c_recruitment` (re-dated in round 3 after main's newest, 20261215100000; SQL unchanged) (area file `prisma/schema/case-corporate.prisma`, for the Lead's migration read, P-601, P-823): four nullable columns on `corp_recruitment_channel` (the ad as posted), one composite key to the same firm's employer location, one CHECK. Additive only; no existing row changes. Shared contract: `contracts/case-corporate.ts` gains one optional field, `fingerprint`, on CS-98b's waive and acknowledge bodies (third fresh review I1; additive, existing callers unchanged). The recruitment bodies live in `recruitment.ts`.
 
 **CS-98c part 1 (R1.80, GJ7 Employer and LMIA, the chain's second link after CS-98b, #6749), runtime lane.** Live AI off, US$0.
 
@@ -116,3 +116,15 @@ Checks on this head: `check_cs98c_recruitment.ts` **43/43** and `check_cs98b_lmi
 * I1 (the same fault on a run still posted: an ad posted 10 Jan to 25 Jan, minimum 28, showed earliest complete 7 Feb, a date its own record makes impossible): fixed at the root. `runsOf` now keeps the latest recorded end date of a run still posted (`end`, null when a channel of it has none), and `clockOf` gives a run dates only if it can reach the minimum (`reaches`: it already has, or it is posted with no recorded end before the minimum). This covers the ended short run too. Tests: `second fresh review I1` pass (posted 10 days ago, recorded to end in 5: "day 10 of 28", no date on the channel or the file) and fail (recorded to end in 20 days, or with no end: start + 28). With the fix taken out, the pass check fails (50/51).
 * N1 (an expired requirement's past dates print as plain dates in the report) is left as it is; it is in the reviewer's comment on the PR.
 * Checks on this head, isolated copy: `check_cs98c_recruitment.ts` **51/51**, `check_cs98b_lmia_setup.ts` **47/47**; `tools/check-port-contracts.mjs` 0 problems; `npm run typecheck` PASS (15 known, no new); eslint on the changed files: clean.
+
+## Round 3 (tech lead, Lead 3 comments 7727063657, 7728428237, 7731210137; Lead 4): the firm-wall census and the migration date
+* origin/main merged in again, with no conflict. Main had changed both census suites and added a migration.
+* The CS-W3 firm-wall census now holds `case-delivery/corporate/recruitment` on PROVEN, with its reason. The file is staff requests only, behind PF-4's guard on `/api/runtime/*`, with no start-up, timer or queue entry. `reach()` finds the file by `caseScopeWhere` and `ctx.firmId` before any use. Three queries that did not name the firm themselves now do: the row lock (`and firm_id`), the proof check's participant list (`firmId`) and the report's employer name (`firmId`). The census counts move from 82 to 83 files and from 69 to 70 PROVEN.
+* New pass/fail pair in `check_cs98c_recruitment.ts`. Pass: another firm's staff get 404 on both channel writes, both candidate writes and the report, with no row and no audit line written. Fail: the same write by the file's own firm reaches it, so the 404 is not a blanket refusal.
+* The migration folder is re-dated from `20261215040000` to `20261215110000`, after main's newest (`20261215100000_client-money__cp1_portal_pay`). Its SQL is unchanged (a rename, 100% similar).
+* Checks on fresh isolated copies:
+  * `check_csw3_firm_scope.ts` **166/166**; its planted-file fail case still fails the census.
+  * `check_csw4_walls.ts` **65 passed, 0 failed**.
+  * `check_cs98c_recruitment.ts` **53/53**; `check_cs98b_lmia_setup.ts` **47/47**.
+  * `prisma migrate status`: up to date.
+  * `tools/check-port-contracts.mjs`: 0 problems. `npm run typecheck`: PASS (15 known, no new). eslint on the changed files: clean.

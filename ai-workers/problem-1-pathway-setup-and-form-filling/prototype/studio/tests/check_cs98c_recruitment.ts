@@ -260,6 +260,14 @@ try {
     [401, 403, 404].includes(asClient.status) && [401, 403, 404].includes(portal.status) && !/Sample Flagged/.test(asClient.raw + portal.raw) && portalPaths.every((p) => !/portal/.test(p)), [asClient.status, portal.status]);
   const b = await api(TB, "GET", R(F)), staff = await api(TA, "GET", R(F));
   ok("CS-98c DW7 pass: the firm's staff read the log (200); another firm's staff → 404", staff.status === 200 && staff.body?.candidates?.length === n0 + 1 && b.status === 404, [staff.status, b.status]);
+  // CS-W3 census (round 3): another firm's staff get 404 on every write and the report, and nothing is written.
+  const counts = () => sql(`select (select count(*) from corp_recruitment_channel where case_id = '${F}') || ':' || (select count(*) from corp_candidate where case_id = '${F}') || ':' || (select count(*) from audit_event where entity_key = '${F}')`);
+  const before = counts(), cand0 = staff.body?.candidates?.[0]?.id as string;
+  const other = [await api(TB, "POST", `${R(F)}/channels`, { kind: "hw.bank", wherePosted: "Other firm board", startOn: day(-1) }), await api(TB, "PATCH", `${R(F)}/channels/${C1}`, { wherePosted: "Other firm" }),
+    await api(TB, "POST", `${R(F)}/candidates`, { candidates: [{ name: "Other Firm Sample", receivedOn: day(-1), residenceStatusRef: "rs.plain", outcomeRef: "out.rejected" }] }), await api(TB, "PATCH", `${R(F)}/candidates/${cand0}`, { name: "Other Firm Rename" }),
+    await api(TB, "POST", `${R(F)}/report`)];
+  ok("CS-W3 census pass (CS-98c recruitment): another firm's staff → 404 on both channel writes, both candidate writes and the report; nothing written, no audit line", other.every((x) => x.status === 404) && counts() === before, [other.map((x) => x.status), before, counts()]);
+  ok("CS-W3 census fail (CS-98c recruitment): the same writes by the file's own firm do reach it (not a blanket 404)", (await api(TA, "PATCH", `${R(F)}/candidates/${cand0}`, { note: "own firm" })).status === 200 && counts() !== before);
 
   // ---------------------------------------------------------------------------------------------- DW10 the report
   const a1 = audits(F);
