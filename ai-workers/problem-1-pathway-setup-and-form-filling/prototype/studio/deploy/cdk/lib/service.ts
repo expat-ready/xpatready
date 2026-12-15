@@ -114,6 +114,9 @@ export const CHALLENGE_MINUTES = 15;
  *  10 years are valid" (validated as Duration.days(10 * 365)); the SDK's model (@aws-sdk/client-cognito-identity-provider
  *  3.1161.0): "If you don't specify otherwise in the configuration of your app client, your refresh tokens are valid for
  *  30 days." Unconfirmed against a real pool (the staging walk, the founder's). In minutes, as CDK writes it. */
+/** STAGING-SYSTEM-POOL: the stages whose service signs our own staff in (PF-4s on the own-staff pool), and how. */
+export const SYSTEM_IDENTITY_STAGES: readonly Stage[] = ["staging"];
+export const SYSTEM_IDENTITY_SETTING = { PLATFORM_SYSTEM_IDENTITY: "cognito" } as const;
 export const STAFF_REFRESH_DAYS = 28;
 export const STAFF_REFRESH_MINUTES = STAFF_REFRESH_DAYS * 24 * 60;
 
@@ -290,6 +293,7 @@ export class AppService extends Construct {
     };
     const pools = { staff: pool("staff", true), "own-staff": pool("own-staff", true), clients: pool("clients", false) };
     const staffClient = pools.staff.node.findChild("App") as cognito.UserPoolClient;
+    const ownStaffClient = pools["own-staff"].node.findChild("App") as cognito.UserPoolClient;
     const passkeyClient = passkeys(true) ? pools.staff.node.findChild("Passkey") as cognito.UserPoolClient : null;
     if (passkeyClient) appSecrets.PLATFORM_COGNITO_PASSKEY_CLIENT_SECRET = secret("PLATFORM_COGNITO_PASSKEY_CLIENT_SECRET");
 
@@ -307,6 +311,11 @@ export class AppService extends Construct {
         PLATFORM_COGNITO_USER_POOL_ID: pools.staff.userPoolId,
         PLATFORM_COGNITO_CLIENT_ID: staffClient.userPoolClientId,
         ...(passkeyClient ? { PLATFORM_COGNITO_PASSKEY_CLIENT_ID: passkeyClient.userPoolClientId } : {}), // PF-4bp part 2: public, a plain setting
+        // STAGING-SYSTEM-POOL (Lead 2's ruling on #6529, option A): our own staff sign in on their own pool (PF-4s), never
+        // the firm staff's; two-step required there (P-567, the pool above). Staging only: production keeps no sign-in
+        // for our staff until the tech lead names it (the production hold, STATE). The staging reset runs this same
+        // task definition (tools/staging-reset-task.sh), so it carries these too. Pool and client ids are public.
+        ...(SYSTEM_IDENTITY_STAGES.includes(stage) ? { ...SYSTEM_IDENTITY_SETTING, PLATFORM_SYSTEM_COGNITO_USER_POOL_ID: pools["own-staff"].userPoolId, PLATFORM_SYSTEM_COGNITO_CLIENT_ID: ownStaffClient.userPoolClientId } : {}),
         PLATFORM_SES_REGION: region,
         PLATFORM_SES_SENDER: sender, // SES-SENDER (R1.1): not a secret; the loader refuses test or production without it
         ...(GOOGLE_CLIENT_ID[stage] ? { PLATFORM_GOOGLE_CLIENT_ID: GOOGLE_CLIENT_ID[stage]! } : {}), // R1.43 part 0: public, a plain setting
