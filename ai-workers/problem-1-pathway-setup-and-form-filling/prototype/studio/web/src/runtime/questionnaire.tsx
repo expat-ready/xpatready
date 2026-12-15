@@ -618,6 +618,8 @@ function SqrPart({ view, index, go, order }: { view: View; index: number; go: (i
   // A required group with no entries and no "none apply" (review r1d-none-apply M1): named in the summary, linked to "None apply".
   // QA-1127: a later piece of a list (part.list_piece) shows its entries' other questions; the list itself is piece 1's.
   const listed1 = !part.list_piece || part.list_piece.index === 1;
+  // Round 5 (r1c review M2): piece 1 says everything an entry asks, its later pieces' questions included (the address).
+  const laterOfList = part.group && listed1 ? view.sections.filter((s) => s.subjectId === part.subjectId && s.section.startsWith(`${part.section}~e`) && /~e\d+$/.test(s.section)) : [];
   const groupOpen = listed1 && !!part.group?.required && part.group.rows === 0 && !part.group.none_apply?.value;
   const errorsListed = listed.some(({ q, row }) => problemsOf(q, row).length);
 
@@ -726,7 +728,7 @@ function SqrPart({ view, index, go, order }: { view: View; index: number; go: (i
         {single.map((q) => field(q))}
         {grouped.length ? (
           <div className="space-y-3">
-            <GroupIntro questions={grouped} />
+            <GroupIntro questions={[...grouped, ...laterOfList.flatMap((s) => s.questions.filter((q) => q.group && !q.hidden))]} />
             {listed1 ? <NoneApply caseId={caseId} s={part} onAdd={() => void addRow()} adding={adding} />
               : !rows.length ? <Notice tone="info" title="No entries yet">Entries are added in the part before this one. With none, press Save and continue.</Notice> : null}
             {rows.map((r) => (
