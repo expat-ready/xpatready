@@ -233,8 +233,11 @@ try {
   ok("R1.91-2 BR-4 pass: Confirm sends the preview's own date, kind and amount; the amount charged is the one shown", last.kind === "now" && typeof last.prorationDate === "string" && last.amountDueNowCents === stripe.charges[stripe.charges.length - 1]?.cents && last.amountDueNowCents === shown.amountDueNowCents, { last, charged: stripe.charges.at(-1) });
 
   // ------------------------------------------------------------------------------------------ BR-6 the result (raise)
+  // The summary is re-read after the note shows (reread() invalidates it): wait for the record's plan, up to 10 s; a
+  // summary that never re-reads still fails the line below with the old heading.
+  const reRead = await p.locator("[data-billing-summary] h2", { hasText: /^Firm/ }).waitFor({ timeout: 10_000 }).then(() => true, () => false);
   const note = await text(p, "[data-change-note]"), heading = await text(p, "[data-billing-summary] h2");
-  ok("R1.91-2 BR-6 pass (applied): \"You're on Firm, monthly.\" with the amount charged, the panel closed, the summary re-read from our record (Firm plan)", /^You're on Firm, monthly\. \$/.test(note ?? "") && planOf() === "firm" && /^Firm/.test(heading ?? "") && await p.getByRole("dialog", { name: "Change plan" }).count() === 0, { note, heading });
+  ok("R1.91-2 BR-6 pass (applied): \"You're on Firm, monthly.\" with the amount charged, the panel closed, the summary re-read from our record (Firm plan)", /^You're on Firm, monthly\. \$/.test(note ?? "") && planOf() === "firm" && reRead && /^Firm/.test(heading ?? "") && await p.getByRole("dialog", { name: "Change plan" }).count() === 0, { note, heading, reRead });
 
   // ------------------------------------------------------------------------------------------ BR-5 lower plan only when it fits
   await setSub();

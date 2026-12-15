@@ -84,7 +84,7 @@ ok("PL-18 D1 fail: a second reset adds no booking and no task", Number(sql(`sele
 // edit, its audit line), never a second task.
 const overdueSeeded = () => Number(sql(`select count(*) from plat_task where firm_id = '${A}' and request_key like 'demo-pl18-%' and status = 'OPEN' and due_at < now()`));
 const seededOverdue = overdueSeeded();
-sql(`update plat_task set due_at = now() - interval '1 day' where firm_id = '${A}' and request_key = 'demo-pl18-task-overdue' returning id`);
+sql(`update plat_task set due_at = now() - interval '1 day', version = version + 1 where firm_id = '${A}' and request_key = 'demo-pl18-task-overdue' returning id`);
 const staleBefore = overdueSeeded(), editsBefore = Number(sql(`select count(*) from audit_event where firm_id = '${A}' and action = 'plat.task.edit'`));
 ok("QA-1312 setup: a third reset answers 201", (await reset()) === 201);
 ok("QA-1312 pass: the seed writes no overdue task; a seeded task left past due by an earlier reset is moved to its date by the next reset, through the task's own edit (one audit line), never a second task",

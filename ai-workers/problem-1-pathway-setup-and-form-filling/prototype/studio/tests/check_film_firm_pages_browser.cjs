@@ -11,6 +11,7 @@
 //           "Notifications" and "Help & support" each appear once.
 // Read-only on the copy (a press of Change plan reads; it changes nothing). Recording mode on (IR-1). US$0: no model call.
 const { chromium } = require("playwright");
+const launchLib = require("../acceptance/lib/launch-options.cjs");   // the shared launch options (finds the installed browser)
 const PORT = process.argv[2] || "4445";
 if (PORT === "4400") { console.log("refused: never the demo on :4400"); process.exit(2); }
 const BASE = `http://localhost:${PORT}`;
@@ -32,7 +33,7 @@ async function signedIn(b, width) {
 const words = (s) => (s || "").replace(/\s+/g, " ").trim();
 
 (async () => {
-  const b = await chromium.launch(process.env.PW_CHROMIUM ? { executablePath: process.env.PW_CHROMIUM } : {});
+  const b = await chromium.launch(launchLib.chromiumOptions({ headless: true }));
   try {
     for (const w of [1440, 390]) {
       const { c, p } = await signedIn(b, w);
