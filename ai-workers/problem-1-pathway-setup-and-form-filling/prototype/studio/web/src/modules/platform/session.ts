@@ -169,6 +169,9 @@ if (typeof window !== "undefined") {
 }
 /** The token, or null when signed out or expired. */
 export const staffToken = () => { const s = read(); return s && live(s) ? s.token : null; };
+/** The session's handle outside React, the same value `useStaffToken` gives (its first token: stable while it is refreshed,
+ *  kept while a remembered session is dormant), or null when signed out. QA-1302: who a page acts as compares handles. */
+export const staffHandle = () => read()?.handle ?? null;
 /** PF-31 break B1 (round 3: the person, not the session): who this tab's shared drafts and workspace tabs belong to: a
  *  one-way hash of the token's issuer and subject (the staff member), never the token itself, or null when signed out. The
  *  same person signing in again after an expiry or "signed in elsewhere" gets their drafts and tabs back; anyone else never. */

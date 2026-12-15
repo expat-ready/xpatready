@@ -7,7 +7,7 @@
 import * as React from "react";
 import { Link, useParams } from "react-router-dom";
 import { Check, CircleHelp, History, X } from "lucide-react";
-import { api, ApiError, useAction, useActorId, useApi } from "@/lib/api";
+import { api, ApiError, isSessionPerson, useAction, useActorId, useApi } from "@/lib/api";
 import { useWhere } from "@/components/frame"; // BK-3: one "where am I" line
 import { Button, Field, Input, Notice, Panel, Pill, Textarea } from "@/components/ui/controls";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -38,7 +38,9 @@ const STAND_IN_TODAY = "our own checks on this application's rules, three outcom
 const STAND_IN_LATER = "the team's AG-03 Qualifier fills this page and adds cut-offs and advice";
 /** Simulated case people (api/src/core.ts RUNTIME_ACTORS), for "Run by". */
 const NAMES: Record<string, string> = { "user-O": "Case officer", "user-R": "Representative", "user-T": "Second representative", "user-S": "Solo representative" };
-const STAFF = new Set(Object.keys(NAMES));
+const STAFF_IDS = new Set(Object.keys(NAMES));
+/** QA-1302 (breaker B1): the simulated staff and the signed-in staff member (an invited one too). */
+const STAFF = { has: (id: string) => STAFF_IDS.has(id) || isSessionPerson(id) };
 const nameOf = (id: string | null | undefined) => (id ? NAMES[id] ?? "Someone else" : "");
 const when = (iso: string) => new Date(iso).toLocaleString("en-GB", { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" });
 const day = (d: string) => new Date(`${d}T12:00:00Z`).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
