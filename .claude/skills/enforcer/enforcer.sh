@@ -17,18 +17,19 @@
 #   bash enforcer.sh --weekly PCT --sessions FILE --desk FILE [--canary FILE] [--sessions-live FILE]
 #                    [--main-copy DIR] [--no-stamp]      (no --clone: the clone is always $ENFORCER_DIR/clone)
 #   bash enforcer.sh --ids                prints "lead <id>" and "desk <id>" from the records (no network); exit 1 if one is missing
-#   bash enforcer.sh --self-test          C02, C14, C16-C21, ids, own folder, GitHub hosts on fake files (no network); exit 0 when all pass
+#   bash enforcer.sh --self-test          C02, C14, C16-C22, ids, own folder, GitHub hosts on fake files (no network); exit 0 when all pass
 #     --weekly    "Weekly · all models" percent from get_usage           (C15)
 #     --sessions  list_sessions output, verbatim JSON (limit 100)         (C07, C08, C20, C21)
 #     --desk      list_events of the Founder desk, limit 2, verbatim      (C08)
 #     --canary    list_events of the newest canary session, verbatim      (C21; optional, said in its line when absent)
 #     --sessions-live  the desk's sessions-live.json (default: the desk skill's path)   (C16, C21)
+#     --context   two lines "lead <percent>" and "desk <percent>": context used, from get_usage of each   (C22)
 # Its own folder (founder 6 Dec night): everything it writes (scratch clone, temp files, the GitHub meter log, the inputs
 # the skill saves) is under $ENFORCER_DIR (default $TMPDIR/enforcer); outside it, only the stamp ref on GitHub.
-# A check is removed when GitHub or a hook enforces it (A529); never more than 21 (A529's 15, raised by A553's five and
-# by C21, cloud push health, founder 6 Dec night). Never pauses a builder (A553).
+# A check is removed when GitHub or a hook enforces it (A529); never more than 22 (A529's 15, raised by A553's five,
+# by C21, cloud push health, founder 6 Dec night, and by C22, no idle standbys, P-1030, founder 15 Dec). Never pauses a builder (A553).
 set -u
-SELF=0; IDS=0; WEEKLY=""; SESS=""; DESK=""; CANARY=""; MAIN="$HOME/Desktop/Xpatready"; STAMP=1
+SELF=0; IDS=0; WEEKLY=""; SESS=""; DESK=""; CANARY=""; CTX=""; MAIN="$HOME/Desktop/Xpatready"; STAMP=1
 ENF="${ENFORCER_DIR:-${TMPDIR:-/tmp}/enforcer}"; CLONE="$ENF/clone"
 # The Founder desk writes sessions-live.json into its own notes folder (its sandbox writes only there; Desk 20, 9 Dec:
 # `touch side-session-notes/sessions-live.json` -> "Operation not permitted"). Read the newest copy, top folder included.
@@ -37,14 +38,14 @@ LIVE=$(ls -t "$NOTES"/sessions-live.json "$NOTES"/*/sessions-live.json 2>/dev/nu
 REPO=expat-ready/xpatready
 LW="${LEAD_WATCH_STATE_DIR:-/private/tmp/claude-$(id -u)/lead-watch}"
 while [ $# -gt 0 ]; do case "$1" in
-  --weekly) WEEKLY=$2; shift 2;; --sessions) SESS=$2; shift 2;; --desk) DESK=$2; shift 2;; --canary) CANARY=$2; shift 2;;
+  --weekly) WEEKLY=$2; shift 2;; --sessions) SESS=$2; shift 2;; --desk) DESK=$2; shift 2;; --canary) CANARY=$2; shift 2;; --context) CTX=$2; shift 2;;
   --sessions-live) LIVE=$2; shift 2;; --main-copy) MAIN=$2; shift 2;; --no-stamp) STAMP=0; shift;;
   --self-test) SELF=1; shift;; --ids) IDS=1; shift;;
-  *) echo "usage: enforcer.sh --weekly PCT --sessions FILE --desk FILE [--canary FILE] [--sessions-live FILE] [--main-copy DIR] [--no-stamp] | --ids | --self-test" >&2; exit 2;; esac; done
+  *) echo "usage: enforcer.sh --weekly PCT --sessions FILE --desk FILE [--canary FILE] [--context FILE] [--sessions-live FILE] [--main-copy DIR] [--no-stamp] | --ids | --self-test" >&2; exit 2;; esac; done
 abs() { [ -n "$1" ] && [ -e "$1" ] && echo "$(cd "$(dirname "$1")" && pwd)/$(basename "$1")" || echo "$1"; }
-SESS=$(abs "$SESS"); DESK=$(abs "$DESK"); CANARY=$(abs "$CANARY"); LIVE=$(abs "$LIVE")   # the script works inside its clone below
+SESS=$(abs "$SESS"); DESK=$(abs "$DESK"); CANARY=$(abs "$CANARY"); CTX=$(abs "$CTX"); LIVE=$(abs "$LIVE")   # the script works inside its clone below
 P=ai-workers/problem-1-pathway-setup-and-form-filling/product
-NC=21   # checks in this list (the report's "n/21")
+NC=22   # checks in this list (the report's "n/22")
 # Every file it writes goes under $ENF: temp files of every tool it calls (TMPDIR), gh.sh's meter log, the app-token cache.
 mkdir -p "$ENF/tmp" || { echo "FAIL C00 red setup: cannot make its own folder $ENF"; echo "PUSH: Enforcer could not run: no own folder"; exit 1; }
 export TMPDIR="$ENF/tmp" GITHUB_METER_DIR="$ENF/meter" PYTHONDONTWRITEBYTECODE=1
@@ -338,6 +339,54 @@ c20() {   # $1 free GB, $2 sessions JSON, $3 now epoch
   else pass C20 disk-25 "$1 GB free (25 or more)$a"; fi
 }
 
+# C22 no idle standbys, compaction instead (P-1030, founder 15 Dec ~07:15 IST via Founder desk 1: one enforced rule for
+# long sessions). (a) No session that is not archived has STANDBY in its title: a successor starts only on demand, when a
+# session fails or the Lead asks. (b) The current Lead and the Founder desk let the app auto-compact (92%) and keep their
+# hand-over file current: over 70% context, the newest "lead*.md" (Lead) or "desk*.md" (desk) in the desk's notes folder
+# must be 35 min old or less. Context comes from --context (get_usage of each); missing or unreadable is a FAIL, never a PASS.
+c22() {   # $1 sessions JSON, $2 context file, $3 notes folder, $4 now epoch
+  local py out
+  py=$(cat <<'PY'
+import glob, json, os, re, sys
+sess, ctx, notes, now = sys.argv[1], sys.argv[2], sys.argv[3], int(sys.argv[4])
+try:
+    d = json.load(open(sess))
+    rows = d if isinstance(d, list) else next((d[k] for k in ("sessions", "data", "items") if isinstance(d, dict) and isinstance(d.get(k), list)), None)
+    if rows is None: raise ValueError("no session list")
+    sb = [r.get("sessionId", "?") for r in rows if isinstance(r, dict) and r.get("isArchived") is not True and re.search(r"\bSTANDBY\b", r.get("title") or "")]
+    print("SB " + " ".join(sb))
+except Exception as e:
+    print("SBBAD " + str(e)[:80])
+try:
+    pct = {}
+    for line in open(ctx):
+        m = re.match(r"\s*(lead|desk)\s+(\d{1,3})(?:\.\d+)?\s*%?\s*$", line)
+        if m: pct[m.group(1)] = int(m.group(2))
+    if set(pct) != {"lead", "desk"}: raise ValueError("needs a lead and a desk line")
+    bad, seen = [], []
+    for role in ("lead", "desk"):
+        fs = sorted(glob.glob(os.path.join(notes, role + "*.md")), key=os.path.getmtime)
+        age = (now - int(os.path.getmtime(fs[-1]))) // 60 if fs else None
+        seen.append("%s %d%%%s" % (role, pct[role], "" if age is None else ", file %d min" % age))
+        if pct[role] > 70 and (age is None or age > 35):
+            bad.append("%s at %d%% context, hand-over file %s" % (role, pct[role], "missing" if age is None else "%d min old" % age))
+    print("CTX " + "; ".join(seen)); print("CTXBAD " + "; ".join(bad) if bad else "CTXOK")
+except Exception as e:
+    print("CTXUNREAD " + str(e)[:80])
+PY
+)
+  out=$(python3 -I -c "$py" "$1" "$2" "$3" "$4" 2>&1) || { fail C22 standby-compact "unreadable: $(tail -1 <<<"$out" | cut -c1-100) -> Lead: check the Enforcer's inputs"; return; }
+  local sb sbbad ctx ctxbad ctxun msg="" step=""
+  sb=$(sed -nE 's/^SB ?//p' <<<"$out"); sbbad=$(sed -n 's/^SBBAD //p' <<<"$out"); ctx=$(sed -n 's/^CTX //p' <<<"$out")
+  ctxbad=$(sed -n 's/^CTXBAD //p' <<<"$out"); ctxun=$(sed -n 's/^CTXUNREAD //p' <<<"$out")
+  if [ -n "$sbbad" ]; then msg="sessions unreadable ($sbbad)"; step="check the Enforcer's inputs"
+  elif [ -n "$sb" ]; then msg="STANDBY session(s) not archived: $sb"; step="archive each standby (no idle standbys, P-1030)"; fi
+  if [ -n "$ctxun" ]; then msg="${msg:+$msg; }context unreadable ($ctxun)"; step="${step:+$step; }enforcer session: pass --context from get_usage"
+  elif [ -n "$ctxbad" ]; then msg="${msg:+$msg; }$ctxbad"; step="${step:+$step; }write the hand-over file now (P-1030)"; fi
+  if [ -n "$msg" ]; then fail C22 standby-compact "$msg -> Lead: $step"
+  else pass C22 standby-compact "no STANDBY session; $ctx"; fi
+}
+
 # C14 disk (DISK-ALARM, founder top fix 3, 12 Dec "go ahead and fix all of those on my behalf"): free space on / under
 # 10 GB is red ONCE PER DIP, not every hour as the generic red rule did (each GB lost changed the line, so a new push).
 # The push names the 3 biggest folders under the home folder that du can read and the oldest tmp_pack_* over 5 min
@@ -613,6 +662,17 @@ if [ "$SELF" -eq 1 ]; then   # fake Lead copies under $TMPDIR; prints one ok/FAI
   c "PASS C20 disk-25: 30 GB free (25 or more); no finished Enforcer session" "C20: nothing to archive: PASS" c20 30 "$d/se0.json" "$E"
   c "PASS C20 disk-25: 30 GB free (25 or more); finished Enforcer sessions unreadable" "C20: unreadable sessions: the disk still decides" c20 30 "$d/bad.json" "$E"
   c "FAIL C20 disk-25: unreadable: free disk" "C20: no df answer: FAIL" c20 "" "$d/se.json" "$E"
+  # C22 (P-1030): standbys and the hand-over file's age over 70% context; notes folder with lead/desk files 10 and 50 min old.
+  mkdir -p "$d/n22"; python3 -I -c 'import os,sys; e=int(sys.argv[1])
+for p,ago in ((sys.argv[2],600),(sys.argv[3],3000)): open(p,"w").close(); os.utime(p,(e-ago,e-ago))' "$E" "$d/n22/lead3-handover.md" "$d/n22/desk-state.md"
+  ses "a|▶ CURRENT Lead · Lead 3|true|false|0" "b|⏸ STANDBY Desk · Founder desk 2|false|false|9000" "c|⏸ STANDBY Lead 4|false|true|9000" > "$d/s22.json"
+  ses "a|▶ CURRENT Lead · Lead 3|true|false|0" > "$d/s22ok.json"
+  printf 'lead 85\ndesk 40\n' > "$d/c22ok"; printf 'lead 50\ndesk 75%%\n' > "$d/c22old"
+  c "PASS C22 standby-compact: no STANDBY session; lead 85%, file 10 min; desk 40%, file 50 min" "C22: no standby, Lead over 70 with a fresh file: PASS" c22 "$d/s22ok.json" "$d/c22ok" "$d/n22" "$E"
+  c "FAIL C22 standby-compact: STANDBY session(s) not archived: b -> Lead: archive each standby" "C22: a live standby FAILs (an archived one does not)" c22 "$d/s22.json" "$d/c22ok" "$d/n22" "$E"
+  c "FAIL C22 standby-compact: desk at 75% context, hand-over file 50 min old" "C22: desk over 70 with a 50-min-old file FAILs" c22 "$d/s22ok.json" "$d/c22old" "$d/n22" "$E"
+  c "FAIL C22 standby-compact: context unreadable" "C22: no --context: FAIL, never PASS" c22 "$d/s22ok.json" "$d/none" "$d/n22" "$E"
+  c "FAIL C22 standby-compact: sessions unreadable" "C22: unreadable sessions: FAIL" c22 "$d/bad.json" "$d/c22ok" "$d/n22" "$E"
   # C14 disk once per dip (DISK-ALARM): a stub df on PATH (DFK = its free KiB), fake folders in HOME, an old tmp_pack.
   mkdir -p "$d/bin" "$d/home/big" "$d/home/mid" "$d/home/small" "$d/home/.cache" "$d/mc/.git/objects/pack" "$d/cl/.git/objects/pack"
   printf '#!/bin/sh\n[ -n "$DFK" ] || exit 1\nprintf "Filesystem 1024-blocks Used Available Capacity Mounted on\\n/dev/disk1 500000000 400000000 %%s 90%%%% /\\n" "$DFK"\n' > "$d/bin/df"; chmod +x "$d/bin/df"
@@ -924,6 +984,7 @@ c17 "$NOW" "$prev_msg"
 c18 "$T/outside-deps-watch.py" "" "$NOW" "$prev_msg"
 c19 "$MAIN/$P/STATE.md" "$T/cockpit-data.py" "$NOW"
 c20 "$free" "$SESS" "$NOW"
+c22 "$SESS" "$CTX" "$NOTES/$DESK_ID" "$NOW"   # P-1030: no idle standbys; over 70% context the hand-over file is fresh
 c21 "$CANARY" "$NOW" "$SESS" "$LIVE"   # the live file always: missing or unreadable is a FAIL, never a silent PASS (Copilot, #5506)
 
 # Founder push (reviewer round 4, findings 6 and 7): one push per red finding, again only when it changes or 60 min have
