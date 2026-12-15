@@ -2,6 +2,8 @@
 
 **Asked by:** the tech lead (Lead 3), through the Founder desk. **Main:** 72ddc35cc0. **Where:** cloud qa copy, branch `claude/beautiful-newton-fyq73r`. **Cost:** US$0, AI_LIVE=off, isolated copies only (never :4400).
 
+**Merged with main 8c5272cbe5 (after #6898, sweep A):** main's `qa/BUGS.md` kept and this sweep's changes applied again; the 44 rows read the same; the 49 commits change none of the files cited below (`git diff --stat 72ddc35cc0 8c5272cbe5`: document validity, submission, engine only).
+
 ## Verdict
 44 open Minor rows checked (QA-523..QA-854 on main, less QA-600, QA-602, QA-644 and QA-645, which #6898 closes; #6885, #6897 and #6938 close no row in this range). **2 closed with proof** (QA-612, QA-798), **42 still open** (each with a one-line "Sweep E3" note in its row), **1 new** (QA-1292 · Bug · Minor, j_10 W5). The tech lead's "PR at 25 closed" rule did not trigger: one records PR.
 
