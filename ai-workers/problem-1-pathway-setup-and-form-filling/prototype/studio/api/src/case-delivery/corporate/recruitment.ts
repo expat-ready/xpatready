@@ -11,9 +11,9 @@
 //   * Every write locks the file's case row, writes, writes one audit line and calls recomputeStep, then commits.
 //   * Dates come from ClockPort (RECRUITMENT_CLOCK), so a test sets the day. The candidate entries are kept with the file
 //     and go only with it (corp_candidate cascades from corp_job); nothing here deletes one (retention: Unconfirmed: no counsel).
-//   * Not in this PR (part 2, brief): reminders on the two dates (CS-DL1's jobs), the CSV import (X-20), and storing the
+//   * Part 2: reminders on the two dates (recruitment-reminders.ts, CS-DL1's pattern). Not here: the CSV import (X-20), and storing the
 //     report as a case document (it is answered as a download with an audit line; question in the PR).
-import { Body, Controller, Get, HttpCode, HttpException, Inject, Injectable, Param, Patch, Post, Req, StreamableFile } from "@nestjs/common";
+import { Body, Controller, Get, HttpCode, HttpException, Inject, Injectable, Optional, Param, Patch, Post, Req, StreamableFile } from "@nestjs/common";
 import type { Prisma } from "@prisma/client";
 import { z } from "zod";
 import { Audit, CaseRead, Db } from "../../core.ts";
@@ -24,11 +24,14 @@ import type { DocumentRenderPort } from "../../../../ports/render.ts";
 import { ymdToday } from "./checks.ts";
 import { RECRUITMENT_CODES, bandOfCombination, fileClockOf, refsOf, requirementsOf, streamOfKind } from "./advertising-clock.ts";
 import { REPORT_TEMPLATE, reportData } from "./report.ts";
+import { logSyncFailure, type RecruitReminder, type RecruitmentReminderPort } from "./recruitment-reminders.ts";
 import { recomputeStep } from "./step.ts";
 import { factsOf } from "./summary.ts";
 
 type Tx = Prisma.TransactionClient;
 export const RECRUITMENT_CLOCK = "CS98C_RECRUITMENT_CLOCK", RECRUITMENT_RENDER = "CS98C_RECRUITMENT_RENDER";
+/** Part 2: bound only once a NotificationPort is (features/case-corporate.ts); absent, nothing arms. */
+export const RECRUITMENT_REMINDERS = "CS98C_RECRUITMENT_REMINDERS";
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const notFound = (what = "LMIA file"): never => problem(404, "Not found", `No such ${what} in your firm.`, { code: "NOT_FOUND" });
 const invalid = (field: string, detail: string, code = "INVALID"): never => problem(400, "Check the details", detail, { code, fields: { [field]: detail } });
@@ -75,7 +78,8 @@ const date = (s: string) => new Date(`${s}T00:00:00Z`);
 
 @Injectable()
 export class CorporateRecruitment {
-  constructor(@Inject(Db) private readonly db: Db, @Inject(RECRUITMENT_CLOCK) private readonly clock: ClockPort, @Inject(RECRUITMENT_RENDER) private readonly render: DocumentRenderPort) {}
+  constructor(@Inject(Db) private readonly db: Db, @Inject(RECRUITMENT_CLOCK) private readonly clock: ClockPort, @Inject(RECRUITMENT_RENDER) private readonly render: DocumentRenderPort,
+    @Optional() @Inject(RECRUITMENT_REMINDERS) private readonly reminders?: RecruitmentReminderPort | null) {}
 
   private today() { return ymdToday(this.clock.now()); }
 
@@ -91,15 +95,20 @@ export class CorporateRecruitment {
   }
 
   private async write<T>(ctx: StaffContext, caseId: string, fn: (tx: Tx, f: NonNullable<Awaited<ReturnType<typeof factsOf>>>) => Promise<{ action: string; summary: string; detail: Record<string, unknown>; out: T }>): Promise<T> {
+    let before: RecruitReminder[] = [];
     try {
-      return await this.db.$transaction(async (tx) => {
+      const out = await this.db.$transaction(async (tx) => {
         const f = await this.reach(tx, ctx, caseId, true);
         if (f.case.status === "CLOSED") problem(409, "Not possible now", "The recruitment record cannot change on a closed file.", { code: "CLOSED" });
+        if (this.reminders) before = (await this.reminders.planOf(caseId)).plan;   // DW9: the plan before this write (committed state)
         const r = await fn(tx, f);
         await new Audit(tx as never).log(f.case.workspaceId, `staff:${ctx.staffId}`, r.action, "case", f.case.id, `${f.case.caseNumber}: ${r.summary}`.slice(0, 600), { ...r.detail, firmId: ctx.firmId } as Prisma.InputJsonValue);
         await recomputeStep(tx, caseId);
         return r.out;
       }, { timeout: 15_000, maxWait: 10_000 });
+      // DW9: a moved date re-plans after the commit; a failure is logged and the stale-check handler tells nobody wrongly.
+      if (this.reminders) await this.reminders.sync(caseId, before).catch((err) => logSyncFailure(caseId, err));
+      return out;
     } catch (e) {
       if (e instanceof HttpException) throw e;
       if (/P2034|could not serialize|deadlock/i.test(String((e as Error)?.message ?? e))) problem(409, "Not possible now", "This file changed at the same time. Open it again.", { code: "CHANGED" });
@@ -161,6 +170,7 @@ export class CorporateRecruitment {
 
   async editChannel(ctx: StaffContext, caseId: string, channelId: string, body: unknown) {
     const b = parsed(ChannelPatch, body);
+    if (!Object.keys(b).length) invalid("body", "Say what to change.", "NOTHING_TO_CHANGE");
     await this.write(ctx, caseId, async (tx, f) => {
       const was = f.channelRows.find((c) => c.id === channelId) ?? notFound("channel");
       await this.checkChannel(tx, f, b);
@@ -208,6 +218,7 @@ export class CorporateRecruitment {
 
   async editCandidate(ctx: StaffContext, caseId: string, candidateId: string, body: unknown) {
     const b = parsed(CandidatePatch, body);
+    if (Object.keys(b).every((k) => k === "differentPerson")) invalid("body", "Say what to change.", "NOTHING_TO_CHANGE");   // review r2 nit: no empty audit line
     await this.write(ctx, caseId, async (tx, f) => {
       const was = f.candidateRows.find((c) => c.id === candidateId) ?? notFound("candidate");
       this.checkRefs(f, b, "");
