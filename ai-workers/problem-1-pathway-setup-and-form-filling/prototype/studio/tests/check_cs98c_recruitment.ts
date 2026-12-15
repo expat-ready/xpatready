@@ -40,7 +40,9 @@ const { PlatformIdentityController } = await import("../api/src/platform/identit
 const door = (await import("../api/src/features/case-firm-door.ts")).default;
 const feature = (await import("../api/src/features/case-corporate.ts")).default;
 const { CorporateRecruitmentController, RECRUITMENT_CLOCK, RECRUITMENT_RENDER } = await import("../api/src/case-delivery/corporate/recruitment.ts");
-const { RecruitmentReportDocuments } = await import("../api/src/case-delivery/corporate/report.ts");
+const { RecruitmentReportDocuments, REPORT_TEMPLATE, reportData } = await import("../api/src/case-delivery/corporate/report.ts");
+const { runContract } = await import("../ports/contracts/contract.ts");
+const { documentRenderPortContract } = await import("../ports/contracts/document-render-port.contract.ts");
 const { clockOf, fileClockOf, recruitmentWarningsOf, requirementsOf, runOf } = await import("../api/src/case-delivery/corporate/advertising-clock.ts");
 const { factsOf } = await import("../api/src/case-delivery/corporate/summary.ts");
 const { stepOf } = await import("../api/src/case-delivery/corporate/step.ts");
@@ -266,6 +268,12 @@ try {
   ok("fresh2 I1 pass: the same applicants in another order keep the fingerprint (the waiver still holds)", abc === cba, { abc, cba });
   const ad1 = fpOf(wf(["a"]), "AD_DIFFERS"), ad2 = fpOf(wf(["a"], 3200), "AD_DIFFERS");
   ok("fresh2: AD_DIFFERS's fingerprint follows the job's value too (a changed job wage raises a waived warning again); the same value keeps it", !!ad1 && ad1 !== ad2 && ad1 === fpOf(wf(["a"]), "AD_DIFFERS"), { ad1, ad2 });
+
+  // ---------------------------------------------------------------------------------------------- the adapter's port contract (PF-18np DW4)
+  const head = { employer: "Sample Employer", stream: "sample", generatedOn: T, clock: "day 1 of 28", sample: true, earliestComplete: null, latestSubmission: null };
+  const rd = reportData({ caseNumber: "SAMPLE-1", ...head }, [], []), rdOther = reportData({ caseNumber: "SAMPLE-2", ...head }, [], []);
+  const pdfText = (bytes: Uint8Array) => [...Buffer.from(bytes).toString("latin1").matchAll(/^\((.*)\) Tj T\*$/gm)].map((m) => m[1]).join("\n");
+  await runContract(documentRenderPortContract, "RecruitmentReportDocuments", () => ({ render: new RecruitmentReportDocuments(), template: REPORT_TEMPLATE, data: rd, reordered: Object.fromEntries(Object.entries(rd).reverse()), other: rdOther, text: pdfText }), ok);
 } catch (e) {
   ok("the check ran to its end without an exception", false, String((e as { stderr?: string }).stderr ?? (e as Error)?.stack ?? e).slice(0, 1500));
 } finally {
