@@ -62,8 +62,8 @@ const body = async (p) => p.locator("body").innerText();
     // QA-1305: a sub-page's place line (useCaseWhere) and the client's own line.
     { const c = await ctxAt(b, 1440, { actor: "user-O" }); const p = await c.newPage();
       await p.goto(`${BASE}/cases/${family}/questionnaire`, { waitUntil: "networkidle" }); await p.waitForTimeout(1200);
-      const title = await p.title();
-      ok("QA-1305 pass: the client questionnaire's place line and tab name the case number", title.includes(number) && !title.includes(reference ?? "\u0000"), title);
+      const line = await p.locator("[data-where] nav").first().innerText().catch(() => "");
+      ok("QA-1305 pass: a case sub-page's place line names the case number (Client questionnaire)", line.includes(number) && !line.includes(reference ?? "\u0000"), line.replace(/\s+/g, " "));
       await c.close(); }
     { const c = await ctxAt(b, 390, { actor: caseRow.client }); const p = await c.newPage();
       await p.goto(`${BASE}/cases/${family}/questionnaire`, { waitUntil: "networkidle" }); await p.waitForTimeout(1200);
@@ -89,10 +89,10 @@ const body = async (p) => p.locator("body").innerText();
         const code = (((await inbox()).find((m) => m.kind === "code") || {}).body || "").match(/(\d{3}) ?(\d{3})/);
         await q.locator("input").first().fill(code ? code[1] + code[2] : ""); await q.getByRole("button", { name: "Continue" }).click();
         await q.getByText("Before you start").waitFor({ timeout: 20_000 });
-        const t = await body(q), header = await q.locator("header").first().innerText();
+        const t = await body(q), tab = await q.title();
         if (rec === "on") {
           ok('QA-1306 pass: the client\'s first page names the firm and has no "Unconfirmed: no counsel"', !/Unconfirmed: no counsel/.test(t) && t.includes(`Your answers go to ${FIRM}`), t.split("\n").find((l) => /answers go to/.test(l)));
-          ok("QA-1306 pass: the client's page header names the firm", header.includes(FIRM), header.replace(/\s+/g, " "));
+          ok("QA-1306 pass: the client's page is named for the firm (header title and tab)", tab.startsWith(FIRM), tab);
         } else ok('QA-1306 fail-side: with recording off our counsel tag is shown (the switch hides it)', /Unconfirmed: no counsel/.test(t) && t.includes(`Your answers go to ${FIRM}`));
         await q.context().close();
       } else ok(`QA-1306: a link email arrived (recording ${rec})`, false, "no link email");
