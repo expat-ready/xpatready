@@ -19,6 +19,7 @@ import { AnswerSheetPage } from "./answer-sheet"; // C7.3 (QA-317)
 import { SubmissionPanel } from "./submission"; // C8.2
 import { CaseDecisionPanel, CaseEndLine, CaseStatusPill } from "./case-decision"; // CS-C1s
 import { TasksPanel } from "@/modules/platform/tasks/tasks-panel";
+import { CasePortalSwitch } from "@/modules/platform/client-access/portal-switch";   // CP1-PORTAL-SWITCH-UI (QA-1265)
 import { CaseNotesPanel } from "./case-notes"; // CS-NT1 part 4
 import { DocumentsPanel } from "./checklist"; // C6.4 (a)
 import { CaseTeamChip, OpeningTeam, useFirm } from "./team";
@@ -294,14 +295,18 @@ function NewCaseDialog({ close, initial, client }: { close: () => void; initial?
       <form className="space-y-4" onSubmit={(e) => { e.preventDefault(); if (combos.length) submit(); }}>
         {askedOff !== undefined ? <div data-asked-off><Notice tone="warn" title={askedOff ? `"${askedOff.combination}" is not ready for new cases` : "That combination has no release a case can open on"}>{combos.length ? "Choose another released combination below, or ask the people who set it up." : "Ask the people who set it up."}</Notice></div> : null}
         {releases.isLoading ? <Skeleton className="h-9 w-full" /> : loadFailed ? <Notice tone="warn" title="Could not load the released combinations">{releases.error instanceof Error ? releases.error.message : "Close this and try again."}</Notice> : !combos.length ? (notReady.length ? null : <Notice tone="warn" title="Nothing is released yet">A case opens only on a released combination.</Notice>) : (
+          <>
           <Field label="Combination (released)" error={errors.combinationId}>
-            <Select value={chosen} onChange={(e) => setF({ ...f, combinationId: e.target.value })}>{combos.map((c) => <option key={c.combination_id} value={c.combination_id}>{c.combination} · release {c.version}</option>)}</Select>
+            <Select value={chosen} onChange={(e) => setF({ ...f, combinationId: e.target.value })}>{combos.map((c) => <option key={c.combination_id} value={c.combination_id}>{c.combination} · {c.label}{c.demo ? " · Demo release" : ""}</option>)}</Select>
           </Field>
+          {/* QA-158 (C5.5): a Demo release is marked wherever a release is shown, here as on Releases. */}
+          {chosenRelease?.demo ? <p className="flex flex-wrap items-center gap-2 text-xs text-text-muted" data-open-case-demo><Pill tone="warn">Demo release</Pill>Sample content: never counted as a real publish.</p> : null}
+          </>
         )}
         <EarlierStages release={chosenRelease} value={earlier} onChange={setEarlier} errors={errors} />
         {notReady.length ? (
           <Notice tone="warn" title={combos.length ? "Released, not ready for new cases" : "No released combination is ready for new cases yet"}>
-            <ul className="space-y-1 [overflow-wrap:anywhere]" data-testid="not-ready-for-cases">{notReady.map((r) => <li key={r.combination_id}><span className="font-medium">{r.combination} · release {r.version}</span>: {r.why}</li>)}</ul>
+            <ul className="space-y-1 [overflow-wrap:anywhere]" data-testid="not-ready-for-cases">{notReady.map((r) => <li key={r.combination_id}><span className="font-medium">{r.combination} · {r.label}{r.demo ? " · Demo release" : ""}</span>: {r.why}</li>)}</ul>
           </Notice>
         ) : null}
         {/* A24-2 (P-492, CS-7): every case gets a case number when it opens; the firm's own reference is optional. */}
@@ -477,6 +482,8 @@ function CasePage() {
           <p className="text-sm text-text-muted" data-case-household-line>{v.summary.questions} questions for this household · {v.summary.answered} answered · <span data-household-to-confirm={v.summary.answered - v.summary.confirmed}>{v.summary.answered - v.summary.confirmed} to confirm</span> · {v.summary.missing} required not answered · {v.summary.not_asked} questions of the release not asked here (no form of this case reads them)</p>
           {confirmTabs.length ? <p className="text-sm text-text-muted" data-household-tabs>To confirm, in the Agent view: {confirmTabs.map((t, i) => <React.Fragment key={t.id}>{i ? " " : ""}<span className="whitespace-nowrap">{i ? "· " : ""}<a href={tabHash(t.id)} data-household-tab={t.id} className="inline-flex min-h-6 items-center whitespace-normal font-medium text-text-link hover:underline">{t.label} ({t.n})</a></span></React.Fragment>)}</p> : null}
           <p className="text-sm text-text-muted">Notes: <NotesLine caseId={c.id} /></p>
+          {/* CP1-PORTAL-SWITCH-UI (QA-1265): the case's Client portal switch, for staff holding agent/portal:configure-visibility. */}
+          <CasePortalSwitch caseId={c.id} />
         </CaseDetails>
       </div>
       {/* IR-6 (S1, BR-2 to BR-4, BR-8): the Overview first, then the sticky index; every panel below keeps its ids and
@@ -556,11 +563,13 @@ function ReleasePill({ c }: { c: CaseInfo }) {
   const label = c.release?.label ?? `Release ${c.pin.release_version}`;
   const recording = useRecording();   // IR-1: no "(as …)" while recording
   const frozen = c.pin.revision > 1 ? `Moved to this release on ${when}; a later release never changes this case until someone moves it` : `Frozen when the case opened (${when}); a later release never changes this case until someone moves it`;
-  return (
+  const pill = (
     // BK-4a (review M2, BR-1): the pill says on screen who you become in the Studio, and its name starts with those words.
     <Link to={`/c/${c.combination_id}`} onClick={leaveCasesAsStudio} data-case-release aria-label={recording ? `${label}: open its set-up in Content` : `${label} (as ${personOf(STUDIO_AUTHOR)!.name}): open its set-up in Content`} title={recording ? `${frozen}. Opens its set-up in Content.` : `${frozen}. Opens its set-up in Content as the ${personOf(STUDIO_AUTHOR)!.name} (simulated).`}
       className="inline-flex min-h-6 items-center rounded-md outline-none hover:underline focus-visible:ring-[3px] focus-visible:ring-primary/40"><Pill tone="info">{label}{recording ? null : <span className="font-normal" data-case-release-person> (as {personOf(STUDIO_AUTHOR)!.name})</span>}<ArrowRight className="size-3" aria-hidden /></Pill></Link>
   );
+  // QA-158 (C5.5): a case on a Demo release says so beside its release, as Releases and the release page do.
+  return c.release?.demo ? <span className="inline-flex flex-wrap items-center gap-2">{pill}<span data-case-demo-release><Pill tone="warn" title="Sample content: a demo release, never counted as a real publish.">Demo release</Pill></span></span> : pill;
 }
 
 function AddPersonDialog({ caseId, line, close }: { caseId: string; line: CanAdd; close: () => void }) {

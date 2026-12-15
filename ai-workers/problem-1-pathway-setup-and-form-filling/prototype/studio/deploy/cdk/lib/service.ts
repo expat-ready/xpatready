@@ -105,6 +105,9 @@ export const SIGN_IN_ACTIONS = ["cognito-idp:AdminInitiateAuth", "cognito-idp:Ad
 /** PF-4bs: minutes a staff member has to answer a sign-in challenge (AWS `AuthSessionValidity`, 3 to 15): a first-time
  *  invitee installs an authenticator app inside it (challenge round 1, M4). */
 export const CHALLENGE_MINUTES = 15;
+/** STAGING-SYSTEM-POOL: the stages whose service signs our own staff in (PF-4s on the own-staff pool), and how. */
+export const SYSTEM_IDENTITY_STAGES: readonly Stage[] = ["staging"];
+export const SYSTEM_IDENTITY_SETTING = { PLATFORM_SYSTEM_IDENTITY: "cognito" } as const;
 /** PF-4br part 2 (R1.5; AG-1-56 as AG1-D20 (2) rules it: "no short idle timeout and no maximum session length; after 28 days
  *  unused, sign in again"): the firm staff app client's refresh token lasts 28 days, as the brief and AG1-D20 (2) say (the
  *  tech lead, Lead 45 on #5530, 7 Dec: no to the longest Cognito allows, a security change nobody approved). Our API refreshes with AdminInitiateAuth REFRESH_TOKEN_AUTH, which does not
@@ -290,6 +293,7 @@ export class AppService extends Construct {
     };
     const pools = { staff: pool("staff", true), "own-staff": pool("own-staff", true), clients: pool("clients", false) };
     const staffClient = pools.staff.node.findChild("App") as cognito.UserPoolClient;
+    const ownStaffClient = pools["own-staff"].node.findChild("App") as cognito.UserPoolClient;
     const passkeyClient = passkeys(true) ? pools.staff.node.findChild("Passkey") as cognito.UserPoolClient : null;
     if (passkeyClient) appSecrets.PLATFORM_COGNITO_PASSKEY_CLIENT_SECRET = secret("PLATFORM_COGNITO_PASSKEY_CLIENT_SECRET");
 
@@ -307,6 +311,11 @@ export class AppService extends Construct {
         PLATFORM_COGNITO_USER_POOL_ID: pools.staff.userPoolId,
         PLATFORM_COGNITO_CLIENT_ID: staffClient.userPoolClientId,
         ...(passkeyClient ? { PLATFORM_COGNITO_PASSKEY_CLIENT_ID: passkeyClient.userPoolClientId } : {}), // PF-4bp part 2: public, a plain setting
+        // STAGING-SYSTEM-POOL (Lead 2's ruling on #6529, option A): our own staff sign in on their own pool (PF-4s), never
+        // the firm staff's; two-step required there (P-567, the pool above). Staging only: production keeps no sign-in
+        // for our staff until the tech lead names it (the production hold, STATE). The staging reset runs this same
+        // task definition (tools/staging-reset-task.sh), so it carries these too. Pool and client ids are public.
+        ...(SYSTEM_IDENTITY_STAGES.includes(stage) ? { ...SYSTEM_IDENTITY_SETTING, PLATFORM_SYSTEM_COGNITO_USER_POOL_ID: pools["own-staff"].userPoolId, PLATFORM_SYSTEM_COGNITO_CLIENT_ID: ownStaffClient.userPoolClientId } : {}),
         PLATFORM_SES_REGION: region,
         PLATFORM_SES_SENDER: sender, // SES-SENDER (R1.1): not a secret; the loader refuses test or production without it
         ...(GOOGLE_CLIENT_ID[stage] ? { PLATFORM_GOOGLE_CLIENT_ID: GOOGLE_CLIENT_ID[stage]! } : {}), // R1.43 part 0: public, a plain setting
@@ -363,6 +372,10 @@ export class AppService extends Construct {
       const identity = new ses.EmailIdentity(this, "Mail", {
         identity: ses.Identity.publicHostedZone(zone),
         dkimSigning: true,
+        // STAGING-DKIM-UNBLOCK: no key length in the template (no DkimSigningAttributes). SES Easy DKIM defaults to 2048 bits and
+        // refuses a "change" to the length already set (400, every deploy rolled back after PL-4 pinned it); the check refuses
+        // any explicit length other than 2048, and RUNBOOK-deploy §2 proves the live identity reads RSA_2048_BIT twice
+        dkimIdentity: ses.DkimIdentity.easyDkim(),
         mailFromDomain: `mail.${domain}`,
       });
       new route53.TxtRecord(this, "Dmarc", { zone: zone, recordName: `_dmarc.${domain}`, values: ["v=DMARC1; p=none; adkim=s; aspf=r"] }); // Sample: monitor first; SPF relaxed (MAIL FROM is mail.<domain>), DKIM strict

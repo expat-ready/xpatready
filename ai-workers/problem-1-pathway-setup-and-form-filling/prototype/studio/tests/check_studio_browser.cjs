@@ -180,8 +180,15 @@ const step = (name, ok, detail) => { log.push({ name, ok: !!ok, detail: detail =
   await click(btn("Submit for review"));
   { const t = await toastLike(/Submitted for review/); step("A7: the author submits the change for review", /Submitted for review/.test(t), t); }
   await as("user-B");
-  await click(btn("Approve and release"));
-  { const t = await toastLike(/SME sign-off/); step("A7: approval before the SME sign-off is refused", /SME sign-off/.test(t), t); }
+  // QA-141 (MINOR-BATCH-S1): while the new document type still waits on To review, Approve and release is off and says
+  // why; the SME sign-off refusal is still checked, through the same approve call the button makes.
+  {
+    const ab = btn("Approve and release"); await ab.waitFor();
+    const off = await ab.isDisabled(), why = (await ab.getAttribute("title")) ?? "";
+    const early = await p.request.fetch(`${URL}/api/combinations/${wp}/approve`, { method: "POST", headers: { "x-actor": "user-B" } });
+    const msg = JSON.stringify(await early.json().catch(() => ({})));
+    step("A7: approval before the SME sign-off is refused (Approve is off while a new library item waits)", off && /To review/.test(why) && early.status() === 409 && /SME sign-off/.test(msg), `${off} ${why} · ${early.status()} ${msg.slice(0, 160)}`);
+  }
   await as("user-C");
   await click(btn("Select all I can sign")); await click(btn(/^Sign/));
   // Screen 02 FIX (Lead re-check item 2): a document type named with the requirement is new to the shared library, so a

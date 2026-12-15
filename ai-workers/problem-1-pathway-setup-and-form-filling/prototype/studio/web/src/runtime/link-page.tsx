@@ -162,7 +162,7 @@ function LinkQuestionnaire({ stored, onEnded }: { stored: Stored; onEnded: (word
           <h2 id="shared" className="text-base font-semibold">About the application</h2>
           <p className="text-sm text-text-muted">Shared answers, read-only here. The person who started the application or the firm changes them.</p>
           <dl className="mt-2 divide-y divide-border rounded-xl border border-border bg-surface-raised">
-            {shared.flatMap((s) => s.questions.filter((q) => !q.hidden && !q.group)).map((q) => (
+            {shared.flatMap((s) => s.questions.filter((q) => !q.hidden && !q.group && (!q.piece || q.piece.index === 1))).map((q) => ( /* QA-1127: an address in pieces once */
               <div key={`${q.subjectId}|${q.fact}`} className="flex flex-wrap gap-x-3 px-4 py-2 text-sm"><dt className="min-w-0 flex-1 text-text-muted">{q.label}</dt><dd className="font-medium [overflow-wrap:anywhere]">{q.answer ? shown(q, q.answer.value) || "—" : "Not answered yet"}</dd></div>
             ))}
           </dl>

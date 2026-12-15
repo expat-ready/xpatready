@@ -59,7 +59,7 @@ const TooltipContent = React.forwardRef<
       data-slot="tooltip-content"
       sideOffset={sideOffset}
       className={cn(
-        'z-tooltip w-fit max-w-xs rounded-md border border-border bg-surface-raised px-2.5 py-1.5',
+        'z-tooltip w-fit max-w-xs rounded-lg border border-border bg-surface-raised px-2.5 py-1.5',
         'text-xs text-text shadow-md',
         className,
       )}

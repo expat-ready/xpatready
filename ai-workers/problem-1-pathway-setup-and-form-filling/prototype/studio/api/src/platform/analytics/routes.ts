@@ -20,6 +20,7 @@ import { noteFileSent } from "../audit/access/tracker.ts";
 import { problem } from "../identity/keys.ts";
 import { SystemKeys } from "../system-identity/keys.ts";
 import { METRICS, NIGHTLY_CRON, BUSINESS_ZONE } from "./nightly.ts";
+import { featureName } from "./feature-names.ts";
 
 /** SA-9-17: "anyone holding system/analytics:view" (SA9-X4 Pending; Sample: the Platform Owner). */
 export const ANALYTICS_VIEW = "system/analytics:view";
@@ -90,7 +91,7 @@ export class BusinessNumbers {
       }
     }
     out.push(csvRow(["Section", "Feature", "Firms that used it in the last 30 days", ""]));
-    for (const u of a.usage) out.push(csvRow(["Usage", u.feature, u.firms, ""]));
+    for (const u of a.usage) out.push(csvRow(["Usage", featureName(u.feature), u.firms, ""]));
     return { name: csvName(a.day!), csv: Buffer.from(out.join(""), "utf8") };
   }
 }

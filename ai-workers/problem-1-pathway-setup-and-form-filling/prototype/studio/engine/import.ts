@@ -122,7 +122,7 @@ export async function importConfiguration(db: PrismaClient, workspaceId: string,
   const checks = config.checks.filter((c: any) => c.group !== "form_native");
   await db.check.createMany({ data: checks.map((c: any) => ({ ...ws, combinationId, checkKey: c.id, checkGroup: c.group, appliesTo: c.applies_to ?? null, predicateJson: c.condition ?? undefined, severity: c.severity,
     message: [c.condition_plain, c.user_action].filter(Boolean).join(" ").slice(0, 900) || null, sourceQuote: c.source_quote ?? null, version: 1, status: cs, origin: "IMPORTED_RELEASE", updatedBy: o.by })) });
-  inc("checks (form-native form field checks stay with the field map)", checks.length);
+  inc("checks (a form's own field checks stay with its field map)", checks.length); // QA-108: plain words
 
   // ---------------------------------------------------------------- G1 (C5.4) scaffolding, concept §6 M4
   // The release's own citations, written here, before the caller freezes Release 1, so Release 1 carries them and
