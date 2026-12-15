@@ -1,10 +1,12 @@
-Title: qa: capability MINOR-SWEEP-E4 — QA-864..QA-1291 Minors: 8 closed by evidence (QA-864, 868, 881, 1113, 1146, 1164, 1180, 1181), 42 left open with class tags, 1 question
+Title: qa: capability MINOR-SWEEP-E4 — QA-864..QA-1291 Minors: 4 closed by evidence (QA-868, 881, 1113, 1146; 4 more proven but closed first by #7202), 42 left open with class tags, 1 question
 
-Records and qa checks only (no app code). Scope: the open Minor rows of `qa/BUGS.md` numbered QA-864..QA-1291 on main 72ddc35cc0 (51 rows). No row in this range is touched by open PRs #6885, #6897, #6898 or #6938. Each row was tried against its own check, or a new one, run twice on an isolated copy (AI_LIVE=off, US$0). Per the tech lead (Lead 3): only the 8 closed rows are deleted from `qa/BUGS.md` and moved to `qa/BUGS-CLOSED.md` with evidence (originals word for word in the report); **no open row is edited**. Their notes and class tags are below; the tags are notes only and nothing moves on them. Fewer than 25 rows in this range are fixed on main, so this is the single PR for the range.
+Records and qa checks only (no app code). Scope: the open Minor rows of `qa/BUGS.md` numbered QA-864..QA-1291 on main 72ddc35cc0 (51 rows). No row in this range is touched by open PRs #6885, #6897, #6898 or #6938. Each row was tried against its own check, or a new one, run twice on an isolated copy (AI_LIVE=off, US$0).
+
+Per the tech lead (Lead 3): the 4 rows closed here are deleted from `qa/BUGS.md` and moved word for word, with proof, to `qa/reports/2026-12-15-capability-minor-sweep-e4-closed-rows.md`. **`BUGS-CLOSED.md` is not touched**, so this PR no longer conflicts there. **No open row is edited**: their notes and class tags are below and are notes only; nothing moves on them. QA-864, QA-1164, QA-1180 and QA-1181 passed here too, but #7202 closed them on main first.
 
 Report: `qa/reports/2026-12-15-capability-minor-sweep-e4.md`.
 
-## Closed (8; proof in each `BUGS-CLOSED.md` row)
+## Proven fixed (8; QA-868, 881, 1113, 1146 closed here, proof in the closed-rows file; the other 4 closed on main by #7202)
 | Row | Fixed by | Proof (twice) |
 |---|---|---|
 | QA-864 | 696e9f48ee "screens: QA-929 — the Views keyboard check waits on the focus state" (merged in PR #6759, a2c0cc7ce9) | fresh copy each run, `tsx studio/tests/check_pf22s_views_browser.ts 4473 xr_studio_qa_e4b`: run 1 50/50 passed exit 0 (keyboard step PASS {"opened":true,"closed":true,"back":true}, QA-929 late-focus fail step PASS); run 2 50/50 passed exit 0, same lines |
@@ -80,9 +82,9 @@ Class counts (open + question, 43): REAL 33 (incl. QA-1161 if its expectation st
 ## New checks (`prototype/studio/tests/qa/minor-sweep-e4/`)
 * `check_qa868_submitted_pill.ts <port> <db>` — QA-868 (passes on main). * `check_qa1113_help.cjs <port>` — QA-1113 (passes). * `check_qa1141_list_focus.ts <port> <db>` — QA-1141 (fails while open).
 
-Done when: the 8 closed rows' proofs passed twice on main 72ddc35cc0 (see each BUGS-CLOSED row); `qa/BUGS.md` loses exactly those 8 rows and no other row changes; ci, pr-rules and pr-suites are green.
+Done when: the 4 closed rows' proofs passed twice on main 72ddc35cc0 (in the closed-rows file); `qa/BUGS.md` is main's minus exactly QA-868, 881, 1113, 1146; `BUGS-CLOSED.md` unchanged; ci, pr-rules and pr-suites are green.
 
-Duplicate check: open PRs' titles (73) searched for the 8 closed ids: none; #6885, #6897, #6898, #6938 BUGS diffs name QA-76..QA-645 only.
+Duplicate check: open PRs' titles searched for the closed ids; #7202 (merged) closed QA-864, 1164, 1180, 1181, which are left out here.
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
 
