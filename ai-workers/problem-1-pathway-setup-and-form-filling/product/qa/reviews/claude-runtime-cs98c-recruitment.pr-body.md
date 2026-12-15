@@ -79,3 +79,8 @@ On the demo: API only, no screen yet (CS-98s1 is next). Cost: US$0. Context shar
 Report: `qa/reviews/cs98c-review-r2.md`. The three round-1 Importants are fixed at the root; no new Important. Two nits are left for part 2, each with its reason: the summary test checks the clock item by shape only, because the summary route reads the system day, not the fixed clock; and a patch carrying only `differentPerson` writes an empty audit line.
 
 Reviewer: Approve 5a6a99a2f92e94e680bc41ea7ed28f1385cf0e06
+
+## Main merged, migration re-stamped; fresh whole-head review (Approve on af522e383c)
+The tech lead's ruling: origin/main merged in (clean: main touched no corporate file), the migration re-stamped to `20261215040000` (`migration-slots.py check`: PASS). Because the head moved after round 2's Approve, a fresh reviewer read the whole head. Report: `qa/reviews/cs98c-review-fresh.md`. No Important; three Nits, all for part 2: the submitted-date read into the clock is tested on the pure function only; one BR-8 sub-check passes either way (its neighbours prove the filter); the proof-document rule has no pass or fail test and matches on the file's people, not the file. This commit adds records only.
+
+Fresh reviewer: Approve af522e383c211d2f434c9a8b43e9c6b60847b797
