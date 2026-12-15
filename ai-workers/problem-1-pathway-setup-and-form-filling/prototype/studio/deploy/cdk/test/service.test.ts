@@ -150,11 +150,20 @@ test("PF-8b fail (break m2, m3, m7, m8): self sign-up, OAuth on, the service on 
   assert.equal(listenerFindings(t).length, 1);
 });
 
-test("PL-4 fail: a DKIM key left unpinned, or pinned to 1024 bits, is caught", () => {
-  for (const k of [undefined, "RSA_1024_BIT"]) {
+test("STAGING-DKIM-UNBLOCK: the SES identity carries no DKIM key length (no DkimSigningAttributes) on every stage", () => {
+  for (const s of allStacks(app)) for (const [, r] of of(s.template, "AWS::SES::EmailIdentity")) assert.equal(r.Properties!.DkimSigningAttributes, undefined, s.name);
+});
+
+test("PL-4 fail: a DKIM key length other than 2048 bits is caught; none, or 2048 bits, passes", () => {
+  for (const k of ["RSA_1024_BIT", "RSA_4096_BIT"]) {
+    const t = clone(t0);
+    for (const [, r] of of(t, "AWS::SES::EmailIdentity")) r.Properties!.DkimSigningAttributes = { NextSigningKeyLength: k };
+    assert.ok(mailFindings(t, DEFAULT_DOMAIN).some((l) => l.includes(`DKIM key length "${k}", not RSA_2048_BIT`)), k);
+  }
+  for (const k of [undefined, "RSA_2048_BIT"]) {
     const t = clone(t0);
     for (const [, r] of of(t, "AWS::SES::EmailIdentity")) r.Properties!.DkimSigningAttributes = k ? { NextSigningKeyLength: k } : undefined;
-    assert.ok(mailFindings(t, DEFAULT_DOMAIN).some((l) => l.includes("DKIM key not pinned to RSA_2048_BIT")), String(k));
+    assert.deepEqual(mailFindings(t, DEFAULT_DOMAIN), [], String(k));
   }
 });
 

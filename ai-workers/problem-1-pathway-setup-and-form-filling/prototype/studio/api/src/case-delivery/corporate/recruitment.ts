@@ -89,7 +89,7 @@ export class CorporateRecruitment {
     const scope = await caseScope(db as Tx, ctx);
     const c = await db.case.findFirst({ where: { AND: [caseScopeWhere(scope), { id, firmId: ctx.firmId }] }, select: { id: true } });
     if (!c) return notFound();
-    if (lock) await (db as Tx).$queryRaw`select id from runtime_case where id = ${id}::uuid for update`;
+    if (lock) await (db as Tx).$queryRaw`select id from runtime_case where id = ${id}::uuid and firm_id = ${ctx.firmId}::uuid for update`;
     const f = await factsOf(db as Tx, id, this.today());
     return f ?? notFound();
   }
@@ -143,7 +143,7 @@ export class CorporateRecruitment {
     }
     if (b.proofDocumentIds?.length) {
       const ids = [...new Set(b.proofDocumentIds)];
-      const n = await tx.caseDocument.count({ where: { id: { in: ids }, firmId: f.case.firmId!, subjectId: { in: (await tx.caseParticipant.findMany({ where: { caseId: f.case.id }, select: { subjectId: true } })).map((p) => p.subjectId) } } });
+      const n = await tx.caseDocument.count({ where: { id: { in: ids }, firmId: f.case.firmId!, subjectId: { in: (await tx.caseParticipant.findMany({ where: { caseId: f.case.id, firmId: f.case.firmId! }, select: { subjectId: true } })).map((p) => p.subjectId) } } });
       if (n !== ids.length) invalid("proofDocumentIds", "Each proof must be a document of this file.");
     }
     if (b.ad?.locationId && !(await tx.corpEmployerLocation.findFirst({ where: { id: b.ad.locationId, clientId: f.job.location.clientId, firmId: f.case.firmId! }, select: { id: true } }))) invalid("ad.locationId", "Choose one of this employer's work locations.");
@@ -237,7 +237,7 @@ export class CorporateRecruitment {
   async report(ctx: StaffContext, caseId: string): Promise<StreamableFile> {
     const rec = await this.record(ctx, caseId);
     const f = (await factsOf(this.db, caseId, rec.today))!;
-    const employer = (await this.db.caseClient.findFirst({ where: { id: f.job.location.clientId }, select: { displayName: true } }))?.displayName ?? "-";
+    const employer = (await this.db.caseClient.findFirst({ where: { id: f.job.location.clientId, firmId: f.case.firmId! }, select: { displayName: true } }))?.displayName ?? "-";
     const clockOf = new Map(rec.clock.channels.flatMap((c) => c.kinds.map((k) => [k, c.words] as const)));
     const data = reportData({ caseNumber: f.case.caseNumber, employer, stream: f.job.stream, generatedOn: rec.today, clock: rec.clock.words, sample: rec.clock.sample, earliestComplete: rec.clock.earliestRecruitmentComplete, latestSubmission: rec.clock.latestSubmission },
       rec.channels.map((c) => ({ kind: c.kindLabel, wherePosted: c.wherePosted, startOn: c.startOn!, endOn: c.endOn, activeUntilDecision: c.activeUntilDecision, proof: c.proofDocumentIds.length, clock: clockOf.get(c.kind) ?? "not a required channel" })),

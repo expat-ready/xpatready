@@ -389,7 +389,7 @@ try {
   }));
   for (const query of ["?actorType=FIRM_STAFF", `?person=${R}`]) {
     await log(p, query); await settled(p);
-    const pillless = await p.locator("[data-audit-who] .rounded-md").count() === 0, fits = await whoFits(p);
+    const pillless = await p.locator("[data-audit-who]", { hasText: "Support session" }).count() === 0, fits = await whoFits(p);
     ok(`AUD-4s break M1: with no Support session pill on screen (${query.slice(1, 12)}…) the Who column keeps its width (at least 150 px) and never breaks a name inside a word`, pillless && fits, { pillless, fits });
   }
   await p.locator("[data-audit-who]").first().evaluate((el) => { document.querySelectorAll("[data-audit-who]").forEach((td) => { td.className = "hidden max-w-48 sm:table-cell"; (td.firstElementChild as HTMLElement).className = "block [overflow-wrap:anywhere]"; }); });

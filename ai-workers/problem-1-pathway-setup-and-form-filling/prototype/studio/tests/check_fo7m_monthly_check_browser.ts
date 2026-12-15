@@ -58,7 +58,8 @@ const tab = async (token: string, width = 1440): Promise<Page> => {
   await ctx.addInitScript((t) => { sessionStorage.setItem("xr-staff-session", JSON.stringify({ token: t, expiresAt: Date.now() + 3_600_000 })); }, token);
   return ctx.newPage();
 };
-const settled = (p: Page) => p.evaluate(() => Promise.all(document.getAnimations().map((a) => a.finished)).then(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))));   // animations ended, two frames painted
+// A cancelled animation (a reload or a re-render mid-transition) rejects its `finished` with AbortError: it has ended all the same.
+const settled = (p: Page) => p.evaluate(() => Promise.all(document.getAnimations().map((a) => a.finished.catch(() => undefined))).then(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))));   // animations ended, two frames painted
 const serious = async (p: Page) => (await settled(p), await new AxeBuilder({ page: p }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]).analyze()).violations
   .filter((v) => v.impact === "serious" || v.impact === "critical").map((v) => `${v.id}: ${v.nodes[0]?.target}`);
 const sideways = (p: Page) => p.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth + 1);
@@ -178,6 +179,32 @@ try {
   const wide: string[] = [];
   for (const w of [375, 1024, 1440]) { await p.setViewportSize({ width: w, height: 900 }); await settled(p); if (await sideways(p)) wide.push(String(w)); }
   ok("FO-7m B5 pass: no sideways scroll at 375, 1024 and 1440 px", wide.length === 0, wide);
+  // QA-872 (MINOR-BATCH-S7): at 400 px the saved check with a difference still says its note and who saved it (visible text).
+  await p.setViewportSize({ width: 400, height: 900 }); await settled(p);
+  const diffRow = p.locator("[data-monthly-history-row]", { has: p.locator("[data-monthly-history-difference]", { hasText: "CAD 20.00" }) }).first();
+  const narrow = await diffRow.innerText();   // innerText leaves out what is display:none
+  ok("FO-7m QA-872 pass: at 400 px the row with CAD 20.00 shows its note \"Bank fee not yet recorded\" and \"Saved by\"", /Bank fee not yet recorded/.test(narrow) && /Saved by /.test(narrow), narrow);
+  await p.setViewportSize({ width: 1440, height: 900 }); await settled(p);
+  ok("FO-7m QA-872 fail side: at 1440 px the note shows once, in its own column", (await diffRow.innerText()).split("Bank fee not yet recorded").length === 2);
+  // Breaker m4/m5 (MINOR-BATCH-S7 round 1): an unbroken 200-character note must not push Difference out at 400 px, and the row reads one day format.
+  const longNote = "N".repeat(200);   // the table is insert-only: a new check for 15 Oct, through the API, with a difference and the long note
+  const lc = await fetch(`${BASE}/api/front-office/money/monthly-check`, { method: "POST", headers: { "content-type": "application/json", authorization: `Bearer ${TR}` }, body: JSON.stringify({ currency: "CAD", statementDate: "2026-10-15", bankBalanceMinor: 123400, inTransitMinor: 0, note: longNote }) });
+  ok("FO-7m QA-872 setup (breaker m4): a check for 15 Oct with a difference and a 200-character unbroken note saves", lc.status === 201 || lc.status === 200, lc.status);
+  await p.setViewportSize({ width: 400, height: 900 }); await p.reload(); await settled(p);
+  const lr = p.locator('[data-monthly-history-row="2026-10-15"]').first();
+  await lr.waitFor({ timeout: 30_000 });
+  const fit = await lr.evaluate((tr) => { const box = (tr.closest('[role="region"]') ?? tr.closest("table")!.parentElement!).getBoundingClientRect(), d = tr.querySelector("[data-monthly-history-difference]")!.getBoundingClientRect(); return { inside: d.right <= box.right + 1 && d.width > 0, right: d.right, box: box.right }; });
+  ok("FO-7m QA-872 breaker m4: at 400 px a 200-character unbroken note leaves that row's Difference in view inside the table", fit.inside, fit);
+  const savedBy = await lr.locator("[data-monthly-saved-by-narrow]").innerText();
+  ok("FO-7m QA-872 breaker m5: at 400 px the saved-by date reads like the row's date (\"14 Dec 2026\"), not \"Dec 14, 2026\"", /, \d{1,2} [A-Z][a-z]{2} \d{4}$/.test(savedBy.trim()), savedBy);
+  // Fresh review F1: a check saved in September reads "30 Sep 2026" like day(), not ICU's en-GB "30 Sept 2026" (the history answer's savedAt set to 30 Sep).
+  await p.route("**/monthly-check/history**", async (route) => { const r = await route.fetch(), b = await r.json() as { items: { statementDate: string; savedAt: string }[] };
+    for (const c of b.items) if (c.statementDate === "2026-10-15") c.savedAt = "2026-09-30T12:00:00.000Z";
+    await route.fulfill({ response: r, json: b }); });
+  await p.reload(); await lr.waitFor({ timeout: 30_000 });
+  const sept = (await lr.locator("[data-monthly-saved-by-narrow]").innerText()).trim();
+  await p.unroute("**/monthly-check/history**");
+  ok("FO-7m QA-872 fresh review F1: a check saved on 30 Sep reads \", 30 Sep 2026\" at 400 px (not \"Sept\")", sept.endsWith(", 30 Sep 2026"), sept);
 } catch (e) {
   failed++; ok("FO-7m browser: the check ran to the end", false, e instanceof Error ? e.message : String(e));
 } finally { await browser.close(); }

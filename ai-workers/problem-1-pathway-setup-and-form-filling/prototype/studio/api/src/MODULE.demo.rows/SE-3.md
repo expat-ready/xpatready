@@ -1,0 +1,2 @@
+Tests: `tests/check_se3_four_cases.ts` (SE-3: after `tools/demo-golden.sh`, 4 Visitor visa cases in 4 stages read through the case API: new, collecting documents, Ready to file and not submitted, submitted with a fee receipt; a second run gives the same 4; no residue name on any case).
+Entry points: `features/checkpoint/210-more-cases.ts` (finished story only: SAMPLE-VV-DOCS-1 and SAMPLE-VV-READY-1 through `finished-story.ts` `openMoreCase`, the family story's own stages run in part, `samples/finished-story.json` `more_cases`).

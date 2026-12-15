@@ -127,6 +127,8 @@ model CorpJob {
 
   case       Case                   @relation("CorpJobCase", fields: [caseId, firmId], references: [id, firmId], onDelete: Cascade, onUpdate: Restrict)
   location   CorpEmployerLocation   @relation(fields: [firmId, locationId], references: [firmId, id], onDelete: Restrict, onUpdate: Restrict)
+  /// AG17-OFFER: the job offers generated on this file.
+  offers     CorpJobOffer[]
   positions  CorpPosition[]
   channels   CorpRecruitmentChannel[]
   candidates CorpCandidate[]
@@ -262,6 +264,41 @@ model CorpCaseLink {
   @@unique([fromCaseId, toCaseId, kind])
   @@index([firmId, toCaseId])
   @@map("corp_case_link")
+}
+
+/// AG17-OFFER (golden journey GJ7; AG-17-81; Lead 5 on #6760): a job offer generated on the LMIA file from a firm template
+/// of kind JOB_OFFER, filled from the file's job. The Word file and, when the converter made one, its PDF are kept by
+/// FilesPort under the firm (`corp-job-offers/<id>/…`) with their sha256; `values` are the printed values as they stood
+/// (write-once, so a later change to the job never alters an offer). The template is a plain uuid (front office's
+/// fo_retainer_template, checked by the API). Sending it for signature (the any-document path, the company's signatory)
+/// sets signature_request_id, sent_by and sent_at once, together; nothing else changes after the insert (trigger).
+model CorpJobOffer {
+  id                 String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  firmId             String    @default(dbgenerated("(NULLIF(current_setting('app.firm_id'::text, true), ''::text))::uuid")) @map("firm_id") @db.Uuid
+  caseId             String    @map("case_id") @db.Uuid
+  templateId         String    @map("template_id") @db.Uuid
+  templateVersion    Int       @map("template_version")
+  fileKey            String    @map("file_key")
+  sha256             String
+  pdfKey             String?   @map("pdf_key")
+  pdfSha256          String?   @map("pdf_sha256")
+  values             Json
+  /// The signatory printed at generate: the send goes to this person (review I5, round 2).
+  signerPersonId     String?   @map("signer_person_id") @db.Uuid
+  /// One offer per request (round 2).
+  signatureRequestId String?   @unique @map("signature_request_id") @db.Uuid
+  sentBy             String?   @map("sent_by")
+  sentAt             DateTime? @map("sent_at") @db.Timestamptz
+  createdBy          String    @map("created_by")
+  createdAt          DateTime  @default(now()) @map("created_at") @db.Timestamptz
+
+  job      CorpJob             @relation(fields: [caseId, firmId], references: [caseId, firmId], onDelete: Cascade, onUpdate: Restrict)
+  /// Break m6 on #6780: the template and the request, each in the offer's firm.
+  template FoRetainerTemplate  @relation(fields: [firmId, templateId], references: [firmId, id], onDelete: Restrict, onUpdate: Restrict)
+  request  FoSignatureRequest? @relation(fields: [firmId, signatureRequestId], references: [firmId, id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@index([firmId, caseId])
+  @@map("corp_job_offer")
 }
 
 /// CS-98b (BR-6): a set-up warning passed on the file. CRITICAL is waived with a reason (agent/case:waive-deficiency); the

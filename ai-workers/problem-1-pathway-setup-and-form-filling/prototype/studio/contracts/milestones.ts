@@ -108,6 +108,9 @@ export type MilestoneView = {
   /** What a reminder's offset counts (SA1B-KEYDATES): working days for every step but a status expiry, whose offsets are
    *  calendar days (SA-1B-233 rule 4). Words: reminderWords below. */
   reminderDays: "working" | "calendar";
+  /** GJ14-FIX (QA-1211): the decision a status expiry was typed from (null for every other step), so the case page offers
+   *  "Add status expiry…" only on an approved filing that has none open. */
+  decisionId: string | null;
   /** true when an idempotency key replayed an earlier record. */
   replayed?: true;
 };
