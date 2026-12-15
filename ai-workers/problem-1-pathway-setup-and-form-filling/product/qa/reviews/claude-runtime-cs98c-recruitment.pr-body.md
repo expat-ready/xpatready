@@ -1,5 +1,5 @@
 Title: CS-98c part 1 (R1.80): the LMIA recruitment record: channels, the advertising clock, candidates, the ad check and the report (API)
-Migration: `20261215110000_shared__cs98c_recruitment` (re-dated in round 3 after main's newest, 20261215100000; SQL unchanged) (area file `prisma/schema/case-corporate.prisma`, for the Lead's migration read, P-601, P-823): four nullable columns on `corp_recruitment_channel` (the ad as posted), one composite key to the same firm's employer location, one CHECK. Additive only; no existing row changes. Shared contract: `contracts/case-corporate.ts` gains one optional field, `fingerprint`, on CS-98b's waive and acknowledge bodies (third fresh review I1; additive, existing callers unchanged). The recruitment bodies live in `recruitment.ts`.
+Migration: `20261215110000_shared__cs98c_recruitment` (re-dated in round 3 after main's newest, 20261215100000; its key and CHECK then put in PF-8b F7's guarded DO block, round 4) (area file `prisma/schema/case-corporate.prisma`, for the Lead's migration read, P-601, P-823): four nullable columns on `corp_recruitment_channel` (the ad as posted), one composite key to the same firm's employer location, one CHECK. Additive only; no existing row changes. Shared contract: `contracts/case-corporate.ts` gains one optional field, `fingerprint`, on CS-98b's waive and acknowledge bodies (third fresh review I1; additive, existing callers unchanged). The recruitment bodies live in `recruitment.ts`.
 
 **CS-98c part 1 (R1.80, GJ7 Employer and LMIA, the chain's second link after CS-98b, #6749), runtime lane.** Live AI off, US$0.
 
@@ -128,3 +128,14 @@ Checks on this head: `check_cs98c_recruitment.ts` **43/43** and `check_cs98b_lmi
   * `check_cs98c_recruitment.ts` **53/53**; `check_cs98b_lmia_setup.ts` **47/47**.
   * `prisma migrate status`: up to date.
   * `tools/check-port-contracts.mjs`: 0 problems. `npm run typecheck`: PASS (15 known, no new). eslint on the changed files: clean.
+
+## Round 4 (tech lead, Lead 4): the migration's key and CHECK in PF-8b F7's guarded shape
+* PF-8b F7's `check_pf8b_f7_data_walls.ts` failed on this PR's migration, so CI's parts (6) was red. The new composite foreign key and the CHECK on `corp_recruitment_channel`, a walled table (FORCE row security), read every existing row to validate it. On a runner that is neither superuser nor BYPASSRLS, they would read no rows and still "succeed".
+* Fixed in the migration. Both statements now sit in one DO block in F7's one shape, as `20261211053000_shared__sa1_country`'s keys do. The block names `corp_recruitment_channel` and `corp_employer_location` (which the key reads) in its ARRAY, tests `rolsuper OR rolbypassrls`, lifts FORCE (and the firm-first trigger) before the statements and puts both back after them. The columns and the index are unchanged; the constraints' names and definitions are unchanged.
+* Checks:
+  * `check_pf8b_f7_data_walls.ts` **17/17** (67 guarded statements in 32 migrations).
+  * On a fresh isolated copy: the migration applies, both constraints exist, FORCE is back on both tables, `prisma migrate status` is up to date, and `prisma migrate diff` (database against the schema) is empty.
+  * `check_cs98c_recruitment.ts` **53/53**, `check_cs98b_lmia_setup.ts` **47/47**.
+  * `check_csw3_firm_scope.ts` **166/166** (fresh copy), `check_csw4_walls.ts` **65/0**.
+  * `check-migration-additive.sh` PASS. migration-slots PASS (after main's newest, 20261215100000).
+* A local demo database that applied this migration under its old name, `20261215040000`, sees the re-dated folder as new and stops on "column already exists". Only a lane's own demo database can have that, because this PR has never merged; a fresh copy and CI apply it cleanly.
