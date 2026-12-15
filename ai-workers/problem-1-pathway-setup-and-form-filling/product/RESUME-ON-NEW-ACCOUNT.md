@@ -113,6 +113,8 @@ New Claude account. You are the Founder desk and you start the new Lead.
 
 ### Tonight: 15 Dec 2026, filled by Lead 4 at 22:4x IST (for the switch on Wed 16 Dec morning or at 97%, founder 22:42 IST; weekly 80% at 22:37 IST). The Lead refreshes the heads and next steps at every records push until the switch.
 
+**Refresh 00:4x IST 16 Dec (Lead 4, weekly 86%):** merged since: #7283, #7229, #7284. Lanes added since the table: DEPLOY GRANT #7288 (SA7 lane, session_0142rSKHWHvBFYCcZ9Wa9P6v, head 176e613d54, Lead read posted) · GOLDEN-FAMILY-OPEN session_0142rSKLik718Jm34TDuXSDT (done: golden passes on main, no PR). New heads: #7083 c54a2b7b80 (Lead read posted) · #7279 two fix commits · #7281 75e80a06da (round 3) · #7282 test-list commit pending · #7278 round 3 a8251af. Each lane's next step is its newest "Hand-over:" comment on its PR; the founder's morning steps and the rulings are in STATE's Lead 4 block of 00:4x.
+
 Sources: the claude.ai/code sidebar read at 22:4x IST (Show more expanded) and the 59 open PRs on GitHub (API, 22:4x IST). At 22:4x IST every lane below was told in its prompt box to push and to leave a PR comment starting "Hand-over:" (done, next step, head SHA). **On the new account:** read each PR's last "Hand-over:" comment, then start a fresh lane with that row's brief from STATE's Lead 4 block, one per row. First the founder steps of §2 (GitHub App re-link proven by a canary push, 6 Dec lesson); the composer set to Opus 5.5 / Medium before any cloud start (22 Nov lesson); then start all ready rows together (13 Dec lesson).
 
 | Title | Old session | PR | Head at 22:4x | Next step | Restart |
