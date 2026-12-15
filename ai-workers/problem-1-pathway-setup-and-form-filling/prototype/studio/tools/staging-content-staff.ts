@@ -120,7 +120,7 @@ export async function linkContentStaff(db: DbLike, c: Settings, a: Args): Promis
     const schema = PLATFORM_SETTINGS[DOMAINS_KEY].schema, now = cur ? schema.safeParse(cur.value) : null;
     let addDomain: { version: number; value: string[] } | null = null;
     if (!cur || !now?.success) refusals.push(`Refused: ${DOMAINS_KEY}'s newest version ${cur ? `(${cur.version}) does not pass its rules` : "is missing"}; nothing changed (the tech lead decides).`);
-    else if (!now.data.includes(SAMPLE_DOMAIN)) {
+    else if (!now.data.some((d) => d === SAMPLE_DOMAIN)) {   // an exact list entry (CodeQL: no substring test)
       const next = schema.safeParse([...now.data, SAMPLE_DOMAIN]);
       if (!next.success) refusals.push(`Refused: ${SAMPLE_DOMAIN} cannot join ${DOMAINS_KEY} (${next.error.issues[0]?.message ?? "its rules refuse it"}); nothing changed (the tech lead decides).`);
       else addDomain = { version: cur.version + 1, value: next.data };
