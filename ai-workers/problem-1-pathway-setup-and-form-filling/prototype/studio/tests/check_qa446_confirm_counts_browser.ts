@@ -58,7 +58,8 @@ async function clientAnswersAll(caseId: string) {
   let n = 0, refused = 0;
   const cv = (await call("GET", `/runtime/cases/${caseId}/questionnaire?mode=sqr`, undefined, CLIENT)).body;
   for (const s of cv?.sections ?? []) for (const q of s.questions ?? []) {
-    if (q.hidden || q.group || q.answer) continue;
+    // QA-1127: an address over 5 boxes is listed in 2 parts (piece 1 and 2), one question with one answer: answered once.
+    if (q.hidden || q.group || q.answer || (q.piece && q.piece.index > 1)) continue;
     const v = q.options?.length ? q.options[0].key : q.value_type === "yes_no" ? false : q.value_type === "date" ? (q.shape?.datePrecision === "month" ? "2015-01" : "2015-01-01") : q.value_type === "number" ? "5"
       : q.value_type === "address" ? { street_name: "Sample Road", city: "Sample City", country: "Canada" } : q.shape?.phone ? { country_code: "1", number: "5550100" } : q.value_type === "country" ? "India" : "SAMPLE";
     const r = await call("PUT", `/runtime/cases/${caseId}/answers/${q.subjectId}/${q.fact}`, { value: v, expectedId: null }, CLIENT); r.status < 300 ? n++ : refused++;

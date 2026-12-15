@@ -372,7 +372,10 @@ export class AppService extends Construct {
       const identity = new ses.EmailIdentity(this, "Mail", {
         identity: ses.Identity.publicHostedZone(zone),
         dkimSigning: true,
-        dkimIdentity: ses.DkimIdentity.easyDkim(ses.EasyDkimSigningKeyLength.RSA_2048_BIT), // PL-4: pinned, never 1024
+        // STAGING-DKIM-UNBLOCK: no key length in the template (no DkimSigningAttributes). SES Easy DKIM defaults to 2048 bits and
+        // refuses a "change" to the length already set (400, every deploy rolled back after PL-4 pinned it); the check refuses
+        // any explicit length other than 2048, and RUNBOOK-deploy §2 proves the live identity reads RSA_2048_BIT twice
+        dkimIdentity: ses.DkimIdentity.easyDkim(),
         mailFromDomain: `mail.${domain}`,
       });
       new route53.TxtRecord(this, "Dmarc", { zone: zone, recordName: `_dmarc.${domain}`, values: ["v=DMARC1; p=none; adkim=s; aspf=r"] }); // Sample: monitor first; SPF relaxed (MAIL FROM is mail.<domain>), DKIM strict

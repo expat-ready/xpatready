@@ -5,7 +5,7 @@
 import { evalCondition, kkey, render, type Known, type Person, type Role } from "../render.ts";
 import { subjectKindOf, type Snapshot } from "../snapshot.ts";
 import { isFilingFact } from "../resolver.ts";
-import { checkFormat, snapshotFieldFormat, writesParts } from "../field-format.ts";
+import { checkFormat, formatProblems, snapshotFieldFormat, writesParts } from "../field-format.ts";
 import { noteList } from "../options.ts";
 import { z } from "zod";
 import { recordedDerivation } from "../../../p5/transforms.ts";
@@ -21,7 +21,7 @@ import type { Period } from "../../../contracts/history.ts";
 import { clientQuestion, clientWhy, countryOptions } from "./client-words.ts"; // PL-16
 import { clientParts, partMapOf, type PartMap } from "./client-parts.ts"; // PL-17
 import { personRank } from "./person-rank.ts"; // QA439-DECIDERS-FIRST
-import { Address, byClientFor, byPrincipalFor, CONFIRM_WORDS, groupLabel, type AnswerMark, MINOR, Phone, type QuestionnaireView, type SectionProblem, type ViewCheck, type ViewGroup } from "../../contracts/runtime.ts";
+import { Address, ADDRESS_NEEDS, byClientFor, byPrincipalFor, CONFIRM_WORDS, groupLabel, type AnswerMark, MINOR, Phone, type QuestionnaireView, type SectionProblem, type ViewCheck, type ViewGroup } from "../../contracts/runtime.ts";
 
 export type Participant = { subjectId: string; role: Role | "case"; label: string; applies: boolean;
   /** C6.13 BR-3b: whether this person is the client who answers the questionnaire (set by the runtime; absent in pure
@@ -244,6 +244,17 @@ export function checkValue(sIn: Snapshot, field: string, value: unknown, today =
   return typed.length ? typed : checkFormat(snapshotFieldFormat(s as never, field), value, { today });
 }
 
+/** QA-1127: the answer part each format problem of an address is about (message → part), for the page that shows the
+ *  address in pieces; the "Enter the …" problems name their part by ADDRESS_NEEDS. Empty for any other value. */
+export function problemParts(sIn: Snapshot, field: string, value: unknown, today = new Date()): Record<string, string> {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return {};
+  const s = judgingMaps(sIn, null);
+  if (checkType(s, field, value, today).length) return {};
+  const out: Record<string, string> = {};
+  for (const x of formatProblems(snapshotFieldFormat(s as never, field), value, { today })) if (x.part && !(x.message in out)) out[x.message] = x.part;
+  return out;
+}
+
 function checkType(s: Snapshot, field: string, value: unknown, today: Date): string[] {
   const f = fieldOf(s, field);
   if (!f) return ["This question is not in the release the case works from."];
@@ -321,7 +332,7 @@ function checkType(s: Snapshot, field: string, value: unknown, today: Date): str
       const parsed = Address.strict().safeParse(value);
       if (!parsed.success) return ["Enter the address in its parts (street, city, country), as text."];
       const a = parsed.data, out: string[] = [];
-      for (const [k, w] of [["street_name", "street"], ["city", "city or town"], ["country", "country"]] as const) if (!String(a[k] ?? "").trim()) out.push(`Enter the ${w}.`);
+      for (const [k, w] of ADDRESS_NEEDS) if (!String((a as Record<string, unknown>)[k] ?? "").trim()) out.push(`Enter the ${w}.`); // QA-1127: one list, which an address piece reads
       return out;
     }
     default: {
@@ -523,7 +534,7 @@ export function caseView(s: Snapshot, people: Participant[], answers: Answer[], 
     const fitsRow = (i: number) => (list ? q.rows.includes(i) : q.rows.length ? i < q.rows.length : true);
     const current = answers.filter((a) => a.subjectId === subjectId && a.field === q.fact);
     const live = group ? rows.filter((x) => x.subjectId === subjectId && x.group === group).sort(byOrder) : [];
-    const one = (a: Answer | undefined) => a ? { id: a.id, value: a.value, status: a.status, channel: a.channel, by: a.actor, at: a.at, answered: a.origin ? { channel: a.origin.channel, by: a.origin.actor, at: a.origin.at } : null, ...(a.copiedFrom ? { copied_from: a.copiedFrom } : {}), problems: checkValue(s, q.fact, a.value, today), ...confirm.get(a.id)!, ...officerMark(a),
+    const one = (a: Answer | undefined) => a ? { id: a.id, value: a.value, status: a.status, channel: a.channel, by: a.actor, at: a.at, answered: a.origin ? { channel: a.origin.channel, by: a.origin.actor, at: a.origin.at } : null, ...(a.copiedFrom ? { copied_from: a.copiedFrom } : {}), problems: checkValue(s, q.fact, a.value, today), ...(q.value_type === "address" ? { problem_parts: problemParts(s, q.fact, a.value, today) } : {}), ...confirm.get(a.id)!, ...officerMark(a),
       // Review m6 (#1256): a parent has no link of their own, so their answer waits for the officer, in those words.
       // B150 (P-411): it is on the forms at once, so the words say so; an answer waiting for the client keeps its own words.
       ...(isAskedRelative(q.about) && !confirm.get(a.id)!.confirmed && !a.awaitsClient ? { why: `Declared: it fills the forms now and waits for the officer's "Confirm section" (${list ? `${listWords(list).one} has` : "a parent has"} no link of their own)` } : {}) } : null;
@@ -767,7 +778,8 @@ export function decidersFirst<T extends { subjectId: string; section: string; fa
 export function pqrView(s: Snapshot, people: Participant[], view: CaseView) {
   const ticked = new Set((s.fact_sources ?? []).filter((x) => x.prequalification).map((x) => `${x.role}|${x.fact}`));
   const roleOf = (subjectId: string) => people.find((p) => p.subjectId === subjectId)?.role ?? "";
-  const questions = view.sections.flatMap((sec) => sec.questions).filter((q) => ticked.has(`${roleOf(q.subjectId)}|${q.fact}`) && !q.hidden)
+  // QA-1127 (review I2): a question asked in pieces (an address over two client parts) is one question here.
+  const questions = view.sections.flatMap((sec) => sec.questions).filter((q) => ticked.has(`${roleOf(q.subjectId)}|${q.fact}`) && !q.hidden && !(q.piece && q.piece.index > 1))
     .map((q) => ({ ...q, pre_qualification: true as const }));
   const open = questions.filter((q) => (q.group ? !q.rows.length || q.rows.some((x) => !x.answer) : !q.answer)).length;
   const fixes = questions.filter((q) => (q.group ? q.rows.some((x) => x.answer?.problems.length) : q.answer?.problems.length)).length;

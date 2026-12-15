@@ -215,6 +215,33 @@ export const ConfirmSection = z.object({
 
 export const Address = z.object({ po_box: z.string().optional(), apt_unit: z.string().optional(), street_number: z.string().optional(), street_name: z.string().optional(), city: z.string().optional(), district: z.string().optional(), province: z.string().optional(), postal_code: z.string().optional(), country: z.string().optional() });
 export const Phone = z.object({ type: z.string().optional(), country_code: z.string().optional(), number: z.string().optional(), extension: z.string().optional() });
+/** QA-1127 (BIC-19): the address boxes the client's page draws, in its order, with their words (web QuestionField). */
+export const ADDRESS_BOXES: readonly (readonly [string, string])[] = [["street_number", "Street number"], ["street_name", "Street name"], ["apt_unit", "Apartment or unit (optional)"], ["city", "City or town"], ["province", "Province, state or district (optional)"], ["postal_code", "Postal code (optional)"], ["country", "Country"]];
+/** The address parts an answer must hold, each with the word its problem names ("Enter the city or town."). */
+export const ADDRESS_NEEDS: readonly (readonly [string, string])[] = [["street_name", "street"], ["city", "city or town"], ["country", "country"]];
+/** QA-1127 (review round 2): a part's later pieces of required questions still unanswered (their missing line is on piece
+ *  1's part only, so "Still needed" names them once); a part holding one is not done. */
+export const owedLater = (s: { questions: { required: boolean; hidden: boolean; answer: unknown; piece?: { index: number } }[] }): number =>
+  s.questions.filter((q) => !!q.piece && q.piece.index > 1 && q.required && !q.hidden && !q.answer).length;
+/** QA-1127 (review round 2): the list part (piece 1) a later piece of a list goes on from, among `parts`; null otherwise. */
+export function listHeadOf<T extends { subjectId: string; section: string; list_piece?: { index: number } }>(s: T, parts: readonly T[]): T | null {
+  return s.list_piece && s.list_piece.index > 1 ? parts.find((p) => p.subjectId === s.subjectId && p.section === s.section.replace(/~e\d+$/, "")) ?? null : null;
+}
+/** QA-1127 (BIC-19, "client pages hold at most five inputs per page"): the answer boxes one question draws on the client's
+ *  page, counted as web/src/runtime/questionnaire.tsx QuestionField draws them (a yes/no or a list of choices is one; a date
+ *  is day, month and year; a name is two boxes and its "no given name" tick; each choice of a "choose all" is a tick). A
+ *  period history starts with no rows: it counts one. A piece of an address counts its own boxes. */
+export function clientBoxes(q: Pick<ViewQuestion, "value_type" | "shape" | "options"> & { piece?: ViewQuestion["piece"] }): number {
+  if (q.piece) return q.piece.boxes.length;
+  if (q.shape.phone) return 2;
+  switch (q.value_type) {
+    case "address": return ADDRESS_BOXES.length;
+    case "date": return q.shape.datePrecision === "month" ? 2 : 3;
+    case "person_name": return 3;
+    case "multi_choice": return Math.max(1, q.options?.length ?? 1);
+    default: return 1;
+  }
+}
 
 /** Words shown for an answer's confirmation (P-72, P-78, as P-242 and P-411 amend them: every declared answer fills the
  *  forms at once, marked by who gave it; "confirmed" says only whether it is still on the officer's Confirm list). */
@@ -247,6 +274,9 @@ export type AnswerMark = "confirmed" | "declared" | "by_principal" | "by_staff";
 export type ViewAnswer = { id: string; value: unknown; status: "DECLARED" | "VERIFIED"; channel: string; by: string; at: string; answered: { channel: string; by: string; at: string } | null; problems: string[]; confirmed: boolean; why: string;
   /** C6.19 (additive): a copy from the same client's earlier case: its reference, who re-confirmed it here and when. */
   copied_from?: { reference: string; by: string; at: string };
+  /** QA-1127 (additive): for an address, the answer part each format problem is about (message → part), so the
+   *  client's page shows it on the piece that holds that part. */
+  problem_parts?: Record<string, string>;
   /** P-242, P-411: whether the answer is written to the forms now (every current answer is), and who gave it. */
   fills: boolean; mark: AnswerMark;
   /** C6.18 (P-244), background answers only: the staff member who recorded it and when ("Officer"), or null when the
@@ -270,6 +300,10 @@ export type ViewQuestion = {
   fills: { form: string; person: string; subject: string; boxes: number }[];
   /** C6.18 (P-244): a background question (engine/runtime/background.ts); only on the case's own views. */
   background?: boolean;
+  /** QA-1127 (BIC-19), the client's view only: an address with more boxes than a part holds is asked in pieces, each in
+   *  its own part; this piece shows only `boxes` (ADDRESS_BOXES keys) and saves the whole answer (the other boxes as they
+   *  are). Piece 1 of `of` is the question's own place: counts, lists and checks read it, never a later piece. */
+  piece?: { index: number; of: number; boxes: string[] };
 };
 /** A repeating group's own answer: "none apply" (value true) or "entries apply" (false), confirmed like an answer. */
 export type ViewGroup = { required: boolean; client: boolean; rows: number; none_apply: (ViewAnswer & { value: boolean }) | null };
@@ -277,7 +311,11 @@ export type ViewSection = { subjectId: string; about_label: string; section: str
   /** When the section is a repeating group: its rows and its "none apply" answer (null otherwise). */
   group: ViewGroup | null;
   /** P-47 tier 2 (C4.4 part 2): the section's error summary, GOV.UK pattern, each line linked to its field. */
-  problems: SectionProblem[] };
+  problems: SectionProblem[];
+  /** QA-1127 (BIC-19), the client's view only: a repeating group whose entry has more boxes than a part holds is asked in
+   *  pieces, each a part of its own over the same entries. Piece 1 is the list (add an entry, remove one, "none apply");
+   *  a later piece shows each entry's other questions, never the list's controls, and is not counted in the totals. */
+  list_piece?: { index: number; of: number } };
 /** One line of a section's error summary: an answer's problem (kind "field") or a section check that fired (kind "check"). */
 export type SectionProblem = { kind: "field" | "check"; field: string; subjectId: string; row: string | null; label: string; message: string; check?: string };
 /** A section check the case's answers trigger (RT-7, release data): a warning on the person's answers. It never blocks
