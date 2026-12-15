@@ -200,6 +200,14 @@ export async function checkGolden(db: PrismaClient, workspaceId: string, familyC
   return { valuedStages, ...best, residueLeft, twiceAsClient: twice, thinCase, ...(fam ?? {}), ok: base && (!read || (!!fam && familyReads(fam))) };
 }
 
+/** QA-1307: the firm's first person client named `name` (as the Clients page shows it: spaces and letter case aside), or null. */
+export async function personClientOf(db: Pick<PrismaClient, "caseClient">, workspaceId: string, firmId: string, firmKey: string, name: string): Promise<string | null> {
+  return withFirm(firmId, async () => {
+    const rows = await db.caseClient.findMany({ where: { workspaceId, firmKey, displayKind: "PERSON" }, orderBy: { clientNumber: "asc" }, select: { id: true, displayName: true } });
+    return rows.find((c) => nameKey(c.displayName) === nameKey(name))?.id ?? null;
+  });
+}
+
 export const lastLine = (path: string): Record<string, unknown> | null => {
   if (!existsSync(path)) return null;
   const lines = readFileSync(path, "utf8").trim().split("\n").filter(Boolean);
