@@ -10,7 +10,7 @@ import { api, useAction, useApi } from "@/lib/api";
 import { Button, Dialog, Input, Notice, Pill } from "@/components/ui/controls";
 import { Spinner } from "@/components/ui/spinner";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
-import { withoutCodes } from "../runtime/plain-words.ts";
+import { withoutCodes } from "../lib/without-codes.ts";
 
 type Stage = { key: string; title: string; status: "done" | "partial" | "waiting"; shows: string; why: string | null };
 type Story = { state: "idle" | "running" | "done" | "failed"; started_at?: string; seconds?: number; error?: string; stages?: Stage[]; cases?: { family: string | null; thin: string | null } };
