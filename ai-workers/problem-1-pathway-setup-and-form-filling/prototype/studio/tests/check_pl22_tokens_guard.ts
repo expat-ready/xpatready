@@ -3,7 +3,8 @@
 // token file's) with the scan PL-22b's components check uses (tests/lib/token-scan.ts): raw hex colours and corner radii
 // off the 4/8/12 px tokens, in code only (comments are not code). The sweep lands by area, one PR each (the row: split
 // by area when it passes 30 files). A swept area must read 0; an area not yet swept may not rise above what it held when
-// the sweep began (LEFT below). Each part deletes its area's LEFT line; the last part leaves LEFT empty, so the whole of
+// the sweep began (LEFT below), and an area that falls below its LEFT numbers must have them lowered in the same PR, so a
+// partial cut can never climb back (reviewer r1 Nit 3). Each part deletes its area's LEFT line; the last part leaves LEFT empty, so the whole of
 // web/src reads 0 and the guard is zero-baseline like #6883's type-scale.mjs. Not checked: a class name built at run
 // time (`rounded-${s}`), and colours that are not hex (Tailwind's own palette, rgb()). No server, no model call (US$0).
 //   tsx studio/tests/check_pl22_tokens_guard.ts
@@ -40,7 +41,8 @@ export function judge(files: [string, string][]) {
     else swept.push(...hex.map((h) => `${f}: ${h}`), ...radii.map((r) => `${f}: ${r}`));
   }
   const rose = Object.entries(left).filter(([a, v]) => v.hex.length > LEFT[a].hex || v.radius.length > LEFT[a].radius).map(([a, v]) => `${a} hex ${v.hex.length}/${LEFT[a].hex}, radius ${v.radius.length}/${LEFT[a].radius}`);
-  return { left, swept, rose };
+  const fell = Object.entries(LEFT).map(([a, n]) => [a, n, left[a] ?? { hex: [], radius: [] }] as const).filter(([, n, v]) => v.hex.length < n.hex || v.radius.length < n.radius).map(([a, n, v]) => `${a} hex ${v.hex.length}/${n.hex}, radius ${v.radius.length}/${n.radius}: lower LEFT to { hex: ${v.hex.length}, radius: ${v.radius.length} }`);
+  return { left, swept, rose, fell };
 }
 
 const read = () => (readdirSync(SRC, { recursive: true }) as string[]).filter((f) => /\.(?:[jt]sx?|m?js|css)$/.test(f) && !f.endsWith(".d.ts")).map((f) => [f.split("\\").join("/"), readFileSync(join(SRC, f), "utf8")] as [string, string]);
@@ -51,6 +53,7 @@ ok("PL-22c setup: web/src is read (at least 500 code files)", all.length >= 500,
 const now = judge(all);
 ok("PL-22c 1: no raw hex colour and no off-token corner radius in a swept part of web/src (App.tsx, components/, pages/, …)", now.swept.length === 0, now.swept.slice(0, 40));
 ok("PL-22c 1: no area still to sweep rose above what it held when the sweep began", now.rose.length === 0, now.rose);
+ok("PL-22c 1: no area still to sweep fell below its LEFT numbers without lowering them (a partial cut is locked in)", now.fell.length === 0, now.fell);
 const stale = Object.entries(LEFT).filter(([a, n]) => (n.hex || n.radius) && !now.left[a]).map(([a]) => a);
 ok("PL-22c 1: an area that reads 0 has no LEFT line (delete it in the sweep's PR, so it can never rise again)", stale.length === 0, stale);
 console.log(`      left to sweep: ${Object.entries(now.left).map(([a, v]) => `${a} ${v.hex.length} hex, ${v.radius.length} radius`).join("; ") || "none"}`);
@@ -62,6 +65,9 @@ ok("PL-22c 2 mutation: a planted rounded-md in a page fails the guard", judge([[
 ok("PL-22c 2 mutation: a planted rounded-md in App.tsx or a shared component fails the guard", judge([["App.tsx", page("rounded-md")], ["components/x.tsx", page("bg-[#fff]")]]).swept.length === 2);
 const grown = judge([...all, ["runtime/zz-planted.tsx", page("rounded-md")]]);
 ok("PL-22c 2 mutation: one more off-token radius in an area still to sweep fails the guard", grown.rose.some((r) => r.startsWith("runtime/")), grown.rose);
+const oneFile = all.find(([f, t]) => f.startsWith("runtime/") && t.includes("rounded-md"))?.[0];
+const cut = judge(all.map(([f, t]) => [f, f === oneFile ? t.replace("rounded-md", "rounded-lg") : t] as [string, string]));
+ok("PL-22c 2 fail case: one off-token radius removed from an area still to sweep, with LEFT not lowered, fails the guard", !!oneFile && cut.fell.some((r) => r.startsWith("runtime/")), cut.fell);
 ok("PL-22c 2: the generated tokens.css is not read (its colours are the token file's)", judge([["styles/tokens.css", ":root{--a:#123456}"]]).swept.length === 0 && !judge([["styles/tokens.css", ":root{--a:#123456}"]]).left["styles/"]);
 ok("PL-22c 2: a comment naming a colour or a radius is not code", judge([["pages/x.tsx", "// was #7c3aed and rounded-md\nexport const a = 1;"]]).swept.length === 0);
 ok("PL-22c 2: the shared scan still finds PL-22b's forms (hex joined by _, a one-corner radius in code)", rawHex("x.tsx", `const a = "shadow-[0_0_0_1px_#7c3aed]";`) === 1 && offTokenRadii("x.tsx", `const s = { borderTopLeftRadius: 6 };`).length === 1);

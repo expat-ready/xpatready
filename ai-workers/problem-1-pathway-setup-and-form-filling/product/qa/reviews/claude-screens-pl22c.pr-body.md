@@ -46,14 +46,22 @@ Docs read: none (no new library API; Tailwind 4.3.1's radius scale was read for 
 
 Card: `web/src/MODULE.rows/PL-22c.md`.
 
+## Review findings, each answered once
+* Reviewer round 1 on c7bcb91ea3c8dddcafe8c1a82601d7414a313ee7: **Approve**, 0 Important, 3 Nit, 1 Pre-existing, journey score 9/10 (`screens/PL-22c/review.md`, `journey-test-reviewer-2026-12-15.md`). It re-ran the guard (11/0; 10/1 on main's web/src in a worktree), read the computed AI colours in both themes (unchanged), ran `check_cost_warning_browser.cjs` 33/0, and found no test depending on the removed classes (the `div.rounded-xl` lookups are on the preview's forms view, not the phone frame).
+  * Nit 1 (the cost warning does not "read as before"): fixed in this push; "On the demo" names the new colours.
+  * Nit 2 (the guard's card is the shell's, so a PR touching only `components/`, `pages/` or `runtime/` would not run it): fixed in this push; `MODULE.rows/PL-22c.md` with the guard's Tests line on those three cards (`module-suites.py` now picks it for a `runtime/` or `pages/` file). `modules/` and `styles/` are the shell card's paths already.
+  * Nit 3 (`LEFT` never tightens): fixed in this push; an area that falls below its `LEFT` numbers fails until they are lowered, with a fail case (one `rounded-md` removed from one `runtime/` file). Guard 13/0.
+  * Pre-existing: `App.tsx:111` asks `/api/demo/status` as the current person, which answers 403 for the Case officer and the client, so the case screens log a console error (a strict journey run would fail on it). Not in `qa/BUGS.md`; see Questions.
+
 ## Questions
+* Question for the tech lead (pre-existing, reviewer): `App.tsx:111` fetches `/api/demo/status` as user-O and user-P and gets 403, a console error on the case screens. I recommend a qa bug and a small fix (ask it as the demo, or skip it for actors without the right).
 * Question for the tech lead (split): the row's sweep is 75 files, over its 30-file line, so I split it by area into 4 PRs as the row says (above). Parts 2–4 follow this one in order, one PR each. Tell me if you want another cut.
 * Question for the tech lead (open from #7184, not answered there): should PL-22c's guard also cover non-hex colours (Tailwind's palette such as `bg-black/40`, `rgb()`), the round-2 fixture list (`--er-radius-*` redefined, `-webkit-border-radius`, `solid#hex`, `setProperty`), and require Tailwind's `--radius-sm/lg/xl` to read `var(--er-radius-*)`? The row names raw hex and off-token radius only, so this PR does only those. I recommend the `--radius-*` link in part 4 (one `@theme` block in `index.css`, no visual change) and the rest as its own small row, since non-hex colours touch many more files.
 * Question for the tech lead (part 3): `modules/front-office/embed/form-embed.js` (14 hex, 4 radii) is the enquiry form drawn on a firm's own website in a shadow root, plain JavaScript served as is with no build. It cannot read our CSS variables. I recommend that the API fill its colours from `tokens.tokens.json` when serving it (`api/src/front-office/sales/embed.ts`), so the file holds role names, not hex. The alternative is to name it a token file in the guard with a one-line reason.
 * Question for the tech lead (part 4): `styles/levels.css` (21 hex) is the W1 level colours sheet (founder 27 Oct, VS-1..VS-9). I recommend moving its values into `tokens.tokens.json` as a level ramp and generating them (`check_w1_level_tokens.ts` keeps proving their contrast), rather than naming `levels.css` a token file.
 * Note for the tech lead: this PR changes `studio/tools/hex-baseline.json` (a gate path for the ready opener, rule 3), as PL-22b did.
 
-On the demo: after merge, at :4400, open the Studio's pages. Boxes and buttons have slightly rounder corners (8 px); the violet AI marks and the amber cost warning read as before.
+On the demo: after merge, at :4400, open the Studio's pages. Boxes and buttons have slightly rounder corners (8 px); the violet AI marks read exactly as before. The cost warning changes a little: its border is the warning orange (#ff8500 at 40%) and its icon the warning text colour (#663200 in light, #ffb454 in dark), the roles the Withdraw action uses, where both were the one amber #b45309 before.
 Cost: US$0, live AI off.
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
