@@ -799,7 +799,7 @@ export class Runtime {
     const v = caseView(s, this.peopleOf(c), st.answers, st.rows, "sqr", new Date(), st.groups, { background: this.backgroundOf(c), youAre: own }); // PL-16: "you" is the link's adult
     const others = new Set(c.participants.filter((p) => !keep(p.subjectId)).map((p) => p.subjectId));
     const labels = (k: boolean) => new Set(c.participants.filter((p) => keep(p.subjectId) === k).map((p) => p.subject.label));
-    return { case: { id: c.id, reference: caseName(c), people: c.participants.filter((p) => keep(p.subjectId)).map((p) => ({ subject_id: p.subjectId, role: p.role, label: p.subject.label, applies: p.applies })) }, own,
+    return { case: { id: c.id, reference: caseName(c), case_number: c.caseNumber /* F-10 (QA-1305) */, people: c.participants.filter((p) => keep(p.subjectId)).map((p) => ({ subject_id: p.subjectId, role: p.role, label: p.subject.label, applies: p.applies })) }, own,
       ...withoutHidden(v, others, labels(false), labels(true)) };
   }
 

@@ -547,7 +547,7 @@ function SqrOverview({ view, open }: { view: View; open: (i: number) => void }) 
     <div className="mx-auto max-w-xl space-y-5">
       <div>
         <div className="flex items-center gap-1"><h1 className="text-2xl font-semibold">{link || io.mode === "portal" ? "Your questions" : "Client questionnaire"}</h1><HelpTip id={link ? "your-questions" : "questionnaire"} /></div>
-        <p className="mt-1 text-sm text-text-muted">{link ? `Case ${caseWords(view.case)}. You answer your own questions. Each answer is saved when you press Save; to come back later, open your link again and ask for a new code.` : <>Case {view.case.case_number /* F-10 (QA-1305): the number, as the portal reads it */}. You answer for everyone travelling on this application{relativesWords(view)}. Each answer is saved when you press Save; you can stop and come back at any time.</>}</p>
+        <p className="mt-1 text-sm text-text-muted">{link ? `Case ${view.case.case_number || caseWords(view.case) /* F-10 (QA-1305): the number; the reference only if none came */}. You answer your own questions. Each answer is saved when you press Save; to come back later, open your link again and ask for a new code.` : <>Case {view.case.case_number /* F-10 (QA-1305): the number, as the portal reads it */}. You answer for everyone travelling on this application{relativesWords(view)}. Each answer is saved when you press Save; you can stop and come back at any time.</>}</p>
       </div>
       <RecordedForYou view={view} open={open} />
       <div className="rounded-xl border border-border bg-surface-raised p-4">

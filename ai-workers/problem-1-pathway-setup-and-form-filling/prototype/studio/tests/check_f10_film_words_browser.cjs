@@ -53,7 +53,7 @@ const body = async (p) => p.locator("body").innerText();
           ok(`QA-1304 pass: no decision number, "US$0" or "Paying is not built" on the case while recording @${w}`, !/P-\d{2,4}|US\$0|Paying is not built/.test(t), (t.match(/P-\d{2,4}|US\$0|Paying is not built/g) || []).join(", "));
           ok(`QA-1305 pass: the place line and the tab name the case ${number}, not ${reference} @${w}`, /^C-\d{4}-\d{5}$/.test(number) && top.includes(number) && title.includes(number) && !title.includes(reference ?? "\u0000"), title);
         } else {
-          ok(`QA-1304 fail-side: with recording off the fee basis keeps its build note, and still no decision number or "US$0" @${w}`, /Paying is not built/.test(t) && !/P-380|US\$0 /.test(t.replace(/US\$0\.\d+/g, "")), (t.match(/P-380|US\$0/g) || []).join(", "));
+          ok(`QA-1304 fail-side: with recording off the fee basis keeps its build note, and still no decision number or "US$0" @${w}`, /Paying is not built/.test(t) && !/P-380|US\$0(?![.\d])/.test(t), (t.match(/P-380|US\$0/g) || []).join(", "));
           ok(`QA-1305 fail-side: the firm's own reference is still on the case (Details), moved from the line, never removed @${w}`, !reference || t.includes(reference));
         }
         await c.close();
@@ -68,7 +68,7 @@ const body = async (p) => p.locator("body").innerText();
     { const c = await ctxAt(b, 390, { actor: caseRow.client }); const p = await c.newPage();
       await p.goto(`${BASE}/cases/${family}/questionnaire`, { waitUntil: "networkidle" }); await p.waitForTimeout(1200);
       const t = await body(p);
-      ok("QA-1305 pass: the client reads \"Case C-…\", not the firm's reference", t.includes(`Case ${number}.`) && !t.includes(`Case ${reference}`), (t.match(/Case [^\n.]*\./) || [""])[0]);
+      ok("QA-1305 pass: in the portal the client reads \"Case C-…\", not the firm's reference (unchanged from main; the link's line is checked below)", t.includes(`Case ${number}.`) && !t.includes(`Case ${reference}`), (t.match(/Case [^\n.]*\./) || [""])[0]);
       await c.close(); }
     // QA-1306: one send as the officer, then the client's link at 390 px; the code from the demo inbox.
     for (const rec of ["on", "off"]) {
@@ -84,15 +84,27 @@ const body = async (p) => p.locator("body").innerText();
       const link = (await inbox()).find((m) => m.kind === "link");
       if (rec === "on") ok("QA-1306 pass: the link email names the firm", !!link && link.body.startsWith(`${FIRM} asked you`) && !/a firm is handling/.test(link.body), link ? link.body.split("\n")[0] : "no link email");
       if (link) {
-        const q = await (await ctxAt(b, 390, { recording: rec })).newPage();
-        await q.goto(`${BASE}${link.link}`, { waitUntil: "networkidle" }); await q.getByRole("button", { name: "Send me a code" }).click(); await q.waitForTimeout(1200);
+        // Recording on at 1440 (the header shows the frame's title there); off at 390.
+        const q = await (await ctxAt(b, rec === "on" ? 1440 : 390, { recording: rec })).newPage();
+        await q.goto(`${BASE}${link.link}`, { waitUntil: "networkidle" }); await q.getByRole("button", { name: "Send me a code" }).waitFor({ timeout: 20_000 });
+        if (rec === "on") { // review r1 I2: the first page a client sees, "Check it's you", before any code
+          await q.waitForFunction((f) => document.title.includes(f), FIRM, { timeout: 10_000 }).catch(() => null);
+          const h = await q.locator("header").first().innerText(), tab0 = await q.title();
+          ok("QA-1306 pass: the link's first page (before the code) names the firm in its header and tab @1440", h.includes(FIRM) && tab0 === `Your questions · ${FIRM}`, `${h.replace(/\s+/g, " ").slice(0, 60)} | ${tab0}`);
+        }
+        await q.getByRole("button", { name: "Send me a code" }).click(); await q.waitForTimeout(1200);
         const code = (((await inbox()).find((m) => m.kind === "code") || {}).body || "").match(/(\d{3}) ?(\d{3})/);
         await q.locator("input").first().fill(code ? code[1] + code[2] : ""); await q.getByRole("button", { name: "Continue" }).click();
         await q.getByText("Before you start").waitFor({ timeout: 20_000 });
-        const t = await body(q), tab = await q.title();
+        const t = await body(q), tab = await q.title(), header = await q.locator("header").first().innerText();
         if (rec === "on") {
           ok('QA-1306 pass: the client\'s first page names the firm and has no "Unconfirmed: no counsel"', !/Unconfirmed: no counsel/.test(t) && t.includes(`Your answers go to ${FIRM}`), t.split("\n").find((l) => /answers go to/.test(l)));
-          ok("QA-1306 pass: the client's page is named for the firm (header title and tab)", tab === `Your questions · ${FIRM}`, tab);
+          ok("QA-1306 pass: Before you start is named for the firm (header title and tab) @1440", header.includes(FIRM) && tab === `Your questions · ${FIRM}`, tab);
+          // review r1 I1: the client's own questions read the case number (the link's page, not the portal's).
+          await q.getByRole("button", { name: "Continue to my questions" }).click();
+          await q.getByText(/You answer your own questions/).waitFor({ timeout: 20_000 });
+          const qs = await body(q);
+          ok(`QA-1305 pass: on their own link the client reads "Case ${number}.", not the firm's reference`, qs.includes(`Case ${number}.`) && !qs.includes(reference ?? "\u0000"), (qs.match(/Case [^\n.]*\./) || [""])[0]);
         } else ok('QA-1306 fail-side: with recording off our counsel tag is shown (the switch hides it)', /Unconfirmed: no counsel/.test(t) && t.includes(`Your answers go to ${FIRM}`));
         await q.context().close();
       } else ok(`QA-1306: a link email arrived (recording ${rec})`, false, "no link email");

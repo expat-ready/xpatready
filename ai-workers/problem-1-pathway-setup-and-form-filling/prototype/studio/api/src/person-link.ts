@@ -322,7 +322,14 @@ export class PersonLinks {
     const l = await this.linkByToken(body), now = new Date();
     const newer = l.supersededById ? (await this.db.personLink.findUnique({ where: { id: l.supersededById }, select: { sentAt: true } }))?.sentAt : null;
     const dead = deadWords(rowOf(l, newer), now) ?? (await this.stillAdult(l) ? null : LINK_WORDS.notAdult); // read only: it dies when used
-    return dead ? { state: "dead", why: dead } : { state: "live", email_masked: l.addressMasked, accepted: !!l.acceptedAt };
+    if (dead) return { state: "dead", why: dead };
+    return { state: "live", email_masked: l.addressMasked, accepted: !!l.acceptedAt, firm: await this.firmNameOfCase(l.caseId) };
+  }
+  /** F-10 (QA-1306): the case's firm's name for the client's own pages (null: no platform firm for its key). */
+  private async firmNameOfCase(caseId: string): Promise<string | null> {
+    const c = await this.db.case.findUnique({ where: { id: caseId }, select: { firmKey: true } });
+    const firmId = c ? await firmIdByKey(this.db, c.firmKey) : null;
+    return firmId ? firmNameById(this.db, firmId) : null;
   }
 
   /** POST /api/link/code/send: "Send me a code" (a button, never on opening). A new 6-digit code replaces the last one. */
@@ -443,9 +450,8 @@ export class PersonLinks {
 
   async me(auth: H) {
     const { link, person, session } = await this.signed(auth);
-    const c = await this.db.case.findUnique({ where: { id: link.caseId }, select: { reference: true, caseNumber: true, firmKey: true } });
-    // F-10 (QA-1306): the client reads the firm's name, on the consent card and in the page's header.
-    const firmId = c ? await firmIdByKey(this.db, c.firmKey) : null, firm = firmId ? await firmNameById(this.db, firmId) : null;
+    const c = await this.db.case.findUnique({ where: { id: link.caseId }, select: { reference: true, caseNumber: true } });
+    const firm = await this.firmNameOfCase(link.caseId); // F-10 (QA-1306): on the consent card and in the page's header
     return { case_id: link.caseId, subject_id: link.subjectId, person: person.subject.label, case_reference: c ? caseName(c) : null, email_masked: link.addressMasked, firm,
       consent_needed: !link.consentedAt, consent: LINK_WORDS.consentFor(firm), consent_note: LINK_WORDS.consentNote, expires_at: session.expiresAt.toISOString() };
   }

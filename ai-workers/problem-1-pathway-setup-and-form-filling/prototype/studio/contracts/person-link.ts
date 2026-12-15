@@ -99,7 +99,7 @@ export type PersonPrivacy = {
 export type PeoplePrivacy = { case_id: string; principal: string; people: PersonPrivacy[] };
 
 /** POST /api/link/open: what a link shows before its code (nothing is sent by opening it). */
-export type LinkOpened = { state: "live"; email_masked: string; accepted: boolean } | { state: "dead"; why: string };
+export type LinkOpened = { state: "live"; email_masked: string; accepted: boolean; /** F-10 (QA-1306): the firm's name, before the code */ firm?: string | null } | { state: "dead"; why: string };
 /** POST /api/link/code: the session (Bearer token for sessionStorage) and where it reaches. */
 export type LinkSession = { session: string; expires_at: string; case_id: string; subject_id: string; consent_needed: boolean };
 
