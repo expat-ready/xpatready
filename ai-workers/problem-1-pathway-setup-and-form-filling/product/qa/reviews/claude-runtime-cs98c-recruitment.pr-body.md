@@ -101,3 +101,8 @@ Report: `qa/reviews/cs98c-review-fresh3.md`. It confirmed the second fresh revie
 Mutation: api/src/case-delivery/corporate/setup.ts the WHICH_WARNING refusal removed -> check_cs98c_recruitment.ts fails (fresh3 I1 fail and pass FAIL, 41/43, exit 1)
 
 Checks on this head: `check_cs98c_recruitment.ts` **43/43** and `check_cs98b_lmia_setup.ts` **47/47** on the isolated copy; `npm run typecheck`: PASS (no new errors); eslint on the changed files: clean.
+
+## Main merged again (tech lead's ruling); the report adapter's port contract
+* origin/main (05413e435c) is merged in, with no conflict, and main touched none of this PR's files. The migration still sorts after main's newest, 20261214210000 (`migration-slots.py check`: PASS). The fourth fresh review approved 2ef290be12 (0 Important, 3 Nits; its report is on the PR as a comment).
+* Found while running the suites on the merged head: PF-18np's DW4 (`tools/check-port-contracts.mjs`) failed because `RecruitmentReportDocuments`, a real DocumentRenderPort adapter, ran no contract. Fixed: `check_cs98c_recruitment.ts` now runs `documentRenderPortContract` on it (3 of 3 cases), and `check-port-contracts.mjs` reports no FAIL.
+* On the isolated copy, merged head: `check_cs98c_recruitment.ts` **47/47**, `check_cs98b_lmia_setup.ts` **47/47**, `check_cs98a_corporate_schema.ts` **33 passed, 0 failed**, `check_pf18np_port.ts` **11 passed, 0 failed**; `npm run typecheck` PASS (no new errors); eslint clean.
