@@ -1,5 +1,5 @@
 Title: CS-98c part 2 (R1.80): reminders on the LMIA recruitment dates, and part 1's review nits (API)
-Base: main · Head: claude/runtime-cs98c-part2 · Draft · stacked on #7083 (CS-98c part 1): until it merges this PR's diff includes it; review this PR's own change as `git diff <#7083's head>...HEAD` (three dots; #7083's head is c54a2b7b80 now)
+Base: main · Head: claude/runtime-cs98c-part2 · Draft · stacked on #7083 (CS-98c part 1): until it merges this PR's diff includes it; review this PR's own change as `git diff <#7083's head>...HEAD` (three dots; #7083's head is 81c2245926 now)
 
 **CS-98c part 2 (R1.80, GJ7 Employer and LMIA), runtime lane.** No migration, no new package, no screen. Live AI off, US$0.
 
@@ -110,3 +110,6 @@ https://claude.ai/code/session_0142rSKJLKR3hD5fXSNsZSRr
 * CI's parts (22) was red for the same reason as #7083's parts (6). PF-8b F7's `check_pf8b_f7_data_walls.ts` failed on part 1's migration (the key and CHECK on the walled `corp_recruitment_channel` were not in a guarded DO block). This PR has no fix of its own: part 1's fixed head c54a2b7b80 is merged in, with no conflict.
 * Checks on the merged head: `check_pf8b_f7_data_walls.ts` **17/17**. On a fresh isolated copy: `check_cs98c_reminders.ts` **19/19**, `check_csdl1_deadlines.ts` **64/64**, `check_cs98c_recruitment.ts` **53/53**, `check_cs98b_lmia_setup.ts` **47/47**, and `prisma migrate status` up to date. migration-slots PASS (one migration, part 1's).
 * Line 2 of this body now points at `git diff <#7083's head>...HEAD`, instead of the old commit (the last fresh review's Nit 2).
+
+## Round 5 (tech lead, Lead 4): part 1's re-dated migration merged in
+* Part 1's head 81c2245926 is merged in, with no conflict. It re-dates the migration to `20261216010000_shared__cs98c_recruitment`, after main's newest (`20261215230000`), with the SQL unchanged. This PR has no migration or code change of its own (migration-slots PASS). On a fresh isolated copy: `prisma migrate status` is up to date, `check_cs98c_reminders.ts` **19/19**, `check_cs98c_recruitment.ts` **53/53**.
