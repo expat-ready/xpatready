@@ -118,7 +118,7 @@ export class RecruitmentReminders {
 
   /** The file's current officer and lead representative, as the firm's staff ids (CS-DL1's match). */
   private async recipients(caseId: string, firmId: string): Promise<string[]> {
-    const team = await this.p.db.caseTeamMember.findMany({ where: { caseId, endedAt: null, role: { in: RECIPIENT_ROLES } }, select: { userId: true } });
+    const team = await this.p.db.caseTeamMember.findMany({ where: { caseId, firmId, endedAt: null, role: { in: RECIPIENT_ROLES } }, select: { userId: true } });
     const ids = [...new Set(team.map((t) => t.userId))];
     const staff = await this.p.db.platformStaff.findMany({ where: firmScope(firmId, { OR: [{ actorId: { in: ids } }, { id: { in: ids.filter((i) => UUID.test(i)) } }] }), select: { id: true } });
     return staff.map((x) => x.id);

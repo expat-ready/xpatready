@@ -96,3 +96,13 @@ https://claude.ai/code/session_0142rSKJLKR3hD5fXSNsZSRr
 * Part 1's head bfccca3403 is merged in. It answers the fresh review of 2c03d4953a: a run gives dates only if its record can reach the minimum, so an ad still posted but recorded to end short has no earliest-complete date. Here, that means it plans no "complete.<req>" reminder, which is right: that date never comes. No reminder code changes.
 * Checks on the merged head, isolated copy: `check_cs98c_reminders.ts` **19/19**, `check_cs98c_recruitment.ts` **51/51**, `check_csdl1_deadlines.ts` **64/64**, `check_cs98b_lmia_setup.ts` **47/47** (run on its own; one run while another copy was busy read 10/17 and was not counted); `tools/check-port-contracts.mjs` 0 problems; `npm run typecheck` PASS (15 known, no new).
 
+## Round 3 (tech lead, Lead 4): part 1's head eee155f99d merged in; this PR's file on the firm-wall census
+* Part 1's head eee155f99d is merged in, with no conflict. It brings main, part 1's CS-W3 census entry and the migration re-dated to `20261215110000_shared__cs98c_recruitment` (SQL unchanged). This PR adds no migration of its own (`migration-slots.py check`: PASS, one migration, part 1's).
+* The CS-W3 census on this head named this PR's `case-delivery/corporate/recruitment-reminders.ts`: it queries case tables and was on no list. It is now on SETS_FIRM, beside CS-DL1's reminders sweep, because it has a queue entry (the job handler) and sets its job's firm (`withFirm`). The job reads the file by id and that firm, and the staff by `firmScope`. The team read (`caseTeamMember`) now names the firm as well. The plan and sync run inside the recruitment request after `reach()` proved the firm. `check_cs98c_reminders` DW9 fail already shows that a job whose firm is not the file's tells nobody. The census counts move to 84 files and 14 SETS_FIRM.
+* Checks on fresh isolated copies:
+  * `check_csw3_firm_scope.ts` **166/166**; its planted-file fail case still fails the census.
+  * `check_csw4_walls.ts` **65 passed, 0 failed**.
+  * `check_cs98c_reminders.ts` **19/19**, `check_cs98c_recruitment.ts` **53/53**, `check_csdl1_deadlines.ts` **64/64**, `check_cs98b_lmia_setup.ts` **47/47**.
+  * `prisma migrate status`: up to date.
+  * `tools/check-port-contracts.mjs`: 0 problems. `npm run typecheck`: PASS (15 known, no new). eslint on the changed files: clean.
+
