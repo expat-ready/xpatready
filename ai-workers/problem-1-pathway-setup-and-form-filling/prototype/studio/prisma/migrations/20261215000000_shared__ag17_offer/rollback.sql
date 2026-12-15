@@ -8,5 +8,5 @@ ALTER TABLE "fo_retainer" DROP CONSTRAINT IF EXISTS "fo_retainer_kind_not_job_of
 DROP TABLE IF EXISTS "corp_job_offer";
 DELETE FROM "fo_retainer_template" WHERE "kind"::text = 'JOB_OFFER';
 DROP FUNCTION IF EXISTS corp_job_offer_write_once();
-DELETE FROM "_prisma_migrations" WHERE migration_name = '20261214200000_shared__ag17_offer';
+DELETE FROM "_prisma_migrations" WHERE migration_name = '20261215000000_shared__ag17_offer';
 COMMIT;
