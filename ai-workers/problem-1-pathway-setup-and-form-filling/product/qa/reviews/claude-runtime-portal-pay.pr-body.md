@@ -15,7 +15,7 @@ Migration: three nullable columns on `money_invoice` (client money's own table: 
 2. `api/src/portal-todos.ts`: a "To pay" to-do per such invoice on each own, open, portal-on case (`door: "pay"`, amount due, the invoice's due date), and `POST /api/portal/todos/:id/pay` → the pay page's path. Another client's or firm's, paid, cancelled, portal-off or malformed → the portal's one 404. No staff key; staff `makeLink` unchanged.
 3. Portal Home (`web/src/modules/portal/home-page.tsx`, knock-on, see Questions): a payment to-do shows its amount due and a "Pay Invoice INV-…" button that asks for the path and opens the pay page. The pay page itself (`pay-page.tsx`, CP1-MONEY-DOOR's) is not touched.
 
-**Status.** Steps 1-3 built and tested (below). Round 1 (`2ef1d0c343`): reviewer Changes (4 Important), breaker 1 Major + 5 Minor; all answered below in the round-2 head. Round 2 (`9532ea14f8`): reviewer Block (1 Important left, R2-1, as REVIEW.md §6 names an Important open after round 2), breaker no Blocker or Major (3 Minor); all answered below in the round-3 head. A third round needs the Lead's `Lead allows round 3:` line or a fresh reviewer's whole-head review (REVIEW.md §6). The Lead reads the diff before the label (money, migration).
+**Status.** Steps 1-3 built and tested (below). Round 1 (`2ef1d0c343`): reviewer Changes (4 Important), breaker 1 Major + 5 Minor; all answered below in the round-2 head. Round 2 (`9532ea14f8`): reviewer Block (1 Important left, R2-1, as REVIEW.md §6 names an Important open after round 2), breaker no Blocker or Major (3 Minor); all answered below in the round-3 head. The Lead allowed round 3, diff only (comment 7722061768). The Lead reads the diff before the label (money, migration).
 
 ## Round 1 answers
 * Review I1 = break M1 (an expired card page with two live links): fixed in `session()` (`pay_page_link_hash`, `pay_page_turn`); fail test `PAY Y6` (email, portal, email, portal: each a live page; a repeat the same page) failed on 2ef1d0c (pages 404 ×4) and passes now.
@@ -40,7 +40,14 @@ Done when (the row): `tests/check_cp1_portal_pay.ts`, each with a pass and a fai
 
 Stop after 3 tries on any one step.
 
-## Questions
+## Questions (answered by the tech lead, Lead 3: comments 7720997979, 07:53 IST, and 7722061768, 08:55 IST)
+Answers: (1) agreed, no guessed case: the to-do stays keyed on `case_id`; (2) agreed, only invoices billed to the signed-in client's own person, until the founder says otherwise; (3) agreed, `web/src/modules/portal/home-page.tsx` stays in this PR's scope. The migration is read as additive (08:55 IST); round 3 allowed, diff only.
+
+## Follow-ups (rows the tech lead adds to BACKLOG in the next records PR)
+* Client money sets a case on a draft invoice (FO-7b), so payment to-dos appear on real invoices (Question 1).
+* A shared lock and limit (in the database or a shared store) for `oneAtATime` and the portal Pay limit, before the API runs as several instances (review R2-3, break R2-m3).
+
+The questions as first asked:
 1. **Invoices carry no case today.** No route sets `money_invoice.case_id` (`client-money/invoices/drafts.ts:91` creates every draft without one), so on a real copy no payment to-do appears until an invoice carries its case. The check gives its Sample invoices a case by SQL on the draft. Recommendation: a follow-up row for client money to take a case on a draft (FO-7b), rather than guessing a case for a case-less invoice here.
 2. **Whose invoices.** Only invoices billed to the signed-in client's own person count (not a company's, nor a family member's on the same case). Recommendation: keep that until the founder says otherwise.
 3. **Home touched.** The row names api files only, but Home's reader (`door: z.literal("questions")`) would refuse a "pay" door, so Home needs the button. Recommendation: keep it here (small, no new screen); screens can restyle later.
