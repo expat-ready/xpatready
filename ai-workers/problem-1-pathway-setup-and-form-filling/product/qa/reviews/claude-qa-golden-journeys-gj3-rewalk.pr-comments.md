@@ -15,3 +15,7 @@ Reviewer: Approve d0deecf9035395c116ac50d931b151d95b6227e1
 Round 3 (diff-only reviewer, fresh context, 15 Dec): merge of origin/main 735be01ee1 into 695b41fbdd. Every file other than the branch's own eight is byte-identical to main. BUGS.md is a clean 3-way merge: main's file minus only the QA-1263 row. BUGS-CLOSED.md is a union: all of main's rows, plus QA-1263, QA-1266 and QA-1267 once each, with no conflict markers. Already on main, not from this merge: QA-1124 appears twice.
 
 Reviewer: Approve 47c1ef7f4f1afff73c901785dd13b5daa8a4d83d
+
+Round 4 (diff-only reviewer, fresh context, 15 Dec): merge of origin/main 5312cf4430 (#7202) into e645634a65. The branch has the same 8 own files as before, unchanged by the merge. Every other file is identical to main. BUGS.md is the clean 3-way merge: main's file minus only the QA-1263 row. BUGS-CLOSED.md is a union: main's file plus QA-1263, QA-1266 and QA-1267 once each, with no conflict markers. QA-1124 and QA-388 already appear twice on main; this merge did not cause that.
+
+Reviewer: Approve 1719215caa44cbf1f3223dd4979c2f34f8a49775
