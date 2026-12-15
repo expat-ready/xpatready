@@ -86,3 +86,9 @@ Report: posted on the PR as a comment. Its one Important was about this body, no
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
 
 https://claude.ai/code/session_0142rSKJLKR3hD5fXSNsZSRr
+
+## Part 1's fix and main merged in (the tech lead's ruling)
+* Part 1's head 2c03d4953a is merged in. It fixes the fresh review's I1: a too-short run carries no dates. This PR plans "complete.<req>" only while the requirement is neither EXPIRED nor TOO_SHORT, and "latest.<req>" only while it is MINIMUM_MET or WINDOW_CLOSING, so no reminder rule changes. origin/main is merged in too: it adds qa records and one qa test, with no conflict.
+* The fresh review of e064b9a646 approved it (0 Important, 3 Nits), and its line is in that hand-over comment.
+* Checks on the merged head, isolated copy: `check_cs98c_reminders.ts` **19/19**, `check_cs98c_recruitment.ts` **49/49**, `check_csdl1_deadlines.ts` **64/64**, `check_cs98b_lmia_setup.ts` **47/47**; `tools/check-port-contracts.mjs` 0 problems; `npm run typecheck` PASS (15 known, no new); `migration-slots.py check` PASS.
+
