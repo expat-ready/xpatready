@@ -20,7 +20,7 @@ fx_flaky_js() { echo 'const f=require("path").join(process.env.FX_STATE, require
 fx() {  # fx <case> <suite...>: a fresh fixture folder holding only these suites
   local d="$W/$1"; mkdir -p "$d/tests" "$d/state"; shift
   for s in "$@"; do case "$s" in
-    check_fx_ok*|check_dv_backbone_browser.cjs|check_screen01_api.ts) echo 'console.log("PASS fine"); console.log("1 passed")' ;;
+    check_fx_ok*|check_dv_backbone_browser.cjs|check_screen01_api.ts|check_b78_section_names.ts) echo 'console.log("PASS fine"); console.log("1 passed")' ;;
     check_fx_flaky*) echo 'const f=require("path").join(process.env.FX_STATE, require("path").basename(__filename)); const fs=require("fs"); const n=fs.existsSync(f)?Number(fs.readFileSync(f,"utf8")):0; fs.writeFileSync(f,String(n+1)); if(n===0){console.log("FAIL read ECONNRESET");process.exit(1)} console.log("PASS ok on try "+(n+1)); console.log("1 passed")' ;;
     check_fx_broken*) echo 'const f=require("path").join(process.env.FX_STATE, require("path").basename(__filename)); const fs=require("fs"); const n=fs.existsSync(f)?Number(fs.readFileSync(f,"utf8")):0; fs.writeFileSync(f,String(n+1)); console.log("FAIL a real break"); process.exit(1)' ;;
     check_fx_slow*) echo 'console.log("STOP waited 20 min"); process.exit(124)' ;;
@@ -230,7 +230,7 @@ ok "B122: two parts with the same automatic quarantine run every other suite exa
 # passes and says so; a shard dealt only quarantined units gives their rows and passes; a choice that runs nothing
 # without shards still fails; a unit dealt to a shard that leaves no row fails. The choice comes from --changed over a
 # synthetic one-file commit (a root note): the selector then picks its smoke set, as in a PR check. Of it, this folder
-# holds check_dv_backbone_browser.cjs (9 s in suite-times.tsv) and check_screen01_api.ts (quarantined: weight 0), so
+# holds check_dv_backbone_browser.cjs (timed above 0 s in suite-times.tsv) and check_screen01_api.ts (quarantined: weight 0), so
 # with 3 shards the deal is dv_backbone → 1, screen01_api → 2 (the first least-loaded), nothing → 3. Review m1: a
 # sharded choice that deals no unit at all (TURN 0: nothing chosen exists) is still a FAIL on every shard.
 SB=$(git rev-parse HEAD); SBLOB=$(printf 'check-flaky fixture\n' | git hash-object -w --stdin)
@@ -265,19 +265,46 @@ ok "#1660: a unit dealt to a shard that leaves no row fails, by name" "$(grep -q
 # 7e. 15 Nov (nightly part 8 stopped twice at its 59-minute limit): a quarantined suite weighs its suite-times.tsv time
 # in the deal where it runs (the nightly full set: no --changed, no --skip-quarantined), 0 only where it is skipped; and
 # under CI each suite's start is one stderr line, so a part stopped at its job limit still shows where its time went.
-# Fixture: dv_backbone and screen01_api (on the static QUARANTINE list, timed above dv_backbone) on 2 shards. The deal is
+# Fixture: dv_backbone and b78_section_names (on the static QUARANTINE list, timed above dv_backbone: 1230 s, its kept hang
+# weight; screen01_api was the fixture until SUITE-SHARD-BALANCE measured dv_backbone at 20 s, above its 19) on 2 shards. The deal is
 # read from the rows (ran: PASS or FAIL), so a copy without tsx (the .ts fixture then exits 127) tests it too.
-qt=$(awk -F'\t' '$1 == "check_screen01_api.ts" { print $2 }' "$T/suite-times.tsv")
-ok "15 Nov set-up: screen01_api (quarantined) is timed above dv_backbone, so the two deals differ" "$([ "${qt:-0}" -gt "${dvt:-0}" ] && echo 1)" "screen01_api ${qt:-none} s, dv_backbone ${dvt:-none} s: rework 7e's fixture"
-fx qw check_dv_backbone_browser.cjs check_screen01_api.ts
+qt=$(awk -F'\t' '$1 == "check_b78_section_names.ts" { print $2 }' "$T/suite-times.tsv")
+ok "15 Nov set-up: b78_section_names (quarantined) is timed above dv_backbone, so the two deals differ" "$([ "${qt:-0}" -gt "${dvt:-0}" ] && echo 1)" "b78_section_names ${qt:-none} s, dv_backbone ${dvt:-none} s: rework 7e's fixture"
+fx qw check_dv_backbone_browser.cjs check_b78_section_names.ts
 qw1=$(SUITES_QUARANTINE_AUTO= rs qw --shard 1/2); cp "$W/qw.out" "$W/qw1.out"
 qw2=$(SUITES_QUARANTINE_AUTO= rs qw --shard 2/2)
-ok "15 Nov fail-before: in the nightly set the quarantined suite weighs its time (screen01_api on 1/2, dv_backbone on 2/2; main dealt it 0 s)" "$(grep -qE '^\| check_screen01_api\.ts \| (PASS|FAIL) \|' "$W/qw1.out" && ! grep -q dv_backbone "$W/qw1.out" && grep -qE '^\| check_dv_backbone_browser\.cjs \| PASS \|' "$W/qw.out" && ! grep -q screen01_api "$W/qw.out" && echo 1)" "exits $qw1 $qw2; 1/2: $(srow "$W/qw1.out"); 2/2: $(srow "$W/qw.out")"
+ok "15 Nov fail-before: in the nightly set the quarantined suite weighs its time (b78_section_names on 1/2, dv_backbone on 2/2; main dealt it 0 s)" "$(grep -qE '^\| check_b78_section_names\.ts \| (PASS|FAIL) \|' "$W/qw1.out" && ! grep -q dv_backbone "$W/qw1.out" && grep -qE '^\| check_dv_backbone_browser\.cjs \| PASS \|' "$W/qw.out" && ! grep -q b78_section_names "$W/qw.out" && echo 1)" "exits $qw1 $qw2; 1/2: $(srow "$W/qw1.out"); 2/2: $(srow "$W/qw.out")"
 qs1=$(SUITES_QUARANTINE_AUTO= rs qw --skip-quarantined --shard 1/2); cp "$W/qw.out" "$W/qs1.out"
 qs2=$(SUITES_QUARANTINE_AUTO= rs qw --skip-quarantined --shard 2/2)
-ok "15 Nov: where it is skipped (--skip-quarantined) it still weighs 0 (dv_backbone on 1/2, screen01_api's quarantined row on 2/2)" "$(grep -qE '^\| check_dv_backbone_browser\.cjs \| PASS \|' "$W/qs1.out" && grep -qE '^\| check_screen01_api\.ts \| quarantined \|' "$W/qw.out" && [ "$qs1$qs2" = 00 ] && echo 1)" "exits $qs1 $qs2; 1/2: $(srow "$W/qs1.out"); 2/2: $(srow "$W/qw.out")"
+ok "15 Nov: where it is skipped (--skip-quarantined) it still weighs 0 (dv_backbone on 1/2, b78_section_names's quarantined row on 2/2)" "$(grep -qE '^\| check_dv_backbone_browser\.cjs \| PASS \|' "$W/qs1.out" && grep -qE '^\| check_b78_section_names\.ts \| quarantined \|' "$W/qw.out" && [ "$qs1$qs2" = 00 ] && echo 1)" "exits $qs1 $qs2; 1/2: $(srow "$W/qs1.out"); 2/2: $(srow "$W/qw.out")"
 c=$(SUITES_QUARANTINE_AUTO= CI=1 COPY_PREFIX= SUITES_LOCKS="$W/locks" SUITES_TESTS_DIR="$W/qw/tests" SUITES_OUT="$W/qw/out" FX_STATE="$W/qw/state" bash "$T/run-suites.sh" > "$W/qci.out" 2> "$W/qci.err"; echo $?)
-ok "15 Nov: under CI each suite's start is a stderr line (the job log), outside the summary table" "$(grep -qE '^run-suites: check_dv_backbone_browser\.cjs starts, [0-9]+ s into this part$' "$W/qci.err" && grep -qE '^run-suites: check_screen01_api\.ts starts' "$W/qci.err" && ! grep -q '^run-suites:' "$W/qci.out" && ! grep -q '^run-suites:' "$W/qw.err" && echo 1)" "exit $c; stderr: $(head -3 "$W/qci.err" | tr '\n' ' ')"
+ok "15 Nov: under CI each suite's start is a stderr line (the job log), outside the summary table" "$(grep -qE '^run-suites: check_dv_backbone_browser\.cjs starts, [0-9]+ s into this part$' "$W/qci.err" && grep -qE '^run-suites: check_b78_section_names\.ts starts' "$W/qci.err" && ! grep -q '^run-suites:' "$W/qci.out" && ! grep -q '^run-suites:' "$W/qw.err" && echo 1)" "exit $c; stderr: $(head -3 "$W/qci.err" | tr '\n' ' ')"
+
+# 7f. SUITE-SHARD-BALANCE (Lead 3, 15 Dec: three parts ran past their 50 minutes; their longest suites had no time and
+# were dealt as 30 s): every unit of the real full set lands in exactly one part, for n = 1, 2 and 24 (run-suites.sh
+# --list --shard i/n prints part i's units, by the deal itself); and suite-times.mjs, which refreshes the times from the
+# parts' tables, takes the median of a suite's PASS rows (one per part), ignores FAIL rows, keeps a quarantined suite's
+# row and an unmeasured suite's row, and drops a suite that is gone, whether it comes from a log or the old file (review
+# round 1, I2: SUITE_TIMES_FILE feeds a small old file). Reads files only; no suite runs.
+fullset=$(bash "$T/run-suites.sh" --skip-quarantined --list | sort)
+for n in 1 2 24; do
+  dealt=$(for i in $(seq 1 "$n"); do bash "$T/run-suites.sh" --skip-quarantined --list --shard "$i/$n"; done | sort)
+  dup=$(uniq -d <<< "$dealt" | head -3 | tr '\n' ' ')
+  ok "SUITE-SHARD-BALANCE: n=$n: the $n part(s) together hold every unit of the full set ($(grep -c . <<< "$fullset")), each exactly once" "$([ -n "$fullset" ] && [ "$dealt" = "$fullset" ] && [ -z "$dup" ] && echo 1)" "dealt $(grep -c . <<< "$dealt"), duplicates: ${dup:-none}, missing: $(comm -23 <(printf '%s\n' "$fullset") <(printf '%s\n' "$dealt") | head -3 | tr '\n' ' ')"
+done
+ok "SUITE-SHARD-BALANCE fail-before: the suites that overran 15 Dec's parts are timed (check_pl2_golden.ts, check_all_screens_sweep_browser.ts above 300 s; main had no row: 30 s)" "$(awk -F'\t' '($1 == "check_pl2_golden.ts" || $1 == "check_all_screens_sweep_browser.ts") && $2 > 300 { n++ } END { exit n != 2 }' "$T/suite-times.tsv" && echo 1)" "$(grep -E '^check_(pl2_golden|all_screens_sweep_browser)' "$T/suite-times.tsv" | tr '\n' ' ')"
+mkdir -p "$W/st"; PRT=ai-workers/problem-1-pathway-setup-and-form-filling/prototype
+printf '%s\n' '| check_dv_backbone_browser.cjs | PASS | 10 s | 1 passed |' '| check_dv_backbone_browser.cjs | PASS | 99 s | the same part again: not counted |' '| check_engine.ts | FAIL | 900 s | 0 passed |' '| check_b78_section_names.ts | PASS | 3 s | 1 passed |' '| check_gone_zz_from_log.ts | PASS | 5 s | a suite with no file |' > "$W/st/p1.log"
+printf '%s\n' '| check_dv_backbone_browser.cjs | PASS | 20 s | 1 passed |' '| check_engine.ts | PASS | 50 s | 1 passed |' > "$W/st/p2.log"
+printf '%s\n' '| check_dv_backbone_browser.cjs | PASS | 40 s | 1 passed |' > "$W/st/p3.log"
+printf '%s\n' '# an old times file' "$(printf 'check_b78_section_names.ts\t1230')" "$(printf 'check_engine.ts\t999')" "$(printf 'check_screen01_api.ts\t19')" "$(printf 'check_gone_zz_from_old.ts\t77')" > "$W/st/old.tsv"
+st=$(SUITE_TIMES_FILE="$W/st/old.tsv" node "$T/suite-times.mjs" --logs "$W/st/p1.log" "$W/st/p2.log" "$W/st/p3.log"); c=$?
+sv() { awk -F'\t' -v s="$1" '$1 == s { print $2 }' <<< "$st"; }
+ok "SUITE-SHARD-BALANCE: suite-times.mjs takes the median of the PASS rows, one per part (10, 20, 40: 20), ignores a FAIL row and replaces an old time (engine: 999 old, 50 measured)" "$([ "$c" = 0 ] && [ "$(sv check_dv_backbone_browser.cjs)" = 20 ] && [ "$(sv check_engine.ts)" = 50 ] && echo 1)" "exit $c; dv_backbone $(sv check_dv_backbone_browser.cjs), engine $(sv check_engine.ts)"
+ok "SUITE-SHARD-BALANCE: a quarantined suite keeps its old row (b78: 1230 s, its hang weight, not the fixture's 3 s) and an unmeasured one keeps its own (screen01_api: 19)" "$([ "$(sv check_b78_section_names.ts)" = 1230 ] && [ "$(sv check_screen01_api.ts)" = 19 ] && echo 1)" "b78 $(sv check_b78_section_names.ts), screen01_api $(sv check_screen01_api.ts)"
+ok "SUITE-SHARD-BALANCE (review I2): a suite with no file is dropped, from a log (check_gone_zz_from_log.ts) or the old file (check_gone_zz_from_old.ts); every row's suite exists" "$([ -n "$st" ] && [ -z "$(sv check_gone_zz_from_log.ts)" ] && [ -z "$(sv check_gone_zz_from_old.ts)" ] && ! grep -v '^#' <<< "$st" | cut -f1 | while read -r s; do [ -e "$PRT/studio/tests/$s" ] || [ -e "$PRT/studio/tests/runtime/$s" ] || [ -e "$PRT/tests/$s" ] || echo "$s"; done | grep -q . && echo 1)" "$(grep zz <<< "$st" | tr '\n' ' ')"
+c=$(node "$T/suite-times.mjs" > /dev/null 2>&1; echo $?)
+ok "SUITE-SHARD-BALANCE: suite-times.mjs without --runs or --logs writes nothing and exits 2" "$([ "$c" = 2 ] && echo 1)" "exit $c"
 
 # 7c. The b78 hang (6 Nov): the runner gives every suite /dev/null as stdin and timeout -k, and writes a hung suite's
 # processes to its log. Each case runs under an outer limit, on this runner and on a copy with main's old plain
