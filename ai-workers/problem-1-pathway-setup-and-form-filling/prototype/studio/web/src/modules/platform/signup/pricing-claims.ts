@@ -19,6 +19,13 @@ export const STRIP: readonly Claim[] = [
     text: "Every change to firm and front-office records is recorded with who and when; each line holds the fingerprint of the one before." },
 ];
 
+/** PL-12 (CR-356, Lead 6's narrowing 13 Dec): the one offer line under the plans. It rests on R1.35 (the import: people,
+ *  and open cases since AG18-CASE #6661). No setup time is stated: it stays Sample until the founder states one. */
+export const OFFER: readonly Claim[] = [
+  { id: "bring-clients", title: "Bring your clients", legal: false, rows: ["R1.35"],
+    text: "CSV import of clients and open matters." },
+];
+
 export const FAQ: readonly Claim[] = [
   { id: "trial-end", title: "What happens when the trial ends?", legal: false, rows: ["R1.90", "R1.22"],
     text: "Add a card before the trial ends to keep access. Without one, your firm's account goes on hold; you can still pay." },

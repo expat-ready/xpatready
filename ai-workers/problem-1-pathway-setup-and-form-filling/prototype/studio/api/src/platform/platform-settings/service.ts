@@ -26,12 +26,14 @@ const DOMAIN = /^(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2
 const APPROVED_DOMAINS = z.array(z.string({ error: "Each domain is text." }).regex(DOMAIN, "Each domain is a lower-case domain name, such as expatready.com."), { error: "A list of domain names." })
   .min(1, "Keep at least one approved domain.").max(50, "At most 50 domains.")   // 50: Sample (no requirement gives one)
   .refine((d) => new Set(d).size === d.length, "Each domain once.");
+/** QA-890, QA-891: the rule as an instruction, naming the absolute minutes it must stay under. */
+export const idleAboveWords = (absolute: number) => `The idle minutes must be fewer than the absolute minutes (${absolute}).`;
 const AUTO_LOGOUT = z.strictObject({
   // Limits Sample, as PF-116 states them (the requirements give none).
   idleMinutes: z.number({ error: "Minutes, a whole number." }).int("Minutes, a whole number.").min(5, "At least 5 minutes.").max(240, "At most 240 minutes."),
   absoluteMinutes: z.number({ error: "Minutes, a whole number." }).int("Minutes, a whole number.").min(60, "At least 60 minutes.").max(1440, "At most 1,440 minutes (24 hours)."),
   mode: z.enum(["ENFORCED", "DISABLED"], { error: "ENFORCED or DISABLED." }),
-}, { error: "The idle minutes, the absolute minutes and the mode." }).refine((v) => v.idleMinutes < v.absoluteMinutes, { path: ["idleMinutes"], message: "The idle minutes are fewer than the absolute minutes." });
+}, { error: "The idle minutes, the absolute minutes and the mode." }).superRefine((v, c) => { if (v.idleMinutes >= v.absoluteMinutes) c.addIssue({ code: "custom", path: ["idleMinutes"], message: idleAboveWords(v.absoluteMinutes) }); });
 
 /** The registry's keys: each one's name a person reads and its schema (SA-12-17: the security settings only). */
 export const PLATFORM_SETTINGS = Object.freeze({

@@ -98,13 +98,19 @@ const files = (d: string): string[] => readdirSync(d).flatMap((f) => { const p =
 const src = files(join(STUDIO, "api", "src")).map((p) => ({ p: relative(STUDIO, p), t: readFileSync(p, "utf8") }));
 const where = (re: RegExp) => src.flatMap(({ p, t }) => t.split("\n").flatMap((l, i) => (re.test(l) && !/^\s*(\/\/|\*|\/\*\*)/.test(l) ? [`${p}:${i + 1}`] : []))).map((s) => s.replace(/:\d+$/, ""));
 const uniq = (a: string[]) => [...new Set(a)].sort();
-ok("sweep: a case_client row is written only by api/src/clients.ts (newClient) and api/src/case-clients/prospect-won.ts (a won prospect)",
-  JSON.stringify(uniq(where(/\bcaseClient\.(create|createMany|upsert)\(|insert\s+into\s+case_client\b/i))) === JSON.stringify(["api/src/case-clients/prospect-won.ts", "api/src/clients.ts"]), uniq(where(/\bcaseClient\.(create|createMany|upsert)\(|insert\s+into\s+case_client\b/i)));
+// AG18-PEOPLE (2): a people-import row marked as a client is the third writer (case-clients/import-client.ts, through the import engine).
+ok("sweep: a case_client row is written only by api/src/clients.ts (newClient), api/src/case-clients/prospect-won.ts (a won prospect) and api/src/case-clients/import-client.ts (a people import's client row)",
+  JSON.stringify(uniq(where(/\bcaseClient\.(create|createMany|upsert)\(|insert\s+into\s+case_client\b/i))) === JSON.stringify(["api/src/case-clients/import-client.ts", "api/src/case-clients/prospect-won.ts", "api/src/clients.ts"]), uniq(where(/\bcaseClient\.(create|createMany|upsert)\(|insert\s+into\s+case_client\b/i)));
 ok("sweep: newClient is called only by api/src/runtime.ts (Runtime.createCase)", JSON.stringify(uniq(where(/\bnewClient\(/).filter((p) => p !== "api/src/clients.ts"))) === JSON.stringify(["api/src/runtime.ts"]), uniq(where(/\bnewClient\(/)));
 ok("sweep: runtime_case is written only by api/src/runtime.ts (Runtime.createCase)", JSON.stringify(uniq(where(/\.case\.(create|createMany|upsert)\(|insert\s+into\s+runtime_case\b/i))) === JSON.stringify(["api/src/runtime.ts"]), uniq(where(/\.case\.(create|createMany|upsert)\(|insert\s+into\s+runtime_case\b/i)));
 const callers = uniq(where(/\.createCase\(|createCase: \(/).filter((p) => !/\basync createCase\(/.test(p)));
-ok("sweep: createCase's callers are the persona route, openCaseFromOffer (runtime.ts, through prospect-won.ts's door) and openCaseForClient (RQ-03, through open-for-client.ts's door), Demo › Sample case and the story (sample-case.ts) only",
-  JSON.stringify(callers) === JSON.stringify(["api/src/case-clients/open-for-client.ts", "api/src/case-clients/prospect-won.ts", "api/src/runtime.ts", "api/src/sample-case.ts"]), callers);
+ok("sweep: createCase's callers are the persona route, openCaseFromOffer (runtime.ts, through prospect-won.ts's door) and openCaseForClient (RQ-03, through open-for-client.ts's door), the LMIA file's opening (CS-98b, case-delivery/corporate/setup.ts), Demo › Sample case and the story (sample-case.ts) only",
+  JSON.stringify(callers) === JSON.stringify(["api/src/case-clients/open-for-client.ts", "api/src/case-clients/prospect-won.ts", "api/src/case-delivery/corporate/setup.ts", "api/src/runtime.ts", "api/src/sample-case.ts"]), callers);
+// CS-98b part 1: the LMIA file is the third staff door (a company client); it passes the staff actor word and asks FO-13c's
+// gate (or uses the won prospect's open offer) before the opening and again inside it (check_cs98b_lmia_setup review r1 I1, r2 I1).
+const lmia = readFileSync(join(STUDIO, "api", "src", "case-delivery", "corporate", "setup.ts"), "utf8");
+ok("sweep: the LMIA file's opening (CS-98b) passes a staff:<id> actor word to createCase and runs its gate (offer, else clearanceOfParty) before and inside the opening",
+  /this\.runtime\.createCase\([\s\S]*?`staff:\$\{ctx\.staffId\}`\)/.test(lmia) && (lmia.match(/await this\.gate\(/g) ?? []).length === 2 && /await clearanceOfParty\(/.test(lmia), null);
 const runtime = readFileSync(join(STUDIO, "api", "src", "runtime.ts"), "utf8");
 // RQ-03: openCaseForClient is the second staff door (a client the firm already has); its client's party must have a clearing,
 // unchanged conflict check (gate.ts clearanceOfParty), checked again inside the opening (check_case_rq03_second_case A2).

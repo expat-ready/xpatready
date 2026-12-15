@@ -178,7 +178,7 @@ function Body() {
   const onSaved = (f: FormT) => qc.setQueryData(["fo", "web-forms"], (old: z.infer<typeof WebForms> | undefined) => (old ? { ...old, forms: old.forms.map((x) => (x.id === f.id ? f : x)) } : old));
   return (
     <div className="flex max-w-3xl flex-col gap-5">
-      <h1 className="text-xl font-semibold">Web form</h1>
+      <h1 className="text-2xl font-semibold">Web form</h1>
       {!allowed ? <Notice tone="info" title="Owners and Admins only">Only an Owner or an Admin of your firm can change the web form's settings.</Notice>
         : q.isPending ? <Loading label="Loading the web form" rows={4} />
           : q.isError ? <Notice tone="danger" title="Could not load the web form">{q.error instanceof StaffApiError ? q.error.message : "Please try again."}</Notice>

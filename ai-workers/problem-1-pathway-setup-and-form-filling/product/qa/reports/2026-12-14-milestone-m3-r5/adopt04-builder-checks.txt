@@ -1,0 +1,10 @@
+ADOPT-04 builder checks on fresh isolated copies, main 66f35504f1 (#6866 merged as cae6ca30f2)
+check_adopt04_chunks.ts: exit 0 — portal first load: 719.0 kB (gzip 223.8 kB) in 5 files; the whole app's JavaScript (PDF.js apart): 3934.4 kB (gzip 1245.8 kB) in 202 files
+check_adopt04_split_browser.ts: 61/61 passed (and 61/61 passed on the walk copy)
+check_bk3_frame_browser.cjs: 431/431 passed
+check_pf4ps_portal_home_browser.ts: 52 passed, 0 failed
+check_pf30s_find_box_browser.ts: 95/98 passed (run 1), 95/98 passed (run 2); on main before ADOPT-04 (cae6ca30f2^1): 95/98 passed
+failing steps (the same three on all three runs):
+FAIL  PF-30s F12 (review r5-2): at 768 px the placeholder is not cut off — 30
+FAIL  PF-30s F12 (review r5-2): at 850 px the placeholder is not cut off — 30
+FAIL  PF-30s F12 (review r5-2): at 1024 px the placeholder is not cut off — 6

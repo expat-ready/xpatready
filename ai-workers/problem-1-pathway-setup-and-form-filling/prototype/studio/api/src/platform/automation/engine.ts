@@ -20,7 +20,7 @@ import { normaliseAddress, type Channel, type Subject } from "../../../../ports/
 import type { JobPort } from "../../../../ports/jobs.ts";
 import { MessageRefused, type MessagePort } from "../../../../ports/messages.ts";
 import { firmScope, withFirm } from "../firm-scope.ts";
-import type { AutomationRegistry, Recipe } from "./registry.ts";
+import { templateClassOf, type AutomationRegistry, type Recipe } from "./registry.ts";
 
 type Tx = Prisma.TransactionClient;
 export const STEP_QUEUE = "automation.step";
@@ -345,8 +345,8 @@ export class Automation {
       // n6 (AG-2-31 rule 5, AG-2-59 rule 2): the quiet state is read again at each step (a person paused after enrolment).
       const quiet = await this.#quiet(tx, firmId, { kind: run.subjectKind as Subject["kind"], id: run.subjectId });
       if (quiet) return finish("SKIPPED", quiet);
-      // The stricter class wins: a step the module now registers as MARKETING is marketing on older copies (break m6).
-      const cls = step.class === "MARKETING" || this.d.registry.get(recipe.key)?.steps[step.position - 1]?.class === "MARKETING" ? "MARKETING" : "SERVICE";
+      // QA-696: the template's class (the registered step's; a copy only makes it stricter, break m6), never the caller's.
+      const cls = templateClassOf(this.d.registry, recipe.key, step.position, step.class) ?? "MARKETING";
       try {
         const sent = await this.d.messages.send(tx, {
           firmId, person: { kind: run.subjectKind as Subject["kind"], id: run.subjectId }, channel: run.channel as Channel, class: cls,
