@@ -342,8 +342,8 @@ c20() {   # $1 free GB, $2 sessions JSON, $3 now epoch
 # C22 no idle standbys, compaction instead (P-1030, founder 15 Dec ~07:15 IST via Founder desk 1: one enforced rule for
 # long sessions). (a) No session that is not archived has STANDBY in its title: a successor starts only on demand, when a
 # session fails or the Lead asks. (b) The current Lead and the Founder desk let the app auto-compact (92%) and keep their
-# hand-over file current: over 70% context, the newest "lead*.md" (Lead) or "desk*.md" (desk) in the desk's notes folder
-# must be 35 min old or less. Context comes from --context (get_usage of each); missing or unreadable is a FAIL, never a PASS.
+# hand-over file current: over 70% context, the newest "lead*.md" (Lead) in the desk's notes folder, and for the desk the
+# file named in that folder's one-line desk-state-path.txt (else its newest "desk*.md"), must be 35 min old or less. Context comes from --context (get_usage of each); missing or unreadable is a FAIL, never a PASS.
 c22() {   # $1 sessions JSON, $2 context file, $3 notes folder, $4 now epoch
   local py out
   py=$(cat <<'PY'
@@ -365,7 +365,10 @@ try:
     if set(pct) != {"lead", "desk"}: raise ValueError("needs a lead and a desk line")
     bad, seen = [], []
     for role in ("lead", "desk"):
-        fs = sorted(glob.glob(os.path.join(notes, role + "*.md")), key=os.path.getmtime)
+        ptr = os.path.join(notes, "desk-state-path.txt")   # the desk names its state file here (one line), so a new desk never needs a code change
+        if role == "desk" and os.path.isfile(ptr):
+            p = open(ptr).read().strip(); fs = [p] if p and os.path.isfile(p) else []
+        else: fs = sorted(glob.glob(os.path.join(notes, role + "*.md")), key=os.path.getmtime)
         age = (now - int(os.path.getmtime(fs[-1]))) // 60 if fs else None
         seen.append("%s %d%%%s" % (role, pct[role], "" if age is None else ", file %d min" % age))
         if pct[role] > 70 and (age is None or age > 35):
@@ -673,6 +676,8 @@ for p,ago in ((sys.argv[2],600),(sys.argv[3],3000)): open(p,"w").close(); os.uti
   c "FAIL C22 standby-compact: desk at 75% context, hand-over file 50 min old" "C22: desk over 70 with a 50-min-old file FAILs" c22 "$d/s22ok.json" "$d/c22old" "$d/n22" "$E"
   c "FAIL C22 standby-compact: context unreadable" "C22: no --context: FAIL, never PASS" c22 "$d/s22ok.json" "$d/none" "$d/n22" "$E"
   c "FAIL C22 standby-compact: sessions unreadable" "C22: unreadable sessions: FAIL" c22 "$d/bad.json" "$d/c22ok" "$d/n22" "$E"
+  mkdir -p "$d/n22p"; cp -p "$d/n22/lead3-handover.md" "$d/n22p/"; python3 -I -c 'import os,sys; e=int(sys.argv[1]); open(sys.argv[2],"w").close(); os.utime(sys.argv[2],(e-300,e-300)); open(sys.argv[3],"w").write(sys.argv[2]+"\n")' "$E" "$d/state-elsewhere.md" "$d/n22p/desk-state-path.txt"
+  c "PASS C22 standby-compact: no STANDBY session; lead 50%, file 10 min; desk 75%, file 5 min" "C22: the desk's file named by desk-state-path.txt is read" c22 "$d/s22ok.json" "$d/c22old" "$d/n22p" "$E"
   # C14 disk once per dip (DISK-ALARM): a stub df on PATH (DFK = its free KiB), fake folders in HOME, an old tmp_pack.
   mkdir -p "$d/bin" "$d/home/big" "$d/home/mid" "$d/home/small" "$d/home/.cache" "$d/mc/.git/objects/pack" "$d/cl/.git/objects/pack"
   printf '#!/bin/sh\n[ -n "$DFK" ] || exit 1\nprintf "Filesystem 1024-blocks Used Available Capacity Mounted on\\n/dev/disk1 500000000 400000000 %%s 90%%%% /\\n" "$DFK"\n' > "$d/bin/df"; chmod +x "$d/bin/df"
