@@ -56,11 +56,18 @@ export type SystemSessionPolicyPort = { check(staff: SystemStaffContext, backgro
 /** A reason's length (Sample: no requirement gives one). */
 export const REASON_MAX = 500;
 
-/** The six fixed staff roles (SA7-D8: codes and final display names; seeded by the migration, read from there). */
+/** The fixed staff roles (SA7-D8's six: codes and final display names; IJ-4's three content roles; seeded by the
+ *  migrations, read from there). */
 export const SYSTEM_ROLES = Object.freeze({
   "platform-owner": "Platform Owner", "platform-admin": "Admin", "platform-support": "Support",
   "platform-billing-ops": "Billing", "platform-content-publisher": "Content publisher", "platform-auditor": "Auditor",
+  "platform-content-author": "Content author", "platform-content-reviewer": "Content reviewer", "platform-content-approver": "Content approver",
 } as const);
+/** IJ-4 (P-841 ruling 4): the Studio's duties, each from one system/content:* key (migration
+ *  20261214130000_platform-system__ij4_content_roles gives them to the three content roles). A staff member's
+ *  duties in the Studio are exactly the keys they hold; none of these keys, no Studio. */
+export const CONTENT_DUTY_KEYS = Object.freeze({ author: "system/content:author", review: "system/content:review", sme: "system/content:sme", approve: "system/content:approve" } as const);
+export const contentDutiesOf = (keys: readonly string[]): string[] => Object.entries(CONTENT_DUTY_KEYS).filter(([, k]) => keys.includes(k)).map(([d]) => d);
 export type SystemRole = keyof typeof SYSTEM_ROLES;
 
 /** What the system guard puts on the request (req.systemStaff). It has no firm, by design (SA-7-1). */

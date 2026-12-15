@@ -48,7 +48,7 @@ function MyLicence() {
 export function LicencePage() {
   return (
     <PlatformFrame crumbs={[{ label: "Licence" }]}>
-      <h1 className="mb-1 text-xl font-semibold">Licence</h1>
+      <h1 className="mb-1 text-2xl font-semibold">Licence</h1>
       <p className="mb-4 text-sm text-text-muted">Your own licence record and two-step sign-in. Only you, and people who manage licences, can see the number.</p>
       <MyLicence />
     </PlatformFrame>

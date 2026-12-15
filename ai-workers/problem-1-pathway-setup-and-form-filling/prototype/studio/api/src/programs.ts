@@ -22,7 +22,7 @@ import { PATHWAY_TYPE_LABEL, type PathwayType } from "../../contracts/structure.
 import { diff, sampleContentProblems, validate, withdrawnFieldLines, withoutWithdrawnKeys } from "../../engine/validate.ts";
 import { readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
-import { ACTORS, Audit, Db, isDemoWorkspace, need, ROOT, Workspace, type Actor } from "./core.ts";
+import { ACTORS, Audit, Db, isDemoWorkspace, need, ROOT, sameActor, Workspace, type Actor } from "./core.ts";
 import { addFormLine } from "./form-lines.ts";
 import { officialPagesOf as readOfficialPages } from "./official-pages.ts";
 import { changeView, nearOf, unapprovedWhy, unapprovedOf } from "./library-changes.ts";
@@ -342,7 +342,7 @@ export class Programs {
    *  from being startable (`startableMissing`; empty = startable). One read for the case dialog (Runtime.openable) and the
    *  staff "Open a case?" offer (Clients.offer), so both list the same programs. */
   async newestReleases(workspaceId: string) {
-    const rows = await this.db.configRelease.findMany({ where: { workspaceId, combination: { retiredAt: null } }, orderBy: { version: "desc" }, distinct: ["combinationId"], include: { combination: { select: { label: true, combinationKey: true } } } });
+    const rows = await this.db.configRelease.findMany({ where: { workspaceId, combination: { retiredAt: null } }, orderBy: { version: "desc" }, distinct: ["combinationId"], include: { combination: { select: { label: true, combinationKey: true } }, packVersion: { select: { version: true } } } });
     return Promise.all(rows.map(async (release) => ({ release, missing: await this.startableMissing(release.combinationId, release) })));
   }
 
@@ -461,9 +461,9 @@ export class Programs {
         const waiting = await unapprovedOf(this.db, workspaceId, (snaps.get(id) as { snapshot: Snapshot }).snapshot);
         if (waiting.length) { why.set(id, { why: `${unapprovedWhy(waiting).replace(/^it/, "It")}.` }); continue; }
         if (actor && (actor.duties as readonly string[]).includes("approve")) {
-          if (gate.sub.submittedBy === actor.id) { why.set(id, { why: "You submitted it, so a different person releases it (BR-14).", self: true }); continue; }
+          if (sameActor(gate.sub.submittedBy, actor.id)) { why.set(id, { why: "You submitted it, so a different person releases it (BR-14).", self: true }); continue; }
           const { snapshot } = snaps.get(id) as { snapshot: Snapshot };
-          if ((await this.studio.draftAuthors(id, snapshot, workspaceId)).includes(actor.id)) { why.set(id, { why: "You changed it, so a different person releases it (BR-14).", self: true }); continue; }
+          if ((await this.studio.draftAuthors(id, snapshot, workspaceId)).some((a) => sameActor(a, actor.id))) { why.set(id, { why: "You changed it, so a different person releases it (BR-14).", self: true }); continue; }
         }
         why.set(id, { why: null });
       }

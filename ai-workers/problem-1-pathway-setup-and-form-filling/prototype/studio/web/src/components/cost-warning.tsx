@@ -20,9 +20,9 @@ export function CostWarning({ check, busy, error, onContinue, onCancel }: { chec
       </>}>
       <div className="space-y-3 text-sm" data-cost-warning>
         <dl className="grid grid-cols-2 gap-2">
-          <div className="rounded-lg border border-border px-3 py-2"><dt className="text-[11px] text-text-muted">Expected</dt><dd className="font-semibold">{COST_WORDS.expected(check).replace(/^Expected /, "")}</dd></div>
-          <div className="rounded-lg border border-border px-3 py-2"><dt className="text-[11px] text-text-muted">Worst case</dt><dd className="font-semibold">{COST_WORDS.worst(check).replace(/^At most /, "")}</dd></div>
-          <div className="col-span-2 rounded-lg border border-border px-3 py-2" data-cost-spent><dt className="text-[11px] text-text-muted">AI spending cap</dt><dd>{COST_WORDS.spent(check)} · {COST_WORDS.wave(check)}</dd></div>
+          <div className="rounded-lg border border-border px-3 py-2"><dt className="text-xs text-text-muted">Expected</dt><dd className="font-semibold">{COST_WORDS.expected(check).replace(/^Expected /, "")}</dd></div>
+          <div className="rounded-lg border border-border px-3 py-2"><dt className="text-xs text-text-muted">Worst case</dt><dd className="font-semibold">{COST_WORDS.worst(check).replace(/^At most /, "")}</dd></div>
+          <div className="col-span-2 rounded-lg border border-border px-3 py-2" data-cost-spent><dt className="text-xs text-text-muted">AI spending cap</dt><dd>{COST_WORDS.spent(check)} · {COST_WORDS.wave(check)}</dd></div>
         </dl>
         <ul className="space-y-2" aria-label="Limits this start passes">
           {check.over.map((o) => (

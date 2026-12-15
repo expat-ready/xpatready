@@ -11,6 +11,6 @@ export function TasksCount({ keys }: { keys: readonly string[] }) {
     queryFn: async () => Badge.parse(await staffApi("/platform/tasks/badge")) });
   const b = on ? badgeWords(q.data) : null;
   if (!b) return null;
-  return <span className="ml-auto rounded-full bg-primary px-1.5 text-[11px] font-semibold leading-5 text-primary-foreground" title={b.words} data-tasks-badge={b.words}>
+  return <span className="ml-auto rounded-full bg-primary px-1.5 text-xs font-semibold leading-5 text-primary-foreground" title={b.words} data-tasks-badge={b.words}>
     <span aria-hidden>{b.count}</span><span className="sr-only">: {b.words}</span></span>;
 }

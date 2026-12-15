@@ -176,6 +176,14 @@ try {
     select gen_random_uuid(), (select id from workspace limit 1), 'sample-firm', 900001, 'Sample Client', 'PERSON', 'seed', '${A}', '${B2.p}' returning id`);
   const b2 = await erase({ requestId: uuid(), firmId: A, personId: B2.p });
   ok("PF-21d 2b fail (break B2): a case-side client row of the person keeps the answer KEPT awaiting_other_eraser, never ERASED", b2.outcome === "KEPT" && /Kept \(waiting for another module's eraser\): case, complaint or export rows 1/.test(b2.note), b2);
+  // B2 for AG17-OFFER (#6780 round 6, I1): an unsent LMIA job offer prints the person as the employer's signatory (no signer
+  // row yet), so it keeps the answer KEPT awaiting_other_eraser until the case side's eraser exists, never ERASED. Written
+  // straight to the table with its references off (session_replication_role): only the row the eraser counts matters here.
+  const JO = seed(A, "jo.pf21dfo@example.com", false);
+  sql(`set session_replication_role = replica; insert into corp_job_offer (firm_id, case_id, template_id, template_version, file_key, sha256, "values", signer_person_id, created_by)
+    values ('${A}', gen_random_uuid(), gen_random_uuid(), 1, 'job-offer/sample.docx', repeat('a', 64), '{"signatory.name": "Sample Signatory"}'::jsonb, '${JO.p}', 'seed:pf21d-fo')`);
+  const jo = await erase({ requestId: uuid(), firmId: A, personId: JO.p });
+  ok("PF-21d 2b fail (break B2, AG17-OFFER): an unsent job offer naming the person as signatory keeps the answer KEPT awaiting_other_eraser, never ERASED", jo.outcome === "KEPT" && /Kept \(waiting for another module's eraser\): case, complaint or export rows 1/.test(jo.note), jo);
   // B2 for PF-26 part 2 (#3733 round 6, I1): a READY one-person export still holds a full copy of the person's data in its
   // file until the platform's eraser (part 2c) deletes it: KEPT awaiting_other_eraser, never ERASED. An EXPIRED one's file
   // is gone: not counted.

@@ -147,6 +147,18 @@ try {
   ok("SA1B K5 pass: an approval corrected to Refused since is 409 DECISION_SUPERSEDED (nothing written); a refusal corrected to Approved makes its one step",
     superseded?.status === 409 && superseded.body.code === "DECISION_SUPERSEDED" && rows(c5b.id) === 0 && m5.dueOn === "2027-06-30" && rows(c5c.id) === 1, { superseded, m5 });
 
+  // QA-1210 (GJ14-FIX): a decision stamped as the app stamps it, by now() in microseconds (sub-millisecond part), is its
+  // filing's latest: never "corrected since" by itself; a correction recorded within the same millisecond still supersedes it.
+  const c5d = newCase(), micro = decide(c5d, "APPROVED", "2026-11-25", "2026-11-26T15:00:00.123456Z");
+  const m5d = await se.record(A, c5d.id, expiry(micro, "2027-06-30")).catch((e) => ({ dueOn: null, refused: (e as { getResponse?: () => unknown }).getResponse?.() ?? String(e) }));
+  const c5e = newCase(), first = decide(c5e, "APPROVED", "2026-11-25", "2026-11-26T15:00:00.123456Z");
+  decide(c5e, "REFUSED", "2026-11-25", "2026-11-26T15:00:00.123789Z");   // corrected 333 microseconds later
+  const sameMs = await answer(se.record(A, c5e.id, expiry(first, "2027-06-30")));
+  ok("SA1B K5 pass (QA-1210): an approval recorded at a sub-millisecond time (15:00:00.123456, as now() stamps it) is its filing's latest decision: one step, not 409 DECISION_SUPERSEDED",
+    m5d.dueOn === "2027-06-30" && rows(c5d.id) === 1 && sql(`select to_char(recorded_at, 'US') from case_decision where id = '${micro}'`) === "123456", m5d);
+  ok("SA1B K5 fail (QA-1210): a correction recorded 333 microseconds later, inside the same millisecond, still supersedes it: 409 DECISION_SUPERSEDED, nothing written",
+    sameMs?.status === 409 && sameMs.body.code === "DECISION_SUPERSEDED" && rows(c5e.id) === 0, sameMs);
+
   // ---------------------------------------------------------------- K6 another firm's case is 404
   const otherFirm = await answer(se.record(B, c5c.id, expiry(fixed, "2027-06-30")));
   const cB = newCase({ firmKey: "sample-solo", firmId: FB });

@@ -66,7 +66,7 @@ export class CaseMilestones {
       let reminders: { offset: number; day: string }[] = [];
       try { reminders = open && due && c.status === "OPEN" ? milestoneRemindersOf(r.id, due, 0, cal, r.milestoneKey).filter((x) => x.day >= today).map((x) => ({ offset: x.offset, day: x.day })) : []; } catch { reminders = []; }
       return { id: r.id, key: r.milestoneKey, words: wordsOf(r.milestoneKey), occurredOn: isoDay(r.occurredOn), dueOn: due, reference: r.reference, note: r.note, recordedAt: r.recordedAt.toISOString(), recordedBy: who(r.recordedBy),
-        cancelled: r.cancelledAt ? { at: r.cancelledAt.toISOString(), by: who(r.cancelledBy ?? ""), reason: r.cancelReason ?? "" } : null, deadline: open && due ? showDue(due, cal, today) : null, reminders, reminderDays: r.milestoneKey === STATUS_EXPIRY_KEY ? "calendar" : "working" };
+        cancelled: r.cancelledAt ? { at: r.cancelledAt.toISOString(), by: who(r.cancelledBy ?? ""), reason: r.cancelReason ?? "" } : null, deadline: open && due ? showDue(due, cal, today) : null, reminders, reminderDays: r.milestoneKey === STATUS_EXPIRY_KEY ? "calendar" : "working", decisionId: r.decisionId ?? null };
     });
   }
 

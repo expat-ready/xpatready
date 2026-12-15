@@ -130,7 +130,7 @@ export function RepresentativeReviewPage() {
             <h1 ref={heading} tabIndex={-1} className="text-2xl font-semibold outline-none">Representative's review · Round {v.number}</h1>
             <p className="text-sm text-text-muted">The representative of record checks each form and approves it or sends it back. {v.kind === "reapprove" ? "Re-approved after a change" : v.kind === "one_step" ? "Reviewed in one step from Ready to file" : `Sent by ${v.sent.name}`}, {when(v.sent.at)} · Representative of record: {v.representative.name ?? "none set"}.</p>
           </div>
-          <label className="flex items-center gap-2 text-[13px]"><span className="text-text-muted">Round</span>
+          <label className="flex items-center gap-2 text-sm"><span className="text-text-muted">Round</span>
             <Select value={v.id} onChange={(e) => nav(`/cases/${id}/representative-review/${e.target.value}`)} aria-label="Choose a round" className="h-8 w-auto">
               {v.rounds.map((r) => <option key={r.id} value={r.id}>Round {r.number} · {new Date(r.at).toLocaleDateString("en-CA", { day: "numeric", month: "short", timeZone: "America/Toronto" })}</option>)}
             </Select>
@@ -143,7 +143,7 @@ export function RepresentativeReviewPage() {
             {v.filings.map((f) => (
               <section key={f.filing} aria-labelledby={`rf-${f.filing}`} className="border-b border-border last:border-b-0" data-review-filing={f.filing} data-status={f.status}>
                 <button type="button" id={`rf-${f.filing}`} onClick={() => { setFiling(f.filing); setItem(null); }} aria-current={row?.filing === f.filing ? "true" : undefined}
-                  className={cn("flex w-full flex-wrap items-center gap-2 bg-surface px-3.5 py-2.5 text-left text-[13px] font-semibold outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary", row?.filing === f.filing && "shadow-[inset_3px_0_0_var(--color-primary)]")}>
+                  className={cn("flex w-full flex-wrap items-center gap-2 bg-surface px-3.5 py-2.5 text-left text-sm font-semibold outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary", row?.filing === f.filing && "shadow-[inset_3px_0_0_var(--color-primary)]")}>
                   <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">{f.label} · Round {f.filing_round}</span>
                   <Pill tone={ROW_TONE[f.status]} title={f.opened ? `Opened by ${f.opened.name}, ${when(f.opened.at)}` : "Not opened yet"}>{f.status_words}</Pill>
                 </button>
@@ -152,7 +152,7 @@ export function RepresentativeReviewPage() {
                     const mark = f.checks.find((k) => k.key === `form:${x.item}`);
                     return (
                       <li key={x.item} className={cn("flex items-center gap-2 px-3.5 py-2", row?.filing === f.filing && form?.item === x.item && "bg-primary/5 shadow-[inset_3px_0_0_var(--color-primary)]")} data-review-form={x.form} data-state={x.state}>
-                        <button type="button" onClick={() => { setFiling(f.filing); setItem(x.item); }} className="min-w-0 flex-1 text-left text-[13px] outline-none focus-visible:underline [overflow-wrap:anywhere]" aria-label={`${x.form} · ${x.person}, ${x.state_words}`}>
+                        <button type="button" onClick={() => { setFiling(f.filing); setItem(x.item); }} className="min-w-0 flex-1 text-left text-sm outline-none focus-visible:underline [overflow-wrap:anywhere]" aria-label={`${x.form} · ${x.person}, ${x.state_words}`}>
                           {x.form} <span className="text-text-muted">· {x.person}</span>
                         </button>
                         <Chip tone={TONE[x.state]} words={x.state === "approved" ? "Approved" : x.state_words} tip={x.tooltip ?? STATE_TIPS[x.state]} data={x.state} />
@@ -164,24 +164,24 @@ export function RepresentativeReviewPage() {
                   })}
                 </ul>
                 <div className="space-y-1 px-3.5 pb-3 pt-2" data-checklist>
-                  <h3 className="text-[12px] font-semibold text-text-muted">Checklist · {f.label}</h3>
+                  <h3 className="text-xs font-semibold text-text-muted">Checklist · {f.label}</h3>
                   <ul>
                     {f.checks.filter((k) => k.source !== "form").map((k) => (
-                      <li key={k.key} className="flex min-h-7 items-start gap-2 py-1 text-[13px]" data-check={k.key}>
+                      <li key={k.key} className="flex min-h-7 items-start gap-2 py-1 text-sm" data-check={k.key}>
                         <input type="checkbox" id={`ck-${f.filing}-${k.key}`} className="mt-0.5 size-4" checked={!!k.ticked} disabled={!v.can_decide || f.status !== "under_review"} onChange={(e) => void tick(f.filing, k.key, e.target.checked)} />
                         <label htmlFor={`ck-${f.filing}-${k.key}`} className="min-w-0 flex-1 [overflow-wrap:anywhere]">
                           {k.wording}
                           {k.key === "default:no_critical" && k.live_now ? <span className="text-text-muted"> (live: {String((k.live_now as { open: number }).open)})</span> : null}
                           {k.key === "default:documents" && k.live ? <span className="text-text-muted"> (when sent: {String((k.live as { verified: number }).verified)} of {String((k.live as { required: number }).required)})</span> : null}
                           {k.source === "program" ? <span className="text-text-muted"> · Sample</span> : null}
-                          {k.ticked ? <span className="block text-[12px] text-text-muted">Ticked by {k.ticked.name}, {when(k.ticked.at)}</span> : null}
-                          {k.ticked && contradicts(k) ? <span className="block text-[12px] text-text-warn" data-check-contradicts>{contradicts(k)}</span> : null}
+                          {k.ticked ? <span className="block text-xs text-text-muted">Ticked by {k.ticked.name}, {when(k.ticked.at)}</span> : null}
+                          {k.ticked && contradicts(k) ? <span className="block text-xs text-text-warn" data-check-contradicts>{contradicts(k)}</span> : null}
                         </label>
                       </li>
                     ))}
                   </ul>
-                  {f.decided?.reasons?.length ? <div className="pt-1 text-[13px]" data-reasons><span className="font-semibold">Sent back: </span>{f.decided.reasons.map((r, i) => <span key={i} className="block [overflow-wrap:anywhere]">“{r.text}”</span>)}</div> : null}
-                  {f.history.length > 1 ? <p className="pt-1 text-[12px] text-text-muted" data-history>{roundsWords(f.history)}</p> : null}
+                  {f.decided?.reasons?.length ? <div className="pt-1 text-sm" data-reasons><span className="font-semibold">Sent back: </span>{f.decided.reasons.map((r, i) => <span key={i} className="block [overflow-wrap:anywhere]">“{r.text}”</span>)}</div> : null}
+                  {f.history.length > 1 ? <p className="pt-1 text-xs text-text-muted" data-history>{roundsWords(f.history)}</p> : null}
                 </div>
               </section>
             ))}
@@ -193,13 +193,13 @@ export function RepresentativeReviewPage() {
                   <h2 id="form-h" className="text-base font-semibold [overflow-wrap:anywhere]">{form.form} · {form.person}</h2>
                   <Chip tone={TONE[form.state]} words={form.state_words} tip={form.tooltip ?? STATE_TIPS[form.state]} data={form.state} />
                 </div>
-                {form.withdrawn_words ? <p className="text-[13px] text-text-warn" data-withdrawn>{form.withdrawn_words}</p> : null}
-                <p className="text-[13px] text-text-muted">{form.waits ? "Not stamped: waits for an answer." : form.file.words}{form.channel === "ONLINE" ? " · Filed online" : ""}.
-                  {form.file.sha256 ? <FoldOut className="inline" summaryClassName="ml-1 inline text-text-link" summary="Details"><span className="block break-all text-[12px]">File fingerprint: {form.file.sha256}</span></FoldOut> : null}</p>
+                {form.withdrawn_words ? <p className="text-sm text-text-warn" data-withdrawn>{form.withdrawn_words}</p> : null}
+                <p className="text-sm text-text-muted">{form.waits ? "Not stamped: waits for an answer." : form.file.words}{form.channel === "ONLINE" ? " · Filed online" : ""}.
+                  {form.file.sha256 ? <FoldOut className="inline" summaryClassName="ml-1 inline text-text-link" summary="Details"><span className="block break-all text-xs">File fingerprint: {form.file.sha256}</span></FoldOut> : null}</p>
                 {form.changes.length ? (
                   <div data-changes>
-                    <h3 className="text-[13px] font-semibold">{form.state === "approval_withdrawn" ? "Changed since it was approved" : "Changed since the round before"} · {plural(form.changes.length, "fact")}</h3>
-                    <table className="mt-1 w-full text-[13px]"><thead><tr className="text-left text-[12px] text-text-muted"><th className="py-1 pr-2 font-medium">Fact</th><th className="py-1 pr-2 font-medium">Before → after</th><th className="py-1 font-medium">Typed by</th></tr></thead>
+                    <h3 className="text-sm font-semibold">{form.state === "approval_withdrawn" ? "Changed since it was approved" : "Changed since the round before"} · {plural(form.changes.length, "fact")}</h3>
+                    <table className="mt-1 w-full text-sm"><thead><tr className="text-left text-xs text-text-muted"><th className="py-1 pr-2 font-medium">Fact</th><th className="py-1 pr-2 font-medium">Before → after</th><th className="py-1 font-medium">Typed by</th></tr></thead>
                       <tbody>{form.changes.map((x, i) => (
                         <tr key={i} className="border-t border-border align-top"><td className="py-1.5 pr-2 [overflow-wrap:anywhere]">{x.label} <span className="text-text-muted">· {x.person}</span></td>
                           <td className="py-1.5 pr-2 [overflow-wrap:anywhere]"><del className="text-text-danger">{x.was_words ?? value(x.was)}</del> → <ins className="font-semibold text-text-ok no-underline">{x.now_words ?? value(x.now)}</ins></td>
@@ -208,11 +208,11 @@ export function RepresentativeReviewPage() {
                   </div>
                 ) : null}
                 <div data-facts>
-                  <div className="flex flex-wrap items-center gap-3"><h3 className="text-[13px] font-semibold">Facts on this form · {plural(form.facts.length, "fact")}</h3>
-                    {form.changes.length ? <label className="flex items-center gap-1.5 text-[12px]"><input type="checkbox" className="size-4" checked={onlyChanged} onChange={(e) => setOnlyChanged(e.target.checked)} />Only changed facts</label> : null}</div>
-                  {form.waits ? <p className="text-[13px] text-text-muted">This form waits for an answer that decides whether it applies; it is checked once it can start.</p>
-                    : (form.changes.length && onlyChanged) ? <p className="text-[13px] text-text-muted">Showing only what changed (above). Untick "Only changed facts" to see every fact.</p>
-                    : <table className="mt-1 w-full text-[13px]"><thead><tr className="text-left text-[12px] text-text-muted"><th className="py-1 pr-2 font-medium">Fact</th><th className="py-1 pr-2 font-medium">Value</th><th className="py-1 font-medium">Source</th></tr></thead>
+                  <div className="flex flex-wrap items-center gap-3"><h3 className="text-sm font-semibold">Facts on this form · {plural(form.facts.length, "fact")}</h3>
+                    {form.changes.length ? <label className="flex items-center gap-1.5 text-xs"><input type="checkbox" className="size-4" checked={onlyChanged} onChange={(e) => setOnlyChanged(e.target.checked)} />Only changed facts</label> : null}</div>
+                  {form.waits ? <p className="text-sm text-text-muted">This form waits for an answer that decides whether it applies; it is checked once it can start.</p>
+                    : (form.changes.length && onlyChanged) ? <p className="text-sm text-text-muted">Showing only what changed (above). Untick "Only changed facts" to see every fact.</p>
+                    : <table className="mt-1 w-full text-sm"><thead><tr className="text-left text-xs text-text-muted"><th className="py-1 pr-2 font-medium">Fact</th><th className="py-1 pr-2 font-medium">Value</th><th className="py-1 font-medium">Source</th></tr></thead>
                       <tbody>{form.facts.map((x, i) => (
                         <tr key={i} className="border-t border-border align-top"><td className="py-1.5 pr-2 [overflow-wrap:anywhere]">{x.label} <span className="text-text-muted">· {x.person}</span></td><td className="py-1.5 pr-2 [overflow-wrap:anywhere]">{x.value_words ?? value(x.value)}</td>
                           <td className="py-1.5 text-text-muted [overflow-wrap:anywhere]">{x.typed_by_name ? `Typed by ${x.typed_by_name}` : ""}{x.confirmed_by_name ? ` · confirmed by ${x.confirmed_by_name}` : ""}</td></tr>
@@ -226,12 +226,12 @@ export function RepresentativeReviewPage() {
           <div className="flex flex-wrap items-center gap-2 rounded-xl border border-border bg-surface px-4 py-2.5" data-review-footer>
             {reapprovable ? (
               <>
-                <p className="min-w-0 flex-1 text-[13px]" data-change-only>{row.label}: {plural(changedForms.length, "form")} changed since it was approved ({changedForms.map((x) => x.form).join(", ")}). Only {changedForms.length === 1 ? "that form is" : "those forms are"} checked again{changedForms.length < row.forms.filter((x) => !x.waits).length ? "; the other forms keep their approval" : ""}.</p>
+                <p className="min-w-0 flex-1 text-sm" data-change-only>{row.label}: {plural(changedForms.length, "form")} changed since it was approved ({changedForms.map((x) => x.form).join(", ")}). Only {changedForms.length === 1 ? "that form is" : "those forms are"} checked again{changedForms.length < row.forms.filter((x) => !x.waits).length ? "; the other forms keep their approval" : ""}.</p>
                 <Button ref={reBtn} onClick={() => (v.solo ? setDialog("reapprove") : void reapprove())} data-reapprove><Check aria-hidden />Re-approve {plural(changedForms.length, "changed form")}</Button>
               </>
             ) : (
               <>
-                <p className="min-w-0 flex-1 text-[13px] text-text-muted" data-counts>{row.label}: {plural(row.unticked, "checklist item")} not ticked · {plural(row.changed, "form")} changed since review{row.open_critical.length ? ` · ${plural(row.open_critical.length, "open critical warning")} (passed with a reason on Ready to file)` : ""}</p>
+                <p className="min-w-0 flex-1 text-sm text-text-muted" data-counts>{row.label}: {plural(row.unticked, "checklist item")} not ticked · {plural(row.changed, "form")} changed since review{row.open_critical.length ? ` · ${plural(row.open_critical.length, "open critical warning")} (passed with a reason on Ready to file)` : ""}</p>
                 <Button ref={backBtn} variant="secondary" onClick={() => setDialog("back")} data-send-back>Send back…</Button>
                 <Button ref={approveBtn} onClick={() => setDialog("approve")} data-approve><Check aria-hidden />Approve</Button>
               </>
@@ -265,7 +265,7 @@ function ApproveDialog({ v, row, hashes, close, onRefused, onDone }: { v: Review
   return (
     <Dialog open onOpenChange={(o) => { if (!o) close(); }} title={unticked.length ? `Approve with ${plural(unticked.length, "item")} not ticked?` : `Approve ${row.label}?`}
       footer={<><Button variant="ghost" onClick={close}>Go back</Button><Button busy={busy} onClick={() => void go()} data-confirm-approve><Check aria-hidden />Approve</Button></>}>
-      <div className="space-y-2 text-[13px]" data-approve-dialog>
+      <div className="space-y-2 text-sm" data-approve-dialog>
         {unticked.length ? <><p>{unticked.length === 1 ? `"${unticked[0].wording}" is not ticked.` : `${unticked.length} checklist items are not ticked. Approve anyway? This is recorded.`}</p>
           {unticked.length > 1 ? <ul className="list-disc pl-5">{unticked.map((k) => <li key={k.key}>{k.wording}</li>)}</ul> : <p>This is recorded.</p>}</> : null}
         <p>Each form is stamped with the facts it read and its file. A form with no file for these facts yet (a barcode form not read back) is stamped with the validated copy read back next. A later change to a fact withdraws only the forms that read it.</p>
@@ -309,7 +309,7 @@ function ReapproveDialog({ row, count, close, send }: { row: ReviewRoundFiling; 
   return (
     <Dialog open onOpenChange={(o) => { if (!o) close(); }} title={`Re-approve ${plural(count, "changed form")}?`}
       footer={<><Button variant="ghost" onClick={close}>Go back</Button><Button busy={busy} onClick={() => void go()} data-confirm-reapprove><Check aria-hidden />Re-approve</Button></>}>
-      <div className="space-y-2 text-[13px]" data-reapprove-dialog>
+      <div className="space-y-2 text-sm" data-reapprove-dialog>
         <p>{row.label}: only the {count === 1 ? "form" : "forms"} a change touched {count === 1 ? "is" : "are"} stamped again with today's facts.</p>
         <label className="flex items-start gap-2"><input type="checkbox" className="mt-0.5 size-4" checked={self} onChange={(e) => setSelf(e.target.checked)} aria-invalid={err ? true : undefined} data-self /><span>I prepared and reviewed this filing myself (logged as Self-reviewed).</span></label>
         {err ? <p role="alert" className="text-text-danger">{err}</p> : null}
