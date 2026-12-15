@@ -104,7 +104,9 @@ export async function systemSignIn(email: string) {
 
 /** SA7-AUTH-STG1: which sign-in this server offers our staff (GET /api/system/session/door, no session needed). */
 export function useSystemDoor() {
-  return useQuery({ queryKey: ["sys-door"], retry: 1, staleTime: Infinity, queryFn: async () => {
+  // CI pr-suites (check_pf116_staff_timeout_browser): a door asked while the network is gone stays an error until asked
+  // again, so while it is one it is asked again every 3 s (and the card's Retry stays); a known door is never re-asked
+  return useQuery({ queryKey: ["sys-door"], retry: 1, staleTime: Infinity, refetchInterval: (q) => (q.state.status === "error" ? 3_000 : false), queryFn: async () => {
     const res = await fetch("/api/system/session/door", { headers: { accept: "application/json" } });
     const b = res.ok ? await res.json() as { door?: unknown } : null;
     if (b?.door !== "cognito" && b?.door !== "stand-in" && b?.door !== "none") throw new Error("door unknown");

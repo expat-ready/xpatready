@@ -77,7 +77,8 @@ export class SystemCognitoDoor {
     return { door: this.id.port instanceof SystemLocalIdentity ? "stand-in" : "none" };
   }
 
-  /** The door's own gate, whatever the body: 404 where this server's staff sign-in is not Cognito; 503 when the pool is not
+  /** The door's own gate, after the body is parsed (PF-28: a wrong body is 422 everywhere, as session/local's parseInput then
+   *  standInOn): 404 where this server's staff sign-in is not Cognito; 503 when the pool is not
    *  configured in ca-central-1 or no sealing key is held. */
   private gate(): { port: Port; box: SecretBoxPort } {
     if (!this.port) return problem(404, "Not available", "Sign-in with a password is not switched on for ExpatReady staff on this server (PLATFORM_SYSTEM_IDENTITY=cognito).", { code: "COGNITO_SIGN_IN_OFF" });
@@ -99,7 +100,7 @@ export class SystemCognitoDoor {
   }
 
   async password(input: unknown, call: { address: string; device: string | null }) {
-    const since = performance.now(), { port, box } = this.gate(), body = parseInput(SignInInput, input), now = this.clock.now();
+    const since = performance.now(), body = parseInput(SignInInput, input), { port, box } = this.gate(), now = this.clock.now();
     const email = emailOf(body.email), pair = `${email}\u0000${call.address}`;
     // Counted before any await, as the firm door (break M2 there); a success gives its tries back.
     if (!this.byAddress.take(call.address, now)) { await settle(since); return slow(SIGN_IN_WORDS.slow); }
@@ -122,7 +123,7 @@ export class SystemCognitoDoor {
   }
 
   async code(input: unknown, call: { address: string; device: string | null }) {
-    const { port, box } = this.gate(), body = parseInput(CodeInput, input), now = this.clock.now();
+    const body = parseInput(CodeInput, input), { port, box } = this.gate(), now = this.clock.now();
     let a: { s: string; u: string; p?: string | null; st: "code" | "set-up"; x: number; n: string };
     try { a = JSON.parse(box.open(OWNER, body.attempt)); } catch (e) { if (e instanceof SecretRefused || e instanceof SyntaxError) return refused(); throw e; }
     if (typeof a?.s !== "string" || typeof a.u !== "string" || (a.st !== "code" && a.st !== "set-up") || typeof a.x !== "number" || typeof a.n !== "string") return refused();
