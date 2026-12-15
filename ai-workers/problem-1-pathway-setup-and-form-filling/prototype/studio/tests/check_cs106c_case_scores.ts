@@ -253,6 +253,13 @@ try {
   const fl = list?.from_lead;
   ok("CS-106c L pass: the lead's result appears beside the case's runs after prospect.won: release, date, the lead's own outcome (as at the win) and the scores it carried",
     fl?.person === principal && fl?.results?.[0]?.version >= 1 && /^\d{4}-\d{2}-\d{2}T/.test(fl?.results?.[0]?.assessed_at ?? "") && fl?.results?.[0]?.outcome === "LIKELY_ELIGIBLE" && carried(fl?.results?.[0]?.scores) === carried(JSON.parse(wonScores ?? "[]")), fl);
+  // QA140-RELEASE-NUMBER (P-1024, review round 1 finding 1): the lead's release is named by its pack's number, never the
+  // internal counter (on this copy the two differ: the check fails loudly if they ever match, so it never passes empty).
+  const leadRel = fl?.results?.[0]?.release_id as string | undefined;
+  const leadPack = Number(sql(`select coalesce(p.version, 0) from config_release r left join pack_version p on p.id = r.pack_version_id where r.id = '${leadRel}'`));
+  const leadInternal = Number(sql(`select version from config_release where id = '${leadRel}'`));
+  ok("R1.80 QA-140 pass (API): \"From the lead\" names its release by the pack's number (\"Release <pack>\"), not the internal counter",
+    leadPack > 0 && leadPack !== leadInternal && fl?.results?.every((r: { release_label?: string }) => r.release_label === `Release ${leadPack}`), { leadPack, leadInternal, labels: fl?.results?.map((r: { release_label?: string }) => r.release_label) });
   // AS-1x (#4993) on main: the door now scores the sample grid, so the comparison above is no longer of two empty lists.
   ok("CS-106c L pass (with AS-1x): the scores the lead's run carried are not empty, so the line above compares real grids", (JSON.parse(wonScores ?? "[]") as unknown[]).length > 0, wonScores);
   ok("CS-106c L pass: shown on the principal's own page (?person=principal), and not on another person's", (await call("GET", `/runtime/cases/${caseId}/assessments?person=${principal}`)).body?.from_lead?.person === principal);
@@ -283,8 +290,11 @@ try {
     await page.locator("[data-from-lead]").waitFor({ timeout: 20_000 });
     const lead = page.locator("[data-from-lead]"), leadText = (await lead.count()) ? await lead.innerText() : "";
     ok("CS-106c page pass: the case's points table shows each line and the total (12 of 20) and the gap to the pass mark", (await page.locator(`[data-grid="${KEY}"] [data-total]`).first().innerText().catch(() => "")) === "12" && /at or above it/.test(await page.locator("[data-gap]").first().innerText().catch(() => "")));
-    ok("CS-106c page pass: \"From the lead (release N, date)\" beside it, read-only (no button inside it), the lead override in words (never a code)",
-      /From the lead \(release \d+, \d{1,2} \w{3} \d{4}\)/.test(leadText) && /The lead's override: Does not qualify/.test(leadText) && !/NOT_ELIGIBLE/.test(leadText) && (await lead.locator("button").count()) === 0 && !errors.length, [leadText.slice(0, 300), errors]);
+    ok("CS-106c page pass: \"From the lead (Release N, date)\" beside it, read-only (no button inside it), the lead override in words (never a code)",
+      new RegExp(`From the lead \\(Release ${leadPack}, \\d{1,2} \\w{3} \\d{4}\\)`).test(leadText) && /The lead's override: Does not qualify/.test(leadText) && !/NOT_ELIGIBLE/.test(leadText) && (await lead.locator("button").count()) === 0 && !errors.length, [leadText.slice(0, 300), errors]);
+    const leadLines = await lead.locator("[data-lead-release]").allTextContents();
+    ok("R1.80 QA-140 pass (page): each lead result line reads \"Release <pack>\", and the block never prints the internal counter as a release",
+      leadLines.length > 0 && leadLines.every((t) => t === `Release ${leadPack}`) && !new RegExp(`\\b[Rr]elease ${leadInternal}\\b`).test(leadText), { leadLines, leadInternal });
     await page.goto(`http://localhost:${PORT}/cases/${direct.id}/eligibility`);
     await page.locator("[data-scores]").first().waitFor({ timeout: 20_000 });
     ok("CS-106c page fail: a case without a lead shows no \"From the lead\" block", (await page.locator("[data-scores]").count()) > 0 && (await page.locator("[data-from-lead]").count()) === 0);

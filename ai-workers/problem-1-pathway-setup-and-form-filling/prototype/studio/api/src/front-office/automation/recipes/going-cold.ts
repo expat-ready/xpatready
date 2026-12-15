@@ -18,7 +18,7 @@ import { GOING_COLD_DAYS } from "./library.ts";
 
 type Db = PrismaClient | Prisma.TransactionClient;
 export type ColdRecord = { kind: "lead" | "prospect"; id: string; personId: string; leadId: string; lastActivityAt: Date };
-export type ColdMark = { cold: boolean; since: Date; lastActivityAt: Date; openDays: number };
+export type ColdMark = { cold: boolean; since: Date; lastActivityAt: Date; openDays: number; openDaysMore: boolean };
 
 const hhmmIn = (zone: string, at: Date) => new Intl.DateTimeFormat("en-GB", { timeZone: zone, hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(at);
 
@@ -31,9 +31,34 @@ export function coldFrom(last: Date, n: number, cal: FirmCalendar): Date {
   return zonedInstant(d, hhmmIn(cal.zone, last), cal.zone);
 }
 
-export function markOf(last: Date, n: number, cal: FirmCalendar, now: Date): ColdMark {
-  const since = coldFrom(last, n, cal);
-  return { cold: now.getTime() >= since.getTime(), since, lastActivityAt: last, openDays: n };
+/** QA-894: how many open days have passed since `last` by `now` (each counted at the same wall-clock minute, as rule 3),
+ *  so a lead idle for 40 days says its own count, not the firm's setting. Counts calendar days when the firm is open on
+ *  no weekday (as coldFrom). Bounded (review r1 I1): it walks at most COUNT_CAP_DAYS calendar days and then says the
+ *  count is at least what it found (`more`), so a lead idle for years costs the same as one idle for two. */
+export const COUNT_CAP_DAYS = 731;
+export function openDaysSince(last: Date, now: Date, cal: FirmCalendar): { days: number; more: boolean } {
+  const anyOpen = cal.hours.some((h) => h.day !== "SAT" && h.day !== "SUN");
+  // A day counts once its wall-clock minute has come: every local date after the last activity's, up to today's, and
+  // today's only when the clock has reached the last activity's minute. Dates compared as text (YYYY-MM-DD), no instant
+  // per day (review r1 I1: the cost of a long walk).
+  const today = localDate(cal.zone, now), reached = hhmmIn(cal.zone, now) >= hhmmIn(cal.zone, last);
+  let d = localDate(cal.zone, last), counted = 0;
+  for (let i = 0; i < COUNT_CAP_DAYS; i++) {
+    d = nextDate(d);
+    if (d > today || (d === today && !reached)) return { days: counted, more: false };
+    if (!anyOpen || isOpenDay(d, cal)) counted++;
+  }
+  return { days: counted, more: true };
+}
+
+/** The mark (rules 1-3). `count` (review r1 I1): the real number of open days since the last activity, worked out only
+ *  when asked, by the one-record read the Follow-ups section shows (QA-894); the 5-minute scan over every open lead
+ *  needs only `cold` and `since`, and reads `openDays` as the firm's setting. */
+export function markOf(last: Date, n: number, cal: FirmCalendar, now: Date, count = false): ColdMark {
+  const since = coldFrom(last, n, cal), cold = now.getTime() >= since.getTime();
+  if (!cold || !count) return { cold, since, lastActivityAt: last, openDays: n, openDaysMore: false };
+  const c = openDaysSince(last, now, cal);
+  return { cold, since, lastActivityAt: last, openDays: Math.max(n, c.days), openDaysMore: c.more };
 }
 
 export const goingColdDays = (db: Db, firmId: string) => readSetting<number>(db, firmId, GOING_COLD_DAYS.key);

@@ -220,11 +220,14 @@ const byFilingOrder = (order: unknown) => {
  *  type without sets keeps its fingerprint). */
 /** CS-D7c (map row 70): a type's cited translation, notarisation and validity defaults, only when one is set (a type with
  *  none is written exactly as before, so an older release reads byte-identical). */
-export type SnapTypeDefaults = { translation_rule: "NOT_REQUIRED" | "REQUIRED_IF_NOT_EN_FR" | null; notarisation_rule: "NOT_REQUIRED" | "REQUIRED" | null; has_expiry: boolean | null; max_age_days: number | null; source_quote: string | null; source_file: string | null };
-function typeDefaults(t: { translationRule?: string | null; notarisationRule?: string | null; hasExpiry?: boolean | null; maxAgeDays?: number | null; defaultsSourceQuote?: string | null; defaultsSourceFile?: string | null }): { defaults?: SnapTypeDefaults } {
+export type SnapTypeDefaults = { translation_rule: "NOT_REQUIRED" | "REQUIRED_IF_NOT_EN_FR" | null; notarisation_rule: "NOT_REQUIRED" | "REQUIRED" | null; has_expiry: boolean | null; max_age_days: number | null; expiry_reference?: "SUBMISSION" | "END_OF_STAY"; source_quote: string | null; source_file: string | null };
+/** SA1B-VALIDITY (SA-1B-22): expiry_reference is written only when set, so a release whose types have none keeps its
+ *  fingerprint byte for byte. */
+function typeDefaults(t: { translationRule?: string | null; notarisationRule?: string | null; hasExpiry?: boolean | null; maxAgeDays?: number | null; expiryReference?: string | null; defaultsSourceQuote?: string | null; defaultsSourceFile?: string | null }): { defaults?: SnapTypeDefaults } {
   const d = { translation_rule: t.translationRule ?? null, notarisation_rule: t.notarisationRule ?? null, has_expiry: t.hasExpiry ?? null, max_age_days: t.maxAgeDays ?? null } as Omit<SnapTypeDefaults, "source_quote" | "source_file">;
-  if (d.translation_rule === null && d.notarisation_rule === null && d.has_expiry === null && d.max_age_days === null) return {};
-  return { defaults: { ...d, source_quote: t.defaultsSourceQuote ?? null, source_file: t.defaultsSourceFile ?? null } };
+  const ref = t.expiryReference === "SUBMISSION" || t.expiryReference === "END_OF_STAY" ? t.expiryReference : null;
+  if (d.translation_rule === null && d.notarisation_rule === null && d.has_expiry === null && d.max_age_days === null && ref === null) return {};
+  return { defaults: { ...d, ...(ref ? { expiry_reference: ref } : {}), source_quote: t.defaultsSourceQuote ?? null, source_file: t.defaultsSourceFile ?? null } };
 }
 function docSets(t: { sets?: unknown }, effTypes: { documentTypeKey: string; name: string }[], all: { documentTypeKey: string; name: string; status: string; version: number }[]) {
   // Break F3: a member is named from the library even when it is retired (never its key), and a retired one is marked so

@@ -18,7 +18,8 @@ import { FORM_LINE_WORDS, formLineProblem, isFormLine, releaseLineProblems } fro
 import { identityKeyOf, insertProposals } from "./proposals.ts";
 import { nameKey, namedDocumentType, waitingDocumentType } from "./document-type-names.ts";
 import { checkCondition, diff, ordinal, validate, isDemoSnapshot, sampleContentProblems, withdrawnFieldLines, withoutWithdrawnKeys } from "../../engine/validate.ts";
-import { ACTORS, actorWordOf, Audit, Db, fail, isDemoWorkspace, need, revise, RUNTIME_ACTORS, strip, Workspace, WORKSPACE_KEY, type Actor } from "./core.ts";
+import { ACTORS, actorKey, actorNameOf, Audit, ourStaffLineWords, Db, fail, isDemoWorkspace, need, revise, sameActor, strip, Workspace, WORKSPACE_KEY, type Actor } from "./core.ts";
+import { ourStaffNames } from "./platform/system-identity/content-staff.ts";
 import { itemsOf, mergeItems, publishLibraryChanges, unapprovedWhy, unapprovedOf } from "./library-changes.ts";
 import { gridsUnchanged } from "./library-score-grids.ts"; // AS-1g (round 3 review I-1)
 import { rulesUnchanged } from "./library-corporate-rules.ts"; // CS-98r
@@ -357,7 +358,7 @@ export class Studio {
   async peopleState(id: string) {
     const c = await this.db.combination.findUniqueOrThrow({ where: { id } });
     const last = await this.lastPeopleSave(id);
-    const by = [...ACTORS].find((a) => a.id === (c.participantsBy ?? last?.actor))?.name ?? null;
+    const byWord = c.participantsBy ?? last?.actor, by = byWord ? actorNameOf(byWord, await ourStaffNames(this.db, [byWord])) : null;   // IJ-5: our staff by name
     const canUndo = !c.retiredAt && !!last && last.action === "updated" && (last.detail as any)?.version === c.participantsVersion && !(await this.releasedSince(id, last.at));
     return { version: c.participantsVersion, savedBy: c.participantsBy ? by : null, savedAt: c.participantsBy && last ? last.at.toISOString() : null, canUndo };
   }
@@ -383,7 +384,7 @@ export class Studio {
   /** 409 with who saved last and when, and their version (STANDARDS §4). */
   private async stalePeople(c: { id: string; participants: any; participantsVersion: number; participantsBy: string | null }): Promise<never> {
     const last = await this.lastPeopleSave(c.id);
-    const who = [...ACTORS].find((a) => a.id === (c.participantsBy ?? last?.actor))?.name ?? "Someone else";
+    const whoWord = c.participantsBy ?? last?.actor, who = whoWord ? actorNameOf(whoWord, await ourStaffNames(this.db, [whoWord])) : "Someone else";   // IJ-5
     const when = last ? `at ${last.at.toISOString().slice(11, 16)} UTC` : "a moment ago";
     throw new HttpException({ type: "https://expatready.local/problems/stale", title: "Changed by someone else", status: 409, detail: `${who} changed who can be in this application ${when}. Reload their version, then make your change again.`, current: { participants: c.participants, version: c.participantsVersion } }, HttpStatus.CONFLICT);
   }
@@ -445,12 +446,13 @@ export class Studio {
     const gate = await keyGateOf(this.db, id, snapshot, sha256); // G2 (C5.5): answer-key tests, read only
     const problems = await this.problems(c.workspaceId, snapshot, id, gate);
     const sub = await this.db.reviewSubmission.findFirst({ where: { combinationId: id }, orderBy: { submittedAt: "desc" } });
+    const staffNames = await ourStaffNames(this.db, c.releases.map((r) => r.approverId));   // IJ-5: a release our staff approved names them
     return {
       combination: { id: c.id, key: c.combinationKey, label: c.label, description: c.description, participants: c.participants, source_basis: c.sourceBasis, basis_note: await this.basisNote(c), created_by: c.createdBy },
       program: { key: (programNode ?? c.program).programNodeKey, label: (programNode ?? c.program).label, kind: (programNode ?? c.program).nodeKind, source_basis: (programNode ?? c.program).sourceBasis }, pathway: parent ? { key: parent.programNodeKey, label: parent.label, client_type: parent.clientType } : null,
       path: chain.map((n) => ({ key: n.programNodeKey, label: n.label, level: LEVEL[n.nodeKind].name })), allowed_locations: c.program.allowedLocations,
       attachments: c.attachments, jobs: c.jobs.map((j) => ({ ...j, detail: undefined })),
-      releases: c.releases.map((r) => ({ id: r.id, version: r.version, demo: isDemoWorkspace() && isDemoSnapshot(r.snapshot), release: r.packVersion?.version ?? r.version, label: releaseLabel(r), sha256: r.sha256, status: r.status, released_at: r.releasedAt, author: r.authorId, submitter: r.submitterId, approver: ACTORS.find((x) => x.id === r.approverId)?.name ?? "Approver", summary: r.summary, basis: r.basis,
+      releases: c.releases.map((r) => ({ id: r.id, version: r.version, demo: isDemoWorkspace() && isDemoSnapshot(r.snapshot), release: r.packVersion?.version ?? r.version, label: releaseLabel(r), sha256: r.sha256, status: r.status, released_at: r.releasedAt, author: r.authorId, submitter: r.submitterId, approver: r.approverId ? actorNameOf(r.approverId, staffNames) : "Approver", summary: r.summary, basis: r.basis,
         // BK-11: the release's forms and their fill trials as frozen at release; null for a release made before BK-11.
         fill_trials: fillTrialsOf(r.summary) })),
       draft: { sha256, matches_release: !!last && last.sha256 === sha256, changes, problems, counts: this.counts(snapshot),
@@ -914,7 +916,7 @@ export class Studio {
         if (await tx.documentRequirement.findFirst({ where: { combinationId, lineageKey: key } })) key = `${key}:${Date.now().toString(36)}`;
         return tx.documentRequirement.create({ data: { workspaceId, combinationId, lineageKey: key, ...data, version: 1, status: "DRAFT", updatedBy: actor.id } });
       }
-      const rows = await tx.documentRequirement.findMany({ where: { combinationId, lineageKey: lineage } }); this.sameRevision(rows, b.baseRevision); return (await revise(tx.documentRequirement, rows, data, actor.id, strip)).row;
+      const rows = await tx.documentRequirement.findMany({ where: { combinationId, lineageKey: lineage } }); await this.sameRevision(rows, b.baseRevision, tx); return (await revise(tx.documentRequirement, rows, data, actor.id, strip)).row;
     });
     await this.audit.log(workspaceId, actor.id, lineage ? "updated" : "created", "document requirement", row.lineageKey, `${actor.name} ${lineage ? "changed" : "added"} a ${b.attachMode === "ANSWER_CONDITIONAL" ? "conditional" : "base"} document requirement in "${c.label}" (draft v${row.version})`, data, combinationId);
     return row;
@@ -936,7 +938,7 @@ export class Studio {
     const data = { predicateJson: b.condition, whenPlain: b.whenPlain ?? null, thenPlain: b.thenPlain.trim(), forWhom: b.forWhom, sourceQuote: b.sourceQuote ?? null, origin: "HUMAN" as const };
     let row;
     if (!key) { const n = await this.db.predicate.count({ where: { combinationId } }); row = await this.db.predicate.create({ data: { workspaceId: c.workspaceId, combinationId, predicateKey: `R-${String(n + 1).padStart(2, "0")}-${Date.now().toString(36).slice(-3)}`, ...data, version: 1, status: "DRAFT", updatedBy: actor.id } }); }
-    else { const rows = await this.db.predicate.findMany({ where: { combinationId, predicateKey: key } }); this.sameRevision(rows, b.baseRevision); row = (await revise(this.db.predicate, rows, data, actor.id, strip)).row; }
+    else { const rows = await this.db.predicate.findMany({ where: { combinationId, predicateKey: key } }); await this.sameRevision(rows, b.baseRevision); row = (await revise(this.db.predicate, rows, data, actor.id, strip)).row; }
     await this.audit.log(c.workspaceId, actor.id, key ? "updated" : "created", "rule", row.predicateKey, `${actor.name} ${key ? "changed" : "added"} rule "${b.thenPlain.slice(0, 80)}" in "${c.label}" (draft v${row.version})`, data, combinationId);
     return row;
   }
@@ -978,7 +980,7 @@ export class Studio {
     if (!rows.length) fail(`${formKey} is not part of this combination.`, HttpStatus.NOT_FOUND);
     // A removed line is not edited or removed again (break m5): add it back from the library first.
     if ([...rows].sort((x, y) => y.version - x.version)[0].status === "RETIRED") fail(`${formKey} was removed from this combination. Add it again from the library to change it.`, HttpStatus.CONFLICT);
-    this.sameRevision(rows, b.baseRevision);
+    await this.sameRevision(rows, b.baseRevision);
     const before = await snapshotLines(this.db, combinationId, [formKey]); // S4: one Undo per combination draft
     const changes: any = {};
     if (b.retire) changes.status = "RETIRED";
@@ -1008,10 +1010,12 @@ export class Studio {
 
   /** Optimistic concurrency for draft edits: the editor sends the revision it opened (the newest row's save time). If
    *  someone saved this item since, the change is refused rather than silently overwriting theirs. */
-  private sameRevision(rows: { version: number; updatedAt: Date; updatedBy: string }[], base?: string) {
+  /** IJ-5 (breaker m5): `db` is the caller's client: inside a transaction, the transaction itself, so naming the person
+   *  never needs a second connection while it holds one (many stale saves at once filled the pool: P2028, 500). */
+  private async sameRevision(rows: { version: number; updatedAt: Date; updatedBy: string }[], base?: string, db: Pick<Db, "platSystemStaff"> = this.db) {
     if (!base) return;
     const newest = [...rows].sort((a, b) => b.version - a.version)[0];
-    if (newest && newest.updatedAt.toISOString() !== base) fail(`Changed by ${ACTORS.find((a) => a.id === newest.updatedBy)?.name ?? newest.updatedBy} at ${newest.updatedAt.toISOString().slice(11, 19)} UTC while you were editing. Your change was not saved; reopen the item to see the current version.`, HttpStatus.CONFLICT);
+    if (newest && newest.updatedAt.toISOString() !== base) fail(`Changed by ${actorNameOf(newest.updatedBy, await ourStaffNames(db, [newest.updatedBy]))} at ${newest.updatedAt.toISOString().slice(11, 19)} UTC while you were editing. Your change was not saved; reopen the item to see the current version.`, HttpStatus.CONFLICT);
   }
 
   /** Revision tokens for the draft editors (not part of the configuration or its fingerprint). */
@@ -1046,7 +1050,8 @@ export class Studio {
     const keys = [...new Set([...s.canonical_fields.map((f) => f.id), ...s.sections.map((x) => x.id), ...s.placements.flatMap((p) => [p.lineage, p.fact]), ...moved, ...(s.document_types ?? []).map((t: any) => t.key), ...(s.derived_fields ?? []).map((d) => d.id), comp.program.programNodeKey])];
     const events = await this.db.auditEvent.findMany({ where: { workspaceId, at: { gt: since }, action: { in: ["created", "updated", "retired", "renamed", "applied", "reused"] }, OR: [{ combinationId }, { combinationId: null, entityKey: { in: keys } }] }, select: { actor: true } });
     for (const e of events) ids.add(e.actor);
-    return [...ids];
+    // IJ-5 (P-65, P-266): one key per person (core.ts actorKey), so a staff member is one author however a row spelt them.
+    return [...new Set([...ids].filter(Boolean).map(actorKey))];
   }
 
   async review(id: string) {
@@ -1086,7 +1091,7 @@ export class Studio {
     // A sign-off names at least one item, and the person who submitted does not sign their own submission (break m1).
     if (!Array.isArray(b.items) || !b.items.length) fail("Choose the changes you sign or return.");
     if (!b.action) fail("Say whether you are signing these changes or returning them to the author.");
-    if (b.action === "signed" && sub!.submittedBy === actor.id) fail("You submitted this, so a different person signs it.", HttpStatus.FORBIDDEN);
+    if (b.action === "signed" && sameActor(sub!.submittedBy, actor.id)) fail("You submitted this, so a different person signs it.", HttpStatus.FORBIDDEN);
     const changes = sub!.changeSummary as any[];
     const needsSme = (ref: string) => changes.find((x) => `${x.kind}|${x.key}` === ref)?.needs_sme;
     for (const ref of b.items) {
@@ -1119,8 +1124,10 @@ export class Studio {
     if (waiting.length) fail(`Release refused: ${unapprovedWhy(waiting)}.`, HttpStatus.CONFLICT);
     const sub = (gate as { sub: ReviewSubmission }).sub;
     const authors = await this.draftAuthors(id, snapshot, c.workspaceId);
-    for (const author of authors) {
-      const check = canRelease({ author: { user_id: author, role: "content_publisher" }, submitter: { user_id: sub.submittedBy, role: "content_publisher" }, approver: { user_id: actor.id, role: "content_publisher" }, configuration_sha256: sha256 }, sub.draftSha256);
+    // IJ-5 (review finding 5, breaker Blocker): with no author found, canRelease still runs once, with no author (an empty
+    // key, never anybody), so the submitter is refused in its own words.
+    for (const author of authors.length ? authors : [""]) {
+      const check = canRelease({ author: { user_id: actorKey(author), role: "content_publisher" }, submitter: { user_id: actorKey(sub.submittedBy), role: "content_publisher" }, approver: { user_id: actorKey(actor.id), role: "content_publisher" }, configuration_sha256: sha256 }, sub.draftSha256);
       if (!check.ok) { await this.audit.log(c.workspaceId, actor.id, "refused", "release", c.combinationKey, `Release refused: ${check.reason}`); fail(`Release refused: ${check.reason.replace("self-approval refused: approver is the author", "you changed this draft, so a different person releases it (BR-14)").replace("self-approval refused: approver is the submitter", "you submitted it, so a different person releases it (BR-14)")}.`, HttpStatus.CONFLICT); }
     }
     // G2 BR-6: the tests run again at release, on this exact draft, before it is judged (after the review and self-approval refusals: round-2 review m4).
@@ -1184,14 +1191,14 @@ export class Studio {
       if (blocking.length) refuse(`Release refused: "${c.label}" has ${blocking.length} problem${blocking.length > 1 ? "s" : ""} (${problemWords(blocking[0])})`, blocking, HttpStatus.CONFLICT);
       prepared.push({ c, snapshot, sha256, authors: await this.draftAuthors(id, snapshot, workspaceId), sub: (gate as { sub: ReviewSubmission }).sub, keyGate });
     }
-    const submitted = prepared.filter((p) => p.sub.submittedBy === actor.id).map((p) => p.c.label);
+    const submitted = prepared.filter((p) => sameActor(p.sub.submittedBy, actor.id)).map((p) => p.c.label);
     if (submitted.length) {
       await this.audit.log(workspaceId, actor.id, "refused", "release", null, `Release refused: ${actor.name} submitted ${submitted.join(", ")}`);
       throw new HttpException({ type: "https://expatready.local/problems/self-approval", title: "A different person must release", status: 403, detail: `You submitted ${submitted.slice(0, 3).join(", ")}${submitted.length > 3 ? ` and ${submitted.length - 3} more` : ""} for review, so a different person releases it (BR-14).` }, HttpStatus.FORBIDDEN);
     }
     const authors = [...new Set(prepared.flatMap((p) => p.authors))];
-    if (authors.includes(actor.id)) {
-      const mine = prepared.filter((p) => p.authors.includes(actor.id)).map((p) => p.c.label);
+    if (authors.some((a) => sameActor(a, actor.id))) {
+      const mine = prepared.filter((p) => p.authors.some((a) => sameActor(a, actor.id))).map((p) => p.c.label);
       await this.audit.log(workspaceId, actor.id, "refused", "release", null, `Release refused: ${actor.name} changed ${mine.join(", ")} in this draft`);
       throw new HttpException({ type: "https://expatready.local/problems/self-approval", title: "A different person must release", status: 403, detail: `You made changes in this draft (${mine.slice(0, 3).join(", ")}${mine.length > 3 ? ` and ${mine.length - 3} more` : ""}), so a different person releases it (BR-14).` }, HttpStatus.FORBIDDEN);
     }
@@ -1260,7 +1267,10 @@ export class Studio {
   async releases(combinationId?: string) {
     const workspaceId = await this.ws.id();
     const rows = await this.db.configRelease.findMany({ where: { workspaceId, ...(combinationId ? { combinationId } : {}) }, orderBy: { releasedAt: "desc" }, include: { combination: true } });
-    return rows.map((r) => ({ id: r.id, combination: r.combination.label, combination_id: r.combinationId, version: r.version, sha256: r.sha256, status: r.status, released_at: r.releasedAt, author: r.authorId, submitter: r.submitterId, approver: r.approverId, names: { author: peopleNames(r.authorId), submitter: peopleNames(r.submitterId), approver: peopleNames(r.approverId) }, summary: r.summary, basis: r.basis,
+    // IJ-5 (Lead 8 on #6888, Question 9): a case-side read firm staff reach too, so our staff show by the role they acted in
+    // on that release (its column: only a content author authors and submits, a content approver approves; review nit 4:
+    // never their roles today), never by name.
+    return rows.map((r) => ({ id: r.id, combination: r.combination.label, combination_id: r.combinationId, version: r.version, sha256: r.sha256, status: r.status, released_at: r.releasedAt, author: r.authorId, submitter: r.submitterId, approver: r.approverId, names: { author: peopleNames(r.authorId, "Content author"), submitter: peopleNames(r.submitterId, "Content author"), approver: peopleNames(r.approverId, "Content approver") }, summary: r.summary, basis: r.basis,
       // C5.6 (P-240, G3): Sample content is a "Demo release", never counted as a real publish (derived on read).
       demo: isDemoWorkspace() && isDemoSnapshot(r.snapshot) })); // C5.5 BR-3: outside the demo workspace every release is real
   }
@@ -1283,7 +1293,12 @@ export class Studio {
       kept = rows.filter((e) => firmMayRead(e, own)).slice(0, limit);   // case-feed.ts: any line naming a case is a case line
     }
     // C8.2 (breaker M1 on #553): government identifiers never travel in the feed; the audit row keeps them (AG-7-95).
-    return kept.map((e) => ({ ...e, ...(e.entity === "application number" ? { detail: null } : {}), who: peopleNames(e.actor) }));
+    // IJ-5 (Lead 8 on #6888, Question 9): our staff's lines name them to configuration people only. A firm's staff never
+    // read their name: the database wall hides our staff from a firm's request (plat_system_* "no firm"), so the line says
+    // "ExpatReady staff member" and its words are rebuilt without the name (core.ts ourStaffLineWords).
+    if (firmId) return kept.map((e) => ({ ...e, ...(e.entity === "application number" ? { detail: null } : {}), ...(/^ourstaff:/i.test(e.actor) ? { summary: ourStaffLineWords(e), detail: null } : {}), who: peopleNames(e.actor) }));
+    const staff = await ourStaffNames(this.db, kept.map((e) => e.actor));
+    return kept.map((e) => ({ ...e, ...(e.entity === "application number" ? { detail: null } : {}), who: peopleNames(e.actor, staff) }));
   }
 }
 
@@ -1299,6 +1314,7 @@ async function movedOut(db: Parameters<typeof buildSnapshot>[0], workspaceId: st
   return snapshot.placements.filter((p) => chosen.has(p.section_id) && !placed.has(p.lineage)).map((p) => p.lineage);
 }
 
-/** QA-74: the simulated people's names for stored ids (one id, or several joined by commas), never "user-A" on screen. */
-const PEOPLE: readonly { id: string; name: string }[] = [...ACTORS, ...RUNTIME_ACTORS];
-export const peopleNames = (ids: string | null) => (ids ?? "").split(",").filter(Boolean).map((id) => PEOPLE.find((p) => p.id === id.trim())?.name ?? actorWordOf(id)).join(", ");
+/** QA-74: the people's names for stored ids (one id, or several joined by commas), never "user-A" on screen. IJ-5: a
+ *  simulated id keeps its simulated name (older history stays readable); our staff's `ourstaff:<id>` reads their name from
+ *  `staff` (content-staff.ts ourStaffNames), never the raw id (core.ts actorNameOf). */
+export const peopleNames = (ids: string | null, staff?: ReadonlyMap<string, string> | string) => (ids ?? "").split(",").filter(Boolean).map((id) => actorNameOf(id, staff)).join(", ");

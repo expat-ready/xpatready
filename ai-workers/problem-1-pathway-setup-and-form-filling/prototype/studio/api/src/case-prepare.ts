@@ -647,7 +647,7 @@ export class CasePrepare {
     for (const x of newestCopy.size ? await this.db.formInstance.findMany({ where: { id: { in: [...newestCopy.values()] } }, select: { id: true, formNumber: true, subjectId: true, resultJson: true, snapshot: { select: { factsJson: true } } } }) : []) {
       if (copyNotForFiling(s, x)) continue;
       const boxes = ((x.resultJson as { boxes?: { box: string; fact: string | null; result: string; why: string | null }[] } | null)?.boxes ?? []);
-      handOf.set(`${x.formNumber}|${x.subjectId}`, boxes.filter((b) => b.result === "by hand").map((b) => ({ copy: x.id, box: b.box, label: (b.fact && askedAs.get(b.fact)) || "A form field", why: plainWhy(b.why), caption: captionOf(x.formNumber, b.box) })));
+      handOf.set(`${x.formNumber}|${x.subjectId}`, boxes.filter((b) => b.result === "by hand").map((b) => ({ copy: x.id, box: b.box, label: (b.fact && askedAs.get(b.fact)) || "A form field", why: plainWhy(b.why, (f) => askedAs.get(f)), caption: captionOf(x.formNumber, b.box) })));
     }
     // B162 (review M1, m2; breaker M1, M2 on #1344): the newest copy for filing of each form for each person, made on any
     // release of the case (a move never takes a made copy away; C9.5 BR-4), a newer "Copy, not for filing" never hiding
@@ -678,11 +678,14 @@ export class CasePrepare {
       const ask = l.missing.filter((m) => !m.answered).map((m) => m.question);
       return filing ? [{ subject: p.subject, person: p.label, filing, document_type: l.document.key, label: l.label, required: false, never_waivable: true, waiting: ask.length ? ask.join(", ") : "the questions its condition reads" }] : [];
     }));
-    const flagWarn = await flagWarningsOf(this.db, people.map((p) => p.subjectId), (s as { document_types?: { key: string; name: string }[] }).document_types ?? []); // CS-D7 (4)
+    // CS-D7 (4); SA1B-VALIDITY (2), (3): each person's filing's target filing date and the requested end of stay.
+    const flagWarn = await flagWarningsOf(this.db, people.map((p) => p.subjectId), (s as { document_types?: { key: string; name: string }[] }).document_types ?? [],
+      { filings: await filingsOfCase(this.db, c.id), stayOf: (f) => stayOf(clean, f, people.find((p) => p.role === "case")?.subjectId) });
+    const warnsOf = (filing: string, subject: string, type: string) => [...(flagWarn.get(`${subject}|${type}`) ?? []), ...(flagWarn.get(filingKey(filing, subject, type)) ?? [])];
     const readiness = await readinessOfCase(this.db, { workspaceId: c.workspaceId, caseId: c.id, filings: filings.map((f) => f.id), forms: formItems, reviewAfterMove, releaseUpdate,
       byHand: (form, subject) => handOf.get(`${form}|${subject}`) ?? [],
       copy: copyOf,
-      documents: docItems.map((d) => ({ subject: d.subject, person: d.person, filing: d.filing, item: d.id, document_type: d.document_type, label: d.label, ...(flagWarn.get(`${d.subject}|${d.document_type}`)?.length ? { flag_warnings: flagWarn.get(`${d.subject}|${d.document_type}`) } : {}), required: docLine(d.subject, d.document_type)?.required ?? true, never_waivable: docLine(d.subject, d.document_type)?.never_waivable ?? false, ...(docLine(d.subject, d.document_type)?.never_if?.length ? { waiting: docLine(d.subject, d.document_type)!.never_if!.join(", ") } : {}) }) as ReadinessInputs["documents"][number]).concat(waitingNever), // M3-S4
+      documents: docItems.map((d) => ({ subject: d.subject, person: d.person, filing: d.filing, item: d.id, document_type: d.document_type, label: d.label, ...(warnsOf(d.filing, d.subject, d.document_type).length ? { flag_warnings: warnsOf(d.filing, d.subject, d.document_type) } : {}), required: docLine(d.subject, d.document_type)?.required ?? true, never_waivable: docLine(d.subject, d.document_type)?.never_waivable ?? false, ...(docLine(d.subject, d.document_type)?.never_if?.length ? { waiting: docLine(d.subject, d.document_type)!.never_if!.join(", ") } : {}) }) as ReadinessInputs["documents"][number]).concat(waitingNever), // M3-S4
       factsOf: (form, subject) => formReady(form, subject),
       // C7.9 (P-242): the must-verify facts this form writes from an unchecked client-given value.
       unverifiedOf: (form, subject) => unverifiedOf(s, answers, covOf(form, subject)?.facts ?? [], reading), /* PL-1: the one coverage per form and person */ owesFact: (fact, subject) => (subject !== REPRESENTATIVE && isClientField(s, fact) ? "client" : "staff"), // B107: the representative's facts are the firm record's
@@ -1002,6 +1005,7 @@ const withRevision = (v: string, revision: number) => (revision > 1 ? `${v}~r${r
 export { busyWords } from "./busy.ts";
 import { busyWords } from "./busy.ts";
 import { flagWarningsOf } from "./case-document-flags.ts"; // CS-D7 (4)
+import { filingKey, filingsOfCase, stayOf } from "./document-validity.ts"; // SA1B-VALIDITY
 /** The version of a set of current filings and items (the same rule for the view and for a write's check). */
 function versionOf(filings: { id: string; submissionGroupId: string }[], items: { id: string; channel?: string | null; version: number }[]) {
   const groups = [...new Set(filings.map((f) => f.submissionGroupId))].map((id) => ({ id, filings: filings.filter((f) => f.submissionGroupId === id).map((f) => f.id) }));
