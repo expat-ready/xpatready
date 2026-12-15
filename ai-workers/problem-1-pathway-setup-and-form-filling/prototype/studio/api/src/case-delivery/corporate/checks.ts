@@ -66,7 +66,7 @@ export type JobFacts = {
 };
 export type Warning = { code: string; level: CorpLevel; message: string; detail: Record<string, unknown>; fingerprint: string };
 const fp = (code: string, detail: Record<string, unknown>) => createHash("sha256").update(`${code}|${JSON.stringify(detail)}`).digest("hex").slice(0, 24);
-const warn = (code: string, level: CorpLevel, message: string, detail: Record<string, unknown>): Warning => ({ code, level, message, detail, fingerprint: fp(code, detail) });
+export const warn = (code: string, level: CorpLevel, message: string, detail: Record<string, unknown>): Warning => ({ code, level, message, detail, fingerprint: fp(code, detail) });
 
 /** AG-17-10: the prevailing-wage row for the occupation in the location's regions (its region codes first, then its
  *  province), current on the day; null when the release holds none or its value is not known. */

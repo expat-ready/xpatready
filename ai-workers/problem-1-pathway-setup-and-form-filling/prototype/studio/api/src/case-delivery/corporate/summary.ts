@@ -14,6 +14,7 @@ import type { Prisma } from "@prisma/client";
 import { corporateRulesOf, type SnapRules } from "../../../../engine/corporate-rules.ts";
 import type { CorpItemStatus, CorpSummary } from "../../../../contracts/case-corporate.ts";
 import { warningsOf, ymdToday, type Warning } from "./checks.ts";
+import { RECRUITMENT_CODES, bandOfCombination, fileClockOf, recruitmentWarningsOf, requirementsOf } from "./advertising-clock.ts";
 
 type Tx = Prisma.TransactionClient;
 type Reader = Pick<Tx, "case" | "corpJob" | "corpPosition" | "corpRecruitmentChannel" | "corpCandidate" | "corpOfficerContact" | "corpWarningPass" | "packWorkPin" | "configRelease" | "filingRecord" | "caseDecision" | "caseTeamMember">;
@@ -39,24 +40,31 @@ export async function factsOf(db: Reader, caseId: string, onDate = ymdToday()) {
   const c = await db.case.findUnique({ where: { id: caseId }, select: { id: true, caseNumber: true, status: true, workspaceId: true, firmId: true } });
   const job = c ? await db.corpJob.findUnique({ where: { caseId }, include: { location: true } }) : null;
   if (!c || !job) return null;
-  const [positions, channels, candidates, contacts, passes, submitted, decided, team, pinned] = await Promise.all([
+  const [positions, channelRows, candidateRows, contacts, passes, filed, decided, team, pinned] = await Promise.all([
     db.corpPosition.findMany({ where: { caseId }, orderBy: { sequence: "asc" } }),
-    db.corpRecruitmentChannel.count({ where: { caseId } }),
-    db.corpCandidate.count({ where: { caseId } }),
+    db.corpRecruitmentChannel.findMany({ where: { caseId }, orderBy: [{ startOn: "asc" }, { createdAt: "asc" }] }),
+    db.corpCandidate.findMany({ where: { caseId }, orderBy: [{ receivedOn: "asc" }, { createdAt: "asc" }] }),
     db.corpOfficerContact.findMany({ where: { caseId }, orderBy: { at: "asc" }, select: { id: true, at: true, respondBy: true } }),
     db.corpWarningPass.findMany({ where: { caseId }, orderBy: { passedAt: "desc" } }),
-    db.filingRecord.count({ where: { caseId } }),
+    db.filingRecord.findFirst({ where: { caseId }, orderBy: { submittedOn: "asc" }, select: { submittedOn: true } }),
     db.caseDecision.count({ where: { caseId, kind: "DECISION" } }),
     db.caseTeamMember.findMany({ where: { caseId, endedAt: null }, select: { userId: true } }),
     rulesOfCase(db, caseId),
   ]);
   const raised = warningsOf(pinned.rules, { province: job.location.province, regionCodes: job.location.regionCodes, occupationRef: job.occupationRef, hourlyWageMinor: job.hourlyWageMinor, wageCurrency: job.wageCurrency,
     prevailingWageMinor: job.prevailingWageMinor, positionsRequested: job.positionsRequested, workforceTotal: job.workforceTotal, workforceLowWage: job.workforceLowWage }, onDate);
+  // CS-98c (AG-17-29): the recruitment warnings join the file's list, so they are passed the same way (BR-6).
+  const submittedOn = filed ? day(filed.submittedOn) : null;
+  raised.push(...recruitmentWarningsOf(pinned.rules, { stream: job.stream, today: onDate, submittedOn,
+    job: { hourlyWageMinor: job.hourlyWageMinor, hoursPerWeek: Number(job.hoursPerWeek), locationId: job.locationId },
+    channels: channelRows.map((c) => ({ id: c.id, kind: c.kind, wherePosted: c.wherePosted, startOn: day(c.startOn)!, endOn: day(c.endOn), proofDocumentIds: c.proofDocumentIds,
+      adWageMinor: c.adWageMinor, adHoursPerWeek: c.adHoursPerWeek === null ? null : Number(c.adHoursPerWeek), adLocationId: c.adLocationId, dutiesMatch: c.dutiesMatch })),
+    candidates: candidateRows }));
   const warnings: PassedWarning[] = raised.map((w) => {
     const p = passes.find((x) => x.code === w.code && x.fingerprint === w.fingerprint);
     return { ...w, passed: p ? { reason: p.reason, by: p.passedBy, at: p.passedAt.toISOString() } : null };
   });
-  return { case: c, job, positions, channels, candidates, contacts, warnings, submitted: submitted > 0, decided: decided > 0, team: team.map((t) => t.userId), rules: pinned.rules };
+  return { case: c, job, positions, channels: channelRows.length, candidates: candidateRows.length, channelRows, candidateRows, contacts, warnings, submitted: !!filed, submittedOn, today: onDate, decided: decided > 0, team: team.map((t) => t.userId), rules: pinned.rules };
 }
 
 type Owner = "STAFF" | "EMPLOYER";
@@ -64,19 +72,30 @@ type ItemRead = { status: CorpItemStatus; due?: string | null; reason?: string |
 /** An item: the step it belongs to, its label, whose work it is, the record it reads, and how that record reads as a
  *  status. `each` lists one item per row of its record (an officer's contact, a position's renewal). */
 type Item = { step: Step; key: string; label: string; owner: Owner; reads: string; link: string } & ({ read: (f: Facts & object) => ItemRead } | { each: (f: Facts & object) => (ItemRead & { key: string; label: string })[] });
-const day = (d: Date | null) => (d ? d.toISOString().slice(0, 10) : null);   // utc-day: only @db.Date columns (respond_by, renewal_due_on) arrive here, as UTC midnight; their ISO date is the stored day
+const day = (d: Date | null) => (d ? d.toISOString().slice(0, 10) : null);   // utc-day: only @db.Date columns (respond_by, renewal_due_on; CS-98c: start_on, end_on, submitted_on) arrive here, as UTC midnight; their ISO date is the stored day
 const POSITIONS_APPROVED = new Set(["APPROVED", "WORKER_ASSIGNED", "CASE_LINKED", "WORKING"]);
+
+/** A warnings item: none raised → not applicable (or `none`), any open → in progress, all passed → passed with their reasons. */
+function warningsItem(ws: PassedWarning[], none: CorpItemStatus = "NOT_APPLICABLE"): ItemRead {
+  const open = ws.filter((w) => !w.passed);
+  return !ws.length ? { status: none, reason: "No warning was raised." } : open.length ? { status: "IN_PROGRESS", reason: `Open: ${[...new Set(open.map((w) => w.code))].join(", ")}` } : { status: "PASSED", reason: ws.map((w) => w.passed!.reason ?? "acknowledged").join("; ") };
+}
 
 export const ITEMS: readonly Item[] = [
   { step: "SET_UP", key: "job", label: "Job details", owner: "STAFF", reads: "corp_job", link: "job", read: () => ({ status: "DONE" }) },
   { step: "SET_UP", key: "stream", label: "Stream confirmed", owner: "STAFF", reads: "corp_job.stream", link: "job", read: (f) => ({ status: "DONE", reason: f.job.streamReason }) },
-  { step: "SET_UP", key: "warnings", label: "Set-up warnings", owner: "STAFF", reads: "corp_warning_pass", link: "warnings", read: (f) => {
-    const open = f.warnings.filter((w) => !w.passed);
-    return !f.warnings.length ? { status: "NOT_APPLICABLE", reason: "No warning was raised." } : open.length ? { status: "IN_PROGRESS", reason: `Open: ${open.map((w) => w.code).join(", ")}` } : { status: "PASSED", reason: f.warnings.map((w) => w.passed!.reason ?? "acknowledged").join("; ") };
-  } },
+  { step: "SET_UP", key: "warnings", label: "Set-up warnings", owner: "STAFF", reads: "corp_warning_pass", link: "warnings", read: (f) => warningsItem(f.warnings.filter((w) => !RECRUITMENT_CODES.has(w.code))) },
   { step: "SET_UP", key: "workforce", label: "Workforce figures (Sample)", owner: "EMPLOYER", reads: "corp_job.workforce_total", link: "job", read: (f) => ({ status: f.job.workforceTotal === null ? "NOT_STARTED" : "DONE" }) },
-  { step: "ADVERTISING_RECRUITMENT", key: "channels", label: "Advertising channels", owner: "STAFF", reads: "corp_recruitment_channel", link: "recruitment", read: (f) => ({ status: f.channels ? "IN_PROGRESS" : "NOT_STARTED" }) },
+  // CS-98c (Lead 4's amendment on #3002): the clock with its latest submission date, the candidates, their reasons, the ads.
+  { step: "ADVERTISING_RECRUITMENT", key: "channels", label: "Advertising channels and clock", owner: "STAFF", reads: "corp_recruitment_channel", link: "recruitment", read: (f) => {
+    const c = fileClockOf(requirementsOf(f.rules, bandOfCombination(f.rules, f.job.stream), f.today), f.channelRows.map((x) => ({ kind: x.kind, startOn: day(x.startOn)!, endOn: day(x.endOn) })), f.today, f.submittedOn);
+    const met = c.channels.length > 0 && c.channels.every((x) => ["MINIMUM_MET", "WINDOW_CLOSING", "SATISFIED"].includes(x.state));
+    return { status: !f.channels ? "NOT_STARTED" : met ? "DONE" : "IN_PROGRESS", due: c.latestSubmission, reason: `Clock: ${c.words}${c.sample ? " (Sample rule)" : ""}` };
+  } },
   { step: "ADVERTISING_RECRUITMENT", key: "candidates", label: "Candidate log", owner: "STAFF", reads: "corp_candidate", link: "recruitment", read: (f) => ({ status: f.candidates ? "IN_PROGRESS" : "NOT_STARTED" }) },
+  { step: "ADVERTISING_RECRUITMENT", key: "rejection_reasons", label: "Rejection reasons", owner: "STAFF", reads: "corp_candidate.rejection_reason_ref", link: "recruitment", read: (f) => (!f.candidates ? { status: "NOT_APPLICABLE", reason: "No candidate is logged." } : warningsItem(f.warnings.filter((w) => w.code === "REJECTION_REASON_MISSING"), "DONE")) },
+  { step: "ADVERTISING_RECRUITMENT", key: "ads", label: "Ads match the job", owner: "STAFF", reads: "corp_recruitment_channel.ad_*", link: "recruitment", read: (f) => (!f.channels ? { status: "NOT_STARTED" } : warningsItem(f.warnings.filter((w) => w.code === "AD_DIFFERS"), "DONE")) },
+  { step: "ADVERTISING_RECRUITMENT", key: "recruitment_warnings", label: "Recruitment warnings", owner: "STAFF", reads: "corp_warning_pass", link: "recruitment", read: (f) => warningsItem(f.warnings.filter((w) => RECRUITMENT_CODES.has(w.code))) },
   { step: "SUBMITTED", key: "submission", label: "Application submitted", owner: "STAFF", reads: "filing_record", link: "filing", read: (f) => ({ status: f.submitted ? "DONE" : "NOT_STARTED" }) },
   { step: "SUBMITTED", key: "officer", label: "Answer the officer", owner: "STAFF", reads: "corp_officer_contact", link: "officer", each: (f) => f.contacts.filter((x) => x.respondBy).map((x) => ({ key: `officer:${x.id}`, label: "Answer the officer", status: "IN_PROGRESS" as const, due: day(x.respondBy) })) },
   { step: "DECISION", key: "decision", label: "Decision recorded", owner: "STAFF", reads: "case_decision", link: "decision", read: (f) => ({ status: f.decided ? "DONE" : "NOT_STARTED" }) },
