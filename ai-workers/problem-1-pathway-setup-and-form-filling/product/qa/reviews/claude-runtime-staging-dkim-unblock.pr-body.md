@@ -24,7 +24,8 @@ What could break: nothing that is live. Synth for staging (`xr:domain=lab.expatr
   * "PL-4 fail" rewritten: `RSA_1024_BIT` (and an unknown `RSA_4096_BIT`) are caught, while none and `RSA_2048_BIT` both pass with `[]`.
 * `deploy/cdk/test/edge.test.ts`: PL-4's hash-guard filter (it deleted a 2048 `DkimSigningAttributes` before hashing) is removed. The hashes now match the template as built, so any `DkimSigningAttributes`, 2048 included, fails the guard.
 * `deploy/RUNBOOK-deploy.md` §2, new step 6: after a stack deploy on a stage with a domain, run from CloudShell, read-only:
-  `aws sesv2 get-email-identity --email-identity <domain> --region ca-central-1 --query DkimAttributes.[CurrentSigningKeyLength,NextSigningKeyLength]`
+  `aws sesv2 get-email-identity --email-identity <domain> --region ca-central-1 --query 'DkimAttributes.[CurrentSigningKeyLength,NextSigningKeyLength]'` (the query quoted so zsh does not read `[...]` as a glob).
+  Step 5's "done" now includes it.
   It must read `RSA_2048_BIT` twice. `<domain>` is `staging.lab.expatready.com` on staging. Anything else is a finding for the tech lead, and nothing is changed by hand.
 * `deploy/cdk/README.md` "Mail (PF-19b)": names the default and the runbook step.
 
@@ -65,7 +66,8 @@ Cost: US$0 (synth only; nothing deployed, no AWS call; live AI off).
 Size: S.
 
 ## Review
-(the fresh reviewer's line on the exact head goes in the hand-over comment; no commit after it)
+* Round 1 (fresh reviewer, eae324fc0ea0279d9236331e1d8f64bd5ecac09d): Approve, 0 Important, 2 Nit, 0 Pre-existing. N1, the runbook `--query` unquoted (zsh: "no matches found"): fixed, now quoted. N2, step 6 placed after step 5's "done": fixed, step 5's "done" names step 6. Its questions: the production identity (never deployed with #7087's pin; the desk's `cdk diff` covers it) and BYODKIM (any `DkimSigningAttributes` is still caught by the STAGING-DKIM-UNBLOCK test and the PF-8cf hash guard).
+* Final: a fresh reviewer's whole-head review of the head after these fixes; its line is in the hand-over comment, and nothing is committed after it.
 
 ## Questions
 * For the tech lead: PL-4's done-when reads "mutation: drop the pin → the check fails". After this PR, dropping the length is the correct state. The mutation that proves the row is now "set `RSA_1024_BIT` → the check fails" (M2/M3 above). Recommendation: the Lead rewords PL-4's done-when in BACKLOG (builders do not edit records), and qa's PL-4 count stands, because the guarantee (never a non-2048 key) is unchanged and now also proven live by runbook §2 step 6.

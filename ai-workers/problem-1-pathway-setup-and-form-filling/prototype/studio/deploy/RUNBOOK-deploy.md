@@ -31,10 +31,10 @@ Prerequisites: the estate stack `xr-staging` is deployed by `cdk deploy` from Cl
 4. **Production** waits for the founder's approval (GitHub e-mails the reviewer). Approve only after staging's smoke test is green. The job refuses a digest that staging no longer runs (a late re-run of an older deploy). Then the same steps on production, a failed smoke test again putting the noted digest back.
 
 One staging deploy and one production deploy run at a time. A newer run replaces one that is still waiting in the queue (GitHub keeps one waiting run per group), never one that is deploying.
-5. The deploy is done when the production smoke test prints `every check passed` (staging's, while production is off).
+5. The deploy is done when the production smoke test prints `every check passed` (staging's, while production is off) and, after a stack deploy on a stage with a domain, step 6 reads `RSA_2048_BIT` twice.
 6. **After a stack deploy on a stage with a domain: prove the DKIM key is 2048-bit (PL-4, STAGING-DKIM-UNBLOCK).** The template sets no DKIM key length (no `DkimSigningAttributes`): SES's Easy DKIM default is 2048 bits, and SES refuses a "change" to the length already set (400 "The requested key length preference was already set", which rolled back every staging deploy on 15 Dec after PL-4 pinned it). So synth only refuses a length other than 2048, and the live key is proven here, read-only, from CloudShell (`<domain>` is the identity's name: `staging.<xr:domain>` on staging, e.g. `staging.lab.expatready.com`; `<xr:domain>` on production):
    ```bash
-   aws sesv2 get-email-identity --email-identity <domain> --region ca-central-1 --query DkimAttributes.[CurrentSigningKeyLength,NextSigningKeyLength]
+   aws sesv2 get-email-identity --email-identity <domain> --region ca-central-1 --query 'DkimAttributes.[CurrentSigningKeyLength,NextSigningKeyLength]'
    ```
    It must read `RSA_2048_BIT` **twice** (current key and next key). Anything else (`RSA_1024_BIT`, or a value missing) is a finding for the tech lead: keep the output, change nothing by hand.
 
