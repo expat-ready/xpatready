@@ -2,6 +2,7 @@
 
 Brief: the tech lead (Lead 3), 15 Dec: retest the seven rows #6885 fixed, in a fresh isolated copy, close each on evidence here. US$0, no paid calls, live AI off.
 Tested commit: main **3896d0d92** (contains #6885's merge 528b6008e; `git diff 528b6008e..3896d0d92` touches no file under studio `api/`, `web/` or `engine/`). Cloud qa, headless only (no display, so no headed walk); :4400 is not running here, so no read-only demo walk.
+Screenshots named below are in the qa copy only (the repository ignores `product/qa/**/*.png`); each is replayed by `tests/qa/qa_mb1_retest.ts`.
 Copies: fresh isolated copies on :4471-:4474 (`tools/isolated.sh … start`, stopped in the same command), configured checkpoint loaded by the check's own `/demo/load`.
 
 ## Verdict
