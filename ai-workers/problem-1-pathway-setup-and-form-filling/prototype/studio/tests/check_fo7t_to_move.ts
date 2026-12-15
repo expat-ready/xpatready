@@ -89,10 +89,12 @@ try {
   const PA = person(A, "a"), PB = person(B, "b"), PU = person(A, "u"), PV = person(A, "v"), PW = person(A, "w"), PX = person(A, "x");
   // user-R: sample-firm's Owner (every money key); user-T: a Case Manager, given agent/payment:record here; user-O: a Case
   // Officer, no money key until DW10 (then agent/payment:record, seeing no case and no client: C5 fails closed); user-S:
-  // sample-solo's Owner.
+  // sample-solo's Owner. user-F (SE-2): sample-firm's front office and accounts person, Admin + Billing and finance, both
+  // of which hold agent/payment:record in the permission catalogue (20261114015002_pf3_platform_tables), so a DW14 holder.
   const tR = await signIn("user-R", "sample-firm"), tT = await signIn("user-T", "sample-firm"), tO = await signIn("user-O", "sample-firm"), tS = await signIn("user-S", "sample-solo");
   const staff = (actor: string) => sql(`select id from platform_staff where actor_id = '${actor}' and firm_id = '${A}'`);
-  const [staffR, staffT, staffO] = [staff("user-R"), staff("user-T"), staff("user-O")];
+  const [staffR, staffT, staffO, staffF] = [staff("user-R"), staff("user-T"), staff("user-O"), staff("user-F")];
+  const HOLDERS = [staffR, staffT, staffF];   // DW14's holders of agent/payment:record in firm A (round 6, Lead 3 on #6896)
   const W = "00000000-0000-4000-8000-0000000f37a0", CLIENT_A = "00000000-0000-4000-8000-0000000f37a1", CLIENT_Q = "00000000-0000-4000-8000-0000000f37a2", CLIENT_B = "00000000-0000-4000-8000-0000000f37a3";
   const CASE = "00000000-0000-4000-8000-0000000f37b1", CASE_Q = "00000000-0000-4000-8000-0000000f37b2", CASE_B = "00000000-0000-4000-8000-0000000f37b4";
   const CLIENT_U = "00000000-0000-4000-8000-0000000f37a5", CASE_U = "00000000-0000-4000-8000-0000000f37b5";
@@ -273,22 +275,22 @@ try {
     jobs.jobs.filter((j) => j.status === "failed").map((j) => [j.name, j.error]));
   await fclock.set(new Date(start + 26 * day + 60 * 60_000));
   const firstRound = toA();
-  ok("FO-7t DW14 pass (AG-6-73 rule 5): lines over 25 days old → one item for each holder of agent/payment:record (user-R, user-T), the item the firm, kind trust-to-move-waiting",
-    firstRound.length === 2 && new Set(firstRound.map((n) => n.staffId)).size === 2 && [staffR, staffT].every((s) => firstRound.some((n) => n.staffId === s)) && firstRound.every((n) => n.item.kind === "firm"),
+  ok("FO-7t DW14 pass (AG-6-73 rule 5): lines over 25 days old → one item for each holder of agent/payment:record (user-R, user-T, user-F), the item the firm, kind trust-to-move-waiting",
+    !!staffF && firstRound.length === HOLDERS.length && new Set(firstRound.map((n) => n.staffId)).size === HOLDERS.length && HOLDERS.every((s) => firstRound.some((n) => n.staffId === s)) && firstRound.every((n) => n.item.kind === "firm"),
     { sent: notes.sent(), failed: jobs.jobs.filter((j) => j.status === "failed").map((j) => [j.name, j.error]) });
   ok("FO-7t DW14 fail: none for a person without agent/payment:record (user-O), none for firm B (nothing waiting there)", !toA().some((n) => n.staffId === staffO) && !notes.sent().some((n) => n.item.id === B), notes.sent());
   const calls = notifyCalls();
   await fclock.advance({ days: 2 });
   await reminder.sweep();
   ok("FO-7t DW14 pass (fires once): the sweep run again (two more days, and once by hand) → still one item each, and the reminder ran once (no second notify)",
-    toA().length === 2 && calls === 1 && notifyCalls() === 1 && toA().every((n) => n.at.getTime() === firstRound[0].at.getTime()), { calls, now: notifyCalls(), sent: toA() });
+    toA().length === HOLDERS.length && calls === 1 && notifyCalls() === 1 && toA().every((n) => n.at.getTime() === firstRound[0].at.getTime()), { calls, now: notifyCalls(), sent: toA() });
   // Move everything left (each open line, its whole open amount), then a new line becomes old: a new episode.
   const left = (await list()).body.lines as { sourceEntryId: string; openMinor: number; direction: string }[];
   const outs = left.filter((x) => x.direction === "TRUST_TO_OPERATING").map((x) => ({ sourceEntryId: x.sourceEntryId, amountMinor: x.openMinor })), all: Res[] = [];
   for (let i = 0; i < outs.length; i += 100) all.push(await move(outs.slice(i, i + 100)));   // at most 100 lines a batch
   ok("FO-7t DW14 setup: every open line moved, 100 lines a batch → the list is empty", all.every((r) => r.status === 201) && (await list()).body.lines.length === 0, all.map((r) => r.body));
   await fclock.advance({ days: 1 });
-  ok("FO-7t DW14 pass: after moving, the sweep finds nothing waiting and tells nobody again", notifyCalls() === 1 && toA().length === 2, { calls: notifyCalls() });
+  ok("FO-7t DW14 pass: after moving, the sweep finds nothing waiting and tells nobody again", notifyCalls() === 1 && toA().length === HOLDERS.length, { calls: notifyCalls() });
   // Break M2 (review round 2): the batch holding the line the first item was keyed on is undone; that same line is the
   // oldest waiting again → told once more, then once only. Without the move-line count in the key it never would be.
   const firstKey = jobs.jobs.find((j) => j.name === TO_MOVE_WAITING_JOB)!.key, keyedLine = firstKey.split(":")[2];
@@ -299,7 +301,7 @@ try {
   const afterUndo = notifyCalls();
   await fclock.advance({ days: 1 }); await reminder.sweep();
   ok("FO-7t DW14 pass (break M2): a batch undone puts old lines back on the list → the item is sent once more (unread again), and the sweep run again sends nothing more",
-    back.status === 201 && afterUndo === 2 && notifyCalls() === 2 && toA().length === 2 && toA().every((n) => !n.read), { back: back.body, afterUndo, now: notifyCalls() });
+    back.status === 201 && afterUndo === 2 && notifyCalls() === 2 && toA().length === HOLDERS.length && toA().every((n) => !n.read), { back: back.body, afterUndo, now: notifyCalls() });
 
   // ------------------------------------- Lead 29's ruling (b) on Lead B 7's Major: uncleared money asks first (warns, never blocks)
   // Client u's case: a cheque of CAD 500.00 not yet cleared; CAD 300.00 of it paid from trust (acknowledged at apply).
