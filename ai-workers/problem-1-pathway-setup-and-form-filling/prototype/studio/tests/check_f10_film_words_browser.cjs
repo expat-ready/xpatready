@@ -65,6 +65,16 @@ const body = async (p) => p.locator("body").innerText();
       const line = await p.locator("[data-where] nav").first().innerText().catch(() => "");
       ok("QA-1305 pass: a case sub-page's place line names the case number (Client questionnaire)", line.includes(number) && !line.includes(reference ?? "\u0000"), line.replace(/\s+/g, " "));
       await c.close(); }
+    // QA-1304 (breaker m1): the case's Review page, the "US$0" asides (the Saved price pill "US$0.00" is a price, kept).
+    for (const rec of ["on", "off"]) {
+      const c = await ctxAt(b, 1440, { actor: "user-O", recording: rec }); const p = await c.newPage();
+      await p.goto(`${BASE}/cases/${family}/review`, { waitUntil: "networkidle" });
+      await p.locator("[data-run-steps]").first().waitFor({ timeout: 30_000 });
+      const t = await body(p), aside = /US\$0(?![.\d])/;
+      if (rec === "on") ok("QA-1304 pass: the case's Review page has no \"US$0\" aside while recording", !aside.test(t), (t.match(/[^\n]*US\$0(?![.\d])[^\n]*/) || [""])[0]);
+      else ok("QA-1304 fail-side: with recording off the Review page keeps its \"US$0\" asides (the switch hides them)", aside.test(t));
+      await c.close();
+    }
     { const c = await ctxAt(b, 390, { actor: caseRow.client }); const p = await c.newPage();
       await p.goto(`${BASE}/cases/${family}/questionnaire`, { waitUntil: "networkidle" }); await p.waitForTimeout(1200);
       const t = await body(p);
