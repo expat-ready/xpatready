@@ -36,7 +36,7 @@ for (const s of real) {
   test(`PF-8b pass (${s.name}): HTTPS only (TLS 1.2+), port 80 redirects and does nothing else`, () => assert.deepEqual(listenerFindings(s.template), []));
   test(`PF-8b pass (${s.name}): the wildcard certificate covers *.${domain} and *.${domain} reaches the load balancer`, () => assert.deepEqual(wildcardFindings(s.template, domain), []));
   test(`PF-8b pass (${s.name}): the migration task uses the owner's address, the service the app role's`, () => assert.deepEqual(roleFindings(s.template, stage), []));
-  test(`PF-8b pass (${s.name}): SES signs with DKIM, SPF on the MAIL FROM domain, DMARC published`, () => assert.deepEqual(mailFindings(s.template, domain), []));
+  test(`PF-8b pass (${s.name}): SES signs with DKIM (2048-bit), SPF on the MAIL FROM domain, DMARC published`, () => assert.deepEqual(mailFindings(s.template, domain), []));
   test(`PF-8b pass (${s.name}): three separate Cognito pools, staff pools with required two-step and passkeys (QA-643)`, () => assert.deepEqual(poolFindings(s.template, stage, domain), []));
   test(`PF-8b pass (${s.name}): every container runs this stack's repository by digest, never a tag; two task definitions`, () => assert.deepEqual(imageFindings(s.template), []));
   test(`PF-8b F2b pass (${s.name}): the task's PLATFORM_ADDRESS_SUFFIX is ${domain}, the zone's and the certificate's domain`, () => assert.deepEqual(addressSuffixFindings(s.template, domain), []));
@@ -148,6 +148,14 @@ test("PF-8b fail (break m2, m3, m7, m8): self sign-up, OAuth on, the service on 
   assert.ok(mailFindings(t, DEFAULT_DOMAIN).some((l) => l.includes("no SPF record ending")));
   for (const [, l] of of(t, "AWS::ElasticLoadBalancingV2::Listener")) if (l.Properties!.Protocol === "HTTP") (l.Properties!.DefaultActions as { RedirectConfig: Record<string, string> }[])[0].RedirectConfig.Host = "evil.example.com";
   assert.equal(listenerFindings(t).length, 1);
+});
+
+test("PL-4 fail: a DKIM key left unpinned, or pinned to 1024 bits, is caught", () => {
+  for (const k of [undefined, "RSA_1024_BIT"]) {
+    const t = clone(t0);
+    for (const [, r] of of(t, "AWS::SES::EmailIdentity")) r.Properties!.DkimSigningAttributes = k ? { NextSigningKeyLength: k } : undefined;
+    assert.ok(mailFindings(t, DEFAULT_DOMAIN).some((l) => l.includes("DKIM key not pinned to RSA_2048_BIT")), String(k));
+  }
 });
 
 test("PF-8b fail: port 80 forwarding to the app, a TLS 1.0 policy or an HTTPS listener with no certificate is caught", () => {
