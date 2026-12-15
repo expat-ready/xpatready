@@ -26,7 +26,12 @@ Docs read: pdfjs-dist@6.5.438 getDocument, getPage, getTextContent, PDFDocumentL
 ## Checks and results
 * `tests/check_se1_specimens.ts` part 1 (no server): 42 passed, 0 failed.
 * Baseline on origin/main 77d358ae2, fresh isolated copy `rt_se1` :4481: `tools/demo-golden.sh` PASS (exit 0).
-* (filled in below as they run)
+* `tests/check_se1_specimens.ts 4481` (part 1 and part 2) on the fresh isolated copy `rt_se1` running this branch: **80 passed, 0 failed, exit 0**: `tools/demo-golden.sh` PASS inside it (SE1-20); 12 received files of the family case read through `GET /runtime/documents/:id/file` as the case officer: 11 specimens (passport pages, Transaction Approved pages, bank statements for 4 people) each with the watermark and its kind's title on page 1, a name field holding the person and no 9-digit number; the twelfth is QA-1080's fixed statement, with its own synthetic words (SE1-23); none blank (SE1-27).
+* Unchanged, on the same copy (restarted with `PLATFORM_IDENTITY=local`): `tests/check_pl2_golden.ts 4481 xr_studio_rt_se1` **41 passed, 0 failed, exit 0**; `tests/check_ir2d_finished_documents.ts 4481` **10 passed, 0 failed, exit 0**; `tests/check_ir2d_receipt_refusal.ts` 3/3 (no server).
+* Walk at 1440 px (Playwright, case officer `user-O`): family case › Documents › Preview on `passport-page-sample.pdf`, `transaction-approved-sample.pdf` and `proof-of-financial-support-sample.pdf`: each preview `ready`, the page shows the title, the Sample field rows and the diagonal watermark; no page error. Screenshots stay on the lane's copy (git-ignored).
+* `npm run typecheck`: no new type errors (15 known, 0 new). `eslint` on the touched files: clean. `graph.mjs --check`: exit 0. `count-any.mjs`: 413, the base's 413. `module-cards.py pr` (BASE origin/main): exit 0.
+* `run-suites.sh --changed` selects every suite (`samples/` is shared): the suites of the touched files are run instead, above; the PR's GitHub check runs the rest.
+* The family case's checklist holds passport, fee receipt, proof of financial support and the marriage certificate (left Requested): the purpose-of-travel and employment-letter kinds are ready for SE-3's cases and are proven in part 1 only.
 
 **On the demo:** (after merge) Demo › Load the finished story, open the family case `SAMPLE-VV-FAMILY-1` › Documents, open any received file: the page shows e.g. "Passport: information page" with Sample fields and the diagonal SAMPLE watermark.
 
