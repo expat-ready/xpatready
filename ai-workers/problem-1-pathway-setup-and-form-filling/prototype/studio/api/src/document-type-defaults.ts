@@ -9,7 +9,10 @@
 // database refuses any non-draft version that carries one without it (document_type_defaults_cited_check). A release
 // whose types carry no defaults is byte-identical to before (engine/snapshot.ts). No AI (US$0).
 //   GET  /api/library/document-types/:key/defaults   { key, name, defaults, open, uses, help }
-//   POST /api/library/document-types/:key/defaults   { translation_rule, notarisation_rule, has_expiry, max_age_days, source_quote, source_file, reason } → the waiting change
+// SA1B-VALIDITY (SA-1B-22): expiry_reference, the day an expiry is checked against (SUBMISSION: the filing's target filing
+// date, else today; END_OF_STAY: the requested end of stay), optional in the body and cited like the others; a type
+// without it keeps today's rule.
+//   POST /api/library/document-types/:key/defaults   { translation_rule, notarisation_rule, has_expiry, max_age_days, expiry_reference?, source_quote, source_file, reason } → the waiting change
 import { Body, Controller, Get, Headers, HttpException, Inject, Injectable, Param, Post } from "@nestjs/common";
 import { Prisma, type LibraryChange } from "@prisma/client";
 import { z } from "zod";
@@ -22,6 +25,7 @@ type Tx = Prisma.TransactionClient;
 export const DEFAULTS_KIND = "document_defaults", DEFAULTS_ACTION = "SET_DEFAULTS";
 export const TRANSLATION_RULES = ["NOT_REQUIRED", "REQUIRED_IF_NOT_EN_FR"] as const;
 export const NOTARISATION_RULES = ["NOT_REQUIRED", "REQUIRED"] as const;
+export const EXPIRY_REFERENCES = ["SUBMISSION", "END_OF_STAY"] as const; // SA1B-VALIDITY
 const OPEN = ["WAITING", "RETURNED", "APPROVED"];
 const problem = (status: number, title: string, detail: string, extra: Record<string, unknown> = {}) =>
   new HttpException({ type: `https://expatready.local/problems/${title.toLowerCase().replace(/[^a-z]+/g, "-")}`, title, status, detail, ...extra }, status);
@@ -37,25 +41,28 @@ export const DefaultsBody = z.strictObject({
   notarisation_rule: z.enum(NOTARISATION_RULES, { message: "notarisation_rule is NOT_REQUIRED, REQUIRED or null (not set)." }).nullable(),
   has_expiry: z.boolean({ message: "has_expiry is true, false or null (not set)." }).nullable(),
   max_age_days: z.number({ message: "max_age_days is a whole number of days from 1 to 36500, or null (not set)." }).int("max_age_days is a whole number of days.").min(1, "max_age_days is at least 1 day.").max(36500, "max_age_days is at most 36500 days.").nullable(),
+  expiry_reference: z.enum(EXPIRY_REFERENCES, { message: "expiry_reference is SUBMISSION, END_OF_STAY or null (not set: today's rule)." }).nullable().optional(),
   source_quote: text("The official words: quote the page that says it", 3, 2000).optional(),
   source_file: text("The official source: the page's file or address", 3, 300).optional(),
   reason: text(REASON.replace(" (3 to 300 characters)", ""), 3, 300),
 });
-export type TypeDefaults = { translation_rule: string | null; notarisation_rule: string | null; has_expiry: boolean | null; max_age_days: number | null; source_quote: string | null; source_file: string | null };
-type Row = { translationRule: string | null; notarisationRule: string | null; hasExpiry: boolean | null; maxAgeDays: number | null; defaultsSourceQuote: string | null; defaultsSourceFile: string | null };
-export const defaultsOf = (r: Row): TypeDefaults => ({ translation_rule: r.translationRule, notarisation_rule: r.notarisationRule, has_expiry: r.hasExpiry, max_age_days: r.maxAgeDays, source_quote: r.defaultsSourceQuote, source_file: r.defaultsSourceFile });
-const columns = (d: TypeDefaults) => ({ translationRule: d.translation_rule, notarisationRule: d.notarisation_rule, hasExpiry: d.has_expiry, maxAgeDays: d.max_age_days, defaultsSourceQuote: d.source_quote, defaultsSourceFile: d.source_file });
-export const anySet = (d: Pick<TypeDefaults, "translation_rule" | "notarisation_rule" | "has_expiry" | "max_age_days">) => d.translation_rule !== null || d.notarisation_rule !== null || d.has_expiry !== null || d.max_age_days !== null;
-const FIELDS = ["translation_rule", "notarisation_rule", "has_expiry", "max_age_days", "source_quote", "source_file"] as const;
+export type TypeDefaults = { translation_rule: string | null; notarisation_rule: string | null; has_expiry: boolean | null; max_age_days: number | null; expiry_reference?: string | null; source_quote: string | null; source_file: string | null };
+type Row = { translationRule: string | null; notarisationRule: string | null; hasExpiry: boolean | null; maxAgeDays: number | null; expiryReference: string | null; defaultsSourceQuote: string | null; defaultsSourceFile: string | null };
+export const defaultsOf = (r: Row): TypeDefaults => ({ translation_rule: r.translationRule, notarisation_rule: r.notarisationRule, has_expiry: r.hasExpiry, max_age_days: r.maxAgeDays, expiry_reference: r.expiryReference, source_quote: r.defaultsSourceQuote, source_file: r.defaultsSourceFile });
+const columns = (d: TypeDefaults) => ({ translationRule: d.translation_rule, notarisationRule: d.notarisation_rule, hasExpiry: d.has_expiry, maxAgeDays: d.max_age_days, expiryReference: d.expiry_reference ?? null, defaultsSourceQuote: d.source_quote, defaultsSourceFile: d.source_file });
+export const anySet = (d: Pick<TypeDefaults, "translation_rule" | "notarisation_rule" | "has_expiry" | "max_age_days" | "expiry_reference">) => d.translation_rule !== null || d.notarisation_rule !== null || d.has_expiry !== null || d.max_age_days !== null || (d.expiry_reference ?? null) !== null;
+const FIELDS = ["translation_rule", "notarisation_rule", "has_expiry", "max_age_days", "expiry_reference", "source_quote", "source_file"] as const;
 /** Field by field: a change's stored before/after come back from jsonb with its own key order. */
 const same = (a: TypeDefaults, b: TypeDefaults) => FIELDS.every((k) => (a[k] ?? null) === (b[k] ?? null));
 const copyType = (r: Record<string, unknown>) => { const x = strip(r); for (const k of ["readerProfile", "suppliesAbout", "sets"]) if (x[k] === null) x[k] = Prisma.DbNull; return x; };
 const RULE_WORDS: Record<string, string> = { NOT_REQUIRED: "not required", REQUIRED_IF_NOT_EN_FR: "required when not in English or French", REQUIRED: "required" };
+const REFERENCE_WORDS: Record<string, string> = { SUBMISSION: "expiry checked against the filing date", END_OF_STAY: "expiry checked against the requested end of stay" };
 /** The four values in words, for To review, History and the audit line. */
 export function defaultsWords(d: TypeDefaults) {
   if (!anySet(d)) return "not set (behaves as before)";
   return [`translation ${d.translation_rule ? RULE_WORDS[d.translation_rule] : "not set"}`, `notarisation ${d.notarisation_rule ? RULE_WORDS[d.notarisation_rule] : "not set"}`,
-    d.has_expiry === null ? "expiry not set" : d.has_expiry ? "has an expiry date" : "no expiry date", d.max_age_days === null ? "no age limit set" : `no older than ${d.max_age_days} day${d.max_age_days === 1 ? "" : "s"}`].join("; ");
+    d.has_expiry === null ? "expiry not set" : d.has_expiry ? "has an expiry date" : "no expiry date", d.max_age_days === null ? "no age limit set" : `no older than ${d.max_age_days} day${d.max_age_days === 1 ? "" : "s"}`,
+    ...(d.expiry_reference ? [REFERENCE_WORDS[d.expiry_reference] ?? d.expiry_reference] : [])].join("; "); // SA1B-VALIDITY: only when set, so earlier words stay
 }
 
 async function typeOf(db: Pick<Db, "documentType"> | Tx, workspaceId: string, key: string) {
@@ -90,15 +97,20 @@ export class DocumentTypeDefaults {
     if (!KEY.test(key)) throw problem(404, "Not in the library", `${key} is not a document type.`);
     const b = DefaultsBody.safeParse(body);
     if (!b.success) throw problem(400, "Check the defaults", b.error.issues[0]?.message ?? REASON);
-    const set = anySet(b.data);
-    // AGENTS rule 4 (P-170): a value set carries its official words; clearing every value needs none (and keeps none).
-    if (set && (!b.data.source_quote || !b.data.source_file)) throw problem(400, "Cite the official source", "Each value set needs the official words it comes from: give source_quote (the page's words) and source_file (the page or file). Nothing was proposed.", { code: "DEFAULTS_UNCITED" });
-    const after: TypeDefaults = { translation_rule: b.data.translation_rule, notarisation_rule: b.data.notarisation_rule, has_expiry: b.data.has_expiry, max_age_days: b.data.max_age_days, source_quote: set ? b.data.source_quote! : null, source_file: set ? b.data.source_file! : null };
     const workspaceId = await this.ws.id();
     const { rows, current } = await typeOf(this.db, workspaceId, key);
     if (rows.length) await refuseRetired(this.db, workspaceId, "document_type", [key]);
     if (!current) throw problem(404, "Not in the library", "That document type is not in the shared library (it may have been deleted or reset).");
     const before = defaultsOf(current);
+    // SA1B-VALIDITY (review nit 4): expiry_reference left out of the body keeps the type's own (an earlier proposer's body
+    // never clears an approved, cited reference day); null clears it.
+    const asked = { ...b.data, expiry_reference: b.data.expiry_reference === undefined ? before.expiry_reference ?? null : b.data.expiry_reference };
+    // Break N1: a reference day is for a type whose documents expire; "no expiry date" with one is refused.
+    if (asked.expiry_reference && asked.has_expiry === false) throw problem(400, "Check the defaults", "A type with no expiry date has no day its expiry is checked against: set has_expiry to true or null, or expiry_reference to null. Nothing was proposed.");
+    const set = anySet(asked);
+    // AGENTS rule 4 (P-170): a value set carries its official words; clearing every value needs none (and keeps none).
+    if (set && (!b.data.source_quote || !b.data.source_file)) throw problem(400, "Cite the official source", "Each value set needs the official words it comes from: give source_quote (the page's words) and source_file (the page or file). Nothing was proposed.", { code: "DEFAULTS_UNCITED" });
+    const after: TypeDefaults = { translation_rule: asked.translation_rule, notarisation_rule: asked.notarisation_rule, has_expiry: asked.has_expiry, max_age_days: asked.max_age_days, expiry_reference: asked.expiry_reference as string | null, source_quote: set ? b.data.source_quote! : null, source_file: set ? b.data.source_file! : null };
     if (same(before, after)) throw problem(409, "Nothing changes", `"${current.name}" already has exactly these defaults in the library.`);
     const uses = await this.uses(workspaceId, key);
     const c = await this.db.$transaction(async (tx) => {
