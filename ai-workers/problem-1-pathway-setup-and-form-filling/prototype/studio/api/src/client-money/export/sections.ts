@@ -3,7 +3,8 @@
 // (features/client-money-firm-export.ts) on the platform's PgFirmExport; no edit to client money's services. Every money_
 // table, firm-scoped, read through part 1's tableSection (every column but those named like a secret, never masked): the
 // payment settings and accounts, number series, invoices with their lines, credit notes, write-offs and payment plans with
-// their instalments, payments, refunds and receipts, trust requests and the trust ledger, credit entries, operating ↔ trust
+// their instalments, payments, refunds (with the card refunds the processor could not complete and the card disputes' steps, CONNECT-DISPUTES-REFUNDS)
+// and receipts, trust requests and the trust ledger, credit entries, operating ↔ trust
 // moves, tax treatments and the saved monthly trust checks. Amounts stay whole minor units beside their own currency, never
 // converted or summed (AG-16-22). Stored files: a payment's evidence file, with the fingerprint its upload record holds.
 // Held back, with why (MONEY_HELD): an invoice's and a trust request's pay-link token hash (a credential; dropped by the
@@ -26,7 +27,9 @@ export const MONEY_TABLES: readonly TableSpec[] = [
   ["number-series", "Invoice, receipt and request numbering", "MoneyNumberSeries", ["kind"]], ["tax-treatments", "Tax treatment of clients", "MoneyPartyTaxTreatment"],
   ["invoices", "Invoices", "MoneyInvoice"], ["invoice-lines", "Invoice lines", "MoneyInvoiceLine"], ["credit-notes", "Credit notes", "MoneyCreditNote"],
   ["write-offs", "Write-offs", "MoneyWriteOff"], ["payment-plans", "Payment plans", "MoneyPaymentPlan"], ["instalments", "Payment plan instalments", "MoneyInstalment"],
-  ["payments", "Payments", "MoneyPayment", undefined, held], ["refunds", "Refunds", "MoneyRefund", undefined, held], ["receipts", "Receipts", "MoneyReceipt"],
+  ["payments", "Payments", "MoneyPayment", undefined, held], ["refunds", "Refunds", "MoneyRefund", undefined, held],
+  ["refund-failures", "Card refunds the processor could not complete", "MoneyRefundFailure"], ["card-disputes", "Card disputes (chargebacks), each step", "MoneyCardDispute"],
+  ["receipts", "Receipts", "MoneyReceipt"],
   ["trust-requests", "Trust (retainer) requests", "MoneyTrustRequest"], ["trust-entries", "Trust ledger entries", "MoneyTrustEntry"],
   ["credit-entries", "Money held to a client's credit", "MoneyCreditEntry"], ["move-batches", "Moves between operating and trust", "MoneyMoveBatch"],
   ["move-lines", "Move lines", "MoneyMoveLine"], ["monthly-checks", "Monthly trust checks", "MoneyMonthlyCheck"],
