@@ -19,9 +19,10 @@ import { join } from "node:path";
 import type { Prisma } from "@prisma/client";
 import { costUsd } from "../../../p2/ledger.ts";
 import { EXPERIMENT_CAP_USD, LEDGER_DIR, MAX_ATTEMPTS, MAX_PAID_ATTEMPTS_PER_FORM, OVERRIDE_CEILING_USD, RUN_CAP_USD } from "../../../p2/policy.ts";
-import { ACTORS, apartFromRequest, Audit, Db, fail, need, PROTOTYPE, starterOf, Workspace, type Actor } from "./core.ts";
-/** A person by name on every AI work view (Screen 02 board view 10): never an internal id. */
-const personName = (id: string) => ACTORS.find((a) => a.id === id)?.name ?? "A person";
+import { actorNameOf, apartFromRequest, Audit, Db, fail, need, PROTOTYPE, starterOf, Workspace, type Actor } from "./core.ts";
+/** A person by name on every AI work view (Screen 02 board view 10): never an internal id. IJ-5: our staff by name
+ *  (`staff`, content-staff.ts ourStaffNames: these views are the Studio's, read by our own staff only). */
+const personName = (id: string, staff?: ReadonlyMap<string, string>) => (id ? actorNameOf(id, staff) : "A person");
 /** A4 (Screen 02 slice 2, challenge point 5): a step's parts as it ran them, read-only, in plain counts. */
 type PartState = { index: number; sections: string[]; fields: number; status: string; cost_usd?: number; error?: string | null };
 const partsOf = (detail: unknown) => ((detail as { a4?: { parts?: PartState[] } } | null)?.a4?.parts ?? []).map((p) => ({ index: p.index, sections: p.sections, fields: p.fields, status: p.status, cost_usd: p.cost_usd ?? 0, message: p.error ?? null }));
@@ -36,6 +37,7 @@ import { checkOverride, costPlanNow, endedOverrides, ledgerRead, overrideAllowed
 import { SpendLedger } from "../../../p2/ledger.ts";
 import { OverrideStart, type OverrideRef } from "../../contracts/cost-check.ts";
 import { paidRetryAllowed, paidRunAllowed, paidRunsOf } from "./rounds.ts";
+import { ourStaffNames } from "./platform/system-identity/content-staff.ts";
 /** C11.8 (P-175, one door rule as the finder): on a copy without the live switch no field-map step that would call the
  *  model starts, by Start or by Retry; the words name the free choice this panel offers (review m3: not "rules only"). */
 export const FIELD_MAP_LIVE_OFF = "AI now is switched off on this copy: no paid AI call can start here. Choose Saved (US$0) to use the result of earlier real runs.";
@@ -474,14 +476,15 @@ export class Ai implements OnModuleInit {
     if (!b) fail("This AI work no longer exists (the demo workspace may have been reset).", HttpStatus.NOT_FOUND);
     const atts = await this.db.sourceAttachment.findMany({ where: { id: { in: b!.jobs.map((j) => j.attachmentId!).filter(Boolean) } }, select: { id: true, edition: true, fileName: true } });
     const plan = b!.plan as any;
-    return { ...b, scopeLabel: scopeWords(b!), started_by_name: personName(b!.startedBy), plan: undefined, plan_targets: plan.targets, totals: plan.totals, operation_label: plan.operation_label, capability_note: plan.capability_note,
+    return { ...b, scopeLabel: scopeWords(b!), started_by_name: personName(b!.startedBy, await ourStaffNames(this.db, [b!.startedBy])), plan: undefined, plan_targets: plan.targets, totals: plan.totals, operation_label: plan.operation_label, capability_note: plan.capability_note,
       spent_usd: round(b!.jobs.reduce((a, j) => a + (j.costUsd ?? 0), 0)), jobs: b!.jobs.map((j) => ({ retryable: b!.operation !== "screen_map" && retryable(j) && j.attempt < MAX_ATTEMPTS_PER_SOURCE, needs_person: b!.operation !== "screen_map" && retryable(j) && j.attempt >= MAX_ATTEMPTS_PER_SOURCE, said: plainRunText(j.message, j.id), parts: partsOf(j.detail), a4: a4Of(j.detail), id: j.id, combinationId: j.combinationId, combination: j.combination?.label ?? "Library", program: j.combination?.program.label ?? null, source: atts.find((a) => a.id === j.attachmentId)?.edition ?? atts.find((a) => a.id === j.attachmentId)?.fileName, kind: j.kind, mode: j.mode, status: j.status, message: j.message, costUsd: j.costUsd, runId: j.runId, attempt: j.attempt, attachmentId: j.attachmentId, detail: undefined })) };
   }
 
   async batches() {
     const workspaceId = await this.ws.id();
     const list = await this.db.aiBatch.findMany({ where: { workspaceId }, orderBy: { startedAt: "desc" }, take: 50, include: { jobs: { select: { status: true, costUsd: true, detail: true } } } });
-    return list.map((b) => ({ id: b.id, scopeKind: b.scopeKind, scopeLabel: scopeWords(b), mode: b.mode, status: b.status, message: b.message, startedBy: b.startedBy, started_by_name: personName(b.startedBy), startedAt: b.startedAt, finishedAt: b.finishedAt, worstCaseUsd: b.worstCaseUsd, steps: b.jobs.length, parts: partsLine(b.jobs.flatMap((j) => partsOf(j.detail))), spent_usd: round(b.jobs.reduce((a, j) => a + (j.costUsd ?? 0), 0)), counts: b.jobs.reduce((m: Record<string, number>, j) => ({ ...m, [j.status]: (m[j.status] ?? 0) + 1 }), {}) }));
+    const staff = await ourStaffNames(this.db, list.map((b) => b.startedBy));   // IJ-5: our staff by name
+    return list.map((b) => ({ id: b.id, scopeKind: b.scopeKind, scopeLabel: scopeWords(b), mode: b.mode, status: b.status, message: b.message, startedBy: b.startedBy, started_by_name: personName(b.startedBy, staff), startedAt: b.startedAt, finishedAt: b.finishedAt, worstCaseUsd: b.worstCaseUsd, steps: b.jobs.length, parts: partsLine(b.jobs.flatMap((j) => partsOf(j.detail))), spent_usd: round(b.jobs.reduce((a, j) => a + (j.costUsd ?? 0), 0)), counts: b.jobs.reduce((m: Record<string, number>, j) => ({ ...m, [j.status]: (m[j.status] ?? 0) + 1 }), {}) }));
   }
 
   async cancel(actor: Actor, id: string) {

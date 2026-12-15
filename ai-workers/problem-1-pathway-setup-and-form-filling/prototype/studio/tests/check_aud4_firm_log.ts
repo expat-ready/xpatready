@@ -212,7 +212,7 @@ try {
   const all = (await call(base, `/api/platform/audit?from=2026-06-01&to=2026-06-30`, tR2)).body.lines as any[];
   const myst = all.find((l) => l.id === L.mystery), set = all.find((l) => l.id === L.setting), cas = all.find((l) => l.id === L.caseLine);
   ok("AUD-4 DW7 pass: a setting line shows \"field: old → new\" with the raw detail under Advanced; a case line is under Cases",
-    set?.changes?.[0]?.words === "firm.time_zone: America/Toronto → America/Vancouver" && set.advanced.detail.from === "America/Toronto" && set.actionWords === "Changed a firm setting" && cas?.area === "cases", [set?.changes, cas?.area]);
+    set?.changes?.[0]?.words === "Time zone: America/Toronto → America/Vancouver" && set.advanced.detail.from === "America/Toronto" && set.actionWords === "Changed a firm setting" && cas?.area === "cases", [set?.changes, cas?.area]);
   ok("AUD-4 DW7 fail: an action no module named has no words: its code is under Advanced and its summary is shown (never blank)",
     myst?.actionWords === null && myst.advanced.action === "fo.mystery.happened" && myst.summary.startsWith("A mystery") && changesOf({ id: "x" }).length === 0 && changesOf({ windows_before: [1] })[0]?.words === "windows: [1] → (none)", myst);
 

@@ -1,0 +1,2 @@
+Entry points: CP1-PORTAL-SWITCH-UI (QA-1265, R1.62): the case page's "Client portal" switch in Details (`cases.tsx` → `modules/platform/client-access/portal-switch.tsx` `CasePortalSwitch`, `data-case-portal-switch`), for agent/portal:configure-visibility only; calls GET|PUT `/api/platform/cases/:id/portal-switch` through `staffApi`, the server's words on a refusal.
+Tests: CP1-PORTAL-SWITCH-UI: `tests/check_cp1_portal_switch_ui_browser.ts`.

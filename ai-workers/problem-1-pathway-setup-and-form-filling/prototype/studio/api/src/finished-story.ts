@@ -27,11 +27,22 @@ export type StorySample = {
   fee_receipt_page: { words: string; file_name: string };
   /** QA-1080: one document whose saved AI read is replayed (US$0) and left for a person's Confirm & use (scene 9). */
   saved_read: { document_type: string; fact: string; file_name: string };
+  /** SE-1: what each specimen's page shows, by document kind (Sample fields, the watermark). */
+  specimens: { watermark: string; notice: string; kinds: SpecimenKind[]; other: SpecimenKind };
   signed_scan_words: string; review_note: string; pass_reason: string;
   record: { our_reference_prefix: string; application_number_prefix: string; uci_prefix: string; fee_receipt: string };
   thin_case: { reference: string; principal: string; client: string };
   paper_line: { person: string; form: string; reason: string; split_reason: string };
+  /** SE-3: two more Visitor visa cases at two other stages (features/checkpoint/210-more-cases.ts). */
+  more_cases: MoreCases;
 };
+/** SE-3 (A629, design/sample-estate-2026-12.md §2b): a case of the golden copy at "collecting documents" (docs) and one at
+ *  "Ready to file, not submitted" (ready); each person's own facts by their name on the case, all Sample. */
+export type MoreCase = { reference: string; client: string; representative: string; principal: string;
+  people: { role: string; displayName: string }[]; facts: Record<string, Record<string, unknown>> };
+export type MoreCases = { docs: MoreCase & { receive_share: number; due_today: number }; ready: MoreCase };
+/** SE-1: one document kind's page: `match` finds it in the specimen's words; `name_field` marks a person's name. */
+export type SpecimenKind = { key: string; match: string[]; title: string; fields: { label: string; value: string; name_field?: boolean }[] };
 export const storySample = (): StorySample => JSON.parse(readFileSync(join(STUDIO, "samples", "finished-story.json"), "utf8"));
 
 /** PL-16b: a pick list the Sample record leaves open. On one of IRCC's three country lists (birth, citizenship, passport
@@ -67,7 +78,7 @@ type FormsView = { forms: { form: string; person: string; applies: boolean; read
  *  "ready" stage, or hand_write), as the copy's lock rule reads them (engine/runtime/forms.ts blocksLock). */
 const waitsOnFact = (f: FormsView["forms"][number]) => f.readiness.missing.some((m) => m.reason !== "left empty on the form");
 type SheetView = { sections: { key: string; version: string; entered: unknown; out_of_date: boolean }[] };
-type ChecklistView = { today: string; people: { label: string; lines: { id: string; document_type: string; label?: string; state: string }[] }[] };
+type ChecklistView = { today: string; due_today?: string; people: { label: string; lines: { id: string; document_type: string; label?: string; state: string }[] }[] };
 export type Routes = { call: (actor: string, method: string, path: string, body?: unknown) => Promise<Reply>; upload: (actor: string, path: string, file: Buffer, name: string) => Promise<Reply> };
 
 /** How long one route call may take (a copy's fill takes about a second; a busy server a few). */
@@ -97,13 +108,48 @@ const words = (r: Reply) => { const b = r.body as { detail?: string; message?: s
 class Stop extends Error {}
 const must = <T = unknown>(r: Reply, what: string): T => { if (r.status >= 300) throw new Stop(`${what}: ${words(r)}`); return r.body as T; };
 /** A synthetic one-page PDF standing in for a scan, its own words saying what it is (Sample, never real). */
-// CS-D1t (R1.67): a PDF that opens (one blank page, its words in a comment), as the case upload doors now check.
-const specimen = (text: string) => {
-  const objs = ["<< /Type /Catalog /Pages 2 0 R >>", "<< /Type /Pages /Kids [3 0 R] /Count 1 >>", "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] >>"];
-  let out = `%PDF-1.4\n% ${text.replace(/[\r\n]/g, " ")}\n`; const offs: number[] = [];
+// CS-D1t (R1.67): a PDF that opens, as the case upload doors now check; its words stay in a comment too.
+// SE-1 (A629 "impressing"; design/sample-estate-2026-12.md §3): the page shows them: the kind's title, Sample fields laid
+// out like the real document and a large diagonal watermark, in PDF's standard Helvetica (no font embedded, no library).
+// The kind and its lines are samples/finished-story.json `specimens`, found from the words the story already passes:
+// "<words>: <person>", "<documents.words>: <line>, <person>" or "<words>: <form>". `{name}` is the person (never the
+// word Sample: the residue list refuses it in a name), `{what}` the checklist line, `{form}` the form.
+type SpecimenWords = Pick<StorySample, "specimens" | "documents" | "passport" | "fee_receipt_page" | "signed_scan_words">;
+export const specimen = (text: string, s: SpecimenWords = storySample()) => {
+  const sp = s.specimens, flat = text.replace(/[\r\n]/g, " ");
+  // The story's own words open the text (they hold a colon themselves); what follows ": " is the person, line or form.
+  const head = [s.documents.words, s.passport.words, s.fee_receipt_page.words, s.signed_scan_words].find((w) => flat === w || flat.startsWith(`${w}: `)) ?? flat;
+  const rest = flat.slice(head.length).replace(/^: /, "").trim();
+  const listed = head === s.documents.words, cut = rest.lastIndexOf(", ");
+  const what = listed ? (cut < 0 ? rest : rest.slice(0, cut)) : rest, name = listed ? (cut < 0 ? "" : rest.slice(cut + 2)) : rest;
+  const hay = (listed ? what : head).toLowerCase();
+  const kind = sp.kinds.find((k) => k.match.some((m) => hay.includes(m.toLowerCase()))) ?? sp.other;
+  const fill = (v: string) => v.replace(/\{name\}/g, name).replace(/\{what\}/g, what).replace(/\{form\}/g, rest);
+  // A line whose value needs a person or a form the words do not carry is left off (never "Sample" in a name field).
+  const lines = kind.fields.filter((f) => !(/\{name\}/.test(f.value) && !name) && !(/\{form\}/.test(f.value) && !rest)).map((f) => ({ label: f.label, value: fill(f.value) }));
+  // Helvetica's WinAnsiEncoding: an em dash is byte 0x97; any other character outside Latin-1 is shown as "?".
+  const pdfText = (t: string) => `(${t.replace(/\u2014/g, "\u0097").replace(/[^\x20-\x7e\u0097\u00a0-\u00ff]/g, "?").replace(/[\\()]/g, (c) => `\\${c}`)})`;
+  const ops: string[] = [];
+  // The watermark first, light grey and turned 45 degrees across the page, so the fields stay readable over it.
+  ops.push("q 0.82 g BT /F2 38 Tf 0.7071 0.7071 -0.7071 0.7071 76 142 Tm", `${pdfText(sp.watermark)} Tj ET Q`);
+  ops.push("q 0.2 0.2 0.2 RG 1.2 w 54 54 504 684 re S Q");   // the document's edge
+  ops.push(`BT /F2 20 Tf 0.1 g 72 700 Td ${pdfText(fill(kind.title))} Tj ET`);
+  ops.push(`BT /F1 10 Tf 0.35 g 72 682 Td ${pdfText(sp.notice)} Tj ET`, "q 0.4 G 0.8 w 72 670 m 540 670 l S Q");
+  lines.forEach((l, i) => {
+    const y = 642 - i * 26;
+    ops.push(`BT /F2 10 Tf 0.3 g 72 ${y} Td ${pdfText(l.label)} Tj ET`, `BT /F1 12 Tf 0 g 230 ${y} Td ${pdfText(l.value)} Tj ET`);
+    ops.push(`q 0.8 G 0.5 w 72 ${y - 8} m 540 ${y - 8} l S Q`);
+  });
+  ops.push(`BT /F1 8 Tf 0.4 g 72 72 Td ${pdfText(flat)} Tj ET`);
+  const stream = ops.join("\n");
+  const font = (base: string) => `<< /Type /Font /Subtype /Type1 /BaseFont /${base} /Encoding /WinAnsiEncoding >>`;
+  const objs = ["<< /Type /Catalog /Pages 2 0 R >>", "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+    "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 5 0 R /F2 6 0 R >> >> /Contents 4 0 R >>",
+    `<< /Length ${Buffer.byteLength(stream, "latin1")} >>\nstream\n${stream}\nendstream`, font("Helvetica"), font("Helvetica-Bold")];
+  let out = `%PDF-1.4\n% ${flat.replace(/[^\x20-\x7e]/g, "?")}\n`; const offs: number[] = [];
   objs.forEach((o, i) => { offs.push(Buffer.byteLength(out, "latin1")); out += `${i + 1} 0 obj\n${o}\nendobj\n`; });
   const xref = Buffer.byteLength(out, "latin1");
-  out += `xref\n0 4\n0000000000 65535 f \n${offs.map((o) => `${String(o).padStart(10, "0")} 00000 n \n`).join("")}trailer\n<< /Size 4 /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF\n`;
+  out += `xref\n0 ${objs.length + 1}\n0000000000 65535 f \n${offs.map((o) => `${String(o).padStart(10, "0")} 00000 n \n`).join("")}trailer\n<< /Size ${objs.length + 1} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF\n`;
   return Buffer.from(out, "latin1");
 };
 
@@ -127,6 +173,14 @@ export type StoryOptions = {
   /** Lead 37 (9 Nov): the Paper copy's validated file when a person validated it in Adobe on the Mac (api/src/sample-validated.ts
    *  storyValidatedFile, read-only); the story sends it through the product's upload door itself. */
   validatedFile?: (person: string) => Promise<StoryValidated>;
+  /** SE-3: run only these stages (a partial run of the story on another case); left out, every stage runs. */
+  only?: string[];
+  /** SE-3: each person's own facts by their name on the case (a person added with no record: names, date of birth). */
+  facts?: Record<string, Record<string, unknown>>;
+  /** SE-3 (collecting documents): every open line is requested, only this share of them received (the passport page
+   *  first, in the checklist's order), and `due_today` of the lines left Requested are due on the firm's today, the
+   *  earliest day the request door takes (a past due date is refused, case-checklist.ts dueOf). */
+  documents?: { receive_share: number; due_today: number };
 };
 export async function finishFamilyCase(r: Routes, caseId: string, s: StorySample = storySample(), opts: StoryOptions = {}): Promise<{ stages: StoryStage[]; release: number | null; recorded: number }> {
   const stages: StoryStage[] = [];
@@ -136,6 +190,7 @@ export async function finishFamilyCase(r: Routes, caseId: string, s: StorySample
   const prepare = () => get<Prep>(`/runtime/cases/${caseId}/prepare`);
   let stopped: string | null = null, release: number | null = null, recorded = 0;
   const stage = async (key: string, title: string, f: () => Promise<Omit<StoryStage, "key" | "title">>) => {
+    if (opts.only && !opts.only.includes(key)) return;
     if (stopped) { stages.push({ key, title, status: "waiting", shows: "Not reached", why: `Waits for "${stopped}".` }); return; }
     try { stages.push({ key, title, ...(await f()) }); }
     catch (e) { if (!(e instanceof Stop)) throw e; stages.push({ key, title, status: "waiting", shows: "Stopped here", why: e.message }); stopped = title; }
@@ -156,7 +211,10 @@ export async function finishFamilyCase(r: Routes, caseId: string, s: StorySample
   const byKind: string[] = [], byKindLabels = new Set<string>();
   await stage("facts", "Facts answered and confirmed by the right people (C6.1–C6.3, C6.18)", async () => {
     const people = new Map<string, Person>((await prepare()).people.map((p) => [p.subject, p]));
+    const own = (q: Q) => opts.facts?.[people.get(q.subjectId.split("/")[0])?.label ?? ""];
     const valueOf = (q: Q): unknown => {
+      const mine = own(q);
+      if (mine && q.fact in mine) return mine[q.fact];
       if (q.fact in s.answers.facts) return s.answers.facts[q.fact];
       byKind.push(q.fact); byKindLabels.add(q.label ?? q.fact);
       const k = s.by_kind;
@@ -182,7 +240,8 @@ export async function finishFamilyCase(r: Routes, caseId: string, s: StorySample
       if (pass > 0 && forms.every((f) => !f.applies || !waitsOnFact(f))) break;
       const v = await get<{ sections: Section[] }>(`/runtime/cases/${caseId}/questionnaire?mode=agent`);
       for (const sec of v.sections) for (const q of sec.questions.filter((x) => x.required && !x.hidden)) {
-        if (q.fact === "person.date_of_birth" && !q.subjectId.includes("/")) continue; // set when the person was added
+        // Set when the person was added from the Sample record; SE-3's people, added by name only, are given theirs.
+        if (q.fact === "person.date_of_birth" && !q.subjectId.includes("/") && !own(q)?.[q.fact]) continue;
         // A question of a repeating group is answered in each row it has (a group with none is "none apply" below); a
         // section can hold plain questions beside its group (the UCI beside previous countries of residence).
         if (q.group) { for (const row of q.rows.filter((x) => !x.answer)) await put(q, valueOf(q), row.row); }
@@ -292,21 +351,30 @@ export async function finishFamilyCase(r: Routes, caseId: string, s: StorySample
   // still awaited. A line a person marked not applicable or waived is left as it is; a refusal stops here in its words.
   await stage("documents", "Documents: each person's checklist, most lines received (C6.4)", async () => {
     let passports = 0, others = 0, asked = 0, savedBytes = false;
-    const leave = new Set(s.documents.leave_requested);
+    // SE-3 (review round 1, I1): a case not submitted (a partial run) has paid nothing, so its fee receipt line stays Requested.
+    const leave = new Set([...s.documents.leave_requested, ...(opts.only ? [s.documents.fee_receipt_type] : [])]);
     const cl = await get<ChecklistView>(`/runtime/cases/${caseId}/checklist`);
     // Review N3: each line's state is read again before its upload, since one upload may also meet another line (a set).
     const stateOf = async (id: string) => (await get<ChecklistView>(`/runtime/cases/${caseId}/checklist`)).people.flatMap((x) => x.lines).find((x) => x.id === id)?.state;
-    for (const person of cl.people)
-      for (const l of person.lines.filter((x) => ["not_requested", "requested", "rejected"].includes(x.state))) {
-        const passport = l.document_type === s.passport.document_type, what = l.label ?? l.document_type;
-        if (l.state === "not_requested") { must(await r.call(officer, "POST", `/runtime/checklist-lines/${l.id}/request`, {}), `Request ${person.label}'s ${what}`); asked++; }
+    // SE-3: a case still collecting receives only a share of its open lines (passport pages first, the fee receipt last:
+    // nothing is paid before filing); the rest stay Requested.
+    const plan = opts.documents, open = cl.people.flatMap((person) => person.lines.filter((x) => ["not_requested", "requested", "rejected"].includes(x.state)).map((l) => ({ person, l })));
+    const rank = (t: string) => (t === s.passport.document_type ? 0 : t === s.documents.fee_receipt_type ? 2 : 1);
+    if (plan) open.sort((a, b) => rank(a.l.document_type) - rank(b.l.document_type));
+    const receive = plan ? Math.floor(open.length * plan.receive_share) : open.length;
+    let dueToday = 0;
+    for (const [n, { person, l }] of open.entries()) {
+        const passport = l.document_type === s.passport.document_type, what = l.label ?? l.document_type, later = n >= receive;
+        const due = later && plan && dueToday < plan.due_today && cl.due_today ? cl.due_today : undefined;
+        if (l.state === "not_requested") { must(await r.call(officer, "POST", `/runtime/checklist-lines/${l.id}/request`, due ? { due_on: due } : {}), `Request ${person.label}'s ${what}`); asked++; if (due) dueToday++; }
+        if (later) continue;
         if (!passport && leave.has(l.document_type)) continue;
         if (!passport && (await stateOf(l.id)) === "received") continue;
         // Review N4: the fee payment receipt line carries the same Transaction Approved page the filings' records carry.
         const fee = l.document_type === s.documents.fee_receipt_type;
         const text = passport ? `${s.passport.words}: ${person.label}` : fee ? `${s.fee_receipt_page.words}: ${person.label}` : `${s.documents.words}: ${what}, ${person.label}`;
         // QA-1080: the first person's line of the saved read's type gets the statement its committed read was made of.
-        const saved = !savedBytes && l.document_type === s.saved_read.document_type;
+        const saved = !savedBytes && !opts.only && l.document_type === s.saved_read.document_type;   // the family case only
         const name = passport ? "passport-page-sample.pdf" : fee ? s.fee_receipt_page.file_name : saved ? s.saved_read.file_name : `${l.document_type.replace(/[^a-z0-9]+/gi, "-").slice(0, 60)}-sample.pdf`;
         must(await r.upload(officer, `/runtime/checklist-lines/${l.id}/documents`, saved ? fundsPdf() : specimen(text), name), `Upload ${person.label}'s ${what}`);
         if (saved) savedBytes = true;
@@ -314,6 +382,7 @@ export async function finishFamilyCase(r: Routes, caseId: string, s: StorySample
       }
     const after = (await get<ChecklistView>(`/runtime/cases/${caseId}/checklist`)).people;
     const lines = after.flatMap((x) => x.lines), got = lines.filter((l) => l.state === "received").length, waiting = lines.filter((l) => l.state === "requested").length;
+    if (plan) return { status: "done", shows: `Collecting documents: ${after.length} people's checklists, ${lines.length} lines; ${got} received (${passports} passport pages and ${others} other documents, synthetic, Sample), ${waiting} still Requested, ${dueToday} of them due today`, why: null };
     return { status: "done", shows: `${after.length} people's checklists, ${lines.length} lines; ${got} received (${passports} passport pages and ${others} other documents uploaded now, ${asked} lines requested first; synthetic, Sample); ${waiting} still requested; the rest's warnings are passed with a reason on each filing`, why: null };
   });
 
@@ -419,4 +488,27 @@ export async function openThinCase(r: Routes, combinationId: string, s: StorySam
   const made = await r.call("user-O", "POST", "/runtime/cases", { combinationId, reference: t.reference, clientActor: t.client, principal: { displayName: t.principal }, idempotencyKey: "sample-vv-thin-1" });
   const b = made.body as { id?: string; pin?: { release_version?: number } } | null;
   return made.status < 300 ? { caseId: b?.id ?? null, release: b?.pin?.release_version ?? null, why: null } : { caseId: null, release: null, why: words(made) };
+}
+
+/** SE-3's stages per case: collecting documents stops after the documents; the other is taken to Ready to file and not
+ *  recorded (no "record", no "guardrail"; neither moves release: both open on the newest one). */
+export const MORE_STAGES = { docs: ["facts", "documents"], ready: ["facts", "forms", "signed", "documents", "ready"] } as const;
+export type MoreCaseResult = { caseId: string | null; release: number | null; stages: StoryStage[]; why: string | null };
+
+/** SE-3 (A629 "one form, four cases"): one more Visitor visa case, opened by the case officer through the product's own
+ *  route with `user-T` as representative of record (BR-20), its people added by name, then taken through the family
+ *  story's own stages (finishFamilyCase, `only`) as far as its stage goes. A refusal is said, never thrown. */
+export async function openMoreCase(r: Routes, combinationId: string, which: keyof MoreCases, s: StorySample = storySample()): Promise<MoreCaseResult> {
+  const m = s.more_cases[which], key = m.reference.toLowerCase();
+  const made = await r.call("user-O", "POST", "/runtime/cases", { combinationId, reference: m.reference, clientActor: m.client, representative: m.representative, principal: { displayName: m.principal }, idempotencyKey: key });
+  const b = made.body as { id?: string; pin?: { release_version?: number } } | null;
+  if (made.status >= 300 || !b?.id) return { caseId: null, release: null, stages: [], why: words(made) };
+  for (const [n, p] of m.people.entries()) {
+    const added = await r.call("user-O", "POST", `/runtime/cases/${b.id}/people`, { role: p.role, displayName: p.displayName, idempotencyKey: `${key}-person-${n + 1}` });
+    if (added.status >= 300) return { caseId: b.id, release: b.pin?.release_version ?? null, stages: [], why: `Add ${p.displayName}: ${words(added)}` };
+  }
+  const plan = which === "docs" ? { receive_share: s.more_cases.docs.receive_share, due_today: s.more_cases.docs.due_today } : undefined;
+  const out = await finishFamilyCase(r, b.id, s, { only: [...MORE_STAGES[which]], facts: m.facts, ...(plan ? { documents: plan } : {}) });
+  const held = out.stages.filter((x) => x.status !== "done");
+  return { caseId: b.id, release: b.pin?.release_version ?? null, stages: out.stages, why: held.length ? held.map((x) => `${x.title}: ${x.why ?? x.status}`).join(" ") : null };
 }

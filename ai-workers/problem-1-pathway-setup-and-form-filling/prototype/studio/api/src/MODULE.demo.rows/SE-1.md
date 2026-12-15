@@ -1,0 +1,1 @@
+Tests: tests/check_se1_specimens.ts (SE-1: each Sample specimen shows its kind's title, Sample fields and the diagonal watermark as page text; after demo-golden.sh every received family file does; no residue name, no 9-digit number; each passes the upload door's PDF check)

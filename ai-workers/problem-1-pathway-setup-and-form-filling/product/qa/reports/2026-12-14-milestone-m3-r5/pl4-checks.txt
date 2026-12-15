@@ -1,0 +1,35 @@
+PL-4 on main 7cefde354b — 2026-12-15T03:38:21Z — cloud qa copy
+== 1. npm test (deploy/cdk, as deploy-synth runs it)
+# Subtest: PF-8b pass (xr-staging): SES signs with DKIM (2048-bit), SPF on the MAIL FROM domain, DMARC published
+ok 204 - PF-8b pass (xr-staging): SES signs with DKIM (2048-bit), SPF on the MAIL FROM domain, DMARC published
+# Subtest: PF-8b pass (xr-production): SES signs with DKIM (2048-bit), SPF on the MAIL FROM domain, DMARC published
+ok 214 - PF-8b pass (xr-production): SES signs with DKIM (2048-bit), SPF on the MAIL FROM domain, DMARC published
+# Subtest: PL-4 fail: a DKIM key left unpinned, or pinned to 1024 bits, is caught
+ok 228 - PL-4 fail: a DKIM key left unpinned, or pinned to 1024 bits, is caught
+# Subtest: PF-8b fail: SES without DKIM, its records missing, no SPF or no DMARC is caught
+ok 232 - PF-8b fail: SES without DKIM, its records missing, no SPF or no DMARC is caught
+not ok 290 - AWS-WAF: every credential header the web app or the API reads is redacted from the WAF log
+# tests 295
+# pass 294
+# fail 1
+exit 1
+== 2. mutation: drop the RSA_2048_BIT pin (easyDkim() default key length), rerun
+1
+# Subtest: PF-8b pass (xr-staging): SES signs with DKIM (2048-bit), SPF on the MAIL FROM domain, DMARC published
+not ok 204 - PF-8b pass (xr-staging): SES signs with DKIM (2048-bit), SPF on the MAIL FROM domain, DMARC published
+    +   'AppMail492160D2: DKIM key not pinned to RSA_2048_BIT'
+    0: 'AppMail492160D2: DKIM key not pinned to RSA_2048_BIT'
+# Subtest: PF-8b pass (xr-production): SES signs with DKIM (2048-bit), SPF on the MAIL FROM domain, DMARC published
+not ok 214 - PF-8b pass (xr-production): SES signs with DKIM (2048-bit), SPF on the MAIL FROM domain, DMARC published
+    +   'AppMail492160D2: DKIM key not pinned to RSA_2048_BIT'
+    0: 'AppMail492160D2: DKIM key not pinned to RSA_2048_BIT'
+# Subtest: PL-4 fail: a DKIM key left unpinned, or pinned to 1024 bits, is caught
+ok 228 - PL-4 fail: a DKIM key left unpinned, or pinned to 1024 bits, is caught
+# Subtest: PF-8b fail: SES without DKIM, its records missing, no SPF or no DMARC is caught
+ok 232 - PF-8b fail: SES without DKIM, its records missing, no SPF or no DMARC is caught
+exit 1
+== 3. restored; rerun
+# tests 295
+# pass 294
+# fail 1
+exit 1

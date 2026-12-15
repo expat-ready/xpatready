@@ -1,6 +1,6 @@
 # Golden-journey scorecard, 13 Dec 2026 (4): GJ re-walk (R1.GJ; previous `golden-journeys-2026-12-13c.md`, GJ11 only)
 
-**qa milestone golden journeys, lane "GJ re-walk"** (from Lead 7's full-power plan of 13 Dec; P-1009: a journey counts only when proven). The goal is to prove GJ2 and GJ9 now, and then GJ12, GJ8, GJ14, GJ3 and GJ13 as each one's fix merges. This file is updated one batch at a time, with one records PR per proven batch. Batches 1 and 2 share PR #6815: it was not merged when batch 2 was proven, and this lane pushes to one branch only.
+**qa milestone golden journeys, lane "GJ re-walk"** (from Lead 7's full-power plan of 13 Dec; P-1009: a journey counts only when proven). The goal is to prove GJ2 and GJ9 now, and then GJ12, GJ8, GJ14, GJ3 and GJ13 as each one's fix merges. This file is updated one batch at a time, with one records PR per proven batch. Batches 1 and 2 share PR #6815: it was not merged when batch 2 was proven, and this lane pushes to one branch only. Batch 3 has its own PR, #6912. Batch 4 is on #6912 too: it was still an unlabelled draft, and this lane pushes to one branch only.
 
 The run used a cloud qa copy on main **1624c66b80** (#6660; main had not moved when the records were written, 08:32 UTC). Live AI was off, so the run cost US$0. Nothing in the app was changed. The one test change is qa's own check `tests/qa/check_qa_6409_ij1_after_merge.ts` (d), described under GJ9 below. Every walk and check ran on its own isolated copy, never on :4400, and headless, because a cloud copy has no display. The runners were the same as in 13b: `walk.mjs` for each walk, the pack's own run line for C9.5, `run-suites.sh --only` for the checks, and each qa check's own run line. Logs and recordings stay on the qa copy (`studio/var/walks/gj2-*`, `gj9-*`, `studio/var/suites/`).
 
@@ -45,18 +45,35 @@ The run was on main **efb0401cb5** (copy head 43f3ea60ef), after #6742 (d9280db6
 
 Try 1 gave 1/3: the check expected the list after Log the request, but the product opens the request's own page, which is the clearer next step. The check now follows what a person sees.
 
-## Still to prove in this lane (read 13 Dec 12:5x UTC)
+## Batch 3: GJ13 proven (10/15 → **11/15**: GJ1, GJ2, GJ4, GJ5, GJ6, GJ8, GJ9, GJ11, GJ12, GJ13, GJ15)
+
+The run was on main **9675287cec**, after AG1-LEAVER (#6764, merged 4303af91ce). `lane.sh setup` was re-run first. Each check ran on its own isolated copy, headless, with live AI off (US$0).
+
+| # | Journey | Result | Evidence (walk or check · PASS/FAIL · exit) | Fix that closed it |
+|---|---|---|---|---|
+| GJ13 | **Staff off-boarding** | **pass** | The leaver's open work: **check_ag1_leaver_handover 95/0**; **check_ag1_leaver_dialog_browser 6/6** (the Deactivate dialog by keyboard only, axe at 1440, 1024 and 375 px); check_tk8_deactivate_handover_browser 9/9; check_pf6_staff_browser 93/93; **j_75 12/0 twice** (the tasks journey #6764 touched). Locked out: check_ag11_deact 13/0; check_ij2_firm_from_platform 32/0; check_ij3_no_actor_header 39/0; qa's check_qa_6409_ij1_after_merge 31/31. Every one exit 0. | AG1-LEAVER (#6764), on IJ-1, IJ-2, IJ-3 and AG11-DEACT. QA-622 was closed in batch 1, and no other open bug names GJ13. |
+
+The deactivation walk on staging (R15-C4, staging-walk) is the tech lead's run and is not repeated here: a cloud lane cannot reach staging (Lead 7's answer 1).
+
+## Batch 4: GJ14 is part, not a pass (11/15 unchanged)
+
+The run was on main **4874715276** (#6741 SA1B-KEYDATES merged; copy head 27ef3069c1). `lane.sh setup` was re-run first. Each check ran on its own isolated copy, headless, with live AI off (US$0).
+
+| # | Journey | Result | Evidence (walk or check · PASS/FAIL · exit) | What it still needs |
+|---|---|---|---|---|
+| GJ14 | **Renewal or extension** | **part** | Second case for the client: check_case_rq03_second_case 38/38; check_case_rq04_client_kind 17/17. Linked cases: check_case_rq07_case_links 27/27; check_case_rq07b_links_page 18/18; **check_case_rq07b_links_page_browser 24/24** (RQ-07-P2, #6769). Key dates: **check_sa1b_keydates 28/28** (API, in process: a date on an approved decision makes one step and four reminders; a past date 422; a refusal makes none; another firm 404); check_csdl3_milestones_browser 22/22; check_csw4_walls 65/0; **j_77 77/0**. Every one exit 0. | **QA-1182** (Gap · Major, new): no screen lets staff type the status expiry; only `POST …/milestones/status-expiry` takes it. No file under `web/src` sends that route, and #6741 changed only the Government steps panel's words. The journey cannot be walked by screens (gate A, P-348 (3)). The check `tests/qa/check_qa_1182_status_expiry_screen.ts` failed then (1/3; it passes 3/3 on main since GJ14-FIX, #7074) and passes once a screen sends the route. Then qa walks that screen as a person before GJ14 counts. |
+
+## Still to prove in this lane (read 14 Dec 06:3x UTC; updated at the merge of main a7d022a62f, 15 Dec)
 
 | # | Waits on | State |
 |---|---|---|
-| GJ14 | SA1B-KEYDATES #6741 and RQ-07-P2 #6769 | open |
-| GJ3 | AG18-CASE, #6661 (QA-1069) | open |
-| GJ13 | IJ-3 (**merged**, batch 1) and AG1-LEAVER #6764 | open |
+| GJ3 | — | done on main since this scorecard: GJ3 passed in `golden-journeys-2026-12-14b.md` (batch 9, main 7199656611) |
+| GJ14 | qa's by-screens re-walk of the status-expiry form | GJ14-FIX (#7074) merged the form (`web/src/runtime/milestones.tsx`); QA-1211 (main's row for this finding) stays open until qa walks it as a person |
 
 ## Bugs
 
-* **Closed: QA-1085** (Bug · Minor, GJ2) and **QA-622** (Gap · Major, GJ9 and GJ13) in batch 1; **QA-1073** (Gap · Major, GJ8) in batch 2. Their rows moved word for word to `history/qa-bugs-closed-2026-12-13-gj-rewalk.md`.
-* **No new bug.**
+* **Closed: QA-1085** (Bug · Minor, GJ2) and **QA-622** (Gap · Major, GJ9 and GJ13) in batch 1; **QA-1073** (Gap · Major, GJ8) in batch 2. Batch 3 (GJ13) closed none: no open bug named it. Their rows moved word for word to `history/qa-bugs-closed-2026-12-13-gj-rewalk.md`. **New in batch 4: QA-1182** (Gap · Major, GJ14). Merge of main, 15 Dec: main already holds this finding as **QA-1211** (Gap · Major, from the parallel GJ14 walk `golden-journeys-2026-12-14b.md` on the same main 4874715276), so QA-1182 is not added to `BUGS.md` as a second open row; QA-1211 is the row to track, and `check_qa_1182_status_expiry_screen.ts` stays as a guard for the screen (it passes on main since GJ14-FIX, #7074).
+* **No new bug in batches 1 to 3.** Batch 4's one new finding is QA-1182 above (tracked on main as QA-1211).
 
 ## Questions for the tech lead
 
@@ -69,3 +86,8 @@ Try 1 gave 1/3: the check expected the list after Log the request, but the produ
 * **Shared demo (:4400) and staging:** not walked, because the demo is not served on this cloud copy and a cloud lane cannot reach staging.
 * **Keyed steps (Stripe):** the lane has no keys, so they are read from GitHub runs on main.
 * **Committed PNGs:** the walks rewrote six committed PNGs under `screens/CS-D1u/`. They were restored and not committed (the same as in 13b).
+
+## Questions for the tech lead (batch 4)
+
+2. GJ14: should the status-expiry screen be a new small row, or a follow-up to SA1B-KEYDATES? The row's type said "runtime + screens", but its Done when named only the API check. I recommend a small screens row: a "Record the status expiry" form on an approved decision, which also offers a past-date refusal in words. Until then GJ14 stays part (QA-1182).
+   **Overtaken, 15 Dec (merge of main a7d022a62f):** GJ14-FIX (#7074) added the form on Government steps; `check_qa_1182_status_expiry_screen.ts` now passes 3/3. QA-1211 waits for qa's by-screens re-walk; no answer is needed.
