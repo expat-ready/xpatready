@@ -25,17 +25,19 @@ const listeners = new Set<() => void>();
 // the simulated person back at once). The server already runs every case call as the session (IJ-1); this keeps the page's
 // own choices (officer or client view, the x-actor of other calls) the same person. The simulated picker and xr-actor
 // stay the local copy's, untouched.
-let sessionPerson: { token: string; id: string } | null = null;
-const live = () => { const t = sessionPerson ? staffToken() : null; return t && t === sessionPerson?.token ? sessionPerson : null; };
+// Each mounted firm frame holds its own entry (two can be mounted at once); the newest holder counts, and one frame leaving
+// never takes the person from another.
+const holders: { token: string; id: string }[] = [];
+const live = () => { const h = holders[holders.length - 1]; const t = h ? staffToken() : null; return h && t === h.token ? h : null; };
 const current = () => live()?.id ?? actor;
 const viewers = new Set<() => void>();
 /** QA-1302: act as the signed-in staff member (their case-side id, GET /api/platform/me actorId) on the firm's pages;
  *  returns the way to stop. Not a change of simulated person: no "Now:" notice, nothing stored. */
 export function actAsSession(token: string, id: string): () => void {
   const mine = { token, id };
-  sessionPerson = mine;
+  holders.push(mine);
   viewers.forEach((l) => l());
-  return () => { if (sessionPerson === mine) { sessionPerson = null; viewers.forEach((l) => l()); } };
+  return () => { const i = holders.indexOf(mine); if (i >= 0) { holders.splice(i, 1); viewers.forEach((l) => l()); } };
 }
 /** QA-1302: the signed-in staff member the firm's pages act as, or null (the simulated person). */
 export const sessionPersonId = () => live()?.id ?? null;
