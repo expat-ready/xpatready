@@ -22,7 +22,7 @@ const ok = (id, name, pass, detail = "") => { if (!pass) failed++; console.log(`
 const INTERNAL = [/stand-in/i, /Go-live value \(SA-/, /Sample:/, /\(SA-\d/];
 const hits = (t) => INTERNAL.filter((re) => re.test(t)).map((re) => (t.match(new RegExp(`[^\\n]*${re.source}[^\\n]*`, re.flags)) || [""])[0].slice(0, 90));
 
-async function open(b, width, recording) {
+async function openAt(b, width, recording) {
   const c = await b.newContext({ viewport: { width, height: width > 500 ? 900 : 844 } });
   await c.addInitScript((r) => { if (!sessionStorage.getItem("qa-init")) { if (r) localStorage.setItem("xr-demo-recording", "on"); else localStorage.removeItem("xr-demo-recording"); sessionStorage.setItem("qa-init", "1"); } }, recording);
   return { c, p: await c.newPage() };
@@ -36,7 +36,7 @@ async function settle(p, sel) { await p.locator(sel).first().waitFor({ timeout: 
   try {
     for (const w of [1440, 390]) for (const rec of [true, false]) {
       const tag = `@${w} recording ${rec ? "on" : "off"}`, f = `${w}-rec-${rec ? "on" : "off"}`;
-      const { c, p } = await open(b, w, rec);
+      const { c, p } = await openAt(b, w, rec);
       // QA-1301: the console's sign-in card.
       await p.goto(`${BASE}/system`, { waitUntil: "networkidle" });
       await settle(p, "[data-system-sign-in]");

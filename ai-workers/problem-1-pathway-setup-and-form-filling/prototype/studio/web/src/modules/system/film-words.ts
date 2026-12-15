@@ -2,7 +2,7 @@
 // (IR-1, lib/demo-chrome.ts) the Integrations and Security settings pages show no "Stand-in", no requirement id after
 // "Go-live value" and no "Sample:" aside; with it off every word stays as the API sends it, for us. Display only: the
 // answer, the store and the version history are unchanged. No React, so the checks read the same words in Node.
-import type { IntegrationItem } from "./integrations-contract";
+import type { IntegrationItem } from "./integrations-contract.ts";   // with .ts: the api type check reaches this file through tests/check_qa1309_film_words.ts
 
 /** The words a stand-in row reads in the film: it is still said plainly that nothing reaches the real service. */
 export const FILM_STAND_IN = {
