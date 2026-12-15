@@ -5,7 +5,9 @@
 //   zsh tools/isolated.sh qa_film 4473 start --ttl 60 PLATFORM_IDENTITY=local PLATFORM_SYSTEM_IDENTITY=local PLATFORM_SAMPLE_SEED=on \
 //     && trap 'zsh tools/isolated.sh qa_film 4473 stop' EXIT && bash tools/demo-golden.sh 4473 && node tests/qa/check_qa_film_path_1215.cjs 4473
 // Recording mode on (IR-1), as the investor film is shot. US$0: no model call.
-const { chromium } = require("playwright");
+const STUDIO = require("path").resolve(__dirname, "../..");
+const { chromium } = require(STUDIO + "/node_modules/playwright");   // the studio's pinned Playwright (qa tonight, Lead 4: a bare "playwright" found no browser in a cloud copy)
+const launch = require(STUDIO + "/acceptance/lib/launch-options.cjs");
 const PORT = process.argv[2] || "4473";
 const BASE = `http://localhost:${PORT}`;
 const OWNER = "representative@sample-firm.example.com";   // Elena Marchetti (Sample), the firm's Owner
@@ -29,7 +31,7 @@ async function firmSignedIn(b, width) {
 }
 
 (async () => {
-  const b = await chromium.launch(process.env.PW_CHROMIUM ? { executablePath: process.env.PW_CHROMIUM } : {});
+  const b = await chromium.launch(process.env.PW_CHROMIUM ? { executablePath: process.env.PW_CHROMIUM } : launch.launchOptions({ headless: true }));
   const family = await (await fetch(`${BASE}/api/demo/status`, { headers: { "x-actor": "user-A" } })).json().then((v) => v.story?.cases?.family) || process.argv[3];
   if (!family) { console.log("STOP  no finished story on this copy: run tools/demo-golden.sh first (or pass the family case id as the second argument)"); process.exit(2); }
   try {
