@@ -2,6 +2,7 @@
 
 Every Claude account switch follows this page. It is kept current by the account-switch lane until the switch is done. The Lead or desk fills §6 (the lane manifest) at T-2h. The step list that `tools/switch.sh` enforces (AS-1 … AS-11) and the ledger of past switches are in `rules/account-switch.md`. This page adds the timing, the inventory and the founder's clicks. It does not repeat them. The 8 Dec manifest that stood here is in git history (`git log -p -- product/RESUME-ON-NEW-ACCOUNT.md`).
 
+**Next switch: TONIGHT 15 Dec, early, at the first logical cut (Lead 4, 22:4x IST; the founder: "we'll do the account switch and we'll have 100% again", follow the standing runbook "so that nothing get lost", "speed it up"). Weekly 80% at 22:37 IST, ~2.7 points/h; 94% would land 02:00-03:00 IST while he sleeps (the 11 Dec stall). The desk names the exact minute. AS-1 done by Lead 4: STATE Lead 4 block, §6 "Tonight" manifest, every lane told to leave a "Hand-over:" comment; ledger row written by hand (close-prep refuses under 94%).** The lines below are earlier switches, word for word.
 **Next switch (Lead 11, 12 Dec 17:5x IST; the founder's ruling via Desk 25): only if the weekly meter reaches 95% before Thu 17 Dec 04:30 IST (its reset); meter 57% at 17:5x IST 12 Dec.** Pace 8 lanes (founder "Pace to 8 lanes"); over 85% pace to 5 and tell him. At ~90% the T-2h steps (fill §6 manifest, hand-over lines from every cloud lane); at 94% `switch.sh close-prep`; at 95% stop starting rows, desk brings the T-0 founder clicks. Founder: "if it hits 95 before 10 a.m. tomorrow, we can stop the work at 95%, and we will be doing the account switch". 6 Dec lessons at minute 0: "Check repository status" for expat-ready/xpatready, the canary push proving `gh api user`, Opus 5.5 medium in the composer, cloud-setup.sh.
 Earlier Next-switch line (11 Dec, word for word): **Next switch: TODAY Fri 11 Dec, T-0 ~09:40–10:10 IST at ~95%** (re-timed 06:1x IST: the meter read 81% at 06:08 IST, rising ~3–4%/h; it was planned for Sat under P-995). Resets Tue 15 Dec 10:30 IST. Compressed timing for today: **06:15** the T-24h round (every cloud lane gets the hand-over ask in its prompt box, lines due by **09:00**); **08:00** the desk exports the review doc, and the tracker if the founder agrees; **~09:00 (~92%)** T-2h steps 2, 3 and 5 (fill §6, record the hash, push the hand-over lines of quiet lanes); **at 94% (~09:25)** `switch.sh close-prep` (it refuses under 94%); **~09:40** T-0. Goal unchanged: everything running again within 10 minutes of the founder signing in.
 
@@ -109,6 +110,35 @@ New Claude account. You are the Founder desk and you start the new Lead.
 ```
 
 ## 6. Lane manifest (filled at T-2h by the old Lead; empty until then)
+
+### Tonight: 15 Dec 2026, filled by Lead 4 at 22:4x IST (early switch at the first logical cut, desk's recommendation; weekly 80% at 22:37 IST)
+
+Sources: the claude.ai/code sidebar read at 22:4x IST (Show more expanded) and the 59 open PRs on GitHub (API, 22:4x IST). At 22:4x IST every lane below was told in its prompt box to push and to leave a PR comment starting "Hand-over:" (done, next step, head SHA). **On the new account:** read each PR's last "Hand-over:" comment, then start a fresh lane with that row's brief from STATE's Lead 4 block, one per row. First the founder steps of §2 (GitHub App re-link proven by a canary push, 6 Dec lesson); the composer set to Opus 5.5 / Medium before any cloud start (22 Nov lesson); then start all ready rows together (13 Dec lesson).
+
+| Title | Old session | PR | Head at 22:4x | Next step | Restart |
+|---|---|---|---|---|---|
+| CS-98c recruitment record and report | session_0142rSKJLKR3hD5fXSNsZSRr | https://github.com/expat-ready/xpatready/pull/7083, https://github.com/expat-ready/xpatready/pull/7192 | eee155f99d, 6de360213c | round 3 (firm-wall census, migration re-date) → fresh exact-head reviews → Lead read | yes |
+| Next screens F-10 QA bugs | session_0142rSKGszNJ4e8Eq6jF8iGX | https://github.com/expat-ready/xpatready/pull/7267 | c9e84fabc2 | round 4 (one test line, comment 7742490314) → exact-head review → Lead read → founder line | yes |
+| QA-1302 firm frame person context | session_0142rSKGEY73mci6zygUtsQd | https://github.com/expat-ready/xpatready/pull/7272 | 430ab048cc | new head after Lead 3's read at a250f44e87 → new Lead read → founder line | yes |
+| RESET-CASE-CLIENT runtime fix | session_0142rSKH1MsCyppcmUadwenZ | https://github.com/expat-ready/xpatready/pull/7229 | 2b65792e39 | in the merge queue (#7280) | no (yes if dequeued) |
+| Runtime SE-2 front office resume | session_0142rSKLzSAe5kCZLxVCjRg2 | https://github.com/expat-ready/xpatready/pull/6896 | 506bf93c2d | fresh exact-head review → Lead re-reads the migration → founder line; then SE-6a | yes |
+| Film Configurator QA-1303/1313 fixes | session_0142rSKJN1rjHeki32MSx2Wv | https://github.com/expat-ready/xpatready/pull/7276 | aa9a49487d | building | yes |
+| Golden clients duplicate record QA-1307 | session_0142rSKJgBmDWGE5wLmaFpAZ | https://github.com/expat-ready/xpatready/pull/7277 | 3b29787739 | round 4 allowed 22:4x | yes |
+| QA-1308/1312/1315 fixes (film firm pages) | session_0142rSKHZmmqQoQzWENpxBoT | https://github.com/expat-ready/xpatready/pull/7278 | da5b32f461 | building | yes |
+| Film Console QA-1301/QA-1309 | session_0142rSKJic7DBBqMwbnffEjt | https://github.com/expat-ready/xpatready/pull/7279 | 66a3998254 | building | yes |
+| BACKLOG row PL-22b screens (now PL-22c) | session_0142rSKJbto1fgRGarDq5X8V | https://github.com/expat-ready/xpatready/pull/7245 | 63d2b59d0c | fresh review → desk Ready → Lead read (70 files) | yes |
+| Sample domain staging setup (STAGING-SAMPLE-DOMAIN) | session_0142rSKJ3qUeXbQf5LrCyEgZ | none yet | - | one PR: the "who" migration, then the guarded step (ruling 22:4x) | yes |
+| Staff Cognito sign-in endpoint (SA7-AUTH-STG1) | session_0142rSKHWHvBFYCcZ9Wa9P6v | none yet | - | building; on staging Wed 16 Dec 18:00 IST | yes |
+| Nightly run 49569948994 failures (NIGHTLY-FIX-1215) | session_0142rSKKqvRbRab2P4ozRPNk | none yet | - | building | yes |
+| Post-merge QA testing (qa) | session_0142rSKKApT7aEWCwSXNG7C4 | https://github.com/expat-ready/xpatready/pull/7238 (+ tonight's retest PR) | 6b016e99bd | the 22:5x retest batch | yes |
+| Disputes and refunds connection | session_0142rSKLbTZBmfg6Dgw8ss4a | https://github.com/expat-ready/xpatready/pull/7032 | df16a65e8b | founder re-runs the failed jobs + J57_STRIPE_ACCOUNT; migration re-date owed | yes |
+| Forms QA batch F2 | session_0142rSKH5Z8fxtR75Hofqbnr | https://github.com/expat-ready/xpatready/pull/6897 | 1b18311838 | reviewer-gate re-run (founder) | yes if still red |
+| RDS-OWNER-LOGIN-ROLE runtime | session_0142rSKGFtTjrLgmrQuoifFA | https://github.com/expat-ready/xpatready/pull/7039 | 1b2b0f61a0 | founder merge (deploy file) | no |
+| RDS rotation insights setup | session_0142rSKGRDYBM8Bv58HRKnc5 | https://github.com/expat-ready/xpatready/pull/7057 | 7dc6566b7c | draft | yes |
+| qa: PL-6 demo capture on the Mac (local) | local_b7eb52ee | - | - | waiting for input since 07:15 IST (a permission prompt is the founder's) | founder's call |
+
+Earlier manifest, 14 Dec (Lead 10), kept word for word below.
+
 
 Filled by Lead 10, 14 Dec 09:3x IST, for the switch the founder approved at weekly 94% (P-1002). Sources: the app view of claude.ai/code saved 09:21 IST (`state/app-view-latest.json`, 76 cloud lanes) joined with the 103 open PRs on GitHub (API, 09:3x IST). The 13 Dec manifest is in git history. Old `cse_` ids belong to the old account; on the new account each "restart yes" row gets a new lane with the SAME title and SAME branch, brief: "continue from branch <b> and PR <n>; read the PR's last Hand-over line first; run product/tools/cloud-setup.sh; Opus 5.5 medium". A lane counts as back only after its first push.
 
