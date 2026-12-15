@@ -22,16 +22,19 @@ export function filmIntegration(i: IntegrationItem, recording: boolean): Integra
   if (!recording) return i;
   const facts = Object.fromEntries(Object.entries(i.facts).map(([k, v]) => [k, unStandIn(v)]));
   if (i.state !== "STAND_IN") return { ...i, facts };
-  return { ...i, facts, stateWords: FILM_STAND_IN.state, whatToDo: i.stale ? i.whatToDo : FILM_STAND_IN.whatToDo };
+  return { ...i, facts, stateWords: FILM_STAND_IN.state, whatToDo: FILM_STAND_IN.whatToDo };   // a stale row is never STAND_IN (checks.ts)
 }
 
-/** A setting version's reason as the film reads it: no "(SA-…)" requirement id, no "Sample: …" aside. Off: as stored.
+/** A setting version's reason as the film reads it. Only the go-live versions we seeded (`changedBy` "seed:…", the test
+ *  `whoWords` uses) lose their "(SA-…)" requirement id and their "Sample: …" sentence; a reason a staff member typed is
+ *  never changed (fresh review, Important 1). Recording off: every reason as stored.
  *  "Go-live value (SA-12-28). Sample: the company's own domains are not named yet." → "Go-live value."
  *  "Go-live value (SA-12-28): 60 minutes idle, 12 hours absolute, enforced." → "Go-live value: 60 minutes idle, …" */
-export function filmReason(reason: string, recording: boolean): string {
-  if (!recording) return reason;
-  return reason
-    .replace(/\s*\((?:SA|SR|PF)\d*-[\w.-]+\)/g, "")      // requirement ids in brackets
-    .replace(/\s*\bSample:[^.]*(?:\.|$)/g, "")               // a "Sample: …" sentence
-    .replace(/\s+([.:,])/g, "$1").trim() || reason;
+export function filmReason(v: { reason: string; changedBy: string }, recording: boolean): string {
+  if (!recording || !v.changedBy.startsWith("seed:")) return v.reason;
+  const out = v.reason
+    .replace(/\s*\((?:SA|SR|PF)\d*-[\w.-]+\)/g, "")              // requirement ids in brackets
+    .replace(/(^|[.:]\s+)Sample:[^.]*(?:\.|$)/g, "$1")             // a sentence that starts "Sample:"
+    .replace(/\s+([.:,])/g, "$1").trim();
+  return out || "Go-live value.";
 }

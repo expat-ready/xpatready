@@ -66,7 +66,7 @@ export function Versions({ setting, run, unsaved, onChanged, onReload }: { setti
               <p className="font-medium"><span tabIndex={-1} className="outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50" data-version-heading>Version {v.version}</span>{v.version === setting.version ? <span className="ml-2 rounded bg-primary/10 px-1.5 py-0.5 text-xs text-text-link" data-current>{C.current}</span> : null}
                 {v.revertOf ? <span className="ml-2 text-xs text-text-muted" data-revert-of={v.revertOf}>{C.revertedFrom(v.revertOf)}</span> : null}</p>
               <p className="[overflow-wrap:anywhere]" data-version-value>{valueWords(setting.key, v.value)}</p>
-              <p className="text-xs text-text-muted [overflow-wrap:anywhere]">{whoWords(v)} · <time dateTime={v.at}>{momentWords(v.at)}</time>{localWords(v.at) ? <span data-local-time> ({localWords(v.at)})</span> : null} · <span data-version-reason>{filmReason(v.reason, recording)}</span></p>
+              <p className="text-xs text-text-muted [overflow-wrap:anywhere]">{whoWords(v)} · <time dateTime={v.at}>{momentWords(v.at)}</time>{localWords(v.at) ? <span data-local-time> ({localWords(v.at)})</span> : null} · <span data-version-reason>{filmReason(v, recording)}</span></p>
             </div>
             {setting.canChange && canRevertTo(setting, v)
               ? <Button variant="outline" size="sm" className="max-sm:min-h-11" aria-label={`${C.revertTo}: version ${v.version}`} onClick={(e) => { from.current = e.currentTarget; setTo(v); }} data-revert={v.version}>{C.revertTo}</Button> : null}
