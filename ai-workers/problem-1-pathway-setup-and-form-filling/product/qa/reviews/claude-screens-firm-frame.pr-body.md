@@ -38,6 +38,14 @@ All on isolated copies on the screens ports (4441 to 4449), never :4400. Final c
 * J-72 (`tests/journeys/j_72.ts`, its wait now reads the firm menu's Clients link) on scr_j72 :4444: 31/31, exit 0.
 * PL-1 (`check_pl1_case_page_speed_browser.ts`): every behaviour line passes (PL1-D1 to D4, B0 to B2). The two speed budget lines miss on this cloud machine on both sides: branch S1 1151 ms, S2 2135 ms; **origin/main b3d8c6f5 on the same machine** (scr_pl1main :4448) S1 1153 ms, S2 2201 ms. So the miss is the machine's speed, not this change; the GitHub check runs it on its own runner.
 * `tsc` and lint for the changed files: exit 0. `graph.mjs --check`: exit 0. `count-any.mjs --against origin/main`: 413, the same as base. `module-cards.py`: only `MODULE.cases.md` at 41 lines, already so on main (#6958 fixes it).
+* **Option 1 (8adc937121 and after), isolated copies:**
+  * `check_csdl3_milestones_browser.ts`: 22/22 in 6 of 6 runs, every DW11 line.
+  * `check_csc1s_decision_browser.cjs`: 52/52.
+  * `check_csd6_reads_browser.ts`: 16/16.
+  * `check_qa1302_firm_frame_browser.ts`: 26/26, with FF8.
+  * BK-4a 22/22, BK-4c 16, CS-K1s 33/33.
+  * `run-suites.sh --only` (16 suites), all PASS: ADOPT-05 43/43, AG-1 leaver 6/6, AUD-4 33, AUD-4s 63/63, BK-384 34/34, BK-3 156/156, BK-3 browser 431/431, IJ-1 45, IJ-3 39, IJ-4 54, IR-3 19/19, PF-0a 24, PF-18ns 29/29, PF-4br web 40/40, PF-6a 52/52.
+  * PL-1 again misses only its two speed limits (S1 1277 ms, S2 2540 ms, run beside 15 suites); every behaviour line passes.
 * Reviews: round 1 at 785ab9a2d4, Block (breaker B1 = reviewer I1, invited staff sent to sign-in; reviewer I2, hand-off words hidden), both fixed with fail tests (FF6, FF7) in 97442ce3cd and af5c3a7647. Round 2 at af5c3a7647: reviewer Approve (0 Important, journey 8.5/10), breaker re-test Approve.
 
 ## On the demo
