@@ -61,19 +61,19 @@ The run was on main **4874715276** (#6741 SA1B-KEYDATES merged; copy head 27ef30
 
 | # | Journey | Result | Evidence (walk or check · PASS/FAIL · exit) | What it still needs |
 |---|---|---|---|---|
-| GJ14 | **Renewal or extension** | **part** | Second case for the client: check_case_rq03_second_case 38/38; check_case_rq04_client_kind 17/17. Linked cases: check_case_rq07_case_links 27/27; check_case_rq07b_links_page 18/18; **check_case_rq07b_links_page_browser 24/24** (RQ-07-P2, #6769). Key dates: **check_sa1b_keydates 28/28** (API, in process: a date on an approved decision makes one step and four reminders; a past date 422; a refusal makes none; another firm 404); check_csdl3_milestones_browser 22/22; check_csw4_walls 65/0; **j_77 77/0**. Every one exit 0. | **QA-1182** (Gap · Major, new): no screen lets staff type the status expiry; only `POST …/milestones/status-expiry` takes it. No file under `web/src` sends that route, and #6741 changed only the Government steps panel's words. The journey cannot be walked by screens (gate A, P-348 (3)). The check `tests/qa/check_qa_1182_status_expiry_screen.ts` fails today (1/3) and passes once a screen sends the route. Then qa walks that screen as a person before GJ14 counts. |
+| GJ14 | **Renewal or extension** | **part** | Second case for the client: check_case_rq03_second_case 38/38; check_case_rq04_client_kind 17/17. Linked cases: check_case_rq07_case_links 27/27; check_case_rq07b_links_page 18/18; **check_case_rq07b_links_page_browser 24/24** (RQ-07-P2, #6769). Key dates: **check_sa1b_keydates 28/28** (API, in process: a date on an approved decision makes one step and four reminders; a past date 422; a refusal makes none; another firm 404); check_csdl3_milestones_browser 22/22; check_csw4_walls 65/0; **j_77 77/0**. Every one exit 0. | **QA-1182** (Gap · Major, new): no screen lets staff type the status expiry; only `POST …/milestones/status-expiry` takes it. No file under `web/src` sends that route, and #6741 changed only the Government steps panel's words. The journey cannot be walked by screens (gate A, P-348 (3)). The check `tests/qa/check_qa_1182_status_expiry_screen.ts` failed then (1/3; it passes 3/3 on main since GJ14-FIX, #7074) and passes once a screen sends the route. Then qa walks that screen as a person before GJ14 counts. |
 
-## Still to prove in this lane (read 14 Dec 06:3x UTC)
+## Still to prove in this lane (read 14 Dec 06:3x UTC; updated at the merge of main a7d022a62f, 15 Dec)
 
 | # | Waits on | State |
 |---|---|---|
-| GJ3 | AG18-CASE, #6661 (QA-1069) | open, approved; in the queue earlier ("Waiting for room in scope `mig-cases`", est. 06:52 UTC) |
-| GJ14 | a screen for the status expiry (QA-1182, open on main as QA-1211; no row yet) | the Lead to shape |
+| GJ3 | — | done on main since this scorecard: GJ3 passed in `golden-journeys-2026-12-14b.md` (batch 9, main 7199656611) |
+| GJ14 | qa's by-screens re-walk of the status-expiry form | GJ14-FIX (#7074) merged the form (`web/src/runtime/milestones.tsx`); QA-1211 (main's row for this finding) stays open until qa walks it as a person |
 
 ## Bugs
 
-* **Closed: QA-1085** (Bug · Minor, GJ2) and **QA-622** (Gap · Major, GJ9 and GJ13) in batch 1; **QA-1073** (Gap · Major, GJ8) in batch 2. Batch 3 (GJ13) closed none: no open bug named it. **New in batch 4: QA-1182** (Gap · Major, GJ14). Merge of main, 15 Dec: main already holds this finding as **QA-1211** (Gap · Major, from the parallel GJ14 walk `golden-journeys-2026-12-14b.md` on the same main 4874715276), so QA-1182 is not added to `BUGS.md` as a second open row; QA-1211 is the row to track, and `check_qa_1182_status_expiry_screen.ts` stays as a second failing check for it. Their rows moved word for word to `history/qa-bugs-closed-2026-12-13-gj-rewalk.md`.
-* **No new bug.**
+* **Closed: QA-1085** (Bug · Minor, GJ2) and **QA-622** (Gap · Major, GJ9 and GJ13) in batch 1; **QA-1073** (Gap · Major, GJ8) in batch 2. Batch 3 (GJ13) closed none: no open bug named it. Their rows moved word for word to `history/qa-bugs-closed-2026-12-13-gj-rewalk.md`. **New in batch 4: QA-1182** (Gap · Major, GJ14). Merge of main, 15 Dec: main already holds this finding as **QA-1211** (Gap · Major, from the parallel GJ14 walk `golden-journeys-2026-12-14b.md` on the same main 4874715276), so QA-1182 is not added to `BUGS.md` as a second open row; QA-1211 is the row to track, and `check_qa_1182_status_expiry_screen.ts` stays as a guard for the screen (it passes on main since GJ14-FIX, #7074).
+* **No new bug in batches 1 to 3.** Batch 4's one new finding is QA-1182 above (tracked on main as QA-1211).
 
 ## Questions for the tech lead
 
@@ -90,3 +90,4 @@ The run was on main **4874715276** (#6741 SA1B-KEYDATES merged; copy head 27ef30
 ## Questions for the tech lead (batch 4)
 
 2. GJ14: should the status-expiry screen be a new small row, or a follow-up to SA1B-KEYDATES? The row's type said "runtime + screens", but its Done when named only the API check. I recommend a small screens row: a "Record the status expiry" form on an approved decision, which also offers a past-date refusal in words. Until then GJ14 stays part (QA-1182).
+   **Overtaken, 15 Dec (merge of main a7d022a62f):** GJ14-FIX (#7074) added the form on Government steps; `check_qa_1182_status_expiry_screen.ts` now passes 3/3. QA-1211 waits for qa's by-screens re-walk; no answer is needed.
