@@ -1,5 +1,6 @@
 // PF-4bs PR 1 (R1.5; concept product/screens/PF-4bs/concept.md r3 §2 items 4 and 6, §4; Lead 23's ruling on #3214, 24 Nov):
-// the service's task role may call exactly eight cognito-idp actions (seven in the concept, plus AdminGetUserAuthFactors by Lead 24's ruling on #3429), on the staff pool's ARN only, and nothing else in the
+// the service's task role may call exactly eight cognito-idp actions (seven in the concept, plus AdminGetUserAuthFactors by Lead 24's ruling on #3429), on the staff pool's ARN only (and, on staging
+// alone, AdminInitiateAuth and AdminRespondToAuthChallenge on the own-staff pool's ARN: SA7-AUTH-STG1), and nothing else in the
 // stack may call Cognito; both staff pools' app clients allow only the admin password flow and refresh, a challenge lasts
 // 15 minutes, and a client never says whether a person exists. Each rule: a pass on the real stacks (with a domain and
 // without) and a fail on a broken copy, so no check is blind. Synth only: no AWS account, key or network. Run: npm test.
@@ -146,7 +147,22 @@ test("SA7-AUTH-STG1 fail: on staging a third action, a wildcard, the staff or cl
   assert.ok(signInTaskFindings(ts0, "staging", []).some((l) => l.includes("not the sign-in grant")));
   const onProd = clone(t0); (Object.values(onProd.Resources!).find((r) => r.Type === "AWS::IAM::Policy" && JSON.stringify(r).includes("cognito-idp:"))!.Properties!.PolicyDocument as { Statement: unknown[] }).Statement.push({ Action: [...SYSTEM_SIGN_IN_ACTIONS], Effect: "Allow", Resource: { "Fn::GetAtt": [poolId(onProd, "production", "own-staff"), "Arn"] } });
   assert.ok(signInTaskFindings(onProd, "production").some((l) => l.includes("not the sign-in grant")), "the own-staff grant on production is caught");
+  // the control: with production listed and its service naming that pool (break m1: the pool is the one the setting names)
+  (taskDefinitions(onProd).service![1].Properties!.ContainerDefinitions as { Environment: { Name: string; Value: unknown }[] }[])[0].Environment.push({ Name: "PLATFORM_SYSTEM_COGNITO_USER_POOL_ID", Value: { Ref: poolId(onProd, "production", "own-staff") } });
+  assert.ok(signInTaskFindings(onProd, "production").some((l) => l.includes("not the sign-in grant")), "still caught on production with the setting planted");
   assert.ok(signInTaskFindings(onProd, "production", ["staging", "production"]).every((l) => !l.includes("not the sign-in grant")), "and only because production is not on the list (the check is not blind)");
+});
+test("SA7-AUTH-STG1 fail (break m1): the grant on a pool renamed or added as xr-staging-own-staff, ahead of the real one, or a setting naming another pool, is caught", () => {
+  const ownId = poolId(ts0, "staging", "own-staff"), clientsId = poolId(ts0, "staging", "clients");
+  const front = (t: Template, id: string) => { const r = t.Resources!; const keep = { ...r }; for (const k of Object.keys(r)) delete r[k]; r[id] = keep[id]; Object.assign(r, keep); };
+  const renamed = clone(ts0); renamed.Resources![clientsId].Properties!.UserPoolName = "xr-staging-own-staff"; front(renamed, clientsId); ownGrantOf(ts0) && (signInStatements(renamed).find((st) => JSON.stringify(st.Resource).includes(ownId))!.Resource = { "Fn::GetAtt": [clientsId, "Arn"] });
+  const added = clone(ts0); added.Resources!.ZzPlantedPool = clone(added.Resources![ownId]); front(added, "ZzPlantedPool"); signInStatements(added).find((st) => JSON.stringify(st.Resource).includes(ownId))!.Resource = { "Fn::GetAtt": ["ZzPlantedPool", "Arn"] };
+  const setting = clone(ts0); for (const c of taskDefinitions(setting).service![1].Properties!.ContainerDefinitions as { Environment?: { Name: string; Value: unknown }[] }[]) for (const e of c.Environment ?? []) if (e.Name === "PLATFORM_SYSTEM_COGNITO_USER_POOL_ID") e.Value = { Ref: clientsId };
+  for (const [name, t] of [["renamed clients pool", renamed], ["added pool", added], ["setting names another pool", setting]] as const) {
+    const f = signInTaskFindings(t, "staging");
+    assert.ok(f.some((l) => l.includes("is not one pool named xr-staging-own-staff")), `${name}: ${f.join("; ")}`);
+    assert.ok(f.some((l) => l.includes("not the sign-in grant")) || name === "setting names another pool", `${name}: ${f.join("; ")}`);
+  }
 });
 
 test("PF-4bs fail: a staff client with a challenge other than 15 minutes, or one that tells whether a person exists, is caught (both modes, both staff pools)", () => {

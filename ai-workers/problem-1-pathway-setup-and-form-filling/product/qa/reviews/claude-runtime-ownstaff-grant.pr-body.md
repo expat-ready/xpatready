@@ -7,7 +7,7 @@ Deploy files: **the founder merges** (`deploy/cdk/`). Permissions path (an IAM g
 ## Explainer
 What changed: on **staging only**, the service's task role may now call exactly two Cognito actions on **our own staff's pool** (`xr-staging-own-staff`): `cognito-idp:AdminInitiateAuth` and `cognito-idp:AdminRespondToAuthChallenge`. They are in one statement of their own, on that one pool's ARN. Production gets nothing new: its template is byte-for-byte the same.
 
-Why: the tech lead's ruling 3 on https://github.com/expat-ready/xpatready/pull/7282 (Lead 4, 15 Dec): "staging task role only, AdminInitiateAuth and AdminRespondToAuthChallenge on the one own-staff pool ARN, update the "never own-staff" comment with the reason, put cdk diff in the PR, breaker on it." Without this grant, the console sign-in door from #7282 (`api/src/platform/system-identity/cognito-door.ts`, through `identity/session/cognito-sign-in.ts`) is refused by AWS on its first call, and it answers 503 on staging. These two actions are the only ones that door calls: the password step and the code step. Setting up the authenticator app (`AssociateSoftwareToken`, `VerifySoftwareToken`) needs no IAM permission (AWS: "you can't use IAM credentials to authorize requests"), as `SIGN_IN_ACTIONS`' own comment already says.
+Why: the tech lead's ruling 3 on https://github.com/expat-ready/xpatready/pull/7282 (Lead 4, 15 Dec): "staging task role only, AdminInitiateAuth and AdminRespondToAuthChallenge on the one own-staff pool ARN, update the "never own-staff" comment with the reason, put cdk diff in the PR, breaker on it." Without this grant, the console sign-in door from #7282 (`api/src/platform/system-identity/cognito-door.ts`, through `identity/session/cognito-sign-in.ts`) is refused by AWS on its first call, and it answers 503 on staging. These two actions are the only ones that door calls that need IAM: the password step and the code step. Its other Cognito calls on that path (`AssociateSoftwareToken`, `VerifySoftwareToken` for setting up the authenticator app, and `SetUserMFAPreference` with the person's own access token) need no IAM permission (AWS: "you can't use IAM credentials to authorize requests"), as `SIGN_IN_ACTIONS`' own comment already says.
 
 How it is held:
 * `lib/service.ts`: `SYSTEM_SIGN_IN_ACTIONS` (the two actions). The grant is added only where `SYSTEM_IDENTITY_STAGES` names the stage, which today means `["staging"]`, the same list that already gives staging our staff's `PLATFORM_SYSTEM_*` settings. The old comment "PF-4bs: the staff pool only (never own-staff or clients)" now names this one exception and its reason.
@@ -38,6 +38,7 @@ xr-staging          changed resources: AppTaskTaskRoleDefaultPolicy7B7ECC25   ot
 +     "Resource": { "Fn::GetAtt": [ "AppPoolownstaff0D412439", "Arn" ] }
 +    },
 ```
+The no-domain build (`xr:domain` = none) was compared the same way by the reviewer: `xr-staging` gains the same one statement, and every other stack is unchanged.
 The founder can run the real `cdk diff` before deploying (`deploy/RUNBOOK*.md`). It should show only this statement on `xr-staging`.
 
 ## Plan
@@ -46,7 +47,7 @@ The founder can run the real `cdk diff` before deploying (`deploy/RUNBOOK*.md`).
 3. The Lead read, then ready. The founder merges (deploy files).
 
 ## Done when; stop after 3 tries
-* `cd deploy/cdk && npm test`: **300/300, exit 0** (298 on main, plus 2 new tests).
+* `cd deploy/cdk && npm test`: **301/301, exit 0** (298 on main, plus 3 new tests).
   * `sign-in-task.test.ts`:
     * PF-4bs pass: staging has exactly 2 Cognito statements, and the second is exactly the own-staff grant; production has 1.
     * New "SA7-AUTH-STG1": the list is `["staging"]`, the two actions are pinned, and production names the own-staff pool in no Cognito grant.
@@ -70,6 +71,8 @@ Mutation (each reverted; `npm test` in `deploy/cdk`):
 * M3, the check no longer requires the own-staff grant once: 1 fails.
 * M4, a third action (`AdminGetUser`) added to `SYSTEM_SIGN_IN_ACTIONS`: 1 fails.
 * M5, no grant at all: 5 fail.
+* M6 (break m1's fix undone: the first pool by name): `sign-in-task.test.ts` 1 fails.
+* M7 (break m2's fix undone: the hash filter everywhere): `edge.test.ts` 1 fails.
 
 ## Checks
 * `npm test` (deploy/cdk, `npm ci` from its lockfile): 300/300, exit 0.
@@ -88,4 +91,10 @@ Cost: US$0 (synth only, no AWS call).
 Size: S.
 
 ## Review
-* Round 1: pending (fresh exact-head reviewer plus the breaker, permissions).
+* Round 1, a fresh reviewer at 414797f2ff50390d75cc12df714c1a50d935ac9a: **Approve**, 0 Important, 2 Nit, 0 Pre-existing (`screens/SA7-AUTH-STG1/review-deploy-grant.md`). It read the door and the adapter: no admin action beyond these two is called on that pool.
+  * N1, the test file's opening comment still said "staff pool only": **fixed.** It now names the staging exception.
+  * N2, the body said "the only ones that door calls" and covered only the with-domain build: **fixed** (above).
+* Breaker at 414797f2ff50390d75cc12df714c1a50d935ac9a: 0 Blocker, 0 Major, 2 Minor (`screens/SA7-AUTH-STG1/break-report-deploy-grant.md`).
+  * m1, the check took the first pool named `xr-<stage>-own-staff` in template order, so a renamed or added pool ahead of it could pass `signInTaskFindings` and `bypassFindings` (other checks caught it): **fixed.** The own-staff pool is now the one the service's `PLATFORM_SYSTEM_COGNITO_USER_POOL_ID` names, and it must be the only pool with that name. Fail test "SA7-AUTH-STG1 fail (break m1)": a renamed clients pool, an added pool and a setting naming another pool are each caught.
+  * m2, the hash filter took the exact grant out of every policy on every stack, production included: **fixed.** It acts only on staging's template and takes out one copy only. Fail test: a second copy on staging, or the grant on production, still moves the hash (edge.test.ts PF-8cf).
+* Round 2: diff-only, since 414797f2ff50390d75cc12df714c1a50d935ac9a.

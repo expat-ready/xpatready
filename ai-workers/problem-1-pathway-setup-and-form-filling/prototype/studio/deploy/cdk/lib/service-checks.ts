@@ -553,7 +553,12 @@ export function signInTaskFindings(t: Template, stage: string, stages: readonly 
   for (const [id, p] of [...all(t, "AWS::IAM::Policy"), ...all(t, "AWS::IAM::ManagedPolicy")]) for (const r of arr(p.Properties?.Roles)) { const rid = refId(r); if (rid && taskRoles.has(rid)) reaching.push([id, rid, g(p.Properties, "PolicyDocument")]); }
   for (const rid of taskRoles) for (const ip of arr(g(t.Resources?.[rid], "Properties", "Policies"))) reaching.push([`${rid} inline`, rid, g(ip, "PolicyDocument")]);
   const want = json({ Action: [...SIGN_IN_ACTIONS].sort(), Effect: "Allow", Resource: { "Fn::GetAtt": [pool, "Arn"] } });
-  const ownPool = Object.entries(t.Resources ?? {}).find(([, r]) => r?.Type === "AWS::Cognito::UserPool" && String(r?.Properties?.UserPoolName) === `xr-${stage}-own-staff`)?.[0] ?? null;
+  // break m1 (deploy grant): the own-staff pool is the one the service's PLATFORM_SYSTEM_COGNITO_USER_POOL_ID names, and it
+  // must be the only pool named xr-<stage>-own-staff (never the first match by name in template order)
+  const ownNamed = all(t, "AWS::Cognito::UserPool").filter(([, r]) => String(r.Properties?.UserPoolName) === `xr-${stage}-own-staff`).map(([id]) => id);
+  const ownRef = refId(env(containers(service[1])[0]).get("PLATFORM_SYSTEM_COGNITO_USER_POOL_ID"));
+  const ownPool = ownNamed.length === 1 && ownRef === ownNamed[0] ? ownRef : null;
+  if (stages.includes(stage) && !ownPool) out.push(`our own staff's pool on ${stage} is not one pool named xr-${stage}-own-staff that the service's PLATFORM_SYSTEM_COGNITO_USER_POOL_ID names (named: ${json(ownNamed)}, setting: ${json(ownRef)})`);
   const ownStaffGrant = stages.includes(stage) && ownPool;
   const wantOwn = ownStaffGrant ? json({ Action: [...SYSTEM_SIGN_IN_ACTIONS].sort(), Effect: "Allow", Resource: { "Fn::GetAtt": [ownPool, "Arn"] } }) : null;
   let exact = 0, exactOwn = 0;

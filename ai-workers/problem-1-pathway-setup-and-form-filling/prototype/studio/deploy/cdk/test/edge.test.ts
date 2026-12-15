@@ -251,10 +251,13 @@ const withoutF3g = (t0: Template) => {
   // SA7-AUTH-STG1 (Lead 4 on #7282): only our own staff's sign-in grant, exactly as built (Allow, exactly
   // AdminInitiateAuth and AdminRespondToAuthChallenge, on the own-staff pool's ARN alone), is taken out (held by
   // service-checks.ts signInTaskFindings and sign-in-task.test.ts); any other action, pool or shape still changes the hash
+  // break m2 (deploy grant): only on staging's template (its own-staff pool named xr-staging-own-staff), and only one copy,
+  // so the grant on production, or a second copy, still changes the hash
   const ownGrant = JSON.stringify({ Action: [...SYSTEM_SIGN_IN_ACTIONS], Effect: "Allow", Resource: { "Fn::GetAtt": [ownPool, "Arn"] } });
+  let ownTaken = ownPool !== undefined && t.Resources![ownPool].Properties!.UserPoolName !== "xr-staging-own-staff";
   for (const r of Object.values(t.Resources ?? {})) if (r.Type === "AWS::IAM::Policy") {
     const doc = r.Properties!.PolicyDocument as { Statement: unknown[] };
-    doc.Statement = doc.Statement.filter((st) => JSON.stringify(st) !== ownGrant);
+    doc.Statement = doc.Statement.filter((st) => (!ownTaken && JSON.stringify(st) === ownGrant ? ((ownTaken = true), false) : true));
   }
   // STAGING-DKIM-UNBLOCK: PL-4's filter of a 2048-bit DkimSigningAttributes is gone: the template carries no key length
   // again, so the hashes below match it as built, and any DkimSigningAttributes (2048 included) changes the hash
@@ -273,6 +276,16 @@ test("PF-8cf nothing else moves: the four domain-mode templates and F3's staging
   // and the hash would see a change (a guard that the comparison is not blind)
   const t = clone(allStacks(buildApp().app).find((s) => s.name === "xr-staging")!.template); t.Resources!.X = { Type: "AWS::SNS::Topic" };
   assert.notEqual(sha(t), BEFORE.domain["xr-staging"]);
+  // break m2 (deploy grant): the own-staff grant taken out of the hash once, on staging only: a second copy on staging, or
+  // the grant on production, still moves the hash
+  const twice = clone(allStacks(buildApp().app).find((s) => s.name === "xr-staging")!.template);
+  const pol = Object.values(twice.Resources!).find((r) => r.Type === "AWS::IAM::Policy" && JSON.stringify(r).includes("AdminRespondToAuthChallenge"))!.Properties!.PolicyDocument as { Statement: Record<string, unknown>[] };
+  pol.Statement.push(clone(pol.Statement.find((st) => JSON.stringify(st.Action) === JSON.stringify([...SYSTEM_SIGN_IN_ACTIONS]))!));
+  assert.notEqual(sha(twice), BEFORE.domain["xr-staging"]);
+  const prod = clone(allStacks(buildApp().app).find((s) => s.name === "xr-production")!.template);
+  const prodOwn = Object.keys(prod.Resources!).find((id) => prod.Resources![id].Type === "AWS::Cognito::UserPool" && prod.Resources![id].Properties!.UserPoolName === "xr-production-own-staff")!;
+  for (const r of Object.values(prod.Resources!)) if (r.Type === "AWS::IAM::Policy") (r.Properties!.PolicyDocument as { Statement: unknown[] }).Statement.push({ Action: [...SYSTEM_SIGN_IN_ACTIONS], Effect: "Allow", Resource: { "Fn::GetAtt": [prodOwn, "Arn"] } });
+  assert.notEqual(sha(prod), BEFORE.domain["xr-production"]);
 });
 
 // --- review round 1 (I1, N2, N3) and break round 1 (M1-M3, m1-m5): each with its planted fail
