@@ -60,10 +60,17 @@ Report: `qa/reviews/cs98c-part2-review-r1.md`.
 * I1 (the "on the day" earliest-complete reminder was stale on its own day): fixed. "Earliest complete" is now planned while its date is today or later, whatever the run's state, unless expired or too short. Test: `review p2 I1` (the clock set to the day; the officer and lead representative told; the earlier offsets tell nobody late).
 * I2 (latest-submission reminders were never armed for a planned end with no write): fixed. A cited channel with a planned end gets a re-plan job at 00:05, firm time, the day after the end. It re-plans and arms what the ended run gives. Test: `review p2 I2` (no write; the clock moved past the end; 3 latest reminders queued).
 * I3 (a cancelled key can never be queued again, so a date moved back lost its reminders): fixed. Every key carries the file's channel-write count `g<n>` (its `lmia_file.channel_*` audit lines), so each channel write plans fresh keys. The handler rebuilds the count, so an old generation tells nobody. Test: `review p2 I3`.
-* N1: "before" is now read in the write's own transaction, after the lock, and a failure there is logged and leaves the write alone.
+* N1: "before" is now read in the write's own transaction, after the lock. A failure thrown outside SQL is logged and leaves the write alone. A failed SQL read there aborts the transaction, so the write answers 500 (round 2's Nit 1; the code comment overstates this).
 * N2: `{ad: {}}` is now 400 NOTHING_TO_CHANGE (the check is on the columns written). Test: `review p2 N2`.
 * N3: the job runner's mark is removed if `register()` fails, as in CS-DL1.
 * The reviewer's questions are under Deviations and Question 2.
+
+## Review round 2 (reviewer on 05458b78dd: Approve)
+Report: `qa/reviews/cs98c-part2-review-r2.md`. All three round-1 Importants are fixed at the root, and no new Important. Three Nits are left open; changing code now would need another review round:
+1. A failed SQL read of the "before" plan aborts the write's transaction (above). Fix later: build it from the facts already read under the lock.
+2. A re-plan job that runs more than a day late counts as stale, so the latest-submission reminders wait for the next channel write. Fix later: let re-plan items skip the day check while their end is unchanged.
+3. The generation count has no index to use. Fix later: add the firm to its filter, so the `(firm_id, at)` index applies.
+The reviewer's questions: a failed sync after a commit leaves the file's jobs stale until the next channel write (logged); the I2 test has no Sample-channel twin (the code filters Sample channels out). Both go into Question 2's follow-up row, if the tech lead agrees.
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
 
