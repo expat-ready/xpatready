@@ -1,0 +1,9 @@
+<!-- Close-by-evidence sweep A (branch claude/jolly-johnson-ls7e0r, PR https://github.com/expat-ready/xpatready/pull/6898): lines staged for the founder at 09:00 IST, each as its own PR comment, in this order. Not posted by the lane (Answers Lead, for Lead 7, 14 Dec). -->
+
+1. Merge of main, cb382f16724e0da9bf6f3c685989e9c397fef31f: #6898 was dequeued at 17:54 UTC 13 Dec ("conflict with base branch") because main's close-by-evidence sweep B and MINOR-BATCH-F1 had touched `qa/BUGS.md`. The merge keeps main's `qa/BUGS.md` whole (QA-1140 onward, sweep B's note, the MINOR-BATCH statuses) and leaves the 25 sweep A closures out of it. Main had edited none of the 25 rows, so the closed copies need no newer text. `qa/BUGS-CLOSED.md` merged cleanly (each of the 25 once). `product/tools/check-docs.sh`: exit 0. `git diff origin/main..cb382f16 --stat`: the four records files only. A tail read of the merge SHA was asked for on the PR.
+
+2. Second merge of main, b7ad15f3f085bc7be210950075935156cc3203f6: #6898 left the queue again at 23:29 UTC 13 Dec ("queue conditions no longer match: conflict") after #6758 and #6905 merged. The only conflict was in `qa/BUGS-CLOSED.md`: two appends at the table's end. Both sides are kept: the 25 sweep A rows, then main's newly closed QA-1124, each row once, in the order they were added (no row twice in the file). `qa/BUGS.md` merged cleanly, and none of the 25 is back in it. `product/tools/check-docs.sh`: exit 0 on the merge. `git diff origin/main..b7ad15f3 --stat`: the five records files only (the four sweep files and this one).
+
+3. Every commit after b7ad15f3 is this file only. Check that `git diff b7ad15f3f085bc7be210950075935156cc3203f6..<PR head> --stat` shows only it and that the tail reads of cb382f16 and b7ad15f3 found nothing. Then post this line with the PR's full head SHA (the head when this was staged: the commit that adds this item 2-3 on top of b7ad15f3):
+
+Reviewer: Approve <the PR's full head SHA>
