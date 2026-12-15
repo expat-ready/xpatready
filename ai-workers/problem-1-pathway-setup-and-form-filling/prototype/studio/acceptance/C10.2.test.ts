@@ -32,7 +32,8 @@ await main("C10.2", "Finished demo story: Visitor visa family case at applicatio
   // Found in the data (GET /runtime/cases returns the combination's label, not its key, and no people).
   const vvCases = (sql(`select k.id || ':' || (select count(*) from case_participant p where p.case_id=k.id and p.role <> 'case') from runtime_case k join combination c on c.id=k.combination_id where c.combination_key='vv.single' order by k.created_at`) ?? "").split("\n").filter(Boolean).map((x) => ({ id: x.split(":")[0], people: Number(x.split(":")[1]) }));
   const fam = vvCases.find((x) => x.people === 4);
-  ok("C10.2-4 pass: one Visitor visa family case of four people, and one thin case beside it", !!fam && vvCases.length === 2, vvCases);
+  // SE-3: two more Visitor visa cases beside them (features/checkpoint/210-more-cases.ts: collecting documents, Ready to file).
+  ok("C10.2-4 pass: one Visitor visa family case of four people, a thin case and SE-3's two cases beside it", !!fam && vvCases.filter((x) => x.people === 4).length === 1 && vvCases.length === 4, vvCases);
   const p = (await prepare(fam?.id ?? "")).p;
   // #C10.2 phase 1 (Lead 34 ruling 2, Lead 33's 09:44 IST ruling): one person's IMM 5257 is on Paper with a reason
   // (P-380 Q3) and waits for its validated copy, which blocks Ready to file (P-315); it is split out of the family's
@@ -104,7 +105,7 @@ await main("C10.2", "Finished demo story: Visitor visa family case at applicatio
   if (r.status === 202) await until(async () => (await call("GET", "/demo/status", undefined, AUTHOR)).body?.story?.state !== "running", 600_000);
   if (r.status === 202) await until(async () => (await call("GET", "/demo/status", undefined, AUTHOR)).body?.checkpoint === "finished_story", 600_000);
   const againStages = await stagesOf();
-  ok("C10.2-10 pass: loading again keeps one story (still the two Visitor visa cases, the same stages)", sql(`select count(*) from runtime_case k join combination c on c.id=k.combination_id where c.combination_key='vv.single'`) === "2" && againStages === firstStages, againStages);
+  ok("C10.2-10 pass: loading again keeps one story (still the four Visitor visa cases, SE-3's included; the same stages)", sql(`select count(*) from runtime_case k join combination c on c.id=k.combination_id where c.combination_key='vv.single'`) === "4" && againStages === firstStages, againStages);
   r = await call("POST", "/demo/reset", { confirm: "RESET" }, AUTHOR);
   ok("C10.2-11 pass: Reset removes the story (no cases left)", done && r.status < 300 && sql("select count(*) from runtime_case") === "0", r.status);
 });
