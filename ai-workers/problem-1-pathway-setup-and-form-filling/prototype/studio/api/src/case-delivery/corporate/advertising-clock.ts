@@ -96,6 +96,8 @@ export function clockOf(req: Requirement, spans: Span[], today: string, submitte
   if (!runs.length) return { ...base, state: "NOT_STARTED", words: "not started" };
   const latest = (r: Run) => (r.open ? null : addDays(r.last, window - min + 1));
   const view = (r: Run) => ({ ...base, day: r.days, runStart: r.start, earliestComplete: addDays(r.start, min), latestSubmission: latest(r) });
+  // A run that ended short of the minimum can never complete: it carries no dates (fresh review I1).
+  const undated = { earliestComplete: null, latestSubmission: null };
   const met = runs.filter((r) => r.days >= min);
   const best = (rs: Run[]) => [...rs].sort((a, b) => Number(b.open) - Number(a.open) || (latest(b) ?? "").localeCompare(latest(a) ?? "") || b.days - a.days)[0];
   const current = [...runs].sort((a, b) => Number(b.open) - Number(a.open) || b.last.localeCompare(a.last) || b.days - a.days)[0];
@@ -103,7 +105,7 @@ export function clockOf(req: Requirement, spans: Span[], today: string, submitte
     const inWindow = (r: Run) => daysBetween(r.start > addDays(at, -window) ? r.start : addDays(at, -window), r.last) + 1;
     const fits = runs.filter((r) => inWindow(r) >= min);
     if (fits.length) return { ...view(best(fits)), state: "SATISFIED", words: "satisfied" };
-    return met.length ? { ...view(best(met)), state: "EXPIRED", words: "expired" } : { ...view(current), state: "TOO_SHORT", words: `too short: day ${current.days} of ${min}` };
+    return met.length ? { ...view(best(met)), state: "EXPIRED", words: "expired" } : { ...view(current), ...undated, state: "TOO_SHORT", words: `too short: day ${current.days} of ${min}` };
   }
   const valid = met.filter((r) => r.open || today <= latest(r)!);
   if (valid.length) {
@@ -113,7 +115,7 @@ export function clockOf(req: Requirement, spans: Span[], today: string, submitte
   }
   const of = `day ${current.days} of ${min}`;
   if (current.open) return { ...view(current), state: "RUNNING", words: of };
-  return met.length ? { ...view(best(met)), state: "EXPIRED", words: "expired" } : { ...view(current), state: "TOO_SHORT", words: `too short: ended at ${of}` };
+  return met.length ? { ...view(best(met)), state: "EXPIRED", words: "expired" } : { ...view(current), ...undated, state: "TOO_SHORT", words: `too short: ended at ${of}` };
 }
 
 const PROGRESS: Record<ClockState, number> = { NOT_KNOWN: -1, EXPIRED: 0, TOO_SHORT: 0, NOT_STARTED: 1, RUNNING: 2, WINDOW_CLOSING: 3, MINIMUM_MET: 4, SATISFIED: 5 };
