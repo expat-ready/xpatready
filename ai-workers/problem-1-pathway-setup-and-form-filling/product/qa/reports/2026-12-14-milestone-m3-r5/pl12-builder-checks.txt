@@ -1,0 +1,4 @@
+PL-12 builder checks on fresh isolated copies, main a046b32040 (#7101 merged 23:39 UTC as 16e8afed02)
+check_pl12_bring_clients.ts: 24/24 passed (and 24/24 passed on the walk copy)
+check_ir4_firm_ready_browser.ts: 25/25 passed
+check_pl3_pricing_claims.ts: PL-3 claims: 9 passed, 0 failed

@@ -1,0 +1,3 @@
+Entry points: `case-import-target.ts` `CaseImportTarget` (the import engine's `case` target, "Open cases": the client by email in the firm, the program map's program, `Runtime.createImportedCase` keyed `import:<batch>:<row>`, Not started, the starting stage, an unassigned case without an active owner), registered by `features/case-import-targets.ts`; `search/party-search.ts` finds a case by its Old system number (whole, upper case).
+Tables: case gains `old_system_number` (imported cases only; index on firm and upper case), `automation_state` (ACTIVE · NOT_STARTED), `start_stage` (FIRST_DELIVERY · SUBMITTED) and `submitted_on` (set exactly when SUBMITTED); checks in migration 20261214055200_cases__ag18_case.
+Tests: `tests/check_ag18_case.ts`.

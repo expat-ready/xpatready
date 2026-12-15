@@ -73,7 +73,7 @@ export function BookingManagePage() {
 }
 
 function BadLink() {
-  return <PublicFrame title="Your booking"><h1 className="text-xl font-semibold" data-public-state="bad-link">{BAD_LINK}</h1></PublicFrame>;
+  return <PublicFrame title="Your booking"><h1 className="text-2xl font-semibold" data-public-state="bad-link">{BAD_LINK}</h1></PublicFrame>;
 }
 
 function Manage({ first, opened }: { first: View; opened: string }) {
