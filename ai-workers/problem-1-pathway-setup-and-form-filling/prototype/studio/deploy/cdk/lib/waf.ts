@@ -60,9 +60,9 @@ export const MANAGED_GROUPS = ["AWSManagedRulesCommonRuleSet", "AWSManagedRulesK
 /** The core set's rules that only count: uploads (tus chunks, documents) are large bodies. */
 export const COUNTED_CORE_RULES = ["SizeRestrictions_BODY"];
 /** Never written to the WAF log: every request header that carries a credential (review R1-1): the bearer token, the
- *  cookies, the staff session (web/src/lib/api.ts), our staff's support session (platform/support-session), and an API
+ *  cookies, the staff session (web/src/lib/api.ts), our staff's support session (platform/support-session), our staff's Studio session (IJ-4, api/src/core.ts SYSTEM_SESSION), and an API
  *  key header (the app only sends one, to BoldSign; redacted should a caller ever send one to us). */
-export const REDACTED_HEADERS = ["authorization", "cookie", "x-staff-session", "x-support-session", "x-api-key"];
+export const REDACTED_HEADERS = ["authorization", "cookie", "x-staff-session", "x-support-session", "x-system-session", "x-api-key"];
 
 const startsWith = (path: string): wafv2.CfnWebACL.StatementProperty => ({
   byteMatchStatement: { fieldToMatch: { uriPath: {} }, positionalConstraint: "STARTS_WITH", searchString: path, textTransformations: [{ priority: 0, type: "LOWERCASE" }] },
