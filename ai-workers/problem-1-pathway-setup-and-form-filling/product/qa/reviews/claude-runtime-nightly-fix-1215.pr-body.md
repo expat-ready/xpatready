@@ -25,9 +25,17 @@ J-10 W5 passes, and j_22 runs 12/12 twice on a fresh copy (`tests/journeys/walk.
   * Fail: 7 routes × malformed id + unknown field → `[404×7]`.
   * Pass: the firm's own ids → 400 with a field error on each; PATCH job and acknowledge name `pf28Unknown`; nothing written.
 * `walk.mjs j_10` with only the tech lead's four routes fixed: **20/21, exit 1**. W5 named just waive and step-override → 400. This is why they are in this PR.
-* Pending (next step): `walk.mjs j_10` and `walk.mjs j_22` ×2 on the head, `run-suites.sh --changed`, the fast sweep, `graph.mjs --check`, `count-any.mjs`, and the mutation run.
+* On code head effacf8e3e, fresh copies, `node studio/tests/journeys/walk.mjs`:
+  * **j_10: 21 PASS, 0 FAIL, exit 0.** "J-10 W5 case side (148 routes, 147 probes) … a malformed id answers 404 — []".
+  * **j_22 run 1: 12 PASS, 0 FAIL, exit 0.**
+  * **j_22 run 2: 12 PASS, 0 FAIL, exit 0.**
+  * W6 on both j_22 runs: `{"hub":true,"hasEntry":true,"url":".../platform/branding"}`.
+* Fast sweep (`static-sweeps.mjs`, ci.yml's "fast"): **exit 0**, 23 PASS.
+* `graph.mjs --check`: **exit 0**. `count-any.mjs --against origin/main`: **exit 0** (413 = 413).
+* `run-suites.sh --changed origin/main..HEAD` chose 221 suites, because many suites name a `routes.ts` file. I stopped it at about 35/221 after ~22 min (about 2 h in all), with **0 FAIL** so far. The touched route suite above passes, and the PR's GitHub check runs the rest (skill `next` §4).
+* Mutation: `idOf` passing every id → mutant **48/49, exit 1**. The fail case FAILs with `[400×7]`. Restored: 49/49.
 
-Mutation: routes.ts idOf() made to pass every id through → the NIGHTLY-FIX-1215 fail case FAILs (the 7 routes answer 400) (to be run and recorded on the head)
+Mutation: routes.ts idOf() made to pass every id through → the NIGHTLY-FIX-1215 fail case FAILs (the 7 routes answer 400) (run: 48/49, exit 1; restored 49/49)
 Duplicate check: searched BACKLOG.md, history/BACKLOG-done-*.md, open PRs (58; #7083 and #7192 touch corporate/setup.ts, not these files; none fixes this), main's code, qa/BUGS.md; found QA-1292 (the bug record of failure (1), which this PR fixes; no second fix); none for J-22 W6
 Docs read: none (no new library API)
 Card unchanged: no entry point, invariant, table or test line of MODULE.cases.md changes (a malformed-id answer only)
@@ -42,7 +50,7 @@ Not yet: a fresh exact-head review after the walks pass.
 None yet. Two more routes than the brief named are fixed (see Explainer). Tell me if they should go in a separate row.
 
 ## Hand-over
-Hand-over: (account switch, Lead 4, 15 Dec) **Done:** the id-first fix in `corporate/routes.ts` on 7 routes, and the CS-98b suite pair (49/49 on a fresh copy). J-22 W6 now goes to the settings hub. Code head **effacf8e3ede40bfeda3ef2cba546aac68d3fe37** (only this body file changes after it). **Next step:** on the head, run `walk.mjs j_10` once and `walk.mjs j_22` twice on fresh copies (outputs to separate folders). Then run the mutation (idOf passing every id → the fail case FAILs), `run-suites.sh --changed origin/main..HEAD`, the fast sweep, `graph.mjs --check` and `count-any.mjs --against origin/main`. Record the exit codes here. Then a fresh exact-head review, and the tech lead reads the diff before ready. Tries used on the Done-when tests: 1 (j_10: 4 routes fixed was not enough → 7).
+Hand-over: (account switch, Lead 4, 15 Dec) **Done:** the fix (7 routes, `corporate/routes.ts`), the CS-98b pair, J-22 W6 to the settings hub, and every Done-when check on code head **effacf8e3ede40bfeda3ef2cba546aac68d3fe37**: j_10 21/21, j_22 12/12 twice, CS-98b 49/49, fast sweep exit 0, mutation shown. Commits after it change only this body file. **Next step:** a fresh exact-head review, then `Reviewer: <verdict> <full head SHA>` on the PR. The tech lead reads the diff before ready (no label until then). Tries used: 1 of 3.
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
 
