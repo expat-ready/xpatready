@@ -23,7 +23,7 @@ export function ScopeTag({ q }: { q: ViewQuestion }) {
 
 /** On a member's part: the household facts read for this person, read-only, with where to change them. */
 export function HouseholdReads({ view, subjectId, words, onChange }: { view: QuestionnaireView; subjectId: string; words: Words; onChange?: (caseSubjectId: string, fact: string) => void }) {
-  const qs = view.sections.flatMap((s) => s.questions as Scoped[]).filter((q) => q.scope_tag && q.subjectId !== subjectId && (q.read_for ?? []).some((r) => r.subjectId === subjectId));
+  const qs = view.sections.flatMap((s) => s.questions as Scoped[]).filter((q) => q.scope_tag && q.subjectId !== subjectId && (!q.piece || q.piece.index === 1) && (q.read_for ?? []).some((r) => r.subjectId === subjectId)); // QA-1127: an address in pieces is read once
   if (!qs.length) return null;
   return (
     <div data-household-reads className="rounded-lg border border-border bg-surface px-3 py-2 text-sm">
