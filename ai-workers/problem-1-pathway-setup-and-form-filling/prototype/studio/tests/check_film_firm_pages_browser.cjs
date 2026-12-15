@@ -1,7 +1,8 @@
 // FILM-FIRM-PAGES (Lead 3, 15 Dec): QA-1308, QA-1312 and QA-1315 (qa explore film-path, 15 Dec) on the film's firm pages,
-// walked as the Sample firm's Owner at 1440 and 390 px on an isolated golden copy (the film's copy), never :4400:
-//   zsh tools/isolated.sh scr_ffp 4445 start --ttl 60 PLATFORM_IDENTITY=local PLATFORM_SYSTEM_IDENTITY=local PLATFORM_SAMPLE_SEED=on \
-//     && trap 'zsh tools/isolated.sh scr_ffp 4445 stop' EXIT && bash tools/demo-golden.sh 4445 && node tests/check_film_firm_pages_browser.cjs 4445
+// walked as the Sample firm's Owner at 1440 and 390 px on an isolated golden copy (the film's copy), never :4400. The check
+// makes the copy golden itself first (tools/demo-golden.sh, about 10 minutes; a second run sweeps nothing), so the suite
+// runner's isolated copy is enough. Run from prototype/:
+//   zsh studio/tools/isolated.sh screens_ffp 4445 start PLATFORM_IDENTITY=local PLATFORM_SYSTEM_IDENTITY=local PLATFORM_SAMPLE_SEED=on && node studio/tests/check_film_firm_pages_browser.cjs 4445
 // Each line passes once its finding is fixed and failed on main 63f5ecde (the bug):
 //   QA-1308 Plan and billing asks nothing of the billing provider on open (no GET …/billing/change-plan) and shows no
 //           provider words; Change plan is on; only a press reads it, and a refusal is said then (or the panel opens).
@@ -21,6 +22,7 @@ const launchLib = require("../acceptance/lib/launch-options.cjs");   // the shar
 const PORT = process.argv[2] || "4445";
 if (PORT === "4400") { console.log("refused: never the demo on :4400"); process.exit(2); }
 const BASE = `http://localhost:${PORT}`;
+const fs = require("fs"), path = require("path"), { execFileSync } = require("child_process");
 const OWNER = "representative@sample-firm.example.com";   // the Sample firm's Owner (Sample)
 const results = [];
 const ok = (id, name, pass, detail = "") => { results.push({ id, pass }); console.log(`${pass ? "PASS" : "FAIL"}  ${id} ${name}${detail ? `  (${detail})` : ""}`); };
@@ -37,7 +39,6 @@ async function signedIn(b, width) {
   return { c, p };
 }
 const words = (s) => (s || "").replace(/\s+/g, " ").trim();
-const fs = require("fs"), path = require("path");
 /** Every file under dir whose name passes keep. */
 const walk = (dir, keep) => fs.readdirSync(dir, { withFileTypes: true }).flatMap((e) => {
   const f = path.join(dir, e.name);
@@ -45,6 +46,11 @@ const walk = (dir, keep) => fs.readdirSync(dir, { withFileTypes: true }).flatMap
 });
 
 (async () => {
+  // Set-up: the film's copy is the golden copy (pr-suites' CI copy starts plain; CI run 49621494370, part 4: no copy on
+  // the port, so the walk had nothing to read). demo-golden.sh refuses any copy that is not a local demo copy.
+  console.log(`setting up: the golden demo copy on :${PORT} (tools/demo-golden.sh)…`);
+  try { execFileSync("bash", [path.join(__dirname, "..", "tools", "demo-golden.sh"), PORT], { stdio: "inherit", timeout: 25 * 60_000 }); }
+  catch (e) { console.log(`FAIL  set-up: tools/demo-golden.sh on :${PORT} (${e.status ?? e.message}); nothing walked`); process.exit(1); }
   const b = await chromium.launch(launchLib.chromiumOptions({ headless: true }));
   try {
     // ------------------------------------------------------------------------------------------ N-2 (static)
