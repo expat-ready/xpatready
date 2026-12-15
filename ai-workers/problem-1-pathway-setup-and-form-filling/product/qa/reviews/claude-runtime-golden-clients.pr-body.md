@@ -1,6 +1,6 @@
 Title: runtime: FILM-GOLDEN-CLIENTS — the golden copy lists each person once on Clients (QA-1307)
 
-**STOPPED after 3 tries on the pass-side test (lane rule): not ready, do not label.** At this head the golden check passes but the thin case is not opened (see Status). Question for the tech lead below.
+**Round 4 (Lead 4 allowed it, 15 Dec 22:4x IST):** the round-3 review's I1, I2, N1 and N2 are fixed; the fresh-copy suite and the browser check pass (below). Draft until the touched suites and a fresh exact-head review are in.
 
 No migration, no shared contract changed (NewCase.clientId already exists, CS-K1). Seed, demo-golden and its check only.
 
@@ -35,11 +35,19 @@ The second record comes from step 2: the thin case's opening.
 * Type check `tsc -p api/tsconfig.json`: 0 errors. `node P/tools/graph.mjs --check` exit 0; `count-any.mjs --against origin/main`: 413, unchanged.
 * Not run (stopped first): `run-suites.sh --changed`, the reviewer and breaker, the walk.
 
+* **Round 4** (`8f96054b31`: I1 `ownerContext` read inside `withFirm`; I2 the golden check requires the thin case opened for its principal's client (`thin case:` line, `ok` needs it); N1 the suite's inner timeout 1,080 s, under the runner's 1,200 s; N2 one name helper, `finished-story.ts` `personKey`), fresh copy `rt_gc` :4432 (`PLATFORM_IDENTITY=local PLATFORM_SAMPLE_SEED=on`), started and stopped in the same command:
+  * `tests/check_qa1307_golden_clients.ts`: **17 passed, 0 failed, exit 0**. `demo-golden.sh` exit 0: `thin case: SAMPLE-VV-THIN-1 opened for Tomas Novak (CL-00001)`, `clients: each person once`, `PASS  golden demo copy`; C3 one Tomas Novak record; C4 it holds the thin case; C5 no person twice in any firm.
+  * Browser, Clients as the Owner: **6 passed, 0 failed, exit 0**. At 1440 and 390 px: 4 of 4 clients (CL-00004 Sofia Lindqvist, CL-00003 Rafael Ferreira, CL-00002 Priya Raman, CL-00001 Tomas Novak), each once, each with 1 case; no sideways scroll.
+  * Step log: `thin case opened on release 1, from Tomas Novak's "Open a case?" offer`; still on release 1 after release 2 (`thin case opened on release 1 and left there`).
+* `run-suites.sh --changed origin/main..HEAD` selects ALL (1134: shared files), so per `/next` §4 the 30 suites that use the touched files run by their usage lines: (running).
+
 ## Status
-Stopped at 3 failed tries on the pass-side test. **This head must not merge as is:** `demo-golden.sh` passes while the thin case (DEMO.md row 16) is missing; this PR's own suite (C4) fails on it, so CI stays red.
+Round 4 passes its Done-when tests. Waiting on the touched suites, then a fresh exact-head review (no commit after it).
 
+## On I2 (why the check now names the thin case)
+Before round 4, `demo-golden.sh` passed at round 3's head with the thin case missing (one Tomas Novak record because no case was opened). The check now fails unless the case with the story's thin reference is opened in the Sample firm for a client named as its principal, so a missing case cannot pass as "each person once".
 
-Mutation: step 125 as on main (no lookup) -> demo-golden.sh "clients: listed twice: Tomas Novak (CL-00001, CL-00003)", exit 1 (fail-side above); twiceAsClient always [] -> U1-U3 fail; the thin case not opened -> C4 and the browser's case line fail (tries 2 and 3).
+Mutation: the thin case not opened (step 125's staff read back outside withFirm, as round 3) -> demo-golden.sh expected "thin case: SAMPLE-VV-THIN-1 MISSING", exit 1 (to be run after the suites; round 3's run passed without this line); step 125 as on main (no lookup) -> demo-golden.sh "clients: listed twice: Tomas Novak (CL-00001, CL-00003)", exit 1 (fail-side above); twiceAsClient always [] -> U1-U3 fail; the thin case not opened -> C4 and the browser's case line fail (tries 2 and 3).
 Explainer: the demo's sample person Tomas Novak was made a client twice, once when his retainer was signed and again when the story opened his case. The story now opens his case on the client he already has, and the golden copy's own check fails if any person is listed twice.
 Duplicate check: searched open PRs for QA-1307, FILM-GOLDEN-CLIENTS, demo-golden and "Tomas Novak" (#7267 and #7272 only mention the words; neither changes the seed's clients; #7229 touches `check_pl2_golden.ts` and `live.ts`, which this PR leaves alone), BACKLOG.md and history/BACKLOG-done-*.md (none), qa/BUGS.md (QA-1307 itself), main's code; none.
 Docs read: none (no new library API).
@@ -48,5 +56,4 @@ On the demo: after the next golden reset, Clients (:4400/clients, as the Owner) 
 Cost: US$0 (no model call).
 
 ## Questions
-* **Question for the tech lead (stop rule, 3 tries):** may I take a 4th try on the pass-side test? The one change: call `ownerContext` inside `withFirm(firmId, …)` in `125-thin-case.ts` (as `demo-front-office.ts` does), then the same fresh-copy run (suite + browser at 1440 and 390 px). **My recommendation: yes**, it is one line and the cause is named by the step's own log. If not, the alternative is to drop the open-from-offer path and change the sample (`samples/finished-story.json` thin_case principal to a person the front office does not win), but #7267 owns that file and the film would lose "a won client's case".
-* For the tech lead to confirm: the thin case now opens from Tomas Novak's offer, so its representative is the offer's (the retainer's representative) and its audit line and `case.opened` event are the offer's, as a person's click writes them.
+* Answered by Lead 4 (15 Dec 22:4x IST): round 4 allowed; the thin case opens from the offer, as the case officer's click does, with the offer's representative, its audit line and its `case.opened` event (the product's own path). `samples/finished-story.json` untouched (#7267's file).
