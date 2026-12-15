@@ -10,7 +10,7 @@ import { cn } from "@/lib/utils";
 // before adding one; see w1-task-4-report.md.
 const badgeVariants = cva(
 	[
-		"inline-flex w-fit shrink-0 items-center gap-1 whitespace-nowrap rounded-md border px-2 py-0.5",
+		"inline-flex w-fit shrink-0 items-center gap-1 whitespace-nowrap rounded-lg border px-2 py-0.5",
 		"text-xs font-medium transition-colors outline-none",
 		"focus-visible:ring-ring/50 focus-visible:ring-[3px]",
 		"[&_svg]:pointer-events-none [&_svg]:size-3",
