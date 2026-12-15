@@ -485,6 +485,10 @@ function partState(s: Section, passed: Set<string>, checks: ViewCheck[] = []) {
   const invalid = s.questions.some((q) => (q.group ? q.rows.some((r) => r.answer?.problems.length) : q.answer?.problems.length));
   if (invalid) return { tone: "danger", text: "Needs fixing", done: false };
   if (s.missing.length) return { tone: s.answered ? "warn" : "neutral", text: s.answered ? `${s.missing.length} to answer` : "Not started", done: false };
+  // QA-1127: a part whose every question an earlier answer hides ("Nothing to answer here for now") has nothing left to do.
+  if (s.questions.length && s.questions.every((q) => q.hidden) && !s.group) return { tone: "ok", text: "Done", done: true };
+  // QA-1127: a later piece of a list with no entries is done when the list is ("none apply"), else not started.
+  if (s.list_piece && s.list_piece.index > 1 && s.group?.rows === 0) return s.group.none_apply?.value ? { tone: "ok", text: "Done", done: true } : { tone: "neutral", text: "Not started", done: false };
   if (!s.answered && !passed.has(`${s.subjectId}|${s.section}`)) return { tone: "neutral", text: "Optional", done: false };
   return { tone: "ok", text: "Done", done: true };
 }
