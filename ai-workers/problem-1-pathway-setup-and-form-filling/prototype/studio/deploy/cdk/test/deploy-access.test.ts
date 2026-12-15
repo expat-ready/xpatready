@@ -102,7 +102,7 @@ test("PF-8c trust: an existing provider passed by context is trusted by ARN; a m
 
 test("PF-8c permissions pass: each role holds exactly its stage's grants; production's touch production only", () => {
   assert.deepEqual(permissionFindings(t), []);
-  assert.deepEqual(stmts(t, "staging").map((s) => s.Sid), ["EcrLogin", "EcrPush", "StackRead", "StackUpdate", "StackRole", "BootstrapVersion", "TaskDefinitionRead", "TaskDefinitionRegister", "TaskDefinitionDeregister", "MigrationRun", "MigrationRoles", "SmokeStaffRead", "WallOwnerRun", "WallUserPassword", "SmokeStaffWrite", "ResetRun", "ResetLogRead"]);
+  assert.deepEqual(stmts(t, "staging").map((s) => s.Sid), ["EcrLogin", "EcrPush", "StackRead", "StackUpdate", "StackRole", "BootstrapVersion", "TaskDefinitionRead", "TaskDefinitionRegister", "TaskDefinitionDeregister", "MigrationRun", "MigrationRoles", "SmokeStaffRead", "WallOwnerRun", "WallUserPassword", "SmokeStaffWrite", "ResetRun", "ResetLogRead", "ContentStaffPool", "ContentStaffSecret"]);
   assert.deepEqual(stmts(t, "production").map((s) => s.Sid), ["EcrRead", "StackRead", "StackUpdate", "StackRole", "BootstrapVersion", "TaskDefinitionRead", "TaskDefinitionRegister", "TaskDefinitionDeregister", "MigrationRun", "MigrationRoles"]);
   const text = (s: string) => JSON.stringify(stmts(t, s as "staging"));
   for (const sidName of ["StackUpdate", "TaskDefinitionDeregister", "MigrationRun", "MigrationRoles"]) {
@@ -146,6 +146,15 @@ test("PF-8c permissions fail: a wider action, resource, condition or attachment 
     ["L-PIPE11 A2: FilterLogEvents too", "staging", (x) => { sid(x, "staging", "ResetLogRead").Action = ["logs:FilterLogEvents", "logs:GetLogEvents"]; }, "actions"],
     ["L-PIPE11 A2: a second PassRole for the reset", "staging", (x) => { stmts(x, "staging").push({ Sid: "ResetRoles", Effect: "Allow", Action: "iam:PassRole", Resource: "*" }); }, "not one of staging's statements"],
     ["L-PIPE11 A2: production may run the reset", "production", (x) => { stmts(x, "production").push(clone(sid(x, "staging", "ResetRun"))); }, "not one of production's statements"],
+    ["STAGING-SYSTEM-POOL: Cognito admin on every staging pool (no pool tag)", "staging", (x) => { delete sid(x, "staging", "ContentStaffPool").Condition.StringEquals["aws:ResourceTag/xr:pool"]; }, "conditions"],
+    ["STAGING-SYSTEM-POOL: Cognito admin on the firm staff's pool", "staging", (x) => { sid(x, "staging", "ContentStaffPool").Condition.StringEquals["aws:ResourceTag/xr:pool"] = "staff"; }, "conditions"],
+    ["STAGING-SYSTEM-POOL: Cognito admin on production's own-staff pool", "staging", (x) => { sid(x, "staging", "ContentStaffPool").Condition.StringEquals["aws:ResourceTag/xr:stage"] = "production"; }, "conditions"],
+    ["STAGING-SYSTEM-POOL: Cognito admin on any pool (no condition)", "staging", (x) => { delete sid(x, "staging", "ContentStaffPool").Condition; }, "conditions"],
+    ["STAGING-SYSTEM-POOL: AdminDeleteUser too", "staging", (x) => { sid(x, "staging", "ContentStaffPool").Action.push("cognito-idp:AdminDeleteUser"); }, "actions"],
+    ["STAGING-SYSTEM-POOL: cognito-idp:* on the own-staff pool", "staging", (x) => { sid(x, "staging", "ContentStaffPool").Action = "cognito-idp:*"; }, "actions"],
+    ["STAGING-SYSTEM-POOL: reads and writes every staging secret", "staging", (x) => { sid(x, "staging", "ContentStaffSecret").Resource = join(":secretsmanager:ca-central-1:x:secret:xr/staging/*"); }, "resources"],
+    ["STAGING-SYSTEM-POOL: deletes the secret too", "staging", (x) => { sid(x, "staging", "ContentStaffSecret").Action.push("secretsmanager:DeleteSecret"); }, "actions"],
+    ["STAGING-SYSTEM-POOL: production holds the content-staff grants", "production", (x) => { stmts(x, "production").push(clone(sid(x, "staging", "ContentStaffPool"))); }, "not one of production's statements"],
     ["deregister anything", "staging", (x) => { sid(x, "staging", "TaskDefinitionDeregister").Resource = "*"; }, "resources"],
     ["iam:CreateRole", "staging", (x) => { stmts(x, "staging").push({ Sid: "Extra", Effect: "Allow", Action: "iam:CreateRole", Resource: "*" }); }, "not one of staging's statements"],
     ["a duplicate Sid with *", "production", (x) => { stmts(x, "production").push({ ...clone(sid(x, "production", "StackUpdate")), Resource: "*" }); }, "named twice"],

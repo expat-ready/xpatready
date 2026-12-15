@@ -25,7 +25,10 @@ await main("QA-371", "the current stage's panel does not call a recorded client 
   try {
     const p = await w.open("user-O", 1440);
     await p.goto(`/cases/${id}`); await w.settle(p, "case");
-    await p.getByRole("button", { name: /Current/ }).first().click();
+    // 15 Dec (qa MINOR-SWEEP-E2): the current stage is opened by its own chip (aria-current="step"); the old name match
+    // (/Current/) found another button first and the check timed out waiting for the panel.
+    await p.locator('[data-stage-strip] button[aria-current="step"]').first().click();
+    await p.getByRole("dialog").locator("[data-stage-panel]").waitFor(); // the panel's own content, not its loading skeleton
     const t = (await p.getByRole("dialog").innerText()).replace(/\s+/g, " ");
     const uciLine = (t.match(/UCI ?\(also the client's answer\) ?[^A-Z]*?(Not recorded|\d+)/) ?? [])[0] ?? "";
     ok(`QA-371 fail: the current stage's panel shows the client's UCI 12345678, never "Not recorded" (reads: "${uciLine}")`,
