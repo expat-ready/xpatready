@@ -27,11 +27,15 @@ export type StorySample = {
   fee_receipt_page: { words: string; file_name: string };
   /** QA-1080: one document whose saved AI read is replayed (US$0) and left for a person's Confirm & use (scene 9). */
   saved_read: { document_type: string; fact: string; file_name: string };
+  /** SE-1: what each specimen's page shows, by document kind (Sample fields, the watermark). */
+  specimens: { watermark: string; notice: string; kinds: SpecimenKind[]; other: SpecimenKind };
   signed_scan_words: string; review_note: string; pass_reason: string;
   record: { our_reference_prefix: string; application_number_prefix: string; uci_prefix: string; fee_receipt: string };
   thin_case: { reference: string; principal: string; client: string };
   paper_line: { person: string; form: string; reason: string; split_reason: string };
 };
+/** SE-1: one document kind's page: `match` finds it in the specimen's words; `name_field` marks a person's name. */
+export type SpecimenKind = { key: string; match: string[]; title: string; fields: { label: string; value: string; name_field?: boolean }[] };
 export const storySample = (): StorySample => JSON.parse(readFileSync(join(STUDIO, "samples", "finished-story.json"), "utf8"));
 
 /** PL-16b: a pick list the Sample record leaves open. On one of IRCC's three country lists (birth, citizenship, passport
@@ -97,13 +101,48 @@ const words = (r: Reply) => { const b = r.body as { detail?: string; message?: s
 class Stop extends Error {}
 const must = <T = unknown>(r: Reply, what: string): T => { if (r.status >= 300) throw new Stop(`${what}: ${words(r)}`); return r.body as T; };
 /** A synthetic one-page PDF standing in for a scan, its own words saying what it is (Sample, never real). */
-// CS-D1t (R1.67): a PDF that opens (one blank page, its words in a comment), as the case upload doors now check.
-const specimen = (text: string) => {
-  const objs = ["<< /Type /Catalog /Pages 2 0 R >>", "<< /Type /Pages /Kids [3 0 R] /Count 1 >>", "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] >>"];
-  let out = `%PDF-1.4\n% ${text.replace(/[\r\n]/g, " ")}\n`; const offs: number[] = [];
+// CS-D1t (R1.67): a PDF that opens, as the case upload doors now check; its words stay in a comment too.
+// SE-1 (A629 "impressing"; design/sample-estate-2026-12.md §3): the page shows them: the kind's title, Sample fields laid
+// out like the real document and a large diagonal watermark, in PDF's standard Helvetica (no font embedded, no library).
+// The kind and its lines are samples/finished-story.json `specimens`, found from the words the story already passes:
+// "<words>: <person>", "<documents.words>: <line>, <person>" or "<words>: <form>". `{name}` is the person (never the
+// word Sample: the residue list refuses it in a name), `{what}` the checklist line, `{form}` the form.
+type SpecimenWords = Pick<StorySample, "specimens" | "documents" | "passport" | "fee_receipt_page" | "signed_scan_words">;
+export const specimen = (text: string, s: SpecimenWords = storySample()) => {
+  const sp = s.specimens, flat = text.replace(/[\r\n]/g, " ");
+  // The story's own words open the text (they hold a colon themselves); what follows ": " is the person, line or form.
+  const head = [s.documents.words, s.passport.words, s.fee_receipt_page.words, s.signed_scan_words].find((w) => flat === w || flat.startsWith(`${w}: `)) ?? flat;
+  const rest = flat.slice(head.length).replace(/^: /, "").trim();
+  const listed = head === s.documents.words, cut = rest.lastIndexOf(", ");
+  const what = listed ? (cut < 0 ? rest : rest.slice(0, cut)) : rest, name = listed ? (cut < 0 ? "" : rest.slice(cut + 2)) : rest;
+  const hay = (listed ? what : head).toLowerCase();
+  const kind = sp.kinds.find((k) => k.match.some((m) => hay.includes(m.toLowerCase()))) ?? sp.other;
+  const fill = (v: string) => v.replace(/\{name\}/g, name).replace(/\{what\}/g, what).replace(/\{form\}/g, rest);
+  // A line whose value needs a person or a form the words do not carry is left off (never "Sample" in a name field).
+  const lines = kind.fields.filter((f) => !(/\{name\}/.test(f.value) && !name) && !(/\{form\}/.test(f.value) && !rest)).map((f) => ({ label: f.label, value: fill(f.value) }));
+  // Helvetica's WinAnsiEncoding: an em dash is byte 0x97; any other character outside Latin-1 is shown as "?".
+  const pdfText = (t: string) => `(${t.replace(/\u2014/g, "\u0097").replace(/[^\x20-\x7e\u0097\u00a0-\u00ff]/g, "?").replace(/[\\()]/g, (c) => `\\${c}`)})`;
+  const ops: string[] = [];
+  // The watermark first, light grey and turned 45 degrees across the page, so the fields stay readable over it.
+  ops.push("q 0.82 g BT /F2 38 Tf 0.7071 0.7071 -0.7071 0.7071 76 142 Tm", `${pdfText(sp.watermark)} Tj ET Q`);
+  ops.push("q 0.2 0.2 0.2 RG 1.2 w 54 54 504 684 re S Q");   // the document's edge
+  ops.push(`BT /F2 20 Tf 0.1 g 72 700 Td ${pdfText(fill(kind.title))} Tj ET`);
+  ops.push(`BT /F1 10 Tf 0.35 g 72 682 Td ${pdfText(sp.notice)} Tj ET`, "q 0.4 G 0.8 w 72 670 m 540 670 l S Q");
+  lines.forEach((l, i) => {
+    const y = 642 - i * 26;
+    ops.push(`BT /F2 10 Tf 0.3 g 72 ${y} Td ${pdfText(l.label)} Tj ET`, `BT /F1 12 Tf 0 g 230 ${y} Td ${pdfText(l.value)} Tj ET`);
+    ops.push(`q 0.8 G 0.5 w 72 ${y - 8} m 540 ${y - 8} l S Q`);
+  });
+  ops.push(`BT /F1 8 Tf 0.4 g 72 72 Td ${pdfText(flat)} Tj ET`);
+  const stream = ops.join("\n");
+  const font = (base: string) => `<< /Type /Font /Subtype /Type1 /BaseFont /${base} /Encoding /WinAnsiEncoding >>`;
+  const objs = ["<< /Type /Catalog /Pages 2 0 R >>", "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+    "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 5 0 R /F2 6 0 R >> >> /Contents 4 0 R >>",
+    `<< /Length ${Buffer.byteLength(stream, "latin1")} >>\nstream\n${stream}\nendstream`, font("Helvetica"), font("Helvetica-Bold")];
+  let out = `%PDF-1.4\n% ${flat.replace(/[^\x20-\x7e]/g, "?")}\n`; const offs: number[] = [];
   objs.forEach((o, i) => { offs.push(Buffer.byteLength(out, "latin1")); out += `${i + 1} 0 obj\n${o}\nendobj\n`; });
   const xref = Buffer.byteLength(out, "latin1");
-  out += `xref\n0 4\n0000000000 65535 f \n${offs.map((o) => `${String(o).padStart(10, "0")} 00000 n \n`).join("")}trailer\n<< /Size 4 /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF\n`;
+  out += `xref\n0 ${objs.length + 1}\n0000000000 65535 f \n${offs.map((o) => `${String(o).padStart(10, "0")} 00000 n \n`).join("")}trailer\n<< /Size ${objs.length + 1} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF\n`;
   return Buffer.from(out, "latin1");
 };
 
