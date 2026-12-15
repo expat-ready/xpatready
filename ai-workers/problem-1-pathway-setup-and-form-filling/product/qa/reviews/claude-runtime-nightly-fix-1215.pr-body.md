@@ -42,7 +42,7 @@ Not yet: a fresh exact-head review after the walks pass.
 None yet. Two more routes than the brief named are fixed (see Explainer). Tell me if they should go in a separate row.
 
 ## Hand-over
-Hand-over: (fills in on push; see the PR comment)
+Hand-over: (account switch, Lead 4, 15 Dec) **Done:** the id-first fix in `corporate/routes.ts` on 7 routes, and the CS-98b suite pair (49/49 on a fresh copy). J-22 W6 now goes to the settings hub. Code head **effacf8e3ede40bfeda3ef2cba546aac68d3fe37** (only this body file changes after it). **Next step:** on the head, run `walk.mjs j_10` once and `walk.mjs j_22` twice on fresh copies (outputs to separate folders). Then run the mutation (idOf passing every id → the fail case FAILs), `run-suites.sh --changed origin/main..HEAD`, the fast sweep, `graph.mjs --check` and `count-any.mjs --against origin/main`. Record the exit codes here. Then a fresh exact-head review, and the tech lead reads the diff before ready. Tries used on the Done-when tests: 1 (j_10: 4 routes fixed was not enough → 7).
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
 
