@@ -109,10 +109,10 @@ prop("property 2: a repeating group's list is one part, under the group's own ke
       && mine.reduce((n, x) => n + x.questions.length, 0) === s.questions.filter((q) => q.group).length;
   });
 }), 300);
-ok("2 fail (QA-1127): a mother asked in 3 sections (2 + 3 + 2 questions) was 1 part of 7; she is 2 parts now (5 and 2), each named by its sections", (() => {
+ok("2 fail (QA-1127): a mother asked in 3 sections (2 + 3 + 2 questions) was 1 part of 7; she is 2 parts now (5 and 2), each named by who she is (with \"(1 of 2)\"), never by the release's shared section title (round 5, CP1 F2)", (() => {
   const before = viewOf([{ sections: [{ singles: [{ hidden: false, required: false, answer: null, problem: false }], grouped: 0 }], relatives: [[2, 3, 2]], sibling: false }]);
   const after = clientParts(before), mine = (v: QuestionnaireView) => v.sections.filter((s) => s.subjectId === "p0/parent_1");
-  return mine(before).length === 3 && mine(after).map((s) => s.questions.length).join() === "5,2" && mine(after).every((s) => s.title.startsWith("Title of"));
+  return mine(before).length === 3 && mine(after).map((s) => s.questions.length).join() === "5,2" && mine(after).map((s) => s.title).join("|") === `${mine(before)[0].about_label} (1 of 2)|${mine(before)[0].about_label} (2 of 2)` && !mine(after).some((s) => s.title.startsWith("Title of"));
 })(), clientParts(viewOf([{ sections: [{ singles: [{ hidden: false, required: false, answer: null, problem: false }], grouped: 0 }], relatives: [[2, 3, 2]], sibling: false }])).sections.filter((s) => s.subjectId === "p0/parent_1").map((s) => `${s.questions.length}:${s.title}`));
 
 // 3. The same facts, the same answers.

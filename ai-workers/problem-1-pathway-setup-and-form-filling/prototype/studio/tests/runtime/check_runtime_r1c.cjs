@@ -128,9 +128,10 @@ const call = async (method, url, body, actor) => { const r = await fetch(`${BASE
   await saveAndContinue(c);
   step("client pass: Save and continue saves and moves to the next part", await shows(c.getByText(P(2))));
   // Your visit: dates, money, a select, a repeating group; a bad amount shows the summary and keeps the other answers
-  await shows(c.getByRole("heading", { level: 1, name: "Your visit" }));
+  // QA-1127 (BIC-19): "Your visit" holds more than 5 answer boxes, so its first part is "Your visit (1 of n)".
+  await shows(c.getByRole("heading", { level: 1, name: /^Your visit \(1 of \d+\)$/ }));
   const visit = await c.getByRole("heading", { level: 1 }).textContent();
-  step("client: the application's next part is the visit", visit === "Your visit", visit);
+  step("client: the application's next part is the visit (its first part of n)", /^Your visit \(1 of [2-9]\)$/.test(visit ?? ""), visit);
   await c.getByLabel("What is the main purpose of the visit?").selectOption({ index: 1 });
   const start = c.getByRole("group", { name: /When will the visit start/ });
   await start.getByLabel("Day").fill("3"); await start.getByLabel("Month").fill("7"); await start.getByLabel("Year").fill("2027");

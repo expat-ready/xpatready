@@ -201,10 +201,20 @@ export function clientParts<V extends QuestionnaireView>(v: V, base?: PartMap, s
   // QA-439: the parts keep the case view's order (people and the application's parts interleaved as it orders them, what
   // decides before what it decides): each part where its first question was; inside a part, the questions in that order.
   // QA-1127: a later piece sits right after the piece before it.
-  const at = new Map(v.sections.flatMap((s) => s.questions.map((q) => `${s.subjectId}|${q.fact}`)).map((k, i) => [k, i] as const));
+  // Round 5 (QA-439 with QA-1127): a screening question sits where its section starts, as the cut put it in the section's
+  // first piece; so that piece never sorts behind a later piece holding a question read before it (personal_details~2).
+  const at = new Map<string, number>();
+  { let i = 0; for (const s of v.sections) { const start = i; for (const q of s.questions) { at.set(`${s.subjectId}|${q.fact}`, !q.group && screening(q) ? start : i); i++; } } }
   const atQ = (subjectId: string, q: Q) => (at.get(`${subjectId}|${q.fact}`) ?? Number.MAX_SAFE_INTEGER) + (q.piece ? (q.piece.index - 1) / 100 : 0);
   const first = (p: ViewSection) => Math.min(...p.questions.map((q) => atQ(p.subjectId, q)));
-  const sorted = out.map((p) => ({ ...p, questions: [...p.questions].sort((a, b) => atQ(p.subjectId, a) - atQ(p.subjectId, b)) }));
+  // Round 5 (CP1 F2): a relative cut as a person is (a parent) is named by who they are ("Client A's father", "(1 of 3)"
+  // when cut), as their one part was before QA-1127, never by the release's shared section title ("Your parent 1").
+  const relTitle = new Map<ViewSection, string>();
+  for (const id of new Set(out.map((p) => p.subjectId))) {
+    const mine = out.filter((p) => p.subjectId === id && relativeOf(id) && !p.group && !p.list_piece);
+    mine.forEach((p, i) => relTitle.set(p, mine.length > 1 ? `${p.about_label} (${i + 1} of ${mine.length})` : p.about_label));
+  }
+  const sorted = out.map((p) => ({ ...p, title: relTitle.get(p) ?? p.title, questions: [...p.questions].sort((a, b) => atQ(p.subjectId, a) - atQ(p.subjectId, b)) }));
   sorted.forEach((p, i) => { const u = UNIT_TITLES.get(out[i]); if (u) UNIT_TITLES.set(p, u); });
   const byFirst = sorted.map((p, i) => [p, first(p), i] as const).sort((a, b) => a[1] - b[1] || a[2] - b[2]).map(([p]) => p);
   const sections = base?.order ? inBaseOrder(byFirst, base.order) : byFirst;

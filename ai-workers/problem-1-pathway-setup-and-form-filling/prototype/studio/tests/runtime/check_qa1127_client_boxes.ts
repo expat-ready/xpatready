@@ -118,4 +118,11 @@ const partWith = (i: number) => postal.sections.find((s) => s.questions.some((x)
 ok("10 pass (review I2): a postal code problem shows on piece 2 (which holds the postal code), never on piece 1", piece(postal, 2).answer?.problems.join() === CA && piece(postal, 1).answer?.problems.length === 0
   && partWith(2).problems.map((p) => p.message).join() === CA && partWith(1).problems.length === 0, [piece(postal, 1).answer?.problems, piece(postal, 2).answer?.problems]);
 ok("10 fail-guard: piece 2 is not done (it needs fixing) and piece 1 is (its own boxes are fine)", partWith(2).invalid === 1 && partWith(1).invalid === 0, { p1: partWith(1).invalid, p2: partWith(2).invalid });
-summary();
+// 11. Round 5 (QA-439): a screening question moved into its section's first piece keeps that piece first, though a
+// question read before it (a 3-box name) now sits in a later piece.
+const pd = view([q("name", "person_name"), q("sex"), q("dob", "date"), q("marital"), q("eyes"), q("height")], "personal_details");
+const scr = (x: Q) => x.fact === "dob" || x.fact === "marital";
+const pdCut = clientParts(pd, undefined, scr);
+ok("11 pass (QA-439): the piece holding the date of birth comes first in the section, before the piece holding the name", pdCut.sections[0].questions.some((x) => x.fact === "dob") && pdCut.sections.length > 1 && pdCut.sections.findIndex((s) => s.questions.some((x) => x.fact === "name")) > 0, pdCut.sections.map((s) => `${s.section}:${s.questions.map((x) => x.fact).join("+")}`));
+ok("11 fail-guard: with no screening question the section keeps its own order (the name's piece first)", clientParts(pd).sections[0].questions[0].fact === "name");
+process.exitCode = summary() ? 1 : 0;
