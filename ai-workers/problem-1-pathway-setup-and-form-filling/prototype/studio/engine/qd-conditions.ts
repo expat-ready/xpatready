@@ -272,8 +272,12 @@ export function conditionsFromRounds(s: Snapshot, rounds: { draft: CondRound; ch
     condition: { sentence: cut(`"${x.target.label}" is asked only when "${x.decider.label}" is ${x.c.when.trim().slice(0, 60)}.`, 300), tree: x.tree, sharedConditionKey: null, examples: [] } });
   const reading = (r: CondRound, x: Kept): RoundReading => ({ reading: `${x.target.label}: when ${x.decider.label} is ${x.c.when}`.slice(0, 300), payload: payload(x), from: r.from, runFile: r.runFile, costUsd: r.costUsd });
   const items: NewCondition[] = [];
+  // QA-404: the condition a question already has in the library (as its lander compares them: question-condition.ts
+  // proposeConditionChange answers 409 "already has this condition") is in force, so it is said as that, never proposed.
+  const inForce = (x: Kept) => (s.placements as { fact: string; condition?: unknown }[]).some((p) => p.fact === x.target.fact && JSON.stringify(p.condition ?? null) === JSON.stringify(x.tree));
   for (const key of [...new Set([...d.keys(), ...k2.keys()])]) {
     const a = d.get(key), b = k2.get(key), x = (a ?? b)!;
+    if ((!a || inForce(a)) && (!b || inForce(b))) { dropped.push({ role: x.c.role, asks: x.c.asks, why: `"${x.target.label}" is already asked only when "${x.decider.label}" is ${x.c.when.trim().slice(0, 60)}: that condition is in force in the library, so it is not proposed again.` }); continue; }
     const agree = !!a && !!b && JSON.stringify(a.tree) === JSON.stringify(b.tree);
     // QA-162: a question or deciding question named in other words than its own is never Ready (no bulk accept unseen).
     const loose = a?.loose ?? b?.loose ?? null, same = agree && !x.warn && !loose;
