@@ -34,7 +34,9 @@ Base: main · Head: claude/screens-configurator-first-look · Draft
   - R1-I1, four suites pinned the old behaviour: `check_screen01_browser.cjs` and `check_w1_visual_system.cjs` updated. The card path keeps its hover title, so `check_setup_card_browser.cjs` and `check_w1_programs_s2.cjs` hold unchanged. All four pass (above). Fail test: VS-1 and P-50 fail on 9ef6da104d's suite versions against this code, as the reviewer ran them.
   - R1-N1, the Retail crumb had no level colour: now `LEVEL_TEXT.type`, checked by the QA-1313 check's new step at both widths.
   - Pre-existing, for a later row (Questions): the place line squeezed at 390 px between Back and "Cases (as …) →" (`frame.tsx`, #7272's file); a long unbroken combination name scrolls the combination page sideways (`combination.tsx` h1); a long Pathway name widens /content at 390 px (`programs.tsx` Pathway chips).
-- Round 2 runs on this commit's head, diff since 9ef6da104d, posted as `Reviewer: <verdict> <full head SHA>`. No commit follows it (lane rule).
+- Round 2 (fresh reviewer, whole head 99ba1a171e): Approve (0 Important, 0 Nit, 0 new Pre-existing; journey 9/10). R1-I1 and R1-N1 were confirmed fixed, and no other suite pins the old behaviour.
+- CI `gates` on 99ba1a171e failed: `eslint: 1 finding(s) beyond the baseline`. The new check's `ok ? pass++ : fail++;` is a bare expression (no-unused-expressions); the older suites carry it only in the baseline. Fixed with `if (ok) pass++; else fail++;`. `npx eslint` on every changed file exits 0, and the check is still 22/22 on a fresh copy.
+- A fresh reviewer's whole-head review of the final head is posted as `Fresh reviewer: <verdict> <full head SHA>` (REVIEW.md §6). No commit follows it (lane rule).
 
 **Before and after:** before, the cards read "Retail › Temporary residence › Visitors › V…" and the line read "Immigration programs › Temporary residence › Visitors › Visitor visa". After, the cards read the whole path and the line reads "Immigration programs › Retail › Temporary residence › Visitors › Visitor visa". Screenshots are in `product/screens/QA-1313/screenshots/` on the lane's copy (git-ignored).
 
