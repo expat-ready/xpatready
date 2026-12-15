@@ -143,9 +143,11 @@ const documentsOf = (f: FactSourceRow) => [f.ruleDocument, ...f.also].filter((x,
 
 /** The side drawer: every parameter of one question line (board v2 frame 1). Saving changes where the answer comes
  *  from and the pre-qualification tick for this combination; the rest is the library's and says where to change it. */
-export function FactDrawer({ id, role, roleLabel, section, q, f, canAuthor, onClose, onSaved }: {
+export function FactDrawer({ id, role, roleLabel, section, q, f, canAuthor, onClose, onSaved, returnFocus }: {
   id: string; role: string; roleLabel: string; section: string | null; q: QuestionnaireQuestion | null; f: FactSourceRow | undefined; canAuthor: boolean;
   onClose: () => void; onSaved: (text: string, undo?: () => Promise<void>) => void;
+  /** QA-123: where focus goes on close when the drawer was rebuilt while open (its key holds the row's version). */
+  returnFocus?: () => HTMLElement | null | undefined;
 }) {
   const me = useActorId();
   const refresh = useRefreshSources(id);
@@ -193,7 +195,7 @@ export function FactDrawer({ id, role, roleLabel, section, q, f, canAuthor, onCl
   };
   const status = !f ? "Asked of the client; no form needs it, it decides what applies." : f.change ? `${f.change.status === "DRAFT" ? "Changed here, in this draft" : "Changed here, released"} · by ${f.change.by === me ? "you" : f.change.by} · ${new Date(f.change.at).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}` : "As the rules work it out; nothing changed here.";
   return (
-    <Panel open onOpenChange={(o) => !o && onClose()} title={title} description={`${roleLabel}${section ? ` · ${section}` : ""}`} badge={<RowStatus f={f} check={undefined} />}
+    <Panel open onOpenChange={(o) => !o && onClose()} returnFocus={returnFocus} title={title} description={`${roleLabel}${section ? ` · ${section}` : ""}`} badge={<RowStatus f={f} check={undefined} />}
       footer={editable ? <><Button variant="ghost" onClick={onClose}>Cancel</Button><Button onClick={() => void save()} busy={busy} disabled={!changed} data-drawer-save>Save</Button></> : <><span className="text-xs text-text-muted">{canAuthor ? "" : SAY.readOnly}</span><Button variant="ghost" onClick={onClose}>Close</Button></>}>
       <div className="space-y-4 text-sm" data-fact-drawer>
         {/* QA-82: the field's meaning (its definition) lives here, not in the Question column. */}
