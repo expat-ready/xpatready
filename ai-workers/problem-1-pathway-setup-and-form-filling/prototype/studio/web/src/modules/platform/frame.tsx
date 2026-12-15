@@ -158,18 +158,16 @@ export function PlatformFrame({ crumbs = [], back = null, area, keepsPage = fals
   const actingId = who && token ? who.actorId ?? who.staffId.toLowerCase() : null;
   const [actingAs, setActingAs] = React.useState<{ token: string; id: string } | null>(null);
   const acting = !!actingId && actingAs?.token === token && actingAs.id === actingId;
-  // QA-1302 (CS-DL3 DW11): the case and client pages carry their own recovery when a sign-in ends under them (the
-  // section says what was not sent, its own sign-in card signs in again, and the dialog opens again with what was typed,
-  // kept in the page's memory). So, once shown, such a page is kept (never swapped for the sign-in card or the
-  // "Checking" line) while the session ended for a reason and until it is signed in again, and it stays the same
-  // person meanwhile, in every render (lib/api.ts: a keeping holder counts through the end and the next sign-in until
-  // the next holder replaces it; a gap of one render would remount the page as the simulated person). An explicit Sign
-  // out (no reason) ends both, as on every firm page.
+  // QA-1302 (tech lead, option 1): `keepsPage` is a contract for the case and client areas only (runtime/cases.tsx,
+  // runtime/clients.tsx). Once such a page has been shown, the frame never swaps it for its sign-in card or its
+  // "Checking" line: each case section has its own session-lost notice and embedded sign-in, and its dialogs open again
+  // with what was typed (kept in the page's memory), as in the old case frame. The page stays the person it was shown to,
+  // in every render (lib/api.ts: a keeping holder counts until this frame puts the next one in or unmounts). Only an
+  // explicit Sign out leaves the area (runtime/session-restored.tsx useFirmFrame unmounts this frame). Every other firm
+  // page keeps the sign-in card in place of the page.
   const [shownAs, setShownAs] = React.useState<Me | null>(null);   // the person the page was last shown to (state set in render)
   if (keepsPage && acting && who && shownAs !== who) setShownAs(who);
-  const keep = !!shownAs && (!!token || because !== null);
-  if (shownAs && !keep) setShownAs(null);
-  const kept = keep && !acting ? shownAs : null;
+  const kept = keepsPage ? shownAs : null;   // set: the page stays drawn (never the "Checking" line or the sign-in card)
   const held = React.useRef<{ token: string; id: string; stop: () => void } | null>(null);
   React.useLayoutEffect(() => {
     if (token && actingId) {
@@ -178,10 +176,10 @@ export function PlatformFrame({ crumbs = [], back = null, area, keepsPage = fals
       held.current = { token, id: actingId, stop };
       prev?.stop();   // the new holder first, then the old one goes: no render in between acts as anyone else
       setActingAs({ token, id: actingId });
-    } else if (!keep && held.current) { held.current.stop(); held.current = null; }
-  }, [token, actingId, keep, keepsPage]);
+    } else if (!keepsPage && held.current) { held.current.stop(); held.current = null; }
+  }, [token, actingId, keepsPage]);
   React.useLayoutEffect(() => () => { held.current?.stop(); held.current = null; }, []);
-  const pageWho = who ?? kept;
+  const pageWho = who ?? kept;   // the header and menu while the session is renewed
   const pending = useTermsPending(token, !!who);   // PF-5t part 2: terms to accept (428 TERMS_PENDING) replace the page
   // IR-3: the firm's own name and logo (a staff read: a new firm is still setting up, which the open door does not answer).
   const firm = useHeaderFirm(token, who?.firmId);

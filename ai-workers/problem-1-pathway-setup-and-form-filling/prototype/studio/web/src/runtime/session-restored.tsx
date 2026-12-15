@@ -1,5 +1,6 @@
 import * as React from "react";
-import { useRestoringSession, useSessionEnd, useStaffToken } from "@/modules/platform/session";
+import { staffToken, useRestoringSession, useStaffToken } from "@/modules/platform/session";
+import { onForget } from "@/lib/sync/drafts";
 
 /** QA-1075: a reload, a typed case address or a new tab gets its staff session back through the refresh cookie
  *  (modules/platform/session.ts restore(): the access token lives in page memory only), and that answer comes after the
@@ -11,14 +12,16 @@ export function SessionRestored({ children }: { children: React.ReactNode }) {
   return useRestoringSession() ? <p role="status" className="text-sm text-text-muted" data-loading data-restoring>Checking who is signed in…</p> : <>{children}</>;
 }
 
-/** QA-1302 (CS-DL3 DW11): does this case or client area draw the firm's frame? Yes while a session is here, and also once
- *  a session seen here ended for a reason (elsewhere, expired, refused): the page is kept, with its own way to sign in
- *  again (PlatformFrame keepsPage). An explicit Sign out (no reason), or no session yet, gives the simulated area. */
+/** QA-1302 (tech lead, option 1): does this case or client area draw the firm's frame? From the first sign-in seen here
+ *  until an explicit Sign out (lib/sync/drafts.tsx onForget: this window's Sign out, or the same person's in another
+ *  window). A session that ends by itself (elsewhere, expired, refused) keeps the area: its pages say so in place and
+ *  sign in again there (PlatformFrame keepsPage). With no sign-in seen, the local copy's simulated area. */
 export function useFirmFrame(): boolean {
   const token = useStaffToken();
-  const because = useSessionEnd();
-  const [had, setHad] = React.useState(false);   // a session was seen here (state set in render)
-  if (token && !had) setHad(true);
-  else if (!token && because === null && had) setHad(false);
-  return !!token || (had && because !== null);
+  const [seen, setSeen] = React.useState(false);   // state set in render
+  const [left, setLeft] = React.useState<string | null>(null);   // the token an explicit Sign out left (it may still be in place)
+  React.useEffect(() => onForget(() => { setSeen(false); setLeft(staffToken()); }), []);
+  const fresh = !!token && token !== left;
+  if (fresh && !seen) setSeen(true);
+  return fresh || seen;
 }

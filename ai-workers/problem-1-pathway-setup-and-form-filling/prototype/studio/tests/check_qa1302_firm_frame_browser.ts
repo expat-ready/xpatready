@@ -19,6 +19,10 @@
 //        holds (GET /platform/me actorId is not a simulated id).
 //   FF7  (review I2) signed in, the case page's hand-off lines keep their words (what was done, what is next) and show no
 //        "Hand to …" button (it changes the simulated person). Fail: with no one signed in the button is there (FF5's tab).
+//   FF8  (tech lead, option 1) the case area stays in the firm's frame through a session that ends by itself (its sections
+//        say so in place: check_csdl3_milestones_browser.ts DW11), and only an explicit Sign out leaves it: after Sign out
+//        on a case page the local copy's simulated case area is drawn (data-frame="cases"). Fail (stand-in): every other
+//        firm page keeps the frame's own sign-in card in place of the page: Home, after the session ended elsewhere.
 // No model call (US$0). Never the demo. The story is loaded here (reset first) unless the copy already holds a done one.
 //   zsh studio/tools/isolated.sh scr_qa1302 4443 start AI_LIVE=off PLATFORM_IDENTITY=local && tsx studio/tests/check_qa1302_firm_frame_browser.ts 4443 xr_studio_scr_qa1302
 import { execFileSync } from "node:child_process";
@@ -145,6 +149,17 @@ try {
     for (const until = Date.now() + 30_000; Date.now() < until && (await p.locator("header").first().innerText()).includes(NAME);) await p.waitForTimeout(250);
     const f = await frameOf(p);
     ok("QA-1302 FF5 pass: Sign out on a case page ends the person there: their name leaves the header", !f.header.includes(NAME), f.header);
+    await p.locator('[data-frame="cases"]').waitFor({ timeout: 30_000 }).catch(() => undefined);
+    ok("QA-1302 FF8 pass: an explicit Sign out on a case page leaves the firm's frame for the simulated case area", (await p.locator('[data-frame="cases"]').count()) === 1 && (await p.locator('[data-frame="outside"]').count()) === 0 && (await p.locator("header").getByRole("button", { name: "Sign out" }).count()) === 0, await p.locator("[data-frame]").evaluateAll((ns) => ns.map((n) => n.getAttribute("data-frame"))));
+    await p.context().close(); }
+  // FF8's fail (stand-in): another firm page (Home) whose session ended elsewhere shows the frame's sign-in card in its place.
+  { const p = await tab(b, 1440);
+    await signIn(p);
+    const token = await p.evaluate(() => JSON.parse(sessionStorage.getItem("xr-staff-session") ?? "{}").token as string | undefined);
+    const ended = token ? await call("POST", "/platform/session/sign-out", undefined, token) : null;
+    await p.goto(`${BASE}/home`, { waitUntil: "networkidle" });
+    await p.locator("[data-sign-in-card]").first().waitFor({ timeout: 30_000 }).catch(() => undefined);
+    ok("QA-1302 FF8 fail (stand-in): Home, after the session ended elsewhere, shows the frame's own sign-in card in place of the page", (ended?.status ?? 500) < 300 && (await p.locator('[data-frame="outside"] [data-sign-in-card]').count()) === 1 && (await p.locator("[data-staff-menu]").count()) === 0, ended?.status);
     await p.context().close(); }
 
   // FF6 (breaker B1): an invited staff member (no simulated id), stood in by Daniel Osei (Sample) with actor_id cleared.
