@@ -1,0 +1,86 @@
+# STAGING-SYSTEM-POOL (ruling on #6529): makes staging's three Sample content staff (author, reviewer, approver) in our
+# own staff's Cognito pool (xr-staging-own-staff, two-step required, P-567), links their plat_system_staff rows and
+# content-role grants inside one Fargate task, and keeps each person's password and authenticator key only in
+# xr/staging/CONTENT_STAFF. The steps and their guards: the studio's tools/staging-content-staff.sh; the task it runs:
+# tools/staging-content-staff.ts --in-task (refuses unless the task's own PLATFORM_ENVIRONMENT is test,
+# PLATFORM_SYSTEM_IDENTITY is cognito and its own-staff pool is the stack's; refuses a person linked to another pool
+# user, not active or holding any other role, writing no row; the pool users and the secret, made before the task,
+# stay, and the next run uses them).
+# A proposal: a pipeline file is the founder's to merge (WAY-OF-WORKING). To use it, copy it to
+# .github/workflows/staging-content-staff.yml after xr-deploy-access and xr-staging are deployed with STAGING-SYSTEM-POOL.
+#   * workflow_dispatch only, from main only (staging's AWS role trusts main alone). Never on a push, a pull request or
+#     a schedule. Staging only: the production role holds none of its grants (deploy-access.ts; its test proves it).
+#   * dry_run (default true): reads the secret and the stack, runs the task with --dry-run, writes no pool user, no
+#     secret and no row.
+#   * Idempotent: when all three in the secret sign in and GET /api/system/me answers with their content role, the job
+#     says so and changes nothing; a run that stopped is finished on the next.
+#   * Never starts while a staging deploy, reset, walk, wall-user job or security scan (load-sec3) is queued or running (checked once, at the start; a deploy replaces the service's task
+#     definition; a reset rebuilds the database).
+#   * Prints no password, authenticator key, code, token, sub or secret value (generated values are masked first).
+# Cost: GitHub minutes (US$0) and one Fargate task of a few minutes (Sample sizes).
+name: staging-content-staff
+on:
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "Dry run: report the steps; write no pool user, secret or row"
+        type: boolean
+        required: true
+        default: true
+permissions: {}
+concurrency: { group: staging-content-staff, cancel-in-progress: false }
+env:
+  STUDIO: ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio
+  AWS_REGION: ca-central-1
+  AWS_DEFAULT_REGION: ca-central-1
+jobs:
+  content-staff:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions: { contents: read, id-token: write, actions: read }
+    env:
+      ROLE_ARN: ${{ vars.AWS_STAGING_DEPLOY_ROLE_ARN }}
+      STAGING_URL: ${{ vars.STAGING_URL }}
+      SMOKE_INSECURE: ${{ vars.STAGING_SELF_SIGNED }}
+      CONTENT_DRY_RUN: ${{ inputs.dry_run && '1' || '0' }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - name: main only, staging only
+        run: |
+          set -euo pipefail
+          [ "$GITHUB_REF" = refs/heads/main ] || { echo "::error::staging-content-staff runs from main only (staging's role trusts main)"; exit 1; }
+          [ -n "$STAGING_URL" ] || { echo "::error::the repository variable STAGING_URL is empty"; exit 1; }
+          [ -n "$ROLE_ARN" ] || { echo "::error::the repository variable AWS_STAGING_DEPLOY_ROLE_ARN is empty"; exit 1; }
+      - name: no staging deploy, reset, walk, wall-user or security scan queued or running
+        run: |
+          set -euo pipefail
+          for wf in deploy.yml staging-reset.yml staging-walk.yml staging-wall-user.yml load-sec3.yml; do
+            busy=0
+            for st in queued in_progress waiting pending requested; do
+              n=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/$wf/runs?status=$st&per_page=1" --jq '.total_count')
+              busy=$((busy + n))
+            done
+            [ "$busy" = 0 ] || { echo "::error::a $wf run is queued or running: start staging-content-staff again when it has finished"; exit 1; }
+          done
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - name: AWS credentials by OpenID Connect (one hour; masked)
+        run: |
+          set -euo pipefail
+          tok=$(curl -sSf -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=sts.amazonaws.com" | jq -r .value)
+          echo "::add-mask::$tok"
+          read -r key secret session < <(env -u AWS_ACCESS_KEY_ID -u AWS_SECRET_ACCESS_KEY -u AWS_SESSION_TOKEN aws sts assume-role-with-web-identity --role-arn "$ROLE_ARN" \
+            --role-session-name "gh-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT-content-staff" --web-identity-token "$tok" --duration-seconds 3600 \
+            --query 'Credentials.[AccessKeyId,SecretAccessKey,SessionToken]' --output text)
+          for v in "$key" "$secret" "$session"; do echo "::add-mask::$v"; done
+          { echo "AWS_ACCESS_KEY_ID=$key"; echo "AWS_SECRET_ACCESS_KEY=$secret"; echo "AWS_SESSION_TOKEN=$session"; } >> "$GITHUB_ENV"
+      - name: the three Sample content staff (tools/staging-content-staff.sh; dry run unless dry_run is false)
+        run: |
+          set -uo pipefail
+          env -u ACTIONS_ID_TOKEN_REQUEST_TOKEN -u ACTIONS_ID_TOKEN_REQUEST_URL -u GH_TOKEN bash "$STUDIO/tools/staging-content-staff.sh"
+          code=$?
+          case "$code" in
+            0) ;;
+            *) echo "::error::the content-staff job failed (exit $code; its lines above say which step)"; exit "$code";;
+          esac
