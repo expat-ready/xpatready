@@ -240,9 +240,16 @@ const withoutF3g = (t0: Template) => {
     const tags = r.Properties!.UserPoolTags as Record<string, string> | undefined;
     if (tags) delete tags["xr:pool"];
   }
-  // PL-4: the SES identity's DKIM key pinned to 2048 bits is taken out (held by service.test.ts "PL-4 fail"); any other
-  // DKIM change still changes the hash
-  for (const r of Object.values(t.Resources ?? {})) if (r.Type === "AWS::SES::EmailIdentity" && JSON.stringify(r.Properties!.DkimSigningAttributes) === '{"NextSigningKeyLength":"RSA_2048_BIT"}') delete r.Properties!.DkimSigningAttributes;
+  // STAGING-SYSTEM-POOL: only the service's three settings for our own staff, each exactly as built (cognito, a Ref to the
+  // own-staff pool, a Ref to that pool's App client), are taken out (held by service.test.ts systemIdentityFindings); any
+  // other value, setting or pool still changes the hash
+  const ownPool = Object.keys(t.Resources ?? {}).find((id) => t.Resources![id].Type === "AWS::Cognito::UserPool" && /-own-staff$/.test(String(t.Resources![id].Properties?.UserPoolName)));
+  const ownApp = Object.keys(t.Resources ?? {}).find((id) => t.Resources![id].Type === "AWS::Cognito::UserPoolClient" && t.Resources![id].Properties!.GenerateSecret !== true && JSON.stringify(t.Resources![id].Properties!.UserPoolId) === JSON.stringify({ Ref: ownPool }));
+  const asBuilt: Record<string, string> = { PLATFORM_SYSTEM_IDENTITY: JSON.stringify("cognito"), PLATFORM_SYSTEM_COGNITO_USER_POOL_ID: JSON.stringify({ Ref: ownPool }), PLATFORM_SYSTEM_COGNITO_CLIENT_ID: JSON.stringify({ Ref: ownApp }) };
+  for (const r of Object.values(t.Resources ?? {})) if (r.Type === "AWS::ECS::TaskDefinition")
+    for (const c of r.Properties!.ContainerDefinitions as { Environment?: { Name: string; Value: unknown }[] }[]) if (c.Environment) c.Environment = c.Environment.filter((e) => asBuilt[e.Name] !== JSON.stringify(e.Value));
+  // STAGING-DKIM-UNBLOCK: PL-4's filter of a 2048-bit DkimSigningAttributes is gone: the template carries no key length
+  // again, so the hashes below match it as built, and any DkimSigningAttributes (2048 included) changes the hash
   return t;
 };
 const sha = (t: Template) => createHash("sha256").update(JSON.stringify(withoutF3g(t))).digest("hex");

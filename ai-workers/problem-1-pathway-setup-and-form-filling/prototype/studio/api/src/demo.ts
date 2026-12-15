@@ -90,6 +90,16 @@ type SixSetup = SampleSetup & { page: string | null; missing: { code: string; ti
  *  document line by its type's name (a new name waits as a library proposal, C3.6). Data in the sample file (P-319). */
 type SixLines = { basis: string; forms: { code: string; who?: string; channel?: "ONLINE" | "PAPER" }[]; documents?: { name: string; who: string; always: true; proves: string; quote: string }[] };
 const officialFiles = (): string[] => JSON.parse(readFileSync(join(SOLUTION, "official-sources", "ircc", "manifest.json"), "utf8")).items.map((i: { file: string }) => i.file);
+/** QA-115 (P-1025): the document lines of the reviewed work-permit release an LMIA job cannot have, each with its why
+ *  (samples/programs.json, the With an LMIA sample wp.family's drop_documents). */
+const lmiaDropDocuments = (): { document_type: string; why: string }[] => {
+  const find = (x: unknown): SampleSetup["drop_documents"] | null => {
+    if (Array.isArray(x)) { for (const v of x) { const r = find(v); if (r) return r; } return null; }
+    if (x && typeof x === "object") { const o = x as Record<string, unknown>; if (o.key === "wp.family" && Array.isArray(o.drop_documents)) return o.drop_documents as SampleSetup["drop_documents"]; for (const v of Object.values(o)) { const r = find(v); if (r) return r; } }
+    return null;
+  };
+  return find(JSON.parse(readFileSync(SAMPLES, "utf8"))) ?? [];
+};
 type SampleFile = { pathways: { key: string; label: string; type: "INDIVIDUAL" | "CORPORATE"; description: string }[]; programs: { pathway: string; key: string; label: string; description: string; categories: SampleNode[] }[] };
 
 /** C10.2: GET /demo/status `checkpoint`, by the audit line each load writes (Reset removes them). */
@@ -258,7 +268,14 @@ export class Demo implements OnModuleInit {
       if (c!.retiredAt) fail(`"${c!.label}" is retired: choose Demo › Reset to the six to start again.`, HttpStatus.CONFLICT);
       if (await this.db.configRelease.count({ where: { combinationId: c!.id } })) fail(`"${c!.label}" already has a release: choose Demo › Reset to the six to start again.`, HttpStatus.CONFLICT);
       if (c!.basisNote === STARTED_FROM_RELEASE) fail(`"${c!.label}" already has the reviewed setup as its draft (or part of it, if loading stopped): carry on on Review and release, or choose Demo › Reset to the six to start again.`, HttpStatus.CONFLICT);
-      const config = JSON.parse(readFileSync(join(RELEASE, "configuration.json"), "utf8")) as Record<string, unknown>;
+      const full = JSON.parse(readFileSync(join(RELEASE, "configuration.json"), "utf8")) as Record<string, unknown> & { document_requirements: { document_type: string }[] };
+      // QA-115 (P-1025): the With an LMIA sample shows one LMIA-required case, so the lines an LMIA job cannot have
+      // (samples/programs.json, wp.family's drop_documents, each with its why) are left out here too, as the suites'
+      // fixture and the configured checkpoint leave them out. A name that matches no line stops the load (never a silent miss).
+      const drop = lmiaDropDocuments();
+      const missed = drop.filter((x) => !full.document_requirements.some((d) => d.document_type === x.document_type));
+      if (missed.length) fail(`Sample ${SIX_LMIA}: no release line named ${missed.map((x) => `"${x.document_type}"`).join(", ")}`, HttpStatus.INTERNAL_SERVER_ERROR);
+      const config = { ...full, document_requirements: full.document_requirements.filter((d) => !drop.some((x) => x.document_type === d.document_type)) };
       const rel = JSON.parse(readFileSync(join(RELEASE, "release.json"), "utf8")) as ReviewedRelease;
       // The run-once mark first, so a load that stops part way is never loaded over (review m1): the guard above then
       // sends the person to Reset to the six.
@@ -274,7 +291,7 @@ export class Demo implements OnModuleInit {
       const { snapshot } = await buildSnapshot(this.db, workspaceId, c!.id, "draft");
       const held = draftSourceProblems(snapshot, isDemoWorkspace()).length;
       const said = Object.entries(counts).map(([k, v]) => `${v} ${k}`).join(", ");
-      await this.audit.log(workspaceId, actor.id, "loaded", "reviewed release", c!.combinationKey, `${actor.name} loaded the outside-Canada release c1-v3 (a work permit applied for from outside Canada) into "${c!.label}" as a Sample draft, not its source-backed setup (${said}); its shared library items came in as the reviewed release's, already in the library; ${held} number${held === 1 ? "" : "s"} wait for a source before it can be submitted; its field maps have no signed answer-key test, so its release is a Demo release`, { counts, held }, c!.id);
+      await this.audit.log(workspaceId, actor.id, "loaded", "reviewed release", c!.combinationKey, `${actor.name} loaded the outside-Canada release c1-v3 (a work permit applied for from outside Canada) into "${c!.label}" as a Sample draft, not its source-backed setup (${said}; ${drop.length} document lines an LMIA job cannot have left out, QA-115); its shared library items came in as the reviewed release's, already in the library; ${held} number${held === 1 ? "" : "s"} wait for a source before it can be submitted; its field maps have no signed answer-key test, so its release is a Demo release`, { counts, held }, c!.id);
       return { combinationId: c!.id, label: c!.label, release: null, held, counts };
     } finally { this.loading = false; }
   }

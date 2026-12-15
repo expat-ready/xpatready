@@ -5,9 +5,9 @@
 // CP1-STILLNEEDED's Sample family (tests/runtime/cp1-family.ts: a case with three people and requested items, the client
 // invited to the portal and their password set through the API: opening the case and the invitation are other journeys').
 //   c1 the client signs in on /portal/sample-firm/sign-in: a wrong password is refused in words, the right one opens Home;
-//   c2 the case's portal is off (the firm default, Sample): Home says nothing to do. The firm's staff turn it on for the
-//      case BY SCREENS: the staff case page or Settings offers a portal switch (FAIL while only the API does). The walk
-//      then turns it on through the API so the rest can be walked;
+//   c2 the case's portal is off (the firm default, Sample): Home says nothing to do. The firm's Owner turns it on for the
+//      case BY SCREENS: Details › "Client portal" switch on the case page (CP1-PORTAL-SWITCH-UI, #7146; QA-1265), and
+//      Settings › Advanced offers "Client portal for new cases"; the stored value is read back;
 //   c3 after a normal refresh Home lists the to-dos; a "To answer" to-do opens its part of the questionnaire; an answer
 //      saved with "Save and continue" moves on, and the case's "Still needed" no longer asks that question;
 //   c4 a document to-do opens the case's page, whose "Still needed" says where the document is sent (no dead link);
@@ -75,21 +75,30 @@ try {
   // ------------------------------------------------------------------ c2 the case's portal switch
   const emptyBefore = (await a.locator("[data-portal-todos]").getAttribute("data-portal-todos")) === "empty";
   ok("GJ10 c2: with the case's portal off (the firm default, Sample) Home lists no to-do", emptyBefore);
-  // By screens: the firm's staff look for the switch on the case page, then in Settings.
+  // By screens (CP1-PORTAL-SWITCH-UI, #7146, QA-1265): the Owner opens the case page, opens Details and presses the
+  // "Client portal" switch; Settings › Advanced offers "Client portal for new cases".
   const s = await browser.newContext({ viewport: { width: 1440, height: 900 }, reducedMotion: "reduce" });
   await s.addInitScript((t) => { sessionStorage.setItem("xr-staff-session", JSON.stringify({ token: t, expiresAt: Date.now() + 3_600_000 })); localStorage.setItem("xr-actor", "user-R"); }, staffToken);
   const sp = await s.newPage();
   await sp.goto(`${BASE}/cases/${caseId}`); await sp.locator("[data-case-title]").waitFor({ timeout: 60_000 }).catch(() => undefined);
-  const caseHasSwitch = await sp.getByText(/client portal|portal/i).count() > 0 && (await sp.locator("main").getByRole("switch").count() + await sp.locator("main").getByRole("checkbox", { name: /portal/i }).count()) > 0;
-  await sp.goto(`${BASE}/platform/settings`); await sp.locator("main").waitFor({ timeout: 30_000 }).catch(() => undefined); await sp.waitForTimeout(1500);
-  const hubText = await sp.locator("main").innerText().catch(() => "");
-  const hubHasPortal = /portal/i.test(hubText);
-  await sp.screenshot({ path: join(SHOTS, "gj10-c2-settings.png"), fullPage: true });
+  await sp.locator("[data-case-details] summary").first().click().catch(() => undefined);
+  const portalSwitch = sp.getByRole("switch", { name: "Client portal" });
+  const switchSeen = await portalSwitch.waitFor({ timeout: 30_000 }).then(() => true, () => false);
+  const offBefore = switchSeen && (await portalSwitch.getAttribute("aria-checked")) === "false";
+  if (switchSeen) await portalSwitch.click();
+  const onAfter = switchSeen && await sp.waitForFunction(() => document.querySelector("[data-case-portal-switch]")?.getAttribute("data-case-portal-switch") === "on", undefined, { timeout: 15_000 }).then(() => true, () => false);
+  const words = await sp.locator("[data-portal-switch-words]").innerText().catch(() => "");
+  await sp.screenshot({ path: join(SHOTS, "gj10-c2-case-switch.png"), fullPage: true });
+  await sp.goto(`${BASE}/platform/settings`); await sp.locator("main").waitFor({ timeout: 30_000 }).catch(() => undefined);
+  const hub = sp.locator('[data-settings-hub] [data-settings-section="/platform/advanced"]');
+  if (await hub.count()) await hub.first().click(); else await sp.goto(`${BASE}/platform/advanced`);
+  const defaultSeen = await sp.getByRole("switch", { name: "Client portal for new cases" }).waitFor({ timeout: 30_000 }).then(() => true, () => false);
+  await sp.screenshot({ path: join(SHOTS, "gj10-c2-advanced.png"), fullPage: true });
   await s.close();
-  ok("GJ10 c2 (by screens): the firm's staff can turn the client portal on for the case (a switch on the case page, or a portal entry in Settings)",
-    caseHasSwitch || hubHasPortal, { caseHasSwitch, hubHasPortal });
-  const sw = await api(staffToken, "PUT", `/platform/cases/${caseId}/portal-switch`, { on: true });
-  ok("GJ10 c2 (API, to walk the rest): PUT …/portal-switch {on:true} as the Owner", sw.status === 200, [sw.status, sw.text.slice(0, 200)]);
+  ok("GJ10 c2 (by screens): the Owner opens the case's Details and turns its \"Client portal\" switch from Off to On; Settings › Advanced offers \"Client portal for new cases\" (QA-1265)",
+    switchSeen && offBefore && onAfter && defaultSeen, { switchSeen, offBefore, onAfter, words, defaultSeen });
+  const sw = await api(staffToken, "GET", `/platform/cases/${caseId}/portal-switch`);
+  ok("GJ10 c2 data: the case's portal is stored on, set on the case", sw.status === 200 && /"portalOn":true/.test(sw.text) && /"setOnCase":true/.test(sw.text), [sw.status, sw.text.slice(0, 200)]);
 
   // ------------------------------------------------------------------ c3 a "To answer" to-do
   await a.reload(); await settled(a);

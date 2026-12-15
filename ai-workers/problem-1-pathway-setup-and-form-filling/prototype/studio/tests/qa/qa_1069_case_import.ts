@@ -82,12 +82,16 @@ async function newImport(targetLabel: RegExp | null, source: string, csv: string
 }
 async function toPreview(): Promise<void> {
   if (await p.locator("[data-declare]").count()) await p.locator("[data-declare]").check().catch(() => undefined);
+  // 15 Dec (RETEST-MAJORS-F): the Owner's attestation box shows on the Columns step, before Preview; tick it first, so the
+  // preview made after it is bound to it (else the run reads "An Owner must confirm first; then Preview again.").
+  if (await seen(p.locator("[data-attest-tick]"), 5_000)) { await p.locator("[data-attest-tick]").click(); await p.locator("[data-attest]").waitFor({ state: "detached", timeout: 10_000 }).catch(() => undefined); }
   const next = p.locator("[data-to-programs], [data-preview]").first();
   await next.click();
   if (await seen(p.locator("[data-attest]"), 4_000)) { await p.locator("[data-attest-tick]").click(); await p.locator("[data-attest]").waitFor({ state: "detached", timeout: 10_000 }).catch(() => undefined); const again = p.locator("[data-to-programs]:visible, [data-preview]:visible").first(); if (await seen(again, 5_000)) await again.click(); }
 }
 async function runImport(): Promise<{ text: string; done: boolean }> {
   await seen(p.locator('[data-step="preview"]'), 30_000);
+  if (await p.locator("[data-run]").isDisabled().catch(() => true)) return { text: `run blocked: ${(await p.locator("[data-run-why]").innerText().catch(() => "")).trim()} | ${(await p.locator("main").innerText().catch(() => "")).replace(/\s+/g, " ").slice(0, 600)}`, done: false };
   await p.locator("[data-run]").click();
   if (await seen(p.locator("[data-undo-confirm]:visible, [role=dialog] button:has-text('Import')"), 2_000)) await p.locator("[role=dialog] button:has-text('Import')").first().click().catch(() => undefined);
   const done = await seen(p.locator("[data-done], [data-written]"), 60_000);
@@ -107,12 +111,12 @@ async function mapProgram(): Promise<string> {
 
 try {
   // S1 People.
-  const s1 = await newImport(null, `moving-in-${run}`, `Given names,Family name,Email\r\nMara,Moving,${NEWP}\r\n`);
+  const s1 = await newImport(null, `moving-in-${run}`, `Given names,Family name,Email,Client\r\nMara,Moving,${NEWP},yes\r\n`);
   await toPreview();
   const r1 = await runImport();
   await shot(p, "s1-people-done");
   const person = sql(`select id from fo_person where firm_id = '${A}' and email = '${NEWP}'`);
-  ok("S1 People: the new person imports through Settings › Import (the firm's contacts)", s1 === "columns" && r1.done && !!person, { s1, done: r1.done, person });
+  ok("S1 People: the new person imports through Settings › Import (the firm's contacts)", s1 === "columns" && r1.done && !!person, { s1, done: r1.done, person, text: r1.done ? "" : r1.text });
 
   // S2 Open cases for the person just imported.
   const CASECOLS = "Client email,Case no.,Program,Submitted on,Owner";

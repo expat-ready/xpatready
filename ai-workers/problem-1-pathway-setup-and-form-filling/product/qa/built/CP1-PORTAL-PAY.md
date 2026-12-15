@@ -1,0 +1,1 @@
+CP1-PORTAL-PAY (R1.62, R1.57; branch claude/runtime-portal-pay): a signed-in client sees a "To pay" to-do with the amount due for each invoice they can pay on a case whose portal is on; "Pay Invoice INV-…" opens the same no-login pay page as the emailed link, which keeps working. Checks: tests/check_cp1_portal_pay.ts, tests/check_cp1_portal_pay_browser.ts.
