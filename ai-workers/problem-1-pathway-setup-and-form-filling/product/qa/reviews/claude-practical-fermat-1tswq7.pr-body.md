@@ -36,8 +36,14 @@ On the demo: nothing (records).
 Cost: US$0. Live AI off.
 Docs read: none (no new library API)
 
+## Review rounds
+Round 1 on 5226744bf378bf544102c51dc0550060b42f4e77: Changes (2 Important, 0 Nit, 1 Pre-existing).
+* Important 1, the 10055 cause stated as proven: fixed in the next commit. The hedge is back: the scan log does not name the directive, the code points to `frame-src … https:` (BACKLOG SEC-2c), and the scan confirms it only at SEC-2c's staging re-scan.
+* Important 2, R1.5 shown as Partial 4 of 5 while `qa/CAPABILITIES.md` says Works 5 of 5: fixed in the next commit. It now reads Works, 5 of 5, qa 13 Dec on staging, linking `qa/reports/2026-12-13-capability-R1.5-c4.md`.
+* Pre-existing: `prr.md` lines 10 and 14 still show R1.1 and R1.5 as Partial. Out of this row's touch list. Its refresh belongs to row PRR-REFRESH (BACKLOG, items 2 and 6), listed below as a question.
+
 ## Questions
-None.
+Question for the tech lead: `prr.md` items 2 and 6 still show R1.1 and R1.5 as Partial, but CAPABILITIES says Works. My recommendation: PRR-REFRESH takes the status update now, without waiting for SEC-3, because those two statuses no longer depend on the load run.
 
 ---
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
