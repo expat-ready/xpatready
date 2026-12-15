@@ -41,7 +41,7 @@ const door = (await import("../api/src/features/case-firm-door.ts")).default;
 const feature = (await import("../api/src/features/case-corporate.ts")).default;
 const { CorporateRecruitmentController, RECRUITMENT_CLOCK, RECRUITMENT_RENDER } = await import("../api/src/case-delivery/corporate/recruitment.ts");
 const { RecruitmentReportDocuments } = await import("../api/src/case-delivery/corporate/report.ts");
-const { clockOf, fileClockOf, requirementsOf, runOf } = await import("../api/src/case-delivery/corporate/advertising-clock.ts");
+const { clockOf, fileClockOf, recruitmentWarningsOf, requirementsOf, runOf } = await import("../api/src/case-delivery/corporate/advertising-clock.ts");
 const { factsOf } = await import("../api/src/case-delivery/corporate/summary.ts");
 const { stepOf } = await import("../api/src/case-delivery/corporate/step.ts");
 
@@ -246,6 +246,17 @@ try {
   r = await api(TA, "POST", `${R(F)}/report`);
   render.fail = false;
   ok("CS-98c DW10 fail: a render failure → 502 RENDER_FAILED, nothing written", r.status === 502 && r.body?.code === "RENDER_FAILED" && audits(F) === a1 + 1, r.body);
+
+  // ---------------------------------------------------------------------------------------------- fresh2 I1: a waiver names who
+  const wf = (ids: string[], wage = 3100) => recruitmentWarningsOf(RULES as never, { stream: K[0], today: T, submittedOn: null, job: { hourlyWageMinor: wage, hoursPerWeek: 40, locationId: "L" },
+    channels: [{ id: "c1", kind: "hw.bank", startOn: day(-10), endOn: null, wherePosted: "Sample board", proofDocumentIds: ["p"], adWageMinor: 3000, adHoursPerWeek: null, adLocationId: null, dutiesMatch: null }],
+    candidates: ids.map((id) => ({ id, residenceStatusRef: "rs.flagged", outcomeRef: "out.rejected", rejectionReasonRef: null })) });
+  const fpOf = (ws: { code: string; fingerprint: string }[], code: string) => ws.find((w) => w.code === code)?.fingerprint;
+  const abc = fpOf(wf(["a", "b", "c"]), "REJECTION_REASON_MISSING"), abd = fpOf(wf(["a", "b", "d"]), "REJECTION_REASON_MISSING"), cba = fpOf(wf(["c", "b", "a"]), "REJECTION_REASON_MISSING");
+  ok("fresh2 I1 fail: a waived REJECTION_REASON_MISSING for applicants A, B, C does not cover A, B, D (same count, another fingerprint: it opens again)", !!abc && !!abd && abc !== abd, { abc, abd });
+  ok("fresh2 I1 pass: the same applicants in another order keep the fingerprint (the waiver still holds)", abc === cba, { abc, cba });
+  const ad1 = fpOf(wf(["a"]), "AD_DIFFERS"), ad2 = fpOf(wf(["a"], 3200), "AD_DIFFERS");
+  ok("fresh2: AD_DIFFERS's fingerprint follows the job's value too (a changed job wage raises a waived warning again); the same value keeps it", !!ad1 && ad1 !== ad2 && ad1 === fpOf(wf(["a"]), "AD_DIFFERS"), { ad1, ad2 });
 } catch (e) {
   ok("the check ran to its end without an exception", false, String((e as { stderr?: string }).stderr ?? (e as Error)?.stack ?? e).slice(0, 1500));
 } finally {
