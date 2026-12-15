@@ -31,7 +31,8 @@ Stop after 3 tries, then "Question for the tech lead".
 * `acceptance/C10.2.test.ts` (its usage line): 15 pass, 0 fail, 2 PENDING as on main (the Paper IMM 5257 waits for its Adobe Validate, a person's step).
 * qa's `check_qa_demo_seed_1080_1082.ts`: all pass but QA-1080 (b) (a saved AI review that replays), which waits on one recorded live review, as `check_pl2_golden.ts`'s own note says: not this change.
 * Walk at 1440 px on a golden copy (exit 0, 0 page errors): Cases lists READY-1, DOCS-1, THIN-1, FAMILY-1; DOCS-1 reads "Readiness: Not ready · 33%", its Documents half received with Requested lines and due dates; READY-1 reads "Readiness: Ready · 100%", "Next step: Ready to file, then Record the submission".
-* `graph.mjs --check` exit 0; `count-any.mjs --against origin/main` exit 0 (413, unchanged); `module-cards.py` exit 0; `tsc -p api/tsconfig.json --noEmit` exit 0.
+* `graph.mjs --check` exit 0; `count-any.mjs --against origin/main` exit 0 (413, unchanged); `module-cards.py` exit 0; `npm run typecheck` (typecheck.mjs) exit 0, "no new type errors (15 known, 0 fixed)".
+* **After merging origin/main a7d022a62f (SE-1, #7249, merged meanwhile into `finished-story.ts`; the one conflict was two new type blocks side by side, both kept):** `check_se3_four_cases.ts` 12/12, `check_se1_specimens.ts` 42/42, `check_ir2d_finished_documents.ts` 10/10, `check_pl2_golden.ts` 41/41, `check_c102_finished_story_refusals.ts` 20/20 (exit 0 each, fresh copies).
 
 **On the demo:** after Demo › golden reset (`tools/demo-golden.sh`), Cases lists four Visitor visa cases: open `SAMPLE-VV-DOCS-1` › Documents (half received, Requested lines with their due dates) and `SAMPLE-VV-READY-1` › Ready to file (its filing Ready to file, reviewed by the second representative).
 
@@ -39,7 +40,7 @@ Stop after 3 tries, then "Question for the tech lead".
 
 **Questions for the tech lead.**
 1. **"One overdue" and "one client reminder sent" cannot come from the product's own routes today.** The request door refuses a past due date (`api/src/case-checklist.ts:173-176`, `dueOf`: "The due date … has passed: choose today or a later date"), and the client's reminder is AG11-DOCCHASE's job, sent `firstDays` (Sample 5) after a request (`api/src/documents/chase.ts` header). Faking either would be a direct write the row forbids (and PL-18's precedent, `api/src/demo-bookings.ts:7-8`, leaves such lines honestly empty). Built instead: one Requested line due on the firm's today (the earliest the door takes), so it reads overdue from the next day; the chase is queued by the request. **Recommendation:** accept this; if the founder wants "overdue" on the reset day, a later row adds a demo clock offset for the checklist (a new door, out of this row's scope).
-2. **SE-1 is not on main**, so the received files are today's blank-but-valid specimens; SE-1's `specimen()` change gives them content with no change here (they go through the same `specimen()`).
+2. SE-1 merged while this was built (#7249): the new cases' received files go through the same `specimen()`, so they now show SE-1's titled, watermarked pages with no change here.
 3. Both new cases use Client B (`user-Q`) as their client login, as the thin case does: `core.ts` has only two client personas and the row does not touch it. Each case still gets its own client record, named after its principal.
 
 Duplicate check: searched BACKLOG*.md, history/BACKLOG-done-*.md, qa/BUGS.md, open PRs (GitHub search "SE-1", "SE-3", "specimen": SE-4a/b/c, SE-2 only), remote branches and main's code for `SAMPLE-VV-DOCS`, `SAMPLE-VV-READY`, `more_cases`, `210-more`; none.
