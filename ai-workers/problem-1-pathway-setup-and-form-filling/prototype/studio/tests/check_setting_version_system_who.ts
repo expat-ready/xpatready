@@ -73,10 +73,12 @@ try {
   sqlOn(DB, "create table if not exists _prisma_migrations (migration_name text)");
   ok("fail: rollback.sql is refused while a system: version exists (versions are never deleted)", (() => { try { fileOn(DB, rollback); return false; } catch (e) { return facts.test(String((e as { stderr?: unknown }).stderr ?? e)); } })());
   fresh(DB2);
-  for (const d of all) fileOn(DB2, join(MIG, d, "migration.sql"));
+  for (const d of all.filter((x) => x <= NAME)) fileOn(DB2, join(MIG, d, "migration.sql"));   // up to and including its own migration
   sqlOn(DB2, "create table if not exists _prisma_migrations (migration_name text)");
+  // own-migration: ok (DB2 holds migrations up to and including NAME only, and the read is this table's own check)
   const defMigrated = checkDef(DB2);
   fileOn(DB2, rollback);
+  // own-migration: ok (DB2 holds migrations up to and including NAME only, and the read is this table's own check)
   ok("rollback.sql puts PF-115's check back word for word (pg_get_constraintdef)", checkDef(DB2) === defMigrated.replace("(staff|seed|system):", "(staff|seed):") && checkDef(DB2) !== defMigrated, { rolledBack: checkDef(DB2) });
   ok("rollback.sql (no system: version) puts the old check back: system: refused, staff: accepted",
     refusedOn(DB2, ins(newest(DB2) + 1, "system:staging-content-staff"), facts) && (sqlOn(DB2, ins(newest(DB2) + 1, "staff:x")), true));
