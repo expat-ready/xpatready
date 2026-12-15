@@ -8,7 +8,7 @@ Open Minor rows above QA-292 that no open PR named or edited at the start (15 De
 Overlap with the parallel lanes, found before the push: MINOR-SWEEP-E3 (merged, 5a69ee5d37) closed QA-612, and MINOR-SWEEP-E2 (#7194, open) closes QA-304, 354, 370, 372 and 376. My runs proved the same six; they are left to those lanes and not closed here. Proofs, in case one is needed: QA-612 `check_qa612_expired_check.ts` 9/9 twice; QA-304 `check_minor_batch_s2.ts` 21/21 twice; QA-354 `check_minor_batch_s3.ts` 22/22 twice and `qa/check_qa354_coverage_words.ts` 1/1 twice; QA-370 the same s3 run and `qa/check_qa370_start_dialog_deadline.ts` 2/2 twice; QA-372 the same s3 run and `qa/check_qa372_start_forms_count.ts` 2/2 twice; QA-376 `qa/check_qa376_withdrawn_tooltip_keyboard.cjs` 2/2 twice (40 Tabs each) on the configured checkpoint.
 
 ## Closed (7)
-Proof per row: `qa/BUGS-CLOSED.md` and `history/qa-bugs-closed-2026-12-15-sweep-e1-b2.md`.
+Proof per row: `qa/BUGS-CLOSED.md` and `qa/reports/2026-12-15-capability-minor-sweep-e1-b2-closed-rows.md`.
 | Row | Check (main 714c202ef, each twice) | Result |
 |---|---|---|
 | QA-388 | `tests/runtime/check_pl17_grouping.ts` (pure); `tests/check_pl17_grouping_browser.ts` (fresh copy each) | 32/32, 32/32; 22/22, 22/22 ("Part n of N" keeps N = 105) |

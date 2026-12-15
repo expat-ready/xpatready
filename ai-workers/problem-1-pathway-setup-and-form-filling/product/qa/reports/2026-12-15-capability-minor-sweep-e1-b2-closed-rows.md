@@ -1,4 +1,4 @@
-# qa findings closed on 15 Dec 2026 by MINOR-SWEEP-E1 batch 2 (moved word for word from `qa/BUGS.md`, AGENTS.md rule 8)
+# qa findings closed on 15 Dec 2026 by MINOR-SWEEP-E1 batch 2 (moved word for word from `qa/BUGS.md`, AGENTS.md rule 8; kept under qa/reports so the qa PR opener can open the records PR: the tech lead may move it to history/)
 
 Batch 2 (records and checks only, from the tech lead): open Minor rows above QA-292 that no open PR names or edits (128), code-read on main 714c202ef; each row closed here passed its own check twice on isolated copies (AI_LIVE off, US$0). Report: `qa/reports/2026-12-15-capability-minor-sweep-e1-b2.md`.
 
