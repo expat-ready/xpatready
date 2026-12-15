@@ -139,12 +139,14 @@ export function ReviewTab({ d, changesCount, blocking, countFailed, onRetryCount
         )}
         {changes.length > 25 ? <div className="border-t border-border px-4 py-2"><Button size="sm" variant="ghost" onClick={() => setAllChanges(!allChanges)}>{allChanges ? "Show fewer" : `Show all ${changes.length} changes`}</Button><span className="ml-2 text-xs text-text-muted">{Object.entries(changes.reduce((a: any, c: any) => { a[c.kind] = (a[c.kind] ?? 0) + 1; return a; }, {})).map(([k, n]) => `${n} ${(KIND_WORD[k] ?? k).toLowerCase()}`).join(" · ")}</span></div> : null}
       </div>
+      {/* QA-141: a new library item waiting for a second person refuses release; said here, before Approve is pressed. */}
+      {v.draft.waiting_library ? <div data-waiting-library><Notice tone="warn" title="Release waits for a new library item on To review" action={<Button asChild size="sm" variant="secondary"><Link to="/review">Open To review</Link></Button>}>{v.draft.waiting_library} Approve and release is refused until a second person approves it.</Notice></div> : null}
       <div className="flex flex-wrap items-end gap-3 rounded-xl border border-border bg-surface-raised p-4">
         <label className="min-w-80 flex-1 text-xs">Note (optional for submit and sign; required to return)<Textarea className="mt-1 min-h-14" value={note} onChange={(e) => setNote(e.target.value)} /></label>
         <Button variant="secondary" onClick={() => submit.mutate(undefined)} busy={submit.isPending} disabled={!can("review") || !draftChanges.length || (!!sub && !sub.stale) || !!errors.length} title={!can("review") ? "Needs the review duty" : errors.length ? "Fix the problems first" : ""}><Send /> {sub?.stale ? "Submit again" : "Submit for review"}</Button>
         {sub ? <Button variant="ghost" onClick={() => sign.mutate({ items: picked.size ? [...picked] : changes.map(ref).slice(0, 1), action: "returned", note })} disabled={!can("review") || !note.trim()} busy={sign.isPending}><CornerUpLeft /> Return to author</Button> : null}
         {v.draft.answer_keys?.demo ? /* C5.5 BR-3 (reviewer MJ1): the server's one derivation, demo workspace and Sample content in the draft (m9) */ <span className="self-center"><span data-demo-release><Pill tone="warn" title="Sample content: a demo release, never counted as a real publish.">Demo release</Pill></span></span> : null}
-        <Button onClick={() => approve.mutate(undefined)} busy={approve.isPending} disabled={!sub || !can("approve")} title={!can("approve") ? "Only the approver duty can release" : ""}><Rocket /> Approve and release</Button>
+        <Button onClick={() => approve.mutate(undefined)} busy={approve.isPending} disabled={!sub || !can("approve") || !!v.draft.waiting_library} title={!can("approve") ? "Only the approver duty can release" : v.draft.waiting_library ? "A new library item is not approved yet: see To review" : ""}><Rocket /> Approve and release</Button>
       </div>
       <ReviewHandOff v={v} me={me} people={session.data.actors} needSme={needSme.length} unsignedSme={unsignedSme.length} retired={!!retired} combinationId={id} />
       {v.releases.length ? (
