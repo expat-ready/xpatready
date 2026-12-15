@@ -18,6 +18,7 @@ const BAD = /common-law union|Statutory declaration|Other documentary evidence|l
     await p.getByRole("button", { name: /Hand to Client A/ }).first().click();
     await p.getByText(/parts done/).first().waitFor();
     const list = await p.locator("main").innerText();
+    ok(/105 of 105 parts done/.test(list), `${width}px: the parts list reads "105 of 105 parts done"`);
     ok(!BAD.test(list), `${width}px: no common-law declaration part in the parts list`);
     await p.locator("button").filter({ hasText: /^Personal details \(1 of 8\)/ }).first().click();
     const marital = await p.getByLabel(/Current marital status/).first().evaluate((s) => s.options[s.selectedIndex]?.text);
