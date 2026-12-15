@@ -26,6 +26,11 @@ Mutation: tests/check_all_screens_sweep_browser.ts the setup booking removed -> 
 * `typecheck.mjs`: PASS, no new type errors (api 15 known, web 0).
 * Not run here: the other suites (this PR changes no app code; the PR's checks run what it picks).
 
+## Review findings, each answered once
+A fresh reviewer (agent screen-reviewer, round 1) approved 4ba252ce28c2253f38418f04b986aa8804a8b3c2: 0 Blocker, 0 Important, 2 Nits. It re-checked the cause against the code and re-ran the booking route with the server clock at 03:48 UTC (10/10, exit 0, one SCHEDULED VIDEO booking written). Both Nits are listed here, not fixed, so the approved code stays as it is:
+* **Nit, check_all_screens_sweep_browser.ts:105:** `timeZone: "America/Toronto"` is hard-coded where PL-18 reads the office zone from the feed. It is harmless today because the start time is about a day ahead and the warnings are accepted. Follow-up if the Sample office zone ever changes.
+* **Nit, check_all_screens_sweep_browser.ts:100:** the zero-uuid stand-in when `typeId` is empty reads less clearly than a plain `typeId ? … : ""`. A missing type already fails the POST by name.
+
 ## Questions
 None. Note for the tech lead: the same gap would hit any other check that reads PL-18's bookings late in Toronto's evening (e.g. Home's "Bookings today"); none failed in the runs seen, so no row is proposed.
 
