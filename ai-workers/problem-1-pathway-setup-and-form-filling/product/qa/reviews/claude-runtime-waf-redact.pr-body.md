@@ -33,6 +33,10 @@ Docs read: none (no new library API).
 On the demo: nothing visible (the WAF is not on the demo; staging only, not yet deployed).
 Cost: US$0. AI_LIVE=off; no AWS session used (synth only).
 
+## Review
+Reviewer (fresh screen-reviewer agent, round 1, on a179fae282d795be4ce9ba03623affa9e28399a7): Approve, 0 Important, 0 Nit, 0 Pre-existing (qa/reviews/claude-runtime-waf-redact.review.md). It listed every header the API reads and the web app sends: every credential header (authorization, cookie, x-staff-session, x-support-session, x-system-session, x-api-key) is redacted now. It reproduced the before (fail 1) and the after (pass 18; whole cdk suite pass 294), and the synth. Commits after it add only that review file and this body. Per the tech lead (P-911), the lane posts no Approve line and adds no label; deploy/cdk is the founder's merge.
+`graph.mjs --check` exit 0; `count-any.mjs` 413 (unchanged). `run-suites --changed` picked 159 suites only because many of them import these files indirectly, so the PR's GitHub check runs them.
+
 ## Questions
 None. For the tech lead to read; deploy/cdk is a founder merge.
 
