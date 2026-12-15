@@ -18,7 +18,7 @@ import { historyGaps, type Period } from "../../../../contracts/history";
 import { EmployerCaseSource, LINKED_FILE, type EmployerLink } from "./employer";
 import { HouseholdReads, ScopeTag } from "./scope-tag"; // C3.16
 import { DocumentsButton } from "./documents-drawer"; // C6.5 part 2b
-import { caseName, fillsText, groupLabel, inSentence, type QuestionnaireView, type ViewAnswer, type ViewCheck, type ViewQuestion, type ViewSection } from "../../../contracts/runtime";
+import { ADDRESS_BOXES, caseName, listHeadOf, owedLater, fillsText, groupLabel, inSentence, type QuestionnaireView, type ViewAnswer, type ViewCheck, type ViewQuestion, type ViewSection } from "../../../contracts/runtime";
 import type { ProgressOnly } from "../../../contracts/person-link";
 import { PrincipalPersonLine, PrivateProgress, usePeoplePrivacy } from "./privacy"; // C6.16
 import { HandOff, handName, handedFrom } from "./hand-off"; // BK-4c
@@ -94,7 +94,10 @@ export function kindOf(q: Question): Kind {
 }
 
 type Parts = Record<string, string>;
-const ADDRESS: [string, string][] = [["street_number", "Street number"], ["street_name", "Street name"], ["apt_unit", "Apartment or unit (optional)"], ["city", "City or town"], ["province", "Province, state or district (optional)"], ["postal_code", "Postal code (optional)"], ["country", "Country"]];
+/** QA-1127: an address asked in pieces (the client's parts hold at most five boxes) shows only its piece's boxes. */
+const addressBoxes = (q: Question): (readonly [string, string])[] => (q.piece ? ADDRESS_BOXES.filter(([a]) => q.piece!.boxes.includes(a)) : [...ADDRESS_BOXES]);
+/** QA-1127: a later piece of a question asked in pieces repeats piece 1's answer: lists of answers read piece 1 only. */
+export const firstPiece = (q: Pick<Question, "piece">) => !q.piece || q.piece.index === 1;
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 const asParts = (v: unknown): Parts => (v && typeof v === "object" ? Object.fromEntries(Object.entries(v as Record<string, unknown>).map(([k, x]) => [k, String(x ?? "")])) : {});
 const datePartsOf = (v: unknown): Parts => { const [y = "", m = "", d = ""] = typeof v === "string" ? v.split("-") : []; return { y, m: m.replace(/^0(?=\d)/, ""), d: d.replace(/^0(?=\d)/, "") }; };
@@ -309,11 +312,11 @@ export function QuestionField({ q, draft, onChange, errors, warnings = [], idBas
   if (k === "date" || k === "month" || k === "address" || k === "phone") {
     const p = (draft ?? {}) as Parts, set = (part: string, v: string) => onChange({ ...p, [part]: v });
     const parts: [string, string, string][] = k === "date" ? [["d", "Day", "w-16"], ["m", "Month", "w-16"], ["y", "Year", "w-24"]] : k === "month" ? [["m", "Month", "w-16"], ["y", "Year", "w-24"]]
-      : k === "phone" ? [["country_code", "Country code", "w-28"], ["number", "Number", "flex-1 min-w-40"]] : ADDRESS.map(([a, b]) => [a, b, a === "street_name" || a === "city" || a === "country" ? "w-full" : "w-full sm:w-[calc(50%-0.25rem)]"]);
+      : k === "phone" ? [["country_code", "Country code", "w-28"], ["number", "Number", "flex-1 min-w-40"]] : addressBoxes(q).map(([a, b]) => [a, b, a === "street_name" || a === "city" || a === "country" ? "w-full" : "w-full sm:w-[calc(50%-0.25rem)]"]);
     const example = k === "date" ? "For example, 14 6 2019" : k === "month" ? "For example, 6 2019" : k === "phone" ? "Country code without +, for example 91; then the number" : null;
     return (
       <fieldset className={box} aria-describedby={control["aria-describedby"]} id={idBase} tabIndex={-1}>
-        <legend className="mb-1 text-sm font-medium">{label}</legend>
+        <legend className="mb-1 text-sm font-medium">{label}{q.piece ? <span className="font-normal text-text-muted"> ({q.piece.index} of {q.piece.of})</span> : null}</legend>
         {example ? <p className="-mt-0.5 mb-1 text-xs text-text-muted">{example}</p> : null}
         <div className="flex flex-wrap gap-2">
           {parts.map(([part, l, w]) => (
@@ -471,17 +474,26 @@ function nextNotDone(parts: Section[], from: number, after: number, passed: Set<
   for (let k = 1; k <= parts.length; k++) {
     const i = (((start + k) % parts.length) + parts.length) % parts.length;
     if (i === from) continue;
-    if (!partState(parts[i], passed, checks).done) return i;
+    if (!partState(parts[i], passed, checks, parts).done) return i;
   }
   return null;
 }
 const partKey = (s: Section) => `${s.subjectId}|${s.section}`;
 
-function partState(s: Section, passed: Set<string>, checks: ViewCheck[] = []) {
+/** `parts`: every part shown, to tell a question an earlier answer hides from one hidden while nothing is answered yet. */
+function partState(s: Section, passed: Set<string>, checks: ViewCheck[] = [], parts: Section[] = []): { tone: string; text: string; done: boolean } {
+  // QA-1127 (review round 2): a later piece of a list with no entries has nothing of its own: it reads as its list does.
+  const head = s.group?.rows === 0 ? listHeadOf(s, parts) : null;
+  if (head) return partState(head, passed, checks, parts);
   if (checks.some((c) => c.subjectId === s.subjectId && c.section === s.section)) return { tone: "warn", text: "Check answers", done: false };
   const invalid = s.questions.some((q) => (q.group ? q.rows.some((r) => r.answer?.problems.length) : q.answer?.problems.length));
   if (invalid) return { tone: "danger", text: "Needs fixing", done: false };
-  if (s.missing.length) return { tone: s.answered ? "warn" : "neutral", text: s.answered ? `${s.missing.length} to answer` : "Not started", done: false };
+  // QA-1127 (review round 2): a later piece of a required question still unanswered (an address's second half) is to answer.
+  const owed = s.missing.length + owedLater(s);
+  if (owed) return { tone: s.answered ? "warn" : "neutral", text: s.answered ? `${owed} to answer` : "Not started", done: false };
+  // QA-1127: a part whose every question an earlier answer of the same person hides ("Nothing to answer here for now") has
+  // nothing left to do; while that person has answered nothing, it is not done (a fresh case reads "0 of N parts done").
+  if (s.questions.length && s.questions.every((q) => q.hidden) && !s.group && parts.some((p) => p.subjectId === s.subjectId && p.answered > 0)) return { tone: "ok", text: "Done", done: true };
   if (!s.answered && !passed.has(`${s.subjectId}|${s.section}`)) return { tone: "neutral", text: "Optional", done: false };
   return { tone: "ok", text: "Done", done: true };
 }
@@ -519,8 +531,8 @@ function SqrOverview({ view, open }: { view: View; open: (i: number) => void }) 
   const io = React.useContext(QuestionnaireIoContext), link = io.mode === "link";
   const [params] = useSearchParams(), from = io.mode === "client" ? params.get("from") : null; // BK-4c: who handed the questionnaire over (staff desk only: never on a link or the portal, CP1-PORTAL-Q)
   const passed = passedParts(view.case.id);
-  const parts = view.sections, done = parts.filter((s) => partState(s, passed, view.checks).done).length;
-  const next = parts.findIndex((s) => !partState(s, passed, view.checks).done);
+  const parts = view.sections, done = parts.filter((s) => partState(s, passed, view.checks, parts).done).length;
+  const next = parts.findIndex((s) => !partState(s, passed, view.checks, parts).done);
   // C6.16: a person kept private from the client has no parts here, only their progress; Send to … sits under each adult.
   // CP1-PORTAL-Q: the portal reads no link lines (its people's links are sent from the family link only); a private adult is
   // still their progress only (view.private_people, from the server).
@@ -552,7 +564,7 @@ function SqrOverview({ view, open }: { view: View; open: (i: number) => void }) 
           {priv.some((p) => p.subject_id === id) ? (lineOf(id) ? null : <PrivateProgress label={label} progress={priv.find((p) => p.subject_id === id)!.progress} />) : (
           <ul className="divide-y divide-border overflow-hidden rounded-xl border border-border bg-surface-raised">
             {parts.map((s, i) => [s, i] as const).filter(([s]) => s.subjectId === id).map(([s, i]) => {
-              const st = partState(s, passed, view.checks);
+              const st = partState(s, passed, view.checks, parts);
               return (
                 <li key={s.section}>
                   <button className="flex min-h-12 w-full items-center gap-3 px-4 py-2 text-left text-sm hover:bg-text/5 focus-visible:outline-2 focus-visible:outline-primary" onClick={() => open(i)}>
@@ -604,7 +616,11 @@ function SqrPart({ view, index, go, order }: { view: View; index: number; go: (i
   const warningsOf = (q: Question, row?: string) => [...checksOf(q, row), ...missingOf(q, row)];
   const listed = cells.filter(({ q, row }) => problemsOf(q, row).length || warningsOf(q, row).length);
   // A required group with no entries and no "none apply" (review r1d-none-apply M1): named in the summary, linked to "None apply".
-  const groupOpen = !!part.group?.required && part.group.rows === 0 && !part.group.none_apply?.value;
+  // QA-1127: a later piece of a list (part.list_piece) shows its entries' other questions; the list itself is piece 1's.
+  const listed1 = !part.list_piece || part.list_piece.index === 1;
+  // Round 5 (r1c review M2): piece 1 says everything an entry asks, its later pieces' questions included (the address).
+  const laterOfList = part.group && listed1 ? view.sections.filter((s) => s.subjectId === part.subjectId && s.section.startsWith(`${part.section}~e`) && /~e\d+$/.test(s.section)) : [];
+  const groupOpen = listed1 && !!part.group?.required && part.group.rows === 0 && !part.group.none_apply?.value;
   const errorsListed = listed.some(({ q, row }) => problemsOf(q, row).length);
 
   async function save(): Promise<boolean> {
@@ -675,7 +691,7 @@ function SqrPart({ view, index, go, order }: { view: View; index: number; go: (i
   const needFix = cells.filter(({ q, row }) => (cellAnswer(q, row)?.problems.length ?? 0) > 0).length;
   // PL-17: a list's entries are a part of their own, so with no entry its "None apply" is the part's only answer; its words
   // are said here as an answered question's are (whose answer it is and what it does).
-  const groupWords = part.group && part.group.rows === 0 ? part.group.none_apply?.why : undefined;
+  const groupWords = listed1 && part.group && part.group.rows === 0 ? part.group.none_apply?.why : undefined;
   const confirmWords = [...new Set([...cells.map(({ q, row }) => cellAnswer(q, row)?.why), groupWords].filter(Boolean))];
 
   return (
@@ -712,13 +728,14 @@ function SqrPart({ view, index, go, order }: { view: View; index: number; go: (i
         {single.map((q) => field(q))}
         {grouped.length ? (
           <div className="space-y-3">
-            <GroupIntro questions={grouped} />
-            <NoneApply caseId={caseId} s={part} onAdd={() => void addRow()} adding={adding} />
+            <GroupIntro questions={[...grouped, ...laterOfList.flatMap((s) => s.questions.filter((q) => q.group && !q.hidden))]} />
+            {listed1 ? <NoneApply caseId={caseId} s={part} onAdd={() => void addRow()} adding={adding} />
+              : !rows.length ? <Notice tone="info" title="No entries yet">Entries are added in the part before this one. With none, press Save and continue.</Notice> : null}
             {rows.map((r) => (
               <section key={r.row} aria-label={`Entry ${r.index + 1}`} className="space-y-4 rounded-xl border border-border bg-surface-raised p-4">
                 <div className="flex items-center justify-between gap-2">
                   <h2 className="text-sm font-semibold">Entry {r.index + 1}</h2>
-                  {removing === r.row ? (
+                  {!listed1 ? null : removing === r.row ? (
                     <span className="flex items-center gap-2 text-xs">Remove this entry?<Button type="button" size="sm" variant="destructive" onClick={() => void removeRow(r.row)}>Remove</Button><Button type="button" size="sm" variant="ghost" onClick={() => setRemoving(null)}>Keep</Button></span>
                   ) : <Button type="button" size="sm" variant="ghost" onClick={() => setRemoving(r.row)}><Trash2 aria-hidden />Remove</Button>}
                 </div>
@@ -726,7 +743,7 @@ function SqrPart({ view, index, go, order }: { view: View; index: number; go: (i
                 {grouped.filter((q) => inEntry(q, r.row, grouped)).map((q) => field(q, r.row))}
               </section>
             ))}
-            {rows.length ? <Button type="button" variant="secondary" className="h-11" busy={adding} onClick={() => void addRow()}><Plus aria-hidden />Add another</Button> : null}
+            {rows.length && listed1 ? <Button type="button" variant="secondary" className="h-11" busy={adding} onClick={() => void addRow()}><Plus aria-hidden />Add another</Button> : null}
           </div>
         ) : null}
         <div className="space-y-2 pt-2">
@@ -772,7 +789,7 @@ function ReconfirmLine({ caseId, q, a, changed }: { caseId: string; q: Question;
  *  first on their questionnaire: each is checked one by one (This is right, or Change in its part), before signing. */
 function RecordedForYou({ view, open }: { view: View; open: (i: number) => void }) {
   const { busy, reconfirm } = useReconfirm(view.case.id);
-  const items = view.sections.flatMap((s, i) => s.questions.flatMap((q) => (q.group ? q.rows.map((r) => ({ q, a: r.answer, i, s })) : [{ q, a: q.answer, i, s }])))
+  const items = view.sections.flatMap((s, i) => s.questions.filter(firstPiece).flatMap((q) => (q.group ? q.rows.map((r) => ({ q, a: r.answer, i, s })) : [{ q, a: q.answer, i, s }])))
     .filter((x): x is { q: Question; a: Answer; i: number; s: Section } => !!x.a?.awaits_client);
   if (!items.length) return null;
   return (
