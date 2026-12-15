@@ -70,6 +70,10 @@ Round 1 (`Reviewer: Changes 37528f1ddd6487a886b8385dc18b5518a2eb5eb9`; record in
   * QA-326 keeps main's edit (this PR left it unchanged);
   * QA-325 and QA-327 stay closed as main closed them (they are in `BUGS-CLOSED.md`; this PR never touched them).
   * `git show --remerge-diff --format= --stat c2bea7e595` gives `qa/BUGS.md | 7 -------` and 1 file changed: the resolution touches only that records file.
+* **Third merge of main, c8d6fa6eca (the tech lead, Lead 3, 15 Dec: 5f7868f0dc was dirty against main).** Two files conflicted:
+  * `qa/BUGS.md`: main's file is kept, and only this PR's 12 rows are added back (QA-138, 150, 173, 190, 202, 203, 267, 268, 269, 291, 321, 335). Main had changed none of them since the merge base, and main closed none of them. Every other row and line is main's: QA-286, QA-314 and QA-328 are gone as main has them. `BUGS-CLOSED.md` is main's, because this PR never changed it.
+  * `api/src/fill-case.ts`: main's MINOR-BATCH-R2 added a name lookup to `plainWhy` (the question's label, else the form's caption via `captionOfFact`), and this PR moved the by-hand list into `copyByHand`. Both are kept: `copyByHand(…, (w) => plainWhy(w, (f) => labels.get(f) ?? captionOfFact.get(f)))`.
+  * Checks on the merged head: `typecheck.mjs` shows no new type errors (15 known). `run-suites.sh --only` passed all 11 suites: `check_forms_minor_batch_f2.ts` 35/0, `check_forms_qa138_live_off_browser.cjs` 9/0, `check_minor_batch_r2_browser.ts` 25/25, `check_screen02_slice2.ts` 56/0, `check_b107_representative_copies.ts` 28/28, `check_bk13_zero_code_run.ts` 45/45, `check_c91_impact_ai.ts` 29/29, `check_qa182_no_box_words.ts` 8/8, `check_forms_qa193_batch_mark.ts` 18/18, gcore b4 and b5 PASS (exit 0).
 * **Pre-existing 1** (the same approve-then-write race in `releaseFills`, `releaseFormFieldCondition`, `releaseSupplies` and the other releasers, rooted in `screen02.ts:135-137`) and **Pre-existing 2** (ten other checks still write into or move files out of the shared `p2/runs`, for example `check_forms_c34_ai.ts`): not in this batch's rows. Questions 4 and 5 below.
 
 ## Explainer
