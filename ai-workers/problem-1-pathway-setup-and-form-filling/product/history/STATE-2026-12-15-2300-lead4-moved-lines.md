@@ -24,3 +24,9 @@ From STATE.md, moved for the 12 KB wall (word for word):
 🌊🟩 **Still in force:** Wave 1 then 2 only (`waves.py allow` before every start) and P-752 (a refused label, ready or reopen is done in the browser after the Lead's read): word for word in `product/history/STATE-2026-11-21-1335-lead14s3-start-here-P757-and-missed-checks.md`.
 🟥 **One action list (A164): `design/full-power-plan-2026-11-17.md`** (223 items from every set-up page after two independent reviews, buckets A-E; P-690) is the master for the move and the operating model; every Lead works it in order and ticks items there; nothing leaves it unless done or the founder drops it.
 **Context check every check (P-565 (2)):** `get_usage` on every running Mac session; 45% of the 1M window → tell it to write its hand-over; 50% → replace it; the Lead hands over at 200k beyond its start read (P-446). Full line word for word: `history/STATE-2026-11-14-1550-lead45s2-founder-asks-A59-and-context-check.md`.
+
+Lead 4 block, second part (moved 22:5x IST for the 12 KB wall, word for word):
+
+* **Film:** Film 1 (proven journeys) Wed 16 Dec; complete film Fri 18 Dec; film-ready Thu 17 Dec evening. Our-staff persona is Partial until SA7-AUTH-STG1 is proven. New Minor: the staging console card says "Local stand-in sign-in…" where none exists (SA7-AUTH-STG1 removes it).
+* **qa:** the after-merge retest brief went to https://claude.ai/code/session_0142rSKKApT7aEWCwSXNG7C4 at 22:5x (#7017, #7018, #7251, #7258, #7247, #7210, #7254, #7239; #7267 and #7272 once merged). The Mac PL-6 capture session local_b7eb52ee has waited for input since 07:15 IST (a permission prompt is the founder's).
+* **Refused to Leads (never routed around, P-892):** lane Reviewer lines, Ready for review, labels, closing PRs, re-running one CI part, and the bare "@mergifyio requeue" comment. These go to the founder via the desk. A founder line goes out only when the newest run of EVERY check on the exact head is green (API).
