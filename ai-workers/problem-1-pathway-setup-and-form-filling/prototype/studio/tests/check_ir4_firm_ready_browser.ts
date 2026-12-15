@@ -2,13 +2,13 @@
 // ready" checklist, walked in a browser on an isolated copy (its own database and port, never :4400), with the API read
 // underneath. A brand-new firm (made here the way sign-up leaves one: a firm, its Owner, the front office's seed) plus a
 // Case Officer of that firm. Each line has a pass and a fail:
-//   FR1 a new firm's Owner sees "0 of 6 done" and the six items in order, none done; fail: the Case Officer of the same
+//   FR1 a new firm's Owner sees "0 of 7 done" and the seven items in order, none done; fail: the Case Officer of the same
 //       firm sees only their own item, "Set your hours" (0 of 1), no firm-wide item, on the page and from the API;
 //   FR2 doing one item ticks it: the Case Officer saves their hours on My account › Availability, and back on Home their
 //       one item is done, so the list is gone; fail: the Owner's own "Set your hours" is still not done (it is each
 //       person's own), and the first read of Availability alone (the page makes "Normal hours") ticked nothing;
 //   FR3 the Owner sets the brand colour, then the logo, through Branding's own routes: after the colour alone the item is
-//       not done (both are asked), after the logo it is, "1 of 6 done", shown as done in words; fail: another firm's
+//       not done (both are asked), after the logo it is, "1 of 7 done", shown as done in words; fail: another firm's
 //       (sample-firm's) Owner sees its own state, untouched by this firm's branding;
 //   FR5 each other step's stored state (review N-1, I-1, N-3), on a second new firm with only its Owner, rows written as
 //       their own pages store them (labelled test data): an open invitation ticks Invite your team, a revoked, an expired
@@ -44,7 +44,7 @@ if (PORT === 4400 || DBNAME === "xr_studio_demo") { console.log("refused: never 
 const BASE = `http://localhost:${PORT}`, STUDIO = join(import.meta.dirname, "..");
 const SHOTS = join(STUDIO, "..", "..", "product", "screens", "IR-4", "screenshots"); mkdirSync(SHOTS, { recursive: true });
 const TAGS = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"];
-const ORDER = ["branding", "team", "hours", "web-form", "retainer", "billing"];
+const ORDER = ["branding", "team", "hours", "web-form", "retainer", "import", "billing"];   // PL-12 adds "import"
 const { ok, summary } = recorder();
 const run = Date.now().toString(36);
 const db = new PrismaClient({ adapter: new PrismaPg({ connectionString: `postgresql://xr_studio@127.0.0.1:54329/${DBNAME}`, options: "-c TimeZone=UTC" }) });
@@ -102,10 +102,10 @@ const noSideways = async (name: string, p: Page) => ok(`${name}: no sideways pag
 try {
   // ------------------------------------------------------------------------------------------------------ FR1
   const a0 = await ready(oTok), po = await open(oTok), s0 = await shown(po);
-  ok("IR-4 FR1 pass: a new firm's Owner gets 0 of 6 from the API, the six items in order, none done",
-    a0.total === 6 && a0.done === 0 && a0.items.map((i) => i.key).join() === ORDER.join() && a0.items.every((i) => !i.done), a0);
-  ok("IR-4 FR1 pass: Home shows \"Get your firm ready\", \"0 of 6 done\" and the six items, none done, above Needs you",
-    s0.count === "0 of 6 done" && s0.items.join() === ORDER.map((k) => `${k}:no`).join()
+  ok("IR-4 FR1 pass: a new firm's Owner gets 0 of 7 from the API, the seven items in order, none done",
+    a0.total === 7 && a0.done === 0 && a0.items.map((i) => i.key).join() === ORDER.join() && a0.items.every((i) => !i.done), a0);
+  ok("IR-4 FR1 pass: Home shows \"Get your firm ready\", \"0 of 7 done\" and the seven items, none done, above Needs you",
+    s0.count === "0 of 7 done" && s0.items.join() === ORDER.map((k) => `${k}:no`).join()
       && (await po.locator("[data-home] > section").first().getAttribute("data-firm-ready")) !== null
       && (await po.getByRole("heading", { name: "Get your firm ready" }).count()) === 1, s0);
   await po.screenshot({ path: join(SHOTS, "ir4-new-firm-owner-1440.png"), fullPage: true });
@@ -145,12 +145,12 @@ try {
   const logo = await call(oTok, "PUT", "/platform/branding/logo", undefined, form);
   await po.reload(); await po.locator("[data-firm-ready-count]").waitFor({ timeout: 30_000 }); await po.waitForLoadState("networkidle");
   const s2 = await shown(po);
-  ok("IR-4 FR3 pass: with the logo saved too, the item ticks itself: \"2 of 6 done\", branding and team marked Done in words",
-    logo.status === 200 && s2.count === "2 of 6 done" && s2.items.join() === "branding:yes,team:yes,hours:no,web-form:no,retainer:no,billing:no"
+  ok("IR-4 FR3 pass: with the logo saved too, the item ticks itself: \"2 of 7 done\", branding and team marked Done in words",
+    logo.status === 200 && s2.count === "2 of 7 done" && s2.items.join() === "branding:yes,team:yes,hours:no,web-form:no,retainer:no,import:no,billing:no"
       && (await po.locator('[data-firm-ready-item="branding"]').innerText()).includes("Done"), { logo: logo.status, s2 });
   const sample = await ready(sTok);
-  ok("IR-4 FR3 fail: another firm's Owner (sample-firm) reads its own six items, untouched by this firm's branding",
-    sample.total === 6 && sample.items.map((i) => i.key).join() === ORDER.join() && sample.items.find((i) => i.key === "branding")?.done === false, sample);
+  ok("IR-4 FR3 fail: another firm's Owner (sample-firm) reads its own seven items, untouched by this firm's branding",
+    sample.total === 7 && sample.items.map((i) => i.key).join() === ORDER.join() && sample.items.find((i) => i.key === "branding")?.done === false, sample);
 
   // ------------------------------------------------------------------------------------------------------ FR5
   const keyB = `ir4-b-${run}`, emailB = `ir4-owner-b-${run}@sample-firm.example.com`;
@@ -224,8 +224,8 @@ try {
     madeDefault.status === 200 && emptyDefault === false && weekend.status === 201 && createdDefault === false, { madeDefault: madeDefault.status, emptyDefault, weekend: weekend.status, createdDefault });
   const soloOwner = await db.platformStaff.findFirstOrThrow({ where: { firm: { key: "sample-solo" }, grants: { some: { role: "OWNER", endedAt: null } }, status: "ACTIVE" } });
   const solo = await ready(await signIn("sample-solo", soloOwner.email));
-  ok("IR-4 FR5 team: a one-seat plan's Owner (sample-solo) has no Invite your team, the other five steps stay",
-    solo.total === 5 && solo.items.map((i) => i.key).join() === ORDER.filter((k) => k !== "team").join(), solo);
+  ok("IR-4 FR5 team: a one-seat plan's Owner (sample-solo) has no Invite your team, the other six steps stay",
+    solo.total === 6 && solo.items.map((i) => i.key).join() === ORDER.filter((k) => k !== "team").join(), solo);
 
   // ------------------------------------------------------------------------------------------------------ FR4
   const kb = await open(oTok);

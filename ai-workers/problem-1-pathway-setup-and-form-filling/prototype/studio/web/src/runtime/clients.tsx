@@ -78,7 +78,7 @@ const MeCtx = React.createContext<Me | null>(null);
 /** /clients/*: the case area's frame around the staff pages. */
 export function ClientsApp() {
   return (
-    <Frame area="cases" title="Cases" home="/cases" staff controls={<><CaseAreaNav /><PersonPicker area="cases" /></>}>
+    <Frame area="cases" title="Cases" home="/cases" staff controls={<><CaseAreaNav /><PersonPicker /></>}>
       <SessionRestored>{/* QA-1075 */}
       <StaffOnly>
         <PlatformBanner />
@@ -165,7 +165,7 @@ function ClientListPage() {
             <td className="tabular-nums" data-client-cases={c.cases}>{c.cases ? c.cases : <span className="whitespace-nowrap text-text-muted">None yet</span>}</td>
           </tr>))}</Table>}
       {moreError ? <Notice tone="danger" title="More clients could not be loaded">{moreError}</Notice> : null}
-      {rows.length ? <div className="flex flex-wrap items-center gap-3 text-[13px] text-text-muted"><span role="status" data-client-count>{rows.length} of {total} client{total === 1 ? "" : "s"} shown{q ? ` for "${q}"` : ""}</span>{hasMore ? <Button size="sm" variant="secondary" busy={loading} onClick={() => void showMore()} data-show-more>Show more</Button> : null}</div> : null}
+      {rows.length ? <div className="flex flex-wrap items-center gap-3 text-sm text-text-muted"><span role="status" data-client-count>{rows.length} of {total} client{total === 1 ? "" : "s"} shown{q ? ` for "${q}"` : ""}</span>{hasMore ? <Button size="sm" variant="secondary" busy={loading} onClick={() => void showMore()} data-show-more>Show more</Button> : null}</div> : null}
     </div>
   );
 }

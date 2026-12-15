@@ -81,7 +81,7 @@ export function RuntimeApp() {
   const client = isClient(actor);
   return (
     <Frame area={client ? "client" : "cases"} workspace={!client} title={client ? "Your application" : "Cases"} home={client ? undefined : "/cases"} staff={!client}
-      controls={<>{client ? null : <CaseAreaNav />}<PersonPicker area={client ? "client" : "cases"} /></>}>
+      controls={<>{client ? null : <CaseAreaNav />}<PersonPicker /></>}>
       <SessionRestored>{/* QA-1075 */}
       {client ? null : <PlatformBanner />}
       <Routes>
@@ -109,7 +109,7 @@ function NotACasePerson() {
   const me = personOf(getActor());
   const officer = personOf(CASE_OFFICER)!;
   return (
-    <Frame area="cases" workspace title="Cases" home="/cases" staff controls={<PersonPicker area="cases" />}>
+    <Frame area="cases" workspace title="Cases" home="/cases" staff controls={<PersonPicker />}>
       <div className="mx-auto max-w-5xl space-y-4" data-not-case-person>
         <h1 className="text-2xl font-semibold">Cases</h1>
         <Notice title="Cases are worked by the firm" action={<Button size="sm" variant="secondary" onClick={() => setActor(CASE_OFFICER)} data-continue-as-officer>Continue as {officer.name} <ArrowRight /></Button>}>
@@ -129,7 +129,7 @@ type CaseRow = Omit<CaseListRow, "created_at"> & { created_at: string };
 function CaseCell({ c }: { c: Pick<CaseRow, "id" | "case_number" | "reference"> }) {
   return (
     <Link className="inline-flex min-h-6 flex-col justify-center text-text-link hover:underline" to={`/cases/${c.id}`} data-case-number={c.case_number}>
-      <span className="font-semibold tabular-nums whitespace-nowrap">{c.case_number}</span>{c.reference ? <>{" "}<span className="text-[13px] text-text-muted [overflow-wrap:anywhere]" data-case-own-reference>{c.reference}</span></> : null}
+      <span className="font-semibold tabular-nums whitespace-nowrap">{c.case_number}</span>{c.reference ? <>{" "}<span className="text-sm text-text-muted [overflow-wrap:anywhere]" data-case-own-reference>{c.reference}</span></> : null}
     </Link>
   );
 }
@@ -226,7 +226,7 @@ function CaseList() {
             <td><span className="flex flex-wrap gap-1"><Pill>{c.status === "OPEN" ? "Open" : c.status}</Pill>{atRisk.has(c.id) ? <AtRiskMark since={atRisk.get(c.id)!.marks[0]?.markedAt} /> : null}</span></td>
             <td className="hidden whitespace-nowrap md:table-cell">{opened(c.created_at)}</td>
           </tr>))}</Table>}
-      {rows.length && !onlyAtRisk ? <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[13px] text-text-muted"><span role="status" data-case-count>{rows.length} case{rows.length === 1 ? "" : "s"} shown{q ? ` for "${q}"` : ""}</span>{rows.some((c) => !c.filings) ? <span data-none-yet-note>"None yet": a case's applications appear once it is prepared.</span> : null}{next ? <Button size="sm" variant="secondary" busy={loading} onClick={() => void loadMore()}>Load more</Button> : null}</div> : null}
+      {rows.length && !onlyAtRisk ? <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-text-muted"><span role="status" data-case-count>{rows.length} case{rows.length === 1 ? "" : "s"} shown{q ? ` for "${q}"` : ""}</span>{rows.some((c) => !c.filings) ? <span data-none-yet-note>"None yet": a case's applications appear once it is prepared.</span> : null}{next ? <Button size="sm" variant="secondary" busy={loading} onClick={() => void loadMore()}>Load more</Button> : null}</div> : null}
       {open ? <NewCaseDialog close={close} initial={asked} /> : null}
     </div>
   );
@@ -249,7 +249,7 @@ function AtRiskCases({ rows, q, known }: { rows: AtRiskList["cases"]; q: string;
           <td><AtRiskMark since={c.marks[0]?.markedAt} /></td>
           <td className="text-sm">{c.marks.map((m) => dayText(m.dueOn)).join(", ")}</td>
         </tr>))}</Table>
-      <p role="status" className="text-[13px] text-text-muted" data-at-risk-count>{rows.length} at-risk case{rows.length === 1 ? "" : "s"} shown</p>
+      <p role="status" className="text-sm text-text-muted" data-at-risk-count>{rows.length} at-risk case{rows.length === 1 ? "" : "s"} shown</p>
     </div>
   );
 }
@@ -395,7 +395,7 @@ function ClientCasesPage() {
           </tr>))}</Table>
         </>}
       {moreError ? <Notice tone="danger" title="More cases could not be loaded">{moreError}</Notice> : null}
-      {next && !badBody ? <div className="flex items-center gap-3 text-[13px] text-text-muted"><span>More of {who.name}'s cases</span><Button size="sm" variant="secondary" busy={loading} onClick={() => void loadMore()}>Load more</Button></div> : null}
+      {next && !badBody ? <div className="flex items-center gap-3 text-sm text-text-muted"><span>More of {who.name}'s cases</span><Button size="sm" variant="secondary" busy={loading} onClick={() => void loadMore()}>Load more</Button></div> : null}
       {open ? <NewCaseDialog close={() => setOpen(false)} client={who.id} /> : null}
     </div>
   );
@@ -497,9 +497,9 @@ function CasePage() {
                 the answers, prepare the forms, or Ready to file after approval), and the client may still check. */}
             {!client ? <p className="text-xs text-text-muted">The client answers on their phone, for everyone travelling.</p>
               : cardState === "loading" ? <Skeleton className="mt-1.5 h-8 w-56" />
-              : cardState === "failed" ? <div className="mt-1.5 text-[13px]" data-client-card="failed"><p className="text-text-muted">Where the case stands for {client.name} could not be read.</p><Button size="sm" variant="secondary" className="mt-1.5" onClick={() => { void clientView.refetch(); void prep.refetch(); void rounds.refetch(); }}>Try again</Button></div>
-              : cardState === "submitted" ? <p className="mt-1.5 text-[13px] text-text-muted" data-client-card="submitted">Submitted to IRCC. Nothing more is asked of {client.name} on this case.</p>
-              : cardState === "in-review" && inReview ? <p className="mt-1.5 text-[13px] text-text-muted" data-client-card="in-review">{client.name} answers on their phone, for everyone travelling. Round {inReview.number} is with the representative of record now.</p>
+              : cardState === "failed" ? <div className="mt-1.5 text-sm" data-client-card="failed"><p className="text-text-muted">Where the case stands for {client.name} could not be read.</p><Button size="sm" variant="secondary" className="mt-1.5" onClick={() => { void clientView.refetch(); void prep.refetch(); void rounds.refetch(); }}>Try again</Button></div>
+              : cardState === "submitted" ? <p className="mt-1.5 text-sm text-text-muted" data-client-card="submitted">Submitted to IRCC. Nothing more is asked of {client.name} on this case.</p>
+              : cardState === "in-review" && inReview ? <p className="mt-1.5 text-sm text-text-muted" data-client-card="in-review">{client.name} answers on their phone, for everyone travelling. Round {inReview.number} is with the representative of record now.</p>
               : cardState === "client-answers" ? <div data-client-card="client-answers"><HandOff className="mt-1.5" {...handToClient} line={<>{client.name} answers on their phone, for everyone travelling.</>} /></div>
               : <div data-client-card={cardState}>
                   <HandOff className="mt-1.5" {...handToClient} line={<>{client.name} has answered every part and can still check the answers.</>} />

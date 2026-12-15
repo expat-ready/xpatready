@@ -4,7 +4,7 @@ import { z } from "zod";
 
 export const IdentityCheck = z.object({
   id: z.string(), method: z.string(), methodDetail: z.string().nullable(), documentType: z.string().nullable(), issuingCountry: z.string().nullable(),
-  documentExpiry: z.string().nullable(), documentNumberLast4: z.string().nullable(), details: z.array(z.string()), hasCopy: z.boolean(),
+  documentExpiry: z.string().nullable(), expired: z.boolean(), documentNumberLast4: z.string().nullable(), details: z.array(z.string()), hasCopy: z.boolean(),
   checkedBy: z.object({ staffId: z.string(), name: z.string() }), checkedAt: z.string(),
 });
 export type IdentityCheck = z.infer<typeof IdentityCheck>;
@@ -27,3 +27,8 @@ export const COPY_MAX_BYTES = 10 * 1024 * 1024;
 export const COPY_TOO_LARGE = "At most 10 MB.";
 /** The retainer Send's warning, word for word (retainers/service.ts), shown here while no check is recorded. */
 export const noCheckLine = (name: string) => `No identity check is recorded for ${name || "the signer"}.`;
+/** QA-612 (P-1025): a check whose document has expired no longer counts for the Send; its row says so. */
+export const EXPIRED_MARK = "Expired";
+export const EXPIRED_ONLY = "Every recorded check's document has expired. Record a check of a current document before the retainer is sent.";
+/** The retainer Send's warning when every recorded check's document has expired, word for word (retainers/service.ts). */
+export const expiredOnlyLine = (name: string) => `No in-date identity check is recorded for ${name || "the signer"}.`;
