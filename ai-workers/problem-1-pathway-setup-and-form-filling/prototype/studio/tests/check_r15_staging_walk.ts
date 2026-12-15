@@ -39,7 +39,7 @@ import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { chromium, type Browser, type BrowserContext, type Page } from "playwright";
 import launchLib from "../acceptance/lib/launch-options.cjs";
-import { compareDecoys, MIN_DECOYS, realShape, type Start } from "./lib/passkey-decoy-probe.ts";
+import { compareDecoys, realShape, type Start } from "./lib/passkey-decoy-probe.ts";
 
 /** Report only on its first runs; "fail" once the tech lead says so. */
 const WALK_GATE = "warn" as "warn" | "fail";

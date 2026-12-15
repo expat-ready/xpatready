@@ -57,8 +57,8 @@ export function compareDecoys(real: Start[], decoys: Start[], least = MIN_DECOYS
     }
   });
   out.push({ ok: !bad.length, line: bad.length ? `the decoys differ from a real start: ${bad.slice(0, 6).join("; ")}${bad.length > 6 ? ` (+${bad.length - 6} more)` : ""}` : `every decoy has a real start's keys in its order, its rpId, timeout and userVerification, a challenge of its length and allowCredentials items with its keys` });
-  const ch = decoys.map((d) => (isObj(d.options) ? d.options.challenge : undefined)).filter((c) => typeof c === "string");
-  out.push({ ok: new Set(ch).size === ch.length && !ch.includes(ro.challenge), line: `each decoy's challenge is fresh (${new Set(ch).size} different of ${ch.length}, none the real one's)` });
+  const ch = decoys.map((d) => (isObj(d.options) ? d.options.challenge : undefined)).filter((c): c is string => typeof c === "string");
+  out.push({ ok: new Set(ch).size === ch.length && !ch.some((c) => c === ro.challenge), line: `each decoy's challenge is fresh (${new Set(ch).size} different of ${ch.length}, none the real one's)` });
   const rm = median(real.map((s) => s.ms)), dm = median(decoys.map((s) => s.ms)), diff = Math.round(dm - rm);
   out.push({ ok: decoys.length > 0 && Math.abs(diff) <= TIMING_MS, line: `answer time: real median ${Math.round(rm)} ms (${real.length}), decoy median ${Math.round(dm)} ms (${decoys.length}), ${diff >= 0 ? "+" : ""}${diff} ms (at most ${TIMING_MS} ms apart)` });
   return out;
