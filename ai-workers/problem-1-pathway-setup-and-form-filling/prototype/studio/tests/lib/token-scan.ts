@@ -30,7 +30,8 @@ const onToken = (suffix: string | undefined) => {
 };
 // Every CSS radius property, whole or one corner, in kebab or camel case (breaker r1 B3-B5): border-radius,
 // border-top-left-radius, borderStartStartRadius, ...
-const PROP = String.raw`border-?(?:(?:top|bottom|start|end)-?(?:left|right|start|end)-?)?radius`;
+// With a -webkit- prefix too (PL-22c breaker r1 m2: WebkitBorderRadius, -webkit-border-radius).
+const PROP = String.raw`(?:-?webkit-?)?border-?(?:(?:top|bottom|start|end)-?(?:left|right|start|end)-?)?radius`;
 const PROP_KEY = new RegExp(`^${PROP}$`, "i");
 const CSS_DECL = new RegExp(String.raw`(?<![\w-])(${PROP})\s*:\s*([^;"'\`}\]]+)`, "gi");
 // A Tailwind radius variable redefined (breaker r1 m1): rounded-lg then draws whatever --radius-lg says.
@@ -45,8 +46,8 @@ const tokenValue = (e: ts.Expression) => (ts.isStringLiteral(e) || ts.isNoSubsti
  *  run time (`rounded-${s}`, "rounded-" + "md") is not resolved: a code check cannot know its value. */
 export function scanFile(file: string, text: string): { radii: string[]; hex: string[] } {
   const radii: string[] = [], hex: string[] = [];
-  if (/\.css$/.test(file)) { const t = text.replace(/\/\*[\s\S]*?\*\//g, ""); scanString(t, radii, hex); return { radii, hex }; }
-  const src = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true, /\.[jt]sx$/.test(file) ? ts.ScriptKind.TSX : ts.ScriptKind.TS);
+  if (/\.s?css$/.test(file)) { const t = text.replace(/\/\*[\s\S]*?\*\//g, ""); scanString(t, radii, hex); return { radii, hex }; }
+  const src = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true, /\.[jt]sx$/.test(file) ? ts.ScriptKind.TSX : /\.[cm]?js$/.test(file) ? ts.ScriptKind.JS : ts.ScriptKind.TS);
   const walk = (n: ts.Node) => {
     if (ts.isStringLiteral(n) || ts.isNoSubstitutionTemplateLiteral(n) || ts.isTemplateHead(n) || ts.isTemplateMiddle(n) || ts.isTemplateTail(n) || ts.isJsxText(n)) scanString(n.text, radii, hex);
     if (ts.isPropertyAssignment(n)) {
@@ -55,6 +56,15 @@ export function scanFile(file: string, text: string): { radii: string[]; hex: st
       if (/^--radius/i.test(k)) radii.push(n.getText(src));
     }
     if (ts.isShorthandPropertyAssignment(n) && PROP_KEY.test(n.name.text)) radii.push(n.getText(src)); // { borderRadius }: a value the check cannot read
+    // el.style.borderRadius = "6px" and el.style.setProperty("border-radius", "6px") (PL-22c breaker r1 m2).
+    if (ts.isBinaryExpression(n) && n.operatorToken.kind === ts.SyntaxKind.EqualsToken && (ts.isPropertyAccessExpression(n.left) || ts.isElementAccessExpression(n.left))) {
+      const k = ts.isPropertyAccessExpression(n.left) ? n.left.name.text : keyText(n.left.argumentExpression, src);
+      if (PROP_KEY.test(k) && !tokenValue(n.right)) radii.push(n.getText(src));
+    }
+    if (ts.isCallExpression(n) && ts.isPropertyAccessExpression(n.expression) && n.expression.name.text === "setProperty" && n.arguments.length >= 2) {
+      const [k, v] = n.arguments;
+      if ((ts.isStringLiteral(k) || ts.isNoSubstitutionTemplateLiteral(k)) && (PROP_KEY.test(k.text) || /^--radius/i.test(k.text)) && !tokenValue(v)) radii.push(n.getText(src));
+    }
     ts.forEachChild(n, walk);
   };
   walk(src);

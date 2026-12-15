@@ -45,7 +45,7 @@ export function judge(files: [string, string][]) {
   return { left, swept, rose, fell };
 }
 
-const read = () => (readdirSync(SRC, { recursive: true }) as string[]).filter((f) => /\.(?:[jt]sx?|m?js|css)$/.test(f) && !f.endsWith(".d.ts")).map((f) => [f.split("\\").join("/"), readFileSync(join(SRC, f), "utf8")] as [string, string]);
+const read = () => (readdirSync(SRC, { recursive: true }) as string[]).filter((f) => /\.(?:[jt]sx?|[cm][jt]s|s?css)$/.test(f) && !f.endsWith(".d.ts")).map((f) => [f.split("\\").join("/"), readFileSync(join(SRC, f), "utf8")] as [string, string]);
 const all = read();
 ok("PL-22c setup: web/src is read (at least 500 code files)", all.length >= 500, all.length);
 
@@ -68,6 +68,19 @@ ok("PL-22c 2 mutation: one more off-token radius in an area still to sweep fails
 const oneFile = all.find(([f, t]) => f.startsWith("runtime/") && t.includes("rounded-md"))?.[0];
 const cut = judge(all.map(([f, t]) => [f, f === oneFile ? t.replace("rounded-md", "rounded-lg") : t] as [string, string]));
 ok("PL-22c 2 fail case: one off-token radius removed from an area still to sweep, with LEFT not lowered, fails the guard", !!oneFile && cut.fell.some((r) => r.startsWith("runtime/")), cut.fell);
+const M2: Record<string, [string, string]> = {
+  "WebkitBorderRadius: 6": ["pages/x.tsx", `const s = { WebkitBorderRadius: 6 };`],
+  "-webkit-border-radius in CSS": ["pages/x.css", `.a { -webkit-border-radius: 6px; }`],
+  'el.style.borderRadius = "6px"': ["pages/x.tsx", `el.style.borderRadius = "6px";`],
+  'el.style["borderTopLeftRadius"] = "6px"': ["pages/x.tsx", `el.style["borderTopLeftRadius"] = "6px";`],
+  'setProperty("border-radius", "6px")': ["pages/x.ts", `el.style.setProperty("border-radius", "6px");`],
+  "rounded-md in a .cjs file": ["pages/x.cjs", `module.exports = "rounded-md";`],
+  "rounded-md in a .mts file": ["pages/x.mts", `export const a = "rounded-md";`],
+  "#123456 in a .scss file": ["pages/x.scss", `.a { color: #123456; }`],
+};
+const m2Missed = Object.entries(M2).filter(([, [f, s]]) => judge([[f, s]]).swept.length !== 1).map(([k]) => k);
+ok("PL-22c 2 fail case: the breaker's round 1 forms (-webkit- radius, a radius set by assignment or setProperty, .cjs/.mts/.scss files) are each found once", m2Missed.length === 0, m2Missed);
+ok("PL-22c 2: a radius set by assignment or setProperty to a token is not counted", judge([["pages/x.ts", `el.style.borderRadius = "var(--er-radius-md)"; el.style.setProperty("border-radius", "var(--er-radius-sm)");`]]).swept.length === 0);
 ok("PL-22c 2: the generated tokens.css is not read (its colours are the token file's)", judge([["styles/tokens.css", ":root{--a:#123456}"]]).swept.length === 0 && !judge([["styles/tokens.css", ":root{--a:#123456}"]]).left["styles/"]);
 ok("PL-22c 2: a comment naming a colour or a radius is not code", judge([["pages/x.tsx", "// was #7c3aed and rounded-md\nexport const a = 1;"]]).swept.length === 0);
 ok("PL-22c 2: the shared scan still finds PL-22b's forms (hex joined by _, a one-corner radius in code)", rawHex("x.tsx", `const a = "shadow-[0_0_0_1px_#7c3aed]";`) === 1 && offTokenRadii("x.tsx", `const s = { borderTopLeftRadius: 6 };`).length === 1);
