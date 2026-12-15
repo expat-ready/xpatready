@@ -6,7 +6,7 @@ import { TestsTab } from "@/components/answer-keys";
 import { nextStepHref, STEP_LABEL, tabCounts, tabSteps, type BadgeTab, type ItemKind } from "../../../contracts/setup-checklist";
 import { ArrowRight, Plus, Sparkles } from "lucide-react";
 import { useWhere, type Crumb } from "@/components/frame"; // BK-3: one "where am I" line
-import { CATALOGUE_URL_KEY, STATUS_WORD } from "@/pages/programs";
+import { CATALOGUE_URL_KEY, PATHWAY_LABEL, STATUS_WORD } from "@/pages/programs";
 import { StepTip, useNextStep } from "@/components/next-step";
 import { StatusChip, TipProvider } from "@/components/status";
 import { useApi } from "@/lib/api";
@@ -61,8 +61,13 @@ function placeOf(d: CombinationView): { crumbs: Crumb[]; back: { to: string; lab
   const backTo = (() => { try { return sessionStorage.getItem(CATALOGUE_URL_KEY) ?? "/content"; } catch { return "/content"; } })();
   const pw = d.pathway?.client_type === "CORPORATE" ? "pw=CORPORATE&" : "";
   const leafKey = d.path?.[d.path.length - 1]?.key;
-  const levelLink = (n: CombinationView["path"][number]) => n.level === "Pathway" ? `/content?${pw}f=all` : n.level === "Program" ? `/content?${pw}prog=${encodeURIComponent(n.key)}&sel=${encodeURIComponent(leafKey)}` : `/content?${pw}under=${encodeURIComponent(n.key)}&sel=${encodeURIComponent(leafKey)}`;
-  return { crumbs: [{ label: "Immigration programs", to: backTo }, ...(d.path ?? []).map((n) => ({ label: n.label, to: levelLink(n), title: `${n.level}: show the list for ${n.label}`, className: PLACE_TEXT[n.level], place: n.level }))], back: { to: backTo, label: "Immigration programs" } };
+  // QA-1313: the line starts with the Pathway type (Retail · Corporate and employers), as the cards' path does; the type
+  // opens its whole list, the Pathway only its own combinations.
+  const sel = `sel=${encodeURIComponent(leafKey)}`;
+  const type = d.pathway ? PATHWAY_LABEL[d.pathway.client_type === "CORPORATE" ? "CORPORATE" : "INDIVIDUAL"] : null;
+  const typeCrumb: Crumb[] = type ? [{ label: type, to: `/content?${pw}f=all&${sel}`, title: `Pathway type: show every ${type} combination`, place: "Pathway type" }] : [];
+  const levelLink = (n: CombinationView["path"][number]) => n.level === "Pathway" ? `/content?${pw}p=${encodeURIComponent(n.key)}&${sel}` : n.level === "Program" ? `/content?${pw}prog=${encodeURIComponent(n.key)}&sel=${encodeURIComponent(leafKey)}` : `/content?${pw}under=${encodeURIComponent(n.key)}&sel=${encodeURIComponent(leafKey)}`;
+  return { crumbs: [{ label: "Immigration programs", to: backTo }, ...typeCrumb, ...(d.path ?? []).map((n) => ({ label: n.label, to: levelLink(n), title: `${n.level}: show the list for ${n.label}`, className: PLACE_TEXT[n.level], place: n.level }))], back: { to: backTo, label: "Immigration programs" } };
 }
 
 export function CombinationPage() {

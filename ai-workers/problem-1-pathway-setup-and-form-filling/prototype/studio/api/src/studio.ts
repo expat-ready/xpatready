@@ -432,7 +432,8 @@ export class Studio {
     const loaded = await this.db.auditEvent.findFirst({ where: { workspaceId: c.workspaceId, action: "loaded", entity: "sample inputs" }, orderBy: { at: "desc" }, select: { at: true } });
     // Some steps name the combination by id, others by key (submitted, released): either counts.
     const since = loaded ? await this.db.auditEvent.count({ where: { workspaceId: c.workspaceId, at: { gt: loaded.at }, OR: [{ combinationId: c.id }, { entityKey: c.combinationKey }] } }) : 0;
-    return since ? "Sample: from the sample inputs; its setup has changed since they were loaded." : c.basisNote;
+    // QA-1313: plain words.
+    return since ? "Sample combination, changed since the sample was loaded." : c.basisNote;
   }
 
   async combination(id: string) {
