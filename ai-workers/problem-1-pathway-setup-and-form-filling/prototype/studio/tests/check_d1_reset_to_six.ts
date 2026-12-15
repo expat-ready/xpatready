@@ -119,7 +119,13 @@ const orphans = () => sql(`select table_name from information_schema.columns whe
   const ghost = randomUUID();
   sql(`insert into gov_form_def (id, workspace_id, form_key, display_name) values ('${randomUUID()}', '${ghost}', 'd1-ghost', 'D1 ghost form')`);
   sql(`insert into audit_event (id, workspace_id, actor, action, entity, summary) values ('${randomUUID()}', '${ghost}', 'user-A', 'test', 'd1 ghost', 'planted')`);
+  // RESET-CASE-CLIENT (main-smoke part 19, run 49459621729): a case client is walled (CS-W4), so the plain sweep missed
+  // one made in the old workspace after the case side was wiped (FO-8's won-prospect catch-up); planted here as a Sample firm's.
+  const [firmId, firmKey] = sql(`select id::text || '|' || key from platform_firm order by created_at limit 1`).split("|");
+  const ghostClient = randomUUID();
+  sql(`insert into case_client (id, workspace_id, firm_key, firm_id, client_number, display_name, display_kind, fo_person_id, created_by) values ('${ghostClient}', '${ghost}', '${firmKey}', '${firmId}', 99001, 'D1 ghost client', 'PERSON', '${randomUUID()}', 'd1-test')`);
   const swept = await call("POST", "/demo/reset-to-six", { confirm: "RESET" });
+  ok("D1 pass (RESET-CASE-CLIENT): a case client of a workspace that no longer exists is removed by the next reset (the plain sweep cannot see it: walled)", swept.status < 300 && n(`select count(*) from case_client where id='${ghostClient}'`) === 0, { status: swept.status, left: n(`select count(*) from case_client where id='${ghostClient}'`) });
   ok("D1 pass (break M1): rows of a workspace that no longer exists (left by an earlier race) are removed by the next reset", swept.status < 300 && n(`select count(*) from gov_form_def where workspace_id='${ghost}'`) === 0 && n(`select count(*) from audit_event where workspace_id='${ghost}'`) === 0 && orphans().length === 0, orphans());
 
   // A failure midway leaves a clear state: this copy's database refuses the third combination, so the load part stops

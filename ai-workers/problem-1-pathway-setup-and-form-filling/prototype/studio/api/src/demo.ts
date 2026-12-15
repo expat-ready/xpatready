@@ -7,7 +7,7 @@
 // and after so "unchanged" is checked, not asserted.
 import { HttpException, HttpStatus, Inject, Injectable, type OnModuleInit } from "@nestjs/common";
 import { ModuleRef } from "@nestjs/core";
-import type { Prisma } from "@prisma/client";
+import { Prisma } from "@prisma/client";
 import { createHash } from "node:crypto";
 import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync } from "node:fs";
 import { join } from "node:path";
@@ -632,6 +632,10 @@ export class Demo implements OnModuleInit {
       // L9: and any left by a reset made before this fix.
       await tx.$executeRaw`DELETE FROM person_role r WHERE NOT EXISTS (SELECT 1 FROM workspace w WHERE w.id = r.workspace_id)`;
     });
+    // RESET-CASE-CLIENT (main-smoke part 19, run 49459621729): the cached id is forgotten as soon as the old workspace is
+    // gone, so FO-8's won-prospect catch-up (case-clients/live.ts, every few seconds) makes its next client in the fresh
+    // workspace, never again in the deleted one; a client it made meanwhile is cleared by the sweep just below.
+    this.ws.forget();
     await this.sweepOrphans();
     const dir = VAR("demo");
     if (dir.startsWith(join(VAR_ROOT, "workspaces")) && existsSync(dir)) rmSync(dir, { recursive: true, force: true });
@@ -717,6 +721,27 @@ export class Demo implements OnModuleInit {
       }
       left = blocked;
     }
+    await this.sweepOrphanClients();
+  }
+
+  /** RESET-CASE-CLIENT (D1 break M1; main-smoke part 19, run 49459621729): case_client is walled (CS-W4), so the plain
+   *  sweep above sees none of its rows and a client of a deleted workspace stayed. Such a client is made when FO-8's
+   *  won-prospect catch-up (or an AG18-PEOPLE people import, case-clients/import-client.ts) writes into the workspace
+   *  while a reset deletes it, after wipeCaseSide. Cleared here on the reset's named bypass use, with one platform.bypass
+   *  line on each firm's own trail (a firm-less one, naming the step, for a client with no firm), after the cases and
+   *  employer locations (which point at a client, ON DELETE RESTRICT) have gone: a client one of them still points at is
+   *  left for a later reset, never forced. Never a row of a workspace that exists; normally no row, and then no line. */
+  private async sweepOrphanClients() {
+    const gone = Prisma.sql`NOT EXISTS (SELECT 1 FROM workspace w WHERE w.id = c.workspace_id)`;
+    try {
+      await asBypass("platform.demo.reset", () => this.db.$transaction(async (tx) => {
+        const firms = await tx.$queryRaw<{ firm_id: string | null }[]>`SELECT DISTINCT c.firm_id::text AS firm_id FROM case_client c WHERE ${gone}`;
+        if (!firms.length) return;
+        for (const f of firms) if (f.firm_id) await touchFirm(tx, f.firm_id); else await touchPlatform(tx, { step: "demo.reset.orphan-clients" });
+        await tx.$executeRaw`DELETE FROM case_client c WHERE ${gone}
+          AND NOT EXISTS (SELECT 1 FROM runtime_case r WHERE r.client_id = c.id) AND NOT EXISTS (SELECT 1 FROM corp_employer_location l WHERE l.client_id = c.id)`;
+      }));
+    } catch (e) { console.error(`demo reset: clients of a deleted workspace not cleared (tried again on the next reset): ${(e as Error).message}`); }
   }
 
   actors() { return ACTORS; }
