@@ -14,6 +14,7 @@ import { join } from "node:path";
 import { fundsPdf } from "../../acceptance/lib/fixtures.ts";
 import { countryOptions } from "../../engine/runtime/client-words.ts";
 import { STUDIO } from "./core.ts";
+import type { DemoFrontOfficeFile } from "./demo-front-office.ts";
 import { sampleFamilyFile } from "./sample-case.ts";
 import type { StoryValidated } from "./sample-validated.ts";
 
@@ -482,10 +483,38 @@ async function copyOf(r: Routes, officer: string, caseId: string, i: { form?: st
   throw new Stop(`Fill ${i.form}: still filling after 90 s`);
 }
 
-/** C10.2 row 16: the thin second case, opened on release 1 by the case officer (before release 2 goes out). */
+/** QA-1307: whether the demo front office (samples/demo-front-office.json) signs this person's retainer, which wins the
+ *  prospect and so makes them the firm's client (FO-8, case-clients/prospect-won.ts). */
+export function wonInFrontOffice(name: string, file: Pick<DemoFrontOfficeFile, "leads"> = JSON.parse(readFileSync(join(STUDIO, "samples", "demo-front-office.json"), "utf8"))): boolean {
+  const key = (v: string) => v.normalize("NFKC").replace(/\s+/g, " ").trim().toLowerCase();
+  return file.leads.some((l) => l.retainer?.signed === true && key(`${l.givenNames} ${l.familyName}`) === key(name));
+}
+
+/** QA-1307: the firm's person client named `name` on its Clients list (GET /runtime/clients, as `actor`), or null. A won
+ *  prospect's client is made by the won-prospect poll (case-clients/live.ts, about every 10 s), so with `waitMs` the list
+ *  is read again until it shows, at most that long. */
+export async function clientNamed(r: Pick<Routes, "call">, actor: string, name: string, waitMs = 0, stepMs = 1_000): Promise<string | null> {
+  const key = (v: string) => v.normalize("NFKC").replace(/\s+/g, " ").trim().toLowerCase();
+  const until = Date.now() + waitMs;
+  for (;;) {
+    const got = await r.call(actor, "GET", `/runtime/clients?query=${encodeURIComponent(name)}`);
+    const rows = got.status < 300 ? ((got.body as { clients?: { id: string; display_name: string; display_kind: string }[] } | null)?.clients ?? []) : [];
+    const hit = rows.filter((c) => c.display_kind === "PERSON" && key(c.display_name) === key(name));
+    if (hit.length) return hit[hit.length - 1].id;   // the list is newest first: the person's first client
+    if (Date.now() >= until) return null;
+    await new Promise((res) => setTimeout(res, stepMs));
+  }
+}
+/** How long the thin case waits for the won prospect's client: the poll's 10 s, a few times over. */
+export const WON_CLIENT_WAIT_MS = 60_000;
+
+/** C10.2 row 16: the thin second case, opened on release 1 by the case officer (before release 2 goes out). QA-1307: its
+ *  principal is a person the demo front office already won (a client with no case, "Open a case?"), so the case is opened
+ *  for that client (NewCase.clientId, CS-K1), never as a second client record of the same person. */
 export async function openThinCase(r: Routes, combinationId: string, s: StorySample = storySample()): Promise<{ caseId: string | null; release: number | null; why: string | null }> {
   const t = s.thin_case;
-  const made = await r.call("user-O", "POST", "/runtime/cases", { combinationId, reference: t.reference, clientActor: t.client, principal: { displayName: t.principal }, idempotencyKey: "sample-vv-thin-1" });
+  const clientId = await clientNamed(r, "user-O", t.principal, wonInFrontOffice(t.principal) ? WON_CLIENT_WAIT_MS : 0);
+  const made = await r.call("user-O", "POST", "/runtime/cases", { combinationId, reference: t.reference, clientActor: t.client, principal: { displayName: t.principal }, idempotencyKey: "sample-vv-thin-1", ...(clientId ? { clientId } : {}) });
   const b = made.body as { id?: string; pin?: { release_version?: number } } | null;
   return made.status < 300 ? { caseId: b?.id ?? null, release: b?.pin?.release_version ?? null, why: null } : { caseId: null, release: null, why: words(made) };
 }

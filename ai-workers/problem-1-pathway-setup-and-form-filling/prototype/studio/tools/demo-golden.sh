@@ -6,7 +6,8 @@
 #   3. POST /api/demo/golden/finish: walk residue closed or marked lost through the front office's services, then the
 #      check: values in >= 4 pipeline stages, >= 3 of the family case's 4 filings submitted, no name on the residue list;
 #      QA-1081: no form copy of the family case out of date, its readiness open on one filing that waits only for the
-#      representative's review and the validated copy (Validate in Adobe is a person's step, never simulated).
+#      representative's review and the validated copy (Validate in Adobe is a person's step, never simulated);
+#      QA-1307: each person has one client record on Clients (no person listed twice).
 # Exit 0 only when the check passes. Only http://localhost; no model call (US$0). Run before a recording, or on a schedule.
 #   bash studio/tools/demo-golden.sh            # the demo on :4400
 #   bash studio/tools/demo-golden.sh 4473       # an isolated copy
@@ -37,5 +38,5 @@ done
 
 body=$(node -e 'console.log(JSON.stringify({confirm:"RESET", ...(process.argv[1] ? {familyCaseId: process.argv[1]} : {})}))' "$family")
 out=$(curl -sS --max-time 120 -X POST -H "x-actor: $ACTOR" -H "content-type: application/json" -d "$body" "$BASE/demo/golden/finish")
-printf '%s' "$out" | json '`residue: ${v.sweep.leadsClosed} leads closed, ${v.sweep.prospectsLost} prospects marked lost${v.sweep.why ? " ("+v.sweep.why+")" : ""}\npipeline: values in ${v.check.valuedStages.length} stages (${v.check.valuedStages.join(", ")})\ncase: ${v.check.submitted} of ${v.check.filings} filings submitted\nforms: ${(v.check.outOfDate || ["not read"]).length ? "out of date: " + (v.check.outOfDate || ["not read"]).join(", ") : "no copy out of date"}\nreadiness: ${v.check.readiness ? `open: ${v.check.readiness.open.join(", ") || "none"}; waits for ${v.check.readiness.waitsFor.join(" and ") || "nothing"}${v.check.readiness.mustFix.length ? "; Must fix: " + v.check.readiness.mustFix.join(" | ") : ""}` : "not read"}\nresidue names left: ${v.check.residueLeft.length ? v.check.residueLeft.join(", ") : "none"}\n${v.ok ? "PASS" : "FAIL"}  golden demo copy at ${v.at}`' || { echo "FAIL  $out"; exit 1; }
+printf '%s' "$out" | json '`residue: ${v.sweep.leadsClosed} leads closed, ${v.sweep.prospectsLost} prospects marked lost${v.sweep.why ? " ("+v.sweep.why+")" : ""}\npipeline: values in ${v.check.valuedStages.length} stages (${v.check.valuedStages.join(", ")})\ncase: ${v.check.submitted} of ${v.check.filings} filings submitted\nforms: ${(v.check.outOfDate || ["not read"]).length ? "out of date: " + (v.check.outOfDate || ["not read"]).join(", ") : "no copy out of date"}\nreadiness: ${v.check.readiness ? `open: ${v.check.readiness.open.join(", ") || "none"}; waits for ${v.check.readiness.waitsFor.join(" and ") || "nothing"}${v.check.readiness.mustFix.length ? "; Must fix: " + v.check.readiness.mustFix.join(" | ") : ""}` : "not read"}\nresidue names left: ${v.check.residueLeft.length ? v.check.residueLeft.join(", ") : "none"}\nclients: ${!v.check.twiceAsClient ? "not read" : v.check.twiceAsClient.length ? "listed twice: " + v.check.twiceAsClient.join("; ") : "each person once"}\n${v.ok ? "PASS" : "FAIL"}  golden demo copy at ${v.at}`' || { echo "FAIL  $out"; exit 1; }
 [ "$(printf '%s' "$out" | json 'v.ok === true ? "yes" : "no"')" = "yes" ] || exit 1
