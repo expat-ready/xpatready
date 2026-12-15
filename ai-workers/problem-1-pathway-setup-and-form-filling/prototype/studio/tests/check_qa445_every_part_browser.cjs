@@ -25,7 +25,9 @@ const ok = (name, c, detail) => { c ? pass++ : fail++; console.log(`${c ? "PASS"
 
 // The client's own view, in the order the questionnaire shows it (questionnaire.tsx byPerson: person by person in the
 // case's order, a relative right after their person) and partState's "done" (a check on the part, an answer needing a
-// fix, a required question unanswered, or nothing answered and not passed on this device: not done).
+// fix, a required question unanswered, or nothing answered and not passed on this device: not done; QA-1127: a part whose
+// every question is hidden is done once its person has answered something, and a later piece of a list with no entries
+// is done when the list's "none apply" is).
 const clientParts = async (caseId, passed) => {
   const v = (await call("GET", `/runtime/cases/${caseId}/questionnaire`, "user-P")).body;
   // QA439-DECIDERS-FIRST: as questionnaire.tsx personAt, the application's parts right after the principal's.
@@ -34,7 +36,10 @@ const clientParts = async (caseId, passed) => {
   return [...v.sections].sort((a, b) => at(a.subjectId) - at(b.subjectId)).map((s) => {
     const k = `${s.subjectId}|${s.section}`;
     const invalid = s.questions.some((q) => (q.group ? q.rows.some((r) => r.answer?.problems.length) : q.answer?.problems.length));
-    const done = !v.checks.some((c) => c.subjectId === s.subjectId && c.section === s.section) && !invalid && !s.missing.length && (s.answered > 0 || passed.has(k));
+    const clean = !v.checks.some((c) => c.subjectId === s.subjectId && c.section === s.section) && !invalid && !s.missing.length;
+    const allHidden = s.questions.length > 0 && s.questions.every((q) => q.hidden) && !s.group && v.sections.some((x) => x.subjectId === s.subjectId && x.answered > 0);
+    const laterList = s.list_piece && s.list_piece.index > 1 && s.group?.rows === 0;
+    const done = clean && (laterList ? !!s.group.none_apply?.value : allHidden || s.answered > 0 || passed.has(k));
     return { key: k, title: s.title, done };
   });
 };
