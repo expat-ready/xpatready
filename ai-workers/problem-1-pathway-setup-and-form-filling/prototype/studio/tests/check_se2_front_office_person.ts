@@ -13,7 +13,8 @@
 //      billing pages' reads answer 200 and an Owner-only read 403 (the Owner: 200).
 // Mutation: map `billing` to OWNER in rolesOf → S1's "exactly" line and S4/S5's "no Owner key" lines fail.
 // Sample people only; no browser, no model call (US$0).
-//   zsh studio/tools/isolated.sh runtime_se2 4461 start AI_LIVE=off PLATFORM_IDENTITY=local && tsx --tsconfig studio/api/tsconfig.json studio/tests/runtime/setup_visitor_visa.ts 4461 xr_studio_runtime_se2 && tsx --tsconfig studio/api/tsconfig.json studio/tests/check_se2_front_office_person.ts 4461 xr_studio_runtime_se2
+//   zsh studio/tools/isolated.sh runtime_se2 4461 start AI_LIVE=off PLATFORM_IDENTITY=local && tsx studio/tests/check_se2_front_office_person.ts 4461 xr_studio_runtime_se2
+//   (the suite releases the Visitor visa on the copy itself when it is missing: tests/runtime/setup_visitor_visa.ts)
 import { execFileSync } from "node:child_process";
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -159,8 +160,11 @@ if (!PORT || !COPY_DB) {
 
     // S6 (breaker B1, reviewer I2; Lead 7's ruling: one person, Admin + Billing and finance): the Admin role holds
     // agent/case:edit, so signed in the person may work a case, and every such write is audited as user-F.
-    const vv = execFileSync(join(BIN, "psql"), [`postgresql://xr_studio@127.0.0.1:54329/${COPY_DB}`, "-Atc", "select id from combination where combination_key = 'vv.single'"], { encoding: "utf8" }).trim();
-    if (!vv) { fail++; console.log("FAIL  S6 needs the Visitor visa released on the copy: run tests/runtime/setup_visitor_visa.ts first (see the usage line)"); }
+    const vvOf = () => execFileSync(join(BIN, "psql"), [`postgresql://xr_studio@127.0.0.1:54329/${COPY_DB}`, "-Atc", "select id from combination where combination_key = 'vv.single'"], { encoding: "utf8" }).trim();
+    let vv = vvOf();
+    // Round 6 (Lead 3, LR-110): the usage line is run-suites.sh's one form, so the suite releases the Visitor visa itself.
+    if (!vv) { execFileSync(join(STUDIO, "node_modules", ".bin", "tsx"), ["--tsconfig", join(STUDIO, "api", "tsconfig.json"), join(STUDIO, "tests", "runtime", "setup_visitor_visa.ts"), String(PORT), COPY_DB], { stdio: ["ignore", "ignore", "inherit"], timeout: 600_000 }); vv = vvOf(); }
+    if (!vv) { fail++; console.log("FAIL  S6 needs the Visitor visa released on the copy: tests/runtime/setup_visitor_visa.ts did not release it"); }
     else {
       const copySql = (t: string) => execFileSync(join(BIN, "psql"), [`postgresql://xr_studio@127.0.0.1:54329/${COPY_DB}`, "-Atc", t], { encoding: "utf8" }).trim();
       const ref = `SE2-F-${Date.now().toString(36)}`;

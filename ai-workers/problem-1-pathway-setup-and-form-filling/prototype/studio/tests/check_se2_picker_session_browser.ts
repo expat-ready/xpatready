@@ -13,13 +13,18 @@
 //   P6 two tabs share the person: tab 1 Front office, tab 2 picks Client A, tab 1 reloads Cases: it sends no staff session;
 //   P7 the race: Front office, then at once Client A in the header picker: no staff session is kept for Client A.
 // Sample people only; no model call (US$0).
-//   zsh studio/tools/isolated.sh se2pick 4463 start --ttl 30 AI_LIVE=off PLATFORM_IDENTITY=local && tsx --tsconfig studio/api/tsconfig.json studio/tests/runtime/setup_visitor_visa.ts 4463 xr_studio_se2pick && trap 'zsh studio/tools/isolated.sh se2pick 4463 stop' EXIT && tsx --tsconfig studio/api/tsconfig.json studio/tests/check_se2_picker_session_browser.ts 4463 xr_studio_se2pick
+//   zsh studio/tools/isolated.sh se2pick 4463 start AI_LIVE=off PLATFORM_IDENTITY=local && tsx studio/tests/check_se2_picker_session_browser.ts 4463 xr_studio_se2pick
+//   (the suite releases the Visitor visa on the copy itself when it is missing: tests/runtime/setup_visitor_visa.ts)
 import { chromium, type Page } from "playwright";
 import launchLib from "../acceptance/lib/launch-options.cjs";
 import { execFileSync } from "node:child_process";
+import { join } from "node:path";
 
 const PORT = Number(process.argv[2] ?? 4463), BASE = `http://localhost:${PORT}`, DB = process.argv[3] ?? "xr_studio_se2pick";
 const psql = (q: string) => execFileSync("/opt/homebrew/opt/postgresql@18/bin/psql", [`postgresql://xr_studio@127.0.0.1:54329/${DB}`, "-Atc", q], { encoding: "utf8" }).trim();
+// Round 6 (Lead 3, LR-110): the usage line is run-suites.sh's one form, so the suite releases the Visitor visa itself.
+const STUDIO = join(import.meta.dirname, "..");
+if (!psql("select id from combination where combination_key = 'vv.single'")) execFileSync(join(STUDIO, "node_modules", ".bin", "tsx"), ["--tsconfig", join(STUDIO, "api", "tsconfig.json"), join(STUDIO, "tests", "runtime", "setup_visitor_visa.ts"), String(PORT), DB], { stdio: ["ignore", "ignore", "inherit"], timeout: 600_000 });
 let pass = 0, fail = 0;
 const ok = (name: string, c: unknown, detail?: unknown) => { if (c) pass++; else fail++; console.log(`${c ? "PASS" : "FAIL"}  ${name}${!c && detail !== undefined ? ` — ${JSON.stringify(detail).slice(0, 500)}` : ""}`); };
 
