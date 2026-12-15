@@ -63,3 +63,37 @@ invited: the Team (Sample) plan's 5-seat limit answered 409.
   names the Case officer or user-O. No case write went with user-O or a default.
 - Keyboard at 390 and 1024 px: Tab reaches the firm home link, Find, Notifications, Help and Sign out in the header, then the menu
   (Home … Clients, Cases, Settings …), then the case. At 1024 px nothing in the header overflows.
+
+## Re-test at af5c3a7
+Scope: `git diff 785ab9a2d4..af5c3a7647`. Copy `brk1302b` on :4446, golden PASS, then stopped. Scripts in the scratchpad's `breaker2/`. No simulated id: Invited
+Manager (CASE_MANAGER) and Invited Readonly (READ_ONLY), both invited, and Jordan Reyes (CASE_OFFICER) with `actor_id` cleared. Billing could not be invited (409).
+
+- B1: fixed. All three people get the firm's frame with no picker and `xr-actor` never written on `/cases`, `/cases/<family>`, `/review`,
+  `/eligibility`, `/questionnaire` ("As the case officer, review … on the case page"), `/representative-review`, a `/sheet/<item>` page (IMM 5257)
+  and `/clients`. Every `/runtime` call goes `x-actor` = their staff id with `x-staff-session`. The case page's hand-off shows its words with
+  `data-handoff-words-only` and no button.
+- Audit held: Generate a new copy and Add note as Invited Manager and as Jordan (no id). `/platform/audit` names "Invited Manager" and "Jordan
+  Reyes", and `audit_event.actor` is `staff:<their uuid>` (FIRM_STAFF). The case check run names Invited Manager. No line names user-O.
+  Read only: Generate answers 403, the notes box is replaced by "Your role can read notes but not add them", and nothing is written.
+- Abuse held (isSessionPerson is true only for a live holder whose token is this tab's `staffToken()`):
+  - Not signed in, with `xr-actor` set by hand to the manager's uuid, with or without a forged token: `/sign-in?unknown=1`, no `/runtime` call.
+  - A simulated client stored (user-P) with no session: client notices ("This page is for the case officer"). Stored user-P, then signed in as
+    the manager: staff view, calls go as the manager.
+  - Two tabs (Manager, Readonly), each reloaded: each keeps its own person and headers.
+  - Sign out on `/review`, then Back, Forward and reload; also an expired token: no staff uuid is used again, and calls go `user-O`, no session (m1).
+
+### n1: Minor. The case check page names the invited person "Someone else", even on their own run
+Their own `/eligibility` reads "Run by Someone else · 15 Dec 2026, 14:55" (the audit names them). `NAMES` knows only the simulated ids
+(`web/src/runtime/eligibility.tsx:40,44`, used at :257, :293, :365). The diff widened `STAFF` (:43), not `nameOf`. Screenshot: `breaker2/shots/RO-elig-run.png`.
+
+### n2: Minor, not from this diff. Read only is offered "Generate a new copy", and the refusal calls them simulated
+As Invited Readonly, the button is enabled. It answers 403 with the toast "Invited Readonly (simulated) works on configuration, not on cases."
+(`api/src/runtime.ts:164`, unchanged, and `forms.tsx:211` is not gated by role). Readonly is also offered "Run again", "Override result…" and
+"Mark reviewed…" on `/eligibility`. Not pressed. Screenshot: `breaker2/shots/RO-generate-page.png`.
+
+### n3: Minor, not from this diff. A stored person unknown to this workspace bounces a signed-in staff member to the picker
+With `xr-actor` = `user-Z` (or any staff uuid), signing in as Elena or the manager and opening `/cases/<family>` goes to `/sign-in?unknown=1`.
+`KnownPerson` (`web/src/App.tsx:75`) runs before `PlatformFrame` acts, so isSessionPerson is still false there. Seeded staff hit it too, and
+the check comes before this PR (read in code, not run on main). The app never writes a uuid to `xr-actor`. It fails closed.
+
+Verdict at af5c3a7: B1 fixed, no new Blocker or Major. Approve.
