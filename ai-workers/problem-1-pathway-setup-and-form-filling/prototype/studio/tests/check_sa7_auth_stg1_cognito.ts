@@ -24,16 +24,18 @@ const urlOf = (db: string) => `postgresql://xr_studio@127.0.0.1:54329/${db}`;
 const sql = (q: string) => execFileSync(join(BIN, "psql"), [urlOf(DB), "-X", "-v", "ON_ERROR_STOP=1", "-q", "-Atc", q], { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim();
 
 let pass = 0, fail = 0;
-const ok = (name: string, c: unknown, detail?: unknown) => { c ? pass++ : fail++; console.log(`${c ? "PASS" : "FAIL"}  ${name}${!c && detail !== undefined ? ` — ${JSON.stringify(detail).slice(0, 500)}` : ""}`); };
+const ok = (name: string, c: unknown, detail?: unknown) => { if (c) pass++; else fail++; console.log(`${c ? "PASS" : "FAIL"}  ${name}${!c && detail !== undefined ? ` — ${JSON.stringify(detail).slice(0, 500)}` : ""}`); };
 let printed = "";   // everything this process prints, scanned for the password and the codes
 for (const s of [process.stdout, process.stderr]) { const w = s.write.bind(s); s.write = ((chunk: unknown, ...a: unknown[]) => { printed += String(chunk); return (w as (...x: unknown[]) => boolean)(chunk, ...a); }) as typeof s.write; }
 
+// eslint-disable-next-line @typescript-eslint/no-explicit-any -- a JSON answer read loosely, as check_pf4s_system_signin.ts does
 type Res = { status: number; body: any; cache: string | null };
 const callAt = async (base: string, method: string, path: string, o: { token?: string; body?: unknown; from?: string } = {}): Promise<Res> => {
   const headers: Record<string, string> = { "content-type": "application/json", "user-agent": "sa7-stg1-check/1" };
   if (o.token) headers.authorization = `Bearer ${o.token}`;
   if (o.from) headers["x-forwarded-for"] = o.from;
   const r = await fetch(`${base}${path}`, { method, headers, body: o.body === undefined ? undefined : JSON.stringify(o.body) });
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any -- a JSON answer read loosely, as check_pf4s_system_signin.ts does
   const text = await r.text(); let body: any = text; try { body = JSON.parse(text); } catch { /* text */ }
   return { status: r.status, body, cache: r.headers.get("cache-control") };
 };
