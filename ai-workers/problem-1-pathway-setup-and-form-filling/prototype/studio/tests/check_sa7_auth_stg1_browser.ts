@@ -78,7 +78,9 @@ async function makeApp(o: { systemPort: unknown; signIn?: unknown }) {
 
 const apps: { close(): Promise<void> }[] = [];
 const browser = await chromium.launch(launchLib.chromiumOptions({ headless: process.env.HEADED !== "1" }));
-const pageAt = async (base: string) => { const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1 }); const p = await ctx.newPage(); await p.goto(`${base}/system/firms`); return p; };
+// `localCopy`: GET /api/demo/status answers as on a local copy (this check's app has no demo routes), so `useDemoChrome`
+// is on (QA-1301: the stand-in's words show only there, and only while not recording).
+const pageAt = async (base: string, localCopy = false) => { const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1 }); const p = await ctx.newPage(); if (localCopy) await p.route("**/api/demo/status", (r) => r.fulfill({ status: 200, contentType: "application/json", body: "{}" })); await p.goto(`${base}/system/firms`); return p; };
 const shot = (p: Page, name: string) => p.screenshot({ path: join(SHOTS, `${name}.png`), fullPage: true });
 const cardText = (p: Page) => p.locator("[data-system-sign-in]").innerText({ timeout: 15_000 }).catch(() => "");
 try {
@@ -155,8 +157,15 @@ try {
 
   // ---- S: the stand-in where it exists
   const S = await makeApp({ systemPort: new SystemLocalIdentity("sa7-local-standin-key-0123456789abcdef", () => Date.now()) }); apps.push(S.app);
-  const ps = await pageAt(S.base);
+  const pl = await pageAt(S.base);   // QA-1301: off a local copy (no demo status) the form stays, its words go
+  await pl.locator("[data-system-sign-in][data-door='stand-in']").waitFor({ timeout: 15_000 });
+  await pl.waitForTimeout(500);
+  const tl = await cardText(pl);
+  ok("SA7-STG1 S the stand-in card off a local copy (QA-1301): the form, but no stand-in words", (await pl.locator("[data-stand-in-sign-in]").count()) === 1 && !/stand-in/i.test(tl) && (await pl.locator("[data-system-sign-in-stand-in]").count()) === 0, tl);
+  await pl.context().close();
+  const ps = await pageAt(S.base, true);
   await ps.locator("[data-system-sign-in][data-door='stand-in']").waitFor({ timeout: 15_000 });
+  await ps.locator("[data-system-sign-in-stand-in]").waitFor({ timeout: 15_000 }).catch(() => undefined);
   const ts = await cardText(ps);
   ok("SA7-STG1 S the stand-in card: the stand-in form and its words, no password field", (await ps.locator("[data-stand-in-sign-in]").count()) === 1 && ts.includes(COPY.standInLead) && (await ps.locator("[data-password-field]").count()) === 0, ts);
   await shot(ps, "s-stand-in-1440");

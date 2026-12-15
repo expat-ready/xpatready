@@ -48,7 +48,7 @@ export const accountTitle = (a: Pick<Account, "account" | "currency">) => a.acco
 const WORDS: Record<string, string> = {
   INVOICE: "Invoice", PAYMENT: "Payment received", REFUND: "Refund to the client", PAID_FROM_TRUST: "Paid from the trust balance",
   PAID_FROM_TRUST_CORRECTED: "Trust payment corrected", RETURNED_FROM_TRUST: "Returned to the client from trust", CREDIT_APPLIED: "Credit used",
-  CREDIT_APPLIED_REVERSED: "Credit use reversed", KEPT_AS_CREDIT: "Kept as credit", KEPT_AS_CREDIT_REVERSED: "Kept credit reversed",
+  CREDIT_APPLIED_REVERSED: "Credit use reversed", KEPT_AS_CREDIT: "Kept as credit", KEPT_AS_CREDIT_REVERSED: "Kept credit reversed", REFUND_FAILED: "Refund did not reach the client", CARD_DISPUTE: "Card payment disputed or taken back",
   CREDIT_NOTE: "Credit note", WRITE_OFF: "Written off",
   DEPOSIT: "Received into trust", WITHDRAWAL_TO_INVOICE: "Paid from trust to an invoice", REFUND_TO_CLIENT: "Refunded to the client from trust",
   CORRECTION: "Trust correction", MOVE_TO_CASE: "Moved between cases",

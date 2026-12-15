@@ -21,10 +21,21 @@ export type RailAccount = { id: string; chargesEnabled: boolean; payoutsEnabled:
  *  FO-7c part 2b: a payment event (PAYMENT_EVENT_TYPES) also names its payment intent (`intent`; null when the event's
  *  object names none, e.g. a session paid later by a bank debit). The intent's figures are always read from the rail, never
  *  taken from the event's body. */
-export type RailEvent = { id: string; type: string; account: string | null; intent?: string | null };
+export type RailEvent = { id: string; type: string; account: string | null; intent?: string | null; dispute?: string | null; refund?: string | null };
 /** FO-7c part 2b: the payment events the connected-accounts hook records (checkout.session.completed and
  *  payment_intent.succeeded pay; payment_intent.payment_failed is a declined card). */
 export const PAYMENT_EVENT_TYPES = new Set(["checkout.session.completed", "payment_intent.succeeded", "payment_intent.payment_failed"]);
+/** CONNECT-DISPUTES-REFUNDS: the dispute events (Stripe's ChargeDispute*Event, stripe 23.1.0 Events.d.ts: created, updated
+ *  "usually with evidence", closed "lost, warning_closed, or won") and the refund events (RefundFailedEvent, and
+ *  RefundUpdatedEvent, whose refund may read failed or canceled) the connected-accounts hook records. Each names its
+ *  object's id (`dispute` or `refund`); the figures and the state are read from the rail, never from the event's body. */
+export const DISPUTE_EVENT_TYPES = new Set(["charge.dispute.created", "charge.dispute.updated", "charge.dispute.closed"]);
+export const REFUND_EVENT_TYPES = new Set(["refund.updated", "refund.failed"]);
+/** A dispute as the processor has it now: the intent it disputes (null when none is named), its amount and Stripe's status. */
+export type RailDispute = { id: string; intent: string | null; amountMinor: number; currency: "CAD" | "USD"; status: string };
+/** A refund as the processor has it now: Stripe's status (pending, requires_action, succeeded, failed, canceled) and, on a
+ *  failure, its fixed reason code (Refunds.d.ts failure_reason), never free text. */
+export type RailRefund = { id: string; intent: string | null; amountMinor: number; currency: "CAD" | "USD"; status: string; failureReason: string | null };
 /** `failure`: the processor's words for the last failed attempt and its decline code (else its error code), never card data. */
 export type RailIntent = { id: string; status: string; amountMinor: number; currency: "CAD" | "USD"; metadata: Record<string, string>; failure: { message: string; code: string | null } | null };
 
@@ -65,21 +76,31 @@ export interface CardRail {
   listSucceededIntents(account: string, since: Date): Promise<RailIntent[]>;
   /** Part 3: a refund on the account the payment used. Throws RailRefused when the processor refuses it. */
   refund(input: RefundInput): Promise<{ id: string; status: string }>;
+  /** CONNECT-DISPUTES-REFUNDS: one dispute of the firm's account. Throws RailAccountGone, or RailNotOurs when the account
+   *  holds no such dispute (or it is in another currency). */
+  readDispute(account: string, disputeId: string): Promise<RailDispute>;
+  /** CONNECT-DISPUTES-REFUNDS: one refund of the firm's account. Throws as readDispute. */
+  readRefund(account: string, refundId: string): Promise<RailRefund>;
   /** Checks the signature over the exact bytes received, then reads the envelope. Throws RailSignatureError. */
   verifyEvent(rawBody: string, signature: string | undefined): RailEvent;
 }
 
 /** The envelope of a signed event. Not strict: the processor adds fields over time, and the signature proves the sender. */
 export const EventEnvelope = z.object({ id: z.string().regex(/^evt_[A-Za-z0-9_]{1,250}$/), object: z.literal("event"), type: z.string().min(1).max(100), account: AccountId.nullish(),
-  data: z.object({ object: z.object({ id: z.string().max(255).optional(), payment_intent: z.union([z.string().max(255), z.object({ id: z.string().max(255) })]).nullish() }) }).optional() });
+  data: z.object({ object: z.object({ id: z.string().max(255).nullish(), payment_intent: z.union([z.string().max(255), z.object({ id: z.string().max(255) })]).nullish() }) }).optional() });
 /** As money_payment_intent_check (FO-7a): the shape the database stores. */
 const IntentId = /^pi_[A-Za-z0-9]{1,64}$/;
+/** As money_card_dispute_ids_check and money_refund_route_check: a dispute's and a card refund's id shapes. */
+const DisputeId = /^(dp|du)_[A-Za-z0-9]{1,64}$/, RefundId = /^re_[A-Za-z0-9]{1,64}$/;
 /** The envelope read after the signature (one rule for the fake and the adapter): a payment event adds its intent's id,
  *  from the session's `payment_intent` or the intent event's own object; anything not shaped as an intent id is null. */
 export function envelopeOf(rawBody: string): RailEvent {
   const e = EventEnvelope.parse(JSON.parse(rawBody)), base: RailEvent = { id: e.id, type: e.type, account: e.account ?? null };
+  const o = e.data?.object, own = typeof o?.id === "string" ? o.id : null;
+  if (DISPUTE_EVENT_TYPES.has(e.type)) return { ...base, dispute: own && DisputeId.test(own) ? own : null };
+  if (REFUND_EVENT_TYPES.has(e.type)) return { ...base, refund: own && RefundId.test(own) ? own : null };
   if (!PAYMENT_EVENT_TYPES.has(e.type)) return base;
-  const o = e.data?.object, pi = e.type === "checkout.session.completed" ? (typeof o?.payment_intent === "string" ? o.payment_intent : o?.payment_intent?.id) : o?.id;
+  const pi = e.type === "checkout.session.completed" ? (typeof o?.payment_intent === "string" ? o.payment_intent : o?.payment_intent?.id) : o?.id;
   return { ...base, intent: typeof pi === "string" && IntentId.test(pi) ? pi : null };
 }
 
@@ -93,6 +114,13 @@ export type FakeCardRail = CardRail & {
   /** Part 2b: a declined attempt on a hosted payment: the intent waits for another card, with the processor's words. */
   decline(account: string, paymentId: string, message: string, code: string | null): RailIntent;
   refuseRefunds(on: boolean): void;
+  /** CONNECT-DISPUTES-REFUNDS: the card holder's bank disputes a paid intent (or the dispute moves on): Stripe's status
+   *  word (needs_response, under_review, won, lost, warning_closed …), for `amountMinor` (the intent's amount when left out). */
+  dispute(account: string, intentId: string, disputeId: string, status: string, amountMinor?: number): RailDispute;
+  /** CONNECT-DISPUTES-REFUNDS: a refund the processor holds on a paid intent (as FO-7c part 3 will make), and its status. */
+  refundState(account: string, intentId: string, refundId: string, status: string, amountMinor: number, failureReason?: string | null): RailRefund;
+  /** A signed event of `type` about `object` on `account`, as the processor sends it to the connected-accounts hook. */
+  event(type: string, account: string, object: Record<string, unknown>, id?: string): { body: string; signature: string };
   /** A signature header for a body, as the processor signs it (`t=<seconds>,v1=<hmac>`), with this or another secret. */
   sign(rawBody: string, secret?: string, at?: Date): string;
   calls(): { name: string; key?: string }[];
@@ -118,6 +146,7 @@ export function fakeCardRail(opts: { webhookSecret?: string; now?: () => Date; p
   const accounts = new Map<string, RailAccount>(), byKey = new Map<string, unknown>(), gone = new Set<string>(), log: { name: string; key?: string }[] = [];
   const payments = new Map<string, { account: string; intent: RailIntent; created: Date; paid: Date | null; expiresAt: number | null; open: boolean; description: string; successUrl: string; cancelUrl: string }>(), sent = new Map<string, string>();
   let n = 0, refusing = false;
+  const disputes = new Map<string, { account: string; d: RailDispute }>(), refunds = new Map<string, { account: string; r: RailRefund }>();
   const once = <T>(name: string, key: string, make: () => T): T => { log.push({ name, key }); if (!byKey.has(`${name}:${key}`)) byKey.set(`${name}:${key}`, make()); return byKey.get(`${name}:${key}`) as T; };
   const have = (account: string) => {
     const id = AccountId.parse(account);
@@ -156,6 +185,22 @@ export function fakeCardRail(opts: { webhookSecret?: string; now?: () => Date; p
     async refund(input) {
       const i = RefundInput.parse(input); have(i.account); if (refusing) throw new RailRefused("the processor refused this refund");
       return once("refund", i.idempotencyKey, () => ({ id: `re_fake_${++n}`, status: "pending" }));
+    },
+    async readDispute(account, disputeId) { have(account); const x = disputes.get(disputeId); if (!x || x.account !== account) throw new RailNotOurs("no such dispute on this account"); return { ...x.d }; },
+    async readRefund(account, refundId) { have(account); const x = refunds.get(refundId); if (!x || x.account !== account) throw new RailNotOurs("no such refund on this account"); return { ...x.r }; },
+    dispute(account, intentId, disputeId, status, amountMinor) {
+      const p = [...payments.values()].find((x) => x.account === account && x.intent.id === intentId);
+      const d: RailDispute = { id: disputeId, intent: intentId, amountMinor: amountMinor ?? p?.intent.amountMinor ?? 0, currency: p?.intent.currency ?? "CAD", status };
+      disputes.set(disputeId, { account, d }); return { ...d };
+    },
+    refundState(account, intentId, refundId, status, amountMinor, failureReason = null) {
+      const p = [...payments.values()].find((x) => x.account === account && x.intent.id === intentId);
+      const r: RailRefund = { id: refundId, intent: intentId, amountMinor, currency: p?.intent.currency ?? "CAD", status, failureReason };
+      refunds.set(refundId, { account, r }); return { ...r };
+    },
+    event(type, account, object, id = `evt_FakeEvent${++events}r${randomBytes(12).toString("hex")}`) {
+      const created = Math.floor(now().getTime() / 1000), body = JSON.stringify({ id, object: "event", api_version: null, created, livemode: false, type, account, data: { object } });
+      return { body, signature: Stripe.webhooks.generateTestHeaderString({ payload: body, secret: signing, timestamp: created }) };
     },
     verifyEvent(rawBody, signature) {
       // Checked by Stripe's own library (its signature rule and 300 seconds' tolerance), so the fake and the adapter cannot

@@ -39,7 +39,8 @@ export const HEALTH_WORDS: Record<Health, { word: string; mark: string }> = {
 export const COPY = {
   demoTitle: "A demo firm: left out of every Business number.",
   signInTitle: "Sign in to ExpatReady · Console",
-  // SA7-AUTH-STG1: the stand-in's words only where the stand-in exists (the server's session/door says "stand-in").
+  // SA7-AUTH-STG1: the stand-in's words only where the stand-in exists (the server's session/door says "stand-in"),
+  // and (QA-1301) only where the firm's card shows its stand-in block (`useDemoChrome`: a local copy, not recording).
   signInLead: "For ExpatReady's own staff.",
   standInLead: "Local stand-in sign-in (second step taken), Sample data only.",
   cognitoLead: "Sign in with your work email and password, then the code from your authenticator app.",

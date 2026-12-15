@@ -261,6 +261,22 @@ try {
   ok("CS-98b 8 fail: firm A's staff on firm B's file or client → 404 on every route; firm B's file unchanged",
     cross.every((x) => x.status === 404) && sql(`select row_to_json(j)::text from corp_job j where case_id = '${FB1}'`) === before && sql(`select count(*) from corp_employer_location where client_id = '${CB}'`) === "1", cross.map((x) => x.status));
 
+  // ---------------------------------------------------------------------------------------------- 8b a malformed id (R1.10, J-10 W5)
+  // NIGHTLY-FIX-1215 (QA-1292): every route with a body checks its id before the body, as the other runtime routes do; the
+  // body check is unchanged, so an unknown field on a well-formed id still answers 400 naming it.
+  const withBody = (id: string, c: string): [string, string][] => [["POST", `/runtime/clients/${c}/corporate/locations`], ["POST", `/runtime/clients/${c}/corporate/stream-proposal`], ["POST", `/runtime/clients/${c}/corporate/lmia-files`],
+    ["PATCH", `/runtime/cases/${id}/corporate/job`], ["POST", `/runtime/cases/${id}/corporate/warnings/LOW_WAGE_CAP/waive`], ["POST", `/runtime/cases/${id}/corporate/warnings/X/acknowledge`], ["PUT", `/runtime/cases/${id}/corporate/step-override`]];
+  const unk = { pf28Unknown: "x" }, audits8b = audits(F1);
+  const bad = await Promise.all(withBody("not-a-uuid", "not-a-uuid").map(([m, u]) => api(TA, m, u, unk)));
+  ok("NIGHTLY-FIX-1215 fail: a malformed id with an unknown field in the body → 404 NOT_FOUND on each of the 7 body routes (the id first)",
+    bad.every((x) => x.status === 404 && x.body?.code === "NOT_FOUND"), bad.map((x) => x.status));
+  const good = await Promise.all(withBody(F1, CA).map(([m, u]) => api(TA, m, u, unk)));
+  // Each body is strict: a route with a required field names that one first; PATCH job and acknowledge (every field optional) name the unknown one.
+  const onlyUnknown = [3, 5].map((i) => good[i]!);
+  ok("NIGHTLY-FIX-1215 pass: the firm's own well-formed id with an unknown field → 400 with a field error on each (the body check unchanged); PATCH job and acknowledge name pf28Unknown; nothing written",
+    good.every((x) => x.status === 400 && !!x.body?.fields && Object.keys(x.body.fields).length > 0) && onlyUnknown.every((x) => JSON.stringify(x.body).includes("pf28Unknown")) && audits(F1) === audits8b,
+    good.map((x) => [x.status, x.body?.code, Object.keys(x.body?.fields ?? {})]));
+
   // ---------------------------------------------------------------------------------------------- 9 audit in the transaction
   const a1 = audits(F1), p1 = sql(`select count(*) from corp_position where case_id = '${F1}'`);
   svc.beforeCommit = async () => { throw new Error("forced rollback (CS-98b 9)"); };

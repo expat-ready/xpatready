@@ -24,7 +24,7 @@ const WORDS: Record<string, string> = {
   INVOICE: "Invoice", PAYMENT: "Payment received", REFUND: "Refund to you", PAID_FROM_TRUST: "Paid from your trust balance",
   PAID_FROM_TRUST_CORRECTED: "Trust payment corrected", RETURNED_FROM_TRUST: "Returned to you from trust", CREDIT_APPLIED: "Your credit used",
   CREDIT_APPLIED_REVERSED: "Credit use reversed", KEPT_AS_CREDIT: "Kept as credit for you", KEPT_AS_CREDIT_REVERSED: "Kept credit reversed",
-  CREDIT_NOTE: "Credit note", WRITE_OFF: "Written off",
+  CREDIT_NOTE: "Credit note", WRITE_OFF: "Written off", REFUND_FAILED: "Refund to you did not go through", CARD_DISPUTE: "Card payment disputed or taken back by your bank",
   DEPOSIT: "Received into trust", WITHDRAWAL_TO_INVOICE: "Paid from trust to an invoice", REFUND_TO_CLIENT: "Refunded to you from trust",
   CORRECTION: "Trust correction", MOVE_TO_CASE: "Moved between your cases",
 };

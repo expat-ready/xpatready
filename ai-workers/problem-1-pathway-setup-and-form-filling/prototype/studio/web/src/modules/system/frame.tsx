@@ -17,6 +17,7 @@ import { PasswordSignIn } from "@/modules/platform/password-sign-in";
 import { PRIVACY_SECTIONS } from "./privacy/contract";
 import { PLATFORM_SECTIONS } from "./placeholders/sections";
 import { SessionWatch } from "./session-watch";
+import { useDemoChrome } from "@/lib/demo-chrome";   // QA-1301
 
 /** Set by a sign-in on the card: the next page moves the focus to its heading once its first answer is in (review #9). */
 let arrived = false;
@@ -31,11 +32,12 @@ const SECTIONS = [{ path: "/system/firms", label: "Firms", key: FIRM_READ_KEY },
 function SignInCard({ because }: { because: string | null }) {
   const door = useSystemDoor();
   const heading = React.useRef<HTMLHeadingElement>(null);
+  const demoChrome = useDemoChrome();   // QA-1301: the same rule as the firm's card (modules/platform/frame.tsx); the stand-in line also needs the stand-in door (SA7-AUTH-STG1)
   React.useEffect(() => { if (because) heading.current?.focus(); }, [because]);
   return (
     <section aria-labelledby="sys-sign-in" className="mx-auto mt-6 max-w-md rounded-xl border border-border bg-surface-raised p-6 shadow-sm" data-system-sign-in data-door={door.data ?? "unknown"}>
       <h1 id="sys-sign-in" ref={heading} tabIndex={-1} className="text-lg font-semibold outline-none">{COPY.signInTitle}</h1>
-      <p className="mt-1 text-sm text-text-muted">{COPY.signInLead}{door.data === "cognito" ? ` ${COPY.cognitoLead}` : door.data === "stand-in" ? ` ${COPY.standInLead}` : ""}</p>
+      <p className="mt-1 text-sm text-text-muted">{COPY.signInLead}{door.data === "cognito" ? ` ${COPY.cognitoLead}` : door.data === "stand-in" && demoChrome ? <span data-system-sign-in-stand-in> {COPY.standInLead}</span> : null}</p>
       {because ? <Notice tone="info" className="mt-3"><span data-system-sign-in-ended>{because}</span></Notice> : null}
       {door.isPending ? <p role="status" className="mt-4 text-sm text-text-muted" data-loading>Checking how to sign in…</p>
         : door.isError ? <Notice tone="danger" className="mt-4" title="Not available" action={<Button variant="outline" size="sm" onClick={() => void door.refetch()}>Retry</Button>}><span data-system-sign-in-error>{COPY.doorUnknown}</span></Notice>
