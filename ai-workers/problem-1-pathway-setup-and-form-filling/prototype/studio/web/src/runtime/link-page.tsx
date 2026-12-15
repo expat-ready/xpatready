@@ -14,7 +14,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { ProposedStandIn } from "./privacy";
 import { byPerson, QuestionnaireIoContext, shown, Sqr, type QuestionnaireIo, type View } from "./questionnaire";
 import { Frame } from "@/components/frame"; // BK-3: one frame, the demo inbox included
-import { useDemoChrome } from "@/lib/demo-chrome"; // F-10 (QA-1306)
+import { useRecording } from "@/lib/demo-chrome"; // F-10 (QA-1306)
 import { LINK_FILE_WORDS, LINK_RULES, LINK_WORDS, type LinkDocumentLine as LinkLine, type LinkDocuments, type LinkOpened, type LinkSession } from "../../../contracts/person-link";
 import type { ViewQuestion } from "../../../contracts/runtime";
 import { resumableUpload, type ResumableUploadHandle, type UploadState } from "@/lib/resumable-upload"; // CS-D1 part 3
@@ -128,7 +128,7 @@ const Shell = ({ children }: { children: React.ReactNode }) => <div className="m
 function SessionArea({ stored, onEnded }: { stored: Stored; onEnded: (words: string | null) => void }) {
   const qc = useQueryClient();
   const me = useLinkMe(stored.session);
-  const demoChrome = useDemoChrome(); // F-10 (QA-1306): our counsel tag is for us: a local copy only, never while recording
+  const recording = useRecording(); // F-10 (QA-1306): our counsel tag is for us: never in front of the camera (IR-1, as the Stand-in chip)
   React.useEffect(() => { if (me.error instanceof ApiError && me.error.status === 401) onEnded(me.error.message); }, [me.error, onEnded]);
   const [busy, setBusy] = React.useState(false);
   if (me.isLoading || me.isError) return <Shell>{me.isError ? <Notice tone="danger" title="Your questions could not be loaded">{(me.error as Error).message}</Notice> : <><Skeleton className="h-8 w-1/2" /><Skeleton className="mt-3 h-32 w-full" /></>}</Shell>;
@@ -137,7 +137,7 @@ function SessionArea({ stored, onEnded }: { stored: Stored; onEnded: (words: str
       <h1 className="text-2xl font-semibold">Before you start</h1>
       <div className="mt-3 rounded-xl border border-border bg-surface-raised p-4">
         <p className="flex items-start gap-2 text-sm"><Lock className="mt-0.5 size-4 shrink-0 text-text-muted" aria-hidden />{me.data!.consent}</p>
-        {demoChrome ? <Pill tone="warn" className="mt-3" title="The consent wording waits for counsel's review (SA-1B-269 rule 10).">{me.data!.consent_note}</Pill> : null}
+        {!recording ? <Pill tone="warn" className="mt-3" title="The consent wording waits for counsel's review (SA-1B-269 rule 10).">{me.data!.consent_note}</Pill> : null}
       </div>
       <Button className="mt-4 h-11 w-full text-base" busy={busy} onClick={async () => { setBusy(true); try { await linkApi("/consent", { method: "POST" }, stored.session); await qc.invalidateQueries({ queryKey: ["link", "me"] }); } catch (e) { if (e instanceof ApiError && e.status === 401) onEnded(e.message); } setBusy(false); }}>Continue to my questions<ArrowRight aria-hidden /></Button>
     </Shell>

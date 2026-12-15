@@ -5,7 +5,7 @@
 //           kept on the fee basis; the decision number and US$0 are gone either way).
 //   QA-1305 the case's place line and tab name it by its case number, C-…, never its own reference; the client reads it too.
 //   QA-1306 the link email and the client's first page name the firm; no "Unconfirmed: no counsel" in front of the client
-//           while recording (off, on a local copy: our tag is shown); the Send dialog says nothing about a prototype.
+//           while recording (off: our tag is shown, as before); the Send dialog says nothing about a prototype.
 // One own-link send (QA-1306), so run it on an isolated golden copy, never :4400. US$0: no model call.
 //   zsh tools/isolated.sh f10 4441 start --ttl 60 PLATFORM_SAMPLE_SEED=on && trap 'zsh tools/isolated.sh f10 4441 stop' EXIT \
 //     && bash tools/demo-golden.sh 4441 && node tests/check_f10_film_words_browser.cjs 4441
@@ -44,9 +44,9 @@ const body = async (p) => p.locator("body").innerText();
       for (const rec of ["on", "off"]) {
         const c = await ctxAt(b, w, { actor: "user-O", recording: rec }); const p = await c.newPage();
         await p.goto(`${BASE}/cases/${family}`, { waitUntil: "networkidle" }); await p.waitForTimeout(1200);
-        // Every fold open, so the words checked are the whole page's.
-        for (const s of await p.locator("details:not([open]) > summary").all()) await s.click().catch(() => null);
-        await p.waitForTimeout(400);
+        // Every fold open, so the words checked are the whole page's (opened in the page: one call, no click per fold).
+        await p.evaluate(() => document.querySelectorAll("details").forEach((d) => { d.open = true; }));
+        await p.waitForTimeout(600);
         const t = await body(p), title = await p.title();
         const top = t.split("\n").slice(0, 15).join(" ");
         if (rec === "on") {
@@ -93,7 +93,7 @@ const body = async (p) => p.locator("body").innerText();
         if (rec === "on") {
           ok('QA-1306 pass: the client\'s first page names the firm and has no "Unconfirmed: no counsel"', !/Unconfirmed: no counsel/.test(t) && t.includes(`Your answers go to ${FIRM}`), t.split("\n").find((l) => /answers go to/.test(l)));
           ok("QA-1306 pass: the client's page header names the firm", header.includes(FIRM), header.replace(/\s+/g, " "));
-        } else ok('QA-1306 fail-side: with recording off, on a local copy, our counsel tag is shown (the switch hides it)', /Unconfirmed: no counsel/.test(t) && t.includes(`Your answers go to ${FIRM}`));
+        } else ok('QA-1306 fail-side: with recording off our counsel tag is shown (the switch hides it)', /Unconfirmed: no counsel/.test(t) && t.includes(`Your answers go to ${FIRM}`));
         await q.context().close();
       } else ok(`QA-1306: a link email arrived (recording ${rec})`, false, "no link email");
       await c.close();
