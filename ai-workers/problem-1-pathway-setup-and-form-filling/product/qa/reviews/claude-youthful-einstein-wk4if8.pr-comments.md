@@ -10,3 +10,6 @@ Nits (not fixed: the brief says no commit after the review; for a follow-up row 
 3. check_d1_reset_to_six.ts plants under the oldest platform firm (`order by created_at limit 1`) while its comment says a Sample firm's; selecting by the Sample firm's key is sturdier.
 
 Pre-existing: case-clients/live.ts (FO-8 catch-up) can still write a client into the old workspace after the sweep (a tick that read the id before the delete), cleared by the next reset. PR body Question 1 recommends a later row (the catch-up checks its workspace still exists inside its transaction).
+
+## Round 2 (Lead 3 on #7229, 15 Dec 16:08 IST)
+The reset now holds FO-8's won-prospect poll during its deletes (the Pre-existing finding above: deterministic now), and check_pl2_golden prints every counted client row's workspace and creating actor. Nits 1-3 are fixed in the same commit: the orphan-client delete returns its firms and touches exactly those; the comments say "left in place, never forced" and credit the sweep, not the early forget; the d1 check plants under a Sample firm by its key. The `.approve` file above names round 1's 913b7b82. The Reviewer line for round 2's exact head goes in the hand-over comment, with no commit after the review (Lead 3's ruling).
