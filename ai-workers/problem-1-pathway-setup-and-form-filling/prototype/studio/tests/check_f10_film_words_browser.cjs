@@ -7,10 +7,10 @@
 //   QA-1306 the link email and the client's first page name the firm; no "Unconfirmed: no counsel" in front of the client
 //           while recording (off: our tag is shown, as before); the Send dialog says nothing about a prototype.
 // One own-link send (QA-1306), so run it on an isolated golden copy, never :4400. US$0: no model call.
-//   zsh tools/isolated.sh f10 4441 start --ttl 60 PLATFORM_SAMPLE_SEED=on && trap 'zsh tools/isolated.sh f10 4441 stop' EXIT \
-//     && bash tools/demo-golden.sh 4441 && node tests/check_f10_film_words_browser.cjs 4441
+// It loads the golden copy itself (tools/demo-golden.sh) when the copy has no finished story yet.
+//   zsh studio/tools/isolated.sh f10 4480 start PLATFORM_SAMPLE_SEED=on && node studio/tests/check_f10_film_words_browser.cjs 4480
 const { chromium } = require("playwright");
-const PORT = process.argv[2] || "4441";
+const PORT = process.argv[2] || "4480";
 const BASE = `http://localhost:${PORT}`;
 const FIRM = "Sample immigration firm";
 const results = [];
@@ -25,8 +25,13 @@ const body = async (p) => p.locator("body").innerText();
 
 (async () => {
   const b = await chromium.launch(process.env.PW_CHROMIUM ? { executablePath: process.env.PW_CHROMIUM } : {});
-  const status = await (await fetch(`${BASE}/api/demo/status`, { headers: { "x-actor": "user-A" } })).json();
-  const family = status.story?.cases?.family || process.argv[3];
+  const story = async () => (await (await fetch(`${BASE}/api/demo/status`, { headers: { "x-actor": "user-A" } })).json()).story?.cases?.family;
+  let family = (await story()) || process.argv[3];
+  if (!family) {
+    const g = require("child_process").spawnSync("bash", [require("path").join(__dirname, "..", "tools", "demo-golden.sh"), PORT], { encoding: "utf8", timeout: 1_200_000 });
+    if (g.status !== 0) { console.log(`FAIL  tools/demo-golden.sh ${PORT} exit ${g.status}: ${(g.stdout + g.stderr).slice(-400)}`); process.exit(1); }
+    family = await story();
+  }
   if (!family) { console.log("STOP  no finished story on this copy: run tools/demo-golden.sh first"); process.exit(2); }
   const caseRow = await (await fetch(`${BASE}/api/runtime/cases/${family}`, { headers: { "x-actor": "user-O" } })).json();
   const number = caseRow.case_number, reference = caseRow.reference;
