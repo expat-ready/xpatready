@@ -80,3 +80,53 @@ while a Content page shows (no in-app path from the firm frame to Content found;
 
 Reviewer: Changes 785ab9a2d429d26510e0fbb7b8af2d349ce5157e
 Verdict: Block
+
+---
+
+# Round 2 (diff only, P-277): `git diff 785ab9a2d4..af5c3a7647`
+
+Same reviewer. Head `af5c3a76471516a3ea5b1e76d60e703fa5819283`. Isolated copy `rev1302b` on :4444 (`AI_LIVE=off
+PLATFORM_IDENTITY=local`, started and stopped in one command); never :4400. US$0, no model call. Only the diff was read;
+nothing outside it is raised.
+
+**0 Important, 0 Nit, 0 Pre-existing**
+
+## Round-1 findings
+1. **I1 (= breaker B1), invited staff member sent to the simulated sign-in: fixed (root cause).** `web/src/lib/api.ts:47`
+   `isSessionPerson(id)` (id equals the live session person, token-bound as before). `web/src/App.tsx:75` KnownPerson
+   now passes `!isSessionPerson(id)`, so all three guarded routes (Studio, case area, `/clients`) accept the session
+   person. The case pages' staff checks accept it too: `runtime/cases.tsx:61` `isOfficer` (also used at `:619`, which
+   replaced the bare `isFirmStaff`), `runtime/review.tsx:27`, `runtime/eligibility.tsx:41-43` (`STAFF.has`),
+   `runtime/answer-sheet.tsx:54`. A grep of the web source finds no other case-side staff check on the simulated list
+   that a signed-in person reaches (the old `components/frame.tsx` is not drawn in the firm's frame; the hand-back in
+   `questionnaire.tsx:557` is a HandOff, whose button is hidden signed in). Proof: FF6 on `rev1302b` with Daniel Osei's
+   actor_id cleared — `/platform/me` actorId is his staff UUID (stand-in holds), Cases opens in the firm frame at
+   `/cases` (no `/sign-in?unknown=1`), the case page's staff view, review and eligibility pages open as staff, and every
+   case call that names a person sends his UUID (`["060177b3-…", null]`). Before the fix KnownPerson redirected, so FF6
+   fails without it.
+2. **I2, signed in HandOff hid its status words: fixed.** `runtime/hand-off.tsx:46-69` keeps the `<p>` with
+   done/next/line and drops only the button and its tip when `sessionPersonId()`; `data-handoff-words-only` marks it.
+   Proof: FF7 pass signed in — `["Client A has answered every part and can still check the answers."]`, 0
+   `[data-handoff-button]`; FF7 fail with no one signed in — the button is there.
+
+Nits: N1 fixed (`modules/platform/frame.tsx:158-166`, token and id kept as an object pair, effect deps `[token, actingId]`,
+gate `acting` compares both; hooks order unchanged, before any conditional return). N2 fixed (`tests/check_bk4a.ts:60`
+clients.tsx allowance removed; the BR-6 pin updated to the new KnownPerson line). Pre-existing 1 left for the Lead, as
+the builder's comment says.
+
+## Runs
+* `tests/check_qa1302_firm_frame_browser.ts 4444 xr_studio_rev1302b`: **24 passed, 0 failed** (FF1–FF5 as round 1,
+  plus FF6 ×6 and FF7 ×2).
+* `tests/check_bk4a.ts`: 22/22. `web` `tsc --noEmit`: clean.
+
+## Journey score (reviewer role, signed-in firm staff, Owner and invited staff: Home › Cases › case › review/eligibility › Settings): 8.5 / 10
+task completed 1 (FF6 invited, FF1 Owner) · next step obvious 1 (FF7 status words back) · plain words 1 · feedback and
+state 1 (FF7) · correct data 1 (FF3, FF6 own id) · error recovery 1 (FF5) · accessibility and sizes ½ (390 and 1440 px
+only; no axe or keyboard pass by me) · speed ½ (not timed) · visual quality ½ (narrow-header question still the Lead's) ·
+trust and sources 1.
+
+## Could not check
+A screen reader; an unaided walk by an intended user; the invited person at 390 px (FF6 runs at 1440 only).
+
+Reviewer: Approve af5c3a76471516a3ea5b1e76d60e703fa5819283
+Verdict: Approve
