@@ -1,9 +1,9 @@
-# Seconds per suite on GitHub's 2-core Linux machine: run-suites.sh --shard deals the parts by these (shard-deal.awk), longest
-# first into the part with the least time so far; a suite missing here weighs 30 s. Written by product/tools/suite-times.mjs
-# (2026-12-15) from the PASS rows of the parts' suite tables: the median per suite of 113 part logs of the runs
+# Seconds per suite on GitHub's 2-core Linux machine: run-suites.sh --shard deals the parts by these, longest first into
+# the part with the least time so far; a suite missing here weighs 30 s. Written by product/tools/suite-times.mjs
+# (2026-12-15) from the PASS rows of the parts' suite tables: the median per suite of 102 part logs of the runs:
 # 49538065598, 49533341145, 49530062289, 49526541015, 49523347295, 49522837946, 49517269555, 49508566097,
 # 49501170400, 49492129047, 49487496932, 49249587212
-# 1135 suites measured (507 new), 6 kept from the earlier file (no PASS row, or on run-suites.sh's
+# 1132 suites measured (0 new), 9 kept from the earlier file (no PASS row, or on run-suites.sh's
 # QUARANTINE list: CI's checks skip those and their time weighs only in the nightly full set), 0 dropped (file gone).
 # check_b78_section_names.ts keeps 1230 s, its measured hang (see QUARANTINE): set it to its pass time when it leaves.
 # Refresh from main's latest green runs when many suites are new or a part nears its limit (git history: earlier files).

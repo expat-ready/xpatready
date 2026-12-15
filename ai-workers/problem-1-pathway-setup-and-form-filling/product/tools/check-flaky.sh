@@ -282,9 +282,10 @@ ok "15 Nov: under CI each suite's start is a stderr line (the job log), outside 
 
 # 7f. SUITE-SHARD-BALANCE (Lead 3, 15 Dec: three parts ran past their 50 minutes; their longest suites had no time and
 # were dealt as 30 s): every unit of the real full set lands in exactly one part, for n = 1, 2 and 24 (run-suites.sh
-# --list --shard i/n prints part i's units; the deal is shard-deal.awk); and suite-times.mjs, which refreshes the times
-# from the parts' tables, takes the median of a suite's PASS rows (one per part), ignores FAIL rows, keeps a quarantined
-# suite's row and drops a row whose suite is gone. Reads files only; no suite runs.
+# --list --shard i/n prints part i's units, by the deal itself); and suite-times.mjs, which refreshes the times from the
+# parts' tables, takes the median of a suite's PASS rows (one per part), ignores FAIL rows, keeps a quarantined suite's
+# row and an unmeasured suite's row, and drops a suite that is gone, whether it comes from a log or the old file (review
+# round 1, I2: SUITE_TIMES_FILE feeds a small old file). Reads files only; no suite runs.
 fullset=$(bash "$T/run-suites.sh" --skip-quarantined --list | sort)
 for n in 1 2 24; do
   dealt=$(for i in $(seq 1 "$n"); do bash "$T/run-suites.sh" --skip-quarantined --list --shard "$i/$n"; done | sort)
@@ -293,14 +294,15 @@ for n in 1 2 24; do
 done
 ok "SUITE-SHARD-BALANCE fail-before: the suites that overran 15 Dec's parts are timed (check_pl2_golden.ts, check_all_screens_sweep_browser.ts above 300 s; main had no row: 30 s)" "$(awk -F'\t' '($1 == "check_pl2_golden.ts" || $1 == "check_all_screens_sweep_browser.ts") && $2 > 300 { n++ } END { exit n != 2 }' "$T/suite-times.tsv" && echo 1)" "$(grep -E '^check_(pl2_golden|all_screens_sweep_browser)' "$T/suite-times.tsv" | tr '\n' ' ')"
 mkdir -p "$W/st"; PRT=ai-workers/problem-1-pathway-setup-and-form-filling/prototype
-printf '%s\n' '| check_dv_backbone_browser.cjs | PASS | 10 s | 1 passed |' '| check_dv_backbone_browser.cjs | PASS | 99 s | the same part again: not counted |' '| check_engine.ts | FAIL | 900 s | 0 passed |' '| check_b78_section_names.ts | PASS | 3 s | 1 passed |' > "$W/st/p1.log"
+printf '%s\n' '| check_dv_backbone_browser.cjs | PASS | 10 s | 1 passed |' '| check_dv_backbone_browser.cjs | PASS | 99 s | the same part again: not counted |' '| check_engine.ts | FAIL | 900 s | 0 passed |' '| check_b78_section_names.ts | PASS | 3 s | 1 passed |' '| check_gone_zz_from_log.ts | PASS | 5 s | a suite with no file |' > "$W/st/p1.log"
 printf '%s\n' '| check_dv_backbone_browser.cjs | PASS | 20 s | 1 passed |' '| check_engine.ts | PASS | 50 s | 1 passed |' > "$W/st/p2.log"
 printf '%s\n' '| check_dv_backbone_browser.cjs | PASS | 40 s | 1 passed |' > "$W/st/p3.log"
-st=$(node "$T/suite-times.mjs" --logs "$W/st/p1.log" "$W/st/p2.log" "$W/st/p3.log"); c=$?
+printf '%s\n' '# an old times file' "$(printf 'check_b78_section_names.ts\t1230')" "$(printf 'check_engine.ts\t999')" "$(printf 'check_screen01_api.ts\t19')" "$(printf 'check_gone_zz_from_old.ts\t77')" > "$W/st/old.tsv"
+st=$(SUITE_TIMES_FILE="$W/st/old.tsv" node "$T/suite-times.mjs" --logs "$W/st/p1.log" "$W/st/p2.log" "$W/st/p3.log"); c=$?
 sv() { awk -F'\t' -v s="$1" '$1 == s { print $2 }' <<< "$st"; }
-oldb78=$(awk -F'\t' '$1 == "check_b78_section_names.ts" { print $2 }' "$T/suite-times.tsv")
-ok "SUITE-SHARD-BALANCE: suite-times.mjs takes the median of the PASS rows, one per part (10, 20, 40: 20), and ignores a FAIL row (engine: 50)" "$([ "$c" = 0 ] && [ "$(sv check_dv_backbone_browser.cjs)" = 20 ] && [ "$(sv check_engine.ts)" = 50 ] && echo 1)" "exit $c; dv_backbone $(sv check_dv_backbone_browser.cjs), engine $(sv check_engine.ts)"
-ok "SUITE-SHARD-BALANCE: a quarantined suite keeps its row (b78: ${oldb78:-none} s, its hang weight, not the fixture's 3 s); every row's suite exists" "$([ -n "$oldb78" ] && [ "$(sv check_b78_section_names.ts)" = "$oldb78" ] && ! grep -v '^#' <<< "$st" | cut -f1 | while read -r s; do [ -e "$PRT/studio/tests/$s" ] || [ -e "$PRT/studio/tests/runtime/$s" ] || [ -e "$PRT/tests/$s" ] || echo "$s"; done | grep -q . && echo 1)" "b78 $(sv check_b78_section_names.ts)"
+ok "SUITE-SHARD-BALANCE: suite-times.mjs takes the median of the PASS rows, one per part (10, 20, 40: 20), ignores a FAIL row and replaces an old time (engine: 999 old, 50 measured)" "$([ "$c" = 0 ] && [ "$(sv check_dv_backbone_browser.cjs)" = 20 ] && [ "$(sv check_engine.ts)" = 50 ] && echo 1)" "exit $c; dv_backbone $(sv check_dv_backbone_browser.cjs), engine $(sv check_engine.ts)"
+ok "SUITE-SHARD-BALANCE: a quarantined suite keeps its old row (b78: 1230 s, its hang weight, not the fixture's 3 s) and an unmeasured one keeps its own (screen01_api: 19)" "$([ "$(sv check_b78_section_names.ts)" = 1230 ] && [ "$(sv check_screen01_api.ts)" = 19 ] && echo 1)" "b78 $(sv check_b78_section_names.ts), screen01_api $(sv check_screen01_api.ts)"
+ok "SUITE-SHARD-BALANCE (review I2): a suite with no file is dropped, from a log (check_gone_zz_from_log.ts) or the old file (check_gone_zz_from_old.ts); every row's suite exists" "$([ -n "$st" ] && [ -z "$(sv check_gone_zz_from_log.ts)" ] && [ -z "$(sv check_gone_zz_from_old.ts)" ] && ! grep -v '^#' <<< "$st" | cut -f1 | while read -r s; do [ -e "$PRT/studio/tests/$s" ] || [ -e "$PRT/studio/tests/runtime/$s" ] || [ -e "$PRT/tests/$s" ] || echo "$s"; done | grep -q . && echo 1)" "$(grep zz <<< "$st" | tr '\n' ' ')"
 c=$(node "$T/suite-times.mjs" > /dev/null 2>&1; echo $?)
 ok "SUITE-SHARD-BALANCE: suite-times.mjs without --runs or --logs writes nothing and exits 2" "$([ "$c" = 2 ] && echo 1)" "exit $c"
 
