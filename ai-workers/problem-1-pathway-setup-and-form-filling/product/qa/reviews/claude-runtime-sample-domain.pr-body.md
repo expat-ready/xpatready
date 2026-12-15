@@ -1,6 +1,6 @@
 Title: runtime: STAGING-SAMPLE-DOMAIN — migration: the settings registry takes a system: who; staging's content-staff task adds the Sample domain (R1.115)
 
-**Migration** (`20261215171500_shared__setting_version_system_who`, one changed check on PF-115's `plat_setting_version`; schema path: Lead read before Ready, the breaker, qa on the PR head). Permissions path: a task, not a Platform Owner, appends a version of `staff.approved_email_domains`, on staging only. No route, no screen, no workflow file (no founder merge). Live AI off, US$0.
+**Migration** (`20261215230100_shared__setting_version_system_who`, one changed check on PF-115's `plat_setting_version`; schema path: Lead read before Ready, the breaker, qa on the PR head). Permissions path: a task, not a Platform Owner, appends a version of `staff.approved_email_domains`, on staging only. No route, no screen, no workflow file (no founder merge). Live AI off, US$0.
 
 ## What and why
 Staging's console has no staff sign-in, so no Platform Owner can add the Sample domain `expatready.example.com` to `staff.approved_email_domains` by hand, and the real run of `staging-content-staff` would stop on `EMAIL_DOMAIN_NOT_APPROVED` (dry run 49592637659). Lead 4 (15 Dec) took the recommendation: one PR on this row, two commits, one read.

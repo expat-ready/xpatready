@@ -1,4 +1,4 @@
-// STAGING-SAMPLE-DOMAIN commit 1 (Lead 4, 15 Dec): migration 20261215171500_shared__setting_version_system_who lets the
+// STAGING-SAMPLE-DOMAIN commit 1 (Lead 4, 15 Dec): migration 20261215230100_shared__setting_version_system_who lets the
 // platform settings registry (PF-115, plat_setting_version) take a `system:<task>` "who", as the other platform tables
 // do, and changes nothing else. Each line with a pass and a fail, measured right after this migration (applied up to and
 // including it, then the rest), and again after its rollback.sql:
@@ -16,7 +16,7 @@ import { recorder } from "./runtime/api.ts";
 
 const { ok, summary } = recorder();
 const STUDIO = join(import.meta.dirname, ".."), MIG = join(STUDIO, "prisma", "migrations");
-const NAME = "20261215171500_shared__setting_version_system_who";
+const NAME = "20261215230100_shared__setting_version_system_who";
 const BIN = ["/opt/homebrew/opt/postgresql@18/bin", "/usr/lib/postgresql/18/bin"].find((b) => existsSync(join(b, "psql"))) ?? "";
 const PG = ["-h", "127.0.0.1", "-p", "54329", "-U", "xr_studio"];
 const DB = `xr_studio_sysWho_${process.pid}`.toLowerCase(), DB2 = `${DB}_rb`;
