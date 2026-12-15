@@ -132,7 +132,7 @@ try {
     !!p1?.id && cn.status === 201 && dep.status === 201 && rf.status === 201 && ap.status === 201 && pUsd.status === 201 && !!draft && !!other && !!bInv, { rf: rf.body, cn: cn.status, dep: dep.status, ap: ap.body, pUsd: pUsd.body });
 
   // ---------------------------------------------------------------------------------------------------- S1, S2
-  const today = dayOf(new Date());
+  const today = await inA(() => firmDay(db, A, new Date()));   // QA-881 (P-1026): the statement's days are the firm's, so "today" is too
   const factsOf = (ids: string[]) => inA(() => db.$transaction(async (tx) => Promise.all(ids.map(async (id) => (await invoiceFacts(tx, A, id, today))!.view))));
   const views = await factsOf([inv1, inv2, inv3, inv4, inv5, usd]);
   // the ledger: what is owed less what was paid beyond the bill and still waits for a choice, invoice by invoice (facts.ts's dueMinor, extraMinor)
@@ -233,22 +233,23 @@ try {
   // review R3-2: trust lines run by seq but a period cuts them by time. Entry 2 was written in the last second before
   // today (its transaction started then) but took its seq after entry 1 of today: with today as the period, entry 3's
   // running balance still counts entry 2, on any page size
-  const PE = person(A, "e"), today0 = `${dayOf(new Date())}T00:00:00Z`;
+  const PE = person(A, "e"), today0 = `('${today}'::date::timestamp at time zone 'America/Toronto')`;   // the firm's midnight (Sample firm's zone, P-1026)
   for (const [n, amount] of [[1, 10000], [2, 300], [3, 5000]] as const)
     await call(tA, "POST", "/front-office/money/trust/deposits", { personId: PE, method: "E_TRANSFER", amountMinor: amount, currency: "CAD", reference: `ET-E${n}`, idempotencyKey: `fo7r-dep-e${n}` });
   // the times as two transactions racing past midnight would leave them (the rows' own times only; insert-only trigger off for the fixture)
   sql(`set session_replication_role = replica;
-    update money_trust_entry set created_at = '${today0}'::timestamptz + interval '1 minute' where person_id = '${PE}' and seq = 1;
-    update money_trust_entry set created_at = '${today0}'::timestamptz - interval '1 second' where person_id = '${PE}' and seq = 2;
-    update money_trust_entry set created_at = '${today0}'::timestamptz + interval '2 minutes' where person_id = '${PE}' and seq = 3`);
-  const eQ = { from: dayOf(new Date()), to: dayOf(new Date()) };
+    update money_trust_entry set created_at = ${today0} + interval '1 minute' where person_id = '${PE}' and seq = 1;
+    update money_trust_entry set created_at = ${today0} - interval '1 second' where person_id = '${PE}' and seq = 2;
+    update money_trust_entry set created_at = ${today0} + interval '2 minutes' where person_id = '${PE}' and seq = 3`);
+  const eQ = { from: today, to: today };
   const eBy = async (pageSize: string) => (await walk(allStmt, PE, { ...eQ, pageSize })).items.map((l: any) => l.balanceAfterMinor);   // eslint-disable-line @typescript-eslint/no-explicit-any -- as answered
   const e1 = await eBy("1"), e3 = await eBy("3");
   ok("FO-7r S5 pass (review R3-2): today's trust lines show 100.00 then 153.00 (the 3.00 written before midnight, ordered between them, counts) on pages of 1 and of 3", JSON.stringify(e1) === "[10000,15300]" && JSON.stringify(e3) === "[10000,15300]", { e1, e3 });
   ok("FO-7r S5 fail: a running sum of the period's own lines only (150.00) is not the ledger's balance", 10000 + 5000 !== e3.at(-1));
 
   // ---------------------------------------------------------------------------------------------------- S3
-  const yesterday = dayOf(new Date(Date.now() - 86_400_000)), tomorrow = dayOf(new Date(Date.now() + 86_400_000));
+  const shift = (d: string, n: number) => new Date(Date.parse(`${d}T00:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10);   // utc-day: calendar arithmetic on the firm's day
+  const yesterday = shift(today, -1), tomorrow = shift(today, 1);
   const pToday = await walk(allStmt, PA, { from: today, to: today }), pPast = await walk(allStmt, PA, { from: "2025-01-01", to: yesterday }), pNext = await walk(allStmt, PA, { from: tomorrow });
   const adds = (p: any) => p.accounts.every((a: any) => a.openingMinor + p.items.filter((l: any) => l.account === a.account && l.currency === a.currency).reduce((s: number, l: any) => s + l.amountMinor, 0) === a.closingMinor);   // eslint-disable-line @typescript-eslint/no-explicit-any -- as answered
   ok("FO-7r S3 pass: today's period: opening 0 + its lines = closing, which equals the all-time closing", adds(pToday) && pToday.accounts.every((a: any) => a.openingMinor === 0 && a.closingMinor === closing(a.account, a.currency)), pToday.accounts);   // eslint-disable-line @typescript-eslint/no-explicit-any -- as answered

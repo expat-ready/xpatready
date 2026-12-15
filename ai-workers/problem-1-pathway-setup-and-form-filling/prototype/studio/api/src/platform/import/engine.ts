@@ -20,7 +20,7 @@ import type { AuditPort } from "../../../../ports/audit.ts";
 import type { FilesPort } from "../../../../ports/files.ts";
 import type { JobPort } from "../../../../ports/jobs.ts";
 import { NOTIFICATION_KIND, type NotificationPort } from "../../../../ports/notifications.ts";
-import { ENGINE_RULE, ImportTargetUnavailable, MAX_REASONS, Mapping, ProgramMap, Reason, mappingFaults, suggestMapping, type CheckOptions, type ImportContext, type ImportPrograms, type ImportTarget, type ImportTargets, type ProgramGroup } from "../../../../ports/import-target.ts";
+import { ENGINE_RULE, ImportRowRefused, ImportTargetUnavailable, MAX_REASONS, Mapping, ProgramMap, Reason, mappingFaults, suggestMapping, type CheckOptions, type ImportContext, type ImportPrograms, type ImportTarget, type ImportTargets, type ProgramGroup } from "../../../../ports/import-target.ts";
 import { FIELD_ERROR_STATUS, idParam, parseInput, query } from "../http/input.ts";
 import { actorWord } from "../identity/audit.ts";
 import { problem, type StaffContext } from "../identity/keys.ts";
@@ -62,7 +62,8 @@ export const NO_PROGRAM_LINE = "No program or service: not imported as a case";
 export const NO_SUCH_PROGRAM = "No such program or service in your firm.";
 /** A reason's field in words: the target's label, "Record" for the undo's own reasons (about the whole record), else the name. */
 const FIELD_WORDS: Record<string, string> = { record: "Record" };
-export const reasonWords = (t: ImportTarget<unknown> | undefined, r: Reason) => r.rule === ENGINE_RULE.noProgram ? NO_PROGRAM_LINE : `${t?.fields.find((f) => f.key === r.field)?.label ?? FIELD_WORDS[r.field] ?? r.field}: ${RULE_WORDS[r.rule] ?? r.rule.replace(/_/g, " ")}`;
+/** AG18-CASE: a target's own `lines` are said as they are; its `ruleWords` follow the field's label like the engine's own. */
+export const reasonWords = (t: ImportTarget<unknown> | undefined, r: Reason) => r.rule === ENGINE_RULE.noProgram ? NO_PROGRAM_LINE : t?.lines && Object.hasOwn(t.lines, r.rule) ? t.lines[r.rule] : `${t?.fields.find((f) => f.key === r.field)?.label ?? FIELD_WORDS[r.field] ?? r.field}: ${(t?.ruleWords && Object.hasOwn(t.ruleWords, r.rule) ? t.ruleWords[r.rule] : undefined) ?? RULE_WORDS[r.rule] ?? r.rule.replace(/_/g, " ")}`;
 
 export type ImportDeps = { db: PrismaClient; audit: AuditPort<Tx>; files: FilesPort; targets: ImportTargets<Tx>; jobs: JobPort; notifications: NotificationPort<Tx>; now?: () => Date;
   /** AG18-CLOSEDa: what program names may be mapped to; none given: no program and no service (every group maps to nothing). */
@@ -267,9 +268,17 @@ export class ImportService {
     const c = t.check(cellsIn, opts);
     if ("reasons" in c) reasons.push(...c.reasons);
     if (reasons.length) return { outcome: "ERROR" as const, reasons: reasons.slice(0, MAX_REASONS).map((r) => Reason.parse(r)), existing: null };
-    const ok = c as { values: Record<string, string>; naturalKey: string | null };
+    let ok = c as { values: Record<string, string>; naturalKey: string | null };
     // AG18-CLOSEDa (BR-5, BUILD-13): a row whose program maps to nothing is noted; the target decides what it imports.
-    const note: Reason[] = opts && opts.program === null ? [{ field: programField(t)!.key, rule: ENGINE_RULE.noProgram }] : [];
+    let note: Reason[] = opts && opts.program === null ? [{ field: programField(t)!.key, rule: ENGINE_RULE.noProgram }] : [];
+    // AG18-CASE: a target that reads the firm's records for a row (resolve) may refuse it, note it, or skip it as a record.
+    if (t.resolve) {
+      const rr = await t.resolve(db as Tx, firmId, ok.values, opts);
+      if ("reasons" in rr) return { outcome: "ERROR" as const, reasons: rr.reasons.slice(0, MAX_REASONS).map((r) => Reason.parse(r)), existing: null };
+      note = [...note, ...rr.notes].slice(0, MAX_REASONS).map((r) => Reason.parse(r));
+      if (rr.skip) return { outcome: "SKIP" as const, reasons: note, existing: null, values: rr.values };
+      ok = { values: rr.values, naturalKey: ok.naturalKey };
+    }
     if (ok.naturalKey !== null) {
       if (seen.has(ok.naturalKey)) return { outcome: "SKIP" as const, reasons: [{ field: t.keyField, rule: ENGINE_RULE.duplicateInFile }, ...note], existing: null, values: ok.values };
       seen.add(ok.naturalKey);
@@ -336,6 +345,16 @@ export class ImportService {
         await this.d.db.$transaction(async (tx) => {
           const k = this.keyOf(t, csv.header, csv.rows[i], mapping, new Set());
           if (k !== null) await tx.$executeRaw`select pg_advisory_xact_lock(hashtextextended(${`import:${firmId}:${t.key}:${k}`}, 0))`;
+          // AG18-CASE review r2 I4: a row whose create already committed (a job stopped after it) is that record, before any
+          // re-decision: the firm may have changed since (a program no longer offered, a client merged), and a re-decided
+          // error would orphan it. Its reasons are the ones the importer saw in the trial run.
+          const made = t.recover ? await t.recover(tx, { ...ctx, rowNumber: row }) : null;
+          if (made) {
+            const dry = await tx.platImportRow.findFirst({ where: { firmId, batchId, phase: "DRY_RUN", rowNumber: row }, select: { reasons: true } });
+            await tx.platImportRow.create({ data: { firmId, batchId, phase: "RUN", rowNumber: row, outcome: "CREATE", reasons: (dry?.reasons ?? []) as Prisma.InputJsonValue, recordKind: t.recordKind, recordId: made.id } });
+            this.keyOf(t, csv.header, csv.rows[i], mapping, seen);
+            return;
+          }
           const r = await this.decide(tx, firmId, t, csv.header, csv.rows[i], mapping, seen);
           // Breaker r2 (#6425): the click's check is not enough (the job writes later, a resumed job skips it), so each
           // row re-checks its own program or service in its own write; one gone since is an error, nothing written.
@@ -346,10 +365,10 @@ export class ImportService {
             return;
           }
           let recordId: string | null = r.existing?.id ?? null, before: Record<string, string | null> | null = null;
-          if (r.outcome === "CREATE") recordId = (await t.create(tx, ctx, r.values!)).id;
+          if (r.outcome === "CREATE") recordId = (await t.create(tx, { ...ctx, rowNumber: row }, r.values!)).id;   // AG18-CASE: the row's re-run key
           if (r.outcome === "MERGE") before = (await t.merge(tx, ctx, r.existing!, r.values!, r.fills!)).before;
           await tx.platImportRow.create({ data: { firmId, batchId, phase: "RUN", rowNumber: row, outcome: r.outcome, reasons: r.reasons, recordKind: recordId ? t.recordKind : null, recordId, beforeImage: before ?? undefined } });
-        });
+        }, t.recover ? { timeout: 20_000, maxWait: 10_000 } : undefined);   // AG18-CASE breaker r1 M1: longer than the case opening's own 15 s
       } catch (e) {
         seen.clear(); for (const k of before0) seen.add(k);
         // The store or the database is not reachable (a passing fault, re-review N3): the job stops, to be retried.
@@ -358,7 +377,18 @@ export class ImportService {
         // Another job wrote this row first (its write stands), or the target refused the row: recorded, the run goes on.
         const other = await this.d.db.platImportRow.findFirst({ where: { firmId, batchId, phase: "RUN", rowNumber: row }, select: { outcome: true } });
         if (other) { if (other.outcome !== "ERROR") this.keyOf(t, csv.header, csv.rows[i], mapping, seen); continue; }
-        await this.d.db.platImportRow.create({ data: { firmId, batchId, phase: "RUN", rowNumber: row, outcome: "ERROR", reasons: [{ field: "row", rule: "write_failed" }] } }).catch((e2: unknown) => { if ((e2 as { code?: string }).code !== "P2002") throw e2; });
+        // AG18-CASE (breaker r1 M1, M2): the target's create committed in its own transaction and this row's write did not
+        // (a slow opening, a resumed job whose inputs changed since): the record it made is this row's, recorded as created.
+        const made = t.recover ? await this.d.db.$transaction((tx) => t.recover!(tx, { ...ctx, rowNumber: row })) : null;
+        if (made) {
+          this.keyOf(t, csv.header, csv.rows[i], mapping, seen);
+          // Breaker r2 m5: the trial run's reasons (what the importer saw for this record), never a later re-decision's.
+          const dry = await this.d.db.platImportRow.findFirst({ where: { firmId, batchId, phase: "DRY_RUN", rowNumber: row }, select: { reasons: true } });
+          await this.d.db.platImportRow.create({ data: { firmId, batchId, phase: "RUN", rowNumber: row, outcome: "CREATE", reasons: (dry?.reasons ?? []) as Prisma.InputJsonValue, recordKind: t.recordKind, recordId: made.id } }).catch((e2: unknown) => { if ((e2 as { code?: string }).code !== "P2002") throw e2; });
+          continue;
+        }
+        const refused = e instanceof ImportRowRefused ? [e.reason] : [{ field: "row", rule: "write_failed" }];   // review r1 I2: a named refusal
+        await this.d.db.platImportRow.create({ data: { firmId, batchId, phase: "RUN", rowNumber: row, outcome: "ERROR", reasons: refused } }).catch((e2: unknown) => { if ((e2 as { code?: string }).code !== "P2002") throw e2; });
       }
     }
     const rows = await this.d.db.platImportRow.findMany({ where: { firmId, batchId, phase: "RUN" }, select: { outcome: true } });

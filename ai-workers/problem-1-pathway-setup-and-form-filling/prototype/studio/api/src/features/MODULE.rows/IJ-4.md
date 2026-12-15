@@ -1,0 +1,2 @@
+Entry points: `studio-staff-door.ts` `StudioStaffDoor`, `contentActorOf` (IJ-4, P-841): a configuration request with `x-system-session` runs as that ExpatReady staff member (PF-4s's check, then PF-116's), duties from their `system/content:*` keys; no content key 403 NOT_CONTENT_STAFF, a firm session 403 FIRM_SESSION_REFUSED, each refusal of a known person one REFUSED line in `plat_system_audit`.
+Tests: `tests/check_ij4_studio_session.ts`

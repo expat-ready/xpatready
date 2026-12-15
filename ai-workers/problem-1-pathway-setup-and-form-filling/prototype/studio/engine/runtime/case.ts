@@ -225,6 +225,16 @@ export function optionsOf(s: Snapshot, field: string): { key: string; label: str
 
 /** Characters as a person counts them (an emoji is one), not UTF-16 units. */
 const chars = (x: string) => [...x].length;
+/** CP1-PORTAL-Q (CodeQL js/polynomial-redos, Lead 7 on #6805): an email answer longer than its box (and never more than
+ *  254 characters, the longest address) is refused before any pattern runs, and the pattern has no overlapping runs: each
+ *  dot-separated part is one run of characters that are not space, @ or dot, so a long answer is read once, never re-tried. */
+export const EMAIL_MAX = 254;
+const EMAIL = /^[^\s@.]+(\.[^\s@.]+)*@[^\s@.]+(\.[^\s@.]+)+$/;
+export function emailProblems(str: string, maxLength: number = EMAIL_MAX): string[] {
+  const max = Math.min(maxLength, EMAIL_MAX), n = chars(str);
+  if (n > max) return [`Keep it to ${max} characters (it is ${n}).`];
+  return EMAIL.test(str) ? [] : ["Enter an email address like name@example.com."];
+}
 
 /** Field checks (P-47 tier 1): the value's type, list and limits, then (P-162, C3.1) the format its forms' own boxes
  *  enforce (engine/field-format.ts: digits only for a UCI, a Canadian postal code, …). Plain messages; empty when fine. */
@@ -326,7 +336,7 @@ function checkType(s: Snapshot, field: string, value: unknown, today: Date): str
       }
       if (str === null) return ["Enter text."];
       if (!str) return ["Enter an answer."];
-      if (type === "email" || /email/.test(field)) return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(str) ? [] : ["Enter an email address like name@example.com."];
+      if (type === "email" || /email/.test(field)) return emailProblems(str, shape.maxLength);
       return chars(str) > shape.maxLength ? [`Keep it to ${shape.maxLength} characters (it is ${chars(str)}); the form has no room for more.`] : [];
     }
   }

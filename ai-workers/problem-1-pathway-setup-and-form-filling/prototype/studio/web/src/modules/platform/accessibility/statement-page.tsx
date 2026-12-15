@@ -21,7 +21,7 @@ export function AccessibilityPage() {
     <Frame area="outside" title="Accessibility statement">
       <Place />
       <article aria-labelledby="a11y-h" className="mx-auto mt-6 max-w-3xl" data-a11y-statement>
-        <h1 id="a11y-h" className="text-xl font-semibold">Accessibility statement</h1>
+        <h1 id="a11y-h" className="text-2xl font-semibold">Accessibility statement</h1>
         <p className="mt-1 text-sm text-text-muted" data-a11y-asof>As of {A11Y_AS_OF}</p>
         <p className="mt-4 text-sm">{STANDARD}</p>
         <section aria-labelledby="a11y-checked" className="mt-6">

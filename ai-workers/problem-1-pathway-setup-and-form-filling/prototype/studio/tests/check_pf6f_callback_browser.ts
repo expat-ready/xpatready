@@ -104,7 +104,9 @@ try {
   const L1 = await handOffLink(rTok, `pf6f-a-${run}@example.com`), L2 = await handOffLink(rTok, `pf6f-b-${run}@example.com`);
   const race = await newPage(); let held = 0;
   await race.route("**/api/platform/session/callback", async (r) => { if (held++ === 0) await new Promise((res) => setTimeout(res, 4000)); await r.continue(); });
-  await race.goto(`${BASE}${L1}`); await race.waitForTimeout(300);
+  // ADOPT-04: the callback page loads its code on first use; switch links once the earlier code is posted (held), not after a fixed time.
+  const firstPost = race.waitForRequest("**/api/platform/session/callback", { timeout: 15_000 });
+  await race.goto(`${BASE}${L1}`); await firstPost;
   await race.evaluate((h) => { window.location.hash = h; }, L2.split("#")[1]); await landed(race, `pf6f-b-${run}@example.com`);
   await race.waitForTimeout(5000);
   ok("PF-6f (breaker M1): a held earlier link answers after a later one → the tab stays the later person",

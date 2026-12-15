@@ -1,0 +1,89 @@
+# L-PIPE11 route A2 (Lead 9, 14 Dec; P-951 "a staging-safe sample-data reset, never production"): runs
+# tools/staging-reset.ts on STAGING as one task of the service's own task definition, by hand, from main only. The steps
+# and their guards: the studio's tools/staging-reset-task.sh; the reset's own refusals (environment test, the account
+# and the task role, read from the task itself) run first inside the task, before the database is opened.
+#   * workflow_dispatch only, from main only: staging's AWS role trusts main alone (deploy/cdk/lib/deploy-access.ts), and
+#     the job refuses any other ref before it asks AWS for anything. Never on a push, a pull request or a schedule.
+#   * No GitHub `environment:` on the job: a job that names one presents the OIDC subject environment:<name>, which the
+#     staging role does not trust (its only subject is ref:refs/heads/main; deploy-access.test.ts fails a planted
+#     environment:staging), so the job would be refused by AWS. Main-only is enforced by AWS, not only here.
+#   * dry_run (default true): the refusals, then reads only (which Sample firms and streams are there); writes nothing.
+#     dry_run false: the Sample firms, their front office and settings, and the five provincial streams (Sample data only).
+#   * Concurrency group staging-security-scans, shared with load-sec3.yml (never in the same minutes as a load run), no
+#     cancel (GitHub keeps one pending run per group: dispatch only when the group is idle, or a newer pending run drops
+#     the older one). It refuses to start while a staging deploy or staging walk is queued or running (they read the same
+#     firms, and a deploy's new task definition would replace the one being run).
+#   * Grants (staging role only): ResetRun (RunTask on the service family in staging's cluster), ResetLogRead (this task's
+#     log stream prefix only), with the existing StackRead, TaskDefinitionRead, MigrationRun (DescribeTasks) and
+#     MigrationRoles (PassRole xr-staging-* to ECS tasks). They reach AWS when the founder deploys xr-deploy-access by
+#     hand (deploy/RUNBOOK-deploy.md §1); until then RunTask is refused and the job exits 3.
+#   * Prints no key, token or secret; the account id is masked.
+# Cost: GitHub minutes (public repository: US$0) and one Fargate task of a few minutes (Sample sizes).
+name: staging-reset
+on:
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "Dry run: the refusals, then reads only (which Sample firms and streams are on staging); write nothing"
+        type: boolean
+        required: true
+        default: true
+permissions: {}
+concurrency: { group: staging-security-scans, cancel-in-progress: false }
+env:
+  STUDIO: ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio
+  AWS_REGION: ca-central-1
+  AWS_DEFAULT_REGION: ca-central-1
+jobs:
+  reset:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions: { contents: read, id-token: write, actions: read }
+    env:
+      ROLE_ARN: ${{ vars.AWS_STAGING_DEPLOY_ROLE_ARN }}
+      RESET_DRY_RUN: ${{ inputs.dry_run && '1' || '0' }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - name: main only, staging only
+        run: |
+          set -euo pipefail
+          [ "$GITHUB_REF" = refs/heads/main ] || { echo "::error::staging-reset runs from main only (staging's role trusts main)"; exit 1; }
+          [ -n "$ROLE_ARN" ] || { echo "::error::the repository variable AWS_STAGING_DEPLOY_ROLE_ARN is empty"; exit 1; }
+          case "$ROLE_ARN" in *:role/xr-github-deploy-staging) ;; *) echo "::error::AWS_STAGING_DEPLOY_ROLE_ARN is not the staging deploy role"; exit 1;; esac
+      - name: no staging deploy or staging walk queued or running (review I1; the walk reads the Sample firms the reset rewrites)
+        run: |
+          set -euo pipefail
+          for wf in deploy.yml staging-walk.yml; do
+            busy=0
+            for st in queued in_progress waiting pending requested; do
+              n=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/$wf/runs?status=$st&per_page=1" --jq '.total_count')
+              busy=$((busy + n))
+            done
+            [ "$busy" = 0 ] || { echo "::error::a $wf run is queued or running: start staging-reset again when it has finished"; exit 1; }
+          done
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - name: AWS credentials by OpenID Connect (one hour; masked)
+        run: |
+          set -euo pipefail
+          tok=$(curl -sSf -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=sts.amazonaws.com" | jq -r .value)
+          echo "::add-mask::$tok"
+          read -r key secret session < <(env -u AWS_ACCESS_KEY_ID -u AWS_SECRET_ACCESS_KEY -u AWS_SESSION_TOKEN aws sts assume-role-with-web-identity --role-arn "$ROLE_ARN" \
+            --role-session-name "gh-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT-staging-reset" --web-identity-token "$tok" --duration-seconds 3600 \
+            --query 'Credentials.[AccessKeyId,SecretAccessKey,SessionToken]' --output text)
+          for v in "$key" "$secret" "$session"; do echo "::add-mask::$v"; done
+          { echo "AWS_ACCESS_KEY_ID=$key"; echo "AWS_SECRET_ACCESS_KEY=$secret"; echo "AWS_SESSION_TOKEN=$session"; } >> "$GITHUB_ENV"
+      - name: the staging reset as one task (tools/staging-reset-task.sh; dry run unless dry_run is false)
+        run: |
+          set -uo pipefail
+          log="$RUNNER_TEMP/staging-reset.log"
+          env -u ACTIONS_ID_TOKEN_REQUEST_TOKEN -u ACTIONS_ID_TOKEN_REQUEST_URL -u GH_TOKEN bash "$STUDIO/tools/staging-reset-task.sh" 2>&1 | tee "$log"
+          code=${PIPESTATUS[0]}
+          { echo "### staging-reset ($( [ "$RESET_DRY_RUN" = 1 ] && echo dry run || echo real run))"; echo '```'; grep -E '^(INFO|FAIL|Sample firms|front office|settings|provincial streams|Dry run|Refused)|: .* (released|not released)' "$log" | grep -v '::' | head -40 | sed -E 's/[0-9]{12}/************/g'; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          case "$code" in
+            0) ;;
+            1) echo "::error::a reset step failed (exit 1; its FAIL line above names it). If it is the provincial streams on a missing Provincial nominees program: route B (the tech lead)"; exit 1;;
+            2) echo "::error::the reset refused (exit 2; its words above); nothing was written"; exit 2;;
+            *) echo "::error::the staging-reset job failed (exit $code; its lines above say which step)"; exit "$code";;
+          esac
