@@ -228,13 +228,14 @@ export function wildcardFindings(t: Template, domain: string): string[] {
   return out;
 }
 
-/** SES: the identity signs with DKIM (its three CNAMEs published), SPF on the MAIL FROM domain, a DMARC record. */
+/** SES: the identity signs with DKIM (2048-bit key, PL-4; its three CNAMEs published), SPF on the MAIL FROM domain, a DMARC record. */
 export function mailFindings(t: Template, domain: string): string[] {
   const out: string[] = [];
   const ids = all(t, "AWS::SES::EmailIdentity").filter(([, r]) => r.Properties?.EmailIdentity === domain);
   if (!ids.length) return [`no SES identity for ${domain}`];
   const [id, r] = ids[0];
   if (g(r.Properties, "DkimAttributes", "SigningEnabled") !== true) out.push(`${id}: DKIM signing off`);
+  if (g(r.Properties, "DkimSigningAttributes", "NextSigningKeyLength") !== "RSA_2048_BIT") out.push(`${id}: DKIM key not pinned to RSA_2048_BIT`);
   const recs = all(t, "AWS::Route53::RecordSet").map(([, x]) => x.Properties ?? {});
   if (recs.filter((x) => x.Type === "CNAME" && json(x.Name).includes(`"${id}"`) && json(x.Name).includes("DkimDNSTokenName")).length !== 3) out.push(`${id}: the three DKIM records are not published`);
   const from = g(r.Properties, "MailFromAttributes", "MailFromDomain");

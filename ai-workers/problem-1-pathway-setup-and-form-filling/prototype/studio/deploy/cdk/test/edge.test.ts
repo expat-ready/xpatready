@@ -240,6 +240,9 @@ const withoutF3g = (t0: Template) => {
     const tags = r.Properties!.UserPoolTags as Record<string, string> | undefined;
     if (tags) delete tags["xr:pool"];
   }
+  // PL-4: the SES identity's DKIM key pinned to 2048 bits is taken out (held by service.test.ts "PL-4 fail"); any other
+  // DKIM change still changes the hash
+  for (const r of Object.values(t.Resources ?? {})) if (r.Type === "AWS::SES::EmailIdentity" && JSON.stringify(r.Properties!.DkimSigningAttributes) === '{"NextSigningKeyLength":"RSA_2048_BIT"}') delete r.Properties!.DkimSigningAttributes;
   return t;
 };
 const sha = (t: Template) => createHash("sha256").update(JSON.stringify(withoutF3g(t))).digest("hex");
