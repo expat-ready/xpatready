@@ -70,7 +70,7 @@ function WhereLine({ area, where, staff }: { area: Area; where: Where; staff: bo
   return (
     <div className="-mx-4 -mt-5 mb-5 flex items-center gap-x-3 border-b border-border bg-surface-raised px-4 py-1.5 text-sm text-text-muted md:-mx-6 md:px-6" data-where={area}>
       {/* The name says where Back goes ("Back: To review"); the menu is hidden below 768 px, so Back is the way out there. */}
-      {back ? <Link to={back.to} aria-label={`Back: ${back.label}`} title={`Back to ${back.label}`} data-where-back className="inline-flex min-h-8 shrink-0 items-center gap-1 rounded-md pr-1 font-medium text-text-link outline-none hover:underline focus-visible:ring-[3px] focus-visible:ring-primary/40"><ArrowLeft className="size-3.5" aria-hidden />Back</Link> : null}
+      {back ? <Link to={back.to} aria-label={`Back: ${back.label}`} title={`Back to ${back.label}`} data-where-back className="inline-flex min-h-8 shrink-0 items-center gap-1 rounded-lg pr-1 font-medium text-text-link outline-none hover:underline focus-visible:ring-[3px] focus-visible:ring-primary/40"><ArrowLeft className="size-3.5" aria-hidden />Back</Link> : null}
       {back ? <span className="h-4 w-px shrink-0 bg-border" aria-hidden /> : null}
       <nav aria-label="Path" className="flex min-w-0 flex-1 flex-wrap items-center gap-x-1">
         {crumbs.map((c, i) => {
@@ -230,7 +230,7 @@ export function PersonPicker() {   // ADOPT-04 (4d87a436): the address, not the 
         ))}
         <option value="sign-in">Sign-in page…</option>
       </select>
-      <span className="hidden rounded-md border border-border px-1.5 text-xs font-medium text-text-muted sm:inline" title={me ? `${me.role}. Duties: ${me.duties.join(", ")}` : undefined}>Simulated</span>
+      <span className="hidden rounded-lg border border-border px-1.5 text-xs font-medium text-text-muted sm:inline" title={me ? `${me.role}. Duties: ${me.duties.join(", ")}` : undefined}>Simulated</span>
     </label>
   );
 }

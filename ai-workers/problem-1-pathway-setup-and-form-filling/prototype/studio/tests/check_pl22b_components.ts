@@ -10,76 +10,16 @@
 //   tsx studio/tests/check_pl22b_components.ts
 import { readdirSync, readFileSync } from "node:fs";
 import { join, relative } from "node:path";
-import ts from "typescript";
 import { countHex } from "../tools/count-hex.mjs";
+import { tokens, RADII, TW, offTokenRadii, rawHex } from "./lib/token-scan.ts";
 
 const STUDIO = join(import.meta.dirname, "..");
 const UI = join(STUDIO, "web", "src", "components", "ui");
 let pass = 0, fail = 0;
 const ok = (name: string, cond: boolean, detail?: unknown) => { if (cond) pass++; else fail++; console.log(`${cond ? "PASS" : "FAIL"}  ${name}${detail !== undefined ? ` — ${typeof detail === "string" ? detail : JSON.stringify(detail)}` : ""}`); };
 
-// The token file's radii, in px.
-const tokens = JSON.parse(readFileSync(join(STUDIO, "web", "src", "styles", "tokens.tokens.json"), "utf8"));
-const RADII = Object.entries(tokens.scale.radius).filter(([k]) => !k.startsWith("$")).map(([, v]) => (v as { $value: { value: number; unit: string } }).$value).map((v) => (v.unit === "rem" ? v.value * 16 : v.value));
 ok("PL-22b setup: the token file's radii are 4, 8 and 12 px", RADII.join(",") === "4,8,12", RADII);
-
-// Tailwind's own radius scale, read from the installed package (4.3.1): --radius-<name> and the bare `rounded`'s --radius.
-const theme = readFileSync(join(STUDIO, "node_modules", "tailwindcss", "theme.css"), "utf8");
-const TW = new Map<string, number>([...theme.matchAll(/--radius(?:-([a-z0-9]+))?:\s*([\d.]+)rem;/g)].map((m) => [m[1] ?? "", Number(m[2]) * 16]));
 ok("PL-22b setup: Tailwind's radius scale is read from its theme.css (rounded-md is 6 px, rounded-lg 8, rounded-xl 12)", TW.get("md") === 6 && TW.get("lg") === 8 && TW.get("xl") === 12 && TW.get("") === 4, Object.fromEntries(TW));
-
-/** The off-token corner radii written in one file's code strings (comments are not code). */
-const SIDE = "(?:s|e|t|r|b|l|ss|se|ee|es|tl|tr|br|bl)";
-const RADIUS = new RegExp(String.raw`(?<![\w-])(?:[\w\[\]&>:*@/=-]+:)?!?rounded(?:-${SIDE})?(?:-(\[[^\]\s]+\]|\([^)\s]+\)|[a-z0-9]+))?!?(?![\w-])`, "g");
-const TOKEN_VAR = /^var\(--er-radius-(?:sm|md|lg)\)$/;
-const onToken = (suffix: string | undefined) => {
-  if (suffix === undefined) return RADII.includes(TW.get("") ?? -1);
-  if (suffix === "none" || suffix === "full") return true;
-  // Tailwind 4 reads a variable as rounded-(--x) or rounded-[var(--x)]; rounded-[--x] is not a variable to it (review r1 Nit 1).
-  if (/^\[var\(--er-radius-(?:sm|md|lg)\)\]$|^\(--er-radius-(?:sm|md|lg)\)$/.test(suffix)) return true;
-  if (TW.has(suffix)) return RADII.includes(TW.get(suffix)!);
-  return false; // an arbitrary value (rounded-[8px]) is never the token, even at the same size: it would not follow a token change
-};
-// Every CSS radius property, whole or one corner, in kebab or camel case (breaker r1 B3-B5): border-radius,
-// border-top-left-radius, borderStartStartRadius, ...
-const PROP = String.raw`border-?(?:(?:top|bottom|start|end)-?(?:left|right|start|end)-?)?radius`;
-const PROP_KEY = new RegExp(`^${PROP}$`, "i");
-const CSS_DECL = new RegExp(String.raw`(?<![\w-])(${PROP})\s*:\s*([^;"'\`}\]]+)`, "gi");
-// A Tailwind radius variable redefined (breaker r1 m1): rounded-lg then draws whatever --radius-lg says.
-const RADIUS_VAR = /--radius(?:-[a-z0-9]+)?\s*:/i;
-/** Raw hex colours in one string: count-hex's pattern, but `_` (a space in Tailwind 4 arbitrary values) also ends a
- *  colour (breaker r1 B1: shadow-[0_0_0_1px_#7c3aed]). */
-const HEX = /(?<![A-Za-z0-9&#-])#(?:[0-9a-fA-F]{8}|[0-9a-fA-F]{6}|[0-9a-fA-F]{3,4})(?![A-Za-z0-9-])/g;
-const keyText = (n: ts.PropertyName | ts.Node, src: ts.SourceFile) => (ts.isComputedPropertyName(n) ? n.expression.getText(src) : n.getText(src)).replace(/^["'`]|["'`]$/g, "");
-const tokenValue = (e: ts.Expression) => (ts.isStringLiteral(e) || ts.isNoSubstitutionTemplateLiteral(e)) && TOKEN_VAR.test(e.text.trim());
-
-/** Off-token corner radii and raw hex colours written in one file's code (comments are not code). A class name built at
- *  run time (`rounded-${s}`, "rounded-" + "md") is not resolved: a code check cannot know its value. */
-export function scanFile(file: string, text: string): { radii: string[]; hex: string[] } {
-  const radii: string[] = [], hex: string[] = [];
-  if (/\.css$/.test(file)) { const t = text.replace(/\/\*[\s\S]*?\*\//g, ""); scanString(t, radii, hex); return { radii, hex }; }
-  const src = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true, /\.[jt]sx$/.test(file) ? ts.ScriptKind.TSX : ts.ScriptKind.TS);
-  const walk = (n: ts.Node) => {
-    if (ts.isStringLiteral(n) || ts.isNoSubstitutionTemplateLiteral(n) || ts.isTemplateHead(n) || ts.isTemplateMiddle(n) || ts.isTemplateTail(n) || ts.isJsxText(n)) scanString(n.text, radii, hex);
-    if (ts.isPropertyAssignment(n)) {
-      const k = keyText(n.name, src);
-      if (PROP_KEY.test(k) && !tokenValue(n.initializer)) radii.push(n.getText(src));
-      if (/^--radius/i.test(k)) radii.push(n.getText(src));
-    }
-    if (ts.isShorthandPropertyAssignment(n) && PROP_KEY.test(n.name.text)) radii.push(n.getText(src)); // { borderRadius }: a value the check cannot read
-    ts.forEachChild(n, walk);
-  };
-  walk(src);
-  return { radii, hex };
-}
-function scanString(s: string, radii: string[], hex: string[]) {
-  for (const m of s.matchAll(RADIUS)) if (!onToken(m[1])) radii.push(m[0]);
-  for (const m of s.matchAll(CSS_DECL)) if (!TOKEN_VAR.test(m[2].trim().replace(/_/g, " ").replace(/\s*!important$/, ""))) radii.push(m[0]);
-  if (RADIUS_VAR.test(s)) radii.push(s.match(RADIUS_VAR)![0]);
-  for (const m of s.matchAll(HEX)) hex.push(m[0]);
-}
-export const offTokenRadii = (file: string, text: string) => scanFile(file, text).radii;
-const rawHex = (file: string, text: string) => scanFile(file, text).hex.length;
 
 // 1. The shared components: 0 raw hex, 0 off-token radius.
 // Every file under components/ui, subfolders too, in any form a component or its style can take (breaker r1 m5).
@@ -137,7 +77,7 @@ ok("PL-22b 3: tokens.css declares --color-ai and --color-text-ai in @theme, so b
 const controls = readFileSync(join(UI, "controls.tsx"), "utf8");
 ok("PL-22b 3: the Pill's and the Notice's ai tone read the role (bg-ai/12 text-text-ai, border-l-ai)", controls.includes(`ai: "border-transparent bg-ai/12 text-text-ai"`) && controls.includes(`ai: "border-l-ai"`));
 const baseline = JSON.parse(readFileSync(join(STUDIO, "tools", "hex-baseline.json"), "utf8")).total;
-ok("PL-22b 3: hex-baseline.json is lowered by the 4 hex removed (76 → 72), never raised", baseline === 72, baseline);
+ok("PL-22b 3: hex-baseline.json is lowered by the 4 hex removed (76 → 72) and only lowered since (PL-22c), never raised", baseline <= 72, baseline);
 
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);
