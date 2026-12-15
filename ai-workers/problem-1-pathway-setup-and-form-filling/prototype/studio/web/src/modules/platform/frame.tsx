@@ -13,7 +13,7 @@ import { DEMO_MENU } from "./home/release-one-menu";   // the Demo group (BK-384
 import { navSections, placeCrumb, type NavEntry } from "./nav-config";   // ADOPT-05: the one nav config
 import { hubSectionOf, normPath, SETTINGS_PATH, underSettings } from "./settings/hub-sections";   // ADOPT-13: the settings hub
 import { SettingsMenu } from "./settings/settings-menu";
-import { useDemoOn } from "@/lib/api";   // DEMO-MENU: the Demo group only where /api/demo is served
+import { actAsSession, useDemoOn } from "@/lib/api";   // DEMO-MENU: the Demo group only where /api/demo is served; QA-1302: the session is the person
 import { useDemoChrome, useRecording } from "@/lib/demo-chrome";   // IR-1
 import { signOutStaff, staffApi, StaffApiError, useLocalSignIn, useMe, useRestoringSession, useSessionEnd, useStaffToken } from "./session";
 import { PasswordSignIn } from "./password-sign-in";
@@ -153,12 +153,22 @@ export function PlatformFrame({ crumbs = [], back = null, area, children }: { cr
     try { await signOutStaff(); } finally { setLeaving(false); }
   };
   const who = token ? me.data : undefined;
+  // QA-1302: every firm page, the case area's included, acts as the signed-in person (their case-side id from /platform/me),
+  // never a simulated default; the page shows once that is so (a layout pass, before the browser paints).
+  const acting = who && token ? `${token} ${who.actorId ?? who.staffId.toLowerCase()}` : null;
+  const [actingAs, setActingAs] = React.useState<string | null>(null);
+  React.useLayoutEffect(() => {
+    if (!acting) { setActingAs(null); return; }
+    const sp = acting.indexOf(" "), stop = actAsSession(acting.slice(0, sp), acting.slice(sp + 1));
+    setActingAs(acting);
+    return stop;
+  }, [acting]);
   const pending = useTermsPending(token, !!who);   // PF-5t part 2: terms to accept (428 TERMS_PENDING) replace the page
   // IR-3: the firm's own name and logo (a staff read: a new firm is still setting up, which the open door does not answer).
   const firm = useHeaderFirm(token, who?.firmId);
   const refused = me.error instanceof StaffApiError ? me.error.message : me.error ? "Could not check who is signed in." : null;
   return (
-    <Frame area="outside" workspace={!!who} pageBoundary title={firmWords(who ? firm.data?.name : null, who?.firmKey ?? "")} logo={who ? logoPath(firm.data?.logo ?? null, window.location.origin) : null} home="/home"
+    <Frame area="outside" workspace={!!who} pageBoundary nameOnPhone={!!who} title={firmWords(who ? firm.data?.name : null, who?.firmKey ?? "")} logo={who ? logoPath(firm.data?.logo ?? null, window.location.origin) : null} home="/home"
       controls={who ? <>{pending.checked && !pending.terms ? <FindBox /> : null}{pending.checked && !pending.terms ? <NotificationBell /> : null}{pending.checked && !pending.terms && who.keys.includes(SUPPORT_CREATE_KEY) ? <HelpButton /> : null}<span className="min-w-0 max-w-[30%] truncate text-sm font-medium max-[359px]:hidden sm:max-w-none" data-staff-name>{personWords(who)}</span><Button variant="ghost" size="sm" busy={leaving} onClick={() => void signOut()}>Sign out</Button></> : null}
       menu={who ? (area ? area.menu(who) : <AccountMenu me={who} />) : null}>
       {who && pending.checked && !pending.terms ? <><PlatformBanner /><HoldBanner me={who} /><TrialBanner me={who} /></> : null}
@@ -166,7 +176,7 @@ export function PlatformFrame({ crumbs = [], back = null, area, children }: { cr
       {!token ? (restoring ? <p role="status" className="text-sm text-text-muted" data-loading data-restoring>Checking who is signed in…</p>
         : because === "SIGNED_IN_ELSEWHERE" ? <SignedInElsewhere /> : <SignInCard focus={had.current} again={because === "SIGN_IN_AGAIN"} />)
         : me.isError && !who ? <SignInCard failed={refused} />
-          : !who || !pending.checked ? <p role="status" className="text-sm text-text-muted" data-loading>Checking who is signed in…</p>
+          : !who || !pending.checked || actingAs !== acting ? <p role="status" className="text-sm text-text-muted" data-loading>Checking who is signed in…</p>
             : <><div hidden={!!pending.terms}><MeCtx.Provider value={who}>{area ? null : <AccountMenu me={who} small />}{(() => {   // ADOPT-03: the page fails inside its boundary; ADOPT-13: the hub's menu stays beside it
                 const page = <RouteBoundary home={{ to: "/home", label: "Go to your home" }}>{children}</RouteBoundary>;
                 return !area && hubSectionOf(loc.pathname) ? <HubSection keys={who.keys}>{page}</HubSection> : page;

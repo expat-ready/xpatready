@@ -240,16 +240,17 @@ try {
   await page.unroute(`**/api/runtime/clients/${eve.client.id}/open-case`);
   ok("CS-K1s DW4 fail (stand-in): no case was made for the withdrawn or the changed offer", casesOf(dee.client.id) === 0 && casesOf(eve.client.id) === 0);
 
-  // DW3, breaker M1: the case pages read the simulated person. A firm A sign-in in a browser whose simulated person is the
-  // solo firm's must still land on a case it can see: the page acts as the staff member's own case-side person first.
+  // DW3, breaker M1: a firm A sign-in in a browser whose simulated person is the solo firm's must still land on a case it
+  // can see. QA-1302: the firm's frame acts as the signed-in person itself, so the browser's simulated person is left as it
+  // was (no rewrite of xr-actor, no "Now: … (simulated)" notice).
   const mixed = await tab(TA, "user-S");
   await openClient(mixed, eve.client.id);
   await mixed.getByRole("button", { name: "Open the case" }).click();
   await mixed.waitForURL(/\/cases\/[0-9a-f-]{36}$/, { timeout: 60_000 });
   await caseDetails.openCaseDetails(mixed); await mixed.getByText(`Client: ${eve.name}`).first().waitFor({ timeout: 60_000 });
   const mixedActor = await mixed.evaluate(() => localStorage.getItem("xr-actor"));
-  ok("CS-K1s DW3 pass (breaker M1): signed in as firm A while acting as the solo firm's person, \"Open the case\" lands on the case it opened (not \"No such case\"), acting as the staff member's own person (user-R), said by the person notice",
-    !/No such case/.test(await mixed.locator("main").innerText()) && mixedActor === "user-R" && casesOf(eve.client.id) === 1 && (await mixed.getByText("Now: Representative (simulated)").count()) >= 1, mixedActor);
+  ok("CS-K1s DW3 pass (breaker M1, QA-1302): signed in as firm A with the solo firm's simulated person chosen, \"Open the case\" lands on the case it opened (not \"No such case\"), acting as the signed-in person; the simulated person is not rewritten and no \"Now:\" notice shows",
+    !/No such case/.test(await mixed.locator("main").innerText()) && mixedActor === "user-S" && casesOf(eve.client.id) === 1 && (await mixed.getByText(/^Now: .*\(simulated\)/).count()) === 0, mixedActor);
   await shot(mixed, "dw3-mixed-landed");
   await openClient(mixed, eve.client.id);
   await mixed.evaluate(() => localStorage.setItem("xr-actor", "user-S"));

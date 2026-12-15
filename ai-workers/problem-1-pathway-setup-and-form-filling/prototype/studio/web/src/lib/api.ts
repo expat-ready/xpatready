@@ -19,12 +19,32 @@ const stored = (() => { try { return localStorage.getItem("xr-actor"); } catch {
 let actor = stored ?? "user-A";
 let chosen = stored !== null;
 const listeners = new Set<() => void>();
-export const getActor = () => actor;
+// QA-1302: on the firm's own pages (modules/platform/frame.tsx PlatformFrame, the case area's frame once signed in) the
+// current person is the signed-in staff member, never the simulated one: the frame names them with actAsSession while a
+// live session is in this browser, and only for that session's token (a newer sign-in, sign-out or an expired token gives
+// the simulated person back at once). The server already runs every case call as the session (IJ-1); this keeps the page's
+// own choices (officer or client view, the x-actor of other calls) the same person. The simulated picker and xr-actor
+// stay the local copy's, untouched.
+let sessionPerson: { token: string; id: string } | null = null;
+const live = () => { const t = sessionPerson ? staffToken() : null; return t && t === sessionPerson?.token ? sessionPerson : null; };
+const current = () => live()?.id ?? actor;
+const viewers = new Set<() => void>();
+/** QA-1302: act as the signed-in staff member (their case-side id, GET /api/platform/me actorId) on the firm's pages;
+ *  returns the way to stop. Not a change of simulated person: no "Now:" notice, nothing stored. */
+export function actAsSession(token: string, id: string): () => void {
+  const mine = { token, id };
+  sessionPerson = mine;
+  viewers.forEach((l) => l());
+  return () => { if (sessionPerson === mine) { sessionPerson = null; viewers.forEach((l) => l()); } };
+}
+/** QA-1302: the signed-in staff member the firm's pages act as, or null (the simulated person). */
+export const sessionPersonId = () => live()?.id ?? null;
+export const getActor = () => current();
 /** QA-896: the headers of a case-side file fetch that does not go through api(): the simulated person, and the staff session
  *  when signed in (off a local copy the case door refuses a case route without one). */
-export const caseHeaders = (): Record<string, string> => { const t = staffToken(); return t ? { "x-actor": actor, "x-staff-session": t } : { "x-actor": actor }; };
+export const caseHeaders = (): Record<string, string> => { const t = staffToken(); return t ? { "x-actor": current(), "x-staff-session": t } : { "x-actor": current() }; };
 /** Was the current person chosen (signed in, picked, handed over), not the default of a browser with no stored person? */
-export const personChosen = () => chosen;
+export const personChosen = () => chosen || !!live();
 /** QA-401 (P-456, P-484: a change of person by the picker or a hand-off is a login): every open page re-reads what it
  *  shows with the new person's rights. Answers read as the previous person are dropped at once (never shown, so a stale
  *  "Approve" cannot be pressed) and the pages on screen read again; a page whose key names the person was already safe. */
@@ -36,7 +56,7 @@ export function setActor(a: string) {
 }
 /** BK-4a: hear every change of person (the frame's one notice); returns the way to stop listening. */
 export function onActorChange(l: () => void) { listeners.add(l); return () => { listeners.delete(l); }; }
-export function useActorId() { const [, force] = React.useState(0); React.useEffect(() => { const l = () => force((n) => n + 1); listeners.add(l); return () => { listeners.delete(l); }; }, []); return actor; }
+export function useActorId() { const [, force] = React.useState(0); React.useEffect(() => { const l = () => force((n) => n + 1); listeners.add(l); viewers.add(l); return () => { listeners.delete(l); viewers.delete(l); }; }, []); return current(); }
 
 /** A refused request, from the server's Problem Details: a plain reason, and field errors to show on their fields. */
 export class ApiError extends Error {
@@ -44,7 +64,7 @@ export class ApiError extends Error {
   field(name: string) { return this.problem.errors?.find((e) => e.field === name)?.message ?? null; }
 }
 export async function api<T = any>(path: string, init: RequestInit & { json?: unknown } = {}): Promise<T> {
-  const headers: Record<string, string> = { "x-actor": actor, ...(init.headers as any) };
+  const headers: Record<string, string> = { "x-actor": current(), ...(init.headers as any) };
   // QA-896 (R1.3): on case calls (/runtime/*) a signed-in staff member's session goes too, as x-staff-session (never
   // Authorization, which is a link session's): the server then refuses a simulated person or case of another firm.
   // IJ-3: also the two case reads outside /runtime (the releases Open a case lists, the activity feed; api core.ts CASE_SIDE).

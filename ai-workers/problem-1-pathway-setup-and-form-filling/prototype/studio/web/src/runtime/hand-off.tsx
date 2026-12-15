@@ -10,7 +10,7 @@
 import * as React from "react";
 import { useNavigate } from "react-router-dom";
 import { ArrowRight, Check } from "lucide-react";
-import { setActor } from "@/lib/api";
+import { sessionPersonId, setActor, useActorId } from "@/lib/api";
 import { personOf } from "@/lib/simulated-people";
 import { plainClick } from "@/components/frame";
 import { Button } from "@/components/ui/controls";
@@ -39,7 +39,10 @@ export function HandOff({ to, go, done, next, line, label, className, data, hand
   const nav = useNavigate();
   const recording = useRecording();   // IR-1: plain words while recording (the button still hands the page on)
   const p = to ? personOf(to) : undefined;
-  if (!p) return null;
+  // QA-1302: a signed-in staff member works as themselves (the firm's frame acts as the session): a hand-off changes the
+  // simulated person, so it is the local copy's demo chrome and never shows to a signed-in person.
+  useActorId();
+  if (!p || sessionPersonId()) return null;
   const who = handName(p.id)!;
   const words = unSimulated(label ?? `Hand to ${who} (simulated)`, recording);
   const tip = recording ? `${p.name} takes over in this tab.` : `You act as ${p.name} (simulated) in this tab. Use the person picker to come back.`;
