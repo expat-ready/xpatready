@@ -7,7 +7,10 @@ import { ReasonBody, ResetMfaBody, SystemStaffAccess, type CallLine } from "./st
 import { StaffInvites } from "./invites.ts";
 import { problem } from "../identity/keys.ts";
 import { NoFirmData } from "../audit/access/declare.ts";
+import { signInAddressOf } from "../identity/session/routes.ts";
+import { SystemCognitoDoor } from "./cognito-door.ts";
 
+type Rq = { ip?: string; socket?: { remoteAddress?: string } };
 type R = { systemStaff?: SystemStaffContext; systemLine?: CallLine; headers: Record<string, string | string[] | undefined> };
 const lineOf = (r: R): CallLine => { if (!r.systemLine) throw new Error("PF-4s: a change route without its guard line"); return r.systemLine; };
 const MANAGE = "system/platform-user:manage", REMOVE = "system/platform-user:remove", LIST = "system/platform-user:list";
@@ -15,7 +18,21 @@ const deviceOf = (r: R) => { const ua = r.headers["user-agent"]; return typeof u
 
 @Controller("api/system")
 export class SystemIdentityController {
-  constructor(@Inject(SystemIdentity) private readonly id: SystemIdentity) {}
+  constructor(@Inject(SystemIdentity) private readonly id: SystemIdentity, @Optional() @Inject(SystemCognitoDoor) private readonly cognito?: SystemCognitoDoor) {}
+
+  /** SA7-AUTH-STG1: which sign-in the console card shows (cognito, stand-in or none). */
+  @Get("session/door") @SystemSignIn("which sign-in door this server has: there is no session yet")
+  door() { return this.cognito?.door() ?? { door: "none" as const }; }
+
+  /** SA7-AUTH-STG1: the password step on our staff's own Cognito pool (cognito-door.ts): 404 unless PLATFORM_SYSTEM_IDENTITY=cognito. */
+  @Post("session/cognito") @HttpCode(200) @SystemSignIn("the sign-in door: there is no session yet")
+  cognitoPassword(@Req() r: R & Rq, @Body() b: unknown) { return this.cognitoDoor().password(b, { address: signInAddressOf(r), device: deviceOf(r) }); }
+
+  /** SA7-AUTH-STG1: the code step (and the first-time authenticator set-up's code), the sealed attempt in the body. */
+  @Post("session/cognito/code") @HttpCode(200) @SystemSignIn("the sign-in door: there is no session yet")
+  cognitoCode(@Req() r: R & Rq, @Body() b: unknown) { return this.cognitoDoor().code(b, { address: signInAddressOf(r), device: deviceOf(r) }); }
+
+  private cognitoDoor() { return this.cognito ?? problem(404, "Not available", "Sign-in with a password is not switched on for ExpatReady staff on this server (PLATFORM_SYSTEM_IDENTITY=cognito).", { code: "COGNITO_SIGN_IN_OFF" }); }
 
   /** The local stand-in's sign-in: 404 unless PLATFORM_SYSTEM_IDENTITY=local (refused in test and production). */
   @Post("session/local") @HttpCode(200) @SystemSignIn("the sign-in door: there is no session yet")
