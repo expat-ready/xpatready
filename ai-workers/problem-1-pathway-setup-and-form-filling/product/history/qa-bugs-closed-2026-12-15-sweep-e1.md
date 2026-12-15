@@ -114,10 +114,4 @@ Row as it stood:
 
 | QA-204 | UX · Minor | C11.7 · STANDARDS §9 (timings), EXPERIENCE (honest words) | main eaa7d6f4f (after-merge 4 Nov) | Demo › Reset to the six says "This takes about half a minute", but on a fresh isolated copy it took 177.1 s (the done dialog's own figure) with the dialog locked and only "Drafting field maps · step n of 16" in the header. Expected: the dialog states the real time (about 3 minutes) or shows the step count inside the dialog. Evidence `qa/reports/2026-11-04-after-merge/reset-six-done-1440.png` | screens | No longer happens, provisional close, no code (MINOR-BATCH-S2, branch claude/elegant-fermat-izzody, 13 Dec): Reset to the six took 17.0 s and 19.6 s on fresh isolated copies of main e57e8e959 and the branch (the dialog says about half a minute); proof line "QA-204 (proof)" (under 45 s) in `tests/check_minor_batch_s2.ts`. qa confirms |
 
-## QA-274 — closed 15 Dec 2026, sweep E1
-
-Proof: Decided (P-1025) and built: `engine/programs.ts:95-97` adds "· N more may be asked once an answer decides" to "No questions yet" when a role's questions all sit behind a condition. Run on main 72ddc35cc: `tests/check_qa274_conditional_count.ts` (pure) 4/4 twice, exit 0, every QA-274 line PASS.
-
-Row as it stood:
-
-| QA-274 | Ambiguity · Minor (B78's reviewer, m17; not run by qa) | C10.1, C11.12 · BR-8 | #1062's head 5fd461ac9 (builder) | A person whose only questions all sit behind a condition reads "No questions yet", though a case could ask them once a deciding answer is given. Should a conditional question count? Steps: on a draft where a role's forms read facts, set a SHOW condition on every one of those placements, release, read the row. No row on today's checkpoint shows it | forms | Open |
+QA-274 was closed on main first (qa after-merge 14 Dec, 47317b9936); this sweep's proof (`check_qa274_conditional_count.ts` 4/4 twice on 72ddc35cc) agrees and is not recorded again.
