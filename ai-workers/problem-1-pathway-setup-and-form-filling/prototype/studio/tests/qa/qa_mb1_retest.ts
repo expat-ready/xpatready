@@ -46,7 +46,6 @@ try {
     const seen = await note.waitFor({ state: "visible", timeout: 10_000 }).then(() => true, () => false);
     const text = seen ? (await note.innerText()).replace(/\s+/g, " ") : "";
     ok(`QA-141${w} the waiting note is visible, names the item and says "second person", Approve is off`, seen && /Provincial nomination certificate/.test(text) && /second person/.test(text) && await approve.isDisabled(), text.slice(0, 200));
-    ok(`QA-141${w} the page never says "0 errors" next to a refused Approve without the note`, !/\b0 errors\b/.test(await page.locator("main").innerText()) || seen, null);
     await page.screenshot({ path: shot(`qa141-review${w}.png`), fullPage: true });
     if (width === 1440) await axe(page, "Review and release (QA-141)");
 
@@ -73,8 +72,9 @@ try {
     ok("QA-158 API: every Open a case row says demo true or false (no row without the flag)", Array.isArray(rows) && rows.every((r) => typeof r.demo === "boolean"), { marked: rows.filter((r) => r.demo).length, rows: rows.length });
     const c = sql(`select id from runtime_case order by created_at desc limit 1`).trim();
     const got = c ? await call("GET", `/runtime/cases/${c}`, undefined, OFFICER) : null;
-    const row = rows.find((r) => r.combination_id === got?.body?.combination?.id || r.combination_id === got?.body?.combinationId);
-    ok("QA-140 the case's release label equals the one Open a case showed for it", !!got && (!row || row.label === got.body?.release?.label), { case: got?.body?.release, openable: row?.label });
+    // Review 7242 I-1: GET /runtime/cases/:id names its combination as combination_id; the row must be found.
+    const row = rows.find((r) => r.combination_id === got?.body?.combination_id);
+    ok("QA-140 the case's release label equals the one Open a case showed for it", !!got && !!row && /^Release \d+$/.test(row.label) && row.label === got.body?.release?.label, { case: got?.body?.release, combination_id: got?.body?.combination_id, openable: row?.label });
   }
 
   const ctx = await browser.newContext({ viewport: { width: 1024, height: 900 } }), page = await ctx.newPage();
@@ -95,16 +95,19 @@ try {
     const msg = await page.getByRole("dialog").innerText().catch(() => "");
     ok("QA-118 \"3x\" + Enter: nothing saved, the drawer stays open and Copies says what is wrong", open >= 1 && versions() === before && /cop(y|ies)/i.test(msg) && /number|whole|digits/i.test(msg), { open, before, after: versions(), msg: msg.match(/[^.\n]*(number|whole|digits)[^.\n]*/i)?.[0] });
     await page.screenshot({ path: shot("qa118-wrong-input@1024.png") });
-    await copies.fill("2");
+    // A value different from the stored one, so the save must change something (review 7242 N-3), counted in the audit trail.
+    const was = sql(`select copies from combination_form where combination_id='${vvId}' and lineage_key='${code}' order by version desc limit 1`);
+    const target = was === "2" ? "4" : "2";
+    const auditN = () => Number(sql(`select count(*) from audit_event where combination_id='${vvId}' and (coalesce(entity_key,'') || summary || coalesce(detail::text,'')) like '%${code}%'`).trim());
+    const auditBefore = auditN();
+    await copies.fill(target);
     await copies.press("Enter"); await copies.press("Enter").catch(() => undefined);
     await page.getByRole("dialog").waitFor({ state: "detached", timeout: 15_000 }).catch(() => undefined);
     await page.waitForTimeout(1500);
     const stored = sql(`select copies from combination_form where combination_id='${vvId}' and lineage_key='${code}' order by version desc limit 1`);
-    const added = Number(versions()) - Number(before);
-    ok("QA-118 Enter twice in Copies saves 2 once (no duplicate version), drawer closed", stored === "2" && added <= 1, { stored, added });
+    const added = Number(versions()) - Number(before), logged = auditN() - auditBefore;
+    ok("QA-118 Enter twice in Copies saves the new value once: one audit line, at most one new version", stored === target && logged === 1 && added <= 1, { was, target, stored, added, logged });
     ok("QA-123 after the Enter save focus is on the line's Change button", await focused(page) === `Change ${code}`, await focused(page));
-    const audit = sql(`select count(*) from audit_event where at > now() - interval '2 minutes' and combination_id='${vvId}' and (coalesce(entity_key,'') || summary || coalesce(detail::text,'')) like '%${code}%'`).trim();
-    ok("QA-118 the save is in the audit trail", Number(audit) >= 1, audit);
   }
 
   // QA-147 in the browser: the Remove dialog's line words on a combination whose IMM 5476 reads "if using …".
@@ -158,7 +161,9 @@ try {
 
   // QA-136: Reject, then Undo; the proposal is back and nothing was added to the library.
   {
-    const libBefore = sql(`select count(*) from library_change where status in ('WAITING','ACCEPTED')`);
+    // Review 7242 N-2: the whole library_change table (id and status of every row), not a count of two statuses.
+    const lib = () => sql(`select coalesce(string_agg(id::text || ':' || status, ',' order by id), '') from library_change`);
+    const libBefore = lib();
     await as(page, AUTHOR, "/review/proposals");
     const openBtn = page.getByRole("button", { name: /^Open / }).first();
     const any = await openBtn.waitFor({ timeout: 20_000 }).then(() => true, () => false);
@@ -175,7 +180,7 @@ try {
       await bar.getByRole("button", { name: /Undo/ }).click();
       await page.waitForTimeout(2000);
       const countAfter = await page.getByRole("button", { name: /^Open / }).count();
-      ok("QA-136 Undo puts the proposal back, and the library is unchanged", countAfter === countBefore && sql(`select count(*) from library_change where status in ('WAITING','ACCEPTED')`) === libBefore, { countBefore, countAfter });
+      ok("QA-136 Undo puts the proposal back, and the library is unchanged", countAfter === countBefore && lib() === libBefore, { countBefore, countAfter });
     } else ok("QA-136 a proposal to reject (configured checkpoint)", false, "none listed");
   }
   await ctx.close();

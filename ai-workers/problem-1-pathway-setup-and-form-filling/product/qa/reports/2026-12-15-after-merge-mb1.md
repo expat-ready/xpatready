@@ -2,6 +2,7 @@
 
 Brief: the tech lead (Lead 3), 15 Dec: retest the seven rows #6885 fixed, in a fresh isolated copy, close each on evidence here. US$0, no paid calls, live AI off.
 Tested commit: main **3896d0d92** (contains #6885's merge 528b6008e; `git diff 528b6008e..3896d0d92` touches no file under studio `api/`, `web/` or `engine/`). Cloud qa, headless only (no display, so no headed walk); :4400 is not running here, so no read-only demo walk.
+Screenshots named below are in the qa copy only (the repository ignores `product/qa/**/*.png`); each is replayed by `tests/qa/qa_mb1_retest.ts`.
 Copies: fresh isolated copies on :4471-:4474 (`tools/isolated.sh … start`, stopped in the same command), configured checkpoint loaded by the check's own `/demo/load`.
 
 ## Verdict
@@ -9,7 +10,7 @@ Copies: fresh isolated copies on :4471-:4474 (`tools/isolated.sh … start`, sto
 
 | Row | Verdict | Evidence |
 |---|---|---|
-| QA-118 C1.8 Enter in Copies | **Closed** | builder line 19/19; qa: "3x"+Enter keeps the drawer open, nothing stored, message on the field "Copies is a whole number from 1 to 9"; Enter twice saves 2 once (one new version, not two); the save is in `audit_event`; Enter in the Sources panel over the drawer saves nothing (builder I-1). `qa118-wrong-input@1024.png` |
+| QA-118 C1.8 Enter in Copies | **Closed** | builder line 19/19; qa: "3x"+Enter keeps the drawer open, nothing stored, message on the field "Copies is a whole number from 1 to 9"; Enter twice saves the new value once (exactly one new `audit_event` line, at most one new version); Enter in the Sources panel over the drawer saves nothing (builder I-1). `qa118-wrong-input@1024.png` |
 | QA-123 C4.2 focus after close | **Closed** | Escape and Cancel (builder) and **Save** (qa, the third close path in the row) return focus to the row's "Details of: …" button; the line drawer's Enter-save returns it to "Change <code>". `qa123-after-save@1024.png` |
 | QA-136 C3.2 Reject words | **Closed** | notice "Rejected 1 proposal · Nothing was added to the library. Undo …", never "second person"; qa: Undo puts the proposal back (11 → 11 listed) and `library_change` is unchanged. `qa136-reject@1024.png` |
 | QA-140 C6.1 one release, one number | **Closed** | Open a case lists every release as "Release N" (Express Entry 4, Outside Canada 6, Spouse 5, Visitor visa 7, LMIA …) at 400/1024/1440; API label = studio pack number; the opened case reads the same "Release 7" as Open a case showed |
@@ -18,8 +19,9 @@ Copies: fresh isolated copies on :4471-:4474 (`tools/isolated.sh … start`, sto
 | QA-158 C5.6 Demo release mark | **Closed** | the mark shows in the Open a case dialog at 400/1024/1440 (`[data-open-case-demo]`, visible), in the API list and on the case page's Details beside the release; axe clean. `qa158-open-case@400.png`, `@1024` |
 
 ## Runs
-* Builder's check `tests/check_minor_batch_s1.ts`: **19/19 in 11 of 12 runs**, each on a fresh copy; **1 run 18/19** (copy qa_mb1b, first start). The failing line was not captured (my command kept only the summary) and 11 later runs did not repeat it. Reported as a flake, not a bug (Question 1).
+* Builder's check `tests/check_minor_batch_s1.ts`: **19/19 in 13 of 14 runs**, each on a fresh copy; **1 run 18/19** (copy qa_mb1b, first start). The failing line was not captured (my command kept only the summary) and 13 later runs did not repeat it. Reported as a flake, not a bug (Question 1).
 * qa's own check `tests/qa/qa_mb1_retest.ts` (new, committed here; runs after the builder's check on the same copy): **25/25 in 7 of 7 runs** of its final form (one copy ×1, three copies ×2). Two earlier versions failed on qa's own probe (no field found, then a tick already set by the previous run); fixed in the probe, not the app.
+* **Review of #7242 (independent reviewer, exact head 63aed4b1): Changes, 1 Important.** The QA-140 line "the case's release label equals the one Open a case showed" always passed: it looked for `combination.id`, while `GET /runtime/cases/:id` names `combination_id`. Fixed (the row must be found and the labels equal); with it, Nits fixed: the "0 errors" line that could not fail is removed, the Enter-twice line now types a value different from the stored one and counts exactly one new audit line (the separate 2-minute audit line is folded into it), and the Undo line compares every `library_change` row's id and status, not two statuses. **The fixed check: 21/21 in 4 of 4 runs** (two fresh copies ×2, after the builder's check, 19/19 on both), on main 3896d0d92 merged with origin/main at c0b9df557. The QA-140 line reads `{"label":"Release 7"} = openable "Release 7"`, so the QA-140 closure stands.
 * GitHub, main's push runs: on 528b6008e (the #6885 merge) main-smoke run 49459621729 was red in 3 jobs outside this batch: parts (19) `check_d1_reset_to_six` (a `case_client` row left after the reset race; load 500 on "Work permits") and parts (7) `check_all_screens_sweep_browser` (no Sample row for `/front-office/bookings/:id`), and pr-suites. main-smoke run 49470041766 on **3896d0d92 is green**, so neither repeated on the commit tested. No row filed (Question 2).
 
 ## Records
