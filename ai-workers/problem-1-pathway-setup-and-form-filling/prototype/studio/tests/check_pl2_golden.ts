@@ -152,7 +152,13 @@ try {
   // FO-8's catch-up (case-clients/live.ts, every 10 s) makes the won prospect a client, as for a person's signature.
   let client = 0;
   for (let i = 0; i < 40 && won.length === 1 && !client; i++) { client = await db.caseClient.count({ where: { firmId: firm.id, prospectId: won[0].id } }); if (!client) await new Promise((r) => setTimeout(r, 500)); }
-  ok("PL-2 pass (QA1082 step 2): the won prospect became a client (FO-8's catch-up)", client === 1, client);
+  // RESET-CASE-CLIENT (Lead 3 on #7229): every client row counted, with its workspace (and whether it still exists) and its
+  // creating actor, so a count other than 1 names its cause in the log.
+  const clientRows = won.length === 1 ? await db.$queryRaw<{ id: string; workspace_id: string; workspace_exists: boolean; created_by: string; created_at: Date }[]>`
+    select c.id::text as id, c.workspace_id::text as workspace_id, exists (select 1 from workspace w where w.id = c.workspace_id) as workspace_exists, c.created_by, c.created_at
+      from case_client c where c.firm_id = ${firm.id}::uuid and c.prospect_id = ${won[0].id}::uuid order by c.created_at` : [];
+  console.log(`PL-2 won prospect's client rows (${clientRows.length}): ${JSON.stringify(clientRows)}`);
+  ok("PL-2 pass (QA1082 step 2): the won prospect became a client (FO-8's catch-up)", client === 1, { client, rows: clientRows });
   const kept = await db.foLead.findMany({ where: { firmId: firm.id, person: { familyName: { in: ["Walk (Sample)", "Test"] } } }, select: { state: true, prospects: { select: { stage: { select: { kind: true } } } } } });
   ok("PL-2 pass: the residue is closed or lost, never deleted", kept.length === 2 && kept.some((l) => l.state === "CLOSED") && kept.some((l) => l.prospects.some((p) => p.stage.kind === "LOST")), kept);
   const audits1 = await db.auditEvent.count({ where: { firmId: firm.id, action: { in: ["lead.closed", "prospect.lost"] } } });

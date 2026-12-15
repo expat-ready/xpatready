@@ -1,5 +1,7 @@
 // FO-7r part 1 (R1.111; AG-6-28 rules 1, 3; AG-6-30; shape r1-111-shape.md, Lead 4 on #3634): the client statement as
-// data, the source of the PDF and the emailed statement (part 2). Two accounts, each per currency, never added together:
+// data, the source of the PDF and the emailed statement (part 2). Two accounts, each per currency, never added together
+// (CONNECT-DISPUTES-REFUNDS adds two INVOICES line kinds: REFUND_FAILED, a failed card refund's amount back (−), and
+// CARD_DISPUTE, what card disputes hold back from a payment now (+), dated at the dispute's newest step):
 //   * INVOICES: every fact that changes what the client owes on their issued invoices, in time order, each signed as it
 //     moves the balance: the invoice issued (+ its stored total, money_invoice_total), a payment into operating (−), a
 //     refund of a payment (+), trust applied (− the withdrawal) and a correction of it (+), money a credit note's "Refund
@@ -32,7 +34,7 @@ import { failClosed, scopeSql, type MoneyScope, type ScopeOf } from "../reads/vi
 import { kindOf, partyCol, partyFor, seenSql, sortMemory, type Party } from "./common.ts";
 
 type Tx = Prisma.TransactionClient;
-export const LINE_KINDS = ["INVOICE", "PAYMENT", "REFUND", "PAID_FROM_TRUST", "PAID_FROM_TRUST_CORRECTED", "RETURNED_FROM_TRUST", "CREDIT_APPLIED", "CREDIT_APPLIED_REVERSED", "CREDIT_NOTE", "WRITE_OFF", "KEPT_AS_CREDIT", "KEPT_AS_CREDIT_REVERSED"] as const;
+export const LINE_KINDS = ["INVOICE", "PAYMENT", "REFUND", "PAID_FROM_TRUST", "PAID_FROM_TRUST_CORRECTED", "RETURNED_FROM_TRUST", "CREDIT_APPLIED", "CREDIT_APPLIED_REVERSED", "CREDIT_NOTE", "WRITE_OFF", "KEPT_AS_CREDIT", "KEPT_AS_CREDIT_REVERSED", "REFUND_FAILED", "CARD_DISPUTE"] as const;
 export type Account = "INVOICES" | "TRUST";
 /** `day` is the line's day on the firm's calendar (platform.time_zone, P-1026), the day its period cuts it by: screens
  *  and the PDF print it, never `at`'s UTC date. */
@@ -134,6 +136,17 @@ export function ledgerCtes(f: string, p: Party, scope: MoneyScope, caseId: strin
         from ca e join inv i on i.id = e.inv where e.kind = 'KEPT'
       union all select 0, i.currency::text, greatest(r.created_at, i.issued_at), 12, r.created_at, r.id, i.id, greatest(r.created_at, i.issued_at), 'KEPT_AS_CREDIT_REVERSED', i.number, i.id, i.case_id, r.amount_minor::bigint
         from money_credit_entry r join ca e on e.id = r.reverses_entry_id join inv i on i.id = e.inv where r.firm_id = ${f}::uuid and e.kind = 'KEPT'
+      -- CONNECT-DISPUTES-REFUNDS (review I1): a card refund that failed puts its amount back (the REFUND line stays, as it
+      -- happened), and what a card dispute holds back now (open, or lost to the bank) is owed again, one line per payment.
+      union all select 0, i.currency::text, greatest(x.created_at, i.issued_at), 13, x.created_at, x.id, i.id, greatest(x.created_at, i.issued_at), 'REFUND_FAILED', coalesce(p.reference, i.number), i.id, i.case_id, -r.amount_minor::bigint
+        from money_refund_failure x join money_refund r on r.firm_id = x.firm_id and r.id = x.refund_id join money_payment p on p.firm_id = r.firm_id and p.id = r.payment_id join inv i on i.id = p.invoice_id where x.firm_id = ${f}::uuid and p.invoice_id = any(${IDS})
+      -- driven by the firm's disputes (none: nothing read), never a lookup per payment (FO-7r S8's 300 ms)
+      union all select 0, i.currency::text, greatest(d.at, i.issued_at), 14, d.at, d.id, i.id, greatest(d.at, i.issued_at), 'CARD_DISPUTE', coalesce(p.reference, i.number), i.id, i.case_id, h.held
+        from (select distinct x.payment_id from money_card_dispute x where x.firm_id = ${f}::uuid) dp
+        join money_payment p on p.firm_id = ${f}::uuid and p.id = dp.payment_id join inv i on i.id = p.invoice_id
+        join lateral (select x.id, x.created_at as at from money_card_dispute x where x.firm_id = p.firm_id and x.payment_id = p.id order by x.seq desc limit 1) d on true
+        cross join lateral (select money_payment_disputed(p.firm_id, p.id) as held) h
+        where p.invoice_id = any(${IDS}) and p.method = 'CARD' and p.received_into = 'OPERATING' and h.held > 0
       union all select 0, i.currency::text, greatest(c.created_at, i.issued_at), 9, c.created_at, c.id, i.id, greatest(c.created_at, i.issued_at), 'CREDIT_NOTE', coalesce(c.number, i.number), i.id, i.case_id, -c.amount_minor::bigint
         from money_credit_note c join inv i on i.id = c.invoice_id where c.firm_id = ${f}::uuid and c.invoice_id = any(${IDS})
       union all select 0, i.currency::text, greatest(w.created_at, i.issued_at), 10, w.created_at, w.id, i.id, greatest(w.created_at, i.issued_at), 'WRITE_OFF', i.number, i.id, i.case_id, -w.amount_minor::bigint
