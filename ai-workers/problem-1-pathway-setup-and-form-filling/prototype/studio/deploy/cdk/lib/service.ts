@@ -6,6 +6,7 @@
 import { ArnFormat, CfnOutput, CfnParameter, Duration, Fn, RemovalPolicy, Stack, Tags, aws_certificatemanager as acm, aws_cognito as cognito, aws_ec2 as ec2, aws_ecr as ecr, aws_ecs as ecs, aws_elasticloadbalancingv2 as elbv2, aws_iam as iam, aws_kms as kms, aws_logs as logs, aws_rds as rds, aws_route53 as route53, aws_route53_targets as targets, aws_s3 as s3, aws_secretsmanager as sm, aws_ses as ses } from "aws-cdk-lib";
 import { Construct } from "constructs";
 import type { AuditArchive } from "./audit-archive.ts"; // AUD-2c
+import { webAclArnPattern, webAclName } from "./waf.ts";
 import { EDGE, Edge, LB_IDLE_SECONDS, ORIGIN_HEADER, PREFIX_LIST_PATTERN, VIEWER_TLS_HEADER, VIEWER_TLS_OK, originSecret } from "./edge.ts";
 
 export type Stage = "staging" | "production";
@@ -104,6 +105,9 @@ export const SIGN_IN_ACTIONS = ["cognito-idp:AdminInitiateAuth", "cognito-idp:Ad
 /** PF-4bs: minutes a staff member has to answer a sign-in challenge (AWS `AuthSessionValidity`, 3 to 15): a first-time
  *  invitee installs an authenticator app inside it (challenge round 1, M4). */
 export const CHALLENGE_MINUTES = 15;
+/** STAGING-SYSTEM-POOL: the stages whose service signs our own staff in (PF-4s on the own-staff pool), and how. */
+export const SYSTEM_IDENTITY_STAGES: readonly Stage[] = ["staging"];
+export const SYSTEM_IDENTITY_SETTING = { PLATFORM_SYSTEM_IDENTITY: "cognito" } as const;
 /** PF-4br part 2 (R1.5; AG-1-56 as AG1-D20 (2) rules it: "no short idle timeout and no maximum session length; after 28 days
  *  unused, sign in again"): the firm staff app client's refresh token lasts 28 days, as the brief and AG1-D20 (2) say (the
  *  tech lead, Lead 45 on #5530, 7 Dec: no to the longest Cognito allows, a security change nobody approved). Our API refreshes with AdminInitiateAuth REFRESH_TOKEN_AUTH, which does not
@@ -130,6 +134,8 @@ export interface AppServiceProps {
   edge?: string;
   /** Edge mode: the CloudFront origin-facing managed prefix list's id (xr:cfPrefixList), required there, refused otherwise. */
   cfPrefixList?: string;
+  /** AWS-WAF: edge mode's web ACL ARN (xr:webAclArn:<stage>, the xr-<stage>-waf stack's WebAclArn output), required there, refused otherwise. */
+  webAclArn?: string;
   /** SES-SENDER: the SES-verified From address (xr:sesSender): required with no domain, else default no-reply@<domain>. */
   sesSender?: string;
   /** The service's task count (xr:serviceTasks): 0, 1 (staging only) or 2, default 2. */
@@ -163,6 +169,8 @@ export class AppService extends Construct {
     if (edge && props.certArn !== undefined) throw new Error("xr:certArn is not used with xr:edge=cloudfront (CloudFront serves its own certificate)");
     if (edge ? !(typeof props.cfPrefixList === "string" && PREFIX_LIST_PATTERN.test(props.cfPrefixList)) : props.cfPrefixList !== undefined)
       throw new Error(edge ? "xr:edge=cloudfront needs -c xr:cfPrefixList=<the id of com.amazonaws.global.cloudfront.origin-facing in ca-central-1> (pl- and 8 to 17 hex)" : "xr:cfPrefixList is for xr:edge=cloudfront only");
+    if (edge ? !(typeof props.webAclArn === "string" && webAclArnPattern(stage).test(props.webAclArn)) : props.webAclArn !== undefined)
+      throw new Error(edge ? `xr:edge=cloudfront needs -c xr:webAclArn:${stage}=<the WebAclArn output of xr-${stage}-waf> (arn:aws:wafv2:us-east-1:<account>:global/webacl/${webAclName(stage)}/<id>; README "AWS WAF")` : `xr:webAclArn:${stage} is for xr:edge=cloudfront only`);
     if (noDomain && !edge && stage === "production") throw new Error("xr:domain=none is for staging only: production needs its domain (a self-signed certificate never serves real clients)");
     if (noDomain && !edge ? !(typeof props.certArn === "string" && CERT_ARN_PATTERN.test(props.certArn)) : !edge && props.certArn !== undefined)
       throw new Error(noDomain ? "xr:domain=none needs -c xr:certArn=<the imported certificate's ACM ARN in ca-central-1> (bin/self-signed-cert.sh prints it)" : "xr:certArn is for xr:domain=none only (a domain stack issues its own certificate)");
@@ -285,6 +293,7 @@ export class AppService extends Construct {
     };
     const pools = { staff: pool("staff", true), "own-staff": pool("own-staff", true), clients: pool("clients", false) };
     const staffClient = pools.staff.node.findChild("App") as cognito.UserPoolClient;
+    const ownStaffClient = pools["own-staff"].node.findChild("App") as cognito.UserPoolClient;
     const passkeyClient = passkeys(true) ? pools.staff.node.findChild("Passkey") as cognito.UserPoolClient : null;
     if (passkeyClient) appSecrets.PLATFORM_COGNITO_PASSKEY_CLIENT_SECRET = secret("PLATFORM_COGNITO_PASSKEY_CLIENT_SECRET");
 
@@ -302,6 +311,11 @@ export class AppService extends Construct {
         PLATFORM_COGNITO_USER_POOL_ID: pools.staff.userPoolId,
         PLATFORM_COGNITO_CLIENT_ID: staffClient.userPoolClientId,
         ...(passkeyClient ? { PLATFORM_COGNITO_PASSKEY_CLIENT_ID: passkeyClient.userPoolClientId } : {}), // PF-4bp part 2: public, a plain setting
+        // STAGING-SYSTEM-POOL (Lead 2's ruling on #6529, option A): our own staff sign in on their own pool (PF-4s), never
+        // the firm staff's; two-step required there (P-567, the pool above). Staging only: production keeps no sign-in
+        // for our staff until the tech lead names it (the production hold, STATE). The staging reset runs this same
+        // task definition (tools/staging-reset-task.sh), so it carries these too. Pool and client ids are public.
+        ...(SYSTEM_IDENTITY_STAGES.includes(stage) ? { ...SYSTEM_IDENTITY_SETTING, PLATFORM_SYSTEM_COGNITO_USER_POOL_ID: pools["own-staff"].userPoolId, PLATFORM_SYSTEM_COGNITO_CLIENT_ID: ownStaffClient.userPoolClientId } : {}),
         PLATFORM_SES_REGION: region,
         PLATFORM_SES_SENDER: sender, // SES-SENDER (R1.1): not a secret; the loader refuses test or production without it
         ...(GOOGLE_CLIENT_ID[stage] ? { PLATFORM_GOOGLE_CLIENT_ID: GOOGLE_CLIENT_ID[stage]! } : {}), // R1.43 part 0: public, a plain setting
@@ -358,6 +372,7 @@ export class AppService extends Construct {
       const identity = new ses.EmailIdentity(this, "Mail", {
         identity: ses.Identity.publicHostedZone(zone),
         dkimSigning: true,
+        dkimIdentity: ses.DkimIdentity.easyDkim(ses.EasyDkimSigningKeyLength.RSA_2048_BIT), // PL-4: pinned, never 1024
         mailFromDomain: `mail.${domain}`,
       });
       new route53.TxtRecord(this, "Dmarc", { zone: zone, recordName: `_dmarc.${domain}`, values: ["v=DMARC1; p=none; adkim=s; aspf=r"] }); // Sample: monitor first; SPF relaxed (MAIL FROM is mail.<domain>), DKIM strict
@@ -423,7 +438,7 @@ export class AppService extends Construct {
       const fromUs = elbv2.ListenerCondition.httpHeader(ORIGIN_HEADER, [originSecret()]);
       http.addTargets("Studio", { ...targetProps, priority: 1, conditions: [fromUs, elbv2.ListenerCondition.httpHeader(VIEWER_TLS_HEADER, VIEWER_TLS_OK)] });
       http.addAction("OldTls", { priority: 2, conditions: [fromUs], action: elbv2.ListenerAction.fixedResponse(426, { contentType: "text/plain", messageBody: "Your browser's connection is too old; update it" }) });
-      const { distribution } = new Edge(this, "Edge", { stage, loadBalancer });
+      const { distribution } = new Edge(this, "Edge", { stage, loadBalancer, webAclArn: props.webAclArn! });
       // the app's host is the distribution's AWS name (lower case, as the loader requires); firm addresses wait for the domain (R1.24)
       this.task.defaultContainer!.addEnvironment("PLATFORM_ADDRESS_SUFFIX", distribution.distributionDomainName);
       this.task.defaultContainer!.addEnvironment("STUDIO_PUBLIC_URL", `https://${distribution.distributionDomainName}`); // PF-8pu

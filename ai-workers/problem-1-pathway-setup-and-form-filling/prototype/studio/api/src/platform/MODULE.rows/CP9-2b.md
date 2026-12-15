@@ -1,0 +1,3 @@
+Entry points: CP9-2b: `GET /api/platform/client-identity/companies/:companyId/portal` (the seats panel's read: extra, seats, the company's LMIA files; agent/portal:list), `PUT …/portal/roster/:caseId { on }` (BR-12, agent/portal:manage), `GET /api/platform/client-identity/files/:caseId/portal` (the file header's read; agent/portal:list), `PUT …/files/:caseId/portal/employer-items { on }` (BR-13, agent/portal:manage) (`client-identity/staff/company-roster.ts`, the route block in `staff/routes.ts`).
+Tables: CP9-2b: writes CP9-1's `platformClientRosterFile` and `platformClientCaseVisibility.employerItemsOn` (no migration).
+Tests: tests/check_cp9_2b_staff_routes.ts

@@ -5,13 +5,13 @@
 // three strip items (Canada hosting, walls between firms, audit chain), each strip item a link to /trust. A pass on the
 // real file and a fail for each rule on a planted copy. No database, no browser, no model call (US$0).
 //   tsx --tsconfig studio/api/tsconfig.json studio/tests/check_pl3_pricing_claims.ts
-import { COUNSEL, FAQ, PENDING_WORDS, STRIP, TRUST_PATH, type Claim } from "../web/src/modules/platform/signup/pricing-claims.ts";
+import { COUNSEL, FAQ, OFFER, PENDING_WORDS, STRIP, TRUST_PATH, type Claim } from "../web/src/modules/platform/signup/pricing-claims.ts";
 
 /** qa's status for each row the claims cite, copied from product/qa/CAPABILITIES.md on main 0fed41941 (7 Dec 2026).
  *  Pinned, not read (IR-8's reason: a suite reading qa's list would make every qa verdict a code change). When qa moves
  *  R1.1 or R1.3 to Works, the follow-up that drops "at launch" or "being proven" updates this line in the same PR. */
 const PINNED: Record<string, string> = { "R1.1": "Partial", "R1.3": "Partial", "R1.4": "Works", "R1.8": "Works", "R1.14": "Works", "R1.22": "Works",
-  "R1.34": "Works", "R1.65": "Works", "R1.90": "Works", "R1.91": "Works", "R1.97": "Works" };
+  "R1.34": "Works", "R1.35": "Works", "R1.65": "Works", "R1.90": "Works", "R1.91": "Works", "R1.97": "Works" };
 let pass = 0, fail = 0;
 const ok = (name: string, c: unknown, detail?: unknown) => { if (c) pass++; else fail++; console.log(`${c ? "PASS" : "FAIL"}  ${name}${!c && detail !== undefined ? ` — ${JSON.stringify(detail).slice(0, 600)}` : ""}`); };
 
@@ -29,7 +29,7 @@ export function problems(claims: readonly Claim[], caps: Map<string, string>): s
 }
 
 const caps = new Map(Object.entries(PINNED));
-const all = [...STRIP, ...FAQ];
+const all = [...STRIP, ...FAQ, ...OFFER];   // PL-12: the offer line is scanned like every claim (R1.35 Works, qa 11 Dec)
 const real = problems(all, caps);
 ok("PL-3 claims scan pass: every row named exists, every claim on a row not yet Works says so, legal answers carry the counsel line", real.length === 0, real);
 ok("PL-3: five questions and three strip items (Canada hosting, walls between firms, audit chain)", FAQ.length === 5 && STRIP.map((s) => s.id).join(",") === "canada,walls,chain", { faq: FAQ.length, strip: STRIP.map((s) => s.id) });

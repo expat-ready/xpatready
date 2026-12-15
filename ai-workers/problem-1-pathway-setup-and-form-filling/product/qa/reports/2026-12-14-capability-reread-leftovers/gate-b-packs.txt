@@ -1,0 +1,12 @@
+Gate B: the PR names C6.12, C6.13, C9.2, C11.6, C7.6; claims Works for none (no bug check).
+  packs: C6.12-breadth.test.ts, C6.12.test.ts, C6.13.test.ts, C9.2.test.ts, C11.6.test.ts, C7.6-screen.test.ts, C7.6.test.ts
+    C6.12-breadth.test.ts on the checkpoint: exit 0, 5/5 passed (197 s: copy 15, Load the configured checkpoint 172, run 10)
+    C6.12.test.ts on the checkpoint: exit 0, 24/24 passed (199 s: copy 15, Load the configured checkpoint 171, run 13)
+    C6.13.test.ts on the checkpoint: exit 0, 32/32 passed (449 s: copy 15, Load the configured checkpoint 172, run 262)
+    C9.2.test.ts on the checkpoint: exit 0, 19/19 passed (317 s: copy 16, Load the configured checkpoint 182, run 119)
+    C11.6.test.ts on the checkpoint: exit 0, 14/14 passed (203 s: copy 17, Load the configured checkpoint 182, run 4)
+    C7.6-screen.test.ts on the checkpoint: exit 0, 8/8 passed (223 s: copy 16, Load the configured checkpoint 161, run 46)
+    C7.6.test.ts on the checkpoint: exit 0, 27/27 passed (209 s: copy 16, Load the configured checkpoint 156, run 38)
+  packs took 661 s in all
+Gate B: passed.
+exit 0

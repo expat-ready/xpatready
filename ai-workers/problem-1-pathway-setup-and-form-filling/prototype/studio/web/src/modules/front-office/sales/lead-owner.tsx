@@ -15,6 +15,7 @@ import { LeadChanged, type Lead } from "./contract";
 import { useOwners } from "./prospect-actions";
 import { staffApi, StaffApiError } from "./session";
 import { arrivedLabel } from "./time";
+import { placedOf } from "./placed-words.ts";
 const Timeline = z.object({ lines: z.array(z.object({ at: z.string(), kind: z.string(), type: z.string(), actor: z.string().nullable(), actorName: z.string().nullable(), summary: z.string(), refId: z.string().nullable() })), more: z.boolean() });
 const ASSIGNED = /assigned the lead to staff ([0-9a-f-]{36})/i;
 /** The lead's owner shown by the screen: null when nobody active owns it (none, or "(Inactive) Name", BR-4). */
@@ -75,7 +76,7 @@ export function OwnerHistory({ lead }: { lead: Lead }) {
   const nameOf = (id: string) => known.get(id) ?? owners.name(id);
   const words = (x: (typeof lines)[number]) => {
     const who = x.actorName ?? "Someone";
-    if (x.type === "lead.created") return `Arrived${x.actorName === "The system" ? "" : `, added by ${who}`}`;
+    if (x.type === "lead.created") return `Arrived${x.actorName === "The system" ? "" : `, added by ${who}`}${placedOf(x.summary, nameOf)}`;
     const m = ASSIGNED.exec(x.summary);
     return m ? `${who} assigned it to ${nameOf(m[1].toLowerCase())}` : `${who} took it`;
   };
