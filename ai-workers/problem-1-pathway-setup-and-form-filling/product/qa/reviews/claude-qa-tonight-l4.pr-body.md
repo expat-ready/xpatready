@@ -1,10 +1,10 @@
-**qa after-merge, tonight's batch (for the tech lead, Lead 4, 15 Dec 22:5x IST).** Records and replayable checks only. Tested on origin/main **a52601eb** (#7239's merge, the newest), each check twice, each run on a fresh isolated copy, US$0, never :4400.
+**qa after-merge, tonight's batch (for the tech lead, Lead 4, 15 Dec 22:5x IST).** Records and replayable checks only. Tested on origin/main **a52601eb** (#7239's merge, the newest), each check twice: the app checks each time on a fresh isolated copy, and the pure checks (no server) without one. US$0, never :4400.
 
 Scope, the rows each merge claims to close or prove:
 * #7017 (narrow widths): QA-813 (layout part), QA-282, QA-846, QA-872; QA-1115 was a question (stays open).
 * #7018 (wording): QA-169, QA-870, QA-890, QA-809; QA-1116 and QA-393 in part (stay open).
 * #7251 SE-3 (R1.80, R1.82): `check_se3_four_cases.ts`.
-* #7258 (film-path): QA-1300 to QA-1315 (QA-1311 withdrawn), re-proved by `tests/qa/check_qa_film_path_1215.cjs`.
+* #7258 (film-path): QA-1300 to QA-1315 (QA-1311 withdrawn). `tests/qa/check_qa_film_path_1215.cjs` covers 8 of them: QA-1300, 1301, 1302, 1304, 1305, 1306, 1307, 1314. The others were found by hand and have no fix merged.
 * #7247 (GJ14): QA-1210, QA-1211.
 * #7210: QA-1127 + 3 (QA-388, QA-445, QA-446, the rows its changed tests guard).
 * #7254 (DKIM): `deploy/cdk` tests (`npm test`; the synth was read this afternoon on b3d8c6f56d, not again tonight).

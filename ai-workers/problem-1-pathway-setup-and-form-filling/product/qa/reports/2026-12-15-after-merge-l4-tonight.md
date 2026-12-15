@@ -4,7 +4,13 @@
 
 **Tested commit:** origin/main **a52601eb** (#7239's merge, the newest). Every merge in scope is in it.
 
-**Where:** a cloud qa copy. Each check ran on its own fresh isolated copy: stream A on :4474, stream B on :4476, each started and stopped in the same command. Settings: AI_LIVE=off, PLATFORM_IDENTITY=local. US$0. :4400 was not touched (none runs here).
+**Where:** a cloud qa copy. Each app check ran on its own fresh isolated copy, started and stopped in the same command:
+* stream A on :4474: money, Preview, QA-1127 family, GJ14;
+* stream B on :4476: SE-3, film path;
+* stream C on :4477: the second valid film run;
+* streams D and E on :4476: #7018's suites.
+
+The pure checks (no server) ran without a copy; their exit codes were read from the shell, not logged to files. Settings: AI_LIVE=off, PLATFORM_IDENTITY=local. US$0. :4400 was not touched (none runs here).
 
 **Note:** the local PostgreSQL cluster (:54329) had stopped after the container restarted, leaving a stale pid. The first attempt therefore refused to start copies ("start the demo database first"). I restarted the cluster alone with `pg_ctl -D .tools/solution-1-prototype/pg18-data start` and started no app. Then every copy run started again from the beginning.
 
