@@ -1,0 +1,51 @@
+Title: screens: FILM-CONSOLE — QA-1301, QA-1309: our console reads finished while recording (sign-in card, Integrations, Security settings)
+
+No migration; no shared contract changed (console web pages, one new console file, two tests, this body file).
+
+## Explainer
+What changed: with recording mode on (IR-1), three of our console's pages no longer show our internal words.
+(a) QA-1301, the console's sign-in card: the line "Local stand-in sign-in (second step taken) until our staff's sign-in pages are built." shows only where the firm's card shows its stand-in block (`useDemoChrome`: a local copy, recording off). The card still opens with "For ExpatReady's own staff."
+(b) QA-1309, Integrations: a stand-in row reads "Demo service on this copy" (it was "Stand-in on this copy"), and its what-to-do reads "This copy uses a demo service, so nothing reaches the real service." The adapters read "Local demo sign-in" and "Demo billing (no card is charged)". The summary line follows, e.g. "9 Demo service on this copy · 2 Working".
+(c) QA-1309, Security settings: a version's reason drops "(SA-…)" requirement ids and any "Sample: …" sentence, so the go-live versions read "Go-live value." and "Go-live value: 60 minutes idle, 12 hours absolute, enforced."
+With recording off, every word stays as before, for us.
+Why: the investor film is shot on the golden copy with recording on, and these pages read unfinished (qa explore film-path, 15 Dec).
+What could break: display only. The API's answer, the stored versions and the version history are unchanged. Recording on changes only what the three pages say. The demo words still say plainly that nothing reaches a real service.
+
+## What and why
+Items QA-1301 and QA-1309 (`product/qa/BUGS.md`), lane ask FILM-CONSOLE from the tech lead (Lead 3, 15 Dec): console pages only.
+Touch: `web/src/modules/system/contract.ts`, `frame.tsx` (the console's own card), `integrations-page.tsx`, `security-versions.tsx`, new `film-words.ts`; tests `check_qa1309_film_words.ts`, `check_qa1309_film_console_browser.cjs`; this body file.
+
+## Plan
+1. QA-1301: split `COPY.signInLead` into "For ExpatReady's own staff." and `COPY.signInStandIn`. `SystemSignIn` shows the second line only when `useDemoChrome()` is true, the same rule as `modules/platform/frame.tsx`.
+2. QA-1309: `film-words.ts` (pure, no React): `filmIntegration(item, recording)` and `filmReason(reason, recording)`. The Integrations page maps each item before counting the summary. The Versions list renders `filmReason(v.reason, recording)`. Both read `useRecording()`.
+3. Tests: the pure words in Node, and the three pages in a browser at 1440 and 390 px, with recording on and off, on an isolated golden copy.
+
+## Done when; stop after 3 tries on one step
+Done when: `check_qa1309_film_words.ts` exits 0; `check_qa1309_film_console_browser.cjs` exits 0 on a fresh isolated golden copy built from the branch (1440 and 390 px, recording on and off); a mutation for each fix fails; a fresh reviewer approves the exact head.
+* `npx tsx --tsconfig api/tsconfig.json tests/check_qa1309_film_words.ts`: 11/11 PASS, exit 0.
+* `zsh tools/isolated.sh film_console 4475 start --ttl 60 PLATFORM_IDENTITY=local PLATFORM_SYSTEM_IDENTITY=local PLATFORM_SAMPLE_SEED=on && trap '… stop' EXIT && bash tools/demo-golden.sh 4475 && node tests/check_qa1309_film_console_browser.cjs 4475`: 28/28 PASS, exit 0 ("PASS  golden demo copy"). Screenshots (git-ignored): `product/screens/QA-1309/screenshots/`, 12 shots, looked at: Integrations at 390 and Security settings at 1440 with recording on read cleanly.
+* Try 1 of the browser step stopped before the app: this cloud copy's Chromium differs from the project's Playwright pin. Run with `PW_CHROMIUM=/opt/pw-browsers/chromium` (the check reads it, as the qa film check does).
+
+Mutation: film-words.ts without the "Sample:" strip → "FAIL  recording on: the domains seed reads \"Go-live value.\"  (\"Go-live value. Sample: the company's own domains are not named yet.\")", 10/11, exit 1; file restored.
+Mutation: frame.tsx showing the stand-in line always (`{true ? …}`) and integrations-page.tsx without the film mapping (`filmIntegration(i, false && recording)`), on isolated film_mut :4476 → "FAIL  QA-1301 console sign-in card has no stand-in line @1440 recording on" and "FAIL  QA-1309 Integrations shows no internal words @1440 recording on  (Services 9 Stand-in on this copy · 2 Working)", the same at 390, 22/28, exit 1; files restored.
+
+## Checks
+CHECKS
+
+## Deviations and interpretations (said, not silent)
+* The lane's do-not-touch list names "frame.tsx", owned by #7267 and #7272. Those PRs own `web/src/components/frame.tsx` and `web/src/modules/platform/frame.tsx`. QA-1301's card is in `web/src/modules/system/frame.tsx`, which neither open PR touches, so this PR changes that file only (3 lines). If the lead meant every frame.tsx, the fix moves to the lead's call.
+* `lib/demo-chrome.ts` is touched by #7267 (it adds `unPriced`). This PR only imports `useDemoChrome` and `useRecording` from it, so there is no change and no conflict.
+* QA-1309 also lists Firms (plans "(Sample)", Account manager "None", Storage "—") and the staff name "Platform Owner (Sample)", and the console shows the "Sample data" banner. The lane's ask is Integrations and Security settings only, so those stay open on QA-1309.
+* The film words ("Demo service on this copy", "Local demo sign-in", "Demo billing") are this lane's choice; the API's words are unchanged.
+
+## Questions
+* For the tech lead: are the film words above right? Recommendation: keep them. They say plainly that nothing reaches a real service, which the honest-demo rule asks for.
+* For the tech lead: QA-1309's Firms and staff parts remain open. Recommendation: a follow-up row for Firms (plan names and filled Sample values).
+
+Duplicate check: searched open PRs (57, titles and bodies, 15 Dec: none names QA-1301, QA-1309 or FILM-CONSOLE), BACKLOG.md (no FILM-CONSOLE row; QA-1301 and QA-1309 only in qa/BUGS.md), main's code at 74c28088 (no film wording on the console pages); none.
+Docs read: none (no new library API).
+Cost: US$0 (no model call; live AI off).
+
+🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+https://claude.ai/code/session_0142rSKJic7DBBqMwbnffEjt

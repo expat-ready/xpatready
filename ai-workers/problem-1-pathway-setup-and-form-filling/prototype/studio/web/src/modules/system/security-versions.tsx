@@ -8,6 +8,8 @@ import { momentWords } from "./contract";
 import { localWords } from "./security-settings-contract";
 import { systemApi, SystemApiError } from "./session";
 import { StepUpCancelled } from "./confirm-its-you";
+import { useRecording } from "@/lib/demo-chrome";
+import { filmReason } from "./film-words";   // QA-1309
 import { canRevertTo, reasonProblem, refusalOf, SECURITY_COPY as C, valueWords, whoWords, type Setting, type SettingVersion } from "./security-settings-contract";
 
 type Run = <T>(fn: () => Promise<T>) => Promise<T>;
@@ -51,6 +53,7 @@ function RevertDialog({ setting, to, run, unsaved, onClose, onDone, onReload, re
 /** SR-4: newest first; "Current" on the newest; "Reverted to version M" where a version is a revert. */
 export function Versions({ setting, run, unsaved, onChanged, onReload }: { setting: Setting; run: Run; unsaved?: boolean; onChanged: (words: string, version: number) => void; onReload: () => void }) {
   const [to, setTo] = React.useState<SettingVersion | null>(null);
+  const recording = useRecording();   // QA-1309
   const from = React.useRef<HTMLElement | null>(null);
   const id = `sec-versions-${setting.key.replace(/\W/g, "-")}`;
   return (
@@ -63,7 +66,7 @@ export function Versions({ setting, run, unsaved, onChanged, onReload }: { setti
               <p className="font-medium"><span tabIndex={-1} className="outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50" data-version-heading>Version {v.version}</span>{v.version === setting.version ? <span className="ml-2 rounded bg-primary/10 px-1.5 py-0.5 text-xs text-text-link" data-current>{C.current}</span> : null}
                 {v.revertOf ? <span className="ml-2 text-xs text-text-muted" data-revert-of={v.revertOf}>{C.revertedFrom(v.revertOf)}</span> : null}</p>
               <p className="[overflow-wrap:anywhere]" data-version-value>{valueWords(setting.key, v.value)}</p>
-              <p className="text-xs text-text-muted [overflow-wrap:anywhere]">{whoWords(v)} · <time dateTime={v.at}>{momentWords(v.at)}</time>{localWords(v.at) ? <span data-local-time> ({localWords(v.at)})</span> : null} · {v.reason}</p>
+              <p className="text-xs text-text-muted [overflow-wrap:anywhere]">{whoWords(v)} · <time dateTime={v.at}>{momentWords(v.at)}</time>{localWords(v.at) ? <span data-local-time> ({localWords(v.at)})</span> : null} · <span data-version-reason>{filmReason(v.reason, recording)}</span></p>
             </div>
             {setting.canChange && canRevertTo(setting, v)
               ? <Button variant="outline" size="sm" className="max-sm:min-h-11" aria-label={`${C.revertTo}: version ${v.version}`} onClick={(e) => { from.current = e.currentTarget; setTo(v); }} data-revert={v.version}>{C.revertTo}</Button> : null}
