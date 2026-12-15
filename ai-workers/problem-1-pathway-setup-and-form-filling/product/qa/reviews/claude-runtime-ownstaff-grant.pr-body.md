@@ -11,7 +11,7 @@ Why: the tech lead's ruling 3 on https://github.com/expat-ready/xpatready/pull/7
 
 How it is held:
 * `lib/service.ts`: `SYSTEM_SIGN_IN_ACTIONS` (the two actions). The grant is added only where `SYSTEM_IDENTITY_STAGES` names the stage, which today means `["staging"]`, the same list that already gives staging our staff's `PLATFORM_SYSTEM_*` settings. The old comment "PF-4bs: the staff pool only (never own-staff or clients)" now names this one exception and its reason.
-* `lib/service-checks.ts` `signInTaskFindings(t, stage, stages = SYSTEM_IDENTITY_STAGES)`: on a stage in the list, the one other Cognito statement it accepts is exactly `{Action: those two, Effect: Allow, Resource: GetAtt <the pool named xr-<stage>-own-staff>.Arn}`, and it must be there once. Anything else is still "not the sign-in grant": a third action, a wildcard, another pool, every resource, a condition, a deny, a second copy, or the same grant on production.
+* `lib/service-checks.ts` `signInTaskFindings(t, stage, stages = SYSTEM_IDENTITY_STAGES)`: on a stage in the list, the one other Cognito statement it accepts is exactly `{Action: those two, Effect: Allow, Resource: GetAtt <the pool the service's PLATFORM_SYSTEM_COGNITO_USER_POOL_ID names, the only pool named xr-<stage>-own-staff>.Arn}`, and it must be there once. Anything else is still "not the sign-in grant": a third action, a wildcard, another pool, every resource, a condition, a deny, a second copy, or the same grant on production.
 * `lib/checks.ts` `ECS_TASK_ACTIONS` is unchanged: both actions are already among the eight.
 * `test/edge.test.ts` PF-8cf "nothing else moves": the hash filter takes out only this exact statement (as STAGING-SYSTEM-POOL did for its three settings). Any other action, pool or shape still changes the hash, so the frozen hashes are unchanged.
 * `deploy/cdk/README.md` (Sign-in) names the exception.
@@ -108,9 +108,15 @@ Size: S.
     * `let ownTaken = false` (round 2's I1) now fails PF-8cf at the production assertion.
     * 301/301.
   * N1, stale counts in this body: **fixed** here (records only).
-  * N2, the docstring at `lib/service-checks.ts:537-538` (and this body's Explainer) says only "the pool named xr-<stage>-own-staff". Since break m1's fix, the pool must also be the only one with that name and the one the service's setting names. **Carried to the next touch of that file:** a comment-only change that would restart review on a deploy file is not worth it alone. The check's code and its fail test already hold it.
+  * N2, the docstring at `lib/service-checks.ts:537-538` (and this body's Explainer) says only "the pool named xr-<stage>-own-staff". Since break m1's fix, the pool must also be the only one with that name and the one the service's setting names. **Fixed** in the eslint push below (comment and Explainer only).
   * Its full section is kept below, as the reviewer wrote it, so the record is committed.
   * Still open, as in round 1: the founder runs the real `cdk diff` before deploying, and a live sign-in through #7282's door on staging goes on the staging proof list.
+
+* `gates` at 6215e653cd9db7a95ccc937d493ed2a845d31d0e: `FAIL eslint: 7 finding(s) beyond the baseline`, all in `test/sign-in-task.test.ts`. The new staging fail test's `Record<string, any>` took the file over its baseline of 5 `no-explicit-any`, so every one in the file was reported. `ownGrantOf(ts0) && (…)` in the break m1 test was an unused expression. **Fixed:**
+  * The cases reuse `breakGrant`'s own edit type (`Parameters<typeof breakGrant>[0]`), so no new `any`.
+  * The `&&` becomes a plain statement.
+  * Checks: `eslint` on the five deploy files exits 0, `count-any` is 413 = 413, and deploy `npm test` passes 301/301.
+* Next: a diff-only review of the eslint push, then a new `Reviewer: Approve` on its head.
 
 
 <details><summary>Fresh reviewer's section (whole head, 772b6ef37c)</summary>

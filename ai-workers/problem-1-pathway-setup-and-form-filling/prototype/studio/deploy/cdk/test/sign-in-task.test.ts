@@ -122,7 +122,7 @@ test("SA7-AUTH-STG1: the own-staff grant is staging's alone (SYSTEM_IDENTITY_STA
   assert.equal(signInStatements(t0).filter((st) => JSON.stringify(st).includes(poolId(t0, "production", "own-staff"))).length, 0, "production names the own-staff pool nowhere in a Cognito grant");
 });
 test("SA7-AUTH-STG1 fail: on staging a third action, a wildcard, the staff or clients pool, every resource, a condition, a deny, a second copy, one action missing, or no own-staff grant are caught", () => {
-  const cases: [string, (st: Record<string, any>, t: Template) => void, string][] = [
+  const cases: [string, Parameters<typeof breakGrant>[0], string][] = [
     ["a third action", (st) => { st.Action = [...st.Action, "cognito-idp:AdminGetUser"]; }, "not the sign-in grant"],
     ["AdminCreateUser on our staff's pool", (st) => { st.Action = [...st.Action, "cognito-idp:AdminCreateUser"]; }, "not the sign-in grant"],
     ["cognito-idp:*", (st) => { st.Action = "cognito-idp:*"; }, "not the sign-in grant"],
@@ -155,7 +155,7 @@ test("SA7-AUTH-STG1 fail: on staging a third action, a wildcard, the staff or cl
 test("SA7-AUTH-STG1 fail (break m1): the grant on a pool renamed or added as xr-staging-own-staff, ahead of the real one, or a setting naming another pool, is caught", () => {
   const ownId = poolId(ts0, "staging", "own-staff"), clientsId = poolId(ts0, "staging", "clients");
   const front = (t: Template, id: string) => { const r = t.Resources!; const keep = { ...r }; for (const k of Object.keys(r)) delete r[k]; r[id] = keep[id]; Object.assign(r, keep); };
-  const renamed = clone(ts0); renamed.Resources![clientsId].Properties!.UserPoolName = "xr-staging-own-staff"; front(renamed, clientsId); ownGrantOf(ts0) && (signInStatements(renamed).find((st) => JSON.stringify(st.Resource).includes(ownId))!.Resource = { "Fn::GetAtt": [clientsId, "Arn"] });
+  const renamed = clone(ts0); renamed.Resources![clientsId].Properties!.UserPoolName = "xr-staging-own-staff"; front(renamed, clientsId); signInStatements(renamed).find((st) => JSON.stringify(st.Resource).includes(ownId))!.Resource = { "Fn::GetAtt": [clientsId, "Arn"] };
   const added = clone(ts0); added.Resources!.ZzPlantedPool = clone(added.Resources![ownId]); front(added, "ZzPlantedPool"); signInStatements(added).find((st) => JSON.stringify(st.Resource).includes(ownId))!.Resource = { "Fn::GetAtt": ["ZzPlantedPool", "Arn"] };
   const setting = clone(ts0); for (const c of taskDefinitions(setting).service![1].Properties!.ContainerDefinitions as { Environment?: { Name: string; Value: unknown }[] }[]) for (const e of c.Environment ?? []) if (e.Name === "PLATFORM_SYSTEM_COGNITO_USER_POOL_ID") e.Value = { Ref: clientsId };
   for (const [name, t] of [["renamed clients pool", renamed], ["added pool", added], ["setting names another pool", setting]] as const) {

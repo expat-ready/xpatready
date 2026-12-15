@@ -535,7 +535,8 @@ export function filesTaskFindings(t: Template, region = "ca-central-1"): string[
  *  are refused by checks.ts bypassFindings, which runs beside it.
  *  SA7-AUTH-STG1 (Lead 4 on #7282): where `stages` (SYSTEM_IDENTITY_STAGES) names the stage, the one other Cognito statement
  *  allowed is our own staff's sign-in grant, there exactly once: Allow, exactly SYSTEM_SIGN_IN_ACTIONS, on `Fn::GetAtt [<the
- *  pool named xr-<stage>-own-staff>, Arn]` alone; on any other stage (production) no statement may name that pool. */
+ *  pool the service's PLATFORM_SYSTEM_COGNITO_USER_POOL_ID names, which must be the only pool named xr-<stage>-own-staff>,
+ *  Arn]` alone; on any other stage (production) no statement may name that pool. */
 export function signInTaskFindings(t: Template, stage: string, stages: readonly string[] = SYSTEM_IDENTITY_STAGES): string[] {
   const out: string[] = [];
   const { service } = taskDefinitions(t);
