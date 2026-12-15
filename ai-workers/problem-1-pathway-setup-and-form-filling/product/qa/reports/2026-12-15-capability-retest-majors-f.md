@@ -11,7 +11,7 @@
 | QA-1080 scene 9 guardrail seed | #7086 (part a) | `tests/check_pl2_golden.ts`; new `tests/qa/check_qa_demo_seed_1080_1082.ts` | (a) **PASS** ×2; (b) **FAIL** ×2 → kept, narrowed |
 | QA-1082 scene 5 won prospect | #6799 | `tests/check_pl2_golden.ts`; `check_qa_demo_seed_1080_1082.ts` | **PASS** ×2 → closed |
 | QA-1110 off-scale type | #6883 | `tests/check_pl10_tokens.ts`; `tests/qa/ui-proven-1213/audit.cjs` on 5 screens | **PASS** ×2 → closed |
-| QA-1127 106-part questionnaire, 10 boxes | none merged | new `tests/qa/check_qa1127_client_parts.cjs` | **FAIL** ×2 → kept |
+| QA-1127 client parts over 5 boxes | none merged | new `tests/qa/check_qa1127_client_parts.cjs` (all parts) | **FAIL** ×2: 35 of 105 parts over 5 boxes → kept |
 | QA-1140 adult asked "If under 18" | #7001 | `tests/check_forms_qa1140_minor_questions.ts`; row's `tests/qa/check_qa_client_link_explore_1213.ts` step QA-1140 | **PASS** ×2 each → closed |
 
 ## QA-1069 and QA-1250 (GJ3: a firm moving in imports its clients, then their open cases)
@@ -32,8 +32,15 @@ As the Sample firm's Owner, Settings › Import, by screens; database read under
 * `check_pl10_tokens.ts` 70/0 twice; no `text-[11px]`, `text-[13px]` or `text-[20px]` left in `web/src` (14 Dec: 53 files).
 * Computed sizes in `main`, at 1440 px, twice, configured checkpoint: Terms 12/14/24 · Profile 12/14/24 · Programs 12/14/16/24 · case page 12/14/16/18/24 · Trust 12/14/18/24. Headings are 24 px (14 Dec: 20 px on Terms and Profile). Not walked: `/sign/<token>` (needs a sent retainer); the static scan covers its code.
 
-## QA-1127 (shorter family questionnaire) — still failing
-`check_qa1127_client_parts.cjs`, as Client A at 375 × 812, configured checkpoint, 6 parts walked by Save and continue (a blank shows "Check these answers … leave them for now and continue", BIC-04; the client presses on): "Part 1 of **105**". Boxes: part 1 Personal details (1 of 8) **9** (5 questions; two dates of 3 boxes), part 3 **7**, part 4 5, part 5 4, part 17 Employment **9**, part 19 1. Screenshot of part 1 read (scratch, not committed). No PR has changed the grouping since 13 Dec. **Fix (one line):** in `engine/runtime/questionnaires.ts` split a client part when it passes 5 boxes counted per box (a date = 3), as PL-17's row says; then fewer, fuller sections read shorter. The check's 40-part ceiling is my reading of "reads shorter" (UX-12): the Lead may set the number.
+## QA-1127 (at most 5 answer boxes a part) — still failing
+**Bar (the tech lead, Lead 3, 15 Dec, via the desk):** BIC-19 only: at most 5 answer boxes on every page, all parts, part 1 included. The number of parts is not a bar (the 40-part ceiling of the first run is dropped). The 5-box split belongs to the QA-1127/1140/439/497 fix lane; no new lane.
+
+Retest on main faf4ac0629 (after the merge of main into this branch), twice on fresh copies, the same result both times. `check_qa1127_client_parts.cjs`, as Client A at 375 × 812, configured checkpoint, opens **every part by its own address** (`?part=n`; Save and continue skips parts already done, so it cannot reach them all) and counts the visible answer boxes (a radio group counts once).
+* **35 of 105 parts break the bar**; the largest holds 16 boxes; 70 are within 5. No page error.
+* The same pattern for each person: Personal details 1, 3 and 7 of 8 (6 to 9 boxes; part 1: 5 questions, two of them dates of 3 boxes), Employment (9), Contact information 1 and 2 of 2 (12 each), "Your parent 1" (8), each relative's first and second parent (16 each), Details of visit to Canada 1 and 2 of 2 (10 and 7).
+* Over-5 parts: 1, 3, 8, 17, 22, 23, 24, 26, 27, 29, 30, 32, 34, 39, 48, 53, 54, 55, 57, 58, 59, 61, 66, 73, 75, 76, 78, 80, 82, 87, 96, 101, 102, 104, 105.
+
+**Fix (one line):** in `engine/runtime/questionnaires.ts`, split a client part at 5 boxes counted per box (a date = 3, an address = its boxes), not per question.
 
 ## QA-1140
 `check_forms_qa1140_minor_questions.ts` 4/4 twice (40-year-old and 19-year-old not asked; 10-year-old still asked; the application date still asked). The row's own check: step QA-1140 PASS twice. Its other steps (QA-1142, QA-1143, QA-1144) still FAIL: their own open rows, not retested here. Set-up note: `setup_vv_m3.ts` read 44/46 (S2w, S7a "Cannot PUT /api/library/fees"), the same known gaps the R1.67 walk tolerates; QA-1140's steps do not depend on them.
@@ -44,8 +51,8 @@ As the Sample firm's Owner, Settings › Import, by screens; database read under
 
 ## Questions for the Lead
 1. QA-1080 (b): record one live review of the family story's final values (cost first, the founder's go-ahead) so Review replays it, or cut (b) from the row since scene 9 films "Prepared by · Reviewed by"? With (b) cut, QA-1080 closes on this run's evidence.
-2. QA-1127: is 40 parts the right ceiling for "reads shorter", and which lane takes the box-count split (PL-17 follow-up; runtime + screens)?
+2. QA-1127: answered by the tech lead (Lead 3, 15 Dec): BIC-19's 5 boxes on every part is the bar, not the number of parts; the QA-1127/1140/439/497 fix lane owns the split. Retested on that bar: 35 of 105 parts break it.
 
 ## Suggestions
-* *Needed for the proof · Capability:* a PL-17 follow-up row for QA-1127 (5 boxes per part, counted per box), with `check_qa1127_client_parts.cjs` as its done-when.
+* *Needed for the proof · Capability:* the fix lane can use `check_qa1127_client_parts.cjs` (exit 0 when no part holds more than 5 boxes) as QA-1127's done-when.
 * *Later · Scaffolding:* `check_qa_client_link_explore_1213.ts` should start only when its set-up passes (today a failed set-up gives a bare "EXIT 1").
