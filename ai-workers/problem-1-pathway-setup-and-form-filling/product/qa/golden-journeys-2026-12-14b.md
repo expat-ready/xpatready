@@ -115,6 +115,20 @@ The check's added lines (on this branch): g1's Client and Old system number colu
 
 Diff-only review: a fresh reviewer agent read only the diff of the two walks and the check (see `qa/reviews/claude-qa-golden-journeys-gj3-rewalk.pr-comments.md`).
 
+## Batch 9: GJ3 confirmed on main after #7152 merged, **pass** (score **12/15**: GJ1, GJ2, GJ3, GJ4, GJ5, GJ6, GJ8, GJ9, GJ11, GJ12, GJ13, GJ15)
+
+The tech lead asked for this check: once #7152 merged, re-run j_23 and j_35 twice each on current main, each time in a fresh isolated copy.
+
+- Main: 7199656611 (#7152 merged at 04:23 UTC, 15 Dec); `lane.sh setup` rebuilt the web app.
+- Each `walk.mjs` run started and stopped its own isolated copy (j23 :4423, j35 its own port); none ran on :4400.
+
+| Walk | Run 1 | Run 2 |
+|---|---|---|
+| j_23 (Branding, found in the settings hub) | 15/15 pass | 15/15 pass |
+| j_35 (Import, nine-column People template) | 21/21 pass | 21/21 pass |
+
+GJ3 counts: every GJ3 step passes on main. QA-1264 (UX · Minor, the Cases search) stays open and does not hold GJ3, per the tech lead's answer to question 2.
+
 ## The tech lead's answer on GJ14 (#7051, 14 Dec 07:03 UTC)
 
 GJ14 must pass by screens (P-1009), so it stays a fail at 11/15. A new lane, **GJ14-FIX** (runtime + screens; R1.80), fixes QA-1210 (the compare done in SQL or by id, plus a sub-millisecond fixture in check_sa1b_keydates) and QA-1211 (an "Add status expiry" act in the case page's Government steps). It is done when `check_qa_gj14_renewal_screens.ts` passes 27/27 twice without the test-only truncation. qa then re-walks GJ14 with the same check. That answers Question 1 below.
@@ -160,4 +174,4 @@ GJ14 must pass by screens (P-1009), so it stays a fail at 11/15. A new lane, **G
 
 ## Hand-over
 
-Hand-over: done GJ14 fail (GJ14-FIX lane fixing); GJ3 PASS in batch 8 on main bb2090745e (j_23 15/0 and j_35 21/0 twice after the stale W1 lines were fixed, QA-1266 and QA-1267 closed; check_qa_gj3 22/23 twice, the FAIL is QA-1264 Minor, open); QA-1263 closed; GJ10 parts missing (CP1-PORTAL-SIGN #6838, CP1-PORTAL-PAY), QA-1265 Major; **12/15** / next the tech lead labels the records PR; GJ10 after QA-1265 + SIGN + PAY, GJ14 after GJ14-FIX / head: the commit that adds this line / restart yes
+Hand-over: done GJ14 fail (GJ14-FIX lane fixing); GJ3 PASS, confirmed in batch 9 on main 7199656611 after #7152 merged (j_23 15/15 and j_35 21/21, twice each, fresh isolated copies); QA-1264 Minor open; GJ10 parts missing (CP1-PORTAL-SIGN #6838, CP1-PORTAL-PAY), QA-1265 Major; **12/15** / next the tech lead labels this records PR; GJ10 after QA-1265 + SIGN + PAY, GJ14 after GJ14-FIX / head: the commit that adds this line / restart no
