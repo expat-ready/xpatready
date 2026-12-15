@@ -72,5 +72,51 @@
   "form": "IMM 5257",
   "reason": "Sample: the person asked to apply on paper (an accommodation, P-380 Q3)",
   "split_reason": "Sample: filed on paper, so it goes on its own once its barcode copy is validated in Adobe"
+ },
+ "more_cases": {
+  "basis": "SE-3 (founder A629 'one form, four cases'; design/sample-estate-2026-12.md §2b): two more Visitor visa (IMM 5257) cases, opened by the case officer through the product's own routes with the second representative (user-T) as representative of record (BR-20), so the golden copy shows four stages: new (thin_case), collecting documents (docs), Ready to file and not submitted (ready), submitted with a fee receipt (the family case). Made-up people with realistic names (IR-2b's rule; none matches samples/demo-residue-names.json); every value is Sample, no immigration value is new (the checklist and forms are the release's own, cited there). Each person's own facts are keyed by their name on the case; any other fact takes by_kind's Sample value. Unconfirmed: expert.",
+  "docs": {
+   "reference": "SAMPLE-VV-DOCS-1",
+   "client": "user-Q",
+   "representative": "user-T",
+   "principal": "Daniel Okafor",
+   "people": [
+    {
+     "role": "spouse_or_partner",
+     "displayName": "Grace Okafor"
+    }
+   ],
+   "facts": {
+    "Daniel Okafor": {
+     "person.family_name": "OKAFOR",
+     "person.given_names": "DANIEL",
+     "person.date_of_birth": "1984-02-11",
+     "person.sex": "Male"
+    },
+    "Grace Okafor": {
+     "person.family_name": "OKAFOR",
+     "person.given_names": "GRACE",
+     "person.date_of_birth": "1986-09-03",
+     "person.sex": "Female"
+    }
+   },
+   "receive_share": 0.5,
+   "due_today": 1
+  },
+  "ready": {
+   "reference": "SAMPLE-VV-READY-1",
+   "client": "user-Q",
+   "representative": "user-T",
+   "principal": "Sofia Lindqvist",
+   "people": [],
+   "facts": {
+    "Sofia Lindqvist": {
+     "person.family_name": "LINDQVIST",
+     "person.given_names": "SOFIA",
+     "person.date_of_birth": "1990-06-24",
+     "person.sex": "Female"
+    }
+   }
+  }
  }
 }

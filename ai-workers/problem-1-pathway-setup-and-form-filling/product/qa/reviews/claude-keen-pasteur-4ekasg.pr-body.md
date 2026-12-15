@@ -1,0 +1,38 @@
+Title: runtime: SE-3 (R1.80, R1.82) — the golden copy has four Visitor visa (IMM 5257) cases at four stages
+
+No migration. No shared contract changed (`api/src/finished-story.ts` gains options; the family case's run is unchanged when they are left out).
+
+**What and why.** Founder A629 ("one form, four cases … giving a feel that it's an actual product in production"), design page `design/sample-estate-2026-12.md` §2b, BACKLOG row SE-3. Before: the finished story opened two Visitor visa cases (`SAMPLE-VV-FAMILY-1` submitted, `SAMPLE-VV-THIN-1` new). Now the golden reset also opens, through the product's own routes as the people who act:
+* `SAMPLE-VV-DOCS-1`, a couple (Daniel and Grace Okafor, Sample): every fact answered and confirmed (the client for their own, the case officer confirming each section), the checklist half received (both passport pages and one other document, synthetic specimens), 3 lines still Requested, one of them due on the firm's today.
+* `SAMPLE-VV-READY-1`, one applicant (Sofia Lindqvist, Sample), `user-T` as representative of record (BR-20): facts confirmed, the Online IMM 5257 answer sheet entered and its PDFs filled, IMM 5476 signed and scanned, every document received, the representative's review recorded, **Ready to file, not submitted**.
+
+**Plan (built).**
+1. `api/src/finished-story.ts`: `StoryOptions` gains `only` (run some stages: the family story's own stages reused, never copied), `facts` (each person's own facts by their name on the case: names, date of birth, sex) and `documents` (receive a share of the open lines, passport pages first and the fee receipt last; some lines due on the firm's today). `openMoreCase` opens one case (`POST /runtime/cases`, `POST /runtime/cases/:id/people`) and runs `MORE_STAGES` on it. Left out, every option keeps the family case's run as before.
+2. New step `features/checkpoint/210-more-cases.ts` (finished story only, after 200): opens the two cases; its log lines and `story.cases.docs` / `.ready` on the Demo status.
+3. `samples/finished-story.json` `more_cases`: the two cases' Sample data (realistic names, none on `samples/demo-residue-names.json`; no new immigration value: forms, checklist and fees are the release's own).
+4. New `tests/check_se3_four_cases.ts`; module row page `api/src/MODULE.demo.rows/SE-3.md` (P-712).
+
+**Done when** (row SE-3), each by `tests/check_se3_four_cases.ts` unless named:
+* after `tools/demo-golden.sh` on a fresh isolated copy, 4 cases on the Visitor visa, read through the case API, in 4 distinct stages: new; collecting with >= 2 Requested lines; Ready to file and not submitted; submitted with a fee receipt → "4 cases … 4 distinct stages" (and unit pass/fail twins of the stage reader);
+* a second `demo-golden.sh` gives the same 4, no fifth → "the second run gives the same 4 cases";
+* `demo-golden.sh` still finishes inside its 15-minute loop and its golden check passes; no residue name on any case → the first two live lines;
+* `tests/check_pl2_golden.ts` and `tests/check_ir2d_finished_documents.ts` pass unchanged (run below).
+* Not built as worded: "1 overdue" and "one client reminder sent" (see Questions 1).
+
+Mutation: drop `features/checkpoint/210-more-cases.ts` → the "4 cases in 4 stages" line fails (run below).
+Stop after 3 tries, then "Question for the tech lead".
+
+**Checks and results.** (filled in below as they run)
+
+**On the demo:** after Demo › golden reset (`tools/demo-golden.sh`), Cases lists four Visitor visa cases: open `SAMPLE-VV-DOCS-1` › Documents (half received, Requested lines with their due dates) and `SAMPLE-VV-READY-1` › Ready to file (its filing Ready to file, reviewed by the second representative).
+
+**Cost:** US$0 (no model call). Context share: about 45%.
+
+**Questions for the tech lead.**
+1. **"One overdue" and "one client reminder sent" cannot come from the product's own routes today.** The request door refuses a past due date (`api/src/case-checklist.ts:173-176`, `dueOf`: "The due date … has passed: choose today or a later date"), and the client's reminder is AG11-DOCCHASE's job, sent `firstDays` (Sample 5) after a request (`api/src/documents/chase.ts` header). Faking either would be a direct write the row forbids (and PL-18's precedent, `api/src/demo-bookings.ts:7-8`, leaves such lines honestly empty). Built instead: one Requested line due on the firm's today (the earliest the door takes), so it reads overdue from the next day; the chase is queued by the request. **Recommendation:** accept this; if the founder wants "overdue" on the reset day, a later row adds a demo clock offset for the checklist (a new door, out of this row's scope).
+2. **SE-1 is not on main**, so the received files are today's blank-but-valid specimens; SE-1's `specimen()` change gives them content with no change here (they go through the same `specimen()`).
+3. Both new cases use Client B (`user-Q`) as their client login, as the thin case does: `core.ts` has only two client personas and the row does not touch it. Each case still gets its own client record, named after its principal.
+
+Duplicate check: searched BACKLOG*.md, history/BACKLOG-done-*.md, qa/BUGS.md, open PRs (GitHub search "SE-1", "SE-3", "specimen": SE-4a/b/c, SE-2 only), remote branches and main's code for `SAMPLE-VV-DOCS`, `SAMPLE-VV-READY`, `more_cases`, `210-more`; none.
+
+Docs read: none (no new library API).
