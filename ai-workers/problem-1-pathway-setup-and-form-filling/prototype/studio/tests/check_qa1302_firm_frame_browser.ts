@@ -23,10 +23,15 @@
 //        say so in place: check_csdl3_milestones_browser.ts DW11), and only an explicit Sign out leaves it: after Sign out
 //        on a case page the local copy's simulated case area is drawn (data-frame="cases"). Fail (stand-in): every other
 //        firm page keeps the frame's own sign-in card in place of the page: Home, after the session ended elsewhere.
+//   FF9  (fresh review r1 Nit 1) after a real token refresh (a remembered password-and-code sign-in, the browser's clock
+//        fast-forwarded as check_pf4br_web_refresh does) the case page's calls still go as the person's own id with the
+//        session, and Sign out still leaves for the simulated case area: the page compares the session's handle, which a
+//        refresh keeps, never the token it replaces. Fail (stand-in): the refresh did happen (a new token was sent).
 // No model call (US$0). Never the demo. The story is loaded here (reset first) unless the copy already holds a done one.
-//   zsh studio/tools/isolated.sh scr_qa1302 4443 start AI_LIVE=off PLATFORM_IDENTITY=local && tsx studio/tests/check_qa1302_firm_frame_browser.ts 4443 xr_studio_scr_qa1302
+//   zsh studio/tools/isolated.sh scr_qa1302 4443 start AI_LIVE=off PLATFORM_IDENTITY=local PLATFORM_SECRET_BOX_KEYS=1:cGY0YnItd2ViLXJlZnJlc2gtc2FtcGxlLWtleS0zMmI= PLATFORM_SECRET_BOX_KEY_VERSION=1 && tsx studio/tests/check_qa1302_firm_frame_browser.ts 4443 xr_studio_scr_qa1302
 import { execFileSync } from "node:child_process";
 import { existsSync } from "node:fs";
+import { createHash, createHmac, randomBytes } from "node:crypto";
 import { chromium, type Browser, type Page } from "playwright";
 import launchLib from "../acceptance/lib/launch-options.cjs";
 
@@ -188,6 +193,48 @@ try {
       ok(`QA-1302 FF6 pass: the invited person opens the case's ${sub} page as staff`, new URL(p.url()).pathname === `/cases/${family}/${sub}` && !refused.test(t) && (await frameOf(p)).header.includes(WHO), t.slice(0, 120));
     }
     await p.context().close(); }
+
+  // FF9 (fresh review r1 Nit 1): a remembered session whose token is refreshed. A person the firm invites (no simulated id)
+  // signs in with password and code (the Sample key ring in the usage line), as check_pf4br_web_refresh.ts does.
+  { const totp = (secret: Buffer, at: number) => { const c = Buffer.alloc(8); c.writeBigUInt64BE(BigInt(at)); const h = createHmac("sha1", secret).update(c).digest(), o = h[h.length - 1] & 15; return String((h.readUInt32BE(o) & 0x7fffffff) % 1_000_000).padStart(6, "0"); };
+    const unbase32 = (s: string) => { const A = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567"; let bits = 0, v = 0; const out: number[] = []; for (const ch of s.replace(/[\s=]/g, "").toUpperCase()) { v = (v << 5) | A.indexOf(ch); bits += 5; if (bits >= 8) { out.push((v >>> (bits - 8)) & 255); bits -= 8; } } return Buffer.from(out); };
+    const owner = (await call("POST", "/platform/session/local", { firmKey: "sample-firm", email: OWNER, secondStep: true })).body?.token as string;
+    const [planId, seats] = sql(`select p.id || '|' || p.seats_limit from platform_subscription s join platform_plan p on p.id = s.plan_id join platform_firm f on f.id = s.firm_id where f.key = 'sample-firm' and s.status <> 'ENDED' limit 1`).split("|");
+    sql(`update platform_plan set seats_limit = ${Number(seats) + 100} where id = '${planId}'`);   // room for one more seat on this copy
+    const email = `ff9-${Date.now().toString(36)}@example.com`;
+    const inv = await call("POST", "/platform/staff/invitations", { email, roles: ["CASE_OFFICER"] }, owner);
+    const known = randomBytes(32).toString("base64url");
+    sql(`update platform_invitation set token_hash = '${createHash("sha256").update(known).digest("hex")}' where id = '${inv.body?.id}'`);
+    await call("POST", `/public/invitations/${known}/accept`);
+    const c = await b.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1 });
+    await c.clock.install();
+    const p = await c.newPage();
+    const sent: { path: string; actor?: string; session?: string }[] = [];
+    p.on("request", (r) => { const u = new URL(r.url()); if (u.pathname.startsWith("/api/runtime/")) sent.push({ path: u.pathname, actor: r.headers()["x-actor"], session: r.headers()["x-staff-session"] }); });
+    await p.goto(`${BASE}/account`);
+    await p.getByLabel("Email", { exact: true }).fill(email); await p.getByLabel("Password", { exact: true }).fill("Sample-pass-01");
+    await p.getByRole("button", { name: "Next", exact: true }).click();
+    await p.locator('[data-step="set-up"], [data-step="code"]').first().waitFor({ timeout: 15_000 });
+    const key = unbase32((await p.locator("[data-set-up-key] [aria-hidden]").innerText()).replace(/\s/g, ""));
+    await p.locator("[data-code-field]").fill(totp(key, Math.floor(Date.now() / 30_000)));
+    await p.locator("[data-password-sign-in] form button[type=submit]").click();
+    await p.locator("[data-account]", { hasText: email }).waitFor({ timeout: 20_000 });
+    await p.goto(`${BASE}/cases/${family}`); await p.locator("[data-overview-next]").first().waitFor({ timeout: 60_000 });
+    const before = sent.map((x) => x.session).filter(Boolean)[0];
+    const meId = String(sql(`select lower(id::text) from platform_staff where email = '${email}'`));
+    // The access token runs out (59 min); the person's next use refreshes it, then a case read goes with the new token.
+    let refreshed = 0; p.on("response", (r) => { if (r.url().endsWith("/session/refresh") && r.status() === 200) refreshed++; });
+    await p.clock.fastForward(59 * 60_000 + 10_000); await p.waitForTimeout(500); await p.keyboard.press("Shift"); await p.waitForTimeout(2500);
+    sent.length = 0;
+    await p.locator('[data-staff-menu] [data-work-link="/cases"]').first().click();   // a move inside the app: the case list reads again
+    await p.locator("[data-case-number]").first().waitFor({ timeout: 30_000 }).catch(() => undefined); await p.waitForTimeout(1500);
+    const after = sent.filter((x) => x.session && x.session !== before);
+    ok("QA-1302 FF9 fail (stand-in): the token was refreshed and a case read went with the new one", refreshed > 0 && after.length > 0, { refreshed, after: after.length });
+    ok("QA-1302 FF9 pass: after the refresh every case call that names a person names the signed-in person's own id", after.every((x) => x.actor == null || x.actor === meId) && sent.some((x) => x.actor === meId), [...new Set(sent.map((x) => x.actor))]);
+    await p.locator("header").getByRole("button", { name: "Sign out" }).click();
+    await p.locator('[data-frame="cases"]').waitFor({ timeout: 30_000 }).catch(() => undefined);
+    ok("QA-1302 FF9 pass: after the refresh, Sign out on a case page still leaves for the simulated case area", (await p.locator('[data-frame="cases"]').count()) === 1 && (await p.locator("header").getByRole("button", { name: "Sign out" }).count()) === 0);
+    await c.close(); }
 } finally { await b.close(); }
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

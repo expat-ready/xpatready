@@ -46,6 +46,10 @@ All on isolated copies on the screens ports (4441 to 4449), never :4400. Final c
   * BK-4a 22/22, BK-4c 16, CS-K1s 33/33.
   * `run-suites.sh --only` (16 suites), all PASS: ADOPT-05 43/43, AG-1 leaver 6/6, AUD-4 33, AUD-4s 63/63, BK-384 34/34, BK-3 156/156, BK-3 browser 431/431, IJ-1 45, IJ-3 39, IJ-4 54, IR-3 19/19, PF-0a 24, PF-18ns 29/29, PF-4br web 40/40, PF-6a 52/52.
   * PL-1 again misses only its two speed limits (S1 1277 ms, S2 2540 ms, run beside 15 suites); every behaviour line passes.
+* **Fresh review r1 Nit 1, fixed (the tech lead asked for it before merge):** a page now compares the session's *handle* (`useStaffToken`'s first token, which a refresh keeps) in both places, `lib/api.ts` `live()` and `useFirmFrame`'s Sign-out record, through the new `session.ts` `staffHandle()`. Before, it compared the handle with the current token, so from the first refresh (about 59 min) non-case firm pages fell back to the simulated person.
+  * `check_qa1302_firm_frame_browser.ts` FF9, a remembered password-and-code sign-in whose token is refreshed (Sample key ring in the usage line): the refresh happens (fail stand-in); case calls after it name the person's own id; Sign out after it still leaves. 29/29.
+  * CS-DL3 22/22; PF-4br web refresh 40/40.
+  * What FF9 cannot show: no firm page outside Cases and Clients sends `x-actor` (they call through `staffApi`), and Sign out also restarts the workspace tab. So putting the old comparison back does not turn an FF9 line red. It guards the outcome, not the line.
 * Reviews: round 1 at 785ab9a2d4, Block (breaker B1 = reviewer I1, invited staff sent to sign-in; reviewer I2, hand-off words hidden), both fixed with fail tests (FF6, FF7) in 97442ce3cd and af5c3a7647. Round 2 at af5c3a7647: reviewer Approve (0 Important, journey 8.5/10), breaker re-test Approve.
 
 ## On the demo

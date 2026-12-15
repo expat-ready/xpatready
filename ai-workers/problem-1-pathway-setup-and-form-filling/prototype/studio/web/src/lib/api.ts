@@ -7,7 +7,7 @@ import { installMaintenanceWatch } from "./maintenance";
 // QA-896 (R1.3): a signed-in staff member's session travels beside the simulated person on case calls (below). An import
 // cycle (session.ts imports queryClient from here): safe because each side uses the other's export only inside a function,
 // never while the module loads; keep it that way.
-import { endSession, staffToken } from "../modules/platform/session";
+import { endSession, staffHandle, staffToken } from "../modules/platform/session";
 
 // PF-113 part 2 (concept BR-11): one observer notices the guard's 503 MAINTENANCE_MODE for every call the app makes.
 if (typeof window !== "undefined") installMaintenanceWatch(window as unknown as Parameters<typeof installMaintenanceWatch>[0]);
@@ -32,8 +32,9 @@ const listeners = new Set<() => void>();
 const holders: { token: string; id: string; keeps: boolean }[] = [];
 const live = () => {
   const h = holders[holders.length - 1]; if (!h) return null;
-  const t = staffToken();
-  return t === h.token || h.keeps ? h : null;
+  // `h.token` is the session's handle (PlatformFrame passes useStaffToken's), so it is compared with the handle, never the
+  // current token: a refresh changes the token, not the handle, and the person stays (fresh review r1 Nit 1).
+  return staffHandle() === h.token || h.keeps ? h : null;
 };
 const current = () => live()?.id ?? actor;
 const viewers = new Set<() => void>();

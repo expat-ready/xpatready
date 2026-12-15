@@ -1,5 +1,5 @@
 import * as React from "react";
-import { staffToken, useRestoringSession, useStaffToken } from "@/modules/platform/session";
+import { staffHandle, useRestoringSession, useStaffToken } from "@/modules/platform/session";
 import { onForget } from "@/lib/sync/drafts";
 import { useLocation } from "react-router-dom";
 
@@ -25,9 +25,9 @@ export function useFirmFrame(): boolean {
   const restoring = useRestoringSession();
   const { pathname } = useLocation();
   const [seen, setSeen] = React.useState(false);   // state set in render
-  const [left, setLeft] = React.useState<string | null>(null);   // the token an explicit Sign out left (it may still be in place)
+  const [left, setLeft] = React.useState<string | null>(null);   // the session handle an explicit Sign out left (it may still be in place)
   const [simulatedAt, setSimulatedAt] = React.useState<string | null>(null);   // the address the simulated area was drawn on
-  React.useEffect(() => onForget(() => { setSeen(false); setLeft(staffToken()); }), []);
+  React.useEffect(() => onForget(() => { setSeen(false); setLeft(staffHandle()); }), []);   // the handle, as useStaffToken gives (fresh review r1 Nit 1)
   const fresh = !!token && token !== left;
   if (fresh && !seen) setSeen(true);
   const firm = fresh || seen;
