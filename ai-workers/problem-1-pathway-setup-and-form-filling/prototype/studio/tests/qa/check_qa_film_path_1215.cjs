@@ -1,4 +1,5 @@
-// qa explore film-path first impression (15 Dec, for the tech lead, Lead 3): replayable checks for QA-1300 to QA-1315.
+// qa explore film-path first impression (15 Dec, for the tech lead, Lead 3): replayable checks for QA-1300, 1301, 1302, 1304, 1305, 1306, 1307 and 1314 (the rest of
+// QA-1300 to QA-1315 are screen words and layout, evidenced in the report).
 // Each check FAILS while its finding is open and passes once it is fixed. Read-only on the copy except one own-link send
 // (QA-1306), so run it on an isolated golden copy, never :4400:
 //   zsh tools/isolated.sh qa_film 4473 start --ttl 60 PLATFORM_IDENTITY=local PLATFORM_SYSTEM_IDENTITY=local PLATFORM_SAMPLE_SEED=on \
