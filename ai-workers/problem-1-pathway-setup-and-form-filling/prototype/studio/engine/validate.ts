@@ -516,8 +516,10 @@ export function sampleContentProblems(s: Snapshot): (Problem & { gate: "sample-c
 
 /** CS-D7c: a release that sets, changes or clears a type's defaults names them in words on the line the expert signs. */
 const RULE_W: Record<string, string> = { NOT_REQUIRED: "not required", REQUIRED_IF_NOT_EN_FR: "required when not in English or French", REQUIRED: "required" };
-function defaultsLine(x: { defaults?: { translation_rule: string | null; notarisation_rule: string | null; has_expiry: boolean | null; max_age_days: number | null; source_file: string | null } }, before: unknown): string {
+/** SA1B-VALIDITY (SA-1B-22): the day an expiry is checked against, named only when set (earlier lines keep their words). */
+const REF_W: Record<string, string> = { SUBMISSION: "expiry checked against the filing date", END_OF_STAY: "expiry checked against the requested end of stay" };
+function defaultsLine(x: { defaults?: { translation_rule: string | null; notarisation_rule: string | null; has_expiry: boolean | null; max_age_days: number | null; expiry_reference?: string; source_file: string | null } }, before: unknown): string {
   const d = x.defaults;
   if (!d) return (before as { defaults?: unknown } | undefined)?.defaults ? "; defaults: not set (behaves as before)" : "";
-  return `; defaults: translation ${d.translation_rule ? RULE_W[d.translation_rule] : "not set"}, notarisation ${d.notarisation_rule ? RULE_W[d.notarisation_rule] : "not set"}, ${d.has_expiry === null ? "expiry not set" : d.has_expiry ? "has an expiry date" : "no expiry date"}, ${d.max_age_days === null ? "no age limit set" : `no older than ${d.max_age_days} days`} (source: ${d.source_file ?? "none"}${(d as { source_quote?: string | null }).source_quote ? `: "${(d as { source_quote?: string | null }).source_quote}"` : ""})`;
+  return `; defaults: translation ${d.translation_rule ? RULE_W[d.translation_rule] : "not set"}, notarisation ${d.notarisation_rule ? RULE_W[d.notarisation_rule] : "not set"}, ${d.has_expiry === null ? "expiry not set" : d.has_expiry ? "has an expiry date" : "no expiry date"}, ${d.max_age_days === null ? "no age limit set" : `no older than ${d.max_age_days} days`}${d.expiry_reference ? `, ${REF_W[d.expiry_reference] ?? d.expiry_reference}` : ""} (source: ${d.source_file ?? "none"}${(d as { source_quote?: string | null }).source_quote ? `: "${(d as { source_quote?: string | null }).source_quote}"` : ""})`;
 }

@@ -19,6 +19,7 @@ import { INVISIBLE, UNSTORABLE } from "../../contracts/documents.ts";
 import type { SnapTypeDefaults } from "../../engine/snapshot.ts";
 import { actorOf, Audit, CaseRead, Db, type Actor } from "./core.ts";
 import { Runtime, type Reached } from "./runtime.ts";
+import { filingKey, STAY_RULE, validityWarnings, type ValidityFiling } from "./document-validity.ts"; // SA1B-VALIDITY
 
 type H = string | undefined;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -89,8 +90,12 @@ export function translationLines(docs: (DocRow & { fileName: string })[], typeOf
   return out;
 }
 
-/** CS-D7 (4): readiness reads each current file's flag warnings, and a translation still needed, as items (never a stop). */
-export async function flagWarningsOf(db: Pick<Db, "caseDocument" | "checklistLine">, subjects: string[], types: { key: string; name: string; defaults?: SnapTypeDefaults }[]) {
+/** CS-D7 (4): readiness reads each current file's flag warnings, and a translation still needed, as items (never a stop),
+ *  keyed `<subject>|<type>`. SA1B-VALIDITY (2), (3): with `validity`, a type that names its reference day is also checked
+ *  against each filing its person is on (that filing's target filing date, the requested end of stay), kept under
+ *  `filingKey(filing, subject, type)` (review I1); without it, or for a type with none, as before. */
+export async function flagWarningsOf(db: Pick<Db, "caseDocument" | "checklistLine">, subjects: string[], types: { key: string; name: string; defaults?: SnapTypeDefaults }[],
+  validity?: { filings: ValidityFiling[]; stayOf: (f: ValidityFiling) => { kind: string | null; end: string | null } }) {
   const out = new Map<string, { key: string; words: string }[]>(), today = new Date().toISOString().slice(0, 10);
   if (!subjects.length) return out;
   const docs = await db.caseDocument.findMany({ where: { subjectId: { in: subjects }, current: true }, orderBy: [{ uploadedAt: "asc" }, { id: "asc" }] });
@@ -100,6 +105,13 @@ export async function flagWarningsOf(db: Pick<Db, "caseDocument" | "checklistLin
     const key = `${d.subjectId}|${d.documentType}`;
     if (off.has(key)) continue;
     const t = typeOf(d.documentType), tl = translationLines([d], typeOf, today)[0];
+    if (validity && t?.defaults?.expiry_reference) for (const f of validity.filings.filter((x) => x.subjects.includes(d.subjectId))) {
+      const stay = validity.stayOf(f);
+      const v = validityWarnings({ id: d.id, expiresOn: d.expiresOn ? day(d.expiresOn) : null, typeName: t.name }, t.defaults.expiry_reference,
+        { today, filingDay: f.target, mode: "target", stayKind: stay.kind, requestedEnd: stay.end, cited: !!STAY_RULE.citation });
+      const fk = filingKey(f.id, d.subjectId, d.documentType);
+      if (v.length) out.set(fk, [...(out.get(fk) ?? []), ...v]);
+    }
     const ws = [...flagWarnings(d, t?.defaults, today), ...(tl?.state === "needed" ? [{ key: `translation|${d.id}`, words: `${TRANSLATION_LINE} needed (${tl.words.replace(/\.$/, "")}).` }] : [])];
     if (ws.length) out.set(key, [...(out.get(key) ?? []), ...ws]);
   }

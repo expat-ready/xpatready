@@ -108,7 +108,7 @@ export function CaseDetails({ caseId, children }: { caseId: string; children: Re
   };
   return (
     <FoldOut open={open} onToggle={onToggle} data-case-details={open ? "open" : "closed"} className="text-sm"
-      summary={<><span className="font-medium">Details</span><span className="whitespace-pre text-text-muted"> · IDs, client, team, questions</span></>}
+      summary={<><span className="font-medium">Details</span><span className="whitespace-pre text-text-muted"> · IDs, client, team, questions, portal</span></>}
       summaryClassName="inline-flex min-h-6 items-center rounded-sm text-text-link outline-none focus-visible:ring-[3px] focus-visible:ring-primary/40">
       <div className="mt-2 space-y-1.5 border-l-[3px] border-border pl-3" hidden={!open} data-case-details-body>{children}</div>
     </FoldOut>

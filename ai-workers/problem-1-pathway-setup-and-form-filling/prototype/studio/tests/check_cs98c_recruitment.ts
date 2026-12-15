@@ -200,6 +200,15 @@ try {
   r = await api(TA, "PATCH", `${R(F)}/channels/${C2}`, { ad: { locationId: L2, dutiesMatch: false } });
   const fields = (r.body?.warnings ?? []).filter((w: { code: string }) => w.code === "AD_DIFFERS").map((w: { detail: { field: string } }) => w.detail.field).sort().join();
   ok("CS-98c DW8 pass: another location and dutiesMatch false → CRITICAL for each, naming the field", fields === "duties,location", r.body?.warnings);
+  // fresh3 I1: two AD_DIFFERS are open on one file; a waiver names which by its fingerprint, never the first by code.
+  const W8 = `/runtime/cases/${F}/corporate/warnings/AD_DIFFERS/waive`, adOf = (ws: { code: string; detail: { field: string } }[], field: string) => ws.find((w) => w.code === "AD_DIFFERS" && w.detail.field === field) as { fingerprint: string; passed: unknown } | undefined;
+  const locW = adOf(r.body?.warnings ?? [], "location"), passes0 = Number(sql(`select count(*) from corp_warning_pass where case_id = '${F}'`));
+  const w0 = await api(TA, "POST", W8, { reason: "Sample: the ad named the head office" });
+  ok("fresh3 I1 fail: waiving AD_DIFFERS with two open and no fingerprint → 409 WHICH_WARNING, nothing stored", w0.status === 409 && w0.body?.code === "WHICH_WARNING" && Number(sql(`select count(*) from corp_warning_pass where case_id = '${F}'`)) === passes0, w0.body);
+  const w1 = await api(TA, "POST", W8, { reason: "Sample: the ad named the head office", fingerprint: locW?.fingerprint });
+  const after8 = (await api(TA, "GET", `/runtime/cases/${F}/corporate/warnings`)).body?.warnings ?? [];
+  const line8 = sql(`select detail->>'fingerprint' from audit_event where entity_key = '${F}' and action = 'lmia_file.warning.waived' order by at desc limit 1`).trim();
+  ok("fresh3 I1 pass: with the location's fingerprint the location warning is waived, the duties one stays open, and the audit line names the fingerprint", w1.status === 200 && !!adOf(after8, "location")?.passed && !adOf(after8, "duties")?.passed && line8 === locW?.fingerprint, { status: w1.status, body: w1.body?.code, line8, fp: locW?.fingerprint });
   await api(TA, "PATCH", `${R(F)}/channels/${C2}`, { ad: { locationId: null, dutiesMatch: true } });
   ok("CS-98c DW8: the recruitment warnings are the file's own, passed the CS-98b way (in GET warnings)", ((await api(TA, "GET", `/runtime/cases/${F}/corporate/warnings`)).body?.warnings ?? []).some((w: { code: string }) => w.code === "PROOF_MISSING"));
 

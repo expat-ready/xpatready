@@ -1,5 +1,5 @@
 Title: CS-98c part 1 (R1.80): the LMIA recruitment record: channels, the advertising clock, candidates, the ad check and the report (API)
-Migration: `20261215040000_shared__cs98c_recruitment` (area file `prisma/schema/case-corporate.prisma`, for the Lead's migration read, P-601, P-823): four nullable columns on `corp_recruitment_channel` (the ad as posted), one composite key to the same firm's employer location, one CHECK. Additive only; no existing row changes. Shared contract: none (`contracts/` unchanged; the bodies live in `recruitment.ts`).
+Migration: `20261215040000_shared__cs98c_recruitment` (area file `prisma/schema/case-corporate.prisma`, for the Lead's migration read, P-601, P-823): four nullable columns on `corp_recruitment_channel` (the ad as posted), one composite key to the same firm's employer location, one CHECK. Additive only; no existing row changes. Shared contract: `contracts/case-corporate.ts` gains one optional field, `fingerprint`, on CS-98b's waive and acknowledge bodies (third fresh review I1; additive, existing callers unchanged). The recruitment bodies live in `recruitment.ts`.
 
 **CS-98c part 1 (R1.80, GJ7 Employer and LMIA, the chain's second link after CS-98b, #6749), runtime lane.** Live AI off, US$0.
 
@@ -92,3 +92,12 @@ Report: `qa/reviews/cs98c-review-fresh2.md`. One Important:
 Mutation: api/src/case-delivery/corporate/advertising-clock.ts REJECTION_REASON_MISSING fingerprinted on the count only (the 9211aefcb1 code) -> check_cs98c_recruitment.ts fails (fresh2 I1 fail FAIL, 40/41, exit 1)
 
 Checks on this head: `check_cs98c_recruitment.ts` **41/41** and `check_cs98b_lmia_setup.ts` **47/47** on the isolated copy; `npm run typecheck`: PASS, no new type errors (15 known); eslint on the changed files: clean.
+
+## Third fresh review (reviewer on 2181e1fda7: Changes); answered on the next head
+Report: `qa/reviews/cs98c-review-fresh3.md`. It confirmed the second fresh review's I1 fixed at the root. Stored passes on existing files still match, because neither new code exists on main. It raised one new Important:
+* I1, a waiver could land on the wrong warning: fixed. This PR is the first to raise one code more than once (AD_DIFFERS per channel and field; the clock's codes per requirement), and CS-98b's waive/acknowledge route picked the first open warning by code. The two bodies now take an optional `fingerprint` (`contracts/case-corporate.ts`). With it, only that warning is passed. Without it, a code open more than once is 409 `WHICH_WARNING` and nothing is stored. The audit line names the fingerprint. This is a line change in CS-98b's `setup.ts` (said here, as it is outside this row's touch list). Tests: `fresh3 I1 fail` (two AD_DIFFERS, no fingerprint → 409, nothing stored) and `fresh3 I1 pass` (the location's fingerprint waives only it; duties stays open; the audit line names it).
+* Nit, a route-level waive-then-swap test for REJECTION_REASON_MISSING: left open. The pure test proves the fingerprint changes, and `fresh3 I1` proves the route matches on the fingerprint.
+
+Mutation: api/src/case-delivery/corporate/setup.ts the WHICH_WARNING refusal removed -> check_cs98c_recruitment.ts fails (fresh3 I1 fail and pass FAIL, 41/43, exit 1)
+
+Checks on this head: `check_cs98c_recruitment.ts` **43/43** and `check_cs98b_lmia_setup.ts` **47/47** on the isolated copy; `npm run typecheck`: PASS (no new errors); eslint on the changed files: clean.
