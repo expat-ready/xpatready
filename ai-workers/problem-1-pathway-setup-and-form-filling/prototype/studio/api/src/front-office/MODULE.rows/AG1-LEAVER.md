@@ -1,0 +1,2 @@
+Entry points: AG1-LEAVER (R1.75): `sales/work-handover.ts` (a leaver's open leads and prospects to the chosen person or Unassigned "From <name>", out of every round-robin rotation); `booking/work-handover.ts` (future bookings moved only when the new host hosts the type and is free by FO-3's check, `BookingService.handOverHost`, else "Needs a new host", never cancelled; off shared types; a sole-host type reads "Only host: choose new host"); the Unassigned leads list's `handedFrom`.
+Tests: tests/check_ag1_leaver_handover.ts

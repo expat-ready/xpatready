@@ -20,6 +20,7 @@ import { cellAsked, isAskedRelative, isListRelative, listWords, relativeLabel, r
 import type { Period } from "../../../contracts/history.ts";
 import { clientQuestion, clientWhy, countryOptions } from "./client-words.ts"; // PL-16
 import { clientParts, partMapOf, type PartMap } from "./client-parts.ts"; // PL-17
+import { personRank } from "./person-rank.ts"; // QA439-DECIDERS-FIRST
 import { Address, byClientFor, byPrincipalFor, CONFIRM_WORDS, groupLabel, type AnswerMark, MINOR, Phone, type QuestionnaireView, type SectionProblem, type ViewCheck, type ViewGroup } from "../../contracts/runtime.ts";
 
 export type Participant = { subjectId: string; role: Role | "case"; label: string; applies: boolean;
@@ -211,6 +212,16 @@ export function optionsOf(s: Snapshot, field: string): { key: string; label: str
 
 /** Characters as a person counts them (an emoji is one), not UTF-16 units. */
 const chars = (x: string) => [...x].length;
+/** CP1-PORTAL-Q (CodeQL js/polynomial-redos, Lead 7 on #6805): an email answer longer than its box (and never more than
+ *  254 characters, the longest address) is refused before any pattern runs, and the pattern has no overlapping runs: each
+ *  dot-separated part is one run of characters that are not space, @ or dot, so a long answer is read once, never re-tried. */
+export const EMAIL_MAX = 254;
+const EMAIL = /^[^\s@.]+(\.[^\s@.]+)*@[^\s@.]+(\.[^\s@.]+)+$/;
+export function emailProblems(str: string, maxLength: number = EMAIL_MAX): string[] {
+  const max = Math.min(maxLength, EMAIL_MAX), n = chars(str);
+  if (n > max) return [`Keep it to ${max} characters (it is ${n}).`];
+  return EMAIL.test(str) ? [] : ["Enter an email address like name@example.com."];
+}
 
 /** Field checks (P-47 tier 1): the value's type, list and limits, then (P-162, C3.1) the format its forms' own boxes
  *  enforce (engine/field-format.ts: digits only for a UCI, a Canadian postal code, …). Plain messages; empty when fine. */
@@ -312,7 +323,7 @@ function checkType(s: Snapshot, field: string, value: unknown, today: Date): str
       }
       if (str === null) return ["Enter text."];
       if (!str) return ["Enter an answer."];
-      if (type === "email" || /email/.test(field)) return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(str) ? [] : ["Enter an email address like name@example.com."];
+      if (type === "email" || /email/.test(field)) return emailProblems(str, shape.maxLength);
       return chars(str) > shape.maxLength ? [`Keep it to ${shape.maxLength} characters (it is ${chars(str)}); the form has no room for more.`] : [];
     }
   }
@@ -529,12 +540,10 @@ export function caseView(s: Snapshot, people: Participant[], answers: Answer[], 
   // Military service first). What decides what is read from the release with no answers given, so the order never moves
   // while the client answers.
   // People come in the case's order (the principal first, then the spouse, children; a relative after the person they
-  // belong to), never by their id. The application's own parts (the visit, its contact) come right after the principal's
-  // own (Lead 26's done-when 3, "main applicant first"; Lead 27, #1643: the forms' readiness reasons, read in this order,
+  // belong to), never by their id. The application's own parts (the visit, its contact) come after the principal's
+  // own and their relatives' (Lead 26's done-when 3, "main applicant first"; Lead 27, #1643: the forms' readiness reasons, read in this order,
   // keep naming the person's facts first), unless one of them decides a question asked earlier.
-  const principalAt = people.findIndex((p) => p.role === "principal");
-  const rankOf = new Map(people.map((p, i) => [p.subjectId, p.role === "case" ? (principalAt < 0 ? -1 : principalAt + 0.25) : i]));
-  const rank = (id: string) => { const [owner, rel] = id.split("/"); return (rankOf.get(owner) ?? people.length) + (rel ? 0.5 : 0); };
+  const rank = personRank(people.map((p) => ({ id: p.subjectId, role: p.role })));
   // The sections the combination's author chose and ordered (C4.1, P-216) keep that order.
   const authored = new Set((s.sections as { id: string }[]).map((x) => x.id));
   // Review M2 (#1643): a question every form field of which is written only while a condition holds (B107's form-field
@@ -695,8 +704,10 @@ export function inPartOrder<T extends { subjectId: string; section: string }>(qs
   return pos.sort((a, b) => a.p - b.p || a.i - b.i).flatMap((x) => parts.get(x.k)!);
 }
 
-/** QA-439 (P-498): the questions in their order, by person (`rank`): each person's sections the author ordered first, in
- *  that order (`authored`), then their parts that hold a deciding question, then the rest; then each moved only as far as
+/** QA-439 (P-498): the questions in their order, by person (`rank`): each person's parts that hold a screening question
+ *  first (QA439-DECIDERS-FIRST: the answers a form waits for, such as the date of birth and marital status, so a person's
+ *  list starts with them, never with a section the author chose), then the sections the author ordered, in that order
+ *  (`authored`; one that holds a screening question too keeps its place among them), then their parts that hold a deciding question, then the rest; then each moved only as far as
  *  it must: a part comes after the parts that hold what decides it (another person's too, and even past the author's
  *  order: a question is never asked before what decides it), and inside a part a question comes after the questions that
  *  decide it. Lead 28 (#1643): a part's screening questions (`screening`: answers a form waits for, such as the date of
@@ -709,7 +720,7 @@ export function decidersFirst<T extends { subjectId: string; section: string; fa
   for (const q of qs) { (parts.get(partOf(q)) ?? parts.set(partOf(q), []).get(partOf(q))!).push(q); const k = `${q.subjectId}|${q.fact}`; if (!at.has(k)) at.set(k, partOf(q)); }
   const by = new Map(qs.map((q) => [q, [...decidedBy(q)].filter((k) => at.has(k))]));
   const deciding = new Set([...by.values()].flat().map((k) => at.get(k)!));
-  const keys = [...parts.keys()].map((k, i) => ({ k, i, r: rank(parts.get(k)![0].subjectId), d: authored(parts.get(k)![0].section) ? 0 : deciding.has(k) ? 1 : 2 })).sort((a, b) => a.r - b.r || a.d - b.d || a.i - b.i).map((x) => x.k);
+  const keys = [...parts.keys()].map((k, i) => ({ k, i, r: rank(parts.get(k)![0].subjectId), d: authored(parts.get(k)![0].section) ? 1 : parts.get(k)!.some(screening) ? 0 : deciding.has(k) ? 2 : 3 })).sort((a, b) => a.r - b.r || a.d - b.d || a.i - b.i).map((x) => x.k);
   // A circle (each decides the other, directly or through others) is not reordered: a dependency is followed only when it
   // does not lead back.
   const reaches = <N,>(next: (n: N) => N[], from: N, to: N) => { const seen = new Set<N>(), stack = [from]; while (stack.length) { const n = stack.pop()!; if (n === to) return true; if (seen.has(n)) continue; seen.add(n); stack.push(...next(n)); } return false; };

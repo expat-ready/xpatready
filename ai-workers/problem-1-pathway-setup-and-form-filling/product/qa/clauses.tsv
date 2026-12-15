@@ -16,7 +16,7 @@ R1.4	4	journey j_4	confirmed	qa/reports/2026-11-21-r14-main-f747.md	fc77752e	202
 R1.5	1	Sign-in only with the second step	confirmed	qa/reports/2026-12-09-capability-R1.5-main-c084c48b.md	c084c48b8	2026-12-09
 R1.5	2	a wrong code, an expired code and repeated wrong tries refused in words	confirmed	qa/reports/2026-12-09-capability-R1.5-main-c084c48b.md	c084c48b8	2026-12-09
 R1.5	3	a passkey signs in on the real pool	confirmed	qa/reports/2026-12-12-capability-R1.5.md	4562b81c84	2026-12-12
-R1.5	4	a removed or deactivated member is signed out of every device at the next request	not	qa/reports/2026-12-11-after-merge-6409-IJ-1.md	cdfd65275	2026-12-11
+R1.5	4	a removed or deactivated member is signed out of every device at the next request	confirmed	qa/reports/2026-12-13-capability-R1.5-c4.md	263067049c	2026-12-13
 R1.5	5	walked by screens once a sign-in screen exists	confirmed	qa/reports/2026-12-09-capability-R1.5-main-c084c48b.md	c084c48b8	2026-12-09
 R1.6	1	A route with no permission key is refused (403)	confirmed	qa/reports/2026-11-19-gate-a-night.md	c600f215	2026-11-19
 R1.6	2	"own" keys return only the person's own records, "all" the firm's	confirmed	qa/reports/2026-11-19-gate-a-night.md	c600f215	2026-11-19
@@ -191,6 +191,7 @@ R1.69	2	each file has a fingerprint	confirmed	qa/reports/2026-11-25-qa10-works-r
 R1.69	3	a keep-period reminder fires	confirmed	qa/reports/2026-11-25-qa10-works-r168-r169.md	e397c7dc	2026-11-25
 R1.70	1	A document carries expiry, translation and notarisation flags that the checklist reads	confirmed	qa/reports/2026-11-24-capability-R1.70.md	f0bc6017	2026-11-24
 R1.72	1	A won prospect hands over into a case with its applicants, representative and pinned release	confirmed	qa/reports/2026-11-20-capability-r172-screen.md	ff699741	2026-11-20
+R1.72	2	a case links another case of the firm (re-application, worker permit, stream change, related), shows the link both ways, ends it without deleting, and "New case from this case" opens a new case already linked	confirmed	qa/reports/after-merge-20261214.md	ceed1f1e7	2026-12-14
 R1.73	1	As C6.17	confirmed	qa/CAPABILITIES.md	fe388b64	2026-11-16
 R1.74	1	A stage's government deadline is worked out from its rule and shown	confirmed	qa/reports/2026-11-21-capability-R1.74-works-qa12.md	b6fdc65e	2026-11-24
 R1.74	2	it reminds the case's people before it falls due	confirmed	qa/reports/2026-11-21-capability-R1.74-works-qa12.md	b6fdc65e	2026-11-24
@@ -212,6 +213,7 @@ R1.84	1	As M2's rows (60/60 Works)	confirmed	qa/reports/2026-12-11-after-merge-w
 R1.84	2	client wording and IRCC's three country lists are release content: an accepted wording reaches clients only through a release, and a case keeps those of the release it is on (PL-16c, Lead 18)	confirmed	qa/reports/after-merge-20261212-2108.md	be0aff85e	2026-12-12
 R1.85	1	A privacy request is logged and worked to an outcome within its time	confirmed	qa/reports/2026-11-26-capability-R1.85-works-qa2.md	0c47ce72	2026-11-26
 R1.85	2	a legal hold stops deletion	confirmed	qa/reports/2026-11-26-capability-R1.85-works-qa2.md	0c47ce72	2026-11-26
+R1.85	3	a person's request for a human review of an automated result is logged, worked and closed with the reviewer's outcome (Should; never a blocker)	confirmed	qa/reports/after-merge-20261214.md	ceed1f1e7	2026-12-14
 R1.86	1	A breach is recorded with its assessment and the firms notified, each with time and words	confirmed	qa/reports/2026-11-25-capability-R1.86-works-qa9.md	a9269080	2026-11-25
 R1.87	1	Every read of a firm's data by our staff writes who, when and why	confirmed	qa/reports/2026-12-01-capability-R1.87-works.md	fac7ed0f	2026-12-01
 R1.87	2	the firm sees those lines	confirmed	qa/reports/2026-12-01-capability-R1.87-works.md	fac7ed0f	2026-12-01

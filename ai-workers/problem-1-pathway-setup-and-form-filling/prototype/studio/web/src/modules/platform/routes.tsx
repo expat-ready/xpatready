@@ -1,47 +1,56 @@
-// PF-6 part 1: the platform's staff pages through PF-1's seam: the sign-in link's page (public) and My account; PF-21s: Complaints.
-import type { ModuleRoute } from "@/modules";
-import { AccountPage } from "./account-page";
-import { HomePage } from "./home/home-page";
-import { TasksPage } from "./tasks/tasks-page";
-import { CallbackPage } from "./callback-page";
+// PF-6 part 1: the platform's staff pages through PF-1's seam: the sign-in link's page (no session, but the staff sign-in's own door: ADOPT-04 counts it as staff) and My account; PF-21s: Complaints.
+import { lazyPage, type ModuleRoute } from "@/modules";
 import { complaintRoutes } from "./complaints/routes";
-import { TeamPage } from "./staff/team-page";
-import { LicencePage } from "./account/licence-page";
-import { SecurityPage } from "./account/security-page";
-import { AcceptPage } from "./staff/accept-page";
-import { LicencesPage } from "./staff/licences-page";
-import { TermsAcceptancesPage } from "./terms/acceptances-page";
-import { PricingPage } from "./signup/pricing-page";
 import { Navigate } from "react-router-dom";
-import { DataProcessingPage, PrivacyPage, TermsPage } from "./legal/legal-page";
-import { SignUpPage } from "./signup/signup-page";
-import { VerifyPage } from "./signup/verify-page";
-import { InvitedSignUpPage } from "./signup/invited-page";
-import { BillingPage } from "./saas/billing-page";
-import { OfficesPage } from "./settings/offices-page";
-import { AdvancedPage } from "./settings/advanced-page";
-import { BrandingPage } from "./branding/branding-page";
-import { FirmProfilePage } from "./settings/firm-profile-page";
-import { SupportPage, SupportTicketPage } from "./settings/support-page";
-import { NotificationsPage } from "./settings/notifications-page";
-import { AllNotificationsPage } from "./notifications/all-page";
-import { ActivityLogPage } from "./audit/activity-log-page";
-import { PublicTrustPage } from "./trust/public-trust-page";
-import { AccessibilityPage } from "./accessibility/statement-page";
-import { PublicStatusPage } from "./status/public-status-page";
-import { SecurityOverviewPage } from "./trust/security-overview-page";
-import { TrustPage } from "./trust/trust-page";
-import { ExportPage, YourDataPage } from "./saas/export/export-page";
-import { ReportsPage } from "./reports/reports-page";
-import { TemplatePage, TemplatesPage } from "./messages/templates/templates-page";
-import { ImportsPage } from "./import/imports-page";
-import { ImportPage, NewImportPage } from "./import/import-flow";
-import { CustomFieldsPage } from "./custom-fields/settings-page";
-import { AutomaticMessagesPage } from "./automation/automatic-messages-page";
-import { AutomationTimingsPage } from "./automation/timings-page";
-import { ConnectionsPage, EmailPage } from "./mailbox/mailboxes-page";
-import { UnmatchedPage } from "./mailbox/unmatched-page";
-import { HelpPage } from "./help/help-page";
+
+const AccountPage = lazyPage(() => import("./account-page").then((m) => m.AccountPage));
+const HomePage = lazyPage(() => import("./home/home-page").then((m) => m.HomePage));
+const TasksPage = lazyPage(() => import("./tasks/tasks-page").then((m) => m.TasksPage));
+const CallbackPage = lazyPage(() => import("./callback-page").then((m) => m.CallbackPage));
+const TeamPage = lazyPage(() => import("./staff/team-page").then((m) => m.TeamPage));
+const LicencePage = lazyPage(() => import("./account/licence-page").then((m) => m.LicencePage));
+const SecurityPage = lazyPage(() => import("./account/security-page").then((m) => m.SecurityPage));
+const AcceptPage = lazyPage(() => import("./staff/accept-page").then((m) => m.AcceptPage));
+const LicencesPage = lazyPage(() => import("./staff/licences-page").then((m) => m.LicencesPage));
+const TermsAcceptancesPage = lazyPage(() => import("./terms/acceptances-page").then((m) => m.TermsAcceptancesPage));
+const PricingPage = lazyPage(() => import("./signup/pricing-page").then((m) => m.PricingPage));
+const DataProcessingPage = lazyPage(() => import("./legal/legal-page").then((m) => m.DataProcessingPage));
+const PrivacyPage = lazyPage(() => import("./legal/legal-page").then((m) => m.PrivacyPage));
+const TermsPage = lazyPage(() => import("./legal/legal-page").then((m) => m.TermsPage));
+const SignUpPage = lazyPage(() => import("./signup/signup-page").then((m) => m.SignUpPage));
+const VerifyPage = lazyPage(() => import("./signup/verify-page").then((m) => m.VerifyPage));
+const InvitedSignUpPage = lazyPage(() => import("./signup/invited-page").then((m) => m.InvitedSignUpPage));
+const BillingPage = lazyPage(() => import("./saas/billing-page").then((m) => m.BillingPage));
+const OfficesPage = lazyPage(() => import("./settings/offices-page").then((m) => m.OfficesPage));
+const AdvancedPage = lazyPage(() => import("./settings/advanced-page").then((m) => m.AdvancedPage));
+const BrandingPage = lazyPage(() => import("./branding/branding-page").then((m) => m.BrandingPage));
+const FirmProfilePage = lazyPage(() => import("./settings/firm-profile-page").then((m) => m.FirmProfilePage));
+const SupportPage = lazyPage(() => import("./settings/support-page").then((m) => m.SupportPage));
+const SupportTicketPage = lazyPage(() => import("./settings/support-page").then((m) => m.SupportTicketPage));
+const NotificationsPage = lazyPage(() => import("./settings/notifications-page").then((m) => m.NotificationsPage));
+const AllNotificationsPage = lazyPage(() => import("./notifications/all-page").then((m) => m.AllNotificationsPage));
+const ActivityLogPage = lazyPage(() => import("./audit/activity-log-page").then((m) => m.ActivityLogPage));
+const PublicTrustPage = lazyPage(() => import("./trust/public-trust-page").then((m) => m.PublicTrustPage));
+const AccessibilityPage = lazyPage(() => import("./accessibility/statement-page").then((m) => m.AccessibilityPage));
+const PublicStatusPage = lazyPage(() => import("./status/public-status-page").then((m) => m.PublicStatusPage));
+const SecurityOverviewPage = lazyPage(() => import("./trust/security-overview-page").then((m) => m.SecurityOverviewPage));
+const TrustPage = lazyPage(() => import("./trust/trust-page").then((m) => m.TrustPage));
+const ExportPage = lazyPage(() => import("./saas/export/export-page").then((m) => m.ExportPage));
+const YourDataPage = lazyPage(() => import("./saas/export/export-page").then((m) => m.YourDataPage));
+const ReportsPage = lazyPage(() => import("./reports/reports-page").then((m) => m.ReportsPage));
+const TemplatePage = lazyPage(() => import("./messages/templates/templates-page").then((m) => m.TemplatePage));
+const TemplatesPage = lazyPage(() => import("./messages/templates/templates-page").then((m) => m.TemplatesPage));
+const ImportsPage = lazyPage(() => import("./import/imports-page").then((m) => m.ImportsPage));
+const ImportPage = lazyPage(() => import("./import/import-flow").then((m) => m.ImportPage));
+const NewImportPage = lazyPage(() => import("./import/import-flow").then((m) => m.NewImportPage));
+const CustomFieldsPage = lazyPage(() => import("./custom-fields/settings-page").then((m) => m.CustomFieldsPage));
+const AutomaticMessagesPage = lazyPage(() => import("./automation/automatic-messages-page").then((m) => m.AutomaticMessagesPage));
+const AutomationTimingsPage = lazyPage(() => import("./automation/timings-page").then((m) => m.AutomationTimingsPage));
+const ConnectionsPage = lazyPage(() => import("./mailbox/mailboxes-page").then((m) => m.ConnectionsPage));
+const EmailPage = lazyPage(() => import("./mailbox/mailboxes-page").then((m) => m.EmailPage));
+const UnmatchedPage = lazyPage(() => import("./mailbox/unmatched-page").then((m) => m.UnmatchedPage));
+const HelpPage = lazyPage(() => import("./help/help-page").then((m) => m.HelpPage));
+const SettingsHubPage = lazyPage(() => import("./settings/hub-page").then((m) => m.SettingsHubPage));   // ADOPT-13 (R1.92)
 
 export const routes: ModuleRoute[] = [
   { path: "/sign-in/callback", element: <CallbackPage /> },
@@ -70,6 +79,7 @@ export const routes: ModuleRoute[] = [
   { path: "/sign-up", element: <SignUpPage /> },   // PF-5s part 1 (public): Sign up, then Check your email
   { path: "/sign-up/verify", element: <VerifyPage /> },   // PF-5s part 1 (public): the email's link (PF-5's door writes it)
   { path: "/sign-up/invited", element: <InvitedSignUpPage /> },   // PF-5s S8 (public): a private sign-up link (R1.90; PF-5's GET|POST /api/public/signup/:token)
+  { path: "/platform/settings", element: <SettingsHubPage /> },   // ADOPT-13 (R1.92): the settings hub; each section keeps its own address below
   { path: "/settings/billing", element: <BillingPage /> },   // PF-5s part 2: Plan and billing (PF-5 part 2 returns from Stripe here)
   { path: "/platform/offices", element: <OfficesPage /> },   // PF-18s part 1: Offices (Owner and Admin)
   { path: "/platform/offices/:id", element: <OfficesPage /> },   // PF-31: one office's edit at its own address (a workspace tab)

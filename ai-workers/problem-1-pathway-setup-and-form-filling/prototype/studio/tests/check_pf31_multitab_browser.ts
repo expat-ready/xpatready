@@ -81,13 +81,14 @@ try {
   // T1: Ctrl-click a menu link and a record link → background tabs; the page stays
   const rowTop = async () => (await shown(p1).locator(`[data-office-row="${O1.name}"] [data-office-edit]`).boundingBox())?.y ?? -1;
   const topBefore = await rowTop();
-  await shown(p1).locator('[data-staff-menu] a[href="/platform/team"]').click({ modifiers: ["Control"] });
+  // ADOPT-13: Team moved into the settings hub; Reports stays in the side menu (challenge M3).
+  await shown(p1).locator('[data-staff-menu] a[href="/platform/reports"]').click({ modifiers: ["Control"] });
   await until(async () => (await p1.locator("[data-workspace-strip]").count()) > 0);
   ok("T1 the strip appearing does not move the list under the pointer (breaker M3 on 2fd5352aa)", Math.abs((await rowTop()) - topBefore) <= 2, { before: topBefore, after: await rowTop() });
   await shown(p1).locator(`[data-office-row="${O1.name}"] [data-office-edit]`).click({ modifiers: ["Control"] });
   await until(async () => (await tabs(p1)).length === 3);
   let t = await tabs(p1);
-  ok("T1 Ctrl-click on a menu item opens an app tab in the background with the right address", t.some((x) => x.path === "/platform/team" && !x.selected), t);
+  ok("T1 Ctrl-click on a menu item opens an app tab in the background with the right address", t.some((x) => x.path === "/platform/reports" && !x.selected), t);
   ok("T1 Ctrl-click on a record's Edit opens its own address in a background tab; the address bar stays on the list", t.some((x) => x.path === officePath(O1.id) && !x.selected) && urlPath(p1) === "/platform/offices" && t[0].selected, { t, url: p1.url() });
   ok("T1 no browser tab was opened", ctx.pages().length === 1, ctx.pages().length);
 
@@ -200,7 +201,8 @@ try {
   await p1.evaluate(() => { const k = Object.keys(sessionStorage).find((x) => x.startsWith("xr.workspace.v1:"))!, s = JSON.parse(sessionStorage.getItem(k)!); for (let i = s.tabs.length; i < 12; i++) s.tabs.push({ id: `cap${i}`, path: `/platform/x${i}`, title: `Item ${i}` }); sessionStorage.setItem(k, JSON.stringify(s)); });
   await p1.reload(); await p1.locator('[data-workspace]:visible [data-ws-strip]').waitFor({ timeout: 60_000 });
   await p1.locator(`[data-workspace]:visible [data-ws-tab][data-ws-path="/platform/offices"]`).click(); await officeRows(p1);
-  await shown(p1).locator('[data-staff-menu] a[href="/platform/security"]').click({ modifiers: ["Control"] });
+  // ADOPT-13 (review I1): Security is in the settings hub; Ctrl-click its item in the hub's menu beside Offices (1440 px).
+  await shown(p1).locator('[data-settings-menu] [data-settings-section="/platform/security"]').click({ modifiers: ["Control"] });
   ok("T7 at 12 open items a 13th is refused with a clear message", (await tabs(p1)).length === 12 && /12 items are open/.test(await p1.locator("[data-workspace]:visible [data-ws-notice]").innerText().catch(() => "")), await tabs(p1));
   await p1.setViewportSize({ width: 1024, height: 900 });
   ok("T7 at 1024 px a full strip scrolls inside itself; the page never scrolls sideways (break M3)", await until(async () => p1.evaluate(() => document.documentElement.scrollWidth <= 1024)), await p1.evaluate(() => document.documentElement.scrollWidth));

@@ -53,8 +53,12 @@ on:
 concurrency:
   # SPD-2 item 5 (Lead 4, 22 Nov 15:10 IST; P-802): a newer push to the same PR supersedes its older run here; a merge-queue
   # batch (head mergify/...) and a run by hand are never cancelled. P-371's "never cancel" is about cancelling runs by hand.
-  # A push has its own group per commit (PIPE-MAIN-SMOKE): one shared group would let GitHub drop a waiting main run.
-  group: pr-suites-${{ github.event.pull_request.number || inputs.head && format('dispatch-{0}', inputs.head) || format('push-{0}', github.sha) }}
+  # MAIN-SMOKE-COALESCE (Lead 2, 14 Dec 15:1x IST; was: a group per commit, PIPE-MAIN-SMOKE): push runs share one group per
+  # branch, never cancelled in progress, so at most one runs and one waits; a newer push replaces the waiting one (shown
+  # cancelled, which queue-blocked.py leaves out). Nothing goes untested: a push run tests main's last GREEN smoke..its
+  # commit (header), so the next run covers every commit a replaced run would have. 19 merges in 6 h had meant 19 full
+  # runs queued for machines (runs-waiting.py 14:4x: 73 waiting). Undo: format('push-{0}', github.sha) below.
+  group: pr-suites-${{ github.event.pull_request.number || inputs.head && format('dispatch-{0}', inputs.head) || format('push-{0}', github.ref) }}
   cancel-in-progress: "${{ github.event_name == 'pull_request' && !startsWith(github.event.pull_request.head.ref, 'mergify/') }}"
 permissions: {}
 jobs:
@@ -101,12 +105,9 @@ jobs:
             green=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/pr-suites.yml/runs?event=push&status=success&per_page=30&branch=$GITHUB_REF_NAME" \
               --jq '[.workflow_runs[] | select(.head_branch == env.GITHUB_REF_NAME)] | sort_by(.created_at) | last | .head_sha // ""') || { echo "::warning title=main-smoke::last green smoke unreadable: red, never a narrower range (review round 3)"; echo verdict=fail >> "$GITHUB_OUTPUT"; exit 0; }
             if anc "$green"; then main=$green; elif anc "$BEFORE"; then main=$BEFORE; else main=$(git rev-parse "$HEAD_SHA^1") || { echo verdict=fail >> "$GITHUB_OUTPUT"; exit 0; }; fi
-            # review rounds 4-5: full width unless main is known red (its newest finished push run, cancelled and skipped left
-            # out, failed: queue-blocked.py's rule) and this range reaches back past before to re-test it: then 3 at once.
-            # An unfinished run is not red, so a busy main's first red is named in ~40 min; an unreadable list is full width.
-            known=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/pr-suites.yml/runs?event=push&status=completed&per_page=30&branch=$GITHUB_REF_NAME" \
-              --jq '[.workflow_runs[] | select(.head_branch == env.GITHUB_REF_NAME and .conclusion != "cancelled" and .conclusion != "skipped")] | sort_by(.created_at) | last | .conclusion // ""') || known=""
-            if [ "$main" != "$BEFORE" ] && anc "$BEFORE" && [[ "$known" =~ ^(failure|timed_out|startup_failure|action_required)$ ]]; then width=3; else width=30; fi
+            # PIPE-MAIN-WIDTH-LATCH (14 Dec): a push run always takes the full width (30). Was (review rounds 4-5): 3 when main's
+            # newest finished push run was red; then every run sat at 3 behind a red latest run, none finished, so none could clear it.
+            width=30
             range="$main..$HEAD_SHA"; echo "**main-smoke:** $GITHUB_REF_NAME, the suites of $range (PIPE-MAIN-SMOKE)" >> "$GITHUB_STEP_SUMMARY"
           else
           # OS-87: a dispatched run's inputs are a number and 40 hex characters, or nothing runs (red: verdict fail)
@@ -137,8 +138,8 @@ jobs:
     permissions: { contents: read }
     strategy:
       fail-fast: false
-      # P-936 hold made standing (pipeline lane brief from Lead 47, 7 Dec 12:2x IST: the enterprise job cap was 180/180, ~60 of the running jobs second-track parts): a second-track PR runs at most 3 parts at once; a push run (PIPE-MAIN-SMOKE, review rounds 3-4) takes the plan's width: 3 only for a re-test past before while main's newest finished push run is red, else 30 (a red main must not stack 24-part runs); every other run is unlimited (30, above the plan's part count). Second track = label "track: second", or a title containing "IR-" or "Track C" or "Track D6", or head branch claude/clever-cannon-39bvg5* (C2) or claude/nice-archimedes-fnd6pg (C3). Undo: delete the max-parallel line.
-      max-parallel: "${{ github.event_name == 'push' && fromJSON(needs.plan.outputs.width || '3') || (contains(github.event.pull_request.labels.*.name, 'track: second') || contains(github.event.pull_request.title, 'IR-') || contains(github.event.pull_request.title, 'Track C') || contains(github.event.pull_request.title, 'Track D6') || startsWith(github.event.pull_request.head.ref, 'claude/clever-cannon-39bvg5') || startsWith(github.event.pull_request.head.ref, 'claude/nice-archimedes-fnd6pg')) && 3 || 30 }}"
+      # P-936 hold made standing (pipeline lane brief from Lead 47, 7 Dec 12:2x IST: the enterprise job cap was 180/180, ~60 of the running jobs second-track parts): a second-track PR runs at most 3 parts at once; a push run (PIPE-MAIN-SMOKE) takes the plan's full width, 30, never 3 (PIPE-MAIN-WIDTH-LATCH: main's pr-suites push runs on 14 Dec stayed queued 3+ h because a red latest run set width 3, so no run could finish and turn main green; measured: runs 49148268562, 49149122961, 49164845637); every other run is unlimited (30, above the plan's part count). Second track = label "track: second", or a title containing "IR-" or "Track C" or "Track D6", or head branch claude/clever-cannon-39bvg5* (C2) or claude/nice-archimedes-fnd6pg (C3). Undo: delete the max-parallel line.
+      max-parallel: "${{ github.event_name == 'push' && fromJSON(needs.plan.outputs.width || '30') || (contains(github.event.pull_request.labels.*.name, 'track: second') || contains(github.event.pull_request.title, 'IR-') || contains(github.event.pull_request.title, 'Track C') || contains(github.event.pull_request.title, 'Track D6') || startsWith(github.event.pull_request.head.ref, 'claude/clever-cannon-39bvg5') || startsWith(github.event.pull_request.head.ref, 'claude/nice-archimedes-fnd6pg')) && 3 || 30 }}"
       matrix:
         shard: ${{ fromJSON(needs.plan.outputs.shards) }}
     env:

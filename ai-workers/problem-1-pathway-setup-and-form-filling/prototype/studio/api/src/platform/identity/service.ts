@@ -31,6 +31,8 @@ import { heldOf } from "../messages/send/mail.ts";
 import { HELD_DAILY_LIMIT } from "../../../../ports/messages.ts";
 import { logPort } from "../observability/log.ts";
 import { handOverOnDeactivate } from "../tasks/handover.ts";
+import { afterWork, applyWork, prepareWork, type WorkOutcome } from "./work-handover.ts";
+import { lockFirmAsActor } from "./actor-lock.ts";
 
 type Tx = Prisma.TransactionClient;
 export const IDENTITY_PORT = Symbol("IdentityPort");
@@ -281,14 +283,8 @@ export class PlatformIdentity implements OnModuleInit {
   /** One transaction holding the firm's row lock. Under the lock the actor is checked again (break m2): a request already
    *  past the guard when its sender was deactivated, or signed in elsewhere, changes nothing. */
   private inFirm<T>(actor: StaffContext, fn: (tx: Tx) => Promise<T>): Promise<T> {
-    const id = firmScope(actor.firmId).firmId;
     return this.db.$transaction(async (tx) => {
-      await tx.$queryRaw`select id from platform_firm where id = ${id}::uuid for no key update`;   // serializes staff changes; never blocks a sign-in's key share (J-5 B1)
-      const me = await tx.platformStaff.findFirst({ where: firmScope(id, { id: actor.staffId }), select: { status: true, grants: { where: { endedAt: null }, select: { role: true } } } });
-      const rev = await tx.platformSessionRevocation.findFirst({ where: firmScope(id, { staffId: actor.staffId }), orderBy: { revokedAt: "desc" }, select: { revokedAt: true } });
-      if (me?.status !== "ACTIVE" || (rev && actor.authTime * 1000 <= rev.revokedAt.getTime())) unauthorized("Your session ended before this change was made. Sign in again.", "SESSION_REVOKED");
-      // Review m3: roles changed since the guard read them (someone who just lost the Owner role cannot still give it).
-      if ([...me.grants.map((g) => g.role)].sort().join() !== [...actor.roles].sort().join()) problem(409, "Your roles changed", "Your roles changed while this was being sent. Nothing was saved; try again.", { code: "ROLES_CHANGED" });
+      await lockFirmAsActor(tx, actor);   // the firm's lock, then the actor again under it (break m2, review m3)
       return fn(tx);
     });
   }
@@ -377,9 +373,13 @@ export class PlatformIdentity implements OnModuleInit {
     return out!;
   }
 
-  async deactivate(actor: StaffContext, id: string, body: { reason?: unknown; tasks?: unknown }) {
+  async deactivate(actor: StaffContext, id: string, body: { reason?: unknown; tasks?: unknown; work?: unknown }) {
     const reason = reasonOf(body.reason, true, "deactivation reason")!;
-    let refuse = false;
+    // AG1-LEAVER: `work` covers every module, tasks included, so the two are never sent together.
+    if (body.work !== undefined && body.tasks !== undefined) problem(FIELD_ERROR_STATUS, "Nothing changed", "Send work (all their open work) or tasks, not both.", { code: "INVALID", fields: { work: "Send work or tasks, not both." } });
+    let refuse = false, after: (() => Promise<void>)[] = [];
+    // AG1-LEAVER (fresh-review I1): a module's outside reads (the new host's calendar) run fresh before the transaction.
+    const prepared = await prepareWork(this.db, { firmId: actor.firmId, firmKey: actor.firmKey, leaverId: id }, body.work);
     const out = await this.inFirm(actor, async (tx) => {
       const t = await this.target(tx, actor.firmId, id);
       if (t.status === "DEACTIVATED") return problem(409, "Already deactivated", "This person is already deactivated.", { code: "ALREADY_DEACTIVATED" });
@@ -398,11 +398,16 @@ export class PlatformIdentity implements OnModuleInit {
       await tx.platformSessionRevocation.create({ data: { firmId: actor.firmId, staffId: t.id, revokedAt: now, reason: "deactivated" } });
       // PF-29e: the request's `tasks` choice moves their open tasks in this transaction (a refusal rolls it all back).
       const tasks = await handOverOnDeactivate(tx, { firmId: actor.firmId, actor: actorWord(actor.staffId), leaverId: t.id }, body.tasks);
+      // AG1-LEAVER: "Hand all open work to ___" (or skip), every module in this transaction, never blocking the lock-out:
+      // a module's refusal or failure moves nothing and the person is still deactivated (applyWork's savepoint).
+      const work = await applyWork(tx, { firmId: actor.firmId, firmKey: actor.firmKey, actor: actorWord(actor.staffId), leaverId: t.id, leaverName: t.displayName, prepared }, body.work, true);
+      after = work?.after ?? [];
       await auditStaff(tx, { firmId: actor.firmId, firmKey: actor.firmKey, actor: actorWord(actor.staffId), action: "platform.staff.deactivated", entityKey: t.id, summary: "a staff member was deactivated; their sessions ended at once", detail: { staffId: t.id, from: t.status, reason }, before: { status: t.status, deactivationReason: t.deactivationReason }, after: { status: "DEACTIVATED", deactivationReason: reason } });
       await tx.moduleEvent.create({ data: { firmId: actor.firmId, type: EVENT.STAFF_DEACTIVATED, subjectId: t.id, payload: StaffEventPayload.parse({ staffId: t.id }) } });   // last (m8)
-      return { staffId: t.id, status: "DEACTIVATED" as const, tasksMoved: tasks?.moved ?? 0 };
+      return { staffId: t.id, status: "DEACTIVATED" as const, tasksMoved: tasks?.moved ?? 0, ...(work ? { work: work.outcome } : {}) } as { staffId: string; status: "DEACTIVATED"; tasksMoved: number; work?: WorkOutcome };
     });
     if (refuse) return this.refuseOnlyOwner(actor, id.toLowerCase(), "deactivating");
+    await afterWork(after);   // a moved booking's emails and calendar events, once committed
     return out!;
   }
 

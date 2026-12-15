@@ -44,6 +44,12 @@
   "words": "SYNTHETIC SPECIMEN: IRCC Transaction Approved page (Sample, not a real payment)",
   "file_name": "transaction-approved-sample.pdf"
  },
+ "saved_read": {
+  "basis": "QA-1080 (demo scene 9, the guardrail): one document value waits for a person's Confirm & use. The principal's proof of financial support is uploaded as the synthetic statement whose saved AI read is committed (p2/runs/studio-document-read-fca97932….json, one read recorded on 9 Nov; acceptance/lib/fixtures.ts fundsPdf gives its exact bytes), then \"Fill this from documents\" replays that read at US$0 and the value is left unconfirmed. No model call; the spend ledger is unchanged. Sample (AGENTS.md rule 4).",
+  "document_type": "proof_of_financial_support",
+  "fact": "case.funds_available_cad",
+  "file_name": "proof-of-funds-sample.pdf"
+ },
  "signed_scan_words": "SYNTHETIC SPECIMEN: signed scan (Sample, not a real signature)",
  "review_note": "Reviewed by the representative of record (Sample finished story)",
  "pass_reason": "Sample finished story: the demo family's remaining documents are not collected; passed with this reason so the filing can show Ready to file",

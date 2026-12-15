@@ -158,6 +158,32 @@
           "cite": "IMM 5257 (09-2023) Languages (the template's subform Page2; the printed page number was not read here), question 1: \"*b) Are you able to communicate in English and/or French?\" then \"c) In which language are you most at ease?\"; the form's own Validate script (validateLanguageSection, called by validateCompletedForm): \"if(oAbilityToCommunicate.rawValue == \"Both\"){ util.enableField(oLangUsed.somExpression, true); … } else{ //Other lang util.enableField(oLangUsed.somExpression, false);\", and the form's own util.enableField: \"else { oField.access = \"readOnly\"; color.SetColorDisabled(oField); oField.rawValue = null; }\", so beside any answer to b) but Both, Validate empties c) without a message (the founder's Adobe Validate of the story's Paper copy, 10 Nov: c) read back empty where the product wrote 01); the form's list of values for b) (AbleCommunicateEnglishOrFrenchList): \"English\", \"French\", \"Both\", \"Neither\"; for c) (PreferenceLanguageList): \"English\" (01), \"French\" (02). Read 10 Nov 2026."
         }
       ]
+    },
+    {
+      "form": "IMM 1294",
+      "edition": "IMM 1294 (06-2026)",
+      "file": "official-sources/ircc/forms/imm1294e.pdf (the edition the configured checkpoint's library reads; manifest: sha256 394c7455…47d09, from canada.ca kits/forms/imm1294/01-06-2026). Added for QA-439 (QA439-DECIDERS-FIRST): with this gate, \"Who will pay\" is asked before its details (#1643's review M2 rule reads the gate)",
+      "gates": [
+        {
+          "box": "form1[0].Page3[0].Contacts_Row1[0].expensesPaid[0].Other[0]",
+          "gate": { "op": "eq", "field": "case.expenses_paid_by", "value": "Other" },
+          "words": "the expenses in Canada are paid by Other",
+          "cite": "IMM 1294 (06-2026) E, Details of intended study in Canada (the template's subform Page3; the printed page number was not read here), question 6: \"*a) My expenses in Canada will be paid by:\" and \"b) Other\" (the form's spoken help: \"Question 6 B. If you replied with Other to Question 6A, please provide details\"); the form's own exit script on a): \"if(this.rawValue == \"Other\"){ util.enableField(Other.somExpression, true); color.markRequired(Other); } … else{ //Myself, parents color.markUnRequired(Other); Other.rawValue = null; util.enableField(Other.somExpression, false); }\"; the form's list of values for a) (ExpensesPaidBySPList): \"Myself\", \"Parents\", \"Other\". Read 13 Dec 2026. Sample, Unconfirmed: expert."
+        }
+      ]
+    },
+    {
+      "form": "IRM 0002",
+      "edition": "IRM 0002 (03-2021)",
+      "file": "official-sources/ircc/forms/irm0002e.pdf (the edition the configured checkpoint's library reads; manifest: sha256 d6e314a7…a253e, downloaded 2026-10-27). Added for QA-439 (QA439-DECIDERS-FIRST): with this gate, the request is asked before the document it is on",
+      "gates": [
+        {
+          "box": "IRM_0002[0].Page1[0].existingDocument[0].document[0].documentSelection[0]",
+          "gate": { "op": "eq", "field": "case.requests_sex_identifier_change", "value": true },
+          "words": "the request for a change in sex or gender identifier is ticked",
+          "cite": "IRM 0002 (03-2021) E, page 1 of 1, the one printed sentence the document choice completes: \"I, (current legal name of applicant in full), born on (YYYY-MM-DD) in (city, state/province, country), [tick] request a change in sex or gender identifier from [ ] to [ ]\" then the choice of one: \"my Certificate of Canadian Citizenship\", \"my Permanent Resident Card\", \"my Temporary Resident Document (Visitor Visa, Temporary Resident Permit, Study Permit or Work Permit)\", \"my document issued to a Protected Person\", \"my Refugee Protection Claimant Document\". The document is the object of the ticked request; the form has no script that opens it on the tick (its only script on the tick clears temporary.TRV and permanent.PRV), so this gate is read from the printed words only. Read 13 Dec 2026. Sample, Unconfirmed: expert."
+        }
+      ]
     }
   ]
 }

@@ -1,6 +1,7 @@
 // PF-29f part p5b (concept screens/tk-tasks/concept.md r2.1 BR-13, S6; AG-13-63; PF-29e; R1.75): Deactivate with the
 // hand-over, walked in a browser on an isolated copy (its own database and port, never :4400), with the database read
 // underneath. A pass and a fail for each:
+//   (AG1-LEAVER, R1.75: the dialog now hands over all open work; its words are "open items", "Hand over and deactivate", "the Unassigned lists".)
 //   TK8-P1  pure: the toast says the number the server moved ("5 open tasks", "1 open task", "No open tasks") and whom
 //           to; fail: a missing or odd number reads "No open tasks", never "undefined";
 //   TK8-1   BR-13: the Owner opens a person with 5 open and 2 done tasks → Deactivate shows "has 5 open tasks", the first
@@ -28,7 +29,7 @@ import { createRequire } from "node:module";
 import { randomUUID } from "node:crypto";
 import { chromium, type Browser, type Page } from "playwright";
 import { client, recorder } from "./runtime/api.ts";
-import { fillMoved, handoverToast, noneToast } from "../web/src/modules/platform/tasks/contract.ts";
+import { fillWork, noneWorkToast, workToast } from "../web/src/modules/platform/tasks/contract.ts";
 import launchLib from "../acceptance/lib/launch-options.cjs";
 const { default: AxeBuilder } = createRequire(import.meta.url)("@axe-core/playwright") as typeof import("@axe-core/playwright");
 
@@ -47,12 +48,13 @@ const signIn = async (actorId: string): Promise<string> => {
 
 // ------------------------------------------------------------------------------------------------ pure (Node)
 {
-  const t = handoverToast("Sample Ana", "Sample Ben"), u = handoverToast("Sample Ana", null);
-  const got = [fillMoved(t, 5), fillMoved(t, 1), fillMoved(u, 2), fillMoved(t, 0)], odd = [fillMoved(t, undefined), fillMoved(t, -1), fillMoved(t, "3")];
-  ok("TK8-P1 BR-13: the toast names the server's number and whom to; fail: a missing or odd number reads \"No open tasks\"",
-    got.join("|") === "Sample Ana is deactivated. 5 open tasks moved to Sample Ben.|Sample Ana is deactivated. 1 open task moved to Sample Ben.|Sample Ana is deactivated. 2 open tasks moved to Unassigned tasks.|Sample Ana is deactivated. No open tasks moved to Sample Ben."
-      && odd.every((o) => o.includes("No open tasks") && !o.includes("undefined"))
-      && fillMoved(noneToast("Sample Ana"), 0) === "Sample Ana was deactivated." && fillMoved(noneToast("Sample Ana"), 1) === "Sample Ana was deactivated. 1 open task given to them meanwhile moved to Unassigned tasks.", { got, odd });
+  // AG1-LEAVER: the toast covers all open work (the answer's `work`), not tasks alone.
+  const t = workToast("Sample Ana", "Sample Ben"), u = workToast("Sample Ana", null), w = (moved: number, unassigned = 0) => ({ work: { to: null, moved, unassigned, needs: [] } });
+  const got = [fillWork(t, w(5)).text, fillWork(t, w(1)).text, fillWork(u, w(0, 2)).text, fillWork(t, w(0)).text], odd = [fillWork(t, undefined).text, fillWork(t, { work: { moved: -1 } }).text, fillWork(t, { work: "3" }).text];
+  ok("TK8-P1 BR-13: the toast names the server's number and whom to; fail: a missing or odd answer reads \"No open work\"",
+    got.join("|") === "Sample Ana is deactivated. 5 open items moved to Sample Ben.|Sample Ana is deactivated. 1 open item moved to Sample Ben.|Sample Ana is deactivated. 2 open items moved to the Unassigned lists.|Sample Ana is deactivated. No open work moved to Sample Ben."
+      && odd.every((o) => o.includes("No open work") && !o.includes("undefined"))
+      && fillWork(noneWorkToast("Sample Ana"), w(0)).text === "Sample Ana was deactivated." && fillWork(noneWorkToast("Sample Ana"), w(0, 1)).text === "Sample Ana was deactivated. 1 open item given to them meanwhile moved to the Unassigned lists.", { got, odd });
 }
 
 // ------------------------------------------------------------------------------------------------ the copy: Sample people
@@ -105,12 +107,13 @@ try {
   const listed = await p.locator("[data-handover-first] li").allTextContents();
   const offered = await p.locator("[data-handover-to] option").allTextContents();
   await p.locator("[data-act-reason]").fill("Leaving the firm (Sample)");
+  await p.locator("[data-handover-to]").selectOption("");   // AG1-LEAVER pre-selects a suggestion: clear it to check the stop
   await p.locator("[data-handover-confirm]").click(); await p.waitForTimeout(400);
-  const noOne = { said: await p.getByText(`Choose who gets ${L1.name}'s open tasks, or leave them unassigned.`).count(), focus: await focused(p, "data-handover-to"), status: statusOf(L1.id), mine: assigneesOf(L1.id) };
+  const noOne = { said: await p.getByText(`Choose who gets ${L1.name}'s open work, or leave it unassigned.`).count(), focus: await focused(p, "data-handover-to"), status: statusOf(L1.id), mine: assigneesOf(L1.id) };
   await p.locator("[data-handover-to]").selectOption(B.id);
   open1.push(task(L1.id, `Leaver task late ${tag}`));   // opened after the dialog read 5: the toast must say the server's 6
   await p.locator("[data-handover-confirm]").click();
-  const toasted = await toast(p, `${L1.name} is deactivated. 6 open tasks moved to ${B.name}.`);
+  const toasted = await toast(p, `${L1.name} is deactivated. 6 open items moved to ${B.name}.`);
   const after = { status: statusOf(L1.id), open: owners(open1), done: owners(done1), lines: sql(`select count(*) from audit_event where action = 'plat.task.handover' and entity_key in (${open1.map((i) => `'${i}'`).join(",")})`) };
   ok("TK8-1 BR-13: 5 open tasks listed with the picker (receiver offered, never the leaver or a suspended person) → Reassign and deactivate → toast with the server's number (6: one opened after the dialog read 5) → the 6 are the receiver's, the 2 done keep the leaver, one audit line each; fail: Reassign with no one chosen is stopped on the picker (focus there), nothing changed",
     count === "5" && listed.filter((l) => l.startsWith("Leaver task")).length === 5 && offered.includes(B.name) && !offered.includes(L1.name) && !offered.includes(SUSP.name)
@@ -121,13 +124,13 @@ try {
   // TK8-2: leave them unassigned; a person with none gets today's dialog
   await deactivate(p, L2); await p.locator("[data-act-reason]").fill("Leaving (Sample)");
   await p.locator("[data-handover-unassign]").click();
-  const t2 = await toast(p, `${L2.name} is deactivated. 2 open tasks moved to Unassigned tasks.`);
+  const t2 = await toast(p, `${L2.name} is deactivated. 2 open items moved to the Unassigned lists.`);
   const unassigned = sql(`select count(*) from plat_task where title like 'Unassign % ${tag}' and assignee_staff_id is null and status = 'OPEN'`);
   await deactivate(p, L0);
   const none = { picker: await p.locator("[data-handover-to]").count(), words: await p.locator("[data-handover-count]").count(), button: await p.locator("[data-act-confirm]").textContent() };
   const late = task(L0.id, `Given meanwhile ${tag}`);   // break p5b M3: given to them while the dialog shows none
   await p.locator("[data-act-reason]").fill("Leaving (Sample)"); await p.locator("[data-act-confirm]").click();
-  const t0 = await toast(p, `${L0.name} was deactivated. 1 open task given to them meanwhile moved to Unassigned tasks.`);
+  const t0 = await toast(p, `${L0.name} was deactivated. 1 open item given to them meanwhile moved to the Unassigned lists.`);
   const lateOwner = sql(`select coalesce(assignee_staff_id::text, 'none') from plat_task where id = '${late}'`);
   ok("TK8-2 BR-13: \"Deactivate and leave them unassigned\" → both tasks have no owner, toast \"2 open tasks moved to Unassigned tasks.\"; fail: a person with no open task gets today's Deactivate (no picker, no hand-over words), and a task given to them meanwhile is unassigned, not left with them (break M3)",
     t2 && unassigned === "2" && statusOf(L2.id) === "DEACTIVATED" && none.picker === 0 && none.words === 0 && none.button === `Deactivate ${L0.name}`
@@ -170,7 +173,7 @@ try {
   const before3 = { status: statusOf(L3.id), mine: assigneesOf(L3.id) };
   await p3.locator("[data-sign-in-again]").click();
   for (let i = 0; i < 150 && statusOf(L3.id) !== "DEACTIVATED"; i++) await p3.waitForTimeout(100);
-  const t3 = await toast(p3, `${L3.name} is deactivated. 3 open tasks moved to ${B.name}.`);
+  const t3 = await toast(p3, `${L3.name} is deactivated. 3 open items moved to ${B.name}.`);
   const moved3 = sql(`select count(*) from plat_task where title like 'Step-up % ${tag}' and assignee_staff_id = '${B.id}'`);
   ok("TK8-3 BR-13: after \"Confirm it's you\" the same request, choice included, is sent once more: the 3 tasks are the receiver's, toast with the number; fail: before the sign-in nothing changed",
     before3.status === "ACTIVE" && before3.mine === "3" && statusOf(L3.id) === "DEACTIVATED" && moved3 === "3" && t3, { before3, moved3, t3 });
