@@ -2,13 +2,13 @@
 
 **Run:** qa lane (cloud), records and replayable checks only, asked by the tech lead. Main **72ddc35cc0** (after #6661, #7107, #7086, #6799, #6883, #7001, all merged). Each step ran twice on its own fresh isolated copy (:4471-4475; never :4400), AI_LIVE=off, no model call, US$0. A headed browser is not possible in this cloud container: walks are headless, one step at a time, read by screenshots and page text.
 
-**Verdict: 5 closed, 2 kept open.** QA-1069, QA-1250, QA-1082, QA-1110, QA-1140 closed. QA-1080 narrowed to its part (b) and kept. QA-1127 still fails (no fix has merged). No new bug. Totals open after this run, of these rows: 0 Blocker · 0 Critical · 2 Major · 0 Minor.
+**Verdict: 6 closed, 1 kept open.** QA-1069, QA-1250, QA-1082, QA-1110, QA-1140 closed on their checks; QA-1080 closed on part (a) after the tech lead cut part (b) (#7198, comment 7721169186). QA-1127 still fails: 35 of 105 parts hold more than 5 boxes (no fix has merged). No new bug. Open after this run, of these rows: 0 Blocker · 0 Critical · 1 Major · 0 Minor. Closed rows, word for word: `reports/2026-12-15-capability-retest-majors-f-closed-rows.md` (the tech lead's rule of 15 Dec: not appended to BUGS-CLOSED.md).
 
 | Row | Fix | Check (twice) | Result |
 |---|---|---|---|
 | QA-1069 GJ3 import open cases | #6661, #7107 | `studio/tests/qa/qa_1069_case_import.ts` | **PASS** 6/6 at 1440 (×2), 1024, 400 px → closed |
 | QA-1250 imported person not a client | #7107 | same, step S2 | **PASS** 4 of 4 → closed |
-| QA-1080 scene 9 guardrail seed | #7086 (part a) | `tests/check_pl2_golden.ts`; new `tests/qa/check_qa_demo_seed_1080_1082.ts` | (a) **PASS** ×2; (b) **FAIL** ×2 → kept, narrowed |
+| QA-1080 scene 9 guardrail seed | #7086 (part a) | `tests/check_pl2_golden.ts`; new `tests/qa/check_qa_demo_seed_1080_1082.ts` | (a) **PASS** ×2; (b) **FAIL** ×2, cut by the tech lead → closed |
 | QA-1082 scene 5 won prospect | #6799 | `tests/check_pl2_golden.ts`; `check_qa_demo_seed_1080_1082.ts` | **PASS** ×2 → closed |
 | QA-1110 off-scale type | #6883 | `tests/check_pl10_tokens.ts`; `tests/qa/ui-proven-1213/audit.cjs` on 5 screens | **PASS** ×2 → closed |
 | QA-1127 client parts over 5 boxes | none merged | new `tests/qa/check_qa1127_client_parts.cjs` (all parts) | **FAIL** ×2: 35 of 105 parts over 5 boxes → kept |
@@ -50,7 +50,7 @@ Retest on main faf4ac0629 (after the merge of main into this branch), twice on f
 * Not walked: keyboard-only, 200 % zoom and axe on these steps; the shared demo :4400 (the import walk creates; a golden reset is not allowed there).
 
 ## Questions for the Lead
-1. QA-1080 (b): record one live review of the family story's final values (cost first, the founder's go-ahead) so Review replays it, or cut (b) from the row since scene 9 films "Prepared by · Reviewed by"? With (b) cut, QA-1080 closes on this run's evidence.
+1. QA-1080 (b): answered by the tech lead (Lead 3, #7198 comment 7721169186): cut; scene 9 films "Prepared by · Reviewed by" and a live review would be a paid call for no shown benefit. QA-1080 closed on part (a).
 2. QA-1127: answered by the tech lead (Lead 3, 15 Dec): BIC-19's 5 boxes on every part is the bar, not the number of parts; the QA-1127/1140/439/497 fix lane owns the split. Retested on that bar: 35 of 105 parts break it.
 
 ## Suggestions
