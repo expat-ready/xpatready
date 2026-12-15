@@ -75,8 +75,9 @@ export const HOME = {
   amountDue: (amount: string) => `Amount due ${amount}`,
   payTodo: (title: string) => `Pay ${title}`,
   paying: "Opening the payment page…",
-  payGone: "This invoice can't be paid here now: it may be paid already. Your to-dos are up to date.",
+  payGone: (title: string) => `${title} can't be paid here now: it may be paid already. Your to-dos are up to date.`,
   payFailed: "We couldn't open the payment page. Check your connection and try again.",
+  payTooMany: "Too many tries just now. Wait a minute and try again.",
   showAllTodos: (n: number) => `Show all ${n}`,
 } as const;
 
@@ -156,36 +157,36 @@ const moneyWords = (minor: number, currency: string) => `${currency} ${Math.trun
 /** CP1-PORTAL-PAY: a payment to-do's door: one button that asks for the portal's pay link, then opens the pay page. */
 // Review I3-I4 (#7188): 44 px tall on a phone (UXL-09); never `disabled` while busy (focus stays on the button, WCAG 2.4.3:
 // a click while busy is ignored, `aria-disabled` says so); no aria-label over the visible words (WCAG 2.5.3); a failure
-// moves focus to its message. A 404 (paid or ended since the list was read) refetches the to-dos; anything else says retry.
-function PayButton({ t, token, firmKey }: { t: PortalTodo; token: string; firmKey: string }) {
-  const qc = useQueryClient();
-  const [state, setState] = React.useState<"idle" | "busy" | "gone" | "failed">("idle");
+// moves focus to its message. Review R2-1: a 404 (paid or ended since the list was read) is told by the To do section
+// itself (`onGone`: the row goes when the to-dos refetch, so its message cannot live in the row); a 429 says wait; any
+// other failure says retry, in the row.
+function PayButton({ t, token, onGone }: { t: PortalTodo; token: string; onGone: (title: string) => void }) {
+  const [state, setState] = React.useState<"idle" | "busy" | "failed" | "tooMany">("idle");
   const said = React.useRef<HTMLParagraphElement>(null);
-  React.useEffect(() => { if (state === "gone" || state === "failed") said.current?.focus(); }, [state]);
+  React.useEffect(() => { if (state === "failed" || state === "tooMany") said.current?.focus(); }, [state]);
   const go = async () => {
     if (state === "busy") return;
     setState("busy");
     try { window.location.assign(PayDoor.parse(await portalApi(`/todos/${encodeURIComponent(t.id)}/pay`, { method: "POST", token })).path); }
     catch (e) {
-      const gone = (e as Problem | null)?.status === 404;
-      setState(gone ? "gone" : "failed");
-      if (gone) void qc.invalidateQueries({ queryKey: ["portal", firmKey, "todos"] });
+      const status = (e as Problem | null)?.status;
+      if (status === 404) { setState("idle"); onGone(t.title); } else setState(status === 429 ? "tooMany" : "failed");
     }
   };
   return (
     <>
       <Button type="button" className="self-start max-sm:h-11 max-sm:px-6" aria-busy={state === "busy" || undefined} aria-disabled={state === "busy" || undefined} onClick={() => void go()} data-todo-door="pay" data-todo-title>{state === "busy" ? HOME.paying : HOME.payTodo(t.title)}</Button>
-      {state === "gone" || state === "failed" ? <p ref={said} tabIndex={-1} role="alert" className="text-base outline-none focus-visible:ring-2 focus-visible:ring-primary" data-todo-pay-failed={state}>{state === "gone" ? HOME.payGone : HOME.payFailed}</p> : null}
+      {state === "failed" || state === "tooMany" ? <p ref={said} tabIndex={-1} role="alert" className="text-base outline-none focus-visible:ring-2 focus-visible:ring-primary" data-todo-pay-failed={state}>{state === "tooMany" ? HOME.payTooMany : HOME.payFailed}</p> : null}
     </>
   );
 }
 
 /** One to-do: what, whose and which case, its due day and status, the firm's reason when sent back; one link to its case
  *  (a payment to-do: its amount due and its Pay button instead). */
-function TodoRow({ t, firmKey, token }: { t: PortalTodo; firmKey: string; token: string }) {
+function TodoRow({ t, firmKey, token, onGone }: { t: PortalTodo; firmKey: string; token: string; onGone: (title: string) => void }) {
   return (
     <li className="flex flex-col gap-1 rounded-lg border border-border bg-surface-raised p-4" data-portal-todo={t.id} data-todo-status={t.status}>
-      {t.door === "pay" ? <PayButton t={t} token={token} firmKey={firmKey} /> : <Link to={`/portal/${encodeURIComponent(firmKey)}/cases/${encodeURIComponent(t.caseId)}${t.door === "questions" ? `/questions?todo=${encodeURIComponent(t.id)}` : ""}`} aria-label={HOME.openTodo(t.title, t.person)} data-todo-door={t.door ?? "case"}
+      {t.door === "pay" ? <PayButton t={t} token={token} onGone={onGone} /> : <Link to={`/portal/${encodeURIComponent(firmKey)}/cases/${encodeURIComponent(t.caseId)}${t.door === "questions" ? `/questions?todo=${encodeURIComponent(t.id)}` : ""}`} aria-label={HOME.openTodo(t.title, t.person)} data-todo-door={t.door ?? "case"}
         className="inline-flex min-h-11 items-center self-start text-base font-semibold text-text-link underline outline-none [overflow-wrap:anywhere] focus-visible:ring-2 focus-visible:ring-primary" dir="auto" data-todo-title>{t.title}</Link>}
       {t.door === "pay" && t.amountDueMinor !== undefined && t.currency ? <p className="text-base font-medium tabular-nums" data-todo-amount={t.amountDueMinor}>{HOME.amountDue(moneyWords(t.amountDueMinor, t.currency))}</p> : null}
       <p className="text-sm text-text-muted [overflow-wrap:anywhere]">{t.person ? <><span dir="auto">{t.person}</span> · </> : null}<span className="whitespace-nowrap tabular-nums" data-todo-case>{t.caseNumber}</span> · <span dir="auto">{t.caseTitle}</span></p>
@@ -200,12 +201,12 @@ function TodoRow({ t, firmKey, token }: { t: PortalTodo; firmKey: string; token:
 
 /** The first TODO_FOLD to-dos (the soonest due), the rest behind "Show all n" (a fresh case misses many answers). */
 const TODO_FOLD = 5;
-function TodoList({ todos, firmKey, token }: { todos: PortalTodo[]; firmKey: string; token: string }) {
+function TodoList({ todos, firmKey, token, onGone }: { todos: PortalTodo[]; firmKey: string; token: string; onGone: (title: string) => void }) {
   const [all, setAll] = React.useState(false);
   const shown = all ? todos : todos.slice(0, TODO_FOLD);
   return (
     <>
-      <ol id="portal-todo-list" className="flex flex-col gap-3" data-portal-todo-count={todos.length}>{shown.map((t) => <TodoRow key={t.id} t={t} firmKey={firmKey} token={token} />)}</ol>
+      <ol id="portal-todo-list" className="flex flex-col gap-3" data-portal-todo-count={todos.length}>{shown.map((t) => <TodoRow key={t.id} t={t} firmKey={firmKey} token={token} onGone={onGone} />)}</ol>
       {todos.length > TODO_FOLD ? <button type="button" className="min-h-11 self-start text-sm font-medium text-text-link underline" aria-expanded={all} aria-controls="portal-todo-list" onClick={() => setAll(!all)} data-todo-fold>
         <FoldArrow open={all} />{all ? HOME.showLess : HOME.showAllTodos(todos.length)}</button> : null}
     </>
@@ -231,6 +232,10 @@ function CaseCard({ c, firmKey }: { c: PortalCase; firmKey: string }) {
 export function HomePage(s: SignedIn) {
   const { me, firmKey } = s;
   const cases = usePortalCases(s), stream = usePortalStream(s), todos = usePortalTodos(s);
+  // Review R2-1 (#7188): a Pay that answers 404 is told here, above the list (its row goes at the refetch), and takes focus.
+  const qc = useQueryClient(), [gone, setGone] = React.useState<string | null>(null), goneRef = React.useRef<HTMLParagraphElement>(null);
+  React.useEffect(() => { if (gone) goneRef.current?.focus(); }, [gone]);
+  const payGone = React.useCallback((title: string) => { setGone(title); void qc.invalidateQueries({ queryKey: ["portal", firmKey, "todos"] }); }, [qc, firmKey]);
   const firm = me.firm.name;
   // "Last update" is the server's lastUpdate; its firm-zone day is that update's own `date` (the newest delivered one).
   const last = stream.data?.lastUpdate ? stream.data.updates.find((u) => u.at === stream.data!.lastUpdate) ?? null : null;
@@ -240,9 +245,10 @@ export function HomePage(s: SignedIn) {
       <PageHeading>{COPY.welcome(me.name)}</PageHeading>
       <section aria-labelledby="portal-todos" className="flex flex-col gap-3" data-portal-todos={todos.isPending ? "loading" : todos.isError ? "error" : todos.data.length ? "todos" : "empty"}>
         <h2 id="portal-todos" tabIndex={-1} className="text-lg font-semibold outline-none">{HOME.toDo}</h2>
+        {gone ? <p ref={goneRef} tabIndex={-1} role="status" className="text-base outline-none focus-visible:ring-2 focus-visible:ring-primary" data-todo-pay-failed="gone">{HOME.payGone(gone)}</p> : null}
         {todos.isPending ? <Loading label={COPY.loading} rows={2} />
           : todos.isError ? <ReadFailed problem={todos.error} retry={() => void todos.refetch()} what="todos" headingId="portal-todos" />
-          : todos.data.length ? <TodoList todos={todos.data} firmKey={firmKey} token={s.token} />
+          : todos.data.length ? <TodoList todos={todos.data} firmKey={firmKey} token={s.token} onGone={payGone} />
           : <p className="text-base" data-portal-no-todos>{HOME.noTodos}</p>}
       </section>
       <section aria-labelledby="portal-cases" className="flex flex-col gap-3" data-portal-cases={cases.isPending ? "loading" : cases.isError ? "error" : cases.data.length ? "cases" : "empty"}>

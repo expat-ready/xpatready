@@ -118,8 +118,8 @@ export class CardPay {
       const f = await invoiceFacts(tx, firmId, id, await firmDay(tx, firmId, this.p.clock.now()));   // Lead 7 (review I1): the firm's day, as the staff view
       if (!f) return notFound("invoice");
       const why = notPayable(f.view); if (why) refuse(why.code, why.detail);
-      const had = (await tx.moneyInvoice.findFirst({ where: firmScope(firmId, { id }), select: { payLinkTokenHash: true } }))?.payLinkTokenHash ?? null;
-      const portal = (await tx.moneyInvoice.findFirst({ where: firmScope(firmId, { id }), select: { portalPayTokenHash: true } }))?.portalPayTokenHash ?? null;
+      const links = await tx.moneyInvoice.findFirst({ where: firmScope(firmId, { id }), select: { payLinkTokenHash: true, portalPayTokenHash: true } });   // review R2-4: one read
+      const had = links?.payLinkTokenHash ?? null, portal = links?.portalPayTokenHash ?? null;
       await tx.moneyInvoice.updateMany({ where: firmScope(firmId, { id }), data: { payLinkTokenHash: sha(token), portalPayTokenHash: null } });   // break m1 (#7188): every earlier link ends
       await this.p.audit.record(tx, { firmId, actor: staffActor(ctx), action: "invoice.pay_link_made", entity: "money_invoice", entityKey: id,
         summary: `Pay link made for ${f.view.number}: ${f.view.currency} ${MONEY(f.view.dueMinor)} due${had ? "; the earlier link stops working" : ""}${portal ? "; the client portal's link stops working" : ""}.`,
@@ -254,8 +254,12 @@ export class CardPay {
           logPort.warn("card_pay_refused_by_rail", { invoiceId: v.id, kind: e instanceof RailAccountGone ? "account gone" : e.kind });
           return offline(v);
         }
-        if (by !== mine || turn !== was || snap.page?.payPageTurn == null)   // only on a change: a repeat writes nothing
-          await db.moneyInvoice.updateMany({ where: firmScope(firmId, { id: v.id, payPageTurn: snap.page?.payPageTurn ?? null }), data: { payPageLinkHash: mine, payPageTurn: turn } });
+        if (by !== mine || turn !== was || snap.page?.payPageTurn == null) {   // only on a change: a repeat writes nothing
+          const n = await db.moneyInvoice.updateMany({ where: firmScope(firmId, { id: v.id, payPageTurn: snap.page?.payPageTurn ?? null }), data: { payPageLinkHash: mine, payPageTurn: turn } });
+          // Review R2-3: another process moved the turn between the read and this write (oneAtATime is per process): said, not
+          // hidden; that process's page is the newest, and the next click on either link reads its turn.
+          if (n.count !== 1) logPort.warn("card_pay_page_turn_lost", { invoiceId: v.id, turn });
+        }
         try { await this.p.rail.expireOtherHostedPayments(account, v.id, s.id); } catch (e) {
           logPort.warn("card_pay_expire_failed", { invoiceId: v.id, kind: e instanceof RailRefused ? e.kind : e instanceof Error ? e.constructor.name : "unknown" });   // the old page lapses by its own expiry
         }

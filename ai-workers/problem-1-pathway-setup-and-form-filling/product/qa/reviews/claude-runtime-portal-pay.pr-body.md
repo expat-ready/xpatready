@@ -15,7 +15,7 @@ Migration: three nullable columns on `money_invoice` (client money's own table: 
 2. `api/src/portal-todos.ts`: a "To pay" to-do per such invoice on each own, open, portal-on case (`door: "pay"`, amount due, the invoice's due date), and `POST /api/portal/todos/:id/pay` → the pay page's path. Another client's or firm's, paid, cancelled, portal-off or malformed → the portal's one 404. No staff key; staff `makeLink` unchanged.
 3. Portal Home (`web/src/modules/portal/home-page.tsx`, knock-on, see Questions): a payment to-do shows its amount due and a "Pay Invoice INV-…" button that asks for the path and opens the pay page. The pay page itself (`pay-page.tsx`, CP1-MONEY-DOOR's) is not touched.
 
-**Status.** Steps 1-3 built and tested (below). Round 1 (`2ef1d0c343`): reviewer Changes (4 Important), breaker 1 Major + 5 Minor; all answered below in the round-2 head. Round 2 reads `git diff 2ef1d0c343..HEAD`. The Lead reads the diff before the label (money, migration).
+**Status.** Steps 1-3 built and tested (below). Round 1 (`2ef1d0c343`): reviewer Changes (4 Important), breaker 1 Major + 5 Minor; all answered below in the round-2 head. Round 2 (`9532ea14f8`): reviewer Block (1 Important left, R2-1, as REVIEW.md §6 names an Important open after round 2), breaker no Blocker or Major (3 Minor); all answered below in the round-3 head. A third round needs the Lead's `Lead allows round 3:` line or a fresh reviewer's whole-head review (REVIEW.md §6). The Lead reads the diff before the label (money, migration).
 
 ## Round 1 answers
 * Review I1 = break M1 (an expired card page with two live links): fixed in `session()` (`pay_page_link_hash`, `pay_page_turn`); fail test `PAY Y6` (email, portal, email, portal: each a live page; a repeat the same page) failed on 2ef1d0c (pages 404 ×4) and passes now.
@@ -25,6 +25,12 @@ Migration: three nullable columns on `money_invoice` (client money's own table: 
 * Break m1: staff `makeLink` ends the portal's link too (`PAY Y3`). A portal link that outlives a suspended account or a switched-off portal is AG10-D4 ("every no-login link keeps working when the portal is Suspended or Revoked"): kept.
 * Break m2: the portal Pay door is limited (Sample 10 a minute per account and to-do, then 429, nothing written; `PAY Y7`).
 * Break m3 = I4, m5 = I3: fixed. Review N6 (one read per invoice): kept (Sample sizes; noted).
+
+## Round 2 answers
+* Review R2-1 (Important) = break R2-m1: a Pay that answers 404 (paid since Home loaded) was told inside the row, which the refetch removed, so focus fell to the page. Now the To do section itself says "Invoice INV-… can't be paid here now: it may be paid already", with focus on it (`HomePage`'s `onGone`); fail test `PAYB B5` pays a second invoice for real after Home loads, then presses Pay: the row goes, the message stays, focus on it. B1b now fakes only 500 and 429.
+* Review R2-2 = break R2-m2: a 429 says "Too many tries just now. Wait a minute and try again." (`PAYB B1b`).
+* Review R2-3 = break R2-m3 (two API processes): the turn write's count is checked; a lost write is logged (`card_pay_page_turn_lost`), and the next click on either link reads the turn. One process today (`oneAtATime`): for the Lead's register, `oneAtATime` and the Pay limit are per process, a row before the API runs as several.
+* Review R2-4: `makeLink` reads both link hashes in one read.
 
 Duplicate check: searched BACKLOG*.md, history/BACKLOG-done-*.md, qa/BUGS.md, the 68 open PRs (GitHub API, 15 Dec: #6838 is CP1-PORTAL-SIGN on signing files, #7146 the switch UI; neither names a pay door) and main's code (`portal_pay`, `clientLink`, `door: "pay"`); found CP1-MONEY-DOOR (the row's own split: it owns the pay page and the trust request's email), none else.
 
@@ -40,8 +46,8 @@ Stop after 3 tries on any one step.
 3. **Home touched.** The row names api files only, but Home's reader (`door: z.literal("questions")`) would refuse a "pay" door, so Home needs the button. Recommendation: keep it here (small, no new screen); screens can restyle later.
 
 ## Checks and results
-* `tests/check_cp1_portal_pay.ts` on a fresh isolated copy of the round-2 tree (`zsh studio/tools/isolated.sh runtime_pay3 4437 start --ttl 120 AI_LIVE=off PLATFORM_IDENTITY=local`): **25/25, twice** (exit 0, exit 0). Round 1 used 3 tries on the first version (test setup only, never the code).
-* `tests/check_cp1_portal_pay_browser.ts` at 1440 px (and 375 px) on the same copy: **12/12** (Home's to-do with "Amount due CAD 1,385.00", Pay → `/money/pay/<token>` with the same number and amount as the emailed link, the emailed link still opens it, paid → gone; axe WCAG 2.2 AA: none).
+* `tests/check_cp1_portal_pay.ts` on a fresh isolated copy of the round-2 tree (`zsh studio/tools/isolated.sh runtime_pay3 4437 start --ttl 120 AI_LIVE=off PLATFORM_IDENTITY=local`): **25/25, twice** on the round-2 tree and again on the round-3 tree (fresh copy `runtime_pay4` :4438; exit 0 each). Round 1 used 3 tries on the first version (test setup only, never the code).
+* `tests/check_cp1_portal_pay_browser.ts` at 1440 px (and 375 px) on the same copy: **14/14** on the round-3 tree (Home's to-do with "Amount due CAD 1,385.00", Pay → `/money/pay/<token>` with the same number and amount as the emailed link, the emailed link still opens it, paid → gone; axe WCAG 2.2 AA: none).
 * Unchanged checks, each exit 0, 0 failed, re-run on the round-2 tree: `check_fo7c_pay_link` 52, `check_fo6j_sign_then_pay` 58, `check_fo7c_card_payments` 57, `check_fo7c2b_fake_pay_page` 25 (standalone); `check_cp1_portal_todo` 20/20, `check_cp1_portal_todo_browser` 14/14 (fresh copy :4437), `check_cp1_portal_q` 39/39 (round 1 copy); `check_cp1_portal_switch` 34, `check_pf11_firm_export` 82, `check_pf26_person_export` 64, `check_pf26_services_money_export` 19, `check_fo7a_money_schema` 122, `check_pf12_walls` 111.
 * `run-suites.sh --changed` selects every suite (a migration is shared): run instead the suites of the touched files, above; the PR's GitHub check runs the rest.
 * `product/tools/check-migration-additive.sh`: 59 passed, 0 failed. `graph.mjs --check`: exit 0. `count-any.mjs`: 413, the base's 413. `npm run typecheck`: no new type errors (15 known, 0 new).
