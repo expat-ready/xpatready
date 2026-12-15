@@ -18,7 +18,6 @@
 //   * Each save writes one audit line through AuditPort.record(tx, …) with before and after, as facts only (minutes, fee,
 //     currency, item count, whether the notes changed): never the notes' text (rule 9; the audit port takes ids only).
 import { HttpException } from "@nestjs/common";
-import { missingPermission } from "../../../platform/identity/permission-words.ts";
 import type { Prisma, PrismaClient } from "@prisma/client";
 import { z } from "zod";
 import type { AuditPort } from "../../../../../ports/audit.ts";
@@ -55,7 +54,7 @@ export type NextStep = (typeof NEXT_STEPS)[number];
 const problem = (status: number, slug: string, title: string, detail: string, extra: Record<string, unknown> = {}) =>
   new HttpException({ type: `https://expatready.local/problems/${slug}`, title, status, detail, ...extra }, status);
 const NOT_SAVED = "Consult record not saved";
-const forbidden = (key: string) => problem(403, "forbidden", "Not allowed", missingPermission([key]), { code: "MISSING_PERMISSION" });
+const forbidden = (key: string) => problem(403, "forbidden", "Not allowed", `This needs the permission ${key}.`, { code: "MISSING_PERMISSION" });
 
 /** The body of a save (strict: an unknown field is refused). A fee over 1,000,000,000 minor units (10 million) is refused
  *  as a technical bound (break: 1e12), not a product choice. */

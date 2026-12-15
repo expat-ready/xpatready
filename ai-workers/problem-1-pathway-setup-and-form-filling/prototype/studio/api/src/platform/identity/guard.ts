@@ -18,10 +18,9 @@ import { METHOD_METADATA, PATH_METADATA } from "@nestjs/common/constants.js";
 import { ModulesContainer, Reflector } from "@nestjs/core";
 import { TERMS_GATE, TERMS_OPEN_ROUTES, termsPending, type TermsGate } from "../terms/gate.ts";
 import { LICENCE_KEYS, assertNoBundleHandsOutMoney, catalogueMismatches } from "./catalogue.ts";
-import { DUTY_KEYS, FIRM_KEY, NOT_LICENSED, OWN_OR_ALL, PLATFORM_ACCESS, PLATFORM_PATH, forbidden, type PlatformAccess, type StaffContext } from "./keys.ts";
+import { DUTY_KEYS, FIRM_KEY, NOT_LICENSED, OWN_OR_ALL, PLATFORM_ACCESS, PLATFORM_PATH, forbidden, missingPermission, type PlatformAccess, type StaffContext } from "./keys.ts";
 import { PlatformIdentity } from "./service.ts";
 import { enterRequest, setRequestFirm, withFirm } from "../firm-scope.ts";
-import { missingPermission } from "./permission-words.ts";
 
 const METHODS = ["GET", "POST", "PUT", "DELETE", "PATCH", "ALL", "OPTIONS", "HEAD", "SEARCH"];
 const join = (...p: string[]) => `/${p.map((s) => s.replace(/^\/+|\/+$/g, "")).filter(Boolean).join("/")}`;
@@ -110,7 +109,7 @@ export class PlatformGuard implements CanActivate, OnModuleInit {
     setRequestFirm(req, staff.firmId);   // PF-12: the handler runs as this firm
     if (access.kind === "keys") {
       const missing = access.keys.filter((k) => !staff.keys.includes(k));
-      if (missing.length) forbidden(missingPermission(missing), "MISSING_PERMISSION");
+      if (missing.length) missingPermission(missing);   // QA-504: plain words, the keys in `missing`
       const licence = await this.licenceKeys();
       if (access.keys.some((k) => licence.has(k)) && !(await withFirm(staff.firmId, () => this.identity.isLicensed(staff.firmId, staff.staffId)))) forbidden(NOT_LICENSED, "NOT_LICENSED");
       // PF-6b ruling 3, P-612 (founder, 15 Nov: "Yes, keep the check"): a recorded departure from SA-6-27, which says the

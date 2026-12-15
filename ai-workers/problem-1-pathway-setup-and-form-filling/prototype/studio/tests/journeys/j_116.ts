@@ -247,7 +247,7 @@ try {
     const v = Number(sql(`select max(version) from plat_setting_version where key = '${AUTO}'`));
     const put = await api(tok, `/system/platform-settings/${AUTO}`, "PUT", { value: { idleMinutes: 30, absoluteMinutes: 720, mode: "ENFORCED" }, expectedVersion: v, reason: `qa: ${who} tries` });
     const after = Number(sql(`select count(*) from plat_system_audit where staff_id = '${staffId(email)}' and outcome = 'REFUSED'`));
-    ok(`J-116 R: ${who}'s direct PUT is 403 in words naming the permission, audited REFUSED, nothing written`, put.status === 403 && /manage the platform settings/.test(put.body?.detail ?? "") && after === before + 1 && Number(sql(`select max(version) from plat_setting_version where key = '${AUTO}'`)) === v, { status: put.status, detail: put.body?.detail, before, after });
+    ok(`J-116 R: ${who}'s direct PUT is 403 in words naming the permission, audited REFUSED, nothing written`, put.status === 403 && /platform-config:manage/.test(put.body?.detail ?? "") && after === before + 1 && Number(sql(`select max(version) from plat_setting_version where key = '${AUTO}'`)) === v, { status: put.status, detail: put.body?.detail, before, after });
     await cr.close();
   }
   const anon = await api(null, "/system/session");

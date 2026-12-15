@@ -307,10 +307,11 @@ export function ProgramsPage() {
               </select>
             ) : null}
             <StatusChips value={filter} counts={counts} onChange={(k) => set({ f: k === "all" ? null : k }, true)} />
+            {/* QA-179: the count names its unit ("5 combinations"); To review's Needs you counts items and says so. */}
             <Tip tip={NEED_YOU}>
               <button type="button" aria-pressed={needsOnly} onClick={() => set({ n: needsOnly ? null : "1" }, true)} data-needs-you
                 className={cn("inline-flex h-8 items-center gap-1.5 rounded-full border px-3 text-sm outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50", needsOnly ? "border-warn bg-warn/10 font-semibold text-text-warn" : "border-border-strong bg-surface-raised text-text hover:bg-text/5")}>
-                <span className="size-1.5 rounded-full bg-warn" aria-hidden />Needs you<span className="tabular-nums text-xs font-semibold">{mineNeeds}</span>
+                <span className="size-1.5 rounded-full bg-warn" aria-hidden />Needs you<span className="tabular-nums text-xs font-semibold" data-needs-you-count={mineNeeds}>{mineNeeds} combination{mineNeeds === 1 ? "" : "s"}</span>
               </button>
             </Tip>
           </div>
@@ -523,7 +524,7 @@ function SetupCard({ r, lit, justAdded, q, canAuthor, onOpen, onResume }: { r: C
         <button type="button" data-open onClick={(e) => { e.stopPropagation(); onOpen(); }} className="text-left [overflow-wrap:anywhere] outline-none hover:underline focus-visible:rounded focus-visible:ring-[3px] focus-visible:ring-ring/50">{nameOf(r)}</button>
       </h3>
       <p className="truncate text-xs text-text-muted" title={trail} data-trail>{trail}</p>
-      <Tip tip={BAR_TIP}><p className="mt-1.5 w-fit text-[13px]">{<Progress r={r} />}</p></Tip>
+      <Tip tip={BAR_TIP}><p className="mt-1.5 w-fit text-sm">{<Progress r={r} />}</p></Tip>
       {r.filing && FILING_KINDS.some((k) => r.filing!.startsWith(k)) ? <FilingTag filing={r.filing} /> : null}
       <FormChannels r={r} />
       {q && r.matches.some((m) => m !== "name") ? <p className="text-xs text-text-muted">Matches: {r.matches.filter((m) => m !== "name").join(", ")}</p> : null}

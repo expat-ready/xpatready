@@ -254,7 +254,7 @@ export function checkChangeSet(items: ChangeItem[], madeBy: MadeBy, ctx: Context
     }
     if (it.action === "rename" || it.action === "alias" || it.action === "merge") {
       const has = it.kind === "section" ? lib.sections.find((s) => s.key === it.key) : lib.fields.find((f) => f.key === it.key);
-      if (!has) add("R4", i, `This ${it.kind === "section" ? "section" : "field"} is not in the shared library: choose one from the library's list.`);   // QA-169: never the raw key
+      if (!has) add("R4", i, `That ${it.kind === "section" ? "section" : "field"} is not in the shared library: choose one that is.`);   // QA-169: never the raw key
       else if (has.status === "RETIRED") add("R4", i, `${it.kind === "section" ? `The section "${(has as LibSection).title}"` : `The field "${fieldName(has as LibField)}"`} is retired: it takes no new use or change. Restore it first.`);
       else if (it.kind === "field" && (has as LibField).mergedInto) add("R4", i, `${fieldName(has as LibField)} was merged into ${nameOfKey(lib, (has as LibField).mergedInto!)}: change that field instead.`);
     }

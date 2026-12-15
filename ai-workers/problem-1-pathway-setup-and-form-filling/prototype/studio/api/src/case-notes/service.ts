@@ -27,7 +27,6 @@ import { Audit, Db } from "../core.ts";
 import { NOTIFICATION_KIND, type NotificationPort } from "../../../ports/notifications.ts";
 import { NOTIFICATION_PORT } from "../platform/notifications/store.ts";
 import { forbidden, problem, type StaffContext } from "../platform/identity/keys.ts";
-import { missingPermission } from "../platform/identity/permission-words.ts";
 
 type Tx = Prisma.TransactionClient;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -307,4 +306,4 @@ export class CaseNotes {
 
 /** AG-13-24: an Owner or an Admin may edit anyone's note (the roles, as session/service.ts reads them). */
 const mayEditAny = (ctx: StaffContext) => ctx.roles.includes("OWNER") || ctx.roles.includes("ADMIN");
-const needShare = (ctx: StaffContext) => { if (!ctx.keys.includes(SHARE_KEY)) forbidden(missingPermission([SHARE_KEY]), "MISSING_PERMISSION"); };
+const needShare = (ctx: StaffContext) => { if (!ctx.keys.includes(SHARE_KEY)) forbidden(`Your roles do not include the permission this needs (${SHARE_KEY}).`, "MISSING_PERMISSION"); };

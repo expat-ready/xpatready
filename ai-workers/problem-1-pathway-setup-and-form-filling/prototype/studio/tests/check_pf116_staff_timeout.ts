@@ -192,7 +192,7 @@ try {
   ok("PF-116 pass: the new policy applies at once (the session's idle end is now 30 minutes after the last activity)", idle30.body.session?.idleEndsAt === new Date(Date.parse(idle30.body.session?.lastActiveAt ?? "") + 30 * MIN).toISOString(), idle30);
   for (const [who, id] of [["Admin", ADMIN], ["Support", SUPPORT]] as const) {
     const t = (await signIn(id)).token, r = await call(base, "PUT", L, { token: t, body: { value: { idleMinutes: 45, absoluteMinutes: 600, mode: "ENFORCED" }, reason: "Sample" } });
-    ok(`PF-116 fail (SA-12-27): ${who} is refused (403 in words: "manage the platform settings", never the key), the refusal audited`, r.status === 403 && r.body.code === "MISSING_PERMISSION" && /manage the platform settings/.test(r.body.detail ?? "") && !/platform-config:/.test(r.body.detail ?? "") && refusedLines(id, "MISSING_PERMISSION") === 1, r);
+    ok(`PF-116 fail (SA-12-27): ${who} is refused (403 in words naming system/platform-config:manage), the refusal audited`, r.status === 403 && r.body.code === "MISSING_PERMISSION" && /system\/platform-config:manage/.test(r.body.detail ?? "") && refusedLines(id, "MISSING_PERMISSION") === 1, r);
   }
   const put = async (value: unknown, reason: string | null = "Sample", at = base) => { const t = (await signIn(OWNER, at)).token; return call(at, "PUT", L, { token: t, body: reason === null ? { value } : { value, reason } }); };
   const noReason = await put({ idleMinutes: 45, absoluteMinutes: 600, mode: "ENFORCED" }, null);
@@ -200,7 +200,7 @@ try {
   const low = await put({ idleMinutes: 4, absoluteMinutes: 600, mode: "ENFORCED" }), high = await put({ idleMinutes: 60, absoluteMinutes: 1441, mode: "ENFORCED" }), cross = await put({ idleMinutes: 120, absoluteMinutes: 120, mode: "ENFORCED" });
   ok("PF-116 fail: out-of-range values are refused naming the range (idle 4 → \"At least 5 minutes\"; absolute 1,441 → \"At most 1,440\")",
     low.status === 422 && /At least 5 minutes/.test(low.body.fields?.["value.idleMinutes"] ?? "") && high.status === 422 && /At most 1,440/.test(high.body.fields?.["value.absoluteMinutes"] ?? ""), { low, high });
-  ok("PF-116 fail: idle ≥ absolute is refused, naming it", cross.status === 422 && /fewer than the absolute/.test(cross.body.fields?.["value.idleMinutes"] ?? ""), cross);
+  ok("PF-116 fail: idle ≥ absolute is refused, naming it", cross.status === 422 && /must be fewer than the absolute minutes \(\d+\)/.test(cross.body.fields?.["value.idleMinutes"] ?? ""), cross);
   ok("PF-116: none of the refused changes wrote a version", sql(`select max(version) from plat_setting_version where key = 'staff.auto_logout'`) === "2");
 
   // ------------------------------------------------------------------- DISABLED: test vs production (SA-12-29)

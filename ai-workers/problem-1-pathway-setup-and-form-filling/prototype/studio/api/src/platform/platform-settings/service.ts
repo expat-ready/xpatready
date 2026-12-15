@@ -17,7 +17,6 @@ import { lineText } from "../system-identity/guard.ts";
 import { REASON_MAX, type SystemStaffContext } from "../system-identity/keys.ts";
 import { SystemIdentity } from "../system-identity/service.ts";
 import type { CallLine } from "../system-identity/staff.ts";
-import { missingPermission } from "../../platform/identity/permission-words.ts";
 
 export const PLATFORM_CONFIG_MANAGE = "system/platform-config:manage";
 export const PLATFORM_CONFIG_VIEW = "system/platform-config:view";
@@ -27,12 +26,14 @@ const DOMAIN = /^(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2
 const APPROVED_DOMAINS = z.array(z.string({ error: "Each domain is text." }).regex(DOMAIN, "Each domain is a lower-case domain name, such as expatready.com."), { error: "A list of domain names." })
   .min(1, "Keep at least one approved domain.").max(50, "At most 50 domains.")   // 50: Sample (no requirement gives one)
   .refine((d) => new Set(d).size === d.length, "Each domain once.");
+/** QA-890, QA-891: the rule as an instruction, naming the absolute minutes it must stay under. */
+export const idleAboveWords = (absolute: number) => `The idle minutes must be fewer than the absolute minutes (${absolute}).`;
 const AUTO_LOGOUT = z.strictObject({
   // Limits Sample, as PF-116 states them (the requirements give none).
   idleMinutes: z.number({ error: "Minutes, a whole number." }).int("Minutes, a whole number.").min(5, "At least 5 minutes.").max(240, "At most 240 minutes."),
   absoluteMinutes: z.number({ error: "Minutes, a whole number." }).int("Minutes, a whole number.").min(60, "At least 60 minutes.").max(1440, "At most 1,440 minutes (24 hours)."),
   mode: z.enum(["ENFORCED", "DISABLED"], { error: "ENFORCED or DISABLED." }),
-}, { error: "The idle minutes, the absolute minutes and the mode." }).refine((v) => v.idleMinutes < v.absoluteMinutes, { path: ["idleMinutes"], message: "The idle minutes are fewer than the absolute minutes." });
+}, { error: "The idle minutes, the absolute minutes and the mode." }).superRefine((v, c) => { if (v.idleMinutes >= v.absoluteMinutes) c.addIssue({ code: "custom", path: ["idleMinutes"], message: idleAboveWords(v.absoluteMinutes) }); });
 
 /** The registry's keys: each one's name a person reads and its schema (SA-12-17: the security settings only). */
 export const PLATFORM_SETTINGS = Object.freeze({
@@ -96,7 +97,7 @@ export class PlatformSettingService {
 
   /** GET /api/system/platform-settings: every setting, its current value and its versions newest first. */
   async list(c: Pick<SystemStaffContext, "keys">) {
-    if (!c.keys.includes(PLATFORM_CONFIG_VIEW) && !c.keys.includes(PLATFORM_CONFIG_MANAGE)) forbidden(missingPermission([PLATFORM_CONFIG_VIEW]), "MISSING_PERMISSION");
+    if (!c.keys.includes(PLATFORM_CONFIG_VIEW) && !c.keys.includes(PLATFORM_CONFIG_MANAGE)) forbidden(`Your roles do not include the permission this needs (${PLATFORM_CONFIG_VIEW}).`, "MISSING_PERMISSION");
     const rows = await this.db.platSettingVersion.findMany({ orderBy: [{ key: "asc" }, { version: "desc" }] });
     return { settings: (Object.keys(PLATFORM_SETTINGS) as PlatformSettingKey[]).map((key) => {
       const versions = rows.filter((r) => r.key === key).map(view);
@@ -168,7 +169,7 @@ export class PlatformSettingService {
         if (me?.status !== "ACTIVE" || (me.sessionsEndedAt && actor.authTime * 1000 <= me.sessionsEndedAt.getTime())) unauthorized("Your session ended before this change was made. Sign in again.", "SESSION_REVOKED");
         const roles = me.grants.map((g) => g.roleCode);
         const held = roles.length ? await tx.platSystemRolePermission.count({ where: { roleCode: { in: roles }, permissionKey: PLATFORM_CONFIG_MANAGE } }) : 0;
-        if (!held) forbidden(missingPermission([PLATFORM_CONFIG_MANAGE]), "MISSING_PERMISSION");
+        if (!held) forbidden(`Your roles do not include the permission this needs (${PLATFORM_CONFIG_MANAGE}).`, "MISSING_PERMISSION");
         const cur = await tx.platSettingVersion.findFirst({ where: { key }, orderBy: { version: "desc" }, select: { version: true, value: true } });
         if (!cur) throw new Error(`PF-115: ${key} has no version`);
         const next = await decide(tx, cur);

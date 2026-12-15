@@ -41,6 +41,14 @@ export const migrationFamily = (s: Stage) => `xr-${s}-migrate-deploy`;
 /** STAGING-SEED part 2: the family the wall-user job registers its copy of the service's task definition under
  *  (.github/workflows/staging-wall-user.yml; staging only). */
 export const WALL_OWNER_FAMILY = "xr-staging-wall-owner";
+/** L-PIPE11 route A2 (Lead 9): staging's service task definition family, as CDK names it from the construct path
+ *  xr-staging/App/Task (lib/service.ts; Names.uniqueId). test/deploy-access.test.ts synthesises the estate and fails if
+ *  the family drifts. .github/workflows/staging-reset.yml runs tools/staging-reset.ts from it. */
+export const STAGING_SERVICE_FAMILY = "xrstagingAppTask7031B6E4";
+/** The app's log group (lib/observability.ts) and the service container's stream prefix (lib/service.ts: prefix
+ *  "studio", container "studio"; ECS writes studio/studio/<task id>). */
+export const STAGING_APP_LOGS = "/xr/staging/app";
+export const SERVICE_LOG_STREAMS = "studio/studio/*";
 /** The only `sub` values each role trusts. No tag: a tag can point at an unmerged commit whose own workflow then runs
  *  (product/tools/write-token.py, W0/W1); deploy by tag waits for a row whose check main's copy runs (Lead 6 on #4426). */
 export const DEPLOY_SUBJECTS: Record<Stage, readonly string[]> = {
@@ -51,6 +59,12 @@ export const OIDC_PROVIDER_ARN = /^arn:aws:iam::[0-9]{12}:oidc-provider\/token\.
 export const SESSION_SECONDS = 3600;
 /** PF-8cs: the smoke test's staff user on staging (tools/deploy-smoke.sh reads it by this name). */
 export const SMOKE_STAFF_SECRET_ID = "xr/staging/SMOKE_STAFF_TOTP";
+/** STAGING-SYSTEM-POOL: the three Sample content staff's sign-ins (email, password, authenticator key each), made by hand
+ *  on staging as {} (the founder's step) and filled only by tools/staging-content-staff.sh. */
+export const CONTENT_STAFF_SECRET_ID = "xr/staging/CONTENT_STAFF";
+/** The Cognito actions the content-staff job calls on staging's own-staff pool (AssociateSoftwareToken and
+ *  VerifySoftwareToken take the challenge's session and no IAM permission, as service.ts SIGN_IN_ACTIONS says). */
+export const CONTENT_STAFF_POOL_ACTIONS = ["cognito-idp:AdminCreateUser", "cognito-idp:AdminGetUser", "cognito-idp:AdminInitiateAuth", "cognito-idp:AdminRespondToAuthChallenge", "cognito-idp:AdminSetUserPassword"] as const;
 
 // ---- the grants: one table, read by the stack and by the checks ----
 const ARN = (service: string, path: string) => `arn:\${AWS::Partition}:${service}:${HOME_REGION}:\${AWS::AccountId}:${path}`;
@@ -98,6 +112,22 @@ export function grantsFor(s: Stage): Record<string, Grant> {
       WallOwnerRun: { actions: ["ecs:RunTask"], resources: [ARN("ecs", `task-definition/${WALL_OWNER_FAMILY}:*`)], conditions: { ArnLike: { "ecs:cluster": ARN("ecs", `cluster/${stackName(s)}-*`) } } },
       WallUserPassword: { actions: ["cognito-idp:AdminSetUserPassword"], resources: [ARN("cognito-idp", "userpool/*")], conditions: { StringEquals: { "aws:ResourceTag/xr:stage": "staging", "aws:ResourceTag/xr:pool": "staff" } } },
       SmokeStaffWrite: { actions: ["secretsmanager:PutSecretValue"], resources: [ARN("secretsmanager", `secret:${SMOKE_STAFF_SECRET_ID}-??????`)] },
+      // L-PIPE11 route A2 (Lead 9), staging only: .github/workflows/staging-reset.yml (tools/staging-reset-task.sh) runs
+      // tools/staging-reset.ts as one task of the service's own task definition family, in staging's cluster only, and
+      // prints that task's log. No new PassRole: the family's task and execution roles are xr-staging-AppTask… roles, so
+      // MigrationRoles above (xr-staging-* to ecs-tasks only) already passes them; a narrower second PassRole would grant
+      // nothing more and nothing less. DescribeTasks: MigrationRun (task/xr-staging-*/*).
+      ResetRun: { actions: ["ecs:RunTask"], resources: [ARN("ecs", `task-definition/${STAGING_SERVICE_FAMILY}:*`)], conditions: { ArnLike: { "ecs:cluster": ARN("ecs", `cluster/${stackName(s)}-*`) } } },
+      ResetLogRead: { actions: ["logs:GetLogEvents"], resources: [ARN("logs", `log-group:${STAGING_APP_LOGS}:log-stream:${SERVICE_LOG_STREAMS}`)] },
+      // STAGING-SYSTEM-POOL (Lead 2's ruling on #6529), staging only: tools/staging-content-staff.sh makes the three Sample
+      // content staff. Their pool users on staging's OWN-STAFF pool only (by the tags service.ts and estate.ts put on
+      // every pool: xr:stage, xr:pool; the same way WallUserPassword reaches the staff pool), their sign-ins in their one
+      // secret, and their rows through ResetRun (the service's own task definition, tools/staging-content-staff.ts).
+      // Unconfirmed against AWS: that every action here takes aws:ResourceTag on userpool (AWS's service authorization
+      // reference was read for AdminSetUserPassword only, STAGING-SEED part 2); the job's first call is AdminGetUser, a read,
+      // so a refusal stops it before any change.
+      ContentStaffPool: { actions: [...CONTENT_STAFF_POOL_ACTIONS], resources: [ARN("cognito-idp", "userpool/*")], conditions: { StringEquals: { "aws:ResourceTag/xr:stage": "staging", "aws:ResourceTag/xr:pool": "own-staff" } } },
+      ContentStaffSecret: { actions: ["secretsmanager:GetSecretValue", "secretsmanager:PutSecretValue"], resources: [ARN("secretsmanager", `secret:${CONTENT_STAFF_SECRET_ID}-??????`)] },
     } : {}),
   };
 }

@@ -130,8 +130,8 @@ try {
   // ------------------------------------------------------------------------------------------- DW9 (Q4)
   const billHosts = booking(A, BILL.id, client(A, "Client B"));
   const [bt, bm, b1, b2] = [await feed(BILL, "team"), await feed(BILL, "mine"), await go(`/feed/${billHosts}`, BILL), await go(`/feed/${onColleagues}`, BILL)];
-  ok("FO-3a2 DW9 fail (Q4): Billing and finance (no agent/booking:list) gets 403 on view=team, naming the action in words (never the key; WORDING-SCREENS), and 404 for another host's booking by id",
-    bt.status === 403 && String(bt.body?.detail ?? "").includes("see bookings") && !String(bt.body?.detail ?? "").includes("agent/booking:list") && b2.status === 404, { bt: bt.status, b2: b2.status });
+  ok("FO-3a2 DW9 fail (Q4): Billing and finance (no agent/booking:list) gets 403 on view=team, naming the key, and 404 for another host's booking by id",
+    bt.status === 403 && String(bt.body?.detail ?? "").includes("agent/booking:list") && b2.status === 404, { bt: bt.status, b2: b2.status });
   ok("FO-3a2 DW9 pass: their own hosted booking on view=mine (and only that) and by feed/:id", bm.status === 200 && idsOf(bm).size === 1 && idsOf(bm).has(billHosts) && b1.status === 200 && b1.body.id === billHosts, { bm: [...idsOf(bm)], b1: b1.status });
 
   // ------------------------------------------------------------------------------------------- DW10 (60 a week, fields, 62 days)

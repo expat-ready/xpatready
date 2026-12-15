@@ -32,7 +32,6 @@ import { forbidden } from "../../../platform/identity/keys.ts";
 import { firmTimings, resolveTimings, TIMING_FIELDS, TIMING_RANGES, timingWarnings, timingKey, withTimings, type TimingField } from "./timings.ts";
 import { FIELD_ERROR_STATUS, fieldsOf, parseInput, plainIssue } from "../../../platform/http/input.ts";
 import { needsAgreement } from "../consultation-agreement/gate.ts";
-import { missingPermission } from "../../../platform/identity/permission-words.ts";
 
 type Tx = Prisma.TransactionClient;
 type Row = Awaited<ReturnType<Tx["foConsultationType"]["findFirstOrThrow"]>>;
@@ -211,7 +210,7 @@ export class BookingTypesService {
     const t = await this.find(this.db, ctx.firmId, id);
     const changed = (Object.keys(b) as TimingField[]).filter((k) => b[k] !== t[k]);
     const missing = [...new Set(changed.map(timingKey))].filter((k) => !ctx.keys.includes(k));
-    if (missing.length) forbidden(missingPermission(missing), "MISSING_PERMISSION");
+    if (missing.length) forbidden(`Your roles do not include the permission this needs (${missing.join(", ")}).`, "MISSING_PERMISSION");
     const after = await this.change(ctx, id, version, b, "booking_type.timings_changed", "timings changed");
     const effectiveTimings = resolveTimings(after, await firmTimings(this.db, ctx.firmId));
     return { ...view(after), effectiveTimings, warnings: timingWarnings(effectiveTimings) };

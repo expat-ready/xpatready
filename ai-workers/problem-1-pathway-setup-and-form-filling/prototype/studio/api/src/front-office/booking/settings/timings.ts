@@ -20,7 +20,6 @@ import { platformAuditWorkspaceId } from "../../../platform/identity/audit.ts";
 import { forbidden } from "../../../platform/identity/keys.ts";
 import { registerSetting, writeSetting } from "../../../platform/settings.ts";
 import { FIELD_ERROR_STATUS, parseInput, plainIssue } from "../../../platform/http/input.ts";
-import { missingPermission } from "../../../platform/identity/permission-words.ts";
 
 type Db = Prisma.TransactionClient | PrismaClient;
 const EDIT = "agent/booking-event-type:edit";
@@ -150,7 +149,7 @@ export class FirmTimingsService {
       const now = await firmTimings(tx, ctx.firmId);
       const changed = (Object.entries(r.data) as [FirmTimingField, unknown][]).filter(([f, v]) => v !== undefined && JSON.stringify(v) !== JSON.stringify(now[f]));
       const missing = [...new Set(changed.map(([f]) => timingKey(f)))].filter((k) => !ctx.keys.includes(k));
-      if (missing.length) forbidden(missingPermission(missing), "MISSING_PERMISSION");
+      if (missing.length) forbidden(`Your roles do not include the permission this needs (${missing.join(", ")}).`, "MISSING_PERMISSION");
       for (const [f, v] of changed) await writeSetting(tx, { firmId: ctx.firmId, key: FIRM_TIMING_SETTINGS[f].key, value: v, by: `staff:${ctx.staffId}`, workspaceId: await platformAuditWorkspaceId(tx), reason: "booking timings changed" });
     });
     return this.read(ctx);

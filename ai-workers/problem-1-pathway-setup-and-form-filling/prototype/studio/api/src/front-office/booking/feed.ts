@@ -11,7 +11,6 @@
 // that overlap the window: `view=mine` the viewer's own ("Time off"), `view=team` (list key) every colleague's too, as
 // "Not available" with the name and the times only. A period has no reason and none is ever sent (`offItems`).
 import { Controller, Get, HttpException, Inject, Injectable, Param, Query, Req } from "@nestjs/common";
-import { missingPermission } from "../../platform/identity/permission-words.ts";
 import { Prisma, type PrismaClient } from "@prisma/client";
 import { z } from "zod";
 import type { StaffContext } from "../../../../ports/staff.ts";
@@ -49,7 +48,7 @@ export class BookingFeed {
     if (!p.success) throw problem(FIELD_ERROR_STATUS, "booking-refused", "Bookings not listed", "Ask with from and to as ISO times, and view mine or team.", { code: "INVALID", fields: fieldsOf(p.error), issues: p.error.issues.map((i) => `${i.path.join(".")}: ${i.message}`) });
     const q = p.data;
     if (!(q.from < q.to) || q.to.getTime() - q.from.getTime() > MAX_DAYS * DAY) throw problem(FIELD_ERROR_STATUS, "booking-refused", "Bookings not listed", `Ask for at most ${MAX_DAYS} days, from before to.`, { code: "INVALID", fields: { to: `at most ${MAX_DAYS} days after from` } });
-    if (q.view === "team" && !ctx.keys.includes(LIST)) throw problem(403, "forbidden", "Not allowed", missingPermission([LIST]), { code: "MISSING_PERMISSION" });
+    if (q.view === "team" && !ctx.keys.includes(LIST)) throw problem(403, "forbidden", "Not allowed", `This needs the permission ${LIST}.`, { code: "MISSING_PERMISSION" });
     const where = { startsAt: { lt: q.to }, endsAt: { gt: q.from } };
     const rows = q.view === "team" ? await this.b.readSeen(ctx, Prisma.sql`b.starts_at < ${q.to} AND b.ends_at > ${q.from}`, where, "startsAt")
       : await this.db.foBooking.findMany({ where: firmScope(ctx.firmId, { ...where, staffId: ctx.staffId }), orderBy: [{ startsAt: "asc" }, { id: "asc" }] });

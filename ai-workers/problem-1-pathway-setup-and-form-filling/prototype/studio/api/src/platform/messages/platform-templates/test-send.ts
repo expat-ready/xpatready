@@ -26,7 +26,6 @@ import type { CallLine } from "../../system-identity/staff.ts";
 import { CHANNELS, ENGLISH, LANGUAGES, refusals, type Channel } from "./catalogue.ts";
 import { TEMPLATE_KEY } from "./service.ts";
 import { TEMPLATE_TEST_USE } from "./test-send.bypass.ts";
-import { missingPermission } from "../../../platform/identity/permission-words.ts";
 
 /** The messages feature's MESSAGES_MAIL (the same Symbol.for key, PF-19p's platform account mail), named here so this file
  *  imports nothing of the messages feature (as STAFF_INVITE_MAIL, system-identity/invites.ts). */
@@ -66,7 +65,7 @@ export class PlatformTemplateTests {
         if (s?.status !== "ACTIVE" || (s.sessionsEndedAt && me.authTime * 1000 <= s.sessionsEndedAt.getTime())) unauthorized("Your session ended before this test was sent. Sign in again.", "SESSION_REVOKED");
         const roles = s!.grants.map((g) => g.roleCode);
         const keys = roles.length ? (await tx.platSystemRolePermission.findMany({ where: { roleCode: { in: roles } }, select: { permissionKey: true } })).map((k) => k.permissionKey) : [];
-        if (!keys.includes(TEMPLATE_KEY.testSend)) forbidden(missingPermission([TEMPLATE_KEY.testSend]), "MISSING_PERMISSION");
+        if (!keys.includes(TEMPLATE_KEY.testSend)) forbidden(`Your roles do not include the permission this needs (${TEMPLATE_KEY.testSend}).`, "MISSING_PERMISSION");
         // QA-884's order: an unknown key is the one 404, before the body.
         if ([...key].length > 120 || /\p{Cc}/u.test(key)) notFound();
         const e = await tx.platTemplateCatalogue.findUnique({ where: { key } }) ?? notFound();

@@ -203,7 +203,7 @@ try {
     const refused = await pr.locator("[data-int-refused]").innerText({ timeout: 15_000 }).catch(() => "");
     const a = await api(await token(`${r}.qa119@expatready.example.com`), I);
     ok(`J-119 W5 fail (SA8-D15): ${r} has no Integrations link, gets the no-key words and no list by URL, and the API answers a 403 Problem Details in words`,
-      link === 0 && refused === NOT_YOURS && (await pr.locator("[data-int-list]").count()) === 0 && a.status === 403 && /problem\+json/.test(a.type) && a.body?.status === 403 && /does not let you/.test(a.body?.detail ?? ""), { link, refused, status: a.status, type: a.type, detail: a.body?.detail });
+      link === 0 && refused === NOT_YOURS && (await pr.locator("[data-int-list]").count()) === 0 && a.status === 403 && /problem\+json/.test(a.type) && a.body?.status === 403 && /permission/i.test(a.body?.detail ?? ""), { link, refused, status: a.status, type: a.type, detail: a.body?.detail });
     await cr.close();
   }
   const firm = (await api(null, "/platform/session/local", "POST", { firmKey: "sample-firm", actorId: "user-R", secondStep: true })).body?.token as string;

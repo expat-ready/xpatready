@@ -102,8 +102,12 @@ try {
   ok("PF-115 pass (SA-12-28): the go-live versions: staff.approved_email_domains v1 [\"expatready.com\"]; staff.auto_logout v1 through get is 60, 720, ENFORCED",
     v1Domains === `1=["expatready.com"]` && JSON.stringify(v1Logout) === JSON.stringify({ idleMinutes: 60, absoluteMinutes: 720, mode: "ENFORCED" }) && versions("staff.auto_logout").startsWith("1="), { v1Domains, v1Logout });
   const holders = (k: string) => sql(`select string_agg(role_code, ',' order by role_code) from plat_system_role_permission where permission_key = '${k}'`);
+  // IJ-4: three content roles (platform-content-author|reviewer|approver) join SA7-D8's six; they hold only the Studio's
+  // system/content:* keys, so "every staff role" here is the six.
+  const SIX = "platform-admin,platform-auditor,platform-billing-ops,platform-content-publisher,platform-owner,platform-support";
   ok("PF-115 pass/fail (SA-12-27): after the migration only the Platform Owner holds system/platform-config:manage; every one of the six staff roles holds :view",
-    holders("system/platform-config:manage") === "platform-owner" && holders("system/platform-config:view") === sql(`select string_agg(code, ',' order by code) from plat_system_role`) && sql(`select count(*) from plat_system_role`) === "6",
+    holders("system/platform-config:manage") === "platform-owner" && holders("system/platform-config:view") === SIX && sql(`select count(*) from plat_system_role where code = any(string_to_array('${SIX}', ','))`) === "6"
+      && sql(`select count(*) from plat_system_role_permission where role_code in ('platform-content-author', 'platform-content-reviewer', 'platform-content-approver') and permission_key like 'system/platform-config:%'`) === "0",
     { manage: holders("system/platform-config:manage"), view: holders("system/platform-config:view") });
   const unknownGet = await settings.get("staff.nothing" as never).then(() => false, (e) => /no platform setting staff\.nothing/.test(String(e)));
   ok("PF-115 fail: get of an unknown key is an error, never a silent default", unknownGet);
@@ -135,7 +139,7 @@ try {
   const who = await Promise.all([adminT, supportT, firmT].map((t) => call(base, "PUT", D, { token: t, body: { value: ["evil.example"], reason: "Sample" } })));
   const whoRevert = await Promise.all([adminT, supportT].map((t) => call(base, "POST", `${D}/revert`, { token: t, body: { version: 1, reason: "Sample" } })));
   ok("PF-115 fail (SA-12-27): an Admin and a Support member are refused (403 MISSING_PERMISSION, in words) on change and revert, each refusal one REFUSED audit line; a firm Owner's token is refused (403 FIRM_SESSION_REFUSED); no version is written",
-    who[0].status === 403 && who[1].status === 403 && who[0].body?.code === "MISSING_PERMISSION" && /does not let you manage the platform settings\. Ask the Platform Owner/.test(who[0].body?.detail ?? "")
+    who[0].status === 403 && who[1].status === 403 && who[0].body?.code === "MISSING_PERMISSION" && /permission this needs \(system\/platform-config:manage\)/.test(who[0].body?.detail ?? "")
     && who[2].status === 403 && who[2].body?.code === "FIRM_SESSION_REFUSED" && whoRevert.every((r) => r.status === 403)
     && lines("REFUSED", "/api/system/platform-settings/:key", ADMIN) === 1 && lines("REFUSED", "/api/system/platform-settings/:key", SUPPORT) === 1
     && lines("REFUSED", "/api/system/platform-settings/:key/revert", ADMIN) === 1 && lines("REFUSED", "/api/system/platform-settings/:key/revert", SUPPORT) === 1
@@ -230,7 +234,7 @@ try {
     && svc.allowed.status === 200 && one(svc.allowed, "ALLOWED:"), svc);
   ok("PF-115 pass (review n1): a refused value is named in the schema's own words",
     bad.empty.body?.fields?.value === "Keep at least one approved domain." && bad.dup.body?.fields?.value === "Each domain once." && /lower-case domain name/.test(bad.upper.body?.fields?.["value.0"] ?? "")
-    && lo.notBelow.body?.fields?.["value.idleMinutes"] === "The idle minutes are fewer than the absolute minutes.", { empty: bad.empty.body?.fields, upper: bad.upper.body?.fields, notBelow: lo.notBelow.body?.fields });
+    && lo.notBelow.body?.fields?.["value.idleMinutes"] === "The idle minutes must be fewer than the absolute minutes (120).", { empty: bad.empty.body?.fields, upper: bad.upper.body?.fields, notBelow: lo.notBelow.body?.fields });
   // Breaker m3: a stored version that no longer passes the schema (written past the service) is refused in words, never a 500;
   // the list flags a current value that fails its schema.
   const nBad = Number(sql(`select max(version) from plat_setting_version where key = 'staff.auto_logout'`)) + 1;

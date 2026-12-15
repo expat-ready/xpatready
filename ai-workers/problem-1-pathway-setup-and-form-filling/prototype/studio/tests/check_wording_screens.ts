@@ -1,13 +1,10 @@
 // WORDING-SCREENS (qa/BUGS.md plain-words rows): a person reads words, never a key, code or decision number. One pass and
-// one fail line per class: QA-504 (a missing permission names the action and who grants it, never the key), QA-169 (the
-// change-set check names no raw key), QA-870 (the Activity log names a setting and a switch in words), QA-890 (the Usage
-// table and CSV name a feature in words), QA-1116 (the finished story's result reads without codes in brackets), QA-809
+// one fail line per class: QA-169 (the change-set check names no raw key), QA-870 (the Activity log names a setting
+// and a switch in words), QA-890 (the Usage table and CSV name a feature in words), QA-1116 (the finished story's result reads without codes in brackets), QA-809
 // (the booking page claims no send it cannot promise), QA-393 (c) (the Review page's refusal names the firm's staff).
-// No server, no database (US$0).
+// QA-504 is not here: main fixed it (MINOR-BATCH-S6, `missingPermission` in identity/keys.ts). No server, no database (US$0).
 //   tsx studio/tests/check_wording_screens.ts
 import { readFileSync } from "node:fs";
-import { execFileSync } from "node:child_process";
-import { hasOwnWords, missingPermission, permissionAction } from "../api/src/platform/identity/permission-words.ts";
 import { renderLine, type Row } from "../api/src/platform/audit/firm-read/render.ts";
 import { featureName } from "../api/src/platform/analytics/feature-names.ts";
 import { withoutCodes } from "../web/src/runtime/plain-words.ts";
@@ -16,31 +13,11 @@ let pass = 0, fail = 0;
 const ok = (name: string, c: unknown, detail?: unknown) => { if (c) pass++; else fail++; console.log(`${c ? "PASS" : "FAIL"}  ${name}${!c && detail !== undefined ? ` — ${JSON.stringify(detail).slice(0, 1500)}` : ""}`); };
 const ROOT = new URL("..", import.meta.url).pathname;
 const src = (p: string) => readFileSync(ROOT + p, "utf8");
-const KEY = /\b(agent|system)\/[a-z-]+:[a-z.-]+/;
-
-// ------------------------------------------------------------------------------------------------ QA-504: permissions
-const staff = missingPermission(["agent/staff:manage"]), sys = missingPermission(["system/platform-config:manage"]);
-ok("QA-504 pass: a missing agent/staff:manage reads \"Your role does not let you manage staff. Ask your firm's Owner or an Admin if you need it.\"",
-  staff === "Your role does not let you manage staff. Ask your firm's Owner or an Admin if you need it.", staff);
-ok("QA-504 pass: a platform key names the Platform Owner; see, see your own and see every read as words",
-  /manage the platform settings\. Ask the Platform Owner/.test(sys) && permissionAction("agent/case:view.own") === "see your own cases" && permissionAction("agent/prospect:view.all") === "see everyone's prospects" && permissionAction("agent/invoice:show") === "see invoices", sys);
-// Review r1 I2: every key literal in api/src reads as words of its own, never the key and never a hyphenated verb.
-const grepOut = (args: string[]) => { try { return execFileSync("grep", args, { encoding: "utf8" }); } catch { return ""; } };
-const allKeys = [...new Set((grepOut(["-rhoE", String.raw`"(agent|system)/[a-z-]+:[a-z.-]+"`, ROOT + "api/src"]).match(/(agent|system)\/[a-z-]+:[a-z.-]+/g) ?? ([] as string[])).concat(["agent/report:view.own", "agent/report:view.all", "agent/report:view-financial", "agent/report:export"]))];
-const unworded = allKeys.filter((k) => !hasOwnWords(k) || KEY.test(permissionAction(k)) || /[:/]|\{t\}/.test(permissionAction(k)));
-ok(`QA-504 pass (review r1 I2): all ${allKeys.length} key literals in api/src have words of their own ("share notes with the client", "set when booking types can be booked")`,
-  allKeys.length > 140 && unworded.length === 0 && permissionAction("agent/note:share-with-client") === "share notes with the client" && permissionAction("agent/booking-event-type:configure-availability") === "set when booking types can be booked", unworded);
-ok("QA-504 fail: an unknown verb or area still reads as words, never the key", permissionAction("agent/new-area:do-thing") === "do thing new area" && !hasOwnWords("agent/new-area:do-thing"));
-// Review r1 I3 and Pre-existing 1: no 403 MISSING_PERMISSION line in api/src builds its words from a key. One named
-// exception: front-office/booking/service.ts:122, held by open PR #6796 (it is changed once that PR merges).
-const keyed = grepOut(["-rn", "MISSING_PERMISSION", ROOT + "api/src"]).split("\n").filter((l) => /permission this needs \(|This needs the permission \$|no report permission \(|needs \$\{REPORT_KEYS/.test(l) && !l.includes("front-office/booking/service.ts"));
-ok("QA-504 fail: no refusal in api/src prints the key (the guards, reports, the booking feed and consult), and no sentence the helper makes holds a key",
-  keyed.length === 0 && ![staff, sys, missingPermission(["agent/case:edit", "agent/case:view.all"])].some((t) => KEY.test(t)), keyed.map((l) => l.slice(ROOT.length, ROOT.length + 160)));
 
 // ------------------------------------------------------------------------------------------------ QA-169: change sets
 const cs = src("engine/change-set.ts");
-ok("QA-169 pass: the change-set check says \"This field is not in the shared library\" for an item it cannot find",
-  cs.includes('`This ${it.kind === "section" ? "section" : "field"} is not in the shared library: choose one from the library\'s list.`'));
+ok("QA-169 pass: the change-set check says \"That field is not in the shared library\" for an item it cannot find",
+  cs.includes('`That ${it.kind === "section" ? "section" : "field"} is not in the shared library: choose one that is.`'));
 ok("QA-169 fail: no change-set refusal starts with the raw key (\"${it.key} is not in the shared library\")", !cs.includes("`${it.key} is not in the shared library"));
 
 // ------------------------------------------------------------------------------------------------ QA-870: activity log

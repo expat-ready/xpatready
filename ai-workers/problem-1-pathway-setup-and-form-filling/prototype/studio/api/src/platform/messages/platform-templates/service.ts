@@ -23,7 +23,6 @@ import { SystemIdentity } from "../../system-identity/service.ts";
 import type { CallLine } from "../../system-identity/staff.ts";
 import { CHANNELS, ENGLISH, EntryBody, LANGUAGES, LIMITS, refusals, type Channel } from "./catalogue.ts";
 import { PLATFORM_TEMPLATES } from "./platform-templates.bypass.ts";
-import { missingPermission } from "../../../platform/identity/permission-words.ts";
 
 export const TEMPLATE_KEY = Object.freeze({
   list: "system/template:list", read: "system/template:read", create: "system/template:create",
@@ -225,7 +224,7 @@ export class PlatformTemplates {
         const roles = s.grants.map((g) => g.roleCode);
         const keys = roles.length ? (await tx.platSystemRolePermission.findMany({ where: { roleCode: { in: roles } }, select: { permissionKey: true } })).map((k) => k.permissionKey) : [];
         const lacking = [need].flat().filter((k) => !keys.includes(k));   // review n3: every key the route needs, again
-        if (lacking.length) forbidden(missingPermission(lacking), "MISSING_PERMISSION");
+        if (lacking.length) forbidden(`Your roles do not include the permission this needs (${lacking.join(", ")}).`, "MISSING_PERMISSION");
         const r = await fn(tx, { roles, keys });
         await this.identity.audit({ ...line, target: { ...line.target, template: lineText(key, 200), ...r.target }, outcome: "ALLOWED", code: null }, tx);
         return r.answer;

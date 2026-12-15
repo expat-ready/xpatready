@@ -251,7 +251,7 @@ ok("PF-4s DW1 pass/fail (mixed-case path, the guard's match of its own): /API/Sy
   // --------------------------------------------------------- DW3: permissions are the roles' system/* keys, on the server
   handled = 0;
   const refundSupport = await call(A.base, "POST", "/api/system/test/refunds/r-1", { token: support, body: {} });
-  ok("PF-4s DW3 fail (SA-7-11, SA-7-14): a Support person (no system/billing:refund) → 403 MISSING_PERMISSION in words ('refund billing payments', never the key); the handler never runs", refundSupport.status === 403 && refundSupport.body.code === "MISSING_PERMISSION" && /refund billing payments/.test(refundSupport.body.detail) && !/billing:refund/.test(refundSupport.body.detail) && handled === 0, refundSupport);
+  ok("PF-4s DW3 fail (SA-7-11, SA-7-14): a Support person (no system/billing:refund) → 403 MISSING_PERMISSION naming the key; the handler never runs", refundSupport.status === 403 && refundSupport.body.code === "MISSING_PERMISSION" && /system\/billing:refund/.test(refundSupport.body.detail) && handled === 0, refundSupport);
   const refundBilling = await call(A.base, "POST", "/api/system/test/refunds/r-2", { token: billing, body: {} });
   ok("PF-4s DW3 pass (SA-7-11; Appendix A ticks Billing on the refunds row): a Billing person → 200", refundBilling.status === 201 && refundBilling.body.refunded === "r-2" && handled === 1, refundBilling);
   const both = await call(A.base, "GET", "/api/system/me", { token: await tokenOf(BOTH) });
@@ -275,11 +275,13 @@ ok("PF-4s DW1 pass/fail (mixed-case path, the guard's match of its own): /API/Sy
   const fresh = await call(A.base, "GET", "/api/system/me", { token: await tokenOf(BOTH) });
   ok("PF-4s DW3 fail/pass: a session that started before the person's sessions were ended is refused (401 SESSION_REVOKED); a new sign-in works", ended.status === 401 && ended.body.code === "SESSION_REVOKED" && fresh.status === 200, { ended, fresh });
 
-  // --------------------------------------------------------------- DW4: the six roles and the seed match Appendix A
+  // --------------------------------------------------------------- DW4: the roles and the seed match Appendix A
+  // (SA7-D8's six, and since IJ-4 (P-841) the three content roles of the Studio)
   const roles = sql(`select code || '=' || display_name from plat_system_role order by code`).split("\n").sort();
-  ok("PF-4s DW4 pass (SA7-D8): the six roles exist with SA7-D8's codes and final display names", JSON.stringify(roles) === JSON.stringify(Object.entries(SYSTEM_ROLES).map(([c, n]) => `${c}=${n}`).sort()) && roles.length === 6
+  ok("PF-4s DW4 pass (SA7-D8, IJ-4): the six roles and IJ-4's three content roles exist with their codes and final display names", JSON.stringify(roles) === JSON.stringify(Object.entries(SYSTEM_ROLES).map(([c, n]) => `${c}=${n}`).sort()) && roles.length === 9
+    && roles.includes("platform-content-author=Content author")
     && roles.includes("platform-billing-ops=Billing") && roles.includes("platform-content-publisher=Content publisher") && roles.includes("platform-admin=Admin"), roles);
-  ok("PF-4s DW4 fail (SA7-D8): a seventh role is refused by the database", refusedBySql(`insert into plat_system_role (code, display_name) values ('platform-engineer', 'Platform engineer')`, /plat_system_role_code_six/));
+  ok("PF-4s DW4 fail (SA7-D8, IJ-4): a role outside the nine is refused by the database", refusedBySql(`insert into plat_system_role (code, display_name) values ('platform-engineer', 'Platform engineer')`, /plat_system_role_code_set/));
   // Appendix A (SA-07 v2.17), the rows the seeded keys map to: Own · Adm · Sup · Bil · Con · Aud.
   const Own = "platform-owner", Adm = "platform-admin", Sup = "platform-support", Bil = "platform-billing-ops", Aud = "platform-auditor";
   const APPENDIX_A: [key: string, row: string, roles: string[]][] = [
@@ -338,6 +340,12 @@ ok("PF-4s DW1 pass/fail (mixed-case path, the guard's match of its own): /API/Sy
     ["system/template:edit", "(Sample, no Appendix A row) Draft an ExpatReady template", [Own, "platform-content-publisher"]],
     ["system/template:publish", "(Sample, no Appendix A row) Publish or roll back an ExpatReady template", [Own, "platform-content-publisher"]],
     ["system/template:test-send", "(Sample, no Appendix A row) Send me a test of an ExpatReady template", [Own, "platform-content-publisher"]],
+    // IJ-4's migration (20261214130000_platform-system__ij4_content_roles; P-841 ruling 4): the Studio's duties, on
+    // the three content roles as the simulated configuration people held them (Sample: Appendix A names no key).
+    ["system/content:author", "(Sample, no Appendix A row) Edit the Studio's configuration", ["platform-content-author"]],
+    ["system/content:review", "(Sample, no Appendix A row) Read and review the Studio's configuration", ["platform-content-author", "platform-content-reviewer", "platform-content-approver"]],
+    ["system/content:sme", "(Sample, no Appendix A row) The immigration SME's sign-off", ["platform-content-reviewer"]],
+    ["system/content:approve", "(Sample, no Appendix A row) Approve a release", ["platform-content-approver"]],
   ];
   const seeded = new Map(sql(`select permission_key || '=' || string_agg(role_code, ',' order by role_code) from plat_system_role_permission group by permission_key`).split("\n").map((l) => l.split("=") as [string, string]));
   const wrong = APPENDIX_A.filter(([key, , r]) => seeded.get(key) !== [...r].sort().join(","));

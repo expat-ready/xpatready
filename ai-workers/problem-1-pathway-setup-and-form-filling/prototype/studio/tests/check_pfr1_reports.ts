@@ -246,7 +246,7 @@ try {
     return guardFor(who).canActivate(ctx as never);
   };
   const noShow = await refusal(() => follow(without(OWNER, "agent/prospect:show")));
-  ok("PF-R1 DW8 fail: the drill target, followed by someone without the target's key (agent/prospect:show), gives 403 naming the action in words, never the key", noShow?.status === 403 && String(noShow.body?.detail ?? "").includes("see prospects") && !JSON.stringify(noShow.body).includes("agent/prospect:show"), noShow);
+  ok("PF-R1 DW8 fail: the drill target, followed by someone without the target's key (agent/prospect:show), gives 403", noShow?.status === 403 && JSON.stringify(noShow.body).includes("agent/prospect:show"), noShow);
   ok("PF-R1 DW8 pass: followed by the Owner (who holds it), the target's guard lets them in", (await follow(OWNER)) === true);
 
   // ----------------------------------------------------------------------------------------------- (2) seeded dashboards

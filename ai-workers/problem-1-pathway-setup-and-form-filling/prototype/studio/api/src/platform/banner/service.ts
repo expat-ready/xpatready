@@ -20,7 +20,6 @@ import { lineText } from "../system-identity/guard.ts";
 import type { SystemStaffContext } from "../system-identity/keys.ts";
 import { SystemIdentity } from "../system-identity/service.ts";
 import type { CallLine } from "../system-identity/staff.ts";
-import { missingPermission } from "../../platform/identity/permission-words.ts";
 import {
   EditBody, END_MAX_DAYS, EndBody, OVERLAP_WORDS, TIME_WORDS, PLATFORM_CONFIG_MANAGE, PLATFORM_CONFIG_VIEW, PublishBody,
   type BannerList, type BannerStatus, type FirmBannerAnswer, type Severity, type StaffBannerView,
@@ -79,7 +78,7 @@ export class BannerConsole {
 
   /** GET /api/system/banners: the current banner, the scheduled ones (soonest first), the earlier ones (newest first). */
   async list(c: Pick<SystemStaffContext, "keys">): Promise<BannerList> {
-    if (!c.keys.includes(PLATFORM_CONFIG_VIEW) && !c.keys.includes(PLATFORM_CONFIG_MANAGE)) forbidden(missingPermission([PLATFORM_CONFIG_VIEW]), "MISSING_PERMISSION");
+    if (!c.keys.includes(PLATFORM_CONFIG_VIEW) && !c.keys.includes(PLATFORM_CONFIG_MANAGE)) forbidden(`Your roles do not include the permission this needs (${PLATFORM_CONFIG_VIEW}).`, "MISSING_PERMISSION");
     const now = this.clock.now(), at = new Date(now);
     // Three reads, so a long list of one kind never hides another (breaker m2): the current one, the scheduled ones
     // (soonest first) and the earlier ones (newest first), LIST_MAX each (Sample).
@@ -167,7 +166,7 @@ export class BannerConsole {
         if (me?.status !== "ACTIVE" || (me.sessionsEndedAt && actor.authTime * 1000 <= me.sessionsEndedAt.getTime())) unauthorized("Your session ended before this change was made. Sign in again.", "SESSION_REVOKED");
         const roles = me.grants.map((g) => g.roleCode);
         const held = roles.length ? await tx.platSystemRolePermission.count({ where: { roleCode: { in: roles }, permissionKey: PLATFORM_CONFIG_MANAGE } }) : 0;
-        if (!held) forbidden(missingPermission([PLATFORM_CONFIG_MANAGE]), "MISSING_PERMISSION");
+        if (!held) forbidden(`Your roles do not include the permission this needs (${PLATFORM_CONFIG_MANAGE}).`, "MISSING_PERMISSION");
         const cur = bannerId === null ? null : await tx.platBanner.findUnique({ where: { id: bannerId } });
         if (bannerId !== null && !cur) problem(404, "Not found", "No such banner.", { code: "BANNER_NOT_FOUND" });
         const now = this.clock.now();

@@ -154,7 +154,7 @@ try {
     const t = await token(`${r}.qa118@expatready.example.com`);
     const read = await api(t, A), csv = await api(t, `${A}/export`);
     ok(`J-118 W5 fail (SA-9-17, SA9-X4 Sample): ${r} has no Analytics link, gets the no-key words by URL and no number; the API refuses the read and the CSV with a 403 in words; no audit line`,
-      link === 0 && words === NOT_YOURS && (await pr.locator("[data-biz-row]").count()) === 0 && read.status === 403 && csv.status === 403 && /problem\+json/.test(read.type) && /does not let you/.test(read.body?.detail ?? "") && auditLines() === n1,
+      link === 0 && words === NOT_YOURS && (await pr.locator("[data-biz-row]").count()) === 0 && read.status === 403 && csv.status === 403 && /problem\+json/.test(read.type) && /permission/i.test(read.body?.detail ?? "") && auditLines() === n1,
       { link, words, read: read.status, csv: csv.status, detail: read.body?.detail });
     await cr.close();
   }

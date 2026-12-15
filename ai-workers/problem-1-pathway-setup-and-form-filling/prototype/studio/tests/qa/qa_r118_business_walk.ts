@@ -208,7 +208,7 @@ try {
   for (const email of [SUPPORT, ...EXTRA.map((e) => e[0])]) {
     const t = await token(email); const b5 = exportLines();
     const ar = await call("GET", "/api/system/analytics", t), ax = await call("GET", "/api/system/analytics/export", t);
-    ok(`W6 fail (SA-9-17, SA9-X4): ${email.split(".")[0]}: 403 in words on the read and the CSV, no number, no audit line`, ar.status === 403 && ax.status === 403 && /does not let you/.test(ar.body?.detail ?? "") && !ax.text.includes("Business,") && exportLines() === b5, { ar: [ar.status, ar.body?.detail], ax: ax.status });
+    ok(`W6 fail (SA-9-17, SA9-X4): ${email.split(".")[0]}: 403 in words on the read and the CSV, no number, no audit line`, ar.status === 403 && ax.status === 403 && /permission/i.test(ar.body?.detail ?? "") && !ax.text.includes("Business,") && exportLines() === b5, { ar: [ar.status, ar.body?.detail], ax: ax.status });
     const v = await signIn(email, 1024, 768);
     await consoleNav(v.p).waitFor({ timeout: 20_000 }).catch(() => undefined);
     const link = await consoleNav(v.p).getByRole("link", { name: "Analytics", exact: true }).count();

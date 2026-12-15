@@ -26,7 +26,6 @@ import { readSetting, TIME_ZONE } from "../settings.ts";
 import { DASHBOARDS, isDashboardRole } from "./dashboards.ts";
 import { csvOf, ExportBody, exportWords, fileNameOf, mayExport, monthOf, seesPeople } from "./export.ts";
 import { MetricRegistry } from "./registry.ts";
-import { missingPermission } from "../identity/permission-words.ts";
 
 type R = { platform?: StaffContext };
 const NEEDS = `${REPORT_KEYS.own}, ${REPORT_KEYS.all} or ${REPORT_KEYS.financial}, checked by the door (PF-R1)`;
@@ -50,7 +49,7 @@ export class ReportsController {
   @Get("dashboards/:role") @AnyStaff(NEEDS)
   dashboard(@Req() r: R, @Param("role") role: string): DashboardAnswer {
     const ctx = staffOf(r);
-    if (!mayReport(ctx.keys)) forbidden("Your role does not let you see reports. Ask your firm's Owner or an Admin if you need it.", "MISSING_PERMISSION");
+    if (!mayReport(ctx.keys)) forbidden(`Your roles include no report permission (${REPORT_KEYS.own}, ${REPORT_KEYS.all} or ${REPORT_KEYS.financial}).`, "MISSING_PERMISSION");
     if (!isDashboardRole(role)) problem(404, "Not found", "No such dashboard.", { code: "NO_DASHBOARD" });
     const d = DASHBOARDS[role];
     const labels = new Map(this.registry.definitions().map((m) => [m.key, m.label]));
@@ -61,7 +60,7 @@ export class ReportsController {
   @Get("filters") @AnyStaff(NEEDS)
   async filters(@Req() r: R): Promise<FiltersAnswer> {
     const ctx = staffOf(r);
-    if (!mayReport(ctx.keys)) forbidden("Your role does not let you see reports. Ask your firm's Owner or an Admin if you need it.", "MISSING_PERMISSION");
+    if (!mayReport(ctx.keys)) forbidden(`Your roles include no report permission (${REPORT_KEYS.own}, ${REPORT_KEYS.all} or ${REPORT_KEYS.financial}).`, "MISSING_PERMISSION");
     const zone = await readSetting<string>(this.database(), ctx.firmId, TIME_ZONE.key);
     const people = seesPeople(ctx.keys) ? (await this.database().platformStaff.findMany({ where: firmScope(ctx.firmId), select: { id: true, displayName: true, status: true }, orderBy: [{ displayName: "asc" }, { id: "asc" }] }))
       .map((p) => ({ id: p.id, name: p.displayName, active: p.status === "ACTIVE" })) : undefined;
@@ -72,7 +71,7 @@ export class ReportsController {
   @Post("export") @AnyStaff(NEEDS)
   async export(@Req() r: R, @Body() body: unknown, @Res() res: Response): Promise<void> {
     const ctx = staffOf(r);
-    if (!mayExport(ctx.keys)) forbidden(missingPermission([REPORT_KEYS.export]), "MISSING_PERMISSION");
+    if (!mayExport(ctx.keys)) forbidden(`Exporting a report needs ${REPORT_KEYS.export}. Ask your firm's Owner.`, "MISSING_PERMISSION");
     const parsed = ExportBody.safeParse(body ?? {});
     if (!parsed.success) { const e = queryRefusal(parsed.error); problem(422, "Check the export", e.message, { code: e.code, fields: e.fields }); }
     const { metric, filters } = parsed.data;
@@ -103,7 +102,7 @@ export class ReportsController {
   async query(@Req() r: R, @Body() body: unknown): Promise<ReportAnswer> {
     const ctx = staffOf(r);
     try {
-      if (!mayReport(ctx.keys)) throw new ReportRefused(403, "MISSING_PERMISSION", "Your role does not let you see reports. Ask your firm's Owner or an Admin if you need it.");
+      if (!mayReport(ctx.keys)) throw new ReportRefused(403, "MISSING_PERMISSION", `Your roles include no report permission (${REPORT_KEYS.own}, ${REPORT_KEYS.all} or ${REPORT_KEYS.financial}).`);
       const parsed = ReportQuery.safeParse(body ?? {});   // read here first (PF-28); the run rule reads the same schema again
       if (!parsed.success) throw queryRefusal(parsed.error);
       return await this.registry.query(ctx, parsed.data);

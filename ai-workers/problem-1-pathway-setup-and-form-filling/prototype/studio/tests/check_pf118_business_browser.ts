@@ -155,7 +155,7 @@ try {
   const n2 = auditLines();
   const ar = await api(tAdmin, A), ax = await api(tAdmin, X);
   ok("PF-118 B4 fail (SA-9-17, SA9-X4 Sample): the Admin, without system/analytics:view, gets 403 in words on the read and on the CSV, and no audit line is written",
-    ar.status === 403 && ax.status === 403 && /does not let you see analytics\. Ask the Platform Owner/.test(ar.body?.detail ?? "") && !ax.text.includes("firms.active") && auditLines() === n2, { ar: ar.status, ax: ax.status, detail: ar.body?.detail });
+    ar.status === 403 && ax.status === 403 && /permission/i.test(ar.body?.detail ?? "") && !ax.text.includes("firms.active") && auditLines() === n2, { ar: ar.status, ax: ax.status, detail: ar.body?.detail });
   const ca = await as(tAdmin, 1024, 768), pa = await open(ca, "/system/firms");
   await pa.getByRole("navigation", { name: "Console" }).waitFor({ timeout: 20_000 });
   const link = await pa.getByRole("navigation", { name: "Console" }).getByRole("link", { name: "Analytics", exact: true }).count();

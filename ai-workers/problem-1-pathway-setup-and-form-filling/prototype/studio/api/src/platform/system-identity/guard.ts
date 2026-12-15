@@ -25,7 +25,6 @@ import { PlatformClock } from "../identity/port.ts";
 import { STEP_UP_SECONDS, STEP_UP_WORDS } from "../identity/session/step-up.ts";
 import { SystemIdentity } from "./service.ts";
 import type { CallLine } from "./staff.ts";
-import { missingPermission } from "../../platform/identity/permission-words.ts";
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 // PF-21d: a platform switch's key (POST /api/system/switches/:key, e.g. "platform.data-erasure") is the one /api/system path
@@ -152,7 +151,7 @@ export class SystemGuard implements CanActivate, OnModuleInit {
     const change = this.reflector.getAllAndOverride<boolean>(SYSTEM_CHANGE, targets) === true;
     if (change && !code) req.systemLine = { staff, method: req.method, route, target, reason, device };
     else await this.identity.audit({ staff, method: req.method, route, target, outcome: code ? "REFUSED" : "ALLOWED", code, reason: wantsReason || change ? reason : null, device });
-    if (missing.length) forbidden(missingPermission(missing), "MISSING_PERMISSION");
+    if (missing.length) forbidden(`Your roles do not include the permission this needs (${missing.join(", ")}).`, "MISSING_PERMISSION");
     if (stale) problem(401, "Confirm it's you", `${STEP_UP_WORDS} This change needs a sign-in in the last 5 minutes.`, { code: "STEP_UP_REQUIRED" });   // the same test as the line's (review n3)
     if (badId) problem(404, "Not found", "Not found.", { code: "NOT_FOUND" });
     if (notObject) problem(FIELD_ERROR_STATUS, "Check the details", "Send the details as one JSON object. Nothing was saved.", { code: "INVALID", fields: {} });

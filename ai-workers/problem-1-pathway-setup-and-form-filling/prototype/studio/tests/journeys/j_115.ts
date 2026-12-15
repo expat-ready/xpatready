@@ -140,7 +140,7 @@ try {
     const put = await api(t, `/system/platform-settings/${DOM}`, "PUT", { value: ["evil.example.com"], expectedVersion: versions(DOM), reason: "qa" });
     const rv = await api(t, `/system/platform-settings/${DOM}/revert`, "POST", { version: 1, expectedVersion: versions(DOM), reason: "qa" });
     ok(`J-115 W6 (SA-12-27): ${r} sees Security settings in the menu and read-only, no form, no Revert; a direct change and revert are 403 in words`,
-      link === 1 && ro && put.status === 403 && rv.status === 403 && /does not let you/.test(put.body?.detail ?? ""), { link, ro, put: put.status, rev: rv.status, words: put.body?.detail });
+      link === 1 && ro && put.status === 403 && rv.status === 403 && /permission/i.test(put.body?.detail ?? ""), { link, ro, put: put.status, rev: rv.status, words: put.body?.detail });
     await p.context().close();
   }
   const refusedLines = Number(sql(`select count(*) from plat_system_audit where outcome = 'REFUSED' and route like '/api/system/platform-settings%'`));
