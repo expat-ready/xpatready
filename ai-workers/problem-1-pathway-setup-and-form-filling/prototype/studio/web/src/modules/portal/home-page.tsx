@@ -8,6 +8,8 @@
 // CP1-PORTAL-TODO (R1.62): "To do" above the cases: the open to-dos of every open case whose portal is on (GET /api/portal/todos),
 // earliest due first, undated last; each opens its case's page, where the same item is listed (no new flow). The questionnaire,
 // signing and pay doors are rows of their own (none can issue a fresh link from a portal session yet).
+// CP1-PORTAL-PAY (R1.62; CP-1-60): a "To pay" to-do (door "pay") shows its amount due and opens the same no-login pay page as
+// the emailed link: its button asks POST /api/portal/todos/:id/pay for the page's path, then goes there.
 import * as React from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useParams } from "react-router-dom";
@@ -33,7 +35,10 @@ export type PortalStream = z.infer<typeof PortalStream>;
 
 /** `GET /api/portal/todos` (CP1-PORTAL-TODO): `dueOn` a day (YYYY-MM-DD) or null; `reason` the firm's, when sent back. */
 export const PortalTodo = z.object({ id: z.string(), caseId: z.string(), caseNumber: z.string(), caseTitle: z.string(), kind: z.string(), title: z.string(), person: z.string(),
-  dueOn: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable(), status: z.string(), statusWords: z.string(), reason: z.string().nullable(), door: z.literal("questions").optional() });
+  dueOn: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable(), status: z.string(), statusWords: z.string(), reason: z.string().nullable(), door: z.enum(["questions", "pay"]).optional(),
+  amountDueMinor: z.number().int().optional(), currency: z.enum(["CAD", "USD"]).optional() });
+/** `POST /api/portal/todos/:id/pay` (CP1-PORTAL-PAY): the no-login pay page's path for a payment to-do. */
+const PayDoor = z.object({ path: z.string().regex(/^\/money\/pay\/[0-9a-f]{32}\.[A-Za-z0-9_-]{43}$/) });
 export type PortalTodo = z.infer<typeof PortalTodo>;
 
 /** The pages' own words (concept §5; English only, AG-15-37). copy.ts is (b2)'s; these are (b3)'s two pages. */
@@ -67,6 +72,10 @@ export const HOME = {
   noDue: "No due date",
   firmReason: "Your firm's reason:",
   openTodo: (title: string, person: string) => (person ? `Open ${title}, ${person}` : `Open ${title}`),
+  amountDue: (amount: string) => `Amount due ${amount}`,
+  payTodo: (title: string) => `Pay ${title}`,
+  paying: "Opening the payment page…",
+  payFailed: "We couldn't open the payment page. It may be paid already. Refresh your to-dos and try again.",
   showAllTodos: (n: number) => `Show all ${n}`,
 } as const;
 
@@ -140,13 +149,34 @@ export function UpdateList({ updates, showCase }: { updates: PortalStream["updat
   );
 }
 
-/** One to-do: what, whose and which case, its due day and status, the firm's reason when sent back; one link to its case. */
-function TodoRow({ t, firmKey }: { t: PortalTodo; firmKey: string }) {
+/** "CAD 1,385.00" (the pay page's formatter, as written there; no import from another module's page). */
+const moneyWords = (minor: number, currency: string) => `${currency} ${Math.trunc(minor / 100).toLocaleString("en-CA")}.${String(minor % 100).padStart(2, "0")}`;
+
+/** CP1-PORTAL-PAY: a payment to-do's door: one button that asks for the portal's pay link, then opens the pay page. */
+function PayButton({ t, token }: { t: PortalTodo; token: string }) {
+  const [state, setState] = React.useState<"idle" | "busy" | "failed">("idle");
+  const go = async () => {
+    setState("busy");
+    try { window.location.assign(PayDoor.parse(await portalApi(`/todos/${encodeURIComponent(t.id)}/pay`, { method: "POST", token })).path); }
+    catch { setState("failed"); }
+  };
+  return (
+    <>
+      <Button type="button" className="self-start" disabled={state === "busy"} aria-label={HOME.payTodo(t.title)} onClick={() => void go()} data-todo-door="pay" data-todo-title>{state === "busy" ? HOME.paying : HOME.payTodo(t.title)}</Button>
+      {state === "failed" ? <p role="alert" className="text-base" data-todo-pay-failed>{HOME.payFailed}</p> : null}
+    </>
+  );
+}
+
+/** One to-do: what, whose and which case, its due day and status, the firm's reason when sent back; one link to its case
+ *  (a payment to-do: its amount due and its Pay button instead). */
+function TodoRow({ t, firmKey, token }: { t: PortalTodo; firmKey: string; token: string }) {
   return (
     <li className="flex flex-col gap-1 rounded-lg border border-border bg-surface-raised p-4" data-portal-todo={t.id} data-todo-status={t.status}>
-      <Link to={`/portal/${encodeURIComponent(firmKey)}/cases/${encodeURIComponent(t.caseId)}${t.door === "questions" ? `/questions?todo=${encodeURIComponent(t.id)}` : ""}`} aria-label={HOME.openTodo(t.title, t.person)} data-todo-door={t.door ?? "case"}
-        className="inline-flex min-h-11 items-center self-start text-base font-semibold text-text-link underline outline-none [overflow-wrap:anywhere] focus-visible:ring-2 focus-visible:ring-primary" dir="auto" data-todo-title>{t.title}</Link>
-      <p className="text-sm text-text-muted [overflow-wrap:anywhere]"><span dir="auto">{t.person}</span> · <span className="whitespace-nowrap tabular-nums" data-todo-case>{t.caseNumber}</span> · <span dir="auto">{t.caseTitle}</span></p>
+      {t.door === "pay" ? <PayButton t={t} token={token} /> : <Link to={`/portal/${encodeURIComponent(firmKey)}/cases/${encodeURIComponent(t.caseId)}${t.door === "questions" ? `/questions?todo=${encodeURIComponent(t.id)}` : ""}`} aria-label={HOME.openTodo(t.title, t.person)} data-todo-door={t.door ?? "case"}
+        className="inline-flex min-h-11 items-center self-start text-base font-semibold text-text-link underline outline-none [overflow-wrap:anywhere] focus-visible:ring-2 focus-visible:ring-primary" dir="auto" data-todo-title>{t.title}</Link>}
+      {t.door === "pay" && t.amountDueMinor !== undefined && t.currency ? <p className="text-base font-medium tabular-nums" data-todo-amount={t.amountDueMinor}>{HOME.amountDue(moneyWords(t.amountDueMinor, t.currency))}</p> : null}
+      <p className="text-sm text-text-muted [overflow-wrap:anywhere]">{t.person ? <><span dir="auto">{t.person}</span> · </> : null}<span className="whitespace-nowrap tabular-nums" data-todo-case>{t.caseNumber}</span> · <span dir="auto">{t.caseTitle}</span></p>
       <p className="flex flex-wrap gap-2 text-sm">
         <span className="rounded-full border border-border px-2 py-0.5" data-todo-status-words>{t.statusWords}</span>
         {t.dueOn ? <time dateTime={t.dueOn} data-todo-due={t.dueOn}>{HOME.due(dayWords(t.dueOn))}</time> : <span data-todo-due="">{HOME.noDue}</span>}
@@ -158,12 +188,12 @@ function TodoRow({ t, firmKey }: { t: PortalTodo; firmKey: string }) {
 
 /** The first TODO_FOLD to-dos (the soonest due), the rest behind "Show all n" (a fresh case misses many answers). */
 const TODO_FOLD = 5;
-function TodoList({ todos, firmKey }: { todos: PortalTodo[]; firmKey: string }) {
+function TodoList({ todos, firmKey, token }: { todos: PortalTodo[]; firmKey: string; token: string }) {
   const [all, setAll] = React.useState(false);
   const shown = all ? todos : todos.slice(0, TODO_FOLD);
   return (
     <>
-      <ol id="portal-todo-list" className="flex flex-col gap-3" data-portal-todo-count={todos.length}>{shown.map((t) => <TodoRow key={t.id} t={t} firmKey={firmKey} />)}</ol>
+      <ol id="portal-todo-list" className="flex flex-col gap-3" data-portal-todo-count={todos.length}>{shown.map((t) => <TodoRow key={t.id} t={t} firmKey={firmKey} token={token} />)}</ol>
       {todos.length > TODO_FOLD ? <button type="button" className="min-h-11 self-start text-sm font-medium text-text-link underline" aria-expanded={all} aria-controls="portal-todo-list" onClick={() => setAll(!all)} data-todo-fold>
         <FoldArrow open={all} />{all ? HOME.showLess : HOME.showAllTodos(todos.length)}</button> : null}
     </>
@@ -200,7 +230,7 @@ export function HomePage(s: SignedIn) {
         <h2 id="portal-todos" tabIndex={-1} className="text-lg font-semibold outline-none">{HOME.toDo}</h2>
         {todos.isPending ? <Loading label={COPY.loading} rows={2} />
           : todos.isError ? <ReadFailed problem={todos.error} retry={() => void todos.refetch()} what="todos" headingId="portal-todos" />
-          : todos.data.length ? <TodoList todos={todos.data} firmKey={firmKey} />
+          : todos.data.length ? <TodoList todos={todos.data} firmKey={firmKey} token={s.token} />
           : <p className="text-base" data-portal-no-todos>{HOME.noTodos}</p>}
       </section>
       <section aria-labelledby="portal-cases" className="flex flex-col gap-3" data-portal-cases={cases.isPending ? "loading" : cases.isError ? "error" : cases.data.length ? "cases" : "empty"}>

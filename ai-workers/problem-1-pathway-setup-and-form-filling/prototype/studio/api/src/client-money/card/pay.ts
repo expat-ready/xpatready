@@ -16,13 +16,22 @@
 // A deposit invoice (FO-7w1's `deposit`: it bills a retainer's "On signing" row, AG-6-61) takes no pay link, as a trust
 // request takes none: card money goes only into operating (P-567 (3)). PF-27's firmAllows is not on main: `payAllowed` stands in for it (Lead 4 on #3633, (1)).
 // Legal reading of card-into-operating: Unconfirmed: no counsel.
+// CP1-PORTAL-PAY (R1.62; CP-1-60, MS-D6(3), MS-D22(1), AG10-D4): the portal's door into the same pay page.
+//   * clientDue: the signed-in client's invoices that take a pay link now (notPayable), billed to the client's own person
+//     on one of the cases the portal names (its own, open, portal on), with the amount due; nothing written.
+//   * clientLink: a fresh token for one of those invoices, its SHA-256 stored in `portal_pay_token_hash` (never the token),
+//     one audit line as the client (`person:<id>`). The emailed link's `pay_link_token_hash` is never read or written here,
+//     so the emailed link keeps working; a new portal issue replaces only the portal's own earlier token. Anything else
+//     (another client's or firm's invoice, paid, credited, written off, a draft, a deposit, a trust request, a firm that
+//     takes no payment) is the portal's one 404. No staff key is asked; staff `makeLink` is unchanged.
+//   * The public door (read, session) opens an invoice by either hash: the same page, amount and currency.
 import { createHash, randomBytes } from "node:crypto";
 import type { Prisma, PrismaClient } from "@prisma/client";
 import type { AuditPort } from "../../../../ports/audit.ts";
 import type { ClockPort } from "../../../../ports/clock.ts";
 import type { InvoiceView } from "../../../../ports/client-money.ts";
 import { staffActor } from "../../../../ports/staff.ts";
-import { firmScope, withFirm } from "../../platform/firm-scope.ts";
+import { firmScope, notInFirm, withFirm } from "../../platform/firm-scope.ts";
 import { problem, type StaffContext } from "../../platform/identity/keys.ts";
 import { logPort } from "../../platform/observability/log.ts";
 import { localDate, readFirmCalendar } from "../../platform/calendar/working-days.ts";
@@ -112,13 +121,55 @@ export class CardPay {
     return { invoiceId: id, number: v.number, currency: v.currency, amountDueMinor: v.dueMinor, url: `${this.p.appUrl}${PAY_PATH}/${token}` };
   }
 
+  /** CP1-PORTAL-PAY: the client's invoices that take a pay link now, on `caseIds` (the portal's own, open, portal-on
+   *  cases), billed to the client's own person: each with its case and amount due, oldest issued first. Writes nothing. */
+  async clientDue(firmId: string, personId: string, caseIds: readonly string[]): Promise<ClientDue[]> {
+    if (!caseIds.length || !UUID.test(personId)) return [];
+    return withFirm(firmId, async () => {
+      if (!(await payAllowed(this.db, firmId))) return [];
+      const tx = this.db as unknown as Tx, today = await firmDay(tx, firmId, this.p.clock.now());
+      const rows = await this.db.moneyInvoice.findMany({ where: firmScope(firmId, { personId, caseId: { in: [...caseIds] }, issuedAt: { not: null }, deposit: false }), orderBy: [{ issuedAt: "asc" }, { id: "asc" }], select: { id: true, caseId: true } });
+      const out: ClientDue[] = [];
+      for (const r of rows) {
+        const f = await invoiceFacts(tx, firmId, r.id, today);
+        if (f && !notPayable(f.view)) out.push({ invoiceId: r.id, caseId: r.caseId!, number: f.view.number ?? "", currency: f.view.currency, amountDueMinor: f.view.dueMinor, dueDate: f.view.dueDate });
+      }
+      return out;
+    });
+  }
+
+  /** CP1-PORTAL-PAY: the portal's pay link for one invoice `clientDue` lists for this client on `caseId` (else the portal's
+   *  one 404), under the invoice's row lock: a fresh token, only its hash stored beside the emailed link's, one audit line
+   *  as the client. `actor` is the client's audit word (`person:<id>`). */
+  async clientLink(firmId: string, personId: string, caseId: string, invoiceId: string, actor: string): Promise<{ invoiceId: string; number: string; currency: "CAD" | "USD"; amountDueMinor: number; url: string; path: string }> {
+    const gone = (): never => notInFirm("invoice");
+    if (!UUID.test(invoiceId) || !UUID.test(caseId) || !UUID.test(personId)) return gone();
+    const id = invoiceId.toLowerCase(), firm = firmScope(firmId).firmId, token = `${firm.replace(/-/g, "")}.${randomBytes(32).toString("base64url")}`;
+    const v = await withFirm(firm, () => this.db.$transaction(async (tx) => {
+      await tx.$queryRaw`select 1 from money_invoice where firm_id = ${firm}::uuid and id = ${id}::uuid for update`;
+      const row = await tx.moneyInvoice.findFirst({ where: firmScope(firm, { id, personId, caseId: caseId.toLowerCase(), issuedAt: { not: null }, deposit: false }), select: { portalPayTokenHash: true } });
+      if (!row || !(await payAllowed(tx, firm))) return gone();
+      const f = await invoiceFacts(tx, firm, id, await firmDay(tx, firm, this.p.clock.now()));
+      if (!f || notPayable(f.view)) return gone();
+      await tx.moneyInvoice.updateMany({ where: firmScope(firm, { id }), data: { portalPayTokenHash: sha(token) } });
+      const had = row.portalPayTokenHash !== null;
+      await this.p.audit.record(tx, { firmId: firm, actor, action: "invoice.portal_pay_link_made", entity: "money_invoice", entityKey: id,
+        summary: `Pay link opened from the client portal for ${f.view.number}: ${f.view.currency} ${MONEY(f.view.dueMinor)} due; the emailed link keeps working${had ? "; the portal's earlier link stops working" : ""}.`,
+        detail: { invoiceId: id, number: f.view.number, dueMinor: f.view.dueMinor, from: "client-portal", replaced: had }, before: { portalPayLink: had ? "set" : "none" }, after: { portalPayLink: "set" } });
+      return f.view;
+    }, { timeout: 30_000 }));
+    const path = `${PAY_PATH}/${token}`;
+    return { invoiceId: id, number: v.number ?? "", currency: v.currency, amountDueMinor: v.dueMinor, url: `${this.p.appUrl}${path}`, path };
+  }
+
   /** The link's invoice, as its firm (else the one 404). */
   private open<T>(token: unknown, fn: (tx: PrismaClient, firmId: string, view: InvoiceView, firm: Firm) => Promise<T>): Promise<T> {
     const m = typeof token === "string" ? PAY_TOKEN.exec(token) : null;
     if (!m) return notWork();
     const firmId = m.slice(1, 6).join("-");
     return withFirm(firmId, async () => {
-      const inv = await this.db.moneyInvoice.findFirst({ where: { firmId, payLinkTokenHash: sha(token as string) }, select: { id: true } });
+      const h = sha(token as string);   // CP1-PORTAL-PAY: the emailed link's hash or the portal's own, the same page
+      const inv = await this.db.moneyInvoice.findFirst({ where: { firmId, OR: [{ payLinkTokenHash: h }, { portalPayTokenHash: h }] }, select: { id: true } });
       if (!inv) return notWork();
       const f = await invoiceFacts(this.db as unknown as Tx, firmId, inv.id, await firmDay(this.db as unknown as Tx, firmId, this.p.clock.now()));   // Lead 7 (review I1): the firm's day, as the staff view
       if (!f || notPayable(f.view)) return notWork();   // paid in full, credited, written off: the link stops working
@@ -347,6 +398,8 @@ export class CardPay {
   }
 }
 
+/** CP1-PORTAL-PAY: one invoice a signed-in client can pay now, on one of their cases. */
+export type ClientDue = { invoiceId: string; caseId: string; number: string; currency: "CAD" | "USD"; amountDueMinor: number; dueDate: string | null };
 /** #4662 review I1: of these signers (holding an invoice), the ones whose link has ended (the door's answer: the request
  *  updated, withdrawn, declined or past its expiry). Client money never reads front office's tables. */
 export type FreeOf = (firmId: string, signerIds: string[]) => Promise<string[]>;

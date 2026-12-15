@@ -303,6 +303,10 @@ model MoneyInvoice {
   /// FO-6j: the client signer (fo_signer.id) whose signed link took this invoice's pay link; written once by client
   /// money, no foreign key across the module wall. One invoice per signer (a partial unique index, in SQL).
   signingSignerId             String?            @map("signing_signer_id") @db.Uuid
+  /// CP1-PORTAL-PAY: the SHA-256 in hex of the pay token the client portal issued last for this invoice, never the token;
+  /// unique per firm (a partial index, in SQL). Beside pay_link_token_hash: neither replaces the other (the emailed link
+  /// keeps working); a new portal issue replaces only this one.
+  portalPayTokenHash          String?            @map("portal_pay_token_hash")
 
   settings     MoneyPaymentSettings @relation(fields: [firmId], references: [firmId], onDelete: Restrict, onUpdate: Restrict)
   lines        MoneyInvoiceLine[]
