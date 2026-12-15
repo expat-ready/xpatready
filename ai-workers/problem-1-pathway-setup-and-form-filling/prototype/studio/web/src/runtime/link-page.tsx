@@ -63,6 +63,8 @@ export function LinkApp() {
   const qc = useQueryClient();
   const end = React.useCallback((words: string | null) => { store.del(SESSION); setStored(null); setEnded(words); qc.removeQueries({ queryKey: ["link"] }); }, [qc]);
   const firm = useLinkMe(stored?.session ?? null).data?.firm ?? null; // F-10 (QA-1306): the header names the firm once known
+  // F-10 (QA-1306): the tab names the firm too, as the portal's pages do ("<page> · <firm>"); the app's name until it is known.
+  React.useEffect(() => { const before = document.title; document.title = firm ? `Your questions · ${firm}` : "Your questions · ExpatReady"; return () => { document.title = before; }; }, [firm]);
   return (
     <Frame area="outside" title={firm ?? "Your questions"}
       controls={<span className="flex shrink-0 items-center gap-2">

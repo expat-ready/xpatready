@@ -92,7 +92,7 @@ const body = async (p) => p.locator("body").innerText();
         const t = await body(q), tab = await q.title();
         if (rec === "on") {
           ok('QA-1306 pass: the client\'s first page names the firm and has no "Unconfirmed: no counsel"', !/Unconfirmed: no counsel/.test(t) && t.includes(`Your answers go to ${FIRM}`), t.split("\n").find((l) => /answers go to/.test(l)));
-          ok("QA-1306 pass: the client's page is named for the firm (header title and tab)", tab.startsWith(FIRM), tab);
+          ok("QA-1306 pass: the client's page is named for the firm (header title and tab)", tab === `Your questions · ${FIRM}`, tab);
         } else ok('QA-1306 fail-side: with recording off our counsel tag is shown (the switch hides it)', /Unconfirmed: no counsel/.test(t) && t.includes(`Your answers go to ${FIRM}`));
         await q.context().close();
       } else ok(`QA-1306: a link email arrived (recording ${rec})`, false, "no link email");
