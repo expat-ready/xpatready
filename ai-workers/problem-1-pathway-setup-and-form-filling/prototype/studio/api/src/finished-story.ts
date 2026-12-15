@@ -483,11 +483,13 @@ async function copyOf(r: Routes, officer: string, caseId: string, i: { form?: st
   throw new Stop(`Fill ${i.form}: still filling after 90 s`);
 }
 
+/** QA-1307: a person's name as the Clients page shows it, for matching one person: spaces and letter case aside. */
+export const personKey = (v: string) => v.normalize("NFKC").replace(/\s+/g, " ").trim().toLowerCase();
+
 /** QA-1307: whether the demo front office (samples/demo-front-office.json) signs this person's retainer, which wins the
  *  prospect and so makes them the firm's client (FO-8, case-clients/prospect-won.ts). */
 export function wonInFrontOffice(name: string, file: Pick<DemoFrontOfficeFile, "leads"> = JSON.parse(readFileSync(join(STUDIO, "samples", "demo-front-office.json"), "utf8"))): boolean {
-  const key = (v: string) => v.normalize("NFKC").replace(/\s+/g, " ").trim().toLowerCase();
-  return file.leads.some((l) => l.retainer?.signed === true && key(`${l.givenNames} ${l.familyName}`) === key(name));
+  return file.leads.some((l) => l.retainer?.signed === true && personKey(`${l.givenNames} ${l.familyName}`) === personKey(name));
 }
 
 /** QA-1307: `find` read again until it gives a client id, at most `waitMs` (then null). A won prospect's client is made by

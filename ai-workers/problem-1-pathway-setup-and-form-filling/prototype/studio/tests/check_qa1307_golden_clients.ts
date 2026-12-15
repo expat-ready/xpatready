@@ -50,11 +50,12 @@ ok("U8 a person the front office does not win is not", !wonInFrontOffice("Rafael
 const PORT = process.argv[2] ? Number(process.argv[2]) : null, DB = process.argv[3];
 if (PORT) {
   if (PORT === 4400 || !DB) { console.log("refused: run on an isolated copy with its database name, never the demo (:4400)"); process.exit(2); }
-  const run = spawnSync("bash", [join(import.meta.dirname, "..", "tools", "demo-golden.sh"), String(PORT)], { encoding: "utf8", timeout: 1_200_000 });
+  const run = spawnSync("bash", [join(import.meta.dirname, "..", "tools", "demo-golden.sh"), String(PORT)], { encoding: "utf8", timeout: 1_080_000 });   // under run-suites.sh's 1200 s per suite, so a slow run prints its own FAIL (review N1)
   const out = `${run.stdout}${run.stderr}`;
   console.log(out.trim().split("\n").map((l) => `   | ${l}`).join("\n"));
   ok("C1 demo-golden.sh exits 0", run.status === 0, run.status);
   ok("C2 its check says each person once", /^clients: each person once$/m.test(out), out.split("\n").find((l) => l.startsWith("clients:")));
+  ok("C2b its check says the thin case is opened for its principal's client", new RegExp(`^thin case: ${storySample().thin_case.reference} opened for ${principal} \\(CL-\\d{5}\\)$`, "m").test(out), out.split("\n").find((l) => l.startsWith("thin case:")));
   const db = new PrismaClient({ adapter: new PrismaPg({ connectionString: `postgresql://xr_studio@127.0.0.1:54329/${DB}`, options: "-c TimeZone=UTC" }) });
   try {
     // The database's own count, beside the check's: read as the table owner, every firm of the copy.
