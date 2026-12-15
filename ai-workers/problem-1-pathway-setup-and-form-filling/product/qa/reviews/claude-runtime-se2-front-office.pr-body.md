@@ -1,6 +1,6 @@
 Title: migration: runtime: SE-2 — the Sample firm's front office and accounts person, Admin + Billing and finance (R1.80)
 
-Migration: `20261213180000_audit__se2_front_office_actor` (one `CREATE OR REPLACE FUNCTION aud_event_actor_type`, `user-F` added; Lead 7's ruling 2 on #6896). Shared contract: `ports/audit.ts` `CaseActor` gains `user-F`. Item: R1.80 (Should). Row: SE-2 (BACKLOG, "Ready rows, shaped SHAPE-SE").
+Migration: `20261215110000_audit__se2_front_office_actor` (one `CREATE OR REPLACE FUNCTION aud_event_actor_type`, `user-F` added; Lead 7's ruling 2 on #6896). Shared contract: `ports/audit.ts` `CaseActor` gains `user-F`. Item: R1.80 (Should). Row: SE-2 (BACKLOG, "Ready rows, shaped SHAPE-SE").
 
 ## What and why
 The Sample firm gets its front office and accounts person (founder A629: "users with different of admin"; `design/sample-estate-2026-12.md` §2a): **one Sample staff member, `user-F` (a realistic Sample name by IR-2b's rule), with exactly ADMIN and BILLING_FINANCE**, seeded like the other staff, and on the Mac persona switch.
