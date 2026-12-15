@@ -203,7 +203,8 @@ function suitesImporting(targets) {
 function pathPattern(path) {
   const segs = path.replace(/^\/+|\/+$|\/\*$/g, "").split("/").filter(Boolean);
   if (!segs.length || segs[0].startsWith(":") || segs[0] === "*") return null;   // "/" or ":id" alone: too general to look up
-  return segs.map((s) => s.startsWith(":") ? "(?:\\$\\{[^}\\n]*\\}|[A-Za-z0-9_.~%-]+)" : esc(s)).join("/") + "(?![A-Za-z0-9_/-])";
+  // "/cases/*" stands for /cases and every address below it (SUITE-ROUTE-MONEY): /cases/abc/forms opens it too.
+  return segs.map((s) => s.startsWith(":") ? "(?:\\$\\{[^}\\n]*\\}|[A-Za-z0-9_.~%-]+)" : esc(s)).join("/") + (/\/\*$/.test(path) ? "(?![A-Za-z0-9_-])" : "(?![A-Za-z0-9_/-])");
 }
 // The suites that call an endpoint (its path pattern), remembered.
 const SETUP_SHARE = 1 / 3, callerMemo = new Map();
@@ -212,7 +213,11 @@ const exportedNames = (f) => [...read(f).matchAll(/export\s+(?:default\s+)?(?:as
 
 // ---- web: App.tsx's routes and the names it takes from each file
 const APP = `${S}/web/src/App.tsx`, appSrc = read(APP);
-const appRoutes = [...appSrc.matchAll(/<Route\s+path="([^"]+)"\s+element=\{<([A-Z][A-Za-z0-9_]*)/g)].map((m) => ({ path: m[1], el: m[2] }));
+// SUITE-ROUTE-MONEY: every component in a route's element is that route's (/cases/* is <KnownPerson><RuntimeApp /></KnownPerson>;
+// before, only KnownPerson was read, so RuntimeApp, and every file of the case workspace, counted as the shell: every
+// browser suite).
+const appRoutes = [...appSrc.matchAll(/<Route\s+path="([^"]+)"\s+element=\{(<[^{}]*?)\}\s*\/>/g)]
+  .flatMap((m) => [...m[2].matchAll(/<([A-Z][A-Za-z0-9_]*)/g)].map((c) => ({ path: m[1], el: c[1] })));
 const appImports = new Map();   // file -> names App.tsx imports from it
 for (const m of appSrc.matchAll(/import\s+(?:type\s+)?\{([^}]+)\}\s+from\s+"(@\/[^"]+)"/g)) {
   const f = [...importsOf(APP)].find((x) => x.startsWith(`${S}/web/src/${m[2].slice(2)}.`) || x.startsWith(`${S}/web/src/${m[2].slice(2)}/index.`));
@@ -224,6 +229,40 @@ for (const m of appSrc.matchAll(/const\s+([A-Z][A-Za-z0-9_]*)\s*=\s*lazyPage\(\s
   if (f) appImports.set(f, [...(appImports.get(f) ?? []), m[1]]);
 }
 const webFiles = walk(`${S}/web/src`).filter((f) => /\.(tsx?|mjs)$/.test(f));
+// SUITE-ROUTE-MONEY (Lead 3, 15 Dec): a module's pages are routed in web/src/modules/<module>/routes.tsx (PF-1's seam;
+// modules.tsx gathers them with import.meta.glob, which the import graph cannot follow), not in App.tsx. Before this, every
+// module page (the Money pages among them) found no route and ran every browser suite (399; three CI parts past their 50
+// minutes on 15 Dec). Each routes.tsx line `{ path: "...", element: <X ... /> }` binds its path to the files the element's
+// components come from (const X = lazyPage(() => import("./y")...) or import { X } from "./y"); a page file gets the
+// paths whose component file it is or reaches by import. A line this cannot read leaves the page as before: no route, every
+// browser suite. A file the shell reaches keeps the old rule. A routes.tsx itself serves its own paths, but changed it still
+// runs every browser suite (modules.tsx loads every routes.tsx into the one route block); only when the graph reaches it
+// (an endpoint named in it, as front-door/routes.tsx names /api/public/coverage) does it add just its own pages' suites,
+// as the shell does (shell: true, B121 below).
+const ROUTES_FILE = /\/web\/src\/modules\/.+\/routes\.tsx$/;
+const moduleRoutes = webFiles.filter((f) => ROUTES_FILE.test(f)).flatMap((rf) => {
+  const src = read(rf), from = new Map();   // component name -> the files it comes from
+  const resolve = (spec) => [...importsOf(rf)].find((x) => {
+    const base = spec.startsWith("@/") ? `${S}/web/src/${spec.slice(2)}` : normalize(join(dirname(rf), spec));
+    return [".tsx", ".ts", "/index.tsx", "/index.ts"].some((e) => x === `${base}${e}`) || x === base;
+  });
+  // const X = lazyPage(...): every import("...") from there to the next top-level statement (the portal's lazy pages load
+  // a gate and a page together, PortalAccount = states + account-page).
+  const add = (n, x) => from.set(n, new Set([...(from.get(n) ?? []), x]));
+  for (const m of src.matchAll(/^const\s+([A-Z][A-Za-z0-9_]*)\s*=\s*lazyPage\(([\s\S]*?)(?=^(?:const|let|function|export|import)\b|(?![\s\S]))/gm)) {
+    for (const i of m[2].matchAll(/import\(\s*["']([^"']+)["']\s*\)/g)) { const x = resolve(i[1]); if (x) add(m[1], x); }
+  }
+  for (const m of src.matchAll(/import\s+(?:type\s+)?\{([^}]+)\}\s+from\s+["']([^"']+)["']/g)) {
+    const x = resolve(m[2]); if (!x) continue;
+    for (const n of m[1].split(",").map((s) => s.trim().replace(/^type\s+/, "").split(/\s+as\s+/).pop()).filter(Boolean)) add(n, x);
+  }
+  const out = [];
+  for (const line of src.split("\n")) {
+    const m = line.match(/\bpath:\s*"([^"]+)"\s*,\s*element:\s*(<.*)$/); if (!m) continue;
+    for (const c of m[2].matchAll(/<([A-Z][A-Za-z0-9_]*)/g)) for (const file of from.get(c[1]) ?? []) out.push({ path: m[1], file, src: rf });
+  }
+  return out;
+});
 function webPick(f) {
   const rel = f.slice(`${S}/web/`.length);
   if (!rel.startsWith("src/") || /^src\/(App\.tsx|main\.tsx|env\.d\.ts|lib\/|styles\/)/.test(rel) || !/\.(tsx?)$/.test(rel)) return { browser: `${rel}: shared by every page`, shell: true };
@@ -231,7 +270,8 @@ function webPick(f) {
   const names = new Set(), shell = [];
   for (const x of reach) for (const n of appImports.get(x) ?? []) (appRoutes.some((r) => r.el === n) ? names.add(n) : shell.push(n));
   if (shell.length) return { browser: `${rel}: used by the shell around every page (${shell.slice(0, 3).join(", ")})`, shell: true };
-  const routes = appRoutes.filter((r) => names.has(r.el)).map((r) => r.path);
+  const routes = [...new Set([...appRoutes.filter((r) => names.has(r.el)).map((r) => r.path),
+    ...moduleRoutes.filter((r) => ROUTES_FILE.test(f) ? r.src === f : reach.has(r.file)).map((r) => r.path)])];
   const pats = routes.map((r) => [r, pathPattern(r)]).filter(([, p]) => p);
   // A route too general to look up ("/", the Immigration programs home) cannot be matched to suites: every browser suite.
   const general = routes.find((r) => !pathPattern(r));
@@ -245,6 +285,7 @@ function webPick(f) {
     if (r) out.set(n, `${rel} serves ${r[0]}`); else if (c) out.set(n, `${rel}: names ${c}`);
   }
   if (general) return { browser: `${rel} serves ${general}, too general to look up`, picks: out, home: general === "/" };
+  if (ROUTES_FILE.test(f)) return { browser: `${rel}: a module's routes file (modules.tsx loads it with every page)`, picks: out, shell: true };
   if (!out.size) return { browser: `${rel}: ${routes.length ? `no browser suite opens ${routes.join(", ")}` : "no route found"}` };
   return { picks: out };
 }
