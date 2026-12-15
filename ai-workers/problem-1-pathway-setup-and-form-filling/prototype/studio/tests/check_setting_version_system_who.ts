@@ -31,6 +31,8 @@ const ins = (version: number | string, by: string, value = `["expatready.com", "
 const snapshot = (db: string) => sqlOn(db, `select string_agg(key || '|' || version || '|' || value::text || '|' || changed_by || '|' || reason, E'\\n' order by key, version) from plat_setting_version`);
 const facts = /plat_setting_version_facts_set/, kept = /plat_setting_version_kept/, next = /plat_setting_version_next|duplicate key/;
 const all = readdirSync(MIG).filter((x) => /^\d{14}_/.test(x)).sort();
+// review N2: the check's own text, as the database keeps it
+const checkDef = (db: string) => sqlOn(db, "select pg_get_constraintdef(oid) from pg_constraint where conname = 'plat_setting_version_facts_set'");
 const fresh = (db: string) => { execFileSync(join(BIN, "dropdb"), [...PG, "--if-exists", "--force", db]); execFileSync(join(BIN, "createdb"), [...PG, db]); };
 
 try {
@@ -39,7 +41,11 @@ try {
   for (const d of all.filter((x) => x < NAME)) fileOn(DB, join(MIG, d, "migration.sql"));
   // ---------------------------------------------------------------- before: the registry refuses a system: word
   ok("before the migration: a system: version is refused by plat_setting_version_facts_set", refusedOn(DB, ins(newest(DB) + 1, "system:staging-content-staff"), facts));
+  const defBefore = checkDef(DB);
   fileOn(DB, join(MIG, NAME, "migration.sql"));
+  const defAfter = checkDef(DB);
+  ok("the check is the same text with only `system` added to the who words (pg_get_constraintdef, word for word)",
+    defBefore.includes("(staff|seed):") && defAfter === defBefore.replace("(staff|seed):", "(staff|seed|system):") && defAfter !== defBefore, { defBefore, defAfter });
   // ---------------------------------------------------------------- right after it (the later migrations not yet applied)
   const v1 = newest(DB);
   sqlOn(DB, ins(v1 + 1, "system:staging-content-staff"));
@@ -69,7 +75,9 @@ try {
   fresh(DB2);
   for (const d of all) fileOn(DB2, join(MIG, d, "migration.sql"));
   sqlOn(DB2, "create table if not exists _prisma_migrations (migration_name text)");
+  const defMigrated = checkDef(DB2);
   fileOn(DB2, rollback);
+  ok("rollback.sql puts PF-115's check back word for word (pg_get_constraintdef)", checkDef(DB2) === defMigrated.replace("(staff|seed|system):", "(staff|seed):") && checkDef(DB2) !== defMigrated, { rolledBack: checkDef(DB2) });
   ok("rollback.sql (no system: version) puts the old check back: system: refused, staff: accepted",
     refusedOn(DB2, ins(newest(DB2) + 1, "system:staging-content-staff"), facts) && (sqlOn(DB2, ins(newest(DB2) + 1, "staff:x")), true));
 } finally {

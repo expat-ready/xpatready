@@ -15,16 +15,19 @@
 // STAGING-SAMPLE-DOMAIN (Lead 4, 15 Dec): before the people are made, when PLATFORM_ENVIRONMENT=test and the Sample domain
 // expatready.example.com is missing from staff.approved_email_domains (PF-115; the guard refuses their sessions without
 // it, SA-12-28), this task appends a NEW version of that setting (write-once: no version is ever edited): the old list
-// plus expatready.example.com, under the registry's own key lock and checked by the key's own schema, signed
+// plus expatready.example.com, under the registry's own key lock (it orders this write after any writer already
+// holding it; a version that lands while this run waits makes its insert fail, refused in words, exit 2, nothing
+// written, rerun) and checked by the key's own schema, signed
 // system:staging-content-staff with the reason 'Sample content staff on staging (STAGING-SAMPLE-DOMAIN)', in the same
 // transaction as the people (a refusal writes neither). No line in our staff's trail: it takes only our staff as the actor.
 // A dry run only prints 'Would add expatready.example.com to staff.approved_email_domains (version N+1)'; a rerun changes
-// nothing; PLATFORM_ENVIRONMENT=production, or anything other than test, is refused in words, exit 2, and writes nothing.
+// nothing; PLATFORM_ENVIRONMENT=production, or anything other than test (also one the settings loader refuses, such as
+// Test or none), is refused in words, exit 2, and writes nothing.
 // Prints counts and emails only (Sample addresses), never a sub. Exit 0 done (or, dry, nothing refused), 2 refused, 1 an error.
 import type { PrismaClient } from "@prisma/client";
 import { pathToFileURL } from "node:url";
 import { Db } from "../api/src/core.ts";
-import { platformConfig } from "../api/src/platform/config/settings.ts";
+import { ConfigRefused, platformConfig } from "../api/src/platform/config/settings.ts";
 import { PLATFORM_SETTINGS } from "../api/src/platform/platform-settings/service.ts";
 import { SAMPLE_SYSTEM_STAFF } from "../api/src/platform/system-identity/sample-staff.ts";
 
@@ -71,6 +74,11 @@ export function settingsRefusal(c: Settings, expectPool: string): string | null 
 }
 
 export type Result = { code: 0 | 1 | 2; lines: string[] };
+/** A concurrent write that undid this run's transaction: a unique key taken meanwhile, or a serialization or write conflict. */
+export function raced(e: unknown): boolean {
+  const code = (e as { code?: unknown })?.code, meta = JSON.stringify((e as { meta?: unknown })?.meta ?? "");
+  return code === "P2002" || code === "P2034" || /\b(40001|40P01)\b/.test(meta) || /could not serialize access/.test(e instanceof Error ? e.message : "");
+}
 type DbLike = Pick<PrismaClient, "platSystemStaff" | "platSystemRoleGrant" | "platSettingVersion" | "$transaction">;
 
 /** The rows made or checked (or, dry, what would be). Read and written in one serializable transaction (break m3: a row
@@ -79,9 +87,14 @@ export async function linkContentStaff(db: DbLike, c: Settings, a: Args): Promis
   const settings = settingsRefusal(c, a.expectPool);
   if (settings) return { code: 2, lines: [settings] };
   const lines: string[] = [];
-  const refused = await db.$transaction(async (db) => {   // db: the transaction
-    // STAGING-SAMPLE-DOMAIN: the registry's own key lock (PlatformSettingService.write's) first, before the transaction's
-    // snapshot, so the newest version read below is the one the new version follows (a real run only; a dry run reads only)
+  let refused: string[] | null;
+  try {
+  refused = await db.$transaction(async (db) => {   // db: the transaction
+    // STAGING-SAMPLE-DOMAIN: the registry's own key lock (PlatformSettingService.write's), a real run only. Under
+    // Serializable this first statement also takes the transaction's snapshot, BEFORE it waits for the lock (review I1): a
+    // version another writer commits while this waits is not seen below, so this run's insert of the same number fails on
+    // the unique index (or a write conflict). That failure is answered below as a refusal in words, exit 2, nothing
+    // written; a rerun reads the new version. The lock orders this write after any writer already holding it.
     if (!a.dryRun) await db.$executeRaw`select pg_advisory_xact_lock(hashtext('plat_setting_version'), hashtext(${DOMAINS_KEY}))`;
     const refusals: string[] = [];
     type Plan = { email: string; sub: string | null; name: string; role: string; staffId: string | null; setSubject: boolean; addGrant: boolean };
@@ -101,6 +114,7 @@ export async function linkContentStaff(db: DbLike, c: Settings, a: Args): Promis
       plans.push({ ...s, name: p.displayName, role: p.role, staffId: row.id, setSubject: !row.identitySubject, addGrant: !row.grants.some((g) => g.roleCode === p.role) });
     }
     // STAGING-SAMPLE-DOMAIN: the Sample domain on the approved staff domains; the newest version checked by the key's schema.
+    // A guard for any later caller: settingsRefusal above already refuses every environment but test (review N1).
     if (c.environment !== "test") refusals.push(`Refused: ${DOMAINS_KEY} is changed by this task only where PLATFORM_ENVIRONMENT is test (staging); nothing changed.`);
     const cur = await db.platSettingVersion.findFirst({ where: { key: DOMAINS_KEY }, orderBy: { version: "desc" }, select: { version: true, value: true } });
     const schema = PLATFORM_SETTINGS[DOMAINS_KEY].schema, now = cur ? schema.safeParse(cur.value) : null;
@@ -131,6 +145,12 @@ export async function linkContentStaff(db: DbLike, c: Settings, a: Args): Promis
     }
     return null;
   }, { isolationLevel: "Serializable" });
+  } catch (e) {
+    // review I1, break m1/m2: another run or a Platform Owner's change landed while this ran (the unique index, P2002, or
+    // a serialization or write conflict, P2034 / 40001): the whole transaction is undone, so nothing was written
+    if (!raced(e)) throw e;
+    return { code: 2, lines: [`Refused: ${DOMAINS_KEY} or these people changed while this ran (another run or a Platform Owner's change landed first); nothing changed: run it again.`] };
+  }
   if (refused) return { code: 2, lines: refused };
   return { code: 0, lines };
 }
@@ -140,7 +160,13 @@ if (import.meta.url === pathToFileURL(process.argv[1]).href) {
   if (typeof args === "string") { console.error(args); process.exit(2); }
   const db = new Db();
   try {
-    const c = platformConfig();
+    let c: ReturnType<typeof platformConfig>;
+    // break m3: settings the loader refuses (PLATFORM_ENVIRONMENT=Test, none, ...) are refused in words, exit 2, before any read
+    try { c = platformConfig(); } catch (e) {
+      if (!(e instanceof ConfigRefused)) throw e;
+      console.error(`Refused: this runs only where PLATFORM_ENVIRONMENT is test (staging), and this task's settings do not load as that (PLATFORM_ENVIRONMENT=${JSON.stringify(process.env.PLATFORM_ENVIRONMENT ?? null)}); nothing changed.`);
+      process.exitCode = 2; await db.$disconnect(); process.exit(2);
+    }
     const r = await linkContentStaff(db, { environment: c.environment, systemIdentity: { via: c.systemIdentity.via, userPoolId: c.systemIdentity.userPoolId ?? null } }, args);
     for (const l of r.lines) (r.code === 0 ? console.log : console.error)(l);
     process.exitCode = r.code;

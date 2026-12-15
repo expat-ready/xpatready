@@ -177,6 +177,37 @@ try {
   ownerSets(["expatready.com"]);
   const healed = await linkContentStaff(db, settings, A());
   ok("2 pass: once a good version is back, the run adds the domain (version 7) and puts the grant back", healed.code === 0 && domainCount() === 7 && staffRows() === rows.join("\n"), { healed, rows: staffRows() });
+  // review I1, break m1: a Platform Owner's change holds the key lock and commits a version while a real run waits for the
+  // lock (its snapshot taken before it waits): the run's insert of the same number fails; refused in words, exit 2, the
+  // Owner's version kept, nothing of the run's written (no version, no grant)
+  ownerSets(["expatready.com"]);   // version 8: the domain off the list again
+  sql(`update plat_system_role_grant set ended_at = now() where role_code = 'platform-content-reviewer' and ended_at is null`);
+  const owner2 = spawn(join(BIN, "psql"), [urlOf(DB), "-X", "-v", "ON_ERROR_STOP=1", "-q", "-c", `begin; select pg_advisory_xact_lock(hashtext('plat_setting_version'), hashtext('staff.approved_email_domains')); select pg_sleep(2); insert into plat_setting_version (id, key, version, value, changed_by, changed_by_name, reason) values (gen_random_uuid(), 'staff.approved_email_domains', 9, '["expatready.com", "partner.example.com"]', 'staff:' || gen_random_uuid(), 'Sample Owner', 'Sample: the Owner''s change that races the task'); commit;`], { stdio: "ignore" });
+  const ownerDone = new Promise<number>((r) => owner2.on("close", (code) => r(code ?? -1)));
+  for (let i = 0; i < 50 && sql("select count(*) from pg_locks where locktype = 'advisory' and granted") === "0"; i++) await new Promise((r) => setTimeout(r, 100));
+  const raced = await linkContentStaff(db, settings, A());
+  const ownerCode = await ownerDone;
+  ok("2 fail: a Platform Owner's version committed while a real run waits for the key lock: the run is refused in words (exit 2, run it again), the Owner's version 9 kept, nothing of the run's written",
+    ownerCode === 0 && raced.code === 2 && /changed while this ran .* nothing changed: run it again/.test(raced.lines.join()) && domainCount() === 9
+    && domainVersions().split("\n")[8].startsWith(`9|["expatready.com", "partner.example.com"]|staff:`) && !staffRows().includes("platform-content-reviewer"), { ownerCode, raced, versions: domainVersions() });
+  const after = await linkContentStaff(db, settings, A());
+  ok("2 pass: the rerun reads the Owner's version and adds the domain to it (version 10: the Owner's list kept) and puts the grant back",
+    after.code === 0 && domainCount() === 10 && domainVersions().split("\n")[9].startsWith(`10|["expatready.com", "partner.example.com", "expatready.example.com"]|system:staging-content-staff|`) && staffRows() === rows.join("\n"), { after, versions: domainVersions() });
+  // break m2: two real runs at once: one adds the domain once; the other is refused in words (exit 2) or finds it there
+  ownerSets(["expatready.com"]);   // version 11
+  const both = await Promise.all([linkContentStaff(new Db(), settings, A()), linkContentStaff(new Db(), settings, A())]);
+  ok("2 two real runs at once: the domain is added exactly once (version 12); each run is done or refused in words (exit 2), never a bare error",
+    domainCount() === 12 && both.every((r) => r.code === 0 || (r.code === 2 && /changed while this ran/.test(r.lines.join()))) && both.some((r) => r.code === 0), { both, versions: domainVersions() });
+  // break m3: the CLI itself, with settings the loader refuses or another environment: refused in words, exit 2, nothing written
+  const cli = (env: Record<string, string | undefined>) => {
+    const e: Record<string, string> = {}; for (const [k, v] of Object.entries({ ...process.env, ...env })) if (v !== undefined) e[k] = v;
+    try { return { code: 0, out: execFileSync(join(STUDIO, "node_modules", ".bin", "tsx"), ["--tsconfig", join(STUDIO, "api/tsconfig.json"), join(STUDIO, "tools/staging-content-staff.ts"), "--in-task", "--expect-pool", POOL, "--staff", staffArg], { env: e, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }) }; }
+    catch (x) { const f = x as { status?: number; stderr?: string; stdout?: string }; return { code: f.status ?? -1, out: `${f.stdout ?? ""}${f.stderr ?? ""}` }; }
+  };
+  const v12 = domainVersions();
+  const clis = [cli({ PLATFORM_ENVIRONMENT: "production" }), cli({ PLATFORM_ENVIRONMENT: "Test" }), cli({ PLATFORM_ENVIRONMENT: undefined })];
+  ok("2 fail (c): the tool run with PLATFORM_ENVIRONMENT=production, Test or none is refused in words, exit 2, and writes no version",
+    clis.every((r) => r.code === 2 && /^Refused: this runs only where PLATFORM_ENVIRONMENT is test/m.test(r.out) && !/failed \(/.test(r.out)) && domainVersions() === v12, clis);
   ownerSets(["expatready.com"]);   // part 3 starts with the Sample domain off the list
 
   // ------------------------------------------------------------------------------------------- 3. the token check
