@@ -118,7 +118,7 @@ const call = async (method, url, body, actor) => { const r = await fetch(`${BASE
   step("client: Start opens Part 1, the principal's own (not the application's)", await shows(c.getByText(/^Part 1 of \d+/)) && await gone(c.getByText("Answered once for the whole application.")));
   let A = 0;
   for (let n = 2; n <= 80 && !A; n++) { await c.goto(`${BASE}/cases/${caseId}/questionnaire?part=${n}`); await c.getByText(new RegExp(`^Part ${n} of \\d+`)).waitFor({ timeout: WAIT }); if (await c.getByText("Answered once for the whole application.").isVisible()) A = n; }
-  const P = (k) => new RegExp(`^Part ${A + k - 1} of \\d+`), P2 = (j, k) => new RegExp(`^Part (${A + j - 1}|${A + k - 1}) of \\d+`);
+  const P = (k) => new RegExp(`^Part ${A + k - 1} of \\d+`), P2 = (j, k) => new RegExp(`^Part (${[...Array(k - j + 1)].map((_, i) => A + j + i - 1).join("|")}) of \\d+`); // P2: any part from j to k
   step("labels: answers read as the form's map labels them (\"Visitor visa\", not the code \"VisitorVisa\")", await shows(c.getByRole("group", { name: /visitor visa or a transit visa/ }).getByLabel("Visitor visa")) && await gone(c.getByText("VisitorVisa")));
   step(`client: the application's parts start after the principal's (Part ${A}), answered once`, A > 1 && await shows(c.getByText("Answered once for the whole application.")) && await shows(c.getByText(P(1))));
   await c.getByRole("group", { name: /visitor visa or a transit visa/ }).getByLabel("Visitor visa").check();
@@ -135,6 +135,9 @@ const call = async (method, url, body, actor) => { const r = await fetch(`${BASE
   await c.getByLabel("What is the main purpose of the visit?").selectOption({ index: 1 });
   const start = c.getByRole("group", { name: /When will the visit start/ });
   await start.getByLabel("Day").fill("3"); await start.getByLabel("Month").fill("7"); await start.getByLabel("Year").fill("2027");
+  // QA-1127 (BIC-19): two dates of 3 boxes are over 5, so the visit goes on in its second part: the end date and the money.
+  await saveAndContinue(c);
+  step("client (QA-1127): the visit goes on in its second part, with the end date and the money", await shows(c.getByText(P(3))) && await shows(c.getByRole("heading", { level: 1, name: /^Your visit \(2 of [2-9]\)$/ })) && await shows(c.getByRole("group", { name: /When will the visit end/ })) && await gone(c.getByRole("group", { name: /When will the visit start/ })));
   const end = c.getByRole("group", { name: /When will the visit end/ });
   await end.getByLabel("Day").fill("31"); await end.getByLabel("Month").fill("2"); await end.getByLabel("Year").fill("2027");
   await c.getByLabel(/How much money/).fill("5000.50");
@@ -159,7 +162,7 @@ const call = async (method, url, body, actor) => { const r = await fetch(`${BASE
   await end.getByLabel("Day").fill("31"); await end.getByLabel("Month").fill("7"); await c.getByLabel(/How much money/).fill("5000");
   // PL-17 (R1.80): a list's entries stay whole on a part of their own, so the people to visit come right after the visit.
   await saveAndContinue(c);
-  step("PL-17: the visit's questions save and the list of people to visit is the next part", await shows(c.getByText(P(3))) && await shows(c.getByRole("heading", { level: 1, name: /^Your visit/ })));
+  step("PL-17: the visit's questions save and the list of people to visit is the next part", await shows(c.getByText(P(4))) && await shows(c.getByRole("heading", { level: 1, name: /^Your visit/ })));
   step("groups (review M2): a repeating group says what an entry asks", await shows(c.getByRole("heading", { name: "Entries" })) && await shows(c.getByText(/Each entry asks: Name of a person or organisation you will visit; Their relationship to you; Their address in Canada/)));
   // Lead, break M3: an empty group offers an entry or "none apply"; the principal's own answer is Declared and needs no
   // officer confirmation (P-72, as P-242 words it: QA-301).
@@ -189,22 +192,22 @@ const call = async (method, url, body, actor) => { const r = await fetch(`${BASE
   await c.getByRole("region", { name: "Entry 2" }).getByRole("button", { name: "Remove", exact: true }).last().click(); await idle(c);
   step("client: removing an entry asks first, then removes it (history kept)", await gone(c.getByRole("region", { name: "Entry 2" })) && await shows(c.getByText("Entry removed. Its answers are kept in the case history.")));
   await saveAndContinue(c);
-  step("client pass: the fixed part saves and moves on", await shows(c.getByText(P(4))), await c.getByRole("alert").allTextContents());
+  step("client pass: the fixed part saves and moves on", await shows(c.getByText(P(5))), await c.getByRole("alert").allTextContents());
   // PR 10 review (1): Back with a refused save stays on the part with the typing and the reason (two parts back: the list
-  // part sits between, PL-17)
+  // part sits between, PL-17; the money is on the visit's second part, QA-1127)
+  await c.getByRole("button", { name: "Back", exact: true }).click();
+  await shows(c.getByText(P(4)));
   await c.getByRole("button", { name: "Back", exact: true }).click();
   await shows(c.getByText(P(3)));
-  await c.getByRole("button", { name: "Back", exact: true }).click();
-  await shows(c.getByText(P(2)));
   await c.getByLabel(/How much money/).fill("");
   await c.getByRole("button", { name: "Back", exact: true }).click();
-  step("back fail-guard (PR 10 review): a refused save on Back keeps the client on the part, with what they typed and the reason, focused", await shows(c.getByRole("alert").filter({ hasText: "There is a problem" }).getByRole("link", { name: /money.*changed but not cleared/i })) && await shows(c.getByText(P(2))) && (await c.getByLabel(/How much money/).inputValue()) === "" && await until(c, () => document.activeElement?.textContent?.startsWith("There is a problem") ?? false));
+  step("back fail-guard (PR 10 review): a refused save on Back keeps the client on the part, with what they typed and the reason, focused", await shows(c.getByRole("alert").filter({ hasText: "There is a problem" }).getByRole("link", { name: /money.*changed but not cleared/i })) && await shows(c.getByText(P(3))) && (await c.getByLabel(/How much money/).inputValue()) === "" && await until(c, () => document.activeElement?.textContent?.startsWith("There is a problem") ?? false));
   await c.getByLabel(/How much money/).fill("5000");
   await saveAndContinue(c);
   // PL-17: the next part not done may be past the list part (QA-441), so "moves on" is any later part.
-  step("back pass: once fixed, the part saves and moves on again", await shows(c.getByText(P2(3, 4))));
+  step("back pass: once fixed, the part saves and moves on again", await shows(c.getByText(P2(4, 5))));
   // qa QA-36 (Lead decision, P-47): Back and Save and continue leave a part the same way
-  for (let i = 0; i < 2 && !(await c.getByText(P(2)).isVisible()); i++) { await c.getByRole("button", { name: "Back", exact: true }).click(); await shows(c.getByText(P2(2, 3))); }
+  for (let i = 0; i < 3 && !(await c.getByText(P(2)).isVisible()); i++) { await c.getByRole("button", { name: "Back", exact: true }).click(); await shows(c.getByText(P2(2, 4))); }
   await shows(c.getByText(P(2)));
   const start2 = c.getByRole("group", { name: /When will the visit start/ });
   await start2.getByLabel("Day").fill("31"); await start2.getByLabel("Month").fill("2");
@@ -217,7 +220,7 @@ const call = async (method, url, body, actor) => { const r = await fetch(`${BASE
   await saveAndContinue(c);
   await start2.getByLabel("Day").fill("3"); await start2.getByLabel("Month").fill("7");
   await saveAndContinue(c);
-  step("QA-36 pass: fixed, the part moves on with \"✓ Saved\"", await shows(c.getByText(P2(3, 4))));
+  step("QA-36 pass: fixed, the part moves on with \"✓ Saved\"", await shows(c.getByText(P2(3, 5))));
   v = (await call("GET", `/runtime/cases/${caseId}/questionnaire`, undefined, "user-P")).body;
   const host = qOf(v, "The application", "case.visit_contact_address_in_canada");
   step("data: the repeating group holds one live entry with its address in parts; the fixed values are stored clean", host?.rows.length === 1 && host.rows[0].answer?.value?.city === "Toronto" && qOf(v, "The application", "case.funds_available_cad")?.answer?.value === "5000" && qOf(v, "The application", "case.intended_stay_to")?.answer?.value === "2027-07-31" && v.checks.length === 0, v.checks);
