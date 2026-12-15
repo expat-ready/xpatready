@@ -372,6 +372,7 @@ export class AppService extends Construct {
       const identity = new ses.EmailIdentity(this, "Mail", {
         identity: ses.Identity.publicHostedZone(zone),
         dkimSigning: true,
+        dkimIdentity: ses.DkimIdentity.easyDkim(ses.EasyDkimSigningKeyLength.RSA_2048_BIT), // PL-4: pinned, never 1024
         mailFromDomain: `mail.${domain}`,
       });
       new route53.TxtRecord(this, "Dmarc", { zone: zone, recordName: `_dmarc.${domain}`, values: ["v=DMARC1; p=none; adkim=s; aspf=r"] }); // Sample: monitor first; SPF relaxed (MAIL FROM is mail.<domain>), DKIM strict
