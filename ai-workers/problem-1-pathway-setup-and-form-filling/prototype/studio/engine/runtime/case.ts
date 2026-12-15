@@ -754,7 +754,8 @@ export function decidersFirst<T extends { subjectId: string; section: string; fa
 export function pqrView(s: Snapshot, people: Participant[], view: CaseView) {
   const ticked = new Set((s.fact_sources ?? []).filter((x) => x.prequalification).map((x) => `${x.role}|${x.fact}`));
   const roleOf = (subjectId: string) => people.find((p) => p.subjectId === subjectId)?.role ?? "";
-  const questions = view.sections.flatMap((sec) => sec.questions).filter((q) => ticked.has(`${roleOf(q.subjectId)}|${q.fact}`) && !q.hidden)
+  // QA-1127 (review I2): a question asked in pieces (an address over two client parts) is one question here.
+  const questions = view.sections.flatMap((sec) => sec.questions).filter((q) => ticked.has(`${roleOf(q.subjectId)}|${q.fact}`) && !q.hidden && !(q.piece && q.piece.index > 1))
     .map((q) => ({ ...q, pre_qualification: true as const }));
   const open = questions.filter((q) => (q.group ? !q.rows.length || q.rows.some((x) => !x.answer) : !q.answer)).length;
   const fixes = questions.filter((q) => (q.group ? q.rows.some((x) => x.answer?.problems.length) : q.answer?.problems.length)).length;

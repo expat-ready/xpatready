@@ -66,9 +66,14 @@ ok("5 pass: the view's answered and missing totals are the same as before the cu
   const v = view([q("home", "address", { answer: { street_name: "Main", city: "Pune", country: "India" } }), q("a"), q("b", "text", { answer: "y" })]);
   const after = clientParts(v); return after.summary.answered === v.summary.answered && after.summary.missing === v.summary.missing;
 })());
-ok("5 pass: an unanswered address is missing once in the totals, though both its parts say it is to answer", (() => {
+ok("5 pass (review I1): an unanswered address is missing once, on piece 1's part only (\"Still needed\" and progress read the parts' missing lines)", (() => {
   const v = view([q("home", "address"), q("a", "text", { answer: "y" })]), after = clientParts(v);
-  return after.summary.missing === 1 && after.sections.filter((s) => s.missing.length).length === 2;
+  const p1 = after.sections.find((s) => s.questions.some((x) => x.piece?.index === 1))!;
+  return after.summary.missing === 1 && after.sections.flatMap((s) => s.missing).length === 1 && p1.missing.length === 1;
+})());
+ok("5 pass (review nit): piece 1 of an address stays with the yes/no that shows it when both fit (1 + 4 boxes)", (() => {
+  const v = view([q("moved", "yes_no"), q("home", "address")]); const c = clientParts(v, undefined, () => false, (x) => new Set(x.fact === "home" ? ["moved"] : []));
+  return c.sections[0].questions.map((x) => x.fact + (x.piece?.index ?? "")).join() === "moved,home1";
 })());
 ok("5 pass: a check on the address names piece 1's part", (() => { const p1 = cut.sections.find((s) => s.questions.some((x) => x.fact === "home" && x.piece?.index === 1))!; return cut.checks[0].section === p1.section; })());
 

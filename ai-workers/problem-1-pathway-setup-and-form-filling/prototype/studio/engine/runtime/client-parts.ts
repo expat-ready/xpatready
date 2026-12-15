@@ -83,7 +83,8 @@ function partOf(id: string, title: string, units: Unit[], group: ViewSection["gr
 }
 function partBody(id: string, title: string, units: Unit[], group: ViewSection["group"]): ViewSection {
   const first = units[0].from, questions = units.flatMap((u) => u.questions);
-  const facts = new Set(questions.map((q) => q.fact)), labels = new Set(questions.map((q) => q.label));
+  // QA-1127 (review I1): a question's missing line is its piece 1's part's only, so "Still needed" and progress name it once.
+  const facts = new Set(questions.map((q) => q.fact)), labels = new Set(questions.filter((q) => !later(q)).map((q) => q.label));
   const all = sectionAnswers(questions, group);
   const froms = [...new Set(units.map((u) => u.from))];
   return {
@@ -180,8 +181,9 @@ export function clientParts<V extends QuestionnaireView>(v: V, base?: PartMap, s
       // first piece, so the parts it decides never come before it.
       const grouped = s.questions.filter((q) => q.group), single = [...s.questions.filter((q) => !q.group && screening(q)), ...s.questions.filter((q) => !q.group && !screening(q))];
       // A question whose condition reads one just before it (the details a "yes" requires) stays on that question's part.
-      // QA-1127: cut by answer boxes; a later piece of an address is never glued to the piece before it (its own part).
-      const cut = single.length ? pieces(single, PART_BOXES, (q, chain) => { if (q.piece) return false; const r = reads(q); return chain.some((c) => r.has(c.fact)); }, boxes) : [];
+      // QA-1127: cut by answer boxes; a later piece of an address is never glued to the piece before it (its own part); piece 1
+      // stays with the question that shows it when both fit (review nit).
+      const cut = single.length ? pieces(single, PART_BOXES, (q, chain) => { if (later(q)) return false; const r = reads(q); return chain.some((c) => r.has(c.fact)); }, boxes) : [];
       cut.forEach((qs, i) => {
         const unit: Unit = { id: cut.length === 1 && !grouped.length ? s.section : `${s.section}~${i + 1}`, title: cut.length > 1 ? `${s.title} (${i + 1} of ${cut.length})` : s.title, from: s, questions: qs };
         const n = qs.reduce((k, q) => k + boxes(q), 0);
