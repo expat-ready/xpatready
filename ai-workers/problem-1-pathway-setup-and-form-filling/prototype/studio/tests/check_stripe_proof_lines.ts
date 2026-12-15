@@ -71,11 +71,11 @@ const records: ProofRecord[] = existsSync(RECORDS) ? readdirSync(RECORDS).filter
 // L1: the shipped files and records.
 // L0 (review round 1, Nit 2): the walk's call list cannot shrink unseen: every Stripe call of the three adapters is pinned here.
 const PINNED = ["stripe-rail.ts:createAccount", "stripe-rail.ts:accountLink", "stripe-rail.ts:readAccount", "stripe-rail.ts:createHostedPayment",
-  "stripe-rail.ts:expireOtherHostedPayments", "stripe-rail.ts:readPaymentIntent", "stripe-rail.ts:listSucceededIntents", "stripe-rail.ts:refund", "stripe-rail.ts:verifyEvent",
+  "stripe-rail.ts:expireOtherHostedPayments", "stripe-rail.ts:readPaymentIntent", "stripe-rail.ts:listSucceededIntents", "stripe-rail.ts:refund", "stripe-rail.ts:readDispute", "stripe-rail.ts:readRefund", "stripe-rail.ts:verifyEvent",
   "stripe-plan-change.ts:current", "stripe-plan-change.ts:preview", "stripe-plan-change.ts:changeNow", "stripe-plan-change.ts:scheduleAtRenewal", "stripe-plan-change.ts:releaseSchedule",
   "stripe.ts:useCardAndResume", "stripe.ts:subscription"];
 const have = [...PROOF_CALLS, ...KEPT_UNPROVEN].map((c) => `${c.file.replace(/^.*\//, "")}:${c.call}`).sort();
-ok("L0 pass: the walk proves or keeps exactly the 16 pinned calls", JSON.stringify(have) === JSON.stringify([...PINNED].sort()), have.join(", "));
+ok("L0 pass: the walk proves or keeps exactly the 18 pinned calls", JSON.stringify(have) === JSON.stringify([...PINNED].sort()), have.join(", "));
 
 const now = problems(read, records, gitHistory);
 ok(`L1 pass: every proved call is named on its NOT PROVEN line or has a PASS record (${records.length} records)`, now.length === 0, now.join("; "));
