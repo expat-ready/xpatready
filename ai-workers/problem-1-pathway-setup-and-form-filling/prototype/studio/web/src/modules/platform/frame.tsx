@@ -155,14 +155,15 @@ export function PlatformFrame({ crumbs = [], back = null, area, children }: { cr
   const who = token ? me.data : undefined;
   // QA-1302: every firm page, the case area's included, acts as the signed-in person (their case-side id from /platform/me),
   // never a simulated default; the page shows once that is so (a layout pass, before the browser paints).
-  const acting = who && token ? `${token} ${who.actorId ?? who.staffId.toLowerCase()}` : null;
-  const [actingAs, setActingAs] = React.useState<string | null>(null);
+  const actingId = who && token ? who.actorId ?? who.staffId.toLowerCase() : null;
+  const [actingAs, setActingAs] = React.useState<{ token: string; id: string } | null>(null);
   React.useLayoutEffect(() => {
-    if (!acting) { setActingAs(null); return; }
-    const sp = acting.indexOf(" "), stop = actAsSession(acting.slice(0, sp), acting.slice(sp + 1));
-    setActingAs(acting);
+    if (!token || !actingId) { setActingAs(null); return; }
+    const stop = actAsSession(token, actingId);
+    setActingAs({ token, id: actingId });
     return stop;
-  }, [acting]);
+  }, [token, actingId]);
+  const acting = !!actingId && actingAs?.token === token && actingAs.id === actingId;
   const pending = useTermsPending(token, !!who);   // PF-5t part 2: terms to accept (428 TERMS_PENDING) replace the page
   // IR-3: the firm's own name and logo (a staff read: a new firm is still setting up, which the open door does not answer).
   const firm = useHeaderFirm(token, who?.firmId);
@@ -176,7 +177,7 @@ export function PlatformFrame({ crumbs = [], back = null, area, children }: { cr
       {!token ? (restoring ? <p role="status" className="text-sm text-text-muted" data-loading data-restoring>Checking who is signed in…</p>
         : because === "SIGNED_IN_ELSEWHERE" ? <SignedInElsewhere /> : <SignInCard focus={had.current} again={because === "SIGN_IN_AGAIN"} />)
         : me.isError && !who ? <SignInCard failed={refused} />
-          : !who || !pending.checked || actingAs !== acting ? <p role="status" className="text-sm text-text-muted" data-loading>Checking who is signed in…</p>
+          : !who || !pending.checked || !acting ? <p role="status" className="text-sm text-text-muted" data-loading>Checking who is signed in…</p>
             : <><div hidden={!!pending.terms}><MeCtx.Provider value={who}>{area ? null : <AccountMenu me={who} small />}{(() => {   // ADOPT-03: the page fails inside its boundary; ADOPT-13: the hub's menu stays beside it
                 const page = <RouteBoundary home={{ to: "/home", label: "Go to your home" }}>{children}</RouteBoundary>;
                 return !area && hubSectionOf(loc.pathname) ? <HubSection keys={who.keys}>{page}</HubSection> : page;

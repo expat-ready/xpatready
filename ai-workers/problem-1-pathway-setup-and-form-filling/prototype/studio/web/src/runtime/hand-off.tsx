@@ -39,21 +39,23 @@ export function HandOff({ to, go, done, next, line, label, className, data, hand
   const nav = useNavigate();
   const recording = useRecording();   // IR-1: plain words while recording (the button still hands the page on)
   const p = to ? personOf(to) : undefined;
-  // QA-1302: a signed-in staff member works as themselves (the firm's frame acts as the session): a hand-off changes the
-  // simulated person, so it is the local copy's demo chrome and never shows to a signed-in person.
+  // QA-1302: a signed-in staff member works as themselves (the firm's frame acts as the session): the hand-off's button
+  // changes the simulated person, so it is the local copy's demo chrome and never shows to a signed-in person; the line's
+  // words (what was done, what is next, where things stand) still show (review I2).
   useActorId();
-  if (!p || sessionPersonId()) return null;
+  if (!p) return null;
+  const signedIn = !!sessionPersonId();
   const who = handName(p.id)!;
   const words = unSimulated(label ?? `Hand to ${who} (simulated)`, recording);
   const tip = recording ? `${p.name} takes over in this tab.` : `You act as ${p.name} (simulated) in this tab. Use the person picker to come back.`;
   return (
-    <div className={cn("flex flex-wrap items-center gap-x-3 gap-y-2 text-sm", className)} data-handoff={data ?? ""} data-handoff-to={p.id}>
+    <div className={cn("flex flex-wrap items-center gap-x-3 gap-y-2 text-sm", className)} data-handoff={data ?? ""} data-handoff-to={p.id} data-handoff-words-only={signedIn || undefined}>
       {/* The words keep a readable width; on a narrow screen the button wraps under them (400 px check). */}
       <p className="min-w-[min(100%,16rem)] flex-1 [overflow-wrap:anywhere]">
         {done ? <span className="text-text-ok"><Check className="mr-1 inline size-3.5 align-[-2px]" aria-hidden />{done}</span> : null}
         {done ? " · " : null}{next ? <span>Next: {next}</span> : <span className="text-text-muted">{line}</span>}
       </p>
-      <TooltipProvider delayDuration={300}><Tooltip><TooltipTrigger asChild>
+      {signedIn ? null : <TooltipProvider delayDuration={300}><Tooltip><TooltipTrigger asChild>
         <Button size="sm" variant="secondary"
           onClick={(e) => {
             if (!plainClick(e)) return;
@@ -64,7 +66,7 @@ export function HandOff({ to, go, done, next, line, label, className, data, hand
           }} data-handoff-button>
           {words} <ArrowRight aria-hidden />
         </Button>
-      </TooltipTrigger><TooltipContent data-handoff-tip>{tip}</TooltipContent></Tooltip></TooltipProvider>
+      </TooltipTrigger><TooltipContent data-handoff-tip>{tip}</TooltipContent></Tooltip></TooltipProvider>}
     </div>
   );
 }

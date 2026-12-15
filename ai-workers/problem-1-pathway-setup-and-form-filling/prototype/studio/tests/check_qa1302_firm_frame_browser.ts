@@ -17,6 +17,8 @@
 //        They get the firm's frame on Cases, the case page's staff view, its review and case-check pages (never the
 //        simulated sign-in or "This page is for the case officer"), and a case write goes as their own id. Fail: the stand-in
 //        holds (GET /platform/me actorId is not a simulated id).
+//   FF7  (review I2) signed in, the case page's hand-off lines keep their words (what was done, what is next) and show no
+//        "Hand to …" button (it changes the simulated person). Fail: with no one signed in the button is there (FF5's tab).
 // No model call (US$0). Never the demo. The story is loaded here (reset first) unless the copy already holds a done one.
 //   zsh studio/tools/isolated.sh scr_qa1302 4443 start AI_LIVE=off PLATFORM_IDENTITY=local && tsx studio/tests/check_qa1302_firm_frame_browser.ts 4443 xr_studio_scr_qa1302
 import { execFileSync } from "node:child_process";
@@ -89,6 +91,10 @@ try {
     const one = await frameOf(p);
     ok(`QA-1302 FF1 pass @${w}: the family case keeps the firm's frame and sets no simulated person`, firmFrame(one) && one.actor === null, one);
     if (w === 1440) {
+      const lines = await p.locator("[data-handoff]").evaluateAll((ns) => ns.map((n) => (n as HTMLElement).innerText.trim()));
+      ok("QA-1302 FF7 pass (review I2): signed in, the case page's hand-off lines keep their words and show no hand-off button", lines.length > 0 && lines.every((t) => t.length > 0) && (await p.locator("[data-handoff-button]").count()) === 0, lines);
+    }
+    if (w === 1440) {
       // FF3: one case write, as the person: the request's own headers, then the firm's audit lines.
       const since = new Date(Date.now() - 1000).toISOString();
       const sent: { actor?: string; session: boolean }[] = [];
@@ -128,6 +134,7 @@ try {
     const f = await frameOf(p);
     ok("QA-1302 FF1 fail (stand-in): the same judge on the simulated case area (no one signed in) finds no firm frame", !firmFrame(f), f.header);
     ok("QA-1302 FF5 pass: with no one signed in the local copy's case area keeps the simulated picker and acts as the case officer (BK-4a)", f.picker === 1 && f.actor === "user-O", f);
+    ok("QA-1302 FF7 fail (review I2): with no one signed in the hand-off button is there", (await p.locator("[data-handoff-button]").count()) > 0);
     await p.context().close(); }
   { const p = await tab(b, 1440);
     await signIn(p);
@@ -158,7 +165,8 @@ try {
     await p.goto(`${BASE}/cases/${family}`, { waitUntil: "networkidle" }); await p.locator("[data-overview-next]").first().waitFor({ timeout: 60_000 }).catch(() => undefined);
     const caseText = await p.locator("main").innerText();
     ok("QA-1302 FF6 pass: the invited person gets the case page's staff view (not \"This page is for the case officer\")", (await p.locator("[data-overview-next]").count()) > 0 && !/This page is for the case officer/.test(caseText) && new URL(p.url()).pathname === `/cases/${family}`, caseText.slice(0, 120));
-    ok("QA-1302 FF6 pass: every case call goes as the invited person's own id, never a simulated default", sent.length > 0 && sent.every((a) => a === id), [...new Set(sent)]);
+    // A staff-session call (staffApi: bearer, no x-actor) names no simulated person at all; every call that does names them.
+    ok("QA-1302 FF6 pass: every case call that names a person goes as the invited person's own id, never a simulated default", sent.some((a) => a === id) && sent.every((a) => a == null || a === id), [...new Set(sent)]);
     for (const [sub, refused] of [["review", /This page is for the case officer/], ["eligibility", /This page is for the firm's staff/]] as const) {
       await p.goto(`${BASE}/cases/${family}/${sub}`, { waitUntil: "networkidle" }); await p.waitForTimeout(1500);
       const t = await p.locator("main").innerText();
