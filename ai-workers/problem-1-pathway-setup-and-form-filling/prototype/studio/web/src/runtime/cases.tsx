@@ -4,7 +4,7 @@
 import * as React from "react";
 import { Link, Navigate, Route, Routes, useLocation, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { ArrowRight, Plus, TriangleAlert, UserPlus } from "lucide-react";
-import { api, ApiError, getActor, personChosen, setActor, useAction, useActorId, useApi, useToast } from "@/lib/api";
+import { api, ApiError, getActor, isSessionPerson, personChosen, setActor, useAction, useActorId, useApi, useToast } from "@/lib/api";
 import { Button, Dialog, Field, Input, Notice, Pill, Select, Table } from "@/components/ui/controls";
 import { Skeleton } from "@/components/ui/skeleton";
 import { casesLeaving, enterCasesAsStaff, Frame, leaveCasesAsStudio, PersonPicker, useWhere } from "@/components/frame"; // BK-3, BK-4a
@@ -57,7 +57,8 @@ import { NotFoundBody } from "@/components/not-found-page";   // IR-12 BR-6
 
 /** Simulated case people (the firm and the clients of lib/simulated-people.ts, BK-4a); the picker is demo chrome. */
 const PEOPLE = ALL_PEOPLE.filter((p) => isCasePerson(p.id));
-const isOfficer = isFirmStaff;
+/** QA-1302 (breaker B1): firm staff are the simulated firm people and the signed-in staff member (an invited one too). */
+const isOfficer = (id: string) => isFirmStaff(id) || isSessionPerson(id);
 const isClient = isClientPerson;
 /** BK-3 PR 2: a link from the Studio into the case area acts as firm staff (the case officer unless already staff), as
  *  the case area's own "Content →" acts as the Studio person. BK-4a: the frame's own "Cases (as Case officer) →". */
@@ -615,7 +616,7 @@ function ClientPage() {
   const actor = useActorId();
   useCaseWhere(id!, "Client questionnaire", !isClient(actor)); // BK-3: staff see the case's reference; the client's line is their own
   // BK-4c: "Act as Client A" was a literal id; the hand-off goes to this case's own client (Client B's case: Client B).
-  const view = useApi<{ case: { client: string } }>(["runtime", "view", id, "agent", actor], !isClient(actor) && isFirmStaff(actor) ? `/runtime/cases/${id}/questionnaire?mode=agent` : null, { retry: noRetryOnRefusal });
+  const view = useApi<{ case: { client: string } }>(["runtime", "view", id, "agent", actor], !isClient(actor) && isOfficer(actor) ? `/runtime/cases/${id}/questionnaire?mode=agent` : null, { retry: noRetryOnRefusal });
   if (!isClient(actor)) return (
     <Notice title="This is the Client questionnaire">
       As the case officer, review and change answers on <Link className="text-text-link underline" to={`/cases/${id}`}>the case page</Link>.

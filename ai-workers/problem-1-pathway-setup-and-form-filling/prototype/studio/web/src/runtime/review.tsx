@@ -9,7 +9,7 @@ import * as React from "react";
 import { Link, useParams } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { Check, Circle, Loader2, Square } from "lucide-react";
-import { api, ApiError, useAction, useActorId, useApi } from "@/lib/api";
+import { api, ApiError, isSessionPerson, useAction, useActorId, useApi } from "@/lib/api";
 import { useWhere } from "@/components/frame"; // BK-3: one "where am I" line
 import { Button, Field, Notice, Pill, Select } from "@/components/ui/controls";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -24,7 +24,7 @@ import { FoldOut } from "@/components/fold-out";
 
 /** The firm's staff (the simulated people of cases.tsx); a client never sees the review. */
 const STAFF = new Set(["user-O", "user-R", "user-T", "user-S"]);
-const isOfficer = (id: string) => STAFF.has(id);
+const isOfficer = (id: string) => STAFF.has(id) || isSessionPerson(id);   // QA-1302 (breaker B1): the signed-in staff member too
 /** "recorded on 8 Nov 2026", from a saved run's file name ("…-live-20261108t…"); nothing when it has none. */
 const recordedOn = (file: string | undefined) => { const m = /-live-(\d{4})(\d{2})(\d{2})t/.exec(file ?? ""); return m ? `, recorded on ${new Date(Date.UTC(+m[1], +m[2] - 1, +m[3])).toLocaleDateString("en-CA", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" })},` : ""; };
 const usd = (n: number) => `US$${n.toFixed(2)}`;

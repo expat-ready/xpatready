@@ -41,6 +41,10 @@ export function actAsSession(token: string, id: string): () => void {
 }
 /** QA-1302: the signed-in staff member the firm's pages act as, or null (the simulated person). */
 export const sessionPersonId = () => live()?.id ?? null;
+/** QA-1302 (breaker B1): is this id the signed-in staff member the firm's pages act as? Staff a firm invited have no
+ *  simulated id (their case-side id is their staff id), so every "is this firm staff / a known person" check on the case
+ *  side asks this beside the simulated people list. */
+export const isSessionPerson = (id: string | null | undefined) => !!id && id === sessionPersonId();
 export const getActor = () => current();
 /** QA-896: the headers of a case-side file fetch that does not go through api(): the simulated person, and the staff session
  *  when signed in (off a local copy the case door refuses a case route without one). */

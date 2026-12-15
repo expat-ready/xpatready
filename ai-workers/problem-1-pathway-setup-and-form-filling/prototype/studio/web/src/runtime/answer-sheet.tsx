@@ -13,7 +13,7 @@ import * as React from "react";
 import { Link, useParams } from "react-router-dom";
 import { useQueryClient } from "@tanstack/react-query";
 import { Check, Copy, Lock } from "lucide-react";
-import { api, ApiError, useActorId, useApi, useToast } from "@/lib/api";
+import { api, ApiError, isSessionPerson, useActorId, useApi, useToast } from "@/lib/api";
 import { useWhere } from "@/components/frame"; // BK-3: one "where am I" line
 import { Button, Field, Notice, Pill, Textarea } from "@/components/ui/controls";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -51,7 +51,7 @@ export const sheetPath = (caseId: string, itemId: string) => `/cases/${caseId}/s
 export function AnswerSheetPage() {
   const { id, itemId } = useParams();
   const actor = useActorId();
-  const officer = STAFF.has(actor);
+  const officer = STAFF.has(actor) || isSessionPerson(actor);   // QA-1302 (breaker B1): the signed-in staff member too
   // Break F4: the officer comes back from the portal's tab to this one; a form moved off Online meanwhile shows at once.
   const sheet = useApi<Sheet>(["runtime", "view", id!, "sheet", itemId!, actor], officer ? `/runtime/items/${itemId}/answer-sheet` : null, { retry: noRetryOnRefusal, refetchOnWindowFocus: true });
   // PL-1: the case page's one Prepare read (no user in the key; setActor clears the cache), so the person is known at once.

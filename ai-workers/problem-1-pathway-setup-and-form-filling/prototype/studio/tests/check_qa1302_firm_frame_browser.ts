@@ -12,12 +12,21 @@
 //        person still gets the firm's frame and the staff case list; the stored simulated person is left as it was.
 //   FF5  the simulated picker still works for local development: with no one signed in the case area keeps its picker and
 //        acts as the case officer, as before (BK-4a); after Sign out on a case page the signed-in person's name is gone.
+//   FF6  (breaker B1) a staff member the firm invited has no simulated id (their case-side id is their staff id): stood in by
+//        a seeded person (Daniel Osei, Sample) whose actor_id is cleared on this copy's database, as an invitation leaves it.
+//        They get the firm's frame on Cases, the case page's staff view, its review and case-check pages (never the
+//        simulated sign-in or "This page is for the case officer"), and a case write goes as their own id. Fail: the stand-in
+//        holds (GET /platform/me actorId is not a simulated id).
 // No model call (US$0). Never the demo. The story is loaded here (reset first) unless the copy already holds a done one.
-//   zsh studio/tools/isolated.sh scr_qa1302 4443 start AI_LIVE=off PLATFORM_IDENTITY=local && tsx studio/tests/check_qa1302_firm_frame_browser.ts 4443
+//   zsh studio/tools/isolated.sh scr_qa1302 4443 start AI_LIVE=off PLATFORM_IDENTITY=local && tsx studio/tests/check_qa1302_firm_frame_browser.ts 4443 xr_studio_scr_qa1302
+import { execFileSync } from "node:child_process";
+import { existsSync } from "node:fs";
 import { chromium, type Browser, type Page } from "playwright";
 import launchLib from "../acceptance/lib/launch-options.cjs";
 
-const PORT = Number(process.argv[2] ?? 4443), BASE = `http://localhost:${PORT}`;
+const PORT = Number(process.argv[2] ?? 4443), BASE = `http://localhost:${PORT}`, DB = process.argv[3] ?? "xr_studio_scr_qa1302";
+const BREW = "/opt/homebrew/opt/postgresql@18/bin/psql", PSQL = process.env.PSQL || (existsSync(BREW) ? BREW : "psql");
+const sql = (q: string) => execFileSync(PSQL, [`postgresql://xr_studio@127.0.0.1:54329/${DB}`, "-Atc", q], { encoding: "utf8" }).trim();
 if (PORT === 4400) { console.log("refused: this check resets the demo and loads the finished story; run it on an isolated copy, never the demo (:4400)"); process.exit(2); }
 const OWNER = "representative@sample-firm.example.com", FIRM = "Sample immigration firm", NAME = "Elena Marchetti";
 let pass = 0, fail = 0;
@@ -50,9 +59,9 @@ async function tab(b: Browser, width: number, actor: string | null = null, recor
   return c.newPage();
 }
 /** Signs in through the local stand-in (shown with recording off, IR-1), then turns recording on as the film does. */
-async function signIn(p: Page) {
+async function signIn(p: Page, email = OWNER) {
   await p.goto(`${BASE}/account?recording=off`, { waitUntil: "networkidle" });
-  await p.getByLabel("Firm key").fill("sample-firm"); await p.getByLabel("Work email").fill(OWNER);
+  await p.getByLabel("Firm key").fill("sample-firm"); await p.getByLabel("Work email").fill(email);
   await p.getByRole("button", { name: "Sign in", exact: true }).click();
   await p.getByLabel("Firm key").waitFor({ state: "detached", timeout: 30_000 });
   await p.goto(`${BASE}/home?recording=on`, { waitUntil: "networkidle" });
@@ -63,7 +72,7 @@ async function frameOf(p: Page) {
   const groups = await p.locator("[data-staff-menu] [data-nav-group]:visible, [data-staff-menu-small] [data-nav-group]:visible").evaluateAll((ns) => ns.map((n) => n.getAttribute("data-nav-group")));
   return { header, picker: await p.locator("header select").count(), groups, actor: await p.evaluate(() => localStorage.getItem("xr-actor")) };
 }
-const firmFrame = (f: Awaited<ReturnType<typeof frameOf>>) => f.header.includes(FIRM) && f.header.includes(NAME) && /Sign out/.test(f.header) && f.picker === 0 && f.groups.includes("work") && f.groups.includes("firm");
+const firmFrame = (f: Awaited<ReturnType<typeof frameOf>>, name = NAME) => f.header.includes(FIRM) && f.header.includes(name) && /Sign out/.test(f.header) && f.picker === 0 && f.groups.includes("work") && f.groups.includes("firm");
 
 const b = await chromium.launch(launchLib.launchOptions());
 try {
@@ -129,6 +138,32 @@ try {
     for (const until = Date.now() + 30_000; Date.now() < until && (await p.locator("header").first().innerText()).includes(NAME);) await p.waitForTimeout(250);
     const f = await frameOf(p);
     ok("QA-1302 FF5 pass: Sign out on a case page ends the person there: their name leaves the header", !f.header.includes(NAME), f.header);
+    await p.context().close(); }
+
+  // FF6 (breaker B1): an invited staff member (no simulated id), stood in by Daniel Osei (Sample) with actor_id cleared.
+  { const INVITED = "second.representative@sample-firm.example.com", WHO = "Daniel Osei";
+    sql(`update platform_staff set actor_id = null where email = '${INVITED}'`);
+    const p = await tab(b, 1440);
+    await signIn(p, INVITED);
+    const token = await p.evaluate(() => JSON.parse(sessionStorage.getItem("xr-staff-session") ?? "{}").token as string | undefined);
+    const me = token ? await call("GET", "/platform/me", undefined, token) : null;
+    const id = String(me?.body?.actorId ?? "");
+    ok("QA-1302 FF6 fail (stand-in): the invited person has no simulated id (GET /platform/me actorId is their staff id)", !!id && !/^user-/.test(id) && id === String(me?.body?.staffId ?? "").toLowerCase(), id);
+    await p.getByRole("link", { name: "Cases", exact: true }).first().click();
+    await p.locator("[data-case-number]").first().waitFor({ timeout: 60_000 }).catch(() => undefined);
+    const list = await frameOf(p);
+    ok("QA-1302 FF6 pass: the invited person opens Cases in the firm's frame (never the simulated sign-in)", firmFrame(list, WHO) && /\/cases\/?$/.test(new URL(p.url()).pathname) && (await p.locator("[data-case-number]").count()) > 0, { url: p.url(), header: list.header });
+    const sent: (string | undefined)[] = [];
+    p.on("request", (r) => { if (r.url().includes("/api/runtime/")) sent.push(r.headers()["x-actor"]); });
+    await p.goto(`${BASE}/cases/${family}`, { waitUntil: "networkidle" }); await p.locator("[data-overview-next]").first().waitFor({ timeout: 60_000 }).catch(() => undefined);
+    const caseText = await p.locator("main").innerText();
+    ok("QA-1302 FF6 pass: the invited person gets the case page's staff view (not \"This page is for the case officer\")", (await p.locator("[data-overview-next]").count()) > 0 && !/This page is for the case officer/.test(caseText) && new URL(p.url()).pathname === `/cases/${family}`, caseText.slice(0, 120));
+    ok("QA-1302 FF6 pass: every case call goes as the invited person's own id, never a simulated default", sent.length > 0 && sent.every((a) => a === id), [...new Set(sent)]);
+    for (const [sub, refused] of [["review", /This page is for the case officer/], ["eligibility", /This page is for the firm's staff/]] as const) {
+      await p.goto(`${BASE}/cases/${family}/${sub}`, { waitUntil: "networkidle" }); await p.waitForTimeout(1500);
+      const t = await p.locator("main").innerText();
+      ok(`QA-1302 FF6 pass: the invited person opens the case's ${sub} page as staff`, new URL(p.url()).pathname === `/cases/${family}/${sub}` && !refused.test(t) && (await frameOf(p)).header.includes(WHO), t.slice(0, 120));
+    }
     await p.context().close(); }
 } finally { await b.close(); }
 console.log(`\n${pass} passed, ${fail} failed`);
