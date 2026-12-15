@@ -13,7 +13,7 @@ Migration: one nullable column on `money_invoice` (client money's own table), on
 2. `api/src/portal-todos.ts`: a "To pay" to-do per such invoice on each own, open, portal-on case (`door: "pay"`, amount due, the invoice's due date), and `POST /api/portal/todos/:id/pay` → the pay page's path. Another client's or firm's, paid, cancelled, portal-off or malformed → the portal's one 404. No staff key; staff `makeLink` unchanged.
 3. Portal Home (`web/src/modules/portal/home-page.tsx`, knock-on, see Questions): a payment to-do shows its amount due and a "Pay Invoice INV-…" button that asks for the path and opens the pay page. The pay page itself (`pay-page.tsx`, CP1-MONEY-DOOR's) is not touched.
 
-**Status.** Steps 1-3 built; `npm run typecheck` no new errors. Check `tests/check_cp1_portal_pay.ts`: being written.
+**Status.** Steps 1-3 built and tested (below). Reviewer and breaker round 1 running on `2ef1d0c343`. The Lead reads the diff before the label (money, migration).
 
 Duplicate check: searched BACKLOG*.md, history/BACKLOG-done-*.md, qa/BUGS.md, the 68 open PRs (GitHub API, 15 Dec: #6838 is CP1-PORTAL-SIGN on signing files, #7146 the switch UI; neither names a pay door) and main's code (`portal_pay`, `clientLink`, `door: "pay"`); found CP1-MONEY-DOOR (the row's own split: it owns the pay page and the trust request's email), none else.
 
@@ -29,7 +29,12 @@ Stop after 3 tries on any one step.
 3. **Home touched.** The row names api files only, but Home's reader (`door: z.literal("questions")`) would refuse a "pay" door, so Home needs the button. Recommendation: keep it here (small, no new screen); screens can restyle later.
 
 ## Checks and results
-(to come)
+* `tests/check_cp1_portal_pay.ts` on an isolated copy (`zsh studio/tools/isolated.sh runtime_pay 4435 start --ttl 90 AI_LIVE=off PLATFORM_IDENTITY=local`): **19/19, twice** (exit 0, exit 0). Tries used: 3 (try 1: a trust request needs the firm's trust answer Yes; try 2: `audit_event` has no before/after columns; try 3: the "nothing written" count read a hash left by try 2's own run; never the code).
+* `tests/check_cp1_portal_pay_browser.ts` at 1440 px on the same copy: **9/9** (Home's to-do with "Amount due CAD 1,385.00", Pay → `/money/pay/<token>` with the same number and amount as the emailed link, the emailed link still opens it, paid → gone; axe WCAG 2.2 AA: none).
+* Unchanged checks, each exit 0, 0 failed: `check_fo7c_pay_link` 52, `check_fo6j_sign_then_pay` 58, `check_fo7c_card_payments` 57, `check_fo7c2b_fake_pay_page` 25 (standalone); `check_cp1_portal_todo` 20/20, `check_cp1_portal_todo_browser` 14/14, `check_cp1_portal_q` 39/39 (isolated copy); `check_cp1_portal_switch` 34, `check_pf11_firm_export` 82, `check_pf26_person_export` 64, `check_pf26_services_money_export` 19, `check_fo7a_money_schema` 122, `check_pf12_walls` 111.
+* `run-suites.sh --changed` selects every suite (a migration is shared): run instead the suites of the touched files, above; the PR's GitHub check runs the rest.
+* `product/tools/check-migration-additive.sh`: 59 passed, 0 failed. `graph.mjs --check`: exit 0. `count-any.mjs`: 413, the base's 413. `npm run typecheck`: no new type errors (15 known, 0 new).
+* `module-cards.py pr`: row files `client-money/MODULE.rows/CP1-PORTAL-PAY.md`, `MODULE.cases.rows/CP1-PORTAL-PAY.md`. Pre-existing: `MODULE.cases.md` is 41 lines on main (over 40), not touched here.
 
 **On the demo:** (after merge) a client whose case has the portal on and an issued invoice on that case sees "Invoice INV-…, To pay, Amount due CAD …" under "To do" on `/portal/sample-firm`; "Pay Invoice INV-…" opens the same pay page as the emailed link.
 
