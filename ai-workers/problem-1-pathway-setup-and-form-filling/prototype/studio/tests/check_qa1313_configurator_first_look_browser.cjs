@@ -54,8 +54,9 @@ const step = (name, ok, detail) => { ok ? pass++ : fail++; console.log(`${ok ? "
     const type = crumbs.find((c) => c.place === "Pathway type"), pathway = crumbs.find((c) => c.place === "Pathway");
     step(`${width} px: Retail opens every Retail combination; the Pathway opens only its own (two different lists)`, /\/content\?f=all&sel=/.test(type?.href ?? "") && /\/content\?p=[^&]+&sel=/.test(pathway?.href ?? ""), { type, pathway });
 
-    const tint = await place.evaluate((n) => { const t = n.querySelector('[data-place="Pathway type"]'), sep = n.querySelector('span[aria-hidden]'); return { type: t && getComputedStyle(t).color, line: sep && getComputedStyle(sep).color, lv0: !!t?.classList.contains("text-lv0") }; });
-    step(`${width} px: Retail carries the Pathway type's level colour, not the line's grey (review N1)`, tint.lv0 && !!tint.type && tint.type !== tint.line, tint);
+    // The Pathway type's level colour is --lv0 (levels.css: a grey in light, a blue-grey in dark), as on the level marks.
+    const tint = await place.evaluate((n) => { const t = n.querySelector('[data-place="Pathway type"]'), probe = document.createElement("span"); probe.style.color = "var(--lv0)"; n.appendChild(probe); const want = getComputedStyle(probe).color; probe.remove(); return { type: t && getComputedStyle(t).color, want, lv0: !!t?.classList.contains("text-lv0") }; });
+    step(`${width} px: Retail carries the Pathway type's level colour (--lv0), as the other crumbs carry theirs (review N1)`, tint.lv0 && !!tint.type && tint.type === tint.want, tint);
 
     // ------------------------------------------------------------ plain words on Visitor visa (and the pages step)
     const main = await p.locator("main").textContent();
