@@ -752,7 +752,7 @@ export class Demo implements OnModuleInit {
           RETURNING c.firm_id::text AS firm_id`;
         for (const f of new Set(took.map((r) => r.firm_id))) if (f) await touchFirm(tx, f); else await touchPlatform(tx, { step: "demo.reset.orphan-clients" });
       }));
-    } catch (e) { console.error(`demo reset: clients of a deleted workspace not cleared (tried again on the next reset): ${(e as Error).message}`); }   // a failed line rolls the delete back
+    } catch (e) { logPort.error("demo_reset_orphan_clients_failed", e, { at: "demo", rule: dbRuleOf(e) }); }   // PF-23m: the error's class and rule, never its text; a failed line rolls the delete back; tried again on the next reset
   }
 
   actors() { return ACTORS; }
