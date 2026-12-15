@@ -182,26 +182,39 @@ function shapeIn(s: Snapshot, field: string) {
 /** "VisitorVisa" → "Visitor visa": a PDF export value written as joined words, read as a person writes it. */
 const words = (x: string) => /^[A-Z][a-z]+(?:[A-Z][a-z]+)+$/.test(x) ? x.replace(/([a-z])([A-Z])/g, "$1 $2").replace(/ ([A-Z])/g, (_, c: string) => ` ${c.toLowerCase()}`) : x;
 
+/** QA-442: a stored code, never a person's words: lower case letters and digits, words joined by "_" ("school_dormitory",
+ *  "authorize"). Such a choice is offered in words: its own words from another list with its code, else spelled out. */
+const CODE_LIKE = /^[a-z][a-z0-9]*(?:_[a-z0-9]+)*$/;
+const sentence = (x: string) => x.charAt(0).toUpperCase() + x.slice(1);
+
 /** The labels a field's answers carry on its forms (the first form that labels them): from a field map's
  *  "code_list:… (Label=code, …)" through its option map (answer key → code). A list without "=code" names its codes
  *  by their labels ("Female", "VisitorVisa"). Where no map labels an answer, the answer list's own label stays. */
 export function optionsOf(s: Snapshot, field: string): { key: string; label: string }[] | null {
   const entries = entriesOfFact(judgingMaps(s), field);
+  // QA-442: a pair may be written code first ("4=authorize release"), and a "label" that is itself a stored code
+  // ("with_appointed_custodian=1", "authorize=4") is no label: another form's list with the same code may give its words.
+  const lists = entries.map((e) => {
+    const list = noteList(/^code_list:\S+ \(([^)]*)\)/.exec(e.transform ?? "")?.[1]); // QA-383: the lead-in is no label
+    const pairs = (list ?? "").split(";")[0].split(",").map((x) => x.trim()).filter(Boolean).map((x) => { const [l, c] = x.split("="); const a = l.trim(), b = (c ?? l).trim(); return /^\d+$/.test(a) && !/^\d+$/.test(b) ? { label: b, code: a, words: true } : { label: a, code: b, words: false }; });
+    return { e, pairs };
+  }).filter((x) => x.pairs.length);
+  // Review I2: the right side of a code-first pair ("1=appoint") is the form's own words, even one lower-case word.
+  const said = (p: { label: string; words: boolean }) => !/^\d+$/.test(p.label) && (p.words || !CODE_LIKE.test(p.label));
   const labelOf = (key: string) => {
-    for (const e of entries) {
-      const list = noteList(/^code_list:\S+ \(([^)]*)\)/.exec(e.transform ?? "")?.[1]); // QA-383: the lead-in is no label
-      if (!list) continue;
-      const pairs = list.split(";")[0].split(",").map((x) => x.trim()).filter(Boolean).map((x) => { const [l, c] = x.split("="); return { label: l.trim(), code: (c ?? l).trim() }; });
-      const code = e.option_map?.map?.[key] ?? key;
-      const hit = pairs.find((p) => p.code === code);
-      if (hit && !/^\d+$/.test(hit.label)) return words(hit.label);
+    const codes = new Set<string>();
+    for (const { e, pairs } of lists) { const code = e.option_map?.map?.[key] ?? key; for (const p of pairs) if (p.code === code || p.label === key) codes.add(p.code); }
+    for (const { e, pairs } of lists) {
+      const hit = pairs.find((p) => p.code === (e.option_map?.map?.[key] ?? key));
+      if (hit && said(hit)) return sentence(words(hit.label));
     }
-    return null;
+    const other = lists.flatMap((x) => x.pairs).find((p) => codes.has(p.code) && said(p)); // QA-442: the same code's words
+    return other ? sentence(words(other.label)) : null;
   };
   const listed = fieldOf(s, field)?.answer_list?.values;
-  if (listed) return listed.map((v) => ({ key: v.key, label: labelOf(v.key) ?? v.label }));
+  if (listed) return listed.map((v) => ({ key: v.key, label: labelOf(v.key) ?? (CODE_LIKE.test(v.label) ? sentence(v.label.replace(/_/g, " ")) : v.label) }));
   const choices = shapeOf(s, field).choices;
-  if (choices) return choices.map((c) => ({ key: c, label: labelOf(c) ?? words(c) }));
+  if (choices) return choices.map((c) => ({ key: c, label: labelOf(c) ?? (CODE_LIKE.test(c) ? sentence(c.replace(/_/g, " ")) : words(c)) }));
   // PL-16 (UX-11, P-170): a country of birth, citizenship or passport issue with no list of its own is picked from
   // IRCC's own list for it, never typed. PL-16c (CR-363): the list the case's pinned release carries (country_lists, one
   // version per form edition); a release made before PL-16c carries none and reads the engine's list (country-lists.ts).
