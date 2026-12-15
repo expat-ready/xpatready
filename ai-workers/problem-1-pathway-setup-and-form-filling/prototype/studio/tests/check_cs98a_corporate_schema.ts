@@ -144,8 +144,8 @@ try {
     named.ok && reset.status === 0 && sql(`select (select count(*) from corp_position where firm_id = '${FIRM_A}') + (select count(*) from corp_job where firm_id = '${FIRM_A}')`) === "0", [named.err, reset.stderr]);
 
   // DW6: re-stamp. Every other migration first, this one last, as a later stamp would place it. A later migration that
-  // builds on these tables (CS-98b's ALTER TABLE corp_job, CS-98c, d, e) cannot run before them and is not part of
-  // CS-98a's shape, so it is left out here (CS-98b review r1 I3).
+  // builds on these tables (AG17-OFFER's corp_job_offer, CS-98b's ALTER TABLE corp_job, CS-98c, d, e) cannot run before
+  // them and is not part of CS-98a's shape, so it is left out here (CS-98b review r1 I3).
   const builds = (d: string) => d > NEW && /\bcorp_/.test(readFileSync(join(MIG, d, "migration.sql"), "utf8"));
   migrate(DB2, [...all.filter((d) => d !== NEW && !builds(d)), NEW]);
   const shape = (db: string) => sql(`select string_agg(x, E'\\n' order by x) from (

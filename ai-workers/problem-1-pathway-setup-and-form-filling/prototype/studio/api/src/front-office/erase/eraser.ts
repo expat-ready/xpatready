@@ -121,7 +121,10 @@ export const KEPT_SQL: ReadonlyArray<readonly [string, string]> = [
   // records, which an undone merge splits off again) until part 2c deletes it. An EXPIRED row is not counted: its file is
   // deleted after the commit, and a delete that keeps failing ends on the job runner's dead-letter list for an operator
   // (#3733 round 7 N2; who owns such a file is part 2c's).
+  // AG17-OFFER (#6780 round 6, I1): an LMIA job offer printing the person as the employer's signatory (its values, Word file
+  // and PDF hold their name), sent or not, until the case side's eraser (CS-X2) answers for it.
   ["awaiting_other_eraser", `SELECT (SELECT count(*) FROM case_client WHERE firm_id = $1::uuid AND fo_person_id = $2::uuid)
+     + (SELECT count(*) FROM corp_job_offer WHERE firm_id = $1::uuid AND signer_person_id = $2::uuid)
      + (SELECT count(*) FROM plat_complaint WHERE firm_id = $1::uuid AND subject_id = $2::uuid) AS n`],
   // AS-2c: the client copies made of the person's assessments (an insert-only row and its file under the firm's
   // assessment/<run>/ key). Their clearing (the file deleted, the row kept as a tombstone) is a later row: counted as kept.
