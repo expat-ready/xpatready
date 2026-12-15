@@ -65,7 +65,7 @@ function placeOf(d: CombinationView): { crumbs: Crumb[]; back: { to: string; lab
   // opens its whole list, the Pathway only its own combinations.
   const sel = `sel=${encodeURIComponent(leafKey)}`;
   const type = d.pathway ? PATHWAY_LABEL[d.pathway.client_type === "CORPORATE" ? "CORPORATE" : "INDIVIDUAL"] : null;
-  const typeCrumb: Crumb[] = type ? [{ label: type, to: `/content?${pw}f=all&${sel}`, title: `Pathway type: show every ${type} combination`, place: "Pathway type" }] : [];
+  const typeCrumb: Crumb[] = type ? [{ label: type, to: `/content?${pw}f=all&${sel}`, title: `Pathway type: show every ${type} combination`, className: LEVEL_TEXT.type, place: "Pathway type" }] : [];
   const levelLink = (n: CombinationView["path"][number]) => n.level === "Pathway" ? `/content?${pw}p=${encodeURIComponent(n.key)}&${sel}` : n.level === "Program" ? `/content?${pw}prog=${encodeURIComponent(n.key)}&sel=${encodeURIComponent(leafKey)}` : `/content?${pw}under=${encodeURIComponent(n.key)}&sel=${encodeURIComponent(leafKey)}`;
   return { crumbs: [{ label: "Immigration programs", to: backTo }, ...typeCrumb, ...(d.path ?? []).map((n) => ({ label: n.label, to: levelLink(n), title: `${n.level}: show the list for ${n.label}`, className: PLACE_TEXT[n.level], place: n.level }))], back: { to: backTo, label: "Immigration programs" } };
 }

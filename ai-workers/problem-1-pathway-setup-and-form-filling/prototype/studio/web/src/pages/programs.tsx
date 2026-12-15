@@ -524,7 +524,7 @@ function SetupCard({ r, lit, justAdded, q, canAuthor, onOpen, onResume }: { r: C
         <button type="button" data-open onClick={(e) => { e.stopPropagation(); onOpen(); }} className="text-left [overflow-wrap:anywhere] outline-none hover:underline focus-visible:rounded focus-visible:ring-[3px] focus-visible:ring-ring/50">{nameOf(r)}</button>
       </h3>
       {/* QA-1313: the whole path, wrapped at its spaces, never cut. */}
-      <p className="text-xs text-text-muted [overflow-wrap:break-word]" data-trail>{trail}</p>
+      <p className="text-xs text-text-muted [overflow-wrap:break-word]" title={trail} data-trail>{trail}</p>
       <Tip tip={BAR_TIP}><p className="mt-1.5 w-fit text-sm">{<Progress r={r} />}</p></Tip>
       {r.filing && FILING_KINDS.some((k) => r.filing!.startsWith(k)) ? <FilingTag filing={r.filing} /> : null}
       <FormChannels r={r} />

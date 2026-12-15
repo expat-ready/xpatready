@@ -54,6 +54,9 @@ const step = (name, ok, detail) => { ok ? pass++ : fail++; console.log(`${ok ? "
     const type = crumbs.find((c) => c.place === "Pathway type"), pathway = crumbs.find((c) => c.place === "Pathway");
     step(`${width} px: Retail opens every Retail combination; the Pathway opens only its own (two different lists)`, /\/content\?f=all&sel=/.test(type?.href ?? "") && /\/content\?p=[^&]+&sel=/.test(pathway?.href ?? ""), { type, pathway });
 
+    const tint = await place.evaluate((n) => { const t = n.querySelector('[data-place="Pathway type"]'), sep = n.querySelector('span[aria-hidden]'); return { type: t && getComputedStyle(t).color, line: sep && getComputedStyle(sep).color, lv0: !!t?.classList.contains("text-lv0") }; });
+    step(`${width} px: Retail carries the Pathway type's level colour, not the line's grey (review N1)`, tint.lv0 && !!tint.type && tint.type !== tint.line, tint);
+
     // ------------------------------------------------------------ plain words on Visitor visa (and the pages step)
     const main = await p.locator("main").textContent();
     step(`${width} px: Visitor visa says it is a Sample changed since loading, in plain words`, /Sample combination, changed since the sample was loaded\./.test(main) && !/from the sample inputs|since they were loaded/.test(main), main.match(/Sample[^.]*\./)?.[0]);
