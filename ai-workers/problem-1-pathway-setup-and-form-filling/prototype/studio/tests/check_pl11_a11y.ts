@@ -286,6 +286,7 @@ try {
   await p.locator("[data-retainer-card]").getByRole("button", { name: "Prepare retainer" }).click({ timeout: 30_000 });
   const prep = p.getByRole("dialog", { name: "Prepare retainer" });
   await prep.getByLabel("Template").locator("option", { hasText: `Access retainer ${run}` }).waitFor({ state: "attached", timeout: 10_000 });
+  await prep.getByLabel("Template").selectOption({ label: `Access retainer ${run} (version 1)` });   // the firm may hold other templates (the demo seed's "Standard retainer", QA-1082): choose this one
   await prep.getByRole("button", { name: "Prepare retainer" }).click();
   await p.waitForURL(/\/front-office\/retainers\//, { timeout: 15_000 }); await p.locator("[data-retainer-status]").waitFor({ timeout: 15_000 });
   await page(p, "Retainer (/front-office/retainers/:id)", sel("[data-retainer-status]"));

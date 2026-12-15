@@ -84,7 +84,6 @@ try {
   sql(`update msg_notification set read_at = now() where staff_id in ('${X}', '${Y}')`);
   const skips0 = skipLines().length;
   const m1 = await mention([X, Y], `Sample note ${run} 1`);
-  await new Promise((r) => setTimeout(r, 400));
   const s1 = skipLines().slice(skips0);
   ok("A1 pass (AG-11-45): a note mentioning the deactivated X and active Y is saved; Y is told, X gets nothing",
     m1.status === 201 && rows(X) === 1 && Number(sql(`select count(*) from msg_notification where staff_id = '${X}' and read_at is null`)) === 0 && Number(sql(`select count(*) from msg_notification where staff_id = '${Y}' and read_at is null`)) === 1, { status: m1.status, x: rows(X), y: rows(Y) });
@@ -102,7 +101,6 @@ try {
   sql(`update msg_notification set read_at = now() where staff_id = '${X}'`);
   const skips3 = skipLines().length;
   const m3 = await mention([X], `Sample note ${run} 3`);
-  await new Promise((r) => setTimeout(r, 400));
   const s3 = skipLines().slice(skips3);
   ok("A3 pass (AG-11-45): suspended, X gets nothing and the skip says suspended", m3.status === 201 && Number(sql(`select count(*) from msg_notification where staff_id = '${X}' and read_at is null`)) === 0 && s3.length === 1 && s3[0]?.reason === "suspended", { status: m3.status, s3 });
   const suspendDoor = (await api("GET", "/platform/staff", R)).body;
@@ -210,7 +208,7 @@ try {
       if (seen) await line.scrollIntoViewIfNeeded().catch(() => undefined);
       await p.screenshot({ path: join(shots, `c-ready-to-file-${w}.png`), fullPage: false }).catch(() => undefined);
       const rep = await p.locator("[data-readiness]").innerText().catch(() => "");
-      ok(`C pass (${w} px): the Admin sees "${REP_LEFT}" on the case page, marked \"Must fix\", with no licence number of user-T`, seen && !rep.includes(number1) && /Must fix/.test(await line.evaluate((e) => e.parentElement?.parentElement?.textContent ?? "").catch(() => "")), { seen, rep: rep.slice(0, 400) });
+      ok(`C pass (${w} px): the Admin sees "${REP_LEFT}" on the case page, marked "Must fix", with no licence number of user-T`, seen && !rep.includes(number1) && /Must fix/.test(await line.evaluate((e) => e.parentElement?.parentElement?.textContent ?? "").catch(() => "")), { seen, rep: rep.slice(0, 400) });
     }
   } finally { await browser.close(); }
 } catch (e) {

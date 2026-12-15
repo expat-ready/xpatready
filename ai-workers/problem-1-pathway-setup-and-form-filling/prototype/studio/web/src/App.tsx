@@ -10,37 +10,52 @@ import { setRecording, useDemoChrome, useRecording } from "@/lib/demo-chrome";  
 import { Button, Dialog, Input, Notice, Pill, Table } from "@/components/ui/controls";
 import { Spinner } from "@/components/ui/spinner";
 import { cn } from "@/lib/utils";
-import { ProgramsPage } from "@/pages/programs";
-import { StartPage } from "@/pages/start";
-import { ReleasePage } from "@/pages/release";
-import { FormsPage } from "@/pages/library-forms";
-import { ChecksPage, RulesPage } from "@/pages/library-rules";
-import { CombinationPage } from "@/pages/combination";
-import { JobPage } from "@/pages/job";
-import { FieldsPage, FieldPage, SectionsPage, DocumentTypesPage } from "@/pages/library";
-import { ActivityPage, ReleasesPage } from "@/pages/history";
-import { AiBatchPage, AiWorkPage } from "@/pages/ai";
-import { ToReviewPage } from "@/pages/to-review";
 import { ReturnStrip } from "@/components/return-strip";
-import { StructurePage } from "@/pages/structure";
-import { EditionImpactPage, HeldFilePage, LibraryChangePage, MergeReviewPage, FormFieldsPage } from "@/pages/review-items";
-import { ChangeBatchPage, ProposalsPage } from "@/pages/proposals";
-import { RuntimeApp } from "@/runtime/cases";
-import { ClientsApp } from "@/runtime/clients"; // CS-K1s
-import { DemoInbox, LinkApp } from "@/runtime/link-page";
 import { draftBarWords } from "../../contracts/status-words";
 import { FINISHED_STORY_TIP, FinishedStoryDialog } from "@/components/demo-finished-story";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { FoldOut } from "@/components/fold-out";
 import { APP_NAME, appName, Frame, PersonNotice, PersonPicker, tabName } from "@/components/frame";
-import { SignInPage } from "@/pages/sign-in";
 import { personOf } from "@/lib/simulated-people";
-import { moduleRoutes } from "@/modules";
+import { lazyPage, moduleRoutes, PageLoading } from "@/modules";   // ADOPT-04: pages load on first use
 import { useTabActive, WorkspaceRouter } from "@/components/workspace";   // PF-31: one router per workspace tab
 import { RootRoute } from "@/modules/front-door/root-route";   // IR-12 BR-1: the front door
 import { NotFoundBody, NotFoundPage } from "@/components/not-found-page";   // IR-12 BR-6
-import { PlatformFrame } from "@/modules/platform/frame";   // ADOPT-03: the staff frame around a staff address no page answers
 
+
+// ADOPT-04 (CR-869): the Studio's, the case area's and the staff frame's code load on first use, so the portal's and the public
+// pages' first load never carries them (tests/check_adopt04_chunks.ts).
+const ProgramsPage = lazyPage(() => import("@/pages/programs").then((m) => m.ProgramsPage));
+const StartPage = lazyPage(() => import("@/pages/start").then((m) => m.StartPage));
+const ReleasePage = lazyPage(() => import("@/pages/release").then((m) => m.ReleasePage));
+const FormsPage = lazyPage(() => import("@/pages/library-forms").then((m) => m.FormsPage));
+const ChecksPage = lazyPage(() => import("@/pages/library-rules").then((m) => m.ChecksPage));
+const RulesPage = lazyPage(() => import("@/pages/library-rules").then((m) => m.RulesPage));
+const CombinationPage = lazyPage(() => import("@/pages/combination").then((m) => m.CombinationPage));
+const JobPage = lazyPage(() => import("@/pages/job").then((m) => m.JobPage));
+const FieldsPage = lazyPage(() => import("@/pages/library").then((m) => m.FieldsPage));
+const FieldPage = lazyPage(() => import("@/pages/library").then((m) => m.FieldPage));
+const SectionsPage = lazyPage(() => import("@/pages/library").then((m) => m.SectionsPage));
+const DocumentTypesPage = lazyPage(() => import("@/pages/library").then((m) => m.DocumentTypesPage));
+const ActivityPage = lazyPage(() => import("@/pages/history").then((m) => m.ActivityPage));
+const ReleasesPage = lazyPage(() => import("@/pages/history").then((m) => m.ReleasesPage));
+const AiBatchPage = lazyPage(() => import("@/pages/ai").then((m) => m.AiBatchPage));
+const AiWorkPage = lazyPage(() => import("@/pages/ai").then((m) => m.AiWorkPage));
+const ToReviewPage = lazyPage(() => import("@/pages/to-review").then((m) => m.ToReviewPage));
+const StructurePage = lazyPage(() => import("@/pages/structure").then((m) => m.StructurePage));
+const EditionImpactPage = lazyPage(() => import("@/pages/review-items").then((m) => m.EditionImpactPage));
+const HeldFilePage = lazyPage(() => import("@/pages/review-items").then((m) => m.HeldFilePage));
+const LibraryChangePage = lazyPage(() => import("@/pages/review-items").then((m) => m.LibraryChangePage));
+const MergeReviewPage = lazyPage(() => import("@/pages/review-items").then((m) => m.MergeReviewPage));
+const FormFieldsPage = lazyPage(() => import("@/pages/review-items").then((m) => m.FormFieldsPage));
+const ChangeBatchPage = lazyPage(() => import("@/pages/proposals").then((m) => m.ChangeBatchPage));
+const ProposalsPage = lazyPage(() => import("@/pages/proposals").then((m) => m.ProposalsPage));
+const RuntimeApp = lazyPage(() => import("@/runtime/cases").then((m) => m.RuntimeApp));
+const ClientsApp = lazyPage(() => import("@/runtime/clients").then((m) => m.ClientsApp));
+const DemoInbox = lazyPage(() => import("@/runtime/link-page").then((m) => m.DemoInbox));
+const LinkApp = lazyPage(() => import("@/runtime/link-page").then((m) => m.LinkApp));
+const SignInPage = lazyPage(() => import("@/pages/sign-in").then((m) => m.SignInPage));
+const PlatformFrame = lazyPage(() => import("@/modules/platform/frame").then((m) => m.PlatformFrame));
 
 export default function App() {
   // BK-3: every route renders through the one Frame (components/frame.tsx): the Studio below, the case area (runtime
@@ -49,7 +64,7 @@ export default function App() {
   // BK-4a: the sign-in page (P-484 (3): a page, not a gate), one notice for every change of person, and a stored person
   // this workspace does not know goes to the sign-in page (BR-6) instead of a refusal on every screen.
   // PF-31: the notice sits outside the workspace router, so it is mounted once, not once per open tab.
-  return <><PersonNotice /><WorkspaceRouter><Routes><Route path="/sign-in" element={<SignInPage />} /><Route path="/cases/*" element={<KnownPerson><RuntimeApp /></KnownPerson>} /><Route path="/clients/*" element={<KnownPerson><ClientsApp /></KnownPerson>} /><Route path="/link" element={<LinkApp />} /><Route path="/inbox" element={<DemoInbox />} /><Route path="/" element={<RootRoute />} /><Route path="/_throw" element={<ThrowRoute />} />{moduleRoutes}<Route path="*" element={<ContentOrNotFound />} /></Routes></WorkspaceRouter></>;
+  return <><PersonNotice /><WorkspaceRouter><React.Suspense fallback={<RouteLoading />}><Routes><Route path="/sign-in" element={<SignInPage />} /><Route path="/cases/*" element={<KnownPerson><RuntimeApp /></KnownPerson>} /><Route path="/clients/*" element={<KnownPerson><ClientsApp /></KnownPerson>} /><Route path="/link" element={<LinkApp />} /><Route path="/inbox" element={<DemoInbox />} /><Route path="/" element={<RootRoute />} /><Route path="/_throw" element={<ThrowRoute />} />{moduleRoutes}<Route path="*" element={<ContentOrNotFound />} /></Routes></React.Suspense></WorkspaceRouter></>;
 }
 
 /** BK-4a BR-6: a person chosen in this browser who is not one of the simulated people opens the sign-in page. A browser
@@ -76,6 +91,18 @@ function ContentOrNotFound() {
  *  an unknown address there stays the public not-found page. */
 export const STAFF_ADDRESS = /^\/(home|tasks|platform|front-office|money|account|settings)(\/|$)/i;   // break m3: the router ignores case
 const PUBLIC_UNDER_STAFF = /^\/(money\/pay|front-office\/web-form)(\/|$)/i;
+
+/** ADOPT-04 (review r1 I2): what a tab shows while its page's chunk loads. On a staff address, once the staff frame's code is
+ *  here (fetched on the first staff wait), the skeleton sits inside the staff frame, so its header and menus stay (a menu link
+ *  opens a new workspace tab, a new Suspense, which a transition cannot hold); anywhere else, or before that, the bare skeleton. */
+let staffFrameNow: typeof import("@/modules/platform/frame").PlatformFrame | null = null;
+function RouteLoading() {
+  const { pathname } = useLocation();
+  const staff = STAFF_ADDRESS.test(pathname) && !PUBLIC_UNDER_STAFF.test(pathname);
+  React.useEffect(() => { if (staff && !staffFrameNow) void import("@/modules/platform/frame").then((m) => { staffFrameNow = m.PlatformFrame; }); }, [staff]);
+  const StaffFrame = staff ? staffFrameNow : null;
+  return StaffFrame ? <StaffFrame><PageLoading /></StaffFrame> : <PageLoading />;
+}
 
 /** IR-12 BR-7 scaffolding (Lead 52, Q2): a Local-only page that fails on purpose, to prove the error page. Off a local copy
  *  (where /api/demo is not served) it is the not-found page. */
@@ -131,7 +158,7 @@ function Shell() {
         {/* DEMO-MENU: the Demo menu only where /api/demo is served (a local copy); off it every demo route is a 404. */}
         {demoOn && !recording ? <DemoControls loaded={!!session.data?.sampleLoaded} programsExist={(session.data?.counts?.programs ?? 0) > 0} /> : null}
         {/* BK-4a: the one person picker (all nine people, three groups); QA-54's case person is in it too. */}
-        <PersonPicker area="studio" />
+        <PersonPicker />
         <ThemeToggle />
       </>}
       band={!casePerson ? <DraftBar /> : null}
@@ -158,7 +185,7 @@ function Shell() {
         : !session.isPending && !session.data?.actor ? <Notice tone="danger" title="The studio answered without a person">Something between this page and the studio changed its answer. Reload this page; if it stays, restart the studio.</Notice> : null}
       {/* C2.12: a page opened from a form's guided path keeps the way back (?form=&c=). */}
       {!casePerson ? <ReturnStrip /> : null}
-      {casePerson ? <Notice tone="warn" title="This page is for the configuration people" action={<Link className="whitespace-nowrap text-text-link underline" to="/cases">Open your cases</Link>}>{me.name} (simulated) works on cases. Programs, forms and rules are set up here by the configuration people; your work is in Cases.</Notice> : <Routes>
+      {casePerson ? <Notice tone="warn" title="This page is for the configuration people" action={<Link className="whitespace-nowrap text-text-link underline" to="/cases">Open your cases</Link>}>{me.name} (simulated) works on cases. Programs, forms and rules are set up here by the configuration people; your work is in Cases.</Notice> : <React.Suspense fallback={<PageLoading />}><Routes>
         <Route path="/content" element={<ProgramsPage />} />
         <Route path="/start" element={<StartPage />} />
         <Route path="/review" element={<ToReviewPage />} />
@@ -186,7 +213,7 @@ function Shell() {
         <Route path="/releases" element={<ReleasesPage />} />
         <Route path="/activity" element={<ActivityPage />} />
         <Route path="*" element={<NotFoundBody back={{ to: "/content", label: "Back to Immigration programs" }} />} />
-      </Routes>}
+      </Routes></React.Suspense>}
     </Frame>
   );
 }

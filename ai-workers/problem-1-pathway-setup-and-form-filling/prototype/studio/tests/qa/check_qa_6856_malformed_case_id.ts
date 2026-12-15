@@ -48,4 +48,4 @@ for (const [m, path, body] of routes) {
   ok(`#6856 a malformed case id is 404 (never 400/422/500): ${label}`, Object.values(seen).every((v) => v === 404), seen);
 }
 await db.$disconnect();
-summary();
+process.exitCode = summary() ? 1 : 0;
