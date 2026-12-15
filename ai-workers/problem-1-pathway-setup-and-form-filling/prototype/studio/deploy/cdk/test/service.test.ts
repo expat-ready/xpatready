@@ -9,7 +9,7 @@ import { Stack, aws_route53 as route53 } from "aws-cdk-lib";
 import { allStacks, buildApp } from "../lib/app.ts";
 import { REGION_ALLOW, bypassFindings, regionFindings, resourcePolicyFindings, typeFindings, type Template, wafAppFindings } from "../lib/checks.ts";
 import { AppService, DEFAULT_DOMAIN, MIN_TASKS, NO_DOMAIN, STAFF_REFRESH_DAYS, STAFF_REFRESH_MINUTES } from "../lib/service.ts";
-import { addressSuffixFindings, exposureFindings, noDomainFindings, imageFindings, listenerFindings, loaderSettings, logFindings, mailFindings, poolFindings, roleFindings, secretReadFindings, spreadFindings, taskDefinitions, taskSettingFindings, wildcardFindings } from "../lib/service-checks.ts";
+import { addressSuffixFindings, systemIdentityFindings, exposureFindings, noDomainFindings, imageFindings, listenerFindings, loaderSettings, logFindings, mailFindings, poolFindings, roleFindings, secretReadFindings, spreadFindings, taskDefinitions, taskSettingFindings, wildcardFindings } from "../lib/service-checks.ts";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const SETTINGS = loaderSettings(readFileSync(join(HERE, "..", "..", "..", "api", "src", "platform", "config", "settings.ts"), "utf8"));
@@ -545,5 +545,42 @@ test("PF-4br part 2 fail: another refresh life (10 years, Cognito's 30-day defau
     breakIt(of(t, "AWS::Cognito::UserPoolClient").find(([, x]) => (x.Properties!.UserPoolId as { Ref: string }).Ref === id)![1].Properties as Record<string, any>);
     const f = poolFindings(t, stage, domain).join("\n");
     assert.ok(f.includes(`${id}: its app client's refresh token ${want}`) && f.includes("28 days, AG1-D20 (2)"), `${stage} missing "${want}" in:\n${f}`);
+  }
+});
+
+// STAGING-SYSTEM-POOL (Lead 2's ruling on #6529, option A): our own staff sign in on staging's own-staff pool
+const tStaging = real.find((s) => s.name === "xr-staging")!.template;
+const sysEnv = (t: Template) => svcContainer(t).Environment.filter((e) => e.Name.startsWith("PLATFORM_SYSTEM_"));
+test("STAGING-SYSTEM-POOL pass: staging's service sets PLATFORM_SYSTEM_IDENTITY=cognito, the own-staff pool and its App client; production sets none", () => {
+  assert.deepEqual(systemIdentityFindings(tStaging, "staging"), []);
+  assert.deepEqual(systemIdentityFindings(t0, "production"), []);
+  assert.deepEqual(sysEnv(tStaging).map((e) => e.Name).sort(), ["PLATFORM_SYSTEM_COGNITO_CLIENT_ID", "PLATFORM_SYSTEM_COGNITO_USER_POOL_ID", "PLATFORM_SYSTEM_IDENTITY"]);
+  const pool = (sysEnv(tStaging).find((e) => e.Name === "PLATFORM_SYSTEM_COGNITO_USER_POOL_ID")!.Value as { Ref: string }).Ref;
+  assert.equal(tStaging.Resources![pool].Properties!.UserPoolName, "xr-staging-own-staff");
+  assert.equal(tStaging.Resources![pool].Properties!.MfaConfiguration, "ON");
+  assert.deepEqual(sysEnv(t0), []);
+  // the staging reset runs the service's own task definition (tools/staging-reset-task.sh), so it carries them too
+  assert.equal(taskDefinitions(tStaging).service![1].Properties!.Family, "xrstagingAppTask7031B6E4");
+});
+
+test("STAGING-SYSTEM-POOL fail: the firm staff's pool, a missing or doubled setting, the stand-in, or production's settings are caught", () => {
+  const firmPool = (t: Template) => svcContainer(t).Environment.find((e) => e.Name === "PLATFORM_COGNITO_USER_POOL_ID")!.Value;
+  const firmClient = (t: Template) => svcContainer(t).Environment.find((e) => e.Name === "PLATFORM_COGNITO_CLIENT_ID")!.Value;
+  const set = (t: Template, n: string, v: unknown) => { svcContainer(t).Environment.find((e) => e.Name === n)!.Value = v; };
+  const cases: [string, "staging" | "production", (t: Template) => void, RegExp][] = [
+    ["the firm staff's pool", "staging", (t) => set(t, "PLATFORM_SYSTEM_COGNITO_USER_POOL_ID", firmPool(t)), /not a plain Ref to xr-staging-own-staff|share one pool/],
+    ["the firm staff's App client", "staging", (t) => set(t, "PLATFORM_SYSTEM_COGNITO_CLIENT_ID", firmClient(t)), /PLATFORM_SYSTEM_COGNITO_CLIENT_ID is .* not a plain Ref/],
+    ["a typed pool id", "staging", (t) => set(t, "PLATFORM_SYSTEM_COGNITO_USER_POOL_ID", "ca-central-1_Other"), /not a plain Ref to xr-staging-own-staff/],
+    ["the stand-in", "staging", (t) => set(t, "PLATFORM_SYSTEM_IDENTITY", "local"), /local stand-in/],
+    ["the stand-in's key", "staging", (t) => svcContainer(t).Environment.push({ Name: "PLATFORM_SYSTEM_LOCAL_SECRET", Value: "x".repeat(40) }), /local stand-in/],
+    ["the client missing", "staging", (t) => { const c = svcContainer(t); c.Environment = c.Environment.filter((e) => e.Name !== "PLATFORM_SYSTEM_COGNITO_CLIENT_ID"); }, /not exactly/],
+    ["a setting named twice", "staging", (t) => svcContainer(t).Environment.push({ ...sysEnv(t)[0] }), /not exactly/],
+    ["two-step off on the own-staff pool", "staging", (t) => { for (const [, r] of of(t, "AWS::Cognito::UserPool")) if (r.Properties!.UserPoolName === "xr-staging-own-staff") r.Properties!.MfaConfiguration = "OPTIONAL"; }, /two-step/],
+    ["production signs our staff in", "production", (t) => svcContainer(t).Environment.push({ Name: "PLATFORM_SYSTEM_IDENTITY", Value: "cognito" }), /signs no ExpatReady staff in yet/],
+  ];
+  for (const [name, stage, plant, words] of cases) {
+    const t = clone(stage === "staging" ? tStaging : t0); plant(t);
+    const f = systemIdentityFindings(t, stage);
+    assert.ok(f.some((l) => words.test(l)), `${name}: ${f.join("; ") || "no finding"}`);
   }
 });

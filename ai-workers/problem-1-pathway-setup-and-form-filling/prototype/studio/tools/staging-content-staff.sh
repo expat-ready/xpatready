@@ -84,8 +84,14 @@ code_of() {
 cog() { aws cognito-idp "$1" --region ca-central-1 --cli-input-json "file://$2" --output json 2>"$TMP/aws.err"; }
 
 # sign_in <email> <password> <base32 key> <out bearer file>: Cognito's own two steps (AdminInitiateAuth, then the
-# authenticator code); prints ok, or what stopped it
+# authenticator code); prints ok, or what stopped it. Cognito takes each code once: a code of a step an earlier run
+# used a moment ago is refused, so a refused code is tried once more on the next step (a fresh password step first).
 sign_in() {
+  local r; r=$(sign_in_once "$@")
+  case "$r" in "authenticator code refused (CodeMismatchException)"|"authenticator code refused (ExpiredCodeException)") r=$(sign_in_once "$@") ;; esac
+  echo "$r"
+}
+sign_in_once() {
   local hex code
   jq -nc --arg p "$POOL" --arg c "$CLIENT" --arg u "$1" --arg w "$2" '{UserPoolId: $p, ClientId: $c, AuthFlow: "ADMIN_USER_PASSWORD_AUTH", AuthParameters: {USERNAME: $u, PASSWORD: $w}}' >"$TMP/ia.json"
   cog admin-initiate-auth "$TMP/ia.json" >"$TMP/ia.out"; local rc=$?; rm -f "$TMP/ia.json"
