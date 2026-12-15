@@ -342,8 +342,8 @@ c20() {   # $1 free GB, $2 sessions JSON, $3 now epoch
 # C22 no idle standbys, compaction instead (P-1030, founder 15 Dec ~07:15 IST via Founder desk 1: one enforced rule for
 # long sessions). (a) No session that is not archived has STANDBY in its title: a successor starts only on demand, when a
 # session fails or the Lead asks. (b) The current Lead and the Founder desk let the app auto-compact (92%) and keep their
-# hand-over file current: over 70% context, the newest "lead*.md" (Lead) in the desk's notes folder, and for the desk the
-# file named in that folder's one-line desk-state-path.txt (else its newest "desk*.md"), must be 35 min old or less. Context comes from --context (get_usage of each); missing or unreadable is a FAIL, never a PASS.
+# hand-over file current: over 70% context, the newest "lead*.md" (Lead) in any side-session-notes folder, and for the desk
+# the file named in a one-line desk-state-path.txt (else the newest "desk*.md" in any folder), must be 35 min old or less. Context comes from --context (get_usage of each); missing or unreadable is a FAIL, never a PASS.
 c22() {   # $1 sessions JSON, $2 context file, $3 notes folder, $4 now epoch
   local py out
   py=$(cat <<'PY'
@@ -365,10 +365,13 @@ try:
     if set(pct) != {"lead", "desk"}: raise ValueError("needs a lead and a desk line")
     bad, seen = [], []
     for role in ("lead", "desk"):
-        ptr = os.path.join(notes, "desk-state-path.txt")   # the desk names its state file here (one line), so a new desk never needs a code change
-        if role == "desk" and os.path.isfile(ptr):
-            p = open(ptr).read().strip(); fs = [p] if p and os.path.isfile(p) else []
-        else: fs = sorted(glob.glob(os.path.join(notes, role + "*.md")), key=os.path.getmtime)
+        # Every notes folder counts (a desk's state file may sit in a folder not named for its session, desk 1, 15 Dec),
+        # as the Enforcer already reads the newest sessions-live.json in any of them. A one-line desk-state-path.txt in any
+        # folder (the newest wins) names the desk's file outright.
+        ptrs = sorted(glob.glob(os.path.join(notes, "desk-state-path.txt")) + glob.glob(os.path.join(notes, "*", "desk-state-path.txt")), key=os.path.getmtime)
+        p = open(ptrs[-1]).read().strip() if role == "desk" and ptrs else ""
+        if p and os.path.isfile(p): fs = [p]
+        else: fs = sorted(glob.glob(os.path.join(notes, role + "*.md")) + glob.glob(os.path.join(notes, "*", role + "*.md")), key=os.path.getmtime)
         age = (now - int(os.path.getmtime(fs[-1]))) // 60 if fs else None
         seen.append("%s %d%%%s" % (role, pct[role], "" if age is None else ", file %d min" % age))
         if pct[role] > 70 and (age is None or age > 35):
@@ -678,6 +681,9 @@ for p,ago in ((sys.argv[2],600),(sys.argv[3],3000)): open(p,"w").close(); os.uti
   c "FAIL C22 standby-compact: sessions unreadable" "C22: unreadable sessions: FAIL" c22 "$d/bad.json" "$d/c22ok" "$d/n22" "$E"
   mkdir -p "$d/n22p"; cp -p "$d/n22/lead3-handover.md" "$d/n22p/"; python3 -I -c 'import os,sys; e=int(sys.argv[1]); open(sys.argv[2],"w").close(); os.utime(sys.argv[2],(e-300,e-300)); open(sys.argv[3],"w").write(sys.argv[2]+"\n")' "$E" "$d/state-elsewhere.md" "$d/n22p/desk-state-path.txt"
   c "PASS C22 standby-compact: no STANDBY session; lead 50%, file 10 min; desk 75%, file 5 min" "C22: the desk's file named by desk-state-path.txt is read" c22 "$d/s22ok.json" "$d/c22old" "$d/n22p" "$E"
+  mkdir -p "$d/n22r/local_aaaaaaaa" "$d/n22r/local_bbbbbbbb"; python3 -I -c 'import os,sys; e=int(sys.argv[1])
+for p,ago in ((sys.argv[2],600),(sys.argv[3],7200),(sys.argv[4],240)): open(p,"w").close(); os.utime(p,(e-ago,e-ago))' "$E" "$d/n22r/local_aaaaaaaa/lead3-x.md" "$d/n22r/local_aaaaaaaa/desk-old.md" "$d/n22r/local_bbbbbbbb/desk1-state.md"
+  c "PASS C22 standby-compact: no STANDBY session; lead 50%, file 10 min; desk 75%, file 4 min" "C22: the newest desk*.md in any notes folder is read (not only the desk id's folder)" c22 "$d/s22ok.json" "$d/c22old" "$d/n22r" "$E"
   # C14 disk once per dip (DISK-ALARM): a stub df on PATH (DFK = its free KiB), fake folders in HOME, an old tmp_pack.
   mkdir -p "$d/bin" "$d/home/big" "$d/home/mid" "$d/home/small" "$d/home/.cache" "$d/mc/.git/objects/pack" "$d/cl/.git/objects/pack"
   printf '#!/bin/sh\n[ -n "$DFK" ] || exit 1\nprintf "Filesystem 1024-blocks Used Available Capacity Mounted on\\n/dev/disk1 500000000 400000000 %%s 90%%%% /\\n" "$DFK"\n' > "$d/bin/df"; chmod +x "$d/bin/df"
@@ -989,7 +995,7 @@ c17 "$NOW" "$prev_msg"
 c18 "$T/outside-deps-watch.py" "" "$NOW" "$prev_msg"
 c19 "$MAIN/$P/STATE.md" "$T/cockpit-data.py" "$NOW"
 c20 "$free" "$SESS" "$NOW"
-c22 "$SESS" "$CTX" "$NOTES/$DESK_ID" "$NOW"   # P-1030: no idle standbys; over 70% context the hand-over file is fresh
+c22 "$SESS" "$CTX" "$NOTES" "$NOW"   # P-1030: no idle standbys; over 70% context the hand-over file is fresh
 c21 "$CANARY" "$NOW" "$SESS" "$LIVE"   # the live file always: missing or unreadable is a FAIL, never a silent PASS (Copilot, #5506)
 
 # Founder push (reviewer round 4, findings 6 and 7): one push per red finding, again only when it changes or 60 min have
