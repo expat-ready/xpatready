@@ -284,7 +284,9 @@ test("PF-8cf nothing else moves: the four domain-mode templates and F3's staging
   assert.notEqual(sha(twice), BEFORE.domain["xr-staging"]);
   const prod = clone(allStacks(buildApp().app).find((s) => s.name === "xr-production")!.template);
   const prodOwn = Object.keys(prod.Resources!).find((id) => prod.Resources![id].Type === "AWS::Cognito::UserPool" && prod.Resources![id].Properties!.UserPoolName === "xr-production-own-staff")!;
-  for (const r of Object.values(prod.Resources!)) if (r.Type === "AWS::IAM::Policy") (r.Properties!.PolicyDocument as { Statement: unknown[] }).Statement.push({ Action: [...SYSTEM_SIGN_IN_ACTIONS], Effect: "Allow", Resource: { "Fn::GetAtt": [prodOwn, "Arn"] } });
+  // review r2 I1: one copy, on the task role's policy that holds the sign-in grant (as sign-in-task.test.ts plants it), so
+  // only the staging limit keeps it in the hash
+  (Object.values(prod.Resources!).find((r) => r.Type === "AWS::IAM::Policy" && JSON.stringify(r).includes("cognito-idp:"))!.Properties!.PolicyDocument as { Statement: unknown[] }).Statement.push({ Action: [...SYSTEM_SIGN_IN_ACTIONS], Effect: "Allow", Resource: { "Fn::GetAtt": [prodOwn, "Arn"] } });
   assert.notEqual(sha(prod), BEFORE.domain["xr-production"]);
 });
 

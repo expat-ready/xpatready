@@ -1,6 +1,6 @@
 Title: deploy: SA7-AUTH-STG1 grant — staging's task role may call AdminInitiateAuth and AdminRespondToAuthChallenge on the own-staff pool only (founder merges)
 
-Hand-over: (15 Dec) done: the grant, its check, its tests (deploy `npm test` 300/300), five mutations caught, and the template diff below. Next step: a fresh exact-head reviewer plus the breaker (permissions path), then the Lead read and the founder's merge (deploy files). Head: the commit that adds this file (named in a PR comment once the opener has made the PR).
+Hand-over: (15 Dec) done: the grant, its check, its tests (deploy `npm test` 301/301), five mutations caught, and the template diff below. Next step: a fresh exact-head reviewer plus the breaker (permissions path), then the Lead read and the founder's merge (deploy files). Head: the commit that adds this file (named in a PR comment once the opener has made the PR).
 
 Deploy files: **the founder merges** (`deploy/cdk/`). Permissions path (an IAM grant on our own staff's pool): Lead read before ready. No migration, no app code, no changed shared contract.
 
@@ -73,9 +73,10 @@ Mutation (each reverted; `npm test` in `deploy/cdk`):
 * M5, no grant at all: 5 fail.
 * M6 (break m1's fix undone: the first pool by name): `sign-in-task.test.ts` 1 fails.
 * M7 (break m2's fix undone: the hash filter everywhere): `edge.test.ts` 1 fails.
+* M8 (review r2 I1: only the staging limit dropped, `let ownTaken = false`): `edge.test.ts` 1 fails.
 
 ## Checks
-* `npm test` (deploy/cdk, `npm ci` from its lockfile): 300/300, exit 0.
+* `npm test` (deploy/cdk, `npm ci` from its lockfile): 301/301, exit 0.
 * No app code changed: no app suite is selected.
 
 Duplicate check: searched:
@@ -97,4 +98,7 @@ Size: S.
 * Breaker at 414797f2ff50390d75cc12df714c1a50d935ac9a: 0 Blocker, 0 Major, 2 Minor (`screens/SA7-AUTH-STG1/break-report-deploy-grant.md`).
   * m1, the check took the first pool named `xr-<stage>-own-staff` in template order, so a renamed or added pool ahead of it could pass `signInTaskFindings` and `bypassFindings` (other checks caught it): **fixed.** The own-staff pool is now the one the service's `PLATFORM_SYSTEM_COGNITO_USER_POOL_ID` names, and it must be the only pool with that name. Fail test "SA7-AUTH-STG1 fail (break m1)": a renamed clients pool, an added pool and a setting naming another pool are each caught.
   * m2, the hash filter took the exact grant out of every policy on every stack, production included: **fixed.** It acts only on staging's template and takes out one copy only. Fail test: a second copy on staging, or the grant on production, still moves the hash (edge.test.ts PF-8cf).
-* Round 2: diff-only, since 414797f2ff50390d75cc12df714c1a50d935ac9a.
+* Round 2, diff-only since 414797f2ff50390d75cc12df714c1a50d935ac9a, at 760cdc343e11713c65f3b0207dad743587b12095: **Block** (REVIEW.md §6: an Important open after round 2). m1 closed; m2 half closed.
+  * I1, the production case planted the grant on every IAM policy, so the hash moved even with the staging limit dropped (that mutation passed 301/301): **fixed.** It now plants one copy, on the task role's policy that holds the sign-in grant (as `sign-in-task.test.ts` does), and M8 (only the staging limit dropped) fails `edge.test.ts`.
+  * Nit, 300/300 against 301/301 in the body: **fixed.**
+* Next: a fresh reviewer on the whole head (REVIEW.md §6), posted as `Fresh reviewer: <verdict> <SHA>`.

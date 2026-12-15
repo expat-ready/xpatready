@@ -95,3 +95,72 @@ pool). It changes deploy files only, so the founder merges it. The brief is the 
   (`journey-test-reviewer-2026-12-15.md` on that branch).
 
 Reviewer: Approve 414797f2ff50390d75cc12df714c1a50d935ac9a
+
+## Round 2
+
+Diff only (REVIEW.md §6, P-277): `git diff 414797f2ff50390d75cc12df714c1a50d935ac9a..760cdc343e11713c65f3b0207dad743587b12095`. That is 6 files: `lib/service-checks.ts`,
+`test/edge.test.ts`, `test/sign-in-task.test.ts`, the PR body, and the round-1 review and break report. Nothing outside that diff is raised.
+Still a risky PR (permissions).
+
+**1 Important, 1 Nit, 0 Pre-existing**
+
+### What I checked, with evidence
+
+1. **The suite.** `cd deploy/cdk && npm test` at 760cdc343e: **301 tests, 301 pass, 0 fail** (46 s). That matches the body's "Done when" (298 + 3).
+2. **Break m1 is closed** (`lib/service-checks.ts:556-561`). The own-staff pool is now the pool that the service's `PLATFORM_SYSTEM_COGNITO_USER_POOL_ID`
+   names, and it must be the only pool named `xr-<stage>-own-staff`. On a listed stage, anything else is a finding.
+   * **Real templates pass.** I ran an offline probe (`buildApp()`, no AWS call). With a domain and with no domain (F3), `signInTaskFindings` returns `[]` for
+     both `xr-staging` and `xr-production`.
+   * **A missing setting on staging closes, not opens.** I removed `PLATFORM_SYSTEM_COGNITO_USER_POOL_ID` from staging's service container, in both modes. The check
+     then gives two findings: "our own staff's pool on staging is not one pool … (setting: null)", and the grant itself "is not the sign-in grant".
+     `wantOwn` is null, so the grant can no longer be matched.
+   * **Production gains no finding and keeps its refusal.** Production is not in `stages`, so the new line is skipped there. `wantOwn` stays null, so an
+     own-staff grant on production is still refused. The new control (`test/sign-in-task.test.ts:150-152`) plants the setting on production. The grant is
+     still caught there, and passes only when production is added to the list.
+   * **Mutations in a scratch copy** (one at a time, then reverted):
+     * D: back to the first pool by name (the PR's M6);
+     * E: the setting check dropped (`length === 1` only);
+     * F: the "only one pool" check dropped (`includes(ownRef)`);
+     * G: the new finding line disabled.
+
+     Each one fails "SA7-AUTH-STG1 fail (break m1)" (`sign-in-task.test.ts:155`). The scratch copy also fails estate "PF-8a" on every run, mutated or not,
+     because that test reads `.github/` by a repository-relative path. That is caused by the copy, not by this PR; it passes in the real tree.
+   * The new test's three plants (a renamed clients pool moved ahead, an added pool moved ahead, the setting pointed at the clients pool) are realistic. The
+     `front()` helper really does put the planted pool first in template order, so it tests the "first match" path that m1 named.
+3. **Break m2: half closed.** `test/edge.test.ts:257-261` now takes the exact grant out only when the template's `-own-staff` pool is
+   `xr-staging-own-staff`, and only once. As built, that is correct. Mutations in a scratch copy:
+   * B: the "one copy" limit dropped → PF-8cf fails (the `twice` assertion, `:281-284`). Held.
+   * C: both limits dropped (the PR's M7) → PF-8cf fails. Held.
+   * **A: only the staging limit dropped (`let ownTaken = false`) → all 49 tests in `edge` and `sign-in-task` pass.** Not held: see I1.
+4. **N1 is fixed.** `test/sign-in-task.test.ts:2-3` now names the staging-only exception.
+5. **N2 is fixed.** Body line 10 now says "the only ones that door calls that need IAM" and lists `SetUserMFAPreference` (access token) with the no-IAM calls.
+   Body line 41 records the no-domain comparison.
+6. **No new hole.** The `lib/` change only narrows: an own-staff grant was accepted for a pool picked by name, and is now accepted only for the one pool that is
+   both named and set. The test-side hash filter now takes out less than in round 1. No AWS call was made, and no file other than this one was written.
+
+### Findings
+
+**I1. Important: m2's production half is not held by its test** (bug class: a claim the tests do not prove; on this fix PR, the root cause is the test, not the filter).
+* Where: `deploy/cdk/test/edge.test.ts:287`.
+* Problem: the body (line 99) says the filter "acts only on staging's template", and that the fail test proves "the grant on production still moves the hash".
+  But the production plant pushes the grant into **every** `AWS::IAM::Policy` in `xr-production`, and that template has more than one. The filter takes out
+  one copy at most, so the hash moves whether or not the staging limit exists. Mutation A (the filter on every stage, one copy) passes all tests. In a live
+  template, then, the filter could hide a single own-staff grant on production from the hash and nothing in `edge.test.ts` would notice. `signInTaskFindings`
+  still refuses that grant on production (round 1 item 5, and `sign-in-task.test.ts:148-149`), so no grant is live; the gap is the test's claim.
+* Fix (one line): push the grant into one policy only, the one that already holds `cognito-idp:`, as `sign-in-task.test.ts:148` does:
+  `(Object.values(prod.Resources!).find((r) => r.Type === "AWS::IAM::Policy" && JSON.stringify(r).includes("cognito-idp:"))!.Properties!.PolicyDocument as { Statement: unknown[] }).Statement.push(...)`.
+  I tried that change in a scratch copy: it passes as built, and mutation A then fails PF-8cf. Also add the mutation to the body's list ("M8, the staging limit
+  alone dropped: `edge.test.ts` 1 fails").
+  * Or resolve it with a one-line reason (REVIEW.md §5): "the production half is held by `signInTaskFindings`, not by the hash". Then the body must stop
+    claiming that the edge test proves it.
+
+**N1 (round 2). Nit: the body contradicts itself on the test count** (bug class: stale claim).
+* Where: `product/qa/reviews/claude-runtime-ownstaff-grant.pr-body.md:78` (and the hand-over at `:3`).
+* Problem: these say 300/300, while the updated `:50` says 301/301.
+* Fix: say 301/301 in both places.
+
+### Verdict
+One Important is open after round 2. Under REVIEW.md §6 that is a Block, and the tech lead decides: either the one-line fix above, pushed and reviewed diff
+only (round 3 needs the tech lead's `Lead allows round 3:` line), or the one-line reason. The `lib/` change (m1), N1 and N2 are accepted as they stand.
+
+Reviewer: Block 760cdc343e11713c65f3b0207dad743587b12095
