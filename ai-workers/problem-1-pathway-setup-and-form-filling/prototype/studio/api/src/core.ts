@@ -59,6 +59,10 @@ export const RUNTIME_ACTORS = [
   // rows (the Local seed writes them from samples/firms.json; api/src/firms.ts reads them).
   { id: "user-R", persona: "representative", name: "Representative", role: "Firm staff · representative · firm admin", duties: ["case", "represent", "firm_admin"], area: "runtime", firmKey: "sample-firm" },
   { id: "user-T", persona: "representative-2", name: "Second representative", role: "Firm staff · representative", duties: ["case", "represent"], area: "runtime", firmKey: "sample-firm" },
+  // SE-2 (A629): the Sample firm's front office and accounts person (Admin + Billing and finance on the platform). As this simulated
+  // person they hold no case duty (the case door refuses them), though as Admin they may run the case team's hand-over
+  // (team.ts, audited as user-F); signed in, their Admin keys let them work cases (Lead 7 on #6896; breaker r2 m1).
+  { id: "user-F", persona: "front-office", name: "Front office", role: "Firm staff · front office · accounts", duties: ["front_office", "billing"], area: "runtime", firmKey: "sample-firm" },
   { id: "user-S", persona: "solo", name: "Solo representative", role: "Solo firm · representative · case officer · firm admin", duties: ["case", "represent", "firm_admin"], area: "runtime", firmKey: "sample-solo" },
   { id: "user-P", persona: "client", name: "Client A", role: "Client · principal applicant", duties: ["answer"], area: "client" },
   { id: "user-Q", persona: "client-b", name: "Client B", role: "Client · principal applicant", duties: ["answer"], area: "client" },

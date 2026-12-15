@@ -8,7 +8,7 @@
 import { PrismaPg } from "@prisma/adapter-pg";
 import { PrismaClient } from "@prisma/client";
 import { execFileSync, spawnSync } from "node:child_process";
-import { mkdirSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import pg from "pg";
 import { copyFirmHoursTo, seedSampleStaffHours, windowsOf } from "../api/src/front-office/booking-seed.ts";
@@ -278,11 +278,16 @@ try {
   // -------------------------------------------------------------------------------- staff hours, time off, the seed
   const db = client(DEMO); dbs.push(db);
   const seeded = await seedSampleStaffHours(db);
+  // Round 6 (Lead 3 on #6896): the expected windows come from the seed's own staff list (samples/firms.json, five weekdays
+  // each), so a Sample person added there (SE-2's front office, user-F) moves the count with it: sample-firm 4 × 5 = 20.
+  const SAMPLE_FIRMS = (JSON.parse(readFileSync(join(STUDIO, "samples", "firms.json"), "utf8")) as { firms: { key: string; users: unknown[] }[] }).firms;
+  const windowsFor = (key: string) => (SAMPLE_FIRMS.find((f) => f.key === key)?.users.length ?? -1) * 5;
+  const allWindows = SAMPLE_FIRMS.reduce((n, f) => n + f.users.length * 5, 0);
   ok("FO-1b pass: the seed copies the firm's business hours (Sample Mon-Fri 09:00-17:00, America/Toronto) to every Sample staff member",
-    seeded["sample-firm"] === 15 && seeded["sample-solo"] === 5
+    seeded["sample-firm"] === windowsFor("sample-firm") && seeded["sample-solo"] === windowsFor("sample-solo") && windowsFor("sample-firm") === 20
     && sql(DEMO, `select string_agg(distinct weekday || ':' || start_minute || '-' || end_minute || ':' || time_zone, ',') from fo_availability where staff_id = '${staffR}'`) === "1:540-1020:America/Toronto,2:540-1020:America/Toronto,3:540-1020:America/Toronto,4:540-1020:America/Toronto,5:540-1020:America/Toronto", seeded);
   const again = await seedSampleStaffHours(db);
-  ok("FO-1b pass: the seed run twice adds nothing", again["sample-firm"] === 0 && again["sample-solo"] === 0 && sql(DEMO, `select count(*) from fo_availability`) === "20", again);
+  ok("FO-1b pass: the seed run twice adds nothing", again["sample-firm"] === 0 && again["sample-solo"] === 0 && sql(DEMO, `select count(*) from fo_availability`) === String(allWindows), again);
   sql(DEMO, `delete from fo_availability where staff_id = '${staffT}' and weekday = 5`);
   await seedSampleStaffHours(db);
   ok("FO-1b fail: a person's own change is kept (user-T's Friday removed stays removed)", sql(DEMO, `select count(*) from fo_availability where staff_id = '${staffT}'`) === "4");
