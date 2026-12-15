@@ -52,7 +52,7 @@ const reset = await fetch(`${BASE}/api/demo/reset`, { method: "POST", headers: h
 ok("IR-2b setup: Demo › Reset", reset.status < 300, { status: reset.status });
 const started = await fetch(`${BASE}/api/demo/checkpoints/finished-story`, { method: "POST", headers: hdr, body: JSON.stringify({ confirm: "RESET" }) });
 let state = "";
-await until(async () => { state = ((await (await fetch(`${BASE}/api/demo/status`, { headers: hdr })).json()) as { story?: { state?: string } }).story?.state ?? ""; return state === "done" || state === "failed"; }, 420_000);
+await until(async () => { state = ((await (await fetch(`${BASE}/api/demo/status`, { headers: hdr })).json()) as { story?: { state?: string } }).story?.state ?? ""; return state === "done" || state === "failed"; }, 900_000);   // SE-3: the story opens two more cases; demo-golden.sh's own 15 minutes
 ok("IR-2b setup: Demo › Load the finished story", started.status === 202 && state === "done", { status: started.status, state });
 const caseId = sql(`select coalesce((select id::text from runtime_case where reference = 'SAMPLE-VV-FAMILY-1' limit 1), '')`);
 ok("IR-2b setup: the family case SAMPLE-VV-FAMILY-1 exists", !!caseId);

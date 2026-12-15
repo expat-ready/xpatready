@@ -11,6 +11,7 @@ No migration. No shared contract changed (`api/src/finished-story.ts` gains opti
 2. New step `features/checkpoint/210-more-cases.ts` (finished story only, after 200): opens the two cases; its log lines and `story.cases.docs` / `.ready` on the Demo status.
 3. `samples/finished-story.json` `more_cases`: the two cases' Sample data (realistic names, none on `samples/demo-residue-names.json`; no new immigration value: forms, checklist and fees are the release's own).
 4. New `tests/check_se3_four_cases.ts`; module row page `api/src/MODULE.demo.rows/SE-3.md` (P-712).
+5. Knock-ons found by the suites that load the story (outside the row's touch list, named here): `tests/check_c102_finished_story_refusals.ts` and `acceptance/C10.2.test.ts` counted exactly two Visitor visa cases after the story (now four, the family case still the one of four people); `tests/check_ir2b_realistic_names_browser.ts` waited at most 7 minutes for the story (now 15, demo-golden.sh's own loop). No other change to them.
 
 **Done when** (row SE-3), each by `tests/check_se3_four_cases.ts` unless named:
 * after `tools/demo-golden.sh` on a fresh isolated copy, 4 cases on the Visitor visa, read through the case API, in 4 distinct stages: new; collecting with >= 2 Requested lines; Ready to file and not submitted; submitted with a fee receipt → "4 cases … 4 distinct stages" (and unit pass/fail twins of the stage reader);
@@ -22,7 +23,15 @@ No migration. No shared contract changed (`api/src/finished-story.ts` gains opti
 Mutation: drop `features/checkpoint/210-more-cases.ts` → the "4 cases in 4 stages" line fails (run below).
 Stop after 3 tries, then "Question for the tech lead".
 
-**Checks and results.** (filled in below as they run)
+**Checks and results** (fresh isolated copies, never :4400; `run-suites.sh --only` unless named; the plain `--changed` pick is all 1,129 suites, a shared file, so the suites that load the finished story ran):
+* `check_se3_four_cases.ts` 12/12 (exit 0; first golden 241 s, second idempotent) and again through the runner, 12/12.
+* Mutation, `210-more-cases.ts` removed: `check_se3_four_cases.ts` exit 1 ("4 cases … 4 distinct stages" FAIL: only THIN-1 new and FAMILY-1 submitted).
+* `check_pl2_golden.ts` 41/41; `check_ir2d_finished_documents.ts` 10/10 (by its usage line); `demo-golden.sh` alone PASS (exit 0, 4 min 17 s).
+* `check_c102_finished_story_refusals.ts` 20/20 (failed 19/20 before the count fix: "two Visitor visa cases"); `check_ir2b_realistic_names_browser.ts` 34/34 (failed before the wait fix: the story still running at 7 minutes with three copies on this machine); `check_csw3_firm_scope.ts` 166/166; `check_csw4_walls.ts` 65/65; `check_ij2_firm_from_platform.ts` 32/32; `check_m4_demo_smoke.ts` 13/13; `check_bk4a.ts` 22/22; `check_c102_copy_values.ts` 19/19; `check_c102_paper_readback.ts` 8/8; `check_ir2d_finished_story_browser.ts` 11/11; `check_pl17_grouping_browser.ts` 22/22; `check_pl18_home_today_browser.ts` 19/19; `check_qa1077_demo_reset_signup.ts` 22/22.
+* `acceptance/C10.2.test.ts` (its usage line): 15 pass, 0 fail, 2 PENDING as on main (the Paper IMM 5257 waits for its Adobe Validate, a person's step).
+* qa's `check_qa_demo_seed_1080_1082.ts`: all pass but QA-1080 (b) (a saved AI review that replays), which waits on one recorded live review, as `check_pl2_golden.ts`'s own note says: not this change.
+* Walk at 1440 px on a golden copy (exit 0, 0 page errors): Cases lists READY-1, DOCS-1, THIN-1, FAMILY-1; DOCS-1 reads "Readiness: Not ready · 33%", its Documents half received with Requested lines and due dates; READY-1 reads "Readiness: Ready · 100%", "Next step: Ready to file, then Record the submission".
+* `graph.mjs --check` exit 0; `count-any.mjs --against origin/main` exit 0 (413, unchanged); `module-cards.py` exit 0; `tsc -p api/tsconfig.json --noEmit` exit 0.
 
 **On the demo:** after Demo › golden reset (`tools/demo-golden.sh`), Cases lists four Visitor visa cases: open `SAMPLE-VV-DOCS-1` › Documents (half received, Requested lines with their due dates) and `SAMPLE-VV-READY-1` › Ready to file (its filing Ready to file, reviewed by the second representative).
 
