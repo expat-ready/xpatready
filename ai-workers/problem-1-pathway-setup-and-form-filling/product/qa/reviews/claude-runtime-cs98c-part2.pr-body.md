@@ -92,3 +92,7 @@ https://claude.ai/code/session_0142rSKJLKR3hD5fXSNsZSRr
 * The fresh review of e064b9a646 approved it (0 Important, 3 Nits), and its line is in that hand-over comment.
 * Checks on the merged head, isolated copy: `check_cs98c_reminders.ts` **19/19**, `check_cs98c_recruitment.ts` **49/49**, `check_csdl1_deadlines.ts` **64/64**, `check_cs98b_lmia_setup.ts` **47/47**; `tools/check-port-contracts.mjs` 0 problems; `npm run typecheck` PASS (15 known, no new); `migration-slots.py check` PASS.
 
+## Part 1's second fix merged in (bfccca3403)
+* Part 1's head bfccca3403 is merged in. It answers the fresh review of 2c03d4953a: a run gives dates only if its record can reach the minimum, so an ad still posted but recorded to end short has no earliest-complete date. Here, that means it plans no "complete.<req>" reminder, which is right: that date never comes. No reminder code changes.
+* Checks on the merged head, isolated copy: `check_cs98c_reminders.ts` **19/19**, `check_cs98c_recruitment.ts` **51/51**, `check_csdl1_deadlines.ts` **64/64**, `check_cs98b_lmia_setup.ts` **47/47** (run on its own; one run while another copy was busy read 10/17 and was not counted); `tools/check-port-contracts.mjs` 0 problems; `npm run typecheck` PASS (15 known, no new).
+
