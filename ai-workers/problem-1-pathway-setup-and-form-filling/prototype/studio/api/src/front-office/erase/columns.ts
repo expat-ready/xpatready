@@ -48,6 +48,7 @@ export const ERASE_COLUMNS: Readonly<Record<string, readonly [EraseTreatment, st
   "platform_person_export.person_id": ["ELSEWHERE", "PF-26's one-person export: the platform's eraser (part 2c) answers for it; the row (who asked, when, why) is the platform's record of the request; its file is deleted at its 7-day expiry unless a legal hold keeps it; until part 2c is registered a READY export counts as KEPT (awaiting_other_eraser, eraser.ts)"],
   "case_client.fo_person_id": ["ELSEWHERE", "the case side's eraser (CS-X2); until it is registered the front office counts these rows as KEPT (awaiting_other_eraser)"],
   "case_client.fo_company_id": ["ELSEWHERE", "the case side's eraser (CS-X2)"],
+  "corp_job_offer.signer_person_id": ["ELSEWHERE", "AG17-OFFER: the signatory a sent LMIA job offer names (case side, write-once once sent, like the signing evidence it points at); the case side's eraser (CS-X2) answers for it; its values, Word file and PDF print the signatory's name, so until that eraser is registered the front office counts these rows, sent or not, as KEPT (awaiting_other_eraser)"],
   "money_credit_entry.person_id": ["KEEP", "client_financial: AUD-5's floor (7 years)"],
   "money_credit_entry.company_id": ["NOT-PERSON", "names a company"],
   "money_invoice.person_id": ["KEEP", "client_financial: AUD-5's floor (7 years)"],

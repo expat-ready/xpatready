@@ -10,37 +10,52 @@ import { setRecording, useDemoChrome, useRecording } from "@/lib/demo-chrome";  
 import { Button, Dialog, Input, Notice, Pill, Table } from "@/components/ui/controls";
 import { Spinner } from "@/components/ui/spinner";
 import { cn } from "@/lib/utils";
-import { ProgramsPage } from "@/pages/programs";
-import { StartPage } from "@/pages/start";
-import { ReleasePage } from "@/pages/release";
-import { FormsPage } from "@/pages/library-forms";
-import { ChecksPage, RulesPage } from "@/pages/library-rules";
-import { CombinationPage } from "@/pages/combination";
-import { JobPage } from "@/pages/job";
-import { FieldsPage, FieldPage, SectionsPage, DocumentTypesPage } from "@/pages/library";
-import { ActivityPage, ReleasesPage } from "@/pages/history";
-import { AiBatchPage, AiWorkPage } from "@/pages/ai";
-import { ToReviewPage } from "@/pages/to-review";
 import { ReturnStrip } from "@/components/return-strip";
-import { StructurePage } from "@/pages/structure";
-import { EditionImpactPage, HeldFilePage, LibraryChangePage, MergeReviewPage, FormFieldsPage } from "@/pages/review-items";
-import { ChangeBatchPage, ProposalsPage } from "@/pages/proposals";
-import { RuntimeApp } from "@/runtime/cases";
-import { ClientsApp } from "@/runtime/clients"; // CS-K1s
-import { DemoInbox, LinkApp } from "@/runtime/link-page";
 import { draftBarWords } from "../../contracts/status-words";
 import { FINISHED_STORY_TIP, FinishedStoryDialog } from "@/components/demo-finished-story";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { FoldOut } from "@/components/fold-out";
 import { APP_NAME, appName, Frame, PersonNotice, PersonPicker, tabName } from "@/components/frame";
-import { SignInPage } from "@/pages/sign-in";
 import { personOf } from "@/lib/simulated-people";
-import { moduleRoutes } from "@/modules";
+import { lazyPage, moduleRoutes, PageLoading } from "@/modules";   // ADOPT-04: pages load on first use
 import { useTabActive, WorkspaceRouter } from "@/components/workspace";   // PF-31: one router per workspace tab
 import { RootRoute } from "@/modules/front-door/root-route";   // IR-12 BR-1: the front door
 import { NotFoundBody, NotFoundPage } from "@/components/not-found-page";   // IR-12 BR-6
-import { PlatformFrame } from "@/modules/platform/frame";   // ADOPT-03: the staff frame around a staff address no page answers
 
+
+// ADOPT-04 (CR-869): the Studio's, the case area's and the staff frame's code load on first use, so the portal's and the public
+// pages' first load never carries them (tests/check_adopt04_chunks.ts).
+const ProgramsPage = lazyPage(() => import("@/pages/programs").then((m) => m.ProgramsPage));
+const StartPage = lazyPage(() => import("@/pages/start").then((m) => m.StartPage));
+const ReleasePage = lazyPage(() => import("@/pages/release").then((m) => m.ReleasePage));
+const FormsPage = lazyPage(() => import("@/pages/library-forms").then((m) => m.FormsPage));
+const ChecksPage = lazyPage(() => import("@/pages/library-rules").then((m) => m.ChecksPage));
+const RulesPage = lazyPage(() => import("@/pages/library-rules").then((m) => m.RulesPage));
+const CombinationPage = lazyPage(() => import("@/pages/combination").then((m) => m.CombinationPage));
+const JobPage = lazyPage(() => import("@/pages/job").then((m) => m.JobPage));
+const FieldsPage = lazyPage(() => import("@/pages/library").then((m) => m.FieldsPage));
+const FieldPage = lazyPage(() => import("@/pages/library").then((m) => m.FieldPage));
+const SectionsPage = lazyPage(() => import("@/pages/library").then((m) => m.SectionsPage));
+const DocumentTypesPage = lazyPage(() => import("@/pages/library").then((m) => m.DocumentTypesPage));
+const ActivityPage = lazyPage(() => import("@/pages/history").then((m) => m.ActivityPage));
+const ReleasesPage = lazyPage(() => import("@/pages/history").then((m) => m.ReleasesPage));
+const AiBatchPage = lazyPage(() => import("@/pages/ai").then((m) => m.AiBatchPage));
+const AiWorkPage = lazyPage(() => import("@/pages/ai").then((m) => m.AiWorkPage));
+const ToReviewPage = lazyPage(() => import("@/pages/to-review").then((m) => m.ToReviewPage));
+const StructurePage = lazyPage(() => import("@/pages/structure").then((m) => m.StructurePage));
+const EditionImpactPage = lazyPage(() => import("@/pages/review-items").then((m) => m.EditionImpactPage));
+const HeldFilePage = lazyPage(() => import("@/pages/review-items").then((m) => m.HeldFilePage));
+const LibraryChangePage = lazyPage(() => import("@/pages/review-items").then((m) => m.LibraryChangePage));
+const MergeReviewPage = lazyPage(() => import("@/pages/review-items").then((m) => m.MergeReviewPage));
+const FormFieldsPage = lazyPage(() => import("@/pages/review-items").then((m) => m.FormFieldsPage));
+const ChangeBatchPage = lazyPage(() => import("@/pages/proposals").then((m) => m.ChangeBatchPage));
+const ProposalsPage = lazyPage(() => import("@/pages/proposals").then((m) => m.ProposalsPage));
+const RuntimeApp = lazyPage(() => import("@/runtime/cases").then((m) => m.RuntimeApp));
+const ClientsApp = lazyPage(() => import("@/runtime/clients").then((m) => m.ClientsApp));
+const DemoInbox = lazyPage(() => import("@/runtime/link-page").then((m) => m.DemoInbox));
+const LinkApp = lazyPage(() => import("@/runtime/link-page").then((m) => m.LinkApp));
+const SignInPage = lazyPage(() => import("@/pages/sign-in").then((m) => m.SignInPage));
+const PlatformFrame = lazyPage(() => import("@/modules/platform/frame").then((m) => m.PlatformFrame));
 
 export default function App() {
   // BK-3: every route renders through the one Frame (components/frame.tsx): the Studio below, the case area (runtime
@@ -49,7 +64,7 @@ export default function App() {
   // BK-4a: the sign-in page (P-484 (3): a page, not a gate), one notice for every change of person, and a stored person
   // this workspace does not know goes to the sign-in page (BR-6) instead of a refusal on every screen.
   // PF-31: the notice sits outside the workspace router, so it is mounted once, not once per open tab.
-  return <><PersonNotice /><WorkspaceRouter><Routes><Route path="/sign-in" element={<SignInPage />} /><Route path="/cases/*" element={<KnownPerson><RuntimeApp /></KnownPerson>} /><Route path="/clients/*" element={<KnownPerson><ClientsApp /></KnownPerson>} /><Route path="/link" element={<LinkApp />} /><Route path="/inbox" element={<DemoInbox />} /><Route path="/" element={<RootRoute />} /><Route path="/_throw" element={<ThrowRoute />} />{moduleRoutes}<Route path="*" element={<ContentOrNotFound />} /></Routes></WorkspaceRouter></>;
+  return <><PersonNotice /><WorkspaceRouter><React.Suspense fallback={<RouteLoading />}><Routes><Route path="/sign-in" element={<SignInPage />} /><Route path="/cases/*" element={<KnownPerson><RuntimeApp /></KnownPerson>} /><Route path="/clients/*" element={<KnownPerson><ClientsApp /></KnownPerson>} /><Route path="/link" element={<LinkApp />} /><Route path="/inbox" element={<DemoInbox />} /><Route path="/" element={<RootRoute />} /><Route path="/_throw" element={<ThrowRoute />} />{moduleRoutes}<Route path="*" element={<ContentOrNotFound />} /></Routes></React.Suspense></WorkspaceRouter></>;
 }
 
 /** BK-4a BR-6: a person chosen in this browser who is not one of the simulated people opens the sign-in page. A browser
@@ -76,6 +91,18 @@ function ContentOrNotFound() {
  *  an unknown address there stays the public not-found page. */
 export const STAFF_ADDRESS = /^\/(home|tasks|platform|front-office|money|account|settings)(\/|$)/i;   // break m3: the router ignores case
 const PUBLIC_UNDER_STAFF = /^\/(money\/pay|front-office\/web-form)(\/|$)/i;
+
+/** ADOPT-04 (review r1 I2): what a tab shows while its page's chunk loads. On a staff address, once the staff frame's code is
+ *  here (fetched on the first staff wait), the skeleton sits inside the staff frame, so its header and menus stay (a menu link
+ *  opens a new workspace tab, a new Suspense, which a transition cannot hold); anywhere else, or before that, the bare skeleton. */
+let staffFrameNow: typeof import("@/modules/platform/frame").PlatformFrame | null = null;
+function RouteLoading() {
+  const { pathname } = useLocation();
+  const staff = STAFF_ADDRESS.test(pathname) && !PUBLIC_UNDER_STAFF.test(pathname);
+  React.useEffect(() => { if (staff && !staffFrameNow) void import("@/modules/platform/frame").then((m) => { staffFrameNow = m.PlatformFrame; }); }, [staff]);
+  const StaffFrame = staff ? staffFrameNow : null;
+  return StaffFrame ? <StaffFrame><PageLoading /></StaffFrame> : <PageLoading />;
+}
 
 /** IR-12 BR-7 scaffolding (Lead 52, Q2): a Local-only page that fails on purpose, to prove the error page. Off a local copy
  *  (where /api/demo is not served) it is the not-found page. */
@@ -131,7 +158,7 @@ function Shell() {
         {/* DEMO-MENU: the Demo menu only where /api/demo is served (a local copy); off it every demo route is a 404. */}
         {demoOn && !recording ? <DemoControls loaded={!!session.data?.sampleLoaded} programsExist={(session.data?.counts?.programs ?? 0) > 0} /> : null}
         {/* BK-4a: the one person picker (all nine people, three groups); QA-54's case person is in it too. */}
-        <PersonPicker area="studio" />
+        <PersonPicker />
         <ThemeToggle />
       </>}
       band={!casePerson ? <DraftBar /> : null}
@@ -146,7 +173,7 @@ function Shell() {
           <p className="px-2 pb-1 pt-4 text-xs font-medium text-text-muted">History</p>
           {nav.slice(9).map((n) => <NavItem key={n.to} {...n} />)}
           <p className="px-2 pb-1 pt-4 text-xs font-medium text-text-muted">Elsewhere</p><NavItem to="/home" label="Staff home" icon={DoorOpen} />{/* DEMO-LINK, BK-384: the staff Home's left menu reaches every Release 1 screen */}
-          {demoChrome ? <div className="mt-auto rounded-lg border border-border bg-surface p-3 text-[11px] leading-relaxed text-text-muted" data-demo-footer>
+          {demoChrome ? <div className="mt-auto rounded-lg border border-border bg-surface p-3 text-xs leading-relaxed text-text-muted" data-demo-footer>
             Simulated people; local PostgreSQL demo database. AI drafting uses the guarded prototype route (synthetic or public official inputs only). Not production.
           </div> : null}
         </nav>
@@ -158,7 +185,7 @@ function Shell() {
         : !session.isPending && !session.data?.actor ? <Notice tone="danger" title="The studio answered without a person">Something between this page and the studio changed its answer. Reload this page; if it stays, restart the studio.</Notice> : null}
       {/* C2.12: a page opened from a form's guided path keeps the way back (?form=&c=). */}
       {!casePerson ? <ReturnStrip /> : null}
-      {casePerson ? <Notice tone="warn" title="This page is for the configuration people" action={<Link className="whitespace-nowrap text-text-link underline" to="/cases">Open your cases</Link>}>{me.name} (simulated) works on cases. Programs, forms and rules are set up here by the configuration people; your work is in Cases.</Notice> : <Routes>
+      {casePerson ? <Notice tone="warn" title="This page is for the configuration people" action={<Link className="whitespace-nowrap text-text-link underline" to="/cases">Open your cases</Link>}>{me.name} (simulated) works on cases. Programs, forms and rules are set up here by the configuration people; your work is in Cases.</Notice> : <React.Suspense fallback={<PageLoading />}><Routes>
         <Route path="/content" element={<ProgramsPage />} />
         <Route path="/start" element={<StartPage />} />
         <Route path="/review" element={<ToReviewPage />} />
@@ -186,7 +213,7 @@ function Shell() {
         <Route path="/releases" element={<ReleasesPage />} />
         <Route path="/activity" element={<ActivityPage />} />
         <Route path="*" element={<NotFoundBody back={{ to: "/content", label: "Back to Immigration programs" }} />} />
-      </Routes>}
+      </Routes></React.Suspense>}
     </Frame>
   );
 }
@@ -198,7 +225,7 @@ function DraftBar() {
   const x = d.data, rows = x.rows.length;
   // Short on purpose (early look item 6): what it is, how many, and the one way to release.
   return (
-    <div className={cn("flex flex-wrap items-center gap-3 border-b px-4 py-1.5 text-[13px] md:px-6", x.changes ? "border-warn/30 bg-warn/10 text-text" : "border-border bg-surface text-text-muted")} role="status">
+    <div className={cn("flex flex-wrap items-center gap-3 border-b px-4 py-1.5 text-sm md:px-6", x.changes ? "border-warn/30 bg-warn/10 text-text" : "border-border bg-surface text-text-muted")} role="status">
       {x.changes ? <span title={`One shared workspace draft across ${rows} combination${rows === 1 ? "" : "s"}. The release review lists each combination and its change count. Released content stays as approved until a new release.`}><b className="font-semibold">Draft</b> · <span data-draft-bar-words>{draftBarWords(x.changes, rows, x.library?.length ?? 0)}</span></span>
         : <span>No unreleased changes.{x.last ? ` Firms use Release ${x.last.version}.` : ""}</span>}
       <span className="flex-1" />
@@ -211,7 +238,7 @@ function NavItem({ to, label, icon: Icon, active, badge }: { to: string; label: 
   return (
     <NavLink to={to} end={to === "/content"} className={({ isActive }) => cn("flex items-center gap-2.5 rounded-lg px-2 py-1.5 text-sm text-text-muted outline-none hover:bg-text/5 hover:text-text focus-visible:ring-[3px] focus-visible:ring-ring/50",(active ?? isActive) && "bg-primary/10 font-medium text-text-link")}>
       <Icon className="size-4" />{label}
-      {badge ? <span className="ml-auto rounded-md bg-[#7c3aed]/12 px-1.5 text-[11px] font-semibold tabular-nums text-[#6d28d9] dark:text-[#c4b5fd]" aria-label={`${badge} waiting for you`}>{badge}</span> : null}
+      {badge ? <span className="ml-auto rounded-md bg-[#7c3aed]/12 px-1.5 text-xs font-semibold tabular-nums text-[#6d28d9] dark:text-[#c4b5fd]" aria-label={`${badge} waiting for you`}>{badge}</span> : null}
     </NavLink>
   );
 }
@@ -237,11 +264,11 @@ function DemoControls({ loaded, programsExist }: { loaded: boolean; programsExis
   const [loadOpen, setLoadOpen] = React.useState(false);
   const [loaded6, setLoaded6] = React.useState<SixLoad | null>(null);
   // S7 (P-148): the menu loads the six agreed combinations; the older sample is the suites' fixture only, never offered here.
-  const load = useAction(() => api<SixLoad>("/demo/load", { method: "POST", json: { sample: "six" } }), { success: (r) => `Sample starting point loaded in ${r.seconds.toFixed(1)} s`, invalidate: [[]], onDone: (r) => { setLoadOpen(false); setLoaded6(r); navTo("/content"); } });
+  const load = useAction(() => api<SixLoad>("/demo/load", { method: "POST", json: { sample: "six" } }), { success: (r) => `Sample starting point loaded in ${r.seconds.toFixed(1)} s`, invalidate: [[]], onDone: (r) => { setLoadOpen(false); setLoaded6(r); navTo("/content"); } , errorsInPlace: true });
   // C10.1: the configured checkpoint (the M2 gate): the six, then each DEMO.md row through the screens' services.
   const [confOpen, setConfOpen] = React.useState(false);
   const [configured, setConfigured] = React.useState<ConfiguredLoad | null>(null);
-  const loadConf = useAction(() => api<ConfiguredLoad>("/demo/load", { method: "POST", json: { sample: "configured" } }), { success: (r) => `Configured checkpoint loaded in ${r.seconds.toFixed(1)} s`, invalidate: [[]], onDone: (r) => { setConfOpen(false); setConfigured(r); navTo("/content"); } });
+  const loadConf = useAction(() => api<ConfiguredLoad>("/demo/load", { method: "POST", json: { sample: "configured" } }), { success: (r) => `Configured checkpoint loaded in ${r.seconds.toFixed(1)} s`, invalidate: [[]], onDone: (r) => { setConfOpen(false); setConfigured(r); navTo("/content"); } , errorsInPlace: true });
   // C5.4 on the six (F6): With an LMIA – inside Canada gets the reviewed work-permit release's setup as its draft, so its
   // Review and release tab shows the published numbers that need a source (G1, P-279). Opens that tab when done. Nothing
   // is released (P-322): Release 1 comes from its sources, then submit, sign-off and approve. Sample (QA-214): c1-v3 is
@@ -249,8 +276,10 @@ function DemoControls({ loaded, programsExist }: { loaded: boolean; programsExis
   // C10.2: the finished story (DEMO.md checkpoint 3), a job followed in its own dialog.
   const [storyOpen, setStoryOpen] = React.useState(false);
   const [relOpen, setRelOpen] = React.useState(false);
-  const relSources = useAction(() => api<{ combinationId: string; label: string; held: number }>("/demo/release-with-sources", { method: "POST", json: {} }), { success: (r) => `"${r.label}" has the reviewed setup as its draft: answer its ${r.held} number${r.held === 1 ? "" : "s"} without a source to release it (Sample, from the outside-Canada release c1-v3)`, invalidate: [[]], onDone: (r) => { setRelOpen(false); navTo(`/c/${r.combinationId}/review`); } });
+  const relSources = useAction(() => api<{ combinationId: string; label: string; held: number }>("/demo/release-with-sources", { method: "POST", json: {} }), { success: (r) => `"${r.label}" has the reviewed setup as its draft: answer its ${r.held} number${r.held === 1 ? "" : "s"} without a source to release it (Sample, from the outside-Canada release c1-v3)`, invalidate: [[]], onDone: (r) => { setRelOpen(false); navTo(`/c/${r.combinationId}/review`); } , errorsInPlace: true });
   // Demo-only controls in one menu (P-35): scaffolding, never part of the product.
+  // QA-286: a load the API refuses (a person without the author duty: 403) says why inside its dialog, not only in a
+  // toast behind it (errorsInPlace); closing the dialog clears it.
   const item = "flex cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 outline-none data-[highlighted]:bg-text/5 data-[disabled]:cursor-default data-[disabled]:opacity-50";
   return (
     <div className="flex items-center gap-1.5">
@@ -276,8 +305,9 @@ function DemoControls({ loaded, programsExist }: { loaded: boolean; programsExis
       <ResetDialog open={resetOpen} onOpenChange={setResetOpen} />
       <FinishedStoryDialog open={storyOpen} onOpenChange={setStoryOpen} />
       <ResetToSixDialog open={sixOpen} onOpenChange={setSixOpen} onDone={(r) => { setLoaded6(r); navTo("/content"); }} />
-      <Dialog open={loadOpen} onOpenChange={(o) => { if (!load.isPending) setLoadOpen(o); }} title="Load the sample starting point?" description="Everything after this goes through the real screens and rules. US$0: no live AI call."
-        footer={<><Button variant="ghost" disabled={load.isPending} onClick={() => setLoadOpen(false)}>Cancel</Button><Button busy={load.isPending} onClick={() => load.mutate(undefined)}><Upload /> Load sample</Button></>}>
+      <Dialog open={loadOpen} onOpenChange={(o) => { if (!load.isPending) { setLoadOpen(o); if (!o) load.reset(); } }} title="Load the sample starting point?" description="Everything after this goes through the real screens and rules. US$0: no live AI call."
+        footer={<><Button variant="ghost" disabled={load.isPending} onClick={() => { setLoadOpen(false); load.reset(); }}>Cancel</Button><Button busy={load.isPending} onClick={() => load.mutate(undefined)}><Upload /> Load sample</Button></>}>
+        {load.error ? <div className="mb-3" data-load-refused><Notice tone="danger" title="Not loaded">{load.error.message}</Notice></div> : null}
         <ul className="list-disc space-y-1 pl-5 text-sm" data-load-brings>
           <li>Structure: 5 Retail combinations + 1 Corporate <Pill tone="warn">Sample</Pill> (P-112)</li>
           <li>Their official PDFs, guides and checklists in the Form library (from saved copies)</li>
@@ -286,8 +316,9 @@ function DemoControls({ loaded, programsExist }: { loaded: boolean; programsExis
         </ul>
         <p className="mt-3 text-sm text-text-muted">A file that is still missing shows as "Not found · Upload PDF" on that combination, never hidden. Nothing is released: a second person approves every library item.</p>
       </Dialog>
-      <Dialog open={relOpen} onOpenChange={(o) => { if (!relSources.isPending) setRelOpen(o); }} title="Start With an LMIA from its reviewed release?" description="Loads the outside-Canada release c1-v3 as a Sample draft; answer its sources to release it. US$0: no live AI call."
-        footer={<><Button variant="ghost" disabled={relSources.isPending} onClick={() => setRelOpen(false)}>Cancel</Button><Button busy={relSources.isPending} onClick={() => relSources.mutate(undefined)}><Upload /> Load as a draft</Button></>}>
+      <Dialog open={relOpen} onOpenChange={(o) => { if (!relSources.isPending) { setRelOpen(o); if (!o) relSources.reset(); } }} title="Start With an LMIA from its reviewed release?" description="Loads the outside-Canada release c1-v3 as a Sample draft; answer its sources to release it. US$0: no live AI call."
+        footer={<><Button variant="ghost" disabled={relSources.isPending} onClick={() => { setRelOpen(false); relSources.reset(); }}>Cancel</Button><Button busy={relSources.isPending} onClick={() => relSources.mutate(undefined)}><Upload /> Load as a draft</Button></>}>
+        {relSources.error ? <div className="mb-3" data-load-refused><Notice tone="danger" title="Not loaded">{relSources.error.message}</Notice></div> : null}
         <ul className="list-disc space-y-1 pl-5 text-sm" data-release-sources-brings>
           <li>"With an LMIA – inside Canada" gets the forms, documents, rules and checks of c1-v3, a reviewed release for a work permit applied for from <strong>outside</strong> Canada, as its draft, not as a release. It stays <Pill tone="warn">Sample</Pill>: this is not the inside-Canada combination's own source-backed setup</li>
           <li>Its Review and release tab lists every published number (fees, ages, dates) and whether it has a source; each one without a source has Add source</li>
@@ -295,8 +326,9 @@ function DemoControls({ loaded, programsExist }: { loaded: boolean; programsExis
         </ul>
         <p className="mt-3 text-sm text-text-muted">Once only after Reset to the six. One shortcut: its shared library items (fields, sections, document types, field maps) come in as the reviewed release's, already in the library, so no paid AI drafting runs again. The combination itself is approved and released only through those steps.</p>
       </Dialog>
-      <Dialog open={confOpen} onOpenChange={(o) => { if (!loadConf.isPending) setConfOpen(o); }} title="Load the configured checkpoint?" description="The sample starting point, then each demo row done through the same screens' rules by the people who hold each duty. US$0: no live AI call."
-        footer={<><Button variant="ghost" disabled={loadConf.isPending} onClick={() => setConfOpen(false)}>Cancel</Button><Button busy={loadConf.isPending} onClick={() => loadConf.mutate(undefined)}><Upload /> Load the configured checkpoint</Button></>}>
+      <Dialog open={confOpen} onOpenChange={(o) => { if (!loadConf.isPending) { setConfOpen(o); if (!o) loadConf.reset(); } }} title="Load the configured checkpoint?" description="The sample starting point, then each demo row done through the same screens' rules by the people who hold each duty. US$0: no live AI call."
+        footer={<><Button variant="ghost" disabled={loadConf.isPending} onClick={() => { setConfOpen(false); loadConf.reset(); }}>Cancel</Button><Button busy={loadConf.isPending} onClick={() => loadConf.mutate(undefined)}><Upload /> Load the configured checkpoint</Button></>}>
+        {loadConf.error ? <div className="mb-3" data-load-refused><Notice tone="danger" title="Not loaded">{loadConf.error.message}</Notice></div> : null}
         <ul className="list-disc space-y-1 pl-5 text-sm" data-conf-brings>
           <li>Everything Load sample brings (the six combinations <Pill tone="warn">Sample</Pill>)</li>
           <li>The saved AI answers reviewed by the Configuration author and applied; a second person approves the new library items</li>

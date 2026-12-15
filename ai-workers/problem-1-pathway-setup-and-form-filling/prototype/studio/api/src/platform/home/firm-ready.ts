@@ -12,7 +12,7 @@ import { BRAND_COLOUR } from "../branding/branding.ts";
 import { IMAGE_SETTING } from "../branding/image-setting.ts";
 import { seatLimitOf } from "../entitlements/limits.ts";
 
-export type FirmReadyKey = "branding" | "team" | "hours" | "web-form" | "retainer" | "billing";
+export type FirmReadyKey = "branding" | "team" | "hours" | "web-form" | "retainer" | "import" | "billing";
 /** The items in the order Home shows them, each with the key its page's write route asks (null: everyone's own). */
 export const FIRM_READY_ITEMS: ReadonlyArray<{ key: FirmReadyKey; needs: string | null }> = [
   { key: "branding", needs: "agent/settings:edit" },               // PF-13 PUT /api/platform/branding (R1.23)
@@ -20,6 +20,7 @@ export const FIRM_READY_ITEMS: ReadonlyArray<{ key: FirmReadyKey; needs: string 
   { key: "hours", needs: null },                                   // FO-3a own availability, @AnyStaff (R1.41)
   { key: "web-form", needs: "agent/prospect:configure-form" },     // FO-4w PUT web-forms/:id/enabled (R1.26)
   { key: "retainer", needs: "agent/retainer:configure-template" }, // FO-5s POST retainer-templates
+  { key: "import", needs: "agent/import:run" },                    // PL-12 (CR-356): PF-10b POST imports/:id/run (R1.35)
   { key: "billing", needs: "agent/subscription:update-card" },     // PF-5 POST billing card checkout (review N-2)
 ];
 
@@ -67,6 +68,10 @@ export class FirmReadiness {
       read("web-form", async () => (await this.db.foWebForm.count({ where: firmScope(f, { enabled: true }) })) > 0),
       // An active retainer template uploaded.
       read("retainer", async () => (await this.db.foRetainerTemplate.count({ where: firmScope(f, { active: true, kind: "RETAINER" as const }) })) > 0),
+      // PL-12 (CR-356) "Import your clients": one import run of this firm has finished, whatever its target (people or
+      // open cases, AG18-CASE): the engine stamps finished_at when a run ends COMPLETED or PARTIAL (FAILED: nothing was
+      // imported, so not done). An undo later does not untick it: the run finished (the item says "one import run").
+      read("import", async () => (await this.db.platImportBatch.count({ where: firmScope(f, { finishedAt: { not: null }, state: { not: "FAILED" as const } }) })) > 0),
       // Billing set up: the firm's live (newest not ENDED, as the webhook reads it) subscription is ACTIVE, i.e. paid.
       read("billing", async () => {
         const s = await this.db.platformSubscription.findFirst({ where: firmScope(f, { status: { not: "ENDED" as const } }), orderBy: { createdAt: "desc" }, select: { status: true } });

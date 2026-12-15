@@ -140,7 +140,7 @@ function ExportBody() {
 export function ExportPage() {
   return (
     <PlatformFrame crumbs={[{ label: WORDS.hubTitle, to: PATHS.hub }, { label: "Export" }]} back={{ to: PATHS.hub, label: `Back to ${WORDS.hubTitle}` }}>
-      <h1 className="mb-1 text-xl font-semibold">{WORDS.title}</h1>
+      <h1 className="mb-1 text-2xl font-semibold">{WORDS.title}</h1>
       <p className="mb-4 text-sm text-text-muted">The firm's Owner requests it; Admins see the history.</p>
       <ExportBody />
     </PlatformFrame>
@@ -175,7 +175,7 @@ function HubBody() {
 export function YourDataPage() {
   return (
     <PlatformFrame crumbs={[{ label: WORDS.hubTitle }]}>
-      <h1 className="mb-1 text-xl font-semibold">{WORDS.hubTitle}</h1>
+      <h1 className="mb-1 text-2xl font-semibold">{WORDS.hubTitle}</h1>
       <HubBody />
     </PlatformFrame>
   );

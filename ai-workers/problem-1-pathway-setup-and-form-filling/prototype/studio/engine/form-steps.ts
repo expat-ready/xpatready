@@ -79,6 +79,15 @@ export function isOathBox(fields: Box[], b: Box): boolean {
 }
 const oaths = new WeakMap<Box[], { n: number; paths: Set<string> }>();
 
+/** QA-362: a phone block's question when no caption in it names a telephone (IMM 5257's are "No.", "Question 4 3 digit
+ *  Exchange Number"): the form's question number, if a caption gives one, and what the block is by its own name (a fax
+ *  block, an alternate telephone, else a telephone). */
+function phoneName(fields: Box[], block: string): string {
+  const n = fields.map((f) => pathOf(f).startsWith(`${block}.`) ? /^Question (\d+)\b/.exec(f.caption ?? "")?.[1] : undefined).find(Boolean);
+  const what = /fax/i.test(block) ? "the fax number" : /alt/i.test(last(block)) ? "the alternate telephone number" : "the telephone number";
+  return n ? `Question ${n}, ${what}` : what.charAt(0).toUpperCase() + what.slice(1);
+}
+
 type Group = { data_path?: string | null; occur?: { min?: string | number | null } | null };
 /** The steps a person takes on this filled form, from its inventory (form fields and row groups) and the values written
  *  (box path → value). */
@@ -93,8 +102,12 @@ export function personSteps(fields: Box[], written: Record<string, string>, grou
     const na = paths.filter((p) => p.startsWith(`${block}.NANumber`));
     const filedNA = written[pathOf(sw)] === "1" || na.length > 0;
     // Name the question by its telephone caption ("Question 3 Telephone number"), not the first box's ("No.").
-    const question = fields.find((f) => pathOf(f).startsWith(`${block}.`) && /telephone|phone|fax/i.test(f.caption ?? ""))?.caption ?? "this telephone number";
-    if (filedNA) steps.push({ finding: "F1", kind: "tick_canada_us", boxes: [pathOf(sw), ...na], say: `${question}: after the form's first Validate, tick "Canada/US" again. The number is already written and the switch is written ticked, but Validate clears the switch while the number form fields are hidden; the click shows them with the number in place.` });
+    const question = fields.find((f) => pathOf(f).startsWith(`${block}.`) && /telephone|phone|fax/i.test(f.caption ?? ""))?.caption ?? phoneName(fields, block);
+    // QA-362: the switch can be written ticked with no North American number part written (the writer writes none of them
+    // for a "+1" number): then the number is not in the form, and the step says to type it, never that it is written.
+    if (filedNA) steps.push({ finding: "F1", kind: "tick_canada_us", boxes: [pathOf(sw), ...na], say: na.length
+      ? `${question}: after the form's first Validate, tick "Canada/US" again. The number is already written and the switch is written ticked, but Validate clears the switch while the number form fields are hidden; the click shows them with the number in place.`
+      : `${question}: after the form's first Validate, tick "Canada/US" again and type the number by hand in the form fields it shows (area code, then the 3 and 4 digits). The switch is written ticked, but the number is not written in those form fields.` });
   }
   // F2: every required signature box: the person types their own name, then validates. A form that marks nothing
   // required (the static IMM 5409 and IMM 5476) still has signatures: each one is listed, signed by the person on the

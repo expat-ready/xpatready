@@ -48,7 +48,7 @@ const walk = (d: string) => { for (const f of readdirSync(d)) { const p = join(d
 walk(WEB);
 const pickers = files.filter((f) => /aria-label="Simulated person"/.test(readFileSync(f, "utf8"))).map((f) => relative(WEB, f));
 ok("BK-4a (2): one person picker, in the frame (both areas use it)", JSON.stringify(pickers) === JSON.stringify(["components/frame.tsx"]), pickers);
-ok("BK-4a (2): the Studio and the case area both render the frame's PersonPicker", /<PersonPicker area="studio" \/>/.test(read("App.tsx")) && /<PersonPicker area=\{client \? "client" : "cases"\} \/>/.test(read("runtime/cases.tsx")));
+ok("BK-4a (2): the Studio and the case area both render the frame's PersonPicker", /<PersonPicker \/>/.test(read("App.tsx")) && /<PersonPicker \/>/.test(read("runtime/cases.tsx")));   // ADOPT-04: the picker reads the area from the address (no area prop)
 ok("BK-4a (2): the Studio's old PersonaSwitch is gone", !/function PersonaSwitch/.test(read("App.tsx")));
 
 // (3) Every place a person changes, with its reason (BR-1).
