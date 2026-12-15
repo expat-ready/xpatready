@@ -23,3 +23,5 @@ Reviewer: Approve 13a06051ef1e60ef8552cc45d3ab293bbf693a11
 Note: the only commit after 13a06051ef is this lane's reviews-file update (this file and the PR body file under product/qa/reviews/, no app code).
 
 Change 3 (after Comment 4): mark #6896 ready for review and add its merge label. A lane's `ready_for_review` call was refused by hook P-911 ("is not one of the two allowed paths").
+
+Round 5 (15 Dec, Lead 3's resume): main merged again (77d358ae2), the migration re-dated to `20261215110000_audit__se2_front_office_actor`, `check_bk4a_browser.cjs` fixed for the sixth "More people" card, breaker Approve on roles (02c36c0141). The fresh whole-head reviewer runs on the commit that adds this note; its line `Reviewer: Approve <full sha>` (or Fresh reviewer: …) is in the lane's hand-over comment and message, with no commit after it. Then Change 3 again: ready for review and the merge label.
