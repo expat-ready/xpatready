@@ -71,7 +71,6 @@ Class counts (open + question, 43): REAL 33 (incl. QA-1161 if its expectation st
 
 ## Questions for the tech lead
 * **QA-1161:** PR #7003 kept the heading "Money" and "Invoice: show", added "This page reads your clients' invoices…" and leaves out the word trust (AG-6-59). The row asks for the page's name in the heading. Is #7003's version the accepted fix, or must the heading name the page in a neutral word? Row left open.
-* **QA-929 (Major, outside this Minor sweep):** passed by the same two `check_pf22s_views_browser.ts` runs that close QA-864 (50/50 twice, its late-focus step PASS). Close it in a Majors retest?
 * **QA-1146 leftover:** `check_runtime_r1c.cjs` run right after `check_runtime_r1a.ts` on one copy stops at 19/20 (TimeoutError, twice), and neither check runs in any CI job. New row wanted?
 * **QA-1145:** records only — C6.10 in `CAPABILITIES.md` and `completion-register.md` still state P-78; a Lead records change.
 
