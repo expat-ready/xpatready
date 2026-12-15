@@ -97,6 +97,15 @@
   /* used for --color-text-ok */
   --erv2-ok-800: #0f5c2e;
 
+  /* ── Layer 2e: AI ramp (violet). No brand anchor exists; the values are the ones the screens already drew for 'AI at
+     work' (levels.css: violet AI), moved here unchanged (PL-22b) ── */
+  /* used for --color-text-ai in the dark sheet */
+  --erv2-ai-300: #c4b5fd;
+  /* fill/badge/accent: AI at work (icons, bars, tints) */
+  --erv2-ai-600: #7c3aed;
+  /* used for --color-text-ai */
+  --erv2-ai-700: #6d28d9;
+
   /* ── Type scale: five sizes (12, 14, 16, 18, 24 px), the sizes the screens use most (Tailwind's xs, sm, base, lg,
      2xl) ── */
   --er-font-size-xs: 12px;
@@ -136,6 +145,9 @@
   --color-text-warn: var(--erv2-orange-900);
   --color-ok: var(--erv2-ok-500);
   --color-text-ok: var(--erv2-ok-800);
+  /* AI fill and accent (bar, icon, tint); words in AI colour use --color-text-ai */
+  --color-ai: var(--erv2-ai-600);
+  --color-text-ai: var(--erv2-ai-700);
   /* Lines and focus. border = hairlines, dividers, card and table rules; border-strong = form-control outlines (input,
      select, textarea, checkbox, radio, switch track); ring = focus indicator (drawn at /50). */
   --color-border: var(--erv2-neutral-200);
@@ -175,6 +187,8 @@
   --color-text-warn: #ffb454;
   --color-ok: var(--erv2-ok-500);
   --color-text-ok: #4ade80;
+  --color-ai: var(--erv2-ai-600);
+  --color-text-ai: var(--erv2-ai-300);
   --color-border: #2c3a48;
   --color-border-strong: #46586c;
   --color-ring: var(--erv2-primary-400);

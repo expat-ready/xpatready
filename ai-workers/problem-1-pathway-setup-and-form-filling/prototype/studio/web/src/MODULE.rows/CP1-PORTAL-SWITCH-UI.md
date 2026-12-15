@@ -1,0 +1,2 @@
+Entry points: CP1-PORTAL-SWITCH-UI (QA-1265, R1.62): Settings › Advanced's "Client portal for new cases" (`modules/platform/settings/advanced-page.tsx` → `modules/platform/client-access/portal-switch.tsx` `FirmPortalDefault`, `data-portal-default`), for agent/portal:configure-policy only; calls GET|PUT `/api/platform/portal/default` through `staffApi`.
+Tests: CP1-PORTAL-SWITCH-UI: `tests/check_cp1_portal_switch_ui_browser.ts`.

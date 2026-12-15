@@ -16,6 +16,8 @@ enum FoPortalActivityKind {
   SUBMIT
   SIGNED
   PAID
+  /// CP1-ACTIVITY: the client opened their documents list.
+  VIEW_DOCUMENT
 }
 
 /// One thing a client did, at one door. Never changed or removed.

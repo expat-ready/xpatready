@@ -3,7 +3,7 @@
 // an isolated copy of the running app (its own database and port, never :4400), by screens, with the API and the
 // database read underneath. Done when (R1.35): "Preview, column mapping, each bad row's reason; good rows imported once
 // (a re-import adds no duplicate), with source and consent set". Steps:
-//   W1 the Owner signs in on the sign-in card, finds Import in My account's menu, sees the empty state and saves the
+//   W1 the Owner signs in on the sign-in card, finds Import in the settings hub (ADOPT-13, #6813), sees the empty state and saves the
 //      People template (a CSV whose header is the People fields).
 //   W2 New import: People, "Old CRM", a 5-row CSV (one person already known by email, one bad email, one repeat of an
 //      earlier row, two new people) → the Columns step offers each column's field from its header.
@@ -128,8 +128,8 @@ try {
   const dl = await Promise.all([p.waitForEvent("download", { timeout: 10_000 }), p.locator("[data-template-download]").first().click()]).then(([d]) => d, () => null);
   const tpl = dl ? readFileSync((await dl.path())!, "utf8") : "";
   await shot(p, "w1-empty-1440");
-  ok("J-35 W1: the Owner finds Import in My account's menu, sees the empty state (or, on a used copy, the earlier imports) and saves the People template (Given names, Family name, Email, Phone, Language, Email marketing consent)",
-    hasEntry && empty && dl?.suggestedFilename() === "people-import-template.csv" && tpl.split("\r\n")[0] === "Given names,Family name,Email,Phone,Language,Email marketing consent", { hasEntry, empty, batches0, file: dl?.suggestedFilename(), head: tpl.split("\r\n")[0] });
+  ok("J-35 W1: the Owner finds Import in the settings hub, sees the empty state (or, on a used copy, the earlier imports) and saves the People template (Given names, Family name, Email, Phone, Language, Email marketing consent, and the client columns #7107 added: Client, Old system number, File owner's email; QA-1267)",
+    hasEntry && empty && dl?.suggestedFilename() === "people-import-template.csv" && tpl.split("\r\n")[0] === "Given names,Family name,Email,Phone,Language,Email marketing consent,Client,Old system number,File owner's email", { hasEntry, empty, batches0, file: dl?.suggestedFilename(), head: tpl.split("\r\n")[0] });
 
   // ---------------------------------------------------------------------------------------------- W2 the file
   // Review N2: the Columns step's own confirmation read (GET …/imports/attestation) is awaited before W3 judges the box.
