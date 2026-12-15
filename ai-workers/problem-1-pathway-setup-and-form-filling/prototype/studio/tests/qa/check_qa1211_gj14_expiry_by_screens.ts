@@ -11,7 +11,6 @@ import { PrismaPg } from "@prisma/adapter-pg";
 import { PrismaClient } from "@prisma/client";
 import { createRequire } from "node:module";
 import { randomUUID } from "node:crypto";
-import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { chromium, type Browser, type Page } from "playwright";
 import { AUTHOR, PORT, DB, answer, call, firms, inDays, needVisitorVisa, ok, prepare, readyToFile, sql, yearsAgo, rec } from "../../acceptance/lib/m3.ts";
@@ -20,10 +19,9 @@ import launchLib from "../../acceptance/lib/launch-options.cjs";
 const { default: AxeBuilder } = createRequire(import.meta.url)("@axe-core/playwright") as typeof import("@axe-core/playwright");
 
 if (PORT === 4400 || DB === "xr_studio_demo") { console.log("refused: never the demo on :4400"); process.exit(2); }
-const BASE = `http://localhost:${PORT}`, WEB = join(import.meta.dirname, "..", "..", "web", "src");
+const BASE = `http://localhost:${PORT}`;
 const SHOTS = process.env.QA_SHOTS ?? "/tmp";
 const db = new PrismaClient({ adapter: new PrismaPg({ connectionString: `postgresql://xr_studio@127.0.0.1:54329/${DB}`, options: "-c TimeZone=UTC" }) });
-const rawUpdate = (q: string) => sql(`set session_replication_role = replica; ${q}; set session_replication_role = origin`);
 const one = (q: string) => (sql(q) ?? "").split("\n")[0].trim();
 type Ans = { status: number; body: any }; // eslint-disable-line @typescript-eslint/no-explicit-any -- API answers are read loosely, as in the other checks
 const staff = async (method: string, path: string, token: string | null, body?: unknown): Promise<Ans> => {
