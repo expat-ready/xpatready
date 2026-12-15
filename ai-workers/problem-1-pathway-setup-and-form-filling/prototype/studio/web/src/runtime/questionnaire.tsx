@@ -474,19 +474,21 @@ function nextNotDone(parts: Section[], from: number, after: number, passed: Set<
   for (let k = 1; k <= parts.length; k++) {
     const i = (((start + k) % parts.length) + parts.length) % parts.length;
     if (i === from) continue;
-    if (!partState(parts[i], passed, checks).done) return i;
+    if (!partState(parts[i], passed, checks, parts).done) return i;
   }
   return null;
 }
 const partKey = (s: Section) => `${s.subjectId}|${s.section}`;
 
-function partState(s: Section, passed: Set<string>, checks: ViewCheck[] = []) {
+/** `parts`: every part shown, to tell a question an earlier answer hides from one hidden while nothing is answered yet. */
+function partState(s: Section, passed: Set<string>, checks: ViewCheck[] = [], parts: Section[] = []) {
   if (checks.some((c) => c.subjectId === s.subjectId && c.section === s.section)) return { tone: "warn", text: "Check answers", done: false };
   const invalid = s.questions.some((q) => (q.group ? q.rows.some((r) => r.answer?.problems.length) : q.answer?.problems.length));
   if (invalid) return { tone: "danger", text: "Needs fixing", done: false };
   if (s.missing.length) return { tone: s.answered ? "warn" : "neutral", text: s.answered ? `${s.missing.length} to answer` : "Not started", done: false };
-  // QA-1127: a part whose every question an earlier answer hides ("Nothing to answer here for now") has nothing left to do.
-  if (s.questions.length && s.questions.every((q) => q.hidden) && !s.group) return { tone: "ok", text: "Done", done: true };
+  // QA-1127: a part whose every question an earlier answer of the same person hides ("Nothing to answer here for now") has
+  // nothing left to do; while that person has answered nothing, it is not done (a fresh case reads "0 of N parts done").
+  if (s.questions.length && s.questions.every((q) => q.hidden) && !s.group && parts.some((p) => p.subjectId === s.subjectId && p.answered > 0)) return { tone: "ok", text: "Done", done: true };
   // QA-1127: a later piece of a list with no entries is done when the list is ("none apply"), else not started.
   if (s.list_piece && s.list_piece.index > 1 && s.group?.rows === 0) return s.group.none_apply?.value ? { tone: "ok", text: "Done", done: true } : { tone: "neutral", text: "Not started", done: false };
   if (!s.answered && !passed.has(`${s.subjectId}|${s.section}`)) return { tone: "neutral", text: "Optional", done: false };
@@ -526,8 +528,8 @@ function SqrOverview({ view, open }: { view: View; open: (i: number) => void }) 
   const io = React.useContext(QuestionnaireIoContext), link = io.mode === "link";
   const [params] = useSearchParams(), from = io.mode === "client" ? params.get("from") : null; // BK-4c: who handed the questionnaire over (staff desk only: never on a link or the portal, CP1-PORTAL-Q)
   const passed = passedParts(view.case.id);
-  const parts = view.sections, done = parts.filter((s) => partState(s, passed, view.checks).done).length;
-  const next = parts.findIndex((s) => !partState(s, passed, view.checks).done);
+  const parts = view.sections, done = parts.filter((s) => partState(s, passed, view.checks, parts).done).length;
+  const next = parts.findIndex((s) => !partState(s, passed, view.checks, parts).done);
   // C6.16: a person kept private from the client has no parts here, only their progress; Send to … sits under each adult.
   // CP1-PORTAL-Q: the portal reads no link lines (its people's links are sent from the family link only); a private adult is
   // still their progress only (view.private_people, from the server).
@@ -559,7 +561,7 @@ function SqrOverview({ view, open }: { view: View; open: (i: number) => void }) 
           {priv.some((p) => p.subject_id === id) ? (lineOf(id) ? null : <PrivateProgress label={label} progress={priv.find((p) => p.subject_id === id)!.progress} />) : (
           <ul className="divide-y divide-border overflow-hidden rounded-xl border border-border bg-surface-raised">
             {parts.map((s, i) => [s, i] as const).filter(([s]) => s.subjectId === id).map(([s, i]) => {
-              const st = partState(s, passed, view.checks);
+              const st = partState(s, passed, view.checks, parts);
               return (
                 <li key={s.section}>
                   <button className="flex min-h-12 w-full items-center gap-3 px-4 py-2 text-left text-sm hover:bg-text/5 focus-visible:outline-2 focus-visible:outline-primary" onClick={() => open(i)}>
