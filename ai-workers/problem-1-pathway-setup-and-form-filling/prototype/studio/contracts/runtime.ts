@@ -219,6 +219,14 @@ export const Phone = z.object({ type: z.string().optional(), country_code: z.str
 export const ADDRESS_BOXES: readonly (readonly [string, string])[] = [["street_number", "Street number"], ["street_name", "Street name"], ["apt_unit", "Apartment or unit (optional)"], ["city", "City or town"], ["province", "Province, state or district (optional)"], ["postal_code", "Postal code (optional)"], ["country", "Country"]];
 /** The address parts an answer must hold, each with the word its problem names ("Enter the city or town."). */
 export const ADDRESS_NEEDS: readonly (readonly [string, string])[] = [["street_name", "street"], ["city", "city or town"], ["country", "country"]];
+/** QA-1127 (review round 2): a part's later pieces of required questions still unanswered (their missing line is on piece
+ *  1's part only, so "Still needed" names them once); a part holding one is not done. */
+export const owedLater = (s: { questions: { required: boolean; hidden: boolean; answer: unknown; piece?: { index: number } }[] }): number =>
+  s.questions.filter((q) => !!q.piece && q.piece.index > 1 && q.required && !q.hidden && !q.answer).length;
+/** QA-1127 (review round 2): the list part (piece 1) a later piece of a list goes on from, among `parts`; null otherwise. */
+export function listHeadOf<T extends { subjectId: string; section: string; list_piece?: { index: number } }>(s: T, parts: readonly T[]): T | null {
+  return s.list_piece && s.list_piece.index > 1 ? parts.find((p) => p.subjectId === s.subjectId && p.section === s.section.replace(/~e\d+$/, "")) ?? null : null;
+}
 /** QA-1127 (BIC-19, "client pages hold at most five inputs per page"): the answer boxes one question draws on the client's
  *  page, counted as web/src/runtime/questionnaire.tsx QuestionField draws them (a yes/no or a list of choices is one; a date
  *  is day, month and year; a name is two boxes and its "no given name" tick; each choice of a "choose all" is a tick). A

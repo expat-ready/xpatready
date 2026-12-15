@@ -18,7 +18,7 @@ import { historyGaps, type Period } from "../../../../contracts/history";
 import { EmployerCaseSource, LINKED_FILE, type EmployerLink } from "./employer";
 import { HouseholdReads, ScopeTag } from "./scope-tag"; // C3.16
 import { DocumentsButton } from "./documents-drawer"; // C6.5 part 2b
-import { ADDRESS_BOXES, caseName, fillsText, groupLabel, inSentence, type QuestionnaireView, type ViewAnswer, type ViewCheck, type ViewQuestion, type ViewSection } from "../../../contracts/runtime";
+import { ADDRESS_BOXES, caseName, listHeadOf, owedLater, fillsText, groupLabel, inSentence, type QuestionnaireView, type ViewAnswer, type ViewCheck, type ViewQuestion, type ViewSection } from "../../../contracts/runtime";
 import type { ProgressOnly } from "../../../contracts/person-link";
 import { PrincipalPersonLine, PrivateProgress, usePeoplePrivacy } from "./privacy"; // C6.16
 import { HandOff, handName, handedFrom } from "./hand-off"; // BK-4c
@@ -481,16 +481,19 @@ function nextNotDone(parts: Section[], from: number, after: number, passed: Set<
 const partKey = (s: Section) => `${s.subjectId}|${s.section}`;
 
 /** `parts`: every part shown, to tell a question an earlier answer hides from one hidden while nothing is answered yet. */
-function partState(s: Section, passed: Set<string>, checks: ViewCheck[] = [], parts: Section[] = []) {
+function partState(s: Section, passed: Set<string>, checks: ViewCheck[] = [], parts: Section[] = []): { tone: string; text: string; done: boolean } {
+  // QA-1127 (review round 2): a later piece of a list with no entries has nothing of its own: it reads as its list does.
+  const head = s.group?.rows === 0 ? listHeadOf(s, parts) : null;
+  if (head) return partState(head, passed, checks, parts);
   if (checks.some((c) => c.subjectId === s.subjectId && c.section === s.section)) return { tone: "warn", text: "Check answers", done: false };
   const invalid = s.questions.some((q) => (q.group ? q.rows.some((r) => r.answer?.problems.length) : q.answer?.problems.length));
   if (invalid) return { tone: "danger", text: "Needs fixing", done: false };
-  if (s.missing.length) return { tone: s.answered ? "warn" : "neutral", text: s.answered ? `${s.missing.length} to answer` : "Not started", done: false };
+  // QA-1127 (review round 2): a later piece of a required question still unanswered (an address's second half) is to answer.
+  const owed = s.missing.length + owedLater(s);
+  if (owed) return { tone: s.answered ? "warn" : "neutral", text: s.answered ? `${owed} to answer` : "Not started", done: false };
   // QA-1127: a part whose every question an earlier answer of the same person hides ("Nothing to answer here for now") has
   // nothing left to do; while that person has answered nothing, it is not done (a fresh case reads "0 of N parts done").
   if (s.questions.length && s.questions.every((q) => q.hidden) && !s.group && parts.some((p) => p.subjectId === s.subjectId && p.answered > 0)) return { tone: "ok", text: "Done", done: true };
-  // QA-1127: a later piece of a list with no entries is done when the list is ("none apply"), else not started.
-  if (s.list_piece && s.list_piece.index > 1 && s.group?.rows === 0) return s.group.none_apply?.value ? { tone: "ok", text: "Done", done: true } : { tone: "neutral", text: "Not started", done: false };
   if (!s.answered && !passed.has(`${s.subjectId}|${s.section}`)) return { tone: "neutral", text: "Optional", done: false };
   return { tone: "ok", text: "Done", done: true };
 }

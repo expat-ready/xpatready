@@ -5,8 +5,9 @@
 // Mutation: count every question as 1 box in clientBoxes and lines 1 and 2 fail; route every problem to piece 1 and line 4
 // fails; count a later piece in the totals and line 5 fails.
 //   tsx studio/tests/runtime/check_qa1127_client_boxes.ts
-import { clientBoxes, type QuestionnaireView, type ViewSection } from "../../contracts/runtime.ts";
+import { clientBoxes, groupLabel, type QuestionnaireView, type ViewSection } from "../../contracts/runtime.ts";
 import { clientParts, PART_BOXES, partMapOf } from "../../engine/runtime/client-parts.ts";
+import { progressOf } from "../../engine/runtime/privacy.ts";
 import { recorder } from "./api.ts";
 
 const { ok, summary } = recorder();
@@ -90,4 +91,13 @@ ok("7 pass: piece 1 keeps the group's key and the list; piece 2 is marked a late
 ok("7 fail-guard: a list whose entry fits (3 questions) stays one part under its own key", (() => { const v = view([job("a"), job("b"), job("c")], "jobs"); v.sections[0].group = { required: true, client: true, rows: 1, none_apply: null }; v.checks = []; const c = clientParts(v); return c.sections.length === 1 && c.sections[0].section === "jobs"; })());
 ok("7 pass: a later list piece never counts the list's own missing line or its \"none apply\"", (() => { const v = jobsView; v.sections[0].missing = ["Add your jobs"]; v.sections[0].title = "Employment"; const c = clientParts(v);
   return c.sections[1].missing.length === 0; })());
+// 8. Review round 2: a later piece follows its piece 1 (the server's progress, as the client's page reads it).
+const prog = (v: QuestionnaireView) => progressOf(v.sections as unknown as Parameters<typeof progressOf>[0]);
+const addrOpen = clientParts(view([q("home", "address"), q("a", "text", { answer: "y" })]));
+ok("8 pass (review I2): with a required address unanswered, neither of its two parts is done (the second half too)", prog(addrOpen).done === addrOpen.sections.filter((s) => !s.questions.some((x) => x.fact === "home")).length, { done: prog(addrOpen).done, parts: addrOpen.sections.map((s) => s.section) });
+ok("8 fail-guard: once the address is answered, both its parts are done", (() => { const c = clientParts(view([q("home", "address", { answer: { street_name: "Main", city: "Pune", country: "India" } })])); return c.sections.length === 2 && prog(c).done === 2; })());
+const jobsNone = (required: boolean) => { const v = view([job("city"), job("country"), job("employer"), job("from", "date", true), job("title"), job("province"), job("to", "date", true)].map((x) => ({ ...x, required, rows: [] }) as unknown as Q), "jobs");
+  v.sections[0].group = { required, client: true, rows: 0, none_apply: null }; v.sections[0].missing = required ? [groupLabel("Employment")] : []; v.sections[0].title = "Employment"; v.checks = []; return clientParts(v); };
+ok("8 pass (review I1): a later piece of an optional list with no entries reads as its list: both done", (() => { const c = jobsNone(false); return c.sections.length === 2 && prog(c).done === 2; })());
+ok("8 fail-guard: a later piece of a required list with no entries and no \"none apply\" is not done, as its list", (() => { const c = jobsNone(true); return c.sections.length === 2 && prog(c).done === 0; })());
 summary();
