@@ -47,7 +47,8 @@ try {
   let state = "running";
   for (const until = Date.now() + 900_000; state === "running" && Date.now() < until;) { await new Promise((res) => setTimeout(res, 3000)); state = (await call("GET", "/demo/status")).body?.story?.state ?? "gone"; }
   const done = await call("GET", "/demo/status");
-  ok("C10.2 pass (one at a time): the story still finishes after the refused calls (Finished story, two Visitor visa cases)", state === "done" && done.body?.checkpoint === "finished_story" && n("select count(*) from runtime_case") === 2, { state, checkpoint: done.body?.checkpoint });
+  // SE-3: the story opens four Visitor visa cases (family, thin, and features/checkpoint/210-more-cases.ts's two).
+  ok("C10.2 pass (one at a time): the story still finishes after the refused calls (Finished story, four Visitor visa cases)", state === "done" && done.body?.checkpoint === "finished_story" && n("select count(*) from runtime_case") === 4, { state, checkpoint: done.body?.checkpoint, cases: n("select count(*) from runtime_case") });
   // Break M1/M2 on #1330: the result claims only what the routes recorded, and Done only when everything is.
   type Stage = { key: string; status: string; shows: string; why: string | null };
   const stages = ((done.body?.story as unknown as { stages?: Stage[] } | undefined)?.stages ?? []), st = (k: string) => stages.find((x) => x.key === k);

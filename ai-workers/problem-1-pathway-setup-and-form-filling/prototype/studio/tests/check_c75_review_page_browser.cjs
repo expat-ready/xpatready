@@ -129,7 +129,7 @@ const step = (name, ok, detail) => { ok ? pass++ : fail++; console.log(`${ok ? "
 
     // ── a client sees no Review page; no model call ──
     await as("user-P"); await p.reload(); await settle();
-    step("a client gets no Review page (staff only)", /This page is for the case officer/.test(await p.locator("main").innerText()) && await p.locator("[data-run-card]").count() === 0);
+    step("a client gets no Review page (staff only)", /This page is for the firm's staff/.test(await p.locator("main").innerText()) && await p.locator("[data-run-card]").count() === 0);
     step("no ai_batch row and no model call (US$0)", sql("select count(*) from ai_batch") === spend0);
     step("no page error or console error", errs.length === 0, errs.join(" | "));
   } catch (e) {
