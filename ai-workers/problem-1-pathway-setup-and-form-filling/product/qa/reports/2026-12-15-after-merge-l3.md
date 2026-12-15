@@ -74,7 +74,7 @@ Client A at 375 × 812 (touch), configured checkpoint, copy qa_w1127 :4475:
 
 * **What happens:** on part 35, all three address boxes are red and carry `aria-invalid=true`: Province (empty and optional), Postal code, and Country (Canada, which is correct). The message names the postal code only.
 * **Accessibility:** the postal code box's `aria-describedby` points to no message, so a screen reader is not told which box is wrong.
-* **Cause:** `web/src/runtime/questionnaire.tsx:325` gives every address box the question's `invalid`. Names (:241) and dates (:265) do the same.
+* **Cause:** `web/src/runtime/questionnaire.tsx:325` gives every address box the question's `invalid`. Dates, months and phones are drawn at the same :325; names (:241) and the history list's month and year boxes (:265) do the same.
 * **Not a regression:** this was there before #7210. Now that #7210 routes each format problem to its box (`problem_parts`), the box at fault is known.
 * **Check:** `tests/qa/check_qa1320_address_piece_invalid.cjs`, new. It runs 3/6, twice, and exits 1. It passes when only the postal code is invalid and described.
 * **Owner:** screens lane.
