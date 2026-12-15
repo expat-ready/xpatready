@@ -131,7 +131,7 @@ function Place({ crumbs, back, area }: { crumbs: Crumb[]; back: { to: string; la
 export type Area = { label: string; home: string; menu: (me: Me) => React.ReactNode };
 
 /** A staff page: the frame, the place line, and the page once a firm staff member is signed in. */
-export function PlatformFrame({ crumbs = [], back = null, area, children }: { crumbs?: Crumb[]; back?: { to: string; label: string } | null; area?: Area; children: React.ReactNode }) {
+export function PlatformFrame({ crumbs = [], back = null, area, keepsPage = false, children }: { crumbs?: Crumb[]; back?: { to: string; label: string } | null; area?: Area; keepsPage?: boolean; children: React.ReactNode }) {
   const token = useStaffToken();
   const because = useSessionEnd();
   const restoring = useRestoringSession();   // PF-4br part 2: a new tab asks for its session first
@@ -158,12 +158,25 @@ export function PlatformFrame({ crumbs = [], back = null, area, children }: { cr
   const actingId = who && token ? who.actorId ?? who.staffId.toLowerCase() : null;
   const [actingAs, setActingAs] = React.useState<{ token: string; id: string } | null>(null);
   React.useLayoutEffect(() => {
-    if (!token || !actingId) { setActingAs(null); return; }
+    if (!token || !actingId) return;   // `acting` compares the token and the id, so an old entry never counts
     const stop = actAsSession(token, actingId);
     setActingAs({ token, id: actingId });
     return stop;
   }, [token, actingId]);
   const acting = !!actingId && actingAs?.token === token && actingAs.id === actingId;
+  // QA-1302 (CS-DL3 DW11): the case and client pages carry their own recovery when a sign-in ends under them (the
+  // section says what was not sent, its own sign-in card signs in again, and the dialog opens again with what was typed,
+  // kept in the page's memory). So, once shown, such a page is kept (never swapped for the sign-in card or the
+  // "Checking" line) while the session ended for a reason and until it is signed in again, and it stays the same
+  // person meanwhile (a holder with no token). An explicit Sign out (no reason) ends both, as on every firm page.
+  const [shownAs, setShownAs] = React.useState<Me | null>(null);   // the person the page was last shown to (state set in render)
+  if (keepsPage && acting && who && shownAs !== who) setShownAs(who);
+  const keep = !!shownAs && (!!token || because !== null);
+  if (shownAs && !keep) setShownAs(null);
+  const kept = keep && !acting ? shownAs : null;
+  const keptId = kept ? kept.actorId ?? kept.staffId.toLowerCase() : null;
+  React.useLayoutEffect(() => (keptId ? actAsSession(null, keptId) : undefined), [keptId]);
+  const pageWho = who ?? kept;
   const pending = useTermsPending(token, !!who);   // PF-5t part 2: terms to accept (428 TERMS_PENDING) replace the page
   // IR-3: the firm's own name and logo (a staff read: a new firm is still setting up, which the open door does not answer).
   const firm = useHeaderFirm(token, who?.firmId);
@@ -174,15 +187,15 @@ export function PlatformFrame({ crumbs = [], back = null, area, children }: { cr
       menu={who ? (area ? area.menu(who) : <AccountMenu me={who} />) : null}>
       {who && pending.checked && !pending.terms ? <><PlatformBanner /><HoldBanner me={who} /><TrialBanner me={who} /></> : null}
       <Place crumbs={crumbs} back={back} area={area} />
-      {!token ? (restoring ? <p role="status" className="text-sm text-text-muted" data-loading data-restoring>Checking who is signed in…</p>
+      {!token && !kept ? (restoring ? <p role="status" className="text-sm text-text-muted" data-loading data-restoring>Checking who is signed in…</p>
         : because === "SIGNED_IN_ELSEWHERE" ? <SignedInElsewhere /> : <SignInCard focus={had.current} again={because === "SIGN_IN_AGAIN"} />)
-        : me.isError && !who ? <SignInCard failed={refused} />
-          : !who || !pending.checked || !acting ? <p role="status" className="text-sm text-text-muted" data-loading>Checking who is signed in…</p>
-            : <><div hidden={!!pending.terms}><MeCtx.Provider value={who}>{area ? null : <AccountMenu me={who} small />}{(() => {   // ADOPT-03: the page fails inside its boundary; ADOPT-13: the hub's menu stays beside it
+        : me.isError && !who && !kept ? <SignInCard failed={refused} />
+          : (!who || !pending.checked || !acting) && !kept ? <p role="status" className="text-sm text-text-muted" data-loading>Checking who is signed in…</p>
+            : <><div hidden={!!pending.terms}><MeCtx.Provider value={pageWho!}>{area ? null : <AccountMenu me={pageWho!} small />}{(() => {   // ADOPT-03: the page fails inside its boundary; ADOPT-13: the hub's menu stays beside it
                 const page = <RouteBoundary home={{ to: "/home", label: "Go to your home" }}>{children}</RouteBoundary>;
-                return !area && hubSectionOf(loc.pathname) ? <HubSection keys={who.keys}>{page}</HubSection> : page;
+                return !area && hubSectionOf(loc.pathname) ? <HubSection keys={pageWho!.keys}>{page}</HubSection> : page;
               })()}</MeCtx.Provider></div>
-              {pending.terms ? <TermsPage token={token} terms={pending.terms} signOut={() => void signOut()} leaving={leaving} /> : null}</>}
+              {pending.terms && token ? <TermsPage token={token} terms={pending.terms} signOut={() => void signOut()} leaving={leaving} /> : null}</>}
     </Frame>
   );
 }

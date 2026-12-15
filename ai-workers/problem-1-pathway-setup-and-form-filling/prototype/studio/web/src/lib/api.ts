@@ -26,14 +26,16 @@ const listeners = new Set<() => void>();
 // own choices (officer or client view, the x-actor of other calls) the same person. The simulated picker and xr-actor
 // stay the local copy's, untouched.
 // Each mounted firm frame holds its own entry (two can be mounted at once); the newest holder counts, and one frame leaving
-// never takes the person from another.
-const holders: { token: string; id: string }[] = [];
-const live = () => { const h = holders[holders.length - 1]; const t = h ? staffToken() : null; return h && t === h.token ? h : null; };
+// never takes the person from another. A holder with no token (null) is a case or client page kept through its session's
+// end (a sign-in that ended elsewhere, expired or was refused): the page stays that person's until it is signed in again
+// or signed out (PlatformFrame keepsPage, CS-DL3 DW11).
+const holders: { token: string | null; id: string }[] = [];
+const live = () => { const h = holders[holders.length - 1]; if (!h) return null; return h.token === null || staffToken() === h.token ? h : null; };
 const current = () => live()?.id ?? actor;
 const viewers = new Set<() => void>();
 /** QA-1302: act as the signed-in staff member (their case-side id, GET /api/platform/me actorId) on the firm's pages;
  *  returns the way to stop. Not a change of simulated person: no "Now:" notice, nothing stored. */
-export function actAsSession(token: string, id: string): () => void {
+export function actAsSession(token: string | null, id: string): () => void {
   const mine = { token, id };
   holders.push(mine);
   viewers.forEach((l) => l());

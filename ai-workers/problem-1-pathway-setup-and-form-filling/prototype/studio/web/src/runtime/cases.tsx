@@ -36,7 +36,7 @@ import { useQuery } from "@tanstack/react-query";
 import { StillNeededList } from "./still-needed"; // CP1-STILLNEEDED part 2
 import { FoldOut } from "@/components/fold-out";
 import { STILL_NEEDED_WORDS as NEEDED, type StillNeeded, type StillNeededItem } from "../../../contracts/still-needed";
-import { SessionRestored } from "./session-restored";   // QA-1075
+import { SessionRestored, useFirmFrame } from "./session-restored";   // QA-1075; QA-1302
 import { staffApi, StaffApiError, useStaffToken } from "@/modules/platform/session";
 import { OfficerPeoplePanel } from "./privacy"; // C6.16
 import { RepresentativeReviewLatest, RepresentativeReviewPage } from "./representative-review"; // C8.3
@@ -90,11 +90,11 @@ function CaseRoutes() {
 
 export function RuntimeApp() {
   const actor = useActorId();
-  const token = useStaffToken();
+  const firm = useFirmFrame();
   // QA-1302 (one frame, the person from the session): a browser signed in to its firm works cases in the firm's own frame
   // (the firm's name, the signed-in person, Sign out, the Work and Settings menu: PlatformFrame) and AS the signed-in
   // person (PlatformFrame's actAsSession), never as a simulated default or a simulated person picked before signing in.
-  if (token) return <PlatformFrame><SessionRestored>{/* QA-1075 */}<CaseRoutes /></SessionRestored></PlatformFrame>;
+  if (firm) return <PlatformFrame keepsPage><SessionRestored>{/* QA-1075 */}<CaseRoutes /></SessionRestored></PlatformFrame>;
   return <SimulatedCaseArea actor={actor} />;
 }
 

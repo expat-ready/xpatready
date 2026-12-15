@@ -20,7 +20,7 @@ import { TasksPanel } from "@/modules/platform/tasks/tasks-panel";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Frame, PersonPicker, useWhere } from "@/components/frame";
 import { staffApi, StaffApiError, useMe, useSessionEnd, useStaffToken } from "@/modules/platform/session";
-import { SessionRestored } from "./session-restored";   // QA-1075
+import { SessionRestored, useFirmFrame } from "./session-restored";   // QA-1075; QA-1302
 import { PlatformBanner } from "@/modules/platform/platform-banner";   // PF-114 part 2 (question 0)
 import { PlatformFrame, SignInCard } from "@/modules/platform/frame";
 import { SignedInElsewhere } from "@/modules/platform/signed-in-elsewhere";
@@ -74,7 +74,7 @@ const MeCtx = React.createContext<Me | null>(null);
 
 /** /clients/*: the case area's frame around the staff pages. */
 export function ClientsApp() {
-  const token = useStaffToken();
+  const firm = useFirmFrame();
   const routes = (
     <Routes>
       <Route index element={<ClientListPage />} />
@@ -84,7 +84,7 @@ export function ClientsApp() {
   );
   // QA-1302: signed in, the firm's own frame (its name, the signed-in person, Sign out, the Work and Settings menu), as
   // every firm page and the case area; it acts as the signed-in person and shows its own banner.
-  if (token) return <PlatformFrame><SessionRestored>{/* QA-1075 */}<StaffOnly>{routes}</StaffOnly></SessionRestored></PlatformFrame>;
+  if (firm) return <PlatformFrame keepsPage><SessionRestored>{/* QA-1075 */}<StaffOnly>{routes}</StaffOnly></SessionRestored></PlatformFrame>;
   return (
     <Frame area="cases" title="Cases" home="/cases" staff controls={<><CaseAreaNav /><PersonPicker /></>}>
       <SessionRestored>{/* QA-1075 */}
