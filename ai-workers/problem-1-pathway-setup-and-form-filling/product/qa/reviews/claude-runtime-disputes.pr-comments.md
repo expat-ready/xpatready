@@ -52,3 +52,11 @@ Checks in this commit, run locally:
 
 rollback.sql was run again on the local demo database under the new name, and `prisma migrate deploy` then applied every migration in order. The diff-only reviewer's Approve names this commit, which is the PR's exact head; no records commit follows it, so the Approve line is in the PR comment, not in `.approve`.
 **Fresh reviewer, diff-only a6757516..ef4504ee (15 Dec):** `Fresh reviewer: Approve ef4504ee5ed4092aa7e36c5bcb694bd444069166`. No Important findings, no nits. The conflict resolution is right: paymentsOf still memoises one CardPayments, shared by PaymentAccounts, CardDisputes and CardPoll, and a payment first recorded from a dispute event now also writes CP1's PAID client act. migration.sql is a pure rename; rollback.sql changes only its run and DELETE lines; 20261214220000 is the newest folder; the old date survives only in the history entries above, on purpose. Staged here and in `.approve`; the lane's hook refuses a lane posting the line on the PR (P-911). The commit after ef4504ee changes only this branch's records files (records tail).
+
+**Lead 3's round N (comment 7730394213, 15 Dec 15:10 IST), re-date only, done (15 Dec 22:5x IST, after the account switch):**
+- origin/main merged once, clean, at 6ee1fc84..origin/main.
+- The migration is re-dated to `20261215230000_client-money__connect_disputes_refunds`. Main's newest is 20261215100000_client-money__cp1_portal_pay, and #6896 holds 20261215110000. None of main's newer migrations (sa1b_validity, ag17_offer, cp1_portal_pay) redefines a money function this migration defines.
+- migration.sql is renamed byte for byte. rollback.sql changes only its run and DELETE lines. The pointer lines in the review, break and PR-body records follow; the earlier entries above keep their dates.
+- Nothing else changed.
+
+Local runs at this commit: stripe proof lines 25/0; CONNECT-DISPUTES-REFUNDS 35/0; FO-7b 108/0; PF-11 82/0; PF-11x-p2 16/0; main's CP1 portal pay 25/0 on an isolated copy; typecheck PASS (15 known, 0 new). rollback.sql ran under the new name on the local demo database, and every migration then applied in order. Migration slots and stamp: see the hand-over. The fresh exact-head review is in the hand-over comment, not in a later commit.
