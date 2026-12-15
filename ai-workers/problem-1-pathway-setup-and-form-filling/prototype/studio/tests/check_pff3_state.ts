@@ -155,7 +155,9 @@ try {
   // ------------------------------------------------------------------------------------------------ ST6 (review I1)
   const actorWith = (role: string) => sql(`select s.actor_id from platform_staff s join platform_role_grant g on g.staff_id = s.id and g.ended_at is null where s.firm_id = '${A}' and s.status = 'ACTIVE' group by s.actor_id having bool_and(g.role = '${role}') order by s.actor_id limit 1`);
   const officer = actorWith("CASE_OFFICER");
-  const billing = sql(`select actor_id from platform_staff where firm_id = '${A}' and status = 'ACTIVE' and actor_id <> 'user-R' and actor_id <> '${officer}' order by actor_id limit 1`);
+  // Round 6 on #6896: a person with one live grant (turned into Billing / Finance alone below); SE-2's front office (user-F)
+  // holds two (Admin + Billing and finance), and moving both to one role breaks platform_role_grant_one_live.
+  const billing = sql(`select s.actor_id from platform_staff s where s.firm_id = '${A}' and s.status = 'ACTIVE' and s.actor_id <> 'user-R' and s.actor_id <> '${officer}' and (select count(*) from platform_role_grant g where g.staff_id = s.id and g.ended_at is null) = 1 order by s.actor_id limit 1`);
   sql(`update platform_role_grant set role = 'BILLING_FINANCE' where ended_at is null and staff_id = (select id from platform_staff where actor_id = '${billing}' and firm_id = '${A}')`);
   const asOfficer = await get(await signIn(officer), keys.QUARANTINED), asBilling = await get(await signIn(billing), keys.QUARANTINED);
   ok("PF-F3 part 6 ST6 pass: a Case Officer (agent/document:show) reads the state", !!officer && asOfficer.status === 200 && asOfficer.body?.state === "QUARANTINED", { officer, asOfficer });
