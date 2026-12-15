@@ -2,7 +2,8 @@
 //   unit (no copy): demo-golden-check.ts twiceAsClient names a person with two client records (same name and kind,
 //     spaces and letter case aside; or the same front-office person under two names) and passes distinct people and a
 //     company named like a person; finished-story.ts wonInFrontOffice finds the thin case's principal among the demo
-//     front office's signed retainers; clientNamed finds the won prospect's client, waits for the poll, and gives up.
+//     front office's signed retainers; waitForClient waits for the won-prospect poll, and gives up. (The step's own read,
+//     features/checkpoint/125-thin-case.ts personClientOf, is proved on the copy: C3, C4.)
 //   copy (with a port): after tools/demo-golden.sh (exit 0, its "clients: each person once" line), the Sample firm has
 //     one client record for Tomas Novak, holding the thin case, and no person twice; fail-side: on main's seed (before
 //     this row) the same command exits 1 with "listed twice: Tomas Novak (CL-00001, CL-00003)" (the PR's mutation line).
@@ -14,7 +15,7 @@ import { PrismaClient } from "@prisma/client";
 import { spawnSync } from "node:child_process";
 import { join } from "node:path";
 import { twiceAsClient, type ClientRow } from "../api/src/demo-golden-check.ts";
-import { clientNamed, storySample, wonInFrontOffice, type Routes } from "../api/src/finished-story.ts";
+import { storySample, waitForClient, wonInFrontOffice } from "../api/src/finished-story.ts";
 
 let pass = 0, fail = 0;
 const ok = (name: string, c: unknown, detail?: unknown) => { if (c) pass++; else fail++; console.log(`${c ? "PASS" : "FAIL"}  ${name}${!c && detail !== undefined ? ` — ${JSON.stringify(detail).slice(0, 400)}` : ""}`); };
@@ -32,23 +33,17 @@ ok("U6 pass: no clients", twiceAsClient([]).length === 0);
 const principal = storySample().thin_case.principal;
 ok("U7 the thin case's principal is won by the demo front office (why it must reuse the client)", wonInFrontOffice(principal), principal);
 ok("U8 a person the front office does not win is not", !wonInFrontOffice("Rafael Ferreira") && !wonInFrontOffice("Priya Raman"));
-type Seen = { actor: string; path: string };
-const fake = (answers: (n: number) => unknown, seen: Seen[] = []): Pick<Routes, "call"> => ({
-  call: async (actor, _m, path) => { seen.push({ actor, path }); return { status: 200, body: answers(seen.length) } as Awaited<ReturnType<Routes["call"]>>; },
-});
-const list = (...c: [string, string, string?][]) => ({ clients: c.map(([id, name, kind]) => ({ id, display_name: name, display_kind: kind ?? "PERSON" })) });
 {
-  const seen: Seen[] = [];
-  const id = await clientNamed(fake(() => list(["c-3", "Tomas Novakova"], ["c-1", "tomas novak"]), seen), "user-O", "Tomas Novak");
-  ok("U9 finds the person's client by name, as the case officer, on the Clients list's route", id === "c-1" && seen[0]?.actor === "user-O" && seen[0]?.path === "/runtime/clients?query=Tomas%20Novak", { id, seen });
+  let n = 0; const id = await waitForClient(async () => (++n < 3 ? null : "c-9"), 2_000, 10);
+  ok("U9 waits for the won-prospect poll to make the client (found on the third read)", id === "c-9" && n === 3, { id, n });
 }
 {
-  const id = await clientNamed(fake((n) => (n < 3 ? list() : list(["c-9", "Tomas Novak"]))), "user-O", "Tomas Novak", 2_000, 10);
-  ok("U10 waits for the won-prospect poll to make the client", id === "c-9", id);
+  let n = 0; const id = await waitForClient(async () => { n++; return "c-1"; }, 60_000, 10);
+  ok("U10 found at once: no wait", id === "c-1" && n === 1, { id, n });
 }
 {
-  const t0 = Date.now(), id = await clientNamed(fake(() => list(["c-2", "Tomas Novak", "COMPANY"])), "user-O", "Tomas Novak", 60, 10);
-  ok("U11 none (a company of that name is not the person): null after the wait, so a new client is made as before", id === null && Date.now() - t0 < 2_000, id);
+  const t0 = Date.now(); let n = 0; const id = await waitForClient(async () => { n++; return null; }, 60, 10);
+  ok("U11 none after the wait: null, so the case opens a new client as before (and the golden check then fails)", id === null && n >= 2 && Date.now() - t0 < 2_000, { id, n });
 }
 
 // ---- copy: the one command, then the Sample firm's clients

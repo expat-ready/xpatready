@@ -1,5 +1,7 @@
 Title: runtime: FILM-GOLDEN-CLIENTS — the golden copy lists each person once on Clients (QA-1307)
 
+**STOPPED after 3 tries on the pass-side test (lane rule): not ready, do not label.** At this head the golden check passes but the thin case is not opened (see Status). Question for the tech lead below.
+
 No migration, no shared contract changed (NewCase.clientId already exists, CS-K1). Seed, demo-golden and its check only.
 
 ## What and why
@@ -13,7 +15,7 @@ The second record comes from step 2: the thin case's opening.
 
 ## Plan
 1. The check (`api/src/demo-golden-check.ts`): `twiceAsClient` names every person with two or more client records in each Sample firm, as the Clients page lists them (`clients.ts` list: the workspace's clients of the firm's key). The same person means the same kind and name (spaces and letter case aside), or the same front-office person. `checkGolden`'s `ok` requires none; `tools/demo-golden.sh` prints a `clients:` line ("each person once" or "listed twice: …").
-2. Shown failing on main's seed (below), then the seed fixed: `openThinCase` first looks for the person's client on the Clients list's own route (`GET /runtime/clients?query=`, as the case officer `user-O`). When the demo front office signs that person's retainer (`wonInFrontOffice`), it waits up to 60 s for the poll to make the client. It then opens the thin case for that client (`clientId`, the contract's CS-K1 reuse). With no such client it opens as before (a new client), and the check then fails, so a missed wait does not pass quietly.
+2. Shown failing on main's seed (below), then the seed fixed in the step that makes the second record (`features/checkpoint/125-thin-case.ts`, the thin case's own step): it reads the person's client from the firm's table (in the firm, `withFirm`, as the golden check reads it), waiting up to 60 s for the won-prospect poll when the demo front office signs that person's retainer (`wonInFrontOffice`, `waitForClient` in `finished-story.ts`). It then opens the thin case **from that client's "Open a case?" offer** as the case officer's staff context (`Runtime.openCaseFromOffer`, the click's own path), because FO-8-f2 refuses any other opening for a client whose offer is open (409 OFFER_OPEN). With no such client it opens as before (`openThinCase`, unchanged from main but its comment).
 3. `tests/check_qa1307_golden_clients.ts`: unit (11 lines: the check's pass and fail sides; the seed's lookup, wait and give-up) and on a fresh isolated copy (the one command exits 0, its `clients:` line, the database's own count).
 4. A browser check of the Clients page at 1440 and 390 px on the golden copy.
 
@@ -26,15 +28,25 @@ The second record comes from step 2: the thin case's opening.
 ## Checks and results
 * **Fail-side (try 1), main's seed + this check**, fresh isolated copy `rt_gc_fail` :4431 (`PLATFORM_IDENTITY=local PLATFORM_SAMPLE_SEED=on`), started and stopped in the same command: `demo-golden.sh` printed `clients: listed twice: Tomas Novak (CL-00001, CL-00003)`, `FAIL  golden demo copy`, **exit 1**. Every other line passed (pipeline 5 stages, 3 of 4 filings, no copy out of date, residue none), so this line alone fails it.
 * Unit part: `tsx --tsconfig api/tsconfig.json tests/check_qa1307_golden_clients.ts`: 11 passed, 0 failed (exit 0).
-* Pass-side: (running)
+* **Pass-side try 1** (`9fce4b276f`: lookup on `GET /runtime/clients` as x-actor), fresh copy `rt_gc` :4432: suite 11/16, exit 1; browser 2/6, exit 1. Still two records: the Clients route answered **401** to every x-actor call (it needs a staff session, PF-4 keys), so the lookup found nothing and the case made CL-00003 as before. My unit line U9 had faked a 200 and hid it (replaced).
+* **Pass-side try 2** (lookup in the firm's table; `clientId` passed to `POST /runtime/cases`), fresh copy: `demo-golden.sh` **exit 0**, `clients: each person once`; but suite 15/16 (C4 FAIL: Tomas Novak's one client has 0 cases), browser 4/6 (@1440 and @390: "Tomas Novak once, with his case" FAIL, CL-00001 "None yet"). The opening was refused **409 OFFER_OPEN** (FO-8-f2, `runtime.ts:421`): a won client with an open offer opens from the offer only. The thin case was not opened.
+* **Pass-side try 3** (this head: open from the offer via `Runtime.openCaseFromOffer`, staff context from `ownerContext(db, firmId, "user-O")`), fresh copy: same as try 2: `demo-golden.sh` exit 0, `clients: each person once`, suite 15/16 (C4 FAIL), browser 4/6 (the case line FAIL at both widths; each person once PASS; no sideways scroll PASS at both). Step log: `thin case not opened: user-O is not an active staff member of the Sample firm with a current role`. A probe copy (same settings) shows `user-O|sample-firm|ACTIVE|CASE_OFFICER|agent/case:create`. **Likely cause, not tried (would be try 4):** `ownerContext` reads the walled `platform_staff` and is called here **outside** `withFirm(firmId)`; the front office seed calls it inside (`demo-front-office.ts:71-73`).
+* Browser check (scratch script, not committed: QA-1307's scope is seed, demo-golden and its check), Clients as the Owner `user-R` at 1440 and 390 px: before (try 1, main's seed): Tomas Novak twice (CL-00001 None yet, CL-00003 1 case); at this head: 4 clients, each once, Tomas Novak CL-00001 **None yet** (the missing thin case). No sideways scroll at either width.
+* Type check `tsc -p api/tsconfig.json`: 0 errors. `node P/tools/graph.mjs --check` exit 0; `count-any.mjs --against origin/main`: 413, unchanged.
+* Not run (stopped first): `run-suites.sh --changed`, the reviewer and breaker, the walk.
 
-Mutation: openThinCase without `clientId` (main's seed) -> demo-golden.sh "clients: listed twice: Tomas Novak (CL-00001, CL-00003)", exit 1 (fail-side above); twiceAsClient always [] -> U1-U3 fail.
+## Status
+Stopped at 3 failed tries on the pass-side test. **This head must not merge as is:** `demo-golden.sh` passes while the thin case (DEMO.md row 16) is missing; this PR's own suite (C4) fails on it, so CI stays red.
+
+
+Mutation: step 125 as on main (no lookup) -> demo-golden.sh "clients: listed twice: Tomas Novak (CL-00001, CL-00003)", exit 1 (fail-side above); twiceAsClient always [] -> U1-U3 fail; the thin case not opened -> C4 and the browser's case line fail (tries 2 and 3).
 Explainer: the demo's sample person Tomas Novak was made a client twice, once when his retainer was signed and again when the story opened his case. The story now opens his case on the client he already has, and the golden copy's own check fails if any person is listed twice.
 Duplicate check: searched open PRs for QA-1307, FILM-GOLDEN-CLIENTS, demo-golden and "Tomas Novak" (#7267 and #7272 only mention the words; neither changes the seed's clients; #7229 touches `check_pl2_golden.ts` and `live.ts`, which this PR leaves alone), BACKLOG.md and history/BACKLOG-done-*.md (none), qa/BUGS.md (QA-1307 itself), main's code; none.
 Docs read: none (no new library API).
-Card unchanged: MODULE.demo.md's frozen lines; this row's test is in `MODULE.demo.rows/FILM-GOLDEN-CLIENTS.md`.
+Card unchanged: MODULE.demo.md and features/MODULE.md frozen lines; this row's test is in `MODULE.demo.rows/FILM-GOLDEN-CLIENTS.md` and `features/MODULE.rows/FILM-GOLDEN-CLIENTS.md`. Step 125 is the thin case's own step (the one that made the second record), not another feature's step.
 On the demo: after the next golden reset, Clients (:4400/clients, as the Owner) lists Tomas Novak once, CL-00001, with 1 case (the thin case SAMPLE-VV-THIN-1).
 Cost: US$0 (no model call).
 
 ## Questions
-* None yet.
+* **Question for the tech lead (stop rule, 3 tries):** may I take a 4th try on the pass-side test? The one change: call `ownerContext` inside `withFirm(firmId, …)` in `125-thin-case.ts` (as `demo-front-office.ts` does), then the same fresh-copy run (suite + browser at 1440 and 390 px). **My recommendation: yes**, it is one line and the cause is named by the step's own log. If not, the alternative is to drop the open-from-offer path and change the sample (`samples/finished-story.json` thin_case principal to a person the front office does not win), but #7267 owns that file and the film would lose "a won client's case".
+* For the tech lead to confirm: the thin case now opens from Tomas Novak's offer, so its representative is the offer's (the retainer's representative) and its audit line and `case.opened` event are the offer's, as a person's click writes them.
