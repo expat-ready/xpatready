@@ -33,3 +33,15 @@ export async function contentActorById(db: Pick<PrismaClient, "platSystemStaff" 
   const keys = roles.length ? (await db.platSystemRolePermission.findMany({ where: { roleCode: { in: roles } }, select: { permissionKey: true } })).map((k) => k.permissionKey).filter((k) => SYSTEM_KEY.test(k)) : [];
   return contentActorOf({ staffId: staff.id, name: staff.displayName, roles, keys: [...new Set(keys)].sort() });
 }
+
+/** IJ-5 (P-841): the names of the staff the given actor words name (`ourstaff:<id>`), keyed by core.ts actorKey, for a
+ *  reader that names the people of a release, a sign-off or an activity line. Lead 8's ruling on #6888 (Question 9): only
+ *  our own staff read these names (the Studio's readers); a reader firm staff reach shows a role instead (studio.ts
+ *  releases) or "ExpatReady staff member" (studio.ts activity; in a firm's own request the wall hides our staff, plat_system_*
+ *  "no firm", so nothing would be found). Other words are skipped; one query. A staff member no longer here is left out. */
+export async function ourStaffNames(db: Pick<PrismaClient, "platSystemStaff">, words: readonly (string | null | undefined)[]): Promise<Map<string, string>> {
+  const ids = [...new Set(words.flatMap((w) => String(w ?? "").split(",")).map((w) => w.trim()).filter((w) => /^ourstaff:/i.test(w)).map((w) => w.slice(OURSTAFF.length).toLowerCase()).filter((id) => UUID.test(id)))];
+  if (!ids.length) return new Map();
+  const rows = await db.platSystemStaff.findMany({ where: { id: { in: ids } }, select: { id: true, displayName: true } });
+  return new Map(rows.map((r) => [`${OURSTAFF}${r.id.toLowerCase()}`, r.displayName]));
+}
