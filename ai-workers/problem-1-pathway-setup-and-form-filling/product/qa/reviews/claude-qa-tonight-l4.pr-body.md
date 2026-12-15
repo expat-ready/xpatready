@@ -7,7 +7,7 @@ Scope, the rows each merge claims to close or prove:
 * #7258 (film-path): QA-1300 to QA-1315 (QA-1311 withdrawn), re-proved by `tests/qa/check_qa_film_path_1215.cjs`.
 * #7247 (GJ14): QA-1210, QA-1211.
 * #7210: QA-1127 + 3 (QA-388, QA-445, QA-446, the rows its changed tests guard).
-* #7254 (DKIM): `deploy/cdk` tests and synth.
+* #7254 (DKIM): `deploy/cdk` tests (`npm test`; the synth was read this afternoon on b3d8c6f56d, not again tonight).
 * #7239 (staging content staff): the tool's own local tests only.
 * #7267 (F-10) and #7272 (QA-1302): only once merged=true by the API.
 
