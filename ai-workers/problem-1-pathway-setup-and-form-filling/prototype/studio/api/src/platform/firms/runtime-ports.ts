@@ -42,7 +42,7 @@ export function runtimeBillingPorts(config: Pick<PlatformConfig, "environment" |
   // R1.21 (P-796): with no key on a local server the fake is also the billing stand-in (stand-in.ts issues invoices on it).
   const standIn = !key && config.environment === "local" ? fakeBilling() : null;
   return {
-    audit: auditEvent, clock: systemClock, billing: key ? StripeBilling.fromKey(key, undefined, hook) : standIn ?? fakeBilling(), notReady, standIn, gstHstNumber: config.billing?.gstHstNumber ?? null,
+    audit: auditEvent, clock: systemClock, billing: key ? StripeBilling.fromKey(key, undefined, hook) : standIn ?? fakeBilling(), notReady, standIn, planChanges: key !== null, gstHstNumber: config.billing?.gstHstNumber ?? null,
     appUrl: env.STUDIO_PUBLIC_URL ?? `http://localhost:${env.STUDIO_PORT ?? 4400}`,
   };
 }

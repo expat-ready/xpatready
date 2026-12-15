@@ -17,7 +17,7 @@ import { dutiesOf, FIRM_KEY, type StaffContext } from "./platform/identity/keys.
 import { logPort } from "./platform/observability/log.ts";
 import { Booking } from "./front-office/booking/public.controller.ts";
 import { BookingFeed } from "./front-office/booking/feed.ts";
-import { Tasks } from "./platform/tasks/service.ts";
+import { OPEN_STATUSES, Tasks } from "./platform/tasks/service.ts";
 
 export const DEMO_BOOKINGS = join(STUDIO, "samples", "demo-bookings.json");
 type BookingIn = { leadRequestId: string; mode: "VIDEO" | "PHONE" | "IN_PERSON"; minutesFromNow: number };
@@ -81,10 +81,20 @@ export async function seedDemoBookings(db: PrismaClient, firmId: string, svc: { 
     }
 
     for (const t of file.tasks) {
-      if (await db.platTask.findFirst({ where: firmScope(firmId, { requestKey: t.requestKey }), select: { id: true } })) { out.skipped++; continue; }
+      const due = { date: addDays(today, t.dueInDays), ...(t.time ? { time: t.time } : {}), zone };
+      const had = await db.platTask.findFirst({ where: firmScope(firmId, { requestKey: t.requestKey }), select: { id: true, status: true, dueAt: true, version: true } });
+      if (had) {
+        // QA-1312: the golden copy carries no overdue task on the day of the film: a Sample task written on an earlier
+        // reset that is still open and now past due moves to its date in the file, through the Tasks service's own edit
+        // (its audit line, as a person's change); one that is done, cancelled or not yet due is left as it is.
+        if ((OPEN_STATUSES as readonly string[]).includes(had.status) && had.dueAt && had.dueAt.getTime() < now.getTime()) {
+          try { await svc.tasks.edit(ctx, had.id, { version: had.version, due }); out.tasks++; continue; }
+          catch (e) { logPort.error("demo_task_refused", e, { at: "PL-18 seed" }); }
+        }
+        out.skipped++; continue;
+      }
       try {
-        await svc.tasks.create(ctx, { host: { type: "firm" }, title: t.title, priority: t.priority, assigneeStaffId: ctx.staffId,
-          due: { date: addDays(today, t.dueInDays), ...(t.time ? { time: t.time } : {}), zone } }, t.requestKey);
+        await svc.tasks.create(ctx, { host: { type: "firm" }, title: t.title, priority: t.priority, assigneeStaffId: ctx.staffId, due }, t.requestKey);
       } catch (e) { logPort.error("demo_task_refused", e, { at: "PL-18 seed" }); out.skipped++; continue; }
       out.tasks++;
     }

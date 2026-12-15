@@ -6,6 +6,11 @@
 import Stripe from "stripe";
 import { ChangePreview, IdempotencyKey, PaymentDeclined, PlanSubscription, PriceChange, RenewalChange, type PlanChangePort } from "../../../../../ports/plan-change.ts";
 import { SubscriptionId } from "../../../../../ports/billing.ts";
+import { platformConfig } from "../../config/settings.ts";
+
+/** The Stripe key plan changes run on; none: this server cannot change plan (NO_KEY), and the billing page reads nothing on
+ *  open (QA-1308). The one place both ask. */
+export const planChangeKey = (): string | null => platformConfig().stripe.secretKey?.reveal() ?? null;
 
 const idOf = (v: string | { id: string } | null | undefined) => (typeof v === "string" ? v : v?.id ?? null);
 const at = (s: number | null | undefined) => (typeof s === "number" ? new Date(s * 1000) : null);

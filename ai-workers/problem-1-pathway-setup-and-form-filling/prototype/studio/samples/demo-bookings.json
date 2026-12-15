@@ -8,7 +8,7 @@
     { "leadRequestId": "1c2d0e01-5a3b-4c11-9e01-1d2c3b4a0004", "mode": "PHONE", "minutesFromNow": 150 }
   ],
   "tasks": [
-    { "requestKey": "demo-pl18-task-overdue", "title": "Send the retainer to the Okafor family", "dueInDays": -1, "time": "17:00", "priority": "HIGH" },
+    { "requestKey": "demo-pl18-task-overdue", "title": "Send the retainer to the Okafor family", "dueInDays": 0, "time": null, "priority": "HIGH" },
     { "requestKey": "demo-pl18-task-today", "title": "Check the study permit document list with Lucas Moreau", "dueInDays": 0, "time": null, "priority": "MEDIUM" }
   ]
 }
