@@ -84,3 +84,11 @@ Reviewer: Approve 5a6a99a2f92e94e680bc41ea7ed28f1385cf0e06
 The tech lead's ruling: origin/main merged in (clean: main touched no corporate file), the migration re-stamped to `20261215040000` (`migration-slots.py check`: PASS). Because the head moved after round 2's Approve, a fresh reviewer read the whole head. Report: `qa/reviews/cs98c-review-fresh.md`. No Important; three Nits, all for part 2: the submitted-date read into the clock is tested on the pure function only; one BR-8 sub-check passes either way (its neighbours prove the filter); the proof-document rule has no pass or fail test and matches on the file's people, not the file. This commit adds records only.
 
 Fresh reviewer: Approve af522e383c211d2f434c9a8b43e9c6b60847b797
+
+## Second fresh review (reviewer on 9211aefcb1: Changes); answered on the next head
+Report: `qa/reviews/cs98c-review-fresh2.md`. One Important:
+* I1, a waiver carried over to a different applicant (REJECTION_REASON_MISSING's fingerprint held only the count): fixed. The warning's detail and fingerprint now name the sorted ids of the applicants missing a reason, as PROOF_MISSING does with channel ids. Its smaller twin is fixed too: AD_DIFFERS's detail now carries the job's value. Tests: `fresh2 I1 fail` (A, B, C waived does not cover A, B, D), `fresh2 I1 pass` (the same applicants in another order keep it), and `fresh2` AD_DIFFERS (a changed job wage raises it again).
+
+Mutation: api/src/case-delivery/corporate/advertising-clock.ts REJECTION_REASON_MISSING fingerprinted on the count only (the 9211aefcb1 code) -> check_cs98c_recruitment.ts fails (fresh2 I1 fail FAIL, 40/41, exit 1)
+
+Checks on this head: `check_cs98c_recruitment.ts` **41/41** and `check_cs98b_lmia_setup.ts` **47/47** on the isolated copy; `npm run typecheck`: PASS, no new type errors (15 known); eslint on the changed files: clean.

@@ -136,7 +136,7 @@ export type RecruitmentFacts = {
   stream: string; today: string; submittedOn: string | null;
   job: { hourlyWageMinor: number; hoursPerWeek: number; locationId: string };
   channels: (Span & { id: string; wherePosted: string; proofDocumentIds: string[]; adWageMinor: number | null; adHoursPerWeek: number | null; adLocationId: string | null; dutiesMatch: boolean | null })[];
-  candidates: { residenceStatusRef: string | null; outcomeRef: string | null; rejectionReasonRef: string | null }[];
+  candidates: { id: string; residenceStatusRef: string | null; outcomeRef: string | null; rejectionReasonRef: string | null }[];
 };
 /** The recruitment warnings of a file (AG-17-29, §3.4), each with its fingerprint (checks.ts's `warn`). */
 export function recruitmentWarningsOf(rules: SnapRules[] | null, f: RecruitmentFacts): Warning[] {
@@ -151,10 +151,10 @@ export function recruitmentWarningsOf(rules: SnapRules[] | null, f: RecruitmentF
   if (noProof.length) out.push(warn("PROOF_MISSING", "MAJOR", `${noProof.length} channel${noProof.length === 1 ? " has" : "s have"} no proof document: ${noProof.map((c) => c.wherePosted).join(", ")}.`, { channels: noProof.map((c) => c.id).sort() }));
   const statuses = refsOf(rules, "RESIDENCE_STATUS", f.today), outcomes = refsOf(rules, "CANDIDATE_OUTCOME", f.today);
   const missing = f.candidates.filter((c) => c.residenceStatusRef && flag(statuses.get(c.residenceStatusRef), "needs_rejection_reason") === true && !(c.outcomeRef && flag(outcomes.get(c.outcomeRef), "hired") === true) && !c.rejectionReasonRef);
-  if (missing.length) out.push(warn("REJECTION_REASON_MISSING", "CRITICAL", `${missing.length} candidate${missing.length === 1 ? " needs" : "s need"} a rejection reason.`, { count: missing.length }));
+  if (missing.length) out.push(warn("REJECTION_REASON_MISSING", "CRITICAL", `${missing.length} candidate${missing.length === 1 ? " needs" : "s need"} a rejection reason.`, { count: missing.length, candidates: missing.map((c) => c.id).sort() }));   // fresh2 I1: the fingerprint names who, so a waiver never covers another applicant
   for (const c of f.channels) {
     const diffs = [c.adWageMinor !== null && c.adWageMinor !== f.job.hourlyWageMinor ? "wage" : null, c.adHoursPerWeek !== null && c.adHoursPerWeek !== f.job.hoursPerWeek ? "hours" : null, c.adLocationId !== null && c.adLocationId !== f.job.locationId ? "location" : null].filter((x): x is string => !!x);
-    for (const field of diffs) out.push(warn("AD_DIFFERS", "CRITICAL", `The ${field} in the ad on ${c.wherePosted} differs from the job details.`, { channel: c.id, field, ad: field === "wage" ? c.adWageMinor : field === "hours" ? c.adHoursPerWeek : c.adLocationId }));
+    for (const field of diffs) out.push(warn("AD_DIFFERS", "CRITICAL", `The ${field} in the ad on ${c.wherePosted} differs from the job details.`, { channel: c.id, field, ad: field === "wage" ? c.adWageMinor : field === "hours" ? c.adHoursPerWeek : c.adLocationId, job: field === "wage" ? f.job.hourlyWageMinor : field === "hours" ? f.job.hoursPerWeek : f.job.locationId }));   // fresh2: a changed job value raises it again
     if (c.dutiesMatch === false) out.push(warn("AD_DIFFERS", "CRITICAL", `The duties in the ad on ${c.wherePosted} do not match the job details.`, { channel: c.id, field: "duties" }));
   }
   return out;
