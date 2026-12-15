@@ -642,7 +642,7 @@ export const WAF_BAR = {
   window: 300, signInLimit: 100, hooksLimit: 300, hooksPath: "/api/hooks/", logPrefix: "aws-waf-logs-",
   signInPaths: ["/api/platform/session/", "/api/portal/session/", "/api/portal/password/", "/api/portal/invitations/", "/api/system/session/", "/api/system/invites/", "/api/public/invitations/"],
   countedCoreRules: ["SizeRestrictions_BODY"],
-  redactedHeaders: ["authorization", "cookie", "x-staff-session", "x-support-session", "x-api-key"],
+  redactedHeaders: ["authorization", "cookie", "x-staff-session", "x-support-session", "x-system-session", "x-api-key"],
 };
 
 /** AWS-WAF (lib/waf.ts): the stage's web ACL stack holds exactly one web ACL (scope CLOUDFRONT, default allow) with the
