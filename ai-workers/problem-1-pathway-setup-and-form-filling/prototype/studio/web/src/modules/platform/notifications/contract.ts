@@ -32,6 +32,8 @@ const WHAT: Record<string, string> = {
   "case-stage-deadline": "A stage deadline",
   "case-milestone-deadline": "A government step is due",
   "payment-account-disconnected": "Payment account disconnected",
+  "card-payment-disputed": "Card payment disputed",
+  "card-refund-failed": "Card refund failed",
   "retainer-declined": "A client declined a retainer",   // FO-5d (AG-5-68 r4)
   "documents-chased": "A client was reminded about missing documents",   // AG11-DOCCHASE (R1.63, AG-11-15): the fixed chase went to a client on a file I own; the case is the row's label
   "corporate-recruitment-due": "LMIA advertising reaches its minimum",   // CS-98c part 2 (AG-17-23): earliest recruitment complete; the case is the row's label

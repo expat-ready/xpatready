@@ -30,6 +30,8 @@ export const NOTIFICATION_KIND = {
   MAILBOX_FAILED: "mailbox-failed", // PF-19mc (R1.52): a connected mailbox stopped working (its token was refused at a check); the mailbox's person and each Owner (AG-16-16); item: the firm
   LEAD_REPLIED: "lead-replied", // PF-19mi part 3 (R1.52): an email was filed by rule to a lead or prospect I own, in a mailbox not my own (AG-10-11; AG-10-69 rule 9: lead-replied on the lead and prospect rungs); item: the lead or the prospect
   CALENDAR_DISCONNECTED: "calendar-disconnected", // FO-3s4 (R1.43): my own calendar connection was refused by its provider (AG-4-43, AG-16-16); item: the connection, opening My account → Calendar
+  CARD_PAYMENT_DISPUTED: "card-payment-disputed", // CONNECT-DISPUTES-REFUNDS: a card payment was disputed by the card holder's bank, or the dispute was lost; each Owner (AG-16-16); item: the firm
+  CARD_REFUND_FAILED: "card-refund-failed", // CONNECT-DISPUTES-REFUNDS: a card refund did not reach the client; each Owner (AG-16-16); item: the firm
   DOCUMENTS_CHASED: "documents-chased", // AG11-DOCCHASE (R1.63): a client was chased for documents still missing on a case whose file I own (AG-11-15); item: the case
   CORPORATE_RECRUITMENT_DUE: "corporate-recruitment-due", // CS-98c part 2 (R1.80): an LMIA file's advertising reaches its minimum (earliest recruitment complete, AG-17-23); item: the case
   CORPORATE_SUBMISSION_LATEST: "corporate-submission-latest", // CS-98c part 2 (R1.80): an LMIA file's latest submission date nears (AG-17-24); item: the case
@@ -57,6 +59,8 @@ export const NOTIFICATION_GROUP: Record<NotificationKind, NotificationGroup> = {
   [NOTIFICATION_KIND.DOCUMENTS_CHASED]: "NEEDS_YOU",
   [NOTIFICATION_KIND.CORPORATE_RECRUITMENT_DUE]: "MY_DEADLINES",
   [NOTIFICATION_KIND.CORPORATE_SUBMISSION_LATEST]: "MY_DEADLINES",
+  [NOTIFICATION_KIND.CARD_PAYMENT_DISPUTED]: "PAYMENTS",
+  [NOTIFICATION_KIND.CARD_REFUND_FAILED]: "PAYMENTS",
   [NOTIFICATION_KIND.LEAD_REPLIED]: "CLIENT_MESSAGED_ME",
 };
 /** What a notification points at. Consumers add their own. */
