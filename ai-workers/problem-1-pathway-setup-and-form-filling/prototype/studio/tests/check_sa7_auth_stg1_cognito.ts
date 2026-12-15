@@ -192,13 +192,16 @@ try {
   ok("SA7-STG1 domain on the list pass: once approved, the same person signs in", c6.status === 200 && typeof c6.body.token === "string", c6);
 
   // ---- the token's person must be the one the email named
-  const other = fake.add("twin@expatready.example", PW);
-  await db.platSystemStaff.create({ data: { email: "twin@expatready.example", displayName: "Sample twin", identitySubject: randomUUID(), grants: { create: [{ roleCode: "platform-owner" }] } } });
+  // Cognito's user for twin@ carries the owner's subject (a mislinked pool): the token is a real staff member's, the owner,
+  // but not the one the email named, so the door's own person check is what refuses it.
+  const ownerSub = (await db.platSystemStaff.findUniqueOrThrow({ where: { id: OWNER } })).identitySubject!;
+  const other = fake.add("twin@expatready.example", PW, ownerSub);
+  const TWIN = (await db.platSystemStaff.create({ data: { email: "twin@expatready.example", displayName: "Sample twin", identitySubject: randomUUID(), grants: { create: [{ roleCode: "platform-owner" }] } } })).id;
   other.secret = randomBytes(20);
   const f7 = from();
   const p7 = await call("POST", "/api/system/session/cognito", { body: { email: "twin@expatready.example", password: PW }, from: f7 });
   const c7 = await call("POST", "/api/system/session/cognito/code", { body: { attempt: p7.body.attempt, code: fake.code("twin@expatready.example") }, from: f7 });
-  ok("SA7-STG1 fail: a token whose subject is not the staff row the email named is refused (401), no token", c7.status === 401 && !c7.body.token, c7);
+  ok("SA7-STG1 fail: a token for another staff member than the email named is the one 401, no token, and a NOT_THE_PERSON_NAMED line", c7.status === 401 && c7.body.code === "SIGN_IN_REFUSED" && !c7.body.token && (await audit(TWIN)).some((l) => l.code === "NOT_THE_PERSON_NAMED"), c7);
 
   // ---- nothing secret printed
   ok("SA7-STG1 the password is never printed", !printed.includes(PW));

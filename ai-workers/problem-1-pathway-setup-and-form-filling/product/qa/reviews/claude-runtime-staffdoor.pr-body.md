@@ -34,11 +34,17 @@ What could break: nothing on the firm side. The adapter gains an optional `serve
 * `tests/check_sa7_auth_stg1_cognito.ts` (recorded shapes, `tests/fixtures/pf4bs-cognito`) passes: the password step, the code step, set-up, a wrong code (401), a pool without two-step (503), a domain off the list (refused), the stand-in still working locally, and production config with no stand-in. **40/40, exit 0 (this push).**
 * `tests/check_sa7_auth_stg1_browser.ts`: a browser check signs in on the card with password plus a code and reaches `/system` (and a wrong code stays on the code step, set-up finishes with the app's code, the stand-in still signs in where it exists, "not set up" with no stand-in words where neither). **11/11, exit 0.**
 
-Mutation: to do at step 4.
+Mutation (each reverted; `tests/check_sa7_auth_stg1_cognito.ts` unless named):
+* M1: the door's own person check removed (`if (!a.p || ctx.staffId !== a.p)` → `if (false)`): "a token for another staff member than the email named …" fails, 39/40, exit 1. In round one it survived: the test's token named no staff row, so the guard refused it first. The test now gives the twin's Cognito user the owner's subject.
+* M2: the guard's `authenticate` skipped before the token leaves: both "domain off the list" checks and the person check fail, 37/40, exit 1.
+* M3: the email+address limit ignored: "the 6th try … Cognito not asked" fails, 39/40, exit 1.
+* M4: the old "Local stand-in sign-in…" lead put back (`contract.ts`, web rebuilt): `check_sa7_auth_stg1_browser.ts` C1 "no 'stand-in' words" and N fail, 9/11, exit 1.
 
 ## Checks
 * `tsx --tsconfig api/tsconfig.json tests/check_sa7_auth_stg1_cognito.ts`: 40/40, exit 0.
-* `tests/check_pf4s_system_signin.ts` 104/104 (baseline before the change; re-run at step 4).
+* Suites of the touched files (`run-suites.sh --changed` chose 653, every browser suite, through `cognito-sign-in.ts`; per `/next` §4 only these ran here, and the PR's GitHub check runs the rest): `check_pf4s_system_signin` 104/104, `check_pf4bs_sign_in` 104/104, `check_pf117_invites` 38/38, `check_pf116_staff_timeout` 34/34, `check_sa7_auth_stg1_cognito` 40/40, `check_sa7_auth_stg1_browser` 11/11, each exit 0.
+* `node product/tools/graph.mjs --check` exit 0; `count-any.mjs --against origin/main` 413 = 413, exit 0; web typecheck: no new errors.
+* Module card: `api/src/platform/MODULE.rows/SA7-AUTH-STG1.md` (the routes and the two tests). `module-cards.py tree` reports 38 failures that are all on `main` already (none is this row's).
 * `node product/tools/typecheck.mjs --project api=…`: no new type errors (15 known, 0 fixed), exit 0.
 
 Duplicate check: searched BACKLOG*.md (SA7-AUTH line 1704 keeps passkeys, recovery codes, the leaked-password list and forgot-password, none of which is here; PF-4s-STG keeps the in-task first Platform Owner), `main`'s code (`api/src/platform/system-identity/`: only `session/local`; no Cognito door), `qa/BUGS.md`; none.
