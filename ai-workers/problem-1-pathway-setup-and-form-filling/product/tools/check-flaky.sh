@@ -281,13 +281,13 @@ c=$(SUITES_QUARANTINE_AUTO= CI=1 COPY_PREFIX= SUITES_LOCKS="$W/locks" SUITES_TES
 ok "15 Nov: under CI each suite's start is a stderr line (the job log), outside the summary table" "$(grep -qE '^run-suites: check_dv_backbone_browser\.cjs starts, [0-9]+ s into this part$' "$W/qci.err" && grep -qE '^run-suites: check_b78_section_names\.ts starts' "$W/qci.err" && ! grep -q '^run-suites:' "$W/qci.out" && ! grep -q '^run-suites:' "$W/qw.err" && echo 1)" "exit $c; stderr: $(head -3 "$W/qci.err" | tr '\n' ' ')"
 
 # 7f. SUITE-SHARD-BALANCE (Lead 3, 15 Dec: three parts ran past their 50 minutes; their longest suites had no time and
-# were dealt as 30 s): every unit of the real full set lands in exactly one part, for n = 1, 2 and 24 (run-suites.sh
+# were dealt as 30 s): every unit of the real full set lands in exactly one part, for n = 1, 2, 24 and 48 (run-suites.sh
 # --list --shard i/n prints part i's units, by the deal itself); and suite-times.mjs, which refreshes the times from the
 # parts' tables, takes the median of a suite's PASS rows (one per part), ignores FAIL rows, keeps a quarantined suite's
 # row and an unmeasured suite's row, and drops a suite that is gone, whether it comes from a log or the old file (review
 # round 1, I2: SUITE_TIMES_FILE feeds a small old file). Reads files only; no suite runs.
 fullset=$(bash "$T/run-suites.sh" --skip-quarantined --list | sort)
-for n in 1 2 24; do
+for n in 1 2 24 48; do
   dealt=$(for i in $(seq 1 "$n"); do bash "$T/run-suites.sh" --skip-quarantined --list --shard "$i/$n"; done | sort)
   dup=$(uniq -d <<< "$dealt" | head -3 | tr '\n' ' ')
   ok "SUITE-SHARD-BALANCE: n=$n: the $n part(s) together hold every unit of the full set ($(grep -c . <<< "$fullset")), each exactly once" "$([ -n "$fullset" ] && [ "$dealt" = "$fullset" ] && [ -z "$dup" ] && echo 1)" "dealt $(grep -c . <<< "$dealt"), duplicates: ${dup:-none}, missing: $(comm -23 <(printf '%s\n' "$fullset") <(printf '%s\n' "$dealt") | head -3 | tr '\n' ' ')"
@@ -337,7 +337,7 @@ ok "B122: ci.yml's parts run run-suites.sh --retry with SUITES_QUARANTINE_AUTO f
 ok "B122: ci.yml uploads retries.tsv and the first tries' logs as suite-retries-<part>" "$(grep -q 'name: suite-retries-\${{ matrix.shard }}' "$CIY" && grep -q 'var/suites/\*.try1\*.log' "$CIY" && echo 1)" "upload missing"
 ok "B122: the quarantine step cannot fail or stall the check (time limit, continue-on-error)" "$(grep -A3 'flaky suites to quarantine' "$CIY" | grep -q . && awk '/id: q$/,/autoq=/' "$CIY" | grep -q 'timeout-minutes: 3' && awk '/id: q$/,/autoq=/' "$CIY" | grep -q 'continue-on-error: true' && echo 1)" "no limit on the q step"
 ok "B122: the nightly never passes --retry" "$(! grep -q -- '--retry' "$NY" && echo 1)" "nightly.yml has --retry"
-ok "B122 (round 2, minor 2): the kind job reads all 24 parts' records, whatever SHARDS is now" "$(grep -q 'flaky.mjs" quarantine 2> flaky.err' "$CIY" && ! grep -q 'quarantine --parts' "$CIY" && echo 1)" "$(grep 'flaky.mjs" quarantine' "$CIY")"
+ok "B122 (round 2, minor 2): the kind job reads all 48 parts' records, whatever SHARDS is now" "$(grep -q 'flaky.mjs" quarantine 2> flaky.err' "$CIY" && ! grep -q 'quarantine --parts' "$CIY" && echo 1)" "$(grep 'flaky.mjs" quarantine' "$CIY")"
 RC=$(awk '/^  retry-comment:/ { s = 1; print; next } s && /^  [a-z]/ { exit } s' "$CIY")
 ok "F5: the parts upload retry-bugs.md with the retry records (the Mac path is gone, D1)" "$([ "$(grep -c 'var/suites/retry-bugs.md$' "$CIY")" = 1 ] && echo 1)" "$(grep -n 'retry-bugs' "$CIY")"
 ok "F5: the job retry-comment posts it on the PR, never failing the run (continue-on-error, a time limit, after every part)" "$(grep -q 'needs: \[kind, shard, ci\]' <<< "$RC" && grep -q 'continue-on-error: true' <<< "$RC" && grep -q 'timeout-minutes: 5' <<< "$RC" && grep -q 'pattern: "suite-retries-\*"' <<< "$RC" && grep -q 'flaky.mjs comment --body retry-bugs.md --pr "$PR"' <<< "$RC" && echo 1)" "$RC"
