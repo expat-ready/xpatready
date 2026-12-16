@@ -47,4 +47,13 @@ const { ok, summary } = recorder();
     /Cancelled before it started: firms never saw it\./.test(page) && /Was to start \{momentWords\(b\.startAt\)\}/.test(page) && /cancelledBeforeStart\(b\)/.test(page));
 }
 
+// ---------------------------------------------------------------- QA-1310 (Home's caption part): one zone caption on Home
+{
+  const home = await import("../web/src/modules/platform/home/contract.ts") as Record<string, unknown>;
+  const tasks = await import("../web/src/modules/platform/tasks/contract.ts") as Record<string, unknown>;
+  const h = home.zoneName as (z: string) => string, t = tasks.zoneName as (z: string) => string;
+  ok("QA-1310 pass: Home's Needs you and Today cards name the zone as its Tasks card does (\"Toronto time\")", h("America/Toronto") === "Toronto time", h("America/Toronto"));
+  ok("QA-1310 fail: never \"America/Toronto\" beside \"Toronto time\" on one page, for any zone", ["America/Toronto", "Asia/Kolkata", "America/St_Johns", "UTC"].every((z) => h(z) === t(z)), ["America/St_Johns", "UTC"].map(h));
+}
+
 process.exit(summary() ? 1 : 0);
