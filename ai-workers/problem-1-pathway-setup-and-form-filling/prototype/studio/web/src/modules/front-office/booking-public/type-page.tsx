@@ -91,7 +91,7 @@ function ZoneLine({ zone, onZone }: { zone: string; onZone?: (z: string) => void
           <DialogPrimitive.Content className="fixed left-1/2 top-1/2 z-50 w-[calc(100vw-2rem)] max-w-md -translate-x-1/2 -translate-y-1/2 rounded-xl border border-border bg-surface-raised p-5 shadow-xl outline-none">
             <div className="flex items-start justify-between gap-3">
               <DialogPrimitive.Title className="text-base font-semibold">Your time zone</DialogPrimitive.Title>
-              <DialogPrimitive.Close className={cn(big, "-mr-2 -mt-2 grid place-items-center rounded-md text-text-muted hover:bg-text/5")} aria-label="Close"><X className="size-4" /></DialogPrimitive.Close>
+              <DialogPrimitive.Close className={cn(big, "-mr-2 -mt-2 grid place-items-center rounded-lg text-text-muted hover:bg-text/5")} aria-label="Close"><X className="size-4" /></DialogPrimitive.Close>
             </div>
             <DialogPrimitive.Description className="mt-1 text-xs text-text-muted">{ZONE_TIP}</DialogPrimitive.Description>
             <form className="mt-4 flex flex-col gap-4" onSubmit={(e) => { e.preventDefault(); use(); }}>

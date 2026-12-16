@@ -53,7 +53,7 @@ export function AssignPanel({ lead, open, onOpenChange }: { lead: Lead; open: bo
       <fieldset data-assign-choices aria-describedby={problem ? "fo-assign-problem" : undefined} className="flex flex-col gap-1">
         <legend className="mb-2 text-sm">Who gets it? Every active person of your firm can have a lead.</legend>
         {choices.length ? choices.map((c) => (
-          <label key={c.staffId} className="flex min-h-9 cursor-pointer items-center gap-2 rounded-md px-2 text-sm hover:bg-text/5">
+          <label key={c.staffId} className="flex min-h-9 cursor-pointer items-center gap-2 rounded-lg px-2 text-sm hover:bg-text/5">
             <input type="radio" name="fo-assign-to" value={c.staffId} checked={to === c.staffId} onChange={() => { setTo(c.staffId); setProblem(null); }} className="size-4" />
             {c.displayName}
           </label>
