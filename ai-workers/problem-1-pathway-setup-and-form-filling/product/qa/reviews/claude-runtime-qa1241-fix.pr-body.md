@@ -38,12 +38,23 @@ Why: a case with one submitted filing could never adopt a new form edition for i
 What could break: the move of a case to a new release, and what Prepare and Ready to file show for a submitted filing after a move. A case with no submitted filing moves as before.
 
 ## Checks and results
-(filled in as they run)
+All on isolated copies in the cloud lane (never :4400), live AI off, 16 Dec:
+* `tests/check_c95_release_update.ts`: 42/42, exit 0.
+* `tests/check_c95_release_update_browser.ts`: 65/65, exit 0 (axe and 1440 / 1024 px on the new panel states; the golden family case, 30 checks).
+* `acceptance/C9.5.test.ts`: 49/49, exit 0. `acceptance/C7.6.test.ts`: 26/26, exit 0.
+* `tests/check_c76_readiness.ts`: 91/91. `tests/check_c76_readiness_api.ts`: 34/34. `tests/check_pl2_golden.ts`: 41 passed, 0 failed.
+* `npm run typecheck`: no new type errors. eslint on the changed files: clean. `graph.mjs --check`: passes. `count-any.mjs --against origin/main`: 413, the same as the base.
+* Mutation, run: with the `recorded` refusal put back in `moveRefusal`, the golden family-case section fails 13 of 30 (Move stays refused, Kiran keeps "Adopt update", no pin) and `check_c95_release_update.ts` fails 3 of 42. Put back as built: green.
+* `run-suites.sh --changed` picks every suite for a shared contract, so the suites of the touched files were run by their usage lines (above); the PR's GitHub check runs the rest.
+
+Walk (the case officer, 1440 px, by the browser check's steps): Cases › SAMPLE-VV-FAMILY-1 › Ready to file shows Kiran's "Adopt update to the current edition" › "What changes for this case" › "Which filings move" lists Kiran's filing "Moves to Release 8" and the three submitted filings "Stays on Release 7, filed 16 Dec"; no refusal; Move is on › Move › toast "Moved to Release 8. 1 filing moved; 3 submitted filings stay on the release they were filed on. …" › Prepare application shows what the move did, for Kiran only › Ready to file no longer says "Adopt update". Screenshots stay on the lane's copy (`product/screens/B145/screenshots/C95-*-family-partial-move-*.png`, `…family-after-move…`, `…nothing-open…`; git-ignored).
 
 ## Notes for the tech lead
 * The brief says the QA-1240 fix merged in #7359. #7359 merged only its PR-body file; the code is in open PR #7363. This row does not need it: the check records the accepted-until date through the existing `PATCH /editions/:id/accepted-until` route (the qa report's step 13). No impact review file is touched.
 * The one field of a submitted filing's readiness that follows the case is `pin_revision`: it is the case's read token (a review POST echoes it), not a fact of the filing. The byte-equal check leaves it out and says so.
 * Known limit, not built here: the answers' type check (`type_mismatch`) still reads every person's answers, because the case keeps one set of answers and one questionnaire on the release it is on. A submitted filing's form lines, their channel and signing also come from the case's release; its item list is already frozen at record (BK-17). On the golden case Release 8 changes only IMM 5476's edition.
+* The check makes two stand-ins with SQL, each said in the check: one copy read as "being filled" (for `fill_running`), and a record of submission on the golden copy's one-filing case (for `nothing_open`, as `tests/check_csc1_close.ts` makes it).
+* Timing rule the derivation rests on: a pin's time and a record's time are their transactions' start times. Record submission and the move take the same case row lock, Record refuses a view read before a move (its version holds the pin revision), and the move refuses when the open filings changed since its list was read. So a filing recorded before a move never reads the new pin.
 * Seen, not changed: a submitted filing still shows the line "edition … was accepted by IRCC until … Adopt update" when its edition's date has passed (it showed it before this row too). Whether a submitted filing should carry readiness lines at all is a separate question.
 
 Duplicate check: read origin/main 5dfa48771b45c54a1d98d87963a53a8953c93a9b at 12:20 IST 16 Dec (the brief): the shaped row QA-1241-FIX is the only row on it; no open PR names QA-1241; no branch `claude/*1241*`. Searched again here on origin/main beb6ba6537: `BACKLOG.md` (rows QA-1240-FIX and QA-1241-FIX only), `qa/BUGS.md` (QA-1241 this, QA-1242 overlap), open PRs (none names 1241; #7363 is QA-1240-FIX), `git ls-remote` (no `*1241*` branch); none.
