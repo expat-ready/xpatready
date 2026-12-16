@@ -252,7 +252,7 @@ export class Impact {
       let recorded: { until: string; reason: string } | null = null;
       if (ircc && old) {
         const newest = await tx.formEditionAcceptedUntil.findFirst({ where: { formEditionId: old.id }, orderBy: [{ setAt: "desc" }, { id: "desc" }], select: { acceptedUntil: true } });
-        if ((newest?.acceptedUntil?.toISOString().slice(0, 10) ?? null) !== ircc.until) {
+        if ((newest?.acceptedUntil?.toISOString().slice(0, 10) ?? null) !== ircc.until) { // utc-day: accepted_until is a date column, stored and read at UTC midnight (as readiness-inputs.ts reads it)
           const reason = `IRCC: "${ircc.quote}" (${ircc.url ?? "no address saved"}, saved ${ircc.saved ?? "on a day not saved"}); recorded by ${actor.name} when accepting ${ed.editionLabel}`;
           await tx.formEditionAcceptedUntil.create({ data: { workspaceId: h.workspaceId, formEditionId: old.id, acceptedUntil: new Date(`${ircc.until}T00:00:00Z`), reason, setBy: actor.id } });
           recorded = { until: ircc.until, reason };
