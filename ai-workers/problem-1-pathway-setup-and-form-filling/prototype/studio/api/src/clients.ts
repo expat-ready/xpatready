@@ -15,6 +15,7 @@ import { OFFER_REFUSED, offerOf, principalNameOf } from "./case-clients/prospect
 import { FoPersonInvalidInput, hasWord, type FoPersonPort } from "../../ports/fo-person.ts";
 import { companyContactsOf } from "./case-clients/company-contacts.ts"; // FO-98c
 import { groupOfCombination } from "./case-count.ts"; // FO-98c (BR-3)
+import { clientKindWhere, corporateOffered } from "./case-kind.ts"; // CORP-FILTERS
 import { Programs } from "./programs.ts"; // FO-98c (challenge M2)
 
 type Tx = Prisma.TransactionClient;
@@ -101,23 +102,25 @@ export class Clients {
     const r = ClientListQuery.strict().safeParse(input ?? {});
     if (!r.success && r.error.issues[0]?.code === "unrecognized_keys") { const k = String((r.error.issues[0] as { keys: string[] }).keys[0]).slice(0, 64); return problem(400, "Check the details", `${k} is not a field of the client search.`, { code: "INVALID", fields: { [k]: "This field is not allowed here." } }); }
     if (!r.success) { const i = r.error.issues[0], field = String(i.path[0] ?? "query"); return problem(400, "Check the details", i.message, { code: "INVALID", fields: { [field]: i.message } }); }
-    const { query, page } = r.data;
+    const { query, page, kind } = r.data;
     const firmKey = await this.firm(ctx);
     const p = Math.max(1, Math.min(10_000, Number.parseInt(page ?? "1", 10) || 1));
-    if (!firmKey) return { clients: [], page: p, page_size: PAGE, total: 0 };
+    if (!firmKey) return { clients: [], page: p, page_size: PAGE, total: 0, corporate_offered: false };
     // Review m3, breaker 7a/7b: control and invisible characters dropped (a NUL was a 500), LIKE's wildcards and escape
     // taken literally (a "%" matched every client of the firm).
     const q = typeof query === "string" ? query.replace(INVISIBLE_G, "").replace(/[\t\n\r]/g, " ").trim().slice(0, 200) : "";
     const like = q.replace(/[\\%_]/g, (c) => `\\${c}`);
     const code = /^(?:cl-?)?0*(\d{1,9})$/i.exec(q);
-    const where: Prisma.CaseClientWhereInput = { workspaceId: await this.ws.id(), firmKey,
+    // CORP-FILTERS: Person or Company, only on a plan that offers the filter (breaker m2: else the answer holds every client).
+    const corporate = await corporateOffered(this.db, ctx.firmId);
+    const where: Prisma.CaseClientWhereInput = { workspaceId: await this.ws.id(), firmKey, ...clientKindWhere(corporate ? kind : undefined),
       ...(q ? { OR: [{ displayName: { contains: like, mode: "insensitive" } }, ...(code ? [{ clientNumber: Number(code[1]) }] : [])] } : {}) };
     const [rows, total] = await Promise.all([
       // CS-K1s: each client's number of cases (the list's "Cases" column), counted in the client's own firm.
       this.db.caseClient.findMany({ where, orderBy: [{ clientNumber: "desc" }], skip: (p - 1) * PAGE, take: PAGE, include: { _count: { select: { cases: { where: { firmKey } } } } } }),
       this.db.caseClient.count({ where }),
     ]);
-    return { clients: rows.map((c) => ({ ...line(c), cases: c._count.cases })), page: p, page_size: PAGE, total };
+    return { clients: rows.map((c) => ({ ...line(c), cases: c._count.cases })), page: p, page_size: PAGE, total, corporate_offered: corporate };
   }
 
   /** GET /api/runtime/clients/:id: one client of the firm with its cases' ids and numbers; another firm's is 404. */
