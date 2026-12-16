@@ -139,7 +139,7 @@ async function allShown(p: Page) { for (let i = 0; i < 20 && await p.locator("[d
 async function step(name: string, fn: () => Promise<{ pass: boolean; detail?: unknown }>) {
   try { const r = await fn(); ok(name, r.pass, r.detail); } catch (e) { ok(name, false, `could not walk it: ${String(e).split("\n")[0].slice(0, 220)}`); }
 }
-// PF-11s moved the entry: My account › Security & your data › Activity log (AUD-4s C5).
+// PF-11s moved the entry: My account › Your data › Activity log (AUD-4s C5).
 // ADOPT-13: that entry is in the settings hub (Settings in the side menu); menuCount opens the hub and counts it there.
 const menuEntry = (p: Page) => hubItem(p, "/platform/your-data");
 const menuCount = (p: Page) => hubHas(p, "/platform/your-data");
@@ -152,7 +152,7 @@ async function openLog(p: Page) {
 try {
   // ---------------------------------------------------------------------------------------------- W1, W2 the Owner
   const o = await signIn(OWNER_EMAIL);
-  await step("J-88 W1: the Owner signs in on the sign-in card and finds \"Activity log\" in the My account menu, under Security & your data (PF-11s; no address typed)", async () => {
+  await step("J-88 W1: the Owner signs in on the sign-in card and finds \"Activity log\" in the My account menu, under Your data (PF-11s; no address typed)", async () => {
     const n = await menuCount(o); return { pass: n >= 1, detail: { menuEntries: n } };
   });
   await openLog(o); await shot(o, "w2-default-1440");
@@ -209,7 +209,7 @@ try {
 
   // ---------------------------------------------------------------------------------------------- W8 the Admin
   const a = await signIn(ADMIN_EMAIL);
-  await step("J-88 W8: the Admin finds \"Activity log\" in the menu, under Security & your data (PF-11s)", async () => ({ pass: await menuCount(a) >= 1 }));
+  await step("J-88 W8: the Admin finds \"Activity log\" in the menu, under Your data (PF-11s)", async () => ({ pass: await menuCount(a) >= 1 }));
   await openLog(a);
   const wantOwner = dbIds(byPerson(OWNER, "user-R"));
   await step(`J-88 W8: the Admin filters by Person = ${OWNER_NAME} (the Owner): exactly the Owner's lines in the range, as audit_event holds them (L1 and the Owner's export among them)`, async () => {
@@ -242,7 +242,7 @@ try {
 
   // ---------------------------------------------------------------------------------------------- W9 other roles
   for (const [role, email] of REFUSED) {
-    await step(`J-88 W9 (${role}): no "Security & your data" menu entry (the Activity log's place since PF-11s); the page by its address says "${NO_ACCESS}" (no line shown); the API refuses the read and the export (403)`, async () => {
+    await step(`J-88 W9 (${role}): no "Your data" menu entry (the Activity log's place since PF-11s); the page by its address says "${NO_ACCESS}" (no line shown); the API refuses the read and the export (403)`, async () => {
       const c = await signIn(email);
       try {
         const menu = await menuCount(c);

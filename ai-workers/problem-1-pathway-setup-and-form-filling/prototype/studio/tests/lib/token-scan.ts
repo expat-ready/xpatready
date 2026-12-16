@@ -42,11 +42,27 @@ const HEX = /(?<![A-Za-z0-9&#-])#(?:[0-9a-fA-F]{8}|[0-9a-fA-F]{6}|[0-9a-fA-F]{3,
 const keyText = (n: ts.PropertyName | ts.Node, src: ts.SourceFile) => (ts.isComputedPropertyName(n) ? n.expression.getText(src) : n.getText(src)).replace(/^["'`]|["'`]$/g, "");
 const tokenValue = (e: ts.Expression) => (ts.isStringLiteral(e) || ts.isNoSubstitutionTemplateLiteral(e)) && TOKEN_VAR.test(e.text.trim());
 
+/** A style sheet's code with its comments blanked, read in one left-to-right pass (PL-22c part 2 breaker m1): a quoted
+ *  string and an unquoted url(…) are code whatever they hold ("a//b", url(//cdn…)); outside them "/*" opens a block
+ *  comment and, in .scss only, "//" opens a line comment (so "// see /*" on one line hides nothing on the next). */
+export function cssCode(text: string, scss: boolean): string {
+  let out = "", i = 0;
+  while (i < text.length) {
+    const c = text[i], two = text.slice(i, i + 2);
+    if (c === '"' || c === "'") { let j = i + 1; while (j < text.length && text[j] !== c && text[j] !== "\n") j += text[j] === "\\" ? 2 : 1; out += text.slice(i, j + 1); i = j + 1; continue; }
+    if (/^url\(/i.test(text.slice(i, i + 4))) { let j = i + 4; while (j < text.length && /\s/.test(text[j])) j++; if (text[j] !== '"' && text[j] !== "'") { const k = text.indexOf(")", j); const e = k < 0 ? text.length : k + 1; out += text.slice(i, e); i = e; continue; } }
+    if (two === "/*") { const k = text.indexOf("*/", i + 2); i = k < 0 ? text.length : k + 2; out += " "; continue; }
+    if (scss && two === "//") { const k = text.indexOf("\n", i); i = k < 0 ? text.length : k; continue; }
+    out += c; i++;
+  }
+  return out;
+}
+
 /** Off-token corner radii and raw hex colours written in one file's code (comments are not code). A class name built at
  *  run time (`rounded-${s}`, "rounded-" + "md") is not resolved: a code check cannot know its value. */
 export function scanFile(file: string, text: string): { radii: string[]; hex: string[] } {
   const radii: string[] = [], hex: string[] = [];
-  if (/\.s?css$/.test(file)) { const t = text.replace(/\/\*[\s\S]*?\*\//g, ""); scanString(t, radii, hex); return { radii, hex }; }
+  if (/\.s?css$/.test(file)) { scanString(cssCode(text, file.endsWith(".scss")), radii, hex); return { radii, hex }; }
   const src = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true, /\.[jt]sx$/.test(file) ? ts.ScriptKind.TSX : /\.[cm]?js$/.test(file) ? ts.ScriptKind.JS : ts.ScriptKind.TS);
   const walk = (n: ts.Node) => {
     if (ts.isStringLiteral(n) || ts.isNoSubstitutionTemplateLiteral(n) || ts.isTemplateHead(n) || ts.isTemplateMiddle(n) || ts.isTemplateTail(n) || ts.isJsxText(n)) scanString(n.text, radii, hex);

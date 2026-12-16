@@ -99,7 +99,7 @@ export function EffectGroups({ effects, fill, empty }: { effects: Effects; fill?
           <div key={g.key} data-effect-group={g.key} data-count={rows.length}>
             <h4 className="mb-1 flex items-center gap-2 text-sm font-semibold">
               {g.title}
-              <Tip focusable tip={g.tip}><span className="inline-flex rounded-md bg-text/8 px-1.5 text-xs font-semibold outline-none focus-visible:ring-2 focus-visible:ring-primary" aria-label={`${rows.length} ${rows.length === 1 ? "item" : "items"}`}>{rows.length}</span></Tip>
+              <Tip focusable tip={g.tip}><span className="inline-flex rounded-lg bg-text/8 px-1.5 text-xs font-semibold outline-none focus-visible:ring-2 focus-visible:ring-primary" aria-label={`${rows.length} ${rows.length === 1 ? "item" : "items"}`}>{rows.length}</span></Tip>
             </h4>
             {rows.length ? <Rows rows={rows} name="items" render={(l) => <EffectRow key={`${g.key}|${l.id}`} l={l} fill={l.fillable ? fill?.(l) : undefined} />} />
               : <p className="text-sm text-text-muted">None on this case.</p>}

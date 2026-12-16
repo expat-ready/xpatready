@@ -219,7 +219,7 @@ function SignBlock({ caseId, item, f, filing }: { caseId: string; item: PrepItem
         : <>
           {recorded ? <p className="text-sm text-text-muted" data-sign-readonly>The submission is recorded: this application is read-only.{done.uploaded_to_ircc ? "" : ` "Uploaded to IRCC" was not ticked for ${form} before it was recorded.`}</p> : null}
           {again && !recorded ? (
-            <div className="space-y-1 rounded-md border border-border px-2 py-1.5" data-sign-again>
+            <div className="space-y-1 rounded-lg border border-border px-2 py-1.5" data-sign-again>
               <p className="text-sm text-text-warn">{done.scan_received ? `The signed ${form} is out of date: print a new copy, have it signed and upload the new scan. The earlier scan is kept.` : `The printed copy of ${form} is out of date: a fact on it changed. Print a new copy and have that one signed.`}</p>
               {printAction("Printed: the new copy of")}
             </div>
@@ -358,7 +358,7 @@ function PenBlock({ caseId, item, f, filing }: { caseId: string; item: PrepItem;
         : <>
           {recorded ? <p className="text-sm text-text-muted" data-sign-readonly>The submission is recorded: this application is read-only.</p> : null}
           {again && !recorded ? (
-            <div className="space-y-1 rounded-md border border-border px-2 py-1.5" data-sign-again>
+            <div className="space-y-1 rounded-lg border border-border px-2 py-1.5" data-sign-again>
               <p className="text-sm text-text-warn">{barcode ? `A newer validated copy of ${form} was read back since it was printed: print that one and have it signed in pen.` : `The printed copy of ${form} is out of date: a fact on it changed. Print a new copy and have that one signed in pen.`}</p>
               {printAction(barcode ? "Printed: the new validated copy of" : "Printed: the new copy of")}
             </div>

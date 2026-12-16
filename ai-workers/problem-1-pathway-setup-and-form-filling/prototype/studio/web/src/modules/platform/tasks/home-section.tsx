@@ -1,6 +1,7 @@
 // PF-29f part p4 (concept S5, BR-11; AG-11-115 section 2): Home's "My Tasks": mine, open, due by the end of today in my
 // zone, in the server's order (urgent or overdue first, then by due time), at most 20 with the total in words. PL-18
-// (Lead 60, Q2, 8 Dec): with nothing due it shows its honest empty line, so Home's three lists always show. "see all" opens My Tasks with "Due today or overdue" on, the same set, so the numbers match.
+// (Lead 60, Q2, 8 Dec): with nothing due it shows its honest empty line, so Home's three lists always show. QA-1312: a
+// task on the firm itself names no record, so its line is its title alone (never "on Firm"); one on a record names it. "see all" opens My Tasks with "Due today or overdue" on, the same set, so the numbers match.
 import { Link } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { Button, Notice } from "@/components/ui/controls";
@@ -26,7 +27,7 @@ export function MyTasksSection({ keys }: { keys: readonly string[] }) {
       <ul className="mt-2" aria-label="Tasks due today or overdue">
         {tasks.map((t) => (
           <li key={t.id} data-home-task={t.id} className="flex flex-col gap-0.5 border-t border-border py-2 first:border-t-0 sm:flex-row sm:items-baseline sm:justify-between sm:gap-3">
-            <span className="min-w-0 font-medium [overflow-wrap:anywhere]">{t.title} <span className="text-sm font-normal text-text-muted">on <OnCell task={t} /></span></span>
+            <span className="min-w-0 font-medium [overflow-wrap:anywhere]">{t.title}{t.hostType === "firm" ? null : <> <span className="text-sm font-normal text-text-muted">on <OnCell task={t} /></span></>}</span>
             <span className={cn("whitespace-nowrap text-sm", t.window === "OVERDUE" ? "font-medium text-text-danger" : "text-text-muted")}>{t.window === "OVERDUE" ? "Overdue · " : ""}{dueWords(t.dueAt, t.dueZone, d.zone)} · {PRIORITY_WORDS[t.priority]}</span>
           </li>))}
       </ul>

@@ -72,7 +72,7 @@ export function StageStrip({ caseId }: { caseId: string }) {
                   <span className="text-sm font-medium">{s.name}</span><span className="text-xs">Cannot start yet</span><span className="text-xs">{s.cannot_start_why.replace(/^Cannot start yet: /, "")}</span>
                 </div>
               ) : (
-                <div className={`flex min-w-[200px] items-start gap-1 rounded-lg border ${s.state === "CURRENT" ? "border-primary shadow-[inset_3px_0_0_var(--color-primary,#0862c5)]" : "border-border"}`}>
+                <div className={`flex min-w-[200px] items-start gap-1 rounded-lg border ${s.state === "CURRENT" ? "border-primary shadow-[inset_3px_0_0_var(--color-primary)]" : "border-border"}`}>
                   <button type="button" onClick={(e) => { chip.current = e.currentTarget; setPanel(s.id); }} data-stage={s.key} data-state={s.state} aria-current={s.state === "CURRENT" ? "step" : undefined}
                     className="flex flex-1 flex-col items-start rounded-lg px-3 py-1.5 text-left outline-none hover:bg-text/5 focus-visible:ring-2 focus-visible:ring-primary">
                     <span className="text-sm font-medium">{s.name}</span>
@@ -226,7 +226,7 @@ export function EarlierStages({ release, value, onChange, errors }: { release: O
       {st.earlier.map((e, i) => {
         const v = value[e.key] ?? { done: true, details: {} };
         return (
-          <div key={e.key} className="rounded-md border border-border p-2" data-earlier={e.key}>
+          <div key={e.key} className="rounded-lg border border-border p-2" data-earlier={e.key}>
             <label className="flex items-center gap-2 text-sm font-medium"><input type="checkbox" checked={v.done} onChange={(x) => onChange({ ...value, [e.key]: { ...v, done: x.target.checked } })} />{e.name} · Done before we started</label>
             {v.done ? <div className="mt-2 grid gap-2 sm:grid-cols-2">{e.key_details.map((d) => (
               <Field key={d.field} label={`${d.label} (optional)`} hint={d.same_every_stage ? "Also saved as the client's answer, entered by you" : "Kept on this stage's record"} error={errors[`earlier.${i}.key_details.${d.field}`]}>

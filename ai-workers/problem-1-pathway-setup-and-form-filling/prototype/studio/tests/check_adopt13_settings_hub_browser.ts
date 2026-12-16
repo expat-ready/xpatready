@@ -1,12 +1,12 @@
 // ADOPT-13 (CR-878, R1.92; concept product/screens/adopt-13-settings-hub §8, §9, the tech lead's approval): one settings
 // hub at /platform/settings with a menu in six groups, each section at its own old address. The row's Done when, a pass and
 // a fail each:
-//   DW1 the Owner sees every group (pass: the six groups in the row's order with all 18 sections, at 375, 1024 and 1440;
+//   DW1 the Owner sees every group (pass: the six groups in the row's order with all 16 sections, at 375, 1024 and 1440;
 //       fail: a planted group whose every section needs an unheld key is not drawn, Node);
 //   DW2 a Case officer sees only the sections their keys allow, the same set as visibleSections (pass: the hub equals a
 //       fixed list held here, challenge M5, and visibleSections agrees; fail: Team is absent and its address still shows the
 //       page's own refusal);
-//   DW3 each section's old address opens that section with the hub's menu and its item marked current (pass: all 18 at
+//   DW3 each section's old address opens that section with the hub's menu and its item marked current (pass: all 16 at
 //       1440, aria-current "page"; four sub-addresses mark their section "true"; the side menu's "Settings" entry is marked;
 //       the trail starts "Settings"; fail: /home and /account/licence have no hub menu, at 1024 the menu is not shown and the
 //       page keeps today's width, the side menu holds no hub entry);
@@ -35,26 +35,26 @@ const { ok, summary } = recorder();
 
 // ------------------------------------------------------------------------------------------------ the row's table (fixed)
 const ROW: [string, string[]][] = [
-  ["Firm", ["/platform/firm-profile", "/platform/offices", "/platform/branding", "/platform/terms", "/platform/advanced"]],
+  ["Firm details", ["/platform/firm-profile", "/platform/offices", "/platform/branding", "/platform/terms", "/platform/advanced"]],
   ["People", ["/platform/team", "/platform/licences", "/platform/security"]],
-  ["Messages", ["/platform/templates", "/platform/automatic-messages", "/platform/connections", "/account/notifications"]],
+  ["Messages", ["/platform/templates", "/platform/automatic-messages", "/platform/connections"]],   // QA-1315: Notifications is My account's only
   ["Data", ["/platform/import", "/platform/custom-fields", "/platform/your-data"]],
   ["Billing", ["/settings/billing"]],
-  ["Help", ["/platform/trust", "/platform/support"]],
+  ["Help", ["/platform/trust"]],   // QA-1315: Help & support is My account's only
 ];
 const ALL = ROW.flatMap(([, p]) => p);
 /** DW2: the Case officer's hub sections (Sample firm's starter role; challenge M5: held here, not computed from the hub). */
-const OFFICER_HUB = ["/platform/firm-profile", "/platform/terms", "/platform/advanced", "/platform/templates", "/account/notifications", "/platform/trust", "/platform/support"];
+const OFFICER_HUB = ["/platform/firm-profile", "/platform/terms", "/platform/advanced", "/platform/templates", "/platform/trust"];
 
-ok("ADOPT-13 N1: the hub's groups are the row's six, in its order, with its 18 sections; each is an ACCOUNT_SECTIONS entry",
+ok("ADOPT-13 N1: the hub's groups are the row's six, in its order, with its 16 sections (QA-1315: Notifications and Help & support left for My account); each is an ACCOUNT_SECTIONS entry",
   JSON.stringify(hubGroups(["*"], undefined, ACCOUNT_SECTIONS.map((s) => ({ ...s, key: null }))).map((g) => [g.group.label, g.sections.map((s) => s.path)])) === JSON.stringify(ROW)
-  && ALL.length === 18 && ALL.every((p) => ACCOUNT_SECTIONS.some((s) => s.path === p)) && hubPaths().length === 18);
+  && ALL.length === 16 && ALL.every((p) => ACCOUNT_SECTIONS.some((s) => s.path === p)) && hubPaths().length === 16);
 const planted: AccountSection[] = [{ label: "Open", path: "/x/open", key: null, group: "firm" }, { label: "Locked", path: "/x/locked", key: "agent/test:locked", group: "firm" }];
 const plantedGroups = [{ id: "a", label: "A", paths: ["/x/open"] }, { id: "b", label: "B", paths: ["/x/locked"] }];
 ok("ADOPT-13 DW1 fail (Node): a group whose every section needs a key the person lacks is not drawn; holding the key draws it",
   JSON.stringify(hubGroups([], plantedGroups, planted).map((g) => g.group.id)) === '["a"]' && JSON.stringify(hubGroups(["agent/test:locked"], plantedGroups, planted).map((g) => g.group.id)) === '["a","b"]');
 const cases: [string, string | null][] = [["/platform/team", "/platform/team"], ["/platform/import/new", "/platform/import"], ["/platform/advanced/timings", "/platform/advanced"],
-  ["/account/notifications/all", "/account/notifications"], ["/platform/activity-log", "/platform/your-data"], ["/platform/offices/abc", "/platform/offices"],
+  ["/account/notifications/all", null], ["/account/notifications", null], ["/platform/support", null], ["/platform/activity-log", "/platform/your-data"], ["/platform/offices/abc", "/platform/offices"],
   ["/platform/reports", null], ["/platform/teamx", null], ["/platform/settings", null], ["/account/licence", null],
   // break B3, B4: the router matches any case, decoded, with a trailing slash; so does the hub.
   ["/platform/TEAM", "/platform/team"], ["/platform/te%61m", "/platform/team"], ["/platform/team/", "/platform/team"]];
@@ -111,7 +111,7 @@ try {
       const p = await tab(person.token, width);
       await openAt(p, "/platform/settings", "[data-settings-hub] [data-settings-section]");
       const hub = await readHub(p), shown = hub.flatMap(([, s]) => s);
-      if (who === "Owner") ok(`ADOPT-13 DW1 pass (${width} px): the Owner sees every group, in the row's order, with all 18 sections`, JSON.stringify(hub) === JSON.stringify(ROW), hub);
+      if (who === "Owner") ok(`ADOPT-13 DW1 pass (${width} px): the Owner sees every group, in the row's order, with all 16 sections`, JSON.stringify(hub) === JSON.stringify(ROW), hub);
       else {
         const byKeys = visibleSections(ACCOUNT_SECTIONS, person.keys).map((s) => s.path).filter((x) => ALL.includes(x));
         ok(`ADOPT-13 DW2 pass (${width} px): the Case officer sees exactly their sections (the fixed list), the same set as visibleSections`,
@@ -145,18 +145,18 @@ try {
     const m = await marked(p);
     if (!(await p.locator("[data-settings-menu]").isVisible()) || JSON.stringify(m) !== JSON.stringify([`${to}=page`])) missed.push(`${to}: ${m.join(",")}`);
   }
-  ok("ADOPT-13 DW3 pass: each of the 18 old addresses opens its section with the hub's menu, its item alone marked aria-current=\"page\"", missed.length === 0, missed);
-  const subs: [string, string][] = [["/platform/advanced/timings", "/platform/advanced"], ["/platform/import/new", "/platform/import"], ["/account/notifications/all", "/account/notifications"], ["/platform/activity-log", "/platform/your-data"]];
+  ok("ADOPT-13 DW3 pass: each of the 16 old addresses opens its section with the hub's menu, its item alone marked aria-current=\"page\"", missed.length === 0, missed);
+  const subs: [string, string][] = [["/platform/advanced/timings", "/platform/advanced"], ["/platform/import/new", "/platform/import"], ["/platform/activity-log", "/platform/your-data"]];
   const subMissed: string[] = [];
   for (const [to, section] of subs) { await openAt(p, to, "[data-settings-menu]"); const m = await marked(p); if (JSON.stringify(m) !== JSON.stringify([`${section}=true`])) subMissed.push(`${to}: ${m.join(",")}`); }
-  ok("ADOPT-13 DW3 pass: a page under a section (Timings, New import, All notifications, Activity log) marks that section aria-current=\"true\"", subMissed.length === 0, subMissed);
+  ok("ADOPT-13 DW3 pass: a page under a section (Timings, New import, Activity log) marks that section aria-current=\"true\"", subMissed.length === 0, subMissed);
   await openAt(p, "/platform/team", "[data-settings-menu]");
   const side = p.locator('[data-staff-menu] [data-account-section="/platform/settings"]');
   ok("ADOPT-13 DW3 pass (Team): the side menu's \"Settings\" entry is marked (aria-current=\"true\"); the trail is \"Settings › Team\", its first crumb linking to the hub",
     (await side.getAttribute("aria-current")) === "true" && JSON.stringify(await trail(p)) === '["Settings","Team"]'
     && (await p.locator('[data-where] nav[aria-label="Path"] a').first().getAttribute("href")) === "/platform/settings", await trail(p));
   const sideHubEntries = await p.locator("[data-staff-menu] a").evaluateAll((as, hub) => as.map((a) => new URL((a as HTMLAnchorElement).href).pathname).filter((x) => (hub as string[]).includes(x)), ALL);
-  ok("ADOPT-13 DW3 fail: the side menu holds no firm hub entry (only Notifications and Help & support, My account's own)", JSON.stringify(sideHubEntries.sort()) === JSON.stringify(["/account/notifications", "/platform/support"]), sideHubEntries);
+  ok("ADOPT-13 DW3 fail: the side menu holds no hub entry (QA-1315: Notifications and Help & support are My account's only, not in the hub)", sideHubEntries.length === 0, sideHubEntries);
   await p.screenshot({ path: join(SHOTS, "adopt13-owner-team@1440.png") });
   const navNames = await p.locator("nav[aria-label]").evaluateAll((ns) => ns.filter((n) => (n as HTMLElement).offsetParent !== null).map((n) => n.getAttribute("aria-label")));
   ok("ADOPT-13 (review I3, break B1): every navigation landmark shown on Team at 1440 px has its own name", new Set(navNames).size === navNames.length && navNames.includes("Settings sections"), navNames);
@@ -170,7 +170,7 @@ try {
   await openAt(p, "/platform/team", "[data-settings-menu]");
   await p.locator("[data-settings-menu] a").first().focus();
   const order: string[] = [];
-  for (let i = 0; i < 18; i++) { order.push(await p.evaluate(() => (document.activeElement as HTMLElement | null)?.getAttribute("data-settings-section") ?? "")); await p.keyboard.press("Tab"); }
+  for (let i = 0; i < ALL.length; i++) { order.push(await p.evaluate(() => (document.activeElement as HTMLElement | null)?.getAttribute("data-settings-section") ?? "")); await p.keyboard.press("Tab"); }
   let onOffices = false;
   await p.locator('[data-settings-menu] a[data-settings-section="/platform/firm-profile"]').focus();
   for (let i = 0; i < 4 && !onOffices; i++) { await p.keyboard.press("Tab"); onOffices = (await p.evaluate(() => (document.activeElement as HTMLElement | null)?.getAttribute("data-settings-section"))) === "/platform/offices"; }

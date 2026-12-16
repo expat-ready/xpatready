@@ -61,7 +61,7 @@ export function CaseAreaNav() {
   const token = useStaffToken();
   const me = useMe();
   if (token && me.data && !me.data.keys.includes(SHOW)) return null;
-  const item = ({ isActive }: { isActive: boolean }) => cn("inline-flex min-h-8 items-center rounded-md px-2.5 text-sm outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50", isActive ? "bg-primary/10 font-medium text-text-link" : "text-text hover:bg-text/5");
+  const item = ({ isActive }: { isActive: boolean }) => cn("inline-flex min-h-8 items-center rounded-lg px-2.5 text-sm outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50", isActive ? "bg-primary/10 font-medium text-text-link" : "text-text hover:bg-text/5");
   return (
     <nav aria-label="Case area" className="flex shrink-0 items-center gap-1" data-case-area-nav>
       <NavLink to="/cases" className={item} data-nav="cases">Cases</NavLink>
