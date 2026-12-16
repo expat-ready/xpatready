@@ -14,6 +14,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { ProposedStandIn } from "./privacy";
 import { byPerson, QuestionnaireIoContext, shown, Sqr, type QuestionnaireIo, type View } from "./questionnaire";
 import { Frame } from "@/components/frame"; // BK-3: one frame, the demo inbox included
+import { useRecording } from "@/lib/demo-chrome"; // F-10 (QA-1306)
 import { LINK_FILE_WORDS, LINK_RULES, LINK_WORDS, type LinkDocumentLine as LinkLine, type LinkDocuments, type LinkOpened, type LinkSession } from "../../../contracts/person-link";
 import type { ViewQuestion } from "../../../contracts/runtime";
 import { resumableUpload, type ResumableUploadHandle, type UploadState } from "@/lib/resumable-upload"; // CS-D1 part 3
@@ -45,6 +46,12 @@ const linkIo = (session: string): QuestionnaireIo => ({
   noneApply: (id, subject, group, body) => linkApi(`/cases/${id}/people/${subject}/groups/${group}/none-apply`, { method: "PUT", json: body }, session),
 });
 
+/** GET /me: who the session is for; `firm` (F-10, QA-1306) is the firm's name, read once for the header and the card. */
+type LinkMe = { person: string; case_reference: string | null; firm: string | null; consent_needed: boolean; consent: string; consent_note: string };
+/** POST /open: what the link shows before its code (one read per token, shared by the frame and the code step). */
+const useLinkOpened = (token: string | null) => useQuery<LinkOpened>({ queryKey: ["link", "open", token], queryFn: () => linkApi<LinkOpened>("/open", { method: "POST", json: { token } }), enabled: !!token, retry: false, staleTime: Infinity });
+const useLinkMe = (session: string | null) => useQuery({ queryKey: ["link", "me", session], queryFn: () => linkApi<LinkMe>("/me", {}, session!), enabled: !!session, retry: false });
+
 export function LinkApp() {
   // The token leaves the address bar at once (history, screenshots, a shared screen); it is kept for this tab only.
   const [token] = React.useState(() => {
@@ -57,8 +64,13 @@ export function LinkApp() {
   React.useEffect(() => { const m = document.createElement("meta"); m.name = "referrer"; m.content = "no-referrer"; document.head.appendChild(m); return () => m.remove(); }, []);
   const qc = useQueryClient();
   const end = React.useCallback((words: string | null) => { store.del(SESSION); setStored(null); setEnded(words); qc.removeQueries({ queryKey: ["link"] }); }, [qc]);
+  // F-10 (QA-1306): the header and the tab name the firm from the first page (the link's own answer before the code).
+  const opened = useLinkOpened(stored ? null : token);
+  const firm = useLinkMe(stored?.session ?? null).data?.firm ?? (opened.data?.state === "live" ? opened.data.firm ?? null : null);
+  // F-10 (QA-1306): the tab names the firm too, as the portal's pages do ("<page> · <firm>"); the app's name until it is known.
+  React.useEffect(() => { const before = document.title; document.title = firm ? `Your questions · ${firm}` : "Your questions · ExpatReady"; return () => { document.title = before; }; }, [firm]);
   return (
-    <Frame area="outside" title="Your questions"
+    <Frame area="outside" title={firm ?? "Your questions"}
       controls={<span className="flex shrink-0 items-center gap-2">
         <ProposedStandIn today="you prove the email is yours with a link and a 6-digit code; staff and the principal are simulated people" later="the team's sign-in for adult family members (Release 2)" />
         {stored ? <Button size="sm" variant="ghost" aria-label="Sign out" onClick={async () => { await linkApi("/end", { method: "POST" }, stored.session).catch(() => null); end("You signed out. To come back, ask whoever sent your link to send it again."); }}><LogOut aria-hidden /><span className="hidden sm:inline">Sign out</span></Button> : null}
@@ -70,7 +82,7 @@ export function LinkApp() {
 
 /** "Check it's you": Send me a code (a button, never on opening), then the code, forgiving spaces and dashes. */
 function CodeStep({ token, ended, onSession }: { token: string | null; ended: string | null; onSession: (s: LinkSession) => void }) {
-  const opened = useQuery<LinkOpened>({ queryKey: ["link", "open", token], queryFn: () => linkApi<LinkOpened>("/open", { method: "POST", json: { token } }), enabled: !!token, retry: false, staleTime: Infinity });
+  const opened = useLinkOpened(token);
   // Break m6: the code step survives a reload (this tab only), so a reload never costs another code.
   const [sent, setSent] = React.useState<string | null>(() => (token && store.get(SENT) === token ? "restored" : null));
   const [code, setCode] = React.useState("");
@@ -121,7 +133,8 @@ const Shell = ({ children }: { children: React.ReactNode }) => <div className="m
 /** A live session: the consent card once (BR-6), then the person's own parts. A session that ended says why. */
 function SessionArea({ stored, onEnded }: { stored: Stored; onEnded: (words: string | null) => void }) {
   const qc = useQueryClient();
-  const me = useQuery({ queryKey: ["link", "me", stored.session], queryFn: () => linkApi<{ person: string; case_reference: string | null; consent_needed: boolean; consent: string; consent_note: string }>("/me", {}, stored.session), retry: false });
+  const me = useLinkMe(stored.session);
+  const recording = useRecording(); // F-10 (QA-1306): our counsel tag is for us: never in front of the camera (IR-1, as the Stand-in chip)
   React.useEffect(() => { if (me.error instanceof ApiError && me.error.status === 401) onEnded(me.error.message); }, [me.error, onEnded]);
   const [busy, setBusy] = React.useState(false);
   if (me.isLoading || me.isError) return <Shell>{me.isError ? <Notice tone="danger" title="Your questions could not be loaded">{(me.error as Error).message}</Notice> : <><Skeleton className="h-8 w-1/2" /><Skeleton className="mt-3 h-32 w-full" /></>}</Shell>;
@@ -130,7 +143,7 @@ function SessionArea({ stored, onEnded }: { stored: Stored; onEnded: (words: str
       <h1 className="text-2xl font-semibold">Before you start</h1>
       <div className="mt-3 rounded-xl border border-border bg-surface-raised p-4">
         <p className="flex items-start gap-2 text-sm"><Lock className="mt-0.5 size-4 shrink-0 text-text-muted" aria-hidden />{me.data!.consent}</p>
-        <Pill tone="warn" className="mt-3" title="The consent wording waits for counsel's review (SA-1B-269 rule 10).">{me.data!.consent_note}</Pill>
+        {!recording ? <Pill tone="warn" className="mt-3" title="The consent wording waits for counsel's review (SA-1B-269 rule 10).">{me.data!.consent_note}</Pill> : null}
       </div>
       <Button className="mt-4 h-11 w-full text-base" busy={busy} onClick={async () => { setBusy(true); try { await linkApi("/consent", { method: "POST" }, stored.session); await qc.invalidateQueries({ queryKey: ["link", "me"] }); } catch (e) { if (e instanceof ApiError && e.status === 401) onEnded(e.message); } setBusy(false); }}>Continue to my questions<ArrowRight aria-hidden /></Button>
     </Shell>
@@ -138,11 +151,11 @@ function SessionArea({ stored, onEnded }: { stored: Stored; onEnded: (words: str
   return <LinkQuestionnaire stored={stored} onEnded={onEnded} />;
 }
 
-type LinkView = Omit<View, "case"> & { case: { id: string; reference: string; people: View["case"]["people"] }; own: string };
+type LinkView = Omit<View, "case"> & { case: { id: string; reference: string; case_number?: string; people: View["case"]["people"] }; own: string };
 // Their own parts, with the parts about their own parents and brothers and sisters (`<own>/parent_1`, B128, B155).
 const mine = (v: LinkView, id: string) => id === v.own || id.startsWith(`${v.own}/`);
 /** The adult's own parts as a questionnaire view (also the order Save and continue reads after a save, QA-441). */
-const ownView = (v: LinkView) => ({ ...v, sections: v.sections.filter((s) => mine(v, s.subjectId)), case: { ...v.case, case_number: "", status: "", combination_id: "", client: "", pin: { release_version: 0, sha256: "", pinned_at: "", revision: 0 } } }) as View;
+const ownView = (v: LinkView) => ({ ...v, sections: v.sections.filter((s) => mine(v, s.subjectId)), case: { ...v.case, case_number: v.case.case_number ?? "", status: "", combination_id: "", client: "", pin: { release_version: 0, sha256: "", pinned_at: "", revision: 0 } } }) as View;
 function LinkQuestionnaire({ stored, onEnded }: { stored: Stored; onEnded: (words: string | null) => void }) {
   const view = useQuery({ queryKey: ["link", "view", stored.case_id], queryFn: () => linkApi<LinkView>(`/cases/${stored.case_id}/people/${stored.subject_id}/questionnaire`, {}, stored.session), retry: false });
   React.useEffect(() => { if (view.error instanceof ApiError && view.error.status === 401) onEnded(view.error.message); }, [view.error, onEnded]);

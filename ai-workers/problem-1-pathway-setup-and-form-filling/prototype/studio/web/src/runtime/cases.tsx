@@ -423,7 +423,7 @@ function CasePage() {
   // K13 (break m7): "Answer in the Agent view" (eligibility) lands on the Agent view, not the top of the case page. IR-6
   // (BR-6): any section's address (#forms, #agent-view …) lands there once the panels above it have drawn.
   const { hash } = useLocation(), loaded = !!view.data;
-  useWhere(view.data ? [{ label: "Cases", to: "/cases" }, { label: caseWords(view.data.case) }] : null); // BK-3: the frame's line names the case
+  useWhere(view.data ? [{ label: "Cases", to: "/cases" }, { label: view.data.case.case_number }] : null); // BK-3: the frame's line names the case; F-10 (QA-1305): by its number
   useJumpOnLoad(loaded, hash);
   // IR-6: the Overview's reads (each already read by a panel lower down: one request each).
   const stages = useStages(id!), decisions = useCaseDecisions(id!);
