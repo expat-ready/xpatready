@@ -79,7 +79,13 @@ export class ReviewProposals {
       const reads = new Map<string, QueueProposal["reads"]>();
       for (const r of rows) if (groupOf(r) === chosen.id && (r.kind === "form_check" || r.kind === "cross_check"))
         reads.set(r.id, (await checkReads(this.db, workspaceId, r, (r.payload as { tree?: unknown }).tree)).reads.map((x) => ({ field: x.field, words: x.words, shared: x.shared, shared_words: x.sharedWords, values: x.values })));
-      for (const r of rows) if (groupOf(r) === chosen.id) bands[r.confidence as Band].push(this.view(r, facts, pool, pending, reuses, reads.get(r.id) ?? null));
+      for (const r of rows) if (groupOf(r) === chosen.id) {
+        const v = this.view(r, facts, pool, pending, reuses, reads.get(r.id) ?? null);
+        // QA-217: a library check that reads a form field with no shared field (or a choice with no answer of it) cannot be
+        // accepted yet (decide() refuses it), so it is never Ready to accept: it waits for the field map, in Check.
+        if (v.band === "ready" && waitsForFieldMap(v)) { v.band = "check"; v.reason = WAITS_FOR_FIELD_MAP; v.bulk_why = WAITS_FOR_FIELD_MAP; chosen.counts.ready--; chosen.counts.check++; }
+        bands[v.band].push(v);
+      }
       group = { ...chosen, bands };
     }
     return { groups: [...groups.values()], group, batch_max: BATCH_MAX, undo_seconds: UNDO_SECONDS };
@@ -190,3 +196,8 @@ export class ReviewProposalsController {
   @Get("review/changes/batch/:id") batch(@Headers("x-actor") a: H, @Param("id") id: string) { return this.s.batch(actorOf(a), id); }
   @Post("review/changes/batch/:id") decideBatch(@Headers("x-actor") a: H, @Param("id") id: string, @Body() b: unknown) { return this.s.decideBatch(actorOf(a), id, b); }
 }
+
+/** QA-217: the words of a library check that waits for its form's field map (the panel's own words, as decide() refuses). */
+export const WAITS_FOR_FIELD_MAP = "Waits for the field map: it reads a form field that is not mapped to a shared field yet (or a choice that is not an answer of its shared field). Draft and apply the form's field map, then accept it.";
+/** QA-217: a check that lands in the library and reads a form field not mapped yet, or a choice with no shared answer. */
+export const waitsForFieldMap = (v: Pick<QueueProposal, "lands_on" | "reads">) => v.lands_on === "library" && !!v.reads?.some((x) => !x.shared || x.values.some((y) => y.shared === null));
