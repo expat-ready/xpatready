@@ -55,6 +55,7 @@ import { CaseAreaNav } from "./clients"; // CS-K1s
 import { useRecording } from "@/lib/demo-chrome";   // IR-1: recording mode
 import type { CaseListRow, OpenableRelease } from "../../../contracts/runtime";
 import { NotFoundBody } from "@/components/not-found-page";   // IR-12 BR-6
+import { KnownCase } from "./case-address";   // STRAY-CASE-NOTFOUND (QA-1343)
 
 /** Simulated case people (the firm and the clients of lib/simulated-people.ts, BK-4a); the picker is demo chrome. */
 const PEOPLE = ALL_PEOPLE.filter((p) => isCasePerson(p.id));
@@ -77,13 +78,13 @@ function CaseRoutes() {
       <Route index element={<CaseList />} />
       <Route path="clients" element={<Navigate to="/cases" replace />} />
       <Route path="clients/:clientKey" element={<ClientCasesPage />} />
-      <Route path=":id" element={<CasePage />} />
-      <Route path=":id/questionnaire" element={<ClientPage />} />
-      <Route path=":id/eligibility" element={<EligibilityPage />} />
-      <Route path=":id/review" element={<ReviewPage />} />
-      <Route path=":id/representative-review" element={<RepresentativeReviewLatest />} />
-      <Route path=":id/representative-review/:round" element={<RepresentativeReviewPage />} />
-      <Route path=":id/sheet/:itemId" element={<AnswerSheetPage />} />
+      <Route path=":id" element={<KnownCase><CasePage /></KnownCase>} />
+      <Route path=":id/questionnaire" element={<KnownCase><ClientPage /></KnownCase>} />
+      <Route path=":id/eligibility" element={<KnownCase><EligibilityPage /></KnownCase>} />
+      <Route path=":id/review" element={<KnownCase><ReviewPage /></KnownCase>} />
+      <Route path=":id/representative-review" element={<KnownCase><RepresentativeReviewLatest /></KnownCase>} />
+      <Route path=":id/representative-review/:round" element={<KnownCase><RepresentativeReviewPage /></KnownCase>} />
+      <Route path=":id/sheet/:itemId" element={<KnownCase><AnswerSheetPage /></KnownCase>} />
       <Route path="*" element={<NotFoundBody back={{ to: "/cases", label: "Back to cases" }} />} />   {/* IR-12 BR-6: the one not-found body */}
     </Routes>
   );
