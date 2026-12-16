@@ -55,7 +55,7 @@ const at = (p: string) => readFileSync(fileURLToPath(new URL(`../${p}`, import.m
     /Proof of financial support is on file/.test(one) && /Type the answers\./.test(one) && !/upload/i.test(one) && /Proof of financial support and Letter of invitation are on file/.test(two), [one, two]);
   ok("QA-353 fail side: with nothing on file, the officer is still asked to upload one on the checklist line", /upload it on the person's checklist line/.test(nothingToReadWords([])));
   ok("QA-353 main: main's one sentence asked to upload a document already uploaded (fails the FIX test)", /upload it/.test("No document of this person can give a fact of this section yet: upload it on the person's checklist line."));
-  ok("QA-353 fail side (break F3): only documents about this person are named; another person's document (an absent parent's passport copy) never is",
+  ok("QA-353 fail side (break F3): only documents read for this person are named; a document read for another person never is",
     /read\.filter\(\(x\) => !inScope\.includes\(x\) && x\.about === who\.subjectId\)/.test(s));
   ok("QA-353 WIRED: fill-from-documents answers nothingToReadWords(onFile), onFile from the section's scope", /: nothingToReadWords\(onFile\) \}/.test(s) && /const \{ docs, byPerson, who, onFile \} = await this\.scope\(/.test(s) && /const onFile = \[\.\.\.new Set\(read\.filter\(\(x\) => !inScope\.includes\(x\)/.test(s));
 }
