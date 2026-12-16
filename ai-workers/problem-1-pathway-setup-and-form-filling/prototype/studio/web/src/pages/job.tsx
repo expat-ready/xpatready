@@ -11,6 +11,7 @@ import { cn } from "@/lib/utils";
 import type { FormFieldsView } from "../../../contracts/screen02";
 import { OwnQuestions } from "@/components/own-questions";
 import { useTabActive } from "@/components/workspace";
+import { recommendationWords } from "./job-words";
 
 export const PERSON: Record<string, string> = { form_subject: "the form's subject", subject_spouse_or_partner: "the subject's spouse or partner", subject_parent_1: "the subject's first parent", subject_parent_2: "the subject's second parent", subject_child: "the subject's child", subject_sibling: "the subject's sibling", representative: "the representative", none: "the application" };
 /** DV-d1-3 (QA-94): a role's system key written inside stored prose ("holding the role subject_spouse_or_partner") is
@@ -150,6 +151,10 @@ function boxFormatWords(f: BoxFormat): string | null {
   return null;
 }
 
+/** QA-190: the field names the page knows, by key: the proposal's own meaning and its candidates'. */
+const meaningsOf = (item: { proposedKey: string; proposedMeaning?: string | null; candidates?: { key: string; meaning: string }[] | null }): Record<string, string> =>
+  Object.fromEntries([[item.proposedKey, item.proposedMeaning ?? ""], ...(item.candidates ?? []).map((c) => [c.key, c.meaning])].filter(([, m]) => m));
+
 function ItemCard({ item, jobId, locked }: { item: any; jobId: string; locked: boolean }) {
   const [mode, setMode] = React.useState<null | "other" | "new" | "return" | "why">(null);
   // BR-7 (review Must 3): accepting makes a new shared field while a library field could fit, so it needs a reason.
@@ -200,7 +205,7 @@ function ItemCard({ item, jobId, locked }: { item: any; jobId: string; locked: b
       </div>
       {!decided && !locked ? (
         <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-border pt-3">
-          <Button size="sm" data-accept aria-expanded={near ? mode === "why" : undefined} onClick={() => near ? setMode(mode === "why" ? null : "why") : decide.mutate({ decision: "ACCEPTED" })} busy={decide.isPending && !mode}>{rec?.action === "reuse" ? <GitMerge /> : <Plus />} {rec?.text ?? "Accept"}</Button>
+          <Button size="sm" data-accept className="h-auto min-h-8 max-w-full shrink whitespace-normal text-left" aria-expanded={near ? mode === "why" : undefined} onClick={() => near ? setMode(mode === "why" ? null : "why") : decide.mutate({ decision: "ACCEPTED" })} busy={decide.isPending && !mode}>{rec?.action === "reuse" ? <GitMerge /> : <Plus />} {rec?.text ? recommendationWords(rec.text, meaningsOf(item)) : "Accept"}</Button>
           <Button size="sm" variant="secondary" onClick={() => setMode(mode === "other" ? null : "other")}>Use another library field</Button>
           <Button size="sm" variant="secondary" data-new onClick={() => setMode(mode === "new" ? null : "new")}>{rec?.action !== "create_new" ? "Create a new shared field" : "Name it as a new shared field"}</Button>
           <Button size="sm" variant="ghost" onClick={() => setMode(mode === "return" ? null : "return")}><CornerUpLeft /> Return</Button>

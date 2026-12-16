@@ -374,7 +374,10 @@ import { evaluate } from "../../contracts/rules.ts";
   const libOk = await call("POST", "/review/proposals/decide", { ids: [s4], action: "accept" }, "user-C");
   ok("QA-195 pass (#882 break B2): with the library's Passport read by its coded lines, the same reuse is accepted", libOk.status === 201 && statusOf(s4) === "accepted", { status: libOk.status, body: libOk.body?.detail });
   const check = items.find((i) => i.kind === "form_check");
-  ok("C3.4 S pass: the form check rests on IMM 5257 with its printed words found, Ready (both rounds agree), its examples unconfirmed, Sample", check?.band === "ready" && check?.source?.quote_found === true && /imm5257/i.test(check?.source?.file ?? "") && check?.basis === "SAMPLE" && (check?.readings?.draft?.payload?.examples ?? []).length === 3, check);
+  // QA-217: both rounds agree, but while a form field it reads is not mapped to a shared field yet it is not Ready to accept:
+  // it shows "Waits for the field map" in the Check band (a fresh copy has no IMM 5257 field map applied).
+  const unmapped = check?.lands_on === "library" && (check?.reads ?? []).some((r: { shared?: unknown; values: { shared: unknown }[] }) => !r.shared || r.values.some((v) => v.shared === null));
+  ok("C3.4 S pass: the form check rests on IMM 5257 with its printed words found, Ready when both rounds agree (Waits for the field map while its form fields are unmapped, QA-217), its examples unconfirmed, Sample", (unmapped ? check?.band === "check" && /^Waits for the field map/.test(check?.reason ?? "") : check?.band === "ready") && check?.source?.quote_found === true && /imm5257/i.test(check?.source?.file ?? "") && check?.basis === "SAMPLE" && (check?.readings?.draft?.payload?.examples ?? []).length === 3, check);
   ok("C3.4 S pass: the whole Saved draft spent US$0 (jobs and the shared ledger)", spent() === spent0 && new SpendLedger(LEDGER_DIR).committed() === ledger0, { spent: spent(), ledger: new SpendLedger(LEDGER_DIR).committed() });
   x = await call("POST", `/attachments/${form}/draft-masters`, { mode: "rules" });
   ok("C3.4 S pass: the rules pass after the AI draft returns the edition's one draft (no second set of sections)", x.status === 201 && x.body?.proposals === 0, x.body?.proposals);

@@ -24,6 +24,7 @@ import { resumableUpload, sessionEnded, type ResumableUploadHandle, type UploadS
 import { endSession, staffToken, useStaffToken } from "@/modules/platform/session";
 import { SignInCard } from "@/modules/platform/frame";
 import { providedBy, providersRuleWords } from "./providers-words";
+import { endSentence } from "@/lib/sentence"; // QA-254
 
 /** What the panel reads of a line as the API answers it (api/src/case-checklist.ts StoredLine, from the engine's PersonLine
  *  in engine/runtime/case-checklist.ts). Declared here, not imported: the engine file reads Node modules the web build has not. */
@@ -353,7 +354,7 @@ function LineRow({ caseId, p, people, l, nameOf }: { caseId: string; p: Person; 
         returnFocus={() => document.querySelector<HTMLElement>(`[data-line="${l.id}"] [data-preview-open="${preview.id}"]`) ?? trigger.current} /> : null}
       {history ? <Dialog open onOpenChange={(o) => { if (!o) { setHistory(false); back(); } }} title={`History: ${label}`}>
         <div className="min-w-0 space-y-2 text-sm [overflow-wrap:anywhere]" data-history>
-          <p>State: {l.state_words}{l.state_at ? `, since ${when(l.state_at)}${l.state_by ? ` by ${nameOf(l.state_by)}` : ""}` : ""}{l.state_reason ? `. Reason: ${l.state_reason}` : ""}.</p>
+          <p>{endSentence(`State: ${l.state_words}${l.state_at ? `, since ${when(l.state_at)}${l.state_by ? ` by ${nameOf(l.state_by)}` : ""}` : ""}${l.state_reason ? `. Reason: ${l.state_reason}` : ""}`)}</p>
           {l.documents.length ? <ul className="space-y-1">{[...l.documents].reverse().map((d) => <li key={d.id}>{d.file_name}{d.member ? ` (${d.member.name})` : ""} · {Math.max(1, Math.round(d.size_bytes / 1024))} KB · {when(d.uploaded_at)} by {nameOf(d.uploaded_by)}{d.current ? " · current" : ` · replaced ${d.superseded_at ? when(d.superseded_at) : ""}`}</li>)}</ul> : <p className="text-text-muted">No file yet.</p>}
           <p className="text-xs text-text-muted">Opening a file comes with Fill from documents. A full history of every state change is not built yet.</p>
         </div>
