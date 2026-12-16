@@ -107,7 +107,7 @@ const run = Date.now().toString(36), ADDRESS = `partner.${run}@example.com`;
     await b.getByLabel("Code (required)").fill(`${code.slice(0, 3)} ${code.slice(3)}`);
     await b.getByRole("button", { name: "Continue" }).click();
     await b.getByRole("heading", { name: "Before you start" }).waitFor(T);
-    ok("C6.16 adult: the consent card says who sees what, marked Unconfirmed: no counsel", await b.getByText("Your answers go to the firm handling this application. The person who started it will see how far you have got, not your answers. The firm can change this.").isVisible() && await b.getByText("Unconfirmed: no counsel").isVisible());
+    ok("C6.16 adult: the consent card says who sees what and names the firm (F-10), marked Unconfirmed: no counsel (recording off, a local copy)", await b.getByText("Your answers go to Sample immigration firm, the firm handling this application. The person who started it will see how far you have got, not your answers. The firm can change this.").isVisible() && await b.getByText("Unconfirmed: no counsel").isVisible());
     await shot(b, "07-consent-390"); await axe(b, "the consent card");
     await b.getByRole("button", { name: "Continue to my questions" }).click();
     await b.getByRole("heading", { name: "Your questions" }).waitFor(T);
