@@ -65,7 +65,7 @@ export class ReleaseUpdates {
   private async filings(actor: Actor, c: Reached): Promise<{ filings: Filing[]; reviewed: Set<string> }> {
     const v = await this.prepare.peek(actor, c) as { filings: { id: string; owner?: { label: string }; applicants: { subject: string; label: string }[] }[]; readiness: { filing: string; reviewed: unknown }[] } | null;
     // QA-1241: which of them are recorded as submitted, read from the records themselves (one read, either way).
-    const records = async (ids: string[]) => new Map((ids.length ? await this.db.filingRecord.findMany({ where: { filingId: { in: ids } }, select: { filingId: true, recordedAt: true, submittedOn: true } }) : []).map((x) => [x.filingId, { at: x.recordedAt, filedOn: x.submittedOn.toISOString().slice(0, 10) }]));
+    const records = async (ids: string[]) => new Map((ids.length ? await this.db.filingRecord.findMany({ where: { filingId: { in: ids } }, select: { filingId: true, recordedAt: true, submittedOn: true } }) : []).map((x) => [x.filingId, { at: x.recordedAt, filedOn: x.submittedOn.toISOString().slice(0, 10) }]));   // utc-day: submitted_on is a @db.Date column, it arrives as UTC midnight; its ISO date is the stored filing day
     const rec = v ? await records(v.filings.map((f) => f.id)) : null;
     if (v) return { filings: v.filings.map((f) => ({ id: f.id, label: `${f.owner?.label ?? f.applicants[0]?.label ?? "The"}'s filing`, people: f.applicants.map((a) => a.subject), record: rec!.get(f.id) ?? null })),
       reviewed: new Set(v.readiness.filter((x) => x.reviewed).map((x) => x.filing)) };
