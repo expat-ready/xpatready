@@ -24,7 +24,7 @@
 // so nothing reloads every hour); every request reads the live token with `staffToken()`.
 import * as React from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { queryClient } from "@/lib/api";
+import { getActor, queryClient } from "@/lib/api";
 import { Me, problemOf, type Problem } from "@/modules/front-office/sales/contract";
 /** This browser signed in on the sign-in page and holds a refresh cookie (the mark is "1": never a token). */
 const MARK = "xr-staff-signed-in";
@@ -168,7 +168,14 @@ if (typeof window !== "undefined") {
   restore();
 }
 /** The token, or null when signed out or expired. */
-export const staffToken = () => { const s = read(); return s && live(s) ? s.token : null; };
+export const staffToken = () => {
+  const s = read(), t = s && live(s) ? s.token : null;
+  // SE-2 round 3 (reviewer I1 on #6896): a session the person picker made belongs to the person it was made for. Any other
+  // current person (a hand-off button, "Continue as", the picker, a reload after another tab chose someone) never carries
+  // it: it is not sent, and it ends (after this call, so no page is updated while another renders).
+  if (t && pickerOwnerOf(t) !== null && pickerOwnerOf(t) !== getActor()) { queueMicrotask(endPickerSession); return null; }
+  return t;
+};
 /** The session's handle outside React, the same value `useStaffToken` gives (its first token: stable while it is refreshed,
  *  kept while a remembered session is dormant), or null when signed out. QA-1302: who a page acts as compares handles. */
 export const staffHandle = () => read()?.handle ?? null;
@@ -279,6 +286,39 @@ async function send<T>(path: string, init: Parameters<typeof staffApi>[1] = {}, 
 export function useMe() {
   const token = useStaffToken();
   return useQuery({ queryKey: ["fo", "me", token], enabled: !!token, retry: false, queryFn: async () => Me.parse(await staffApi("/platform/me")) });
+}
+/** SE-2 (reviewer I3 on #6896): the person picker's staff sign-in for a staff-pages person (simulated-people.ts staffPages),
+ *  by firm key and actor id through PF-4's local stand-in. Refused anywhere but PLATFORM_IDENTITY=local: the staff Home
+ *  then shows the sign-in card, so the choice still lands on a page the person can use. */
+export async function signInSimulatedStaff(firmKey: string, actorId: string): Promise<boolean> {
+  try {
+    const r = await staffApi<{ token: string; expiresIn: number }>("/platform/session/local", { method: "POST", json: { firmKey, actorId, secondStep: true } });
+    // SE-2 round 3 (reviewer Nit 2): the person may have moved on while the sign-in was answered; the session is then dropped.
+    if (getActor() !== actorId) return false;
+    picker = { token: r.token, actorId };
+    try { sessionStorage.setItem(PICKER_KEY, JSON.stringify(picker)); } catch { /* storage refused: the memory copy holds it */ }
+    setStaffToken(r.token, r.expiresIn);
+    return true;
+  } catch { return false; }   // the local stand-in is off, or the person is not in this firm: the sign-in card says what to do
+}
+/** SE-2 round 2/3 (reviewer I1, breaker M1 on #6896): the token the person picker made and the person it was made for, kept
+ *  for the tab. staffToken() withholds and ends that session whenever the current person is anyone else. A session made any
+ *  other way (the staff sign-in card, a password) is not the picker's token and is kept whoever the person is. */
+const PICKER_KEY = "xr-staff-by-picker";
+let picker: { token: string; actorId: string } | null = null;
+function pickerNow(): { token: string; actorId: string } | null {
+  try { const kept = sessionStorage.getItem(PICKER_KEY); if (kept) { const k = JSON.parse(kept) as { token?: unknown; actorId?: unknown }; if (typeof k.token === "string" && typeof k.actorId === "string") return { token: k.token, actorId: k.actorId }; } } catch { /* memory copy only */ }
+  return picker;
+}
+/** The person a picker-made token belongs to, or null when the token is not the picker's. */
+function pickerOwnerOf(token: string): string | null { const p = pickerNow(); return p && p.token === token ? p.actorId : null; }
+/** Ends the tab's session when, and only when, it is the one the picker made; forgets the picker's token either way. */
+export function endPickerSession() {
+  const made = pickerNow();
+  try { sessionStorage.removeItem(PICKER_KEY); } catch { /* memory copy only */ }
+  picker = null;
+  const s = read(), now = s && live(s) ? s.token : null;
+  if (made && now === made.token) endSession(null);
 }
 /** PF-4's local stand-in sign-in (the server refuses it unless PLATFORM_IDENTITY=local). */
 export function useLocalSignIn() {

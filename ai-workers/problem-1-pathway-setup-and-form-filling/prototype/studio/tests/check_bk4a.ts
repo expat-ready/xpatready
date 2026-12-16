@@ -35,7 +35,7 @@ const differ = (a: Row[], b: Row[]) => {
   const A = new Set(a.map(key)), B = new Set(b.map(key));
   return [...a.filter((r) => !B.has(key(r))).map((r) => `web only: ${key(r)}`), ...b.filter((r) => !A.has(key(r))).map((r) => `server only: ${key(r)}`)];
 };
-ok("BK-4a (1): the server's people are found in core.ts (3 Studio + 6 case people)", server.length === 9, server.map((r) => r.id));
+ok("BK-4a (1): the server's people are found in core.ts (3 Studio + 7 case people; SE-2 added the front office)", server.length === 10, server.map((r) => r.id));
 ok("BK-4a (1): the web's list of simulated people is the server's (ids, names, roles, duties)", differ(web, server).length === 0, differ(web, server));
 const drifted = web.map((r) => (r.id === "user-B" ? { ...r, name: "Second approver" } : r));
 ok("BK-4a (1) fail side: a list whose name drifted from the server's is caught", differ(drifted, server).length === 2, differ(drifted, server));

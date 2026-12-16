@@ -77,8 +77,19 @@ export class ProspectWonPoll implements OnModuleInit, OnApplicationBootstrap, On
   onApplicationBootstrap() { this.tick(); this.timer = setInterval(() => this.tick(), pollMs()); this.timer.unref(); }
   async onApplicationShutdown() { if (this.timer) clearInterval(this.timer); this.timer = null; await this.running; }
 
-  /** One run, unless one is still going (single-flight). */
-  tick() { if (!this.running) this.running = this.run().finally(() => { this.running = null; }); return this.running; }
+  /** RESET-CASE-CLIENT (Lead 3 on #7229): while held, no run starts (tick() does nothing). */
+  private holds = 0;
+  /** RESET-CASE-CLIENT (Lead 3 on #7229, round 2): the demo reset holds the poll while it deletes the case side and the
+   *  workspace, so no run can make a client in a workspace being deleted. It waits for a run already going (which then
+   *  wrote, if at all, before the reset's own deletes), runs `fn` with no run starting meanwhile, and lets the next tick
+   *  run after it (in the fresh workspace). Holds nest; the poll runs again once the last is released, even if `fn` throws. */
+  async hold<T>(fn: () => Promise<T>): Promise<T> {
+    this.holds++;
+    try { await this.running; return await fn(); } finally { this.holds--; }
+  }
+
+  /** One run, unless one is still going (single-flight) or the poll is held (hold). */
+  tick(): Promise<void> { if (this.holds) return Promise.resolve(); if (!this.running) this.running = this.run().finally(() => { this.running = null; }); return this.running; }
 
   private async run() {
     try {

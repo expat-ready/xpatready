@@ -20,6 +20,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { runContract } from "../ports/contracts/contract.ts";
 import { identityPortContract } from "../ports/contracts/identity-port.contract.ts";
+import { freeSampleSeat } from "./lib/sample-seat.ts";   // SE-2
 
 const STUDIO = join(import.meta.dirname, ".."), MIG = join(STUDIO, "prisma", "migrations");
 const PORT = Number(process.argv[2] ?? 4541), BASE = `http://localhost:${PORT}`, COPY_DB = process.env.STUDIO_DB ?? "xr_studio_pf4";
@@ -96,7 +97,10 @@ async function makeApp(port: unknown, extra: unknown[] = []) {
 const apps: { close(): Promise<void> }[] = [];
 try {
   const seeded = await seedSampleFirms(db);
-  ok("setup: PF-3's Sample seed in the scratch database (2 firms, 4 staff)", seeded.firmsAdded === 2 && seeded.staffAdded === 4, seeded);
+  ok("setup: PF-3's Sample seed in the scratch database (2 firms, 5 staff; SE-2 added the front office person)", seeded.firmsAdded === 2 && seeded.staffAdded === 5, seeded);
+  // SE-2 (Lead 7 on #6896): the seat steps below count the Sample firm as 4 seated people; the front office person's seat is freed
+  // (tests/lib/sample-seat.ts), so their 4-of-5 and 5-of-5 arithmetic is unchanged.
+  freeSampleSeat((q) => sql(DB, q));
   const firm = async (key: string) => (await db.platformFirm.findUniqueOrThrow({ where: { key } })).id;
   const staffId = async (actorId: string) => (await db.platformStaff.findFirstOrThrow({ where: { actorId } })).id;
   const FIRM_A = await firm("sample-firm"), FIRM_B = await firm("sample-solo");

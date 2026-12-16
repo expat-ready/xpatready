@@ -12,6 +12,8 @@ import { SystemFrame, takeArrival, useSystemStaff } from "./frame";
 import { systemApi, SystemApiError, useSystemToken } from "./session";
 import { momentWords } from "./contract";
 import { NOT_YOURS } from "./placeholders/sections";
+import { useRecording } from "@/lib/demo-chrome";
+import { filmIntegration } from "./film-words";
 import { factName, orderedFacts, INTEGRATIONS_COPY as C, INTEGRATIONS_KEY, IntegrationsList, lookOf, type IntegrationItem, type StateLook } from "./integrations-contract";
 
 const ICONS: Record<StateLook["icon"], typeof CircleCheck> = { check: CircleCheck, x: CircleX, flask: FlaskConical, minus: CircleMinus, clock: Clock };
@@ -59,6 +61,7 @@ function Row({ i }: { i: IntegrationItem }) {
 
 function IntegrationsBody() {
   const me = useSystemStaff(), token = useSystemToken();
+  const recording = useRecording();
   const mayView = me.keys.includes(INTEGRATIONS_KEY);
   const q = useQuery({ queryKey: ["sys", "integrations", token], enabled: !!token && mayView, retry: false, refetchOnWindowFocus: false,
     queryFn: async () => IntegrationsList.parse(await systemApi("/integrations")) });
@@ -89,7 +92,7 @@ function IntegrationsBody() {
   if (!q.data) return <div className="mx-auto flex max-w-7xl flex-col gap-4">{head(false)}
     {q.isError ? <Notice tone="danger" title="Not available" action={<Button variant="outline" size="sm" onClick={() => void q.refetch()}>Retry</Button>}><span data-int-load-error>{refused?.message || C.loadFailed}</span></Notice>
       : <p role="status" className="text-sm text-text-muted" data-loading>{C.loading}</p>}</div>;
-  const items = q.data.items;
+  const items = q.data.items.map((i) => filmIntegration(i, recording));   // QA-1309: the film's words while recording
   const counts: Record<string, number> = {};
   for (const i of items) counts[i.stateWords] = (counts[i.stateWords] ?? 0) + 1;
   return (

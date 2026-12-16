@@ -312,11 +312,15 @@ export class CorporateSetup {
     await this.run(async (tx) => {
       const { c, f } = await this.locked(tx, ctx, caseId);
       if (f.case.status === "CLOSED") conflict("A warning cannot be passed on a closed file.", "CLOSED");   // review r1 M2
-      const w = f.warnings.find((x) => x.code === code && !x.passed) ?? notFound("open warning");
+      // CS-98c (fresh3 I1): a code may be open more than once (AD_DIFFERS per channel and field, the clock's per
+      // requirement); the body's fingerprint names which, and without one a code open twice is refused, never guessed.
+      const open = f.warnings.filter((x) => x.code === code && !x.passed && (b.fingerprint === undefined || x.fingerprint === b.fingerprint));
+      if (open.length > 1) conflict(`${open.length} ${code} warnings are open: say which one by its fingerprint.`, "WHICH_WARNING");
+      const w = open[0] ?? notFound("open warning");
       if (w.level === "CRITICAL" && !critical) conflict("A CRITICAL warning is waived with a reason (POST …/waive), by someone who may waive deficiencies.", "WAIVE_NEEDED");
       if (w.level !== "CRITICAL" && critical) conflict("This warning is acknowledged, not waived (POST …/acknowledge).", "ACKNOWLEDGE_NEEDED");
       await tx.corpWarningPass.create({ data: { caseId, code: w.code, level: w.level, fingerprint: w.fingerprint, reason: b.reason ?? null, passedBy: `staff:${ctx.staffId}` } });
-      await this.auditLine(tx, ctx, c, critical ? "lmia_file.warning.waived" : "lmia_file.warning.acknowledged", `${w.level} ${w.code} ${critical ? "waived with a reason" : "acknowledged"}`, { code: w.code, level: w.level, reason: b.reason ?? null });
+      await this.auditLine(tx, ctx, c, critical ? "lmia_file.warning.waived" : "lmia_file.warning.acknowledged", `${w.level} ${w.code} ${critical ? "waived with a reason" : "acknowledged"}`, { code: w.code, level: w.level, fingerprint: w.fingerprint, reason: b.reason ?? null });
       await recomputeStep(tx, caseId);
     });
     return this.warnings(ctx, caseId);
