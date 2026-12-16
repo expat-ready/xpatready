@@ -204,3 +204,61 @@ assert it. SM3's "has a record" line proves the label only through the preview's
 Approve: no Important finding is open. The merge kept the PR's claims, and the check passes on the merged head.
 
 Reviewer: Approve 3aaf28375f1cb38f0215fdb91e6624d47cb91ecd
+
+## Round 4 (diff-only, 3aaf283..3f77b36)
+Fresh reviewer, its round 2 (root `REVIEW.md` §6). Read only `git diff 3aaf28375f..HEAD`: the records under
+`product/qa/reviews/` and three test files. No app code changed.
+
+**1 Important, 0 Nit, 0 Pre-existing.**
+
+### Checked
+* **Round 3's Nit 2 is fixed.** `tests/check_scan_multipart.ts:53-54`: SM1 now asserts `a2.body?.scan === "CLEAN"`, and
+  the comment is updated.
+* **`check_csd5_preview.ts` DW1 (header :6-7, assertion :63).** The test now expects `"CLEAN"`. The PDF goes up
+  `/runtime/cases/:id/documents`, the multipart route this row now scans at once. NOT_SCANNED is still proved, now in
+  FP4. This is the new behaviour stated as it is, not a weakened check: the old `"NOT_SCANNED"` would now be a false
+  expectation.
+* **`check_file_problems.ts` FP4 (:83-88) is honest.**
+  * The delete uses columns that exist (`plat_file.firm_id`, `case_document.firm_id`, `storage_key`) and is scoped to
+    the one document and its own firm.
+  * `sql()` (`acceptance/lib/m3.ts:22`) swallows errors and returns null, so a failed delete would make no noise
+    itself. That cannot pass for the wrong reason:
+    * The setup line re-reads the row with the same join that FP3 (:74) uses and needs to read `CLEAN`.
+    * If the delete had failed, the row would still be there and would read `CLEAN`, because the route scans before it
+    answers (SM1). The setup line would then go red.
+    * FP4 would also get `"CLEAN"` from the preview and go red.
+    * The read itself could fail only if FP3's identical read also failed.
+  * FP4 still proves "a file with no scan record says NOT_SCANNED, never a false CLEAN". Removing the row is exactly
+    the state of a file stored before this change, which is SCAN-BACKFILL's population.
+* **Runs** (isolated copies, ports +14000, never :4400), at 3f77b365b2:
+  * `check_file_problems.ts` PASS, 18/18
+  * `check_csd5_preview.ts` PASS, 23/23
+  * `check_scan_multipart.ts` PASS, 17/17
+* **Stale-assertion sweep of `tests/` and `acceptance/`** (searched for NOT_SCANNED, "Not scanned yet", "no plat_file"
+  and "no scan record"):
+  * `check_csd5_preview_browser.ts:140` already expects "Checked: clean".
+  * The "no plat_file row" lines in `check_csd1_doors`, `check_csd1u_staff_door`, `check_pff2_uploads` and `j_64` are
+    about refused uploads, not stored ones.
+  * `check_pf11x_case_firm_export` seeds its own rows.
+  * One leftover is still stale: finding 1.
+
+### Findings
+**1. Important. A stale assertion that will go red: J-68 still expects a multipart-stored file to read "Not scanned yet"**
+(`tests/journeys/j_68.ts:9` and `:126`).
+* J-68's setup (:91) uploads the three-page PDF through `POST /api/runtime/checklist-lines/:id/documents`. That is SM2's
+  multipart route, which this PR now scans before it answers.
+* So the preview link answers `scan: "CLEAN"`, and `web/src/runtime/document-preview.tsx:148` shows "Checked: clean".
+* W1's fail line needs `/Not scanned yet/` and `!/Checked: clean/`, so it fails once this merges. That will be on the
+  next nightly or item-proof walk of J-68, not on this PR's `pr-suites`, which is why CI did not catch it.
+* Fix (symptom of the same change as DW1):
+  * Rewrite W1's fail line as "a file the scan passed reads Checked: clean, never Not scanned yet", as in
+    `check_csd5_preview_browser.ts:140`.
+  * Update the header at :9 and the stale note at :25 ("case files have no scan state until PF-F3").
+  * NOT_SCANNED stays proved at the API by FP4.
+
+### Verdict
+Block. This is the fresh reviewer's second round, so §6.3 allows only Approve or Block. One Important is open, and its
+fix is one assertion and two comment lines in `j_68.ts`. The tech lead decides. The three changed tests are honest, and
+they pass.
+
+Fresh reviewer: Block 3f77b365b2591421579d5a4c95cc3d4b9b9aa4eb
