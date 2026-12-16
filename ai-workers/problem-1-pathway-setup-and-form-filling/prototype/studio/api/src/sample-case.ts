@@ -58,16 +58,21 @@ export const sampleFirmId = (db: Db) => firmIdOfActor(db, RUNTIME_ACTORS.find((a
  *  none yet), one at a time: a case holds at most 5 copies waiting or running (review M1), so the next is asked for only
  *  when the last has finished. Each refusal is kept in words; nothing is forced. Loading twice opens the same case (each
  *  step's idempotency key starts with the reference). `cases`: the data (a test passes a changed copy). */
-export async function openSampleCase(db: Db, runtime: Runtime, forms: CaseForms, combinationId: string, cases: SampleCases = SAMPLE_CASES): Promise<SampleCase> {
+/** GOLDEN-PRIYA-WON: how the case is opened when its principal is already the firm's client (a won prospect): given the
+ *  opening's words, it opens the case from that client's "Open a case?" offer and gives the opened case, or null to open
+ *  it as before (Runtime.createCase). Runs in the Sample firm's scope. */
+export type SampleOpener = (input: { combinationId: string; reference: string; principal: string; clientActor: string }) => Promise<unknown | null>;
+
+export async function openSampleCase(db: Db, runtime: Runtime, forms: CaseForms, combinationId: string, cases: SampleCases = SAMPLE_CASES, opener?: SampleOpener): Promise<SampleCase> {
   // CS-W3 part 3 (contract v0.1 §8 step 6, P-575): the Sample case is the case officer's firm's (the Sample firm), so every
   // step runs in that firm's scope (withFirm), from a demo route or the checkpoint load alike, which carry no firm of their
   // own; with the case side walled, a step with no firm would read no case. No firm found: refused in words, nothing opened.
   const officer = RUNTIME_ACTORS.find((a) => a.id === "user-O")!;
   const firmId = await sampleFirmId(db);
   if (!firmId) return { ...emptySampleCase(), refused: ["the case: the Sample firm is not set up (no platform firm for the case officer's firm)."] };
-  return withFirm(firmId, () => openSampleCaseInFirm(db, runtime, forms, combinationId, cases, officer));
+  return withFirm(firmId, () => openSampleCaseInFirm(db, runtime, forms, combinationId, cases, officer, opener));
 }
-async function openSampleCaseInFirm(db: Db, runtime: Runtime, forms: CaseForms, combinationId: string, cases: SampleCases, officer: (typeof RUNTIME_ACTORS)[number]): Promise<SampleCase> {
+async function openSampleCaseInFirm(db: Db, runtime: Runtime, forms: CaseForms, combinationId: string, cases: SampleCases, officer: (typeof RUNTIME_ACTORS)[number], opener?: SampleOpener): Promise<SampleCase> {
   const out = emptySampleCase();
   const said = (e: unknown) => String((e as { response?: { detail?: string; message?: string } }).response?.detail ?? (e as { response?: { message?: string } }).response?.message ?? (e as Error).message).slice(0, 200);
   const comb = await db.combination.findUnique({ where: { id: combinationId }, select: { combinationKey: true, label: true } });
@@ -78,7 +83,9 @@ async function openSampleCaseInFirm(db: Db, runtime: Runtime, forms: CaseForms, 
   out.reference = sample.reference; out.applicationForm = FORM_SETUP[comb.combinationKey]?.application ?? null;
   const once = sample.reference.toLowerCase();
   let opened: { id: string; pin?: { release_version?: number }; people?: unknown[] };
-  try { opened = await runtime.createCase(officer, { combinationId, reference: sample.reference, clientActor: "user-P", principal: { displayName: sample.principal }, idempotencyKey: once }) as typeof opened; }
+  // GOLDEN-PRIYA-WON: a principal the firm has already won opens from that client's offer (the opener), so Clients lists
+  // the person once (QA-1307's rule); otherwise, or when the opener opens nothing, the case officer's own opening.
+  try { opened = ((await opener?.({ combinationId, reference: sample.reference, principal: sample.principal, clientActor: "user-P" })) ?? await runtime.createCase(officer, { combinationId, reference: sample.reference, clientActor: "user-P", principal: { displayName: sample.principal }, idempotencyKey: once })) as typeof opened; }
   catch (e) { out.refused.push(`the case: ${said(e)}`); return out; }
   out.caseId = opened.id; out.release = opened.pin?.release_version ?? null; out.people = 1;
   const subjects: Record<string, string> = { principal: (opened.people as { role: string; subject_id: string }[] | undefined)?.find((x) => x.role === "principal")?.subject_id ?? "", case: (opened.people as { role: string; subject_id: string }[] | undefined)?.find((x) => x.role === "case")?.subject_id ?? "" };
