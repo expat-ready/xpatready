@@ -250,3 +250,60 @@ Scripts, outputs and frames: `/tmp/claude-0/s/307718573773/scratchpad/breaker3/`
 **Verdict: n1, n2 and n3 are fixed. One open finding: r3-1, a Blocker for making the film, not a leak (the watch
 fails closed on staging's React sign-in, so no film can be recorded). The hostile-page cases above are noted limits
 of a test tool, not open findings.**
+
+## Round 4 final re-check (head 06fcc0a27fc59b6b903a93dd16b8ab8825446da0)
+
+Breaker (Opus), 16 Dec 2026, focus secrets. Same Sample secret (`film.breaker@example.com`, `Sample pass é1`, key
+`JBSWY3DPEHPK3PXP`). 20 film runs, all against 127.0.0.1. Stubs were copied to
+`/tmp/claude-0/s/307718573773/scratchpad/breaker4/`, and `stub.mjs` has 6 new modes. Command, from `P/prototype/studio`:
+`bash breaker4/run.sh MODE PORT '<json>' [name]` (`STUB=rstub.mjs` for the React page), which pipes the secret into
+`check_r15_staging_walk.ts http://127.0.0.1:PORT --film`. Frames were pulled at 2 fps with Playwright's ffmpeg.
+
+### r3-1: fixed
+- `rstub.mjs` (React 19.2.7, a controlled `type="password"` field, the same pattern as staging's
+  `password-sign-in.tsx:190`): exit 0. All six PASS lines print, then "one video, 1440 x 900: film-signin.webm (101 kB)".
+  WALK_FILM holds exactly `film-signin.webm`, and stderr is empty.
+- Frames (`breaker4/grid-react.png`): the sign-in card, then the email typed, then the password as dots while typed and
+  after, then the code step "For film.breaker@example.com", then the code typed. The password is never shown in clear.
+- `reactok` (plain DOM that copies the value into the `value` attribute on each input, the way React does): exit 0, one video.
+
+### The fix opened no hole: every earlier reproduction still fails closed
+`flipnext`, `blink`, `homelate`, `inval`, `placeholder`, `pseudo`, `spaced` (password in clear), `setupblink`,
+`setuplate`, `setup` (set-up step or key), `flip`, `echo` (password in clear) and `stuck` (Home not reached): each
+exits 1 with its fixed FAIL line and "the recording was deleted". WALK_FILM is empty afterwards and stderr is empty (13 runs).
+
+### Attacks on the exclusion itself (React-style value attribute kept in sync in each)
+- **`styled`: the field stays `type="password"` and an author style sets `-webkit-text-security:none !important`.**
+  Exit 0 and the video is kept, but the frames show only dots (`breaker4/crop-attack.png`, top row). Chromium masks
+  a password field regardless of author CSS, so nothing leaks. Not realistic, and not a finding.
+- **`attrpseudo`: a second `input type="password"` whose `value` attribute mirrors the password, with
+  `::before`/`::after { content: attr(value) }` and `appearance:none`.** Exit 0 and the video is kept. The frames show
+  that second box with dots only, and no pseudo-element text is drawn, because Chromium draws no pseudo-elements on an
+  `<input>` (`crop-attack.png`, bottom row). CSS `attr()` reads only the element's own attribute, and any other element
+  or attribute that holds the value still counts in the look. Not a hole, and not a finding.
+- **`flipattr`: the value attribute holds the password, and at Next the field turns to `type="text"` for 300 ms.** Exit
+  1: "the page showed the password in clear, or a password field stopped being one". No video. The observer
+  caught the flip. Held.
+- **`swap` / `swaplong`: the password field is replaced by a new `type="text"` input holding the password (value and
+  attribute) for 80 ms or 400 ms, then put back.** Both exit 1 with the same FAIL line and no video. Held, including
+  the 80 ms case, which is shorter than the 150 ms watch interval.
+- By reading: `saw ||= r` means a later empty interval look can no longer overwrite a sighting from an earlier look
+  that overlapped it. The exclusion matches only `input[type="password"]` in the clone, so it can only narrow the
+  look by that one attribute. A field that the selector misses keeps its value attribute in the look, and the film
+  fails closed (a false fail, never a leak).
+
+### New findings
+None. The hostile-page limits noted in round 3 (`proto`, `zw`, `shadow`, `iframe`, `canvas`, `navflip`, `override`,
+`textblink`) are unchanged by this diff. They remain noted limits of a test tool, not open findings: each needs a page
+built to defeat the watch, staging's sign-in has none of them, and they reach only the video.
+
+### What held
+- stdout and stderr in all 20 runs: no email, password, key or code. The only 6-digit numbers are the scratchpad path's
+  digits. stderr was empty in every run.
+- Every failure exits 1 with WALK_FILM empty. Every success leaves exactly `film-signin.webm`.
+- The checkout is unchanged apart from this section (`git status` clean before the append, HEAD at 06fcc0a2).
+
+Scripts, outputs and frames: `/tmp/claude-0/s/307718573773/scratchpad/breaker4/` (`out-<mode>/`, `fr-<mode>/`,
+`grid-react.png`, `grid-attack.png`, `crop-attack.png`).
+
+Verdict: no open finding
