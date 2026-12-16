@@ -14,6 +14,7 @@ import { join } from "node:path";
 import { fundsPdf } from "../../acceptance/lib/fixtures.ts";
 import { countryOptions } from "../../engine/runtime/client-words.ts";
 import { STUDIO } from "./core.ts";
+import type { DemoFrontOfficeFile } from "./demo-front-office.ts";
 import { sampleFamilyFile } from "./sample-case.ts";
 import type { StoryValidated } from "./sample-validated.ts";
 
@@ -482,7 +483,31 @@ async function copyOf(r: Routes, officer: string, caseId: string, i: { form?: st
   throw new Stop(`Fill ${i.form}: still filling after 90 s`);
 }
 
-/** C10.2 row 16: the thin second case, opened on release 1 by the case officer (before release 2 goes out). */
+/** QA-1307: a person's name as the Clients page shows it, for matching one person: spaces and letter case aside. */
+export const personKey = (v: string) => v.normalize("NFKC").replace(/\s+/g, " ").trim().toLowerCase();
+
+/** QA-1307: whether the demo front office (samples/demo-front-office.json) signs this person's retainer, which wins the
+ *  prospect and so makes them the firm's client (FO-8, case-clients/prospect-won.ts). */
+export function wonInFrontOffice(name: string, file: Pick<DemoFrontOfficeFile, "leads"> = JSON.parse(readFileSync(join(STUDIO, "samples", "demo-front-office.json"), "utf8"))): boolean {
+  return file.leads.some((l) => l.retainer?.signed === true && personKey(`${l.givenNames} ${l.familyName}`) === personKey(name));
+}
+
+/** QA-1307: `find` read again until it gives a client id, at most `waitMs` (then null). A won prospect's client is made by
+ *  the won-prospect poll (case-clients/live.ts, about every 10 s), not at once when the retainer is signed. */
+export async function waitForClient(find: () => Promise<string | null>, waitMs = 0, stepMs = 1_000): Promise<string | null> {
+  const until = Date.now() + waitMs;
+  for (;;) {
+    const id = await find();
+    if (id || Date.now() >= until) return id;
+    await new Promise((res) => setTimeout(res, stepMs));
+  }
+}
+/** How long the thin case waits for the won prospect's client: the poll's 10 s, a few times over. */
+export const WON_CLIENT_WAIT_MS = 60_000;
+
+/** C10.2 row 16: the thin second case, opened on release 1 by the case officer (before release 2 goes out). QA-1307: when
+ *  its principal is already the firm's client (won by the demo front office), the step opens it from that client's offer
+ *  instead (features/checkpoint/125-thin-case.ts); this is the opening for a principal who is no client yet. */
 export async function openThinCase(r: Routes, combinationId: string, s: StorySample = storySample()): Promise<{ caseId: string | null; release: number | null; why: string | null }> {
   const t = s.thin_case;
   const made = await r.call("user-O", "POST", "/runtime/cases", { combinationId, reference: t.reference, clientActor: t.client, principal: { displayName: t.principal }, idempotencyKey: "sample-vv-thin-1" });

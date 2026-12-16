@@ -20,6 +20,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { isDemoWorkspace, STUDIO, VAR_ROOT } from "./core.ts";
 import { ownerContext, readDemoFrontOffice, type DemoFrontOfficeFile } from "./demo-front-office.ts";
+import { personKey as nameKey, storySample } from "./finished-story.ts";
 import { firmIdByKey } from "./firms.ts";
 import { sampleFirmKeys } from "./platform/seed-sample-firms.ts";
 import { firmScope, withFirm } from "./platform/firm-scope.ts";
@@ -46,7 +47,32 @@ export const readResidue = (file = RESIDUE_NAMES): RegExp[] =>
 export const residueHit = (name: string, pats: RegExp[]) => pats.some((p) => p.test(name));
 const nameOf = (p: { givenNames: string | null; familyName: string | null } | null) => [p?.givenNames, p?.familyName].filter(Boolean).join(" ");
 
-export type GoldenCheck = { valuedStages: string[]; submitted: number; filings: number; residueLeft: string[]; ok: boolean; outOfDate?: string[]; readiness?: FamilyReadiness };
+export type GoldenCheck = { valuedStages: string[]; submitted: number; filings: number; residueLeft: string[]; twiceAsClient: string[]; thinCase: ThinCase; ok: boolean; outOfDate?: string[]; readiness?: FamilyReadiness };
+
+// ---- QA-1307: one client record per person on the Clients page (FO-8: a won prospect is the person's client; a case
+// opened for that person reuses it, CS-K1). A person is the same person when two records share their front-office person,
+// or, as the Clients page shows them, their kind and name (spaces and letter case aside).
+export type ClientRow = { clientNumber: number; displayName: string; displayKind: string; foPersonId: string | null };
+const personKey = (c: ClientRow) => `${c.displayKind}:${nameKey(c.displayName)}`;
+/** QA-1307 (review I2): the finished story's thin case (DEMO.md row 16) in the Sample firm, by its reference: opened, and
+ *  held by a client named as its principal (so a missing case can never make "each person once" pass). */
+export type ThinCase = { reference: string; opened: boolean; client: string | null };
+/** Each person with two or more client records, as "Tomas Novak (CL-00001, CL-00003)"; empty when each person is listed once. */
+export function twiceAsClient(rows: ClientRow[]): string[] {
+  const parent = rows.map((_, i) => i);
+  const root = (i: number): number => (parent[i] === i ? i : (parent[i] = root(parent[i])));
+  const first = new Map<string, number>();
+  rows.forEach((c, i) => {
+    for (const k of [personKey(c), ...(c.foPersonId ? [`fo:${c.foPersonId.toLowerCase()}`] : [])]) {
+      const j = first.get(k);
+      if (j === undefined) first.set(k, i); else parent[root(i)] = root(j);
+    }
+  });
+  const groups = new Map<number, ClientRow[]>();
+  rows.forEach((c, i) => groups.set(root(i), [...(groups.get(root(i)) ?? []), c]));
+  return [...groups.values()].filter((g) => g.length > 1).map((g) => g.sort((a, b) => a.clientNumber - b.clientNumber))
+    .map((g) => `${g[0].displayName} (${g.map((c) => `CL-${String(c.clientNumber).padStart(5, "0")}`).join(", ")})`);
+}
 
 // ---- QA-1081: the family case as Forms and Ready to file show it (the routes' own answers; only the fields read here)
 type FormCopyView = { out_of_date: boolean; stale: boolean; locked: unknown };
@@ -147,20 +173,39 @@ export async function checkGolden(db: PrismaClient, workspaceId: string, familyC
     residueLeft = [...new Set(names.filter((n) => residueHit(n, pats)))];
   });
   let best = { submitted: 0, filings: 0 }, bestCase: string | null = familyCaseId;
+  const twice: string[] = [];
+  const thin = storySample().thin_case;
+  let thinCase: ThinCase = { reference: thin.reference, opened: false, client: null };
   for (const key of sampleFirmKeys()) {   // IJ-2: the Local seed's Sample firms
     const fid = await firmIdByKey(db, key);
     if (!fid) continue;
     await withFirm(fid, async () => {
+      // QA-1307: the firm's Clients page (clients.ts list: the workspace's clients of the firm's key), each person once.
+      const clients = await db.caseClient.findMany({ where: { workspaceId, firmKey: key }, select: { clientNumber: true, displayName: true, displayKind: true, foPersonId: true } });
+      twice.push(...twiceAsClient(clients).map((t) => (key === file.firmKey ? t : `${t} in ${key}`)));
+      if (key === file.firmKey) {
+        const kase = await db.case.findFirst({ where: { workspaceId, firmKey: key, reference: thin.reference }, select: { client: { select: { clientNumber: true, displayName: true } } } });
+        const c = kase?.client ?? null;
+        thinCase = { reference: thin.reference, opened: !!kase && !!c && nameKey(c.displayName) === nameKey(thin.principal), client: c ? `${c.displayName} (CL-${String(c.clientNumber).padStart(5, "0")})` : null };
+      }
       const rows = await db.filing.findMany({ where: { workspaceId, firmId: fid, active: true, ...(familyCaseId ? { caseId: familyCaseId } : {}) }, select: { caseId: true, record: { select: { id: true } } } });
       const by = new Map<string, { submitted: number; filings: number }>();
       for (const r of rows) { const c = by.get(r.caseId) ?? { submitted: 0, filings: 0 }; c.filings++; if (r.record) c.submitted++; by.set(r.caseId, c); }
       for (const [id, c] of by) if (c.submitted > best.submitted || (c.submitted === best.submitted && c.filings > best.filings)) { best = c; bestCase = id; }
     });
   }
-  const base = valuedStages.length >= MIN_VALUED_STAGES && best.submitted >= MIN_SUBMITTED && residueLeft.length === 0;
+  const base = valuedStages.length >= MIN_VALUED_STAGES && best.submitted >= MIN_SUBMITTED && residueLeft.length === 0 && twice.length === 0 && thinCase.opened;
   // QA-1081: without the routes (a unit read) the two reads are not made and say so; the server always makes them.
   const fam = read && bestCase ? await readFamily(read, bestCase) : null;
-  return { valuedStages, ...best, residueLeft, ...(fam ?? {}), ok: base && (!read || (!!fam && familyReads(fam))) };
+  return { valuedStages, ...best, residueLeft, twiceAsClient: twice, thinCase, ...(fam ?? {}), ok: base && (!read || (!!fam && familyReads(fam))) };
+}
+
+/** QA-1307: the firm's first person client named `name` (as the Clients page shows it: spaces and letter case aside), or null. */
+export async function personClientOf(db: Pick<PrismaClient, "caseClient">, workspaceId: string, firmId: string, firmKey: string, name: string): Promise<string | null> {
+  return withFirm(firmId, async () => {
+    const rows = await db.caseClient.findMany({ where: { workspaceId, firmKey, displayKind: "PERSON" }, orderBy: { clientNumber: "asc" }, select: { id: true, displayName: true } });
+    return rows.find((c) => nameKey(c.displayName) === nameKey(name))?.id ?? null;
+  });
 }
 
 export const lastLine = (path: string): Record<string, unknown> | null => {
