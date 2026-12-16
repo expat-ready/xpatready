@@ -9,7 +9,7 @@ export const MyTerms = z.object({ pending: z.array(TermsVersion), note: z.string
 export type MyTerms = z.infer<typeof MyTerms>;
 /** GET /api/platform/terms/acceptances. */
 export const Acceptances = z.object({
-  nextCursor: z.string().nullable(), note: z.string(),
+  nextCursor: z.string().nullable(), note: z.string(), zone: z.string(),
   acceptances: z.array(z.object({ id: z.string(), staffId: z.string(), staffName: z.string(), versionId: z.string(), kind: z.string(), version: z.string(), url: z.string(), acceptedAt: z.string(), forFirm: z.boolean() })),
 });
 export type Acceptances = z.infer<typeof Acceptances>;
@@ -29,6 +29,11 @@ export const versionWords = (version: string) => {
   if (!m || !d || d.getUTCDate() !== +m[3] || d.getUTCMonth() !== +m[2] - 1) return version;
   return d.toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" }).replace("Sept", "Sep");
 };
+/** QA-922: a moment in words in the firm's zone, "8 Dec 2026, 20:34" (never the browser's all-number toLocaleString()). */
+export const momentWords = (iso: string, zone: string) => new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit", hourCycle: "h23", timeZone: zone })
+  .format(new Date(iso)).replace("Sept", "Sep").replace(" at ", ", ");
+/** "Toronto time" for America/Toronto, "UTC" for UTC: the zone named once under the table. */
+export const zoneWords = (zone: string) => (zone === "UTC" ? "UTC" : `${(zone.split("/").pop() ?? zone).replace(/_/g, " ")} time`);
 /** Only an https link, or a path on this site (never "//host", break m2), is shown as a link: a stored url is data. */
 export const safeUrl = (url: string) => {
   if (/^\/(?![/\\])./.test(url)) return url;

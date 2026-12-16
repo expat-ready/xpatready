@@ -3,13 +3,15 @@
 import { Body, Controller, Get, HttpCode, Inject, Post, Query, Req } from "@nestjs/common";
 import { AnyStaff, PermissionKeys, staffOf, type StaffContext } from "../identity/keys.ts";
 import { PlatformTerms } from "./service.ts";
+import { OFFICE_CLOCK } from "../settings/offices/clock.ts";
+import type { OfficeClockPort } from "../../../../ports/offices.ts";
 import { parseInput, query } from "../http/input.ts";
 
 type R = { platform?: StaffContext };
 
 @Controller("api/platform")
 export class PlatformTermsController {
-  constructor(@Inject(PlatformTerms) private readonly t: PlatformTerms) {}
+  constructor(@Inject(PlatformTerms) private readonly t: PlatformTerms, @Inject(OFFICE_CLOCK) private readonly offices: OfficeClockPort) {}
 
   /** The current versions this person must accept (an Owner also sees the firm's terms no Owner has accepted). */
   @Get("me/terms") @AnyStaff("a person's own pending terms")
@@ -20,5 +22,10 @@ export class PlatformTermsController {
 
   /** The firm's acceptances: who, when and which version, newest first, a page at a time (?limit=1..200, ?cursor=). */
   @Get("terms/acceptances") @PermissionKeys("agent/settings:list")
-  acceptances(@Req() r: R, @Query() q: Record<string, unknown>) { const { cursor, limit } = parseInput(query("cursor", "limit"), q); return this.t.acceptances(staffOf(r), { cursor, limit }); }   // PF-28 part 2b
+  async acceptances(@Req() r: R, @Query() q: Record<string, unknown>) {   // PF-28 part 2b
+    const { cursor, limit } = parseInput(query("cursor", "limit"), q), s = staffOf(r);
+    // QA-922: the firm's zone, so the page writes "8 Dec 2026, 20:34" in it (not the browser's zone).
+    const [list, zone] = await Promise.all([this.t.acceptances(s, { cursor, limit }), this.offices.zoneFor(s.firmId, null)]);
+    return { ...list, zone };
+  }
 }
