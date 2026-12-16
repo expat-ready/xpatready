@@ -13,7 +13,7 @@ What changed: eight places where the words on a screen misled or led nowhere now
 3. QA-353 (Fill from documents): with a document on file that no reader takes a fact of this section from, the answer names it and says to type the answers; it no longer asks to upload a document already uploaded.
 4. QA-436 (Representative's review): once every filing in the round is approved, the page says so and offers "Open Ready to file"; the round lists its filings in the case's filing order (the principal's first), not the order they were ticked.
 5. QA-378 (Representative's review): a withdrawal for a different file is worded as a file change. The stamp line says "Stamped on <day> with an earlier validated copy: not the file filed now", the tooltip names the file, and the button reads "Re-approve 1 form with the file now filed". "An online form has none" is said only on an Online form.
-6. QA-435 (Documents tab, preview, client question): "(M3)" and "(CIC on the form)" are gone from the screens (the official question text "contacted by CIC" is kept).
+6. QA-435 (Documents tab, preview): "(M3)" is gone from the screens. Its "(CIC on the form)" part is not in this PR: that meaning is in released snapshots (see "Full CI" below).
 7. QA-1212 (Documents › a shared line): a principal whose age is not known yet is named "the principal applicant, once their birth date shows 18", the Lead's wording (#7119), not by name; the Who provides dialog keeps its rule.
 8. QA-368 (Client A's line about an adult): once the adult accepted their link, Resend says first that it ends the link in use, and asks before sending.
 
@@ -31,7 +31,7 @@ Each start-list row was re-read on main by the code its re-check cites, and the 
 | QA-353 | yes: `case-documents.ts:531` "upload it on the person's checklist line" | names the documents on file, "Type the answers." | QA-353 (4) |
 | QA-436 | yes: no next step; rows ordered by filingRound, id | "Review done" notice + Open Ready to file; rows in the case's filing order | QA-436 (5) |
 | QA-378 | yes: `tests/qa/check_qa378_file_withdrawal_words.ts` 1/2 | `stampFileWords`, `withdrawnTooltip`, `reapproveWords` | QA-378 (6); `check_qa378_file_withdrawal_words.ts` |
-| QA-435 | yes (narrowed): "(M3)" and "(CIC on the form)" | dropped | QA-435 (3) |
+| QA-435 | yes (narrowed): "(M3)" (the "(CIC on the form)" part handed back, see Full CI) | dropped | QA-435 (3) |
 | QA-1212 | yes: no "once their birth date shows 18" on main | `once_18` on the provider; the words by the Lead | QA-1212 (4); `check_c614_providers.ts` |
 | QA-368 | yes: Resend sends at once, no words | the words before the press, and a confirm | QA-368 (4) |
 
@@ -72,6 +72,13 @@ Duplicate check: searched open PRs (46, records PRs included) and origin `claude
 * Nit 3: Open Ready to file goes to `#readiness-h` (the Ready to file heading, as the case's other links); c83 walk 11r follows it: 26/26, exit 0. Nit 4: "Finding added by hand" and "Stage key details changed" for the two other bare-verb case lines (a FIX line). Nit 5: link-page's comment no longer says "Upload complete". All in 1deac8a5af.
 * Breaker round 1 (0166aaa4d7: Changes; `screens/BULK-MINOR-E/break-report.md`): F1 (Major) is I-1 above, fixed in 1deac8a5af. F2 (Minor, a double click on "Send a new link" sent two links; the one-press Resend on main has the same race): the dialog's button holds the press by a ref until the send settles, in a5c41d02e4. F3 (Minor, QA-353 named another person's document, such as an absent parent's passport copy): only documents about this person are named, in a5c41d02e4. F4 (QA-1130 had no test line): QA-1130 is out (I-2).
 * After round 1: `check_bulk_minor_e.ts` 39/39 (QA-1130's 2 lines out, 4 in), typecheck no new errors; `run-suites.sh --only` c65_documents_api 74/74, c616_privacy 48/48, c616_privacy_browser 52/52, exit 0; c83_review_browser 26/26 (walk 11r to `#readiness-h`).
+
+## Full CI on c6fba572a8 (after the PR was readied)
+* `parts (19)`: `check_bk16_family_forms_api.ts` failed twice. This PR's cause: QA-435's change to the research-contact meaning in `samples/own-yes-no.json` is in released snapshots, so every pinned case's release fingerprint moved (P-496 (1), A3). Fixed in 61df41d091: that file is main's again; `check_bulk_minor_e.ts` now checks the released meaning stays main's word for word. The "(CIC on the form)" part of QA-435 goes back to qa: rewording a released meaning is a release change, not a wording bulk. Question for the tech lead: who owns a release-text change like this?
+* `parts (14)`: `check_c45_supplies_browser.cjs` failed twice. This PR's cause: it read the Preview note's "(M3)". Fixed in f74e2c2a52: it reads "comes with the document reader".
+* `parts (21)`: `check_c41_section_order_browser.cjs` failed twice ("a move from a stale tab is refused in words"). It touches no file of this PR and passes 29/29 on this branch on a fresh isolated copy.
+* `parts (17)`: `check_runtime_r1c.cjs` (axe colour contrast on client-group-remove-confirm): main's known red, not this PR's (the brief: "that one failure is not yours").
+* Local, `run-suites.sh --only` on this branch after the fixes: bk16_family_forms_api 30/30, b52_own_yes_no 67/67, bulk_minor_e 38/38, c45_supplies_browser 29/29, c41_section_order_browser 29/29; exit 0.
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
 
