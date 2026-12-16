@@ -2,7 +2,7 @@ Title: screens: bulk Minor fixes, group D (dates, times, counts) — QA-922, QA-
 
 Shared contract (additive): `GET /api/platform/terms/acceptances` and `GET /api/platform/staff` each gain a `zone` field (the firm's zone, OfficeClockPort). No migration. Live AI off, US$0.
 
-Touches: prototype/studio/api/src/platform/terms/routes.ts, prototype/studio/web/src/modules/platform/terms/contract.ts, prototype/studio/web/src/modules/platform/terms/acceptances-page.tsx, prototype/studio/api/src/platform/staff-read/routes.ts, prototype/studio/web/src/modules/platform/staff/contract.ts, prototype/studio/web/src/modules/platform/staff/team-page.tsx, prototype/studio/engine/runtime/readiness.ts, prototype/studio/tests/check_c76_readiness.ts, prototype/studio/web/src/modules/system/banner-page.tsx, prototype/studio/web/src/modules/system/banner-contract.ts, prototype/studio/web/src/modules/platform/home/contract.ts, prototype/studio/web/src/modules/platform/import/contract.ts, prototype/studio/web/src/modules/platform/import/import-flow.tsx, prototype/studio/tests/check_tk4_task_hosts.ts, prototype/studio/tests/check_csnt1_timeline.ts, prototype/studio/tests/check_bulk_minor_d_dates.ts
+Touches: prototype/studio/api/src/platform/terms/routes.ts, prototype/studio/web/src/modules/platform/terms/contract.ts, prototype/studio/web/src/modules/platform/terms/acceptances-page.tsx, prototype/studio/api/src/platform/staff-read/routes.ts, prototype/studio/web/src/modules/platform/staff/contract.ts, prototype/studio/web/src/modules/platform/staff/team-page.tsx, prototype/studio/engine/runtime/readiness.ts, prototype/studio/tests/check_c76_readiness.ts, prototype/studio/web/src/modules/system/banner-page.tsx, prototype/studio/web/src/modules/system/banner-contract.ts, prototype/studio/web/src/modules/platform/home/contract.ts, prototype/studio/tests/check_pf18h_home_browser.ts, prototype/studio/web/src/modules/platform/import/contract.ts, prototype/studio/web/src/modules/platform/import/import-flow.tsx, prototype/studio/tests/check_tk4_task_hosts.ts, prototype/studio/tests/check_csnt1_timeline.ts, prototype/studio/tests/check_bulk_minor_d_dates.ts
 
 **Bulk Minor lane D (dates, times, counts).** Item: none (lead). The founder's ask of 16 Dec: bulk PRs so the open-bug count moves. Each bug in its own commit with a check that fails before and passes after. Builders never edit qa/BUGS.md (P-314): qa closes the rows on its retest.
 
@@ -35,11 +35,34 @@ Note: #7005's body names QA-922 and QA-311 only to say it leaves them out (their
 * `run-suites.sh --only` on the touched areas exits 0.
 * Stop after 3 tries on any one bug, then drop it and say why here.
 
-Mutation: (filled at the end)
+Mutation: QA-311 — take `&& dayWords(f.outOfDate.since)` out of the out-of-date words in `engine/runtime/readiness.ts` → `check_c76_readiness.ts` 89/92 (BR-9 1, r2 m5 and QA-311 fail: "changed on 2026-11-08"); put back: 92/92.
 
 Docs read: none (no new library API; `Intl.DateTimeFormat` options already used in these modules)
 
+## What each commit fixes, and its check
+| Row | Commit | Fix | Check (fails on main, passes here) |
+|---|---|---|---|
+| QA-922 | c6abdaaeff | `GET /api/platform/terms/acceptances` answers the firm's zone (OfficeClockPort `zoneFor(firm, null)`); Settings › Terms writes "8 Dec 2026, 20:34" in it and "Times in Toronto time." once under the table | `check_bulk_minor_d_dates.ts` QA-922 (3 lines); qa's `tests/qa/check_qa920_922_clock_words.ts` QA-922 line now PASS |
+| QA-1365 | 58d200bb63 | `GET /api/platform/staff` answers the firm's zone; Team writes Last sign-in (and an invitation's Works until) in words in it, the zone named under the table | QA-1365 (2 lines) |
+| QA-311 | 3b55002665 | Ready to file's out-of-date fallback words use `dayWords` (Toronto, "7 Nov 2026"), as the item's own words; the line's key still uses `dayOf` | `check_c76_readiness.ts` QA-311 and r2 m5 (BR-9 1 updated to the words) |
+| QA-873 | 90b74276a2 | Banner History: a banner ended at or before its start reads "Cancelled before it started: firms never saw it. Was to start <time>" and "Cancelled by <name>, <time>" | QA-873 (3 lines); qa's `tests/qa/qa_r114_qa873.ts` (below) |
+| QA-1310 (Home caption) | f497449d09 | Home's Needs you and Today cards name the zone as the Tasks card does ("Times in Toronto time.") | QA-1310 (2 lines); `check_pf18h_home_browser.ts` reads the new caption |
+| QA-1251 | 42c57edb09 | an open-cases import's button reads "Import 1 case" / "Import 0 cases"; the People merge note shows only for People | QA-1251 (3 lines) |
+| QA-841 | 656758bc11 | TK7 takes 22023 as the localtime row's refusal on a server without that zone (that row only) | `check_tk4_task_hosts.ts`: 23/24 on main in this container, 24/24 here; QA-841 line |
+| QA-1280 | 75d62a45fb | DW14's "later" day is the day after the latest planted line (+60 s), not after the note | QA-1280 line; `check_csnt1_timeline.ts` 36/36 |
+
+Not fully closed, said for qa:
+* QA-873's "keeps the window it was planned for": End on a scheduled banner sets its end to its start by design (the one-at-a-time exclusion constraint then frees the window), so the planned end is not stored; History now says it was cancelled and when it was to start. Keeping the planned end needs a column (a migration): question below.
+* QA-1310: only the Home caption part (the part shard 4 found still open); the other five date forms on the film path stay open (several are #7005's).
+
 ## Explainer
-What changed: (filled at the end)
+What changed: eight Minor rows about dates, times and counts. Terms and Team wrote dates as "12/8/2026, 1:34:57 AM" in the browser's zone; they now write "8 Dec 2026, 20:34" in the firm's zone and name it. Ready to file's out-of-date line named the UTC day as 2026-11-08 beside the item's "7 Nov 2026"; it now names the Toronto day in words. Banner History says when a scheduled banner was cancelled before it ran. Home names its zone one way. An open-cases import counts cases. Two checks no longer fail by the clock or the server's zone files.
+Why: STANDARDS (times in the firm's zone, one date form per screen) and EXPERIENCE (plain words); open Minor rows (the founder's ask of 16 Dec).
+What could break: a check reading the old words (the three that did are updated: check_c76_readiness.ts, check_pf18h_home_browser.ts); two API answers gain `zone` (additive; every web reader of `/api/platform/staff` parses it through the same `StaffList`).
+
+Card unchanged: api-platform and web-shell cards: no entry point, table or invariant changes (two additive answer fields); `api/src/MODULE.cases.md` is 41 lines on main already (module-cards.py's one FAIL, not touched here).
+
+## Questions
+* For the tech lead: QA-873's planned end. Recommendation: a nullable `planned_end_at` on `plat_banner`, written by End on a scheduled banner, shown in History; a small migration, so its own row, not this bulk PR.
 
 Duplicate check: searched open PRs (45, bodies and files), every origin claude/ branch's qa/reviews/*.pr-body.md, BACKLOG.md and qa/BUGS.md for each ID; found #7005 and #7007 (rows skipped above), none for the rows taken.
