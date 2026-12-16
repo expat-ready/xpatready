@@ -26,6 +26,13 @@ Restored the old sentence in `service.ts`: `check_conflict_plain_words.ts` faile
 * `tsx studio/tests/check_conflict_plain_words.ts`: 5 passed, 0 failed, exit 0.
 * `tsx studio/tests/check_fo13c_conflict.ts`: 46 passed, 0 failed, exit 0.
 * Mutation as above: exit 1.
+* `node product/tools/graph.mjs --check`: exit 0. `count-any.mjs --against origin/main`: 413 at base, 413 now, exit 0.
+* `run-suites.sh --changed` selects ALL for this change set, so (per `/next` §4) only the touched files' suites ran here; the PR's GitHub check runs the rest.
+* Reviewer round 1 on 10fcfefd5b: Approve, 0 Important; the reviewer also ran `check_fo13s_conflict_browser.ts` on an isolated copy (:4446): 41/41 passed, the sentence reads well under the dialog's "Searches past and current clients…" line and under the page's "Cleared: …" line. Journey score 8.5/10 (scripted journeys only). Record: `screens/CONFLICT-PLAIN-WORDS/review.md`.
+
+## Review answers (round 1)
+* Nit, `service.ts:40` "Other parties on cases" could name sponsors, employers and family members: not taken. The brief's own example is this sentence, and naming the kinds of party would add domain words no requirement here gives (AGENTS rule 4).
+* Pre-existing, `gate.ts:18` (`REQUIRED`) still shows "(our rule on Code SOR/2022-128 s. 5, 15; Unconfirmed: no counsel)" in the panel before the first check: outside this row's touch list; put as a question below.
 
 Duplicate check: the brief's read of origin/main 9ffecf842b at 16:47 IST (no open PR touches `service.ts`); searched again on 9ffecf842b: `BACKLOG.md`, `qa/BUGS.md` (QA-1363), `main`'s code (`NOT_SEARCHED` is defined and read only in `service.ts` and `check_fo13c_conflict.ts`; the browser check `check_fo13s_conflict_browser.ts` does not read the sentence); none.
 
@@ -39,6 +46,7 @@ Cost: US$0. Context share: about 15%.
 At :4400, open a prospect's conflict check: under the matches the line reads "Other parties on cases are not searched."
 
 ## Questions
+* For the tech lead: the reviewer notes QA-1363's other half, the legal tag in `gate.ts:18`'s `REQUIRED` line shown before the first check. Recommendation: a separate small row for it after https://github.com/expat-ready/xpatready/pull/7005 and https://github.com/expat-ready/xpatready/pull/7369, and QA-1363 stays open with this half marked done.
 * For the tech lead: the old sentence is still quoted in records (`BACKLOG.md`, `qa/BUGS.md`, `design/lead-b-briefs/FO-13c.md`, `screens/FO-13s2-conflict/concept.md` and `challenge.md`, two qa reports). They are history or records outside this row's touch list, so this PR leaves them. Recommendation: the concept's copy line moves to the new sentence at the Lead's next records pass.
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
