@@ -203,7 +203,7 @@ export class InvoiceDrafts {
   /** PUT /api/front-office/money/invoices/:id/case (QA1321-INVOICE-CASE; qa QA-1321): the draft's case, or null for none.
    *  The person who started the draft, or someone who may edit invoices (addLine's rule). The case is one the caller sees
    *  (the one 404) and the invoice's client's (422 at caseId), by the helper trust uses. An issued invoice's case is
-   *  fixed (409, nothing written). The same case again writes nothing; a change is one audit line with before and after. */
+   *  fixed (409, nothing written), and so is a draft's that holds credit (409 CREDIT_APPLIED, the database's rule). The same case again writes nothing; a change is one audit line with before and after. */
   async setCase(ctx: StaffContext, invoiceId: string, body: unknown): Promise<InvoiceView> {
     if (!UUID.test(invoiceId)) notFound("invoice");
     const b = parse(CaseIn, body);
@@ -221,7 +221,12 @@ export class InvoiceDrafts {
       if (b.caseId && !party) return notFound("case");   // a draft with no client has no case of its client's
       const caseId = b.caseId ? await caseOfClient(tx, firmId, scope === "ALL" ? "ALL" : scope.cases, b.caseId, party!) : null;
       if (caseId === inv.caseId) return this.view(tx, ctx.firmId, id);
-      await tx.moneyInvoice.update({ where: { firmId_id: { firmId, id } }, data: { caseId } });
+      try {
+        await tx.moneyInvoice.update({ where: { firmId_id: { firmId, id } }, data: { caseId } });
+      } catch (e) {   // the database's rule (FO-7ts B8): credit is held per party and case, so a draft holding credit keeps its case
+        if (/this invoice holds credit/.test(String((e as Error).message))) problem(409, "Not possible now", "Credit is applied to this draft, and credit belongs to one client and case: reverse that credit first, then change the case. Nothing was saved.", { code: "CREDIT_APPLIED" });
+        throw e;
+      }
       await this.audit.record(tx, { firmId: ctx.firmId, actor: `staff:${ctx.staffId}`, action: "invoice.case_changed", entity: "money_invoice", entityKey: id,
         summary: caseId ? "Case of a draft invoice set." : "Case of a draft invoice removed.", detail: { invoiceId: id }, before: { caseId: inv.caseId }, after: { caseId } });
       return this.view(tx, ctx.firmId, id);

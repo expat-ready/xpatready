@@ -10,6 +10,7 @@
 //   C4  PUT …/invoices/:id/case on a draft: sets, keeps (the same case again writes no second audit line), removes
 //       (null); one audit line per change with before and after; through it too the issued invoice reaches the portal.
 //   C5  an issued invoice: 409 ISSUED, row and audit unchanged; C6 someone else's draft without agent/invoice:edit: 403.
+//   C8  a draft that holds applied credit keeps its case (the database's rule, FO-7ts B8): 409 CREDIT_APPLIED, never a 500.
 //   C7  GET …/invoices/:id/cases (the picker's list): the client's own cases the caller sees, never another client's;
 //       a caller who sees no case gets an empty list; another firm's invoice is 404.
 // Sample people and amounts only; US$0, live AI off. Run from prototype/:
@@ -142,6 +143,18 @@ try {
   const noSession = await put("", id6, { caseId });
   ok("Q1321 C6 fail: no session is 401", noSession.status === 401 && stored(id6) === "", noSession.status);
 
+  // ----------------------------------------------------------------------------------------------------- C8 (a draft holding credit)
+  // Credit is held per party and case (FO-7ts B8, the database's rule). No route applies credit to a draft yet, so the
+  // credit is planted as check_fo7ts_money_settings.ts plants it: 200.00 kept from an overpaid invoice, applied to a draft.
+  const d8 = await api(TR, "POST", M, { personId: personA, currency: "CAD" }), over = String(d8.body?.id ?? ""); await issue(TR, over, 100000);
+  const pay8 = sql(`insert into money_payment (firm_id, invoice_id, method, amount_minor, currency, received_into, received_at, idempotency_key, recorded_by) values ('${firmA}', '${over}', 'E_TRANSFER', 120000, 'CAD', 'OPERATING', now(), 'qa1321-${F.run}-over', 'seed:QA1321') returning id`);
+  const credit = (kind: string, minor: number, col: string, ref: string) => sql(`insert into money_credit_entry (id, firm_id, person_id, case_id, kind, amount_minor, currency, ${col}, created_by) values (gen_random_uuid(), '${firmA}', '${personA}', null, '${kind}', ${minor}, 'CAD', '${ref}', 'seed:QA1321') returning id`);
+  const dc = await api(TR, "POST", M, { personId: personA, currency: "CAD" }), idC = String(dc.body?.id ?? "");
+  await api(TR, "POST", `${M}/${idC}/lines`, { kind: "FEE", description: "Professional fee: follow-up (Sample)", unitMinor: 30000 });
+  const kept = credit("KEPT", 20000, "payment_id", pay8), applied = credit("APPLIED", -20000, "invoice_id", idC);
+  const pinned = await put(TR, idC, { caseId });
+  ok("Q1321 C8 fail: a draft that holds applied credit keeps its case: 409 CREDIT_APPLIED in words (never a 500), nothing written",
+    !!kept && !!applied && pinned.status === 409 && pinned.body?.code === "CREDIT_APPLIED" && stored(idC) === "" && changed(idC) === 0, { kept, applied, pinned: [pinned.status, pinned.text.slice(0, 240)] });
   // ----------------------------------------------------------------------------------------------------- C7 (the picker's list)
   type Choices = { items?: { caseId: string; caseLabel: string | null }[] };
   const label = sql(`select case_number from runtime_case where id = '${caseId}'`);

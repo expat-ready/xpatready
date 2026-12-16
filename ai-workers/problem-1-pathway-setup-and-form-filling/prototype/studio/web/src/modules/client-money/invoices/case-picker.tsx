@@ -28,9 +28,9 @@ export function CaseSelect({ choices, value, onChange, error, disabled, current 
 /** A saved draft's case, on its detail page (shown only while the reader may edit the draft: EDIT in allowedActions). */
 export function DraftCase({ invoiceId, caseId, caseLabel }: { invoiceId: string; caseId: string | null; caseLabel: string | null }) {
   const token = useStaffToken(), qc = useQueryClient();
-  const [picked, setPicked] = React.useState(caseId ?? ""), [error, setError] = React.useState<string | null>(null), [failed, setFailed] = React.useState<string | null>(null);
+  // What the person chose and has not saved yet; null shows the draft's own case (so a fresh read never needs an effect).
+  const [choice, setPicked] = React.useState<string | null>(null), picked = choice ?? caseId ?? "", [error, setError] = React.useState<string | null>(null), [failed, setFailed] = React.useState<string | null>(null);
   const [busy, setBusy] = React.useState(false), [done, setDone] = React.useState<string | null>(null);
-  React.useEffect(() => { setPicked(caseId ?? ""); }, [caseId]);
   const cases = useQuery({ queryKey: ["fo", "money", "invoice-cases", token, invoiceId], enabled: !!token, retry: false,
     queryFn: async () => CaseChoices.parse(await staffApi(`/front-office/money/invoices/${encodeURIComponent(invoiceId)}/cases`)) });
   const save = async (e: React.FormEvent) => {
@@ -42,6 +42,7 @@ export function DraftCase({ invoiceId, caseId, caseLabel }: { invoiceId: string;
       const label = cases.data?.items.find((c) => c.caseId === picked)?.caseLabel;
       setDone(picked ? `Saved: this draft is for case ${label ?? "chosen"}.` : "Saved: this draft has no case.");
       await qc.invalidateQueries({ queryKey: ["fo", "money"] });
+      setPicked(null);   // the draft read again now holds it
     } catch (err) {
       const x = err instanceof StaffApiError ? err : null, atField = x?.status === 422 ? x.field("caseId") : null;
       if (atField) setError(atField); else setFailed(x?.message ?? "We could not save the case. Check your connection and try again.");
