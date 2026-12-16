@@ -1,0 +1,23 @@
+PASS  S-A@375 Immigration programs [Immigration programs] serious 0 critical 0 contrast 0 sideways no off-token radii 0
+PASS  S-B@375 Program structure [Program structure] serious 0 critical 0 contrast 0 sideways no off-token radii 0
+FAIL  S-C@375 Cases [Cases] serious 0 critical 0 contrast 0 sideways no off-token radii 0 (not swept in part 1) console errors 1
+FAIL  S-D@375 The family case [Priya Raman family · Visitor visa Open] serious 0 critical 0 contrast 0 sideways no off-token radii 0 (not swept in part 1) console errors 1
+FAIL  S-E@375 Client questionnaire [Client questionnaire · ExpatReady · Cases] serious 0 critical 0 contrast 0 sideways no off-token radii 0 (not swept in part 1) console errors 1
+PASS  P-content@375 Immigration programs (/content) [Immigration programs] serious 0 critical 0 contrast 0 sideways no off-token radii 0
+PASS  P-ai@375 AI work (/ai) [AI work] serious 0 critical 0 contrast 0 sideways no off-token radii 0
+PASS  S-A@1024 Immigration programs [Immigration programs] serious 0 critical 0 contrast 0 sideways no off-token radii 0
+PASS  S-B@1024 Program structure [Program structure] serious 0 critical 0 contrast 0 sideways no off-token radii 0
+FAIL  S-C@1024 Cases [Cases] serious 0 critical 0 contrast 0 sideways no off-token radii 0 (not swept in part 1) console errors 1
+FAIL  S-D@1024 The family case [Priya Raman family · Visitor visa Open] serious 0 critical 0 contrast 0 sideways no off-token radii 0 (not swept in part 1) console errors 1
+FAIL  S-E@1024 Client questionnaire [Client questionnaire · ExpatReady · Cases] serious 0 critical 0 contrast 0 sideways no off-token radii 0 (not swept in part 1) console errors 1
+PASS  P-content@1024 Immigration programs (/content) [Immigration programs] serious 0 critical 0 contrast 0 sideways no off-token radii 0
+PASS  P-ai@1024 AI work (/ai) [AI work] serious 0 critical 0 contrast 0 sideways no off-token radii 0
+PASS  S-A@1440 Immigration programs [Immigration programs] serious 0 critical 0 contrast 0 sideways no off-token radii 0
+PASS  S-B@1440 Program structure [Program structure] serious 0 critical 0 contrast 0 sideways no off-token radii 0
+FAIL  S-C@1440 Cases [Cases] serious 0 critical 0 contrast 0 sideways no off-token radii 0 (not swept in part 1) console errors 1
+FAIL  S-D@1440 The family case [Priya Raman family · Visitor visa Open] serious 0 critical 0 contrast 0 sideways no off-token radii 0 (not swept in part 1) console errors 1
+FAIL  S-E@1440 Client questionnaire [Client questionnaire · ExpatReady · Cases] serious 0 critical 0 contrast 0 sideways no off-token radii 0 (not swept in part 1) console errors 1
+PASS  P-content@1440 Immigration programs (/content) [Immigration programs] serious 0 critical 0 contrast 0 sideways no off-token radii 0
+PASS  P-ai@1440 AI work (/ai) [AI work] serious 0 critical 0 contrast 0 sideways no off-token radii 0
+
+12 passed, 9 failed (7 pages x 3 widths, light)
