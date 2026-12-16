@@ -83,7 +83,7 @@ export function PreparedActions({ r, name, compact, onDone }: { r: PreparedReque
     e.preventDefault();
     void once(async () => {
       try {
-        await staffApi(`/front-office/money/trust/requests/${encodeURIComponent(r.id)}/cancel`, { method: "POST", json: { reason } });
+        await staffApi(`/front-office/money/trust/requests/${encodeURIComponent(r.id)}/cancel`, { method: "POST", json: { reason, whilePrepared: true } });   // break B1: never cancels a request sent meanwhile
         setStopping(false);
         tell(`Not sent: ${what} is cancelled, with no number. The client is not emailed.`);
       } catch (x) {

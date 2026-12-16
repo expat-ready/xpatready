@@ -101,7 +101,7 @@ const prepared = async (given: string) => {
   const q = sql(`select coalesce((select q.id::text from money_trust_request q join fo_retainer_version v on v.id = q.retainer_version_id where v.retainer_id = '${d.body?.id ?? randomUUID()}'), '')`);
   return { ...p, q };
 };
-const ada = await prepared("Ada"), ben = await prepared("Ben"), cy = await prepared("Cy"), dee = await prepared("Dee"), eve = await prepared("Eve");
+const ada = await prepared("Ada"), ben = await prepared("Ben"), cy = await prepared("Cy"), dee = await prepared("Dee"), eve = await prepared("Eve"), fay = await prepared("Fay");
 const state = (q: string) => sql(`select coalesce(number, 'none') || ':' || (sent_at is not null)::text || ':' || (cancelled_at is not null)::text || ':' || amount_minor || ':' || coalesce(estimated_tax_minor::text, '-') from money_trust_request where id = '${q}'`);
 ok("FO-7s3r p2 setup: trust Yes, tax registered (Ontario, Sample), trust details empty; a Case Officer holds agent/invoice:show and not agent/payment:record; Ada, Ben, Cy and Dee each have one PREPARED deposit request, CAD 1,000.00 + 130.00, no number",
   coKeys === "agent/invoice:show" && ans.status === 200 && fo.failed.length === 0 && !!TPL && [ada, ben, cy, dee].every((x) => !!x.q && state(x.q) === "none:false:false:100000:13000"), [coKeys, ans.status, TPL, state(ada.q), state(ben.q), state(cy.q)]);
@@ -295,6 +295,16 @@ try {
   const staleKept = await kept(po, eve.q, /is cancelled: it is not sent\. Nothing was changed\./);
   ok("QA-845 fail (stale tab): Send on a request cancelled in another tab says the API's words, which stay once the row reads Cancelled, focus on them; nothing sent, no number",
     elsewhere.status === 200 && staleKept.ok && await po.locator('[data-prepared-said="warn"]').count() === 1 && state(eve.q).startsWith("none:false:true"), [elsewhere.status, staleKept, state(eve.q)]);
+  // QA-845 break B1: Fay's request is sent from another tab; Don't send on this page's old row must not cancel it (it
+  // has a number and the client was emailed), and the page says why.
+  await partyPage(po, fay.pid);
+  const sentElsewhere = await api(tR, "POST", `/front-office/money/trust/requests/${fay.q}/send`, {});
+  await acts(po, fay.q).filter({ hasText: /^Don.t send/ }).click();
+  await po.locator("[data-dont-send-reason]").waitFor();
+  await po.locator("[data-dont-send-reason]").fill("Not needed after all (Sample)"); await po.locator("[data-dont-send-submit]").click();
+  const sentKeptWords = await kept(po, fay.q, /is already sent, so Don't send no longer applies and it was not cancelled\./);
+  ok("QA-845 fail (break B1): Don't send in a stale tab on a request sent meanwhile cancels nothing (it stays sent, with its number) and says so, as a warning, focus on it",
+    sentElsewhere.status === 200 && sentKeptWords.ok && /^DR-\d+:true:false/.test(state(fay.q)) && await po.locator('[data-prepared-said="warn"]').count() === 1, [sentElsewhere.status, sentKeptWords, state(fay.q)]);
   ok("FO-7s3r p2 K (axe and widths): axe-core finds no serious or critical issue on the page, the refusal, both dialogs and the request page (1024 and 1440), and nothing scrolls sideways",
     axeAll.length === 0 && !wide, { axeAll, wide });
   ok("FO-7s3r p2 K: no script error on any page", errs.length === 0, errs.slice(0, 3));
