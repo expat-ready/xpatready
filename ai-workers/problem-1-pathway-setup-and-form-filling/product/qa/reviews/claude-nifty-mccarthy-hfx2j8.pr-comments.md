@@ -21,3 +21,8 @@ Reviewer: Approve 1f0a4044c4a20037415a2bd6aeb66e4ef106b7cf
 #   type change), fixed in 31a7162c44's parent commits with a fail run (ACCESS off: DP12 fails); its diff-only re-read
 #   88516be43b..31a7162c44: Approve, 0 Important, 0 Nit. Code head 31a7162c44; the commit after it is this file only.
 Fresh reviewer: Approve 31a7162c44fd35e5d69d5b9c6edd2cd9a5ea1d6a
+# Merge queue (batch #7468) left on `regression` C6.14-17: the old QA-1212 words, fixed in 0723a4cb48 (C6.14 35/35).
+#   The reviewer's diff-only round 337ef78345..0c95437f4d: Approve, 0 Important, 1 Nit (N-1: C6.14-17 could also pin
+#   once_18; left, the provider list check already pins who provides it). Round text:
+#   qa/reviews/claude-nifty-mccarthy-hfx2j8.review-diff-0c95437f4d.md (C6.14 35/35 on its own copy). Posted on the PR.
+Reviewer: Approve 0c95437f4d78d55d5ea1e285cb20902990587ffb

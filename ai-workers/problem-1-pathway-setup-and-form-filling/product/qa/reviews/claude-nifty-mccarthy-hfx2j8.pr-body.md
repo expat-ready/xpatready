@@ -87,6 +87,7 @@ Duplicate check: searched open PRs (46, records PRs included) and origin `claude
 ## Merge queue (batch #7468 on 337ef78345): left the queue
 * `regression` (C6.14 on the configured checkpoint): `acceptance/C6.14.test.ts` C6.14-17 still read the old provider words ("Sample Client C, the principal applicant, provides it") for a principal of unknown age, which QA-1212 changes. This PR's cause: fixed in 0723a4cb48 (it reads "the principal applicant provides it once their birth date shows 18 or older"); C6.14 35/35 on a fresh copy after Demo › Load the configured checkpoint, exit 0. `ci` failed only because of that part. A search of `acceptance/` and `tests/` for every other wording this PR changes found no other reader.
 * The batch's `check_c75_review_page_browser.cjs` passed on retry ("the Review panel has Open Review" failed its 1st try): it touches no file of this PR; qa rates it (B122).
+* The reviewer's diff-only round 337ef78345..0c95437f4d: Approve 0c95437f4d, 0 Important, 1 Nit. N-1: C6.14-17 could also pin `once_18`. Left as it is, because the provider list check already pins who provides it. The reviewer's own run: C6.14 35/35. Round text: `qa/reviews/claude-nifty-mccarthy-hfx2j8.review-diff-0c95437f4d.md`.
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
 
