@@ -25,15 +25,37 @@ export type FormFact = { box: string; fact: string; about: string; row: number |
  *  BK-23 (review m1): so is a fact a form field compares ("<box>#compared:<fact>"), never counted as a form field written. */
 export const isGateFact = (f: FormFact) => f.box.includes("#gate:") || f.box.includes("#compared:");
 
+/** PL-1 (P-502): one read's case render, kept with that read's answers (a WeakMap on the answers array, so it goes with
+ *  the read) and reused only while the release snapshot, people, rows and the answers' count are the same objects, on the
+ *  same day (render and knownOf read the date only) and for the same editions. Each call gets its own `known` and the same
+ *  render output, which formCoverage never changes. `naming`: the form names the representative of record (QA-296: the
+ *  firm record's facts about the representative fill only such a form, so the other forms render without them). */
+type Rendered = { s: Snapshot; people: Participant[]; rows: Row[]; count: number; known: ReturnType<typeof knownOf>["known"]; rendered: ReturnType<typeof render> };
+const renders = new WeakMap<object, Map<string, Rendered>>();
+export const renderCount = { n: 0 }; // read by tests/runtime/check_pl1_shared_render.ts: how many whole-case renders ran
+function caseRender(s: Snapshot, people: Participant[], answers: Answer[], rows: Row[], today: Date, naming: boolean, editions?: Map<string, string>) {
+  const key = `${today.toISOString().slice(0, 10)}|${today.toDateString()}|${naming}|${editions ? JSON.stringify([...editions]) : ""}`; // utc-day: a memo key, not the firm's day: it misses when the UTC or the local day changes, and render gets `today` itself
+  let mine = renders.get(answers);
+  if (!mine) { mine = new Map(); renders.set(answers, mine); }
+  const got = mine.get(key);
+  if (got && got.s === s && got.people === people && got.rows === rows && got.count === answers.length) return got;
+  const renderPeople: Person[] = people.filter((p) => p.role !== "case").map((p) => ({ id: p.subjectId, role: p.role as Role, label: p.label, applies: p.applies }));
+  const { known: all } = knownOf(s, people, answers, rows, today, { forForms: true });
+  const known = naming ? all : new Map([...all].filter(([k, v]) => !firmRecordFact(k, v.source)));
+  renderCount.n++;
+  const made: Rendered = { s, people, rows, count: answers.length, known, rendered: render(s, renderPeople, known, { today, ...(editions ? { editions } : {}) }) };
+  mine.set(key, made);
+  return made;
+}
+
 /** What one form would read today for one person on the case: every form field with its coverage (the shared
  *  renderer's, so a case fills exactly what the release preview shows), and the confirmed facts among them. */
 /** `edition`: read that PDF edition of the form (an answer key's own, break B1); otherwise the edition in use (P-32). */
 export function formCoverage(s: Snapshot, people: Participant[], answers: Answer[], rows: Row[], form: string, subjectId: string, today = new Date(), edition?: string | null) {
-  const renderPeople: Person[] = people.filter((p) => p.role !== "case").map((p) => ({ id: p.subjectId, role: p.role as Role, label: p.label, applies: p.applies }));
-  const { known: all } = knownOf(s, people, answers, rows, today, { forForms: true });
-  // QA-296: the firm record's facts about the representative fill only a form that names the representative of record.
-  const known = formsNamingRepresentative(s.field_maps).has(form) ? all : new Map([...all].filter(([k, v]) => !firmRecordFact(k, v.source)));
-  const cov = render(s, renderPeople, known, { today, ...(edition ? { editions: new Map([[form, edition]]) } : {}) }).coverage.find((c) => c.form === form && c.person === subjectId);
+  // PL-1 (P-502, root cause of the case page's 10 s): the whole case's render is the same for every form and person of one
+  // read, so it is worked out once per read (caseRender) instead of once per form × person.
+  const { known, rendered } = caseRender(s, people, answers, rows, today, formsNamingRepresentative(s.field_maps).has(form), edition ? new Map([[form, edition]]) : undefined);
+  const cov = rendered.coverage.find((c) => c.form === form && c.person === subjectId);
   if (!cov) return null;
   // QA-122 (P-71, P-72): an answer (declared or confirmed) that fails its checks is never written; its form field is "not written"
   // with the problem as the reason, and readiness lists the fact as "needs a fix".

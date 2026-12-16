@@ -39,7 +39,9 @@ let pass = 0, fail = 0;
 const ok = (name: string, c: unknown, detail?: unknown) => { c ? pass++ : fail++; console.log(`${c ? "PASS" : "FAIL"}  ${name}${!c && detail !== undefined ? ` — ${JSON.stringify(detail).slice(0, 600)}` : ""}`); };
 const sha = (x: string) => createHash("sha256").update(x).digest("hex");
 const u = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
-const FNS = ["case_firm_id_of_key(text)", "case_firm_of_case(uuid)", "case_firm_of_link(text)", "case_firm_of_link_session(text)", "case_firm_of_client(text)", "case_other_firms_in_workspace(uuid, uuid[])"];
+const FNS = ["case_firm_id_of_key(text)", "case_firm_of_case(uuid)", "case_firm_of_link(text)", "case_firm_of_link_session(text)", "case_firm_of_client(text)", "case_other_firms_in_workspace(uuid, uuid[])",
+  // QA1076-DOOR: the item, filing and review round lookups (20261213010100_shared__qa1076_door_children).
+  "case_firm_of_item(uuid, text)", "case_firm_of_filing(uuid, text)", "case_firm_of_review(uuid, text)"];
 
 // ------------------------------------------------------------------------------------------ 1. the scratch database
 function scratch() {
@@ -85,11 +87,11 @@ function scratch() {
     // DW8: xr_case_lookup's rights.
     const R = "xr_case_lookup";
     const owned = sql(`select string_agg(n.nspname || '.' || p.proname || '(' || pg_get_function_identity_arguments(p.oid) || ')', ',' order by p.proname) from pg_proc p join pg_namespace n on n.oid = p.pronamespace where p.proowner = '${R}'::regrole`);
-    ok("CS-W3 DW8 pass: xr_case_lookup owns exactly the six lookup functions (CS-W1's one, part 1's four and the reset's count), all in case_lookup",
-      owned === "case_lookup.case_firm_id_of_key(key text),case_lookup.case_firm_of_case(case_id uuid),case_lookup.case_firm_of_client(actor text),case_lookup.case_firm_of_link(token_hash text),case_lookup.case_firm_of_link_session(token_hash text),case_lookup.case_other_firms_in_workspace(ws uuid, firms uuid[])", owned);
+    ok("CS-W3 DW8 pass: xr_case_lookup owns exactly the nine lookup functions (CS-W1's one, part 1's four, the reset's count and QA1076-DOOR's three), all in case_lookup",
+      owned === "case_lookup.case_firm_id_of_key(key text),case_lookup.case_firm_of_case(case_id uuid),case_lookup.case_firm_of_client(actor text),case_lookup.case_firm_of_filing(filing_id uuid, actor text),case_lookup.case_firm_of_item(item_id uuid, actor text),case_lookup.case_firm_of_link(token_hash text),case_lookup.case_firm_of_link_session(token_hash text),case_lookup.case_firm_of_review(round_id uuid, actor text),case_lookup.case_other_firms_in_workspace(ws uuid, firms uuid[])", owned);
     const defs = sql(`select string_agg(p.proname || ':' || p.prosecdef || ':' || array_to_string(p.proconfig, ';'), ' | ' order by p.proname) from pg_proc p where p.proowner = '${R}'::regrole`);
     ok("CS-W3 DW8 pass: each is SECURITY DEFINER with search_path pinned, pg_temp last (pg_proc.proconfig)",
-      defs.split(" | ").length === 6 && defs.split(" | ").every((d) => d.endsWith(":true:search_path=pg_catalog, public, case_lookup, pg_temp")), defs);
+      defs.split(" | ").length === 9 && defs.split(" | ").every((d) => d.endsWith(":true:search_path=pg_catalog, public, case_lookup, pg_temp")), defs);
     ok("CS-W3 DW8 pass: it cannot log in, is no superuser, passes no wall and owns no table",
       sql(`select rolcanlogin::text || rolsuper || rolbypassrls || (select count(*) from pg_class where relowner = r.oid) from pg_roles r where rolname = '${R}'`) === "falsefalsefalse0");
     ok("CS-W3 DW8 fail: it holds no INSERT, UPDATE, DELETE, TRUNCATE, REFERENCES or table-wide SELECT anywhere",
@@ -97,12 +99,18 @@ function scratch() {
         and (has_table_privilege('${R}', c.oid, 'INSERT') or has_table_privilege('${R}', c.oid, 'UPDATE') or has_table_privilege('${R}', c.oid, 'DELETE') or has_table_privilege('${R}', c.oid, 'TRUNCATE') or has_table_privilege('${R}', c.oid, 'REFERENCES') or has_table_privilege('${R}', c.oid, 'SELECT'))`) === "0");
     const cols = sql(`select string_agg(table_name || '.' || column_name, ',' order by table_name, column_name) from information_schema.column_privileges where grantee = '${R}' and privilege_type = 'SELECT'`);
     ok("CS-W3 DW8 pass: its only column SELECTs are the ones the lookups read, person_link.id among them",
-      cols === "person_link.case_id,person_link.id,person_link.token_hash,person_link_session.link_id,person_link_session.token_hash,platform_firm.id,platform_firm.key,runtime_case.client_actor_id,runtime_case.firm_id,runtime_case.id,runtime_case.workspace_id"
+      cols === "filing.case_id,filing.id,filing_item.case_id,filing_item.id,person_link.case_id,person_link.id,person_link.token_hash,person_link_session.link_id,person_link_session.token_hash,platform_firm.id,platform_firm.key,review_round.case_id,review_round.id,runtime_case.client_actor_id,runtime_case.firm_id,runtime_case.id,runtime_case.workspace_id"
       && sql(`select count(*) from information_schema.column_privileges where grantee = '${R}' and privilege_type <> 'SELECT'`) === "0", cols);
-    const pols = sql(`select string_agg(c.relname || ':' || p.polname || ':' || p.polcmd::text || ':' || pg_get_expr(p.polqual, p.polrelid) || ':' || array_to_string(p.polroles::regrole[], '+'), ',' order by c.relname) from pg_policy p join pg_class c on c.oid = p.polrelid where c.relname in ('runtime_case', 'person_link', 'person_link_session')`);
-    ok("CS-W3 DW8 pass: one role-only policy on each table the lookups read, for xr_case_lookup's reads only",
-      pols === "person_link:case_lookup_read:r:true:xr_case_lookup,person_link_session:case_lookup_read:r:true:xr_case_lookup,runtime_case:case_lookup_read:r:true:xr_case_lookup", pols);
-    ok("CS-W3 DW8 fail: no CREATE on public; PUBLIC holds no EXECUTE on any of the six; xr_data's members do",
+    const pols = sql(`select string_agg(c.relname || ':' || p.polname || ':' || p.polcmd::text || ':' || pg_get_expr(p.polqual, p.polrelid) || ':' || array_to_string(p.polroles::regrole[], '+'), ',' order by c.relname, p.polname) from pg_policy p join pg_class c on c.oid = p.polrelid where c.relname in ('runtime_case', 'person_link', 'person_link_session')`);
+    // CS-W4 part 2 walls person_link and person_link_session, and part 3b runtime_case: each also has PF-12's firm policy
+    // (the walls' own), never a second role policy.
+    ok("CS-W3 DW8 pass: one role-only policy on each table the lookups read, for xr_case_lookup's reads only (beside CS-W4's firm wall on the two link tables, and on runtime_case since part 3b)",
+      pols === "person_link:case_lookup_read:r:true:xr_case_lookup,person_link:pf12_firm:*:(firm_id = platform_session_firm()):-,person_link_session:case_lookup_read:r:true:xr_case_lookup,person_link_session:pf12_firm:*:(firm_id = platform_session_firm()):-,runtime_case:case_lookup_read:r:true:xr_case_lookup,runtime_case:pf12_firm:*:(firm_id = platform_session_firm()):-", pols);
+    const kids = sql(`select string_agg(c.relname || ':' || p.polcmd::text || ':' || pg_get_expr(p.polqual, p.polrelid) || ':' || array_to_string(p.polroles::regrole[], '+'), ',' order by c.relname) from pg_policy p join pg_class c on c.oid = p.polrelid where c.relname in ('filing', 'filing_item', 'review_round') and p.polroles @> array['xr_case_lookup'::regrole::oid]`);
+    ok("QA1076-DOOR DW8 pass: filing, filing_item and review_round each have one role-only read policy for xr_case_lookup (case_lookup_read), and no other policy names it",
+      kids === "filing:r:true:xr_case_lookup,filing_item:r:true:xr_case_lookup,review_round:r:true:xr_case_lookup"
+      && sql(`select count(*) from pg_policy where polname = 'case_lookup_read' and polrelid in ('filing'::regclass, 'filing_item'::regclass, 'review_round'::regclass)`) === "3", kids);
+    ok("CS-W3 DW8 fail: no CREATE on public; PUBLIC holds no EXECUTE on any of the nine; xr_data's members do",
       sql(`select has_schema_privilege('${R}', 'public', 'CREATE')`) === "f"
       && FNS.every((f) => sql(`select has_function_privilege('public', 'case_lookup.${f}', 'EXECUTE')::text || has_function_privilege('xr_app', 'case_lookup.${f}', 'EXECUTE')`) === "falsetrue"));
     ok("CS-W3 DW8 fail: the app's SET ROLE xr_case_lookup is refused, and signing in as it is refused",
@@ -230,6 +238,9 @@ async function api() {
   const S = added.body?.subject_id as string;
   for (const [s, d] of [[k1.P, yearsAgo(40)], [S, yearsAgo(38)]]) await call("PUT", `/runtime/cases/${k1.id}/answers/${s}/person.date_of_birth`, { value: d, expectedId: null });
   const A = `partner.w3.${run}@example.com`;
+  // CS-W4 part 2: the case.demo.inbox lines of the case's firm, counted before the inbox is first read.
+  const inboxLines = (firm: string) => Number(sql(`select count(*) from audit_event where action = 'platform.bypass' and detail->>'use' = 'case.demo.inbox' and detail->>'firmId' = '${firm}'`));
+  const firmOfK1 = sql(`select firm_id from runtime_case where id = '${k1.id}'`), before1 = inboxLines(firmOfK1);
   const sent = await call("POST", `/runtime/cases/${k1.id}/people/${S}/link`, { address: A }, "user-P");
   await until(async () => !!tokenIn(await inbox(A)));
   const t = tokenIn(await inbox(A));
@@ -243,6 +254,17 @@ async function api() {
   ok("CS-W3 DW2 pass: the link session reads its own person's questions with the walls on", me.status === 200 && consent.status < 300 && q1.status === 200, { me: me.status, consent: consent.status, q1: q1.status, body: q1.body });
   ok("CS-W3 DW2 fail: the session never reaches another firm's case (404), an unknown token is 404 and an unknown session 401, as today",
     q2.status === 404 && (await call("POST", "/link/code/send", { token: "A".repeat(43) }, null)).status === 404 && (await call("GET", "/link/me", undefined, null, "B".repeat(43))).status === 401, q2);
+
+  // CS-W4 part 2 (CS-W4-pl): demo_message is walled, so the case demo inbox reads as its own bypass use, with a line in
+  // the trail of each firm whose message it lists; an address with no message touches no firm.
+  // (The link's own emails were read above: the token and the code came from them; verifying the code empties the inbox.)
+  ok("CS-W4 part 2 pass (demo inbox): the link's emails were listed with demo_message walled (token and code read), and the case's firm got case.demo.inbox lines",
+    !!t && verified.status < 300 && inboxLines(firmOfK1) > before1, { t: !!t, before: before1, after: inboxLines(firmOfK1) });
+  const all0 = Number(sql(`select count(*) from audit_event where action = 'platform.bypass' and detail->>'use' = 'case.demo.inbox'`));
+  const none = await inbox(`nobody.${run}@example.com`);
+  ok("CS-W4 part 2 fail (demo inbox): an address with no message lists nothing and writes no firm's line; as xr_app with no firm, demo_message reads nothing",
+    none.length === 0 && Number(sql(`select count(*) from audit_event where action = 'platform.bypass' and detail->>'use' = 'case.demo.inbox'`)) === all0
+    && sql(`select count(*) from demo_message`, "xr_app") === "0", { none: none.length });
 
   // DW4: two firms' requests interleaved never swap firms.
   const mixed = await Promise.all(Array.from({ length: 100 }, (_, i) => i % 2 ? call("GET", `/runtime/cases/${k2.id}`, undefined, "user-S") : call("GET", `/runtime/cases/${k1.id}`)));
@@ -676,16 +698,18 @@ async function background(c: Ctx) {
   // the no-firm path is a guard for a case gone mid-queue and for CS-W4's walls; this proves it, the API cannot reach it.)
   const { CaseForms, NO_CASE_FIRM } = await import("../api/src/fill-case.ts");
   let firm: string | null = u(903), ranAs: string | undefined = "never";
-  const marked: { where: { id: string; status: string }; data: { status: string; error: string } }[] = [];
-  const stub = { $queryRaw: async () => [{ firm }], formInstance: { updateMany: async (a: (typeof marked)[number]) => { marked.push(a); return { count: 1 }; } } };
+  // CS-W4 part 3c (breaker M1): the mark goes through the database's fill_copy_no_case_firm(copy) (behind the wall, with no
+  // firm set); its words and its "only when the case has no firm" are proven on a real database in check_csw4_walls.ts.
+  const marked: { sql: string; values: unknown[] }[] = [];
+  const stub = { $queryRaw: async (s: TemplateStringsArray, ...values: unknown[]) => { const q = s.join("?"); if (/fill_copy_no_case_firm/.test(q)) { marked.push({ sql: q, values }); return [{ fill_copy_no_case_firm: 1 }]; } return [{ firm }]; } };
   const queue = new CaseForms(stub as never, {} as never, {} as never) as unknown as { run: (id: string) => Promise<void>; runInCaseFirm: (j: { id: string; caseId: string }) => Promise<void> };
   queue.run = async () => { ranAs = currentFirm(); };
   await withFirm(u(904), () => queue.runInCaseFirm({ id: u(901), caseId: u(902) }));
   ok("CS-W3 DW6 pass (the queue's step): a job runs in its case's firm, not in the firm of the request that started the drain", ranAs === u(903) && marked.length === 0, { ranAs, marked });
   firm = null; ranAs = "never";
   await withFirm(u(904), () => queue.runInCaseFirm({ id: u(901), caseId: u(902) }));
-  ok("CS-W3 DW6 fail: a job whose case has no firm never runs, and its copy is marked failed with NO_CASE_FIRM's words",
-    ranAs === "never" && marked.length === 1 && marked[0].where.id === u(901) && marked[0].where.status === "QUEUED" && marked[0].data.status === "FAILED" && marked[0].data.error === NO_CASE_FIRM, marked);
+  ok("CS-W3 DW6 fail: a job whose case has no firm never runs, and its copy is marked failed (fill_copy_no_case_firm, NO_CASE_FIRM's words; CS-W4 part 3c)",
+    ranAs === "never" && marked.length === 1 && marked[0].values[0] === u(901) && !!NO_CASE_FIRM, marked);
   ok("CS-W3 DW6 fail (the real lookup): case_firm_of_case gives no firm for an unknown case and the case's own firm for a known one",
     sql(`select coalesce(case_lookup.case_firm_of_case('${u(999)}'::uuid)::text, 'none')`, "xr_app") === "none" && sql(`select case_lookup.case_firm_of_case('${c.k1.id}'::uuid)::text`, "xr_app") === sql(`select firm_id::text from runtime_case where id = '${c.k1.id}'`));
 }
@@ -903,9 +927,24 @@ async function reset(c: Ctx) {
     sql(`select case_lookup.case_other_firms_in_workspace('${W}'::uuid, '{${sql(`select string_agg(id::text, ',') from platform_firm where key in ('sample-firm', 'sample-solo')`)}}'::uuid[])`, "xr_app") === "1" && sql(`select count(*) from runtime_case where id = '${KW}'`, "xr_app") === "0");
   sql(`set session_replication_role = replica; delete from runtime_case where id = '${KW}';`);
   const before = Number(sql(`select count(*) from runtime_case where firm_id in (${sampleIds})`));
+  // CS-W4 part party (review r1 Important 1, breaker r1 M1): a person with no firm in the demo workspace (a party, its
+  // profile, a person record and a name answer, as CS-W2 cases 3b or CS-W3-r1's two-firm "left" leave them). With party
+  // walled the app role cannot see it; the reset must still delete it, on its named bypass step, and not fail (500).
+  const NF = u(709), NFS = u(710), linesBefore = Number(sql(`select count(*) from audit_event where action = 'platform.bypass' and detail->>'step' = 'demo.reset.no-firm-people'`));
+  const nfSeed = (() => { try { sql(`set session_replication_role = replica;
+    insert into party (id, workspace_id, firm_id) values ('${NF}', '${W}', null);
+    insert into party_profile (id, workspace_id, party_id, display_name, firm_id) values (gen_random_uuid(), '${W}', '${NF}', 'Sample No Firm', null);
+    insert into answer_subject (id, workspace_id, party_id, subject_kind, label, firm_id) values ('${NFS}', '${W}', '${NF}', 'child', 'Sample No Firm', null);
+    insert into client_canonical_answer (id, workspace_id, party_id, subject_id, firm_id, canonical_field_id, canonical_field_key, value_json, status, source_json)
+      select gen_random_uuid(), '${W}', '${NF}', '${NFS}', null, f.id, 'person.given_names', '"Sample"', 'DECLARED', '{"channel":"agent_view","actor":"dw7"}' from canonical_field f where f.canonical_field_key = 'person.given_names' and f.workspace_id = '${W}' order by f.version desc limit 1;`); return ""; } catch (e) { return String(e).slice(0, 300); } })();
+  const nfAnswers = sql(`select count(*) from client_canonical_answer where subject_id = '${NFS}'`);
   const r = await call("POST", "/demo/reset", { confirm: "RESET" }, "user-A");
   const left = Number(sql(`select count(*) from runtime_case where firm_id in (${sampleIds})`)), partyLeft = Number(sql(`select count(*) from party where firm_id in (${sampleIds})`));
   ok("CS-W3 DW7 pass: with the fixture case removed, the demo reset runs per Sample firm and deletes every Sample case and person", r.status < 300 && before > 0 && left === 0 && partyLeft === 0, { status: r.status, body: JSON.stringify(r.body).slice(0, 300), before, left, partyLeft });
+  const nfLeft = Number(sql(`select count(*) from party where id = '${NF}'`)) + Number(sql(`select count(*) from answer_subject where id = '${NFS}'`));
+  const linesAfter = Number(sql(`select count(*) from audit_event where action = 'platform.bypass' and detail->>'step' = 'demo.reset.no-firm-people'`));
+  ok("CS-W4 part party DW7 pass and fail (review r1 Important 1, breaker r1 M1): a person with no firm (with a name answer) in the demo workspace, which the walled app role cannot see, is deleted by the reset on its named bypass step with a trail line, and the reset does not fail",
+    nfSeed === "" && nfAnswers === "1" && r.status < 300 && nfLeft === 0 && linesAfter === linesBefore + 1, { nfSeed, nfAnswers, status: r.status, nfLeft, linesBefore, linesAfter });
   ok("CS-W3 DW7 fail: the fixture firm's person in the same workspace, and its case in another workspace, are still there",
     sql(`select count(*) from runtime_case where id = '${KX}'`) === "1" && sql(`select count(*) from party where id = '${PW}'`) === "1");
   sql(`set session_replication_role = replica; delete from party where id = '${PW}'; delete from runtime_case where id in ('${KW}', '${KX}'); delete from platform_firm where id = '${F3}';`);
@@ -1190,6 +1229,27 @@ async function documents(c: Ctx) {
 // and corrections, tasks, family links) with the same firm_id as well as the case ids, and the answer tables (no firm_id)
 // through their subject's case participant in that firm; firm B's rows naming firm A's case never reach firm A's package
 // (check_csx1_export.ts "CS-W3 census"); asked of the tech lead (Lead 18) on #4936.
+// CS-W4 part 3b (Lead 56, QA-897), DW11: search/party-search, the last case-side ALLOW file that reads case tables in a
+// request, runs only behind the staff guard (the find door GET /api/platform/find, and the conflict check's
+// PartySearchPort, both staff routes: the guard sets the request's firm). With runtime_case, case_client, case_party_index
+// and pack_work_pin walled by 20261207223000_shared__csw4_case_walls_4 (every migration is applied to this copy), each
+// firm's officer finds its own case by its number through the door, and never the other firm's.
+async function partySearch(c: Ctx) {
+  const tokenOf = async (actorId: string, firmKey: string) => (await call("POST", "/platform/session/local", { firmKey, actorId, secondStep: true }, null)).body?.token as string | undefined;
+  const [tA, tB] = [await tokenOf("user-O", "sample-firm"), await tokenOf("user-S", "sample-solo")];
+  const find = (t: string | undefined, q: string) => call("GET", `/platform/find?q=${encodeURIComponent(q)}`, undefined, null, t);
+  const walled = sql(`select count(*) from pg_class where relname in ('runtime_case', 'case_client', 'case_party_index', 'pack_work_pin') and relrowsecurity and relforcerowsecurity`);
+  const caseNo = (k: string) => sql(`select case_number from runtime_case where id = '${k}'`), [noA, noB] = [caseNo(c.k1.id), caseNo(c.k2.id)];
+  const [aOwn, bOwn, aOther, bOther] = [await find(tA, noA), await find(tB, noB), await find(tA, noB), await find(tB, noA)];
+  const has = (r: Res, k: string) => JSON.stringify(r.body ?? "").includes(`/cases/${k}`);
+  ok("CS-W3 DW11 pass (CS-W4 part 3b, party-search): with the four case tables walled, each firm's officer finds its own case by its number through the find door",
+    walled === "4" && !!noA && !!noB && aOwn.status === 200 && bOwn.status === 200 && has(aOwn, c.k1.id) && has(bOwn, c.k2.id),
+    { walled, aOwn: aOwn.status, bOwn: bOwn.status, a: JSON.stringify(aOwn.body ?? "").slice(0, 200) });
+  ok("CS-W3 DW11 fail (CS-W4 part 3b, party-search): searched by the other firm's case number, neither firm's officer is ever given the other firm's case (numbers are per firm, so the same number may find its own)",
+    aOther.status === 200 && bOther.status === 200 && !has(aOther, c.k2.id) && !has(bOther, c.k1.id),
+    { aOther: JSON.stringify(aOther.body ?? "").slice(0, 200), bOther: JSON.stringify(bOther.body ?? "").slice(0, 200) });
+}
+
 // CS-W3 parts 2 and 3 take files off ALLOW (it only shrinks). PROVEN: a file whose case-table queries run only inside a
 // request behind the door (no start-up, timer or queue entry: NO_ENTRY below), with its area's journey passing with the
 // walls on (section 5; part 2, no edit to the file); or also in a job that another file runs in the job's own firm
@@ -1197,38 +1257,53 @@ async function documents(c: Ctx) {
 // firm it reads (case-count's system console caller, by the firm's key). SETS_FIRM: a file with a run outside a request that now sets its
 // case's firm itself (part 3); it must name withFirm.
 const PROVEN: Record<string, string> = {
-  runtime: "DW5 cases, DW1-DW4", team: "DW5 cases", "case-stages": "DW5 cases", "earlier-facts": "DW5 cases", "employer-link": "DW5 cases", assessments: "DW5 cases",
+  "portal-questionnaire": "CP1-PORTAL-Q (its one case query, the case's client login, runs only in a request behind @PortalClient, which sets the client's firm, after ClientIdentity.case found the case the client's own; it names that firm too; check_cp1_portal_q.ts Q5: another firm's or client's case is the one 404 on all ten doors, with the walls on)",
+  runtime: "DW5 cases, DW1-DW4", "case-links": "RQ-07 (every query names the session's firm: ctx.firmId, or caseScopeWhere's firmId; the request runs as that firm through features/case-firm-door.ts; check_case_rq07_case_links DW2: another firm's case is 404 either way round and nothing written, DW4: a case outside the reader's scope is 404)", "case-import": "DW5 cases (AG7-IMPORTCASE: its one query, writeProposals, and its read of the new case's participants and pin run only inside runtime's createCase transaction, which runs as the opener's own platform firm, withFirm; check_ag7_importcase DW5: another firm's batch is refused, DW1 and DW3: its proposals are read back in the firm)", "case-import-target": "AG18-CASE (the open-cases import target: its queries run in the import engine's dry run, a staff request behind the platform guard in the importer's firm, and in its run job, which PlatformJobs runs in the job's firm, withFirm; every read names the row's firm through firmScope, and the opening is runtime's createImportedCase in the opener's firm; check_ag18_case DW8: another firm's client email is a row error, no case in either firm)", team: "DW5 cases", "case-stages": "DW5 cases", "earlier-facts": "DW5 cases", "employer-link": "DW5 cases", assessments: "DW5 cases",
   "case-changes": "DW5 cases (undo)", "stage-scope": "DW5 (shared case reads of every area)", "case-work": "DW5 review", core: "DW10 (Audit.log's case id in a request; jobs and the demo call it inside their own firm scope: the job's firm, withFirm)", clients: "DW1 (the opening's client), W1; also run by the per-firm case_clients.link job, in that job's firm",
   "case-filings": "DW5 forms", "filing-changes": "DW5 forms", "form-additions": "DW5 forms",
   "review-rounds": "DW5 review", "review-runs": "DW5 review", "review-stamp": "DW5 review", readiness: "DW5 evidence-links (prepare)", "readiness-inputs": "DW5 evidence-links (prepare)",
   findings: "DW5 review", "sign-steps": "DW5 evidence-links (prepare)", submission: "DW5 evidence-links (prepare)", "submission-record": "DW5 review (filing-record)", "filing-record": "DW5 review", "release-update": "DW5 review",
   "case-checklist": "DW5 evidence-links", "case-documents": "DW5 evidence-links", "case-document-flags": "DW5 evidence-links (checklist)", "document-review-counts": "DW5 evidence-links", "case-prepare": "DW5 evidence-links, W1", "person-link": "DW2, DW9, W1",
   "case-queue": "part 4 queue (Unassigned cases, Take it)", "case-notes/service": "part 4 notes", "case-notes/timeline": "part 4 timelines", "case-notes/person-timeline": "part 4 timelines",
-  "features/case-milestones": "part 4 deadlines (steps recorded, listed, cancelled)", "features/case-at-risk": "part 4 deadlines (the At-risk list; its sweep registration moved to features/case-at-risk-jobs.ts)",
+  "features/case-milestones": "part 4 deadlines (steps recorded, listed, cancelled)", "case-delivery/corporate/job-offer": "AG17-OFFER (every query names the case's own firm, ctx.firmId checked against the case's; the routes run behind the case door, @CaseRead, as the guard's firm; check_ag17_offer_generate D5: another firm's file is 404 on generate, send and list and nothing is stored; the breaker's rounds ran it as xr_app under the firm wall)", "features/case-at-risk": "part 4 deadlines (the At-risk list; its sweep registration moved to features/case-at-risk-jobs.ts)",
   "client-money/trust/service": "part 4 money (a trust deposit on the firm's own case)", "client-money/visibility-adapter": "part 4 money (the cases in scope and their linked parties)",
   "client-money/reads/parties": "part 4 money (the party search through a case's link)", "client-money/reports/metrics": "part 4 money (Fees billed narrowed to a person; its start-up registration moved to features/client-money-metrics.ts)",
   "documents/client-link-door": "part 4 documents (a person's upload through their own link, the CLIENT_LINK door)", "features/case-document-door": "part 4 documents (the link's upload route and its own documents; the doors' start-up registration moved to features/case-upload-doors.ts)",
   "documents/reupload-ask": "part 4 documents (the re-upload ask, run by the scan job in the job's firm: PlatformJobs runs a firm job withFirm)", "case-document-reads": "part 4 documents (a document's Read by list and file check)",
   "case-access": "part 4 access (the one caseScope rule: request routes, and jobs inside their own firm)", "case-reports": "part 4 access (the reporting door's request; its registration is features/case-reports.ts)", "case-tasks-host": "part 4 access (a request's task reads; its registration is features/case-tasks.ts)",
   "case-clients/client-link": "part 4 clients (the per-firm link job, run by PlatformJobs in the job's firm)",
+  "document-validity": "SA1B-VALIDITY (a filing's target filing date and the document validity reads: GET|POST /api/runtime/filings/:id/target-filing-date are staff routes behind PF-4's guard (@CaseRead), so the door has set the signed-in firm, and each reaches the filing's case through Runtime.reach before any use; filingsOfCase runs only inside case-prepare's readiness and submission's record, both PROVEN requests; no start-up, timer or queue entry; check_sa1b_validity CS-W3: another firm's staff get the one 404 on both doors and nothing is written)",
+  "case-clients/import-client": "AG18-PEOPLE (2) (a people-import client row's case client: called only by the person import target inside the import engine's row transaction, in the dry run (a staff request behind the platform guard in the importer's firm) and in its run and undo jobs, which PlatformJobs runs in the job's firm, withFirm; every query names the row's firm through firmScope; check_ag18_people DW6: the other firm sees none of these clients and cannot find them)",
+  "features/case-status-expiry": "SA1B-KEYDATES (a status expiry from an approved decision: a staff route behind PF-4's guard, so the door has set the signed-in firm; every query names the case's firm, read firm-first by CaseMilestones.caseOf (firm_key and platform firm id = the session's); check_sa1b_keydates K6: another firm's case or decision is 404 and nothing written)",
+  "case-clients/open-for-client": "RQ-03 (New case for an existing client: a staff request behind PF-4's guard, so the door has set the signed-in firm; its client read names that firm's key, and its opening runs inside runtime's createCase, as the opener's own platform firm, withFirm; check_case_rq03_second_case A3: another firm's client is 404)",
+  // CS-98b part 1 (R1.98): the LMIA file's set-up, staff requests only (no start-up, timer or queue entry).
+  "case-delivery/corporate/setup": "CS-98b (open and set up an LMIA file: staff requests behind PF-4's guard on /api/runtime/*, so the case firm door has set the signed-in firm; every query names ctx.firmId or caseScopeWhere's firm, and the opening runs inside runtime's createCase as the opener's platform firm; check_cs98b_lmia_setup CS-98b 8: another firm's client or file is 404 on every route)",
+  "case-delivery/corporate/summary": "CS-98b (the file's facts and summary, read only from setup's requests after their firm check, and from step.ts inside them; check_cs98b_lmia_setup CS-98b 8, DW17)",
+  "case-delivery/corporate/step": "CS-98b (the stored step, recomputed only inside setup's request transactions; check_cs98b_lmia_setup DW16)",
+  "case-delivery/corporate/recruitment": "CS-98c (the LMIA file's recruitment record and report: staff requests behind PF-4's guard on /api/runtime/*, so the case firm door has set the signed-in firm; reach() finds the file by caseScopeWhere and ctx.firmId before any use and locks it by id and firm; every other query names the file's firm (firmId) or reads its rows by the reached case's ids inside the same request; no start-up, timer or queue entry; check_cs98c_recruitment CS-98c DW7 and its CS-W3 census pair: another firm's staff get 404 on the read, every write and the report, and nothing is written)",
   "case-export/exporter": "part 4 export and Studio (person export; run by PF-26's build job inside withFirm(job.firmId))",
   "case-export/firm-sections": "PF-11x (the case side of the firm's full download; run only by PF-11's build job through PgFirmExport, inside withFirm(firmId) in a read-only transaction; every read names that firm, the four tables with no firm column through their case's firm: check_pf11x_case_firm_export.ts)",
   "case-count": "part 4 export and Studio (case count on its callers' transactions: the case opening's and the plan change's in the firm's scope; the system console's on its declared FIRM_READ use, by the firm's key)", "routes-data": "part 4 export and Studio (opening stages, in the case-opening transaction)",
-  "case-close": "W1 (withdraw)", "finished-story": "no query of its own: it calls the app over HTTP as a simulated person (the door sets the firm); the census matches an API answer's filings",
+  "team-handover": "AG1-LEAVER (a leaver's case team slots, read and handed over only in PF-6's deactivation and the later hand-over, staff requests behind PF-4's guard in the signed-in firm; every case read names that firm, and the rows it changes come from that read; check_ag1_leaver_handover L10: another firm's case holding the leaver's id is neither counted nor touched)",
+  "case-close": "W1 (withdraw)", "search/party-search": "DW11 (CS-W4 part 3b: the find door's case search, staff routes only, behind the walls)", "finished-story": "no query of its own: it calls the app over HTTP as a simulated person (the door sets the firm); the census matches an API answer's filings",
 };
-const SETS_FIRM: Record<string, string> = { "case-deadlines/reminders": "part 4 (the reminders sweep: each case armed in its own firm, each event in its case's firm)", "case-deadlines/at-risk": "part 4 (the at-risk sweep: each firm marked in its own scope)", "case-clients/live": "part 4 clients (the poll: the waiting clients listed on case_clients.link_waiting, each prospect made a client as its own firm)", "case-clients/prospect-won": "part 4 clients (its command, tsx api/src/case-clients/prospect-won.ts: the list on cases.prospect-won.catch-up, each prospect made a client as its own firm, withFirm; review r1 I1)", "client-money/reports/exports": "part 4 money (the export job builds each export in its job's firm)", "documents/keep-period": "part 4 documents (the weekly run on its declared use; each firm's reminder in its own firm, withFirm)", demo: "DW7 (the reset per Sample firm)", "fill-case": "DW6 (the form-copy queue in its case's firm)", "sample-case": "DW7, W1 (the Sample case as the Sample firm)", studio: "part 4 export and Studio (the activity feed reads the firm's cases in that firm: GET /api/activity is not behind the case door)",
+const SETS_FIRM: Record<string, string> = { "case-deadlines/reminders": "part 4 (the reminders sweep: each case armed in its own firm, each event in its case's firm)", "case-delivery/corporate/recruitment-reminders": "CS-98c part 2 (the LMIA recruitment reminders: the job runs in its job's firm, withFirm, and reads the file only by id and that firm, the officer and lead representative by the case and firm, the staff by firmScope; the plan and sync run inside the recruitment request after reach() proved the firm; check_cs98c_reminders: a job whose firm is not the file's tells nobody)", "case-deadlines/at-risk": "part 4 (the at-risk sweep: each firm marked in its own scope)", "case-clients/live": "part 4 clients (the poll: the waiting clients listed on case_clients.link_waiting, each prospect made a client as its own firm)", "case-clients/prospect-won": "part 4 clients (its command, tsx api/src/case-clients/prospect-won.ts: the list on cases.prospect-won.catch-up, each prospect made a client as its own firm, withFirm; review r1 I1)", "client-money/reports/exports": "part 4 money (the export job builds each export in its job's firm)", "documents/keep-period": "part 4 documents (the weekly run on its declared use; each firm's reminder in its own firm, withFirm)", "documents/chase": "AG11-DOCCHASE (the document chase: the outbox sweep handles each request and receipt in its event's firm, withFirm; each chase job runs in its job's firm, withFirm; every query also names the firm, firmScope or firm_id; another firm's id reads nothing, check_ag11_docchase.ts F1)", demo: "DW7 (the reset per Sample firm)", "demo-golden-check": "PL-2 (the golden check counts the family case's recorded filings per Sample firm, withFirm, the firm named in the filter; the walk-residue sweep closes leads and marks prospects lost through the front office's services, also withFirm)", "fill-case": "DW6 (the form-copy queue in its case's firm)", "sample-case": "DW7, W1 (the Sample case as the Sample firm)", studio: "part 4 export and Studio (the activity feed reads the firm's cases in that firm: GET /api/activity is not behind the case door)",
   "sample-validated": "part 4 export and Studio (the finished story's validated file: read in its case's firm, found by case_firm_of_case, since the demo's background run carries no firm; review I1)" };
 // CS-W3 part 4 (review r1 I1 on clients and access): a command-line main block is an entry outside a request too.
 const NO_ENTRY = /onModuleInit|onApplicationBootstrap|setInterval\(|asJob\(|registerJob|void this\.\w+\(|process\.argv\[1\]|import\.meta\.url ===/;
-const ALLOW = `search/party-search form-library health where-used`.split(/\s+/).map((f) => `api/src/${f}.ts`);
+// CS-W4 part 3c (Lead 49 on #5606): health left ALLOW; its fill probe asks fill_queue_probe() and reads no case table.
+// CS-W4 part 3b (Lead 56): the last three left. search/party-search is PROVEN (DW11 below); form-library and where-used
+// count cases through config_case_counts() and query no case table. ALLOW is empty: every case table but party is walled
+// (party waits on BACKLOG row CS-W3-r1).
+const ALLOW = ``.split(/\s+/).filter(Boolean).map((f) => `api/src/${f}.ts`);
 const path = (f: string) => `api/src/${f}.ts`;
 const proven = Object.keys(PROVEN).map(path), setsFirm = Object.keys(SETS_FIRM).map(path);
 function census() {
   const listed = () => execFileSync("bash", [join(STUDIO, "tests", "fixtures", "csw3", "csw3-spike.sh"), "census"], { encoding: "utf8" }).split("\n").slice(2).filter(Boolean).map((l) => l.split("\t")[0]);
   const known = [...ALLOW, ...proven, ...setsFirm], now = listed(), extra = now.filter((f) => !known.includes(f)), stale = known.filter((f) => !now.includes(f));
-  ok("CS-W3 census pass: every case-side file that queries a case table is on ALLOW, PROVEN or SETS_FIRM, and each listed file still queries one (67 files at PF-121 part 1, 69 with CS-D1 part 3's re-upload ask and CS-X1, 70 with PF-11x's firm-sections)", extra.length === 0 && stale.length === 0 && now.length === 70, { extra, stale, n: now.length });
-  ok("CS-W3 census pass (parts 2 to 4): ALLOW only shrinks: 69 at part 1's last count (CS-D1 part 3 and CS-X1 added two on main), 33 after parts 2 and 3, 29 after part 4's queue and notes, 25 after its deadline reminders, 20 after its trust money and money reports, 15 after its documents, 9 after clients and access, 4 after export and Studio (54 PROVEN, 11 SETS_FIRM), 55 PROVEN with PF-11x's firm-sections; no file is on two lists",
-    ALLOW.length === 4 && proven.length === 55 && setsFirm.length === 11 && new Set(known).size === known.length, { allow: ALLOW.length, proven: proven.length, setsFirm: setsFirm.length });
+  ok("CS-W3 census pass: every case-side file that queries a case table is on ALLOW, PROVEN or SETS_FIRM, and each listed file still queries one (67 files at PF-121 part 1, 69 with CS-D1 part 3's re-upload ask and CS-X1, 70 with PF-11x's firm-sections, 69 since CS-W4 part 3c's health probe, 67 since CS-W4 part 3b's configuration counts: form-library, where-used, 68 with PL-2's golden check, 69 with AG7-IMPORTCASE's case-import, 70 with RQ-07's case-links, 71 with RQ-03's open-for-client, 72 with AG11-DOCCHASE's document chase, 73 with AG1-LEAVER's team-handover, 74 with SA1B-KEYDATES's case-status-expiry, 77 with CS-98b's LMIA set-up: case-delivery/corporate setup, summary and step, 78 with AG18-CASE's case-import-target, 79 with CP1-PORTAL-Q's portal questionnaire, 80 with AG18-PEOPLE's case-clients/import-client, 81 with SA1B-VALIDITY's document-validity, 82 with AG17-OFFER's job-offer, 83 with CS-98c's case-delivery/corporate/recruitment, 84 with CS-98c part 2's recruitment-reminders)", extra.length === 0 && stale.length === 0 && now.length === 84, { extra, stale, n: now.length });
+  ok("CS-W3 census pass (parts 2 to 4): ALLOW only shrinks: 69 at part 1's last count (CS-D1 part 3 and CS-X1 added two on main), 33 after parts 2 and 3, 29 after part 4's queue and notes, 25 after its deadline reminders, 20 after its trust money and money reports, 15 after its documents, 9 after clients and access, 4 after export and Studio (54 PROVEN, 11 SETS_FIRM), 55 PROVEN with PF-11x's firm-sections, 3 after CS-W4 part 3c (health), 0 after CS-W4 part 3b (party-search PROVEN, 56; form-library and where-used read no case table), 12 SETS_FIRM with PL-2's golden check, 57 PROVEN with AG7-IMPORTCASE's case-import, 58 with RQ-07's case-links, 59 with RQ-03's open-for-client, 13 SETS_FIRM with AG11-DOCCHASE's document chase, 60 PROVEN with AG1-LEAVER's team-handover, 61 with SA1B-KEYDATES's case-status-expiry, 64 with CS-98b's three LMIA set-up files, 65 PROVEN with AG18-CASE's case-import-target, 66 with CP1-PORTAL-Q's portal questionnaire, 67 with AG18-PEOPLE's case-clients/import-client, 68 with SA1B-VALIDITY's document-validity, 69 with AG17-OFFER's job-offer, 70 with CS-98c's recruitment, 14 SETS_FIRM with CS-98c part 2's recruitment-reminders; no file is on two lists",
+    ALLOW.length === 0 && proven.length === 70 && setsFirm.length === 14 && new Set(known).size === known.length, { allow: ALLOW.length, proven: proven.length, setsFirm: setsFirm.length });
   const read = (f: string) => readFileSync(join(STUDIO, f), "utf8");
   const entered = proven.filter((f) => NO_ENTRY.test(read(f))), unset = setsFirm.filter((f) => !/\bwithFirm\(/.test(read(f)));
   ok("CS-W3 census pass (part 2): no PROVEN file has a start-up, timer or queue entry, and every SETS_FIRM file sets its firm (withFirm)", entered.length === 0 && unset.length === 0, { entered, unset });
@@ -1258,6 +1333,7 @@ function census() {
   await clientsAndAccess(c);
   await background(c);
   await exportAndStudio(c);
+  await partySearch(c);
   await journeyW1(c);
   await reset(c);
   console.log(`\n${pass}/${pass + fail} passed`);

@@ -6,7 +6,7 @@
 import { execFileSync } from "node:child_process";
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { forViewer, KIND_STEP, mayAct, needsYouItems, setupChecklistOf, WHERE_STEP, type SetupInput } from "../engine/setup-checklist.ts";
+import { forViewer, KIND_STEP, mayAct, needsYouItems, NOTHING_TO_RELEASE, setupChecklistOf, WHERE_STEP, type SetupInput } from "../engine/setup-checklist.ts";
 import { SetupChecklist, ViewerChecklist } from "../contracts/setup-checklist.ts";
 import { PROPOSAL_KINDS } from "../contracts/proposal-item.ts";
 
@@ -24,6 +24,30 @@ const live = (over: Partial<SetupInput> = {}): SetupInput => ({
 const draft = (over: Partial<SetupInput> = {}) => live({ release: null, changes: 5, ...over });
 const err = (where: string) => ({ level: "error" as const, where, item: "x", message: "m" });
 
+// ------------------------------------------------------------------ PL-19 (UX-6, UX-3): one count, a next step a person can take
+{
+  const map = { level: "error" as const, where: "Forms", item: "IMM 1", message: "No form fields mapped yet", code: "no_field_map" };
+  const docLine = { level: "error" as const, where: "Release", item: "", message: "No document line yet", code: "no_document_line" };
+  const c = setupChecklistOf(draft({ problems: [err("Forms"), err("Forms"), err("Rules"), map, { ...err("Rules"), level: "warning" as const }], releaseHolds: [docLine] }));
+  step("PL-19: counts.blocking = draft errors other than a field map, plus a missing document line (3 + 1)", c.counts.blocking === 4, c.counts);
+  step("PL-19: step 5 says the same number in the same words", c.steps[4].summary.endsWith("· 4 problems block release"), c.steps[4].summary);
+  step("PL-19 (fail case): a form with no field map is not counted (it is \"Map N forms\")", setupChecklistOf(draft({ problems: [map] })).counts.blocking === 0 && !/block/.test(setupChecklistOf(draft({ problems: [map] })).steps[4].summary));
+  step("PL-19: the contract parses counts.blocking", SetupChecklist.safeParse(c).success && !SetupChecklist.safeParse({ ...c, counts: { ...c.counts, blocking: -1 } }).success);
+  const none = setupChecklistOf(draft({ pages: { state: "proposed", matches: 0 } }));
+  step("PL-19 (QA-240): \"Choose the checklist page (No page matches)\" is never the next step; it stays on step 1", none.steps[0].open[0]?.reason === "No page matches" && none.next?.item.kind !== "choose_pages" && !/No page matches/.test(forViewer(none, AUTHOR).nextLine ?? "") && !/No page matches/.test(forViewer(none, SME).nextLine ?? ""), forViewer(none, AUTHOR).nextLine);
+  const one = setupChecklistOf(draft({ pages: { state: "proposed", matches: 1 } }));
+  step("PL-19 (fail case): nor \"Confirm the checklist page\"; the next step is the first a page offers", one.next?.item.kind !== "confirm_pages" && one.next?.item.kind === "submit", one.next?.line);
+  const people = setupChecklistOf(draft({ pages: { state: "proposed", matches: 0 }, people: { roles: 3, applicants: 2, saved: false, confirmed: null, tier: "author" } }));
+  step("PL-19 (breaker M3, review round 2): \"Confirm who can apply\" is the author's next step (Edit and Save on Forms), a filled button for the author", people.next?.item.kind === "confirm_people" && forViewer(people, AUTHOR).filled, people.next?.line);
+  step("PL-19 (breaker M3, fail case): the expert, who has no control for it, is told it waits for the configuration author, never for the expert", !forViewer(people, SME).filled && forViewer(people, SME).nextLine === "Waiting for the configuration author: Confirm who can apply" && !mayAct(people.steps[1].open.find((i) => i.kind === "confirm_people")!, SME), forViewer(people, SME).nextLine);
+  const livePeople = setupChecklistOf(live({ people: { roles: 3, applicants: 2, saved: false, confirmed: null, tier: "expert" } }));
+  step("PL-19 (review round 2): Live with only who can apply open → that is the next step, never \"nothing to do\"", livePeople.chip.status === "LIVE" && livePeople.next?.item.kind === "confirm_people" && livePeople.current === "people" && forViewer(livePeople, AUTHOR).filled, { next: livePeople.next?.line, current: livePeople.current });
+  step("PL-19 (review I2): the strip's current step is the next step's, never step 1 when it holds only what no page offers", none.current === none.next?.step && none.current !== "pages", { current: none.current, next: none.next?.step });
+  const noRecord = setupChecklistOf(draft({ pages: { state: "no_record" } }));
+  step("PL-19 (review I2, fail case): no official-pages record → the current step is the next step's too (not \"pages\")", noRecord.current === noRecord.next?.step && noRecord.current !== "pages" && noRecord.steps[0].state !== "done", { current: noRecord.current, next: noRecord.next?.step });
+  const liveOnly = setupChecklistOf(live({ pages: { state: "proposed", matches: 0 } }));
+  step("PL-19: Live with only the checklist page open → no next step (nothing a person can do), chip Live", liveOnly.next === null && liveOnly.chip.status === "LIVE", liveOnly.next);
+}
 // ------------------------------------------------------------------ engine rules
 {
   const c = setupChecklistOf(live());
@@ -113,8 +137,12 @@ const err = (where: string) => ({ level: "error" as const, where, item: "x", mes
   step("C11.10: pages, one match (sure) → the author's filled confirm; the expert may confirm too", i1.kind === "confirm_pages" && forViewer(one, AUTHOR).filled && mayAct(i1, SME), i1);
   const three = setupChecklistOf(draft({ pages: { state: "proposed", matches: 3 } }));
   const i3 = three.steps[0].open[0];
-  step("C11.10 (fail case): pages, three matches (not sure) → the author may not confirm (the server answers 403); the expert's filled", i3.kind === "choose_pages" && !mayAct(i3, AUTHOR) && forViewer(three, SME).filled && !forViewer(three, AUTHOR).filled, i3);
-  step("C11.10: the author's Next line names who it waits for", /^Waiting for the immigration expert: Choose the checklist page \(3 pages match\)$/.test(forViewer(three, AUTHOR).nextLine ?? ""), forViewer(three, AUTHOR).nextLine);
+  step("C11.10 (fail case): pages, three matches (not sure) → the author may not confirm (the server answers 403); the expert may (PL-19: it is no next step, so no button is filled for it)", i3.kind === "choose_pages" && !mayAct(i3, AUTHOR) && mayAct(i3, SME), i3);
+  // PL-19 (UX-3, QA-240): no page offers the checklist page's choice yet, so it stays open on step 1 and is never the
+  // next step (before: "Waiting for the immigration expert: Choose the checklist page (3 pages match)").
+  step("PL-19: the checklist page's choice stays open on step 1 but is not the next step", three.steps[0].open[0]?.kind === "choose_pages" && three.next?.item.kind !== "choose_pages" && !/checklist page/.test(forViewer(three, AUTHOR).nextLine ?? ""), forViewer(three, AUTHOR).nextLine);
+  const sigWait = setupChecklistOf(draft({ review: { stage: "sign", submittedBy: "user-A", authors: [] } }));
+  step("C11.10: the author's Next line names who it waits for", forViewer(sigWait, AUTHOR).nextLine === "Waiting for the immigration expert: Review and sign", forViewer(sigWait, AUTHOR).nextLine);
   const sign = setupChecklistOf(draft({ review: { stage: "sign", submittedBy: "user-C", authors: [] }, pages: { state: "confirmed", by: "user-C", as: "expert" } }));
   const si = sign.steps[4].open[0];
   step("C11.10 (fail case): the submitter may not sign (second person)", si.kind === "sign" && !mayAct(si, SME) && !mayAct(si, AUTHOR), si);
@@ -229,6 +257,36 @@ for (const r of started) {
   if (r.live !== (s.setup.chip.status === "LIVE")) differ.push(`${r.label}: Live ${r.live} vs chip ${s.setup.chip.status}`);
 }
 step(`C1.4: parity on every started sample combination (${started.length}; ${compared} with a setup step today): the same next setup action, the same counts, one bar on both answers, Live the same`, started.length > 0 && !differ.length, differ.length ? differ : "same");
+// PL-19 (UX-6, QA-240): the one count on every started sample combination is what the combination's own problem list
+// says blocks release (errors other than a missing field map: the list the Review and release page shows), and no next
+// step is an item no page offers.
+const pl19: string[] = [];
+for (const r of started) {
+  const [sum, view] = await Promise.all([api(`/combinations/${r.combinationId}/summary`, "user-A"), api(`/combinations/${r.combinationId}`, "user-A")]);
+  const own = (view.body.draft.problems as { level: string; code?: string }[]).filter((p) => p.level === "error" && p.code !== "no_field_map" && p.code !== NOTHING_TO_RELEASE).length;
+  const st = sum.body.setup;
+  if (st.counts.blocking !== own) pl19.push(`${r.label}: blocking ${st.counts.blocking} vs its list ${own}`);
+  if (own && !st.steps[4].summary.endsWith(`${own} problem${own === 1 ? "" : "s"} block${own === 1 ? "s" : ""} release`)) pl19.push(`${r.label}: step 5 "${st.steps[4].summary}"`);
+  for (const who of ["user-A", "user-B", "user-C"]) {
+    const v = who === "user-A" ? st : (await api(`/combinations/${r.combinationId}/summary`, who)).body.setup;
+    if (["choose_pages", "confirm_pages"].includes(v.next?.item.kind) || /No page matches|checklist page/.test(v.viewer?.nextLine ?? "")) pl19.push(`${r.label} (${who}): next "${v.viewer?.nextLine}"`);
+  }
+}
+step(`PL-19: on ${started.length} sample combinations, counts.blocking is the combination's own blocking list, step 5 says it, and no next step names the checklist page`, started.length > 0 && !pl19.length, pl19.length ? pl19 : "same");
+// PL-19 (breaker M2): removing a rule is in the history, so the catalogue's cached rows read the draft again: the summary's
+// changes and one count go back to what they were before the rule was added (before: they kept the removed rule).
+{
+  const cid = started[0]!.combinationId!;
+  const yn = sql(`select canonical_field_key from canonical_field where value_type = 'yes_no' and status <> 'RETIRED' order by canonical_field_key limit 1`);
+  const before = (await api(`/combinations/${cid}/summary`)).body;
+  const added = await api(`/combinations/${cid}/rules`, "user-A", "POST", { condition: { subjectKind: "EACH_APPLICANT", op: "eq", field: yn, value: true }, thenPlain: "PL-19 check rule", forWhom: "each_applicant" });
+  const mid = (await api(`/combinations/${cid}/summary`)).body;
+  const gone = await api(`/combinations/${cid}/rules/${added.body?.predicateKey}`, "user-A", "PATCH", { retire: true });
+  const after = (await api(`/combinations/${cid}/summary`)).body;
+  const own = ((await api(`/combinations/${cid}`)).body.draft.problems as { level: string; code?: string }[]).filter((p) => p.level === "error" && p.code !== "no_field_map" && p.code !== NOTHING_TO_RELEASE).length;
+  step("PL-19 (breaker M2): a rule added moves the summary's changes; removed, the changes and the one count are back (the combination's own list)", !!yn && added.status < 300 && gone.status < 300 && mid.changes > before.changes && after.changes === before.changes && after.setup.counts.blocking === own, { yn, before: before.changes, mid: mid.changes, after: after.changes, blocking: after.setup.counts.blocking, own });
+  step("PL-19 (breaker M2): the removal is in the history, in words", /removed rule "PL-19 check rule"/.test(sql(`select summary from audit_event where entity = 'rule' order by at desc limit 1`)));
+}
 const plain = await api(`/combinations/${started[0]?.combinationId}/summary`, null);
 step("C11.10 (fail case): the summary without a person is refused (401), so every checklist answer carries a viewer", plain.status === 401, plain.status);
 const smeSummary = (await api(`/combinations/${started[0]?.combinationId}/summary`, "user-C")).body;

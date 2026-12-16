@@ -58,7 +58,7 @@ const posts = (p: Page) => seen.filter((s) => s.page === p && s.method === "POST
 const profileShown = (p: Page, email: string) => p.locator("[data-account]", { hasText: email }).waitFor({ timeout: 20_000 });
 /** Whether "Signing you in…" is still showing after the page has had time to decide (3 s). */
 /** PF-18h: a callback that signs in lands on Home; My account then shows who it is. */
-const landed = async (p: Page, email: string) => { await p.waitForURL(`${BASE}/home`, { timeout: 20_000 }); await p.locator('nav[aria-label="My account"] [data-account-section="/account"]').click(); await profileShown(p, email); };
+const landed = async (p: Page, email: string) => { await p.waitForURL(`${BASE}/home`, { timeout: 20_000 }); await p.locator('[data-staff-menu] [data-account-section="/account"]').click(); await profileShown(p, email); };
 const stuck = async (p: Page) => { await p.waitForTimeout(3000); return (await p.locator("[data-loading]").count()) > 0; };
 
 // One invitee: the run lends the Sample firm's plan seats and gives them back in the finally, whatever fails.
@@ -104,7 +104,9 @@ try {
   const L1 = await handOffLink(rTok, `pf6f-a-${run}@example.com`), L2 = await handOffLink(rTok, `pf6f-b-${run}@example.com`);
   const race = await newPage(); let held = 0;
   await race.route("**/api/platform/session/callback", async (r) => { if (held++ === 0) await new Promise((res) => setTimeout(res, 4000)); await r.continue(); });
-  await race.goto(`${BASE}${L1}`); await race.waitForTimeout(300);
+  // ADOPT-04: the callback page loads its code on first use; switch links once the earlier code is posted (held), not after a fixed time.
+  const firstPost = race.waitForRequest("**/api/platform/session/callback", { timeout: 15_000 });
+  await race.goto(`${BASE}${L1}`); await firstPost;
   await race.evaluate((h) => { window.location.hash = h; }, L2.split("#")[1]); await landed(race, `pf6f-b-${run}@example.com`);
   await race.waitForTimeout(5000);
   ok("PF-6f (breaker M1): a held earlier link answers after a later one → the tab stays the later person",

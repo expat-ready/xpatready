@@ -10,10 +10,20 @@
 # workflow_dispatch from any other ref cannot reach it. GITHUB_TOKEN here is contents: read only. The App token is
 # asked for pull-requests: write and contents: read; GitHub masks it and the action revokes it when the job ends.
 # Nobody cancels a run (P-371); a waiting run is replaced by a newer comment's, which re-reads everything.
+# P-964 (PIPE-READER-ID part 1): the head is reviewed by reviewer-gate.py's one rule, so no founder comment is needed:
+# claude[bot]'s APPROVED review on the head plus the fresh reviewer's line staged at that head also counts. Nothing posts
+# a comment then, so two more starts judge a draft: a finished "ci" run of a pull request (workflow_run; GitHub runs
+# MAIN's copy for it, as for issue_comment) and a sweep of the open claude/** drafts every 20 min (schedule, main's
+# copy), the backstop for an approval that lands after ci finished.
 name: ready-opener
 on:
   issue_comment:
     types: [created]
+  workflow_run:
+    workflows: [ci]
+    types: [completed]
+  schedule:
+    - cron: "7,27,47 * * * *"
   workflow_dispatch:
     inputs:
       pr:
@@ -22,12 +32,13 @@ on:
         type: string
 permissions: {}
 concurrency:
-  group: ready-opener-${{ github.event.issue.number || inputs.pr }}
+  group: ready-opener-${{ github.event.issue.number || inputs.pr || github.event.workflow_run.pull_requests[0].number || 'sweep' }}
   cancel-in-progress: false
 jobs:
   ready:
     if: >-
-      ${{ github.event_name == 'workflow_dispatch'
+      ${{ github.event_name == 'workflow_dispatch' || github.event_name == 'schedule'
+      || (github.event_name == 'workflow_run' && github.event.workflow_run.event == 'pull_request' && github.event.workflow_run.pull_requests[0].number)
       || (github.event.issue.pull_request
       && contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.comment.author_association)
       && (contains(github.event.comment.body, 'Reviewer: Approve') || contains(github.event.comment.body, 'Lead read'))) }}
@@ -49,5 +60,12 @@ jobs:
         env:
           GH_TOKEN: ${{ steps.app.outputs.token }}
           REPO: ${{ github.repository }}
-          PR: ${{ github.event.issue.number || inputs.pr }}
-        run: bash ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/ready-opener.sh
+          PR: ${{ github.event.issue.number || inputs.pr || github.event.workflow_run.pull_requests[0].number }}
+        run: |
+          if [ -n "$PR" ]; then exec bash ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/ready-opener.sh; fi
+          # The sweep (schedule): every open draft whose head is a claude/** branch of this repository, one judge each.
+          list=$(gh api --paginate "repos/$REPO/pulls?state=open&per_page=100" --jq '.[] | select(.draft and (.head.ref | startswith("claude/")) and .head.repo.full_name == env.REPO) | .number') \
+            || { echo "ready-opener: the open PRs could not be read"; exit 1; }
+          rc=0
+          for n in $list; do PR=$n bash ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/ready-opener.sh || rc=1; done
+          echo "ready-opener: swept $(wc -w <<< "$list") draft(s)"; exit $rc

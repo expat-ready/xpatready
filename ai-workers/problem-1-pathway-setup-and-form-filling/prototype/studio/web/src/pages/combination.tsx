@@ -3,11 +3,10 @@ import { Link, Navigate, useNavigate, useParams, useSearchParams } from "react-r
 import { type CatalogueLeaf, type CombinationSummary, type CombinationView, type NextAction } from "../../../contracts/programs";
 import { tabOf, TABS, type WorkspaceView } from "../../../contracts/workspace";
 import { TestsTab } from "@/components/answer-keys";
-import { waitsForMap } from "../../../engine/setup-checklist";
 import { nextStepHref, STEP_LABEL, tabCounts, tabSteps, type BadgeTab, type ItemKind } from "../../../contracts/setup-checklist";
 import { ArrowRight, Plus, Sparkles } from "lucide-react";
 import { useWhere, type Crumb } from "@/components/frame"; // BK-3: one "where am I" line
-import { CATALOGUE_URL_KEY, STATUS_WORD } from "@/pages/programs";
+import { CATALOGUE_URL_KEY, PATHWAY_LABEL, STATUS_WORD } from "@/pages/programs";
 import { StepTip, useNextStep } from "@/components/next-step";
 import { StatusChip, TipProvider } from "@/components/status";
 import { useApi } from "@/lib/api";
@@ -27,8 +26,9 @@ import { EligibilityGatesSection } from "@/components/eligibility-gates-editor";
 import { DocumentsTab } from "@/pages/workspace/documents";
 import { PreviewTab, usePreviewParams } from "@/pages/workspace/preview";
 import { LEVEL_TEXT } from "@/components/levels";
-import { plural, toDoWords, toFixWords } from "../../../contracts/counts";
+import { blockWords, plural, toDoWords, toFixWords } from "../../../contracts/counts";
 import { LIVE_NEXT, STATE_WORDS } from "../../../contracts/status-words";
+import { HelpTip } from "@/modules/platform/help/help-tip";   // PL-9: the "?" beside this step
 
 /** Where it sits, read-only here (P-125 (3)), in the level colours of the shared Trail (S3 m6). */
 const PLACE_TEXT: Record<string, string> = { Pathway: LEVEL_TEXT.pathway, Program: LEVEL_TEXT.program, Category: LEVEL_TEXT.category, "Sub-category": LEVEL_TEXT.subCategory };
@@ -58,11 +58,16 @@ const settling = (d: unknown) => {
 /** BK-3: the combination's place for the frame's line (P-50: every level a link to its list), and Back to the list
  *  exactly as it was left (pathway, filters, sort, search; scroll restored there), this row highlighted. */
 function placeOf(d: CombinationView): { crumbs: Crumb[]; back: { to: string; label: string } } {
-  const backTo = (() => { try { return sessionStorage.getItem(CATALOGUE_URL_KEY) ?? "/"; } catch { return "/"; } })();
+  const backTo = (() => { try { return sessionStorage.getItem(CATALOGUE_URL_KEY) ?? "/content"; } catch { return "/content"; } })();
   const pw = d.pathway?.client_type === "CORPORATE" ? "pw=CORPORATE&" : "";
   const leafKey = d.path?.[d.path.length - 1]?.key;
-  const levelLink = (n: CombinationView["path"][number]) => n.level === "Pathway" ? `/?${pw}f=all` : n.level === "Program" ? `/?${pw}prog=${encodeURIComponent(n.key)}&sel=${encodeURIComponent(leafKey)}` : `/?${pw}under=${encodeURIComponent(n.key)}&sel=${encodeURIComponent(leafKey)}`;
-  return { crumbs: [{ label: "Immigration programs", to: backTo }, ...(d.path ?? []).map((n) => ({ label: n.label, to: levelLink(n), title: `${n.level}: show the list for ${n.label}`, className: PLACE_TEXT[n.level], place: n.level }))], back: { to: backTo, label: "Immigration programs" } };
+  // QA-1313: the line starts with the Pathway type (Retail · Corporate and employers), as the cards' path does; the type
+  // opens its whole list, the Pathway only its own combinations.
+  const sel = `sel=${encodeURIComponent(leafKey)}`;
+  const type = d.pathway ? PATHWAY_LABEL[d.pathway.client_type === "CORPORATE" ? "CORPORATE" : "INDIVIDUAL"] : null;
+  const typeCrumb: Crumb[] = type ? [{ label: type, to: `/content?${pw}f=all&${sel}`, title: `Pathway type: show every ${type} combination`, className: LEVEL_TEXT.type, place: "Pathway type" }] : [];
+  const levelLink = (n: CombinationView["path"][number]) => n.level === "Pathway" ? `/content?${pw}p=${encodeURIComponent(n.key)}&${sel}` : n.level === "Program" ? `/content?${pw}prog=${encodeURIComponent(n.key)}&sel=${encodeURIComponent(leafKey)}` : `/content?${pw}under=${encodeURIComponent(n.key)}&sel=${encodeURIComponent(leafKey)}`;
+  return { crumbs: [{ label: "Immigration programs", to: backTo }, ...typeCrumb, ...(d.path ?? []).map((n) => ({ label: n.label, to: levelLink(n), title: `${n.level}: show the list for ${n.label}`, className: PLACE_TEXT[n.level], place: n.level }))], back: { to: backTo, label: "Immigration programs" } };
 }
 
 export function CombinationPage() {
@@ -78,15 +83,16 @@ export function CombinationPage() {
   useWhere(place?.crumbs ?? null, place?.back);
   if (asked !== tab) return <Navigate replace to={`/c/${id}/${tab}`} />;
   if (o.isLoading) return <Spinner label="Loading combination" />;
-  if (o.isError || !o.data) return <ErrorState title="This combination could not be opened" description={(o.error as Error | null)?.message ?? "No answer from the studio."} action={<Link className="text-text-link underline" to="/">Back to programs</Link>} />;
+  if (o.isError || !o.data) return <ErrorState title="This combination could not be opened" description={(o.error as Error | null)?.message ?? "No answer from the studio."} action={<Link className="text-text-link underline" to="/content">Back to programs</Link>} />;
   const d = o.data;
   const c = d.combination;
   const last = d.releases[0];
   const row = sum.data?.row;
   const changes = sum.data?.changes ?? 0;
-  // QA-184: what blocks release, the number To review's row and the Overview's Review and release row say too; a form
-  // with no field map is its own step ("Map N forms"), so it is left out here as in every other count (V3 B1).
-  const errorCount = d.draft.problems.filter((p) => p.level === "error" && !waitsForMap(p)).length;
+  // QA-184, PL-19 (UX-6): what blocks release is the API's one count (setup.counts.blocking), the number step 5, the
+  // Overview tile, Review and release and To review's row say too; a form with no field map is its own step ("Map N
+  // forms"), so it is left out there as in every other count (V3 B1).
+  const errorCount = sum.data?.setup?.counts.blocking ?? 0;
   // X1 (slice C2): each setup tab says how many open setup items land on it, from the summary's checklist.
   const retired = !!sum.data?.row?.retired;
   const badges = tabCounts(retired ? null : sum.data?.setup), steps = tabSteps(retired ? null : sum.data?.setup);
@@ -109,7 +115,7 @@ export function CombinationPage() {
     <div className="mx-auto max-w-7xl space-y-5">
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div className="min-w-0">
-          <div className="flex flex-wrap items-center gap-2"><h1 className="text-2xl font-bold">{c.label}</h1>{/* UX-A part 3 (break M1): a retired combination says Retired, with no next step and no badges (one word per state). */}{row?.retired ? <span data-status="RETIRED"><Pill tone="neutral" title="Retired at a release: hidden from new setups; open cases and earlier releases keep it.">{STATE_WORDS.RETIRED}</Pill></span> : row ? <StatusChip status={row.status} text={STATUS_WORD[row.status as keyof typeof STATUS_WORD]} /> : null}{last?.demo ? <span data-demo-release><Pill tone="warn" title="Sample content: a demo release, never counted as a real publish.">Demo release</Pill></span> : null}</div>
+          <div className="flex flex-wrap items-center gap-2"><h1 className="text-2xl font-bold">{c.label}</h1><HelpTip id="release-pin" />{/* UX-A part 3 (break M1): a retired combination says Retired, with no next step and no badges (one word per state). */}{row?.retired ? <span data-status="RETIRED"><Pill tone="neutral" title="Retired at a release: hidden from new setups; open cases and earlier releases keep it.">{STATE_WORDS.RETIRED}</Pill></span> : row ? <StatusChip status={row.status} text={STATUS_WORD[row.status as keyof typeof STATUS_WORD]} /> : null}{last?.demo ? <span data-demo-release><Pill tone="warn" title="Sample content: a demo release, never counted as a real publish.">Demo release</Pill></span> : null}</div>
           <p className="mt-1 text-sm text-text-muted">{facts}</p>
           {/* BK-3 PR 2 (qa baseline dead end 2): a released combination opens a case on its newest release in one click, the
               Open a case dialog with it chosen. None before its first release, and none once retired (no new cases). */}
@@ -136,7 +142,7 @@ export function CombinationPage() {
       <div role="tabpanel" aria-label={TABS.find((t) => t.key === tab)!.label}>
         {tab === "overview" ? <OverviewTab d={d} sum={sum.data} show={sp.get("show")} failed={sum.isError} onRetry={() => void sum.refetch()} />
           : tab === "documents" ? <DocumentsTab id={c.id} />
-          : tab === "review" ? <ReviewTab d={d} changesCount={sum.data ? changes : undefined} countFailed={sum.isError} onRetryCount={() => void sum.refetch()} retired={retired} />
+          : tab === "review" ? <ReviewTab d={d} changesCount={sum.data ? changes : undefined} blocking={retired ? 0 : sum.data?.setup?.counts.blocking} countFailed={sum.isError} onRetryCount={() => void sum.refetch()} retired={retired} />
           : tab === "tests" ? <TestsTab id={c.id} />
           : tab === "preview" && sp.get("view") === "studio" ? <div className="space-y-3"><Link className="text-sm text-text-link underline" to={`/c/${id}/preview`}>Back to the preview by person</Link><StudioPreview d={d} /></div>
           : <WorkspaceTab id={c.id} tab={tab} hasRelease={!!last} />}
@@ -186,7 +192,7 @@ function NextStep({ row, setup }: { row: CatalogueLeaf; setup: CombinationSummar
   const mine = !!next && (next.item.kind === "view_ai" || !!viewer?.filled);
   const href = next ? nextStepHref(id, next, stepTab) : "";
   const ai = next?.item.kind === "map_forms" || next?.item.kind === "view_ai";
-  const label = next ? <>{ai ? <Sparkles className="size-3.5 shrink-0 text-[#6d28d9] dark:text-[#c4b5fd]" aria-label="AI step:" /> : null}{next.item.text}</> : null;
+  const label = next ? <>{ai ? <Sparkles className="size-3.5 shrink-0 text-text-ai" aria-label="AI step:" /> : null}{next.item.text}</> : null;
   return (
     <div className="flex items-center gap-3 rounded-xl border border-border bg-surface-raised px-4 py-3 shadow-sm" data-header-next={next ? next.item.focus : ""}>
       <div>
@@ -231,6 +237,6 @@ export function tabName(label: string, open: number, problems: number) {
 }
 /** The tip: what the badge counts, in full, and the steps the open items belong to. */
 export function tabTip(label: string, open: number, problems: number, steps: string[] = []) {
-  const parts = [open ? `${plural(open, "setup item")} open on ${label}${steps.length ? ` (${steps.join(", ")})` : ""}` : "", problems ? `${plural(problems, "problem")} to fix before release` : ""].filter(Boolean);
+  const parts = [open ? `${plural(open, "setup item")} open on ${label}${steps.length ? ` (${steps.join(", ")})` : ""}` : "", problems ? blockWords(problems) : ""].filter(Boolean); // PL-19: step 5's and the tile's words
   return parts.join("; ");
 }

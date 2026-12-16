@@ -59,10 +59,10 @@ export class ReviewRounds {
 
   // ---------------------------------------------------------------- shared reads
 
-  private firmOf(c: Reached): Firm | null { return firmByKey(c.firmKey); }
-  private nameOf(c: Reached, id: string | null | undefined): string | null {
+  /** IJ-2: the case's firm and its people, from the platform tables (firms.ts). */
+  private firmOf(c: Reached): Promise<Firm | null> { return firmByKey(this.db, c.firmKey); }
+  private nameOf(f: Firm | null, id: string | null | undefined): string | null {
     if (!id) return null;
-    const f = this.firmOf(c);
     return (f ? userIn(f, id)?.name : null) ?? RUNTIME_ACTORS.find((a) => a.id === id)?.name ?? id;
   }
   private async representativeNow(caseId: string, q: Db | Tx = this.db) {
@@ -112,10 +112,10 @@ export class ReviewRounds {
       const qs = mine(s.subjectId) ? s.questions : s.subjectId === basis.caseSubject ? s.questions.filter((q) => counted(q.fact)) : [];
       return sectionAnswers(qs, qs.some((q) => q.group) ? s.group : null).map((a) => ({ ...a, about: s.about_label }));
     });
-    const pin = c.pins[0], combination = (await this.db.filing.findUnique({ where: { id: filing }, select: { combinationKey: true } }))?.combinationKey ?? "";
+    const firm = await this.firmOf(c), pin = c.pins[0], combination = (await this.db.filing.findUnique({ where: { id: filing }, select: { combinationKey: true } }))?.combinationKey ?? "";
     return checklistOf({ critical: (rd?.warns ?? []).filter((w) => w.severity === "critical").length, documents: { verified, required: docs.length },
       program: reviewItemsOf({ id: pin.configReleaseId, version: pin.release.version }, combination),
-      values: valuesOf(answers, (actor) => this.nameOf(c, actor) ?? actor),
+      values: valuesOf(answers, (actor) => this.nameOf(firm, actor) ?? actor),
       forms: this.formsOf(basis, filing).map((f) => ({ item: f.item, label: `${f.form} · ${f.person}` })) });
   }
   /** The person who typed each answer now (its origin, not its confirmer, m4), from the answers already read (m6). */
@@ -200,7 +200,7 @@ export class ReviewRounds {
     const rep = await this.representativeNow(c.id);
     if (b.now) {
       // Concept m3: "Review now" is the solo firm's one step; a firm with a case officer sends for review instead.
-      if (!this.firmOf(c)?.solo) refuse({ status: 400, field: "now", detail: "\"Review now\" is for a solo firm. Send the filings for review instead." });
+      if (!(await this.firmOf(c))?.solo) refuse({ status: 400, field: "now", detail: "\"Review now\" is for a solo firm. Send the filings for review instead." });
       const no = mayDecide(actor.id, rep); if (no) refuse({ status: 403, detail: `"Review now" sends and opens the review in one step: ${no}` });
     }
     const { view, basis } = await this.basisOf(actor, c);
@@ -247,7 +247,7 @@ export class ReviewRounds {
   }
 
   private async compose(actor: Actor, c: Reached, round: { id: string; number: number; kind: string; sentBy: string; sentAt: Date }, view: Awaited<ReturnType<ReviewRounds["basisOf"]>>["view"], basis: ReviewBasis): Promise<ReviewRound> {
-    const rep = await this.representativeNow(c.id), may = mayDecide(actor.id, rep), firm = this.firmOf(c);
+    const rep = await this.representativeNow(c.id), may = mayDecide(actor.id, rep), firm = await this.firmOf(c);
     const rows = await this.db.reviewRoundFiling.findMany({ where: { roundId: round.id }, orderBy: [{ filingRound: "asc" }, { id: "asc" }], include: { forms: true, checks: { orderBy: { itemKey: "asc" } } } });
     const filingIds = rows.map((r) => r.filingId);
     // Every row of these filings, for the history, the round before and whether this row is the newest (one query).
@@ -258,7 +258,7 @@ export class ReviewRounds {
     const typist = this.typistOf(basis), live = new Map(basis.forms.map((f) => [f.item, f]));
     const day = (at: string | null) => dayWords(at);
     const label = new Map(view.filings.map((f) => [f.id, f.label]));
-    const changeView = (cs: ChangeLine[]): ChangedSinceReview[] => cs.map((x) => ({ fact: x.fact, label: x.label, person: x.person, was: x.was, now: x.now, was_words: basis.valueWords(x.fact, x.was), now_words: basis.valueWords(x.fact, x.now), typed_by: x.typed_by, typed_by_name: x.typed_by ? this.nameOf(c, x.typed_by) : null, typed_at: x.typed_at }));
+    const changeView = (cs: ChangeLine[]): ChangedSinceReview[] => cs.map((x) => ({ fact: x.fact, label: x.label, person: x.person, was: x.was, now: x.now, was_words: basis.valueWords(x.fact, x.was), now_words: basis.valueWords(x.fact, x.now), typed_by: x.typed_by, typed_by_name: x.typed_by ? this.nameOf(firm, x.typed_by) : null, typed_at: x.typed_at }));
     const filings: ReviewRoundFiling[] = rows.map((row) => {
       const mine = all.filter((x) => x.filingId === row.filingId), prev = mine.find((x) => x.filingRound === row.filingRound - 1) ?? null;
       const latest = !mine.some((x) => x.filingRound > row.filingRound);
@@ -276,10 +276,10 @@ export class ReviewRounds {
         // BR-6: an approved row compares its stamp with today; an open row compares the round before (else what it froze) with today.
         const base = row.status === "approved" ? snaps.get(f.stampSnapshotId ?? "") ?? [] : prevForm?.snapshotId ? snaps.get(prevForm.snapshotId) ?? [] : snaps.get(f.snapshotId ?? "") ?? [];
         const changes = waits || !now ? [] : changesOf(base, now.facts, basis.words, typist);
-        const first = changes[0] ? { label: changes[0].label, by: this.nameOf(c, changes[0].typed_by), at: changes[0].typed_at ?? changes[0].at } : null;
+        const first = changes[0] ? { label: changes[0].label, by: this.nameOf(firm, changes[0].typed_by), at: changes[0].typed_at ?? changes[0].at } : null;
         const facts = (now?.facts ?? []).map((x) => { const t = typist(x.about, x.fact); const a = basis.answers.find((y) => !y.rowKey && y.field === x.fact && y.subjectId === (x.about === "case" ? basis.caseSubject : x.about));
           // Review M3: a relative's fact is named as the relative's (factPerson, the words factChanges gives each change).
-          return { label: basis.words.label(x.fact), person: factPerson(x.about, x.row, basis.words), value: x.value, value_words: basis.valueWords(x.fact, x.value), typed_by_name: x.about === REPRESENTATIVE ? "the firm record" : this.nameOf(c, t?.by), confirmed_by_name: a?.origin ? this.nameOf(c, a.actor) : null }; });
+          return { label: basis.words.label(x.fact), person: factPerson(x.about, x.row, basis.words), value: x.value, value_words: basis.valueWords(x.fact, x.value), typed_by_name: x.about === REPRESENTATIVE ? "the firm record" : this.nameOf(firm, t?.by), confirmed_by_name: a?.origin ? this.nameOf(firm, a.actor) : null }; });
         const kind = (f.stampFileKind ?? f.fileKind) as FileStamp["kind"];
         return { item: f.itemId, form: f.formNumber, person: now?.person ?? "", channel: now?.channel ?? "", waits, state: st.state, state_words: STATE_WORDS[st.state],
           tooltip: st.state === "approval_withdrawn" ? WITHDRAWN_TOOLTIP : st.state === "changed_since_review" ? CHANGED_TOOLTIP : null,
@@ -291,16 +291,16 @@ export class ReviewRounds {
       const withdrawn = row.status === "approved" && latest ? withdrawnForms(row.forms.map((f) => ({ item: f.itemId, waits: f.fileKind === "waits", stamp: f.stampedAt ? { hash: f.stampHash, by: row.representative, file: { kind: f.stampFileKind, sha256: f.stampFileSha256 } } : null, liveHash: live.get(f.itemId)?.hash ?? null, validatedSha: live.get(f.itemId)?.validatedSha ?? null })), rep).map((f) => f.item) : [];
       const reasons = (row.reasons ?? null) as { text: string; item?: string; check?: string }[] | null;
       return { filing: row.filingId, label: label.get(row.filingId) ?? "A filing no longer on the application", filing_round: row.filingRound, status: row.status as RowStatus, status_words: STATUS_WORDS[row.status as RowStatus],
-        opened: row.openedBy ? { by: row.openedBy, name: this.nameOf(c, row.openedBy)!, at: row.openedAt!.toISOString() } : null,
-        decided: row.decidedBy ? { by: row.decidedBy, name: this.nameOf(c, row.decidedBy)!, at: row.decidedAt!.toISOString(), kind: row.reviewKind, reasons, confirmed_unticked: (row.confirmedUnticked ?? null) as string[] | null } : null,
-        forms, checks: row.checks.map((k) => ({ key: k.itemKey, source: k.source as "default", wording: k.wording, live: (k.live ?? null) as Record<string, unknown> | null, live_now: checksNow.get(k.itemKey) ?? null, ticked: k.tickedBy ? { by: k.tickedBy, name: this.nameOf(c, k.tickedBy)!, at: k.tickedAt!.toISOString() } : null })),
+        opened: row.openedBy ? { by: row.openedBy, name: this.nameOf(firm, row.openedBy)!, at: row.openedAt!.toISOString() } : null,
+        decided: row.decidedBy ? { by: row.decidedBy, name: this.nameOf(firm, row.decidedBy)!, at: row.decidedAt!.toISOString(), kind: row.reviewKind, reasons, confirmed_unticked: (row.confirmedUnticked ?? null) as string[] | null } : null,
+        forms, checks: row.checks.map((k) => ({ key: k.itemKey, source: k.source as "default", wording: k.wording, live: (k.live ?? null) as Record<string, unknown> | null, live_now: checksNow.get(k.itemKey) ?? null, ticked: k.tickedBy ? { by: k.tickedBy, name: this.nameOf(firm, k.tickedBy)!, at: k.tickedAt!.toISOString() } : null })),
         unticked: row.checks.filter((k) => k.source !== "form" && !ticked.has(k.itemKey)).length, changed: forms.filter((f) => f.state === "changed_since_review").length, withdrawn,
         latest, reapprovable: row.status === "approved" && latest && withdrawn.length > 0, open_critical: (rd?.warns ?? []).filter((w) => w.severity === "critical").map((w) => w.words),
         history: mine.map((x) => ({ round: x.round.number, filing_round: x.filingRound, status: x.status as RowStatus, at: (x.decidedAt ?? x.openedAt)?.toISOString() ?? "", by: x.decidedBy, reasons: (x.reasons ?? null) as { text: string }[] | null })) };
     });
     const rounds = await this.db.reviewRound.findMany({ where: { caseId: c.id }, orderBy: { number: "desc" }, select: { id: true, number: true, kind: true, sentAt: true } });
-    return { id: round.id, case_id: c.id, number: round.number, kind: round.kind as ReviewRound["kind"], sent: { by: round.sentBy, name: this.nameOf(c, round.sentBy)!, at: round.sentAt.toISOString() },
-      representative: { id: rep, name: this.nameOf(c, rep) }, can_decide: !may, read_only_words: may, solo: !!firm?.solo, filings, rounds: rounds.map((x) => ({ id: x.id, number: x.number, kind: x.kind, at: x.sentAt.toISOString() })) };
+    return { id: round.id, case_id: c.id, number: round.number, kind: round.kind as ReviewRound["kind"], sent: { by: round.sentBy, name: this.nameOf(firm, round.sentBy)!, at: round.sentAt.toISOString() },
+      representative: { id: rep, name: this.nameOf(firm, rep) }, can_decide: !may, read_only_words: may, solo: !!firm?.solo, filings, rounds: rounds.map((x) => ({ id: x.id, number: x.number, kind: x.kind, at: x.sentAt.toISOString() })) };
   }
 
   // ---------------------------------------------------------------- BR-3 open, BR-2 checks
@@ -426,7 +426,7 @@ export class ReviewRounds {
     // (`changedByReviewer`), never case-wide, so a fact corrected on another filing does not make them this one's author.
     const w = await caseWork(this.db, c.id), acts = ownTypingLeftToForms(w.acts, actor.id, x.ownSince);
     const prepared = authorsFor(actor.id, preparersOf(acts, w.staff), behindOf(acts, w.staff));
-    const firm = this.firmOf(c), licence = firm ? userIn(firm, actor.id)?.licence ?? null : null;
+    const firm = await this.firmOf(c), licence = firm ? userIn(firm, actor.id)?.licence ?? null : null;
     const sr = selfReviewOf({ actor: actor.id, prepared, solo: !!firm?.solo, changedByReviewer: x.changedByReviewer, self: x.self, after: x.after });
     if ("problem" in sr) refuse(sr.problem);
     const kind = (sr as { kind: "reviewed" | "self_reviewed" }).kind;
@@ -440,7 +440,7 @@ export class ReviewRounds {
       await new Audit(tx as never).log(c.workspaceId, actor.id, kind, "filing", x.filing, `${actor.name} ${kind === "self_reviewed" ? "self-reviewed" : "reviewed"} a filing on case ${c.id.slice(0, 8)} (licence ${licence!.number}), each form stamped`.slice(0, 600), { case: c.id, round: roundId });
       return review;
     }, TX));
-    const name = this.nameOf(c, actor.id) ?? actor.name;
+    const name = this.nameOf(firm, actor.id) ?? actor.name;
     return { review: out.id, kind, licence_number: licence!.number, at: out.reviewedAt.toISOString(), words: kind === "self_reviewed" ? `Self-reviewed by ${name} (licence ${licence!.number})` : `Reviewed by ${name} (licence ${licence!.number})` };
   }
 

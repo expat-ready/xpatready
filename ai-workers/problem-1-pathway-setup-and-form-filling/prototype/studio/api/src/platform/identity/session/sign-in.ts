@@ -169,7 +169,9 @@ const notChecked = (e: unknown) => { const c = (e as { getResponse?: () => { cod
 const expired = () => unauthorized(SIGN_IN_WORDS.expired, "ATTEMPT_EXPIRED");
 /** PF-4br part 1: a signed-in answer's session, for the refresh cookie: the staff member and Cognito's refresh token (null on
  *  the stand-in). Held beside the answer object, so it can never be serialized into the answer. */
-export type KeptSession = { staffId: string | null; refreshToken: string | null };
+/** PF-4bp part 4 (concept M2): `client` "passkey" names the staff pool's Passkey client, whose refresh token refreshes only
+ *  through that client with SECRET_HASH for `username` (the pool's); absent: the public App client, as before. */
+export type KeptSession = { staffId: string | null; refreshToken: string | null; client?: "passkey"; username?: string };
 export const KEPT = new WeakMap<object, KeptSession>();
 const kept = <T extends object>(answer: T, k: KeptSession): T => { KEPT.set(answer, k); return answer; };
 
@@ -192,7 +194,8 @@ export class SignInDoor {
   }
 
   /** The staff member the email names, read as their firm (PF-12's walls), or null. */
-  private async person(email: string): Promise<Person | null> {
+  /** Also read by the passkey door (passkey-door.ts, PF-4bp part 3). */
+  async person(email: string): Promise<Person | null> {
     const staffId = (await this.db.$queryRaw<{ s: string | null }[]>`select platform_staff_of_email(${email})::text as s`)[0]?.s;
     const firmId = staffId && (await this.db.$queryRaw<{ f: string | null }[]>`select platform_staff_firm(${staffId}::uuid, null::text)::text as f`)[0]?.f;
     if (!staffId || !firmId) return null;
@@ -201,20 +204,20 @@ export class SignInDoor {
     return { staffId, firmId, firmKey: s.firm.key, active: s.status === "ACTIVE", locked: s.firm.status === "SECURITY_LOCK" };
   }
   /** The person an attempt was opened for (its staff id), read as their firm, or null (QA-833's line on a wrong code). */
-  private async personOf(staffId: string | null | undefined): Promise<Person | null> {
+  async personOf(staffId: string | null | undefined): Promise<Person | null> {
     if (!staffId || !UUID_RE.test(staffId)) return null;
     const firmId = (await this.db.$queryRaw<{ f: string | null }[]>`select platform_staff_firm(${staffId}::uuid, null::text)::text as f`)[0]?.f;
     if (!firmId) return null;
     const s = await withFirm(firmId, () => this.db.platformStaff.findFirst({ where: { id: staffId, firmId }, select: { status: true, firm: { select: { key: true, status: true } } } }));
     return s ? { staffId, firmId, firmKey: s.firm.key, active: s.status === "ACTIVE", locked: s.firm.status === "SECURITY_LOCK" } : null;
   }
-  private async refusedLine(p: Person, why: string) {
+  async refusedLine(p: Person, why: string) {
     await withFirm(p.firmId, () => this.db.$transaction((tx) => auditStaff(tx, { firmId: p.firmId, firmKey: p.firmKey, actor: actorWord(p.staffId), action: "platform.staff.sign_in_refused", entityKey: p.staffId, summary: `a sign-in was refused (${why})`, detail: { staffId: p.staffId, why }, before: null, after: null })));
   }
 
   /** Whether the provider token's subject is the staff member the password door looked up (break m2): true, or the person
    *  looked up (for the refusal line, review r2 nit), or null when there is none. */
-  private async samePerson(staffId: string | null | undefined, token: string): Promise<true | Person | null> {
+  async samePerson(staffId: string | null | undefined, token: string): Promise<true | Person | null> {
     let sub: unknown;
     try { sub = JSON.parse(Buffer.from(token.split(".")[1] ?? "", "base64url").toString("utf8"))?.sub; } catch { sub = null; }
     if (!staffId) return null;
@@ -291,7 +294,7 @@ export class SignInDoor {
     // break m2: the token's person must be the one the email named at the password door, checked before authenticate records anything.
     if (r.token) { const same = await this.samePerson(a.p, r.token); if (same !== true) { if (same) await this.refusedLine(same, "not the person the email named"); return refused(); } }
     // PF-4br part 1: what the refresh cookie keeps goes beside the answer (KEPT), never in it; routes.ts seals it.
-    if (r.token) { await this.id.authenticate(r.token); return kept({ token: r.token, tokenType: "Bearer", expiresIn: r.expiresIn ?? 3600 }, { staffId: a.p ?? null, refreshToken: r.refreshToken ?? null }); }
+    if (r.token) { await this.id.signedInAtDoor(r.token); return kept({ token: r.token, tokenType: "Bearer", expiresIn: r.expiresIn ?? 3600 }, { staffId: a.p ?? null, refreshToken: r.refreshToken ?? null }); }
     const local = await this.id.localSessionAfterCode(r.username);
     return kept(local, { staffId: r.username, refreshToken: null });
   }

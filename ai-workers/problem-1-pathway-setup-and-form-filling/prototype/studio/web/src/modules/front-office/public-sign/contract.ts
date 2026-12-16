@@ -5,22 +5,36 @@
 // Every sentence a refusal shows is the door's own (`detail` or `message`), never copied here (BR-6, BR-7).
 import { z } from "zod";
 
+/** IR-7 (BR-7 to BR-9): the token's firm's brand on every state answer: colours, tagline and image links, never an id. */
+export const Brand = z.object({
+  colour: z.string().regex(/^#[0-9a-f]{6}$/i), accentColour: z.string().nullable(), tagline: z.string().nullable(),
+  logo: z.string().nullable(), favicon: z.string().nullable(), banner: z.string().nullable(),
+});
+export type Brand = z.infer<typeof Brand>;
+/** IR-7 (BR-1 to BR-6): what a waiting retainer link was sent with, held with the sent version; the licence number only
+ *  once this browser holds a live door session. Null for a consultation or other document. */
+export const Summary = z.object({
+  sentAt: z.string().datetime(), expiresAt: z.string().datetime(),
+  representative: z.object({ name: z.string(), licensingBody: z.string().nullable(), licenceNumber: z.string().nullable() }).nullable(),
+  fees: z.object({ rows: z.array(z.object({ label: z.string(), amount: z.string().nullable(), when: z.string().nullable(), dueOn: z.string().nullable() })), total: z.string().nullable() }),
+});
+export type Summary = z.infer<typeof Summary>;
 export const Waiting = z.object({
   state: z.literal("WAITING"), message: z.string(), firm: z.string(), document: z.string(), version: z.number(),
-  codeRequired: z.boolean(), consentText: z.string(), consentTextVersion: z.string(),
+  codeRequired: z.boolean(), consentText: z.string(), consentTextVersion: z.string(), brand: Brand, summary: Summary.nullable(),
 });
 export type Waiting = z.infer<typeof Waiting>;
-export const Ended = z.object({ state: z.enum(["UPDATED", "WITHDRAWN", "DECLINED", "SIGNED", "EXPIRED", "REPLACED"]), message: z.string(), firm: z.string() });
+export const Ended = z.object({ state: z.enum(["UPDATED", "WITHDRAWN", "DECLINED", "SIGNED", "EXPIRED", "REPLACED"]), message: z.string(), firm: z.string(), brand: Brand });
 export type Ended = z.infer<typeof Ended>;
 /** FO-6j: a signed link with the client's invoice to pay (the door's sentence names the number and the amount). */
-export const ToPay = z.object({ state: z.literal("TO_PAY"), message: z.string(), firm: z.string(),
+export const ToPay = z.object({ state: z.literal("TO_PAY"), message: z.string(), firm: z.string(), brand: Brand,
   invoice: z.object({ number: z.string(), currency: z.enum(["CAD", "USD"]), amountDueMinor: z.number().int(), amountDue: z.string() }),
   /** Whether the card is offered now; when not, the firm's offline details or contact line (AG-6-49), shown without Pay. */
   card: z.object({ offered: z.boolean() }),
   offline: z.object({ message: z.string(), details: z.string().nullable(), contact: z.string().nullable(), reference: z.string() }).nullable() });
 export type ToPay = z.infer<typeof ToPay>;
 /** FO-6j: signed and paid: the link has been used (nothing to press). */
-export const Used = z.object({ state: z.literal("USED"), message: z.string(), firm: z.string() });
+export const Used = z.object({ state: z.literal("USED"), message: z.string(), firm: z.string(), brand: Brand });
 export const State = z.discriminatedUnion("state", [Waiting, ToPay, Used, Ended]);
 export type State = z.infer<typeof State>;
 export const CodeSent = z.object({ sent: z.literal(true) }).passthrough();
@@ -92,5 +106,22 @@ export const reasonCount = (s: string) => [...s.trim()].length;
 /** The page's own words when the door gave none: the one not-found (the door's own sentence, rule 3) and a lost network. */
 export const NOT_WORK = "This link does not work.";
 export const NO_ANSWER = "This page could not be loaded. Please try again.";
+/** QA-1112 (EXPERIENCE §2.10, BIC-13, BIC-18): a link that ends the page says what may have happened and what to do next,
+ *  never a dead end. The page's own words (Sample), under the door's sentence. Not found names no firm (BR-7), so its way
+ *  forward is the email the client came from. */
+export const NOT_WORK_WHY = "The link may be mistyped or cut short, or a newer email may have replaced it.";
+export const NOT_WORK_NEXT = "Open the most recent email that sent you this link and use the link in it. If that link does not work either, reply to that email and ask for a new link.";
+/** The next step under an ended link's sentence, or null when the door's sentence already says what to do (updated,
+ *  declined, replaced: "use the latest email", "reply if that was a mistake"; withdrawn keeps the footer's reply line).
+ *  EXPIRED comes with two door sentences, "Ask <firm> to send the agreement again." (not signed) and "Ask <firm> how to
+ *  pay." (signed, something due; break M1), so its step says only how to ask. USED and SIGNED: the door's sentence (and
+ *  NOTHING_TO_PAY's "There is nothing to pay on this link.") already says it is done (review nit 2), so only whom to ask. */
+export function nextStep(state: string, firm: string): string | null {
+  switch (state.toUpperCase()) {
+    case "EXPIRED": return `To ask, reply to ${firm}'s email.`;
+    case "USED": case "SIGNED": return `If something looks wrong, reply to ${firm}'s email.`;
+    default: return null;
+  }
+}
 /** A step that got no answer (review I3): said on the field, with what was typed kept. */
 export const LOST = "No answer came back. Check your connection and try again.";

@@ -30,10 +30,11 @@ try {
 
   // (0) the start-up seed (PLATFORM_SAMPLE_SEED=on) added it, and the public page lists it.
   const list = await fetch(`${BASE}/api/public/firms/sample-firm/book`).then(async (r) => ({ status: r.status, body: await r.json().catch(() => null) }));
-  ok("DEMO-LINK (0) pass: the start-up seed added one \"Free consultation (Sample)\" and the public booking page lists it (30 minutes)",
+  ok("DEMO-LINK (0) pass: the start-up seed added one \"Introductory consultation\" and the public booking page lists it (30 minutes)",
     await types() === 1 && list.status === 200 && list.body?.types?.some((t: { name: string; minutes: number }) => t.name === SAMPLE_TYPE.name && t.minutes === 30), list);
-  ok("DEMO-LINK (0) fail: the type carries no fee or official value: a free consultation, words marked Sample",
-    await n`select count(*) as c from fo_consultation_type where firm_id = ${firm.id}::uuid and slug = ${SAMPLE_TYPE.slug} and purpose = 'FREE_CONSULT' and name like '%(Sample)%' and description like '%Sample%'` === 1);
+  // IR-2b: the name is a realistic one with no "(Sample)" suffix; the description still says it is Sample.
+  ok("DEMO-LINK (0) fail: the type carries no fee or official value: a free consultation, its description marked Sample, its name without a \"(Sample)\" suffix",
+    await n`select count(*) as c from fo_consultation_type where firm_id = ${firm.id}::uuid and slug = ${SAMPLE_TYPE.slug} and purpose = 'FREE_CONSULT' and name not like '%(Sample)%' and description like '%Sample%'` === 1);
 
   // (i) seed twice.
   const hours1 = await hours(host.id);

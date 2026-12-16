@@ -2,6 +2,7 @@
 // submission, warnings are shown and recorded. Conditions are checked against the portable copy of the team's
 // closed predicate contract (contracts/predicate.v0.schema.json) and against the library's field types.
 import { gridWords, type SnapGrid } from "./score-grids.ts"; // AS-1g
+import { corporateRulesWords, type SnapRules } from "./corporate-rules.ts"; // CS-98r
 import { assessmentOnlyRelease, isAssessmentOnly, ASSESSMENT_ONLY_WORDS, type SnapshotEligibility } from "./eligibility/gates.ts";
 import { lineSet, setWords, type SnapSet } from "./document-sets.ts";
 import { Ajv } from "ajv";
@@ -17,6 +18,7 @@ import { factSourceProblems, factWords, who } from "./sources.ts";
 import { oathMappedProblems } from "./form-steps.ts";
 import { eligibilityChanges, gateProblems } from "./eligibility-gates.ts";
 import { PRINCIPAL_CHILDREN_WHEN, sourceKey } from "../contracts/resolver.ts"; // SH3 R8
+import { ACCOUNT_WORDS } from "../contracts/forms.ts"; // CS-98r-2
 import { NO_FIELD_MAP } from "./setup-checklist.ts";
 import { formsWithoutFieldMap } from "./programs.ts"; // QA-180: one rule for release and Open a case
 import { FAMILY_INFORMATION } from "./form-completeness.ts";
@@ -330,6 +332,9 @@ function waiverChange(was: string | null, now: string | null): string {
   if (now === "never") return " (now never waivable: it blocks Ready to file until received)";
   return was === "never" ? " (no longer blocks Ready to file: a missing one is a warning again)" : " (no longer waivable)";
 }
+/** QA-410: a question placement is named by its question in words (else its fact's meaning), never by its fact key
+ *  ("case.visit_purpose_other"), in Review and release's change list and its tick's label. */
+const placed = (s: Snapshot, x: { question_text?: string | null; fact: string }) => x.question_text?.trim() || factWords(s, x.fact);
 export function diff(prev: Snapshot | null, next: Snapshot): Change[] {
   const out: Change[] = [];
   const sme = (kind: string, x: any) => ["Rule", "Document requirement", "Check"].includes(kind) || x?.origin === "AI_PROPOSAL" || (kind === "Form" && !!x?.condition);
@@ -337,7 +342,7 @@ export function diff(prev: Snapshot | null, next: Snapshot): Change[] {
   const marks = new Map<string, { on: boolean; n: number }>();
   for (const [k, id, label] of KINDS) {
     const a = new Map(((prev?.[k] as any[]) ?? []).map((x) => [id(x), x])), b = new Map(((next[k] as any[]) ?? []).map((x) => [id(x), x]));
-    for (const [key, x] of b) if (!a.has(key)) out.push({ kind: label, key, change: "added", origin: x.origin, needs_sme: sme(label, x), label: `${x.meaning ?? x.title ?? x.document_type ?? x.then ?? x.question_text ?? x.fact ?? key}${label === "Document requirement" ? (WAIVER_ADDED[x.waiver as string] ?? "") : ""}` });
+    for (const [key, x] of b) if (!a.has(key)) out.push({ kind: label, key, change: "added", origin: x.origin, needs_sme: sme(label, x), label: `${k === "placements" ? placed(next, x) : x.meaning ?? x.title ?? x.document_type ?? x.then ?? x.question_text ?? x.fact ?? key}${label === "Document requirement" ? (WAIVER_ADDED[x.waiver as string] ?? "") : ""}` });
       else if (bare(a.get(key)) !== bare(x)) {
         // C4.9 (P-97): who fills a question for every combination is named once, in words, for the immigration expert.
         const was = a.get(key);
@@ -359,9 +364,9 @@ export function diff(prev: Snapshot | null, next: Snapshot): Change[] {
         // M3-S3 break M3: whether the case officer may waive a document line is said in words, so the second person sees it.
         // M3-S4: and whether it is never waivable (it blocks Ready to file until received).
         const waiver = label === "Document requirement" && (a.get(key)?.waiver ?? null) !== (x.waiver ?? null) ? waiverChange(a.get(key)?.waiver ?? null, x.waiver ?? null) : "";
-        out.push({ kind: label, key, change: "changed", origin: x.origin, needs_sme: sme(label, x), label: `${x.meaning ?? x.title ?? x.document_type ?? x.then ?? x.fact ?? key}${waiver}` });
+        out.push({ kind: label, key, change: "changed", origin: x.origin, needs_sme: sme(label, x), label: `${k === "placements" ? placed(next, x) : x.meaning ?? x.title ?? x.document_type ?? x.then ?? x.fact ?? key}${waiver}` });
       }
-    for (const [key, x] of a) if (!b.has(key)) out.push({ kind: label, key, change: "removed", needs_sme: sme(label, x), label: x.meaning ?? x.title ?? x.document_type ?? x.then ?? key });
+    for (const [key, x] of a) if (!b.has(key)) out.push({ kind: label, key, change: "removed", needs_sme: sme(label, x), label: k === "placements" ? placed(prev!, x) : x.meaning ?? x.title ?? x.document_type ?? x.then ?? key });
   }
   for (const [key, m] of marks) {
     const title = [...((next.sections ?? []) as { id: string; title?: string }[]), ...(next.section_titles ?? [])].find((y) => y.id === key)?.title ?? key.replace(/_/g, " ");
@@ -430,7 +435,7 @@ export function diff(prev: Snapshot | null, next: Snapshot): Change[] {
   for (const [k, id, label, behaviour] of [["document_types", (x: any) => x.key, "Document type", true], ["derived_fields", (x: any) => x.id, "Derived definition", true]] as const) {
     const a = new Map(((prev?.[k] as any[]) ?? []).map((x) => [id(x), x])), b = new Map(((next[k] as any[]) ?? []).map((x) => [id(x), x]));
     for (const [key, x] of b) if (!a.has(key)) out.push({ kind: label, key, change: "added", needs_sme: behaviour, label: x.name ?? x.plain ?? key });
-      else if (canonical(a.get(key)) !== canonical(x)) out.push({ kind: label, key, change: "changed", needs_sme: behaviour, label: `${x.name ?? x.plain ?? key}: ${label === "Document type" ? `supplies ${(x.supplies_facts ?? []).map(factName).join(", ") || "no facts"}${x.sets?.length ? `; substitute sets: ${(x.sets as SnapSet[]).map((s) => `${s.name} (${setWords({ mode: s.mode, members: s.members })})`).join("; ")}` : ""}${x.default_provider_roles?.length ? `; provided by (when shared): ${(x.default_provider_roles as string[]).map(providerWords).join(", then ")}` : (a.get(key) as { default_provider_roles?: string[] } | undefined)?.default_provider_roles?.length ? "; provided by (when shared): not set (the person the item is for)" : ""}${defaultsLine(x, a.get(key))}` : `inputs ${(x.inputs ?? []).join(", ") || "none"}`}` });
+      else if (canonical(a.get(key)) !== canonical(x)) out.push({ kind: label, key, change: "changed", needs_sme: behaviour, label: `${x.name ?? x.plain ?? key}: ${label === "Document type" ? `supplies ${(x.supplies_facts ?? []).map(factName).join(", ") || "no facts"}${x.sets?.length ? `; substitute sets: ${(x.sets as SnapSet[]).map((s) => `${s.name} (${setWords({ mode: s.mode, members: s.members })})`).join("; ")}` : ""}${x.default_provider_roles?.length ? `; provided by (when shared): ${(x.default_provider_roles as string[]).map(providerWords).join(", then ")}` : (a.get(key) as { default_provider_roles?: string[] } | undefined)?.default_provider_roles?.length ? "; provided by (when shared): not set (the principal applicant)" : ""}${defaultsLine(x, a.get(key))}` : `inputs ${(x.inputs ?? []).join(", ") || "none"}`}` });
     for (const [key, x] of a) if (!b.has(key)) out.push({ kind: label, key, change: "removed", needs_sme: behaviour, label: x.name ?? x.plain ?? key });
   }
   // AS-1g (breaker m5): a changed grid names only what changed, before and after, so the expert sees 10 → 9 points.
@@ -440,6 +445,12 @@ export function diff(prev: Snapshot | null, next: Snapshot): Change[] {
     const a = new Map(((prev?.score_grids ?? []) as { key: string; sha256: string; label: string }[]).map((x) => [x.key, x])), b = new Map(((next.score_grids ?? []) as SnapGrid[]).map((x) => [x.key, x]));
     for (const [key, x] of b) if (!a.has(key) || a.get(key)!.sha256 !== x.sha256) out.push({ kind: "Score grid", key, change: a.has(key) ? "changed" : "added", needs_sme: true, label: changedGrid(a.get(key) as SnapGrid | undefined, x) });
     for (const [key, x] of a) if (!b.has(key)) out.push({ kind: "Score grid", key, change: "removed", needs_sme: true, label: `${x.label}: no longer carried` });
+  }
+  // CS-98r (AGENTS rule 4): the corporate rule rows a release carries are named once per set, for the expert's sign-off.
+  {
+    const a = new Map(((prev?.corporate_rules ?? []) as SnapRules[]).map((x) => [x.key, x])), b = new Map(((next.corporate_rules ?? []) as SnapRules[]).map((x) => [x.key, x]));
+    for (const [key, x] of b) if (!a.has(key) || canonical(a.get(key) as never) !== canonical(x as never)) out.push({ kind: "Corporate rules", key, change: a.has(key) ? "changed" : "added", needs_sme: true, label: corporateRulesWords(x) });
+    for (const [key, x] of a) if (!b.has(key)) out.push({ kind: "Corporate rules", key, change: "removed", needs_sme: true, label: `${x.label}: no longer carried` });
   }
   // W1-15 slice 1 (challenge M5): each choice over the rules' source and each Pre-qualification tick is named on Review,
   // and needs the immigration expert's sign-off (P-76: PQR picks are approved in the combination's one review).
@@ -453,10 +464,26 @@ export function diff(prev: Snapshot | null, next: Snapshot): Change[] {
       else if (canonical(a.get(key)) !== canonical(x)) out.push({ kind: "Where an answer comes from", key, change: "changed", origin: x.origin, needs_sme: true, label: line(next, x, words(x)) });
     for (const [key, x] of a) if (!b.has(key)) out.push({ kind: "Where an answer comes from", key, change: "removed", needs_sme: true, label: line(prev!, x, "back to the rules' source, not in the Prospect questionnaire (PQR)") });
   }
+  // PL-16c (CR-363; review I1, break M1 and m8): a client wording a person accepted, and IRCC's country lists, are named in
+  // words for the expert's sign-off: the words themselves, and the list's edition and size, never a raw key.
+  {
+    const said = (s: Snapshot) => new Map(((s.placements ?? []) as { lineage?: string; fact: string; client_question?: string }[]).filter((x) => x.client_question).map((x) => [x.lineage ?? x.fact, x]));
+    const a = prev ? said(prev) : new Map(), b = said(next);
+    for (const [key, x] of b) if (a.get(key)?.client_question !== x.client_question) out.push({ kind: "Client wording", key, change: a.has(key) ? "changed" : "added", needs_sme: true, label: `${factWords(next, x.fact)}: the client reads "${x.client_question}"` });
+    for (const [key, x] of a) if (!b.has(key)) out.push({ kind: "Client wording", key, change: "removed", needs_sme: true, label: `${factWords(prev!, x.fact)}: back to the question made from the meaning` });
+    const lists = (s: Snapshot | null) => new Map((s?.country_lists ?? []).map((l) => [l.fact, l]));
+    const la = lists(prev), lb = lists(next);
+    for (const [fact, l] of lb) if (!la.has(fact) || canonical(la.get(fact) as never) !== canonical(l as never)) out.push({ kind: "Country list", key: l.key, change: la.has(fact) ? "changed" : "added", needs_sme: true, label: `${factWords(next, fact)}: IRCC's list, version ${l.version} (${l.values.length} entries)${l.source ? `, from ${l.source.split(",")[0]}` : ""}` });
+    for (const [fact, l] of la) if (!lb.has(fact)) out.push({ kind: "Country list", key: l.key, change: "removed", needs_sme: true, label: `${factWords(prev!, fact)}: IRCC's list no longer carried` });
+  }
   out.push(...eligibilityChanges(prev?.eligibility, next.eligibility)); // C6.9 BR-4
   out.push(...sourceChanges(prev, next)); // G1 BR-9: a source added, changed or removed, for the expert
   // Completeness guard: any other part of the released content that differs is listed rather than silently passed.
-  const covered = new Set(["canonical_fields", "sections", "placements", "forms", "document_requirements", "rules", "checks", "field_maps", "combination", "document_types", "derived_fields", "fact_sources", "eligibility", "sources", "mode", "row_versions", "section_titles", "held_conditions"]); // QA-237: held conditions show as their placement, never a change of their own
+  const covered = new Set(["canonical_fields", "sections", "placements", "forms", "document_requirements", "rules", "checks", "field_maps", "combination", "document_types", "derived_fields", "fact_sources", "eligibility", "sources", "mode", "row_versions", "section_titles", "held_conditions", "country_lists", "client_words_from_release"]); // PL-16c: country_lists named above; the mark is bookkeeping, never a change (review I1) // QA-237: held conditions show as their placement, never a change of their own
+  // CS-98r-2 (breaker r1 Major 1): an online-only line added asks for no field map, so the immigration expert signs it, and
+  // the change says so in words with the page's own words (its source_quote).
+  const onlineOnly = new Map(((next.forms as { form_number: string; online_only_filing?: boolean; online_only_account?: string | null; source_quote?: string | null }[]) ?? []).filter((f) => f.online_only_filing).map((f) => [f.form_number, f]));
+  for (const c of out) if (c.kind === "Form" && c.change === "added" && onlineOnly.has(c.key)) { c.needs_sme = true; c.label = `${c.label} (online-only: no PDF published, so no field map; filed Online in ${ACCOUNT_WORDS[onlineOnly.get(c.key)!.online_only_account as keyof typeof ACCOUNT_WORDS] ?? "a system the library does not name"}. ${onlineOnly.get(c.key)!.source_quote ?? "No source words"})`.slice(0, 600); }
   for (const k of new Set([...Object.keys(prev ?? {}), ...Object.keys(next)])) if (prev && !covered.has(k) && canonical((prev as any)[k] ?? null) !== canonical((next as any)[k] ?? null)) out.push({ kind: "Configuration", key: k, change: "changed", needs_sme: true, label: `${k} changed` });
   return out;
 }
@@ -489,8 +516,10 @@ export function sampleContentProblems(s: Snapshot): (Problem & { gate: "sample-c
 
 /** CS-D7c: a release that sets, changes or clears a type's defaults names them in words on the line the expert signs. */
 const RULE_W: Record<string, string> = { NOT_REQUIRED: "not required", REQUIRED_IF_NOT_EN_FR: "required when not in English or French", REQUIRED: "required" };
-function defaultsLine(x: { defaults?: { translation_rule: string | null; notarisation_rule: string | null; has_expiry: boolean | null; max_age_days: number | null; source_file: string | null } }, before: unknown): string {
+/** SA1B-VALIDITY (SA-1B-22): the day an expiry is checked against, named only when set (earlier lines keep their words). */
+const REF_W: Record<string, string> = { SUBMISSION: "expiry checked against the filing date", END_OF_STAY: "expiry checked against the requested end of stay" };
+function defaultsLine(x: { defaults?: { translation_rule: string | null; notarisation_rule: string | null; has_expiry: boolean | null; max_age_days: number | null; expiry_reference?: string; source_file: string | null } }, before: unknown): string {
   const d = x.defaults;
   if (!d) return (before as { defaults?: unknown } | undefined)?.defaults ? "; defaults: not set (behaves as before)" : "";
-  return `; defaults: translation ${d.translation_rule ? RULE_W[d.translation_rule] : "not set"}, notarisation ${d.notarisation_rule ? RULE_W[d.notarisation_rule] : "not set"}, ${d.has_expiry === null ? "expiry not set" : d.has_expiry ? "has an expiry date" : "no expiry date"}, ${d.max_age_days === null ? "no age limit set" : `no older than ${d.max_age_days} days`} (source: ${d.source_file ?? "none"}${(d as { source_quote?: string | null }).source_quote ? `: "${(d as { source_quote?: string | null }).source_quote}"` : ""})`;
+  return `; defaults: translation ${d.translation_rule ? RULE_W[d.translation_rule] : "not set"}, notarisation ${d.notarisation_rule ? RULE_W[d.notarisation_rule] : "not set"}, ${d.has_expiry === null ? "expiry not set" : d.has_expiry ? "has an expiry date" : "no expiry date"}, ${d.max_age_days === null ? "no age limit set" : `no older than ${d.max_age_days} days`}${d.expiry_reference ? `, ${REF_W[d.expiry_reference] ?? d.expiry_reference}` : ""} (source: ${d.source_file ?? "none"}${(d as { source_quote?: string | null }).source_quote ? `: "${(d as { source_quote?: string | null }).source_quote}"` : ""})`;
 }

@@ -2,4 +2,5 @@
 import type { Feature } from "../features.ts";
 import { DocumentPreviews, DocumentPreviewsController } from "../case-documents-preview.ts";
 import { PreviewLinks } from "../case-preview-links.ts";
-export default { controllers: [DocumentPreviewsController], providers: [{ provide: PreviewLinks, useFactory: () => new PreviewLinks() }, DocumentPreviews] } satisfies Feature;
+import { caseFilesProvider } from "../documents/store.ts";
+export default { controllers: [DocumentPreviewsController], providers: [{ provide: PreviewLinks, useFactory: () => new PreviewLinks() }, caseFilesProvider, DocumentPreviews] } satisfies Feature;

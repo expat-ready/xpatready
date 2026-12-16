@@ -174,7 +174,9 @@ try {
     sql(`begin; ${direct(u(601), "sample-solo")}; rollback;`) === `Client of C-2028-00601|COMPANY|sample-solo|${F2}`);
   ok("CS-K1 pass: so does one written with the replica role (a fixture or a restore): the trigger is ENABLE ALWAYS",
     sql(`begin; set local session_replication_role = replica; ${direct(u(602), "sample-firm")}; rollback;`).startsWith("Client of C-2028-00602|COMPANY|sample-firm|"));
-  ok("CS-K1 pass: a case written with a client of its firm keeps it", sql(`begin; ${direct(u(603), "sample-firm", `, '${firmClient}'`)}; rollback;`).startsWith("Sample Client One|"));
+  // RQ-04: `direct` writes on the CORPORATE combination, so the firm's client given is its COMPANY one (a PERSON is refused there).
+  const firmCompany = sql(`select client_id from runtime_case where id = '${u(102)}'`);
+  ok("CS-K1 pass: a case written with a client of its firm keeps it", sql(`begin; ${direct(u(603), "sample-firm", `, '${firmCompany}'`)}; rollback;`).startsWith("Sample Company Ltd|COMPANY|"));
   ok("CS-K1 fail: a case written with another firm's client is refused", /runtime_case_client_id_(workspace_id_firm_key|firm_id)_fkey/.test(rolled(direct(u(604), "sample-firm", `, '${soloClient}'`))));
 
   // CS-K1 part 2 DW13: the link check, NOT VALID (ruling 3): it refuses every new or changed row; old ones wait for the job.
@@ -201,7 +203,8 @@ try {
       const svc = new CaseClose(db as never), ctx = { staffId: "csk1-manager", firmId: F1, firmKey: "sample-firm", roles: [], keys: [], duties: [], authTime: 0, via: "local" } as never;
       const stage = (c: string) => `insert into case_stage (id, workspace_id, case_id, firm_key, ord, stage_key, staff_name, client_name, combination_id, state, application_subject_id, started_from) values (gen_random_uuid(), '${W}', '${c}', 'sample-firm', 1, 'only', 'Application', 'Application', '${IND}', 'CURRENT', gen_random_uuid(), 'BEGIN')`;
       const [kw, kc, f] = [u(701), u(702), u(703)];
-      sql(`set session_replication_role = replica; ${oldCase(DB, { id: kw, key: "sample-firm", cmb: IND, no: 701, at: "2026-03-01T00:00:00Z", name: "Sample Withdraw" })} ${stage(kw)}; ${oldCase(DB, { id: kc, key: "sample-firm", cmb: IND, no: 702, at: "2026-03-02T00:00:00Z", name: "Sample Close" })} ${stage(kc)};
+      sql(`set session_replication_role = replica; select set_config('app.firm_id', '${F1}', false);   -- CS-W4 part 2: both cases are the Sample firm's; their stage, filing and participants take it (walled)
+        ${oldCase(DB, { id: kw, key: "sample-firm", cmb: IND, no: 701, at: "2026-03-01T00:00:00Z", name: "Sample Withdraw" })} ${stage(kw)}; ${oldCase(DB, { id: kc, key: "sample-firm", cmb: IND, no: 702, at: "2026-03-02T00:00:00Z", name: "Sample Close" })} ${stage(kc)};
         insert into submission_group (id, workspace_id, case_id, kind, stage_id) select '${u(704)}', '${W}', '${kc}', 'FAMILY', id from case_stage where case_id = '${kc}';
         insert into filing (id, workspace_id, case_id, submission_group_id, subject_id, combination_key, mode, stage_id) select '${f}', '${W}', '${kc}', '${u(704)}', gen_random_uuid(), 'csk1.ind', 'files_own', id from case_stage where case_id = '${kc}';
         insert into filing_record (id, workspace_id, case_id, filing_id, submission_group_id, our_reference, submitted_on, application_number, prepared_by, recorded_by, filed_facts) values (gen_random_uuid(), '${W}', '${kc}', '${f}', '${u(704)}', 'SAMPLE-REF', current_date, 'V300012345', 'user-O', 'user-O', '[]');
@@ -314,8 +317,14 @@ try {
   ok("CS-K1 DW2 fail: no two clients of the firm share a number, and no case of the copy is without a client",
     copySql(`select count(*) from (select client_number from case_client where firm_key = 'sample-firm' group by workspace_id, client_number having count(*) > 1) x`) === "0" && copySql(`select count(*) from runtime_case where client_id is null`) === "0");
   const audit = copySql(`select summary from audit_event where entity = 'case client' and entity_key = '${first.body?.client_record?.id}'`);
-  ok("CS-K1 DW2 pass: the new client writes an audit line (its code, never the name), and no client.created event (Lead 61)",
-    !!audit && audit.includes(first.body?.client_record?.number) && !audit.includes("Sample Client K") && copySql(`select count(*) from module_event where type = 'client.created'`) === "0", audit);
+  // Lead 61: a directly opened case's client sends no client.created. The demo seed's won prospect (QA1082-WON-PROSPECT)
+  // legitimately sends one through FO-8 (prospect-won.ts), so the count is scoped: none names a client opened here, and
+  // every client.created in the copy names a client made from that same won prospect (never a directly opened one).
+  const direct = [viaCopy, first, ...two].map((r) => `'${r.body?.client_record?.id}'`).join(",");
+  const createdEvents = { direct: copySql(`select count(*) from module_event where type = 'client.created' and (payload->>'client_id' in (${direct}) or subject_id in (${direct}))`),
+    notFromProspect: copySql(`select count(*) from module_event e left join case_client c on c.id::text = e.payload->>'client_id' where e.type = 'client.created' and (c.prospect_id is null or c.prospect_id::text is distinct from e.payload->>'prospect_id')`) };
+  ok("CS-K1 DW2 pass: the new client writes an audit line (its code, never the name), and no client.created event (Lead 61): none for a directly opened client, every one in the copy from a won prospect",
+    !!audit && audit.includes(first.body?.client_record?.number) && !audit.includes("Sample Client K") && createdEvents.direct === "0" && createdEvents.notFromProspect === "0", { audit, createdEvents });
 
   // DW3: reuse; an unknown id is 404
   const counts = () => copySql(`select (select count(*) from runtime_case) || ':' || (select count(*) from case_client) || ':' || (select string_agg(next_value::text, ',' order by firm_key) from case_client_counter)`);
@@ -369,8 +378,10 @@ try {
   // CS-W4 part 1: the case's people are walled, so the read runs in the actor's firm, as the real door gives it (XActorDoor).
   const caseRead = await call(BASE, "GET", `/api/runtime/cases/${again.body?.id}`, { actor: "user-O", door: true });
   const noFirm = await call(BASE, "GET", `/api/runtime/cases/${again.body?.id}`, { actor: "user-O" });
-  ok("CS-K1 fail (CS-W4): the same read with no firm set is refused in words (409, the case's people unreadable), never a bare 500 or the people",
-    noFirm.status === 409 && /not all recorded under the case's firm/.test(JSON.stringify(noFirm.body)) && !JSON.stringify(noFirm.body).includes("Sample Client K"), [noFirm.status, noFirm.body]);
+  ok("CS-K1 fail (CS-W4): the same read with no firm set is refused in words (404, the case unreadable), never a bare 500 or the people",
+    // CS-W4 part 2 walled case_stage (then a 409 from the pin check); part 3b walls runtime_case itself, so with no firm the
+    // case reads as none and the read answers 404 "No such case." before any person is read (as another firm's would).
+    noFirm.status === 404 && /No such case/.test(JSON.stringify(noFirm.body)) && !JSON.stringify(noFirm.body).includes("Sample Client K"), [noFirm.status, noFirm.body]);
   ok("CS-K1 pass: the case read gains client_record { id, number, display_name, display_kind }; client stays the login",
     caseRead.status === 200 && JSON.stringify(Object.keys(caseRead.body?.client_record ?? {})) === JSON.stringify(["id", "number", "display_name", "display_kind"]) && caseRead.body?.client === "user-P" && caseRead.body?.client_record?.id === aId, [caseRead.status, caseRead.body?.client_record]);
 

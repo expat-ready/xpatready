@@ -1,0 +1,34 @@
+PASS  PF-11s C1 (pure): Security & your data is one menu line, shown with any of the export keys or agent/audit:read, hidden without; the Activity log has no line of its own (moved, AUD-4s C5)
+PASS  PF-11s C4 (pure): the panel's words are ExpatReady's facts only: the date and how to download, no legal duty, regulator or years; with no date, only how to download
+PASS  PF-11s EX1 (C1): by keyboard, My account › Security & your data opens the index with Export and Activity log — ["/platform/your-data/export","/platform/activity-log"]
+PASS  PF-11s EX1 (C3, C5; challenge M3, m4): the Owner presses Request; focus moves to the one status region (role=status), which says it is being made, once; the new row shows Queued, then Ready by itself, and the same region then says it is ready — {"afterAsk":{"status":"We're making your download. This page updates by itself; you can leave it and come back.","role":"status","notes":0},"seen":["QUEUED","READY"]}
+PASS  PF-11s C4 fail (challenge M2): a firm neither on hold nor set to cancel sees no deletion line on Export
+PASS  PF-11s EX1 (C3): the Ready row reads Ready, You, and until when it is available — "7 Dec 2026, 06:11\tYou\t\nReady\n\tAvailable until 14 Dec 2026. 46 KB.\tDownload\nthe data requested 7 Dec 2026, 06:11"
+PASS  PF-11s EX1 (C6): Download saves the firm's zip under the server's name; the row then reads Downloaded; one downloaded line in the Activity log — {"name":"firm-data-2026-12-07.zip","bytes":47278}
+PASS  PF-11s EX1 (review I2, break m3): focus never falls to the page body while the download runs (it stays on the button, then moves to the note) — ["BUTTON"]
+PASS  PF-11s C5 fail (break M2): a lost answer says it cannot tell (never "Nothing was requested"); once the made row shows, the next press is a new request (a new row), said as Queued — {"lostNote":"We lost the answer, so we can't tell whether the download was requested. Check the history below; pressing again asks only once.","status":"We're making your download. This page updates by itself; you can leave it and come back."}
+PASS  PF-11s EX4: Security & your data at 1024 px: axe clean (WCAG 2.2 A/AA), no sideways scroll — {"wide":0,"axe":[]}
+PASS  PF-11s EX4: Security & your data at 1440 px: axe clean (WCAG 2.2 A/AA), no sideways scroll — {"wide":0,"axe":[]}
+PASS  PF-11s EX4: Export (Owner, a downloaded row) at 1024 px: axe clean (WCAG 2.2 A/AA), no sideways scroll — {"wide":0,"axe":[]}
+PASS  PF-11s EX4 (review I1): Export (Owner, a downloaded row) at 1024 px: the "By" column is readable (each first word on one line, at least 80 px wide) — [{"w":112,"lines":1},{"w":112,"lines":1},{"w":112,"lines":1}]
+PASS  PF-11s EX4: Export (Owner, a downloaded row) at 1440 px: axe clean (WCAG 2.2 A/AA), no sideways scroll — {"wide":0,"axe":[]}
+PASS  PF-11s EX4 (review I1): Export (Owner, a downloaded row) at 1440 px: the "By" column is readable (each first word on one line, at least 80 px wide) — [{"w":141,"lines":1},{"w":141,"lines":1},{"w":141,"lines":1}]
+PASS  PF-11s EX2 fail (C2): an Admin sees the history (the Owner's Downloaded row) but no request button and no Download, and is told in words who can — "7 Dec 2026, 06:12\tRepresentative (Sample)\t\nReady\n\tAvailable until 14 Dec 2026. 49 KB. Only the person who requested it can download it.\t"
+PASS  PF-11s EX2 fail: underneath, the Admin's request is refused (403), as the page says — 403
+PASS  PF-11s EX4: Export (Admin) at 1024 px: axe clean (WCAG 2.2 A/AA), no sideways scroll — {"wide":0,"axe":[]}
+PASS  PF-11s EX4 (review I1): Export (Admin) at 1024 px: the "By" column is readable (each first word on one line, at least 80 px wide) — [{"w":137,"lines":1},{"w":137,"lines":1},{"w":137,"lines":1}]
+PASS  PF-11s EX4: Export (Admin) at 1440 px: axe clean (WCAG 2.2 A/AA), no sideways scroll — {"wide":0,"axe":[]}
+PASS  PF-11s EX4 (review I1): Export (Admin) at 1440 px: the "By" column is readable (each first word on one line, at least 80 px wide) — [{"w":178,"lines":1},{"w":178,"lines":1},{"w":178,"lines":1}]
+PASS  PF-11s EX2 fail (break m7): a Case Officer at the index sees the no-access words without the index's intro
+PASS  PF-11s EX2 fail (C2): a Case Officer has no Security & your data entry and, by address, sees only the no-access words
+PASS  PF-11s EX3 (C4, SA-2-38): on payment hold, Plan and billing shows Download your data with the deletion date from GET /api/platform/billing, in ExpatReady's own facts only — {"line":"Your data will be permanently deleted on 5 Feb 2027. Download it now and keep your own copy for as long as your professional rules require.","deletionDate":"2027-02-05T06:12:18.369Z"}
+PASS  PF-11s EX4: Plan and billing on hold, with the panel at 1024 px: axe clean (WCAG 2.2 A/AA), no sideways scroll — {"wide":0,"axe":[]}
+PASS  PF-11s EX4: Plan and billing on hold, with the panel at 1440 px: axe clean (WCAG 2.2 A/AA), no sideways scroll — {"wide":0,"axe":[]}
+PASS  PF-11s EX3 (C4, SA-2-38's data-download screen; challenge M2): on hold, the Export page also says the deletion date and how to download, in the same words — "Your data will be permanently deleted on 5 Feb 2027. Download it now and keep your own copy for as long as your professional rules require."
+PASS  R1.105 W4 (screen half) / PF-11s EX3: the leaving firm's Owner follows the panel's link by keyboard, requests (Queued, then Ready) and downloads the zip while on hold; the row reads Downloaded — {"seenL":["QUEUED","READY"],"name":"firm-data-2026-12-07.zip"}
+PASS  PF-11s EX3 fail (C4): the held firm's Admin sees the date and is told in words that only the Owner can download; no link
+PASS  PF-11s EX3 (C4, break m5): on hold, the Admin's Export page also shows the deletion line
+PASS  PF-11s EX3 fail (C4): a firm neither on hold nor set to cancel has no Download your data panel — {"hold":null,"cancel":null}
+PASS  PF-11s: no page error in the browser, and no request left the app (no Stripe call) — {"errors":[],"outside":[]}
+
+32/32 passed

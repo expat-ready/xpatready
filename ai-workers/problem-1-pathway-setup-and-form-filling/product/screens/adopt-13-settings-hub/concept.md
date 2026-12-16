@@ -1,0 +1,72 @@
+# ADOPT-13 — One settings hub with a side menu and an address per section (concept, draft for the tech lead)
+
+Row: `BACKLOG.md` ADOPT-13 (CR-878, R1.92 firm profile and settings, PF-5s S5). Waits on ADOPT-05 (merged, #6634: `nav-config.ts`, the four menu groups, `PageScaffold`). New screen part → P-223 (4): this concept, a fresh challenger (`challenge.md`), then the tech lead's approval. No board (staff chrome only). Status: **awaiting the tech lead's answers to Q1–Q4**; nothing built yet. Paths are relative to `prototype/studio/web/src/modules/platform/` unless named.
+
+## 1. Job and journey
+An Owner or Admin changing how the firm works finds every firm setting in one place, `/platform/settings`, sorted into six named groups, instead of 16 loose entries in the left menu's "Firm settings" group. A person who follows an old link or bookmark (`/platform/team`, `/settings/billing` …) lands on the same page as today, now with the hub's menu beside it and its own item marked. Persona: Owner, Admin (edit); Case officer and the other starter roles (read what their keys allow). Activity: R1.92.
+
+## 2. Layers (what exists → what is new)
+* **Data:** `ACCOUNT_SECTIONS` (`account-sections.ts`, 27 entries, each with `group` from ADOPT-05) and `WORK_MENU`. New: one entry `{ label: "Settings", path: "/platform/settings", key: null, group: "firm" }` (key null: every role sees at least Advanced and Trust, both keyless, so every role has a hub); one new file `settings/hub-sections.ts` holding the row's six groups as **lists of paths** into `ACCOUNT_SECTIONS` (labels and keys are read from there, never copied, so the key rule has one source) plus the sub-addresses that belong to a section (below). No import but `account-sections.ts`, so a Node check reads it.
+* **Nav config:** `nav-config.ts` `navSections` leaves out of the side menu every `ACCOUNT_SECTIONS` entry whose group is `firm` and whose path is in the hub (the row: "one Settings entry in place of the firm-settings entries"). `NAV_GROUPS` firm `home` becomes `/platform/settings` (its comment already says "until ADOPT-13"). Entries of other groups that the hub also lists (Notifications, Help & support, both My account) stay in My account too (Q4).
+* **UI:** new `settings/hub-page.tsx`: the page at `/platform/settings` and the `SettingsMenu` component. `PlatformFrame` (`frame.tsx`) draws `SettingsMenu` beside the page body when the address is a hub section or one of its sub-addresses (Q2), so the 18 section pages are not edited.
+* **Route:** `routes.tsx` one route, `/platform/settings` → the hub page.
+* No API, no schema, no migration, no new package.
+
+Sub-addresses that mark their section current (longest prefix, the same rule as ADOPT-05's `groupOf`): `/platform/offices/:id` → Offices; `/platform/templates/:key` → Templates; `/platform/import/new`, `/platform/import/:id` → Import; `/platform/your-data/export` and `/platform/activity-log` → Security & your data (the Activity log is reached from that page, AUD-4s C5); `/platform/advanced/timings` → Advanced; `/platform/support/:id` → Help & support; `/account/notifications/all` → Notifications.
+
+## 3. Business rules
+* **BR-1** The hub's groups and their order are exactly the row's: Firm (Firm profile, Offices, Branding, Terms, Advanced), People (Team, Licences, Security), Messages (Templates, Automatic messages, Connections, Notifications), Data (Import, Custom fields, Security & your data), Billing (Plan and billing), Help (Trust, Help & support). 18 sections; each is an `ACCOUNT_SECTIONS` path (a Node check fails on a path that is not).
+* **BR-2** A section is shown only to a person holding its key: the hub's visible set is exactly `visibleSections(ACCOUNT_SECTIONS, keys)` restricted to the hub's 18 paths (the row: "same set as `visibleSections` today"). A group with no visible section is not drawn (ADOPT-05 BR-3's rule).
+* **BR-3** Each section keeps its own address; opening it directly shows that section's page (unchanged) with the hub's menu and that section's item marked current (`aria-current="page"`; one marked item at most).
+* **BR-4** The side menu shows one "Settings" entry in the Firm settings group in place of the 16 firm entries; every other entry is unchanged. A page's own key check is unchanged (the hub hides, the server refuses: opening `/platform/team` by address as a Case officer still shows the page's own refusal, now beside the hub's menu without a Team item).
+* **BR-5** Moving between sections is ordinary navigation: the browser's Back returns to the previous section, Forward again (the row).
+* **BR-6** Workspace tabs (PF-31) unchanged: a hub link opens or focuses a tab as the side menu's links do.
+
+## 4. Layout (EXPERIENCE §3: side menu, scoped)
+* **≥ 1024 px:** inside the page area, left of the section's body, a 13 rem column `nav aria-label="Settings"` (`data-settings-menu`): six small muted group headings (the side menu's own heading style) and their items, the current one with the side menu's current style (`bg-primary/10 font-medium text-text-link`). The frame's own side column stays to its left. Item attribute `data-settings-section="<path>"`.
+* **768–1023 px and < 768 px:** no second column (the page would be too narrow beside two menus): one line above the section's body, "‹ All settings" linking to `/platform/settings`, then the section as today. The hub page itself is the full list at every width.
+* **The hub page `/platform/settings`:** on `PageScaffold` (ADOPT-05), h1 "Settings"; the body lists the six groups, each a heading with its visible sections as links (the same list as the menu, the person's own set). At ≥ 1024 px the menu column is shown too, with no item marked.
+* Colours, sizes and radii only from today's classes (no raw hex; no edit to `tokens.css`).
+
+## 5. Copy
+Entry: "Settings". Hub h1: "Settings". Menu landmark: "Settings". Group headings exactly as the row: "Firm", "People", "Messages", "Data", "Billing", "Help". Narrow link: "All settings". Section labels unchanged (from `ACCOUNT_SECTIONS`). Crumb trail: a hub section's first crumb is "Firm settings" linking to `/platform/settings` (ADOPT-05's group crumb; now it has a page); the hub page's trail is "Firm settings › Settings" (Q3).
+
+## 6. Contract and tests
+* No endpoint. New `tests/check_adopt13_settings_hub_browser.ts` (one isolated copy; 375 / 1024 / 1440; the expected groups held as a fixed table in the check, never read from `hub-sections.ts`, ADOPT-05 challenge M6):
+  * **Done when 1** pass: the Owner (user-R) on `/platform/settings` sees all six groups in order with all 18 sections. Fail: a planted hub list with a group whose sections all need an unheld key draws no heading (Node).
+  * **Done when 2** pass: the Case officer (user-O) sees exactly the hub paths `visibleSections(ACCOUNT_SECTIONS, officer.keys)` keeps, no more, no fewer. Fail: Team (`agent/staff:manage`, not held) is absent from the hub menu, and its address still shows the page's own refusal.
+  * **Done when 3** pass: for each of the 18 old addresses (and three sub-addresses: `/platform/offices/<id>`, `/platform/templates/<key>`, `/platform/advanced/timings`), at 1440 px, `[data-settings-menu]` is present and exactly that section's item has `aria-current="page"`. Fail: the side menu holds no firm entry but "Settings" (and Web form, Q3).
+  * **Done when 4** pass: hub → Team → Offices (by clicking the hub's items), Back → Team (URL and marked item), Back → hub. 
+  * Common ADOPT conditions: keyboard-only walk (Tab reaches the hub's items in order, Enter opens; focus ring visible); axe-core 0 serious / critical on the hub and on Team at each width; US$0, no live AI.
+* Existing checks (Q1) pass after the named edits, on a fresh isolated copy.
+
+## 7. Questions (for the tech lead)
+**Q1 — existing checks that find firm entries in the side menu (blocks the build).** Moving the 16 entries off the side menu (the row) breaks the *selectors* of 17 checks and journeys that find them as `[data-staff-menu] [data-account-section="/platform/…"]` or `[data-account-section=…]` on a page that is not a settings page: `check_aud4s_activity_log_browser.ts`, `check_ir8_trust_browser.ts`, `check_pf10s_import_browser.ts`, `check_pf11s_export_browser.ts`, `check_pf13_branding_browser.ts`, `check_pf18s_offices_browser.ts`, `check_pf19s_templates_browser.ts`, `check_pf20s_automatic_messages_browser.ts`, `check_pf5s_firm_profile_browser.ts`, `check_pf5t_terms_browser.ts`, `check_pf6_staff_browser.ts`, `journeys/j_6.ts`, `j_20.ts`, `j_35.ts`, `j_46.ts`, `j_100.ts`, `qa/check_qa_r1_121_walk.ts`; and the *assertions* of two: `check_adopt05_nav_shell_browser.ts` BR-1 (every entry once in the side menu) and `check_pf10s_import_browser.ts:143` (Templates then Import side by side in the menu's order — the row puts Templates under Messages and Import under Data, so they are no longer neighbours).
+* **(A, recommended)** In this PR: the hub's items also carry `data-account-section` (same value), so a check's "is the entry there" reads the hub; each listed file's step changes from "find it in the side menu" to "open `/platform/settings` (or the Settings entry) and find it in `[data-settings-menu]`" (mechanical; the intent — the person with the key sees the entry, the one without does not — is kept); ADOPT-05's BR-1 table marks the 16 hub entries as "in the hub, not the side menu"; pf10s BR-5 asserts Import is under Data and Templates under Messages. Touch list grows by these 19 test files, listed in the PR.
+* (B) Keep the 16 entries in the side menu as well: no test edits, but not the row ("in place of").
+* (C) The selector edits first as their own small PR (hub items' attribute shipped first), then the hub.
+
+**Q2 — where the hub's menu is drawn (touch list).** The row's touch list names `routes.tsx` and one hub page, but "each section's old address opens that section with the hub's menu" needs the menu on the 18 existing pages, each of which draws its own `PlatformFrame`. Recommendation: `PlatformFrame` (`frame.tsx`, ADOPT-05's file) draws `SettingsMenu` when the address is a hub section, about 6 lines; the 18 pages stay untouched. Alternative: wrap each of the 18 routes' elements in `routes.tsx` with a context the frame reads (same frame edit, more lines).
+
+**Q3 — Web form and the group's name.** `WORK_MENU` puts "Web form" (`/front-office/settings/web-form`, group `firm`) in Firm settings; the row's hub list does not name it. Recommendation: it stays in the side menu's Firm settings group beside "Settings", not in the hub (no scope invented); the group keeps its heading "Firm settings", so the crumb reads "Firm settings › Team". Alternative: rename the group "Settings" (then the crumb is "Settings › Team", and ADOPT-05's check's label table changes).
+
+**Q4 — Notifications and Help & support.** The row lists them in the hub (Messages, Help) but they are My account entries, and the row replaces only "the firm-settings entries". Recommendation: they appear in both the hub and My account (a person's own preferences and tickets stay one click away); their crumb stays "My account › …".
+
+## Definition of ready
+Acceptance test named (§6), row text unchanged, decisions: P-992 (1), P-223 (4), P-526, LR-121. Duplicate check: searched BACKLOG.md and `history/BACKLOG-done-*.md` ("settings hub", ADOPT-13, `/platform/settings`), `qa/BUGS.md`, open PRs (GitHub search "ADOPT-13", "settings hub": none open; #6258 the closed shaping PR), branches (none naming adopt-13), main's code at c3c1ea62 (no `/platform/settings` route, no hub page); none. Missing: Q1–Q4 and the tech lead's approval after `challenge.md`.
+
+## 8. After the challenge (builder's response to `challenge.md`, for the tech lead's approval)
+I accept every objection; the build follows these changes, which replace the matching lines above:
+* **M1** Q1's list becomes the challenger's full list (the 17 above less `j_6`, plus `check_pf31_multitab_browser.ts`, `check_pf6a_frame_browser.ts` DW6, `check_bk384_names_browser.ts` N3, `j_21`, `j_52`, `j_92`, `j_97`, `qa/check_qa_r152_walk.ts`; `j_45`, `j_87`, `j_88` re-pointed so they still walk the menu; ADOPT-05's check in its table, crumb and keyboard steps). About 27 test files; size **M**, not S (m6).
+* **M2** The hub's menu column shows from **1280 px** only; below, the section page as today, with the crumb linking to the hub.
+* **M3** BR-6 becomes: hub items move the current tab; only the side menu's "Settings" entry opens or focuses a tab.
+* **M4 / Q3 changed** One name: the side entry, the group heading and the crumb all say **"Settings"** (NAV_GROUPS firm label "Settings", home `/platform/settings`); a hub section's trail is "Settings › Team"; the hub page's trail is "Settings" alone, not a link to itself; the side menu marks "Settings" current on every hub section page; sub-addresses mark their section `aria-current="true"` (the exact address keeps `"page"`). Web form stays in that side group under "Settings".
+* **M5** `hub-sections.ts` exports pure `hubGroups(keys)` and `hubSectionOf(pathname)` with Node cases (sub-addresses, a planted all-locked group); the browser check holds a fixed list of the Case officer's expected sections.
+* **m1** No "All settings" line (the crumb links to the hub). **m2** The hub page's body lists the groups only below 1280 px; at 1280 px and wider the column alone. **m3** Hub items carry `data-settings-section` only; checks re-pointed to it. **m4** The "Settings" entry is placed after Help & support's neighbours so Security & your data stays directly before Trust (`check_ir8_trust_browser.ts:67`). **m5** Layout reference: EXPERIENCE §1.
+
+## 9. Tech lead's answers and approval (Lead 7, 13 Dec ~15:1x IST, P-223 (4))
+**Approved: build with §8 in place of the lines it replaces.**
+* **Q1: option A, in this PR.** Re-point the full list from the challenger's grep (about 27 files, j_6 out, j_45/j_87/j_88 still walk the menu, now the hub). Put the grep command and its output in the PR body. Size M.
+* **Q2: the recommendation.** `PlatformFrame` (`frame.tsx`) draws `SettingsMenu` on hub section addresses, from 1280 px (§8 M2). The 18 section pages are not edited.
+* **Q3: §8 M4.** One name, "Settings", for the side entry, the group heading and the crumb. Web form stays in the side group under "Settings".
+* **Q4: the recommendation.** Notifications and Help & support appear in both the hub and My account, and their crumb stays "My account › …".

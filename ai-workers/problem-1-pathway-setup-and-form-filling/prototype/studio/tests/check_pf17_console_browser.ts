@@ -89,16 +89,16 @@ try {
   ok("PF-17 B1 pass: signed out, /system/firms shows the console's sign-in card (its heading), no firm rows", card && (await p1.getByRole("heading", { name: COPY.signInTitle }).count()) === 1 && (await p1.getByRole("row").count()) === 0);
   let blankSent = false; const spyBlank = (r: { url(): string }) => { if (r.url().includes("/api/system/session/local")) blankSent = true; };
   p1.on("request", spyBlank);
-  await p1.getByRole("button", { name: "Sign in" }).click();
+  await p1.getByRole("button", { name: "Sign in", exact: true }).click();
   const blankErr = await p1.locator("[data-system-sign-in-error]").innerText({ timeout: 5000 }).catch(() => "");
   p1.off("request", spyBlank);
   ok("PF-17 B1 fail (round 2, review #5): a blank email is stopped on its field, nothing sent", blankErr === COPY.emailNeeded && !blankSent, { blankErr, blankSent });
   await p1.getByLabel("Work email").fill("nobody.pf17@expatready.example.com");
-  await p1.getByRole("button", { name: "Sign in" }).click();
+  await p1.getByRole("button", { name: "Sign in", exact: true }).click();
   const refusedText = await p1.locator("[data-system-sign-in-error]").innerText({ timeout: 10_000 }).catch(() => "");
   ok("PF-17 B1 fail: an unknown work email shows the server's words on the card and keeps no session", /No ExpatReady staff member/i.test(refusedText) && (await p1.evaluate((k) => sessionStorage.getItem(k), SESSION_KEY)) === null, refusedText);
   await p1.getByLabel("Work email").fill(OWNER);
-  await p1.getByRole("button", { name: "Sign in" }).click();
+  await p1.getByRole("button", { name: "Sign in", exact: true }).click();
   const inFirms = await firmsHeading(p1).waitFor({ timeout: 15_000 }).then(() => true, () => false);
   const kept = await p1.evaluate((k) => { try { return JSON.parse(sessionStorage.getItem(k) ?? "null"); } catch { return null; } }, SESSION_KEY);
   ok("PF-17 B1 pass: the Sample Platform Owner signs in by work email and lands on Firms; the session is sessionStorage \"xr-system-session\" {token, expiresAt} (j_93's key)",
@@ -247,7 +247,7 @@ try {
     widths[w] = { axe: (await axe(p)).length, sideways: await p.evaluate(() => document.documentElement.scrollWidth > window.innerWidth) };
     await p.screenshot({ path: join(SHOTS, `02-firms-${w}.png`), fullPage: true }); await c.close();
   }
-  const signInHeight = await (async () => { const c = await ctx(375, 800); const p = await pageIn(c); await p.goto(`${BASE}/system/firms`); await seen(p, "[data-system-sign-in]"); const h = (await p.getByRole("button", { name: "Sign in" }).boundingBox())?.height ?? 0; await c.close(); return h; })();
+  const signInHeight = await (async () => { const c = await ctx(375, 800); const p = await pageIn(c); await p.goto(`${BASE}/system/firms`); await seen(p, "[data-system-sign-in]"); const h = (await p.getByRole("button", { name: "Sign in", exact: true }).boundingBox())?.height ?? 0; await c.close(); return h; })();
   ok("PF-17 B9 pass (round 2, review #6, UXL-09): at 375 px the card's Sign in button is at least 44 px tall", signInHeight >= 44, signInHeight);
   const pubEmail = "publisher.pf17b@expatready.example.com";
   sql(`with s as (insert into plat_system_staff (id, email, display_name) values (gen_random_uuid(), '${pubEmail}', 'Content publisher (Sample)') on conflict (email) do update set display_name = excluded.display_name returning id)

@@ -14,6 +14,7 @@
 // case's platform firm (runtime_case.firm_id, CS-W1). demo_message keeps a copy, written only after MessagePort answers
 // QUEUED (Build Lead C's ruling), so the demo inbox and its delete-when-the-link-dies rule stay as they are. A gate
 // refusal (a suppressed address) changes nothing and says so; a case whose firm has no platform firm sends nothing.
+import { linkAct, logClientAct } from "./front-office/activity/client-acts.ts";
 import { Body, Controller, Delete, Get, Headers, HttpCode, HttpException, HttpStatus, Inject, Injectable, Ip, Param, Post, Put, Query, UseGuards, type CanActivate, type ExecutionContext } from "@nestjs/common";
 import { Prisma } from "@prisma/client";
 import { createHash, randomBytes, randomInt, randomUUID } from "node:crypto";
@@ -27,8 +28,9 @@ import { normaliseAddress } from "../../ports/consent.ts";
 import type { MessagePort, MessageSend } from "../../ports/messages.ts";
 import { actorOf, Audit, CaseRead, Db, fail, isDemoWorkspace, OpenRead, RUNTIME_ACTORS, Workspace, type Actor } from "./core.ts";
 import { MESSAGE_PORT } from "./features/platform-messages.ts";
-import { firmIdByKey } from "./firms.ts";
-import { enterFirm } from "./platform/firm-scope.ts";
+import { firmIdByKey, firmNameById } from "./firms.ts";
+import { asBypass, enterFirm, touchFirms } from "./platform/firm-scope.ts";
+import { CASE_DEMO_INBOX } from "./person-link.bypass.ts";
 import { Runtime, type Reached, type Writer } from "./runtime.ts";
 
 type H = string | undefined;
@@ -165,6 +167,7 @@ export class PersonLinks {
     // case door already runs this request as the case's firm, which then equals the key's, so the case read above is that
     // firm's; then the case must be whole in it (Runtime.whole).
     const firmId = await this.sendingFirm(c);
+    const firmName = await firmNameById(this.db, firmId); // F-10 (QA-1306): the email names the firm
     this.r.whole(c);
     const p = this.personOf(c, subjectId), label = p.subject.label, now = new Date();
     const adult = this.adultOf(c, p, await this.birthOf(subjectId), now);
@@ -226,7 +229,7 @@ export class PersonLinks {
         await tx.personLink.create({ data: { id, workspaceId: c.workspaceId, caseId: c.id, subjectId, address: address!, addressMasked: masked, addressGivenBy: givenBy, tokenHash: sha(token), sentBy: actor.id, sentAt: now, expiresAt: new Date(now.getTime() + LINK_RULES.linkDays * DAY), sendKey: b.idempotencyKey ?? null } });
         if (open) await tx.personLink.update({ where: { id: open.id }, data: { supersededById: id } });
         const subject = "Answer your own questions for your application (Sample)",
-          text = `You were asked to answer your own questions for an application a firm is handling.\nOpen your link: ${LINK_PATH}${token}\nOpening it sends nothing: press "Send me a code" there. It works for ${LINK_RULES.linkDays} days.`;
+          text = `${firmName ?? "Your immigration firm"} asked you to answer your own questions for your application.\nOpen your link: ${LINK_PATH}${token}\nOpening it sends nothing: press "Send me a code" there. It works for ${LINK_RULES.linkDays} days.`;
         if (await this.mail(tx, firmId, subjectId, { address: address!, subject, body: text, key: `case.link:${id}` }, outbox))
           await tx.demoMessage.create({ data: { workspaceId: c.workspaceId, linkId: id, address: address!, kind: "link", subject, body: text, expiresAt: new Date(now.getTime() + LINK_RULES.linkDays * DAY) } });
         await audit(tx, c.workspaceId, actor.id, open ? "resent" : "sent", subjectId, `${actor.name} ${open ? "sent a new link (the earlier one no longer works)" : "sent a link"} to the ${roleWords(p.role)} on case ${short(c.id)}, to ${masked} (address given by ${nameOf(givenBy)})`);
@@ -319,7 +322,14 @@ export class PersonLinks {
     const l = await this.linkByToken(body), now = new Date();
     const newer = l.supersededById ? (await this.db.personLink.findUnique({ where: { id: l.supersededById }, select: { sentAt: true } }))?.sentAt : null;
     const dead = deadWords(rowOf(l, newer), now) ?? (await this.stillAdult(l) ? null : LINK_WORDS.notAdult); // read only: it dies when used
-    return dead ? { state: "dead", why: dead } : { state: "live", email_masked: l.addressMasked, accepted: !!l.acceptedAt };
+    if (dead) return { state: "dead", why: dead };
+    return { state: "live", email_masked: l.addressMasked, accepted: !!l.acceptedAt, firm: await this.firmNameOfCase(l.caseId) };
+  }
+  /** F-10 (QA-1306): the case's firm's name for the client's own pages (null: no platform firm for its key). */
+  private async firmNameOfCase(caseId: string): Promise<string | null> {
+    const c = await this.db.case.findUnique({ where: { id: caseId }, select: { firmKey: true } });
+    const firmId = c ? await firmIdByKey(this.db, c.firmKey) : null;
+    return firmId ? firmNameById(this.db, firmId) : null;
   }
 
   /** POST /api/link/code/send: "Send me a code" (a button, never on opening). A new 6-digit code replaces the last one. */
@@ -441,8 +451,9 @@ export class PersonLinks {
   async me(auth: H) {
     const { link, person, session } = await this.signed(auth);
     const c = await this.db.case.findUnique({ where: { id: link.caseId }, select: { reference: true, caseNumber: true } });
-    return { case_id: link.caseId, subject_id: link.subjectId, person: person.subject.label, case_reference: c ? caseName(c) : null, email_masked: link.addressMasked,
-      consent_needed: !link.consentedAt, consent: LINK_WORDS.consent, consent_note: LINK_WORDS.consentNote, expires_at: session.expiresAt.toISOString() };
+    const firm = await this.firmNameOfCase(link.caseId); // F-10 (QA-1306): on the consent card and in the page's header
+    return { case_id: link.caseId, subject_id: link.subjectId, person: person.subject.label, case_reference: c ? caseName(c) : null, email_masked: link.addressMasked, firm,
+      consent_needed: !link.consentedAt, consent: LINK_WORDS.consentFor(firm), consent_note: LINK_WORDS.consentNote, expires_at: session.expiresAt.toISOString() };
   }
   async consent(auth: H) {
     const { link, person } = await this.signed(auth);
@@ -462,20 +473,26 @@ export class PersonLinks {
     return this.r.linkView(c, link.subjectId);
   }
   async answer(auth: H, caseId: string, subjectId: string, field: string, body: unknown) {
-    const { c, w } = await this.scoped(auth, caseId, subjectId);
-    return this.r.saveAnswer(c, w, subjectId, field, body, () => this.r.linkView(c, w.own!));
+    const { c, w, link, person } = await this.scoped(auth, caseId, subjectId);
+    return this.saved(link, person.role, await this.r.saveAnswer(c, w, subjectId, field, body, () => this.r.linkView(c, w.own!)));
   }
   async addRow(auth: H, caseId: string, subjectId: string, body: unknown) {
-    const { c, w } = await this.scoped(auth, caseId, subjectId);
-    return this.r.saveRow(c, w, subjectId, body);
+    const { c, w, link, person } = await this.scoped(auth, caseId, subjectId);
+    return this.saved(link, person.role, await this.r.saveRow(c, w, subjectId, body));
   }
   async removeRow(auth: H, caseId: string, subjectId: string, row: string) {
-    const { c, w } = await this.scoped(auth, caseId, subjectId);
-    return this.r.dropRow(c, w, subjectId, row);
+    const { c, w, link, person } = await this.scoped(auth, caseId, subjectId);
+    return this.saved(link, person.role, await this.r.dropRow(c, w, subjectId, row));
   }
   async noneApply(auth: H, caseId: string, subjectId: string, group: string, body: unknown) {
-    const { c, w } = await this.scoped(auth, caseId, subjectId);
-    return this.r.saveNoneApply(c, w, subjectId, group, body, () => this.r.linkView(c, w.own!));
+    const { c, w, link, person } = await this.scoped(auth, caseId, subjectId);
+    return this.saved(link, person.role, await this.r.saveNoneApply(c, w, subjectId, group, body, () => this.r.linkView(c, w.own!)));
+  }
+  /** CP1-ACTIVITY: a questionnaire save that succeeded leaves one QUESTIONNAIRE_PROGRESS act (fire-and-forget); a refused
+   *  save threw before this, so it leaves none. */
+  private saved<T>(link: { id: string; firmId: string | null; caseId: string; subjectId: string }, role: string, out: T): T {
+    logClientAct(this.db, linkAct(this.db, link, role, "QUESTIONNAIRE_PROGRESS"), "QUESTIONNAIRE_PROGRESS", "link");
+    return out;
   }
 
   /** GET /api/demo/inbox?address=: the email stand-in (SI-20). Demo workspace only (404 elsewhere); messages not yet
@@ -486,7 +503,14 @@ export class PersonLinks {
     if ([...RUNTIME_ACTORS].some((a) => a.id === xActor && (a.duties as readonly string[]).includes("answer"))) problem(403, "Not for clients", LINK_WORDS.inboxClient);
     const a = normalAddress(address ?? "");
     if (!a) fieldError("address", "Enter an email address like name@example.com.");
-    const rows = await this.db.demoMessage.findMany({ where: { address: a!, workspaceId: await this.ws.id(), expiresAt: { gt: new Date() } }, orderBy: [{ createdAt: "desc" }, { id: "desc" }], take: 50 });
+    // CS-W4 part 2: demo_message is walled and the inbox has no firm, so it reads as its own bypass use; each firm whose
+    // message is listed gets its platform.bypass line before anything is answered (as PF-19b's platform inbox).
+    const workspaceId = await this.ws.id();
+    const rows = await asBypass(CASE_DEMO_INBOX, async () => {
+      const found = await this.db.demoMessage.findMany({ where: { address: a!, workspaceId, expiresAt: { gt: new Date() } }, orderBy: [{ createdAt: "desc" }, { id: "desc" }], take: 50 });
+      await touchFirms(this.db, found.flatMap((m) => (m.firmId ? [m.firmId] : [])));
+      return found;
+    });
     return { address: a, stand_in: "SI-20", messages: rows.map((m) => ({ id: m.id, kind: m.kind, subject: m.subject, body: m.body, link: m.kind === "link" ? (/\/link#t=[A-Za-z0-9_-]{43}/.exec(m.body)?.[0] ?? null) : null, created_at: m.createdAt.toISOString(), expires_at: m.expiresAt.toISOString() })) };
   }
 }

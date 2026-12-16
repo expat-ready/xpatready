@@ -6,7 +6,7 @@
 //   "not available" with the engine's reason, and the engine's process exits 0 on it; a form the engine reads with no
 //   recorded descriptor comes back "reads" (never a pass); another edition never borrows a descriptor; a time-out, an
 //   engine that is not built, a wrong descriptor and an unreadable answer are each "not available", never a pass;
-//   every switch is off and, while they are, no app file imports the adapter (the app behaves exactly as before); only
+//   every switch but viewForm is off (B170d-1 turned it on, P-955) and only api/src/form-view.ts imports the adapter; only
 //   engine/xfa/ reaches the engine (one direction, §4.2 (2)); the form records are the engine's own files, unchanged.
 //   Review round 1 (Major 1, minors 1-5): the engine runs strict, so no answer rests on script it skipped (fake engines
 //   show the child asks for strict and refuses a skipped member); a real pass on a copy the engine's own fill script
@@ -43,12 +43,12 @@ if (!existsSync(join(ENGINE, "dist", "index.js"))) {
 }
 ok("pass: the engine is found at packages/xfa-engine and built", existsSync(join(ENGINE, "package.json")) && existsSync(join(ENGINE, "dist", "index.js")), ENGINE);
 
-// ---- switches: all off, and while they are, the app does not use the adapter ----
+// ---- switches: only viewForm on (B170d-1), and only "View form" (api/src/form-view.ts) uses the adapter ----
 const names = Object.keys(XFA_SWITCHES) as XfaSwitch[];
 ok("pass: five switches: form's own check, barcode check, view form, validate in the app, engine writer", JSON.stringify([...names].sort()) === JSON.stringify(["barcodeCheck", "engineWriter", "formCheck", "validateInApp", "viewForm"]), names);
-ok("pass: every switch is off", names.every((n) => XFA_SWITCHES[n] === false && !xfaOn(n)), XFA_SWITCHES);
-ok("fail: a switch turned on reads as on (xfaOn reads the list it is given)", xfaOn("viewForm", { ...XFA_SWITCHES, viewForm: true }) && !xfaOn("formCheck", { ...XFA_SWITCHES, viewForm: true }));
-ok("fail: the switch list cannot be changed at run time", (() => { try { (XFA_SWITCHES as Record<XfaSwitch, boolean>).viewForm = true; } catch { /* frozen */ } return XFA_SWITCHES.viewForm === false; })());
+ok("pass: every switch is off but viewForm (B170d-1, P-955), which is on", names.every((n) => n === "viewForm" ? XFA_SWITCHES[n] === true && xfaOn(n) : XFA_SWITCHES[n] === false && !xfaOn(n)), XFA_SWITCHES);
+ok("fail: a switch turned on or off reads as such (xfaOn reads the list it is given)", xfaOn("formCheck", { ...XFA_SWITCHES, formCheck: true }) && !xfaOn("viewForm", { ...XFA_SWITCHES, viewForm: false }));
+ok("fail: the switch list cannot be changed at run time", (() => { try { (XFA_SWITCHES as Record<XfaSwitch, boolean>).formCheck = true; } catch { /* frozen */ } return XFA_SWITCHES.formCheck === false; })());
 
 const walk = (dir: string): string[] => !existsSync(dir) ? [] : readdirSync(dir).flatMap((f) => { const p = join(dir, f); return statSync(p).isDirectory() ? (f === "node_modules" || f === "dist" ? [] : walk(p)) : /\.(tsx?|mjs|cjs|js)$/.test(f) ? [p] : []; });
 const app = ["api/src", "engine", "web/src", "contracts"].flatMap((d) => walk(join(STUDIO, d))).map((p) => ({ file: relative(STUDIO, p), src: readFileSync(p, "utf8") })).filter((f) => !f.file.startsWith("engine/xfa/"));
@@ -56,8 +56,9 @@ const app = ["api/src", "engine", "web/src", "contracts"].flatMap((d) => walk(jo
 const importsAdapter = (src: string) => /(from\s+|import\(\s*|require\(\s*)["'][^"']*(engine\/xfa|\.\.?\/xfa)(\/index(\.[cm]?[jt]sx?)?)?\/?["']/.test(src);
 const reachesEngine = (src: string) => /packages[/\\"', ]+xfa-engine|@expatready-eros\/xfa-engine|run-engine\.mjs/.test(src);
 const users = app.filter((f) => importsAdapter(f.src)).map((f) => f.file);
-// Review minor 5: unconditional. The row that turns a switch on and calls the adapter changes this check in its own PR.
-ok(`pass: every switch is off and no app file uses the adapter, so the app behaves exactly as before (${app.length} files read)`, app.length > 200 && names.every((n) => !XFA_SWITCHES[n]) && users.length === 0, users);
+// Review minor 5: unconditional. The row that turns a switch on and calls the adapter changes this check in its own PR
+// (B170d-1: viewForm, and its one user, api/src/form-view.ts; registered by api/src/features/form-view.ts).
+ok(`pass: only api/src/form-view.ts uses the adapter, and only viewForm is on, so every other part of the app behaves exactly as before (${app.length} files read)`, app.length > 200 && names.every((n) => n === "viewForm" || !XFA_SWITCHES[n]) && JSON.stringify(users) === JSON.stringify(["api/src/form-view.ts"]), users);
 ok("fail: an import of the adapter is seen, in any form", importsAdapter(`import { askXfaEngine } from "../engine/xfa/index.ts";`) && importsAdapter(`import { xfaOn } from "./xfa/index.ts";`) && importsAdapter(`import { xfaOn } from "../engine/xfa/index.js";`) && importsAdapter(`const a = require("../engine/xfa");`) && importsAdapter(`const a = await import("../../engine/xfa/index.ts");`) && !importsAdapter(`import { x } from "../engine/xfa-other.ts";`));
 const direct = app.filter((f) => reachesEngine(f.src)).map((f) => f.file);
 ok("pass: only engine/xfa/ reaches the engine (no other app file names packages/xfa-engine or the engine's process)", direct.length === 0, direct);

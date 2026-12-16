@@ -66,7 +66,7 @@ const step = (name, ok, detail) => { ok ? pass++ : fail++; console.log(`${ok ? "
   const chipCounts = await p.locator("[data-pathway-chip]").evaluateAll((a) => a.map((x) => `${x.getAttribute("data-pathway-chip")}:${x.querySelector("[data-count]")?.textContent}:${parseInt(x.querySelector("[data-need]")?.textContent ?? "0", 10)}`));
   const want = ["all:" + cat.rows.filter((r) => !r.retired).length + ":" + needsYou, ...cat.sections.map((s) => `${s.pathwayKey}:${s.combinations}:${s.needs}`)];
   step("C11.10 R3-6: the chips' counts and need-you counts are the catalogue's", JSON.stringify(chipCounts) === JSON.stringify(want), `${chipCounts.join(" ")} vs ${want.join(" ")}`);
-  step("C11.10 R3-6: Needs you shows how many wait on a person", (await p.locator("[data-needs-you]").innerText()).replace(/\s+/g, " ").trim() === `Needs you ${needsYou}`, await p.locator("[data-needs-you]").innerText());
+  step("C11.10 R3-6: Needs you shows how many wait on a person", (await p.locator("[data-needs-you]").innerText()).replace(/\s+/g, " ").trim() === `Needs you ${needsYou} combination${needsYou === 1 ? "" : "s"}`, await p.locator("[data-needs-you]").innerText());
   await state("filter-bar");
   await p.locator("[data-needs-you]").click();
   await p.waitForFunction((k) => document.querySelectorAll("article[data-node]").length === k, needsYou, { timeout: 8000 }).catch(() => undefined);
@@ -91,7 +91,7 @@ const step = (name, ok, detail) => { ok ? pass++ : fail++; console.log(`${ok ? "
   // ======================================================== Add combination: the one pop-up, here (P-128 (5))
   await p.locator("[data-add-combination]").click(); await dialog().waitFor();
   await p.waitForFunction(() => !!document.querySelector('[data-field="pathway"] input')?.value, null, { timeout: 8000 }).catch(() => undefined); // the pop-up's list loads first
-  step("C11.3 P-128 (5): Add combination opens the Add to Program structure pop-up here, prefilled with the Pathway and Program filters", new URL(p.url()).pathname === "/" && (await field("pathway").inputValue()) === tr.label && (await field("program").inputValue()) === "Work permits", `${new URL(p.url()).pathname} · ${await field("pathway").inputValue()} · ${await field("program").inputValue()}`);
+  step("C11.3 P-128 (5): Add combination opens the Add to Program structure pop-up here, prefilled with the Pathway and Program filters", new URL(p.url()).pathname === "/content" && (await field("pathway").inputValue()) === tr.label && (await field("program").inputValue()) === "Work permits", `${new URL(p.url()).pathname} · ${await field("pathway").inputValue()} · ${await field("program").inputValue()}`);
   await p.waitForTimeout(300);
   step("C11.3 AD-8: it starts at the first empty level (Category)", await field("category").evaluate((e) => e === document.activeElement));
   await p.getByRole("button", { name: "Cancel" }).click(); await dialog().waitFor({ state: "detached" });

@@ -27,6 +27,7 @@ import { join } from "node:path";
 import { chromium, type Page } from "playwright";
 import { client, recorder } from "../runtime/api.ts";
 import launchLib from "../../acceptance/lib/launch-options.cjs";
+import { openFromHub } from "../lib/settings-hub.ts";   // ADOPT-13: the firm entries sit in the settings hub
 
 const NAME = process.argv[2] ?? "j100", PORT = Number(process.argv[3] ?? 4436), DBNAME = `xr_studio_${NAME}`, BASE = `http://localhost:${PORT}`;
 const SHOTS = join(import.meta.dirname, "..", "..", "..", "..", "product", "screens", "J-100", "screenshots"); mkdirSync(SHOTS, { recursive: true });
@@ -78,7 +79,7 @@ try {
     !!sKey && sql(`select count(*) from platform_terms_acceptance a join platform_firm f on f.id = a.firm_id where f.key = '${sKey}' and f.owner_email = '${se}'`) === "3", sKey);
   await shot(sp, "w0-confirmed-1440");
   await sp.locator("[data-signup-sign-in]").click();
-  await sp.getByLabel("Firm key").fill(sKey); await sp.getByLabel("Work email").fill(se); await sp.getByRole("button", { name: "Sign in" }).click();
+  await sp.getByLabel("Firm key").fill(sKey); await sp.getByLabel("Work email").fill(se); await sp.getByRole("button", { name: "Sign in", exact: true }).click();
   await sp.locator("[data-account], [data-terms-page]").first().waitFor({ timeout: 20_000 });
   ok("R1.100 W0 (screen): the Owner signs in and is not asked to accept again", (await sp.locator("[data-account]").count()) === 1 && (await sp.locator("[data-terms-page]").count()) === 0);
   await sctx.close();
@@ -131,17 +132,21 @@ try {
   const p = await ctx.newPage(); p.on("pageerror", (e) => errors.push(String(e)));
   const signIn = async () => {
     await p.goto(`${BASE}/account`);
-    await p.getByLabel("Firm key").fill(firmKey); await p.getByLabel("Work email").fill(email); await p.getByRole("button", { name: "Sign in" }).click();
+    await p.getByLabel("Firm key").fill(firmKey); await p.getByLabel("Work email").fill(email); await p.getByRole("button", { name: "Sign in", exact: true }).click();
     await p.locator("[data-account], [data-terms-page]").first().waitFor({ timeout: 20_000 });
   };
   await signIn();
   ok("R1.100 W4: the Owner signs in by the sign-in card and is not asked again (every current version was accepted at sign-up)", (await p.locator("[data-terms-page]").count()) === 0 && (await p.locator("[data-account]").count()) === 1);
   await shot(p, "w4-signed-in-1440");
-  await p.locator('nav[aria-label="My account"] [data-account-section="/platform/terms"]').click();
+  await openFromHub(p, "/platform/terms");   // ADOPT-13: Settings in the side menu, then Terms on the hub
   await p.locator("[data-acceptance]").first().waitFor({ timeout: 20_000 });
   const rows = await p.locator("[data-acceptance]").allInnerTexts();
   const who = email.split("@")[0];   // the Owner's display name (the sign-up's email before the @)
-  const shows = (r: string, label: string, version: string) => r.includes(who) && r.toLowerCase().includes(label) && r.includes(version) && /\d{1,2}:\d{2}/.test(r);
+  // A dated version id is shown in words, as the sign-up tick and the terms page show it (versionWords, contract.ts,
+  // since #5788): "sample-2026-11-15" reads "15 Nov 2026". Written out here, not imported, so the check stays the page's judge.
+  const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+  const inWords = (version: string) => { const m = /^(?:sample-)?(\d{4})-(\d{2})-(\d{2})$/.exec(version); return m ? `${+m[3]} ${MONTHS[+m[2] - 1]} ${m[1]}` : version; };
+  const shows = (r: string, label: string, version: string) => r.includes(who) && r.toLowerCase().includes(label) && r.includes(inWords(version)) && /\d{1,2}:\d{2}/.test(r);
   const LABEL: Record<string, string> = { TERMS_OF_SERVICE: "terms of service", PRIVACY_NOTICE: "privacy notice", DATA_PROCESSING: "data processing" };
   ok("R1.100 W4: Settings → Terms shows the Owner's three acceptances: who (the Owner), which document and version, and when", rows.length === 3 && terms.every((t) => rows.some((r) => shows(r, LABEL[t.kind] ?? t.kind, t.version))), rows);
   await shot(p, "w4-settings-terms-1440");

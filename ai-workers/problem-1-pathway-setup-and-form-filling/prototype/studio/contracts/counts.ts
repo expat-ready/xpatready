@@ -88,3 +88,9 @@ export const personFactsWords = (facts: number, application: number) => `${facts
 /** Tab badges: what the number counts, in its visible text (WCAG 2.5.3: the tab's name starts with what is shown). */
 export const toDoWords = (n: number) => `${n} to do`;
 export const toFixWords = (n: number) => `${n} to fix`;
+/** PL-19 (UX-6): the words for the one count of problems that block release (setup counts.blocking), the same on step 5
+ *  of the strip, the Overview tile, Review and release and the Review and release tab's tip ("7 problems block release");
+ *  the tab badge says it short ("7 to fix", toFixWords). */
+export const blockWords = (n: number) => `${n} ${blockVerb(n)}`;
+/** The same words without the number, for a line that puts its own word before them ("6 other problems block release"). */
+export const blockVerb = (n: number) => `${n === 1 ? "problem blocks" : "problems block"} release`;

@@ -1,0 +1,40 @@
+PASS  W1 both Owners signed in on the card (a staff token each)
+PASS  W1 /me names each firm
+PASS  W1 firm A adds a lead on the screen (201)
+PASS  W1 firm B adds a lead on the screen (201)
+PASS  W1 underneath: each lead stored under its own firm
+PASS  W1 A's lead list (All open) shows A's lead and not B's
+PASS  W1 B's lead list (All open) shows B's lead and not A's
+PASS  setup: Visitor visa releasable on this copy
+PASS  setup: a case at each firm (201, 201)
+PASS  W2 B types A's lead URL: nothing of A's lead shows
+PASS  W2 B on A's lead URL sees a not-found / no-access state in words
+PASS  W2 B types A's id on the prospect URL: nothing of A's shows
+PASS  W2 B (signed in) types A's case URL (/cases/<id>, the Studio's default simulated person): nothing of A's case shows (QA-896)
+PASS  W2 B types A's case URL (/c/<id>): nothing of A's case shows
+PASS  W2 A types B's lead URL: nothing of B's lead shows
+PASS  W2 control: A's own lead URL shows A's lead
+PASS  W2 API under the screen: B's staff session (x-staff-session, as the browser sends it) with firm A's simulated person gets 404 on A's case, nothing of it (QA-896)
+PASS  W3 B's token GET /front-office/leads/<A id>: refused (404/403), no A data
+PASS  W3 B's token GET /front-office/people/<A id>/engagement: refused (404/403), no A data
+PASS  W3 B's token GET /front-office/leads/<A id>/timeline: refused (404/403), no A data
+PASS  W3 B's token GET /runtime/cases/<A id>: refused (404/403), no A data
+PASS  W3 control: A's token GET A's lead 200
+PASS  W3 B's token POST /front-office/leads/<A id>/take: refused, never 2xx
+PASS  W3 B's token POST /front-office/leads/<A id>/close: refused, never 2xx
+PASS  W3 B's token POST /front-office/leads/<A id>/notes: refused, never 2xx
+PASS  W3 B's token POST /runtime/cases/<A id>/notes: refused, never 2xx
+PASS  W3 underneath: A's lead row unchanged after B's writes
+PASS  W3 underneath: no note from B on A's lead
+PASS  W3 underneath: no case note landed on A's case
+PASS  W4 data: as the app role with B's firm set (app.firm_id), A's fo_lead row reads nothing
+PASS  W4 data: as the app role with B's firm set, A's fo_person row reads nothing
+PASS  W4 data: as the app role with B's firm set, B's own lead reads
+PASS  W4 data (clause 1, case side): A's case row is refused at the database for B's firm (QA-897 until CS-W4 part 3)
+PASS  W4b set-up: each case's principal has a party row
+PASS  W4b data (clause 1, party, QA-933): as the app role with B's firm set, A's party row reads nothing
+PASS  W4b data: as the app role with B's firm set, a delete of A's party row deletes nothing (rolled back)
+PASS  W4b control: as the app role with B's firm set, B's own party row reads
+PASS  W4b underneath: A's party row is still there
+PASS  W5 next capability (R1.4): as the app role with no firm set, the two leads this walk made read nothing
+walk j_3: 39 PASS, 0 FAIL; 0 video, 2 trace, 78 step screenshots (local, this container)

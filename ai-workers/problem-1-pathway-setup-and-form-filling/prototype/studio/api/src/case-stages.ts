@@ -5,7 +5,7 @@
 // Case staff of the case's firm only: a client and configuration people 403, another firm 404 (Runtime.reach). Rules
 // only, identical with AI off; no model call (US$0). Every route, key detail and deadline is Sample (P-412 F13).
 import { ASSESSMENT_ONLY_CASE_WORDS } from "../../engine/programs.ts";
-import { Body, Controller, Get, Headers, HttpCode, HttpException, HttpStatus, Inject, Injectable, Param, Post, Put } from "@nestjs/common";
+import { Body, Controller, Get, Headers, HttpCode, HttpException, HttpStatus, Inject, Injectable, Param, Post, Put, Query } from "@nestjs/common";
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import { problemFromZod } from "../../contracts/programs.ts";
@@ -24,6 +24,7 @@ import { BUSINESS_HOURS, CLOSED_DAYS, TIME_ZONE } from "./platform/settings.ts";
 import { Programs } from "./programs.ts";
 import { readSpec } from "./routes-data.ts";
 import { Runtime, STAGE_RECORD, type Reached } from "./runtime.ts";
+import { FIRM_RECORD } from "../../engine/runtime/team.ts";
 
 type H = string | undefined;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -38,6 +39,14 @@ const NEXT_APPLICATION = "00000000-0000-4000-8000-00000000c617";
 /** The toast's deadline part (Sample everywhere, BR-8). */
 const deadlineWords = (d: CaseStageView["deadline"]) => (d?.due ? `; deadline ${fmtDate(d.due)} (Sample)` : d ? `; deadline not set (${d.why.replace(/\.$/, "")})` : "");
 type StageRowDb = Reached["stages"][number];
+/** QA-372: forms that may apply once answers come, named apart from `forms`; QA-370: the next stage's deadline rule when it
+ *  reads a date of the ending stage's record (null otherwise). Beside the shared contract's StartNextPreview, additive. */
+export type StartNextMore = { may_apply?: string[]; deadline_from?: { field: string; add_days: number; label: string } | null;
+  /** Review I-3: the deadline from the date typed (?valid_until=): as the case shows it, or the start's refusal words. */
+  deadline_typed?: (DeadlineShown & { typed: string }) | { due: null; why: string } | null };
+/** The query of GET …/stages/next: the ending stage's date the next deadline reads, as typed in the dialog (once). */
+const PreviewQuery = z.object({ valid_until: z.string().max(40).optional() }).strict();
+const STORED_BY = "entered by the case officer";
 
 type Tx = Parameters<Parameters<Db["$transaction"]>[0]>[0];
 /** P-412 F13 (c): a key detail the route marks the same at every stage (the UCI) is also the principal's answer, entered
@@ -117,6 +126,12 @@ export class CaseStagesService {
     const all = c.stages.map((s) => ({ stage_key: s.stageKey, staff_name: s.staffName, key_details: s.keyDetails as Record<string, StoredDetail>, defs: readSpec(s.spec).key_details }));
     const { next } = nextOf(c.stages.map((s) => ({ ...s, stage_key: s.stageKey, state: s.state as StageState })));
     const { cal, today } = await deadlineDay(this.db, this.clock, c.firmKey);
+    // QA-371: a key detail the route marks the same at every stage is also the principal's answer (P-412 F13 (c)); the
+    // current stage records none of its own until the next stage starts, so its panel shows the client's answer now.
+    const principal = c.participants.find((p) => p.role === "principal");
+    const sameFields = [...new Set(c.stages.flatMap((s) => readSpec(s.spec).key_details.filter((d) => d.same_every_stage).map((d) => d.field)))];
+    const answerNow = new Map(principal && sameFields.length ? (await this.db.clientCanonicalAnswer.findMany({ where: { subjectId: principal.subjectId, canonicalFieldKey: { in: sameFields }, rowKey: null, supersededById: null }, select: { canonicalFieldKey: true, valueJson: true } }))
+      .filter((a) => typeof a.valueJson === "string" && a.valueJson.trim()).map((a) => [a.canonicalFieldKey, a.valueJson as string] as const) : []);
     return Promise.all(c.stages.map(async (s): Promise<CaseStageView> => {
       const spec = readSpec(s.spec), stored = s.keyDetails as Record<string, StoredDetail>;
       const why = s.state === "NOT_STARTED" ? (await this.startability(s.combinationId)).why : null;
@@ -124,7 +139,10 @@ export class CaseStagesService {
       return { id: s.id, key: s.stageKey, name: s.staffName, client_name: s.clientName, combination_id: s.combinationId, combination: labels.get(s.combinationId) ?? s.staffName, ord: s.ord,
         state: s.state as StageState, words: why ? "Cannot start yet" : STAGE_WORDS[s.state as StageState], cannot_start_why: why, started_from: s.startedFrom as CaseStageView["started_from"],
         started_at: s.startedAt?.toISOString() ?? null, ended_at: s.endedAt?.toISOString() ?? null, version: s.version,
-        key_details: spec.key_details.map((d) => ({ field: d.field, label: d.label, type: d.type, value: stored[d.field]?.value ?? null, by: stored[d.field] ? "entered by the case officer" : null, same_every_stage: !!d.same_every_stage })),
+        key_details: spec.key_details.map((d) => {
+          const now = !stored[d.field] && d.same_every_stage && s.state === "CURRENT" ? answerNow.get(d.field) ?? null : null;
+          return { field: d.field, label: d.label, type: d.type, value: stored[d.field]?.value ?? now, by: stored[d.field] ? STORED_BY : now ? "the client's answer now" : null, same_every_stage: !!d.same_every_stage };
+        }),
         deadline };
     }));
   }
@@ -158,13 +176,18 @@ export class CaseStagesService {
   }
 
   /** BR-4: what "Start next stage" will do, worked out before the click (writes nothing). */
-  async preview(actor: Actor, caseId: string): Promise<StartNextPreview> { const c = await this.reach(actor, caseId); return this.compute(c); }
+  async preview(actor: Actor, caseId: string, queryIn?: unknown): Promise<StartNextPreview> {
+    const { valid_until } = parse(PreviewQuery, queryIn ?? {});
+    const c = await this.reach(actor, caseId); return this.compute(c, valid_until);
+  }
 
-  private async compute(c: Reached): Promise<StartNextPreview & { _head?: string; _release?: { id: string; packVersionId: string | null; sha256: string; version: number } }> {
+  private async compute(c: Reached, typed?: string): Promise<StartNextPreview & StartNextMore & { _head?: string; _release?: { id: string; packVersionId: string | null; sha256: string; version: number } }> {
     const rows = c.stages.map((s) => ({ ...s, stage_key: s.stageKey, state: s.state as StageState }));
     const { current, next } = nextOf(rows);
     const views = await this.views(c), curView = views.find((v) => v.id === c.stage.id)!;
-    const base = { from: { stage: c.stage.id, name: c.stage.staffName, client_name: c.stage.clientName, version: c.stage.version }, key_details: curView.key_details };
+    // Review I-2: the dialog is pre-filled only from the ending stage's own record, never from QA-371's client answer now
+    // (else a start would store it as "entered by the case officer").
+    const base = { from: { stage: c.stage.id, name: c.stage.staffName, client_name: c.stage.clientName, version: c.stage.version }, key_details: curView.key_details.map((d) => (d.by === STORED_BY ? d : { ...d, value: null, by: null })) };
     const unrecorded = await this.unrecorded(c);
     if (!current || !next) return { ...base, to: null, refused: "This is the last stage of the case's route: there is no next stage.", people: [], counts: { person_answers_used: 0, asked_again: 0, new_questions: 0, forms: 0, documents: 0 }, forms: [], documents: [], documents_basis: "release" as const, deadline: null, unrecorded, words: "" };
     const st = await this.startability(next.combinationId);
@@ -178,7 +201,10 @@ export class CaseStagesService {
     // What carries (BR-5, challenge B3): person answers are read where they are; the application's are asked again.
     const { answers, rows: groupRows } = await this.r.state(c);
     const nextPeople: Participant[] = [...peopleNow.filter((p) => p.role !== "case" && roles.has(p.role)), { subjectId: NEXT_APPLICATION, role: "case" as Participant["role"], label: "The application", applies: true }];
-    const personAnswers = answers.filter((a) => a.subjectId !== c.stage.applicationSubjectId);
+    // Review I-1 (QA-372): the firm record gives every application of the case its answers (runtime.ts state: "Uses a
+    // representative" while the case has a representative of record), so the next application has them at its start.
+    const personAnswers = [...answers.filter((a) => a.subjectId !== c.stage.applicationSubjectId),
+      ...answers.filter((a) => a.subjectId === c.stage.applicationSubjectId && a.channel === FIRM_RECORD).map((a) => ({ ...a, subjectId: NEXT_APPLICATION }))];
     const today = new Date();
     const qv = caseView(snap, nextPeople, personAnswers, groupRows, "agent", today);
     // "Used" counts only answers a person gave and the case stores (not facts the firm record fills).
@@ -189,18 +215,38 @@ export class CaseStagesService {
       if (q.subjectId === NEXT_APPLICATION) again++; else if (q.answer && stored.has(`${q.subjectId}|${q.fact}`)) used++; else if (!q.answer) fresh++;
     }
     // Forms and documents of the next release for these people: those that apply and those that may (waiting on answers).
-    const forms = [...new Set(qv.forms.filter((f) => f.applies !== false).map((f) => f.form))].sort();
+    // QA-372: the forms the new stage lists at once (they apply now), and apart those that may apply once answers come.
+    const forms = [...new Set(qv.forms.filter((f) => f.applies === true).map((f) => f.form))].sort();
+    const mayApply = [...new Set(qv.forms.filter((f) => f.applies !== true && f.applies !== false).map((f) => f.form))].filter((f) => !forms.includes(f)).sort();
     const { known } = knownOf(snap, nextPeople, personAnswers.filter((x) => checkValue(snap, x.field, x.value, today).length === 0), groupRows, today);
     const cl = caseChecklist(snap, (await this.db.combination.findUnique({ where: { id: next.combinationId }, select: { combinationKey: true } }))!.combinationKey, nextPeople, known, today);
     // M3-S4 (P-425): the next combination's per-person checklist is always worked out from its release.
     const documents = [...new Set(cl.people.flatMap((p) => [...p.lines, ...p.waiting].map((l) => l.document.name)))].sort();
     const documentsBasis = "checklist" as const;
     const deadline = nextView.deadline;
+    // QA-370: the next stage's deadline read from a date of the ending stage's record (typed in the dialog): the rule, so the
+    // dialog can say the date it will be (the server works it out again from what is saved at the start).
+    const rule = readSpec(next.spec).deadline;
+    const deadlineFrom = rule && rule.from_stage === c.stage.stageKey && readSpec(c.stage.spec).key_details.some((d) => d.field === rule.field && d.type === "DATE") ? { field: rule.field, add_days: rule.add_days, label: rule.label } : null;
+    // Review I-3: a date typed in the dialog (?valid_until=) is checked as the start checks it and the deadline is worked out
+    // and shown as the case will show it (deadlineOf, showDeadline: weekday, weekend or closed day, Missed), never in the browser.
+    let deadlineTyped: StartNextMore["deadline_typed"] = null;
+    if (deadlineFrom && typed !== undefined) {
+      const checked = checkKeyDetails(readSpec(c.stage.spec).key_details, { [deadlineFrom.field]: typed }, "valid_until");
+      if ("field" in checked) deadlineTyped = { due: null, why: checked.message };
+      else if (checked.values[deadlineFrom.field]) {
+        const { cal, today: day } = await deadlineDay(this.db, this.clock, c.firmKey);
+        const all = c.stages.map((s) => ({ stage_key: s.stageKey, staff_name: s.staffName, defs: readSpec(s.spec).key_details,
+          key_details: s.id === c.stage.id ? { ...(s.keyDetails as Record<string, StoredDetail>), [deadlineFrom.field]: { value: checked.values[deadlineFrom.field] } as StoredDetail } : s.keyDetails as Record<string, StoredDetail> }));
+        const shown = showDeadline(deadlineOf(readSpec(next.spec).deadline, all), cal, day);
+        deadlineTyped = shown?.due ? { ...shown, typed: checked.values[deadlineFrom.field] } : null;
+      }
+    }
     const n = (k: number, one: string, many: string) => `${k} ${k === 1 ? one : many}`;
     const principal = people.find((p) => p.role === "principal")?.label ?? "the client", who = people.filter((x) => x.comes).length > 1 ? `${principal} and the family` : principal;
-    const head = `${next.staffName} started. ${n(used, `answer about ${who} used`, `answers about ${who} used`)}; ${n(again, "question about this application asked again", "questions about this application asked again")}; ${n(fresh, "new question", "new questions")}; ${n(forms.length, "form", "forms")} added; ${n(documents.length, "document", "documents")} on the checklist`, words = `${head}${deadlineWords(deadline)}.`;
+    const head = `${next.staffName} started. ${n(used, `answer about ${who} used`, `answers about ${who} used`)}; ${n(again, "question about this application asked again", "questions about this application asked again")}; ${n(fresh, "new question", "new questions")}; ${n(forms.length, "form", "forms")} added${mayApply.length ? ` (${mayApply.length} more if the answers call for ${mayApply.length === 1 ? "it" : "them"})` : ""}; ${n(documents.length, "document", "documents")} on the checklist`, words = `${head}${deadlineWords(deadline)}.`;
     return { ...base, to: { stage: next.id, name: next.staffName, release_version: st.release.version, release: releaseLabel(st.release) }, refused: null, people,
-      counts: { person_answers_used: used, asked_again: again, new_questions: fresh, forms: forms.length, documents: documents.length }, forms, documents, documents_basis: documentsBasis, deadline, unrecorded, words, _head: head,
+      counts: { person_answers_used: used, asked_again: again, new_questions: fresh, forms: forms.length, documents: documents.length }, forms, may_apply: mayApply, deadline_from: deadlineFrom, deadline_typed: deadlineTyped, documents, documents_basis: documentsBasis, deadline, unrecorded, words, _head: head,
       _release: { id: st.release.id, packVersionId: st.release.packVersionId, sha256: st.release.sha256, version: st.release.version } };
   }
 
@@ -247,6 +293,10 @@ export class CaseStagesService {
       // lock first may have made one), so a stage never ends on an unrecorded filing without its reason (P-237).
       const open = await tx.filing.findMany({ where: { caseId: c.id, stageId: cur.id, active: true, record: null }, select: { subjectId: true } });
       if (open.length && reason.length < 3) return { reason: open.map((f) => ({ person: c.participants.find((x) => x.subjectId === f.subjectId)?.subject.label ?? "A person" })) };
+      // AG7-IMPORTCASE (break r2 N1): an imported value about this application is confirmed before its stage ends: after the
+      // start the application is history and its proposal could never be confirmed. Read under the lock, nothing written.
+      const waiting = await tx.caseImportedValue.count({ where: { caseId: c.id, subjectId: cur.applicationSubjectId!, state: "PROPOSED" } });
+      if (waiting) problem(409, "Not possible now", `${waiting} imported value${waiting === 1 ? "" : "s"} about this application still wait${waiting === 1 ? "s" : ""} for your confirm on Verify imported values. Confirm ${waiting === 1 ? "it" : "them"} first: once the next stage starts, this application's answers are history. Nothing was started.`, { code: "imported_values_wait" });
       const combo = await tx.combination.findUnique({ where: { id: nxt.combinationId }, select: { retiredAt: true } });
       const newest = await tx.configRelease.findFirst({ where: { combinationId: nxt.combinationId }, orderBy: { version: "desc" }, select: { id: true } });
       if (combo?.retiredAt || newest?.id !== rel.id) return "stale" as const;
@@ -309,7 +359,7 @@ export class CaseStagesService {
 export class CaseStagesController {
   constructor(@Inject(CaseStagesService) private readonly s: CaseStagesService) {}
   @Get("cases/:id/stages") list(@Headers("x-actor") a: H, @Param("id") id: string) { return this.s.stages(actorOf(a), id); }
-  @Get("cases/:id/stages/next") preview(@Headers("x-actor") a: H, @Param("id") id: string) { return this.s.preview(actorOf(a), id).then(({ _release, _head, ...p }: StartNextPreview & { _release?: unknown; _head?: string }) => p); }
+  @Get("cases/:id/stages/next") preview(@Headers("x-actor") a: H, @Param("id") id: string, @Query() q: unknown) { return this.s.preview(actorOf(a), id, q).then(({ _release, _head, ...p }: StartNextPreview & { _release?: unknown; _head?: string }) => p); }
   @Post("cases/:id/stages/next") @HttpCode(HttpStatus.CREATED) start(@Headers("x-actor") a: H, @Param("id") id: string, @Body() b: unknown) { return this.s.start(actorOf(a), id, b); }
   @Get("cases/:id/stages/:stage") one(@Headers("x-actor") a: H, @Param("id") id: string, @Param("stage") st: string) { return this.s.stage(actorOf(a), id, st); }
   @Put("cases/:id/stages/:stage/key-details") keys(@Headers("x-actor") a: H, @Param("id") id: string, @Param("stage") st: string, @Body() b: unknown) { return this.s.keyDetails(actorOf(a), id, st, b); }

@@ -12,6 +12,7 @@ import { Button, Notice, Pill } from "@/components/ui/controls";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tip, TipProvider } from "@/components/status";
 import { dateWords, valueWords } from "./employer";
+import { NewTabLink } from "@/components/new-tab-link";
 
 type Source = { page: string; url: string; quote: string; recorded: string } | { sample: true; why: string };
 type Expiry = { status: "expired" | "soon" | "unknown"; rule: string; words: string; blocks: boolean; date: string | null; source: Source };
@@ -31,7 +32,7 @@ const roleWords = (r: string) => r.replace(/_/g, " ");
 function SourceLine({ s }: { s: Source }) {
   if ("sample" in s) return <span className="text-text-muted">{/^Sample\b/.test(s.why) ? s.why : `Sample rule: ${s.why}`}</span>;
   // Review M2: a recorded date is a calendar date, not a moment: read at noon UTC so no time zone moves it a day.
-  return <span className="text-text-muted">{s.page}, recorded {dateWords(`${s.recorded}T12:00:00Z`)}: <q>{s.quote}</q> <a className="text-text-link underline" href={s.url} target="_blank" rel="noreferrer">canada.ca</a></span>;
+  return <span className="text-text-muted">{s.page}, recorded {dateWords(`${s.recorded}T12:00:00Z`)}: <q>{s.quote}</q> <NewTabLink href={s.url} reason="outside site: the canada.ca page an earlier fact cites">canada.ca</NewTabLink></span>;
 }
 
 export function EarlierFactsCard({ caseId }: { caseId: string }) {
@@ -66,7 +67,7 @@ export function EarlierFactsCard({ caseId }: { caseId: string }) {
     <section aria-labelledby="earlier-facts-h" className="rounded-xl border border-border bg-surface-raised" data-earlier-facts>
       <header className="flex flex-wrap items-baseline gap-x-3 gap-y-1 border-b border-border px-4 py-3">
         <h2 id="earlier-facts-h" className="flex items-center gap-2 text-base font-semibold"><History className="size-4" aria-hidden />Facts from an earlier case</h2>
-        <p className="text-[13px] text-text-muted">{q.data!.principal} has {list.length === 1 ? "an earlier case" : `${list.length} earlier cases`} with this firm. Nothing is copied until you tick a fact and re-confirm it; the earlier case never changes.</p>
+        <p className="text-sm text-text-muted">{q.data!.principal} has {list.length === 1 ? "an earlier case" : `${list.length} earlier cases`} with this firm. Nothing is copied until you tick a fact and re-confirm it; the earlier case never changes.</p>
       </header>
       <div className="space-y-4 p-4">
         {list.length > 1 ? <fieldset><legend className="text-sm font-medium">Earlier case</legend>

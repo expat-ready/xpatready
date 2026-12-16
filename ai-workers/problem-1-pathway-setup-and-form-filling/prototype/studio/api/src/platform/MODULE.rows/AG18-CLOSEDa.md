@@ -1,0 +1,3 @@
+Entry points: AG18-CLOSEDa (R1.35): `GET /api/platform/imports/:id/programs?column=` (key agent/import:run; the Programs step's groups, suggestions, saved choices, the firm's programs and services); `POST imports/:id/dry-run` takes `programs` (the program map; in the hash and the saved mapping); `import/programs.ts` (grouping BR-1/BR-2, suggestions), `import/import-programs.ts` (`importProgramsOver`, the ImportPrograms port's reads); `IMPORT_PROGRAMS` (ports/import-target.ts `ImportPrograms`).
+Tables: plat_import_mapping, plat_import_batch (the program map inside `mapping` JSON; no migration)
+Tests: tests/check_ag18_closeda_program_map.ts, tests/check_ag18_closeda_browser.ts

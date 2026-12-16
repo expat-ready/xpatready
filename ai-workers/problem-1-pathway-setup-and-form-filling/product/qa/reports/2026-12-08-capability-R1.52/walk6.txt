@@ -1,0 +1,18 @@
+PASS  R1.52 P1: Connections → Connect your email → Gmail → Allow: the card says Connected, masked; one firm mailbox CONNECTED underneath
+PASS  R1.52 P2: a lead's email is brought in and filed on the lead by rule; the lead's page shows it under Emails — {"d1":{"delivered":true,"outcome":"filed"},"filed":"fo-lead:892c5e68-8e89-4de8-8126-85b3142ac307:RULE"}
+PASS  R1.52 P3: the lead's owner gets one lead-replied notice for the lead, and their bell counts it (PF-19mi part 3, #5692) — {"told":"1","bell":{"unread":1}}
+PASS  R1.52 P4: a stranger's email goes to Unmatched; Link to the prospect with the address learned; the next one files itself — {"d2":{"delivered":true,"outcome":"unmatched"},"d3":{"delivered":true,"outcome":"filed"}}
+PASS  R1.52 P10: reload after Link keeps the row gone; back lands on a whole page (no error)
+FAIL  R1.52 P5a: a person can reply from the record's email thread (a Reply on the lead's page) — {"replyButton":0}
+PASS  R1.52 P5b: the send underneath: a reply goes as the firm mailbox To the lead, one outbox row, one audit line — {"s":201,"b":{"outboxId":"a5e54672-97ba-4fae-b439-c6b0d58bc328","state":"QUEUED","reason":null,"repeated":false,"to":"client-c@sample.example","cc":[]},"row":"EMAIL|client-c@sample.example|QUEUED","audit":"1"}
+PASS  R1.52 P5c: a reply of spaces only is refused, named, in plain words — {"type":"https://expatready.local/problems/invalid","title":"Check the details","status":422,"detail":"One field needs a change: text: write something to send Nothing was saved.","message":"One field needs a change: text: write something to send Nothing was sa
+FAIL  R1.52 P6: the reply is stored as an outbound email filed on the lead ("files replies on the record") — {"out":"0","sent":"QUEUED"}
+PASS  R1.52 P7: no SMS anywhere: MsgChannel is EMAIL,WHATSAPP; an SMS field is refused 422 — {"enumVals":"EMAIL,WHATSAPP","s":422}
+PASS  R1.52 P8: WhatsApp stays switched off for a person (Release 2, P-960 (1)): no WhatsApp page
+PASS  R1.52 P13a: Move files the email to the lead; Un-file sends it back to Unmatched; one mail.refiled audit line each (with Link's) — {"mv":200,"movedTo":"fo-lead:892c5e68-8e89-4de8-8126-85b3142ac307","uf":200,"unfiled":"-|OPEN","refiled":"3"}
+FAIL  R1.52 P13b: a person can Move or Un-file from the record's email (a screen control)
+PASS  R1.52 P9: a Case officer opening Connections by URL is refused in words; the API is 403 — {"forb":true,"s":403}
+PASS  R1.52 P11: no sideways scroll at 400, 1024, 1440 on Connections, Unmatched and the lead page — {"400/platform/connection":false,"400/platform/unmatched":false,"400/front-office/leads/":false,"1024/platform/connection":false,"1024/platform/unmatched":false,"1024/front-office/leads/":false,"1440/platform/connection":false,"1440/platform/unmatched":false,"
+PASS  R1.52 P12: Disconnect → confirmation → DISCONNECTED; Connect your email is the next step; filed mail kept
+
+13/16 passed

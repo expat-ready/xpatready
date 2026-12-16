@@ -26,6 +26,13 @@ export type Tier = (typeof TIERS)[number];
 export const ITEM_KINDS = ["confirm_pages", "choose_pages", "review_people", "confirm_people", "find_forms", "add_forms_found", "map_forms", "review_proposals", "fix_problems",
   "review_edition", "draft", "unasked", "submit", "sign", "release", "view_ai"] as const;
 export type ItemKind = (typeof ITEM_KINDS)[number];
+/** PL-19 (UX-3, QA-240): the official-pages items have no control on any page yet (the record's confirm endpoint has no
+ *  screen): the setup strip says them in words, never as a link. Take a kind out when its control lands. */
+export const NO_CONTROL_YET: readonly ItemKind[] = ["confirm_pages", "choose_pages"];
+/** Steps To review never names as a row's next step (N8, review M1): the above, and "Confirm who can apply", which is
+ *  not Needs you until a screen offers the expert's confirmation (P-176 Q1). The page header still names it: it is the
+ *  author's (engine actsOn), done by saving the people list on Forms. */
+export const NO_SCREEN_YET: readonly ItemKind[] = [...NO_CONTROL_YET, "confirm_people"];
 
 export const OpenItem = z.object({
   kind: z.enum(ITEM_KINDS),
@@ -68,6 +75,10 @@ export type ChipStatus = (typeof CHIP_STATUSES)[number];
 export const Counts = z.object({
   forms: z.number().int().min(0), formsSetUp: z.number().int().min(0), people: z.number().int().min(0), applicants: z.number().int().min(0), documents: z.number().int().min(0), questions: z.number().int().min(0),
   proposals: z.record(z.enum(STEP_KEYS), z.number().int().min(0)), problems: z.record(z.enum(STEP_KEYS), z.number().int().min(0)), held: z.number().int().min(0),
+  /** PL-19 (UX-6): the one count of problems that block release (draft errors other than a form's missing field map, plus
+   *  a missing form or document line; never "Nothing to release yet", the Forms step's work, F8). The tab badge, step 5, the Overview tile, Review and
+   *  release and To review's row all show this number. */
+  blocking: z.number().int().min(0),
 });
 export type Counts = z.infer<typeof Counts>;
 

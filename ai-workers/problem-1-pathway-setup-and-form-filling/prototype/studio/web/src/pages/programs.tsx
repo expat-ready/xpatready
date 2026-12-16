@@ -64,7 +64,7 @@ const GRID = "grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1 s
 export function rememberList(nodeKey: string) {
   try {
     const u = new URL(location.href); u.searchParams.set("sel", nodeKey);
-    if (u.pathname === "/") window.history.replaceState(window.history.state, "", `${u.pathname}${u.search}`);
+    if (u.pathname === "/content") window.history.replaceState(window.history.state, "", `${u.pathname}${u.search}`);
     sessionStorage.setItem(CATALOGUE_URL_KEY, `${u.pathname}${u.search}`);
     sessionStorage.setItem(CATALOGUE_SCROLL_KEY, String(Math.round(window.scrollY)));
   } catch { /* private window: Back still opens the page */ }
@@ -307,10 +307,11 @@ export function ProgramsPage() {
               </select>
             ) : null}
             <StatusChips value={filter} counts={counts} onChange={(k) => set({ f: k === "all" ? null : k }, true)} />
+            {/* QA-179: the count names its unit ("5 combinations"); To review's Needs you counts items and says so. */}
             <Tip tip={NEED_YOU}>
               <button type="button" aria-pressed={needsOnly} onClick={() => set({ n: needsOnly ? null : "1" }, true)} data-needs-you
                 className={cn("inline-flex h-8 items-center gap-1.5 rounded-full border px-3 text-sm outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50", needsOnly ? "border-warn bg-warn/10 font-semibold text-text-warn" : "border-border-strong bg-surface-raised text-text hover:bg-text/5")}>
-                <span className="size-1.5 rounded-full bg-warn" aria-hidden />Needs you<span className="tabular-nums text-xs font-semibold">{mineNeeds}</span>
+                <span className="size-1.5 rounded-full bg-warn" aria-hidden />Needs you<span className="tabular-nums text-xs font-semibold" data-needs-you-count={mineNeeds}>{mineNeeds} combination{mineNeeds === 1 ? "" : "s"}</span>
               </button>
             </Tip>
           </div>
@@ -398,7 +399,7 @@ function ViewSwitch({ value, onChange }: { value: "cards" | "list"; onChange: (v
       <div role="group" aria-label="Show as" className="inline-flex items-center gap-0.5 rounded-lg border border-border bg-surface p-0.5">
         {opts.map(([v, w, Icon]) => (
           <button key={v} type="button" aria-pressed={value === v} onClick={() => onChange(v)}
-            className={cn("inline-flex h-7 items-center gap-1.5 rounded-md px-2.5 text-sm outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50", value === v ? "bg-surface-raised font-semibold text-text-link shadow-sm" : "text-text-muted hover:text-text")}>
+            className={cn("inline-flex h-7 items-center gap-1.5 rounded-lg px-2.5 text-sm outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50", value === v ? "bg-surface-raised font-semibold text-text-link shadow-sm" : "text-text-muted hover:text-text")}>
             <Icon className="size-4" aria-hidden />{w}
           </button>
         ))}
@@ -428,7 +429,7 @@ const liveCount = (live: number, of: number) => `${live} of ${of} live`;
 function SectionHeader({ s, accent, shown, filtering, needsOnly, closed, onToggle }: { s: CatalogueSection; accent: number; shown: number; filtering: boolean; needsOnly: boolean; closed: boolean; onToggle: () => void }) {
   return (
     <h2 id={`sec-${s.pathwayKey}`} className="rounded-lg border border-lv1-b bg-lv1-t py-1 pl-2 text-base" style={{ borderLeft: `4px solid ${pathwayAccent(accent)}` }} data-band>
-      <button type="button" aria-expanded={!closed} onClick={onToggle} className="inline-flex items-center gap-2 rounded-md py-0.5 pr-2 text-left outline-none hover:underline focus-visible:ring-[3px] focus-visible:ring-ring/50">
+      <button type="button" aria-expanded={!closed} onClick={onToggle} className="inline-flex items-center gap-2 rounded-lg py-0.5 pr-2 text-left outline-none hover:underline focus-visible:ring-[3px] focus-visible:ring-ring/50">
         <FoldArrow open={!closed} className="size-4 text-text-muted" />
         <LevelMark level="pathway" tip={false} />
         <span className="font-semibold text-lv1">{s.label}</span>
@@ -442,7 +443,7 @@ function SectionHeader({ s, accent, shown, filtering, needsOnly, closed, onToggl
 function ProgramHeader({ p, closed, onToggle }: { p: ProgramGroup; closed: boolean; onToggle: () => void }) {
   return (
     <h3 className="mb-2 mt-3 pl-1 text-sm" data-program-band>
-      <button type="button" aria-expanded={!closed} onClick={onToggle} className="inline-flex min-h-7 items-center gap-2 rounded-md py-0.5 pr-2 text-left outline-none hover:underline focus-visible:ring-[3px] focus-visible:ring-ring/50">
+      <button type="button" aria-expanded={!closed} onClick={onToggle} className="inline-flex min-h-7 items-center gap-2 rounded-lg py-0.5 pr-2 text-left outline-none hover:underline focus-visible:ring-[3px] focus-visible:ring-ring/50">
         <FoldArrow open={!closed} className="size-4 text-text-muted" />
         <span className="font-semibold text-lv2">{p.label}</span>
         <span className="text-xs font-normal text-text-muted" data-live-count>{liveCount(p.live, p.combinations)}</span>
@@ -522,8 +523,9 @@ function SetupCard({ r, lit, justAdded, q, canAuthor, onOpen, onResume }: { r: C
       <h3 className={cn("text-base font-semibold leading-snug text-lv3", needs && "pr-24")}>
         <button type="button" data-open onClick={(e) => { e.stopPropagation(); onOpen(); }} className="text-left [overflow-wrap:anywhere] outline-none hover:underline focus-visible:rounded focus-visible:ring-[3px] focus-visible:ring-ring/50">{nameOf(r)}</button>
       </h3>
-      <p className="truncate text-xs text-text-muted" title={trail} data-trail>{trail}</p>
-      <Tip tip={BAR_TIP}><p className="mt-1.5 w-fit text-[13px]">{<Progress r={r} />}</p></Tip>
+      {/* QA-1313: the whole path, wrapped at its spaces, never cut. */}
+      <p className="text-xs text-text-muted [overflow-wrap:break-word]" title={trail} data-trail>{trail}</p>
+      <Tip tip={BAR_TIP}><p className="mt-1.5 w-fit text-sm">{<Progress r={r} />}</p></Tip>
       {r.filing && FILING_KINDS.some((k) => r.filing!.startsWith(k)) ? <FilingTag filing={r.filing} /> : null}
       <FormChannels r={r} />
       {q && r.matches.some((m) => m !== "name") ? <p className="text-xs text-text-muted">Matches: {r.matches.filter((m) => m !== "name").join(", ")}</p> : null}
@@ -609,7 +611,7 @@ function List({ groups, closed, onToggle, highlight, q, sort, filtering, needsOn
   const band = (key: string, shut: boolean, body: React.ReactNode, cls: string, style?: React.CSSProperties) => (
     <div role="row" data-group={key} className={cls} style={style}>
       <span role="rowheader" className="flex items-center">
-        <button type="button" aria-expanded={!shut} onClick={() => onToggle(key)} className="inline-flex min-h-7 items-center gap-2 rounded-md px-2 py-0.5 text-sm outline-none hover:text-text-link focus-visible:ring-[3px] focus-visible:ring-ring/50">
+        <button type="button" aria-expanded={!shut} onClick={() => onToggle(key)} className="inline-flex min-h-7 items-center gap-2 rounded-lg px-2 py-0.5 text-sm outline-none hover:text-text-link focus-visible:ring-[3px] focus-visible:ring-ring/50">
           <FoldArrow open={!shut} className="size-4 text-text-muted" />{body}
         </button>
       </span>

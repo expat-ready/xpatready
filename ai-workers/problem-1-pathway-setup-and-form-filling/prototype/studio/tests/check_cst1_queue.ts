@@ -35,6 +35,7 @@ const { IDENTITY_PORT, PlatformIdentity } = await import("../api/src/platform/id
 const { PlatformGuard } = await import("../api/src/platform/identity/guard.ts");
 const { Team, TeamController } = await import("../api/src/team.ts");
 const { Runtime } = await import("../api/src/runtime.ts");
+const { withFirm } = await import("../api/src/platform/firm-scope.ts");
 type Feat = { controllers?: unknown[]; providers?: unknown[] };
 const feature = async (f: string) => (await import(`../api/src/features/${f}.ts`)).default as Feat;
 
@@ -74,7 +75,9 @@ try {
 
   // ---------------------------------------------------------------- the app, as the API server builds it
   const local = new LocalIdentity("cst1-check-signing-key-0123456789abcd", () => Date.now());
-  const feats = await Promise.all(["platform-firm-walls", "platform-settings-personal", "platform-tasks", "case-tasks"].map(feature));
+  // CS-W4 part 2 walls case_team_member: the real case door (CS-W3) is mounted, as main.ts does, so an x-actor hand-over
+  // runs in that person's firm (without it the walled team rows read as none).
+  const feats = await Promise.all(["platform-firm-walls", "platform-settings-personal", "platform-tasks", "case-tasks", "case-firm-door"].map(feature));
   class AppModule {}
   // The team routes as main.ts registers them (TeamController over Team; the hand-over reads no Runtime method).
   Module({ controllers: [TeamController, ...feats.flatMap((f) => f.controllers ?? [])] as never[], providers: [Team, Audit, { provide: Runtime, useValue: {} }, Db, { provide: APP_GUARD, useClass: ConfigReadGuard }, PlatformClock, { provide: IDENTITY_PORT, useValue: local }, PlatformIdentity, PlatformGuard,
@@ -124,13 +127,16 @@ try {
     loser.status === 409 && loser.body.code === "TAKEN" && loser.body.detail === `${winnerName} already has this case` && (await call("POST", `/api/platform/cases/${sooner}/take`, winner === t1 ? OFF : OWNER)).status === 200, { loser: loser.body, winnerName });
 
   // ---------------------------------------------------------------- CST1-4 Take it is for oneself only
-  // #4745 review: one identity for officers. A Case Officer the case team cannot hold (no case-side user id in the firm,
-  // as an invited person; or an id samples/firms.json does not list) is refused, and nothing is written.
+  // #4745 review: one identity for officers. IJ-2: the case team holds the firm's people as the platform keeps them (firms.ts),
+  // by their actor id, else their staff id, so a Case Officer of the firm takes a case even with no actor id (an invited
+  // person); a second Case Officer of the firm then finds it taken (409), nothing changed.
   const invited = await person("invited", "CASE_OFFICER");
   await q("update platform_staff set actor_id = null where id = $1", [invited]);
-  const [noId, unknownId] = [await call("POST", `/api/platform/cases/${noDate}/take`, invited), await call("POST", `/api/platform/cases/${noDate}/take`, OFF2)];
-  ok("CST1-4 fail (#4745 review): Take it by a staff member the case team cannot hold as an officer → 403 NOT_AN_OFFICER, no officer row",
-    noId.status === 403 && unknownId.status === 403 && noId.body.code === "NOT_AN_OFFICER" && (await officers(noDate)).length === 0, { noId: noId.body, unknownId: unknownId.body });
+  const [noId, second] = [await call("POST", `/api/platform/cases/${noDate}/take`, invited), await call("POST", `/api/platform/cases/${noDate}/take`, OFF2)];
+  ok("CST1-4 pass (IJ-2): a Case Officer with no actor id (invited) takes a case, held on the team by their staff id",
+    noId.status === 200 && JSON.stringify(await officers(noDate)) === JSON.stringify([invited.toLowerCase()]), { noId: noId.body, officers: await officers(noDate) });
+  ok("CST1-4 fail (IJ-2): another Case Officer of the firm then finds it taken (409 TAKEN), still one officer row",
+    second.status === 409 && second.body.code === "TAKEN" && (await officers(noDate)).length === 1, second.body);
   // Take it reads no body (PF-28): a body naming someone else names no one; the caller alone becomes the officer.
   const forOther = await call("POST", `/api/platform/cases/${later}/take`, OWNER, { staffId: OFF });
   ok("CST1-4 pass: Take it makes the caller the officer", forOther.status === 200 && forOther.body.officer?.id === OWNER && (await officers(later)).length === 1, forOther.body);
@@ -141,15 +147,17 @@ try {
   // ---------------------------------------------------------------- CST1-5 the hand-over moves only open cases (AG-7-43)
   const openA = await kase({ officer: "user-O" }), openB = await kase({ officer: "user-O", reviewer: "user-R" }), shut = await kase({ officer: "user-O", status: "CLOSED" });
   const team = new Team(db as never, null as never, new Audit(db as never)), admin = actorOf("user-R");
+  // CS-W4 part 2: called directly, the hand-over runs in the Sample firm, as the case door sets it for the route.
+  const handOver = (b: Parameters<typeof team.handOver>[1]) => withFirm(FA, () => team.handOver(admin, b));
   // Every open case where user-O is the officer: CST1-3's race may have made them the officer of `sooner` too.
   const mine = [staffed, openA, openB, ...((await officers(sooner)).includes("user-O") ? [sooner] : [])];
   const post = async (who: string, body: unknown) => { const r = await fetch(`${base}/api/runtime/team/hand-over`, { method: "POST", headers: { "x-actor": who, "content-type": "application/json" }, body: JSON.stringify(body) }); return { status: r.status, body: await r.json() as Record<string, unknown> }; };
   const viaRoute = await post("user-R", { from: "user-O", to: "user-T", reason: "Leaving (Sample)", preview: true }), notAdmin = await post("user-O", { from: "user-O", to: "user-T", reason: "x", preview: true });
   ok("CST1-5 pass (#4745 review): POST /api/runtime/team/hand-over answers the preview through the route (200, every open case of theirs counted, 1 closed kept)", viaRoute.status === 200 && viaRoute.body.open === mine.length && viaRoute.body.kept === 1, viaRoute);
   ok("CST1-5 fail: through the route, a case officer who is not firm admin → 403; a body with an unknown field → 400", notAdmin.status === 403 && (await post("user-R", { from: "user-O", to: "user-T", reason: "x", extra: 1 })).status === 400, notAdmin);
-  const preview = await team.handOver(admin, { from: "user-O", to: "user-T", reason: "Leaving (Sample)", preview: true }) as { open: number; kept: number };
-  const stale = await team.handOver(admin, { from: "user-O", to: "user-T", reason: "Leaving (Sample)", expected: preview.open + 1 }).then(() => null, (e: { status?: number }) => e.status);
-  const moved = await team.handOver(admin, { from: "user-O", to: "user-T", reason: "Leaving (Sample)", expected: preview.open }) as { moved: number };
+  const preview = await handOver({ from: "user-O", to: "user-T", reason: "Leaving (Sample)", preview: true }) as { open: number; kept: number };
+  const stale = await handOver({ from: "user-O", to: "user-T", reason: "Leaving (Sample)", expected: preview.open + 1 }).then(() => null, (e: { status?: number }) => e.status);
+  const moved = await handOver({ from: "user-O", to: "user-T", reason: "Leaving (Sample)", expected: preview.open }) as { moved: number };
   const nowO = await Promise.all(mine.map(officers));
   ok("CST1-5 pass: the preview counts their open cases (1 closed kept); the move with that count moves them all to user-T in one transaction, a line each",
     preview.open === mine.length && preview.kept === 1 && moved.moved === mine.length && nowO.every((o) => JSON.stringify(o) === JSON.stringify(["user-T"]))
@@ -157,13 +165,13 @@ try {
   // Review p3-r1 I1: two hand-overs of the same person at once: one moves the case, the other waits on the lock, finds the
   // officer row ended and moves nothing (409); the case has one officer and one hand-over line.
   const race = await kase({ officer: "user-O" });
-  const both = await Promise.all(["user-T", "user-R"].map((to) => team.handOver(admin, { from: "user-O", to, reason: "Leaving (Sample)", expected: 1 }).then((r) => (r as { moved: number }).moved, (e: { status?: number }) => e.status)));
+  const both = await Promise.all(["user-T", "user-R"].map((to) => handOver({ from: "user-O", to, reason: "Leaving (Sample)", expected: 1 }).then((r) => (r as { moved: number }).moved, (e: { status?: number }) => e.status)));
   const raceOfficers = await officers(race), raceLines = (await q("select 1 from audit_event where action = 'officer_handed_over' and entity_key = $1", [race])).length;
   ok("CST1-5 pass (review p3-r1 I1): two hand-overs of the same person at once → one moves the case (1), the other 409; one officer, one line",
     JSON.stringify([...both].sort()) === JSON.stringify([1, 409]) && raceOfficers.length === 1 && raceOfficers[0] !== "user-O" && raceLines === 1, { both, raceOfficers, raceLines });
-  const noCount = await team.handOver(admin, { from: "user-T", to: "user-O", reason: "Back (Sample)" }).then(() => null, (e: { status?: number }) => e.status);
+  const noCount = await handOver({ from: "user-T", to: "user-O", reason: "Back (Sample)" }).then(() => null, (e: { status?: number }) => e.status);
   ok("CST1-5 fail: a move without the preview's count → 422, nothing moved", noCount === 422 && (await officers(race)).length === 1, noCount);
-  const officerOnly = await team.handOver(actorOf("user-O"), { from: "user-T", to: "user-O", reason: "x" }).then(() => null, (e: { status?: number }) => e.status);
+  const officerOnly = await withFirm(FA, () => team.handOver(actorOf("user-O"), { from: "user-T", to: "user-O", reason: "x" })).then(() => null, (e: { status?: number }) => e.status);
   ok("CST1-5 fail: the closed case keeps user-O; a stale preview count (409) and a non-admin (403) move nothing",
     JSON.stringify(await officers(shut)) === JSON.stringify(["user-O"]) && stale === 409 && officerOnly === 403, { shut: await officers(shut), stale, officerOnly });
 } catch (e) {

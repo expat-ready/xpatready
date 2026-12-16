@@ -6,7 +6,7 @@
 import * as React from "react";
 import { AlertCircle, Undo2 } from "lucide-react";
 import { useQueryClient } from "@tanstack/react-query";
-import { api, useActorId, useApi, useToast } from "@/lib/api";
+import { api, useApi, useToast } from "@/lib/api";
 import { Button } from "@/components/ui/controls";
 import { noRetryOnRefusal } from "./questionnaire";
 
@@ -19,14 +19,13 @@ const shown = (v: unknown) => { const t = v === null || v === undefined || v ===
 const short = (label: string) => (label.length > 40 ? `${label.slice(0, 39)}…` : label);
 
 export function OutOfDate({ caseId }: { caseId: string }) {
-  const actor = useActorId();
-  const q = useApi<{ items: Item[] }>(["runtime", "view", caseId, "prepare", actor], `/runtime/cases/${caseId}/prepare`, { retry: noRetryOnRefusal });
+  const q = useApi<{ items: Item[] }>(["runtime", "view", caseId, "prepare"], `/runtime/cases/${caseId}/prepare`, { retry: noRetryOnRefusal });
   const items = (q.data?.items ?? []).filter((i) => i.state === "out_of_date");
   // Review S3: after an Undo the focus goes to the list's heading, or the panel's when the list is gone. It moves once this
   // panel has drawn the view read after the Undo, never in the next frame: that frame can come before the draw, focus the
   // list's heading, and the heading then vanishes, leaving the focus on the page (QA-flaky check_c92_out_of_date_browser,
   // "BODY#" on a slow runner). `drawn`: when the view on the screen was read; `want`: the read the focus waits for.
-  const qc = useQueryClient(), key = ["runtime", "view", caseId, "prepare", actor];
+  const qc = useQueryClient(), key = ["runtime", "view", caseId, "prepare"]; // PL-1: the one Prepare read of the page
   const drawn = React.useRef(0), want = React.useRef<number | null>(null);
   const focusPanel = () => (document.getElementById("ood-h") ?? document.getElementById("forms-h"))?.focus();
   React.useEffect(() => {
@@ -41,7 +40,7 @@ export function OutOfDate({ caseId }: { caseId: string }) {
   return (
     <section aria-labelledby="ood-h" className="border-b border-border bg-surface px-4 py-3" data-out-of-date={items.length}>
       <h3 id="ood-h" tabIndex={-1} className="flex items-center gap-2 text-sm font-semibold text-text-warn outline-none"><AlertCircle className="size-4" aria-hidden />Out of date ({items.length}): changed after they were finished</h3>
-      <p className="text-[13px] text-text-muted">These were validated, signed or entered with earlier answers. They are kept exactly as they were. Prepare them again, or undo the change.</p>
+      <p className="text-sm text-text-muted">These were validated, signed or entered with earlier answers. They are kept exactly as they were. Prepare them again, or undo the change.</p>
       <ul className="mt-2 space-y-2">{items.map((i) => <OutOfDateItem key={i.id} caseId={caseId} item={i} undone={undone} />)}</ul>
     </section>
   );
@@ -63,7 +62,7 @@ function OutOfDateItem({ caseId, item, undone }: { caseId: string; item: Item; u
   return (
     <li className="rounded-lg border border-border border-l-4 border-l-warn bg-surface-raised px-3 py-2" data-out-of-date-item={item.form}>
       <p className="text-sm font-medium"><span className="mono">{item.form}</span> <span className="font-normal text-text-muted">for</span> <span className="[overflow-wrap:anywhere]">{item.person}</span></p>
-      <p className="text-[13px] text-text-muted [overflow-wrap:anywhere]">{item.reason}</p>
+      <p className="text-sm text-text-muted [overflow-wrap:anywhere]">{item.reason}</p>
       {undoable.length ? (
         <div className="mt-1 flex flex-wrap gap-2">
           {undoable.map((c) => {

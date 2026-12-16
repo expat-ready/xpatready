@@ -22,6 +22,7 @@ import { seedSampleFirmsFrontOffice } from "../api/src/front-office/firm-seed.ts
 import { client, recorder } from "./runtime/api.ts";
 import { shown, tabs, until, walkSharedRecord, walkStaleSave } from "./lib/multi-view.ts";
 import launchLib from "../acceptance/lib/launch-options.cjs";
+import { autoConfirm } from "./lib/confirm-dialog.ts";   // IR-15: the app's own confirm dialog
 const { default: AxeBuilder } = createRequire(import.meta.url)("@axe-core/playwright") as typeof import("@axe-core/playwright");
 
 const [PORT, DBNAME] = [Number(process.argv[2]), process.argv[3] ?? ""];
@@ -64,7 +65,7 @@ const context = async (width = 1440): Promise<BrowserContext> => {
   await ctx.addInitScript((t) => { sessionStorage.setItem("xr-staff-session", JSON.stringify({ token: t, expiresAt: Date.now() + 3_600_000 })); }, T);
   return ctx;
 };
-const page = async (ctx: BrowserContext) => { const p = await ctx.newPage(); p.on("pageerror", (e) => errs.push(e.message)); p.on("dialog", (d) => void (closeAnswer || d.type() === "beforeunload" ? d.accept() : d.dismiss())); return p; };
+const page = async (ctx: BrowserContext) => { const p = await ctx.newPage(); p.on("pageerror", (e) => errs.push(e.message)); p.on("dialog", (d) => void (closeAnswer || d.type() === "beforeunload" ? d.accept() : d.dismiss())); await autoConfirm(p, true); return p; };   // IR-15: a panel's "Discard …?" is the app's own dialog (yes); closing a workspace tab still asks natively (workspace.tsx, a follow-up)
 const nameField = (p: Page) => p.locator('[role="dialog"] [data-office-name]');
 const officeRows = (p: Page) => shown(p).locator("[data-office-row]").first().waitFor({ timeout: 60_000 });
 const officePath = (id: string) => `/platform/offices/${id}`;
@@ -80,13 +81,14 @@ try {
   // T1: Ctrl-click a menu link and a record link → background tabs; the page stays
   const rowTop = async () => (await shown(p1).locator(`[data-office-row="${O1.name}"] [data-office-edit]`).boundingBox())?.y ?? -1;
   const topBefore = await rowTop();
-  await shown(p1).locator('nav[aria-label="My account"] a[href="/platform/team"]').click({ modifiers: ["Control"] });
+  // ADOPT-13: Team moved into the settings hub; Reports stays in the side menu (challenge M3).
+  await shown(p1).locator('[data-staff-menu] a[href="/platform/reports"]').click({ modifiers: ["Control"] });
   await until(async () => (await p1.locator("[data-workspace-strip]").count()) > 0);
   ok("T1 the strip appearing does not move the list under the pointer (breaker M3 on 2fd5352aa)", Math.abs((await rowTop()) - topBefore) <= 2, { before: topBefore, after: await rowTop() });
   await shown(p1).locator(`[data-office-row="${O1.name}"] [data-office-edit]`).click({ modifiers: ["Control"] });
   await until(async () => (await tabs(p1)).length === 3);
   let t = await tabs(p1);
-  ok("T1 Ctrl-click on a menu item opens an app tab in the background with the right address", t.some((x) => x.path === "/platform/team" && !x.selected), t);
+  ok("T1 Ctrl-click on a menu item opens an app tab in the background with the right address", t.some((x) => x.path === "/platform/reports" && !x.selected), t);
   ok("T1 Ctrl-click on a record's Edit opens its own address in a background tab; the address bar stays on the list", t.some((x) => x.path === officePath(O1.id) && !x.selected) && urlPath(p1) === "/platform/offices" && t[0].selected, { t, url: p1.url() });
   ok("T1 no browser tab was opened", ctx.pages().length === 1, ctx.pages().length);
 
@@ -199,7 +201,8 @@ try {
   await p1.evaluate(() => { const k = Object.keys(sessionStorage).find((x) => x.startsWith("xr.workspace.v1:"))!, s = JSON.parse(sessionStorage.getItem(k)!); for (let i = s.tabs.length; i < 12; i++) s.tabs.push({ id: `cap${i}`, path: `/platform/x${i}`, title: `Item ${i}` }); sessionStorage.setItem(k, JSON.stringify(s)); });
   await p1.reload(); await p1.locator('[data-workspace]:visible [data-ws-strip]').waitFor({ timeout: 60_000 });
   await p1.locator(`[data-workspace]:visible [data-ws-tab][data-ws-path="/platform/offices"]`).click(); await officeRows(p1);
-  await shown(p1).locator('nav[aria-label="My account"] a[href="/platform/security"]').click({ modifiers: ["Control"] });
+  // ADOPT-13 (review I1): Security is in the settings hub; Ctrl-click its item in the hub's menu beside Offices (1440 px).
+  await shown(p1).locator('[data-settings-menu] [data-settings-section="/platform/security"]').click({ modifiers: ["Control"] });
   ok("T7 at 12 open items a 13th is refused with a clear message", (await tabs(p1)).length === 12 && /12 items are open/.test(await p1.locator("[data-workspace]:visible [data-ws-notice]").innerText().catch(() => "")), await tabs(p1));
   await p1.setViewportSize({ width: 1024, height: 900 });
   ok("T7 at 1024 px a full strip scrolls inside itself; the page never scrolls sideways (break M3)", await until(async () => p1.evaluate(() => document.documentElement.scrollWidth <= 1024)), await p1.evaluate(() => document.documentElement.scrollWidth));
@@ -208,7 +211,7 @@ try {
   ok("T7 closing a background tab keeps focus on the strip's active tab (round 2 Should 2)", await until(async () => p1.evaluate(() => !!document.activeElement?.hasAttribute("data-ws-tab") && document.activeElement?.getAttribute("aria-current") === "page")) && (await tabs(p1)).length === 11, await p1.evaluate(() => document.activeElement?.outerHTML.slice(0, 120)));
   // Review on 2fd5352aa: My account's own pages (/account, /home, …) are staff pages too, so they open in the workspace.
   const pagesBefore = ctx.pages().length;
-  await shown(p1).locator('nav[aria-label="My account"] a[href="/account"]').click({ modifiers: ["Control"] });
+  await shown(p1).locator('[data-staff-menu] a[href="/account"]').click({ modifiers: ["Control"] });
   // Breaker N1 on 30ab3cde2: a public page (pricing, a firm's booking page) is never an in-app tab of the staff workspace.
   const publicOpened = ctx.waitForEvent("page", { timeout: 15_000 }).catch(() => null);
   // A link as Home shows it (Home's own Pricing link), clicked with Ctrl the moment it is in the frame.
@@ -221,7 +224,7 @@ try {
   // own query key now) and nothing breaks: no page error, a page is drawn.
   const errsBefore = errs.length;
   await p1.locator('[data-workspace]:visible [data-ws-tab][data-ws-path="/platform/x10"] [data-ws-close]').click();   // room under the cap
-  await shown(p1).locator('nav[aria-label="My account"] a[href="/account/licence"]').click({ modifiers: ["Control"] });
+  await shown(p1).locator('[data-staff-menu] a[href="/account/licence"]').click({ modifiers: ["Control"] });
   await until(async () => (await tabs(p1)).some((x) => x.path === "/account/licence"));
   await p1.locator(`[data-workspace]:visible [data-ws-tab][data-ws-path="/account"]`).click(); await p1.waitForTimeout(2_600);
   await p1.locator(`[data-workspace]:visible [data-ws-tab][data-ws-path="/account/licence"]`).click(); await p1.waitForTimeout(2_600);

@@ -73,7 +73,7 @@ async function firm(tag: string): Promise<Firm> {
   if (!made.body.firmKey) throw new Error(`STOP  no firm from the sign-up door (${tag}): the check needs it`);
   const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } }); await ctx.route(/stripe\.com/, (r) => { stripe.push(r.request().url()); return r.abort(); });
   const p = await ctx.newPage(); await p.goto(`${BASE}/account`);
-  await p.getByLabel("Firm key").fill(made.body.firmKey); await p.getByLabel("Work email").fill(email); await p.getByRole("button", { name: "Sign in" }).click();
+  await p.getByLabel("Firm key").fill(made.body.firmKey); await p.getByLabel("Work email").fill(email); await p.getByRole("button", { name: "Sign in", exact: true }).click();
   await p.locator("[data-account], [data-terms-page]").first().waitFor({ timeout: 20_000 });
   const token = await p.evaluate(() => JSON.parse(sessionStorage.getItem("xr-staff-session") ?? "{}").token as string);
   await ctx.close();
@@ -82,7 +82,7 @@ async function firm(tag: string): Promise<Firm> {
 const listTax = async (f: Firm) => {
   const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } }); await ctx.route(/stripe\.com/, (r) => { stripe.push(r.request().url()); return r.abort(); });
   const p = await ctx.newPage(); await p.goto(`${BASE}/account`);
-  await p.getByLabel("Firm key").fill(f.key); await p.getByLabel("Work email").fill(f.email); await p.getByRole("button", { name: "Sign in" }).click();
+  await p.getByLabel("Firm key").fill(f.key); await p.getByLabel("Work email").fill(f.email); await p.getByRole("button", { name: "Sign in", exact: true }).click();
   await p.locator("[data-account], [data-terms-page]").first().waitFor({ timeout: 20_000 });
   f.token = await p.evaluate(() => JSON.parse(sessionStorage.getItem("xr-staff-session") ?? "{}").token as string);   // a new sign-in ends the earlier session
   await p.goto(`${BASE}/settings/billing`); await p.locator("[data-invoice], [data-invoices-empty], [data-invoices-error]").first().waitFor({ timeout: 30_000 });

@@ -1,7 +1,7 @@
 // qa (13 Nov, retests before Bake walk 2; Lead 29's ruling on #1656 question 4, P-154/P-155): a filing the Representative
 // prepared, sent for review and approved alone must be recorded "Self-reviewed" with their name, licence number and time,
-// never as a second person's review. Walk 1's Study permit case: opened with the default team (Case officer (Sample) as
-// officer, Representative (Sample) of record), then worked end to end by the Representative. This check repeats that on a
+// never as a second person's review. Walk 1's Study permit case: opened with the default team (Jordan Reyes as
+// officer, Elena Marchetti of record), then worked end to end by the Representative. This check repeats that on a
 // fresh copy and reads the record on the case page (Ready to file's "Prepared by · Reviewed by" line).
 // Part 2 (13 Nov): a contrast case (B) opened with the Representative as the case's only officer (caseOfficers
 // ["user-R"]) tells whether "Self-reviewed" turns on case-team membership (the earlier lane's reading of the code).
@@ -35,7 +35,7 @@ let failed = 0; const ok = (name, pass, detail) => { if (!pass) failed++; consol
     const go = p.getByRole("dialog").getByRole("button", { name: /^(Send|Review) \d+ filings? (for review|now)$/ }); await go.click(); await p.waitForTimeout(2500);
     const open = p.getByRole("link", { name: "Open the review" }); if (await open.count()) { await open.first().click(); await p.waitForTimeout(2500); }
     const sentBy = (await p.locator("main").innerText()).match(/Sent by [^,]+/)?.[0];
-    ok(`${tag} setup: the review says it was sent by the Representative`, /Representative/.test(sentBy ?? ""), sentBy);
+    ok(`${tag} setup: the review says it was sent by the Representative`, /Elena Marchetti/.test(sentBy ?? ""), sentBy);
     await p.getByRole("button", { name: "Approve", exact: true }).click(); await p.waitForTimeout(900);
     let selfBox = false; const d = p.getByRole("dialog");
     // A firm that is not solo shows the self-review box only after the server asks for it (400 on "self"); a person then
@@ -56,13 +56,13 @@ let failed = 0; const ok = (name, pass, detail) => { if (!pass) failed++; consol
     const line = (await p.locator("main").innerText()).match(/Prepared by · Reviewed by:[^\n]*/)?.[0] ?? "";
     console.log(`${tag} RECORD:`, line); await ctx.close(); return line;
   };
-  // A: walk 1's set-up (default team: Case officer (Sample) as officer; the Representative does everything).
+  // A: walk 1's set-up (default team: Jordan Reyes as officer; the Representative does everything).
   const A = await walk("A", {});
   if (A !== null) {
     const preparers = A.replace(/^Prepared by · Reviewed by:\s*/, "").split(" · ")[0];
     ok("QA-447 W5 fail today: the record reads \"Self-reviewed\" (the Representative prepared, sent and approved alone)", /Self-reviewed/.test(A), A);
     ok("QA-447 W5: the record names the Representative's licence number and a time", /R\d{6}/.test(A) && /\d{1,2}:\d{2}/.test(A), A);
-    ok("QA-447 W5 fail today: the record never names the Case officer as preparer (they did nothing)", !/Case officer \(Sample\)/.test(preparers), { preparers, line: A });
+    ok("QA-447 W5 fail today: the record never names the Case officer as preparer (they did nothing)", !/Jordan Reyes/.test(preparers), { preparers, line: A });
   }
   // B (contrast, not a W5 assertion): the Representative is the case's only officer. Expected "Self-reviewed".
   const B = await walk("B", { caseOfficers: ["user-R"] });

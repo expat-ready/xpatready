@@ -8,6 +8,7 @@ import { useLocation, useNavigate } from "react-router-dom";
 import { setActor } from "@/lib/api";
 import { Button, Notice } from "@/components/ui/controls";
 import { Tip, TipProvider } from "@/components/status";
+import { useRecording } from "@/lib/demo-chrome";   // IR-1
 
 export type Person = { id: string; name: string; duties: readonly string[] };
 
@@ -29,6 +30,7 @@ export function HandOff({ id, done, next, to, path, label, act, noOne }: {
   /** Said when no one holds the duty. */ noOne?: string;
 }) {
   const nav = useNavigate(); const loc = useLocation();
+  const recording = useRecording();   // IR-1: no "(simulated)" in the tip while recording
   if (!to) return noOne ? <div data-handoff={id} data-handoff-none><Notice tone="warn" title={noOne} /></div> : null;
   const go = () => {
     if (act) act(); else setActor(to.id);
@@ -37,7 +39,7 @@ export function HandOff({ id, done, next, to, path, label, act, noOne }: {
   return (
     <div data-handoff={id} className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 rounded-xl border border-border bg-surface-raised px-4 py-3 text-sm">
       <p className="min-w-0">{done ? <><span className="font-semibold text-text-ok" aria-hidden>✓ </span>{done} · </> : null}Next: {next}</p>
-      <TipProvider><Tip tip={`You act as ${theName(to)} (simulated) in this tab. Use the person picker to come back.`}>
+      <TipProvider><Tip tip={recording ? `${theName(to)} takes over in this tab.` : `You act as ${theName(to)} (simulated) in this tab. Use the person picker to come back.`}>
         <Button type="button" size="sm" variant="secondary" data-handoff-to={to.id} onClick={go}>{label ?? `Hand to ${theName(to)} →`}</Button>
       </Tip></TipProvider>
     </div>

@@ -16,6 +16,7 @@ import { randomUUID } from "node:crypto";
 import { AssessmentListQuery, AssessmentOverrideBody, AssessmentReviewBody, AssessmentRunBody } from "../../contracts/eligibility.ts";
 import { CASE_CHECK_SHORT, outcomeWord } from "../../contracts/case-check-words.ts";
 import { problemFromZod } from "../../contracts/programs.ts";
+import { releaseLabel } from "../../contracts/runtime.ts";
 import { checkValue, knownOf } from "../../engine/runtime/case.ts";
 import { assess, DISCLAIMER_LOCALE, FAIL_BEATS_MISSING, inputsOf, nowOf, outOfDate, STAND_IN, withUnconfirmedNow, type Input, type ProgramResult } from "../../engine/eligibility/assess.ts";
 import type { SnapshotEligibility } from "../../engine/eligibility/gates.ts";
@@ -47,7 +48,7 @@ const short = (id: string) => id.slice(0, 8);
 /** CS-106c: the lead's result as the case shows it (contract §3.2): the front office's own words, frozen at the win. */
 export type FromLead = {
   frozen_at: string; prospect_id: string; person: string;
-  results: { name: string; version: number; release_id: string; assessed_at: string; outcome: string; outcome_words: string; scores: LeadGrid[];
+  results: { name: string; version: number; /** QA140-RELEASE-NUMBER (P-1024): "Release N", the pack's number. */ release_label: string; release_id: string; assessed_at: string; outcome: string; outcome_words: string; scores: LeadGrid[];
     missing_facts: WonAssessment["results"][number]["missing_facts"]; disclaimer: string; overrides: WonAssessment["results"][number]["overrides"] }[];
 };
 /** A lead's grid as the case shows it: the payload's lines and total, described from the lead's own release (label,
@@ -144,10 +145,10 @@ export class Assessments {
     if (!fromOffer.success || fromOffer.data.prospect_id !== a.prospect_id || fromOffer.data.case_id !== c.id) return null;
     // Each result's grids described from its own release (a release read by its id, never the newest).
     const ids = [...new Set(a.results.map((r) => r.release_id))].filter((id) => UUID.test(id));
-    const releases = ids.length ? await this.db.configRelease.findMany({ where: { id: { in: ids }, workspaceId: c.workspaceId }, select: { id: true, snapshot: true } }) : [];
+    const releases = ids.length ? await this.db.configRelease.findMany({ where: { id: { in: ids }, workspaceId: c.workspaceId }, select: { id: true, snapshot: true, packVersion: { select: { version: true } } } }) : [];
     const gridsOf = (id: string) => ((releases.find((x) => x.id === id)?.snapshot as { score_grids?: SnapGrid[] } | null)?.score_grids ?? []);
     return { frozen_at: a.frozen_at, prospect_id: a.prospect_id, person: principal,
-      results: a.results.map((r) => ({ name: r.name, version: r.version, release_id: r.release_id, assessed_at: r.assessed_at, outcome: r.outcome, outcome_words: outcomeWord(r.outcome), scores: leadGrids(r.scores, gridsOf(r.release_id)), missing_facts: r.missing_facts, disclaimer: r.disclaimer,
+      results: a.results.map((r) => ({ name: r.name, version: r.version, release_label: releaseLabel({ version: r.version, packVersion: releases.find((x) => x.id === r.release_id)?.packVersion }), release_id: r.release_id, assessed_at: r.assessed_at, outcome: r.outcome, outcome_words: outcomeWord(r.outcome), scores: leadGrids(r.scores, gridsOf(r.release_id)), missing_facts: r.missing_facts, disclaimer: r.disclaimer,
         overrides: r.overrides.map((o) => ({ ...o, label_words: outcomeWord(o.label) === o.label ? "another result (not one of the three)" : outcomeWord(o.label) })) })) };
   }
 
@@ -189,7 +190,7 @@ export class Assessments {
       return { row, envelope };
     });
     await this.audit.log(c.workspaceId, actor.id, "created", "assessment", id, `${actor.name} ran the ${CASE_CHECK_SHORT} on case ${short(c.id)} for person ${short(person)} (${envelope.runType === "RERUN" ? "run again" : "first run"}): ${outcomeWord(result.outcome)}`, { outcome: result.outcome, release: release.version });
-    return this.view(row, [], null, { ...envelope, ...staleOf(envelope.inputs, known, person, true) });
+    return this.view(row, [], null, { ...envelope, ...staleOf(envelope.inputs, known, person, true), release_label: releaseLabel(release) });
   }
 
   /** GET the list (BR-13): every run on the case, or one person's, newest first; out of date worked out now. Two
@@ -226,8 +227,8 @@ export class Assessments {
   }
 
   /** P-229 (2): who signs an override or a review. "Reviewed by" for a licensed representative, "Seen by" otherwise. */
-  private stampOf(actor: Actor) {
-    const u = firmOfActor(actor)?.users.find((y) => y.id === actor.id);
+  private async stampOf(actor: Actor) {
+    const u = (await firmOfActor(this.db, actor))?.users.find((y) => y.id === actor.id);
     const licensed = !!(u?.duties.includes("represent") && u.licence?.number);
     return { by: actor.id, name: u?.name ?? actor.name, duty: licensed ? "Representative" : "Case officer", licence: licensed ? u!.licence : null, stamp: licensed ? "Reviewed" as const : "Seen" as const };
   }
@@ -241,7 +242,7 @@ export class Assessments {
     const result = env.results.find((r) => r.programKey === b.programKey);
     if (!result) fieldError("programKey", "This check has no result for that application.");
     if (result!.outcome !== b.fromOutcome) refused("The result changed since you opened it. Reload to see it.");
-    const st = this.stampOf(actor);
+    const st = await this.stampOf(actor);
     const stamp = { name: st.name, duty: st.duty, licence: st.licence, outOfDate: env.out_of_date };
     // Break M1 and m1 on 2572b9b0: one lock per run, so a double submit writes one override (the same one comes back);
     // and an override goes only onto the person's latest check (a newer check since the drawer opened: 409).
@@ -266,7 +267,7 @@ export class Assessments {
     if (!parsed.success) throw new HttpException(problemFromZod(parsed.error), HttpStatus.BAD_REQUEST);
     const already = (r: { reviewedAt: Date; stamp: unknown }) => refused(`Already ${((r.stamp as { stamp?: string }).stamp ?? "Reviewed") === "Seen" ? "seen" : "reviewed"} by ${(r.stamp as { name?: string }).name ?? "someone"} on ${r.reviewedAt.toISOString().slice(0, 16).replace("T", " ")} UTC.`);
     if (x.review) already(x.review);
-    const st = this.stampOf(actor);
+    const st = await this.stampOf(actor);
     const stamp = { name: st.name, duty: st.duty, licence: st.licence, stamp: st.stamp, outOfDate: env.out_of_date };
     let r;
     try { r = await this.db.assessmentReview.create({ data: { assessmentId: x.id, reviewedBy: actor.id, note: parsed.data.note || null, stamp: stamp as never } }); }
@@ -285,10 +286,13 @@ export class Assessments {
     const rests = o.out_of_date || !travelling || !s ? "none" as const : { s, gates: (s.eligibility as SnapshotEligibility | undefined)?.gates ?? [] };
     // Review I-4: a spouse joined, left or changed since the principal's run (its grids read the spouse) → out of date.
     const spouseChanged = env.spouse !== undefined && (this.spouseOf(c, x.subjectId) ?? null) !== env.spouse;
-    return { ...env, results: (env.results ?? []).map((r) => withUnconfirmedNow(r, known, x.subjectId, rests)), ...o, ...(spouseChanged ? { out_of_date: true, spouse_changed: true } : {}), ...(travelling ? {} : { out_of_date: true, not_travelling: true }) };
+    // QA140-RELEASE-NUMBER (P-1024): the run names its release by the pack's number ("Release 2"), as the Studio does;
+    // the envelope's packVersion is the internal counter and stays as recorded.
+    const ran = c.pins.find((p) => p.configReleaseId === x.configReleaseId)?.release;
+    return { ...env, release_label: releaseLabel(ran ?? { version: env.packVersion }), results: (env.results ?? []).map((r) => withUnconfirmedNow(r, known, x.subjectId, rests)), ...o, ...(spouseChanged ? { out_of_date: true, spouse_changed: true } : {}), ...(travelling ? {} : { out_of_date: true, not_travelling: true }) };
   }
 
-  private view(x: Row, overrides: AssessmentOverride[], review: AssessmentReview | null, env: Envelope & ReturnType<typeof outOfDate>) {
+  private view(x: Row, overrides: AssessmentOverride[], review: AssessmentReview | null, env: Envelope & ReturnType<typeof outOfDate> & { release_label: string }) {
     const stamp = (review?.stamp ?? {}) as { duty?: string; licence?: unknown; stamp?: string };
     return {
       id: x.id, caseId: x.caseId, ...env, person: x.subjectId, scores: scoresOfRun(env.results ?? []),

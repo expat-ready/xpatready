@@ -7,9 +7,9 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { Stack, aws_route53 as route53 } from "aws-cdk-lib";
 import { allStacks, buildApp } from "../lib/app.ts";
-import { REGION_ALLOW, bypassFindings, regionFindings, resourcePolicyFindings, typeFindings, type Template } from "../lib/checks.ts";
-import { AppService, DEFAULT_DOMAIN, MIN_TASKS, NO_DOMAIN } from "../lib/service.ts";
-import { addressSuffixFindings, exposureFindings, noDomainFindings, imageFindings, listenerFindings, loaderSettings, logFindings, mailFindings, poolFindings, roleFindings, secretReadFindings, spreadFindings, taskDefinitions, taskSettingFindings, wildcardFindings } from "../lib/service-checks.ts";
+import { REGION_ALLOW, bypassFindings, regionFindings, resourcePolicyFindings, typeFindings, type Template, wafAppFindings } from "../lib/checks.ts";
+import { AppService, DEFAULT_DOMAIN, MIN_TASKS, NO_DOMAIN, STAFF_REFRESH_DAYS, STAFF_REFRESH_MINUTES } from "../lib/service.ts";
+import { addressSuffixFindings, systemIdentityFindings, exposureFindings, noDomainFindings, imageFindings, listenerFindings, loaderSettings, logFindings, mailFindings, poolFindings, roleFindings, secretReadFindings, spreadFindings, taskDefinitions, taskSettingFindings, wildcardFindings } from "../lib/service-checks.ts";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const SETTINGS = loaderSettings(readFileSync(join(HERE, "..", "..", "..", "api", "src", "platform", "config", "settings.ts"), "utf8"));
@@ -36,7 +36,7 @@ for (const s of real) {
   test(`PF-8b pass (${s.name}): HTTPS only (TLS 1.2+), port 80 redirects and does nothing else`, () => assert.deepEqual(listenerFindings(s.template), []));
   test(`PF-8b pass (${s.name}): the wildcard certificate covers *.${domain} and *.${domain} reaches the load balancer`, () => assert.deepEqual(wildcardFindings(s.template, domain), []));
   test(`PF-8b pass (${s.name}): the migration task uses the owner's address, the service the app role's`, () => assert.deepEqual(roleFindings(s.template, stage), []));
-  test(`PF-8b pass (${s.name}): SES signs with DKIM, SPF on the MAIL FROM domain, DMARC published`, () => assert.deepEqual(mailFindings(s.template, domain), []));
+  test(`PF-8b pass (${s.name}): SES signs with DKIM (2048-bit), SPF on the MAIL FROM domain, DMARC published`, () => assert.deepEqual(mailFindings(s.template, domain), []));
   test(`PF-8b pass (${s.name}): three separate Cognito pools, staff pools with required two-step and passkeys (QA-643)`, () => assert.deepEqual(poolFindings(s.template, stage, domain), []));
   test(`PF-8b pass (${s.name}): every container runs this stack's repository by digest, never a tag; two task definitions`, () => assert.deepEqual(imageFindings(s.template), []));
   test(`PF-8b F2b pass (${s.name}): the task's PLATFORM_ADDRESS_SUFFIX is ${domain}, the zone's and the certificate's domain`, () => assert.deepEqual(addressSuffixFindings(s.template, domain), []));
@@ -148,6 +148,23 @@ test("PF-8b fail (break m2, m3, m7, m8): self sign-up, OAuth on, the service on 
   assert.ok(mailFindings(t, DEFAULT_DOMAIN).some((l) => l.includes("no SPF record ending")));
   for (const [, l] of of(t, "AWS::ElasticLoadBalancingV2::Listener")) if (l.Properties!.Protocol === "HTTP") (l.Properties!.DefaultActions as { RedirectConfig: Record<string, string> }[])[0].RedirectConfig.Host = "evil.example.com";
   assert.equal(listenerFindings(t).length, 1);
+});
+
+test("STAGING-DKIM-UNBLOCK: the SES identity carries no DKIM key length (no DkimSigningAttributes) on every stage", () => {
+  for (const s of allStacks(app)) for (const [, r] of of(s.template, "AWS::SES::EmailIdentity")) assert.equal(r.Properties!.DkimSigningAttributes, undefined, s.name);
+});
+
+test("PL-4 fail: a DKIM key length other than 2048 bits is caught; none, or 2048 bits, passes", () => {
+  for (const k of ["RSA_1024_BIT", "RSA_4096_BIT"]) {
+    const t = clone(t0);
+    for (const [, r] of of(t, "AWS::SES::EmailIdentity")) r.Properties!.DkimSigningAttributes = { NextSigningKeyLength: k };
+    assert.ok(mailFindings(t, DEFAULT_DOMAIN).some((l) => l.includes(`DKIM key length "${k}", not RSA_2048_BIT`)), k);
+  }
+  for (const k of [undefined, "RSA_2048_BIT"]) {
+    const t = clone(t0);
+    for (const [, r] of of(t, "AWS::SES::EmailIdentity")) r.Properties!.DkimSigningAttributes = k ? { NextSigningKeyLength: k } : undefined;
+    assert.deepEqual(mailFindings(t, DEFAULT_DOMAIN), [], String(k));
+  }
 });
 
 test("PF-8b fail: port 80 forwarding to the app, a TLS 1.0 policy or an HTTPS listener with no certificate is caught", () => {
@@ -318,7 +335,7 @@ test("PF-8b F2b fail: the suffix missing, the production domain on staging, or a
 // --- PF-8b F3: no-domain mode (-c xr:domain=none -c xr:certArn=<arn>): staging with no zone, DNS certificate or SES;
 // production unchanged. The ARN is context written into the template, never a deploy parameter.
 const ARN = "arn:aws:acm:ca-central-1:123456789012:certificate/0f1e2d3c-4b5a-6978-8a9b-0c1d2e3f4a5b";
-const ndApp = (extra: Record<string, unknown> = {}) => allStacks(buildApp({ context: { "xr:domain": NO_DOMAIN, "xr:certArn": ARN, ...extra } }).app);
+const ndApp = (extra: Record<string, unknown> = {}) => allStacks(buildApp({ context: { "xr:domain": NO_DOMAIN, "xr:sesSender": "verified@sample.example", "xr:certArn": ARN, ...extra } }).app);
 const nd = ndApp();
 const ndStaging = nd.find((x) => x.name === "xr-staging")!.template, ndProduction = nd.find((x) => x.name === "xr-production")!.template;
 const count = (t: Template, type: string) => of(t, type).length;
@@ -354,7 +371,7 @@ test("PF-8b F3 xr:certArn: required in no-domain mode, an ACM ARN in ca-central-
 });
 
 test("PF-8b F3 no domain: every estate guard still passes (region, bypass, resource policies, types, and the service's own checks)", () => {
-  assert.deepEqual([...regionFindings(nd, REGION_ALLOW), ...bypassFindings(nd), ...resourcePolicyFindings(nd), ...typeFindings(nd)], []);
+  assert.deepEqual([...regionFindings(nd, REGION_ALLOW), ...bypassFindings(nd), ...resourcePolicyFindings(nd), ...typeFindings(nd), ...wafAppFindings(nd, "count")], []);
   assert.deepEqual([...taskSettingFindings(ndStaging, SETTINGS, "staging"), ...secretReadFindings(ndStaging), ...spreadFindings(ndStaging), ...exposureFindings(ndStaging), ...listenerFindings(ndStaging),
     ...roleFindings(ndStaging, "staging"), ...poolFindings(ndStaging, "staging", NO_DOMAIN), ...imageFindings(ndStaging), ...logFindings(ndStaging, "staging")], []);
 });
@@ -369,8 +386,9 @@ test("PF-8b F3 fail: a zone left in, a listener on another or a non-ACM certific
   t.Resources!.StrayGrant = { Type: "AWS::IAM::Policy", Properties: { PolicyDocument: { Statement: [{ Effect: "Allow", Action: "ses:SendEmail", Resource: "*" }] } } };
   for (const [id, l] of of(t, "AWS::ElasticLoadBalancingV2::Listener")) if (l.Properties?.Port === 80) delete t.Resources![id];
   const f = noDomainFindings(t);
-  assert.equal(f.length, 6, f.join("\n"));
-  for (const w of ["StrayZone: AWS::Route53::HostedZone", "not one imported ACM certificate", "not the load balancer's AWS name", "is not fixed lower case", "StrayGrant: an SES grant", "port 80 does not redirect"]) assert.ok(f.some((l) => l.includes(w)), w);
+  // SES-SENDER: the stray SES grant is now named four ways (a second SES statement, its action, its resource, no task role)
+  assert.equal(f.length, 9, f.join("\n"));
+  for (const w of ["StrayZone: AWS::Route53::HostedZone", "not one imported ACM certificate", "not the load balancer's AWS name", "is not fixed lower case", "StrayGrant: an SES grant on \"*\"", "2 SES statements in no-domain mode", "port 80 does not redirect"]) assert.ok(f.some((l) => l.includes(w)), w);
   const t3 = clone(ndStaging); // an ARN with something before it (break 6: the pattern is anchored)
   of(t3, "AWS::ElasticLoadBalancingV2::Listener").find(([, l]) => l.Properties?.Protocol === "HTTPS")![1].Properties!.Certificates = [{ CertificateArn: `x${ARN}` }];
   assert.deepEqual(noDomainFindings(t3).filter((l) => l.includes("not one imported ACM certificate")).length, 1);
@@ -425,13 +443,14 @@ test("QA-643 pass: each staff pool takes a passkey with user verification as bot
       assert.equal(P.WebAuthnUserVerification, staff ? "required" : undefined, id);
       assert.equal(P.WebAuthnRelyingPartyID, staff ? domainOf(s.name) : undefined, id);
       assert.equal(P.UserPoolTier, "ESSENTIALS", id);
-      // PF-4bs (Lead 23, 24 Nov): a staff client signs in only through our API's admin password flow until passkeys are built
-      assert.deepEqual([...flows].sort(), staff ? ["ALLOW_ADMIN_USER_PASSWORD_AUTH", "ALLOW_REFRESH_TOKEN_AUTH"] : ["ALLOW_REFRESH_TOKEN_AUTH", "ALLOW_USER_SRP_AUTH"], id);
+      // PF-4bs (Lead 23, 24 Nov): a staff client signs in through our API's admin password flow; with passkeys (a domain) it
+      // also allows USER_AUTH, which Cognito's passkey calls need on the token's own client (R1.5 PF-4bp-stg)
+      assert.deepEqual([...flows].sort(), staff ? ["ALLOW_ADMIN_USER_PASSWORD_AUTH", "ALLOW_REFRESH_TOKEN_AUTH", "ALLOW_USER_AUTH"] : ["ALLOW_REFRESH_TOKEN_AUTH", "ALLOW_USER_SRP_AUTH"], id);
     }
   }
 });
 
-test("QA-643 fail: a passkey off, an extra first factor, an email or SMS second step, a remembered device, one without user verification, a passkey as one factor only, another relying party, the Lite tier, a staff client with any flow but the admin password flow and refresh (PF-4bs) are caught", () => {
+test("QA-643 fail: a passkey off, an extra first factor, an email or SMS second step, a remembered device, one without user verification, a passkey as one factor only, another relying party, the Lite tier, a staff client with any flow but the admin password flow and refresh (PF-4bs), and with a domain USER_AUTH (R1.5 PF-4bp-stg), are caught", () => {
   const cases: [string, (P: Record<string, any>, c: Record<string, any>) => void][] = [
     ["not exactly a password and a passkey", (P) => { P.Policies.SignInPolicy.AllowedFirstAuthFactors = ["PASSWORD"]; }],
     ["not exactly a password and a passkey", (P) => { delete P.Policies.SignInPolicy; }],
@@ -439,15 +458,15 @@ test("QA-643 fail: a passkey off, an extra first factor, an email or SMS second 
     ["not the authenticator app only", (P) => { P.EnabledMfas = ["EMAIL_OTP"]; }],
     ["not the authenticator app only", (P) => { P.EnabledMfas = ["SOFTWARE_TOKEN_MFA", "SMS_MFA"]; }],
     ["could skip the second step", (P) => { P.DeviceConfiguration = { ChallengeRequiredOnNewDevice: false, DeviceOnlyRememberedOnUserPrompt: false }; }],
-    ["not the admin password flow and refresh only", (_P, c) => { c.ExplicitAuthFlows = [...c.ExplicitAuthFlows, "ALLOW_USER_PASSWORD_AUTH"]; }],
-    ["not the admin password flow and refresh only", (_P, c) => { c.ExplicitAuthFlows = [...c.ExplicitAuthFlows, "ALLOW_CUSTOM_AUTH"]; }],
+    ["not the admin password flow, refresh and USER_AUTH only", (_P, c) => { c.ExplicitAuthFlows = [...c.ExplicitAuthFlows, "ALLOW_USER_PASSWORD_AUTH"]; }],
+    ["not the admin password flow, refresh and USER_AUTH only", (_P, c) => { c.ExplicitAuthFlows = [...c.ExplicitAuthFlows, "ALLOW_CUSTOM_AUTH"]; }],
     ["user verification \"preferred\", not required", (P) => { P.WebAuthnUserVerification = "preferred"; }],
     ["a passkey is \"SINGLE_FACTOR\"", (P) => { P.WebAuthnFactorConfiguration = "SINGLE_FACTOR"; }],
     ["a passkey is null", (P) => { delete P.WebAuthnFactorConfiguration; }],
     ["relying party \"evil.example\", not expatready.com", (P) => { P.WebAuthnRelyingPartyID = "evil.example"; }],
     ["tier \"LITE\" has no passkey sign-in", (P) => { P.UserPoolTier = "LITE"; }],
-    ["not the admin password flow and refresh only", (_P, c) => { c.ExplicitAuthFlows = ["ALLOW_USER_SRP_AUTH", "ALLOW_REFRESH_TOKEN_AUTH"]; }],
-    ["not the admin password flow and refresh only", (_P, c) => { c.ExplicitAuthFlows = [...c.ExplicitAuthFlows, "ALLOW_USER_AUTH"]; }],
+    ["not the admin password flow, refresh and USER_AUTH only", (_P, c) => { c.ExplicitAuthFlows = ["ALLOW_USER_SRP_AUTH", "ALLOW_REFRESH_TOKEN_AUTH"]; }],
+    ["not the admin password flow, refresh and USER_AUTH only", (_P, c) => { c.ExplicitAuthFlows = c.ExplicitAuthFlows.filter((f: string) => f !== "ALLOW_USER_AUTH"); }],
   ];
   for (const name of ["-staff", "-own-staff"]) for (const [want, breakIt] of cases) {
     const t = clone(t0);
@@ -481,5 +500,109 @@ test("QA-643 fail: a passkey off, an extra first factor, an email or SMS second 
     const t = clone(t0);
     breakIt(of(t, "AWS::Cognito::UserPool").find(([, x]) => String(x.Properties!.UserPoolName) === "xr-production-clients")![1].Properties as Record<string, any>);
     assert.ok(poolFindings(t, "production", DEFAULT_DOMAIN).join("\n").includes("PF-4p has not decided"));
+  }
+});
+
+test("PF-4br part 2 pass: the firm staff client's refresh token lasts 28 days (AG1-D20 (2), the tech lead on #5530); the other clients keep Cognito's default", () => {
+  assert.equal(STAFF_REFRESH_MINUTES, 28 * 24 * 60);
+  for (const s of [...real, { name: "xr-staging", template: ndStaging }]) {
+    const pools = of(s.template, "AWS::Cognito::UserPool"), clients = of(s.template, "AWS::Cognito::UserPoolClient");
+    for (const [id, p] of pools) {
+      const firmStaff = /-staff$/.test(String(p.Properties!.UserPoolName)) && !/-own-staff$/.test(String(p.Properties!.UserPoolName));
+      const c = clients.find(([, x]) => (x.Properties!.UserPoolId as { Ref: string }).Ref === id)![1].Properties as Record<string, any>;
+      assert.equal(c.RefreshTokenValidity, firmStaff ? STAFF_REFRESH_MINUTES : undefined, `${s.name} ${id}`);
+      assert.equal(c.TokenValidityUnits?.RefreshToken, firmStaff ? "minutes" : undefined, `${s.name} ${id}`);
+    }
+    assert.deepEqual(poolFindings(s.template, stageOf(s.name), s.template === ndStaging ? NO_DOMAIN : domainOf(s.name)), [], s.name);
+  }
+});
+
+test("PF-4br part 2 pass (Lead 45 on #5530): the firm staff pool's Passkey client keeps the same 28-day refresh life; the own staff pool's Passkey client keeps Cognito's default", () => {
+  const t = t0, pools = of(t, "AWS::Cognito::UserPool");
+  for (const [id, p] of pools) {
+    const name = String(p.Properties!.UserPoolName);
+    if (!/-(own-)?staff$/.test(name)) continue;
+    const pk = of(t, "AWS::Cognito::UserPoolClient").filter(([, x]) => (x.Properties!.UserPoolId as { Ref: string }).Ref === id && x.Properties!.GenerateSecret === true);
+    assert.equal(pk.length, 1, name);
+    const c = pk[0][1].Properties as Record<string, any>, firm = !/-own-staff$/.test(name);
+    assert.equal(c.RefreshTokenValidity, firm ? STAFF_REFRESH_MINUTES : undefined, name);
+    assert.equal(c.TokenValidityUnits?.RefreshToken, firm ? "minutes" : undefined, name);
+  }
+});
+
+test("PF-4br part 2 fail (Lead 45 on #5530): the firm staff pool's Passkey client with Cognito's 30-day default, 10 years, no refresh life, or the wrong unit is caught", () => {
+  const cases: [string, (c: Record<string, any>) => void][] = [
+    ["lasts 43200 \"minutes\"", (c) => { c.RefreshTokenValidity = 30 * 24 * 60; }],
+    ["lasts 5256000 \"minutes\"", (c) => { c.RefreshTokenValidity = 10 * 365 * 24 * 60; }],
+    ["lasts null \"days\"", (c) => { delete c.RefreshTokenValidity; delete c.TokenValidityUnits; }],
+    [`lasts ${STAFF_REFRESH_MINUTES} "hours"`, (c) => { c.TokenValidityUnits = { ...c.TokenValidityUnits, RefreshToken: "hours" }; }],
+    [`lasts ${STAFF_REFRESH_DAYS} "days"`, (c) => { c.RefreshTokenValidity = STAFF_REFRESH_DAYS; c.TokenValidityUnits = { ...c.TokenValidityUnits, RefreshToken: "days" }; }],
+  ];
+  for (const [want, breakIt] of cases) {
+    const t = clone(t0);
+    const [id] = of(t, "AWS::Cognito::UserPool").find(([, x]) => String(x.Properties!.UserPoolName) === "xr-production-staff")!;
+    const [cid, pk] = of(t, "AWS::Cognito::UserPoolClient").find(([, x]) => (x.Properties!.UserPoolId as { Ref: string }).Ref === id && x.Properties!.GenerateSecret === true)!;
+    breakIt(pk.Properties as Record<string, any>);
+    const f = poolFindings(t, "production", DEFAULT_DOMAIN).join("\n");
+    assert.ok(f.includes(`${cid}: the Passkey client's refresh token ${want}`) && f.includes("28 days, AG1-D20 (2)"), `missing "${want}" in:\n${f}`);
+  }
+});
+
+test("PF-4br part 2 fail: another refresh life (10 years, Cognito's 30-day default, one day short), another unit or none at all on the firm staff client is caught", () => {
+  const cases: [string, (c: Record<string, any>) => void][] = [
+    ["lasts 5256000 \"minutes\"", (c) => { c.RefreshTokenValidity = 10 * 365 * 24 * 60; }],
+    ["lasts 43200 \"minutes\"", (c) => { c.RefreshTokenValidity = 30 * 24 * 60; }],
+    ["lasts null \"days\"", (c) => { delete c.RefreshTokenValidity; delete c.TokenValidityUnits; }],
+    [`lasts ${STAFF_REFRESH_MINUTES - 1440} \"minutes\"`, (c) => { c.RefreshTokenValidity = STAFF_REFRESH_MINUTES - 1440; }],
+    [`lasts ${STAFF_REFRESH_DAYS} \"days\"`, (c) => { c.RefreshTokenValidity = STAFF_REFRESH_DAYS; c.TokenValidityUnits = { RefreshToken: "days" }; }],
+  ];
+  for (const [base, stage, domain] of [[t0, "production", DEFAULT_DOMAIN], [ndStaging, "staging", NO_DOMAIN]] as const) for (const [want, breakIt] of cases) {
+    const t = clone(base);
+    const [id] = of(t, "AWS::Cognito::UserPool").find(([, x]) => String(x.Properties!.UserPoolName) === `xr-${stage}-staff`)!;
+    breakIt(of(t, "AWS::Cognito::UserPoolClient").find(([, x]) => (x.Properties!.UserPoolId as { Ref: string }).Ref === id)![1].Properties as Record<string, any>);
+    const f = poolFindings(t, stage, domain).join("\n");
+    assert.ok(f.includes(`${id}: its app client's refresh token ${want}`) && f.includes("28 days, AG1-D20 (2)"), `${stage} missing "${want}" in:\n${f}`);
+  }
+});
+
+// STAGING-SYSTEM-POOL (Lead 2's ruling on #6529, option A): our own staff sign in on staging's own-staff pool
+const tStaging = real.find((s) => s.name === "xr-staging")!.template;
+const sysEnv = (t: Template) => svcContainer(t).Environment.filter((e) => e.Name.startsWith("PLATFORM_SYSTEM_"));
+test("STAGING-SYSTEM-POOL pass: staging's service sets PLATFORM_SYSTEM_IDENTITY=cognito, the own-staff pool and its App client; production sets none", () => {
+  assert.deepEqual(systemIdentityFindings(tStaging, "staging"), []);
+  assert.deepEqual(systemIdentityFindings(t0, "production"), []);
+  assert.deepEqual(sysEnv(tStaging).map((e) => e.Name).sort(), ["PLATFORM_SYSTEM_COGNITO_CLIENT_ID", "PLATFORM_SYSTEM_COGNITO_USER_POOL_ID", "PLATFORM_SYSTEM_IDENTITY"]);
+  const pool = (sysEnv(tStaging).find((e) => e.Name === "PLATFORM_SYSTEM_COGNITO_USER_POOL_ID")!.Value as { Ref: string }).Ref;
+  assert.equal(tStaging.Resources![pool].Properties!.UserPoolName, "xr-staging-own-staff");
+  assert.equal(tStaging.Resources![pool].Properties!.MfaConfiguration, "ON");
+  assert.deepEqual(sysEnv(t0), []);
+  // the staging reset runs the service's own task definition (tools/staging-reset-task.sh), so it carries them too
+  assert.equal(taskDefinitions(tStaging).service![1].Properties!.Family, "xrstagingAppTask7031B6E4");
+});
+
+test("STAGING-SYSTEM-POOL fail: the firm staff's pool, a missing or doubled setting, the stand-in, or production's settings are caught", () => {
+  const firmPool = (t: Template) => svcContainer(t).Environment.find((e) => e.Name === "PLATFORM_COGNITO_USER_POOL_ID")!.Value;
+  const firmClient = (t: Template) => svcContainer(t).Environment.find((e) => e.Name === "PLATFORM_COGNITO_CLIENT_ID")!.Value;
+  const set = (t: Template, n: string, v: unknown) => { svcContainer(t).Environment.find((e) => e.Name === n)!.Value = v; };
+  const cases: [string, "staging" | "production", (t: Template) => void, RegExp][] = [
+    ["the firm staff's pool", "staging", (t) => set(t, "PLATFORM_SYSTEM_COGNITO_USER_POOL_ID", firmPool(t)), /not a plain Ref to xr-staging-own-staff|share one pool/],
+    ["the firm staff's App client", "staging", (t) => set(t, "PLATFORM_SYSTEM_COGNITO_CLIENT_ID", firmClient(t)), /PLATFORM_SYSTEM_COGNITO_CLIENT_ID is .* not a plain Ref/],
+    ["a typed pool id", "staging", (t) => set(t, "PLATFORM_SYSTEM_COGNITO_USER_POOL_ID", "ca-central-1_Other"), /not a plain Ref to xr-staging-own-staff/],
+    ["the stand-in", "staging", (t) => set(t, "PLATFORM_SYSTEM_IDENTITY", "local"), /local stand-in/],
+    ["the stand-in's key", "staging", (t) => svcContainer(t).Environment.push({ Name: "PLATFORM_SYSTEM_LOCAL_SECRET", Value: "x".repeat(40) }), /local stand-in/],
+    ["the client missing", "staging", (t) => { const c = svcContainer(t); c.Environment = c.Environment.filter((e) => e.Name !== "PLATFORM_SYSTEM_COGNITO_CLIENT_ID"); }, /not exactly/],
+    ["a setting named twice", "staging", (t) => svcContainer(t).Environment.push({ ...sysEnv(t)[0] }), /not exactly/],
+    ["two-step off on the own-staff pool", "staging", (t) => { for (const [, r] of of(t, "AWS::Cognito::UserPool")) if (r.Properties!.UserPoolName === "xr-staging-own-staff") r.Properties!.MfaConfiguration = "OPTIONAL"; }, /two-step/],
+    ["production signs our staff in", "production", (t) => svcContainer(t).Environment.push({ Name: "PLATFORM_SYSTEM_IDENTITY", Value: "cognito" }), /signs no ExpatReady staff in yet/],
+    // break m4: the three settings, exactly as built, copied onto a task definition the service does not run (the migration task)
+    ...(["staging", "production"] as const).map((stage) => [`the settings on the migration task (${stage})`, stage, (t: Template) => {
+      const { service } = taskDefinitions(t), other = of(t, "AWS::ECS::TaskDefinition").find(([id]) => id !== service![0])!;
+      (other[1].Properties!.ContainerDefinitions as { Environment?: unknown[] }[])[0].Environment = [...((other[1].Properties!.ContainerDefinitions as { Environment?: unknown[] }[])[0].Environment ?? []), ...sysEnv(tStaging)];
+    }, /a task definition the service does not run/] as [string, "staging" | "production", (t: Template) => void, RegExp]),
+  ];
+  for (const [name, stage, plant, words] of cases) {
+    const t = clone(stage === "staging" ? tStaging : t0); plant(t);
+    const f = systemIdentityFindings(t, stage);
+    assert.ok(f.some((l) => words.test(l)), `${name}: ${f.join("; ") || "no finding"}`);
   }
 });

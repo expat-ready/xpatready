@@ -1,18 +1,15 @@
-**What and why.** `/qa capability R1.120` (works): read main's proof after #5555 merged, for Lead 43, who accepted the route and P-916's two-clause text. Records only, no app code, live AI off, US$0, no dispatch.
-Completes: R1.120
+Title: qa: capability R1.105 — re-walk on main 471857333f: Works unchanged, j_105 22/22 twice; #5780's merge proved R1.105
 
-**Verdict.** R1.120 Partial → **Works**, both clauses. P-339: walks run [47721848650](https://github.com/expat-ready/xpatready/actions/runs/47721848650) on main d980a5a2a, j_120 19 PASS, 0 FAIL.
-
-**Item-proof proved nothing on #5555's merge** (run 47721848851: `items []`). The qa PR opener reads a qa PR's body from `product/qa/pr-body/<slug>.md`; `qa/reviews/<branch>.pr-body.md` is for builder drafts only. So #5555's body was the commit messages, and `Completes: R1.120` never reached GitHub. This body is in the right place, so this merge's item-proof proves R1.120 too.
+**What and why.** Lead 57 asked for a re-walk of R1.105 on main and a qa proof PR (P-728). The proof PR already exists: #5780, this lane's, merged 19:53 IST 7 Dec. Its merge's item-proof [47841406399](https://github.com/expat-ready/xpatready/actions/runs/47841406399) gave `prove (R1.105)` success, and walks [47841406229](https://github.com/expat-ready/xpatready/actions/runs/47841406229) gave j_105 success. This PR adds the re-walk on today's main. Records only, live AI off, US$0, no dispatch.
+Completes: R1.105
 
 **Checks and results** (each command and its exit code):
-- `run-suites.sh --only check_pf120_templates_browser.ts` ×3 on d980a5a2a: 40/40 each (exit 0). Its keyboard step failed twice only in merge batch 47711202618: every flag true, so the saved WhatsApp text differed. Not reproduced here; no bug row, as briefed.
-- `run-suites.sh --only check_fo3s5_calendar_browser.ts` ×2 on d980a5a2a: 24/24 (exit 0), then 23/24 (exit 1), which is **QA-907** (new, Bug · Minor, R1.43): after Dismiss, focus falls to the page body. It also failed twice in merge batch 47717256755.
+- `node studio/tests/journeys/walk.mjs j_105` twice on main 471857333f: 22/22 plus 1 HELD each time (exit 0). The HELD step is the 90-day close, R1.22-later by A601.
 - `python3 product/tools/clauses.py check`: 0 problems (exit 0).
 
-**Questions for the tech lead.** (1) Correct the briefs' body-file path for qa lanes. (2) A row to print the saved draft text in the pf120 keyboard step? (3) QA-907: leave R1.43 Works (recommended) or hold it?
+**Verdict.** R1.105 Works, unchanged. Bugs: 0 new.
 
-Report: `product/qa/reports/2026-12-07-capability-R1.120-works.md`.
+Report: `product/qa/reports/2026-12-08-capability-R1.105-rewalk.md`.
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
 

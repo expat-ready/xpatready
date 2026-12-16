@@ -4,13 +4,14 @@
 import * as React from "react";
 import { Link, Navigate, Route, Routes, useLocation, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { ArrowRight, Plus, TriangleAlert, UserPlus } from "lucide-react";
-import { api, ApiError, getActor, personChosen, setActor, useAction, useActorId, useApi, useToast } from "@/lib/api";
+import { api, ApiError, getActor, isSessionPerson, personChosen, setActor, useAction, useActorId, useApi, useToast } from "@/lib/api";
 import { Button, Dialog, Field, Input, Notice, Pill, Select, Table } from "@/components/ui/controls";
 import { Skeleton } from "@/components/ui/skeleton";
 import { casesLeaving, enterCasesAsStaff, Frame, leaveCasesAsStudio, PersonPicker, useWhere } from "@/components/frame"; // BK-3, BK-4a
 import { PlatformBanner } from "@/modules/platform/platform-banner";   // PF-114 part 2 (question 0): firm staff only, never the client view
+import { PlatformFrame } from "@/modules/platform/frame";   // QA-1302: the firm's one frame, the case area's too once signed in
 import { CASE_OFFICER, isCasePerson, isClientPerson, isFirmStaff, PEOPLE as ALL_PEOPLE, personOf, STUDIO_AUTHOR } from "@/lib/simulated-people"; // BK-4a
-import { caseWords, noRetryOnRefusal, Questionnaire, tabHash, toConfirmByTab, useCaseView, useCaseWhere, type CanAdd, type CaseInfo, type CasePerson } from "./questionnaire";
+import { byPerson, caseWords, noRetryOnRefusal, Questionnaire, tabHash, toConfirmByTab, useCaseView, useCaseWhere, type CanAdd, type CaseInfo, type CasePerson } from "./questionnaire";
 import { FormsPanel } from "./forms";
 import { ItemChannels } from "./item-channels"; // C11.6
 import { FindingsPanel } from "./findings";
@@ -19,6 +20,7 @@ import { AnswerSheetPage } from "./answer-sheet"; // C7.3 (QA-317)
 import { SubmissionPanel } from "./submission"; // C8.2
 import { CaseDecisionPanel, CaseEndLine, CaseStatusPill } from "./case-decision"; // CS-C1s
 import { TasksPanel } from "@/modules/platform/tasks/tasks-panel";
+import { CasePortalSwitch } from "@/modules/platform/client-access/portal-switch";   // CP1-PORTAL-SWITCH-UI (QA-1265)
 import { CaseNotesPanel } from "./case-notes"; // CS-NT1 part 4
 import { DocumentsPanel } from "./checklist"; // C6.4 (a)
 import { CaseTeamChip, OpeningTeam, useFirm } from "./team";
@@ -31,18 +33,32 @@ import { ReleaseNotice } from "./release-update"; // C9.5
 import { EarlierStages, earlierOf, StageStrip } from "./stages"; // C6.17
 import { AtRiskMark, dayText, GovernmentSteps, markShown, useCaseAtRisk } from "./milestones"; // CS-DL3 part 2; PF-121 part 2 (the At risk mark)
 import { useQuery } from "@tanstack/react-query";
+import { StillNeededList } from "./still-needed"; // CP1-STILLNEEDED part 2
+import { FoldOut } from "@/components/fold-out";
+import { STILL_NEEDED_WORDS as NEEDED, type StillNeeded, type StillNeededItem } from "../../../contracts/still-needed";
+import { SessionRestored, useFirmFrame } from "./session-restored";   // QA-1075; QA-1302
 import { staffApi, StaffApiError, useStaffToken } from "@/modules/platform/session";
 import { OfficerPeoplePanel } from "./privacy"; // C6.16
 import { RepresentativeReviewLatest, RepresentativeReviewPage } from "./representative-review"; // C8.3
-import { CaseReadinessPill } from "./readiness-figure"; // C7.10
 import { HandOff, handedFrom } from "./hand-off"; // BK-4c
 import { clientCardState } from "./client-card"; // QA-427
+import { CaseDetails, CaseOverview, NotesLine, PeopleCards } from "./case-overview"; // IR-6, PL-22-K5
+import { CaseIndex, useJumpOnLoad } from "./case-index"; // IR-6
+import { LazySection, useOpenSections } from "./case-lazy"; // PL-1
+import { caseTitle, nearestDue, nextStepOf, urgentStep } from "./case-overview-rules"; // IR-6
+import { useStages } from "./stages"; // IR-6: the program name and the dates of the Overview
+import { useCaseDecisions } from "./case-decision"; // IR-6: a closed case's next step
+import { CaseLinksLine, NewCaseFromThisCase } from "./case-links"; // RQ-07 part 2
+import type { MilestoneDeadline } from "../../../contracts/milestones";
 import { CaseAreaNav } from "./clients"; // CS-K1s
+import { useRecording } from "@/lib/demo-chrome";   // IR-1: recording mode
 import type { CaseListRow, OpenableRelease } from "../../../contracts/runtime";
+import { NotFoundBody } from "@/components/not-found-page";   // IR-12 BR-6
 
 /** Simulated case people (the firm and the clients of lib/simulated-people.ts, BK-4a); the picker is demo chrome. */
 const PEOPLE = ALL_PEOPLE.filter((p) => isCasePerson(p.id));
-const isOfficer = isFirmStaff;
+/** QA-1302 (breaker B1): firm staff are the simulated firm people and the signed-in staff member (an invited one too). */
+const isOfficer = (id: string) => isFirmStaff(id) || isSessionPerson(id);
 const isClient = isClientPerson;
 /** BK-3 PR 2: a link from the Studio into the case area acts as firm staff (the case officer unless already staff), as
  *  the case area's own "Content →" acts as the Studio person. BK-4a: the frame's own "Cases (as Case officer) →". */
@@ -53,8 +69,37 @@ const ROLE: Record<string, string> = { case: "Application", principal: "Principa
 /** B115: a role the words above do not name (the sponsor) is shown in the release's own words. */
 const roleOf = (p: CasePerson) => ROLE[p.role] ?? p.role_label ?? p.role.replace(/_/g, " ");
 
+/** QA-1302: the case area's routes, the same in both frames. */
+function CaseRoutes() {
+  return (
+    <Routes>
+      <Route index element={<CaseList />} />
+      <Route path="clients" element={<Navigate to="/cases" replace />} />
+      <Route path="clients/:clientKey" element={<ClientCasesPage />} />
+      <Route path=":id" element={<CasePage />} />
+      <Route path=":id/questionnaire" element={<ClientPage />} />
+      <Route path=":id/eligibility" element={<EligibilityPage />} />
+      <Route path=":id/review" element={<ReviewPage />} />
+      <Route path=":id/representative-review" element={<RepresentativeReviewLatest />} />
+      <Route path=":id/representative-review/:round" element={<RepresentativeReviewPage />} />
+      <Route path=":id/sheet/:itemId" element={<AnswerSheetPage />} />
+      <Route path="*" element={<NotFoundBody back={{ to: "/cases", label: "Back to cases" }} />} />   {/* IR-12 BR-6: the one not-found body */}
+    </Routes>
+  );
+}
+
 export function RuntimeApp() {
   const actor = useActorId();
+  const firm = useFirmFrame();
+  // QA-1302 (one frame, the person from the session): a browser signed in to its firm works cases in the firm's own frame
+  // (the firm's name, the signed-in person, Sign out, the Work and Settings menu: PlatformFrame) and AS the signed-in
+  // person (PlatformFrame's actAsSession), never as a simulated default or a simulated person picked before signing in.
+  if (firm) return <PlatformFrame keepsPage><SessionRestored>{/* QA-1075 */}<CaseRoutes /></SessionRestored></PlatformFrame>;
+  return <SimulatedCaseArea actor={actor} />;
+}
+
+/** The local copy's case area with no one signed in: the simulated people and their picker (demo chrome, BK-4a). */
+function SimulatedCaseArea({ actor }: { actor: string }) {
   // A browser with no person chosen that opens the case area acts as the case officer, as before (qa QA-35: the switch
   // re-renders this page itself; the person hook subscribes only after this effect). It is that browser's first person.
   // BK-4a BR-8 (P-456 (3), P-484): a person chosen on purpose who does not work on cases is never switched silently: the
@@ -68,21 +113,11 @@ export function RuntimeApp() {
   const client = isClient(actor);
   return (
     <Frame area={client ? "client" : "cases"} workspace={!client} title={client ? "Your application" : "Cases"} home={client ? undefined : "/cases"} staff={!client}
-      controls={<>{client ? null : <CaseAreaNav />}<PersonPicker area={client ? "client" : "cases"} /></>}>
+      controls={<>{client ? null : <CaseAreaNav />}<PersonPicker /></>}>
+      <SessionRestored>{/* QA-1075 */}
       {client ? null : <PlatformBanner />}
-      <Routes>
-        <Route index element={<CaseList />} />
-        <Route path="clients" element={<Navigate to="/cases" replace />} />
-        <Route path="clients/:clientKey" element={<ClientCasesPage />} />
-        <Route path=":id" element={<CasePage />} />
-        <Route path=":id/questionnaire" element={<ClientPage />} />
-        <Route path=":id/eligibility" element={<EligibilityPage />} />
-        <Route path=":id/review" element={<ReviewPage />} />
-        <Route path=":id/representative-review" element={<RepresentativeReviewLatest />} />
-        <Route path=":id/representative-review/:round" element={<RepresentativeReviewPage />} />
-        <Route path=":id/sheet/:itemId" element={<AnswerSheetPage />} />
-        <Route path="*" element={<Notice title="Page not found"><Link className="text-text-link underline" to="/cases">Back to cases</Link></Notice>} />
-      </Routes>
+      <CaseRoutes />
+      </SessionRestored>
     </Frame>
   );
 }
@@ -94,7 +129,7 @@ function NotACasePerson() {
   const me = personOf(getActor());
   const officer = personOf(CASE_OFFICER)!;
   return (
-    <Frame area="cases" workspace title="Cases" home="/cases" staff controls={<PersonPicker area="cases" />}>
+    <Frame area="cases" workspace title="Cases" home="/cases" staff controls={<PersonPicker />}>
       <div className="mx-auto max-w-5xl space-y-4" data-not-case-person>
         <h1 className="text-2xl font-semibold">Cases</h1>
         <Notice title="Cases are worked by the firm" action={<Button size="sm" variant="secondary" onClick={() => setActor(CASE_OFFICER)} data-continue-as-officer>Continue as {officer.name} <ArrowRight /></Button>}>
@@ -114,7 +149,7 @@ type CaseRow = Omit<CaseListRow, "created_at"> & { created_at: string };
 function CaseCell({ c }: { c: Pick<CaseRow, "id" | "case_number" | "reference"> }) {
   return (
     <Link className="inline-flex min-h-6 flex-col justify-center text-text-link hover:underline" to={`/cases/${c.id}`} data-case-number={c.case_number}>
-      <span className="font-semibold tabular-nums whitespace-nowrap">{c.case_number}</span>{c.reference ? <>{" "}<span className="text-[13px] text-text-muted [overflow-wrap:anywhere]" data-case-own-reference>{c.reference}</span></> : null}
+      <span className="font-semibold tabular-nums whitespace-nowrap">{c.case_number}</span>{c.reference ? <>{" "}<span className="text-sm text-text-muted [overflow-wrap:anywhere]" data-case-own-reference>{c.reference}</span></> : null}
     </Link>
   );
 }
@@ -211,7 +246,7 @@ function CaseList() {
             <td><span className="flex flex-wrap gap-1"><Pill>{c.status === "OPEN" ? "Open" : c.status}</Pill>{atRisk.has(c.id) ? <AtRiskMark since={atRisk.get(c.id)!.marks[0]?.markedAt} /> : null}</span></td>
             <td className="hidden whitespace-nowrap md:table-cell">{opened(c.created_at)}</td>
           </tr>))}</Table>}
-      {rows.length && !onlyAtRisk ? <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[13px] text-text-muted"><span role="status" data-case-count>{rows.length} case{rows.length === 1 ? "" : "s"} shown{q ? ` for "${q}"` : ""}</span>{rows.some((c) => !c.filings) ? <span data-none-yet-note>"None yet": a case's applications appear once it is prepared.</span> : null}{next ? <Button size="sm" variant="secondary" busy={loading} onClick={() => void loadMore()}>Load more</Button> : null}</div> : null}
+      {rows.length && !onlyAtRisk ? <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-text-muted"><span role="status" data-case-count>{rows.length} case{rows.length === 1 ? "" : "s"} shown{q ? ` for "${q}"` : ""}</span>{rows.some((c) => !c.filings) ? <span data-none-yet-note>"None yet": a case's applications appear once it is prepared.</span> : null}{next ? <Button size="sm" variant="secondary" busy={loading} onClick={() => void loadMore()}>Load more</Button> : null}</div> : null}
       {open ? <NewCaseDialog close={close} initial={asked} /> : null}
     </div>
   );
@@ -222,9 +257,11 @@ type AtRiskList = { cases: { caseId: string; caseNumber: string | null; marks: {
 /** The At-risk filter's list: each case with its mark and the due dates that passed; the client's name when the case is
  *  among the rows already loaded (the at-risk list carries the case number only). */
 function AtRiskCases({ rows, q, known }: { rows: AtRiskList["cases"]; q: string; known: Map<string, CaseRow> }) {
-  if (!rows.length) return <Notice title={q ? `No at-risk case matches "${q}"` : "No case is at risk"}>A case is marked at risk when one of its government due dates passes.</Notice>;
+  // RETRY-FIX (R1.3): data-at-risk-for names the search this answer is for (the address's ?q= changes a moment before
+  // the list redraws, and a search's skeleton shows while it runs), so a check waits on the answer itself.
+  if (!rows.length) return <div data-at-risk-for={q}><Notice title={q ? `No at-risk case matches "${q}"` : "No case is at risk"}>A case is marked at risk when one of its government due dates passes.</Notice></div>;
   return (
-    <>
+    <div className="space-y-4" data-at-risk-for={q}>
       <Table label="At-risk cases" head={["Case", "Client", "Mark", "Due dates passed"]} headClass={[undefined, "hidden md:table-cell", undefined, undefined]}>{rows.map((c) => (
         <tr key={c.caseId} data-at-risk-row={c.caseNumber ?? c.caseId}>
           <td><Link className="inline-flex min-h-6 items-center font-semibold tabular-nums text-text-link hover:underline" to={`/cases/${c.caseId}`}>{c.caseNumber ?? "Case"}</Link></td>
@@ -232,8 +269,8 @@ function AtRiskCases({ rows, q, known }: { rows: AtRiskList["cases"]; q: string;
           <td><AtRiskMark since={c.marks[0]?.markedAt} /></td>
           <td className="text-sm">{c.marks.map((m) => dayText(m.dueOn)).join(", ")}</td>
         </tr>))}</Table>
-      <p role="status" className="text-[13px] text-text-muted" data-at-risk-count>{rows.length} at-risk case{rows.length === 1 ? "" : "s"} shown</p>
-    </>
+      <p role="status" className="text-sm text-text-muted" data-at-risk-count>{rows.length} at-risk case{rows.length === 1 ? "" : "s"} shown</p>
+    </div>
   );
 }
 
@@ -277,14 +314,18 @@ function NewCaseDialog({ close, initial, client }: { close: () => void; initial?
       <form className="space-y-4" onSubmit={(e) => { e.preventDefault(); if (combos.length) submit(); }}>
         {askedOff !== undefined ? <div data-asked-off><Notice tone="warn" title={askedOff ? `"${askedOff.combination}" is not ready for new cases` : "That combination has no release a case can open on"}>{combos.length ? "Choose another released combination below, or ask the people who set it up." : "Ask the people who set it up."}</Notice></div> : null}
         {releases.isLoading ? <Skeleton className="h-9 w-full" /> : loadFailed ? <Notice tone="warn" title="Could not load the released combinations">{releases.error instanceof Error ? releases.error.message : "Close this and try again."}</Notice> : !combos.length ? (notReady.length ? null : <Notice tone="warn" title="Nothing is released yet">A case opens only on a released combination.</Notice>) : (
+          <>
           <Field label="Combination (released)" error={errors.combinationId}>
-            <Select value={chosen} onChange={(e) => setF({ ...f, combinationId: e.target.value })}>{combos.map((c) => <option key={c.combination_id} value={c.combination_id}>{c.combination} · release {c.version}</option>)}</Select>
+            <Select value={chosen} onChange={(e) => setF({ ...f, combinationId: e.target.value })}>{combos.map((c) => <option key={c.combination_id} value={c.combination_id}>{c.combination} · {c.label}{c.demo ? " · Demo release" : ""}</option>)}</Select>
           </Field>
+          {/* QA-158 (C5.5): a Demo release is marked wherever a release is shown, here as on Releases. */}
+          {chosenRelease?.demo ? <p className="flex flex-wrap items-center gap-2 text-xs text-text-muted" data-open-case-demo><Pill tone="warn">Demo release</Pill>Sample content: never counted as a real publish.</p> : null}
+          </>
         )}
         <EarlierStages release={chosenRelease} value={earlier} onChange={setEarlier} errors={errors} />
         {notReady.length ? (
           <Notice tone="warn" title={combos.length ? "Released, not ready for new cases" : "No released combination is ready for new cases yet"}>
-            <ul className="space-y-1 [overflow-wrap:anywhere]" data-testid="not-ready-for-cases">{notReady.map((r) => <li key={r.combination_id}><span className="font-medium">{r.combination} · release {r.version}</span>: {r.why}</li>)}</ul>
+            <ul className="space-y-1 [overflow-wrap:anywhere]" data-testid="not-ready-for-cases">{notReady.map((r) => <li key={r.combination_id}><span className="font-medium">{r.combination} · {r.label}{r.demo ? " · Demo release" : ""}</span>: {r.why}</li>)}</ul>
           </Notice>
         ) : null}
         {/* A24-2 (P-492, CS-7): every case gets a case number when it opens; the firm's own reference is optional. */}
@@ -314,6 +355,7 @@ const personLine = (p: { label: string; role: string }) => { const r = ROLE[p.ro
  *  each case. A client is the simulated login that answers a case (no client record yet: M4). One read per page view
  *  (`?client=`, challenge B1); links here never change the simulated person; the one next step opens a case for them. */
 function ClientCasesPage() {
+  const recording = useRecording();   // IR-1
   const { clientKey = "" } = useParams();
   const actor = useActorId();
   const who = PEOPLE.find((p) => p.id === clientKey && isClient(p.id));
@@ -350,7 +392,7 @@ function ClientCasesPage() {
     <div className="mx-auto max-w-5xl space-y-4" data-client-page={clientKey}>
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div className="min-w-0"><h1 className="text-2xl font-semibold">{who.name}</h1>
-          <p className="text-sm text-text-muted" data-client-line>Simulated client login: the prototype has no client records yet{cases.data && !badBody ? ` · ${rows.length} case${rows.length === 1 ? "" : "s"} shown at ${firmName}` : ""}</p></div>
+          <p className="text-sm text-text-muted" data-client-line>{recording ? "Client login" : "Simulated client login: the prototype has no client records yet"}{cases.data && !badBody ? ` · ${rows.length} case${rows.length === 1 ? "" : "s"} shown at ${firmName}` : ""}</p></div>
         <Button onClick={() => setOpen(true)} data-client-open-case><Plus aria-hidden />Open a case for {who.name}</Button>
       </div>
       {cases.isLoading ? <Skeleton className="h-40 w-full" /> : cases.isError || badBody ? <Notice tone="danger" title="This client's cases could not be loaded" action={<Button size="sm" variant="secondary" busy={cases.isFetching} onClick={() => void cases.refetch()}>Try again</Button>}>{badBody ? "The answer was not a list of cases. Reload to try again." : (cases.error as Error).message}</Notice>
@@ -373,7 +415,7 @@ function ClientCasesPage() {
           </tr>))}</Table>
         </>}
       {moreError ? <Notice tone="danger" title="More cases could not be loaded">{moreError}</Notice> : null}
-      {next && !badBody ? <div className="flex items-center gap-3 text-[13px] text-text-muted"><span>More of {who.name}'s cases</span><Button size="sm" variant="secondary" busy={loading} onClick={() => void loadMore()}>Load more</Button></div> : null}
+      {next && !badBody ? <div className="flex items-center gap-3 text-sm text-text-muted"><span>More of {who.name}'s cases</span><Button size="sm" variant="secondary" busy={loading} onClick={() => void loadMore()}>Load more</Button></div> : null}
       {open ? <NewCaseDialog close={() => setOpen(false)} client={who.id} /> : null}
     </div>
   );
@@ -397,10 +439,15 @@ function CasePage() {
   // same read as Submission to IRCC (one request, shared).
   const clientView = useCaseView(id!, "sqr");
   const prep = useApi<{ filings: { id: string; status: string }[] }>(["runtime", "view", id, "prepare"], isOfficer(actor) ? `/runtime/cases/${id}/prepare` : null, { retry: noRetryOnRefusal });
-  // K13 (break m7): "Answer in the Agent view" (eligibility) lands on the Agent view, not the top of the case page.
+  // K13 (break m7): "Answer in the Agent view" (eligibility) lands on the Agent view, not the top of the case page. IR-6
+  // (BR-6): any section's address (#forms, #agent-view …) lands there once the panels above it have drawn.
   const { hash } = useLocation(), loaded = !!view.data;
-  useWhere(view.data ? [{ label: "Cases", to: "/cases" }, { label: caseWords(view.data.case) }] : null); // BK-3: the frame's line names the case
-  React.useEffect(() => { if (loaded && hash === "#agent-view") document.getElementById("agent-view")?.scrollIntoView({ block: "start" }); }, [loaded, hash]);
+  useWhere(view.data ? [{ label: "Cases", to: "/cases" }, { label: view.data.case.case_number }] : null); // BK-3: the frame's line names the case; F-10 (QA-1305): by its number
+  useJumpOnLoad(loaded, hash);
+  // IR-6: the Overview's reads (each already read by a panel lower down: one request each).
+  const stages = useStages(id!), decisions = useCaseDecisions(id!);
+  // PL-1 (G1): the Overview's reads first; the sections below load once these answered, or when opened (case-lazy.tsx).
+  const open = useOpenSections(!!view.data && !clientView.isLoading && !prep.isLoading && !rounds.isLoading && !stages.isLoading, hash);
   // Review m4: a client who pressed Back after a hand-off returns to their questionnaire with its hand back.
   if (!isOfficer(actor)) { const from = handedFrom(id!); return <Notice title="This page is for the case officer">As a client, open <Link className="text-text-link underline" to={`/cases/${id}/questionnaire${from ? `?from=${encodeURIComponent(from)}` : ""}`}>your Client questionnaire</Link>.</Notice>; }
   if (view.isLoading) return <div className="space-y-3"><Skeleton className="h-8 w-1/3" /><Skeleton className="h-24 w-full" /></div>;
@@ -415,68 +462,105 @@ function CasePage() {
   // QA-417 (P-497; P-72 and P-78 kept): the household's "to confirm" names the people's tabs it sits in, each a link.
   // Re-review m3: each "·" stays with its link (nowrap), and the line breaks at the space between them.
   const confirmTabs = toConfirmByTab(v).filter((t) => t.n > 0);
+  // IR-6 (BR-1, BR-3, BR-4, BR-8): the title in words, the one next step and the nearest date, from the reads above.
+  const clientName = c.client_record?.display_kind === "COMPANY" ? c.client_record.display_name : clientOf(c.people)?.label ?? client?.name ?? null;
+  const stageNow = stages.data?.stages.find((s) => s.id === stages.data?.current);
+  const title = caseTitle({ client: clientName, people: c.people, personClient: c.client_record?.display_kind !== "COMPANY", program: stageNow?.combination ?? null });
+  const govSteps = (stages.data as { milestones?: MilestoneDeadline[] } | undefined)?.milestones ?? [];
+  const due = nearestDue(stageNow?.deadline, govSteps);
+  const closeOutcome = decisions.data?.case.closeOutcome;
+  // Review round 1, nit: the closed case's sentence in words (the outcome itself is in the header's end line).
+  const step = nextStepOf({ closed: c.status === "OPEN" ? null : closeOutcome === "WITHDRAWN" ? "The case is withdrawn." : "The case is closed.", stepDue: urgentStep(govSteps), card: cardState, client: client?.name ?? clientName, toConfirm, round: inReview?.number ?? null });
   return (
     <div className="mx-auto max-w-7xl space-y-5">
-      <div className="flex flex-wrap items-start gap-x-6 gap-y-3">
-        <div className="min-w-0 flex-1">
-          <h1 className="flex flex-wrap items-center gap-2 text-2xl font-semibold [overflow-wrap:anywhere]"><span data-case-number-h className="tabular-nums">{c.case_number}</span>{c.reference ? <span className="text-lg font-normal text-text-muted" data-case-own-reference>{c.reference}</span> : null}<CaseStatusPill caseId={c.id} status={c.status} /><CaseAtRiskPill caseId={c.id} open={c.status === "OPEN"} /><ReleasePill c={c} /></h1>
-          <CaseEndLine caseId={c.id} />
-          <div className="mt-1 empty:hidden"><CaseReadinessPill caseId={c.id} /></div>
+      {/* PL-22-K5 (A631; PL-22a audit K5; ledger K-16 "record home"): the first viewport holds the title, one status, the
+          Next step panel and the people cards. The IDs, the release, the client line, the case team, the employer link and
+          the household's question counts fold into Details (closed by default, kept per case): moved, never removed. */}
+      {/* At 1024 px and up the home fills the first screen (title to people cards), so the index and the panels start below
+          it: the first viewport is the home alone (K5 measure: words in view at 1440). */}
+      <div className="flex flex-col gap-5 lg:min-h-[calc(100svh-12.5rem)]" data-case-home-area>
+      <div className="space-y-2" data-case-home>
+        <h1 className="flex flex-wrap items-center gap-x-2 gap-y-1 text-2xl font-semibold [overflow-wrap:anywhere]"><span data-case-title>{title}</span><CaseStatusPill caseId={c.id} status={c.status} /><CaseAtRiskPill caseId={c.id} open={c.status === "OPEN"} /></h1>
+        <CaseEndLine caseId={c.id} />
+        {/* RQ-07 part 2 (AG-7-53 r2): the case's links, both ways; "New case from this case" (AG-7-1 r9(b), P-492 (2)). */}
+        <CaseLinksLine caseId={c.id} />
+        <NewCaseFromThisCase caseId={c.id} clientId={c.client_record?.id ?? null} />
+        {/* Review r1 I1: keyed by case, so moving to another case inside the app reads that case's own state. */}
+        <CaseDetails key={c.id} caseId={c.id}>
+          <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-text-muted">Case number <span data-case-number-h className="font-medium tabular-nums text-text">{c.case_number}</span>{c.reference ? <><span aria-hidden>·</span>Reference <span className="font-medium text-text" data-case-own-reference>{c.reference}</span></> : null}<span aria-hidden>·</span><ReleasePill c={c} /></p>
           {/* BK-3 PR 3 (P-447 (2)): the case names its client and opens their page; the person acting stays the same.
               A24-3 (P-492, CS-8): by the client person's name (one client per case), then a link to the simulated login's cases
               (review m2: it says where it goes; the person acting stays the same). */}
           {/* FO-98c (S3, challenge M4): a company's case names the company as its client, marked employer, with its live
               contacts; the principal applicant stays in People and filings, so the header never gives the client two names. */}
-          {c.client_record?.display_kind === "COMPANY" ? <p className="mt-1 text-sm text-text-muted" data-case-client-line data-case-employer>Client: <Link to={`/clients/${c.client_record.id}`} className="inline-flex min-h-6 items-center font-medium text-text-link [overflow-wrap:anywhere] hover:underline" data-case-client-name>{c.client_record.display_name}</Link> (employer){c.client_record.contacts?.length ? <>{" "}<span aria-hidden>·</span>{" "}Contacts: <span className="text-text [overflow-wrap:anywhere]" data-case-employer-contacts>{c.client_record.contacts.slice(0, 3).map((k) => `${k.name.trim() || "(no name)"} (${k.roles.map((r) => ROLE_WORDS[r] ?? r).join(", ")})`).join(", ")}</span>{c.client_record.contacts.length > 3 ? <>{", "}<Link to={`/clients/${c.client_record.id}`} className="inline-flex min-h-6 items-center font-medium text-text-link hover:underline" data-case-employer-more>and {c.client_record.contacts.length - 3} more</Link></> : null}</> : <>{" "}<span aria-hidden>·</span>{" "}No contact on file</>}</p>
-          : <p className="mt-1 text-sm text-text-muted" data-case-client-line>Client: <span className="font-medium text-text [overflow-wrap:anywhere]" data-case-client-name>{clientOf(c.people)?.label ?? client?.name ?? "not named yet"}</span>{" "}
+          {c.client_record?.display_kind === "COMPANY" ? <p className="text-sm text-text-muted" data-case-client-line data-case-employer>Client: <Link to={`/clients/${c.client_record.id}`} className="inline-flex min-h-6 items-center font-medium text-text-link [overflow-wrap:anywhere] hover:underline" data-case-client-name>{c.client_record.display_name}</Link> (employer){c.client_record.contacts?.length ? <>{" "}<span aria-hidden>·</span>{" "}Contacts: <span className="text-text [overflow-wrap:anywhere]" data-case-employer-contacts>{c.client_record.contacts.slice(0, 3).map((k) => `${k.name.trim() || "(no name)"} (${k.roles.map((r) => ROLE_WORDS[r] ?? r).join(", ")})`).join(", ")}</span>{c.client_record.contacts.length > 3 ? <>{", "}<Link to={`/clients/${c.client_record.id}`} className="inline-flex min-h-6 items-center font-medium text-text-link hover:underline" data-case-employer-more>and {c.client_record.contacts.length - 3} more</Link></> : null}</> : <>{" "}<span aria-hidden>·</span>{" "}No contact on file</>}</p>
+          : <p className="text-sm text-text-muted" data-case-client-line>Client: <span className="font-medium text-text [overflow-wrap:anywhere]" data-case-client-name>{clientOf(c.people)?.label ?? client?.name ?? "not named yet"}</span>{" "}
             <span aria-hidden>·</span>{" "}<Link to={`/cases/clients/${encodeURIComponent(c.client)}`} data-case-client className="inline-flex min-h-6 items-center font-medium text-text-link hover:underline">{client ? `${client.name}'s cases` : "The client's cases"}</Link></p>}
           {c.team ? <CaseTeamChip caseId={c.id} line={c.team} /> : null}
-          {c.employer_link ? <div className="mt-1"><EmployerLinkLine link={c.employer_link} caseId={c.id} /></div> : null}
-          <p className="mt-1 text-sm text-text-muted">{v.summary.questions} questions for this household · {v.summary.answered} answered · <span data-household-to-confirm={v.summary.answered - v.summary.confirmed}>{v.summary.answered - v.summary.confirmed} to confirm</span> · {v.summary.missing} required not answered · {v.summary.not_asked} questions of the release not asked here (no form of this case reads them)</p>
-          {confirmTabs.length ? <p className="mt-1 text-sm text-text-muted" data-household-tabs>To confirm, in the Agent view: {confirmTabs.map((t, i) => <React.Fragment key={t.id}>{i ? " " : ""}<span className="whitespace-nowrap">{i ? "· " : ""}<a href={tabHash(t.id)} data-household-tab={t.id} className="inline-flex min-h-6 items-center whitespace-normal font-medium text-text-link hover:underline">{t.label} ({t.n})</a></span></React.Fragment>)}</p> : null}
-        </div>
-        <div className="rounded-lg border border-border bg-surface-raised p-3 text-sm">
-          <p className="font-medium">Client questionnaire</p>
-          {/* BK-4c (BR-2, BR-4, BR-7): the questionnaire is the case's own client's; the hand-off carries who hands back (?from=). */}
-          {/* Break M1 (BR-2): "Next: <client>" only while the client owes required answers and no review round waits; a
-              round waiting: no button here (Ready to file hands to the representative). QA-427 (P-498): the card reads the
-              case: submitted, nothing more is asked of the client; the client done, it names the case's next step (confirm
-              the answers, prepare the forms, or Ready to file after approval), and the client may still check. */}
-          {!client ? <p className="text-xs text-text-muted">The client answers on their phone, for everyone travelling.</p>
-            : cardState === "loading" ? <Skeleton className="mt-1.5 h-8 w-56" />
-            : cardState === "failed" ? <div className="mt-1.5 text-[13px]" data-client-card="failed"><p className="text-text-muted">Where the case stands for {client.name} could not be read.</p><Button size="sm" variant="secondary" className="mt-1.5" onClick={() => { void clientView.refetch(); void prep.refetch(); void rounds.refetch(); }}>Try again</Button></div>
-            : cardState === "submitted" ? <p className="mt-1.5 text-[13px] text-text-muted" data-client-card="submitted">Submitted to IRCC. Nothing more is asked of {client.name} on this case.</p>
-            : cardState === "in-review" && inReview ? <p className="mt-1.5 text-[13px] text-text-muted" data-client-card="in-review">{client.name} answers on their phone, for everyone travelling. Round {inReview.number} is with the representative of record now.</p>
-            : cardState === "client-answers" ? <div data-client-card="client-answers"><HandOff className="mt-1.5" {...handToClient} next={<>{client.name} answers on their phone, for everyone travelling.</>} /></div>
-            : <div data-client-card={cardState}>
-                <HandOff className="mt-1.5" {...handToClient} line={<>{client.name} has answered every part and can still check the answers.</>} />
-                <p className="mt-1.5 text-[13px]" data-client-card-next>Next: {cardState === "approved" ? <><a href="#readiness-h" className="font-medium text-text-link underline">Ready to file</a>, then Record the submission</> : cardState === "confirm" ? <><a href="#agent-view" className="font-medium text-text-link underline">confirm the answers</a> ({toConfirm} to confirm, in the Agent view)</> : "prepare the forms and send them for review"}.</p>
-              </div>}
-        </div>
+          {c.employer_link ? <div><EmployerLinkLine link={c.employer_link} caseId={c.id} /></div> : null}
+          <p className="text-sm text-text-muted" data-case-household-line>{v.summary.questions} questions for this household · {v.summary.answered} answered · <span data-household-to-confirm={v.summary.answered - v.summary.confirmed}>{v.summary.answered - v.summary.confirmed} to confirm</span> · {v.summary.missing} required not answered · {v.summary.not_asked} questions of the release not asked here (no form of this case reads them)</p>
+          {confirmTabs.length ? <p className="text-sm text-text-muted" data-household-tabs>To confirm, in the Agent view: {confirmTabs.map((t, i) => <React.Fragment key={t.id}>{i ? " " : ""}<span className="whitespace-nowrap">{i ? "· " : ""}<a href={tabHash(t.id)} data-household-tab={t.id} className="inline-flex min-h-6 items-center whitespace-normal font-medium text-text-link hover:underline">{t.label} ({t.n})</a></span></React.Fragment>)}</p> : null}
+          <p className="text-sm text-text-muted">Notes: <NotesLine caseId={c.id} /></p>
+          {/* CP1-PORTAL-SWITCH-UI (QA-1265): the case's Client portal switch, for staff holding agent/portal:configure-visibility. */}
+          <CasePortalSwitch caseId={c.id} />
+        </CaseDetails>
       </div>
-      {/* CS-NT1 part 4 (R1.76): notes and the case timeline, directly under the case header (ruling 3 on #3694). */}
-      <CaseNotesPanel caseId={c.id} />
-      <StageStrip caseId={c.id} />
-      {/* CS-DL3 part 2 (R1.74, QA-591): IRCC's steps with the due date on its letter, under the stage deadline. */}
-      <GovernmentSteps caseId={c.id} />
-      <ReleaseNotice caseId={c.id} />
-      {/* C6.13 (B135): people with their filings, Make principal, Remove filing and Add filing back. */}
-      <PeopleAndFilings caseId={c.id} people={c.people} canAdd={c.can_add ?? []} onAdd={setAdding} roleOf={roleOf} nameOf={nameOf} />
-      {/* C6.19: a returning client's confirmed facts from an earlier case, re-confirmed before use. */}
-      <EarlierFactsCard caseId={c.id} />
-      <DocumentsPanel caseId={c.id} caseSubject={c.people.find((p) => p.role === "case")?.subject_id ?? ""} nameOf={nameOf} />
-      <EligibilityCard caseId={c.id} people={c.people} />
-      <ItemChannels caseId={c.id} />
-      <FormsPanel caseId={c.id} />
-      <FindingsPanel caseId={c.id} people={c.people} openLink={`/cases/${c.id}/review`} />
-      <SubmissionPanel caseId={c.id} />
-      <TasksPanel record={{ type: "case", id: c.id }} />{/* PF-29f part p5 (BR-9) */}
-      <CaseDecisionPanel caseId={c.id} />
+      {/* IR-6 (S1, BR-2 to BR-4, BR-8): the Overview first, then the sticky index; every panel below keeps its ids and
+          hooks (BR-5) and only moves into the index's order. One "Next" on the page (BR-3). */}
+      <CaseOverview caseId={c.id} step={step} onRetry={() => { void clientView.refetch(); void prep.refetch(); void rounds.refetch(); }}
+        due={due} dueLoading={stages.isLoading} dueFailed={stages.isError} onDueRetry={() => void stages.refetch()} />
+      <PeopleCards people={c.people} roleOf={roleOf} aside={
+          <div className="h-full rounded-xl border border-border bg-surface-raised px-4 py-3 text-sm">
+            <p className="font-medium">Client questionnaire</p>
+            {/* BK-4c (BR-2, BR-4, BR-7): the questionnaire is the case's own client's; the hand-off carries who hands back (?from=). */}
+            {/* Break M1 (BR-2): "Next: <client>" only while the client owes required answers and no review round waits; a
+                round waiting: no button here (Ready to file hands to the representative). QA-427 (P-498): the card reads the
+                case: submitted, nothing more is asked of the client; the client done, it names the case's next step (confirm
+                the answers, prepare the forms, or Ready to file after approval), and the client may still check. */}
+            {!client ? <p className="text-xs text-text-muted">The client answers on their phone, for everyone travelling.</p>
+              : cardState === "loading" ? <Skeleton className="mt-1.5 h-8 w-56" />
+              : cardState === "failed" ? <div className="mt-1.5 text-sm" data-client-card="failed"><p className="text-text-muted">Where the case stands for {client.name} could not be read.</p><Button size="sm" variant="secondary" className="mt-1.5" onClick={() => { void clientView.refetch(); void prep.refetch(); void rounds.refetch(); }}>Try again</Button></div>
+              : cardState === "submitted" ? <p className="mt-1.5 text-sm text-text-muted" data-client-card="submitted">Submitted to IRCC. Nothing more is asked of {client.name} on this case.</p>
+              : cardState === "in-review" && inReview ? <p className="mt-1.5 text-sm text-text-muted" data-client-card="in-review">{client.name} answers on their phone, for everyone travelling. Round {inReview.number} is with the representative of record now.</p>
+              : cardState === "client-answers" ? <div data-client-card="client-answers"><HandOff className="mt-1.5" {...handToClient} line={<>{client.name} answers on their phone, for everyone travelling.</>} /></div>
+              : <div data-client-card={cardState}>
+                  <HandOff className="mt-1.5" {...handToClient} line={<>{client.name} has answered every part and can still check the answers.</>} />
+                </div>}
+          </div>
+      } />
+      </div>
+      <CaseIndex />
+      {open ? <ReleaseNotice caseId={c.id} /> : null}
+      {/* C6.13 (B135): people with their filings, Make principal, Remove filing and Add filing back. C6.19: a returning
+          client's confirmed facts from an earlier case, re-confirmed before use. */}
+      <div className="space-y-5" data-case-section="people">
+        <LazySection open={open} label="People and filings"><PeopleAndFilings caseId={c.id} people={c.people} canAdd={c.can_add ?? []} onAdd={setAdding} roleOf={roleOf} nameOf={nameOf} />
+        <EarlierFactsCard caseId={c.id} /></LazySection>
+      </div>
+      <div id="documents" tabIndex={-1} className="space-y-5 outline-none" data-case-section="documents">
+        <LazySection open={open} label="Documents"><DocumentsPanel caseId={c.id} caseSubject={c.people.find((p) => p.role === "case")?.subject_id ?? ""} nameOf={nameOf} />
+        <ItemChannels caseId={c.id} />
+        <EligibilityCard caseId={c.id} people={c.people} /></LazySection>
+      </div>
+      <div id="forms" tabIndex={-1} className="space-y-5 outline-none" data-case-section="forms"><LazySection open={open} label="Forms"><FormsPanel caseId={c.id} /></LazySection></div>
+      <div id="review" tabIndex={-1} className="space-y-5 outline-none" data-case-section="review"><LazySection open={open} label="Review"><FindingsPanel caseId={c.id} people={c.people} openLink={`/cases/${c.id}/review`} /></LazySection></div>
+      <div id="submission" tabIndex={-1} className="space-y-5 outline-none" data-case-section="submission">
+        <LazySection open={open} label="Submission"><SubmissionPanel caseId={c.id} />
+        <TasksPanel record={{ type: "case", id: c.id }} />{/* PF-29f part p5 (BR-9) */}
+        <CaseDecisionPanel caseId={c.id} /></LazySection>
+      </div>
+      {/* C6.17 stages; CS-DL3 part 2 (R1.74, QA-591): IRCC's steps with the due date on its letter, under the stage deadline. */}
+      <div id="steps" tabIndex={-1} className="space-y-5 outline-none" data-case-section="steps">
+        <LazySection open={open} label="Steps"><StageStrip caseId={c.id} />
+        <GovernmentSteps caseId={c.id} /></LazySection>
+      </div>
+      {/* CS-NT1 part 4 (R1.76): notes and the case timeline; IR-6 (BR-7): behind the index's Notes, summarised in Overview. */}
+      <div data-case-section="notes"><LazySection open={open} label="Notes" height="h-24"><CaseNotesPanel caseId={c.id} /></LazySection></div>
       {/* C6.16: who answers for each person and their own links, next to the Agent view where their answers are (placed
           below the case panels so its late load never moves them: check_c69_page_browser's focus check). */}
-      <OfficerPeoplePanel caseId={c.id} />
+      {open ? <OfficerPeoplePanel caseId={c.id} /> : null}
       <div id="agent-view" className="scroll-mt-4 space-y-3"><h2 id="agent-view-h" className="text-base font-semibold" data-agent-view-h>Agent view</h2>
-      <Questionnaire caseId={c.id} mode="agent" /></div>
+      <LazySection open={open} label="Agent view" height="h-96"><Questionnaire caseId={c.id} mode="agent" /></LazySection></div>
       {adding ? <AddPersonDialog caseId={c.id} line={adding} close={() => setAdding(null)} /> : null}
     </div>
   );
@@ -488,7 +572,7 @@ function CaseAtRiskPill({ caseId, open }: { caseId: string; open: boolean }) {
   const r = useCaseAtRisk(caseId);
   if (!r.data?.atRisk || !markShown(r.data, open)) return null;
   const last = r.data.marks.filter((m) => m.standing).at(-1);
-  return <a href="#gov-steps-h" className="inline-flex min-h-6 items-center rounded-md text-base font-normal outline-none focus-visible:ring-[3px] focus-visible:ring-primary/40" aria-label="At risk: a government due date passed. Go to Government steps" data-case-at-risk><AtRiskMark since={last?.markedAt} /></a>;
+  return <a href="#gov-steps-h" className="inline-flex min-h-6 items-center rounded-lg text-base font-normal outline-none focus-visible:ring-[3px] focus-visible:ring-primary/40" aria-label="At risk: a government due date passed. Go to Government steps" data-case-at-risk><AtRiskMark since={last?.markedAt} /></a>;
 }
 
 /** The case's release; BK-3 PR 2 (qa baseline dead end 2): it opens the combination's set-up in the Studio, acting as
@@ -496,12 +580,15 @@ function CaseAtRiskPill({ caseId, open }: { caseId: string; open: boolean }) {
 function ReleasePill({ c }: { c: CaseInfo }) {
   const when = new Date(c.pin.pinned_at).toLocaleString("en-CA");
   const label = c.release?.label ?? `Release ${c.pin.release_version}`;
+  const recording = useRecording();   // IR-1: no "(as …)" while recording
   const frozen = c.pin.revision > 1 ? `Moved to this release on ${when}; a later release never changes this case until someone moves it` : `Frozen when the case opened (${when}); a later release never changes this case until someone moves it`;
-  return (
+  const pill = (
     // BK-4a (review M2, BR-1): the pill says on screen who you become in the Studio, and its name starts with those words.
-    <Link to={`/c/${c.combination_id}`} onClick={leaveCasesAsStudio} data-case-release aria-label={`${label} (as ${personOf(STUDIO_AUTHOR)!.name}): open its set-up in Content`} title={`${frozen}. Opens its set-up in Content as the ${personOf(STUDIO_AUTHOR)!.name} (simulated).`}
-      className="inline-flex min-h-6 items-center rounded-md outline-none hover:underline focus-visible:ring-[3px] focus-visible:ring-primary/40"><Pill tone="info">{label}<span className="font-normal" data-case-release-person> (as {personOf(STUDIO_AUTHOR)!.name})</span><ArrowRight className="size-3" aria-hidden /></Pill></Link>
+    <Link to={`/c/${c.combination_id}`} onClick={leaveCasesAsStudio} data-case-release aria-label={recording ? `${label}: open its set-up in Content` : `${label} (as ${personOf(STUDIO_AUTHOR)!.name}): open its set-up in Content`} title={recording ? `${frozen}. Opens its set-up in Content.` : `${frozen}. Opens its set-up in Content as the ${personOf(STUDIO_AUTHOR)!.name} (simulated).`}
+      className="inline-flex min-h-6 items-center rounded-lg outline-none hover:underline focus-visible:ring-[3px] focus-visible:ring-primary/40"><Pill tone="info">{label}{recording ? null : <span className="font-normal" data-case-release-person> (as {personOf(STUDIO_AUTHOR)!.name})</span>}<ArrowRight className="size-3" aria-hidden /></Pill></Link>
   );
+  // QA-158 (C5.5): a case on a Demo release says so beside its release, as Releases and the release page do.
+  return c.release?.demo ? <span className="inline-flex flex-wrap items-center gap-2">{pill}<span data-case-demo-release><Pill tone="warn" title="Sample content: a demo release, never counted as a real publish.">Demo release</Pill></span></span> : pill;
 }
 
 function AddPersonDialog({ caseId, line, close }: { caseId: string; line: CanAdd; close: () => void }) {
@@ -529,13 +616,53 @@ function ClientPage() {
   const actor = useActorId();
   useCaseWhere(id!, "Client questionnaire", !isClient(actor)); // BK-3: staff see the case's reference; the client's line is their own
   // BK-4c: "Act as Client A" was a literal id; the hand-off goes to this case's own client (Client B's case: Client B).
-  const view = useApi<{ case: { client: string } }>(["runtime", "view", id, "agent", actor], !isClient(actor) && isFirmStaff(actor) ? `/runtime/cases/${id}/questionnaire?mode=agent` : null, { retry: noRetryOnRefusal });
+  const view = useApi<{ case: { client: string } }>(["runtime", "view", id, "agent", actor], !isClient(actor) && isOfficer(actor) ? `/runtime/cases/${id}/questionnaire?mode=agent` : null, { retry: noRetryOnRefusal });
   if (!isClient(actor)) return (
     <Notice title="This is the Client questionnaire">
       As the case officer, review and change answers on <Link className="text-text-link underline" to={`/cases/${id}`}>the case page</Link>.
       {view.data ? <HandOff className="mt-2" to={view.data.case.client} go={`/cases/${id}/questionnaire?from=${encodeURIComponent(actor)}`} handsCase={{ caseId: id!, from: actor }} next={<>{personOf(view.data.case.client)?.name ?? "The client"} answers this questionnaire.</>} data="client" /> : null}
     </Notice>
   );
-  return <Questionnaire caseId={id!} mode="sqr" />;
+  return <div className="flex flex-col gap-6"><Questionnaire caseId={id!} mode="sqr" /><FamilyStillNeeded caseId={id!} actor={actor} /></div>;
+}
+
+/** CP1-STILLNEEDED part 2: the family's open items on the client's questionnaire (GET /api/runtime/cases/:id/still-needed, under the
+ *  view key so every save refreshes it; the same read as the portal). Review round 1 (#6434): shown on the overview only, in its
+ *  column and after it (the page's title first, BIC-20; an opened part starts at the top of the screen, not below the list).
+ *  An answer item opens its part of the questionnaire (`?part=N`: the client's view has parts, not tabs), found in the same
+ *  view the questionnaire shows by the item's person and part title (the engine keys items `answer:<person>|<title>`, so a
+ *  mother's and a father's parts of one section stay apart); a document is uploaded on the secure link. A long list starts
+ *  folded (more than 5 items; the founder's answer on the length is open). */
+function FamilyStillNeeded(props: { caseId: string; actor: string }) {
+  // #6434 batch fix (P-502): on a part the list is not mounted at all, so its read is not under the view key there. Mounted,
+  // every save's invalidation also waits for still-needed, which holds the saving control's `busy` (so its replacement is
+  // disabled when it takes the focus: check_runtime_r1c "review M2" lost the focus to the page when still-needed answered last).
+  const [sp] = useSearchParams();
+  return sp.get("part") === null ? <FamilyStillNeededList {...props} /> : null;
+}
+function FamilyStillNeededList({ caseId, actor }: { caseId: string; actor: string }) {
+  const needed = useApi<StillNeeded>(["runtime", "view", caseId, "still-needed", actor], `/runtime/cases/${caseId}/still-needed`, { retry: noRetryOnRefusal, refetchOnWindowFocus: true }); // a file sent on the secure link in another tab leaves on return
+  const view = useCaseView(caseId, "sqr");
+  const [sp] = useSearchParams(), from = sp.get("from"); // BK-4c: who handed the questionnaire over stays on the address
+  const parts = view.data ? byPerson(view.data).sections : [];
+  const partOf = ({ id, opens, person }: StillNeededItem) => {
+    if (opens.kind !== "answers") return -1;
+    const title = id.slice(id.indexOf("|") + 1);
+    // A relative's part (`<person>/parent_1`) is listed under its person (engine/runtime/still-needed.ts answerItems).
+    return parts.findIndex((s) => (s.subjectId === person.subject_id || s.subjectId.startsWith(`${person.subject_id}/`)) && (s.title ?? s.section) === title);
+  };
+  // Review m1: a person added in another session reaches the list on return before the questionnaire reads them; read it again.
+  const unplaced = !!view.data && !!needed.data?.items.some((i) => i.kind === "answer" && partOf(i) < 0);
+  React.useEffect(() => { if (unplaced) void view.refetch(); }, [unplaced, needed.dataUpdatedAt]); // eslint-disable-line react-hooks/exhaustive-deps
+  if (!needed.data) return null; // loading or refused: the questionnaire still works
+  const list = <StillNeededList data={needed.data} headingId="client-still-needed" action={(i) => {
+    if (i.kind !== "answer") return <span className="text-sm text-text-muted" data-still-needed-upload>{NEEDED.uploadOnLink}</span>;
+    const n = partOf(i);
+    return n < 0 ? <span className="text-sm text-text-muted" data-still-needed-unplaced>{NEEDED.inQuestionnaire}</span>
+      : <Link className="min-h-11 content-center text-sm text-text-link underline" to={{ search: `?${new URLSearchParams({ part: String(n + 1), ...(from ? { from } : {}) })}` }} onClick={() => window.scrollTo({ top: 0 })} data-still-needed-open={i.person.subject_id}>{NEEDED.openPart}<span className="sr-only">: {i.person.label}, {i.label}</span></Link>;
+  }} />;
+  return <div className="mx-auto w-full max-w-xl">{needed.data.items.length > 5
+    ? <FoldOut className="rounded-lg border border-border bg-surface px-3 py-2" data-still-needed-fold summaryClassName="min-h-11 content-center font-medium" summary={NEEDED.folded(needed.data.items.length)}>{list}</FoldOut>
+    : list}</div>;
 }
 

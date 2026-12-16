@@ -18,6 +18,7 @@ import { join } from "node:path";
 import { chromium, type Page } from "playwright";
 import launchLib from "../../acceptance/lib/launch-options.cjs";
 import { client, recorder } from "../runtime/api.ts";
+import { SAMPLE_TYPE } from "../../api/src/front-office/booking-seed.ts";   // IR-2b: the seeded type's name, not a copy of it
 
 const [NAME, PORT] = [process.argv[2] ?? "j43", Number(process.argv[3] ?? 4433)];
 if (PORT === 4400) { console.log("refused: never the demo on :4400"); process.exit(2); }
@@ -55,7 +56,7 @@ const events = async () => (String(await testCalendar()).match(/<tr data-event>.
 
 async function signInByScreen(p: Page, email: string) {
   await p.goto(`${BASE}/account`);
-  await p.getByLabel("Firm key").fill("sample-firm"); await p.getByLabel("Work email").fill(email); await p.getByRole("button", { name: "Sign in" }).click();
+  await p.getByLabel("Firm key").fill("sample-firm"); await p.getByLabel("Work email").fill(email); await p.getByRole("button", { name: "Sign in", exact: true }).click();
   await p.locator("[data-account], [data-terms-page]").first().waitFor({ timeout: 20_000 }).catch(() => undefined);
 }
 
@@ -117,7 +118,7 @@ try {
     const made = await book(second, `Booker${run}`);
     const appeared = await until(async () => (await events()).some((e) => e.includes(`Booker${run}`)), 45_000);
     const ev = (await events()).find((e) => e.includes(`Booker${run}`)) ?? "";
-    ok("R1.43 C2 (FO-3s4, AG04-D12): a public booking appears in the host's booking calendar as \"<type> — <booker>\"", made.status === 201 || made.status === 200 ? appeared && ev.includes("Free consultation (Sample) — Sample Booker") && ev.includes("My calendar (Sample)") : false, { made: made.status, ev });
+    ok("R1.43 C2 (FO-3s4, AG04-D12): a public booking appears in the host's booking calendar as \"<type> — <booker>\"", made.status === 201 || made.status === 200 ? appeared && ev.includes(`${SAMPLE_TYPE.name} — Sample Booker`) && ev.includes("My calendar (Sample)") : false, { made: made.status, ev });
     ok("R1.43 C2 (FO-3s4): the event carries no email or phone of the booker", appeared && !/@|\+1|555/.test(ev));
     ok("R1.43 C2 (FO-3s4): the booking's event row is WRITTEN", sql(`select string_agg(e.state::text, ',') from fo_calendar_event e join fo_booking b on b.id = e.booking_id where b.firm_id = '${A}' and b.starts_at = '${second}'`) === "WRITTEN");
 
@@ -131,7 +132,7 @@ try {
     await p.reload(); await p.locator('[data-calendar-state="connected"]').waitFor({ timeout: 20_000 });
     await p.locator("[data-calendar-disconnect]").click();
     const dialog = p.getByRole("dialog");
-    ok("R1.43 C3 (FO-3s5): Disconnect asks first, in the concept's words", (await dialog.getByText("Disconnect Google?", { exact: true }).count()) === 1 && (await dialog.getByText("Your slots will use your Expat Ready hours.", { exact: true }).count()) === 1);
+    ok("R1.43 C3 (FO-3s5): Disconnect asks first, in the concept's words", (await dialog.getByText("Disconnect Google?", { exact: true }).count()) === 1 && (await dialog.getByText("Your slots will use your ExpatReady hours.", { exact: true }).count()) === 1);
     await p.screenshot({ path: join(SHOTS, "c3-confirm-disconnect-1440.png"), fullPage: true });
     await p.locator("[data-calendar-confirm-disconnect]").click();
     await p.locator('[data-calendar-state="not-connected"]').waitFor({ timeout: 20_000 });

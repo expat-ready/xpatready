@@ -1,0 +1,42 @@
+# PIPE-247e: the Lead-gap alarm's test on GitHub, with no Mac: on a PR that changes the alarm, its decision table
+# (lead-gap.py --self-test: a 46-min Lead stamp, a 50-min Enforcer stamp, a missing and a future stamp and the 999-min
+# test gap all page; a recovery closes; both stamp readers on fixtures), a dry run of the test gap (it prints the issue
+# it would open) and a dry run that reads both real stamps; nothing is written: this job's token is read-only. The alarm: lead-gap.yml.
+name: lead-gap-test
+on:
+  pull_request:
+    paths:
+      - .github/workflows/lead-gap.yml
+      - .github/workflows/lead-gap-test.yml
+      - ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/lead-gap.py
+permissions: {}
+jobs:
+  self-test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions: { contents: read, issues: read }
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+          sparse-checkout: ai-workers/problem-1-pathway-setup-and-form-filling/product/tools
+      - name: decision table (must pass)
+        run: python3 -I ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/lead-gap.py --self-test
+      - name: test gap, dry run (must say GAP and action open or wait)
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          out=$(python3 -I ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/lead-gap.py run --dry-run --test-gap)
+          printf '%s\n' "$out"
+          grep -qE '^verdict  GAP · action (open|wait|remind)' <<<"$out"
+          ! grep -q '/statuses/' <<<"$out"   # a drill never sets a status on main
+      - name: both stamps readable from GitHub (real readers, dry run; passes whether or not the Mac is awake)
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          out=$(python3 -I ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/lead-gap.py run --dry-run)
+          printf '%s\n' "$out"
+          grep -q '^verdict ' <<<"$out"
+          ! grep -q 'no stamp could be read' <<<"$out"

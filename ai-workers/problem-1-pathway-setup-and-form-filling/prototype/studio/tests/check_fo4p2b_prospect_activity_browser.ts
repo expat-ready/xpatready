@@ -21,6 +21,7 @@ import { seedSampleFirmsFrontOffice } from "../api/src/front-office/firm-seed.ts
 import { seedSampleFirms } from "../api/src/platform/seed-sample-firms.ts";
 import { client, recorder } from "./runtime/api.ts";
 import launchLib from "../acceptance/lib/launch-options.cjs";
+import { answerConfirm } from "./lib/confirm-dialog.ts";   // IR-15: the app's own confirm dialog
 const { default: AxeBuilder } = createRequire(import.meta.url)("@axe-core/playwright") as typeof import("@axe-core/playwright");
 
 // The port and the copy's database, as run-suites.sh passes them (a lane prefix renames both).
@@ -63,6 +64,10 @@ try {
     const ctx = await browser.newContext({ viewport: { width, height: 900 } });
     let token = tA;
     await ctx.addInitScript(() => { const t = (window as unknown as { __t?: string }).__t; void t; });
+    // Retry fix (nightly 47732223162, PA6): CI can draw a frame late; focus left to a frame after a refetch was not back in
+    // the note box when the new line showed. Every frame here is 30 ms late, so that fails on any machine, every time.
+    await ctx.addInitScript(() => { const raf = window.requestAnimationFrame.bind(window), caf = window.cancelAnimationFrame.bind(window);
+      window.requestAnimationFrame = (cb) => window.setTimeout(() => raf(cb), 30); window.cancelAnimationFrame = (id) => { window.clearTimeout(id); caf(id); }; });
     const p = await ctx.newPage(); const errors: string[] = []; p.on("pageerror", (e) => errors.push(String(e)));
     const as = async (t: string) => { token = t; await p.goto(BASE); await p.evaluate((x) => sessionStorage.setItem("xr-staff-session", JSON.stringify({ token: x, expiresAt: Date.now() + 3_000_000 })), token); };
     const section = p.locator("[data-prospect-activity]");
@@ -130,12 +135,12 @@ try {
       const dlg = p.getByRole("dialog");
       await dlg.locator("[data-log-call-outcome]").selectOption("CONNECTED");
       await dlg.getByLabel("Notes (optional)").fill("typed, not saved");
-      p.once("dialog", (d) => void d.dismiss());
       await p.keyboard.press("Escape");
+      await answerConfirm(p, false);   // IR-15: the app's own dialog
       await p.waitForTimeout(400);
       ok("PA6 fail (break M2): Escape with typed data asks first; on No the panel stays with what was typed", (await dlg.count()) === 1 && (await dlg.getByLabel("Notes (optional)").inputValue()) === "typed, not saved");
-      p.once("dialog", (d) => void d.accept());
       await p.keyboard.press("Escape");
+      await answerConfirm(p, true);
       await dlg.waitFor({ state: "detached", timeout: 10000 });
       ok("PA6 pass: on Yes it closes and logs nothing", sql(`select count(*) from fo_call where prospect_id = '${PA}'`) === "1");
     }

@@ -1,16 +1,19 @@
 # PF-8c (checklist C20, map row 1): deploy the studio to the founder's AWS account (ca-central-1), with a way back.
-# Started by hand from main only (Actions → deploy → Run workflow). Nothing else starts it: no pull request, no tag, no
-# other branch, no fork. The gate job refuses them, and AWS trusts only this: staging's role trusts main; production's
+# Started two ways, both on main only (L-PIPE10, Lead 59, 8 Dec 2026): by itself on each push to main that changes the
+# studio folder or this file (staging only: the production job never runs on a push), and by hand (Actions → deploy →
+# Run workflow), the only way production deploys. Nothing else starts it: no pull request, no tag, no other branch, no
+# fork. The gate job refuses them, and AWS trusts only this: staging's role trusts main (a push to main presents the
+# same subject, ref:refs/heads/main, as a start by hand: the staging job has no environment); production's
 # role trusts only a job in the `production` environment, which GitHub runs only after its required reviewer approves
 # (deploy/cdk/lib/deploy-access.ts). Deploy by tag is a later row (Lead 6 on #4426): a tag can point at an unmerged
 # commit, whose own copy of this file would run (product/tools/write-token.py).
-#   gate        the run is this repository, started by hand from main
+#   gate        the run is this repository, a push to main or started by hand from main
 #   build       builds the image once (studio/Dockerfile) and pushes it to both stages' ECR repositories (staging's only
 #               while production is off); every later step names it by digest, never by tag
 #   staging     the migration task (prisma migrate deploy) from the new image, then the service (tools/rollback.sh: the
 #               stack's image digest parameter, ECS circuit breaker with rollback), then tools/deploy-smoke.sh; a failed
 #               smoke test puts the earlier digest back
-#   production  waits for the founder's approval (P-875), refuses a digest staging does not run now, then the same steps
+#   production  by hand only (never on a push); waits for the founder's approval (P-875), refuses a digest staging does not run now, then the same steps
 # Staging can deploy alone (3 Dec 2026, founder: staging alone first): while the variable AWS_PRODUCTION_DEPLOY_ROLE_ARN
 # is empty, the build pushes to staging's repository only and the production job is skipped, not failed. Production is
 # switched on by setting that variable (RUNBOOK-deploy.md §1).
@@ -27,6 +30,13 @@
 name: deploy
 on:
   workflow_dispatch:
+  # Staging deploys itself on each merge to main, only when the app or this file changes: a records-only or qa-only
+  # merge builds no image (L-PIPE10). Paths cannot use env; this is STUDIO below
+  push:
+    branches: [main]
+    paths:
+      - "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/**"
+      - ".github/workflows/deploy.yml"
 permissions: {}
 env:
   AWS_REGION: ca-central-1
@@ -43,7 +53,7 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           persist-credentials: false
-      - name: refuse a fork or any start but by hand from main
+      - name: refuse a fork or any start but a push to main or by hand from main
         id: check
         env:
           REPO: ${{ github.repository }}
@@ -54,7 +64,8 @@ jobs:
           PRODUCTION_ROLE: ${{ vars.AWS_PRODUCTION_DEPLOY_ROLE_ARN }}
         run: |
           [ "$REPO" = expat-ready/xpatready ] || { echo "::error::refused: deploys run only in expat-ready/xpatready, not $REPO"; exit 1; }
-          [ "$EVENT:$REF" = workflow_dispatch:refs/heads/main ] || { echo "::error::refused: a deploy starts by hand from main, not $EVENT on $REF"; exit 1; }
+          case "$EVENT:$REF" in workflow_dispatch:refs/heads/main|push:refs/heads/main) ;;
+            *) echo "::error::refused: a deploy starts on a push to main or by hand from main, not $EVENT on $REF"; exit 1 ;; esac
           printf '%s' "$STAGING_ROLE" | grep -qE '^arn:aws:iam::[0-9]{12}:role/xr-github-deploy-staging$' || { echo "::error::the repository variable AWS_STAGING_DEPLOY_ROLE_ARN is not the staging deploy role's ARN (RUNBOOK-deploy.md)"; exit 1; }
           # 3 Dec 2026, founder: staging alone first. Empty = production is off; a value must be the right role
           [ -z "$PRODUCTION_ROLE" ] || printf '%s' "$PRODUCTION_ROLE" | grep -qE '^arn:aws:iam::[0-9]{12}:role/xr-github-deploy-production$' || { echo "::error::the repository variable AWS_PRODUCTION_DEPLOY_ROLE_ARN is not the production deploy role's ARN (RUNBOOK-deploy.md)"; exit 1; }
@@ -80,6 +91,9 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions: { contents: read, id-token: write }
+    # One build at a time, as staging (P-371): a newer run replaces a waiting build, never the one building. Its own
+    # group, not deploy-staging: sharing that group would let run 2's waiting build cancel run 1's waiting staging job
+    concurrency: { group: deploy-staging-build, cancel-in-progress: false }
     env:
       ROLE_ARN: ${{ vars.AWS_STAGING_DEPLOY_ROLE_ARN }}
       PRODUCTION_ROLE: ${{ vars.AWS_PRODUCTION_DEPLOY_ROLE_ARN }}
@@ -230,7 +244,8 @@ jobs:
   production:
     needs: [gate, build, staging]
     # 3 Dec 2026, founder: staging alone first. No production role variable = this job is skipped (no approval asked)
-    if: vars.AWS_PRODUCTION_DEPLOY_ROLE_ARN != ''
+    # Never on a push (L-PIPE10): production deploys only by hand, after its environment's approval below
+    if: github.event_name == 'workflow_dispatch' && vars.AWS_PRODUCTION_DEPLOY_ROLE_ARN != ''
     runs-on: ubuntu-latest
     timeout-minutes: 120
     # P-875: the environment's required reviewer (the founder) approves before this job starts; its token's subject is

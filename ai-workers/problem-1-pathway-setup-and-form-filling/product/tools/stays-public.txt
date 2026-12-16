@@ -10,7 +10,6 @@
 .github/workflows/pr-suites.yml
 .github/workflows/safety.yml
 .github/workflows/skeleton.yml
-.github/workflows/studio-audit.yml
 .github/workflows/walk-report.yml
 .github/workflows/walks.yml
 .github/workflows/workflow-lint.yml

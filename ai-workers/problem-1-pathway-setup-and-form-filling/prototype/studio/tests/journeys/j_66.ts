@@ -81,7 +81,7 @@ try {
     if (!fc) {
       const card = p.locator(`${row(lineId)} [data-line-sign-in]`); await card.waitFor({ timeout: 15_000 });
       await card.getByLabel("Firm key").fill("sample-firm"); await card.getByLabel("Work email").fill(emailOf(OFFICER));
-      await card.getByRole("button", { name: "Sign in" }).click(); await card.waitFor({ state: "detached", timeout: 30_000 });
+      await card.getByRole("button", { name: "Sign in", exact: true }).click(); await card.waitFor({ state: "detached", timeout: 30_000 });
       const again = p.waitForEvent("filechooser", { timeout: 30_000 }); await choose(); fc = await again;
     }
     await fc.setFiles({ name, mimeType: "application/pdf", buffer });

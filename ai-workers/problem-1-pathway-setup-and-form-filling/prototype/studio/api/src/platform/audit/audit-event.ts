@@ -18,6 +18,7 @@ import { AuditEntry, CaseActor, CaseEntry, flattenValues, isCaseEntry, isOurStaf
 import { writeAuditWithAlarm } from "../observability/alerts.ts";
 import { actorTypeOfWord, auditContext } from "./context.ts";
 import { noteOurStaffLine } from "./access/tracker.ts";
+import { CASE_ENTITIES } from "../../case-feed.ts";   // IJ-4: a case entity is never our staff's line
 
 type Tx = Prisma.TransactionClient;
 export const PLATFORM_AUDIT_WORKSPACE = "platform-audit";
@@ -105,15 +106,32 @@ export class AuditEventAdapter implements AuditPort<Tx> {
       if (ctx?.firmId) ids.firmId = ctx.firmId;
       // An actor word with no type is refused in the insert trigger's own words (AUD-1a, BR-3: never inferred), naming it.
       const word = (entry as { actor?: unknown })?.actor;
-      if (!CaseActor.safeParse(word).success) throw new AuditRefused(`audit line refused: the actor word '${String(word).replace(/'/g, "''").slice(0, 200)}' has no actor type (staff:<id>, person:<id>, system:<door>, seed:<row> or a simulated person's id)`);
-      const e = CaseEntry.parse(entry);
-      // AUD-3a: a case-side line has no word for our staff (CaseActor), so our staff's request writes none there.
-      if (ctx?.actorType === "OUR_STAFF") throw new AuditRefused(`audit line refused: this request is our staff's (OUR_STAFF); our staff write no case-side line`);
+      if (!CaseActor.safeParse(word).success) throw new AuditRefused(`audit line refused: the actor word '${String(word).replace(/'/g, "''").slice(0, 200)}' has no actor type (staff:<id>, ourstaff:<id>, person:<id>, system:<door>, seed:<row> or a simulated person's id)`);
+      const parsed = CaseEntry.parse(entry);
+      // AUD-3a: our staff write no case-side line. IJ-4 (P-841): in a request our staff make (today the Studio door's,
+      // features/studio-staff-door.ts), a line under their own word (ourstaff:<id>) is accepted, and only when it is not
+      // a case's: no case id, no case entity (case-feed.ts CASE_ENTITIES) and no firm (checked below once the firm is
+      // resolved). Their word is never written in another person's signed-in request.
+      // Review I1 (IJ-4 round 1): a configuration step's automatic line (Audit.log's system:studio or system:rules, an
+      // approval returned by its in-transaction re-check) written in that request names the request's own staff member,
+      // as touchFirm and touchPlatform do (firm-scope.ts): in a signed-in request a line names the request's own actor.
+      const ourRequest = ctx?.actorType === "OUR_STAFF" && !!ctx.actor?.startsWith("ourstaff:");
+      const e = ourRequest && parsed.actor.startsWith("system:") ? { ...parsed, actor: ctx!.actor! } : parsed;
+      const ours = e.actor.startsWith("ourstaff:");
+      // Breaker M1 on #6888: a configuration step that runs after the request that started it (a form finder or an AI
+      // draft step, core.ts starterOf) writes under its starter's own word outside any signed-in request (no person in
+      // the context, or a job's SYSTEM). Inside a firm's or a client's signed-in request our staff's word stays refused.
+      const signedInOther = ctx?.actorType === "FIRM_STAFF" || ctx?.actorType === "CLIENT";
+      if (ours ? signedInOther : ctx?.actorType === "OUR_STAFF") throw new AuditRefused(ours
+        ? `audit line refused: ${e.actor} is our staff's word, never written in another person's signed-in request`
+        : `audit line refused: this request is our staff's (OUR_STAFF), so its line names them as ourstaff:<id>, not ${e.actor}`);
+      if (ours && (e.caseId || CASE_ENTITIES.has(e.entity) || e.firmId)) throw new AuditRefused(`audit line refused: our staff (${e.actor}) write configuration lines only, never a case's or a firm's`);
       if (ctx?.actor && e.actor !== ctx.actor) throw new AuditRefused(`audit line refused: the line names ${e.actor}, but this request is ${ctx.actor}'s`);
       const caseFirm = e.caseId ? await caseFirmOf(tx, e.caseId) : undefined;
       const named = e.firmId?.toLowerCase(), scope = ctx?.firmId?.toLowerCase();
       if (caseFirm && scope && caseFirm !== scope) throw new AuditRefused(`audit line refused: case ${e.caseId} belongs to firm ${caseFirm}, but this request or job acts for firm ${scope} (a line never lands on another firm's trail)`);
       const firmId = caseFirm ?? scope ?? named ?? null;
+      if (ours && firmId) throw new AuditRefused(`audit line refused: our staff (${e.actor}) write configuration lines only, never a firm's (this one resolved to firm ${firmId})`);
       if (named && named !== firmId) throw new AuditRefused(`audit line refused: the line names firm ${named}, but its ${caseFirm ? "case's" : "request's or job's"} firm is ${firmId ?? "none"} (a line never lands on another firm's trail)`);
       if (firmId) ids.firmId = firmId;
       await tx.auditEvent.create({
@@ -128,11 +146,15 @@ export class AuditEventAdapter implements AuditPort<Tx> {
 /** R1.8 (QA-595): a case's own platform firm, read in the caller's transaction: runtime_case.firm_id, else its firm key's
  *  platform firm through CS-W1's one narrow lookup (it reads past PF-12's wall and returns only the id). A case id with no
  *  case is refused: a line about a case nobody can find never takes a firm by guess. A case whose firm key has no platform
- *  firm yet (a Sample firm before its seed) gives undefined: the request's or job's firm applies, as before. */
+ *  firm yet (a Sample firm before its seed) gives undefined: the request's or job's firm applies, as before.
+ *  CS-W4 part 3b (QA-897): runtime_case is walled, so the case is read through CS-W3's narrow case_lookup.case_firm_of_case
+ *  (it reads past the walls and returns only the firm id), never directly: a line written with no firm set, or in another
+ *  firm's scope, still finds its case's firm, as before the wall. runtime_case.firm_id is NOT NULL, so a NULL answer means
+ *  no such case. */
 async function caseFirmOf(tx: Tx, caseId: string): Promise<string | undefined> {
-  const rows = await tx.$queryRaw<{ firm: string | null }[]>`select coalesce(c.firm_id, case_lookup.case_firm_id_of_key(c.firm_key))::text as firm from runtime_case c where c.id = ${caseId}::uuid`;
-  if (!rows.length) throw new AuditRefused(`audit line refused: the line names case ${caseId}, which does not exist`);
-  return rows[0].firm?.toLowerCase() ?? undefined;
+  const rows = await tx.$queryRaw<{ firm: string | null }[]>`select case_lookup.case_firm_of_case(${caseId}::uuid)::text as firm`;
+  if (!rows[0]?.firm) throw new AuditRefused(`audit line refused: the line names case ${caseId}, which does not exist`);
+  return rows[0].firm.toLowerCase();
 }
 
 /** The one instance modules use (`auditEvent.record(tx, …)`). */

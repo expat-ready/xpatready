@@ -63,36 +63,40 @@ export function OpeningTeam({ firm, value, onChange, errors }: { firm: ReturnTyp
 /** The case header's team chip (frame 2) and, for the firm admin, "Change". */
 export function CaseTeamChip({ caseId, line }: { caseId: string; line: CaseTeamLine }) {
   const [open, setOpen] = React.useState(false);
+  // PL-11 (breaker r1 m1, WCAG 2.4.3): the dialog opens from state, not a Radix trigger, so the shared Dialog's returnFocus
+  // names "Case team" as where focus goes back on close.
+  const opener = React.useRef<HTMLButtonElement>(null);
   const rep = line.representative, offs = line.officers.map((o) => o.name).join(", ");
   return (
-    <div className="mt-1.5 flex flex-wrap items-center gap-2 text-[13px]" data-testid="case-team">
+    <div className="mt-1.5 flex flex-wrap items-center gap-2 text-sm" data-testid="case-team">
       <span className="rounded-full border border-border px-2.5 py-0.5" title="Representative of record (licensed, on IMM 5476) · case officers. The firm admin changes them, with history; a new representative asks for a new IMM 5476.">
         {rep ? <>{rep.name}{rep.licence ? <span className="text-text-muted"> · {rep.licence.body} {rep.licence.number}</span> : null}</> : <span className="text-warn">No representative of record yet</span>}
         <span className="text-text-muted"> · </span>{offs || <span className="text-text-muted">no case officer</span>}
       </span>
       <TeamStandIn />
-      <Button size="sm" variant="ghost" onClick={() => setOpen(true)}><Pencil aria-hidden />Case team</Button>
-      {open ? <TeamDialog caseId={caseId} close={() => setOpen(false)} /> : null}
+      <Button ref={opener} size="sm" variant="ghost" onClick={() => setOpen(true)} data-case-team-open><Pencil aria-hidden />Case team</Button>
+      {open ? <TeamDialog caseId={caseId} close={() => setOpen(false)} returnFocus={() => opener.current} /> : null}
     </div>
   );
 }
 
-function TeamDialog({ caseId, close }: { caseId: string; close: () => void }) {
+function TeamDialog({ caseId, close, returnFocus }: { caseId: string; close: () => void; returnFocus: () => HTMLElement | null }) {
   const team = useApi<TeamView>(["runtime", "team", caseId], `/runtime/cases/${caseId}/team`);
   const firm = useFirm();
   const [rep, setRep] = React.useState(""), [reason, setReason] = React.useState(""), [add, setAdd] = React.useState("");
   const [ending, setEnding] = React.useState<string | null>(null), [endWhy, setEndWhy] = React.useState("");
   const [err, setErr] = React.useState<Record<string, string>>({});
   // An error goes under its own field (break m3): the person chosen, or the reason; a refusal with no field under the reason.
+  // QA-297: only there (errorsInPlace): no toast repeats it or stays beside the success toast.
   const onErr = (field: string) => (e: Error) => { const user = e instanceof ApiError ? e.field("userId") : null, why = e instanceof ApiError ? e.field("reason") : null; setErr({ [`${field}User`]: user ?? "", [field]: why ?? (user ? "" : e.message) }); };
-  const change = useAction(() => api(`/runtime/cases/${caseId}/team/representative`, { method: "PUT", json: { userId: rep, reason, expectedRepresentative: team.data?.representative?.id ?? null } }), { success: "Representative of record changed: a new IMM 5476 is needed", invalidate: [["runtime"]], onDone: () => { setRep(""); setReason(""); setErr({}); } });
-  const addOff = useAction(() => api(`/runtime/cases/${caseId}/team/officers`, { method: "POST", json: { userId: add } }), { success: "Case officer assigned", invalidate: [["runtime"]], onDone: () => { setAdd(""); setErr({}); } });
-  const endOff = useAction(() => api(`/runtime/cases/${caseId}/team/officers/${ending}/end`, { method: "POST", json: { reason: endWhy } }), { success: "Case officer taken off the case", invalidate: [["runtime"]], onDone: () => { setEnding(null); setEndWhy(""); setErr({}); } });
+  const change = useAction(() => api(`/runtime/cases/${caseId}/team/representative`, { method: "PUT", json: { userId: rep, reason, expectedRepresentative: team.data?.representative?.id ?? null } }), { success: "Representative of record changed: a new IMM 5476 is needed", invalidate: [["runtime"]], onDone: () => { setRep(""); setReason(""); setErr({}); }, errorsInPlace: true });
+  const addOff = useAction(() => api(`/runtime/cases/${caseId}/team/officers`, { method: "POST", json: { userId: add } }), { success: "Case officer assigned", invalidate: [["runtime"]], onDone: () => { setAdd(""); setErr({}); }, errorsInPlace: true });
+  const endOff = useAction(() => api(`/runtime/cases/${caseId}/team/officers/${ending}/end`, { method: "POST", json: { reason: endWhy } }), { success: "Case officer taken off the case", invalidate: [["runtime"]], onDone: () => { setEnding(null); setEndWhy(""); setErr({}); }, errorsInPlace: true });
   const t = team.data, f = firm.data;
   const repChoices = f?.users.filter((u) => u.may_represent && u.id !== t?.representative?.id) ?? [];
   const addChoices = f?.users.filter((u) => u.may_be_officer && !t?.officers.some((o) => o.id === u.id)) ?? [];
   return (
-    <Dialog open onOpenChange={(o) => { if (!o) close(); }} wide title="Case team" description={<span className="inline-flex items-center gap-2">The representative of record and the case officers, with their history. <TeamStandIn /></span>}
+    <Dialog open onOpenChange={(o) => { if (!o) close(); }} returnFocus={returnFocus} wide title="Case team" description={<span className="inline-flex items-center gap-2">The representative of record and the case officers, with their history. <TeamStandIn /></span>}
       footer={<Button variant="ghost" onClick={close}>Close</Button>}>
       {team.isLoading || firm.isLoading ? <Skeleton className="h-40 w-full" /> : team.isError ? <Notice tone="danger" title="The case team could not be read">{(team.error as Error).message}</Notice> : (
         <div className="space-y-5 text-sm">
@@ -100,7 +104,7 @@ function TeamDialog({ caseId, close }: { caseId: string; close: () => void }) {
           <section aria-labelledby="t-rep" className="space-y-2">
             <h3 id="t-rep" className="font-semibold">Representative of record</h3>
             <p>{t!.representative ? <>{t!.representative.name} · {licenceText(t!.representative.licence)} <span className="text-text-muted">since {when(t!.representative.since)}</span></> : "None yet."}</p>
-            {t!.imm5476.facts ? <p className="text-xs text-text-muted">IMM 5476 fills: membership number {t!.imm5476.facts["representative.membership_id"]}, category {t!.imm5476.facts["representative.representative_category"]?.toUpperCase()} (Sample).</p> : null}
+            {t!.imm5476.facts ? <p className="text-xs text-text-muted">IMM 5476 fills: membership number {t!.imm5476.facts["representative.membership_id"]}, category {t!.imm5476.facts["representative.representative_category"]?.toUpperCase()}.</p> : null}
             {t!.may_assign ? (repChoices.length ? (
               <form className="grid gap-2 sm:grid-cols-[1fr_2fr_auto] sm:items-end" onSubmit={(e) => { e.preventDefault(); change.mutate(undefined, { onError: onErr("rep") }); }}>
                 <Field label="Change to" error={err.repUser || null}><Select value={rep} onChange={(e) => setRep(e.target.value)}><option value="">Choose…</option>{repChoices.map((u) => <option key={u.id} value={u.id}>{u.name} · {licenceText(u.licence)}</option>)}</Select></Field>
@@ -132,7 +136,7 @@ function TeamDialog({ caseId, close }: { caseId: string; close: () => void }) {
           </section>
           <section aria-labelledby="t-hist" className="space-y-2">
             <h3 id="t-hist" className="flex items-center gap-1.5 font-semibold"><History className="size-4" aria-hidden />History</h3>
-            <ul className="space-y-1 text-[13px]">{t!.history.map((h, i) => (
+            <ul className="space-y-1 text-sm">{t!.history.map((h, i) => (
               <li key={i} className="flex flex-wrap gap-x-2"><span className="font-medium">{h.user}</span><Pill>{h.role === "LEAD_REPRESENTATIVE" ? "Representative of record" : "Case officer"}</Pill>
                 <span className="text-text-muted">from {when(h.assigned_at)} by {h.assigned_by}{h.ended_at ? ` to ${when(h.ended_at)} by ${h.ended_by}` : " · now"}</span>{h.reason ? <span className="[overflow-wrap:anywhere]">“{h.reason}”</span> : null}</li>))}
             </ul>

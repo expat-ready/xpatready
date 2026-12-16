@@ -25,7 +25,7 @@ try {
   const p = await (await browser.newContext({ viewport: { width: 1024, height: 800 } })).newPage();
   await p.route(/stripe\.com/, (r) => r.abort());
   await p.goto(`${BASE}/account`);
-  await p.getByLabel("Firm key").fill("sample-solo"); await p.getByLabel("Work email").fill(owner); await p.getByRole("button", { name: "Sign in" }).click();
+  await p.getByLabel("Firm key").fill("sample-solo"); await p.getByLabel("Work email").fill(owner); await p.getByRole("button", { name: "Sign in", exact: true }).click();
   await p.waitForTimeout(3000);
   for (const path of ["/home", "/tasks"]) {
     await p.goto(`${BASE}${path}`); await p.waitForTimeout(3000);

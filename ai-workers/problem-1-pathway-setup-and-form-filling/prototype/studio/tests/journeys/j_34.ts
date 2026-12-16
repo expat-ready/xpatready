@@ -87,7 +87,7 @@ const signInOnScreen = async (p: Page, email: string) => {
   await card.waitFor({ timeout: 60_000 });
   await card.getByLabel(/Firm/).fill("sample-firm");
   await card.getByLabel(/Work email/).fill(email);
-  await card.getByRole("button", { name: "Sign in" }).click();
+  await card.getByRole("button", { name: "Sign in", exact: true }).click();
   await p.locator("[data-stand-in-sign-in]").waitFor({ state: "detached", timeout: 30_000 }).catch(() => undefined);
 };
 let fromList = false;   // review r1 Nit 1: W1 says the client was opened from the Clients list's own link

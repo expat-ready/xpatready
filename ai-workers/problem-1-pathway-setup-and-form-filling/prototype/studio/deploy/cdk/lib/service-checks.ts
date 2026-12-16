@@ -1,9 +1,10 @@
 // PF-8b's checks over a synthesized template: pure functions returning plain-words findings (empty = pass), run on the
 // real stacks (must pass) and on broken copies (must fail) by test/service.test.ts, as PF-8a's checks.ts does.
 import type { Template } from "./checks.ts";
-import { CERT_ARN_PATTERN, CHALLENGE_MINUTES, NO_DOMAIN, SIGN_IN_ACTIONS, importedSecretName, templateStage } from "./service.ts";
+import { CERT_ARN_PATTERN, CHALLENGE_MINUTES, NO_DOMAIN, SES_SENDER_PATTERN, SES_SEND_ACTIONS, SIGN_IN_ACTIONS, STAFF_REFRESH_MINUTES, SYSTEM_IDENTITY_STAGES, importedSecretName, templateStage } from "./service.ts";
 import { DISTRIBUTION_ID, EDGE, HSTS_SECONDS, LB_IDLE_SECONDS, ORIGIN_HEADER, ORIGIN_KEEPALIVE_SECONDS, ORIGIN_READ_SECONDS, PREFIX_LIST_PATTERN, VIEWER_TLS_HEADER, VIEWER_TLS_OK } from "./edge.ts";
 import { edgeLogBuckets, lockedBuckets, scanRolesOf } from "./checks.ts";
+import { webAclArnPattern, webAclName } from "./waf.ts";
 import { MALWARE_SCAN_SERVICE, MANAGED_RULE, VALIDATION_OBJECT } from "./malware-scan.ts";
 import { ARCHIVE_WRITE_ONLY_ROLE, archiveIds } from "./audit-archive.ts";
 export { SIGN_IN_ACTIONS };
@@ -227,13 +228,16 @@ export function wildcardFindings(t: Template, domain: string): string[] {
   return out;
 }
 
-/** SES: the identity signs with DKIM (its three CNAMEs published), SPF on the MAIL FROM domain, a DMARC record. */
+/** SES: the identity signs with DKIM (no key length other than 2048-bit, PL-4 and STAGING-DKIM-UNBLOCK: the template
+ * carries none, SES's Easy DKIM default is 2048; its three CNAMEs published), SPF on the MAIL FROM domain, a DMARC record. */
 export function mailFindings(t: Template, domain: string): string[] {
   const out: string[] = [];
   const ids = all(t, "AWS::SES::EmailIdentity").filter(([, r]) => r.Properties?.EmailIdentity === domain);
   if (!ids.length) return [`no SES identity for ${domain}`];
   const [id, r] = ids[0];
   if (g(r.Properties, "DkimAttributes", "SigningEnabled") !== true) out.push(`${id}: DKIM signing off`);
+  const keyLength = g(r.Properties, "DkimSigningAttributes", "NextSigningKeyLength");
+  if (keyLength !== undefined && keyLength !== "RSA_2048_BIT") out.push(`${id}: DKIM key length ${JSON.stringify(keyLength)}, not RSA_2048_BIT`);
   const recs = all(t, "AWS::Route53::RecordSet").map(([, x]) => x.Properties ?? {});
   if (recs.filter((x) => x.Type === "CNAME" && json(x.Name).includes(`"${id}"`) && json(x.Name).includes("DkimDNSTokenName")).length !== 3) out.push(`${id}: the three DKIM records are not published`);
   const from = g(r.Properties, "MailFromAttributes", "MailFromDomain");
@@ -312,7 +316,7 @@ const passkeyClients = (t: Template, poolId: string) => all(t, "AWS::Cognito::Us
  *  verification required, a verified passkey counting as both steps (MULTI_FACTOR_WITH_USER_VERIFICATION; never a
  *  passkey alone without verification), the relying party the stack's domain and a tier that has these (Essentials or
  *  Plus). With no domain: a password only and no passkey setting at all. Both (PF-4bs): its app client allows exactly the
- *  admin password flow and refresh (the pool's passkey half waits for the passkey row), a 15-minute challenge, no
+ *  admin password flow and refresh, plus USER_AUTH with a domain (R1.5 PF-4bp-stg), a 15-minute challenge, no
  *  existence errors. */
 function passkeyFindings(t: Template, id: string, p: Res, domain: string): string[] {
   const out: string[] = [], P = p.Properties ?? {};
@@ -323,10 +327,17 @@ function passkeyFindings(t: Template, id: string, p: Res, domain: string): strin
   if (json(arr(P.EnabledMfas)) !== json(["SOFTWARE_TOKEN_MFA"])) out.push(`${id}: second steps ${json(P.EnabledMfas)}, not the authenticator app only`);
   if (P.DeviceConfiguration !== undefined) out.push(`${id}: remembered devices ${json(P.DeviceConfiguration)} could skip the second step`);
   // PF-4bs (Lead 23, 24 Nov), both modes: only our API signs a staff member in (the admin password flow) and refreshes;
-  // SRP and USER_AUTH stay off until passkeys are built, so the public client id goes around nothing; a challenge lasts
+  // the separate SRP and password flows stay off; USER_AUTH only with a domain (R1.5 PF-4bp-stg: Cognito refuses the
+  // passkey calls on a token from a client without it; it offers a password first factor itself, still with the app code,
+  // or a verifying passkey, at Cognito around our door: the tech lead's acceptance asked on the PR); a challenge lasts
   // CHALLENGE_MINUTES; a refusal never says whether the person exists
-  if (json(flows) !== json(["ALLOW_ADMIN_USER_PASSWORD_AUTH", "ALLOW_REFRESH_TOKEN_AUTH"])) out.push(`${id}: its app client allows ${json(flows)}, not the admin password flow and refresh only (PF-4bs)`);
+  const wantFlows = domain === NO_DOMAIN ? ["ALLOW_ADMIN_USER_PASSWORD_AUTH", "ALLOW_REFRESH_TOKEN_AUTH"] : ["ALLOW_ADMIN_USER_PASSWORD_AUTH", "ALLOW_REFRESH_TOKEN_AUTH", "ALLOW_USER_AUTH"];
+  if (json(flows) !== json(wantFlows)) out.push(`${id}: its app client allows ${json(flows)}, not ${domain === NO_DOMAIN ? "the admin password flow and refresh only (PF-4bs)" : "the admin password flow, refresh and USER_AUTH only (PF-4bs, R1.5 PF-4bp-stg)"}`);
   if (client?.Properties?.AuthSessionValidity !== CHALLENGE_MINUTES) out.push(`${id}: its app client's sign-in challenge lasts ${json(client?.Properties?.AuthSessionValidity)} minutes, not ${CHALLENGE_MINUTES}`);
+  // PF-4br part 2 (AG1-D20 (2), the tech lead on #5530): the firm staff client's refresh token lasts 28 days
+  // (STAFF_REFRESH_DAYS), in minutes; any other life or unit is a finding
+  if (/-staff$/.test(String(P.UserPoolName)) && !/-own-staff$/.test(String(P.UserPoolName)) && (client?.Properties?.RefreshTokenValidity !== STAFF_REFRESH_MINUTES || g(client, "Properties", "TokenValidityUnits", "RefreshToken") !== "minutes"))
+    out.push(`${id}: its app client's refresh token lasts ${json(client?.Properties?.RefreshTokenValidity)} ${json(g(client, "Properties", "TokenValidityUnits", "RefreshToken") ?? "days")}, not ${STAFF_REFRESH_MINUTES} minutes (PF-4br: 28 days, AG1-D20 (2))`);
   if (client?.Properties?.PreventUserExistenceErrors !== "ENABLED") out.push(`${id}: its app client tells whether a person exists (PreventUserExistenceErrors ${json(client?.Properties?.PreventUserExistenceErrors)})`);
   if (domain === NO_DOMAIN) {
     if (first.length && json(first) !== json(["PASSWORD"])) out.push(`${id}: first sign-in factors ${json(first)}, not a password only (no domain)`);
@@ -343,6 +354,9 @@ function passkeyFindings(t: Template, id: string, p: Res, domain: string): strin
     if (c.Properties?.AuthSessionValidity !== CHALLENGE_MINUTES) out.push(`${cid}: the Passkey client's sign-in challenge lasts ${json(c.Properties?.AuthSessionValidity)} minutes, not ${CHALLENGE_MINUTES}`);
     if (c.Properties?.PreventUserExistenceErrors !== "ENABLED") out.push(`${cid}: the Passkey client tells whether a person exists`);
     if (c.Properties?.AllowedOAuthFlowsUserPoolClient === true || c.Properties?.CallbackURLs !== undefined) out.push(`${cid}: the Passkey client has OAuth flows or callbacks`);
+    // PF-4br part 2 (Lead 45 on #5530): the firm staff pool's Passkey client keeps the App client's 28-day refresh life
+    if (/-staff$/.test(String(P.UserPoolName)) && !/-own-staff$/.test(String(P.UserPoolName)) && (c.Properties?.RefreshTokenValidity !== STAFF_REFRESH_MINUTES || g(c, "Properties", "TokenValidityUnits", "RefreshToken") !== "minutes"))
+      out.push(`${cid}: the Passkey client's refresh token lasts ${json(c.Properties?.RefreshTokenValidity)} ${json(g(c, "Properties", "TokenValidityUnits", "RefreshToken") ?? "days")}, not ${STAFF_REFRESH_MINUTES} minutes (PF-4br: 28 days, AG1-D20 (2))`);
   }
   if (json([...first].sort()) !== json(["PASSWORD", "WEB_AUTHN"])) out.push(`${id}: first sign-in factors ${json(first)}, not exactly a password and a passkey (QA-643)`);
   if (P.WebAuthnUserVerification !== "required") out.push(`${id}: passkey user verification ${json(P.WebAuthnUserVerification)}, not required`);
@@ -393,15 +407,50 @@ export function addressSuffixFindings(t: Template, domain: string): string[] {
 }
 
 /** PF-8b F3, no-domain mode (`-c xr:domain=none`, staging only): no hosted zone, DNS record, ACM-issued certificate or SES
- *  identity, and no SES grant; every HTTPS listener serves the one imported certificate (xr:certArn, an ACM ARN in
+ *  identity, and no SES grant but the sender's (SES-SENDER); every HTTPS listener serves the one imported certificate (xr:certArn, an ACM ARN in
  *  ca-central-1, written into the template; no parameter); the app's PLATFORM_ADDRESS_SUFFIX is the load balancer's AWS name, and the load
  *  balancer's fixed name is lower case (the loader refuses capitals). */
-/** No domain (F3 and PF-8cf's edge mode): no hosted zone, DNS record, ACM-issued certificate, SES identity or SES grant. */
+/** No domain (F3 and PF-8cf's edge mode): no hosted zone, DNS record, ACM-issued certificate or SES identity, and no SES
+ *  grant but the sender's own (SES-SENDER: senderFindings). */
 function domainlessFindings(t: Template): string[] {
   const out: string[] = [];
   for (const type of ["AWS::Route53::HostedZone", "AWS::Route53::RecordSet", "AWS::CertificateManager::Certificate", "AWS::SES::EmailIdentity"])
     for (const [id] of all(t, type)) out.push(`${id}: ${type} in no-domain mode`);
-  for (const [id, r] of all(t, "AWS::IAM::Policy")) if (json(g(r, "Properties", "PolicyDocument")).includes('"ses:')) out.push(`${id}: an SES grant in no-domain mode`);
+  out.push(...senderFindings(t, NO_DOMAIN));
+  return out;
+}
+
+/** SES-SENDER (R1.1, Lead 46): the service's task sets PLATFORM_SES_SENDER (PF-24's loader refuses test or production
+ *  without it, so no email would leave) to one bare address, once. A domain stack: an address of its own domain (the SES
+ *  identity it verifies; mailFindings). No domain: the stack verifies nothing, so the task may send only as that address:
+ *  exactly one SES statement, SES's two send actions on this account's ca-central-1 identity of that address, on the
+ *  service's task role; no other SES action, identity or role. */
+export function senderFindings(t: Template, domain: string): string[] {
+  const out: string[] = [];
+  const { service } = taskDefinitions(t);
+  if (!service) return ["no task definition run by the service"];
+  const vals = containers(service[1]).flatMap((c) => (c.Environment ?? []).filter((e) => e.Name === "PLATFORM_SES_SENDER").map((e) => e.Value));
+  const v = vals[0];
+  if (vals.length !== 1) out.push(`PLATFORM_SES_SENDER is set ${vals.length} times on the service's task, not once (PF-24's loader refuses test or production without it)`);
+  if (vals.length && (typeof v !== "string" || !SES_SENDER_PATTERN.test(v))) out.push(`PLATFORM_SES_SENDER is ${json(v)}, not one bare email address`);
+  const sender = typeof v === "string" ? v : "";
+  const statements: [string, Record<string, unknown>, string[]][] = [];   // [policy, statement, roles]
+  for (const [id, r] of all(t, "AWS::IAM::Policy")) for (const st of arr(g(r, "Properties", "PolicyDocument", "Statement")) as Record<string, unknown>[])
+    if (json(st.Action).includes('"ses:')) statements.push([id, st, arr(r.Properties?.Roles).map((x) => refId(x) ?? json(x))]);
+  for (const [, r] of all(t, "AWS::IAM::Role")) for (const ip of arr(r.Properties?.Policies)) if (json(g(ip, "PolicyDocument")).includes('"ses:')) out.push("an SES grant inline on a role (only the task role's policy may hold the sender's)");
+  if (domain !== NO_DOMAIN) {
+    if (sender && !sender.toLowerCase().endsWith(`@${domain}`)) out.push(`PLATFORM_SES_SENDER ${json(sender)} is not an address @${domain}, the SES identity this stack verifies`);
+    return out;
+  }
+  const role = refId(service[1].Properties?.TaskRoleArn) ?? "";
+  const identity = json({ "Fn::Join": ["", ["arn:", { Ref: "AWS::Partition" }, ":ses:ca-central-1:", { Ref: "AWS::AccountId" }, `:identity/${sender}`]] });
+  if (statements.length !== 1) out.push(`${statements.length} SES statements in no-domain mode, not one: the task's send grant on the sender's identity`);
+  for (const [id, st, roles] of statements) {
+    if (st.Effect !== "Allow" || st.Condition !== undefined || st.NotAction !== undefined || st.NotResource !== undefined) out.push(`${id}: an SES statement that is not a plain Allow`);
+    if (json([...arr(Array.isArray(st.Action) ? st.Action : [st.Action])].sort()) !== json([...SES_SEND_ACTIONS].sort())) out.push(`${id}: allows ${json(st.Action)}, not exactly ${SES_SEND_ACTIONS.join(" and ")}`);
+    if (json(st.Resource) !== identity) out.push(`${id}: an SES grant on ${json(st.Resource)}, not only the sender's identity (PLATFORM_SES_SENDER) in ca-central-1`);
+    if (json(roles) !== json([role])) out.push(`${id}: the SES grant is on ${json(roles)}, not only the service's task role`);
+  }
   return out;
 }
 
@@ -517,6 +566,45 @@ export function signInTaskFindings(t: Template, stage: string): string[] {
     }
   }
   if (exact !== 1) out.push(`the task role lacks the sign-in grant (exactly ${SIGN_IN_ACTIONS.length} actions on the staff pool's ARN, once): found ${exact}`);
+  return out;
+}
+
+/** STAGING-SYSTEM-POOL (Lead 2's ruling on #6529): where SYSTEM_IDENTITY_STAGES names the stage, the service's container
+ *  sets PLATFORM_SYSTEM_IDENTITY=cognito, PLATFORM_SYSTEM_COGNITO_USER_POOL_ID as a plain Ref to the pool named
+ *  xr-<stage>-own-staff (never the firm staff's pool: SA-7-1) and PLATFORM_SYSTEM_COGNITO_CLIENT_ID as a plain Ref to that
+ *  pool's one App client (no secret), each once, and that pool requires two-step sign-in (P-567). Elsewhere none of
+ *  PLATFORM_SYSTEM_* is set. Never the local stand-in or its key, on any stage or task definition (the loader refuses
+ *  them outside local; this keeps them out of the template too). */
+export function systemIdentityFindings(t: Template, stage: "staging" | "production", stages: readonly string[] = SYSTEM_IDENTITY_STAGES): string[] {
+  const out: string[] = [];
+  const { service } = taskDefinitions(t);
+  if (!service) return ["no task definition run by the service"];
+  const items = containers(service[1]).flatMap((c) => [...(c.Environment ?? []).map((x) => [x.Name, x.Value] as const), ...(c.Secrets ?? []).map((x) => [x.Name, x.ValueFrom] as const)]);
+  const sys = items.filter(([n]) => n.startsWith("PLATFORM_SYSTEM_"));
+  for (const [id, td] of all(t, "AWS::ECS::TaskDefinition")) for (const c of containers(td)) for (const x of [...(c.Environment ?? []), ...(c.Secrets ?? [])])
+    if (x.Name === "PLATFORM_SYSTEM_LOCAL_SECRET" || (x.Name === "PLATFORM_SYSTEM_IDENTITY" && json((x as { Value?: unknown }).Value) !== json("cognito"))) out.push(`${id}/${c.Name}: ${x.Name} names the local stand-in (never outside a local copy)`);
+  // break m4: only the service's task definition (which the staging reset also runs) signs our staff in; any other one
+  // (the migration task, a later one) carries none of these settings
+  for (const [id, td] of all(t, "AWS::ECS::TaskDefinition")) if (id !== service[0]) for (const c of containers(td)) for (const x of [...(c.Environment ?? []), ...(c.Secrets ?? [])])
+    if (x.Name.startsWith("PLATFORM_SYSTEM_")) out.push(`${id}/${c.Name}: ${x.Name} on a task definition the service does not run (only the service signs our own staff in)`);
+  if (!stages.includes(stage)) {
+    for (const [n] of sys) out.push(`the service sets ${n} on ${stage}, which signs no ExpatReady staff in yet (SYSTEM_IDENTITY_STAGES)`);
+    return out;
+  }
+  const want = ["PLATFORM_SYSTEM_COGNITO_CLIENT_ID", "PLATFORM_SYSTEM_COGNITO_USER_POOL_ID", "PLATFORM_SYSTEM_IDENTITY"];
+  if (json(sys.map(([n]) => n).sort()) !== json(want)) out.push(`the service's settings for our own staff are ${json(sys.map(([n]) => n))}, not exactly ${json(want)}, each once`);
+  const val = (n: string) => sys.find(([x]) => x === n)?.[1];
+  if (json(val("PLATFORM_SYSTEM_IDENTITY")) !== json("cognito")) out.push(`PLATFORM_SYSTEM_IDENTITY is ${json(val("PLATFORM_SYSTEM_IDENTITY"))}, not "cognito"`);
+  const own = all(t, "AWS::Cognito::UserPool").filter(([, p]) => String(p.Properties?.UserPoolName) === `xr-${stage}-own-staff`);
+  const ownId = own.length === 1 ? own[0][0] : undefined;
+  if (!ownId) out.push(`${own.length} pools named xr-${stage}-own-staff, not one`);
+  else if (own[0][1].Properties?.MfaConfiguration !== "ON") out.push(`${ownId}: our own staff's pool without required two-step sign-in (P-567)`);
+  const pv = val("PLATFORM_SYSTEM_COGNITO_USER_POOL_ID");
+  if (!ownId || json(pv) !== json({ Ref: ownId })) out.push(`PLATFORM_SYSTEM_COGNITO_USER_POOL_ID is ${json(pv)}, not a plain Ref to xr-${stage}-own-staff (never the firm staff's pool)`);
+  const app = ownId ? all(t, "AWS::Cognito::UserPoolClient").filter(([, c]) => !isPasskeyClient(c) && refId(c.Properties?.UserPoolId) === ownId) : [];
+  const cv = val("PLATFORM_SYSTEM_COGNITO_CLIENT_ID");
+  if (app.length !== 1 || json(cv) !== json({ Ref: app[0][0] })) out.push(`PLATFORM_SYSTEM_COGNITO_CLIENT_ID is ${json(cv)}, not a plain Ref to xr-${stage}-own-staff's one App client (no secret)`);
+  if (json(pv) === json(env(containers(service[1])[0]).get("PLATFORM_COGNITO_USER_POOL_ID"))) out.push("our own staff and the firm staff share one pool (SA-7-1)");
   return out;
 }
 
@@ -652,7 +740,9 @@ export function edgeFindings(t: Template, prefixList: string): string[] {
   if (c.DefaultRootObject !== undefined) out.push(`a default root object ${json(c.DefaultRootObject)}`);
   for (const k of ["ContinuousDeploymentPolicyId", "Staging", "TrustedKeyGroups"]) if (c[k] !== undefined && c[k] !== false) out.push(`${k} is set: not part of this row`);
   if (c.Restrictions !== undefined) out.push(`restrictions ${json(c.Restrictions).slice(0, 100)}: no geo restriction (expats apply from abroad)`); // break R2-m2: absent, not read through
-  if (c.WebACLId !== undefined) out.push("WebACLId is set: a paid feature this row does not add");
+  // AWS-WAF: the stage's own web ACL, by ARN (lib/waf.ts; wafFindings in checks.ts reads the ACL itself)
+  const st = templateStage(t);
+  if (!(typeof c.WebACLId === "string" && st !== undefined && webAclArnPattern(st).test(c.WebACLId))) out.push(`WebACLId ${json(c.WebACLId)} is not this stage's web ACL ARN (${st ? webAclName(st) : "no stage"}): AWS WAF must sit in front of the distribution`);
   const origins = arr(c.Origins);
   if (origins.length !== 1) out.push(`${origins.length} origins, not 1`);
   const o = origins[0], oc = (g(o, "CustomOriginConfig") ?? {}) as Record<string, unknown>;

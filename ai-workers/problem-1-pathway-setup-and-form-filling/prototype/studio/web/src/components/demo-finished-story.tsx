@@ -10,6 +10,7 @@ import { api, useAction, useApi } from "@/lib/api";
 import { Button, Dialog, Input, Notice, Pill } from "@/components/ui/controls";
 import { Spinner } from "@/components/ui/spinner";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
+import { withoutCodes } from "../lib/without-codes.ts";
 
 type Stage = { key: string; title: string; status: "done" | "partial" | "waiting"; shows: string; why: string | null };
 type Story = { state: "idle" | "running" | "done" | "failed"; started_at?: string; seconds?: number; error?: string; stages?: Stage[]; cases?: { family: string | null; thin: string | null } };
@@ -48,8 +49,8 @@ export function FinishedStoryDialog({ open, onOpenChange }: { open: boolean; onO
           <ul className="list-disc space-y-1 pl-5">
             <li>Everything the configured checkpoint brings: the six combinations, Visitor visa released twice <Pill tone="warn">Sample</Pill></li>
             <li>The family case moves to release 2 (IMM 5257 filed Online); the client and the case officer answer what release 2 asks; the case officer confirms each section</li>
-            <li>The Online answer sheet ticked "Entered in the portal"; PDF copies filled; IMM 5476 printed, signed and its scan uploaded; passports received</li>
-            <li>The representative of record reviews each filing; every filing Ready to file; the submission recorded with Sample numbers</li>
+            <li>The Online answer sheet ticked "Entered in the portal"; PDF copies filled; IMM 5476 printed, signed and its scan uploaded; most documents received (Sample specimens)</li>
+            <li>The representative of record reviews each filing; every filing Ready to file; the submission recorded with Sample numbers and a Sample Transaction Approved page as each fee receipt</li>
             <li>A second, thin case stays on release 1</li>
           </ul>
           <p className="text-text-muted">A step a rule refuses stays where it is and says why; nothing is faked. This takes a few minutes.</p>
@@ -74,8 +75,8 @@ function StoryResult({ story, onOpen }: { story: Story; onOpen: () => void }) {
         <thead><tr className="border-b border-border text-text-muted"><th className="py-1 pr-2 font-medium">Step</th><th className="w-28 py-1 font-medium">Status</th></tr></thead>
         <tbody>{(story.stages ?? []).map((s) => (
           <tr key={s.key} className="border-b border-border align-top" data-story-stage={s.key} data-status={s.status}>
-            <td className="break-words py-1.5 pr-3"><div className="font-medium">{s.title}</div><div className="text-text-muted">{s.shows}</div>{s.why ? <div className="mt-0.5 text-text-muted" data-story-why>Still waits: {s.why}</div> : null}</td>
-            <td className="py-1.5"><Tooltip><TooltipTrigger asChild><span tabIndex={0} className="rounded-md focus-visible:outline focus-visible:outline-2" aria-label={`${WORD[s.status]}: ${TIP[s.status]}`}><Pill tone={TONE[s.status]}>{WORD[s.status]}</Pill></span></TooltipTrigger><TooltipContent>{TIP[s.status]}</TooltipContent></Tooltip></td>
+            <td className="break-words py-1.5 pr-3"><div className="font-medium" data-story-title>{withoutCodes(s.title)}</div><div className="text-text-muted" data-story-shows>{withoutCodes(s.shows)}</div>{s.why ? <div className="mt-0.5 text-text-muted" data-story-why>Still waits: {withoutCodes(s.why)}</div> : null}</td>
+            <td className="py-1.5"><Tooltip><TooltipTrigger asChild><span tabIndex={0} className="rounded-lg focus-visible:outline focus-visible:outline-2" aria-label={`${WORD[s.status]}: ${TIP[s.status]}`}><Pill tone={TONE[s.status]}>{WORD[s.status]}</Pill></span></TooltipTrigger><TooltipContent>{TIP[s.status]}</TooltipContent></Tooltip></td>
           </tr>))}</tbody>
       </table>
       <p>{story.cases?.family ? <Link className="text-text-link underline" to={`/cases/${story.cases.family}`} onClick={(e) => { enterCasesAsStaff(e); onOpen(); }} data-story-open-case>Open the family case (as Case officer)</Link> : null}{story.cases?.thin ? <> · <Link className="text-text-link underline" to={`/cases/${story.cases.thin}`} onClick={(e) => { enterCasesAsStaff(e); onOpen(); }}>Open the case left on release 1 (as Case officer)</Link></> : null}</p>

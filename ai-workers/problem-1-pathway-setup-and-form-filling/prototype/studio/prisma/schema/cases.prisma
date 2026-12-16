@@ -46,6 +46,22 @@ model Case {
   /// (NOT NULL since the backfill in the same migration). Given at opening, or made then (clients.ts); a case written
   /// straight to the table without one gets one from the database (trigger case_client_for_case).
   clientId          String    @map("client_id") @db.Uuid
+  /// AG7-IMPORTCASE (AG-7-63 rule 1): DIRECT (opened in the app) or IMPORT (made by an import batch); never changes (trigger
+  /// case_origin_fixed, as import_batch_id).
+  origin            String    @default("DIRECT")
+  /// AG7-IMPORTCASE: an IMPORT case's batch (plat_import_batch.id), set if and only if origin is IMPORT; a batch of the
+  /// case's own firm (trigger case_import_batch_of_firm at insert: no Prisma relation, which would need a back-relation in
+  /// platform-import.prisma, another area's file).
+  importBatchId     String?   @map("import_batch_id") @db.Uuid
+  /// AG18-CASE (AG-18-102): the case's number in the firm's old system, kept as text and searchable within the firm
+  /// (index on firm and upper case, in the migration); never the case number. Only on an IMPORT case (a check).
+  oldSystemNumber   String?   @map("old_system_number")
+  /// AG18-CASE (AG-18-23 rule 13; Lead 14): ACTIVE · NOT_STARTED (an imported case; AG18-QUIET reads it at the send).
+  automationState   String    @default("ACTIVE") @map("automation_state")
+  /// AG18-CASE (AG-18-95, AG-7-63 rule 8): an imported open case's starting stage, FIRST_DELIVERY · SUBMITTED; SUBMITTED
+  /// exactly when the file carried a submission date (submitted_on). Only on an IMPORT case (a check).
+  startStage        String?   @map("start_stage")
+  submittedOn       DateTime? @map("submitted_on") @db.Date
 
   /// A case keeps its combination: deleting a combination with cases is refused (reset deletes cases first).
   combination  Combination       @relation(fields: [combinationId], references: [id], onDelete: Restrict)
@@ -80,6 +96,9 @@ model Case {
   decisions         CaseDecision[]      // CS-C1a
   milestones        CaseMilestone[]     // CS-DL3 part 1
   atRisk            CaseAtRisk[]        // PF-121 part 1
+  corpJob           CorpJob?            @relation("CorpJobCase") // CS-98a: the LMIA file's job (case-corporate.prisma)
+  corpPermitOf      CorpPosition[]      @relation("CorpPositionLinkedCase") // CS-98a: LMIA positions whose permit case this is
+  corpLinksTo       CorpCaseLink[]      @relation("CorpLinkToCase") // CS-98a: links from LMIA files to this case
   closedFromStage   CaseStage?          @relation("CaseClosedFromStage", fields: [closedFromStageId], references: [id], onDelete: NoAction)
   /// CS-K1: firm-matched by the key (always) and by the platform firm id (once both are filled: CS-W1 part 1 leaves it null).
   client            CaseClient          @relation("CaseClient", fields: [clientId, workspaceId, firmKey], references: [id, workspaceId, firmKey], onDelete: Restrict, onUpdate: Restrict)
@@ -116,6 +135,9 @@ model Case {
   documentReviewsFirm     DocumentReview[]     @relation("DocumentReviewCaseFirm")
   readValuesFirm          ReadValue[]          @relation("ReadValueCaseFirm")
   answerChecksFirm        AnswerCheck[]        @relation("AnswerCheckCaseFirm")
+  importedValues          CaseImportedValue[]  @relation("CaseImportedValueCaseFirm") // AG7-IMPORTCASE
+  linksFrom               CaseLink[]           @relation("CaseLinkFrom") // RQ-07 part 1 (case-links.prisma)
+  linksTo                 CaseLink[]           @relation("CaseLinkTo") // RQ-07 part 1
 
   @@unique([id, firmId])
   @@unique([workspaceId, firmId, idempotencyKey])
@@ -124,6 +146,7 @@ model Case {
   @@index([workspaceId, createdAt])
   @@index([firmId, createdAt])
   @@index([clientId])
+  @@index([importBatchId]) // AG7-IMPORTCASE
   @@map("runtime_case")
 }
 
@@ -159,11 +182,17 @@ model CaseClient {
   /// WonAssessment), set once by FO-8's listener (a trigger refuses a change); null for a direct opening or a lead never
   /// assessed. Shown on the case's assessment page as "From the lead", read-only, never copied onto a case run (BR-12).
   leadAssessment Json? @map("lead_assessment")
+  /// AG18-PEOPLE (2), AG18-D13: the client's number in the firm's old system, kept as "Old system number" (an imported
+  /// client only; the client number is the counter's). 1-100 characters, trimmed, no control characters (a check).
+  oldSystemNumber String? @map("old_system_number")
+  /// AG18-PEOPLE (2): the people-import batch that made the client (no foreign key); its undo removes only this client.
+  importBatchId String? @map("import_batch_id") @db.Uuid
   createdBy    String   @map("created_by")
   createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz
 
   cases       Case[] @relation("CaseClient")
   casesOfFirm Case[] @relation("CaseClientFirm")
+  corpLocations CorpEmployerLocation[] @relation("CorpLocationClient") // CS-98a: the employer's work locations
 
   @@unique([id, workspaceId, firmKey])
   @@unique([id, firmId])
@@ -357,6 +386,7 @@ model Party {
   fromFirm     PartyRelationship[] @relation("PartyRelFromFirm")
   toFirm       PartyRelationship[] @relation("PartyRelToFirm")
   subjectsFirm AnswerSubject[]     @relation("AnswerSubjectPartyFirm") // CS-W2 part answers
+  corpPositions CorpPosition[]     @relation("CorpPositionWorker") // CS-98a: the LMIA positions this person fills
 
   @@unique([id, firmId])
   @@index([workspaceId])
@@ -545,6 +575,10 @@ model CaseMilestone {
   /// STANDARDS §4: the record request's key and its sha256; the same key again returns this row.
   idempotencyKey         String? @map("idempotency_key")
   idempotencyFingerprint String? @map("idempotency_fingerprint") @db.VarChar(64)
+  /// SA1B-KEYDATES: the approved decision a status expiry comes from; set exactly when milestoneKey is status_expiry
+  /// (check case_milestone_decision_check; no foreign key, so CS-C1's TRUNCATE refusal keeps its words: the insert
+  /// trigger checks it is an APPROVED DECISION of the same case and firm).
+  decisionId   String?   @map("decision_id") @db.Uuid
 
   case     Case @relation(fields: [caseId], references: [id], onDelete: Cascade)
   caseFirm Case @relation("CaseMilestoneCaseFirm", fields: [caseId, firmId], references: [id, firmId], onDelete: Cascade, onUpdate: Restrict)
@@ -552,5 +586,37 @@ model CaseMilestone {
   @@unique([caseId, idempotencyKey])
   @@index([firmId, caseId])
   @@index([dueOn])
+  @@index([decisionId])
   @@map("case_milestone")
+}
+
+/// AG7-IMPORTCASE (AG-7-63 rule 3, AG-7-117): a value an import brought for one person (answer_subject) and fact of an
+/// imported case: a proposal, "imported from <source>, <date>, by <user>", that fills no form until an officer confirms it
+/// on Verify imported values (the confirm writes the person's answer through Runtime.saveAnswer). Only PROPOSED →
+/// CONFIRMED, once; nothing else changes (trigger case_imported_value_guard). Firm-owned: PF-12's wall.
+model CaseImportedValue {
+  id          String    @id @default(uuid()) @db.Uuid
+  workspaceId String    @map("workspace_id") @db.Uuid
+  firmId      String    @default(dbgenerated("(NULLIF(current_setting('app.firm_id'::text, true), ''::text))::uuid")) @map("firm_id") @db.Uuid
+  caseId      String    @map("case_id") @db.Uuid
+  /// The person (or "The application") the value is about: a subject of this case's participants (checked by the writer).
+  subjectId   String    @map("subject_id") @db.Uuid
+  fact        String
+  valueJson   Json      @map("value_json")
+  /// The import's source (the batch's file name).
+  sourceName  String    @map("source_name")
+  importedBy  String    @map("imported_by")
+  importedAt  DateTime  @default(now()) @map("imported_at") @db.Timestamptz
+  /// PROPOSED · CONFIRMED
+  state       String    @default("PROPOSED")
+  confirmedBy String?   @map("confirmed_by")
+  confirmedAt DateTime? @map("confirmed_at") @db.Timestamptz
+  /// The answer the confirm wrote.
+  answerId    String?   @map("answer_id") @db.Uuid
+
+  caseFirm Case @relation("CaseImportedValueCaseFirm", fields: [caseId, firmId], references: [id, firmId], onDelete: Cascade, onUpdate: Restrict)
+
+  @@unique([caseId, subjectId, fact])
+  @@index([firmId, caseId])
+  @@map("case_imported_value")
 }

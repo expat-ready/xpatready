@@ -12,6 +12,7 @@
 import * as React from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { Button, Dialog, Notice } from "@/components/ui/controls";
+import { StepFrame } from "@/components/ui/step-frame";
 import { Loading } from "../sales/loading";
 import { staffApi, StaffApiError } from "../sales/session";
 import { CASE_SIDE_LINE, FIELD_LABEL, fieldWhy, Merged, MERGE_FAILED, MERGE_UNKNOWN, Preview, STALE_WORDS, type FieldPick, type ReviewPair } from "./review-contract";
@@ -27,10 +28,9 @@ const MONEY_WORDS = "This person has invoices, payments, trust money or a tax se
 export function MergeDialog({ pair, onClose, onMerged, onRefresh, returnFocus }: { pair: ReviewPair | null; onClose: () => void; onMerged: (survivorName: string, mergeRef: string) => void; onRefresh: () => void; returnFocus?: () => HTMLElement | null }) {
   const [survivor, setSurvivor] = React.useState<string>(""), [step, setStep] = React.useState<Step>(1);
   const [picks, setPicks] = React.useState<Record<string, FieldPick>>({}), [error, setError] = React.useState<{ text: string; stale: boolean; final: boolean } | null>(null);
-  const [reset, setReset] = React.useState(false), heading = React.useRef<HTMLHeadingElement | null>(null), moved = React.useRef(false), sending = React.useRef(false);
+  const [reset, setReset] = React.useState(false), moved = React.useRef(false), sending = React.useRef(false);
   React.useEffect(() => { if (pair) { setSurvivor(pair.people[0].personId); setStep(1); setPicks({}); setError(null); setReset(false); moved.current = false; } }, [pair]);
-  // Focus follows the step (break r1 M2): the new step's heading, never the footer button that changes under the finger.
-  React.useEffect(() => { if (moved.current) heading.current?.focus(); }, [step]);
+  // Focus follows the step (break r1 M2): the new step's heading, never the footer button that changes under the finger (StepFrame.Heading, ADOPT-28).
   const go = (s: Step) => { moved.current = true; setError(null); setStep(s); };
   const mine = !!pair && pair.people.some((x) => x.personId === survivor);   // never a preview of the last pair's survivor (break r1 m4)
   const preview = useQuery({
@@ -73,20 +73,15 @@ export function MergeDialog({ pair, onClose, onMerged, onRefresh, returnFocus }:
   const shownError = error && !warned.includes(error.text) ? error : null;
   const previewWords = preview.isError ? (preview.error instanceof StaffApiError ? preview.error.message : "Could not load both records.") : null;
   const previewSaid = !!error && previewWords === error.text;
-  const footer = <>
-    <Button variant="ghost" disabled={merge.isPending} onClick={onClose}>Cancel</Button>
-    {step > 1 ? <Button variant="outline" disabled={merge.isPending} onClick={() => go((step - 1) as Step)}>Back</Button> : null}
-    {step < 3 ? <Button key="next" disabled={!p || blocked} onClick={() => go((step + 1) as Step)}>Next</Button>
-      : <Button key="merge" busy={merge.isPending} disabled={!p || blocked || !!error?.stale || !!error?.final} onClick={() => { if (sending.current) return; sending.current = true; setError(null); merge.mutate(); }}>Merge 2 people</Button>}
-  </>;
+  const footer = <StepFrame.Actions at={step - 1} count={STEPS.length} busy={merge.isPending} onCancel={onClose} onBack={() => go((step - 1) as Step)} onNext={() => go((step + 1) as Step)} nextDisabled={!p || blocked}
+    finish={<Button busy={merge.isPending} disabled={!p || blocked || !!error?.stale || !!error?.final} onClick={() => { if (sending.current) return; sending.current = true; setError(null); merge.mutate(); }}>Merge 2 people</Button>} />;
   return (
     // guard: a stray click outside (the dialog shrinks between steps) asks before dropping the choices (break r1 m1).
     <Dialog open={!!pair} wide guard onOpenChange={(o) => { if (!o && !merge.isPending) onClose(); }} returnFocus={returnFocus}
       title={pair ? `Merge ${pair.people.map((x) => (same ? card(x.personId) : x.name)).join(" and ")}` : ""} footer={footer}
-      description={<ol className="flex flex-wrap gap-3" aria-label="Steps">{STEPS.map((t, i) => <li key={t} aria-current={step === i + 1 ? "step" : undefined} className={step === i + 1 ? "font-semibold text-text" : undefined}>{i + 1} · {t}</li>)}</ol>}>
+      description={<StepFrame.List steps={STEPS} at={step - 1} />}>
       <div data-merge-dialog data-step={step} className="flex flex-col gap-4 text-sm">
-        <h3 ref={heading} tabIndex={-1} data-step-heading className="font-medium outline-none">Step {step} of 3: {STEPS[step - 1]}</h3>
-        <p className="sr-only" aria-live="polite">{moved.current ? `Step ${step} of 3: ${STEPS[step - 1]}` : ""}</p>
+        <StepFrame.Heading steps={STEPS} at={step - 1} moved={moved.current} />
         {shownError ? <Notice tone="danger" title={shownError.text} action={shownError.stale ? <Button variant="outline" size="sm" onClick={reload}>Reload</Button> : undefined} /> : null}
         {preview.isPending ? <Loading label="Loading both records" rows={3} />
           : preview.isError ? previewSaid ? null : <Notice tone="danger" title={preview.error instanceof StaffApiError ? preview.error.message : "Could not load both records."} action={<Button variant="outline" size="sm" onClick={() => void preview.refetch()}>Try again</Button>} />

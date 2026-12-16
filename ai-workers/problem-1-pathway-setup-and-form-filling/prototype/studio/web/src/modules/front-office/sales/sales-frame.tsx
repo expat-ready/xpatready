@@ -14,7 +14,7 @@ import { cn } from "@/lib/utils";
 import { Assignees, can, LeadRows, seesUnassigned, type Me } from "./contract";
 import { Loading } from "./loading";
 import { REVIEW_KEY, reviewQuery } from "../duplicates/review-contract";
-import { setStaffToken, staffApi, StaffApiError, useMe, useStaffToken } from "./session";
+import { signOutStaff, staffApi, StaffApiError, useMe, useStaffToken } from "./session";
 import { PlatformBanner } from "@/modules/platform/platform-banner";   // PF-114 part 2 (question 0)
 const MeCtx = React.createContext<Me | null>(null);
 /** The signed-in staff member (inside SalesFrame only). */
@@ -40,13 +40,13 @@ function Menu({ me }: { me: Me }) {
       <NavLink to="/front-office/leads" end={false} className={item}>
         <span>Leads</span>
         {/* Orange is kept for "needs you" (P-473): unassigned leads wait for someone to take them. */}
-        {unassigned ? <span data-unassigned-badge className="rounded-md bg-warn/15 px-1.5 py-0.5 text-[11px] font-medium text-text-warn">{unassigned} unassigned</span> : null}
+        {unassigned ? <span data-unassigned-badge className="rounded-md bg-warn/15 px-1.5 py-0.5 text-xs font-medium text-text-warn">{unassigned} unassigned</span> : null}
       </NavLink>
       <NavLink to="/front-office/pipeline" className={item}>Pipeline</NavLink>
       {/* FO-9s part 2: People to merge with its open count, for the people who may review pairs (BR-6). */}
       {can(me, REVIEW_KEY) ? <NavLink to="/front-office/duplicates" className={item}>
         <span>People to merge</span>
-        {toReview ? <span data-dup-count className="rounded-md bg-text/5 px-1.5 py-0.5 text-[11px] font-medium text-text" aria-label={`${toReview} to review`}>{toReview}</span> : null}
+        {toReview ? <span data-dup-count className="rounded-md bg-text/5 px-1.5 py-0.5 text-xs font-medium text-text" aria-label={`${toReview} to review`}>{toReview}</span> : null}
       </NavLink> : null}
       {/* FO-12s (R1.36): Message many, for the people who may send it. */}
       {can(me, "agent/communication:bulk-send") ? <NavLink to="/front-office/message-many" className={item}>Message many</NavLink> : null}
@@ -72,7 +72,9 @@ export function SalesFrame({ crumbs, back, children }: { crumbs: Crumb[]; back?:
   const token = useStaffToken();
   const me = useMe();
   const qc = useQueryClient();
-  const signOut = () => { signOutHere(); setStaffToken(null); qc.removeQueries({ queryKey: ["fo"] }); };
+  // PF-4br part 2 (review r2 finding 5, break r2 B2 and M3): the same sign-out as My account's: at the server (the refresh
+  // cookie cleared; the cookie alone when the token has run out), never only here.
+  const signOut = () => { signOutHere(); void signOutStaff().finally(() => qc.removeQueries({ queryKey: ["fo"] })); };
   const who = me.data;
   const refused = me.error instanceof StaffApiError ? me.error.message : me.error ? "Could not check who is signed in." : null;
   return (

@@ -1,11 +1,14 @@
-// PF-19mc (PF-0c, P-606 (8)): MailboxPort's shared contract, run by its fake (fakeMailbox) and by the Gmail adapter
-// (GmailMailbox) against a Gmail stand-in server, in tests/check_pf19mc_connect.ts: the behaviours ports/mailbox.ts
+// PF-19mc (PF-0c, P-606 (8)): MailboxPort's shared contract, run by its fake (fakeMailbox), by the Gmail adapter
+// (GmailMailbox) against a Gmail stand-in server, in tests/check_pf19mc_connect.ts, and by the Graph adapter
+// (GraphMailbox) against a Graph stand-in, in tests/check_pf19mc_graph.ts (L-52m): the behaviours ports/mailbox.ts
 // promises and the connect flow relies on (PKCE S256 and a sealed state in the consent address; the least scopes; the
 // firm, person and role come back from the state only; a forged, replayed or swapped state and a used code are refused;
 // the probe names the consenting mailbox; a refused access token is refreshed once and the caller told; a refused
-// refresh is REVOKED; revoke ends the tokens; list, fetch and send). This folder imports only its own files.
+// refresh is REVOKED; revoke ends the tokens where the provider can revoke, and is never confirmed where it cannot (Lead
+// 47 ruling 3); list, fetch and send, whose id may be null, never made up (ruling 2); the cursor is one the adapter
+// accepts, digits or a Graph delta state (ruling 1)). This folder imports only its own files.
 import { defineContract, expect, expectRefused } from "./contract.ts";
-import { FORBIDDEN_SCOPE, MAILBOX_SCOPES, MailboxRefused, type MailboxAuthState, type MailboxConn, type MailboxPort, type MailboxTokens } from "../mailbox.ts";
+import { FORBIDDEN_SCOPE, MAILBOX_SCOPES, MailboxCursor, MailboxRefused, type MailboxAuthState, type MailboxConn, type MailboxPort, type MailboxTokens } from "../mailbox.ts";
 
 /** What the contract drives: the adapter and its provider (the fake itself, or a stand-in server). */
 export type MailboxHarness = {
@@ -16,6 +19,8 @@ export type MailboxHarness = {
   deliver: (address: string, subject: string) => Promise<string>;
   /** The provider stops taking this access token (its expiry); the refresh token still works. */
   expire: (accessToken: string) => Promise<void>;
+  /** The grant ends at the provider's side (the person removes the app there): needed where the port cannot revoke. */
+  endGrant?: (tokens: MailboxTokens) => Promise<void>;
   /** Stops a stand-in server. */
   close?: () => Promise<void>;
 };
@@ -62,9 +67,9 @@ export const mailboxPortContract = defineContract("MailboxPort", (make: () => Pr
       const url = (await h.port.authUrl(WHO)).url, c = await h.consent(url, "one@firm.example");
       await expectRefused(() => h.port.exchange(`${c.code}-not-given`, c.state), "a code the provider never gave", code("CODE_REFUSED"));
     }),
-    run("probe: names the mailbox that consented, with a digits-only cursor", async (h) => {
+    run("probe: names the mailbox that consented, with a cursor the port accepts", async (h) => {
       const p = await h.port.probe({ tokens: await connect(h, "info@firm.example") });
-      expect(p.address === "info@firm.example" && /^[0-9]+$/.test(p.cursor), "the address and cursor", p);
+      expect(p.address === "info@firm.example" && MailboxCursor.safeParse(p.cursor).success, "the address and cursor", p);
     }),
     run("a refused access token is refreshed once and the caller told; the call then works", async (h) => {
       const t = await connect(h, "info@firm.example");
@@ -79,14 +84,20 @@ export const mailboxPortContract = defineContract("MailboxPort", (make: () => Pr
       const t = await connect(h, "info@firm.example");
       const n = await h.port.refresh(t);
       expect((await h.port.probe({ tokens: n })).address === "info@firm.example", "the refreshed token works");
-      await h.port.revoke(n);
+      if (h.port.canRevoke) await h.port.revoke(n);
+      else { expect(typeof h.endGrant === "function", "a port that cannot revoke has a harness that ends the grant"); await h.endGrant!(n); }
       await expectRefused(() => h.port.refresh(n), "a revoked refresh token", code("REVOKED"));
     }),
-    run("revoke: a live grant answers true (confirmed); the tokens stop working (REVOKED on the next call); revoking again is fine", async (h) => {
+    run("revoke: confirmed only where the provider can revoke; then the tokens stop working; revoking again is fine", async (h) => {
       const t = await connect(h, "info@firm.example");
-      expect((await h.port.revoke(t)) === true, "revoking a live grant is confirmed");
-      await expectRefused(() => h.port.probe({ tokens: t }), "a call after revoke", code("REVOKED"));
-      await h.port.revoke(t);
+      if (h.port.canRevoke) {
+        expect((await h.port.revoke(t)) === true, "revoking a live grant is confirmed");
+        await expectRefused(() => h.port.probe({ tokens: t }), "a call after revoke", code("REVOKED"));
+        await h.port.revoke(t);
+      } else {
+        // Never confirmed and never a failure; the caller deletes the tokens (Lead 47 ruling 3).
+        expect((await h.port.revoke(t)) === false && (await h.port.revoke(t)) === false, "never confirmed where the provider cannot revoke");
+      }
     }),
     run("listChanges and fetchMessage: a new message since the cursor, once; an unknown id is NOT_FOUND", async (h) => {
       const t = await connect(h, "info@firm.example");
@@ -109,10 +120,10 @@ export const mailboxPortContract = defineContract("MailboxPort", (make: () => Pr
       for (let i = 0; i < 10; i++) { const ch = await h.port.listChanges({ tokens: t }, cursor); expect(ch.message_ids.length <= 100, "at most 100 a call", ch.message_ids.length); got.push(...ch.message_ids); cursor = ch.cursor; if (!ch.message_ids.length) break; }
       expect(got.length === 120 && new Set(got).size === 120 && [...sent].every((x) => got.includes(x)), "all 120, once each", { got: got.length, unique: new Set(got).size });
     }),
-    run("send: as the mailbox, the provider's id back", async (h) => {
+    run("send: as the mailbox, the provider's id back, or null where it gives none (never made up)", async (h) => {
       const t = await connect(h, "info@firm.example");
       const r = await h.port.send({ tokens: t }, { to: ["client-a@sample.example"], subject: "Hello", text: "Sample text." });
-      expect(typeof r.provider_message_id === "string" && r.provider_message_id.length > 0, "an id", r);
+      expect(r.provider_message_id === null || (typeof r.provider_message_id === "string" && r.provider_message_id.length > 0), "an id or null", r);
     }),
   ];
 });

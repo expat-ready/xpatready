@@ -21,6 +21,7 @@ import { useCostGate } from "@/components/cost-warning";
 import { COST_WORDS } from "../../../../contracts/cost-check";
 import { findErrorWords, findRunKey } from "./find-key";
 import { FoldOut } from "@/components/fold-out";
+import { NewTabLink } from "@/components/new-tab-link";
 
 export type FinderState = "ATTACHED" | "DOWNLOADED_ATTACHED" | "NEWER_FILE_SAME_EDITION" | "NOT_FOUND" | "UPLOAD_WAITING_SECOND_PERSON" | "REMOVED_BY_PERSON" | "TO_DECIDE" | "NOT_FOR_THIS_APPLICATION" | "CHECKLIST_IN_LIBRARY";
 export type FinderForm = { code: string; title: string; quote: string | null; conditionPlain: string | null; who: string | null; state: FinderState; why?: string | null; /** C11.15 (P-156 (4)): where the file is on canada.ca when its download failed. */ link?: string | null; lineId?: string | null; lineVersion?: number | null; runId: string; /** QA-103: the library edition the finder used or downloaded. */ edition?: string | null };
@@ -116,7 +117,7 @@ export function FindDialog({ id, only, page, stages, onClose, onStarted }: { id:
   // radio), never on focus: Tab from the chosen page passes through the box on its way to Start and keeps that page.
   const otherPage = (checked: boolean) => (
     <label className="flex gap-2 text-sm"><input type="radio" name="find-page" checked={checked} onChange={() => setPicked("other")} className="mt-1" /><span className="flex-1"><span className="font-medium">{START.pageOther}</span>
-      <input type="url" aria-label={START.pageOther} placeholder="https://www.canada.ca/en/immigration-refugees-citizenship/…" value={other} onChange={(e) => { setOther(e.target.value); setPicked("other"); }} className="mt-1 w-full rounded-md border border-border bg-surface px-2 py-1 text-sm" data-page-other /></span></label>
+      <input type="url" aria-label={START.pageOther} placeholder="https://www.canada.ca/en/immigration-refugees-citizenship/…" value={other} onChange={(e) => { setOther(e.target.value); setPicked("other"); }} className="mt-1 w-full rounded-lg border border-border bg-surface px-2 py-1 text-sm" data-page-other /></span></label>
   );
   const title = only?.length ? `Redo with AI: ${only.join(", ")}` : page ? START.pageButton : "Find this combination's forms";
   return (
@@ -245,7 +246,7 @@ function FinderRows({ id, forms, onRedo, canAuthor }: { id: string; forms: Finde
             {f.why ? <p className="text-xs text-text-muted">{f.why}</p> : null}
           </div>
           {canAuthor ? <span className="flex flex-wrap gap-2">
-            {f.state === "NOT_FOUND" && f.link ? <a className="inline-flex h-8 items-center rounded px-1 text-sm text-text-link underline outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50" href={f.link} target="_blank" rel="noreferrer" data-download-link>Download from this link<span className="sr-only"> (canada.ca, opens in a new tab)</span></a> : null}
+            {f.state === "NOT_FOUND" && f.link ? <NewTabLink className="inline-flex h-8 items-center rounded px-1 text-sm outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50" href={f.link} said reason="outside site: the form's download on canada.ca" data-download-link>Download from this link<span className="sr-only"> (canada.ca, opens in a new tab)</span></NewTabLink> : null}
             {f.state === "NOT_FOUND" ? <><UploadFor id={id} code={f.code} onDone={refresh} /><Button size="sm" variant="ghost" onClick={() => onRedo([f.code])}><RefreshCw /> Find again</Button></> : null}
             {f.state === "CHECKLIST_IN_LIBRARY" ? <Link className="text-sm text-text-link underline" to="/library/forms">Open the Form library</Link> : null}
             {f.state === "UPLOAD_WAITING_SECOND_PERSON" ? <Link className="text-sm text-text-link underline" to="/review">Open To review</Link> : null}

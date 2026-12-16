@@ -1,0 +1,4 @@
+# STATE lines moved word for word by Lead 58, 8 Dec 06:0x IST (size wall, P-188: nothing cut)
+
+▶️ **Lead 56 (local_e34e2839), from 03:3x IST 8 Dec** (from Lead 55 at ~195k, founder "Yes, start both"; check job fafefa60 :17/:47). Desk 5 (local_3fa768b1); desk 6 standby (local_d1077582). Owed: lead55-handover.md (folder local_b0770825): #5842 L-4bp4 Lead read (auth path, P-823); founder list (PF-19mi p2 push #5716, FO-11 #5791 Approve then requeue, demo restart, Lead 57 standby). Works 106/110.
+▶️ **Lead 55 (local_280efc97), 21:2x IST 7 Dec-03:3x IST 8 Dec** (standby hand-over from Lead 54 at ~200k). Desk 5 (local_3fa768b1) from 20:4x. CI startup_failure 00:41-01:2x IST (GitHub side, recovered by 02:11; 23 orphaned queued runs left, P-371 no cancels). Lines 51-54: `history/STATE-2026-12-08-0335-lead56-moved-lines.md`.

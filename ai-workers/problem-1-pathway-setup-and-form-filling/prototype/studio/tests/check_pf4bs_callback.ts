@@ -22,6 +22,7 @@ import { readdirSync } from "node:fs";
 import { join } from "node:path";
 import { fakeMail } from "../ports/mail.ts";
 import { fakeSignIn, fromBase32, totpAt } from "./fixtures/pf4bs-cognito/fake-sign-in.ts";
+import { freeSampleSeat } from "./lib/sample-seat.ts";   // SE-2: the Sample firm's fifth seat
 
 const STUDIO = join(import.meta.dirname, ".."), MIG = join(STUDIO, "prisma", "migrations");
 const BIN = "/opt/homebrew/opt/postgresql@18/bin", PG = ["-h", "127.0.0.1", "-p", "54329", "-U", "xr_studio"];
@@ -92,6 +93,7 @@ try {
     return { status: r.status, body };
   };
   await seedSampleFirms(db);
+  freeSampleSeat(sql);   // SE-2 (Lead 7 on #6896): the front office person's seat is freed, so this suite's seat and Admin counts stand
   const appDb = nest.get(Db);
   const firmA = await db.platformFirm.findFirstOrThrow({ where: { key: "sample-firm" }, select: { id: true } });
   const solo = await db.platformFirm.findFirstOrThrow({ where: { key: "sample-solo" }, select: { id: true } });
@@ -188,6 +190,8 @@ try {
   ok("PF-4bs part 4 DW1 pass: the set-up code finishes it: Cognito's token, which our guard accepts (/api/platform/me 200 as the first Owner)", done1.status === 200 && me1.status === 200 && me1.body.staffId === owner1.id, [done1.body, me1.body]);
   const peekAfter = await call("POST", "/api/platform/session/callback", { body: { code: acc1.code } });
   ok("PF-4bs part 4 DW1 fail: the code alone after the password is set still signs nobody in (no token)", !("token" in (peekAfter.body ?? {})), peekAfter.body);
+  ok("PF-4bs3b fail: the code alone after the password is set is the used link (401 SIGN_IN_CODE_REFUSED), never the set-password step again",
+    peekAfter.status === 401 && peekAfter.body.code === "SIGN_IN_CODE_REFUSED", peekAfter.body);
 
   // ---------------------------------------------------- DW3: refused after a sign-in, at the tool and at the accept
   const afterSignIn = await FO.firstOwner(deps(), { firm: "sample-firm", email: "third.owner@example.com" });

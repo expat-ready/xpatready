@@ -1,4 +1,6 @@
-# Product Studio · Pathway Configurator — product home
+# Expat Ready Platform — product home
+
+Names (P-984): the product line is the **Expat Ready Platform**. Its modules: **Pathway Configurator** (set-up: programs, combinations, forms), **Case workspace** (case officer and representative), **Client link** (the client and family). "Lab" means only the build pipeline. On screen the app still reads "ExpatReady" with the area beside it (§4, P-926).
 
 What we build, the words we use, and where everything lives. Owner: the Lead. Read with `WAY-OF-WORKING.md` (who does what) and `STATE.md` (where we are).
 

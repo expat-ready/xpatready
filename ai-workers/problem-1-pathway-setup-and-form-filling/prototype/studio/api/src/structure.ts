@@ -13,6 +13,7 @@ import { Lifecycle, rowAction, startWhy, trailOf } from "./lifecycle.ts";
 import { parse, Programs } from "./programs.ts";
 import { Studio } from "./studio.ts";
 import { slug } from "../../engine/import.ts";
+import { casesPerCombination } from "./where-used.ts";
 
 const problem = (status: number, title: string, detail: string, extra: Record<string, unknown> = {}) =>
   new HttpException({ type: `https://expatready.local/problems/${title.toLowerCase().replace(/[^a-z]+/g, "-")}`, title, status, detail, ...extra }, status);
@@ -49,8 +50,11 @@ export class Structure {
     const leaves = await this.programs.leafStates(ACTORS.find((a) => a.id === actorId));
     const pending = new Map((await this.db.libraryChange.findMany({ where: { workspaceId, kind: "structure_node", status: { in: ["WAITING", "RETURNED", "APPROVED"] } } })).map((c) => [c.key, { id: c.id, action: c.action as LifecycleAction, status: c.status as "WAITING" | "RETURNED" | "APPROVED", mine: c.proposedBy === actorId, proposer: ACTORS.find((a) => a.id === c.proposedBy)?.name ?? "another person", by: c.status === "RETURNED" ? ACTORS.find((a) => a.id === c.decidedBy)?.name ?? null : null, note: c.status === "RETURNED" ? c.decisionNote : null }]));
     // "Used by" on each line (P-127 (1)): the releases that hold a combination and the cases open on it.
-    const combos = await this.db.combination.findMany({ where: { workspaceId }, select: { id: true, programDefId: true, retiredAt: true, _count: { select: { releases: true, cases: { where: { status: "OPEN" } } } } } });
-    const used = new Map(combos.map((c) => [c.id, c._count]));
+    const combos = await this.db.combination.findMany({ where: { workspaceId }, select: { id: true, programDefId: true, retiredAt: true, _count: { select: { releases: true } } } });
+    // CS-W4 part 3b: the open cases are behind the firms' walls (a configuration person has no firm): counted by the
+    // database's narrow config_case_counts(), never by a _count of Combination.cases (it would read 0).
+    const openOn = await casesPerCombination(this.db, combos.map((c) => c.id), true);
+    const used = new Map(combos.map((c) => [c.id, { releases: c._count.releases, cases: openOn.get(c.id) ?? 0 }]));
     // Each row's one action (P-128 R3-2), by the same rule as a proposal (lifecycle.ts nodeCan), read in bulk here.
     const comboOf = new Map(combos.map((c) => [c.programDefId, { id: c.id, programDefId: c.programDefId, released: c._count.releases > 0, retired: !!c.retiredAt }]));
     const open = new Set((await this.db.libraryChange.findMany({ where: { workspaceId, status: { in: ["WAITING", "RETURNED", "APPROVED"] }, kind: { in: ["structure_node", "combination"] } }, select: { key: true } })).map((c) => c.key));

@@ -19,10 +19,18 @@ import { announcementFor, badgeOf, bellName, COPY, NotificationList, pageless, P
 export const NOTIFICATIONS_KEY = ["pf", "notifications"] as const;
 const markRead = (i: NotificationItem) => staffApi<{ readAt: string | null }>(`/platform/me/notifications/${encodeURIComponent(i.id)}/read?seen=${encodeURIComponent(i.createdAt)}`, { method: "POST" });
 
-/** After any mark: the bell, the lists and Home's Needs you read again (challenge m3). */
+/** After any mark: the bell, the lists and Home's Needs you read again (challenge m3). A read already in flight is
+ *  cancelled first (PIPE-247d, QA-932): it may have read the rows before the mark, and a query with no answer of its
+ *  own yet (the Unread filter just chosen, the All list shown as its placeholder) would otherwise take that stale answer
+ *  as the re-read (@tanstack/query-core 5.101.1 query.js: a refetch cancels an in-flight fetch only when the query
+ *  already has data; else it joins it), leaving the marked row listed as unread. */
 export function useRefreshAfterMark() {
   const qc = useQueryClient();
-  return () => Promise.all([qc.invalidateQueries({ queryKey: NOTIFICATIONS_KEY }), qc.invalidateQueries({ queryKey: ["pf", "home", "needs-you"] })]);
+  const keys = [NOTIFICATIONS_KEY, ["pf", "home", "needs-you"]] as const;
+  return async () => {
+    await Promise.all(keys.map((queryKey) => qc.cancelQueries({ queryKey })));
+    return Promise.all(keys.map((queryKey) => qc.invalidateQueries({ queryKey })));
+  };
 }
 
 /** Where focus goes after a mark (round 3, WCAG 2.4.3): the marked row if it is still listed; else the row now in its place
@@ -155,7 +163,7 @@ export function NotificationBell() {
     <>
       <Button ref={btn} variant="ghost" size="sm" className="relative" aria-label={name} title={name} onClick={() => setOpen(true)} data-notifications-bell data-unread-count={count}>
         <Bell aria-hidden className="size-4" />
-        {badge ? <span aria-hidden className="absolute -right-1 -top-1 min-w-[1.25rem] rounded-full bg-primary px-1 text-center text-[11px] font-semibold leading-5 text-primary-foreground" data-notifications-badge>{badge}</span> : null}
+        {badge ? <span aria-hidden className="absolute -right-1 -top-1 min-w-[1.25rem] rounded-full bg-primary px-1 text-center text-xs font-semibold leading-5 text-primary-foreground" data-notifications-badge>{badge}</span> : null}
       </Button>
       <span role="status" aria-live="polite" className="sr-only" data-notifications-live>{said}</span>
       <BellPanel open={open} onOpenChange={setOpen} returnFocus={() => btn.current} onOpen={() => void q.refetch()} />

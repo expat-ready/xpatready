@@ -7,30 +7,37 @@
 // FO-6j (R1.61, j_61 W4-W7): once signed, the same link shows the client's invoice (number, amount due) and Pay, which asks
 // the door for FO-7c part 2a's pay link and opens its hosted payment page (or shows the firm's offline details when the
 // card is not offered); once paid, the door's "used" sentence and nothing to press.
+// IR-7 (concept product/screens/IR-7/concept.md, Lead 49 P-939): the firm's brand on every state the door answers (kept
+// from the last answer when a refusal ends the page; none on "This link does not work."), and on a waiting retainer link
+// "What you are signing" above the steps, before any code is sent: dates, the representative and licensing body, the fees
+// as held with the sent version. The licence number arrives once this browser holds a live door session (the state read
+// again after the code, or after consent when the firm asks no code). The page count is not stored, so not shown.
 // Sample words; legal points (consent, decline): Unconfirmed: no counsel.
 import * as React from "react";
 import { useParams } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { Button, Field, Input, Notice, Textarea } from "@/components/ui/controls";
 import { Loading } from "../sales/loading";
-import { CodeSent, Consented, Declined, door, Hosted, isProblem, LOST, NO_ANSWER, payDoor, PayLink, untilServer, NOT_WORK, REASON_MAX, reasonCount, Session, State, Verified, type Offline, type Problem, type ToPay, type Waiting } from "./contract";
+import { CodeSent, Consented, Declined, door, Hosted, isProblem, LOST, NO_ANSWER, payDoor, PayLink, untilServer, NOT_WORK, NOT_WORK_NEXT, NOT_WORK_WHY, nextStep, REASON_MAX, reasonCount, Session, State, Verified, type Brand, type Offline, type Problem, type Summary, type ToPay, type Waiting } from "./contract";
 import { SignFrame } from "./frame";
+import { NewTabLink } from "@/components/new-tab-link";
+import { HelpTip } from "@/modules/platform/help/help-tip";   // PL-9: the "?" beside this step
 
 type Step = "resume" | "code-ask" | "code-enter" | "consent" | "frame";
 type View =
   | { kind: "loading" }
   | { kind: "not-found" }
   | { kind: "error"; message: string }
-  | { kind: "ended"; state: string; message: string; firm: string }
+  | { kind: "ended"; state: string; message: string; firm: string; brand?: Brand }
   | { kind: "pay"; p: ToPay }
   | { kind: "waiting"; w: Waiting; step: Step; url?: string; expiresAt?: string };
 const RENEW_MIN_MS = 60_000, RENEW_MAX_MS = 570_000;
 const POLL_MS = 10_000, POLL_MAX_MS = 60_000;   // 6 reads a minute while the frame is shown, under the door's 30 per link; a failure doubles the wait (challenge M3)
 
 /** The view a refusal leads to, or null when the refusal belongs on the field that asked (a wrong code, a long reason). */
-function endedBy(p: Problem, firm: string): View | null {
+function endedBy(p: Problem, firm: string, brand?: Brand): View | null {
   if (p.status === 404) return { kind: "not-found" };
-  if (p.status === 409 && p.state) return { kind: "ended", state: p.state, message: p.detail ?? "", firm: p.firm ?? firm };
+  if (p.status === 409 && p.state) return { kind: "ended", state: p.state, message: p.detail ?? "", firm: p.firm ?? firm, brand };   // IR-7: the page keeps the brand it showed
   return null;   // a lost answer (status 0) stays on the field that asked, with what was typed (review I3)
 }
 
@@ -38,7 +45,7 @@ function endedBy(p: Problem, firm: string): View | null {
 async function resolve(token: string): Promise<View> {
   try {
     const s = await door(token, "", State);
-    return s.state === "WAITING" ? { kind: "waiting", w: s, step: "resume" } : s.state === "TO_PAY" ? { kind: "pay", p: s } : { kind: "ended", state: s.state, message: s.message, firm: s.firm };
+    return s.state === "WAITING" ? { kind: "waiting", w: s, step: "resume" } : s.state === "TO_PAY" ? { kind: "pay", p: s } : { kind: "ended", state: s.state, message: s.message, firm: s.firm, brand: s.brand };
   } catch (e) {
     const p = isProblem(e) ? e : null;
     return p?.status === 404 ? { kind: "not-found" } : { kind: "error", message: p?.detail ?? NO_ANSWER };
@@ -52,7 +59,7 @@ async function resume(token: string, w: Waiting): Promise<View> {
     const sess = await door(token, "/session", Session);
     return { kind: "waiting", w, step: "frame", url: sess.url, expiresAt: sess.expiresAt };
   } catch (e) {
-    const p = isProblem(e) ? e : null, gone = p ? endedBy(p, w.firm) : null;
+    const p = isProblem(e) ? e : null, gone = p ? endedBy(p, w.firm, w.brand) : null;
     if (gone && p?.status !== 0) return gone;
     return { kind: "waiting", w, step: p?.code === "CONSENT_NEEDED" || !w.codeRequired ? "consent" : "code-ask" };
   }
@@ -63,24 +70,31 @@ export function SignPage() {
   // The first reads through the query cache (no retry: a refusal is an answer); every later change is the page's own.
   const once = { retry: false, staleTime: Infinity, gcTime: 0, refetchOnWindowFocus: false } as const;
   const first = useQuery({ queryKey: ["sign-door", token], queryFn: () => resolve(token), ...once });
-  const [own, setView] = React.useState<View | null>(null);
+  const [own, setOwn] = React.useState<View | null>(null);
   const waiting = first.data?.kind === "waiting" ? first.data.w : null;
   const probe = useQuery({ queryKey: ["sign-door", token, "resume"], queryFn: () => resume(token, waiting!), enabled: !!waiting && !own, ...once });
   const view: View = own ?? (waiting && probe.data ? probe.data : first.data) ?? { kind: "loading" };
   const firm = view.kind === "waiting" ? view.w.firm : view.kind === "ended" ? view.firm : view.kind === "pay" ? view.p.firm : undefined;
+  // IR-7: the brand of the door's answer this view came from; an ended view made without one (a decline's answer) keeps
+  // the brand the page shows now.
+  const brand = view.kind === "waiting" ? view.w.brand : view.kind === "pay" ? view.p.brand : view.kind === "ended" ? view.brand ?? null : null;
+  const setView = React.useCallback((v: View) => setOwn(v.kind === "ended" && !v.brand && brand ? { ...v, brand } : v), [brand]);
   const load = React.useCallback(async () => {
-    setView({ kind: "loading" });
+    setOwn({ kind: "loading" });
     const v = await resolve(token);
-    setView(v.kind === "waiting" ? await resume(token, v.w) : v);
+    setOwn(v.kind === "waiting" ? await resume(token, v.w) : v);   // every view here comes from a door answer with its brand
   }, [token]);
 
   if (view.kind === "loading") return <SignFrame title="Your agreement"><Loading label="Loading your agreement" rows={3} /></SignFrame>;
-  if (view.kind === "not-found") return <SignFrame title={NOT_WORK}><Plain state="not-found" text={NOT_WORK} /></SignFrame>;
+  if (view.kind === "not-found") return <SignFrame title={NOT_WORK}><Plain state="not-found" text={NOT_WORK} why={NOT_WORK_WHY} next={NOT_WORK_NEXT} /></SignFrame>;
   if (view.kind === "error") return <SignFrame title="Your agreement"><Plain state="error" text={view.message} /></SignFrame>;
-  if (view.kind === "pay") return <SignFrame firm={firm} title="Pay your invoice"><PayView token={token} p={view.p} setView={setView} reload={load} /></SignFrame>;
-  if (view.kind === "ended") return <SignFrame firm={firm} title={view.message}><Plain state={view.state.toLowerCase()} text={view.message} firm={firm} /></SignFrame>;
+  if (view.kind === "pay") return <SignFrame firm={firm} brand={brand} title="Pay your invoice"><PayView token={token} p={view.p} setView={setView} reload={load} /></SignFrame>;
+  if (view.kind === "ended") {
+    const next = nextStep(view.state, view.firm);   // QA-1112: the way forward under the door's sentence; it carries the reply line, so no footer
+    return <SignFrame firm={firm} brand={brand} title={view.message} reply={!next}><Plain state={view.state.toLowerCase()} text={view.message} firm={firm} next={next} /></SignFrame>;
+  }
   return (
-    <SignFrame firm={firm} title={`Sign your ${view.w.document}`}>
+    <SignFrame firm={firm} brand={brand} title={`Sign your ${view.w.document}`}>
       <WaitingView token={token} view={view} setView={setView} reload={load} />
     </SignFrame>
   );
@@ -94,11 +108,20 @@ function Said({ text, firm }: { text: string; firm?: string }) {
   return <>{parts.map((x, i) => <React.Fragment key={i}>{i ? <bdi>{firm}</bdi> : null}{x}</React.Fragment>)}</>;
 }
 
-/** A sentence and nothing to press: ended, not found, or no answer. Focus starts on it so it is read first. */
-function Plain({ state, text, firm }: { state: string; text: string; firm?: string }) {
+/** A sentence and nothing to press: ended, not found, or no answer. Focus starts on it so it is read first. QA-1112: under
+ *  it, what may have happened (`why`) and what to do next (`next`), so no link that ends the page is a dead end. */
+function Plain({ state, text, firm, why, next }: { state: string; text: string; firm?: string; why?: string; next?: string | null }) {
   const h = React.useRef<HTMLHeadingElement>(null);
   React.useEffect(() => { h.current?.focus(); }, [text]);
-  return <h1 ref={h} tabIndex={-1} className="text-xl font-semibold outline-none [overflow-wrap:anywhere]" data-sign-state={state}><Said text={text} firm={firm} /></h1>;
+  const head = <h1 ref={h} tabIndex={-1} className="text-2xl font-semibold outline-none [overflow-wrap:anywhere]" data-sign-state={state}><Said text={text} firm={firm} /></h1>;
+  if (!why && !next) return head;
+  return (
+    <div className="space-y-3">
+      {head}
+      {why ? <p className="text-base text-text-muted" data-sign-why>{why}</p> : null}
+      {next ? <div data-sign-next><h2 className="text-base font-semibold">What to do next</h2><p className="mt-1 text-base [overflow-wrap:anywhere]"><Said text={next} firm={firm} /></p></div> : null}
+    </div>
+  );
 }
 
 function WaitingView({ token, view, setView, reload }: { token: string; view: Extract<View, { kind: "waiting" }>; setView: (v: View) => void; reload: () => Promise<void> }) {
@@ -114,7 +137,7 @@ function WaitingView({ token, view, setView, reload }: { token: string; view: Ex
   /** A refusal that ended the link or lost it changes the whole page; else the step shows it on its field. */
   const fail = (e: unknown): Problem => {
     const p: Problem = isProblem(e) ? e : { status: 0, fields: {} };
-    const v = endedBy(p, w.firm);
+    const v = endedBy(p, w.firm, w.brand);
     if (v) setView(v);
     return p;
   };
@@ -124,9 +147,10 @@ function WaitingView({ token, view, setView, reload }: { token: string; view: Ex
   return (
     <div className="flex flex-col gap-6" data-sign-state="waiting">
       <div className="flex flex-col gap-1">
-        <h1 className="text-xl font-semibold [overflow-wrap:anywhere]"><Said text={w.message} firm={w.firm} /></h1>
-        <p className="text-sm text-text-muted">Version {w.version} · Sent for your signature</p>
+        <h1 className="text-2xl font-semibold [overflow-wrap:anywhere]"><Said text={w.message} firm={w.firm} /></h1>
+        <p className="text-sm text-text-muted" data-sign-dates>Version {w.version} · {w.summary ? <>Sent {when(w.summary.sentAt)} · Open until {when(w.summary.expiresAt)}</> : "Sent for your signature"}</p>
       </div>
+      {w.summary ? <WhatYouSign token={token} summary={w.summary} live={w.codeRequired ? step === "consent" || step === "frame" : step === "frame"} codeRequired={w.codeRequired} /> : null}
       <ol className="flex flex-wrap gap-x-4 gap-y-1 text-sm" aria-label="Steps">
         {steps.map((s, i) => (
           <li key={s.label} aria-current={i === at ? "step" : undefined} className={i === at ? "font-semibold text-text" : i < at ? "text-text-muted line-through decoration-1" : "text-text-muted"}>
@@ -222,7 +246,7 @@ function ConsentStep({ token, w, onOpened, onNeedCode, onChanged, fail }: { toke
     <form onSubmit={go} noValidate className="flex flex-col gap-4">
       <StepHeading>Agree to sign electronically</StepHeading>
       <div className="flex items-start gap-3">
-        <input id={id} type="checkbox" checked={agree} onChange={(e) => { setAgree(e.target.checked); setError(null); }} aria-invalid={error ? true : undefined} aria-describedby={error ? `${id}-err` : undefined} className="mt-0.5 size-5 shrink-0 accent-[var(--color-primary,#0b5fa5)]" />
+        <input id={id} type="checkbox" checked={agree} onChange={(e) => { setAgree(e.target.checked); setError(null); }} aria-invalid={error ? true : undefined} aria-describedby={error ? `${id}-err` : undefined} className="-mt-0.5 size-6 shrink-0 accent-[var(--color-primary,#0b5fa5)]" />
         <label htmlFor={id} dir="auto" className="text-sm">{w.consentText}</label>
       </div>
       {error ? <p id={`${id}-err`} role="alert" className="text-sm text-text-danger">{error}</p> : null}
@@ -251,7 +275,7 @@ function FrameStep({ token, url, expiresAt, firm, setView, onRenew, onEnded }: {
           const s = await door(token, "", State);
           wait = POLL_MS;
           if (!stop && s.state === "TO_PAY") { stop = true; setView({ kind: "pay", p: s }); return; }   // FO-6j: signed, the invoice to pay next
-          if (!stop && s.state !== "WAITING") { stop = true; setView({ kind: "ended", state: s.state, message: s.state === "SIGNED" ? `${s.message} You can close this page.` : s.message, firm: s.firm }); return; }
+          if (!stop && s.state !== "WAITING") { stop = true; setView({ kind: "ended", state: s.state, message: s.state === "SIGNED" ? `${s.message} You can close this page.` : s.message, firm: s.firm, brand: s.brand }); return; }
         } catch (e) {
           if (!stop && isProblem(e) && e.status === 404) { stop = true; setView({ kind: "not-found" }); return; }
           wait = Math.min(wait * 2, POLL_MAX_MS);   // a 429 or a lost answer: wait longer, never stop the page
@@ -267,7 +291,7 @@ function FrameStep({ token, url, expiresAt, firm, setView, onRenew, onEnded }: {
       <StepHeading>Sign</StepHeading>
       <p className="text-sm [overflow-wrap:anywhere]">Read the agreement from <bdi>{firm}</bdi> below and sign it there. This page updates when your signature is recorded.</p>
       <iframe src={url} title="Signing page" referrerPolicy="no-referrer" className="h-[70vh] min-h-96 w-full rounded-lg border border-border bg-white" data-signing-frame />
-      <p className="text-sm"><a href={url} target="_blank" rel="noopener noreferrer" className="text-text-link underline">Open the signing page in a new tab</a> if it does not show above.</p>
+      <p className="text-sm"><NewTabLink href={url} said reason="outside site: the e-signature provider's signing page">Open the signing page in a new tab</NewTabLink> if it does not show above.</p>
     </>
   );
 }
@@ -302,7 +326,7 @@ function PayView({ token, p, setView, reload }: { token: string; p: ToPay; setVi
       // The signing door's own refusal that ends the link (used, replaced, expired) changes the page; any other refusal,
       // and every refusal from the pay door (a 404 there is the pay link's, not this link's: break m7), re-reads this
       // link's state, so the page shows what is true now (break m2: the invoice changed under the click).
-      const v = link ? null : endedBy(q, p.firm);
+      const v = link ? null : endedBy(q, p.firm, p.brand);
       if (v) { setView(v); return; }
       // Break m10: only a 404 or 409 means the link or its invoice changed; a 429 or a server error keeps the page and says why.
       if (q.status === 404 || q.status === 409) { await reload(); return; }
@@ -311,7 +335,7 @@ function PayView({ token, p, setView, reload }: { token: string; p: ToPay; setVi
   };
   return (
     <div className="flex flex-col gap-6" data-sign-state="to_pay">
-      <h1 ref={h} tabIndex={-1} className="text-xl font-semibold outline-none [overflow-wrap:anywhere]"><Said text={p.message} firm={p.firm} /></h1>
+      <h1 ref={h} tabIndex={-1} className="text-2xl font-semibold outline-none [overflow-wrap:anywhere]"><Said text={p.message} firm={p.firm} /></h1>
       <ol className="flex flex-wrap gap-x-4 gap-y-1 text-sm" aria-label="Steps">
         <li className="text-text-muted line-through decoration-1">1. Sign<span className="sr-only"> (done)</span></li>
         <li aria-current="step" className="font-semibold text-text">2. Pay</li>
@@ -377,5 +401,61 @@ function DeclinePanel({ token, firm, open, setOpen, setView, fail }: { token: st
         <Button variant="outline" size="lg" type="button" onClick={() => setOpen(false)} disabled={busy}>Keep the agreement</Button>
       </div>
     </form>
+  );
+}
+
+/** "7 Dec 2026" from a fee's due date, written YYYY-MM-DD in the version (no time zone shift: the date is read as written). */
+function day(iso: string) {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso);
+  return m ? new Date(Date.UTC(+m[1], +m[2] - 1, +m[3])).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" }) : iso;
+}
+
+/** "7 Dec 2026" for a moment (when it was sent, when the link ends), in this browser's own time zone: a link that ends at
+ *  21:00 on 21 Dec in Toronto reads "21 Dec 2026" there, never the UTC date (review I1). */
+function when(iso: string) {
+  const d = new Date(iso);
+  return Number.isNaN(d.getTime()) ? "date not known" : d.toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
+}
+
+/** IR-7 BR-1 to BR-6: "What you are signing", above the steps and before any code is sent. Once this browser holds a live
+ *  door session (`live`), the state is read once more for the representative's licence number (BR-6); until then, and if
+ *  that read fails, the card shows what the first answer gave. */
+function WhatYouSign({ token, summary, live, codeRequired }: { token: string; summary: Summary; live: boolean; codeRequired: boolean }) {
+  const again = useQuery({ queryKey: ["sign-door", token, "licence"], enabled: live, retry: false, staleTime: Infinity, gcTime: 0, refetchOnWindowFocus: false,
+    queryFn: async () => { const s = await door(token, "", State); return s.state === "WAITING" ? s.summary : null; } });
+  const rep = again.data?.representative ?? summary.representative;
+  const fees = summary.fees, partial = fees.rows.some((r) => r.amount === null);
+  return (
+    <section aria-labelledby="sign-summary-h" className="flex flex-col gap-3 rounded-lg border border-border bg-surface-raised p-4" data-sign-summary>
+      <div className="flex items-center gap-1"><h2 id="sign-summary-h" className="text-base font-semibold">What you are signing</h2><HelpTip id="client-sign" /></div>
+      {rep ? (
+        <div className="text-sm" data-sign-representative>
+          <p className="text-text-muted">Your representative</p>
+          <p dir="auto" className="font-medium [overflow-wrap:anywhere]">{rep.name}</p>
+          {rep.licensingBody ? <p dir="auto" className="[overflow-wrap:anywhere]" data-sign-licensing-body>{rep.licensingBody}</p> : null}
+          {rep.licenceNumber ? <p data-sign-licence>Licence {rep.licenceNumber}</p> : null}
+        </div>
+      ) : null}
+      {fees.rows.length ? (
+        <div className="text-sm">
+          <p className="text-text-muted">Fees</p>
+          <table className="mt-1 w-full border-collapse text-left" data-sign-fees>
+            <caption className="sr-only">Fees in this agreement</caption>
+            <thead className="sr-only"><tr><th scope="col">Fee</th><th scope="col">When</th><th scope="col">Amount</th></tr></thead>
+            <tbody>
+              {fees.rows.map((r, i) => (
+                <tr key={i} className="border-t border-border align-top" data-sign-fee>
+                  <td className="py-1.5 pr-3 [overflow-wrap:anywhere]" dir="auto">{r.label}</td>
+                  <td className="py-1.5 pr-3 text-text-muted [overflow-wrap:anywhere]">{[r.when, r.dueOn ? day(r.dueOn) : null].filter(Boolean).join(" · ")}</td>
+                  <td className="py-1.5 text-right [overflow-wrap:anywhere] sm:whitespace-nowrap">{r.amount ?? "Amount not stated"}</td>
+                </tr>
+              ))}
+            </tbody>
+            {fees.total ? <tfoot><tr className="border-t border-border font-semibold" data-sign-total><th scope="row" colSpan={2} className="py-1.5 pr-3 text-left">{partial ? "Total of the stated amounts" : "Total"}</th><td className="py-1.5 text-right [overflow-wrap:anywhere] sm:whitespace-nowrap">{fees.total}</td></tr></tfoot> : null}
+          </table>
+        </div>
+      ) : null}
+      <p className="text-sm text-text-muted">You read the whole agreement in step {codeRequired ? 3 : 2}, before you sign.</p>
+    </section>
   );
 }

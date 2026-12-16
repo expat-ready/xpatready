@@ -176,6 +176,22 @@ try {
   const axe1024 = await new AxeBuilder({ page }).include("[data-documents-panel]").withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]).analyze();
   ok("J-67 W7: axe finds no WCAG A/AA violation on the Documents panel at 1024 px", axe1024.violations.length === 0, axe1024.violations.map((v) => v.id));
   await shot("W7-client-file-on-line", 1024);
+
+  // W8 (AG9-REJECT, R1.63; AG-9-10): the officer rejects the client's file from the line's menu at 1440 px: a reject with no
+  // reason is refused in words in the dialog, then with a reason the line reads Rejected with it (the client is asked again).
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const why = "Sample: the photo is blurred; send a sharper scan";
+  await line2.locator("[data-line-menu]").click();
+  await page.locator('[data-action="reject"]').click();
+  await page.locator("[data-na-save]").click();
+  const noReason = await page.getByText("Give the reason in words").first().waitFor({ timeout: 15_000 }).then(() => true, () => false);
+  await page.locator("[data-na-reason]").fill(why);
+  await page.locator("[data-na-save]").click();
+  await page.locator(`[data-line="${second.id}"][data-state="rejected"]`).waitFor({ timeout: 30_000 });
+  const rj = await lineOf(second.id) as Line & { state_reason?: string | null };
+  ok("J-67 W8 (AG9-REJECT): the officer rejects the client's file: refused without a reason, then Rejected with it on the line",
+    noReason && rj.state === "rejected" && rj.state_reason === why && ((await line2.textContent()) ?? "").includes(why), { noReason, state: rj.state, reason: rj.state_reason });
+  await shot("W8-file-rejected");
 } finally {
   await browser.close();
 }

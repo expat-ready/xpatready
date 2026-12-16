@@ -1,0 +1,47 @@
+copy j3 on :4403 start --ttl 30 AI_LIVE=off PLATFORM_IDENTITY=local: exit 0
+record: no video: Playwright's ffmpeg-1013 is not installed (/opt/pw-browsers/ffmpeg-1013/ffmpeg-linux); trace and step screenshots are still kept
+PASS  W1 both Owners signed in on the card (a staff token each)
+PASS  W1 /me names each firm
+PASS  W1 firm A adds a lead on the screen (201)
+PASS  W1 firm B adds a lead on the screen (201)
+PASS  W1 underneath: each lead stored under its own firm
+PASS  W1 A's lead list (All open) shows A's lead and not B's
+PASS  W1 B's lead list (All open) shows B's lead and not A's
+PASS  setup: Visitor visa releasable on this copy
+PASS  setup: a case at each firm (201, 201)
+PASS  W2 B types A's lead URL: nothing of A's lead shows
+PASS  W2 B on A's lead URL sees a not-found / no-access state in words
+PASS  W2 B types A's id on the prospect URL: nothing of A's shows
+PASS  W2 B (signed in) types A's case URL (/cases/<id>, the Studio's default simulated person): nothing of A's case shows (QA-896)
+PASS  W2 B types A's case URL (/c/<id>): nothing of A's case shows
+PASS  W2 A types B's lead URL: nothing of B's lead shows
+PASS  W2 control: A's own lead URL shows A's lead
+INFO  W2 API under the screen: GET A's case with x-actor user-O only = 200; with B's session + x-actor user-O = 403
+INFO  W2 API (local simulator, Q2 -> QA-622): A's case with x-actor alone = 200 (off a local copy refused: not tested here, see check_qa896_staff_session_door)
+PASS  W2 API under the screen: B's staff session (x-staff-session, as the browser sends it) with firm A's simulated person gets 404 on A's case, nothing of it (QA-896)
+PASS  W3 B's token GET /front-office/leads/<A id>: refused (404/403), no A data
+PASS  W3 B's token GET /front-office/people/<A id>/engagement: refused (404/403), no A data
+PASS  W3 B's token GET /front-office/leads/<A id>/timeline: refused (404/403), no A data
+PASS  W3 B's token GET /runtime/cases/<A id>: refused (404/403), no A data
+PASS  W3 control: A's token GET A's lead 200
+PASS  W3 B's token POST /front-office/leads/<A id>/take: refused, never 2xx
+PASS  W3 B's token POST /front-office/leads/<A id>/close: refused, never 2xx
+PASS  W3 B's token POST /front-office/leads/<A id>/notes: refused, never 2xx
+PASS  W3 B's token POST /runtime/cases/<A id>/notes: refused, never 2xx
+PASS  W3 underneath: A's lead row unchanged after B's writes
+PASS  W3 underneath: no note from B on A's lead
+PASS  W3 underneath: no case note landed on A's case
+PASS  W4 data: as the app role with B's firm set (app.firm_id), A's fo_lead row reads nothing
+PASS  W4 data: as the app role with B's firm set, A's fo_person row reads nothing
+PASS  W4 data: as the app role with B's firm set, B's own lead reads
+INFO  W4 data: as the app role with B's firm set, A's runtime_case row count = 0 (0 = walled at the database; 1 = not walled)
+INFO  W4 data: tables with case_id, forced/total = 41/42
+INFO  W4 data: tables with firm_id, forced/total = 192/195
+PASS  W4 data (clause 1, case side): A's case row is refused at the database for B's firm (QA-897 until CS-W4 part 3)
+PASS  W5 next capability (R1.4): as the app role with no firm set, the two leads this walk made read nothing
+
+34 passed, 0 failed
+journey j_3: exit 0
+copy j3 stop: exit 0
+walk j_3: 34 PASS, 0 FAIL; 0 video, 2 trace, 68 step screenshots → /tmp/claude-0/s/794031574369/scratchpad/walk-j3
+exit 0

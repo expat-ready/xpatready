@@ -10,6 +10,7 @@ import { Button, Field, Input, Notice, Pill, Select, Table, Textarea } from "@/c
 import { PlatformFrame, usePlatformStaff } from "../../frame";
 import { staffApi, StaffApiError, useStaffToken } from "../../session";
 import { insertField, Preview, Published, Records, Template, TemplateList, TEMPLATES_KEY, whose, type Part } from "./contract";
+import { whenSure } from "@/components/ui/confirm-dialog";   // IR-15: the app's own confirm, not window.confirm
 
 const words = (e: unknown, fallback: string) => (e instanceof StaffApiError ? e.message : fallback);
 
@@ -194,7 +195,7 @@ function EditorBody() {
           {t.canEdit ? (
             <div className="flex flex-wrap items-center gap-3 border-t border-border pt-4">
               <Button type="submit" busy={busy} data-template-publish>Publish</Button>
-              <Button type="button" variant="ghost" disabled={busy || !dirty} onClick={() => { if (window.confirm("Discard your changes to this wording?")) { setDraft({ subject: t.subject, body: t.body, base: t.version }); setErrors({}); setSaid({ tone: "info", text: "Changes discarded. Nothing was published." }); } }} data-template-discard>Discard changes</Button>
+              <Button type="button" variant="ghost" disabled={busy || !dirty} onClick={() => whenSure(false, "Discard your changes to this wording?", () => { setDraft({ subject: t.subject, body: t.body, base: t.version }); setErrors({}); setSaid({ tone: "info", text: "Changes discarded. Nothing was published." }); })} data-template-discard>Discard changes</Button>
               {dirty ? <span className="text-xs font-medium text-text" data-template-unsaved>Unpublished changes</span> : null}
               <p className="basis-full text-xs text-text-muted">Publishing makes this the wording used when this message is sent.</p>
             </div>

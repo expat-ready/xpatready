@@ -1,0 +1,20 @@
+{
+  "journey": "j_3",
+  "file": "studio/tests/journeys/j_3.ts",
+  "sha": "20c736b4cd93a3e6f2caffe5d2766de05ef118b7",
+  "exit": 1,
+  "pass": 33,
+  "fail": 1,
+  "held": 0,
+  "seconds": 72,
+  "failed": [
+    "FAIL  W4 data (clause 1, case side): A's case row is refused at the database for B's firm (QA-897 until CS-W4 part 3)  {\"caseRead\":\"1\"}"
+  ],
+  "video": [],
+  "traces": [
+    "trace-1.zip",
+    "trace-2.zip"
+  ],
+  "steps": 68,
+  "journeyShots": 12
+}

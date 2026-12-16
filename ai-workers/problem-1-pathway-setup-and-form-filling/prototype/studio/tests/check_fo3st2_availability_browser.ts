@@ -17,6 +17,7 @@ import { wallToUtc } from "../api/src/front-office/booking/slots.ts";
 import { ACCOUNT_SECTIONS } from "../web/src/modules/platform/account-sections.ts";
 import { recorder } from "./runtime/api.ts";
 import launchLib from "../acceptance/lib/launch-options.cjs";
+import { answerConfirm } from "./lib/confirm-dialog.ts";   // IR-15: the app's own confirm dialog
 const { default: AxeBuilder } = createRequire(import.meta.url)("@axe-core/playwright") as typeof import("@axe-core/playwright");
 const PORT = Number(process.argv[2] ?? 4571), DBNAME = process.argv[3] ?? "xr_studio_screens_fo3st2";
 const BASE = `http://localhost:${PORT}`, STUDIO = join(import.meta.dirname, "..");
@@ -102,7 +103,7 @@ try {
   const weekend = [await day(pf, "Saturday").innerText(), await day(pf, "Sunday").innerText()];
   ok("FO-3st2 J-A1 pass: a new staff member sees one set \"Normal hours\", marked Default, Mon-Fri 09:00-17:00", listed.length === 1 && /Normal hours/.test(listed[0]) && /Default/.test(listed[0]) && weekdays.every((w) => w === "09:00,17:00") && weekend.every((w) => w.includes("Unavailable")), { listed, weekdays, weekend });
   ok("FO-3st2 J-A1 pass: in the office zone (\"Times in America/Toronto\")", (await pf.locator("[data-zone-line]").innerText()) === `Times in ${TZ}`);
-  ok("FO-3st2 J-A1 pass: the menu lists Availability once (one ACCOUNT_SECTIONS entry)", ACCOUNT_SECTIONS.filter((s) => s.path === "/account/availability").length === 1 && (await pf.locator('nav[aria-label="My account"] [data-account-section="/account/availability"]').count()) === 1);
+  ok("FO-3st2 J-A1 pass: the menu lists Availability once (one ACCOUNT_SECTIONS entry)", ACCOUNT_SECTIONS.filter((s) => s.path === "/account/availability").length === 1 && (await pf.locator('[data-staff-menu] [data-account-section="/account/availability"]').count()) === 1);
   const delDefault = await call(fTok, "DELETE", `/front-office/me/availability-sets/${(await setsOf(fTok))[0].id}`);
   ok("FO-3st2 J-A1 fail: the default set has no Delete set, and the server refuses its delete (\"You cannot delete your default set.\")", (await pf.getByRole("button", { name: "Delete set" }).count()) === 0 && delDefault.status === 409 && delDefault.body.detail === "You cannot delete your default set.", delDefault);
   ok("FO-3st2 J-A1 fail: no \"Viewing\" picker for a Case Officer", (await pf.locator("[data-viewing]").count()) === 0);
@@ -183,14 +184,12 @@ try {
   await chooseSet(pf, "Normal hours");
   await day(pf, "Wednesday").getByLabel("Wednesday hours 1: end").fill("11:45");
   let asked = "";
-  pf.once("dialog", (d) => { asked = d.message(); void d.dismiss(); });
-  await pf.getByRole("button", { name: "Make default" }).click(); await pf.waitForTimeout(500);
+  await pf.getByRole("button", { name: "Make default" }).click(); asked = await answerConfirm(pf, false); await pf.waitForTimeout(500);
   ok("FO-3st2 break M1 fail: Make default with unsaved hours asks first; Keep editing leaves the edit and the default as they were", asked === "Discard your unsaved changes?" && (await day(pf, "Wednesday").getByLabel("Wednesday hours 1: end").inputValue()) === "11:45" && (await setsOf(fTok)).find((x) => x.isDefault)?.name === "Evening calls", asked);
-  asked = ""; pf.once("dialog", (d) => { asked = d.message(); void d.dismiss(); });
-  await pf.locator('[data-set="Evening calls"]').click(); await pf.waitForTimeout(300);
+  asked = "";
+  await pf.locator('[data-set="Evening calls"]').click(); asked = await answerConfirm(pf, false); await pf.waitForTimeout(300);
   ok("FO-3st2 break M1 fail: choosing another set with unsaved hours asks first; dismissed, the editor stays on Normal hours with the edit", asked === "Discard your unsaved changes?" && (await pf.locator("#fo3st2-set").innerText()) === "Normal hours" && (await day(pf, "Wednesday").getByLabel("Wednesday hours 1: end").inputValue()) === "11:45");
-  pf.once("dialog", (d) => void d.accept());
-  await pf.locator('[data-set="Evening calls"]').click(); await pf.locator("#fo3st2-set", { hasText: "Evening calls" }).waitFor({ timeout: 5_000 });
+  await pf.locator('[data-set="Evening calls"]').click(); await answerConfirm(pf, true); await pf.locator("#fo3st2-set", { hasText: "Evening calls" }).waitFor({ timeout: 5_000 });
   ok("FO-3st2 break M1 pass: discarding moves on and saves nothing (Normal hours' Wednesday still 17:00)", (await setsOf(fTok)).find((x) => x.name === "Normal hours")!.windows.some((w) => w.weekday === 3 && w.end === "17:00"));
 
   // ------------------------------------------------------------------------------------------------------ J-A4

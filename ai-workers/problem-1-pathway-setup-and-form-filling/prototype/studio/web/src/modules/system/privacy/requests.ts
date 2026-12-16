@@ -8,8 +8,13 @@ import { z } from "zod";
 /** SA-07 Appendix A "Manage the register of requests made to ExpatReady" (the Platform Owner). */
 export const DSR_KEY = "system/compliance:dsr-manage";
 
-export const REQUEST_TYPES = ["ACCESS", "CORRECTION", "DELETION"] as const;
-export const TYPE_WORDS: Record<(typeof REQUEST_TYPES)[number], string> = { ACCESS: "Access", CORRECTION: "Correction", DELETION: "Deletion" };
+export const REQUEST_TYPES = ["ACCESS", "CORRECTION", "DELETION", "HUMAN_REVIEW"] as const;
+export const TYPE_WORDS: Record<(typeof REQUEST_TYPES)[number], string> = { ACCESS: "Access", CORRECTION: "Correction", DELETION: "Deletion", HUMAN_REVIEW: "Human review" };
+/** HUMAN-REVIEW-1 (GJ8, QA-1073): what a Human review is about, and the reviewer's outcome (Unconfirmed: no counsel). */
+export const REVIEW_KINDS = ["ASSESSMENT_RESULT", "AI_READ_VALUE"] as const;
+export const REVIEW_KIND_WORDS: Record<(typeof REVIEW_KINDS)[number], string> = { ASSESSMENT_RESULT: "An assessment's result or score", AI_READ_VALUE: "A value an AI assist read or proposed" };
+export const REVIEW_OUTCOMES = ["KEPT", "CHANGED"] as const;
+export const REVIEW_OUTCOME_WORDS: Record<(typeof REVIEW_OUTCOMES)[number], string> = { KEPT: "Kept", CHANGED: "Changed" };
 export const REQUEST_STATUSES = ["PENDING", "IN_PROGRESS", "COMPLETED", "OVERDUE", "HELD"] as const;
 export type RequestStatus = (typeof REQUEST_STATUSES)[number];
 /** One word and a shape each (never colour alone, UXL-14). */
@@ -34,6 +39,7 @@ export const DataRequest = z.object({
   id: z.string(), type: z.enum(REQUEST_TYPES), requester: z.string(), requesterEmail: z.string(), receivedOn: z.string(), targetDate: z.string(), status: z.enum(REQUEST_STATUSES),
   actionsTaken: z.string().nullable(), completedOn: z.string().nullable(), firmId: z.string().nullable(), personId: z.string().nullable(), recordedBy: z.string(), createdAt: z.string(),
   firmName: z.string().nullable(), recordedByName: z.string().nullable(),
+  review: z.object({ kind: z.enum(REVIEW_KINDS), ref: z.string(), outcome: z.enum(REVIEW_OUTCOMES).nullable() }).nullable().default(null),
 });
 export type DataRequest = z.infer<typeof DataRequest>;
 export const RequestList = z.object({ requests: z.array(DataRequest), truncated: z.boolean() });
@@ -68,17 +74,19 @@ export function stepWords(s: Pick<RequestStep, "kind" | "from" | "to">): string 
 }
 
 /** The "Log a request" body: firm and person sent together or not at all (the API refuses one alone). */
-export type LogDraft = { type: string; requester: string; requesterEmail: string; receivedOn: string; firmId: string; personId: string };
+export type LogDraft = { type: string; requester: string; requesterEmail: string; receivedOn: string; firmId: string; personId: string; reviewKind?: string; reviewRef?: string };
 export function logBody(d: LogDraft): Record<string, unknown> {
   const out: Record<string, unknown> = { type: d.type, requester: d.requester, requesterEmail: d.requesterEmail, receivedOn: d.receivedOn };
+  if (d.type === "HUMAN_REVIEW") out.review = { kind: d.reviewKind ?? "", ref: d.reviewRef ?? "" };   // sent as chosen: an empty one is the API's field error
   if (d.firmId.trim() || d.personId.trim()) { out.firmId = d.firmId.trim(); out.subject = { kind: "PERSON", id: d.personId.trim() }; }
   return out;
 }
 /** A 422's field names as the dialog's fields ("subject.id" → personId); anything else above the buttons. */
 export function requestFieldErrors(fields: Record<string, string> | undefined): Record<string, string> {
-  const map: Record<string, string> = { type: "type", requester: "requester", requesterEmail: "requesterEmail", receivedOn: "receivedOn", firmId: "firmId", subject: "personId", actionsTaken: "actionsTaken", note: "note", status: "other" };
+  const map: Record<string, string> = { type: "type", requester: "requester", requesterEmail: "requesterEmail", receivedOn: "receivedOn", firmId: "firmId", subject: "personId", actionsTaken: "actionsTaken", note: "note", status: "other",
+    review: "reviewRef", "review.kind": "reviewKind", "review.ref": "reviewRef", outcome: "outcome" };
   const out: Record<string, string> = {};
-  for (const [k, v] of Object.entries(fields ?? {})) { const at = map[k.split(".")[0]] ?? "other"; out[at] = out[at] ? `${out[at]} ${v}` : v; }
+  for (const [k, v] of Object.entries(fields ?? {})) { const at = map[k.split(".").slice(0, 2).join(".")] ?? map[k.split(".")[0]] ?? "other"; out[at] = out[at] ? `${out[at]} ${v}` : v; }
   return out;
 }
 
@@ -104,4 +112,10 @@ export const REQUEST_COPY = {
   actionsHint: "What was done to complete it: kept on the request.",
   overdueByCheck: "Overdue is set by the daily check when the target date passes; it cannot be chosen.",
   completedNoMore: "Completed: nothing more can be changed.",
+  reviewHint: "What the person asks a human to review. This register records the request and its outcome; change a value, if needed, where it lives.",
+  reviewRefHint: "A plain reference, such as a case number and the field or score: no other personal data (at most 200 characters).",
+  reviewKindNeeded: "Choose what is to be reviewed: an assessment's result or a value an AI assist read.",
+  reviewRefNeeded: "Give a reference to the result, such as a case number and the field or score.",
+  outcomeNeeded: "Say whether the result was kept or changed.",
+  outcomeHint: "Was the automated result kept, or changed by the reviewer?",
 } as const;

@@ -1,0 +1,9 @@
+# STATE lines moved word for word by Lead 13 (12 Dec 18:55 IST; STATE over 12 KB, P-188: nothing cut)
+
+From STATE.md "Founder asks":
+
+| # | Ask (IST) | Status |
+|---|---|---|
+| A625 | 12 Dec ~17:0x IST (founder, typed to Desk 25) | "I don't want to spend money until unless I get this invested money and this production when we get a date and everything". P-1006: production prepared at US$0; ~US$335/month deferred; ALL outside approvals and accounts wait until funding (follow-up "No, we will do all of this approval work once we get the money..."); build production-ready, easy to switch on (Lead 10, 16:49 IST). In force. |
+| A624 | 12 Dec ~16:5x IST (founder, typed to Desk 25) | "whatever decisions you do, I will follow you again"; "bold sign is not a problem. We are using bold sign for sure". AI and e-sign recommendations recorded as his decisions with an overrule line: P-1005 (Lead 10, 16:47 IST). Owed: BoldSign STANDARDS §1 gate row; plan price to him at purchase. Open until the gate row exists. |
+| A623 | 12 Dec ~15:4x IST (founder, typed to Desk 25; relayed by Lead 9) | "Yes, step 2": both #6561 AWS steps approved (xr-deploy-access diff/deploy without -c xr:oidcProviderArn, 3 Staging-role statements only; xr-staging -c xr:domain=lab.expatready.com -c xr:serviceTasks=1, xr:pool UserPoolTags plus at most #6349's two ExplicitAuthFlows). Diff first: Desk 25 pastes each diff to Lead 10 before its deploy; anything else stops. Never xr-production. Lead 10 recorded 15:42 IST. 16:02 IST: step 1 xr-deploy-access deployed (3 Staging statements, as diffed). Step 2 xr-staging deployed 16:2x IST on the founder's "Yes, apply" (pool tags; 5xx alarm text "×", LANG=C.UTF-8). Both done; production untouched. Next: pipeline PR https://github.com/expat-ready/xpatready/pull/6612 (staging-wall-user workflow, founder merge), merged 16:35 IST; then the staging-seed lane's dry run. Done (16:09 IST). |

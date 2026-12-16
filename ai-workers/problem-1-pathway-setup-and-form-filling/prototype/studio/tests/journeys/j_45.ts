@@ -45,6 +45,8 @@ import { seedSampleFirms } from "../../api/src/platform/seed-sample-firms.ts";
 import { EVERYONE_SEES_ALL, writeSetting } from "../../api/src/platform/settings.ts";
 import { client, recorder } from "../runtime/api.ts";
 import launchLib from "../../acceptance/lib/launch-options.cjs";
+import { autoConfirm } from "../lib/confirm-dialog.ts";   // IR-15: the app's own confirm dialog
+import { hubItem, openHub } from "../lib/settings-hub.ts";   // ADOPT-13: the firm entries sit in the settings hub
 const { default: AxeBuilder } = createRequire(import.meta.url)("@axe-core/playwright") as typeof import("@axe-core/playwright");
 
 const [NAME, PORT] = [process.argv[2] ?? "j45", Number(process.argv[3] ?? 4455)];
@@ -102,8 +104,9 @@ async function signIn(mail: string): Promise<Page> {
   const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1, colorScheme: "light", reducedMotion: "reduce" });
   const p = await ctx.newPage(); p.on("pageerror", (e) => errors.push(String(e))); p.on("console", (m) => { if (m.type() === "error" && !/^Failed to load resource/.test(m.text())) errors.push(`console: ${m.text()}`); });   // a refused 422 or 404 is a step's own check, not an error
   p.on("dialog", (d) => { void (d.type() === "beforeunload" ? d.accept() : d.dismiss()); });
+  await autoConfirm(p, false);   // IR-15: the app's own confirm answered no, as the native one was
   await p.goto(`${BASE}/account`);
-  await p.getByLabel("Firm key").fill("sample-firm"); await p.getByLabel("Work email").fill(mail); await p.getByRole("button", { name: "Sign in" }).click();
+  await p.getByLabel("Firm key").fill("sample-firm"); await p.getByLabel("Work email").fill(mail); await p.getByRole("button", { name: "Sign in", exact: true }).click();
   await p.getByLabel("Firm key").waitFor({ state: "detached", timeout: 30_000 });
   return p;
 }
@@ -118,7 +121,8 @@ const fieldsIn = (s: string) => [...s.matchAll(/\{\{([^{}]*)\}\}/g)].map((m) => 
 try {
   // ---------------------------------------------------------------------------------------------- W1 only picker fields
   const p = await signIn(R); const TR = await pageToken(p);
-  const entry = p.locator('nav[aria-label="My account"] a[href="/platform/templates"]');
+  await openHub(p);   // ADOPT-13: Templates is in the settings hub (Settings in the side menu)
+  const entry = hubItem(p, "/platform/templates");
   const hasEntry = await seen(entry, 15_000);
   if (hasEntry) await entry.first().click(); else await p.goto(`${BASE}/platform/templates`);
   const row = p.locator(`[data-template-row="${KEY}"]`);

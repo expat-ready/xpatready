@@ -117,6 +117,9 @@ export class InvoiceMoney {
       if (p.currency && p.currency !== inv.currency) badField("currency", `This invoice is in ${inv.currency}; a payment in ${p.currency} can't be recorded on it. Nothing was saved.`);
       const before = await this.facts(tx, ctx.firmId, id, today);
       if (before.view.statusWord === "Credited") refuse("CANCELLED", `${inv.number} is cancelled: a payment can't be recorded on it. Record the money on the client instead. Nothing was saved.`);
+      // CONNECT-DISPUTES-REFUNDS (break M4; round 2 R2-M1, R2-m4): while the bank holds a disputed card payment, money taken another
+      // way could be paid twice. The held amount decides, never the status word: "Written off" and "Credited" outrank "Disputed".
+      if (before.openDisputeMinor > 0) refuse("DISPUTED", `${inv.number} has a card payment disputed by the card holder's bank: a payment can be recorded once the dispute closes. Nothing was saved.`);
       if (into === "TRUST") {
         const s = await tx.moneyPaymentSettings.findFirst({ where: firmScope(ctx.firmId), select: { trustAnswer: true } });
         if (s?.trustAnswer !== "YES") refuse("TRUST_OFF", "This firm doesn't hold client money in trust, so a payment can't be received into trust. Nothing was saved.");

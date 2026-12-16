@@ -24,9 +24,9 @@ const files = readdirSync(RUNTIME).filter((f) => /\.tsx?$/.test(f));
 const literal = files.filter((f) => /setActor\(\s*["'`]/.test(read(f)));
 ok("BK-4c (1): no runtime file changes the person to a literal id (targets come from data)", literal.length === 0, literal);
 const sites = Object.fromEntries(files.map((f) => [f, (read(f).match(/\bsetActor\(/g) ?? []).length]).filter(([, n]) => n));
-// CS-K1s (breaker M1): clients.tsx acts as the signed-in staff member's own case-side person (from data, the client read's
-// viewer_actor_id) before landing on a client's case; PersonNotice says the change.
-ok("BK-4c (1): in the case area only the hand-off button, BK-4a's two BR-8 places and CS-K1s's landing change the person", JSON.stringify(sites) === JSON.stringify({ "cases.tsx": 2, "clients.tsx": 1, "hand-off.tsx": 1 }), sites);
+// QA-1302: clients.tsx no longer changes the person (CS-K1s breaker M1's landing is gone): signed in, the firm's frame acts
+// as the signed-in staff member itself.
+ok("BK-4c (1): in the case area only the hand-off button and BK-4a's two BR-8 places change the person", JSON.stringify(sites) === JSON.stringify({ "cases.tsx": 2, "hand-off.tsx": 1 }), sites);
 const words = files.filter((f) => /switch to|"Act as|>Act as|Open it as/i.test(read(f).replace(/\/\/.*$/gm, "")));
 ok("BK-4c (1): no \"switch to\", \"Act as\" or \"Open it as\" words left in the case area (comments aside)", words.length === 0, words);
 // (1) fail side: the same reading catches a literal id.
@@ -43,7 +43,10 @@ ok("BK-4c: a client is named, a role reads with \"the\"; an unknown id names nob
 // (3)
 const cases = read("cases.tsx"), q = read("questionnaire.tsx"), r = read("readiness.tsx");
 ok("BK-4c (3): the case page hands to the case's own client with ?from=<who hands over>", /const handToClient = \{ to: c\.client, go: `\/cases\/\$\{c\.id\}\/questionnaire\?from=\$\{encodeURIComponent\(actor\)\}`, handsCase: \{ caseId: c\.id, from: actor \}/.test(cases) && /<HandOff[^>]*\{\.\.\.handToClient\}/.test(cases));
-ok("BK-4c (3), break M1: on the case page \"Next: <client>\" only while required answers are owed and no round waits (no second Next)", /cardState === "in-review" && inReview \? <p[^>]*data-client-card="in-review"/.test(cases) && /cardState === "client-answers" \? <div data-client-card="client-answers"><HandOff[^>]*next=\{/.test(cases) && /line=\{<>\{client\.name\} has answered every part/.test(cases)); // QA-427: what the client owes, from their own questionnaire
+// IR-6 (BR-3): the case's one "Next" is the Overview's Next step (case-overview-rules.ts), so the card's hand-off says where
+// the client stands without a "Next" (line=), and the Overview names the client's turn in the same words.
+ok("BK-4c (3), break M1: on the case page \"Next: <client>\" only while required answers are owed and no round waits (no second Next)", /cardState === "in-review" && inReview \? <p[^>]*data-client-card="in-review"/.test(cases) && /cardState === "client-answers" \? <div data-client-card="client-answers"><HandOff[^>]*line=\{/.test(cases)
+  && /case "client-answers": return \{ key: "client-answers", words: `\$\{who\} answers on their phone, for everyone travelling\.`/.test(read("case-overview-rules.ts")) && /line=\{<>\{client\.name\} has answered every part/.test(cases)); // QA-427: what the client owes, from their own questionnaire
 ok("BK-4c (3): the questionnaire address hands to the case's own client (was a literal \"Act as Client A\")", /<HandOff[^>]*to=\{view\.data\.case\.client\}/.test(cases));
 ok("BK-4c (3), review m3: the client hands back to `from` only when it is a firm person who handed it over in this tab, never on a person's own link", /\{!link && from && isFirmStaff\(from\) && handedFrom\(view\.case\.id\) === from \? <HandOff[^>]*to=\{from\} go=\{`\/cases\/\$\{view\.case\.id\}`\}/.test(q));
 ok("BK-4c review m4: a client back on the officer's page returns to the questionnaire with who handed it over", /handedFrom\(id!\)[\s\S]{0,200}questionnaire\$\{from \? `\?from=/.test(cases));

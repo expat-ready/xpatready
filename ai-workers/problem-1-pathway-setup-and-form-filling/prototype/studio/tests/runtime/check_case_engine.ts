@@ -9,6 +9,7 @@ import { changedFacts, changedGroups, factsOf, formCoverage, groupFacts, inputHa
 import { render } from "../../engine/render.ts";
 import { inSentence } from "../../contracts/runtime.ts";
 import { recorder } from "./api.ts";
+import { option } from "../../acceptance/lib/m3.ts"; // PL-16b: a country pick list takes the Sample family's country
 import { isCodeRange, namesNoValues, spellOutCodeRange } from "../../engine/options.ts";
 import { withAdditions, type Addition } from "../../engine/runtime/added-forms.ts";
 import { codeFor } from "../../../p5/transforms.ts";
@@ -159,7 +160,7 @@ ok("fail: the representative's facts are never the client's own", !confirmation(
   const view = caseView(S, ppl, [], [], "agent", TODAY);
   const need = readiness(view, "F 1", "p");
   ok("RT-14 fail: a form with a required fact unconfirmed is not ready to file, and names it (P-71)", !need.ready && need.missing.some((m) => m.fact === "person.family_name"), need.missing.map((m) => m.fact));
-  const all = qs(view).filter((q) => q.required && !q.hidden && q.fills.some((f) => f.form === "F 1" && f.subject === "p")).map((q) => ans(q.subjectId, q.fact, q.options?.length ? q.options[0].key : q.value_type === "yes_no" ? false : q.value_type === "date" ? (q.shape.datePrecision === "month" ? "1990-01" : "1990-01-01") : q.value_type === "number" ? "1000" : "X", { status: "VERIFIED", channel: "confirm_section" }));
+  const all = qs(view).filter((q) => q.required && !q.hidden && q.fills.some((f) => f.form === "F 1" && f.subject === "p")).map((q) => ans(q.subjectId, q.fact, q.options?.length ? option(q) : q.value_type === "yes_no" ? false : q.value_type === "date" ? (q.shape.datePrecision === "month" ? "1990-01" : "1990-01-01") : q.value_type === "number" ? "1000" : "X", { status: "VERIFIED", channel: "confirm_section" }));
   // Lead, break M3: a required repeating group with no entries blocks until "none apply" is answered and confirmed.
   const none = (over: Partial<GroupAnswer> = {}): GroupAnswer => ({ id: `g${++n}`, subjectId: "p", group: "jobs", noneApply: true, status: "DECLARED", channel: "questionnaire", actor: "user-P", at: TODAY.toISOString(), ...over });
   const noJobs = readiness(caseView(S, ppl, all, [], "agent", TODAY), "F 1", "p");

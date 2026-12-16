@@ -203,8 +203,11 @@ try {
   ok(`FO-3st3 J-T3 fail: Preview on ${XMAS} shows no times and "Closed day"; nothing is written (bookings and audit lines unchanged)`,
     xmasText.includes("Closed day") && !/\d\d:\d\d/.test(xmasText) && JSON.stringify(writesBefore) === JSON.stringify(writesAfter), { xmasText, writesBefore, writesAfter });
   await dlg.getByLabel("Time zone").selectOption("Asia/Dubai"); await dlg.getByLabel("Date").fill(MON);
-  await dlg.locator(`[data-preview-day="${MON}"]`).waitFor({ timeout: 20_000 });
-  ok("FO-3st3 J-T3 pass: in Asia/Dubai the same Monday starts at 18:00 (09:00 Toronto)", (await dlg.locator(`[data-preview-day="${MON}"]`).innerText()).includes("18:00"));
+  // Wait for the Dubai reload itself: reading the day at once raced it and sometimes saw Toronto's times (#5971, #5948, 8 Dec).
+  // The expected hour is computed, not fixed: 09:00 Toronto is 18:00 Dubai in winter, 17:00 under daylight time.
+  const dubaiStart = new Intl.DateTimeFormat("en-GB", { timeZone: "Asia/Dubai", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(at(MON, "09:00"));
+  const dubaiShown = await dlg.locator(`[data-preview-day="${MON}"]`, { hasText: dubaiStart }).waitFor({ timeout: 20_000 }).then(() => true, () => false);
+  ok(`FO-3st3 J-T3 pass: in Asia/Dubai the same Monday starts at ${dubaiStart} (09:00 Toronto)`, dubaiShown, await dlg.locator(`[data-preview-day="${MON}"]`).innerText().catch(() => ""));
   await shot(pa, "preview-closed-day-1440");
   await dlg.getByLabel("Date").fill("9999-12-31"); await pa.waitForTimeout(500);
   ok("FO-3st3 break M4 fail: the date 9999-12-31 is not taken (the preview stays, no page error)", (await dlg.count()) === 1 && (await dlg.getByLabel("Date").inputValue()) !== "" && errors.length === 0, errors.slice(0, 2));
@@ -292,7 +295,7 @@ try {
   await shot(pt, "read-only-1440"); await axe("FO-3st3 read-only panel (Case Manager)", pt);
   await pt.context().close();
   const pb = await open(bTok, 1440, HOME, "h1");
-  ok("FO-3st3 J-T4 fail: Billing and finance has no Booking types menu entry and gets the refusal, no list", (await pb.locator("[data-menu-booking-types]").count()) === 0 && (await pb.locator("main").innerText()).includes("You do not have permission to do this. Ask an Owner or Admin.") && (await pb.locator("[data-type-row]").count()) === 0);
+  ok("FO-3st3 J-T4 fail: Billing and finance has no Booking types menu entry and gets the refusal, no list", (await pb.locator("[data-menu-booking-types]").count()) === 0 && (await pb.locator("main [data-no-access]").innerText().catch(() => "")).includes("Ask your firm's Owner or Admin.") && (await pb.locator("[data-type-row]").count()) === 0);
   await pb.context().close();
 
   // ------------------------------------------------------------------------------------------- Delete

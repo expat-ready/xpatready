@@ -1,0 +1,2 @@
+firm_id not forced: answer_check, audit_event, case_client, case_party_index, checklist_line, document_review, form_instance, module_event, pack_work_pin, party, read_value, runtime_case
+case_id not forced: answer_check, audit_event, case_party_index, checklist_line, document_review, form_instance, pack_work_pin, read_value

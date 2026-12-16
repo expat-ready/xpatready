@@ -200,7 +200,7 @@ try {
   const low = await put({ idleMinutes: 4, absoluteMinutes: 600, mode: "ENFORCED" }), high = await put({ idleMinutes: 60, absoluteMinutes: 1441, mode: "ENFORCED" }), cross = await put({ idleMinutes: 120, absoluteMinutes: 120, mode: "ENFORCED" });
   ok("PF-116 fail: out-of-range values are refused naming the range (idle 4 → \"At least 5 minutes\"; absolute 1,441 → \"At most 1,440\")",
     low.status === 422 && /At least 5 minutes/.test(low.body.fields?.["value.idleMinutes"] ?? "") && high.status === 422 && /At most 1,440/.test(high.body.fields?.["value.absoluteMinutes"] ?? ""), { low, high });
-  ok("PF-116 fail: idle ≥ absolute is refused, naming it", cross.status === 422 && /fewer than the absolute/.test(cross.body.fields?.["value.idleMinutes"] ?? ""), cross);
+  ok("PF-116 fail: idle ≥ absolute is refused, naming it", cross.status === 422 && /must be fewer than the absolute minutes \(\d+\)/.test(cross.body.fields?.["value.idleMinutes"] ?? ""), cross);
   ok("PF-116: none of the refused changes wrote a version", sql(`select max(version) from plat_setting_version where key = 'staff.auto_logout'`) === "2");
 
   // ------------------------------------------------------------------- DISABLED: test vs production (SA-12-29)

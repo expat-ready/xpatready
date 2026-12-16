@@ -1,0 +1,2 @@
+Entry points: IR-7 part A: `signing/door.ts` `SignDoor.state(token, cookies)` adds `brand` (the token's firm's, neutral on none) to every answer and, while WAITING on a retainer, `summary` (the sent version's representative, fees, total, sent and open-until dates; the licence number only with a live door session, AG-1-31).
+Tests: tests/check_ir7_door_brand.ts, tests/check_ir7_client_brand_browser.ts

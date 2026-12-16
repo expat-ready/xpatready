@@ -23,6 +23,13 @@ lead-read-gate.sh reads it; Lead 4, 23 Nov: never a browser merge without the Le
 Not held: one "checks" line, and no per-PR read. A reading that fails is said on a warn line, never a silent pass: the
 queue then counts as possibly held, so a waiting check-only fix is still shown.
 
+Main red (PIPE-MAIN-SMOKE, recovery b, 8 Dec: #5900 left main red 6+ hours with nobody told): pr-suites.yml also runs
+on every push to main. When its newest red push run on main (cancelled and skipped left out) has neither turned green on
+a re-run nor been followed by a green run CREATED AFTER IT FINISHED, an ACT line says so first (review round 1 on #6016:
+a quick green run that started while the red one was still running, as #5941's beside #5900's on 8 Dec, never clears
+it), with the run and the commit, whatever else holds the queue: the Enforcer's C09 then goes red, so the
+current Lead gets it and the founder a push within 15 min. QB_SMOKE_BRANCH names another branch (main-smoke/<replay>)
+for the dry run only. No finished push run yet: a note line, not measured.
 GitHub is read through gh.sh (the helper lead-watch.sh uses; QB_GH replaces it in the test). Read-only, US$0.
   [REVIEWERS="login ..."] python3 product/tools/queue-blocked.py [--repo OWNER/NAME] [--now ISO]
 Test: check-queue-blocked.sh (fake GitHub answers, no network).
@@ -102,6 +109,41 @@ LEAD_READ = re.compile(r"^[ \t\v\f]*lead read(?:: *ok| the diff:?)[ \t\v\f]+([0-
 DROP = [re.compile(r"<!--[\s\S]*?(?:-->|\Z)"), re.compile(r"```[\s\S]*?(?:```|\Z)"), re.compile(r"~~~[\s\S]*?(?:~~~|\Z)")]
 
 
+def lead_logins(repo):
+    """LEAD_LOGINS: the Actions variable lead_read() below judges by (unset on GitHub = any writer); None when unreadable, which
+    offers no merge at all (fails safe), said on a warn line. vars.LEAD_LOGINS is also filled by an organization
+    variable: a 404 on the repository's own reads the organization variables this repository sees
+    (repos/<repo>/actions/organization-variables, readable with the repository's own rights; the orgs/ path needs
+    admin:org and answered 403, so the check said "unreadable", ENF-C13-AUTHOR); absent from both is unset ("").
+    QB_LEAD_LOGINS is the test's stand-in (the gate reads only vars.LEAD_LOGINS, never the Lead's shell)."""
+    ll = os.environ.get("QB_LEAD_LOGINS") or None
+    if ll is not None:
+        return ll
+    try:
+        return gh("api", "repos/%s/actions/variables/LEAD_LOGINS" % repo, "-q", ".value")
+    except Unread as e:
+        if not e.notfound:
+            print("warn  queue blocked by checks: LEAD_LOGINS unreadable (%s): no merge is offered this check" % e)
+            return None
+    # per_page at most 30 (GitHub's REST description, variables-per-page, read 12 Dec): page until a short page
+    for page in range(1, 11):
+        try:
+            got = gh("api", "repos/%s/actions/organization-variables?per_page=30&page=%d" % (repo, page),
+                     "-q", '(.variables | length | tostring), (.variables[]? | select(.name == "LEAD_LOGINS") | .value)')
+        except Unread as e:
+            if e.notfound:
+                return ""
+            print("warn  queue blocked by checks: LEAD_LOGINS unreadable (%s): no merge is offered this check" % e)
+            return None
+        n, _, value = got.partition("\n")
+        if value.strip():
+            return value
+        if not n.strip().isdigit() or int(n) < 30:
+            return ""
+    print("warn  queue blocked by checks: LEAD_LOGINS unreadable (over 300 organization variables): no merge is offered this check")
+    return None
+
+
 def asc(x):
     """Lower-case ASCII letters only, as jq's ascii_downcase (logins are ASCII)."""
     return re.sub(r"[A-Z]", lambda m: m.group().lower(), x)
@@ -136,20 +178,41 @@ def lead_read(comments, head, author="", leads=()):
     return False
 
 
-def approved_by_comment(comments, head, who):
-    """The last "Reviewer:" verdict that can be about this head (it names the head or a prefix of it, or no SHA) from
-    someone with write access must be an Approve naming the full head (queue-gate.sh's rule)."""
-    last = ""
-    for c in comments:
-        if c.get("author_association") not in TRUSTED or (c.get("user") or {}).get("login") not in who:
-            continue
-        for line in re.sub(r"[*_`]", "", c.get("body") or "").splitlines():
-            if not re.match(r"\s*reviewer:", line, re.I):
-                continue
-            shas = [x.lower() for x in SHA.findall(line) if re.search(r"\d", x) and re.search(r"[a-f]", x, re.I)]
-            if not shas or any(head.startswith(x) for x in shas):
-                last = line
-    return bool(re.match(r"\s*reviewer:\s*approve[sd]?\s+%s\b" % re.escape(head), last, re.I))
+def _rg():
+    """reviewer-gate.py, the one reviewer rule (P-964), loaded by path (python3 -I leaves this folder off sys.path)."""
+    import importlib.util
+    spec = importlib.util.spec_from_file_location("reviewer_gate", os.path.join(TOOLS, "reviewer-gate.py"))
+    m = importlib.util.module_from_spec(spec); spec.loader.exec_module(m)
+    return m
+
+
+RG = _rg()
+
+
+def gate_get(path):
+    try:
+        return json.loads(gh("api", path))
+    except ValueError:
+        raise Unread("not JSON")
+    except Unread as e:
+        if e.notfound:
+            raise FileNotFoundError(path)
+        raise
+
+
+def approved_by_comment(comments, head, who, repo=None, pr=None):
+    """reviewer-gate.py's rule (P-964): the last "Reviewer:" verdict about this head by a listed writer is an Approve
+    naming the full head (queue-gate.sh's rule), or, given the PR, claude[bot]'s APPROVED review on this head together
+    with the fresh reviewer's line staged at this head."""
+    if RG.comment_approve(comments, head, who) is not None:
+        return True
+    if not pr:
+        return False
+    try:
+        return RG.judge(head, (pr.get("head") or {}).get("ref") or "", comments, gate_get, repo, pr.get("number"), who,
+                        ((pr.get("head") or {}).get("repo") or {}).get("full_name"))["ok"]
+    except (RG.Unread, FileNotFoundError) as e:
+        raise Unread("reviewer gate: %s" % str(e)[:120])
 
 
 def ci_green(runs):
@@ -160,9 +223,35 @@ def ci_green(runs):
     return max(mine, key=lambda r: r.get("completed_at") or "").get("conclusion") == "success"
 
 
+def main_smoke(repo, branch):
+    """(act, note): the ACT line when the newest finished pr-suites push run on the branch is red (PIPE-MAIN-SMOKE)."""
+    runs = [r for r in api("repos/%s/actions/workflows/pr-suites.yml/runs?event=push&branch=%s&per_page=30" % (repo, branch), dict).get("workflow_runs") or []
+            if r.get("status") == "completed" and r.get("conclusion") not in ("cancelled", "skipped") and r.get("head_branch") == branch]
+    if not runs:
+        return None, "main smoke: no finished pr-suites push run on %s in the newest 30: not measured" % branch
+    bad = [r for r in runs if r.get("conclusion") in ("failure", "timed_out", "startup_failure", "action_required")]
+    last = max(runs, key=lambda r: r.get("created_at") or "")
+    if bad:
+        red = max(bad, key=lambda r: r.get("created_at") or "")
+        done = red.get("updated_at") or red.get("created_at") or ""
+        if not [r for r in runs if r.get("conclusion") == "success" and (r.get("created_at") or "") >= done]:
+            return ("main red: pr-suites on %s %s failed (run %s, %s): open a plain git revert of the merge that broke it within 30 min (PIPE-CLEAN-REVERT), re-run only a flaky suite"
+                    % (branch, str(red.get("head_sha") or "")[:12], red.get("id"), red.get("html_url") or "")), None
+    return None, "main smoke: pr-suites on %s %s %s" % (branch, str(last.get("head_sha") or "")[:12], last.get("conclusion"))
+
+
 def held(repo, now):
-    """(reasons, warnings): why checks hold the queue now."""
-    why, warn, note, since = [], [], [], now - timedelta(hours=WINDOW_H)
+    """(reasons, warnings, notes, acts): why checks hold the queue now."""
+    why, warn, note, act, since = [], [], [], [], now - timedelta(hours=WINDOW_H)
+    info = []
+    try:
+        a, n = main_smoke(repo, os.environ.get("QB_SMOKE_BRANCH") or "main")
+        if a:
+            act.append(a); why.append("main red (pr-suites on main)")
+        if n:
+            info.append(n)
+    except Unread as e:
+        warn.append("main smoke runs unreadable (%s)" % e)
     try:
         g = [r for r in api("repos/%s/actions/workflows/guards.yml/runs?per_page=100" % repo, dict).get("workflow_runs") or []
              if r.get("status") == "completed" and r.get("conclusion") not in ("cancelled", "skipped") and main_like(r.get("head_branch"))]
@@ -193,7 +282,7 @@ def held(repo, now):
             why.append("dequeued in %d h: %s" % (WINDOW_H, " ".join("#%s" % n for n in d)))
     except Unread as e:
         warn.append("dequeue events unreadable (%s)" % e)
-    return why, warn, note
+    return why, warn, note, act, info
 
 
 def main_like(branch):
@@ -209,7 +298,11 @@ def main(argv):
         repo = repo or gh("repo", "view", "--json", "nameWithOwner", "-q", ".nameWithOwner").strip()
     except Unread as e:
         print("warn  queue blocked by checks: not measured (repository unreadable: %s)" % e); return 0
-    why, warn, note = held(repo, now)
+    why, warn, note, act, info = held(repo, now)
+    for x in info:
+        print(x)
+    for a in act:
+        print("ACT   %s" % a)
     # REVIEWERS: the repository variable queue-gate.yml reads; on the Lead's Mac it is read through gh.sh (unreadable: owner only)
     rv = os.environ.get("REVIEWERS")
     if rv is None:
@@ -218,24 +311,7 @@ def main(argv):
         except Unread:
             rv = ""
     who = [repo.split("/")[0]] + rv.split()
-    # LEAD_LOGINS: the variable lead-read-gate.sh reads (unset on GitHub = any writer). Any other
-    # read failure: no merge is offered at all (fails safe), said on a warn line.
-    # lead-read.yml reads vars.LEAD_LOGINS, which an organization variable also fills: a 404 on the repository's asks the
-    # organization's; a 404 on both is unset.
-    # The gate reads only vars.LEAD_LOGINS, so the Lead's shell never overrides it; QB_LEAD_LOGINS is the test's stand-in.
-    ll = os.environ.get("QB_LEAD_LOGINS") or None
-    if ll is None:
-        for where in ("repos/%s" % repo, "orgs/%s" % repo.split("/")[0]):
-            try:
-                ll = gh("api", "%s/actions/variables/LEAD_LOGINS" % where, "-q", ".value")
-                break
-            except Unread as e:
-                if e.notfound:
-                    ll = ""
-                    continue
-                ll = None
-                print("warn  queue blocked by checks: LEAD_LOGINS unreadable (%s): no merge is offered this check" % e)
-                break
+    ll = lead_logins(repo)
     leads = None if ll is None else [x for x in re.split(r"(?:[^\S\x1c-\x1f]|,)+", ll) if x]   # jq's [\s,]+
     for x in note:
         print(x)
@@ -261,7 +337,7 @@ def main(argv):
             comments = None
             if "review: approved" not in labels:
                 comments = pages("repos/%s/issues/%s/comments?per_page=100" % (repo, n), PAGES["comments"])
-                if not approved_by_comment(comments, head, who):
+                if not approved_by_comment(comments, head, who, repo, p):
                     continue
             if not ci_green(api("repos/%s/commits/%s/check-runs?check_name=ci&filter=latest&per_page=100" % (repo, head), dict).get("check_runs") or []):
                 continue

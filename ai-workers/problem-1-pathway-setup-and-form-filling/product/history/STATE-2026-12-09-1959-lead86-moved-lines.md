@@ -1,0 +1,3 @@
+# Lead 86's ▶️ Start here line, moved word for word at the hand-over to Lead 87 (9 Dec 19:59 IST)
+
+▶️ **Lead 86 (local_5eaf40a6), since ~17:22 IST 9 Dec** (from Lead 85 at 70%; hand-over lead85-handover.md + lead85-notes.md, folder local_44daa5a9; founder desk = Desk 20 local_f0963666; standby: Lead 87 local_fa76c414 only, start one more at the founder's next typed turn). Billing UNLOCKED 17:00 IST; #6113 #6127 #6126 #6140 merged. Open: P-985 rules PR #6144 (founder Ready+merge; .approve and Ready refused for Lead by auto mode), #6104 records, claude-builder first scheduled run 17:41 IST, 4 blocked cloud lanes to answer in claude.ai.

@@ -88,7 +88,7 @@ const consoleGoto = async (path: string) => {
   await p.goto(`${BASE}${path}`); await p.waitForLoadState("networkidle").catch(() => undefined); await p.waitForTimeout(500);
   const email = p.getByLabel("Work email");
   if (ourEmail && await email.count() && !(await p.getByLabel("Firm key").count())) {
-    await email.fill(ourEmail); await p.getByRole("button", { name: "Sign in" }).click();
+    await email.fill(ourEmail); await p.getByRole("button", { name: "Sign in", exact: true }).click();
     await p.waitForLoadState("networkidle").catch(() => undefined); await p.waitForTimeout(800);
   }
 };
@@ -104,8 +104,9 @@ try {
   await shot("W1-console-privacy-requests");
   const reqCols = columns("plat_data_request");
   ok("J-85 W1 (PF-21b part 3, on main): the register table exists with type, requester, received, target date, status", table("plat_data_request") && ["type", "received", "target", "status"].every((c) => reqCols.includes(c)), reqCols || "no table");
-  ok("J-85 W1 (PF-21b part 3, on main): a request's type is ACCESS | CORRECTION | DELETION and its status PENDING | IN_PROGRESS | COMPLETED | OVERDUE | HELD",
-    enumValues("plat_data_request", "type") === "ACCESS,CORRECTION,DELETION" && ["PENDING", "IN_PROGRESS", "COMPLETED", "OVERDUE", "HELD"].every((s) => enumValues("plat_data_request", "status").split(",").includes(s)), { type: enumValues("plat_data_request", "type"), status: enumValues("plat_data_request", "status") });
+  // HUMAN-REVIEW-1 (13 Dec): the register gains a fourth type, HUMAN_REVIEW (GJ8, QA-1073); the three W1 names stay first.
+  ok("J-85 W1 (PF-21b part 3, on main): a request's type is ACCESS | CORRECTION | DELETION | HUMAN_REVIEW and its status PENDING | IN_PROGRESS | COMPLETED | OVERDUE | HELD",
+    enumValues("plat_data_request", "type") === "ACCESS,CORRECTION,DELETION,HUMAN_REVIEW" && ["PENDING", "IN_PROGRESS", "COMPLETED", "OVERDUE", "HELD"].every((s) => enumValues("plat_data_request", "status").split(",").includes(s)), { type: enumValues("plat_data_request", "type"), status: enumValues("plat_data_request", "status") });
   // Received 3 days before today on ExpatReady's day (Toronto, as the register counts it): inside the 30-day target,
   // so the request is logged PENDING and can move In progress. A fixed date went OVERDUE once 30 days had passed.
   const recentDay = (() => { const [y, m, d] = new Date().toLocaleDateString("en-CA", { timeZone: "America/Toronto" }).split("-").map(Number); return new Date(Date.UTC(y, m - 1, d - 3)).toISOString().slice(0, 10); })();

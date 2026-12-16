@@ -15,7 +15,8 @@ import { nameOf } from "@/pages/review";
 import { ItemStatusNote, useCanAuthor, useItemLifecycle } from "@/pages/library-item-actions";
 import { TipProvider } from "@/components/status";
 import { AdminDetails } from "@/components/details";
-import { FieldScopePanel, SCOPE_PILL } from "@/pages/field-scope"; // C3.16
+import { FieldScopePanel } from "@/pages/field-scope"; // C3.16
+import { perPersonWords, SCOPE_PILL } from "@/pages/scope-words"; // QA-350
 
 /** QA-39: value types in words (the stored code stays the value). */
 const TYPE_WORD: Record<string, string> = { text: "Text", date: "Date", yes_no: "Yes or no", code: "List of choices", country: "Country", number: "Number", address: "Address", phone: "Phone number", email: "Email address",
@@ -27,6 +28,7 @@ const collectedWord = (k: string) => COLLECTED.find(([x]) => x === k)?.[1] ?? k.
 import { fieldName } from "@/lib/field-name";
 import { useWhere } from "@/components/frame";
 import { SuppliesPanel } from "@/pages/supplies-panel";
+import { ClientWordsPanel } from "@/pages/client-words-panel"; // PL-16c
 export { fieldName }; // QA-39, QA-71 (one copy in lib/field-name.ts)
 /** QA-71: lists show a draft or AI-proposed mark only; the version and "Imported release" are on the item's page. */
 const ListPill = ({ origin, status }: { origin?: string; status?: string }) => <OriginPill origin={origin === "IMPORTED_RELEASE" ? undefined : origin} status={status} />;
@@ -35,8 +37,8 @@ const CATEGORY_WORD: Record<string, string> = { client: "Client", employer: "Emp
 const Origin = ({ children }: { children: React.ReactNode }) => <p data-origin className="mt-1 text-sm text-text-muted"><span className="font-medium text-text">Where these come from:</span> {children}</p>;
 /** A list row's source (P-158 item 6): never blank; an item with none is flagged. */
 const SourceNote = ({ r }: { r: { source?: string | null; more_sources?: number; unsourced?: boolean } }) => r.unsourced
-  ? <p data-source className="mt-1 text-[11px] text-text-warn">No source recorded</p>
-  : <p data-source className="mt-1 text-[11px] text-text-muted">{r.source}{r.more_sources ? ` · ${r.more_sources} more` : ""}</p>;
+  ? <p data-source className="mt-1 text-xs text-text-warn [overflow-wrap:anywhere]">No source recorded</p>
+  : <p data-source className="mt-1 text-xs text-text-muted [overflow-wrap:anywhere]">{r.source}{r.more_sources ? ` · ${r.more_sources} more` : ""}</p>;
 /** P-162 (C3.1): a field's format in the list, from its form fields; never blank (why there is none is said). */
 type FormatLine = { text: string | null; state: "read" | "none_on_form" | "not_read" | "no_form" };
 const FORMAT_NONE: Record<Exclude<FormatLine["state"], "read">, string> = { none_on_form: "none on its forms", not_read: "not read yet", no_form: "on no form" };
@@ -78,7 +80,7 @@ function ReuseBar({ reuse, noun }: { reuse: ReturnType<typeof useReuse>; noun: s
 }
 /** A row's mark with a combination chosen: Reused (another combination brought it in) or New here. */
 /** Review c313 m1: who brought a reused item in is visible text, not only a hover title. */
-const ReuseMark = ({ reuse, k }: { reuse: ReturnType<typeof useReuse>; k: string }) => { const it = reuse.items?.[k]; return !it ? null : it.in_combination === "NEW" ? <Pill tone="info">New here</Pill> : <span data-reused className="inline-flex flex-col gap-0.5"><Pill>Reused</Pill><span className="text-[11px] text-text-muted">from {it.brought_in_by}</span></span>; };
+const ReuseMark = ({ reuse, k }: { reuse: ReturnType<typeof useReuse>; k: string }) => { const it = reuse.items?.[k]; return !it ? null : it.in_combination === "NEW" ? <Pill tone="info">New here</Pill> : <span data-reused className="inline-flex flex-col gap-0.5"><Pill>Reused</Pill><span className="text-xs text-text-muted">from {it.brought_in_by}</span></span>; };
 const NoneInCombination = ({ reuse, noun }: { reuse: ReturnType<typeof useReuse>; noun: string }) => <EmptyState title={`${reuse.view?.combination?.label} uses no ${noun}s yet`} description="Choose All combinations to see the whole library, or set up this combination first." />;
 
 export function FieldsPage() {
@@ -94,7 +96,7 @@ export function FieldsPage() {
   const rows = (list.data ?? []).filter((f) => (only === "retired" ? f.retired : !f.retired)).filter((f) => reuse.keep(f.key) && (!q || f.key.includes(q.toLowerCase()) || (f.name ?? fieldName(f.key)).toLowerCase().includes(q.toLowerCase()) || f.meaning.toLowerCase().includes(q.toLowerCase()) || findsByAliasOrForm(f, q)) && (only === "all" || only === "retired" || (only === "draft" && f.has_draft) || (only === "ai" && f.origin === "AI_PROPOSAL") || (only === "unplaced" && !f.placement) || (only === "shared" && f.forms.length > 1)));
   return (
     <TipProvider><div className="mx-auto max-w-7xl space-y-4">
-      <div><h1 className="text-xl font-semibold">Fields</h1><p className="mt-1 text-sm text-text-muted">One definition per meaning, shared by every form and program. Values about people and cases are never stored here.</p><Origin>each field is read from a form field (proposed by AI, confirmed by a person), a document checklist line, or a rule that needs it. Nothing is added by hand.</Origin></div>
+      <div><h1 className="text-2xl font-semibold">Fields</h1><p className="mt-1 text-sm text-text-muted">One definition per meaning, shared by every form and program. Values about people and cases are never stored here.</p><Origin>each field is read from a form field (proposed by AI, confirmed by a person), a document checklist line, or a rule that needs it. Nothing is added by hand.</Origin></div>
       <div className="flex flex-wrap items-center gap-2">
         <div className="relative w-96"><Search className="absolute left-2.5 top-2.5 size-4 text-text-muted" /><Input className="pl-8" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search a field, its meaning, an alias or a form code" aria-label="Search fields" /></div>
         <Select className="w-64" value={only} onChange={(e) => setOnly(e.target.value)} aria-label="Filter"><option value="all">All fields</option><option value="shared">Used by more than one form</option><option value="draft">With a draft change</option><option value="ai">AI-proposed</option><option value="unplaced">Not asked anywhere</option><option value="retired">Retired</option></Select>
@@ -103,7 +105,7 @@ export function FieldsPage() {
       </div>
       {list.isLoading || reuse.waiting ? <Spinner label="Loading fields" /> : !list.data?.length ? <EmptyState title="The library is empty" description="Load sample inputs, or add a form with AI drafting; reviewed fields land here." /> : reuse.items && !Object.keys(reuse.items).length ? <NoneInCombination reuse={reuse} noun="field" /> : (
         <Table head={["Field", "Meaning, format and source", "Type", "Forms", "Asked in", "Status"]}>
-          {rows.slice(0, 400).map((f) => <tr key={f.key} data-item={f.key}><td><Link className="font-medium text-text-link hover:underline" to={`/library/fields/${encodeURIComponent(f.key)}`}>{f.name ?? fieldName(f.key)}</Link></td><td className="max-w-md text-xs">{f.meaning}<p className="mt-1 text-[11px]"><span className="text-text-muted">Format: </span><FormatCell f={f.format} /></p><SourceNote r={f} /></td><td className="text-xs">{TYPE_WORD[f.value_type] ?? f.value_type}</td><td className="text-xs">{f.forms.join(", ") || <span className="text-text-muted">none</span>}<span className="text-text-muted"> · {f.boxes} form field{f.boxes === 1 ? "" : "s"}{f.used_in?.length ? ` · ${f.used_in.length} combination${f.used_in.length === 1 ? "" : "s"}` : ""}</span></td><td className="text-xs">{f.placement ? `${f.placement.section.replace(/_/g, " ")} · ${collectedWord(f.placement.collected_from)}` : <span className="text-text-warn">not placed</span>}</td><td><div className="flex flex-wrap gap-1"><ReuseMark reuse={reuse} k={f.key} />{f.retired ? <Pill>Retired</Pill> : <ListPill origin={f.origin} status={f.status} />}</div><ItemStatusNote r={f} /><div className="mt-1.5">{life.action({ ...f, name: f.name ?? fieldName(f.key) }, () => navigate(`/library/fields/${encodeURIComponent(f.key)}`))}</div></td></tr>)}
+          {rows.slice(0, 400).map((f) => <tr key={f.key} data-item={f.key}><td><Link className="font-medium text-text-link hover:underline" to={`/library/fields/${encodeURIComponent(f.key)}`}>{f.name ?? fieldName(f.key)}</Link></td><td className="max-w-md text-xs">{f.meaning}<p className="mt-1 text-xs"><span className="text-text-muted">Format: </span><FormatCell f={f.format} /></p><SourceNote r={f} /></td><td className="text-xs">{TYPE_WORD[f.value_type] ?? f.value_type}</td><td className="text-xs">{f.forms.join(", ") || <span className="text-text-muted">none</span>}<span className="text-text-muted"> · {f.boxes} form field{f.boxes === 1 ? "" : "s"}{f.used_in?.length ? ` · ${f.used_in.length} combination${f.used_in.length === 1 ? "" : "s"}` : ""}</span></td><td className="text-xs">{f.placement ? `${f.placement.section.replace(/_/g, " ")} · ${collectedWord(f.placement.collected_from)}` : <span className="text-text-warn">not placed</span>}</td><td><div className="flex flex-wrap gap-1"><ReuseMark reuse={reuse} k={f.key} />{f.retired ? <Pill>Retired</Pill> : <ListPill origin={f.origin} status={f.status} />}</div><ItemStatusNote r={f} /><div className="mt-1.5">{life.action({ ...f, name: f.name ?? fieldName(f.key) }, () => navigate(`/library/fields/${encodeURIComponent(f.key)}`))}</div></td></tr>)}
         </Table>
       )}
       {life.node}
@@ -144,7 +146,7 @@ export function FieldPage() {
   return (
     <div className="mx-auto max-w-7xl space-y-5">
       {/* UX-A part 4 (EXPERIENCE §5): the field's key is under Details, not under its name. */}
-      <div><h1 className="text-xl font-semibold">{shown}</h1><p className="mt-1 text-sm">{cur.meaning}</p><div className="mt-2 flex gap-1"><Pill>v{cur.version}</Pill>{cur.mergedIntoKey ? <Pill>Merged</Pill> : retiredNow ? <Pill>Retired</Pill> : <OriginPill origin={cur.origin} status={cur.status} />}<Pill>{SCOPE_PILL[cur.scope] ?? "about each person"}</Pill></div><AdminDetails className="mt-2" items={[["Field key", key]]} /></div>
+      <div><h1 className="text-2xl font-semibold">{shown}</h1><p className="mt-1 text-sm">{cur.meaning}</p><div className="mt-2 flex gap-1"><Pill>v{cur.version}</Pill>{cur.mergedIntoKey ? <Pill>Merged</Pill> : retiredNow ? <Pill>Retired</Pill> : <OriginPill origin={cur.origin} status={cur.status} />}<Pill>{SCOPE_PILL[cur.scope] ?? "about each person"}</Pill></div><AdminDetails className="mt-2" items={[["Field key", key]]} /></div>
       <div className="grid gap-5 lg:grid-cols-2">
         <section className="space-y-3 rounded-xl border border-border bg-surface-raised p-5 shadow-sm">
           <h2 className="font-semibold">Definition</h2>
@@ -167,13 +169,14 @@ export function FieldPage() {
             <div className="grid grid-cols-2 gap-3">
               <Field label="Section"><Select value={p.sectionKey} onChange={(e) => setP({ ...p, sectionKey: e.target.value })}><option value="">Choose a section</option>{(sections.data ?? []).filter((x) => !x.retired || x.key === p.sectionKey).map((s) => <option key={s.key} value={s.key}>{s.title}</option>)}</Select></Field>
               <Field label="Collected from"><Select value={p.collectedFrom} onChange={(e) => setP({ ...p, collectedFrom: e.target.value })}>{COLLECTED.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</Select></Field>
-              <Field label="Repeats"><Select value={p.repeats} onChange={(e) => setP({ ...p, repeats: e.target.value })}><option value="once_per_case">Once per case</option><option value="per_person">For each person the forms need</option><option value="per_row">For each row (history, children)</option></Select></Field>
+              <Field label="Repeats"><Select value={p.repeats} onChange={(e) => setP({ ...p, repeats: e.target.value })}><option value="once_per_case">Once per case</option><option value="per_person">{perPersonWords(cur.scope)}</option><option value="per_row">For each row (history, children)</option></Select></Field>
               <Field label="Question text" hint="Optional; the meaning is used when empty."><Input value={p.questionText} onChange={(e) => setP({ ...p, questionText: e.target.value })} /></Field>
             </div>
             <Field label="Condition on the question"><Select value={p.conditionEffect ?? ""} onChange={(e) => setP({ ...p, conditionEffect: e.target.value || null, condition: e.target.value ? p.condition : null })}><option value="">None: asked whenever a form needs it</option><option value="SHOW">Show only when…</option><option value="HIDE">Hide when…</option><option value="OPTIONAL">Optional when…</option></Select></Field>
             {p.conditionEffect ? <><ConditionBuilder value={p.condition} onChange={(c) => setP({ ...p, condition: c })} fields={fields.list} /><Field label="In plain words"><Input value={p.conditionPlain} onChange={(e) => setP({ ...p, conditionPlain: e.target.value })} /></Field></> : null}
             <div className="flex justify-end"><Button onClick={() => savePlace.mutate(undefined)} busy={savePlace.isPending} disabled={retiredNow || !p.sectionKey}><Save /> Save placement as draft</Button></div>
           </> : null}
+          <ClientWordsPanel fieldKey={key} place={place} retired={retiredNow} nameOfActor={(id) => nameOf(session.data?.actors, id)} invalidate={inv} />
         </section>
       </div>
       <FieldScopePanel fieldKey={key} retired={retiredNow || !!cur.mergedIntoKey} />
@@ -320,7 +323,7 @@ export function SectionsPage() {
   const shownRows = shown.filter((x) => !!x.retired === retired);
   return (
     <TipProvider><div className="mx-auto max-w-6xl space-y-4">
-      <div><h1 className="text-xl font-semibold">Sections</h1><p className="mt-1 text-sm text-text-muted">Reusable groups of questions. Each combination selects the sections its questionnaire uses.</p><Origin>the forms' own parts, each confirmed on To review. Nothing is added by hand; a combination picks its sections on its Smart questionnaire (SQR) tab.</Origin></div>
+      <div><h1 className="text-2xl font-semibold">Sections</h1><p className="mt-1 text-sm text-text-muted">Reusable groups of questions. Each combination selects the sections its questionnaire uses.</p><Origin>the forms' own parts, each confirmed on To review. Nothing is added by hand; a combination picks its sections on its Smart questionnaire (SQR) tab.</Origin></div>
       <div className="flex flex-wrap items-center gap-2"><ReuseBar reuse={reuse} noun="section" /><Select className="w-56" value={retired ? "retired" : "current"} onChange={(e) => setRetired(e.target.value === "retired")} aria-label="Filter"><option value="current">Current sections</option><option value="retired">Retired</option></Select><span className="text-xs text-text-muted">{shownRows.length} of {s.data?.length ?? 0}</span></div>
       {s.isLoading || reuse.waiting ? <Spinner label="Loading" /> : !s.data?.length ? <EmptyState title="No sections yet" description="Sections come with the forms' parts; add a form first." /> : !shown.length ? <NoneInCombination reuse={reuse} noun="section" /> : !shownRows.length ? <p className="text-sm text-text-muted">{retired ? "No section is retired." : "Every section is retired: choose Retired to see them."}</p> : <Table head={["Section", "Meaning", "Questions", "Used by combinations", "Status"]}>{shownRows.map((x) => <tr key={x.key} data-item={x.key}><td className="font-medium">{x.title}</td><td className="max-w-lg text-xs text-text-muted">{x.meaning}<SourceNote r={x} /></td><td>{x.questions}</td><td className="text-xs">{usedWords(x.used_in)}</td><td><div className="flex flex-wrap gap-1"><ReuseMark reuse={reuse} k={x.key} />{x.retired ? <Pill>Retired</Pill> : <ListPill origin={x.origin} status={x.status} />}</div><ItemStatusNote r={x} /><BackgroundMark s={x} /><div className="mt-1.5 flex flex-wrap items-center justify-end gap-1"><BackgroundButton s={x} canAuthor={canAuthor} onOpen={(el) => { opener.current = el; setMarking(x); }} />{life.action({ ...x, name: x.title }, () => (x.retired ? life.view({ ...x, name: x.title }) : setEditing({ key: x.key, title: x.title })))}</div></td></tr>)}</Table>}
       {editing ? <RenameSection section={editing} onClose={() => setEditing(null)} /> : null}
@@ -441,7 +444,7 @@ export function DocumentTypesPage() {
   const rows = shown.filter((x) => !!x.retired === retired);
   return (
     <TipProvider><div className="mx-auto max-w-6xl space-y-4">
-      <div><h1 className="text-xl font-semibold">Document types</h1><p className="mt-1 text-sm text-text-muted">Reusable document definitions. The facts a document supplies are set with the official words that say it shows them and approved by a second person (Sample until the immigration expert confirms).</p><Origin>the document checklist lines of each combination (its official checklist, quoted), applied on the combination's Documents tab. Nothing is added by hand.</Origin></div>
+      <div><h1 className="text-2xl font-semibold">Document types</h1><p className="mt-1 text-sm text-text-muted">Reusable document definitions. The facts a document supplies are set with the official words that say it shows them and approved by a second person (Sample until the immigration expert confirms).</p><Origin>the document checklist lines of each combination (its official checklist, quoted), applied on the combination's Documents tab. Nothing is added by hand.</Origin></div>
       <div className="flex flex-wrap items-center gap-2"><ReuseBar reuse={reuse} noun="document type" /><Select className="w-56" value={retired ? "retired" : "current"} onChange={(e) => setRetired(e.target.value === "retired")} aria-label="Filter"><option value="current">Current document types</option><option value="retired">Retired</option></Select><span className="text-xs text-text-muted">{rows.length} of {t.data?.length ?? 0}</span></div>
       {t.isLoading || reuse.waiting ? <Spinner label="Loading" /> : !t.data?.length ? <EmptyState title="No document types yet" /> : !shown.length ? <NoneInCombination reuse={reuse} noun="document type" /> : !rows.length ? <p className="text-sm text-text-muted" data-none-retired>{retired ? "No document type is retired." : "Every document type is retired: choose Retired to see them."}</p> : <Table head={["Document type", "Category", "Facts it can supply", "Used by combinations", "Status"]}>{rows.map((x) => <tr key={x.documentTypeKey} data-item={x.documentTypeKey}><td className="max-w-md font-medium">{x.name}<SourceNote r={x} /></td><td className="text-xs">{CATEGORY_WORD[x.category] ?? x.category}</td><td className="max-w-lg text-xs">{x.suppliesFacts?.length ? x.suppliesFacts.map(fieldName).join(", ") : <span className="text-text-muted">none recorded</span>}</td><td className="text-xs">{usedWords(x.used_in)}</td><td><div className="flex flex-wrap gap-1"><ReuseMark reuse={reuse} k={x.documentTypeKey} />{x.retired ? <Pill>Retired</Pill> : <ListPill origin={x.origin} status={x.status} />}</div><ItemStatusNote r={x} /><div className="mt-1.5 flex flex-wrap gap-1.5">{life.action({ ...x, key: x.documentTypeKey }, () => life.view({ ...x, key: x.documentTypeKey }))}{canAuthor && !x.retired ? <Button size="sm" variant="ghost" onClick={() => setSupplies(x.documentTypeKey)} data-type-supplies={x.documentTypeKey}>Change the facts it supplies…</Button> : null}</div></td></tr>)}</Table>}
       {supplies ? <SuppliesPanel typeKey={supplies} open onClose={() => setSupplies(null)} onSaved={() => void t.refetch()} /> : null}

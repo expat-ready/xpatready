@@ -2,9 +2,9 @@
 // first later part that is not done, wrapping round, or to the overview when every other part is done; it never walks
 // through the parts already done. Walked in a real browser as Client A (user-P) at 1440 px on the finished story (C10.2:
 // its family case has every part answered), each "comes back" a fresh browser (nothing passed on this device):
-//   (1) every part done → edit part 1, Save and continue → the overview, "Every part is answered" (main: Part 2);
-//   (2) one later part needs a fix (an answer saved earlier that fails its check, put through the client's own route)
-//       → edit part 1, Save and continue → that part, past the done parts between (main: Part 2);
+//   (1) every part done → edit the visit's funds part, Save and continue → the overview, "Every part is answered";
+//   (2) one other part needs a fix (an answer saved earlier that fails its check, put through the client's own route)
+//       → edit the funds part again, Save and continue → that part, past the done parts between, wrapping round;
 //   (3) wrapping: from the last part, Save and continue → that same part (main: the overview);
 //   (4) on that part, Save and continue keeps the client with the summary; "leave them for now and continue" → the
 //       overview, as no other part is left (main: the next part, done).
@@ -62,24 +62,28 @@ const step = (name, ok, detail) => { ok ? pass++ : fail++; console.log(`${ok ? "
   const done = /(\d+) of (\d+) parts done/.exec(await p.locator("main").innerText());
   const total = Number(done?.[2] ?? 0);
   step("(1) Client A comes back: every part is answered (N of N parts done)", !!done && done[1] === done[2] && total > 3 && await overview(p), done?.[0]);
-  await openPart(p, fam, 1);
-  const first = await partOf(p);
+  // QA439-DECIDERS-FIRST: the client's parts start with the principal's own (Personal details), and the application's
+  // parts (the visit, with its funds) follow them; the part that holds the funds is found by its place, not taken as part 1.
+  let FP = 0;
+  for (let n = 1; n <= total && !FP; n++) { await openPart(p, fam, n); if (await funds(p).count()) FP = n; }
+  step("(1) setup: a part holds \"Funds available for the stay\"", FP > 0, { total });
   const before = await funds(p).inputValue();
   const edited = String(Number(before || 0) + 500);
   await funds(p).fill(edited);
-  await saveAndContinue(p, 1);
-  step("(1) QA-441: edit part 1, Save and continue → the overview, \"Every part is answered\" (not Part 2, already done)", await overview(p), await partOf(p));
+  await saveAndContinue(p, FP);
+  step(`(1) QA-441: edit Part ${FP} (the visit's funds), Save and continue → the overview, "Every part is answered" (not the next part, already done)`, await overview(p), await partOf(p));
   await p.screenshot({ path: path.join(SHOTS, "qa441-1-overview-after-part-1-1440.png"), fullPage: false });
   await axe(p, "(1) the overview after Save and continue");
   const sec1 = (await api(`/runtime/cases/${fam}/questionnaire`, { actor: "user-P" })).body?.sections ?? [];
   const fundsNow = sec1.flatMap((s) => s.questions).find((q) => q.fact === "case.funds_available_cad")?.answer?.value;
-  step("(1) underneath: part 1's edit is saved", String(fundsNow) === edited, { fundsNow, edited });
+  step(`(1) underneath: Part ${FP}'s edit is saved`, String(fundsNow) === edited, { fundsNow, edited });
   await p.context().close();
 
   // (2) A later part needs a fix: Client A's own email, saved earlier and failing its check (stored and flagged, P-47).
   const view = (await api(`/runtime/cases/${fam}/questionnaire`, { actor: "user-P" })).body;
   const clientA = view.case.people.find((x) => x.role === "principal")?.subject_id;
-  const contact = view.sections.find((s) => s.subjectId === clientA && s.section === "contact_information");
+  // PL-17: the part that holds Client A's email (Contact information may be read in several parts).
+  const contact = view.sections.find((s) => s.subjectId === clientA && s.questions.some((q) => q.fact === "person.email"));
   const email = contact?.questions.find((q) => q.fact === "person.email");
   const put = await api(`/runtime/cases/${fam}/answers/${clientA}/person.email`, { method: "PUT", actor: "user-P", data: { value: "not-an-email", expectedId: email?.answer?.id ?? null } });
   step("(2) setup: Client A's email saved earlier, failing its check", put.status === 200 && (put.body?.answer?.problems ?? []).length > 0, { status: put.status });
@@ -88,12 +92,15 @@ const step = (name, ok, detail) => { ok ? pass++ : fail++; console.log(`${ok ? "
   // The part that needs fixing, by its place in the client's own order (the overview's "Continue where you left off").
   await p.getByRole("button", { name: /Continue where you left off/ }).click(); await p.getByText(/^Part \d+ of \d+/).waitFor({ timeout: 30000 });
   const target = await partOf(p);
-  step("(2) the part that needs fixing is Client A's Contact information, with done parts between part 1 and it", target?.title === "Contact information" && target.n > 2, target);
-  await openPart(p, fam, 1);
+  // Done parts lie between Part FP and the part that needs fixing, going on and wrapping round (Client A's own parts come
+  // before the visit's): FP + 1 … total, then 1 … target − 1.
+  const between = target ? (total - FP) + (target.n - 1) : 0;
+  step("(2) the part that needs fixing is Client A's Contact information, with done parts between Part FP and it", /^Contact information/.test(target?.title ?? "") && target.n !== FP && between > 1, { target, FP, between });
+  await openPart(p, fam, FP);
   await funds(p).fill(String(Number(edited) + 500));
-  await saveAndContinue(p, 1);
+  await saveAndContinue(p, FP);
   const landed = await partOf(p);
-  step(`(2) QA-441: edit part 1, Save and continue → the first part not done (Part ${target?.n}, Contact information), past ${(target?.n ?? 2) - 2} done parts`, !!landed && landed.n === target?.n && landed.title === "Contact information", landed);
+  step(`(2) QA-441: edit Part ${FP}, Save and continue → the first part not done (Part ${target?.n}, Contact information), past ${between} done parts`, !!landed && landed.n === target?.n && landed.title === target?.title, landed);
   await p.screenshot({ path: path.join(SHOTS, "qa441-2-next-not-done-1440.png"), fullPage: false });
   await axe(p, "(2) the part not done, reached by Save and continue");
 

@@ -299,7 +299,7 @@ try {
   const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, colorScheme: "light", reducedMotion: "reduce" }), p = await ctx.newPage();
   p.on("pageerror", (e) => errors.push(String(e)));
   await p.goto(`${BASE}/account`);
-  await p.getByLabel("Firm key").fill("sample-firm"); await p.getByLabel("Work email").fill(owner); await p.getByRole("button", { name: "Sign in" }).click();
+  await p.getByLabel("Firm key").fill("sample-firm"); await p.getByLabel("Work email").fill(owner); await p.getByRole("button", { name: "Sign in", exact: true }).click();
   await p.getByLabel("Firm key").waitFor({ state: "detached", timeout: 20_000 });
   await p.goto(`${BASE}/platform/offices`); await p.locator("main h1").first().waitFor({ timeout: 20_000 });
   const o0 = offices();
@@ -407,6 +407,7 @@ try {
   // QA-N6: over-long is one past 20,000 (a message body may hold exactly 20,000: Message many, a follow-up step's body).
   const MB = "a".repeat(1024 * 1024), LONG = "a".repeat(20_001), QLONG = "a".repeat(2_000), PLONG = "a".repeat(600);
   const PROVIDER_RETURN = /^\/api\/public\/(calendar|mailbox)\/callback$/, RECORD_KEYS = new Set([":bannerId", ":position"]);
+  const EMAIL_TEXT = new Set(["POST /api/platform/emails/:id/reply text"]);
   const declared = await declaredFields();
   // The reviewed by-design exceptions (each with its written reason, awaiting the tech lead) are not counted as failing.
   const excepted = new Set(Object.keys((JSON.parse(readFileSync(join(STUDIO, "tests", "pf28-allow-list.json"), "utf8")) as { exceptions?: { probes?: Record<string, string> } }).exceptions?.probes ?? {}));
@@ -472,7 +473,10 @@ try {
       // number / a list / ..." is not a string field and is not counted.
       let strings = 0;
       for (const f of fields) {
-        const l = await ask(method, fill(d.path), { token, body: JSON.stringify({ [f]: LONG }) });
+        // J10-PROBES (Lead 47, 7 Dec): an email reply's text holds 100,000 by design (quoted threads, reviewed in #5612:
+        // platform/messages/channels/mailbox/reply.ts Text), so its over-long is one past that.
+        const long = EMAIL_TEXT.has(`${route} ${f}`) ? "a".repeat(100_001) : LONG;
+        const l = await ask(method, fill(d.path), { token, body: JSON.stringify({ [f]: long }) });
         if (l.status === 429 && SIGN_UP.test(d.path)) { limited.push(`${route} long:${f}`); continue; }
         if (l.status === FIELD_ERROR_STATUS && named(l, f) && NOT_TEXT.test(wordsOf(l, f))) continue;
         strings++; overLongTried++;

@@ -28,6 +28,38 @@ export function changesOf(detail: unknown): Change[] {
   return out;
 }
 
+/** IR-9 (audit §3, activity log): the log reads in people's words. A code-named field ("lastSignInAt") reads as words
+ *  ("Last sign-in"), a stored time as a date to the second ("6 Dec 2026, 18:17:31 UTC"), and a case is never named by its
+ *  id in a line's sentence ("on case a85ee27a" reads "on a case") when the line carries its case (`case_id`, shown under
+ *  Advanced); a line whose case could not be read keeps its words, so no case is lost. The raw before and after stay whole
+ *  in `advanced.detail`, and the CSV export keeps the stored sentence and the raw change words ("in full", review r1 I3).
+ *  A field name already in words ("role") is kept as it is. */
+const FIELD_WORDS: Record<string, string> = { lastSignInAt: "Last sign-in", "case.at_risk_marks": "At-risk marks", "case.escalation": "Escalation" };
+/** WORDING-SCREENS (QA-870): a setting's dotted key ("case.at_risk_marks", "firm.time_zone") reads as its words ("At-risk
+ *  marks", "Time zone"), never the key; the key stays under Advanced. */
+const SETTING_KEY = /^[a-z][a-z0-9_-]*(?:\.[a-z0-9_-]+)+$/;
+const settingWords = (f: string) => { const last = f.split(".").pop()!.replace(/[_-]+/g, " ").trim(); return last.charAt(0).toUpperCase() + last.slice(1); };
+const fieldWords = (f: string) => FIELD_WORDS[f]
+  ?? (SETTING_KEY.test(f) ? settingWords(f) : null)
+  ?? (/^[a-z][a-z0-9]*[A-Z][A-Za-z0-9]*$/.test(f) ? (f.charAt(0).toUpperCase() + f.slice(1).replace(/[A-Z]+(?![a-z])|[A-Z]/g, (c) => ` ${c.length > 1 ? c : c.toLowerCase()}`)) : f);
+const ISO = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?Z$/;
+const valueWords = (v: string) => {
+  if (!ISO.test(v) || Number.isNaN(Date.parse(v))) return v;
+  const d = new Date(v), day = d.toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" }).replace("Sept", "Sep");
+  return `${day}, ${d.toISOString().slice(11, 19)} UTC`;
+};
+export const plainChange = (c: Change): Change => {
+  // QA-870: a setting switch (a dotted key) reads On or Off, never true/false; any other field keeps its value (review r1 Nit 1).
+  const sw = (v: string) => (SETTING_KEY.test(c.field) && (v === "true" || v === "false") ? (v === "true" ? "On" : "Off") : valueWords(v));
+  const field = fieldWords(c.field), from = sw(c.from), to = sw(c.to);
+  return field === c.field && from === c.from && to === c.to ? c : { field, from, to, words: `${field}: ${from} → ${to}` };
+};
+const CASE_ID = /\bcase[\s-]+[0-9a-f]{8}(?:-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})?\b/gi;
+/** QA-870: the stored "Firm sample-firm: setting case.at_risk_marks changed" reads "Setting changed: At-risk marks". */
+const SETTING_LINE = /^Firm [^:]+: setting (\S+) (changed|saved unchanged)/;
+const plainSetting = (s: string) => s.replace(SETTING_LINE, (_m, key: string, how: string) => `Setting ${how}: ${fieldWords(key)}`);
+export const plainSummary = (s: string, caseId: string | null) => plainSetting(caseId ? s.replace(CASE_ID, (m) => (m[0] === "C" ? "A case" : "a case")) : s).replace(/ \(CRITICAL\)/g, " (Must fix)");
+
 /** The firm's staff by actor word: `staff:<id>` and, for the simulated people, their actor id (`user-R`). */
 export type People = Map<string, { staffId: string; name: string; active: boolean }>;
 
@@ -52,10 +84,11 @@ export type FirmLine = { id: string; at: string; who: string; staffId: string | 
 export function renderLine(r: Row, people: People): FirmLine {
   const area = areaOf(r.entity);
   return { id: r.id, at: r.at, who: whoOf(r, people), staffId: r.actor_type === "FIRM_STAFF" ? people.get(r.actor)?.staffId ?? null : null, area, areaWords: AREAS[area],
-    action: r.action, actionWords: AuditActionNames.label(r.action) ?? null, summary: r.summary, changes: changesOf(r.detail),
+    action: r.action, actionWords: AuditActionNames.label(r.action) ?? null, summary: plainSummary(r.summary, r.case_id), changes: changesOf(r.detail).map(plainChange),
     advanced: { action: r.action, actor: r.actor, actorType: r.actor_type, entity: r.entity, entityKey: r.entity_key, caseId: r.case_id, correlationId: r.correlation_id, supportSessionId: r.support_session_id, detail: r.detail ?? null } };
 }
 
 export const CSV_HEADER = ["When (UTC)", "Who", "Actor type", "Area", "Action", "What", "Changes", "Entity", "Entity key", "Case", "Correlation id", "Support session", "Detail"];
-export const csvCells = (l: FirmLine): unknown[] => [l.at, l.who, l.advanced.actorType, l.areaWords, l.actionWords ?? l.action, l.summary, l.changes.map((c) => c.words).join("; "),
-  l.advanced.entity, l.advanced.entityKey, l.advanced.caseId, l.advanced.correlationId, l.advanced.supportSessionId, l.advanced.detail];
+/** An export line: the stored sentence and the raw change words, in full (the screen's plain words are for reading). */
+export const csvCells = (r: Row, people: People): unknown[] => { const l = renderLine(r, people); return [l.at, l.who, l.advanced.actorType, l.areaWords, l.actionWords ?? l.action, r.summary, changesOf(r.detail).map((c) => c.words).join("; "),
+  l.advanced.entity, l.advanced.entityKey, l.advanced.caseId, l.advanced.correlationId, l.advanced.supportSessionId, l.advanced.detail]; };

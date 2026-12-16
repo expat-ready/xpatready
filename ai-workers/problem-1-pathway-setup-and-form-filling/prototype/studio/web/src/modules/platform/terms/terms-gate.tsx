@@ -11,7 +11,8 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Button, Notice } from "@/components/ui/controls";
 import { useTabActive } from "@/components/workspace";
 import { staffApi, StaffApiError } from "../session";
-import { kindLabel, kindWords, listWords, MyTerms, safeUrl } from "./contract";
+import { kindLabel, kindWords, listWords, MyTerms, safeUrl, versionWords } from "./contract";
+import { NewTabLink } from "@/components/new-tab-link";
 
 const KEY = (token: string | null) => ["fo", "me", "terms", token] as const;   // under ["fo", "me"]: the frame re-checks it on every move
 
@@ -46,8 +47,19 @@ const NOT_CURRENT = "These terms changed again while you were reading. The versi
 /** The element focused before the terms page opened, if still on screen; else the page's heading (WCAG 2.4.3). */
 function focusBack(before: Element | null) {
   if (before instanceof HTMLElement && before !== document.body && before.isConnected && before.getClientRects().length > 0) { before.focus(); return; }
+  const take = (h: HTMLElement) => { if (!h.hasAttribute("tabindex")) h.tabIndex = -1; h.focus(); };
   const h = document.querySelector<HTMLElement>("main h1");
-  if (h) { if (!h.hasAttribute("tabindex")) h.tabIndex = -1; h.focus(); }
+  if (h) { take(h); return; }
+  // ADOPT-04: the page underneath may still be loading its code; its heading takes the focus when it draws, unless the
+  // person has moved the focus meanwhile (at most 10 s).
+  const seen = new MutationObserver(() => {
+    const next = document.querySelector<HTMLElement>("main h1");
+    if (!next) return;
+    seen.disconnect(); clearTimeout(stop);
+    if (document.activeElement === document.body || document.activeElement === null) take(next);
+  });
+  const stop = setTimeout(() => seen.disconnect(), 10_000);
+  seen.observe(document.body, { childList: true, subtree: true });
 }
 
 export function TermsPage({ token, terms, signOut, leaving }: { token: string | null; terms: MyTerms; signOut: () => void; leaving: boolean }) {
@@ -93,9 +105,9 @@ export function TermsPage({ token, terms, signOut, leaving }: { token: string | 
                 const href = safeUrl(t.url);
                 return (
                   <li key={t.id} className="rounded-lg border border-border p-3 text-sm" data-terms-item={t.kind}>
-                    <span className="font-medium">{kindLabel(t.kind)}</span>{" · version "}<bdi>{t.version.trim() || "not named"}</bdi>
+                    <span className="font-medium">{kindLabel(t.kind)}</span>{" · version "}<bdi>{versionWords(t.version.trim()) || "not named"}</bdi>
                     <span className="text-text-muted">{" · published "}{new Date(t.publishedAt).toLocaleDateString()}</span>
-                    <span className="block">{href ? <a href={href} target="_blank" rel="noopener noreferrer" className="text-text-link underline outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50">Read the {kindWords(t.kind)} (opens in a new tab)</a> : <span className="text-text-muted">The link to this text is not available.</span>}</span>
+                    <span className="block">{href ? <NewTabLink href={href} said reason="in-app page beside an unfinished task: the gate covers every page until accepted, so the text is read beside it" className="outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50">Read the {kindWords(t.kind)} (opens in a new tab)</NewTabLink> : <span className="text-text-muted">The link to this text is not available.</span>}</span>
                   </li>
                 );
               })}

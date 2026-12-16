@@ -53,6 +53,7 @@ export function inFirm<T extends { firmId: string | null }>(firmId: string, row:
 // A query sets app.firm_id (and the role) on its pooled connection before it runs, so no firm can leak from one checkout
 // to the next. A transaction keeps the firm and role of the context that opened it (as SET LOCAL would).
 import { AsyncLocalStorage } from "node:async_hooks";
+import { randomUUID } from "node:crypto";
 import { dirname, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import pg from "pg";
@@ -68,20 +69,24 @@ export const APP_ROLE = "xr_app";
 /** Our own staff's bypass role (BYPASSRLS): only asBypass reaches it, for a use on BYPASS_USES or declared (defineBypassUse). */
 export const BYPASS_ROLE = "xr_staff_bypass";
 
-type Scope = { firmId?: string; bypass?: string; route?: string };
+/** person: IJ-1, the signed-in staff member a case request runs as (the case door, setRequestPerson); core.ts actorOf reads it. */
+type Scope = { firmId?: string; bypass?: string; route?: string; person?: object };
 const scope = new AsyncLocalStorage<Scope>();
 
 /** The firm the current code runs as (undefined: none, so a walled table reads nothing). */
 export function currentFirm(): string | undefined { return scope.getStore()?.firmId; }
 /** The bypass use the current code runs under, if any. */
 export function currentBypass(): string | undefined { return scope.getStore()?.bypass; }
+/** IJ-1: the signed-in staff member this request runs as, when the case door found one (undefined: none). */
+export function currentPerson(): object | undefined { return scope.getStore()?.person; }
 
 // Each helper awaits fn inside its scope: a Prisma query is lazy (it runs on its first then), so one handed back
 // unawaited would otherwise run in the caller's scope.
 /** Runs fn as one firm's code (a job's firm; a test; the case opening's own platform firm, CS-K1 part 2). */
 export function withFirm<T>(firmId: string, fn: () => T | Promise<T>): Promise<T> {
   const firm = firmScope(firmId).firmId;
-  return scope.run({ route: scope.getStore()?.route, firmId: firm }, async () => await fn());
+  const person = scope.getStore()?.person;   // IJ-1: the signed-in staff member stays the person inside (actorOf)
+  return scope.run({ route: scope.getStore()?.route, firmId: firm, ...(person ? { person } : {}) }, async () => await fn());
 }
 /** PF-8b F8 (Amazon RDS: a seed run by the database's owner, neither superuser nor BYPASSRLS): the firm whose rows this
  *  transaction reads and writes, set in the transaction itself (set_config's is_local: it ends at commit or rollback, so a
@@ -294,7 +299,8 @@ export async function asBypass<T>(given: string | BypassUse, fn: () => Promise<T
   const within = !!store?.bypass && mayRunInside(entry, store.bypass);
   if (store?.bypass && !within) throw new BypassRefused(`asBypass: "${use}" may not run inside "${store.bypass}" (one bypass use at a time)`);
   bypassLine(use, route);
-  return scope.run({ route, bypass: use }, async () => await fn());
+  const person = store?.person;   // IJ-1: the person never falls back to the simulated-person header inside a bypass
+  return scope.run({ route, bypass: use, ...(person ? { person } : {}) }, async () => await fn());
 }
 
 // ------------------------------------------------------------------------------------- PF-12b: the bypass audit line
@@ -418,6 +424,7 @@ export async function touchFirms(db: Pick<PrismaClient, "$transaction">, firmIds
 // ----------------------------------------------------------------------------------------------- the request's firm
 type ScopedReq = { method?: string; path?: string; url?: string; [k: symbol]: unknown };
 const REQ_FIRM = Symbol("pf12.firm");
+const REQ_PERSON = Symbol("ij1.person");
 /** "METHOD /path" as the router matches it: HEAD answers as GET, and a trailing slash is the same route (breaker m3). */
 const routeOf = (req: ScopedReq) => {
   const m = String(req.method ?? "GET").toUpperCase(), path = String(req.path ?? req.url ?? "").split("?")[0];
@@ -441,10 +448,15 @@ export function setRequestFirm(req: object, firmId: string) {
   const s = scope.getStore();
   if (s && !s.bypass && s.route === routeOf(req as ScopedReq)) s.firmId = id;
 }
-/** Runs fn in the request's scope: its route, and its firm when the guard set one (FirmWallsInterceptor; a test). */
+/** IJ-1: the case door's signed-in staff member for this request (the handler's scope carries it, inRequest). */
+export function setRequestPerson(req: object, person: object) {
+  (req as ScopedReq)[REQ_PERSON] = person;
+}
+/** Runs fn in the request's scope: its route, its firm when the guard set one, and the signed-in staff member when the
+ *  case door found one (FirmWallsInterceptor; a test). */
 export function inRequest<T>(req: object, fn: () => T): T {
-  const r = req as ScopedReq, firmId = r[REQ_FIRM];
-  return scope.run({ route: routeOf(r), firmId: typeof firmId === "string" ? firmId : undefined }, () => {
+  const r = req as ScopedReq, firmId = r[REQ_FIRM], person = r[REQ_PERSON];
+  return scope.run({ route: routeOf(r), firmId: typeof firmId === "string" ? firmId : undefined, ...(person && typeof person === "object" ? { person } : {}) }, () => {
     const out = fn();
     return (out && typeof (out as { then?: unknown }).then === "function" ? (async () => await out)() : out) as T;
   });
@@ -651,4 +663,44 @@ export async function appRoleProblems(query: (sql: string) => Promise<{ rows: Re
   // A role it may become (the bypass role) owning a function could rewrite it (breaker m6): the wall functions are xr_wall_reader's.
   if (Number(r.fns) > 0) out.push(`${String(r.role)} owns (or may act as the owner of) ${String(r.fns)} function(s)`);
   return out;
+}
+
+// ---------------------------------------------------------------------------------------------------- IR-8's wall probe
+/** IR-8 (BR-4; Lead 44 on #5594, the one named exception to MODULE.md's "set app.firm_id only here" line, which it
+ *  keeps: it is here). The tables the probe reads: walled firm tables a firm session never reads by design without its
+ *  firm (platform_firm, msg_template and msg_template_version are left out: a firm session reads rows with no firm). */
+export const PROBE_TABLES = Object.freeze(["platform_staff", "platform_role_grant", "platform_firm_setting", "platform_invitation", "platform_office",
+  "fo_prospect", "fo_person", "fo_booking", "money_invoice", "money_payment", "msg_outbox", "msg_email", "plat_complaint", "plat_file", "plat_task"] as const);
+export type WallProbe = { ok: boolean; asApp: boolean; checked: number; seen: string[]; reason?: "not-app-role" | "sample-changed" };
+type RawReader = { $queryRawUnsafe<T = unknown>(q: string, ...v: unknown[]): Promise<T>; $executeRawUnsafe(q: string, ...v: unknown[]): Promise<number> };
+type ProbeDb = { $transaction<T>(fn: (tx: RawReader) => Promise<T>): Promise<T> };
+/** IR-8 (break I-1): how long one probe read may run before the database stops it (a locked table never holds a
+ *  connection for long; the read then fails, and the page says the check did not answer). */
+export const PROBE_STATEMENT_TIMEOUT_MS = 2000;
+/** IR-8 BR-4: does the wall hold right now? Takes no firm id, so it is never a second way to set a firm: it reads
+ *  PROBE_TABLES (each first checked in the catalogue: present, forced, with a policy naming the session's firm) (a) with
+ *  no firm set and (b) as a fresh random firm that exists nowhere, each one read-only transaction (a statement time-out,
+ *  then one SELECT of EXISTS per table), on the
+ *  app role only (never the bypass: a scope of its own is always opened, so a suite process never runs it "direct"). Any
+ *  row seen, a connection that is not xr_app, or a sample table no longer walled: not ok. Never writes, never logs a row. */
+export async function probeWalls(db: ProbeDb, statementTimeoutMs = PROBE_STATEMENT_TIMEOUT_MS): Promise<WallProbe> {
+  const route = scope.getStore()?.route;
+  const listed = `'{${PROBE_TABLES.join(",")}}'::text[]`;
+  const read = (firmId: string | undefined) => scope.run({ route, firmId }, async () => await db.$transaction(async (tx) => {
+    await tx.$executeRawUnsafe("set transaction read only");
+    await tx.$executeRawUnsafe(`set local statement_timeout = ${Math.max(1, Math.floor(statementTimeoutMs))}`);
+    const [row] = await tx.$queryRawUnsafe<Record<string, unknown>[]>(`select current_user::text as who,
+      (select count(*)::int from pg_class c where c.relnamespace = 'public'::regnamespace and c.relname = any(${listed}) and c.relrowsecurity and c.relforcerowsecurity
+        and exists (select 1 from pg_policy p where p.polrelid = c.oid and pg_get_expr(p.polqual, p.polrelid) like '%platform_session_firm()%')) as walled,
+      ${PROBE_TABLES.map((t) => `exists (select 1 from "${t}") as "${t}"`).join(", ")}`);
+    return row;
+  }));
+  const seen = new Set<string>(); let asApp = true, walled = true;
+  for (const row of [await read(undefined), await read(randomUUID())]) {
+    if (row.who !== APP_ROLE) asApp = false;
+    if (Number(row.walled) !== PROBE_TABLES.length) walled = false;
+    for (const t of PROBE_TABLES) if (row[t] !== false) seen.add(t);
+  }
+  const reason = !asApp ? "not-app-role" as const : !walled ? "sample-changed" as const : undefined;
+  return { ok: asApp && walled && seen.size === 0, asApp, checked: PROBE_TABLES.length, seen: [...seen].sort(), ...(reason ? { reason } : {}) };
 }

@@ -16,6 +16,9 @@ export const WAIT_CAP_S = 30, WAIT_FLOOR_S = 5, WAIT_DEFAULT_S = 60;
 export const STARTING_UP_MAX_S = 10;
 /** The open read the page asks with (`@OpenRead`, no person needed; closed by the guard while maintenance is on). */
 export const PROBE_PATH = "/api/session";
+/** Addresses the maintenance page never covers: our console (its calls are never closed) and the public status page
+ *  (PL-8 breaker B1: it reads only an open route, and says maintenance itself; a Back from a covered page must lift it). */
+export const NEVER_COVERED = /^\/(system|status)(\/|$)/;
 /** Sample: a check with no answer after this long counts as no answer (a hung server, a half-open connection after a
  *  laptop sleeps), so the checks go on (break round 2, R2-I1). */
 export const PROBE_TIMEOUT_S = 10;

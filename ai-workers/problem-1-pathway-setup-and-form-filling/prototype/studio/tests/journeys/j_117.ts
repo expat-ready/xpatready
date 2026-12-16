@@ -47,7 +47,7 @@ const FIRM = sql("select id from platform_firm order by operating_name limit 1")
 const browser = await chromium.launch(launchLib.chromiumOptions({ headless: process.env.HEADED !== "1" }));
 const errors: string[] = [];
 const fresh = async (width = 1440, height = 900) => { const c = await browser.newContext({ viewport: { width, height }, deviceScaleFactor: 1, reducedMotion: "reduce", locale: "en-GB" }); const p = await c.newPage(); p.on("pageerror", (e) => errors.push(String(e))); return p; };
-const signIn = async (p: Page, email: string) => { await p.goto(`${BASE}/system`); await p.getByLabel("Work email").fill(email); await p.getByRole("button", { name: "Sign in" }).click(); };
+const signIn = async (p: Page, email: string) => { await p.goto(`${BASE}/system`); await p.getByLabel("Work email").fill(email); await p.getByRole("button", { name: "Sign in", exact: true }).click(); };
 const menu = async (p: Page, label: string) => p.getByRole("navigation", { name: "Console" }).getByRole("link", { name: label }).click();
 const row = (p: Page, email: string) => p.locator(`[data-staff-row="${email}"]`);
 /** A change's button; "Confirm it's you" answered as the person would when the server asks (SA-7-10). */
@@ -92,7 +92,7 @@ try {
   await pj.locator("[data-accept-done]").waitFor({ timeout: 15_000 });
   ok("J-117 W2 (SA-7-5; QA-875): the link opens our console's page; password then second step; \"You are all set\"", !(await pj.locator("body").innerText()).includes("Acting as"));
   await pj.getByRole("link", { name: "Go to the sign-in" }).click();
-  await pj.getByLabel("Work email").fill(NEW); await pj.getByRole("button", { name: "Sign in" }).click();
+  await pj.getByLabel("Work email").fill(NEW); await pj.getByRole("button", { name: "Sign in", exact: true }).click();
   await pj.getByRole("navigation", { name: "Console" }).waitFor({ timeout: 30_000 });
   ok("J-117 W2: the new staff member signs in to the console on the card", (await pj.locator("[data-system-who]").innerText()).includes(`Joiner ${RUN}`));
 
@@ -111,7 +111,7 @@ try {
   await press(po, '[data-action-confirm="deactivate"]', "[data-handover-firms]");
   ok("J-117 W3 (clause 2; SA-7-22): the deactivated person's password and second step are gone", n(`select count(*) from plat_system_staff_credential where staff_id = '${idOf(LEAVER)}'`) === 0 && sql(`select status from plat_system_staff where email = '${LEAVER}'`) === "DEACTIVATED");
   await pl.reload(); await pl.getByLabel("Work email").waitFor({ timeout: 20_000 });
-  await pl.getByLabel("Work email").fill(LEAVER); await pl.getByRole("button", { name: "Sign in" }).click();
+  await pl.getByLabel("Work email").fill(LEAVER); await pl.getByRole("button", { name: "Sign in", exact: true }).click();
   const no = await pl.locator("[data-system-sign-in-error]").innerText({ timeout: 15_000 });
   ok("J-117 W3 fail (clause 2; SA-7-22): their open console asks them to sign in, and the sign-in is refused in words", (await pl.getByRole("navigation", { name: "Console" }).count()) === 0 && no.length > 0, no);
   ok("J-117 W3 (SA-7-30): the handover prompt lists the firm they managed", (await po.locator("[data-handover-firms]").innerText()).includes(FIRM_NAME));
@@ -133,7 +133,7 @@ try {
   await pj.locator("[data-system-sign-in]").waitFor({ timeout: 20_000 });
   const why = await pj.locator("[data-system-sign-in-ended]").innerText().catch(() => "");
   ok("J-117 W4 (clause 3; SA-7-31): the invitee's open console ends at once and asks for a new sign-in, saying why", why.length > 0, why);
-  await pj.getByLabel("Work email").fill(NEW); await pj.getByRole("button", { name: "Sign in" }).click();
+  await pj.getByLabel("Work email").fill(NEW); await pj.getByRole("button", { name: "Sign in", exact: true }).click();
   await pj.getByRole("navigation", { name: "Console" }).waitFor({ timeout: 30_000 });
   ok("J-117 W4: signing in again with the second step lets them back in", (await pj.locator("[data-system-who]").count()) === 1);
 

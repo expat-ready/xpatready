@@ -5,7 +5,9 @@
 // Roles from the file's duties (contracts §1.2, §7): firm_admin → OWNER; represent → CASE_MANAGER (a person with a
 // licence and the case-manager keys is a representative of record); case work alone → CASE_OFFICER. A licence in the
 // file → one platform_staff_credential. So user-R and user-S are Owner + Case Manager with a licence, user-T (the second
-// representative, BR-20) Case Manager with a licence, user-O Case Officer.
+// representative, BR-20) Case Manager with a licence, user-O Case Officer. SE-2 (A629, design/sample-estate-2026-12.md
+// §2a): front_office → ADMIN and billing → BILLING_FINANCE, so user-F (the front office and accounts person) is Admin +
+// Billing and finance, with no licence (Admin's keys let them work cases and run the case team; never sign off, Lead 7 on #6896).
 // Idempotent: one transaction that only adds what is missing and never changes a row that is there, so a second run
 // changes nothing and a person's later changes are kept. Every value is Sample.
 // PF-5t (checklist row 100): a Sample person with no acceptance yet of the privacy notice accepts its current version, and
@@ -37,11 +39,16 @@ export function readSampleFirms(file = join(STUDIO, "samples", "firms.json")): S
   return (JSON.parse(readFileSync(file, "utf8")) as { firms: SampleFirm[] }).firms;
 }
 
+/** IJ-2: the Sample firms' keys (the demo reset and its golden check act on these firms only, Local). */
+export const sampleFirmKeys = (): string[] => readSampleFirms().map((f) => f.key);
+
 /** The roles a Sample user's duties give (see the header). */
 export function rolesOf(u: SampleUser): PlatformRole[] {
   const roles: PlatformRole[] = [];
   if (u.duties.includes("firm_admin")) roles.push("OWNER");
   if (u.duties.includes("represent")) roles.push("CASE_MANAGER");
+  if (u.duties.includes("front_office")) roles.push("ADMIN");
+  if (u.duties.includes("billing")) roles.push("BILLING_FINANCE");
   if (!roles.length && u.duties.includes("case")) roles.push("CASE_OFFICER");
   return roles;
 }

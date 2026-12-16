@@ -7,9 +7,12 @@
 import * as React from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { ArrowLeft, ArrowRight, X } from "lucide-react";
+import { RouteBoundary } from "@/components/ui/route-boundary";   // ADOPT-03
 import { getActor, onActorChange, setActor, useActorId, useToast } from "@/lib/api";
-import { CASE_OFFICER, GROUP_WORDS, homeOf, isFirmStaff, isStudioPerson, PEOPLE, personOf, STUDIO_AUTHOR, type Group } from "@/lib/simulated-people";
+import { CASE_OFFICER, GROUP_WORDS, homeOf, isFirmStaff, isStudioPerson, PEOPLE, personOf, staffPagesOf, STUDIO_AUTHOR, type Group } from "@/lib/simulated-people";
+import { signInSimulatedStaff, endPickerSession } from "@/modules/platform/session";   // SE-2
 import { cn } from "@/lib/utils";
+import { isRecording, useDemoChrome, useRecording } from "@/lib/demo-chrome";   // IR-1: recording mode
 import { backOf, whereFromAddress, type Area, type Crumb, type Where } from "./where";
 import { useTabActive, useTabTitle, WorkspaceStrip } from "./workspace";
 
@@ -62,12 +65,13 @@ function WhereLine({ area, where, staff }: { area: Area; where: Where; staff: bo
   // BK-4a (concept §5): the link names who it acts as when it changes the person (P-484 (4): it counts as the picker);
   // below 640 px it may wrap to two lines, so the line never scrolls sideways.
   const me = useActorId();
-  const other = !staff ? null : area === "studio" ? { to: "/cases", label: isFirmStaff(me) ? "Cases" : `Cases (as ${personOf(CASE_OFFICER)!.name})`, title: "The firm's cases: open one on a released combination" }
-    : area === "cases" ? { to: "/", label: isStudioPerson(me) ? "Content" : `Content (as ${personOf(STUDIO_AUTHOR)!.name})`, title: "Set up and release the combinations firms open cases on" } : null;
+  const recording = useRecording();   // IR-1: plain "Cases" and "Content" while recording (the link still acts as before)
+  const other = !staff ? null : area === "studio" ? { to: "/cases", label: isFirmStaff(me) || recording ? "Cases" : `Cases (as ${personOf(CASE_OFFICER)!.name})`, title: "The firm's cases: open one on a released combination" }
+    : area === "cases" ? { to: "/content", label: isStudioPerson(me) || recording ? "Content" : `Content (as ${personOf(STUDIO_AUTHOR)!.name})`, title: "Set up and release the combinations firms open cases on" } : null;
   return (
     <div className="-mx-4 -mt-5 mb-5 flex items-center gap-x-3 border-b border-border bg-surface-raised px-4 py-1.5 text-sm text-text-muted md:-mx-6 md:px-6" data-where={area}>
       {/* The name says where Back goes ("Back: To review"); the menu is hidden below 768 px, so Back is the way out there. */}
-      {back ? <Link to={back.to} aria-label={`Back: ${back.label}`} title={`Back to ${back.label}`} data-where-back className="inline-flex min-h-8 shrink-0 items-center gap-1 rounded-md pr-1 font-medium text-text-link outline-none hover:underline focus-visible:ring-[3px] focus-visible:ring-primary/40"><ArrowLeft className="size-3.5" aria-hidden />Back</Link> : null}
+      {back ? <Link to={back.to} aria-label={`Back: ${back.label}`} title={`Back to ${back.label}`} data-where-back className="inline-flex min-h-8 shrink-0 items-center gap-1 rounded-lg pr-1 font-medium text-text-link outline-none hover:underline focus-visible:ring-[3px] focus-visible:ring-primary/40"><ArrowLeft className="size-3.5" aria-hidden />Back</Link> : null}
       {back ? <span className="h-4 w-px shrink-0 bg-border" aria-hidden /> : null}
       <nav aria-label="Path" className="flex min-w-0 flex-1 flex-wrap items-center gap-x-1">
         {crumbs.map((c, i) => {
@@ -89,10 +93,15 @@ function WhereLine({ area, where, staff }: { area: Area; where: Where; staff: bo
 
 /** The frame: header (brand, the area's name, the area's controls), an optional band under it, an optional menu column,
  *  and the main column that starts with the "where am I" line. */
-export function Frame({ area, title, subtitle, home, badge, controls, band, menu, staff = false, workspace = false, children }: {
-  area: Area; title: string; subtitle?: string; home?: string; badge?: React.ReactNode; controls?: React.ReactNode; band?: React.ReactNode; menu?: React.ReactNode; staff?: boolean;
+export function Frame({ area, title, logo, subtitle, home, badge, controls, band, menu, staff = false, workspace = false, pageBoundary = false, nameOnPhone = false, children }: {
+  area: Area; title: string;
+  /** QA-1302: the firm's frame keeps the firm's name below 640 px too: the brand mark stands in for the wordmark there and
+   *  the name takes the wordmark's room (at least 88 px, cut, whole in its tip); below 375 px the controls keep the room. */
+  nameOnPhone?: boolean; /** IR-3: the firm's logo beside its name (a link on this address; hidden if it does not load). */ logo?: string | null; subtitle?: string; home?: string; badge?: React.ReactNode; controls?: React.ReactNode; band?: React.ReactNode; menu?: React.ReactNode; staff?: boolean;
   /** PF-31 (EXPERIENCE §2.13): a staff area's pages open in workspace tabs; the strip sits under the header and the menu's links open or focus a tab. */
-  workspace?: boolean; children: React.ReactNode;
+  workspace?: boolean;
+  /** ADOPT-03: the page draws its own RouteBoundary inside this frame (PlatformFrame's), so the test switch is that one's. */ pageBoundary?: boolean;
+  children: React.ReactNode;
 }) {
   const loc = useLocation();
   const [own, setOwn] = React.useState<Where | null>(null);
@@ -111,7 +120,12 @@ export function Frame({ area, title, subtitle, home, badge, controls, band, menu
   // Below 375 px (Tailwind 4 `max-[375px]`: width < 375) the brand mark stands in for the wordmark (PF-18ns round 5, Lead 16
   // on #3302; the wordmark with Find, the bell, "?" and Sign out needs 365 px): from 320 px the top bar's
   // controls (Find, the bell, "?", Sign out) stay whole and full size; the brand gives way, never a control or its target.
-  const brand = <>
+  const brand = nameOnPhone ? <>
+    <img src="/brand/expat-ready-notagline-dark.svg" alt={APP_NAME} className="h-6 dark:hidden max-sm:hidden" />
+    <img src="/brand/expat-ready-notagline.svg" alt={APP_NAME} className="hidden h-6 dark:block dark:max-sm:hidden" />
+    <img src="/brand/favicon-dark.svg" alt={APP_NAME} className="hidden size-6 max-sm:block dark:max-sm:hidden" data-brand-mark />
+    <img src="/brand/favicon-white.svg" alt={APP_NAME} className="hidden size-6 dark:max-sm:block" data-brand-mark-dark />
+  </> : <>
     <img src="/brand/expat-ready-notagline-dark.svg" alt={APP_NAME} className="h-6 dark:hidden max-[375px]:hidden" />
     <img src="/brand/expat-ready-notagline.svg" alt={APP_NAME} className="hidden h-6 dark:block dark:max-[375px]:hidden" />
     <img src="/brand/favicon-dark.svg" alt={APP_NAME} className="hidden size-6 max-[375px]:block dark:max-[375px]:hidden" data-brand-mark />
@@ -123,7 +137,10 @@ export function Frame({ area, title, subtitle, home, badge, controls, band, menu
         {/* Team BrandLogo convention: the "-dark" artwork is brand blue for light surfaces; the plain one is white. */}
         {home ? <Link to={home} className="flex shrink-0 items-center gap-3" aria-label={`${title} home`}>{brand}</Link> : <span className="flex shrink-0 items-center">{brand}</span>}
         <span className="hidden h-6 w-px bg-border sm:block" />
-        <div className="hidden min-w-0 shrink-0 leading-tight sm:block"><p className="truncate text-sm font-semibold" data-area-name>{title}</p>{subtitle ? <p className="text-[11px] text-text-muted">{subtitle}</p> : null}</div>
+        {logo ? <FirmLogo key={logo} src={logo} /> : null}
+        {/* IR-3: a firm's name can be long; below 1280 px it gives way (cut, whole in its tip) so Find and its placeholder stay whole (PF-30s F12). */}
+        <div className="hidden min-w-0 max-w-28 shrink-0 leading-tight sm:block xl:max-w-xs"><p className="truncate text-sm font-semibold" title={title} data-area-name>{title}</p>{subtitle ? <p className="text-xs text-text-muted">{subtitle}</p> : null}</div>
+        {nameOnPhone ? <p className="min-w-22 flex-1 basis-0 truncate text-sm font-semibold sm:hidden max-[375px]:hidden" title={title} data-area-name-phone>{title}</p> : null}
         {badge}
         <div className="ml-auto flex min-w-0 items-center gap-2">{controls}</div>
       </header>
@@ -134,13 +151,33 @@ export function Frame({ area, title, subtitle, home, badge, controls, band, menu
         <main className="min-w-0 flex-1 px-4 py-5 md:px-6">
           <WhereCtx.Provider value={setOwn}>
             <WhereLine area={area} where={where} staff={staff} />
-            {children}
+            {/* ADOPT-03: a page that fails shows its error here, inside the frame; the menus stay usable. */}
+            <RouteBoundary probe={!pageBoundary} home={home ? { to: home, label: staff || workspace ? "Go to your home" : "Go to the home page" } : null}>{children}</RouteBoundary>
           </WhereCtx.Provider>
         </main>
       </div>
       <Toaster />
     </div>
   );
+}
+
+/** ADOPT-05 (CR-870): the page scaffold new pages use: one h1 (the crumb trail, the frame's own line above, ends at the same
+ *  words), an optional intro under it and an actions slot on the right that wraps below the heading at narrow widths. The
+ *  page's body follows it. `headingRef` lets a page move focus to its heading (offices, firm profile). */
+export function PageScaffold({ title, intro, actions, headingRef, focusable = false }: { title: string; intro?: React.ReactNode; actions?: React.ReactNode;
+  headingRef?: React.Ref<HTMLHeadingElement>; /** The heading takes focus from script (tabIndex -1). */ focusable?: boolean }) {
+  return (
+    <header className="flex flex-wrap items-start justify-between gap-3" data-page-scaffold>
+      <div className="min-w-0"><h1 ref={headingRef} tabIndex={focusable || headingRef ? -1 : undefined} className="text-2xl font-semibold outline-none">{title}</h1>{intro}</div>
+      {actions ? <div className="flex shrink-0 flex-wrap items-center gap-2" data-page-actions>{actions}</div> : null}
+    </header>
+  );
+}
+
+/** IR-3: the firm's logo in the header, decorative (the firm's name is written beside it); gone if the image does not load. */
+function FirmLogo({ src }: { src: string }) {
+  const [failed, setFailed] = React.useState(false);
+  return failed ? null : <img src={src} alt="" className="hidden h-7 max-w-24 shrink-0 object-contain sm:block" onError={() => setFailed(true)} data-firm-logo />;
 }
 
 /** One toast stack for every screen (was one in each shell). */
@@ -162,7 +199,7 @@ const MOVES = /^(ArrowUp|ArrowDown|ArrowLeft|ArrowRight|Home|End|PageUp|PageDown
 /** BK-4a (concept §5, P-484): the one person picker, the same in every area. A native select (keyboard-complete; the
  *  browser checks pick a person with selectOption) in the team's three sign-in groups; its last option opens the sign-in
  *  page. Choosing someone who works in another area goes to their first page. */
-export function PersonPicker({ area }: { area: "studio" | "cases" | "client" }) {
+export function PersonPicker() {   // ADOPT-04 (4d87a436): the address, not the frame drawn, says which area the person is in
   const id = useActorId();
   const nav = useNavigate();
   const me = personOf(id);
@@ -172,17 +209,28 @@ export function PersonPicker({ area }: { area: "studio" | "cases" | "client" }) 
   const [pending, setPending] = React.useState<string | null>(null);
   const keyed = React.useRef(false);
   React.useEffect(() => { setPending(null); }, [id]);
+  const demoChrome = useDemoChrome();   // IR-1 (Lead 56): the picker only on a local copy, never while recording
   const pick = (next: string) => {
     setPending(null);
     if (next === "sign-in") { nav("/sign-in"); return; }
     if (next === id) return;
     setActor(next);
-    const studioNow = area === "studio", studioNext = isStudioPerson(next);
+    // ADOPT-04: after a move to another area, this frame can still be on screen while that area's code loads; the address,
+    // not the frame drawn, says which area the person is in (the case area is /cases and /clients, the Studio the rest).
+    const studioNow = !/^\/(cases|clients)(\/|$)/i.test(window.location.pathname);   // the router ignores case (review r10)
+    const studioNext = isStudioPerson(next);
+    // SE-2 (reviewer I3): a staff-pages person (the front office) is signed in as staff and goes to the staff Home.
+    const staff = staffPagesOf(next);
+    if (staff) { void signInSimulatedStaff(staff.firmKey, staff.actorId).then(() => { if (getActor() === next) nav(homeOf(next)); }); return; }   // round 3 Nit 2: only while still that person
+    endPickerSession();   // SE-2 round 2 (reviewer I1): the picker's staff session never outlives its person
     if (studioNow !== studioNext) nav(homeOf(next));
   };
+  // IR-1: recording mode hides "Acting as" and Simulated; the hand-off buttons still move the film from person to person.
+  // Lead 56's addition: off a local copy (no simulated people there) it never shows.
+  if (!demoChrome) return null;
   return (
     <label className="flex min-w-0 items-center gap-2 rounded-lg border border-border bg-surface px-2 py-1" title="Simulated people for the prototype: no passwords, not part of the product" data-person-picker>
-      <span className="hidden whitespace-nowrap text-[11px] text-text-muted lg:inline">Acting as</span>
+      <span className="hidden whitespace-nowrap text-xs text-text-muted lg:inline">Acting as</span>
       <select className="min-h-6 min-w-0 max-w-[10rem] truncate bg-transparent text-xs font-medium sm:max-w-[22rem]" value={pending ?? (me ? id : "")} aria-label="Simulated person" aria-description="Choose a person, then press Enter"
         onKeyDown={(e) => { if (e.key === "Enter") { if (pending) { e.preventDefault(); pick(pending); } } else if (MOVES.test(e.key) && !e.altKey) keyed.current = true; }}
         onBlur={() => { keyed.current = false; setPending(null); }}
@@ -196,7 +244,7 @@ export function PersonPicker({ area }: { area: "studio" | "cases" | "client" }) 
         ))}
         <option value="sign-in">Sign-in page…</option>
       </select>
-      <span className="hidden rounded-md border border-border px-1.5 text-[11px] font-medium text-text-muted sm:inline" title={me ? `${me.role}. Duties: ${me.duties.join(", ")}` : undefined}>Simulated</span>
+      <span className="hidden rounded-lg border border-border px-1.5 text-xs font-medium text-text-muted sm:inline" title={me ? `${me.role}. Duties: ${me.duties.join(", ")}` : undefined}>Simulated</span>
     </label>
   );
 }
@@ -215,7 +263,7 @@ export function PersonNotice() {
       if (id === last) return;
       last = id;
       const p = personOf(id);
-      if (p) push.current({ tone: "info", text: `Now: ${p.name} (simulated). ${p.job}.` });
+      if (p && !isRecording()) push.current({ tone: "info", text: `Now: ${p.name} (simulated). ${p.job}.` });
     });
   }, []);
   return null;

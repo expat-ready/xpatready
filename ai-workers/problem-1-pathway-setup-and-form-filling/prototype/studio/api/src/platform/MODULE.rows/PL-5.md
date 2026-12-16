@@ -1,0 +1,2 @@
+Entry points: PL-5: `GET /.well-known/security.txt` (RFC 9116, open to anyone; `trust/security-txt.ts` `securityTxt`, `features/trust-security-txt.ts`); `trust/subprocessors.ts` `SUBPROCESSORS`, `OWN_KEYS`, `VENDOR_WORDS`, `SECURITY` (the one subprocessor list, each entry tied to the settings or environment keys that turn it on; read by the public Trust page).
+Tests: tests/check_pl5_trust_extras.ts

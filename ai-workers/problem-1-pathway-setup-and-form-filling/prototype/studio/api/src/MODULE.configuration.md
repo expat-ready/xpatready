@@ -1,6 +1,6 @@
 ---
 paths:
-  - "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/api/src/{structure,programs,lifecycle,start-setup,workspace,eligibility,rule-facts,worked-out,question-condition,background-questions,section-background,section-names,own-question,own-yes-no,official-pages,source-register,fact-sources,guide-sources,person-checklist,checklist}.ts"
+  - "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/api/src/{structure,programs,lifecycle,start-setup,workspace,eligibility,rule-facts,worked-out,question-condition,background-questions,section-background,section-names,own-question,own-yes-no,official-pages,source-register,fact-sources,guide-sources,person-checklist,checklist,coverage,coverage-rows}.ts"
   - "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/api/src/configurator/eligibility.door.ts"
 ---
 # Module card: api-configuration (P-615)

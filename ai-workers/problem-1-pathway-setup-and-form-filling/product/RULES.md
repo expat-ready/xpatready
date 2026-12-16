@@ -1,4 +1,4 @@
-# Rule register (as of **P-937**, 7 Dec 07:1x IST; earlier: `history/RULES-2026-12-07-0715-lead44.md`)
+# Rule register (as of **P-1020**, 16 Dec 06:2x IST, Lead 4 (IDX-66 added); before: as of P-1016, 13 Dec 22:05 IST, Lead 7; earlier: `history/RULES-2026-12-13-2205-lead7.md`)
 
 One line per rule: `ID | rule | enforced by | as of` (P-611, P-615); what each field and ID form means, word for word: `rules/register-legend.md`.
 
@@ -9,185 +9,86 @@ One line per rule: `ID | rule | enforced by | as of` (P-611, P-615); what each f
 ## Goal and order (detail: `rules/goal-and-order.md`)
 | ID | Rule | Enforced by | As of |
 |---|---|---|---|
-| G-847 | Word for word in `rules/goal-and-order.md` › G-847 (moved 3 Dec, size wall). | prose | 3 Dec |
-| IDX-32 | P-928 (Flow Check page approved, lab to history), P-929 (stretch 15 rows by midnight), P-930 (strategy desk on Fable 5.2 medium, all else Opus 5.5 medium; amends P-788) and P-931 (Track T: tomorrow's rows prepared in parallel on the new account, concepts tonight, code after colliding PRs merge) P-932 (AS-9 lifted to 20 starts tonight, 4%/h brake; founder approves fast-track steps on request) and P-933 (one-time merge-main for QA-887-red PRs), P-934 (passkey: My account › Profile only), P-935 (101 on 6 Dec, 110 on 7 Dec; manual steps done for the founder), P-936 (WIP cap 26 on 7-8 Dec, extra 12 for the second track IR rows only, back to 14 on 9 Dec) and P-937 (STANDARDS §4 exception for the Trust page's bounded Verify now; `probeWalls` the one MODULE.md:35 exception) stand word for word in DECISIONS. | prose (P-930: desk model check each sweep) | 6 Dec |
-| P-881 | Rule budget 15; no new custom script (DECISIONS) | prose (judgement: owed, #4502-#4506) | 1 Dec |
-| P-882 | Founder desk, Lead, Enforcer; 15 Works/day (DECISIONS) | prose (judgement: owed, #4488 C06) | 1 Dec |
-| P-883 | Desk, Enforcer alive; drill | prose (judgement: owed, #4488 C07/C08) | 1 Dec |
-| P-884 | Cap 14, wave 3 | script: waves.py | 1 Dec |
-| P-885 | Builders mark ready, re-run own tests | prose (judgement: owed, #4503) | 1 Dec |
-| P-886 | Sent statement always whole | prose (judgement: owed, A534 row's tests) | 1 Dec |
-| G-873 | Product first at stretch pace … (full row: `rules/goal-and-order.md`, 1 Dec) | prose (judgement: plan goal; G-9/G-10 owed) | P-870 to P-874, 30 Nov |
-| IDX-31 | P-875-P-878 stand: `rules/tech-lead.md` › IDX-31. | prose | 30 Nov |
-| IDX-30 | P-850, P-851, P-854-P-859, P-867 (size exception #4301) in DECISIONS; text: `rules/goal-and-order.md`. | prose | 28 Nov |
-| G-848 | Word for word in `rules/goal-and-order.md` › G-848 line (moved 29 Nov, size wall). | CI: queue-gate.sh (owed, lab-automation) | P-848, 27 Nov |
-| G-849 | Word for word in `rules/goal-and-order.md` › G-849 line (moved 29 Nov, size wall). | CI: Claude Approvals check, observe mode (.claude/approvals.yml on main; enforcement owed, audit item 1) | P-849, 27 Nov |
+| IDX-41 | 50 rows moved word for word (D4, 7 Dec: register toward one page; nothing cut, P-188) to `rules/goal-and-order.md` › Register rows moved from RULES.md: (G-847, IDX-32, P-881, P-882, P-883, P-884, P-885, P-886, G-873, IDX-31, IDX-30, G-849, IDX-27, P-728, IDX-18, P-418, P-462, P-468, P-464, P-470, P-473, P-558, P-488, P-500, P-501, P-502, P-503, P-505, P-521, P-530, P-532, P-542, P-551, P-553, P-565, P-576, P-582, P-587, P-593, P-604, P-605, P-606, P-607, P-611b, P-609, P-820, P-821, IDX-28, P-615, P-694). | prose | 7 Dec |
+| G-848 | Word for word in `rules/goal-and-order.md` › G-848 line (moved 29 Nov, size wall). | prose (the queue gate went with the custom gate, #4684, 3 Dec; tag history/lab-2026-12) | P-848, 27 Nov; E3 7 Dec |
 | IDX-1 | Milestone plans stand as recorded (M3 done 29/29 10 Nov; the Bake; the Chrome extension, 40 sessions); the decision list is word for word in `rules/goal-and-order.md` › Index lists. | prose | 12 Nov |
-| IDX-27 | IDX-15, IDX-23 and P-690 stand, word for word in `rules/tech-lead.md` › IDX-27. | prose | 25 Nov |
-| P-728 | Word for word in `rules/goal-and-order.md` › P-728 line (moved 29 Nov, size wall). | prose | 19 Nov |
-| IDX-18 | Factory and finish-by-capability rows P-724, P-719 stand: word for word in `rules/goal-and-order.md` › Moved 20 Nov. | prose | 20 Nov |
-| P-418 | Pick order each check: red main, merged work awaiting qa, blockers, Partials, drafted, new. Full row: `rules/tech-lead.md`. | prose | P-612 |
-| P-462 | Word for word in `rules/goal-and-order.md` › P-462 line (moved 29 Nov, size wall). | hook: lane-preflight.sh --hook (part: Mac caps) | 11 Nov |
-| P-468 | Word for word in `rules/goal-and-order.md` › P-468 line (moved 29 Nov, size wall). | prose | 11 Nov |
-| P-464 | Word for word in `rules/goal-and-order.md` › P-464 line (moved 29 Nov, size wall). | prose | 11 Nov |
-| P-470 | The XFA code is ours: small fixes in PATCHES.md, extended only where our pathways use the form; never read the ER v2 repository. | prose | 11 Nov |
-| P-473 | UX style: calm work app, plain second-person client questions with "Why we ask", quiet surfaces, no motion library. | prose | 11 Nov |
 | IDX-2 | One-time or standing process directions (with P-508, P-512, P-514, P-547, P-566, P-580, P-583, P-589, P-592); the list and rows word for word in `rules/goal-and-order.md` › Index lists. | prose | 16 Nov |
-| P-558 | Word for word in `rules/goal-and-order.md` › P-558 line (moved 29 Nov, size wall). | prose | 13 Nov |
 | IDX-5 | Product and Release 1 scope rulings stand as recorded (+P-698, P-700 to P-702, P-704); list in `rules/goal-and-order.md`. | prose | 15 Nov |
 | IDX-4 | Product rulings stand in their DECISIONS rows (read one when its capability is touched); the decision list is word for word in `rules/goal-and-order.md` › Index lists. | prose | 14 Nov |
-| P-488 | Gate B on a PR runs the REGRESSION-HELD checkpoint packs; records never claim Works that an open Major contradicts. | CI: ci.yml gate B (part) | 12 Nov |
 | F-12Nov | Every change is judged on value against cost; no over-engineering; never compromise compliance, money or quality (founder, 12 Nov). | prose | 12 Nov |
-| P-500 | Word for word in `rules/tech-lead.md` › P-500 line (moved 27 Nov). | script: cockpit-data.py (part: board numbers carry source and class, P-596) | 27 Nov |
-| P-501 | lead-watch and flow-watch count only app-code PRs (by files) and Works across M2, M3, M4 and T. | script: lead-watch.sh, flow-watch.sh, app-code-prs.sh | 12 Nov |
-| P-502 | Word for word in `rules/goal-and-order.md` › P-502 line (moved 29 Nov, size wall). | prose | 12 Nov |
-| P-503 | Lead reports carry decided (up to five), doing (3-4) and the one thing needing the founder; planners' documents are challenged first. | prose | 12 Nov |
 | P-504 | The repository is public: no specifics of the team's app in git; a classifier refusal is never routed around. | prose | 12 Nov |
-| P-505 | A PR that once carried team-app detail never merges: its final files land as one clean commit on a fresh branch. | prose | 12 Nov |
-| P-521 | The Lead orchestrates; only the Lead writes records; big desk items get a fresh Opus reviewer's verdict. | hook: stop-check.sh (part: lane edits to records) | 13 Nov |
-| P-530 | Founder blockers are pushed: a red "Waiting on the founder" line atop STATE, a push notification, re-sent each check after 30 min. | prose | 13 Nov |
-| P-532 | Word for word in `rules/goal-and-order.md` › P-532 line (moved 29 Nov, size wall). | script: handover.sh (part) | 13 Nov |
-| P-542 | No product row waits on pipeline, tooling or integration work. Suspended by P-864 until the 04:00 IST 30 Nov restart (P-865; LR-155 R14). | prose | 13 Nov |
-| P-551 | No new account, key or purchase by anyone but the founder; named people for on call, support and breach before the first customer. | prose | 13 Nov |
-| P-553 | Launch on our own build; open-source parts only through STANDARDS §1 (P-563 stands). | prose | 13 Nov |
-| P-565 | Vendor facts from public sources; a working session past about half its context is replaced after a written hand-over. | prose | 14 Nov |
-| P-576 | Order of work: critical features, then builder speed (contracts, ports with fakes, schema first); never two lanes on one busy file. | prose | 14 Nov |
-| P-582 | Every item left out of the first build is a BACKLOG X-row, added in the same change. | prose | 14 Nov |
-| P-587 | From public repositories only gold-class code, judged at the STANDARDS §1 gate. | prose | 14 Nov |
-| P-593 | The board is the one door with a Library of masters; full row `rules/tech-lead.md`. | script: library-freshness.py (part: a master behind its feeds is listed) | 14 Nov |
 | IDX-13 | (P-595 every R1 row has a Source:; P-596 board numbers carry source, sha, time) stand: word for word in `rules/goal-and-order.md`. | script: cockpit-data.py | 19 Nov |
 | IDX-12 | (~~P-597~~ retired 29 Nov by P-788; P-599, P-613, P-614) stand: word for word in `rules/goal-and-order.md`. | prose | 19 Nov |
 | P-600 | Schema rows run in parallel, each with its own file and migration folder, additive, a later stamp; the Lead reads the migration before the label (P-601). | prose | 14 Nov |
-| P-604 | Builders and qa read only the requirement text trace-requirements.py --brief prints. | prose | 15 Nov |
-| P-605 | Word for word in `rules/goal-and-order.md` › P-605 (moved 3 Dec, size wall). | prose | 3 Dec |
-| P-606 | Finish whole: Done when names its test; no new capability while one has parts missing. Full row: `rules/goal-and-order.md`. | CI: pr-rules (part) | 15 Nov |
-| P-607 | Trust never negative; fail-closed audit; support sessions read-only; no guessing, times only from the clock (A73). | prose | 15 Nov |
-| P-610 | Word for word in `rules/tech-lead.md` › P-610 line (moved 27 Nov). | CI: pr-rules pr-size.sh (part: 800 changed lines; not yet a required check) | 27 Nov |
-| P-611a | Each Lead rule has a script, hook or CI enforcer where one can be written; this register names it. | script: check-docs.sh (register field; test check-rule-register.sh) | 15 Nov |
-| P-611b | Word for word in `rules/goal-and-order.md` › P-611b line (moved 29 Nov, size wall). | script: items.py | 15 Nov |
-| P-609 | Release 1 = all 110 together (P-842), 12 Dec, aim 6-7 Dec (P-815); re-decide 1 Dec if under 72 proven. | prose | 24 Nov |
-| P-820 | Nearest Partials first; Not-built only where a Partial needs it. | prose | 25 Nov |
-| P-821 | Outside accounts in one sitting; the founder types every key; test mode, US$0. | prose | 25 Nov |
-| IDX-28 | Word for word in `rules/tech-lead.md` › IDX-28 (moved 2 Dec, size wall). | prose | 2 Dec |
-| P-615 | Word for word in `rules/goal-and-order.md` › P-615 line (moved 29 Nov, size wall). | script: check-docs.sh (part: register, 25 KB) | 15 Nov |
+| P-610 | Word for word in `rules/tech-lead.md` › P-610 line (moved 27 Nov). | prose (the pr-size check went with the custom gate, #4684, 3 Dec: the 800-line limit is not checked now) | 27 Nov; E3 7 Dec |
+| P-611a | Each Lead rule has a script, hook or CI enforcer where one can be written; this register names it. | script: check-docs.sh (register field; its test check-rule-register went with the switch, #4684, 3 Dec) | 15 Nov; E3 7 Dec |
 | IDX-11 | (P-608: model and effort at every start) stands: word for word in `rules/goal-and-order.md`; P-725 overrides it for the new account's Lead. | hook: lane-preflight.sh | 19 Nov |
 | P-557 | Always committed, always resumable: push every step; STATE says what is true, in flight and next (AGENTS rule 10). | prose | 13 Nov |
-| P-694 | A hand-recorded payment's reversal may take trust below zero, shown red (supersedes P-607 (1)); no other outflow does. | prose (R1.58) | 18 Nov |
 
 ## When a capability counts as Works (detail: `rules/works.md`)
 | ID | Rule | Enforced by | As of |
 |---|---|---|---|
-| P-339 | Word for word in `rules/tech-lead.md` › P-339 line (moved 27 Nov). | CI: ci.yml gate B (part) | 27 Nov |
-| P-348c | Gate A: qa walks the capability by screens to the next one's first step. | prose (qa skill) | P-612 |
-| P-317 | Word for word in `rules/works.md` › P-317 line (moved 29 Nov, size wall). | CI: ci.yml gate B (gate-b.mjs) | P-612 |
-| P-442 | Adobe Validate proves Paper PDF copies only; a capability with no PDF is never held on it. | prose | P-612 |
-| P-305 | An open Major or Critical keeps a capability Partial. | CI: ci.yml gate B (part) | P-612 |
-| P-405 | A run with no pack, no server or only the fixture is Not tested; a WAIT or HELD line is never green (P-334 (6)). | prose (qa skill) | P-612 |
-| P-439 | Retired 29 Nov (LR-155 R15): overruled by comment-run.yml lines 1-3, cloud lanes start runs by comment. | prose | P-612 |
-| P-312a | Live AI tokens and write tokens are never widened for lanes (P-387). | CI: check-write-token.sh (part) | P-612 |
+| IDX-42 | 8 rows moved word for word (D4, 7 Dec: register toward one page; nothing cut, P-188) to `rules/works.md` › Register rows moved from RULES.md: (P-339, P-348c, P-317, P-442, P-305, P-405, P-439, P-312a). | prose | 7 Dec |
 
 ## Builders and qa (detail: `rules/builders-and-qa.md`)
 | ID | Rule | Enforced by | As of |
 |---|---|---|---|
+| IDX-43 | 12 rows moved word for word (D4, 7 Dec: register toward one page; nothing cut, P-188) to `rules/builders-and-qa.md` › Register rows moved from RULES.md: (P-526, P-526b, P-526c, P-270, P-303, P-277, P-352, P-348d, P-335, P-251, P-293b, P-434b). | prose | 7 Dec |
 | P-278 | One row per session and per PR, fresh branch from origin/main, one session per branch (P-436 (2)). | script: lane.sh (part: binding) | P-612 |
-| P-526 | No duplicates: a duplicate check before shaping and building, one `Duplicate check:` line in row and PR. | CI: pr-rules brief-check.sh (part: the "Duplicate check:" line; not yet a required check) | 13 Nov |
-| P-526b | Rows name what they touch and wait on; overlapping touch lists never run at once. | prose | 13 Nov |
-| P-526c | No ruling lives only in an unmerged PR: records PRs over 24 h are merged or closed. | prose | 13 Nov |
-| P-337 | A lane ends when its PR is labelled; a warm lane may take one more row it knows (P-341). | prose | P-612 |
+| P-337 | A lane ends when its branch is pushed with its PR body and a fresh reviewer's Approve names its head (ready-opener then makes a builder draft ready; until the switch, #4684, 3 Dec: when labelled); a warm lane may take one more row it knows (P-341). | prose | P-612; E3 7 Dec |
 | P-438b | One builder at a time on prisma/schema.prisma and api/src/case-prepare.ts; the Lead names the holder in STATE. | prose | P-612 |
-| P-270 | Merge main in only on a conflict; a PR that has merged main three times lands next (P-436 (1)). | prose | P-612 |
-| P-303 | Reviews on Opus: reviewer always; breaker only for money, schema, permissions or a new screen (P-278). | hook: agent-model-guard.sh --hook (part; `rules/tokens-money-account.md`) | P-612 |
-| P-277 | Word for word in `rules/builders-and-qa.md` › P-277 line (moved 29 Nov, size wall). | prose | P-612 |
-| P-385 | Label only on `Reviewer: Approve <exact head sha>` and green CI. Full row: `rules/builders-and-qa.md`. | CI: label-guard.yml | P-612 |
-| LR-138 | An app-code PR names under "Done when" one `Mutation: <rule removed> -> <test> fails … (full: `rules/goal-and-order.md`) | CI: pr-rules mutation-check.py | 29 Nov |
-| P-352 | New screens: a walk by screens before the first review and a best-in-class section in the concept (P-392). | prose | P-612 |
+| P-385 | A fresh reviewer's `Reviewer: Approve <exact head sha>` (owner, member or collaborator) comes first: ready-opener turns a builder draft ready only on it; then Mergify queues on green `ci`, `pr-rules`, `pr-suites` and `Claude Approvals` (`.mergify.yml`, which checks no Approve: on a records- or qa-only PR, opened ready, the Approve is a lane rule). No label since the switch (#4684, 3 Dec). The label-era row: `rules/builders-and-qa.md`. | script: ready-opener.sh (the Approve, drafts only); CI: .mergify.yml (the four checks; the label guard went with the switch) | P-612; E3 7 Dec |
+| LR-138 | An app-code PR names under "Done when" one `Mutation: <rule removed> -> <test> fails … (full: `rules/goal-and-order.md`) | prose (the mutation check went with the custom gate, #4684, 3 Dec) | 29 Nov; E3 7 Dec |
 | P-319 | No combination key, form number or program-specific branch in engine code (P-425). | prose (slice guards retired 8 Nov) | P-612 |
-| P-348d | A mutating route a pack's set-up calls needs a caller in web/src or an allow-list line. | CI: route-has-screen.mjs | P-612 |
 | QA-221 | Each form's own official words decide who fills it and what it asks (ruling, 4 Nov). | prose | 4 Nov |
-| P-335 | No multi-tenant work in the reference-app code, except the PF-* and FO-* modules (P-357, P-559); POC code held to production grade. | prose | P-612 |
-| P-251 | Held parts are listed in STATE, nobody builds them (P-265, P-284, P-316); EE police and medical block is the one hard stop besides Validate (P-172, P-315). | prose | P-612 |
-| P-293b | Word for word in `rules/builders-and-qa.md` › P-293b line (moved 29 Nov, size wall). | script: current-lead.sh, check-docs.sh (part: one current_lead line) | P-612 |
 | P-314 | Builders never edit STATE.md, RULES.md, DECISIONS.md, BACKLOG.md; qa alone edits qa/CAPABILITIES.md and qa/BUGS.md. | hook: stop-check.sh (Stop) | P-612 |
-| P-434b | qa: one row per lane in parallel, packs on GitHub's machines, gate A by screens. | prose | P-612 |
 | P-175 | Live AI off and US$0 in every lane; never press a priced button. | script: p2/ledger.ts, launcher live off by default (part) | P-612 |
 
 ## The tech lead (detail: `rules/tech-lead.md`)
 | ID | Rule | Enforced by | As of |
 |---|---|---|---|
-| IDX-37 | IDX-32 to IDX-39 (P-887 to P-927): word for word in `rules/tech-lead.md` › IDX-37. | prose | 5 Dec |
-| P-478 | Every report opens with "Needs you" then "Decide when you can"; every founder action is also a card; any spend is red with US$. | prose | P-612 |
-| P-591 | One cockpit from script data, refreshed each check; full row `rules/tech-lead.md`. | script: cockpit-data.py; CI: cockpit-tests.yml (part: data) | 14 Nov |
-| P-486 | Word for word in `rules/tech-lead.md` › P-486 line (moved 29 Nov, size wall). | prose | 11 Nov |
-| P-486b | Lane briefs: context limit ~400k tokens; confirm the sent bubble; sessions are not started over Remote Control. | prose | 11 Nov |
-| P-384 | The founder gives product direction only; the Lead owns the pipeline, paid runs included. | hook: merge-guard.sh (part: only the Lead copy merges, closes or reviews) | 7 Nov |
-| P-402 | Standing approvals (label, records PRs, requeue, retarget); full row `rules/tech-lead.md`. | hook: merge-guard.sh (part: only the Lead copy merges) | P-612 |
-| P-423 | The Lead reads the diff before labelling money, permissions, schema, a migration, .github/ or .mergify.yml (P-823 relaxes). | prose | P-823 |
-| P-823 | Additive migration, money, public-route PRs auto-labelled after Approve + green ci; Lead reads after. | CI: queue-gate (owed, OS-3) | 25 Nov |
-| P-294 | Product questions that decisions, canada.ca or best practice settle are ruled by the Lead and recorded. | prose | P-612 |
-| P-390 | Preference questions go to the founder one at a time with a recommendation, listed in STATE; while away, proceed when reversible. | prose | P-612 |
-| P-254 | Impact on time, cost and quality is stated before recording a choice. | prose | P-612 |
+| IDX-44 | 43 rows moved word for word (D4, 7 Dec: register toward one page; nothing cut, P-188) to `rules/tech-lead.md` › Register rows moved from RULES.md: (IDX-37, P-478, P-486, P-486b, P-384, P-402, P-423, P-294, P-390, P-254, P-339b, P-338, P-348e, P-286, P-388, P-363, P-387, P-302, P-336, P-371, P-618, IDX-29, P-622, P-623, P-628, P-632, P-636, P-639, P-644, P-646, P-647, P-663, P-678, P-683, P-691, IDX-9, P-733, IDX-14, IDX-19, IDX-20, IDX-25, IDX-26, P-738). | prose | 7 Dec |
+| IDX-46 | 7 Dec rows P-938 (production deploy order back to the founder), P-939 and P-940 (Lead 49/50 rulings: client-branding licence number final, FO-11u concept, STOP no-restart) and P-941 (push guard S3 allows FO-11's two lines, exact literal at exact path) stand as recorded in DECISIONS.md. | script: push-guard.sh S3_MASK (P-941); else prose | 7 Dec |
+| IDX-47 | 8 Dec rows P-942 (IR-12 hold lifted by the founder), P-943 (session titles: ▶ CURRENT / ⏸ STANDBY / ✓ ENDED / ▶ FOUNDER CHAT, renamed at every hand-over), P-944 (third track PL-1..PL-14 from the production-look research; Release 1 rows keep first claim on review and qa) and P-945 (round-2 UX audit mapped; PL-15..PL-19) stand as recorded in DECISIONS.md. ENF-943 (title check) is owed in the pipeline lane L-PIPE8 (P6). | prose | 8 Dec |
+| IDX-48 | 8 Dec rows P-946 (founder: all four quality gates as L-PIPE8 P7-P10, blocking), P-947 (fourth track DD-1..DD-7, due-diligence rows, standard tools only), P-948 (Lead 57 rulings: a pipeline lane is never bound to a builder area; R1.5 staging proof by a lane with a virtual WebAuthn authenticator; R1.1 gate #5684) and P-949 (#5859 at its Approve: P1/P4 block at once; its BACKLOG row adopted by the Lead; pipeline briefs ask for rows in the PR body) stand as recorded in DECISIONS.md. | prose | 8 Dec |
+| IDX-49 | 8 Dec rows P-950 (Lead 58/59 rulings (a)-(g); staging deploys itself on each merge to main, L-PIPE10, the founder merges after the R1.1/R1.5 staging proofs; nightly 7 Dec diagnosis), P-951 (founder "Yes, staging only": staging is his one test/demo place after L-PIPE10; :4400 offline backup; L-PIPE11), P-952 (founder "Same basket": P-814's program level = P-493's Program basket TR/PR/Citizenship; same basket may share a case, others get a linked case; spouse OWP linked RELATED, never blocked; RQ questions 2-7 per the shape note; RQ-02, RQ-04 Ready), P-953 (founder delegated: round-2 UX audit report + score history in as records; FORMS-80 by share of cases, online-only types get the answer sheet) and P-954 (founder: AG-17 employer/LMIA and CP-9 corporate portal in R1 as the charter says; X-20 AG-17 extras and X-13 corporate access unparked; shaped in batches) stand as recorded in DECISIONS.md. | prose | 8 Dec |
+| IDX-50 | 8 Dec rows P-955 (founder: AG-7-109 in-browser editing of filled IRCC forms in R1, on the team's XFA engine, spike AG7109-0 first; 28 Feb risk amber), P-956 (founder: RQ-01 several applications per case before launch, same basket per P-952) and P-957 (founder: P-938 production inputs in one sitting from the Lead's checklist; he types every secret himself) and P-958 (founder: 28 Feb 2027 fixed; a forecast slip brings him a cut list at least 3 weeks ahead; nothing cut without his say) stand as recorded in DECISIONS.md. | prose | 8 Dec |
+| IDX-51 | 8 Dec rows P-959 (Lead 62 recording founder rulings via desk 7 from lead61-handover.md), P-960 (the 10 requirements-triage conflicts decided on the founder's behalf under P-797), P-961 (founder option A: an added cause for `tools/lead-pr.sh reopen`) and P-962 (founder: the "after-read: money" labels stay; C13 known-red until a separate reader identity, row PIPE-READER-ID) stand as recorded in DECISIONS.md. | prose | 8 Dec |
+| IDX-52 | 8 Dec rows P-963 (AG-17/CP-9 rulings taken as recommended: Release 1 employer portal read-only; the quick LMIA check keeps only staff-typed values, cleared after the first pre-fill), P-964 (founder: his "Reviewer: Approve" line no longer needed; the claude[bot] approving review plus a fresh reviewer's staged `Reviewer: Approve <full head sha>` line count; Lead reads, Claude Code Review on risky paths and his merge of pipeline, policy and agent-settings files stay), P-965 (standing approvals: Lead reopens held PRs with `tools/lead-pr.sh reopen`; auto standby Lead; desk fixes stale pre-typed lines; each with a check and a backup, no over-engineering) and P-966 (strategy desk on Opus 5.5 medium like every session, P-930 retired) stand as recorded in DECISIONS.md. | prose | 8 Dec |
+| IDX-53 | 9 Dec rows P-967 (founder: Release 1 = everything except the AI-workers layer; R1-RESORT re-sorts the 8 Dec triage and the cut list), P-968 (founder: finish first, no new row starts until R1.1, R1.3, R1.5, R1.52 are Works), P-969 (R1-RESORT adds Kind and AI-overlap columns, no duplicate builds against the AI layer) P-970 (no holiday slowdown: plan at full pace 21 Dec - 1 Jan) and P-971 (requirements are guiding principles, departures carry a reason; build order core-first by golden journey; founder's all approvals for resources, never for refused steps) stand as recorded in DECISIONS.md. | prose | 9 Dec |
+| IDX-54 | 9 Dec rows P-972 (founder: R1-RESORT stay-out groups 1-7 out; PDF Studio AG-19 out; §6 build order by phase is the plan of record), P-973 (founder: 24/7 fixes PIPE-247a..e as founder-merged pipeline PRs ahead of the queue) and P-974 (QA-AUTO: test runner with coverage, staging walks, auto qa on trigger merges) stand as recorded in DECISIONS.md. | prose | 9 Dec |
+| IDX-55 | 9 Dec rows P-975 (founder: no founder dependencies; refused steps become GitHub mechanics he merges once, P-892 stands until then; no founder paste rules; proposed: pipeline PRs merge on green plus Claude Code Review, he merges only approvals.yml, secrets, branch protection, `.claude/`, `.githooks/`; desk tops up two standby Leads and one standby desk at each typed turn), P-976 (founder view page, row FOUNDER-VIEW), P-977 (staging domain: GoDaddy registrar, Cloudflare DNS; row STAGING-DOMAIN) and P-978 (Lead: the desk runs AWS steps in the founder's console; secrets moved inside AWS, never shown) and P-979 (correction: staging already runs on staging.lab.expatready.com; §6's new-domain path withdrawn; R1.5 c3 at <firm>.staging.lab.expatready.com after cdk diff/deploy with that domain and an image deploy) stand as recorded in DECISIONS.md. | prose | 9 Dec |
+| IDX-56 | 9 Dec rows P-980 (founder: lab autonomy first, before more product work; gate files still merge by the founder; P-968 stands for product starts), P-981 (founder: lab autonomous at any time, his only actions product questions; built-ins over custom pieces; every pipeline row names what it deletes; built-in-vs-custom choices go to him as short decision records), P-982 (founder: P-863 lab-lane cap lifted for 9 Dec for LAB-AUT rows; the guard edit was refused by the safety check and sits with the founder, so the hook still refuses over 2 lab lanes until he applies it) and P-983 (founder: keep GitHub Enterprise and Copilot code review, capped by the US$50/month AI-credits budget; Actions billing lock from a failed card payment, new card being arranged) stand as recorded in DECISIONS.md. | prose | 9 Dec |
+| IDX-57 | 9 Dec rows P-984 (founder: the product line is "Expat Ready Platform"; "Pathway Configurator" names only the set-up module, beside Case workspace and Client link; "lab" means only the build pipeline), P-985 (founder: agents merge everything on green checks plus an independent Claude review; its Code Review part superseded by P-986), P-986 (founder: gate files go back to our own free reviewer's Approve line plus the founder's merge, no paid Claude Code Review) and P-987 (founder, his own confirmation of P-960 (1): WhatsApp, R1.52 clause 2, is Release 2; R1.52 reaches Works on its email clause and "no SMS anywhere"; builder runs on screens, forms and evidence) stand as recorded in DECISIONS.md. | prose | 9 Dec |
+| IDX-58 | 10 Dec rows P-988 (founder: "Staging now": R1.1 is proven on staging; PF-PRD1 and production after his cost decision), P-989 (founder: the demo moves to ~13-14 Dec with NO AI workers; Release 1's AI assists C3.x, C6.5, C7.5 stay and must fully work; requirements AI workers will cover get the category "AI worker"; the external AI layer after the demo; the set-up co-pilot is the candidate first AI worker; AI-Q2 Canada only and AI-Q4 Owner switch off by default stand), P-990 (founder on the post-110 plan: video Sun 13 Dec with the 19-row demo cut; co-pilot a concept in the demo, built first after; clean-up stage A Tue 15, stage B Sat 19 Dec; 28 Feb = Release 1 complete with the PRR, 12 Mar = go-live; D4 recommendation stands) and P-991 (founder: maximum parallel lanes today; **P-968's hold on new product starts is lifted**; focus list, typed-turn starts, app caps, API budget and failed-batch watch still apply) stand as recorded in DECISIONS.md. | prose | 10 Dec |
+| IDX-59 | 10–11 Dec rows P-992 (founder on the compressed plan v2: approved all, C1–C8 included; dates move only by its slip rules (§8); the LMIA rows (CS-98 core, AG-17, CP-9) stay Must, Must lands Mon 14 Dec 18:00, that serial chain Wed 16 Dec; WhatsApp stays Later (P-960); wave cap per typed turn 15 cloud lanes and 5 Mac sessions, LR-104 and P-348e still apply), P-993 (founder: production look and standard practice; in-app links open in the same tab, a new tab only where industry practice puts one; rows PL-20 to PL-22), P-994 (founder: every UI/UX change stays on our brand; the binding sources are EXPERIENCE.md, STANDARDS.md, design/TEAM-PATTERNS.md and the UX documents named in the row) and P-995 (founder, 11 Dec: "Switch account Sat": the weekly plan is no reason to hold work; demo-critical rows first; switch checklist at 90%, no new starts at 95%, push and stop at 96%, then he switches) stand as recorded in DECISIONS.md. | prose | 11 Dec |
+| IDX-60 | 11 Dec rows P-996 (founder: English-only at launch; I18N-1 stands, the Charter's EN+FR superseded for launch), P-997 (founder: all UI work, PL-1 to PL-22 and the ADOPT polish rows, is in Production-ready Release 1), P-998 (founder: the outcome-based requirements register is THE requirements source of truth; its enforcers land with its PR) and P-999 (founder's dates: UI merged Thu 17 Dec; security and scale proof Tue 15 Dec; golden journeys recorded one by one, all 9 by Fri 18 Dec; sign-off Mon 21–Tue 22 Dec, "ready for production; go-live is 5–7 days of effort on approval"; live ~Wed 23 Dec after approval; the master plan is `design/release-1-plan.md`) stand as recorded in DECISIONS.md. | prose | 11 Dec |
+| IDX-61 | 11 Dec rows P-1000 (founder: the repository stays public until demo-ready or investment, then goes private with CI cut first; the name-free requirements copy stays in `domain/`; the team's originals never pushed), P-1001 (founder: GJ10–GJ15 are in Release 1 scope 1, easy and important first; HUMAN-REVIEW-1 is Should, never a blocker), P-1002 (founder's seven standing pre-approvals: switch at ~95% with hand-over lines at 92%; pipeline-file merges by the founder from one desk link; CloudShell steps; Lead approves PL-22 after a challenger; the desk answers product questions; the 70 cuts after Tue 15 Dec; clicks when convenient, by the desk) and P-1003 (founder: no founder clicks for proofs; agents prove through the stored test logins, the secret read only inside a job; R1.5 planned via a new deploy-smoke check 8, not built yet); P-1002 supersedes P-995's 96%/98% cutover) stand as recorded in DECISIONS.md. | prose | 11 Dec |
+| IDX-62 | 12 Dec rows P-1004 (founder: the CI review's recommendations: cut CI waste without lowering quality this week; a PR size policy of 800 logic lines (target ~400), up to 2,500 for tests with their logic, one labelled exception; after the 13 Dec demo, go private together with moving heavy jobs to our own AWS runners, trialled on the credit; CodeQL off each PR not in it), P-1005 (founder: BoldSign is the e-signature provider, plan price to him at purchase; the desk's AI-decision recommendations stand: client data to AI in Canada only, Sonnet 5.5 with Haiku 5.5 fallback, live AI off in production until he turns it on, per-firm opt-in with cap, AI never signs or submits; P-967 and P-175 unchanged; legal points Unconfirmed: no counsel), P-1006 (founder: production is prepared to run at US$0; ALL outside approvals, accounts and paid items wait until funding and a production date; the build stays production-ready and easy to switch on) and P-1007 (founder: P-962 (b) amended: with LEAD_LOGINS naming his GitHub account, a Lead session's "Lead read the diff: <head>" line from that account clears C13 though he is the PR's author; LEAD_LOGINS set to his login; PIPE-READER-ID stays open) stand as recorded in DECISIONS.md. | prose | 12 Dec |
+| IDX-63 | 13 Dec row P-1008 (founder "raise to 24", X1): the cloud-lane cap of P-992 is 24 to Wed 16 Dec 2026, then 15 again; Mac sessions stay 5. | prose | 13 Dec |
+| IDX-64 | 13 Dec rows P-1009 (founder: a milestone item counts only when proven by qa, never on merge), P-1010 (Lead hands over only when broken or frozen or after 3 compactions; compact at ~75-80%; gate and PR questions to the Answers Lead; one idle standby), P-1011 (Mergify rulings: no hand merges while app code is queued; one pipeline PR in the 14 Dec 09:00-10:00 IST window; the R1. title clause dropped (founder yes); #6788 exception). | prose | 13 Dec |
+| IDX-65 | 13 Dec rows P-1012 (Lead 7: M3 counts off-scale type once, as app-wide debt under PL-22b/PL-22c), P-1013 (Lead 7: founder merges in 2 fixed slots a day, 09:00 and 20:00 IST, when no app batch runs), P-1014 (founder "Accept the 22%": closed-batch runs are not cancelled; no official setting, no custom code), P-1015 (founder "Yes, automate it": Mergify labels `urgent` from a "[Major QA-NNN]"/"[Blocker QA-NNN]" title tag that /next writes), P-1016 (founder: always 3 Minor batch lanes, refilled from `design/minor-lanes.md`). | prose | 13 Dec |
+| IDX-66 | 13-16 Dec rows P-1017 (founder: agents get their own GitHub identity), P-1018 (founder: lanes never `gh pr create`; the qa PR opener App opens drafts, ready-opener marks them ready on Approve), P-1019 (founder: films show a fictional firm with no visible Sample word; data stays flagged; closing card says fictional), P-1020 (founder: client portal first, then Majors, then unproven screens and security rows). | prose | 16 Dec |
+| P-591 | One cockpit from script data, refreshed each check; full row `rules/tech-lead.md`. | script: cockpit-data.py (the cockpit-tests workflow went with the switch, #4684, 3 Dec) | 14 Nov; E3 7 Dec |
+| P-823 | Money and migration paths (`tools/lead-read-paths.txt`, lines before "# --- read-after public") need "Lead read the diff: <head>" before ready-opener makes the draft ready; public-route PRs are read after. Until the switch (#4684, 3 Dec): additive migration, money, public-route PRs auto-labelled after Approve + green ci; Lead read after. | script: ready-opener.sh, lead-read-paths.txt (the queue gate, owed OS-3, went with the switch) | 25 Nov; E3 7 Dec |
 | P-170 | Immigration values only from official sources with page, quote and date (AGENTS rule 4). | prose | P-612 |
 | F-6Nov | Checks every 30 min, prompt exactly `run lead-watch; read STATE Start here`. Full row: `rules/tech-lead.md`. | hook: lead-check-guard.sh | 6 Nov |
-| P-339b | Each check reads the app view and every lane and acts at once on a stalled lane (P-381, P-420); a lane counts only after a push (P-326). | script: lead-watch.sh (part) | P-612 |
-| P-338 | Every report: Works, merged, blocked, next three with IST times, on time or late and why; hourly to the founder (P-434). | prose | P-612 |
-| P-348e | Word for word in `rules/tech-lead.md` › P-348e line (moved 29 Nov, size wall). | hook: lane-preflight.sh --hook (part: Mac disk, load, copy cap) | P-612 |
-| P-286 | standby Leads; numbering in series 2 (P-433). Part retired 29 Nov (LR-155 R1): the count of two; STATE keeps one standby. | prose | P-612 |
-| P-388 | No prompt-waiting call while the founder is away; no hand-over with an in-process subagent running (P-409). | prose | P-612 |
 | F-7Nov | Never run guard or test suites in the main copy: use a scratch clone. | prose | 7 Nov |
-| P-363 | Retired 29 Nov (LR-155 R17): overruled by the gh.sh fallback (tools/gh.sh); LR-060 plans one allow-list door. | prose | P-612 |
-| P-387 | settings.json stays as on main; only the founder widens permissions; full row `rules/tech-lead.md`. | hook: stop-check.sh (part: lane edits); sandbox denies settings writes | 7 Nov |
-| P-302 | Times only from `TZ=Asia/Kolkata date`. | prose (check-docs.sh warns on STATE times, never fails) | P-612 |
-| P-336 | Records by the Lead alone; STATE ≤ 12 KB; DECISIONS appended. Full row: `rules/tech-lead.md`. | script: check-docs.sh | P-612 |
-| P-440 | This page is refreshed at every hand-over and lags DECISIONS by at most 3 rows. | script: check-docs.sh (RULES LAG; test check-rules-lag.sh) | 9 Nov |
-| P-371 | Never cancel a CI run; re-run the failed part alone (P-384); product code only through the queue; check fixes may land ahead on green (P-214). | prose | P-612 |
-| P-618 | Word for word in `rules/tech-lead.md` › P-618 line (moved 29 Nov, size wall). | script: outside-deps-watch.py | 15 Nov |
-| IDX-29 | Rows P-635, P-673, P-674, P-680, P-682 stand: word for word in `rules/tech-lead.md` › IDX-29. | prose | 25 Nov |
-| P-622 | Word for word in `rules/tech-lead.md` › P-622 line (moved 29 Nov, size wall). | prose (B193, B194) | 16 Nov |
-| P-623 | WIP limits per group and who orders qa's queue: row in `rules/tech-lead.md` › Moved 19 Nov. | prose (B193, B194) | 16 Nov |
-| P-628 | While the founder is away the Lead decides product questions, records each ruling and its reason for his review. | prose | 16 Nov |
-| P-632 | A needed tool that is off goes to the founder at once with the best fix, never a workaround (`design/required-tools.md`). | prose (B198) | 16 Nov |
-| P-636 | Board words Planned, Built, Proven (+ In progress); only Proven counts as delivered; Refresh on demand. | script: cockpit-data.py (part) | 16 Nov |
-| P-637 | Word for word in `rules/tech-lead.md` › P-637 line (moved 29 Nov, size wall). | CI: queue-gate.sh label (part) | 16 Nov |
-| P-639 | The board and the Lead's check verify each other. Full row: `rules/tech-lead.md`. | prose (part script; see full row) | 16 Nov |
-| P-644 | Build 10, prove 10 R1 rows a day (floor 7/7); who leads what: row in `rules/tech-lead.md` › Moved 19 Nov. | prose (plan in design/) | 16 Nov |
-| P-646 | Jam alarms each check; drafts until Approve; act unasked: row in `rules/tech-lead.md` › Moved 19 Nov. | script: lead-watch.sh (1b, 2b) | 16 Nov |
-| P-647 | Each check reads claude.ai/code statuses and acts on waiting lanes; no lane waits on a network change. | prose (built-in browser script) | 16 Nov |
+| P-440 | This page is refreshed at every hand-over and lags DECISIONS by at most 3 rows. | script: check-docs.sh (RULES LAG; its test check-rules-lag went with the switch, #4684, 3 Dec) | 9 Nov; E3 7 Dec |
+| P-637 | No founder click to merge: Mergify merges on green checks (since the switch, #4684, 3 Dec); the label-era row word for word in `rules/tech-lead.md` › P-637 line. | CI: .mergify.yml (the queue gate's label step went with the switch) | 16 Nov; E3 7 Dec |
+| SB-1 | Word for word in `rules/tech-lead.md` › SB-1 line (founder order 7 Dec, P-214). | hook: lead-sync-gate.sh | 7 Dec |
 | IDX-40 | P-651, IDX-10 (P-539, P-617), IDX-8, P-686, P-699, IDX-21 stand: word for word in `rules/tech-lead.md` › IDX-40. | prose | 5 Dec |
 | IDX-7 | Dated rulings (P-616, P-619, P-620, P-621 and the rest) stand as recorded; the list word for word in `rules/goal-and-order.md`. | prose | 15 Nov |
-| P-663 | Ramp targets by date and the stop on new rows while the queue is slow: row in `rules/tech-lead.md` › Moved 19 Nov. | prose | 17 Nov |
-| P-678 | Word for word in `rules/tech-lead.md` › P-678 line (moved 29 Nov, size wall). | script: private-sync.sh | 17 Nov |
-| P-683 | Approve on the branch first, then open the PR non-draft. Full row: `rules/builders-and-qa.md`. | prose | 17 Nov |
-| P-685 | Old drafts with a matching Approve: the Lead runs `tools/pr-ready.sh`, never the founder. | script: tools/pr-ready.sh | 17 Nov |
-| P-691 | Word for word in `rules/tech-lead.md` › P-691 line (moved 29 Nov, size wall). | prose (ruleset bypass; library/engineering-change-log.md) | 17 Nov |
-| IDX-9 | Row word for word in `rules/tech-lead.md` › IDX-9. | prose | 19 Nov |
-| P-731 | Word for word in `rules/tech-lead.md` › P-731 line (moved 29 Nov, size wall). | CI: label-guard (CI-PRE, owed) | 19 Nov |
-| P-822 | `pr-suites` green before the label (partly reverses P-651 (2)). | CI: queue-gate (owed, OS-3) | 25 Nov |
-| P-733 | Word for word in `rules/tech-lead.md` › P-733 line (moved 29 Nov, size wall). | CI: walks.yml (ENF-733), #2233; prose | 19 Nov |
-| P-734 | Daily number Proven; focus-list brief guard: `rules/tech-lead.md` › P-734. | script: check-focus-list.sh (#2254) | 19 Nov |
-| IDX-14 | Product rulings P-735, P-736, P-737, P-741 stand: row word for word in `rules/tech-lead.md` › IDX-14. | prose | 19 Nov |
-| IDX-17 | Word for word in `rules/tech-lead.md` › IDX-17 (moved 2 Dec, size wall). | CI: queue-gate.sh FULL_FROM; script: records-only.sh | 2 Dec |
-| IDX-19 | 20 Nov rows P-739, P-740, P-745 to P-748: row word for word in `rules/tech-lead.md` › IDX-19. | script: B204 waves check | 20 Nov |
-| IDX-20 | 20 Nov rows P-749 to P-756 stand: list word for word in `rules/tech-lead.md` › IDX-20 row. | script: lead-pr.sh | 20 Nov |
-| IDX-25 | P-782-P-815 stand: `rules/tech-lead.md` › IDX-25. | script: human-sample.py (ENF-782b) | 22 Nov |
-| IDX-26 | P-816 to P-819 stand in their DECISIONS rows. | prose | 25 Nov |
-| P-738 | Word for word in `rules/tech-lead.md` › P-738 line (moved 29 Nov, size wall). | script: flow-constraint.py (ENF-738) | 19 Nov |
+| P-685 | Old drafts with a matching Approve are made ready by the Lead, never the founder (its pr-ready script went with the switch, #4684, 3 Dec). | prose | 17 Nov; E3 7 Dec |
+| P-731 | Word for word in `rules/tech-lead.md` › P-731 line (moved 29 Nov, size wall). | prose (the owed label guard went with the labels, #4684, 3 Dec; full row `rules/tech-lead.md` › P-731 line) | 19 Nov; E3 7 Dec |
+| P-822 | `pr-suites` green before a merge (a Mergify condition since the switch, #4684, 3 Dec; was: before the label; partly reverses P-651 (2)). | CI: .mergify.yml (check-success = pr-suites; was: queue gate, owed, OS-3) | 25 Nov; E3 7 Dec |
+| P-734 | Daily number Proven; focus-list brief guard: `rules/tech-lead.md` › P-734. | hook: lane-preflight.sh (focus-check.py; only its test check-focus-list went with the switch, #4684, 3 Dec) | 19 Nov; E3 7 Dec |
+| IDX-17 | Word for word in `rules/tech-lead.md` › IDX-17 (moved 2 Dec, size wall). | script: records-only.sh (the queue gate's FULL_FROM went with the switch, #4684, 3 Dec) | 2 Dec; E3 7 Dec |
 
 ## Tokens, money, account (detail: `rules/tokens-money-account.md`)
 | ID | Rule | Enforced by | As of |
 |---|---|---|---|
-| P-446 | Word for word in `rules/tokens-money-account.md` › P-446 line (moved 29 Nov, size wall). | prose (lead skill) | 9 Nov |
-| P-446f | Context by session type: builders end with the row (split before ~400k), qa ~300k, reviewers fresh (~150k); nobody reaches auto-compact. | prose | 9 Nov |
-| P-440b | The start read is this page plus the newer DECISIONS rows; never re-read big files on a check (P-372 (3)). | script: check-docs.sh (part: 25 KB, lag) | 15 Nov |
-| P-440c | No raw dumps into a Lead's context: filter every tool output. | prose | 9 Nov |
-| P-440d | Burn watch every check; over 3%/h twice in a row: end idle sessions, hand over any over 250k, tell the founder. | prose (usage-log.sh logs only) | 9 Nov |
-| P-445b | Unused connectors stay off. | prose | 11 Nov |
-| P-175b | Live AI is off on every copy; a live call only as a paid run the Lead approved, from a Terminal tab. | script: STUDIO_*_LIVE off by default in api/src (part) | P-612 |
-| P-295 | Day cap US$30, US$50 on 9 Nov (P-309, P-429, P-434); the Lead approves inside it, the founder above. | script: p2/ledger.ts (part: reserve before the call) | 9 Nov |
-| P-295b | Word for word in `rules/tokens-money-account.md` › P-295b line (moved 29 Nov, size wall). | script: p2/ledger.ts (part) | P-612 |
-| P-377 | Live runs from a Terminal tab (sandbox network); a paid run on the data Works counts on, never fixture-only. | prose | 9 Nov |
-| P-461 | Use the plan to its limit (P-344; P-431 replaced); the weekly meter is not a stop line; at 98% tell the founder; lanes push after every step (P-458). | prose | 11 Nov |
-| P-845 | Word for word in `rules/tech-lead.md` › P-845 line (moved 27 Nov). | prose | 27 Nov |
-| P-458 | On an account switch: get_usage first, then `RESUME-ON-NEW-ACCOUNT.md`. | prose | 11 Nov |
+| IDX-45 | 13 rows moved word for word (D4, 7 Dec: register toward one page; nothing cut, P-188) to `rules/tokens-money-account.md` › Register rows moved from RULES.md: (P-446, P-446f, P-440b, P-440c, P-440d, P-445b, P-175b, P-295, P-295b, P-377, P-461, P-845, P-458). | prose | 7 Dec |
 
 ## The compass (P-312)
 Word for word in `rules/tech-lead.md` (judged daily from tools, never from prose).

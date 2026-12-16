@@ -15,6 +15,7 @@ import { call, firms, openCase, PORT, prepare, run, sql, yearsAgo } from "../acc
 import { CASE_NUMBER } from "../contracts/runtime.ts";
 import { recorder } from "./runtime/api.ts";
 import launchLib from "../acceptance/lib/launch-options.cjs";
+import caseDetails from "./lib/case-details.cjs"; // PL-22-K5: the header's IDs and links are in Details
 
 const { default: AxeBuilder } = createRequire(import.meta.url)("@axe-core/playwright") as typeof import("@axe-core/playwright");
 const { ok, summary } = recorder();
@@ -180,15 +181,16 @@ const got = await call("GET", `/runtime/cases/${newId}`, undefined, officer);
 ok("A24-2 Open a case pass: with no reference the case opens with the number shown; the toast says \"Case <number> opened\"",
   got.body?.case_number === peek1 && got.body?.reference === null && toastShown, { number: got.body?.case_number, reference: got.body?.reference, toastShown });
 const h1Text = (await h1.innerText()).replace(/\s+/g, " ");
-ok("A24-2 heading pass: the case page's heading starts with the case number; no reference, so none beside it",
-  (await p.locator("[data-case-number-h]").innerText()) === peek1 && (await p.locator("h1 [data-case-own-reference]").count()) === 0 && !/null/.test(h1Text), h1Text);
+await caseDetails.openCaseDetails(p);   // PL-22-K5: the number and the reference are in the case's Details
+ok("A24-2 heading pass: the case page's Details shows the case number; no reference, so none beside it",
+  (await p.locator("[data-case-number-h]").innerText()) === peek1 && (await p.locator("[data-case-own-reference]").count()) === 0 && !/null/.test(h1Text), h1Text);
 const crumb = await p.locator("header, nav").filter({ hasText: peek1 }).count();
 ok("A24-2: the frame's line names the case by its number", crumb > 0);
 await p.screenshot({ path: join(SHOTS, "05-case-opened-no-reference-1440.png"), fullPage: false });
-await p.goto(`${BASE}/cases/${named.id}`);
+await p.goto(`${BASE}/cases/${named.id}`); await caseDetails.openCaseDetails(p);
 await p.locator("[data-case-number-h]").waitFor({ timeout: 30_000 });
-ok("A24-2 heading: a case with its own reference shows its number, and the reference beside it",
-  (await p.locator("[data-case-number-h]").innerText()) === nRow.case_number && (await p.locator("h1 [data-case-own-reference]").innerText()) === `A24L-${run}`, await h1.innerText());
+ok("A24-2 heading: a case with its own reference shows its number, and the reference beside it (in Details, PL-22-K5)",
+  (await p.locator("[data-case-number-h]").innerText()) === nRow.case_number && (await p.locator("[data-case-own-reference]").innerText()) === `A24L-${run}`, await h1.innerText());
 await p.screenshot({ path: join(SHOTS, "06-case-heading-with-reference-1440.png"), fullPage: false });
 await p.goto(`${BASE}/cases`);
 await row(peek1).waitFor({ timeout: 30_000 });

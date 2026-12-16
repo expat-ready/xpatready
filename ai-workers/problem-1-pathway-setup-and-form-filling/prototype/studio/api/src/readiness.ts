@@ -10,8 +10,8 @@
 import { Body, Controller, Headers, HttpCode, HttpException, HttpStatus, Inject, Injectable, Param, Patch, Post } from "@nestjs/common";
 import { BLOCK_CODES, cannotPass, CODE_WORDS, dayOf, isCritical, passKeys, passProblem, WARN_CODES, type WarnCode } from "../../engine/runtime/readiness.ts";
 import { selfReviewOf } from "../../engine/runtime/review.ts"; // BK-18 (review 4 M2): one self-review rule, one set of words
-import type { ReadinessView } from "./readiness-inputs.ts";
-import { userIn } from "../../engine/runtime/team.ts";
+import { representativeHasLeft, type ReadinessView } from "./readiness-inputs.ts";
+import { REPRESENTATIVE_LEFT, userIn } from "../../engine/runtime/team.ts";
 import { actorOf, Audit, Db, fail, Workspace, type Actor } from "./core.ts";
 import { newestPin } from "./stage-scope.ts"; // C6.17
 import { firmOfActor } from "./firms.ts";
@@ -63,6 +63,9 @@ export class FilingReadinessRoutes {
     // The case team, for the representative of record (who may review it); who prepared it is read below, from the work.
     const everyone = await this.db.caseTeamMember.findMany({ where: { caseId: c.id } });
     const rep = everyone.find((m) => m.role === "LEAD_REPRESENTATIVE" && !m.endedAt)?.userId ?? null;
+    // AG1-LICENCE (AG-1-51): a departed person's licence is never put on a review: refused for anyone until a new
+    // representative of record is chosen (checked before who asks, so the case officer reads why too).
+    if (rep && await representativeHasLeft(this.db, c.id)) fail(REPRESENTATIVE_LEFT, HttpStatus.CONFLICT);
     if (!rep || rep !== actor.id) fail("Only the representative of record reviews this filing (P-155). A case officer prepares it; the representative reviews it.", HttpStatus.FORBIDDEN);
     const b = parsed(FilingReviewBody, body); // CS-V1 part 2: strict; the checks below keep their words
     // C9.5 (break m10): a review sent from a screen read before the case moved to another release is refused (the screen
@@ -79,7 +82,7 @@ export class FilingReadinessRoutes {
     const note = typeof b.note === "string" && b.note.trim() ? b.note.trim() : null;
     const noteWhy = note ? (note.length > 400 ? "Keep the note to 400 characters." : /[\u0000-\u001f\u007f-\u009f\u200b\u200e\u200f\u2028-\u202e\u2066-\u2069\ufeff]/.test(note) ? "Remove the control or invisible characters from the note." : null) : null;
     if (noteWhy) problem(400, "Some details need fixing", noteWhy, { errors: [{ field: "note", message: noteWhy }] });
-    const firm = firmOfActor(actor), licence = firm ? userIn(firm, actor.id)?.licence ?? null : null;
+    const firm = await firmOfActor(this.db, actor), licence = firm ? userIn(firm, actor.id)?.licence ?? null : null;
     // BK-18 (QA-448, P-525 (1)): who prepared it is the case's own work record, never its team list: a case officer
     // assigned to the case who did nothing neither prepared it nor makes the representative's own work a second person's
     // review (walk 1 step S8). Opening the case or sending it for review prepares nothing (review 2 B1, M1): it answers

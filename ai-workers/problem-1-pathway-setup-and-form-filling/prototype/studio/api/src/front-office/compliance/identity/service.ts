@@ -63,6 +63,19 @@ const oneOf = <T extends string>(v: unknown, list: readonly T[], field: string, 
 const dayIn = (zone: string, atMs: number) => new Intl.DateTimeFormat("en-CA", { timeZone: zone, year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date(atMs));
 /** FO-13i part 2 (QA-510): the firm's own rule (P-735, P-579), not a Code duty. Unconfirmed: no counsel. */
 export const EXPIRED_DOCUMENT = "This document has expired. Check a current one.";
+/** The firm's today (YYYY-MM-DD) in its own zone, on the given clock reading. */
+export const firmToday = async (db: PrismaClient, firmId: string, atMs: number) => dayIn(await readSetting<string>(db, firmId, TIME_ZONE.key), atMs);
+/** QA-612 (P-1025; the firm's own rule, P-735; Unconfirmed: no counsel): a check counts while its document is in date: no
+ *  expiry given, or an expiry on or after the firm's today. One rule for the retainer Send's warning and the panel's
+ *  "Expired" (a document that expires today still counts today, as FO-13i part 2 records it). */
+export const inDate = (expiry: Date | string | null, today: string) => expiry === null || (typeof expiry === "string" ? expiry : expiry.toISOString().slice(0, 10)) >= today;   // utc-day: documentExpiry is a DATE column (Prisma gives midnight UTC), so its UTC date is the stored day
+/** How many of a person's checks still count (QA-612): the retainer Send warns when none does. The same `inDate` as the
+ *  panel's `expired` (review r1 I-1: one rule, never a second copy as a query filter). */
+export async function countingChecks(db: PrismaClient, firmId: string, personId: string, atMs: number): Promise<number> {
+  const today = await firmToday(db, firmId, atMs);
+  const rows = await db.foIdentityCheck.findMany({ where: firmScope(firmId, { personId }), select: { documentExpiry: true } });
+  return rows.filter((r) => inDate(r.documentExpiry, today)).length;
+}
 const text = (v: unknown) => (v === undefined || v === null || (typeof v === "string" && !v.trim()) ? null : v);
 
 /** The copy's kind by its first bytes (never by its name or the browser's type). */
@@ -117,31 +130,35 @@ function parse(body: Record<string, unknown>) {
   return { method, methodDetail, documentType, issuingCountry, documentExpiry, documentNumberLast4, details: details as (typeof DETAILS)[number][] };
 }
 
+/** The person, if the reader may see them (firm, then the leads' own-versus-all rule); 404 otherwise. Shared by FO-11's
+ *  WhatsApp contact routes (one rule for who sees a person). */
+export async function seenPerson(db: PrismaClient, ctx: StaffContext, personId: string): Promise<{ id: string }> {
+  if (typeof personId !== "string" || !UUID.test(personId)) return notFound();
+  const p = await db.foPerson.findFirst({ where: firmScope(ctx.firmId, { id: personId.toLowerCase() }), select: { id: true } });
+  if (!p) return notFound();
+  const vis = await visibilityOf(db, ctx);
+  if (vis.seesAll) return p;
+  const active = new Set((await db.platformStaff.findMany({ where: firmScope(ctx.firmId, { status: "ACTIVE" as const }), select: { id: true } })).map((s) => s.id));
+  const leads = await db.foLead.findMany({ where: firmScope(ctx.firmId, { personId: p.id }), select: { ownerStaffId: true } });
+  if (leads.some((l) => sees(vis, ctx, l.ownerStaffId && active.has(l.ownerStaffId) ? l.ownerStaffId : null))) return p;
+  const own = await db.foProspect.count({ where: firmScope(ctx.firmId, { ownerStaffId: ctx.staffId, OR: [{ subjectPersonId: p.id }, { primaryContactPersonId: p.id }] }) });
+  if (own) return p;
+  // A current contact of a company whose prospect the reader owns, and a retainer's signer the reader sends (its
+  // representative, or the prospect's owner): Send warns about them, so the same person can record the check (break B-3).
+  const mine = (await db.foProspect.findMany({ where: firmScope(ctx.firmId, { ownerStaffId: ctx.staffId, subjectCompanyId: { not: null } }), select: { subjectCompanyId: true } })).map((x) => x.subjectCompanyId!);
+  if (mine.length && (await db.foCompanyContact.count({ where: firmScope(ctx.firmId, { personId: p.id, validTo: null, companyId: { in: mine } }) }))) return p;
+  const signs = await db.foRetainer.findMany({ where: firmScope(ctx.firmId, { signerPersonId: p.id }), select: { representativeStaffId: true, prospectId: true } });
+  if (signs.some((r) => r.representativeStaffId === ctx.staffId)) return p;
+  const pids = signs.map((r) => r.prospectId).filter((x): x is string => !!x);
+  if (pids.length && (await db.foProspect.count({ where: firmScope(ctx.firmId, { id: { in: pids }, ownerStaffId: ctx.staffId }) }))) return p;
+  return notFound();
+}
+
 export class IdentityChecks {
   constructor(private readonly db: PrismaClient, private readonly files: FilesPort, private readonly clock: Clock, private readonly audit: AuditPort<Tx> = auditEvent) {}
 
   /** The person, if the reader may see them (firm, then the leads' own-versus-all rule); 404 otherwise. */
-  async person(ctx: StaffContext, personId: string) {
-    if (typeof personId !== "string" || !UUID.test(personId)) return notFound();
-    const p = await this.db.foPerson.findFirst({ where: firmScope(ctx.firmId, { id: personId.toLowerCase() }), select: { id: true } });
-    if (!p) return notFound();
-    const vis = await visibilityOf(this.db, ctx);
-    if (vis.seesAll) return p;
-    const active = new Set((await this.db.platformStaff.findMany({ where: firmScope(ctx.firmId, { status: "ACTIVE" as const }), select: { id: true } })).map((s) => s.id));
-    const leads = await this.db.foLead.findMany({ where: firmScope(ctx.firmId, { personId: p.id }), select: { ownerStaffId: true } });
-    if (leads.some((l) => sees(vis, ctx, l.ownerStaffId && active.has(l.ownerStaffId) ? l.ownerStaffId : null))) return p;
-    const own = await this.db.foProspect.count({ where: firmScope(ctx.firmId, { ownerStaffId: ctx.staffId, OR: [{ subjectPersonId: p.id }, { primaryContactPersonId: p.id }] }) });
-    if (own) return p;
-    // A current contact of a company whose prospect the reader owns, and a retainer's signer the reader sends (its
-    // representative, or the prospect's owner): Send warns about them, so the same person can record the check (break B-3).
-    const mine = (await this.db.foProspect.findMany({ where: firmScope(ctx.firmId, { ownerStaffId: ctx.staffId, subjectCompanyId: { not: null } }), select: { subjectCompanyId: true } })).map((x) => x.subjectCompanyId!);
-    if (mine.length && (await this.db.foCompanyContact.count({ where: firmScope(ctx.firmId, { personId: p.id, validTo: null, companyId: { in: mine } }) }))) return p;
-    const signs = await this.db.foRetainer.findMany({ where: firmScope(ctx.firmId, { signerPersonId: p.id }), select: { representativeStaffId: true, prospectId: true } });
-    if (signs.some((r) => r.representativeStaffId === ctx.staffId)) return p;
-    const pids = signs.map((r) => r.prospectId).filter((x): x is string => !!x);
-    if (pids.length && (await this.db.foProspect.count({ where: firmScope(ctx.firmId, { id: { in: pids }, ownerStaffId: ctx.staffId }) }))) return p;
-    return notFound();
-  }
+  async person(ctx: StaffContext, personId: string) { return seenPerson(this.db, ctx, personId); }
 
   /** Records one check (201), with its optional copy in the same insert. Idempotent (STANDARDS §4 [M]; Devin on #2011):
    *  the screen makes one `requestId` (a uuid) per Save and it becomes the check's id and its copy's key, so a replay after
@@ -162,7 +179,7 @@ export class IdentityChecks {
     if (await this.db.foIdentityCheck.findFirst({ where: firmScope(ctx.firmId, { id }), select: { id: true } })) return replay();
     // FO-13i part 2 (QA-510, P-735): an expiry before the firm's today is refused (422), nothing stored; today still records.
     // After the replay lookup (a saved check replayed after the firm's midnight returns that check), before the copy is put.
-    if (c.documentExpiry && c.documentExpiry.toISOString().slice(0, 10) < dayIn(await readSetting<string>(this.db, ctx.firmId, TIME_ZONE.key), this.clock.now()))
+    if (c.documentExpiry && !inDate(c.documentExpiry, await firmToday(this.db, ctx.firmId, this.clock.now())))
       problem(422, "Check the details", EXPIRED_DOCUMENT, { code: "INVALID", fields: { documentExpiry: EXPIRED_DOCUMENT } });
     let stored: { key: string; sha256: string } | null = null;
     if (copy) {
@@ -205,11 +222,12 @@ export class IdentityChecks {
   async list(ctx: StaffContext, personId: string) {
     const p = await this.person(ctx, personId);
     const rows = await this.db.foIdentityCheck.findMany({ where: firmScope(ctx.firmId, { personId: p.id }), orderBy: [{ checkedAt: "desc" }, { id: "desc" }], include: { checker: { select: { displayName: true } } } });
+    const today = await firmToday(this.db, ctx.firmId, this.clock.now());   // QA-612: the same rule as the Send's warning
     return {
       personId: p.id,
       checks: rows.map((r) => ({
         id: r.id, kind: "IDENTITY_CHECK" as const, method: r.method, methodDetail: r.methodDetail, documentType: r.documentType, issuingCountry: r.issuingCountry,
-        documentExpiry: r.documentExpiry?.toISOString().slice(0, 10) ?? null, documentNumberLast4: r.documentNumberLast4, details: r.detailsCorroborated,
+        documentExpiry: r.documentExpiry?.toISOString().slice(0, 10) ?? null, expired: !inDate(r.documentExpiry, today), documentNumberLast4: r.documentNumberLast4, details: r.detailsCorroborated,   // utc-day: documentExpiry is a DATE column, its UTC date is the stored day
         hasCopy: r.copyFileKey !== null, checkedBy: { staffId: r.checkedBy, name: r.checker.displayName }, checkedAt: r.checkedAt.toISOString(),
       })),
     };

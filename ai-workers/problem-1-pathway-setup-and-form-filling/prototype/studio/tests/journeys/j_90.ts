@@ -144,7 +144,7 @@ try {
 
   // ------------------------------------------------------------------------------------------ W3: the trial counts days
   await p.locator("[data-signup-sign-in]").click();
-  await p.getByLabel("Firm key").fill(firmKey); await p.getByLabel("Work email").fill(email); await p.getByRole("button", { name: "Sign in" }).click();
+  await p.getByLabel("Firm key").fill(firmKey); await p.getByLabel("Work email").fill(email); await p.getByRole("button", { name: "Sign in", exact: true }).click();
   await p.locator("[data-account], [data-terms-page]").first().waitFor({ timeout: 20_000 });
   const tok = await p.evaluate(() => JSON.parse(sessionStorage.getItem("xr-staff-session") ?? "{}").token as string);
   const trialLine = async () => { await p.goto(`${BASE}/settings/billing`); await p.locator("[data-billing-summary]").waitFor({ timeout: 30_000 }); return (await p.locator("[data-trial-line]").count()) ? (await p.locator("[data-trial-line]").innerText()).replace(/\s+/g, " ") : "(no trial line)"; };

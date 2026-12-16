@@ -1,0 +1,18 @@
+6212 True mergify/merge-queue/28c22adb58 | merge queue: checking #6041 on main (9d8820c)
+6141 True claude/qa-after-merge-20261209-0709 | qa: after-merge 9 Dec — in progress (main 3eeac1f22)
+6117 True claude/sleepy-gates-tnebrw | runtime: STAGING-DOMAIN (P-977) — runbook §6, how staging gets staging.expatready.com (R1.5 c3 passkeys); step 1 blocked: this lane has no AWS
+6112 True claude/runtime-lead-gap-alarm | PIPE-247e: off-Mac Lead-gap alarm on GitHub (pages the founder), lead skill ~70% hand-over
+6103 True claude/screens-pl3b-names | screens: PL-3b — one plain name per plan on every screen, and one door from Pricing to /trust
+6077 False lead/2026-12-08-l75-config | Config (founder merges): Enforcer task name + model, strategy desk P-966, CLAUDE.md merge line
+6041 False claude/busy-maxwell-91l9xj | screens: PL-16-RELAND — client words re-landed (questions as "you", ≤ 20 words, "Why we ask", three country pick lists) without #5900's India-reads-Af
+6011 True claude/qa-after-merge-20261208-1108 | qa: after-merge 8 Dec — in progress (main 07e5123b1)
+5972 False dependabot/npm_and_yarn/ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/npm-minor-patch-c265337de6 | deps: bump the npm-minor-patch group across 3 directories with 67 updates
+5889 True claude/pipeline-staging-autodeploy | pipeline: staging deploys itself on each merge to main (L-PIPE10) — founder merges
+5864 False claude/runtime-ir2b-realistic-names | runtime: IR-2b — realistic names in the demo seed, no "(Sample)" suffix; validated hashes recomputed only by familyFactsHash, filled values proven unc
+5855 True claude/screens-ir12-build | screens: IR-12 — a real front door at `/`, Content's home at `/content`, one not-found page and one error page
+5694 True claude/loving-ptolemy-j6ks9s | runtime: PF-19mx PR body (records)
+5685 True claude/runtime-scan-multipart | runtime: SCAN-MULTIPART — files stored by the multipart upload routes are scanned like every upload, never served before their scan (R1.66)
+5681 True claude/clever-cannon-39bvg5 | docs: Track C2 — product name "ExpatReady Release 1" in instruction titles (gate files: founder merges)
+5635 True claude/screens-ir14-coverage | IR-14: module card rows and paths; PR body for the qa PR opener
+5568 True claude/migration-slots-firstparent | records: MIGRATION-SLOTS PR body for the qa PR opener
+4693 False dependabot/github_actions/actions-24cb151c58 | ci: bump the actions group across 1 directory with 5 updates

@@ -97,6 +97,20 @@ s3 "S3 fail: the same chooser line at another path is refused" "api/src/front-of
 s3 "S3 fail: a real secret beside the chooser literal is refused" "$P3" "$L3 const token = \"$V\";" refused
 s3 "S3 fail: a value instead of the reference in choose.ts is refused" "$P3" "  $wk: \"$V\"," refused
 
+# P-941 (founder 7 Dec "Yes, allow both (Recommended)"; FO-11 L-11a PR 2, R1.52): Meta's code exchange in meta.adapter.ts and
+# the Meta stand-in's Sample app secret in its fixture pass only at their own paths; built from parts like the rows above.
+P4="ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/api/src/front-office/whatsapp/meta.adapter.ts"
+P5="ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/tests/fixtures/fo11-whatsapp/meta-server.ts"
+hx="0123456789abcdef""0123456789abcdef"; AS="APP_SE""CRET"
+L4="      $sk: this.o.appSecret.reveal(),"
+L5="export const $AS = \"$hx\";"
+s3 "S3 pass: the Meta code-exchange line at meta.adapter.ts" "$P4" "$L4" clean
+s3 "S3 pass: the Sample app secret at the Meta stand-in" "$P5" "$L5" clean
+s3 "S3 fail: the Meta code-exchange line at another path is refused" "api/src/front-office/whatsapp/other.ts" "$L4" refused
+s3 "S3 fail: the Sample app secret at another path is refused" "tests/fixtures/other/meta-server.ts" "$L5" refused
+s3 "S3 fail: a real secret beside the allowed literal in meta.adapter.ts is refused" "$P4" "$L4 const token = \"$V\";" refused
+s3 "S3 fail: one changed character in the Sample app secret is refused" "$P5" "export const $AS = \"${hx%f}0\";" refused
+
 # LR-174: any .pem (the org App's private key belongs outside the repository) is refused by path, whatever its contents
 # (here plain text, so only the path rule can refuse it); a .md beside it is admitted.
 printf 'not a key, only a name\n' > "$SRC"

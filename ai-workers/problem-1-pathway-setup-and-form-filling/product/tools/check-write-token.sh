@@ -270,5 +270,71 @@ EOF
 case_ pass - "qa-pr-opener.yml's shape (workflow_run, main's checkout, App token, branch through env:)" < "$ROOT/.github/workflows/qa-pr-opener.yml"
 case_ pass - "qa-pr-trigger.yml's shape (branch-run, no scope, no secret)" < "$ROOT/.github/workflows/qa-pr-trigger.yml"
 case_ pass - "ready-opener.yml's shape (issue_comment, main's checkout, App token, PR number through env:; P-917)" < "$ROOT/.github/workflows/ready-opener.yml"
+case_ pass - "reviewer-gate.yml's shape (main's copy on every event, App token with checks: write named; LAB-AUT-1)" < "$ROOT/.github/workflows/reviewer-gate.yml"
+case_ fail A1 "an App token with no permission-* input (it gets every right the App holds; LAB-AUT-1)" <<'EOF'
+on: { issue_comment: { types: [created] } }
+permissions: {}
+jobs:
+  j:
+    runs-on: ubuntu-latest
+    permissions: { contents: read }
+    steps:
+      - uses: actions/create-github-app-token@v3
+        with: { app-id: "1", private-key: "${{ secrets.K }}" }
+EOF
+
+case_ pass - "codeql.yml's shape (security-events write only, checkout without a kept token, CodeQL with no build; #6061)" < "$ROOT/.github/workflows/codeql.yml"
+case_ fail W0 "a CodeQL job that also runs a script (run: line)" <<'EOF'
+on: { pull_request: {} }
+jobs:
+  analyze:
+    runs-on: ubuntu-latest
+    permissions: { contents: read, security-events: write }
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false }
+      - run: npm ci
+      - uses: github/codeql-action/init@v4
+        with: { languages: python, build-mode: none }
+      - uses: github/codeql-action/analyze@v4
+EOF
+case_ fail W0 "a CodeQL job with autobuild (the PR's build runs)" <<'EOF'
+on: { pull_request: {} }
+jobs:
+  analyze:
+    runs-on: ubuntu-latest
+    permissions: { contents: read, security-events: write }
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false }
+      - uses: github/codeql-action/init@v4
+        with: { languages: python, build-mode: autobuild }
+      - uses: github/codeql-action/analyze@v4
+EOF
+case_ fail W0 "a CodeQL job that also holds pull-requests: write" <<'EOF'
+on: { pull_request: {} }
+jobs:
+  analyze:
+    runs-on: ubuntu-latest
+    permissions: { contents: read, security-events: write, pull-requests: write }
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false }
+      - uses: github/codeql-action/init@v4
+        with: { languages: python, build-mode: none }
+      - uses: github/codeql-action/analyze@v4
+EOF
+case_ fail W0 "a CodeQL job whose checkout keeps the token" <<'EOF'
+on: { pull_request: {} }
+jobs:
+  analyze:
+    runs-on: ubuntu-latest
+    permissions: { contents: read, security-events: write }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: github/codeql-action/init@v4
+        with: { languages: python, build-mode: none }
+      - uses: github/codeql-action/analyze@v4
+EOF
 
 finish

@@ -31,7 +31,7 @@ jobs:
     # "Completes:" line check, and the three protections run on every PR.
     if: "${{ !(startsWith(github.event.pull_request.head.ref, 'mergify/') && github.event.pull_request.user.login == 'mergify[bot]') }}"
     runs-on: ubuntu-latest
-    timeout-minutes: 3
+    timeout-minutes: 6   # L-PIPE8 P1: the migration stamp step unshallows main (commits and trees, no blobs); was 3
     env:
       T: ai-workers/problem-1-pathway-setup-and-form-filling/product/tools
     steps:
@@ -77,3 +77,20 @@ jobs:
       - name: a new package in any package.json carries a "STANDARDS §1:" line (E16)
         if: "${{ !cancelled() }}"
         run: printf '%s\n' "$BODY" | bash "$T/deps-line-check.sh" --base HEAD^1
+      # L-PIPE8 P1 (Lead 56, 8 Dec): 3 of 9 failed batches on 7 Dec were migration stamps older than main's newest, found
+      # first in the batch. Every push and body edit fetches today's main and refuses such a stamp here, naming it
+      # (pr-migration-stamp.sh: migration-slots.py check, fails closed). Test: check-pr-migration-stamp.sh.
+      - name: a new migration's stamp is after today's main's newest (L-PIPE8 P1)
+        if: "${{ !cancelled() }}"
+        env:
+          HEAD_SHA: "${{ github.event.pull_request.head.sha }}"
+        run: bash "$T/pr-migration-stamp.sh" "$HEAD_SHA"
+      # PIPE-CLEAN-REVERT (recovery d, 8 Dec): a PR titled "Revert ..." names one merge on main and its diff is exactly
+      # that merge's inverse, nothing else (a flaky suite is re-run, a fix is its own PR). Other PRs pass at once.
+      # TITLE and BODY come from pr-rules-read.sh. Test: check-revert-clean.sh.
+      - name: a "Revert" PR holds only the inverse of the merge it names (PIPE-CLEAN-REVERT)
+        if: "${{ !cancelled() }}"
+        env:
+          HEAD_SHA: "${{ github.event.pull_request.head.sha }}"
+          PR_BASE: "${{ github.event.pull_request.base.ref }}"
+        run: bash "$T/revert-clean.sh" "$HEAD_SHA"

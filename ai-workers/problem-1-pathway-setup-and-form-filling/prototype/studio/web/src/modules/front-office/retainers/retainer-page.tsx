@@ -9,6 +9,7 @@
 import * as React from "react";
 import { Link, useParams } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { Check, Circle } from "lucide-react";
 import { FoldOut } from "@/components/fold-out";
 import { Button, Field, Input, Notice, Panel, Pill, Select } from "@/components/ui/controls";
 import { useToast } from "@/lib/api";
@@ -20,6 +21,7 @@ import { cad, centsIn, isNoFee, NO_FEE, EDITABLE, R_KEY, Representatives, Retain
 import { DeclinedNotice } from "./declined";
 import { OFFLINE_FROM, SignedOfflinePanel, WITHDRAWABLE, WithdrawPanel } from "./end-panels";
 import { FirmSignCard, SignedFiles } from "./firm-sign";
+import { HelpTip } from "@/modules/platform/help/help-tip";   // PL-9: the "?" beside this step
 
 type Row = { label: string; amount: string; when: string; dueOn: string };
 const rowsOf = (r: Retainer): Row[] => r.version.fees.map((f) => ({ label: f.label, amount: f.amountMinor === null ? "" : (Number(f.amountMinor) / 100).toFixed(2), when: f.when, dueOn: f.dueOn ?? "" }));
@@ -219,7 +221,7 @@ function RetainerBody({ id }: { id: string }) {
           </section>
         </div>
         <aside aria-labelledby="fo-check" className="flex flex-col gap-4 rounded-xl border border-border bg-surface-raised p-4">
-          <h2 id="fo-check" className="text-sm font-semibold">Check before sending</h2>
+          <div className="flex items-center gap-1"><h2 id="fo-check" className="text-sm font-semibold">Check before sending</h2><HelpTip id="retainer-check" /></div>
           {blockers.length && mayEdit ? <div role="alert" data-error-summary className="rounded-lg border border-danger/40 bg-danger/5 p-3 text-sm">
             <p className="font-medium">Before sending:</p>
             <ul className="mt-1 list-disc pl-5">{blockers.map(([f, t]) => <li key={f}><a href={`#${BLOCKER_FIELD[f] ?? "fo-values"}`} className="text-text-link hover:underline" onClick={(e) => { e.preventDefault(); const el = document.getElementById(BLOCKER_FIELD[f] ?? "fo-values"); (el?.querySelector<HTMLElement>("select, input") ?? el)?.focus(); }}>{t}</a></li>)}</ul>
@@ -232,8 +234,17 @@ function RetainerBody({ id }: { id: string }) {
           {r.codeChecklist ? <section aria-labelledby="fo-code" data-code-checklist className="rounded-lg border border-border p-3 text-sm">
             <h3 id="fo-code" className="font-medium">Regulator's Code</h3>
             <p className="mt-1" data-code-line>{r.codeChecklist.line}</p>
-            <p className="mt-1 text-xs text-text-muted">Shown to help you check; it never stops a send. {r.codeChecklist.legalReading}</p>
-            <FoldOut className="mt-2" summaryClassName="text-xs text-text-muted" summary="Each item, marked or not"><ul className="mt-2 flex flex-wrap gap-1" aria-label="Code s. 24(3) items">{r.codeChecklist.items.map((i) => <li key={i.letter}><Pill tone={i.present ? "ok" : "neutral"} title={`s. ${i.section}: ${i.present ? "marked" : "not marked"} in this agreement's template`}>({i.letter}) {i.present ? "marked" : "not marked"}</Pill></li>)}</ul></FoldOut>
+            <p className="mt-1 text-xs text-text-muted">Shown to help you check; it never stops a send.</p>
+            {/* IR-10 (audit fix 10): all 26 of the Code's items as lines with a tick, the Code's own words; the legal note in Details. */}
+            <ul className="mt-2 space-y-0.5" aria-label="Code s. 24(3) items">{r.codeChecklist.items.map((i) => (
+              <li key={i.letter} className="flex min-w-0 items-start gap-1.5 text-xs" data-code-item-line={i.letter} data-present={i.present} title={`s. ${i.section}: ${i.text}`}>
+                {i.present ? <Check className="mt-0.5 size-3.5 shrink-0 text-text-ok" aria-hidden /> : <Circle className="mt-0.5 size-3.5 shrink-0 text-text-muted" aria-hidden />}
+                <span className="sr-only">{i.present ? "marked" : "not marked"}: </span>
+                <span className={`line-clamp-2 min-w-0 [overflow-wrap:anywhere] ${i.present ? "" : "text-text-muted"}`}>({i.letter}) {i.text}</span>
+              </li>))}</ul>
+            <FoldOut className="mt-2" summaryClassName="text-xs text-text-muted" summary="Details" data-code-details>
+              <p className="mt-1 text-xs text-text-muted">{r.codeChecklist.legalReading}. The list comes from the Code, s. {r.codeChecklist.source.section.replace(/^s\. /, "")}, current to {r.codeChecklist.source.currentTo}; each item is marked when this agreement's template carries its placeholder or clause marker.</p>
+            </FoldOut>
             <Button variant="link" size="sm" className="mt-1" onClick={() => setShowItems(true)}>See the items and how we check</Button>
           </section> : null}
           {r.mayChange && ((WITHDRAWABLE.includes(r.status) && can(me, R_KEY.void)) || (OFFLINE_FROM.includes(r.status) && can(me, R_KEY.offline))) ? (

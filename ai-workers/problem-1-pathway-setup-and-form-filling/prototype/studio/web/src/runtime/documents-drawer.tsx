@@ -101,7 +101,7 @@ function DocumentsDrawer({ view, s, close, returnFocus }: { view: View; s: ViewS
     <Panel open onOpenChange={(o) => { if (!o) close(); }} returnFocus={returnFocus} title="Fill from documents" description={<span className="[overflow-wrap:anywhere]">{s.about_label} · {s.title}</span>} bodyLabel="Documents and their values"
       confirmClose={() => { const cancel = forms.current.pop(); if (cancel) { cancel(); return false; } return true; }}
       footer={<><Button variant="ghost" onClick={close}>Close</Button><span className="text-xs text-text-muted">Typing an answer always works.</span></>}>
-      {loaded.isLoading ? <div className="space-y-3" aria-busy="true"><p className="text-[13px] text-text-muted">Reading the documents: a passport by its coded lines (rules, no AI, US$0); a letter or record shows its cost first…</p><Skeleton className="h-24 w-full" /><Skeleton className="h-24 w-full" /></div> : null}
+      {loaded.isLoading ? <div className="space-y-3" aria-busy="true"><p className="text-sm text-text-muted">Reading the documents: a passport by its coded lines (rules, no AI, US$0); a letter or record shows its cost first…</p><Skeleton className="h-24 w-full" /><Skeleton className="h-24 w-full" /></div> : null}
       {loaded.isError ? <Notice tone="danger" title="The documents could not be read">{refusal(loaded.error)}</Notice> : null}
       {d ? (
         <div className="space-y-4" data-documents-drawer>
@@ -111,7 +111,7 @@ function DocumentsDrawer({ view, s, close, returnFocus }: { view: View; s: ViewS
             <DocumentBlock key={r.id} caseId={caseId} subjectId={subjectId} section={s} review={r} fill={d.fill!} checks={d.checks.filter((c) => c.document === r.document)} questionOf={questionOf} refresh={refresh} onNotice={setNotice} />
           ))}
           {d.fill?.not_read.map((x) => (
-            <div key={x.document} className="flex items-start justify-between gap-3 rounded-lg border border-border px-4 py-3 text-[13px]" data-read-by-person>
+            <div key={x.document} className="flex items-start justify-between gap-3 rounded-lg border border-border px-4 py-3 text-sm" data-read-by-person>
               <span><b className="font-medium">{x.document_name}</b>: read by a person. Check its values against it.</span>
               <OpenFile document={x.document} name={x.document_name} />
             </div>
@@ -133,7 +133,7 @@ function CostCard({ plan, docs, replaying, replay }: { plan: Plan; docs: { docum
   const saved = (x: { document: string }) => !!plan.replay.find((r) => r.document === x.document)?.replay_available;
   const can = docs.some(saved), missing = docs.filter((x) => !saved(x));
   return (
-    <section aria-label="Cost before reading" className="rounded-lg border border-border px-4 py-3 text-[13px]" data-cost-card>
+    <section aria-label="Cost before reading" className="rounded-lg border border-border px-4 py-3 text-sm" data-cost-card>
       <p className="font-medium">{docs.map((x) => x.document_name).join(", ")}: read by AI</p>
       <p className="mt-1">A live read would cost about {usd(plan.estimate.usual_usd)}, at most {usd(plan.estimate.worst_usd)}. It is not offered here: it needs approval first.</p>
       <FoldOut className="mt-1 text-xs text-text-muted" summary="Details"><p className="mt-1">{plan.estimate.basis}</p><p className="mt-1">{plan.live_why}</p></FoldOut>
@@ -147,13 +147,13 @@ function CostCard({ plan, docs, replaying, replay }: { plan: Plan; docs: { docum
 function OpenFile({ document, name }: { document: string; name: string }) {
   const toast = useToast();
   async function open() {
-    const tab = window.open("", "_blank");
+    const tab = window.open("", "_blank"); // new-tab: file beside the app: the stored document is checked against the values beside it
     if (tab) tab.opener = null; // break m8: the new tab keeps no link back to the app
     try {
       const res = await fetch(`/api/runtime/documents/${document}/file`, { headers: caseHeaders() });
       if (!res.ok) throw new Error(res.status === 403 ? "Only the case team opens a stored document." : "The document could not be opened.");
       const url = URL.createObjectURL(await res.blob());
-      if (tab) tab.location.href = url; else window.open(url, "_blank", "noopener");
+      if (tab) tab.location.href = url; else window.open(url, "_blank", "noopener"); // new-tab: the same stored file, when the first tab was blocked
       setTimeout(() => URL.revokeObjectURL(url), 60_000);
     } catch (e) { tab?.close(); toast.push({ tone: "danger", text: (e as Error).message }); }
   }
@@ -212,7 +212,7 @@ function DocumentBlock({ caseId, subjectId, section, review, fill, checks, quest
           </Row>
         ))}
         {unread.map((u) => (
-          <div key={`u-${u.fact}`} className="px-4 py-2.5 text-[13px]" data-could-not-read>
+          <div key={`u-${u.fact}`} className="px-4 py-2.5 text-sm" data-could-not-read>
             <p className="font-medium">{u.label}: could not read</p><p className="text-xs text-text-muted">{u.reason}</p>
             <AnswerInPlace caseId={caseId} q={questionOf(u.fact)} refresh={refresh} document={evidence.has(u.fact) ? review.document : undefined} docName={review.document_name} />
           </div>
@@ -232,7 +232,7 @@ function DocumentBlock({ caseId, subjectId, section, review, fill, checks, quest
           </Row>
         ))}
         {collapsed.length ? (
-          <FoldOut className="px-4 py-2.5 text-[13px]" data-collapsed summary={<>{collapsed.length} value{collapsed.length === 1 ? "" : "s"} checked by the {review.document_name.toLowerCase().includes("passport") ? "passport's" : "document's"} check digits: {collapsed.map((p) => p.label).join(", ")}</>}>
+          <FoldOut className="px-4 py-2.5 text-sm" data-collapsed summary={<>{collapsed.length} value{collapsed.length === 1 ? "" : "s"} checked by the {review.document_name.toLowerCase().includes("passport") ? "passport's" : "document's"} check digits: {collapsed.map((p) => p.label).join(", ")}</>}>
             <ul className="mt-2 space-y-1">{collapsed.map((p) => <li key={p.id} className="text-xs" data-collapsed-value={p.fact}><span className="text-text-muted">{p.label}:</span> <b className="font-medium">{value(p, p.value)}</b> · page {p.source.page} · check digit passed</li>)}</ul>
           </FoldOut>
         ) : null}
@@ -255,7 +255,7 @@ function DocumentBlock({ caseId, subjectId, section, review, fill, checks, quest
         {notAsked.length && !confirmed ? <p className="px-4 py-2 text-xs text-text-muted">Not asked by this case: {notAsked.map((p) => p.label).join(", ")}.</p> : null}
       </div>
       <footer className="space-y-2 border-t border-border px-4 py-3">
-        {confirmed ? <p id={`confirmed-${review.document}`} tabIndex={-1} className="flex items-center gap-1.5 text-[13px] outline-none" data-confirmed><Check className="size-4 text-text-ok" aria-hidden />Confirmed and used by {who(confirmed.by)} on {ist(confirmed.at)}.</p> : (
+        {confirmed ? <p id={`confirmed-${review.document}`} tabIndex={-1} className="flex items-center gap-1.5 text-sm outline-none" data-confirmed><Check className="size-4 text-text-ok" aria-hidden />Confirmed and used by {who(confirmed.by)} on {ist(confirmed.at)}.</p> : (
           <>
             <p className="text-xs text-text-muted">The document's values are used only on Confirm & use. A correction or answer you save is your answer at once.</p>
             <Button busy={busy} disabled={open.length > 0} onClick={() => void use()} title={open.length ? `Tick or correct each value first: ${open.length} left.` : "Use this document's values: who and when are recorded"} data-confirm-and-use>Confirm & use</Button>
@@ -273,7 +273,7 @@ const answerBy = (q: ViewQuestion | undefined) => (q?.answer ? ` (${q.answer.cha
 function Row({ p, value, section, children }: { p: Proposal; value: string; section: ViewSection; children?: React.ReactNode }) {
   const where = p.fact && section.questions.some((q) => q.fact === p.fact) ? section.title : null;
   return (
-    <div className="space-y-1 px-4 py-2.5 text-[13px]" data-value={p.fact}>
+    <div className="space-y-1 px-4 py-2.5 text-sm" data-value={p.fact}>
       <p className="[overflow-wrap:anywhere]"><span className="text-text-muted">{p.label}{where ? ` (${where})` : ""}:</span> <b className="font-medium [overflow-wrap:anywhere]">{value}</b></p>
       <p className="text-xs text-text-muted">page {p.source.page} · {p.source.reader === "mrz" ? (p.checked ? "check digit passed" : "no check digit of its own") : `confidence ${Math.round(p.confidence * 100)}% (Sample)`}{p.note ? ` · ${p.note}` : ""}</p>
       {children}
@@ -346,7 +346,7 @@ function ResolveCheck({ check, questionOf, refresh }: { check: OpenCheck; questi
     setBusy(false);
   }
   return (
-    <form className="space-y-2 bg-warn/5 px-4 py-3 text-[13px]" onSubmit={(e) => { e.preventDefault(); void save(); }} data-resolve-check={check.fact}>
+    <form className="space-y-2 bg-warn/5 px-4 py-3 text-sm" onSubmit={(e) => { e.preventDefault(); void save(); }} data-resolve-check={check.fact}>
       <p className="font-medium [overflow-wrap:anywhere]">{q?.label ?? check.label}: the answer is {show(check.current?.value ?? check.typed)}{answerBy(q)}; the document reads {show(check.document_value)}. Which is right?</p>
       <fieldset className="flex flex-wrap gap-4 text-xs"><legend className="sr-only">Which value to keep</legend>
         <label className="flex items-center gap-1.5"><input type="radio" name={`keep-${check.id}`} checked={keep === "document"} onChange={() => setKeep("document")} />Keep the document's value</label>
@@ -368,7 +368,7 @@ function NotOnDocument({ caseId, section, fill, questionOf, refresh }: { caseId:
   const rest = section.questions.filter((q) => !q.group && !q.hidden && (!q.answer || here.has(q.fact)) && !given.has(q.fact) && kindOf(q) !== "declaration");
   if (!rest.length) return null;
   return (
-    <section aria-label="Not on these documents" className="rounded-xl border border-dashed border-border px-4 py-3 text-[13px]" data-not-on-document>
+    <section aria-label="Not on these documents" className="rounded-xl border border-dashed border-border px-4 py-3 text-sm" data-not-on-document>
       <p className="font-medium">Not on these documents</p>
       <ul className="mt-1 space-y-2">{rest.map((q) => <li key={q.fact}><span className="text-text-muted">{q.label}</span><AnswerInPlace caseId={caseId} q={questionOf(q.fact)} refresh={refresh} document={evidenceOf(q.fact)} docName={fill.reviews.find((r) => r.document === evidenceOf(q.fact))?.document_name} onSaved={(f) => setHere((x) => new Set(x).add(f))} /></li>)}</ul>
     </section>

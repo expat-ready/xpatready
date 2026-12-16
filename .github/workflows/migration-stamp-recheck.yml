@@ -1,0 +1,82 @@
+# PIPE-247d (P-973 (d), founder 9 Dec ~05:0x IST, "Yes, build all five now"): a migration stamp that main overtook is
+# refused on the PR, before the PR can queue. pr-rules' stamp step (pr-migration-stamp.sh, L-PIPE8 P1) runs on each push
+# and body edit, so a PR that went green and then saw main gain a newer migration kept its green pr-rules and failed
+# first in a product-alone batch (3 of 9 failed batches, 7 Dec). Here, each push to main that adds a migration lists
+# the open, ready PRs of this repository that add a migration, asks stamp-recheck.py which now carry a stamp not after
+# main's newest, and re-runs each one's latest pr-rules run. The re-run fetches today's main and fails, so pr-rules
+# (required by every queue in .mergify.yml) is red before the queue sees the PR; the author re-stamps with the git mv
+# the failure names. A pr-rules run still in progress is left alone: it reads main when its stamp step runs, so it
+# fails by itself if that step comes after this push; if the step had already read the older main (seconds before this
+# push), that run ends green and the merge batch still refuses the stamp, as before this workflow (review N1: a known gap).
+# Main's copy runs (push to main); no PR code is checked out or run, the PRs are read through the API only.
+# GITHUB_TOKEN: contents and pull-requests read, actions write (the re-run). Never cancelled (P-371). US$0.
+# Undo: delete this file. Test: product/tools/check-stamp-recheck.sh (ci.yml, job fast).
+name: migration-stamp-recheck
+on:
+  push:
+    branches: [main]
+    paths:
+      - "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/prisma/migrations/**"
+  workflow_dispatch:
+permissions:
+  contents: read
+  pull-requests: read
+  actions: write
+concurrency:
+  group: migration-stamp-recheck
+  cancel-in-progress: false
+jobs:
+  recheck:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      GH_TOKEN: "${{ github.token }}"
+      R: "${{ github.repository }}"
+      T: ai-workers/problem-1-pathway-setup-and-form-filling/product/tools
+      M: ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/prisma/migrations
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          fetch-depth: 1
+      - name: re-run pr-rules on each open PR whose new migration main's newest overtook
+        run: |
+          set -euo pipefail
+          newest=$(ls "$M" | grep -E '^[0-9]{14}_' | sort | tail -n 1)
+          [ -n "$newest" ] || { echo "::error::no migration folder on main (fails closed)"; exit 1; }
+          echo "main's newest migration: $newest"
+          # Open PRs on main, 100 a page (product/rules/github-limits.md: no --paginate), then each ready PR's files.
+          : > prs.jsonl
+          for page in $(seq 1 10); do
+            gh api "repos/$R/pulls?state=open&base=main&per_page=100&page=$page" \
+              --jq '.[] | {number, draft, base: .base.ref, head_repo: .head.repo.full_name, head_sha: .head.sha} | tojson' > page.jsonl
+            [ -s page.jsonl ] || break
+            cat page.jsonl >> prs.jsonl
+            [ "$(wc -l < page.jsonl)" -eq 100 ] || break
+          done
+          echo "[" > prs.json; first=1
+          while IFS= read -r pr; do
+            n=$(jq -r .number <<<"$pr")
+            if [ "$(jq -r '.draft or .base != "main" or .head_repo != env.R' <<<"$pr")" = true ]; then continue; fi
+            : > files.jsonl
+            for page in $(seq 1 30); do
+              gh api "repos/$R/pulls/$n/files?per_page=100&page=$page" --jq '.[] | {filename, status} | tojson' > fpage.jsonl
+              cat fpage.jsonl >> files.jsonl
+              [ "$(wc -l < fpage.jsonl)" -eq 100 ] || break
+            done
+            [ "$first" = 1 ] || echo "," >> prs.json; first=0
+            jq -c --slurpfile f files.jsonl '. + {files: $f}' <<<"$pr" >> prs.json
+          done < prs.jsonl
+          echo "]" >> prs.json
+          python3 -I "$T/stamp-recheck.py" --newest "$newest" --repo "$R" < prs.json > stale.txt
+          [ -s stale.txt ] || { echo "no open PR carries a migration main's newest ($newest) overtook"; exit 0; }
+          while read -r n sha stamp; do
+            run=$(gh api "repos/$R/actions/workflows/pr-rules.yml/runs?head_sha=$sha&per_page=1" --jq '.workflow_runs[0] | "\(.id) \(.status)"')
+            id=${run%% *}; st=${run#* }
+            if [ -z "$id" ] || [ "$id" = null ]; then echo "::warning::#$n: stamp $stamp is not after $newest, and its head ${sha:0:12} has no pr-rules run to re-run"; continue; fi
+            if [ "$st" != completed ]; then echo "#$n: stamp $stamp is not after $newest; its pr-rules run $id is $st and reads main itself"; continue; fi
+            if gh api -X POST "repos/$R/actions/runs/$id/rerun" >/dev/null; then
+              echo "::notice::#$n: stamp $stamp is not after main's newest $newest: pr-rules run $id re-run, so it fails on the PR before the queue"
+            else
+              echo "::warning::#$n: could not re-run pr-rules run $id"
+            fi
+          done < stale.txt

@@ -1,7 +1,7 @@
 // PF-11s (concept screens/PF-11s/concept.md C4; SA-2-38): the "Download your data" panel on Plan and billing while the firm
 // is on payment hold or set to cancel. ExpatReady's own facts only: the deletion date from GET /api/platform/billing
 // (hold.deletionDate) and how to download; never a legal duty, a regulator or a number of years. The Owner's link opens
-// Security & your data › Export (PF-11's routes are open on hold); anyone else is told in words who can.
+// Your data › Export (PF-11's routes are open on hold); anyone else is told in words who can.
 import { Link } from "react-router-dom";
 import { buttonVariants } from "@/components/ui/controls";
 import { usePlatformStaff } from "../../frame";

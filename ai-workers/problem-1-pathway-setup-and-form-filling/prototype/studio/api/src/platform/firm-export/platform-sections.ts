@@ -20,7 +20,7 @@ export type TableSpec = readonly [string, string, string, (readonly string[] | u
 /** The sections (PF-11x-p2's all-schema check reads them). */
 export const PLATFORM_TABLES: readonly TableSpec[] = [
   ["firm-profile", "Firm profile", "PlatformFirm"], ["staff", "Staff", "PlatformStaff"], ["staff-roles", "Staff roles", "PlatformRoleGrant"],
-  ["staff-licences", "Staff licences", "PlatformStaffCredential"], ["settings", "Firm settings", "PlatformFirmSetting"], ["offices", "Offices", "PlatformOffice"],
+  ["staff-licences", "Staff licences", "PlatformStaffCredential"], ["settings", "Firm settings", "PlatformFirmSetting"], ["sales-tax-numbers", "Sales tax numbers", "PlatformFirmTax", ["firmId"]], ["offices", "Offices", "PlatformOffice"],
   ["terms-accepted", "Terms accepted", "PlatformTermsAcceptance"], ["consents", "Message consents", "MsgConsent"], ["consent-withdrawals", "Consent withdrawals", "MsgConsentWithdrawal"],
   ["message-templates", "Message templates", "MsgTemplate"], ["message-template-versions", "Message template versions", "MsgTemplateVersion"], ["messages", "Messages sent", "MsgOutbox"],
   ["message-events", "Message events", "MsgEvent"], ["complaints", "Complaints", "PlatComplaint"], ["complaint-events", "Complaint handling steps", "PlatComplaintEvent"],
@@ -37,6 +37,11 @@ export const PLATFORM_TABLES: readonly TableSpec[] = [
   ["automations", "Automations", "AutoRecipe"], ["automation-steps", "Automation steps", "AutoRecipeStep"], ["automation-runs", "Automation runs", "AutoRun"],
   ["automation-step-runs", "Automation step runs", "AutoStepRun"], ["bulk-sends", "Bulk sends", "AutoBulkSend"], ["bulk-recipients", "Bulk send recipients", "AutoBulkRecipient"],
   ["client-accounts", "Client portal accounts", "PlatClientAccount"], ["client-invitations", "Client portal invitations", "PlatClientInvitation"],
+  // CP9-1: the employer-portal seats, roster files and the per-case switch (firm content, no secret column).
+  ["client-seats", "Client portal seats", "PlatClientSeat"], ["client-roster-files", "Client portal roster files", "PlatClientRosterFile"],
+  ["client-case-visibility", "Client portal case visibility", "PlatClientCaseVisibility"],
+  // CP9-3: the files a scoped seat ("Only these files") may read (firm content, no secret column).
+  ["client-seat-files", "Client portal seat files", "PlatClientSeatFile"],
   ["message-settings", "Message settings", "MsgFirm", ["firmId"]], ["consent-wordings", "Consent wordings", "MsgConsentWording"], ["suppressions", "Addresses not to message", "MsgSuppression"],
   ["notifications", "Notifications", "MsgNotification", undefined, ["idempotency_key"]], ["mailboxes", "Connected mailboxes", "MsgMailbox", undefined, ["sync_cursor"]],
   ["emails", "Emails", "MsgEmail"], ["unmatched-emails", "Emails not yet filed", "MsgUnmatched"], ["address-links", "Addresses linked to records", "MsgAddressLink"],
@@ -52,10 +57,12 @@ export const PLATFORM_TABLES: readonly TableSpec[] = [
  *  tests/check_pf11x_p2_export_schema.ts compares every firm table with the exported tables plus these). */
 export const PLATFORM_LEFT_OUT: Readonly<Record<string, string>> = Object.freeze({
   PlatClientCredential: "a client's portal password record (its hash, salt and hashing settings): a secret, never firm content",
+  PlatClientPasswordReset: "a client's forgot-password links (CP1-PASSWORD): a token's hash, live 30 minutes and used once, a secret, never firm content; each request and reset is on the audit trail",
   MsgSendCounter: "the day's count of messages sent, kept to hold the sending limit (plumbing; each message is in messages.csv)",
   WebhookReceipt: "the payment and mail providers' delivery receipts, kept so a repeated delivery is handled once (plumbing)",
   ModuleEvent: "the events one module passes to another; each copies data already in its own section (plumbing)",
   PlatDataRequest: "our staff's register of personal data requests: the app has no read on it, only our staff's own functions (PF-21b break m1); opening it to a firm's download is a permission change, asked of the tech lead on PF-11x-p2's PR",
+  PlatFirmDeletion: "the platform's record that a closed firm's data was purged (PF-11c part 2): written only after the firm is DELETED, when its download is closed, and it holds counts and archive keys, no firm content",
   PlatSupportSession: "our staff's support access sessions: the app has no read on it, only our staff's own functions (AUD-3b R8-I1); opening it to a firm's download is a permission change, asked of the tech lead on PF-11x-p2's PR",
 });
 

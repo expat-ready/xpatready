@@ -22,6 +22,8 @@ const wait = async (fn, ms = 20000) => { const t = Date.now(); while (Date.now()
 const run = Date.now().toString(36).slice(-5);
 
 (async () => {
+  // PL-16b: a pick list on one of IRCC's country lists takes the Sample family's country (acceptance/lib/m3.ts option), never its first entry.
+  const { option } = await import("../../acceptance/lib/m3.ts");
   const vv = sql("select id from combination where combination_key='vv.single'");
   const open = async (ref, name) => (await call("POST", "/runtime/cases", { combinationId: vv, reference: `${ref}-${run}`, clientActor: CLIENT, principal: { displayName: name } })).body;
   // API helpers for setup only (the facts the walk does not test), as the builders' suite reaches "ready".
@@ -29,7 +31,7 @@ const run = Date.now().toString(36).slice(-5);
     const agent = async () => (await call("GET", `/runtime/cases/${caseId}/questionnaire?mode=agent`)).body;
     const forms = async () => (await call("GET", `/runtime/cases/${caseId}/forms`)).body.forms;
     const formOf = async (form, subject) => (await forms()).find((f) => f.form === form && f.subject_id === subject);
-    const sample = (q) => q.options?.length ? q.options[0].key : q.shape?.phone ? { country_code: "1", number: "5550100" } : q.value_type === "yes_no" ? false : q.value_type === "date" ? (q.shape?.datePrecision === "month" ? "1990-01" : "1990-01-01") : q.value_type === "number" ? "1000" : q.value_type === "address" ? { street_name: "Sample Road", city: "Sample City", country: "Canada" } : /email/.test(q.fact) ? "client.w@example.com" : "SAMPLE";
+    const sample = (q) => q.options?.length ? option(q) : q.shape?.phone ? { country_code: "1", number: "5550100" } : q.value_type === "yes_no" ? false : q.value_type === "date" ? (q.shape?.datePrecision === "month" ? "1990-01" : "1990-01-01") : q.value_type === "number" ? "1000" : q.value_type === "address" ? { street_name: "Sample Road", city: "Sample City", country: "Canada" } : /email/.test(q.fact) ? "client.w@example.com" : "SAMPLE";
     const answer = async (subject, fact, value) => { const v = await agent(); const q = v.sections.flatMap((s) => s.questions).find((x) => x.subjectId === subject && x.fact === fact); return call("PUT", `/runtime/cases/${caseId}/answers/${subject}/${fact}`, { value, expectedId: q?.answer?.id ?? null }); };
     const confirmAll = async (subject) => { const v = await agent(); for (const s of v.sections.filter((x) => x.subjectId === subject)) { const seen = [...s.questions.flatMap((q) => [q.answer?.id, ...(q.rows ?? []).map((r) => r.answer?.id)]), s.group?.none_apply?.id].filter(Boolean); if (seen.length) await call("POST", `/runtime/cases/${caseId}/sections/${s.section}/confirm`, { subjectId: subject, seen }); } };
     const makeReady = async (subject, form, caseSubject) => {

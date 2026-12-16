@@ -1,0 +1,76 @@
+{
+ "S-D": {
+  "path": "/cases/34d8ef16-5429-4604-b81b-75a3980e3b40",
+  "title": "SAMPLE-VV-FAMILY-1 · ExpatReady · Cases",
+  "h1": {
+   "text": "Priya Raman family · Visitor visaC-2026-00001SAMPLE-VV-FAMIL",
+   "y": 210,
+   "x": 16,
+   "size": "24px",
+   "weight": "600",
+   "font": "\"Inter Variable\""
+  },
+  "h2": [
+   "14px/400",
+   "16px/600",
+   "16px/600",
+   "16px/600",
+   "16px/600",
+   "16px/600",
+   "16px/600",
+   "16px/600",
+   "16px/600",
+   "16px/600",
+   "16px/600",
+   "16px/600",
+   "16px/600",
+   "16px/600",
+   "16px/600",
+   "16px/600",
+   "16px/600",
+   "16px/600"
+  ],
+  "column": {
+   "left": 16,
+   "width": 343
+  },
+  "sizes": {
+   "14px": 199,
+   "24px": 1,
+   "16px": 19,
+   "11px": 168,
+   "13px": 632,
+   "12px": 337,
+   "18px": 2
+  },
+  "radii": {
+   "6px": 132,
+   "3.35544e+07px": 6,
+   "8px": 145,
+   "12px": 20
+  },
+  "buttonHeights": {
+   "32px": 127,
+   "14px": 1,
+   "24px": 12,
+   "42px": 3,
+   "20px": 1,
+   "36px": 9,
+   "30px": 1,
+   "28px": 14
+  },
+  "wordsFirstViewport": 135,
+  "filledButtonsFirstViewport": 0,
+  "whereLine": {
+   "y": 113,
+   "h": 77
+  },
+  "sideScroll": false,
+  "ribbon": true,
+  "axe": {
+   "serious": 0,
+   "critical": 0,
+   "rules": []
+  }
+ }
+}

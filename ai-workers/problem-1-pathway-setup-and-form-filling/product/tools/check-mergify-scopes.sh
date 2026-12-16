@@ -10,7 +10,7 @@
 set -u
 TOOLS="$(cd "$(dirname "$0")" && pwd)"; ROOTD="$(cd "$TOOLS/../../../.." && pwd)"
 python3 -I - "$ROOTD" <<'PY'
-import functools, os, re, subprocess, sys, yaml
+import copy, functools, os, re, subprocess, sys, yaml
 root = sys.argv[1]; bad = []; n = 0
 def braces(p):
     m = re.search(r"\{([^{}]*)\}", p)
@@ -81,7 +81,8 @@ def ambiguous(g):   # glob forms this script and Mergify may read differently
 FOLDERS = {"platform": "platform", "front-office": "front-office", "client-money": "money", "money": "money",
            "case-side": "case-side", "cases": "case-side", "forms": "forms-engine", "forms-engine": "forms-engine",
            "system": "platform",   # PF-17 part 4: our console's screens (web/src/modules/system/), the platform's (Lead 30 on #3489)
-           "portal": "platform"}   # PF-4ps (b2): the client portal's screens (web/src/modules/portal/), the platform's client plane (Lead 39 on #5434)
+           "portal": "platform",   # PF-4ps (b2): the client portal's screens (web/src/modules/portal/), the platform's client plane (Lead 39 on #5434)
+           "front-door": "platform"}   # IR-12: the public front door at / (web/src/modules/front-door/) hands over to the platform's sign-in (Lead 98, Lead 1 on #5855)
 # The area names, written apart from FOLDERS: a None in FOLDERS can never erase one (break 2971 round 2 m1).
 AREA_NAMES = frozenset({"platform", "front-office", "client-money", "money", "case-side", "cases", "forms", "forms-engine"})
 def is_area(name): return name in AREA_NAMES or any(name.startswith(a + "-") for a in AREA_NAMES)
@@ -191,6 +192,26 @@ def globs_bad(src, barrier):
             for name, pats in [(k, (v or {}).get("include") or []) for k, v in src.items()] + [("barrier_files", barrier)] for g in pats if ambiguous(g)]
 BARRIER = (sc.get("barrier_files") or {}).get("include") or []
 n += 1; bad += globs_bad(src, BARRIER)
+# FRONT-DOOR-SCOPE: a module folder whose owner was decided before its first file lands on main (the scope has to be on
+# main first, or the PR that adds the folder fails path owners). Named one by one, with the PR that brings it; its
+# scope pattern may match nothing only while no tracked file is in the folder, and only as FOLDERS' scope for it.
+# Once the folder has a tracked file the pattern is checked as any other (that PR need not touch this gate file); the
+# entry is deleted in a later pipeline PR.
+STILL_TO_COME = {"front-door": "#5855 (IR-12)"}
+def still_to_come(name, g, files):
+    m = re.fullmatch(re.escape(ST) + r"web/src/modules/([a-z0-9-]+)/\*\*", g)
+    return (bool(m) and m.group(1) in STILL_TO_COME and FOLDERS.get(m.group(1)) == name
+            and not any(f.startswith(ST + "web/src/modules/" + m.group(1) + "/") for f in files))
+# Self-test on fixed file lists (independent of what main holds; Copilot and review round 2 on #6459): the listed folder
+# with no file passes in its FOLDERS scope, and is refused with a file, in another scope, unlisted, or as a deeper glob.
+FD, none, some = ST + "web/src/modules/front-door/**", [ST + "web/src/App.tsx"], [ST + "web/src/modules/front-door/page.tsx"]
+for want, args, what in ((True, ("platform", FD, none), "the listed folder, no file yet, in its FOLDERS scope"),
+                         (False, ("platform", FD, some), "the same folder once it has a file"),
+                         (False, ("money", FD, none), "the listed folder in a scope FOLDERS does not give it"),
+                         (False, ("platform", ST + "web/src/modules/billing/**", none), "a folder not listed"),
+                         (False, ("platform", ST + "web/src/modules/front-door/x/**", none), "a deeper glob in the listed folder")):
+    n += 1
+    if still_to_come(*args) is not want: bad.append(f"self-test: STILL_TO_COME gives {not want} for {what}")
 for name, pats in [(k, (v or {}).get("include") or []) for k, v in src.items()] + [("barrier_files", BARRIER)]:
 
     for g in pats:
@@ -199,6 +220,7 @@ for name, pats in [(k, (v or {}).get("include") or []) for k, v in src.items()] 
         # SPD-2: a per-area migration glob names folders still to come (<stamp>_<area>__<name>); migration-slots.py
         # mergify --check (below) proves those lines instead.
         if re.fullmatch(r".*/prisma/migrations/\*_[a-z0-9-]+__\*/\*\*", g): continue
+        if still_to_come(name, g, files): continue
         if not any(p.match(f) for f in files):
             bad.append(f"{name}: {g} matches no tracked file")
 conds = {q["name"]: [c for c in q.get("queue_conditions") or [] if isinstance(c, str)] for q in cfg.get("queue_rules") or []}
@@ -221,6 +243,66 @@ else:
         n += 1
         if not any(p.match(f) for p in pinc): bad.append(f"pipeline scope: {f} is pipeline work by the queue pattern, not by the scope")
         if r.search(f) is not None: bad.append(f"pipeline pattern: {f} is in the pipeline scope, not pipeline work by the pattern")
+# L-PIPE8 P2 (Lead 56, 8 Dec): the queue product-alone (batch_size 1) takes a PR whose paths hit lead-read-paths.txt's
+# permission machinery, permission, money or migration lines. One list: each such line has a sample path below that the
+# line itself matches and product-alone's pattern routes (an auth path and a migration path among them), or a reason it
+# stays out; a new line with neither fails here. A self-test drops /prisma/migrations/ from the pattern and must fail.
+LR = os.path.join(root, "ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/lead-read-paths.txt")
+STU = "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/"
+ALONE_SAMPLE = {
+    "/api/src/platform/identity/": STU + "api/src/platform/identity/guard.ts",          # an auth path
+    "/api/src/platform/(firm-scope|terms/gate)\\.ts$": STU + "api/src/platform/terms/gate.ts",
+    "/api/src/features/platform-terms\\.ts$": STU + "api/src/features/platform-terms.ts",
+    "/studio/samples/notification-groups\\.json$": STU + "samples/notification-groups.json",
+    "permission": STU + "web/src/modules/platform/permissions/page.tsx",
+    "platform/identity/": STU + "web/src/modules/platform/identity/x.tsx",
+    "money": STU + "api/src/client-money/accounts.ts",
+    "(^|[^a-z])fees?([^a-z]|$)": STU + "api/src/fees.ts",
+    "pric": STU + "web/src/modules/front-office/pricing.tsx",
+    "billing": STU + "api/src/billing.ts",
+    "payment": STU + "api/src/front-office/payment-links.ts",
+    "stripe": STU + "api/src/platform/stripe-port.ts",
+    "invoice": STU + "api/src/client-money/invoice.ts",
+    "ledger": STU + "api/src/client-money/ledger-read.ts",
+    "/api/src/(ai|rounds|review-runs|review-run-shapes|finder-cost|people-ai)\\.ts$": STU + "api/src/finder-cost.ts",
+    "/prisma/migrations/": STU + "prisma/migrations/20261208000000_cases__x/migration.sql",   # a migration path
+}
+ALONE_OUT = {"/api/src/core\\.ts$": "a barrier file: the queue already checks it on its own",
+             "/prisma/schema/": "a schema edit with no migration rides its module scope (the brief names prisma/migrations)"}
+def alone_bad(cfg_, lines_):
+    out = []
+    q = next((q for q in cfg_.get("queue_rules") or [] if q.get("name") == "product-alone"), None)
+    def strs(x): return [x] if isinstance(x, str) else [s for v in (x.values() if isinstance(x, dict) else x if isinstance(x, list) else []) for s in strs(v)]
+    # PIPE-247d: the risky pattern sits in an "or" beside the R1 proof title; it is the one files ~= ^ai-workers/ string.
+    pats = [c.split("~=", 1)[1].strip() for c in strs((q or {}).get("queue_conditions") or []) if c.replace(" ", "").startswith("files~=^ai-workers/")]
+    if len(pats) != 1: return ["product-alone: no single files ~= pattern (L-PIPE8 P2)"]
+    r = re.compile(pats[0])
+    for l in lines_:
+        if l in ALONE_OUT: continue
+        f = ALONE_SAMPLE.get(l)
+        if f is None: out.append(f"lead-read-paths.txt line {l!r} has no product-alone sample path or reason (L-PIPE8 P2)"); continue
+        if not re.search(l, f, re.I): out.append(f"product-alone sample {f} is not matched by its own lead-read line {l!r}")
+        if not r.search(f): out.append(f"product-alone: {f} (lead-read line {l!r}) does not batch alone")
+    for f in (STU + "api/src/demo.ts", "ai-workers/problem-1-pathway-setup-and-form-filling/product/screens/FO-7/money.md"):
+        if r.search(f): out.append(f"product-alone: {f} batches alone, but it is no risky path")
+    return out
+lr_lines, on = [], False
+try:
+    for l in open(LR, encoding="utf-8").read().splitlines():
+        if l.startswith("# The permission machinery itself"): on = True
+        if l.startswith("# --- read-after public"): break
+        if on and l.strip() and not l.startswith("#"): lr_lines.append(l.strip())
+except OSError as e:
+    lr_lines = []; bad.append(f"lead-read-paths.txt not read ({e.__class__.__name__}): product-alone not checked")
+n += 1
+if len(lr_lines) < 10: bad.append(f"lead-read-paths.txt: only {len(lr_lines)} permission, money and migration lines read (L-PIPE8 P2)")
+bad += alone_bad(cfg, lr_lines)
+n += 1   # self-test: the pattern without migrations, and a new lead-read line with no sample, are both caught
+_c = copy.deepcopy(cfg)
+for q in _c.get("queue_rules") or []:
+    if q.get("name") == "product-alone": q["queue_conditions"] = yaml.safe_load(yaml.safe_dump(q["queue_conditions"]).replace("|/prisma/migrations/", ""))   # nested too (PIPE-247d)
+if not any("does not batch alone" in x and "migrations" in x for x in alone_bad(_c, lr_lines)): bad.append("self-test: product-alone without /prisma/migrations/ is not caught")
+if not any("has no product-alone sample" in x for x in alone_bad(cfg, lr_lines + ["refund"])): bad.append("self-test: a new lead-read money line with no sample is not caught")
 # P-756 (2): ci.yml runs this script on every pull request and batch, not behind a paths filter: in job "fast" (code and
 # records) with no condition of its own, and in job "ci" on the notes path, so the PR that adds a module folder fails itself.
 # A self-test first proves each way of losing that is caught (check-guards' --mutate copy has no module cards, so this

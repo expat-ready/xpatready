@@ -29,6 +29,8 @@ model PlatClientAccount {
 
   invitations PlatClientInvitation[]
   credential  PlatClientCredential?
+  seats       PlatClientSeat[]
+  resets      PlatClientPasswordReset[]
 
   @@unique([firmId, id])
   @@unique([firmId, personId])
@@ -73,4 +75,124 @@ model PlatClientCredential {
 
   @@unique([firmId, accountId])
   @@map("platform_client_credential")
+}
+
+/// CP1-PASSWORD (GJ10; CR-644): a client's forgot-password link (its SHA-256 only), 30 minutes (Sample), used once; a used
+/// link voids the account's other live ones (a newer request leaves them live: emails can land out of order). Written only by client-identity/password.ts.
+model PlatClientPasswordReset {
+  id        String    @id @default(uuid()) @db.Uuid
+  firmId    String    @map("firm_id") @db.Uuid
+  accountId String    @map("account_id") @db.Uuid
+  tokenHash String    @unique @map("token_hash") @db.Char(64)
+  expiresAt DateTime  @map("expires_at") @db.Timestamptz
+  usedAt    DateTime? @map("used_at") @db.Timestamptz
+  voidedAt  DateTime? @map("voided_at") @db.Timestamptz
+  createdAt DateTime  @default(now()) @map("created_at") @db.Timestamptz
+
+  account PlatClientAccount @relation(fields: [firmId, accountId], references: [firmId, id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@index([firmId, accountId])
+  @@map("platform_client_password_reset")
+}
+
+// ---- CP9-1 (P-954; AG-15-10, -11, -12, AG-17-21): a company's portal seats, its roster of files and the file's portal switch.
+// Each names the firm's own company, contact and case by a trigger, not a Prisma relation (as PF-4p's person rule: those
+// tables are other owners' files); the rules are in migration 20261208160000_platform-client-identity__cp91_seats.
+
+/// AG-15-10, AG-15-12: the primary contact's seat, or an additional one the firm grants.
+enum PlatClientSeatKind {
+  PRIMARY
+  ADDITIONAL
+}
+
+/// AG-15-12, AG-15-13: only ACTIVE reads the roster; REVOKED is final (a revoked seat is kept).
+enum PlatClientSeatStatus {
+  ACTIVE
+  SUSPENDED
+  REVOKED
+}
+
+/// AG-15-12: the seat sees every file on the company's roster, or only the ones listed for it.
+enum PlatClientSeatScope {
+  ALL_ROSTER
+  LISTED
+}
+
+/// One portal account seated at one company (fo_company) as one of its contacts (fo_company_contact). One live
+/// (not REVOKED) PRIMARY seat per company and one live seat per account per company (partial unique indexes, SQL only).
+model PlatClientSeat {
+  id                 String               @id @default(uuid()) @db.Uuid
+  firmId             String               @map("firm_id") @db.Uuid
+  accountId          String               @map("account_id") @db.Uuid
+  /// The firm's own company (fo_company.id); never changes.
+  foCompanyId        String               @map("fo_company_id") @db.Uuid
+  /// That company's contact (fo_company_contact.id) whose person is the account's; never changes.
+  foCompanyContactId String               @map("fo_company_contact_id") @db.Uuid
+  kind               PlatClientSeatKind
+  status             PlatClientSeatStatus @default(ACTIVE)
+  scope              PlatClientSeatScope  @default(ALL_ROSTER)
+  createdBy          String               @map("created_by")
+  createdAt          DateTime             @default(now()) @map("created_at") @db.Timestamptz
+
+  account PlatClientAccount    @relation(fields: [firmId, accountId], references: [firmId, id], onDelete: Restrict, onUpdate: Restrict)
+  files   PlatClientSeatFile[]
+
+  @@unique([firmId, id])
+  @@index([firmId, accountId])
+  @@map("platform_client_seat")
+}
+
+/// AG-15-11: a file (runtime_case) the firm put on a company's roster; no worker view.
+model PlatClientRosterFile {
+  id          String   @id @default(uuid()) @db.Uuid
+  firmId      String   @map("firm_id") @db.Uuid
+  /// The firm's own company (fo_company.id).
+  foCompanyId String   @map("fo_company_id") @db.Uuid
+  /// The firm's own case (runtime_case.id).
+  caseId      String   @map("case_id") @db.Uuid
+  createdBy   String   @map("created_by")
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz
+
+  listings PlatClientSeatFile[]
+
+  @@unique([firmId, foCompanyId, caseId])
+  @@index([firmId, caseId])
+  @@map("platform_client_roster_file")
+}
+
+/// CP9-3 (AG-15-12): a file a LISTED seat ("Only these files") may read; on the seat's own company's roster (the
+/// migration's trigger). A file leaving the roster takes its listings with it.
+model PlatClientSeatFile {
+  id           String   @id @default(uuid()) @db.Uuid
+  firmId       String   @map("firm_id") @db.Uuid
+  seatId       String   @map("seat_id") @db.Uuid
+  rosterFileId String   @map("roster_file_id") @db.Uuid
+  createdBy    String   @map("created_by")
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz
+
+  seat       PlatClientSeat       @relation(fields: [firmId, seatId], references: [firmId, id], onDelete: Restrict, onUpdate: Restrict)
+  rosterFile PlatClientRosterFile @relation(fields: [rosterFileId], references: [id], onDelete: Cascade, onUpdate: Restrict)
+
+  @@unique([firmId, seatId, rosterFileId])
+  @@index([rosterFileId])
+  @@map("platform_client_seat_file")
+}
+
+/// AG-17-21, AG-15-47 (PortalVisibilityConfig): one file's portal switches; "the employer does their items in the
+/// portal" is off until staff switch it on. No row reads as every switch off, except portal_on (CP1-PORTAL-SWITCH):
+/// no row or null follows the firm's default.
+model PlatClientCaseVisibility {
+  id              String   @id @default(uuid()) @db.Uuid
+  firmId          String   @map("firm_id") @db.Uuid
+  /// The firm's own case (runtime_case.id); one row per case.
+  caseId          String   @map("case_id") @db.Uuid
+  employerItemsOn Boolean  @default(false) @map("employer_items_on")
+  /// CP1-PORTAL-SWITCH (CP-1-30, CP-1-35, AG15-D9): the file's portal switch; null follows the firm's default
+  /// (portal.portal_on_default). Written only by api/src/platform/client-identity/portal-switch.ts.
+  portalOn        Boolean? @map("portal_on")
+  updatedBy       String   @map("updated_by")
+  updatedAt       DateTime @default(now()) @map("updated_at") @db.Timestamptz
+
+  @@unique([firmId, caseId])
+  @@map("platform_client_case_visibility")
 }

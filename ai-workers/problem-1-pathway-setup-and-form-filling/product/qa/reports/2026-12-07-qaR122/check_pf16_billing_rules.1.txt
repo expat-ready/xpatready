@@ -1,0 +1,65 @@
+NOTICE:  database "xr_studio_pf16_8107" does not exist, skipping
+<claude-code-hint v="1" type="plugin" value="stripe@claude-plugins-official" />
+PASS  PF-0c DW2 PlanChangePort fakePlanChange: the current item: its id, price, interval, amount and period end
+PASS  PF-0c DW2 PlanChangePort fakePlanChange: a raise mid-period previews a positive proration; without proration (a trial) nothing
+PASS  PF-0c DW2 PlanChangePort fakePlanChange: a change now with the same key twice changes and charges once
+PASS  PF-0c DW2 PlanChangePort fakePlanChange: a change at the renewal is one schedule per key, and its release drops it
+PASS  PF-0c DW2 PlanChangePort fakePlanChange: a malformed price or key is refused before any call
+PASS  PF-0c DW2 PlanChangePort fakePlanChange: passes its contract (5 of 5 cases)
+PASS  PF-0c DW2 PlanChangePort StripePlanChange: the current item: its id, price, interval, amount and period end
+PASS  PF-0c DW2 PlanChangePort StripePlanChange: a raise mid-period previews a positive proration; without proration (a trial) nothing
+PASS  PF-0c DW2 PlanChangePort StripePlanChange: a change now with the same key twice changes and charges once
+PASS  PF-0c DW2 PlanChangePort StripePlanChange: a change at the renewal is one schedule per key, and its release drops it
+PASS  PF-0c DW2 PlanChangePort StripePlanChange: a malformed price or key is refused before any call
+PASS  PF-0c DW2 PlanChangePort StripePlanChange: passes its contract (5 of 5 cases)
+PASS  PF-16 adapter pass: a trial switch sends proration_behavior none and no proration_date (Stripe refuses the two together); monthly → yearly sends always_invoice, the preview's proration_date, billing_cycle_anchor[type]=now and error_if_incomplete
+PASS  R1.91-2 adapter pass/fail (review Important 2): cancel_at_period_end false → false, true → true; a renewal to a yearly price runs a year (not the current month), with no interval given the current one
+{"time":"2026-12-07T06:05:41.845Z","level":"info","event":"platform_bypass","use":"direct-process","method":"none"}
+PASS  PF-16 fail (Owner only): an Admin changing the plan → 403, and its preview → 403; nothing reaches Stripe
+PASS  PF-16 pass (Owner only): the Owner's preview → 200 (kind now, the amount due, before taxes); an unknown field → 422 (PF-28's input rule)
+PASS  PF-16 fail (raise): a declined card → 402 PAYMENT_FAILED, the plan unchanged, nothing charged, no plan.changed; the same preview again replays the decline (preview again)
+PASS  PF-16 fail (raise): a confirmation whose amount is not the one previewed at its date → 409 PREVIEW_STALE, nothing charged
+PASS  PF-16 pass (raise): a dearer plan mid-period applies at once and charges the prorated difference once, the amount the preview showed; our plan, one audit line, one plan.changed
+PASS  PF-16 fail (raise, double click at the same moment): the second is refused (409 PLAN_CHANGE_IN_PROGRESS, never waited for): no second charge, audit line or event
+PASS  PF-16 pass (break round 2, the pool): 12 changes at the same moment freeze nothing: an unrelated read answers, all 12 end within 15 s, one charge
+PASS  PF-16 pass (lost answer): Stripe made the change but its answer was lost: Stripe is read back and our side is written (no false "not charged")
+PASS  PF-16 pass (repair): when Stripe already bills the plan and ours did not follow, the same change completes our side only: no Stripe call, no charge
+PASS  PF-16 fail (repair, break round 2 + review R2-m1): a price two plans share repairs nothing (409 PLAN_PRICE_SHARED); a repair to a smaller plan with too many staff → 409 DOWNGRADE_CONFLICTS; the plan stays
+PASS  PF-16 fail (unconfirmed): a failure that did not change Stripe → 503 BILLING_UNCONFIRMED (never "not charged" for a failure that is not a card's); nothing changed
+PASS  PF-16 fail (lower): with too many staff the preview lists the conflict and the change is refused 409 DOWNGRADE_CONFLICTS (used, limit, reduce 3, SA-4-56's words); nothing scheduled or booked
+PASS  PF-16 pass (lower): a cheaper plan books for the renewal (a Stripe schedule at the period's end, no charge, no refund) and the lower limits apply at once (PF-15: seats 8 → 5)
+PASS  PF-16 fail (review B1, break B1/M4): while a renewal change is booked, a raise now or a period change → 409 PLAN_CHANGE_BOOKED (withdraw first): Stripe's schedule and ours never disagree
+PASS  PF-16 pass (withdraw): withdrawing releases Stripe's schedule and our booking; the limits are the current plan's again; withdrawing again changes nothing ({ withdrawn: false })
+PASS  PF-16 fail (lower): Stripe refusing the schedule (none made, read back) → 503, and our booking is withdrawn (nothing left lowering the limits)
+PASS  PF-16 fail (review R2-M1): a schedule Stripe made but whose phases it refused is not "booked": 503, the half schedule released, our booking withdrawn
+PASS  PF-16 pass (review R2-M2): a schedule left in its last phase blocks nothing: a raise goes through, the schedule is released quietly (no withdrawal line)
+PASS  PF-16 pass (monthly → yearly): applies at once with a fresh year from today, charged once (the year less the unused month); our period end is Stripe's new one (break M5)
+PASS  PF-16 fail (yearly → monthly): not now: booked at the anniversary (a schedule), nothing charged, no plan booking (the plan stays), one audit line
+PASS  PF-16 pass (break M3, review m1): the same period change booked again after a withdrawal makes a new schedule at Stripe (a fresh key), and the withdrawal had its audit line
+PASS  PF-16 pass (trial): during the trial a switch up applies at once, charges nothing, and the trial end is unchanged, ours and Stripe's (SA-4-56); one plan.changed
+PASS  PF-16 fail (trial, review M4/break M6): a trial switch previewed free and confirmed after the trial ended → 409 PREVIEW_STALE (no longer a trial on the server's clock), nothing charged
+PASS  PF-16 fail: an unknown plan → 404; the plan and period it is already on → 409 SAME_PLAN; nothing charged
+PASS  PF-16 fail: a held firm → 409 BILLING_NOT_ACTIVE (pay first); a preview older than 30 minutes → 409 PREVIEW_STALE; neither reaches Stripe
+PASS  R1.91-2 fail (SA4-D24, challenge M1): an overdue firm → 409 BILLING_NOT_ACTIVE; a cancel set at the period's end → 409 CANCEL_PENDING on the preview and the change; nothing charged
+PASS  R1.91-2 pass (challenge M1): the same active firm with no cancel set previews the raise (kind now)
+PASS  R1.91-2 pass (SA4-D24, challenge M2): the preview gives the renewal date after the change: a raise keeps this period's end; monthly → yearly renews a year from today; a renewal move renews on the period's end
+PASS  R1.91-2 fail (challenge M2): a trial switch does not claim a renewal today: it renews when the trial ends
+PASS  R1.91-2 fail (SA4-D28 (c), challenge M3): a lower plan with monthly → yearly is not applied now: kind renewal, nothing due now
+PASS  R1.91-2 pass (SA4-D28 (c)): it books for the renewal (a schedule to the lower plan's yearly price, PF-15's booking), nothing charged
+PASS  R1.91-2 pass/fail (PF-28, no Stripe key): withdraw with nothing booked → 200 withdrawn false; with a booking open → 503 BILLING_NOT_SET_UP, the booking kept
+PASS  R1.91-2 pass/fail (SA4-D24 + SA4-D28 (c), review Important 1): a higher plan with monthly → yearly applies now with an amount due; a yearly-only plan dearer than the current plan's year → now; cheaper → at the renewal
+PASS  R1.91-2 fail (break M1): a monthly-only plan to a cheaper yearly-only plan is not charged now: kind renewal, nothing due
+PASS  R1.91-2 pass/fail (P-897): same year's cost, fewer seats, monthly → yearly → at the renewal, nothing due; same cost, more seats → now
+PASS  R1.91-2 fail (P-897, review round 3 Nit 1): same year's cost with as many seats (8) → now, not booked
+PASS  R1.91-2 fail (break m7): Stripe's past_due refuses (409 BILLING_NOT_ACTIVE) even while our record says Active
+PASS  R1.91-2 pass (challenge M4): the Owner reads the period and the booked move (plan, period, date); an Admin → 403
+PASS  R1.91-2 fail (challenge M4): nothing booked reads booked null; a same-plan yearly → monthly booking (only a Stripe schedule, no booking row) still shows as booked
+PASS  R1.91-2 fail (review Important 3): a booked change whose price names no plan is still shown (plan null, its date) so the Owner can withdraw it
+PASS  R1.91-2 pass (review Important 3): withdrawing it releases the schedule
+PASS  PF-15b r1 pass: a booking that can no longer apply no longer blocks a new one: book() withdraws it (reason STALE) and books
+{"time":"2026-12-07T06:05:45.111Z","level":"info","event":"platform_bypass","use":"job:platform.entitlements.booking_daily","method":"none"}
+PASS  PF-15b r2 fail: a held firm's due booking is not applied and is not counted or logged as a failure (it waits for the hold to end)
+{"time":"2026-12-07T06:05:45.154Z","level":"info","event":"platform_bypass","use":"job:platform.entitlements.booking_daily","method":"none"}
+PASS  PF-15b r2 pass: once the hold ends the same booking applies (one plan.changed for the renewal)
+
+58 passed, 0 failed

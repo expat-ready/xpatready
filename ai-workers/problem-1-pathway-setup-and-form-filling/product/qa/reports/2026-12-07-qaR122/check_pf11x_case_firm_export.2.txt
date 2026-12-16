@@ -1,0 +1,22 @@
+NOTICE:  database "xr_studio_pf11x_4828" does not exist, skipping
+PASS  PF-11x pass: the feature file registers the case side on PgFirmExport
+PASS  PF-11x fail: a second registration of the case side is refused
+PASS  PF-11x pass: firm A's zip has every case-side section file
+PASS  PF-11x pass: firm A's zip lists its cases (cases.csv holds its case, clients.csv its client, case-notes.csv its note)
+PASS  PF-11x pass: firm A's zip lists its forms (forms.csv, filing-items.csv, answers.csv)
+PASS  PF-11x pass (review r1 I1): firm A's zip lists its checklist, document reads, read values and answer checks
+PASS  PF-11x pass: firm A's zip lists its documents (documents.csv) and attaches the clean one
+PASS  PF-11x fail: a firm B case planted in the copy never appears in firm A's zip (no entry holds its marker)
+PASS  PF-11x pass: firm B's own zip holds its case, never firm A's
+PASS  PF-11x pass (break r1 minor): an empty or non-Latin document name still comes out with its extension, documents.csv keeps the real name
+PASS  PF-11x fail: a quarantined document is listed in documents.csv and never attached
+PASS  PF-11x fail: firm B's CLEAN file under firm A's document key is never attached to firm A's zip
+PASS  PF-11x fail: a server disk path is never in the zip
+PASS  PF-11x pass: every case-side row of firm A's zip names firm A in its firm_id (checkModuleExport passed it)
+{"time":"2026-12-07T06:04:53.823Z","level":"info","event":"platform_bypass","use":"direct-process","method":"none"}
+PASS  PF-11x fail: with no firm scope set, the exporter's own reads still return firm A's rows only
+PASS  PF-11x fail: with no firm scope set, firm B's CLEAN file under firm A's key is still never attached
+PASS  PF-11x pass: every firm or case-linked table of the case side's area files is exported or left out with its reason
+PASS  PF-11x fail: the left-out list names only real firm tables of those files
+
+18 passed, 0 failed

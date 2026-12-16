@@ -50,8 +50,7 @@ ai-workers/problem-1-pathway-setup-and-form-filling/inputs/meeting-*/
 # devin local config
 .devin/
 
-# Scout lane (P-91): the browser tool output and Goose memory stay local
-ai-workers/problem-1-pathway-setup-and-form-filling/product/scout/reports/playwright/
+# Goose memory stays local (the scout lane, P-91, retired by P-146; its folder retired in clean-up stage 3)
 .goose/memory/
 
 # Real-name list for product/tools/sync-requirements.sh (AGENTS rule 5): Mac only, never pushed

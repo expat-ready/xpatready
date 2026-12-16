@@ -7,6 +7,7 @@ One row per screen per round, never edited after the round; a new round adds its
 | Round | Date | Commit | Data | Scored by | Screens and states | Journey (W) | Off-journey | Product | Lowest journey dimensions |
 |---|---|---|---|---|---|---|---|---|---|
 | 1 (baseline, inventory complete) | 2026-11-11 | main fbfb263c7 | empty, the six, configured checkpoint (walk), finished story | UX planner (read-only) | 68 (23 on the journey) | **6.1** | 6.9 | 6.4 | D3 4.7, D4 4.8, D11 5.7, D8 5.9 |
+| 2 (after the Bake, before wave 2) | 2026-12-05 | main e9c9fd641 | empty, the six, configured checkpoint, finished story (fresh isolated copies) | UX lane (read-only, fresh session) | 129 (23 on the journey; 62 new since round 1) | **6.1** | 6.8 (round-1 set 6.9; new screens 6.7) | 6.5 (round-1 set 6.4) | D3 4.7, D4 4.8, D11 5.7, D8 5.8 |
 
 The first push of round 1 scored 53 files (21 on the journey) at journey 6.0; finishing the inventory (Lead 16, 11 Nov) added 15 screens, states and dialogs and corrected one id, which moved it to the figure above. Same evidence rules, same reader.
 
@@ -15,6 +16,7 @@ The first push of round 1 scored 53 files (21 on the journey) at journey 6.0; fi
 | Round | D1 | D2 | D3 | D4 | D5 | D6 | D7 | D8 | D9 | D10 | D11 | D12 | D13 | D14 | W |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
 | 1 | 6.1 | 6.1 | 4.7 | 4.8 | 6.4 | 6.1 | 6 | 5.9 | 6.7 | 7.7 | 5.7 | 7.5 | 7.2 | 6.8 | **6.1** |
+| 2 | 6 | 6.1 | 4.7 | 4.8 | 6.4 | 6 | 6 | 5.8 | 6.7 | 7.7 | 5.7 | 7.4 | 7.2 | 6.7 | **6.1** |
 
 ## Every screen (round 1, 2026-11-11, main fbfb263c7)
 
@@ -89,10 +91,146 @@ The first push of round 1 scored 53 files (21 on the journey) at journey 6.0; fi
 | 1 | cases--empty |  | 8 | 8 | 9 | n/a | 8 | 8 | 7 | 6 | 7 | 8 | 8 | 8 | 8 | 8 | 7.8 |
 | 1 | not-found |  | 7 | 8 | 9 | n/a | 8 | 7 | 7 | 7 | 8 | 8 | 8 | 8 | n/a | 8 | 7.8 |
 
+## Round 2 (2026-12-05, main e9c9fd641): every screen
+
+Same rubric, weights and journey set as round 1 (`round-2-2026-12-05.md`). R1 = the round-1 weighted score. "carried" = counts within 3 % of round 1 and the same page, so the round-1 scores stand (said, not re-judged). First look (sign-in › programs › pathway-overview › cases › case-page--officer › client-questionnaire › client-question-page › home › pf-team › pricing): **6.1**.
+
+| Round | Screen | J | New | D1 | D2 | D3 | D4 | D5 | D6 | D7 | D8 | D9 | D10 | D11 | D12 | D13 | D14 | W | R1 |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| 2 | programs (carried) | J |  | 7 | 6 | 6 | n/a | 7 | 5 | 7 | 7 | 7 | 8 | 7 | 8 | 9 | 7 | 6.8 | 6.8 |
+| 2 | pathway-overview (carried) | J |  | 6 | 4 | 4 | n/a | 6 | 4 | 7 | 5 | 7 | 8 | 6 | 8 | 7 | 5 | 5.6 | 5.6 |
+| 2 | pathway-forms (carried) | J |  | 5 | 5 | 4 | 6 | 7 | 6 | 7 | 5 | 7 | 8 | 6 | 8 | 7 | 7 | 6 | 6 |
+| 2 | pathway-questionnaires (carried) | J |  | 6 | 6 | 5 | 6 | 6 | 6 | 6 | 6 | 7 | 8 | 6 | 8 | 7 | 7 | 6.3 | 6.3 |
+| 2 | pathway-review (carried) | J |  | 5 | 6 | 4 | n/a | 7 | 5 | 7 | 5 | 6 | 8 | 6 | 8 | 7 | 7 | 6 | 6 |
+| 2 | to-review (carried) | J |  | 6 | 7 | 5 | n/a | 7 | 6 | 6 | 6 | 7 | 8 | 5 | 8 | 8 | 7 | 6.5 | 6.5 |
+| 2 | to-review--approver (carried) | J |  | 6 | 6 | 5 | n/a | 7 | 6 | 6 | 6 | 7 | 8 | 5 | 8 | 8 | 7 | 6.4 | 6.4 |
+| 2 | release (carried) | J |  | 6 | 6 | 4 | n/a | 7 | 6 | 6 | 5 | 6 | 8 | 6 | 8 | 8 | 8 | 6.2 | 6.2 |
+| 2 | case-check (carried) | J |  | 6 | 5 | 4 | n/a | 7 | 7 | 6 | 5 | 7 | 8 | 5 | 6 | 8 | 8 | 6.1 | 6.1 |
+| 2 | representative-review (carried) | J |  | 5 | 5 | 3 | n/a | 6 | 6 | 5 | 6 | 7 | 7 | 4 | 7 | 7 | 8 | 5.7 | 5.7 |
+| 2 | client-questionnaire (carried) | J |  | 8 | 8 | 5 | 5 | 7 | 5 | 6 | 7 | 7 | 8 | 8 | 8 | 7 | 6 | 6.6 | 6.6 |
+| 2 | client-task-list--new (carried) | J |  | 8 | 8 | 5 | 5 | 7 | 5 | 6 | 7 | 7 | 8 | 8 | 8 | 7 | 6 | 6.6 | 6.6 |
+| 2 | open-case-dialog (carried) | J |  | 7 | 8 | 7 | 6 | 6 | 7 | 7 | 6 | 7 | 7 | 7 | 8 | n/a | 6 | 6.8 | 6.8 |
+| 2 | open-case-dialog--error (carried) | J |  | 7 | 8 | 7 | 6 | 5 | 7 | 6 | 6 | 7 | 7 | 7 | 8 | n/a | 6 | 6.7 | 6.7 |
+| 2 | cases (carried) | J |  | 7 | 8 | 9 | n/a | 7 | 7 | 6 | 6 | 6 | 8 | 7 | 8 | 8 | 7 | 7.3 | 7.3 |
+| 2 | review-change (carried) | J |  | 7 | 6 | 8 | n/a | 7 | 7 | 6 | 7 | 7 | 8 | 7 | 8 | n/a | 8 | 7.1 | 7.1 |
+| 2 | pathway-ai-job | J |  | 4 | 5 | 2 | 4 | 7 | 7 | 6 | 5 | 7 | 7 | 3 | 8 | 7 | 8 | 5.4 | 5.6 |
+| 2 | case-page--officer | J |  | 4 | 4 | 3 | 5 | 6 | 5 | 6 | 4 | 6 | 7 | 3 | 4 | 6 | 6 | 4.8 | 5 |
+| 2 | case-page--representative | J |  | 4 | 4 | 3 | 5 | 6 | 5 | 6 | 4 | 6 | 7 | 3 | 4 | 6 | 6 | 4.8 | 5 |
+| 2 | case-page--new-case | J |  | 4 | 3 | 1 | 4 | 6 | 6 | 6 | 4 | 6 | 7 | 2 | 5 | 6 | 7 | 4.5 | 4.8 |
+| 2 | client-question-page | J |  | 7 | 8 | 3 | 3 | 6 | 7 | 4 | 7 | 7 | 8 | 7 | 8 | n/a | 6 | 5.9 | 6 |
+| 2 | client-question-page--long | J |  | 6 | 7 | 3 | 3 | 5 | 7 | 4 | 7 | 7 | 7 | 6 | 8 | n/a | 6 | 5.5 | 5.3 |
+| 2 | add-person-dialog | J |  | 8 | 8 | 8 | 5 | 6 | 7 | 6 | 7 | 7 | 8 | 7 | 8 | n/a | 5 | 6.9 | 7 |
+| 2 | programs--story (carried) |  |  | 7 | 6 | 6 | n/a | 7 | 5 | 7 | 7 | 7 | 8 | 7 | 8 | 9 | 7 | 6.8 | 6.8 |
+| 2 | structure (carried) |  |  | 6 | 6 | 5 | 6 | 6 | 6 | 6 | 6 | 7 | 7 | 3 | 8 | 7 | 6 | 6 | 6 |
+| 2 | pathway-overview--approver (carried) |  |  | 6 | 4 | 4 | n/a | 6 | 4 | 7 | 5 | 7 | 8 | 6 | 8 | 7 | 5 | 5.6 | 5.6 |
+| 2 | pathway-sources (carried) |  |  | 5 | 5 | 4 | 6 | 7 | 6 | 7 | 5 | 6 | 8 | 6 | 8 | 7 | 7 | 6 | 6 |
+| 2 | pathway-documents (carried) |  |  | 7 | 6 | 7 | 6 | 7 | 7 | 6 | 6 | 7 | 8 | 7 | 8 | 8 | 7 | 6.8 | 6.8 |
+| 2 | pathway-preview (carried) |  |  | 6 | 6 | 5 | 6 | 7 | 6 | 6 | 6 | 7 | 8 | 6 | 8 | 7 | 7 | 6.3 | 6.3 |
+| 2 | pathway-preview--studio (carried) |  |  | 6 | 6 | 6 | 6 | 7 | 7 | 6 | 6 | 7 | 8 | 6 | 8 | 7 | 7 | 6.5 | 6.5 |
+| 2 | pathway-tests (carried) |  |  | 7 | 6 | 7 | n/a | 7 | 7 | 6 | 6 | 7 | 8 | 7 | 8 | 7 | 7 | 6.8 | 6.8 |
+| 2 | to-review-proposals (carried) |  |  | 6 | 6 | 5 | n/a | 7 | 7 | 6 | 6 | 7 | 8 | 6 | 8 | 7 | 8 | 6.5 | 6.5 |
+| 2 | release--story (carried) |  |  | 6 | 6 | 4 | n/a | 7 | 6 | 6 | 5 | 6 | 8 | 6 | 8 | 8 | 8 | 6.2 | 6.2 |
+| 2 | releases (carried) |  |  | 7 | 6 | 8 | n/a | 7 | 7 | 6 | 7 | 7 | 8 | 7 | 8 | 7 | 8 | 7.1 | 7.1 |
+| 2 | releases--story (carried) |  |  | 7 | 6 | 7 | n/a | 7 | 7 | 6 | 7 | 7 | 8 | 7 | 8 | 7 | 8 | 7 | 7 |
+| 2 | lib-fields (carried) |  |  | 7 | 6 | 7 | 6 | 7 | 7 | 6 | 7 | 7 | 8 | 6 | 8 | 8 | 7 | 6.8 | 6.8 |
+| 2 | lib-sections (carried) |  |  | 7 | 6 | 7 | 6 | 7 | 7 | 6 | 7 | 7 | 8 | 6 | 8 | 8 | 7 | 6.8 | 6.8 |
+| 2 | lib-documents (carried) |  |  | 7 | 6 | 7 | 6 | 7 | 7 | 6 | 7 | 7 | 8 | 6 | 8 | 8 | 7 | 6.8 | 6.8 |
+| 2 | lib-forms (carried) |  |  | 6 | 6 | 5 | 6 | 7 | 7 | 6 | 6 | 7 | 8 | 4 | 8 | 7 | 8 | 6.4 | 6.4 |
+| 2 | lib-checks (carried) |  |  | 7 | 6 | 7 | 6 | 7 | 7 | 6 | 7 | 7 | 8 | 6 | 8 | 8 | 7 | 6.8 | 6.8 |
+| 2 | lib-rules (carried) |  |  | 7 | 6 | 6 | n/a | 7 | 7 | 6 | 7 | 7 | 8 | 6 | 8 | 8 | 7 | 6.8 | 6.8 |
+| 2 | field-page (carried) |  |  | 5 | 5 | 3 | 6 | 7 | 7 | 6 | 6 | 7 | 8 | 3 | 7 | 7 | 8 | 5.9 | 5.9 |
+| 2 | dialog-field-merge (carried) |  |  | 8 | 8 | 8 | 8 | 7 | 7 | 8 | 8 | 8 | 8 | 8 | 8 | n/a | 8 | 7.9 | 7.9 |
+| 2 | dialog-field-must-verify (carried) |  |  | 5 | 5 | 3 | 6 | 7 | 7 | 6 | 6 | 7 | 8 | 3 | 7 | 7 | 8 | 5.9 | 5.9 |
+| 2 | ai (carried) |  |  | 7 | 6 | 7 | n/a | 7 | 7 | 6 | 7 | 7 | 8 | 7 | 8 | 7 | 8 | 7 | 7 |
+| 2 | ai-batch (carried) |  |  | 6 | 6 | 6 | n/a | 7 | 7 | 6 | 7 | 7 | 8 | 6 | 8 | 7 | 8 | 6.7 | 6.7 |
+| 2 | activity (carried) |  |  | 6 | 6 | 4 | n/a | 7 | 7 | 6 | 7 | 7 | 8 | 4 | 8 | 7 | 8 | 6.4 | 6.4 |
+| 2 | review-edition (carried) |  |  | 6 | 7 | 5 | n/a | 7 | 7 | 7 | 6 | 7 | 6 | 6 | 8 | 7 | 8 | 6.6 | 6.6 |
+| 2 | case-eligibility (carried) |  |  | 7 | 7 | 8 | 6 | 7 | 7 | 6 | 6 | 7 | 8 | 7 | 8 | 7 | 7 | 7 | 7 |
+| 2 | answer-sheet (carried) |  |  | 6 | 6 | 4 | 6 | 7 | 7 | 6 | 6 | 7 | 8 | 5 | 7 | n/a | 8 | 6.3 | 6.3 |
+| 2 | client-questionnaire--as-staff (carried) |  |  | 7 | 7 | 8 | n/a | 7 | 7 | 6 | 6 | 7 | 8 | 7 | 8 | n/a | 7 | 7.1 | 7.1 |
+| 2 | client-link (carried) |  |  | 7 | 6 | 9 | n/a | 7 | 7 | 6 | 7 | 6 | 8 | 8 | 8 | 7 | 7 | 7.1 | 7.1 |
+| 2 | demo-inbox (carried) |  |  | n/a | n/a | n/a | n/a | n/a | n/a | n/a | n/a | n/a | n/a | n/a | n/a | n/a | n/a | n/a | n/a |
+| 2 | cases--not-found (carried) |  |  | 7 | 7 | 9 | n/a | 7 | 7 | 6 | 7 | 8 | 7 | 8 | 8 | n/a | 8 | 7.5 | 7.5 |
+| 2 | case-page--client-blocked (carried) |  |  | 7 | 8 | 9 | n/a | 7 | 7 | 6 | 7 | 8 | 7 | 8 | 8 | n/a | 7 | 7.5 | 7.5 |
+| 2 | studio--as-case-staff (carried) |  |  | 7 | 8 | 9 | n/a | 7 | 7 | 7 | 7 | 8 | 7 | 8 | 8 | n/a | 8 | 7.7 | 7.7 |
+| 2 | dialog-correct-number (carried) |  |  | 8 | 8 | 8 | 7 | 7 | 7 | 7 | 8 | 8 | 8 | 8 | 8 | n/a | 8 | 7.7 | 7.7 |
+| 2 | dialog-send-link (carried) |  |  | 8 | 8 | 8 | 7 | 7 | 7 | 7 | 8 | 8 | 8 | 8 | 8 | n/a | 7 | 7.6 | 7.6 |
+| 2 | dialog-keep-private (carried) |  |  | 8 | 8 | 8 | 7 | 7 | 7 | 7 | 8 | 8 | 8 | 8 | 8 | n/a | 8 | 7.7 | 7.7 |
+| 2 | dialog-case-team (carried) |  |  | 8 | 7 | 8 | n/a | 8 | 8 | 7 | 8 | 8 | 8 | 8 | 8 | n/a | 8 | 7.8 | 7.8 |
+| 2 | dialog-client-send-to-adult (carried) |  |  | 8 | 8 | 8 | 7 | 7 | 7 | 6 | 8 | 8 | 8 | 8 | 8 | n/a | 7 | 7.5 | 7.5 |
+| 2 | programs--empty (carried) |  |  | 8 | 9 | 9 | n/a | 8 | 8 | 8 | 7 | 8 | 8 | 8 | 8 | 9 | 8 | 8.2 | 8.2 |
+| 2 | to-review--empty (carried) |  |  | 8 | 7 | 9 | n/a | 8 | 8 | 7 | 7 | 8 | 8 | 8 | 8 | 8 | 8 | 7.9 | 7.9 |
+| 2 | lib-fields--empty (carried) |  |  | 8 | 7 | 9 | n/a | 8 | 8 | 7 | 7 | 8 | 8 | 8 | 8 | 8 | 8 | 7.9 | 7.9 |
+| 2 | release--empty (carried) |  |  | 8 | 7 | 9 | n/a | 8 | 8 | 7 | 7 | 8 | 8 | 8 | 8 | 7 | 8 | 7.8 | 7.8 |
+| 2 | cases--empty (carried) |  |  | 8 | 8 | 9 | n/a | 8 | 8 | 7 | 6 | 7 | 8 | 8 | 8 | 8 | 8 | 7.8 | 7.8 |
+| 2 | not-found (carried) |  |  | 7 | 8 | 9 | n/a | 8 | 7 | 7 | 7 | 8 | 8 | 8 | 8 | n/a | 8 | 7.8 | 7.8 |
+| 2 | sign-in |  | new | 5 | 7 | 7 | n/a | 7 | 7 | 6 | 4 | 6 | 8 | 7 | 8 | n/a | 3 | 6.2 |  |
+| 2 | start |  | new | 6 | 8 | 8 | n/a | 7 | 7 | 7 | 5 | 7 | 8 | 7 | 8 | n/a | 6 | 7.1 |  |
+| 2 | home |  | new | 5 | 4 | 7 | n/a | 7 | 7 | 6 | 4 | 5 | 8 | 7 | 8 | 6 | 5 | 5.9 |  |
+| 2 | tasks |  | new | 7 | 6 | 8 | n/a | 7 | 7 | 6 | 5 | 6 | 8 | 7 | 8 | 7 | 7 | 6.8 |  |
+| 2 | account |  | new | 7 | 7 | 7 | 7 | 7 | 7 | 7 | 5 | 6 | 8 | 7 | 8 | 7 | 7 | 6.9 |  |
+| 2 | account-availability |  | new | 7 | 7 | 7 | 7 | 7 | 7 | 7 | 5 | 6 | 8 | 7 | 8 | 7 | 7 | 6.9 |  |
+| 2 | account-notifications |  | new | 7 | 7 | 7 | 7 | 7 | 7 | 7 | 5 | 6 | 7 | 6 | 8 | 7 | 7 | 6.8 |  |
+| 2 | account-licence |  | new | 7 | 7 | 7 | 7 | 7 | 7 | 7 | 5 | 6 | 8 | 7 | 8 | 7 | 7 | 6.9 |  |
+| 2 | clients |  | new | 7 | 6 | 8 | n/a | 7 | 7 | 6 | 5 | 6 | 8 | 7 | 8 | 7 | 7 | 6.8 |  |
+| 2 | client-record |  | new | 6 | 6 | 6 | n/a | 7 | 7 | 6 | 5 | 6 | 8 | 6 | 8 | 7 | 6 | 6.3 |  |
+| 2 | fo-leads |  | new | 7 | 6 | 8 | n/a | 7 | 7 | 6 | 5 | 6 | 8 | 7 | 8 | 7 | 7 | 6.8 |  |
+| 2 | fo-pipeline |  | new | 7 | 6 | 8 | n/a | 7 | 7 | 6 | 5 | 6 | 8 | 7 | 8 | 7 | 7 | 6.8 |  |
+| 2 | fo-bookings |  | new | 7 | 6 | 8 | n/a | 7 | 7 | 6 | 5 | 6 | 8 | 7 | 8 | 7 | 7 | 6.8 |  |
+| 2 | fo-duplicates |  | new | 7 | 6 | 8 | n/a | 7 | 7 | 6 | 5 | 6 | 8 | 7 | 8 | 7 | 7 | 6.8 |  |
+| 2 | fo-set-booking-types |  | new | 7 | 7 | 7 | 7 | 7 | 7 | 7 | 5 | 6 | 8 | 7 | 8 | 7 | 7 | 6.9 |  |
+| 2 | fo-set-retainers |  | new | 7 | 7 | 7 | 7 | 7 | 7 | 7 | 5 | 6 | 8 | 7 | 8 | 7 | 7 | 6.9 |  |
+| 2 | fo-set-timings |  | new | 7 | 7 | 7 | 7 | 7 | 7 | 7 | 5 | 6 | 8 | 7 | 8 | 7 | 7 | 6.9 |  |
+| 2 | fo-set-web-form |  | new | 7 | 7 | 7 | 7 | 7 | 7 | 7 | 5 | 6 | 8 | 7 | 8 | 7 | 7 | 6.9 |  |
+| 2 | money-invoices |  | new | 7 | 6 | 8 | n/a | 7 | 7 | 6 | 5 | 6 | 8 | 7 | 8 | 7 | 7 | 6.8 |  |
+| 2 | money-payments |  | new | 7 | 6 | 8 | n/a | 7 | 7 | 6 | 5 | 6 | 8 | 7 | 8 | 7 | 7 | 6.8 |  |
+| 2 | money-trust |  | new | 5 | 3 | 9 | n/a | 6 | 6 | 4 | 5 | 6 | 8 | 8 | 8 | 4 | 6 | 5.9 |  |
+| 2 | money-to-move |  | new | 5 | 3 | 9 | n/a | 6 | 6 | 4 | 5 | 6 | 8 | 8 | 8 | 4 | 6 | 5.9 |  |
+| 2 | money-exports |  | new | 7 | 7 | 7 | 7 | 7 | 7 | 7 | 5 | 6 | 8 | 7 | 8 | 7 | 7 | 6.9 |  |
+| 2 | money-getting-paid |  | new | 7 | 7 | 7 | 7 | 7 | 7 | 7 | 5 | 6 | 8 | 7 | 8 | 7 | 7 | 6.9 |  |
+| 2 | pf-team |  | new | 7 | 7 | 8 | n/a | 7 | 7 | 6 | 5 | 6 | 8 | 7 | 8 | 7 | 7 | 7 |  |
+| 2 | pf-licences |  | new | 7 | 6 | 8 | n/a | 7 | 7 | 6 | 5 | 6 | 8 | 7 | 8 | 7 | 7 | 6.8 |  |
+| 2 | pf-security |  | new | 7 | 7 | 7 | 7 | 7 | 7 | 7 | 5 | 6 | 8 | 7 | 8 | 7 | 7 | 6.9 |  |
+| 2 | pf-terms |  | new | 7 | 7 | 7 | 7 | 7 | 7 | 7 | 5 | 6 | 8 | 7 | 8 | 7 | 7 | 6.9 |  |
+| 2 | pf-complaints |  | new | 7 | 6 | 8 | n/a | 7 | 7 | 6 | 5 | 6 | 8 | 7 | 8 | 7 | 7 | 6.8 |  |
+| 2 | pf-firm-profile |  | new | 7 | 7 | 7 | 7 | 7 | 7 | 7 | 5 | 6 | 8 | 7 | 8 | 7 | 7 | 6.9 |  |
+| 2 | pf-offices |  | new | 7 | 6 | 8 | n/a | 7 | 7 | 6 | 5 | 6 | 8 | 7 | 8 | 7 | 7 | 6.8 |  |
+| 2 | pf-branding |  | new | 7 | 7 | 7 | 7 | 7 | 7 | 7 | 5 | 6 | 8 | 7 | 8 | 7 | 7 | 6.9 |  |
+| 2 | pf-custom-fields |  | new | 7 | 6 | 8 | n/a | 7 | 7 | 6 | 5 | 6 | 8 | 7 | 8 | 7 | 7 | 6.8 |  |
+| 2 | pf-templates |  | new | 7 | 6 | 8 | n/a | 7 | 7 | 6 | 5 | 6 | 8 | 7 | 8 | 7 | 7 | 6.8 |  |
+| 2 | pf-template |  | new | 7 | 7 | 7 | 7 | 7 | 7 | 7 | 5 | 6 | 8 | 7 | 8 | 7 | 7 | 6.9 |  |
+| 2 | pf-import |  | new | 7 | 6 | 8 | n/a | 7 | 7 | 6 | 5 | 6 | 8 | 7 | 8 | 7 | 7 | 6.8 |  |
+| 2 | pf-reports |  | new | 7 | 6 | 7 | n/a | 7 | 7 | 7 | 5 | 6 | 8 | 7 | 8 | 7 | 7 | 6.8 |  |
+| 2 | pf-support |  | new | 6 | 7 | 8 | n/a | 7 | 7 | 5 | 5 | 6 | 8 | 7 | 8 | 7 | 7 | 6.8 |  |
+| 2 | pf-activity-log |  | new | 6 | 6 | 5 | n/a | 7 | 7 | 6 | 5 | 7 | 8 | 7 | 8 | 7 | 8 | 6.5 |  |
+| 2 | pf-advanced |  | new | 6 | 6 | 6 | 7 | 7 | 7 | 6 | 5 | 6 | 8 | 7 | 8 | 7 | 6 | 6.5 |  |
+| 2 | billing |  | new | 6 | 6 | 8 | 6 | 6 | 6 | 6 | 5 | 7 | 8 | 7 | 8 | 7 | 5 | 6.4 |  |
+| 2 | pricing |  | new | 6 | 7 | 8 | n/a | 7 | 7 | 7 | 5 | 7 | 8 | 7 | 8 | n/a | 6 | 6.9 |  |
+| 2 | sign-up |  | new | 6 | 7 | 8 | 7 | 7 | 7 | 7 | 5 | 4 | 8 | 7 | 8 | n/a | 5 | 6.6 |  |
+| 2 | legal-terms |  | new | 3 | 2 | 9 | n/a | 3 | 5 | 3 | 3 | 2 | 8 | 7 | 8 | n/a | 3 | 4.5 |  |
+| 2 | book |  | new | 7 | 8 | 9 | n/a | 7 | 7 | 7 | 7 | 7 | 8 | 8 | 8 | 7 | 6 | 7.5 |  |
+| 2 | book-type |  | new | 7 | 8 | 8 | 7 | 7 | 7 | 7 | 7 | 7 | 8 | 8 | 8 | 7 | 6 | 7.3 |  |
+| 2 | staff-signin-card |  | new | 6 | 7 | 8 | 7 | 7 | 7 | 7 | 5 | 6 | 8 | 7 | 8 | n/a | 5 | 6.8 |  |
+| 2 | case-page--signed-in |  | new | 4 | 4 | 3 | 5 | 6 | 5 | 6 | 4 | 6 | 7 | 3 | 4 | 6 | 6 | 4.8 |  |
+| 2 | cases-client-portal |  | new | 6 | 5 | 9 | n/a | 6 | 6 | 5 | 5 | 5 | 8 | 8 | 8 | n/a | 6 | 6.4 |  |
+| 2 | client-link--new |  | new | 6 | 5 | 9 | n/a | 6 | 6 | 5 | 6 | 5 | 8 | 8 | 8 | n/a | 6 | 6.4 |  |
+| 2 | console-firms |  | new | 7 | 7 | 8 | n/a | 7 | 7 | 7 | 7 | 7 | 8 | 7 | 8 | 8 | 7 | 7.3 |  |
+| 2 | console-support |  | new | 7 | 7 | 8 | n/a | 7 | 7 | 7 | 7 | 7 | 8 | 7 | 8 | 8 | 7 | 7.3 |  |
+| 2 | console-security |  | new | 7 | 7 | 8 | n/a | 7 | 7 | 7 | 7 | 7 | 8 | 7 | 8 | 8 | 7 | 7.3 |  |
+| 2 | console-maintenance |  | new | 7 | 7 | 8 | n/a | 7 | 7 | 7 | 7 | 7 | 8 | 7 | 8 | 8 | 7 | 7.3 |  |
+| 2 | console-privacy-requests |  | new | 7 | 7 | 8 | n/a | 7 | 7 | 7 | 7 | 7 | 8 | 7 | 8 | 8 | 7 | 7.3 |  |
+| 2 | console-privacy-breaches |  | new | 7 | 7 | 8 | n/a | 7 | 7 | 7 | 7 | 7 | 8 | 7 | 8 | 8 | 7 | 7.3 |  |
+| 2 | console-privacy-holds |  | new | 7 | 7 | 8 | n/a | 7 | 7 | 7 | 7 | 7 | 8 | 7 | 8 | 8 | 7 | 7.3 |  |
+| 2 | console-staff |  | new | 5 | 3 | 9 | n/a | 7 | 6 | 5 | 7 | 7 | 8 | 8 | 8 | 3 | 5 | 6.2 |  |
+| 2 | console-banner |  | new | 5 | 3 | 9 | n/a | 7 | 6 | 5 | 7 | 7 | 8 | 8 | 8 | 3 | 5 | 6.2 |  |
+| 2 | console-integrations |  | new | 5 | 3 | 9 | n/a | 7 | 6 | 5 | 7 | 7 | 8 | 8 | 8 | 3 | 5 | 6.2 |  |
+| 2 | console-analytics |  | new | 5 | 3 | 9 | n/a | 7 | 6 | 5 | 7 | 7 | 8 | 8 | 8 | 3 | 5 | 6.2 |  |
+| 2 | console-templates |  | new | 5 | 3 | 9 | n/a | 7 | 6 | 5 | 7 | 7 | 8 | 8 | 8 | 3 | 5 | 6.2 |  |
+
 ## Targets (03-plan-to-9.md §5): after each wave, add a round here
 
 | Round | After | Journey target | Stop line (01 §4) |
 |---|---|---|---|
-| 2 | Wave 1 (UX-0, shared pieces, Bake rows) | ≥ 6.7 | |
+| 2 | Wave 1 (UX-0, shared pieces, Bake rows) | ≥ 6.7 | Measured 5 Dec: **6.1** (no UX-n row of wave 1 merged; see round-2-2026-12-05.md) |
 | 3 | Wave 2 (client and case journeys) | ≥ 8.0 | |
 | 4 | Wave 3 (set-up and polish) | ≥ 8.6 | journey ≥ 8.5, no journey dimension < 8, D2-D5 and D9 ≥ 9 |

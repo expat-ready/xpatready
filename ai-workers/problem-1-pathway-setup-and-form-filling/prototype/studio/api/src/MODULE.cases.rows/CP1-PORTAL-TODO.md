@@ -1,0 +1,2 @@
+Entry points: CP1-PORTAL-TODO (R1.62): `portal-todos.ts` `PortalTodos` (`list`, `one`: a signed-in client's open to-dos on their own open cases whose portal switch is on, from `StillNeededRead.forReader` and `CaseChecklists.peopleLines`'s due dates, nothing stored; `contracts/portal-todos.ts` the shape, status words and order), doors `GET /api/portal/todos` and `GET /api/portal/todos/:id` (@PortalClient; another client's, another firm's, a switched-off case's or a malformed id is the one 404).
+Tests: `tests/check_cp1_portal_todo.ts`, `tests/check_cp1_portal_todo_browser.ts`.

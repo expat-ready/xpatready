@@ -1,0 +1,10 @@
+| Suite | Result | Time | Last line |
+|---|---|---|---|
+| check_pf19m_mailbox_schema.ts | PASS | 28 s | 52 passed, 0 failed |
+| check_pf19mc_connect.ts | PASS | 10 s | 85 passed, 0 failed |
+| check_pf19mc_graph.ts | PASS | 6 s | 62 passed, 0 failed |
+| check_pf19mi_inbound.ts | PASS | 15 s | 144 passed, 0 failed |
+| check_pf19ms_browser.ts | PASS | 38 s | 45/45 passed |
+| check_pf19ms_reply_browser.ts | PASS | 30 s | 26/26 passed |
+| check_r152_send_from_staff.ts | PASS | 7 s | 6/6 passed |
+| check_r152f3_refile_browser.ts | PASS | 25 s | 19/19 passed |

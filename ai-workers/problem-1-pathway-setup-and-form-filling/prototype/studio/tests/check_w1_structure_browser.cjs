@@ -3,7 +3,7 @@
 // Pathway through the one "Add to Program structure" pop-up → a branch with "Add and add another", prefilled from the
 // filters → the P-112 Sample names (the rest through the same POST /structure/path) → the Tree: numbered outline, Pathway
 // and Program blocks, names in text colour, Edit and one action on every row, Used by → row actions on the shared pattern
-// (P-116 amended): a greyed Delete says why in visible text, See where used; the author's own draft deletes at once with
+// (P-116 amended): a greyed Delete says why on the control (focus and hover, aria-describedby; PL-22-K4), See where used a visible link beside it (QA-1126); the author's own draft deletes at once with
 // Undo; someone else's goes to a second person (ImpactPanel, Undo = Withdraw), approved on To review after the
 // re-check is shown → the List: full trail, the same
 // numbers, A to Z, remembered per person → the filter bar (Pathway chips, Program, Status, chips and Clear all, kept in
@@ -145,19 +145,71 @@ const esc = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
   step("C11.3 P-128 (6) calmer look: names in text colour; the level colour only on the mark and number", colours.name === colours.body && colours.num !== colours.body, JSON.stringify(colours));
   const heads = p.locator("[data-line-heads]");
   step("C11.3 P-127 (1): the column names show Status · Cases may be opened from · Used by at 1440 px", await heads.isVisible() && /Status\s*Cases may be opened from\s*Used by/.test(await heads.textContent()));
+  // PL-22-K4 (Lead 17, A630): the intro line and the level legend are in the title's info tip, word for word, and not above the tree.
+  const aboutTip = await tipOf(p.locator("[aria-label='About the Program structure']").locator(".."));
+  const mainText = await p.locator("main").innerText();
+  step("PL-22-K4 D3: the intro and the legend are not above the tree; the title's info tip holds them word for word", !/Where every combination sits/.test(mainText) && !/not IRCC codes/.test(mainText) && /Where every combination sits: Pathway › Program › Category › Sub-category\. The order here is the order on Immigration programs\./.test(aboutTip) && /Pathway\s*Program\s*Category\s*Sub-category\s*Numbers show the order on this page, not IRCC codes\./.test(aboutTip), aboutTip.slice(0, 200));
   await state("tree");
   await p.setViewportSize({ width: 1024, height: 768 }); await p.waitForTimeout(250);
   const words1024 = [await shownWord(row("Visitor visa").locator("[data-edit]")), await shownWord(row("Visitor visa").locator("[data-action]"))];
   step("C11.3 minor 6: at 1024 px Edit and the action stay written; Used by moves to the Edit panel", words1024.join("|") === "Edit|Delete" && !(await row("Visitor visa").locator("[data-used-by-line]").isVisible()) && await noSideways(), words1024.join("|"));
+  // PL-22-K4 (UX-9, WCAG 1.4.10): at 375 px the tree stacks, the name on its own line above the state and the actions.
+  await p.setViewportSize({ width: 375, height: 900 }); await p.waitForTimeout(250);
+  const stack375 = await row("Visitor visa").evaluate((r) => { const n = r.querySelector("[data-name]").getBoundingClientRect(), a = r.querySelector("[data-row-action]").getBoundingClientRect(); return { below: a.top >= n.bottom - 1, right: Math.round(a.right) }; });
+  step("PL-22-K4: at 375 px the tree has no sideways scroll and a row's actions sit under its name, inside the screen", await noSideways() && stack375.below && stack375.right <= 375, `${await p.evaluate(() => document.documentElement.scrollWidth)} ${JSON.stringify(stack375)}`);
+  await p.locator('[data-view-choice="list"]').click(); await p.locator("[data-list]").waitFor();
+  step("PL-22-K4: at 375 px the List has no sideways scroll", await noSideways(), await p.evaluate(() => document.documentElement.scrollWidth));
+  const a375 = await new AxeBuilder({ page: p }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]).analyze();
+  step("PL-22-K4 axe: the List at 375 px has no WCAG A/AA violation", a375.violations.length === 0, a375.violations.map((v) => v.id).join(" "));
+  await p.locator('[data-view-choice="tree"]').click(); await p.locator("[data-tree]").waitFor();
   await p.setViewportSize({ width: 1440, height: 900 }); await p.waitForTimeout(150);
 
   // ======================================================== row actions (P-116 amended, the shared pattern): why not, own draft, second person
-  const blocked = (name) => row(name).locator("[data-blocked-line]");
-  step("C11.9 P-116 amended fail: a combination row with a setup draft has a greyed Delete; the reason is visible text under it", (await row("Visitor visa").locator("[data-action]").getAttribute("aria-disabled")) === "true" && (await blocked("Visitor visa").innerText()).startsWith("Can't delete: its setup draft uses it.") && (await row("Visitor visa").locator("[data-action]").getAttribute("aria-describedby")) === `why-${vv}`, await blocked("Visitor visa").innerText().catch(() => ""));
-  step("C11.9 R3-4 fail: a Program with a setup draft under it has a greyed Delete naming it, in plain words (no rule codes)", /^Can't delete: "Visitor visa" under it has a setup draft\./.test(await blocked("Visitors").innerText()) && !/\(L\d\)/.test(await p.locator("[data-tree]").innerText()));
+  // PL-22-K4 (A631, UX-9): the reason is on the greyed control, never a line under the row. aria-describedby names a
+  // hidden copy of the reason, so a screen reader announces it on focus; hover or focus shows it with "See where used".
+  const reasonOf = (name) => row(name).locator("[data-action]").evaluate((b) => { const id = b.getAttribute("aria-describedby"); const el = id && document.getElementById(id); return el ? el.textContent.trim() : ""; });
+  step("C11.9 P-116 amended fail: a combination row with a setup draft has a greyed Delete; its reason is announced through aria-describedby", (await row("Visitor visa").locator("[data-action]").getAttribute("aria-disabled")) === "true" && (await reasonOf("Visitor visa")).startsWith("Can't delete: its setup draft uses it.") && (await row("Visitor visa").locator("[data-action]").getAttribute("aria-describedby")) === `why-${vv}`, await reasonOf("Visitor visa"));
+  step("C11.9 R3-4 fail: a Program with a setup draft under it has a greyed Delete naming it, in plain words (no rule codes)", /^Can't delete: "Visitor visa" under it has a setup draft\./.test(await reasonOf("Visitors")) && !/\(L\d\)/.test(await p.locator("[data-tree]").innerText()));
+  step("PL-22-K4: no reason line under any row; the tree's rows show no \"Can't\" sentence", await p.locator("[data-row] [data-blocked-line]").count() === 0 && !/Can't (retire|delete)/.test(await p.locator("[data-tree]").innerText()), (await p.locator("[data-tree]").innerText()).match(/Can't[^\n]*/)?.[0] ?? "");
+  step("PL-22-K4: focus on the greyed control shows the same reason", (await tipOf(row("Visitors").locator("[data-action]"))).includes(await reasonOf("Visitors")) && (await reasonOf("Visitors")).length > 10, await reasonOf("Visitors"));
   await row("Visitors").locator("[data-action]").click({ force: true });
   step("C11.9 R3-2 fail: clicking a greyed Delete opens nothing", await p.locator("[data-impact-panel]").count() === 0);
-  await blocked("Visitors").getByRole("button", { name: "See where used" }).click();
+  // PL-22-K4 review I1 fail-first: a click in place, or Space on the focused control, keeps its reason shown.
+  await row("Visitors").evaluate((r) => r.scrollIntoView({ block: "center" })); await p.mouse.move(0, 0); await p.waitForTimeout(300);
+  await row("Visitors").locator("[data-action]").hover(); await p.locator("[data-control-reason]").waitFor();
+  await p.mouse.down(); await p.mouse.up(); await p.waitForTimeout(500);
+  const afterClick = await p.locator("[data-control-reason]").isVisible().catch(() => false);
+  await p.keyboard.press("Space"); await p.waitForTimeout(500);
+  const afterSpace = await p.locator("[data-control-reason]").isVisible().catch(() => false);
+  step("PL-22-K4 I1: the reason stays shown after a click on the greyed control and after Space on it", afterClick && afterSpace && await p.locator("[data-impact-panel]").count() === 0, `click ${afterClick} · space ${afterSpace}`);
+  await p.keyboard.press("Escape"); await p.waitForTimeout(200);
+  step("PL-22-K4 I1: Escape still closes the reason (WCAG 1.4.13)", !(await p.locator("[data-control-reason]").isVisible().catch(() => false)));
+  // QA1126-WHERE-USED (P-1012 (3), BIC-14: a tooltip holds nothing you must act on). Fail-first on main 00ed1d811: the
+  // link lived inside the tooltip, so with nothing hovered no "See where used" was visible and the reason held a link.
+  await row("Visitors").evaluate((r) => r.scrollIntoView({ block: "center" })); await p.mouse.move(0, 0); await p.waitForTimeout(300);
+  const seeLink = row("Visitors").locator("[data-see-where]");
+  step("QA-1126: \"See where used\" is visible beside the greyed control with nothing hovered or focused", await p.locator("[data-control-reason]").count() === 0 && await seeLink.isVisible().catch(() => false) && /^See where used for Visitors$/.test((await seeLink.textContent().catch(() => "")).trim()), await seeLink.count());
+  // The link wraps under Edit and the greyed control inside the actions column; it never runs over "Used by" (walk, 1440 px).
+  const clash = await row("Visitor visa").evaluate((r) => { const own = [...r.querySelectorAll("[data-row-action] button")].map((x) => x.getBoundingClientRect()); return [...r.querySelectorAll("[data-used-by-line] > *, [data-loc] > *")].map((x) => x.getBoundingClientRect()).filter((b) => b.width && own.some((a) => b.right > a.left + 1 && b.left < a.right - 1 && b.bottom > a.top + 1 && b.top < a.bottom - 1)).length; });
+  step("QA-1126: on a greyed row the actions and \"See where used\" overlap no other column at 1440 px", clash === 0 && await row("Visitor visa").locator("[data-see-where]").isVisible(), clash);
+  // Break F1, F2 (review Nit 1): the link is as wide as its words and sits under the greyed control at 1440 and 375 px;
+  // at 375 the row's state chip keeps clear of the actions.
+  const linkFit = async () => row("Visitor visa").evaluate((r) => { const l = r.querySelector("[data-see-where]").getBoundingClientRect(), a = r.querySelector("[data-action]").getBoundingClientRect(), chip = r.querySelector("[data-status], .rounded-full")?.getBoundingClientRect(); const acts = [...r.querySelectorAll("[data-row-action] button")].map((x) => x.getBoundingClientRect()); return { w: Math.round(l.width), dx: Math.round(Math.abs(l.right - a.right)), chipHit: chip ? acts.filter((b) => chip.right > b.left + 1 && chip.left < b.right - 1 && chip.bottom > b.top + 1 && chip.top < b.bottom - 1).length : 0 }; });
+  const fit1440 = await linkFit(); await p.setViewportSize({ width: 375, height: 900 }); await p.waitForTimeout(250); const fit375 = await linkFit(); await p.setViewportSize({ width: 1440, height: 900 }); await p.waitForTimeout(250);
+  step("QA-1126 break F1/F2: \"See where used\" is as wide as its words, under the greyed control, at 1440 and 375 px; the state chip overlaps no action", [fit1440, fit375].every((f) => f.w < 130 && f.dx <= 2 && f.chipHit === 0), JSON.stringify({ fit1440, fit375 }));
+  await row("Visitors").locator("[data-action]").hover(); await p.locator("[data-control-reason]").waitFor();
+  const reasonTip = { text: (await p.locator("[data-control-reason]").innerText()).trim(), controls: await p.locator("[data-control-reason]").locator("a, button, [tabindex]").count() };
+  step("QA-1126: hover on the greyed control shows the reason as text only (0 links or buttons in the tooltip)", reasonTip.controls === 0 && reasonTip.text === await reasonOf("Visitors"), JSON.stringify(reasonTip));
+  await p.mouse.move(0, 0); await p.keyboard.press("Escape"); await p.waitForTimeout(200);
+  // A keyboard user: ↓ through the tree to the Visitors row (its Edit), Tab to the greyed control, Tab to the link.
+  await p.locator("[data-row] [data-edit]").first().focus();
+  for (let i = 0; i < 40 && !(await p.evaluate(() => document.activeElement?.closest("[data-row]")?.querySelector("[data-name]")?.textContent === "Visitors")); i++) { await p.keyboard.press("ArrowDown"); await p.waitForTimeout(60); }
+  await p.keyboard.press("Tab"); await p.locator("[data-control-reason]").waitFor();
+  const focusTipControls = await p.locator("[data-control-reason]").locator("a, button, [tabindex]").count();
+  await p.keyboard.press("Tab");
+  const tabbed = await p.evaluate(() => document.activeElement?.hasAttribute("data-see-where") ? document.activeElement.textContent.trim() : document.activeElement?.outerHTML.slice(0, 120));
+  step("QA-1126: focus shows the reason with 0 links; the next Tab reaches \"See where used\"", focusTipControls === 0 && tabbed === "See where used for Visitors", `${focusTipControls} · ${tabbed}`);
+  await p.keyboard.press("Enter");
   await panel().locator("[data-where-panel]").waitFor(); await p.waitForFunction(() => !document.querySelector("[data-where-panel] [role=status]"));
   step("C11.9 WherePanel: 'See where used' opens Edit; what stops it is listed apart from what is kept", /Visitor visa/.test(await panel().locator("[data-where-panel] [data-stops]").innerText().catch(() => "")), await panel().locator("[data-where-panel]").innerText());
   await panel().getByRole("button", { name: "Close the details" }).click();
@@ -177,7 +229,10 @@ const esc = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
   await p.locator("[data-page-note] [data-note-undo]").click();
   await row("Family sponsorship").waitFor();
   step("C11.9 P-116 amended pass: Undo brings the names back in place (same numbers)", await numOf("Family sponsorship") === "2.2" && await numOf("Spouse or common-law partner") === "2.2.1" && /Undone: "Family sponsorship" is back/.test(await p.locator("[data-page-note]").innerText()));
-  step("C11.9 QA-58 fail-guard: once used, the Undo is gone (no second Undo offered)", await p.locator("[data-note-undo], [data-undo]").count() === 0);
+  // QA-815: the page note says "Undone" a render before the used Undo button leaves it: wait on that state (bounded, its
+  // result counted), never read the count the moment the row is back. A second Undo that stays still fails here.
+  const undoGone = await p.locator("[data-note-undo], [data-undo]").first().waitFor({ state: "detached", timeout: 5000 }).then(() => true, () => false);
+  step("C11.9 QA-58 fail-guard: once used, the Undo is gone (no second Undo offered)", undoGone && await p.locator("[data-note-undo], [data-undo]").count() === 0);
   // Someone else's draft: it goes to a second person.
   sql(`update program_def set created_by = 'user-C' where label in ('Family sponsorship','Spouse or common-law partner')`);
   await open();
@@ -438,7 +493,8 @@ const esc = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
   await state("long-name");
   await p.route("**/api/structure?*", async (r) => { await new Promise((x) => setTimeout(x, 1500)); await r.continue().catch(() => undefined); });
   await p.goto(`${BASE}/structure`);
-  await p.locator('[aria-busy="true"]').waitFor();
+  // ADOPT-04: the page's own code may still be loading (its skeleton is aria-busy too); wait for the structure's status.
+  await p.getByRole("status").filter({ hasText: "Loading the program structure" }).waitFor({ timeout: 15_000 }).catch(() => undefined);
   step("loading: skeleton lines with a status for screen readers", await p.getByRole("status").filter({ hasText: "Loading the program structure" }).count() === 1);
   await p.screenshot({ path: path.join(SHOTS, `${String(++n).padStart(2, "0")}-loading-1440.png`) });
   await p.unroute("**/api/structure?*");

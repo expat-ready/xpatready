@@ -1,0 +1,114 @@
+PASS  PF-0c DW2 FirmExportPort fakeFirmExport: a test module registers and appears in collect, after the modules before it, with its sections and files
+PASS  PF-0c DW2 FirmExportPort fakeFirmExport: a module registers once
+PASS  PF-0c DW2 FirmExportPort fakeFirmExport: a section holding a row of another firm is refused
+PASS  PF-0c DW2 FirmExportPort fakeFirmExport: a row shorter than its columns, or a number column holding text, is refused
+PASS  PF-0c DW2 FirmExportPort fakeFirmExport: passes its contract (4 of 4 cases)
+PASS  PF-0c DW2 FirmExportPort exportRegistry: a test module registers and appears in collect, after the modules before it, with its sections and files
+PASS  PF-0c DW2 FirmExportPort exportRegistry: a module registers once
+PASS  PF-0c DW2 FirmExportPort exportRegistry: a section holding a row of another firm is refused
+PASS  PF-0c DW2 FirmExportPort exportRegistry: a row shorter than its columns, or a number column holding text, is refused
+PASS  PF-0c DW2 FirmExportPort exportRegistry: passes its contract (4 of 4 cases)
+NOTICE:  database "xr_studio_pf11_scratch_2719" does not exist, skipping
+{"time":"2026-12-07T06:04:16.707Z","level":"info","event":"platform_bypass","use":"direct-process","method":"none"}
+PASS  setup: the feature registers the controller, the real port and the service
+PASS  PF-11 DW1 pass: the Owner asks (201 QUEUED); the job makes it READY; an Admin lists it (200) with who and when
+PASS  PF-11 DW4 pass (LR-138): the file name is the firm's own day, not the UTC day: 02:30 UTC on 1 Dec is 30 Nov in Toronto, 1 Dec in UTC, and the route sends the firm's day (a zone, UTC+14 or UTC-11, whose day is not the row's UTC day)
+PASS  PF-11 DW1 pass: the download is one zip with the README, every registered module's sections and the stored file
+PASS  PF-11 DW1 fail: an Admin and a Case Officer asking → 403; a Case Officer listing → 403; no session → 401; no row made
+PASS  PF-11 DW1 fail: a deactivated Owner is refused 403 by the in-transaction re-check (the same call passes once active)
+PASS  PF-11 DW1 pass (the key rows, exactly): agent/firm-data-export:list in the catalogue (NONE, GENERAL) on OWNER and ADMIN only; :request on OWNER only (PF-3's seed)
+PASS  PF-11 DW1 fail: a non-Owner holding the key by context alone is refused by the re-check
+PASS  PF-11 DW2 pass: the same operationId again → 200, the same request, one job
+PASS  PF-11 DW2 fail: a different operationId → a second request and job
+PASS  PF-11 DW2 fail: no operationId, an extra field (no format picker, AG-16-20) or a non-uuid → 422, nothing made
+PASS  PF-11 DW3 pass: allowed in TRIAL and PAYMENT_HOLD (a held Owner gets 201, not 402, through @HoldOpen; the list too)
+PASS  PF-11 DW3 pass: a held Owner downloads (200 through @HoldOpen)
+PASS  PF-11 DW3 fail: refused in PROVISIONING, SECURITY_LOCK, ABANDONED and DELETED (the list too); no row made
+PASS  PF-11 DW3 fail (the gate itself): a route without @HoldOpen answers a held firm 402 (PF-5's gate is on in this app)
+PASS  PF-11 DW4 fail: another firm's Owner, another Owner of the same firm and a malformed id → 404
+{"time":"2026-12-07T06:04:17.909Z","level":"info","event":"platform_bypass","use":"job:platform.firm_export.sweep","method":"none"}
+{"time":"2026-12-07T06:04:17.947Z","level":"info","event":"platform_bypass","use":"job:platform.firm_export.sweep","method":"none"}
+{"time":"2026-12-07T06:04:17.951Z","level":"info","event":"platform_bypass","use":"job:platform.firm_export.sweep","method":"none"}
+{"time":"2026-12-07T06:04:17.954Z","level":"info","event":"platform_bypass","use":"job:platform.firm_export.sweep","method":"none"}
+{"time":"2026-12-07T06:04:17.957Z","level":"info","event":"platform_bypass","use":"job:platform.firm_export.sweep","method":"none"}
+{"time":"2026-12-07T06:04:17.960Z","level":"info","event":"platform_bypass","use":"job:platform.firm_export.sweep","method":"none"}
+{"time":"2026-12-07T06:04:17.963Z","level":"info","event":"platform_bypass","use":"job:platform.firm_export.sweep","method":"none"}
+PASS  PF-11 DW4 pass: after the Sample 7 days on the fake clock the expiry job marks it EXPIRED and the download answers 410
+PASS  PF-11 DW4 pass: with no legal hold the expired zip is deleted (FilesPort.delete, after the commit)
+{"time":"2026-12-07T06:04:18.123Z","level":"info","event":"platform_bypass","use":"job:platform.firm_export.sweep","method":"none"}
+{"time":"2026-12-07T06:04:18.138Z","level":"info","event":"platform_bypass","use":"job:platform.firm_export.sweep","method":"none"}
+{"time":"2026-12-07T06:04:18.147Z","level":"info","event":"platform_bypass","use":"job:platform.firm_export.sweep","method":"none"}
+{"time":"2026-12-07T06:04:18.154Z","level":"info","event":"platform_bypass","use":"job:platform.firm_export.sweep","method":"none"}
+{"time":"2026-12-07T06:04:18.161Z","level":"info","event":"platform_bypass","use":"job:platform.firm_export.sweep","method":"none"}
+{"time":"2026-12-07T06:04:18.168Z","level":"info","event":"platform_bypass","use":"job:platform.firm_export.sweep","method":"none"}
+{"time":"2026-12-07T06:04:18.174Z","level":"info","event":"platform_bypass","use":"job:platform.firm_export.sweep","method":"none"}
+{"time":"2026-12-07T06:04:18.183Z","level":"info","event":"platform_bypass","use":"job:platform.firm_export.sweep","method":"none"}
+PASS  PF-11 DW4 fail: while a legal hold covers the firm the expired zip is kept
+PASS  PF-11 DW5 pass: =, +, - and @ text is neutralised with a leading '
+PASS  PF-11 DW5 fail: a negative amount stays a number (-1250, never '-1250), beside its own currency; no total row
+PASS  PF-11 DW5 fail: the cap is checked while adding: past it on the sections, the stored file is never read
+PASS  PF-11 DW5 fail: the build checks the firm state itself (a locked firm's queued export fails in words)
+PASS  PF-11 DW2 fail (break M1): a redelivered build finishing late changes nothing: READY at attempt 2, one ready line, its own zip deleted
+PASS  PF-11 DW5 fail: with a small cap the job stops FAILED "too large for one download" before storing anything
+PASS  PF-11 DW6 pass: every section with a firm_id holds firm A's only, and firm B's staff and email are absent
+PASS  PF-11 DW6 fail: a test exporter that reads outside its firm's scope (as firm B) fails the check
+PASS  PF-11 DW6 pass: an exporter's unfiltered read runs as the firm (withFirm inside the adapter): firm A's staff only, not none
+PASS  PF-11 DW6 fail: an exporter that writes is refused (the transaction is READ ONLY)
+PASS  PF-0c DW2 FirmExportPort PgFirmExport: a test module registers and appears in collect, after the modules before it, with its sections and files
+PASS  PF-0c DW2 FirmExportPort PgFirmExport: a module registers once
+PASS  PF-0c DW2 FirmExportPort PgFirmExport: a section holding a row of another firm is refused
+PASS  PF-0c DW2 FirmExportPort PgFirmExport: a row shorter than its columns, or a number column holding text, is refused
+PASS  PF-0c DW2 FirmExportPort PgFirmExport: passes its contract (4 of 4 cases)
+PASS  PF-11 DW7 pass: request, ready, download and expiry are one line each, with the actor, the counts and the hash
+PASS  PF-11 DW7 fail: no line holds a name, an email or a value from the export
+PASS  PF-11 DW8 fail (m1): a download racing the expiry answers 410 and leaves the row EXPIRED; no download line
+{"time":"2026-12-07T06:04:19.124Z","level":"info","event":"platform_bypass","use":"job:platform.firm_export.sweep","method":"none"}
+{"time":"2026-12-07T06:04:19.164Z","level":"info","event":"platform_bypass","use":"job:platform.firm_export.sweep","method":"none"}
+{"time":"2026-12-07T06:04:19.169Z","level":"info","event":"platform_bypass","use":"job:platform.firm_export.sweep","method":"none"}
+{"time":"2026-12-07T06:04:19.177Z","level":"info","event":"platform_bypass","use":"job:platform.firm_export.sweep","method":"none"}
+{"time":"2026-12-07T06:04:19.183Z","level":"info","event":"platform_bypass","use":"job:platform.firm_export.sweep","method":"none"}
+{"time":"2026-12-07T06:04:19.188Z","level":"info","event":"platform_bypass","use":"job:platform.firm_export.sweep","method":"none"}
+{"time":"2026-12-07T06:04:19.193Z","level":"info","event":"platform_bypass","use":"job:platform.firm_export.sweep","method":"none"}
+PASS  PF-11 DW8 fail (m1): an expiry whose row moved under it writes nothing (compare-and-set from READY or DOWNLOADED)
+PASS  PF-11 DW8 pass (m3): the daily sweep on the runner deleted the zip kept under DW4's hold once the hold was gone, one line
+PASS  PF-11 DW8 pass: an open download still answers 200 after the change (zip read before the transaction)
+{"time":"2026-12-07T06:04:19.572Z","level":"info","event":"platform_bypass","use":"job:platform.firm_export.sweep","method":"none"}
+PASS  PF-11 DW8 fail (m2): an export whose expiry job never came is expired by the sweep; under a hold its zip is kept
+{"time":"2026-12-07T06:04:19.599Z","level":"info","event":"platform_bypass","use":"job:platform.firm_export.sweep","method":"none"}
+PASS  PF-11 DW8 pass (m3): once no hold covers the firm the sweep deletes that zip, one line
+{"time":"2026-12-07T06:04:19.623Z","level":"info","event":"platform_bypass","use":"job:platform.firm_export.sweep","method":"none"}
+PASS  PF-11 DW8 pass: a second sweep finds nothing to delete (no repeat line)
+PASS  PF-11 DW8 pass: the sweep runs on the runner (a recurring run of its queue was queued)
+{"time":"2026-12-07T06:04:19.655Z","level":"info","event":"platform_bypass","use":"job:platform.firm_export.sweep","method":"none"}
+PASS  PF-11 DW8 fail (P-607): the sweep's read across firms writes one platform.bypass line per firm it reads, each run
+PASS  PF-11 DW8 fail (m4): two stored files whose names differ only in letter case are refused
+PASS  PF-11 DW8 fail (m5, the claim's compare-and-set): a build that read attempt 0 after another claimed it builds nothing
+PASS  PF-11 DW8 fail (m5, the zip headers counted): a cap a little above the entries' bytes alone is refused
+PASS  PF-11 DW8 fail (m5, the CHECK's IS NOT NULL): a READY row with no hash or no size, or a DOWNLOADED one with no date, is refused by the database
+PASS  PF-11 DW9 pass: the front office's feature file registers its exporter on the platform's PgFirmExport
+PASS  PF-11 DW9 pass: every front-office table is a section (an empty one keeps its header row) and the README lists it
+PASS  PF-11 DW9 pass: the signing document is in the zip with its bytes, under the front office's files
+PASS  PF-11 DW9 fail (DW6 on every front-office table): every section has a firm_id column and holds firm A's rows only; firm B's document and file are absent
+PASS  PF-11 DW9 fail: no front-office column named like a secret (a booking link's hash, a payload hash) reaches the zip
+PASS  PF-11 DW9 fail: an exporter call run as firm B for firm A reads none of A's rows (the walls and the firm filter)
+PASS  PF-11 DW9 fail (review Major 3): every fo_ table in the schema is a section or named as left out (a new fo_ table fails this until it is placed)
+PASS  PF-11 DW9 fail (review Major 2): a signer's one-time code and session sha256 are not in the zip; the stored files' sha256 are
+PASS  PF-11 DW9 pass: a fee row's amount is a minor column naming its own currency column (AG-16-22)
+PASS  PF-11 DW9 fail (round 2 Minor 3): an amount beside its own <x>_currency names that column; a _cents amount names the table's currency
+PASS  PF-11 DW9 fail (review Major 1, Minor 3): every kind of stored file is listed: signing document, sealed copy, audit trail, retainer version, offline-signed retainer, identity document copy, template
+{"time":"2026-12-07T06:04:20.890Z","level":"error","event":"firm_export_file_missing","firmId":"1668117b-6dc6-44ad-98b5-92c0d1b80fca","module":"front-office","error":{"errorName":"Error","frames":["at FirmExports.build (/home/user/xpatready/ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/api/src/platform/firm-export/service.ts:149:86)","at process.processTicksAndRejections (node:internal/process/task_queues:103:5)","at async <anonymous> (/home/user/xpatready/ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/api/src/platform/firm-scope.ts:84:82)","at async <anonymous> (/home/user/xpatready/ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/tests/check_pf11_firm_export.ts:296:3)"]}}
+PASS  PF-11 DW9 fail (review Major 4, round 2 Minor 1): one listed file missing from the store does not fail the download: READY, the README names it once as missing (not also as stored), the other files are there
+PASS  PF-11 DW10 pass: client money's feature file registers its exporter on the platform's PgFirmExport
+{"time":"2026-12-07T06:04:21.307Z","level":"error","event":"firm_export_file_missing","firmId":"1668117b-6dc6-44ad-98b5-92c0d1b80fca","module":"front-office","error":{"errorName":"Error","frames":["at FirmExports.build (/home/user/xpatready/ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/api/src/platform/firm-export/service.ts:149:86)","at process.processTicksAndRejections (node:internal/process/task_queues:103:5)","at async <anonymous> (/home/user/xpatready/ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/api/src/platform/firm-scope.ts:84:82)","at async <anonymous> (/home/user/xpatready/ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/tests/check_pf11_firm_export.ts:332:64)"]}}
+PASS  PF-11 DW10 pass (R1.22, P-916): a held firm's Owner asks (201) and downloads (200) the firm's data; the zip holds its invoices, invoice lines, payments and trust entries
+PASS  PF-11 DW10 pass: every money table is a section (an empty one keeps its header row) and the README lists it
+PASS  PF-11 DW10 fail (DW6 on every money table): every section has a firm_id column and holds firm A's rows only; none of firm B's invoice, payment, deposit, amounts or reference is in the zip
+PASS  PF-11 DW10 fail: the exporter run as firm B for firm A reads none of A's rows (the walls and the firm filter)
+PASS  PF-11 DW10 fail (schema check): every money_ table in the schema (client-money*.prisma) is a section or left out on purpose with a reason (a new money_ table fails this until it is placed)
+PASS  PF-11 DW10 fail: a pay link's token hash and a retry key are not in the zip (MONEY_HELD names why); no column named like a hash or token
+PASS  PF-11 DW10 pass: the payment's clean evidence file is in the zip with its bytes; one with no upload record is named in the README, not added unchecked
+PASS  PF-11 DW10 fail (review round 1 Important 1): through the scan gate, an evidence file still being scanned or quarantined is not in the zip and is named in the README; the download was made (READY, then DOWNLOADED by the Owner), not FAILED
+PASS  PF-11 DW10 pass (AG-16-22): each amount is a minor column naming its currency column, written as a whole number; CAD and USD stay apart; a description starting with = is neutralised
+PASS  PF-11 DW10 pass (AG-16-22, DW7; break m2): with the platform, front office and client money registered, the ready line still counts each module (past the 50-entry limit) and holds no amount, reference or person
+
+82 passed, 0 failed

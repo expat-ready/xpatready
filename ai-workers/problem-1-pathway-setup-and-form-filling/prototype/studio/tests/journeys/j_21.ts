@@ -29,6 +29,7 @@ import { join } from "node:path";
 import { chromium, type Page } from "playwright";
 import { client, recorder } from "../runtime/api.ts";
 import launchLib from "../../acceptance/lib/launch-options.cjs";
+import { openFromHub } from "../lib/settings-hub.ts";   // ADOPT-13: the firm entries sit in the settings hub
 const { default: AxeBuilder } = createRequire(import.meta.url)("@axe-core/playwright") as typeof import("@axe-core/playwright");
 
 const NAME = process.argv[2] ?? "j21", PORT = Number(process.argv[3] ?? 4421), DBNAME = `xr_studio_${NAME}`, BASE = `http://localhost:${PORT}`;
@@ -69,10 +70,10 @@ try {
 
   // ------------------------------------------------------------------------------------------ W1: Plan and billing
   await p.goto(`${BASE}/account`);
-  await p.getByLabel("Firm key").fill(firmKey); await p.getByLabel("Work email").fill(email); await p.getByRole("button", { name: "Sign in" }).click();
+  await p.getByLabel("Firm key").fill(firmKey); await p.getByLabel("Work email").fill(email); await p.getByRole("button", { name: "Sign in", exact: true }).click();
   await p.locator("[data-account], [data-terms-page]").first().waitFor({ timeout: 20_000 });
   const tok = await p.evaluate(() => JSON.parse(sessionStorage.getItem("xr-staff-session") ?? "{}").token as string);
-  await p.getByRole("link", { name: "Plan and billing" }).click();
+  await openFromHub(p, "/settings/billing");   // ADOPT-13: Settings in the side menu, then Plan and billing on the hub
   await p.locator("[data-billing-summary]").waitFor({ timeout: 30_000 });
   const page1 = (await p.locator("main").innerText()).replace(/\s+/g, " ");
   ok("R1.21 W1: Plan and billing (reached from the menu) says prices are plus applicable taxes and why the address is needed", /plus applicable taxes/i.test(page1) && /work out tax/i.test(page1), page1.slice(0, 200));

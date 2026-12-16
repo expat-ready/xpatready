@@ -10,6 +10,7 @@ import { Gated, useDuties } from "@/components/answer-key-editors";
 import { Button, Dialog, Notice, Pill, Select, Table } from "@/components/ui/controls";
 import { PERSON } from "@/pages/job";
 import { FoldOut } from "@/components/fold-out";
+import { whenSure } from "@/components/ui/confirm-dialog";   // IR-15: the app's own confirm, not window.confirm
 
 const NOT_ON_FORM = "__not_on_form";
 const WHY_AUTHOR = "Only the configuration author sets a form's choices.";
@@ -49,7 +50,7 @@ function ChoicesDialog({ view, combinationId, onClose }: { view: OptionMapsView;
   const n = view.combinations.length;
   // Review M4: asked only while something is really unsaved, however the dialog is closed (each group says when it is).
   const changed = React.useRef(new Set<string>());
-  const close = () => { if (changed.current.size && !window.confirm("Discard your unsaved changes?")) return; onClose(); };
+  const close = () => whenSure(!changed.current.size, "Discard your unsaved changes?", onClose);
   return (
     <Dialog open wide onOpenChange={(o) => { if (!o) close(); }} title={`Choices: ${view.edition}`}
       description={`How each answer becomes the choice this form prints. Saved on ${view.edition}: ${n ? `${plural(n, "combination files", "combinations file")} it (${view.combinations.join(", ")})` : "no combination files it yet"}; a case gets it only through a release.`}

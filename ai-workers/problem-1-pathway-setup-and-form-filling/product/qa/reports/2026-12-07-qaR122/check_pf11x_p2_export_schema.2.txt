@@ -1,0 +1,208 @@
+The firm tables (188) and where each is in the firm's full data download:
+  EnteredSection (answers.prisma): case-side/entered-sections.csv
+  AnswerSubject (answers.prisma): case-side/answer-subjects.csv
+  ClientFactRecord (answers.prisma): case-side/answer-rows.csv
+  ClientGroupAnswer (answers.prisma): case-side/group-answers.csv
+  ClientCanonicalAnswer (answers.prisma): case-side/answers.csv
+  AnswerSnapshot (answers.prisma): case-side/form-inputs.csv
+  FormInstance (answers.prisma): case-side/forms.csv
+  ValidatedCopy (answers.prisma): case-side/validated-copies.csv
+  AuditEvent (audit.prisma): platform/audit-trail.csv
+  CaseAtRisk (case-at-risk.prisma): case-side/case-at-risk.csv
+  CaseNote (case-notes.prisma): case-side/case-notes.csv
+  CasePartyIndex (case-search.prisma): left out: the case finder's search index, built by the database from the answers, profiles and participants above (derived)
+  Case (cases.prisma): case-side/cases.csv
+  CaseClient (cases.prisma): case-side/clients.csv
+  FirmCaseCounter (cases.prisma): left out: the next case number (plumbing)
+  CaseTeamMember (cases.prisma): case-side/case-team.csv
+  PackWorkPin (cases.prisma): left out: which configuration release a case's work is pinned to (plumbing)
+  CaseStage (cases.prisma): case-side/case-stages.csv
+  Party (cases.prisma): case-side/parties.csv
+  PartyProfile (cases.prisma): case-side/party-profiles.csv
+  PartyRelationship (cases.prisma): case-side/party-relationships.csv
+  CaseParticipant (cases.prisma): case-side/case-participants.csv
+  CaseTask (cases.prisma): case-side/case-tasks.csv
+  CaseDecision (cases.prisma): case-side/case-decisions.csv
+  CaseMilestone (cases.prisma): case-side/case-milestones.csv
+  MoneyMonthlyCheck (client-money-checks.prisma): client-money/monthly-checks.csv
+  MoneyPaymentSettings (client-money.prisma): client-money/payment-settings.csv
+  MoneyPaymentAccount (client-money.prisma): client-money/payment-accounts.csv
+  MoneyNumberSeries (client-money.prisma): client-money/number-series.csv
+  MoneyInvoice (client-money.prisma): client-money/invoices.csv
+  MoneyInvoiceLine (client-money.prisma): client-money/invoice-lines.csv
+  MoneyCreditNote (client-money.prisma): client-money/credit-notes.csv
+  MoneyPayment (client-money.prisma): client-money/payments.csv
+  MoneyRefund (client-money.prisma): client-money/refunds.csv
+  MoneyReceipt (client-money.prisma): client-money/receipts.csv
+  MoneyTrustRequest (client-money.prisma): client-money/trust-requests.csv
+  MoneyTrustEntry (client-money.prisma): client-money/trust-entries.csv
+  MoneyPartyTaxTreatment (client-money.prisma): client-money/tax-treatments.csv
+  MoneyCreditEntry (client-money.prisma): client-money/credit-entries.csv
+  MoneyWriteOff (client-money.prisma): client-money/write-offs.csv
+  MoneyMoveBatch (client-money.prisma): client-money/move-batches.csv
+  MoneyMoveLine (client-money.prisma): client-money/move-lines.csv
+  MoneyPaymentPlan (client-money.prisma): client-money/payment-plans.csv
+  MoneyInstalment (client-money.prisma): client-money/instalments.csv
+  ChecklistLine (evidence.prisma): case-side/checklist.csv
+  CaseDocument (evidence.prisma): case-side/documents.csv
+  DocumentReview (evidence.prisma): case-side/document-reads.csv
+  ReadValue (evidence.prisma): case-side/document-read-values.csv
+  AnswerCheck (evidence.prisma): case-side/answer-checks.csv
+  SubmissionGroup (filings.prisma): case-side/submission-groups.csv
+  Filing (filings.prisma): case-side/filings.csv
+  FilingApplicant (filings.prisma): case-side/filing-applicants.csv
+  FilingItem (filings.prisma): case-side/filing-items.csv
+  Assessment (filings.prisma): case-side/assessments.csv
+  AssessmentOverride (filings.prisma): case-side/assessment-overrides.csv
+  AssessmentReview (filings.prisma): case-side/assessment-reviews.csv
+  FilingChange (filings.prisma): case-side/filing-changes.csv
+  FilingFormAddition (filings.prisma): case-side/filing-form-additions.csv
+  FoPortalActivityEvent (front-office-activity.prisma): front-office/portal-activity.csv
+  FoClientUpdate (front-office-activity.prisma): front-office/client-updates.csv
+  FoAssessmentFact (front-office-assessment.prisma): front-office/assessment-facts.csv
+  FoAssessment (front-office-assessment.prisma): front-office/assessments.csv
+  FoAssessmentOverride (front-office-assessment.prisma): front-office/assessment-overrides.csv
+  FoAssessmentReview (front-office-assessment.prisma): front-office/assessment-reviews.csv
+  FoAssessmentShare (front-office-assessment.prisma): front-office/assessment-client-copies.csv
+  FoConsultationType (front-office-booking.prisma): front-office/consultation-types.csv
+  FoAvailabilitySet (front-office-booking.prisma): front-office/availability-sets.csv
+  FoAvailability (front-office-booking.prisma): front-office/availability.csv
+  FoTypeHostSet (front-office-booking.prisma): front-office/consultation-hosts.csv
+  FoTimeOff (front-office-booking.prisma): front-office/time-off.csv
+  FoBooking (front-office-booking.prisma): front-office/bookings.csv
+  FoBookingToken (front-office-booking.prisma): left out: a booking link: an access link, kept as its hash only (a secret)
+  FoCalendarConnection (front-office-calendar.prisma): front-office/calendar-connections.csv
+  FoCalendarEvent (front-office-calendar.prisma): front-office/calendar-events.csv
+  FoConflictCheck (front-office-compliance.prisma): front-office/conflict-checks.csv
+  FoIdentityCheck (front-office-compliance.prisma): front-office/identity-checks.csv
+  FoConsultRecord (front-office-consult.prisma): front-office/consultation-records.csv
+  FoDupMerge (front-office-duplicates.prisma): front-office/duplicate-merges.csv
+  FoDupReview (front-office-duplicates.prisma): front-office/duplicate-reviews.csv
+  FoRetainerTemplate (front-office-retainers.prisma): front-office/retainer-templates.csv
+  FoRetainer (front-office-retainers.prisma): front-office/retainers.csv
+  FoRetainerVersion (front-office-retainers.prisma): front-office/retainer-versions.csv
+  FoRetainerFeeRow (front-office-retainers.prisma): front-office/retainer-fee-rows.csv
+  FoSalesSetup (front-office-sales.prisma): front-office/sales-setup.csv
+  FoPerson (front-office-sales.prisma): front-office/people.csv
+  FoArrivalReceipt (front-office-sales.prisma): front-office/arrivals.csv
+  FoLead (front-office-sales.prisma): front-office/leads.csv
+  FoLeadAttribution (front-office-sales.prisma): front-office/lead-attribution.csv
+  FoCompany (front-office-sales.prisma): front-office/companies.csv
+  FoCompanyContact (front-office-sales.prisma): front-office/company-contacts.csv
+  FoProspect (front-office-sales.prisma): front-office/prospects.csv
+  FoStage (front-office-sales.prisma): front-office/stages.csv
+  FoReason (front-office-sales.prisma): front-office/reasons.csv
+  FoCall (front-office-sales.prisma): front-office/calls.csv
+  FoNote (front-office-sales.prisma): front-office/notes.csv
+  FoStageMove (front-office-sales.prisma): front-office/stage-moves.csv
+  FoWebForm (front-office-sales.prisma): front-office/web-forms.csv
+  FoService (front-office-sales.prisma): front-office/services.csv
+  FoAssignmentRule (front-office-sales.prisma): front-office/assignment-rules.csv
+  FoSignatureRequest (front-office-signing.prisma): front-office/signature-requests.csv
+  FoSigner (front-office-signing.prisma): front-office/signers.csv
+  FoSigningEvidence (front-office-signing.prisma): front-office/signing-evidence.csv
+  FoSigningHookReceipt (front-office-signing.prisma): left out: the signing provider's raw webhook receipts (plumbing, no firm content)
+  FoSigningDocument (front-office-signing.prisma): front-office/signing-documents.csv
+  FoVideoPref (front-office-video.prisma): front-office/video-preferences.csv
+  FoBookingVideo (front-office-video.prisma): front-office/booking-video-links.csv
+  PersonLink (links.prisma): case-side/client-links.csv
+  PersonLinkSession (links.prisma): left out: a person's sign-in session on a link (its token's hash only): a secret, never firm content
+  DemoMessage (links.prisma): left out: the stand-in inbox copy of each link and code email: its body holds the link's live token and the one-time code (secrets; review I1); each link is in client-links.csv
+  PlatformFirmAccountManager (platform-account-manager.prisma): platform/account-manager.csv
+  PlatformFeatureUsage (platform-analytics.prisma): platform/feature-usage.csv
+  AutoRecipe (platform-automation.prisma): platform/automations.csv
+  AutoRecipeStep (platform-automation.prisma): platform/automation-steps.csv
+  AutoRun (platform-automation.prisma): platform/automation-runs.csv
+  AutoStepRun (platform-automation.prisma): platform/automation-step-runs.csv
+  AutoBulkSend (platform-automation.prisma): platform/bulk-sends.csv
+  AutoBulkRecipient (platform-automation.prisma): platform/bulk-recipients.csv
+  PlatBannerDismissal (platform-banner.prisma): platform/banner-dismissals.csv
+  PlatClientAccount (platform-client-identity.prisma): platform/client-accounts.csv
+  PlatClientInvitation (platform-client-identity.prisma): platform/client-invitations.csv
+  PlatClientCredential (platform-client-identity.prisma): left out: a client's portal password record (its hash, salt and hashing settings): a secret, never firm content
+  PlatCustomField (platform-custom.prisma): platform/custom-fields.csv
+  PlatCustomValue (platform-custom.prisma): platform/custom-values.csv
+  PlatSavedView (platform-custom.prisma): platform/saved-views.csv
+  PlatformFirmDemo (platform-demo-firm.prisma): platform/demo-firm.csv
+  PlatformStorageOver (platform-entitlements.prisma): platform/storage-over.csv
+  PlatformLimitChangeFirm (platform-entitlements.prisma): platform/limit-changes.csv
+  PlatformSubscriptionChange (platform-entitlements.prisma): platform/subscription-changes.csv
+  PlatFile (platform-files.prisma): platform/stored-files.csv
+  PlatformFirmExport (platform-firm-export.prisma): platform/firm-exports.csv
+  PlatImportBatch (platform-import.prisma): platform/import-batches.csv
+  PlatImportRow (platform-import.prisma): platform/import-rows.csv
+  PlatImportMapping (platform-import.prisma): platform/import-mappings.csv
+  PlatImportAttestation (platform-import.prisma): platform/import-attestations.csv
+  MsgFirm (platform-messages.prisma): platform/message-settings.csv
+  MsgConsentWording (platform-messages.prisma): platform/consent-wordings.csv
+  MsgConsent (platform-messages.prisma): platform/consents.csv
+  MsgConsentWithdrawal (platform-messages.prisma): platform/consent-withdrawals.csv
+  MsgSuppression (platform-messages.prisma): platform/suppressions.csv
+  MsgTemplate (platform-messages.prisma): platform/message-templates.csv
+  MsgTemplateVersion (platform-messages.prisma): platform/message-template-versions.csv
+  MsgOutbox (platform-messages.prisma): platform/messages.csv
+  MsgEvent (platform-messages.prisma): platform/message-events.csv
+  MsgSendCounter (platform-messages.prisma): left out: the day's count of messages sent, kept to hold the sending limit (plumbing; each message is in messages.csv)
+  MsgNotification (platform-messages.prisma): platform/notifications.csv
+  MsgMailbox (platform-messages.prisma): platform/mailboxes.csv
+  MsgEmail (platform-messages.prisma): platform/emails.csv
+  MsgUnmatched (platform-messages.prisma): platform/unmatched-emails.csv
+  MsgAddressLink (platform-messages.prisma): platform/address-links.csv
+  PlatformOffice (platform-offices.prisma): platform/offices.csv
+  PlatformStaffOffice (platform-offices.prisma): platform/staff-offices.csv
+  PlatformNotificationPreference (platform-offices.prisma): platform/notification-preferences.csv
+  PlatComplaint (platform-register.prisma): platform/complaints.csv
+  PlatComplaintEvent (platform-register.prisma): platform/complaint-events.csv
+  PlatLegalHold (platform-register.prisma): platform/legal-holds.csv
+  PlatBreachNotice (platform-register.prisma): platform/breach-notices.csv
+  PlatDataRequest (platform-register.prisma): left out: our staff's register of personal data requests: the app has no read on it, only our staff's own functions (PF-21b break m1); opening it to a firm's download is a permission change, asked of the tech lead on PF-11x-p2's PR
+  PlatSupportSession (platform-support-session.prisma): left out: our staff's support access sessions: the app has no read on it, only our staff's own functions (AUD-3b R8-I1); opening it to a firm's download is a permission change, asked of the tech lead on PF-11x-p2's PR
+  PlatformSupportTicket (platform-support.prisma): platform/support-tickets.csv
+  PlatformSupportMessage (platform-support.prisma): platform/support-messages.csv
+  PlatTask (platform-tasks.prisma): platform/tasks.csv
+  PlatformFirmWebAddress (platform-web-address.prisma): platform/web-address.csv
+  PlatformFirmAddressHistory (platform-web-address.prisma): platform/web-address-history.csv
+  PlatformFirmSetting (platform.prisma): platform/settings.csv
+  PlatformSubscription (platform.prisma): platform/subscriptions.csv
+  PlatformSignupLink (platform.prisma): platform/signup-links.csv
+  PlatformStaff (platform.prisma): platform/staff.csv
+  PlatformStaffCredential (platform.prisma): platform/staff-licences.csv
+  PlatformRoleGrant (platform.prisma): platform/staff-roles.csv
+  PlatformInvitation (platform.prisma): platform/staff-invitations.csv
+  PlatformSessionRevocation (platform.prisma): platform/sign-outs.csv
+  WebhookReceipt (platform.prisma): left out: the payment and mail providers' delivery receipts, kept so a repeated delivery is handled once (plumbing)
+  ModuleEvent (platform.prisma): left out: the events one module passes to another; each copies data already in its own section (plumbing)
+  PlatformTermsAcceptance (platform.prisma): platform/terms-accepted.csv
+  PlatformPersonExport (platform.prisma): platform/person-exports.csv
+  ReviewFinding (review.prisma): case-side/review-findings.csv
+  FilingReview (review.prisma): case-side/filing-reviews.csv
+  ReadinessPass (review.prisma): case-side/readiness-passes.csv
+  ReviewRound (review.prisma): case-side/review-rounds.csv
+  ReviewRoundFiling (review.prisma): case-side/review-round-filings.csv
+  ReviewRoundForm (review.prisma): case-side/review-round-forms.csv
+  ReviewCheck (review.prisma): case-side/review-checks.csv
+  SignStep (submission.prisma): case-side/sign-steps.csv
+  SignedScan (submission.prisma): case-side/signed-scans.csv
+  FilingRecord (submission.prisma): case-side/submission-records.csv
+  FeeReceiptFile (submission.prisma): case-side/fee-receipts.csv
+  FilingPersonRecord (submission.prisma): case-side/submission-person-records.csv
+  FilingRecordCorrection (submission.prisma): case-side/submission-corrections.csv
+PASS  PF-11x-p2 pass: every firm table (188, every schema file) is exported or left out with its reason
+PASS  PF-11x-p2 fail: no table is both exported and left out, or exported by two sections
+PASS  PF-11x-p2 fail: every left-out name is a real firm table
+PASS  PF-11x-p2 fail (the check's own mutation): with PlatTask taken out of the platform's tables, the check names it unplaced
+PASS  PF-11x-p2 fail: a left-out table with an empty reason is unplaced
+NOTICE:  database "xr_studio_pf11xp2_6120" does not exist, skipping
+PASS  PF-11x-p2 pass: firm A's zip has the CSV of every exported table (176), read through the app's PgFirmExport
+PASS  PF-11x-p2 pass: firm A's own rows of the new tables are in its zip
+PASS  PF-11x-p2 fail: firm B's rows of the new tables, and its scan, never reach firm A's zip
+PASS  PF-11x-p2 pass: firm A's signed scan, fee receipt, filled form and validated copy are in the zip with their bytes
+PASS  PF-11x-p2 fail: a scan whose bytes no longer match its sha256 is not in the zip and is named missing in the README
+PASS  PF-11x-p2 fail: a scan whose path is in another case's folder, or leaves the working files, is never read
+PASS  PF-11x-p2 fail: the disk reader refuses a file outside the working files even with its right sha256
+PASS  PF-11x-p2 fail (review I1): a link email's live token and one-time code are never in the zip
+PASS  PF-11x-p2 fail (review N1): a validated copy whose path is in another case's folder is never read
+PASS  PF-11x-p2 fail: a server path is never written into the zip
+PASS  PF-11x-p2 pass: firm B's zip holds its own scan and marker, never firm A's
+
+16 passed, 0 failed

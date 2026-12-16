@@ -49,7 +49,7 @@ const LONG = 400000;
   const toastText = async (re) => { const t = p.locator("[data-toaster] > *").filter({ hasText: re }).first(); await t.waitFor({ timeout: 15000 }); return t.innerText(); };
 
   await api("/demo/reset", { method: "POST", data: { confirm: "RESET" } });
-  await p.goto(BASE); await p.waitForLoadState("networkidle");
+  await p.goto(`${BASE}/content`); await p.waitForLoadState("networkidle");
 
   // ---- Reached from the Demo menu, by keyboard; one name everywhere.
   await p.getByRole("button", { name: "Demo" }).focus(); await p.keyboard.press("Enter");
@@ -189,7 +189,7 @@ const LONG = 400000;
   await axe("the part-way failure", "[role=dialog]");
   const p3 = posts.length, t0 = Date.now();
   await dialog().getByRole("button", { name: "Try again" }).dblclick();
-  await p.waitForURL(`${BASE}/`, { timeout: LONG });
+  await p.waitForURL(`${BASE}/content`, { timeout: LONG });
   const door2Secs = (Date.now() - t0) / 1000;
   const done2 = await toastText(/Pathways released, ready to walk: loaded in/);
   // QA-498: the done toast is an urgent update, while React Router 7 renders the navigation to "/" inside startTransition,
@@ -249,7 +249,7 @@ const LONG = 400000;
   await door("blank").getByRole("button", { name: "Start from nothing" }).click();
   await p.getByLabel("Type RESET to confirm").fill("RESET");
   await dialog().getByRole("button", { name: "Empty and start" }).click();
-  await p.waitForURL(`${BASE}/`, { timeout: 60000 });
+  await p.waitForURL(`${BASE}/content`, { timeout: 60000 });
   const done1 = await toastText(/Nothing set up: emptied in/);
   step("Door 1 pass: the reset empties the demo and lands on Immigration programs, kept files checked", n("select count(*) from program_def") === 0 && /Kept files checked unchanged/.test(done1), done1);
   const ll1 = await openStart();

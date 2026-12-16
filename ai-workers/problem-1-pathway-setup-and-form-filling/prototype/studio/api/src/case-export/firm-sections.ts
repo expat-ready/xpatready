@@ -37,6 +37,19 @@ export const CASE_TABLES: { readonly cases: readonly TableSpec[]; readonly forms
     ["parties", "People and organisations on cases", "Party"], ["party-profiles", "Their profiles", "PartyProfile"],
     ["party-relationships", "Family and other relationships", "PartyRelationship"], ["case-participants", "Who is on each case", "CaseParticipant"],
     ["case-at-risk", "At-risk marks (a government deadline passed)", "CaseAtRisk"],
+    // AG7-IMPORTCASE (R1.35): the values an import brought for a case, each a proposal until an officer confirmed it.
+    ["imported-values", "Imported values (proposed, or confirmed and by whom)", "CaseImportedValue"],
+    // RQ-07 part 1 (AG-7-53): links between two cases of the firm, ACTIVE or ENDED (never deleted).
+    ["case-links", "Links between cases (kind, active or ended, and by whom)", "CaseLink"],
+    // CS-98a (R1.98, A601): the LMIA file's tables (case-corporate.prisma), each read by its own firm_id.
+    ["lmia-work-locations", "Employers' work locations", "CorpEmployerLocation"], ["lmia-jobs", "LMIA jobs (one per case)", "CorpJob"],
+    ["lmia-positions", "LMIA positions and their workers", "CorpPosition"], ["lmia-recruitment-channels", "Recruitment channels", "CorpRecruitmentChannel"],
+    ["lmia-candidates", "Candidate log", "CorpCandidate"], ["lmia-officer-contacts", "Officer contacts", "CorpOfficerContact"],
+    ["lmia-case-links", "Links between LMIA and other cases", "CorpCaseLink"],
+    // AG17-OFFER (GJ7): the job offers generated on an LMIA file (template version, hashes, printed values) and their sends.
+    ["lmia-job-offers", "LMIA job offers (generated, and sent for signature)", "CorpJobOffer"],
+    // CS-98b part 1: the set-up warnings passed on a file (waived with a reason, or acknowledged), by whom and when.
+    ["lmia-warning-passes", "LMIA warnings passed (waived or acknowledged, with the reason)", "CorpWarningPass"],
   ],
   forms: [
     ["answer-subjects", "Each person answered for", "AnswerSubject"], ["answers", "Answers (with their history)", "ClientCanonicalAnswer"],
@@ -75,7 +88,7 @@ export const CASE_LEFT_OUT: Readonly<Record<string, string>> = Object.freeze({
   DemoMessage: "the stand-in inbox copy of each link and code email: its body holds the link's live token and the one-time code (secrets; review I1); each link is in client-links.csv",
 });
 /** The schema area files whose firm tables, and case-linked tables, the case side owns for this download. */
-export const CASE_AREA_FILES = Object.freeze(["cases", "answers", "evidence", "filings", "submission", "case-notes", "case-at-risk", "case-search", "review", "links"]);
+export const CASE_AREA_FILES = Object.freeze(["cases", "answers", "evidence", "filings", "submission", "case-notes", "case-at-risk", "case-search", "review", "links", "case-corporate", "case-links"]);
 
 /** A transaction whose `findMany` on each table reads `where: { case: { firmId } }` in place of tableSection's
  *  `where: { firmId }` (the same firm, through the row's case; the rest of tableSection's work unchanged). */

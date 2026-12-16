@@ -37,9 +37,9 @@ const SEARCH = "Search combinations, form codes and documents";
   step("setup: the copy holds 100+ programs (sample + SYNTHETIC)", programs >= 100 && all.rows.some((r) => /^Synthetic /.test(r.path[0])), `${programs} programs, ${rows} combinations (Individual ${all.rows.length}, Corporate ${corp.rows.length})`);
 
   // T1 first display: the All view of every Individual combination, timed on a normal visit (app files cached).
-  await p.goto(`${BASE}/?f=all`); await grid().waitFor({ timeout: 60000 }); await idle();
+  await p.goto(`${BASE}/content?f=all`); await grid().waitFor({ timeout: 60000 }); await idle();
   await p.goto(`${BASE}/library/forms`); await idle();
-  let ms = await timed(async () => { await p.goto(`${BASE}/?f=all`); await grid().waitFor(); await shows(all.rows.length, 30000); });
+  let ms = await timed(async () => { await p.goto(`${BASE}/content?f=all`); await grid().waitFor(); await shows(all.rows.length, 30000); });
   const shownAll = await rowsIn().count();
   const allBtn = (await p.getByRole("button", { name: /^All · / }).textContent()) ?? "";
   step(`T1: every combination of the pathway in one list on first display, within ${FIRST_VIEW_BUDGET_MS} ms`, shownAll === all.rows.length && allBtn.trim() === `All · ${all.counts.all}` && ms < FIRST_VIEW_BUDGET_MS, `${shownAll} rows of ${all.rows.length} (${allBtn.trim()}), ${ms} ms; server ${JSON.stringify(all.timing_ms)}`);
@@ -69,7 +69,7 @@ const SEARCH = "Search combinations, form codes and documents";
   // T4 a form code finds every combination that files it (compared with the catalogue rows' forms), in both pathways.
   const files = (list, code) => list.rows.filter((r) => r.forms.some((f) => f.code === code));
   const want = files(all, "IMM 5409"), wantCorp = files(corp, "IMM 5409");
-  await p.goto(`${BASE}/?f=all`); await grid().waitFor();
+  await p.goto(`${BASE}/content?f=all`); await grid().waitFor();
   await p.getByLabel(SEARCH).fill("IMM 5409"); await shows(want.length); await idle();
   const found = await rowsIn().evaluateAll((rs) => rs.map((r) => r.getAttribute("data-node")));
   const other = (await p.getByRole("status").filter({ hasText: /more match/ }).textContent().catch(() => "")) ?? "";
@@ -79,13 +79,13 @@ const SEARCH = "Search combinations, form codes and documents";
   await shot("T4-form-code-search.png");
 
   // T5 Needs work (the default view) and Not ready (first under the Status sort) match the server's counts.
-  ms = await timed(async () => { await p.goto(BASE); await grid().waitFor(); await shows(all.counts.needs, 30000); });
+  ms = await timed(async () => { await p.goto(`${BASE}/content`); await grid().waitFor(); await shows(all.counts.needs, 30000); });
   const needsBtn = ((await p.getByRole("group", { name: "Show combinations" }).locator('[aria-pressed="true"]').textContent()) ?? "").trim();
   const needsShown = await rowsIn().count();
   const needsWant = all.rows.filter((r) => r.needs).map((r) => r.nodeKey);
   const needsKeys = await rowsIn().evaluateAll((rs) => rs.map((r) => r.getAttribute("data-node")));
   step("T5: Needs work is the default view and lists exactly the rows the server says need work", needsBtn === `Needs work · ${all.counts.needs}` && needsShown === all.counts.needs && needsWant.every((k) => needsKeys.includes(k)), `${needsBtn}; ${needsShown} shown, ${needsWant.length} expected, ${ms} ms`);
-  await p.goto(`${BASE}/?f=all&sort=status`); await grid().waitFor(); await shows(all.rows.length, 30000);
+  await p.goto(`${BASE}/content?f=all&sort=status`); await grid().waitFor(); await shows(all.rows.length, 30000);
   const statuses = await rowsIn().evaluateAll((rs) => rs.map((r) => r.querySelector("[data-status]")?.getAttribute("data-status")));
   const order = { NOT_READY: 0, IN_SETUP: 1, READY: 2 };
   const sorted = statuses.every((s, i) => i === 0 || order[statuses[i - 1]] <= order[s]);
@@ -96,7 +96,7 @@ const SEARCH = "Search combinations, form codes and documents";
   step("T5: the Live view lists exactly the Live rows", (await rowsIn().count()) === all.counts.live && (await rowsIn().evaluateAll((rs) => rs.every((r) => r.querySelector('[data-status="READY"]')))), `${await rowsIn().count()} shown, ${all.counts.live} Live`);
 
   // T6 the Program filter lists every program and narrows the list to one of them.
-  await p.goto(`${BASE}/?f=all`); await grid().waitFor();
+  await p.goto(`${BASE}/content?f=all`); await grid().waitFor();
   await click(p.getByRole("button", { name: /^Program:/ }));
   const items = await p.getByRole("menuitemradio").count();
   const p93 = all.programs.find((x) => /^Synthetic 093 /.test(x.label));
@@ -109,13 +109,13 @@ const SEARCH = "Search combinations, form codes and documents";
   const sub = all.rows.find((r) => r.level === "Sub-category" && /^Synthetic /.test(r.path[0]));
   const underKey = sub.pathKeys[1];
   const underRows = all.rows.filter((r) => r.pathKeys.includes(underKey));
-  await p.goto(`${BASE}/?f=all&under=${encodeURIComponent(underKey)}`); await grid().waitFor(); await shows(underRows.length);
+  await p.goto(`${BASE}/content?f=all&under=${encodeURIComponent(underKey)}`); await grid().waitFor(); await shows(underRows.length);
   const chip = (await p.getByText(/^Showing: /).textContent().catch(() => "")) ?? "";
   step("T7: the path filter shows only the combinations under one category, and says which", (await rowsIn().count()) === underRows.length && chip.includes(sub.path.slice(0, 2).join(" › ")), `${await rowsIn().count()} rows under ${sub.path.slice(0, 2).join(" › ")} (expected ${underRows.length})`);
   await shot("T7-path-filter.png");
 
   // T8 every row's next step is the server's (same words), across the whole list.
-  await p.goto(`${BASE}/?f=all`); await grid().waitFor(); await shows(all.rows.length, 30000);
+  await p.goto(`${BASE}/content?f=all`); await grid().waitFor(); await shows(all.rows.length, 30000);
   const steps = await rowsIn().evaluateAll((rs) => rs.map((r) => [r.getAttribute("data-node"), (r.querySelector('[role="gridcell"]:nth-child(3)')?.textContent ?? "").trim()]));
   const byKey = new Map(all.rows.map((r) => [r.nodeKey, r]));
   const wrong = steps.filter(([k, s]) => { const r = byKey.get(k); return s !== (r?.nextAction ? r.nextAction.label : r?.combinationId ? "Open" : ""); });
@@ -127,7 +127,7 @@ const SEARCH = "Search combinations, form codes and documents";
   step("T9: the approver persona cannot add a category (server permission, also for a direct call); nothing is added", denied.status === 403 && after === p93.combinations, `${denied.status} ${denied.body?.detail ?? ""}`);
 
   // T10 keyboard only: ⌘K to search, Tab into the list, Enter opens the combination; focus is visible on the row.
-  await p.goto(`${BASE}/?f=all`); await grid().waitFor(); await idle();
+  await p.goto(`${BASE}/content?f=all`); await grid().waitFor(); await idle();
   const long = all.rows.filter((r) => /^Synthetic 042 /.test(r.path[0]));
   await p.keyboard.press("Meta+k"); await p.keyboard.type("Synthetic 042"); await shows(long.length);
   let tabs = 0; let onRow = false; const seen = [];
@@ -143,7 +143,7 @@ const SEARCH = "Search combinations, form codes and documents";
 
   // T11 widths: no page-level horizontal scroll; the longest program name wraps and is never cut.
   for (const [w, h] of [[1440, 900], [1024, 768], [390, 844]]) {
-    await p.setViewportSize({ width: w, height: h }); await p.goto(`${BASE}/?f=all&q=Synthetic%20042`); await grid().waitFor(); await shows(long.length);
+    await p.setViewportSize({ width: w, height: h }); await p.goto(`${BASE}/content?f=all&q=Synthetic%20042`); await grid().waitFor(); await shows(long.length);
     const over = await p.evaluate(() => document.scrollingElement.scrollWidth - window.innerWidth);
     const cell = await rowsIn().first().evaluate((r) => { const cs = [...r.querySelectorAll('[role="gridcell"]')]; const box = r.closest('[role="grid"]').getBoundingClientRect(); return { cut: [...cs[0].children].some((e) => e.scrollWidth > e.clientWidth + 1), nameWidth: Math.round(cs[0].getBoundingClientRect().width), clipped: cs.some((c) => c.getBoundingClientRect().right > box.right + 1) }; });
     step(`T11: ${w}px: no horizontal page scroll; the long program name wraps, nothing cut or clipped`, over <= 0 && !cell.cut && !cell.clipped && cell.nameWidth >= 120, `overflow ${over}px; name column ${cell.nameWidth}px; text cut ${cell.cut}; columns clipped by the list frame ${cell.clipped}`);

@@ -1,0 +1,12 @@
+PASS  setup: Demo › Reset to the six — 201
+PASS  setup: the demo's streams step (tools/demo-provincial-streams.ts) loads all five — "demo provincial streams: all loaded (0 s)"
+FAIL  QA-908: Assess offers the programs released for assessment — []
+FAIL  QA-908 ab: Assess offers "Alberta: Opportunity Stream (AAIP)" as Assessment only — "not offered"
+FAIL  QA-908 bc: Assess offers "British Columbia: Skills Immigration, Skilled Worker (BC PNP)" as Assessment only — "not offered"
+FAIL  QA-908 mb: Assess offers "Manitoba: Skilled Worker Overseas (MPNP)" as Assessment only — "not offered"
+FAIL  QA-908 on: Assess offers "Ontario: Workforce Priority (OINP)" as Assessment only — "not offered"
+FAIL  QA-908 sk: Assess offers "Saskatchewan: Occupation In-Demand (SINP)" as Assessment only — "not offered"
+PASS  read-only: the page made no write after sign-in — []
+PASS  no script error on the page — []
+
+4/10 passed

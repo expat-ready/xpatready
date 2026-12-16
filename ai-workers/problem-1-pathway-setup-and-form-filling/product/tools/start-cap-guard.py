@@ -11,6 +11,8 @@ permission prompt).
 Fails open: no transcript, or one that cannot be read, lets the start through.
 Env: START_CAP (default 5). Exit 0 always; a refusal is the JSON on stdout. Test: check-start-cap-guard.sh. US$0."""
 import json, os, re, sys
+if os.environ.get("GITHUB_ACTIONS") == "true" and os.environ.get("XR_BUILDER_RUNNER") == "1":  # LAB-AUT-6: Mac-only hook, off on the claude-builder.yml runner
+    sys.exit(0)
 
 START = re.compile(r"(^|__)(start_session|create_session)$")
 

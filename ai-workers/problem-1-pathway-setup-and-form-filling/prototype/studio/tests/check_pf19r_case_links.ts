@@ -149,7 +149,9 @@ const until = async (f: () => Promise<boolean> | boolean, ms = 30_000) => { cons
   ownerSetup(`update case_client set firm_id = '${firmB}' where id = (select client_id from runtime_case where id = '${k6.id}'); update runtime_case set firm_id = '${firmB}' where id = '${k6.id}'`);
   const crossed = await call("POST", `/runtime/cases/${k6.id}/people/${k6.S}/link`, { address: H }, "user-P");
   ok("DW10 fail (break B3): a case whose firm_id names another firm than its firm key's is refused; nothing is sent as the other firm",
-    crossed.status === 409 && crossed.body?.code === "FIRM_CANNOT_SEND" && outboxTo(H).length === 0 && sql(`select count(*) from msg_outbox where firm_id = '${firmB}' and address = '${H}'`) === "0", crossed.body);
+    // CS-W4 part 2: the case's own rows (its stage, filings) stay in its first firm behind the walls, so in the crossed firm
+    // they read as none and the case is refused one step earlier (its pin check, 409), before the send's own check.
+    crossed.status === 409 && (crossed.body?.code === "FIRM_CANNOT_SEND" || /pin to its release does not match/.test(String(crossed.body?.detail))) && outboxTo(H).length === 0 && sql(`select count(*) from msg_outbox where firm_id = '${firmB}' and address = '${H}'`) === "0", crossed.body);
   // Break B4, B9: an address the sending path would refuse or rewrite is a field error in words, never a 500.
   const k7 = await newCase("dw7b");
   const odd = await Promise.all([`jos\u00e9.${run}@example.com`, `x.${run}@ex_ample.com`, `\uff58.${run}@example.com`].map((a) => call("POST", `/runtime/cases/${k7.id}/people/${k7.S}/link`, { address: a }, "user-P")));
@@ -187,7 +189,7 @@ const until = async (f: () => Promise<boolean> | boolean, ms = 30_000) => { cons
     // PF-24w: the seed reads PF-24's loader, so a production configuration is a complete one (every value made by this run,
     // as check_pf4_identity.ts's PROD); an incomplete one would be refused for its missing settings, not by P-710's rule.
     const hex = (n: number) => randomBytes(n).toString("hex").slice(0, n);
-    const PROD = { PLATFORM_ENVIRONMENT: "production", DATABASE_URL: urlOf(scratch), PLATFORM_COGNITO_USER_POOL_ID: `ca-central-1_${hex(9)}`, PLATFORM_COGNITO_CLIENT_ID: hex(26), PLATFORM_STRIPE_SECRET_KEY: ["sk", "test", hex(32)].join("_"), PLATFORM_STRIPE_WEBHOOK_SECRET: ["whsec", hex(32)].join("_"), PLATFORM_SES_REGION: "ca-central-1", PLATFORM_BOLDSIGN_API_KEY: hex(40), PLATFORM_ZOOM_CLIENT_ID: hex(22), PLATFORM_ZOOM_CLIENT_SECRET: hex(32), PLATFORM_ZOOM_WEBHOOK_SECRET_TOKEN: hex(22), PLATFORM_SECRET_BOX_KEYS: `1:${randomBytes(32).toString("base64")}`, PLATFORM_SECRET_BOX_KEY_VERSION: "1" };
+    const PROD = { PLATFORM_ENVIRONMENT: "production", DATABASE_URL: urlOf(scratch), PLATFORM_COGNITO_USER_POOL_ID: `ca-central-1_${hex(9)}`, PLATFORM_COGNITO_CLIENT_ID: hex(26), PLATFORM_STRIPE_SECRET_KEY: ["sk", "test", hex(32)].join("_"), PLATFORM_STRIPE_WEBHOOK_SECRET: ["whsec", hex(32)].join("_"), PLATFORM_SES_REGION: "ca-central-1", PLATFORM_SES_SENDER: "no-reply@sample.example", PLATFORM_BOLDSIGN_API_KEY: hex(40), PLATFORM_ZOOM_CLIENT_ID: hex(22), PLATFORM_ZOOM_CLIENT_SECRET: hex(32), PLATFORM_ZOOM_WEBHOOK_SECRET_TOKEN: hex(22), PLATFORM_SECRET_BOX_KEYS: `1:${randomBytes(32).toString("base64")}`, PLATFORM_SECRET_BOX_KEY_VERSION: "1" };
     await seedSampleOnStart({ ...PROD, PLATFORM_SAMPLE_SEED: "on" });
     ok("P-710 fail: a production configuration, even with PLATFORM_SAMPLE_SEED=on, leaves no Sample firm", sql(`select count(*) from platform_firm`, scratch) === "0");
     await seedSampleOnStart({ DATABASE_URL: urlOf(scratch), PLATFORM_SAMPLE_SEED: "on", PLATFORM_ENVIRONMENT: "local" });   // the seed takes its database from this env (never the demo)

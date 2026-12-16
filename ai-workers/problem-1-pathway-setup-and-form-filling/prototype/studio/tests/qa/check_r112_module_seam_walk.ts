@@ -70,14 +70,14 @@ for (const round of [1, 2]) for (const width of [400, 1024, 1440]) {
   // 2 fail: wrong firm key, refused in words on the form
   await p.getByLabel("Firm key").fill("no-such-firm");
   await p.getByLabel("Work email").fill(cmEmail);
-  await p.getByRole("button", { name: "Sign in" }).click();
+  await p.getByRole("button", { name: "Sign in", exact: true }).click();
   const notice = p.getByText("Not signed in");
   await notice.waitFor({ timeout: 15_000 }).catch(() => {});
   const noticeText = (await notice.locator("xpath=ancestor::*[1]").innerText().catch(() => "")).replace(/\s+/g, " ");
   ok(`R1.12 ${tag}: a wrong firm key is refused in words on the form, still the sign-in`, (await notice.count()) > 0 && (await h1(p)) === "Sign in to your firm", noticeText);
   // 3 pass: the person signs in and reaches the Leads list (the next capability's first step)
   await p.getByLabel("Firm key").fill("sample-firm");
-  await p.getByRole("button", { name: "Sign in" }).click();
+  await p.getByRole("button", { name: "Sign in", exact: true }).click();
   await p.getByRole("heading", { level: 1, name: "Leads" }).waitFor({ timeout: 20_000 }).catch(() => {});
   const after = await h1(p);
   ok(`R1.12 ${tag}: typed sign-in opens the Leads page inside the same Frame`, after === "Leads" && (await frameShape(p)).frame === "outside", after);

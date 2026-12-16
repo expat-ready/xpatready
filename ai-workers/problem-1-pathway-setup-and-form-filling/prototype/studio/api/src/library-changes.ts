@@ -11,7 +11,7 @@ import type { LibraryChange, Origin, Prisma } from "@prisma/client";
 import { normalizeLabel } from "../../contracts/programs.ts";
 import { factName } from "../../engine/fact-name.ts";
 import { isRuleWhy } from "../../engine/near.ts";
-import { ACTORS, Audit, type Actor, type Db } from "./core.ts";
+import { ACTORS, Audit, sameActor, type Actor, type Db } from "./core.ts";
 import { isLifecycleKind, publishLifecycle, withdrawLifecycle } from "./lifecycle.ts";
 import { isItemLifecycle, lockItem } from "./library-items.ts";
 import { fieldReaders, readerWords, type FieldReader } from "./where-used.ts";
@@ -31,6 +31,7 @@ import { DEFAULTS_KIND, defaultsView, releaseDefaults, withdrawApprovedDefaults 
 import { MUST_VERIFY_KIND } from "../../contracts/must-verify.ts";
 import { UNSTORABLE } from "../../contracts/documents.ts"; // AS-1g (round 5 review I-1)
 import { GRID_KIND, gridView, HIDDEN, releaseScoreGrids, withdrawApprovedScoreGrid } from "./library-score-grids.ts"; // AS-1g
+import { releaseCorporateRules, RULES_KIND, withdrawApprovedCorporateRules } from "./library-corporate-rules.ts"; // CS-98r
 
 export const LIBRARY_KINDS = ["field", "section", "document_type", "check"] as const;
 export type LibraryKind = (typeof LIBRARY_KINDS)[number];
@@ -135,9 +136,9 @@ export async function decideChange(db: Pick<Db, "libraryChange" | "changeSet"> |
   if (!c) throw problem(404, "Not found", "This library change does not exist (the demo may have been reset).");
   if (c.status !== "WAITING") throw problem(409, "Already decided", `This change is already ${c.status.toLowerCase()}.`);
   refuseNotExpert(actor, c); // C7.9 (SA-1B-1 r9): only the immigration expert decides must-verify
-  if (c.proposedBy === actor.id) throw problem(403, "A different person decides", `You proposed this ${c.action === ASK_ACTION ? "change of the question a form field asks" : changeNoun(c.kind)}, so a different person approves or returns it.`);
+  if (sameActor(c.proposedBy, actor.id)) throw problem(403, "A different person decides", `You proposed this ${c.action === ASK_ACTION ? "change of the question a form field asks" : changeNoun(c.kind)}, so a different person approves or returns it.`);
   // Break M2: the person who applied the draft that created it is not the second person either.
-  if (c.appliedBy === actor.id) throw problem(403, "A different person decides", `You applied the draft that created this ${c.action === ASK_ACTION ? "change of the question a form field asks" : changeNoun(c.kind)}, so a different person approves or returns it.`);
+  if (sameActor(c.appliedBy, actor.id)) throw problem(403, "A different person decides", `You applied the draft that created this ${c.action === ASK_ACTION ? "change of the question a form field asks" : changeNoun(c.kind)}, so a different person approves or returns it.`);
   if (decision === "return" && !note?.trim()) throw problem(400, "Say why", "Say why it goes back, so the author can correct it.");
   if ((note ?? "").length > 300) throw problem(400, "Too long", "Keep the reason under 300 characters.");
   const write = async (w: Pick<Db, "libraryChange" | "changeSet"> | Prisma.TransactionClient) => {
@@ -328,13 +329,19 @@ export async function withdrawChange(db: Db, actor: Actor, id: string, note?: st
     if (why.replace(HIDDEN, "").length < 3 || why.length > 300) throw problem(400, "Say why", "Say why it is withdrawn (3 to 300 characters).");
     await withdrawApprovedScoreGrid(db, actor, c, why); return changeView((await db.libraryChange.findUnique({ where: { id } }))!);
   }
+  if (c.kind === RULES_KIND && c.status === "APPROVED") { // CS-98r (review I-1): as the score grids; the rules it replaced come back
+    const why = (note ?? "").trim();
+    if (UNSTORABLE.test(why)) throw problem(400, "Say why", "The reason has a character that cannot be stored (a control character or half an emoji).");
+    if (why.replace(HIDDEN, "").length < 3 || why.length > 300) throw problem(400, "Say why", "Say why it is withdrawn (3 to 300 characters).");
+    await withdrawApprovedCorporateRules(db, actor, c, why); return changeView((await db.libraryChange.findUnique({ where: { id } }))!);
+  }
   if (c.kind === DEFAULTS_KIND && c.status === "APPROVED") { // CS-D7c: as the provider roles
     const why = (note ?? "").trim();
     if (why.length < 3 || why.length > 300) throw problem(400, "Say why", "Say why it is withdrawn (3 to 300 characters).");
     return db.$transaction(async (tx) => { await withdrawApprovedDefaults(tx, actor, c, why); return changeView((await tx.libraryChange.findUnique({ where: { id } }))!); });
   }
   // P-319 (review of #833, M2): a waiting or returned role change is withdrawn like a rename: nothing was applied.
-  const renaming = (c.action === "RENAME" || c.kind === "form_role" || c.kind === SUPPLIES_KIND || c.kind === SETS_KIND || c.kind === MUST_VERIFY_KIND || c.kind === PROVIDERS_KIND || c.kind === DEFAULTS_KIND || c.kind === GRID_KIND /* AS-1g: nothing written before approval */ || c.kind === FORM_FIELD_KIND || c.kind === BACKGROUND_KIND) && ["WAITING", "RETURNED"].includes(c.status); // C4.5: nothing applied before approval
+  const renaming = (c.action === "RENAME" || c.kind === "form_role" || c.kind === SUPPLIES_KIND || c.kind === SETS_KIND || c.kind === MUST_VERIFY_KIND || c.kind === PROVIDERS_KIND || c.kind === DEFAULTS_KIND || c.kind === GRID_KIND /* AS-1g: nothing written before approval */ || c.kind === RULES_KIND /* CS-98r: as the grids */ || c.kind === FORM_FIELD_KIND || c.kind === BACKGROUND_KIND) && ["WAITING", "RETURNED"].includes(c.status); // C4.5: nothing applied before approval
   if (!renaming && (c.kind !== "field" || c.action !== "ADD" || !["WAITING", "RETURNED"].includes(c.status))) throw problem(409, "Cannot withdraw", "Only a new shared field, a rename or a form's role change that is waiting or returned, or a change of the facts a document supplies that is not released yet, is withdrawn.");
   const why = (note ?? "").trim();
   if (why.length < 3 || why.length > 300) throw problem(400, "Say why", "Say why it is withdrawn (3 to 300 characters).");
@@ -425,6 +432,7 @@ export async function publishLibraryChanges(tx: Prisma.TransactionClient, worksp
   out.push(...(await releaseProviders(tx, workspaceId, pack))); // C6.14
   out.push(...(await releaseDefaults(tx, workspaceId, pack))); // CS-D7c
   out.push(...(await releaseScoreGrids(tx, workspaceId, pack))); // AS-1g: once each of its combinations carries it
+  out.push(...(await releaseCorporateRules(tx, workspaceId, pack))); // CS-98r: once a combination it names carries it
   return out;
 }
 type Status = "DRAFT" | "PUBLISHED" | "SUPERSEDED" | "RETIRED";

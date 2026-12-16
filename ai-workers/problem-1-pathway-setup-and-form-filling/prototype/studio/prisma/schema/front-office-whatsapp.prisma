@@ -1,0 +1,102 @@
+// front-office-whatsapp.prisma — a firm's own WhatsApp account and its synced templates (FO-11). Owner: Lead B (front office).
+// One file per area (DB-SPLIT, P-600): its only line elsewhere is the back-relation under the "whatsapp (FO-11)" slot line
+// on PlatformFirm (platform.prisma).
+//
+// P-574 (4), AG-16-18; gate note design/tech-gate-whatsapp-2026-12-07.md. One account per firm, connected by the firm's
+// Owner through Meta's Embedded Signup; Meta's verification, template approval and fees are the firm's. Rules Prisma
+// cannot say are in the migration <stamp>_shared__fo11_whatsapp: the credential is a SecretBoxPort sealed value only, the
+// shape checks, and PF-12's wall on both tables. No row is seeded.
+
+/// A connected account's last known health: FAILED = Meta refused the firm's token (revoked or expired); the Owner reconnects.
+enum FoWhatsAppStatus {
+  CONNECTED
+  FAILED
+}
+
+/// The firm's own WhatsApp Business account and its one number (FO-11 (b)); the token sealed by SecretBoxPort (PF-24).
+model FoWhatsAppAccount {
+  id               String           @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  firmId           String           @unique @map("firm_id") @db.Uuid
+  /// Meta's WhatsApp Business account id and phone number id (digits).
+  wabaId           String           @map("waba_id")
+  /// One number, one firm (unique across firms: inbound routing is never ambiguous).
+  phoneNumberId    String           @unique @map("phone_number_id")
+  /// As Meta shows the number and its verified business name (screens only).
+  displayPhone     String           @map("display_phone")
+  verifiedName     String?          @map("verified_name")
+  /// The business token and the number's two-step PIN as ONE SecretBoxPort sealed value (owner: firm, purpose
+  /// "whatsapp"), never plain: the migration's CHECK admits only `sb1.v<n>.…` or `fake1.v<n>.…`. Never logged or answered.
+  credential       String
+  /// "CA" when Meta keeps this number's messages in Canada (local storage); null when Meta does not offer it (the US).
+  dataRegion       String?          @map("data_region")
+  status           FoWhatsAppStatus @default(CONNECTED)
+  connectedBy      String           @map("connected_by") @db.Uuid
+  connectedAt      DateTime         @default(now()) @map("connected_at") @db.Timestamptz
+  templatesSyncedAt DateTime?       @map("templates_synced_at") @db.Timestamptz
+  updatedAt        DateTime         @default(now()) @updatedAt @map("updated_at") @db.Timestamptz
+
+  firm      PlatformFirm         @relation(fields: [firmId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  templates FoWhatsAppTemplate[]
+
+  @@unique([firmId, id])
+  @@map("fo_whatsapp_account")
+}
+
+/// One template of the firm's account as Meta last gave it (FO-11 (c)); only APPROVED ones are ever sent (PR 3).
+model FoWhatsAppTemplate {
+  id         String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  firmId     String   @map("firm_id") @db.Uuid
+  accountId  String   @map("account_id") @db.Uuid
+  name       String
+  language   String
+  /// Meta's words: APPROVED, PENDING, REJECTED, PAUSED, DISABLED, IN_APPEAL, or OTHER for one we do not know.
+  status     String
+  /// MARKETING, UTILITY, AUTHENTICATION or OTHER.
+  category   String
+  bodyParams Int      @map("body_params")
+  /// Named parameters ({{first_name}}) in order of first use; empty for numbered ones.
+  namedParams String[] @default([]) @map("named_params")
+  body       String?
+  syncedAt   DateTime @map("synced_at") @db.Timestamptz
+
+  account FoWhatsAppAccount @relation(fields: [firmId, accountId], references: [firmId, id], onDelete: Cascade, onUpdate: Restrict)
+
+  @@unique([firmId, accountId, name, language])
+  @@map("fo_whatsapp_template")
+}
+
+// front-office-whatsapp.prisma — WhatsApp messages a firm receives. Owner: front office. Built for FO-11 part (d) (L-11i).
+// One file per area (DB-SPLIT, studio/DEVELOPING.md): never edit another area's file without its owner.
+//
+// FO-11 (d) (BACKLOG row FO-11; P-574 (4); AG-10 channels): one insert-only row per WhatsApp message a person sent to the
+// firm's own WhatsApp Business number, written by the verified webhook (api/src/front-office/whatsapp/webhook.ts) after
+// Meta's signature checks. One row per Meta message id (wamid) in a firm, so a redelivered event lands once. person_id
+// names the firm's fo_person whose phone matches the sender (a plain uuid, checked by a trigger in the migration, as
+// fo_portal_activity_event); null when no one, or more than one person, has that number (never attached to a guess).
+// The words are the person's own and stay in this table: never in an audit line, an event or a log.
+
+/// One WhatsApp message a person sent to the firm. Never changed or removed.
+model FoWaMessage {
+  id            String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  firmId        String    @map("firm_id") @db.Uuid
+  /// The firm's fo_person with this number (checked by fo_whatsapp_message_ok); null: unmatched.
+  personId      String?   @map("person_id") @db.Uuid
+  /// Meta's message id (wamid.…): one row per id in a firm.
+  wamid         String
+  /// The firm's WhatsApp number the message came to (Meta's phone_number_id).
+  phoneNumberId String    @map("phone_number_id")
+  /// The sender's number in E.164 (+ and digits).
+  fromE164      String    @map("from_e164")
+  /// Meta's message type: text, image, button, interactive … (lower case).
+  kind          String
+  /// The text, for a text, a button or a reply (kept up to 65536 characters); null for media (the file is fetched by a later row).
+  body          String?
+  /// When Meta says the person sent it.
+  sentAt        DateTime  @map("sent_at") @db.Timestamptz
+  createdAt     DateTime  @default(now()) @map("created_at") @db.Timestamptz
+
+  @@unique([firmId, wamid])
+  @@index([firmId, personId, sentAt(sort: Desc)])
+  @@index([firmId, fromE164])
+  @@map("fo_wa_message")
+}

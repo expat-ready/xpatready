@@ -60,10 +60,10 @@ const step = (name, ok, detail) => { ok ? pass++ : fail++; console.log(`${ok ? "
     const dlg = p.getByRole("dialog"); await dlg.waitFor({ timeout: 15000 });
     if (await p.getByLabel("Type RESET to confirm").count()) await p.getByLabel("Type RESET to confirm").fill("RESET");
     await dlg.locator("[data-start-go]").click();
-    await p.waitForURL((u) => u.pathname === "/", { timeout: 600000 });
+    await p.waitForURL((u) => u.pathname === "/content", { timeout: 600000 });
     await p.getByRole("heading", { level: 1 }).first().waitFor({ timeout: 30000 });
     await p.getByText("Visitor visa", { exact: false }).first().waitFor({ timeout: 30000 }); // review m2: the cards, not their skeletons
-    step("gate A: door 2 loads the configured checkpoint and lands on Immigration programs", new URL(p.url()).pathname === "/" && await p.evaluate(() => localStorage.getItem("xr-actor")) === "user-A", p.url());
+    step("gate A: door 2 loads the configured checkpoint and lands on Immigration programs", new URL(p.url()).pathname === "/content" && await p.evaluate(() => localStorage.getItem("xr-actor")) === "user-A", p.url());
     await p.screenshot({ path: path.join(SHOTS, "..", "..", "BK-5-start-page", "screenshots", "bk5-pr2-02-door2-landed-1440.png") });
     const rows = (await api("/catalogue?pathway=INDIVIDUAL&filter=all")).body?.rows ?? [];
     ID = rows.find((r) => r.combinationId && /Visitor visa/.test(r.label ?? r.name ?? ""))?.combinationId;

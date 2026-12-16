@@ -31,7 +31,7 @@
 // (I1, 3 Nov) the .md files the app or a suite reads as data: the AI prompts (prototype/**/prompts/*.md), api/src/**/*.md
 // (the features guide) and test fixtures, which go through the graph; and official-sources/ (the app reads its
 // manifests and PDFs at start): all. Of product/tools/ only the files that decide how the suites run choose everything
-// (run-suites.sh, this file, cloud-setup.sh, lane.sh, change-kind.sh, ci-memory.mjs, pr-suites-plan.sh); of .github/
+// (run-suites.sh, this file, cloud-setup.sh, lane.sh, change-kind.sh, ci-memory.mjs, pr-suites-plan.sh, risk-suites.py and its map); of .github/
 // only workflows/ci.yml and workflows/pr-suites.yml (E2: a change to how a PR's suites run runs them, report only).
 // --direct (I1, a PR check that leaves the full set to the merge queue, P-291 (3)): never ALL and never "every browser
 // suite"; a file that would choose everything chooses the suites that import it (through test helpers) or name it.
@@ -60,7 +60,10 @@ import { execSync } from "node:child_process";
 const ROOT = execSync("git rev-parse --show-toplevel", { encoding: "utf8" }).trim();
 const P = "ai-workers/problem-1-pathway-setup-and-form-filling", PR = `${P}/prototype`, S = `${PR}/studio`;
 const SKIP = new Set(["check_catalogue_scale.cjs"]);   // as in run-suites.sh: not a regression suite
-const SMOKE = ["check_engine.ts", "check_case_engine.ts", "check_w1_structure.ts", "check_screen01_api.ts", "check_w1_start_setup.ts", "check_dv_backbone_browser.cjs"];
+// check_ir12_claims.ts, IR-12 BR-2 (Lead on #5855, option (a)): the landing's claims rest only on Works rows of
+// qa/CAPABILITIES.md. A pure text check (no server, under 1 s) on every code change, so CAPABILITIES.md stays a record
+// (below). Keep SMOKE on one line: test-spd-2.sh reads it with a one-line sed.
+const SMOKE = ["check_engine.ts", "check_case_engine.ts", "check_w1_structure.ts", "check_screen01_api.ts", "check_w1_start_setup.ts", "check_dv_backbone_browser.cjs", "check_ir12_claims.ts"];
 // Lead 12, founder 24 Nov 00:4x IST: two pure guards (no server, no database; measured ~12 s and ~2 s) that read engine/,
 // api/src/ and p2/ as text always run for a change there, --direct included: 2 of 2 product reds that night were these.
 const GUARDS = ["check_b164_no_engine_keys.ts", "check_irm_editions.ts"];
@@ -70,7 +73,7 @@ const RUNTIME_GROUP = ["check_runtime_r1c.cjs", "check_runtime_r1d.ts", "check_r
 const DOCS0 = /\.(md|txt|png|jpe?g|gif|webp|svg|pdf)$/i;
 const DATA_MD = new RegExp(`^${P}/prototype/(.*/)?prompts/|^${P}/prototype/studio/(api/src|tests/fixtures)/`);
 const DOCS = { test: (f) => DOCS0.test(f) && !DATA_MD.test(f) && !f.startsWith(`${P}/official-sources/`) || /^ai-workers\/[^/]+\/official-sources\/.*\.md$/i.test(f) };
-const SUITE_TOOLS = /\/product\/tools\/(run-suites\.sh|select-suites\.mjs|cloud-setup\.sh|lane\.sh|change-kind\.sh|ci-memory\.mjs|pr-suites-plan\.sh)$/;
+const SUITE_TOOLS = /\/product\/tools\/(run-suites\.sh|select-suites\.mjs|cloud-setup\.sh|lane\.sh|change-kind\.sh|ci-memory\.mjs|pr-suites-plan\.sh|risk-suites\.py|risk-suites\.tsv)$/;
 const DIRECT = process.argv.includes("--direct"), WHY = process.argv.includes("--why");
 
 const texts = new Map();
@@ -215,6 +218,11 @@ for (const m of appSrc.matchAll(/import\s+(?:type\s+)?\{([^}]+)\}\s+from\s+"(@\/
   const f = [...importsOf(APP)].find((x) => x.startsWith(`${S}/web/src/${m[2].slice(2)}.`) || x.startsWith(`${S}/web/src/${m[2].slice(2)}/index.`));
   if (f) appImports.set(f, m[1].split(",").map((s) => s.trim().replace(/^type\s+/, "").split(/\s+as\s+/).pop()).filter(Boolean));
 }
+// ADOPT-04: a page App.tsx loads on first use (const X = lazyPage(() => import("@/pages/x").then(...))) is its import too.
+for (const m of appSrc.matchAll(/const\s+([A-Z][A-Za-z0-9_]*)\s*=\s*lazyPage\(\s*(?:async\s*)?\(\)\s*=>[^;]*?import\(\s*"(@\/[^"]+)"\s*\)/g)) {
+  const f = [...importsOf(APP)].find((x) => x.startsWith(`${S}/web/src/${m[2].slice(2)}.`) || x.startsWith(`${S}/web/src/${m[2].slice(2)}/index.`));
+  if (f) appImports.set(f, [...(appImports.get(f) ?? []), m[1]]);
+}
 const webFiles = walk(`${S}/web/src`).filter((f) => /\.(tsx?|mjs)$/.test(f));
 function webPick(f) {
   const rel = f.slice(`${S}/web/`.length);
@@ -356,6 +364,11 @@ function graph() {
   // everything when they change).
   files = [...new Set([...files.filter((f) => f && !/\/(node_modules|dist|var)\//.test(f) && SCAN.test(f) && !/(^|\/)(tsconfig[^/]*|package(-lock)?)\.json$/.test(f)), ...RUNNERS])];
   const users = new Map(), names = new Map(), segs = new Map(), segOf = new Map();
+  // SELECT-FOLDER-EXACT (#6564): a path built to one exact file, join(STUDIO, "tools", "isolated.sh"), uses that file (its
+  // name edge), not the folder: its folder words go to the file's own words, never to the folder edges. Exact: the last
+  // argument is a plain quoted name a file in the repository has (no glob, no ${}).
+  const known = new Set(files.filter(Boolean).map((f) => basename(f)));
+  const EXACT_PATH = /\b(?:join|resolve)\s*\(([^()]*)\)/g, LIT = /^\s*(?:"([^"\\\n]*)"|'([^'\\\n]*)')\s*$/;
   const put = (m, k, v) => { if (!m.has(k)) m.set(k, new Set()); m.get(k).add(v); };
   for (const x of files) {
     if (/\.json$/.test(x)) { try { if (statSync(join(ROOT, x)).size > 256 << 10) continue; } catch { continue; } }
@@ -375,7 +388,15 @@ function graph() {
     for (const w of t.split(/[^A-Za-z0-9_.-]+/)) { const n = w.replace(/^\.+|\.+$/g, ""); if (n.includes(".")) put(names, n, x); }
     // A folder is used only by a file that lists folders (readdirSync, globSync, walk, under) or builds a file name in
     // one (a template string, \`p1/inventory/${f}.json\`); a file that names its files one by one uses only those.
-    const mine = new Set(), lists = /\b(readdirSync|readdir|opendirSync|globSync|glob|walk|under|listdir|os\.walk|iterdir|rglob)\s*\(/.test(t);
+    const mine = new Set();
+    t = t.replace(EXACT_PATH, (call, args) => {
+      const parts = args.split(","), last = LIT.exec(parts[parts.length - 1] ?? "");
+      const name = last && (last[1] ?? last[2]);
+      if (!name || !known.has(name) || !/^[A-Za-z0-9_-][A-Za-z0-9_.-]*\.[A-Za-z0-9]+$/.test(name)) return call;
+      for (const q of parts) { const m = LIT.exec(q); if (m) for (const g of (m[1] ?? m[2]).split("/")) if (/^[A-Za-z0-9_.-]+$/.test(g)) mine.add(g); }
+      return "";
+    });
+    const lists = /\b(readdirSync|readdir|opendirSync|globSync|glob|walk|under|listdir|os\.walk|iterdir|rglob)\s*\(/.test(t);
     for (const m of t.matchAll(/"((?:[^"\\\n]|\\.)*)"|'((?:[^'\\\n]|\\.)*)'|`([^`]*)`/g)) {
       const str = m[1] ?? m[2] ?? m[3] ?? "", dyn = m[3] !== undefined && /\$\{/.test(str);
       for (const g of str.split(/\/|\$\{[^}]*\}/)) if (/^[A-Za-z0-9_.-]+$/.test(g)) { mine.add(g); if (lists || dyn) put(segs, g, x); }
@@ -590,7 +611,11 @@ for (const f of changed) {
     // only in a comment, it chooses that suite (I1 review). Other docs choose nothing.
     // The name must be a quoted string in the code and its folder's name must appear there too (README.md, notes.md).
     if (/\.md$/i.test(f)) { const named = new RegExp(`["'\`/]${esc(basename(f))}["'\`]`), dir = new RegExp(`["'\`/]${esc(basename(dirname(f)))}["'\`/]`);
-      for (const [n] of text) { const c = codeText(n); if (named.test(c) && dir.test(c)) add(n, `reads ${basename(dirname(f))}/${basename(f)}`); } }
+      // qa/CAPABILITIES.md read by a smoke suite (check_ir12_claims.ts) only: that suite runs on every code change anyway,
+      // so its reason stays smoke and the record stays a record (P-664: a qa verdict joins the verdicts queue). It is still
+      // chosen, never left out. Any other record a suite reads, smoke or not, makes the change code (STAND-INS.md).
+      const smokeRecord = f === `${P}/product/qa/CAPABILITIES.md`;
+      for (const [n] of text) { const c = codeText(n); if (named.test(c) && dir.test(c)) add(n, smokeRecord && SMOKE.includes(n) ? "smoke" : `reads ${basename(dirname(f))}/${basename(f)}`); } }
     continue;
   }
   // A suite that reads a source file as text names it; one that reads a whole folder reads every file in it.

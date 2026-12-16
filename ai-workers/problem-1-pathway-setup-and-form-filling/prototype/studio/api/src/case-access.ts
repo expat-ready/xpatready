@@ -10,6 +10,11 @@
 import { Prisma, type PrismaClient } from "@prisma/client";
 import { firmScope } from "./platform/firm-scope.ts";
 import { holdsKey } from "./platform/identity/catalogue.ts";
+// Types only (CI #6409 parts (3), check_fo7q_parties.ts): a value import would load core.ts, which reads DATABASE_URL once
+// when loaded, from every module that imports this rule (the money reads), before a suite sets its own database.
+import type { Actor, StaffActor } from "./core.ts";
+/** The same test as core.ts isStaffActor, kept here so this rule module never loads core.ts. */
+const isStaffActor = (a: Actor): a is StaffActor => (a as { persona: string }).persona === "staff" && "staff" in a;
 
 export const CASE_VIEW_ALL = "agent/case:view.all", CASE_VIEW_OWN = "agent/case:view.own";
 type Reader = PrismaClient | Prisma.TransactionClient;
@@ -64,4 +69,26 @@ export async function staffWhoMaySee(db: Reader, firmId: string, caseId: string)
        and (${holds(CASE_VIEW_ALL)} or (${holds(CASE_VIEW_OWN)} and (own.file_owner or own.team)))
      order by (own.file_owner or own.team) desc, s.display_name, s.id`;
   return rows.map((r) => ({ staffId: r.id, name: r.name, onCase: r.on_case }));
+}
+
+// IJ-1 (P-841): a signed-in staff member (core.ts StaffActor) sees the cases their keys allow, by the one rule above, with
+// the session's own keys; a simulated person keeps today's firm rule (these add nothing for them).
+/** The person's scope as a filter on Case: none for a simulated person; the session's `caseScope` for a staff member. */
+export async function staffCaseWhere(db: Reader, a: Actor): Promise<Prisma.CaseWhereInput> {
+  if (!isStaffActor(a)) return {};
+  return caseScopeWhere(await caseScope(db, { firmId: a.staff.firmId, staffId: a.staff.staffId, keys: a.staff.keys }));
+}
+/** May this person see this case? Always for a simulated person (the firm rule decides, as today); for a staff member,
+ *  their scope, in one read. */
+export async function staffMaySee(db: Reader, a: Actor, caseId: string): Promise<boolean> {
+  if (!isStaffActor(a)) return true;
+  return !!(await db.case.findFirst({ where: { AND: [{ id: caseId }, await staffCaseWhere(db, a)] }, select: { id: true } }));
+}
+/** IJ-1 (breaker M2): a staff member who sees only their own cases opens a case only when they are on its opening team
+ *  (by their staff or actor id), so a case they open is never written out of their sight. True: refuse the opening. */
+export async function staffWouldNotSee(db: Reader, a: Actor, team: readonly string[]): Promise<boolean> {
+  if (!isStaffActor(a)) return false;
+  const s = await caseScope(db, { firmId: a.staff.firmId, staffId: a.staff.staffId, keys: a.staff.keys });
+  if (s.all) return false;
+  return !s.own || !team.some((t) => t === a.staff.staffId || t === a.id);
 }

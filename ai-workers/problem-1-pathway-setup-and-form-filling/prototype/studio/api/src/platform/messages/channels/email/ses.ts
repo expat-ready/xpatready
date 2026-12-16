@@ -25,7 +25,7 @@ export type SesOptions = {
   requestHandler?: SESv2ClientConfig["requestHandler"];
   configurationSet?: string;
   /** The SES-verified sending address (the firm's name stays the display name). None set → nothing is sent (review:
-   *  PLATFORM_FROM is a Sample address SES would refuse); a later PF-24 setting supplies it. */
+   *  PLATFORM_FROM is a Sample address SES would refuse); PLATFORM_SES_SENDER supplies it (SES-SENDER, R1.1). */
   sender?: string;
 };
 

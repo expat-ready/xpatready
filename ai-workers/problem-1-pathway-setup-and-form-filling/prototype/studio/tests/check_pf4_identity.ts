@@ -20,6 +20,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { runContract } from "../ports/contracts/contract.ts";
 import { identityPortContract } from "../ports/contracts/identity-port.contract.ts";
+import { freeSampleSeat } from "./lib/sample-seat.ts";   // SE-2
 
 const STUDIO = join(import.meta.dirname, ".."), MIG = join(STUDIO, "prisma", "migrations");
 const PORT = Number(process.argv[2] ?? 4541), BASE = `http://localhost:${PORT}`, COPY_DB = process.env.STUDIO_DB ?? "xr_studio_pf4";
@@ -96,7 +97,10 @@ async function makeApp(port: unknown, extra: unknown[] = []) {
 const apps: { close(): Promise<void> }[] = [];
 try {
   const seeded = await seedSampleFirms(db);
-  ok("setup: PF-3's Sample seed in the scratch database (2 firms, 4 staff)", seeded.firmsAdded === 2 && seeded.staffAdded === 4, seeded);
+  ok("setup: PF-3's Sample seed in the scratch database (2 firms, 5 staff; SE-2 added the front office person)", seeded.firmsAdded === 2 && seeded.staffAdded === 5, seeded);
+  // SE-2 (Lead 7 on #6896): the seat steps below count the Sample firm as 4 seated people; the front office person's seat is freed
+  // (tests/lib/sample-seat.ts), so their 4-of-5 and 5-of-5 arithmetic is unchanged.
+  freeSampleSeat((q) => sql(DB, q));
   const firm = async (key: string) => (await db.platformFirm.findUniqueOrThrow({ where: { key } })).id;
   const staffId = async (actorId: string) => (await db.platformStaff.findFirstOrThrow({ where: { actorId } })).id;
   const FIRM_A = await firm("sample-firm"), FIRM_B = await firm("sample-solo");
@@ -186,7 +190,13 @@ try {
   const access = (o: Record<string, unknown> = {}) => jwt({ sub: "cognito-sub-T", iss: ISS, client_id: CLIENT, token_use: "access", scope: "aws.cognito.signin.user.admin", auth_time: nowS() - 30, iat: nowS() - 30, exp: nowS() + 3600, jti: randomUUID(), origin_jti: randomUUID(), username: "t", ...o });
   await db.platformStaff.update({ where: { id: T }, data: { identitySubject: "cognito-sub-T" } });
   const C = await makeApp(cognito); apps.push(C.app);
-  const cGood = await call(C.base, "GET", "/api/platform/me", { token: access() });
+  // R1.5 PF-4bp-lim: a new Cognito sign-in counts only once one of our doors let it through (sign-in.ts, passkey-door.ts call
+  // signedInAtDoor with Cognito's token); a token whose sign-in no door recorded is refused at the guard.
+  const atDoor = (t: string) => C.app.get(PlatformIdentity).signedInAtDoor(t);
+  const doorless = await call(C.base, "GET", "/api/platform/me", { token: access() });
+  ok("R1.5 PF-4bp-lim fail: Cognito path — a valid access token whose sign-in no door recorded → 401 SIGN_IN_REFUSED at the guard", doorless.status === 401 && doorless.body.code === "SIGN_IN_REFUSED", doorless);
+  const tGood = access(); await atDoor(tGood);
+  const cGood = await call(C.base, "GET", "/api/platform/me", { token: tGood });
   ok("PF-4 pass: Cognito path — an access token signed by the pool's (test) key, right issuer and client, maps to its staff member", cGood.status === 200 && cGood.body.staffId === T && cGood.body.via === "cognito", cGood);
   const cases: [string, string, (b: any) => boolean][] = [
     ["wrong issuer", access({ iss: "https://cognito-idp.ca-central-1.amazonaws.com/ca-central-1_Other" }), (b) => /another sign-in service/.test(b.detail)],
@@ -198,12 +208,12 @@ try {
   ];
   for (const [what, token, why] of cases) { const r = await call(C.base, "GET", "/api/platform/me", { token }); ok(`PF-4 fail: Cognito path — ${what} → 401`, r.status === 401 && why(r.body), r); }
   const cOlder = access({ auth_time: nowS() - 600, iat: nowS() - 60 });
-  const cNewer = access({ auth_time: nowS() - 5 });
+  const cNewer = access({ auth_time: nowS() - 5 }); await atDoor(cNewer);
   const newer = await call(C.base, "GET", "/api/platform/me", { token: cNewer }), older = await call(C.base, "GET", "/api/platform/me", { token: cOlder });
   ok("PF-4 pass/fail: Cognito path — a newer sign-in works and ends the older session (\"You signed in on another device\")", newer.status === 200 && older.status === 401 && older.body.detail === ANOTHER_DEVICE, [newer.status, older.body]);
   const fresh = await db.platformStaff.create({ data: { firmId: FIRM_B, email: "cognito.new@sample-solo.example.com", displayName: "New person (Sample)", status: "ACTIVE", identitySubject: "cognito-sub-new" } });
   await db.platformRoleGrant.create({ data: { firmId: FIRM_B, staffId: fresh.id, role: "READ_ONLY", grantedBy: "check" } });
-  const deviceA = access({ sub: "cognito-sub-new", auth_time: nowS() - 600, iat: nowS() - 60 }), deviceB = access({ sub: "cognito-sub-new", auth_time: nowS() - 60 });
+  const deviceA = access({ sub: "cognito-sub-new", auth_time: nowS() - 600, iat: nowS() - 60 }), deviceB = access({ sub: "cognito-sub-new", auth_time: nowS() - 60 }); await atDoor(deviceB);
   const firstB = await call(C.base, "GET", "/api/platform/me", { token: deviceB }), thenA = await call(C.base, "GET", "/api/platform/me", { token: deviceA });
   ok("PF-4 fail (review r2-m1): a never-used account's first sign-ins — device B (newer) calls first, then device A (older, never used) is refused \"You signed in on another device\"",
     firstB.status === 200 && thenA.status === 401 && thenA.body.detail === ANOTHER_DEVICE, [firstB.status, thenA.body]);
@@ -496,7 +506,7 @@ try {
   let seedRuns = 0; const spy = async () => { seedRuns++; return {} as never; };
   // PF-24w: the seed reads PF-24's loader, so a production configuration is a complete one (every value made by this run).
   const hex = (n: number) => randomBytes(n).toString("hex").slice(0, n);
-  const PROD = { PLATFORM_ENVIRONMENT: "production", DATABASE_URL: urlOf(DB), PLATFORM_COGNITO_USER_POOL_ID: `ca-central-1_${hex(9)}`, PLATFORM_COGNITO_CLIENT_ID: hex(26), PLATFORM_STRIPE_SECRET_KEY: ["sk", "test", hex(32)].join("_"), PLATFORM_STRIPE_WEBHOOK_SECRET: ["whsec", hex(32)].join("_"), PLATFORM_SES_REGION: "ca-central-1", PLATFORM_BOLDSIGN_API_KEY: hex(40), PLATFORM_ZOOM_CLIENT_ID: hex(22), PLATFORM_ZOOM_CLIENT_SECRET: hex(32), PLATFORM_ZOOM_WEBHOOK_SECRET_TOKEN: hex(22), PLATFORM_SECRET_BOX_KEYS: `1:${randomBytes(32).toString("base64")}`, PLATFORM_SECRET_BOX_KEY_VERSION: "1" };
+  const PROD = { PLATFORM_ENVIRONMENT: "production", DATABASE_URL: urlOf(DB), PLATFORM_COGNITO_USER_POOL_ID: `ca-central-1_${hex(9)}`, PLATFORM_COGNITO_CLIENT_ID: hex(26), PLATFORM_STRIPE_SECRET_KEY: ["sk", "test", hex(32)].join("_"), PLATFORM_STRIPE_WEBHOOK_SECRET: ["whsec", hex(32)].join("_"), PLATFORM_SES_REGION: "ca-central-1", PLATFORM_SES_SENDER: "no-reply@sample.example", PLATFORM_BOLDSIGN_API_KEY: hex(40), PLATFORM_ZOOM_CLIENT_ID: hex(22), PLATFORM_ZOOM_CLIENT_SECRET: hex(32), PLATFORM_ZOOM_WEBHOOK_SECRET_TOKEN: hex(22), PLATFORM_SECRET_BOX_KEYS: `1:${randomBytes(32).toString("base64")}`, PLATFORM_SECRET_BOX_KEY_VERSION: "1" };
   ok("PF-4 fail (P-571 (2)): a production configuration never runs the Sample seed, even with the setting on", !sampleSeedDecision({ ...PROD, PLATFORM_SAMPLE_SEED: "on" }).run && (await seedSampleOnStart({ ...PROD, PLATFORM_SAMPLE_SEED: "on" }, spy)) === null && seedRuns === 0);
   ok("PF-4 fail: the setting defaults off (unset → no seed)", !sampleSeedDecision({ PLATFORM_ENVIRONMENT: "local" }).run && (await seedSampleOnStart({ PLATFORM_ENVIRONMENT: "local" }, spy)) === null && seedRuns === 0);
   ok("PF-4 fail: an unknown value of the setting stops the start-up with its name (never the value, PF-24w)", await throwsLike(() => sampleSeedDecision({ PLATFORM_ENVIRONMENT: "local", PLATFORM_SAMPLE_SEED: "yes" }), (e) => /PLATFORM_SAMPLE_SEED is set but not valid/.test(String(e)) && !/yes/.test(String(e))));

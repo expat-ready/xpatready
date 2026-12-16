@@ -2,30 +2,36 @@
 // ExpatReady, /system/privacy/requests/:id. Its facts, its steps in order (each by our staff member's name, or the daily
 // check), and its next moves: only those the API accepts from its status (Overdue is never chosen: the daily check sets
 // it). Completing asks what was done; a note is optional (@SystemChange, BR-7). The API's refusals show in its words.
+// HUMAN-REVIEW-1: a Human review shows what is to be reviewed and, once completed, the outcome; completing one asks
+// whether the result was kept or changed.
 import * as React from "react";
 import { Link, useParams, useSearchParams } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Button, Dialog, Field, Notice, Textarea } from "@/components/ui/controls";
+import { Button, Dialog, Field, Notice, Select, Textarea } from "@/components/ui/controls";
 import { cn } from "@/lib/utils";
 import { SystemFrame, useSystemStaff } from "../frame";
 import { systemApi, SystemApiError, useSystemToken } from "../session";
 import { actorWords, firmWords, momentUtc } from "./contract";
-import { dayWords, DSR_KEY, dueWords, moveWords, MOVES, REQUEST_COPY as C, REQUEST_STATUS_WORDS, requestFieldErrors, RequestOne, stepWords, torontoToday, TYPE_WORDS } from "./requests";
+import { dayWords, DSR_KEY, dueWords, moveWords, MOVES, REQUEST_COPY as C, REQUEST_STATUS_WORDS, requestFieldErrors, RequestOne, REVIEW_KIND_WORDS, REVIEW_OUTCOME_WORDS, REVIEW_OUTCOMES, stepWords, torontoToday, TYPE_WORDS } from "./requests";
 
 type Move = "IN_PROGRESS" | "COMPLETED" | "HELD";
 const Row = ({ label, children }: { label: string; children: React.ReactNode }) => (
   <div className="grid gap-1 py-1.5 sm:grid-cols-[12rem_1fr]"><dt className="text-xs font-medium text-text-muted">{label}</dt><dd className="text-sm [overflow-wrap:anywhere] whitespace-pre-line">{children}</dd></div>
 );
 
-function MoveDialog({ id, from, move, onOpenChange, onMoved, onStale, returnFocus }: { id: string; from: RequestOne["status"]; move: Move | null; onOpenChange: (o: boolean) => void; onMoved: (m: Move) => void; onStale: (words: string) => void; returnFocus: () => HTMLElement | null }) {
-  const [actions, setActions] = React.useState(""), [note, setNote] = React.useState(""), [errors, setErrors] = React.useState<Record<string, string>>({}), [busy, setBusy] = React.useState(false);
+function MoveDialog({ id, from, review, move, onOpenChange, onMoved, onStale, returnFocus }: { id: string; from: RequestOne["status"]; review: boolean; move: Move | null; onOpenChange: (o: boolean) => void; onMoved: (m: Move) => void; onStale: (words: string) => void; returnFocus: () => HTMLElement | null }) {
+  const [actions, setActions] = React.useState(""), [note, setNote] = React.useState(""), [outcome, setOutcome] = React.useState(""), [errors, setErrors] = React.useState<Record<string, string>>({}), [busy, setBusy] = React.useState(false);
   const form = React.useRef<HTMLFormElement>(null);
-  React.useEffect(() => { if (move) { setActions(""); setNote(""); setErrors({}); } }, [move]);
+  React.useEffect(() => { if (move) { setActions(""); setNote(""); setOutcome(""); setErrors({}); } }, [move]);
   React.useEffect(() => { if (Object.keys(errors).length) form.current?.querySelector<HTMLElement>("[aria-invalid=true]")?.focus(); }, [errors]);
   const go = async (e: React.FormEvent) => {
-    e.preventDefault(); if (busy || !move) return; setBusy(true); setErrors({});
+    e.preventDefault(); if (busy || !move) return;
+    // Review nit 1: both missing are named at once (the API's own words), not one per try.
+    if (move === "COMPLETED" && review && !outcome) { setErrors({ outcome: C.outcomeNeeded, ...(actions.trim() ? {} : { actionsTaken: "Say what was done to complete it." }) }); return; }
+    setBusy(true); setErrors({});
     const body: Record<string, unknown> = { status: move };
     if (move === "COMPLETED") body.actionsTaken = actions;   // sent as typed: an empty one is the API's field error
+    if (move === "COMPLETED" && review && outcome) body.outcome = outcome;   // none chosen: the API says "Say whether the result was kept or changed."
     if (note.trim()) body.note = note;
     try {
       // Break M1 (#3818): the request is read again first; moved by someone else since this dialog opened → nothing is sent.
@@ -43,6 +49,8 @@ function MoveDialog({ id, from, move, onOpenChange, onMoved, onStale, returnFocu
     <Dialog open={!!move} onOpenChange={onOpenChange} guard title={move ? `${moveWords(from, move)}?` : ""} description={move === "COMPLETED" ? C.actionsHint : move === "HELD" ? C.heldLead : undefined} returnFocus={returnFocus}
       footer={<><Button type="button" variant="outline" onClick={() => onOpenChange(false)}>Cancel</Button><Button type="submit" form="move-request" busy={busy} data-move-send>{move ? moveWords(from, move) : ""}</Button></>}>
       <form id="move-request" ref={form} onSubmit={go} noValidate className="flex flex-col gap-4">
+        {move === "COMPLETED" && review ? <Field label="Outcome of the review" hint={C.outcomeHint} error={errors.outcome}><Select value={outcome} onChange={(e) => { setOutcome(e.target.value); setErrors((o) => { const r = { ...o }; delete r.outcome; return r; }); }} aria-invalid={errors.outcome ? true : undefined} data-field="outcome">
+          <option value="">Choose…</option>{REVIEW_OUTCOMES.map((o) => <option key={o} value={o}>{REVIEW_OUTCOME_WORDS[o]}</option>)}</Select></Field> : null}
         {move === "COMPLETED" ? <Field label="What was done" error={errors.actionsTaken}><Textarea rows={3} value={actions} onChange={(e) => { setActions(e.target.value); setErrors(({ actionsTaken: _g, ...r }) => r); }} aria-invalid={errors.actionsTaken ? true : undefined} data-field="actionsTaken" /></Field> : null}
         <Field label="Note" hint={C.noteHint} error={errors.note}><Textarea rows={2} value={note} onChange={(e) => setNote(e.target.value)} aria-invalid={errors.note ? true : undefined} data-field="note" /></Field>
         {errors.other ? <Notice tone="danger"><span data-move-error>{errors.other}</span></Notice> : null}
@@ -89,6 +97,8 @@ function RequestBody() {
           <Row label="Received on"><time dateTime={r.receivedOn}>{dayWords(r.receivedOn)}</time></Row>
           <Row label="Target date"><time dateTime={r.targetDate} data-target-date>{dayWords(r.targetDate)}</time> (30 days after receipt; our own reminder)</Row>
           {r.firmId ? <Row label="Firm">{firmWords({ id: r.firmId, name: r.firmName })}</Row> : null}
+          {r.review ? <Row label="To review"><span data-review-kind={r.review.kind}>{REVIEW_KIND_WORDS[r.review.kind]}</span><span className="block" data-review-ref>{r.review.ref}</span></Row> : null}
+          {r.review?.outcome ? <Row label="Outcome"><span data-review-outcome={r.review.outcome}>{REVIEW_OUTCOME_WORDS[r.review.outcome]}</span></Row> : null}
           {r.personId ? <Row label="Person record"><code className="select-all font-mono text-xs [overflow-wrap:anywhere]" data-person-id>{r.personId}</code><span className="block text-xs text-text-muted">{C.personCopy}</span></Row> : null}
           {r.actionsTaken ? <Row label="What was done"><span data-actions-taken>{r.actionsTaken}</span></Row> : null}
           {r.completedOn ? <Row label="Completed on"><time dateTime={r.completedOn}>{dayWords(r.completedOn)}</time></Row> : null}
@@ -105,7 +115,7 @@ function RequestBody() {
           </li>)}
         </ol>
       </section>
-      {manage ? <MoveDialog id={r.id} from={openedAt} move={move} onOpenChange={(o) => { if (!o) setMove(null); }} onMoved={moved} onStale={stale} returnFocus={() => (done || doneLine.current?.textContent ? doneLine.current : actionsRef.current?.querySelector("button")) ?? heading.current} /> : null}
+      {manage ? <MoveDialog id={r.id} from={openedAt} review={r.type === "HUMAN_REVIEW"} move={move} onOpenChange={(o) => { if (!o) setMove(null); }} onMoved={moved} onStale={stale} returnFocus={() => (done || doneLine.current?.textContent ? doneLine.current : actionsRef.current?.querySelector("button")) ?? heading.current} /> : null}
     </div>
   );
 }

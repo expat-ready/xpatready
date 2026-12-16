@@ -29,6 +29,7 @@ import { chromium, type Browser, type Locator, type Page } from "playwright";
 import { seedSampleFirmsFrontOffice } from "../api/src/front-office/firm-seed.ts";
 import { client, recorder } from "./runtime/api.ts";
 import launchLib from "../acceptance/lib/launch-options.cjs";
+import { autoConfirm } from "./lib/confirm-dialog.ts";   // IR-15: the app's own confirm dialog
 const { default: AxeBuilder } = createRequire(import.meta.url)("@axe-core/playwright") as typeof import("@axe-core/playwright");
 
 const [PORT, DBNAME] = [Number(process.argv[2] ?? 4753), process.argv[3] ?? "xr_studio_fo7s3a2"];
@@ -96,6 +97,7 @@ const tab = async (token: string, width = 1440) => {
   await ctx.addInitScript((t) => { sessionStorage.setItem("xr-staff-session", JSON.stringify({ token: t, expiresAt: Date.now() + 3_600_000 })); }, token);
   const p = await ctx.newPage(); p.on("pageerror", (e) => errs.push(e.message));
   p.on("dialog", (d) => void d.accept().catch(() => undefined));
+  await autoConfirm(p, true);   // IR-15: "Discard …?" in the app's own dialog: yes
   return p;
 };
 const invoices = async (p: Page) => { await p.goto(`${BASE}/money/invoices`); await p.locator("[data-invoice-row], [data-empty], [data-invoices-refused]").first().waitFor({ timeout: 60_000 }); };

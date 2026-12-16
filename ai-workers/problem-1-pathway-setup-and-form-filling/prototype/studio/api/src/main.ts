@@ -33,7 +33,7 @@ import { FormMasters, FormMastersController } from "./form-masters.ts";
 import { RuleFacts, RuleFactsController } from "./rule-facts.ts";
 import { Runtime, RuntimeController } from "./runtime.ts";
 import { Team, TeamController } from "./team.ts";
-import { firmOfActor } from "./firms.ts";
+import { firmKeyOfActor } from "./firms.ts";
 import { CaseForms, CaseFormsController, MAX_VALIDATED_MB } from "./fill-case.ts";
 import { Sources } from "./sources.ts";
 import { Lifecycle } from "./lifecycle.ts";
@@ -100,7 +100,7 @@ class StudioController {
   @CaseRead() @Get("releases") releases(@Query("combination") c?: string) { return this.s.releases(c); }
   // Runtime R1a FIX (review Must 1): the activity feed holds case events, so only configuration people and the case
   // officer read it; a client or an unknown caller is refused (STANDARDS §6 deny by default).
-  @CaseRead() @Get("activity") activity(@Headers("x-actor") a: H) { const actor = actorOf(a); if (!(actor.duties as readonly string[]).some((d) => d === "review" || d === "case")) throw new HttpException("Activity is for staff.", 403); return this.s.activity(200, (actor.duties as readonly string[]).includes("review") ? null : firmOfActor(actor)?.key ?? "none"); }
+  @CaseRead() @Get("activity") activity(@Headers("x-actor") a: H) { const actor = actorOf(a); if (!(actor.duties as readonly string[]).some((d) => d === "review" || d === "case")) throw new HttpException("Activity is for staff.", 403); return this.s.activity(200, (actor.duties as readonly string[]).includes("review") ? null : firmKeyOfActor(actor) ?? "none"); }
 }
 
 @Controller("api")
@@ -242,6 +242,7 @@ async function main() {
   await registerFeatures(AppModule);
   await (await import("./platform/identity/sample-seed.ts")).seedSampleOnStart(); await (await import("./firms.ts")).fillCaseFirmIdsOnStart();   // P-571 (2), PF-4: PF-3's Sample seed after migrations, only with PLATFORM_SAMPLE_SEED=on (default off; never in production); CS-W1 (breaker M1): then the cases made before the seed get their platform firm
   const app = await NestFactory.create<NestExpressApplication>(AppModule, { logger: ["error", "warn"] });
+  (await import("./platform/http/security-headers.ts")).securityHeaders(app, { local: !(await import("./demo-off.ts")).offLocal(), indexHtml: join(STUDIO, "web", "dist", "index.html"), signerOrigin: (await import("./features/front-office-signing.ts")).signerFrameOrigin() });   // DD-1a (P-947; SEC-2a, SEC-2b, SEC-2c): CSP with frame-ancestors on every answer, frame-src only the bound signing page, HSTS off a local copy; first, so every answer below carries them
   (await import("./platform/observability/hook.ts")).observe(app); // PF-23: one JSON logger with redaction, request lines and metrics (NFR5-14, BR-16)
   (await import("./demo-off.ts")).demoOff(app);   // DEMO-OFF (Lead 43 on #5518): off a local copy every /api/demo/* route is a bare 404, before any parser or guard
   (await import("./front-office/sales/public.ts")).publicFormBodyLimit(app);   // FO-2 (AG-2-49 rule 2): the web form's 32 KB, before the app-wide parser (Lead B's OK on #1813; the release holder's asked)
@@ -249,6 +250,7 @@ async function main() {
   (await import("./platform/billing/routes.ts")).stripeRawBody(app);   // PF-5 part 2: Stripe signs the raw bytes, so its door reads them before the JSON parser (asked of the tech lead on the PR)
   (await import("./client-money/card/routes.ts")).connectRawBody(app);   // FO-7c part 1: the connected-accounts door reads its raw bytes too (Lead 2's ruling on #2938)
   (await import("./front-office/signing/hooks.ts")).signingRawBody(app);   // FO-6v part 2 (R1.54): BoldSign signs the raw bytes, so the signing webhook door reads them before the JSON parser
+  (await import("./front-office/whatsapp/routes.ts")).whatsappRawBody(app);   // FO-11 part (d): Meta signs the raw bytes (X-Hub-Signature-256), so the WhatsApp webhook door reads them before the JSON parser
   app.useBodyParser("json", { limit: "5mb" });
   // PF-0bp: Nest turns the parser's SyntaxError into a 400 that quotes the bad text (routes-resolver mapExternalException);
   // pass on only its type, so ProblemErrors answers BODY_NOT_JSON and nothing of the body is repeated.

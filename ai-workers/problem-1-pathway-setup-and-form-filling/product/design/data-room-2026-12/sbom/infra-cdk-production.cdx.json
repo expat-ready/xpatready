@@ -1,0 +1,935 @@
+{
+  "$schema": "http://cyclonedx.org/schema/bom-1.5.schema.json",
+  "bomFormat": "CycloneDX",
+  "specVersion": "1.5",
+  "serialNumber": "urn:uuid:23c99dc8-aa4e-4b07-9c00-0638e0f87700",
+  "version": 1,
+  "metadata": {
+    "timestamp": "2026-12-07T23:21:58.299Z",
+    "lifecycles": [
+      {
+        "phase": "pre-build"
+      }
+    ],
+    "tools": [
+      {
+        "vendor": "npm",
+        "name": "cli",
+        "version": "10.9.9"
+      }
+    ],
+    "component": {
+      "bom-ref": "xr-estate-cdk@0.0.0-dd4",
+      "type": "library",
+      "name": "xr-estate-cdk",
+      "version": "0.0.0-dd4",
+      "scope": "required",
+      "description": "PF-8a: the Canadian estate as code (AWS CDK v2), synth only; its own package, outside the app (tech gate entry 8).",
+      "purl": "pkg:npm/xr-estate-cdk@0.0.0-dd4",
+      "properties": [
+        {
+          "name": "cdx:npm:package:path",
+          "value": ""
+        },
+        {
+          "name": "cdx:npm:package:private",
+          "value": "true"
+        }
+      ],
+      "externalReferences": []
+    }
+  },
+  "components": [
+    {
+      "bom-ref": "@aws-cdk/asset-awscli-v1@2.2.297",
+      "type": "library",
+      "name": "@aws-cdk/asset-awscli-v1",
+      "version": "2.2.297",
+      "scope": "required",
+      "purl": "pkg:npm/%40aws-cdk/asset-awscli-v1@2.2.297",
+      "properties": [
+        {
+          "name": "cdx:npm:package:path",
+          "value": "node_modules/@aws-cdk/asset-awscli-v1"
+        }
+      ],
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://registry.npmjs.org/@aws-cdk/asset-awscli-v1/-/asset-awscli-v1-2.2.297.tgz"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "f05aa4aa7d1d74e4286478379d3cf027e6599fdb28817cba1bd2503bc947de76d4f193523d7c1f2fed725c58f09dc86e2fc00e7d4e6aad668b97825870de3464"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "Apache-2.0"
+          }
+        }
+      ]
+    },
+    {
+      "bom-ref": "@aws-cdk/asset-node-proxy-agent-v6@2.1.3",
+      "type": "library",
+      "name": "@aws-cdk/asset-node-proxy-agent-v6",
+      "version": "2.1.3",
+      "scope": "required",
+      "purl": "pkg:npm/%40aws-cdk/asset-node-proxy-agent-v6@2.1.3",
+      "properties": [
+        {
+          "name": "cdx:npm:package:path",
+          "value": "node_modules/@aws-cdk/asset-node-proxy-agent-v6"
+        }
+      ],
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://registry.npmjs.org/@aws-cdk/asset-node-proxy-agent-v6/-/asset-node-proxy-agent-v6-2.1.3.tgz"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "f7c59ed5059f8a7f6fb6eb90b4d16120800459bf02adec984c03f4567f07a9206836214933d9d98227c97906b04fd5aad0d5f51c23459710b24dc708acad4f48"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "Apache-2.0"
+          }
+        }
+      ]
+    },
+    {
+      "bom-ref": "@aws-cdk/cloud-assembly-schema@55.7.0",
+      "type": "library",
+      "name": "@aws-cdk/cloud-assembly-schema",
+      "version": "55.7.0",
+      "scope": "required",
+      "purl": "pkg:npm/%40aws-cdk/cloud-assembly-schema@55.7.0",
+      "properties": [
+        {
+          "name": "cdx:npm:package:path",
+          "value": "node_modules/@aws-cdk/cloud-assembly-schema"
+        }
+      ],
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://registry.npmjs.org/@aws-cdk/cloud-assembly-schema/-/cloud-assembly-schema-55.7.0.tgz"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "b201a4143820b3d98a42052ba67320083abfb2e67a995a53d7ddb9ae97a647533cc1e9a956d56d6d3e967845ac4b5e63668c4a63d6bdc6a4906f21be05d4f968"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "Apache-2.0"
+          }
+        }
+      ]
+    },
+    {
+      "bom-ref": "jsonschema@1.5.0",
+      "type": "library",
+      "name": "jsonschema",
+      "version": "1.5.0",
+      "scope": "required",
+      "purl": "pkg:npm/jsonschema@1.5.0",
+      "properties": [
+        {
+          "name": "cdx:npm:package:path",
+          "value": "node_modules/@aws-cdk/cloud-assembly-schema/node_modules/jsonschema"
+        },
+        {
+          "name": "cdx:npm:package:bundled",
+          "value": "true"
+        }
+      ],
+      "externalReferences": [],
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ]
+    },
+    {
+      "bom-ref": "semver@7.8.6",
+      "type": "library",
+      "name": "semver",
+      "version": "7.8.6",
+      "scope": "required",
+      "purl": "pkg:npm/semver@7.8.6",
+      "properties": [
+        {
+          "name": "cdx:npm:package:path",
+          "value": "node_modules/@aws-cdk/cloud-assembly-schema/node_modules/semver"
+        },
+        {
+          "name": "cdx:npm:package:bundled",
+          "value": "true"
+        }
+      ],
+      "externalReferences": [],
+      "licenses": [
+        {
+          "license": {
+            "id": "ISC"
+          }
+        }
+      ]
+    },
+    {
+      "bom-ref": "aws-cdk-lib@2.278.0",
+      "type": "library",
+      "name": "aws-cdk-lib",
+      "version": "2.278.0",
+      "scope": "required",
+      "purl": "pkg:npm/aws-cdk-lib@2.278.0",
+      "properties": [
+        {
+          "name": "cdx:npm:package:path",
+          "value": "node_modules/aws-cdk-lib"
+        }
+      ],
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://registry.npmjs.org/aws-cdk-lib/-/aws-cdk-lib-2.278.0.tgz"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "13939f6807961a9664f53594a1d86c34b2c23f333c39bc9d2b905ec0481f386c18b7a500fbca68ffe4b22cbb85af80e84a3c35eef31983d78234fea797298d26"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "Apache-2.0"
+          }
+        }
+      ]
+    },
+    {
+      "bom-ref": "@aws-cdk/cloud-assembly-api@2.5.0",
+      "type": "library",
+      "name": "@aws-cdk/cloud-assembly-api",
+      "version": "2.5.0",
+      "scope": "required",
+      "purl": "pkg:npm/%40aws-cdk/cloud-assembly-api@2.5.0",
+      "properties": [
+        {
+          "name": "cdx:npm:package:path",
+          "value": "node_modules/aws-cdk-lib/node_modules/@aws-cdk/cloud-assembly-api"
+        },
+        {
+          "name": "cdx:npm:package:bundled",
+          "value": "true"
+        }
+      ],
+      "externalReferences": [],
+      "licenses": [
+        {
+          "license": {
+            "id": "Apache-2.0"
+          }
+        }
+      ]
+    },
+    {
+      "bom-ref": "@aws/cloudformation-validate@1.17.1",
+      "type": "library",
+      "name": "@aws/cloudformation-validate",
+      "version": "1.17.1",
+      "scope": "required",
+      "purl": "pkg:npm/%40aws/cloudformation-validate@1.17.1",
+      "properties": [
+        {
+          "name": "cdx:npm:package:path",
+          "value": "node_modules/aws-cdk-lib/node_modules/@aws/cloudformation-validate"
+        },
+        {
+          "name": "cdx:npm:package:bundled",
+          "value": "true"
+        }
+      ],
+      "externalReferences": [],
+      "licenses": [
+        {
+          "license": {
+            "id": "Apache-2.0"
+          }
+        }
+      ]
+    },
+    {
+      "bom-ref": "@balena/dockerignore@1.0.2",
+      "type": "library",
+      "name": "@balena/dockerignore",
+      "version": "1.0.2",
+      "scope": "required",
+      "purl": "pkg:npm/%40balena/dockerignore@1.0.2",
+      "properties": [
+        {
+          "name": "cdx:npm:package:path",
+          "value": "node_modules/aws-cdk-lib/node_modules/@balena/dockerignore"
+        },
+        {
+          "name": "cdx:npm:package:bundled",
+          "value": "true"
+        }
+      ],
+      "externalReferences": [],
+      "licenses": [
+        {
+          "license": {
+            "id": "Apache-2.0"
+          }
+        }
+      ]
+    },
+    {
+      "bom-ref": "@isaacs/nonrecursive-glob-match@1.1.0",
+      "type": "library",
+      "name": "@isaacs/nonrecursive-glob-match",
+      "version": "1.1.0",
+      "scope": "required",
+      "purl": "pkg:npm/%40isaacs/nonrecursive-glob-match@1.1.0",
+      "properties": [
+        {
+          "name": "cdx:npm:package:path",
+          "value": "node_modules/aws-cdk-lib/node_modules/@isaacs/nonrecursive-glob-match"
+        },
+        {
+          "name": "cdx:npm:package:bundled",
+          "value": "true"
+        }
+      ],
+      "externalReferences": [],
+      "licenses": [
+        {
+          "license": {
+            "id": "BlueOak-1.0.0"
+          }
+        }
+      ]
+    },
+    {
+      "bom-ref": "balanced-match@4.0.4",
+      "type": "library",
+      "name": "balanced-match",
+      "version": "4.0.4",
+      "scope": "required",
+      "purl": "pkg:npm/balanced-match@4.0.4",
+      "properties": [
+        {
+          "name": "cdx:npm:package:path",
+          "value": "node_modules/aws-cdk-lib/node_modules/balanced-match"
+        },
+        {
+          "name": "cdx:npm:package:bundled",
+          "value": "true"
+        }
+      ],
+      "externalReferences": [],
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ]
+    },
+    {
+      "bom-ref": "brace-expansion@5.0.13",
+      "type": "library",
+      "name": "brace-expansion",
+      "version": "5.0.13",
+      "scope": "required",
+      "purl": "pkg:npm/brace-expansion@5.0.13",
+      "properties": [
+        {
+          "name": "cdx:npm:package:path",
+          "value": "node_modules/aws-cdk-lib/node_modules/brace-expansion"
+        },
+        {
+          "name": "cdx:npm:package:bundled",
+          "value": "true"
+        }
+      ],
+      "externalReferences": [],
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ]
+    },
+    {
+      "bom-ref": "case@1.6.3",
+      "type": "library",
+      "name": "case",
+      "version": "1.6.3",
+      "scope": "required",
+      "purl": "pkg:npm/case@1.6.3",
+      "properties": [
+        {
+          "name": "cdx:npm:package:path",
+          "value": "node_modules/aws-cdk-lib/node_modules/case"
+        },
+        {
+          "name": "cdx:npm:package:bundled",
+          "value": "true"
+        }
+      ],
+      "externalReferences": [],
+      "licenses": [
+        {
+          "expression": "(MIT OR GPL-3.0-or-later)"
+        }
+      ]
+    },
+    {
+      "bom-ref": "fs-extra@11.4.1",
+      "type": "library",
+      "name": "fs-extra",
+      "version": "11.4.1",
+      "scope": "required",
+      "purl": "pkg:npm/fs-extra@11.4.1",
+      "properties": [
+        {
+          "name": "cdx:npm:package:path",
+          "value": "node_modules/aws-cdk-lib/node_modules/fs-extra"
+        },
+        {
+          "name": "cdx:npm:package:bundled",
+          "value": "true"
+        }
+      ],
+      "externalReferences": [],
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ]
+    },
+    {
+      "bom-ref": "graceful-fs@4.2.12",
+      "type": "library",
+      "name": "graceful-fs",
+      "version": "4.2.12",
+      "scope": "required",
+      "purl": "pkg:npm/graceful-fs@4.2.12",
+      "properties": [
+        {
+          "name": "cdx:npm:package:path",
+          "value": "node_modules/aws-cdk-lib/node_modules/graceful-fs"
+        },
+        {
+          "name": "cdx:npm:package:bundled",
+          "value": "true"
+        }
+      ],
+      "externalReferences": [],
+      "licenses": [
+        {
+          "license": {
+            "id": "BlueOak-1.0.0"
+          }
+        }
+      ]
+    },
+    {
+      "bom-ref": "ignore@5.3.2",
+      "type": "library",
+      "name": "ignore",
+      "version": "5.3.2",
+      "scope": "required",
+      "purl": "pkg:npm/ignore@5.3.2",
+      "properties": [
+        {
+          "name": "cdx:npm:package:path",
+          "value": "node_modules/aws-cdk-lib/node_modules/ignore"
+        },
+        {
+          "name": "cdx:npm:package:bundled",
+          "value": "true"
+        }
+      ],
+      "externalReferences": [],
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ]
+    },
+    {
+      "bom-ref": "json-source-map@0.6.1",
+      "type": "library",
+      "name": "json-source-map",
+      "version": "0.6.1",
+      "scope": "required",
+      "purl": "pkg:npm/json-source-map@0.6.1",
+      "properties": [
+        {
+          "name": "cdx:npm:package:path",
+          "value": "node_modules/aws-cdk-lib/node_modules/json-source-map"
+        },
+        {
+          "name": "cdx:npm:package:bundled",
+          "value": "true"
+        }
+      ],
+      "externalReferences": [],
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ]
+    },
+    {
+      "bom-ref": "jsonfile@6.2.1",
+      "type": "library",
+      "name": "jsonfile",
+      "version": "6.2.1",
+      "scope": "required",
+      "purl": "pkg:npm/jsonfile@6.2.1",
+      "properties": [
+        {
+          "name": "cdx:npm:package:path",
+          "value": "node_modules/aws-cdk-lib/node_modules/jsonfile"
+        },
+        {
+          "name": "cdx:npm:package:bundled",
+          "value": "true"
+        }
+      ],
+      "externalReferences": [],
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ]
+    },
+    {
+      "bom-ref": "jsonschema@1.5.0",
+      "type": "library",
+      "name": "jsonschema",
+      "version": "1.5.0",
+      "scope": "required",
+      "purl": "pkg:npm/jsonschema@1.5.0",
+      "properties": [
+        {
+          "name": "cdx:npm:package:path",
+          "value": "node_modules/aws-cdk-lib/node_modules/jsonschema"
+        },
+        {
+          "name": "cdx:npm:package:bundled",
+          "value": "true"
+        }
+      ],
+      "externalReferences": [],
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ]
+    },
+    {
+      "bom-ref": "mime-db@1.52.0",
+      "type": "library",
+      "name": "mime-db",
+      "version": "1.52.0",
+      "scope": "required",
+      "purl": "pkg:npm/mime-db@1.52.0",
+      "properties": [
+        {
+          "name": "cdx:npm:package:path",
+          "value": "node_modules/aws-cdk-lib/node_modules/mime-db"
+        },
+        {
+          "name": "cdx:npm:package:bundled",
+          "value": "true"
+        }
+      ],
+      "externalReferences": [],
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ]
+    },
+    {
+      "bom-ref": "mime-types@2.1.35",
+      "type": "library",
+      "name": "mime-types",
+      "version": "2.1.35",
+      "scope": "required",
+      "purl": "pkg:npm/mime-types@2.1.35",
+      "properties": [
+        {
+          "name": "cdx:npm:package:path",
+          "value": "node_modules/aws-cdk-lib/node_modules/mime-types"
+        },
+        {
+          "name": "cdx:npm:package:bundled",
+          "value": "true"
+        }
+      ],
+      "externalReferences": [],
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ]
+    },
+    {
+      "bom-ref": "minimatch@11.0.9",
+      "type": "library",
+      "name": "minimatch",
+      "version": "11.0.9",
+      "scope": "required",
+      "purl": "pkg:npm/minimatch@11.0.9",
+      "properties": [
+        {
+          "name": "cdx:npm:package:path",
+          "value": "node_modules/aws-cdk-lib/node_modules/minimatch"
+        },
+        {
+          "name": "cdx:npm:package:bundled",
+          "value": "true"
+        }
+      ],
+      "externalReferences": [],
+      "licenses": [
+        {
+          "license": {
+            "id": "BlueOak-1.0.0"
+          }
+        }
+      ]
+    },
+    {
+      "bom-ref": "punycode@2.3.1",
+      "type": "library",
+      "name": "punycode",
+      "version": "2.3.1",
+      "scope": "required",
+      "purl": "pkg:npm/punycode@2.3.1",
+      "properties": [
+        {
+          "name": "cdx:npm:package:path",
+          "value": "node_modules/aws-cdk-lib/node_modules/punycode"
+        },
+        {
+          "name": "cdx:npm:package:bundled",
+          "value": "true"
+        }
+      ],
+      "externalReferences": [],
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ]
+    },
+    {
+      "bom-ref": "semver@7.8.6",
+      "type": "library",
+      "name": "semver",
+      "version": "7.8.6",
+      "scope": "required",
+      "purl": "pkg:npm/semver@7.8.6",
+      "properties": [
+        {
+          "name": "cdx:npm:package:path",
+          "value": "node_modules/aws-cdk-lib/node_modules/semver"
+        },
+        {
+          "name": "cdx:npm:package:bundled",
+          "value": "true"
+        }
+      ],
+      "externalReferences": [],
+      "licenses": [
+        {
+          "license": {
+            "id": "ISC"
+          }
+        }
+      ]
+    },
+    {
+      "bom-ref": "universalify@2.0.1",
+      "type": "library",
+      "name": "universalify",
+      "version": "2.0.1",
+      "scope": "required",
+      "purl": "pkg:npm/universalify@2.0.1",
+      "properties": [
+        {
+          "name": "cdx:npm:package:path",
+          "value": "node_modules/aws-cdk-lib/node_modules/universalify"
+        },
+        {
+          "name": "cdx:npm:package:bundled",
+          "value": "true"
+        }
+      ],
+      "externalReferences": [],
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ]
+    },
+    {
+      "bom-ref": "yaml@1.10.3",
+      "type": "library",
+      "name": "yaml",
+      "version": "1.10.3",
+      "scope": "required",
+      "purl": "pkg:npm/yaml@1.10.3",
+      "properties": [
+        {
+          "name": "cdx:npm:package:path",
+          "value": "node_modules/aws-cdk-lib/node_modules/yaml"
+        },
+        {
+          "name": "cdx:npm:package:bundled",
+          "value": "true"
+        }
+      ],
+      "externalReferences": [],
+      "licenses": [
+        {
+          "license": {
+            "id": "ISC"
+          }
+        }
+      ]
+    },
+    {
+      "bom-ref": "constructs@10.8.1",
+      "type": "library",
+      "name": "constructs",
+      "version": "10.8.1",
+      "scope": "required",
+      "purl": "pkg:npm/constructs@10.8.1",
+      "properties": [
+        {
+          "name": "cdx:npm:package:path",
+          "value": "node_modules/constructs"
+        }
+      ],
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://registry.npmjs.org/constructs/-/constructs-10.8.1.tgz"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "f7cc865d8ca178fa8f621ddc62ef27cc1111980842d0338d7b7503d37a242b49de859ee160fe30819b9fd366b4e3eb8e5b19d3279469a799b4191369c322c618"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "Apache-2.0"
+          }
+        }
+      ]
+    }
+  ],
+  "dependencies": [
+    {
+      "ref": "xr-estate-cdk@0.0.0-dd4",
+      "dependsOn": [
+        "aws-cdk-lib@2.278.0",
+        "constructs@10.8.1"
+      ]
+    },
+    {
+      "ref": "@aws-cdk/asset-awscli-v1@2.2.297",
+      "dependsOn": []
+    },
+    {
+      "ref": "@aws-cdk/asset-node-proxy-agent-v6@2.1.3",
+      "dependsOn": []
+    },
+    {
+      "ref": "@aws-cdk/cloud-assembly-schema@55.7.0",
+      "dependsOn": [
+        "jsonschema@1.5.0",
+        "semver@7.8.6"
+      ]
+    },
+    {
+      "ref": "jsonschema@1.5.0",
+      "dependsOn": []
+    },
+    {
+      "ref": "semver@7.8.6",
+      "dependsOn": []
+    },
+    {
+      "ref": "aws-cdk-lib@2.278.0",
+      "dependsOn": [
+        "constructs@10.8.1",
+        "@aws-cdk/asset-awscli-v1@2.2.297",
+        "@aws-cdk/asset-node-proxy-agent-v6@2.1.3",
+        "@aws-cdk/cloud-assembly-api@2.5.0",
+        "@aws-cdk/cloud-assembly-schema@55.7.0",
+        "@aws/cloudformation-validate@1.17.1",
+        "@balena/dockerignore@1.0.2",
+        "case@1.6.3",
+        "fs-extra@11.4.1",
+        "ignore@5.3.2",
+        "jsonschema@1.5.0",
+        "mime-types@2.1.35",
+        "minimatch@11.0.9",
+        "punycode@2.3.1",
+        "semver@7.8.6",
+        "yaml@1.10.3"
+      ]
+    },
+    {
+      "ref": "@aws-cdk/cloud-assembly-api@2.5.0",
+      "dependsOn": [
+        "@aws-cdk/cloud-assembly-schema@55.7.0",
+        "json-source-map@0.6.1",
+        "jsonschema@1.5.0",
+        "semver@7.8.6"
+      ]
+    },
+    {
+      "ref": "@aws/cloudformation-validate@1.17.1",
+      "dependsOn": []
+    },
+    {
+      "ref": "@balena/dockerignore@1.0.2",
+      "dependsOn": []
+    },
+    {
+      "ref": "@isaacs/nonrecursive-glob-match@1.1.0",
+      "dependsOn": []
+    },
+    {
+      "ref": "balanced-match@4.0.4",
+      "dependsOn": []
+    },
+    {
+      "ref": "brace-expansion@5.0.13",
+      "dependsOn": [
+        "balanced-match@4.0.4"
+      ]
+    },
+    {
+      "ref": "case@1.6.3",
+      "dependsOn": []
+    },
+    {
+      "ref": "fs-extra@11.4.1",
+      "dependsOn": [
+        "graceful-fs@4.2.12",
+        "jsonfile@6.2.1",
+        "universalify@2.0.1"
+      ]
+    },
+    {
+      "ref": "graceful-fs@4.2.12",
+      "dependsOn": []
+    },
+    {
+      "ref": "ignore@5.3.2",
+      "dependsOn": []
+    },
+    {
+      "ref": "json-source-map@0.6.1",
+      "dependsOn": []
+    },
+    {
+      "ref": "jsonfile@6.2.1",
+      "dependsOn": [
+        "universalify@2.0.1",
+        "graceful-fs@4.2.12"
+      ]
+    },
+    {
+      "ref": "jsonschema@1.5.0",
+      "dependsOn": []
+    },
+    {
+      "ref": "mime-db@1.52.0",
+      "dependsOn": []
+    },
+    {
+      "ref": "mime-types@2.1.35",
+      "dependsOn": [
+        "mime-db@1.52.0"
+      ]
+    },
+    {
+      "ref": "minimatch@11.0.9",
+      "dependsOn": [
+        "@isaacs/nonrecursive-glob-match@1.1.0",
+        "brace-expansion@5.0.13"
+      ]
+    },
+    {
+      "ref": "punycode@2.3.1",
+      "dependsOn": []
+    },
+    {
+      "ref": "semver@7.8.6",
+      "dependsOn": []
+    },
+    {
+      "ref": "universalify@2.0.1",
+      "dependsOn": []
+    },
+    {
+      "ref": "yaml@1.10.3",
+      "dependsOn": []
+    },
+    {
+      "ref": "constructs@10.8.1",
+      "dependsOn": []
+    }
+  ]
+}

@@ -10,6 +10,9 @@ import { api, ApiError, useApi, useSessionView, useToast } from "@/lib/api";
 import { Button, Field, Input, Notice, Panel, Pill, Textarea } from "@/components/ui/controls";
 import { Spinner } from "@/components/ui/spinner";
 import { fmtDate } from "@/components/status";
+import { sureOr, whenSure } from "@/components/ui/confirm-dialog";   // IR-15: the app's own confirm, not window.confirm
+import { NewTabLink } from "@/components/new-tab-link";
+import { itemQuoteFor } from "@/components/source-quote";
 
 /** §5 chips, word for word. */
 export const SOURCE_CHIP = {
@@ -49,8 +52,9 @@ export function SourcePanel({ id, item, onClose, returnFocus, note }: { id: stri
   const dirty = React.useRef(new Set<string>());
   const setDirty = React.useCallback((address: string, on: boolean) => { on ? dirty.current.add(address) : dirty.current.delete(address); }, []);
   React.useEffect(() => { if (!item) dirty.current.clear(); }, [item]);
-  const confirmClose = () => !dirty.current.size || window.confirm("Discard the source you typed? It is not saved.");
-  const close = () => { if (confirmClose()) { dirty.current.clear(); onClose(); } };
+  const ask = { message: "Discard the source you typed?", detail: "It is not saved." };
+  const confirmClose = () => sureOr(!dirty.current.size, ask);
+  const close = () => whenSure(!dirty.current.size, ask, () => { dirty.current.clear(); onClose(); });
   // Break m9: the panel opens before its numbers load, so focus first sits on the panel itself; once they load it moves
   // to the first field (or button), as every other panel does.
   React.useEffect(() => {
@@ -76,7 +80,7 @@ export function SourcePanel({ id, item, onClose, returnFocus, note }: { id: stri
 type Draft = { mode: "cited" | "none"; url: string; page: string; quote: string; date: string; reason: string };
 const draftOf = (n: SourceNumberView): Draft => ({
   mode: n.entry?.none_published ? "none" : "cited",
-  url: n.entry?.cited?.url ?? "", page: n.entry?.cited?.page ?? "", quote: n.entry?.cited?.quote ?? n.item_quote ?? "",
+  url: n.entry?.cited?.url ?? "", page: n.entry?.cited?.page ?? "", quote: n.entry?.cited?.quote ?? itemQuoteFor(n),
   date: n.state === "changed" ? today() : n.entry?.cited?.date ?? today(), reason: n.entry?.none_published?.reason ?? "",
 });
 
@@ -160,7 +164,7 @@ function NumberCard({ id, n, canAuthor, urls, siblings, setDirty }: { id: string
               <legend className="text-xs font-medium">Where does {n.value} come from?</legend>
               <div className="mt-1 flex flex-wrap gap-2" role="radiogroup">
                 {(["cited", "none"] as const).map((m) => (
-                  <label key={m} className={`flex cursor-pointer items-center gap-2 rounded-md border px-3 py-1.5 text-sm ${d.mode === m ? "border-primary bg-primary/5" : "border-border"}`}>
+                  <label key={m} className={`flex cursor-pointer items-center gap-2 rounded-lg border px-3 py-1.5 text-sm ${d.mode === m ? "border-primary bg-primary/5" : "border-border"}`}>
                     <input type="radio" name={`${base}-mode`} checked={d.mode === m} onChange={() => { setD((x) => ({ ...x, mode: m })); setErrs({}); }} />
                     {m === "cited" ? "Official source" : "None published – set by ExpatReady"}
                   </label>
@@ -175,7 +179,7 @@ function NumberCard({ id, n, canAuthor, urls, siblings, setDirty }: { id: string
                 <Field label="Page or section (optional, up to 200 characters)" error={errs["cited.page"]}><Input value={d.page} onChange={set("page")} maxLength={200} /></Field>
                 <Field label="Date read" error={errs["cited.date"]}><Input type="date" value={d.date} onChange={set("date")} max={today()} /></Field>
                 <Field label="The words that state the number (up to 300 characters)" error={errs["cited.quote"]}
-                  hint={n.item_quote && d.quote === n.item_quote ? `Filled in from the item's own quote. It must state ${n.value}; if it does not, copy the page's words that do.` : `Copy the words from the page that state ${n.value}.`}>
+                  hint={d.quote && d.quote === itemQuoteFor(n) ? `Filled in from the item's own quote, which states ${n.value}. Check it against the page.` : `Copy the words from the page that state ${n.value}.`}>
                   <Textarea value={d.quote} onChange={set("quote")} className="min-h-20" />
                 </Field>
               </>
@@ -215,7 +219,7 @@ function Answer({ n }: { n: SourceNumberView }) {
   const who = e.from_sample_load ? "written by the sample load" : `by ${e.updated_by_name}`;
   // Break m7: the link reads the host it goes to; m1: long unbroken words wrap, never widen the panel.
   const host = (() => { try { return new URL(e.cited?.url ?? "").hostname; } catch { return e.cited?.url ?? ""; } })();
-  if (e.cited) return <span className="[overflow-wrap:anywhere]"><a className="text-text-link underline" href={e.cited.url} target="_blank" rel="noreferrer noopener">{host}</a>{e.cited.page ? ` · ${e.cited.page}` : ""} · checked {fmtDate(e.cited.date)} · {who}<br /><q className="text-text-muted">{e.cited.quote}</q></span>;
+  if (e.cited) return <span className="[overflow-wrap:anywhere]"><NewTabLink href={e.cited.url} reason="outside site: the official source a value cites">{host}</NewTabLink>{e.cited.page ? ` · ${e.cited.page}` : ""} · checked {fmtDate(e.cited.date)} · {who}<br /><q className="text-text-muted">{e.cited.quote}</q></span>;
   if (e.none_published) return <span className="[overflow-wrap:anywhere]">None published – set by ExpatReady · {fmtDate(e.updated_at)} · {who}<br /><span className="text-text-muted">{e.none_published.reason}</span></span>;
   return <span>Sample: no source claimed · {who}</span>;
 }

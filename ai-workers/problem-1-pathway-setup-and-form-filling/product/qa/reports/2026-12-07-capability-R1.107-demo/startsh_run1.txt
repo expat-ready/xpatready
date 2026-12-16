@@ -1,0 +1,20 @@
+database already running
+Loaded Prisma config from prisma.config.ts.
+
+Prisma schema loaded from prisma/schema.
+Loaded Prisma config from prisma.config.ts.
+
+Prisma schema loaded from prisma/schema.
+database schema up to date
+web app built
+Product Studio: http://localhost:4400
+demo provincial streams: FAIL ab: Alberta: Opportunity Stream (AAIP) — Alberta: the sub-category: 404 "That parent does not exist (it may have been removed by a reset)."
+demo provincial streams: FAIL bc: British Columbia: Skills Immigration, Skilled Worker (BC PNP) — British Columbia: the sub-category: 404 "That parent does not exist (it may have been removed by a reset)."
+demo provincial streams: FAIL mb: Manitoba: Skilled Worker Overseas (MPNP) — Manitoba: the sub-category: 404 "That parent does not exist (it may have been removed by a reset)."
+demo provincial streams: FAIL on: Ontario: Workforce Priority (OINP) — Ontario: the sub-category: 404 "That parent does not exist (it may have been removed by a reset)."
+demo provincial streams: FAIL sk: Saskatchewan: Occupation In-Demand (SINP) — Saskatchewan: the sub-category: 404 "That parent does not exist (it may have been removed by a reset)."
+demo provincial streams: 5 not loaded (0 s)
+
+real	0m15.822s
+user	0m12.094s
+sys	0m2.004s

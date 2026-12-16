@@ -234,6 +234,7 @@ model MsgConsentWithdrawal {
   via         MsgWithdrawalVia
   withdrawnBy String           @map("withdrawn_by")
   withdrawnAt DateTime         @map("withdrawn_at") @db.Timestamptz
+  sourceRef   String?          @map("source_ref")
   createdAt   DateTime         @default(now()) @map("created_at") @db.Timestamptz
 
   firm MsgFirm @relation(fields: [firmId], references: [firmId], onDelete: Restrict, onUpdate: Restrict)

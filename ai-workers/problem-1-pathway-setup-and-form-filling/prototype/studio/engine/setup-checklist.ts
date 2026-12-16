@@ -1,9 +1,9 @@
 // W1 setup checklist (P-157, P-161, P-176, P-180; concept v4 §4–§8), pure (no I/O): one checklist per combination,
 // worked out from data on every read, never stored. setupChecklistOf is the same for every viewer (the API caches it per
 // combination); forViewer adds who must act (the duty and tier table of §5), which the server's 403s read too.
-import { itemHref, STEP_KEYS, STEP_LABEL, STEP_TAB, type ChipStatus, type Counts, type ItemKind, type OpenItem, type SetupChecklist, type Step, type StepKey, type Tier, type ViewerOverlay } from "../contracts/setup-checklist.ts";
+import { itemHref, NO_CONTROL_YET, STEP_KEYS, STEP_LABEL, STEP_TAB, type ChipStatus, type Counts, type ItemKind, type OpenItem, type SetupChecklist, type Step, type StepKey, type Tier, type ViewerOverlay } from "../contracts/setup-checklist.ts";
 import { PROPOSAL_KINDS, type ProposalKind } from "../contracts/proposal-item.ts";
-import { formsWords, questionsWords } from "../contracts/counts.ts";
+import { blockWords, formsWords, questionsWords } from "../contracts/counts.ts";
 import { nextReleaseWords } from "../contracts/status-words.ts";
 
 /** Validator `where` → the step whose open item it is (concept §6). Every `where` literal in engine/ has a row; any other
@@ -48,7 +48,11 @@ export function actsOn(kind: ItemKind, tier?: Tier): { duties: ("author" | "sme"
   // Lead 5 on #616 Question 0 (2 Nov): AI and people proposals are decided by a holder of the review duty (To review, the
   // P-121 review screen), so Programs' Needs you and To review's agree for every person (C11.10, qa 2 Nov).
   if (kind === "review_proposals" || kind === "review_people") return { duties: ["review"], filledFor: "review" };
-  if (kind === "confirm_pages" || kind === "choose_pages" || kind === "confirm_people") return tier === "author" ? { duties: ["author", "sme"], filledFor: "author" } : { duties: ["sme"], filledFor: "sme" };
+  // PL-19 (review round 2): who can apply is confirmed by saving the people list on Forms, the author's Edit and Save; no
+  // screen offers the expert a confirmation yet (P-176 Q1 open), so the item is the author's whatever its tier, never a
+  // wait on someone who has no control for it.
+  if (kind === "confirm_people") return { duties: ["author"], filledFor: "author" };
+  if (kind === "confirm_pages" || kind === "choose_pages") return tier === "author" ? { duties: ["author", "sme"], filledFor: "author" } : { duties: ["sme"], filledFor: "sme" };
   if (kind === "sign") return { duties: ["sme"], filledFor: "sme" };
   if (kind === "release") return { duties: ["approve"], filledFor: "approve" };
   if (kind === "view_ai") return { duties: [], filledFor: null };
@@ -83,6 +87,9 @@ export type ProblemIn = { level: "error" | "warning"; where: string; item: strin
  *  ("Map N forms", the missing line "No form fields mapped yet"), so the lists that count problems leave it out: one
  *  cause, one line, one count. */
 export const NO_FIELD_MAP = "no_field_map";
+/** PL-19: the empty draft's "Nothing to release yet" (api/src/studio.ts emptyProblem): the Forms step's work, said apart
+ *  from the one count of what blocks release (F8, UX-A1 review m2). */
+export const NOTHING_TO_RELEASE = "nothing_to_release";
 export const waitsForMap = (p: object) => (p as { code?: string }).code === NO_FIELD_MAP;
 
 /** Everything the checklist reads for one combination, already loaded by the API (rows()) or a check. */
@@ -101,6 +108,10 @@ export type SetupInput = {
   proposals: Partial<Record<ProposalKind, number>>;
   /** Draft errors (structure and validator). */
   problems: ProblemIn[];
+  /** PL-19 (UX-6): what holds the release beyond `problems`: a missing form or document line (engine/programs.ts
+   *  releaseLineProblems; "Nothing to release yet" is the Forms step's work and is left out, F8). Counted in `counts.blocking` only; their own steps (Forms, Questions and
+   *  documents) already list the work. */
+  releaseHolds?: ProblemIn[];
   documents: { lines: number; rolesWithout: number };
   questions: number;
   held: number;
@@ -148,7 +159,8 @@ export function setupChecklistOf(s: SetupInput, key = ""): SetupChecklist {
   const relPart = { documents: 0, questions: 0 };
   for (const p of relErrors) { const t = stepOfWhere(p.where); relBy[t.step]++; if (t.part) relPart[t.part]++; }
   const notReady = relErrors.length > 0 || (!!s.release && !!s.notStartable);
-  const counts: Counts = { forms: s.forms.onCombination ?? s.forms.lines + s.forms.sources, formsSetUp: s.forms.lines, people: s.people.roles, applicants: s.people.applicants, documents: s.documents.lines, questions: s.questions, proposals: proposalsBy, problems: problemsBy, held: s.held };
+  const counts: Counts = { forms: s.forms.onCombination ?? s.forms.lines + s.forms.sources, formsSetUp: s.forms.lines, people: s.people.roles, applicants: s.people.applicants, documents: s.documents.lines, questions: s.questions, proposals: proposalsBy, problems: problemsBy, held: s.held,
+    blocking: errors.length + (s.releaseHolds ?? []).filter((p) => p.level === "error" && !waitsForMap(p)).length };
 
   const open: Record<StepKey, OpenItem[]> = { pages: [], people: [], forms: [], questions_documents: [], release: [] };
   // Release problems first, on their own steps (Not ready, §6).
@@ -211,7 +223,14 @@ export function setupChecklistOf(s: SetupInput, key = ""): SetupChecklist {
   };
   const firstOpen = STEP_KEYS.find((k) => !doneOf[k]) ?? null;
   const releaseFirst = STEP_KEYS.find((k) => open[k].some((i) => i.fromRelease));
-  const nextStep = releaseFirst ?? STEP_KEYS.find((k) => !doneOf[k] && open[k].length) ?? null;
+  // PL-19 (UX-3, QA-240; breaker M3, review round 2): a next step is something a person can do where it opens, so an
+  // item with no control on any page (the checklist page) is never the next step; "Confirm who can apply" is the author's
+  // (actsOn), with Edit and Save on Forms (it stays open on its own step); a step holding only such items is passed over.
+  const doable = (k: StepKey) => open[k].filter((i) => !NO_CONTROL_YET.includes(i.kind));
+  const nextStep = releaseFirst ?? STEP_KEYS.find((k) => !doneOf[k] && doable(k).length) ?? null;
+  // PL-19 (review I2): the strip's current step is the first open step with something a person can do, so the step marked
+  // Next never reads "After Official pages" while step 1 holds only what no page offers (or no record at all).
+  const current = STEP_KEYS.find((k) => !doneOf[k] && doable(k).length) ?? firstOpen;
   const steps: Step[] = STEP_KEYS.map((k) => {
     const items = open[k];
     const state = doneOf[k] ? "done" : k === nextStep && items[0]?.kind === "view_ai" ? "ai" : k === nextStep ? "next" : items.some((i) => i.kind === "view_ai") ? "ai" : "todo";
@@ -223,14 +242,14 @@ export function setupChecklistOf(s: SetupInput, key = ""): SetupChecklist {
   });
   const done = STEP_KEYS.filter((k) => doneOf[k]).length;
   const chipStatus: ChipStatus = s.retired ? "RETIRED" : !s.combinationId ? "NOT_STARTED" : notReady ? "NOT_READY" : s.release ? "LIVE" : "IN_PROGRESS";
-  const first = nextStep ? open[nextStep][0] : null;
+  const first = nextStep ? doable(nextStep)[0] ?? null : null; // a release fix comes first on its step, and is doable
   const id = s.combinationId ?? "";
   const hrefOf = (st: StepKey, i: OpenItem) => itemHref(id, st, steps[STEP_KEYS.indexOf(st)].tab, i);
   return {
     combinationId: s.combinationId,
     chip: { status: chipStatus, release: s.release?.number ?? null },
     steps,
-    current: firstOpen,
+    current,
     next: !s.combinationId ? null : first && nextStep ? { item: first, step: nextStep, href: hrefOf(nextStep, first), line: `${STEP_LABEL[nextStep]}: ${first.text}` } : null,
     bar: { done, of: 5, text: chipStatus === "RETIRED" ? `Retired at Release ${s.release?.number ?? 1}` : chipStatus === "LIVE" ? "✓ Live" : `${done} of 5 steps`, next: chipStatus === "LIVE" ? nextReleaseWords(5 - done) : null },
     counts,
@@ -253,11 +272,11 @@ function summaryOf(k: StepKey, s: SetupInput, c: Counts, done: boolean): string 
   if (k === "people") return `${plural(c.people, "person role")}, ${plural(c.applicants, "applicant role")}`;
   if (k === "forms") return `${formsWords({ total: c.forms, setUp: c.formsSetUp })}${c.held ? ` · ${plural(c.held, "new edition")} held` : ""}`;
   if (k === "questions_documents") return `${plural(c.documents, "document")} · ${questionsWords(c.questions)}`;
-  // QA-184: what blocks release, the same number as the Review and release tab's "to fix" and To review's row (each
-  // problem's own step still lists it to fix there).
-  const blocking = s.problems.filter((p) => p.level === "error" && !waitsForMap(p)).length;
+  // QA-184, PL-19 (UX-6): what blocks release, counts.blocking: the same number as the Review and release tab's "to fix",
+  // the Overview tile and To review's row (each problem's own step still lists it to fix there).
+  const blocking = c.blocking;
   const base = done ? `Released as Release ${s.release!.number}` : s.release ? `${plural(s.changes, "change")} since Release ${s.release.number}` : "Not released yet";
-  return blocking ? `${base} · ${plural(blocking, "problem")} block${blocking === 1 ? "s" : ""} release` : base;
+  return blocking ? `${base} · ${blockWords(blocking)}` : base;
 }
 
 const WAITING_FOR: Record<"author" | "sme" | "approve" | "review", string> = { author: "the configuration author", sme: "the immigration expert", approve: "a second person", review: "a content publisher" };

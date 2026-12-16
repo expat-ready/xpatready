@@ -309,7 +309,7 @@ try {
     const staffCtx = await browser.newContext({ viewport: { width: 1440, height: 900 }, reducedMotion: "reduce" });
     const s = await staffCtx.newPage();
     await s.goto(`${BASE}/account`);
-    await s.getByLabel("Firm key").fill("sample-firm"); await s.getByLabel("Work email").fill(emailA); await s.getByRole("button", { name: "Sign in" }).click();
+    await s.getByLabel("Firm key").fill("sample-firm"); await s.getByLabel("Work email").fill(emailA); await s.getByRole("button", { name: "Sign in", exact: true }).click();
     await s.locator("[data-account], [data-terms-page]").first().waitFor({ timeout: 20_000 }).catch(() => undefined);
     await s.goto(`${BASE}/money/settings/getting-paid`); await s.waitForLoadState("networkidle").catch(() => undefined);
     await s.screenshot({ path: join(SHOTS, "w1-card-payments-1440.png"), fullPage: true });
@@ -390,7 +390,7 @@ try {
     // W9: by screens to R1.58's first step: Money › Payments shows the card payment as operating.
     const deskCtx = await browser.newContext({ viewport: { width: 1440, height: 900 }, reducedMotion: "reduce" }), d = await deskCtx.newPage();
     await d.goto(`${BASE}/account`);
-    await d.getByLabel("Firm key").fill("sample-firm"); await d.getByLabel("Work email").fill(emailA); await d.getByRole("button", { name: "Sign in" }).click();
+    await d.getByLabel("Firm key").fill("sample-firm"); await d.getByLabel("Work email").fill(emailA); await d.getByRole("button", { name: "Sign in", exact: true }).click();
     await d.locator("[data-account], [data-terms-page]").first().waitFor({ timeout: 20_000 }).catch(() => undefined);
     await d.goto(`${BASE}/money/payments`); await d.waitForLoadState("networkidle").catch(() => undefined);
     await d.screenshot({ path: join(SHOTS, "w9-money-payments-1440.png"), fullPage: true });

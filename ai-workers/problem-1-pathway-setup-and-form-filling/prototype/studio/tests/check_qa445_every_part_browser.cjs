@@ -25,16 +25,25 @@ const ok = (name, c, detail) => { c ? pass++ : fail++; console.log(`${c ? "PASS"
 
 // The client's own view, in the order the questionnaire shows it (questionnaire.tsx byPerson: person by person in the
 // case's order, a relative right after their person) and partState's "done" (a check on the part, an answer needing a
-// fix, a required question unanswered, or nothing answered and not passed on this device: not done).
+// fix, a required question unanswered, or nothing answered and not passed on this device: not done; QA-1127: a part whose
+// every question is hidden is done once its person has answered something, and a later piece of a list with no entries
+// reads as its list does; a part holding an unanswered later piece of a required question is not done).
 const clientParts = async (caseId, passed) => {
   const v = (await call("GET", `/runtime/cases/${caseId}/questionnaire`, "user-P")).body;
-  const at = (id) => { const [own, rel] = id.split("/"); return v.case.people.findIndex((p) => p.subject_id === own) + (rel ? 0.5 : 0); };
-  return [...v.sections].sort((a, b) => at(a.subjectId) - at(b.subjectId)).map((s) => {
-    const k = `${s.subjectId}|${s.section}`;
+  // QA439-DECIDERS-FIRST: as questionnaire.tsx personAt, the application's parts right after the principal's.
+  const principal = v.case.people.findIndex((p) => p.role === "principal");
+  const at = (id) => { const [own, rel] = id.split("/"), i = v.case.people.findIndex((p) => p.subject_id === own); return (principal >= 0 && v.case.people[i]?.role === "case" ? principal + 0.75 : i) + (rel ? 0.5 : 0); };
+  const doneOf = (s) => {
+    // QA-1127: a later list piece with no entries reads as its list (piece 1) does.
+    const head = s.list_piece && s.list_piece.index > 1 && s.group?.rows === 0 ? v.sections.find((p) => p.subjectId === s.subjectId && p.section === s.section.replace(/~e\d+$/, "")) : null;
+    if (head) return doneOf(head);
     const invalid = s.questions.some((q) => (q.group ? q.rows.some((r) => r.answer?.problems.length) : q.answer?.problems.length));
-    const done = !v.checks.some((c) => c.subjectId === s.subjectId && c.section === s.section) && !invalid && !s.missing.length && (s.answered > 0 || passed.has(k));
-    return { key: k, title: s.title, done };
-  });
+    const owed = s.questions.filter((q) => q.piece && q.piece.index > 1 && q.required && !q.hidden && !q.answer).length;
+    const clean = !v.checks.some((c) => c.subjectId === s.subjectId && c.section === s.section) && !invalid && !s.missing.length && !owed;
+    const allHidden = s.questions.length > 0 && s.questions.every((q) => q.hidden) && !s.group && v.sections.some((x) => x.subjectId === s.subjectId && x.answered > 0);
+    return clean && (allHidden || s.answered > 0 || passed.has(`${s.subjectId}|${s.section}`));
+  };
+  return [...v.sections].sort((a, b) => at(a.subjectId) - at(b.subjectId)).map((s) => ({ key: `${s.subjectId}|${s.section}`, title: s.title, done: doneOf(s) }));
 };
 /** Before a press, the client's required single questions on this part are answered through the client's own route
  *  (as if typed on another device): the press then saves nothing new, the part passes (done) and Save and continue must
@@ -42,9 +51,10 @@ const clientParts = async (caseId, passed) => {
 const SAMPLE = { yes_no: false, text: "SAMPLE", date: "2000-01-15", number: 1, country: "India", address: { street_number: "1", street_name: "SAMPLE ROAD", city: "NEW DELHI", country: "India" } };
 const answerPart = async (caseId, key) => {
   const v = (await call("GET", `/runtime/cases/${caseId}/questionnaire`, "user-P")).body;
-  const s = v.sections.find((x) => `${x.subjectId}|${x.section}` === key); if (!s) return 0;
+  // PL-17: a section the client reads in several parts (`personal_details~2`) is answered in all of them.
+  const ss = v.sections.filter((x) => `${x.subjectId}|${x.section}` === key || `${x.subjectId}|${x.section}`.startsWith(`${key}~`)); if (!ss.length) return 0;
   let n = 0;
-  for (const q of s.questions) {
+  for (const q of ss.flatMap((s) => s.questions)) {
     if (!q.required || q.hidden || q.group || q.answer) continue;
     const o = q.options?.[0], value = o !== undefined ? (typeof o === "object" ? o.value ?? o.code : o) : q.value_type === "code" ? "SAMPLE" : SAMPLE[q.value_type];
     if (value === undefined) continue;

@@ -6,11 +6,15 @@
 // The honeypot and the minimum fill time are PF-5's: a person faster than 3 s (autofill) is held until then, never lost.
 // The password stays in this page's memory only (for "Send it again"): never in the address, history or storage.
 import * as React from "react";
+import { PublicFooter } from "@/components/public-footer";   // IR-13
 import { Link, useSearchParams } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { Frame, useWhere } from "@/components/frame";
 import { Button, Field, Input, Notice, Select } from "@/components/ui/controls";
+import { versionWords } from "../terms/contract";
 import { byField, call, KIND_LABEL, PASSWORD_RULE, periodWord, Plans, safeUrl, TERMS_REQUIRED, termsInOrder, type Period, type Problem } from "./api";
+import { NewTabLink } from "@/components/new-tab-link";
+import { HelpTip } from "@/modules/platform/help/help-tip";   // PL-9: the "?" beside this step
 
 /** PF-5's minimum fill time is 3 s from the form's stamp; held a little longer so a quick person is never dropped. */
 const MIN_FILL_MS = 3_300;
@@ -34,7 +38,7 @@ export function SignUpPage() {
   const [sentAt, setSentAt] = React.useState(0);
   const [changing, setChanging] = React.useState(false);
   const summary = React.useRef<HTMLDivElement>(null), trap = React.useRef<HTMLInputElement>(null), checkHeading = React.useRef<HTMLHeadingElement>(null);
-  React.useEffect(() => { document.title = `${sentTo ? "Check your email" : "Sign up"} · Expat Ready`; if (sentTo) checkHeading.current?.focus(); }, [sentTo]);
+  React.useEffect(() => { document.title = `${sentTo ? "Check your email" : "Sign up"} · ExpatReady`; if (sentTo) checkHeading.current?.focus(); }, [sentTo]);
   const plans = q.data?.plans ?? [];
   const plan = plans.find((p) => p.code === v.plan) ?? plans.find((p) => p.code === q.data?.defaultPlan) ?? plans[0];
   // QA-742 (SA-3-46, 0 = no trial): a 0-day plan is never offered as a free trial: the heading, button and refusals say "Sign up".
@@ -104,6 +108,7 @@ export function SignUpPage() {
         <Resend sentAt={sentAt} busy={busy} onClick={() => void again()} />
         <Button variant="link" className="mt-1 px-0" onClick={() => { setSentTo(null); setV((x) => ({ ...x, agree: false })); }} data-signup-start-again>Wrong email? Start again</Button>
       </section>
+      <PublicFooter />
     </Frame>
   );
 
@@ -112,7 +117,7 @@ export function SignUpPage() {
     <Frame area="outside" title="Sign up">
       <Place label="Sign up" />
       <section aria-labelledby="signup-h" className="mx-auto mt-6 max-w-md rounded-xl border border-border bg-surface-raised p-6 shadow-sm" data-signup>
-        <h1 id="signup-h" className="text-lg font-semibold">{action === "Sign up" ? "Sign up" : "Start your free trial"}</h1>
+        <div className="flex items-center gap-1"><h1 id="signup-h" className="text-lg font-semibold">{action === "Sign up" ? "Sign up" : "Start your free trial"}</h1><HelpTip id="sign-up" /></div>
         <p className="mt-1 text-sm text-text-muted">No card needed.{plan && plan.trialDays > 0 ? ` ${plan.trialDays} days free (Sample).` : ""}</p>
         {q.isPending ? <p role="status" className="mt-4 text-sm text-text-muted">Loading the form…</p>
           : q.isError ? <Notice tone="danger" title="The form could not be loaded" className="mt-4">{(q.error as unknown as Problem).detail ?? "Please try again later."}</Notice>
@@ -128,7 +133,7 @@ export function SignUpPage() {
                 <Field label="Work email" error={errors.email}><Input type="email" inputMode="email" name="email" value={v.email} onChange={(e) => set("email", e.target.value)} autoComplete="email" maxLength={254} required /></Field>
                 <Field label="Password" hint={errors.password ? undefined : PASSWORD_RULE} error={errors.password}><Input type="password" name="password" value={v.password} onChange={(e) => set("password", e.target.value)} autoComplete="new-password" maxLength={256} required /></Field>
                 <Field label="Firm name" error={errors.firmName}><Input name="organization" value={v.firmName} onChange={(e) => set("firmName", e.target.value)} autoComplete="organization" maxLength={120} required /></Field>
-                <div className="text-sm"><p className="text-xs font-medium">Country</p><p data-signup-country>Canada</p><p className="text-xs text-text-muted">Expat Ready is for Canadian immigration work. This can't be changed later.</p></div>
+                <div className="text-sm"><p className="text-xs font-medium">Country</p><p data-signup-country>Canada</p><p className="text-xs text-text-muted">ExpatReady is for Canadian immigration work. This can't be changed later.</p></div>
                 <div className="text-sm" data-signup-plan>
                   <p className="text-xs font-medium">Plan</p>
                   {changing ? (
@@ -147,6 +152,7 @@ export function SignUpPage() {
             )}
         <p className="mt-4 text-sm">Already have an account? <Link className="text-text-link underline" to="/account">Sign in</Link></p>
       </section>
+      <PublicFooter />
     </Frame>
   );
 }
@@ -161,7 +167,7 @@ export function Terms({ terms, agree, error, onChange }: { terms: Plans["terms"]
         <label htmlFor={id}>I agree to the Terms of Service, Privacy Notice and Data Processing Terms</label>
       </div>
       <ul id={`${id}-docs`} className="mt-1 pl-6 text-xs text-text-muted">
-        {docs.map((t) => <li key={t.id} data-signup-term={t.kind}><a className="text-text-link underline" href={safeUrl(t.url) ?? undefined} target="_blank" rel="noopener noreferrer">{KIND_LABEL[t.kind] ?? t.kind}<span className="sr-only"> (opens in a new tab)</span></a>, version {t.version}</li>)}
+        {docs.map((t) => <li key={t.id} data-signup-term={t.kind}>{safeUrl(t.url) ? <NewTabLink href={safeUrl(t.url)!} reason="in-app page beside an unfinished task: the terms are read beside the unfinished sign-up form, which a same-tab move would lose">{KIND_LABEL[t.kind] ?? t.kind}</NewTabLink> : KIND_LABEL[t.kind] ?? t.kind}, version {versionWords(t.version)}</li>)}
       </ul>
       {error ? <p id={`${id}-note`} role="alert" className="mt-1 pl-6 text-xs text-text-danger" data-signup-terms-error>{error}</p> : null}
     </div>

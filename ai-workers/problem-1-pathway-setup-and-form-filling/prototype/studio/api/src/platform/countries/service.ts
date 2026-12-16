@@ -1,0 +1,90 @@
+// SA1-COUNTRY (R1.84, R1.19; CR-571): the countries ExpatReady serves. One record per country (plat_country, migration
+// 20261211053000_shared__sa1_country): its permanent ISO code, name, currency, one official time zone, its
+// languages (English required) and its status, DRAFT then ACTIVE (Suspended: a later row, SA1-D1).
+//   * read (system/country:view, every staff role): the countries, and for each whether a pack release is published;
+//   * activate (system/country:manage, the Platform Owner): refused with a plain reason unless a pack release is
+//     published (a pack_version, which only a release writes, released by now); an Active country answers 409;
+//   * sign-up and our console's private sign-up links ask `openForSignUp`: only an Active country opens (422 otherwise).
+// Each change writes one line in our staff's trail (plat_system_audit) with the before and after: ALLOWED inside the
+// change's transaction, or REFUSED with its code once the transaction is undone (as PF-115's registry). Never both.
+// Today there is one pack (the shared draft's releases): it is Canada's, so a published release opens Canada. A pack per
+// country is a later row (Unconfirmed: the PR's Question 2).
+import { HttpException, Inject, Injectable } from "@nestjs/common";
+import type { Prisma, PrismaClient } from "@prisma/client";
+import { Db } from "../../core.ts";
+import { problem } from "../identity/keys.ts";
+import type { SystemStaffContext } from "../system-identity/keys.ts";
+import { SystemIdentity } from "../system-identity/service.ts";
+import type { CallLine } from "../system-identity/staff.ts";
+
+export const COUNTRY_MANAGE = "system/country:manage";
+export const COUNTRY_VIEW = "system/country:view";
+/** The sign-up door's words for a country that is not Active (or not ours at all). */
+export const NOT_OPEN = "This country is not open for sign-up.";
+/** The words when a private link's or a pending sign-up's country has closed since (409 COUNTRY_NOT_OPEN: not a field the
+ *  person typed, so the invited and verify pages show these words). */
+export const CLOSED_SINCE = "Sign-up in this country is not open at the moment. Ask us when it opens again.";
+
+type Tx = Prisma.TransactionClient;
+type Reader = Pick<PrismaClient, "platCountry" | "$queryRaw"> | Tx;
+export type CountryStatus = "DRAFT" | "ACTIVE";
+export type CountryView = { code: string; name: string; currency: string; timeZone: string; languages: string[]; status: CountryStatus; activatedAt: string | null; activatedBy: string | null; releasePublished: boolean };
+type Row = { code: string; name: string; currency: string; timeZone: string; languages: string[]; status: string; activatedAt: Date | null; activatedBy: string | null };
+
+const view = (r: Row, releasePublished: boolean): CountryView => ({ code: r.code, name: r.name, currency: r.currency, timeZone: r.timeZone, languages: r.languages, status: r.status as CountryStatus, activatedAt: r.activatedAt?.toISOString() ?? null, activatedBy: r.activatedBy, releasePublished });
+const snapshot = (r: Row) => ({ status: r.status, activatedAt: r.activatedAt?.toISOString() ?? null, activatedBy: r.activatedBy });
+const codeOf = (e: unknown) => e instanceof HttpException ? String((e.getResponse() as { code?: unknown })?.code ?? `HTTP_${e.getStatus()}`) : "ERROR";
+/** An ISO 3166-1 alpha-2 code as the routes take it: two letters, any case; anything else is no country. */
+const CODE = /^[A-Za-z]{2}$/;
+
+/** A pack release is published: a pack version (studio.ts writes one only when a release is approved, P-23) released by now. */
+export async function releasePublished(db: Reader): Promise<boolean> {
+  const r = await (db as Tx).$queryRaw<{ ok: boolean }[]>`select exists (select 1 from pack_version p where p.released_at <= now()) as ok`;
+  return r[0]?.ok === true;
+}
+
+/** Sign-up's and the private links' one question: is this country Active? (A code that is no country is not open.) */
+export async function openForSignUp(db: Reader, code: string): Promise<boolean> {
+  if (!/^[A-Z]{2}$/.test(code)) return false;
+  const c = await (db as Tx).platCountry.findUnique({ where: { code }, select: { status: true } });
+  return c?.status === "ACTIVE";
+}
+
+@Injectable()
+export class CountryService {
+  constructor(@Inject(Db) private readonly db: Db, @Inject(SystemIdentity) private readonly identity: Pick<SystemIdentity, "audit">) {}
+
+  /** GET /api/system/countries: every country by name, whether a pack release is published, and whether the caller may
+   *  activate one. */
+  async list(c: Pick<SystemStaffContext, "keys">) {
+    const [rows, published] = await Promise.all([this.db.platCountry.findMany({ orderBy: { name: "asc" } }), releasePublished(this.db)]);
+    return { countries: rows.map((r) => view(r, published)), canActivate: c.keys.includes(COUNTRY_MANAGE) };
+  }
+
+  /** GET /api/system/countries/:code */
+  async one(code: string) {
+    const r = CODE.test(code) ? await this.db.platCountry.findUnique({ where: { code: code.toUpperCase() } }) : null;
+    if (!r) problem(404, "Not found", "No such country.", { code: "COUNTRY_NOT_FOUND" });
+    return view(r!, await releasePublished(this.db));
+  }
+
+  /** POST /api/system/countries/:code/activate: DRAFT → ACTIVE, only with a published pack release. */
+  async activate(actor: SystemStaffContext, line: CallLine, code: string) {
+    const key = CODE.test(code) ? code.toUpperCase() : "(not a country code)";   // break F2: never the raw text on the audit line
+    try {
+      return await this.db.$transaction(async (tx) => {
+        const rows = CODE.test(code) ? await tx.$queryRaw<{ code: string }[]>`select code from plat_country where code = ${key} for update` : [];
+        if (!rows.length) problem(404, "Not found", "No such country.", { code: "COUNTRY_NOT_FOUND" });
+        const before = (await tx.platCountry.findUnique({ where: { code: key } }))!;
+        if (before.status === "ACTIVE") problem(409, "Already active", `${before.name} is already active. Nothing changed.`, { code: "ALREADY_ACTIVE" });
+        if (!(await releasePublished(tx))) problem(409, "Not ready to activate", `${before.name} cannot be activated yet: no pack release is published. Publish one in Review and release first. Nothing changed.`, { code: "NO_PUBLISHED_RELEASE" });
+        const after = await tx.platCountry.update({ where: { code: key }, data: { status: "ACTIVE", activatedAt: new Date(), activatedBy: `staff:${actor.staffId}` } });
+        await this.identity.audit({ ...line, target: { ...line.target, country: key, before: snapshot(before), after: snapshot(after) }, outcome: "ALLOWED", code: null }, tx);
+        return view(after, true);
+      });
+    } catch (e) {
+      await this.identity.audit({ ...line, target: { ...line.target, country: key }, outcome: "REFUSED", code: codeOf(e) });   // fail-closed: if it cannot be written, that error is the answer
+      throw e;
+    }
+  }
+}

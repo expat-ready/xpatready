@@ -25,12 +25,13 @@ const home = async (): Promise<Page> => {
   const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, reducedMotion: "reduce", colorScheme: "light" });
   const p = await ctx.newPage();
   await p.goto(`${BASE}/account`);
-  await p.getByLabel("Firm key").fill("sample-firm"); await p.getByLabel("Work email").fill(email); await p.getByRole("button", { name: "Sign in" }).click();
+  await p.getByLabel("Firm key").fill("sample-firm"); await p.getByLabel("Work email").fill(email); await p.getByRole("button", { name: "Sign in", exact: true }).click();
   await p.getByLabel("Firm key").waitFor({ state: "detached", timeout: 20_000 });
   await p.goto(`${BASE}/home`); await p.waitForURL(/\/home$/, { timeout: 20_000 });
   await p.locator("[data-find-open]").waitFor({ state: "visible", timeout: 30_000 });
-  // A plain link and a plain field of the test's own, first in main, so neither depends on Home's content.
-  await p.evaluate(`(() => { const m = document.querySelector("main"); const a = document.createElement("a"); a.id = "qa876-link"; a.href = "#qa876"; a.textContent = "A link"; const i = document.createElement("input"); i.id = "qa876-other"; i.setAttribute("aria-label", "Other field"); m?.prepend(i); m?.prepend(a); })()`);
+  // A plain link and a plain field of the test's own, in a fixed box on <body>, so neither depends on Home's content and a
+  // lazy route remounting <main> (ADOPT-04, #6866) cannot drop them (QA860-LAZY-WAIT); the "/" listener is on the document.
+  await p.evaluate(`(() => { const m = document.createElement("div"); m.id = "qa876-box"; m.style.cssText = "position:fixed;left:8px;bottom:8px;z-index:2147483647"; document.body.append(m); const a = document.createElement("a"); a.id = "qa876-link"; a.href = "#qa876"; a.textContent = "A link"; const i = document.createElement("input"); i.id = "qa876-other"; i.setAttribute("aria-label", "Other field"); m.append(a, i); })()`);
   return p;
 };
 const late = "(() => { const raf = window.requestAnimationFrame.bind(window); window.requestAnimationFrame = (cb) => { setTimeout(() => raf(cb), 400); return 0; }; })()";

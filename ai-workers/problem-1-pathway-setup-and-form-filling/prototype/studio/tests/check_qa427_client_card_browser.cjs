@@ -3,7 +3,7 @@
 // also counts what staff enter, so it never reached 0 for the client). On the finished story (Demo › Load the finished
 // story: the Visitor visa family case walked through the product's own routes to a recorded submission, and a thin
 // second case only opened) and on a new Visitor visa family case:
-//   * a case just opened: "Next: Client A answers…", with the hand-off;
+//   * a case just opened: "Client A answers…" (IR-6: in the Overview's Next step), with the hand-off in the card;
 //   * the client has answered every part, answers wait for the officer: "Next: confirm the answers", a link to the Agent view;
 //   * every answer confirmed: "Next: prepare the forms and send them for review";
 //   * a filing never sent for review (the finished story's family case as it is: three filings recorded, the fourth not
@@ -108,35 +108,41 @@ async function confirmAll(id) {
   const p = await ctx.newPage();
   const shot = async (n) => { if (SHOTS) { fs.mkdirSync(SHOTS, { recursive: true }); await p.screenshot({ path: path.join(SHOTS, `qa427-${n}-1440.png`), fullPage: false }); } };
   const card = () => p.locator("p.font-medium", { hasText: /^Client questionnaire$/ }).locator("xpath=..");
+  // IR-6 (BR-3): the case's one next step is the Overview's Next step now; the card keeps its hand-off and state words.
+  const next = async () => (await p.locator("[data-overview-next]").innerText()).replace(/\s+/g, " ");
   const open = async (id) => { await p.goto(`${BASE}/cases/${id}`); await card().waitFor(T); await card().locator("[data-client-card], [data-handoff=client], p.text-xs").first().waitFor(T).catch(() => {}); await card().locator("[data-slot=skeleton]").waitFor({ state: "detached", timeout: 30000 }).catch(() => {}); await p.waitForTimeout(500); return (await card().innerText()).replace(/\s+/g, " "); };
   try {
     // 1. A case where the client still owes answers.
     if (thin) {
       const t = await open(thin.id);
-      ok("opened, the client owes answers: \"Next: <the client> answers…\" with the hand-off", /Next: Client [A-Z] answers on their phone/.test(t) && (await card().locator("[data-handoff=client] button").count()) === 1, t);
+      const n = await next();
+      ok("opened, the client owes answers: the Next step reads \"<the client> answers…\", with the hand-off in the card", /Client [A-Z] answers on their phone/.test(n) && (await card().locator("[data-handoff=client] button").count()) === 1 && !/Next:/.test(t), { t, n });
       await shot("01-client-answers");
     }
     // 2. The client has answered every part; answers wait for the officer.
     let t = await open(family);
-    ok("client done: never \"Next: Client A answers\"", !/Next: Client A answers/.test(t), t);
+    ok("client done: never \"Next: Client A answers\" (neither the card nor the Overview's Next step)", !/Next: Client A answers/.test(t) && !/Client A answers/.test(await next()), t);
     ok("client done: it says so (\"has answered every part and can still check the answers\"), with the hand-off still there", /Client A has answered every part and can still check the answers/.test(t) && (await card().locator("[data-handoff=client] button").count()) === 1, t);
-    ok("answers to confirm: \"Next: confirm the answers (N to confirm, in the Agent view)\"", /Next: confirm the answers \(\d+ to confirm, in the Agent view\)\./.test(t) && (await p.locator("[data-client-card=confirm]").count()) === 1, t);
+    let n = await next();
+    ok("answers to confirm: the Next step reads \"Confirm the answers (N to confirm, in the Agent view)\"", /Confirm the answers \(\d+ to confirm, in the Agent view\)\./.test(n) && (await p.locator("[data-client-card=confirm]").count()) === 1 && !/Next:/.test(t), { t, n });
     await shot("02-confirm-the-answers");
-    await card().getByRole("link", { name: "confirm the answers" }).click();
+    await p.locator("[data-overview-next]").getByRole("link", { name: "Confirm the answers" }).click();
     const inView = await p.waitForFunction(() => { const r = document.getElementById("agent-view")?.getBoundingClientRect(); return !!r && r.top >= -2 && r.top < window.innerHeight; }, null, { timeout: 5000 }).then(() => true, () => false);
     ok("its link brings the Agent view into view", inView);
     // 3. Every answer confirmed.
     const left = await confirmAll(family);
     ok("setup: the officer confirmed every answer", left === 0, left);
     t = await open(family);
-    ok("everything confirmed: \"Next: prepare the forms and send them for review\"", /Next: prepare the forms and send them for review\./.test(t) && (await p.locator("[data-client-card=prepare]").count()) === 1 && !/Next: Client A answers/.test(t), t);
+    n = await next();
+    ok("everything confirmed: the Next step reads \"Prepare the forms and send them for review\"", /Prepare the forms and send them for review\./.test(n) && (await p.locator("[data-client-card=prepare]").count()) === 1 && !/Client A answers/.test(n), { t, n });
     await shot("03-prepare");
     if (submitted) {
       // 4. Review M1 (a): the story's real state: three filings recorded, the fourth ("Child 18 or over") never sent for
       //    review. Never "Ready to file" (a filing not reviewed is not approved); its next step is to send it. ("Approved"
       //    and the other orderings are proved by the rule's own check, tests/check_qa427_client_card.ts.)
       t = await open(submitted.id);
-      ok("review M1 (a): a filing never sent for review: \"Next: prepare the forms and send them for review\", never \"Ready to file\"", /Next: prepare the forms and send them for review\./.test(t) && !/Ready to file/.test(t) && !/Next: Client A answers/.test(t), t);
+      n = await next();
+      ok("review M1 (a): a filing never sent for review: the Next step reads \"Prepare the forms and send them for review\", never \"Ready to file\"", /Prepare the forms and send them for review\./.test(n) && !/Ready to file/.test(n) && !/Client A answers/.test(n), { t, n });
       await shot("04-a-filing-not-reviewed");
       // 5. Submitted: the same case with its one remaining filing read as submitted in the browser (the one patched field).
       await p.route(`**/api/runtime/cases/${submitted.id}/prepare`, async (route) => { const r = await route.fetch(); const b = await r.json(); for (const f of b.filings ?? []) f.status = "submitted"; await route.fulfill({ response: r, json: b }); });

@@ -9,22 +9,23 @@ import * as React from "react";
 import { Link, useParams } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { Check, Circle, Loader2, Square } from "lucide-react";
-import { api, ApiError, useAction, useActorId, useApi } from "@/lib/api";
+import { api, ApiError, isSessionPerson, useAction, useActorId, useApi } from "@/lib/api";
 import { useWhere } from "@/components/frame"; // BK-3: one "where am I" line
 import { Button, Field, Notice, Pill, Select } from "@/components/ui/controls";
 import { Skeleton } from "@/components/ui/skeleton";
 import { StandIn } from "@/components/stand-in";
+import { unPriced, useRecording } from "@/lib/demo-chrome"; // F-10 (QA-1304)
 import { cn } from "@/lib/utils";
 import type { CaseForm } from "../../../contracts/runtime";
 import type { Finding } from "../../../contracts/findings";
 import type { ReviewRunPlan, ReviewRunResult } from "../../../api/src/review-run-shapes";
 import { FindingsPanel } from "./findings";
-import { caseWords, noRetryOnRefusal, useCaseView, type CasePerson } from "./questionnaire";
+import { noRetryOnRefusal, useCaseView, type CasePerson } from "./questionnaire";
 import { FoldOut } from "@/components/fold-out";
 
 /** The firm's staff (the simulated people of cases.tsx); a client never sees the review. */
 const STAFF = new Set(["user-O", "user-R", "user-T", "user-S"]);
-const isOfficer = (id: string) => STAFF.has(id);
+const isOfficer = (id: string) => STAFF.has(id) || isSessionPerson(id);   // QA-1302 (breaker B1): the signed-in staff member too
 /** "recorded on 8 Nov 2026", from a saved run's file name ("…-live-20261108t…"); nothing when it has none. */
 const recordedOn = (file: string | undefined) => { const m = /-live-(\d{4})(\d{2})(\d{2})t/.exec(file ?? ""); return m ? `, recorded on ${new Date(Date.UTC(+m[1], +m[2] - 1, +m[3])).toLocaleDateString("en-CA", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" })},` : ""; };
 const usd = (n: number) => `US$${n.toFixed(2)}`;
@@ -44,7 +45,7 @@ export function ReviewPage() {
   const { id } = useParams();
   const actor = useActorId();
   const view = useCaseView(id!, "agent");
-  useWhere(view.data ? [{ label: "Cases", to: "/cases" }, { label: caseWords(view.data.case), to: `/cases/${id}` }, { label: "Review" }] : null); // BK-3
+  useWhere(view.data ? [{ label: "Cases", to: "/cases" }, { label: view.data.case.case_number, to: `/cases/${id}` }, { label: "Review" }] : null); // BK-3; F-10 (QA-1305): by its number
   const forms = useApi<{ forms: CaseForm[] }>(["runtime", "view", id!, "forms", actor], isOfficer(actor) ? `/runtime/cases/${id}/forms` : null, { retry: noRetryOnRefusal });
   const prep = useApi<{ derived: boolean; filings?: Filing[] }>(["runtime", "view", id!, "prepare"], isOfficer(actor) ? `/runtime/cases/${id}/prepare` : null, { retry: noRetryOnRefusal });
   const [subject, setSubject] = React.useState<string | null>(null);
@@ -58,7 +59,7 @@ export function ReviewPage() {
   const mine = [...new Set((forms.data?.forms ?? []).filter((f) => f.subject_id === person?.subject_id).map((f) => f.form))];
   const form = formPick && mine.includes(formPick) ? formPick : mine[0] ?? null;
   const plan = usePlan(id!, person?.subject_id ?? null, form);
-  if (!isOfficer(actor)) return <Notice title="This page is for the case officer">The review of a case's forms is the firm's staff's work; a client never sees it.</Notice>;
+  if (!isOfficer(actor)) return <Notice title="This page is for the firm's staff">The review of a case's forms is the firm's staff's work; a client never sees it.</Notice>;
   if (view.isLoading) return <div className="space-y-3" aria-busy="true"><Skeleton className="h-8 w-1/3" /><Skeleton className="h-40 w-full" /></div>;
   if (view.isError) return <Notice tone="danger" title="This case could not be opened">{(view.error as Error).message}</Notice>;
   const c = view.data!.case;
@@ -68,7 +69,7 @@ export function ReviewPage() {
   return (
     <div className="mx-auto max-w-7xl space-y-5" data-review-page>
       <div>
-        <h1 className="text-2xl font-semibold [overflow-wrap:anywhere]">Review · {caseWords(c)}</h1>
+        <h1 className="text-2xl font-semibold [overflow-wrap:anywhere]">Review · {c.case_number /* F-10 (QA-1305) */}</h1>
         <p className="mt-1 text-sm text-text-muted">Before the forms go out: the rules' checks on every form, and an independent AI review of a filled form. Each finding is a warning: decide it here, or pass it with a reason on Ready to file. Staff only.</p>
       </div>
       <RunCard caseId={c.id} persons={persons} person={person ?? null} forms={mine} formsLoaded={!!forms.data} formsError={forms.isError ? (forms.error as Error).message : null} form={form} plan={plan}
@@ -94,11 +95,11 @@ function SourcePanel({ person, form, plan, loading, shown }: { person: string; f
     <section aria-labelledby="source-h" className="min-w-0 rounded-xl border border-border bg-surface-raised" data-source-panel>
       <header className="border-b border-border px-4 py-3">
         <h2 id="source-h" className="text-base font-semibold">What the form says</h2>
-        <p className="text-[12px] text-text-muted">{form ? `${plan?.forms[0]?.edition ?? form} for ${person}: each form field as a copy prints it, which is what the AI rounds read. Contact details are not sent.` : "Choose a person and a form above."}</p>
+        <p className="text-xs text-text-muted">{form ? `${plan?.forms[0]?.edition ?? form} for ${person}: each form field as a copy prints it, which is what the AI rounds read. Contact details are not sent.` : "Choose a person and a form above."}</p>
       </header>
       {loading ? <div className="p-4"><Skeleton className="h-32 w-full" /></div>
         : !lines.length ? <p className="px-4 py-3 text-sm text-text-muted">{form ? "Nothing to show for this form yet." : ""}</p>
-        : <ol tabIndex={0} className="max-h-[560px] overflow-y-auto py-1 text-[13px] outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50" aria-label={`Form fields of ${form}`}>{lines.map((l) => {
+        : <ol tabIndex={0} className="max-h-[560px] overflow-y-auto py-1 text-sm outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50" aria-label={`Form fields of ${form}`}>{lines.map((l) => {
             const on = hit(l), mark = on && first; if (on) first = false;
             return (
               <li key={l.box} ref={mark ? ref : undefined} className={cn("grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)] gap-3 border-b border-border/60 px-4 py-1.5 last:border-b-0", on && "bg-warn/15 outline outline-2 -outline-offset-2 outline-warn")} data-source-line={l.fact ?? ""} data-source-shown={on ? "true" : undefined}>
@@ -112,6 +113,7 @@ function SourcePanel({ person, form, plan, loading, shown }: { person: string; f
 
 function RunCard({ caseId, persons, person, forms, formsLoaded, formsError, form, plan, onPerson, onForm }: { caseId: string; persons: CasePerson[]; person: CasePerson | null; forms: string[]; formsLoaded: boolean; formsError: string | null; form: string | null;
   plan: ReturnType<typeof usePlan>; onPerson: (x: string) => void; onForm: (x: string) => void }) {
+  const recording = useRecording(); // F-10 (QA-1304): the steps without "US$0" while recording
   const p = plan.data;
   const [mode, setMode] = React.useState<"replay" | "live">("replay");
   const can = { replay: !!p?.replay_available, live: !!p?.live_allowed };
@@ -143,7 +145,7 @@ function RunCard({ caseId, persons, person, forms, formsLoaded, formsError, form
       <header className="flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-border px-4 py-3">
         <h2 id="run-h" className="text-base font-semibold">AI review of a filled form</h2>
         <StandIn id="SI-6" today="the AI review reads any form the case's release names with its official text; Saved replays a review recorded for that form edition and these values at US$0; severities are Sample until the immigration expert confirms them." later="severities confirmed by the immigration expert (team AG-11 AI Doers)." />
-        <p className="min-w-0 flex-1 text-[13px] text-text-muted">Two AI rounds read what the form prints; the rules keep only findings that quote it.</p>
+        <p className="min-w-0 flex-1 text-sm text-text-muted">Two AI rounds read what the form prints; the rules keep only findings that quote it.</p>
       </header>
       <div className="grid gap-4 p-4 lg:grid-cols-[minmax(0,320px)_minmax(0,1fr)]">
         <div className="space-y-3">
@@ -154,22 +156,22 @@ function RunCard({ caseId, persons, person, forms, formsLoaded, formsError, form
         </div>
         <div className="min-w-0 space-y-3" aria-busy={plan.isLoading}>
           {!form ? null : plan.isLoading ? <Skeleton className="h-28 w-full" />
-            : plan.isError ? <Notice tone="warn" title={`${form} cannot be reviewed now`} action={/Nothing is filled/.test(plan.error.message) ? <Link to={`/cases/${caseId}#agent-view`} className="text-[13px] font-medium text-text-link hover:underline">Open the Agent view</Link> : <Button size="sm" variant="secondary" onClick={() => void plan.refetch()}>Retry</Button>}>{plan.error.message}</Notice>
+            : plan.isError ? <Notice tone="warn" title={`${form} cannot be reviewed now`} action={/Nothing is filled/.test(plan.error.message) ? <Link to={`/cases/${caseId}#agent-view`} className="text-sm font-medium text-text-link hover:underline">Open the Agent view</Link> : <Button size="sm" variant="secondary" onClick={() => void plan.refetch()}>Retry</Button>}>{plan.error.message}</Notice>
             : p ? <>
               {p.made_up ? <Notice tone="warn" title="Made-up test runs">{p.made_up_words}</Notice> : null}
               <fieldset className="space-y-2" data-run-modes>
-                <legend className="mb-1 text-[13px] font-medium">How to run it · cost first</legend>
+                <legend className="mb-1 text-sm font-medium">How to run it · cost first</legend>
                 <ModeRow value="replay" chosen={chosen} on={setMode} disabled={!can.replay || phase === "running"} price="US$0.00" title="Saved"
                   words={can.replay ? `Replays the checked saved review of ${p.forms[0].edition}${recordedOn(p.forms[0].saved.files[0])} for exactly these answers (${p.forms[0].boxes} form fields). Nothing is sent.` : p.replay_why ?? ""} />
                 <ModeRow value="live" chosen={chosen} on={setMode} disabled={!can.live || phase === "running"} price={`about ${usd(p.estimate.live_usd)}, at most ${usd(p.estimate.live_worst_usd)}`} title="Live"
                   words={can.live ? `Two AI rounds read the form now; the worst case stays under the job cap of ${usd(p.estimate.job_cap_usd)} and what is left of the AI budget (${usd(p.estimate.remaining_usd)}).` : p.live_why ?? ""} />
               </fieldset>
-              {phase === "running" ? <p className="flex items-center gap-2 text-[13px]" role="status" data-run-running><Loader2 className="size-3.5 animate-spin" aria-hidden />{chosen === "live" ? "Running live: the two AI rounds take a few minutes. Stop ends the round running now." : "Replaying the saved review: about a second."}</p> : null}
-              <ol className="space-y-1 text-[13px]" aria-label="Steps" aria-live="polite" data-run-steps>
+              {phase === "running" ? <p className="flex items-center gap-2 text-sm" role="status" data-run-running><Loader2 className="size-3.5 animate-spin" aria-hidden />{chosen === "live" ? "Running live: the two AI rounds take a few minutes. Stop ends the round running now." : "Replaying the saved review: about a second."}</p> : null}
+              <ol className="space-y-1 text-sm" aria-label="Steps" aria-live="polite" data-run-steps>
                 {p.steps.map((s) => { const st = stepState(s.n); return (
                   <li key={s.n} className={cn("flex items-start gap-2", st === "waiting" && "text-text-muted")} data-step-state={st}>
                     {st === "done" ? <Check className="mt-0.5 size-3.5 text-text-ok" aria-hidden /> : <Circle className="mt-0.5 size-3.5" aria-hidden />}
-                    <span>{s.label}{s.uses_ai ? <span className="text-text-muted"> · AI</span> : null}<span className="sr-only"> ({st})</span></span>
+                    <span>{unPriced(s.label, recording)}{s.uses_ai ? <span className="text-text-muted"> · AI</span> : null}<span className="sr-only"> ({st})</span></span>
                   </li>); })}
               </ol>
               <div className="flex flex-wrap items-center gap-2">
@@ -177,16 +179,16 @@ function RunCard({ caseId, persons, person, forms, formsLoaded, formsError, form
                   {chosen === "live" ? `Run review (Live, at most ${usd(p.estimate.live_worst_usd)})` : `Run review (Saved, ${usd(0)})`}
                 </Button>
                 {phase === "running" && chosen === "live" ? <Button variant="secondary" onClick={() => stop.mutate(undefined)}><Square aria-hidden />Stop</Button> : null}
-                {!chosen ? <span className="text-[12px] text-text-muted">Nothing can run for these answers now: see the reasons above.</span> : null}
+                {!chosen ? <span className="text-xs text-text-muted">Nothing can run for these answers now: see the reasons above.</span> : null}
               </div>
             </> : null}
           <div aria-live="polite" data-run-result ref={resultRef} tabIndex={-1} className="outline-none">
             {error ? <Notice tone="danger" title="The review did not run">{error}</Notice> : null}
             {result ? <Notice tone={result.forms.some((f) => f.from) ? "ok" : "warn"} title={result.forms.some((f) => f.from) ? "Review run" : "The review did not finish"}>
               <p>{result.note}</p>
-              {dropped.length ? <FoldOut className="mt-2 text-[12px]" summaryClassName="inline-flex min-h-6 items-center py-1" summary={<>{dropped.length} AI finding{dropped.length === 1 ? "" : "s"} left out by the rules</>}>
+              {dropped.length ? <FoldOut className="mt-2 text-xs" summaryClassName="inline-flex min-h-6 items-center py-1" summary={<>{dropped.length} AI finding{dropped.length === 1 ? "" : "s"} left out by the rules</>}>
                 <ul className="mt-1 list-disc pl-5">{dropped.map((d, i) => <li key={i} className="[overflow-wrap:anywhere]">{d.why}</li>)}</ul></FoldOut> : null}
-              {unreadable.length ? <FoldOut className="mt-2 text-[12px]" summaryClassName="inline-flex min-h-6 items-center py-1" summary={<>{unreadable.length} form field{unreadable.length === 1 ? "" : "s"} the AI could not judge (for a person)</>}>
+              {unreadable.length ? <FoldOut className="mt-2 text-xs" summaryClassName="inline-flex min-h-6 items-center py-1" summary={<>{unreadable.length} form field{unreadable.length === 1 ? "" : "s"} the AI could not judge (for a person)</>}>
                 <ul className="mt-1 list-disc pl-5">{unreadable.map((u, i) => <li key={i} className="[overflow-wrap:anywhere]">{u.round}: {u.box}: {u.why}</li>)}</ul></FoldOut> : null}
             </Notice> : null}
           </div>
@@ -197,13 +199,13 @@ function RunCard({ caseId, persons, person, forms, formsLoaded, formsError, form
 }
 
 function ModeRow({ value, chosen, on, disabled, price, title, words }: { value: "replay" | "live"; chosen: "replay" | "live" | null; on: (v: "replay" | "live") => void; disabled: boolean; price: string; title: string; words: string }) {
-  const id = React.useId();
+  const id = React.useId(), recording = useRecording();
   return (
     <label htmlFor={id} className={cn("flex items-start gap-3 rounded-lg border border-border px-3 py-2", chosen === value && !disabled && "border-primary bg-primary/5", disabled && "opacity-80")} data-mode={value} data-mode-disabled={disabled ? "true" : "false"}>
       <input id={id} type="radio" name="review-mode" className="mt-1" checked={chosen === value && !disabled} disabled={disabled} onChange={() => on(value)} aria-describedby={`${id}-w`} />
       <span className="min-w-0 flex-1">
         <span className="flex flex-wrap items-center gap-2 text-sm font-medium">{title}<Pill tone={value === "replay" ? "ok" : "ai"}>{price}</Pill></span>
-        <span id={`${id}-w`} className="mt-0.5 block text-[12px] text-text-muted [overflow-wrap:anywhere]">{words}</span>
+        <span id={`${id}-w`} className="mt-0.5 block text-xs text-text-muted [overflow-wrap:anywhere]">{unPriced(words, recording)}</span>
       </span>
     </label>
   );

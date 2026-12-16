@@ -8,6 +8,8 @@
 // Runs on a FRESH isolated copy (the checkpoint loads its own configuration):
 //   zsh studio/tools/isolated.sh accept 4440 start && tsx studio/acceptance/C9.5.test.ts 4440 xr_studio_accept
 import { spawn } from "node:child_process";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { PrismaPg } from "@prisma/adapter-pg";
 import { PrismaClient } from "@prisma/client";
 import { openCasesByRelease } from "../api/src/where-used.ts";
@@ -44,9 +46,14 @@ await main("C9.5", "Adopt a published update on an open case (Visitor visa)", as
   if (!fam || r2v < 2) return;
   const f = await firms();
   const caseView = (await call("GET", `/runtime/cases/${fam}`, undefined, OFFICER)).body as { people: { subject_id: string; role: string; label: string }[] };
-  const person = (role: string, adult?: boolean) => caseView.people.find((p) => p.role === role && (adult === undefined || /18 or over/.test(p.label) === adult));
+  // IR-2b: the Sample family carries realistic names, so "18 or over" is no longer in a label. Which child is 18 or over
+  // is read from the data the seed opens the case from (samples/sample-cases.json: each child's display name and its
+  // made-up date of birth).
+  const sampleCase = (JSON.parse(readFileSync(join(import.meta.dirname, "..", "samples", "sample-cases.json"), "utf8")) as { cases: Record<string, { people: { id: string; role: string; displayName: string }[]; made_up?: Record<string, Record<string, string>> }> }).cases["vv.single"];
+  const adultNames = sampleCase.people.filter((x) => x.role === "child" && (Date.now() - Date.parse(sampleCase.made_up?.[x.id]?.["person.date_of_birth"] ?? "")) / (365.25 * 864e5) >= 18).map((x) => x.displayName);
+  const person = (role: string, adult?: boolean) => caseView.people.find((p) => p.role === role && (adult === undefined || adultNames.includes(p.label) === adult));
   const [P, S, C1, C2] = [person("principal"), person("spouse_or_partner"), person("child", false), person("child", true)];
-  ok("setup: the family's four people are on the case (principal, spouse, a child under 18, a child 18 or over)", !!(P && S && C1 && C2), caseView.people.map((p) => p.label));
+  ok("setup: the family's four people are on the case (principal, spouse, a child under 18, a child 18 or over)", !!(P && S && C1 && C2), { people: caseView.people.map((p) => p.label), adultNames });
   if (!P || !S || !C1 || !C2) return;
 
   // Work of its own on release 1, through the product's routes (challenge M7): Client A's IMM 5257 filled (a PDF upload on

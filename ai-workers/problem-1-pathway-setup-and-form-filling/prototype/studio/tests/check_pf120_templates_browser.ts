@@ -88,7 +88,7 @@ const fresh = async (width = 1440, height = 900) => { const c = await browser.ne
 const signIn = async (p: Page, email: string) => {
   await p.goto(`${BASE}/system`);
   await p.getByLabel("Work email").fill(email);
-  await p.getByRole("button", { name: "Sign in" }).click();
+  await p.getByRole("button", { name: "Sign in", exact: true }).click();
   await p.getByRole("navigation", { name: "Console" }).waitFor({ timeout: 30_000 });
 };
 const axe = async (p: Page, what: string) => { const r = await new AxeBuilder({ page: p }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]).analyze(); ok(`K (WCAG 2.2): axe-core finds no violation: ${what}`, r.violations.length === 0, r.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(" ")).slice(0, 3).join(", ")}`).join("; ")); };

@@ -1,0 +1,103 @@
+# SEC-2 (DD-1, CR-741; P-999 security pack): an OWASP ZAP baseline scan of staging, report filed. The baseline scan
+# spiders the site for a few minutes (the classic spider and, -j, the AJAX spider for the React pages) and runs ZAP's
+# passive rules on what it sees: it attacks nothing, signs in as nobody and changes no data. Technology gate
+# (STANDARDS §1): design/tech-gate-zap-baseline-2026-12-11.md.
+# Started one way only: by hand on main (Actions → zap-baseline → Run workflow). The row asks for no run after each
+# deploy, so there is no workflow_run trigger (add one later with staging-walk.yml's gate if the tech lead asks). The
+# gate job refuses another repository, another event and another ref than refs/heads/main.
+# Pinned: zaproxy/action-baseline by full commit SHA (check-workflow-security.sh S1) and its ZAP image by digest
+# (docker_name; the action's default is the moving tag ghcr.io/zaproxy/zaproxy:stable). allow_issue_writing is false,
+# so the action makes no GitHub write: it only runs the container and uploads its three reports (HTML, JSON, Markdown)
+# as the run's artifact zap-baseline-<run id>-<attempt>. fail_action is false: the scan reports, it never fails on a finding;
+# the triage is the records commit that files the report (design/data-room-2026-12/zap-baseline-*.md).
+# The scan stays out of a deploy's way as far as a file can: it does not START while a deploy run is open (actions: read;
+# a run waiting for production's approval counts as open too, which only delays a scan), and when a deploy run was
+# created while it scanned, the job summary says so with a warning: that report is run again, never filed. One scan at
+# a time (concurrency group staging-scan). SEC-3's k6 load test runs on the Mac, outside this group: its own rule is to
+# check that no zap-baseline run is open first (BACKLOG SEC-3, "never in the same minutes as SEC-2").
+# Founder step before the first run: the repository's allowed-actions list (Settings → Actions → General) admits
+# zaproxy/action-baseline@de8ad967d3548d44ef623df22cf95c3b0baf8b25; otherwise the job fails at set-up, "not allowed".
+# Repository variables (none is a secret): STAGING_URL (deploy.yml's). No secret, no AWS role, no token but the job's own.
+# Cost: GitHub minutes (public repository: US$0); staging serves a few thousand passive GETs.
+name: zap-baseline
+on:
+  workflow_dispatch:
+permissions: {}
+concurrency: { group: staging-scan, cancel-in-progress: false }
+jobs:
+  gate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions: {}
+    steps:
+      - name: this repository, started by hand from main only
+        env:
+          EVENT: ${{ github.event_name }}
+          REF: ${{ github.ref }}
+          REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          [ "$REPO" = expat-ready/xpatready ] || { echo "::error::not this repository"; exit 1; }
+          [ "$EVENT" = workflow_dispatch ] || { echo "::error::started by $EVENT"; exit 1; }
+          [ "$REF" = refs/heads/main ] || { echo "::error::started from $REF: the scan runs from main only"; exit 1; }
+  scan:
+    needs: gate
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    permissions: { actions: read }
+    env:
+      URL: ${{ vars.STAGING_URL }}
+    steps:
+      - name: staging is set and no deploy run is open
+        id: ready
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          [ -n "$URL" ] || { echo "::error::the repository variable STAGING_URL is not set"; exit 1; }
+          case "$URL" in https://*) ;; *) echo "::error::STAGING_URL is not an https:// address"; exit 1;; esac
+          open=$(gh api "repos/$REPO/actions/workflows/deploy.yml/runs?per_page=50" --jq '[.workflow_runs[] | select(.status != "completed")] | length')
+          if [ "$open" != 0 ]; then
+            echo "::notice::$open deploy run(s) still open: no scan this time; start it again once staging has settled"
+            echo "### ZAP baseline: skipped, $open deploy run(s) still open" >> "$GITHUB_STEP_SUMMARY"
+            echo "go=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "go=true" >> "$GITHUB_OUTPUT"
+            echo "start=$(date -u +%Y-%m-%dT%H:%M:%SZ)" >> "$GITHUB_OUTPUT"
+          fi
+      - name: ZAP baseline scan of staging (passive; reports uploaded as artifact zap-baseline-<run id>-<attempt>)
+        if: steps.ready.outputs.go == 'true'
+        uses: zaproxy/action-baseline@de8ad967d3548d44ef623df22cf95c3b0baf8b25 # v0.15.0
+        with:
+          target: ${{ vars.STAGING_URL }}
+          docker_name: ghcr.io/zaproxy/zaproxy@sha256:d0fa70b1d435b883ed66ab97f8b50a5406dc75e9fbaeef80a8884293c8f9437c # 2.17.1
+          cmd_options: -j
+          allow_issue_writing: false
+          fail_action: false
+          artifact_name: zap-baseline-${{ github.run_id }}-${{ github.run_attempt }}
+      - name: alert counts by risk (job summary), and whether a deploy started during the scan
+        if: steps.ready.outputs.go == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          START: ${{ steps.ready.outputs.start }}
+        run: |
+          set -euo pipefail
+          f="$GITHUB_WORKSPACE/report_json.json"
+          [ -s "$f" ] || { echo "::error::ZAP wrote no JSON report"; exit 1; }
+          {
+            echo "### ZAP baseline of staging (ZAP 2.17.1, action-baseline v0.15.0)"
+            echo "Alerts by risk (each alert counted once, with its number of URLs):"
+            echo '```'
+            jq -r '[.site[]?.alerts[]?] | group_by(.riskcode) | reverse | .[] | "\(.[0].riskdesc | split(" ")[0]): \(length) alert(s)"' "$f"
+            echo '```'
+            echo "| Risk | Alert | Plugin | URLs |"
+            echo "|---|---|---|---|"
+            jq -r '[.site[]?.alerts[]?] | sort_by(-(.riskcode|tonumber)) | .[] | "| \(.riskdesc) | \(.name | gsub("\\|"; "\\|")) | \(.pluginid) | \(.count) |"' "$f"
+          } >> "$GITHUB_STEP_SUMMARY"
+          during=$(gh api "repos/$REPO/actions/workflows/deploy.yml/runs?per_page=50" | jq --arg s "$START" '[.workflow_runs[] | select(.created_at >= $s)] | length')
+          if [ "$during" != 0 ]; then
+            echo "::warning::$during deploy run(s) started during the scan: run the scan again before filing this report"
+            echo "**A deploy started during this scan: run it again before filing the report.**" >> "$GITHUB_STEP_SUMMARY"
+          fi

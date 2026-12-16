@@ -21,6 +21,14 @@ export const kindWords = (kind: string) => KIND[kind] ?? kind.toLowerCase().repl
 export const kindLabel = (kind: string) => { const w = kindWords(kind); return w.charAt(0).toUpperCase() + w.slice(1); };
 /** "terms of service", "terms of service and privacy notice", "a, b and c". */
 export const listWords = (kinds: string[]) => (kinds.length < 2 ? kinds.join("") : `${kinds.slice(0, -1).join(", ")} and ${kinds[kinds.length - 1]}`);
+/** IR-9: a version stored as a date ("sample-2026-11-15", "2026-11-15") reads as the date, "15 Nov 2026"; any other
+ *  version is shown as stored. The stored value is unchanged (it is what an acceptance records). */
+export const versionWords = (version: string) => {
+  const m = /^(?:sample-)?(\d{4})-(\d{2})-(\d{2})$/.exec(version.trim());
+  const d = m ? new Date(Date.UTC(+m[1], +m[2] - 1, +m[3])) : null;
+  if (!m || !d || d.getUTCDate() !== +m[3] || d.getUTCMonth() !== +m[2] - 1) return version;
+  return d.toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" }).replace("Sept", "Sep");
+};
 /** Only an https link, or a path on this site (never "//host", break m2), is shown as a link: a stored url is data. */
 export const safeUrl = (url: string) => {
   if (/^\/(?![/\\])./.test(url)) return url;

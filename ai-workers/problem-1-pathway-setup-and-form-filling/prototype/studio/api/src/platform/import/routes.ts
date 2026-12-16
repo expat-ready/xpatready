@@ -59,6 +59,9 @@ export class ImportController {
   /** PF-10b part 2 (AG-18-39): undo a finished import within its window (a job). */
   @Post(":id/undo") @PermissionKeys(UNDO_KEY)
   undo(@Req() r: R, @Param("id") id: string, @Body() b: unknown) { return this.svc.undo(staffOf(r), id, b); }
+  /** AG18-CLOSEDa: the Programs step's groups for one column (`?column=`), with the firm's programs and services. */
+  @Get(":id/programs") @PermissionKeys(RUN_KEY)
+  programs(@Req() r: R, @Param("id") id: string, @Query() q: unknown) { return this.svc.programGroups(staffOf(r), id, q); }
   @Get(":id/rows") @PermissionKeys(VIEW_KEY)
   rows(@Req() r: R, @Param("id") id: string, @Query() q: unknown) { return this.svc.rows(staffOf(r), id, q); }
   @Post(":id/dry-run") @PermissionKeys(RUN_KEY)

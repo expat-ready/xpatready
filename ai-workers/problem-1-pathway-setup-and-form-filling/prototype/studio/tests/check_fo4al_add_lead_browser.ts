@@ -30,6 +30,7 @@ import { seedSampleFirms } from "../api/src/platform/seed-sample-firms.ts";
 import { EVERYONE_SEES_ALL, writeSetting } from "../api/src/platform/settings.ts";
 import { client, recorder } from "./runtime/api.ts";
 import launchLib from "../acceptance/lib/launch-options.cjs";
+import { answerConfirm } from "./lib/confirm-dialog.ts";   // IR-15: the app's own confirm dialog
 const { default: AxeBuilder } = createRequire(import.meta.url)("@axe-core/playwright") as typeof import("@axe-core/playwright");
 
 const PORT = Number(process.argv[2] ?? 4531), DBNAME = process.argv[3] ?? "xr_studio_screens_al", BASE = `http://localhost:${PORT}`;
@@ -167,8 +168,8 @@ try {
   await z.screenshot({ path: join(SHOTS, "fo4al-05-match-200pct-720.png") });
   ok("FO-4al AL7 review M1: at 720 x 450 the match is on screen and focused, nothing saved", seen.top >= 0 && seen.top < seen.h && seen.focused && leads(`Zoom${run}`) === "0", seen);
   // Review S4: Escape on a half-typed panel asks first; dismissing the question keeps what was typed.
-  z.once("dialog", (d) => void d.dismiss()); await z.keyboard.press("Escape"); await z.waitForTimeout(300);
-  ok("FO-4al AL7 review S4: Escape on a half-typed panel asks, and \"Cancel\" keeps the panel and its words", (await z.locator("[data-add-lead]").count()) === 1 && (await z.getByLabel("First name", { exact: true }).inputValue()) === `Zoom${run}`);
+  await z.keyboard.press("Escape"); const askedLead = await answerConfirm(z, false); await z.waitForTimeout(300);
+  ok("FO-4al AL7 review S4: Escape on a half-typed panel asks, and \"Keep editing\" keeps the panel and its words", askedLead === "Discard this lead?" && (await z.locator("[data-add-lead]").count()) === 1 && (await z.getByLabel("First name", { exact: true }).inputValue()) === `Zoom${run}`);
   await z.context().close();
   // M2, m4: the suggestions are words a person typed, once each; a stored code (WEBSITE) is never offered.
   await post(tok.O, { requestId: randomUUID(), givenNames: `Case${run}`, email: `case.${run}@example.org`, source: "phone   CALL" });

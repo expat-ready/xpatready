@@ -9,8 +9,9 @@
 //                  pass, never a silent blank). The engine's form-script part reads 4 of our 18 Paper editions
 //                  (design/xfa-writer-trial-2026-11-13.md §7); every other form lands here, with the engine's reason.
 // Each answer carries the page count where the engine laid the form out.
-// Switches (§4.2 (3)): each engine feature reaches a person only when its row turns its switch on, in that row's PR;
-// all are off here, and nothing in the app calls this file yet, so with every switch off the app is exactly as before.
+// Switches (§4.2 (3)): each engine feature reaches a person only when its row turns its switch on, in that row's PR.
+// B170d-1 turns viewForm on: viewXfaPage draws one page of a form as static HTML, read-only, for the app's "View form"
+// (api/src/form-view.ts, the one app file that uses this adapter). Every other switch is off.
 // Forms are data (§4.2 (7), P-319, P-425): no form number, box name or program here. The descriptor (the form's own
 // Validate button, validated flag, first-missing-field variable and barcode container) is part of the form's record in
 // samples/xfa-forms.json, keyed by the official file's SHA-256, beside the fill-trial register (samples/fill-trials.json).
@@ -27,8 +28,8 @@ export const XFA_SWITCHES = Object.freeze({
   formCheck: false,
   /** The form's own barcode texts compared with the case facts before download (B170e part 2). */
   barcodeCheck: false,
-  /** "View form": the filled form drawn as pages in the app, read-only (B170d). */
-  viewForm: false,
+  /** "View form": the filled form drawn as pages in the app, read-only (B170d; on in B170d-1, P-955). */
+  viewForm: true,
   /** Validate in the app, no download and re-upload (B170h; needs the founder's ruling with counsel). */
   validateInApp: false,
   /** The engine's writer in place of ours (B170i: ours stays unless a trial shows a clear win, P-469). */
@@ -99,6 +100,12 @@ export function engineDirectory(from = HERE): string {
   }
 }
 
+/** Fresh review Important 1: whether the engine is built here (its dist/ is git-ignored and built by hand or by a check).
+ *  A feature that needs the engine is offered only when it is: never a button that can only answer "not built". */
+export function xfaEngineReady(engine = engineDirectory()): boolean {
+  return existsSync(join(engine, "dist", "index.js"));
+}
+
 /** One form record (an official file's edition) with the engine's descriptor for it. */
 export type XfaFormRecord = { form: string; edition: string; official_file: string; form_sha256: string; descriptor: XfaDescriptor; source: string; known_form_defects?: KnownFormDefect[] };
 /** The form records; a missing file is none, a file that does not read stops loudly (never every form silently bare). */
@@ -166,23 +173,72 @@ export async function askXfaEngine(file: string, options: XfaAskOptions = {}): P
   if (!knownDefects.every((d) => d && typeof d.class === "string" && typeof d.member === "string" && d.class !== "" && d.member !== "" && typeof d.why === "string" && d.why.length >= 20)) return notAvailable("BAD_DESCRIPTOR", "the form's record names a defect of its own script without its class, member and why (20 characters or more)");
   if (descriptor && !isDescriptor(descriptor)) return notAvailable("BAD_DESCRIPTOR", "the form's record does not describe its own Validate (each of validateButton, validatedFlag, validatedValue, firstMissingField and barcodes must be text)");
   const request = JSON.stringify({ engine, file: resolve(file), descriptor, knownDefects: knownDefects.map((d) => ({ class: d.class, member: d.member })), clock: options.clock ?? Date.now(), timezone: options.timezone ?? FIRM_ZONE });
-  const limit = options.timeoutMs ?? DEFAULT_TIMEOUT_MS;
-  return new Promise<XfaAnswer>((done) => {
+  return runChild(request, options.timeoutMs ?? DEFAULT_TIMEOUT_MS, MAX_ANSWER_BYTES, answerOf);
+}
+
+/** One request to the engine's child process, with a time limit and an answer-size limit. Never throws: a time-out, no
+ *  process, no answer or an answer that does not read is "not available" with the reason. */
+function runChild<T>(request: string, limit: number, maxBytes: number, read: (raw: unknown) => T | XfaUnavailable, signal?: AbortSignal): Promise<T | XfaUnavailable> {
+  return new Promise<T | XfaUnavailable>((done) => {
+    // Break Major 2: a request that goes away stops its engine process at once.
+    if (signal?.aborted) return done(unavailable("ABORTED", "the request was cancelled before the engine started"));
     let out = "", err = "", settled = false;
-    const finish = (a: XfaAnswer) => { if (!settled) { settled = true; clearTimeout(timer); done(a); } };
+    const finish = (a: T | XfaUnavailable) => { if (!settled) { settled = true; clearTimeout(timer); signal?.removeEventListener("abort", onAbort); done(a); } };
     const child = spawn(process.execPath, [CHILD], { stdio: ["pipe", "pipe", "pipe"] });
     child.stdout.setEncoding("utf8"); child.stderr.setEncoding("utf8"); // review minor 7: a character split across chunks stays whole
-    const timer = setTimeout(() => { child.kill("SIGKILL"); finish(notAvailable("TIME_LIMIT", `the engine took longer than ${Math.round(limit / 100) / 10} s on this form and was stopped`)); }, limit);
-    child.stdout.on("data", (b: string) => { out += b; if (out.length > MAX_ANSWER_BYTES) { child.kill("SIGKILL"); finish(notAvailable("BAD_ANSWER", "the engine's answer was too long")); } });
+    const onAbort = () => { child.kill("SIGKILL"); finish(unavailable("ABORTED", "the request was cancelled, so the engine was stopped")); };
+    signal?.addEventListener("abort", onAbort, { once: true });
+    const timer = setTimeout(() => { child.kill("SIGKILL"); finish(unavailable("TIME_LIMIT", `the engine took longer than ${Math.round(limit / 100) / 10} s on this form and was stopped`)); }, limit);
+    child.stdout.on("data", (b: string) => { out += b; if (out.length > maxBytes) { child.kill("SIGKILL"); finish(unavailable("BAD_ANSWER", "the engine's answer was too long")); } });
     child.stderr.on("data", (b: string) => { err = (err + b).slice(-2000); });
-    child.on("error", (e) => finish(notAvailable("NO_PROCESS", `the engine's process could not start: ${e.message}`)));
+    child.on("error", (e) => finish(unavailable("NO_PROCESS", `the engine's process could not start: ${e.message}`)));
     child.on("close", (code) => {
       const line = out.trim().split("\n").pop() ?? "";
-      if (code === 0 && line) { try { return finish(answerOf(JSON.parse(line))); } catch { /* below */ } }
+      if (code === 0 && line) { try { return finish(read(JSON.parse(line))); } catch { /* below */ } }
       const last = err.trim().split("\n").pop();
-      finish(notAvailable("NO_ANSWER", `the engine stopped without an answer (exit ${code ?? "killed"})${last ? `: ${last}` : ""}`));
+      finish(unavailable("NO_ANSWER", `the engine stopped without an answer (exit ${code ?? "killed"})${last ? `: ${last}` : ""}`));
     });
     child.stdin.on("error", () => { /* the close handler reports it */ });
     child.stdin.end(request);
   });
+}
+
+/** B170d-1: one page of a form drawn by the engine, read-only: static HTML with its own policy (default-src 'none', no
+ *  script), made by the engine's own writer (packages/xfa-engine/scripts/lib/render-html.mjs) in the child process. */
+export type XfaPage = { status: "page"; page: number; pages: number; widthPt: number; heightPt: number; html: string } | { status: "no_page"; page: number; pages: number } | XfaUnavailable;
+type XfaUnavailable = Extract<XfaAnswer, { status: "not_available" }>;
+const unavailable = (code: string, reason: string): XfaUnavailable => ({ status: "not_available", code, reason });
+/** The placeholder reason of a shown barcode (packages/xfa-engine/src/layout/graphics/box-graphics.ts): Adobe draws it. */
+export const DRAWN_BY_ADOBE = "barcode";
+/** A page is 0.3 to 1.7 MB of HTML (analysis §4.1 row d: page 1 carries the form's fonts and images). */
+const MAX_PAGE_BYTES = 12 << 20;
+
+/** The engine's raw page answer in our words. Anything unexpected is "not available", never a blank page. */
+export function pageOf(raw: unknown): XfaPage {
+  const r = (raw ?? {}) as Record<string, unknown>;
+  const n = (v: unknown) => (typeof v === "number" && Number.isInteger(v) && v >= 0 ? v : null);
+  const page = n(r.page), pages = n(r.pages);
+  // Review Important 2: the page's size in points, so the screen sizes its frame to the whole page (scrolled by keyboard).
+  const size = (v: unknown) => (typeof v === "number" && Number.isFinite(v) && v > 0 && v < 20_000 ? v : null);
+  const widthPt = size(r.widthPt), heightPt = size(r.heightPt);
+  // Break Blocker 1, review round 2 (question): every part of the form the engine could not lay out (its placeholders, on
+  // any page). A shown barcode is one by design (the engine does not draw barcodes; Adobe does): drawn grey. Any other
+  // part refuses the whole form, so a page with parts missing is never shown. A list that does not read is no page.
+  if (r.kind === "page" && r.notDrawn !== undefined && !(Array.isArray(r.notDrawn) && r.notDrawn.every((x) => typeof x === "string"))) return unavailable("BAD_ANSWER", "the engine's answer could not be read");
+  const missing = r.kind === "page" && Array.isArray(r.notDrawn) ? (r.notDrawn as string[]).filter((x) => x !== DRAWN_BY_ADOBE) : [];
+  if (missing.length) return unavailable("NOT_DRAWN", `the engine cannot draw part of this form yet (${missing.slice(0, 3).join(", ")}), so no page is shown rather than a page with parts missing`);
+  if (r.kind === "page") return page !== null && pages !== null && page >= 1 && page <= pages && widthPt !== null && heightPt !== null && typeof r.html === "string" && r.html.length > 0 ? { status: "page", page, pages, widthPt, heightPt, html: r.html } : unavailable("BAD_ANSWER", "the engine's answer could not be read");
+  if (r.kind === "no_page") return page !== null && pages !== null ? { status: "no_page", page, pages } : unavailable("BAD_ANSWER", "the engine's answer could not be read");
+  // Every other kind (refused, no_engine, …) is the check's own wording: one place says why.
+  const a = answerOf(raw);
+  return a.status === "not_available" ? a : unavailable("BAD_ANSWER", "the engine's answer could not be read");
+}
+
+/** Asks the engine to draw one page (1-based) of a PDF, in a separate process with a time limit. Never throws. */
+export async function viewXfaPage(file: string, page: number, options: Pick<XfaAskOptions, "timeoutMs" | "clock" | "timezone" | "engineDir"> & { signal?: AbortSignal } = {}): Promise<XfaPage> {
+  if (!Number.isInteger(page) || page < 1) return unavailable("BAD_PAGE", "the page number must be a whole number from 1");
+  const engine = options.engineDir ?? engineDirectory();
+  if (!existsSync(join(engine, "dist", "index.js"))) return pageOf({ kind: "no_engine", message: `${join(engine, "dist", "index.js")} is missing` });
+  const request = JSON.stringify({ engine, file: resolve(file), descriptor: null, knownDefects: [], view: { page }, clock: options.clock ?? Date.now(), timezone: options.timezone ?? FIRM_ZONE });
+  return runChild(request, options.timeoutMs ?? DEFAULT_TIMEOUT_MS, MAX_PAGE_BYTES, pageOf, options.signal);
 }

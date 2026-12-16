@@ -38,7 +38,7 @@ try {
   const p = await ctx.newPage();
   const errors: string[] = []; p.on("pageerror", (e) => errors.push(e.message));
   await p.goto(`${BASE}/account`);
-  await p.getByLabel("Firm key").fill("sample-firm"); await p.getByLabel("Work email").fill(email); await p.getByRole("button", { name: "Sign in" }).click();
+  await p.getByLabel("Firm key").fill("sample-firm"); await p.getByLabel("Work email").fill(email); await p.getByRole("button", { name: "Sign in", exact: true }).click();
   await p.getByLabel("Firm key").waitFor({ state: "detached", timeout: 20_000 });
   await p.locator("[data-find-input]").waitFor({ timeout: 30_000 });
 
@@ -61,11 +61,15 @@ try {
   const t3s = await slash(p); await p.keyboard.press("Escape");
   ok("QA-860 T3s (R1.102 BR-1): Home's tab chosen in the tab strip, \"/\" focuses its find box", t3s.inBox, t3s);
 
-  await p.evaluate(() => { const i = document.createElement("input"); i.id = "qa860-other"; i.setAttribute("aria-label", "Other field"); document.querySelector("main")?.prepend(i); });
+  // The other field lives in a fixed box on <body>, outside anything React renders: since routes load lazily (ADOPT-04,
+  // #6866) the route can remount <main> after T3s, and a field put inside <main> was dropped (TimeoutError at #qa860-other).
+  // The "/" listener is on the document, so a field on <body> still tests BR-1's fail side.
+  await p.evaluate(() => { const box = document.createElement("div"); box.id = "qa860-other-box"; box.style.cssText = "position:fixed;left:8px;bottom:8px;z-index:2147483647"; const i = document.createElement("input"); i.id = "qa860-other"; i.setAttribute("aria-label", "Other field"); box.append(i); document.body.append(box); });
   await p.locator("#qa860-other").focus(); await p.keyboard.press("/");
   const t4 = { value: await p.locator("#qa860-other").inputValue(), inBox: await p.evaluate(() => !!document.activeElement?.hasAttribute("data-find-input")) };
   ok("QA-860 T4 (R1.102 BR-1 fail side): \"/\" typed in another text field stays in that field", t4.value === "/" && !t4.inBox, t4);
 
+  await p.evaluate(() => document.getElementById("qa860-other-box")?.remove());
   ok("QA-860: no page error", errors.length === 0, errors);
 } finally { await browser.close(); }
 process.exit(fail ? 1 : 0);

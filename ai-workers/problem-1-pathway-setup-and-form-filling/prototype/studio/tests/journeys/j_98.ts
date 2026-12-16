@@ -111,12 +111,16 @@ try {
   let added = false;
   if (onPage) {
     await addBtn.click();
-    await owner.getByLabel(/Given name/i).first().fill(`Omar${run}`); await owner.getByLabel(/Family name/i).first().fill("Sample");
-    await owner.getByLabel(/Email/i).first().fill(`j98.omar.${run}@example.com`);
+    // The fields are read inside the Add contact form: the page also holds the mailbox's "Email" section (thread-panel.tsx,
+    // aria-labelledby), which a page-wide getByLabel(/Email/i).first() resolved to and could not fill (nightly 10 Dec).
+    const form = owner.locator("form[data-add-contact]");
+    await form.waitFor({ timeout: 20_000 });
+    await form.getByLabel(/Given name/i).first().fill(`Omar${run}`); await form.getByLabel(/Family name/i).first().fill("Sample");
+    await form.getByLabel(/^Email$/i).fill(`j98.omar.${run}@example.com`);
     // Lena already holds PRIMARY (one per company, service.ts), so the role picked is HR.
-    const role = owner.getByLabel(/Role/i).first();
+    const role = form.getByLabel(/^Role$/i);
     if (await role.count()) await role.selectOption({ label: "HR" }).catch(async () => { const opt = await role.locator("option").filter({ hasText: /HR|human/i }).first().getAttribute("value").catch(() => null); if (opt) await role.selectOption(opt).catch(() => undefined); });
-    else await owner.getByRole("radio", { name: /HR|human/i }).first().check().catch(() => undefined);
+    else await form.getByRole("radio", { name: /HR|human/i }).first().check().catch(() => undefined);
     await owner.getByRole("button", { name: /^(Add|Save)/ }).last().click();
     added = (await seen(owner)).includes(`Omar${run}`);
   }
@@ -193,7 +197,7 @@ try {
     CASE = sql(`select coalesce((select id::text from runtime_case where client_id = '${CLIENT}' limit 1), '')`);
     opened6 = !!CASE && owner.url().includes(`/cases/${CASE}`);
     await owner.locator("[data-case-employer]").waitFor({ timeout: 15_000 }).catch(() => undefined);
-    casePage = (await owner.locator("[data-case-client-line]").innerText().catch(() => "")).replace(/\s+/g, " ");
+    casePage = ((await owner.locator("[data-case-client-line]").textContent().catch(() => "")) ?? "").replace(/\s+/g, " ");
   }
   ok(`J-98 W6 pass (screen; FO-98c): the won company's client page lists Lena, Omar and Ravi with their roles; the Owner chooses the worker's program and Ravi (no principal chosen for him first, the company never offered) and opens the case`,
     contactsShown && noDefault && !whos.some((o) => o.includes(COMPANY)) && !progs.includes("High-wage position") && opened6, { contactsShown, noDefault, progs, whos, opened6, page: cp.slice(0, 300) });

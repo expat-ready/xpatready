@@ -1,0 +1,2 @@
+Entry points: AG18-CLOSEDa (R1.35): the import wizard's Programs step (`modules/platform/import/import-flow.tsx` ProgramsStep; words and helpers in `contract.ts`): File · Columns · Programs · Preview for a target with a program field, over `GET /api/platform/imports/:id/programs` and `POST /api/front-office/services`; File offers a choice when more than one target is registered.
+Tests: tests/check_ag18_closeda_browser.ts

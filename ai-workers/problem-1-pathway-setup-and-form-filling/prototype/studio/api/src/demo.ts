@@ -7,7 +7,7 @@
 // and after so "unchanged" is checked, not asserted.
 import { HttpException, HttpStatus, Inject, Injectable, type OnModuleInit } from "@nestjs/common";
 import { ModuleRef } from "@nestjs/core";
-import type { Prisma } from "@prisma/client";
+import { Prisma } from "@prisma/client";
 import { createHash } from "node:crypto";
 import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync } from "node:fs";
 import { join } from "node:path";
@@ -29,18 +29,24 @@ import { draftSourceProblems } from "./source-register.ts";
 import { Forms } from "./forms.ts";
 import { FormLibrary } from "./form-library.ts";
 import { releaseFillTrials } from "./fill-trials.ts"; // BK-11: each form's fill trial in the release
-import { FIRMS, fillCaseFirmIds, firmIdByKey, forgetFirmIds } from "./firms.ts";
-import { asBypass, withFirm } from "./platform/firm-scope.ts";
+import { fillCaseFirmIds, firmIdByKey, forgetFirmIds } from "./firms.ts";
+import { asBypass, touchFirm, touchPlatform, withFirm } from "./platform/firm-scope.ts";
+import { ProspectWonPoll } from "./case-clients/live.ts";   // RESET-CASE-CLIENT: the reset holds its poll
 import { sampleSeedDecision } from "./platform/identity/sample-seed.ts";
-import { seedSampleFirms } from "./platform/seed-sample-firms.ts";
+import { sampleFirmKeys, seedSampleFirms } from "./platform/seed-sample-firms.ts";
 import { logPort } from "./platform/observability/log.ts";
 import { dbRuleOf } from "./platform/observability/redact.ts";
 import { addSampleConsultationTypeSafely } from "./front-office/booking-seed.ts";
-import { readDemoFrontOffice, seedDemoFrontOfficeSafely } from "./demo-front-office.ts";
+import { seedReleaseContent } from "./library-client-words-seed.ts"; // PL-16c
+import { loopbackInbox, readDemoFrontOffice, seedDemoFrontOfficeSafely } from "./demo-front-office.ts";
 import { Leads } from "./front-office/sales/leads.ts";
 import { Prospects } from "./front-office/sales/prospects.ts";
 import { ProspectEdit } from "./front-office/sales/prospect-edit.ts";
 import { IdentityChecks } from "./front-office/compliance/identity/service.ts";
+import { ConflictChecks } from "./front-office/compliance/conflict/service.ts";
+import { Retainers } from "./front-office/retainers/service.ts";
+import { SigningDoor } from "./front-office/signing/door.ts";
+import { FakeSigningPageController } from "./front-office/signing/fake-page.ts";
 /** CS-W1: PF-3's Sample seed (adds only what is missing) on the demo's bypass use (it writes both Sample firms' platform
  *  rows), then the cases' platform firm. Never in a production configuration (sampleSeedDecision's refusal; breaker m1). */
 const seedSampleFirmsAsDemo = async (db: Db) => {
@@ -53,6 +59,14 @@ const seedSampleFirmsAsDemo = async (db: Db) => {
 };
 export { BY_HAND_REASON, RELEASE, SAMPLES } from "./features/checkpoint/_constants.ts";
 
+/** QA-1077: the demo workspace's audit lines the reset deletes: every line but one sealed on a chain that is not a Sample
+ *  chain (AUD-1c: chain_key is set at insert, and the Sample chain 'sample:<workspace id>' is exactly the set of lines the
+ *  reset may delete). A firm made by the public sign-up keeps its case-side lines (its own hash chain; audit lines are
+ *  insert-only, P-571 (1)): they stay with no workspace row, and the sweep below leaves them too. Which lines are Sample is
+ *  left to the definer trigger aud_event_no_change, which sees platform_firm past its walls (review r1 Important 1: a copy
+ *  of its firm test here runs as xr_app and reads no Sample firm); a line it refuses aborts the reset, its tripwire.
+ *  Fixed SQL, no input; x is audit_event. */
+const SAMPLE_AUDIT_LINE = `NOT (x.seq IS NOT NULL AND x.chain_key NOT LIKE 'sample:%')`;
 const sha = (b: Buffer | string) => createHash("sha256").update(b).digest("hex");
 export type { CheckpointRow };
 /** What the loaders read from the reviewed release's release.json (p3/releases/c1-v3). */
@@ -76,6 +90,16 @@ type SixSetup = SampleSetup & { page: string | null; missing: { code: string; ti
  *  document line by its type's name (a new name waits as a library proposal, C3.6). Data in the sample file (P-319). */
 type SixLines = { basis: string; forms: { code: string; who?: string; channel?: "ONLINE" | "PAPER" }[]; documents?: { name: string; who: string; always: true; proves: string; quote: string }[] };
 const officialFiles = (): string[] => JSON.parse(readFileSync(join(SOLUTION, "official-sources", "ircc", "manifest.json"), "utf8")).items.map((i: { file: string }) => i.file);
+/** QA-115 (P-1025): the document lines of the reviewed work-permit release an LMIA job cannot have, each with its why
+ *  (samples/programs.json, the With an LMIA sample wp.family's drop_documents). */
+const lmiaDropDocuments = (): { document_type: string; why: string }[] => {
+  const find = (x: unknown): SampleSetup["drop_documents"] | null => {
+    if (Array.isArray(x)) { for (const v of x) { const r = find(v); if (r) return r; } return null; }
+    if (x && typeof x === "object") { const o = x as Record<string, unknown>; if (o.key === "wp.family" && Array.isArray(o.drop_documents)) return o.drop_documents as SampleSetup["drop_documents"]; for (const v of Object.values(o)) { const r = find(v); if (r) return r; } }
+    return null;
+  };
+  return find(JSON.parse(readFileSync(SAMPLES, "utf8"))) ?? [];
+};
 type SampleFile = { pathways: { key: string; label: string; type: "INDIVIDUAL" | "CORPORATE"; description: string }[]; programs: { pathway: string; key: string; label: string; description: string; categories: SampleNode[] }[] };
 
 /** C10.2: GET /demo/status `checkpoint`, by the audit line each load writes (Reset removes them). */
@@ -244,7 +268,14 @@ export class Demo implements OnModuleInit {
       if (c!.retiredAt) fail(`"${c!.label}" is retired: choose Demo › Reset to the six to start again.`, HttpStatus.CONFLICT);
       if (await this.db.configRelease.count({ where: { combinationId: c!.id } })) fail(`"${c!.label}" already has a release: choose Demo › Reset to the six to start again.`, HttpStatus.CONFLICT);
       if (c!.basisNote === STARTED_FROM_RELEASE) fail(`"${c!.label}" already has the reviewed setup as its draft (or part of it, if loading stopped): carry on on Review and release, or choose Demo › Reset to the six to start again.`, HttpStatus.CONFLICT);
-      const config = JSON.parse(readFileSync(join(RELEASE, "configuration.json"), "utf8")) as Record<string, unknown>;
+      const full = JSON.parse(readFileSync(join(RELEASE, "configuration.json"), "utf8")) as Record<string, unknown> & { document_requirements: { document_type: string }[] };
+      // QA-115 (P-1025): the With an LMIA sample shows one LMIA-required case, so the lines an LMIA job cannot have
+      // (samples/programs.json, wp.family's drop_documents, each with its why) are left out here too, as the suites'
+      // fixture and the configured checkpoint leave them out. A name that matches no line stops the load (never a silent miss).
+      const drop = lmiaDropDocuments();
+      const missed = drop.filter((x) => !full.document_requirements.some((d) => d.document_type === x.document_type));
+      if (missed.length) fail(`Sample ${SIX_LMIA}: no release line named ${missed.map((x) => `"${x.document_type}"`).join(", ")}`, HttpStatus.INTERNAL_SERVER_ERROR);
+      const config = { ...full, document_requirements: full.document_requirements.filter((d) => !drop.some((x) => x.document_type === d.document_type)) };
       const rel = JSON.parse(readFileSync(join(RELEASE, "release.json"), "utf8")) as ReviewedRelease;
       // The run-once mark first, so a load that stops part way is never loaded over (review m1): the guard above then
       // sends the person to Reset to the six.
@@ -260,7 +291,7 @@ export class Demo implements OnModuleInit {
       const { snapshot } = await buildSnapshot(this.db, workspaceId, c!.id, "draft");
       const held = draftSourceProblems(snapshot, isDemoWorkspace()).length;
       const said = Object.entries(counts).map(([k, v]) => `${v} ${k}`).join(", ");
-      await this.audit.log(workspaceId, actor.id, "loaded", "reviewed release", c!.combinationKey, `${actor.name} loaded the outside-Canada release c1-v3 (a work permit applied for from outside Canada) into "${c!.label}" as a Sample draft, not its source-backed setup (${said}); its shared library items came in as the reviewed release's, already in the library; ${held} number${held === 1 ? "" : "s"} wait for a source before it can be submitted; its field maps have no signed answer-key test, so its release is a Demo release`, { counts, held }, c!.id);
+      await this.audit.log(workspaceId, actor.id, "loaded", "reviewed release", c!.combinationKey, `${actor.name} loaded the outside-Canada release c1-v3 (a work permit applied for from outside Canada) into "${c!.label}" as a Sample draft, not its source-backed setup (${said}; ${drop.length} document lines an LMIA job cannot have left out, QA-115); its shared library items came in as the reviewed release's, already in the library; ${held} number${held === 1 ? "" : "s"} wait for a source before it can be submitted; its field maps have no signed answer-key test, so its release is a Demo release`, { counts, held }, c!.id);
       return { combinationId: c!.id, label: c!.label, release: null, held, counts };
     } finally { this.loading = false; }
   }
@@ -329,7 +360,8 @@ export class Demo implements OnModuleInit {
    *  read on this computer, no AI); the form finder replayed on each combination's recorded canada.ca page (saved AI
    *  answers, US$0; a combination with none stops with the reason, for a person); each read form's saved AI field-map
    *  answer replayed through the one door (insertProposals) as waiting proposals. No live AI call, no release, no
-   *  library row written directly: the library fills only when people accept and a second person approves. */
+   *  library row written directly: the library fills only when people accept and a second person approves (PL-16c:
+   *  IRCC's cited country lists, official values from IMM 5257 (09-2023) per P-170, the one listed P-149 exception). */
   private async loadSix(actor: Actor, workspaceId: string, t0: number, log: string[], opts: { swap?: Record<string, string> } = {}) {
     const sample = JSON.parse(readFileSync(SAMPLES_SIX, "utf8")) as SampleFile;
     // C10.1: where the load's time goes, step by step (seconds per kind of step, summed), returned with the result.
@@ -411,6 +443,9 @@ export class Demo implements OnModuleInit {
     const byHand: { combination: string; combination_id: string; forms_added: string[]; online: string[]; documents: { name: string; who: string; quote: string; status: string }[] }[] = [];
     for (const c of made) if (c.lines) byHand.push(await timed("form and document lines (as a person adds them)", () => this.linesByHand(actor, c as { id: string; label: string; lines: SixLines }, log)));
     log.push(`library drafts: ${replay.length} saved AI field-map answers replayed through the review queue (US$0): ${proposals} proposals waiting for review; ${[...new Set(waiting)].length} forms wait for "Draft with AI"${waiting.length ? ` (${[...new Set(waiting)].join(", ")})` : ""}`);
+    // PL-16c (CR-363): the library's client wording (DRAFTED, for a person to accept) and IRCC's country lists, seeded.
+    const words = await timed("client wording and country lists (PL-16c)", () => seedReleaseContent(this.db, workspaceId));
+    log.push(`client wording: ${words.drafted + words.redrafted} drafted for a person to accept; country lists ${words.lists.length ? words.lists.join(", ") : "unchanged"} (PL-16c)`);
     const missing = made.flatMap((c) => [...c.absent.map((f) => ({ combination: c.label, code: f, why: "No saved copy." })), ...c.missing.map((m) => ({ combination: c.label, code: m.code, why: m.why }))]);
     await this.audit.log(workspaceId, actor.id, "loaded", "sample inputs", null, `${actor.name} loaded the sample starting point in ${((Date.now() - t0) / 1000).toFixed(1)} s: ${made.length} combinations (5 Retail, 1 Corporate Sample), ${nodes} names in the Structure, official files through the form intake, the form finder replayed (US$0), ${proposals} AI proposals waiting for review; nothing released`, { log });
     return { ok: true, sample: "six", seconds: (Date.now() - t0) / 1000, combinations: made.map((m) => ({ id: m.id, label: m.label, files: m.files })), finder, drafts: { replayed: replay.length, proposals_waiting: proposals, waiting_for_draft_with_ai: [...new Set(waiting)], status: drafts.status }, lines_by_hand: byHand, missing, cost_usd: 0, timings, log };
@@ -560,50 +595,70 @@ export class Demo implements OnModuleInit {
 
   /** Reset's work, once the one-at-a-time claim is held (by reset, or by resetToSix for its whole run). */
   private async wipe(actor: Actor) {
+    if (!isDemoWorkspace()) fail(DEMO_ONLY, HttpStatus.CONFLICT);   // every caller checks it; the wipe never runs on a real workspace
     await seedSampleFirmsAsDemo(this.db); forgetFirmIds();   // CS-W1 part 1: both Sample firms exist in platform_firm before and after a reset (PF-3's idempotent seed, PF-12's demo bypass)
     const workspaceId = await this.ws.id();
     // CS-W3 part 3 (breaker Important, Lead 19's (A) on #4950): the case side is deleted per Sample firm, so a case of any
     // other firm in this workspace (a restore, a copy) would stay and stop the workspace delete part way, after the Sample
     // cases are gone. Counted first through the one definer lookup (it returns a count, never a row); any → refuse, nothing deleted.
-    const sampleFirmIds = (await Promise.all(FIRMS.map((f) => firmIdByKey(this.db, f.key)))).filter((id): id is string => !!id);
-    const [{ n: otherFirmCases }] = await this.db.$queryRaw<{ n: number }[]>`select case_lookup.case_other_firms_in_workspace(${workspaceId}::uuid, ${sampleFirmIds}::uuid[]) as n`;
-    if (otherFirmCases > 0) fail(`The demo workspace holds ${otherFirmCases} case${otherFirmCases === 1 ? "" : "s"} of a firm that is not a Sample firm. The reset deletes only the Sample firms' cases, so it stopped before deleting anything: remove those cases first, then reset.`, HttpStatus.CONFLICT);
+    // QA-1077 (Lead 3 on #6501): on the demo workspace only, a firm made by the public sign-up is a visitor's Sample firm,
+    // so its cases go with the reset too (each in that firm's own scope, below). Any other firm's case still refuses (409).
+    const sampleFirmIds = (await Promise.all(sampleFirmKeys().map((key) => firmIdByKey(this.db, key)))).filter((id): id is string => !!id);
+    const signUpFirms = await this.signUpFirmsWithCases(workspaceId, sampleFirmIds);
+    const [{ n: otherFirmCases }] = await this.db.$queryRaw<{ n: number }[]>`select case_lookup.case_other_firms_in_workspace(${workspaceId}::uuid, ${[...sampleFirmIds, ...signUpFirms.map((f) => f.id)]}::uuid[]) as n`;
+    if (otherFirmCases > 0) fail(`The demo workspace holds ${otherFirmCases} case${otherFirmCases === 1 ? "" : "s"} of a firm that is not a Sample firm and was not made by the public sign-up. The reset deletes only those firms' cases, so it stopped before deleting anything: remove those cases first, then reset.`, HttpStatus.CONFLICT);
     if (this.story.state !== "running") this.story = { state: "idle" }; // C10.2: a reset forgets the last story's result
     this.ai.forgetQueue(); // queued AI steps of this workspace must not start; running ones find their rows gone and stop
     const before = { scope: await this.scope(workspaceId), preserved: this.preserved() };
     const t0 = Date.now();
-    const ws = { workspaceId };
-    await this.wipeCaseSide(workspaceId);
-    await this.db.$transaction(async (tx) => {
-      await tx.$executeRaw`select set_config('app.audit_sample_reset', 'on', true)`; // AUD-1a: the one path that may delete audit lines (the demo workspace's Sample lines; local to this transaction)
-      // Children first; every table is scoped to the demo workspace id.
-      // CS-W3 part 3: the cases, their people, counters and clients went per Sample firm (wipeCaseSide, above); people
-      // written before CS-W2 gave party a firm (no firm_id) belong to no firm and go here.
-      await tx.party.deleteMany({ where: { workspaceId, firmId: null } });
-      await tx.route.deleteMany({ where: ws }); // C6.17: the Sample routes (no foreign key to the workspace); a case's stages went with its case
-      await tx.proposalItem.deleteMany({ where: ws }); await tx.draftingJob.deleteMany({ where: ws }); await tx.aiBatch.deleteMany({ where: ws });
-      await tx.testFamily.deleteMany({ where: ws }); // G4 (forms lane): test families; their keys and runs go with them
-      await tx.reviewSignoff.deleteMany({ where: ws }); await tx.reviewSubmission.deleteMany({ where: ws }); await tx.configRelease.deleteMany({ where: ws }); await tx.packVersion.deleteMany({ where: ws });
-      await tx.formFieldMap.deleteMany({ where: ws }); await tx.combinationForm.deleteMany({ where: ws }); await tx.formEdition.deleteMany({ where: ws }); await tx.govFormDef.deleteMany({ where: ws });
-      await tx.sqrSectionSelection.deleteMany({ where: ws }); await tx.documentRequirement.deleteMany({ where: ws }); await tx.predicate.deleteMany({ where: ws }); await tx.check.deleteMany({ where: ws });
-      await tx.intakeItem.deleteMany({ where: ws }); await tx.sourceAttachment.deleteMany({ where: ws }); await tx.combination.deleteMany({ where: ws }); await tx.programDef.deleteMany({ where: ws });
-      await tx.canonicalField.deleteMany({ where: ws }); await tx.logicalSection.deleteMany({ where: ws }); await tx.sectionQuestion.deleteMany({ where: ws }); await tx.documentType.deleteMany({ where: ws }); await tx.derivedField.deleteMany({ where: ws });
-      await tx.sampleFact.deleteMany({ where: ws }); await tx.sampleProfile.deleteMany({ where: ws }); await tx.generatedArtifact.deleteMany({ where: ws }); await tx.auditEvent.deleteMany({ where: ws });
-      await tx.portalCapture.deleteMany({ where: ws }); await tx.answerList.deleteMany({ where: ws }); await tx.fieldMerge.deleteMany({ where: ws }); // F1 (forms lane)
-      await tx.libraryChange.deleteMany({ where: ws }); await tx.approvedSource.deleteMany({ where: ws }); // Screen 02 slice 2
-      await tx.changeSet.deleteMany({ where: ws }); // G-CORE (P-253)
-      await tx.officialPagesRecord.deleteMany({ where: ws }); // F2 (forms lane, N8)
-      await tx.libraryFormDeletion.deleteMany({ where: ws }); // X5 slice c (forms lane): remembered library deletions
-      await tx.lineBatch.deleteMany({ where: ws }); // X2b slice (b) (screens lane): one copy or removal across many combinations
-      await tx.recaptureTask.deleteMany({ where: ws }); await tx.extensionSession.deleteMany({ where: ws }); await tx.extensionPairing.deleteMany({ where: ws }); // F2 (forms lane, parked by W1-02): the browser extension's tasks, sessions and codes left from before the park; a reset signs every extension out
-      await tx.personRole.deleteMany({ where: ws }); // S5 (Lead check L9): person roles have no foreign key to the workspace
-      await tx.officialDownload.deleteMany({ where: ws }); await tx.formLineAction.deleteMany({ where: ws }); // S7 (P-108): canada.ca files the finder saved and Forms tab line changes have no foreign key either
-      await tx.sourceEntry.deleteMany({ where: ws }); // G1 BR-11 (challenge m7): source entries have no foreign key; never re-attached to the re-imported keys
-      await tx.workspace.delete({ where: { id: workspaceId } });
-      // L9: and any left by a reset made before this fix.
-      await tx.$executeRaw`DELETE FROM person_role r WHERE NOT EXISTS (SELECT 1 FROM workspace w WHERE w.id = r.workspace_id)`;
+    // RESET-CASE-CLIENT (Lead 3 on #7229, round 2): every delete below runs with FO-8's won-prospect poll held (it waits
+    // for a run already going and starts none until the old workspace is deleted, swept and forgotten), so no client is
+    // made in this workspace after its case side is wiped; the poll's next run makes the won prospect's client in the fresh one.
+    await this.wonPollHeld(async () => {
+      const ws = { workspaceId };
+      await this.wipeCaseSide(workspaceId, signUpFirms);
+      // CS-W4 part party (review r1 Important 1, breaker r1 M1): party is walled, so people with no firm (written before
+      // CS-W2 gave party a firm, or a person CS-W3-r1's census leaves on two firms' cases) read as nobody's to the app role:
+      // its delete deleted none, and the workspace delete then failed on their person records (500) after the cases were
+      // gone. They go here, in their own transaction, on the reset's named bypass use, with one firm-less trail line naming
+      // the step; the demo workspace only (isDemoWorkspace, above), and only rows with no firm, so never a firm's row.
+      await asBypass("platform.demo.reset", () => this.db.$transaction(async (tx) => {
+        await touchPlatform(tx, { step: "demo.reset.no-firm-people", key: workspaceId });
+        await tx.party.deleteMany({ where: { workspaceId, firmId: null } });
+      }));
+      await this.db.$transaction(async (tx) => {
+        await tx.$executeRaw`select set_config('app.audit_sample_reset', 'on', true)`; // AUD-1a: the one path that may delete audit lines (the demo workspace's Sample lines; local to this transaction)
+        // Children first; every table is scoped to the demo workspace id.
+        // CS-W3 part 3: the cases, their people, counters and clients went per Sample firm (wipeCaseSide, above); people
+        // with no firm went on the bypass step above (CS-W4 part party).
+        await tx.route.deleteMany({ where: ws }); // C6.17: the Sample routes (no foreign key to the workspace); a case's stages went with its case
+        await tx.proposalItem.deleteMany({ where: ws }); await tx.draftingJob.deleteMany({ where: ws }); await tx.aiBatch.deleteMany({ where: ws });
+        await tx.testFamily.deleteMany({ where: ws }); // G4 (forms lane): test families; their keys and runs go with them
+        await tx.reviewSignoff.deleteMany({ where: ws }); await tx.reviewSubmission.deleteMany({ where: ws }); await tx.configRelease.deleteMany({ where: ws }); await tx.packVersion.deleteMany({ where: ws });
+        await tx.formFieldMap.deleteMany({ where: ws }); await tx.combinationForm.deleteMany({ where: ws }); await tx.formEdition.deleteMany({ where: ws }); await tx.govFormDef.deleteMany({ where: ws });
+        await tx.sqrSectionSelection.deleteMany({ where: ws }); await tx.documentRequirement.deleteMany({ where: ws }); await tx.predicate.deleteMany({ where: ws }); await tx.check.deleteMany({ where: ws });
+        await tx.intakeItem.deleteMany({ where: ws }); await tx.sourceAttachment.deleteMany({ where: ws }); await tx.combination.deleteMany({ where: ws }); await tx.programDef.deleteMany({ where: ws });
+        await tx.canonicalField.deleteMany({ where: ws }); await tx.logicalSection.deleteMany({ where: ws }); await tx.sectionQuestion.deleteMany({ where: ws }); await tx.documentType.deleteMany({ where: ws }); await tx.derivedField.deleteMany({ where: ws });
+        await tx.sampleFact.deleteMany({ where: ws }); await tx.sampleProfile.deleteMany({ where: ws }); await tx.generatedArtifact.deleteMany({ where: ws }); await tx.$executeRawUnsafe(`DELETE FROM audit_event x WHERE x.workspace_id = $1::uuid AND ${SAMPLE_AUDIT_LINE}`, workspaceId);
+        await tx.portalCapture.deleteMany({ where: ws }); await tx.answerList.deleteMany({ where: ws }); await tx.fieldMerge.deleteMany({ where: ws }); // F1 (forms lane)
+        await tx.libraryChange.deleteMany({ where: ws }); await tx.approvedSource.deleteMany({ where: ws }); // Screen 02 slice 2
+        await tx.changeSet.deleteMany({ where: ws }); // G-CORE (P-253)
+        await tx.officialPagesRecord.deleteMany({ where: ws }); // F2 (forms lane, N8)
+        await tx.libraryFormDeletion.deleteMany({ where: ws }); // X5 slice c (forms lane): remembered library deletions
+        await tx.lineBatch.deleteMany({ where: ws }); // X2b slice (b) (screens lane): one copy or removal across many combinations
+        await tx.recaptureTask.deleteMany({ where: ws }); await tx.extensionSession.deleteMany({ where: ws }); await tx.extensionPairing.deleteMany({ where: ws }); // F2 (forms lane, parked by W1-02): the browser extension's tasks, sessions and codes left from before the park; a reset signs every extension out
+        await tx.personRole.deleteMany({ where: ws }); // S5 (Lead check L9): person roles have no foreign key to the workspace
+        await tx.officialDownload.deleteMany({ where: ws }); await tx.formLineAction.deleteMany({ where: ws }); // S7 (P-108): canada.ca files the finder saved and Forms tab line changes have no foreign key either
+        await tx.sourceEntry.deleteMany({ where: ws }); // G1 BR-11 (challenge m7): source entries have no foreign key; never re-attached to the re-imported keys
+        await tx.workspace.delete({ where: { id: workspaceId } });
+        // L9: and any left by a reset made before this fix.
+        await tx.$executeRaw`DELETE FROM person_role r WHERE NOT EXISTS (SELECT 1 FROM workspace w WHERE w.id = r.workspace_id)`;
+      });
+      // RESET-CASE-CLIENT: the cached id is forgotten while the poll is still held, so its next run reads the fresh
+      // workspace; the sweep below clears a client of a deleted workspace left by an older reset (before this hold).
+      this.ws.forget();
+      await this.sweepOrphans();
     });
-    await this.sweepOrphans();
     const dir = VAR("demo");
     if (dir.startsWith(join(VAR_ROOT, "workspaces")) && existsSync(dir)) rmSync(dir, { recursive: true, force: true });
     await (await import("./platform/identity/demo-reset.ts")).resetSampleFirmSettings(this.db);   // P-571 (1), PF-4: Sample firm settings back to seed through the settings write path (each change audited; platform audit lines are never deleted)
@@ -612,7 +667,7 @@ export class Demo implements OnModuleInit {
     const fresh = await this.ws.id();
     const after = { scope: await this.scope(fresh), preserved: this.preserved() };
     const unchanged = before.preserved.every((p, i) => p.sha256 === after.preserved[i].sha256);
-    const result = { removed_rows: before.scope.total_rows, removed_files: before.scope.files, remaining_rows: after.scope.total_rows, remaining_built_in: after.scope.built_in_rows, remaining_files: after.scope.files, preserved_unchanged: unchanged, preserved: after.preserved, seconds: (Date.now() - t0) / 1000, new_workspace: fresh };
+    const result = { signup_firms_cleared: signUpFirms.map((f) => ({ firm_key: f.key, cases: f.cases })), removed_rows: before.scope.total_rows, removed_files: before.scope.files, remaining_rows: after.scope.total_rows, remaining_built_in: after.scope.built_in_rows, remaining_files: after.scope.files, preserved_unchanged: unchanged, preserved: after.preserved, seconds: (Date.now() - t0) / 1000, new_workspace: fresh };
     mkdirSync(VAR_ROOT, { recursive: true });
     appendFileSync(join(VAR_ROOT, "reset-log.jsonl"), JSON.stringify({ at: new Date().toISOString(), by: actor.id, old_workspace: workspaceId, ...result, removed: before.scope.rows }) + "\n");
     await this.audit.log(fresh, actor.id, "reset", "demo workspace", null, `${actor.name} reset the demo: ${result.removed_rows} rows and ${result.removed_files} working files removed; ${result.remaining_rows} rows remain; preserved evidence ${unchanged ? "byte-identical" : "CHANGED"} (${after.preserved.map((p) => p.files).reduce((a, b) => a + b, 0)} files fingerprinted)`, result);
@@ -626,8 +681,11 @@ export class Demo implements OnModuleInit {
     if (!sampleSeedDecision(process.env, { forceOn: true }).run) return;
     const get = <T>(cls: new (...a: never[]) => T): T | null => { try { return this.moduleRef.get(cls, { strict: false }); } catch { return null; } };
     const [leads, prospects, edit, identity] = [get(Leads), get(Prospects), get(ProspectEdit), get(IdentityChecks)];
+    const [conflicts, retainers] = [get(ConflictChecks), get(Retainers)];   // QA1082-WON-PROSPECT: the retainer sent (optional: without them no retainer, said in the log)
+    const [door, inbox, standIn] = [get(SigningDoor), loopbackInbox(), get(FakeSigningPageController)];   // QA1082 step 2: signed on the local stand-in rail
     const firmId = await firmIdByKey(this.db, readDemoFrontOffice().firmKey).catch(() => null);
-    await seedDemoFrontOfficeSafely(this.db, firmId, leads && prospects && edit && identity ? { leads, prospects, edit, identity } : null, `demo ${where}`);
+    await seedDemoFrontOfficeSafely(this.db, firmId, leads && prospects && edit && identity ? { leads, prospects, edit, identity, conflicts, retainers, door, inbox, standIn } : null, `demo ${where}`);
+    await (await import("./demo-bookings.ts")).seedDemoBookingsSafely(this.db, firmId, get, `demo ${where}`);   // PL-18: the Owner's bookings today and tasks, after IR-2c's leads (samples/demo-bookings.json)
   }
 
   /** CS-W3 part 3 (contract v0.1 §8 step 6, spike cause 2; P-575, AG-1-45): the demo workspace's case side, deleted once per
@@ -636,9 +694,10 @@ export class Demo implements OnModuleInit {
    *  own firm's cases (with their pins, participants and stages), people, case counter, clients and client counter, and
    *  never another firm's, in this workspace or any other (tests/check_csw3_firm_scope.ts DW7). Runs before the reset's
    *  own transaction, which then removes the releases the cases pinned. */
-  private async wipeCaseSide(workspaceId: string) {
-    for (const f of FIRMS) {
-      const firmId = await firmIdByKey(this.db, f.key);
+  private async wipeCaseSide(workspaceId: string, signUpFirms: readonly { id: string; key: string }[] = []) {
+    // IJ-2: the Local seed's Sample firms; QA-1077: then the firms made by the public sign-up that hold cases here
+    for (const f of [...sampleFirmKeys().map((key) => ({ key, id: null as string | null })), ...signUpFirms]) {
+      const firmId = f.id ?? await firmIdByKey(this.db, f.key);
       if (!firmId) continue;   // no platform firm for this key: it can have no case
       await withFirm(firmId, () => this.db.$transaction(async (tx) => {
         const mine = { workspaceId, firmId };
@@ -649,6 +708,26 @@ export class Demo implements OnModuleInit {
     }
   }
 
+  /** QA-1077 (Lead 3 on #6501): the firms made by the public sign-up (their "firm.created" line by system:sign-up, self-serve
+   *  or a private link) that hold cases in this demo workspace, with their case counts. Read across firms on the reset's
+   *  named bypass use, with one firm-less trail line naming the step and one platform.bypass line on each firm found (its
+   *  cases are then deleted in its own scope, wipeCaseSide). Never a Sample firm; never a firm made any other way (a
+   *  restore, a copy, our staff), whose cases still make the reset refuse. The platform firm itself stays: its terms
+   *  acceptances, subscription and audit lines are insert-only (SA-2-21), and its people can open cases again. */
+  private async signUpFirmsWithCases(workspaceId: string, sampleFirmIds: string[]) {
+    return asBypass("platform.demo.reset", () => this.db.$transaction(async (tx) => {
+      await touchPlatform(tx, { step: "demo.reset.signup-firms", key: workspaceId });
+      const found = await tx.$queryRaw<{ id: string; key: string; cases: number }[]>`
+        select f.id::text as id, f.key, count(c.id)::integer as cases
+          from runtime_case c join platform_firm f on f.id = c.firm_id
+         where c.workspace_id = ${workspaceId}::uuid and c.firm_id <> all(${sampleFirmIds}::uuid[])
+           and exists (select 1 from audit_event a where a.firm_id = f.id and a.action = 'firm.created' and a.actor = 'system:sign-up')
+         group by f.id, f.key order by f.key`;
+      for (const f of found) await touchFirm(tx, f.id);   // one line on each sign-up firm's own trail: the reset clears its cases
+      return found;
+    }));
+  }
+
   /** D1 break M1: rows of a workspace that no longer exists (left by a reset that raced a load before the claim above),
    *  in every table with a workspace id, read from the database's own column list. A row another table still points at
    *  is removed on a later pass, once that row is gone; one query per table per pass, normally one pass and no rows. */
@@ -657,13 +736,40 @@ export class Demo implements OnModuleInit {
     for (let pass = 0, left = tables; pass < 4 && left.length; pass++) {
       const blocked: string[] = [];
       for (const t of left) {
-        const del = `DELETE FROM "${t.replace(/"/g, "")}" x WHERE NOT EXISTS (SELECT 1 FROM workspace w WHERE w.id = x.workspace_id)`;
+        const del = `DELETE FROM "${t.replace(/"/g, "")}" x WHERE NOT EXISTS (SELECT 1 FROM workspace w WHERE w.id = x.workspace_id)${t === "audit_event" ? ` AND ${SAMPLE_AUDIT_LINE}` : ""}`;
         // AUD-1a: audit lines are insert-only; the sweep's delete of a gone workspace's lines runs in its own transaction with the reset setting.
         try { if (t === "audit_event") await this.db.$transaction(async (tx) => { await tx.$executeRaw`select set_config('app.audit_sample_reset', 'on', true)`; await tx.$executeRawUnsafe(del); }); else await this.db.$executeRawUnsafe(del); }
         catch { blocked.push(t); } // still pointed at by an orphan row elsewhere: tried again on the next pass
       }
       left = blocked;
     }
+    await this.sweepOrphanClients();
+  }
+
+  /** RESET-CASE-CLIENT (Lead 3 on #7229, round 2): fn with FO-8's won-prospect poll held (case-clients/live.ts hold), or
+   *  as is where the poll is not in this app (a test module without it). */
+  private async wonPollHeld<T>(fn: () => Promise<T>): Promise<T> {
+    const poll = (() => { try { return this.moduleRef.get(ProspectWonPoll, { strict: false }); } catch { return null; } })();
+    return poll ? poll.hold(fn) : fn();
+  }
+
+  /** RESET-CASE-CLIENT (D1 break M1; main-smoke part 19, run 49459621729): case_client is walled (CS-W4), so the plain
+   *  sweep above sees none of its rows and a client of a deleted workspace stayed. Such a client is made when FO-8's
+   *  won-prospect catch-up (or an AG18-PEOPLE people import, case-clients/import-client.ts) writes into the workspace
+   *  while a reset deletes it, after wipeCaseSide. Cleared here on the reset's named bypass use, with one platform.bypass
+   *  line on each firm's own trail (a firm-less one, naming the step, for a client with no firm), never a client a case
+   *  or an employer location still points at (ON DELETE RESTRICT): that one is left in place, never forced. Never a row of a workspace that exists; normally no row, and then no line. */
+  private async sweepOrphanClients() {
+    const gone = Prisma.sql`NOT EXISTS (SELECT 1 FROM workspace w WHERE w.id = c.workspace_id)`;
+    try {
+      await asBypass("platform.demo.reset", () => this.db.$transaction(async (tx) => {
+        // Review nit 1: the delete names the firms it took (RETURNING), and exactly those get their line, in this transaction.
+        const took = await tx.$queryRaw<{ firm_id: string | null }[]>`DELETE FROM case_client c WHERE ${gone}
+          AND NOT EXISTS (SELECT 1 FROM runtime_case r WHERE r.client_id = c.id) AND NOT EXISTS (SELECT 1 FROM corp_employer_location l WHERE l.client_id = c.id)
+          RETURNING c.firm_id::text AS firm_id`;
+        for (const f of new Set(took.map((r) => r.firm_id))) if (f) await touchFirm(tx, f); else await touchPlatform(tx, { step: "demo.reset.orphan-clients" });
+      }));
+    } catch (e) { logPort.error("demo_reset_orphan_clients_failed", e, { at: "demo", rule: dbRuleOf(e) }); }   // PF-23m: the error's class and rule, never its text; a failed line rolls the delete back; tried again on the next reset
   }
 
   actors() { return ACTORS; }

@@ -1,0 +1,2 @@
+Tables: CS-W4 part 3b (20261207223000_shared__csw4_case_walls_4): the walls on runtime_case, case_client, case_party_index and pack_work_pin (forced row-level security, pf12_firm, the 0_pf12_firm_first gate); config_case_counts() (the wall reader's narrow definer: case counts per combination, release and open, for the configuration screens); six older trigger functions run as the wall reader
+Tests: tests/check_csw4_walls.ts (part 3b lines), tests/check_csw3_firm_scope.ts (DW11, the census with ALLOW empty)

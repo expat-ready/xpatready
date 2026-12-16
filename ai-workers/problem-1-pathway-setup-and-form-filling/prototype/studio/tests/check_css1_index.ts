@@ -251,7 +251,10 @@ try {
       // the race moves it to a second case of the same firm, and the move across firms is proved refused.
       const M = person(FULL, w, A, "child", "Mover (Sample)"); answer(FULL, w, M, "person.given_names", "Mover");
       const m0 = row(FULL, M.subject);
-      const across = err(() => sql(FULL, `update case_participant set case_id = '${B}', "order" = 97 where subject_id = '${M.subject}'`, "xr_app"));
+      // CS-W4 part 2 walls case_participant: the move runs in the participant's own firm (as the API writes), so the row is
+      // seen and the key is what refuses it (with no firm the wall would hide the row and change nothing).
+      const fA = sql(FULL, `select firm_id from runtime_case where id = '${A}'`);
+      const across = err(() => sql(FULL, `begin; select set_config('app.firm_id', '${fA}', true); update case_participant set case_id = '${B}', "order" = 97 where subject_id = '${M.subject}'; commit;`, "xr_app"));
       ok("CS-S1 DW2 fail (CS-W2 cases): a participant cannot be moved to another firm's case (the case key with the firm refuses it)",
         /case_participant_case_id_firm_id_fkey|case_cases_firm_fixed/.test(across) && row(FULL, M.subject)?.case_id === A, across.slice(0, 120));
       const A2 = newCase(FULL, w, "sample-firm"); person(FULL, w, A2, "principal", "Second Case Client (Sample)");

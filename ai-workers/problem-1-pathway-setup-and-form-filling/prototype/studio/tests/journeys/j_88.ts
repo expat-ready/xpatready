@@ -43,6 +43,7 @@ import { join } from "node:path";
 import { chromium, type Page } from "playwright";
 import { client, recorder } from "../runtime/api.ts";
 import launchLib from "../../acceptance/lib/launch-options.cjs";
+import { hubHas, hubItem } from "../lib/settings-hub.ts";   // ADOPT-13: the firm entries sit in the settings hub
 const { default: AxeBuilder } = createRequire(import.meta.url)("@axe-core/playwright") as typeof import("@axe-core/playwright");
 
 const NAME = process.argv[2] ?? "j88", PORT = Number(process.argv[3] ?? 4471), DBNAME = `xr_studio_${NAME}`, BASE = `http://localhost:${PORT}`;
@@ -123,7 +124,7 @@ async function signIn(email: string, width = 1440): Promise<Page> {
   const ctx = await browser.newContext({ viewport: { width, height: 900 }, colorScheme: "light", reducedMotion: "reduce", acceptDownloads: true }), p = await ctx.newPage();
   p.on("pageerror", (e) => errors.push(String(e)));
   await p.goto(`${BASE}/account`);
-  await p.getByLabel("Firm key").fill("sample-firm"); await p.getByLabel("Work email").fill(email); await p.getByRole("button", { name: "Sign in" }).click();
+  await p.getByLabel("Firm key").fill("sample-firm"); await p.getByLabel("Work email").fill(email); await p.getByRole("button", { name: "Sign in", exact: true }).click();
   await p.getByLabel("Firm key").waitFor({ state: "detached", timeout: 20_000 });
   await p.locator("main h1").first().waitFor({ timeout: 20_000 });
   return p;
@@ -138,10 +139,12 @@ async function allShown(p: Page) { for (let i = 0; i < 20 && await p.locator("[d
 async function step(name: string, fn: () => Promise<{ pass: boolean; detail?: unknown }>) {
   try { const r = await fn(); ok(name, r.pass, r.detail); } catch (e) { ok(name, false, `could not walk it: ${String(e).split("\n")[0].slice(0, 220)}`); }
 }
-// PF-11s moved the entry: My account › Security & your data › Activity log (AUD-4s C5).
-const menuEntry = (p: Page) => p.getByRole("link", { name: "Security & your data", exact: true });
+// PF-11s moved the entry: My account › Your data › Activity log (AUD-4s C5).
+// ADOPT-13: that entry is in the settings hub (Settings in the side menu); menuCount opens the hub and counts it there.
+const menuEntry = (p: Page) => hubItem(p, "/platform/your-data");
+const menuCount = (p: Page) => hubHas(p, "/platform/your-data");
 async function openLog(p: Page) {
-  if (await menuEntry(p).count()) { await menuEntry(p).first().click(); const hub = p.locator('[data-your-data-link="/platform/activity-log"]'); await hub.waitFor({ timeout: 20_000 }); await hub.click(); }
+  if (await menuCount(p)) { await menuEntry(p).first().click(); const hub = p.locator('[data-your-data-link="/platform/activity-log"]'); await hub.waitFor({ timeout: 20_000 }); await hub.click(); }
   else await p.goto(`${BASE}${PAGE}`);
   await settled(p);
 }
@@ -149,8 +152,8 @@ async function openLog(p: Page) {
 try {
   // ---------------------------------------------------------------------------------------------- W1, W2 the Owner
   const o = await signIn(OWNER_EMAIL);
-  await step("J-88 W1: the Owner signs in on the sign-in card and finds \"Activity log\" in the My account menu, under Security & your data (PF-11s; no address typed)", async () => {
-    const n = await menuEntry(o).count(); return { pass: n >= 1, detail: { menuEntries: n } };
+  await step("J-88 W1: the Owner signs in on the sign-in card and finds \"Activity log\" in the My account menu, under Your data (PF-11s; no address typed)", async () => {
+    const n = await menuCount(o); return { pass: n >= 1, detail: { menuEntries: n } };
   });
   await openLog(o); await shot(o, "w2-default-1440");
   await step("J-88 W2: the page opens on the last 7 days: the lines shown are firm A's newest as audit_event holds them, in order; the 20-day-old line and the other firm's are not shown", async () => {
@@ -206,7 +209,7 @@ try {
 
   // ---------------------------------------------------------------------------------------------- W8 the Admin
   const a = await signIn(ADMIN_EMAIL);
-  await step("J-88 W8: the Admin finds \"Activity log\" in the menu, under Security & your data (PF-11s)", async () => ({ pass: await menuEntry(a).count() >= 1 }));
+  await step("J-88 W8: the Admin finds \"Activity log\" in the menu, under Your data (PF-11s)", async () => ({ pass: await menuCount(a) >= 1 }));
   await openLog(a);
   const wantOwner = dbIds(byPerson(OWNER, "user-R"));
   await step(`J-88 W8: the Admin filters by Person = ${OWNER_NAME} (the Owner): exactly the Owner's lines in the range, as audit_event holds them (L1 and the Owner's export among them)`, async () => {
@@ -239,10 +242,10 @@ try {
 
   // ---------------------------------------------------------------------------------------------- W9 other roles
   for (const [role, email] of REFUSED) {
-    await step(`J-88 W9 (${role}): no "Security & your data" menu entry (the Activity log's place since PF-11s); the page by its address says "${NO_ACCESS}" (no line shown); the API refuses the read and the export (403)`, async () => {
+    await step(`J-88 W9 (${role}): no "Your data" menu entry (the Activity log's place since PF-11s); the page by its address says "${NO_ACCESS}" (no line shown); the API refuses the read and the export (403)`, async () => {
       const c = await signIn(email);
       try {
-        const menu = await menuEntry(c).count();
+        const menu = await menuCount(c);
         await c.goto(`${BASE}${PAGE}`); await c.locator("main").waitFor(); await settled(c); await c.waitForTimeout(500);
         const text = await c.locator("main").innerText(), lines = await c.locator("[data-audit-line]").count(), token = await tokenOf(c);
         const q = `from=${FROM7}T00:00:00Z&to=${TODAY}T23:59:59Z`, read = await api(token ?? null, `/platform/audit?${q}`), exp = await api(token ?? null, `/platform/audit/export?${q}`);

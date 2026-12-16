@@ -43,15 +43,15 @@ export const PASSWORD_MIN = 12, PASSWORD_MAX = 256;
 /** A space or an invisible format character (U+200B and the like): ignored when the password is compared with the email.
  *  Both still count toward the 12 to 256 characters (`.min` and `.max` count every one); a password of only these is refused. */
 const BLANK = /[\s\p{Cf}]/gu;
-export const ActivateBody = strict({
-  password: z.string().min(PASSWORD_MIN, `At least ${PASSWORD_MIN} characters.`).max(PASSWORD_MAX, `At most ${PASSWORD_MAX} characters.`)
+/** The password rules (one copy: activation, CP1-PASSWORD's reset and change). */
+export const NewPassword = z.string().min(PASSWORD_MIN, `At least ${PASSWORD_MIN} characters.`).max(PASSWORD_MAX, `At most ${PASSWORD_MAX} characters.`)
     .regex(/[^\s\p{Cf}]/u, "Not only spaces or invisible characters.")
     // A lone surrogate is not a character: scrypt would read it as U+FFFD, so two different inputs would be one password (breaker m4).
-    .refine((s) => !/\p{Cs}/u.test(s), "Remove characters that are not text."),
-});
+    .refine((s) => !/\p{Cs}/u.test(s), "Remove characters that are not text.");
+export const ActivateBody = strict({ password: NewPassword });
 const dead = (): never => problem(404, "Link not working", LINK_DEAD, { code: "INVITATION_NOT_FOUND" });
 /** As compared with the email: NFC, lower case, every space and invisible character removed (breaker m3). */
-const loose = (v: string) => v.normalize("NFC").replace(BLANK, "").toLowerCase();
+export const loosePassword = (v: string) => v.normalize("NFC").replace(BLANK, "").toLowerCase();
 
 type Link = { invitationId: string; accountId: string; personId: string; email: string };
 
@@ -73,7 +73,7 @@ export class ClientActivation {
       const link = await this.liveLink(this.db, firmId, hash);
       if (!link) return dead();
       const body = parseInput(ActivateBody, input);
-      if (loose(body.password) === loose(link.email)) return problem(FIELD_ERROR_STATUS, "Check the details", "One field needs a change: password: Choose a password that is not your email address. Nothing was saved.", { code: "INVALID", fields: { password: "Choose a password that is not your email address." } });
+      if (loosePassword(body.password) === loosePassword(link.email)) return problem(FIELD_ERROR_STATUS, "Check the details", "One field needs a change: password: Choose a password that is not your email address. Nothing was saved.", { code: "INVALID", fields: { password: "Choose a password that is not your email address." } });
       // The Cognito adapter refuses here, before anything is written: the link stays live.
       const prepared: Prepared | undefined = this.credential.prepare ? await this.credential.prepare(body.password) : undefined;
       if (!(this.port instanceof ClientLocalIdentity)) return problem(401, "Sign in again", "Client sign-in is not set up on this server yet.", { code: "SIGN_IN_NOT_SET_UP" });

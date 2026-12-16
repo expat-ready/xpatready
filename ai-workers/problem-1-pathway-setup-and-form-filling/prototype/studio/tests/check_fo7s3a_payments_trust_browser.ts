@@ -27,6 +27,7 @@ import { seedSampleFirmsFrontOffice } from "../api/src/front-office/firm-seed.ts
 import { cleanReference, METHODS, paymentStatus } from "../web/src/modules/client-money/payments/contract.ts";
 import { client, recorder } from "./runtime/api.ts";
 import launchLib from "../acceptance/lib/launch-options.cjs";
+import { autoConfirm, confirmsAsked } from "./lib/confirm-dialog.ts";   // IR-15: the app's own confirm dialog
 const { default: AxeBuilder } = createRequire(import.meta.url)("@axe-core/playwright") as typeof import("@axe-core/playwright");
 
 const [PORT, DBNAME] = [Number(process.argv[2] ?? 4752), process.argv[3] ?? "xr_studio_fo7s3a"];
@@ -91,7 +92,8 @@ const tab = async (token: string, width = 1440) => {
   const ctx = await browser.newContext({ viewport: { width, height: 900 }, deviceScaleFactor: 1, colorScheme: "light", reducedMotion: "reduce" });
   await ctx.addInitScript((t) => { sessionStorage.setItem("xr-staff-session", JSON.stringify({ token: t, expiresAt: Date.now() + 3_600_000 })); }, token);
   const p = await ctx.newPage(); p.on("pageerror", (e) => errs.push(e.message));
-  p.on("dialog", (d) => void d.accept().catch(() => undefined));   // "Discard this payment?": yes
+  p.on("dialog", (d) => void d.accept().catch(() => undefined));
+  await autoConfirm(p, true);   // "Discard this payment?": yes (IR-15: the app's own dialog)
   return p;
 };
 const detail = async (p: Page, id: string) => { await p.goto(`${BASE}/money/invoices/${id}`); await p.locator("[data-invoice-number], [data-invoice-missing]").first().waitFor({ timeout: 60_000 }); };
@@ -182,13 +184,18 @@ try {
   ok("FO-7s3a B-M3 pass/fail: a reference is sent without any invisible mark (U+200F, U+00AD, U+200B, U+061C, U+034F, U+FE0F, a tag, U+3164) and with full-width letters folded: each is Ab-4471; visible characters (No² ①ﬁ) are kept",
     ["Ab\u200F-4471", "A\u00ADb-4471", "\uFF21\uFF42-4471", " Ab-4471\u200B ", "Ab-4471\u061C", "Ab\u034F-4471", "Ab-4471\uFE0F", "Ab-4471\u{E0041}", "Ab-4471\u3164"].every((t) => cleanReference(t) === "Ab-4471")
     && cleanReference("4471 / cheque") === "4471 / cheque" && cleanReference("No\u00B2 \u2460\uFB01") === "No\u00B2 \u2460\uFB01");
+  // RETRY-FIX (R1.3): the dialog moved focus to Record anyway in a requestAnimationFrame, which could run before the warning
+  // rendered, so the focus was lost (batch of 10 Dec; 1 in 20 on a fresh copy). The page now focuses it in an effect
+  // after the render; this check waits on the focus itself (the page's own signal), 5 s at most, and still fails if it
+  // never lands.
+  const focusLands = (p: Page, sel: string) => p.waitForFunction((x) => !!document.activeElement?.matches(x), sel, { timeout: 5_000 }).then(() => true, () => false);
   await detail(pb, INV); await open(pb); await fill(pb, "CHEQUE", "1.00", "4471\u200F");
   await pb.locator("[data-pay-save]").click(); await pb.locator("[data-pay-ask]").waitFor({ timeout: 15_000 });
   ok("FO-7s3a B-M3 fail: 4471 with a right-to-left mark still asks \"Record anyway?\" (nothing recorded), and focus is on Record anyway (m4)",
-    pays(INV) === "2" && (await pb.locator("[data-pay-anyway]").evaluate((el) => el === document.activeElement)));
-  let asked = 0; const count = () => { asked++; }; pb.on("dialog", count);
+    pays(INV) === "2" && await focusLands(pb, "[data-pay-anyway]"));
+  await confirmsAsked(pb);
   await pb.locator('[role="dialog"]').getByRole("button", { name: "Close", exact: true }).last().click();
-  await pb.locator('[role="dialog"]').waitFor({ state: "detached", timeout: 5_000 }); pb.off("dialog", count);
+  await pb.locator('[role="dialog"]').waitFor({ state: "detached", timeout: 5_000 }); const asked = (await confirmsAsked(pb)).filter((q) => q === "Discard this payment?").length;
   ok("FO-7s3a B-m1 fail: the footer's Close with typed data asks \"Discard this payment?\" first (as Escape and the X do)", asked === 1 && pays(INV) === "2", { asked });
   await open(pb); await fill(pb, "CASH", "21,474,836.48"); await pb.locator("[data-pay-save]").click();
   ok("FO-7s3a B-m2 fail: an amount above FO-7b's limit is refused on the field before anything is sent", (await pb.locator("[data-pay-amount]").getAttribute("aria-invalid")) === "true" && /too large/.test(await pb.locator('[role="dialog"]').innerText()) && pays(INV) === "2");
@@ -215,7 +222,7 @@ try {
   // a real-clock expiry is already past at the fixed 05:30, the session is dropped and the invoice page never loads)
   const west = await (async () => { const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, timezoneId: "America/Vancouver", deviceScaleFactor: 1 });
     await ctx.addInitScript(([t, until]) => { sessionStorage.setItem("xr-staff-session", JSON.stringify({ token: t, expiresAt: until })); }, [TBILL, Math.max(Date.now(), fixedAt) + 3_600_000] as const);
-    const p = await ctx.newPage(); p.on("dialog", (d) => void d.accept().catch(() => undefined)); return p; })();
+    const p = await ctx.newPage(); p.on("dialog", (d) => void d.accept().catch(() => undefined)); await autoConfirm(p, true); return p; })();
   await west.clock.setFixedTime(new Date(fixedAt));   // 21:30 the evening before in Vancouver
   await detail(west, INV2); await open(west);
   const prev = new Date(Date.parse(`${utcDay}T00:00:00Z`) - 86_400_000).toISOString().slice(0, 10);
@@ -287,8 +294,8 @@ try {
   await fill(pb, "CASH", "5.00"); await pb.locator("[data-pay-date]").fill("2099-01-01"); await pb.locator("[data-pay-save]").click();
   await pb.locator("[data-pay-problem]").waitFor({ timeout: 15_000 });
   ok("FO-7s3a L fail: a date in the future is refused in the API's words on the panel, and nothing is written", /future/.test(await pb.locator("[data-pay-problem]").innerText()) && pays(INV2) === "2", await pb.locator("[data-pay-problem]").innerText());
-  let discard = 0; const onAsk = () => { discard++; }; pb.on("dialog", onAsk);
-  await pb.locator('[role="dialog"]').getByRole("button", { name: "Close", exact: true }).last().click(); await pb.locator('[role="dialog"]').waitFor({ state: "detached", timeout: 5_000 }); pb.off("dialog", onAsk);
+  await confirmsAsked(pb);
+  await pb.locator('[role="dialog"]').getByRole("button", { name: "Close", exact: true }).last().click(); await pb.locator('[role="dialog"]').waitFor({ state: "detached", timeout: 5_000 }); const discard = (await confirmsAsked(pb)).filter((q) => q === "Discard this payment?").length;
   ok("FO-7s3a B-m1 pass: after a refusal, Close asks \"Discard this payment?\" once and closes on yes", discard === 1, { discard });
 
   // ---------------------------------------------------------------------------------------------- K: widths, axe

@@ -1,0 +1,14 @@
+PASS  J-22 W0 fail (P-606): before the hold, an Active firm not set to cancel shows no hold banner on Home and no Download your data — {"kept":"ACTIVE","banner0":0}
+PASS  J-22 W1 (clause 1): on hold the Owner sees the hold banner on Home and Tasks, Home loads, and a paused read answers 402 PAYMENT_HOLD in words — {"homeBanner":"Your firm's subscription is on hold. Most of the app is paused until billing is up to date. Plan and billing says what is needed. Go to Plan and billing","tasksBanner":"Your firm's subscription is on hold. Most of the app is paused until billing
+PASS  J-22 W2 (clause 3): on hold, Plan and billing shows Download your data with the deletion date the billing read gives — {"line1":"Your data will be permanently deleted on 4 Mar 2027. Download it now and keep your own copy for as long as your professional rules require.","deletionDate":"2027-03-04T06:14:39.368Z"}
+PASS  J-22 W2 (clause 3, PF-11x-p2): the held firm's Owner requests by keyboard, sees Ready and downloads a zip with the four module folders and every exported table's CSV (176) — {"tops":["platform","case-side","client-money","front-office","README.txt"],"csv":176}
+PASS  J-22 W2 (clause 3): the zip's README names each module's contents and what is not included, and never masks (personal data, keep it safe) — {"readme":"Full data download of Sample solo practice\r\nMade 2026-12-07T06:14:43.160Z.\r\nNothing in this download is masked: it holds"}
+PASS  J-22 W3 (clause 3, wrong role): the held firm's Admin sees the owner-only words and no link, and the request is refused (403) — {"req":403}
+PASS  J-22 W4 (clause 2): set to cancel, the firm stays Active with no hold banner; Plan and billing says Cancels on its period end — {"banner4":0,"dates4":"Cancels on 27 Dec 2026"}
+PASS  J-22 W4 (clause 3, cancelling): Download your data shows with no deletion date — {"line4":"Download it now and keep your own copy for as long as your professional rules require."}
+PASS  J-22 W4 (clause 3, cancelling): the cancelling firm's Owner downloads its full data the same way — {"tops":["platform","case-side","client-money","front-office","README.txt"],"csv":176}
+PASS  J-22 W5 (clause 4): two downloads, two lines each of requested, ready and downloaded for this firm — {"before":[0,0,0],"after":[2,2,2]}
+PASS  J-22 W6: the walk ends at R1.23's first step: the Owner finds Branding in My account's menu and its form opens
+PASS  J-22: no page error, and no request left the app (no Stripe call) — {"errors":[],"outside":[]}
+
+12/12 passed

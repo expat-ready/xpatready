@@ -62,7 +62,9 @@ async function clientAnswersAll(id, dobs) {
   const p = await ctx.newPage(); const errs = []; p.on("pageerror", (e) => errs.push(e.message));
   const shot = (n) => SHOTS ? p.screenshot({ path: path.join(SHOTS, `qa427-${n}-${W}.png`), fullPage: false }) : null;
   const card = () => p.locator("p.font-medium", { hasText: /^Client questionnaire$/ }).locator("xpath=..");
-  const read = async (id) => { await p.goto(`${base}/cases/${id}`); await card().waitFor({ timeout: 60000 }); await card().locator("[data-slot=skeleton]").waitFor({ state: "detached", timeout: 30000 }).catch(() => {}); await p.waitForTimeout(1200); await card().scrollIntoViewIfNeeded().catch(() => {}); return { text: (await card().innerText()).replace(/\s+/g, " "), handoff: await card().getByRole("button", { name: /^Hand to Client/ }).count() }; };
+  const read = async (id) => { await p.goto(`${base}/cases/${id}`); await card().waitFor({ timeout: 60000 }); await card().locator("[data-slot=skeleton]").waitFor({ state: "detached", timeout: 30000 }).catch(() => {}); await p.waitForTimeout(1200); await card().scrollIntoViewIfNeeded().catch(() => {}); // IR-6: the card's "Next:" line is the Overview's Next step now (one "Next" on the page), so it is read from there.
+    const next = ((await p.locator("[data-overview-next] [data-client-card-next]").first().innerText().catch(() => "")) || "").replace(/\s+/g, " ").trim();
+    return { text: `${(await card().innerText()).replace(/\s+/g, " ")}${next ? ` · Next: ${next}` : ""}`, handoff: await card().getByRole("button", { name: /^Hand to Client/ }).count() }; };
 
   // 1
   let c = await read(thin.id); await shot("1-thin-case");
@@ -79,7 +81,7 @@ async function clientAnswersAll(id, dobs) {
   const left = await owes(id);
   ok("2 setup (data): Client A's own questionnaire owes 0 answers", left === 0, left);
   c = await read(id); await shot("2b-client-done");
-  ok(`2 Client A done: "Client A has answered every part" and "Next: confirm the answers" ("${c.text}")`, /Client A has answered every part/.test(c.text) && /Next: confirm the answers/.test(c.text), c);
+  ok(`2 Client A done: "Client A has answered every part" and "Next: confirm the answers" ("${c.text}")`, /Client A has answered every part/.test(c.text) && /Next: confirm the answers/i.test(c.text), c);
   ok("2 Client A done: never \"Next: Client A answers\"", !/Next: Client A answers/.test(c.text), c.text);
   // 3
   for (let pass = 0; pass < 4; pass++) {
@@ -98,7 +100,7 @@ async function clientAnswersAll(id, dobs) {
   }
   c = await read(id); await shot("3-confirmed");
   const hh = Number(await p.locator("[data-household-to-confirm]").getAttribute("data-household-to-confirm"));
-  ok(`3 every answer confirmed (household ${hh} to confirm): "Next: prepare the forms and send them for review" ("${c.text}")`, hh === 0 && /Next: prepare the forms and send them for review/.test(c.text) && !/Next: Client A answers/.test(c.text), c);
+  ok(`3 every answer confirmed (household ${hh} to confirm): "Next: prepare the forms and send them for review" ("${c.text}")`, hh === 0 && /Next: prepare the forms and send them for review/i.test(c.text) && !/Next: Client A answers/.test(c.text), c);
   // 4
   const filings = (await call("GET", `/runtime/cases/${id}/prepare`, "user-O")).body?.filings ?? [];
   const sent = await call("POST", `/runtime/cases/${id}/reviews`, "user-O", { filings: filings.map((f) => f.id) });
@@ -120,7 +122,7 @@ async function clientAnswersAll(id, dobs) {
   const prep6 = (await call("GET", `/runtime/cases/${story.id}/prepare`, "user-O")).body?.filings ?? [];
   c = await read(story.id); await shot("6-story-recorded");
   const sub6 = prep6.filter((f) => String(f.status).toLowerCase() === "submitted").length;
-  ok(`6 the finished story's case, ${sub6} of ${prep6.length} filings submitted: never "Next: Client A answers"; the card names the case's own next step (hand-off to Client A shown: ${c.handoff}) ("${c.text}")`, sub6 > 0 && !/Next: Client A answers/.test(c.text) && /Next: (prepare|Ready to file|confirm)|Nothing more is asked/.test(c.text), c);
+  ok(`6 the finished story's case, ${sub6} of ${prep6.length} filings submitted: never "Next: Client A answers"; the card names the case's own next step (hand-off to Client A shown: ${c.handoff}) ("${c.text}")`, sub6 > 0 && !/Next: Client A answers/.test(c.text) && /Next: (prepare|Ready to file|confirm|Waiting for IRCC)|Nothing more is asked/i.test(c.text), c);
   ok("no page errors", errs.length === 0, errs.slice(0, 3));
   await b.close(); console.log(`${passed} passed, ${failed} failed`); process.exit(failed ? 1 : 0);
 })().catch((e) => { console.log("STOP", String(e?.message ?? e).slice(0, 400)); process.exit(1); });

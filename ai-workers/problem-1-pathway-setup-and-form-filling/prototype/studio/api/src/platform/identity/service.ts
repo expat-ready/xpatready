@@ -31,6 +31,8 @@ import { heldOf } from "../messages/send/mail.ts";
 import { HELD_DAILY_LIMIT } from "../../../../ports/messages.ts";
 import { logPort } from "../observability/log.ts";
 import { handOverOnDeactivate } from "../tasks/handover.ts";
+import { afterWork, applyWork, prepareWork, type WorkOutcome } from "./work-handover.ts";
+import { lockFirmAsActor } from "./actor-lock.ts";
 
 type Tx = Prisma.TransactionClient;
 export const IDENTITY_PORT = Symbol("IdentityPort");
@@ -40,6 +42,8 @@ export const ONLY_OWNER = "This is your firm's only active Owner. Give the Owner
 export const ANOTHER_DEVICE = "You signed in on another device";
 /** A Cognito sign-in that raced the person's deactivation (J-5 B2): refused, in the words a deactivated token gets. */
 const NOT_ACTIVE_NOW = "This staff account has been deactivated. Ask your firm's Owner or Admin.";
+/** R1.5 PF-4bp-lim: a Cognito sign-in made around our sign-in page (its token's every call). */
+export const DOORLESS = "Sign in on the Expat Ready sign-in page, then try again.";
 /** PF-11c: the words a closed firm's staff see at sign-in (our own fact only, SA-2-38). */
 export const FIRM_CLOSED = "This firm's ExpatReady account is closed. Sign-in is no longer possible.";
 /** PF-27 (SA-2-34): a locked firm's staff, at sign-in and on every request (the reason is never said). */
@@ -124,8 +128,15 @@ export class PlatformIdentity implements OnModuleInit {
   /** PF-6b ruling 3 (SA-6-27, AG-1-30): a person is licensed when they have a licence record. */
   async isLicensed(firmId: string, staffId: string) { return !!(await this.db.platformStaffCredential.findFirst({ where: firmScope(firmId, { staffId }), select: { id: true } })); }
 
-  /** The guard's work: a bearer token → the staff member, or a 401 at once (deactivated, revoked, no second step). */
-  async authenticate(token: string | undefined): Promise<StaffContext> {
+  /** The guard's work: a bearer token → the staff member, or a 401 at once (deactivated, revoked, no second step, or a
+   *  Cognito sign-in that did not come through our doors: R1.5 PF-4bp-lim, below). */
+  async authenticate(token: string | undefined): Promise<StaffContext> { return this.check(token, false); }
+  /** R1.5 PF-4bp-lim: only our two sign-in doors (sign-in.ts's code step, passkey-door.ts's finish) call this, with the token
+   *  Cognito just gave them after their own limits, refusal lines and same-answer refusals: the one place a new Cognito
+   *  sign-in is recorded (the older session ended, the sign_in line). */
+  async signedInAtDoor(token: string): Promise<StaffContext> { return this.check(token, true); }
+
+  private async check(token: string | undefined, atDoor: boolean): Promise<StaffContext> {
     if (!token) return unauthorized("Sign in first: this needs a staff member's session (a bearer token).");
     let id;
     try { id = await this.port.verify(token); } catch (e) { if (e instanceof IdentityRefused) return unauthorized(e.detail, e.code); throw e; }
@@ -134,11 +145,27 @@ export class PlatformIdentity implements OnModuleInit {
     // PF-12b part 2: the person's firm through the narrow definer lookup (firm id only), then the rest runs as that firm.
     const firmId = where && (await this.db.$queryRaw<{ f: string | null }[]>`select platform_staff_firm(${where.id ?? null}::uuid, ${where.identitySubject ?? null}::text) as f`)[0]?.f;
     if (!where || !firmId) return unauthorized("This sign-in is not a staff member of any firm here.", "UNKNOWN_STAFF");
-    return withFirm(firmId, () => this.authenticateIn(firmId, where, id));
+    return withFirm(firmId, () => this.authenticateIn(firmId, where, id, atDoor));
+  }
+
+  /** R1.5 PF-4bp-lim: (staff id, sign-in time) pairs whose door-less refusal line this task has written (one line per such
+   *  sign-in and task, however many calls its token makes); oldest first, capped. */
+  private readonly doorlessLines = new Set<string>();
+  private async doorlessRefused(firmId: string, firmKey: string, staffId: string, authMs: number) {
+    const k = `${staffId}:${authMs}`;
+    if (!this.doorlessLines.has(k)) {
+      // Claimed before any await, so parallel calls write one line (review r2 I1); given back if the write fails, so the
+      // next call writes it (review r1 Nit 1).
+      this.doorlessLines.add(k);
+      while (this.doorlessLines.size > 10_000) this.doorlessLines.delete(this.doorlessLines.values().next().value!);
+      try { await this.db.$transaction((tx) => auditStaff(tx, { firmId, firmKey, actor: actorWord(staffId), action: "platform.staff.sign_in_refused", entityKey: staffId, summary: "a sign-in was refused (signed in outside our sign-in page)", detail: { staffId, why: "outside our sign-in page" }, before: null, after: null })); }
+      catch (e) { this.doorlessLines.delete(k); throw e; }
+    }
+    return unauthorized(DOORLESS, "SIGN_IN_REFUSED");
   }
 
   /** authenticate, as the person's own firm (PF-12b part 2). */
-  private async authenticateIn(firmId: string, where: { id?: string; identitySubject?: string }, id: VerifiedIdentity): Promise<StaffContext> {
+  private async authenticateIn(firmId: string, where: { id?: string; identitySubject?: string }, id: VerifiedIdentity, atDoor = false): Promise<StaffContext> {
     const staff = await this.db.platformStaff.findFirst({ where: firmScope(firmId, where), include: { firm: { select: { key: true, status: true } }, grants: { where: { endedAt: null }, select: { role: true } } } });
     if (!staff) return unauthorized("This sign-in is not a staff member of any firm here.", "UNKNOWN_STAFF");
     // PF-11c (SA-2-21): a firm closed on day 90 refuses every sign-in, whatever the session.
@@ -149,6 +176,13 @@ export class PlatformIdentity implements OnModuleInit {
     const authMs = id.authTime * 1000;
     // Cognito: a session with a later sign-in time than the last one seen is a new sign-in, which ends the older one.
     if (id.via === "cognito" && (!staff.lastSignInAt || staff.lastSignInAt.getTime() < authMs)) {
+      // R1.5 PF-4bp-lim (option "our limits and audit on the token's first API call"): since PF-4bp-stg (#6349) the public
+      // App client allows USER_AUTH, so anyone holding its id can sign in at Cognito directly, around our doors' limits
+      // (sign-in.ts LIMITS), refusal lines and same-answer refusals. Our doors record every sign-in they let through before
+      // its token leaves them (signedInAtDoor), so a sign-in time later than the last recorded one, seen anywhere else, did
+      // not come through them: refused on every call (its refresh keeps the same sign-in time), one sign_in_refused line,
+      // and it records nothing (the person's own session is not ended by it).
+      if (!atDoor) return this.doorlessRefused(staff.firmId, staff.firm.key, staff.id, authMs);
       const r = await this.recordSignIn(staff.firmId, staff.firm.key, staff.id, "cognito", (last) => (last !== null && last >= authMs ? null : authMs));
       if (r === "inactive") return unauthorized(NOT_ACTIVE_NOW, "STAFF_NOT_ACTIVE");
       if (r === "locked") return problem(401, "Account locked", FIRM_LOCKED, { code: "FIRM_LOCKED" });   // locked while signing in (round 3 breaker M1)
@@ -224,14 +258,15 @@ export class PlatformIdentity implements OnModuleInit {
 
   /** PF-4bs part 2a: after the sign-in page's password and code (session/sign-in.ts), the local stand-in's session. The
    *  sign-in is recorded as at the local door (older session ended, one audit line), read as the person's firm. */
-  async localSessionAfterCode(staffId: string) {
+  /** `via` (PF-4bp part 3): how the person proved it, on the sign-in audit line ("passkey, local stand-in" from the passkey door). */
+  async localSessionAfterCode(staffId: string, via = "sign-in page, local stand-in") {
     if (!(this.port instanceof LocalIdentity)) return problem(403, "Not available", "The local sign-in stand-in is off on this server (PLATFORM_IDENTITY is not local).", { code: "LOCAL_SIGN_IN_OFF" });
     const firmId = UUID.test(staffId) ? (await this.db.$queryRaw<{ f: string | null }[]>`select platform_staff_firm(${staffId}::uuid, null::text)::text as f`)[0]?.f : null;
     const firm = firmId ? await withFirm(firmId, () => this.db.platformFirm.findUnique({ where: { id: firmId }, select: { id: true, key: true, status: true } })) : null;
     if (!firm) return unauthorized("That email and password don't match.", "SIGN_IN_REFUSED");
     if (firm.status === "DELETED") return problem(401, "Account closed", FIRM_CLOSED, { code: "FIRM_CLOSED" });
     if (firm.status === "SECURITY_LOCK") return problem(401, "Account locked", FIRM_LOCKED, { code: "FIRM_LOCKED" });   // PF-27: locked between the two steps
-    const authMs = await withFirm(firm.id, () => this.recordSignIn(firm.id, firm.key, staffId, "sign-in page, local stand-in", (last, revoked) => Math.max(this.clock.now(), (last ?? 0) + 1, (revoked ?? 0) + 1)));
+    const authMs = await withFirm(firm.id, () => this.recordSignIn(firm.id, firm.key, staffId, via, (last, revoked) => Math.max(this.clock.now(), (last ?? 0) + 1, (revoked ?? 0) + 1)));
     if (authMs === "inactive") return unauthorized("This staff account is not active. Ask your firm's Owner or Admin.", "STAFF_NOT_ACTIVE");
     if (authMs === "locked") return problem(401, "Account locked", FIRM_LOCKED, { code: "FIRM_LOCKED" });   // locked while the sign-in is recorded (PF-27 round 3 M1)
     if (authMs === null) return unauthorized("That email and password don't match.", "SIGN_IN_REFUSED");
@@ -241,21 +276,17 @@ export class PlatformIdentity implements OnModuleInit {
   async me(s: StaffContext) {
     const staff = await this.db.platformStaff.findFirst({ where: firmScope(s.firmId, { id: s.staffId }), include: { credential: { select: { id: true } } } });
     if (!staff) return notInFirm("staff member");
-    return { staffId: s.staffId, firmId: s.firmId, firmKey: s.firmKey, displayName: staff.displayName, email: staff.email, roles: s.roles, keys: s.keys, duties: s.duties, licensed: !!staff.credential, via: s.via };
+    // QA-1302: actorId, the id the case side runs this person as (session/case-person.ts staffActorOf: their Sample actor id,
+    // else their staff id), so the firm's pages act as the signed-in person, never a simulated default.
+    return { staffId: s.staffId, firmId: s.firmId, firmKey: s.firmKey, displayName: staff.displayName, email: staff.email, actorId: staff.actorId ?? s.staffId.toLowerCase(), roles: s.roles, keys: s.keys, duties: s.duties, licensed: !!staff.credential, via: s.via };
   }
 
   // ------------------------------------------------------------------------------------------------------ shared rules
   /** One transaction holding the firm's row lock. Under the lock the actor is checked again (break m2): a request already
    *  past the guard when its sender was deactivated, or signed in elsewhere, changes nothing. */
   private inFirm<T>(actor: StaffContext, fn: (tx: Tx) => Promise<T>): Promise<T> {
-    const id = firmScope(actor.firmId).firmId;
     return this.db.$transaction(async (tx) => {
-      await tx.$queryRaw`select id from platform_firm where id = ${id}::uuid for no key update`;   // serializes staff changes; never blocks a sign-in's key share (J-5 B1)
-      const me = await tx.platformStaff.findFirst({ where: firmScope(id, { id: actor.staffId }), select: { status: true, grants: { where: { endedAt: null }, select: { role: true } } } });
-      const rev = await tx.platformSessionRevocation.findFirst({ where: firmScope(id, { staffId: actor.staffId }), orderBy: { revokedAt: "desc" }, select: { revokedAt: true } });
-      if (me?.status !== "ACTIVE" || (rev && actor.authTime * 1000 <= rev.revokedAt.getTime())) unauthorized("Your session ended before this change was made. Sign in again.", "SESSION_REVOKED");
-      // Review m3: roles changed since the guard read them (someone who just lost the Owner role cannot still give it).
-      if ([...me.grants.map((g) => g.role)].sort().join() !== [...actor.roles].sort().join()) problem(409, "Your roles changed", "Your roles changed while this was being sent. Nothing was saved; try again.", { code: "ROLES_CHANGED" });
+      await lockFirmAsActor(tx, actor);   // the firm's lock, then the actor again under it (break m2, review m3)
       return fn(tx);
     });
   }
@@ -344,9 +375,13 @@ export class PlatformIdentity implements OnModuleInit {
     return out!;
   }
 
-  async deactivate(actor: StaffContext, id: string, body: { reason?: unknown; tasks?: unknown }) {
+  async deactivate(actor: StaffContext, id: string, body: { reason?: unknown; tasks?: unknown; work?: unknown }) {
     const reason = reasonOf(body.reason, true, "deactivation reason")!;
-    let refuse = false;
+    // AG1-LEAVER: `work` covers every module, tasks included, so the two are never sent together.
+    if (body.work !== undefined && body.tasks !== undefined) problem(FIELD_ERROR_STATUS, "Nothing changed", "Send work (all their open work) or tasks, not both.", { code: "INVALID", fields: { work: "Send work or tasks, not both." } });
+    let refuse = false, after: (() => Promise<void>)[] = [];
+    // AG1-LEAVER (fresh-review I1): a module's outside reads (the new host's calendar) run fresh before the transaction.
+    const prepared = await prepareWork(this.db, { firmId: actor.firmId, firmKey: actor.firmKey, leaverId: id }, body.work);
     const out = await this.inFirm(actor, async (tx) => {
       const t = await this.target(tx, actor.firmId, id);
       if (t.status === "DEACTIVATED") return problem(409, "Already deactivated", "This person is already deactivated.", { code: "ALREADY_DEACTIVATED" });
@@ -365,11 +400,16 @@ export class PlatformIdentity implements OnModuleInit {
       await tx.platformSessionRevocation.create({ data: { firmId: actor.firmId, staffId: t.id, revokedAt: now, reason: "deactivated" } });
       // PF-29e: the request's `tasks` choice moves their open tasks in this transaction (a refusal rolls it all back).
       const tasks = await handOverOnDeactivate(tx, { firmId: actor.firmId, actor: actorWord(actor.staffId), leaverId: t.id }, body.tasks);
+      // AG1-LEAVER: "Hand all open work to ___" (or skip), every module in this transaction, never blocking the lock-out:
+      // a module's refusal or failure moves nothing and the person is still deactivated (applyWork's savepoint).
+      const work = await applyWork(tx, { firmId: actor.firmId, firmKey: actor.firmKey, actor: actorWord(actor.staffId), leaverId: t.id, leaverName: t.displayName, prepared }, body.work, true);
+      after = work?.after ?? [];
       await auditStaff(tx, { firmId: actor.firmId, firmKey: actor.firmKey, actor: actorWord(actor.staffId), action: "platform.staff.deactivated", entityKey: t.id, summary: "a staff member was deactivated; their sessions ended at once", detail: { staffId: t.id, from: t.status, reason }, before: { status: t.status, deactivationReason: t.deactivationReason }, after: { status: "DEACTIVATED", deactivationReason: reason } });
       await tx.moduleEvent.create({ data: { firmId: actor.firmId, type: EVENT.STAFF_DEACTIVATED, subjectId: t.id, payload: StaffEventPayload.parse({ staffId: t.id }) } });   // last (m8)
-      return { staffId: t.id, status: "DEACTIVATED" as const, tasksMoved: tasks?.moved ?? 0 };
+      return { staffId: t.id, status: "DEACTIVATED" as const, tasksMoved: tasks?.moved ?? 0, ...(work ? { work: work.outcome } : {}) } as { staffId: string; status: "DEACTIVATED"; tasksMoved: number; work?: WorkOutcome };
     });
     if (refuse) return this.refuseOnlyOwner(actor, id.toLowerCase(), "deactivating");
+    await afterWork(after);   // a moved booking's emails and calendar events, once committed
     return out!;
   }
 

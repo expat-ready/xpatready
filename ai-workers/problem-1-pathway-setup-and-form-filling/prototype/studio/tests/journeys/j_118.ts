@@ -57,7 +57,7 @@ const pageIn = async (c: BrowserContext) => { const p = await c.newPage(); p.on(
 const signIn = async (p: Page, email: string) => {
   await p.goto(`${BASE}/system`);
   await p.getByLabel("Work email").fill(email);
-  await p.getByRole("button", { name: "Sign in" }).click();
+  await p.getByRole("button", { name: "Sign in", exact: true }).click();
   await p.getByRole("navigation", { name: "Console" }).waitFor({ timeout: 30_000 });
 };
 const menu = (p: Page) => p.getByRole("navigation", { name: "Console" });
@@ -114,7 +114,7 @@ try {
   const said = await p.locator('[data-biz-said="ok"]').innerText({ timeout: 10_000 }).catch(() => "");
   const line = sql(`select actor || '|' || actor_type || '|' || (detail->>'scope') || '|' || (detail->>'file') || '|' || to_char(at, 'YYYY-MM-DD') from audit_event where action = 'cross_tenant.access' and firm_id is null and detail->>'route' = '/api/system/analytics/export' order by at desc limit 1`);
   ok("J-118 W4 pass (SA-9-17): Download CSV saves the night's file with counts only and says the download is recorded",
-    download.suggestedFilename() === `business-numbers-${THIS}.csv` && file.includes(`Business,Active firms,${200 + 2},${100 + 2}`) && file.includes("Usage,portal,9,") && !/@|\$|mrr|revenue/i.test(file) && /recorded in the audit trail/.test(said), { name: download.suggestedFilename(), said, file: file.slice(0, 200) });
+    download.suggestedFilename() === `business-numbers-${THIS}.csv` && file.includes(`Business,Active firms,${200 + 2},${100 + 2}`) && file.includes("Usage,Portal,9,") && !/@|\$|mrr|revenue/i.test(file) && /recorded in the audit trail/.test(said), { name: download.suggestedFilename(), said, file: file.slice(0, 200) });
   ok("J-118 W4 pass (SA-9-17): underneath, exactly one audit line: who (the Owner's own word, our staff), when, and which file (detail.file: business-numbers-<night>.csv)",
     auditLines() === n0 + 1 && line.startsWith(`ourstaff:${ownerId}|OUR_STAFF|`) && /Business numbers CSV/.test(line) && line.includes(`|business-numbers-${THIS}.csv|`), { line, before: n0, after: auditLines() });
 

@@ -13,10 +13,24 @@ import { fileStampCurrent, stampCurrent } from "../../engine/runtime/review.ts";
 import { closedOnce, readinessFigure, type ClosedFinding, type Figure } from "../../engine/runtime/readiness-figure.ts";
 import { caseWork } from "./case-work.ts"; // BK-18 (QA-448): who really prepared the filing
 import { behindOf, preparersOf } from "../../engine/runtime/preparers.ts";
+import { representativeLeft, type Member } from "../../engine/runtime/team.ts";
+import { firmByKey, type FirmReader } from "./firms.ts";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const RECEIVED = new Set(["received", "being_checked", "approved"]);
 const SIGNER: Record<string, string> = { person: "the person", parent: "a parent", principal: "the principal applicant", representative: "the representative" };
+
+/** QA-367: an AI finding's line on Ready to file says what disagrees, so the person passing it need not go back to Review
+ *  to learn why. A finding keeps one line per round (engine/runtime/form-review.ts `said`): "<round>: <severity> · <reason>"
+ *  for a round that raised it, "<round>: raised nothing on this fact." or "<round>: its finding on this fact failed the
+ *  rules (…)." otherwise (review r1 I2). The first round's own reason is used, without its round and severity; a line with
+ *  no reason (only the other kinds, or none at all) adds nothing. A bare sentence (no round label) is used as it is. */
+const ROUND_REASON = /^[^:·]{1,40}: [A-Z]+ · (.+)$/s, ROUND_LABEL = /^[^:·]{1,40}: /;
+export const whyOf = (reasons: unknown): string => {
+  const list = Array.isArray(reasons) ? reasons.filter((r): r is string => typeof r === "string" && r.trim() !== "").map((r) => r.trim()) : [];
+  const why = list.map((r) => ROUND_REASON.exec(r)?.[1]).find((r) => !!r?.trim()) ?? list.find((r) => !ROUND_LABEL.test(r));
+  return why ? `: ${why.trim().replace(/[.\s]+$/, "")}.` : "";
+};
 
 /** What the prepare view already worked out for one form item (case-prepare.ts), as readiness reads it. */
 export type PreparedForm = { id: string; filing: string; subject: string; person: string; form: string; channel: Channel; signature: Signature; signed_by: string | null; signers?: string[]; state: string;
@@ -97,6 +111,15 @@ export function waitingFactsKey(missing: { fact: string; about: string; reason: 
   return JSON.stringify(missing.map((m) => [m.fact, m.about, m.reason, answers.filter((x) => x.field === m.fact).map((x) => [x.subjectId, x.rowKey, x.value]).sort((a, b) => JSON.stringify(a).localeCompare(JSON.stringify(b)))]));
 }
 
+/** AG1-LICENCE (AG-1-51): the case's representative of record has left its firm (deactivated, suspended or deleted). */
+export async function representativeHasLeft(db: Db, caseId: string): Promise<boolean> {
+  const c = await db.case.findUnique({ where: { id: caseId }, select: { firmKey: true } });
+  const firm = c ? await firmByKey(db as unknown as FirmReader, c.firmKey) : null;
+  if (!firm) return false;
+  const team = await db.caseTeamMember.findMany({ where: { caseId } });
+  return representativeLeft(firm, team.map((m): Member => ({ ...m, role: m.role as Member["role"] })));
+}
+
 /** Every filing's readiness on one case, from the prepare view's own items and the stored reviews, passes, findings,
  *  checklist lines and accepted-until dates. */
 export async function readinessOfCase(db: Db, x: ReadinessInputs): Promise<(ReadinessView & { figure: Figure })[]> {
@@ -113,6 +136,8 @@ export async function readinessOfCase(db: Db, x: ReadinessInputs): Promise<(Read
   // Review M1 on #1389: a rules finding is one check per rule and person, however many rows its edits left (closedOnce).
   const checkOf = (g: { source: string; ruleKey: string | null; subjectId: string }) => (g.source === "rules" && g.ruleKey ? `${g.ruleKey}|${g.subjectId}` : null);
   const rep = (await db.caseTeamMember.findFirst({ where: { caseId: x.caseId, role: "LEAD_REPRESENTATIVE", endedAt: null }, select: { userId: true } }))?.userId ?? null;
+  // AG1-LICENCE (AG-1-51): whether that person has left the firm, from the firm's platform rows (firms.ts, the one source).
+  const repLeft = rep ? await representativeHasLeft(db, x.caseId) : false;
   // BK-18 (QA-448): who prepared the filings, from the case's own work record (api/src/case-work.ts), for the record the
   // Ready to file panel shows; the case team's officers are who may work on it, never proof that they did. Read once for
   // the case; each filing names who had worked on it when its review was made (review B2: later work never rewrites a
@@ -166,7 +191,7 @@ export async function readinessOfCase(db: Db, x: ReadinessInputs): Promise<(Read
       const st = lineState.get(`${d.subject}|${d.document_type}`);
       return { item: d.item, label: d.label, subject: d.subject, person: d.person, required: d.required && st !== "not_applicable" && st !== "waived", received: !!st && RECEIVED.has(st), owes: "client", never_waivable: !!d.never_waivable, ...(d.waiting ? { waiting: d.waiting } : {}), ...(d.flag_warnings?.length ? { flag_warnings: d.flag_warnings } : {}) };
     });
-    const found: Finding[] = findings.filter((g) => g.filingId === filing).map((g) => ({ id: g.id, subject: g.subjectId, form: g.form ?? undefined, severity: (["CRITICAL", "MAJOR", "MINOR", "INFO"].includes(g.severity.toUpperCase()) ? g.severity.toUpperCase() : "INFO") as Finding["severity"], words: g.source === "ai" ? `the AI review (${g.agreement === "low" ? "Low: the two rounds disagree" : "High"}) flags what the form says, “${g.quote}”` : g.quote }));
+    const found: Finding[] = findings.filter((g) => g.filingId === filing).map((g) => ({ id: g.id, subject: g.subjectId, form: g.form ?? undefined, severity: (["CRITICAL", "MAJOR", "MINOR", "INFO"].includes(g.severity.toUpperCase()) ? g.severity.toUpperCase() : "INFO") as Finding["severity"], words: g.source === "ai" ? `the AI review (${g.agreement === "low" ? "Low: the two rounds disagree" : "High"}) flags what the form says, “${g.quote}”${whyOf(g.reasons)}` : g.quote }));
     // Break B2: a review counts only when it was made by the representative of record now, for the facts as they are now.
     const latest = reviews.find((r) => r.filingId === filing) ?? null;
     // C8.3 (P-412 F1, challenge M2): the same rule function as each form's stamp on the representative's review.
@@ -183,7 +208,7 @@ export async function readinessOfCase(db: Db, x: ReadinessInputs): Promise<(Read
     const personOf = new Map(mineForms.map((f) => [f.subject, f.person]));
     if (caseSubject) personOf.set(caseSubject, "The application");
     const checks: OpenCheck[] = openChecks.filter((k) => personOf.has(k.subjectId)).map((k) => ({ fact: k.fact, label: k.fact.split(".").pop()!.replace(/_/g, " "), subject: k.subjectId, person: personOf.get(k.subjectId)! }));
-    const input = { filing, forms, documents, openChecks: checks, findings: found, reviewed: !!review, reviewedBefore: !review && latest ? latest.reviewedAt.toISOString() : null, factsKey: factsHash.slice(0, 16), reviewWithdrawn: withdrawn, reviewFileUnstamped: sameFacts && !withdrawn && !fileStamped, releaseUpdate: x.releaseUpdate?.(filing) ?? null, passes: mine, today };
+    const input = { filing, forms, documents, openChecks: checks, findings: found, reviewed: !!review, reviewedBefore: !review && latest ? latest.reviewedAt.toISOString() : null, factsKey: factsHash.slice(0, 16), reviewWithdrawn: withdrawn, reviewFileUnstamped: sameFacts && !withdrawn && !fileStamped, representativeLeft: repLeft, releaseUpdate: x.releaseUpdate?.(filing) ?? null, passes: mine, today };
     const r = filingReadiness(input);
     // C7.10 (B143, BR-30): the filing's readiness figure from the same input and lines; the prepare view puts it beside
     // `readiness[]`, never inside an entry (C7.6's finish line stays: its entries carry no percentage).

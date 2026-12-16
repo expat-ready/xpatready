@@ -4,7 +4,7 @@ import type { Channel } from "../../../../../ports/consent.ts";
 import type { FilesPort } from "../../../../../ports/files.ts";
 import type { PlatformConfig } from "../../config/settings.ts";
 import { localEmail } from "../channels/email/local.ts";
-import { sesEmail } from "../channels/email/ses.ts";
+import { sesEmail, type SesOptions } from "../channels/email/ses.ts";
 import type { UnsubscribeTokens } from "../channels/email/unsubscribe.ts";
 import type { ChannelAdapter } from "./messages.ts";
 
@@ -15,9 +15,10 @@ export function channelsOf(entries: [Channel, ChannelAdapter][]): Map<Channel, C
 }
 
 /** The email adapter by setting (part 2): SES when PLATFORM_ENVIRONMENT is test or production and PLATFORM_SES_REGION is
- *  set; the `local` adapter (nothing leaves the machine) otherwise. */
-export function emailAdapter(config: Pick<PlatformConfig, "environment" | "ses">, o: { files: FilesPort; tokens: UnsubscribeTokens; publicBase: string }): ChannelAdapter {
-  return config.environment !== "local" && config.ses.region ? sesEmail({ region: config.ses.region, ...o }) : localEmail;
+ *  set; the `local` adapter (nothing leaves the machine) otherwise. SES-SENDER (R1.1): SES sends from PLATFORM_SES_SENDER,
+ *  which the loader requires in test and production. `requestHandler`: recorded SES answers (tests only). */
+export function emailAdapter(config: Pick<PlatformConfig, "environment" | "ses">, o: { files: FilesPort; tokens: UnsubscribeTokens; publicBase: string; requestHandler?: SesOptions["requestHandler"] }): ChannelAdapter {
+  return config.environment !== "local" && config.ses.region ? sesEmail({ region: config.ses.region, ...(config.ses.sender ? { sender: config.ses.sender } : {}), ...o }) : localEmail;
 }
 
 /** The app's channels. */

@@ -1,0 +1,2 @@
+Tests: `tests/check_pl1_case_page_speed_browser.ts` (the case page's Overview first, sections lazy, one /prepare read, the 1.0 s / 2.0 s budget).
+Entry points: `case-lazy.tsx` (PL-1): `useOpenSections` and `LazySection`, the case page's sections below the Overview load once the Overview's reads answered (at the latest 1.5 s), when scrolled to, or at once when the address names a place on the page; a skeleton (role=status) until then.

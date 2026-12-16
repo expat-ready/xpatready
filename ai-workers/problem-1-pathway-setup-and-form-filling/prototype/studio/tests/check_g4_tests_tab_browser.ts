@@ -19,6 +19,7 @@ import { createRequire } from "node:module";
 import type { Res } from "./runtime/api.ts";
 import { e1Keys, sample } from "./g4_e1_key.ts";
 import launchLib from "../acceptance/lib/launch-options.cjs";
+import { answerConfirm, confirmWords } from "./lib/confirm-dialog.ts";   // IR-15: the app's own confirm dialog
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const { default: AxeBuilder } = createRequire(import.meta.url)("@axe-core/playwright") as typeof import("@axe-core/playwright");
 const PORT = Number(process.argv[2] ?? 4459), DB = process.argv[3] ?? "xr_studio_forms_g4t";
@@ -367,9 +368,8 @@ const step = (name: string, ok: unknown, detail?: unknown) => { ok ? pass++ : fa
 
   // 4: removing a person removes their facts (and their relatives') and "none apply" groups, after saying how many.
   const nFather = (sample.facts as { about: string }[]).filter((f) => f.about === "father" || f.about.startsWith("father/")).length;
-  let asked = "";
-  p.once("dialog", (d) => { asked = d.message(); void d.accept(); });
   await dlg.locator('[data-person-row="1"]').getByRole("button", { name: "Remove" }).click();
+  const asked = await confirmWords(p); await answerConfirm(p, true);   // IR-15: the app's own dialog
   await dlg.getByRole("button", { name: "Save the family" }).click();
   await savedOrRefused();
   const fam4 = (await api("/answer-keys/families")).body.families.find((f: { key: string }) => f.key === `e1u-${run}`);

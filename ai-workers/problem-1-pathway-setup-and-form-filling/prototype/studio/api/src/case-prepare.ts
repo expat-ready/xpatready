@@ -29,7 +29,7 @@ import { addedFilings } from "../../engine/runtime/added-filings.ts";
 import { blocksLock, changedGroups, formCoverage, gateOf, groupFacts, inputHash, markNothingRecorded, readiness as formReadiness, type FormFact, type GatePlacement, type GroupFact } from "../../engine/runtime/forms.ts";
 import { factChanges, markKey, outOfDateReason, representativeWords, restoredFromOf, undoTarget, type ChangeWords, type FactChange } from "../../engine/runtime/out-of-date.ts";
 import { REPRESENTATIVE } from "../../engine/runtime/team.ts";
-import { changesOf, partsInFormOrder, sectionHash, sheetOf as layOut, sheetWords, waitsOf, type FormPart, type Layout, type Sheet, type SheetAnswer } from "../../engine/runtime/answer-sheet.ts";
+import { changesOf, originOf, partsInFormOrder, sectionHash, sheetOf as layOut, sheetWords, waitsOf, type FormPart, type Layout, type Sheet, type SheetAnswer } from "../../engine/runtime/answer-sheet.ts";
 import { formPartsOf } from "./form-parts.ts";
 import { BIOMETRICS_STEP, biometricsWaits, channelChange, channelOf, paperLine, prepareVersion, readBackOf, wantedItems, type FormLine, type PaperValidated } from "../../engine/runtime/prepare.ts";
 import { lineCondition, render, type Role } from "../../engine/render.ts";
@@ -176,7 +176,7 @@ export class CasePrepare {
     const { known } = knownOf(s, people, clean, rows, today);
     const adds = addedFilings(s, known, people);
     const first = deriveFilings(own!.combinationKey, people, undefined, { ages, modes, adds, label: s.combination.label });
-    if (!first.derived) return { case_id: c.id, reference: caseName(c), release_version: pin.release.version, derived: false, why: first.why, portal: account, filings: [], groups: [], items: [], waiting: [], not_needed: [], fees: [], readiness: [], figures: [], case_figure: null, stage1: [], version: "0" };
+    if (!first.derived) return { case_id: c.id, reference: caseName(c), case_number: c.caseNumber /* F-10 (QA-1305) */, release_version: pin.release.version, derived: false, why: first.why, portal: account, filings: [], groups: [], items: [], waiting: [], not_needed: [], fees: [], readiness: [], figures: [], case_figure: null, stage1: [], version: "0" };
 
     // Items the release and the case give each filer (forms by who and minimum age, the checklist's documents, biometrics).
     const renderPeople = people.filter((p) => p.role !== "case").map((p) => ({ id: p.subjectId, role: p.role as Role, label: p.label, applies: p.applies }));
@@ -647,7 +647,7 @@ export class CasePrepare {
     for (const x of newestCopy.size ? await this.db.formInstance.findMany({ where: { id: { in: [...newestCopy.values()] } }, select: { id: true, formNumber: true, subjectId: true, resultJson: true, snapshot: { select: { factsJson: true } } } }) : []) {
       if (copyNotForFiling(s, x)) continue;
       const boxes = ((x.resultJson as { boxes?: { box: string; fact: string | null; result: string; why: string | null }[] } | null)?.boxes ?? []);
-      handOf.set(`${x.formNumber}|${x.subjectId}`, boxes.filter((b) => b.result === "by hand").map((b) => ({ copy: x.id, box: b.box, label: (b.fact && askedAs.get(b.fact)) || "A form field", why: plainWhy(b.why), caption: captionOf(x.formNumber, b.box) })));
+      handOf.set(`${x.formNumber}|${x.subjectId}`, boxes.filter((b) => b.result === "by hand").map((b) => ({ copy: x.id, box: b.box, label: (b.fact && askedAs.get(b.fact)) || "A form field", why: plainWhy(b.why, (f) => askedAs.get(f)), caption: captionOf(x.formNumber, b.box) })));
     }
     // B162 (review M1, m2; breaker M1, M2 on #1344): the newest copy for filing of each form for each person, made on any
     // release of the case (a move never takes a made copy away; C9.5 BR-4), a newer "Copy, not for filing" never hiding
@@ -678,14 +678,17 @@ export class CasePrepare {
       const ask = l.missing.filter((m) => !m.answered).map((m) => m.question);
       return filing ? [{ subject: p.subject, person: p.label, filing, document_type: l.document.key, label: l.label, required: false, never_waivable: true, waiting: ask.length ? ask.join(", ") : "the questions its condition reads" }] : [];
     }));
-    const flagWarn = await flagWarningsOf(this.db, people.map((p) => p.subjectId), (s as { document_types?: { key: string; name: string }[] }).document_types ?? []); // CS-D7 (4)
+    // CS-D7 (4); SA1B-VALIDITY (2), (3): each person's filing's target filing date and the requested end of stay.
+    const flagWarn = await flagWarningsOf(this.db, people.map((p) => p.subjectId), (s as { document_types?: { key: string; name: string }[] }).document_types ?? [],
+      { filings: await filingsOfCase(this.db, c.id), stayOf: (f) => stayOf(clean, f, people.find((p) => p.role === "case")?.subjectId) });
+    const warnsOf = (filing: string, subject: string, type: string) => [...(flagWarn.get(`${subject}|${type}`) ?? []), ...(flagWarn.get(filingKey(filing, subject, type)) ?? [])];
     const readiness = await readinessOfCase(this.db, { workspaceId: c.workspaceId, caseId: c.id, filings: filings.map((f) => f.id), forms: formItems, reviewAfterMove, releaseUpdate,
       byHand: (form, subject) => handOf.get(`${form}|${subject}`) ?? [],
       copy: copyOf,
-      documents: docItems.map((d) => ({ subject: d.subject, person: d.person, filing: d.filing, item: d.id, document_type: d.document_type, label: d.label, ...(flagWarn.get(`${d.subject}|${d.document_type}`)?.length ? { flag_warnings: flagWarn.get(`${d.subject}|${d.document_type}`) } : {}), required: docLine(d.subject, d.document_type)?.required ?? true, never_waivable: docLine(d.subject, d.document_type)?.never_waivable ?? false, ...(docLine(d.subject, d.document_type)?.never_if?.length ? { waiting: docLine(d.subject, d.document_type)!.never_if!.join(", ") } : {}) }) as ReadinessInputs["documents"][number]).concat(waitingNever), // M3-S4
+      documents: docItems.map((d) => ({ subject: d.subject, person: d.person, filing: d.filing, item: d.id, document_type: d.document_type, label: d.label, ...(warnsOf(d.filing, d.subject, d.document_type).length ? { flag_warnings: warnsOf(d.filing, d.subject, d.document_type) } : {}), required: docLine(d.subject, d.document_type)?.required ?? true, never_waivable: docLine(d.subject, d.document_type)?.never_waivable ?? false, ...(docLine(d.subject, d.document_type)?.never_if?.length ? { waiting: docLine(d.subject, d.document_type)!.never_if!.join(", ") } : {}) }) as ReadinessInputs["documents"][number]).concat(waitingNever), // M3-S4
       factsOf: (form, subject) => formReady(form, subject),
       // C7.9 (P-242): the must-verify facts this form writes from an unchecked client-given value.
-      unverifiedOf: (form, subject) => unverifiedOf(s, answers, formCoverage(s, people, answers, rows, form, subject)?.facts ?? [], reading), owesFact: (fact, subject) => (subject !== REPRESENTATIVE && isClientField(s, fact) ? "client" : "staff"), // B107: the representative's facts are the firm record's
+      unverifiedOf: (form, subject) => unverifiedOf(s, answers, covOf(form, subject)?.facts ?? [], reading), /* PL-1: the one coverage per form and person */ owesFact: (fact, subject) => (subject !== REPRESENTATIVE && isClientField(s, fact) ? "client" : "staff"), // B107: the representative's facts are the firm record's
       validatedCurrent: (form, subject) => !!paperValidated(form, subject)?.current, validatedSha, scanned: (item) => !!stepsOf.get(item)?.scan_received,
       editionOf, enteredStale: staleOf, barcode: isBarcodeForm, factsHash: formHash, today });
     // C8.3 (B144, B2): each form's facts for the review's freeze and stamp, from this very pass.
@@ -718,7 +721,7 @@ export class CasePrepare {
     const questionOf = new Map(view.sections.flatMap((x) => x.questions).map((q) => [q.fact, q.label]));
     const tasks = noWrite ? [] : await recordedOverlay(this.db, { workspaceId: c.workspaceId, caseId: c.id, actor: actor.id, filings, items: items as never, label,
       nowOf: (form, subject) => currentValues(covOf(form, subject)?.boxes ?? []), labelOf: (fact) => questionOf.get(fact) ?? factWords(fact) });
-    return { case_id: c.id, reference: caseName(c), release_version: pin.release.version, derived: true, combination: own!.combinationKey, portal: account, portal_words: account ? `Filed ${filedThrough(account)}: set by the combination, not on the case` : null,
+    return { case_id: c.id, reference: caseName(c), case_number: c.caseNumber /* F-10 (QA-1305) */, release_version: pin.release.version, derived: true, combination: own!.combinationKey, portal: account, portal_words: account ? `Filed ${filedThrough(account)}: set by the combination, not on the case` : null,
       // #325's list of people with no filing, each with the reason (kept for its readers and tests).
       not_filing: done.not_filing,
       people: peopleView, filings, groups, items: toFill, waiting, not_needed: notNeeded, fees, stage1, readiness: readiness.map(({ figure: _f, ...x }) => ({ ...x, pin_revision: pin.revision })),
@@ -940,7 +943,9 @@ function sheetOf(item: { itemKey: string; subjectId: string }, s: ReturnType<Run
   const qs = view.sections.flatMap((x) => x.questions), filing = people.find((p) => p.role === "case")?.subjectId;
   const vouch = (subject: string, fact: string) => view.sections.find((x) => x.subjectId === subject && x.group?.none_apply?.value && x.questions.some((q) => q.fact === fact))?.group?.none_apply
     ?? (() => { const g = gateOf(s.placements as GatePlacement[], fact); const a = g ? qs.find((q) => q.subjectId === subject && q.fact === g)?.answer : null; return a?.value === false ? a : null; })();
-  const origin = (subject: string, fact: string) => { const a = answers.find((x) => x.subjectId === subject && x.field === fact); if (a) return a.origin?.channel ?? a.channel; const v = vouch(subject, fact); return v?.answered?.channel ?? v?.channel; };
+  // QA-348, QA-379: an application fact ("case") reads the case subject's answer; a value kept from a document names it.
+  const own = originOf(answers, filing);
+  const origin = (subject: string, fact: string) => { const o = own(subject, fact); if (o !== undefined) return o; const v = vouch(subject === "case" ? filing ?? subject : subject, fact); return v?.answered?.channel ?? v?.channel; };
   const layout = layoutOf(item.itemKey, s, parts) ?? { basis: "pdf_twin" as const, sections: {} };
   // P-411 (B150 review M2): the officer types from this sheet, so each answer carries who gave it and whether it is still to confirm.
   const markOf = (about: string, fact: string, row: number | null) => {
@@ -1002,6 +1007,7 @@ const withRevision = (v: string, revision: number) => (revision > 1 ? `${v}~r${r
 export { busyWords } from "./busy.ts";
 import { busyWords } from "./busy.ts";
 import { flagWarningsOf } from "./case-document-flags.ts"; // CS-D7 (4)
+import { filingKey, filingsOfCase, stayOf } from "./document-validity.ts"; // SA1B-VALIDITY
 /** The version of a set of current filings and items (the same rule for the view and for a write's check). */
 function versionOf(filings: { id: string; submissionGroupId: string }[], items: { id: string; channel?: string | null; version: number }[]) {
   const groups = [...new Set(filings.map((f) => f.submissionGroupId))].map((id) => ({ id, filings: filings.filter((f) => f.submissionGroupId === id).map((f) => f.id) }));

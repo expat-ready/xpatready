@@ -18,6 +18,7 @@ import { Button, Field, Notice, Panel, Select, Textarea } from "@/components/ui/
 import { problemOf } from "../sales/contract";
 import { staffApi, StaffApiError, staffToken } from "../sales/session";
 import { Retainer } from "./contract";
+import { sureOr } from "@/components/ui/confirm-dialog";   // IR-15: the app's own confirm, not window.confirm
 
 export const WITHDRAWABLE = ["SENT", "VIEWED", "CLIENT_SIGNED"];
 export const OFFLINE_FROM = ["DRAFT", "SENT", "VIEWED", "CLIENT_SIGNED"];
@@ -68,7 +69,7 @@ export function WithdrawPanel({ r, client, open, onOpenChange, onDone, onStale, 
   };
   return (
     <Panel open={open} onOpenChange={onOpenChange} returnFocus={returnFocus} title={consult ? "Withdraw this agreement" : "Withdraw this retainer"} description={`Version ${on.n}, sent to ${client}.`}
-      confirmClose={() => !busy && (!reason.trim() || window.confirm("Discard the reason you typed?"))}   // r2 m4: stays open while its request runs
+      confirmClose={() => !busy && sureOr(!reason.trim(), "Discard the reason you typed?")}   // r2 m4: stays open while its request runs
       footer={<><Button variant="ghost" onClick={() => onOpenChange(false)}>Cancel</Button><Button variant="destructive" busy={busy} disabled={stale} onClick={() => void submit()} data-confirm-withdraw>Withdraw {consult ? "agreement" : "retainer"}</Button></>}>
       <div className={`flex flex-col gap-3 text-sm ${WRAP}`}>
         <p data-withdraw-says>The signing link stops working. This cannot be undone. {client} is emailed that it was withdrawn{consult ? "." : "; to go on, prepare a new retainer from the prospect."}</p>
@@ -114,7 +115,7 @@ export function SignedOfflinePanel({ r, client, open, onOpenChange, onDone, onSt
   const dirty = !!file || !!reason.trim();
   return (
     <Panel open={open} onOpenChange={onOpenChange} returnFocus={returnFocus} title="Record as signed on paper" description={`${consult ? "Consultation agreement" : "Retainer"} for ${client}.`}
-      confirmClose={() => !busy && (!dirty || window.confirm("Discard the file and reason you entered?"))}   // r2 m4: stays open while its request runs
+      confirmClose={() => !busy && sureOr(!dirty, "Discard the file and reason you entered?")}   // r2 m4: stays open while its request runs
       footer={<><Button variant="ghost" onClick={() => onOpenChange(false)}>Cancel</Button><Button busy={busy} disabled={stale} onClick={() => void submit()} data-confirm-offline>Record as signed on paper</Button></>}>
       <div className={`flex flex-col gap-3 text-sm ${WRAP}`}>
         <p data-offline-says>{consult

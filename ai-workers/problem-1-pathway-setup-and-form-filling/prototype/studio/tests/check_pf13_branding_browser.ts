@@ -35,6 +35,8 @@ import { walkImage } from "../api/src/platform/branding/image-walk.ts";
 import { ACCOUNT_SECTIONS, visibleSections } from "../web/src/modules/platform/account-sections.ts";
 import { colourProblem, contrastOnWhite, fileProblem, IMAGE_LIMITS, ratioWords } from "../web/src/modules/platform/branding/contract.ts";
 import launchLib from "../acceptance/lib/launch-options.cjs";
+import { answerConfirm } from "./lib/confirm-dialog.ts";   // IR-15: the app's own confirm dialog
+import { sectionMenuHas } from "./lib/settings-hub.ts";   // ADOPT-13: the firm entries sit in the settings hub
 const { default: AxeBuilder } = createRequire(import.meta.url)("@axe-core/playwright") as typeof import("@axe-core/playwright");
 
 const [PORT, DBNAME] = [Number(process.argv[2] ?? 4441), process.argv[3] ?? "xr_studio_pf13s"];
@@ -121,7 +123,7 @@ const reach = async (p: Page, target: Locator, max = 80) => {
   for (let i = 0; i < max; i++) { if (await target.evaluate((el) => el === document.activeElement).catch(() => false)) return; await p.keyboard.press("Tab"); }
   throw new Error("not reached by Tab");
 };
-const menuHas = (p: Page) => p.locator('nav[aria-label="My account"] [data-account-section="/platform/branding"]').count();
+const menuHas = (p: Page) => sectionMenuHas(p, "/platform/branding");   // ADOPT-13: the hub's menu beside the page
 const said = async (p: Page, text: string | RegExp) => { await p.locator("[data-branding-said-text]").filter({ hasText: text }).waitFor({ timeout: 30_000 }); return p.locator("[data-branding-said-text]").innerText(); };
 const previewColour = (p: Page) => p.locator("[data-branding-preview]").getAttribute("data-preview-colour");
 const choose = (p: Page, kind: string, f: ReturnType<typeof file>) => p.locator(`[data-image-input="${kind}"]`).setInputFiles(f);
@@ -266,7 +268,7 @@ try {
   await p.locator("[data-sender-name]").fill("After the save");
   ok("R1.23 PF-13 DW6h (break Major): while a Save is on its way no field can be typed in or chosen (sender name, colour, picker, Choose and Remove are disabled), so no edit is thrown away; fail: once it ends they are open again and a new edit is marked unsaved",
     Object.values(locked).every(Boolean) && openAgain && await p.locator("[data-branding-unsaved]").isVisible() && (await read()).senderName !== "After the save", locked);
-  p.once("dialog", (d) => void d.accept()); await p.locator("[data-branding-discard]").click(); await said(p, "Changes discarded. Nothing was saved.");
+  await p.locator("[data-branding-discard]").click(); await answerConfirm(p, true); await said(p, "Changes discarded. Nothing was saved.");
   await p.locator("[data-branding-discard]").click(); const nothing = await said(p, "Nothing to discard.");
   await p.locator("[data-colour-text]").fill("  #1F4E79  ");
   const spaced = await p.locator('[data-colour-text][aria-invalid="true"]').count(), spacedPreview = await previewColour(p);
@@ -292,8 +294,7 @@ try {
   writes.length = 0;
   await p.locator('[data-image-remove="logo"]').click(); await state(p, "logo", "will be removed when you save");
   const goneInPreview = await p.locator("[data-preview-logo]").count(), stillStored = !!(await read()).images.logo;
-  p.once("dialog", (d) => void d.accept());
-  await p.locator("[data-branding-discard]").click(); await said(p, "Changes discarded. Nothing was saved.");
+  await p.locator("[data-branding-discard]").click(); await answerConfirm(p, true); await said(p, "Changes discarded. Nothing was saved.");
   ok("R1.23 PF-13 DW6f: Remove takes the logo out of the three previews and stores nothing; Discard changes (after its question) puts it back, with no request sent",
     goneInPreview === 0 && stillStored && await p.locator("[data-preview-logo]").count() === 3 && writes.length === 0 && await p.locator("[data-branding-unsaved]").count() === 0, { goneInPreview, writes });
   await p.locator('[data-image-remove="logo"]').click(); await p.locator("[data-colour-neutral]").click(); await p.locator("[data-sender-name]").fill("");

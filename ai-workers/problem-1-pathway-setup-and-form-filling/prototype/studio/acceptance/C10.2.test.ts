@@ -10,7 +10,8 @@
 // Runs on a fresh isolated copy, or one with data (gate B's fixture): the story empties the demo and loads its own data.
 //   zsh studio/tools/isolated.sh accept 4440 start && tsx studio/acceptance/C10.2.test.ts 4440 xr_studio_accept
 import { readFileSync } from "node:fs";
-import { AUTHOR, OFFICER, call, main, ok, prepare, sql, until } from "./lib/m3.ts";
+import { AUTHOR, OFFICER, call, main, ok, picked, prepare, sql, until } from "./lib/m3.ts";
+import { COUNTRY_LIST_OF, countryOptions } from "../engine/runtime/client-words.ts";
 
 await main("C10.2", "Finished demo story: Visitor visa family case at application ready", async () => {
   let r = await call("POST", "/demo/checkpoints/finished-story", {}, "user-O");
@@ -31,7 +32,8 @@ await main("C10.2", "Finished demo story: Visitor visa family case at applicatio
   // Found in the data (GET /runtime/cases returns the combination's label, not its key, and no people).
   const vvCases = (sql(`select k.id || ':' || (select count(*) from case_participant p where p.case_id=k.id and p.role <> 'case') from runtime_case k join combination c on c.id=k.combination_id where c.combination_key='vv.single' order by k.created_at`) ?? "").split("\n").filter(Boolean).map((x) => ({ id: x.split(":")[0], people: Number(x.split(":")[1]) }));
   const fam = vvCases.find((x) => x.people === 4);
-  ok("C10.2-4 pass: one Visitor visa family case of four people, and one thin case beside it", !!fam && vvCases.length === 2, vvCases);
+  // SE-3: two more Visitor visa cases beside them (features/checkpoint/210-more-cases.ts: collecting documents, Ready to file).
+  ok("C10.2-4 pass: one Visitor visa family case of four people, a thin case and SE-3's two cases beside it", !!fam && vvCases.filter((x) => x.people === 4).length === 1 && vvCases.length === 4, vvCases);
   const p = (await prepare(fam?.id ?? "")).p;
   // #C10.2 phase 1 (Lead 34 ruling 2, Lead 33's 09:44 IST ruling): one person's IMM 5257 is on Paper with a reason
   // (P-380 Q3) and waits for its validated copy, which blocks Ready to file (P-315); it is split out of the family's
@@ -83,6 +85,14 @@ await main("C10.2", "Finished demo story: Visitor visa family case at applicatio
   else console.log(`PENDING  C10.2-6d pass: the Paper IMM 5257's copy validated in Adobe and read back — ${ADOBE}`);
   const cl = (await call("GET", `/runtime/cases/${fam?.id}/checklist`, undefined, OFFICER)).body?.people ?? [];
   ok("C10.2-7 pass (row 15): the document checklist lists every person's lines, some received", cl.length === 4 && cl.every((x: { lines: unknown[] }) => x.lines.length > 0) && cl.some((x: { lines: { state: string }[] }) => x.lines.some((l) => l.state === "received")));
+  // PL-16b (R1.80, demo-critical): a country the story answers reads the Sample family's own country, never the first entry
+  // of IRCC's A-to-Z list (Afghanistan): each answer to a birth, citizenship or passport-issuer fact on the family case is
+  // the value acceptance/lib/m3.ts picked() gives for that fact (India; the issuer's travel-document code "IND").
+  const countryFacts = (((await call("GET", `/runtime/cases/${fam?.id}/questionnaire?mode=agent`, undefined, OFFICER)).body?.sections ?? []) as { questions: { fact: string; answer: { value: unknown } | null; rows: { answer: { value: unknown } | null }[] }[] }[])
+    .flatMap((x) => x.questions).filter((q) => q.fact in COUNTRY_LIST_OF)
+    .flatMap((q) => [q.answer, ...q.rows.map((r) => r.answer)].filter((a) => !!a).map((a) => ({ fact: q.fact, value: a!.value, want: picked({ fact: q.fact, options: countryOptions(q.fact), value_type: "country" }) })));
+  ok("C10.2-12 pass (PL-16b): every country fact of the family case reads the Sample family's country, not Afghanistan",
+    countryFacts.length > 0 && countryFacts.every((x) => x.value === x.want && x.value !== "Afghanistan" && x.value !== "AFG"), { found: countryFacts.length, wrong: countryFacts.filter((x) => x.value !== x.want).slice(0, 6) });
   const pinned = (id?: string) => sql(`select max(r.version) from pack_work_pin w join config_release r on r.id=w.config_release_id where w.case_id='${id}'`);
   const thin = vvCases.find((x) => x.id !== fam?.id);
   ok("C10.2-8 pass (rows 14, 16): the family case is on release 2; the thin case stays on release 1 while release 2 is out", pinned(fam?.id) === "2" && pinned(thin?.id) === "1" && sql(`select max(version) from config_release r join combination c on c.id=r.combination_id where c.combination_key='vv.single'`) === "2");
@@ -95,7 +105,7 @@ await main("C10.2", "Finished demo story: Visitor visa family case at applicatio
   if (r.status === 202) await until(async () => (await call("GET", "/demo/status", undefined, AUTHOR)).body?.story?.state !== "running", 600_000);
   if (r.status === 202) await until(async () => (await call("GET", "/demo/status", undefined, AUTHOR)).body?.checkpoint === "finished_story", 600_000);
   const againStages = await stagesOf();
-  ok("C10.2-10 pass: loading again keeps one story (still the two Visitor visa cases, the same stages)", sql(`select count(*) from runtime_case k join combination c on c.id=k.combination_id where c.combination_key='vv.single'`) === "2" && againStages === firstStages, againStages);
+  ok("C10.2-10 pass: loading again keeps one story (still the four Visitor visa cases, SE-3's included; the same stages)", sql(`select count(*) from runtime_case k join combination c on c.id=k.combination_id where c.combination_key='vv.single'`) === "4" && againStages === firstStages, againStages);
   r = await call("POST", "/demo/reset", { confirm: "RESET" }, AUTHOR);
   ok("C10.2-11 pass: Reset removes the story (no cases left)", done && r.status < 300 && sql("select count(*) from runtime_case") === "0", r.status);
 });

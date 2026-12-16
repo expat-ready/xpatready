@@ -3,10 +3,11 @@
 // records one in a side panel (multipart `POST`, one `requestId` per Save so a retry after a lost answer is the same
 // check, BR-7), and opens a copy through FO-13i's short-lived link. The server holds every rule; the screen shows its
 // words under the field they name (an expired document: FO-13i part 2's 422, the firm's own rule, P-735). While no check
-// is recorded it says the retainer Send's warning, word for word (BR-9). Insert-only: no edit, no delete (BR-1).
+// is recorded it says the retainer Send's warning, word for word (BR-9); also while every check's document has expired, and
+// an expired check's row says "Expired" (QA-612, P-1025). Insert-only: no edit, no delete (BR-1).
 import * as React from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Button, Field, Input, Notice, Panel, Select } from "@/components/ui/controls";
+import { Button, Field, Input, Notice, Panel, Pill, Select } from "@/components/ui/controls";
 import { useToast } from "@/lib/api";
 import { endSession, setStaffToken, staffApi, StaffApiError, staffToken } from "@/modules/platform/session";
 import { can, problemOf, type Me } from "../../sales/contract";
@@ -14,7 +15,8 @@ import { useLock, useReturnFocus } from "../../sales/prospect-actions";
 import { useStaff } from "../../sales/sales-frame";
 import { Loading } from "../../sales/loading";
 import { arrivedLabel } from "../../sales/time";
-import { COPY_MAX_BYTES, COPY_TOO_LARGE, DETAILS, detailLabel, DOCUMENT_TYPES, documentLabel, DownloadLink, ID_KEY, IdentityChecks, METHODS, methodLabel, noCheckLine, type IdentityCheck } from "./contract";
+import { COPY_MAX_BYTES, COPY_TOO_LARGE, DETAILS, detailLabel, DOCUMENT_TYPES, documentLabel, DownloadLink, EXPIRED_MARK, EXPIRED_ONLY, expiredOnlyLine, ID_KEY, IdentityChecks, METHODS, methodLabel, noCheckLine, type IdentityCheck } from "./contract";
+import { sureOr, whenSure } from "@/components/ui/confirm-dialog";   // IR-15: the app's own confirm, not window.confirm
 
 const path = (personId: string) => `/front-office/people/${encodeURIComponent(personId)}/identity-checks`;
 const READ_ONLY_LINE = "A check is recorded on a lead or prospect page; this person's checks are listed here once recorded.";
@@ -70,7 +72,7 @@ function CheckRow({ c, mayCopy }: { c: IdentityCheck; mayCopy: boolean }) {
       </div>
       <dl className="mt-2 grid gap-x-4 gap-y-1 sm:grid-cols-[7rem_1fr]">
         <dt className="text-text-muted">Document</dt><dd data-doc className="min-w-0 [overflow-wrap:anywhere]">{doc}</dd>
-        {c.documentType ? <><dt className="text-text-muted">Expires</dt><dd data-expiry>{c.documentExpiry ? EXPIRY.format(new Date(`${c.documentExpiry}T00:00:00Z`)) : "No expiry given"}</dd></> : null}
+        {c.documentType ? <><dt className="text-text-muted">Expires</dt><dd data-expiry className="flex flex-wrap items-center gap-2">{c.documentExpiry ? EXPIRY.format(new Date(`${c.documentExpiry}T00:00:00Z`)) : "No expiry given"}{c.expired ? <span data-expired><Pill tone="danger">{EXPIRED_MARK}</Pill></span> : null}</dd></> : null}
         <dt className="text-text-muted">Corroborated</dt><dd data-details>{c.details.map(detailLabel).join(", ")}</dd>
         <dt className="text-text-muted">Copy</dt>
         <dd>{!c.hasCopy ? <span className="text-text-muted">No copy</span>
@@ -128,8 +130,8 @@ function RecordPanel({ open, onOpenChange, personId, name }: { open: boolean; on
   const toggle = (code: string, on: boolean) => set("details", on ? [...f.details, code] : f.details.filter((d) => d !== code));
   return (
     <Panel open={open} onOpenChange={(o) => { if (!save.isPending) onOpenChange(o); }} title="Record an identity check" description={name || undefined}
-      confirmClose={() => !dirty || window.confirm(DISCARD)}
-      footer={<><Button variant="ghost" disabled={save.isPending} onClick={() => { if (!dirty || window.confirm(DISCARD)) onOpenChange(false); }}>Cancel</Button><Button busy={save.isPending} type="submit" form="fo-identity-form">Save check</Button></>}>
+      confirmClose={() => sureOr(!dirty, DISCARD)}
+      footer={<><Button variant="ghost" disabled={save.isPending} onClick={() => whenSure(!dirty, DISCARD, () => onOpenChange(false))}>Cancel</Button><Button busy={save.isPending} type="submit" form="fo-identity-form">Save check</Button></>}>
       <form id="fo-identity-form" ref={body} onSubmit={submit} noValidate className="flex flex-col gap-4">
         {general ? <Notice tone="danger" title={general} /> : null}
         {Object.keys(errors).length ? (
@@ -206,7 +208,10 @@ export function IdentityCheckPanel({ personId, name, me: given, readOnly = false
             <Notice tone="warn" title={noCheckLine(name)}>{readOnly ? READ_ONLY_LINE : mayRecord ? "Record a check before the retainer is sent." : RECORD_REASON}</Notice>
           </div>
         ) : (
+          <>
+          {list.data.checks.every((c) => c.expired) ? <div className="mt-2" data-expired-only><Notice tone="warn" title={expiredOnlyLine(name)}>{readOnly ? READ_ONLY_LINE : mayRecord ? EXPIRED_ONLY : RECORD_REASON}</Notice></div> : null}
           <ul className="mt-2 flex flex-col gap-2" aria-label="Identity checks, newest first">{list.data.checks.map((c) => <CheckRow key={c.id} c={c} mayCopy={mayCopy} />)}</ul>
+          </>
         )}
       {mayRecord ? <RecordPanel open={open} onOpenChange={panel} personId={personId} name={name} /> : null}
     </section>

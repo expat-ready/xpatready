@@ -19,6 +19,7 @@ import { FakeClock, systemClock } from "../../ports/clock.ts";
 import { fakeJobs } from "../../ports/jobs.ts";
 import { client, recorder } from "../runtime/api.ts";
 import launchLib from "../../acceptance/lib/launch-options.cjs";
+import { hubItem, openHub } from "../lib/settings-hub.ts";   // ADOPT-13: the firm entries sit in the settings hub
 const { default: AxeBuilder } = createRequire(import.meta.url)("@axe-core/playwright") as typeof import("@axe-core/playwright");
 
 const [PORT, DBNAME] = [Number(process.argv[2] ?? 4471), process.argv[3] ?? "xr_studio_qa121"];
@@ -92,7 +93,8 @@ try {
   // ---- 1 Owner finds Advanced from the My account menu, reads both switches on with a plain line each
   const owner = await tab(TR, "user-R");
   await owner.goto(`${BASE}/platform/firm-profile`);
-  const link = owner.locator('[data-account-section="/platform/advanced"]');
+  await openHub(owner);   // ADOPT-13: Advanced is in the settings hub (Settings in the side menu)
+  const link = hubItem(owner, "/platform/advanced");
   await link.first().waitFor({ timeout: 30_000 }).catch(() => undefined);
   const found = await link.count() > 0 && (await link.first().innerText()).trim() === "Advanced";
   if (found) await link.first().click(); else await owner.goto(`${BASE}/platform/advanced`);

@@ -46,11 +46,10 @@ export class FormProgressService {
     const current = await this.lib.currentOfMany(codes);
     const known = codes.filter((c) => current.has(c));
     if (!known.length) return out;
-    const [history, editions, atts, queueItems, combo] = await Promise.all([
+    const [history, editions, atts, combo] = await Promise.all([
       this.db.combinationForm.findMany({ where: { workspaceId, combinationId, lineageKey: { in: known } }, select: { lineageKey: true, version: true, status: true } }),
       this.db.formEdition.findMany({ where: { workspaceId, form: { formKey: { in: known } }, sha256: { not: null } }, select: { id: true, sha256: true, editionLabel: true, form: { select: { formKey: true } } } }),
       this.db.sourceAttachment.findMany({ where: { combinationId }, select: { id: true, sha256: true }, orderBy: { id: "asc" } }),
-      this.queue.items(actor),
       this.studio.combination(combinationId) as Promise<{ draft: { problems: { where: string; item: string; level: "error" | "warning"; message: string }[] } }>,
     ]);
     const edId = new Map(editions.map((e) => [e.editionLabel, e.id]));
@@ -67,6 +66,10 @@ export class FormProgressService {
     }
     // The newest field-map draft of each file (a stub pass proves the path only: not a draft).
     const jobs = attOf.size ? await this.db.draftingJob.findMany({ where: { attachmentId: { in: [...attOf.values()].map((a) => a.id) }, kind: { in: ["field_map", "reuse_map"] }, mode: { not: "STUB" } }, orderBy: { startedAt: "desc" }, select: { attachmentId: true, status: true } }) : [];
+    // NIGHTLY-RED-1211 (c212 D3): To review is read after the jobs, never with them. Both read drafting_job; read together,
+    // a draft finishing between the two reads gave step 2 "done" from this read and step 3 "Nothing waits here" from the
+    // queue's older one. Read in this order, the queue is never older than step 2: a finished draft's proposals item is there.
+    const queueItems = await this.queue.items(actor);
     // Review Major 2 (F3 D4): the same file being mapped in another combination.
     const elsewhere = await this.ai.mappingIndex(workspaceId, [...attOf.values()].map((a) => a.sha256));
     // Review m2: step 4 is new shared fields only (a library change of another kind is not part of a field map).

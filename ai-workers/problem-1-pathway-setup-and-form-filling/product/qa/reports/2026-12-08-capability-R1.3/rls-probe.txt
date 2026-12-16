@@ -1,0 +1,6 @@
+relname | attname | relrowsecurity | relforcerowsecurity | pol
+audit_event | case_id | f | f | 0
+audit_event | firm_id | f | f | 0
+module_event | firm_id | f | f | 0
+party | firm_id | f | f | 0
+(4 rows)

@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+[ "${GITHUB_ACTIONS:-}" = true ] && [ "${XR_BUILDER_RUNNER:-}" = 1 ] && exit 0  # LAB-AUT-6: Mac-only hook, off on the claude-builder.yml runner
 # LR-147 (docs gap research row 4, 27 Nov): a lane that dies on an API error is never silent.
 #   lane-death.sh            StopFailure hook (.claude/settings.json). Docs, code.claude.com/docs/en/hooks, read 27 Nov
 #                            2026: StopFailure fires "when the turn ends due to an API error"; input adds `error`

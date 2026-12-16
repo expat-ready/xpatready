@@ -14,6 +14,7 @@ import { StaffApiError } from "../session";
 import { givable, moneyKeysAdded, moneyLine, roleLine, type Role } from "./contract";
 import { CompareRoles, RolePicker } from "./roles";
 import { staffChange } from "./step-up";
+import { sureOr } from "@/components/ui/confirm-dialog";   // IR-15: the app's own confirm, not window.confirm
 
 type RowFlag = { code: string; detail: string };
 /** PF-4c part 1b's answer: the rows sent, and each flagged row with its reason (`flags` lists every problem of the row). */
@@ -69,7 +70,7 @@ export function InvitePanel({ open, onOpenChange, roles, me, seats, returnFocus 
     else if (sent === form.length) onOpenChange(false);
   };
   return (
-    <Panel open={open} onOpenChange={onOpenChange} returnFocus={returnFocus} confirmClose={() => !rows.some((r) => r.email.trim() || r.name.trim()) || window.confirm("Discard the people you typed?")} title="Invite people" description="Each person gets their own invitation email. It works for 72 hours."
+    <Panel open={open} onOpenChange={onOpenChange} returnFocus={returnFocus} confirmClose={() => sureOr(!rows.some((r) => r.email.trim() || r.name.trim()), "Discard the people you typed?")} title="Invite people" description="Each person gets their own invitation email. It works for 72 hours."
       footer={<><Button variant="ghost" onClick={() => onOpenChange(false)}>Close</Button><Button busy={busy} onClick={() => void send()} data-send-invites>Send {rows.length === 1 ? "invitation" : `${rows.length} invitations`}</Button></>}>
       {/* Break M1: the form is locked while the batch is in flight, so the answer always maps onto the rows as sent. */}
       <fieldset disabled={busy} className="m-0 flex min-w-0 flex-col gap-4 border-0 p-0" data-invite-form>

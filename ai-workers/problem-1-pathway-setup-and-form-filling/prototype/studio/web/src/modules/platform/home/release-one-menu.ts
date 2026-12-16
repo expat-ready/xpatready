@@ -5,20 +5,24 @@
 // tests/check_demo_link.ts checks each against them). The public booking page names the Sample firm's key
 // (samples/firms.json, Sample).
 
+import type { NavGroupId } from "../account-sections.ts";
+
 export type MenuLink = { label: string; to: string; hint?: string };
-export const WORK_MENU: MenuLink[] = [
-  { label: "Leads", to: "/front-office/leads" },
-  { label: "Prospects", to: "/front-office/pipeline" },
-  { label: "Bookings", to: "/front-office/bookings" },
-  { label: "Clients", to: "/clients" },
-  { label: "Cases", to: "/cases" },
-  { label: "Reports", to: "/platform/reports" },
-  { label: "Complaints", to: "/platform/complaints" },
-  { label: "Web form", to: "/front-office/settings/web-form" },
+/** ADOPT-05: a Work-list entry names its menu group (nav-config.ts). */
+export type WorkLink = MenuLink & { group: NavGroupId };
+export const WORK_MENU: WorkLink[] = [
+  { label: "Leads", to: "/front-office/leads", group: "work" },
+  { label: "Prospects", to: "/front-office/pipeline", group: "work" },
+  { label: "Bookings", to: "/front-office/bookings", group: "work" },
+  { label: "Clients", to: "/clients", group: "clients" },
+  { label: "Cases", to: "/cases", group: "clients" },
+  { label: "Reports", to: "/platform/reports", group: "work" },
+  { label: "Complaints", to: "/platform/complaints", group: "work" },
+  { label: "Web form", to: "/front-office/settings/web-form", group: "firm" },
 ];
 /** Review I2 (EXPERIENCE §1 [M] "Demo chrome visually separate"): the two public pages the box listed, which a visitor sees
  *  (the Sample firm's booking page, ExpatReady's pricing), in their own marked Demo group, apart from the staff's work. The
- *  box's "Product Studio" link is not here: firm staff are refused there ("This page is for the configuration people"). */
+ *  box's link to Content (the configuration area) is not here: firm staff are refused there ("This page is for the configuration people"). */
 export const DEMO_MENU: MenuLink[] = [
   { label: "Public booking page", to: "/book/sample-firm", hint: "What a visitor sees, for the Sample firm" },
   { label: "Pricing", to: "/pricing", hint: "What a visitor sees before signing up" },

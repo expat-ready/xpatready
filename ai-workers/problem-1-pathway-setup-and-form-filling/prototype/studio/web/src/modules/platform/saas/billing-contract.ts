@@ -12,6 +12,11 @@ export const Billing = z.object({
   cardOnFile: z.boolean().nullable(), cancelAtPeriodEnd: z.boolean().nullable(), billingAvailable: z.boolean(),
   hold: z.object({ reason: z.string(), since: z.string(), deletionDate: z.string() }).nullable(),
   businessAddress: z.unknown().nullable(),
+  /** SA4-TAXNUM: the firm's sales tax numbers (absent on an older server: not shown). */
+  taxNumbers: z.object({ asked: z.boolean(), quebec: z.boolean(), addressSaved: z.boolean(), gstHstNumber: z.string().nullable(), qstNumber: z.string().nullable(), notRegistered: z.boolean(), recorded: z.boolean(), version: z.string().nullable(),
+    formats: z.object({ gstHst: z.string(), qst: z.string() }) }).optional(),
+  /** QA-1308: a billing provider is set up here (absent on an older server: read on a press only). */
+  planChangeReady: z.boolean().optional(),
 });
 export type Billing = z.infer<typeof Billing>;
 export type AddressValue = z.infer<typeof Address>;
@@ -31,7 +36,7 @@ export const KEY = { view: "agent/subscription:pay", card: "agent/subscription:u
 
 /** Status in the requirement's words (contracts §7 l.76) and the chip's tone. */
 export const STATUS: Record<Billing["status"], { label: string; tone: "info" | "ok" | "warn" | "danger" | "neutral"; tip: string }> = {
-  TRIAL: { label: "Trial", tone: "info", tip: "Your firm is trying Expat Ready. Nothing has been charged." },
+  TRIAL: { label: "Trial", tone: "info", tip: "Your firm is trying ExpatReady. Nothing has been charged." },
   ACTIVE: { label: "Active", tone: "ok", tip: "Your subscription is paid and running." },
   OVERDUE: { label: "Payment overdue", tone: "warn", tip: "The last payment didn't go through. Everything still works while you update your card." },
   PAYMENT_HOLD: { label: "Payment hold", tone: "danger", tip: "Most of the app is paused until a payment goes through." },
@@ -101,6 +106,9 @@ export const money = (cents: number, currency: string) => { try { return `${(cen
 
 export const PROVINCES = ["AB", "BC", "MB", "NB", "NL", "NS", "NT", "NU", "ON", "PE", "QC", "SK", "YT"] as const;
 export const WORDS = {
+  // QA-1308 round 3 (review N-3, N-4): a copy with no billing provider says so on the press, in business words, asking nothing.
+  // The same words as the change-plan routes' NO_KEY (api/src/features/platform-billing-rules.ts).
+  planChangeNotReady: "Plan changes are not available yet: our billing provider is not connected. Nothing was changed.",
   hint: "Opens Stripe's secure billing page. You'll come back here.",
   adminOnly: "Only the Owner can change the plan or cancel.",
   addressNeeded: "Needed before your first invoice: we use it to work out tax.",
@@ -110,4 +118,17 @@ export const WORDS = {
   checking: "Checking for changes from Stripe…",
   slow: "This is taking longer than usual. We haven't seen the change from Stripe yet; refresh in a minute.",
   noView: "Plan details are for the firm's Owner and Admin.",
+} as const;
+
+/** SA4-TAXNUM: the tax numbers' save answer and the section's words. GST/HST format from the CRA (compliance-trace
+ *  SA4-TX1); the QST format is Sample (SA4-TX2). */
+export const SetTaxNumbersAnswer = z.object({ saved: z.literal(true), changed: z.boolean(), next: z.string().optional(), taxNumbers: Billing.shape.taxNumbers });
+export const TAX_WORDS = {
+  why: "Your GST/HST number (and QST number for a Quebec address) goes on every invoice we send you. Needed before your first invoice.",
+  gstHint: "9 digits, RT and 4 digits, like 123456789 RT 0001 (the CRA's format). We check the format only.",
+  qstHint: "10 digits, TQ and 4 digits, like 1234567890 TQ 0001 (Sample format). We check the format only.",
+  notRegistered: "My firm is not registered for GST/HST or QST",
+  ownerOnly: "Only your firm's Owner can change these.",
+  addressFirst: "Add your business address first: which numbers you need depends on your province.",
+  missing: "Not recorded yet.",
 } as const;

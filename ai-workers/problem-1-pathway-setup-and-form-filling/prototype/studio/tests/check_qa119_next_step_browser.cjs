@@ -72,16 +72,19 @@ const step = (name, ok, detail) => { ok ? pass++ : fail++; console.log(`${ok ? "
   const sv = combos.find((r) => r.label === "Super visa");
   await actAs("user-A"); await openOverview(sv.combinationId);
   const svHead = (await header().innerText()).replace(/\s+/g, " ");
-  step("C11.10 QA-119 fail: Super visa's header no longer says 'Add 1 form from the library' while the strip says Choose the checklist page", !/Add 1 form from the library/.test(svHead) && /Choose the checklist page/.test(svHead), svHead);
-  step("C11.10 QA-119: for the configuration author the expert's item says who it waits for, with no button, and a link to where it is", /Waiting for the immigration expert: Choose the checklist page/.test(svHead) && await header().locator("[data-next-step]").count() === 0 && /\/forms\?focus=pages%3Arecord$/.test(await header().getByRole("link", { name: "See it on Forms" }).getAttribute("href")), svHead);
-  await axe("the combination header with a waiting step (author)");
-  await actAs("user-C"); await openOverview(sv.combinationId);
-  const go = header().locator('[data-next-step="choose_pages"]');
-  step("C11.10 QA-119: for the immigration expert the same item is the header's one button, in the strip's words", (await go.innerText()).trim() === "Choose the checklist page");
+  // PL-19 (UX-20): "Choose the checklist page" has no control on any page yet (NO_CONTROL_YET), so it is never the next
+  // step; Super visa's next is the author's "Confirm who can apply" (people), and the expert waits for the author.
+  step("C11.10 QA-119 fail: Super visa's header no longer says 'Add 1 form from the library', nor a step no page offers (PL-19: not Choose the checklist page)", !/Add 1 form from the library/.test(svHead) && !/Choose the checklist page|No page matches/.test(svHead) && /Confirm who can apply/.test(svHead), svHead);
+  const go = header().locator('[data-next-step="confirm_people"]');
+  step("C11.10 QA-119 (PL-19): for the configuration author the people item is the header's one button, in the strip's words", await go.count() === 1 && (await go.innerText()).trim() === "Confirm who can apply", svHead);
+  await axe("the combination header with the author's button");
   await go.click(); await p.waitForURL(/\/forms/);
-  await p.waitForFunction(() => document.activeElement?.getAttribute("data-focus") === "pages:record", null, { timeout: 10000 }).catch(() => undefined);
-  step("C11.10 QA-119: the button lands on Official pages in Before forms (focused)", await p.evaluate(() => document.activeElement?.getAttribute("data-focus")) === "pages:record");
-  await axe("the combination header with the expert's button");
+  await p.waitForFunction(() => document.activeElement?.getAttribute("data-focus") === "people:card", null, { timeout: 10000 }).catch(() => undefined);
+  step("C11.10 QA-119 (PL-19): the button lands on who can apply on Forms (focused)", await p.evaluate(() => document.activeElement?.getAttribute("data-focus")) === "people:card", await p.evaluate(() => document.activeElement?.getAttribute("data-focus")));
+  await actAs("user-C"); await openOverview(sv.combinationId);
+  const svExpert = (await header().innerText()).replace(/\s+/g, " ");
+  step("C11.10 QA-119: for the immigration expert the author's item says who it waits for, with no button, and a link to where it is", /Waiting for the configuration author: Confirm who can apply/.test(svExpert) && await header().locator("[data-next-step]").count() === 0 && /\/forms\?focus=people%3Acard$/.test(await header().getByRole("link", { name: "See it on Forms" }).getAttribute("href")), svExpert);
+  await axe("the combination header with a waiting step (expert)");
 
   // ---------------------------------------------------------------- a forms item with no landing place opens the Forms tab
   // Visitor visa: confirm its one matching page and save its people, so the next item is a Forms one (forms:sources).
@@ -136,11 +139,13 @@ const step = (name, ok, detail) => { ok ? pass++ : fail++; console.log(`${ok ? "
   step("X1 follow-up (review m2): after Retry, focus is on the strip, not lost to the page", await p.evaluate(() => document.activeElement?.hasAttribute("data-setup-strip")));
   await p.unroute(/\/api\/combinations\/[^/]+\/summary/);
 
-  // Review m1: the header's "See it on …" link and the strip's Retry draw a focus ring when tabbed to.
-  await actAs("user-A"); await openOverview(sv.combinationId);
+  // Review m1: the header's "See it on …" link and the strip's Retry draw a focus ring when tabbed to (PL-19: on Super visa
+  // the link is the immigration expert's, who waits for the author).
+  await actAs("user-C"); await openOverview(sv.combinationId);
   const see = header().getByRole("link", { name: /See it on/ });
   await see.focus(); await p.keyboard.press("Shift+Tab"); await p.keyboard.press("Tab"); await p.waitForTimeout(250);
   step("C11.10 QA-119 (review m1): the header's 'See it on Forms' link shows a focus ring", await see.evaluate((e) => e === document.activeElement && /\dpx/.test(getComputedStyle(e).boxShadow) && getComputedStyle(e).boxShadow !== "none"));
+  await actAs("user-A");
   // Review m3: the header's Find forms runs the finder (focus on its one button), as the Programs list's step does.
   const hw = combos.find((r) => r.label === "High-wage position");
   await stepsBeforeForms((pth, init = {}) => api(pth, "user-A", init), hw.combinationId);

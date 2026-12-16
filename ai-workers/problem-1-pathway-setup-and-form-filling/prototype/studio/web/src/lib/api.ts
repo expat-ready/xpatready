@@ -7,7 +7,7 @@ import { installMaintenanceWatch } from "./maintenance";
 // QA-896 (R1.3): a signed-in staff member's session travels beside the simulated person on case calls (below). An import
 // cycle (session.ts imports queryClient from here): safe because each side uses the other's export only inside a function,
 // never while the module loads; keep it that way.
-import { staffToken } from "../modules/platform/session";
+import { endSession, staffHandle, staffToken } from "../modules/platform/session";
 
 // PF-113 part 2 (concept BR-11): one observer notices the guard's 503 MAINTENANCE_MODE for every call the app makes.
 if (typeof window !== "undefined") installMaintenanceWatch(window as unknown as Parameters<typeof installMaintenanceWatch>[0]);
@@ -19,12 +19,45 @@ const stored = (() => { try { return localStorage.getItem("xr-actor"); } catch {
 let actor = stored ?? "user-A";
 let chosen = stored !== null;
 const listeners = new Set<() => void>();
-export const getActor = () => actor;
+// QA-1302: on the firm's own pages (modules/platform/frame.tsx PlatformFrame, the case area's frame once signed in) the
+// current person is the signed-in staff member, never the simulated one: the frame names them with actAsSession while a
+// live session is in this browser, and only for that session's token (a newer sign-in, sign-out or an expired token gives
+// the simulated person back at once). The server already runs every case call as the session (IJ-1); this keeps the page's
+// own choices (officer or client view, the x-actor of other calls) the same person. The simulated picker and xr-actor
+// stay the local copy's, untouched.
+// Each mounted firm frame holds its own entry (two can be mounted at once); the newest holder counts, and one frame leaving
+// never takes the person from another. A keeping holder (a case or client page, PlatformFrame keepsPage, QA-1302 option 1)
+// also counts once its session ended under the page and while a new sign-in is being checked, until its frame puts the
+// next holder in or unmounts (an explicit Sign out leaves the area): the page stays that person's in every render.
+const holders: { token: string; id: string; keeps: boolean }[] = [];
+const live = () => {
+  const h = holders[holders.length - 1]; if (!h) return null;
+  // `h.token` is the session's handle (PlatformFrame passes useStaffToken's), so it is compared with the handle, never the
+  // current token: a refresh changes the token, not the handle, and the person stays (fresh review r1 Nit 1).
+  return staffHandle() === h.token || h.keeps ? h : null;
+};
+const current = () => live()?.id ?? actor;
+const viewers = new Set<() => void>();
+/** QA-1302: act as the signed-in staff member (their case-side id, GET /api/platform/me actorId) on the firm's pages;
+ *  returns the way to stop. Not a change of simulated person: no "Now:" notice, nothing stored. */
+export function actAsSession(token: string, id: string, keeps = false): () => void {
+  const mine = { token, id, keeps };
+  holders.push(mine);
+  viewers.forEach((l) => l());
+  return () => { const i = holders.indexOf(mine); if (i >= 0) { holders.splice(i, 1); viewers.forEach((l) => l()); } };
+}
+/** QA-1302: the signed-in staff member the firm's pages act as, or null (the simulated person). */
+export const sessionPersonId = () => live()?.id ?? null;
+/** QA-1302 (breaker B1): is this id the signed-in staff member the firm's pages act as? Staff a firm invited have no
+ *  simulated id (their case-side id is their staff id), so every "is this firm staff / a known person" check on the case
+ *  side asks this beside the simulated people list. */
+export const isSessionPerson = (id: string | null | undefined) => !!id && id === sessionPersonId();
+export const getActor = () => current();
 /** QA-896: the headers of a case-side file fetch that does not go through api(): the simulated person, and the staff session
  *  when signed in (off a local copy the case door refuses a case route without one). */
-export const caseHeaders = (): Record<string, string> => { const t = staffToken(); return t ? { "x-actor": actor, "x-staff-session": t } : { "x-actor": actor }; };
+export const caseHeaders = (): Record<string, string> => { const t = staffToken(); return t ? { "x-actor": current(), "x-staff-session": t } : { "x-actor": current() }; };
 /** Was the current person chosen (signed in, picked, handed over), not the default of a browser with no stored person? */
-export const personChosen = () => chosen;
+export const personChosen = () => chosen || !!live();
 /** QA-401 (P-456, P-484: a change of person by the picker or a hand-off is a login): every open page re-reads what it
  *  shows with the new person's rights. Answers read as the previous person are dropped at once (never shown, so a stale
  *  "Approve" cannot be pressed) and the pages on screen read again; a page whose key names the person was already safe. */
@@ -36,7 +69,7 @@ export function setActor(a: string) {
 }
 /** BK-4a: hear every change of person (the frame's one notice); returns the way to stop listening. */
 export function onActorChange(l: () => void) { listeners.add(l); return () => { listeners.delete(l); }; }
-export function useActorId() { const [, force] = React.useState(0); React.useEffect(() => { const l = () => force((n) => n + 1); listeners.add(l); return () => { listeners.delete(l); }; }, []); return actor; }
+export function useActorId() { const [, force] = React.useState(0); React.useEffect(() => { const l = () => force((n) => n + 1); listeners.add(l); viewers.add(l); return () => { listeners.delete(l); viewers.delete(l); }; }, []); return current(); }
 
 /** A refused request, from the server's Problem Details: a plain reason, and field errors to show on their fields. */
 export class ApiError extends Error {
@@ -44,16 +77,21 @@ export class ApiError extends Error {
   field(name: string) { return this.problem.errors?.find((e) => e.field === name)?.message ?? null; }
 }
 export async function api<T = any>(path: string, init: RequestInit & { json?: unknown } = {}): Promise<T> {
-  const headers: Record<string, string> = { "x-actor": actor, ...(init.headers as any) };
+  const headers: Record<string, string> = { "x-actor": current(), ...(init.headers as any) };
   // QA-896 (R1.3): on case calls (/runtime/*) a signed-in staff member's session goes too, as x-staff-session (never
   // Authorization, which is a link session's): the server then refuses a simulated person or case of another firm.
-  const signedIn = path.startsWith("/runtime/") ? staffToken() : null;
+  // IJ-3: also the two case reads outside /runtime (the releases Open a case lists, the activity feed; api core.ts CASE_SIDE).
+  const signedIn = path.startsWith("/runtime/") || /^\/(releases|activity)(\?|$)/.test(path) ? staffToken() : null;
   if (signedIn) headers["x-staff-session"] = signedIn;
   let body = init.body;
   if (init.json !== undefined) { headers["content-type"] = "application/json"; body = JSON.stringify(init.json); }
   const res = await fetch(`/api${path}`, { ...init, headers, body });
   const text = await res.text();
   const data = text ? (() => { try { return JSON.parse(text); } catch { return text; } })() : null;
+  // IJ-3 (review r1 I1): the case door refuses a session it no longer knows (deactivated, signed out everywhere, or a
+  // local copy restarted with a new signing key) with 401 SESSION_ENDED. The session ends here, as staffApi does, so the
+  // next call goes as a signed-out person instead of failing again for the rest of the token's hour.
+  if (res.status === 401 && signedIn && data?.code === "SESSION_ENDED" && staffToken() === signedIn) endSession("SESSION_ENDED");
   if (!res.ok) throw new ApiError(typeof data === "object" && (data?.detail || data?.message) ? (data.detail ?? (Array.isArray(data.message) ? data.message.join("; ") : data.message)) : `${res.status} ${res.statusText}`, res.status, typeof data === "object" && data ? data : {});
   return data as T;
 }
@@ -63,6 +101,26 @@ export const isMaintenanceError = (e: unknown) => { const x = e as { status?: nu
 export const queryClient = new QueryClient({ defaultOptions: { queries: { retry: 1, staleTime: 2_000, refetchOnWindowFocus: false } } });
 export function useApi<T = any>(key: unknown[], path: string | null, opts: Partial<UseQueryOptions<T>> = {}) {
   return useQuery<T>({ queryKey: key, queryFn: () => api<T>(path!), enabled: !!path, ...opts });
+}
+/** DEMO-MENU (Lead 43, follow-up to DEMO-OFF #5551): is the demo scaffolding served here? Off a local copy every
+ *  /api/demo/* route is a bare 404, so the Demo menus and their buttons would only fail: they show only once
+ *  GET /api/demo/status has answered (any answer but 404). While it is still asking, or when the request fails, they stay
+ *  hidden, so a production page never flashes them. Asked once per page load. */
+// IR-1 (CI on #5863): kept outside the query cache. The answer is the server's, not the person's, and setActor's
+// resetQueries (QA-401) dropped it on every change of person, so the picker and the stand-in sign-in it now gates
+// vanished until it was asked again (a page that read them at once saw none).
+let demoOnAnswer: boolean | undefined;
+let demoOnAsking = false;
+const demoOnSubs = new Set<() => void>();
+const demoOnSubscribe = (f: () => void) => { demoOnSubs.add(f); return () => { demoOnSubs.delete(f); }; };
+export function useDemoOn(): boolean {
+  React.useEffect(() => {
+    if (demoOnAnswer !== undefined || demoOnAsking) return;
+    demoOnAsking = true;
+    void fetch("/api/demo/status", { headers: { "x-actor": actor } }).then((r) => r.status !== 404, () => false)
+      .then((on) => { demoOnAnswer = on; demoOnSubs.forEach((f) => f()); });
+  }, []);
+  return React.useSyncExternalStore(demoOnSubscribe, () => demoOnAnswer === true, () => false);
 }
 /** Who the simulated person is, for pages that show author-only things (QA-22; break m1, m3): `known` once the session
  *  answered or failed, or after 4 s without an answer, so a hung request never hides the page; `failed` when it is known
@@ -76,14 +134,18 @@ export function useSessionView() {
   const failed = known && !session.data?.actor;
   return { session, known, failed, canAuthor: (session.data?.actor?.duties ?? []).includes("author") };
 }
-export function useAction<V = any, R = any>(fn: (v: V) => Promise<R>, opts: { success?: string | ((r: R) => string); invalidate?: unknown[][]; onDone?: (r: R) => void } = {}) {
+/** `errorsInPlace` (MINOR-BATCH-R2, QA-286, QA-297): the screen shows the refusal where the person acted (under its field,
+ *  or in its dialog), so no toast repeats it, and none is left beside the success toast after a retry succeeds. */
+export function useAction<V = any, R = any>(fn: (v: V) => Promise<R>, opts: { success?: string | ((r: R) => string); invalidate?: unknown[][]; onDone?: (r: R) => void; errorsInPlace?: boolean } = {}) {
   const qc = useQueryClient();
   const toast = useToast();
   return useMutation<R, Error, V>({
     mutationFn: fn,
-    onSuccess: (r) => { for (const k of opts.invalidate ?? [[]]) void qc.invalidateQueries({ queryKey: k }); if (opts.success) toast.push({ tone: "ok", text: typeof opts.success === "function" ? opts.success(r) : opts.success }); opts.onDone?.(r); },
+    // PL-19 (breaker M1): a change to a combination's draft also refreshes its summary, which holds the one count of what
+    // blocks release (tab badge, setup strip, Overview tile, Review and release) and the next step.
+    onSuccess: (r) => { for (const k of opts.invalidate ?? [[]]) { void qc.invalidateQueries({ queryKey: k }); if ((k[0] === "combination" || k[0] === "config") && typeof k[1] === "string") void qc.invalidateQueries({ queryKey: ["combination-summary", k[1]] }); } if (opts.success) toast.push({ tone: "ok", text: typeof opts.success === "function" ? opts.success(r) : opts.success }); opts.onDone?.(r); },
     // PF-113 part 2 (BR-10, challenge m1): the maintenance page says it; no toast under it or after the return.
-    onError: (e) => { if (isMaintenanceError(e)) return; toast.push({ tone: "danger", text: e.message }); },
+    onError: (e) => { if (isMaintenanceError(e) || opts.errorsInPlace) return; toast.push({ tone: "danger", text: e.message }); },
   });
 }
 

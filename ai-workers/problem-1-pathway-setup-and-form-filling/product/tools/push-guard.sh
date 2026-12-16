@@ -27,7 +27,7 @@ CONST_SED="s/${CONST_KEY}[[:space:]]*[:=][[:space:]]*[A-Z][A-Z0-9]*_[A-Z0-9_]*([
 # secret comes from and is never the secret itself: it is replaced by "=env" before the scan, like S1's constants. A
 # real value elsewhere on the line still refuses. Test: check-push-guard-fixtures.sh (S2 rows).
 ENV_SED="s/${CONST_KEY}[[:space:]]*[:=][[:space:]]*process\\.env\\.[A-Z][A-Z0-9]*_[A-Z0-9_]*(!|[[:space:]]*\\?\\?[[:space:]]*\"\")?([[:space:]]*([,});]|\$))/\\1=env\\3/g"
-# S3 (P-912, founder 4 Dec "Allow those 3 lines"; FO-3s2, R1.43; P-918, founder 5 Dec "Yes, that line in that file only": FO-6v p2, R1.54): in exactly these files, exactly this literal on an added
+# S3 (P-912, founder 4 Dec "Allow those 3 lines"; FO-3s2, R1.43; P-918, founder 5 Dec "Yes, that line in that file only": FO-6v p2, R1.54; P-941, founder 7 Dec "Yes, allow both (Recommended)": FO-11, R1.52): in exactly these files, exactly this literal on an added
 # line is replaced by "P912_ALLOWED" before the secrets scan, nothing broader. The rest of the line is still scanned, so a
 # real secret beside it refuses; the same literal at any other path, or any other secret-shaped text in these files,
 # refuses. Without python3 nothing is masked (fail closed: the lines refuse). Test: check-push-guard-fixtures.sh (S3 rows).
@@ -38,6 +38,12 @@ ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/api/src/pla
 S3_WK="webhookSe""cret"
 S3_MASK="$S3_MASK
 ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/api/src/front-office/signing/choose.ts	$S3_WK: boldsign.$S3_WK"
+# P-941 (founder 7 Dec 15:5x IST "Yes, allow both (Recommended)"; FO-11 L-11a PR 2, R1.52): Meta's code exchange in
+# meta.adapter.ts, and the Meta stand-in's Sample app secret in its test fixture (built from parts, as P-918's).
+S3_HX="0123456789abcdef""0123456789abcdef"
+S3_MASK="$S3_MASK
+ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/api/src/front-office/whatsapp/meta.adapter.ts	this.o.appSecret.reveal()
+ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/tests/fixtures/fo11-whatsapp/meta-server.ts	$S3_HX"
 s3_mask() {
   command -v python3 >/dev/null 2>&1 || { cat; return; }
   python3 -I -c 'import sys

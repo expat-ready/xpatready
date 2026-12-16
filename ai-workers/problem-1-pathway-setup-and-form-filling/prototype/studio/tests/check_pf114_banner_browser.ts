@@ -23,6 +23,7 @@ import { client, recorder } from "./runtime/api.ts";
 import { SESSION_KEY } from "../web/src/modules/system/contract.ts";
 import { COPY } from "../web/src/modules/system/banner-contract.ts";
 import launchLib from "../acceptance/lib/launch-options.cjs";
+import { answerConfirm } from "./lib/confirm-dialog.ts";   // IR-15: the app's own confirm dialog
 const { default: AxeBuilder } = createRequire(import.meta.url)("@axe-core/playwright") as typeof import("@axe-core/playwright");
 
 const [PORT, DBNAME] = [Number(process.argv[2] ?? 4471), process.argv[3] ?? "xr_studio_pf114b"];
@@ -176,7 +177,7 @@ try {
   const focusedElsewhere = await po.evaluate(() => document.activeElement?.id ?? "");
   await po.locator("[data-banner-publish]").click(); await dlg.waitFor();
   const keptEn = await dlg.locator('[data-field="messageEn"]').inputValue();
-  await dlg.getByRole("button", { name: "Cancel" }).click(); po.once("dialog", (x) => void x.accept()); await dlg.waitFor({ state: "detached", timeout: 5_000 }).catch(() => {});
+  await dlg.getByRole("button", { name: "Cancel" }).click(); await answerConfirm(po, true, 2_000); await dlg.waitFor({ state: "detached", timeout: 5_000 }).catch(() => {});
   ok("B3 fail (breaker m1-m3): an empty end is named in the page's words; an overlap with a banner published elsewhere after the page loaded still offers \"Show it\", which focuses it; Publish again keeps the typed words",
     emptyEnd === "true" && emptyWords.includes(COPY.pickEnd) && found && focusedElsewhere === `banner-${elsewhere.body?.id}` && keptEn === "Kept words.", { emptyEnd, emptyWords: emptyWords.slice(0, 600), found, focusedElsewhere, keptEn });
   await api("POST", `/system/banners/${elsewhere.body?.id}/end`, tOwner, { expectedVersion: elsewhere.body?.version });
@@ -192,7 +193,7 @@ try {
   ok("B3 fail: an edit on a version changed meanwhile → the stale words and the dialog reloaded with the current words (nothing sent over them); the hint says dismissed people keep it dismissed",
     other.status === 200 && staleWords.startsWith("Changed by someone else") && reloaded === "Changed elsewhere." && stayHint === 1, { other: other.status, staleWords, reloaded, stayHint });
   await dlg.getByRole("button", { name: "Cancel" }).click();
-  po.once("dialog", (d) => void d.accept());   // the guard's "Discard your unsaved changes?"
+  await answerConfirm(po, true, 2_000);   // the guard's "Discard your unsaved changes?" (IR-15: the app's own dialog)
   await dlg.waitFor({ state: "detached", timeout: 5_000 }).catch(() => {});
 
   // ------------------------------------------------------------------------------------------------ B4 End now, Info, M3

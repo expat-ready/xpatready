@@ -6,8 +6,9 @@
 // returns where it was and "ExpatReady is back." is said once. Never on our console (/system): its calls are never closed.
 import * as React from "react";
 import { queryClient } from "@/lib/api";
-import { localClock, localMoment, MAINTENANCE_COPY as C, maintenanceOf, maintenanceState, onMaintenance, PROBE_PATH, PROBE_TIMEOUT_S, probeOutcome, setMaintenance, STARTING_UP_MAX_S, takeFocusBefore, waitSeconds, type MaintenanceAnswer } from "@/lib/maintenance";
+import { localClock, localMoment, MAINTENANCE_COPY as C, maintenanceOf, NEVER_COVERED, maintenanceState, onMaintenance, PROBE_PATH, PROBE_TIMEOUT_S, probeOutcome, setMaintenance, STARTING_UP_MAX_S, takeFocusBefore, waitSeconds, type MaintenanceAnswer } from "@/lib/maintenance";
 import { Button } from "@/components/ui/controls";
+import { holdConfirms } from "@/components/ui/confirm-dialog";   // IR-15: no question over the maintenance page
 
 const useMaintenance = () => React.useSyncExternalStore(onMaintenance, maintenanceState, maintenanceState);
 /** When the page asks again: the wait counted from when the answer came. */
@@ -24,7 +25,7 @@ function Page({ a, onCheck, busy }: { a: MaintenanceAnswer; onCheck: () => void;
       <main aria-labelledby="mm-heading" className="w-full max-w-xl rounded-xl border border-border bg-surface-raised p-6 shadow-sm">
         <img src="/brand/expat-ready-notagline-dark.svg" alt="" className="mb-4 h-6 dark:hidden" data-mm-brand />
         <img src="/brand/expat-ready-notagline.svg" alt="" className="mb-4 hidden h-6 dark:block" />
-        <h1 id="mm-heading" ref={heading} tabIndex={-1} className="text-xl font-semibold outline-none">{C.en.heading}</h1>
+        <h1 id="mm-heading" ref={heading} tabIndex={-1} className="text-2xl font-semibold outline-none">{C.en.heading}</h1>
         <p lang="fr" className="mt-0.5 text-sm text-text-muted">{C.fr.heading}</p>
         <p dir="auto" className="mt-4 border-l-4 border-border pl-3 text-sm [overflow-wrap:anywhere]" data-mm-message="en">{a.en}</p>
         <p lang="fr" dir="auto" className="mt-3 border-l-4 border-border pl-3 text-sm [overflow-wrap:anywhere]" data-mm-message="fr">{a.fr}</p>
@@ -56,7 +57,7 @@ export function MaintenanceGate({ children }: { children: React.ReactNode }) {
   // inert; a Back to our console must lift the page there (Copilot on #4873). In-app moves while it is hidden are seen at
   // the next answer, which a closed firm page brings at once.
   const path = React.useSyncExternalStore(onPopState, currentPath, currentPath);
-  const shown = !!a && !/^\/system(\/|$)/.test(path);
+  const shown = !!a && !NEVER_COVERED.test(path);   // our console and the public /status (PL-8 breaker B1)
   const [busy, setBusy] = React.useState(false), [said, setSaid] = React.useState<string | null>(null);
   // "Back" is said by a live region that is on the page only for a few seconds after the return: drawn empty, its words
   // set on the next frame (so a screen reader announces them), then removed. Never a second live region on every page
@@ -108,6 +109,8 @@ export function MaintenanceGate({ children }: { children: React.ReactNode }) {
   // shows, and the page is never hidden by a dialog's aria-hidden on its siblings (break I1). Before the page's own focus
   // effect runs (a layout effect), so a dialog's focus trap cannot pull the focus back.
   const mine = React.useRef<HTMLDivElement>(null);
+  // IR-15's own confirm dialog asks nothing while the page shows (an open question is answered no: the work is kept).
+  React.useLayoutEffect(() => { holdConfirms(shown); return () => holdConfirms(false); }, [shown]);
   React.useLayoutEffect(() => {
     const own = mine.current?.closest("body > *");
     if (!shown || !own) return;

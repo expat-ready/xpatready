@@ -3,6 +3,7 @@
 // is that place for assessment copies. A copy of an erased assessment is kept by the eraser for now (challenge m4) and
 // listed as such.
 import * as React from "react";
+import { ExternalLink } from "lucide-react";
 import { Button, Notice } from "@/components/ui/controls";
 import { base, day } from "../contract";
 import { fileOf, type ShareItem } from "./contract";
@@ -13,7 +14,7 @@ export function ShareDocuments({ personId, items, who }: { personId: string; ite
   const open = async (it: ShareItem) => {
     if (busy) return;
     // The window opens on the click (a pop-up opened after an await is blocked), then shows the file.
-    const w = window.open("", "_blank");
+    const w = window.open("", "_blank"); // new-tab: file beside the app: the stored client copy opens beside the person's record
     setBusy(it.id); setErr(null);
     try {
       const f = await fileOf(`${base(personId)}/shares/${encodeURIComponent(it.id)}/file`);
@@ -32,7 +33,7 @@ export function ShareDocuments({ personId, items, who }: { personId: string; ite
             <span className="font-medium">{it.program ?? "Erased assessment (copy kept)"}</span>
             <span className="text-text-muted">shared on {day(it.shared_at)} by {who(it.shared_by)} · {it.pdf ? "PDF" : "Word"}</span>
             <Button variant="link" size="sm" busy={busy === it.id} onClick={() => void open(it)} data-share-document-open
-              aria-label={`Open the client copy of ${it.program ?? "an erased assessment"} shared on ${day(it.shared_at)}`}>Open</Button>
+              aria-label={`Open the client copy of ${it.program ?? "an erased assessment"} shared on ${day(it.shared_at)} (opens in a new tab)`}>Open<ExternalLink aria-hidden data-new-tab-hint /></Button>
           </li>
         ))}
       </ul> : <p className="text-xs text-text-muted">No client copy yet.</p>}

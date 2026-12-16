@@ -389,10 +389,14 @@ const item = (payload: any, over: any = {}) => ({ kind: payload.kind, runId: RUN
   ok("C3.2 identity pass (#96 4): the same name proving something else is another item and is written", !!d1b);
 
   // ─────────────────── the free-add scan (P-149 one door)
+  // PL-16c (Lead 7 on #6513, condition 2): the one exception creates an answer list only SOURCE_BACKED and with its citation.
+  const CITED_LIST = /\banswerList\.create\(\{ data: \{(?=.*\bsourceBasis: "SOURCE_BACKED")(?=.*\bsourceNote: source\b)/;
   const ALLOW: { file: string; near: RegExp; why: string }[] = [
     { file: "forms.ts", near: /supersedesId: gone\.id, mergedIntoKey: to/, why: "the P-65 merge writes the merged field's retired version" },
     // C11.9: Undo of the author's own delete puts back the very rows the delete removed (same ids); the item already went through the door.
     { file: "library-items.ts", near: /\b(canonicalField|logicalSection|documentType)\.create\(\{ data: again\(r\) as Prisma\./, why: "C11.9 undoOwnItem restores the rows its own delete removed" },
+    // PL-16c (CR-363): IRCC's three country lists, official values cited from IMM 5257 (09-2023) per P-170; not a proposal, so the P-149 door does not apply
+    { file: "library-client-words-seed.ts", near: CITED_LIST, why: "PL-16c seeds IRCC's cited country lists (Lead 7 on #6513, option A)" },
   ];
   // Owed by other lanes (reported in the hand-back, never widened): a free add still in their files.
   const OWED: { file: string; near: RegExp; why: string }[] = [
@@ -407,10 +411,15 @@ const item = (payload: any, over: any = {}) => ({ kind: payload.kind, runId: RUN
   const read = (dir: string) => tsFiles(dir).map((f) => [f, readFileSync(join(dir, f), "utf8")] as [string, string]);
   const files = read(src);
   const hits = scan(files);
-  ok("C3.6 P-149 scan pass: no library item is created outside the one door (allowlist: the P-65 merge, the C11.9 own-delete Undo)", hits.length === 0, hits.map((h) => `${h.file}:${h.line}`));
+  ok("C3.6 P-149 scan pass: no library item is created outside the one door (allowlist: the P-65 merge, the C11.9 own-delete Undo, PL-16c's cited IRCC country lists)", hits.length === 0, hits.map((h) => `${h.file}:${h.line}`));
   ok("C3.6 P-149 scan pass: the door itself lands fields, sections, answer lists and document types", ["canonicalField", "logicalSection", "answerList", "documentType"].every((m) => new RegExp(`${m}\\.create\\(`).test(files.find(([f]) => f === "proposals.ts")![1])));
   ok("C3.6 P-149 scan fail: a planted free add in another file is caught", scan([["planted.ts", "await this.db.logicalSection.create({ data: {} });"]]).length === 1);
   ok("C3.6 P-149 scan fail (B120): a free add planted in a subfolder is caught", scan(read(planted({ "features/checkpoint/combination/999-planted.ts": "await ctx.db.logicalSection.create({ data: {} });" }))).length === 1);
+  const seedLines = (files.find(([f]) => f === "library-client-words-seed.ts")?.[1] ?? "").split("\n").filter((l) => /\banswerList\.(create|createMany|upsert|createManyAndReturn)\s*\(/.test(l));
+  ok("C3.6 P-149 PL-16c exception pass: every answer list the country-list seed creates is SOURCE_BACKED and carries its citation", seedLines.length >= 1 && seedLines.every((l) => CITED_LIST.test(l)), seedLines.length);
+  ok("C3.6 P-149 PL-16c exception fail: a list the seed would create without a citation is caught by the scan", scan([["library-client-words-seed.ts", 'await tx.answerList.create({ data: { workspaceId, answerListKey: key, version: 1, status: "PUBLISHED", sourceBasis: "SOURCE_BACKED", origin: "CODE_MATCH" } });']]).length === 1);
+  ok("C3.6 P-149 PL-16c exception fail: a list the seed would create without SOURCE_BACKED is caught by the scan", scan([["library-client-words-seed.ts", 'await tx.answerList.create({ data: { workspaceId, answerListKey: key, version: 1, status: "PUBLISHED", sourceBasis: "ILLUSTRATIVE", sourceNote: source } });']]).length === 1);
+  ok("C3.6 P-149 PL-16c exception fail: the exception is that one file, never another (the same line elsewhere is caught)", scan([["other-seed.ts", 'await tx.answerList.create({ data: { workspaceId, sourceBasis: "SOURCE_BACKED", sourceNote: source } });']]).length === 1);
   ok("C3.6 P-149 scan pass (B120): the scan reads the checkpoint's step files", files.some(([f]) => f.startsWith("features/checkpoint/combination/")), files.length);
   const owed = OWED.filter((o) => files.some(([f, t]) => f === o.file && t.split("\n").some((l) => o.near.test(l))));
   console.log(`NOTE  owed by other lanes (${owed.length}): ${owed.map((o) => `${o.file}: ${o.why}`).join(" · ")}`);

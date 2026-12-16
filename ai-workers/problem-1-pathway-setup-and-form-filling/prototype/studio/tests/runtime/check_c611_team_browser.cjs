@@ -6,6 +6,7 @@
 //   zsh studio/tools/isolated.sh runtime_r1 4430 start && tsx studio/tests/runtime/setup_visitor_visa.ts 4430 xr_studio_runtime_r1 && node studio/tests/runtime/check_c611_team_browser.cjs 4430
 const { chromium } = require("../../node_modules/playwright");
 const AxeBuilder = require("../../node_modules/@axe-core/playwright").default;
+const { openCaseDetails } = require("../lib/case-details.cjs"); // PL-22-K5: the header's IDs and links are in Details
 
 const PORT = process.argv[2] ?? "4430", BASE = `http://localhost:${PORT}`;
 const results = [];
@@ -46,11 +47,12 @@ const T = { timeout: 15000 };
     await r.waitForURL(/\/cases\/[0-9a-f-]{36}$/, T);
     const caseUrl = r.url();
 
-    // Frame 2: the header's team chip.
+    // Frame 2: the header's team chip (PL-22-K5: in Details, opened first).
+    await openCaseDetails(r);
     const chip = r.getByTestId("case-team");
     await chip.waitFor(T);
     const chipText = await chip.innerText();
-    ok("C6.11: the header names the representative with licence and the case officer", /Representative \(Sample\)/.test(chipText) && /CICC R000000/.test(chipText) && /Case officer \(Sample\)/.test(chipText), chipText);
+    ok("C6.11: the header names the representative with licence and the case officer", /Elena Marchetti/.test(chipText) && /CICC R000000/.test(chipText) && /Jordan Reyes/.test(chipText), chipText);
     for (const w of [1440, 1024]) { await r.setViewportSize({ width: w, height: 900 }); await noSideways(r, "the case page"); }
     await axe(r, "case header with the team chip");
 
@@ -63,13 +65,13 @@ const T = { timeout: 15000 };
     await td.getByLabel("Reason").fill("abc");
     await td.getByRole("button", { name: "Change representative" }).click();
     await td.getByText(/at least 5 characters/).waitFor(T);
-    ok("C6.11 fail: a short reason is refused with its message, nothing changed", /Representative \(Sample\) · CICC R000000/.test(await td.innerText()));
+    ok("C6.11 fail: a short reason is refused with its message, nothing changed", /Elena Marchetti · CICC R000000/.test(await td.innerText()));
     await td.getByLabel("Reason").fill("Sample: first representative on leave");
     await td.getByRole("button", { name: "Change representative" }).click();
     await td.getByText("A new IMM 5476 is needed").waitFor(T);
     const after = await td.innerText();
     ok("C6.11: after the change the dialog asks for a new IMM 5476, filled from the new representative", /R000002/.test(after) && !/p\.m\.\./.test(after), after.slice(0, 200));
-    ok("C6.11: the history keeps the earlier representative, who changed it and why", /Sample: first representative on leave/.test(after) && /by Representative \(Sample\)/.test(after));
+    ok("C6.11: the history keeps the earlier representative, who changed it and why", /Sample: first representative on leave/.test(after) && /by Elena Marchetti/.test(after));
     await axe(r, "Case team dialog after a change");
 
     // Take a case officer off: the reason is asked, the last-officer warning shows.
@@ -87,7 +89,7 @@ const T = { timeout: 15000 };
 
     // The case officer reads the team but cannot change it.
     const o = await open("user-O", 1024);
-    await o.goto(caseUrl);
+    await o.goto(caseUrl); await openCaseDetails(o);
     await o.getByTestId("case-team").getByRole("button", { name: "Case team" }).click(T);
     const od = o.getByRole("dialog");
     await od.getByText("Only the firm admin changes the case team.").waitFor(T);

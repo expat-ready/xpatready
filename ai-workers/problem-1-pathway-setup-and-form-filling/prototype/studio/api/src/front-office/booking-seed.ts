@@ -64,7 +64,9 @@ export async function seedSampleStaffHours(db: PrismaClient): Promise<Record<str
 
 /** DEMO-LINK: the one Sample consultation type, so the Sample firm's public booking page (/book/sample-firm) is not empty.
  *  Every value is Sample: no fee, no official value; AG-4-66's Sample defaults for the timings. */
-export const SAMPLE_TYPE = { firmKey: "sample-firm", hostActorId: "user-R", slug: "sample-free-consultation", name: "Free consultation (Sample)",
+/** IR-2b: the name the seed gave SAMPLE_TYPE before IR-2b's realistic names (the demo reset renames only a type still so named). */
+export const FORMER_SAMPLE_TYPE_NAME = "Free consultation (Sample)";
+export const SAMPLE_TYPE = { firmKey: "sample-firm", hostActorId: "user-R", slug: "sample-free-consultation", name: "Introductory consultation",
   description: "A first conversation about your plans. Sample consultation type for the demo.", minutes: 30,
   /** FO-3v part 1: the host's Sample My meeting link (reserved .example domain, never a real room). */
   hostMeetingLink: "https://meet.example/sample-room" } as const;

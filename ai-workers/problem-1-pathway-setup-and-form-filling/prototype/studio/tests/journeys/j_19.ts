@@ -145,7 +145,7 @@ try {
 
   // ------------------------------------------------------------------------------------------ W4: the trial, signed in
   await p.locator("[data-signup-sign-in]").click();
-  await p.getByLabel("Firm key").fill(firmKey); await p.getByLabel("Work email").fill(email); await p.getByRole("button", { name: "Sign in" }).click();
+  await p.getByLabel("Firm key").fill(firmKey); await p.getByLabel("Work email").fill(email); await p.getByRole("button", { name: "Sign in", exact: true }).click();
   await p.locator("[data-account], [data-terms-page]").first().waitFor({ timeout: 20_000 });
   ok("R1.19 W4: the Owner signs in with the firm key and is not asked to accept the terms again", (await p.locator("[data-account]").count()) === 1 && (await p.locator("[data-terms-page]").count()) === 0);
   const tok = await p.evaluate(() => JSON.parse(sessionStorage.getItem("xr-staff-session") ?? "{}").token as string);

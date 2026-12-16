@@ -29,7 +29,12 @@ o=$(sel "$S/api/src/runtime.ts"); ok "pass: a module directly in api/src (runtim
 # through the reference graph: the suites that use them, not everything (before B121 each of these ran everything).
 o=$(sel "$S/engine/where-used.ts"); ok "an engine file runs the suites that use it (check_sh2_where_used.ts), not everything" "$(! all "$o" && has "$o" check_sh2_where_used.ts && echo 1)" "$(head -1 <<< "$o")"
 o=$(sel "$Q/prototype/p2/prompts/who-can-be.v1.md"); ok "an AI prompt (.md the app reads) runs the suites that use it (check_ai_drafting.ts); before I1 it chose nothing" "$(! all "$o" && has "$o" check_ai_drafting.ts && ! only_smoke "$o" && echo 1)" "$(head -1 <<< "$o")"
-o=$(sel "$Q/prototype/p1/xfa_texts.py"); n=$(grep -c . <<< "$o"); ok "prototype/p1/xfa_texts.py runs the suites that name or reach it ($n), not everything" "$(! all "$o" && has "$o" check_b78_section_names.ts && [ "$n" -lt 100 ] && echo 1)" "$(head -1 <<< "$o")"
+# The count leaves out the smoke set, which every change runs (FRONT-DOOR-SCOPE: a seventh smoke suite made it 100); the
+# limit is the old 100 less the six smoke suites it counted then, so it is as tight as before (review round 2 on #6459).
+o=$(sel "$Q/prototype/p1/xfa_texts.py"); n=$(grep -v $'\tsmoke$' <<< "$o" | grep -c .); ok "prototype/p1/xfa_texts.py runs the suites that name or reach it ($n, smoke set aside), not everything" "$(! all "$o" && has "$o" check_b78_section_names.ts && [ "$n" -lt 94 ] && echo 1)" "$(head -1 <<< "$o")"
+# SELECT-FOLDER-EXACT (#6564): a suite that boots its own copy with join(STUDIO, "tools", "isolated.sh") names one exact
+# file; it uses that file, not every file in studio/tools/ (before, it reached c75-pack-case.ts and through it xfa_texts.py).
+o=$(sel "$S/tools/c75-pack-case.ts"); ok "a suite naming tools/isolated.sh by join() reaches isolated.sh only, not tools/c75-pack-case.ts (check_qa621)" "$(! all "$o" && ! has "$o" check_qa621_persona_door_production.ts && echo 1)" "$(grep qa621 <<< "$o" | head -1)"
 o=$(sel "$S/acceptance/C5.1.test.ts"); n=$(grep -c . <<< "$o"); ok "an acceptance pack (gate B and the queue run it, no suite does) chooses fewer than 30 suites ($n)" "$(! all "$o" && [ "$n" -lt 30 ] && echo 1)" "$(head -1 <<< "$o")"
 o=$(sel "$S/contracts/counts.ts"); ok "a contract runs its seam check (P-376 (7)) and its users, not everything" "$(! all "$o" && has "$o" check_contract_seams.ts && echo 1)" "$(head -1 <<< "$o")"
 o=$(sel "$S/prisma/schema.prisma"); ok "the schema still runs everything (check_prisma_schema.ts among them)" "$(all "$o" && [ -f "$S/tests/check_prisma_schema.ts" ] && echo 1)" "$(head -1 <<< "$o")"
@@ -47,7 +52,10 @@ o=$(sel .github/workflows/nightly.yml); ok "nightly.yml: the smoke set, check_pf
 o=$(sel "$S/tests/check_queue_tx.ts"); ok "a changed suite runs itself" "$(has "$o" check_queue_tx.ts && echo 1)" "$(head -3 <<< "$o" | tr '\n' ' ')"
 o=$(sel "$S/tests/runtime/check_runtime_r1d.ts"); ok "R1 suites run together" "$(has "$o" check_runtime_r1a.ts && has "$o" check_runtime_r1c.cjs && has "$o" check_runtime_r1d.ts && echo 1)" "$(cut -f1 <<< "$o" | tr '\n' ' ')"
 o=$(sel "$S/web/src/pages/history.tsx"); ok "a page (/releases, /activity) runs its browser suites, not everything" "$(! all "$o" && has "$o" check_g3_demo_release_browser.cjs && has "$o" check_studio_browser.cjs && echo 1)" "$(cut -f1 <<< "$o" | tr '\n' ' ')"
-o=$(sel "$S/web/src/pages/history.tsx"); n=$(grep -c . <<< "$o"); ok "that page chooses fewer than 30 suites ($n)" "$([ "$n" -lt 30 ] && echo 1)" "$n"
+# Lead 98, 11 Dec (#6354): static guards that read every file in web/src (no server, about a second each) run for every
+# page change by design, and each new one (PL-20's new-tab guard) raised this count; the cap is on the page's own suites.
+o=$(sel "$S/web/src/pages/history.tsx"); n=$(grep -v 'reads every file in web/src' <<< "$o" | grep -c .); ok "that page chooses fewer than 30 suites besides the web/src guards ($n)" "$([ "$n" -lt 30 ] && echo 1)" "$n"
+ok "that page still runs the web/src guards it leaves out of the count (check_qa182_no_box_words.ts)" "$(has "$o" check_qa182_no_box_words.ts && echo 1)" "$(grep 'reads every file in web/src' <<< "$o" | cut -f1 | tr '\n' ' ')"
 # --direct (PR_SUITES=direct): never everything, and still the suites that import or name the file.
 o=$(dsel "$S/engine/near.ts" "$Q/prototype/p2/prompts/who-can-be.v1.md" "$T/run-suites.sh"); ok "--direct never runs everything" "$(! all "$o" && echo 1)" "$(head -1 <<< "$o")"
 o=$(dsel "$T/run-suites.sh"); ok "--direct: run-suites.sh still runs the suites that name it" "$(! only_smoke "$o" && echo 1)" "$(head -2 <<< "$o" | tr '\n' ' ')"
@@ -144,7 +152,14 @@ k=$(kind "$Q/official-sources/ircc/manifest.json"); ok "official sources: code" 
 k=$(kind "$T/change-kind.sh"); ok "this classifier itself: code" "$([ "$k" = code ] && echo 1)" "$k"
 k=$(kind "$Q/product/STAND-INS.md"); ok "a record a suite reads as data (STAND-INS.md): code (I1 review)" "$([ "$k" = code ] && echo 1)" "$k"
 o=$(sel "$Q/product/STAND-INS.md"); ok "STAND-INS.md chooses check_stand_ins.ts" "$(has "$o" check_stand_ins.ts && echo 1)" "$(grep -v '	smoke$' <<< "$o" | head -2 | tr '\n' ' ')"
-o=$(sel "$Q/product/qa/CAPABILITIES.md"); ok "CAPABILITIES.md named only in suites' comments: only the smoke set" "$(only_smoke "$o" && echo 1)" "$(grep -v '	smoke$' <<< "$o" | head -2 | tr '\n' ' ')"
+o=$(sel "$Q/product/qa/CAPABILITIES.md"); ok "CAPABILITIES.md: only the smoke set (check_ir12_claims.ts reads it as a smoke suite)" "$(only_smoke "$o" && echo 1)" "$(grep -v '	smoke$' <<< "$o" | head -2 | tr '\n' ' ')"
+# FRONT-DOOR-SCOPE (Lead on #5855, option (a)): the IR-12 claims check reads CAPABILITIES.md and is in the smoke set, so it
+# runs on every code change and CAPABILITIES.md stays a record; a reader outside the smoke set still makes a record code.
+ok "the smoke set holds check_ir12_claims.ts (IR-12 BR-2 on every code change)" "$(grep -q '^const SMOKE = .*' "$T/select-suites.mjs" && node -e 'const t=require("fs").readFileSync(process.argv[1],"utf8");const m=t.match(/const SMOKE = \[([^\]]*)\]/);process.exit(m&&m[1].includes("\"check_ir12_claims.ts\"")?0:1)' "$T/select-suites.mjs" && echo 1)" "SMOKE has no check_ir12_claims.ts"
+if [ -f "$S/tests/check_ir12_claims.ts" ]; then
+  o=$(sel "$Q/product/qa/CAPABILITIES.md"); ok "CAPABILITIES.md chooses check_ir12_claims.ts, as smoke" "$(grep -qP '^check_ir12_claims\.ts\tsmoke$' <<< "$o" && echo 1)" "$(grep ir12 <<< "$o")"
+  o=$(sel "$Q/product/STATE.md"); ok "any change chooses check_ir12_claims.ts (smoke)" "$(has "$o" check_ir12_claims.ts && echo 1)" "$(tr '\n' ' ' <<< "$o")"
+fi
 for f in "$Q/product/DECISIONS.md" "$Q/product/qa/CAPABILITIES.md"; do
   k=$(kind "$f"); ok "$(basename "$f") feeds graph.mjs --check: records, not notes (I1 review)" "$([ "$k" = records ] && echo 1)" "$k"
 done
@@ -162,7 +177,9 @@ o=$(psel "$S/web/src/App.tsx"); ok "--packs (Devin on #1337): packs that read Ap
 o=$(psel "$Q/prototype/expected/source-text/imm5484e.xfa-template.txt"); ok "--packs (Devin on #1337): the committed official text C4.5 checks quotes against reaches C4.5" "$(grep -qx C4.5.test.ts <<< "$o" && echo 1)" "$(tr '\n' ' ' <<< "$o" | cut -c1-200)"
 o=$(psel "$S/acceptance/lib/run_pack4.sh"); n=$(grep -c '\.test\.ts$' <<< "$o"); ok "--packs: a non-code file in acceptance/lib does not reach every pack through their \"./lib/…\" import paths ($n packs)" "$([ "$n" -lt 10 ] && echo 1)" "$n"
 o=$(psel "$S/acceptance/M3-CONTRACT.md" "$S/tests/fixtures/change_one_value.py"); n=$(grep -c '\.test\.ts$' <<< "$o"); ok "--packs (review round 4): a pack note and a test fixture script reach no pack through generic folder names ($n)" "$([ "$n" = 0 ] && echo 1)" "$(head -3 <<< "$o" | tr '\n' ' ')"
-o=$(printf '%s\n' "$S/tools/any-baseline.json" | node "$T/select-suites.mjs" --packs | grep '/acceptance/C.*\.test\.ts'); ok "--packs (review round 4): tools/any-baseline.json reaches only the packs whose chain names it (no \"tools\" folder edge: $(grep -c . <<< "$o") packs)" "$(! grep -vq 'any-baseline.json ←' <<< "$o" && [ "$(grep -c . <<< "$o")" -le 6 ] && echo 1)" "$(cut -f2 <<< "$o" | head -3 | tr '\n' ' ')"
+# SELECT-FOLDER-EXACT: C11.8 (join(STUDIO, "tools", "isolated.sh")) and sources.ts (join(STUDIO, "tools", "read_form.py"))
+# reached it through that folder guess; an exact file name is no folder edge, so no pack reaches it now (0 passes).
+o=$(printf '%s\n' "$S/tools/any-baseline.json" | node "$T/select-suites.mjs" --packs | grep '/acceptance/C.*\.test\.ts'); ok "--packs (review round 4): tools/any-baseline.json reaches only the packs whose chain names it (no \"tools\" folder edge: $(grep -c . <<< "$o") packs)" "$({ [ -z "$o" ] || ! grep -vq 'any-baseline.json ←' <<< "$o"; } && [ "$(grep -c . <<< "$o")" -le 6 ] && echo 1)" "$(cut -f2 <<< "$o" | head -3 | tr '\n' ' ')"
 o=$(psel "$S/acceptance/lib/no-such-helper-zz9.ts"); ok "--packs: a deleted path that nothing names reaches no pack" "$(! grep -q '\.test\.ts$' <<< "$o" && echo 1)" "$o"
 # (4a) P-446 (founder via Lead 9, 10 Nov): gates and the other checkpoint steps reach the app only when a pack loads the
 # configured checkpoint (POST /demo/load {sample:"configured"} runs api/src/features/checkpoint/*). Packs reach API files

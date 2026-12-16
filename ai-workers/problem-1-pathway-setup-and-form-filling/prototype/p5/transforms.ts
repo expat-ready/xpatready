@@ -3,6 +3,7 @@
 // closed set of steps, each matched exactly. Anything it does not recognise, a dependent code list, or a value the
 // box cannot hold goes to the hand-completion list (8.5) with its reason: never guessed, never truncated.
 // Finding (P5, D34): transformations, like conditions before AIW-D264, need a closed vocabulary in the contract.
+import { TRAVEL_DOCUMENT_LINE } from "../studio/engine/runtime/country-lists.ts"; // PL-16: IRCC's travel-document codes
 import { noteList } from "../studio/engine/options.ts"; // QA-383: one reader of a map note's list (a cycle by design: options.ts reads codeFor at call time only)
 
 export type Address = { po_box?: string; apt_unit?: string; street_number?: string; street_name?: string; city?: string; district?: string; province?: string; postal_code?: string; country?: string };
@@ -84,9 +85,19 @@ export function codeFor(value: string, box: Box, inline?: Record<string, string>
   if (inline) { for (const [l, c] of Object.entries(inline)) if (l.toLowerCase() === v.toLowerCase() || c === v) return c; }
   const opts = choices(box).filter(([l, c]) => l !== "" || c !== "");
   const norm = (s: string) => s.replace(/^\*/, "").trim().toLowerCase();
+  // PL-16 (break B1, B2): a travel-document code ("ISR", "CHN") is the form's own line ("ISR (Israel)", "CHN (China)",
+  // never the first line that starts "CHN"), or its country's name where a list prints names only (IMM 0008).
+  const line = TRAVEL_DOCUMENT_LINE[v.toUpperCase()] ?? (/^[A-Z]{1,3} \(.+\)$/.test(v) ? v : null);
+  if (line) {
+    const name = line.replace(/^[A-Z]{1,3} \((.+)\)$/, "$1");
+    const hit = opts.find(([l]) => norm(l) === norm(line)) ?? opts.find(([l]) => norm(l) === norm(name));
+    if (hit) return hit[1];
+  }
   const cands = [v, SEX[v.toUpperCase()], ISO3[v.toUpperCase()], PROVINCES[v.toUpperCase()]].filter(Boolean) as string[];
   for (const c of cands) {
-    const hit = opts.find(([l, code]) => code === c || norm(l) === norm(c) || norm(l).split(/\s+/)[0] === norm(c) || norm(l).replace(/-/g, " ") === norm(c).replace(/[_-]/g, " "));
+    // PL-16: a country's name finds the line a travel-document list prints as "AFG (Afghanistan)" (IMM 5257, 1294, 1295,
+    // 5710), so one answer fills those boxes and the lists that print the name alone (IMM 0008).
+    const hit = opts.find(([l, code]) => code === c || norm(l) === norm(c) || norm(l).split(/\s+/)[0] === norm(c) || norm(l).replace(/-/g, " ") === norm(c).replace(/[_-]/g, " ") || norm(l).replace(/^[a-z]{1,3} \((.+)\)$/, "$1") === norm(c));
     if (hit) return hit[1];
   }
   return null;

@@ -19,6 +19,8 @@ import { day, money } from "../invoices/contract";
 import { partyPath, SHORTFALL_LABEL } from "../trust/contract";
 import { useShortfall } from "../trust/state";
 import { API, Check, CURRENCIES, dayBefore, figures, History, lastMonthEnd, MONTHLY_CHECK_KEY, NOTE_NEEDED, PART_ROWS, Parts, signedCentsOf, type Currency } from "./contract";
+import { NoAccess } from "@/components/ui/no-access";
+import { FeatureOff } from "@/components/ui/feature-off";
 
 /** The CSV needs the bearer token, so it is fetched and saved, not linked (as Money → Exports). */
 async function downloadCsv(currency: Currency) {
@@ -137,7 +139,10 @@ function HistoryTable({ currency }: { currency: Currency }) {
             <Table label={`Saved checks (${currency})`} head={["Statement date", "Bank", "Expected", "Difference", "Note", "Saved by"]} headClass={[undefined, undefined, "hidden sm:table-cell", undefined, "hidden md:table-cell", "hidden lg:table-cell"]}>
               {q.data.items.map((c) => (
                 <tr key={c.id} data-monthly-history-row={c.statementDate}>
-                  <td className="whitespace-nowrap">{day(c.statementDate)}</td>
+                  <td><span className="whitespace-nowrap">{day(c.statementDate)}</span>
+                    {/* QA-872: what the hidden columns hold, under the date below their widths (Note below 768 px, Saved by below 1024 px). */}
+                    <span className="block max-w-56 text-xs text-text-muted [overflow-wrap:anywhere] md:hidden" data-monthly-note-narrow>Note: {c.note ?? "—"}</span>
+                    <span className="block text-xs text-text-muted [overflow-wrap:anywhere] lg:hidden" data-monthly-saved-by-narrow>Saved by {c.savedByName ?? "a staff member"}, {day(new Date(c.savedAt).toLocaleDateString("en-CA"))}</span></td>
                   <td className="whitespace-nowrap tabular-nums">{money(c.bankBalanceMinor, c.currency)}</td>
                   <td className="hidden whitespace-nowrap tabular-nums sm:table-cell">{money(c.expectedMinor, c.currency)}</td>
                   <td className={`whitespace-nowrap tabular-nums ${c.differenceMinor ? "font-semibold text-text-danger" : ""}`} data-monthly-history-difference>{money(c.differenceMinor, c.currency)}</td>
@@ -174,11 +179,11 @@ function Body() {
   const probe = useQuery({ queryKey: ["fo", "money", "monthly-check", "probe", token], enabled: !!token && allowed, retry: false,
     queryFn: async () => History.parse(await staffApi(`${API}/history?pageSize=1`)) });
   const header = <header className="flex flex-col gap-2"><MoneyMenuSmall keys={me.keys} /><h1 className="text-2xl font-semibold">{probe.data ? "Monthly check" : "Money"}</h1></header>;
-  if (!allowed) return <div className="flex flex-col gap-4">{header}<Notice tone="info" title="Not available"><span data-monthly-refused>You don't have access to this page.</span></Notice></div>;
+  if (!allowed) return <div className="flex flex-col gap-4">{header}<NoAccess need={MONTHLY_CHECK_KEY} data-monthly-refused /></div>;
   if (probe.isError) {
     const e = probe.error instanceof StaffApiError ? probe.error : null;
     return <div className="flex flex-col gap-4">{header}{e?.status === 404
-      ? <Notice tone="info" title="Not available"><span data-monthly-off>This page is not available for your firm.</span></Notice>
+      ? <FeatureOff data-monthly-off />
       : <Notice tone="danger" title="Could not load this page"><span>{e?.message ?? "Please reload the page."}</span></Notice>}</div>;
   }
   if (!probe.data) return <div className="flex flex-col gap-4">{header}<Loading label="Loading" rows={3} /></div>;

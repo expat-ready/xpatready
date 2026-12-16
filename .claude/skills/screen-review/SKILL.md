@@ -1,6 +1,6 @@
 ---
 name: screen-review
-description: Independent review of one built Pathway Configurator screen against its concept, the written standards and the quality dimensions D1–D20, using the running app and the code, with a verdict. Use in a fresh context that did not build the screen.
+description: Independent review of one built Expat Ready Platform screen against its concept, the written standards and the quality dimensions D1–D20, using the running app and the code, with a verdict. Use in a fresh context that did not build the screen.
 ---
 
 # Screen review

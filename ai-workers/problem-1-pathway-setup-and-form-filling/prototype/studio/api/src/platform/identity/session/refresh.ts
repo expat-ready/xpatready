@@ -21,6 +21,11 @@
 //     Cognito's signing keys out of reach is 503 with the cookie kept (break m1).
 //   * Sign-out (routes.ts) clears the cookie and, on Cognito, calls AdminUserGlobalSignOut once (IdentityAdminPort
 //     signOutEverywhere), so the refresh token dies at Cognito too.
+// PF-4bp part 4 (PR 1; concept M2): a Cognito passkey sign-in (passkey-door.ts) gets the cookie too. Its refresh token was
+// issued to the staff pool's Passkey client, which has a secret, so the cookie also holds `c: "passkey"` and the pool
+// username `u`, and a refresh goes through that client (cognito-passkey.ts refresh) with SECRET_HASH; a cookie without `c`
+// refreshes through the public App client as before. A cookie naming the Passkey client on a server whose passkeys are not
+// set up (no PASSKEY_PORT, or not the Cognito adapter) is "sign in again".
 // The refresh token is never in an answer body, a log line or a stored row (the cookie is the only place it lives).
 // Sample: STAFF_REMEMBERED_IDLE_DAYS = 28 is the team's seeded value of `platform.session.remembered_idle_days`; the 1-365
 // setting itself is a later row. Unconfirmed against a real pool (the staging walk, the founder's): that a refreshed
@@ -34,7 +39,9 @@ import { problem, type StaffContext } from "../keys.ts";
 import { LocalIdentity } from "../local.ts";
 import { IdentityRefused, KEYS_UNAVAILABLE, PlatformClock } from "../port.ts";
 import { PlatformIdentity } from "../service.ts";
+import { CognitoPasskeys } from "./cognito-passkey.ts";
 import { CognitoSignIn } from "./cognito-sign-in.ts";
+import { PASSKEY_PORT, type PasskeyPort } from "./passkey.ts";
 import { IDENTITY_ADMIN_PORT, type IdentityAdminPort } from "./provider.ts";
 import { PlatformSession } from "./service.ts";
 import { KEPT, SIGN_IN_BOX, SIGN_IN_PORT, type SignInPort } from "./sign-in.ts";
@@ -50,7 +57,8 @@ const OWNER = { firmId: "00000000-0000-0000-0000-000000000000", purpose: "staff-
 const COOKIE_MAX = 3800;
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-type Kept = { v: 1; via: "local" | "cognito"; s: string; a: number; r: string | null; l: number };
+/** `c`/`u` (part 4): the Passkey client and the pool username, for a Cognito passkey session only. */
+type Kept = { v: 1; via: "local" | "cognito"; s: string; a: number; r: string | null; l: number; c?: "passkey"; u?: string };
 export type CookieRes = { append(name: string, value: string): unknown };
 export type CookieReq = { headers?: Record<string, string | string[] | undefined> };
 
@@ -70,11 +78,28 @@ export function cookieOf(r: CookieReq): { value: string | null; count: number } 
 const missingHeader = (): never => problem(401, "Header missing", "This request needs the X-Requested-With header. Nothing was issued.", { code: "REFRESH_HEADER_MISSING" });
 const busy = (): never => problem(503, "Try again", "Signing in could not be checked just now. Try again in a minute.", { code: "SIGN_IN_PROVIDER_BUSY" });
 
+/** QA-1078: why a refresh says "sign in again", for its one log line (fixed phrases only). */
+const ENDS = {
+  emptyCookie: "the cookie opens as nothing",
+  noCookie: "no cookie",
+  idle: "unused past the idle limit, or last used in the future",
+  inactive: "not an active person of an active firm",
+  ended: "the session was ended since",
+  noPasskeys: "passkeys are not set up on this server",
+  notCognito: "the sign-in port is not Cognito's",
+  providerRefused: "the provider refused the refresh token",
+  unverified: "the refreshed token did not verify",
+  otherPerson: "the refreshed token names another person",
+  otherSignIn: "the refreshed token has another sign-in time",
+  guardRefused: "the guard refused the refreshed token",
+} as const;
+
 @Injectable()
 export class StaffRefresh {
   constructor(@Inject(Db) private readonly db: Db, @Inject(PlatformClock) private readonly clock: PlatformClock, @Inject(PlatformIdentity) private readonly id: PlatformIdentity,
     @Inject(SIGN_IN_PORT) private readonly port: SignInPort, @Inject(SIGN_IN_BOX) private readonly box: SecretBoxPort | null,
-    @Optional() @Inject(IDENTITY_ADMIN_PORT) private readonly admin?: IdentityAdminPort, @Optional() @Inject(PlatformSession) private readonly session?: PlatformSession) {}
+    @Optional() @Inject(IDENTITY_ADMIN_PORT) private readonly admin?: IdentityAdminPort, @Optional() @Inject(PlatformSession) private readonly session?: PlatformSession,
+    @Optional() @Inject(PASSKEY_PORT) private readonly passkeys?: PasskeyPort) {}
 
   private get via(): "local" | "cognito" | null { return this.id.port instanceof LocalIdentity ? "local" : this.id.port instanceof CognitoIdentity ? "cognito" : null; }
   private seal(k: Kept) { return this.box!.seal(OWNER, JSON.stringify(k)); }
@@ -88,7 +113,9 @@ export class StaffRefresh {
     if (!k || !this.box || !via || typeof token !== "string" || !k.staffId) return answer;
     if (via === "cognito" && !k.refreshToken) return answer;
     const who = await this.id.port.verify(token);
-    const value = this.seal({ v: 1, via, s: k.staffId, a: Math.round(who.authTime * 1000), r: via === "cognito" ? k.refreshToken : null, l: this.clock.now() });
+    if (via === "cognito" && k.client === "passkey" && !k.username) return answer;
+    const passkey = via === "cognito" && k.client === "passkey" ? { c: "passkey" as const, u: k.username! } : {};
+    const value = this.seal({ v: 1, via, s: k.staffId, a: Math.round(who.authTime * 1000), r: via === "cognito" ? k.refreshToken : null, l: this.clock.now(), ...passkey });
     if (value.length <= COOKIE_MAX) setCookie(res, value);
     else console.warn("staff refresh: the sealed session is too long for a cookie; none set");
     return answer;
@@ -132,6 +159,8 @@ export class StaffRefresh {
     let k: Kept;
     try { k = JSON.parse(this.box.open(OWNER, raw)) as Kept; } catch (e) { if (e instanceof SecretRefused || e instanceof SyntaxError) return null; throw e; }
     if (k?.v !== 1 || k.via !== via || typeof k.s !== "string" || !UUID_RE.test(k.s) || typeof k.a !== "number" || typeof k.l !== "number" || (via === "cognito" ? typeof k.r !== "string" || !k.r : k.r !== null)) return null;
+    // Part 4: a passkey session names its client and a pool username, on Cognito only; any other `c` or `u` opens as nothing.
+    if (k.c !== undefined ? k.c !== "passkey" || via !== "cognito" || typeof k.u !== "string" || !k.u || k.u.length > 128 : k.u !== undefined) return null;
     return k;
   }
 
@@ -140,35 +169,44 @@ export class StaffRefresh {
   private async renew(req: CookieReq, res: CookieRes | undefined): Promise<{ token: string; expiresIn: number; k: Kept; rotated: string | null }> {
     // The cookie is kept, and the code is its own (review nit): a page that forgets the header is not told the person signed out.
     if (!header(req, "x-requested-with")) return missingHeader();
-    const again = (): never => { clearCookie(res); return problem(401, "Sign in again", SIGN_IN_AGAIN_WORDS, { code: "SIGN_IN_AGAIN" }); };
+    // QA-1078: each "sign in again" names its reason (a fixed phrase, never a value) and the session's kind in one log line,
+    // so a refusal on a real pool names itself (staging's passkey sessions were lost on a page load with no line at all).
+    // The line holds only a key of ENDS (a fixed phrase), the guard's code cut to A-Z and _, and the kind (PF-23m: never an
+    // error's or a provider's own words).
+    let kind = "no session opened";
+    const again = (end: keyof typeof ENDS, code = ""): never => { console.warn(`staff refresh: sign in again (${ENDS[end]}${code ? `: ${code}` : ""}; ${kind})`); clearCookie(res); return problem(401, "Sign in again", SIGN_IN_AGAIN_WORDS, { code: "SIGN_IN_AGAIN" }); };
     const { value: raw, count } = cookieOf(req), via = this.via, now = this.clock.now();
     // Break m2: two cookies by this name (one planted from a sibling host): neither is trusted, and neither is cleared.
     if (count > 1) return problem(401, "Sign in again", SIGN_IN_AGAIN_WORDS, { code: "REFRESH_COOKIE_DUPLICATE" });
     const k = raw ? this.opened(raw) : null;
-    if (!k) return again();
+    if (!k) return again(raw ? "emptyCookie" : "noCookie");
+    kind = k.c === "passkey" ? "a passkey session" : `a ${k.via} password session`;
     // The idle rule (AG-1-56): unused for more than 28 days → sign in again. A last_used in the future is refused too.
-    if (now - k.l > IDLE_MS || k.l > now + 60_000) return again();
+    if (now - k.l > IDLE_MS || k.l > now + 60_000) return again("idle");
     // The session must still be live in our tables before the provider is asked.
     const staff = await this.staffOf(k.s);
-    if (!staff || staff.status !== "ACTIVE" || staff.firmStatus !== "ACTIVE_LIKE") return again();
-    if (staff.revokedAt !== null && k.a <= staff.revokedAt) return again();
+    if (!staff || staff.status !== "ACTIVE" || staff.firmStatus !== "ACTIVE_LIKE") return again("inactive");
+    if (staff.revokedAt !== null && k.a <= staff.revokedAt) return again("ended");
     let token: string, expiresIn: number, rotated: string | null = k.r;
     if (via === "local") {
       token = (this.id.port as LocalIdentity).issue(k.s, { authTimeMs: k.a, secondStep: true }); expiresIn = 3600;
     } else {
-      if (!(this.port instanceof CognitoSignIn)) return again();
-      const out = await this.port.refresh(k.r!);
-      if (!out.ok) return again();
+      // Part 4 (concept M2): a passkey session's refresh token refreshes only through the Passkey client, with SECRET_HASH.
+      const out = k.c === "passkey" ? (this.passkeys instanceof CognitoPasskeys && this.passkeys.ready ? await this.passkeys.refresh(k.u!, k.r!) : null)
+        : this.port instanceof CognitoSignIn ? await this.port.refresh(k.r!) : null;
+      if (!out) return again(k.c === "passkey" ? "noPasskeys" : "notCognito");
+      if (!out.ok) return again("providerRefused");
       token = out.token; expiresIn = out.expiresIn; rotated = out.refreshToken ?? k.r;
       // The refreshed token must be this session's: the same person and the same sign-in time (so it records no sign-in).
       // Break m1: Cognito's signing keys out of reach is an outage (503, the cookie kept), not a refused session.
       let who;
-      try { who = await this.id.port.verify(token); } catch (e) { if (e instanceof IdentityRefused && e.code === KEYS_UNAVAILABLE) return busy(); return again(); }
-      if (!("identitySubject" in who.lookup) || !staff.subject || who.lookup.identitySubject.toLowerCase() !== staff.subject.toLowerCase() || Math.round(who.authTime * 1000) !== k.a) return again();
+      try { who = await this.id.port.verify(token); } catch (e) { if (e instanceof IdentityRefused && e.code === KEYS_UNAVAILABLE) return busy(); return again("unverified"); }
+      if (!("identitySubject" in who.lookup) || !staff.subject || who.lookup.identitySubject.toLowerCase() !== staff.subject.toLowerCase()) return again("otherPerson");
+      if (Math.round(who.authTime * 1000) !== k.a) return again("otherSignIn");
     }
     // The guard's own checks on the new token, as every request gets them (a change between the read above and now).
     try { await this.id.authenticate(token); } catch (e) {
-      if (e instanceof HttpException && e.getStatus() === 401) return (e.getResponse() as { code?: unknown })?.code === KEYS_UNAVAILABLE ? busy() : again();
+      if (e instanceof HttpException && e.getStatus() === 401) { const code = (e.getResponse() as { code?: unknown })?.code; return code === KEYS_UNAVAILABLE ? busy() : again("guardRefused", typeof code === "string" ? code.replace(/[^A-Z_]/g, "").slice(0, 40) : "no code"); }
       throw e;
     }
     return { token, expiresIn, k, rotated };

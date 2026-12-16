@@ -6,7 +6,7 @@ import { Controller, Get, Headers, HttpException, HttpStatus, Inject, Injectable
 import { KIND_WORDS, ReviewQueueQuery, type QueueFilter, type QueueItem, type QueueKind, type ReviewQueue } from "../../contracts/review-queue.ts";
 import { problemFromZod } from "../../contracts/programs.ts";
 import { buildSnapshots, effective, type Snapshot } from "../../engine/snapshot.ts";
-import { ACTORS, actorOf, Db, Workspace, type Actor } from "./core.ts";
+import { ACTORS, actorOf, Db, sameActor, Workspace, type Actor } from "./core.ts";
 import { Studio } from "./studio.ts";
 import { KIND_NOUN, actionWord, unapprovedWhy, acceptsView, roleView, unapprovedOf } from "./library-changes.ts";
 import { fillsView } from "./who-fills.ts";
@@ -32,7 +32,7 @@ import { normaliseCode } from "../../contracts/form-library.ts";
 import { Programs } from "./programs.ts";
 import { formCombinations } from "./where-used.ts";
 import { needsYouItems } from "../../engine/setup-checklist.ts";
-import { nextStepHref, STEP_LABEL, type ItemKind } from "../../contracts/setup-checklist.ts";
+import { NO_SCREEN_YET, nextStepHref, STEP_LABEL, type ItemKind } from "../../contracts/setup-checklist.ts";
 
 /** UX-A part 2: next steps that already have their own row here (AI proposals, AI work running, a new edition held,
  *  a submission to sign or release), so a combination's setup row never repeats them. */
@@ -52,8 +52,6 @@ export function setupRowWords(s: { live: boolean; blockers: { n: number; first: 
   ].filter(Boolean);
   return parts.length ? `${parts.join(". ")}.` : "Open its setup to see what is left.";
 }
-/** Steps no screen offers yet (N8: the checklist page's confirmation, who can apply): never named as a row's next step. */
-const NO_SCREEN_YET: readonly ItemKind[] = ["confirm_pages", "choose_pages", "confirm_people"];
 
 const nameOf = (id: string | null | undefined) => (id ? ACTORS.find((a) => a.id === id)?.name ?? "A person" : null);
 const holds = (a: Actor, duty: string) => (a.duties as readonly string[]).includes(duty);
@@ -84,8 +82,9 @@ export class ReviewQueueService {
     const items = found.filter((i) => filter === "all" || i.state === filter).sort((a, b) => ORDER[a.state] - ORDER[b.state] || a.at.localeCompare(b.at));
     // UX-A part 2: combinations whose release is blocked, whoever fixes it (none under ?form=: those rows belong to no form).
     const blocked = code ? 0 : all.filter((i) => i.kind === "setup" && i.id.endsWith(":blocked")).length;
-    // Review M3: combinations whose only red "to fix" is "Nothing to release yet" are counted for the empty state.
-    const notSetUp = code ? 0 : (await this.programs.setupStates()).filter((s) => s.blockers.n === 1 && s.blockers.empty).length;
+    // Review M3: combinations with nothing to release yet and nothing else to fix are counted for the empty state (PL-19:
+    // "Nothing to release yet" is not in blockers.n, the one count).
+    const notSetUp = code ? 0 : (await this.programs.setupStates()).filter((s) => s.blockers.n === 0 && s.blockers.empty).length;
     return { items, counts, kinds, blocked, notSetUp };
   }
 
@@ -190,7 +189,7 @@ export class ReviewQueueService {
       const snaps = await buildSnapshots(this.db, workspaceId, open.map((s) => s.combinationId), "draft");
       const gates = await this.studio.releaseGates(open.map((s) => ({ combinationId: s.combinationId, sha256: snaps.get(s.combinationId)!.sha256 })));
       for (const s of open) {
-        const c = combo.get(s.combinationId), gate = gates.get(s.combinationId)!, mine = s.submittedBy === actor.id;
+        const c = combo.get(s.combinationId), gate = gates.get(s.combinationId)!, mine = sameActor(s.submittedBy, actor.id);
         const changes = (s.changeSummary as unknown[]).length, href = `/c/${s.combinationId}/review`;
         const base = { id: `submission:${s.id}`, kind: "release" as const, title: c?.path ?? "A combination", by: nameOf(s.submittedBy), at: s.submittedAt.toISOString(), cost_usd: null, forms: formsOfCombination(s.combinationId), combination: s.combinationId };
         // Review Must 1: the same new-field check as both release routes, so "Release" is never offered on a refusal.
@@ -206,7 +205,7 @@ export class ReviewQueueService {
     // Shared fields by name (Screen 04 M1): the key stays under Details.
     const names = new Map((merges.length ? await this.db.canonicalField.findMany({ where: { workspaceId, canonicalFieldKey: { in: merges.flatMap((m) => [m.keepKey, m.mergeKey]) } }, orderBy: { version: "desc" }, select: { canonicalFieldKey: true, label: true } }) : []).reverse().map((f) => [f.canonicalFieldKey, f.label ?? f.canonicalFieldKey]));
     for (const m of merges) {
-      const mine = m.proposedBy === actor.id, gone = names.get(m.mergeKey) ?? m.mergeKey, keep = names.get(m.keepKey) ?? m.keepKey;
+      const mine = sameActor(m.proposedBy, actor.id), gone = names.get(m.mergeKey) ?? m.mergeKey, keep = names.get(m.keepKey) ?? m.keepKey;
       out.push({ id: `merge:${m.id}`, kind: "merge", title: `${gone} → ${keep}`, by: nameOf(m.proposedBy), at: m.proposedAt.toISOString(), cost_usd: null, forms: formsOfFields([m.keepKey, m.mergeKey]), combination: null,
         what: `Merge two shared fields: "${gone}" goes away and redirects to "${keep}". Reason: ${m.reason}`,
         ...(holds(actor, "review") && !mine ? { state: "needs" as const, waiting_on: null, next: { label: "Approve or reject the merge", href: `/review/merge/${m.id}`, note: null } } : { state: "waiting" as const, waiting_on: mine ? "You proposed it; a different person approves or rejects it." : "A content publisher approves or rejects it.", next: null }) });
@@ -232,7 +231,7 @@ export class ReviewQueueService {
       const where = h.combinationId ? `/c/${h.combinationId}?show=held` : "/library/forms";
       const label = h.editionLabel ?? h.code ?? h.fileName;
       if (h.outcome === "held") {
-        const mine = h.createdBy === actor.id;
+        const mine = sameActor(h.createdBy, actor.id);
         // Review Must 6: the second person cannot approve until the uploader records the IRCC page, so that is the
         // uploader's step.
         const noPage = !h.irccPage;
@@ -267,14 +266,14 @@ export class ReviewQueueService {
     for (const c of changes) if (c.batchId && c.status === "WAITING") perBatch.set(c.batchId, [...(perBatch.get(c.batchId) ?? []), c]);
     for (const [batchId, list] of perBatch) {
       if (list.length < 2) { perBatch.delete(batchId); continue; }
-      const mine = list.some((c) => c.proposedBy === actor.id || c.appliedBy === actor.id);
+      const mine = list.some((c) => sameActor(c.proposedBy, actor.id) || sameActor(c.appliedBy, actor.id));
       out.push({ id: `change-batch:${batchId}`, kind: "library_change", title: `${plural(list.length, "new library item")} from one review decision`, by: nameOf(list[0].proposedBy), at: list[0].proposedAt.toISOString(), cost_usd: null, forms: [...new Set(list.flatMap(formsOfChange))].sort(), combination: null,
         what: `${list.slice(0, 3).map((c) => `"${c.label ?? c.key}"`).join(", ")}${list.length > 3 ? ` and ${list.length - 3} more` : ""}: approve or return them together.`,
         ...(holds(actor, "review") && !mine ? { state: "needs" as const, waiting_on: null, next: { label: `Approve or return ${plural(list.length, "item")}`, href: `/review/batch/${batchId}`, note: null } } : { state: "waiting" as const, waiting_on: mine ? "You accepted them; a different person approves or returns them." : "A content publisher approves or returns them.", next: null }) });
     }
     for (const c of changes) {
       if (c.batchId && perBatch.has(c.batchId) && c.status === "WAITING") continue;
-      const mine = c.proposedBy === actor.id, word = KIND_NOUN[c.kind] ?? c.kind.replace("_", " ");
+      const mine = sameActor(c.proposedBy, actor.id), word = KIND_NOUN[c.kind] ?? c.kind.replace("_", " ");
       const acc = c.kind === "form_accepts" ? acceptsView(c) : null; // C11.18: plain words, before → after
       const fil = c.kind === "placement_fills" ? fillsView(c) : null; // C4.9 (runtime lane, P-97)
       const bgd = c.kind === BACKGROUND_KIND ? backgroundWhat(c) : null; // B154 (runtime lane, P-97, P-244)

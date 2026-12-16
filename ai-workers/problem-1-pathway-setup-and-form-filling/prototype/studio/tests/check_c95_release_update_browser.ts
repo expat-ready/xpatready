@@ -17,6 +17,7 @@ import { chromium, type Locator } from "playwright";
 import { AUTHOR, CLIENT, OFFICER, PORT, call, sql } from "../acceptance/lib/m3.ts";
 import { sampleRelease } from "../acceptance/lib/sample-release.ts";
 import launchLib from "../acceptance/lib/launch-options.cjs";
+import caseDetails from "./lib/case-details.cjs"; // PL-22-K5: the release pill is in the case's Details
 
 const BASE = `http://localhost:${PORT}`, STUDIO = join(import.meta.dirname, "..");
 const SHOTS = join(STUDIO, "..", "..", "product", "screens", "B145", "screenshots"); mkdirSync(SHOTS, { recursive: true });
@@ -113,7 +114,8 @@ const focusedMoved = await p.waitForFunction(() => document.activeElement?.id ==
 await settle();
 ok("C9.5 BR-5, BR-6: Move writes revision 2 on the newest release; the toast counts what it did (to fill again, press Fill); Prepare application shows the groups and takes focus",
   pins() === 2 && /Moved to Release \d+\..*to fill again \(press Fill\)/.test(toast) && focusedMoved, { pins: pins(), toast, focusedMoved });
-ok("C9.5 BR-1: the case header now reads the new release", /Release \d+/.test(await p.locator("h1").innerText()) && !(await notice().count()));
+await caseDetails.openCaseDetails(p);
+ok("C9.5 BR-1: the case's release (in Details, PL-22-K5) now reads the new release", /Release \d+/.test(await p.locator("[data-case-release]").first().innerText()) && !(await notice().count()));
 await state("moved-prepare", "[data-release-moved]");
 const before = await count("fill_again");
 const fillBtn = p.locator("[data-release-fill]").first(), copyId = await fillBtn.getAttribute("data-release-fill");

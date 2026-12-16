@@ -235,10 +235,10 @@ try {
   const open = items(p).first().locator("[data-needs-you-open]");
   await reach(p, open); await p.keyboard.press("Enter");
   await p.waitForURL(`${BASE}/cases/${CASE}`, { timeout: 30_000 });
-  const h = p.locator("[data-case-number-h]"); await h.waitFor({ timeout: 60_000 });
+  const h = p.locator("[data-case-number-h]"); await h.waitFor({ state: "attached", timeout: 60_000 });   // PL-22-K5: in the case's Details
   const n3 = await needs(TO);
   ok("PF-18h DW3: opening it marks it read, then lands on that case's page with its number in the header; Home's list no longer has it",
-    (await h.innerText()).trim() === NUMBER && rowsOf(OFF) === 0 && n3.body?.total === 0, { header: await h.innerText(), n3: n3.text.slice(0, 200) });
+    (await h.textContent() ?? "").trim() === NUMBER && rowsOf(OFF) === 0 && n3.body?.total === 0, { header: await h.textContent(), n3: n3.text.slice(0, 200) });
   await shot(p, "4-case-page-1440");
   const nr = await needs(TR);
   ok("PF-18h DW3 fail: the representative's item for the same deadline stays unread on their Home (each person reads their own)",
@@ -269,9 +269,11 @@ try {
   await pm.context().close();
 
   // ---------------------------------------------------------------------------------------------- landing and menu
-  const pl = await tab(TO); await pl.goto(`${BASE}/account`); await pl.locator('nav[aria-label="My account"] [data-account-section="/home"]').waitFor({ timeout: 60_000 });
-  await pl.locator('nav[aria-label="My account"] [data-account-section="/home"]').click(); await pl.waitForURL(`${BASE}/home`); await section(pl).waitFor();
-  ok("PF-18h: Home is the first entry of the staff menu and opens the Home page", (await pl.locator('nav[aria-label="My account"] a').first().getAttribute("data-account-section")) === "/home");
+  const pl = await tab(TO); await pl.goto(`${BASE}/account`); await pl.locator('[data-staff-menu] [data-account-section="/home"]').waitFor({ timeout: 60_000 });
+  await pl.locator('[data-staff-menu] [data-account-section="/home"]').click(); await pl.waitForURL(`${BASE}/home`); await section(pl).waitFor();
+  // ADOPT-05 (Q1 (A)): Home heads the Work group, so it is still the menu's first entry.
+  ok("PF-18h: Home is the first entry of the staff menu (the Work group's first) and opens the Home page", (await pl.locator('[data-staff-menu] a').first().getAttribute("data-account-section")) === "/home"
+    && (await pl.locator('[data-staff-menu] nav[aria-label="Work"] a').first().getAttribute("data-account-section")) === "/home");
   await pl.context().close();
   ok("PF-18h: no page error in any tab", errs.length === 0, errs);
 } catch (e) {

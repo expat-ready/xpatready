@@ -198,13 +198,17 @@ export function StructurePage() {
 
   return (
     <TipProvider>
-      {fromPrograms ? <Link to="/" className="mb-2 inline-flex items-center gap-1 text-sm font-medium text-text-link hover:underline" data-back-programs><ChevronLeft className="size-4" aria-hidden />Back to Immigration programs</Link> : null}
+      {fromPrograms ? <Link to="/content" className="mb-2 inline-flex items-center gap-1 text-sm font-medium text-text-link hover:underline" data-back-programs><ChevronLeft className="size-4" aria-hidden />Back to Immigration programs</Link> : null}
       <div className="mb-3 flex flex-wrap items-center gap-2">
         <h1 className="text-2xl font-semibold">Program structure</h1>
-        <Tip focusable tip="Every Pathway, Program, Category and Sub-category is created here, and only here. Each combination it defines appears on Immigration programs, where its setup starts."><span className="text-text-muted outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"><Info className="size-4" aria-label="About the Program structure" /></span></Tip>
+        {/* PL-22-K4 (Lead 17, A630): the intro line and the level legend live in this tip, word for word, not above the tree. */}
+        <Tip focusable tip={<span className="block space-y-1.5" data-structure-about>
+          <span className="block">Every Pathway, Program, Category and Sub-category is created here, and only here. Each combination it defines appears on Immigration programs, where its setup starts.</span>
+          <span className="block" data-intro>Where every combination sits: Pathway › Program › Category › Sub-category. The order here is the order on Immigration programs.</span>
+          {list.data && !list.data.empty ? <span className="block" data-legend><span className="flex flex-wrap items-center gap-x-3">{(["pathway", "program", "category", "subCategory"] as const).map((l) => <span key={l} className="inline-flex items-center gap-1"><LevelMark level={l} tip={false} />{LEVEL_WORD[l]}</span>)}</span><span className="block">Numbers show the order on this page, not IRCC codes.</span></span> : null}
+        </span>}><span className="text-text-muted outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"><Info className="size-4" aria-label="About the Program structure" /></span></Tip>
         <span className="flex-1" />
         <Tip tip={canAuthor ? "Add a Pathway, Program, Category or Sub-category, or a whole line at once. Pick what exists or type a new name." : AUTHOR_ONLY}><span><Button disabled={!canAuthor} onClick={openAdd} data-add-open><Plus /> Add</Button></span></Tip>
-        <p className="w-full text-sm text-text-muted">Where every combination sits: Pathway › Program › Category › Sub-category. The order here is the order on Immigration programs.</p>
       </div>
 
       {/* The filter bar (R3-6): the same pattern as Immigration programs. */}
@@ -281,7 +285,6 @@ export function StructurePage() {
             </> : null}
           </p>
         ) : null}
-        {list.data && !list.data.empty ? <p className="flex flex-wrap items-center gap-x-3.5 text-xs text-text-muted" data-legend>{(["pathway", "program", "category", "subCategory"] as const).map((l) => <span key={l} className="inline-flex items-center gap-1"><LevelMark level={l} tip={false} />{LEVEL_WORD[l]}</span>)}<span>· Numbers show the order on this page, not IRCC codes.</span></p> : null}
       </div>
       {note ? <p role={note.ok ? "status" : "alert"} className={cn("mt-2 text-sm", note.ok ? "text-text-ok" : "text-text-danger")} data-page-note>{note.text}{note.ok ? undo.link : null}</p> : null}
 
@@ -308,7 +311,7 @@ export function StructurePage() {
                     {shut ? null : !(kids.get(p.key) ?? []).some((x) => shown.has(x.key)) ? <p className="py-2 pl-10 text-sm text-text-muted" data-empty-pathway>Nothing under it yet. Use Add to add a program.</p> : (kids.get(p.key) ?? []).filter((x) => shown.has(x.key)).map((g) => {
                       const gShut = closed.has(g.key);
                       return (
-                        <div key={g.key} className="mb-2 ml-6 rounded-lg border border-border bg-surface-raised last:mb-0" data-block={g.key}>
+                        <div key={g.key} className="mb-2 ml-6 rounded-lg border border-border bg-surface-raised last:mb-0 max-sm:ml-2" data-block={g.key}>
                           <Row {...rowProps(g)} open={!gShut} onToggle={() => setClosed((c) => toggle(c, g.key))} meta={many(leafCount(g.key), "combination", "combinations")} />
                           {gShut ? null : !(kids.get(g.key) ?? []).some((x) => shown.has(x.key)) ? <p className="border-t border-border py-2 pl-12 text-sm text-text-muted" data-empty-program>Nothing under it yet. Use Add to add a category.</p> : (kids.get(g.key) ?? []).filter((x) => shown.has(x.key)).map((c) => {
                             const subs = (kids.get(c.key) ?? []).filter((x) => shown.has(x.key)), cShut = closed.has(c.key);
@@ -357,10 +360,12 @@ export function StructurePage() {
 const toggle = (s: Set<string>, k: string) => { const n = new Set(s); if (n.has(k)) n.delete(k); else n.add(k); return n; };
 /** The row grid: name, status, cases may be opened from, Used by (1280 px and wider, panel closed: minor 6), actions. */
 const GRID = (wide: boolean, list?: boolean) => cn("grid items-center gap-x-2", list ? (wide ? "grid-cols-[3.5rem_minmax(0,1fr)_8rem_10rem_7rem_9.5rem] max-xl:grid-cols-[3.5rem_minmax(0,1fr)_10rem_9.5rem]" : "grid-cols-[3.5rem_minmax(0,1fr)_10rem_9.5rem]")
-  : (wide ? "grid-cols-[minmax(0,1fr)_8rem_10rem_7rem_9.5rem] max-xl:grid-cols-[minmax(0,1fr)_7rem_8rem_9.5rem]" : "grid-cols-[minmax(0,1fr)_7rem_8rem_9.5rem]"));
+  : (wide ? "grid-cols-[minmax(0,1fr)_8rem_10rem_7rem_9.5rem] max-xl:grid-cols-[minmax(0,1fr)_7rem_8rem_9.5rem]" : "grid-cols-[minmax(0,1fr)_7rem_8rem_9.5rem]"),
+  // Under 640 px the row stacks (PL-22-K4, UX-9; WCAG 1.4.10): the name on its own line, then the state and the actions.
+  list ? "max-sm:grid-cols-[2.5rem_minmax(0,1fr)]" : "max-sm:grid-cols-[minmax(0,1fr)_auto]");
 function Heads({ wide, first, list }: { wide: boolean; first: string; list?: boolean }) {
   return (
-    <div className={cn(GRID(wide, list), "py-1.5 text-xs font-medium text-text-muted", list ? "border-b border-border px-3" : "pl-3 pr-[1.375rem]")} aria-hidden data-line-heads>
+    <div className={cn(GRID(wide, list), "py-1.5 text-xs font-medium text-text-muted max-sm:hidden", list ? "border-b border-border px-3" : "pl-3 pr-[1.375rem]")} aria-hidden data-line-heads>
       {list ? <span>No.</span> : null}<span>{first}</span><span>Status{list ? <span className="xl:hidden"> · cases from</span> : null}</span><span className={cn(list && (wide ? "max-xl:hidden" : "hidden"))}>Cases may be opened from</span>{wide ? <span className="max-xl:hidden">Used by</span> : null}<span className="text-right"><span className="sr-only">Actions</span></span>
     </div>
   );
@@ -382,7 +387,7 @@ function Row({ n, num, selected, current, justAdded, canAuthor, words, onEdit, o
     <div role="group" aria-label={`${num ? `${num} ` : ""}${LEVEL_WORD[n.level]} ${n.label}`} data-row={n.key} data-level={n.level} onKeyDown={onKey}
       className={cn(GRID(wide, list), "min-h-10 px-3 py-1", !list && level >= 2 && "border-t border-border", list && "border-t border-border first-of-type:border-t-0", selected && "bg-primary/10", n.retired && "text-text-muted")}>
       {list ? numText : null}
-      <div className={cn("flex min-w-0 items-center gap-1.5", !list && ["", "", "pl-6", "pl-12"][level])}>
+      <div className={cn("flex min-w-0 items-center gap-1.5", !list && ["", "", "pl-6 max-sm:pl-3", "pl-12 max-sm:pl-6"][level], !list && "max-sm:col-span-full")}>
         {!list ? (open !== undefined ? <button type="button" tabIndex={-1} aria-expanded={open} aria-label={`${open ? "Collapse" : "Expand"} ${n.label}`} onClick={onToggle} className="flex size-5 shrink-0 items-center justify-center rounded text-text-muted hover:bg-text/5"><FoldArrow open={open} className="size-4" /></button> : <span className="size-5 shrink-0" />) : null}
         {!list ? numText : null}
         {list && trail ? <TrailText parts={trail} words={words} /> : <>
@@ -395,25 +400,27 @@ function Row({ n, num, selected, current, justAdded, canAuthor, words, onEdit, o
         </>}
         {justAdded ? <span className="shrink-0 rounded-full bg-ok/15 px-2 py-0.5 text-xs font-semibold text-text-ok" data-just-added>Just added</span> : null}
       </div>
-      <div className="flex min-w-0 flex-wrap items-center gap-1">
+      <div className={cn("flex min-w-0 flex-wrap items-center gap-1", list ? "max-sm:col-start-2" : "max-sm:col-start-1 max-sm:row-start-2")}>
         {n.pending?.status === "RETURNED" ? <Tip tip={TIP.returned}><span><Pill tone="danger">{RETURNED_LABEL[n.pending.action]}</Pill></span></Tip>
           : n.pending ? <Tip tip={`Sent to a second person on To review. ${n.pending.action === "DELETE" ? "It is deleted when approved." : "It takes effect with the next release after approval."}`}><span><Pill tone="warn">{PENDING_WORD[n.pending.action]}</Pill></span></Tip> : null}
         {n.retired ? <Pill tone="neutral"><Archive className="size-3" aria-hidden /> Retired</Pill> : leaf && !n.pending ? (c!.id ? (c!.retired ? <Pill tone="neutral">Retired</Pill> : <StatusChip status={c!.status} text={c!.statusText} />)
           : <Tip tip="Added to the Program structure; no setup yet. Start it from its card on Immigration programs or its details."><span className="inline-flex items-center rounded-full border border-dashed border-border-strong px-2 py-0.5 text-xs font-semibold text-text-muted">Not started</span></Tip>) : null}
         {list && leaf ? <span className={cn("w-full text-xs text-text-muted", wide && "xl:hidden")} data-loc-stacked>{locWords(n.allowedLocations)}</span> : null}
       </div>
-      <span className={cn("text-xs text-text-muted", list && (wide ? "max-xl:hidden" : "hidden"))} data-loc>{leaf ? <Tip tip={LOC_TIP}><span>{locWords(n.allowedLocations)}</span></Tip> : null}</span>
+      <span className={cn("text-xs text-text-muted", list && (wide ? "max-xl:hidden" : "hidden"), !list && "max-sm:col-span-full max-sm:pl-7")} data-loc>{leaf ? <Tip tip={LOC_TIP}><span>{locWords(n.allowedLocations)}</span></Tip> : null}</span>
       {wide ? <span className="text-xs text-text-muted max-xl:hidden" data-used-by-line>{leaf ? <Tip tip={USED_TIP}><span><span className="sr-only">Used by: </span>{usedBy(c)}</span></Tip> : null}</span> : null}
       <RowAction kind={a.kind} why={why} tip={a.kind === "DELETE" ? TIP.DELETE(a.below.length, a.immediate) : a.kind === "RETIRE" ? TIP.RETIRE(a.withCombination) : a.kind === "RESTORE" ? TIP.RESTORE : TIP.WITHDRAW(n.label)}
-        canEdit={canAuthor} name={n.label} tabIndex={tab} reasonId={reasonId} onEdit={onEdit} onAction={onAction} editTip={TIP.edit(leaf, canAuthor)} />
-      {/* The reason a state greys the action, as visible text under the row (P-116 amended); a reader's is the tooltip. */}
+        canEdit={canAuthor} name={n.label} tabIndex={tab} reasonId={reasonId} onEdit={onEdit} onAction={onAction} editTip={TIP.edit(leaf, canAuthor)}
+        reasonOnControl onWhere={canAuthor && a.why && (a.kind === "DELETE" || a.kind === "RETIRE") ? onEdit : undefined} className={list ? "max-sm:col-start-2 max-sm:justify-start" : "max-sm:col-start-2 max-sm:row-start-2"} />
+      {/* The reason a state greys the action is on the control (PL-22-K4, A631): shown on focus and hover as text, announced
+          through aria-describedby; no line under the row. "See where used" is a visible link beside it (QA-1126) and opens
+          the same Where used panel as Edit. */}
       {/* A returned change (QA-59): who returned it and why, as visible text, with Send again beside the row's Withdraw. */}
       {n.pending?.status === "RETURNED" ? (
-        <p className={cn("col-span-full -mt-0.5 pb-0.5 text-xs text-text-danger", list ? "pl-[4.25rem]" : ["pl-[3.25rem]", "pl-[3.75rem]", "pl-[5.5rem]", "pl-[7rem]"][level])} data-returned>
+        <p className={cn("col-span-full -mt-0.5 pb-0.5 text-xs text-text-danger", list ? "pl-[4.25rem] max-sm:pl-[3rem]" : ["pl-[3.25rem]", "pl-[3.75rem]", "pl-[5.5rem]", "pl-[7rem]"][level], "max-sm:pl-7")} data-returned>
           {SAY.returnedNote(n.pending.by, n.pending.note)}
           {canAuthor && n.pending.mine ? <button type="button" onClick={onSendAgain} className="ml-2 rounded font-semibold text-text-link underline underline-offset-2 outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50" data-send-again>Send again</button> : null}
         </p>) : null}
-      {canAuthor && a.why ? <BlockedLine id={reasonId} text={a.why} onWhere={onEdit} className={cn("col-span-full -mt-0.5 pb-0.5", list ? "pl-[4.25rem]" : ["pl-[3.25rem]", "pl-[3.75rem]", "pl-[5.5rem]", "pl-[7rem]"][level])} /> : null}
     </div>
   );
 }
@@ -515,7 +522,7 @@ function DetailPanel({ node, num, type, siblings, leaf, leaves, canAuthor, onClo
   const i = active.findIndex((s) => s.key === node.key);
   const no = !canAuthor ? AUTHOR_ONLY : null;
   return (
-    <aside ref={fit} data-panel aria-label={`${node.label} details`} className="fixed bottom-4 right-0 top-14 z-40 flex w-full max-w-[440px] flex-col border-l border-border bg-surface-raised shadow-xl xl:sticky xl:top-20 xl:z-auto xl:max-w-none xl:rounded-xl xl:border xl:shadow-sm">
+    <aside ref={fit} data-panel aria-label={`${node.label} details`} className="fixed bottom-4 right-0 top-[calc(3.5rem+var(--sample-ribbon-h,0px))] z-40 flex w-full max-w-[440px] flex-col border-l border-border bg-surface-raised shadow-xl xl:sticky xl:top-20 xl:z-auto xl:max-w-none xl:rounded-xl xl:border xl:shadow-sm">
       <div className="flex items-start gap-2 border-b border-border px-5 py-3">
         <div className="min-w-0 flex-1"><h2 className="break-words text-lg font-semibold">{num ? <span className="mr-1.5 text-sm tabular-nums text-text-muted" data-panel-num>{num}</span> : null}{node.label}</h2><p className="text-xs text-text-muted">{LEVEL_WORD[node.level]}{leaf ? " · combination" : ""}{node.retired ? " · Retired" : ""}</p></div>
         <Button size="icon" variant="ghost" aria-label="Close the details" onClick={onClose}><X /></Button>

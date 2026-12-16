@@ -32,7 +32,12 @@ const WHAT: Record<string, string> = {
   "case-stage-deadline": "A stage deadline",
   "case-milestone-deadline": "A government step is due",
   "payment-account-disconnected": "Payment account disconnected",
+  "card-payment-disputed": "Card payment disputed",
+  "card-refund-failed": "Card refund failed",
   "retainer-declined": "A client declined a retainer",   // FO-5d (AG-5-68 r4)
+  "documents-chased": "A client was reminded about missing documents",   // AG11-DOCCHASE (R1.63, AG-11-15): the fixed chase went to a client on a file I own; the case is the row's label
+  "corporate-recruitment-due": "LMIA advertising reaches its minimum",   // CS-98c part 2 (AG-17-23): earliest recruitment complete; the case is the row's label
+  "corporate-submission-latest": "LMIA latest submission date is near",   // CS-98c part 2 (AG-17-24): the advertising expires after it; the case is the row's label
   "note-mention": "You were mentioned in a note",   // CS-NT1 part 4 (AG-13-22); the case is the row's label
   "deposit-request-prepared": "A deposit request is waiting for you",   // FO-7s3n (R1.60 j_60 W3b); the request and its client are the row's label
   "import-finished": "Your import finished",   // PF-10b part 2 (AG-18-22); the import is the row's label, its page says how it ended
@@ -40,6 +45,7 @@ const WHAT: Record<string, string> = {
   "files-scanner-down": "New files are waiting: the virus check is not answering",   // PF-F3 part 5 (SA-8-36): the scanner has not answered for 10 minutes; the firm's files wait, none is served
   "mailbox-failed": "A connected mailbox stopped working: check it in Connections",   // PF-19mc (R1.52, AG-16-16): a mailbox check found its access refused; it is not connected until it is reconnected
   "calendar-disconnected": "Your calendar needs reconnecting",   // FO-3s4 (R1.43, AG-4-43): my own calendar connection was refused; the row opens My account → Calendar
+  "lead-replied": "A lead or prospect you own emailed",   // PF-19mi part 3 (R1.52, AG-10-11, AG-10-69 rule 9): an email was filed by rule to my lead or prospect in a mailbox not my own; the record is the row's label
 };
 /** What happened, from the kind; a kind this screen does not know yet reads "Something needs you" (never a blank row). */
 export const whatOf = (kind: string) => WHAT[kind] ?? "Something needs you";

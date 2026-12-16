@@ -92,7 +92,7 @@ async function walk(label: string, ctxOpts: Parameters<typeof browser.newContext
   const card = page.locator("[data-other-sign-in]");
   await card.waitFor({ timeout: 15_000 });
   await card.getByLabel("Firm key").fill("sample-firm"); await card.getByLabel("Work email").fill(emailOf(OFFICER));
-  await card.getByRole("button", { name: "Sign in" }).click();
+  await card.getByRole("button", { name: "Sign in", exact: true }).click();
   await card.waitFor({ state: "detached", timeout: 30_000 });
   // Each chunk (1 MB) waits 600 ms before it leaves, so the cut lands mid-file (a slow line; the cut itself is the
   // browser's own offline switch, context.setOffline).
@@ -293,7 +293,7 @@ try {
   const focusAgain7 = await p7.waitForFunction((sel) => !!document.activeElement?.closest(sel), `${row7} [data-line-sign-in]`, { timeout: 5_000 }).then(() => true, () => false);
   ok("R1.64 W7: Upload chosen again while the sign-in shows puts focus back in the card (never the page body)", focusAgain7, await p7.evaluate(() => document.activeElement?.tagName));
   await card7.getByLabel("Firm key").fill("sample-firm"); await card7.getByLabel("Work email").fill(emailOf(OFFICER));
-  await card7.getByRole("button", { name: "Sign in" }).click(); await card7.waitFor({ state: "detached", timeout: 30_000 });
+  await card7.getByRole("button", { name: "Sign in", exact: true }).click(); await card7.waitFor({ state: "detached", timeout: 30_000 });
   const doc7 = bigPdf(6 * MB, "w7"), files7b = fileRows();
   const w7 = await cutOnScreen("w7-1440-checklist", ctx7, p7, row7, UPLOADS, async () => { await p7.locator(`${row7} [data-line-menu]`).click(); await uploadItem().click(); }, { name: "receipt.pdf", bytes: doc7 });
   ok("R1.64 W7: at 1440 px, on a checklist line, offline mid-upload the line says \"Upload paused: reconnecting\" and nothing is stored yet; back online \"Resumed, N%\" (N > 0), no refusal",
@@ -319,7 +319,7 @@ try {
   const card7c = p7.locator(`${row7c} [data-line-sign-in]`);
   const asked7c = await card7c.waitFor({ timeout: 30_000 }).then(() => true, () => false);
   const focus7c = asked7c && await p7.waitForFunction((sel) => !!document.activeElement?.closest(sel), `${row7c} [data-line-sign-in]`, { timeout: 5_000 }).then(() => true, () => false);
-  if (asked7c) { await card7c.getByLabel("Firm key").fill("sample-firm"); await card7c.getByLabel("Work email").fill(emailOf(OFFICER)); await card7c.getByRole("button", { name: "Sign in" }).click(); }
+  if (asked7c) { await card7c.getByLabel("Firm key").fill("sample-firm"); await card7c.getByLabel("Work email").fill(emailOf(OFFICER)); await card7c.getByRole("button", { name: "Sign in", exact: true }).click(); }
   const done7c = await p7.locator(`${row7c} [data-upload-words='done']`).waitFor({ timeout: 120_000 }).then(() => true, () => false);
   await p7.unroute(`**${UPLOADS}`); await p7.unroute(`**${UPLOADS}/*`);
   ok("R1.64 W7 (Copilot): a 401 mid-file asks for the sign-in on the line (focus in the card); signed in, the same upload resumes and finishes: one upload created, the file on the line once with the original's sha256",

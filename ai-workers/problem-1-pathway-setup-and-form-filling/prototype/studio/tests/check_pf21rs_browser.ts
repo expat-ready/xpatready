@@ -119,7 +119,7 @@ try {
   const c1 = await ctx(), p1 = await pageIn(c1);
   await p1.goto(`${BASE}/system/privacy/breaches`);
   ok("PF-21rs A1-1 fail: signed out, the Breaches page shows the console's sign-in card and no register row", await seen(p1, "[data-system-sign-in]") && (await p1.locator("[data-breach-row]").count()) === 0);
-  await p1.getByLabel("Work email").fill(OWNER); await p1.getByRole("button", { name: "Sign in" }).click();
+  await p1.getByLabel("Work email").fill(OWNER); await p1.getByRole("button", { name: "Sign in", exact: true }).click();
   const inPage = await heading(p1).waitFor({ timeout: 15_000 }).then(() => true, () => false);
   await p1.locator(`[data-breach-row="${two.body?.id}"]`).waitFor({ timeout: 10_000 }).catch(() => undefined);
   const menu = p1.getByRole("navigation", { name: "Console" });
@@ -272,11 +272,16 @@ try {
   await st.getByLabel("Root cause").fill("Sample: this tab's stale words"); await st.getByLabel("Reason for the audit line").fill("Sample: stale");
   await st.getByRole("button", { name: "Save the changes" }).click();
   await st.waitFor({ state: "hidden", timeout: 10_000 }).catch(() => undefined);
-  const staleSaid = await p1.locator("[data-done]").innerText({ timeout: 10_000 }).catch(() => "");
+  // QA-788: wait on the stale-save words themselves (bounded, the outcome judged), never the first [data-done] read.
+  const staleSaid = await p1.locator("[data-done]", { hasText: COPY.stale }).first().waitFor({ timeout: 10_000 }).then(() => p1.locator("[data-done]").first().innerText(), () => p1.locator("[data-done]").first().innerText({ timeout: 1_000 }).catch(() => "(no [data-done] words)"));
   const closed = !(await st.isVisible());
   // Round 2 (M1): the stale form is gone, so it cannot be saved again; Edit opens on the latest words.
   await p1.getByRole("button", { name: "Edit the record" }).click(); await st.waitFor();
-  const fresh = await st.getByLabel("Root cause").inputValue();
+  // QA-788: the page refetches the breach after the refused save; Edit can open a frame before the latest words land in
+  // Root cause. Wait for that state (bounded), then read the value once: stale words that stay still fail the step.
+  const rootCause = st.getByLabel("Root cause");
+  await p1.waitForFunction((want) => Array.from(document.querySelectorAll('[role="dialog"] textarea, [role="dialog"] input')).some((e) => (e as HTMLInputElement).value === want), "Sample: changed in another tab", { timeout: 10_000 }).then(() => true, () => false);
+  const fresh = await rootCause.inputValue();
   await st.getByRole("button", { name: "Cancel" }).click(); await st.waitFor({ state: "hidden", timeout: 10_000 }).catch(() => undefined);
   ok("PF-21rs A2 fail (break M1, round 2): a breach changed elsewhere while Edit is open → nothing saved, Edit closes and the page says so; Edit opens again on the latest words",
     other.status === 200 && closed && staleSaid === COPY.stale && fresh === "Sample: changed in another tab" && sql(`select root_cause from plat_breach where id = '${w4.body?.id}'`) === "Sample: changed in another tab", { status: other.status, closed, staleSaid, fresh });
@@ -531,7 +536,7 @@ try {
   const c5 = await ctx(); await c5.addInitScript((x) => sessionStorage.setItem("xr-staff-session", JSON.stringify({ token: x, expiresAt: Date.now() + 3_600_000 })), tFirm);
   const p5 = await pageIn(c5); await p5.goto(`${BASE}/system/privacy/breaches`);
   const cardShown = await seen(p5, "[data-system-sign-in]");
-  await p5.getByLabel("Work email").fill(firmEmail); await p5.getByRole("button", { name: "Sign in" }).click();
+  await p5.getByLabel("Work email").fill(firmEmail); await p5.getByRole("button", { name: "Sign in", exact: true }).click();
   const firmRefused = await p5.locator("[data-system-sign-in-error]").innerText({ timeout: 10_000 }).catch(() => "");
   ok("PF-21rs W5 fail (b): a firm Owner's browser on Breaches sees the console's sign-in card and no register data; the card refuses their email and keeps no session",
     cardShown && (await p5.locator("[data-breach-row]").count()) === 0 && !(await p5.locator("body").innerText()).includes(String(two.body?.description ?? "-")) && firmRefused.length > 0

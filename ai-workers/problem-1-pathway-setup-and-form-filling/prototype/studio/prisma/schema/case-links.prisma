@@ -1,0 +1,34 @@
+// case-links.prisma — links between two cases of one firm. Owner: the runtime lane (case side).
+// One file per area (DB-SPLIT, studio/DEVELOPING.md): a new module adds its own file here; never edit another area's file without its owner.
+// RQ-07 part 1 (R1.3; AG-7-53 r1-r6, AG-7-1 r9(b), P-492 (2); design/rq-rows-shape-2026-11-24.md §3): the table and its
+// API (api/src/case-links.ts), no screen. Migration 20261212160000_shared__rq07_case_links (named `shared` until
+// migration-slots.py `mergify --write` gives this new file its own slot). The back-relations are the two lines on
+// cases.prisma's Case (linksFrom, linksTo).
+
+/// A link between two cases of one firm (AG-7-53 `CaseLink`). Never deleted: it ends, ACTIVE → ENDED once, with when
+/// and by whom (trigger case_link_guard; a direct DELETE is refused, only a case's own removal takes its links). Both
+/// cases are keyed by (case id, firm_id) into runtime_case, so a link across firms cannot be written, even by SQL.
+/// kind: WORKER_PERMIT (an LMIA position to the worker's individual case), REAPPLICATION_OF, STREAM_CHANGED (AG-7-53
+/// rule 1), RELATED (a new engagement for the same household, P-492 (2); Lead 6 on #6546). from → to reads "from is a
+/// <kind> to": the new case is `from` for REAPPLICATION_OF and STREAM_CHANGED. One ACTIVE link per pair of cases and kind,
+/// whichever way round (a partial unique index in the migration). created_by / ended_by: `staff:<staff id>`.
+model CaseLink {
+  id         String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  firmId     String    @map("firm_id") @db.Uuid
+  fromCaseId String    @map("from_case_id") @db.Uuid
+  toCaseId   String    @map("to_case_id") @db.Uuid
+  kind       String
+  /// ACTIVE · ENDED
+  status     String    @default("ACTIVE")
+  createdBy  String    @map("created_by")
+  createdAt  DateTime  @default(now()) @map("created_at") @db.Timestamptz
+  endedAt    DateTime? @map("ended_at") @db.Timestamptz
+  endedBy    String?   @map("ended_by")
+
+  fromCase Case @relation("CaseLinkFrom", fields: [fromCaseId, firmId], references: [id, firmId], onDelete: Cascade, onUpdate: Restrict)
+  toCase   Case @relation("CaseLinkTo", fields: [toCaseId, firmId], references: [id, firmId], onDelete: Cascade, onUpdate: Restrict)
+
+  @@index([firmId, fromCaseId])
+  @@index([firmId, toCaseId])
+  @@map("case_link")
+}

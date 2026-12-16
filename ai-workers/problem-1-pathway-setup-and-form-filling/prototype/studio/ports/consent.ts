@@ -104,6 +104,9 @@ export const WithdrawInput = z.strictObject({
   via: WithdrawalVia,
   by: AuditActor,
   at: At.optional(),
+  /** What made the withdrawal, as `<table>:<id>` (a STOP reply: `fo_wa_message:<id>`), kept on the row as evidence.
+   *  Optional: a withdrawal without one is stored as before (Lead 58 on #5715, additive). */
+  sourceRef: Text(200).optional(),
 }).refine(purposeFits, PURPOSE_MSG);
 export type WithdrawInput = z.input<typeof WithdrawInput>;
 export type Withdrawn = { withdrawalId: string; withdrawn: number };
@@ -242,7 +245,7 @@ export async function sha256Hex(text: string): Promise<string> {
 }
 
 type FakeConsentRow = z.output<typeof ConsentRecordInput> & { id: string; givenAt: Date; withdrawnAt: Date | null; withdrawnVia: string | null };
-type FakeWithdrawal = { id: string; firmId: string; subject: Subject; channel: Channel; purpose: Purpose; via: string; at: Date };
+type FakeWithdrawal = { id: string; firmId: string; subject: Subject; channel: Channel; purpose: Purpose; via: string; at: Date; sourceRef: string | null };
 type FakeWording = { id: string; firmId: string; channel: Channel; purpose: Purpose; locale: string; version: number; text: string; textHash: string };
 
 export type FakeConsent = ConsentPort<unknown> & {
@@ -291,7 +294,7 @@ export function fakeConsent(opts: { now?: () => Date } = {}): FakeConsent {
       const w = WithdrawInput.parse(input);
       const at = notInFuture(w.at ?? now(), now(), "at");
       const id = crypto.randomUUID();
-      withdrawals.push({ id, firmId: w.firmId, subject: w.subject, channel: w.channel, purpose: w.purpose, via: w.via, at });
+      withdrawals.push({ id, firmId: w.firmId, subject: w.subject, channel: w.channel, purpose: w.purpose, via: w.via, at, sourceRef: w.sourceRef ?? null });
       let n = 0;
       for (const r of consents) if (sameKey(r, w) && !r.withdrawnAt && r.givenAt <= at) { r.withdrawnAt = at; r.withdrawnVia = w.via; n++; }
       return { withdrawalId: id, withdrawn: n };

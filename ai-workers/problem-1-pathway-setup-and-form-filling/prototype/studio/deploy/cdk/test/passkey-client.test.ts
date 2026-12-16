@@ -1,8 +1,9 @@
 // PF-4bp part 2 (R1.5 passkeys; concept product/screens/PF-4bp/concept.md r2.1 §5 question 1, P-934 and Lead 39's answer on
 // #5293): each staff pool gets a second app client, `Passkey`, for Cognito's choice-based sign-in (USER_AUTH with
 // PREFERRED_CHALLENGE WEB_AUTHN). It has a client secret, so only our server (holding the secret) can compute SECRET_HASH
-// and sign anyone in with it: the public App client keeps only our admin password flow and refresh, so nobody can go
-// around our door. The pool's own passkey half (QA-643: MULTI_FACTOR_WITH_USER_VERIFICATION, user verification required,
+// and sign anyone in with it. The public App client keeps our admin password flow and refresh, plus USER_AUTH (R1.5
+// PF-4bp-stg: Cognito's passkey calls need it on the token's own client), which still asks for the password plus the app
+// code or a verifying passkey. The pool's own passkey half (QA-643: MULTI_FACTOR_WITH_USER_VERIFICATION, user verification required,
 // relying party the stack's domain) is part 1's pin (passkey-rp.test.ts), re-checked here on the same templates. Each rule
 // has a pass on the real templates and a fail on a broken copy (poolFindings). Synth only: no AWS account, key or network;
 // nothing is deployed (the real-pool proof is the founder's deploy step). Run: npm test.
@@ -34,7 +35,7 @@ const secretOf = (t: Template, n: string) => (svc(t).Secrets as { Name: string; 
 const stagingDomain = allStacks(buildApp({ context: STAGING_CONTEXT }).app).find((s) => s.name === "xr-staging")!.template;
 const homes = allStacks(buildApp().app).filter((s) => /^xr-(staging|production)$/.test(s.name));
 const domainOf = (name: string) => (name === "xr-production" ? DEFAULT_DOMAIN : `staging.${DEFAULT_DOMAIN}`);
-const noDomain = allStacks(buildApp({ context: { "xr:domain": NO_DOMAIN, "xr:certArn": ARN } }).app).find((s) => s.name === "xr-staging")!.template;
+const noDomain = allStacks(buildApp({ context: { "xr:domain": NO_DOMAIN, "xr:sesSender": "verified@sample.example", "xr:certArn": ARN } }).app).find((s) => s.name === "xr-staging")!.template;
 
 test("PF-4bp part 2 pass: on staging's deploy context each staff pool has one Passkey client: a secret, USER_AUTH and refresh only, 15 minutes, no existence errors, no OAuth; the pool still requires user verification (QA-643)", () => {
   for (const name of ["staff", "own-staff"]) {
@@ -49,9 +50,11 @@ test("PF-4bp part 2 pass: on staging's deploy context each staff pool has one Pa
     assert.equal(pk.AuthSessionValidity, 15, name);
     assert.equal(pk.PreventUserExistenceErrors, "ENABLED", name);
     assert.notEqual(pk.AllowedOAuthFlowsUserPoolClient, true, name);
-    // the public App client stays as PF-4bs left it: no USER_AUTH, no secret
+    // the public App client: no secret, the admin password flow, refresh and (R1.5 PF-4bp-stg) USER_AUTH, which Cognito's
+    // passkey calls need on the token's own client
     const app = appOf(stagingDomain, id)[1].Properties!;
-    assert.deepEqual([...app.ExplicitAuthFlows].sort(), ["ALLOW_ADMIN_USER_PASSWORD_AUTH", "ALLOW_REFRESH_TOKEN_AUTH"], name);
+    assert.deepEqual([...app.ExplicitAuthFlows].sort(), ["ALLOW_ADMIN_USER_PASSWORD_AUTH", "ALLOW_REFRESH_TOKEN_AUTH", "ALLOW_USER_AUTH"], name);
+    assert.notEqual(app.GenerateSecret, true, name);
   }
   assert.deepEqual(poolFindings(stagingDomain, "staging", RP), []);
 });
@@ -76,9 +79,22 @@ test("PF-4bp part 2 pass: with no domain there is no relying party, so no Passke
 
 const broken = (edit: (t: Template, staff: string, own: string) => void) => { const t = clone(stagingDomain); edit(t, poolId(t, "staff"), poolId(t, "own-staff")); return poolFindings(t, "staging", RP).join("\n"); };
 
-test("PF-4bp part 2 fail: USER_AUTH on the public App client (anyone could sign in around our door) is caught", () => {
-  const f = broken((t, staff) => { appOf(t, staff)[1].Properties!.ExplicitAuthFlows.push("ALLOW_USER_AUTH"); });
-  assert.ok(f.includes("not the admin password flow and refresh only"), f);
+// R1.5 PF-4bp-stg (staging 10 Dec, correlationId 5574b746-5e75-4780-9d39-d918f90fa120): StartWebAuthnRegistration on the
+// App client's access token answered WebAuthnNotEnabledException while that client had no USER_AUTH. Mutation line: take
+// `...(passkeys(staff) ? { user: true } : {})` out of the App client in lib/service.ts and this test and the pass above fail.
+test("R1.5 PF-4bp-stg fail: a staff App client without USER_AUTH on a stack with passkeys (Add a passkey refused by Cognito) is caught; the synth has it on both staff pools", () => {
+  for (const name of ["staff", "own-staff"]) assert.ok(appOf(stagingDomain, poolId(stagingDomain, name))[1].Properties!.ExplicitAuthFlows.includes("ALLOW_USER_AUTH"), name);
+  const f = broken((t, staff, own) => {
+    for (const id of [staff, own]) { const c = appOf(t, id)[1].Properties!; c.ExplicitAuthFlows = c.ExplicitAuthFlows.filter((x: string) => x !== "ALLOW_USER_AUTH"); }
+  });
+  for (const id of [poolId(stagingDomain, "staff"), poolId(stagingDomain, "own-staff")]) assert.ok(f.includes(`${id}: its app client allows ["ALLOW_ADMIN_USER_PASSWORD_AUTH","ALLOW_REFRESH_TOKEN_AUTH"], not the admin password flow, refresh and USER_AUTH only`), f);
+});
+
+test("PF-4bp part 2 fail: SRP, a plain password flow or custom auth on the public App client (around our door) is still caught with USER_AUTH on", () => {
+  for (const extra of ["ALLOW_USER_SRP_AUTH", "ALLOW_USER_PASSWORD_AUTH", "ALLOW_CUSTOM_AUTH"]) {
+    const f = broken((t, staff) => { appOf(t, staff)[1].Properties!.ExplicitAuthFlows.push(extra); });
+    assert.ok(f.includes("not the admin password flow, refresh and USER_AUTH only"), `${extra}: ${f}`);
+  }
 });
 
 test("PF-4bp part 2 fail: a Passkey client that also takes a password or SRP flow, keeps a longer challenge or tells who exists is caught", () => {

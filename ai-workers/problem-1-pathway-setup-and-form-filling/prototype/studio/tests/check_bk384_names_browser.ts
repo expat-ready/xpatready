@@ -111,21 +111,31 @@ try {
     await work.waitFor({ timeout: 30_000 });
     const hrefs = await work.locator("a").evaluateAll((as) => as.map((a) => new URL((a as HTMLAnchorElement).href).pathname));
     ok("BK-384 N3 pass: the staff Home has no \"Release 1 screens\" box", (await p.locator("[data-release-one-menu]").count()) === 0 && !OLD.test(await p.locator("body").innerText()));
-    ok("BK-384 N3 pass: the Home's left menu (Work) lists every Release 1 screen the box listed beyond My account's own entries",
-      JSON.stringify(hrefs) === JSON.stringify(WORK_MENU.map((l) => l.to)), hrefs);
+    // ADOPT-05 (the tech lead on #6626, Q1 (A)): the Work list's entries now sit in their groups (Clients and Cases under
+    // "Clients and cases", Web form under "Firm settings"); every one is still in the staff menu, exactly once, and the
+    // Work group lists exactly these, in this order (a fixed table, never read from the nav config).
+    const menuHrefs = await p.locator("[data-staff-menu] a").evaluateAll((as) => as.map((a) => new URL((a as HTMLAnchorElement).href).pathname));
+    ok("BK-384 N3 pass: the Home's left menu lists every Release 1 screen the box listed beyond My account's own entries, each once",
+      WORK_MENU.every((l) => menuHrefs.filter((h) => h === l.to).length === 1), menuHrefs);
+    ok("BK-384 N3 pass (ADOPT-05): the Work group lists Home, Tasks, Leads, Prospects, Bookings, Reports and Complaints, in that order",
+      JSON.stringify(hrefs) === JSON.stringify(["/home", "/tasks", "/front-office/leads", "/front-office/pipeline", "/front-office/bookings", "/platform/reports", "/platform/complaints"]), hrefs);
     const demo = p.locator('nav[aria-label="Demo"]');
     const demoHrefs = await demo.locator("a").evaluateAll((as) => as.map((a) => new URL((a as HTMLAnchorElement).href).pathname));
     ok("BK-384 N3 pass: the public booking page and Pricing sit in their own marked Demo group (EXPERIENCE §1 demo chrome)",
       JSON.stringify(demoHrefs) === JSON.stringify(DEMO_MENU.map((l) => l.to)) && /Demo/.test(await demo.innerText()), demoHrefs);
-    const all = await p.locator('nav[aria-label="Work"] a, nav[aria-label="My account"] a, nav[aria-label="Demo"] a').evaluateAll((as) => as.map((a) => new URL((a as HTMLAnchorElement).href).pathname));
+    const all = await p.locator('nav[aria-label="Work"] a, [data-staff-menu] a, nav[aria-label="Demo"] a').evaluateAll((as) => as.map((a) => new URL((a as HTMLAnchorElement).href).pathname));
     ok("BK-384 N3 fail: the staff menu has no link to Content (\"/\"), where firm staff are refused", !all.includes("/"), all);
-    const mine = await p.locator('nav[aria-label="My account"] a').evaluateAll((as) => as.map((a) => new URL((a as HTMLAnchorElement).href).pathname));
-    ok("BK-384 N3 pass: the box's firm-settings and account entries are still in My account (Team, Licences, Security, Terms, Profile, Availability)",
-      ["/platform/team", "/platform/licences", "/platform/security", "/platform/terms", "/account", "/account/availability"].every((x) => mine.includes(x)), mine);
+    // ADOPT-05 (Q1 (A)): the box's firm-settings entries are in "Firm settings", its account entries still in "My account".
+    const paths = (name: string) => p.getByRole("navigation", { name, exact: true }).locator("a").evaluateAll((as) => as.map((a) => new URL((a as HTMLAnchorElement).href).pathname));
+    // ADOPT-13 (the tech lead's Q1 (A), Q3): the group is named "Settings"; Team, Licences, Security and Terms moved into the
+    // settings hub its one "Settings" entry opens (check_adopt13_settings_hub_browser.ts proves where they are).
+    const firm = await paths("Firm"), mine = await paths("My account");   // QA-1315: the group is "Firm", its entry "Settings"
+    ok("BK-384 N3 pass: the box's firm-settings entries are reached through Settings (its hub entry, none of Team, Licences, Security, Terms in the side menu) and its account entries in My account (Profile, Availability)",
+      firm.includes("/platform/settings") && ["/platform/team", "/platform/licences", "/platform/security", "/platform/terms"].every((x) => !firm.includes(x)) && ["/account", "/account/availability"].every((x) => mine.includes(x)), { firm, mine });
     await p.screenshot({ path: join(SHOTS, "bk384-staff-home@1440.png") });
     for (const l of [...WORK_MENU, ...DEMO_MENU]) {
       await p.goto(`${BASE}/home`); await work.waitFor({ timeout: 30_000 });
-      await p.locator(`nav[aria-label="Work"] a[data-work-link="${l.to}"], nav[aria-label="Demo"] a[data-work-link="${l.to}"]`).click();   // the side menu (the 375 px rows repeat each link)
+      await p.locator(`[data-staff-menu] a[data-work-link="${l.to}"]`).click();   // the side menu, any group (ADOPT-05; the Demo group is in it too; the 375 px rows repeat each link)
       await p.waitForURL((u) => u.pathname === l.to, { timeout: 30_000 }).catch(() => undefined);
       await p.locator("main").first().waitFor({ timeout: 30_000 }); await p.waitForTimeout(400);
       const path = new URL(p.url()).pathname, body = await p.locator("body").innerText();
@@ -135,12 +145,14 @@ try {
   }
   // ---------------------------------------------------------------------------------------------- N4: leaving an area
   {
-    const p = await tab({ actor: "user-O", staff: await firmToken() });
+    // QA-1302: a signed-in browser works cases in the firm's own frame, so the case area's own frame (and its "· Cases" tab
+    // name) is the local copy's simulated one: walked with no one signed in, leaving for the staff pages (their sign-in card).
+    const p = await tab({ actor: "user-O" });
     await p.goto(`${BASE}/cases`); await p.locator("main h1").first().waitFor({ timeout: 60_000 }); await p.waitForTimeout(300);
     const inCases = await p.title();
     await p.locator('header a[aria-label="Cases home"]').waitFor({ timeout: 30_000 });
     await p.evaluate(() => { history.pushState({}, "", "/home"); dispatchEvent(new PopStateEvent("popstate")); });
-    await p.locator("[data-home]").waitFor({ timeout: 60_000 }); await p.waitForTimeout(300);
+    await p.locator("[data-sign-in-card]").waitFor({ timeout: 60_000 }); await p.waitForTimeout(300);
     const after = await p.title();
     ok("BK-384 N4 pass (review I1): Cases → the staff Home gives the tab back the app's name, never \"ExpatReady · Cases\"", inCases === "ExpatReady · Cases" && after === "ExpatReady", { inCases, after });
     await p.context().close();

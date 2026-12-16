@@ -72,32 +72,49 @@ const call = async (method, url, body, actor) => { const r = await fetch(`${BASE
     // Guard (red main, Mac run 41365074483): the history's save is held back 1.5 s, as on a slower machine, so a step that
     // reads the data before the page's save has landed fails here every time, not at random.
     await c.route(`**/api/runtime/cases/*/answers/*/${F.history}`, async (r) => { if (r.request().method() === "PUT") await new Promise((ok) => setTimeout(ok, 1500)); await r.continue(); });
-    await c.goto(`${BASE}/cases/${caseId}/questionnaire`); await idle(c);
-    await c.getByRole("button", { name: /^Personal details/ }).first().click(); await idle(c);
+    // PL-17: the client reads Personal details in parts of at most 5 questions, so each new type is met on the part that
+    // holds it (walked by the questionnaire's own ?part=); what a part shows is answered there and saved before moving on.
+    const toPart = async (loc) => {
+      for (let k = 1; k <= 60; k++) {
+        await c.goto(`${BASE}/cases/${caseId}/questionnaire?part=${k}`);
+        await c.getByText(/^Part \d+ of \d+/).first().waitFor({ timeout: WAIT }).catch(() => {}); await idle(c);
+        if (await loc.count()) return true;
+      }
+      return false;
+    };
+    const saveHere = async () => { await c.getByRole("button", { name: "Save and come back later" }).click(); await idle(c); };
     const long = c.getByLabel("Tell us about the visit (Sample)");
+    await toPart(long);
     step("client: long text is a text area under its label", await shows(long) && (await long.evaluate((e) => e.tagName)) === "TEXTAREA");
-    const multi = c.getByRole("group", { name: "What will you do on the visit? (Sample)" });
-    step("client: multi choice is a group of check boxes, \"Choose all that apply\"", await shows(multi) && (await multi.getByRole("checkbox").count()) === 3 && await shows(multi.getByText("Choose all that apply")));
-    const name = c.getByRole("group", { name: "Name at birth (Sample)" });
-    step("client: the person name group asks family name and given names, with \"No given name\"", await shows(name.getByLabel("Family name")) && await shows(name.getByLabel("Given names")) && await shows(name.getByLabel(/No given name/)));
-    const hist = c.getByRole("group", { name: "What have you done in the last 10 years? (Sample)" });
-    step("client: the period history says what it needs (10 years, no gaps) and offers \"Add a period\"", await shows(hist.getByText(/The last 10 years, with no gaps/)) && await shows(hist.getByRole("button", { name: "Add a period" })));
-    const decl = c.getByRole("group", { name: "Declaration (Sample)" });
-    step("client: the declaration shows its full text and one check box to make it", await shows(decl.getByText(/I declare that the information I have given is truthful/)) && await shows(decl.getByLabel("I declare that this is true and complete")));
-    await state(c, "client-new-types-empty", [390]);
-
     await long.fill("We will visit family in Toronto for two weeks and see Niagara Falls (Sample).");
+    await saveHere();
+    const multi = c.getByRole("group", { name: "What will you do on the visit? (Sample)" });
+    await toPart(multi);
+    step("client: multi choice is a group of check boxes, \"Choose all that apply\"", await shows(multi) && (await multi.getByRole("checkbox").count()) === 3 && await shows(multi.getByText("Choose all that apply")));
     await multi.getByLabel("Tourism").check(); await multi.getByLabel("Visit family").check();
+    await saveHere();
+    const name = c.getByRole("group", { name: "Name at birth (Sample)" });
+    await toPart(name);
+    step("client: the person name group asks family name and given names, with \"No given name\"", await shows(name.getByLabel("Family name")) && await shows(name.getByLabel("Given names")) && await shows(name.getByLabel(/No given name/)));
     await name.getByLabel("Family name").fill("Sampled"); await name.getByLabel("Given names").fill("Client");
     await name.getByLabel(/No given name/).check();
     step("client pass: ticking \"No given name\" empties and disables the given names", await name.getByLabel("Given names").isDisabled() && (await name.getByLabel("Given names").inputValue()) === "");
+    await saveHere();
+    const decl = c.getByRole("group", { name: "Declaration (Sample)" });
+    await toPart(decl);
+    step("client: the declaration shows its full text and one check box to make it", await shows(decl.getByText(/I declare that the information I have given is truthful/)) && await shows(decl.getByLabel("I declare that this is true and complete")));
+    await decl.getByLabel("I declare that this is true and complete").check();
+    await saveHere();
+    const hist = c.getByRole("group", { name: "What have you done in the last 10 years? (Sample)" });
+    await toPart(hist);
+    step("client: the period history says what it needs (10 years, no gaps) and offers \"Add a period\"", await shows(hist.getByText(/The last 10 years, with no gaps/)) && await shows(hist.getByRole("button", { name: "Add a period" })));
+    await state(c, "client-new-types-empty", [390]);
     // A history with a gap (Feb 2019 to May 2020) and, first, a period that ends before it starts (the fail).
     await hist.getByRole("button", { name: "Add a period" }).click();
     const row1 = hist.getByRole("listitem", { name: "Period 1" });
     await row1.getByLabel("From: month").fill("6"); await row1.getByLabel("From: year").fill("2014");
     await row1.getByLabel("To: month").fill("1"); await row1.getByLabel("To: year").fill("2013");
     await row1.getByLabel("What you did").fill("Sample work");
-    await decl.getByLabel("I declare that this is true and complete").check();
     await c.getByRole("button", { name: "Save and continue" }).click(); await idle(c);
     step("client fail (tier 1): a period ending before it starts is named under the history, in words", await shows(c.getByText("Period 1: the end is before the start; check both months.").first()));
     await state(c, "client-history-end-before-start", [390]);

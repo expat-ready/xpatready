@@ -59,7 +59,7 @@ const step = (name, ok, detail) => { ok ? pass++ : fail++; console.log(`${ok ? "
   const toClient = p.locator("[data-handoff=client]");
   await toClient.waitFor({ timeout: 60000 });
   const tc = await toClient.innerText();
-  step("BR-2: the case page names who takes over and what they do (Client A answers on their phone)", /Next: Client A answers on their phone, for everyone travelling\./.test(tc) && (await toClient.getAttribute("data-handoff-to")) === "user-P", tc);
+  step("BR-2: the case page names who takes over and what they do (Client A answers on their phone; IR-6: the \"Next:\" line is the Overview's, not the hand-off's)", /Client A answers on their phone, for everyone travelling\./.test(tc) && !/Next:/.test(tc) && (await toClient.getAttribute("data-handoff-to")) === "user-P", tc);
   step("BR-7: the hand-off is a button named \"Hand to Client A (simulated)\", not a link", await toClient.getByRole("button", { name: /^Hand to Client A \(simulated\)/ }).count() === 1 && await toClient.getByRole("link").count() === 0);
   await axe(p, "the case page's hand-off to the client", "[data-handoff=client]");
   await toClient.scrollIntoViewIfNeeded(); await p.screenshot({ path: path.join(SHOTS, "bk4c-case-to-client-1440.png") });

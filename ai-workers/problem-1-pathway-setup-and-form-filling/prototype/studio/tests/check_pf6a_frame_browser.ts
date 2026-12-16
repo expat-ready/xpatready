@@ -13,8 +13,10 @@ import { join } from "node:path";
 import { chromium, type Browser, type Page, type Request } from "playwright";
 import { seedSampleFirms } from "../api/src/platform/seed-sample-firms.ts";
 import { ACCOUNT_SECTIONS, visibleSections } from "../web/src/modules/platform/account-sections.ts";
+import { navSections } from "../web/src/modules/platform/nav-config.ts";   // ADOPT-05: the menu draws My account's entries in their groups
 import { client, recorder } from "./runtime/api.ts";
 import launchLib from "../acceptance/lib/launch-options.cjs";
+import { hubPaths } from "../web/src/modules/platform/settings/hub-sections.ts";   // ADOPT-13
 const { default: AxeBuilder } = createRequire(import.meta.url)("@axe-core/playwright") as typeof import("@axe-core/playwright");
 const PORT = Number(process.argv[2] ?? 4561), DBNAME = process.argv[3] ?? "xr_studio_screens_pf6a";
 const BASE = `http://localhost:${PORT}`, STUDIO = join(import.meta.dirname, "..");
@@ -68,10 +70,10 @@ const header = (p: Page) => p.locator("header").innerText();
 async function signInByCard(p: Page, email: string) {
   await p.getByRole("heading", { name: "Sign in to your firm" }).waitFor({ timeout: 30_000 });
   await p.getByLabel("Firm key").fill("sample-firm"); await p.getByLabel("Work email").fill(email);
-  await p.getByRole("button", { name: "Sign in" }).click();
+  await p.getByRole("button", { name: "Sign in", exact: true }).click();
 }
 const profileShown = (p: Page, name: string) => p.locator("[data-account]", { hasText: name }).waitFor({ timeout: 20_000 });
-const clickProfile = (p: Page) => p.locator('nav[aria-label="My account"] [data-account-section="/account"]').click();
+const clickProfile = (p: Page) => p.locator('[data-staff-menu] [data-account-section="/account"]').click();
 
 // ------------------------------------------------------------------------------------------------------------- DW1
 const p1 = await newPage();
@@ -79,7 +81,7 @@ await p1.goto(`${BASE}/account`); await p1.getByRole("heading", { name: "Sign in
 await p1.waitForTimeout(500);
 const before = seen.filter((s) => s.page === p1 && /^\/api\/(platform|front-office)\//.test(s.path));
 ok("PF-6a DW1 pass: with no session the frame shows the sign-in card and makes no platform or front-office call except /me's refusal", before.every((s) => s.path === "/api/platform/me" && s.status === 401), before.map((s) => `${s.method} ${s.path} ${s.status}`));
-await p1.getByLabel("Firm key").fill("sample-firm"); await p1.getByLabel("Work email").fill(`nobody-${run}@sample-firm.example.com`); await p1.getByRole("button", { name: "Sign in" }).click();
+await p1.getByLabel("Firm key").fill("sample-firm"); await p1.getByLabel("Work email").fill(`nobody-${run}@sample-firm.example.com`); await p1.getByRole("button", { name: "Sign in", exact: true }).click();
 await p1.getByText("Not signed in").waitFor({ timeout: 15_000 });
 ok("PF-6a DW1 fail: an unknown email stays on the sign-in card with the server's refusal and no name in the header", !(await header(p1)).includes(R.name) && (await p1.locator("[data-sign-in-card]").count()) === 1);
 await signInByCard(p1, R.email); await profileShown(p1, R.email);
@@ -88,10 +90,14 @@ await shot(p1, "my-account-1440");
 
 // ------------------------------------------------------------------------------------------------------------- DW6
 const meR = await (await staffCall((await p1.evaluate(() => JSON.parse(sessionStorage.getItem("xr-staff-session")!).token)) as string, "GET", "/platform/me")).json() as { keys: string[] };
-const items = await p1.locator('nav[aria-label="My account"] [data-account-section]').allInnerTexts();
-const want = visibleSections(ACCOUNT_SECTIONS, meR.keys).map((s) => s.label);
-ok("PF-6a DW6: the frame renders one My account item per ACCOUNT_SECTIONS entry the person sees", JSON.stringify(items) === JSON.stringify(want) && want.length >= 1, { items, want });
-const extra = [...ACCOUNT_SECTIONS, { label: "Test entry", path: "/account/test", key: null }, { label: "Needs a key", path: "/account/locked", key: "agent/test:not-held" }];
+const items = await p1.locator('[data-staff-menu] [data-account-section]').allInnerTexts();
+// ADOPT-05 (the tech lead on #6626, Q1 (A)): the entries now sit in four groups, so the menu's items are every visible
+// ACCOUNT_SECTIONS entry, none dropped or added (same set), in the nav config's group order (same order as it draws).
+// ADOPT-13 (the tech lead's Q1 (A)): the firm entries the settings hub holds are not in the side menu (one Settings entry).
+const want = visibleSections(ACCOUNT_SECTIONS, meR.keys).filter((s) => !(s.group === "firm" && hubPaths().includes(s.path))).map((s) => s.label);
+const inOrder = navSections(meR.keys).flatMap((g) => g.entries.filter((e) => e.source === "account").map((e) => e.label));
+ok("PF-6a DW6: the frame renders one menu item per ACCOUNT_SECTIONS entry the person sees, in its group's order", JSON.stringify([...items].sort()) === JSON.stringify([...want].sort()) && JSON.stringify(items) === JSON.stringify(inOrder) && want.length >= 1, { items, want, inOrder });
+const extra = [...ACCOUNT_SECTIONS, { label: "Test entry", path: "/account/test", key: null, group: "account" as const }, { label: "Needs a key", path: "/account/locked", key: "agent/test:not-held", group: "account" as const }];
 const shown = visibleSections(extra, meR.keys).map((s) => s.label);
 ok("PF-6a DW6: a test entry added to the list shows; one whose key the person lacks does not", shown.includes("Test entry") && !shown.includes("Needs a key") && shown.length === ACCOUNT_SECTIONS.length + 1, shown);
 ok("PF-6a DW6: no simulated-person control in the frame (the demo menu's test id is absent)", (await p1.locator("[data-person-picker]").count()) === 0 && (await p1.getByLabel("Simulated person").count()) === 0);

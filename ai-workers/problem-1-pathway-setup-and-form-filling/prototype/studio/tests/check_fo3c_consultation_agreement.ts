@@ -176,23 +176,30 @@ try {
   // ---------------------------------------------- DW4: a host with no licence record → the firm's representative of record
   const b4 = await book(A, TA, O.staffId, pat), s4 = await svc.onBookingEvent(eventOf(EVENT.BOOKING_SCHEDULED, b4));
   const a4 = s4?.sent ? s4.agreementId : "", r4 = await svc.read(R, a4);
+  // The representative of record is firm A's licensed representative named first (service.ts signatory(): by display
+  // name). Since IR-2b's realistic names that is "Daniel Osei" (user-T), who sorts before "Elena Marchetti" (user-R).
+  const nameOf = (c: StaffContext) => sql(`select display_name from platform_staff where id = '${c.staffId}'`);
+  const ROR = nameOf(T) < nameOf(R) ? T : R, rorEmail = ROR === T ? "second.representative@sample-firm.example.com" : "representative@sample-firm.example.com";
+  ok("FO-3c DW4 set-up: the seed's names put Daniel Osei (user-T) first by name among firm A's licensed representatives", ROR === T && nameOf(T) === "Daniel Osei", { T: nameOf(T), R: nameOf(R) });
   ok("FO-3c DW4 pass: the host holds no licence record → the agreement goes to the firm's representative of record instead, and the read, the audit line and the client's email say so",
-    r4.signatory.staffId === R.staffId && r4.signatory.isHost === false && /representative of record/.test(r4.signatory.note ?? "") && /representative of record/.test(lines(a4, AGREEMENT_EVENT.SENT)[0]?.summary ?? "")
-    && /representative of record/.test(mail.inbox("pat@client.example")[0]?.text ?? "") && sql(`select staff_id from fo_signer s join fo_signature_request q on q.id = s.request_id where q.document_id = '${a4}' and s.role = 'FIRM'`) === R.staffId, r4);
+    r4.signatory.staffId === ROR.staffId && r4.signatory.isHost === false && /representative of record/.test(r4.signatory.note ?? "") && /representative of record/.test(lines(a4, AGREEMENT_EVENT.SENT)[0]?.summary ?? "")
+    && /representative of record/.test(mail.inbox("pat@client.example")[0]?.text ?? "") && sql(`select staff_id from fo_signer s join fo_signature_request q on q.id = s.request_id where q.document_id = '${a4}' and s.role = 'FIRM'`) === ROR.staffId, r4);
   ok("FO-3c DW4 fail: a licensed host signs their own agreement: no representative-of-record note anywhere", before.signatory.staffId === R.staffId && before.signatory.isHost === true && before.signatory.note === null
     && !/representative of record/.test(lines(a1, AGREEMENT_EVENT.SENT)[0].summary) && !/representative of record/.test(inboxLee()[0].text), before.signatory);
 
   // ------------------------------------------------------------------- DW5: unsigned 24 h before → one reminder and one item
   const reminders = () => mail.sent.filter((m) => m.templateKey === "consultation_agreement.reminder");
-  const itemsR = (await svc.needsYou(R)).items;
+  const itemsR = (await svc.needsYou(R)).items, itemsRor = (await svc.needsYou(ROR)).items;
   await clock.set(new Date(b4.startsAt.getTime() - 86_400_000 + 60_000));
   await jobs.runDue();
   await jobs.runDue();   // a second run adds none
   ok("FO-3c DW5 pass: an unsigned agreement 24 h before the meeting gives one reminder to the person who signs and one \"needs you\" item (a second run adds none); the meeting stays booked",
-    reminders().filter((m) => m.text.includes(wall(b4.startsAt))).length === 1 && reminders().every((m) => m.to === "representative@sample-firm.example.com") && itemsR.filter((i) => i.agreementId === a4).length === 1
-    && sql(`select status from fo_booking where id = '${b4.id}'`) === "SCHEDULED", { reminders: reminders().length, itemsR });
+    reminders().filter((m) => m.text.includes(wall(b4.startsAt))).length === 1 && reminders().filter((m) => m.text.includes(wall(b4.startsAt))).every((m) => m.to === rorEmail)
+    // Every other reminder is for an agreement a licensed host (user-R) signs for themself.
+    && reminders().filter((m) => !m.text.includes(wall(b4.startsAt))).every((m) => m.to === "representative@sample-firm.example.com") && itemsRor.filter((i) => i.agreementId === a4).length === 1
+    && sql(`select status from fo_booking where id = '${b4.id}'`) === "SCHEDULED", { reminders: reminders().length, to: reminders().map((m) => m.to), itemsRor });
   ok("FO-3c DW5 fail: a signed agreement gives no reminder and no item; nor does the time a rescheduled booking left; another person has no item",
-    !itemsR.some((i) => i.agreementId === a1) && !reminders().some((m) => m.text.includes(wall(moved.startsAt)) || m.text.includes(wall(b1.startsAt))) && (await svc.needsYou(O)).items.length === 0, { itemsR });
+    !itemsR.some((i) => i.agreementId === a1) && !itemsRor.some((i) => i.agreementId === a1) && !itemsR.some((i) => i.agreementId === a4) && !reminders().some((m) => m.text.includes(wall(moved.startsAt)) || m.text.includes(wall(b1.startsAt))) && (await svc.needsYou(O)).items.length === 0, { itemsR });
 
   // ------------------------------------------------------------- the breaker's cases on be10e6d24 (each a pass and a fail)
   const sendOne = async (staffId: string, who: { id: string }, days = 9) => {

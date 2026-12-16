@@ -42,6 +42,8 @@ export const LINK_WORDS = {
   sessionEnded: "Your session on this link has ended. Open the link from your email again and ask for a new code.",
   /** BR-6 (Unconfirmed: no counsel). */
   consent: "Your answers go to the firm handling this application. The person who started it will see how far you have got, not your answers. The firm can change this.",
+  /** F-10 (QA-1306): the same words naming the firm (BR-6; Unconfirmed: no counsel). */
+  consentFor: (firm: string | null): string => firm ? `Your answers go to ${firm}, the firm handling this application. The person who started it will see how far you have got, not your answers. The firm can change this.` : LINK_WORDS.consent,
   consentNote: "Unconfirmed: no counsel",
   /** The principal's dialog (layout §4). */
   dialog: (who: string) => `${who} gets a link and a code by email. Once they open it, you will see how far they have got, not their answers.`,
@@ -97,11 +99,26 @@ export type PersonPrivacy = {
 export type PeoplePrivacy = { case_id: string; principal: string; people: PersonPrivacy[] };
 
 /** POST /api/link/open: what a link shows before its code (nothing is sent by opening it). */
-export type LinkOpened = { state: "live"; email_masked: string; accepted: boolean } | { state: "dead"; why: string };
+export type LinkOpened = { state: "live"; email_masked: string; accepted: boolean; /** F-10 (QA-1306): the firm's name, before the code */ firm?: string | null } | { state: "dead"; why: string };
 /** POST /api/link/code: the session (Bearer token for sessionStorage) and where it reaches. */
 export type LinkSession = { session: string; expires_at: string; case_id: string; subject_id: string; consent_needed: boolean };
 
 /** CS-D1 part 3 (R1.64): GET /api/link/documents, the person's own checklist lines through their own link (case-checklist.ts
- *  forLink; link-page.tsx). `takes_file`: the line offers an upload now; a file's `words` are the client's scan words. */
-export type LinkDocumentLine = { id: string; label: string; state_words: string; version: number; takes_file: boolean; members: { key: string; name: string }[]; files: { id: string; file_name: string; words: string; removed: boolean }[] };
+ *  forLink; link-page.tsx). `takes_file`: the line offers an upload now; a file's `words` are the client's scan words. AG9-REJECT (R1.63): `ask`, on
+ *  a line staff rejected, says it is still needed and why (the staff member's reason), else null. */
+export type LinkDocumentLine = { id: string; label: string; state_words: string; ask: string | null; version: number; takes_file: boolean; members: { key: string; name: string }[]; files: { id: string; file_name: string; words: string; removed: boolean; checking: boolean }[] };
+/** CP1-UPLOAD-STATE (R1.66, CR-654): the client's words for a file on their link, by its scan (Sample wording). Checking
+ *  from the upload until the scan answers (a scanner that could not check keeps it here, never reopens the line); a clean
+ *  file is sent; an infected one is removed and its line asks for a new upload. */
+export const LINK_FILE_WORDS = {
+  checking: "Uploaded ✓ — we're checking it",
+  sent: "Sent ✓",
+  removed: "Removed: this file could not be kept. Please upload it again.",
+  /** The status line once the list holds the new file (the upload's own outcome; the file's line says its scan). */
+  uploaded: "Upload complete",
+  /** The status line once the new file was removed (never "Upload complete" beside the removal words). */
+  notKept: "Not kept",
+  /** The line's own word once every file on it was removed. */
+  again: "Needed again",
+} as const;
 export type LinkDocuments = { lines: LinkDocumentLine[] };

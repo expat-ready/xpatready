@@ -20,14 +20,18 @@ export class CognitoIdentity implements IdentityPort {
   /** A key set was loaded (cacheJwks): warming would only fetch it again. */
   private keysLoaded = false;
 
-  private static make(userPoolId: string, clientId: string) { return CognitoJwtVerifier.create({ userPoolId, tokenUse: "access", clientId }); }
+  /** PF-4bp-stg2 (c): the App client's tokens, and the Passkey client's when one is configured (a passkey sign-in's
+   *  token is issued to the Passkey client, cognito-passkey.ts finish); aws-jwt-verify 5.2.1 `clientId`: "May be an
+   *  array of string, of which at least one must match" (cognito-verifier.d.ts). Any other client is refused. */
+  private static make(userPoolId: string, clientId: string | string[]) { return CognitoJwtVerifier.create({ userPoolId, tokenUse: "access", clientId }); }
 
   constructor(private readonly config: IdentityConfig["cognito"]) {
     const { userPoolId, clientId } = config;
     if (!userPoolId || !clientId) this.notReady = "Staff sign-in is not set up on this server (no Cognito pool or app client is configured).";
     else if (!POOL_ID.test(userPoolId)) this.notReady = `Staff sign-in is not set up on this server: the Cognito pool must be in ${POOL_REGION}.`;
     else this.notReady = null;
-    this.verifier = this.notReady ? null : CognitoIdentity.make(userPoolId!, clientId!);
+    const clients = config.passkeyClientId && config.passkeyClientId !== clientId ? [clientId!, config.passkeyClientId] : clientId!;
+    this.verifier = this.notReady ? null : CognitoIdentity.make(userPoolId!, clients);
   }
 
   /** Whether the adapter can verify anything (a pool and client in ca-central-1 are configured). */

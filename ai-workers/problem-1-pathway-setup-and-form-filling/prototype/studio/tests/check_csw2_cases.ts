@@ -114,15 +114,20 @@ try {
   ];
   ok("CS-W2 DW3.3 fail: through each of the seven composite keys, a firm A row cannot name a firm B parent (fill and guards set aside)", keys.length === 7 && keys.every(([, r]) => r === "refused"), keys.filter(([, r]) => r !== "refused"));
   ok("CS-W2 DW3.3 pass: the same task with all its parents of its own firm goes in", A.err(`begin; alter table case_task disable trigger user; ${task({})}; rollback;`) === "");
+  // CS-W4 part 2 walls case_team_member, case_participant and case_task: xr_app writes in its firm (F1, as the API does), so
+  // the row is seen; the wall's first gate refuses a row moved to F2 before the firm guard runs. Either keeps the firm.
+  const inF1 = (q: string) => A.err(`begin; select set_config('app.firm_id', '${F1}', true); ${q}; commit;`, "xr_app");
+  const keepsFirm = (e: string) => /case_cases_firm_fixed: a \w+ row keeps its firm|new row violates row-level security policy for table "\w+"[\s\S]*platform_firm_first/.test(e);
   const moved = [
-    A.err(`update case_team_member set case_id = '${b.K}', firm_id = '${F2}' where id = '${a.TM}'`, "xr_app"),
-    A.err(`update case_participant set case_id = '${b.K}', firm_id = '${F2}' where id = '${a.PA}'`, "xr_app"),
-    A.err(`update case_task set firm_id = '${F2}' where id = '${a.TK}'`, "xr_app"),
+    inF1(`update case_team_member set case_id = '${b.K}', firm_id = '${F2}' where id = '${a.TM}'`),
+    inF1(`update case_participant set case_id = '${b.K}', firm_id = '${F2}' where id = '${a.PA}'`),
+    inF1(`update case_task set firm_id = '${F2}' where id = '${a.TK}'`),
     A.err(`update pack_work_pin set firm_id = '${F2}' where id = '${a.PIN}'`),
   ];
   ok("CS-W2 DW3.3 fail: a row's firm never changes, not even with its case moved to the other firm's case together (which the keys alone would let through), as xr_app and as owner (for the pin, the firm guard answers before the pin guard: review r1 n3)",
-    moved.every((e) => /case_cases_firm_fixed: a \w+ row keeps its firm/.test(e)), moved.map((e) => e.slice(0, 100)));
-  ok("CS-W2 DW3.3 pass: an update that keeps the firm still works (a team member ended, as team.ts does)", A.err(`begin; update case_team_member set ended_at = now(), ended_by = 'user-O', end_reason = 'Sample' where id = '${g.TM}'; rollback;`, "xr_app") === "");
+    moved.every(keepsFirm) && /case_cases_firm_fixed/.test(moved[3]), moved.map((e) => e.slice(0, 100)));
+  ok("CS-W2 DW3.3 pass: an update that keeps the firm still works (a team member ended, as team.ts does, in its firm)",
+    A.sql(`begin; select set_config('app.firm_id', '${A.sql(`select firm_id from case_team_member where id = '${g.TM}'`)}', true); with x as (update case_team_member set ended_at = now(), ended_by = 'user-O', end_reason = 'Sample' where id = '${g.TM}' returning 1) select count(*) from x; rollback;`, "xr_app").split("\n").pop() === "1");
   A.sql(`set session_replication_role = replica; insert into runtime_case (id, workspace_id, combination_id, reference, client_actor_id, created_by, firm_key, case_number, firm_id) values ('${u(14)}', '${W}', '${CMB}', 'W2C-4', 'user-P', 'user-O', 'sample-firm', 'C-2026-00004', '${F1}');
     insert into case_team_member (id, workspace_id, case_id, user_id, role, assigned_by, firm_id) values ('${u(24)}', '${W}', '${u(14)}', 'user-O', 'OFFICER', 'user-O', '${F1}')`);
   const moveCase = A.err(`begin; alter table runtime_case disable trigger case_firm_fixed; update runtime_case set firm_id = '${F2}' where id = '${u(14)}'; rollback;`);   // CS-W1 part 2's guard set aside, so the key answers

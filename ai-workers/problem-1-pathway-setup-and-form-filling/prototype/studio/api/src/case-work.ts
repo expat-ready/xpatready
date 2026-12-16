@@ -84,7 +84,7 @@ export async function caseWork(db: Db, caseId: string): Promise<CaseWork> {
       UNION ALL SELECT rr.sent_by, rr.sent_at, TRUE, FALSE FROM review_round rr WHERE rr.case_id = ${caseId}::uuid AND rr.kind IN ('send', 'review_now')
       UNION ALL SELECT o.created_by, o.created_at, TRUE, FALSE FROM runtime_case o WHERE o.id = ${caseId}::uuid
     ) w WHERE w.actor IS NOT NULL GROUP BY w.actor, w.weak, w.fact`;
-  const firm = firmByKey(c.firmKey);
+  const firm = await firmByKey(db, c.firmKey);
   const staff = (id: string) => !!firm?.users.some((u) => u.id === id);
   return { acts: rows.map((r) => ({ actor: r.actor ?? "", at: r.at, weak: !!r.weak, fact: !!r.fact })), staff };
 }

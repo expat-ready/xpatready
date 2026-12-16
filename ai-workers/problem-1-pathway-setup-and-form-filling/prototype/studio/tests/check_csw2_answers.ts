@@ -4,7 +4,8 @@
 //   1. a scratch database: every migration before 20261205014100_shared__csw2_answers_firm_id, two Sample firms, a case of
 //      each (party, subject, stage, filing, item, two snapshots, a form copy, its validated copy, a portal section, an
 //      answer and the answer superseding it, a group row, a "none apply"), and a party with no firm with one subject and
-//      one answer; then the migration and every later one. DW4.1 (backfill, required on the case side, empty under a
+//      one answer; then the migration and every later one before CS-W4 part 2 (its walls refuse that party's answer, see
+//      the last line of this scratch). DW4.1 (backfill, required on the case side, empty under a
 //      party with no firm), DW4.2 (fill), DW4.3 (each composite key, the fixed firm), DW4.4 (names, INVOKER, ALWAYS, the
 //      freeze guards). A second scratch database: a firm A portal section on firm B's item stops the migration with words.
 //   2. the isolated copy this suite runs on: W4, a case opened through the API, a date of birth answered and a form copy
@@ -20,6 +21,7 @@ import { recorder } from "./runtime/api.ts";
 
 const { ok, summary } = recorder();
 const STUDIO = join(import.meta.dirname, ".."), MIG = join(STUDIO, "prisma", "migrations"), NEW = "20261205014100_shared__csw2_answers_firm_id";
+const WALLS_2 = "20261207100000_shared__csw4_case_walls_2";
 const BIN = "/opt/homebrew/opt/postgresql@18/bin", HOST = "127.0.0.1:54329", pg = ["-h", "127.0.0.1", "-p", "54329", "-U", "xr_studio"];
 const u = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
 const SHA = "0".repeat(64);
@@ -38,7 +40,10 @@ function scratch(name: string) {
   execFileSync(join(BIN, "createdb"), [...pg, DB]);
   const all = readdirSync(MIG).filter((d) => /^\d{14}_/.test(d)).sort();
   for (const d of all.filter((x) => x < NEW)) file(join(MIG, d, "migration.sql"));
-  return { sql, err, file, drop: () => execFileSync(join(BIN, "dropdb"), [...pg, "--if-exists", "--force", DB]), rest: () => { for (const d of all.filter((x) => x > NEW)) file(join(MIG, d, "migration.sql")); } };
+  // CS-W4 part 2 walls client_canonical_answer and refuses, by design (Lead 44 on #5534), a row with no firm: this scratch
+  // keeps one on purpose (DW4.1, the answer under the party with no firm), so it stops before that migration and proves the
+  // refusal instead (its last line, Lead 46 on #5534).
+  return { sql, err, file, drop: () => execFileSync(join(BIN, "dropdb"), [...pg, "--if-exists", "--force", DB]), rest: () => { for (const d of all.filter((x) => x > NEW && x < WALLS_2)) file(join(MIG, d, "migration.sql")); } };
 }
 
 const ids = (n: number) => ({ K: u(10 + n), ST: u(20 + n), G: u(30 + n), FL: u(40 + n), IT: u(50 + n), P: u(60 + n), APP: u(70 + n), S: u(80 + n),
@@ -208,6 +213,11 @@ try {
   ];
   ok("CS-W2 DW4.4 fail: the freeze guards still refuse every other update (only the migration's fill from empty got past them)",
     /runtime_snapshot_frozen/.test(frozen[0]) && /validated_copy_guard/.test(frozen[1]) && /runtime_answer_append_only/.test(frozen[2]) && /runtime_form_instance_guard/.test(frozen[3]), frozen.map((e) => e.slice(0, 90)));
+  // CS-W4 part 2 on this backfilled state: its guard refuses, naming the answer under the party with no firm, and walls nothing.
+  let walls = "";
+  try { A.file(join(MIG, WALLS_2, "migration.sql")); } catch (e) { walls = String((e as { stderr?: string }).stderr ?? e); }
+  ok("CS-W2 DW4.1 fail (CS-W4 part 2, Lead 46 on #5534): walling the answers over the answer with no firm is refused, naming client_canonical_answer: 1, and no wall goes on",
+    /rows with no firm[\s\S]*\bclient_canonical_answer: 1\b/.test(walls) && A.sql("select relforcerowsecurity from pg_class where relname = 'client_canonical_answer'") === "f", walls.slice(0, 300));
 } finally { A.drop(); }
 
 const B = scratch("bad");

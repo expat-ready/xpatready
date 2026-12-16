@@ -56,7 +56,9 @@ import { Readable } from "node:stream";
 
 type Body = { [k: string]: unknown; AuthFlow?: string; AuthParameters?: Record<string, string>; ChallengeName?: string; ChallengeResponses?: Record<string, string>; Session?: string; UserCode?: string; UserPoolId?: string; ClientId?: string; ContextData?: { IpAddress?: string } };
 export type SeenCall = { op: string; body: Body; headers: Record<string, string>; raw: string };
-type User = { sub: string; email: string; password: string; secret: Buffer | null; lastStep: number; status: "CONFIRMED" | "FORCE_CHANGE_PASSWORD"; enabled: boolean };
+type User = { sub: string; email: string; password: string; secret: Buffer | null; lastStep: number; status: "CONFIRMED" | "FORCE_CHANGE_PASSWORD"; enabled: boolean;
+  /** PF-4bp-stg2 (e): TOTP MFA turned on as an MFA preference (SetUserMFAPreference). */
+  totp?: boolean };
 type Session = { email: string; kind: "mfa" | "setup" | "associated" | "verified"; until: number; secret?: Buffer };
 type HttpRequest = { method: string; hostname: string; path: string; headers: Record<string, string>; body?: unknown };
 
@@ -182,6 +184,17 @@ export function fakeSignIn(poolId: string, clientId: string, now: () => number) 
         for (const [r, k] of refreshTokens) if (k.email === u.email) refreshTokens.delete(r);
         return json(200, {});
       }
+      case "SetUserMFAPreference": {
+        // PF-4bp-stg2 (e): the person the access token names (its payload's sub; this fake's own tokens only) turns TOTP MFA
+        // on; a person with no authenticator registered is refused.
+        let sub = ""; try { sub = String(JSON.parse(Buffer.from(String(body.AccessToken ?? "").split(".")[1] ?? "", "base64url").toString()).sub ?? ""); } catch { /* not ours */ }
+        const u = [...users.values()].find((x) => x.sub === sub);
+        if (!u) return error(400, "NotAuthorizedException", "Invalid Access Token");
+        const totp = (body as { SoftwareTokenMfaSettings?: { Enabled?: boolean } }).SoftwareTokenMfaSettings?.Enabled;
+        if (totp === true && !u.secret) return error(400, "InvalidParameterException", "User has not verified software token mfa");
+        if (typeof totp === "boolean") u.totp = totp;
+        return json(200, {});
+      }
       default: return error(400, "InvalidParameterException", `Unknown operation ${op}`);
     }
   }
@@ -218,5 +231,17 @@ export function fakeSignIn(poolId: string, clientId: string, now: () => number) 
     withoutMfa(on = true) { tokensWithoutMfa = on; },
     /** The next AdminInitiateAuth answers this challenge (e.g. NEW_PASSWORD_REQUIRED). */
     challengeNext(c: string) { nextChallenge = c; },
+    /** R1.5 PF-4bp-lim: a sign-in made at Cognito directly, around our doors, as anyone holding the public App client's id
+     *  can make one since PF-4bp-stg (#6349) allows ALLOW_USER_AUTH on it: InitiateAuth USER_AUTH (PREFERRED_CHALLENGE
+     *  PASSWORD), then RespondToAuthChallenge SOFTWARE_TOKEN_MFA. The pool still checks the password and the app code
+     *  (MFA required); the answer is the same access and refresh tokens a door's sign-in gets, or null when either is wrong.
+     *  Recorded as op "InitiateAuth" in `seen` (no door ever makes that call: our doors use the admin flow). */
+    direct(email: string, password: string, code: string) {
+      const u = users.get(email.toLowerCase());
+      seen.push({ op: "InitiateAuth", body: { AuthFlow: "USER_AUTH", ClientId: clientId }, headers: {}, raw: "" });
+      if (!u || u.status !== "CONFIRMED" || !u.enabled || u.password !== password || !u.secret || !codeOk(u, u.secret, code)) return null;
+      const auth = Math.floor(now() / 1000);
+      return { AccessToken: accessToken(u, auth), RefreshToken: newRefresh(u, auth), ExpiresIn: 3600 };
+    },
   };
 }

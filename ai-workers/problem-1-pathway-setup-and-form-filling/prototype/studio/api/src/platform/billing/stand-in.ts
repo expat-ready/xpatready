@@ -14,6 +14,11 @@
 // provincial tax (PST, RST, QST) is computed, as that table holds none (P-701, P-568 (1)). Whether a provincial tax
 // applies to a software subscription to a firm: Unconfirmed: no counsel, no accountant. Kept in this process's memory:
 // a restart forgets the stand-in's invoices (the list says "No invoices yet." again), never another firm's.
+// SA4-TAXNUM (SA-4-61; QA-1068): the invoice carries both parties' details: our legal name and address (Sample until
+// set), our GST/HST number (PLATFORM_GST_HST_NUMBER) and QST number (Sample: no setting yet), its number, its date, the
+// firm's legal name and address, the firm's GST/HST and QST numbers (or its "not registered"), plan and period, price,
+// discount, each tax, total and payment terms (Sample). The firm's details are copied at issue, so a later change applies
+// from the next invoice only. Which items an invoice must carry: Unconfirmed: no counsel.
 import { randomBytes, timingSafeEqual } from "node:crypto";
 import { Controller, Get, HttpCode, HttpException, Inject, Injectable, Param, Post, Query, Req, Res } from "@nestjs/common";
 import type { PrismaClient } from "@prisma/client";
@@ -37,6 +42,23 @@ export const gstHstLine = (n: string | null | undefined) => (n ? `ExpatReady's G
 
 /** R1.21 follow-up (review m8): an old, unknown or wrong invoice link opens this page in words (404), never raw JSON. It
  *  is the same for every such link, so it never says whether an invoice exists. */
+/** SA4-TAXNUM: our own details on the invoice, Sample until our legal entity's are set (never guessed, AGENTS rule 4). */
+export const OUR_LEGAL_NAME = "ExpatReady (Sample legal name)";
+/** Break N1: one month after 31 Jan is 28 (or 29) Feb, not 3 Mar: the day is clamped to the target month's last day. */
+export function periodEnd(from: Date, months: number): Date {
+  const y = from.getUTCFullYear(), m = from.getUTCMonth() + months, last = new Date(Date.UTC(y, m + 1, 0)).getUTCDate();
+  return new Date(Date.UTC(y, m, Math.min(from.getUTCDate(), last), from.getUTCHours(), from.getUTCMinutes(), from.getUTCSeconds()));
+}
+export const OUR_ADDRESS = ["Sample address: not our registered office", "Toronto, ON", "Canada"];
+export const OUR_QST_LINE = "ExpatReady's QST registration number: 0000000000 TQ 0000 (Sample number: no QST number is set here)";
+export const PAYMENT_TERMS = "Payment terms: due on receipt (Sample)";
+export const NO_DISCOUNT = "Discount: none";
+/** The firm's numbers as the invoice prints them (copied at issue). */
+export function firmTaxLines(t: { gstHstNumber: string | null; qstNumber: string | null; notRegistered: boolean }): string[] {
+  if (t.notRegistered) return ["The firm has declared it is not registered for GST/HST or QST."];
+  return [`The firm's GST/HST number: ${t.gstHstNumber ?? "not given"}`, ...(t.qstNumber ? [`The firm's QST number: ${t.qstNumber}`] : [])];
+}
+
 export const OLD_LINK_WORDS = "This invoice link has expired or is not valid.";
 export const OLD_LINK_PAGE = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Invoice link not valid</title>
 <style>body{font-family:system-ui,sans-serif;max-width:40rem;margin:2rem auto;padding:0 1rem;color:#1a1a1a}</style></head>
@@ -47,7 +69,8 @@ export const OLD_LINK_PAGE = `<!doctype html><html lang="en"><head><meta charset
 const problem = (status: number, code: string, title: string, detail: string) => new HttpException({ type: `https://expatready.local/problems/${code.toLowerCase().replace(/_/g, "-")}`, title, status, detail, code }, status);
 const notHere = () => problem(404, "NOT_FOUND", "Not found", "There is no billing stand-in on this server.");
 
-type Kept = { firmId: string; token: string; firmName: string; addressLines: string[]; planName: string; period: "MONTHLY" | "YEARLY"; source: { url: string; quote: string; readOn: string } };
+type Kept = { firmId: string; token: string; firmName: string; addressLines: string[]; planName: string; period: "MONTHLY" | "YEARLY"; source: { url: string; quote: string; readOn: string };
+  firmTax: { gstHstNumber: string | null; qstNumber: string | null; notRegistered: boolean }; periodFrom: string; periodTo: string };
 
 /** The tax of an amount for a province, from the cited table: one line, GST or HST. */
 export function standInTax(subtotalCents: number, province: ProvinceCode): InvoiceTax {
@@ -75,7 +98,7 @@ export class BillingStandIn {
     const fake = this.fake(), customer = standInCustomer(s.firmId);
     const had = (fake.invoiceList.get(customer) ?? [])[0];
     if (had) return { created: false, invoice: had, standIn: STAND_IN_WORDS };
-    const firm = await this.db.platformFirm.findUniqueOrThrow({ where: { id: s.firmId } });
+    const firm = await this.db.platformFirm.findUniqueOrThrow({ where: { id: s.firmId }, include: { tax: true } });   // SA4-TAXNUM: the firm's numbers, copied at issue
     const a = (firm.businessAddress ?? {}) as Record<string, unknown>, province = a.province_state;
     if (typeof province !== "string" || !(PROVINCE_CODES as readonly string[]).includes(province)) throw problem(409, "ADDRESS_NEEDED", "Business address needed", "Save your business address first: the tax on your invoice is worked out from it.");
     const sub = await this.db.platformSubscription.findFirst({ where: firmScope(s.firmId, { status: { not: "ENDED" as const } }), orderBy: { createdAt: "desc" }, include: { plan: true } });
@@ -91,7 +114,9 @@ export class BillingStandIn {
       hostedUrl: `${this.ports.appUrl}${STAND_IN_PAGE}/${id}?t=${token}`, subtotalCents, taxCents: tax.amountCents, taxLines: [tax],
     };
     const str = (k: string) => (typeof a[k] === "string" ? (a[k] as string) : "");
-    this.kept.set(id, { firmId: s.firmId, token, firmName: firm.operatingName, planName: sub.plan.name, period: sub.billingPeriod, source: PROVINCE_TAX_RATES[province as ProvinceCode].source,
+    const from = invoice.createdAt, to = periodEnd(from, sub.billingPeriod === "YEARLY" ? 12 : 1);
+    this.kept.set(id, { firmId: s.firmId, token, firmName: firm.legalName ?? firm.operatingName, planName: sub.plan.name, period: sub.billingPeriod, source: PROVINCE_TAX_RATES[province as ProvinceCode].source,
+      firmTax: { gstHstNumber: firm.tax?.gstHstNumber ?? null, qstNumber: firm.tax?.qstNumber ?? null, notRegistered: firm.tax?.notRegistered ?? false }, periodFrom: from.toISOString().slice(0, 10), periodTo: to.toISOString().slice(0, 10), // utc-day: the period is printed in UTC like the invoice date below (line "day"), as Stripe stamps invoice periods in UTC
       addressLines: [[str("unit") && `Unit ${str("unit")}`, `${str("street_number")} ${str("street_name")}`].filter(Boolean).join(", "), `${str("city")}, ${province} ${str("postal_code")}`, "Canada"] });
     fake.invoiceList.set(customer, [invoice]);
     return { created: true, invoice, standIn: STAND_IN_WORDS };
@@ -112,13 +137,19 @@ export class BillingStandIn {
     const html = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Invoice ${esc(number)}</title>
 <style>body{font-family:system-ui,sans-serif;max-width:40rem;margin:2rem auto;padding:0 1rem;color:#1a1a1a;overflow-wrap:anywhere}table{border-collapse:collapse;width:100%}th,td{text-align:left;padding:.4rem;border-bottom:1px solid #ccc}td{text-align:right}.note{font-size:.85rem;color:#444}</style></head>
 <body><main data-stand-in-invoice="${esc(id)}"><h1>Invoice ${esc(number)}</h1>
-<p>ExpatReady (Sample) to <strong>${esc(k.firmName)}</strong><br>${k.addressLines.map(esc).join("<br>")}</p>
+<section data-invoice-from aria-label="From"><p>From: <strong>${esc(OUR_LEGAL_NAME)}</strong><br>${OUR_ADDRESS.map(esc).join("<br>")}</p>
 <p data-gst-hst-number>${esc(gstHstLine(this.ports.gstHstNumber))}</p>
-<p>Date: <time datetime="${day}">${day}</time> · Status: ${esc(inv.status)}</p>
+<p data-qst-number>${esc(OUR_QST_LINE)}</p></section>
+<section data-invoice-to aria-label="Billed to"><p>Billed to: <strong>${esc(k.firmName)}</strong><br>${k.addressLines.map(esc).join("<br>")}</p>
+${firmTaxLines(k.firmTax).map((l) => `<p data-firm-tax-number>${esc(l)}</p>`).join("\n")}</section>
+<p>Invoice number: <span data-invoice-number>${esc(number)}</span> · Date: <time datetime="${day}">${day}</time> · Status: ${esc(inv.status)}</p>
+<p data-invoice-period>Period: ${esc(k.periodFrom)} to ${esc(k.periodTo)}</p>
 <table><caption class="note">Amounts in CAD</caption><tbody>
 <tr><th scope="row">${esc(k.planName)} plan, ${k.period === "YEARLY" ? "one year" : "one month"} (Sample price)</th><td>${cad(inv.subtotalCents ?? 0)}</td></tr>
-${taxRows}<tr><th scope="row">Total tax</th><td data-tax-total>${cad(inv.taxCents ?? 0)}</td></tr>
+<tr><th scope="row">${esc(NO_DISCOUNT)}</th><td>${cad(0)}</td></tr>
+${taxRows || `<tr><th scope="row">No tax charged</th><td>${cad(0)}</td></tr>`}<tr><th scope="row">Total tax</th><td data-tax-total>${cad(inv.taxCents ?? 0)}</td></tr>
 <tr><th scope="row"><strong>Amount due</strong></th><td><strong>${cad(inv.amountDueCents)}</strong></td></tr></tbody></table>
+<p data-payment-terms>${esc(PAYMENT_TERMS)}</p>
 <p class="note">${esc(STAND_IN_WORDS)} Rate source: <a href="${esc(k.source.url)}">${esc(k.source.url)}</a>, "${esc(k.source.quote)}", read ${esc(k.source.readOn)}.</p>
 </main></body></html>`;
     return { html, number };

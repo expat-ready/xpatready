@@ -65,7 +65,7 @@ const step = (name, ok, detail) => { ok ? pass++ : fail++; console.log(`${ok ? "
     }
     await p.setViewportSize({ width: 1440, height: 1000 }); await review(wp);
     const vt = await p.locator("main").innerText();
-    step("C5.4 BR-7: the validation block no longer repeats the numbers (it counts \"other\" errors)", /0 other errors/.test(vt) && !/Validation of the draft[\s\S]*has no source entry/.test(vt));
+    step("C5.4 BR-7: the validation block no longer repeats the numbers (no \"other … block release\" count is left over; PL-19)", !/\d+ other (errors?|problems?)( block release)?/.test(vt) && !/Validation of the draft[\s\S]*has no source entry/.test(vt));
     step("C5.4 BR-8: Submit stays greyed with \"Fix the problems first\"", await p.getByRole("button", { name: /Submit for review/ }).isDisabled() && (await p.getByRole("button", { name: /Submit for review/ }).getAttribute("title")) === "Fix the problems first");
 
     // ------------------------------------------------------------------ board 2: cite a number, field errors first (keyboard in)
@@ -73,7 +73,10 @@ const step = (name, ok, detail) => { ok ? pass++ : fail++; console.log(`${ok ? "
     await add5.focus(); await p.keyboard.press("Enter"); await card(n5.address).waitFor(); await p.waitForTimeout(200);
     step("C5.4 keyboard: Enter on Add source opens the Source panel with focus inside it", await p.evaluate(() => !!document.activeElement?.closest("[role=dialog]")));
     const c5 = card(n5.address);
-    step("C5.4 §4 (review m6): the words start as the item's own quote (item_quote)", !!n5.item_quote && (await field(c5, "The words that state the number").inputValue()) === n5.item_quote, n5.item_quote);
+    // QA-177 (MINOR-BATCH-S2) narrows review m6: the item's own quote is filled in only when it states the number (here
+    // 5, in its own digits); this item's quote does not, so the words start empty (check_minor_batch_s2.ts has both).
+    const stated5 = /(^|[^\d.,])5(?![\d.,]\d)/.test(n5.item_quote ?? "");
+    step("C5.4 §4 (review m6, QA-177): the words start as the item's own quote only when it states the number, else empty", !!n5.item_quote && (await field(c5, "The words that state the number").inputValue()) === (stated5 ? n5.item_quote : ""), n5.item_quote);
     step("C5.4 §4: a missing number opens on Official source, with the item's own quote filled in and today's date", (await c5.getByRole("radio", { name: "Official source" }).isChecked()) && (await field(c5, "Date read").inputValue()) === new Date().toISOString().slice(0, 10));
     await field(c5, "Official address").fill("http://www.canada.ca/x"); await field(c5, "The words that state the number").fill("Test data, not an official quote: at least five years ago");
     await field(c5, "Date read").fill("1989-05-01");
@@ -110,8 +113,11 @@ const step = (name, ok, detail) => { ok ? pass++ : fail++; console.log(`${ok ? "
     const c90 = card(n90.address);
     // Break M4: a typed source is not thrown away without asking.
     await c90.getByRole("radio", { name: NONE }).check(); await field(c90, "Why ExpatReady set this number").fill("Typed, not saved yet");
-    let asked = ""; p.once("dialog", (dlg) => { asked = dlg.message(); void dlg.dismiss(); });
-    await p.keyboard.press("Escape"); await p.waitForTimeout(300);
+    // IR-15: asked in the app's own dialog, answered by its buttons.
+    await p.keyboard.press("Escape");
+    const box = p.locator("[data-confirm-dialog]");
+    const asked = await box.getByRole("heading").innerText({ timeout: 5000 }).catch(() => "");
+    await box.locator("[data-confirm-no]").click().catch(() => {}); await box.waitFor({ state: "detached", timeout: 5000 }).catch(() => {}); await p.waitForTimeout(300);
     step("C5.4 break M4: Escape with a typed, unsaved source asks first; answering no keeps the panel and the words", asked.startsWith("Discard the source you typed?") && await p.locator("[data-source-panel]").count() === 1 && (await field(c90, "Why ExpatReady set this number").inputValue()) === "Typed, not saved yet", asked);
     await c90.getByRole("radio", { name: NONE }).check();
     await field(c90, "Why ExpatReady set this number").fill("too short"); await c90.getByRole("button", { name: "Save source" }).click(); await settle();

@@ -79,6 +79,20 @@ export const ClientOfferView = z.union([
 ]);
 export type ClientOfferView = z.infer<typeof ClientOfferView>;
 
+/** RQ-03: what "New case" on the client page offers (GET clients/:id/new-case): the programs a case may open on for this
+ *  client (startable, and never a Corporate pathway's: a person is never its client, RQ-04; a company's opens from the LMIA
+ *  file, FO-98c BR-3), and the principal the opening pre-fills: the client's own name (null when it is outside a
+ *  principal's limits, so the page asks for one), or, for a company, its contacts to choose from. */
+export const NewCaseOptionsView = z.strictObject({
+  programs: z.array(z.strictObject({ id: z.string(), label: z.string() })),
+  principalName: z.string().nullable(),
+  contacts: z.array(CompanyContact).nullable(),
+});
+export type NewCaseOptionsView = z.infer<typeof NewCaseOptionsView>;
+
+/** A person of the firm on the case side: a Sample actor id (`user-R`), or, IJ-2, a staff member's id in lower case (a person
+ *  invited or signed up, who has no actor id; api/src/firms.ts caseIdOfStaff). Whether they are in the firm is the server's check. */
+const CASE_USER_ID = /^(user-[A-Za-z0-9]{1,8}|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/;
 export const NewCase = z.object({
   combinationId: z.string({ message: "Choose a released combination." }).uuid("Choose a released combination."),
   /** The firm's own reference, optional since A24-1 (CS-7): every case gets a case number at opening. Given, it keeps
@@ -93,10 +107,10 @@ export const NewCase = z.object({
   principal: z.strictObject({ displayName: text("Give the principal applicant a display name.", 2, 120) }, { error: (i) => (i.code === "unrecognized_keys" ? `Not a field of the principal applicant: ${i.keys.join(", ")}.` : "Name the principal applicant.") }),
   /** C6.11 (BR-20): the representative of record, a licensed user of the opener's firm. Left out: the firm's only
    *  representative (a firm with more than one must choose). */
-  representative: z.string({ message: "Choose the representative of record." }).trim().regex(/^user-[A-Za-z0-9]{1,8}$/, "Choose the representative of record.").optional(),
+  representative: z.string({ message: "Choose the representative of record." }).trim().regex(CASE_USER_ID, "Choose the representative of record.").optional(),
   /** C6.11: the case officers, users of the opener's firm with the case duty. Left out: the firm's case officers who are
    *  not representatives (in a solo firm, its one person). */
-  caseOfficers: z.array(z.string().trim().regex(/^user-[A-Za-z0-9]{1,8}$/, "Choose case officers from your firm."), { message: "Choose case officers from your firm." }).min(1, "Choose at least one case officer.").max(5, "A case has at most 5 case officers.").optional(),
+  caseOfficers: z.array(z.string().trim().regex(CASE_USER_ID, "Choose case officers from your firm."), { message: "Choose case officers from your firm." }).min(1, "Choose at least one case officer.").max(5, "A case has at most 5 case officers.").optional(),
   idempotencyKey: idemKey.optional(),
   /** CS-K1 (contract §5): an existing client of the opener's firm, reused (FO-8 and CS-98b pass it). Left out: a new client
    *  is made, named after the principal. Any id that is not a client of the firm (another firm's, or no id at all) is 404
@@ -120,9 +134,30 @@ export const OpenCaseFromOffer = NewCase.omit({ clientId: true, idempotencyKey: 
   principalContactId: z.string({ message: "Choose the principal applicant from the company's contacts." }).uuid("Choose the principal applicant from the company's contacts.").optional(),
 }).strict();
 
+/** RQ-03 (AG-7-78 r3, AG-7-1 r1(b), r10): the body of "New case" for an existing client (POST clients/:id/cases). The
+ *  client is the route's; the program is chosen; the principal is the client's own name (typed only when that name is
+ *  outside a principal's limits), or, for a COMPANY client, one of its live contacts. The create-request key makes a
+ *  double click one case. Strict: an unknown field is refused by name, never dropped. */
+/** RQ-07 part 2 (AG-7-53, AG-7-1 r9(b), P-492 (2)): the kinds a person picks for "New case from this case". Worker permit
+ *  and stream changed are the system's own links (AG-7-55, AG-7-34), never chosen here. */
+export const LINK_FROM_KINDS = ["REAPPLICATION_OF", "RELATED"] as const;
+const LINK_FROM_KIND = `linkFrom.kind: one of ${LINK_FROM_KINDS.join(", ")}.`;
+export const NewCaseLinkFrom = z.strictObject({
+  caseId: z.string({ error: "linkFrom.caseId: the earlier case's id." }).uuid("linkFrom.caseId: the earlier case's id."),
+  kind: z.enum(LINK_FROM_KINDS, { error: LINK_FROM_KIND }),
+}, { error: "linkFrom: send caseId and kind, and nothing else." });
+export type NewCaseLinkFrom = z.infer<typeof NewCaseLinkFrom>;
+export const NewCaseForClient = NewCase.omit({ clientId: true }).partial({ principal: true }).extend({
+  principalContactId: OpenCaseFromOffer.shape.principalContactId,
+  /** RQ-07 part 2: open the new case already linked to an earlier case of the firm (the new case is the link's `from`),
+   *  in the opening's own transaction; needs agent/case:edit as well as agent/case:create. */
+  linkFrom: NewCaseLinkFrom.optional(),
+}).strict();
+export type NewCaseForClient = z.infer<typeof NewCaseForClient>;
+
 /** C6.11 (BR-20, SI-9): the firm admin changes the representative of record, with a reason kept in the history; a new
  *  representative asks for a new IMM 5476 (BR-12). */
-const teamUser = z.string({ message: "Choose a person of your firm." }).trim().regex(/^user-[A-Za-z0-9]{1,8}$/, "Choose a person of your firm.");
+const teamUser = z.string({ message: "Choose a person of your firm." }).trim().regex(CASE_USER_ID, "Choose a person of your firm.");
 /** A reason a person reads in the history: some letters or digits, not only marks or filler characters (break m1). */
 const reason = (missing: string) => text(missing, 5, 300).refine((x) => /[\p{L}\p{N}]/u.test(x.replace(/[\u115f\u1160\u3164\uffa0]/g, "")), missing);
 /** expectedRepresentative: the representative the person saw; a change made meanwhile by someone else is refused (break m4). */
@@ -180,6 +215,33 @@ export const ConfirmSection = z.object({
 
 export const Address = z.object({ po_box: z.string().optional(), apt_unit: z.string().optional(), street_number: z.string().optional(), street_name: z.string().optional(), city: z.string().optional(), district: z.string().optional(), province: z.string().optional(), postal_code: z.string().optional(), country: z.string().optional() });
 export const Phone = z.object({ type: z.string().optional(), country_code: z.string().optional(), number: z.string().optional(), extension: z.string().optional() });
+/** QA-1127 (BIC-19): the address boxes the client's page draws, in its order, with their words (web QuestionField). */
+export const ADDRESS_BOXES: readonly (readonly [string, string])[] = [["street_number", "Street number"], ["street_name", "Street name"], ["apt_unit", "Apartment or unit (optional)"], ["city", "City or town"], ["province", "Province, state or district (optional)"], ["postal_code", "Postal code (optional)"], ["country", "Country"]];
+/** The address parts an answer must hold, each with the word its problem names ("Enter the city or town."). */
+export const ADDRESS_NEEDS: readonly (readonly [string, string])[] = [["street_name", "street"], ["city", "city or town"], ["country", "country"]];
+/** QA-1127 (review round 2): a part's later pieces of required questions still unanswered (their missing line is on piece
+ *  1's part only, so "Still needed" names them once); a part holding one is not done. */
+export const owedLater = (s: { questions: { required: boolean; hidden: boolean; answer: unknown; piece?: { index: number } }[] }): number =>
+  s.questions.filter((q) => !!q.piece && q.piece.index > 1 && q.required && !q.hidden && !q.answer).length;
+/** QA-1127 (review round 2): the list part (piece 1) a later piece of a list goes on from, among `parts`; null otherwise. */
+export function listHeadOf<T extends { subjectId: string; section: string; list_piece?: { index: number } }>(s: T, parts: readonly T[]): T | null {
+  return s.list_piece && s.list_piece.index > 1 ? parts.find((p) => p.subjectId === s.subjectId && p.section === s.section.replace(/~e\d+$/, "")) ?? null : null;
+}
+/** QA-1127 (BIC-19, "client pages hold at most five inputs per page"): the answer boxes one question draws on the client's
+ *  page, counted as web/src/runtime/questionnaire.tsx QuestionField draws them (a yes/no or a list of choices is one; a date
+ *  is day, month and year; a name is two boxes and its "no given name" tick; each choice of a "choose all" is a tick). A
+ *  period history starts with no rows: it counts one. A piece of an address counts its own boxes. */
+export function clientBoxes(q: Pick<ViewQuestion, "value_type" | "shape" | "options"> & { piece?: ViewQuestion["piece"] }): number {
+  if (q.piece) return q.piece.boxes.length;
+  if (q.shape.phone) return 2;
+  switch (q.value_type) {
+    case "address": return ADDRESS_BOXES.length;
+    case "date": return q.shape.datePrecision === "month" ? 2 : 3;
+    case "person_name": return 3;
+    case "multi_choice": return Math.max(1, q.options?.length ?? 1);
+    default: return 1;
+  }
+}
 
 /** Words shown for an answer's confirmation (P-72, P-78, as P-242 and P-411 amend them: every declared answer fills the
  *  forms at once, marked by who gave it; "confirmed" says only whether it is still on the officer's Confirm list). */
@@ -212,6 +274,9 @@ export type AnswerMark = "confirmed" | "declared" | "by_principal" | "by_staff";
 export type ViewAnswer = { id: string; value: unknown; status: "DECLARED" | "VERIFIED"; channel: string; by: string; at: string; answered: { channel: string; by: string; at: string } | null; problems: string[]; confirmed: boolean; why: string;
   /** C6.19 (additive): a copy from the same client's earlier case: its reference, who re-confirmed it here and when. */
   copied_from?: { reference: string; by: string; at: string };
+  /** QA-1127 (additive): for an address, the answer part each format problem is about (message → part), so the
+   *  client's page shows it on the piece that holds that part. */
+  problem_parts?: Record<string, string>;
   /** P-242, P-411: whether the answer is written to the forms now (every current answer is), and who gave it. */
   fills: boolean; mark: AnswerMark;
   /** C6.18 (P-244), background answers only: the staff member who recorded it and when ("Officer"), or null when the
@@ -219,6 +284,9 @@ export type ViewAnswer = { id: string; value: unknown; status: "DECLARED" | "VER
   officer?: { by: string; at: string } | null; awaits_client?: boolean };
 export type ViewQuestion = {
   subjectId: string; about_label: string; fact: string; label: string; meaning: string; value_type: string;
+  /** PL-16 (UX-10): in the client's view only, the question's official words when `label` is the client's wording; `why`
+   *  is then in the client's words too. Staff views carry the official words as `label` and no `official`. */
+  official?: string;
   shape: { maxLength: number; datePrecision: "day" | "month"; phone: boolean; money: boolean; choices: string[] | null };
   section: string; section_title: string; collected_from: string; required: boolean; hidden: boolean; why: string;
   /** The repeating group (its section) when the question is asked per row; capacity is the rows the forms hold. */
@@ -232,6 +300,10 @@ export type ViewQuestion = {
   fills: { form: string; person: string; subject: string; boxes: number }[];
   /** C6.18 (P-244): a background question (engine/runtime/background.ts); only on the case's own views. */
   background?: boolean;
+  /** QA-1127 (BIC-19), the client's view only: an address with more boxes than a part holds is asked in pieces, each in
+   *  its own part; this piece shows only `boxes` (ADDRESS_BOXES keys) and saves the whole answer (the other boxes as they
+   *  are). Piece 1 of `of` is the question's own place: counts, lists and checks read it, never a later piece. */
+  piece?: { index: number; of: number; boxes: string[] };
 };
 /** A repeating group's own answer: "none apply" (value true) or "entries apply" (false), confirmed like an answer. */
 export type ViewGroup = { required: boolean; client: boolean; rows: number; none_apply: (ViewAnswer & { value: boolean }) | null };
@@ -239,7 +311,11 @@ export type ViewSection = { subjectId: string; about_label: string; section: str
   /** When the section is a repeating group: its rows and its "none apply" answer (null otherwise). */
   group: ViewGroup | null;
   /** P-47 tier 2 (C4.4 part 2): the section's error summary, GOV.UK pattern, each line linked to its field. */
-  problems: SectionProblem[] };
+  problems: SectionProblem[];
+  /** QA-1127 (BIC-19), the client's view only: a repeating group whose entry has more boxes than a part holds is asked in
+   *  pieces, each a part of its own over the same entries. Piece 1 is the list (add an entry, remove one, "none apply");
+   *  a later piece shows each entry's other questions, never the list's controls, and is not counted in the totals. */
+  list_piece?: { index: number; of: number } };
 /** One line of a section's error summary: an answer's problem (kind "field") or a section check that fired (kind "check"). */
 export type SectionProblem = { kind: "field" | "check"; field: string; subjectId: string; row: string | null; label: string; message: string; check?: string };
 /** A section check the case's answers trigger (RT-7, release data): a warning on the person's answers. It never blocks
@@ -341,7 +417,9 @@ export const ONLINE_LATER_WAVE = "Online (later wave)";
  *  read with the same startable check that opening a case runs (api/src/runtime.ts), so the dialog never offers a release
  *  the server then refuses. `why` is the case officer's plain sentence (no field keys, no author's steps); the items
  *  themselves are the authors' to fix in Immigration programs. */
-export type OpenableRelease = { combination_id: string; combination: string; version: number; startable: boolean; items: number; why: string | null;
+export type OpenableRelease = { combination_id: string; combination: string; version: number;
+  /** QA-140: "Release N", the studio's own words for this release (releaseLabel). QA-158: a Demo release (C5.5). */
+  label: string; demo: boolean; startable: boolean; items: number; why: string | null;
   /** C6.17 (BR-3): this combination is a later stage of a route: the route and its earlier stages, each with the key
    *  details it may record (Sample). Absent for a combination on no route or the first stage of one. */
   stage?: { route: string; route_label: string; key: string; name: string; earlier: { key: string; name: string; key_details: { field: string; label: string; type: "STRING" | "DATE"; same_every_stage: boolean }[] }[] } };
@@ -597,6 +675,25 @@ export const CaseDecisionBody = z.strictObject({
 export const CaseWithdrawBody = z.strictObject({ reason: caseReason, withdrawnOn: caseDate }, notHere("a withdrawal"));
 /** POST /runtime/cases/:id/close and /reopen: a reason. */
 export const CaseReasonBody = z.strictObject({ reason: caseReason }, notHere("this request"));
+// RQ-07 part 1 (AG-7-53): a link between two cases of one firm (case-links.ts). Kinds: AG-7-53 rule 1's three, plus
+// RELATED (P-492 (2): a new engagement for the same household; Lead 6 on #6546).
+export const CASE_LINK_KINDS = ["WORKER_PERMIT", "REAPPLICATION_OF", "STREAM_CHANGED", "RELATED"] as const;
+/** POST /runtime/cases/:id/links: link this case (from) to another case of the firm (to). */
+export const CaseLinkBody = z.strictObject({
+  toCaseId: z.string({ error: "toCaseId: the other case's id." }).uuid("toCaseId: the other case's id."),
+  kind: z.enum(CASE_LINK_KINDS, { error: `kind: one of ${CASE_LINK_KINDS.join(", ")}.` }),
+}, notHere("a case link"));
+/** GET /runtime/cases/:id/links: the case's links, both ways. `other.id` is null when the reader may not open the other
+ *  case: they see its number only (AG-7-53 rule 6). */
+export const CaseLinksView = z.object({
+  caseId: z.string(),
+  links: z.array(z.object({
+    id: z.string(), kind: z.enum(CASE_LINK_KINDS), status: z.enum(["ACTIVE", "ENDED"]), direction: z.enum(["from", "to"]),
+    other: z.object({ id: z.string().nullable(), caseNumber: z.string(), canOpen: z.boolean() }),
+    createdBy: z.string(), createdAt: z.string(), endedAt: z.string().nullable(), endedBy: z.string().nullable(),
+  })),
+});
+export type CaseLinksView = z.infer<typeof CaseLinksView>;
 /** GET /runtime/cases/:id/decisions (CS-C1s): the case's decision and closing, for the case page's panel. Outcome words
  *  are Sample (`sample: true`) until cited from an official IRCC source (AG-7-33 rule 4). `can` is the case's state only;
  *  whether the person holds the key comes from /platform/me. */

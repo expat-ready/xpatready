@@ -2,8 +2,9 @@
 // PF-1 (P-558, P-559): the web seam. Each module adds its own pages in web/src/modules/<module>/routes.tsx; this file
 // gathers them (Vite import.meta.glob, eager) into one block of routes that App.tsx renders ahead of its catch-all, so
 // a new module never edits App.tsx. How to add one: web/src/modules/README.md. Test: tests/check_pf1_module_routes.ts.
-import type { ReactNode } from "react";
+import { type ComponentType, lazy, type ReactNode } from "react";
 import { Route } from "react-router-dom";
+import { Skeleton } from "@/components/ui/skeleton";
 
 /** One page of a module: an absolute path (React Router syntax: "/front-office/leads", "/front-office/leads/:id",
  *  "/front-office/*") and what it shows. */
@@ -14,7 +15,7 @@ export type ModuleRoute = { path: string; element: ReactNode };
  *  stops the app. The test reads App.tsx and fails when this list and App.tsx differ. */
 export const APP_ROUTES = [
   "/sign-in", "/cases/*", "/clients/*", "/link", "/inbox",
-  "/", "/start", "/review", "/structure", "/review/change/:id", "/review/proposals", "/review/batch/:id", "/review/merge/:id",
+  "/", "/_throw", "/content", "/start", "/review", "/structure", "/review/change/:id", "/review/proposals", "/review/batch/:id", "/review/merge/:id",
   "/review/held/:id", "/review/edition/:id", "/review/form-fields/:id", "/c/:id", "/c/:id/:tab", "/c/:id/jobs/:jobId",
   "/library/fields", "/library/fields/:key", "/library/sections", "/library/documents", "/library/forms", "/library/checks",
   "/library/rules", "/release", "/ai", "/ai/:batchId", "/releases", "/activity",
@@ -85,6 +86,39 @@ if (problems.length) {
   const message = `PF-1 module routes refused:\n${problems.join("\n")}`;
   if (typeof document !== "undefined") { const pre = document.createElement("pre"); pre.setAttribute("role", "alert"); pre.style.cssText = "margin:2rem;white-space:pre-wrap;font:14px/1.5 monospace"; pre.textContent = `${message}\n\nFix web/src/modules/*/routes.tsx (web/src/modules/README.md).`; document.body.replaceChildren(pre); }
   throw new Error(message);
+}
+
+/** ADOPT-04 (CR-869): a page loaded on first use, in its own chunk, so the portal and the public pages never download the staff
+ *  pages (tests/check_adopt04_chunks.ts reads the build's manifest). `load` names the page's export:
+ *  `lazyPage(() => import("./sales/leads-page").then((m) => m.LeadsPage))`. React's own lazy; no library (STANDARDS §1).
+ *  A chunk that fails to load (after a deploy the old file names answer 404, web-static.ts) reloads the page once, so the
+ *  browser fetches the new names; a second failure within a minute reaches the tab's error page (review r1 I3). */
+export function lazyPage<P extends object>(load: () => Promise<ComponentType<P>>) {
+  return lazy(async () => {
+    try { return { default: await load() }; } catch (e) {
+      let last = 0;
+      try { last = Number(sessionStorage.getItem(RELOADED_KEY) ?? 0); } catch { /* no storage: no reload, the error shows */ }
+      if (Date.now() - last < 60_000) throw e;
+      try { sessionStorage.setItem(RELOADED_KEY, String(Date.now())); } catch { throw e; }
+      window.location.reload();
+      // The page is going: keep the skeleton until it does. If it stays (the person kept a draft at the leave prompt), the
+      // tab's error page after 5 s, never an endless skeleton (review r2 R2-2).
+      return new Promise<never>((_, reject) => { setTimeout(() => reject(e), 5000); });
+    }
+  });
+}
+/** When this tab last reloaded for a chunk that would not load (ms). */
+export const RELOADED_KEY = "xr-chunk-reloaded";
+
+export function PageLoading() {
+  return (
+    <div role="status" aria-live="polite" aria-busy="true" data-page-loading className="mx-auto w-full max-w-6xl space-y-6 p-6">
+      <span className="sr-only">Loading the page</span>
+      <Skeleton className="h-8 w-64" />
+      <Skeleton className="h-4 w-full max-w-xl" />
+      <div className="space-y-3"><Skeleton className="h-24 w-full" /><Skeleton className="h-24 w-full" /><Skeleton className="h-24 w-full" /></div>
+    </div>
+  );
 }
 
 /** Every module's routes, for App.tsx's <Routes> (a fragment of <Route> elements, as React Router reads them). */

@@ -13,8 +13,8 @@ import { PlatformFrame, usePlatformStaff } from "@/modules/platform/frame";
 import { staffApi, StaffApiError } from "@/modules/platform/session";
 import { BOOKINGS_AREA } from "../area";
 import { FIELDS, FirmTimings, fromInput, inUnit, NOT_A_NUMBER, reminderWords, TIMINGS_HOME, toInput, TYPE_FIELDS, TypeOverrides, TYPES_LIST, words, type TypeField } from "./timings-contract";
+import { NoAccess } from "@/components/ui/no-access";
 
-const REFUSED = "You do not have permission to do this. Ask an Owner or Admin.";
 type Draft = Record<TypeField, string>;
 const draftOf = (t: FirmTimings["timings"]): Draft => Object.fromEntries(TYPE_FIELDS.map((f) => [f, toInput(f, t[f])])) as Draft;
 const labelOf = (f: TypeField) => `${FIELDS[f].label} (${FIELDS[f].unit})`;
@@ -36,7 +36,7 @@ function Timings() {
   const heading = React.useRef<HTMLHeadingElement>(null);
   const t = q.data?.timings;
   React.useEffect(() => { if (t) setDraft(draftOf(t)); }, [t ? JSON.stringify(t) : null]);   // eslint-disable-line react-hooks/exhaustive-deps -- a new answer resets the form
-  if (!views) return (<><h1 className="text-2xl font-semibold">Timings</h1><Notice tone="warn" className="mt-3" title={REFUSED} /></>);
+  if (!views) return (<><h1 className="text-2xl font-semibold">Timings</h1><NoAccess need={TYPES_LIST} className="mt-3" /></>);
 
   const overridden = (types.data?.types ?? []).filter((x) => x.active && x.timings && TYPE_FIELDS.some((f) => x.timings?.[f] != null)).map((x) => x.name);
   const dirty = !!t && !!draft && TYPE_FIELDS.some((f) => draft[f] !== toInput(f, t[f]));

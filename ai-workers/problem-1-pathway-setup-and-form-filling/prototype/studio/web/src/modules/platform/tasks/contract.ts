@@ -15,7 +15,7 @@ const Host = z.object({ label: z.string(), url: z.string(), typeLabel: z.string(
 export const Task = z.object({
   id: z.string(), version: z.number().int(), title: z.string(), description: z.string().nullable(), category: z.string().nullable(),
   dueAt: z.string().nullable(), dueZone: z.string().nullable(), priority: z.string(), status: z.string(), cancelReason: z.string().nullable(),
-  assignee: Person.nullable(), createdBy: z.string(), createdByPerson: Person.nullable().optional(), createdAt: z.string(), hostType: z.string().nullable().optional(), host: z.union([z.literal("RESTRICTED"), Host]),
+  assignee: Person.nullable(), handedFrom: z.string().nullable().optional(), createdBy: z.string(), createdByPerson: Person.nullable().optional(), createdAt: z.string(), hostType: z.string().nullable().optional(), host: z.union([z.literal("RESTRICTED"), Host]),
   context: z.object({ type: z.string(), id: z.string() }).nullable(),
   window: z.enum(WINDOWS).optional(), windowWord: z.string().optional(),
 });
@@ -32,7 +32,9 @@ export type Page = z.infer<typeof Page>;
 export const Badge = z.object({ tasks: z.number().int().nullable(), cases: z.number().int().nullable(), tasksCapped: z.boolean().optional() });
 export type Badge = z.infer<typeof Badge>;
 /** CS-T1's Unassigned-cases queue item. */
-export const QueueCase = z.object({ id: z.string(), caseNumber: z.string(), client: z.string(), deadline: z.string().nullable(), openedAt: z.string() });
+export const QueueCase = z.object({ id: z.string(), caseNumber: z.string(), client: z.string(), deadline: z.string().nullable(), openedAt: z.string(), handedFrom: z.string().nullable().optional() });
+/** AG1-LEAVER (AG-1-50): an item a leaver's hand-over left unassigned says whose it was. */
+export const fromWords = (name: string | null | undefined) => (name ? `From ${name}` : null);
 export type QueueCase = z.infer<typeof QueueCase>;
 export const CaseQueue = z.object({ items: z.array(QueueCase), total: z.number().int().min(0) });
 export const People = z.object({ people: z.array(z.object({ id: z.string(), name: z.string() })) });
@@ -91,6 +93,8 @@ export const COPY = {
   take: "Take it", done: "Done", reopen: "Reopen", reassign: "Reassign…", cancel: "Cancel task…", cancelWhy: "Why is it cancelled?",
   changed: "This task changed. Reload to see it.", nothingChanged: "Nothing changed",
   homeHeading: "My Tasks", seeAll: "see all",
+  /** PL-18 (Lead 60, Q2): Home shows My Tasks with nothing due too, in words (was: not drawn). */
+  homeEmpty: "Nothing due today or overdue.", homeOpen: "Open My Tasks",
 } as const;
 
 // ------------------------------------------------------------------ part p5 (BR-9): the Tasks panel on a record and Add a task
@@ -138,6 +142,46 @@ export const splitOpen = (items: readonly Task[]) => ({ open: items.filter((t) =
  *  those 10) and who may receive them. */
 export const OpenTasks = z.object({ count: z.number().int().min(0), first: z.array(Task), hidden: z.number().int().min(0), receivers: z.array(z.object({ id: z.string(), name: z.string() })) });
 export type OpenTasks = z.infer<typeof OpenTasks>;
+/** AG1-LEAVER (R1.75): a leaver's open work across modules (GET /platform/staff/:id/open-work), and what the deactivation
+ *  did with it (its answer's `work`). */
+export const OpenWork = z.object({
+  kinds: z.array(z.object({ kind: z.string(), label: z.string(), count: z.number().int().min(0), first: z.array(z.string()), notes: z.array(z.string()) })),
+  count: z.number().int().min(0), receivers: z.array(z.object({ id: z.string(), name: z.string() })),
+  suggested: z.object({ id: z.string(), name: z.string(), why: z.string() }).nullable(),
+});
+export type OpenWork = z.infer<typeof OpenWork>;
+/** The kinds worth showing: some open, or a note (a type they host alone, a rotation, a lead representative slot). */
+export const shownKinds = (kinds: OpenWork["kinds"]) => kinds.filter((k) => k.count > 0 || k.notes.length > 0);
+const WorkDone = z.object({ to: z.string().nullable(), moved: z.number().int().min(0), unassigned: z.number().int().min(0), needs: z.array(z.object({ kind: z.string(), id: z.string(), label: z.string(), why: z.string() })), failed: z.string().optional() });
+export const workWords = (n: number) => (n === 0 ? "No open work" : n === 1 ? "1 open item" : `${n} open items`);
+/** The deactivation's toast from the server's answer: what moved and where, what still needs a person, or that nothing
+ *  moved (the person is deactivated all the same). An answer without `work` (or an odd one) falls back to the tasks words. */
+export const WORK_TOKEN = "{work}";
+export const workToast = (name: string, owner: string | null) => `${name} is deactivated. ${WORK_TOKEN}|${owner ?? ""}`;
+/** Break F2: a deactivated person's work handed over later, from their panel. */
+export const laterToast = (name: string, owner: string | null) => `${name}'s work: ${WORK_TOKEN}|${owner ?? ""}`;
+export const fillWork = (what: string, answer: unknown): { text: string; danger: boolean } => {
+  if (what.includes(LATE_WORK)) { const f = WorkDone.safeParse((answer as { work?: unknown } | null)?.work); return { text: f.success && f.data.failed ? what.replace(LATE_WORK, ` ${f.data.failed}`) : fillLateWork(what, answer), danger: !!(f.success && f.data.failed) }; }
+  const w = WorkDone.safeParse((answer as { work?: unknown } | null)?.work);
+  const [head, owner] = what.split(`${WORK_TOKEN}|`);
+  if (!w.success) return { text: `${head}${workWords(0)} moved.`, danger: false };
+  if (w.data.failed) return { text: `${head}${w.data.failed}`, danger: true };
+  const n = w.data.moved + w.data.unassigned, needs = w.data.needs;
+  const moved = owner ? `${workWords(n)} moved to ${owner}.` : n ? `${workWords(n)} moved to the Unassigned lists.` : `${workWords(0)} moved.`;
+  const still = needs.length ? ` ${needs.length === 1 ? "1 item still needs" : `${needs.length} items still need`} a person: ${needs.slice(0, 3).map((x) => `${x.label} (${x.why})`).join("; ")}${needs.length > 3 ? "; …" : ""}.` : "";
+  return { text: `${head}${moved}${still}`, danger: false };
+};
+/** No open work when the dialog read it: the request still says "skip", so work given to them meanwhile is not left with
+ *  an inactive person; the toast names it only when there was some. */
+export const LATE_WORK = "{workLate}";
+export const noneWorkToast = (name: string) => `${name} was deactivated.${LATE_WORK}`;
+export const fillLateWork = (what: string, answer: unknown) => {
+  const w = WorkDone.safeParse((answer as { work?: unknown } | null)?.work);
+  const n = w.success ? w.data.moved + w.data.unassigned : 0, needs = w.success ? w.data.needs.length : 0;
+  return what.replace(LATE_WORK, `${n ? ` ${workWords(n)} given to them meanwhile moved to the Unassigned lists.` : ""}${needs ? ` ${needs === 1 ? "1 item still needs" : `${needs} items still need`} a person.` : ""}`);
+};
+export const hasWork = (what: string) => what.includes(WORK_TOKEN) || what.includes(LATE_WORK);
+
 /** The toast's number comes from the server (`tasksMoved`): the token is filled in when the answer arrives, also after
  *  "Confirm it's you" re-sends the change. */
 export const MOVED_TOKEN = "{tasksMoved}";

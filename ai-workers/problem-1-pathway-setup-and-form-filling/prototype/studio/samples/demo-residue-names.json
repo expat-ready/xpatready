@@ -1,0 +1,14 @@
+{
+  "_about": "PL-2 (golden demo copy): names that walks, journeys and checks write into the demo's front office. After Demo › golden reset no open lead and no open prospect of the Sample firm may match one (case ignored). Data, never code; every entry is a pattern of test words, never a person's name.",
+  "patterns": [
+    "\\bWalk\\b",
+    "\\(Sample\\)",
+    "\\bSample\\b",
+    "\\bTest\\b",
+    "\\bClient [A-Z]\\b",
+    "\\bResidue\\b",
+    "\\bCheck\\b",
+    "\\bjourney\\b",
+    "\\bj_\\d+\\b"
+  ]
+}

@@ -14,6 +14,7 @@ import { join } from "node:path";
 import { fakeMail } from "../ports/mail.ts";
 import { runContract } from "../ports/contracts/contract.ts";
 import { mailPortContract } from "../ports/contracts/mail-port.contract.ts";
+import { freeSampleSeat } from "./lib/sample-seat.ts";   // SE-2: the Sample firm's fifth seat
 
 const STUDIO = join(import.meta.dirname, ".."), MIG = join(STUDIO, "prisma", "migrations");
 const PORT = process.argv[2] ? Number(process.argv[2]) : null;
@@ -79,6 +80,7 @@ try {
   const base = `http://127.0.0.1:${(nest.getHttpServer().address() as { port: number }).port}`;
 
   await seedSampleFirms(db);
+  freeSampleSeat(sql);   // SE-2 (Lead 7 on #6896): the front office person's seat is freed, so this suite's seat and Admin counts stand
   const idOf = async (actorId: string) => (await db.platformStaff.findFirstOrThrow({ where: { actorId } })).id;
   const FIRM_A = (await db.platformFirm.findUniqueOrThrow({ where: { key: "sample-firm" } })).id;
   const R = await idOf("user-R"), O = await idOf("user-O"), T = await idOf("user-T"), S = await idOf("user-S");
@@ -88,7 +90,7 @@ try {
   // An invitation whose token the test knows (PF-4 keeps only the hash and emails nothing yet: Question 2 on the PR).
   const invite = (email: string, o: { ageHours?: number; revoked?: boolean } = {}) => { const token = randomBytes(32).toString("base64url"), hash = createHash("sha256").update(token).digest("hex");
     const id = sql(`insert into platform_invitation (id, firm_id, email, roles, token_hash, invited_by, created_at, expires_at, revoked_at) select gen_random_uuid(), '${FIRM_A}', '${email}', '{CASE_OFFICER}', '${hash}', 'staff:${R}', c, c + interval '72 hours', ${o.revoked ? "now()" : "null"} from (select now() - interval '${o.ageHours ?? 0} hours' as c) t returning id`).split("\n")[0]; return { token, id }; };
-  ok("setup: the feature registers its four controllers (PF-4bs part 2a: the sign-in doors) and the session and reads services", feature.controllers.length === 4 && (feature.providers as unknown[]).includes(PlatformSession) && (feature.providers as unknown[]).includes(StaffReads));
+  ok("setup: the feature registers its five controllers (PF-4bs part 2a: the sign-in doors; PF-4bp part 3: the passkey doors) and the session and reads services", feature.controllers.length === 5 && (feature.providers as unknown[]).includes(PlatformSession) && (feature.providers as unknown[]).includes(StaffReads));
 
   let tR = await signIn("user-R"); const tO = await signIn("user-O");
   // ------------------------------------------------------------------------------- firm A's list, never firm B's

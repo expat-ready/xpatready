@@ -134,7 +134,13 @@ function personReading(people: PersonOnFiling[], subject: string, entry: { perso
 /** R6: the single facts a subject sees: the filing's and its own; never another person's, never a list row. */
 export function factsOf(known: Known, about: string): Record<string, unknown> {
   const out: Record<string, unknown> = {};
-  for (const [k, v] of known) { const [a, f, row] = k.split("|"); if (row === undefined && (a === FILING || a === about)) out[f] = v.value; }
+  // PL-1 (P-502): read by prefix, no split per key (it ran for every condition on every key of the case); same keys, same
+  // order, same result: "<about>|<fact>" or "<filing>|<fact>", never a row ("<about>|<fact>|<row>").
+  const mine = `${about}|`, filing = `${FILING}|`;
+  for (const [k, v] of known) {
+    const n = k.startsWith(mine) ? mine.length : k.startsWith(filing) ? filing.length : -1;
+    if (n >= 0 && k.indexOf("|", n) === -1) out[k.slice(n)] = v.value;
+  }
   return out;
 }
 

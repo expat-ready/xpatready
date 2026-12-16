@@ -14,9 +14,11 @@ import { Loading } from "@/modules/front-office/sales/loading";
 import { PlatformFrame, usePlatformStaff } from "../frame";
 import { MyTasksSection } from "../tasks/home-section";
 import { FirmReadySection } from "./firm-ready";   // IR-4
+import { TodayBookingsSection } from "./today-section";   // PL-18
 import { staffApi } from "../session";
 import { HOLD_COPY, isHoldError, noRetryOnHold, useHoldSeen } from "../trial-banner";   // PF-5s-p3: a held firm's Home loads
 import { cameIn, COPY, countWords, itemWords, NeedsYou, type NeedsYouItem, whatOf, zoneName } from "./contract";
+import { HelpTip } from "@/modules/platform/help/help-tip";   // PL-9: the "?" beside this step
 
 const KEY = ["pf", "home", "needs-you"] as const;
 // `seen`: the time this list showed, so a reminder that came back after it stays unread (PF-18n part 1).
@@ -88,7 +90,7 @@ function NeedsYouSection() {
   const d = q.data;
   return (
     <section aria-labelledby="needs-you-h" className="rounded-xl border border-border bg-surface-raised p-4" data-needs-you>
-      <h2 id="needs-you-h" ref={heading} tabIndex={-1} className="text-base font-semibold outline-none">Needs you</h2>
+      <div className="flex items-center gap-1"><h2 id="needs-you-h" ref={heading} tabIndex={-1} className="text-base font-semibold outline-none">Needs you</h2><HelpTip id="home-needs-you" /></div>
       {q.isPending ? <div className="mt-3"><Loading label={COPY.loading} /></div>
         : q.isError && isHoldError(q.error) ? <p className="mt-2 text-sm text-text-muted" data-needs-you-paused>{HOLD_COPY.paused}</p>
         : q.isError ? <Notice tone="danger" title={COPY.loadFailed} className="mt-3" action={<Button variant="link" size="sm" onClick={() => void q.refetch()}>Try again</Button>} />
@@ -110,6 +112,8 @@ function NeedsYouSection() {
 
 /** PF-29f p4 (BR-11): "My Tasks" after "Needs you". */
 function HomeTasks() { return <MyTasksSection keys={usePlatformStaff().keys} />; }
+/** PL-18 (Q3): "Bookings today" between "Needs you" and "My Tasks". */
+function HomeBookings() { return <TodayBookingsSection keys={usePlatformStaff().keys} />; }
 
 export function HomePage() {
   return (
@@ -118,6 +122,7 @@ export function HomePage() {
         <h1 className="text-2xl font-semibold text-text">Home</h1>
         <FirmReadySection />
         <NeedsYouSection />
+        <HomeBookings />
         <HomeTasks />
       </div>
     </PlatformFrame>

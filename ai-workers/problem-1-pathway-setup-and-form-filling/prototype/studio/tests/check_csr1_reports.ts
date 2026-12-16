@@ -94,11 +94,13 @@ try {
     return id;
   };
   const finding = (caseId: string, stageId: string, state: string, created = "2026-11-10T10:00:00Z") =>
-    sql(`set session_replication_role = replica; insert into review_finding (id, workspace_id, case_id, subject_id, severity, source, state, quote, created_by, stage_id, created_at, state_reason, state_by, state_at, resolved_by, resolved_at)
+    sql(`set session_replication_role = replica; select set_config('app.firm_id', firm_id::text, false) from runtime_case where id = '${caseId}';   -- CS-W4 part 2: the finding takes its case's firm (walled)
+      insert into review_finding (id, workspace_id, case_id, subject_id, severity, source, state, quote, created_by, stage_id, created_at, state_reason, state_by, state_at, resolved_by, resolved_at)
       values ('${randomUUID()}', '${W}', '${caseId}', '${randomUUID()}', 'MAJOR', 'manual', '${state}', 'Sample', 'csr1', '${stageId}', '${created}',
         ${state === "open" || state === "resolved" ? "null, null, null" : "'Sample', 'csr1', now()"}, ${state === "resolved" ? "'csr1', now()" : "null, null"})`);
   const team = (caseId: string, userId: string, ended = false) =>
-    sql(`insert into case_team_member (id, workspace_id, case_id, user_id, role, assigned_by${ended ? ", ended_at, ended_by, end_reason" : ""}) values ('${randomUUID()}', '${W}', '${caseId}', '${userId}', 'OFFICER', 'user-R'${ended ? ", now(), 'user-R', 'Sample'" : ""})`);
+    sql(`select set_config('app.firm_id', firm_id::text, false) from runtime_case where id = '${caseId}';   -- CS-W4 part 2: the team row takes its case's firm (walled)
+      insert into case_team_member (id, workspace_id, case_id, user_id, role, assigned_by${ended ? ", ended_at, ended_by, end_reason" : ""}) values ('${randomUUID()}', '${W}', '${caseId}', '${userId}', 'OFFICER', 'user-R'${ended ? ", now(), 'user-R', 'Sample'" : ""})`);
 
   // Firm A. c1: open, individual, the Case Officer on its team; a finished Visitor stage (2 days), now in Study permit.
   // c2: open, corporate, nobody's; in Study permit. c3: closed in November, the Case Officer its client's file owner; a
@@ -134,8 +136,8 @@ try {
       select gen_random_uuid(), '${W}', '${INDIVIDUAL}', 'user-P', 'user-S', 'C-2025-' || lpad(g::text, 5, '0'), 'sample-solo', '${B}', (select client_id from runtime_case where id = '${c4}'), 'OPEN', '2026-08-01'::timestamptz + (g || ' hours')::interval from generate_series(1, 3000) g;
     insert into case_stage (id, workspace_id, case_id, firm_key, firm_id, ord, stage_key, staff_name, client_name, combination_id, application_subject_id, started_from, state, started_at, ended_at)
       select gen_random_uuid(), '${W}', c.id, 'sample-solo', '${B}', 1, 'csr1.b', 'Bulk stage', 'Bulk stage', '${INDIVIDUAL}', gen_random_uuid(), 'BEGIN', 'ENDED_NEXT_STARTED', c.created_at, c.created_at + interval '3 days' from runtime_case c where c.case_number like 'C-2025-%';
-    insert into review_finding (id, workspace_id, case_id, subject_id, severity, source, state, quote, created_by, stage_id)
-      select gen_random_uuid(), '${W}', s.case_id, gen_random_uuid(), 'MAJOR', 'manual', 'open', 'Sample', 'csr1', s.id from case_stage s where s.stage_key = 'csr1.b' and (s.ord + abs(hashtext(s.id::text))) % 2 = 0;
+    insert into review_finding (id, workspace_id, case_id, subject_id, severity, source, state, quote, created_by, stage_id, firm_id)
+      select gen_random_uuid(), '${W}', s.case_id, gen_random_uuid(), 'MAJOR', 'manual', 'open', 'Sample', 'csr1', s.id, s.firm_id from case_stage s where s.stage_key = 'csr1.b' and (s.ord + abs(hashtext(s.id::text))) % 2 = 0;
     analyze`);
 
   // Firm B also has 400 combinations, a third of them corporate, spread over its cases (the client-type filter's load,

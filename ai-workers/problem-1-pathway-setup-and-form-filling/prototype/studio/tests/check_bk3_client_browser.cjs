@@ -11,6 +11,7 @@
 const path = require("node:path"); const fs = require("node:fs");
 const { chromium } = require("../node_modules/playwright");
 const AxeBuilder = require("../node_modules/@axe-core/playwright").default;
+const { openCaseDetails } = require("./lib/case-details.cjs"); // PL-22-K5: the header's IDs and links are in Details
 const PORT = Number(process.argv[2] ?? 4443);
 const BASE = `http://localhost:${PORT}`;
 const ROOT = path.resolve(__dirname, "..", "..", "..");
@@ -69,7 +70,7 @@ const step = (name, ok, detail) => { ok ? pass++ : fail++; console.log(`${ok ? "
     await p.setViewportSize({ width, height: width === 375 ? 812 : 900 });
     const W = `BK-3 PR 3 ${width}`;
     // BR-6: case → client, as the case officer; the person acting stays the same.
-    await as("user-O"); await p.goto(`${BASE}/cases/${a1.id}`);
+    await as("user-O"); await p.goto(`${BASE}/cases/${a1.id}`); await openCaseDetails(p);
     const link = p.locator("[data-case-client]");
     await link.waitFor({ timeout: 30000 });
     step(`${W}: the case header links to its client's cases ("Client A's cases"; A24-3 review m2)`, (await link.textContent())?.trim() === "Client A's cases", await link.textContent());
@@ -100,8 +101,8 @@ const step = (name, ok, detail) => { ok ? pass++ : fail++; console.log(`${ok ? "
     await p.screenshot({ path: path.join(SHOTS, `pr3-client-page-${width}.png`), fullPage: true });
     // BR-6: client → another case, and back.
     await p.locator('[data-client-case="BK3C-A2"]:visible a').first().click(); await p.waitForURL(new RegExp(`/cases/${a2.id}$`), { timeout: 15000 });
-    await p.locator("[data-case-client]").waitFor({ timeout: 30000 });
-    step(`${W}: a row opens its case, which names the same client (round trip)`, (await p.locator("h1").first().innerText()).includes("BK3C-A2") && (await p.locator("[data-case-client]").innerText()).trim() === "Client A's cases");
+    await openCaseDetails(p); await p.locator("[data-case-client]").waitFor({ timeout: 30000 });
+    step(`${W}: a row opens its case, which names the same client (round trip)`, (await p.locator("[data-case-own-reference]").innerText()).includes("BK3C-A2") && (await p.locator("[data-case-client]").innerText()).trim() === "Client A's cases");
     step(`${W}: the row's link leaves the person acting as the case officer`, (await actorNow()) === "user-O", await actorNow());
 
     // BR-8: Open a case for Client B, in place, with Client B chosen; Cancel stays.

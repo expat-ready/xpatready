@@ -12,7 +12,7 @@ import { Button, Notice } from "@/components/ui/controls";
 import { staffApi } from "../session";
 import { isHoldError, noRetryOnHold, useHoldSeen } from "../trial-banner";
 
-export const FIRM_READY_KEYS = ["branding", "team", "hours", "web-form", "retainer", "billing"] as const;
+export const FIRM_READY_KEYS = ["branding", "team", "hours", "web-form", "retainer", "import", "billing"] as const;
 const FirmReady = z.object({
   /** Read loosely: an item key this page does not know yet is skipped, never a blank list. */
   items: z.array(z.object({ key: z.string(), done: z.boolean() })),
@@ -25,7 +25,9 @@ const ITEM: Record<(typeof FIRM_READY_KEYS)[number], { title: string; why: strin
   hours: { title: "Set your hours", why: "Clients can book you only inside your weekly hours.", to: "/account/availability" },
   "web-form": { title: "Turn on your web enquiry form", why: "Enquiries from your website arrive as new leads.", to: "/front-office/settings/web-form" },
   retainer: { title: "Upload your retainer template", why: "Each new client signs your own retainer.", to: "/front-office/settings/retainer-templates" },
-  billing: { title: "Set up billing", why: "Add a card so your plan carries on after the trial.", to: "/settings/billing" },
+  // PL-12 (CR-356): done once one import run has finished (people or open cases, through PF-10s's Import page).
+  import: { title: "Import your clients", why: "Bring your clients and open matters from a spreadsheet (CSV).", to: "/platform/import" },
+  billing: { title: "Set up billing", why: "Pay for your plan and finish what Plan and billing asks for, such as your business address.", to: "/settings/billing" },
 };
 const known = (k: string): k is keyof typeof ITEM => k in ITEM;
 
@@ -34,9 +36,10 @@ export const FIRM_READY_COPY = { heading: "Get your firm ready", count: (done: n
 export function FirmReadySection() {
   const q = useQuery({ queryKey: ["pf", "home", "firm-ready"], queryFn: async () => FirmReady.parse(await staffApi("/platform/me/firm-ready")), refetchOnWindowFocus: true, retry: noRetryOnHold });
   useHoldSeen(q.error);
-  // "Try again" pressed: once the list is back, focus its heading, not the top of the page (break m3).
+  // "Try again" pressed: once the list is back, focus its heading, not the top of the page (break m3). The flag ends with
+  // that reload, success or failure, so a later background reload never moves focus (R2-m2).
   const retried = React.useRef(false), heading = React.useRef<HTMLHeadingElement>(null);
-  React.useEffect(() => { if (retried.current && q.isSuccess && !q.isFetching) { retried.current = false; heading.current?.focus(); } }, [q.isSuccess, q.isFetching]);
+  React.useEffect(() => { if (!retried.current || q.isFetching) return; retried.current = false; if (q.isSuccess) heading.current?.focus(); }, [q.isSuccess, q.isFetching]);
   // A held firm: Home's banner says why; a first load: nothing yet, so the page does not jump.
   if (q.isPending || (q.isError && isHoldError(q.error))) return null;
   if (q.isError) return <Notice tone="danger" title={FIRM_READY_COPY.loadFailed} action={<Button variant="link" size="sm" onClick={() => { retried.current = true; void q.refetch(); }}>Try again</Button>} />;

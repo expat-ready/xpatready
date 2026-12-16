@@ -49,7 +49,7 @@ for (const width of [400, 1024, 1440]) {
   const page = await browser.newPage({ viewport: { width, height: 900 } });
   await page.goto(`${base}/system/firms`);
   await page.getByLabel("Work email").fill(OWNER);
-  await page.getByRole("button", { name: "Sign in" }).click();
+  await page.getByRole("button", { name: "Sign in", exact: true }).click();
   await page.getByRole("heading", { level: 1 }).first().waitFor();
   await page.waitForLoadState("networkidle");
   const firmsText = await page.locator("main").innerText().catch(() => "");

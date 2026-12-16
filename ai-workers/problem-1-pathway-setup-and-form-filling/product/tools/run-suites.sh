@@ -11,6 +11,8 @@
 #        always skips them). --direct (with --changed): select-suites.mjs --direct, never everything (CI's PR_SUITES=direct).
 #   --modules (with --changed; SPD-2 item 2, P-802): module-suites.py instead: a file in a module card's paths runs that
 #        card's suites (its Tests. line and row files), any other file select-suites.mjs --direct, plus the always-run set.
+#   Every --changed pick also adds the suites of each risk class a changed path falls in (risk-suites.py, risk-suites.tsv;
+#        L-PIPE9 P10): the walls and cross-tenant suites, two-step sign-in, migrations, money.
 #   --retry   (B122, P-376 (8); PR and merge-queue checks only, never the nightly full set) a failed suite runs once more,
 #        from a fresh start: a new isolated copy (270 suites), the demo restarted (check_studio_browser.cjs, which resets
 #        it), or a suite that starts its own copy or touches no database. Its row says "passed on retry" (not a
@@ -31,7 +33,8 @@
 #        for every part): joins QUARANTINE below for this run, its row naming the owner and the fix date.
 #   --skip-green <file>   suites remembered green (P-371 (3), tools/ci-memory.mjs): "<suite><TAB><why>" lines; each is
 #        left out of this run and shown as "remembered" with its reason. Only a pull request's check passes it.
-#   --list   print the units this run would run (all shards together, after --changed and --skip-green), run nothing.
+#   --list   print the units this run would run (all shards together, after --changed and --skip-green), run nothing;
+#            with --shard i/n, only the units dealt to part i.
 #   --only "<check_a.ts check_b.cjs>"   only these studio/tests suites, each by its usage line (P-729: item-proof.yml runs
 #        the suites an R1 row's "Done when" names). A name that is not a studio/tests/check_* file stops the run (exit 2).
 # Each tests/check_*.ts|cjs names its run in a usage line: "isolated.sh <name> <port> start && tsx|node studio/tests/<file>
@@ -63,7 +66,9 @@ while [ $# -gt 0 ]; do case "$1" in
 esac; shift; done
 # Not regression suites: the 100-program exercise needs its own fixture copy (run by hand, see its usage line).
 # PF-8r's restore drill needs docker and the built image studio-skeleton:test: it runs in nightly.yml's job restore-drill.
-SKIP="check_catalogue_scale.cjs check_pf8r_restore.ts"
+# R1.5-PROOF's staging walk signs in to staging as the smoke staff user (the secret on stdin): it runs only in
+# .github/workflows/staging-walk.yml after a deploy on main, never as a regression suite.
+SKIP="check_catalogue_scale.cjs check_pf8r_restore.ts check_r15_staging_walk.ts"
 # Quarantine (P-205, 31 Oct): a suite that fails at random is skipped in PR and merge-queue checks (--changed) until its
 # fix merges, so one unreliable test cannot stall every batch; the nightly full run still runs it. Remove a name when
 # its fix lands. check_cost_warning_browser.cjs was quarantined 31 Oct and came back 1 Nov when its fix (#177, X8a: the
@@ -207,8 +212,14 @@ if [ -n "$CHANGED" ]; then
   else
     sel=$(printf '%s\n' "$files" | node "$P/product/tools/select-suites.mjs" $DIRECT) || { echo "select-suites.mjs failed; no suite was run"; exit 2; }
   fi
-  printf '%s\n' "$sel" > "$OUT/selection.tsv"
   TAB=$(printf '\t')
+  # L-PIPE9 P10 (P-946): suites by risk. Each risk class a changed path falls in (risk-suites.tsv) adds its suites to the
+  # pick, whichever picker ran (--modules, --direct or the full graph); "every suite" already holds them. Fails closed.
+  if [ "${sel%%"$TAB"*}" != ALL ]; then
+    risk=$(printf '%s\n' "$files" | python3 -I "$P/product/tools/risk-suites.py") || { echo "risk-suites.py failed; no suite was run"; exit 2; }
+    [ -z "$risk" ] || sel=$(printf '%s\n%s\n' "$sel" "$risk" | awk -F'\t' 'NF && !seen[$1]++')
+  fi
+  printf '%s\n' "$sel" > "$OUT/selection.tsv"
   if [ "${sel%%"$TAB"*}" = ALL ]; then
     [ "$LIST" = 1 ] || echo "**Every suite runs** for $base..$head ($(printf '%s\n' "$files" | grep -c .) files changed): ${sel#ALL"$TAB"}"; [ "$LIST" = 1 ] || echo
   else
@@ -228,9 +239,9 @@ REMEMBER=" "; [ -n "$GREEN" ] && REMEMBER=" $(cut -f1 "$GREEN" | grep -E '^check
 chosen() { [ -z "$PICK" ] && return 0; case "$PICK" in *" $1 "*) return 0;; esac; return 1; }
 picked() { case "$REMEMBER" in *" $1 "*) return 1;; esac; chosen "$1"; }
 # --shard i/n: the chosen units (a suite, or the three R1 suites together as check_runtime_r1a.ts) are dealt to n shards
-# longest first by tools/suite-times.tsv (unknown: 30 s), each to the shard with the least time so far. A quarantined
-# suite weighs 0 only where it is skipped (--changed, --skip-quarantined); the nightly full set runs it, so there it
-# weighs its time (15 Nov: all 5 weighed 0 and piled onto one nightly part with 0-s rows, 128 of 495 units).
+# longest first by tools/suite-times.tsv (unknown: 30 s), each to the shard with the least time so far (refresh the
+# times from main's runs with tools/suite-times.mjs, SUITE-SHARD-BALANCE). A quarantined suite weighs 0 only where it
+# is skipped (--changed, --skip-quarantined); the nightly full set runs it, so there it weighs its time (15 Nov: all 5 weighed 0 and piled onto one nightly part with 0-s rows, 128 of 495 units).
 # Every machine computes the same deal, so the n shards together run each chosen unit once. myturn <unit>: is it mine?
 QW=" "; { [ -n "$CHANGED" ] || [ "$SKIPQ" = 1 ]; } && QW=" $QUARANTINE "
 TURN=0; MINE=" "
@@ -250,10 +261,11 @@ if [ "$SHARDS" -gt 1 ] || [ "$LIST" = 1 ]; then
           for (k = 1; k <= n; k++) load[k] = 0
           for (i = 1; i <= NR; i++) { b = 1; for (k = 2; k <= n; k++) if (load[k] < load[b]) b = k; load[b] += w[o[i]]; if (b == me) printf "%s ", u[o[i]] } }') "
 fi
-if [ "$LIST" = 1 ]; then
-  for u in ${units[@]+"${units[@]}"}; do case " $QUARANTINE " in *" $u "*) { [ -n "$CHANGED" ] || [ "$SKIPQ" = 1 ]; } && continue;; esac; echo "$u"; done; exit 0
-fi
 myturn() { [ "$SHARDS" -le 1 ] && return 0; case "$MINE" in *" $1 "*) return 0;; esac; return 1; }
+if [ "$LIST" = 1 ]; then
+  # SUITE-SHARD-BALANCE: with --shard i/n, only the units dealt to part i (check-flaky.sh 7f: each unit in exactly one part).
+  for u in ${units[@]+"${units[@]}"}; do case " $QUARANTINE " in *" $u "*) { [ -n "$CHANGED" ] || [ "$SKIPQ" = 1 ]; } && continue;; esac; [ "$SHARDS" -gt 1 ] && ! myturn "$u" && continue; echo "$u"; done; exit 0
+fi
 [ -n "${SUITES_TESTS_DIR:-}" ] || pg_ctl -D "$ROOT/.tools/solution-1-prototype/pg18-data" status >/dev/null 2>&1 || zsh "$S/start.sh" >/dev/null 2>&1 || { echo "the demo database is not running and start.sh failed"; exit 2; }
 # Fresh web bundle (runtime builder, 1 Nov): the isolated copies serve web/dist as built, so a browser suite run after an
 # edit tested the old screens. Outside CI (CI builds first), rebuild unless the bundle's stamp matches web/, contracts/

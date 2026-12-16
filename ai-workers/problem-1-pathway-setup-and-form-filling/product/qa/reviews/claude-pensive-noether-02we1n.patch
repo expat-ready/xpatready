@@ -1,0 +1,434 @@
+diff --git a/.claude/skills/desk/SKILL.md b/.claude/skills/desk/SKILL.md
+index 031a1d4851..0396cf1342 100644
+--- a/.claude/skills/desk/SKILL.md
++++ b/.claude/skills/desk/SKILL.md
+@@ -18,6 +18,12 @@ The founder gives product direction. The Lead runs the pipeline. CI and the Enfo
+ ## Changes go live, or they don't count (founder 2 Dec 13:1x IST)
+ Every agreed fix (gate, hook, check, skill, setting) gets one PR, a "live by" time in IST, and is merged ahead of the queue (P-214). The desk keeps a live list and checks it on every light check: on origin/main? Active (the hook fires, the script runs, the skill loads in a new session, the setting shows in its page)? A fix still open after its "live by" time is a red. Lab PRs left unmerged (like the enforcement-sprint PRs of 1 Dec) are not progress.
+ 
++## Night go (PIPE-247a, P-973 (a))
++The Lead keeps `night/NIGHT-LIST.md` (in product/) and its briefs (`night/briefs/`; read from the Lead's newest `lead/*` branch with `--ref origin/lead/<date>`, else main). At the founder's last typed turn of the day ("night go", "good night", or the list's own Go line):
++1. `python3 -I P/tools/night-list.py check --ref <ref>`: exit 1 → its NOT READY lines to the Lead and the founder; start nothing.
++2. `python3 -I P/tools/night-list.py plan --ref <ref>`: start every row in claude.ai, each brief's text (`git show` of the plan's last column, `<ref>:<path>`) as the session's first message (fix lanes; qa lanes that poll their PR; two standby Leads, "Lead N · standby"). A refusal is quoted to the Lead, never routed around (rule 3).
++3. Each start as one line `<#><TAB><session id><TAB>HH:MM IST` in `side-session-notes/night-started-<night>.tsv`; then `night-list.py started --ref <ref> --started <that file>` must exit 0. A MISSED START line is your red: start it, or tell the founder why not. The Lead copies the file into the list's Started column in the morning records PR.
++
+ ## Every 15 minutes (light; about 3k tokens; one-off CronCreate, chained)
+ One sessions-API call (`GET /v1/code/sessions`, header `anthropic-version: 2023-06-01`) plus `git fetch`. Red if any of these, and act at once:
+ - fewer than 5 lanes building while WIP has room → type the founder's standing "go" into the Lead;
+diff --git a/.github/workflows/ci.yml b/.github/workflows/ci.yml
+index dda0e86083..b6d66c8bb2 100644
+--- a/.github/workflows/ci.yml
++++ b/.github/workflows/ci.yml
+@@ -389,6 +389,7 @@ jobs:
+           bash "$P/tools/check-workflow-security.sh"   # A9 (LR-059, LR-057): actions SHA-pinned; Mac runners only in demo-update
+           bash "$P/tools/check-new-machine.sh"   # B168: the any-Mac setup script's own logic
+           bash "$P/tools/check-lead-sync.sh"   # SB-1 (founder order 7 Dec): lead-sync can never freeze the main copy
++          bash "$P/tools/check-night-list.sh"   # PIPE-247a (P-973 (a)): the night list, its briefs and the desk's no-missed-start check
+           bash "$P/tools/check-npm-audit-report.sh"   # L-PIPE9 P7: npm audit --block fails a new finding, fails closed
+           bash "$P/tools/check-quality-gates.sh"   # L-PIPE9 P7: job gates is blocking, eslint-report.py, the route-sweep baseline
+           bash "$P/tools/check-risk-suites.sh"   # L-PIPE9 P10: run-suites.sh --changed adds each risk class's suites (risk-suites.tsv)
+diff --git a/ai-workers/problem-1-pathway-setup-and-form-filling/product/GLOSSARY.md b/ai-workers/problem-1-pathway-setup-and-form-filling/product/GLOSSARY.md
+index 04e56fae06..3d5a185391 100644
+--- a/ai-workers/problem-1-pathway-setup-and-form-filling/product/GLOSSARY.md
++++ b/ai-workers/problem-1-pathway-setup-and-form-filling/product/GLOSSARY.md
+@@ -33,6 +33,7 @@ Rulings sit beside the levels: founder decisions (`P-n`), the founder's asks (`A
+ | `IR-` | Investor-ready row, the second track: the demo and first impression an investor sees (seed, header, branding, trust page, plain words, front door) (P-936, P-942) | task | `BACKLOG.md` "Second track", `design/second-track-IR-rows-2026-12-07.md` |
+ | `OS-` | Operating-system backlog row: the factory's tooling and pipeline (P-828) | task | `design/os-backlog.md` |
+ | `PF-` | Platform backlog row: firms, staff, sign-in, audit, templates, shared services | task | `BACKLOG.md` |
++| `PIPE-` | Pipeline row: CI, merge queue, gates, alarms and the night go (PIPE-247a..e, P-973); pipeline paths, so the founder merges them (P-214) | task | `BACKLOG.md` "24/7 fixes and QA automation" |
+ | `FO-` | Front-office backlog row: leads, consults, retainers, money, the client portal | task | `BACKLOG.md` |
+ | `CS-` | Case-side backlog row: cases, documents, tasks, notes on a case | task | `BACKLOG.md` |
+ | `AS-` | Assessment backlog row: eligibility and scoring in the configurator | task | `BACKLOG.md` |
+diff --git a/ai-workers/problem-1-pathway-setup-and-form-filling/product/night/NIGHT-LIST.md b/ai-workers/problem-1-pathway-setup-and-form-filling/product/night/NIGHT-LIST.md
+new file mode 100644
+index 0000000000..51d01e689a
+--- /dev/null
++++ b/ai-workers/problem-1-pathway-setup-and-form-filling/product/night/NIGHT-LIST.md
+@@ -0,0 +1,22 @@
++# Night list
++<!-- PIPE-247a (P-973 (a), founder 9 Dec): the Lead copies this file to night/NIGHT-LIST.md each evening, fills it,
++writes one brief per row in night/briefs/, runs `python3 -I product/tools/night-list.py check` (exit 0) and pushes it on
++its lead/<date> branch. At the founder's last typed turn the desk starts every row (skill desk, "Night go") and
++records each session; `night-list.py started` then exits 0 only when no row was missed. Rules: night-list.py's header. -->
++
++Night: none
++Written by: Lead N at HH:MM IST
++Go: at the founder's last typed turn
++Go given: 
++
++| # | Kind | Target | Brief | Started |
++|---|---|---|---|---|
++
++<!-- One row per session to start. Kind is one of:
++  fix           a builder lane; Target is its command, e.g. "/next runtime PIPE-247b"
++  qa-poll       a qa lane that polls its PR; Target names the PR, e.g. "PR #6105"; its brief names the same PR and says "poll"
++  standby-lead  a standby Lead, "Lead N+1 · standby"; at least two rows of this kind on a night with any row
++Brief: briefs/<night date>-<#>.md, the start text the desk pastes as the session's first message; it passes
++`brief-check.sh --brief` (model and effort line, Done when with a stop rule, "Do it yourself").
++Started: left empty by the Lead; the desk records "<session id> HH:MM IST" in its night-started file, and the Lead
++copies it here in the morning records PR. Go given: the time of the founder's last typed turn, written the same way. -->
+diff --git a/ai-workers/problem-1-pathway-setup-and-form-filling/product/night/TEMPLATE.md b/ai-workers/problem-1-pathway-setup-and-form-filling/product/night/TEMPLATE.md
+new file mode 100644
+index 0000000000..51d01e689a
+--- /dev/null
++++ b/ai-workers/problem-1-pathway-setup-and-form-filling/product/night/TEMPLATE.md
+@@ -0,0 +1,22 @@
++# Night list
++<!-- PIPE-247a (P-973 (a), founder 9 Dec): the Lead copies this file to night/NIGHT-LIST.md each evening, fills it,
++writes one brief per row in night/briefs/, runs `python3 -I product/tools/night-list.py check` (exit 0) and pushes it on
++its lead/<date> branch. At the founder's last typed turn the desk starts every row (skill desk, "Night go") and
++records each session; `night-list.py started` then exits 0 only when no row was missed. Rules: night-list.py's header. -->
++
++Night: none
++Written by: Lead N at HH:MM IST
++Go: at the founder's last typed turn
++Go given: 
++
++| # | Kind | Target | Brief | Started |
++|---|---|---|---|---|
++
++<!-- One row per session to start. Kind is one of:
++  fix           a builder lane; Target is its command, e.g. "/next runtime PIPE-247b"
++  qa-poll       a qa lane that polls its PR; Target names the PR, e.g. "PR #6105"; its brief names the same PR and says "poll"
++  standby-lead  a standby Lead, "Lead N+1 · standby"; at least two rows of this kind on a night with any row
++Brief: briefs/<night date>-<#>.md, the start text the desk pastes as the session's first message; it passes
++`brief-check.sh --brief` (model and effort line, Done when with a stop rule, "Do it yourself").
++Started: left empty by the Lead; the desk records "<session id> HH:MM IST" in its night-started file, and the Lead
++copies it here in the morning records PR. Go given: the time of the founder's last typed turn, written the same way. -->
+diff --git a/ai-workers/problem-1-pathway-setup-and-form-filling/product/night/briefs/.keep b/ai-workers/problem-1-pathway-setup-and-form-filling/product/night/briefs/.keep
+new file mode 100644
+index 0000000000..e69de29bb2
+diff --git a/ai-workers/problem-1-pathway-setup-and-form-filling/product/rules/tech-lead.md b/ai-workers/problem-1-pathway-setup-and-form-filling/product/rules/tech-lead.md
+index 17019889ae..1e96f92c69 100644
+--- a/ai-workers/problem-1-pathway-setup-and-form-filling/product/rules/tech-lead.md
++++ b/ai-workers/problem-1-pathway-setup-and-form-filling/product/rules/tech-lead.md
+@@ -411,3 +411,4 @@ The 15 register rows E3 rewrote to the gate of 3 Dec (#4684), word for word as t
+ | IDX-17 | Word for word in `rules/tech-lead.md` › IDX-17 (moved 2 Dec, size wall). | CI: queue-gate.sh FULL_FROM; script: records-only.sh | 2 Dec |
+ 
+ * **SB-1** (founder order 7 Dec, P-214; Lead 47's ruling): No git merge, merge --abort, reset --hard or checkout that touches `.claude/skills` from a sandboxed Bash in the main copy; lead-sync.sh does merges there. CURRENT-LEAD.md conflicts take the Lead branch's side (main's `current_desk:` line kept only when the branch has none). Enforced by `tools/lead-sync-gate.sh` (PreToolUse Bash) and `tools/lead-sync.sh` (merge-tree precheck, safe abort); test `tools/check-lead-sync.sh`.
++* **PIPE-247a** (P-973 (a), founder 9 Dec): Before the founder's last typed turn of the day the Lead writes `night/NIGHT-LIST.md` from `night/TEMPLATE.md` (fix lanes, qa lanes that poll their PR, two standby Leads; one brief each in `night/briefs/`), runs `python3 -I product/tools/night-list.py check` to exit 0 and pushes it on its `lead/<date>` branch; the desk starts it (skill desk, "Night go") and in the morning the Lead copies the desk's night-started file into the Started column. Test `tools/check-night-list.sh`.
+diff --git a/ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/check-night-list.sh b/ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/check-night-list.sh
+new file mode 100755
+index 0000000000..2dd86a5b26
+--- /dev/null
++++ b/ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/check-night-list.sh
+@@ -0,0 +1,115 @@
++#!/usr/bin/env bash
++# Test of night-list.py (PIPE-247a, P-973 (a)): a ready night list passes check; each refusal fires once; plan lists every
++# row; started exits 0 only when every row has a session (in the list or the desk's started file) and names each missed
++# row; the repository's own NIGHT-LIST.md and TEMPLATE.md pass check; the desk skill reads the list. Throwaway files,
++# no network, US$0.   bash product/tools/check-night-list.sh
++set -u
++. "$(dirname "$0")/guard-test-lib.sh"
++NL="$TOOLS/night-list.py"; PROD="$(dirname "$TOOLS")"; ROOT="$(cd "$PROD/../../.." && pwd)"
++T=$(mktemp -d "${TMPDIR:-/tmp}/nightlist.XXXXXXXX") && [ -d "$T" ] || { echo "no temp dir: nothing was checked"; exit 2; }
++trap 'rm -rf "$T" "$SWITCH_DIR"' EXIT
++mkdir -p "$T/briefs"
++lane() { printf '%s\nModel: Opus 5.5, effort: medium\nDone when: check-x.sh exits 0; stop after 3 tries.\nDo it yourself: git, gh, Read/Edit.\n%s\n' "$1" "${2:-}"; }
++lane "/next runtime" > "$T/briefs/n-1.md"
++lane "qa lane: poll PR #6105 every 10 minutes and prove its row" > "$T/briefs/n-2.md"
++lane "Lead 79 · standby; idle till take over now" > "$T/briefs/n-3.md"
++lane "Lead 80 · standby; idle till take over now" > "$T/briefs/n-4.md"
++list() {  # $@ = table rows; writes $T/L.md with Night: ${NIGHT:-2026-12-09}
++  { printf '# Night list\n<!-- | 9 | comment | rows | are | ignored | -->\nNight: %s\nGo given: \n\n| # | Kind | Target | Brief | Started |\n|---|---|---|---|---|\n' "${NIGHT:-2026-12-09}"
++    for r in "$@"; do printf '%s\n' "$r"; done; } > "$T/L.md"; }
++S1=session_01AbCdEfGhIjKlMnOpQrStUv; L1=local_4a3acdba-6cda-4023-bf26-d3bc17e2634d; L2=local_5b4bcdba-7dda-4023-bf26-d3bc17e2634e
++R1='| 1 | fix | /next runtime | briefs/n-1.md | |'
++R2='| 2 | qa-poll | PR #6105 | briefs/n-2.md | |'
++R3='| 3 | standby-lead | Lead 79 | briefs/n-3.md | |'
++R4='| 4 | standby-lead | Lead 80 | briefs/n-4.md | |'
++run() { out=$(python3 -I "$NL" "$@" --list "$T/L.md" 2>&1); code=$?; }
++has() { grep -qF -- "$1" <<<"$out"; }
++
++list "$R1" "$R2" "$R3" "$R4"; run check
++ok "a ready night of fix, qa-poll and two standby Leads passes check" "$([ $code = 0 ] && has "4 rows, ready" && echo 1)" "$code $out"
++run plan
++ok "plan prints one line per row with the brief's path" "$([ $code = 0 ] && [ "$(wc -l <<<"$out")" = 4 ] && has "$(printf '2\tqa-poll\tPR #6105\t%s/briefs/n-2.md' "$T")" && echo 1)" "$out"
++NIGHT=none list; run check
++ok "Night: none passes check with nothing to start" "$([ $code = 0 ] && echo 1)" "$out"
++NIGHT=tonight list "$R1" "$R2" "$R3" "$R4"; run check
++ok "a Night line that is not a date is refused" "$([ $code = 1 ] && has '"Night:" is "tonight"' && echo 1)" "$out"
++list; run check
++ok "a dated night with no rows is refused" "$([ $code = 1 ] && has "has no rows" && echo 1)" "$out"
++list "$R1" "$R2" "$R3"; run check
++ok "one standby Lead is refused (two every night)" "$([ $code = 1 ] && has "fewer than two standby-lead" && echo 1)" "$out"
++list "$R1" "$R2" "$R3" "$R4" '| 5 | builder | /next forms | briefs/n-1.md | |'; run check
++ok "an unknown kind is refused" "$([ $code = 1 ] && has 'row 5: kind "builder"' && echo 1)" "$out"
++ok "two rows sharing one brief are refused" "$(has "row 5: same brief as row 1" && echo 1)" "$out"
++list '| 1 | fix | runtime PIPE-1 | briefs/n-1.md | |' "$R2" "$R3" "$R4"; run check
++ok "a fix row whose target is not /next <area> is refused" "$([ $code = 1 ] && has "row 1: a fix row's target" && echo 1)" "$out"
++list "$R1" '| 2 | qa-poll | the R1.3 PR | briefs/n-2.md | |' "$R3" "$R4"; run check
++ok "a qa-poll row naming no PR is refused" "$([ $code = 1 ] && has 'names the PR it polls' && echo 1)" "$out"
++list "$R1" '| 2 | qa-poll | PR #7000 | briefs/n-2.md | |' "$R3" "$R4"; run check
++ok "a qa-poll brief that does not name its PR is refused" "$([ $code = 1 ] && has "names its PR #7000" && echo 1)" "$out"
++list "$R1" "$R2" "$R3" '| 4 | standby-lead | Lead 80 | briefs/gone.md | |'; run check
++ok "a missing brief file is refused" "$([ $code = 1 ] && has "row 4: brief briefs/gone.md is missing" && echo 1)" "$out"
++list "$R1" "$R2" "$R3" '| 4 | standby-lead | Lead 80 | | |'; run check
++ok "a row with no brief is refused" "$([ $code = 1 ] && has "row 4: no brief" && echo 1)" "$out"
++printf '/next runtime\nDone when: x exits 0; stop after 3 tries.\n' > "$T/briefs/n-5.md"
++list '| 1 | fix | /next runtime | briefs/n-5.md | |' "$R2" "$R3" "$R4"; run check
++ok "a brief brief-check.sh --brief refuses (no model line) is refused" "$([ $code = 1 ] && has "row 1: brief-check.sh --brief refuses" && echo 1)" "$out"
++
++lane "qa lane: prove PR #6105's row once" > "$T/briefs/n-6.md"
++list "$R1" '| 2 | qa-poll | PR #6105 | briefs/n-6.md | |' "$R3" "$R4"; run check
++ok "a qa-poll brief that names its PR but never says it polls it is refused" "$([ $code = 1 ] && has "names its PR #6105 and says it polls" && echo 1)" "$out"
++
++list "$R1" "$R2" "$R3" "$R4"; run started
++ok "started: no session anywhere names every row as missed" "$([ $code = 1 ] && [ "$(grep -c '^MISSED START' <<<"$out")" = 4 ] && has "0 of 4 rows started" && echo 1)" "$out"
++printf '1\tsession_01AbCdEfGhIjKlMnOpQrStUv\t05:40 IST\n2\tsession_01BcDeFgHiJkLmNoPqRsTuVw\t05:41 IST\n3\tlocal_4a3acdba-6cda-4023-bf26-d3bc17e2634d\t05:42 IST\n' > "$T/S.tsv"
++run started --started "$T/S.tsv"
++ok "started: one row with no session fails and is named" "$([ $code = 1 ] && has "MISSED START: row 4 (standby-lead Lead 80)" && ! has "row 3 (" && echo 1)" "$out"
++printf '4\tlocal_5b4bcdba-7dda-4023-bf26-d3bc17e2634e\t05:43 IST\n' >> "$T/S.tsv"; run started --started "$T/S.tsv"
++ok "started: every row in the desk's started file passes" "$([ $code = 0 ] && has "4 of 4 rows started" && echo 1)" "$out"
++printf '1\tsession_01AbCdEfGhIjKlMnOpQrStUv\t05:40 IST\n2\trefused: no slot\t05:41 IST\n3\tlocal_4a3acdba-6cda-4023-bf26-d3bc17e2634d\t\n4\tlocal_5b4bcdba-7dda-4023-bf26-d3bc17e2634e\t\n' > "$T/S.tsv"
++run started --started "$T/S.tsv"
++ok "started: a refusal text is not a session (a missed start)" "$([ $code = 1 ] && has "MISSED START: row 2 (qa-poll" && echo 1)" "$out"
++list "$R1" "$R2" '| 3 | standby-lead | Lead 79 | briefs/n-3.md | local_4a3acdba-6cda-4023-bf26-d3bc17e2634d 05:42 IST |' "$R4"
++run started --started "$T/S.tsv"
++ok "started: a session written in the list's Started column counts" "$(has "MISSED START: row 2" && ! has "row 3 (" && echo 1)" "$out"
++list "$R1" "$R2" "$R3" '| 4 | standby-lead | Lead 80 | briefs/n-4.md | refused: limit 05:43 IST |'; run started
++ok "started: text in the Started column that is no session id is a missed start" "$([ $code = 1 ] && has "MISSED START: row 4" && echo 1)" "$out"
++NIGHT=none list; run started
++ok "started: Night: none has nothing to miss" "$([ $code = 0 ] && echo 1)" "$out"
++
++list "$R1" "$R2" "$R3" "$R4"; G="$T/repo"; D="$G/$PRODREL/night"; mkdir -p "$D"; cp -R "$T/briefs" "$T/L.md" "$D/"; mv "$D/L.md" "$D/NIGHT-LIST.md"
++git -C "$G" init -q && git -C "$G" add -A && git -C "$G" -c user.name=t -c user.email=t@t -c commit.gpgsign=false commit -qm n
++rm "$D/briefs/n-4.md"   # gone from disk, still in the commit: --ref reads git, not the working files
++out=$(cd "$G" && python3 -I "$NL" check --ref HEAD 2>&1); code=$?
++ok "--ref reads the list and its briefs through git at that ref" "$([ $code = 0 ] && has "4 rows, ready" && echo 1)" "$code $out"
++out=$(cd "$G" && python3 -I "$NL" check --ref no-such-ref 2>&1); code=$?
++ok "--ref at a ref with no list says so and fails" "$([ $code = 1 ] && has "no night list" && echo 1)" "$out"
++out=$(cd "$G" && python3 -I "$NL" plan --ref HEAD 2>&1); code=$?; b4=$(awk -F'\t' '$1==4{print $4}' <<<"$out")
++ok "plan --ref names each brief as <ref>:<path>, read through git, not the working copy (R1-I4)" "$([ $code = 0 ] && [ "$b4" = "HEAD:$PRODREL/night/briefs/n-4.md" ] && (cd "$G" && git show "$b4" | grep -q "Lead 80") && echo 1)" "$out"
++
++# Review round 1 (Changes, c39780a7fe): each Important and Nit has its failing case
++list "$R1" '| 1 | qa-poll | PR #6105 | briefs/n-2.md | |' "$R3" "$R4"; run check
++ok "two rows with one number are refused (R1-I1)" "$([ $code = 1 ] && has 'row "1": every row has its own number' && echo 1)" "$out"
++printf '1\t%s\t05:40 IST\n3\t%s\t\n4\t%s\t\n' "$S1" "$L1" "$L2" > "$T/S1.tsv"; run started --started "$T/S1.tsv"
++ok "started refuses a list whose row numbers repeat (R1-I1)" "$([ $code = 1 ] && has "nothing counted" && echo 1)" "$out"
++list "$R1" "$R2" "$R3" "$R4" '| 5 | fix | /next forms | briefs/n-5.md |'; run check
++ok "a table line of 4 cells is refused, not dropped (R1-I2)" "$([ $code = 1 ] && has "5 cells): | 5 | fix" && echo 1)" "$out"
++list "$R1" "$R2" "$R3" "$R4" '5 | fix | /next forms | briefs/n-5.md | |'; run check
++ok "a table line with no leading | is refused, not dropped (R1-I2)" "$([ $code = 1 ] && has "5 cells): 5 | fix" && echo 1)" "$out"
++list "$R1" "$R2" "$R3" '| 4 | standby-lead | Lead 80 | briefs/n-4.md | refused session_limit |'; run started
++ok "a Started cell not starting with a real session id is a missed start (R1-I3)" "$([ $code = 1 ] && has "MISSED START: row 4" && echo 1)" "$out"
++printf '1\tsession_limit\t\n2\tsession_01x\t\n3\t%sx9\t\n4\t%s\t\n' "$L1" "$L2" > "$T/S2.tsv"; list "$R1" "$R2" "$R3" "$R4"; run started --started "$T/S2.tsv"
++ok "ids not of a real session's shape are missed starts (R1-I3)" "$([ $code = 1 ] && has "MISSED START: row 1" && has "MISSED START: row 2" && has "MISSED START: row 3" && ! has "row 4 (" && echo 1)" "$out"
++printf '1\t%s\t\n2\t%s\t\n3\t%s\t\n4\t%s\t\n' "$S1" "$S1" "$L1" "$L2" > "$T/S3.tsv"; run started --started "$T/S3.tsv"
++ok "one session id for two rows fails (R1-I3)" "$([ $code = 1 ] && has "rows 1, 2 share one session" && echo 1)" "$out"
++NIGHT=none list "$R1" "$R2" "$R3" "$R4"; run check
++ok "rows under Night: none are refused (R1-N1)" "$([ $code = 1 ] && has '"Night: none" with 4 rows' && echo 1)" "$out"
++list "$R1" "$R2" "$R3" "$R4" '| 5 | fix | /next forms | ./briefs/n-1.md | |'; run check
++ok "./briefs/x and briefs/x are one brief (R1-N2)" "$([ $code = 1 ] && has "row 5: same brief as row 1" && echo 1)" "$out"
++
++for f in NIGHT-LIST.md TEMPLATE.md; do
++  out=$(python3 -I "$NL" check --list "$PROD/night/$f" 2>&1); code=$?
++  ok "the repository's night/$f passes check" "$([ $code = 0 ] && echo 1)" "$out"
++done
++ok "the desk skill runs night-list.py check, plan and started on night/NIGHT-LIST.md" "$(f="$ROOT/.claude/skills/desk/SKILL.md"; grep -q 'night/NIGHT-LIST.md' "$f" && grep -q 'night-list.py check' "$f" && grep -q 'night-list.py plan' "$f" && grep -q 'night-list.py started' "$f" && echo 1)" "desk SKILL.md"
++ok "the Lead's rules (rules/tech-lead.md) write the night list" "$(grep -q 'night/NIGHT-LIST.md' "$PROD/rules/tech-lead.md" && echo 1)" "rules/tech-lead.md"
++finish
+diff --git a/ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/night-list.py b/ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/night-list.py
+new file mode 100755
+index 0000000000..1959fc11b3
+--- /dev/null
++++ b/ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/night-list.py
+@@ -0,0 +1,198 @@
++#!/usr/bin/env python3
++"""Night go (PIPE-247a, P-973 (a), founder 9 Dec ~05:0x IST): the Lead keeps a night list and one brief per row; at the
++founder's last typed turn the desk starts all of it (fix lanes, qa lanes that poll their PR, two standby Leads).
++File: product/night/NIGHT-LIST.md (blank form: night/TEMPLATE.md); briefs: product/night/briefs/<night>-<#>.md.
++
++  night-list.py check   [--list F] [--ref R]                 the list is ready to start (exit 0) or says why not (exit 1)
++  night-list.py plan    [--list F] [--ref R]                 one line per row for the desk: "#<TAB>kind<TAB>target<TAB>brief path"
++                                                              (with --ref, "<ref>:<path>": read it with git show)
++  night-list.py started [--list F] [--ref R] [--started S]   exit 0 only when every row has a session; else one
++                                                              "MISSED START: row <#> (<kind> <target>)" line per row, exit 1
++--ref reads the list and its briefs through git at that ref (the Lead's lead/<date> branch, before its records PR merges).
++--started: the desk's own record, lines "<#><TAB><session id><TAB>HH:MM IST" (no repository edit by the desk, desk rule 6).
++
++check refuses (one line each): a table line that is not 5 cells; a row number that is not a number or repeats; rows
++under "Night: none"; "Night:" not "none" and not a YYYY-MM-DD date; a night with no rows; a row whose kind is not
++fix, qa-poll or standby-lead; a fix row whose target is not "/next <screens|forms|runtime|evidence> ..."; a qa-poll row
++whose target names no "PR #<n>", or whose brief does not name that PR and the word "poll"; fewer than two standby-lead
++rows; a row with no brief, a missing or empty brief file, or two rows sharing one brief or one target; a brief that
++brief-check.sh --brief refuses (its MISSING line is quoted). "Night: none" passes check and started with nothing to start.
++A session id, at the start of its cell, is "session_01<20+ letters and digits>" (cloud) or "local_<uuid>" (Mac); one per row. No network, no model call, US$0. Test: check-night-list.sh.
++"""
++import os, re, subprocess, sys
++
++TOOLS = os.path.dirname(os.path.abspath(__file__))
++PROD = os.path.dirname(TOOLS)
++REL = "ai-workers/problem-1-pathway-setup-and-form-filling/product/night/NIGHT-LIST.md"
++KINDS = ("fix", "qa-poll", "standby-lead")
++SID = re.compile(r"^(session_01[A-Za-z0-9]{20,}|local_[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})(?![A-Za-z0-9-])")
++
++
++def args():
++    a = sys.argv[1:]
++    if not a or a[0] not in ("check", "plan", "started"):
++        sys.exit(__doc__)
++    o = {"cmd": a[0], "list": None, "ref": None, "started": None}
++    i = 1
++    while i < len(a):
++        k = a[i].lstrip("-")
++        if k not in ("list", "ref", "started") or i + 1 >= len(a):
++            sys.exit("unknown argument: %s\n%s" % (a[i], __doc__))
++        o[k] = a[i + 1]; i += 2
++    return o
++
++
++class Source:
++    """Reads the list and its briefs from disk, or through git at a ref."""
++    def __init__(self, path, ref):
++        self.ref = ref
++        if ref:
++            self.path = path or REL
++        else:
++            self.path = path or os.path.join(PROD, "night", "NIGHT-LIST.md")
++        self.dir = os.path.dirname(self.path)
++
++    def read(self, p):
++        if self.ref:
++            r = subprocess.run(["git", "show", "%s:%s" % (self.ref, p)], capture_output=True, text=True)
++            return r.stdout if r.returncode == 0 else None
++        try:
++            with open(p, encoding="utf-8") as f:
++                return f.read()
++        except OSError:
++            return None
++
++    def brief(self, rel):
++        return self.read(os.path.normpath(os.path.join(self.dir, rel)).replace(os.sep, "/") if self.ref
++                         else os.path.join(self.dir, rel))
++
++
++def strip_comments(t):
++    return re.sub(r"<!--.*?-->", "", t, flags=re.S)
++
++
++def parse(text):
++    t = strip_comments(text)
++    m = re.search(r"^Night:[ \t]*(.*)$", t, re.M)
++    night = m.group(1).strip() if m else ""
++    rows, broken, table = [], [], False
++    for line in t.splitlines():
++        if "|" not in line:
++            continue
++        c = [x.strip() for x in line.strip().strip("|").split("|")]
++        if c[:2] == ["#", "Kind"]:
++            table = True; continue
++        if not table or all(x and set(x) <= set("-: ") for x in c):
++            continue
++        if len(c) != 5 or not line.strip().startswith("|"):
++            broken.append(line.strip()); continue
++        rows.append({"n": c[0], "kind": c[1], "target": c[2], "brief": c[3], "started": c[4]})
++    return night, rows, broken
++
++
++def brief_refusal(text):
++    p = subprocess.run(["bash", os.path.join(TOOLS, "brief-check.sh"), "--brief"], input=text,
++                       capture_output=True, text=True)
++    if p.returncode == 0:
++        return None
++    out = (p.stdout + p.stderr).strip()
++    return out.splitlines()[0] if out else "brief-check.sh exit %d" % p.returncode
++
++
++def check(src, night, rows, broken=()):
++    bad = ["a table line that is not \"| # | Kind | Target | Brief | Started |\" (5 cells): %s" % b for b in broken]
++    if night == "none":
++        return bad + (["\"Night: none\" with %d rows: write the night's date, or empty the table" % len(rows)] if rows else [])
++    if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", night):
++        bad.append('"Night:" is "%s": write the IST date the night starts (YYYY-MM-DD), or "none"' % night)
++    if not rows:
++        bad.append("night %s has no rows to start" % night)
++    seen_b, seen_t, seen_n = {}, {}, set()
++    for r in rows:
++        n, k, tg, b = r["n"], r["kind"], r["target"], os.path.normpath(r["brief"]) if r["brief"] else ""
++        if not re.fullmatch(r"\d+", n) or n in seen_n:
++            bad.append("row \"%s\": every row has its own number (1, 2, 3 ...)" % n)
++        seen_n.add(n)
++        if k not in KINDS:
++            bad.append("row %s: kind \"%s\" is not one of %s" % (n, k, ", ".join(KINDS)))
++        if k == "fix" and not re.match(r"^/next (screens|forms|runtime|evidence)\b", tg):
++            bad.append("row %s: a fix row's target is \"/next <screens|forms|runtime|evidence> ...\", not \"%s\"" % (n, tg))
++        pr = re.search(r"PR #(\d+)", tg)
++        if k == "qa-poll" and not pr:
++            bad.append("row %s: a qa-poll row's target names the PR it polls (\"PR #<n>\")" % n)
++        for key, seen, what in ((b, seen_b, "brief"), (tg, seen_t, "target")):
++            if key and key in seen:
++                bad.append("row %s: same %s as row %s (%s)" % (n, what, seen[key], key))
++            seen.setdefault(key, n)
++        if not b:
++            bad.append("row %s: no brief" % n); continue
++        text = src.brief(b)
++        if text is None or not text.strip():
++            bad.append("row %s: brief %s is missing or empty" % (n, b)); continue
++        if k == "qa-poll" and pr and not (re.search(r"#%s\b" % pr.group(1), text) and re.search(r"\bpoll", text, re.I)):
++            bad.append("row %s: the brief of a qa-poll row names its PR #%s and says it polls it" % (n, pr.group(1)))
++        why = brief_refusal(text)
++        if why:
++            bad.append("row %s: brief-check.sh --brief refuses %s: %s" % (n, b, why))
++    if rows and sum(r["kind"] == "standby-lead" for r in rows) < 2:
++        bad.append("fewer than two standby-lead rows (P-973 (a): two standby Leads every night)")
++    return bad
++
++
++def started_ids(path):
++    got = {}
++    if not path:
++        return got
++    try:
++        with open(path, encoding="utf-8") as f:
++            for line in f:
++                p = line.rstrip("\n").split("\t")
++                m = SID.match(p[1].strip()) if len(p) >= 2 else None
++                if m:
++                    got[p[0].strip()] = m.group(1)
++    except OSError:
++        sys.exit("no started file %s: nothing was checked" % path)
++    return got
++
++
++def main():
++    o = args()
++    src = Source(o["list"], o["ref"])
++    text = src.read(src.path)
++    if text is None:
++        print("no night list at %s%s" % (src.path, " (ref %s)" % o["ref"] if o["ref"] else "")); return 1
++    night, rows, broken = parse(text)
++    if o["cmd"] == "check":
++        bad = check(src, night, rows, broken)
++        for b in bad:
++            print("NOT READY: " + b)
++        print("night %s: %d rows, %s" % (night or "?", len(rows), "ready" if not bad else "%d problems" % len(bad)))
++        return 1 if bad else 0
++    if o["cmd"] == "plan":
++        for r in rows if night != "none" else []:
++            path = os.path.normpath(os.path.join(src.dir, r["brief"]))
++            print("\t".join((r["n"], r["kind"], r["target"], "%s:%s" % (o["ref"], path) if o["ref"] else path)))
++        return 0
++    got = started_ids(o["started"])
++    if broken or len({r["n"] for r in rows}) != len(rows):
++        print("NOT READY: the list does not pass check (a broken table line or a repeated row number): nothing counted")
++        return 1
++    ids, missed = {}, []
++    for r in rows if night != "none" else []:
++        m = SID.match(r["started"])
++        sid = m.group(1) if m else got.get(r["n"])
++        if not sid:
++            missed.append(r); continue
++        ids.setdefault(sid, []).append(r["n"])
++    for r in missed:
++        print("MISSED START: row %s (%s %s)" % (r["n"], r["kind"], r["target"]))
++    shared = {sid: ns for sid, ns in ids.items() if len(ns) > 1}
++    for sid, ns in shared.items():
++        print("MISSED START: rows %s share one session %s (one session per row)" % (", ".join(ns), sid))
++    total = len(rows) if night != "none" else 0
++    print("night %s: %d of %d rows started" % (night or "?", total - len(missed), total))
++    return 1 if missed or shared else 0
++
++
++if __name__ == "__main__":
++    sys.exit(main())

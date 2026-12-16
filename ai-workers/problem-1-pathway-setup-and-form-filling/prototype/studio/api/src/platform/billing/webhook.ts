@@ -23,6 +23,9 @@ type Tx = Prisma.TransactionClient;
 /** `standIn` (R1.21, P-796): the fake BillingPort on a local server with no Stripe key (the same object as `billing`),
  *  so the billing stand-in (stand-in.ts) can issue invoices on it; null or absent everywhere else. */
 export type BillingPorts = { audit: AuditPort<Tx>; billing: BillingPort; clock: ClockPort; jobs?: JobPort | null; appUrl: string; notReady?: string | null; standIn?: FakeBilling | null;
+  /** QA-1308: plan changes can run here (a Stripe key; the change-plan routes' NO_KEY rule). Set where the ports are built,
+   *  so the billing read never reads the settings itself (CI pr-suites part 5: PF-5 builds the ports with no settings). */
+  planChanges?: boolean;
   /** R1.21 follow-up: our own GST/HST registration number for the stand-in's invoice (PLATFORM_GST_HST_NUMBER); null or absent: a Sample. */
   gstHstNumber?: string | null };
 export const SWEEP_JOB = "platform.billing.webhook_sweep";
@@ -36,7 +39,7 @@ const ACTOR = "system:billing";
 const problem = (status: number, code: string, title: string, detail: string) => new HttpException({ type: `https://expatready.local/problems/${code.toLowerCase().replace(/_/g, "-")}`, title, status, detail, code }, status);
 
 /** Stripe's status → ours (contracts §7). `incomplete` changes nothing (a Checkout not finished). */
-const SUB_OF: Partial<Record<BillingSubscription["status"], PlatformSubscriptionStatus>> = {
+export const SUB_OF: Partial<Record<BillingSubscription["status"], PlatformSubscriptionStatus>> = {
   trialing: "TRIAL", active: "ACTIVE", past_due: "OVERDUE", unpaid: "PAYMENT_HOLD", paused: "PAYMENT_HOLD", canceled: "ENDED",
 };
 /** The moves allowed (contracts §7, SA-4-11): ENDED is final; a hold leaves only to Active (paid) or Ended. */

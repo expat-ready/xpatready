@@ -112,6 +112,7 @@ try {
       '[{"source":"FRONT_OFFICE","kind":"PERSON","recordId":"${uuid()}","matchedOn":["NAME"],"displayName":"${other} found"}]', 'NO_CONFLICT', gen_random_uuid())`);
     seed("identity check", `insert into fo_identity_check (id, firm_id, person_id, method, details_corroborated, checked_by) values (gen_random_uuid(), '${firm}', '${p}', 'IN_PERSON', '{NAME}', gen_random_uuid())`);
     seed("client update", `insert into fo_client_update (firm_id, person_id, body, sent_by, state, request_key, request_hash) values ('${firm}', '${p}', '${m} update', 'staff:seed', 'NOT_SENT', '${uuid()}', '${hex("b")}')`);
+    seed("whatsapp message", `insert into fo_wa_message (firm_id, person_id, wamid, phone_number_id, from_e164, kind, body, sent_at) values ('${firm}', '${p}', 'wamid.${uuid()}', '106540352242922', '+14165550142', 'text', '${m} whatsapp', ${at})`);   // FO-11 (d)
     seed("portal event", `insert into fo_portal_activity_event (firm_id, person_id, kind, source) values ('${firm}', '${p}', 'VIEW', 'portal')`);
     seed("arrival", `insert into fo_arrival_receipt (firm_id, door, intake_key, payload_hash, person_id) values ('${firm}', 'MANUAL', 'manual:${m}', '${hex("c")}', '${p}')`);
   };
@@ -128,7 +129,7 @@ try {
     },
   }))) { try { await c.run(); ok(`PF-26 exporterCases front-office.services: ${c.name}`, true); } catch (e) { ok(`PF-26 exporterCases front-office.services: ${c.name}`, false, String((e as Error).message)); } }
   const counts = (secs: ExportSection[]) => JSON.stringify(secs.map((x) => [x.name, x.items.length]));
-  ok("PF-26 pass (part 3b-2, AG-2-93 rule 4): each services section holds the person's and the merged record's rows (2 each: bookings with the consultation type's name, assessments, their answers, retainers with their version, signatures with their request, conflict and identity checks, updates, portal activity, arrivals)",
+  ok("PF-26 pass (part 3b-2, AG-2-93 rule 4): each services section holds the person's and the merged record's rows (2 each: bookings with the consultation type's name, assessments, their answers, retainers with their version, signatures with their request, conflict and identity checks, updates, WhatsApp messages, portal activity, arrivals)",
     counts(svcSeen) === JSON.stringify(servicesExporter.declares.map((d) => [d, 2])) && (svcSeen[0]?.items[0] as Item | undefined)?.type?.name === "First consultation (Sample)"
       && (svcSeen.find((x) => x.name === "retainers")?.items[0] as Item | undefined)?.versions?.length === 1 && !!(svcSeen.find((x) => x.name === "signing")?.items[0] as Item | undefined)?.request?.providerDocumentId, counts(svcSeen));
   const conflict = svcSeen.find((x) => x.name === "conflict-checks")?.items ?? [];
@@ -187,7 +188,7 @@ try {
   const empty = checkAnswer(clientMoneyExporter, await run(FIRM_A, (tx) => clientMoneyExporter.sections(tx, { firmId: FIRM_A, personId: none, records: [none] })));
   const emptySvc = checkAnswer(servicesExporter, await run(FIRM_A, (tx) => servicesExporter.sections(tx, { firmId: FIRM_A, personId: none, records: [none] })));
   ok("PF-26 pass (AG-2-93 edge case \"the sections are empty and the package still builds\"): a person with no money and no services gets every section, empty",
-    [...empty, ...emptySvc].every((x) => x.items.length === 0) && empty.length === 8 && emptySvc.length === 10);
+    [...empty, ...emptySvc].every((x) => x.items.length === 0) && empty.length === 8 && emptySvc.length === 11);
 } finally {
   await db.$disconnect().catch(() => undefined);
   try { execFileSync(join(BIN, "dropdb"), [...PG, "--if-exists", "--force", DB]); } catch { /* left for the sweep */ }

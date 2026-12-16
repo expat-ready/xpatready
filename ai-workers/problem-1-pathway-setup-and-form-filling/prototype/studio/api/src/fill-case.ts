@@ -40,6 +40,7 @@ import { ADDED_TAG, addedOn, dayWords, additionsOf, additionsOfStage, completedS
 import { Runtime, type Reached } from "./runtime.ts";
 import { logPort } from "./platform/observability/log.ts";
 import { withFirm } from "./platform/firm-scope.ts";
+import { copyByHand } from "./form-by-hand-lines.ts";
 
 type H = string | undefined;
 /** `channel` (C11.6, Devin on #1056): the person's channel when the copy was asked for, frozen with its facts. */
@@ -90,11 +91,17 @@ export function differing(boxes: { box: string; caption?: string | null; meaning
 }
 
 /** G24 (QA-139, C7.7): why a box is left to write by hand, in plain words: the filler's own step names (for example
- *  "derive_inverse:…", "phone_part:…") never reach a person. */
-export function plainWhy(why: string | null | undefined): string {
+ *  "derive_inverse:…", "phone_part:…") never reach a person. MINOR-BATCH-R2: the filler's "… are not in the executable set
+ *  yet" (North American number parts, QA-139 on IMM 5257) reads the same as "is not"; a fact key inside its sentence (QA-171:
+ *  "person.us_green_card_number is recorded; whether it is still valid…") is named by its question (`nameOf`), else
+ *  "the answer it names". */
+// Review N2: `document.` keys too (c1-v3); never part of an e-mail address or a domain a person typed ("info@employer.ca").
+const FACT_KEY = /(?<![@\w.-])(?:person|case|relationship|representative|employer|application|organisation|sponsor|household|document)\.[a-z0-9_]+(?:\.[a-z0-9_]+)*(?![\w@-])/g;
+export function plainWhy(why: string | null | undefined, nameOf?: (fact: string) => string | null | undefined): string {
   const w = (why ?? "").trim();
-  if (/is not in the executable set/.test(w)) return "The product cannot work this form field out from the case's answers yet: write it by hand.";
-  return w.replace(/\b(derived?|derive_inverse|phone_part|address_part|date_part|code_list|yes_no_code|select):[^\s,;]*/g, "a calculation").replace(/[a-z]+\.[a-z_]+\([^)]*\)/g, "a calculation");
+  if (/(?:is|are) not in the executable set/.test(w)) return "The product cannot work this form field out from the case's answers yet: write it by hand.";
+  return w.replace(/\b(derived?|derive_inverse|phone_part|address_part|date_part|code_list|yes_no_code|select):[^\s,;]*/g, "a calculation").replace(/[a-z]+\.[a-z_]+\([^)]*\)/g, "a calculation")
+    .replace(FACT_KEY, (k) => { const n = nameOf?.(k)?.trim(); return n ? `the answer to “${n}”` : "the answer it names"; });
 }
 
 /** C-9 (P-144): a barcode form filed by PDF upload or on paper needs a current validated copy before it is filed. */
@@ -187,10 +194,10 @@ export class CaseForms implements OnModuleInit {
   private running = false;
 
   /** Restart recovery: a queued copy never started, so it resumes; a running one was cut off, so it failed (its partial
-   *  file, if any, is never handed over). */
+   *  file, if any, is never handed over). CS-W4 part 3c (review I2): the start-up has no firm and form_instance is walled,
+   *  so both steps go through the database's narrow fill_queue_restart() (every firm's copies; ids and cases only). */
   async onModuleInit() {
-    await this.db.formInstance.updateMany({ where: { status: "RUNNING" }, data: { status: "FAILED", error: "Interrupted by a restart; generate a new copy.", finishedAt: new Date() } });
-    const queued = await this.db.formInstance.findMany({ where: { status: "QUEUED" }, orderBy: { createdAt: "asc" }, select: { id: true, caseId: true } });
+    const queued = await this.db.$queryRaw<{ id: string; caseId: string }[]>`select id::text as "id", case_id::text as "caseId" from fill_queue_restart()`;
     this.enqueue(queued);
   }
 
@@ -306,8 +313,9 @@ export class CaseForms implements OnModuleInit {
     const result = x.resultJson as { counts?: FormCopy["counts"]; intact?: boolean; person_steps?: string[]; boxes?: { box?: string; fact: string | null; about_label?: string; result: string; why: string | null }[] } | null;
     // Review m7 on #1620 (QA-415): a fact nobody is asked has no question label: the form's own caption names the box, as
     // Ready to file does (the copy's frozen rows hold it).
-    const captionOf = new Map((stored.boxes ?? []).map((b) => [b.box, (b.caption ?? "").trim()] as const));
-    const byHand = (result?.boxes ?? []).filter((b) => b.result === "by hand").map((b) => ({ label: (b.fact && labels.get(b.fact)) || captionOf.get(b.box ?? "") || "A form field", why: plainWhy(b.why) }));
+    // QA-335: one line per question, naming its boxes (form-by-hand-lines.ts), not one per box of a check-box group.
+    // MINOR-BATCH-R2 (main): a fact key inside a reason is named by its question, else by the form's caption.
+    const byHand = copyByHand(result?.boxes ?? [], stored.boxes ?? [], (f) => labels.get(f), (w) => plainWhy(w, (f) => labels.get(f) ?? captionOfFact.get(f)));
     // B81 (challenge M1): apart from "by hand": the form has no such choice to write by hand; it names whose answer it is.
     const notOnForm = notOnFormLines(result?.boxes ?? [], (f) => labels.get(f));
     return { id: x.id, status: x.status as FormCopy["status"], created_at: x.createdAt.toISOString(), created_by: x.createdBy, finished_at: x.finishedAt?.toISOString() ?? null, error: x.error,
@@ -394,7 +402,9 @@ export class CaseForms implements OnModuleInit {
   private async runInCaseFirm(job: { id: string; caseId: string }) {
     const [row] = await this.db.$queryRaw<{ firm: string | null }[]>`select case_lookup.case_firm_of_case(${job.caseId}::uuid)::text as firm`;
     if (row?.firm) return withFirm(row.firm, () => this.run(job.id));
-    await this.db.formInstance.updateMany({ where: { id: job.id, status: "QUEUED" }, data: { status: "FAILED", error: NO_CASE_FIRM, finishedAt: new Date() } });
+    // CS-W4 part 3c (breaker M1): no firm to write in behind the wall, so the database's narrow fill_copy_no_case_firm()
+    // marks it, with NO_CASE_FIRM's words, only while QUEUED and only when its case truly has no firm.
+    await this.db.$queryRaw`select fill_copy_no_case_firm(${job.id}::uuid)`;
     logPort.warn("form_copy_no_firm", { copyId: job.id });
   }
 

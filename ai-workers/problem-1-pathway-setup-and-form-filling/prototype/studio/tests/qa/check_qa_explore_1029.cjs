@@ -69,7 +69,7 @@ async function look(page, name, w, { axeOn = true } = {}) {
     await ctx.addInitScript(() => { try { localStorage.setItem("studio.actor", "user-A"); } catch {} });
     const page = await ctx.newPage();
     // ---------------------------------------------------------------- Immigration programs and Program structure
-    await page.goto(`${BASE}/`); await page.getByText("Retail ›").first().waitFor({ timeout: 30000 });
+    await page.goto(`${BASE}/content`); await page.getByText("Retail ›").first().waitFor({ timeout: 30000 });
     await look(page, "programs-cards", w);
     await page.getByRole("button", { name: "List" }).first().click();
     await look(page, "programs-list", w);
@@ -99,7 +99,7 @@ async function look(page, name, w, { axeOn = true } = {}) {
   // -------------------------------------------------------------------- the finder and the run card (1440)
   const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
   const page = await ctx.newPage();
-  await page.goto(`${BASE}/`); await page.getByText("Retail ›").first().waitFor({ timeout: 30000 });
+  await page.goto(`${BASE}/content`); await page.getByText("Retail ›").first().waitFor({ timeout: 30000 });
   await page.getByText("Study permit", { exact: true }).first().click();
   await page.waitForURL(/\/c\//); const cid = page.url().match(/\/c\/([^/?]+)/)[1];
   const LEDGER = path.join(__dirname, "..", "..", "..", "p2", "ledger", "spend.jsonl");

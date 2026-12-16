@@ -91,7 +91,7 @@ async function signIn(email: string, width = 1440): Promise<Page> {
   const ctx = await browser.newContext({ viewport: { width, height: 900 }, timezoneId: TZ, colorScheme: "light", reducedMotion: "reduce" }), p = await ctx.newPage();
   p.on("pageerror", (e) => errors.push(String(e)));
   await p.goto(`${BASE}/account`);
-  await p.getByLabel("Firm key").fill(KEY); await p.getByLabel("Work email").fill(email); await p.getByRole("button", { name: "Sign in" }).click();
+  await p.getByLabel("Firm key").fill(KEY); await p.getByLabel("Work email").fill(email); await p.getByRole("button", { name: "Sign in", exact: true }).click();
   await p.getByLabel("Firm key").waitFor({ state: "detached", timeout: 20_000 });
   return p;
 }
@@ -203,7 +203,7 @@ try {
   await shot(c, "w5-team-host-filter-1440");
   const d = await signIn(D.email);
   await go(d, "/front-office/bookings");
-  const dMenu = await d.locator('nav[aria-label="Bookings"] a[href="/front-office/bookings"]').count(), dRefused = (await d.locator("main").innerText()).includes("You do not have permission to do this.");
+  const dMenu = await d.locator('nav[aria-label="Bookings"] a[href="/front-office/bookings"]').count(), dRefused = (await d.locator("main [data-no-access]").count()) === 1;   // ADOPT-19: the shared no-access state
   await shot(d, "w5-no-key-refused-1440");
   await go(d, `/front-office/bookings/${ofI.id}`);
   const dOther = await d.getByText("This booking is not available.").waitFor({ timeout: 15_000 }).then(() => true, () => false);

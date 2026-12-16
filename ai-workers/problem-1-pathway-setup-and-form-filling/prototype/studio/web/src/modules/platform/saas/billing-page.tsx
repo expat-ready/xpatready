@@ -13,11 +13,13 @@ import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/comp
 import { PlatformFrame, usePlatformStaff } from "../frame";
 import { staffApi, StaffApiError, useStaffToken } from "../session";
 import { AddressPanel } from "./address-panel";
+import { TaxNumbersSection } from "./tax-numbers-section";
 import { PlanChangePanel } from "./plan-change-panel";
 import { DownloadYourData } from "./export/download-panel";
 import { bookedLine, CHANGE_KEY, ChangeState, offReason, plainName, Withdrawn } from "./plan-change-contract";
 import { addressLines, addressOf, Billing, cardLabel, confirmed, datesLine, day, HandOff, invoiceUrl, Invoices, KEY, money, seatsLine, STATUS, stripeUrl, taxWords, trialLine, WORDS } from "./billing-contract";
 import { HOLD_KEY } from "../trial-banner";   // PF-5s-p3
+import { NewTabLink } from "@/components/new-tab-link";
 
 const SLOW_MS = 60_000;   // Sample (concept BR-6/BR-9)
 const refusal = (e: unknown, fallback: string) => e instanceof StaffApiError ? e.message : fallback;
@@ -38,7 +40,7 @@ function InvoiceList() {
                 <td className="[overflow-wrap:anywhere]">{i.number ?? (i.status === "draft" ? "Draft" : "No number")}</td><td><time dateTime={i.createdAt}>{day(i.createdAt)}</time></td><td>{money(i.amountDueCents, i.currency)}</td>
                 <td data-invoice-tax className="min-w-[9rem] [overflow-wrap:break-word]">{taxWords(i)}</td>
                 <td className="capitalize">{i.status ?? ""}</td>
-                <td>{href ? <a href={href} target="_blank" rel="noopener noreferrer" className="text-text-link underline">View<span className="sr-only"> invoice {i.number ?? ""} {stripeUrl(href) ? "on Stripe" : "(stand-in)"} (opens in a new tab)</span></a> : null}
+                <td>{href ? <NewTabLink href={href} reason="outside site: the payment provider's hosted invoice (or its stand-in file)">View<span className="sr-only"> invoice {i.number ?? ""} {stripeUrl(href) ? "on Stripe" : "(stand-in)"}</span></NewTabLink> : null}
                   {href && !stripeUrl(href) ? <> · <a href={`${href}&download=1`} download className="text-text-link underline">Download<span className="sr-only"> invoice {i.number ?? ""}</span></a></> : null}</td>
               </tr>); })}
           </Table>
@@ -77,13 +79,26 @@ function Summary() {
   React.useEffect(() => { if (stripeError) errorBox.current?.focus(); }, [stripeError]);
   // R1.91-2 (concept change-plan r2): the Owner's Change plan (BR-1), the period and the booked move (BR-6, challenge M4).
   const canChange = me.keys.includes(CHANGE_KEY);
-  const st = useQuery({ queryKey: ["pf", "billing", "change-state", token], enabled: !!token && canChange, retry: false, queryFn: async () => ChangeState.parse(await staffApi("/platform/billing/change-plan")) });
+  // QA-1308 (film path): the period and the booked move (BR-6) are read on open only where a billing provider is set up
+  // (the record's planChangeReady, breaker I-1), else when the Owner first presses Change plan; a refusal is said only after
+  // a press, in the note under the plan, never on open. Once read, it stays for this visit (review N1: gcTime 0, so a later
+  // visit never shows an old answer without reading it again).
+  const [asked, setAsked] = React.useState(false);
+  // Review I1: a press that finds the change blocked (a booked move, a cancel) turns Change plan off under the focus; focus
+  // then goes to the result: Withdraw when a move is booked, else the reason line.
+  const [toResult, setToResult] = React.useState(0), focused = React.useRef(0);   // presses that found it blocked; the last one focused
+  const offLine = React.useRef<HTMLParagraphElement>(null);
+  const st = useQuery({ queryKey: ["pf", "billing", "change-state", token], enabled: !!token && canChange && (asked || q.data?.planChangeReady === true), retry: false, gcTime: 0, queryFn: async () => ChangeState.parse(await staffApi("/platform/billing/change-plan")) });
   const [changing, setChanging] = React.useState(false);
   const [withdrawing, setWithdrawing] = React.useState<"ask" | "busy" | null>(null);
   const [changeNote, setChangeNote] = React.useState<{ tone: "ok" | "danger"; text: string } | null>(null);
   const changeButton = React.useRef<HTMLButtonElement>(null), withdrawButton = React.useRef<HTMLButtonElement>(null), noteBox = React.useRef<HTMLDivElement>(null);
   // Break m2: after a change or a withdrawal focus goes to its result (the button it came from may now be off).
   React.useEffect(() => { if (changeNote) noteBox.current?.focus(); }, [changeNote]);
+  React.useEffect(() => {   // review I1: once the blocked result is drawn (it follows the read's answer), focus it, once per press
+    const to = withdrawButton.current ?? offLine.current;
+    if (toResult > focused.current && to) { focused.current = toResult; to.focus(); }
+  }, [toResult, st.data]);
   const reread = () => { void qc.invalidateQueries({ queryKey: ["pf", "billing", token] }); void qc.invalidateQueries({ queryKey: ["pf", "billing", "change-state", token] }); void qc.invalidateQueries({ queryKey: ["pf", "billing", "invoices", token] }); };
 
   if (q.isError && !b) return <Notice tone="danger" title="Not available"><span data-billing-refused>{refusal(q.error, "Could not load your plan. Please try again.")}</span></Notice>;
@@ -136,8 +151,20 @@ function Summary() {
   };
   // One primary per role (BR-8, BIC-11): the Owner's is the portal; an Admin's is the card.
   const portalButton = canPortal ? <Button onClick={start("portal")} busy={leaving === "portal"} disabled={!!leaving} data-stripe="portal">Manage plan and billing</Button> : null;
-  const off = canChange ? offReason(b, st.data ?? null, st.isError ? refusal(st.error, "We couldn't read your plan's billing. Try again.") : null) : null, booked = canChange && st.data ? bookedLine(st.data, b.plan.code) : null;
-  const changeOpen = canChange && b.status !== "ENDED" ? <Button ref={changeButton} variant="outline" onClick={() => { setChangeNote(null); setChanging(true); }} disabled={!!off || !!leaving || !st.data} data-change-plan>Change plan</Button> : null;
+  const off = canChange ? offReason(b, st.data ?? null) : null, booked = canChange && st.data ? bookedLine(st.data, b.plan.code) : null;
+  // QA-1308: the first press reads the state; a refusal is said in the note, and the button stays on so a later press asks
+  // again; a booked move or a cancel shows its line and the panel stays shut. Round 3 (review N-3): where the billing read
+  // already says there is no billing provider, the press says so and asks nothing (no request bound to fail).
+  const openChange = async () => {
+    setChangeNote(null);
+    if (b.planChangeReady === false) { setChangeNote({ tone: "danger", text: WORDS.planChangeNotReady }); return; }
+    setAsked(true);
+    const r = await st.refetch();
+    if (r.isError || !r.data) { setChangeNote({ tone: "danger", text: refusal(r.error, "We couldn't read your plan's billing. Nothing was changed. Try again.") }); return; }
+    if (!offReason(b, r.data)) setChanging(true); else setToResult((n) => n + 1);
+  };
+  const checking = asked && st.isFetching && !changing;
+  const changeOpen = canChange && b.status !== "ENDED" ? <Button ref={changeButton} variant="outline" onClick={() => void openChange()} busy={checking} disabled={!!off || !!leaving || checking} data-change-plan>Change plan</Button> : null;
   const cardButton = canCard ? <Button variant={canPortal ? "outline" : "default"} onClick={start("card")} busy={leaving === "card"} disabled={!!leaving} data-stripe="card">{cardLabel(b)}</Button> : null;
 
   return (
@@ -161,7 +188,7 @@ function Summary() {
         {portalButton || cardButton || changeOpen ? (
           <div className="mt-4 flex flex-col gap-2">
             <div className="flex flex-wrap gap-2">{portalButton}{changeOpen}{cardButton}</div>
-            {changeOpen && off ? <p className="text-xs text-text-muted" data-change-off>{off}</p> : null}
+            {changeOpen && off ? <p ref={offLine} tabIndex={-1} className="rounded-lg text-xs text-text-muted outline-none focus-visible:ring-2 focus-visible:ring-ring" data-change-off>{off}</p> : null}
             <p className="text-xs text-text-muted">{WORDS.hint}</p>
             {canCard && !canPortal ? <p className="text-xs text-text-muted" data-admin-only>{WORDS.adminOnly}</p> : null}
           </div>
@@ -179,6 +206,7 @@ function Summary() {
           : <p className="mt-1 text-sm text-text-muted" data-address-missing>Not added yet. {WORDS.addressNeeded}</p>}
         {savedNote ? <Notice tone={savedNote.tone} className="mt-2"><span data-address-saved>{savedNote.text}</span></Notice> : null}
       </section>
+      <TaxNumbersSection t={b.taxNumbers} canEdit={canPortal} onSaved={reread} />{/* SA4-TAXNUM */}
       {canChange ? <PlanChangePanel open={changing} onOpenChange={setChanging} current={b.plan} period={st.data?.period ?? null} returnFocus={() => (changeNote ? noteBox.current : changeButton.current)}
         onDone={(words) => { setChanging(false); setChangeNote({ tone: "ok", text: words }); reread(); }} onCard={() => { setChanging(false); goCard(); }} /> : null}
       <Dialog open={!!withdrawing} onOpenChange={(o) => { if (!o && withdrawing !== "busy") setWithdrawing(null); }} title="Withdraw the booked change?" returnFocus={() => withdrawButton.current ?? changeButton.current}
@@ -203,8 +231,8 @@ function Body() {
 export function BillingPage() {
   return (
     <PlatformFrame crumbs={[{ label: "Plan and billing" }]}>
-      <h1 className="mb-1 text-xl font-semibold">Plan and billing</h1>
-      <p className="mb-4 text-sm text-text-muted">Your firm's plan, trial and invoices. Prices are in CAD, plus applicable taxes (Sample).</p>
+      <h1 className="mb-1 text-2xl font-semibold">Plan and billing</h1>
+      <p className="mb-4 text-sm text-text-muted">Your firm's plan, trial and invoices. Prices are in CAD, plus applicable taxes.</p>
       <Body />
     </PlatformFrame>
   );

@@ -280,7 +280,7 @@ const keyOf = (label, prefix = "individual.") => sql(`select program_node_key fr
   await pg.locator("[data-add-combination]").click();
   const pd = pg.getByRole("dialog"); await pd.waitFor(); await wait(500);
   const ppre = await pd.locator("input[role=combobox]").evaluateAll((els) => els.map((e) => e.value));
-  step("P-128 (5): Add combination opens the pop-up on this page, prefilled with the Pathway filter", new URL(pg.url()).pathname === "/" && ppre[0] === "Temporary residence", `${pg.url()} · ${ppre.join(" | ")}`);
+  step("P-128 (5): Add combination opens the pop-up on this page, prefilled with the Pathway filter", new URL(pg.url()).pathname === "/content" && ppre[0] === "Temporary residence", `${pg.url()} · ${ppre.join(" | ")}`);
   await pd.getByRole("combobox").nth(1).fill("Visitors"); await pd.getByRole("combobox").nth(1).press("Enter"); await wait(400);
   await pd.getByRole("combobox").nth(2).fill("Transit visa"); await pd.getByRole("combobox").nth(2).press("Tab"); await wait(900);
   await pd.locator("[data-none]").check().catch(() => {});

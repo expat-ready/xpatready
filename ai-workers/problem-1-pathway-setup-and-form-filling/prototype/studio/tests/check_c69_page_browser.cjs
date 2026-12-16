@@ -69,12 +69,19 @@ const step = (name, ok, detail) => { ok ? pass++ : fail++; console.log(`${ok ? "
   // Reload, so the keyboard walk below starts from the top of the page again (Chrome keeps the Tab start at the pill).
   await p.keyboard.press("Escape"); await p.setViewportSize({ width: 1440, height: 900 }); await p.goto(`${BASE}/cases/${c.id}`); await settle(); await card.locator("li").first().waitFor({ timeout: 15000 });
   await tabTo(/^Open case check/); await p.keyboard.press("Enter"); await settle();
-  step("C6.9 page pass: Open case check (keyboard) opens /cases/:id/eligibility with the trail Cases › reference › Case check from confirmed facts", p.url().endsWith(`/cases/${c.id}/eligibility`) && /Cases\s*›\s*C69P-[\s\S]*›\s*Case check from confirmed facts/.test(await p.locator("nav[aria-label=Path]").innerText()));
+  step("C6.9 page pass: Open case check (keyboard) opens /cases/:id/eligibility with the trail Cases › case number › Case check from confirmed facts", p.url().endsWith(`/cases/${c.id}/eligibility`) && !!c.case_number && new RegExp(`Cases\\s*›\\s*${c.case_number}\\s*›\\s*Case check from confirmed facts`).test(await p.locator("nav[aria-label=Path]").innerText()));
   step("C6.9 page pass: empty state in words: \"No case check yet … nothing is sent anywhere\"", /No case check yet for Sample Client A\. It reads the answers on file against this application's rules; nothing is sent anywhere\./.test(await text()));
   await state("empty");
 
-  await tabTo(/Run case check/); await p.keyboard.press("Enter"); await settle();
-  step("C6.9 page pass (review M1, WCAG 2.4.3): after Run case check, focus is on the result's heading (the button became Run again)", await focusIs() === "#result", await focusIs());
+  // QA-1091: settle() alone raced here. The button's busy state renders on a later task than press() resolving (the
+  // query library's own setTimeout 0), so settle() could see "not busy" before the run began and read focus while the
+  // run was still sending (focus on the page: line 77's CI first tries, 7 and 8 Dec); and the re-read after the run is
+  // not marked busy, so the result could still be missing. So wait for the run's own end: its button has become Run
+  // again (the re-read is shown), then for focus on the result's heading (5 s; a time-out fails the step below, naming where focus is).
+  await tabTo(/Run case check/); await p.keyboard.press("Enter");
+  await p.getByRole("button", { name: "Run again", exact: true }).waitFor({ timeout: 30000 });
+  const focused = await p.waitForFunction(() => document.activeElement?.id === "result", null, { timeout: 5000 }).then(() => true, () => false); await settle();
+  step("C6.9 page pass (review M1, WCAG 2.4.3): after Run case check, focus is on the result's heading (the button became Run again)", focused && await focusIs() === "#result", await focusIs());
   step("C6.9 page pass: Run case check gives \"Can't tell yet — needs 3 facts\", each rule Not answered with the facts it reads", /Can't tell yet — needs 3 facts/.test(await text()) && (await p.getByText("Not answered", { exact: true }).count()) === 2 && /Passport number: not answered/.test(await text()));
   step("C6.9 page pass: the officer's judgement lines, the disclaimer and \"Run by Case officer\" are shown", /Officer's judgement, not checked by rules[\s\S]*Has enough money for the stay/.test(await text()) && /Disclaimer\s*Indicative only/.test(await text()) && /Run by Case officer/.test(await text()));
   // P-407 (screens/C6.9/concept-ux-2026-11-07.md): the scorecard revision.
@@ -133,8 +140,8 @@ const step = (name, ok, detail) => { ok ? pass++ : fail++; console.log(`${ok ? "
 
   await tabTo(/^Mark reviewed/); await p.keyboard.press("Enter"); await p.waitForSelector("[role=dialog]");
   // The preview names the person as the firm's record does; that record arrives just after the drawer opens.
-  await p.waitForFunction(() => /"Seen by Case officer \(Sample\)"/.test(document.querySelector("[role=dialog]")?.textContent ?? ""), null, { timeout: 10000 });
-  step("C6.9 page pass (P-229 (2)): the drawer previews the stamp \"Seen by Case officer (Sample)\" (no licence, the firm's record)", /"Seen by Case officer \(Sample\)"/.test(await p.locator("[role=dialog]").innerText()));
+  await p.waitForFunction(() => /"Seen by Jordan Reyes"/.test(document.querySelector("[role=dialog]")?.textContent ?? ""), null, { timeout: 10000 });
+  step("C6.9 page pass (P-229 (2)): the drawer previews the stamp \"Seen by Jordan Reyes\" (no licence, the firm's record)", /"Seen by Jordan Reyes"/.test(await p.locator("[role=dialog]").innerText()));
   await state("review-drawer");
   // LR-110 (this step's first-try failure in CI, 22-27 Nov: focus on the page itself): the drawer gave focus back to Mark
   // reviewed… before the re-read switched it off, and a switched-off button drops focus. The re-read is held 1.5 s here,
@@ -145,10 +152,10 @@ const step = (name, ok, detail) => { ok ? pass++ : fail++; console.log(`${ok ? "
   await p.unroute("**/runtime/cases/*/assessments"); await settle();
   step("C6.9 page pass (review M1): after Mark reviewed (now off), focus is on the result's heading, also when the page re-reads the check late (LR-110)", await focusIs() === "#result", await focusIs());
   step("C6.9 page pass (P-407 BIC-14): once marked, \"Already marked reviewed\" shows as text beside the switched-off button", /Already marked reviewed/.test(await text()));
-  step("C6.9 page pass (BR-16): marked: \"Seen by Case officer\" on the result; Mark reviewed is then off", /Seen by Case officer/.test(await text()) && await p.getByRole("button", { name: /^Mark reviewed/ }).isDisabled());
+  step("C6.9 page pass (BR-16): marked: \"Seen by Jordan Reyes\" on the result; Mark reviewed is then off", /Seen by Jordan Reyes/.test(await text()) && await p.getByRole("button", { name: /^Mark reviewed/ }).isDisabled());
   const latest = (await api(`/runtime/cases/${c.id}/assessments?person=${A}`)).body.assessments[0];
   const again = await api(`/runtime/assessments/${latest.id}/review`, { method: "POST", data: {}, actor: "user-R" });
-  step("C6.9 page fail (BR-16): a second review is refused 409, naming who and when", again.status === 409 && /Already seen by Case officer/.test(again.body?.detail ?? ""), again.body?.detail);
+  step("C6.9 page fail (BR-16): a second review is refused 409, naming who and when", again.status === 409 && /Already seen by Jordan Reyes/.test(again.body?.detail ?? ""), again.body?.detail);
   await state("reviewed");
 
   await tabTo(/^History/); await p.keyboard.press("Enter"); await p.waitForSelector("[role=dialog]");

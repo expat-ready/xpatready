@@ -7,6 +7,8 @@ import { Button, Input } from "@/components/ui/controls";
 import { Loading } from "@/modules/front-office/sales/loading";
 import { BRAND_WAIT_MS, BrandImage, brandStyle, samePath, useDrawnBrand, useFavicon, usePublicBrand, type PublicBrand } from "@/modules/front-office/booking-public/brand";
 import { COPY } from "./copy";
+import { useParams } from "react-router-dom";
+import { RouteBoundary } from "@/components/ui/route-boundary";   // ADOPT-03
 
 export type FrameBrand = { brand: PublicBrand | null; waiting: boolean };
 /** The brand a page draws (BR-8): once the page knows its firm's name (Set up from the link check, signed-in pages from /me),
@@ -33,7 +35,13 @@ export function PageHeading({ children, ...rest }: { children: React.ReactNode }
   const ref = React.useRef<HTMLHeadingElement>(null);
   const words = typeof children === "string" ? children : "";
   React.useEffect(() => { ref.current?.focus({ preventScroll: true }); }, [words]);
-  return <h1 ref={ref} tabIndex={-1} className="text-xl font-semibold outline-none [overflow-wrap:anywhere]" {...rest}>{children}</h1>;
+  return <h1 ref={ref} tabIndex={-1} className="text-2xl font-semibold outline-none [overflow-wrap:anywhere]" {...rest}>{children}</h1>;
+}
+
+/** ADOPT-03: a portal page that fails says so inside the portal's frame, with the way back to the client's own Home. */
+function PortalBoundary({ children }: { children: React.ReactNode }) {
+  const { firmKey = "" } = useParams();
+  return <RouteBoundary home={firmKey ? { to: `/portal/${encodeURIComponent(firmKey)}`, label: "Go to your home" } : null}>{children}</RouteBoundary>;
 }
 
 export function PortalFrame({ title, firmName, drawn, signedIn, children }: {
@@ -61,7 +69,7 @@ export function PortalFrame({ title, firmName, drawn, signedIn, children }: {
           ) : null}
         </div>
       </header>
-      <main className="mx-auto w-full max-w-[640px] flex-1 px-4 py-6 sm:py-8">{waiting ? <Loading label={COPY.loading} rows={3} /> : children}</main>
+      <main className="mx-auto w-full max-w-[640px] flex-1 px-4 py-6 sm:py-8">{waiting ? <Loading label={COPY.loading} rows={3} /> : <PortalBoundary>{children}</PortalBoundary>}</main>
       <footer className="mx-auto w-full max-w-[640px] px-4 pb-6 text-sm text-text-muted" data-portal-footer>{COPY.contact(name)}</footer>
     </div>
   );

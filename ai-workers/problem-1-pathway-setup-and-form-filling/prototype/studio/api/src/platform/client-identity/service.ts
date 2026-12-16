@@ -18,6 +18,7 @@ import { logPort } from "../observability/log.ts";
 import { firmAllows } from "./firm-allows.ts";
 import { clientActorWord, type ClientContext } from "./keys.ts";
 import { CLIENT_LOCAL_TTL_SECONDS, ClientLocalIdentity } from "./local.ts";
+import { portalOn } from "./portal-switch.ts";
 
 type Tx = Prisma.TransactionClient;
 export const CLIENT_IDENTITY_PORT = Symbol("ClientIdentityPort");
@@ -119,7 +120,8 @@ export class ClientIdentity {
     await this.db.$transaction(async (tx) => {
       const [row] = await tx.$queryRaw<{ ended: Date | null; last: Date | null }[]>`select sessions_ended_at as ended, last_sign_in_at as last from platform_client_account where id = ${c.accountId}::uuid and firm_id = ${c.firmId}::uuid for update`;
       // At or after the newest sign-in too, so a session that started in this same millisecond ends as well (review m5).
-      const at = new Date(Math.max(this.clock.now(), c.authTime * 1000, row?.last?.getTime() ?? 0));
+      // Never before an earlier ending either (CP1-PASSWORD breaker R2-N1: a reset link is live only while it is newer than the last ending).
+      const at = new Date(Math.max(this.clock.now(), c.authTime * 1000, row?.last?.getTime() ?? 0, row?.ended?.getTime() ?? 0));
       await tx.platClientAccount.update({ where: { id: c.accountId }, data: { sessionsEndedAt: at } });
       await this.line(tx, { id: c.accountId, firmId: c.firmId, personId: c.personId }, "platform.client.sign_out", "a client signed out of the portal", {}, { sessionsEndedAt: row?.ended?.toISOString() ?? null }, { sessionsEndedAt: at.toISOString() });
     });
@@ -144,7 +146,8 @@ export class ClientIdentity {
   async case(c: ClientContext, id: string) {
     if (!UUID.test(id)) return notInFirm("case");
     const [row] = await this.ownCases(c, id.toLowerCase());
-    return row ? view(row) : notInFirm("case");
+    // CP1-PORTAL-SWITCH: the case's portal switch (its own value, else the firm's default), for the portal's later reads.
+    return row ? { ...view(row), portalOn: await portalOn(this.db, c.firmId, row.id) } : notInFirm("case");
   }
 
   private async ownCases(c: ClientContext, caseId?: string) {

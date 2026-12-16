@@ -31,7 +31,10 @@ import { randomUUID } from "node:crypto";
 import { Readable } from "node:stream";
 
 export type SeenCall = { op: string; body: Record<string, any>; headers: Record<string, string>; raw: string };
-type User = { sub: string; email: string; enabled: boolean; totp: boolean; passkey: boolean; passkeyMfa: boolean; signOuts: number ; confirmed?: boolean };
+/** `totpActivated` false (PF-4bs-2s): the app verified at a first sign-in's MFA_SETUP (VerifySoftwareToken: "verified"), never
+ *  activated by a preference call: ConfiguredUserAuthFactors lists SOFTWARE_TOKEN, UserMFASettingList and PreferredMfaSetting
+ *  are absent. Unset: activated, as before. (Not captured from a live pool: the staging walk's account is the proof.) */
+type User = { sub: string; email: string; enabled: boolean; totp: boolean; passkey: boolean; passkeyMfa: boolean; signOuts: number ; confirmed?: boolean; totpActivated?: boolean };
 type HttpRequest = { method: string; hostname: string; path: string; headers: Record<string, string>; body?: unknown };
 
 const json = (status: number, body: unknown, headers: Record<string, string> = {}) =>
@@ -68,11 +71,11 @@ export function fakeCognito(poolId: string) {
       }
       case "AdminGetUser": {
         const u = find(String(body.Username)); if (!u) return notFound();
-        return json(200, { Username: u.sub, UserAttributes: attrs(u), Enabled: u.enabled, UserStatus: u.confirmed ? "CONFIRMED" : "FORCE_CHANGE_PASSWORD", UserMFASettingList: u.totp ? ["SOFTWARE_TOKEN_MFA"] : undefined, PreferredMfaSetting: u.totp ? "SOFTWARE_TOKEN_MFA" : undefined });
+        return json(200, { Username: u.sub, UserAttributes: attrs(u), Enabled: u.enabled, UserStatus: u.confirmed ? "CONFIRMED" : "FORCE_CHANGE_PASSWORD", UserMFASettingList: u.totp && u.totpActivated !== false ? ["SOFTWARE_TOKEN_MFA"] : undefined, PreferredMfaSetting: u.totp && u.totpActivated !== false ? "SOFTWARE_TOKEN_MFA" : undefined });
       }
       case "AdminGetUserAuthFactors": {
         const u = find(String(body.Username)); if (!u) return notFound();
-        return json(200, { Username: u.sub, ...(u.totp ? { UserMFASettingList: ["SOFTWARE_TOKEN_MFA"], PreferredMfaSetting: "SOFTWARE_TOKEN_MFA" } : {}), ConfiguredUserAuthFactors: ["PASSWORD", ...(u.totp ? ["SOFTWARE_TOKEN"] : []), ...(u.passkey ? ["WEB_AUTHN"] : [])] });
+        return json(200, { Username: u.sub, ...(u.totp && u.totpActivated !== false ? { UserMFASettingList: ["SOFTWARE_TOKEN_MFA"], PreferredMfaSetting: "SOFTWARE_TOKEN_MFA" } : {}), ConfiguredUserAuthFactors: ["PASSWORD", ...(u.totp ? ["SOFTWARE_TOKEN"] : []), ...(u.passkey ? ["WEB_AUTHN"] : [])] });
       }
       case "AdminSetUserMFAPreference": {
         const u = find(String(body.Username)); if (!u) return notFound();
@@ -113,6 +116,8 @@ export function fakeCognito(poolId: string) {
     failNext(f: { status: number; type: string; message: string } | "drop") { forced.push(f); },
     /** The person sets up an authenticator app (or a passkey) at sign-in, as Cognito records it. */
     enrol(email: string, how: "totp" | "passkey" = "totp") { const u = users.get(email.toLowerCase())!; u.totp = true; if (how === "passkey") { u.passkey = true; u.passkeyMfa = true; } },
+    /** PF-4bs-2s: the authenticator app set up at a first sign-in (MFA_SETUP): verified, not activated. */
+    enrolAtSignIn(email: string) { const u = users.get(email.toLowerCase())!; u.totp = true; u.totpActivated = false; },
     disable(email: string) { users.get(email.toLowerCase())!.enabled = false; },
   };
 }

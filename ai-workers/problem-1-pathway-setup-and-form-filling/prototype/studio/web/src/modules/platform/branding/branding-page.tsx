@@ -10,6 +10,7 @@ import { PlatformFrame, usePlatformStaff } from "../frame";
 import { endSession, staffApi, StaffApiError, staffToken, useStaffToken } from "../session";
 import { Branding, BRANDING_KEY, colourProblem, colourValue, contrastLine, fileProblem, IMAGE_KINDS, IMAGE_LIMITS, KIND_WORDS, listWords, NOT_AN_IMAGE, PublicBranding, sameOrigin, senderProblem, senderValue, SENDER_NAME_MAX, sizeWords, sniff, type ImageKind } from "./contract";
 import { BrandingPreview } from "./preview";
+import { whenSure } from "@/components/ui/confirm-dialog";   // IR-15: the app's own confirm, not window.confirm
 
 /** An image change waiting for Save: a chosen file (held here, with its preview address) or a removal. */
 type Pending = { file: File; url: string; mediaType: string } | "removed";
@@ -204,7 +205,7 @@ function BrandingBody() {
           </fieldset>
           <div className="flex flex-wrap items-center gap-3 border-t border-border pt-4">
             <Button type="submit" busy={busy} data-branding-save>Save</Button>
-            <Button type="button" variant="ghost" disabled={busy} onClick={() => { if (!dirty) setSaid({ tone: "info", text: "Nothing to discard." }); else if (window.confirm("Discard your unsaved branding changes?")) discard(); }} data-branding-discard>Discard changes</Button>
+            <Button type="button" variant="ghost" disabled={busy} onClick={() => { if (!dirty) setSaid({ tone: "info", text: "Nothing to discard." }); else whenSure(false, "Discard your unsaved branding changes?", discard); }} data-branding-discard>Discard changes</Button>
             {dirty ? <span className="text-xs font-medium text-text" data-branding-unsaved>Unsaved changes</span> : null}
           </div>
           <div tabIndex={-1} data-branding-said className="rounded-lg outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50" aria-live="polite">

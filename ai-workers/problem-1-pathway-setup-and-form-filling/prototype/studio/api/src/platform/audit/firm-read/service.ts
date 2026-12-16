@@ -194,7 +194,7 @@ export class FirmAuditLog implements OnModuleInit {
           await put(`\uFEFF${csvRow(CSV_HEADER)}`);
           for (let after: { at: string; id: string } | undefined; ;) {
             const batch = await this.rows(tx, where, after, EXPORT_BATCH);
-            if (batch.length) await put(batch.map((r) => csvRow(csvCells(renderLine(r, people)))).join(""));
+            if (batch.length) await put(batch.map((r) => csvRow(csvCells(r, people))).join(""));
             if (batch.length < EXPORT_BATCH) break;
             after = { at: batch[batch.length - 1].at, id: batch[batch.length - 1].id };
           }

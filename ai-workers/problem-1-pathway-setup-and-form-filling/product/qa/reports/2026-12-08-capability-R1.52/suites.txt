@@ -1,0 +1,4 @@
+m_pf19mi_inbound: 144 passed, 0 failed
+m_pf19mc_connect: 85 passed, 0 failed
+m_pf19m_mailbox_schema: 52 passed, 0 failed
+m_ms: 45/45 passed

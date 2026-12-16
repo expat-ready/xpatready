@@ -8,7 +8,7 @@ import type { Prisma, PrismaClient } from "@prisma/client";
 import type { Feature } from "../features.ts";
 import { Db } from "../core.ts";
 import type { FilesPort } from "../../../ports/files.ts";
-import { ImportTargets } from "../../../ports/import-target.ts";
+import { ImportTargets, type ImportPrograms } from "../../../ports/import-target.ts";
 import type { JobPort } from "../../../ports/jobs.ts";
 import type { NotificationPort } from "../../../ports/notifications.ts";
 import { LocalFiles } from "../front-office/files.ts";
@@ -23,6 +23,8 @@ import { PlatformJobs } from "../platform/jobs/platform-jobs.ts";
 
 /** The registry every area adds its import targets to (one per app). */
 export const IMPORT_TARGETS = Symbol.for("platform.ImportTargets");
+/** AG18-CLOSEDa: what program names may be mapped to (features/import-programs.ts provides it). */
+export const IMPORT_PROGRAMS = Symbol.for("platform.ImportPrograms");
 
 const registered = new WeakSet<JobPort>();
 /** Registers the run job's handler when the app starts (before PF-14's worker starts). */
@@ -57,7 +59,7 @@ export default {
   controllers: [ImportController],
   providers: [
     { provide: IMPORT_TARGETS, useFactory: () => new ImportTargets<Prisma.TransactionClient>() },
-    { provide: ImportService, useFactory: (db: Db, files: FilesPort, targets: ImportTargets<Prisma.TransactionClient>, jobs: JobPort, notifications: NotificationPort<Prisma.TransactionClient>) => new ImportService({ db, audit: auditEvent, files, targets, jobs, notifications }), inject: [Db, LocalFiles, IMPORT_TARGETS, PlatformJobs, NOTIFICATION_PORT] },
+    { provide: ImportService, useFactory: (db: Db, files: FilesPort, targets: ImportTargets<Prisma.TransactionClient>, jobs: JobPort, notifications: NotificationPort<Prisma.TransactionClient>, programs?: ImportPrograms) => new ImportService({ db, audit: auditEvent, files, targets, jobs, notifications, programs }), inject: [Db, LocalFiles, IMPORT_TARGETS, PlatformJobs, NOTIFICATION_PORT, { token: IMPORT_PROGRAMS, optional: true }] },
     ImportJobs,
     ImportNotificationLabels,   // PF-10b part 2: the `import` item's words and page in the person's notifications
   ],

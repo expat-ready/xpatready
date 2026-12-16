@@ -1,6 +1,6 @@
 ---
 name: lead-watch
-description: The tech lead's 30-minute check for the Pathway Configurator - resources (weekly plan, context, disk, test databases), merges and the queue, every lane and session, questions, paid runs - judged against the plan with quality first and the fewest tokens. Use on every scheduled check, when the founder asks "all ok?", "are resources fine?", how close a milestone is, or for the full report ("full report", "/lead-watch full", "how are we doing").
+description: The tech lead's 30-minute check for the Expat Ready Platform - resources (weekly plan, context, disk, test databases), merges and the queue, every lane and session, questions, paid runs - judged against the plan with quality first and the fewest tokens. Use on every scheduled check, when the founder asks "all ok?", "are resources fine?", how close a milestone is, or for the full report ("full report", "/lead-watch full", "how are we doing").
 ---
 
 # Lead watch: is the plan on track, at full quality, for the fewest tokens?

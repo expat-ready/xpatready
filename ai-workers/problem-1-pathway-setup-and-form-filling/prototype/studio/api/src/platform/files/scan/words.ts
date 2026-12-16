@@ -1,7 +1,9 @@
 // PF-F3 part 2a (R1.66): the scan gate's two refusals in words (the row: 409 "Still being checked", 410 "Removed: unsafe
 // file"), in one place: the gate (gate.ts) and the S3 download links (s3-files.ts) both answer them. No imports.
-export const STILL_CHECKING = { title: "Still being checked", detail: "This file is still being checked for viruses. Try again in a minute." } as const;
-export const REMOVED_UNSAFE = { title: "Removed: unsafe file", detail: "The virus check found this file unsafe, so it cannot be opened. It is kept for the record." } as const;
+// FILE-PROBLEMS (QA-893 follow-up): each refusal carries its problem type, so every path that answers it (the gate's
+// HttpException, the S3 link's answer) says the same type and a reader matches the type, never the words.
+export const STILL_CHECKING = { type: "https://expatready.local/problems/file-still-checking", title: "Still being checked", detail: "This file is still being checked for viruses. Try again in a minute." } as const;
+export const REMOVED_UNSAFE = { type: "https://expatready.local/problems/file-removed-unsafe", title: "Removed: unsafe file", detail: "The virus check found this file unsafe, so it cannot be opened. It is kept for the record." } as const;
 
 // PF-F3 part 6 (R1.66; AG-9-55, SA8-D2, AG19-D53): the words a file's scan state shows, by who looks. Staff: "Checking for
 // viruses…" until the scan is clean (a scanner that does not answer leaves it there: AG-9-55, "files stay in Checking…"),

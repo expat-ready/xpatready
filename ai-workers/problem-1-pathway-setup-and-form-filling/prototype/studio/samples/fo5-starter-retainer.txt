@@ -1,5 +1,5 @@
 # SAMPLE RETAINER AGREEMENT (starter template)
-Sample wording for a firm to adapt. Unconfirmed: no counsel. This is not legal advice and has not been reviewed against any regulator's code.
+Sample wording for a firm to adapt. Unconfirmed: no counsel. This is not legal advice and has not been reviewed by counsel. Each clause below carries the marker of the Code's item it answers, so the template's checklist shows all 26 items marked; replace every bracketed line with the firm's own words.
 Date: {agreement.date} · Version {agreement.version}
 # Between
 {firm.name} (the firm), represented by {representative.name}, {representative.licensing_body} licence {representative.licence_number}
@@ -11,6 +11,33 @@ The firm will provide the immigration services agreed with the client. [Describe
 {label}: {amount} ({when}{due_on})
 {/fees}
 Total: {fees.total}
+# What the regulator's Code asks this agreement to include (Code s. 24(3), items (a) to (z); Sample wording, Unconfirmed: no counsel)
+{code.s24_3_a}(a) The firm's licensee is {representative.name}, {representative.licensing_body} licence {representative.licence_number}. [Add the licensee's address, telephone number and email address.]
+{code.s24_3_b}(b) [Add the information the Code's s. 24(2)(a)(i) to (iii) asks for.]
+{code.s24_3_c}(c) Preliminary advice given to the client: [Summarise any advice already given.]
+{code.s24_3_d}(d) The licensee endeavours to provide quality immigration or citizenship consulting services. [Complete the statement as the Code words it.]
+{code.s24_3_e}(e) People likely to assist the licensee: [Name them.]
+{code.s24_3_f}(f) The client's instructions: [Write them here.]
+{code.s24_3_g}(g) Services, tailored to the client: [List each service, what it covers and what it does not.]
+{code.s24_3_h}(h) Estimated time frames: [Give the estimated time frame for each service.]
+{code.s24_3_i}(i) The fees are those listed under Fees above.
+{code.s24_3_j}(j) Estimated disbursements: [List them, for example government fees and translation.]
+{code.s24_3_k}(k) Taxes charged to the client: [Name any GST, HST or other tax or levy.]
+{code.s24_3_l}(l) Terms of payment: [When fees and disbursements are due, and any interest on unpaid amounts.]
+{code.s24_3_m}(m) Advance payments and refunds: [Any advance payment, and the firm's refund policy.]
+{code.s24_3_n}(n) Additional costs the client may pay: [Explain them.]
+{code.s24_3_o}(o) Conflict of interest, if applicable: [Describe it. To print the conflict check's own disclosure here, the firm adds the conflict disclosure placeholder from the placeholder list.]
+{code.s24_3_p}(p) Original documents the client gives the firm will be returned to the client. [Complete the statement as the Code words it.]
+{code.s24_3_q}(q) The licensee has an obligation of confidentiality under the Code. [Describe how the client's information is kept confidential.]
+{code.s24_3_r}(r) Complaints: [Describe the firm's complaint-handling procedure.]
+{code.s24_3_s}(s) Language of service: [English or French.]
+{code.s24_3_t}(t) The licensee will provide timely information on the status of the client's case.
+{code.s24_3_u}(u) The licensee will obtain assistance when necessary. [Complete the statement as the Code words it.]
+{code.s24_3_v}(v) The College is the licensee's regulator. [Describe its role and its complaints process.]
+{code.s24_3_w}(w) The College may require the production of documents. [Explain as the Code words it.]
+{code.s24_3_x}(x) The licensee has given the client a copy of the Code.
+{code.s24_3_y}(y) If the licensee becomes incapacitated or otherwise unable to act: [Explain what happens to the client's file.]
+{code.s24_3_z}(z) Other terms agreed: [Write them, or "None".]
 # Signatures
 Client: ______________________   Date: __________
 For the firm: ______________________   Date: __________

@@ -18,6 +18,8 @@
 //   W7 the page's half alone, on a stand-in (said, not hidden): the browser's GET /api/public/plans is answered with the
 //      copy's own answer, the first plan's price swapped for 1,234.50 CAD (Sample); only that card changes, the others
 //      keep what W6 read.
+//   PL-3 (G12): a card's name shows without "(Sample)" (the Sample data ribbon labels it) and its "What's included" adds
+//   the plan's stored limits (platform_plan_limit), so W1 reads the plain name and W3 allows those stored values too.
 //   W8 QA-742: a plan with 0 trial days (SA-3-46 "0 = no trial") shows no trial line, its button reads "Sign up", and
 //      the page's lead no longer says "Every plan starts with a free trial"; fails on the fake (read before the change).
 // Every change to the plan table is put back at the end. Plan names, trial days and prices are Sample. US$0, no model
@@ -31,6 +33,7 @@ import { join } from "node:path";
 import { chromium, type Page } from "playwright";
 import { recorder } from "../runtime/api.ts";
 import launchLib from "../../acceptance/lib/launch-options.cjs";
+import { included, plainPlanName } from "../../web/src/modules/platform/signup/pricing-included.ts";
 const { default: AxeBuilder } = createRequire(import.meta.url)("@axe-core/playwright") as typeof import("@axe-core/playwright");
 
 const NAME = process.argv[2] ?? "j89", PORT = Number(process.argv[3] ?? 4489), DBNAME = `xr_studio_${NAME}`, BASE = `http://localhost:${PORT}`;
@@ -48,11 +51,14 @@ const shot = (p: Page, name: string) => p.screenshot({ path: join(SHOTS, `${name
 /** What a person reads on each card. */
 const cards = (p: Page) => p.locator("[data-plan]").evaluateAll((els) => els.map((e) => ({ code: e.getAttribute("data-plan") ?? "", name: e.querySelector("h2")?.textContent ?? "", text: (e as HTMLElement).innerText })));
 const open = async (p: Page) => { await p.goto(`${BASE}/pricing`); await p.locator("[data-plan]").first().waitFor({ timeout: 20_000 }); };
-const matches = (seen: Awaited<ReturnType<typeof cards>>, rows: Row[]) => seen.length === rows.length && rows.every((r, i) => seen[i].code === r.code && seen[i].name === r.name
+const matches = (seen: Awaited<ReturnType<typeof cards>>, rows: Row[]) => seen.length === rows.length && rows.every((r, i) => seen[i].code === r.code && seen[i].name === plainPlanName(r.name)
   && seen[i].text.includes(`Up to ${r.seats} ${r.seats === 1 ? "seat" : "seats"}`) && (r.trial > 0 ? seen[i].text.includes(`${r.trial}-day free trial`) : !/free trial/i.test(seen[i].text)));
 /** W3: the digits on a card, less the plan's own stored values (its name, seats, trial days and its stored prices as written). */
-const allowed = (r: Row | undefined) => !r ? [] : [String(r.seats), String(r.trial), ...[r.m, r.y].flatMap((c) => (c === null ? [] : fmt(c, r.cur).match(/\d+/g) ?? []))];
-const strayDigits = (seen: Awaited<ReturnType<typeof cards>>, rows: Row[]) => seen.flatMap((c, i) => (c.text.replace(rows[i]?.name ?? "", "").match(/\d+/g) ?? []).filter((d) => !allowed(rows[i]).includes(d)).map((d) => `${c.code}:${d}`));
+/** PL-3: the plan's stored limits, as the card writes them (pricing-included.ts), are stored values too. */
+const limitDigits = (code: string) => included({ seatsLimit: null, limits: JSON.parse(sql(`select coalesce(json_agg(json_build_object('metric', l.metric::text, 'limit', l.limit_value)), '[]') from platform_plan_limit l join platform_plan p on p.id = l.plan_id where p.code = '${code}'`)) })
+  .flatMap((i) => i.words.match(/\d+/g) ?? []);
+const allowed = (r: Row | undefined) => !r ? [] : [String(r.seats), String(r.trial), ...limitDigits(r.code), ...[r.m, r.y].flatMap((c) => (c === null ? [] : fmt(c, r.cur).match(/\d+/g) ?? []))];
+const strayDigits = (seen: Awaited<ReturnType<typeof cards>>, rows: Row[]) => seen.flatMap((c, i) => (c.text.replace(plainPlanName(rows[i]?.name ?? ""), "").match(/\d+/g) ?? []).filter((d) => !allowed(rows[i]).includes(d)).map((d) => `${c.code}:${d}`));
 
 const browser = await chromium.launch(launchLib.chromiumOptions({ headless: !process.env.HEADED, slowMo: process.env.HEADED ? 200 : 0 }));
 const errors: string[] = [];
@@ -86,14 +92,24 @@ try {
   ok("R1.89 W2: the plans put back in the table show again after a reload", matches(await cards(p), rows0));
 
   // ------------------------------------------------------------------------------------------ W4: keyboard only
-  await p.keyboard.press("Tab"); await p.keyboard.press("ArrowRight");
+  // Tab to the billing period: since PL-9 (637c77539e) the heading's "?" help comes first, then the period (NIGHTLY-RED-1211,
+  // nightly 48964098774 j_89: a fixed single Tab pressed Enter on the help, not Start free trial). At most those two stops: a new
+  // stop before the period is a focus-order change this check should show, not absorb.
+  const stops: string[] = [];
+  for (let i = 0; i < 6; i++) {
+    await p.keyboard.press("Tab");
+    const at = await p.evaluate(() => { const a = document.activeElement as HTMLElement | null; return a?.getAttribute("name") === "period" ? "period" : (a?.getAttribute("aria-label") ?? a?.innerText ?? a?.tagName ?? "").trim().slice(0, 40); });
+    stops.push(at); if (at === "period") break;
+  }
+  await p.keyboard.press("ArrowRight");
   const period = await p.locator('input[name="period"]:checked').getAttribute("value");
   await p.keyboard.press("Tab");
   const href = await p.evaluate(() => document.activeElement?.getAttribute("href"));
-  await p.keyboard.press("Enter"); await p.locator("[data-signup-plan-line]").waitFor({ timeout: 20_000 });
-  const planLine = await p.locator("[data-signup-plan-line]").innerText();
-  ok(`R1.89 W4: keyboard only (Tab, Right arrow, Tab, Enter): Yearly is chosen and the first plan's Start free trial opens Sign up with "${rows0[0].name}, yearly" on its plan line (R1.90's first step)`,
-    period === "YEARLY" && href === `/sign-up?plan=${rows0[0].code}&period=YEARLY` && planLine.includes(rows0[0].name) && /yearly/i.test(planLine), { period, href, planLine });
+  // A missed stop shows in the check's evidence (stops, href) instead of a bare timeout.
+  await p.keyboard.press("Enter"); await p.locator("[data-signup-plan-line]").waitFor({ timeout: 20_000 }).catch(() => {});
+  const planLine = await p.locator("[data-signup-plan-line]").innerText({ timeout: 1_000 }).catch(() => "");
+  ok(`R1.89 W4: keyboard only (Tab past the heading's help to the billing period, Right arrow, Tab, Enter): Yearly is chosen and the first plan's Start free trial opens Sign up with "${rows0[0].name}, yearly" on its plan line (R1.90's first step)`,
+    stops.at(-1) === "period" && stops.length <= 2 && period === "YEARLY" && href === `/sign-up?plan=${rows0[0].code}&period=YEARLY` && planLine.includes(rows0[0].name) && /yearly/i.test(planLine), { stops, period, href, planLine });
   await shot(p, "w4-sign-up-1440");
   await ctx.close();
 

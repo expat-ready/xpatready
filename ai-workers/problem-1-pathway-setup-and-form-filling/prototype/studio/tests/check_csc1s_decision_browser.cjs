@@ -59,6 +59,19 @@ const OWNER = "representative@sample-firm.example.com", OFFICER = "user-o@sample
     const ctx = await b.newContext({ viewport: { width, height: width === 375 ? 812 : 1000 } });
     const p = await ctx.newPage();
     const errors = []; p.on("pageerror", (e) => errors.push(e.message));
+    // FLAKY-CSC1S: the case page's own reads with the staff token (timeline, notes, …) that have no answer yet. Break M2
+    // ends the session while Close is open; a read still on its way then reaches the API after the sign-out, its 401 ends
+    // the session first and the panel takes the dialog away before the walk clicks in it (the 7 first-try logs of 7-8 Dec
+    // all time out at that click). The walk signs out only once every such read has its answer, so its click meets the end.
+    const unanswered = new Set(); let allAnswered = null;
+    p.on("request", (r) => { if ((r.headers().authorization ?? "").startsWith("Bearer ")) unanswered.add(r); });
+    const answered = (r) => { if (unanswered.delete(r) && unanswered.size === 0 && allAnswered) allAnswered(); };
+    p.on("requestfinished", answered); p.on("requestfailed", answered);
+    p.on("framenavigated", (fr) => { if (fr === p.mainFrame()) unanswered.clear(); });   // the last page's reads are dropped with it
+    const staffReadsAnswered = () => unanswered.size === 0 ? Promise.resolve() : new Promise((res, rej) => {
+      const t = setTimeout(() => rej(new Error(`staff reads still unanswered after 30 s: ${[...unanswered].map((r) => r.url()).join(", ")}`)), 30000);
+      allAnswered = () => { clearTimeout(t); allAnswered = null; res(); };
+    });
     const shot = async (name) => { if (SHOTS) { fs.mkdirSync(SHOTS, { recursive: true }); await p.locator("[data-case-decision]").screenshot({ path: `${SHOTS}/${name}-${width}.png` }); } };
     const axe = async (what, scope) => { const r = await new AxeBuilder({ page: p }).include(scope).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]).analyze(); ok(`axe (WCAG 2.2 AA) at ${width}: ${what}`, r.violations.length === 0, r.violations.map((v) => `${v.id}: ${v.nodes[0]?.target}`)); };
     const sideways = async () => p.evaluate(() => document.documentElement.scrollWidth > window.innerWidth + 1);
@@ -76,7 +89,7 @@ const OWNER = "representative@sample-firm.example.com", OFFICER = "user-o@sample
     await shot("1-no-session");
     await axe("the panel with the inline sign-in", "[data-case-decision]");
     await panel.getByLabel("Firm key").fill("sample-firm"); await panel.getByLabel("Work email").fill(OFFICER);
-    await panel.getByRole("button", { name: "Sign in" }).click();
+    await panel.getByRole("button", { name: "Sign in", exact: true }).click();
     await panel.locator("[data-decision-filing]").first().waitFor({ timeout: 30000 });
     ok(`DS3 pass at ${width}: signed in, the rows replace the sign-in in place; "Signed in as" names the staff member`, (await panel.locator("[data-sign-in-card]").count()) === 0 && /Signed in as .+ \(firm staff\)/.test(await panel.innerText()));
 
@@ -167,7 +180,7 @@ const OWNER = "representative@sample-firm.example.com", OFFICER = "user-o@sample
       await dialog.waitFor({ state: "detached", timeout: 30000 });
       await panel.locator("[data-decision-history-toggle]").click();
       ok("DS3 pass: the correction is the latest; 1 earlier decision opens the history with who recorded each, by name",
-        sql(`select count(*) from case_decision where case_id = '${A.id}' and kind = 'DECISION'`) === "2" && /recorded by Representative \(Sample\)/.test(await panel.locator("[data-decision-history]").innerText()), await panel.locator("[data-decision-filing]").innerText());
+        sql(`select count(*) from case_decision where case_id = '${A.id}' and kind = 'DECISION'`) === "2" && /recorded by Elena Marchetti/.test(await panel.locator("[data-decision-history]").innerText()), await panel.locator("[data-decision-filing]").innerText());
       await shot("6-corrected");
     }
 
@@ -188,7 +201,9 @@ const OWNER = "representative@sample-firm.example.com", OFFICER = "user-o@sample
       await panel.locator("[data-act='close']").click(); await dialog.waitFor();
       await dialog.locator("[data-act-text]").fill("Refused; client informed (Sample).");
       // Another tab adds a filing that has no decision yet (a person added to the case: C6.13's Add filing, in SQL here).
-      sql(`set session_replication_role = replica; insert into filing (id, workspace_id, case_id, submission_group_id, subject_id, combination_key, mode, stage_id) select gen_random_uuid(), workspace_id, case_id, submission_group_id, gen_random_uuid(), combination_key, mode, stage_id from filing where id = '${R.filing}'`);
+      // CS-W4 part 2 (batch run 47777288985, Lead 50): the filing keeps its case's firm, as the app's Add filing writes it in
+      // the request's firm; without it the row has no firm and the wall on filing hides it from the case's firm.
+      sql(`set session_replication_role = replica; insert into filing (id, workspace_id, case_id, submission_group_id, subject_id, combination_key, mode, stage_id, firm_id) select gen_random_uuid(), workspace_id, case_id, submission_group_id, gen_random_uuid(), combination_key, mode, stage_id, firm_id from filing where id = '${R.filing}'`);
       await dialog.getByRole("button", { name: "Close the case" }).click();
       await dialog.locator("[data-act-refusal]").waitFor({ timeout: 15000 });
       ok("DS5 fail: Close with a filing undecided shows \"Every filing needs a decision…\" in the dialog and changes nothing",
@@ -204,6 +219,7 @@ const OWNER = "representative@sample-firm.example.com", OFFICER = "user-o@sample
       await openCasePage(R.id);
       await panel.locator("[data-act='close']").click(); await dialog.waitFor();
       await dialog.locator("[data-act-text]").fill("Session test (Sample).");
+      await staffReadsAnswered();
       const out = await api("POST", "/platform/session/sign-out", undefined, { token: T2 });
       await dialog.getByRole("button", { name: "Close the case" }).click();
       await panel.locator("[data-decision-session-lost]").waitFor({ timeout: 15000 });
@@ -211,7 +227,7 @@ const OWNER = "representative@sample-firm.example.com", OFFICER = "user-o@sample
         out.status < 300 && /^Close the case was not sent: nothing was recorded\./.test(await panel.locator("[data-decision-session-lost]").innerText()) && (await panel.locator("[data-sign-in-card]").count()) === 1 && sql(`select status from runtime_case where id = '${R.id}'`) === "OPEN", out.status);
       await axe("the panel after the session ended", "[data-case-decision]");
       await panel.getByLabel("Firm key").fill("sample-firm"); await panel.getByLabel("Work email").fill(OWNER);
-      await panel.getByRole("button", { name: "Sign in" }).click();
+      await panel.getByRole("button", { name: "Sign in", exact: true }).click();
       await dialog.locator("[data-act-restored]").waitFor({ timeout: 30000 });
       ok("DS5 pass (review M2): signed in again, Close the case opens again with the reason typed before; nothing sent yet",
         (await dialog.locator("[data-act-text]").inputValue()) === "Session test (Sample)." && sql(`select status from runtime_case where id = '${R.id}'`) === "OPEN");

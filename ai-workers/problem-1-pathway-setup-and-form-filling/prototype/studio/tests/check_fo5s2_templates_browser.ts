@@ -43,6 +43,10 @@ const tok = { R: await signIn(R.email), O: await signIn(O.email) };
 const UNKNOWN = join(WORK, "unknown.docx"), NOFEE = join(WORK, "no-fee.docx");
 writeFileSync(UNKNOWN, buildDocx(["Client {client.name}", "{client.passport}", "{#fees}{label}: {amount}{/fees}"]));
 writeFileSync(NOFEE, buildDocx(["Client {client.name}"]));
+// IR-10: the Sample starter marks all 26 Code items, so "each unmarked item with how we check" is proved on a version that
+// is the starter without its (k) clause line (built here from the same committed text, as docx.ts buildStarter does).
+const NO_K = join(WORK, "starter-without-k.docx");
+writeFileSync(NO_K, buildDocx(readFileSync(join(STUDIO, "samples", "fo5-starter-retainer.txt"), "utf8").split(/\r?\n/).filter((l) => l.trim() && !l.startsWith("{code.s24_3_k}")).map((l) => l.replace(/^# /, ""))));
 const browser = await chromium.launch(launchLib.chromiumOptions({ headless: true }));
 const errors: string[] = [];
 async function pageAs(t: string, width = 1440): Promise<Page> {
@@ -107,16 +111,20 @@ try {
   const tp = r.getByRole("dialog", { name: `Standard ${run}` }); await tp.locator("[data-template-summary]").waitFor({ timeout: 10_000 });
   const tplId = sql(`select id from fo_retainer_template where firm_id = '${A}' and name = 'Standard ${run}'`);
   const cl = await (await fetch(`${BASE}/api/front-office/retainer-templates/${tplId}/checklist`, { headers: { authorization: `Bearer ${tok.R}` } })).json() as { marked: number; total: number };
-  ok(`R1.53 FO-5s2 BR-17 pass: the template panel says "${cl.marked} of ${cl.total} items marked in this template" and lists each unmarked item with its section and how we check, never blocking`,
-    (await tp.locator("[data-template-summary]").innerText()) === `${cl.marked} of ${cl.total} items marked in this template` && (await tp.locator("[data-unmarked]").count()) === cl.total - cl.marked
-    && (await tp.innerText()).includes("How we check:") && (await tp.innerText()).includes("never stops a send"));
+  ok(`R1.53 FO-5s2 BR-17 pass (IR-10): the starter's panel says "${cl.marked} of ${cl.total} items marked in this template" (all 26), lists no unmarked item, and never blocks`,
+    cl.marked === 26 && (await tp.locator("[data-template-summary]").innerText()) === `${cl.marked} of ${cl.total} items marked in this template` && (await tp.locator("[data-unmarked]").count()) === 0
+    && (await tp.innerText()).includes("never stops a send"));
   const found = sql(`select cardinality(placeholders) from fo_retainer_template where id = '${tplId}'`);
   ok("R1.53 FO-5s2 BR-1 pass (review M1): the template panel lists the placeholders found in its file", (await tp.locator("[data-placeholders-found] li").count()) === Number(found) && (await tp.locator("[data-placeholders-found]").innerText()).includes("{client.name}"), found);
   await shot(r, "template-panel-1440"); await axe(r, "the template panel");
-  await tp.getByLabel("Template file (.docx)").setInputFiles(starter);
+  await tp.getByLabel("Template file (.docx)").setInputFiles(NO_K);
   await tp.getByRole("button", { name: "Upload version 2" }).click();
   await tp.getByRole("button", { name: "Upload version 3" }).waitFor({ timeout: 15_000 });
   ok("R1.53 FO-5s2 BR-1 pass: Upload a new version makes version 2", sql(`select version from fo_retainer_template where id = '${tplId}'`) === "2");
+  const summary25 = await tp.locator("[data-template-summary]", { hasText: "25 of 26 items marked in this template" }).waitFor({ timeout: 10_000 }).then(() => true, () => false);
+  ok("R1.53 FO-5s2 BR-17 fail: version 2, the starter without its (k) clause, says 25 of 26 and lists (k) unmarked with its section and how we check, never blocking",
+    summary25 && (await tp.locator("[data-unmarked]").count()) === 1 && (await tp.locator("[data-unmarked='k']").count()) === 1
+    && (await tp.locator("[data-unmarked='k']").innerText()).includes("How we check:") && (await tp.innerText()).includes("never stops a send"));
   const other = new FormData(); other.set("file", new Blob([readFileSync(starter)]), "other.docx");   // a colleague's version 3, from another tab
   const v3 = await fetch(`${BASE}/api/front-office/retainer-templates/${tplId}/versions`, { method: "POST", headers: { authorization: `Bearer ${tok.R}` }, body: other });
   await tp.getByLabel("Template file (.docx)").setInputFiles(starter);

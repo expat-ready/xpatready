@@ -37,6 +37,7 @@ import { ACCOUNT_SECTIONS, visibleSections } from "../web/src/modules/platform/a
 import { savedLine, valueText, draftIssue, draftValue, toDraft } from "../web/src/modules/platform/custom-fields/contract.ts";
 import { client, recorder } from "./runtime/api.ts";
 import launchLib from "../acceptance/lib/launch-options.cjs";
+import { answerConfirm } from "./lib/confirm-dialog.ts";   // IR-15: the app's own confirm dialog
 const { default: AxeBuilder } = createRequire(import.meta.url)("@axe-core/playwright") as typeof import("@axe-core/playwright");
 
 const [PORT, DBNAME] = [Number(process.argv[2] ?? 4482), process.argv[3] ?? "xr_studio_pf22s"];
@@ -156,8 +157,8 @@ try {
   const dupApi = await api(tok.R, "POST", CF, { kind: "fo_prospect", label: REF.toLowerCase(), type: "TEXT" });
   ok("PF-22s BR-1 fail (duplicate): a second field with the same label in another case is refused on the label (screen and 422), nothing added",
     /is already a field here/.test(dupWords) && dupApi.status === 422 && /already a field here/.test(dupApi.text) && fields(REF) === "1", { dupWords, dupApi: dupApi.status });
-  owner.once("dialog", (d) => void d.accept());   // "Discard your changes to this field?"
   await panel(owner).locator("[data-cf-field-close]").click();
+  await answerConfirm(owner, true);   // "Discard your changes to this field?" (IR-15: the app's own dialog)
   await owner.getByRole("dialog").waitFor({ state: "detached", timeout: 10_000 });
   const agentPost = await api(tok.T, "POST", CF, { kind: "fo_prospect", label: `Budget ${run}`, type: "NUMBER" });
   await openSettings(agent);

@@ -2,7 +2,7 @@
 // FO-7t part 3's routes GET/POST …/trust/to-move): the To move page, /money/to-move, for a holder of agent/payment:record.
 // Browsers on an isolated copy, the database read underneath. Each line has a pass and a fail:
 //   T1 the menu shows "To move" to a Billing person (agent/payment:record); a Case Officer has no menu item, the page says
-//      "You don't have access to this page." and the route answers 403;
+//      the shared no-access state (ADOPT-19) naming "Payment: record", and the route answers 403;
 //   T2 lines grouped per currency with a total in each direction ("Trust → operating: CAD 960.50"); each line in words
 //      ("Move CAD 960.50 from trust to operating") with a link to its invoice and to the client's money, and no read per line
 //      (review I2: no invoice detail read from this page); CAD and USD never summed;
@@ -138,8 +138,8 @@ try {
   const po = await tab(TCO); await toMove(po);
   const menuO = await po.locator('[data-money-menu="To move"]').count(), refusedO = await po.locator("[data-tomove-refused]").innerText().catch(() => "");
   const oApi = await api(TCO, "GET", `${M}/trust/to-move`);
-  ok("R1.58 FO-7s3b-2 T1 fail: a Case Officer has no \"To move\" item, the page says \"You don't have access to this page.\" and the route answers 403",
-    menuO === 0 && refusedO.includes("You don't have access to this page.") && oApi.status === 403, { menuO, refusedO, oApi: oApi.status });
+  ok("R1.58 FO-7s3b-2 T1 fail: a Case Officer has no \"To move\" item, the page shows the shared no-access state naming \"Payment: record\" and the route answers 403",
+    menuO === 0 && refusedO.includes("\"Payment: record\" permission") && oApi.status === 403, { menuO, refusedO, oApi: oApi.status });
   await po.context().close();
 
   // ---------------------------------------------------------------------------------------------- T2: grouped per currency, in words

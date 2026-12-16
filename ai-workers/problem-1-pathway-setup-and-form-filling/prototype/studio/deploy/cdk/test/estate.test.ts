@@ -37,9 +37,14 @@ test("PF-8a region fail: a us-east-1 stack added to the app, or nested in a home
   const edge = new Stack(app, "xr-edge", { env: { region: "us-east-1" } }); // e.g. a CloudFront certificate stack
   new s3.Bucket(edge, "Stray", { removalPolicy: RemovalPolicy.DESTROY });
   const f = regionFindings(allStacks(app), REGION_ALLOW);
+  // AWS-WAF (review R2-1): us-east-1 is allowed only for a stage's own xr-<stage>-waf stack, so this one is refused as a stack
   assert.ok(f.some((l) => l.startsWith("xr-edge: stack region us-east-1")), f.join("; "));
+  const { app: app3 } = buildApp(); // any other region: the stack itself
+  new s3.Bucket(new Stack(app3, "xr-elsewhere", { env: { region: "eu-west-1" } }), "Stray", { removalPolicy: RemovalPolicy.DESTROY });
+  const f3 = regionFindings(allStacks(app3), REGION_ALLOW);
+  assert.ok(f3.some((l) => l.startsWith("xr-elsewhere: stack region eu-west-1")), f3.join("; "));
   const { app: app2, stacks } = buildApp();
-  const nested = new NestedStack(stacks.production, "Extra");
+  const nested = new NestedStack(stacks.production!, "Extra");
   new CfnParameter(nested, "Where", { default: "us-west-2" }); // a region hidden in a parameter default (review m1)
   const f2 = regionFindings(allStacks(app2));
   assert.ok(f2.some((l) => l.includes("xr-production/Extra") && l.includes("us-west-2")), f2.join("; "));
@@ -188,4 +193,23 @@ test("PF-8a the CI job runs on pull requests that change deploy/cdk and on every
   assert.doesNotMatch(wf, /persist-credentials: true/);
   assert.match(wf, /npm ci --ignore-scripts/); // no install script runs
   assert.doesNotMatch(wf, /\bcdk synth\b|npx[^\n]*\bcdk\b/); // no CLI (break 1)
+});
+
+// STAGING-SEED part 2 (deploy-access.ts WallUserPassword): the staging role's Cognito admin grant reaches a user pool only
+// by its xr:stage tag, so every user pool of each home stack must carry exactly its own stage's tag, and none another's.
+test("STAGING-SEED pools pass: every Cognito user pool carries xr:stage of its own stack's stage and xr:pool of its own name (deploy-access WallUserPassword reads both)", () => {
+  let pools = 0;
+  for (const s of real) {
+    const stage = /production/.test(s.name) ? "production" : "staging";
+    for (const [id, r] of Object.entries(s.template.Resources ?? {})) {
+      if (r.Type !== "AWS::Cognito::UserPool") continue;
+      pools++;
+      const tags = (r.Properties as { UserPoolTags?: Record<string, string> }).UserPoolTags ?? {};
+      assert.equal(tags["xr:stage"], stage, `${s.name}/${id}: UserPoolTags xr:stage`);
+      const name = String((r.Properties as { UserPoolName?: string }).UserPoolName ?? "").replace(/^xr-(staging|production)-/, "");
+      assert.ok(["staff", "own-staff", "clients"].includes(name), `${s.name}/${id}: pool name ${name}`);
+      assert.equal(tags["xr:pool"], name, `${s.name}/${id}: UserPoolTags xr:pool (review I1: only the staff pool is "staff")`);
+    }
+  }
+  assert.ok(pools >= 6, `three pools per stage, found ${pools}`);
 });

@@ -1,0 +1,7 @@
+| Suite | Result | Time | Last line |
+|---|---|---|---|
+| check_ij1_session_actor.ts | PASS | 22 s | 45 passed, 0 failed |
+| check_pf21_complaints.ts | PASS | 25 s | 108 passed, 0 failed |
+| check_pf4bs_2s_account_two_step.ts | PASS | 1 s | 7 passed, 0 failed |
+| check_pl18_home_today_browser.ts | PASS | 202 s | 19/19 passed |
+commit bace39be · run-suites.sh --only, fresh isolated copies

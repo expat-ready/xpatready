@@ -92,7 +92,7 @@ export class ConsentStore implements ConsentPort<Tx> {
     await ensureMessagesFirm(tx, firmId);
     // The withdrawal is its own row, whether or not a live consent exists (AG-10-24 "SHALL write a withdrawal").
     const out = await tx.msgConsentWithdrawal.create({
-      data: { firmId, subjectKind: w.subject.kind, subjectId, channel: w.channel, purpose: w.purpose, via: w.via, withdrawnBy: w.by, withdrawnAt: at },
+      data: { firmId, subjectKind: w.subject.kind, subjectId, channel: w.channel, purpose: w.purpose, via: w.via, withdrawnBy: w.by, withdrawnAt: at, sourceRef: w.sourceRef ?? null },
       select: { id: true },
     });
     // It ends every live consent of the key given at or before it; one given after `at` (a late-processed click) stays.
@@ -104,8 +104,8 @@ export class ConsentStore implements ConsentPort<Tx> {
     await this.audit.record(tx, {
       firmId, actor: w.by, action: "consent.withdrawn", entity: "msg_consent_withdrawal", entityKey: out.id,
       summary: `Consent withdrawn: ${w.channel.toLowerCase()} ${w.purpose.toLowerCase()}, by ${w.via.toLowerCase()} (${rows.length} live record${rows.length === 1 ? "" : "s"} ended).`,
-      detail: { subjectKind: w.subject.kind, subjectId, channel: w.channel, purpose: w.purpose, via: w.via, consentIds: rows.slice(0, 50).map((r) => r.id), count: rows.length },
-      before: null, after: { subjectKind: w.subject.kind, subjectId, channel: w.channel, purpose: w.purpose, via: w.via, withdrawnBy: w.by, withdrawnAt: at.toISOString(), consentsEnded: rows.length },
+      detail: { subjectKind: w.subject.kind, subjectId, channel: w.channel, purpose: w.purpose, via: w.via, sourceRef: w.sourceRef ?? null, consentIds: rows.slice(0, 50).map((r) => r.id), count: rows.length },
+      before: null, after: { subjectKind: w.subject.kind, subjectId, channel: w.channel, purpose: w.purpose, via: w.via, withdrawnBy: w.by, withdrawnAt: at.toISOString(), sourceRef: w.sourceRef ?? null, consentsEnded: rows.length },
     });
     return { withdrawalId: out.id, withdrawn: rows.length };
   }
