@@ -63,7 +63,7 @@ export function AiMarker({ n, tabIndex = 0 }: { n: number; tabIndex?: number }) 
   if (!n) return null;
   return (
     <Tip focusable={tabIndex} tip={AI_TIP}>
-      <span className="inline-flex w-fit items-center gap-1 whitespace-nowrap rounded-full bg-[#7c3aed]/12 px-2 py-0.5 text-xs font-semibold text-[#6d28d9] outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50 dark:text-[#c4b5fd]">
+      <span className="inline-flex w-fit items-center gap-1 whitespace-nowrap rounded-full bg-ai/12 px-2 py-0.5 text-xs font-semibold text-text-ai outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50">
         <Sparkles className="size-3.5" aria-hidden />AI proposals ({n})
       </span>
     </Tip>

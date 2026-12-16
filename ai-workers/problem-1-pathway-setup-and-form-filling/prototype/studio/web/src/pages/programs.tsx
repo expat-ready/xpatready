@@ -399,7 +399,7 @@ function ViewSwitch({ value, onChange }: { value: "cards" | "list"; onChange: (v
       <div role="group" aria-label="Show as" className="inline-flex items-center gap-0.5 rounded-lg border border-border bg-surface p-0.5">
         {opts.map(([v, w, Icon]) => (
           <button key={v} type="button" aria-pressed={value === v} onClick={() => onChange(v)}
-            className={cn("inline-flex h-7 items-center gap-1.5 rounded-md px-2.5 text-sm outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50", value === v ? "bg-surface-raised font-semibold text-text-link shadow-sm" : "text-text-muted hover:text-text")}>
+            className={cn("inline-flex h-7 items-center gap-1.5 rounded-lg px-2.5 text-sm outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50", value === v ? "bg-surface-raised font-semibold text-text-link shadow-sm" : "text-text-muted hover:text-text")}>
             <Icon className="size-4" aria-hidden />{w}
           </button>
         ))}
@@ -429,7 +429,7 @@ const liveCount = (live: number, of: number) => `${live} of ${of} live`;
 function SectionHeader({ s, accent, shown, filtering, needsOnly, closed, onToggle }: { s: CatalogueSection; accent: number; shown: number; filtering: boolean; needsOnly: boolean; closed: boolean; onToggle: () => void }) {
   return (
     <h2 id={`sec-${s.pathwayKey}`} className="rounded-lg border border-lv1-b bg-lv1-t py-1 pl-2 text-base" style={{ borderLeft: `4px solid ${pathwayAccent(accent)}` }} data-band>
-      <button type="button" aria-expanded={!closed} onClick={onToggle} className="inline-flex items-center gap-2 rounded-md py-0.5 pr-2 text-left outline-none hover:underline focus-visible:ring-[3px] focus-visible:ring-ring/50">
+      <button type="button" aria-expanded={!closed} onClick={onToggle} className="inline-flex items-center gap-2 rounded-lg py-0.5 pr-2 text-left outline-none hover:underline focus-visible:ring-[3px] focus-visible:ring-ring/50">
         <FoldArrow open={!closed} className="size-4 text-text-muted" />
         <LevelMark level="pathway" tip={false} />
         <span className="font-semibold text-lv1">{s.label}</span>
@@ -443,7 +443,7 @@ function SectionHeader({ s, accent, shown, filtering, needsOnly, closed, onToggl
 function ProgramHeader({ p, closed, onToggle }: { p: ProgramGroup; closed: boolean; onToggle: () => void }) {
   return (
     <h3 className="mb-2 mt-3 pl-1 text-sm" data-program-band>
-      <button type="button" aria-expanded={!closed} onClick={onToggle} className="inline-flex min-h-7 items-center gap-2 rounded-md py-0.5 pr-2 text-left outline-none hover:underline focus-visible:ring-[3px] focus-visible:ring-ring/50">
+      <button type="button" aria-expanded={!closed} onClick={onToggle} className="inline-flex min-h-7 items-center gap-2 rounded-lg py-0.5 pr-2 text-left outline-none hover:underline focus-visible:ring-[3px] focus-visible:ring-ring/50">
         <FoldArrow open={!closed} className="size-4 text-text-muted" />
         <span className="font-semibold text-lv2">{p.label}</span>
         <span className="text-xs font-normal text-text-muted" data-live-count>{liveCount(p.live, p.combinations)}</span>
@@ -610,7 +610,7 @@ function List({ groups, closed, onToggle, highlight, q, sort, filtering, needsOn
   const band = (key: string, shut: boolean, body: React.ReactNode, cls: string, style?: React.CSSProperties) => (
     <div role="row" data-group={key} className={cls} style={style}>
       <span role="rowheader" className="flex items-center">
-        <button type="button" aria-expanded={!shut} onClick={() => onToggle(key)} className="inline-flex min-h-7 items-center gap-2 rounded-md px-2 py-0.5 text-sm outline-none hover:text-text-link focus-visible:ring-[3px] focus-visible:ring-ring/50">
+        <button type="button" aria-expanded={!shut} onClick={() => onToggle(key)} className="inline-flex min-h-7 items-center gap-2 rounded-lg px-2 py-0.5 text-sm outline-none hover:text-text-link focus-visible:ring-[3px] focus-visible:ring-ring/50">
           <FoldArrow open={!shut} className="size-4 text-text-muted" />{body}
         </button>
       </span>
