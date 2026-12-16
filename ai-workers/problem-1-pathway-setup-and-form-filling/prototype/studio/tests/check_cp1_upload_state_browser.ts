@@ -99,7 +99,7 @@ async function uploadByKeyboard(p: Page, lineId: string, name: string, buffer: B
   if (!fc) { console.log(`FAIL  Enter on the upload button of ${lineId} opened no file chooser; focus on: ${await p.evaluate(() => document.activeElement?.outerHTML.slice(0, 160))}`); return { reached: false, atOnce: null, focusBack: false, status: p.locator(`${row(lineId)} [data-upload-words]`) }; }
   await fc.setFiles({ name, mimeType: "application/pdf", buffer });
   const status = p.locator(`${row(lineId)} [data-upload-words]`);
-  await p.locator(`${row(lineId)} [data-upload-words='done'], ${row(lineId)} [data-upload-refused]`).first().waitFor({ timeout: 60_000 });
+  await p.locator(`${row(lineId)} [data-upload-words='done'], ${row(lineId)} [data-upload-refused]`).first().waitFor({ state: "attached", timeout: 60_000 });   // QA-847: a done status line is empty (the file's own line says it), so it is attached, not visible
   // At once: the checking words in the line, in the status line until the list holds the file, then on the file's own
   // line (the status line clears); said once, never twice (review nit 1).
   const said = (await p.locator(row(lineId)).innerText()).split(LINK_FILE_WORDS.checking).length - 1;
@@ -192,7 +192,7 @@ try {
   const askedWhileUploading = await until(async () => refused6 >= 2, 30_000);
   const listKept = (await p6.locator("[data-link-documents]").count()) === 1 && (await p6.getByText("Your documents could not be loaded").count()) === 0;
   await p6.unroute("**/api/link/documents");
-  const done6 = await p6.locator(`${row(lineBad.id)} [data-upload-words='done']`).waitFor({ timeout: 120_000 }).then(() => true, () => false);
+  const done6 = await p6.locator(`${row(lineBad.id)} [data-upload-words='done']`).waitFor({ state: "attached", timeout: 120_000 }).then(() => true, () => false);
   const [docR] = fileOn(lineBad.id);
   ok("CP1 U6 (break M1): two ask-agains answered 503 during a slow upload on another line keep the list on screen, and the upload finishes and is stored",
     askedWhileUploading && listKept && done6 && !!docR && docR !== docB, { refused6, listKept, done6, docR, docB });
