@@ -58,11 +58,29 @@ export const EDIT_KEY = "agent/invoice:edit";
 /** A rate in parts per million as a person reads it ("13 %", "9.975 %"), from the integer's digits (no float). */
 const percent = (ppm: number) => { const whole = Math.trunc(ppm / 10_000), rest = String(ppm % 10_000).padStart(4, "0").replace(/0+$/, ""); return `${whole}${rest ? `.${rest}` : ""} %`; };
 
+/** QA-615: the draft writes' transaction limits: a wait of up to 10 s for a connection (200 lines added at once queue on the
+ *  invoice's row lock), and 20 s to run. */
+export const DRAFT_TX = { maxWait: 10_000, timeout: 20_000 } as const;
+export const DRAFT_BUSY_WORDS = "This invoice is being changed by other requests right now: nothing was saved. Try again in a moment.";
+/** A transaction's `.catch` for draft writes (QA-615): busy is a 503 in words; anything else passes unchanged. */
+export function draftBusy(e: unknown): never {
+  const x = e as { code?: unknown; message?: unknown; meta?: unknown }, said = `${String(x?.message ?? "")} ${JSON.stringify(x?.meta ?? {})}`;
+  const busy = x?.code === "P2028" || x?.code === "P2034" || /\b(40P01|55P03)\b|deadlock detected|lock timeout|Unable to start a transaction|Transaction already closed|expired transaction/i.test(said)
+    || (x?.code === "P2002" && /money_invoice_line|MoneyInvoiceLine|position/.test(said));
+  if (busy) problem(503, "Try again shortly", DRAFT_BUSY_WORDS, { code: "DRAFT_BUSY" });
+  throw e;
+}
+
 export class InvoiceDrafts {
   /** `tax` is the one rule (taxForLine); a test passes a planted wrong rule to prove its cases catch it, never the app. */
   constructor(private readonly db: PrismaClient, private readonly audit: AuditPort<Tx>, private readonly tax: (amountMinor: number, ratePpm: number) => number = taxForLine, private readonly clock: ClockPort = systemClock,
     private readonly scopeOf: ScopeOf = failClosed,   // C5 (#3305 M1): the app binds PgMoneyVisibility; fail closed otherwise
     private readonly retainers: RetainerFeesPort<Tx> | null = null) {}   // FO-7w1: the front office's RetainerFeesPort (the app binds its adapter)
+
+  /** QA-615: every draft write is one transaction with its limits set (DRAFT_TX), and a busy database (Prisma's P2028: no
+   *  connection or no start in time; a write conflict or a lock wait that ran out; a line's position taken by a write at the
+   *  same moment) answers a worded 503, never a 500 or a 409 "Already exists". Nothing was saved, so trying again is right. */
+  private write<T>(fn: (tx: Tx) => Promise<T>): Promise<T> { return this.db.$transaction(fn, DRAFT_TX).catch(draftBusy); }
 
   /** C5 on an existing invoice (reads/visibility.ts invoiceInScope): out of scope is the same 404, before any write. */
   private async seen(tx: Tx, ctx: StaffContext, id: string, scope: MoneyScope) { await invoiceInScope(tx, firmScope(ctx.firmId).firmId, id, scope); }
@@ -71,7 +89,7 @@ export class InvoiceDrafts {
   async create(ctx: StaffContext, body: unknown): Promise<InvoiceView> {
     const d = parse(DraftIn, body);
     const scope = await this.scopeOf(ctx);   // C5 scope read before the transaction: a write never holds two connections (Lead 14, #3321 (4))
-    return this.db.$transaction(async (tx) => {
+    return this.write(async (tx) => {
       const settings = await this.settingsOrRefuse(tx, ctx.firmId);
       const client = d.personId
         ? await tx.foPerson.findFirst({ where: firmScope(ctx.firmId, { id: d.personId.toLowerCase() }), select: { id: true } })
@@ -116,7 +134,7 @@ export class InvoiceDrafts {
     const sentRate = Object.hasOwn(body as object, "ratePpm") && (body as Record<string, unknown>).ratePpm !== undefined;   // undefined is "not sent" (break m2)
     if (l.kind === "GOVERNMENT_FEE" && sentRate && l.ratePpm !== 0) badField("ratePpm", "A government fee is never taxed: send no rate, or 0. Nothing was saved.");   // AG-6-4 rule 3, no override
     const scope = await this.scopeOf(ctx);   // C5 scope read before the transaction: a write never holds two connections (Lead 14, #3321 (4))
-    return this.db.$transaction(async (tx) => {
+    return this.write(async (tx) => {
       await this.settingsOrRefuse(tx, ctx.firmId);
       const firmId = firmScope(ctx.firmId).firmId, id = invoiceId.toLowerCase();
       await this.seen(tx, ctx, id, scope);   // C5 before the row lock and any write (review m2)
@@ -163,7 +181,7 @@ export class InvoiceDrafts {
     if (!UUID.test(invoiceId)) notFound("invoice");
     const b = parse(BillToIn, body);
     const scope = await this.scopeOf(ctx);   // C5 scope read before the transaction: a write never holds two connections (Lead 14, #3321 (4))
-    return this.db.$transaction(async (tx) => {
+    return this.write(async (tx) => {
       const firmId = firmScope(ctx.firmId).firmId, id = invoiceId.toLowerCase();
       await this.seen(tx, ctx, id, scope);   // C5 before the row lock and any write (review m2)
       const [inv] = await tx.$queryRaw<{ issued: boolean; number: string | null; billTo: string | null; personId: string | null; companyId: string | null; currency: string }[]>`select issued_at is not null as issued, number, bill_to_province as "billTo", person_id::text as "personId", company_id::text as "companyId", currency::text as currency from money_invoice where firm_id = ${firmId}::uuid and id = ${id}::uuid for update`;
@@ -208,7 +226,7 @@ export class InvoiceDrafts {
     if (!UUID.test(invoiceId)) notFound("invoice");
     const b = parse(CaseIn, body);
     const scope = await this.scopeOf(ctx);   // C5 scope read before the transaction: a write never holds two connections (Lead 14, #3321 (4))
-    return this.db.$transaction(async (tx) => {
+    return this.write(async (tx) => {
       const firmId = firmScope(ctx.firmId).firmId, id = invoiceId.toLowerCase();
       await this.seen(tx, ctx, id, scope);   // C5 before the row lock and any write
       const [inv] = await tx.$queryRaw<{ issued: boolean; number: string | null; by: string; personId: string | null; companyId: string | null; caseId: string | null }[]>`select issued_at is not null as issued, number, created_by as by, person_id::text as "personId", company_id::text as "companyId", case_id::text as "caseId" from money_invoice where firm_id = ${firmId}::uuid and id = ${id}::uuid for update`;
