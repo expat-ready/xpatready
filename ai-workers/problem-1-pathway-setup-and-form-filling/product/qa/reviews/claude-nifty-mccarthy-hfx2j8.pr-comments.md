@@ -1,6 +1,6 @@
 # PR #7457 (BULK-MINOR-E, bulk Minor lane E): lines for the Lead (P-911; a lane cannot add a label or mark a PR ready)
 
-# 16 Dec ~00:35 IST (17 Dec). Code head 897f5afaa6eaad5fb2925bce016d35fafcbb123a (the last code commit; every commit after
+# 17 Dec ~00:35 IST (16 Dec 19:05 UTC). Code head 897f5afaa6eaad5fb2925bce016d35fafcbb123a (the last code commit; every commit after
 #   it changes only records: this branch's qa/reviews/ files and screens/BULK-MINOR-E/, so reviewer-gate's records tail
 #   carries the line to the head).
 # Round 1 (0166aaa4d7): reviewer Changes (2 Important), breaker Changes (1 Major, 3 Minor); answered in the PR body.
@@ -8,3 +8,9 @@
 #   question on the PR: fix here (a round 3) or a follow-up row. The qa PR opener marked the PR ready (19:04 UTC).
 # Lane's ask: the "review: approved" label, if the Lead agrees (the lane's hook refuses the labels path).
 Reviewer: Approve 897f5afaa6eaad5fb2925bce016d35fafcbb123a
+
+# 17 Dec ~01:00 IST (16 Dec 19:30 UTC). The Lead's answer on the PR (00:5x IST): a fresh line on the head. The reviewer's
+#   diff-only re-review of 897f5afaa6..1f0a4044c4: records only (pr-comments.md and screens/BULK-MINOR-E/ round-2
+#   notes, no code, test or app file), the records true, no names: Approve, 0 Important, 1 Nit (this file's date line,
+#   fixed in this commit). This commit changes only this file, so reviewer-gate's records tail carries it to the head.
+Reviewer: Approve 1f0a4044c4a20037415a2bd6aeb66e4ef106b7cf
