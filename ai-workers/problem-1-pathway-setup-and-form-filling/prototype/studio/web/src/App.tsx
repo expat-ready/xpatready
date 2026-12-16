@@ -5,7 +5,7 @@ import { Activity, BookOpen, Boxes, CheckSquare, ChevronDown, DoorOpen, Scale, D
 import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
 import { MenuRoot } from "@/components/ui/menu-root";   // PF-31: open only while its workspace tab is shown
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { api, ApiError, getActor, personChosen, useAction, useActorId, useApi, useDemoOn, useToast } from "@/lib/api";
+import { api, ApiError, getActor, isSessionPerson, personChosen, useAction, useActorId, useApi, useDemoOn, useToast } from "@/lib/api";
 import { setRecording, useDemoChrome, useRecording } from "@/lib/demo-chrome";   // IR-1
 import { Button, Dialog, Input, Notice, Pill, Table } from "@/components/ui/controls";
 import { Spinner } from "@/components/ui/spinner";
@@ -71,7 +71,8 @@ export default function App() {
  *  with no stored person is the Configuration author, as before (P-484 (3)). */
 function KnownPerson({ children }: { children: React.ReactElement }) {
   const id = useActorId();
-  return personChosen() && !personOf(id) ? <Navigate to="/sign-in?unknown=1" replace /> : children;
+  // QA-1302 (breaker B1): the signed-in staff member the firm's frame acts as is known, simulated or not (an invited person).
+  return personChosen() && !personOf(id) && !isSessionPerson(id) ? <Navigate to="/sign-in?unknown=1" replace /> : children;
 }
 
 /** IR-12 BR-4: Content's addresses. Only its home moved (`/` → `/content`); the others keep their addresses for bookmarks,

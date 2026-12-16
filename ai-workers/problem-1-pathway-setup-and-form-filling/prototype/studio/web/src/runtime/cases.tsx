@@ -4,11 +4,12 @@
 import * as React from "react";
 import { Link, Navigate, Route, Routes, useLocation, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { ArrowRight, Plus, TriangleAlert, UserPlus } from "lucide-react";
-import { api, ApiError, getActor, personChosen, setActor, useAction, useActorId, useApi, useToast } from "@/lib/api";
+import { api, ApiError, getActor, isSessionPerson, personChosen, setActor, useAction, useActorId, useApi, useToast } from "@/lib/api";
 import { Button, Dialog, Field, Input, Notice, Pill, Select, Table } from "@/components/ui/controls";
 import { Skeleton } from "@/components/ui/skeleton";
 import { casesLeaving, enterCasesAsStaff, Frame, leaveCasesAsStudio, PersonPicker, useWhere } from "@/components/frame"; // BK-3, BK-4a
 import { PlatformBanner } from "@/modules/platform/platform-banner";   // PF-114 part 2 (question 0): firm staff only, never the client view
+import { PlatformFrame } from "@/modules/platform/frame";   // QA-1302: the firm's one frame, the case area's too once signed in
 import { CASE_OFFICER, isCasePerson, isClientPerson, isFirmStaff, PEOPLE as ALL_PEOPLE, personOf, STUDIO_AUTHOR } from "@/lib/simulated-people"; // BK-4a
 import { byPerson, caseWords, noRetryOnRefusal, Questionnaire, tabHash, toConfirmByTab, useCaseView, useCaseWhere, type CanAdd, type CaseInfo, type CasePerson } from "./questionnaire";
 import { FormsPanel } from "./forms";
@@ -35,7 +36,7 @@ import { useQuery } from "@tanstack/react-query";
 import { StillNeededList } from "./still-needed"; // CP1-STILLNEEDED part 2
 import { FoldOut } from "@/components/fold-out";
 import { STILL_NEEDED_WORDS as NEEDED, type StillNeeded, type StillNeededItem } from "../../../contracts/still-needed";
-import { SessionRestored } from "./session-restored";   // QA-1075
+import { SessionRestored, useFirmFrame } from "./session-restored";   // QA-1075; QA-1302
 import { staffApi, StaffApiError, useStaffToken } from "@/modules/platform/session";
 import { OfficerPeoplePanel } from "./privacy"; // C6.16
 import { RepresentativeReviewLatest, RepresentativeReviewPage } from "./representative-review"; // C8.3
@@ -56,7 +57,8 @@ import { NotFoundBody } from "@/components/not-found-page";   // IR-12 BR-6
 
 /** Simulated case people (the firm and the clients of lib/simulated-people.ts, BK-4a); the picker is demo chrome. */
 const PEOPLE = ALL_PEOPLE.filter((p) => isCasePerson(p.id));
-const isOfficer = isFirmStaff;
+/** QA-1302 (breaker B1): firm staff are the simulated firm people and the signed-in staff member (an invited one too). */
+const isOfficer = (id: string) => isFirmStaff(id) || isSessionPerson(id);
 const isClient = isClientPerson;
 /** BK-3 PR 2: a link from the Studio into the case area acts as firm staff (the case officer unless already staff), as
  *  the case area's own "Content →" acts as the Studio person. BK-4a: the frame's own "Cases (as Case officer) →". */
@@ -67,8 +69,37 @@ const ROLE: Record<string, string> = { case: "Application", principal: "Principa
 /** B115: a role the words above do not name (the sponsor) is shown in the release's own words. */
 const roleOf = (p: CasePerson) => ROLE[p.role] ?? p.role_label ?? p.role.replace(/_/g, " ");
 
+/** QA-1302: the case area's routes, the same in both frames. */
+function CaseRoutes() {
+  return (
+    <Routes>
+      <Route index element={<CaseList />} />
+      <Route path="clients" element={<Navigate to="/cases" replace />} />
+      <Route path="clients/:clientKey" element={<ClientCasesPage />} />
+      <Route path=":id" element={<CasePage />} />
+      <Route path=":id/questionnaire" element={<ClientPage />} />
+      <Route path=":id/eligibility" element={<EligibilityPage />} />
+      <Route path=":id/review" element={<ReviewPage />} />
+      <Route path=":id/representative-review" element={<RepresentativeReviewLatest />} />
+      <Route path=":id/representative-review/:round" element={<RepresentativeReviewPage />} />
+      <Route path=":id/sheet/:itemId" element={<AnswerSheetPage />} />
+      <Route path="*" element={<NotFoundBody back={{ to: "/cases", label: "Back to cases" }} />} />   {/* IR-12 BR-6: the one not-found body */}
+    </Routes>
+  );
+}
+
 export function RuntimeApp() {
   const actor = useActorId();
+  const firm = useFirmFrame();
+  // QA-1302 (one frame, the person from the session): a browser signed in to its firm works cases in the firm's own frame
+  // (the firm's name, the signed-in person, Sign out, the Work and Settings menu: PlatformFrame) and AS the signed-in
+  // person (PlatformFrame's actAsSession), never as a simulated default or a simulated person picked before signing in.
+  if (firm) return <PlatformFrame keepsPage><SessionRestored>{/* QA-1075 */}<CaseRoutes /></SessionRestored></PlatformFrame>;
+  return <SimulatedCaseArea actor={actor} />;
+}
+
+/** The local copy's case area with no one signed in: the simulated people and their picker (demo chrome, BK-4a). */
+function SimulatedCaseArea({ actor }: { actor: string }) {
   // A browser with no person chosen that opens the case area acts as the case officer, as before (qa QA-35: the switch
   // re-renders this page itself; the person hook subscribes only after this effect). It is that browser's first person.
   // BK-4a BR-8 (P-456 (3), P-484): a person chosen on purpose who does not work on cases is never switched silently: the
@@ -85,19 +116,7 @@ export function RuntimeApp() {
       controls={<>{client ? null : <CaseAreaNav />}<PersonPicker /></>}>
       <SessionRestored>{/* QA-1075 */}
       {client ? null : <PlatformBanner />}
-      <Routes>
-        <Route index element={<CaseList />} />
-        <Route path="clients" element={<Navigate to="/cases" replace />} />
-        <Route path="clients/:clientKey" element={<ClientCasesPage />} />
-        <Route path=":id" element={<CasePage />} />
-        <Route path=":id/questionnaire" element={<ClientPage />} />
-        <Route path=":id/eligibility" element={<EligibilityPage />} />
-        <Route path=":id/review" element={<ReviewPage />} />
-        <Route path=":id/representative-review" element={<RepresentativeReviewLatest />} />
-        <Route path=":id/representative-review/:round" element={<RepresentativeReviewPage />} />
-        <Route path=":id/sheet/:itemId" element={<AnswerSheetPage />} />
-        <Route path="*" element={<NotFoundBody back={{ to: "/cases", label: "Back to cases" }} />} />   {/* IR-12 BR-6: the one not-found body */}
-      </Routes>
+      <CaseRoutes />
       </SessionRestored>
     </Frame>
   );
@@ -597,7 +616,7 @@ function ClientPage() {
   const actor = useActorId();
   useCaseWhere(id!, "Client questionnaire", !isClient(actor)); // BK-3: staff see the case's reference; the client's line is their own
   // BK-4c: "Act as Client A" was a literal id; the hand-off goes to this case's own client (Client B's case: Client B).
-  const view = useApi<{ case: { client: string } }>(["runtime", "view", id, "agent", actor], !isClient(actor) && isFirmStaff(actor) ? `/runtime/cases/${id}/questionnaire?mode=agent` : null, { retry: noRetryOnRefusal });
+  const view = useApi<{ case: { client: string } }>(["runtime", "view", id, "agent", actor], !isClient(actor) && isOfficer(actor) ? `/runtime/cases/${id}/questionnaire?mode=agent` : null, { retry: noRetryOnRefusal });
   if (!isClient(actor)) return (
     <Notice title="This is the Client questionnaire">
       As the case officer, review and change answers on <Link className="text-text-link underline" to={`/cases/${id}`}>the case page</Link>.

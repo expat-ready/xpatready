@@ -6,7 +6,8 @@
 //   P2 then the header's person picker › Client A → no staff session is left, and Client A's case list request (x-actor
 //      user-P) is answered as Client A, never with the firm's cases (fail side of the stale session);
 //   P3 the same through the Sign in page (Front office, then Client A from the cards) (fail side, second path);
-//   P4 a staff session the person made on purpose (the staff sign-in card) is kept when the picker changes person (pass);
+//   P4 a staff session the person made on purpose (the staff sign-in card) is kept when the picker changes person (pass;
+//      since QA-1302 the person changes on the Sign in page's cards: a signed-in /cases has no simulated picker);
 // Round 3 (reviewer I1 and Nit 2 on #6896, d48d729d): every other change of person, not only the two pick paths:
 //   P5 a hand-off button ("Hand to Client A") on a case the front office opened: no runtime call after it carries the
 //      staff session for Client A (fail side);
@@ -85,8 +86,11 @@ try {
   await r.getByLabel("Work email").fill("representative@sample-firm.example.com");
   await r.locator("[data-stand-in-sign-in] button[type=submit]").click();
   await r.locator("[data-staff-menu]").first().waitFor({ timeout: 20_000 });
-  await r.goto(`${BASE}/cases`);
-  await r.locator("[data-person-picker] select").selectOption("user-P");
+  // QA-1302 (#7272): signed in on purpose, /cases is the firm's frame with no simulated picker; the person changes on the
+  // Sign in page's cards instead (P3's path).
+  await r.goto(`${BASE}/sign-in`);
+  await r.locator("summary:has-text('More people')").first().click();
+  await r.getByRole("button", { name: /Client A/ }).first().click();
   await r.waitForTimeout(1500);
   ok("SE-2 P4 pass: a staff session made on the staff sign-in card is kept when the picker changes person (only the picker's own is ended)", !!(await staffSession(r)));
 
