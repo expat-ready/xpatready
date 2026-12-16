@@ -27,7 +27,7 @@ if (!hasVv()) {
   try { step(join(import.meta.dirname, "runtime", "setup_visitor_visa.ts")); }
   catch { console.error("STOP  setup_visitor_visa.ts did not configure Visitor visa on this copy"); process.exit(2); }
   // setup_vv_m3.ts exits 1 by design while its not-built lines (M3-0, M3-8) fail; the steps below check what they need.
-  try { step(join(import.meta.dirname, "..", "acceptance", "lib", "setup_vv_m3.ts")); } catch { /* see above */ }
+  try { step(join(import.meta.dirname, "..", "acceptance", "lib", "setup_vv_m3.ts")); } catch (e) { console.log(`NOTE  setup_vv_m3.ts exited non-zero (expected while M3-0, M3-8 are not built): ${String((e as Error).message).split("\n")[0].slice(0, 200)}`); }
   if (!hasVv()) { console.error("STOP  Visitor visa is not on this copy after its setup"); process.exit(2); }
 }
 
