@@ -15,6 +15,7 @@ import { endSystemSession, systemApi, SystemApiError, systemSignIn, useSystemMe,
 import { PRIVACY_SECTIONS } from "./privacy/contract";
 import { PLATFORM_SECTIONS } from "./placeholders/sections";
 import { SessionWatch } from "./session-watch";
+import { useDemoChrome } from "@/lib/demo-chrome";   // QA-1301
 
 /** Set by a sign-in on the card: the next page moves the focus to its heading once its first answer is in (review #9). */
 let arrived = false;
@@ -29,6 +30,7 @@ const SECTIONS = [{ path: "/system/firms", label: "Firms", key: FIRM_READ_KEY },
 function SignInCard({ because }: { because: string | null }) {
   const [email, setEmail] = React.useState(""), [busy, setBusy] = React.useState(false), [error, setError] = React.useState<string | null>(null);
   const heading = React.useRef<HTMLHeadingElement>(null);
+  const demoChrome = useDemoChrome();   // QA-1301: the same rule as the firm's card (modules/platform/frame.tsx)
   React.useEffect(() => { if (because) heading.current?.focus(); }, [because]);
   const send = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -41,7 +43,7 @@ function SignInCard({ because }: { because: string | null }) {
   return (
     <section aria-labelledby="sys-sign-in" className="mx-auto mt-6 max-w-md rounded-xl border border-border bg-surface-raised p-6 shadow-sm" data-system-sign-in>
       <h1 id="sys-sign-in" ref={heading} tabIndex={-1} className="text-lg font-semibold outline-none">{COPY.signInTitle}</h1>
-      <p className="mt-1 text-sm text-text-muted">{COPY.signInLead}</p>
+      <p className="mt-1 text-sm text-text-muted">{COPY.signInLead}{demoChrome ? <span data-system-sign-in-stand-in> {COPY.signInStandIn}</span> : null}</p>
       {because ? <Notice tone="info" className="mt-3"><span data-system-sign-in-ended>{because}</span></Notice> : null}
       <form className="mt-4 flex flex-col gap-3" onSubmit={send} noValidate>
         <Field label="Work email" error={null}><Input type="email" autoComplete="username" value={email} onChange={(e) => setEmail(e.target.value)} required aria-invalid={error === COPY.emailNeeded || undefined} aria-describedby={error ? "sys-sign-in-error" : undefined} /></Field>

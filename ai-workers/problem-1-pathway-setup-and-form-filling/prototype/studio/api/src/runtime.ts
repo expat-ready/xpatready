@@ -159,9 +159,14 @@ export const whyNotForCases = (label: string, missing: { code: string }[], named
 
 /** Who may reach a case at all, as reach() decides it before any look-up (R1.10 A5: a door that checks an id's shape before
  *  the body calls this first, so authorise before validate stays: a person with no case duty is 403 whatever the id). */
+/** The case door's refusal for a simulated person with no case duty. SE-2 (breaker r2 m2 on #6896): the front office works
+ *  on leads, bookings and billing, not on configuration, and works cases only when signed in as staff. */
+export const noCaseDutyWords = (actor: { name: string; duties: readonly string[] }) => actor.duties.includes("front_office")
+  ? `${actor.name} (simulated) has no case duty: sign in as staff to work on cases.`
+  : `${actor.name} (simulated) works on configuration, not on cases.`;
 export function mayReach(actor: Actor, want: "read" | "answer" | "officer") {
   const officer = isOfficer(actor), client = (actor.duties as readonly string[]).includes("answer");
-  if (!officer && !client) fail(`${actor.name} (simulated) works on configuration, not on cases.`, HttpStatus.FORBIDDEN);
+  if (!officer && !client) fail(noCaseDutyWords(actor), HttpStatus.FORBIDDEN);
   if (want === "officer" && !officer) fail("Only the case officer can do this.", HttpStatus.FORBIDDEN);
   return { officer, client };
 }

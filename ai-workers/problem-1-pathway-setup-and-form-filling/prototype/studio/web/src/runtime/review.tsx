@@ -59,7 +59,7 @@ export function ReviewPage() {
   const mine = [...new Set((forms.data?.forms ?? []).filter((f) => f.subject_id === person?.subject_id).map((f) => f.form))];
   const form = formPick && mine.includes(formPick) ? formPick : mine[0] ?? null;
   const plan = usePlan(id!, person?.subject_id ?? null, form);
-  if (!isOfficer(actor)) return <Notice title="This page is for the case officer">The review of a case's forms is the firm's staff's work; a client never sees it.</Notice>;
+  if (!isOfficer(actor)) return <Notice title="This page is for the firm's staff">The review of a case's forms is the firm's staff's work; a client never sees it.</Notice>;
   if (view.isLoading) return <div className="space-y-3" aria-busy="true"><Skeleton className="h-8 w-1/3" /><Skeleton className="h-40 w-full" /></div>;
   if (view.isError) return <Notice tone="danger" title="This case could not be opened">{(view.error as Error).message}</Notice>;
   const c = view.data!.case;

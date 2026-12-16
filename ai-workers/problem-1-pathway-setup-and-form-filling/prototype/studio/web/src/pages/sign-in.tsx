@@ -5,8 +5,9 @@
 import * as React from "react";
 import { useNavigate } from "react-router-dom";
 import { Check } from "lucide-react";
-import { personChosen, setActor, useActorId, useApi } from "@/lib/api";
-import { FIRST_FOUR, GROUP_WORDS, homeOf, PEOPLE, personOf, type Group, type Person } from "@/lib/simulated-people";
+import { getActor, personChosen, setActor, useActorId, useApi } from "@/lib/api";
+import { FIRST_FOUR, GROUP_WORDS, homeOf, PEOPLE, personOf, staffPagesOf, type Group, type Person } from "@/lib/simulated-people";
+import { signInSimulatedStaff, endPickerSession } from "@/modules/platform/session";   // SE-2
 import { Frame } from "@/components/frame";
 import { FoldOut } from "@/components/fold-out";
 import { Notice, Pill } from "@/components/ui/controls";
@@ -26,7 +27,14 @@ export function SignInPage() {
   // m1 (PR 2): outside the demo workspace every door is off for the author too, so the author lands on the programs.
   const session = useApi<{ workspace?: { demo?: boolean } }>(["session", id], "/session");
   const demo = session.data?.workspace?.demo !== false; // as Starting points reads it (start.tsx BR-3)
-  const choose = (p: Person) => { setActor(p.id); nav(demo && p.duties.includes("author") ? "/start" : homeOf(p.id)); };
+  const choose = async (p: Person) => {
+    setActor(p.id);
+    const staff = staffPagesOf(p.id);
+    if (staff) await signInSimulatedStaff(staff.firmKey, staff.actorId);   // SE-2: the staff pages need a staff session
+    else endPickerSession();   // SE-2 round 2: the picker's staff session never outlives its person
+    if (getActor() !== p.id) return;   // round 3 Nit 2: another person was chosen while the sign-in was answered
+    nav(demo && p.duties.includes("author") ? "/start" : homeOf(p.id));
+  };
   const four = FIRST_FOUR.map((x) => personOf(x)!);
   const more = PEOPLE.filter((p) => !FIRST_FOUR.includes(p.id as (typeof FIRST_FOUR)[number]));
   const groups: Group[] = ["staff", "firm", "client"];

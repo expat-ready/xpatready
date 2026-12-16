@@ -1,6 +1,7 @@
 // FO-7r part 1 (R1.111; AG-6-28 rules 1-2; shape r1-111-shape.md, Lead 4 on #3634): the money summary of one client,
 // per case (and before a case) and per currency, then per currency for the client: billed, paid, paid from trust,
-// credited, written off, refunded, owed, days the oldest invoice is overdue, trust balance, credit. Paid is money
+// credited, written off, refunded, owed, days the oldest invoice is overdue, trust balance, credit (CONNECT-DISPUTES-REFUNDS:
+// refunded nets the statement's REFUND_FAILED lines, and paid leaves out what its CARD_DISPUTE lines hold back). Paid is money
 // received (into operating less its refunds, plus trust applied): credit applied is the same money again, so it is its
 // own figure, `creditAppliedMinor`, never added to paid (break M1). `waitingMinor` is money paid beyond the bill that
 // waits for a person's choice (refund or keep as credit); the statement's closing balance is owed − waiting. Unbilled items have
@@ -48,13 +49,14 @@ export function summarySql(f: string, party: Party, scope: MoneyScope, today: st
         -- invoices straight onto the lines' union re-ran the union per invoice when statistics lagged (break round 2 M1)
         agg as materialized (select l.inv,
             coalesce(-sum(l.amount) filter (where l.kind = 'CREDIT_NOTE'), 0) as credited, coalesce(-sum(l.amount) filter (where l.kind = 'WRITE_OFF'), 0) as written,
-            coalesce(-sum(l.amount) filter (where l.kind = 'PAYMENT'), 0) as operating, coalesce(sum(l.amount) filter (where l.kind = 'REFUND'), 0) as refunded,
+            coalesce(-sum(l.amount) filter (where l.kind = 'PAYMENT'), 0) as operating, coalesce(sum(l.amount) filter (where l.kind in ('REFUND', 'REFUND_FAILED')), 0) as refunded,
+            coalesce(sum(l.amount) filter (where l.kind = 'CARD_DISPUTE'), 0) as disputed,   -- CONNECT-DISPUTES-REFUNDS (review I1)
             greatest(coalesce(-sum(l.amount) filter (where l.kind in ('PAID_FROM_TRUST', 'PAID_FROM_TRUST_CORRECTED', 'RETURNED_FROM_TRUST')), 0), 0) as trust,
             coalesce(-sum(l.amount) filter (where l.kind in ('CREDIT_APPLIED', 'CREDIT_APPLIED_REVERSED')), 0) as applied,
             coalesce(sum(l.amount) filter (where l.kind in ('KEPT_AS_CREDIT', 'KEPT_AS_CREDIT_REVERSED')), 0) as kept
           from l where l.acct = 0 group by l.inv),
         per as (select inv.id, inv.case_id, inv.currency, inv.due_date, inv.total, coalesce(a.credited, 0) as credited, coalesce(a.written, 0) as written,
-            coalesce(a.operating, 0) as operating, coalesce(a.refunded, 0) as refunded, coalesce(a.trust, 0) as trust, coalesce(a.applied, 0) as applied, coalesce(a.kept, 0) as kept
+            coalesce(a.operating, 0) - coalesce(a.disputed, 0) as operating, coalesce(a.refunded, 0) as refunded, coalesce(a.trust, 0) as trust, coalesce(a.applied, 0) as applied, coalesce(a.kept, 0) as kept
           from inv left join agg a on a.inv = inv.id),
         -- FACTS_LATERAL's paid (with credit applied) for due and extra, as facts.ts: due = open − paid, extra = paid − open − kept
         net as (select per.*, per.total - per.credited - per.written - (per.operating - per.refunded + per.trust + per.applied) as open_left from per),

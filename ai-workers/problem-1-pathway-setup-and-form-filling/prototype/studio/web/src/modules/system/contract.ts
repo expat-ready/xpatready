@@ -39,7 +39,9 @@ export const HEALTH_WORDS: Record<Health, { word: string; mark: string }> = {
 export const COPY = {
   demoTitle: "A demo firm: left out of every Business number.",
   signInTitle: "Sign in to ExpatReady · Console",
-  signInLead: "For ExpatReady's own staff. Local stand-in sign-in (second step taken) until our staff's sign-in pages are built.",
+  signInLead: "For ExpatReady's own staff.",
+  /** QA-1301: the stand-in line, only where the firm's card shows its stand-in block (`useDemoChrome`: a local copy, not recording). */
+  signInStandIn: "Local stand-in sign-in (second step taken) until our staff's sign-in pages are built.",
   standInOff: "Sign-in for ExpatReady staff is not set up on this server.",
   expired: "Your session expired. Sign in again.",
   revoked: "Your session was ended by a Platform Owner. Sign in again.",

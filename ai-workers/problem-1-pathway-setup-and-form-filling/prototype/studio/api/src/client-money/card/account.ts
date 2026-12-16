@@ -25,6 +25,7 @@ import { SYSTEM_REPLY_TO } from "../../platform/identity/session/mail.ts";
 import { requireStepUp } from "../../platform/identity/session/step-up.ts";
 import { mailIn, mailReady } from "../../platform/messages/send/mail.ts";
 import { logPort } from "../../platform/observability/log.ts";
+import { CardDisputes } from "./disputes.ts";
 import type { CardPayments } from "./payments.ts";
 import { PAYMENT_EVENT_TYPES, RailAccountGone, RailSignatureError, type CardRail, type RailAccount, type RailEvent } from "./rail.ts";
 
@@ -42,6 +43,8 @@ export type AccountPorts = {
   firmOfAccount: (account: string) => Promise<string | null>;
   /** FO-7c part 2b: records the payment events (card/payments.ts); without it a payment event is received and ignored. */
   payments?: CardPayments | null;
+  /** CONNECT-DISPUTES-REFUNDS: records the dispute and refund events (card/disputes.ts); without it they are received and ignored. */
+  disputes?: CardDisputes | null;
 };
 export const RECEIPT_SERVICE = "stripe-connect";
 const ACTOR = "system:stripe-connect";
@@ -130,8 +133,8 @@ export class PaymentAccounts {
       if (e instanceof SyntaxError || (e as { name?: string }).name === "ZodError") throw problem(400, "NOT_AN_EVENT", "Not an event", "The body is not an account event.");
       throw e;
     }
-    const payment = PAYMENT_EVENT_TYPES.has(ev.type) && !!this.ports.payments;
-    if ((!HANDLED.has(ev.type) && !payment) || !ev.account) return { received: true };
+    const payment = PAYMENT_EVENT_TYPES.has(ev.type) && !!this.ports.payments, dispute = CardDisputes.handles(ev.type) && !!this.ports.disputes;
+    if ((!HANDLED.has(ev.type) && !payment && !dispute) || !ev.account) return { received: true };
     const firmId = await this.ports.firmOfAccount(ev.account);
     if (!firmId) { logPort.info("payment_account_event_unmatched", { eventId: ev.id }); return { received: true }; }
     return withFirm(firmId, () => this.handle(firmId, ev as RailEvent & { account: string }));
@@ -146,7 +149,9 @@ export class PaymentAccounts {
       if (stored.count === 0) return { received: true, duplicate: true };
       // FO-7c part 2b: a payment event (checkout.session.completed, payment_intent.succeeded / .payment_failed) is recorded
       // by card/payments.ts in this same transaction, with this receipt: a failure rolls both back, so the retry handles it.
-      const outcome = PAYMENT_EVENT_TYPES.has(ev.type) && this.ports.payments ? await this.ports.payments.onEvent(tx, firmId, ev, after) : await this.apply(tx, firmId, ev, after);
+      // CONNECT-DISPUTES-REFUNDS: a dispute or refund event (card/disputes.ts), the same way: one receipt, one transaction.
+      const outcome = PAYMENT_EVENT_TYPES.has(ev.type) && this.ports.payments ? await this.ports.payments.onEvent(tx, firmId, ev, after)
+        : CardDisputes.handles(ev.type) && this.ports.disputes ? await this.ports.disputes.onEvent(tx, firmId, ev, after) : await this.apply(tx, firmId, ev, after);
       await tx.webhookReceipt.updateMany({ where: firmScope(firmId, { service: RECEIPT_SERVICE, eventId: ev.id }), data: { handledAt: this.ports.clock.now(), outcome: `${ev.type}: ${outcome}`.slice(0, 200) } });
       return { received: true };
     }, { timeout: 30_000 });
