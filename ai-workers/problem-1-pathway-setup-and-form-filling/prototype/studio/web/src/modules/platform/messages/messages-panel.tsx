@@ -9,6 +9,9 @@ import { staffApi, StaffApiError } from "../session";
 import { CHANNEL, CLASS, EVENT, MessagePage, purposeWords, reasonWords, STATE, whenWords, type Message } from "./contract";
 
 export type Subject = { kind: "LEAD" | "FO_PERSON" | "CASE_PARTY"; id: string };
+/** QA-1061: what the card holds, beside a mailbox's Emails card on the lead page. */
+export const MESSAGES_HOLD = "Emails this app sent to this person, from any of their leads. Emails from a connected mailbox, and replies to them, are under Emails.";
+export const MESSAGES_EMPTY = "No emails sent from this app yet.";
 
 function Row({ m, focusRef }: { m: Message; focusRef?: React.Ref<HTMLLIElement> }) {
   const s = STATE[m.state] ?? { word: "Unknown", tone: "neutral" }, why = reasonWords(m.stateReason);
@@ -48,13 +51,14 @@ export function MessagesPanel({ subject }: { subject: Subject }) {
   return (
     <section aria-labelledby="pf-messages" data-messages-panel className="rounded-xl border border-border bg-surface-raised p-4">
       <h2 id="pf-messages" className="text-sm font-semibold">Messages</h2>
-      {subject.kind === "CASE_PARTY" ? null : <p className="text-xs text-text-muted">Every email to this person, from any of their leads.</p>}
+      {/* QA-1061: the card holds what this app sent (GET /api/platform/messages), not a mailbox's emails, so it says so. */}
+      {subject.kind === "CASE_PARTY" ? null : <p className="text-xs text-text-muted" data-messages-holds>{MESSAGES_HOLD}</p>}
       {q.isPending ? <p role="status" className="mt-2 text-sm text-text-muted">Loading the messages…</p>
         : q.isError ? (
           <div role="alert" className="mt-2 flex flex-wrap items-center gap-2 text-sm text-text-danger">
             {q.error instanceof StaffApiError && q.error.status === 404 ? "These messages are not ones you may see." : <>Could not load the messages. <Button variant="outline" size="sm" onClick={() => void q.refetch()}>Try again</Button></>}
           </div>)
-        : messages.length === 0 ? <p className="mt-2 text-sm text-text-muted">No messages yet.</p>
+        : messages.length === 0 ? <p className="mt-2 text-sm text-text-muted" data-messages-empty>{MESSAGES_EMPTY}</p>
         : <ul className="mt-1">{messages.map((m, i) => <Row key={m.id} m={m} focusRef={i === loadedBefore.current ? firstNew : undefined} />)}</ul>}
       {q.hasNextPage ? <Button variant="secondary" className="mt-2" busy={q.isFetchingNextPage} onClick={() => void older()}>Show older messages</Button> : null}
     </section>

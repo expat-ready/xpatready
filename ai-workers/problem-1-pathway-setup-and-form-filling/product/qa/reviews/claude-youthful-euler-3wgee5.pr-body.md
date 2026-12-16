@@ -2,7 +2,7 @@ Title: screens: bulk Minor fixes, group F (messages and email) — QA-627, QA-81
 
 No migration. Live AI off, US$0.
 
-Touches: prototype/studio/api/src/platform/messages/channels/email/unsubscribe.ts, prototype/studio/tests/journeys/j_48.ts, prototype/studio/api/src/platform/messages/send/messages.ts, prototype/studio/ports/alert.ts, prototype/studio/api/src/front-office/booking/service.ts, prototype/studio/api/src/platform/messages/consent/consent-store.ts, prototype/studio/web/src/modules/platform/messages/messages-panel.tsx, prototype/studio/tests/check_bulk_minor_messages_f.ts
+Touches: prototype/studio/api/src/platform/messages/channels/email/unsubscribe.ts, prototype/studio/tests/journeys/j_48.ts, prototype/studio/api/src/platform/messages/send/messages.ts, prototype/studio/ports/alert.ts, prototype/studio/api/src/front-office/booking/service.ts, prototype/studio/api/src/platform/messages/consent/consent-store.ts, prototype/studio/web/src/modules/platform/messages/messages-panel.tsx, prototype/studio/tests/check_bulk_minor_messages_f.ts, prototype/studio/tests/check_bulk_minor_messages_f_panel.ts
 
 **Bulk Minor lane F (messages and email).** Item: none (lead). The founder asked on 16 Dec for bulk PRs so the open-bug count moves. Each bug is fixed in its own commit with a check that fails before and passes after. Builders never edit qa/BUGS.md (P-314): qa closes the rows on its retest.
 
