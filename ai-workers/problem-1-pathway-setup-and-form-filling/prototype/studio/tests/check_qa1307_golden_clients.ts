@@ -32,7 +32,8 @@ ok("U6 pass: no clients", twiceAsClient([]).length === 0);
 // ---- unit: the seed
 const principal = storySample().thin_case.principal;
 ok("U7 the thin case's principal is won by the demo front office (why it must reuse the client)", wonInFrontOffice(principal), principal);
-ok("U8 a person the front office does not win is not", !wonInFrontOffice("Rafael Ferreira") && !wonInFrontOffice("Priya Raman"));
+ok("U8 a person the front office does not win is not", !wonInFrontOffice("Rafael Ferreira") && !wonInFrontOffice("Sofia Lindqvist"));
+ok("U8b GOLDEN-PRIYA-WON (QA-1362): the family case's principal is won by the demo front office too (so her case opens from her client's offer)", wonInFrontOffice("Priya Raman") && wonInFrontOffice(" priya  RAMAN "));
 {
   let n = 0; const id = await waitForClient(async () => (++n < 3 ? null : "c-9"), 2_000, 10);
   ok("U9 waits for the won-prospect poll to make the client (found on the third read)", id === "c-9" && n === 3, { id, n });
