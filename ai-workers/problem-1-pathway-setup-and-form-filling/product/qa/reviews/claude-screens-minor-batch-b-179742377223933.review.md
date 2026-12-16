@@ -95,3 +95,34 @@ step to `isDisabled()` plus `[data-add-full]`, and close QA-284 with QA-433.
 * The PR body's left-out list (QA-434 and others) is complete as written; the Lead adds rows for it.
 
 Reviewer: Changes 64d9639ee9196bb50d980ba3c84910df7176701c
+
+# Review round 2: MINOR-BATCH-B (head d443fdaa24cbb34eeddd42cdae8f31d234716fd6)
+
+0 Important, 0 Nit, 0 Pre-existing
+
+Read: only `git diff 64d9639ee9196bb50d980ba3c84910df7176701c..HEAD` (P-277, round 2 is diff only): `check_runtime_r1c.cjs`,
+`minor-batch-b.ts`, `sign-steps.tsx`, `check_minor_batch_b.ts` and the PR body. Ran: `studio/tests/check_minor_batch_b.ts`
+from `prototype/`: 42/42, exit 0. `node --check` on `check_runtime_r1c.cjs`: OK. I started no server. Its 147/147 on a fresh
+isolated copy (scr_r1c :4442) is the builder's report; I did not rerun it. Journey test: not run, not scored (same limit as round 1).
+
+## Round 1 findings
+* **I1: fixed (root cause).** `tests/runtime/check_runtime_r1c.cjs:94-98` no longer clicks the disabled button. It reads
+  `[data-add-full]` for "at most 1 spouse" and checks that `isDisabled()` is true. Then it POSTs the second spouse through
+  the file's own `call` helper (actor user-O, `caseId` from line 89) and checks for a 4xx with the release's words and
+  exactly one `spouse_or_partner` on the case. This is the same pattern as `check_b115_add_sponsor.cjs:115-117`. The words
+  match on both sides: the screen's `addRoleOffer` (`minor-batch-b.ts:24`) and the server's refusal (`api/src/runtime.ts:647`)
+  both say "The release allows at most 1 spouse or partner …". The `Cancel` click is gone, so no dialog is left open for
+  the next step. The PR body now has the runtime suites' result (10/10) and the R1c run. It also explains why the :4441
+  run did not count.
+* **N1: fixed.** `minor-batch-b.ts:44-45` and the QA-413 fail-side line in `check_minor_batch_b.ts:64` now say what
+  break-word does in a table.
+* **N2: fixed (root cause).** `sign-steps.tsx:352` passes `recorded && PEN_STEPS.every((k) => !!done[k])`. `done` is `{}`
+  when the steps do not count (line 286), so a recorded barcode form whose validated copy is no longer current keeps the
+  server's `st` and does not read Done. The mail step still uses `recorded` alone, which is right: the submission was
+  recorded. A new line in `check_minor_batch_b.ts:121` holds the wiring. The `paperHeader` doc comment says what the caller must pass.
+
+The fixes add nothing new. P1 and P2 stay pre-existing and go to qa. The question about QA-284 is in the PR body, for qa and the Lead.
+
+**Verdict: Approve**
+
+Reviewer: Approve d443fdaa24cbb34eeddd42cdae8f31d234716fd6
