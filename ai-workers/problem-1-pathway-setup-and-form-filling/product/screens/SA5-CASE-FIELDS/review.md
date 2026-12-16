@@ -160,3 +160,27 @@ Journey score: still **9.5/10** from round 1. Nothing a user sees changed in thi
 **Verdict: Approve.** No open Important.
 
 Reviewer: Approve 2567722670244e4bc8ee263ff595edfc2bc0a02e
+
+---
+
+# SA5-CASE-FIELDS: review round 4, second pass (diff only; the push after Approve, P-293)
+
+Reviewed: `git show 958ce6ad6f497bc119870f40e6cac0f6e179066c` only. Its one parent is 095df57aeee1f0f472ce0743db9431a88d7a92dd, which I approved; that commit added records only on top of 2567722670244e4bc8ee263ff595edfc2bc0a02e. The change is one line in `ports/messages.ts:53`. The `withCaseNumber` escape class changes from `[.*+?^${}()|[\]\\\-]` to `[.*+?^${}()|[\]\\-]`. This answers the red `gates` check on 25677226: eslint no-useless-escape on `\-`.
+
+**0 Important, 0 Nit, 0 Pre-existing.**
+
+* **The hyphen is still literal.** It is the last character before the closing `]`, and the character before it is an escaped backslash (`\\`), so it cannot start or end a range. A probe confirms this: `_` and `` ` `` (code points between `\` and `-` if a range were read) are not escaped.
+* **Every pattern character is still escaped (the CodeQL point).** For each of `.*+?^${}()|[]\-/` and some letters, digits and punctuation, the old and the new escape give the same output.
+* **The pattern for a valid number is unchanged.** `C-2026-00012` still becomes `C\-2026\-00012`, the same as before. Round 4's probe gives the same six results.
+
+Ran from `prototype/`:
+* The escape-comparison probe (scratchpad): exit 0.
+* Round 4's `withCaseNumber` probe: exit 0, same results.
+* `npx tsx --tsconfig studio/api/tsconfig.json studio/tests/check_sa5_case_fields.ts`: **23 passed, 0 failed, exit 0**.
+* `npx eslint ports/messages.ts` from `studio/`: exit 0, no no-useless-escape finding.
+
+Nothing ran on :4400.
+
+**Verdict: Approve.** No open Important.
+
+Reviewer: Approve 958ce6ad6f497bc119870f40e6cac0f6e179066c
