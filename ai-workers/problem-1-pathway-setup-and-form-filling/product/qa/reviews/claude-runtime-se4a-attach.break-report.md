@@ -78,3 +78,51 @@ fresh scratch DB, which was dropped afterwards (no `%se4a%` database is left).
 | Round 1's held cases (suspended and deactivated rows, closed firms, wrong case, a sign-in bound to a deactivated row elsewhere, 6 parallel runs, R, R and S in parallel, guard end to end, no email in answers or audit) | as before | all held again: `[0,4,4,4,4,4]` with 1 audit line; the guard gives each person exactly the file's roles |
 
 Still open (Minor, accepted in the PR): **m2.** Exit 4 does not compare the bound `identitySubject` with the pool's `sub` for the file's address.
+
+## Break run on 201d7724da (whole head)
+Head `201d7724da1b4eee66a4ebe03a2654bccfd44c27`. `tools/staging-member.ts` is unchanged since `3262c08737` (`git diff 3262c08737..HEAD` touches only review records), so this run covers the whole mode again.
+How: the branch's check `tests/check_se4a_attach_in_task.ts` passes **32/32** (exit 0). A breaker script in the scratchpad (not committed) creates `xr_studio_se4a_brk_<pid>` on :54329, migrates and seeds it, and drives `attachInTask` and the CLI process over the recorded fake Cognito. It uses no AWS, no network and not :4400. Every scratch database was dropped (0 `%se4a%` left).
+**86 attempts**: 83 in the full script (run 11 times), a 150 + 60 iteration stress (2), and the branch check (1). Exit codes are observed. "Nothing written" means staff, grant, invitation, audit and module_event counts, every row's status and subject, and the fake pool's user count are unchanged.
+
+| # | Attempt | Exit | Result |
+|---|---|---|---|
+| 1-13 | args: missing `--firm`; empty `--actor` or `--expect-pool`; `--actor --dry-run`; actor with `;`/space, quote, 41 chars, `user-Ö`; `--firm=x`; `--dry-run=false`; `--email`; `--accept-in-task`; `-x` | 2 | usage refusal each (`attachArgsOf`, `:127-134`) |
+| 14-16 | duplicate `--firm` or `--actor`; stray positional words | - | first value taken, strays ignored. The taken value still meets every rule below, so nothing is reachable (held) |
+| 17 | `--firm "sample-firm' or '1'='1"` | 2 | "not a Sample firm" (tagged SQL, never run) |
+| 18-27 | settings: production; local; `TEST`; identity local; identity `Cognito`; other pool; pool in lower case; pool + space; empty pool; `--expect-pool` ≠ pool | 2 | each refused before any read, write or provider call |
+| 28-31 | firm PROVISIONING, ABANDONED, SECURITY_LOCK, DELETED; dry and real | 2,2 | nothing written |
+| 32-33 | firm TRIAL, PAYMENT_HOLD (dry) | 0 | allowed, as `session/service.ts`; nothing written |
+| 34-35 | row SUSPENDED, DEACTIVATED; dry and real | 2,2 | nothing written |
+| 36-39, 41-42 | row email in upper case; leading or trailing space; trailing newline; zero-width space; fullwidth `＠` | - | the database refuses the edit (`platform_staff_email_lower`), so such a row cannot exist |
+| 40, 43-46 | row email with Cyrillic `е`xample; trailing-dot domain; `exarnple.com`; `other.example.com`; `sample-firm.com` | 2 | "no longer the file's Sample address" |
+| 47-48 | extra ADMIN grant; user-R without CASE_MANAGER | 2 | "now holds …" (M1 fix holds) |
+| 49 | the same role granted twice | - | the database refuses it (one live grant per role) |
+| 50 | role ended and granted again (same set) | 0 (dry) | allowed, correctly |
+| 51-55 | user-S on sample-firm; user-R on sample-solo; `Sample-Firm`; `sample-firm ` (trailing space); `USER-O` | 2 | refused, nothing bound |
+| 56-57 | row with its actor id cleared; a file firm not on the server | 3 | "missing on this server" |
+| 58 | file address `o@EXAMPLE.COM.evil.org` | 2 | no pool user made (m1 fix holds) |
+| 59-60 | user-R's pool `sub` bound to a DEACTIVATED row on another firm, then to user-T | 2 | "already belongs to another staff member", no audit line |
+| 61 | user-R's pool user turned off | 1 | `staging-member failed (HttpException)`; nothing bound |
+| 62-66 | between the pre-check and the lock (inside `createUser`): row deactivated; email changed; OWNER granted; firm SECURITY_LOCK; firm ABANDONED | 2 | "changed meanwhile" / "locked or closed meanwhile"; nothing bound, no audit line |
+| 67 | the same window: user-O's pool `sub` bound to user-S | 2 | refused by the `platform_staff_firm(null, sub)` check under the lock (`:177`) |
+| 68 | the same window: user-O bound to another subject | 4 | "bound meanwhile", no audit line |
+| 69 | 8 parallel real runs for user-O | 0 ×1, 4 ×7 | one binding, one audit line |
+| 70 | user-R and user-T in parallel, plus a dry user-R | 0,0,0 | two more bindings, two more lines (3 in total) |
+| 71 | after all the binds | - | no staff row, grant, invitation or module event added |
+| 72-73 | the audit lines | - | no `@`, no subject value; each actor is `system:staging-estate`; detail `{staffId, actorId}` |
+| 74 | dry run on a row already bound | 4 | nothing written |
+| 75 | m2: user-R bound to a foreign subject, then a rerun | 4 | the pool user for the file's address is bound to no row (`platform_staff_firm` = null) |
+| 76 | all 63 answers of the run | - | no `@`, no pool subject, no access key or secret value |
+| 77-80 | CLI: empty actor; `--force`; `PLATFORM_ENVIRONMENT=local` (also with identity cognito) | 2 | usage or guard words only; nothing written |
+| 81-83 | CLI: `PLATFORM_ENVIRONMENT=TEST`, unset, or `test` with settings missing | 1 | `ConfigRefused` before the database is touched; names only, never a value; nothing written |
+| 84-85 | stress, 150 iterations: psql changes the email, then an immediate dry run. 60 iterations: deactivated inside `createUser` | 2 ×210 | no stale read, nothing bound |
+| 86 | the branch check | 0 | 32/32 |
+
+**Findings on this head: none (0 Blocker, 0 Major, 0 Minor).**
+Notes (not graded):
+* (a) Two early runs of the full script returned exit 0 at once after a psql change. The first had the email variants #40-46 and race #63; the other had race #62. Neither was reproduced in 9 later full runs or in 210 stress iterations (#84-85). The early harness reused a snapshot baseline that had gone stale, and when #62/#63 bound user-O, every later user-O case cascaded. I could not prove the cause either way, so this is recorded rather than graded. If a reviewer wants certainty, a rerun of `check_se4a_attach_in_task.ts` in a loop is cheap.
+* (b) `createUser` (`:169`) runs before the firm lock (`:171`). Concept §3 (b) says it runs "under the firm's lock". As a result, in #62-67 a pool user is created and then the run is refused. That pool user is unbound and opens nothing, and a later valid run binds the same user (idempotent). There is no harm to sign-in; it is a wording difference only.
+* (c) Exit 1 rather than 2 for an unreadable configuration (#81-83), and for a turned-off pool user (#61): nothing is written, and the job fails on any non-zero code.
+* m2's stated harm, "gives no one access", is **true**. In #75 the pool user for the file's address is bound to no row, so it answers UNKNOWN_STAFF. It could open another row only if it were bound to one. This tool refuses that bind (#59-60, #67), and an invitation cannot make it either: accept refuses an address already on a staff row (`platform_staff_email_taken`), and the seeded row holds this one. Only a hand edit of the database could make it.
+
+Breaker: no open finding 201d7724da1b4eee66a4ebe03a2654bccfd44c27
