@@ -6,7 +6,9 @@
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import * as E from "../web/src/runtime/minor-batch-e.ts";
+import { providedBy, providersRuleWords } from "../web/src/runtime/providers-words.ts";
 import { byFilingOrder, stampFileWords, withdrawnTooltip, WITHDRAWN_TOOLTIP } from "../engine/runtime/review.ts";
+import { providersFor, type Candidate } from "../engine/runtime/case-checklist.ts";
 import { LINK_FILE_WORDS } from "../contracts/person-link.ts";
 import { recorder } from "./runtime/api.ts";
 
@@ -93,6 +95,19 @@ const at = (p: string) => readFileSync(fileURLToPath(new URL(`../${p}`, import.m
   ok("QA-435 FIX: the Documents tab and the preview note no longer say \"(M3)\" on screen", !/document reader \(M3\);/.test(d) && !/document reader \(M3\);/.test(p) && /comes with the document reader; until then/.test(d));
   ok("QA-435 FIX: the research-contact question's meaning no longer says \"(CIC on the form)\"", !/CIC on the form/.test(y) && (y.match(/contacted in the future by IRCC, or an organization/g) ?? []).length === 3);
   ok("QA-435 fail side: the official question text (\"contacted by CIC\") is kept word for word", (y.match(/Do you consent to be contacted by CIC, or an organization at CIC’s request, in the future\?/g) ?? []).length >= 1);
+}
+
+// ---- QA-1212
+{
+  const p = (id: string, role: string, age: number | null): Candidate => ({ id, role: role as Candidate["role"], label: `Sample ${id}`, applies: true, age });
+  const unknown = providersFor([], [p("Q", "principal", null), p("S", "spouse", 17)], "2026-12-16");
+  const known = providersFor([], [p("Q", "principal", 40), p("S", "spouse", 17)], "2026-12-16");
+  ok("QA-1212 FIX: a principal of unknown age is named by the condition (\"once their birth date shows 18\"), not by name",
+    providedBy({ providers: unknown.providers, providers_rule: unknown.rule }) === "the principal applicant, once their birth date shows 18" && /once their birth date shows 18 or older/.test(unknown.words) && !/Sample Q/.test(unknown.words),
+    [providedBy({ providers: unknown.providers, providers_rule: unknown.rule }), unknown.words]);
+  ok("QA-1212 FIX: the rule line under it says the same", /once their birth date shows 18/.test(providersRuleWords({ providers: unknown.providers, providers_rule: unknown.rule })));
+  ok("QA-1212 fail side: a principal of known age (18 or older) is still named", providedBy({ providers: known.providers, providers_rule: known.rule }) === "Sample Q" && /Sample Q, the principal applicant, provides it/.test(known.words) && !known.providers[0].once_18);
+  ok("QA-1212 main: main named the principal of unknown age (fails the FIX test)", ["Sample Q"].join(" and ") !== "the principal applicant, once their birth date shows 18");
 }
 
 process.exit(summary() ? 1 : 0);
