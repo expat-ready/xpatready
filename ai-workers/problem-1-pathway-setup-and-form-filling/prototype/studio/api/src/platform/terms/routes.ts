@@ -1,9 +1,10 @@
 // PF-5t part 1 routes (checklist row 100). Each declares its access (keys.ts); the platform guard does the rest, and lets
 // the two /me/terms routes through while terms are pending (gate.ts TERMS_OPEN_ROUTES).
-import { Body, Controller, Get, HttpCode, Inject, Post, Query, Req } from "@nestjs/common";
+import { Body, Controller, Get, HttpCode, Inject, Optional, Post, Query, Req } from "@nestjs/common";
 import { AnyStaff, PermissionKeys, staffOf, type StaffContext } from "../identity/keys.ts";
 import { PlatformTerms } from "./service.ts";
-import { OFFICE_CLOCK } from "../settings/offices/clock.ts";
+import { Db } from "../../core.ts";
+import { OFFICE_CLOCK, OfficeClock } from "../settings/offices/clock.ts";
 import type { OfficeClockPort } from "../../../../ports/offices.ts";
 import { parseInput, query } from "../http/input.ts";
 
@@ -11,7 +12,11 @@ type R = { platform?: StaffContext };
 
 @Controller("api/platform")
 export class PlatformTermsController {
-  constructor(@Inject(PlatformTerms) private readonly t: PlatformTerms, @Inject(OFFICE_CLOCK) private readonly offices: OfficeClockPort) {}
+  constructor(@Inject(PlatformTerms) private readonly t: PlatformTerms, @Inject(Db) private readonly db: Db,
+    @Optional() @Inject(OFFICE_CLOCK) private readonly officeClock?: OfficeClockPort) {}
+  /** The firm's zone through OfficeClockPort (platform-settings-personal provides it); a module built without that
+   *  feature (the suites that mount this controller alone) reads it through the same real adapter. */
+  private get offices(): OfficeClockPort { return this.officeClock ?? new OfficeClock(this.db); }
 
   /** The current versions this person must accept (an Owner also sees the firm's terms no Owner has accepted). */
   @Get("me/terms") @AnyStaff("a person's own pending terms")
