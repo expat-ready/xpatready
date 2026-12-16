@@ -27,6 +27,11 @@ export function scenesOf(text: string): { n: number; scene: string; url: string 
   return out;
 }
 
+/** Review r1 I2: "visible" in Playwright means it has a size, not that the viewer sees it; a section always on the case
+ *  page (#forms) must also be inside the window, or scene 6's frame would pass as scene 8's. */
+const inView = async (p: Page, sel: string, ms: number) => (await shows(p, sel, ms)) && (await p.locator(sel).first().evaluate((e) => {
+  const r = e.getBoundingClientRect(); return r.bottom > 0 && r.top < window.innerHeight && r.right > 0 && r.left < window.innerWidth;
+}).catch(() => false));
 type Screen = { what: string; seen: (p: Page) => Promise<boolean> };
 const path = (p: Page, re: RegExp) => { try { return re.test(new URL(p.url()).pathname); } catch { return false; } };
 const shows = async (p: Page, sel: string | RegExp, ms: number) => {
@@ -36,18 +41,20 @@ const shows = async (p: Page, sel: string | RegExp, ms: number) => {
 
 /** The screen each scene must end on, in the script's words. `ms`: how long a screen may still be drawing. */
 export const SCREENS: Record<number, (ms: number) => Screen> = {
-  1: (ms) => ({ what: "the pricing page with \"Start free trial\"", seen: async (p) => path(p, /^\/pricing$/) && shows(p, "[data-start]", ms) }),
-  2: (ms) => ({ what: "Home of the signed-in firm", seen: async (p) => path(p, /^\/home$/) && shows(p, "main h1, main h2", ms) }),
-  3: (ms) => ({ what: "the prospect with its conflict check \"No conflict\"", seen: async (p) => path(p, /^\/front-office\/prospects\/[^/]+$/) && shows(p, "[data-conflict-panel]", ms) && shows(p, /No conflict/, ms) }),
+  1: (ms) => ({ what: "the pricing page with \"Start free trial\"", seen: async (p) => path(p, /^\/pricing$/) && await shows(p, "[data-start]", ms) }),
+  2: (ms) => ({ what: "Home of the signed-in firm", seen: async (p) => path(p, /^\/home$/) && await shows(p, "main h1, main h2", ms) }),
+  3: (ms) => ({ what: "the prospect with its conflict check \"No conflict\"", seen: async (p) => path(p, /^\/front-office\/prospects\/[^/]+$/) && await shows(p, "[data-conflict-panel]", ms) && await shows(p, /No conflict/, ms) }),
   4: (ms) => ({ what: "the retainer, sent", seen: async (p) => path(p, /^\/front-office\/retainers\//) && (await p.locator("[data-retainer-status]").filter({ hasText: "Sent" }).first().waitFor({ timeout: ms }).then(() => true, () => false)) }),
-  5: (ms) => ({ what: "the client's signing link at \"Agree to sign electronically\"", seen: async (p) => path(p, /^\/sign\//) && shows(p, /Agree to sign electronically/, ms) }),
-  6: (ms) => ({ what: "the family's case page", seen: async (p) => path(p, /^\/cases\/[^/]+$/) && shows(p, "[data-case-section]", ms) }),
+  5: (ms) => ({ what: "the client's signing link at \"Agree to sign electronically\"", seen: async (p) => path(p, /^\/sign\//) && await shows(p, /Agree to sign electronically/, ms) }),
+  6: (ms) => ({ what: "the family's case page", seen: async (p) => path(p, /^\/cases\/[^/]+$/) && await shows(p, "[data-case-section]", ms) }),
+  // "✓ Saved" shows only on a part that already has answers (questionnaire.tsx, the part's status): the golden family has
+  // answered every part, so the scene's frame carries it (review r1 Nit).
   7: (ms) => ({ what: "the client's questions on their link: one part, \"Why we ask\" beside a question, its saved state", seen: async (p) =>
-    path(p, /^\/link$/) && shows(p, /^These are your own questions\./, ms) && shows(p, "[data-why-we-ask]", ms) && shows(p, /^Part \d+ of \d+ · /, ms) && shows(p, /^✓ Saved$/, ms) }),
-  8: (ms) => ({ what: "the case's Forms", seen: async (p) => path(p, /^\/cases\/[^/]+$/) && shows(p, "#forms", ms) }),
-  9: (ms) => ({ what: "Submission's \"Prepared by · Reviewed by\"", seen: async (p) => shows(p, "[data-prepared-reviewed]", ms) }),
-  10: (ms) => ({ what: "readiness and the Submission section", seen: async (p) => shows(p, "#review", ms) && shows(p, "[data-submission]", ms) }),
-  11: (ms) => ({ what: "My account › Trust with Verify now", seen: async (p) => path(p, /^\/platform\/trust$/) && shows(p, "[data-trust-verify]", ms) }),
+    path(p, /^\/link$/) && await shows(p, /^These are your own questions\./, ms) && await shows(p, "[data-why-we-ask]", ms) && await shows(p, /^Part \d+ of \d+ · /, ms) && await shows(p, /^✓ Saved$/, ms) }),
+  8: (ms) => ({ what: "the case's Forms, in the window", seen: async (p) => path(p, /^\/cases\/[^/]+$/) && await inView(p, "#forms", ms) }),
+  9: (ms) => ({ what: "Submission's \"Prepared by · Reviewed by\", in the window", seen: async (p) => path(p, /^\/cases\/[^/]+$/) && await inView(p, "[data-prepared-reviewed]", ms) }),
+  10: (ms) => ({ what: "the Submission section, in the window", seen: async (p) => path(p, /^\/cases\/[^/]+$/) && await shows(p, "#review", ms) && await inView(p, "[data-submission]", ms) }),
+  11: (ms) => ({ what: "My account › Trust with Verify now", seen: async (p) => path(p, /^\/platform\/trust$/) && await shows(p, "[data-trust-verify]", ms) }),
   12: (ms) => ({ what: "the \"Next: AI workers\" title card", seen: async (p) => shows(p, /^Next: AI workers$/, ms) }),
 };
 

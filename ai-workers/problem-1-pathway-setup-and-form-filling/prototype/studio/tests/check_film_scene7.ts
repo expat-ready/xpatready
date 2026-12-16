@@ -12,7 +12,10 @@
 //       so does a scene with no expected screen, and a step that failed;
 //   S4  every scene of the script has an expected screen, and the recorder judges each scene with missingScreen and
 //       sceneVerdict (read from its source: it runs only with Playwright's ffmpeg, never in a suite);
-//   S5  the scene 1 screen is missing on the case page (an expected screen is specific to its scene).
+//   S5  on scene 6's frame (the case page, top) scene 6's screen shows and scenes 1, 8, 9 and 10 are missing (an expected
+//       screen is specific to its scene; review r1 I2: a section lower on the page is not on screen);
+//   S6  scene 7's frame with "Why we ask" and the "your own questions" line taken out, on /link with "✓ Saved": FAIL
+//       (review r1 I1: each part of a screen counts, not only the last).
 // Usage, from prototype/:
 //   zsh studio/tools/isolated.sh film7 4579 start PLATFORM_IDENTITY=local AI_LIVE=off && tsx studio/tests/check_film_scene7.ts 4579
 import { execFileSync } from "node:child_process";
@@ -57,7 +60,9 @@ try {
   const hand = p.locator('[data-handoff="client"]').first(); await hand.waitFor({ timeout: 30_000 });
   check("S1", (await hand.getAttribute("data-handoff-words-only")) !== null && (await p.locator('[data-handoff="client"] [data-handoff-button]').count()) === 0,
     "signed in, the client's hand-off is words only, no button (QA-1302 kept)");
-  check("S5", (await missingScreen(p, 1, 1_000)) !== null && (await missingScreen(p, 6, 10_000)) === null, "on the case page: scene 1's screen is missing, scene 6's shows");
+  const off = [1, 8, 9, 10]; const offMissing = await Promise.all(off.map(async (n) => [n, await missingScreen(p, n, 1_000)] as const));
+  check("S5", offMissing.every(([, m]) => m !== null) && (await missingScreen(p, 6, 10_000)) === null,
+    `on scene 6's frame (the case page, top): scene 6's screen shows; scenes ${offMissing.filter(([, m]) => m !== null).map(([n]) => n).join(", ")} of ${off.join(", ")} are missing (review r1 I2: a section lower on the page is not on screen)`);
 
   // S2: scene 7 as the recorder films it.
   const inbox = async (a: string) => ((await api("GET", `/api/demo/inbox?address=${encodeURIComponent(a)}`)).body?.messages ?? []) as { kind?: string; link?: string; body?: string }[];
@@ -69,6 +74,13 @@ try {
   const staffNotice = await p.getByText(/As the case officer, review and change answers on the case page/).count();
   check("S2", !failed && missing === null && !staffNotice && sceneVerdict({ failed, chrome: [], errors, missing }) === "PASS",
     `scene 7 frame shows the client's questions (${failed || missing || notes[0]}); shot ${join("var", "check-film-scene7", "07-asked-once.png")}`);
+
+  // S6 (review r1 I1): the right address and "✓ Saved", but no question beside "Why we ask" and no "your own questions"
+  // line: scene 7 must still fail (each part of its screen counts, not only the last).
+  await p.evaluate(() => { document.querySelectorAll("[data-why-we-ask]").forEach((e) => e.remove()); [...document.querySelectorAll("p")].filter((e) => /^These are your own questions\./.test(e.textContent ?? "")).forEach((e) => e.remove()); });
+  const stripped = await missingScreen(p, 7, 2_000);
+  check("S6", !!stripped && p.url().includes("/link") && (await p.getByText(/^✓ Saved$/).count()) > 0 && sceneVerdict({ failed: "", chrome: [], errors: [], missing: stripped }) === "FAIL",
+    `scene 7's frame on /link with "✓ Saved" but without "Why we ask" and its own-questions line: FAIL (${stripped ?? "no reason"})`);
 
   // S3: the QA-1361 frame: signed in, the case's questionnaire address shows a staff notice and no question.
   await p.goto(`${BASE}/cases/${family}/questionnaire`);
