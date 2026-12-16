@@ -54,6 +54,10 @@ export const Detail = z.object({
 });
 export type Detail = z.infer<typeof Detail>;
 
+/** QA1321-INVOICE-CASE: what a draft's Case picker offers (`GET …/money/invoices/:id/cases`): the client's own cases the reader sees. */
+export const CaseChoices = z.object({ items: z.array(z.object({ caseId: z.string(), caseLabel: z.string().nullable() })) });
+export type CaseChoice = z.infer<typeof CaseChoices>["items"][number];
+
 /** The keys (AG-6-1 §8): the list needs :list, the detail :show. */
 export const LIST_KEY = "agent/invoice:list";
 export const INVOICES_HOME = "/money/invoices";

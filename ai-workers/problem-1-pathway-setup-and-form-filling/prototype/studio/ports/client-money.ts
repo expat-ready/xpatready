@@ -30,9 +30,15 @@ export const DraftIn = z.strictObject({
   retainerId: id("The retainer").optional(),
   /** FO-7w1: only these rows of the retainer (an "On signing" deposit row is copied only when named here). */
   feeRowIds: z.array(id("A fee row")).min(1, "Name at least one fee row, or leave the list out.").max(50, "At most 50 fee rows.").optional(),
+  /** QA1321-INVOICE-CASE: the client's case this invoice is for (one the caller sees, of this client). With it, the
+   *  issued invoice reaches the client's portal as a "To pay" to-do (CP1-PORTAL-PAY). */
+  caseId: id("The case").optional(),
 }).refine((d) => (d.personId ? 1 : 0) + (d.companyId ? 1 : 0) === 1, { message: "Name one client: a person or a company.", path: ["personId"] })
   .refine((d) => !d.feeRowIds || d.retainerId, { message: "Fee rows come from a retainer: name the retainer too.", path: ["feeRowIds"] });
 export type DraftIn = z.infer<typeof DraftIn>;
+
+/** PUT /api/front-office/money/invoices/:id/case (QA1321-INVOICE-CASE): the draft's case, or null for no case. */
+export const CaseIn = z.strictObject({ caseId: id("The case").nullable() });
 
 /** PUT /api/front-office/money/invoices/:id/bill-to (FO-7g part 3, P-797): the province a draft's tax follows, one of the
  *  13 codes (the same list as api/src/client-money/tax/canada-gst-hst.ts PROVINCE_CODES and the database's CHECK). */
