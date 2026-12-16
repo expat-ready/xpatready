@@ -3,7 +3,7 @@
 // isolated copy (never :4400), with a pass and a fail per rule:
 //   N0  the check's own group table (fixed here, never read from the config: challenge M6) covers every entry of today's two
 //       lists (ACCOUNT_SECTIONS, WORK_MENU) exactly once; ADOPT-13: the 16 firm entries the settings hub holds are in its own
-//       HUB row (not in the side menu; one "Settings" entry stands for them), and the Firm settings group is named "Settings";
+//       HUB row (not in the side menu; one "Settings" entry stands for them), and the Firm settings group is named "Firm" (QA-1315; was "Settings");
 //   BR-1 every entry the person may see appears exactly once, in the nav landmark of its group, in both menus (the wide side
 //       column at 1440 and 1024, the narrow rows at 375), and nothing else is there; fail: the counter catches a planted duplicate;
 //   BR-2 the Case officer sees exactly visibleSections' entries (unchanged); fail: Team (agent/staff:manage, not held) is absent;
@@ -33,7 +33,7 @@ const SHOTS = join(STUDIO, "..", "..", "product", "screens", "adopt-05-nav-shell
 const { ok, summary } = recorder();
 
 // ------------------------------------------------------------------------------------------------ the fixed group table
-const LABEL = { work: "Work", clients: "Clients and cases", firm: "Settings", account: "My account" } as const;   // ADOPT-13 Q3: one name
+const LABEL = { work: "Work", clients: "Clients and cases", firm: "Firm", account: "My account" } as const;   // QA-1315 (amends ADOPT-13 Q3): the group is "Firm", its entry "Settings"
 type G = keyof typeof LABEL;
 const TABLE: Record<G, string[]> = {
   work: ["/home", "/tasks", "/front-office/leads", "/front-office/pipeline", "/front-office/bookings", "/platform/reports", "/platform/complaints"],
@@ -61,8 +61,9 @@ const planted: AccountSection[] = [
 const groupsWith = (keys: string[]) => navSections(keys, planted, []).map((s) => s.group.id);
 ok("ADOPT-05 BR-3 pass: a group whose every entry needs a key the person lacks is not drawn (no empty Firm settings heading)", JSON.stringify(groupsWith([])) === JSON.stringify(["account"]), groupsWith([]));
 ok("ADOPT-05 BR-3 fail: holding that key draws the group", JSON.stringify(groupsWith(["agent/test:firm"])) === JSON.stringify(["firm", "account"]), groupsWith(["agent/test:firm"]));
-ok("ADOPT-05 Q2 pass: an address under an entry takes its group (/platform/offices/x is Settings; /clients/x Clients and cases); ADOPT-13: the Settings crumb links to the hub",
-  groupOf("/platform/offices/abc")?.label === "Settings" && groupOf("/clients/abc")?.label === "Clients and cases" && placeCrumb("/platform/team").label === "Settings" && placeCrumb("/platform/team").to === "/platform/settings");
+ok("ADOPT-05 Q2 pass: an address under an entry takes its group (/platform/offices/x is Firm; /clients/x Clients and cases); ADOPT-13: the Settings crumb links to the hub; QA-1315: Web form's crumb is \"Settings\" too",
+  groupOf("/platform/offices/abc")?.label === "Firm" && groupOf("/clients/abc")?.label === "Clients and cases" && placeCrumb("/platform/team").label === "Settings" && placeCrumb("/platform/team").to === "/platform/settings"
+  && JSON.stringify(placeCrumb("/front-office/settings/web-form")) === JSON.stringify({ label: "Settings", to: "/platform/settings" }));
 ok("ADOPT-05 Q2 fail: an address under no entry keeps \"My account\" (as before)", JSON.stringify(placeCrumb("/platform/no-such")) === JSON.stringify({ label: "My account", to: "/account" }));
 
 // ------------------------------------------------------------------------------------------------ the browser

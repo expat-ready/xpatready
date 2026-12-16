@@ -15,6 +15,8 @@ export const Billing = z.object({
   /** SA4-TAXNUM: the firm's sales tax numbers (absent on an older server: not shown). */
   taxNumbers: z.object({ asked: z.boolean(), quebec: z.boolean(), addressSaved: z.boolean(), gstHstNumber: z.string().nullable(), qstNumber: z.string().nullable(), notRegistered: z.boolean(), recorded: z.boolean(), version: z.string().nullable(),
     formats: z.object({ gstHst: z.string(), qst: z.string() }) }).optional(),
+  /** QA-1308: a billing provider is set up here (absent on an older server: read on a press only). */
+  planChangeReady: z.boolean().optional(),
 });
 export type Billing = z.infer<typeof Billing>;
 export type AddressValue = z.infer<typeof Address>;
@@ -104,6 +106,9 @@ export const money = (cents: number, currency: string) => { try { return `${(cen
 
 export const PROVINCES = ["AB", "BC", "MB", "NB", "NL", "NS", "NT", "NU", "ON", "PE", "QC", "SK", "YT"] as const;
 export const WORDS = {
+  // QA-1308 round 3 (review N-3, N-4): a copy with no billing provider says so on the press, in business words, asking nothing.
+  // The same words as the change-plan routes' NO_KEY (api/src/features/platform-billing-rules.ts).
+  planChangeNotReady: "Plan changes are not available yet: our billing provider is not connected. Nothing was changed.",
   hint: "Opens Stripe's secure billing page. You'll come back here.",
   adminOnly: "Only the Owner can change the plan or cancel.",
   addressNeeded: "Needed before your first invoice: we use it to work out tax.",
