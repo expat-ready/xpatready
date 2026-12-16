@@ -21,7 +21,7 @@ import { filingWho } from "./minor-batch-b";   // MINOR-BATCH-B: QA-412
 import { HelpTip } from "@/modules/platform/help/help-tip";   // PL-9: the "?" beside this step
 
 type Applicant = { subject: string; label: string; role: string; mode: string };
-type Filing = { id: string; label: string; status: string; number: string | null; applicants: Applicant[]; group: string; record?: RecordWithReceipts; read_only?: boolean; owner?: { subject: string; label?: string } | null };
+type Filing = { id: string; label: string; status: string; number: string | null; applicants: Applicant[]; group: string; record?: RecordWithReceipts; read_only?: boolean; owner?: { subject: string; label: string } };
 type Group = { id: string; kind: string; label?: string; filings: string[] };
 type PrepareView = { derived: boolean; reference: string; version: string | number; portal: string | null; filings: Filing[]; groups: Group[]; tasks?: CaseTaskView[]; why?: string };
 
