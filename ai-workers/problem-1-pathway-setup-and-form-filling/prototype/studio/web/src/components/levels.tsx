@@ -30,8 +30,11 @@ export function LevelMark({ level, tip = true, className }: { level: LevelName; 
   return <Tip tip={LEVEL_TIP[level]}><span className="inline-flex items-center" role="img" aria-label={WORD[level]}>{shape}</span></Tip>;
 }
 
+/** The four Pathway accents, each named in full: Tailwind emits a theme colour only when a source names it, so a name
+ *  built at run time (`--color-pw-accent-${n}`) would be dropped and the stripe would not draw (PL-22c). */
+const ACCENTS = ["var(--color-pw-accent-1)", "var(--color-pw-accent-2)", "var(--color-pw-accent-3)", "var(--color-pw-accent-4)"] as const;
 /** The Pathway accent stripe (VS-9): one of four Sample accents by the Pathway's place in its tab. */
-export const pathwayAccent = (index: number) => `var(--color-pw-accent-${(Math.max(0, index) % 4) + 1})`;
+export const pathwayAccent = (index: number) => ACCENTS[Math.max(0, index) % 4];
 
 /** One Trail wherever a combination is named (VS-3): the context in level colours, the identity (Category ›
  *  Sub-category) navy and kept together, wrapping whole onto a second line, never cut. parts: Pathway type ›
