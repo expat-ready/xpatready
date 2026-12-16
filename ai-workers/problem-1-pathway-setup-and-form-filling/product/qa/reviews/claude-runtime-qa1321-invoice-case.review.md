@@ -75,3 +75,22 @@ Journey-test score: not run as a separate walk (the brief limits this review to 
 checks); the scripted browser walk above covers staff pick → issue → client Home → Pay.
 
 Reviewer: Changes 6a56564fa1a07909b8dfeefdb80146ee7523d180
+
+## Round 2 (diff only, REVIEW.md §6): head 2769d4602e70c19ad8b586513d9eac0c7166ef4d
+Read: commits e93c18833b, 5863c082bd, 2769d4602e (merge e2fbfc8a24 brings only main) and `git diff origin/main...2769d4602e`.
+**0 Important, 0 Nit, 0 Pre-existing** (new).
+* Important 1 (another row's screenshots): fixed; the PR diff against main holds no .png.
+* Important 2 (P-314, builders never edit BACKLOG.md): fixed; the diff no longer touches `product/BACKLOG.md`.
+* Nit 3 (refusal notice vanished): fixed at the root; `case-picker.tsx:49-50` no longer re-reads the page on a refusal.
+* Nit 4 (retainer + case line): reason accepted (same `caseOfClient` call before any write; breaker tried both answers).
+* Breaker F1: fixed, `case-picker.tsx:38` always sends the PUT (the server writes nothing on the same case). F3: fixed,
+  `case-picker.tsx:51` returns focus (`Button` is `forwardRef`, `controls.tsx:35`). The new browser line
+  (`check_qa1321_invoice_case_browser.ts:83-89`) would fail on the old code (no "Saved" text).
+* Breaker F2 (last write wins) and F4 (case-based visibility): one-line reasons accepted under §5; both Minors follow rules
+  on main (draft edits audited before/after, C5 visibility by case) and go to the tech lead as Question 4.
+* Suites 51/52 per the PR body; the red FO-7r S8 speed line is untouched code; not rerun by me, the GitHub check decides.
+
+Runs (qa1321r on :4438, AI_LIVE=off, US$0, stopped in the same command): API **27/27**, browser **15/15** (F3/F1 line:
+focusBack true, stale save stored the case). Journey-test score: not run separately (diff-only round).
+
+Reviewer: Approve 2769d4602e70c19ad8b586513d9eac0c7166ef4d
