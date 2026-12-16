@@ -203,7 +203,7 @@ if (gap) {
     const leaked3 = [...leaks(r3.out, r3, s3.events), ...(r3.out.includes(SETUP_KEY) ? ["the set-up key the page showed"] : [])];
     ok("F8 a page that asks to set up an authenticator: exit 1, the recording ended and deleted, no value and no key printed", r3.code === 1 && /^FAIL {2}film: keeping the film to a sign-in \(stopped while pressing Next\): the page showed an authenticator set-up step or key; the recording was ended at once$/m.test(r3.out) && leaked3.length === 0 && kept(join(dir, "film-3")).length === 0 && s3.events.some((e) => e.n === "set-up"), `exit ${r3.code}; kept ${kept(join(dir, "film-3")).join(", ") || "nothing"}; ${leaked3.join(", ") || fails(r3.out)}`);
     // F11: four pages that show, for a moment or late, what no film may; F12: a password of the film's own words
-    const modes = ["set-up-blink", "home-late", "flip-next", "placeholder"] as const, stubs = [];
+    const modes = ["set-up-blink", "home-late", "flip-next", "placeholder"] as const, stubs: Awaited<ReturnType<typeof stub>>[] = [];
     for (const m of modes) stubs.push(await stub(m));
     const s12 = await stub("stuck"), odd = JSON.stringify({ email: EMAIL, password: "reaching", totpKey });
     const [runs, r12] = await Promise.all([Promise.all(stubs.map((x, i) => walk([x.url, "--film"], { WALK_FILM: join(dir, `film-w${i}`) }, SECRET, 240_000))), walk([s12.url, "--film"], { WALK_FILM: join(dir, "film-12") }, odd, 240_000)]);
