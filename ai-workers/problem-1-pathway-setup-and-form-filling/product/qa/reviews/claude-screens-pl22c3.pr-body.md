@@ -26,6 +26,7 @@ Stop after 3 tries: 1 try used.
 * `check_pl22_tokens_guard.ts` 21/0; `check_pl22b_components.ts` 20/0; `check_pl10_tokens.ts` 76/0.
 * `type-scale.mjs` PASS; `count-hex.mjs` PASS, 44 (at most 44); `tsc -p web --noEmit` exit 0.
 * Browser suites for the changed screens (`run-suites.sh --only`, isolated copies, live AI off): **15/15 PASS**: `check_as2cs_share_browser.ts` 50/50, `check_fo13s_conflict_browser.ts` 41/41, `check_fo15s_assessment_browser.ts` 56/56, `check_fo3s5_calendar_browser.ts` 24/24, `check_fo3w_booking_browser.ts` 67/67, `check_fo4_sales_browser.ts` 47/47, `check_fo4as_assign_browser.ts` 28/28, `check_fo5s_retainer_screens_browser.ts` 66/66, `check_fo6cs_signing_page_browser.ts` 86/86, `check_fo9s_duplicates_browser.ts` 32/32, `check_ir14_coverage_browser.ts` 55/55, `check_pf11s_export_browser.ts` 32/32, plus the three token checks.
+* Golden journeys through the front office (`run-gj.mjs`, each on its own isolated copy, live AI off): **GJ4 10/10 steps, 221 PASS 0 FAIL, exit 0** (at 458c5e44a; the won prospect becomes one case) and **GJ6 6/6, 268/0, exit 0** (at e56dec843; money and signing). The app code is the same at both heads and at the final one: later commits touch only the guard and records.
 * No test names a removed class or colour (`grep` over `tests/` for `rounded-md` and `#0b5fa5`: only the token checks).
 
 Duplicate check: as part 1 (#7245).
