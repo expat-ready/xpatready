@@ -57,10 +57,11 @@ export function purposeOf(templateKey: string | null | undefined, idempotencyKey
 
 /** QA-603: the From name each message went out with, read back from its stored file (send/messages.ts). */
 export type SentFromPort = { storedFromNames(firmId: string, outboxIds: string[]): Promise<Map<string, string>> };
+/** Its binding (features/platform-messages.ts binds it to the message service, which reads the stored files). */
+export const SENT_FROM = Symbol.for("platform.SentFrom");
 @Injectable()
 export class StaffMessages {
-  // MESSAGE_PORT (features/platform-messages.ts) by its registered symbol: importing the feature here would be a cycle.
-  constructor(@Inject(Db) private readonly db: Db, @Optional() @Inject(Symbol.for("platform.MessagePort")) private readonly sent?: SentFromPort) {}
+  constructor(@Inject(Db) private readonly db: Db, @Optional() @Inject(SENT_FROM) private readonly sent?: SentFromPort) {}
 
   /** The outbox subject (kind and id) behind what the caller named, if the caller may see it; else the 404. */
   private async subject(ctx: StaffContext, kind: SubjectKind, id: string): Promise<{ kind: "FO_PERSON" | "CASE_PARTY"; id: string }> {

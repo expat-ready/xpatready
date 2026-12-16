@@ -819,7 +819,7 @@ export class Retainers {
 }
 Injectable()(Retainers);
 
-type Person = { id: string; givenNames: string | null; familyName: string | null; email: string | null; phone: string | null; phoneReadable?: boolean };
+type Person = { id: string; givenNames: string | null; familyName: string | null; email: string | null; phone: string | null; phoneReadable: boolean };
 /** QA-541: a number still marked "Fix number" (unreadable) is left out of the merge, as arrival-port.ts keeps it out of
  *  the contact phone: an agreement never prints a number nobody could dial. */
 export const readablePhone = (p: Pick<Person, "phone" | "phoneReadable"> | null | undefined): string | null => (p?.phone && p.phoneReadable !== false ? p.phone : null);

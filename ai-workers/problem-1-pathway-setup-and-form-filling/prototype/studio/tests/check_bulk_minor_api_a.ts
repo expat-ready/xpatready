@@ -3,7 +3,7 @@
 // (stand-in database and files, no server); the API sections run on an isolated copy. Sample rows only, live AI off, US$0.
 // The sign-in rows (QA-832, QA-840) are in tests/check_pf4bs_sign_in.ts, beside the door's own checks.
 // Run from prototype/:
-//   zsh studio/tools/isolated.sh bma 4481 start --ttl 30 AI_LIVE=off PLATFORM_IDENTITY=local PLATFORM_SYSTEM_IDENTITY=local && tsx --tsconfig studio/api/tsconfig.json studio/tests/check_bulk_minor_api_a.ts 4481 xr_studio_bma
+//   zsh studio/tools/isolated.sh screens_bma 4528 start PLATFORM_IDENTITY=local && tsx studio/tests/check_bulk_minor_api_a.ts 4528 xr_studio_screens_bma
 import "reflect-metadata";
 import { PrismaPg } from "@prisma/adapter-pg";
 import { PrismaClient } from "@prisma/client";
