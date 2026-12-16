@@ -108,10 +108,18 @@ export async function applyFills(db: Db, audit: Audit, actor: Actor, c: LibraryC
   await audit.log(c.workspaceId, actor.id, "approved", "placement", c.key, `${actor.name} approved: ${c.label ?? c.key}. A draft of the placement goes out with the next release.`);
 }
 
+/** QA-264: the note on an approved change of who fills whose new field was withdrawn before the release. */
+export const FIELD_GONE = "Its new field was withdrawn before the release, so there was no question left to change: nothing was released.";
 /** At a release (publishLibraryChanges): an approved change whose placement draft this release published is released. */
 export async function releaseFills(tx: Prisma.TransactionClient, workspaceId: string, pack: number) {
   const out: { kind: string; key: string; label: string; action: string }[] = [];
   for (const c of await tx.libraryChange.findMany({ where: { workspaceId, kind: KIND, status: "APPROVED" } })) {
+    // QA-264: a change approved on a new field that was withdrawn since has no question left to change: it ends as
+    // withdrawn, in words, never "released" with nothing released.
+    if (!(await tx.canonicalField.count({ where: { workspaceId, canonicalFieldKey: c.key } }))) {
+      await tx.libraryChange.update({ where: { id: c.id }, data: { status: "WITHDRAWN", decisionNote: FIELD_GONE } });
+      continue;
+    }
     if (await tx.sectionQuestion.count({ where: { workspaceId, lineageKey: c.key, status: "DRAFT" } })) continue;
     await tx.libraryChange.update({ where: { id: c.id }, data: { status: "RELEASED", releasedIn: pack } });
     out.push({ kind: c.kind, key: c.key, label: c.label ?? c.key, action: c.action });
