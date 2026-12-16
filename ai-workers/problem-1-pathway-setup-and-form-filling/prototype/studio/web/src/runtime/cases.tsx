@@ -194,7 +194,12 @@ function CaseList() {
   async function loadMore() {
     if (!next || loading) return;
     setLoading(true);
-    try { const page = await api<{ cases: CaseRow[]; next: string | null }>(`/runtime/cases?${query}after=${encodeURIComponent(next)}`); setMore((m) => ({ owner, rows: [...(m?.owner === owner ? m.rows : []), ...page.cases], next: page.next })); } finally { setLoading(false); }
+    try {
+      const page = await api<{ cases: CaseRow[]; next: string | null; corporate_offered?: boolean }>(`/runtime/cases?${query}after=${encodeURIComponent(next)}`);
+      // Breaker m3 (round 2): the plan stopped offering the filter since page 1, so this page is every kind's: the list starts again.
+      if (kindAsked && page.corporate_offered === false) { setMore(null); await cases.refetch(); return; }
+      setMore((m) => ({ owner, rows: [...(m?.owner === owner ? m.rows : []), ...page.cases], next: page.next }));
+    } finally { setLoading(false); }
   }
   const rows = [...(cases.data?.cases ?? []), ...(more?.rows ?? [])].filter((c, i, all) => all.findIndex((x) => x.id === c.id) === i);
   // PF-121 part 2 (R1.121; AG-16-32): the at-risk cases the person may see (the firm staff sign-in). The API refuses the
@@ -218,10 +223,12 @@ function CaseList() {
     }
     return ids;
   };
-  const matched = useQuery({ queryKey: ["runtime", "cases", "at-risk-search", actor, q, kind, riskIds.join()], enabled: onlyAtRisk && !!(q || kind), retry: false, queryFn: () => keptOf(query) });
+  const searched = useQuery({ queryKey: ["runtime", "cases", "at-risk-search", actor, q, kind, riskIds.join()], enabled: onlyAtRisk && !!q, retry: false, queryFn: () => keptOf(query) });
   // Breaker m1: under a kind the At-risk button counts that kind's at-risk cases (the list it opens), not every kind's.
   const ofKind = useQuery({ queryKey: ["runtime", "cases", "at-risk-kind", actor, kind, riskIds.join()], enabled: filterOffered && !!kind, retry: false, queryFn: () => keptOf(`kind=${kind}&`) });
   const riskCount = kind ? ofKind.data?.size : risk.data?.cases.length;
+  // Breaker m5 (round 2): a kind alone is read once (the button's own read); only a search asks again.
+  const matched = q ? searched : ofKind;
   // Break m5: an address asking for the filter while it is off says so, and offers the whole list.
   const filterOff = sp.get("filter") === "at-risk" && risk.isError && risk.error instanceof StaffApiError && risk.error.problem.code === "FEATURE_OFF";
   const riskRows = (risk.data?.cases ?? []).filter((c) => !(q || kind) || !!matched.data?.has(c.caseId));
@@ -242,7 +249,7 @@ function CaseList() {
         {/* CORP-FILTERS: the two filters sit as two groups on one line, and wrap together on a narrow screen. */}
         {filterOffered || kindShown ? <div className="mb-6 flex flex-wrap gap-x-5 gap-y-1">{filterOffered ? <div role="group" aria-labelledby={showId} className="flex flex-wrap items-center gap-1" data-case-filter><span id={showId} className="mr-1 text-sm text-text-muted">Show</span>
           <Button size="sm" variant={onlyAtRisk ? "ghost" : "secondary"} aria-pressed={!onlyAtRisk} onClick={() => setOnly(false)} data-case-filter-all>All cases</Button>
-          <Button size="sm" variant={onlyAtRisk ? "secondary" : "ghost"} aria-pressed={onlyAtRisk} onClick={() => setOnly(true)} data-case-filter-at-risk><TriangleAlert aria-hidden />At risk{riskCount === undefined ? "" : ` (${riskCount})`}</Button>
+          <Button size="sm" variant={onlyAtRisk ? "secondary" : "ghost"} aria-pressed={onlyAtRisk} onClick={() => setOnly(true)} data-case-filter-at-risk><TriangleAlert aria-hidden />At risk{" "}{/* breaker m4 (round 2): the count's room is kept while it loads, so the next group never moves */}<span className="inline-block text-left tabular-nums" style={{ minWidth: `${String(riskIds.length).length + 2}ch` }}>{riskCount === undefined ? "" : `(${riskCount})`}</span></Button>
         </div> : null}
         {kindShown ? <KindFilter kind={kind} set={setKind} label="Case type" /> : null}</div> : null}
       </div>

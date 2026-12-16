@@ -1220,7 +1220,7 @@ export class Runtime {
     const words = searchWords(q.q);
     const listFirm = (await firmIdOfActor(this.db, actor)) ?? "00000000-0000-0000-0000-000000000000";   // CS-W1 part 2b: by platform id; none: no case
     // CORP-FILTERS: whether the plan offers the kind filter, read for page 1 (the page says so) and whenever a kind is asked
-    // (breaker m2: a plan without corporate cases filters nothing, so the page shows every case in one read).
+    // (breaker m2: a plan without corporate cases filters nothing; the answer holds every case and says so).
     const offered = q.kind || !q.after ? await corporateOffered(this.db, listFirm) : undefined;
     const scoped = await staffCaseWhere(this.db, actor);   // IJ-1: a staff member's case scope ({} for a simulated person)
     const rows = await this.db.case.findMany({ where: { workspaceId, firmId: listFirm, ...(client ? { clientActorId: client } : {}), ...(words ? searchWhere(words) : {}), AND: [scoped, caseKindWhere(offered ? q.kind : undefined), ...(q.ids ? [{ id: { in: q.ids.toLowerCase().split(",") } }] : [])] }, orderBy: [{ createdAt: "desc" }, { id: "desc" }], take: take + 1, ...(q.after ? { cursor: { id: q.after }, skip: 1 } : {}), include: { combination: { select: { label: true } } } });

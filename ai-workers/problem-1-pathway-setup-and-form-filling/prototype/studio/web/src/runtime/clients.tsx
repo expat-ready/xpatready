@@ -151,7 +151,12 @@ function ClientListPage() {
   async function showMore() {
     if (!hasMore || loading) return;
     setLoading(true); setMoreError(null);
-    try { const page = ClientList.parse(await staffApi(path(lastPage + 1))); setKept((m) => ({ owner, rows: [...(m?.owner === owner ? m.rows : []), ...page.clients], page: lastPage + 1, total: page.total })); }
+    try {
+      const page = ClientList.parse(await staffApi(path(lastPage + 1)));
+      // Breaker m3 (round 2): the plan stopped offering the filter since page 1, so this page is every kind's: the list starts again.
+      if (asked && page.corporate_offered === false) { setKept(null); await first.refetch(); return; }
+      setKept((m) => ({ owner, rows: [...(m?.owner === owner ? m.rows : []), ...page.clients], page: lastPage + 1, total: page.total }));
+    }
     catch (e) { setMoreError(e instanceof Error ? e.message : "Try again."); } finally { setLoading(false); }
   }
   const clear = () => { setTyped(""); setSp((p) => { const n = new URLSearchParams(p); n.delete("q"); return n; }, { replace: true }); };

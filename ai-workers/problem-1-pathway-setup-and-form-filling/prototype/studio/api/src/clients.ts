@@ -111,7 +111,7 @@ export class Clients {
     const q = typeof query === "string" ? query.replace(INVISIBLE_G, "").replace(/[\t\n\r]/g, " ").trim().slice(0, 200) : "";
     const like = q.replace(/[\\%_]/g, (c) => `\\${c}`);
     const code = /^(?:cl-?)?0*(\d{1,9})$/i.exec(q);
-    // CORP-FILTERS: Person or Company, only on a plan that offers the filter (breaker m2: else every client, in one read).
+    // CORP-FILTERS: Person or Company, only on a plan that offers the filter (breaker m2: else the answer holds every client).
     const corporate = await corporateOffered(this.db, ctx.firmId);
     const where: Prisma.CaseClientWhereInput = { workspaceId: await this.ws.id(), firmKey, ...clientKindWhere(corporate ? kind : undefined),
       ...(q ? { OR: [{ displayName: { contains: like, mode: "insensitive" } }, ...(code ? [{ clientNumber: Number(code[1]) }] : [])] } : {}) };

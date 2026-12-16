@@ -15,7 +15,7 @@
 //       request, and the At-risk button counts what its list shows.
 // Keyboard on the filter; axe clean (WCAG 2.2 A/AA); 1440 and 375 px with no sideways scroll. Sample rows only; the
 // plan this check makes is put back at the end. US$0, no model call; live AI off. Run from prototype/:
-//   zsh studio/tools/isolated.sh screens_corpf 4446 start PLATFORM_IDENTITY=local && tsx --tsconfig studio/api/tsconfig.json studio/tests/check_corp_filters_browser.ts 4446 xr_studio_screens_corpf
+//   zsh studio/tools/isolated.sh screens_corpf 4446 start PLATFORM_IDENTITY=local && tsx studio/tests/check_corp_filters_browser.ts 4446 xr_studio_screens_corpf
 import "reflect-metadata";
 import { PrismaPg } from "@prisma/adapter-pg";
 import { PrismaClient } from "@prisma/client";
