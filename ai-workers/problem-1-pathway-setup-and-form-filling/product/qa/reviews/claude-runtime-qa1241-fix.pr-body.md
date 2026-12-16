@@ -9,7 +9,7 @@ The founder decided (P-1021, 16 Dec): only filings not yet submitted move to the
 
 Now:
 * Move is allowed while at least one filing is open. The case gets its new pin as before.
-* A submitted filing is never written to (the move also leaves its added forms alone). It reads the release that was in force when it was recorded (the newest pin made at or before the record's time). Read on that release: the facts its forms read, their edition, copies, by-hand boxes, Online answer sheet, added forms, out-of-date marks and review. Still read from the case's release: which form lines apply, their channel and signing, and "not needed" (see Questions). On the golden case, where Release 8 changes only IMM 5476's edition, everything Prepare shows of a submitted filing is byte-equal before and after.
+* A submitted filing is never written to (the move also leaves its added forms alone). It reads the release that was in force when it was recorded (the newest pin made at or before the record's time). Read on that release: the facts its forms read, their edition, copies, by-hand boxes, Online answer sheet, out-of-date marks and review. Still read from the case's release: which form lines apply, their channel and signing, and "not needed" (see Questions). On the golden case, where Release 8 changes only IMM 5476's edition, everything Prepare shows of a submitted filing is byte-equal before and after.
 * The panel says which filings move and which stay ("Stays on Release 7, filed 16 Dec"). What changes and the work groups are about the open filings only (this also fixes QA-1242 for the move).
 * With every filing submitted the answer is 409 `nothing_open`: "Every filing of this case is recorded as submitted, so there is nothing to move. Nothing was changed."
 * The other refusals (`fill_running`, `type_mismatch`, `assessment_only`) are unchanged.
@@ -65,15 +65,17 @@ Cost: US$0.
 
 ## Review
 Round 1 on 395241faa7 (`qa/reviews/runtime-qa1241-fix-review-r1.md`): Changes, 4 Important, 1 Nit. Each answered once:
-1. The move wrote to a submitted filing's added forms: fixed. The takeover is scoped to the open filings read under the lock (engine `additionsTakenOver`, pass and fail in `check_c95_release_update.ts`). A database-level check would need a frozen added form on a submitted filing, which no route makes after submission; the rule is proved pure and the `updateMany` carries the same filing filter.
+1. The move wrote to a submitted filing's added forms: fixed. The takeover is scoped to the open filings read under the lock (engine `additionsTakenOver`, pass and fail in `check_c95_release_update.ts`). A database-level check (a form added while the filing is open, then the submission recorded, then a release that holds that form) is left out for its cost, not because the state cannot be reached; the rule is proved pure and the `updateMany` carries the same filing filter.
 2. Prepare read the case's release for the Online answer sheet, the added-form mark and the signed-copy words of a submitted filing: fixed (three lines); the claim above is narrowed, and the rest is under Questions.
 3. Stray screenshot `prototype/studio/fam.png`: removed (my debugging capture, committed by mistake).
 4. No test for `assessment_only`: the check moved into `moveRefusal` (first in order) with a pass and a fail in `check_c95_release_update.ts`. An API-level check needs an assessment-only release of the case's own combination, which the packs do not build.
 5. Nit, race wording: corrected in the plan.
 
+Round 2 on f8811c52c0, diff only (`qa/reviews/runtime-qa1241-fix-review-r2.md`): Approve, 0 Important, 2 Nit. Nit 6 (the "Added by the case officer" tag of a submitted filing's added form is still read on the case's release, `case-prepare.ts` `addedOn(s, i.form, …)`): not changed, so the approved code stands; the claim is corrected above and it is the first question below. Nit 7 (my reason for no database-level check was wrong): the words in item 1 are corrected. The commits after f8811c52c0 change only this file, the review files and the comments file.
+
 ## Questions
 For the tech lead (left-out work, each needs a row or a "no"):
-* A submitted filing's form lines, their channel and signing, and its "not needed" list are still read from the case's release after a move (`case-prepare.ts` `lines`, `notNeededForms`). Its item list is frozen at record (BK-17). Recommendation: a follow-up row that reads them on the filing's own pin; not needed for the film (Release 8 changes only an edition).
+* A submitted filing's form lines, their channel and signing, its "not needed" list and the "Added by the case officer" tag of an added form (review r2 Nit 6, one line) are still read from the case's release after a move (`case-prepare.ts` `lines`, `notNeededForms`). Its item list is frozen at record (BK-17). Recommendation: a follow-up row that reads them on the filing's own pin; not needed for the film (Release 8 changes only an edition).
 * The answers' type check (`type_mismatch`) reads every person's answers, submitted or not. Recommendation: keep, since the case has one questionnaire.
 * A submitted filing whose edition's date has passed still shows "accepted until … Adopt update" (it did before this row). Recommendation: a founder question whether a submitted filing carries readiness lines at all.
 
