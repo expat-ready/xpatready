@@ -88,23 +88,33 @@ export function pqrPicksFromRounds(s: Snapshot, rounds: { draft: Round; check: R
   const reading = (r: Round, x: { f: FactSourceView; p: PqrAnswerPick; how: "exact" | "words" }): RoundReading => ({
     reading: x.p.why.slice(0, 300), payload: { kind: "pqr_pick", factKey: x.f.fact, role: x.f.role, reason: x.p.why.trim().slice(0, 300) }, from: r.from, runFile: r.runFile, costUsd: r.costUsd });
   const items: NewPick[] = [];
+  const unresolved = [...rounds.draft.output.unresolved, ...rounds.check.output.unresolved.filter((u) => !rounds.draft.output.unresolved.some((v) => sameText(v.passage) === sameText(u.passage)))];
   for (const k of [...new Set([...d.keys(), ...c.keys()])]) {
     const a = d.get(k), b = c.get(k), x = (a ?? b)!;
     const both = !!a && !!b;
     // QA-162: a pick named in other words than the question's own is never Ready (no bulk accept unseen): Check.
     const loose = [a, b].filter((y): y is NonNullable<typeof y> => !!y && y.how === "words");
+    // QA-238 (P-121: High only when all agree): a round that lists the pick's own sentence as unresolved does not agree
+    // with it, so the pick is never Ready (never accepted in bulk unseen): Check, with that round's note.
+    const noted = unresolvedOn([a, b].filter((y): y is NonNullable<typeof y> => !!y).map((y) => y.p.quote), unresolved);
     items.push({
       kind: "pqr_pick", runId: at.runId, step: PQR_STEP, scope: { formEdition: null, combinationId: at.combinationId }, landsOn: "combination", reuse: { match: "new", existingKey: null },
       payload: { kind: "pqr_pick", factKey: x.f.fact, role: x.f.role, reason: x.p.why.trim().slice(0, 300) },
       source: { file: guide.file, sha256: guide.sha256, edition: null, page: null, quote: x.p.quote.slice(0, 1000), quoteFound: true, rule: null },
       rounds: { draft: a ? reading(rounds.draft, a) : null, check: b ? reading(rounds.check, b) : null },
       rules: [{ rule: "pqr_subset_of_sqr", passed: true, why: null }, { rule: "quote_found", passed: true, why: null }, { rule: "named_exactly", passed: !loose.length, why: loose.length ? takenAs(loose[0].p.asks, x.f).slice(0, 300) : null }],
-      agreement: both ? "agreed" : "one_round", confidence: both ? (loose.length ? "check" : "ready") : "decide",
-      reason: (both ? (loose.length ? `Both readings pick it, in the AI's own words: "${loose[0].p.asks.trim().slice(0, 80)}". Check it is this question.` : null)
+      agreement: both ? "agreed" : "one_round", confidence: both ? (loose.length || noted ? "check" : "ready") : "decide",
+      reason: (both ? (loose.length ? `Both readings pick it, in the AI's own words: "${loose[0].p.asks.trim().slice(0, 80)}". Check it is this question.` : noted ? `Both readings pick it, but a reading lists its sentence as unresolved: ${noted.reason.trim().slice(0, 300)} Check it is this question.` : null)
         : `Only the ${a ? "first" : "second"} reading picked "${x.f.label}"; the other did not. Decide: keep it or remove it.${loose.length ? ` The AI wrote "${loose[0].p.asks.trim().slice(0, 80)}".` : ""}`)?.slice(0, 500) ?? null,
       origin: "ai", identity: { key: k, near: [], nearReason: null }, relatesTo: null, revision: null, basis: "SAMPLE",
     });
   }
-  const unresolved = [...rounds.draft.output.unresolved, ...rounds.check.output.unresolved.filter((u) => !rounds.draft.output.unresolved.some((v) => sameText(v.passage) === sameText(u.passage)))];
   return { items, dropped, unresolved };
+}
+
+/** QA-238: the first unresolved note whose passage holds one of these quotes, or is held by one (a round may cut the
+ *  sentence shorter or longer than the pick's quote); null when no note bears on them. */
+export function unresolvedOn(quotes: string[], unresolved: { passage: string; reason: string }[]): { passage: string; reason: string } | null {
+  const qs = quotes.map(sameText).filter((q) => q.length >= 12);
+  return unresolved.find((u) => { const p = sameText(u.passage); return p.length >= 12 && qs.some((q) => q.includes(p) || p.includes(q)); }) ?? null;
 }
