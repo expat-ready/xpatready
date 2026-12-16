@@ -23,4 +23,15 @@ const { ok, summary } = recorder();
     !/acceptedAt\)\.toLocale/.test(page) && /momentWords\(a\.acceptedAt, zone\)/.test(page) && /zoneFor\(s\.firmId, null\)/.test(route) && /zone: z\.string\(\)/.test(src("web/src/modules/platform/terms/contract.ts")));
 }
 
+// ---------------------------------------------------------------- QA-1365: Team › Last sign-in in words, firm's zone
+{
+  const staff = await import("../web/src/modules/platform/staff/contract.ts") as Record<string, unknown>;
+  const whenWords = staff.whenWords as ((iso: string | null, zone: string) => string) | undefined;
+  ok("QA-1365 pass: a sign-in at 11:54 UTC on 16 Dec reads \"16 Dec 2026, 06:54\" in Toronto; none reads \"Never\"",
+    whenWords?.("2026-12-16T11:54:40Z", "America/Toronto") === "16 Dec 2026, 06:54" && whenWords?.(null, "UTC") === "Never", whenWords?.("2026-12-16T11:54:40Z", "America/Toronto"));
+  const page = src("web/src/modules/platform/staff/team-page.tsx"), route = src("api/src/platform/staff-read/routes.ts");
+  ok("QA-1365 fail: Team never writes a date with toLocaleString(); the staff list answers the firm's zone and the page names it",
+    !/toLocaleString\(/.test(page) && /data-team-zone/.test(page) && /zoneFor\(s\.firmId, null\)/.test(route) && /zone: z\.string\(\)/.test(src("web/src/modules/platform/staff/contract.ts")));
+}
+
 process.exit(summary() ? 1 : 0);
