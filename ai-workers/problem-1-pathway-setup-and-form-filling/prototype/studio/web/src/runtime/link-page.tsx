@@ -228,7 +228,7 @@ function LinkDocumentLine({ l, session }: { l: LinkLine; session: string }) {
   const buttons = React.useRef(new Map<string, HTMLButtonElement>());
   const [up, setUp] = React.useState<UploadState | null>(null);
   // CP1-UPLOAD-STATE: once stored, the status line says the checking words at once, until the list holds the new file;
-  // from then on it says only "Upload complete" ("Not kept" once removed: review r2 I-1) and the file's own line says the scan words, its changes (sent, removed)
+  // from then on it is empty (QA-847: "Uploaded ✓" is said once, on the file's own line) and the file's own line says the scan words, its changes (sent, removed)
   // announced there (aria-live), also after a reload (review nit 1, break m3: said once, never twice).
   const [before, setBefore] = React.useState<ReadonlySet<string>>(() => new Set());   // gates: no ref read in render
   const newFile = l.files.find((x) => !before.has(x.id));

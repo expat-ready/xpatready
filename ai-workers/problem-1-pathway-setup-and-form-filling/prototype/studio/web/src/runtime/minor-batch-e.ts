@@ -12,6 +12,8 @@ const ENTITY_LINES: Record<string, string> = {
   "case fact:answered": "Answer given", "case fact:re-confirmed": "Answer confirmed again", "section:confirmed": "Answers confirmed",
   "imported value:confirmed": "Imported answer confirmed", "row:added": "Entry added", "row:removed": "Entry removed", "group:answered": "List answered",
   "answer check:opened": "Check asked for",
+  // Review nit 4: the only two bare-verb "case" lines besides the opening (findings.ts, case-stages.ts).
+  "case:added": "Finding added by hand", "case:changed": "Stage key details changed",
 };
 const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 /** The words of a "<entity>:<action>" type, or null for any other type (the caller's own words apply). `own` is the
@@ -36,8 +38,10 @@ export function uploadStatusWords(up: { phase: string; words: string } | null | 
 // ---- QA-436
 /** QA-436: once every filing in a round is approved, the review page says so and names the next step (Ready to file, where
  *  each submission is recorded); null while any filing is not approved. */
-export function roundDoneWords(filings: { status: string }[]): string | null {
-  if (!filings.length || filings.some((f) => f.status !== "approved")) return null;
+export function roundDoneWords(filings: { status: string; latest?: boolean; withdrawn?: unknown[] }[]): string | null {
+  // Done only when each filing's approval is its latest round's and still stands: an older round, or an approval since
+  // withdrawn (the row stays "approved" with Re-approve offered), is not done (review I-1).
+  if (!filings.length || filings.some((f) => f.status !== "approved" || f.latest === false || (f.withdrawn?.length ?? 0) > 0)) return null;
   const n = filings.length;
   return `${n === 1 ? "The filing is" : n === 2 ? "Both filings are" : `All ${n} filings are`} approved. Next: Ready to file, where the case officer records each submission.`;
 }

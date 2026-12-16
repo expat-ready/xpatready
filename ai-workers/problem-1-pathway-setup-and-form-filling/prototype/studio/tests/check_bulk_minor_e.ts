@@ -28,6 +28,8 @@ const at = (p: string) => readFileSync(fileURLToPath(new URL(`../${p}`, import.m
   const t = at("api/src/case-notes/timeline.ts"), w = at("web/src/runtime/case-notes.tsx");
   ok("QA-800 WIRED: the timeline sends \"<entity>:<action>\" for an audit line (lineType) and the panel words it (entityLineWords)",
     /type: source === "audit" \? lineType\(r\.type, r\.entity\)/.test(t) && /action\.includes\("\."\) \|\| !entity \? action : `\$\{entity\}:\$\{action\}`/.test(t) && /entityLineWords\(l\.type, LINE_WORDS\)/.test(w));
+  ok("QA-800 FIX (review nit 4): a finding added by hand and a stage's key details read in words, not \"Case: added\"",
+    E.entityLineWords("case:added") === "Finding added by hand" && E.entityLineWords("case:changed") === "Stage key details changed");
 }
 
 // ---- QA-847
@@ -60,13 +62,16 @@ const at = (p: string) => readFileSync(fileURLToPath(new URL(`../${p}`, import.m
 {
   ok("QA-436 FIX: once every filing in the round is approved, the page says so and names the next step", /^All 3 filings are approved\. Next: Ready to file/.test(E.roundDoneWords([{ status: "approved" }, { status: "approved" }, { status: "approved" }]) ?? ""));
   ok("QA-436 fail side: while any filing is not approved (or none), no done words", E.roundDoneWords([{ status: "approved" }, { status: "under_review" }]) === null && E.roundDoneWords([]) === null);
+  ok("QA-436 fail side (review I-1): an approval since withdrawn, or an older round, is not done",
+    E.roundDoneWords([{ status: "approved", latest: true, withdrawn: ["item-1"] }]) === null && E.roundDoneWords([{ status: "approved", latest: false, withdrawn: [] }]) === null
+      && E.roundDoneWords([{ status: "approved", latest: true, withdrawn: [] }]) !== null);
   const order = ["principal", "spouse", "child"], rows = [{ filingId: "spouse" }, { filingId: "gone" }, { filingId: "principal" }];
   ok("QA-436 FIX: the round's filings are in the case's filing order (the principal's first); one no longer listed goes last",
     [...rows].sort(byFilingOrder(order, (r) => r.filingId)).map((r) => r.filingId).join(",") === "principal,spouse,gone");
   ok("QA-436 main: main kept the order the filings were ticked in (spouse first; fails the FIX test)", rows.map((r) => r.filingId)[0] === "spouse");
   const w = at("web/src/runtime/representative-review.tsx"), a = at("api/src/review-rounds.ts");
   ok("QA-436 WIRED: the review page shows roundDoneWords with a way to Ready to file; the API sorts the round by byFilingOrder",
-    /roundDoneWords\(v\.filings\) \?/.test(w) && /nav\(`\/cases\/\$\{id\}#forms`\)\} data-round-next>Open Ready to file/.test(w) && /rows\.sort\(byFilingOrder\(view\.filings\.map\(\(f\) => f\.id\), \(r\) => r\.filingId\)\)/.test(a));
+    /roundDoneWords\(v\.filings\) \?/.test(w) && /nav\(`\/cases\/\$\{id\}#readiness-h`\)\} data-round-next>Open Ready to file/.test(w) && /rows\.sort\(byFilingOrder\(view\.filings\.map\(\(f\) => f\.id\), \(r\) => r\.filingId\)\)/.test(a));
 }
 
 // ---- QA-378

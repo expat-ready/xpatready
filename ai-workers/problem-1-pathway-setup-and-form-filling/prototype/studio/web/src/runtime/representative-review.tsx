@@ -138,7 +138,7 @@ export function RepresentativeReviewPage() {
           </label>
         </div>
         {/* QA-436: once every filing is approved, the next step and the way to it. */}
-        {roundDoneWords(v.filings) ? <Notice tone="ok" title="Review done" action={<Button size="sm" variant="secondary" onClick={() => nav(`/cases/${id}#forms`)} data-round-next>Open Ready to file</Button>}><span data-round-done>{roundDoneWords(v.filings)}</span></Notice> : null}
+        {roundDoneWords(v.filings) ? <Notice tone="ok" title="Review done" action={<Button size="sm" variant="secondary" onClick={() => nav(`/cases/${id}#readiness-h`)} data-round-next>Open Ready to file</Button>}><span data-round-done>{roundDoneWords(v.filings)}</span></Notice> : null}
         {!v.can_decide ? <Notice title="You can read this review" className="[overflow-wrap:anywhere]"><span data-read-only>{v.read_only_words}</span></Notice> : null}
         {conflict ? <div data-conflict><Notice tone="danger" title="Nothing was recorded" action={<Button size="sm" variant="secondary" onClick={() => void reload()}><RotateCcw aria-hidden />Reload</Button>}>{conflict}</Notice></div> : null}
         <div className="grid overflow-hidden rounded-xl border border-border bg-surface-raised lg:grid-cols-[340px_1fr]">
