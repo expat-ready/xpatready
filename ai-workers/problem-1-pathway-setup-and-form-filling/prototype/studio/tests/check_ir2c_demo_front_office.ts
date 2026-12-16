@@ -125,7 +125,7 @@ try {
     { theirs, request: theirReq && { status: theirReq.status, signers: theirReq.signers.map((x) => [x.role, !!x.consentedAt, !!x.signedAt]) } });
   // The won path, from an empty firm (the seed's own retainer signed, E_SIGNED, the card, the evidence, the client): tests/check_pl2_golden.ts.
   const leads = await db.foLead.findMany({ where: { firmId: firm.id }, include: { person: true, interestedIn: true } });
-  ok(`IR-2c pass: ${file.leads.length} leads, each with a readable phone; each the seed added has an \"interested in\" service (the one added by hand above has none)`, leads.length === file.leads.length && leads.every((l) => l.person.phone && l.person.phoneReadable) && leads.filter((l) => l.person.email !== idLead.email).every((l) => l.interestedIn?.label), leads.map((l) => [l.person.phone, l.interestedIn?.label]));
+  ok(`IR-2c pass: ${file.leads.length} leads, each with a readable phone; each the seed added has an "interested in" service (the one added by hand above has none)`, leads.length === file.leads.length && leads.every((l) => l.person.phone && l.person.phoneReadable) && leads.filter((l) => l.person.email !== idLead.email).every((l) => l.interestedIn?.label), leads.map((l) => [l.person.phone, l.interestedIn?.label]));
   const names = [...rows.map((r) => r.name), ...leads.map((l) => `${l.person.givenNames} ${l.person.familyName}`), ...leads.map((l) => l.interestedIn?.label ?? "")];
   ok("IR-2c pass: no prospect, person or service name carries \"(Sample)\"", names.every((x) => !/\(Sample\)/i.test(x)), names);
   const person = leads.find((l) => l.person.email === idLead.email)!.person;
