@@ -73,6 +73,10 @@ export const ACCESS: Access[] = [
   { path: "/sign-in/callback", plane: "public", key: null, signIn: true, why: "web/src/modules/platform/callback-page.tsx:59 (code from the sign-in link)" },
   { path: "/home", plane: "firm", key: null, why: "api/src/platform/notifications/routes.ts:64 @AnyStaff" },
   { path: "/tasks", plane: "firm", key: "agent/task:view.own", why: "api/src/platform/tasks/routes.ts:16" },
+  // CORP-NAV (R1.80, P-1040): Corporate › Employers. Staff with agent/case:show whose firm's plan allows corporate cases
+  // (every Sample plan does); with the module off both addresses show Page not found (check_corp_nav_browser Z).
+  { path: "/corporate/employers", plane: "firm", key: "agent/case:show", why: "api/src/case-delivery/corporate/employers.ts CorporateModuleController (GET /runtime/corporate/employers)" },
+  { path: "/corporate/employers/:id", plane: "firm", key: "agent/case:show", sample: "select '/corporate/employers/' || t.id from case_client t join platform_firm f on f.id = t.firm_id where f.key = 'sample-firm' and t.display_kind = 'COMPANY' order by t.client_number limit 1", fallback: `/corporate/employers/${NO_ID}`, why: "api/src/case-delivery/corporate/employers.ts CorporateModuleController (GET /runtime/corporate/employers/:id)" },
   { path: "/platform/reports", plane: "firm", key: ["agent/report:view.own", "agent/report:view.all", "agent/report:view-financial"], refused: "[data-report-no-access]", why: "web/src/modules/platform/reports/reports-page.tsx:173" },
   { path: "/account", plane: "firm", key: null, why: "api/src/platform/staff-read/routes.ts:23 @AnyStaff" },
   { path: "/platform/complaints", plane: "firm", key: null, why: "api/src/platform/complaints/routes.ts:45 @AnyStaff" },
