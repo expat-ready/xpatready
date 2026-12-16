@@ -46,7 +46,8 @@ export function DraftCase({ invoiceId, caseId, caseLabel }: { invoiceId: string;
     } catch (err) {
       const x = err instanceof StaffApiError ? err : null, atField = x?.status === 422 ? x.field("caseId") : null;
       if (atField) setError(atField); else setFailed(x?.message ?? "We could not save the case. Check your connection and try again.");
-      void qc.invalidateQueries({ queryKey: ["fo", "money"] });   // the draft is read again: it may be issued, or its case changed, since
+      // The page is not read again here (review Nit 3): a draft issued meanwhile would hide this picker and its notice with
+      // it, leaving the person no reason. The server's words stay on screen; the next read shows the invoice as it is.
     } finally { setBusy(false); }
   };
   if (cases.isError) return <Notice tone="danger" title="Could not load this client's cases"><span data-case-error>{cases.error instanceof StaffApiError ? cases.error.message : "Please reload the page."}</span></Notice>;
