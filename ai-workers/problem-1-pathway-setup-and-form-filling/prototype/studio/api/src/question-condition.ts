@@ -86,6 +86,19 @@ export async function releaseCondition(tx: Tx, workspaceId: string, pack: number
   const out: { kind: string; key: string; label: string; action: string }[] = [];
   for (const c of await tx.libraryChange.findMany({ where: { workspaceId, kind: COND_KIND, status: "APPROVED" } })) {
     if (await tx.sectionQuestion.count({ where: { workspaceId, lineageKey: c.key, status: "DRAFT" } })) continue;
+    // QA-267: approving commits the decision before its draft is written (applyCondition, after decideChange), so a
+    // release in between finds no draft. It waits only for that write: while the question still has versions, none of
+    // them changed since the decision, and the published one does not carry the change's condition, it stays approved and
+    // the next release that publishes its draft releases it. Once the question changed after the decision (its draft
+    // written, then edited by hand, or published without the condition) or is no longer placed, it is released as before,
+    // so an approved change never stays open for good (review round 1, I-1: OPEN holds APPROVED and blocks the next one).
+    const published = await tx.sectionQuestion.findFirst({ where: { workspaceId, lineageKey: c.key, status: "PUBLISHED" }, orderBy: { version: "desc" }, select: { predicateJson: true } });
+    const carries = !!published && sameTree(published.predicateJson, (c.matches as { after?: unknown } | null)?.after);
+    if (!carries && c.decidedAt) {
+      const placed = await tx.sectionQuestion.count({ where: { workspaceId, lineageKey: c.key } });
+      const since = await tx.sectionQuestion.count({ where: { workspaceId, lineageKey: c.key, updatedAt: { gt: c.decidedAt } } });
+      if (placed && !since) continue;
+    }
     await tx.libraryChange.update({ where: { id: c.id }, data: { status: "RELEASED", releasedIn: pack } });
     out.push({ kind: c.kind, key: c.key, label: c.label ?? c.key, action: c.action });
   }

@@ -47,6 +47,8 @@ export type CognitoSignInOptions = {
   deadlineMs?: number;
   /** ContextData's ServerName: the host the sign-in page is served from (STUDIO_PUBLIC_URL's host). */
   serverName?: string;
+  /** ContextData's ServerPath: the door this adapter serves (default the firm staff's; SA7-AUTH-STG1: our own staff's). */
+  serverPath?: string;
 };
 const POOL_ID = /^ca-central-1_[0-9A-Za-z]+$/;
 const NOT_SET_UP = "SIGN_IN_NOT_SET_UP";
@@ -73,12 +75,14 @@ export class CognitoSignIn implements SignInPort {
   private readonly clientId: string;
   private readonly deadlineMs: number;
   private readonly serverName: string;
+  private readonly serverPath: string;
   constructor(config: IdentityConfig["cognito"], o: CognitoSignInOptions = {}) {
     this.poolId = config.userPoolId ?? ""; this.clientId = config.clientId ?? "";
     this.notReady = !config.userPoolId || !config.clientId ? "Staff sign-in is not set up on this server (no Cognito pool or app client is configured)."
       : !POOL_ID.test(config.userPoolId) ? "Staff sign-in is not set up on this server: the Cognito pool must be in ca-central-1." : null;
     this.deadlineMs = o.deadlineMs ?? COGNITO_DEADLINE_MS;
     this.serverName = o.serverName ?? "unknown";
+    this.serverPath = o.serverPath ?? "/api/platform/session/sign-in";
     this.client = this.notReady ? null : new CognitoIdentityProviderClient({
       region: "ca-central-1", maxAttempts: 2,
       ...(o.credentials ? { credentials: o.credentials } : {}),
@@ -103,14 +107,14 @@ export class CognitoSignIn implements SignInPort {
     }
   }
 
-  async password(email: string, password: string, person: Person | null, from = "unknown"): Promise<PasswordAnswer> {
+  async password(email: string, password: string, person: Pick<Person, "staffId"> | null, from = "unknown"): Promise<PasswordAnswer> {
     this.send();
     const signal = AbortSignal.timeout(this.deadlineMs);
     let out;
     try {
       out = await this.call("AdminInitiateAuth", signal, (c, o) => c.send(new AdminInitiateAuthCommand({
         UserPoolId: this.poolId, ClientId: this.clientId, AuthFlow: "ADMIN_USER_PASSWORD_AUTH", AuthParameters: { USERNAME: email, PASSWORD: password },
-        ContextData: { IpAddress: from, ServerName: this.serverName, ServerPath: "/api/platform/session/sign-in", HttpHeaders: [] },
+        ContextData: { IpAddress: from, ServerName: this.serverName, ServerPath: this.serverPath, HttpHeaders: [] },
       }), o), REFUSED);
     } catch (e) { if (e instanceof Said) return { ok: false }; throw e; }
     // Not a staff member here: refused whatever Cognito says, but only after asking it, so a known email and an unknown one
