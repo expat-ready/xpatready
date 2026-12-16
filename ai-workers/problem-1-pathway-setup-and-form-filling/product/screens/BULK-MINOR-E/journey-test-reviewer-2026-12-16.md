@@ -45,3 +45,21 @@ accessibility to 1; (3) point Open Ready to file at `#readiness-h` (Nit 3).
 ## Could not test
 My own visible-browser walk on an isolated copy (4440-4449), timings against STANDARDS §9, a real screen reader, two-tab
 races on Resend, and an intended user's unaided walk (D17/D20 stay with the founder).
+
+## Round 2 (head 897f5afaa6eaad5fb2925bce016d35fafcbb123a, diff only)
+* Journey 1: "Review done" now only when every filing is approved on its latest round with nothing withdrawn (behaviour test,
+  39/39); "Open Ready to file" lands on the Ready to file heading (`#readiness-h`, c83 walk 11r per PR). Held.
+* Journey 5: a document read for another subject is no longer named; an absent parent's passport copy on a child's line
+  still is (review R2-1, Nit, wording).
+* Journey 7: out of this PR (QA-1130 removed; /trust is main's again).
+* Journey 8: a double click on the confirm's "Send a new link" is held by a ref (code; not walked by me).
+
+| Criterion | Round 1 | Round 2 |
+|---|---|---|
+| Next step obvious | ½ | 1 |
+| Feedback and state | ½ | 1 |
+| Accessibility and screen sizes | ½ | 1 |
+| Speed | ½ | ½ (not measured) |
+| All others | 1 | 1 |
+
+**9.5 / 10, no 0: pass.** Still not tested: my own live walk on 4440-4449, timings, a real screen reader, D17/D20 (founder).

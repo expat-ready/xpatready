@@ -83,3 +83,54 @@ the builder's suites and screenshots stand in. No real screen reader. Mutation r
 **Verdict: Block** (REVIEW.md §4: Changes, open Important 1 and 2 with clear fixes; not Approve).
 
 Reviewer: Changes 0166aaa4d77e44aef982c5b2fa64a7deed23a9af
+
+---
+
+# Round 2 (diff only, REVIEW.md §6, P-277): head `897f5afaa6eaad5fb2925bce016d35fafcbb123a`
+
+Read only `git diff 0166aaa4d7 897f5afaa6` (13 files; code: `minor-batch-e.ts`, `representative-review.tsx`, `privacy.tsx`,
+`link-page.tsx`, `case-documents.ts`, `public-trust-page.tsx`, two tests, the MODULE row). Answers read in the PR body,
+"Review round 1". Nothing outside the diff is raised.
+
+**0 Important, 1 Nit, 0 Pre-existing**
+
+## Round-1 findings, each checked
+| # | Round 1 | Answer | Checked at 897f5afaa6 |
+|---|---|---|---|
+| 1 | Important: "Review done" on a withdrawn or older round | Fixed (1deac8a5af) | **Fixed, root cause.** `minor-batch-e.ts:41-44` now needs `status === "approved"`, `latest !== false` and no `withdrawn`; the API sends both on every `ReviewRoundFiling` (`contracts/runtime.ts:600`, `review-rounds.ts:293,300`). New fail-side line `check_bulk_minor_e.ts:68-70` is a behaviour test (withdrawn → null, older round → null, clean latest → words) and would fail on round-1 code. |
+| 2 | Important: /trust logo link named "Trust home" | QA-1130 taken out (5cdaf31463) | **Resolved.** `public-trust-page.tsx:17` is main's line again (no `home`, so no link and no wrong name); QA-1130's two test lines and its MODULE-row mention removed. The row stays open for whoever holds `frame.tsx` after #7355 (PR body question to the tech lead). Accepted. |
+| 3 | Nit: Open Ready to file → `#forms` | Fixed | Fixed: `representative-review.tsx:141` → `#readiness-h` (`readiness.tsx:94` heading); c83 walk 11r follows the new hash. |
+| 4 | Nit: "Case: added" fallback | Fixed | Fixed: `minor-batch-e.ts:15-16` two `ENTITY_LINES` words, a FIX line in the check. |
+| 5 | Nit: stale link-page comment | Fixed | Fixed: `link-page.tsx:231`. |
+| 6 | Pre-existing: frame logo names | Logged as a question | Stays pre-existing; not this PR. |
+| Break F2 | double click sends two links | Ref guard (a5c41d02e4) | Fixed for the confirm button: `privacy.tsx:118,164` holds the press in a ref until `onSettled`, which also clears it. The one-press Resend (no confirm) keeps main's race, as the PR says (pre-existing, break report). The check line is a source regex only (acceptable for a ref guard; no live double-click re-run by me). |
+| Break F3 | "on file" names another person's document | Filtered on `about` (a5c41d02e4) | **Half fixed**, see Nit R2-1. |
+
+## Findings (round 2)
+R2-1. **Nit** · `api/src/case-documents.ts:356` with `tests/check_bulk_minor_e.ts:58-59` · bug class: **test claims more than the code
+   does** · fix PR: fixes the second case of break F3 (a document read for another subject), not its first. The new filter
+   `x.about === who.subjectId` drops documents whose reader reads them for the case's subject, but the example the comment
+   and the test title name, an absent parent's passport copy on a child's line, has no reader (`readerOf`, line 98: `ABOUT_ANOTHER`
+   gives no `mrz` reader, then `isIdentityName` → null), so `aboutOf` → `readFor(…, [], child, principal)` returns the holder
+   (`case-documents.ts:112-114`: no facts asked → holder) and `about === child`: it is still named "on file" for the child.
+   Graded Nit, not Important: the on-screen effect is wording (the copy *is* on the child's line, so "on file" is not false;
+   rule 9 wording → Nit) and break F3 was Minor; but the comment and test title should not say it. **Fix (either):** reuse
+   `byPerson`'s guard in the filter (`&& !ABOUT_ANOTHER.test(identityWords(`${name} ${x.d.documentType}`))`) with a behaviour
+   line in the check, or reword the comment (line 354-355) and the test title to "a document read for another person".
+   The tech lead may upgrade it under §3 ("a claim the tests do not prove"); I judged the user impact too small to block.
+
+## Checks I ran (round 2)
+* `npx tsx --tsconfig api/tsconfig.json tests/check_bulk_minor_e.ts` at 897f5afaa6: **39/39 passed**, exit 0.
+* `tsc --noEmit` for web and api: no error in the touched files (`minor-batch-e.ts`, `privacy.tsx`, `representative-review.tsx`, `link-page.tsx`, `case-documents.ts`).
+* Read `ReviewRoundFiling` (contracts), `review-rounds.ts` compose (`latest`, `withdrawn`), `readerOf`/`readFor`/`aboutOf`,
+  `readiness.tsx` heading.
+* Not run: an isolated live copy (4440-4449); the builder's c65 74/74, c616 48/48 + 52/52, c83 26/26 stand in. US$0.
+
+## Journey score (reviewer role), round 2
+Re-scored from the round-1 report on the diff: next step obvious ½ → 1 (I-1, `#readiness-h`), feedback and state ½ → 1
+(I-1), accessibility and screen sizes ½ → 1 (journey 7 out of this PR with QA-1130), speed stays ½ (not measured).
+**9.5 / 10, no 0: pass.** Details appended to `journey-test-reviewer-2026-12-16.md`.
+
+**Verdict: Approve** (no open Important; Nit R2-1 is the builder's choice).
+
+Reviewer: Approve 897f5afaa6eaad5fb2925bce016d35fafcbb123a
