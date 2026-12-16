@@ -7,3 +7,5 @@
 Reviewer: Changes 395241faa75491fddb6c5176611c7a525b39e18a
 
 Reviewer: Approve f8811c52c0ef5487c35abbed3a6f8f15fba71795
+
+4. After the PR went ready, check `fast` failed on ea1543bacb: UTC DAY (LR-138) on `api/src/release-update.ts` line 68, where the filing record's `submitted_on` (a date column) is cut to its ISO day. Fixed in 3edd0d0ec4b427a8c1138e92da453328dc2d8932 by the reason comment the check asks for (`// utc-day: …`), the same reason `platform/analytics/routes.ts` gives; one line, comment only, no behaviour change (`git diff ea1543bacb 3edd0d0ec4 -- '*.ts'`). `utc-day-check.py origin/main..HEAD` exit 0. This would be review round 3: the lane has not launched the reviewer again and asks the Lead whether the Approve carries or round 3 is allowed.
