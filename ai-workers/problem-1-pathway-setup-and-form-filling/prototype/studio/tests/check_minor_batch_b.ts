@@ -36,4 +36,24 @@ const src = (p: string) => readFileSync(fileURLToPath(new URL(`../web/src/${p}`,
   ok("QA-433 WIRED: filing-changes.tsx disables a full role's Add with addRoleOffer's words", /addRoleOffer\(r\)/.test(s) && /disabled=\{o\.full\}/.test(s));
 }
 
+// ---- QA-313
+{
+  const day = (at: string) => at.slice(0, 10), nameOf = (w: string) => (w === "u1" ? "Case officer (Sample)" : w);
+  const changes: B.FilingChange[] = [
+    { kind: "add_back", subject: "p2", reason: "Travelling after all", by: "u1", at: "2026-12-16T10:00:00Z" },
+    { kind: "remove_filing", subject: "p2", reason: "Not travelling", by: "u1", at: "2026-12-15T10:00:00Z" },
+    { kind: "remove_filing", subject: "p3", reason: "Stays home", by: "u1", at: "2026-12-14T10:00:00Z" },
+  ];
+  const back = B.rowChange(changes, "p2", true);
+  ok("QA-313 FIX: after Add filing back the row shows the add-back and its reason", !!back && B.rowChangeWords(back, day, nameOf) === "Added back 2026-12-16 by Case officer (Sample): “Travelling after all”", back && B.rowChangeWords(back, day, nameOf));
+  const gone = B.rowChange(changes, "p3", false);
+  ok("QA-313 fail side: a removed person still shows the removal", !!gone && B.rowChangeWords(gone, day, nameOf) === "Removed 2026-12-14 by Case officer (Sample): “Stays home”");
+  ok("QA-313 fail side: a person never changed shows nothing; one removed then added back long ago and removed again shows the removal", B.rowChange(changes, "p1", true) === undefined
+    && B.rowChange([{ kind: "remove_filing", subject: "p4", reason: "x", by: "u1", at: "2" }, { kind: "add_back", subject: "p4", reason: "y", by: "u1", at: "1" }], "p4", false)?.kind === "remove_filing");
+  const mainLast = (s: string, applies: boolean) => !applies ? changes.find((c) => c.subject === s && (c.kind === "remove_filing" || c.kind === "travelling_flag")) : undefined;
+  ok("QA-313 main: main shows nothing on an added-back row (fails the FIX test)", mainLast("p2", true) === undefined);
+  const s = src("runtime/filing-changes.tsx");
+  ok("QA-313 WIRED: filing-changes.tsx shows rowChange's words on every row", /rowChange\(hist\.data\?\.changes, p\.subject_id, p\.applies\)/.test(s) && /rowChangeWords\(/.test(s));
+}
+
 process.exit(summary() ? 1 : 0);

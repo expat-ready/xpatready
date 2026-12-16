@@ -24,3 +24,19 @@ export function addRoleOffer(r: { label: string; max: number; has: number }): { 
   return { full, why: full ? `The release allows at most ${r.max} ${r.label.toLowerCase()} on a case; this case has ${r.has}.` : null };
 }
 
+// ---- QA-313
+/** QA-313: the change a person's row shows under its filing, newest first as GET …/filing-changes lists them. A person
+ *  not travelling shows their last removal; a person whose filing was added back shows that add-back and its reason,
+ *  when it is newer than any removal. */
+export type FilingChange = { kind: string; subject: string; reason: string | null; by: string; at: string };
+export function rowChange(changes: FilingChange[] | undefined, subject: string, applies: boolean): FilingChange | undefined {
+  const mine = (changes ?? []).filter((c) => c.subject === subject && (c.kind === "remove_filing" || c.kind === "travelling_flag" || c.kind === "add_back"));
+  const last = mine[0];
+  if (!applies) return mine.find((c) => c.kind !== "add_back");
+  return last?.kind === "add_back" ? last : undefined;
+}
+export function rowChangeWords(c: FilingChange, day: (at: string) => string, nameOf: (who: string) => string): string {
+  if (c.kind === "add_back") return `Added back ${day(c.at)} by ${nameOf(c.by)}${c.reason ? `: “${c.reason}”` : ""}`;
+  return c.reason ? `Removed ${day(c.at)} by ${nameOf(c.by)}: “${c.reason}”` : `Marked not travelling ${day(c.at)} by ${nameOf(c.by)}`;
+}
+
