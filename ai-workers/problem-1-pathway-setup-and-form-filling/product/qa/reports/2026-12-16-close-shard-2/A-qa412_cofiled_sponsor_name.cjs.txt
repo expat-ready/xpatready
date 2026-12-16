@@ -1,0 +1,9 @@
+PASS QA-412 setup: Spouse or common-law partner is released on this copy (the configured checkpoint)
+PASS QA-412 setup: People and filings reads 2 filings, the sponsor's sent with the principal's application
+FAIL QA-412a Record the submission names the sponsor's filing by the sponsor's name, never "A person": "Opens once every filing is Ready to file: Sample Principal S (Not started), A person (Not started)."
+FAIL QA-412b Prepare application offers "Add a form to Sample Sponsor S's filing", never "this's filing": ["Add a form to Sample Principal S's filing","Add a form to this's filing"]
+PASS QA-413 at 400 px the case page has no sideways scroll (People and filings' table scrolls inside its own box)
+PASS QA-412 no page error
+
+2 failed
+exit 1

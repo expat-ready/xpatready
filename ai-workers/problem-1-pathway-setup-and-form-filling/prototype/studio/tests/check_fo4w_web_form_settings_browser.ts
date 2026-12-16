@@ -146,7 +146,9 @@ sql(`update fo_web_form set enabled = true where id = '${formId}'`); resetMark()
       updateMany: async () => { writes.push("fo_web_form"); return { count: 1 }; },
       findFirstOrThrow: async () => { writes.push("read after"); return null; },
     },
-    msgConsentWording: { findFirst: async () => null },
+    // QA-618: a firm with no wording is now given the Sample one by the switch (check_bulk_minor_api_a.ts QA-618). This
+    // stand-in keeps the refusal tested: the seed's wording check finds one (no orderBy), the save's newest read none.
+    msgConsentWording: { findFirst: async (q: { orderBy?: unknown }) => (q.orderBy ? null : { id: "stand-in" }) },
   };
   const standIn = { $transaction: async (fn: (t: typeof tx) => unknown) => fn(tx) } as never;
   const auditStandIn = { record: async () => { writes.push("audit"); } } as never;

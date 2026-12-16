@@ -1,0 +1,9 @@
+QA-371 — the current stage's panel does not call a recorded client answer 'Not recorded'
+(acceptance pack 4, Visitor visa M3 path; written to fail until the capability is built)
+
+PASS  setup: opened at the later stage; the UCI is Client A's current answer — {"made":201,"answer":"12345678"}
+VITALS /cases/c78d0de8-d48a-429f-9502-f113bb919d9f LCP 832 ms CLS 0.035 ok (case)
+PASS  QA-371 fail: the current stage's panel shows the client's UCI 12345678, never "Not recorded" (reads: "UCI(also the client's answer) 12345678") — {"uciLine":"UCI(also the client's answer) 12345678"}
+
+2/2 passed
+exit 0

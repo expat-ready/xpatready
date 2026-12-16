@@ -6,8 +6,8 @@
 // PL-6 adds no scene: the scenes are read from the script, and a scene this capture has no step for fails the run.
 // At each scene: a screenshot, the page's visible words checked for IR-1's demo chrome strings (the CHROME list of
 // tests/check_ir1_recording_browser.ts, read from that file so the two cannot drift), and no page error.
-// Set-up that the golden copy lacks is done before filming, off the video, and said in capture.json: a retainer template
-// (Retainer templates › Download a starter template › Upload, by screens, as J-53/J-61 do). Nothing is written by SQL.
+// No set-up is added before filming: the golden copy carries the firm's retainer template ("Standard retainer"), and
+// scene 4 picks it by name (QA-1360: a second template uploaded here left "Prepare retainer" with nothing chosen).
 // Out (git-ignored): studio/var/demo-capture/<stamp>/ video.webm, NN-<scene>.png, capture.json (per scene: PASS|FAIL, url,
 // chrome found, errors, notes; the main commit). Exit 0 only when every scene passes; 1 a scene failed; 2 usage; 3 the copy.
 //   from prototype/:  npx tsx --tsconfig studio/api/tsconfig.json studio/tests/demo/capture-demo.ts [name=pl6cap] [port=4486] [--keep] [--recording-off] [--print-args]
@@ -107,27 +107,14 @@ try {
 
   const browser = await chromium.launch(launchLib.chromiumOptions({ headless: true }));
   const ctxOpts = { viewport: { width: 1440, height: 900 }, locale: "en-CA", colorScheme: "light" as const, reducedMotion: "reduce" as const, acceptDownloads: true };
-  const staffInit = (t: string) => { sessionStorage.setItem("xr-staff-session", JSON.stringify({ token: t, expiresAt: Date.now() + 3_600_000 })); localStorage.setItem("xr-demo-recording", "on"); };
 
-  // ---- set-up off the film: one retainer template (the golden copy has none, so "Prepare retainer" would have nothing to use)
+  // ---- set-up off the film (QA-1360): the golden copy carries the firm's retainer template; none is added here, because
+  // "Prepare retainer" chooses by itself only when the firm has exactly one. Scene 4 picks this one by name.
+  const TEMPLATE = "Standard retainer";
   {
-    const ctx = await browser.newContext(ctxOpts); await ctx.addInitScript(staffInit, token); const p = await ctx.newPage();
-    try {
-      await p.goto(`${BASE}/front-office/settings/retainer-templates`);
-      await p.getByRole("heading", { name: "Retainer templates" }).waitFor({ timeout: 30_000 });
-      if (!(await p.getByText("Standard retainer (Sample)").count())) {
-        const dl = p.waitForEvent("download"); await p.getByRole("button", { name: "Download a starter template" }).click();
-        const file = await (await dl).path();
-        await p.getByRole("button", { name: "Upload template" }).click();
-        const d = p.getByRole("dialog", { name: "Upload template" });
-        await d.getByLabel("Name").fill("Standard retainer (Sample)"); await d.getByLabel("Template file (.docx)").setInputFiles(file);
-        await d.getByRole("button", { name: "Upload template" }).click();
-        await d.waitFor({ state: "detached", timeout: 30_000 }).catch(() => undefined);
-        await p.reload(); await p.getByText("Standard retainer (Sample)").first().waitFor({ timeout: 30_000 });
-      }
-      setupNotes.push("off the film: a retainer template uploaded by screens (Download a starter template › Upload), as J-53 does");
-    } catch (e) { setupNotes.push(`off the film: the retainer template upload failed: ${String(e).split("\n")[0]}`); }
-    await ctx.close();
+    const list = (await api("GET", "/api/front-office/retainer-templates", undefined, token)).body as unknown;
+    const names = (Array.isArray(list) ? list as { name?: string; active?: boolean; kind?: string }[] : []).filter((t) => t.active && t.kind === "RETAINER").map((t) => String(t.name));
+    setupNotes.push(`off the film: the golden copy's active retainer templates: ${names.map((n) => `"${n}"`).join(", ") || "none"}; scene 4 uses "${TEMPLATE}"`);
   }
 
   // ---- the film: one page, one video
@@ -175,6 +162,10 @@ try {
       // a person picks the representative once the list has loaded (14 Dec: a click before it loaded showed "Choose the representative")
       const rep = prep.getByLabel("Representative"); await rep.locator("option:not([value=''])").first().waitFor({ state: "attached", timeout: 30_000 });
       await rep.selectOption({ index: 1 }); await hold(800);
+      // QA-1360: a person picks the template by its name (the dialog chooses by itself only when the firm has exactly one)
+      const tpl = prep.getByLabel("Template"), option = tpl.locator("option").filter({ hasText: new RegExp(`^${TEMPLATE} \\(version \\d+\\)$`) });
+      await option.first().waitFor({ state: "attached", timeout: 30_000 });
+      const used = (await option.first().textContent())?.trim() ?? ""; await tpl.selectOption({ label: used }); await hold(800);
       await prep.getByRole("button", { name: "Prepare retainer" }).click();
       await p.waitForURL(/\/front-office\/retainers\//, { timeout: 15_000 }); retainerId = p.url().match(/retainers\/([^/?#]+)/)?.[1] ?? "";
       await p.getByLabel("Fee 1: amount").waitFor({ timeout: 30_000 }); await hold(2_000);
@@ -183,7 +174,7 @@ try {
       await p.locator("[data-retainer-card], [data-check-before-sending], main").first().evaluate((e) => e.scrollIntoView({ block: "start" })).catch(() => undefined); await hold(3_000);
       await p.locator("[data-check-and-send]").click(); const s = p.getByRole("dialog", { name: /^Send to .* to sign$/ }); await s.waitFor(); await hold(2_000);
       await s.getByRole("button", { name: /^Send to / }).click(); await p.locator("[data-retainer-status]").filter({ hasText: "Sent" }).waitFor({ timeout: 15_000 }); await hold();
-      return [`retainer ${retainerId} prepared from the template, a Sample fee saved as version 2, sent`];
+      return [`retainer ${retainerId} prepared from the template "${used}", a Sample fee saved as version 2, sent`];
     },
     5: async () => {
       let mails: Mail[] = [];

@@ -210,7 +210,7 @@ function CancelDialog({ token, b, onDone, onRefused }: { token: string; b: Answe
           <form className="mt-4 flex flex-col gap-4" onSubmit={(e) => { e.preventDefault(); void cancel(); }}>
             <Field label="Reason (optional)" error={bad}>
               <textarea value={reason} onChange={(e) => { setReason(e.target.value); setBad(null); }} maxLength={500} rows={3}
-                className="w-full rounded-md border border-border bg-surface px-3 py-2 text-sm outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50" />
+                className="w-full rounded-lg border border-border bg-surface px-3 py-2 text-sm outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50" />
             </Field>
             <div className="flex flex-wrap justify-end gap-2">
               <DialogPrimitive.Close asChild><Button type="button" size="lg" variant="outline" className="h-11" disabled={busy}>Keep booking</Button></DialogPrimitive.Close>

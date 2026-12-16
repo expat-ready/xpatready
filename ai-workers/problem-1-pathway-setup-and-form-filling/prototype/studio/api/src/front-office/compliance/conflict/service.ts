@@ -4,8 +4,8 @@
 // searches that party's own current name, email and phone over the firm's people (leads, prospects and clients, company
 // contacts) and companies by FO-9a's match (its definer functions fo_sales_person_matches / fo_sales_company_matches and
 // ports/matching.ts), and over other parties on cases through the case side's PartySearchPort (contract v0.1 §3.1).
-// Until CS-S1b puts the real port on main the feature runs with none: the answer says other parties on cases are not
-// searched yet. Hidden matches (front-office records the checker may not open, plus the port's hidden_count) are counted,
+// Until CS-S1b puts the real port on main the feature runs with none: the answer says, in plain words, that other parties
+// on cases are not searched (QA-1363). Hidden matches (front-office records the checker may not open, plus the port's hidden_count) are counted,
 // never named; while any exist a check may not say NO_CONFLICT until another staff member who may see them confirms.
 // Code SOR/2022-128 s. 5, 15, 16, 24(3)(o), 35(1)(c), read from trace t8 §1b (current to 2026-10-19, read 16 Nov 2026 by
 // Lead B); the College's own pages are out of a cloud lane's reach (P-601 (5)). Unconfirmed: no counsel.
@@ -36,7 +36,8 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 export const CHOOSE_RESULT = "Choose a result: No conflict, Potential conflict or Conflict: the firm cannot act.";
 /** The disclosure's length rule in words (also read at the parse by routes.ts, PF-28 A3). */
 export const DISCLOSURE_MAX = 10_000, DISCLOSURE_RULE = "The disclosure is at most 10,000 characters of visible text, with no control or direction characters.";
-export const NOT_SEARCHED = "Other parties on cases are not searched yet (the case side's party search is not connected).";
+/** What the search left out, as a plain fact for the user (QA-1363: no note about our build on a screen). */
+export const NOT_SEARCHED = "Other parties on cases are not searched.";
 export const HIDDEN_LINE = "Matches with records you cannot open: a manager who may see them confirms this check.";
 /** A field error: 422, the field named (PF-28 part 3b moves it from 400; Lead B rev 17.21). */
 const bad = (field: string, detail: string): never => problem(FIELD_ERROR_STATUS, "Check the details", detail, { code: "INVALID", fields: { [field]: detail } });

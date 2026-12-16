@@ -208,11 +208,29 @@ export class Messages implements MessagePort<Tx>, MessageWordsPort {
       // is not a JSON object is "cannot be read back", never an error for the whole read.
       const file = await this.d.files.get(firmId, fileKeyOf(firmId, id)).catch(() => null);
       if (!file || (await sha256Hex(file.bytes)) !== row.rendered_hash) return null;
-      let r: Partial<Rendered> | null = null;
+      let r: Partial<Rendered> | null;
       try { r = JSON.parse(new TextDecoder().decode(file.bytes)) as Partial<Rendered>; } catch { return null; }
       if (typeof r !== "object" || r === null || r.outboxId !== id || r.firmId !== firmId || typeof r.subject !== "string" || typeof r.text !== "string") return null;
       return { subject: r.subject, text: r.text };
     }));
+  }
+
+  /** QA-603: the From name each of a firm's messages went out with, read back from its stored file (checked as storedWords
+   *  checks it). A message whose file cannot be read back is left out; the caller says what it shows then. */
+  async storedFromNames(firmIdIn: string, outboxIds: string[]): Promise<Map<string, string>> {
+    const { firmId } = firmScope(firmIdIn), out = new Map<string, string>();
+    const ids = [...new Set(outboxIds.filter((x) => /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(x)).map((x) => x.toLowerCase()))];
+    if (!ids.length) return out;
+    // Review n2: the hashes in one short read, then the files in parallel outside any transaction.
+    const rows = await withFirm(firmId, () => this.d.db.$transaction((tx) => tx.$queryRaw<{ id: string; rendered_hash: string }[]>`SELECT "id"::text AS id, "rendered_hash" FROM "msg_outbox" WHERE "firm_id" = ${firmId}::uuid AND "id" = ANY(${ids}::uuid[])`));
+    await withFirm(firmId, () => Promise.all(rows.map(async (row) => {   // the gated file store reads in this firm's scope
+      const file = await this.d.files.get(firmId, fileKeyOf(firmId, row.id)).catch(() => null);
+      if (!file || (await sha256Hex(file.bytes)) !== row.rendered_hash) return;
+      let r: Partial<Rendered> | null;
+      try { r = JSON.parse(new TextDecoder().decode(file.bytes)) as Partial<Rendered>; } catch { return; }
+      if (typeof r === "object" && r !== null && r.outboxId === row.id && r.firmId === firmId && typeof r.from?.name === "string") out.set(row.id, r.from.name);
+    })));
+    return out;
   }
 
   /** PF-19mi-2b (review nit B): whom a firm's mailbox message was written to, read back from its stored file (checked as

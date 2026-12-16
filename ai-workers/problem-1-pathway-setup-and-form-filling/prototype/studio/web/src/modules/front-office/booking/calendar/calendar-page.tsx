@@ -107,7 +107,7 @@ function Calendar({ openId }: { openId: string | null }) {
         <Seg label="View" value={view} options={[["day", "Day"], ["week", "Week"], ["list", "List"]]} onChange={(v) => set({ view: v, hour: null })} />
         <Seg label="Whose" value={whose} options={[["mine", "Mine"], ["team", "Team"]]} onChange={(v) => set({ whose: v })} title="Mine: meetings you host. Team: every booking you may see." />
         <label className="text-sm"><span className="sr-only">Host</span>
-          <select className="h-9 max-w-[16rem] truncate rounded-md border border-border bg-surface-raised px-2 text-sm" value={host} onChange={(e) => set({ host: e.target.value || null })} data-host-filter>
+          <select className="h-9 max-w-[16rem] truncate rounded-lg border border-border bg-surface-raised px-2 text-sm" value={host} onChange={(e) => set({ host: e.target.value || null })} data-host-filter>
             <option value="">Host: anyone</option>{hosts.map(([hid, name]) => <option key={hid} value={hid}>{name}</option>)}
           </select></label>
         <Button variant="outline" size="sm" onClick={() => set({ date: null, hour: null })}>Today</Button>
@@ -136,7 +136,7 @@ function Calendar({ openId }: { openId: string | null }) {
 
 function Seg<T extends string>({ label, value, options, onChange, title }: { label: string; value: T; options: [T, string][]; onChange: (v: T) => void; title?: string }) {
   return (
-    <div role="group" aria-label={label} title={title} className="inline-flex overflow-hidden rounded-md border border-border">
+    <div role="group" aria-label={label} title={title} className="inline-flex overflow-hidden rounded-lg border border-border">
       {options.map(([v, l]) => <button key={v} type="button" aria-pressed={value === v} onClick={() => onChange(v)} className={cn("min-h-9 px-3 text-sm outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50", value === v ? "bg-primary/10 font-semibold text-text-link" : "bg-surface-raised text-text")}>{l}</button>)}
     </div>
   );
