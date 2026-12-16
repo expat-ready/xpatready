@@ -20,6 +20,10 @@ ok("QA-282 fail: the file address opened in a browser while signed out → 401 a
   page.status === 401 && page.type.startsWith("text/html") && /<h1>Sign in to open this<\/h1>/.test(page.text) && /<a href="\/sign-in">Sign in<\/a>/.test(page.text) && !/"status"\s*:\s*401/.test(page.text), page);
 const app = await get(FILE, "*/*"), json = await get(FILE, "application/json");
 ok("QA-282 pass: the app's own calls (any type, or JSON) still get the 401 problem answer", [app, json].every((r) => r.status === 401 && r.type.startsWith("application/problem+json") && JSON.parse(r.text).status === 401), [app, json]);
+ok("QA-282 pass (review Nit 2): the page says the answer's own words, escaped", /<p>[^<]*[A-Za-z][^<]*<\/p>/.test(page.text) && !/<script/i.test(page.text));
+const client = await get("/api/portal/me", BROWSER);
+ok("QA-282 fail (break B2): a client's portal address opened signed out gets the page with no staff Sign in link (a client has no staff account)",
+  client.status === 401 && (client.type.startsWith("text/html") && !/href="\/sign-in"/.test(client.text) && /Open it again from the link or page you were given\./.test(client.text)), { status: client.status, type: client.type, text: client.text.slice(0, 300) });
 const notFound = await get("/api/no-such-route-qa282", BROWSER);
 ok("QA-282 pass: only a 401 becomes the page; another refusal keeps its own answer (an unknown API address: not the sign-in page)", notFound.status !== 401 && !/Sign in to open this/.test(notFound.text), { status: notFound.status, type: notFound.type });
 
