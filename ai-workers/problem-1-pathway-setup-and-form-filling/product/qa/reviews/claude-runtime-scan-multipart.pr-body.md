@@ -72,3 +72,10 @@ Mutation: withScannedCaseFile's `scan.scanOne` call removed -> check_scan_multip
 
 **Questions**
 * Question for the tech lead: should a client's upload through the multipart routes carry door CLIENT_LINK instead of STAFF (Nit 1)? My recommendation: yes, as a small follow-up row with a pass and a fail test, not in this PR (a code push here costs a new review round).
+
+**CI red on 6be703a, fixed (16 Dec).** `parts (5)` failed on `check_csd5_preview.ts` DW1 (22/23, twice): it expected the preview link of a file stored by the multipart route to say `NOT_SCANNED`. That was the fault this row removes; with FILE-PROBLEMS (#5577) on main the link reads the scan record, so it now says `CLEAN`. A code cause, not a random failure. Tests only, no app code:
+* `tests/check_csd5_preview.ts` DW1: expects `CLEAN`.
+* `tests/check_file_problems.ts` FP4 (same cause; its setup asserted that a multipart file has no scan record): the record is taken away by SQL, to stand for a file stored before this change (SCAN-BACKFILL's case), and FP4 still proves such a file says `NOT_SCANNED`, never a false `CLEAN`.
+* `tests/check_scan_multipart.ts` SM1 (the reviewer's Nit 2, taken with this push): asserts the preview link says `CLEAN`.
+* These two older suites are outside the brief's "Touches" list: they asserted the old behaviour, so the row cannot go green without them. Said here rather than done silently.
+* `run-suites.sh --only "check_scan_multipart.ts check_csd5_preview.ts check_file_problems.ts check_csd5_preview_browser.ts"`: 17/17, 23/23, 18/18, 54/54.

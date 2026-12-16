@@ -50,8 +50,8 @@ await main("SCAN-MULTIPART", "a file stored by the multipart routes is scanned l
   const a = await onCase(Buffer.from(textPdf(["SYNTHETIC SPECIMEN - SCAN-MULTIPART clean file", run])), `smp-clean-${run}.pdf`);
   ok("SCAN-MULTIPART SM1 pass: a clean PDF stored by the multipart route (201) has its scan record, door STAFF, CLEAN when the route answers", a.status === 201 && scanOf(a.id) === "STAFF|CLEAN", { status: a.status, scan: scanOf(a.id) });
   const a1 = await bytesOf(a.id), a2 = await link(a.id);
-  // The preview link's scan label ("CLEAN" rather than "NOT_SCANNED") is FILE-PROBLEMS' (#5577), which reads this record.
-  ok("SCAN-MULTIPART SM1 pass: once CLEAN its bytes are served (200) and its preview link opens (200)", a1.status === 200 && a2.status === 200, { bytes: a1.status, link: a2.status, scan: a2.body?.scan });
+  // The preview link's scan label reads this record (FILE-PROBLEMS, #5577): "CLEAN", never "NOT_SCANNED".
+  ok("SCAN-MULTIPART SM1 pass: once CLEAN its bytes are served (200) and its preview link opens (200) saying CLEAN, not NOT_SCANNED", a1.status === 200 && a2.status === 200 && a2.body?.scan === "CLEAN", { bytes: a1.status, link: a2.status, scan: a2.body?.scan });
 
   // ---- SM2: the checklist line's multipart route
   type Line = { id: string; state: string; version: number; documents: { id: string; current: boolean }[] };
