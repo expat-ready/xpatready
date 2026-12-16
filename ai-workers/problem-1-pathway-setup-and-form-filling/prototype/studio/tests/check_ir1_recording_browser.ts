@@ -7,6 +7,10 @@
 //      page's Submission to IRCC section) show none of the demo chrome strings (CHROME below); the Content area shows no
 //      pill, box or Demo menu; the sign-in card shows no "Local stand-in". The hand-off still moves the film to the client.
 //   3. `?recording=off`: all of it is back.
+//   IR-1c (founder via the desk, 16 Dec 06:12 IST; Lead 4): with recording on, no "Sample data" ribbon
+//      ([data-sample-ribbon]) on a configuration page (the Content area), a firm page (the signed-in staff frame) and a
+//      client page (the client's questionnaire), its CSS variable cleared and the header at the very top (no empty gap);
+//      off (1 and 3), the ribbon is there once and pushes the header down (the control).
 //   4. The same copy restarted with PLATFORM_ENVIRONMENT=production (every required setting made by this run, never a
 //      real key), recording off: no pill, no box, no "Local stand-in" (IR-1 widened).
 // Loads the finished story (reset first) on its own copy. US$0, no model call, never :4400. Screenshots (git-ignored):
@@ -52,6 +56,16 @@ const CHROME: [string, RegExp][] = [
 const chromeIn = (text: string) => CHROME.filter(([, re]) => re.test(text)).map(([w]) => w);
 /** The page's visible words, the toast region included (the notice lives outside the routes). */
 const words = (p: Page) => p.evaluate(() => document.body.innerText);
+/** IR-1c: the Sample data ribbon on this page — how many, its CSS variable and the frame header's top edge (px). */
+const ribbonOf = (p: Page) => p.evaluate(() => {
+  const head = document.querySelector("header[data-app-name]") ?? document.querySelector("header");
+  return { ribbons: document.querySelectorAll("[data-sample-ribbon]").length, cssVar: document.documentElement.style.getPropertyValue("--sample-ribbon-h"), headTop: head ? Math.round(head.getBoundingClientRect().top) : -1 };
+});
+type Ribbon = Awaited<ReturnType<typeof ribbonOf>>;
+/** IR-1c, recording on: no ribbon, its variable cleared, the header at the very top. */
+const noRibbon = (r: Ribbon) => r.ribbons === 0 && r.cssVar === "" && r.headTop === 0;
+/** IR-1c, recording off (the control): one ribbon, and the header sits below it. */
+const oneRibbon = (r: Ribbon) => r.ribbons === 1 && r.headTop > 0;
 const settle = (p: Page) => p.waitForResponse((r) => r.url().endsWith("/api/demo/status"), { timeout: 30_000 }).then((r) => r.status(), () => -1);
 
 /** The Content area at "/content" (IR-12: "/" is the front door now): the pill, the box, the Demo menu. */
@@ -64,7 +78,7 @@ async function content(ctx: BrowserContext, shot: string, query = "") {
   const answered = await status;
   await p.waitForTimeout(700);
   const text = await words(p);
-  const r = { header, answered, url: p.url(), picker: await p.locator("[data-person-picker]").count(), acting: /Acting as/.test(text), pill: /Prototype · demo workspace/.test(text), box: await p.locator("[data-demo-footer]").count(), demoMenu: await p.getByRole("button", { name: /^Demo/ }).count(), errors };
+  const r = { header, answered, url: p.url(), ribbon: await ribbonOf(p), picker: await p.locator("[data-person-picker]").count(), acting: /Acting as/.test(text), pill: /Prototype · demo workspace/.test(text), box: await p.locator("[data-demo-footer]").count(), demoMenu: await p.getByRole("button", { name: /^Demo/ }).count(), errors };
   await p.screenshot({ path: join(SHOTS, `ir1-content-${shot}-1440.png`) });
   await p.close();
   return r;
@@ -93,7 +107,7 @@ async function staffFrame(ctx: BrowserContext, token: string, shot: string, quer
   const work = await p.getByRole("navigation", { name: "Work", exact: true }).waitFor({ timeout: 30_000 }).then(() => true, () => false);
   const answered = await status;
   await p.waitForTimeout(700);
-  const r = { work, answered, chrome: chromeIn(await words(p)), demoNav: await p.getByRole("navigation", { name: "Demo", exact: true }).count() };
+  const r = { work, answered, ribbon: await ribbonOf(p), chrome: chromeIn(await words(p)), demoNav: await p.getByRole("navigation", { name: "Demo", exact: true }).count() };
   await p.screenshot({ path: join(SHOTS, `ir1-staff-${shot}-1440.png`) });
   await p.close();
   return r;
@@ -142,7 +156,7 @@ try {
     const hand = p.locator(`[data-handoff-to="user-P"] [data-handoff-button], [data-handoff-to="user-Q"] [data-handoff-button]`).first();
     const client = (await hand.count()) ? await hand.evaluate((e) => e.closest("[data-handoff-to]")?.getAttribute("data-handoff-to") ?? null) : null;
     const handWords = (await hand.count()) ? (await hand.innerText()).trim() : "";
-    let questionnaire: string[], arrived: boolean;
+    let questionnaire: string[], arrived: boolean, qRibbon: Ribbon;
     let via = "hand-off";
     if (!handWords) {   // the finished story may show no hand-off now: the client opens the questionnaire as Client A
       via = "address";
@@ -158,11 +172,12 @@ try {
       arrived = await p.waitForURL(/\/questionnaire/, { timeout: 30_000 }).then(() => true, () => false);
       await p.getByText(/parts done/).first().waitFor({ timeout: 60_000 }).catch(() => undefined);
       questionnaire = chromeIn(await words(p));
+      qRibbon = await ribbonOf(p);
       await p.screenshot({ path: join(SHOTS, `ir1-s9-questionnaire-${shot}-1440.png`) });
     }
     const actor = await p.evaluate(() => localStorage.getItem("xr-actor"));
     await p.close();
-    return { via, list, casePage, submission, handWords, client, arrived, questionnaire, toast, actor, errors };
+    return { via, list, casePage, submission, handWords, client, arrived, questionnaire, qRibbon, toast, actor, errors };
   }
 
   // 1. Local, recording off: the control.
@@ -173,7 +188,10 @@ try {
   ok("IR-1 pass (local, off): the staff sign-in card shows its Local stand-in block", s1.card && s1.answered === 200 && s1.block === 1 && s1.words, s1);
   const f1 = await staffFrame(await fresh(), signIn.token ?? "", "local-off");
   ok("IR-1 pass (local, off): the signed-in staff frame shows its Work group and its Demo group", f1.work && f1.answered === 200 && f1.demoNav === 1, f1);
+  ok("IR-1c pass (local, off): the Content area shows the Sample data ribbon once, the header below it (the control)", oneRibbon(c1.ribbon), c1.ribbon);
+  ok("IR-1c pass (local, off): the signed-in staff frame shows the Sample data ribbon once, the header below it (the control)", oneRibbon(f1.ribbon), f1.ribbon);
   const w1 = await walk(ctxOff, "off");
+  ok("IR-1c pass (local, off): the client's questionnaire shows the Sample data ribbon once (the control)", oneRibbon(w1.qRibbon), w1.qRibbon);
   ok("IR-1 pass (local, off): the case page shows the demo chrome (Acting as, Simulated)", w1.casePage.includes("Acting as") && w1.casePage.includes("Simulated"), w1);
   ok("IR-1 pass (local, off): the hand-off's \"Now: … (simulated)\" notice is read by the walk (so the recording-on read is real)", /Now: .*\(simulated\)/.test(w1.toast), w1.toast);
   await ctxOff.close();
@@ -183,11 +201,13 @@ try {
   const c2 = await content(ctxOn, "local-on", "?recording=on");
   ok("IR-1 pass (recording on): the address loses ?recording=on at once", !/recording=/.test(c2.url), c2.url);
   ok("IR-1 fail (recording on): the Content area shows no pill, no Simulated people box, no Demo menu and no person picker", c2.header && c2.answered === 200 && !c2.pill && c2.box === 0 && c2.demoMenu === 0 && c2.picker === 0 && !c2.acting && !c2.errors.length, c2);
+  ok("IR-1c fail (recording on, configuration page): the Content area shows no Sample data ribbon and leaves no gap above its header", noRibbon(c2.ribbon), c2.ribbon);
   const s2 = await signInCard(ctxOn, "local-on");
   ok("IR-1 fail (recording on): the staff sign-in card shows no Local stand-in block", s2.card && s2.block === 0 && !s2.words, s2);
   const f2ctx = await fresh();
   const f2 = await staffFrame(f2ctx, signIn.token ?? "", "local-on", "?recording=on");
   ok("IR-1 fail (recording on): the signed-in staff frame shows none of the demo chrome strings (Acting as, Release 1 screens included) and no Demo group; its Work group stays", f2.work && f2.chrome.length === 0 && f2.demoNav === 0, f2);
+  ok("IR-1c fail (recording on, firm page): the signed-in staff frame shows no Sample data ribbon and leaves no gap above its header", noRibbon(f2.ribbon), f2.ribbon);
   await f2ctx.close();
   const w2 = await walk(ctxOn, "on");
   ok("IR-1 fail (recording on, screen 8): the case list shows none of the demo chrome strings", w2.list.length === 0, w2.list);
@@ -195,11 +215,13 @@ try {
   ok("IR-1 fail (recording on, screen 10): the Submission to IRCC section shows none of the demo chrome strings", w2.submission.length === 0, w2.submission);
   ok(`IR-1 pass (recording on): the client's questionnaire is reached (by ${w2.via}) as the client${w2.handWords ? ", the hand-off's words without (simulated)" : ""}`, w2.arrived && !!w2.handWords && !/simulated/i.test(w2.handWords) && w2.actor === w2.client, { via: w2.via, hand: w2.handWords, arrived: w2.arrived, actor: w2.actor, client: w2.client });
   ok("IR-1 fail (recording on, screen 9): the client's questionnaire (toast included) shows none of the demo chrome strings", w2.arrived && w2.questionnaire.length === 0 && !/simulated/i.test(w2.toast), { found: w2.questionnaire, toast: w2.toast });
+  ok("IR-1c fail (recording on, client page): the client's questionnaire shows no Sample data ribbon and leaves no gap above its header", w2.arrived && noRibbon(w2.qRibbon), w2.qRibbon);
   ok("IR-1 pass (recording on): no script error on the walk", w2.errors.length === 0, w2.errors);
 
   // 3. `?recording=off`: all of it is back, in the same browser.
   const c3 = await content(ctxOn, "local-back", "?recording=off");
   ok("IR-1 pass (recording off again): the pill, the box and the Demo menu are back; the address loses the word", c3.pill && c3.box === 1 && c3.demoMenu === 1 && !/recording=/.test(c3.url), c3);
+  ok("IR-1c pass (recording off again): the Sample data ribbon is back, once, the header below it", oneRibbon(c3.ribbon), c3.ribbon);
   const s3 = await signInCard(ctxOn, "local-back");
   ok("IR-1 pass (recording off again): the Local stand-in block is back", s3.block === 1, s3);
   const w3 = await walk(ctxOn, "back");
