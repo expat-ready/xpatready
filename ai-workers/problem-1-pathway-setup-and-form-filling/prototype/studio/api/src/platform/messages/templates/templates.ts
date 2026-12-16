@@ -82,8 +82,11 @@ export function fillValues(recordType: RecordType, raw: Record<string, RawValue>
   return Object.fromEntries(FIELDS[recordType].map((f) => [f.key, formatValue(f.kind ?? "text", f.key === "today" ? { at: o.now } : (raw[f.key] ?? null), o.zone)]));
 }
 
-// PF-28 A2 (R1.10): the message's own limit (refusals': its length in UTF-16 units, LIMITS.body) is read here, so an over-long
-// body is named on its field before the subject's rule; the subject keeps an outer bound, refusals() the rest.
+// PF-28 A2 (R1.10): the message's own limit (refusals': its length in characters, LIMITS.body; QA-759: a character is a
+// code point, as zod's max counts it, never a UTF-16 unit) is read here, so an over-long body is named on its field before
+// the subject's rule; the subject keeps an outer bound, refusals() the rest.
+/** QA-759: a length a person counts: characters (code points), so an emoji is one. */
+export const charCount = (s: string) => Array.from(s).length;
 export const PublishBody = strict({ subject: z.string().max(LIMITS.subject + 1000), body: z.string().max(LIMITS.body), baseVersion: z.number().int().min(0) });
 export const PreviewBody = strict({ subject: z.string().max(LIMITS.subject + 1000), body: z.string().max(LIMITS.body), leadId: z.string().max(100).optional(), caseId: z.string().max(100).optional() });
 export const RecordsQuery = strict({ q: z.string().max(100).optional() });
@@ -138,11 +141,11 @@ export class TemplatesService {
     const out: Record<string, string> = {};
     const s = subject.trim();
     if (!s) out.subject = "Write a subject.";
-    else if (s.length > LIMITS.subject) out.subject = `The subject is ${s.length} characters; at most ${LIMITS.subject}.`;
+    else if (charCount(s) > LIMITS.subject) out.subject = `The subject is ${charCount(s)} characters; at most ${LIMITS.subject}.`;
     else if (/[\u0000-\u001f\u007f-\u009f\u2028\u2029]/.test(s)) out.subject = "The subject must be one line.";
     else if (LONE_SURROGATE.test(s)) out.subject = "The subject holds a broken character: retype it.";
     if (!body.trim()) out.body = "Write the message.";
-    else if (body.length > LIMITS.body) out.body = `The message is ${body.length} characters; at most ${LIMITS.body}.`;
+    else if (charCount(body) > LIMITS.body) out.body = `The message is ${charCount(body)} characters; at most ${LIMITS.body}.`;
     // Line breaks and tabs only (break m1, m3): a control character or a broken one is refused, never stored or mangled.
     else if (/[\u0000-\u0008\u000b-\u001f\u007f-\u009f]/.test(body)) out.body = "The message holds a control character: remove it.";
     else if (LONE_SURROGATE.test(body)) out.body = "The message holds a broken character: retype it.";
