@@ -3,7 +3,14 @@
 // stored; signed in as the demo picker's Case officer; signed in to the Sample firm as its Owner through the firm's own
 // sign-in card), and lists every failing address under its cause, QA-1340 to QA-1349, with a total. A fault with no row
 // yet (an error page, a blank page, the simulated-person frame for a signed-out visitor outside Cases and Content) is listed
-// as NEW, so it cannot come back unseen. Fails today on the ten rows; passes when no address fails.
+// as NEW, so it cannot come back unseen.
+// What the exit code counts (the tech lead on #7414, 16 Dec 17:27 IST): the Major causes QA-1342 and QA-1343, and NEW.
+//   * QA-1340 and QA-1341 are "judged on staging only": the simulated-person frame stays on a Local copy
+//     (STRAY-SIGNIN-GATE), so on a Local copy they are listed under that heading and left out of the exit code; on any
+//     other copy they count. The gate lane's own test proves the gate.
+//   * QA-1344 to QA-1349 are "listed, not counted (no row yet)": printed with their counts until each has a backlog
+//     row; the PR that fixes one takes it out of NO_ROW_YET below, and it counts from then on.
+// Fails today on QA-1342 and QA-1343; exit 0 when no counted address fails.
 // The addresses are the sweep's own (its table, §4), kept here by area and kind; ":case" is a real case id read from the
 // copy's Cases list, ":a300" a 300-letter id. Each cause's rule is the row's "Expected", judged from what is on screen:
 //   QA-1340  signed out, an address under /cases draws the simulated-person frame (no sign-in, no Page not found)
@@ -23,7 +30,7 @@
 //   zsh tools/isolated.sh qa_stray 4471 start --ttl 60 AI_LIVE=off PLATFORM_IDENTITY=local PLATFORM_SYSTEM_IDENTITY=local PLATFORM_SAMPLE_SEED=on PLATFORM_ENVIRONMENT=local \
 //     && trap 'zsh tools/isolated.sh qa_stray 4471 stop' EXIT && bash tools/demo-golden.sh 4471 && node tests/qa/check_stray_addresses_1216.cjs 4471
 // STRAY_ONLY="/cases /book" limits the run to addresses starting with one of these (a quick look). STRAY_JSON=<file> writes
-// every observation. STRAY_WORKERS=<n> pages at once (default 6). Exit 0 no address fails · 1 some fail · 2 it could not run.
+// every observation. STRAY_WORKERS=<n> pages at once (default 6). Exit 0 no counted address fails · 1 some do · 2 it could not run.
 const path = require("path"), fs = require("fs");
 const STUDIO = path.resolve(__dirname, "../..");
 const { chromium } = require(STUDIO + "/node_modules/playwright");
@@ -115,6 +122,8 @@ const ROWS = {
   "QA-1349": [2, "Minor", "/_throw is not Page not found on the copy"],
   NEW: [0, "no row yet", "an error page, a blank page, or the simulated-person frame for a signed-out visitor outside Cases and Content"],
 };
+const STAGING_ONLY = ["QA-1340", "QA-1341"];   // left out of the exit code on a Local copy only
+const NO_ROW_YET = ["QA-1344", "QA-1345", "QA-1346", "QA-1347", "QA-1348", "QA-1349"];   // a fix PR removes its cause from this list
 const STATES = ["out", "officer", "owner"], STATE_NAME = { out: "signed out", officer: "Case officer (picker)", owner: "firm Owner" };
 
 /** What one page load shows, read from the screen once it has stopped changing. */
@@ -238,6 +247,9 @@ function judge(row, linked) {
       console.log(`STOP  setup: picker stored ${JSON.stringify(Object.keys(stores.officer.local))}, the firm sign-in stored ${JSON.stringify(Object.keys(stores.owner.session))}, cases listed ${ids.length} (a golden copy started with PLATFORM_IDENTITY=local? see the header)`); process.exit(2);
     }
     const caseId = ids[ids.length - 1];
+    // a Local copy says so itself (the read demo-golden.sh makes before it resets one)
+    const local = await fetch(`${BASE}/api/demo/golden`, { headers: { "x-actor": "user-A" } }).then((r) => r.json()).then((v) => !!v && v.allowed === true).catch(() => false);
+    const aside = (cause) => local && STAGING_ONLY.includes(cause) ? "judged on staging only" : NO_ROW_YET.includes(cause) ? "listed, not counted (no row yet)" : "";
     // QA-1348's other half: where web/src still links to /settings/team
     const linked = [];
     (function walk(d) { for (const e of fs.readdirSync(d, { withFileTypes: true })) { const f = path.join(d, e.name); if (e.isDirectory()) walk(f); else if (/\.tsx?$/.test(e.name) && /["'`]\/settings\/team["'`]/.test(fs.readFileSync(f, "utf8"))) linked.push(path.relative(STUDIO, f)); } })(path.join(STUDIO, "web", "src"));
@@ -245,7 +257,7 @@ function judge(row, linked) {
     const rows = TABLE.flatMap(([area, kind, list]) => list.split(" ").map((x) => ({ area, kind, caseId, address: x.replace(":case", caseId).replace(":a300", "a".repeat(300)) })))
       .filter((r) => !ONLY.length || ONLY.some((o) => r.address.toLowerCase().startsWith(o.toLowerCase())));
     const all = TABLE.reduce((n, t) => n + t[2].split(" ").length, 0);
-    console.log(`stray addresses replay on ${BASE}: ${rows.length} of the sweep's ${all} addresses, each opened ${STATES.length} ways (${rows.length * STATES.length} page loads, ${WORKERS} at once); a real case id from the copy: ${caseId}`);
+    console.log(`stray addresses replay on ${BASE}: ${rows.length} of the sweep's ${all} addresses, each opened ${STATES.length} ways (${rows.length * STATES.length} page loads, ${WORKERS} at once); a real case id from the copy: ${caseId}; ${local ? "a Local copy" : "not a Local copy"}`);
     const jobs = rows.flatMap((r) => STATES.map((s) => [r, s])); let next = 0, n = 0;
     await Promise.all(Array.from({ length: WORKERS }, async () => {
       for (;;) {
@@ -262,15 +274,22 @@ function judge(row, linked) {
     await Promise.all(Array.from({ length: WORKERS }, async () => {
       for (;;) { const job = again[next++]; if (!job) return; const [r, s] = job; r[s] = await look(browser, s, r.address, stores, true).catch((e) => ({ see: "LOAD FAILED", words: String(e && e.message || e).split("\n")[0].slice(0, 120) })); }
     }));
-    const groups = Object.fromEntries(Object.keys(ROWS).map((k) => [k, []])); let marks = 0;
-    for (const r of rows) { r.marks = judge(r, linked); if (r.marks.length) fail++; for (const m of r.marks) { marks++; groups[m.cause].push(`  ${r.address.length > 90 ? r.address.slice(0, 60) + `…(${r.address.length} letters)` : r.address}  [${r.kind}]  ${m.note}`); } }
-    for (const [cause, [was, sev, line]] of Object.entries(ROWS)) {
-      const g = groups[cause]; if (cause === "NEW" && !g.length) continue;
-      console.log(`\n${g.length ? "FAIL" : "PASS"}  ${cause} (${sev}): ${line} — ${g.length} address${g.length === 1 ? "" : "es"} (16 Dec: ${was})`);
-      for (const l of g) console.log(l);
+    const groups = Object.fromEntries(Object.keys(ROWS).map((k) => [k, []])); let marks = 0, seen = 0;
+    for (const r of rows) {
+      r.marks = judge(r, linked); if (r.marks.length) seen++; if (r.marks.some((m) => !aside(m.cause))) fail++;
+      for (const m of r.marks) { marks++; groups[m.cause].push(`  ${r.address.length > 90 ? r.address.slice(0, 60) + `…(${r.address.length} letters)` : r.address}  [${r.kind}]  ${m.note}`); }
     }
+    const print = (cause) => {
+      const [was, sev, line] = ROWS[cause], g = groups[cause]; if (cause === "NEW" && !g.length) return;
+      console.log(`\n${!g.length ? "PASS" : aside(cause) ? "SEEN" : "FAIL"}  ${cause} (${sev}): ${line} — ${g.length} address${g.length === 1 ? "" : "es"} (16 Dec: ${was})`);
+      for (const l of g) console.log(l);
+    };
+    const causes = Object.keys(ROWS);
+    console.log("\n== counted in the exit code"); causes.filter((c) => !aside(c)).forEach(print);
+    for (const h of ["judged on staging only", "listed, not counted (no row yet)"]) { const cs = causes.filter((c) => aside(c) === h); if (cs.length) { console.log(`\n== ${h}`); cs.forEach(print); } }
     if (process.env.STRAY_JSON) fs.writeFileSync(process.env.STRAY_JSON, JSON.stringify(rows.map((r) => ({ ...r, caseId: undefined, out: { see: r.out.see, words: r.out.words, at: r.out.at }, officer: { see: r.officer.see, words: r.officer.words, at: r.officer.at }, owner: { see: r.owner.see, words: r.owner.words, at: r.owner.at } })), null, 1));
-    console.log(`\nTOTAL: ${fail} of ${rows.length} addresses fail, ${rows.length - fail} pass; ${marks} marks from ${Object.values(groups).filter((g) => g.length).length} causes (16 Dec: 252 of 659 fail, 282 marks, 10 causes)`);
+    console.log(`\nTOTAL: ${seen} of ${rows.length} addresses show a fault, ${rows.length - seen} show none; ${marks} marks from ${Object.values(groups).filter((g) => g.length).length} causes (16 Dec: 252 of 659, 282 marks, 10 causes)`);
+    console.log(`COUNTED: ${fail} of ${rows.length} addresses fail a counted cause (${causes.filter((c) => !aside(c)).join(", ")})`);
     console.log(`${fail ? "FAIL" : "PASS"}: ${fail} failed`);
   } finally { await browser.close(); }
   process.exit(fail ? 1 : 0);
