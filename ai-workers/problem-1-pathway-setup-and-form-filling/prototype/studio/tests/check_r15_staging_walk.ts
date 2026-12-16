@@ -43,8 +43,10 @@
 // The video shows what a person watching a real sign-in sees: the email, dots for the password, the 6-digit code (spent
 // when used) and the email again under the code field; nothing printed holds any of them: a film line is fixed words
 // only, never text read from the page or its address (a stop names the step and one of a few known states), never an
-// error's own words, and passes through scrub() as a backstop. The password must stay dots: the field is a password
-// field before and after typing, and no visible text or title holds the password, or the film stops. A step that does
+// error's own words, and a line scrub() would have to change is withheld whole. The film is watched from its first
+// frame to its last (an observer in the page and a look every 150 ms): a password field that stops being one, the
+// password anywhere in the page (text, a value, an attribute, the title; any case or spacing), or an authenticator
+// set-up step or key, even for a moment, fails the film. A step that does
 // not pass is a FAIL and exit 1, whatever WALK_GATE says (a secret of the wrong shape and SMOKE_INSECURE=1 too): a film
 // run exists only for its video. A film that failed is deleted, never kept (break M1: a stop can show what no film
 // should, such as the authenticator set-up key; the recording ends the moment that step shows). It waits (up to about
@@ -220,12 +222,13 @@ async function film(): Promise<number> {
   const OUT = process.env.WALK_FILM || join(import.meta.dirname, "..", "var", "staging-walk-film"), FILE = join(OUT, "film-signin.webm");
   const SIZE = { width: 1440, height: 900 };
   const typed: string[] = [EMAIL, PASSWORD];   // and every code made: none may reach a printed line
-  // A backstop only (film lines are fixed words): each value and its address form, the longest first.
-  const scrub = (w: string) => typed.flatMap((v) => [v, encodeURIComponent(v)]).sort((a, b) => b.length - a.length).reduce((t, v) => t.split(v).join("<hidden>"), w);
+  // A backstop only (film lines are fixed words): a line holding a value, or its address form, is withheld whole and
+  // fails the film (break r2 n3: a line with a part replaced tells the part by elimination).
   let failed = 0;
-  const ok = (w: string) => console.log(scrub(`PASS  film: ${w}`));
-  const fail = (w: string) => { failed++; console.log(scrub(`FAIL  film: ${w}`)); };
-  const end = async () => { await browser.close().catch(() => undefined); console.log(scrub(failed ? `staging film: ${failed} step(s) did not pass against ${BASE}: no film to use` : `staging film: recorded against ${BASE}: ${FILE}`)); return failed ? 1 : 0; };
+  const say = (w: string) => { if (typed.some((v) => w.includes(v) || w.includes(encodeURIComponent(v)))) { failed++; console.log("FAIL  film: a line was withheld (it held a secret value)"); } else console.log(w); };
+  const ok = (w: string) => say(`PASS  film: ${w}`);
+  const fail = (w: string) => { failed++; say(`FAIL  film: ${w}`); };
+  const end = async () => { await browser.close().catch(() => undefined); say(failed ? `staging film: ${failed} step(s) did not pass against ${BASE}: no film to use` : `staging film: recorded against ${BASE}: ${FILE}`); return failed ? 1 : 0; };
   const gap = launchLib.videoGap();
   if (gap) { fail(`${gap}: nothing was opened and nobody signed in`); return end(); }
   mkdirSync(OUT, { recursive: true });
@@ -236,6 +239,17 @@ async function film(): Promise<number> {
     await new Promise((r) => setTimeout(r, Math.max(200, ((step + 1) * 30 - now) * 1000 + 300)));
   }
   const ctx = await browser.newContext({ viewport: SIZE, colorScheme: "light", ignoreHTTPSErrors: false, recordVideo: { dir: OUT, size: SIZE } });
+  // The watch inside the page (break r2 n1, n2), from before its first script: an authenticator set-up step or key that
+  // appears, or a field that was a password field and is not one now, even for a moment, is remembered.
+  // (Script text, not functions: tsx's compiler adds a helper to a function that the page does not have.)
+  await ctx.addInitScript({ content: `(() => {
+    const look = () => {
+      if (document.querySelector('[data-step="set-up"], [data-set-up-key]')) window.xrFilmSaw = window.xrFilmSaw || "set-up";
+      for (const e of document.querySelectorAll("input")) { if (e.type === "password") e.xrWasPassword = true; else if (e.xrWasPassword) window.xrFilmSaw = window.xrFilmSaw || "password"; }
+    };
+    new MutationObserver(look).observe(document, { subtree: true, childList: true, attributes: true, attributeFilter: ["type", "data-step", "data-set-up-key"] });
+    document.addEventListener("DOMContentLoaded", look);
+  })();` });
   const q = await ctx.newPage(), video = q.video();
   const pageErrors: number[] = [];
   q.on("pageerror", () => pageErrors.push(1));
@@ -247,8 +261,25 @@ async function film(): Promise<number> {
     return (await has("[data-home]")) ? "Home" : (await has('[data-step="set-up"]')) ? "the authenticator set-up step" : (await has('[data-step="code"]')) ? `the code step${(await has("[data-sign-in-error]")) ? ", with a refusal" : ""}`
       : (await q.getByRole("heading", { name: "Sign in to your firm" }).count().catch(() => 0)) ? `the sign-in card${(await has("[data-sign-in-error]")) ? ", with a refusal" : ""}` : "another page";
   };
-  /** The password stays dots: nothing visible, and not the title, holds it (break m1). */
-  const hidden = async () => (await q.getByText(PASSWORD).count()) === 0 && !(await q.title()).includes(PASSWORD);
+  /** What the film must never show, now or (the page's own watch) at any moment before: "password" when a password
+   *  field stopped being one or the password is anywhere in the page but a password field (text, a value, a placeholder
+   *  or any attribute, the title; any case, any spacing), "set-up" for an authenticator set-up step or key; else "". */
+  const LOOK = `(pw) => {
+    if (window.xrFilmSaw) return window.xrFilmSaw;
+    if (document.querySelector('[data-step="set-up"], [data-set-up-key]')) return "set-up";
+    const fold = (t) => String(t).toLowerCase().replace(/\\s+/g, ""), f = fold(pw);
+    if ([document.documentElement.outerHTML, document.body ? document.body.innerText : "", document.title].some((t) => fold(t).includes(f))) return "password";
+    for (const i of document.querySelectorAll("input, textarea")) if (i.type !== "password" && fold(i.value).includes(f)) return "password";
+    return "";
+  }`;
+  // As an expression through the browser's own protocol (no eval in the page, so the page's content policy cannot blind it).
+  const look = () => q.evaluate<string>(`(${LOOK})(${JSON.stringify(PASSWORD)})`);
+  let saw = "", watching = true;
+  /** Looked at every 150 ms for the whole film; a set-up step ends the recording at once. */
+  /** A step's own look (`must`) that cannot read the page fails the film: a blind watch proves nothing. */
+  const seen = async (must = false) => { if (!saw && watching) { saw = await look().catch(() => (must ? "blind" : "")); if (saw === "set-up") { watching = false; await ctx.close().catch(() => undefined); } } return saw; };
+  const watch = setInterval(() => { void seen(); }, 150);
+  const SAW: Record<string, string> = { password: "the page showed the password in clear, or a password field stopped being one", "set-up": "the page showed an authenticator set-up step or key; the recording was ended at once", blind: "the watch could not look at the page, so nothing says the film shows only a sign-in" };
   let at = "opening the sign-in page", inSession = false;
   try {
     if (!inBudget()) throw new Error("budget");
@@ -265,18 +296,16 @@ async function film(): Promise<number> {
     at = "typing the password";
     if ((await password.getAttribute("type")) !== "password") throw new Error("not a password field");   // dots, or nothing is typed
     await password.click(); await password.pressSequentially(PASSWORD, { delay: 55 });
-    at = "keeping the password as dots";
-    if ((await password.getAttribute("type")) !== "password" || !(await hidden())) throw new Error("password shown");
+    if ((await password.getAttribute("type")) !== "password" || (await seen(true))) throw new Error("watch");
     await hold(700);
-    if ((await password.getAttribute("type")) !== "password" || !(await hidden())) throw new Error("password shown");
+    if ((await password.getAttribute("type")) !== "password" || (await seen(true))) throw new Error("watch");
     at = "pressing Next";
     await q.getByRole("button", { name: "Next", exact: true }).click();
     inSession = true;   // from here a session may exist
     const next = await Promise.race([q.locator('[data-step="code"]').waitFor({ timeout: 30_000 }).then(() => "code"), q.locator('[data-step="set-up"]').waitFor({ timeout: 30_000 }).then(() => "set-up")]).catch(() => "none");
-    if (next === "set-up") { await ctx.close().catch(() => undefined); at = "the code step (the page asked to set up an authenticator instead; the recording was ended at once)"; throw new Error("set-up"); }
+    if (next === "set-up") { saw ||= "set-up"; watching = false; await ctx.close().catch(() => undefined); throw new Error("watch"); }
     if (next !== "code") throw new Error("timeout");
-    at = "keeping the password as dots";
-    if (!(await hidden())) throw new Error("password shown");
+    if (await seen(true)) throw new Error("watch");
     ok("the email and the password typed (the password shows as dots), Next: the code step");
     await hold(900);
     at = "typing the authenticator code";
@@ -294,22 +323,27 @@ async function film(): Promise<number> {
     }
     at = "reaching Home after the code";
     if (!home) throw new Error("no home");
-    if (!(await hidden())) { at = "keeping the password as dots"; throw new Error("password shown"); }
+    if (await seen(true)) throw new Error("watch");
     await q.waitForLoadState("networkidle", { timeout: 10_000 }).catch(() => undefined);
     ok("the authenticator code typed: Home");
     await hold(3_000);   // the film's pause on Home
+    if (await seen(true)) throw new Error("watch");
     at = "signing out";
     if (!inBudget()) throw new Error("budget");
     await q.getByRole("button", { name: "Sign out" }).click({ timeout: 15_000 });
     await card();
     inSession = false;
-    ok("Home held 3 seconds, then Sign out: the sign-in card");
     await hold(1_000);
+    if (await seen(true)) throw new Error("watch");
+    ok("Home held 3 seconds, then Sign out: the sign-in card");
   } catch (e) {
     // never an error's own words (Playwright's call log can quote what was typed): the step, the kind, a known state
     const kind = e instanceof Error && e.message === "budget" ? `past the walk's ${BUDGET_MS / 1000}-second budget` : e instanceof Error && (e.name === "TimeoutError" || e.message === "timeout") ? "timed out" : "stopped";
-    fail(`${at}: ${kind} (the page shows ${await state().catch(() => "nothing readable")})`);
+    if (!saw) fail(`${at}: ${kind} (the page shows ${await state().catch(() => "nothing readable")})`);
   } finally {
+    await seen();   // one last look before the recording ends
+    watching = false; clearInterval(watch);
+    if (saw) fail(`keeping the film to a sign-in (stopped while ${at}): ${SAW[saw] ?? "the page showed what no film should"}`);
     // as the walk: past the budget the session is left to run out
     if (inSession && inBudget()) await q.getByRole("button", { name: "Sign out" }).click({ timeout: 10_000 }).catch(() => undefined);
     await ctx.close().catch(() => undefined);   // ends the recording

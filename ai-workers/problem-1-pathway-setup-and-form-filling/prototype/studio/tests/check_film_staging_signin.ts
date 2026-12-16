@@ -18,6 +18,10 @@
 //   F8  a page that asks to set up an authenticator after the password (it would show the key): exit 1, the recording
 //       ended and deleted, the key the page showed never printed;
 //   F9  a password field that turns into a text field while typed: exit 1 before Next, no film kept (break m1);
+//   F11 the film is watched for its whole length (break r2 n1, n2): a set-up key shown for 40 ms before the code step,
+//       the password written on Home 1.5 s after it shows (in capitals, letters spaced), the password field turned to
+//       text only when Next is pressed, the password as another field's placeholder: each exit 1, no film kept;
+//   F12 a password made of the film's own words: its line is withheld whole, exit 1 (break r2 n3);
 //   F10 a secret of the wrong shape, a password under 6 characters, or SMOKE_INSECURE=1: FAIL and exit 1, nothing
 //       opened (review r1 finding 1: a film run with no film is never green);
 //   U1  an unknown option, or --film without a URL, is the usage line and exit 2 (nothing opened);
@@ -28,7 +32,7 @@
 //       while .github/workflows/staging-walk.yml has no film input, W1-W4 read the workflow with that patch applied
 //       (in a temporary folder; W0: it applies cleanly); once the workflow has the input, they read the workflow itself.
 // The film cases need Playwright's own ffmpeg (acceptance/lib/launch-options.cjs videoGap): CI installs it; a machine
-// without it prints SKIP for F1-F9 and fails in CI (a missing recorder must never pass there unseen).
+// without it prints SKIP for F1-F12 and fails in CI (a missing recorder must never pass there unseen).
 // Starts no studio server and no database; US$0, never calls a model. Run from prototype/:
 //   tsx studio/tests/check_film_staging_signin.ts
 import { spawn, spawnSync } from "node:child_process";
@@ -58,7 +62,7 @@ function totp(step: number) {
 
 // ------------------------------------------------------------------ the stubbed sign-in page
 type Ev = { n: string; at: number; [k: string]: unknown };
-type Mode = "ok" | "stuck" | "set-up" | "flip";
+type Mode = "ok" | "stuck" | "set-up" | "flip" | "set-up-blink" | "home-late" | "flip-next" | "placeholder";
 const SETUP_KEY = "SAMPLEKEYSHOWNBYTHESTUB234567";
 const page = (mode: Mode) => `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Stub sign-in (Sample)</title></head><body><main id="app"></main><script>
 const app = document.getElementById("app");
@@ -71,17 +75,20 @@ function card() {
   ev("card", { rec: localStorage.getItem("xr-demo-recording"), search: location.search });
   document.getElementById("pk").onclick = () => ev("passkey");
   ${mode === "flip" ? 'document.getElementById("pw").oninput = (x) => { x.target.type = "text"; };' : ""}
-  document.getElementById("f").onsubmit = (x) => { x.preventDefault(); const e = document.getElementById("e").value, pw = document.getElementById("pw"); ev("password", { email: e, password: pw.value, type: pw.type }); ${mode === "set-up" ? "setUp();" : "code(e);"} };
+  document.getElementById("f").onsubmit = (x) => { x.preventDefault(); const e = document.getElementById("e").value, pw = document.getElementById("pw"); ev("password", { email: e, password: pw.value, type: pw.type }); window.typedPw = pw.value;
+    ${mode === "set-up" ? "setUp();" : mode === "set-up-blink" ? "setUp(); setTimeout(() => code(e), 40);" : mode === "flip-next" ? 'pw.type = "text"; setTimeout(() => code(e), 1500);' : "code(e);"} };
 }
 function setUp() { app.innerHTML = '<div data-step="set-up"><h2>Set up your authenticator app</h2><code data-set-up-key>${SETUP_KEY}</code></div>'; ev("set-up"); }
 function code(who) {
   app.innerHTML = '<div data-step="code"><form id="c"><label>6-digit code <input data-code-field inputmode="numeric"></label><p id="who"></p><button>Verify</button></form></div>';
   document.getElementById("who").textContent = "For " + who;
+  ${mode === "placeholder" ? 'document.querySelector("[data-code-field]").placeholder = window.typedPw;' : ""}
   document.getElementById("c").onsubmit = (x) => { x.preventDefault(); ev("code", { code: document.querySelector("[data-code-field]").value }); ${mode === "stuck" ? "" : "home();"} };
 }
 function home() {
   app.innerHTML = '<header data-account><button type="button" id="o">Sign out</button></header><div data-home><h1>Home</h1><p>Sample firm (stub)</p></div>';
   ev("home");
+  ${mode === "home-late" ? 'setTimeout(() => { const p = document.createElement("p"); p.textContent = window.typedPw.toUpperCase().split("").join(" "); document.querySelector("[data-home]").append(p); }, 1500);' : ""}
   document.getElementById("o").onclick = () => { ev("out"); card(); };
 }
 card();
@@ -157,8 +164,8 @@ function webmSize(file: string): { width: number; height: number } | null {
 // ------------------------------------------------------------------ F: the film against the stub
 const gap = launchLib.videoGap();
 if (gap) {
-  if (process.env.CI) ok(`F1-F9 the film cases need Playwright's ffmpeg in CI`, false, gap);
-  else console.log(`SKIP  F1-F9 the film cases: ${gap} (CI installs it and runs them)`);
+  if (process.env.CI) ok(`F1-F12 the film cases need Playwright's ffmpeg in CI`, false, gap);
+  else console.log(`SKIP  F1-F12 the film cases: ${gap} (CI installs it and runs them)`);
 } else {
   const dir = mkdtempSync(join(tmpdir(), "film-signin-"));
   try {
@@ -192,9 +199,19 @@ if (gap) {
     const leaked2 = leaks(r2.out, r2, s2.events);
     ok("F7 a page stuck at the code step: exit 1, a FAIL naming the step and a known state, no value printed, the failed film deleted", r2.code === 1 && /^FAIL {2}film: reaching Home after the code: stopped \(the page shows the code step\)$/m.test(r2.out) && /^FAIL {2}film: the recording was deleted/m.test(r2.out) && /no film to use/.test(r2.out) && leaked2.length === 0 && kept(join(dir, "film-2")).length === 0, `exit ${r2.code}; kept ${kept(join(dir, "film-2")).join(", ") || "nothing"}; ${leaked2.join(", ") || fails(r2.out)}`);
     const leaked3 = [...leaks(r3.out, r3, s3.events), ...(r3.out.includes(SETUP_KEY) ? ["the set-up key the page showed"] : [])];
-    ok("F8 a page that asks to set up an authenticator: exit 1, the recording ended and deleted, no value and no key printed", r3.code === 1 && /^FAIL {2}film: the code step \(the page asked to set up an authenticator instead; the recording was ended at once\): stopped/m.test(r3.out) && leaked3.length === 0 && kept(join(dir, "film-3")).length === 0 && s3.events.some((e) => e.n === "set-up"), `exit ${r3.code}; kept ${kept(join(dir, "film-3")).join(", ") || "nothing"}; ${leaked3.join(", ") || fails(r3.out)}`);
+    ok("F8 a page that asks to set up an authenticator: exit 1, the recording ended and deleted, no value and no key printed", r3.code === 1 && /^FAIL {2}film: keeping the film to a sign-in \(stopped while pressing Next\): the page showed an authenticator set-up step or key; the recording was ended at once$/m.test(r3.out) && leaked3.length === 0 && kept(join(dir, "film-3")).length === 0 && s3.events.some((e) => e.n === "set-up"), `exit ${r3.code}; kept ${kept(join(dir, "film-3")).join(", ") || "nothing"}; ${leaked3.join(", ") || fails(r3.out)}`);
+    // F11: four pages that show, for a moment or late, what no film may; F12: a password of the film's own words
+    const modes = ["set-up-blink", "home-late", "flip-next", "placeholder"] as const, stubs = [];
+    for (const m of modes) stubs.push(await stub(m));
+    const s12 = await stub("stuck"), odd = JSON.stringify({ email: EMAIL, password: "reaching", totpKey });
+    const [runs, r12] = await Promise.all([Promise.all(stubs.map((x, i) => walk([x.url, "--film"], { WALK_FILM: join(dir, `film-w${i}`) }, SECRET, 240_000))), walk([s12.url, "--film"], { WALK_FILM: join(dir, "film-12") }, odd, 240_000)]);
+    await Promise.all([...stubs, s12].map((x) => x.close()));
+    const want = [/an authenticator set-up step or key/, /the password in clear/, /the password in clear/, /the password in clear/];
+    const wrong = modes.filter((_, i) => !(runs[i].code === 1 && new RegExp(`^FAIL {2}film: keeping the film to a sign-in \\(stopped while [^)]+\\): [^\\n]*${want[i].source}`, "m").test(runs[i].out) && kept(join(dir, `film-w${i}`)).length === 0 && leaks(runs[i].out, runs[i], stubs[i].events).length === 0 && !runs[i].out.includes(SETUP_KEY)));
+    ok("F11 watched for its whole length: a set-up key for 40 ms, the password late on Home in spaced capitals, the field turned to text at Next, the password as a placeholder: each exit 1, no film kept, no value printed", wrong.length === 0, wrong.map((m) => `${m}: exit ${runs[modes.indexOf(m)].code}; ${fails(runs[modes.indexOf(m)].out)}`).join(" || ").slice(0, 400));
+    ok("F12 a password made of the film's own words: the line is withheld whole, exit 1, no film kept", r12.code === 1 && /^FAIL {2}film: a line was withheld \(it held a secret value\)$/m.test(r12.out) && !/<hidden>/.test(r12.out) && !/^FAIL {2}film: [^\n]*Home after the code/m.test(r12.out) && kept(join(dir, "film-12")).length === 0, `exit ${r12.code}; ${fails(r12.out)}`);
     const leaked4 = leaks(r4.out, r4, s4.events);
-    ok("F9 a password field that turns into a text field while typed: exit 1 before Next, no film kept, no value printed", r4.code === 1 && /^FAIL {2}film: keeping the password as dots: stopped/m.test(r4.out) && !s4.events.some((e) => e.n === "password") && leaked4.length === 0 && kept(join(dir, "film-4")).length === 0, `exit ${r4.code}; kept ${kept(join(dir, "film-4")).join(", ") || "nothing"}; ${leaked4.join(", ") || fails(r4.out)}`);
+    ok("F9 a password field that turns into a text field while typed: exit 1 before Next, no film kept, no value printed", r4.code === 1 && /^FAIL {2}film: keeping the film to a sign-in \(stopped while typing the password\): the page showed the password in clear, or a password field stopped being one$/m.test(r4.out) && !s4.events.some((e) => e.n === "password") && leaked4.length === 0 && kept(join(dir, "film-4")).length === 0, `exit ${r4.code}; kept ${kept(join(dir, "film-4")).join(", ") || "nothing"}; ${leaked4.join(", ") || fails(r4.out)}`);
   } finally { rmSync(dir, { recursive: true, force: true }); }
 }
 

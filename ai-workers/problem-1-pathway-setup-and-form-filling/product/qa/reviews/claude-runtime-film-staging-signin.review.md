@@ -74,3 +74,65 @@ Reviewer: Opus 5.5 (P-303), independent of the builder. Followed the root `REVIE
 **Verdict: Changes** (under REVIEW.md §4: one open Important with a clear fix; this is not an Approve, so the PR is not labelled `review: approved`). Fix list: Finding 1 (film mode exits 1 when no film is made, the film upload uses `if-no-files-found: error`, and a test case for it). Round 2 will be a diff-only review of `git diff d3fa696e093d942f9b71715f720911d0eaa4be9d..HEAD`.
 
 Reviewer: Changes d3fa696e093d942f9b71715f720911d0eaa4be9d
+
+## Round 2
+
+0 Important, 1 Nit, 0 Pre-existing
+
+# Review, round 2 (diff only): FILM-STAGING-SIGNIN (R1.80), branch `claude/runtime-film-staging-signin` at 7d16858b3f7e2c39479b99468f3b49ba88d8e0ed
+
+Reviewer: Opus 5.5 (P-303), the same reviewer context as round 1, under root `REVIEW.md` §6.2. I read only `git diff d3fa696e093d942f9b71715f720911d0eaa4be9d..7d16858b3f7e2c39479b99468f3b49ba88d8e0ed`, not counting this file and the break report. That diff covers the walk, the test, the PR body and the new proposed workflow patch. It also takes the workflow change back out: `.github/workflows/staging-walk.yml` at the head is byte-for-byte the same as at the merge base 38e482cb. This is still a risky PR (sign-in, and a proposed CI workflow change, §5). Nothing was sent to staging or to any outside host. My temp files are under `/tmp/claude-0/s/307718573773/scratchpad/reviewer2/`.
+
+## What I ran
+* `PLAYWRIGHT_BROWSERS_PATH=…/scratchpad/pw tsx studio/tests/check_film_staging_signin.ts` (from `prototype/`): **20 PASS, "every check passed", exit 0**. That is U1, F1-F10 and W0-W4.
+* I re-ran round 1's probes (loopback only, no browser opened):
+  * `printf '{}' | … --film` now gives `FAIL  film: the secret on stdin is not a JSON object …` and **exit 1**. No value is printed.
+  * Without `--film`, `printf '{}' | …` gives the same `WARN  walk: …` line and **exit 0** as on main.
+  * Without `--film`, `SMOKE_INSECURE=1` gives the same `SKIP  walk: …` line and **exit 0** as on main.
+* I applied the workflow patch to a copy of the workflow in a temp folder. `git apply --check` passes. `yaml.safe_load` parses the result. The steps' `if:` values are `always() && !inputs.film` (screenshots) and `success() && inputs.film` (film).
+
+## Round-1 findings
+* **Finding 1 (Important, unmet claim / fail-open): fixed, at the root cause.** Each path is closed:
+  * **The secret has the wrong shape.** `check_r15_staging_walk.ts:96`: in film mode, a missing or wrong-shaped secret, or an email or password under 6 characters, is a FAIL with exit 1. This runs before anything is opened.
+  * **Staging has a self-signed certificate.** `:70`: `SMOKE_INSECURE=1` in film mode is a FAIL with exit 1.
+  * **The quiet check skips the run.** In the patched workflow this is the step's only other `exit 0` (patched workflow line 180). The step goes green, `success()` is true, and the upload step then finds no `$RUNNER_TEMP/film-signin` and fails because of `if-no-files-found: error`. The run is red.
+  * **The walk exits 1.** The step fails, `success()` is false, and the upload is skipped. The job is already red.
+  * **The film exits 0 without a saved video.** This cannot happen: a missing video is its own FAIL (`:322-326`).
+  * **Every path ends red.** So every film run that makes no video is red, the quiet-check skip included.
+  * **Tests:** F10 (`check_film_staging_signin.ts:154`) and W3 (`:220`) cover this. F10 would fail on d3fa696e's walk, which gave exit 0 there (my round-1 probe).
+  * **A `workflow_run` event is unaffected.** `inputs.film` is null there, so `!inputs.film` is true and the masked-screenshots upload runs as before. `success() && inputs.film` is false, so there is no film upload. `FILM` is empty, so the step takes the old path.
+* **Finding 2 (Nit, noisy log): fixed in the patch.** The screenshots step is `if: ${{ always() && !inputs.film }}` (W3).
+
+## The diff's other changes (the breaker's M1 and m1-m3; the breaker rules on them itself, these are my checks on the changed lines)
+* **The non-film path is unchanged.** Both new early exits (`:70`, `:96`) are guarded by `FILM`. Every other changed line is inside `film()`.
+* **A failed film is never kept (M1).**
+  * `:318-326`: the video is saved only when `failed === 0`. `video.delete()` always runs. On failure, every `*.webm` in `OUT` is removed (`OUT` always exists by then; it is made at `:231`).
+  * F7, F8 and F9 each check that the folder is empty.
+* **The recording ends at the set-up step.**
+  * `:275`: the code step and the set-up step are raced. On `set-up` the context is closed at once.
+  * The real page puts `data-step={stage.step}` with the value `"set-up"` on one element (`web/src/modules/platform/password-sign-in.tsx:147`, `:28`), so the selector matches the app.
+  * The promise that loses the race is still handled through `Promise.race`, so there is no unhandled rejection.
+  * After the close, `state()` reads "another page" (every `count()` is caught), and the `finally` sign-out fails quietly. F8 checks the line, that the key never reaches the output, and that the folder is empty.
+* **The password stays dots (m1).** `:251` `hidden()` uses `getByText`, which matches substrings, ignores case and normalises whitespace, and also checks the title. The type and `hidden()` are checked after typing, again before Next, at the code step and at Home. F9 checks this, and also that the password was never submitted.
+* **Stop lines use fixed words (m2).**
+  * `:245` `state()` returns one of five fixed phrases.
+  * Inside `film()`, nothing calls `pageState`, `innerText` or the page address any more. The remaining calls are in the walk's own path, which this diff does not touch.
+  * `scrub()` (`:224`) works longest value first and includes each value's encoded form. It is now only a backstop.
+* **The test's own isolation.** `walk()` now drops an inherited `WALK_FILM`, `WALK_SHOTS` and `SMOKE_INSECURE` before it applies a case's own environment. Correct.
+* **W0 reads the workflow correctly.** It reads the workflow itself once the workflow has the input, and the patch applied in a temp folder otherwise. If the patch does not apply, W0 fails and W1-W4 then fail on the unpatched file, so drift from main cannot pass unseen.
+
+## Findings (new, on changed lines)
+
+### 3. Nit: the PR body still says the test skips "F1-F7" (bug class: stale wording)
+* **Where:** `product/qa/reviews/claude-runtime-film-staging-signin.pr-body.md:43`, "prints SKIP for F1-F7". The test now says F1-F9 (`check_film_staging_signin.ts:158-159`).
+* **Fix:** change "F1-F7" to "F1-F9".
+
+## Questions (left-out work, for the tech lead)
+* **The row's step 2 is not in this PR.** The workflow input and the `film-signin-<run>` upload exist only as the proposed patch, because P-314's Stop check refused the lane's change to the workflow file (the refusal is quoted word for word in the PR body). The row's "left for the founder's merge (pipeline path)" therefore needs a separate pipeline PR made from the patch.
+  * I reviewed the patch's text and approve it as written. A pipeline PR that applies it unchanged carries the same text. That PR still needs its own review on its own head under §6.
+  * Until it merges, nobody can make a film by hand.
+* **Still open from round 1:** the email is visible in a public artifact (the tech lead's or the founder's call), and the hand run owed after the merge and a deploy.
+
+**Verdict: Approve.** Round 1's Important finding is fixed with a test that fails without the fix. No Important finding is open, and Nit 3 does not block. The PR may be labelled `review: approved` for 7d16858b3f7e2c39479b99468f3b49ba88d8e0ed only; any push after this needs a diff-only review of that push (§6). The breaker's own verdict on M1 and m1-m3 is separate from this one.
+
+Reviewer: Approve 7d16858b3f7e2c39479b99468f3b49ba88d8e0ed

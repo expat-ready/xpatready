@@ -101,3 +101,80 @@ Scripts and outputs: `/tmp/claude-0/s/307718573773/scratchpad/breaker/` (`stub.m
 
 Verdict: not ready. One Major (M1: a failed film, including a set-up screen showing a key, is kept and uploaded
 publicly) and three Minors (m1 to m3) are open.
+
+## Round 2 (head 7d16858b3f7e2c39479b99468f3b49ba88d8e0ed)
+
+Breaker (Opus), 16 Dec 2026, focus secrets. Same Sample secret and method as round 1. The round-1 stub was extended with
+13 new modes (`breaker2/stub.mjs`, `run.sh MODE PORT SECRET [name]`, `kill.sh`). 33 film runs in total, all against
+127.0.0.1. Frames were pulled with ffmpeg-1011 at 4 to 10 fps. Staging and outside hosts were never contacted.
+
+### Round-1 findings
+- **M1: fixed.** `setup`, `stuck`, `nosignout`, `pageerr`, `echo`, `flip`, `textpw`, `title`, `path`, `codepath`,
+  `uperr` and `wserr` each exit 1, and WALK_FILM is empty afterwards (no `.webm`, no `page@…` file). In `setup` the
+  context is closed as soon as `[data-step="set-up"]` wins the race. The losing `waitFor` raised no unhandled
+  rejection (stderr empty). In the patch, the upload runs only on `success() && inputs.film` with
+  `if-no-files-found: error`, so a failed, cancelled or busy-skipped film run uploads nothing. The patch applies cleanly.
+- **m1: fixed for both reproductions.** `flip` and `echo` now FAIL with "keeping the password as dots" and no video.
+  The check still has limits: see n1.
+- **m2: fixed.** Stop lines now use only fixed words from `state()`. `path` prints "pressing Next: timed out (the page
+  shows another page)". `codepath`, `uperr` and `wserr` print no page text and no address. A password of `e` is refused
+  (under 6 characters). One case remains: see n3.
+- **m3: fixed.** A truncated JSON secret, a `totpKey` of `!!!`, a 1-character password and `SMOKE_INSECURE=1` each
+  print one fixed FAIL line and return rc=1 before anything is opened.
+
+### New findings
+**n1 (Minor): the password check runs at a few moments and reads visible text only, so a passing film can still keep
+the password in clear.** Each case below exits 0, prints every line PASS ("the password shows as dots") and keeps
+`film-signin.webm`, which the patch would upload:
+- `flipnext`: the page sets `type="text"` when Next is pressed and shows the code step 2 s later. The password is in
+  clear next to Next in `y-flipnext/g024.png`. The checks run before Next and on the code step, when the field is gone.
+- `blink`: the field turns to text 350 ms after the last key and back at 650 ms, between the two checks at about 0 ms
+  and 700 ms (`y-blink/g022.png`). The result depends on timing: under the load of 25 parallel runs, the first check
+  came late and caught it.
+- `homelate`: Home writes the password 1.5 s after `[data-home]` appears. `hidden()` runs once at once. The password
+  stays on screen through the 3-second hold (`y-homelate/g038.png`).
+- `inval`, `placeholder`, `pseudo`, `spaced`: on the code step, the password is shown as another input's value, as a
+  placeholder, through `::after{content:attr()}`, or uppercase with letter spaces (`S A M P L E…`). `getByText` reads
+  none of these (`crop-inval.png`, `crop-placeholder.png`, `crop-pseudo.png`, `crop-spaced.png`).
+  `aria-label` held, because it is not shown on screen. `split` (password across two elements) was caught.
+
+Each case needs a page that misbehaves. Staging's sign-in does none of this, and the password only reaches the video,
+not a log, hence Minor. Fix: check continuously, not at a few moments. Add `ctx.addInitScript` with a
+MutationObserver that sets a flag when any `input[type=password]` changes its type, and checked again at the end
+before `saveAs`. At each step and once more after the Home hold and after Sign out, compare the password, case-folded
+and with whitespace removed, against `body.innerText`, every input's value and placeholder, and the title. Any hit
+fails the film, and the film is deleted.
+
+**n2 (Minor): a set-up step that appears briefly or late is filmed and kept.** In `setupblink`, the set-up step with
+its key is shown for 40 ms and then the code step. In `setuplate`, the key is added under the code step 300 ms after it
+appears and stays there until Home. Both exit 0 and keep the video. The key appears in a kept frame in both runs
+(`m2.png`, which tiles frames from `fr-setupblink/`, and `crop-setuplate.png`). The race checks only which selector
+appears first. Fix: at every later step and at the end, require `[data-step="set-up"], [data-set-up-key]` to be
+absent (and the observer from n1 to have seen none). If one appears, fail the film and delete it.
+
+**n3 (Minor, odd secret only): a password made of the film's fixed words is revealed by elimination.** `stuck` with
+password `reaching` printed `FAIL  film: <hidden> Home after the code: stopped (the page shows the code step)`. Fix:
+when `scrub()` changes a line, print a fixed "a line was withheld (it held a secret value)" in its place.
+
+### Notes (not findings)
+- If the walk is killed (SIGKILL to its process group during the code step, `kill.sh`), `page@<guid>.webm` (110 kB) is
+  left in WALK_FILM. In CI the step then fails or is cancelled, so nothing is uploaded. The local default folder
+  `studio/var/` is ignored by git (`.gitignore:32`).
+- A file already in WALK_FILM stays next to a good film, and on a failure every `*.webm` in the folder is deleted,
+  including ones the walk did not make (`pre-ok`, `pre-stuck`). In CI the folder is new on each run, so neither matters.
+- The canvas case was not proven: the stub's canvas drew nothing visible.
+
+### What held
+- stdout and stderr in all 33 runs: no email, password, key or code. stderr was empty except for two error cases.
+  A bad URL and a WALK_FILM that cannot be created each throw Node's stack, which holds only the URL or the path.
+- Every printed film line is fixed words, the origin and the output path. No `warn()` line is reachable under
+  `--film` (line 96 covers every case of line 97).
+- On success the folder holds only `film-signin.webm`. The GUID-named copy is deleted. The video shows the email, the
+  password as dots, the code being typed and the email under the code field. No token is shown or printed.
+- Workflow patch: the screenshots step is skipped on film runs, and a busy skip exits 0, which then trips
+  `if-no-files-found: error`. Permissions, triggers, gate and masking are unchanged.
+
+Scripts and outputs: `/tmp/claude-0/s/307718573773/scratchpad/breaker2/` (`out-<mode>/`, frames `y-*`, `fr-*`, crops).
+
+**Verdict: open findings remain: three Minors (n1, n2, n3); no Blocker or Major. Round 1's M1 and m1 to m3 are fixed.**
+n1 and n2 need a page that misbehaves (staging's does not), and n3 needs a password made of the film's fixed words.
