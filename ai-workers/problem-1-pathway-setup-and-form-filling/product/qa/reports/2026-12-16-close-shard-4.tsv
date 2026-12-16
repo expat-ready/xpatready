@@ -23,6 +23,7 @@ QA-1160	still	4cb1d34531	prototype/studio/tests/qa/check_qa1160_qa1164_m3_ui.cjs
 QA-1163	still	4cb1d34531	prototype/studio/web/src/pages/client-words-panel.tsx:42,45	"The client reads:" still previews the box text (refused words included); accepted date still toLocaleDateString()
 QA-1190	still	4cb1d34531	prototype/studio/tests/qa/check_qa1190_golden_words.cjs (0/2)	demo-golden.sh still prints stage keys (PROPOSAL) and curl's own error line before the refusal
 QA-1212	still	4cb1d34531	grep "once their birth date shows 18" api/src web/src engine (no match)	the Lead's fix wording is not on main; the shared line still names the principal
+QA-1242	fixed	4cb1d34531	prototype/studio/tests/check_c95_release_update_browser.ts on isolated qa_s4c95 :4475 (65/65, golden family case + Release 8); tests/check_c95_release_update.ts 46/46	QA-1241-FIX (#7370): only open filings move; no line of What changes, the work groups or touched filings is about a submitted filing
 QA-1243	still	4cb1d34531	prototype/studio/web/src/runtime/forms.tsx (no edition, accepted-until or superseded words)	the case's Forms card still never names a copy's edition or marks it superseded; only Ready to file does
 QA-1251	still	4cb1d34531	prototype/studio/web/src/modules/platform/import/contract.ts:53,102	importWords and mergeNote still say person/people for every target, open cases included
 QA-1264	still	4cb1d34531	prototype/studio/tests/qa/check_qa_gj3_import_cases_screens.ts on isolated qa_s4gj :4477 (22/23)	g4: Cases › Search cases with the old number (OF-822E0-1) still lists no row
