@@ -89,8 +89,9 @@ const step = (name, ok, detail) => { if (!ok) fail++; console.log(`${ok ? "PASS"
     await tick.check();
     await p.getByRole("button", { name: "Accept into the shared draft" }).click();
     await p.waitForURL(/\/review$/, { timeout: 60000 });
+    const said = await p.getByText("IMM 5476 (11-2021) is recorded as accepted by IRCC until 2026-03-12.").first().waitFor({ timeout: 15000 }).then(() => true, () => false);
     const recorded = sql(`select e.edition_label || '|' || a.accepted_until || '|' || a.reason from form_edition_accepted_until a join form_edition e on e.id = a.form_edition_id`);
-    step("QA-1240 pass: the tick box is unticked by default; ticked and accepted, one row on IMM 5476 (11-2021) holds 2026-03-12 with IRCC's quote", unticked && recorded.startsWith("IMM 5476 (11-2021)|2026-03-12|IRCC: \"We will continue to accept the previous versions of the form until March 12, 2026.\""), recorded);
+    step("QA-1240 pass: the tick box is unticked by default; ticked and accepted, the page says the date is recorded and one row on IMM 5476 (11-2021) holds 2026-03-12 with IRCC's quote", unticked && said && recorded.startsWith("IMM 5476 (11-2021)|2026-03-12|IRCC: \"We will continue to accept the previous versions of the form until March 12, 2026.\""), recorded);
     step("QA-100: no priced request was sent from the page", priced.length === 0, priced.join(" "));
     step("no page error", errs.length === 0, errs.join(" | "));
   } finally { saved("remove"); saved("back"); await b.close(); }

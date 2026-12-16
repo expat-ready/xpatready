@@ -263,7 +263,8 @@ export class Impact {
     const { recorded, ...accepted } = res;
     if (recorded && old) await this.audit.log(h.workspaceId, actor.id, "accepted_until", "form edition", old.id, `${actor.name} set ${old.editionLabel}'s accepted-until date to ${recorded.until}: ${recorded.reason}`);
     await this.audit.log(h.workspaceId, actor.id, "accepted", "new edition", def.formKey, `${actor.name} accepted ${res.edition} after its impact review: ${res.carried} form fields carried from ${old?.editionLabel ?? "no earlier edition"}, ${res.for_a_person} left for a person; ${r.combinations.length} combinations show the change until release (no AI)`, undefined, h.combinationId ?? undefined);
-    return { ...accepted, combinations: r.combinations };
+    // The date now on record for the edition replaced (written here, or already its newest row), for the page's words.
+    return { ...accepted, combinations: r.combinations, ...(ircc && old ? { previous_accepted_until: { edition: old.editionLabel, until: ircc.until } } : {}) };
   }
 
   private async held(id: string) {

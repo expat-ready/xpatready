@@ -52,7 +52,7 @@ const accept = (id: string, body: unknown, actor = AUTHOR) => call("POST", `/int
   imp = (await call("GET", `/intake/held/${id}/impact`)).body;
   ok("QA-1240: the review of IMM 5476 (11-2025) shows IRCC's date for the previous edition with its quote and address", imp?.previous_accepted_until === UNTIL && imp?.previous_accepted_source?.quote === QUOTE && String(imp?.previous_accepted_source?.url).endsWith(PAGE), imp?.previous_accepted_source);
   r = await accept(id, { expected: imp.counts.form_fields });
-  ok("QA-1240 fail (the default): accept without the date adds the edition and records no accepted-until row and no audit line", r.status === 201 && editions("IMM 5476") === 2 && rows() === 0 && audits() === 0, { status: r.status, rows: rows() });
+  ok("QA-1240 fail (the default): accept without the date adds the edition and records no accepted-until row and no audit line", r.status === 201 && r.body?.previous_accepted_until === undefined && editions("IMM 5476") === 2 && rows() === 0 && audits() === 0, { status: r.status, rows: rows() });
 
   // ── The newest row already holds IRCC's date: the accept adds no second row ──
   id = await holdOver("imm5476e-2021.pdf", "IMM 5476");
@@ -88,7 +88,7 @@ const accept = (id: string, body: unknown, actor = AUTHOR) => call("POST", `/int
 
   r = await accept(id, { expected: imp.counts.form_fields, previous_accepted_until: UNTIL });
   const row = sql(`select a.accepted_until || '|' || a.set_by || '|' || a.reason from form_edition_accepted_until a join form_edition e on e.id = a.form_edition_id where e.edition_label = 'IMM 5476 (11-2021)'`);
-  ok("QA-1240 pass: the author accepts with the date the review showed: one row on IMM 5476 (11-2021) dated 2026-03-12 whose reason holds IRCC's quote, its address, the saved day, the author and the new edition", r.status === 201 && rows() === 1 && row.startsWith(`${UNTIL}|${AUTHOR}|IRCC: "${QUOTE}" (`) && row.includes(PAGE) && /, saved \d{4}-\d{2}-\d{2}\); recorded by .+ when accepting IMM 5476 \(11-2025\)$/.test(row) && editions("IMM 5476") === 2, { status: r.status, row });
+  ok("QA-1240 pass: the author accepts with the date the review showed: one row on IMM 5476 (11-2021) dated 2026-03-12 whose reason holds IRCC's quote, its address, the saved day, the author and the new edition", r.status === 201 && r.body?.previous_accepted_until?.edition === "IMM 5476 (11-2021)" && r.body?.previous_accepted_until?.until === UNTIL && rows() === 1 && row.startsWith(`${UNTIL}|${AUTHOR}|IRCC: "${QUOTE}" (`) && row.includes(PAGE) && /, saved \d{4}-\d{2}-\d{2}\); recorded by .+ when accepting IMM 5476 \(11-2025\)$/.test(row) && editions("IMM 5476") === 2, { status: r.status, row });
   const audit = sql(`select summary from audit_event where action = 'accepted_until'`);
   ok("QA-1240 pass: one audit line says who set IMM 5476 (11-2021)'s accepted-until date, with IRCC's quote", audits() === 1 && audit.includes(`set IMM 5476 (11-2021)'s accepted-until date to ${UNTIL}`) && audit.includes(QUOTE), audit);
   lines = await kiran();
