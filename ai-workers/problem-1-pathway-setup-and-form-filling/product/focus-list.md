@@ -186,3 +186,10 @@ The item cell names the R1 items the rows extend (P-733 format); these rows are 
 | Item | Rows a brief may name | Lead | Parts left |
 |---|---|---|---|
 | records | LMIA-VERIFY | Lead 1 | table: each P-992 Must employer row built or missing, with evidence; missing Musts become wave-2 lanes |
+
+## Added by Lead 1, 16 Dec 11:10 IST (P-1020 Majors after the switch; P-1019 Film 2 names; P-1021)
+| Item | Rows a brief may name | Lead | Parts left |
+|---|---|---|---|
+| R1.82 | QA-1240-FIX | Lead 1 | record the previous edition's accepted-until date at the impact review's accept (tick box, IRCC quote), API check + browser step; then QA-1241-FIX |
+| R1.72 | QA-1241-FIX | Lead 1 | partial move: open filings to the new release, submitted ones keep theirs (pin chain), `nothing_open` refusal, panel and c95 checks |
+| R1.80 | IR-2e | Lead 1 | part 2 (P-1019): employer names and the finished story's officer line lose "(Sample)", reset renames with audit, walk readers by data; excluded: "Team (Sample)" and "Letter of invitation (Sample)" |
