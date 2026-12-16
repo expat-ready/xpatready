@@ -1,0 +1,89 @@
+// PL-22c (P-993 (3), P-994; EXPERIENCE §1): every page takes its colours and corner radii from the token file, and this
+// guard keeps it so. It reads every code file in web/src (the generated styles/tokens.css aside: its colours are the
+// token file's) with the scan PL-22b's components check uses (tests/lib/token-scan.ts): raw hex colours and corner radii
+// off the 4/8/12 px tokens, in code only (comments are not code). The sweep lands by area, one PR each (the row: split
+// by area when it passes 30 files). A swept area must read 0; an area not yet swept may not rise above what it held when
+// the sweep began (LEFT below), and an area that falls below its LEFT numbers must have them lowered in the same PR, so a
+// partial cut can never climb back (reviewer r1 Nit 3). Each part deletes its area's LEFT line; the last part leaves LEFT empty, so the whole of
+// web/src reads 0 and the guard is zero-baseline like #6883's type-scale.mjs. Not checked: a class name built at run
+// time (`rounded-${s}`), and colours that are not hex (Tailwind's own palette, rgb()). No server, no model call (US$0).
+//   tsx studio/tests/check_pl22_tokens_guard.ts
+import { readdirSync, readFileSync } from "node:fs";
+import { join } from "node:path";
+import { scanFile, rawHex, offTokenRadii } from "./lib/token-scan.ts";
+
+const STUDIO = join(import.meta.dirname, "..");
+const SRC = join(STUDIO, "web", "src");
+const GENERATED = ["styles/tokens.css"];
+let pass = 0, fail = 0;
+const ok = (name: string, cond: boolean, detail?: unknown) => { if (cond) pass++; else fail++; console.log(`${cond ? "PASS" : "FAIL"}  ${name}${detail !== undefined ? ` — ${typeof detail === "string" ? detail : JSON.stringify(detail)}` : ""}`); };
+
+/** Areas not yet swept, with what each held on main f3a322b56 after PL-22b (this guard's own scan). Never raise a
+ *  number; delete the line in the PR that sweeps the area. A file outside these areas must read 0. */
+export const LEFT: Record<string, { hex: number; radius: number }> = {
+  "runtime/": { hex: 5, radius: 18 },
+  "modules/front-office/": { hex: 16, radius: 26 },
+  "modules/front-door/": { hex: 0, radius: 1 },
+  "modules/platform/": { hex: 9, radius: 14 },
+  "styles/": { hex: 21, radius: 1 },
+};
+const areaOf = (f: string) => Object.keys(LEFT).find((a) => f.startsWith(a));
+
+/** What the guard finds in a set of files (path under web/src → text): per area left, and every finding outside them. */
+export function judge(files: [string, string][]) {
+  const left: Record<string, { hex: string[]; radius: string[] }> = {}, swept: string[] = [];
+  for (const [f, text] of files) {
+    if (GENERATED.includes(f)) continue;
+    const { hex, radii } = scanFile(f, text);
+    if (!hex.length && !radii.length) continue;
+    const a = areaOf(f);
+    if (a) { left[a] ??= { hex: [], radius: [] }; left[a].hex.push(...hex.map((h) => `${f}: ${h}`)); left[a].radius.push(...radii.map((r) => `${f}: ${r}`)); }
+    else swept.push(...hex.map((h) => `${f}: ${h}`), ...radii.map((r) => `${f}: ${r}`));
+  }
+  const rose = Object.entries(left).filter(([a, v]) => v.hex.length > LEFT[a].hex || v.radius.length > LEFT[a].radius).map(([a, v]) => `${a} hex ${v.hex.length}/${LEFT[a].hex}, radius ${v.radius.length}/${LEFT[a].radius}`);
+  const fell = Object.entries(LEFT).map(([a, n]) => [a, n, left[a] ?? { hex: [], radius: [] }] as const).filter(([, n, v]) => v.hex.length < n.hex || v.radius.length < n.radius).map(([a, n, v]) => `${a} hex ${v.hex.length}/${n.hex}, radius ${v.radius.length}/${n.radius}: lower LEFT to { hex: ${v.hex.length}, radius: ${v.radius.length} }`);
+  return { left, swept, rose, fell };
+}
+
+const read = () => (readdirSync(SRC, { recursive: true }) as string[]).filter((f) => /\.(?:[jt]sx?|[cm][jt]s|s?css)$/.test(f) && !f.endsWith(".d.ts")).map((f) => [f.split("\\").join("/"), readFileSync(join(SRC, f), "utf8")] as [string, string]);
+const all = read();
+ok("PL-22c setup: web/src is read (at least 500 code files)", all.length >= 500, all.length);
+
+// 1. The app as it is.
+const now = judge(all);
+ok("PL-22c 1: no raw hex colour and no off-token corner radius in a swept part of web/src (App.tsx, components/, pages/, …)", now.swept.length === 0, now.swept.slice(0, 40));
+ok("PL-22c 1: no area still to sweep rose above what it held when the sweep began", now.rose.length === 0, now.rose);
+ok("PL-22c 1: no area still to sweep fell below its LEFT numbers without lowering them (a partial cut is locked in)", now.fell.length === 0, now.fell);
+const stale = Object.entries(LEFT).filter(([a, n]) => (n.hex || n.radius) && !now.left[a]).map(([a]) => a);
+ok("PL-22c 1: an area that reads 0 has no LEFT line (delete it in the sweep's PR, so it can never rise again)", stale.length === 0, stale);
+console.log(`      left to sweep: ${Object.entries(now.left).map(([a, v]) => `${a} ${v.hex.length} hex, ${v.radius.length} radius`).join("; ") || "none"}`);
+
+// 2. Fail cases: a planted colour or radius in a swept page, and a rise in an area still to sweep.
+const page = (cls: string) => `export const P = () => <div className="${cls}">x</div>;`;
+ok("PL-22c 2 mutation: a planted #123456 in a page fails the guard", judge([["pages/x.tsx", page("text-[#123456]")]]).swept.length === 1);
+ok("PL-22c 2 mutation: a planted rounded-md in a page fails the guard", judge([["pages/x.tsx", page("rounded-md")]]).swept.length === 1);
+ok("PL-22c 2 mutation: a planted rounded-md in App.tsx or a shared component fails the guard", judge([["App.tsx", page("rounded-md")], ["components/x.tsx", page("bg-[#fff]")]]).swept.length === 2);
+const grown = judge([...all, ["runtime/zz-planted.tsx", page("rounded-md")]]);
+ok("PL-22c 2 mutation: one more off-token radius in an area still to sweep fails the guard", grown.rose.some((r) => r.startsWith("runtime/")), grown.rose);
+const oneFile = all.find(([f, t]) => f.startsWith("runtime/") && t.includes("rounded-md"))?.[0];
+const cut = judge(all.map(([f, t]) => [f, f === oneFile ? t.replace("rounded-md", "rounded-lg") : t] as [string, string]));
+ok("PL-22c 2 fail case: one off-token radius removed from an area still to sweep, with LEFT not lowered, fails the guard", !!oneFile && cut.fell.some((r) => r.startsWith("runtime/")), cut.fell);
+const M2: Record<string, [string, string]> = {
+  "WebkitBorderRadius: 6": ["pages/x.tsx", `const s = { WebkitBorderRadius: 6 };`],
+  "-webkit-border-radius in CSS": ["pages/x.css", `.a { -webkit-border-radius: 6px; }`],
+  'el.style.borderRadius = "6px"': ["pages/x.tsx", `el.style.borderRadius = "6px";`],
+  'el.style["borderTopLeftRadius"] = "6px"': ["pages/x.tsx", `el.style["borderTopLeftRadius"] = "6px";`],
+  'setProperty("border-radius", "6px")': ["pages/x.ts", `el.style.setProperty("border-radius", "6px");`],
+  "rounded-md in a .cjs file": ["pages/x.cjs", `module.exports = "rounded-md";`],
+  "rounded-md in a .mts file": ["pages/x.mts", `export const a = "rounded-md";`],
+  "#123456 in a .scss file": ["pages/x.scss", `.a { color: #123456; }`],
+};
+const m2Missed = Object.entries(M2).filter(([, [f, s]]) => judge([[f, s]]).swept.length !== 1).map(([k]) => k);
+ok("PL-22c 2 fail case: the breaker's round 1 forms (-webkit- radius, a radius set by assignment or setProperty, .cjs/.mts/.scss files) are each found once", m2Missed.length === 0, m2Missed);
+ok("PL-22c 2: a radius set by assignment or setProperty to a token is not counted", judge([["pages/x.ts", `el.style.borderRadius = "var(--er-radius-md)"; el.style.setProperty("border-radius", "var(--er-radius-sm)");`]]).swept.length === 0);
+ok("PL-22c 2: the generated tokens.css is not read (its colours are the token file's)", judge([["styles/tokens.css", ":root{--a:#123456}"]]).swept.length === 0 && !judge([["styles/tokens.css", ":root{--a:#123456}"]]).left["styles/"]);
+ok("PL-22c 2: a comment naming a colour or a radius is not code", judge([["pages/x.tsx", "// was #7c3aed and rounded-md\nexport const a = 1;"]]).swept.length === 0);
+ok("PL-22c 2: the shared scan still finds PL-22b's forms (hex joined by _, a one-corner radius in code)", rawHex("x.tsx", `const a = "shadow-[0_0_0_1px_#7c3aed]";`) === 1 && offTokenRadii("x.tsx", `const s = { borderTopLeftRadius: 6 };`).length === 1);
+
+console.log(`\n${pass} passed, ${fail} failed`);
+process.exit(fail ? 1 : 0);

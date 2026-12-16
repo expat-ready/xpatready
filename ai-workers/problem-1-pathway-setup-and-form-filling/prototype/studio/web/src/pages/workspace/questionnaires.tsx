@@ -102,7 +102,7 @@ function WhatACaseGets({ gets }: { gets: ReturnType<typeof previewFilings> }) {
         <>
           <p className="mt-1 text-sm" data-gets>{gets.submissions[0]?.splittable === false && gets.filings.length > 1 ? `${gets.gets} · cannot be split` : gets.gets}</p>
           <ul className="mt-2 space-y-1.5 text-sm">
-            {gets.filings.map((f) => <li key={f.id} className="rounded-md border border-border px-3 py-2" data-preview-filing={f.kind}><span className="font-medium">{f.words}</span><span className="block text-xs text-text-muted">{people(f)} · {f.fee}</span></li>)}
+            {gets.filings.map((f) => <li key={f.id} className="rounded-lg border border-border px-3 py-2" data-preview-filing={f.kind}><span className="font-medium">{f.words}</span><span className="block text-xs text-text-muted">{people(f)} · {f.fee}</span></li>)}
           </ul>
         </>
       )}

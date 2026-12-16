@@ -76,7 +76,7 @@ function StoryResult({ story, onOpen }: { story: Story; onOpen: () => void }) {
         <tbody>{(story.stages ?? []).map((s) => (
           <tr key={s.key} className="border-b border-border align-top" data-story-stage={s.key} data-status={s.status}>
             <td className="break-words py-1.5 pr-3"><div className="font-medium" data-story-title>{withoutCodes(s.title)}</div><div className="text-text-muted" data-story-shows>{withoutCodes(s.shows)}</div>{s.why ? <div className="mt-0.5 text-text-muted" data-story-why>Still waits: {withoutCodes(s.why)}</div> : null}</td>
-            <td className="py-1.5"><Tooltip><TooltipTrigger asChild><span tabIndex={0} className="rounded-md focus-visible:outline focus-visible:outline-2" aria-label={`${WORD[s.status]}: ${TIP[s.status]}`}><Pill tone={TONE[s.status]}>{WORD[s.status]}</Pill></span></TooltipTrigger><TooltipContent>{TIP[s.status]}</TooltipContent></Tooltip></td>
+            <td className="py-1.5"><Tooltip><TooltipTrigger asChild><span tabIndex={0} className="rounded-lg focus-visible:outline focus-visible:outline-2" aria-label={`${WORD[s.status]}: ${TIP[s.status]}`}><Pill tone={TONE[s.status]}>{WORD[s.status]}</Pill></span></TooltipTrigger><TooltipContent>{TIP[s.status]}</TooltipContent></Tooltip></td>
           </tr>))}</tbody>
       </table>
       <p>{story.cases?.family ? <Link className="text-text-link underline" to={`/cases/${story.cases.family}`} onClick={(e) => { enterCasesAsStaff(e); onOpen(); }} data-story-open-case>Open the family case (as Case officer)</Link> : null}{story.cases?.thin ? <> · <Link className="text-text-link underline" to={`/cases/${story.cases.thin}`} onClick={(e) => { enterCasesAsStaff(e); onOpen(); }}>Open the case left on release 1 (as Case officer)</Link></> : null}</p>
