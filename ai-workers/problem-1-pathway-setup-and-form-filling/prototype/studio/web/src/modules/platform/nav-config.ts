@@ -15,7 +15,9 @@ export type NavGroup = { id: NavGroupId; label: string;
 export const NAV_GROUPS: readonly NavGroup[] = [
   { id: "work", label: "Work", home: "/home", first: "account" },
   { id: "clients", label: "Clients and cases", home: "/clients", first: "work" },
-  { id: "firm", label: "Settings", home: SETTINGS_PATH, first: "account" },   // ADOPT-13 Q3: one name, "Settings", for the entry, the heading and the crumb
+  // QA-1315 (Lead 3, 15 Dec; amends ADOPT-13 Q3): the group is "Firm", so the side menu never shows a "Settings" group
+  // holding one "Settings" entry; the entry, the hub's heading and the crumb keep the one name "Settings".
+  { id: "firm", label: "Firm", home: SETTINGS_PATH, first: "account" },
   { id: "account", label: "My account", home: "/account", first: "account" },
 ];
 
@@ -31,7 +33,7 @@ const fromWork = (l: WorkLink): NavEntry => ({ label: l.label, to: l.to, group: 
  *  left out (BR-3). The lists are parameters so a check can plant its own. */
 export function navSections(keys: readonly string[], account: readonly AccountSection[] = ACCOUNT_SECTIONS, work: readonly WorkLink[] = WORK_MENU): NavSection[] {
   // ADOPT-13 BR-4: a firm entry that sits in the settings hub is not in the side menu (the one "Settings" entry opens the hub);
-  // My account's entries the hub also lists (Notifications, Help & support) stay (concept Q4).
+  // My account's own entries (Notifications, Help & support) are in My account only, never also in the hub (QA-1315).
   const inHub = new Set(hubPaths());
   const a = visibleSections(account, keys).filter((s) => !(s.group === "firm" && inHub.has(s.path))).map(fromAccount), w = work.map(fromWork);
   return NAV_GROUPS.map((group) => {
@@ -57,5 +59,6 @@ export function placeCrumb(pathname: string): { label: string; to?: string } {
   if (underSettings(pathname) && hubSectionOf(pathname)) return { label: "Settings", to: SETTINGS_PATH };
   const g = groupOf(pathname);
   if (!g) return { label: "My account", to: "/account" };
+  if (g.id === "firm") return { label: "Settings", to: SETTINGS_PATH };   // QA-1315: the crumb keeps "Settings" (Web form too), the hub's one name
   return g.home ? { label: g.label, to: g.home } : { label: g.label };
 }

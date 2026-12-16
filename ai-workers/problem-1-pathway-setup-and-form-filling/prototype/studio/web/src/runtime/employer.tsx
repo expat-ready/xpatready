@@ -126,5 +126,5 @@ function EmployerCaseDrawer({ caseId, close, onLinked, returnFocus }: { caseId: 
 export const LINKED_FILE = "linked_file";
 export function EmployerCaseSource({ at, label }: { at: string; label?: string | null }) {
   const words = `Copied from ${label ?? "the employer case this case relies on"} on ${dateWords(at)}. Changes there are not copied; edit it here if it is wrong.`;
-  return <TipProvider><Tip tip={words}><button type="button" aria-label={`Source: employer case. ${words}`} className="inline-flex rounded-md outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"><Pill tone="neutral"><Building2 className="size-3" aria-hidden />Employer case</Pill></button></Tip></TipProvider>;
+  return <TipProvider><Tip tip={words}><button type="button" aria-label={`Source: employer case. ${words}`} className="inline-flex rounded-lg outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"><Pill tone="neutral"><Building2 className="size-3" aria-hidden />Employer case</Pill></button></Tip></TipProvider>;
 }

@@ -44,4 +44,6 @@ The credit meter is not readable by a hook: `get_usage` is the Lead's tool. So t
 | 2026-12-13 08:57 | not recorded | 0% (08:57) | 17 points (0% → 17%) | 10 | none on GitHub (every lane restarts from its pushed branch and PR; no lane had posted a Hand-over line) | Founder 13 Dec 09:1x IST: start everything together; spacing dropped (waves of 4 per 15 min replaced by all ready rows at once, while each batch's get_usage stays under +4%); the Lead's sandbox cannot write ~/.claude/xr-switch, so the gate did not count the 4 wave-1 starts of 09:1x IST (Lead 1) |
 | 2026-12-14 09:38 (prep) | 94% (09:38) | — | — | — | — | — |
 | 2026-12-16 morning or 97% (prep 15 Dec 22:4x) | 80% (22:37 IST, desk) | — | — | — | — | Prep for an early switch (founder 22:3x IST via desk 1: "we'll do the account switch and we'll have 100% again", follow the runbook "so that nothing get lost", "speed it up"); then the founder, 22:42 IST: "We'll switch it tomorrow morning or at 97%". 94% would land 02:00-03:00 IST unattended (11 Dec stall, ~5 h lost). Row written by hand by Lead 4: switch.sh close-prep refuses under 94% (4 and 13 Dec precedent). AS-1: STATE Lead 4 block, RESUME §6 "Tonight" (19 lanes), every lane told at 22:4x to push and leave "Hand-over:" (done, next, head SHA) |
-| 2026-12-16 06:56 (prep) | 94% (06:56) | — | — | — | — | — |
+| 2026-12-16 06:56 (prep) | 94% (06:56) | 1% (10:26) | — | — | — | — |
+| 2026-12-16 12:04 | not recorded | 8% (12:06) | — | — | — | — |
+| 2026-12-16 12:04 | not recorded | 8% (12:07) | — | — | — | — |

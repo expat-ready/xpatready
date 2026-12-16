@@ -71,7 +71,7 @@ export function FromLeadBlock({ lead }: { lead: FromLead }) {
       {lead.results.map((r) => (
         <div key={r.release_id + r.assessed_at} className="space-y-2 border-t border-border pt-2" data-lead-result>
           <p className="text-sm [overflow-wrap:anywhere]"><span className="font-medium">{r.name}</span> <span className="text-text-muted">(<span data-lead-release>{r.release_label}</span>, {day(r.assessed_at)})</span>: {r.outcome_words || outcomeWord(r.outcome)}</p>
-          {r.overrides.map((o) => <p key={o.at + o.label} className="rounded-md border border-border px-2 py-1 text-sm [overflow-wrap:anywhere]" data-lead-override><span className="font-medium">The lead's override: {o.label_words ?? outcomeWord(o.label)}</span> — {o.reason} <span className="text-xs text-text-muted">({day(o.at)}; the front office's, not copied onto this case)</span></p>)}
+          {r.overrides.map((o) => <p key={o.at + o.label} className="rounded-lg border border-border px-2 py-1 text-sm [overflow-wrap:anywhere]" data-lead-override><span className="font-medium">The lead's override: {o.label_words ?? outcomeWord(o.label)}</span> — {o.reason} <span className="text-xs text-text-muted">({day(o.at)}; the front office's, not copied onto this case)</span></p>)}
           {r.missing_facts.length ? <p className="text-xs">Missing at the time: {r.missing_facts.map((f) => `${f.role === "spouse" ? "spouse's " : ""}${factWords(f.key).toLowerCase()}`).join(", ")}</p> : null}
           <ScoreTable scores={r.scores} />
           <p className="text-xs text-text-muted">{r.disclaimer}</p>

@@ -33,7 +33,7 @@ function ReadinessCard({ caseId }: { caseId: string }) {
   else if (!c) body = <p className="text-sm" data-overview-readiness="all-submitted">{figures.length ? "All applications submitted" : "No filing to count yet"}{counts ? <span className="block text-text-muted" data-overview-counts>{counts}</span> : null}</p>;
   else {
     const s = FIGURE_STATE[c.state], r = 26, len = 2 * Math.PI * r, label = v.filings.find((f) => f.id === c.score_filing)?.label ?? "a filing";
-    const stroke = c.state === "ready" ? "var(--color-text-ok, #1a7f37)" : c.state === "attention" ? "var(--color-primary, #0862c5)" : "var(--color-warn, #b45309)";
+    const stroke = c.state === "ready" ? "var(--color-text-ok)" : c.state === "attention" ? "var(--color-primary)" : "var(--color-warn)";
     body = (
       <div className="flex items-center gap-3" data-overview-readiness={c.state}>
         <svg viewBox="0 0 64 64" className="size-16 shrink-0" role="img" aria-label={`Readiness ${c.score}%, ${s.words}: lowest of the filings not yet submitted, ${label}`} data-overview-ring={c.score}>
