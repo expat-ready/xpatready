@@ -185,7 +185,7 @@ The item cell names the R1 items the rows extend (P-733 format); these rows are 
 ## Added by Lead 1 (new account), 16 Dec 10:56 IST (the desk's switch hand-over, wave 1; P-992 LMIA stays Must)
 | Item | Rows a brief may name | Lead | Parts left |
 |---|---|---|---|
-| records | LMIA-VERIFY | Lead 1 | table: each P-992 Must employer row built or missing, with evidence; missing Musts become wave-2 lanes |
+| R1.80 | LMIA-VERIFY | Lead 1 | table: each P-992 Must employer row built or missing, with evidence; missing Musts become wave-2 lanes |
 
 ## Added by Lead 1, 16 Dec 11:10 IST (P-1020 Majors after the switch; P-1019 Film 2 names; P-1021)
 | Item | Rows a brief may name | Lead | Parts left |
@@ -201,4 +201,4 @@ The item cell names the R1 items the rows extend (P-733 format); these rows are 
 | R1.66 | SCAN-MULTIPART | Lead 2 | continue #5685: multipart-route files scanned like every upload, never served before clean; breaker |
 | R1.45 | SA5-CASE-FIELDS | Lead 2 | continue #6879: checks blocked; case messages fill dates, amounts, outstanding documents, case number |
 | R1.80, R1.5 | SE-4 | Lead 2 | parts a (#6934) then b (#6939); part c (#6955, a workflow file) after, founder merges |
-| records | SEC-CODEQL-TRIAGE | Lead 2 | verdict table of all open code-scanning alerts, then one fix PR per real app group |
+| R1.80 | SEC-CODEQL-TRIAGE | Lead 2 | verdict table of all open code-scanning alerts, then one fix PR per real app group |
