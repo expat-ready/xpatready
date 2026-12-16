@@ -2,14 +2,15 @@
 
 **Run:** qa lane, cloud session, main **4cb1d34531** (origin/main read 17:09 IST, unchanged through the run). Records only, no app code. Live AI off, US$0. Isolated copies only (:4473 golden copy `qa_minors`, :4474 fresh copies per check), stopped after; the shared demo (:4400) not touched.
 **Scope (Founder desk, 16 Dec):** this lane re-checks the Minors QA-1 to QA-334 itself (61 rows) and is the only lane that edits `qa/BUGS.md`: shard lanes QA-CLOSE-SHARD-2 (QA-335 to QA-504), -3 (QA-505 to QA-1064) and -4 (QA-1065 to QA-1400) write verdicts to `qa/reports/2026-12-16-close-shard-<N>.tsv` on their own branches; this lane applies them.
-**Verdicts applied so far:** 43 rows: **9 closed with evidence** (moved to `BUGS-CLOSED.md`), **34 still on main** (each row carries "still on main 4cb1d34531, <file:line>"), **0 not checked** (each row says why). Open Minors left in `qa/BUGS.md`: 226.
+**Verdicts applied so far:** 61 rows: **11 closed with evidence** (moved to `BUGS-CLOSED.md`), **41 still on main** (each row carries "still on main 4cb1d34531, <file:line>"), **9 not checked** (each row says why). Open Minors left in `qa/BUGS.md`: 224.
 
 ## Method
 Per row, oldest first: its own replayable check where one exists, run twice (pure checks without a copy; app checks each on a fresh isolated copy, `isolated.sh … start --ttl 30 AI_LIVE=off`, stopped in the same command); else the API on the golden copy (`tools/demo-golden.sh 4473`); else main's code read at the lines the row (or the last sweep) names, with `git log <last sweep sha>..origin/main` on those files. Closed only on a check passing twice, a merged fix plus its check, or a founder decision that closes the row. No new finding logged (close sweep only).
 
-## Closed (9)
+## Closed (11)
 | # | Evidence (main 4cb1d34531) | From |
 |---|---|---|
+| QA-137 | No longer happens. Walked headless at 390 px as the author on the golden copy of main 4cb1d34531 (:4473), twice: /library/fields/person.uci ("UCI") has document scrollWidth 390 = clientWidth 390 both runs (no sideways scroll; before: 395). Screenshots (git-ignored, the run's scratch): qa137-390-run1.png, qa137-390-run2.png. | this lane |
 | QA-138 | #6897 (MINOR-BATCH-F2). `node studio/tests/check_forms_qa138_live_off_browser.cjs 4474 xr_studio_qa_m138` on a fresh isolated copy (AI_LIVE=off) twice: 9/9, exit 0 both runs: with AI off, Draft with AI cannot choose Live, its line says AI is switched off and offers no price, the dialog starts on Saved and starts nothing; the server still refuses a live draft. | this lane |
 | QA-181 | #727 and the web-fresh guard. `lane.sh` `stale_` (QA-181) on main skips a lane branch that is older than 24 h, merged or unrelated and starts from origin/main: read on main's lane.sh with today's refs, the row's two branches answer "older than 24 h (last commit 30 Oct 17:26)" (claude/qa-l10-e3c849) and "older than 24 h (last commit 10 Nov 02:02)" (claude/qa-2026-11-09-c75); today's active qa branch is continued and `git merge origin/main` succeeded in this session (no "unrelated histories"); `lane.sh setup` no longer builds web/dist; `isolated.sh:78-80` rebuilds a web bundle that does not match the copy's code (web-fresh.sh ensure) before serving. | this lane |
 | QA-202 | #6897 (MINOR-BATCH-F2). `tsx --tsconfig studio/api/tsconfig.json studio/tests/check_forms_minor_batch_f2.ts` (pure) twice: 35/35, exit 0; its QA-202 lines PASS (a planted run lives in STUDIO_VAR/runs; another isolated copy and the demo/main copy never see it). | this lane |
@@ -19,11 +20,21 @@ Per row, oldest first: its own replayable check where one exists, run twice (pur
 | QA-267 | #6897 (MINOR-BATCH-F2). `check_forms_minor_batch_f2.ts` twice: 35/35, exit 0; its QA-267 lines PASS (an approved condition is released only once the published question carries it). | this lane |
 | QA-268 | #6897 (MINOR-BATCH-F2). `check_forms_minor_batch_f2.ts` twice: 35/35, exit 0; its QA-268 lines PASS ("any of"/"not all of" readers of a hidden question are an error; "all of" with its own condition is not). | this lane |
 | QA-269 | #6897 (MINOR-BATCH-F2). `check_forms_minor_batch_f2.ts` twice: 35/35, exit 0; its QA-269 lines PASS (Preview says not required on No or unanswered, required on Yes, as a case). | this lane |
+| QA-287 | No longer happens. On the golden copy of main 4cb1d34531 (`tools/demo-golden.sh 4473` PASS), `GET /api/runtime/cases/:id/forms` as the case officer for every IMM 5257 and IMM 5257 SCH1 line of the 4 Sample cases (11 lines, including the thin case SAMPLE-VV-THIN-1 with almost nothing answered), run twice: no "Marked mandatory … still empty" line names Taiwan PIN or Israel Passport Indicator, and no line carries the caption "Question 1d. Have you taken a test form a designated testing agency…" (0 of 0 matches both runs). Those two fields are now asked only for the answer IMM 5257's own script names (studio/api/src/own-question.ts:201, QA-165's last two, P-170), so they are not empty-mandatory on a case that does not need them. | this lane |
 
-## Still on main (34); the line on each row names the file and line
-QA-130, QA-155, QA-168, QA-187, QA-188, QA-190, QA-213, QA-220, QA-232, QA-238, QA-248, QA-254, QA-258, QA-259, QA-272, QA-273, QA-277, QA-280, QA-281, QA-284, QA-288, QA-292, QA-298, QA-310, QA-311, QA-313, QA-319, QA-320, QA-321, QA-324, QA-326, QA-330, QA-333, QA-334
+## Still on main (41); the line on each row names the file and line
+QA-82, QA-130, QA-155, QA-168, QA-171, QA-187, QA-188, QA-190, QA-213, QA-217, QA-220, QA-230, QA-232, QA-238, QA-248, QA-253, QA-254, QA-258, QA-259, QA-272, QA-273, QA-277, QA-279, QA-280, QA-281, QA-282, QA-284, QA-288, QA-292, QA-298, QA-310, QA-311, QA-313, QA-319, QA-320, QA-321, QA-324, QA-326, QA-330, QA-333, QA-334
 
-## Not checked (0)
+## Not checked (9)
+* QA-175: needs a Saved replay of IMM 5257 run twice while its first draft waits (an AI drafting run on a writable configuration); not run in this sweep (no check of its own; no merged change names it, `git log --grep QA-175`: none)
+* QA-185: a count comparison across five screens of With an LMIA on the six; not walked in this sweep (no check of its own; no merged change names it)
+* QA-224: needs the author to change a form line's channel on a writable combination and read the Forms tab summary before a reload; the tab was reworked (studio/web/src/pages/workspace/forms.tsx) but not walked in this sweep
+* QA-236: needs field maps applied in two orders on two fresh Reset-to-the-six copies; not run in this sweep (no check of its own)
+* QA-243: needs #1051's copied employer address on a case (J-Q1); the golden copy holds no such address; not walked
+* QA-257: needs the builder's library-change run (an approved new field read only by a document type's supply, then a release); no check of its own; not run
+* QA-260: needs the builder's run (a form field reading a waiting field with no question, then Review and release); no check of its own; not run
+* QA-264: needs #1068's run (a who-fills change approved on a waiting new field, the field withdrawn, then a release); no check of its own; not run
+* QA-266: five wording points from #1068's walk on returned and withdrawn library changes; needs that walk's data; not walked in this sweep
 
 ## Questions for the Lead
 * None new. QA-168 and QA-324 wait on row IRCC-FACTS-168-324 (P-1032); QA-321 on founder question FQ-2.
