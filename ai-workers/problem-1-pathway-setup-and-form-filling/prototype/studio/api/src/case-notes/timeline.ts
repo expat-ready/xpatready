@@ -31,6 +31,10 @@ type Source = "audit" | "note";
 /** A line's place in time order (AG-13-31), shared with a person's timeline (case-notes/person-timeline.ts). */
 export type Key = { us: bigint; source: string; id: string };
 type Raw = { id: string; ust: string; actor: string; kind: TimelineKind; type: string; summary: string; entity?: string; entity_key?: string | null; case_id?: string | null; firm_id?: string | null; visibility?: string; pinned?: boolean };
+/** QA-800: an audit line whose action is a bare verb ("opened", "added") says what it is about, "<entity>:<action>"
+ *  ("case:opened", "case client:added"), so the screen words it ("Case opened") rather than "Other change". A dotted
+ *  action ("case.closed", "case.note.edited") names itself and is sent as it is. The kind and the filters read the action. */
+export const lineType = (action: string, entity?: string | null) => action.includes(".") || !entity ? action : `${entity}:${action}`;
 export type CaseTimelineLine = { at: string; kind: TimelineKind; type: string; actor: string; actorName: string | null; summary: string; refId: string; source: Source; visibility?: string; pinned?: boolean };
 
 const BIGINT_MAX = 9223372036854775807n;   // break F1: a larger cursor would fail PostgreSQL's bigint cast (a 500)
@@ -170,7 +174,7 @@ export class CaseTimeline {
     }
     const names = await this.names(c.firmId, page.map((x) => x.r.actor));
     const lines: { line: CaseTimelineLine; k: Key }[] = page.map(({ r, source, k }) => ({ k, line: {
-      at: new Date(Number(BigInt(r.ust) / 1000n)).toISOString(), kind: r.kind, type: r.type, actor: r.actor, actorName: names.get(r.actor) ?? (r.actor.startsWith("system:") ? "The system" : null),
+      at: new Date(Number(BigInt(r.ust) / 1000n)).toISOString(), kind: r.kind, type: source === "audit" ? lineType(r.type, r.entity) : r.type, actor: r.actor, actorName: names.get(r.actor) ?? (r.actor.startsWith("system:") ? "The system" : null),
       summary: r.summary, refId: r.id, source, ...(source === "note" ? { visibility: r.visibility, pinned: r.pinned } : {}),
     } }));
     return { lines, more, last };

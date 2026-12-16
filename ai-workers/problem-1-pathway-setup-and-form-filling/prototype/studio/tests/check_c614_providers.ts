@@ -71,7 +71,7 @@ ok("BR-5 fail: an adult principal is there, so a shared item with no role match 
   const it = (k: Known, roles: string[] = ["principal", "spouse_or_partner"]) => lines(run({ marriage: roles }, couple, k), "marriage")[0];
   let x = it(known({ "B|person.date_of_birth": "2009-06-01" }));
   ok("QA-332 pass: nobody can provide (principal's age unknown, spouse 17): the principal applicant is named, never the 17-year-old whose list it is on",
-    x?.on === "B" && ids(x.providers) === "A" && x.providers_rule === "principal" && /Client A, the principal applicant, provides it/.test(x.providers_words ?? "") && /is 17 on/.test(x.providers_words ?? ""), [x?.on, ids(x?.providers), x?.providers_words]);
+    x?.on === "B" && ids(x.providers) === "A" && x.providers_rule === "principal" && /the principal applicant provides it once their birth date shows 18 or older/.test(x.providers_words ?? "") && /is 17 on/.test(x.providers_words ?? ""), [x?.on, ids(x?.providers), x?.providers_words]);
   x = it(known({ "A|person.date_of_birth": "2009-06-01", "B|person.date_of_birth": "2009-07-01" }));
   ok("QA-332 fail: a principal who is 17 is not named either: nobody is, and the words say the case officer chooses",
     x?.providers.length === 0 && x.providers_rule === "principal" && /nobody on the case can provide it yet/.test(x.providers_words ?? ""), [ids(x?.providers), x?.providers_words]);
@@ -83,15 +83,16 @@ ok("BR-5 fail: an adult principal is there, so a shared item with no role match 
   ok("QA-332 fail (review I-1): a shared line with nobody named reads \"Provided by nobody yet\" and that the case officer chooses, as the API says; never the principal",
     providedBy(x) === "nobody yet" && /case officer chooses/.test(providersRuleWords(x)) && !/principal/.test(providersRuleWords(x)) && /case officer chooses/.test(x?.providers_words ?? ""), [providedBy(x), providersRuleWords(x)]);
   x = it(known({ "B|person.date_of_birth": "2009-06-01" }));
-  ok("QA-332 pass (review I-1): with the principal named by the fallback, the line reads the principal's name and \"The principal applicant, as no one else can provide it\"",
-    providedBy(x) === "Client A" && /^The principal applicant/.test(providersRuleWords(x)), [providedBy(x), providersRuleWords(x)]);
+  // QA-1212 (the Lead's wording, #7119): a principal of unknown age is named by the condition, not by name.
+  ok("QA-332 pass (review I-1, QA-1212): with the principal of unknown age named by the fallback, the line reads \"the principal applicant, once their birth date shows 18\" and \"The principal applicant, once their birth date shows 18, as no one else can provide it\"",
+    providedBy(x) === "the principal applicant, once their birth date shows 18" && /^The principal applicant, once their birth date shows 18, as no one else can provide it/.test(providersRuleWords(x)), [providedBy(x), providersRuleWords(x)]);
   // The dialog's words and the API's agree: both name the principal applicant as the fallback, and nobody under 18.
   const { readFileSync } = await import("node:fs");
   const read = (f: string) => readFileSync(new URL(f, import.meta.url), "utf8");
   const dialog = read("../web/src/runtime/checklist.tsx"), help = read("../api/src/document-providers.ts");
   ok("QA-332: the Who provides dialog, the library help and the API's words all say the principal applicant provides it when no one else can, and nobody under 18 provides",
     /Nobody under 18 provides a document; when no one else can, the principal applicant provides it\./.test(dialog) && /if no one on the case matches, the principal applicant provides it/.test(help)
-      && /the principal applicant, provides it/.test(it(known({}), ["sponsor"])?.providers_words ?? "") && !/person the item is for/.test(dialog + help));
+      && /the principal applicant provides it once their birth date shows 18/.test(it(known({}), ["sponsor"])?.providers_words ?? "") && !/person the item is for/.test(dialog + help));
 }
 // BR-1 (the representative never provides) at the case's side too.
 ok("BR-1: the representative is never a candidate on the case", NEVER_PROVIDES.has("representative") && !candidatesOf([...family, P("R", "representative")], adults, ON).some((c) => c.id === "R"));
