@@ -14,6 +14,8 @@
 //   S1t the portal's to-dos (api/src/portal-todos.ts) list those agreements as "To sign" (door sign); S3, S5: gone once signed or off.
 //   S7  a retainer through FO-5's real send; replaced through the real Edit and resend, the old version is the one 404.
 //   S8  a consultation agreement (a retainer record of that kind) is not signed here: its own page and door.
+//   S9  with an issued invoice waiting, a portal signature offers no pay step and binds nothing; the emailed link still offers it.
+//   S10 the firm's full data download holds no portal link sha256 (the signers section).
 //   S6  ten issues of one agreement a minute for a client account, then 429 with nothing written.
 // Sample people and synthetic files only; US$0, live AI off. Run from prototype/ (the copy local, no STUDIO_PUBLIC_URL):
 //   zsh studio/tools/isolated.sh cp1sg 4436 start AI_LIVE=off PLATFORM_IDENTITY=local && tsx studio/tests/check_cp1_portal_sign.ts 4436 xr_studio_cp1sg
@@ -169,10 +171,32 @@ try {
   kind("RETAINER");
   ok("CP1-PORTAL-SIGN S8 fail: a consultation agreement (the same sent record, its kind CONSULTATION) is not listed, is no to-do and gives no link (the one 404)",
     lr2.list.some((x) => x.requestId === r2) && !c8.listed && !c8.todo && c8.one === 404 && c8.link === 404 && issued(r2) === 0, c8);
+  // S9 (fresh review I1): an issued invoice for Client A is waiting (FO-6j's sign-then-pay) when version 2 is signed from the
+  // portal: the portal link answers SIGNED and binds nothing; the emailed link of the same request still offers it (TO_PAY).
+  sql(`insert into money_payment_settings (firm_id, updated_by, updated_at) values ('${firm}', 'seed:CP1-PORTAL-SIGN', now()) on conflict (firm_id) do nothing; select 1`);
+  const inv = await staffJson("POST", "/money/invoices", { personId: personA, currency: "CAD" }), INV = String(inv.body?.id ?? "");
+  const invLine = await staffJson("POST", `/money/invoices/${INV}/lines`, { kind: "FEE", description: `CP1-PORTAL-SIGN fee (Sample ${F.run})`, unitMinor: 25000 });
+  const invIssued = await staffJson("POST", `/money/invoices/${INV}/issue`, {});
   const ir2 = await issue(r2), t2 = SIGN_LINK.exec(String(ir2.body?.path ?? ""))?.[1] ?? "", s2 = t2 ? await signWith(t2) : null;
   const done2 = !!r2 && await (async () => { for (let i = 0; i < 40; i++) { if (sql(`select count(*) from fo_signer where request_id = '${r2}' and person_id = '${personA}' and signed_at is not null`) === "1") return true; await wait(250); } return false; })();
   ok("CP1-PORTAL-SIGN S7 pass: version 2 is listed and signs through its portal link; its to-do is then gone",
     lr2.list.some((x) => x.requestId === r2 && x.version === 2) && ir2.status === 200 && s2?.sign === 200 && done2 && !(await signTodos()).some((t) => t.id.endsWith(r2)), { ir2: ir2.status, s2 });
+  const bound = () => sql(`select count(*) from money_invoice where id = '${INV}' and signing_signer_id is not null`);
+  const portalAfter = t2 ? await api(null, "GET", `/public/sign/${t2}`) : null, boundAfterPortal = bound();
+  ok("CP1-PORTAL-SIGN S9 fail: with an issued invoice waiting, the portal link of the signed agreement offers no pay step and binds no invoice",
+    inv.status < 300 && invLine.status < 300 && invIssued.status < 300 && portalAfter?.body?.state === "SIGNED" && boundAfterPortal === "0", { inv: inv.status, line: invLine.status, issued: invIssued.status, state: portalAfter?.body?.state, bound: boundAfterPortal });
+  const emailed2 = await tokenOf(emailA, r2), emailedAfter = emailed2 ? await api(null, "GET", `/public/sign/${emailed2}`) : null;
+  ok("CP1-PORTAL-SIGN S9 pass: the emailed link of the same signed agreement still offers the invoice (TO_PAY) and binds it",
+    emailedAfter?.body?.state === "TO_PAY" && bound() === "1", { state: emailedAfter?.body?.state, bound: bound() });
+  // S10 (fresh break I1): the firm's full data download never holds the portal link's sha256 (as the emailed link's token).
+  {
+    const { frontOfficeSections } = await import("../api/src/front-office/export/sections.ts");
+    const db2 = new PrismaClient({ adapter: new PrismaPg({ connectionString: `postgresql://xr_studio@127.0.0.1:54329/${DBNAME}`, options: "-c TimeZone=UTC" }) });
+    const out = await db2.$transaction(async (tx) => { await tx.$executeRaw`select set_config('app.firm_id', ${firm}, true)`; return frontOfficeSections(firm, tx as never); }).finally(() => db2.$disconnect());
+    const signers = out.sections.find((x) => x.key === "signers"), live = sql(`select portal_link_sha256 from fo_signer where firm_id = '${firm}' and portal_link_sha256 is not null limit 1`);
+    ok("CP1-PORTAL-SIGN S10 fail: the firm export's signers section has no portal link sha256 column and no cell holding a live one",
+      !!signers && !!live && !signers.columns.some((c) => c.key === "portal_link_sha256") && !signers.rows.some((r) => r.some((v) => v === live)), { cols: signers?.columns.map((c) => c.key).filter((k) => /portal|sha/.test(k)), live: !!live });
+  }
 
   cleanup();
 } catch (e) {

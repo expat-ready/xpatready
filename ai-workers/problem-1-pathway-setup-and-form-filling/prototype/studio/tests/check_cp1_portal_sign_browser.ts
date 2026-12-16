@@ -93,6 +93,10 @@ try {
     new URL(p.url()).pathname === "/portal/sample-firm" && (await p.locator("[data-portal-home]").count()) === 1 && (await row.count()) === 0
       && sql(`select count(*) from fo_signer where request_id = '${q1.id}' and person_id = '${personA}' and signed_at is not null`) === "1", p.url());
   ok("SIGNB B3 fail: the other agreement is still to sign (one Sign button left)", (await rowOf(p, q2.id).count()) === 1 && (await p.locator("[data-todo-door=sign]").count()) === 1);
+  // Fresh break N1: the return replaces the sign page in the history, so Back never lands on a dead signing frame.
+  await p.goBack({ timeout: 30_000 }); await settled(p);
+  ok("SIGNB B3 fail: Back after the return never shows the signed agreement's frame or \"Decline to sign\" again",
+    !new URL(p.url()).pathname.startsWith("/sign/") && (await p.locator("[data-signing-frame]").count()) === 0 && (await p.getByRole("button", { name: "Decline to sign" }).count()) === 0, p.url());
 
   // ----------------------------------------------------------------------------------------------------- B4: the return address
   const signedLink = `${BASE}/sign/${portalToken}`;

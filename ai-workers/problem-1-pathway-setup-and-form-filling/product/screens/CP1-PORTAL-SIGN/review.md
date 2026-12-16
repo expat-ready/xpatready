@@ -1,75 +1,42 @@
-# CP1-PORTAL-SIGN review (R1.62 client portal, R1.55 signing: re-issue)
+# CP1-PORTAL-SIGN review: Fresh reviewer, whole head dc2c47f10a (dc2c47f10aa8e3b6589d86f8985b5b651030abd8)
 
-## Round 1, 16 Dec 2026, head cd1bb884ed4fbad1516dec522de613757e81a80c (PR #6838)
+Fresh reviewer under REVIEW.md §6 (no earlier round in this context). Read: the whole diff `beb6ba6537...dc2c47f10a` (22 files), the PR body. Earlier review.md and break-report.md conclusions were not relied on.
+Row: CP1-PORTAL-SIGN, R1.62 (client portal) and R1.55 (signing: re-issue). `task-spec.py CP1-PORTAL-SIGN` answers "no Release 1 row" in BACKLOG.md, so the PR body's "Done when" and plan are the spec used here.
+Risky PR (REVIEW.md §5): a migration, a permission door on a client signing link, a personal-data export, and a guard on a money step.
 
-Reviewer: a fresh context that did not build the row. Read: root `REVIEW.md`, the backlog row, the PR body file, `git diff origin/main...cd1bb884ed` (16 files). Risky PR (§5): permissions and a schema migration.
+**1 Important, 1 Nit, 0 Pre-existing**
 
-**3 Important, 3 Nit, 0 Pre-existing.** Verdict: Ship after fixes (Changes).
+## Checks run (isolated copy `rev_sign` :4437, `AI_LIVE=off PLATFORM_IDENTITY=local`, stopped afterwards)
+* `check_cp1_portal_sign.ts 4437 xr_studio_rev_sign`: 28/28, exit 0.
+* `JOURNEY_STRICT=1 check_cp1_portal_sign_browser.ts 4437 xr_studio_rev_sign`: 20/20, exit 0 (axe WCAG 2.2 AA, 375 px, 1024 px at 200 % zoom).
+* `graph.mjs --check`: G1 0, G2 0, G4 0, G5 0.
+* Journey score (reviewer role): **8.5 / 10, pass**. Report: `journey-test-fresh-reviewer-2026-12-16.md`.
 
-### What I ran (isolated copy `review_sign` on :4441, AI_LIVE=off, PLATFORM_IDENTITY=local; stopped after)
-* `check_cp1_portal_sign.ts 4441 xr_studio_review_sign`: exit 0, 24/24.
-* `check_cp1_portal_sign_browser.ts 4441 xr_studio_review_sign`: exit 0, 18/18 (axe WCAG 2.2 AA on Home and the sign page, 375 px, focus on failure).
-* Migration: in one rolled-back transaction on that database, `rollback.sql` then `migration.sql`: columns 2 → 0 → 2, `fo_signer` rows 15 kept. Additive (two nullable columns, one check, one unique index), rollback works.
-* `graph.mjs --check`: exit 0 (G1 0, G2 0, G4 0, G5 0).
+## What holds (code read)
+* Permission: `portal.ts:65-78` requires the case to be the client's own, portal on and open, and the case's client row to be this `fo_person`; `open()` (`portal.ts:93-96`) filters signers by `personId: c.personId`, CLIENT role, not signed or declined, request SENT or VIEWED, not expired, kind RETAINER or OTHER; the document must belong to the case's won prospect (`:102`, `:106`). Every other case is the one 404 (S5 covers ten variants).
+* Race: `issue()` locks the request row, then re-reads request and signer inside the transaction before writing (`portal.ts:127-134`), so a signature or decline landing in between is the 404, not the trigger's 500. A retainer Edit cancels the old request, so the status re-check covers a version change too.
+* Token: 32 random bytes, only the sha256 stored (`:126`, `:135`); unique per firm (migration); the audit line names no token. The door looks up either hash (`door.ts:94`) with every other rule unchanged; the consultation door (`consultation-agreement/service.ts:411`) still looks up the emailed hash only, and consultation requests are excluded from the portal (`KINDS`, `:37`; S8 proves it on a real retainer record).
+* Migration: additive (two nullable columns, one check, one unique index), rollback present; the existing `fo_signing_signer_write` trigger already refuses changes to a signed, declined or final signer and does not freeze the new columns.
+* Export: `person-export/services.ts:58` drops `portalLinkSha256`.
+* Return address: `portalBack` (`public-sign/contract.ts`) accepts only `/portal/<key>` (optionally one case); S0 and B4 prove outside addresses, `//`, `..` and staff pages are ignored. Home's `SignDoor` schema (`home-page.tsx`) only follows a `/sign/...?back=%2Fportal%2F...` path.
 
-### Checked and held
-* Authorisation: only the client's own signer (`personId: c.personId`, `portal.ts:90-92`), own case (`ClientIdentity.case` plus `case_client.fo_person_id`, `portal.ts:62-75`), portal on and case open (`portal.ts:64`); everything else the one 404 (S5, S1t). The builder's mutation (drop the `personId` filter) fails S1 and S5.
-* Races: `issue` takes the request's row lock and re-reads status, expiry, signed and declined inside the transaction (`portal.ts:124-131`). An Edit-and-resend cancels the old request in its own transaction (`signing/service.ts:85`), so the status re-read covers it.
-* Return address: `portalBack` (`public-sign/contract.ts`) keeps only `/portal/<key>[/cases/<uuid>]`; the server builds `back` from the session's firm key (`portal.ts:138`), and Home's zod check pins the path's shape. S0 and B4 cover outside, `//`, `..`, scheme and query.
-* Emailed link untouched (S2, S4, B5); a portal link binds no invoice (`door.ts:180`, S3 pay 409); one audit line per issue, none on refusal or 429 (S2, S5, S6); no raw token stored (S2).
-* Web button: real `<button>`, `aria-busy`/`aria-disabled` while busy, failure in `role="alert"` with focus, a 404 told above the list with focus (B6), 44 px at 375 px (B1b).
+## Findings
 
-### Findings
-1. **Important** (rule bypass through a second door). `api/src/front-office/signing/portal.ts:35` and `:98-105` list CONSULTATION agreements and `issue` (`:139`) sends them to the generic `/sign/<token>` door, which opens by the portal hash (`door.ts:94`). A consultation agreement's own door is `/sign/consultation-agreement#<token>` (`booking/consultation-agreement/service.ts:254`), and it refuses a cancelled or ended booking's agreement (`service.ts:414-415`, `bookingActive`, break m5). A booking cancel leaves the request SENT (`service.ts:363`), so through the portal a client can open and sign a consultation agreement whose booking was cancelled, on a different page from the emailed one. Fix: restrict `open()` to `documentKind in (RETAINER, OTHER)` (or apply `bookingActive` in `open()` and `issue()` and route to the consultation page), plus a check: a cancelled booking's consultation agreement is not listed and its link is the one 404.
-2. **Important** (test proves nothing). Every document in both checks is an FO-6d upload (kind OTHER; `grep -n RETAINER tests/check_cp1_portal_sign*.ts tests/runtime/cp1-sign-setup.ts` is empty). The retainer branch, which is the row's AG-05 signing page (the GJ10 retainer), and its "replaced version" rule (`portal.ts:101-104`, `currentVersion === documentVersion`) can be deleted with no check failing; S5's "replaced" is an SQL stand-in on the request's status. Fix: send a retainer to Client A through the real retainer send, list, issue and sign it (S1/S3), and replace one through the real Edit and resend (or a newer current version) → not listed, the one 404.
-3. **Important** (credential hash in an export). The person data export drops the signer's credential hashes (`api/src/front-office/person-export/services.ts:58`: `linkTokenSha256`, `codeSha256`, `sessionSha256`), but not the new `portalLinkSha256` (`prisma/schema/front-office-signing.prisma:126`), so a live sign link's hash now goes out in "Signatures". Fix: add `"portalLinkSha256"` to that `drop` list; assert its absence in a check.
-4. **Nit** (naming). `web/src/modules/portal/home-page.tsx:197,266`: the sign door's messages carry `data-todo-pay-failed`; a neutral `data-todo-door-failed` reads true for both doors.
-5. **Nit** (test wording). `tests/check_cp1_portal_sign.ts` S6 says "the first ten issues" but checks `burst.slice(0, 9)` (the tenth is S5's `onIssue`); say so in the line.
-6. **Nit** (per-row queries). `portal.ts:97-105` reads one document or retainer per signer; fine at Sample size, one `findMany` by ids each would do.
+### 1. Important: the "a portal link offers no pay step, it never binds an invoice" guard is unproved (test proves nothing; money path)
+* `studio/api/src/front-office/signing/door.ts:180` adds `f.viaPortal` to `payStep`'s refusal. The PR body (plan step 2) and the check's own assertion (`studio/tests/check_cp1_portal_sign.ts:104`, header `:9-10`) claim it, but the only proof is `pay1.status === 409` on an agreement **with no invoice at all**. With no invoice, `/public/sign/:token/pay` answers 409 (NOTHING_TO_PAY) with or without the guard, so removing `f.viaPortal` keeps 28/28 and 20/20 green.
+* Failure scenario if the guard is lost later: a client with a sign-then-pay invoice (FO-6j) signs from the portal; the signed page's GET calls `bindSigned` with the **portal** link's pay token (`door.ts:181-183`), so the invoice's `payLinkTokenHash` is bound to a token the next portal issue replaces. `CardPay.signedStep` (`client-money/card/pay.ts:290`) then answers REPLACED for the emailed link and for every later portal link: the client can no longer pay from the signing flow. This is a money-path rule on a risky PR (REVIEW.md §5) with a claim no test proves (§3).
+* Fix (test only): in `check_cp1_portal_sign.ts`, issue a payable invoice to Client A before signing (as `check_fo6j_sign_then_pay.ts` does), sign through the portal link, then assert the portal link's GET shows SIGNED with no TO_PAY step and the invoice has no `signingSignerId` / pay-link binding; and that the emailed link then still offers TO_PAY. Show it fails with `f.viaPortal` removed from `door.ts:180`.
 
-### Concept, standards, scorecard
-* No `concept.md` for this runtime row; the backlog row is the concept. Its Done-when lines: met except "a declined or replaced version" for a retainer (finding 2).
-* D1–D20: D1 concept fit Partly (finding 1, 2); D5 correctness Partly (finding 1, 3); D9 accessibility Met (axe 0, focus, 44 px); D12 security Partly (finding 1, 3); D17 and D20 simulated only. The others N/A for a runtime door.
-* BIC-01–BIC-20 (EXPERIENCE.md §6): N/A, a client-portal door, not a case-side screen.
-* Journey score (reviewer, the one score for this check): **8/10**, `journey-test-reviewer-2026-12-16.md`.
+### 2. Nit: the Sign door's failure and "gone" messages carry `data-todo-pay-failed` (`web/src/modules/portal/home-page.tsx`, DoorButton and Home's gone line); naming (already answered in round 1 as kept for the pay checks; not blocking).
 
-### Could not check
-* A visible, unscripted browser walk at 1024 px and 200 % zoom, and a real screen reader; timings against `STANDARDS.md` §9 with `JOURNEY_STRICT=1`.
-* Finding 1 is from the code (lines above), not reproduced on the copy (it needs a booked consultation).
+## Questions (work left out, for the Lead to row)
+* A closed case is refused in code (`portal.ts:67`) with no check of its own (also named by the PR).
+* Two tabs: a second Sign replaces the first tab's portal link (breaker N1, open as a nit).
+* A portal link stays a valid bearer link for the request's life after the case's portal is switched off (the door still asks for the email code); intended per the plan, stated here so it is a decision, not an accident.
 
-### Questions (left-out work, P-582)
-* A closed case is refused in code (`portal.ts:64`) but no check covers it; the row did not ask for it.
+## Scorecard (BIC-01 to BIC-20)
+Not scored: this is a client-portal row, outside the case-side scope of EXPERIENCE.md §6. Not checked: a real screen reader; an intended user's unaided walk (D17/D20 stay with the founder); a visible, unscripted browser walk.
 
-Reviewer: Changes cd1bb884ed4fbad1516dec522de613757e81a80c
+**Verdict: Block** (REVIEW.md: Changes), until finding 1 is fixed. Fix list: finding 1 only.
 
-## Round 2, 16 Dec 2026, head 739553f5cb1f69df5629677506cde009cda73b9b (diff only, REVIEW.md §6)
-
-Reviewer: the same fresh context as round 1. Read only `git diff cd1bb884ed..739553f5cb` (code and checks; the record files and the PR body's "Review round 1" section as the builder's answers). Risky PR (§5): permissions and a schema migration.
-
-**1 Important, 0 Nit, 0 Pre-existing.** Verdict: Block (one Important open after round 2; the tech lead decides, §6).
-
-### What I ran (isolated copy `review_sign` on :4441, AI_LIVE=off, PLATFORM_IDENTITY=local; stopped after)
-* `check_cp1_portal_sign.ts 4441 xr_studio_review_sign`: exit 0, 28/28.
-* `check_cp1_portal_sign_browser.ts 4441 xr_studio_review_sign`: exit 0, 20/20, run twice (both exit 0).
-* `check_pf26_services_money_export.ts` (standalone): exit 0, 19 passed, 0 failed.
-* On the copy after the run: `select … from fo_signature_request q where document_kind = 'CONSULTATION'` gives S8's request with **0** `fo_retainer` rows and **1** `fo_signing_document` row behind its `document_id`.
-
-### Round-1 findings
-1. **Finding 1** (consultation agreement through the general door): **code fixed** (root cause). `portal.ts:37,95` keeps only `RETAINER` and `OTHER` in `open()`, and `:104` branches on `RETAINER` explicitly, so `openOn`, `todosOf` and `issue` (all through `open()`) never list or link a consultation request. Its check is finding 7 below.
-2. **Finding 2** (no retainer in the checks): **fixed**. S7 (`check_cp1_portal_sign.ts`) sends a retainer through FO-5's real template, prepare and send routes, lists, issues and signs it, and replaces it through the real PATCH and Send: deleting the retainer branch fails S7's first and third lines. The `currentVersion === documentVersion` guard stays unreached by any real route because the real Edit cancels the old request first; accepted as a one-line reason (a second guard behind the status filter, which S7 does exercise for real).
-3. **Finding 3** (portal link hash in the export): **fixed** (root cause). `person-export/services.ts:58` drops `portalLinkSha256`; `check_pf26_services_money_export.ts:110` seeds the column with a tracked secret, and the existing assertion (`:138-144`: no key matching `link.*sha256`, no seeded secret in the output) fails without the fix on both counts.
-4. **Breaker I1** (long title scrolls Home sideways): **fixed** (root cause). `home-page.tsx:198` overrides the shared `whitespace-nowrap` and `h-9` (`whitespace-normal`, `h-auto`, `min-h-9`, `max-w-full`, `[overflow-wrap:anywhere]`) through `cn`/tailwind-merge, keeping `max-sm:min-h-11` (44 px). B7 measures a 140-character mixed-script title at 375 px and at 1024 px with 200 % zoom: button inside the viewport, no sideways scroll. Without the fix the breaker measured a 415 px button at 375 px for a 56-character title, so B7 fails without it.
-5. Nits 4-6 and breaker N1, N2: answered in the PR body; nit 5 fixed, N2 is finding 2. Nothing more to say.
-
-### New finding (in this diff)
-7. **Important** (bug class: "test proves nothing"; it is finding 1's check). `studio/tests/check_cp1_portal_sign.ts:170-174` (S8) builds its "consultation agreement" from an FO-6d upload and only flips `document_kind` to `CONSULTATION`; its `document_id` still points at an `fo_signing_document`, not an `fo_retainer` (confirmed on the copy: 0 retainer rows, 1 document row). The round-1 code's non-OTHER branch looked the request up in `fo_retainer` by `document_id` and dropped it when none was found, so S8 passes on the **unfixed** code too: with `portal.ts` reverted to cd1bb884ed, S8 would still read `listed: false, todo: false, link: 404` (from the code, not run). A real consultation agreement is an `fo_retainer` of kind `CONSULTATION` on the prospect at version 1 (`booking/consultation-agreement/service.ts:237-241`), which the old code listed. Fix: make the stand-in a real consultation shape, e.g. after S7's pattern prepare and send a retainer on `PRO` through FO-5's routes, then by SQL set that `fo_retainer.kind = 'CONSULTATION'` and its request's `document_kind = 'CONSULTATION'` (listed before the flip, not after); or send one through the booking flow's real route. Prove it by mutation: with `portal.ts` reverted to cd1bb884ed's `open()` (no `KINDS` filter, `else` branch), S8 must fail; with the fix, pass. Root cause of the bypass is fixed in code; only its proof is missing, but on a risky permissions PR an unproven fix stays open (§5).
-
-### Concept, standards, scorecard
-* Row Done-when lines: met for the retainer (S7) and reflow (B7); the consultation exclusion is in code but not proven (finding 7).
-* D9 accessibility now Met at 375 px and 200 % zoom with long titles (B7). D12 security: Met in code, proof open (finding 7).
-* Journey score (reviewer, the one score for this check): **8/10**, unchanged from round 1 (`journey-test-reviewer-2026-12-16.md`); round 2 walked only the diff's journey change (B7, long title at 375 px and 200 % zoom), which removes the round-1 reflow risk but not the scoring gaps noted there.
-
-### Could not check
-* Finding 7's mutation run itself (code may not be edited in review); shown instead from the round-1 code path and the copy's rows above.
-
-Reviewer: Block 739553f5cb1f69df5629677506cde009cda73b9b
+Fresh reviewer: Changes dc2c47f10aa8e3b6589d86f8985b5b651030abd8

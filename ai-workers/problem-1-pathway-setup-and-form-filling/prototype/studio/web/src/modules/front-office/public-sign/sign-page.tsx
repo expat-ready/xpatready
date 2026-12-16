@@ -290,7 +290,7 @@ function FrameStep({ token, url, expiresAt, firm, setView, onRenew, onEnded }: {
           const s = await door(token, "", State);
           wait = POLL_MS;
           if (!stop && s.state === "TO_PAY") { stop = true; setView({ kind: "pay", p: s }); return; }   // FO-6j: signed, the invoice to pay next
-          if (!stop && s.state === "SIGNED" && back) { stop = true; navigate(back); return; }   // CP1-PORTAL-SIGN: signed, back to the portal
+          if (!stop && s.state === "SIGNED" && back) { stop = true; navigate(back, { replace: true }); return; }   // CP1-PORTAL-SIGN: signed, back to the portal (in place of the sign page: Back never shows a dead frame)
           if (!stop && s.state !== "WAITING") { stop = true; setView({ kind: "ended", state: s.state, message: s.state === "SIGNED" ? `${s.message} You can close this page.` : s.message, firm: s.firm, brand: s.brand }); return; }
         } catch (e) {
           if (!stop && isProblem(e) && e.status === 404) { stop = true; setView({ kind: "not-found" }); return; }

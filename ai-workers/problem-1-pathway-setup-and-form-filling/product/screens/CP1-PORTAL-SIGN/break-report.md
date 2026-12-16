@@ -1,97 +1,92 @@
 # CP1-PORTAL-SIGN: break report
 
-## 16 Dec 2026, breaker on head cd1bb884ed4fbad1516dec522de613757e81a80c
+## Breaker, head dc2c47f10aa8e3b6589d86f8985b5b651030abd8 (16 Dec 2026)
 
-The breaker ran an isolated copy `break_sign` on :4442 (AI_LIVE=off, PLATFORM_IDENTITY=local), stopped afterwards. It used
-the Sample setup from `studio/tests/runtime/cp1-sign-setup.ts`, with scripts kept outside the repo (an API script and two
-Playwright probes using the repo's launch options). No code was edited.
+Scope: the row's portal agreement to-dos ("To sign") and portal signing links (R1.62, R1.55). Earlier rounds (heads
+cd1bb884ed, 739553f5cb) are in git history.
 
-**Count: 1 Important, 2 Nit, 0 Pre-existing.**
+Setup: an isolated copy `brk_sign` on :4438 (AI_LIVE=off, PLATFORM_IDENTITY=local), seeded with
+`tests/check_cp1_portal_sign.ts` (28/28 passed). The copy was stopped afterwards. Scratch scripts were kept outside the
+repo: an API probe, a firm-export section probe and Playwright probes at 1440 and 375 px. No code was edited.
+
+**Count: 1 Important, 1 Nit, 0 Pre-existing.**
 
 ### Broke
 
-**I1 (Important; bug class: "layout overflow, free text in a no-wrap button"). A long agreement title makes the portal's Home scroll sideways.**
-- Steps: send a document titled `Retainer addendum for the work permit extension (Sample)` (56 characters) to Client A.
-  Open `/portal/sample-firm` at 375 px.
-- Expected: the Sign button wraps and the page fits the screen (STANDARDS reflow; WCAG 1.4.10).
-- Actual: the button "Sign Retainer addendum…" is 415 px wide and the page scrolls 73 px sideways.
-- Longer titles break wider screens too. Titles can be up to 200 characters
-  (`api/src/front-office/signing/any-document/routes.ts:22`). A 159-character Arabic, Japanese and German title gives a
-  1496 px button: the page scrolls 697 px sideways at 1024 px and 889 px at 200 % zoom.
-- Cause: `DoorButton` puts the firm's free-text title inside `<Button>`, and `buttonVariants` has `whitespace-nowrap`
-  (`web/src/components/ui/controls.tsx:13`). See `web/src/modules/portal/home-page.tsx:196`.
-- The pay to-do avoided this only because its title is always the short "Invoice N".
-- The builder's browser check B1b measures one short title at 375 px only, so this was not caught.
-
-**N1 (Nit; bug class: "stale link mid-action"). A second Sign in another tab ends the first tab with "This link does not work." even though the signature went through.**
+**I1 (Important; bug class: "new secret column not held back"). The firm's full data download contains the portal link's sha256.**
 - Steps:
-  1. Tab 1: on Home, press Sign, agree, and reach the signing frame.
-  2. Tab 2: on Home, press Sign on the same to-do. This issues a new portal link, which replaces tab 1's.
-  3. Tab 1: press Sign in the frame.
-- Actual:
-  - The signature lands: `fo_signer.signed_at` is set, and the API replay shows the old frame's sign POST returns 200.
-  - Tab 1's polling then gets 404 on its replaced token and shows the not-found page. That page tells the client to use
-    the newest email and has no "Back to your portal".
-  - The client is told that a link they just signed with does not work.
-- Where: `sign-page.tsx:296` (404 leads to not-found) together with `portal.ts:135` (each issue replaces the hash).
-- Six parallel POSTs give the same pattern: six 200s, six audit lines, and only the last link opens.
+  1. Issue a portal link (`POST /api/portal/cases/:id/agreements/:req/link`, 200).
+  2. Build the signers section of the firm export with the real code: `tableSection(tx, firm, FO_TABLES["signers"])`
+     inside `withFirm`.
+- Expected: no link hash in the zip. The emailed link's `link_token_sha256` is held back because its name matches
+  `SECRET_FIELD` (`ports/audit.ts:38`). The code and session sha256s are held back explicitly; PF-11 review Major 2 set
+  that rule. The package tells the firm "A sign-in secret (… a link's token) is never in this download"
+  (`platform/firm-export/platform-sections.ts:99`).
+- Actual: `signers.csv` has the columns `…,session_expires_at,portal_link_sha256,portal_link_issued_at`. 8 rows carry a
+  live portal link's hash, and the value equals sha256 of the token the client is using.
+- Cause: the new column's name, `portal_link_sha256`, does not match `SECRET_FIELD`: it has no "token" and no "hash".
+  The signers entry at `api/src/front-office/export/sections.ts:38` holds back only `code_sha256` and `session_sha256`.
+- For comparison, CP1-PORTAL-PAY named its column `portal_pay_token_hash`, which the same filter drops.
+- No check catches this: `check_pf11_firm_export.ts:276-277` tests only for code and session.
+- The personal-data export (`person-export/services.ts:58`) does drop it. Only the firm export leaks it.
 
-**N2 (Nit; bug class: "test proves less than claimed"). The retainer and consultation version check is never exercised.**
-- S5's "replaced" case uses an uploaded document (OTHER) with its status set to CANCELLED by SQL. The status filter catches
-  that, not the current-version check at `portal.ts:102-104`. No check sends a RETAINER or CONSULTATION request through
-  `open()`.
+**N1 (Nit; bug class: "stale page restored by Back"). After signing from the portal, browser Back shows the signed agreement as still to sign.**
+- Steps (1440 px):
+  1. On Home, press Sign, agree and sign in the frame. The page returns to Home by itself, and the to-do is gone
+     (as it should be).
+  2. Press the browser's Back button.
+- Expected: the signing page reads "signed", or it moves on by itself.
+- Actual: the page shows step "2. Sign" with a dead stand-in frame ("This test link does not work") and an active
+  "Decline to sign" button.
+  - The page never refreshes. In 25 s there is no door call (`data-sign-state=waiting` at +1 s, +5 s and +25 s); the
+    only one is the session renewal's 401.
+  - A client may think they still have to sign.
+- Cause: `navigate(back)` at `web/src/modules/front-office/public-sign/sign-page.tsx:293` pushes a new history entry.
+  Back then returns to the stopped frame view, whose polling has already stopped.
+- The emailed link's flow never leaves the page, so this is new with this row.
 
 ### Held (attempt, then result)
-- **Another recipient (Bea) on the same prospect:** 404 "No such agreement.", not listed, and not readable as a to-do.
-- **Client B's session; Client B's case with Client A's request, as A or as B:** 404 "No such case."
-- **Unknown or malformed case id (including `x'or'1`):** 404 "No such case." The wording is the same for another
-  client's case and an unknown one, so it does not reveal whether a case exists.
-- **Malformed or trailing-garbage request id:** 404 "No such agreement." This is checked before the case, so it reveals
-  nothing.
-- **Staff token on both portal endpoints:** 401 (portal sign-ins only).
-- **Signed, declined, cancelled or expired request:** 404, nothing written (the suite's S5), and consistent with my runs.
-- **Closed case** (status set to CLOSED by SQL): list 404, issue 404, 0 to-dos.
-- **Portal off:** 404 (suite).
-- **Request id in upper case:** works and counts against the same limit.
-- **Case id in upper case:** the issue path accepts it. `GET /todos/<CASE>~sign:<req>` normalises it and answers 200 for
-  the client's own to-do.
-- **To-do id tricks** (`~sign:~sign:`, an upper-case request part, a sign id on `/todos/:id/pay`, Bea's request, B's case
-  with A's request): all 404.
-- **Issue racing a signature** (one sign POST and five issue POSTs in parallel): no 500, and the issues after the signature
-  give 404.
-- **10-a-minute limit:** 10×200 then 429. Alternating id case does not bypass it. The limit is keyed per account and
-  request, so the emailed link still reads WAITING after the 429. Another of the client's agreements still issues.
-- **Stale portal link after a re-issue:** 404 at the door. The new link reads WAITING. The emailed link keeps working.
-- **Pay step from a portal link:** `POST /api/public/sign/<portal token>/pay` gives 409 before signing, and the suite
-  shows 409 after signing (`viaPortal` at `door.ts:180`). No invoice is bound.
-- **Raw token:** none of 9 issued tokens' secret parts appear in any row of any public table, or in the copy's api.log.
-  Request lines log route patterns only.
-- **Audit:** detail holds ids only. A title containing `<script>` and quotes is stored as text in the summary.
-- **Non-English titles** (Arabic, Japanese, accented): listed and returned intact.
-- **`?back=` fuzz on `portalBack`:** all of these return null:
-  - `..`, `%2F..%2F..`, backslashes (`/\evil.com`, `/portal/x\evil.com`)
-  - a trailing newline or U+2028, `#x`, a trailing `/`, `/PORTAL/`, `-x`, `%2Fportal…`
-  - an upper-case case id, a 64-character key
+- **Staff token on GET and POST:** 401 and 401. **No sign-in:** 401 and 401. **A forged bearer token:** 401.
+- **Client B's session on Client A's case and request:** 404 and 404. The suite also covers Bea's request on the same
+  prospect, a declined, replaced or expired request, unknown and malformed ids, and portal off: each gives the one 404
+  and writes nothing.
+- **Another firm:**
+  - Every query is scoped by the token's `firmId`.
+  - A portal token with its firm prefix altered gets 404 at the door.
+  - The door derives the firm from the token, so a token for one firm can never find a row in another
+    (`door.ts:89-93`).
+- **Closed case** (CLOSED or COMPLETED by SQL): the list gives 404, issue gives 404, and there are 0 sign to-dos.
+  Observation: a link issued before the case closed still opens the door (WAITING), just as the emailed link for the
+  same request does. Each link stays valid until its request's expiry. This is not a finding.
+- **Consultation kind:** suite S8 shows it on a real retainer record. The `KINDS` filter is at `portal.ts:38`.
+- **Replaced retainer** (real Edit and resend): the old version gives 404 (S7).
+- **Reuse and replay:**
+  - A signed portal link replayed in a fresh browser with no session reads "signed".
+  - A re-issue makes the earlier portal link 404 (S2).
+  - The emailed link keeps working (S4).
+  - A portal link never reaches a pay step (`door.ts:180`; S3: 409).
+- **Concurrent issues:** 8 parallel POSTs gave 8×200 and 8 audit lines, with no 500. The unique index and the row lock
+  hold.
+- **Rate limit:** 10×200 then 429, and the 429s write no audit line (S6).
+- **Double Enter on Sign** at 375 px sends 1 issue request.
+- **Migration:**
+  - It is additive: two nullable columns, one check and one unique index.
+  - Its check refuses a non-hex hash and a hash without `issued_at`.
+  - The existing signer and request triggers refuse a change on a signed request.
+  - `rollback.sql`, run inside a transaction, drops the index, the check and both columns and deletes the
+    `_prisma_migrations` row. A second run is a no-op, and `migration.sql` then re-applies cleanly. The transaction was
+    rolled back, and the database was intact afterwards.
+- **Personal-data export:** `portalLinkSha256` is dropped (`person-export/services.ts:58`).
+- **UI, Home:**
+  - Horizontal overflow is 0 at 1440 and 375 px, including a mixed French, Japanese and Arabic title with 60 `x`
+    characters.
+  - Sign buttons at 375 px measure 309×80 and 161×44; at 1440 px, 252×36 and 574×48. None is clipped.
+  - axe (WCAG 2.2 AA) finds no violations at either width.
+  - Tab reaches the first Sign button in 11 presses at both widths.
+- **UI, sign page at 375 px:**
+  - No horizontal overflow.
+  - A reload keeps `?back=/portal/sample-firm`.
+  - Back before signing returns to Home, where the to-do is still listed.
+- **UI, after signing at 1440 px:** the page returns to Home by itself and the to-do is gone.
 
-  These are accepted: a 63-character key, and `xn--` keys, which are valid firm keys
-  (`api/src/platform/branding/images.ts:25`). Navigation targets only same-origin paths.
-- **Home's `SignDoor` zod regex:** pins the API's answer to `/sign/<token>?back=%2Fportal%2F…` before
-  `location.assign`.
-- **Keyboard:** the Sign button is reached by Tab at 1024 px and at 200 % zoom (8 presses).
-- **rollback.sql:** inside a transaction it drops the index, the check and both columns and deletes the
-  `_prisma_migrations` row. A second run is a no-op (IF EXISTS), and migration.sql then re-applies cleanly.
-
-Breaker: Changes cd1bb884ed4fbad1516dec522de613757e81a80c
-
-## Round 2 (diff only), 16 Dec 2026, breaker on head 739553f5cb1f69df5629677506cde009cda73b9b
-
-Fresh isolated copy `break_sign` on :4442 (AI_LIVE=off, PLATFORM_IDENTITY=local), stopped afterwards; scratch scripts only, no code edited. **Count: 0 Important, 0 Nit, 0 Pre-existing.**
-
-### Held
-- **I1 fixed (`DoorButton`, `home-page.tsx:198`):** titles tried: 56 characters; 159 mixed Arabic, Japanese and German; 200 unbroken `x`; 200 CJK then Latin. At 320 px, 375 px, 1024 px, 1024 px at 200 % zoom (512 CSS px) and 375 px at 200 %: no sideways scroll (scrollWidth − innerWidth = 0). Every Sign button stays inside its row, and its scrollWidth equals its clientWidth (no clipping). At 375 px the 56-character title wraps to 309×48 px and the 200 × `x` title to 309×128 px. Tab still reaches the long-title button (13 presses at every size).
-- **Pay button (same component):** "Pay Invoice INV-000n" stays on one line. It is 173×44 px at 375 px and at 200 % (meets the ≥ 44 px target) and 157×36 px at 1024 px, as before the change. Single-line labels stay centred (the button is still flex `justify-center`).
-- **A consultation agreement is not signed from the portal (`signing/portal.ts:38`, `:95`, `:101-108`):** an uploaded-document request was listed first, then its stored row was set to `document_kind = 'CONSULTATION'` by SQL. After that it is not listed and not a to-do. Reading it as a to-do returns 404. Issuing a link returns 404 "No such agreement." for lower-case and upper-case ids, with no audit line. A staff-drafted CONSULTATION-kind retainer sent through FO-5's send creates no signature request, so nothing reaches the portal. Booking-path requests are CONSULTATION (`booking/consultation-agreement/service.ts:241`), and the filter excludes them. Only seen by setting the kind by SQL (not a finding): a portal link issued before the change still opens WAITING. No route changes a request's kind, and the column is new in this PR.
-- **A real retainer still lists and signs:** sent through FO-5's real draft and Send. It is listed as "Retainer agreement" (version 1) and shown as a to-do. The link issues with 200 and writes one audit line. Consent, session and the provider's sign all return 200. `signed_at` is set, and the request leaves both the list and the to-dos.
-- **The export no longer carries `portalLinkSha256` (`person-export/services.ts:58`):** `check_pf26_services_money_export.ts` (now seeding `portal_link_sha256`) gave 19 passed, 0 failed, including "no services item carries a signer's link, code or session hash". This is the only place in `api/src` that strips signer hashes.
-
-Breaker: Approve 739553f5cb1f69df5629677506cde009cda73b9b
+Breaker: Changes dc2c47f10aa8e3b6589d86f8985b5b651030abd8
