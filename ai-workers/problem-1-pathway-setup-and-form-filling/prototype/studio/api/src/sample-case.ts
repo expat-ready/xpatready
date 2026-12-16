@@ -85,7 +85,11 @@ async function openSampleCaseInFirm(db: Db, runtime: Runtime, forms: CaseForms, 
   let opened: { id: string; pin?: { release_version?: number }; people?: unknown[] };
   // GOLDEN-PRIYA-WON: a principal the firm has already won opens from that client's offer (the opener), so Clients lists
   // the person once (QA-1307's rule); otherwise, or when the opener opens nothing, the case officer's own opening.
-  try { opened = ((await opener?.({ combinationId, reference: sample.reference, principal: sample.principal, clientActor: "user-P" })) ?? await runtime.createCase(officer, { combinationId, reference: sample.reference, clientActor: "user-P", principal: { displayName: sample.principal }, idempotencyKey: once })) as typeof opened; }
+  // Review r1 I1: a case opened from the won client's offer carries no idempotency key (the offer's opening takes none),
+  // so a second opening (Demo › Sample case, BK-12) answers with that case, as the key answers for a case opened here:
+  // this combination's case of the reference, held by a client from a won prospect named as the principal.
+  const fromOffer = await db.case.findFirst({ where: { combinationId, reference: sample.reference, client: { prospectId: { not: null }, displayName: sample.principal } }, select: { id: true } });
+  try { opened = (fromOffer ? await runtime.get(officer, fromOffer.id) : (await opener?.({ combinationId, reference: sample.reference, principal: sample.principal, clientActor: "user-P" })) ?? await runtime.createCase(officer, { combinationId, reference: sample.reference, clientActor: "user-P", principal: { displayName: sample.principal }, idempotencyKey: once })) as typeof opened; }
   catch (e) { out.refused.push(`the case: ${said(e)}`); return out; }
   out.caseId = opened.id; out.release = opened.pin?.release_version ?? null; out.people = 1;
   const subjects: Record<string, string> = { principal: (opened.people as { role: string; subject_id: string }[] | undefined)?.find((x) => x.role === "principal")?.subject_id ?? "", case: (opened.people as { role: string; subject_id: string }[] | undefined)?.find((x) => x.role === "case")?.subject_id ?? "" };

@@ -9,7 +9,9 @@
 // (125, QA-1307; FO-8-f2 refuses any other opening while the offer is open), so Clients lists her once, with this case,
 // and the Prospects board, Clients and the case all read her as a won, signed client. The offer's representative is the
 // retainer's (the firm's Owner, user-R), the same as the firm's default representative, so the case's facts and its
-// copies are unchanged. A principal the front office does not win, or no client after the wait, opens as before.
+// copies are unchanged. A principal the front office does not win, or no client after the wait, opens as before; once her
+// client exists, a refused opening is said and nothing else is opened (review r1 N3: a plain opening would make her a
+// second client), as the thin case does.
 import { HttpException } from "@nestjs/common";
 import { ownerContext, readDemoFrontOffice } from "../../demo-front-office.ts";
 import { personClientOf } from "../../demo-golden-check.ts";
@@ -36,14 +38,16 @@ const fromWonClient = (ctx: CheckpointContext): SampleOpener => async ({ combina
   const staff = clientId && firmId ? await ownerContext(ctx.db, firmId, OFFICER) : null;
   const said = (why: string) => { ctx.log.push(`  family case: not opened from ${principal}'s "Open a case?" offer: ${why}; opened as before`); return null; };
   if (!clientId) return said(`no client for ${principal} after ${WON_CLIENT_WAIT_MS / 1000} s`);
-  if (!staff) return said(`${OFFICER} is not an active staff member of the Sample firm with a current role`);
+  // Her client exists: from here a refusal opens nothing else (thrown in words, kept by openSampleCase as the case's refusal).
+  const refused = (why: string): never => { throw new Error(`not opened from ${principal}'s "Open a case?" offer: ${why}`); };
+  if (!staff) return refused(`${OFFICER} is not an active staff member of the Sample firm with a current role`);
   try {
     const made = await ctx.get(Runtime).openCaseFromOffer(staff, clientId, { combinationId, reference, clientActor });
     familyCase(ctx).fromOffer = principal;
     return made;
   } catch (e) {
     const r = e instanceof HttpException ? e.getResponse() as { detail?: unknown; code?: unknown } : null;
-    return said(String(r?.detail ?? r?.code ?? (e as Error).message).slice(0, 300));
+    return refused(String(r?.detail ?? r?.code ?? (e as Error).message).slice(0, 300));
   }
 };
 
