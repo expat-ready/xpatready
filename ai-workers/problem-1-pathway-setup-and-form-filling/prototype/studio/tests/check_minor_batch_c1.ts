@@ -35,6 +35,25 @@ if (part("QA-1143")) {
   }
 }
 
+if (part("QA-1142")) {
+  // QA-1142: a period that ends before it starts is flagged on its end, as the visit's dates are; a right one is not.
+  type S = { subjectId: string; section: string; problems?: { field: string; row: string | null; message: string }[] };
+  const put = (fact: string, value: unknown) => call("PUT", `/runtime/cases/${c.id}/answers/${A}/${fact}`, { value, expectedId: null }, CLIENT);
+  const flagged = async (fact: string) => ((await view())?.sections ?? []).filter((x: S) => x.subjectId === A).flatMap((x: S) => x.problems ?? []).filter((p: { field: string; message: string }) => p.field === fact && /ends before it starts/.test(p.message));
+  await put("person.current_residence_status_from", "2015-01-01"); await put("person.current_residence_status_to", "2001-01-01");
+  ok("QA-1142: a residence status from 2015-01-01 to 2001-01-01 is flagged on its end", (await flagged("person.current_residence_status_to")).length === 1, await flagged("person.current_residence_status_to"));
+  const q = (await qs()).find((x) => x.subjectId === A && x.fact === "person.current_residence_status_to") as unknown as { answer: { problems: string[] } | null };
+  ok("QA-1142: the end's own answer carries the words, so the question shows them", !!q?.answer?.problems.some((p) => /ends before it starts/.test(p)), q?.answer);
+  const fix = await call("PUT", `/runtime/cases/${c.id}/answers/${A}/person.current_residence_status_to`, { value: "2020-01-01", expectedId: q?.answer && (q.answer as unknown as { id: string }).id }, CLIENT);
+  ok("QA-1142 control: the end is changed to 2020-01-01", fix.status < 300, fix.body);
+  ok("QA-1142 control: a residence status from 2015 to 2020 is not flagged", (await flagged("person.current_residence_status_to")).length === 0, await flagged("person.current_residence_status_to"));
+  const app = (await qs()).find((x) => x.fact === "case.funds_available_cad")!.subjectId;
+  await call("PUT", `/runtime/cases/${c.id}/answers/${app}/case.intended_stay_from`, { value: "2027-02-10", expectedId: null }, CLIENT);
+  await call("PUT", `/runtime/cases/${c.id}/answers/${app}/case.intended_stay_to`, { value: "2027-02-01", expectedId: null }, CLIENT);
+  const stay = ((await view())?.sections ?? []).flatMap((x: S) => x.problems ?? []).filter((p: { field: string; message: string }) => p.field === "case.intended_stay_to" && /ends before it starts/i.test(p.message));
+  ok("QA-1142: the visit that ends before it starts keeps its own check only (one note on its end, not two)", stay.length === 1, stay);
+}
+
 if (part("QA-238")) {
   // QA-238 (P-121): a pick both readings make is Ready only while no reading lists its own sentence as unresolved. The
   // saved real PQR runs of Visitor visa (#530, US$0), with the second reading's unresolved list naming the sentence the
