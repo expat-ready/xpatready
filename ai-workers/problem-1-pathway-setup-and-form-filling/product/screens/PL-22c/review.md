@@ -1,119 +1,119 @@
-# PL-22c part 2 of 4 (runtime/ sweep): review, round 1
+# PL-22c part 3 of 4 (front-office/ and front-door/ sweep): review, round 1
 
-0 Important, 3 Nit, 0 Pre-existing
+0 Important, 2 Nit, 1 Pre-existing
 
-Branch `claude/screens-pl22c2`, reviewed head `1e9cf37adc16ebb0e235380888c0d25e44c26828` (diff `1556b279de..1e9cf37adc`; the first look
-was at `f7ae17ffa4`, and `1e9cf37adc` changes one test line, read separately). `5492e4c9cf` after it adds only the PR-body record
-(`qa/reviews/claude-screens-pl22c2.pr-body.md`), no code. Part 1's review is in git history (Approve `c7bcb91ea3…`).
-Isolated copies `rvpl22c2` :4471 and `rvpl22c2b/c` :4472, live AI off, US$0. The builder asked me to confirm the copy served the
-branch after their working tree briefly held main's files: the served CSS bundle `index-C5c_rIfp.css` has `bg-text-muted` and no
-`#7a7a7a`, `form-view.tsx` reads `bg-text-muted`, the tree is at HEAD, and the guard was re-run afterwards.
+Branch `claude/screens-pl22c3`, reviewed head `193eb3761fa545ec1af13f1ee2a4a78cf1fca779` (diff `beb6ba6537..193eb3761f`, one commit,
+21 files). Isolated copy `rvpl22c3` on :4478 (fresh database for each suite), AI_LIVE=off, US$0. Part 2's review is in git history
+(Approve `1e9cf37adc…`, round 2 `6bb599fe6a`).
 
 ## Verdict: Ship (Approve)
-The sweep does what it claims. In 17 runtime files every `rounded-md` (6 px) is now `rounded-lg` (8 px token, PL-22b's decision). The
-ring and stage-bar `var()` fallbacks are gone, and all three vars are defined in `styles/tokens.css`. The guard sweeps `runtime/`,
-and a planted `rounded-md` or `#123456` there fails it. `grep` finds no `rounded-md` or `rounded-[` left in `runtime/`.
+The sweep does what it says. In 17 front-office files and `front-door/coverage-page.tsx`, every `rounded-md` (6 px) is now
+`rounded-lg` (8 px, the 4/8/12 token rule), and that includes `file:rounded-md`. Outside `embed/form-embed.js`, grep finds no
+`rounded-md`, `rounded-sm`, `rounded-[` or raw hex left in either folder (the `rounded-xl` left in place is 12 px, on the scale).
+The two checkbox fallbacks `#0b5fa5` are gone. `--color-primary` is defined in both themes (`styles/tokens.css:132`, `:175`), so
+the fallback never applied and nothing on screen changes. The hex count drops by the two removed fallbacks, from 46 to 44.
+Every file in the diff belongs to the row (judgement rule 12).
+
+**The embed (question for the tech lead, not a finding).** Leaving `form-embed.js` on its own LEFT line is right. The script is
+served as it is (`api/src/front-office/sales/embed.ts:13-15`, read once, no build) into a shadow root on the firm's own site. It
+already lets the firm set its colours through `--expatready-accent` and `--expatready-focus` (`form-embed.js:50,53`), with a
+fallback of `#1d4ed8`. Our `--erv2-primary-600` is `#0862c5`. Filling in token values when the API serves the file would change the
+colour a firm's site shows today and would move the firm's theming contract. Neither is safe to do inside a corner-and-colour sweep.
+I found no in-scope way to take the colours from the token file that leaves firms' sites looking exactly the same. Its 4 counted
+radii (12, 8, 8, 8 px) are already on the 4/8/12 scale, so only its colours are open.
 
 ## Checks run (mine)
-* `check_pl22_tokens_guard.ts` 17/0 at `f7ae17ffa4` and again at `1e9cf37adc`. `count-hex.mjs` 46 ≤ 46. `type-scale.mjs` PASS.
-* `check_b170d1_view_form_browser.ts` 64/0 (View form panel: keyboard, axe at 1440 and 1024, no sideways scroll).
-  `check_ir6_case_overview_browser.ts` 46/46 (readiness ring). `check_c617_stages_browser.ts` 42/42 (current-stage bar).
-* Form viewer backdrop measured in the browser at 1440 and 1024: light `rgb(89,89,89)` = #595959, dark `rgb(169,183,196)` = #a9b7c4.
-  White page against the backdrop: light about 7:1 (was 4.2:1 on #7a7a7a), dark about 2.0:1. In both themes the page edge is clear
-  in my shots (`formview-{light,dark}-{1440,1024}.png`, scratchpad, not committed).
-* `axe-part2.json`: 15 entries (S-A to S-E × 375/1024/1440): 0 serious, 0 critical, 0 contrast, no sideways scroll, no page errors.
+* `check_pl22_tokens_guard.ts` 20/0 · `count-hex.mjs` 44 ≤ 44 · `type-scale.mjs` PASS.
+* The new mutation cases would fail without this change. With `modules/front-office/` still on LEFT, the three planted files
+  would fall in a left area instead of being swept, and the test expects `swept` to hold 3. The embed's ceiling is matched by
+  file, so `embed/zz-planted.js` beside it still counts as swept.
+* Browser suites, each on a fresh copy on :4478: fo4 sales 47/47 · fo3w booking 67/67 (it needs `--tsconfig api/tsconfig.json`
+  to load the decorators; without that flag it stops before running) · fo9s duplicates 32/32 · fo13s conflict 41/41 ·
+  fo15s assessment 56/56 · pf11s export 32/32 · fo5s retainer screens 66/66 · fo6cs client signing 86/86 · ir14 coverage 55/55.
+  These include axe WCAG 2.2 A/AA and no sideways scroll at 375/1024/1440 px.
+* Looked at the shots from those runs: leads list 1440, duplicate hint in Add a lead at 375, prospect with conflict check and
+  assessment at 1440, booking details at 375, client signing frame at 1440. Corners are even, and nothing is clipped or overlaps.
+  The suites take 375 px, not 390 px, which is the narrower case.
 
-## Findings
-1. **Nit: the guard can now miss a finding (comment stripping too greedy).** `tests/lib/token-scan.ts:52`:
-   `(^|[^:])\/\/[^\n]*` treats a protocol-relative URL or a `//` inside a string as a comment. Probe:
-   `.a { background: url(//cdn.x/a.png); color: #123456; }` in `x.scss` gives 0 hex (the same text in `.css` gives 1), and so does
-   `.a { content: "a//b"; color: #123456; }`. Not Important: `web/src` has no `.scss` file and the studio has no `sass` package,
-   so today nothing reaches this path. Fix: strip only a `//` at line start or after whitespace and outside quotes or `url(`
-   (e.g. `/(^|\s)\/\/[^\n]*/gm` after removing strings), and add the `url(//…)` probe as a fail case.
-2. **Nit: the PR claims the wrong light value (claim not matching code).** PR body line 8
-   (`qa/reviews/claude-screens-pl22c2.pr-body.md:8`) says the light backdrop is `#737373`, "a visible change in dark only".
-   `styles/index.css:16` overrides `--color-text-muted` with neutral-700 in light, so the measured value is #595959, a visible
-   (darker) change in light too. That is harmless and reads well, but the sentence should be corrected.
-3. **Nit: a text role is used as a fill (token role misuse).** `web/src/runtime/form-view.tsx` puts `bg-text-muted` on the drawn
-   page's backdrop. The token file's header keeps `--color-text-*` for text on surfaces. It works today, but a later contrast fix to
-   muted text would silently move this backdrop too. My judgement on dark: acceptable. The white page on #a9b7c4 is about 2:1, but
-   the page edge is plain, the region also has `border-border`, and WCAG 1.4.11 does not cover a page backdrop. Fix, when
-   PL-22c's open question on non-hex colours is answered: a backdrop role in `tokens.tokens.json` (for example
-   `--color-surface-backdrop`) set to today's values.
-
-## D1–D20 (this diff only)
-D1 concept fit: no element, state or word changed · D2 words: unchanged · D3 team look: runtime corners on the 4/8/12 tokens,
-colours via roles · D4 a11y: axe 0 serious/critical/contrast ×15 (builder) and my b170d1 axe passes · D5 sizes: no sideways
-scroll 375/1024/1440 · D6 keyboard: b170d1's keyboard walk 64/0 · D7–D16: untouched by the diff · D17, D20: simulated only (no
-intended user walked it) · D18 tests: the guard fails on a planted runtime finding, and the rise/fall cases now pick an area
-generically (they ran on `modules/front-door/`) · D19 cost: US$0.
+## D1–D20 (this diff only: corners and two colour fallbacks)
+D1 fit: met, the row's claim holds · D2 data: N/A, no API or schema change · D3 reuse: met, the tokens are used · D4 rules: N/A ·
+D5 stability: suites green · D6 governance: guard ceiling kept · D7 AI: N/A · D8 orientation: unchanged · D9 flow: unchanged ·
+D10 words: unchanged · D11 state: unchanged · D12 visual: met, 8 px everywhere swept · D13 a11y: axe 0 on the suites' states ·
+D14 team look: met, 4/8/12 rule · D15 speed: not measured · D16 testability: new mutation cases fail without the change ·
+D17, D20: simulated only · D18 provenance: Sample banner unchanged · D19 closure: N/A.
 
 ## BIC-01–BIC-20 (EXPERIENCE §6)
-S-C, S-D and S-E change only by 2 px of corner radius on chips, links and boxes, plus the form viewer's backdrop shade. Every BIC
-check reads the same as on main, so **N/A for this diff**. Evidence: `design/shots/{375,1024,1440}/S-{C,D,E}-part2.png`
-against `-part1`, and my form-viewer shots.
+N/A for this diff. These are front-office and public screens, not case-side ones, and the change touches only corners and two
+fallback colours. No BIC check's evidence can change.
 
-## Graph
-`graph.mjs` not re-run: the diff adds no element, page or API route.
-
-## Could not check
-A real screen reader. An intended user's unaided walk (D17/D20 stay with the founder). The builder's other suites
-(c95, a24_2, adopt05, x1, the golden journeys): taken from the PR. Dark-theme axe for S-C to S-E: `axe-part2.json` is light only.
-The 331 px blank band in `S-D-part2.png` at 1440 is identical in `S-D-before.png` and `-part1`, so it is not this diff.
+## Findings
+1. **Nit: one colour fallback is left (inconsistent cleanup).** `web/src/modules/front-office/sales/source-filter.tsx:60` still
+   reads `accent-[var(--color-primary,currentColor)]`. It is harmless because the variable is always defined, but the PR's rule
+   ("the var is always defined", so drop the fallback) applies here too. Fix: `accent-[var(--color-primary)]`.
+2. **Nit: the embed's LEFT comment leaves out that its radii already conform (comment incomplete).**
+   `tests/check_pl22_tokens_guard.ts:24-28`: `radius: 4` reads as four off-scale corners, but they are 12/8/8/8 px. Add "its
+   corners are already on the 4/8/12 scale; only the colours are the question", so the tech lead answers the narrower question.
+3. **Pre-existing: in dark theme, checked boxes take a 22 % tint (non-text contrast).** `web/src/styles/tokens.css:175` sets
+   `--color-primary: #0694ff38`, and `accent-[var(--color-primary)]` is used for checkboxes and radios across the app (sign page,
+   firm sign, booking, signup, settings, banner). My test render on `#14202c` shows the box only faintly against the page.
+   Whether it meets WCAG 1.4.11's 3:1 for the box edge has not been measured. The fallback this PR removed never applied, so the
+   diff did not cause this. Fix in a later row: give accent its own role, for example `--color-ring`, which is primary-400 in dark.
 
 ## Questions (left-out work, P-582)
-Parts 3–4 (front-office, front-door, platform, styles/) remain, as do part 1's open questions (non-hex colours, the `--radius-*`
-link). Finding 3's backdrop role belongs with the non-hex-colours question.
+* `form-embed.js` colours: our tokens or its own neutral look on a firm's site. The tech lead decides (see above). Today it keeps a
+  ceiling of hex 14 and radius 4.
+* Part 4 still holds `modules/platform/` (hex 9, radius 14) and `styles/` (hex 21, radius 1) on LEFT.
 
-Reviewer: Approve 1e9cf37adc16ebb0e235380888c0d25e44c26828
+## Could not check
+The graph (`graph.mjs` rewrites the tracked `qa/GRAPH.md`, and the working tree is shared, so I did not run it). I could not do
+a keyboard-only walk or a walk at 200 % zoom by hand (the suites' keyboard checks stand in), a real screen reader, dark-theme axe,
+or an intended user's walk (D17 and D20 stay with the founder).
 
-## Round 2 (diff only: `git diff 1e9cf37adc..6bb599fe6a`)
+Reviewer: Approve 193eb3761fa545ec1af13f1ee2a4a78cf1fca779
 
-0 Important, 2 Nit, 0 Pre-existing
+## Round 2
 
-Read only the fix commits `04d5e32f3d` and `6bb599fe6a` (code: `tests/lib/token-scan.ts`, `tests/check_pl22_tokens_guard.ts`,
-`web/src/runtime/form-view.tsx`; plus the PR body). Round 1 had no Important. Its Nits: 1 is fixed (root cause: the regex is
-replaced by a one-pass reader), 2 is fixed, and 3 stays open by design (a backdrop role waits on part 1's open question). The
-breaker's m1 to m3 are fixed as claimed. Isolated copy `rvpl22c2r2` on :4476 (`--ttl 40`), live AI off, US$0, stopped afterwards.
+0 Important, 1 Nit, 0 Pre-existing
 
-### Checks run (mine)
-* Guard 18/0, `check_pl22b_components.ts` 20/0, `tsc -p web --noEmit` exit 0, all on 6bb599fe6a (the studio tree matches HEAD).
-* **`cssCode` break attempts** (old and new `scanFile` side by side, scratchpad probe). No hex the browser would draw is hidden
-  in .css or .scss in these cases: an unterminated string (ends at the line break, as CSS does), an escaped quote, `"a\"//b"`,
-  `'` inside `"…"`, `url(a(b).png)`, `url(x(//y).png)`, an unterminated `url(//a.png`, `URL(//…)` in upper case, `myurl(//a)`,
-  quoted `url("//…")`, CRLF `//` and block comments, `/* "x */`, and `// it's` before code. Old .scss lost the colour in 6 of these
-  cases; new loses it in none. One behaviour changed: an unterminated `/*` now blanks to the end of the file (it used to be read as
-  code), which matches how CSS parses it. **The real style sheets give the same numbers:** fonts 0/0, index 0 hex/1 radius,
-  levels 21/0, tokens 64/0, old = new.
-* **Rise and fall logic, simulated** on copies of the guard. With LEFT holding only `styles/`, radius rise ("radius 2/1"), hex rise
-  ("hex 22/21") and the whole-file fall ("radius 0/1") each fail as they should. Section 1 fails on the other areas, as expected.
-  With LEFT empty, the new "no area is left to sweep" line passes and no rise or fall case runs. On the real tree the cases now
-  pick `styles/`, not `modules/front-door/`.
-* **Form viewer backdrop in the browser** (case Forms → View, IMM 5257, 1440 and 1024): light `rgb(89,89,89)` #595959 against the
-  white page is 7.00:1. Dark `rgb(70,88,108)` #46586c is 7.31:1. Shots `fv-{light,dark}-{1440,1024}.png` (scratchpad, not
-  committed); the page edge is clear in both. The served CSS has `dark\:bg-border-strong` (the `[data-theme=dark]` variant) and
-  no `#7a7a7a`. `check_b170d1_view_form_browser.ts` on :4476: **64/0**.
+Diff only: `git diff 193eb3761f..31e267da2f` (P-277, P-293). Same working tree at head `31e267da2fd71d3cdfce34099da0753be8021716`,
+nothing edited but this file, AI_LIVE=off, US$0, no server needed (no :4400).
 
-### Findings
-4. **Nit: the PR body still has two stale lines (claim not matching code).** `product/qa/reviews/claude-screens-pl22c2.pr-body.md:58`
-   ("On the demo") still says dark is "a lighter slate grey (#a9b7c4)". The browser now draws #46586c, a darker slate. Line 8 has
-   this right. Line 14 still says the rise and fall cases "take the first area still to sweep that has a `rounded-md` (they named
-   `runtime/`)", which line 16 contradicts. Fix: put #46586c in line 58 and cut line 14's rise/fall clause.
-5. **Nit: the fall case can pick a file the guard never reads (test fixture selection).** At `tests/check_pl22_tokens_guard.ts:68`,
-   the `find` does not skip `GENERATED`. If `readdirSync` lists `styles/tokens.css` before the other `styles/` files (the order
-   depends on the file system), `oneFile` becomes tokens.css. Removing tokens.css changes nothing, so the fall case FAILS by
-   mistake. I simulated this order: 16/2. The guard fails loudly, so it never passes in error, and on this tree the order is sorted.
-   Fix: `!GENERATED.includes(f) && areaOf(f) && …`.
+**Round 1 findings.**
+* Nit 1 (`sales/source-filter.tsx` fallback): fixed, `source-filter.tsx:60` now reads `accent-[var(--color-primary)]`. No
+  `var(--color-…,` fallback is left in `front-office/` or `front-door/` outside the embed. `--color-primary` is set in both
+  themes, so the checkbox looks the same as before. The round 1 journey score (9.5/10) stands: nothing on screen changed, so I
+  ran no new journey.
+* Nit 2 (the embed line's comment): fixed, `check_pl22_tokens_guard.ts:27-29`. The comment says the corners are 12/8/8/8 px and
+  already on the scale, that only the colours are open, and that the firm can already set two of them. I checked this against
+  `form-embed.js:46,49,50,53,54`.
+* Breaker m1 (look-alike files): fixed at `check_pl22_tokens_guard.ts:36`. The new fail case at `:90-92` would fail under the old
+  prefix match, because both look-alikes would then be charged to the embed and `swept` would hold 0, not 2.
 
-Round 1 Nit 3 (a text role used as a fill) is not repeated here. The dark half now borrows `border-strong`, a form-control
-outline role, which is the same cause.
+**Checks run (mine).** `check_pl22_tokens_guard.ts` 21/0 · `check_pl22b_components.ts` 20/0 · `count-hex.mjs` 44 ≤ 44 ·
+`tsc -p web --noEmit` exit 0.
 
-### Journey
-Re-walked only the changed state: the read-only form viewer in light and dark, at 1440 and 1024. The score stays **9.5/10, pass**
-(`journey-test-reviewer-2026-12-16.md`, Round 2). In dark, Visual quality goes from "lighter but plain" to a clear 7.3:1 edge.
+**Attempts to break the exact match.**
+* Windows separators: `read()` (`:54`) joins on "/", so `embed\form-embed.js` becomes the key. Holds.
+* A folder written as a key without "/" (say `"modules/platform"`): no file equals the key, so every file under the folder lands
+  in `swept`, and the stale check fires too. Section 1 fails loudly. It cannot pass in silence. Holds.
+* Other letter case, `.bak`/`.json`, a folder named `form-embed.js/`: each is swept or never read. Holds.
+* Fall and stale with a file key: if the embed is deleted, `fell` says "it reads 0: delete its LEFT line" and the stale check
+  names it, so the two messages now agree. If only one of the two counts drops, the message still says "lower LEFT to {…}". Holds.
+* Rise with a file key: see Nit 1 below.
 
-### Could not check
-Dark-theme axe on the viewer after this change: b170d1's axe runs in light, and axe does not judge a backdrop. A real screen reader.
-An intended user's unaided walk (D17/D20 stay with the founder).
+**Findings.**
+1. **Nit**, `tests/check_pl22_tokens_guard.ts:76-80` (introduced by the `areaOf` change at `:36`). Bug class: the guard's own
+   self-test breaks for one kind of key, a false fail. The generic rise cases pick `oneArea` as the first key, in the order
+   `readdirSync` returns, that holds a finding. They then plant a new file at `${oneArea}zz-planted.tsx`. That only works for a
+   "/" key. For the file key, the planted path is `…/form-embed.jszz-planted.tsx`. Exact match no longer charges it to the
+   embed, so `rose` stays empty and both rise cases FAIL. Today `oneArea` is `styles/`, so nothing fails yet. Part 4 hits it
+   when the embed is the only line left, which is option (a). I reproduced this on a scratch copy with only the embed line in
+   `LEFT`: the two rise cases fail with `[]`, and the fall case still passes. It fails loudly and lets nothing through, so this
+   is not Important. Fix: when `oneArea` does not end in "/", plant by adding a line to that file's own text (as `embedUp` does
+   at `:88`), not by adding a sibling file. Or pick `oneArea` among "/" keys first. Part 4 can take it.
 
-Reviewer: Approve 6bb599fe6a9071eb6f31ffc261f205948d2043d2
+**PR body** (`product/qa/reviews/claude-screens-pl22c3.pr-body.md`). Its claims about these fixes match the diff and my runs: the
+guard is 21/0, the "delete its LEFT line" message, the look-alike fail case, the source-filter change and count-hex at 44. The
+breaker round is reported as `break-report.md` gives it (m1 fixed, m2 carried to PL-11b).
+
+Reviewer: Approve 31e267da2fd71d3cdfce34099da0753be8021716

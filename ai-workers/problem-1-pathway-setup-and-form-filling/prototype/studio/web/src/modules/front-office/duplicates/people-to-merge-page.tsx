@@ -36,7 +36,7 @@ function People({ p }: { p: ReviewPair }) {
   return <ul className="flex flex-col gap-0.5">{p.people.map((x) => <li key={x.personId} className="break-words"><span className="font-medium">{x.name}</span>{x.lead ? <span className="whitespace-nowrap text-text-muted"> · {x.lead}</span> : null}</li>)}</ul>;
 }
 function Score({ n }: { n: number }) {
-  return <Tooltip><TooltipTrigger asChild><span tabIndex={0} aria-label={`Match ${n} of 100. ${MATCH_TIP}`} className="rounded-md outline-none focus-visible:ring-2 focus-visible:ring-ring" data-match-score={n}><Pill tone="warn">{n}</Pill></span></TooltipTrigger><TooltipContent>{MATCH_TIP}</TooltipContent></Tooltip>;
+  return <Tooltip><TooltipTrigger asChild><span tabIndex={0} aria-label={`Match ${n} of 100. ${MATCH_TIP}`} className="rounded-lg outline-none focus-visible:ring-2 focus-visible:ring-ring" data-match-score={n}><Pill tone="warn">{n}</Pill></span></TooltipTrigger><TooltipContent>{MATCH_TIP}</TooltipContent></Tooltip>;
 }
 const names = (p: ReviewPair) => p.people.map((x) => x.name).join(" and ");
 

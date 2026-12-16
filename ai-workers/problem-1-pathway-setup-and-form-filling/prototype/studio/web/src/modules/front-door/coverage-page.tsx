@@ -53,7 +53,7 @@ function CombinationCard({ r, id }: { r: Row; id: string }) {
         <p className="flex items-center gap-2 text-xs text-text-muted"><span data-release>{r.release.label} · published {day(r.release.released_at)}</span>{r.sample ? <Pill tone="warn"><span data-sample-row>Sample</span></Pill> : null}</p>
       </div>
       {r.forms.length === 0 ? <p className="mt-2 text-sm text-text-muted">This release lists no forms.</p> : (
-        <div className="mt-3 overflow-x-auto rounded-md focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50" tabIndex={0} role="region" aria-label={`Forms in ${path.join(" › ")}`} data-forms-scroll>
+        <div className="mt-3 overflow-x-auto rounded-lg focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50" tabIndex={0} role="region" aria-label={`Forms in ${path.join(" › ")}`} data-forms-scroll>
           <table className="w-full min-w-[40rem] table-fixed text-left text-sm">
             <caption className="sr-only">Forms in {path.join(" › ")}</caption>
             <colgroup><col className="w-36" /><col /><col className="w-52" /><col className="w-32" /><col className="w-24" /></colgroup>
