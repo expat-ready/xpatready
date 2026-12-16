@@ -1,0 +1,77 @@
+URL http://localhost:4474/platform/settings?recording
+TITLE ExpatReady
+
+Sample data · The people, firms, cases and prices here are made up, and nothing is a real application. Official values show their source.
+
+Sample immigration firm
+
+Find a person, company or file
+/
+
+?
+Elena Marchetti
+Sign out
+
+Work
+
+Home
+Tasks
+Leads
+Prospects
+Bookings
+Reports
+Complaints
+
+Clients and cases
+
+Clients
+Cases
+Unmatched
+
+Firm
+
+Settings
+Web form
+
+My account
+
+Profile
+Licence
+Availability
+Video
+Calendar
+Email
+Notifications
+Help & support
+
+Demo · public pages
+
+Public booking page
+Pricing
+Settings
+Settings
+
+Your firm's settings in one place. You see the ones your role can open.
+
+Firm details
+Firm profile
+Offices
+Branding
+Terms
+Advanced
+People
+Team
+Licences
+Security
+Messages
+Templates
+Automatic messages
+Connections
+Data
+Import
+Custom fields
+Your data
+Billing
+Plan and billing
+Help
+Trust
