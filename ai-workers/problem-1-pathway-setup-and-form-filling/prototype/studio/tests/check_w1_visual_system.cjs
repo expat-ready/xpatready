@@ -91,8 +91,8 @@ const rgb = (hex) => `rgb(${[1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 1
   // ======================================================== cards: level colours, marks, Trail, filled next steps
   await open("?v=cards");
   const svCard = p.locator(`article[data-node="${sv.nodeKey}"]`);
-  const look = await svCard.evaluate((a) => { const t = a.querySelector("[data-trail]"), cs = getComputedStyle(t); return { title: getComputedStyle(a.querySelector("h3 button")).color, trail: cs.color, one: cs.whiteSpace === "nowrap" && cs.textOverflow === "ellipsis", muted: getComputedStyle(document.querySelector("[data-sample-note]")).color }; });
-  step("VS-1 card v4: the name is navy; the trail is one grey line that ends in \"…\" when long (R-144)", look.title === rgb("#043a73") && look.one && look.trail === look.muted, JSON.stringify(look));
+  const look = await svCard.evaluate((a) => { const t = a.querySelector("[data-trail]"), cs = getComputedStyle(t); return { title: getComputedStyle(a.querySelector("h3 button")).color, trail: cs.color, whole: cs.whiteSpace !== "nowrap" && cs.textOverflow !== "ellipsis" && t.scrollWidth <= t.clientWidth + 1, muted: getComputedStyle(document.querySelector("[data-sample-note]")).color }; });
+  step("VS-1 card v4: the name is navy; the trail is grey and shown whole, wrapped, never cut with \"…\" (R-144, QA-1313)", look.title === rgb("#043a73") && look.whole && look.trail === look.muted, JSON.stringify(look));
   const fills = await p.locator("[data-card-act] button").evaluateAll((bs) => [...new Set(bs.map((x) => getComputedStyle(x).backgroundColor))]);
   step("VS-5 card v4 (P-180 Q3): every card's one button has the one primary fill", fills.length === 1 && fills[0] === rgb("#0862c5"), fills.join(" | "));
   const marked = await p.locator("article[data-node]:has([data-needs-you-mark])").evaluateAll((as) => as.map((a) => a.dataset.node));

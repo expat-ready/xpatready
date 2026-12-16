@@ -215,7 +215,7 @@ function pdf(title, text) {
   note = (await api(`/combinations/${vv.combinationId}`)).body.combination.basis_note;
   await p.goto(`${BASE}/c/${vv.combinationId}`); await p.getByRole("heading", { level: 1, name: "Visitor visa" }).waitFor();
   const page = await p.locator("main").textContent();
-  step("C1.4 QA-42: once a person changed it, the page no longer says \"not set up yet\" and still says Sample", !/not set up yet/.test(page) && /Sample: from the sample inputs; its setup has changed since they were loaded\./.test(page), note);
+  step("C1.4 QA-42: once a person changed it, the page no longer says \"not set up yet\" and still says Sample", !/not set up yet/.test(page) && /Sample combination, changed since the sample was loaded\./.test(page), note);
 
   step("no page errors in the browser", errs.length === 0, errs.slice(0, 3).join(" | "));
   await b.close();
