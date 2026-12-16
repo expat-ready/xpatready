@@ -15,7 +15,7 @@ const read = (p: string) => readFileSync(p, "utf8");
 /** The routes files that answer the list's addresses, named one by one (not a folder walk, so a change to any other web
  *  page does not pick this suite: select-suites.mjs treats a suite that lists web/src as reading all of it). A list address
  *  outside these files and APP_ROUTES fails the "none invented" line below, which names it. */
-const routeFiles = ["front-office/routes.tsx", "platform/routes.tsx", "platform/complaints/routes.tsx", "corporate/routes.tsx" /* CORP-NAV: Corporate › Employers */].map((f) => join(MODS, f));
+const routeFiles = ["front-office/routes.tsx", "platform/routes.tsx", "platform/complaints/routes.tsx"].map((f) => join(MODS, f));
 // Routes are read by regex (`path: "…"` literals): a route built from a variable or a template shows as missing here,
 // never as a false pass.
 const modulePaths = routeFiles.flatMap((f) => [...read(f).matchAll(/\bpath:\s*"([^"]+)"/g)].map((m) => m[1]));
