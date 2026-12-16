@@ -1,0 +1,20 @@
+PASS  setup: the golden copy's cases are there and the Sample family is added (Client A invited, password set) — {"cases":"6"}
+API ANSWER r1: HTTP 201 {"id":"55a69146-babc-44f4-8a45-0712557a0543","status":"DRAFT","number":null,"personId":"7a0bddeb-5cc0-42f7-94f1-559c1008241b","companyId":null,"currency":"CAD","billToProvince":"ON","lines":[],"subtotalMinor":0,"taxMinor":0,"totalMinor":0,"statusWord":"Draft","dueDate":null,"paidMinor":0,"creditedMinor":0,"writtenOffMinor":0,"dueMinor":0,"extraMinor":0,"deposit":false}
+DB r1: money_invoice 55a69146-babc-44f4-8a45-0712557a0543 case_id = f650ac7e-a426-4391-9fb1-37159b7dc6bc; the case = f650ac7e-a426-4391-9fb1-37159b7dc6bc (C-2026-00005)
+API ANSWER r1 GET: HTTP 200 caseId=(absent) caseLabel=(absent)
+PASS  QA-1321 r1 (API): POST …/money/invoices {personId, currency:CAD, caseId} answers 201 and money_invoice.case_id holds the case — {"status":201,"stored":"f650ac7e-a426-4391-9fb1-37159b7dc6bc"}
+FAIL  QA-1321 r1 (API): GET …/money/invoices/:id reads the case back (caseId, caseLabel) — {}
+NOTE r1: the POST answer does not include the case (the draft view has no caseId field)
+PASS  QA-1321 r1 (API, wrong case): a case that is not the client's is refused, nothing stored for it — {"status":404,"answer":"{\"type\":\"https://expatready.local/problems/not-found\",\"title\":\"Not found\",\"status\":404,\"detail\":\"No such case in your firm.\",\"message\":\"No such case in your firm.\",\"code\":\"NOT_FOUND\"}"}
+PASS  QA-1321 r2 (screens): choosing the case alone saves nothing — {"opts":["No case","C-2026-00005"]}
+DB r2: money_invoice df04f22a-b1cf-4cee-8551-2f0e76de4c80 case_id = f650ac7e-a426-4391-9fb1-37159b7dc6bc
+PASS  QA-1321 r2 (screens): the draft page's Case list offers the client's case; Save case says it is saved; money_invoice.case_id holds it — {"opts":["No case","C-2026-00005"],"said":"Saved: this draft is for case C-2026-00005.","stored":"f650ac7e-a426-4391-9fb1-37159b7dc6bc"}
+PASS  QA-1321 r3: both drafts issued (INV-…) and still carry the case — {"55a69146-babc-44f4-8a45-0712557a0543":"INV-0001","df04f22a-b1cf-4cee-8551-2f0e76de4c80":"INV-0002"}
+PASS  QA-1321 r4 (screens): Client A's portal Home shows "Pay Invoice <number>" with the amount due for the API-made draft (CAD 1,385.00) — "Pay Invoice INV-0001 Amount due CAD 1,385.00 C-2026-00005 · Visitor visa To pay Due 30 Dec 2026"
+PASS  QA-1321 r4 (screens): … and for the draft whose case was chosen on screen (CAD 520.00) — "Pay Invoice INV-0002 Amount due CAD 520.00 C-2026-00005 · Visitor visa To pay Due 30 Dec 2026"
+PASS  QA-1321 r4 (screens): Pay opens the no-login pay page for the same invoice and amount
+DB r5: case-set audit lines for df04f22a-b1cf-4cee-8551-2f0e76de4c80: 1
+PASS  QA-1321 r5: the screen's save left its audit line ("Case of a draft invoice set."); this walk sets no case by SQL — "1"
+PASS  no page error — []
+
+11/12 passed
