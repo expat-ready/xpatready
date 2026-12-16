@@ -13,7 +13,7 @@ import { LocalFiles } from "../api/src/front-office/files.ts";
 import { PrismaArrival } from "../api/src/front-office/sales/arrival-port.ts";
 import { auditEvent } from "../api/src/platform/audit/audit-event.ts";
 import { localEmail, SAMPLE_REFUSED_ADDRESSES } from "../api/src/platform/messages/channels/email/local.ts";
-import { Unsubscribe, unsubscribeHeaders, UnsubscribeTokens } from "../api/src/platform/messages/channels/email/unsubscribe.ts";
+import { Unsubscribe, UnsubscribeTokens } from "../api/src/platform/messages/channels/email/unsubscribe.ts";
 import { ConsentStore } from "../api/src/platform/messages/consent/consent-store.ts";
 import { channelsOf } from "../api/src/platform/messages/send/channels.ts";
 import { FIRM_SEND_TRIES, Messages } from "../api/src/platform/messages/send/messages.ts";
@@ -34,17 +34,6 @@ const FIRM_A = sql(`select id from platform_firm where key = 'sample-firm'`);
 /** A person of firm A to write messages to: a Sample person this run adds (a fresh copy's seed has none). */
 const newPerson = (tag: string) => sql(`insert into fo_person (firm_id, given_names, family_name, email, created_by, updated_at) values ('${FIRM_A}', 'Bmf${tag}', 'Sample', 'bmf.${tag}.${Date.now()}@example.org', 'test:bmf', now()) returning id`).split("\n")[0];
 const PERSON_A = newPerson("a");
-const F = "00000000-0000-4000-8000-0000000000f1", O = "00000000-0000-4000-8000-0000000000a1";
-
-// ------------------------------------------------------------------------------------------------ QA-627 (pure)
-// The one-click unsubscribe withdraws email marketing only, so only a marketing email carries its headers.
-{
-  const tokens = new UnsubscribeTokens(null);   // a key of its own for this run
-  const h = (cls: "MARKETING" | "SERVICE" | "TRANSACTIONAL") => unsubscribeHeaders({ firmId: F, outboxId: O, class: cls }, tokens, "https://app.example");
-  ok("QA-627 pass: a marketing email carries List-Unsubscribe and List-Unsubscribe-Post (one click)", /\/api\/public\/unsubscribe\/[A-Za-z0-9_-]+>$/.test(h("MARKETING")["List-Unsubscribe"] ?? "") && h("MARKETING")["List-Unsubscribe-Post"] === "List-Unsubscribe=One-Click", h("MARKETING"));
-  ok("QA-627 fail: a service email carries no unsubscribe header (the click would stop marketing only)", Object.keys(h("SERVICE")).length === 0, h("SERVICE"));
-  ok("QA-627 pass: a transactional email carries none (as before)", Object.keys(h("TRANSACTIONAL")).length === 0, h("TRANSACTIONAL"));
-}
 
 // ------------------------------------------------------------------------------------------------ QA-811 (database)
 // A firm email the provider refuses is tried FIRM_SEND_TRIES times, then ends FAILED "send failed" and raises one

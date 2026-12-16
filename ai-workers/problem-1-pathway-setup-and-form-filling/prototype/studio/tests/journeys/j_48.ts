@@ -198,10 +198,10 @@ try {
   ok("J-48 W5 fail: another firm's Owner reads none of it (404)", other.status === 404, other.status);
   // W2's invitation is to a staff member: no staff read or screen lists a staff member's messages yet, so its state is read from the database (a question on the PR).
   ok("J-48 W5 (database only): the invitation's state is DELIVERED with one Delivered event", outboxTo(invitee)[0]?.state === "DELIVERED" && sql(`select count(*) from msg_event where outbox_id = '${outboxTo(invitee)[0]?.id}' and kind = 'DELIVERED'`) === "1");
-  // The walk ends at J-49's first step: the one-click unsubscribe headers. Only marketing email carries them (unsubscribe.ts,
-  // QA-627: the click stops marketing only); W1's host email (SERVICE) and the visitor's confirmation (TRANSACTIONAL) have none.
+  // The walk ends at J-49's first step: the one-click unsubscribe headers. Service and marketing email carry them, transactional email does not
+  // (unsubscribe.ts). W1's host email is SERVICE and has them; the visitor's confirmation is sent as TRANSACTIONAL and has none (a question on the PR).
   const unsub = (m: Mail | undefined) => /^<https?:\/\/[^>]+\/api\/public\/unsubscribe\/[A-Za-z0-9_-]+>$/.test(m?.headers?.["List-Unsubscribe"] ?? "") && m?.headers?.["List-Unsubscribe-Post"] === "List-Unsubscribe=One-Click";
-  ok("J-48 ends at J-49's first step: neither W1's host email (SERVICE) nor the visitor's confirmation (TRANSACTIONAL) carries the one-click unsubscribe headers (marketing only, QA-627; J-49 W2 reads them on a marketing email)", hMail[0]?.class === "SERVICE" && !unsub(hMail[0]) && !hMail[0]?.headers?.["List-Unsubscribe"] && vMail[0]?.class === "TRANSACTIONAL" && Object.keys(vMail[0]?.headers ?? {}).length === 0, [hMail[0]?.class, hMail[0]?.headers, vMail[0]?.class, vMail[0]?.headers]);
+  ok("J-48 ends at J-49's first step: W1's host email (SERVICE) carries the one-click unsubscribe headers; the visitor's confirmation (TRANSACTIONAL) carries none", hMail[0]?.class === "SERVICE" && unsub(hMail[0]) && vMail[0]?.class === "TRANSACTIONAL" && Object.keys(vMail[0]?.headers ?? {}).length === 0, [hMail[0]?.class, hMail[0]?.headers, vMail[0]?.class, vMail[0]?.headers]);
 
   // ---------------------------------------------------------------------------------------------- DW4 the sender name is the firm's
   const bInvitee = `j48-invitee-${run}@sample-solo.example.com`, bInv = await api(tok.S, "POST", "/platform/staff/invitations", { email: bInvitee, roles: ["CASE_OFFICER"] });

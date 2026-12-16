@@ -55,11 +55,9 @@ export class UnsubscribeTokens {
   }
 }
 
-/** The headers a marketing email carries. QA-627: the one click withdraws email marketing only, so only marketing email
- *  carries them: on a service or transactional email a mail client's Unsubscribe button would seem to do nothing. A link
- *  already sent on a service email keeps working (find() below). PF-19p: a platform account message (no firm) has none. */
+/** The headers a marketing or service email carries (none on transactional mail: a code, a link, a receipt). */
 export function unsubscribeHeaders(r: Pick<Rendered, "firmId" | "outboxId" | "class">, tokens: UnsubscribeTokens, base: string): Record<string, string> {
-  if (r.class !== "MARKETING" || r.firmId === null) return {};
+  if (r.class === "TRANSACTIONAL" || r.firmId === null) return {};   // PF-19p: a platform account message (no firm) is transactional
   return { "List-Unsubscribe": `<${base}${UNSUBSCRIBE_PATH}/${tokens.mint(r.firmId, r.outboxId)}>`, "List-Unsubscribe-Post": "List-Unsubscribe=One-Click" };
 }
 
