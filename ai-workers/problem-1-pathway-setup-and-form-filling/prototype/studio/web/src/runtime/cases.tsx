@@ -179,10 +179,10 @@ function CaseList() {
   }, [typed, setSp]);
   // CORP-FILTERS (P-1040): All, Individuals or Corporate (an employer's file or a case linked to one), kept in the
   // address (?kind=); the server filters, so the search, the pages and the count line all follow it.
-  const kindAsked = kindOf(sp);
+  const kindAsked = kindOf(sp), showId = React.useId();
   const query = `${q ? `q=${encodeURIComponent(q)}&` : ""}${kindAsked ? `kind=${kindAsked}&` : ""}`;
   const cases = useApi<{ cases: CaseRow[]; next: string | null; corporate_offered?: boolean }>(["runtime", "cases", actor, q, kindAsked], `/runtime/cases${query ? `?${query.slice(0, -1)}` : ""}`, { retry: noRetryOnRefusal });
-  const { kind, set: setKind, shown: kindShown, dropping } = useListKind(sp, setSp, cases.data?.corporate_offered);
+  const { kind, set: setKind, shown: kindShown } = useListKind(sp, setSp, cases.data?.corporate_offered);
   // Later pages through the API's cursor, appended below the first (PR 10 review): page 1 stays live, later ones are kept.
   // BK-3 PR 3 (break M1, same on this list): later pages belong to the person they were loaded for (another firm after a
   // switch of "Acting as"); they are dropped, never shown beside the new person's page 1. A24-2: and to the search.
@@ -207,14 +207,21 @@ function CaseList() {
   const setOnly = (on: boolean) => setSp((p) => { const n = new URLSearchParams(p); if (on) n.set("filter", "at-risk"); else n.delete("filter"); return n; }, { replace: true });
   // Review r1 I1: a search under the filter uses the server's own search rule (case number, own reference, a person's
   // name, an IRCC number): every page of the search's answer, kept to the at-risk cases. Never a second rule here.
-  const matched = useQuery({ queryKey: ["runtime", "cases", "at-risk-search", actor, q, kindAsked], enabled: onlyAtRisk && !!(q || kindAsked), retry: false, queryFn: async () => {
-    const ids = new Set<string>(); let after: string | null = null;
-    for (let i = 0; i < 50; i++) {
-      const page: { cases: CaseRow[]; next: string | null } = await api(`/runtime/cases?${query}take=100${after ? `&after=${encodeURIComponent(after)}` : ""}`);
-      page.cases.forEach((c) => ids.add(c.id)); after = page.next; if (!after) break;
+  // CORP-FILTERS (breaker M2): the at-risk cases are asked for by id (`ids`, 100 a request), so the answer is whole
+  // however many cases the firm has; before, the search walked the firm's first 5,000 matching cases.
+  const riskIds = (risk.data?.cases ?? []).map((c) => c.caseId);
+  const keptOf = async (filters: string) => {
+    const ids = new Set<string>();
+    for (let i = 0; i < riskIds.length; i += 100) {
+      const page: { cases: CaseRow[] } = await api(`/runtime/cases?${filters}take=100&ids=${riskIds.slice(i, i + 100).join(",")}`);
+      page.cases.forEach((c) => ids.add(c.id));
     }
     return ids;
-  } });
+  };
+  const matched = useQuery({ queryKey: ["runtime", "cases", "at-risk-search", actor, q, kind, riskIds.join()], enabled: onlyAtRisk && !!(q || kind), retry: false, queryFn: () => keptOf(query) });
+  // Breaker m1: under a kind the At-risk button counts that kind's at-risk cases (the list it opens), not every kind's.
+  const ofKind = useQuery({ queryKey: ["runtime", "cases", "at-risk-kind", actor, kind, riskIds.join()], enabled: filterOffered && !!kind, retry: false, queryFn: () => keptOf(`kind=${kind}&`) });
+  const riskCount = kind ? ofKind.data?.size : risk.data?.cases.length;
   // Break m5: an address asking for the filter while it is off says so, and offers the whole list.
   const filterOff = sp.get("filter") === "at-risk" && risk.isError && risk.error instanceof StaffApiError && risk.error.problem.code === "FEATURE_OFF";
   const riskRows = (risk.data?.cases ?? []).filter((c) => !(q || kind) || !!matched.data?.has(c.caseId));
@@ -233,15 +240,15 @@ function CaseList() {
           <Field label="Search cases" hint={SEARCH_HELP}><Input type="search" value={typed} maxLength={80} onChange={(e) => setTyped(e.target.value)} placeholder="C-2026-00042" data-case-search /></Field>
         </form>
         {/* CORP-FILTERS: the two filters sit as two groups on one line, and wrap together on a narrow screen. */}
-        {filterOffered || kindShown ? <div className="mb-6 flex flex-wrap gap-x-5 gap-y-1">{filterOffered ? <div role="group" aria-label="Show" className="flex gap-1" data-case-filter>
+        {filterOffered || kindShown ? <div className="mb-6 flex flex-wrap gap-x-5 gap-y-1">{filterOffered ? <div role="group" aria-labelledby={showId} className="flex flex-wrap items-center gap-1" data-case-filter><span id={showId} className="mr-1 text-sm text-text-muted">Show</span>
           <Button size="sm" variant={onlyAtRisk ? "ghost" : "secondary"} aria-pressed={!onlyAtRisk} onClick={() => setOnly(false)} data-case-filter-all>All cases</Button>
-          <Button size="sm" variant={onlyAtRisk ? "secondary" : "ghost"} aria-pressed={onlyAtRisk} onClick={() => setOnly(true)} data-case-filter-at-risk><TriangleAlert aria-hidden />At risk ({risk.data!.cases.length})</Button>
+          <Button size="sm" variant={onlyAtRisk ? "secondary" : "ghost"} aria-pressed={onlyAtRisk} onClick={() => setOnly(true)} data-case-filter-at-risk><TriangleAlert aria-hidden />At risk{riskCount === undefined ? "" : ` (${riskCount})`}</Button>
         </div> : null}
-        {kindShown ? <KindFilter kind={kind} set={setKind} label="Kind of case" /> : null}</div> : null}
+        {kindShown ? <KindFilter kind={kind} set={setKind} label="Case type" /> : null}</div> : null}
       </div>
       {filterOff ? <div data-at-risk-filter-off><Notice title="The At-risk filter is switched off" action={<Button size="sm" variant="secondary" onClick={() => setOnly(false)}>Show all cases</Button>}>At-risk marks are switched off for your firm. An Owner or Admin can turn them on in My account › Advanced. All cases are shown.</Notice></div> : null}
       {onlyAtRisk ? ((q || kind) && matched.isLoading ? <Skeleton className="h-40 w-full" /> : (q || kind) && matched.isError ? <Notice tone="danger" title="The search could not be run">{matched.error instanceof ApiError ? matched.error.field("q") ?? matched.error.message : (matched.error as Error).message}</Notice>
-        : <AtRiskCases rows={riskRows} q={q} kind={kind} known={new Map(rows.map((c) => [c.id, c]))} />) : cases.isLoading || dropping ? <Skeleton className="h-40 w-full" /> : cases.isError ? <Notice tone="danger" title={q ? "The search could not be run" : "Cases could not be loaded"}>{cases.error instanceof ApiError ? cases.error.field("q") ?? cases.error.message : (cases.error as Error).message}</Notice>
+        : <AtRiskCases rows={riskRows} q={q} kind={kind} known={new Map(rows.map((c) => [c.id, c]))} />) : cases.isLoading ? <Skeleton className="h-40 w-full" /> : cases.isError ? <Notice tone="danger" title={q ? "The search could not be run" : "Cases could not be loaded"}>{cases.error instanceof ApiError ? cases.error.field("q") ?? cases.error.message : (cases.error as Error).message}</Notice>
         : !rows.length ? (q ? <Notice title={`No ${kindWord(kind)}case matches "${q}"`} action={<Button size="sm" variant="secondary" onClick={clear}>Clear search</Button>}>Search looks at the {SEARCH_HELP[0].toLowerCase()}{SEARCH_HELP.slice(1)}.</Notice>
           : kind ? <div data-kind-empty><Notice title={`No ${kindWord(kind)}cases yet`} action={<Button size="sm" variant="secondary" onClick={() => setKind(null)}>Show all cases</Button>}>{kind === "corporate" ? "A corporate case is an employer's file or a worker's case linked to one." : "An individual case is any case that is not an employer's file or linked to one."}</Notice></div>
           : <Notice title="No cases yet">Open a case for a released combination; then add the family and send the client their questionnaire.</Notice>)

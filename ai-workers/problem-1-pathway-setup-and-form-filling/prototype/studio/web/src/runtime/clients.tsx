@@ -137,7 +137,7 @@ function ClientListPage() {
   const first = useQuery({ queryKey: ["pf", "clients", token, q, asked], retry: false, queryFn: async () => ClientList.parse(await staffApi(path(1))) });
   // Later pages belong to the session and the search they were loaded for; a new search or person drops them.
   const owner = `${token}|${asked ?? ""}|${q}`;
-  const { kind, set: setKind, shown: kindShown, dropping } = useListKind(sp, setSp, first.data?.corporate_offered);
+  const { kind, set: setKind, shown: kindShown } = useListKind(sp, setSp, first.data?.corporate_offered);
   const [kept, setKept] = React.useState<{ owner: string; rows: ClientRow[]; page: number; total: number } | null>(null);
   const more = kept?.owner === owner ? kept : null;
   const [loading, setLoading] = React.useState(false);
@@ -162,9 +162,9 @@ function ClientListPage() {
         <form role="search" className="w-full max-w-md" onSubmit={(e) => e.preventDefault()}>
           <Field label="Search clients" hint={SEARCH_HELP}><Input type="search" value={typed} maxLength={200} onChange={(e) => setTyped(e.target.value)} placeholder="CL-00012" data-client-search /></Field>
         </form>
-        {kindShown ? <div className="mb-6"><KindFilter kind={kind} set={setKind} label="Kind of client" /></div> : null}
+        {kindShown ? <div className="mb-6"><KindFilter kind={kind} set={setKind} label="Client type" /></div> : null}
       </div>
-      {first.isLoading || dropping ? <Skeleton className="h-40 w-full" data-loading />
+      {first.isLoading ? <Skeleton className="h-40 w-full" data-loading />
         : first.isError ? <Notice tone="danger" title={q ? "The search could not be run" : "Clients could not be loaded"} action={q ? <Button size="sm" variant="secondary" onClick={clear}>Clear search</Button> : <Button size="sm" variant="secondary" busy={first.isFetching} onClick={() => void first.refetch()}>Try again</Button>}>{first.error instanceof StaffApiError ? first.error.field("query") ?? first.error.message : "Try again in a moment."}</Notice>
         : !rows.length ? (q ? <Notice title={`No ${kindWord(kind)}client matches "${q}"`} action={<Button size="sm" variant="secondary" onClick={clear}>Clear search</Button>}>Search looks at the client's name and client code.</Notice>
           : kind ? <div data-kind-empty><Notice title={`No ${kindWord(kind)}clients yet`} action={<Button size="sm" variant="secondary" onClick={() => setKind(null)}>Show all clients</Button>}>{kind === "corporate" ? "A corporate client is a Company." : "An individual client is a Person."}</Notice></div>

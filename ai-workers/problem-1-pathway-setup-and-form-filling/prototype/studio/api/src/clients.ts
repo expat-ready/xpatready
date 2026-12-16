@@ -111,13 +111,14 @@ export class Clients {
     const q = typeof query === "string" ? query.replace(INVISIBLE_G, "").replace(/[\t\n\r]/g, " ").trim().slice(0, 200) : "";
     const like = q.replace(/[\\%_]/g, (c) => `\\${c}`);
     const code = /^(?:cl-?)?0*(\d{1,9})$/i.exec(q);
-    const where: Prisma.CaseClientWhereInput = { workspaceId: await this.ws.id(), firmKey, ...clientKindWhere(kind),   // CORP-FILTERS: Person or Company
+    // CORP-FILTERS: Person or Company, only on a plan that offers the filter (breaker m2: else every client, in one read).
+    const corporate = await corporateOffered(this.db, ctx.firmId);
+    const where: Prisma.CaseClientWhereInput = { workspaceId: await this.ws.id(), firmKey, ...clientKindWhere(corporate ? kind : undefined),
       ...(q ? { OR: [{ displayName: { contains: like, mode: "insensitive" } }, ...(code ? [{ clientNumber: Number(code[1]) }] : [])] } : {}) };
-    const [rows, total, corporate] = await Promise.all([
+    const [rows, total] = await Promise.all([
       // CS-K1s: each client's number of cases (the list's "Cases" column), counted in the client's own firm.
       this.db.caseClient.findMany({ where, orderBy: [{ clientNumber: "desc" }], skip: (p - 1) * PAGE, take: PAGE, include: { _count: { select: { cases: { where: { firmKey } } } } } }),
       this.db.caseClient.count({ where }),
-      corporateOffered(this.db, ctx.firmId),   // CORP-FILTERS: the filter is offered only on a plan with corporate cases
     ]);
     return { clients: rows.map((c) => ({ ...line(c), cases: c._count.cases })), page: p, page_size: PAGE, total, corporate_offered: corporate };
   }

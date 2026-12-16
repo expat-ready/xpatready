@@ -18,7 +18,8 @@ const CORPORATE_CASE: Prisma.CaseWhereInput = { OR: [
   { corpLinksTo: { some: { kind: "WORKER_PERMIT" } } },
 ] };
 
-/** The case list's filter for one kind ({} for none). */
+/** The case list's filter for one kind ({} for none). A plan that does not offer the filter filters nothing (breaker
+ *  m2): the caller passes the kind only when `corporateOffered` says so. */
 export const caseKindWhere = (kind: ListKind | undefined): Prisma.CaseWhereInput => kind === "corporate" ? CORPORATE_CASE : kind === "individual" ? { NOT: CORPORATE_CASE } : {};
 
 /** The client list's filter for one kind ({} for none): a Company is Corporate, everything else Individual. */
