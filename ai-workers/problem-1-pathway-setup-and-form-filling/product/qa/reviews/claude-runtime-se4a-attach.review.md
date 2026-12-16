@@ -113,3 +113,23 @@ A fresh reviewer, with no earlier round on this PR (REVIEW.md §6), reviewed the
 **Questions:** none new. The module-row page (P-712) question in round 1's Questions is still for the Lead.
 
 Fresh reviewer: Changes 201d7724da1b4eee66a4ebe03a2654bccfd44c27
+
+## Round 2 of the fresh review: 53191e5916 (diff since 201d7724da)
+
+This round reads only `git diff 201d7724da..53191e5916`: the test (+24), the tool (+3/-1) and the PR body.
+
+**0 Important, 0 Nit, 0 Pre-existing** (new in this diff; the fresh review's findings are referred to by number)
+
+**Runs on this head (from `prototype/`, PostgreSQL on :54329):**
+* The clean run gives **32/32, exit 0.**
+* The F-1 mutation removes the firm re-check under the lock and the row re-check (status, email, roles), keeping only `!row`. It gives **25/32, exit 1.** All four new F-1 cases fail, and three later cases fail after them. The tool was restored with `git checkout`, and `git status` is clean.
+
+**The fresh review's findings:**
+* **F-1: fixed (root cause: the missing proof).** `tests/check_se4a_attach_in_task.ts:146-161` adds four cases. Each one passes `attachInTask` a wrapper `admin` whose `createUser` changes the data and then calls the real one. That call is the one wait between the first read and the lock, so only the lock-time branch can refuse the change. The four changes are: firm `SECURITY_LOCK`, row `DEACTIVATED`, email changed, `OWNER` grant added. Each must give exit 2 with the lock-time words ("meanwhile"), nothing bound and no audit line. Each change is undone in a `finally`. The tool's code is unchanged for this.
+* **F-2: fixed.** The PR body now gives 32/32, 19/32 under the email mutation and 25/32 under the second mutation.
+* **F-3: fixed.** The dry run also compares the total `audit_event` count (`:58`, `:90`, `:95`).
+* **F-4: fixed.** `tools/staging-member.ts:131-132` requires `--firm` to be a key (the same pattern as `--actor`). A fail test passes an address as `--firm` and gets the usage line, which does not repeat it (`:75-76`).
+
+I raise no new finding in this diff.
+
+Fresh reviewer: Approve 53191e5916173172ee02aea69412dc861832dfb3
