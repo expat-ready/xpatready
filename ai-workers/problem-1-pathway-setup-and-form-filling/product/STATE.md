@@ -1,8 +1,8 @@
 # State — one page (rewritten by the tech lead, P-188; the history is git)
 
-current_lead: local_8b37cac3-a7ae-456e-a203-8595d469ced8 Lead 3 · 16 Dec 16:4x IST (took over from Lead 2 local_23df2571, context 305k past its start read; hand-over: side-session notes lead2-handover-2026-12-16.md, section '16:3x IST: hand-over block for Lead 3')
+current_lead: local_66262045-7d46-44c8-b58e-113b8138629e Lead 4 · 16 Dec 23:0x IST (took over from Lead 3 local_8b37cac3, context 345k; hand-over: side-session notes lead3-state-2026-12-16.md, sections '17:4x IST: hand-over block for Lead 4' to '22:4x IST')
 
-updated: 2026-12-16 16:39 IST (Lead 3: took over from Lead 2 at 16:4x IST; before, Lead 2 14:4x IST: investor-eyes sweep rows FILM-RECORDER-RETAINER, FILM-SCENE7-HANDOFF, GOLDEN-PRIYA-WON, CONFLICT-PLAIN-WORDS; CORP-LINK-UI)
+updated: 2026-12-16 23:1x IST (Lead 4: took over from Lead 3 at 23:0x IST; main red on check_runtime_r1c since bulk B 4755f6217c, MAIN-R1C-REMOVE-CONTRAST first (P-214); before, 2026-12-16 17:4x IST (Lead 3: rows owed from Lead 2, the discovery exit rule P-1042, cycle plan for Film 1; before, 2026-12-16 16:39 IST (Lead 3: took over from Lead 2 at 16:4x IST; before, Lead 2 14:4x IST: investor-eyes sweep rows FILM-RECORDER-RETAINER, FILM-SCENE7-HANDOFF, GOLDEN-PRIYA-WON, CONFLICT-PLAIN-WORDS; CORP-LINK-UI)))
 
 ▶ **The account-switch block and Lead 4's 06:2x IST block** are word for word in `history/STATE-2026-12-16-1205-lead2-moved-lines.md`, and Lead 1's 11:05 IST block in `history/STATE-2026-12-16-1235-lead2-moved-lines.md`; still in force as written.
 
@@ -22,6 +22,8 @@ Rows A419-A634 (all open, in force or in progress as written) word for word in `
 | A635 | 15 Dec 22:3x-22:42 (via desk 1) | Switch: first "we'll do the account switch and we'll have 100% again" (22:3x); then DECIDED (22:42, typed): **no switch tonight, "We'll switch it tomorrow morning or at 97%"**, by the complete standing process, nothing lost. Keep building all night; STATE and RESUME current at every records push; get_usage each check; at 94% close-prep and tell the desk; at 97% everything pushed with Hand-over comments on every PR; **from 90% no new lane unless on the Film 1 path (firm journey: enquiry to filled IRCC forms) or the three staging rows**. Film 1 = proven journeys recorded Wed 16 Dec afternoon; its fixes on main by 13:00 IST. AS-1 prep done by Lead 4 22:4x | in progress |
 
 ## Start here (next Lead)
+
+🆕 **Lead 3 17:4x IST:** took over from Lead 2 at 16:4x IST (hand-over: side notes lead2-handover-2026-12-16.md, its 16:3x block). Film 1 lanes running: FILM-RECORDER-RETAINER, NIGHTLY-J10-IDS (https://github.com/expat-ready/xpatready/pull/7409, Approve carried to df48654e79), STRAY-CASE-NOTFOUND (https://github.com/expat-ready/xpatready/pull/7410, `CaseRoutes` allowed), GOLDEN-PRIYA-WON and CONFLICT-PLAIN-WORDS (re-cut away from the drafts #7371, #7005, #7369; briefs lead3-brief-*.md in the desk's notes folder); FILM-SCENE7-HANDOFF waits for RETAINER's PR (same capture-demo.ts). **Discovery exit rule P-1042** (row DISCOVERY-EXIT, six QA-SWEEP-* rows, counts in qa/discovery-rounds.tsv, round 1 = 1 Blocker, 7 Majors): report the counts at every check. **RECORDS-HOURLY** until Film 1: at most one records merge an hour. 🔴 Founder: close #6721, #6855, #7238 (they block every qa retest start, incl. the QA-1240 retest brief); merge #7384, #7373 after #7358, #7355, #7369 (Lead read and Approve on 11e4d58ff4 posted); narration voice. Never push the local lead/2026-12-16 (it tracks an earlier Lead's branch: LEAD-SYNC-TRACKING); records go by plumbing to lead/2026-12-16-records* branches. Enforcer C09 (merges around the queue in 24 h): https://github.com/expat-ready/xpatready/pull/7288 was the founder's hand merge of a gate file from the desk's list (desk 15:08 IST); #7018 has no record yet, the desk asks him. Each check: `python3 -I tools/sle-watch.py --grouped --dump state/sle.json`.
 
 🆕 **Lead 2 14:4x IST:** the investor-eyes sweep (https://github.com/expat-ready/xpatready/pull/7393) FAILED Film 1's 12 scenes: 1 Blocker (QA-1360, the recorder) and 3 Majors; rows FILM-RECORDER-RETAINER, FILM-SCENE7-HANDOFF, GOLDEN-PRIYA-WON (after #7351, before CORP-GOLDEN), CONFLICT-PLAIN-WORDS. Founder questions with the desk: Film 1 firm on a corporate-0 plan; "Unconfirmed: no counsel" in films.
 
@@ -47,4 +49,5 @@ Leads, in order: Leads 12-62 word for word in `history/STATE-2026-12-09-0416-lea
 
 14 Dec: Lead 8 (local_dd011780, 06:05-07:26), Lead 9 (local_d0a73cf1, 07:26-09:22), Lead 10 (local_558d9c9d, 09:22-10:59); new account: Lead 1 (local_d6b88b60, from 11:30); standby Lead 11 (local_8d675142, archived at T-0).
 15 Dec: Lead 2 (local_f17147ee, to 06:55), Lead 3 (local_793820dd, 06:55-22:12), Lead 4 (local_539ef04d, from 22:12).
+16 Dec: Lead 1 (local_9dd890c1, to 11:39), Lead 2 (local_23df2571, 11:39-16:4x), Lead 3 (local_8b37cac3, 16:4x-23:0x), Lead 4 (local_66262045, from 23:0x).
 
