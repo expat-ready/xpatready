@@ -215,6 +215,25 @@ export class Messages implements MessagePort<Tx>, MessageWordsPort {
     }));
   }
 
+  /** QA-603: the From name each of a firm's messages went out with, read back from its stored file (checked as storedWords
+   *  checks it). A message whose file cannot be read back is left out; the caller says what it shows then. */
+  async storedFromNames(firmIdIn: string, outboxIds: string[]): Promise<Map<string, string>> {
+    const { firmId } = firmScope(firmIdIn), out = new Map<string, string>();
+    const ids = [...new Set(outboxIds.filter((x) => /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(x)).map((x) => x.toLowerCase()))];
+    if (!ids.length) return out;
+    return withFirm(firmId, () => this.d.db.$transaction(async (tx) => {
+      const rows = await tx.$queryRaw<{ id: string; rendered_hash: string }[]>`SELECT "id"::text AS id, "rendered_hash" FROM "msg_outbox" WHERE "firm_id" = ${firmId}::uuid AND "id" = ANY(${ids}::uuid[])`;
+      for (const row of rows) {
+        const file = await this.d.files.get(firmId, fileKeyOf(firmId, row.id)).catch(() => null);
+        if (!file || (await sha256Hex(file.bytes)) !== row.rendered_hash) continue;
+        let r: Partial<Rendered> | null = null;
+        try { r = JSON.parse(new TextDecoder().decode(file.bytes)) as Partial<Rendered>; } catch { continue; }
+        if (typeof r === "object" && r !== null && r.outboxId === row.id && r.firmId === firmId && typeof r.from?.name === "string") out.set(row.id, r.from.name);
+      }
+      return out;
+    }, { timeout: 30_000 }));
+  }
+
   /** PF-19mi-2b (review nit B): whom a firm's mailbox message was written to, read back from its stored file (checked as
    *  storedWords checks it): its To and its Cc in kept form. null when it is not that firm's, not a mailbox message, or
    *  its file cannot be read back. A repeated send answers these, never the repeat's own request. */
