@@ -36,7 +36,7 @@ Mutation: `on()` forced to true in `employers.ts` (copy restarted): the check ex
 
 Duplicate check: read origin/main 0d4567bdfb at 13:40 IST 16 Dec (the desk); searched BACKLOG.md (CORP-NAV, CORP-FILTERS, CORP-GOLDEN), open PRs (none name CORP-NAV, corporate or employer), main's code (`corp_position.linked_case_id` and `corp_case_link` have no reader outside tests and the firm export; `runtime/employer.tsx` is C1.3's "Relies on an employer case", a different record) and qa/BUGS.md; none.
 Docs read: none (no new library API)
-Card: row files only (above); no frozen card line touched.
+Card: row files only (above, plus `api/src/features/MODULE.rows/CORP-NAV.md`); no frozen card line touched. `module-cards.py pr` passes every line but one that is as on main: `api/src/MODULE.cases.md` is 41 lines there (limit 40); not edited here.
 
 On the demo: sign in at http://localhost:4400 as the Sample firm's Owner. The Sample plans all allow corporate cases (Question 2), so "Corporate › Employers" shows; the list is empty until a company client exists (CORP-GOLDEN brings the Sample employer with linked workers).
 Cost: US$0 (no model call, no vendor call). Context share: about 60%.
