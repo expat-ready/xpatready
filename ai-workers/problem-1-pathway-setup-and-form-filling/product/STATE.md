@@ -1,6 +1,6 @@
 # State — one page (rewritten by the tech lead, P-188; the history is git)
 
-current_lead: local_9dd890c1-109f-413a-8b18-0eb578264eb2 Lead 1 · 16 Dec 10:26 IST (new account; Lead 4 local_539ef04d ended at the switch; hand-over: the desk 1 switch note of 16 Dec in the carry-over folder, sections Z, H, I, I-bis, J)
+current_lead: local_23df2571-e2ec-4b5c-9312-0a7bfa2e1b66 Lead 2 · 16 Dec 11:39 IST (took over from Lead 1 local_9dd890c1, context 88%; hand-over: STATE Start here, Lead 1 block and its UPDATE line)
 
 updated: 2026-12-16 11:05 IST (Lead 1: hand-over state at 69% context)
 
