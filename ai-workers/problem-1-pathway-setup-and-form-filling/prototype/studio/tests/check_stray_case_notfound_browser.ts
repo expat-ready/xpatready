@@ -101,9 +101,9 @@ for (const s of STATES) {
   }
   // The way back works.
   await p.goto(`${BASE}/cases/new`);
-  await p.locator("[data-not-found-back]").click();
-  await p.waitForURL((u) => u.pathname === "/cases", { timeout: 15_000 });
-  const gone = await p.locator("[data-not-found]").waitFor({ state: "detached", timeout: 15_000 }).then(() => true, () => false);
+  // A missing link is a FAIL line here, never a thrown wait (the lines above already say the page is not there).
+  const went = await p.locator("[data-not-found-back]").click({ timeout: 15_000 }).then(() => p.waitForURL((u) => u.pathname === "/cases", { timeout: 15_000 })).then(() => true, () => false);
+  const gone = went && await p.locator("[data-not-found]").waitFor({ state: "detached", timeout: 15_000 }).then(() => true, () => false);
   ok(`QA-1343 pass (${s.name}): "Back to cases" opens the case list`, gone && new URL(p.url()).pathname === "/cases" && !(await p.title()).startsWith("Page not found"), p.url());
   // Fail side: the guard never hides a real case.
   api.length = 0;
