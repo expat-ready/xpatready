@@ -13,7 +13,7 @@ import { LocalFiles } from "../api/src/front-office/files.ts";
 import { PrismaArrival } from "../api/src/front-office/sales/arrival-port.ts";
 import { auditEvent } from "../api/src/platform/audit/audit-event.ts";
 import { localEmail, SAMPLE_REFUSED_ADDRESSES } from "../api/src/platform/messages/channels/email/local.ts";
-import { unsubscribeHeaders, UnsubscribeTokens } from "../api/src/platform/messages/channels/email/unsubscribe.ts";
+import { Unsubscribe, unsubscribeHeaders, UnsubscribeTokens } from "../api/src/platform/messages/channels/email/unsubscribe.ts";
 import { ConsentStore } from "../api/src/platform/messages/consent/consent-store.ts";
 import { channelsOf } from "../api/src/platform/messages/send/channels.ts";
 import { FIRM_SEND_TRIES, Messages } from "../api/src/platform/messages/send/messages.ts";
@@ -114,6 +114,36 @@ const F = "00000000-0000-4000-8000-0000000000f1", O = "00000000-0000-4000-8000-0
   ok("QA-915 fail: the confirmation goes to the person who booked, though the booking's person changed before its job ran",
     mail.inbox(emailOf(booker)).length === 1 && mail.inbox(emailOf(other)).length === 0, { booker: mail.inbox(emailOf(booker)).map((m) => m.subject), other: mail.inbox(emailOf(other)).map((m) => m.subject) });
   ok("QA-915 pass: it names the booker (their given names in its greeting)", (mail.inbox(emailOf(booker))[0]?.text ?? "").startsWith("Hello Bmfbooker"), mail.inbox(emailOf(booker))[0]?.text?.slice(0, 40));
+}
+
+// ------------------------------------------------------------------------------------------------ QA-626 (database)
+// Two person records of firm A at one address, both with live web-form marketing consent; the first unsubscribes by the
+// real door. The message row the link came from then loses its address (the stand-in for a later clean-up or erasure of
+// msg_outbox, written with the row's triggers off for this one statement); the address-wide stop still holds.
+{
+  const clock = new FakeClock(new Date()), jobs = fakeJobs(clock), consent = new ConsentStore(auditEvent, clock), tokens = new UnsubscribeTokens(null);
+  const m = new Messages({ db, consent, files, jobs, alerts: () => fakeAlerts(), channels: channelsOf([["EMAIL", localEmail]]), clock });
+  await m.register();
+  const unsub = new Unsubscribe({ db, consent, tokens, now: () => clock.now().getTime() });
+  const X = `bmf.shared.${Date.now()}@example.org`, p1 = { kind: "FO_PERSON" as const, id: newPerson("s1") }, p2 = { kind: "FO_PERSON" as const, id: newPerson("s2") };
+  for (const p of [p1, p2]) await db.$transaction(async (tx) => {
+    const w = await consent.publishWording(tx, { firmId: FIRM_A, channel: "EMAIL", purpose: "MARKETING", locale: "en", text: `Sample: email news yes ${randomUUID().slice(0, 4)}`, by: "seed:bmf" });
+    await consent.record(tx, { firmId: FIRM_A, subject: p, channel: "EMAIL", purpose: "MARKETING", wordingId: w.id, source: "WEB_FORM", locale: "en", recordedKind: "SELF_SERVICE", recordedBy: "system:web-form" });
+  });
+  await clock.advance({ seconds: 5 });
+  const r = await db.$transaction((t) => m.send(t, { firmId: FIRM_A, person: p1, channel: "EMAIL", class: "MARKETING", address: X, content: { subject: "Spring seminar (Sample)", text: "Join us in April." }, idempotencyKey: randomUUID() })) as { outboxId: string };
+  await m.dispatch(FIRM_A, [r.outboxId]); await jobs.runDue();
+  await clock.advance({ seconds: 5 });
+  const page = await unsub.confirm(tokens.mint(FIRM_A, r.outboxId));
+  await clock.advance({ seconds: 5 });
+  const allows = () => consent.allows(db, { firmId: FIRM_A, subject: p2, channel: "EMAIL", address: X, class: "MARKETING" });
+  const before = await allows();
+  sql(`begin; set local session_replication_role = replica; update msg_outbox set address = 'erased.${r.outboxId.slice(0, 8)}@example.invalid' where id = '${r.outboxId}'; commit;`);
+  const afterErase = await allows();
+  const refs = sql(`select coalesce(source_ref, '') from msg_consent_withdrawal where withdrawn_by = 'system:unsubscribe:${r.outboxId}'`);
+  ok("QA-626 setup: the first person's unsubscribe (the real door) stops marketing to the second person at the address", typeof page === "string" && page.includes("You are unsubscribed") && !before.allowed && before.reason === "ADDRESS_UNSUBSCRIBED", { before });
+  ok("QA-626 fail: after the message row loses its address, the address-wide stop still holds (ADDRESS_UNSUBSCRIBED)", !afterErase.allowed && afterErase.reason === "ADDRESS_UNSUBSCRIBED", afterErase);
+  ok("QA-626 pass: the withdrawal keeps the address's mark, never the address itself (no '@' in source_ref)", /^msg_address:sha256:[0-9a-f]{64}$/.test(refs) && !refs.includes("@"), refs);
 }
 
 await db.$disconnect();

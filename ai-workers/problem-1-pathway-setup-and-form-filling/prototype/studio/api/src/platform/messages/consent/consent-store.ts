@@ -25,6 +25,11 @@ function inTransaction(tx: Tx): Tx {
   return tx;
 }
 
+/** QA-626: the mark a one-click unsubscribe keeps against the address it came from (msg_consent_withdrawal.source_ref):
+ *  `msg_address:sha256:<hex of the lower-case address>`, so the stop does not rest on the message row, and no address is
+ *  written into the withdrawal or its audit line. */
+export const unsubscribedAddressRef = async (address: string): Promise<string> => `msg_address:sha256:${await sha256Hex(address.trim().toLowerCase())}`;
+
 export class ConsentStore implements ConsentPort<Tx> {
   constructor(private readonly audit: AuditPort<Tx>, private readonly clock: ClockPort = systemClock) {}
 
@@ -143,17 +148,24 @@ export class ConsentStore implements ConsentPort<Tx> {
     const d = decide(q, sup?.reason ?? null, rows, outs.map((o) => o.withdrawnAt));
     if (!d.allowed || d.reason !== "CONSENT" || d.purpose !== "MARKETING" || q.channel !== "EMAIL") return d;
     // QA-518: the latest one-click unsubscribe of marketing email from this address, by any person of the firm. The
-    // unsubscribe door writes its withdrawal `by system:unsubscribe:<outbox id>` (unsubscribe.ts), and that outbox row
-    // holds the address the message went to (stored lower case: the msg_address_ok check). The read starts from the
-    // address (index msg_outbox(firm_id, channel, address)) and finds an unsubscribe of each row by its writer (index
-    // msg_consent_withdrawal(firm_id, withdrawn_by)); both indexes are this row's migration (review M1). Known limit: the
-    // stop lives as long as that outbox row; a future retention or erasure of msg_outbox must keep the address of an
-    // unsubscribed row, or this stop is lost (review m4).
+    // unsubscribe door writes its withdrawal `by system:unsubscribe:<outbox id>` with the address's own mark as its
+    // source_ref (QA-626, `unsubscribedAddressRef`: a hash, never the address, as source_ref reaches the audit line), so
+    // the stop is kept against the address itself and outlives a clean-up or erasure of the message row. A withdrawal
+    // written before QA-626 has no mark: it is found, as before, through the outbox row that holds the address (stored
+    // lower case: the msg_address_ok check; indexes msg_outbox(firm_id, channel, address) and
+    // msg_consent_withdrawal(firm_id, withdrawn_by), review M1); that older stop still lives only as long as its row.
+    const ref = await unsubscribedAddressRef(address);
     const [opt] = await db.$queryRaw<{ at: Date | null }[]>`
-      SELECT max(w."withdrawn_at") AS at FROM "msg_outbox" o
-      JOIN "msg_consent_withdrawal" w ON w."firm_id" = o."firm_id" AND w."withdrawn_by" = 'system:unsubscribe:' || o."id"::text
-      WHERE o."firm_id" = ${firmId}::uuid AND o."channel" = 'EMAIL'::"MsgChannel" AND o."address" = ${address}
-        AND w."via" = 'UNSUBSCRIBE'::"MsgWithdrawalVia" AND w."channel" = 'EMAIL'::"MsgChannel" AND w."purpose" = 'MARKETING'::"MsgPurpose"`;
+      SELECT max(x."at") AS at FROM (
+        SELECT w."withdrawn_at" AS at FROM "msg_consent_withdrawal" w
+        WHERE w."firm_id" = ${firmId}::uuid AND w."source_ref" = ${ref}
+          AND w."via" = 'UNSUBSCRIBE'::"MsgWithdrawalVia" AND w."channel" = 'EMAIL'::"MsgChannel" AND w."purpose" = 'MARKETING'::"MsgPurpose"
+        UNION ALL
+        SELECT w."withdrawn_at" FROM "msg_outbox" o
+        JOIN "msg_consent_withdrawal" w ON w."firm_id" = o."firm_id" AND w."withdrawn_by" = 'system:unsubscribe:' || o."id"::text
+        WHERE o."firm_id" = ${firmId}::uuid AND o."channel" = 'EMAIL'::"MsgChannel" AND o."address" = ${address}
+          AND w."via" = 'UNSUBSCRIBE'::"MsgWithdrawalVia" AND w."channel" = 'EMAIL'::"MsgChannel" AND w."purpose" = 'MARKETING'::"MsgPurpose"
+      ) x`;
     if (!opt?.at) return d;
     const optOutAt = opt.at;
     // Withdrawn rows still count for the person's own last withdrawal; live rows count only when they lift the opt-out.
