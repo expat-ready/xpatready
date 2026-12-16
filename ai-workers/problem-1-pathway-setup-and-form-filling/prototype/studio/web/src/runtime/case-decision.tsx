@@ -17,6 +17,7 @@ import { FoldArrow } from "@/components/fold-out";
 import { staffApi, StaffApiError, useMe, useSessionEnd, useStaffToken } from "@/modules/platform/session";
 import { SignInCard } from "@/modules/platform/frame";
 import { CaseDecisionsView, NOTE_MAX, REASON_MAX } from "../../../contracts/runtime";
+import { casePillWords, decisionRoleWords, type DecisionAct } from "./minor-batch-b";   // MINOR-BATCH-B: QA-523
 
 type View = CaseDecisionsView;
 type Row = View["filings"][number];
@@ -40,8 +41,9 @@ const REFUSAL: Record<string, string> = {
   CASE_OPEN: "This case is open.",
   CHANGED: "This case changed at the same time. Open it again.",
 };
-const refusalOf = (e: unknown) => !(e instanceof StaffApiError) ? "Could not reach the server. Please try again."
-  : e.status === 403 ? "Your role does not allow this now. An Owner, Admin or Case manager can." : REFUSAL[e.problem.code ?? ""] ?? e.message;
+/** QA-523: a 403 names only the roles that may do that act (an Admin cannot reopen). */
+const refusalOf = (e: unknown, act?: DecisionAct) => !(e instanceof StaffApiError) ? "Could not reach the server. Please try again."
+  : e.status === 403 ? decisionRoleWords(act) : REFUSAL[e.problem.code ?? ""] ?? e.message;
 
 function SampleMark() {
   return <TipProvider><Tip tip={SAMPLE_TIP} focusable><span className="inline-flex rounded-lg outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50" data-sample-mark><Pill tone="warn" className="px-1.5 text-xs">Sample</Pill></span></Tip></TipProvider>;
@@ -58,9 +60,11 @@ export function useCaseDecisions(caseId: string) {
 /** The case header's status pill: "Closed" or "Withdrawn" in words, never the raw code. */
 export function CaseStatusPill({ caseId, status }: { caseId: string; status: string }) {
   const q = useCaseDecisions(caseId);
-  const s = q.data?.case.status ?? status;
-  if (s === "OPEN") return <Pill>Open</Pill>;
-  return <span className="inline-flex" data-case-status-pill><Pill tone="neutral" className="font-semibold">{q.data?.case.closeOutcome === "WITHDRAWN" ? "Withdrawn" : "Closed"}</Pill></span>;
+  // QA-523: Withdrawn or Closed only from the decisions read; with no read a closed case shows no pill, never a guess.
+  const words = casePillWords(status, q.data?.case);
+  if (words === "Open") return <Pill>Open</Pill>;
+  if (!words) return null;
+  return <span className="inline-flex" data-case-status-pill><Pill tone="neutral" className="font-semibold">{words}</Pill></span>;
 }
 
 /** The case header's closing line (closed only): how and when the case ended, with its reason. */
@@ -235,7 +239,7 @@ function ActDialog({ caseId, v, act, onClose, initial, onDraft }: { caseId: stri
       if (e instanceof StaffApiError && e.status === 401) return;   // the session ended: the panel says so (break M2)
       const fields = e instanceof StaffApiError ? e.problem.fields ?? {} : {};
       if (Object.keys(fields).length) setErr(Object.fromEntries(Object.entries(fields).map(([k, m]) => [k, String(m)])));
-      else setErr({ form: refusalOf(e) });
+      else setErr({ form: refusalOf(e, act.kind) });
       if (e instanceof StaffApiError && e.status === 409) void refresh();
       if (e instanceof StaffApiError && e.status === 403) void qc.invalidateQueries({ queryKey: ["fo", "me"] });   // break m4: roles changed
       focusError();

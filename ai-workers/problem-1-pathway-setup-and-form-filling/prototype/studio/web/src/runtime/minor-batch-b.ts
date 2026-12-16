@@ -1,0 +1,18 @@
+// MINOR-BATCH-B (bulk Minor lane B, 16 Dec): the rules behind ten Minor fixes on the case workspace and Studio review,
+// kept here without React so `tests/check_minor_batch_b.ts` reads each one without a server. Each export names its row.
+
+// ---- QA-523
+/** QA-523 (1): a 403 on the Decision and closing panel names only the roles that may do that act (Admin cannot reopen). */
+export type DecisionAct = "decide" | "withdraw" | "close" | "reopen";
+export const decisionRoleWords = (act?: DecisionAct) =>
+  `Your role does not allow this now. ${act === "reopen" ? "An Owner or Case manager can." : "An Owner, Admin or Case manager can."}`;
+
+/** QA-523 (2): the case header's status pill. Withdrawn and Closed only from the decisions read; while that read is not
+ *  available (no staff session, an error) a closed case shows no pill rather than a guess ("Closed" for a withdrawn case). */
+export function casePillWords(status: string, read?: { status: string; closeOutcome?: string | null } | null): "Open" | "Closed" | "Withdrawn" | null {
+  const s = read?.status ?? status;
+  if (s === "OPEN") return "Open";
+  if (!read) return null;
+  return read.closeOutcome === "WITHDRAWN" ? "Withdrawn" : "Closed";
+}
+

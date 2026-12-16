@@ -1,0 +1,29 @@
+// MINOR-BATCH-B (bulk Minor lane B, web runtime and pages; the tech lead's brief of 16 Dec): the rules of ten Minor fixes,
+// read without a server, a FIX line and a fail-side line per row; each "main" line runs main 4cb1d34531's own expression
+// (copied here) and shows it fails the same test. WIRED lines read the screen's source and fail if the screen does not
+// use the rule. No server, no database, no model call (US$0).
+//   tsx --tsconfig studio/api/tsconfig.json studio/tests/check_minor_batch_b.ts
+import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+import * as B from "../web/src/runtime/minor-batch-b.ts";
+import { ADDRESS_NEEDS } from "../contracts/runtime.ts";
+import { recorder } from "./runtime/api.ts";
+
+const { ok, summary } = recorder();
+const src = (p: string) => readFileSync(fileURLToPath(new URL(`../web/src/${p}`, import.meta.url)), "utf8");
+
+// ---- QA-523
+{
+  const main403 = () => "Your role does not allow this now. An Owner, Admin or Case manager can.";
+  ok("QA-523 FIX: a 403 on Reopen names only the Owner and the Case manager (Admin cannot reopen)", !/Admin/.test(B.decisionRoleWords("reopen")) && /Owner or Case manager/.test(B.decisionRoleWords("reopen")), B.decisionRoleWords("reopen"));
+  ok("QA-523 fail side: a 403 on a decision, withdrawal or closing still names Admin", ["decide", "withdraw", "close"].every((a) => /Owner, Admin or Case manager/.test(B.decisionRoleWords(a as B.DecisionAct))));
+  ok("QA-523 main: main's words name Admin for Reopen too (fails the FIX test)", /Admin/.test(main403()));
+  ok("QA-523 FIX: a withdrawn case with no decisions read shows no pill, never \"Closed\"", B.casePillWords("CLOSED", null) === null && B.casePillWords("CLOSED", { status: "CLOSED", closeOutcome: "WITHDRAWN" }) === "Withdrawn", B.casePillWords("CLOSED", null));
+  ok("QA-523 fail side: an open case reads Open with or without the read; a closed one read as closed reads Closed", B.casePillWords("OPEN", null) === "Open" && B.casePillWords("CLOSED", { status: "CLOSED", closeOutcome: "CLOSED_BY_STAFF" }) === "Closed");
+  const mainPill = (status: string, read?: { status: string; closeOutcome: string | null } | null) => (read?.status ?? status) === "OPEN" ? "Open" : read?.closeOutcome === "WITHDRAWN" ? "Withdrawn" : "Closed";
+  ok("QA-523 main: main's pill says \"Closed\" with no read (fails the FIX test)", mainPill("CLOSED", null) === "Closed");
+  const s = src("runtime/case-decision.tsx");
+  ok("QA-523 WIRED: case-decision.tsx words its 403 by act and its pill by casePillWords", /decisionRoleWords\(act/.test(s) && /casePillWords\(/.test(s) && !/An Owner, Admin or Case manager can\."\s*:/.test(s));
+}
+
+process.exit(summary() ? 1 : 0);
