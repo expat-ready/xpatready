@@ -35,7 +35,7 @@
 ## What a signed-out visitor sees at the Cases address
 Isolated copy, main `1b80e0bc71`, a browser with nothing stored, `/cases` typed in: the firm's four cases (numbers, client names, statuses) as the simulated Case officer, with "Acting as … Simulated" and no sign-in asked. The visit stores `xr-actor = user-O`. This is QA-1340 as logged.
 
-![Signed out at /cases on the isolated copy](https://github.com/expat-ready/xpatready/blob/claude/inspiring-archimedes-fiblia/ai-workers/problem-1-pathway-setup-and-form-filling/product/qa/reports/2026-12-16-explore-stray-addresses-replay/cases-signed-out-1280.png?raw=true)
+The screenshot (`cases-signed-out-1280.png`, 1280 × 800) is **not in this PR**: `.gitignore` line 79 keeps `product/qa/**/*.png` out of git, and the lane did not force it in. It was handed to the founder in the lane's session. What it shows, top to bottom: the Sample-data banner; the header "ExpatReady | Cases" with the tabs Cases · Clients and "Acting as Case officer · Simulated"; the link "Content (as Configuration author) →"; the heading Cases with "Open a case" and the search field; four rows, C-2026-00004 to C-2026-00001, each with its client's name, "Visitor visa", "Open" and the date; and the toast "Now: Case officer (simulated). Opens cases and prepares forms."
 
 ## The same address on staging: NOT READ (refused)
 One read-only request was tried (GET `https://app.staging.lab.expatready.com/cases`, no sign-in, no data change; 16 Dec 09:24:59 UTC). It never reached staging. The cloud session's network proxy answered, word for word:
