@@ -1,13 +1,14 @@
 # qa explore close-by-evidence: the open Minors of qa/BUGS.md, 16 Dec 2026
 
 **Run:** qa lane, cloud session, main **4cb1d34531** (origin/main read 17:09 IST, unchanged through the run). Records only, no app code. Live AI off, US$0. Isolated copies only (:4473 golden copy `qa_minors`, :4474 fresh copies per check), stopped after; the shared demo (:4400) not touched.
+**Shard verdicts applied:** see the From column; each shard's TSV is on its own branch (`qa/reports/2026-12-16-close-shard-<N>.tsv`).
 **Scope (Founder desk, 16 Dec):** this lane re-checks the Minors QA-1 to QA-334 itself (61 rows) and is the only lane that edits `qa/BUGS.md`: shard lanes QA-CLOSE-SHARD-2 (QA-335 to QA-504), -3 (QA-505 to QA-1064) and -4 (QA-1065 to QA-1400) write verdicts to `qa/reports/2026-12-16-close-shard-<N>.tsv` on their own branches; this lane applies them.
-**Verdicts applied so far:** 61 rows: **11 closed with evidence** (moved to `BUGS-CLOSED.md`), **41 still on main** (each row carries "still on main 4cb1d34531, <file:line>"), **9 not checked** (each row says why). Open Minors left in `qa/BUGS.md`: 224.
+**Verdicts applied so far:** 120 rows: **12 closed with evidence** (moved to `BUGS-CLOSED.md`), **97 still on main** (each row carries "still on main 4cb1d34531, <file:line>"), **11 not checked** (each row says why). Open Minors left in `qa/BUGS.md`: 224.
 
 ## Method
 Per row, oldest first: its own replayable check where one exists, run twice (pure checks without a copy; app checks each on a fresh isolated copy, `isolated.sh … start --ttl 30 AI_LIVE=off`, stopped in the same command); else the API on the golden copy (`tools/demo-golden.sh 4473`); else main's code read at the lines the row (or the last sweep) names, with `git log <last sweep sha>..origin/main` on those files. Closed only on a check passing twice, a merged fix plus its check, or a founder decision that closes the row. No new finding logged (close sweep only).
 
-## Closed (11)
+## Closed (12)
 | # | Evidence (main 4cb1d34531) | From |
 |---|---|---|
 | QA-137 | No longer happens. Walked headless at 390 px as the author on the golden copy of main 4cb1d34531 (:4473), twice: /library/fields/person.uci ("UCI") has document scrollWidth 390 = clientWidth 390 both runs (no sideways scroll; before: 395). Screenshots (git-ignored, the run's scratch): qa137-390-run1.png, qa137-390-run2.png. | this lane |
@@ -21,11 +22,12 @@ Per row, oldest first: its own replayable check where one exists, run twice (pur
 | QA-268 | #6897 (MINOR-BATCH-F2). `check_forms_minor_batch_f2.ts` twice: 35/35, exit 0; its QA-268 lines PASS ("any of"/"not all of" readers of a hidden question are an error; "all of" with its own condition is not). | this lane |
 | QA-269 | #6897 (MINOR-BATCH-F2). `check_forms_minor_batch_f2.ts` twice: 35/35, exit 0; its QA-269 lines PASS (Preview says not required on No or unanswered, required on Yes, as a case). | this lane |
 | QA-287 | No longer happens. On the golden copy of main 4cb1d34531 (`tools/demo-golden.sh 4473` PASS), `GET /api/runtime/cases/:id/forms` as the case officer for every IMM 5257 and IMM 5257 SCH1 line of the 4 Sample cases (11 lines, including the thin case SAMPLE-VV-THIN-1 with almost nothing answered), run twice: no "Marked mandatory … still empty" line names Taiwan PIN or Israel Passport Indicator, and no line carries the caption "Question 1d. Have you taken a test form a designated testing agency…" (0 of 0 matches both runs). Those two fields are now asked only for the answer IMM 5257's own script names (studio/api/src/own-question.ts:201, QA-165's last two, P-170), so they are not empty-mandatory on a case that does not need them. | this lane |
+| QA-516 | 4cb1d34531 | close-shard-3.tsv |
 
-## Still on main (41); the line on each row names the file and line
-QA-82, QA-130, QA-155, QA-168, QA-171, QA-187, QA-188, QA-190, QA-213, QA-217, QA-220, QA-230, QA-232, QA-238, QA-248, QA-253, QA-254, QA-258, QA-259, QA-272, QA-273, QA-277, QA-279, QA-280, QA-281, QA-282, QA-284, QA-288, QA-292, QA-298, QA-310, QA-311, QA-313, QA-319, QA-320, QA-321, QA-324, QA-326, QA-330, QA-333, QA-334
+## Still on main (97); the line on each row names the file and line
+QA-82, QA-130, QA-155, QA-168, QA-171, QA-187, QA-188, QA-190, QA-213, QA-217, QA-220, QA-230, QA-232, QA-238, QA-248, QA-253, QA-254, QA-258, QA-259, QA-272, QA-273, QA-277, QA-279, QA-280, QA-281, QA-282, QA-284, QA-288, QA-292, QA-298, QA-310, QA-311, QA-313, QA-319, QA-320, QA-321, QA-324, QA-326, QA-330, QA-333, QA-334, QA-505, QA-509, QA-512, QA-513, QA-521, QA-523, QA-541, QA-571, QA-592, QA-603, QA-607, QA-609, QA-613, QA-614, QA-615, QA-618, QA-623, QA-625, QA-626, QA-627, QA-656, QA-695, QA-696, QA-697, QA-744, QA-759, QA-775, QA-796, QA-800, QA-802, QA-804, QA-810, QA-811, QA-812, QA-813, QA-832, QA-840, QA-841, QA-845, QA-847, QA-852, QA-853, QA-854, QA-869, QA-873, QA-874, QA-880, QA-889, QA-912, QA-913, QA-914, QA-915, QA-922, QA-923, QA-1061, QA-1064
 
-## Not checked (9)
+## Not checked (11)
 * QA-175: needs a Saved replay of IMM 5257 run twice while its first draft waits (an AI drafting run on a writable configuration); not run in this sweep (no check of its own; no merged change names it, `git log --grep QA-175`: none)
 * QA-185: a count comparison across five screens of With an LMIA on the six; not walked in this sweep (no check of its own; no merged change names it)
 * QA-224: needs the author to change a form line's channel on a writable combination and read the Forms tab summary before a reload; the tab was reworked (studio/web/src/pages/workspace/forms.tsx) but not walked in this sweep
@@ -35,6 +37,11 @@ QA-82, QA-130, QA-155, QA-168, QA-171, QA-187, QA-188, QA-190, QA-213, QA-217, Q
 * QA-260: needs the builder's run (a form field reading a waiting field with no question, then Review and release); no check of its own; not run
 * QA-264: needs #1068's run (a who-fills change approved on a waiting new field, the field withdrawn, then a release); no check of its own; not run
 * QA-266: five wording points from #1068's walk on returned and withdrawn library changes; needs that walk's data; not walked in this sweep
+* QA-657: 4cb1d34531
+* QA-755: 4cb1d34531
+
+## New finding (1)
+* QA-1365 (UX · Minor): Team's "Last sign-in" column is an all-number date with no zone (`web/src/modules/platform/staff/team-page.tsx:19`), same class as QA-922; seen by shard 3 on its golden copy, logged here (shards do not edit BUGS.md).
 
 ## Questions for the Lead
 * None new. QA-168 and QA-324 wait on row IRCC-FACTS-168-324 (P-1032); QA-321 on founder question FQ-2.
