@@ -18,13 +18,14 @@ import { historyGaps, type Period } from "../../../../contracts/history";
 import { EmployerCaseSource, LINKED_FILE, type EmployerLink } from "./employer";
 import { HouseholdReads, ScopeTag } from "./scope-tag"; // C3.16
 import { DocumentsButton } from "./documents-drawer"; // C6.5 part 2b
-import { ADDRESS_BOXES, caseName, listHeadOf, owedLater, fillsText, groupLabel, inSentence, type QuestionnaireView, type ViewAnswer, type ViewCheck, type ViewQuestion, type ViewSection } from "../../../contracts/runtime";
+import { ADDRESS_BOXES, ADDRESS_NEEDS, caseName, listHeadOf, owedLater, fillsText, groupLabel, inSentence, type QuestionnaireView, type ViewAnswer, type ViewCheck, type ViewQuestion, type ViewSection } from "../../../contracts/runtime";
 import type { ProgressOnly } from "../../../contracts/person-link";
 import { PrincipalPersonLine, PrivateProgress, usePeoplePrivacy } from "./privacy"; // C6.16
 import { HandOff, handName, handedFrom } from "./hand-off"; // BK-4c
 import { isFirmStaff } from "@/lib/simulated-people"; // BK-4c
 import { TRAVEL_DOCUMENT_LINE } from "../../../engine/runtime/country-lists"; // PL-16
 import { personRank } from "../../../engine/runtime/person-rank"; // QA439-DECIDERS-FIRST: one order with the engine
+import { focusNewEntry, invalidBoxes } from "./minor-batch-b";   // MINOR-BATCH-B: QA-1320, QA-1141
 import { HelpTip } from "@/modules/platform/help/help-tip";   // PL-9: the "?" beside this step
 
 /** PL-16 (review round 2 N2): a saved answer not on the pick list. A passport read's code ("ISR") is shown by its country's name; anything else is named as off the list, short enough for a phone. */
@@ -313,6 +314,9 @@ export function QuestionField({ q, draft, onChange, errors, warnings = [], idBas
   }
   if (k === "date" || k === "month" || k === "address" || k === "phone") {
     const p = (draft ?? {}) as Parts, set = (part: string, v: string) => onChange({ ...p, [part]: v });
+    // QA-1320: an address problem marks only the box it is about (the engine's problem_parts, or "Enter the <box>."); a
+    // problem of the whole question marks every box.
+    const bad = k === "address" ? invalidBoxes(errors, q.answer?.problem_parts, ADDRESS_NEEDS) : null, boxBad = (part: string) => invalid && (!bad || bad.has(part));
     const parts: [string, string, string][] = k === "date" ? [["d", "Day", "w-16"], ["m", "Month", "w-16"], ["y", "Year", "w-24"]] : k === "month" ? [["m", "Month", "w-16"], ["y", "Year", "w-24"]]
       : k === "phone" ? [["country_code", "Country code", "w-28"], ["number", "Number", "flex-1 min-w-40"]] : addressBoxes(q).map(([a, b]) => [a, b, a === "street_name" || a === "city" || a === "country" ? "w-full" : "w-full sm:w-[calc(50%-0.25rem)]"]);
     const example = k === "date" ? "For example, 14 6 2019" : k === "month" ? "For example, 6 2019" : k === "phone" ? "Country code without +, for example 91; then the number" : null;
@@ -324,7 +328,7 @@ export function QuestionField({ q, draft, onChange, errors, warnings = [], idBas
           {parts.map(([part, l, w]) => (
             <label key={part} className={cn("flex flex-col gap-1 text-xs text-text-muted", w)}>
               {l}
-              <Input value={p[part] ?? ""} onChange={(e) => set(part, e.target.value)} aria-invalid={invalid || undefined} className="h-10 text-base sm:h-9 sm:text-sm"
+              <Input value={p[part] ?? ""} onChange={(e) => set(part, e.target.value)} aria-invalid={boxBad(part) || undefined} aria-describedby={bad?.has(part) ? noteId : undefined} className="h-10 text-base sm:h-9 sm:text-sm"
                 inputMode={k === "date" || k === "month" || part === "country_code" || part === "number" ? "numeric" : undefined} autoComplete="off" maxLength={k === "date" || k === "month" ? (part === "y" ? 4 : 2) : undefined} list={part === "country" ? listId : undefined} />
             </label>
           ))}
@@ -599,6 +603,7 @@ function SqrPart({ view, index, go, order }: { view: View; index: number; go: (i
   const [status, setStatus] = React.useState<"idle" | "saving" | "saved" | "failed">("idle");
   const [summary, setSummary] = React.useState(false);
   const [removing, setRemoving] = React.useState<string | null>(null);
+  const list = React.useRef<HTMLDivElement>(null);   // QA-1141
   const summaryRef = React.useRef<HTMLDivElement>(null);
   const [focusSummary, setFocusSummary] = React.useState(0);
   React.useEffect(() => { if (focusSummary) summaryRef.current?.focus(); }, [focusSummary]);
@@ -671,7 +676,9 @@ function SqrPart({ view, index, go, order }: { view: View; index: number; go: (i
   async function addRow() {
     if (adding) return;
     setAdding(true);
-    try { await io.addRow(caseId, part.subjectId, part.section); await refresh(); } catch (e) { toast.push({ tone: "danger", text: refusal(e) }); }
+    const before = list.current?.querySelectorAll("[data-entry]").length ?? 0;
+    // QA-1141: focus goes to the new entry's first field, never back to the page.
+    try { await io.addRow(caseId, part.subjectId, part.section); await refresh(); focusNewEntry(() => list.current, before); } catch (e) { toast.push({ tone: "danger", text: refusal(e) }); }
     setAdding(false);
   }
   async function removeRow(row: string) {
@@ -729,16 +736,16 @@ function SqrPart({ view, index, go, order }: { view: View; index: number; go: (i
         {!asked.length ? <Notice tone="info" title="Nothing to answer here for now">Your earlier answers mean these questions are not needed. Press Save and continue.</Notice> : null}
         {single.map((q) => field(q))}
         {grouped.length ? (
-          <div className="space-y-3">
+          <div ref={list} className="space-y-3">
             <GroupIntro questions={[...grouped, ...laterOfList.flatMap((s) => s.questions.filter((q) => q.group && !q.hidden))]} />
             {listed1 ? <NoneApply caseId={caseId} s={part} onAdd={() => void addRow()} adding={adding} />
               : !rows.length ? <Notice tone="info" title="No entries yet">Entries are added in the part before this one. With none, press Save and continue.</Notice> : null}
             {rows.map((r) => (
-              <section key={r.row} aria-label={`Entry ${r.index + 1}`} className="space-y-4 rounded-xl border border-border bg-surface-raised p-4">
+              <section key={r.row} aria-label={`Entry ${r.index + 1}`} className="space-y-4 rounded-xl border border-border bg-surface-raised p-4" data-entry>
                 <div className="flex items-center justify-between gap-2">
                   <h2 className="text-sm font-semibold">Entry {r.index + 1}</h2>
                   {!listed1 ? null : removing === r.row ? (
-                    <span className="flex items-center gap-2 text-xs">Remove this entry?<Button type="button" size="sm" variant="destructive" onClick={() => void removeRow(r.row)}>Remove</Button><Button type="button" size="sm" variant="ghost" onClick={() => setRemoving(null)}>Keep</Button></span>
+                    <span className="flex items-center gap-2 text-xs">Remove this entry?{/* QA-1141: the safe choice first, with the focus on it */}<Button type="button" size="sm" variant="ghost" autoFocus onClick={() => setRemoving(null)}>Keep</Button><Button type="button" size="sm" variant="destructive" onClick={() => void removeRow(r.row)}>Remove</Button></span>
                   ) : <Button type="button" size="sm" variant="ghost" onClick={() => setRemoving(r.row)}><Trash2 aria-hidden />Remove</Button>}
                 </div>
                 {!r.fits ? <Notice tone="warn" title="This entry does not fit on the form">The form has room for {grouped[0].capacity} entries. Keep it here: your officer adds it on an extra sheet.</Notice> : null}
