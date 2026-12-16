@@ -72,7 +72,7 @@ if (oneArea) {
   ok(`PL-22c 2 fail case: one off-token radius removed from an area still to sweep (${oneArea}), with LEFT not lowered, fails the guard`, cut.fell.some((r) => r.startsWith(oneArea)), cut.fell);
 }
 const sweptBack = judge([...all, ["runtime/zz-planted.tsx", page("rounded-md")], ["runtime/zz-planted2.tsx", page("text-[#123456]")]]);
-ok("PL-22c 2 mutation (part 2): runtime/ is swept, so a planted rounded-md or #123456 there fails the guard", sweptBack.swept.filter((s) => s.startsWith("runtime/")).length === 2, sweptBack.swept);
+ok("PL-22c 2 mutation (part 2): runtime/ is swept, so a planted rounded-md or #123456 there fails the guard", sweptBack.swept.filter((s) => s.startsWith("runtime/zz-planted")).length === 2, sweptBack.swept);
 const M2: Record<string, [string, string]> = {
   "WebkitBorderRadius: 6": ["pages/x.tsx", `const s = { WebkitBorderRadius: 6 };`],
   "-webkit-border-radius in CSS": ["pages/x.css", `.a { -webkit-border-radius: 6px; }`],
