@@ -57,6 +57,7 @@ function SendDialog({ caseId, person, mode, close }: { caseId: string; person: P
   const [address, setAddress] = React.useState("");
   const [error, setError] = React.useState<string | null>(null);
   const key = React.useMemo(() => crypto.randomUUID(), []); // one link per dialog, however often Send is pressed
+  const recording = useRecording(); // F-10 (QA-1306): no prototype words in front of the camera
   const send = useAction(() => api(`/runtime/cases/${caseId}/people/${person.subject_id}/link`, { method: "POST", json: { address, idempotencyKey: key } }), { success: `Sent to ${person.label}. The link works for 14 days.`, invalidate: REFRESH, onDone: close });
   const submit = () => { if (!address.trim()) { setError("Enter their email address."); return; } send.mutate(undefined, { onError: (e) => setError(e instanceof ApiError ? e.field("address") ?? e.message : e.message) }); };
   return (
@@ -64,7 +65,7 @@ function SendDialog({ caseId, person, mode, close }: { caseId: string; person: P
       footer={<><Button variant="ghost" onClick={close}>Cancel</Button><Button busy={send.isPending} onClick={submit}><Send aria-hidden />{mode === "new" ? "Send to the new address" : `Send to ${person.label}`}</Button></>}>
       <form className="space-y-3" onSubmit={(e) => { e.preventDefault(); submit(); }} noValidate>
         <ProblemSummary error={error} focus={() => field.current?.focus()} />
-        <Field label={`${person.label}'s email (required)`} hint="Sample addresses only in the prototype (name@example.com)." error={error}><Input ref={field} type="email" autoComplete="off" value={address} onChange={(e) => { setAddress(e.target.value); setError(null); }} /></Field>
+        <Field label={`${person.label}'s email (required)`} hint={recording ? undefined : "Sample addresses only in the prototype (name@example.com)."} error={error}><Input ref={field} type="email" autoComplete="off" value={address} onChange={(e) => { setAddress(e.target.value); setError(null); }} /></Field>
         <p className="text-sm text-text-muted">{LINK_WORDS.dialog(person.label)}</p>
         <button type="submit" hidden />
       </form>
