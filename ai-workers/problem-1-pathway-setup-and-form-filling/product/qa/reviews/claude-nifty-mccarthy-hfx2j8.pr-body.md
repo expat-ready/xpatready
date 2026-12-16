@@ -1,0 +1,68 @@
+Title: screens: bulk Minor fixes, group E (screen wording) — QA-800, QA-847, QA-353, QA-436, QA-378, QA-435, QA-1212, QA-1130, QA-368
+
+No migration, no schema, no shared contract (`contracts/` unchanged), no money or permission change. Bulk Minor lane E (screen wording), the founder's ask of 16 Dec (bulk PRs so the open-bug count moves). Item: none (lead). Live AI off, US$0.
+
+Touches: ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/api/src/case-notes/timeline.ts ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/web/src/runtime/case-notes.tsx ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/web/src/runtime/link-page.tsx ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/tests/check_cp1_upload_state_browser.ts ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/api/src/case-documents.ts ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/web/src/runtime/representative-review.tsx ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/api/src/review-rounds.ts ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/engine/runtime/review.ts ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/web/src/pages/workspace/documents.tsx ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/web/src/pages/workspace/preview.tsx ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/samples/own-yes-no.json ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/engine/runtime/case-checklist.ts ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/web/src/runtime/providers-words.ts ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/web/src/modules/platform/trust/public-trust-page.tsx ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/web/src/runtime/privacy.tsx ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/web/src/runtime/minor-batch-e.ts ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/web/src/runtime/MODULE.rows/BULK-MINOR-E.md ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/tests/check_bulk_minor_e.ts ai-workers/problem-1-pathway-setup-and-form-filling/product/qa/reviews/claude-nifty-mccarthy-hfx2j8.pr-body.md
+
+`python3 -I tools/touch-overlap.py` on that list: exit 0. GraphQL is refused in cloud sessions, so the open PRs were read over REST into TOUCH_PRS (46 open PRs, 521 files, 16 Dec ~23:30 IST), and again before the first push (50 open PRs): lane F's #7450, opened meanwhile, changes `messages-panel.tsx` and names QA-1061, so QA-1061 was taken out of this PR before it was pushed.
+
+## Explainer
+What changed: nine places where the words on a screen misled or led nowhere now say the true thing or give the way on:
+1. QA-800 (case and client Timeline): the lines a case opening writes read "Case opened", "Client record made", "Case officer assigned", not "Other change". Any other line whose audit action is a bare verb reads "<What>: <action>".
+2. QA-847 (the client's link page): after an upload, "Uploaded ✓" is said once, on the file's own line; the status line beside the button clears.
+3. QA-353 (Fill from documents): with a document on file that no reader takes a fact of this section from, the answer names it and says to type the answers; it no longer asks to upload a document already uploaded.
+4. QA-436 (Representative's review): once every filing in the round is approved, the page says so and offers "Open Ready to file"; the round lists its filings in the case's filing order (the principal's first), not the order they were ticked.
+5. QA-378 (Representative's review): a withdrawal for a different file is worded as a file change. The stamp line says "Stamped on <day> with an earlier validated copy: not the file filed now", the tooltip names the file, and the button reads "Re-approve 1 form with the file now filed". "An online form has none" is said only on an Online form.
+6. QA-435 (Documents tab, preview, client question): "(M3)" and "(CIC on the form)" are gone from the screens (the official question text "contacted by CIC" is kept).
+7. QA-1212 (Documents › a shared line): a principal whose age is not known yet is named "the principal applicant, once their birth date shows 18", the Lead's wording (#7119), not by name; the Who provides dialog keeps its rule.
+8. QA-1130 (/trust): the logo is a link to the front door.
+9. QA-368 (Client A's line about an adult): once the adult accepted their link, Resend says first that it ends the link in use, and asks before sending.
+
+Why: open Minor rows of `qa/BUGS.md` of one kind (wording that misleads or dead-ends) that no lane held.
+
+What could break: a suite reading the old words. `check_cp1_upload_state_browser.ts` read "Upload complete" and "Not kept" on the status line (CP1-UPLOAD-STATE chose them); its three lines now read the empty status line (QA-847). The timeline's `type` for a bare-verb audit line now carries its entity ("case:opened"); the kind chips and filters read the action as before.
+
+## Plan (step 1, the map, before any edit; origin/main 236fd5dd13)
+Each start-list row was re-read on main by the code its re-check cites, and the extra rows were taken from `qa/BUGS.md` and `qa/reports/2026-12-16-close-shard-*.tsv`. Open PR bodies (46) and the `qa/reviews/*.pr-body.md` of origin `claude/` branches pushed since 5 Dec were searched for each ID.
+
+| Row | Still happens on main 236fd5dd13? | Fix | Check (fails on main, passes here) |
+|---|---|---|---|
+| QA-800 | yes: `case-notes.tsx` LINE_WORDS has no word for the bare "opened"/"added"; the line has no entity | the timeline sends `<entity>:<action>` for a bare-verb audit line; the panel words it | `check_bulk_minor_e.ts` QA-800 (5) |
+| QA-847 | yes: `link-page.tsx:260` status keeps "Upload complete" beside the file line | status line empty once the list holds the file | QA-847 (4); `check_cp1_upload_state_browser.ts` U1, U2, U3 |
+| QA-353 | yes: `case-documents.ts:531` "upload it on the person's checklist line" | names the documents on file, "Type the answers." | QA-353 (4) |
+| QA-436 | yes: no next step; rows ordered by filingRound, id | "Review done" notice + Open Ready to file; rows in the case's filing order | QA-436 (5) |
+| QA-378 | yes: `tests/qa/check_qa378_file_withdrawal_words.ts` 1/2 | `stampFileWords`, `withdrawnTooltip`, `reapproveWords` | QA-378 (6); `check_qa378_file_withdrawal_words.ts` |
+| QA-435 | yes (narrowed): "(M3)" and "(CIC on the form)" | dropped | QA-435 (3) |
+| QA-1212 | yes: no "once their birth date shows 18" on main | `once_18` on the provider; the words by the Lead | QA-1212 (4); `check_c614_providers.ts` |
+| QA-1130 | yes: `public-trust-page.tsx:17` passes no home | `home="/"` | QA-1130 (2) |
+| QA-368 | yes: Resend sends at once, no words | the words before the press, and a confirm | QA-368 (4) |
+
+Skipped (said here for the tech lead and qa):
+* **Named by an open PR:** QA-1061 is in #7450 (lane F, which also changes `messages-panel.tsx`). QA-852, QA-853, QA-854 and QA-1064 are in open #7007 (WORDING-RUNTIME-FORMS, draft since 14 Dec). QA-802, QA-889 and QA-1116 are in #7007 too; QA-1163 and QA-1310 in #7449 (lane D); QA-382 and QA-1313 in #7425 (lane C).
+* **Already fixed on main since the re-check (4cb1d34531 → 236fd5dd13):** QA-523, QA-832, QA-357, QA-386, QA-509 and QA-1064 (lanes A and B). qa can close them on retest.
+* **A file an open PR changes:** QA-880 (`signing/door.ts`, #6838), QA-1348 (`plan-change-panel.tsx`, #6103), QA-411, QA-509 and QA-1330 (`runtime/cases.tsx`, #7410), QA-1346 (`conflict/confirm-page.tsx`, #7005), QA-1190 (`demo-golden-check.ts`, #7442), QA-298 (`engine/runtime/case.ts`, #7425, #7448), QA-319 (`api/src/runtime.ts`, #7410).
+* **Not a wording fix alone:** QA-1306 (the portal has no firm contact to show: an API read), QA-1347 (part b needs the API to tell an unknown firm), QA-393 (part b, headings, is in `cases.tsx`), QA-428 and QA-333 (the age rule, B-M3), QA-360 (part 2 conflicts with BR-9's masking), QA-155 (not reproduced in the time, as lane A found).
+* **The Lead's records:** QA-1083 and QA-1084 are words in `design/demo-script-2026-12.md`, owned by the Lead.
+* Pool: 10 to 15 was the aim; 10 rows were free and still failing when mapped, and lane F took one of them (QA-1061) before this branch was pushed, so this PR fixes 9. No other free row of this kind was found (the list above).
+
+Card unchanged: the rows file `web/src/runtime/MODULE.rows/BULK-MINOR-E.md` names the test; no entry point, invariant or table changes. The screens show only what the server sends.
+
+Docs read: none (no new library API).
+
+## Done when
+* `studio/tests/check_bulk_minor_e.ts` exits 0 (37 lines). Each row has a FIX line, a fail-side or "main" line, and a WIRED line that reads the screen's or route's source.
+* The rows' own suites pass on a fresh isolated copy: `check_cp1_upload_state_browser.ts` (QA-847), `tests/qa/check_qa378_file_withdrawal_words.ts` (QA-378), `check_c614_providers.ts` (QA-1212), `check_csnt1_timeline.ts` and `check_csnt1d_panel_browser.cjs` (QA-800), and `run-suites.sh --only` for the touched areas exits 0.
+* Stop after 3 tries on any one bug, then drop it and say why here.
+
+Mutation: `check_bulk_minor_e.ts` with main 236fd5dd13's eleven screen and API files put back (this branch's rule files kept): MUTATION_RESULT; every row but QA-1212 (its rule is in the engine and `providers-words.ts`, kept) fails its WIRED or FIX line. Restored: 37/37, exit 0.
+
+## Checks and results
+* `tests/check_bulk_minor_e.ts`: 37/37, exit 0.
+* `npm run typecheck`: no new type errors (15 known, 0 new).
+* Suites: in progress (filled before the review).
+
+Duplicate check: searched open PRs (46, records PRs included) and origin `claude/` branches' PR bodies for the row IDs, BACKLOG*.md and `qa/BUGS.md`; no open PR is bulk Minor lane E or of this kind (origin/main 236fd5dd13, 22:58 IST).
+
+## Questions
+* QA-847 reverses CP1-UPLOAD-STATE's "Upload complete" on the status line (qa's row asks for the status said once). Recommendation: keep this PR's way; `LINK_FILE_WORDS.uploaded` and `.notKept` stay in `contracts/person-link.ts` unused, for the contract's owner to drop.
+* QA-1130: the logo link's accessible name is the frame's own "Trust home" (`components/frame.tsx`, changed by open #7355). Recommendation: after #7355, the frame names an outside page's home link "ExpatReady home".
