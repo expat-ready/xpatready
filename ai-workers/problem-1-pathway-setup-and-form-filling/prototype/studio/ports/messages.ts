@@ -50,7 +50,7 @@ export const CaseNumber = z.string().regex(/^C-\d{4}-\d{5,9}$/, "a case number, 
  *  would pass the 200-character subject limit is shortened before the number, so the number is always there. */
 export function withCaseNumber(subject: string, caseNumber: string | undefined): string {
   // The number as a whole token, any letter case (break B2: C-2026-10000 is not in C-2026-100001; c-2026-00012 is it).
-  if (!caseNumber || new RegExp(`(?<![0-9A-Za-z])${caseNumber.replace(/[.*+?^${}()|[\]\\\-]/g, "\\$&")}(?![0-9])`, "i").test(subject)) return subject;
+  if (!caseNumber || new RegExp(`(?<![0-9A-Za-z])${caseNumber.replace(/[.*+?^${}()|[\]\\-]/g, "\\$&")}(?![0-9])`, "i").test(subject)) return subject;
   const suffix = ` – ${caseNumber}`;
   let base = subject.trimEnd();
   if (base.length + suffix.length > 200) {
