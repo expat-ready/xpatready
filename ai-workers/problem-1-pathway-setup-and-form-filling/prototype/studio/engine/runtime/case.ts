@@ -19,6 +19,7 @@ import { APPLICATION_TYPE, APPLICATION_TYPE_SOURCE, applicationKindsOf, NotWorke
 import { cellAsked, isAskedRelative, isListRelative, listWords, relativeLabel, relativeOf } from "./relatives.ts";
 import type { Period } from "../../../contracts/history.ts";
 import { clientQuestion, clientWhy, countryOptions } from "./client-words.ts"; // PL-16
+import { provinceWords } from "./province-names.ts"; // QA-1143
 import { clientParts, partMapOf, type PartMap } from "./client-parts.ts"; // PL-17
 import { personRank } from "./person-rank.ts"; // QA439-DECIDERS-FIRST
 import { Address, ADDRESS_NEEDS, byClientFor, byPrincipalFor, CONFIRM_WORDS, groupLabel, type AnswerMark, MINOR, Phone, type QuestionnaireView, type SectionProblem, type ViewCheck, type ViewGroup } from "../../contracts/runtime.ts";
@@ -212,9 +213,10 @@ export function optionsOf(s: Snapshot, field: string): { key: string; label: str
     return other ? sentence(words(other.label)) : null;
   };
   const listed = fieldOf(s, field)?.answer_list?.values;
-  if (listed) return listed.map((v) => ({ key: v.key, label: labelOf(v.key) ?? (CODE_LIKE.test(v.label) ? sentence(v.label.replace(/_/g, " ")) : v.label) }));
+  // QA-1143: a list of province and territory abbreviations ("AB" … "YT") reads by the names; the stored key is unchanged.
+  if (listed) return provinceWords(listed.map((v) => ({ key: v.key, label: labelOf(v.key) ?? (CODE_LIKE.test(v.label) ? sentence(v.label.replace(/_/g, " ")) : v.label) })));
   const choices = shapeOf(s, field).choices;
-  if (choices) return choices.map((c) => ({ key: c, label: labelOf(c) ?? (CODE_LIKE.test(c) ? sentence(c.replace(/_/g, " ")) : words(c)) }));
+  if (choices) return provinceWords(choices.map((c) => ({ key: c, label: labelOf(c) ?? (CODE_LIKE.test(c) ? sentence(c.replace(/_/g, " ")) : words(c)) })));
   // PL-16 (UX-11, P-170): a country of birth, citizenship or passport issue with no list of its own is picked from
   // IRCC's own list for it, never typed. PL-16c (CR-363): the list the case's pinned release carries (country_lists, one
   // version per form edition); a release made before PL-16c carries none and reads the engine's list (country-lists.ts).
