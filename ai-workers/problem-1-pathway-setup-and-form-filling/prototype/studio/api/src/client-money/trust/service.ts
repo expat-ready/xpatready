@@ -38,6 +38,7 @@ import { TrustDocuments, trustSubject, trustText, type TrustTemplate } from "./d
 import { ApplyIn, RefundIn, applyTrust, refKey, refundTrust } from "./money-out.ts";
 import { invoiceInScope } from "../reads/visibility.ts";
 import { liveParty } from "../live-party.ts";
+import { caseOfClient } from "../case-of-client.ts";
 import type { MoneyVisibility } from "../../../../ports/money-visibility.ts";
 import type { RetainerVersionSignedPort } from "../../../../ports/retainer-signed.ts";
 import { prepareSignedBeforeYes, type CatchUpDeps } from "./deposit-request.ts";
@@ -367,17 +368,10 @@ export class TrustMoney {
     if (!seen.parties.includes(who.id)) notFound(who.personId ? "person" : "company");
     return null;
   }
-  /** A case given on a request or deposit: one the caller sees (MoneyVisibilityPort: of this firm, existing, in their C5
-   *  scope; fail closed, 404) and of this client (422). The client is read from case_client's front-office link
-   *  (fo_person_id / fo_company_id, "no foreign key, contract §1 rule 4"): a plain read, no case-side code imported. */
-  private async caseOf(tx: Tx, ctx: StaffContext, seen: MoneyVisibility, caseId: string, who: Party): Promise<string> {
-    const id = caseId.toLowerCase();
-    if (!seen.cases.includes(id)) return notFound("case");
-    const [c] = await tx.$queryRaw<{ party: string | null }[]>`select coalesce(cc.fo_person_id, cc.fo_company_id)::text as party from runtime_case rc join case_client cc on cc.id = rc.client_id
-      where rc.firm_id = ${firmScope(ctx.firmId).firmId}::uuid and rc.id = ${id}::uuid`;
-    if (!c) return notFound("case");
-    if (c.party !== who.id) badField("caseId", "This case is another client's. Nothing was saved.");
-    return id;
+  /** A case given on a request or deposit: one the caller sees (404) and of this client (422): the one check in
+   *  ../case-of-client.ts, which invoice drafts call too (QA1321-INVOICE-CASE). */
+  private caseOf(tx: Tx, ctx: StaffContext, seen: MoneyVisibility, caseId: string, who: Party): Promise<string> {
+    return caseOfClient(tx, ctx.firmId, seen.cases, caseId, who.id);
   }
   /** A new request or deposit: 404 while trust does not show at all; 409 while it shows only for money held (rule 6). */
   private async trustOn(tx: Tx, f: string) {
