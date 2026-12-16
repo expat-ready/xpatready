@@ -44,6 +44,8 @@ Card: `modules/` is the shell card's path; its PL-22c row (part 1) names the gua
   * m2 (pre-existing, not this PR): in dark the primary is a 22 % tint (`#0694ff38`), so the in-app firm signing checkbox is 1.11:1 against its card (the white tick is 13.9:1, so the state shows). Carried to PL-11b with the reviewer's same point.
   * Seen outside this part (only corner classes changed there): the Move to… menu gives axe `aria-hidden-focus` ×5; menu items show keyboard focus only as a 5 % tint; "CAD 2,300.0 / 0" wraps at 375 px on the client signing page. Carried to PL-11b.
   * Not reached by the breaker: the "Signed offline" file input, the share dialog (`check_as2cs_share_browser.ts` 50/50 covers it), and the duplicate and conflict pills (`check_fo9s_duplicates_browser.ts` 32/32 and `check_fo13s_conflict_browser.ts` 41/41).
+* Reviewer round 2 on 31e267da2fd71d3cdfce34099da0753be8021716 (the fixes since round 1): **Approve**, 0 Important, 1 Nit (`review.md` "Round 2"). It tried to break the exact match (Windows separators, a folder key without "/", other case, `.bak` copies, a folder named `form-embed.js/`): each is swept, never read, or fails loudly.
+  * Nit (the guard's own rise cases planted a neighbour file, which a file key no longer counts, so with the embed the only key left in part 4 they would fail by mistake): fixed in the next push; for a file key the planted line goes into that file. Checked on a copy of the guard with only the embed key left: both rise cases and the fall case pass.
 
 ## On the demo
 Open the sales board, a booking calendar or the duplicates list: chips, buttons and menus have slightly rounder corners (8 px). Nothing else changes.

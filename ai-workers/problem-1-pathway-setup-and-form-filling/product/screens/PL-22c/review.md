@@ -70,3 +70,50 @@ a keyboard-only walk or a walk at 200 % zoom by hand (the suites' keyboard check
 or an intended user's walk (D17 and D20 stay with the founder).
 
 Reviewer: Approve 193eb3761fa545ec1af13f1ee2a4a78cf1fca779
+
+## Round 2
+
+0 Important, 1 Nit, 0 Pre-existing
+
+Diff only: `git diff 193eb3761f..31e267da2f` (P-277, P-293). Same working tree at head `31e267da2fd71d3cdfce34099da0753be8021716`,
+nothing edited but this file, AI_LIVE=off, US$0, no server needed (no :4400).
+
+**Round 1 findings.**
+* Nit 1 (`sales/source-filter.tsx` fallback): fixed, `source-filter.tsx:60` now reads `accent-[var(--color-primary)]`. No
+  `var(--color-…,` fallback is left in `front-office/` or `front-door/` outside the embed. `--color-primary` is set in both
+  themes, so the checkbox looks the same as before. The round 1 journey score (9.5/10) stands: nothing on screen changed, so I
+  ran no new journey.
+* Nit 2 (the embed line's comment): fixed, `check_pl22_tokens_guard.ts:27-29`. The comment says the corners are 12/8/8/8 px and
+  already on the scale, that only the colours are open, and that the firm can already set two of them. I checked this against
+  `form-embed.js:46,49,50,53,54`.
+* Breaker m1 (look-alike files): fixed at `check_pl22_tokens_guard.ts:36`. The new fail case at `:90-92` would fail under the old
+  prefix match, because both look-alikes would then be charged to the embed and `swept` would hold 0, not 2.
+
+**Checks run (mine).** `check_pl22_tokens_guard.ts` 21/0 · `check_pl22b_components.ts` 20/0 · `count-hex.mjs` 44 ≤ 44 ·
+`tsc -p web --noEmit` exit 0.
+
+**Attempts to break the exact match.**
+* Windows separators: `read()` (`:54`) joins on "/", so `embed\form-embed.js` becomes the key. Holds.
+* A folder written as a key without "/" (say `"modules/platform"`): no file equals the key, so every file under the folder lands
+  in `swept`, and the stale check fires too. Section 1 fails loudly. It cannot pass in silence. Holds.
+* Other letter case, `.bak`/`.json`, a folder named `form-embed.js/`: each is swept or never read. Holds.
+* Fall and stale with a file key: if the embed is deleted, `fell` says "it reads 0: delete its LEFT line" and the stale check
+  names it, so the two messages now agree. If only one of the two counts drops, the message still says "lower LEFT to {…}". Holds.
+* Rise with a file key: see Nit 1 below.
+
+**Findings.**
+1. **Nit**, `tests/check_pl22_tokens_guard.ts:76-80` (introduced by the `areaOf` change at `:36`). Bug class: the guard's own
+   self-test breaks for one kind of key, a false fail. The generic rise cases pick `oneArea` as the first key, in the order
+   `readdirSync` returns, that holds a finding. They then plant a new file at `${oneArea}zz-planted.tsx`. That only works for a
+   "/" key. For the file key, the planted path is `…/form-embed.jszz-planted.tsx`. Exact match no longer charges it to the
+   embed, so `rose` stays empty and both rise cases FAIL. Today `oneArea` is `styles/`, so nothing fails yet. Part 4 hits it
+   when the embed is the only line left, which is option (a). I reproduced this on a scratch copy with only the embed line in
+   `LEFT`: the two rise cases fail with `[]`, and the fall case still passes. It fails loudly and lets nothing through, so this
+   is not Important. Fix: when `oneArea` does not end in "/", plant by adding a line to that file's own text (as `embedUp` does
+   at `:88`), not by adding a sibling file. Or pick `oneArea` among "/" keys first. Part 4 can take it.
+
+**PR body** (`product/qa/reviews/claude-screens-pl22c3.pr-body.md`). Its claims about these fixes match the diff and my runs: the
+guard is 21/0, the "delete its LEFT line" message, the look-alike fail case, the source-filter change and count-hex at 44. The
+breaker round is reported as `break-report.md` gives it (m1 fixed, m2 carried to PL-11b).
+
+Reviewer: Approve 31e267da2fd71d3cdfce34099da0753be8021716

@@ -73,10 +73,13 @@ ok("PL-22c 2 mutation: a planted rounded-md in App.tsx and a planted hex in a sh
 // only a rounded-md, so an area with hex alone, like styles/, would have skipped them). With LEFT empty (the last part)
 // there is nothing to rise or fall, and the guard says so; an area left in LEFT with no finding fails section 1.
 const oneFile = all.find(([f, t]) => { if (GENERATED.includes(f)) return false; const r = scanFile(f, t); return areaOf(f) && (r.hex.length || r.radii.length); })?.[0], oneArea = oneFile && areaOf(oneFile);
+// One more finding in the key: a new file under an area ("/" key), or a line added to the one file a file key names
+// (round 2 Nit: a planted neighbour is not charged to a file key).
+const grow = (key: string, cls: string): [string, string][] => key.endsWith("/") ? [...all, [`${key}zz-planted.tsx`, page(cls)]] : all.map(([f, t]) => [f, f === key ? `${t}\nvar zzPlanted = "${cls}";` : t] as [string, string]);
 if (oneArea) {
-  const grownR = judge([...all, [`${oneArea}zz-planted.tsx`, page("rounded-md")]]);
+  const grownR = judge(grow(oneArea, "rounded-md"));
   ok(`PL-22c 2 mutation: one more off-token radius in an area still to sweep (${oneArea}) fails the guard`, grownR.rose.some((r) => r.startsWith(oneArea)), grownR.rose);
-  const grownH = judge([...all, [`${oneArea}zz-planted.tsx`, page("text-[#123456]")]]);
+  const grownH = judge(grow(oneArea, "text-[#123456]"));
   ok(`PL-22c 2 mutation: one more raw hex in an area still to sweep (${oneArea}) fails the guard`, grownH.rose.some((r) => r.startsWith(oneArea)), grownH.rose);
   const cut = judge(all.filter(([f]) => f !== oneFile));
   ok(`PL-22c 2 fail case: a file with findings gone from an area still to sweep (${oneArea}), with LEFT not lowered, fails the guard`, cut.fell.some((r) => r.startsWith(oneArea)), cut.fell);
