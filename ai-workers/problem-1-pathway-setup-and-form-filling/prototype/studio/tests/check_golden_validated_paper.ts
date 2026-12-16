@@ -7,18 +7,20 @@
 // TEST ONLY: Adobe is not here, so this copy's "validated" file is the acceptance helpers' adobeValidated
 // (tests/runtime/validated.ts), kept in this copy's own folder (STUDIO_VALIDATED_DIR) with its own saved read-back
 // (STUDIO_VALIDATED_PAPER), as tests/check_c102_paper_readback.ts does; never in demo data, never under samples/.
-//   pass: with the validated copy kept, demo-golden.sh exits 0 with "3 of 4 filings submitted"; the Paper stage reads the
-//         copy back (done); the one open filing is the Paper person's and waits only for the representative's review.
+//   pass (both states on one copy, Lead 2 on #7351): without the file (CI), demo-golden.sh exits 0 with 3 of 4 and the
+//         Paper filing waiting for its validated copy and the representative's review; with the validated copy kept (the
+//         Mac), it exits 0 with "3 of 4 filings submitted", the Paper stage reads the copy back (done), and the one open
+//         filing is the Paper person's, waiting only for the representative's review.
 //   fail: before the fix the same run prints "4 of 4", readiness "open: none" and FAIL (exit 1).
 // Two story loads (about 8 minutes). No browser, no model call (US$0). GOLDEN_KEEP_DIR=1 keeps the test folder, so a later
 // check on the same copy (acceptance/C10.2.test.ts's validated path) finds the kept copy too.
-//   zsh studio/tools/isolated.sh g4of4 4697 start PLATFORM_IDENTITY=local STUDIO_VALIDATED_DIR=/tmp/xr_g4of4 STUDIO_VALIDATED_PAPER=/tmp/xr_g4of4/paper.json && tsx studio/tests/check_golden_validated_paper.ts 4697 xr_studio_g4of4
+//   zsh studio/tools/isolated.sh g4of4 4702 start PLATFORM_IDENTITY=local STUDIO_VALIDATED_DIR=/tmp/xr_g4of4 STUDIO_VALIDATED_PAPER=/tmp/xr_g4of4/paper.json && tsx studio/tests/check_golden_validated_paper.ts 4702 xr_studio_g4of4
 import { execFileSync, spawnSync } from "node:child_process";
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { adobeValidated } from "./runtime/validated.ts";
 
-const PORT = Number(process.argv[2] ?? 4697), DB = process.argv[3] ?? "xr_studio_g4of4";
+const PORT = Number(process.argv[2] ?? 4702), DB = process.argv[3] ?? "xr_studio_g4of4";
 const DIR = "/tmp/xr_g4of4", PAPER = join(DIR, "paper.json"), STUDIO = join(import.meta.dirname, "..");
 let pass = 0, fail = 0;
 const ok = (name: string, c: boolean, detail?: unknown) => { if (c) pass++; else fail++; console.log(`${c ? "PASS" : "FAIL"}  ${name}${detail !== undefined ? ` — ${JSON.stringify(detail).slice(0, 400)}` : ""}`); };
@@ -37,7 +39,11 @@ try {
 
   // 1. The cloud's world (no validated file): the golden copy passes as before, the Paper filing waits for its copy.
   let g = golden();
-  ok("setup: without a validated file the golden copy passes (3 of 4, as check_pl2_golden.ts)", g.code === 0 && /3 of 4 filings submitted/.test(g.out), g.out.split("\n").slice(-10));
+  // The CI state (Lead 2 on #7351): 3 of 4, the Paper filing waiting for its validated copy (never simulated) and the
+  // representative's review, PASS. The Mac state is step 3: 3 of 4, waiting only for the representative's review.
+  ok("CI state: without a validated file demo-golden.sh exits 0 with 3 of 4 filings submitted", g.code === 0 && g.out.split("\n").some((l) => l.startsWith("PASS  golden demo copy")) && /^case: 3 of 4 filings submitted/.test(line(g.out, "case")), g.out.split("\n").slice(-10));
+  ok("CI state: the one open filing is the Paper person's, waiting for its validated copy and the representative's review",
+    line(g.out, "readiness") === `readiness: open: Visitor visa: ${paperPerson}; waits for the validated copy and the representative's review`, line(g.out, "readiness"));
 
   // 2. A person validates the Paper copy (here, TEST ONLY: adobeValidated) and the read-back is recorded with --paper into
   //    this copy's own saved file: the Mac's world.
