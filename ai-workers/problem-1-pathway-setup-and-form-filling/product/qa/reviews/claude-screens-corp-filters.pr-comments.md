@@ -29,3 +29,9 @@ Recommendation: one small follow-up row for both (screens, `web/src/runtime/case
 ## 5. Then
 
 Mark the PR ready (the ready opener does it on the Approve naming the head).
+
+## 6. After ready: the CI fix's verdict (posted lines 1 to 3 are done; this one is new)
+
+Fresh reviewer: Approve 29772a3a8866cd8415eb0cd73cbce83934d5f568
+
+Diff `3e00c6fced..29772a3a88` only: the case filter moved from `case-kind.ts` into `runtime.ts` after `pr-suites` part 14 (`check_csw4_walls.ts`) went red. The fresh reviewer agent: the rule is byte-for-byte the same, the move answers the wall census at its root (runtime.ts is on CS-W3's PROVEN list, the census lists are not edited), nothing dangles; 0 Important, 1 Nit (the filter's parameter type is written out instead of `ListKind`; not fixed, it would move the head again). Its checks on that head: `check_csw4_walls.ts` 65 passed, 0 failed; `check_corp_filters_browser.ts` 46/46 through the runner, exit 0 (`claude-screens-corp-filters.review-r4.md`). Every commit after 29772a3a88 changes only this branch's review records.
