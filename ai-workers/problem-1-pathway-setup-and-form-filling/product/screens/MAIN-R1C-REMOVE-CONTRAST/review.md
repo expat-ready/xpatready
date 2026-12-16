@@ -32,3 +32,13 @@ The 20 case-screen checks (BIC-01 to BIC-20, `EXPERIENCE.md` §6): no case-scree
 Journey test: `journey-test-reviewer-2026-12-16.md`, **9/10**.
 
 Reviewer: Approve 091eb3670ac5625d54f2ff6de8efdd8a5a551e00
+
+## Round 2 (diff only, `git diff 091eb3670a..023757d01d`, P-277)
+
+0 Important, 0 Nit, 0 Pre-existing.
+
+* N1 (a wait's result ignored): fixed at the root. `tests/runtime/check_runtime_r1c.cjs:195` keeps the result as `hoverSettled`; `eventually` (`:45`) returns `false` when `WAIT` runs out, and the step at `:197` now passes only on `hoverSettled && hovered.violations.length === 0`, with the message "the button never settled in :hover" when it times out. A hover that never settles now fails the step. `node --check` OK; the name no longer clashes with `settled`.
+* Builder's logs after the fix (`r1c-n1b1..3.log`): 148/148 each, the hovered-Remove step PASS in each. The `r1c-n1fix1..3` runs died on the SyntaxError before any step, as the PR body says.
+* Rest of the diff: my round-1 `review.md` and journey-test file (unchanged by the builder), and PR-body lines that record round 1 and N1 accurately; `Touches:` now lists the screen folder. Nothing new is wrong.
+
+Reviewer: Approve 023757d01da4ff504bc0ab348551fd6ac4e9ac0a
