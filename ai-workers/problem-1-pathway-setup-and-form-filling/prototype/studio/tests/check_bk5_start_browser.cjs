@@ -9,8 +9,8 @@
 //        while a load runs in another tab. BR-5 a start while another load runs shows the server's own words; the
 //        finished story's progress survives a reload. BR-6 door 2 is two calls: a configured step made to fail after the
 //        six loaded (a trigger refusing the checkpoint's last line, dropped in finally) gives the part-way words, RESET
-//        stays typed, Try again runs both calls and lands on Immigration programs. BR-7 no live AI route is called.
-// Gate A: each door lands on its first step (doors 1-2: Immigration programs; door 3: the family case). 1440 and 375 px,
+//        stays typed, Try again runs both calls and lands on Content. BR-7 no live AI route is called.
+// Gate A: each door lands on its first step (doors 1-2: Content; door 3: the family case). 1440 and 375 px,
 // no sideways scroll, axe (WCAG 2.2 AA) on the page and the dialog. Screenshots in product/screens/BK-5-start-page/
 // screenshots/. Replays only, no model call (US$0).
 //   COPY_PREFIX=screens zsh studio/tools/isolated.sh screens_bk5 4451 start && node studio/tests/check_bk5_start_browser.cjs 4451 xr_studio_screens_bk5
@@ -158,7 +158,7 @@ const LONG = 400000;
   const otherDone = await other;
   step("setup: the other tab's configured load finished", otherDone.status < 300, otherDone.status);
   const llConf = await openStart();
-  step("BR-4 pass: after a configured load, \"Last loaded: Pathways released, ready to walk\"; its filled button continues, the reload is secondary", /Last loaded: Pathways released, ready to walk/.test(llConf) && /bg-primary/.test(await door("configured").getByRole("link", { name: "Continue to Immigration programs" }).getAttribute("class")) && await door("configured").getByRole("button", { name: "Start again from here" }).count() === 1, llConf);
+  step("BR-4 pass: after a configured load, \"Last loaded: Pathways released, ready to walk\"; its filled button continues, the reload is secondary", /Last loaded: Pathways released, ready to walk/.test(llConf) && /bg-primary/.test(await door("configured").getByRole("link", { name: "Continue to Content" }).getAttribute("class")) && await door("configured").getByRole("button", { name: "Start again from here" }).count() === 1, llConf);
   await shot("bk5-06-last-loaded-1440");
   await p.setViewportSize({ width: 375, height: 800 });
   step("375 px: the doors stack with no sideways scroll", (await sideways()) <= 0 && (await door("configured").boundingBox()).y > (await door("blank").boundingBox()).y);
@@ -166,7 +166,7 @@ const LONG = 400000;
   await axe("the start page at 375 px", "main");
   await p.setViewportSize({ width: 1440, height: 900 });
 
-  // ---- BR-6: door 2 stops part way after the six loaded; Try again runs both calls and lands on Immigration programs.
+  // ---- BR-6: door 2 stops part way after the six loaded; Try again runs both calls and lands on Content.
   sql(`create or replace function bk5_refuse_last() returns trigger language plpgsql as $$ begin if new.action = 'loaded' and new.entity = 'configured checkpoint' then raise exception 'bk5 test: the checkpoint''s last step is refused'; end if; return new; end $$`);
   sql(`create trigger bk5_refuse_last before insert on audit_event for each row execute function bk5_refuse_last()`);
   let failedWords = "";
@@ -193,19 +193,19 @@ const LONG = 400000;
   const door2Secs = (Date.now() - t0) / 1000;
   const done2 = await toastText(/Pathways released, ready to walk: loaded in/);
   // QA-498: the done toast is an urgent update, while React Router 7 renders the navigation to "/" inside startTransition,
-  // so the toast (and the URL) can show before Immigration programs has rendered; a busy shard widens that gap. The
+  // so the toast (and the URL) can show before Content has rendered; a busy shard widens that gap. The
   // heading is awaited (web-first, as Playwright's expect().toHaveCount), then counted: still exactly one, still strict.
-  const programsH1 = p.getByRole("heading", { level: 1, name: /Immigration programs/ });
+  const programsH1 = p.getByRole("heading", { level: 1, name: /Content/ });
   const landed = await programsH1.waitFor({ timeout: 30000 }).then(() => true, () => false);
   const sent3 = posts.slice(p3).filter((x) => x.startsWith("/api/demo"));
   const h1s = await p.locator("h1").allInnerTexts();
-  step("BR-6 pass: Try again (double clicked) runs both calls once and lands on Immigration programs", JSON.stringify(sent3) === JSON.stringify(["/api/demo/reset", "/api/demo/load"]) && landed && await programsH1.count() === 1, { sent3, url: new URL(p.url()).pathname, h1s });
+  step("BR-6 pass: Try again (double clicked) runs both calls once and lands on Content", JSON.stringify(sent3) === JSON.stringify(["/api/demo/reset", "/api/demo/load"]) && landed && await programsH1.count() === 1, { sent3, url: new URL(p.url()).pathname, h1s });
   step("BR-1 pass: the done notice gives the measured seconds and the kept-files check, and the next step", /loaded in \d+ s\. Kept files checked unchanged\. Pick the pathway to change, then Review and release\./.test(done2), done2);
   console.log(`INFO  door 2 end to end (reset + configured load): ${door2Secs.toFixed(1)} s`);
   await shot("bk5-09-door2-landed-1440");
-  // Gate A, door 2: the walk's first step: Visitor visa is listed, released, on Immigration programs.
+  // Gate A, door 2: the walk's first step: Visitor visa is listed, released, on Content.
   const vvShown = await p.getByText("Visitor visa").first().waitFor({ timeout: 30000 }).then(() => true, () => false);
-  step("Gate A (door 2): Immigration programs lists Visitor visa, the pathway E1 changes (P-484 (1))", vvShown && n("select count(*) from config_release r join combination c on c.id = r.combination_id where c.label = 'Visitor visa'") >= 1);
+  step("Gate A (door 2): Content lists Visitor visa, the pathway E1 changes (P-484 (1))", vvShown && n("select count(*) from config_release r join combination c on c.id = r.combination_id where c.label = 'Visitor visa'") >= 1);
 
   // ---- Door 3: the finished story; its progress survives a reload; then Last loaded and its first step.
   await openStart();
@@ -244,14 +244,14 @@ const LONG = 400000;
   await shot("bk5-11-door3-landed-1440");
   await as("user-A"); // the case area acts as a case person; the Studio's author again
 
-  // ---- Door 1 from a full workspace: the reset; lands on Immigration programs, emptied, kept files checked.
+  // ---- Door 1 from a full workspace: the reset; lands on Content, emptied, kept files checked.
   await openStart();
   await door("blank").getByRole("button", { name: "Start from nothing" }).click();
   await p.getByLabel("Type RESET to confirm").fill("RESET");
   await dialog().getByRole("button", { name: "Empty and start" }).click();
   await p.waitForURL(`${BASE}/content`, { timeout: 60000 });
   const done1 = await toastText(/Nothing set up: emptied in/);
-  step("Door 1 pass: the reset empties the demo and lands on Immigration programs, kept files checked", n("select count(*) from program_def") === 0 && /Kept files checked unchanged/.test(done1), done1);
+  step("Door 1 pass: the reset empties the demo and lands on Content, kept files checked", n("select count(*) from program_def") === 0 && /Kept files checked unchanged/.test(done1), done1);
   const ll1 = await openStart();
   step("BR-4 pass: after door 1, \"Last loaded: Nothing set up\"", /Last loaded: Nothing set up/.test(ll1), ll1);
 

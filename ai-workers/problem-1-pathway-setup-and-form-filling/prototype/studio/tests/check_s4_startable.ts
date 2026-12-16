@@ -43,12 +43,12 @@ const studio = join(import.meta.dirname, "..");
   const before = cases();
   r = await open(`S4-${Date.now().toString(36)}-b`);
   const missing = (r.body?.missing ?? []) as { code: string; text: string }[];
-  ok("S4 fail: the same combination, now Not ready in Immigration programs, refuses a new case (409 \"Not ready for cases\"); no case is written", r0?.status === "NOT_READY" && r.status === 409 && r.body?.title === "Not ready for cases" && cases() === before, { status: r0?.status, open: r.status, title: r.body?.title });
+  ok("S4 fail: the same combination, now Not ready in Content, refuses a new case (409 \"Not ready for cases\"); no case is written", r0?.status === "NOT_READY" && r.status === 409 && r.body?.title === "Not ready for cases" && cases() === before, { status: r0?.status, open: r.status, title: r.body?.title });
   ok("S4 fail: the missing item says what is wrong (the rule reading the retired field)", missing.some((m) => m.code === "rule_problem" && m.text.includes(FIELD)), missing.map((m) => m.code));
   ok("S4 fail: the refusal lists the missing items in the catalogue's own words (the same lines), for the people who set it up", missing.length > 0 && missing.length === (r0?.missing ?? []).length && missing.every((m, i) => m.text === r0!.missing[i].text), { refusal: missing.map((m) => m.text), catalogue: r0?.missing?.map((m) => m.text) });
   // Review M2 on ea7f28b2: the case officer reads a plain sentence; no form field path, no library key, no author's step.
   const detail: string = r.body?.detail ?? "";
-  ok("S4 fail: the officer's message names the combination, how many items, where they are fixed, and that open cases are not affected", /^"Visitor visa" is not ready for new cases: 1 item to fix in Immigration programs, by the people who set it up\. Cases already open are not affected\.$/.test(detail), detail);
+  ok("S4 fail: the officer's message names the combination, how many items, where they are fixed, and that open cases are not affected", /^"Visitor visa" is not ready for new cases: 1 item to fix in Content, by the people who set it up\. Cases already open are not affected\.$/.test(detail), detail);
   ok("S4 (review M2): the officer's message carries no form field path, library key or step code", !/form1\[|\[0\]|case\.[a-z_]+|K1|Configuration tab/.test(detail), detail);
 
   // Cases already open keep working on their pinned release (only new cases are refused).
