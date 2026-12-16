@@ -67,6 +67,10 @@ Fix: each check now waits for the not-found body (and, in U3, its "Back to cases
 After the fix, on this copy: `run-suites.sh --only` on the two checks and the address test, **exit 0**: check_cp1_portal_switch_ui_browser 27/27, check_csnt1d_panel_browser 56/0, check_stray_case_notfound_browser 97/97. Typecheck PASS, eslint exit 0. Parts 1 to 5 of the same CI run were green.
 Deviation, said here rather than silently: these two test files are other areas' (CP1-PORTAL-SWITCH-UI, CS-NT1d), outside the brief's touch list. The change follows from this row and keeps each check's purpose; the tech lead may prefer to send it to those owners.
 
+## Fresh reviewer (REVIEW.md §6), whole head 99ce1e3fb41090d6ca34a1796287c54c9f455745
+**Approve**, 0 Important, 1 Nit (`qa/reviews/claude-screens-stray-notfound-179741986214517.review-fresh.md`). Its own runs: the address test 97/97, U3 27/27, DP9 56/0; axe-core finds no WCAG 2.2 A/AA violation on Page not found at 400, 1024 and 1440 px; no sideways scroll. `cases.tsx` keeps to the allowance; U3 and DP9 keep their purpose. No leak found in the open question.
+* Nit (the two edited checks' header comments still describe the old words, `check_cp1_portal_switch_ui_browser.ts:8`, `check_csnt1d_panel_browser.cjs:14`): left, so the approved head stays; carried in a later push or by those checks' owners.
+
 ## Questions
 * Answered by the tech lead (Lead 3, 17:0x IST, on this PR): this lane may change `CaseRoutes` only in `cases.tsx`, and must run the two merge-tree checks first (above, both exit 0).
 * Question for the tech lead: the test also asks a client at a wrong case address for Page not found (it gets it). On a real case of another client, a client is still answered 404 by the api ("not found", as the team's cross-tenant rule), so by the code (`KnownCase` treats any 404 as no case) they now get Page not found there, where before the case page showed them "This page is for the case officer". This is the same answer as for a case that does not exist, so it tells them nothing about another client's case. A 403 refusal (a Configuration person) still shows the page's own words. Recommendation: keep it.
