@@ -32,8 +32,12 @@ const WHAT: Record<string, string> = {
   "case-stage-deadline": "A stage deadline",
   "case-milestone-deadline": "A government step is due",
   "payment-account-disconnected": "Payment account disconnected",
+  "card-payment-disputed": "Card payment disputed",
+  "card-refund-failed": "Card refund failed",
   "retainer-declined": "A client declined a retainer",   // FO-5d (AG-5-68 r4)
   "documents-chased": "A client was reminded about missing documents",   // AG11-DOCCHASE (R1.63, AG-11-15): the fixed chase went to a client on a file I own; the case is the row's label
+  "corporate-recruitment-due": "LMIA advertising reaches its minimum",   // CS-98c part 2 (AG-17-23): earliest recruitment complete; the case is the row's label
+  "corporate-submission-latest": "LMIA latest submission date is near",   // CS-98c part 2 (AG-17-24): the advertising expires after it; the case is the row's label
   "note-mention": "You were mentioned in a note",   // CS-NT1 part 4 (AG-13-22); the case is the row's label
   "deposit-request-prepared": "A deposit request is waiting for you",   // FO-7s3n (R1.60 j_60 W3b); the request and its client are the row's label
   "import-finished": "Your import finished",   // PF-10b part 2 (AG-18-22); the import is the row's label, its page says how it ended

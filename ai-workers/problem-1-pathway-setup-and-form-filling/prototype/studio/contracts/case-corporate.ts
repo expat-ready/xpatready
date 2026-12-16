@@ -81,8 +81,10 @@ export type OpenLmiaFileBody = z.infer<typeof OpenLmiaFileBody>;
 export const CorpJobPatch = z.strictObject(Object.fromEntries(Object.entries(JobFields).map(([k, v]) => [k, (v as z.ZodTypeAny).optional()])) as { [K in keyof typeof JobFields]: z.ZodOptional<(typeof JobFields)[K]> })
   .refine((b) => Object.values(b).some((v) => v !== undefined), "Change at least one field.");
 
-export const CorpWarningPassBody = z.strictObject({ reason: corpReason.optional() });
-export const CorpWaiveBody = z.strictObject({ reason: corpReason });
+/** CS-98c (fresh3 I1): a code raised more than once (per channel, field or requirement) is passed by its fingerprint. */
+const corpFingerprint = z.string().regex(/^[0-9a-f]{8,64}$/, "Give the warning's fingerprint from the warnings list.");
+export const CorpWarningPassBody = z.strictObject({ reason: corpReason.optional(), fingerprint: corpFingerprint.optional() });
+export const CorpWaiveBody = z.strictObject({ reason: corpReason, fingerprint: corpFingerprint.optional() });
 export const CorpStepOverrideBody = z.strictObject({ step: z.enum(["EMPLOYER_ONBOARDING", "EMPLOYER_DOCUMENTS", "ADVERTISING_RECRUITMENT", "PREPARATION_QUALITY_CHECK"], { message: "Choose a later step before submission." }) });
 
 /** BR-6: CRITICAL waives with a reason and agent/case:waive-deficiency; the others are acknowledged in one click. */

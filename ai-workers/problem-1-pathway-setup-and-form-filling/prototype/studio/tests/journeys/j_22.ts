@@ -16,7 +16,8 @@
 //      cancelAtPeriodEnd, given in the browser: a copy has no Stripe key); Plan and billing says "Cancels on", Home has
 //      no hold banner, and Download your data shows with no deletion date; the Owner downloads again.
 //   W5 audited: one platform.firm_export.requested, ready and downloaded line per download, for this firm.
-//   W6: the walk ends at R1.23's first step: the Owner finds Branding in My account's menu and its form opens.
+//   W6: the walk ends at R1.23's first step: the Owner finds Branding in the settings hub (Settings in the side menu,
+//      ADOPT-13 #6813; no address typed, as j_23 W1) and its form opens. It had looked in My account's menu, which ADOPT-13 left.
 // Sample data only; US$0, live AI off, no Stripe call (stopped and counted in the browser). Run from prototype/:
 //   zsh studio/tools/isolated.sh j22 4422 start --ttl 30 AI_LIVE=off PLATFORM_IDENTITY=local && trap 'zsh studio/tools/isolated.sh j22 4422 stop' EXIT && tsx --tsconfig studio/api/tsconfig.json studio/tests/journeys/j_22.ts j22 4422
 import "reflect-metadata";
@@ -30,6 +31,7 @@ import { seedSampleFirms } from "../../api/src/platform/seed-sample-firms.ts";
 import { panelLine, WORDS } from "../../web/src/modules/platform/saas/export/contract.ts";
 import { client, recorder } from "../runtime/api.ts";
 import launchLib from "../../acceptance/lib/launch-options.cjs";
+import { hubItem, openHub } from "../lib/settings-hub.ts";   // ADOPT-13 (#6813): the firm entries sit in the settings hub
 
 const NAME = process.argv[2] ?? "j22", PORT = Number(process.argv[3] ?? 4422), DBNAME = `xr_studio_${NAME}`, BASE = `http://localhost:${PORT}`;
 if (PORT === 4400) { console.log("refused: never the demo on :4400"); process.exit(2); }
@@ -172,10 +174,10 @@ try {
   ok("J-22 W5 (clause 4): two downloads, two lines each of requested, ready and downloaded for this firm", after.every((n, i) => n === before[i] + 2), { before, after });
 
   // ---------------------------------------------------------------------------------------------- W6 R1.23's first step
-  await p4.goto(`${BASE}/account`);
-  const entry = p4.locator('a[href="/platform/branding"]'), hasEntry = await seen(entry);
+  const hub = await openHub(p4).then(() => true, () => false);   // ADOPT-13 (#6813): Branding is in the settings hub, as j_23 W1
+  const entry = hubItem(p4, "/platform/branding"), hasEntry = hub && await seen(entry, 20_000);
   if (hasEntry) await entry.first().click(); else await p4.goto(`${BASE}/platform/branding`);
-  ok("J-22 W6: the walk ends at R1.23's first step: the Owner finds Branding in My account's menu and its form opens", hasEntry && await seen(p4.locator("[data-branding-form]"), 20_000));
+  ok("J-22 W6: the walk ends at R1.23's first step: the Owner finds Branding in the settings hub (Settings in the side menu; no address typed) and its form opens", hasEntry && await seen(p4.locator("[data-branding-form]"), 20_000), { hub, hasEntry, url: p4.url() });
   ok("J-22: no page error, and no request left the app (no Stripe call)", errors.length === 0 && outside.length === 0, { errors: errors.slice(0, 3), outside });
 } finally {
   sql(`update platform_firm set status = '${kept}' where id = '${L}' returning id`);

@@ -80,12 +80,12 @@ export type AuditEntry = z.input<typeof AuditEntry>;
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 /** AUD-1m: who did a case-side or configuration thing: AuditPort's typed words plus `person:<party id>` (a person on
- *  their own link), or a listed simulated person (`user-A/B/C/O/R/T/S` staff, `user-P/Q` clients; core.ts ACTORS and
+ *  their own link), or a listed simulated person (`user-A/B/C/O/R/T/S/F` staff, `user-P/Q` clients; core.ts ACTORS and
  *  RUNTIME_ACTORS). The words AUD-1a's insert trigger maps (aud_event_actor_type), less its two bare legacy words
  *  (`system`, `rules`), which core.ts's Audit.log maps to `system:studio` and `system:rules`. Never a bare word. */
 /** IJ-4 (P-841): `ourstaff:<staff id>` too, our own content staff signed in to the Studio, on a configuration line only
  *  (no case, no firm) and only in that staff member's own request (the adapter's recordCase refuses it anywhere else). */
-export const CaseActor = z.string().regex(/^(?:(?:staff|ourstaff|person|system|seed):[A-Za-z0-9][A-Za-z0-9._:/-]{0,199}|user-[ABCORTSPQ])$/, "staff:<id>, ourstaff:<id>, person:<id>, system:<door>, seed:<row> or a simulated person's id");
+export const CaseActor = z.string().regex(/^(?:(?:staff|ourstaff|person|system|seed):[A-Za-z0-9][A-Za-z0-9._:/-]{0,199}|user-[ABCORTSFPQ])$/, "staff:<id>, ourstaff:<id>, person:<id>, system:<door>, seed:<row> or a simulated person's id");
 
 /** AUD-1m: a line of the case side or the configuration (core.ts's Audit.log). It names its workspace (the demo reset
  *  deletes the demo workspace's lines, P-571 (1)) and never an area entity, so a case line is never read as a platform
