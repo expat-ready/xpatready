@@ -13,7 +13,7 @@ if (PORT === "4400") { console.log("refused: this check writes to a case; never 
 const BASE = `http://localhost:${PORT}`, OWNER = "representative@sample-firm.example.com", FIRM = "Sample immigration firm", NAME = "Elena Marchetti";
 let fail = 0;
 const ok = (name, pass, detail = "") => { if (!pass) fail++; console.log(`${pass ? "PASS" : "FAIL"}  QA-1302 ${name}${detail ? `  (${String(detail).replace(/\s+/g, " ").slice(0, 260)})` : ""}`); };
-const shot = async (p, name) => { if (SHOTS) await p.screenshot({ path: `${SHOTS}/${name}.png` }); };
+const shot = async (p, name) => { await p.evaluate(() => window.scrollTo(0, 0)); if (SHOTS) await p.screenshot({ path: `${SHOTS}/${name}.png` }); };
 
 (async () => {
   const b = await chromium.launch(launch.launchOptions({ headless: true }));
@@ -48,7 +48,7 @@ const shot = async (p, name) => { if (SHOTS) await p.screenshot({ path: `${SHOTS
       const named = p.locator("[data-case-number]", { hasText: "C-2026-00001" });
       const target = (await named.count()) ? named.first() : p.locator("[data-case-number]").first();
       const number = (await target.innerText()).trim();
-      await target.click(); await p.waitForURL(/\/cases\/[0-9a-f-]{36}$/, { timeout: 30000 }); await p.waitForLoadState("networkidle");
+      await target.click(); await p.waitForURL(/\/cases\/[0-9a-f-]{36}$/, { timeout: 30000 }); await p.locator("[data-overview-next]").first().waitFor({ timeout: 60000 });
       const one = await frame(); await shot(p, `3-case-${w}`);
       const body = (await p.locator("main, body").first().innerText()).replace(/\s+/g, " ");
       ok(`step 3 @${w}: case ${number} keeps the firm's frame`, one.firm, `${one.text}; listed ${numbers.slice(0, 4).join(", ")}`);
@@ -61,6 +61,9 @@ const shot = async (p, name) => { if (SHOTS) await p.screenshot({ path: `${SHOTS
         p.on("request", (r) => { if (r.method() !== "GET" && /\/api\/runtime\/cases\//.test(r.url())) sent.push(`${r.method()} ${r.url().replace(BASE, "").replace(/[0-9a-f-]{36}/g, ":id").slice(0, 60)} x-actor=${r.headers()["x-actor"]} session=${!!r.headers()["x-staff-session"]}`); });
         p.on("dialog", (d) => void d.accept());
         const gen = p.getByRole("button", { name: "Generate a new copy" }).first();
+        const formsTab = p.getByRole("tab", { name: "Forms", exact: true }).or(p.getByRole("link", { name: "Forms", exact: true })).or(p.getByRole("button", { name: "Forms", exact: true })).first();
+        if (await formsTab.count()) await formsTab.click();
+        await gen.waitFor({ timeout: 30000 }).catch(() => {}); await shot(p, `3a-case-forms-${w}`);
         if (await gen.count()) { await gen.click(); for (const until = Date.now() + 30000; Date.now() < until && !sent.length;) await p.waitForTimeout(250); await p.waitForTimeout(2500); }
         const token = await p.evaluate(() => JSON.parse(sessionStorage.getItem("xr-staff-session") || localStorage.getItem("xr-staff-session") || "{}").token);
         const api = async (path) => { const r = await fetch(`${BASE}/api${path}`, { headers: { authorization: `Bearer ${token}` } }); return { status: r.status, body: await r.json().catch(() => null) }; };
@@ -85,7 +88,7 @@ const shot = async (p, name) => { if (SHOTS) await p.screenshot({ path: `${SHOTS
       if (await homeLink.count()) { await homeLink.click(); await p.waitForLoadState("networkidle"); }
       ok(`step 4 @${w}: a way back Home without the browser's Back`, /\/home\/?$/.test(p.url()), p.url().replace(BASE, ""));
       // Reload and Back on the case page keep the frame.
-      await p.goto(caseUrl, { waitUntil: "networkidle" }); await p.reload({ waitUntil: "networkidle" });
+      await p.goto(caseUrl, { waitUntil: "networkidle" }); await p.reload({ waitUntil: "networkidle" }); await p.locator("[data-overview-next]").first().waitFor({ timeout: 60000 }); await shot(p, `5-case-reloaded-${w}`);
       const re = await frame();
       ok(`step 5 @${w}: a reload of the case page keeps the firm's frame and the person`, re.firm && re.actor !== "user-O", re.text);
       // Sign out on the case page: the Owner's name is gone.
