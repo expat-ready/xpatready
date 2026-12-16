@@ -18,6 +18,11 @@ import { noRetryOnRefusal } from "./questionnaire";
 const STRIP_TIP = "A stage is one application on this client's route. Earlier stages stay here as history.";
 const ENDED_TIP = "The firm moved to the next application; IRCC's decision is recorded on the filing.";
 const DONE_TIP = "Done before we started: made before the firm took the case. Its details are kept on this stage.";
+/** The preview's additions beside the shared contract (api/src/case-stages.ts StartNextMore): QA-372 forms that may
+ *  apply later; QA-370 the next deadline's rule when it reads a date typed in this dialog, and (?valid_until=) the
+ *  deadline the server works out from that date, as the case will show it, or why it cannot. */
+type Typed = (NonNullable<CaseStageView["deadline"]> & { typed: string }) | { due: null; why: string };
+type Preview = StartNextPreview & { may_apply?: string[]; deadline_from?: { field: string; add_days: number; label: string } | null; deadline_typed?: Typed | null };
 const day = (iso: string) => new Date(`${iso.slice(0, 10)}T00:00:00Z`).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
 const TONE: Record<CaseStageView["state"], string> = { DONE_BEFORE: "ok", NOT_RECORDED: "neutral", CURRENT: "info", ENDED_NEXT_STARTED: "neutral", NOT_STARTED: "neutral" };
 
@@ -67,7 +72,7 @@ export function StageStrip({ caseId }: { caseId: string }) {
                   <span className="text-sm font-medium">{s.name}</span><span className="text-xs">Cannot start yet</span><span className="text-xs">{s.cannot_start_why.replace(/^Cannot start yet: /, "")}</span>
                 </div>
               ) : (
-                <div className={`flex min-w-[200px] items-start gap-1 rounded-lg border ${s.state === "CURRENT" ? "border-primary shadow-[inset_3px_0_0_var(--color-primary,#0862c5)]" : "border-border"}`}>
+                <div className={`flex min-w-[200px] items-start gap-1 rounded-lg border ${s.state === "CURRENT" ? "border-primary shadow-[inset_3px_0_0_var(--color-primary)]" : "border-border"}`}>
                   <button type="button" onClick={(e) => { chip.current = e.currentTarget; setPanel(s.id); }} data-stage={s.key} data-state={s.state} aria-current={s.state === "CURRENT" ? "step" : undefined}
                     className="flex flex-1 flex-col items-start rounded-lg px-3 py-1.5 text-left outline-none hover:bg-text/5 focus-visible:ring-2 focus-visible:ring-primary">
                     <span className="text-sm font-medium">{s.name}</span>
@@ -137,7 +142,7 @@ function StagePanel({ caseId, stageId, close, returnFocus }: { caseId: string; s
 /** BR-4: Start next stage, with everything it does said before the click. */
 function StartNextDialog({ caseId, close, returnFocus }: { caseId: string; close: () => void; returnFocus: () => HTMLElement | null }) {
   const actor = useActorId();
-  const q = useApi<StartNextPreview>(["runtime", "view", caseId, "stages-next", actor], `/runtime/cases/${caseId}/stages/next`, { retry: noRetryOnRefusal });
+  const q = useApi<Preview>(["runtime", "view", caseId, "stages-next", actor], `/runtime/cases/${caseId}/stages/next`, { retry: noRetryOnRefusal });
   const p = q.data;
   const [details, setDetails] = React.useState<Record<string, string> | null>(null);
   const [reason, setReason] = React.useState("");
@@ -160,6 +165,12 @@ function StartNextDialog({ caseId, close, returnFocus }: { caseId: string; close
     } finally { setBusy(false); }
   }
   const n = (k: number, one: string, many: string) => `${k} ${k === 1 ? one : many}`;
+  // QA-370, review I-3: a date typed for the next deadline's field asks the server for that deadline (never worked out here).
+  const rule = p?.deadline_from, typedVal = rule ? (details?.[rule.field] ?? "").trim() : "";
+  const storedVal = rule ? p?.key_details.find((d) => d.field === rule.field)?.value ?? "" : "";
+  const asks = !!rule && !!typedVal && typedVal !== storedVal;
+  const tq = useApi<Preview>(["runtime", "view", caseId, "stages-next", actor, "typed", typedVal], asks ? `/runtime/cases/${caseId}/stages/next?valid_until=${encodeURIComponent(typedVal)}` : null, { retry: noRetryOnRefusal });
+  const typed = asks ? tq.data?.deadline_typed ?? null : null;
   return (
     <Dialog open onOpenChange={(o) => { if (!o) { close(); setTimeout(() => returnFocus()?.focus(), 0); } }} wide title={p?.to ? `Start ${p.to.name}` : "Start next stage"} description={p?.to ? `Starting it ends the ${p.from.name} stage: its filings stay as they are and can no longer be changed.` : undefined}
       footer={<><Button variant="ghost" onClick={() => { close(); setTimeout(() => returnFocus()?.focus(), 0); }}>Cancel</Button><Button busy={busy} disabled={!p?.to || !!p.refused} onClick={() => void start()} data-start-confirm>{p?.to ? `Start ${p.to.name}` : "Start next stage"}</Button></>}>
@@ -177,11 +188,14 @@ function StartNextDialog({ caseId, close, returnFocus }: { caseId: string; close
                 <li>{n(p.counts.person_answers_used, "answer about the people used (not copied)", "answers about the people used (not copied)")}</li>
                 <li>{n(p.counts.asked_again, "question about this application asked again", "questions about this application asked again")}</li>
                 <li>{n(p.counts.new_questions, "new question", "new questions")}</li>
-                <li>{n(p.counts.forms, "form", "forms")}: {p.forms.join(", ") || "none"}</li>
+                <li data-start-forms>{n(p.counts.forms, "form", "forms")}: {p.forms.join(", ") || "none"}{p.may_apply?.length ? <span className="text-text-muted">; {p.may_apply.length} more if the answers call for {p.may_apply.length === 1 ? "it" : "them"}: {p.may_apply.join(", ")}</span> : null}</li>
                 <li className="sm:col-span-2" data-start-documents>{`${n(p.counts.documents, "document", "documents")} on the checklist` /* M3-S4: every checklist is worked out */}: {p.documents.join("; ") || "none"}</li>
               </ul>
               <p className="mt-1 text-xs text-text-muted">The people's answers are read where they are; this application's own answers (its number, date, office, country where applying) belong to the new application and are asked again.</p></section>
-            {p.deadline ? <section><h3 className="mb-1 font-semibold">Deadline</h3><Deadline d={p.deadline} /></section> : null}
+            {p.deadline ? <section><h3 className="mb-1 font-semibold">Deadline</h3>
+              {/* QA-370: a date typed below decides the deadline: shown from that date (or why it cannot be), not as missing. */}
+              {typed ? <div data-typed-deadline={typedVal}><Deadline d={typed.due ? { ...p.deadline, ...typed } : { ...p.deadline, due: null, shown: null, missed: false, why: `Can't set from the date typed below: ${typed.why}` }} />{typed.due ? <p className="text-xs text-text-muted">From the date typed below; worked out again from the saved date when the stage starts.</p> : null}</div>
+                : <Deadline d={p.deadline} />}</section> : null}
           </> : null}
           {p.key_details.length && p.to && !p.refused ? (
             <section><h3 className="mb-1 font-semibold">{p.from.name}: key details</h3>
@@ -212,7 +226,7 @@ export function EarlierStages({ release, value, onChange, errors }: { release: O
       {st.earlier.map((e, i) => {
         const v = value[e.key] ?? { done: true, details: {} };
         return (
-          <div key={e.key} className="rounded-md border border-border p-2" data-earlier={e.key}>
+          <div key={e.key} className="rounded-lg border border-border p-2" data-earlier={e.key}>
             <label className="flex items-center gap-2 text-sm font-medium"><input type="checkbox" checked={v.done} onChange={(x) => onChange({ ...value, [e.key]: { ...v, done: x.target.checked } })} />{e.name} · Done before we started</label>
             {v.done ? <div className="mt-2 grid gap-2 sm:grid-cols-2">{e.key_details.map((d) => (
               <Field key={d.field} label={`${d.label} (optional)`} hint={d.same_every_stage ? "Also saved as the client's answer, entered by you" : "Kept on this stage's record"} error={errors[`earlier.${i}.key_details.${d.field}`]}>

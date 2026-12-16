@@ -15,6 +15,7 @@ export const ACCOUNT_SECTIONS: AccountSection[] = [
   { label: "Calendar", path: "/account/calendar", key: null, group: "account" },   // FO-3s5: own calendar connection, no key, every plan (AG-4-59, AG-4-40)
   { label: "Email", path: "/account/email", key: null, group: "account" },   // PF-19ms (R1.52): own mailbox, no key (AG-10-68 rule 7)
   { label: "Unmatched", path: "/platform/unmatched", key: null, group: "clients" },   // PF-19ms (challenge m6): everyone may own personal entries; the server filters
+  { label: "Settings", path: "/platform/settings", key: null, group: "firm" },   // ADOPT-13 (R1.92): the settings hub; in the side menu in place of the firm entries below (they sit in the hub, settings/hub-sections.ts); every role sees Advanced and Trust (no key), so no key here
   { label: "Connections", path: "/platform/connections", key: "agent/integration-mail-receive:manage", group: "firm" },   // PF-19ms (R1.52): firm mailboxes, Owner and Admin (AG-10-62 §8)
   { label: "Notifications", path: "/account/notifications", key: "agent/notification:manage-preferences", group: "account" },   // PF-18s part 3: everyone's own (all six roles hold the key)
   { label: "Team", path: "/platform/team", key: "agent/staff:manage", group: "firm" },   // PF-6 part 2a
@@ -30,7 +31,7 @@ export const ACCOUNT_SECTIONS: AccountSection[] = [
   { label: "Automatic messages", path: "/platform/automatic-messages", key: "agent/template:configure", group: "firm" },   // PF-20s (R1.36): Owner and Admin (AG-16-50); after Import so PF-10s keeps Import right after Templates
   { label: "Custom fields", path: "/platform/custom-fields", key: "agent/custom-field:manage", group: "firm" },   // PF-22s part 4 (R1.95): Owner and Admin (P-570)
   { label: "Plan and billing", path: "/settings/billing", key: "agent/subscription-invoice:view", group: "firm" },   // PF-5s part 2: Owner, Admin, Billing / Finance
-  { label: "Security & your data", path: "/platform/your-data", key: ["agent/firm-data-export:list", "agent/firm-data-export:request", "agent/audit:read"], group: "firm" },   // PF-11s: Export and AUD-4s's Activity log (moved here, AUD-4s C5); Owner and Admin
+  { label: "Your data", path: "/platform/your-data", key: ["agent/firm-data-export:list", "agent/firm-data-export:request", "agent/audit:read"], group: "firm" },   // PF-11s: Export and AUD-4s's Activity log (moved here, AUD-4s C5); Owner and Admin
   { label: "Trust", path: "/platform/trust", key: null, group: "firm" },   // IR-8: how the firm's data is protected, every staff member (BR-9)
   { label: "Help & support", path: "/platform/support", key: "agent/support-ticket:list", group: "account" },   // PF-18s part 2: everyone's own tickets (AG-16-63)
 ];

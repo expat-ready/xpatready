@@ -1,0 +1,43 @@
+PASS  setup: the Sample family's case, Client A invited with a password set, Client B (CP1-STILLNEEDED's fixture, through the API) — [[200,200,"{\"token\":\"<token>"],[200,200,"{\"token\":\"<token>
+PASS  GJ10 c1 fail: a wrong password is refused in words; the email is kept and the password cleared — {"refusedWords":"Not signed in\n\nThat didn't work. If you're sure of your password, wait 15 minutes and try again.","keptEmail":"client.cp1sn.gj10-mxppcghd@example.com"}
+PASS  GJ10 c1: the right password opens Home — "http://localhost:4478/portal/sample-firm"
+PASS  GJ10 c2: with the case's portal off (the firm default, Sample) Home lists no to-do
+PASS  GJ10 c2 (by screens): the Owner opens the case's Details and turns its "Client portal" switch from Off to On; Settings › Advanced offers "Client portal for new cases" (QA-1265) — {"switchSeen":true,"offBefore":true,"onAfter":true,"words":"The client sees this case's items in their portal. Set on this case. The firm's default for new cases is off.","defaultSeen":true}
+PASS  GJ10 c2 data: the case's portal is stored on, set on the case — [200,"{\"caseId\":\"aff2a438-b0e7-48b4-9b27-784e40c43e44\",\"portalOn\":true,\"setOnCase\":true,\"firmDefault\":false}"]
+PASS  GJ10 c3: after a normal refresh Home lists the case's to-dos — {"listed":5,"doors":[{"door":"case","href":"/portal/sample-firm/cases/aff2a438-b0e7-48b4-9b27-784e40c43e44","text":"Fee payment receipt"},{"door":"case","href":"/portal/sample-firm/cases/aff2a438-b0e7-48b4-9b27-784e40c43e44","text":"Passport information page c
+PASS  GJ10 c7: Home with to-dos at 375 px: no WCAG 2.2 A/AA violation, no sideways scroll — {"v":[],"side":false}
+PASS  GJ10 c7: Home with to-dos at 1440 px: no WCAG 2.2 A/AA violation, no sideways scroll — {"v":[],"side":false}
+PASS  GJ10 c3: a "To answer" to-do opens its part of the questionnaire, headed with the part's title — {"target":{"door":"questions","href":"/portal/sample-firm/cases/aff2a438-b0e7-48b4-9b27-784e40c43e44/questions?todo=aff2a438-b0e7-48b4-9b27-784e40c43e44~answer%3Ab2d54ef4-e11b-44c5-812a-b886f94d9998%7CPersonal%20details%20(11%20of%2011)","text":"Personal detai
+PASS  GJ10 c7: the questionnaire part at 375 px: no WCAG 2.2 A/AA violation, no sideways scroll — {"v":[],"side":false}
+PASS  GJ10 c7: the questionnaire part at 1440 px: no WCAG 2.2 A/AA violation, no sideways scroll — {"v":[],"side":false}
+PASS  GJ10 c3: "Save and continue" moves on, and the case's Still needed no longer asks that question — {"moved":true,"question":"Were you previously married or in a common-law relationship?","stillAsks":false}
+PASS  GJ10 c4: a document to-do opens the case's page (no dead link), where Still needed says how the document is sent — {"docDoor":{"door":"case","href":"/portal/sample-firm/cases/aff2a438-b0e7-48b4-9b27-784e40c43e44","text":"Fee payment receipt"},"neededText":"Still needed\n: 137\n\nAnswer and upload these on your secure link; each leaves this list once it is done.\n\nSample C
+PASS  GJ10 c7: the case page at 375 px: no WCAG 2.2 A/AA violation, no sideways scroll — {"v":[],"side":false}
+PASS  GJ10 c7: the case page at 1440 px: no WCAG 2.2 A/AA violation, no sideways scroll — {"v":[],"side":false}
+PASS  GJ10 c7: Account at 375 px: no WCAG 2.2 A/AA violation, no sideways scroll — {"v":[],"side":false}
+PASS  GJ10 c7: Account at 1440 px: no WCAG 2.2 A/AA violation, no sideways scroll — {"v":[],"side":false}
+PASS  GJ10 c5 fail: a wrong current password is refused on its field; nothing changed — "That isn't your current password."
+PASS  GJ10 c5: the right current password changes it: "…signed out on your other devices" — "Your password was changed. You've been signed out on your other devices."
+PASS  GJ10 c5: the old password no longer signs in, the new one does; the session from before the change is ended — {"oldRefused":true,"newIn":true,"oldTokenNow":401}
+PASS  GJ10 c6: Forgot password gives the same answer for an unknown email as for a known one — {"known":"If an account uses that email, we've sent it a link to choose a new password. The link works for 30 minutes. Check your inbox and spam folder.","unknown":"If an account uses that email, we've sent it a link to choose a new password. The link works fo
+FAIL  GJ10 c8 (API): the firm's draft route takes the case (caseId) and keeps it, so a real invoice can reach the client's portal (CP1-PORTAL-PAY Question 1) — {"status":422,"answer":"{\"type\":\"https://expatready.local/problems/validation\",\"title\":\"Some details need fixing\",\"status\":422,\"detail\":\"Unrecognized key: \\\"caseId\\\"\",\"message\":\"Unreco","stored":"(none)"}
+PASS  GJ10 c8 setup: the firm's draft invoice for Client A is made through FO-7b's route (without a case: the route takes none) — [201,"{\"id\":\"f3d0c2d3-001b-4c4f-a464-310be5e92924\",\"status\":\"DRAFT\",\"number\":null,\"personId\":\"9a344b3d-113d-4b8c-8a06-eb70eaafc8ae\",\"companyId\":null,\"currency\":\"CAD\",\"billToProvince\":\"ON\",\"lines\":[],\"subtot"]
+PASS  GJ10 c8 setup: the invoice is issued (INV-…, CAD 1,385.00) and its emailed pay link made — [200,200,"INV-0001"]
+PASS  GJ10 c8 (by screens): Home's To do shows "Pay Invoice <number>", "To pay" and "Amount due CAD 1,385.00" — "Pay Invoice INV-0001 Amount due CAD 1,385.00 C-2026-00002 · Visitor visa To pay Due 30 Dec 2026"
+PASS  GJ10 c7: Home with a payment to-do at 375 px: no WCAG 2.2 A/AA violation, no sideways scroll — {"v":[],"side":false}
+PASS  GJ10 c8: at 375 px the Pay button is at least 44 px tall — 44
+PASS  GJ10 c7: Home with a payment to-do at 1440 px: no WCAG 2.2 A/AA violation, no sideways scroll — {"v":[],"side":false}
+PASS  GJ10 c8 (by screens): Pay opens the no-login pay page for that invoice: the same number and "CAD 1,385.00" due, no password asked — {"portalPayPath":"/money/pay/<link>","shownN":"INV-0001","shownDue":"CAD 1,385.00","payState":"offline"}
+PASS  GJ10 c7: the pay page from the portal at 375 px: no WCAG 2.2 A/AA violation, no sideways scroll — {"v":[],"side":false}
+PASS  GJ10 c7: the pay page from the portal at 1440 px: no WCAG 2.2 A/AA violation, no sideways scroll — {"v":[],"side":false}
+PASS  GJ10 c8: the emailed link still opens the same invoice after the portal's Pay (number and amount due)
+PASS  GJ10 c8: with no card account connected, the pay page says how to pay offline (no card button) — "Online payment is temporarily unavailable. Please contact Sample immigration firm, representative@sample-firm.example.com to arrange payment."
+PASS  GJ10 c8 (by screens): the client pays by card on the copy's fake rail; one CARD payment of 1,385.00 is recorded and the page says it was received — {"cardOffered":true,"hosted":"/api/public/fake-rail/pay/cs_fake_1r…","paidByCard":true,"afterWords":"Payment received — your receipt is on its way","payState":"offline"}
+PASS  GJ10 c8: once paid, the payment to-do is gone from Home
+PASS  GJ10 c8: once paid, the emailed link no longer offers payment — "This payment link is no longer valid. Please contact the firm that sent it for a new one."
+data  to-do kinds/doors on the case now: document/-, answer/questions; agreement door = CP1-PORTAL-SIGN #6838, not on main
+PASS  GJ10 c7: no page error in the walk — []
+PASS  GJ10 c7: the portal's pages called only /api/portal/* and /api/public/*, never x-actor — []
+
+38/39 passed
+EXIT 1

@@ -85,6 +85,7 @@ scopes:
           - "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/api/src/case-notes/*.ts"   # card api-cases (CS-NT1 part 1, #2999)
           - "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/api/src/documents/*.ts"   # card api-cases (CS-D6 part 2, #3497)
           - "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/api/src/case-export/*.ts"   # card api-cases (CS-X1, R1.34, #4936)
+          - "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/api/src/case-delivery/corporate/*.ts"   # card api-cases (CS-98b part 1, #6749; folded from #6786)
           - "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/api/src/assessments.ts"
           - "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/api/src/team.ts"
           - "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/api/src/person-link.ts"
@@ -472,9 +473,24 @@ scopes:
 # record), records (every file a record). Records are told by their files (the definition product/tools/records-only.sh
 # uses: under product/, never product/tools/, a .md, image, .txt or .html), no longer by the label "records": the
 # workflow that set that label went with the switch.
+# Pipeline control plan (Lead 7, founder yes via desk 5, 13 Dec ~18:0x IST). An urgent fix jumps the queue but keeps every
+# gate: the label "urgent" routes a PR with app code to the queue "urgent" (listed first: a PR goes to the first queue rule
+# whose queue_conditions it matches, in file order, docs.mergify.com/merge-queue/rules), checked alone (batch_size 1)
+# with product's checks and merge conditions. The priority rule (high, 3000, over the default medium, 2000) puts it ahead of
+# the others in whatever queue it joins, never by stopping a running batch (allow_checks_interruption: false,
+# docs.mergify.com/merge-queue/priority). The label decides only order: the checks still decide whether it merges.
+# Who can add it: anyone who can label, and agents and the founder share one GitHub login, so no condition here tells the
+# Lead from a lane (the PR that added this says why); the Enforcer's C09 is to list every urgent merge. Undo: delete
+# priority_rules and the queue "urgent".
+priority_rules:
+  - name: urgent
+    conditions:
+      - label = urgent
+    priority: high
+    allow_checks_interruption: false
 queue_rules:
-  - name: verdicts
-    batch_size: 2   # P-715: was 6; a failed batch bounces at most one other PR
+  - name: urgent
+    batch_size: 1
     batch_max_failure_resolution_attempts: 2
     batch_max_wait_time: 2 min
     queue_conditions:
@@ -485,15 +501,46 @@ queue_rules:
       - check-success = ci
       - check-success = pr-rules
       - check-success = pr-suites
-      # every file a record (no file that is not one)
-      - -files ~= ^(?!ai-workers/problem-1-pathway-setup-and-form-filling/product/(?!tools/)([^/]+/)*[^/]+\.(md|png|jpe?g|gif|webp|svg|txt|html)$)
+      - check-success = gates
+      - label = urgent
+      # app code only (product's own pattern): an urgent pipeline or records PR keeps its own queue, ahead by priority.
+      - files ~= ^(?!(\.github/|\.githooks/|\.mergify\.yml$|\.claude/|AGENTS\.md$|CLAUDE\.md$|ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/|ai-workers/problem-1-pathway-setup-and-form-filling/product/([^/]+/)*[^/]+\.(md|png|jpe?g|gif|webp|svg|txt|html)$))
+      - or:
+          - check-success = xfa-engine
+          - -files ~= ^(packages/xfa-engine/|tsconfig\.base\.json$|\.nvmrc$|\.github/workflows/xfa-engine\.yml$)
+    merge_conditions:
+      - check-success = ci
+      - or:
+          - check-success = skeleton
+          - -files ~= ^ai-workers/problem-1-pathway-setup-and-form-filling/prototype/(studio/(api|web|engine|contracts|prisma|samples|deploy)/|studio/(package\.json|package-lock\.json|prisma\.config\.ts|Dockerfile|Dockerfile\.dockerignore|tools/skeleton-smoke\.sh)$|contracts/|p2/[^/]+\.ts$|p5/.*\.ts$|env/node/)
+    merge_method: merge
+  - name: verdicts
+    batch_size: 6   # Lead 2, 14 Dec 18:4x IST (desk 1 proposal, founder merges): 0 of the last 30 batches failed on a test (20 were reset by merges outside the queue, 9 merged, 1 still a draft); more PRs per batch run on the same jobs. Undo: 2. Before: 2 (P-715: was 6; a failed batch bounces at most one other PR)
+    batch_max_failure_resolution_attempts: 2
+    batch_max_wait_time: 2 min
+    queue_conditions:
+      - base = main
+      - -draft
+      - head-repo-full-name = expat-ready/xpatready
+      - check-success = Claude Approvals
+      - check-success = ci
+      - check-success = pr-rules
+      - check-success = pr-suites
+      # Pipeline control plan (Lead 7, founder yes via desk 5, 13 Dec ~18:0x IST): a qa PR is told by its "qa:" title (the
+      # opener and the qa skill set it; no label or branch marks qa PRs: their branches are claude/<random>), and it may
+      # carry its own test code. Every file is a record or sits under product/qa/ or the studio's tests/; a PR with a
+      # file that is not a record also needs gates green, as product does. Was: every file a record and qa/CAPABILITIES.md
+      # changed (P-664), which sent 9 of the last 11 merged qa: PRs to records or product. Undo: restore those two lines.
       - "title ~= ^qa:"
-      - files ~= qa/CAPABILITIES\.md$
+      - -files ~= ^(?!(ai-workers/problem-1-pathway-setup-and-form-filling/product/(?!tools/)([^/]+/)*[^/]+\.(md|png|jpe?g|gif|webp|svg|txt|html)$|ai-workers/problem-1-pathway-setup-and-form-filling/product/qa/|ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/tests/))
+      - or:
+          - check-success = gates
+          - -files ~= ^(?!ai-workers/problem-1-pathway-setup-and-form-filling/product/(?!tools/)([^/]+/)*[^/]+\.(md|png|jpe?g|gif|webp|svg|txt|html)$)
     merge_conditions:
       - check-success = ci
     merge_method: merge
   - name: product
-    batch_size: 2   # P-715: was 6; a failed batch bounces at most one other PR
+    batch_size: 4   # Lead 2, 14 Dec 18:4x IST (desk 1 proposal, founder merges): 0 of the last 30 batches failed on a test, so a failed batch bouncing three others is rare; more PRs per batch run on the same jobs. Undo: 2. Before: 2 (P-715: was 6; a failed batch bounces at most one other PR)
     batch_max_failure_resolution_attempts: 2
     # F6 (founder 6 Nov): 5 min (was 2 min), so batches fill.
     batch_max_wait_time: 5 min
@@ -596,7 +643,7 @@ queue_rules:
       - check-success = ci
     merge_method: merge
   - name: records
-    batch_size: 2   # P-715: was 6; a failed batch bounces at most one other PR
+    batch_size: 6   # founder 14 Dec, Lead 2 proposal (records throughput); P-715 had set 2 (undo: 2): a failed batch bounces at most one other PR
     batch_max_failure_resolution_attempts: 2
     batch_max_wait_time: 2 min
     # Pipeline lane brief from Lead 47, 7 Dec 12:2x IST (P-936): unset, Mergify used an automatic timeout "of 3 minutes 17 seconds, derived from this queue's recent CI runtime" and dequeued #5663 three times (CHECKS_TIMEOUT, 06:03, 06:11 and 06:38 UTC; draft batches #5666, #5669, #5679: "ci" never reported, its job waiting for a machine under the 180-job cap). 60 min covers a queued batch. Undo: remove this line.

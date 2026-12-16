@@ -14,12 +14,13 @@ export function problemOf(data: unknown, status: number): Problem {
   }
   return { status, detail: status >= 500 ? "Something went wrong on our side. Please try again." : `The request was refused (${status}).` };
 }
-export const Me = z.object({ staffId: z.string(), firmId: z.string(), firmKey: z.string(), displayName: z.string(), email: z.string().optional() /* IR-3: the header never shows its prefix as a name */, roles: z.array(z.string()), keys: z.array(z.string()) });
+export const Me = z.object({ staffId: z.string(), firmId: z.string(), firmKey: z.string(), displayName: z.string(), email: z.string().optional() /* IR-3: the header never shows its prefix as a name */, actorId: z.string().optional() /* QA-1302: the case side's id for this person (the firm's pages act as them) */, roles: z.array(z.string()), keys: z.array(z.string()) });
 export type Me = z.infer<typeof Me>;
 const when = z.string().nullable();
 export const LeadRow = z.object({
   id: z.string(), number: z.string(), name: z.string(), state: z.string(), source: z.string(), interestedIn: z.string().nullable(),
   ownerStaffId: z.string().nullable(), owner: z.string().nullable(), arrivedAt: z.string(), possibleMatch: z.boolean(), fixNumber: z.boolean(),
+  handedFrom: z.string().nullable().optional(),   // AG1-LEAVER (AG-1-50): a leaver's hand-over left it unassigned
 });
 export type LeadRow = z.infer<typeof LeadRow>;
 export const LeadRows = z.array(LeadRow);

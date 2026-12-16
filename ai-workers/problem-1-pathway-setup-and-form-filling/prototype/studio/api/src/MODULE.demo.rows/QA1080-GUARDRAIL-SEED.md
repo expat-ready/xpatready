@@ -1,0 +1,1 @@
+Tests: tests/check_pl2_golden.ts (QA-1080: after demo-golden.sh one family Documents value from a saved AI read, replayed, waits for Confirm & use; the thin case has none; the spend ledger is unchanged by the reset)

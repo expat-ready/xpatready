@@ -1,10 +1,10 @@
 // FO-7r part 3 (R1.111; AG-6-31@c963bccc rules 1-4, 10, 12; AG-6-30@3033b800; AG-6-25 rules 1-3; AG-6-59 rules 5-6):
 // the period exports for the firm's bookkeeper. One CSV each for invoices, payments, refunds, credit notes, write-offs,
 // credits (AG-6-29's credit kept, applied, refunded, reversed: Lead 1 on #3887) and the trust ledger, for a period of
-// days in UTC, as part 2's statement cuts them, so the files equal it exactly (Lead 1's ruling (c) on #3887; each header
-// says "Period cut in UTC"; a follow-up row moves the statement and the export to platform.time_zone together; the zone
-// is kept in the request, so that row changes one constant), built in the background by one JobPort job and stored
-// through FilesPort; the link expires (EXPORT_DAYS, Sample).
+// the firm's days (platform.time_zone, read when the export is requested and kept in its request), as part 2's statement
+// and Money › Invoices cut them, so the files equal them exactly (P-1026, QA-881; each header says "Period cut in <zone>";
+// an export requested before P-1026 keeps the zone its request named, UTC), built in the background by one JobPort job
+// and stored through FilesPort; the link expires (EXPORT_DAYS, Sample).
 // * Who: `agent/billing:export`, firm-wide. AG-6-31 rule 10: "Personal data in full, governed by the key only (AG7-D10)",
 //   so an export is not narrowed by C5 (the summary and statement are). The firm is the session's (the job's), never
 //   the request's; another firm's export id is the same 404 as a missing one (FilesPort reads another firm's key as absent).
@@ -39,6 +39,8 @@ import { firmScope, withFirm } from "../../platform/firm-scope.ts";
 import { parseInput } from "../../platform/http/input.ts";
 import { problem, type StaffContext } from "../../platform/identity/keys.ts";
 import { UUID, notFound } from "../invoices/drafts.ts";
+import { firmZone } from "../invoices/facts.ts";
+import { localDate } from "../../platform/calendar/working-days.ts";
 import { Day, bad, trustShows } from "../reads/common.ts";
 
 type Tx = Prisma.TransactionClient;
@@ -47,9 +49,8 @@ export type ExportKind = (typeof EXPORT_KINDS)[number];
 export const EXPORT_JOB = "client_money.export";
 /** Sample: how long an export's link works, in days. */
 export const EXPORT_DAYS = 7;
-/** The days a period is cut in: UTC, as the statement's (Lead 1's ruling (c) on #3887), named in each file's header. */
-export const EXPORT_ZONE = "UTC";
-const CUT = "Period cut in UTC";
+/** The header's last cell: the zone whose days cut the period (the firm's, P-1026). */
+export const cutWords = (zone: string) => `Period cut in ${zone}`;
 /** Sample: rows per keyset page. */
 export const PAGE = 1000;
 const FILE = (k: ExportKind) => `${k.toLowerCase()}.csv`;
@@ -57,9 +58,11 @@ const key = (id: string, file: string) => `money-exports/${id}/${file}`;
 
 export const COLUMNS = ["date", "number_or_reference", "client", "case", "bill_to", "amount", "tax", "currency", "method", "received_into", "related_document", "counted_on"] as const;
 export const TRUST_COLUMNS = ["date", "case_or_person", "entry_type", "reference", "payer", "amount", "currency", "running_balance", "related_document"] as const;
-/** Each file's header: credit notes add what their "Refund to the client" sent back from trust; credits their entry type. */
-export const HEADERS: Record<ExportKind, readonly string[]> = { INVOICES: [...COLUMNS, CUT], PAYMENTS: [...COLUMNS, CUT], REFUNDS: [...COLUMNS, CUT], WRITE_OFFS: [...COLUMNS, CUT],
-  CREDIT_NOTES: [...COLUMNS, "returned_from_trust", CUT], CREDITS: [...COLUMNS, "entry_type", CUT], TRUST_LEDGER: [...TRUST_COLUMNS, CUT] };
+/** Each file's columns: credit notes add what their "Refund to the client" sent back from trust; credits their entry type.
+ *  The header is these, then cutWords(zone) (headerOf). */
+export const HEADERS: Record<ExportKind, readonly string[]> = { INVOICES: COLUMNS, PAYMENTS: COLUMNS, REFUNDS: COLUMNS, WRITE_OFFS: COLUMNS,
+  CREDIT_NOTES: [...COLUMNS, "returned_from_trust"], CREDITS: [...COLUMNS, "entry_type"], TRUST_LEDGER: TRUST_COLUMNS };
+export const headerOf = (k: ExportKind, zone: string): string[] => [...HEADERS[k], cutWords(zone)];
 
 const Body = z.strictObject({ id: z.string().regex(UUID).optional(), from: Day, to: Day, kinds: z.array(z.enum(EXPORT_KINDS)).min(1).max(EXPORT_KINDS.length) });
 const Manifest = z.strictObject({ from: Day, to: Day, zone: z.string(), kinds: z.array(z.enum(EXPORT_KINDS)), by: z.string(), at: z.string() });
@@ -99,7 +102,8 @@ export class MoneyExports {
     if (kinds.length !== b.kinds.length) bad("kinds", "Name each file once.");
     if (!this.p.jobs) problem(503, "Not available", "Exports are not available on this server.", { code: "EXPORTS_OFF" });
     if (kinds.includes("TRUST_LEDGER") && !(await this.p.db.$transaction((tx) => trustShows(tx, f)))) bad("kinds", "There is no trust ledger: trust is off and no money is held.");
-    const id = (b.id ?? randomUUID()).toLowerCase(), want: Manifest = { from: b.from, to: b.to, zone: EXPORT_ZONE, kinds, by: `staff:${ctx.staffId}`, at: this.p.clock.now().toISOString() };
+    const zone = await firmZone(this.p.db, f);   // P-1026: the firm's days, kept in the request so a retried run cuts the same
+    const id = (b.id ?? randomUUID()).toLowerCase(), want: Manifest = { from: b.from, to: b.to, zone, kinds, by: `staff:${ctx.staffId}`, at: this.p.clock.now().toISOString() };
     const same = (m: Manifest) => m.from === want.from && m.to === want.to && m.kinds.join() === want.kinds.join();
     let had = parse(Manifest, await this.p.files.get(f, key(id, "request.json")));
     if (!had) {
@@ -109,6 +113,13 @@ export class MoneyExports {
     if (!had || !same(had)) problem(409, "Conflict", "This export id is already used for another period or files.", { code: "EXPORT_ID_TAKEN" });
     await this.p.jobs!.enqueue(EXPORT_JOB, { exportId: id }, { key: `money_export:${f}:${id}`, firmId: f });
     return this.answer(f, id, had);
+  }
+
+  /** GET /exports/period: the zone a new export is cut in (the firm's, P-1026) and the default period, this month so far
+   *  in the firm's days, so the screen never guesses the day from the browser's clock or UTC. */
+  async period(ctx: StaffContext) {
+    const zone = await firmZone(this.p.db, firmScope(ctx.firmId).firmId), to = localDate(zone, this.p.clock.now());
+    return { zone, from: `${to.slice(0, 8)}01`, to };
   }
 
   /** GET /exports/:id: QUEUED | READY | FAILED | EXPIRED, the period, the files' links and, once ready, the row counts. */
@@ -185,7 +196,8 @@ function pageSql(f: string, kind: ExportKind, from: string, to: string, zone: st
   // invoices page on (firm_id, issued_at, id); every other kind by its text key k: its counted day and its time to the
   // microsecond (the trust ledger: holder, currency and seq, so each running balance reads in order: review M1), then id
   const keyed = (k: string, id: string) => Prisma.sql`${after ? Prisma.sql`and (${sql(k)}, ${Prisma.raw(id)}) > (${after.k}::text, ${after.id}::uuid)` : Prisma.empty} order by ${sql(k)}, ${Prisma.raw(id)} limit ${PAGE}`;
-  const T = (c: string, at: string) => `(to_char(${c}, 'YYYY-MM-DD') || to_char(${at} at time zone 'UTC', '"T"HH24:MI:SS.US'))`;
+  // the counted day and the time of day, both in the period's zone, so rows within one day keep their time order (breaker m1)
+  const T = (c: string, at: string) => `(to_char(${c}, 'YYYY-MM-DD') || to_char(${at} at time zone $Z, '"T"HH24:MI:SS.US'))`;
   const on = (own: string, t: string) => ({ own, c: `greatest(${own}, ${day("i.issued_at")})`, t: `greatest(${t}, i.issued_at)` });
   const D = { p: on(paid("p.received_at"), "p.received_at"), x: on(day("x.created_at"), "x.created_at"), c: on(day("c.created_at"), "c.created_at"), w: on(day("w.created_at"), "w.created_at"), n: on(day("n.created_at"), "n.created_at") };
   const pick = (d: { own: string; c: string; t: string }) => sql(`${T(d.c, d.t)} as k, ${d.own} as oday, ${d.c} as cday`);
@@ -234,7 +246,7 @@ export const exportPageSql = (f: string, kind: ExportKind, from: string, to: str
 
 /** One kind's whole CSV, read page by page (keyset), header first; header only when the period is empty. */
 async function csvOf(tx: Tx, f: string, kind: ExportKind, m: Manifest): Promise<{ text: string; rows: number }> {
-  const out = [`﻿${HEADERS[kind].join(",")}`], asOf = new Date(m.at);
+  const out = [`﻿${headerOf(kind, m.zone).join(",")}`], asOf = new Date(m.at);
   let after: { k: string; id: string } | null = null, rows = 0;
   for (;;) {
     const page: Row[] = await tx.$queryRaw<Row[]>(exportPageSql(f, kind, m.from, m.to, m.zone, asOf, after));

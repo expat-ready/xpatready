@@ -231,7 +231,7 @@ function ageWords(rules: Rules, ages: boolean): string {
   const limited = rules.fees.filter((f) => f.exempt);
   if (!limited.length) return "";
   if (!ages) return `${limited.map((f) => f.label.replace(/ fee$/, "")).join(", ")} exemptions (for example by age) are not checked yet: every person applying is charged.`;
-  return limited.map((f) => `${f.label.replace(/ fee$/, "")}: none under ${f.exempt!.underAge} or over ${f.exempt!.overAge}, age as at today (FQ-7).`).join(" ");
+  return limited.map((f) => `${f.label.replace(/ fee$/, "")}: none under ${f.exempt!.underAge} or over ${f.exempt!.overAge}, age as at today.`).join(" ");
 }
 
 /** The case's filings, submission groups and fee lines, from the combination's key and the people on the case. Each
@@ -368,7 +368,7 @@ export function deriveFilings(combinationKey: string, people: Participant[], rul
     : unreached.length && fees0.length ? `The fee table has no fee line for ${unreached.map((f) => `${f.owner!.label}'s co-filed application`).join(" or ")} (a per-application line naming its role), so no fee is charged on this case; nothing is guessed.` : noFeeLines(label);
   return { derived: true, combination: combinationKey, label, ...body, currency: "CAD", fees_worked_out: feesKnown,
     fees_why: feesKnown ? null : unpriced,
-    basis: priced.length ? `Fees from the ${rules!.fees[0]?.source.page ?? "fee table"} (fee table as of ${rules!.table?.as_of ?? FEE_TABLE.as_of}, read ${rules!.table?.read ?? FEE_TABLE.read}); ${["Sample until the immigration expert confirms (P-171).", ageWords(rules!, !!opts.ages), rules!.basisNote ?? "", "Paying is not built."].filter(Boolean).join(" ")}`
+    basis: priced.length ? `Fees from the ${rules!.fees[0]?.source.page ?? "fee table"} (fee table as of ${rules!.table?.as_of ?? FEE_TABLE.as_of}, read ${rules!.table?.read ?? FEE_TABLE.read}); ${["Sample until the immigration expert confirms.", ageWords(rules!, !!opts.ages), rules!.basisNote ?? "", "Paying is not built."].filter(Boolean).join(" ")}`
       : `Filings from the release's filing modes (Sample until the immigration expert confirms). ${unpriced} Paying is not built.`,
     why: filings.length ? null : "Nobody on this case is applying, so there is no filing and no fee.",
     version: createHash("sha256").update(JSON.stringify(body)).digest("hex").slice(0, 16) };

@@ -12,7 +12,7 @@ import { cn } from "@/lib/utils";
 import { Loading } from "@/modules/front-office/sales/loading";
 import { PlatformFrame, usePlatformStaff } from "../frame";
 import { staffApi, StaffApiError } from "../session";
-import { actionsFor, CaseQueue, Task, COPY, countOf, dueWords, isCaseItem, KEYS, Page, PRIORITIES, PRIORITY_WORDS, STATUS_WORDS, tabsFor, zoneName, type CaseItem, type Tab } from "./contract";
+import { actionsFor, CaseQueue, Task, COPY, countOf, dueWords, fromWords, isCaseItem, KEYS, Page, PRIORITIES, PRIORITY_WORDS, STATUS_WORDS, tabsFor, zoneName, type CaseItem, type Tab } from "./contract";
 import { change, OnCell, peopleQuery, refusal, TaskPanel } from "./task-panel";
 import { AddTaskDialog } from "./add-task-dialog";
 
@@ -63,6 +63,7 @@ function TaskRow({ t, zone, me, keys, pick, picked, onOpen, onTake, onDone, busy
       {pick ? <td><input type="checkbox" className="size-4" checked={!!picked} onChange={(e) => pick(e.target.checked)} aria-label={`Select ${t.title}`} data-task-pick /></td> : null}
       <td className="lg:min-w-48"><button type="button" className="text-left font-medium text-text-link underline-offset-2 [overflow-wrap:anywhere] hover:underline focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50" onClick={(e) => onOpen(t, e.currentTarget)} data-task-open>{t.title}</button>
         {t.status !== "OPEN" && t.status !== "IN_PROGRESS" ? <span className="ml-2 text-xs text-text-muted">{STATUS_WORDS[t.status]}</span> : null}
+        {!t.assignee && fromWords(t.handedFrom) ? <span className="ml-2 text-xs text-text-muted" data-handed-from>{fromWords(t.handedFrom)}</span> : null}
         <span className="mt-0.5 flex flex-wrap gap-x-2 text-xs text-text-muted lg:hidden"><OnCell task={t} /><span className={cn(overdue && "font-medium text-text-danger")}>{overdue ? "Overdue · " : ""}{dueWords(t.dueAt, t.dueZone, zone)}</span><span>{PRIORITY_WORDS[t.priority] ?? t.priority}</span></span></td>
       <td className={WIDE}><OnCell task={t} /></td>
       <td className={cn(WIDE, "whitespace-nowrap", overdue && "font-medium text-text-danger")} data-task-due>{overdue ? <span>Overdue · </span> : null}{dueWords(t.dueAt, t.dueZone, zone)}</td>
@@ -150,6 +151,7 @@ function CasesTab({ keys }: { keys: readonly string[] }) {
             <tr key={c.id} data-case-row={c.id}>
               {/* p5 (tk7 data): below 1024 px the client and dates fold under the case number, so Take it stays on screen. */}
               <td><Link to={`/cases/${c.id}`} className="inline-flex min-h-6 items-center whitespace-nowrap font-medium tabular-nums text-text-link underline-offset-2 hover:underline">{c.caseNumber}</Link>
+                {fromWords(c.handedFrom) ? <span className="ml-2 text-xs text-text-muted" data-handed-from>{fromWords(c.handedFrom)}</span> : null}
                 <span className="mt-0.5 block text-xs text-text-muted [overflow-wrap:anywhere] lg:hidden">{c.client || "—"} · {c.deadline ? `Deadline ${new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" }).format(new Date(c.deadline))}` : "No deadline set"}</span></td>
               <td className={cn(WIDE, "[overflow-wrap:anywhere]")}>{c.client || "—"}</td>
               <td className={cn(WIDE, "whitespace-nowrap")}>{c.deadline ? new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" }).format(new Date(c.deadline)) : "None set"}</td>

@@ -5,7 +5,7 @@
 import { evalCondition, kkey, render, type Known, type Person, type Role } from "../render.ts";
 import { subjectKindOf, type Snapshot } from "../snapshot.ts";
 import { isFilingFact } from "../resolver.ts";
-import { checkFormat, snapshotFieldFormat, writesParts } from "../field-format.ts";
+import { checkFormat, formatProblems, snapshotFieldFormat, writesParts } from "../field-format.ts";
 import { noteList } from "../options.ts";
 import { z } from "zod";
 import { recordedDerivation } from "../../../p5/transforms.ts";
@@ -20,7 +20,8 @@ import { cellAsked, isAskedRelative, isListRelative, listWords, relativeLabel, r
 import type { Period } from "../../../contracts/history.ts";
 import { clientQuestion, clientWhy, countryOptions } from "./client-words.ts"; // PL-16
 import { clientParts, partMapOf, type PartMap } from "./client-parts.ts"; // PL-17
-import { Address, byClientFor, byPrincipalFor, CONFIRM_WORDS, groupLabel, type AnswerMark, MINOR, Phone, type QuestionnaireView, type SectionProblem, type ViewCheck, type ViewGroup } from "../../contracts/runtime.ts";
+import { personRank } from "./person-rank.ts"; // QA439-DECIDERS-FIRST
+import { Address, ADDRESS_NEEDS, byClientFor, byPrincipalFor, CONFIRM_WORDS, groupLabel, type AnswerMark, MINOR, Phone, type QuestionnaireView, type SectionProblem, type ViewCheck, type ViewGroup } from "../../contracts/runtime.ts";
 
 export type Participant = { subjectId: string; role: Role | "case"; label: string; applies: boolean;
   /** C6.13 BR-3b: whether this person is the client who answers the questionnaire (set by the runtime; absent in pure
@@ -181,26 +182,39 @@ function shapeIn(s: Snapshot, field: string) {
 /** "VisitorVisa" → "Visitor visa": a PDF export value written as joined words, read as a person writes it. */
 const words = (x: string) => /^[A-Z][a-z]+(?:[A-Z][a-z]+)+$/.test(x) ? x.replace(/([a-z])([A-Z])/g, "$1 $2").replace(/ ([A-Z])/g, (_, c: string) => ` ${c.toLowerCase()}`) : x;
 
+/** QA-442: a stored code, never a person's words: lower case letters and digits, words joined by "_" ("school_dormitory",
+ *  "authorize"). Such a choice is offered in words: its own words from another list with its code, else spelled out. */
+const CODE_LIKE = /^[a-z][a-z0-9]*(?:_[a-z0-9]+)*$/;
+const sentence = (x: string) => x.charAt(0).toUpperCase() + x.slice(1);
+
 /** The labels a field's answers carry on its forms (the first form that labels them): from a field map's
  *  "code_list:… (Label=code, …)" through its option map (answer key → code). A list without "=code" names its codes
  *  by their labels ("Female", "VisitorVisa"). Where no map labels an answer, the answer list's own label stays. */
 export function optionsOf(s: Snapshot, field: string): { key: string; label: string }[] | null {
   const entries = entriesOfFact(judgingMaps(s), field);
+  // QA-442: a pair may be written code first ("4=authorize release"), and a "label" that is itself a stored code
+  // ("with_appointed_custodian=1", "authorize=4") is no label: another form's list with the same code may give its words.
+  const lists = entries.map((e) => {
+    const list = noteList(/^code_list:\S+ \(([^)]*)\)/.exec(e.transform ?? "")?.[1]); // QA-383: the lead-in is no label
+    const pairs = (list ?? "").split(";")[0].split(",").map((x) => x.trim()).filter(Boolean).map((x) => { const [l, c] = x.split("="); const a = l.trim(), b = (c ?? l).trim(); return /^\d+$/.test(a) && !/^\d+$/.test(b) ? { label: b, code: a, words: true } : { label: a, code: b, words: false }; });
+    return { e, pairs };
+  }).filter((x) => x.pairs.length);
+  // Review I2: the right side of a code-first pair ("1=appoint") is the form's own words, even one lower-case word.
+  const said = (p: { label: string; words: boolean }) => !/^\d+$/.test(p.label) && (p.words || !CODE_LIKE.test(p.label));
   const labelOf = (key: string) => {
-    for (const e of entries) {
-      const list = noteList(/^code_list:\S+ \(([^)]*)\)/.exec(e.transform ?? "")?.[1]); // QA-383: the lead-in is no label
-      if (!list) continue;
-      const pairs = list.split(";")[0].split(",").map((x) => x.trim()).filter(Boolean).map((x) => { const [l, c] = x.split("="); return { label: l.trim(), code: (c ?? l).trim() }; });
-      const code = e.option_map?.map?.[key] ?? key;
-      const hit = pairs.find((p) => p.code === code);
-      if (hit && !/^\d+$/.test(hit.label)) return words(hit.label);
+    const codes = new Set<string>();
+    for (const { e, pairs } of lists) { const code = e.option_map?.map?.[key] ?? key; for (const p of pairs) if (p.code === code || p.label === key) codes.add(p.code); }
+    for (const { e, pairs } of lists) {
+      const hit = pairs.find((p) => p.code === (e.option_map?.map?.[key] ?? key));
+      if (hit && said(hit)) return sentence(words(hit.label));
     }
-    return null;
+    const other = lists.flatMap((x) => x.pairs).find((p) => codes.has(p.code) && said(p)); // QA-442: the same code's words
+    return other ? sentence(words(other.label)) : null;
   };
   const listed = fieldOf(s, field)?.answer_list?.values;
-  if (listed) return listed.map((v) => ({ key: v.key, label: labelOf(v.key) ?? v.label }));
+  if (listed) return listed.map((v) => ({ key: v.key, label: labelOf(v.key) ?? (CODE_LIKE.test(v.label) ? sentence(v.label.replace(/_/g, " ")) : v.label) }));
   const choices = shapeOf(s, field).choices;
-  if (choices) return choices.map((c) => ({ key: c, label: labelOf(c) ?? words(c) }));
+  if (choices) return choices.map((c) => ({ key: c, label: labelOf(c) ?? (CODE_LIKE.test(c) ? sentence(c.replace(/_/g, " ")) : words(c)) }));
   // PL-16 (UX-11, P-170): a country of birth, citizenship or passport issue with no list of its own is picked from
   // IRCC's own list for it, never typed. PL-16c (CR-363): the list the case's pinned release carries (country_lists, one
   // version per form edition); a release made before PL-16c carries none and reads the engine's list (country-lists.ts).
@@ -211,6 +225,16 @@ export function optionsOf(s: Snapshot, field: string): { key: string; label: str
 
 /** Characters as a person counts them (an emoji is one), not UTF-16 units. */
 const chars = (x: string) => [...x].length;
+/** CP1-PORTAL-Q (CodeQL js/polynomial-redos, Lead 7 on #6805): an email answer longer than its box (and never more than
+ *  254 characters, the longest address) is refused before any pattern runs, and the pattern has no overlapping runs: each
+ *  dot-separated part is one run of characters that are not space, @ or dot, so a long answer is read once, never re-tried. */
+export const EMAIL_MAX = 254;
+const EMAIL = /^[^\s@.]+(\.[^\s@.]+)*@[^\s@.]+(\.[^\s@.]+)+$/;
+export function emailProblems(str: string, maxLength: number = EMAIL_MAX): string[] {
+  const max = Math.min(maxLength, EMAIL_MAX), n = chars(str);
+  if (n > max) return [`Keep it to ${max} characters (it is ${n}).`];
+  return EMAIL.test(str) ? [] : ["Enter an email address like name@example.com."];
+}
 
 /** Field checks (P-47 tier 1): the value's type, list and limits, then (P-162, C3.1) the format its forms' own boxes
  *  enforce (engine/field-format.ts: digits only for a UCI, a Canadian postal code, …). Plain messages; empty when fine. */
@@ -218,6 +242,17 @@ export function checkValue(sIn: Snapshot, field: string, value: unknown, today =
   const s = judgingMaps(sIn, form); // QA-355 (a): `form` is the copy being judged; without it, the release's maps only
   const typed = checkType(s, field, value, today);
   return typed.length ? typed : checkFormat(snapshotFieldFormat(s as never, field), value, { today });
+}
+
+/** QA-1127: the answer part each format problem of an address is about (message → part), for the page that shows the
+ *  address in pieces; the "Enter the …" problems name their part by ADDRESS_NEEDS. Empty for any other value. */
+export function problemParts(sIn: Snapshot, field: string, value: unknown, today = new Date()): Record<string, string> {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return {};
+  const s = judgingMaps(sIn, null);
+  if (checkType(s, field, value, today).length) return {};
+  const out: Record<string, string> = {};
+  for (const x of formatProblems(snapshotFieldFormat(s as never, field), value, { today })) if (x.part && !(x.message in out)) out[x.message] = x.part;
+  return out;
 }
 
 function checkType(s: Snapshot, field: string, value: unknown, today: Date): string[] {
@@ -297,7 +332,7 @@ function checkType(s: Snapshot, field: string, value: unknown, today: Date): str
       const parsed = Address.strict().safeParse(value);
       if (!parsed.success) return ["Enter the address in its parts (street, city, country), as text."];
       const a = parsed.data, out: string[] = [];
-      for (const [k, w] of [["street_name", "street"], ["city", "city or town"], ["country", "country"]] as const) if (!String(a[k] ?? "").trim()) out.push(`Enter the ${w}.`);
+      for (const [k, w] of ADDRESS_NEEDS) if (!String((a as Record<string, unknown>)[k] ?? "").trim()) out.push(`Enter the ${w}.`); // QA-1127: one list, which an address piece reads
       return out;
     }
     default: {
@@ -312,7 +347,7 @@ function checkType(s: Snapshot, field: string, value: unknown, today: Date): str
       }
       if (str === null) return ["Enter text."];
       if (!str) return ["Enter an answer."];
-      if (type === "email" || /email/.test(field)) return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(str) ? [] : ["Enter an email address like name@example.com."];
+      if (type === "email" || /email/.test(field)) return emailProblems(str, shape.maxLength);
       return chars(str) > shape.maxLength ? [`Keep it to ${shape.maxLength} characters (it is ${chars(str)}); the form has no room for more.`] : [];
     }
   }
@@ -499,7 +534,7 @@ export function caseView(s: Snapshot, people: Participant[], answers: Answer[], 
     const fitsRow = (i: number) => (list ? q.rows.includes(i) : q.rows.length ? i < q.rows.length : true);
     const current = answers.filter((a) => a.subjectId === subjectId && a.field === q.fact);
     const live = group ? rows.filter((x) => x.subjectId === subjectId && x.group === group).sort(byOrder) : [];
-    const one = (a: Answer | undefined) => a ? { id: a.id, value: a.value, status: a.status, channel: a.channel, by: a.actor, at: a.at, answered: a.origin ? { channel: a.origin.channel, by: a.origin.actor, at: a.origin.at } : null, ...(a.copiedFrom ? { copied_from: a.copiedFrom } : {}), problems: checkValue(s, q.fact, a.value, today), ...confirm.get(a.id)!, ...officerMark(a),
+    const one = (a: Answer | undefined) => a ? { id: a.id, value: a.value, status: a.status, channel: a.channel, by: a.actor, at: a.at, answered: a.origin ? { channel: a.origin.channel, by: a.origin.actor, at: a.origin.at } : null, ...(a.copiedFrom ? { copied_from: a.copiedFrom } : {}), problems: checkValue(s, q.fact, a.value, today), ...(q.value_type === "address" ? { problem_parts: problemParts(s, q.fact, a.value, today) } : {}), ...confirm.get(a.id)!, ...officerMark(a),
       // Review m6 (#1256): a parent has no link of their own, so their answer waits for the officer, in those words.
       // B150 (P-411): it is on the forms at once, so the words say so; an answer waiting for the client keeps its own words.
       ...(isAskedRelative(q.about) && !confirm.get(a.id)!.confirmed && !a.awaitsClient ? { why: `Declared: it fills the forms now and waits for the officer's "Confirm section" (${list ? `${listWords(list).one} has` : "a parent has"} no link of their own)` } : {}) } : null;
@@ -529,12 +564,10 @@ export function caseView(s: Snapshot, people: Participant[], answers: Answer[], 
   // Military service first). What decides what is read from the release with no answers given, so the order never moves
   // while the client answers.
   // People come in the case's order (the principal first, then the spouse, children; a relative after the person they
-  // belong to), never by their id. The application's own parts (the visit, its contact) come right after the principal's
-  // own (Lead 26's done-when 3, "main applicant first"; Lead 27, #1643: the forms' readiness reasons, read in this order,
+  // belong to), never by their id. The application's own parts (the visit, its contact) come after the principal's
+  // own and their relatives' (Lead 26's done-when 3, "main applicant first"; Lead 27, #1643: the forms' readiness reasons, read in this order,
   // keep naming the person's facts first), unless one of them decides a question asked earlier.
-  const principalAt = people.findIndex((p) => p.role === "principal");
-  const rankOf = new Map(people.map((p, i) => [p.subjectId, p.role === "case" ? (principalAt < 0 ? -1 : principalAt + 0.25) : i]));
-  const rank = (id: string) => { const [owner, rel] = id.split("/"); return (rankOf.get(owner) ?? people.length) + (rel ? 0.5 : 0); };
+  const rank = personRank(people.map((p) => ({ id: p.subjectId, role: p.role })));
   // The sections the combination's author chose and ordered (C4.1, P-216) keep that order.
   const authored = new Set((s.sections as { id: string }[]).map((x) => x.id));
   // Review M2 (#1643): a question every form field of which is written only while a condition holds (B107's form-field
@@ -695,8 +728,10 @@ export function inPartOrder<T extends { subjectId: string; section: string }>(qs
   return pos.sort((a, b) => a.p - b.p || a.i - b.i).flatMap((x) => parts.get(x.k)!);
 }
 
-/** QA-439 (P-498): the questions in their order, by person (`rank`): each person's sections the author ordered first, in
- *  that order (`authored`), then their parts that hold a deciding question, then the rest; then each moved only as far as
+/** QA-439 (P-498): the questions in their order, by person (`rank`): each person's parts that hold a screening question
+ *  first (QA439-DECIDERS-FIRST: the answers a form waits for, such as the date of birth and marital status, so a person's
+ *  list starts with them, never with a section the author chose), then the sections the author ordered, in that order
+ *  (`authored`; one that holds a screening question too keeps its place among them), then their parts that hold a deciding question, then the rest; then each moved only as far as
  *  it must: a part comes after the parts that hold what decides it (another person's too, and even past the author's
  *  order: a question is never asked before what decides it), and inside a part a question comes after the questions that
  *  decide it. Lead 28 (#1643): a part's screening questions (`screening`: answers a form waits for, such as the date of
@@ -709,7 +744,7 @@ export function decidersFirst<T extends { subjectId: string; section: string; fa
   for (const q of qs) { (parts.get(partOf(q)) ?? parts.set(partOf(q), []).get(partOf(q))!).push(q); const k = `${q.subjectId}|${q.fact}`; if (!at.has(k)) at.set(k, partOf(q)); }
   const by = new Map(qs.map((q) => [q, [...decidedBy(q)].filter((k) => at.has(k))]));
   const deciding = new Set([...by.values()].flat().map((k) => at.get(k)!));
-  const keys = [...parts.keys()].map((k, i) => ({ k, i, r: rank(parts.get(k)![0].subjectId), d: authored(parts.get(k)![0].section) ? 0 : deciding.has(k) ? 1 : 2 })).sort((a, b) => a.r - b.r || a.d - b.d || a.i - b.i).map((x) => x.k);
+  const keys = [...parts.keys()].map((k, i) => ({ k, i, r: rank(parts.get(k)![0].subjectId), d: authored(parts.get(k)![0].section) ? 1 : parts.get(k)!.some(screening) ? 0 : deciding.has(k) ? 2 : 3 })).sort((a, b) => a.r - b.r || a.d - b.d || a.i - b.i).map((x) => x.k);
   // A circle (each decides the other, directly or through others) is not reordered: a dependency is followed only when it
   // does not lead back.
   const reaches = <N,>(next: (n: N) => N[], from: N, to: N) => { const seen = new Set<N>(), stack = [from]; while (stack.length) { const n = stack.pop()!; if (n === to) return true; if (seen.has(n)) continue; seen.add(n); stack.push(...next(n)); } return false; };
@@ -743,7 +778,8 @@ export function decidersFirst<T extends { subjectId: string; section: string; fa
 export function pqrView(s: Snapshot, people: Participant[], view: CaseView) {
   const ticked = new Set((s.fact_sources ?? []).filter((x) => x.prequalification).map((x) => `${x.role}|${x.fact}`));
   const roleOf = (subjectId: string) => people.find((p) => p.subjectId === subjectId)?.role ?? "";
-  const questions = view.sections.flatMap((sec) => sec.questions).filter((q) => ticked.has(`${roleOf(q.subjectId)}|${q.fact}`) && !q.hidden)
+  // QA-1127 (review I2): a question asked in pieces (an address over two client parts) is one question here.
+  const questions = view.sections.flatMap((sec) => sec.questions).filter((q) => ticked.has(`${roleOf(q.subjectId)}|${q.fact}`) && !q.hidden && !(q.piece && q.piece.index > 1))
     .map((q) => ({ ...q, pre_qualification: true as const }));
   const open = questions.filter((q) => (q.group ? !q.rows.length || q.rows.some((x) => !x.answer) : !q.answer)).length;
   const fixes = questions.filter((q) => (q.group ? q.rows.some((x) => x.answer?.problems.length) : q.answer?.problems.length)).length;

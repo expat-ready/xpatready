@@ -27,7 +27,7 @@ export const STATE: Record<ExportRow["state"], { label: string; tone: "info" | "
 };
 
 export const WORDS = {
-  hubTitle: "Security & your data",
+  hubTitle: "Your data",   // QA-1315: "Security" is People › Security only
   hubIntro: "Download a copy of your firm's data and see who changed what.",
   title: "Export your firm's data",
   intro: "One download with your firm's clients, cases, documents and invoices, in open formats. Each download is recorded in the Activity log.",

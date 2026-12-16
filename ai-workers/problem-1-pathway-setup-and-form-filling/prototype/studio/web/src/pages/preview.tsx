@@ -9,7 +9,7 @@ import { inSentence } from "../../../contracts/runtime";
 import { FoldArrow } from "@/components/fold-out";
 
 const COV: Record<string, [string, string]> = {
-  "confirmed fact": ["ok", "bg-ok"], "answered on screen": ["info", "bg-primary"], "document reading": ["ai", "bg-[#7c3aed]"], "client question": ["info", "bg-primary/50"],
+  "confirmed fact": ["ok", "bg-ok"], "answered on screen": ["info", "bg-primary"], "document reading": ["ai", "bg-ai"], "client question": ["info", "bg-primary/50"],
   "client profile": ["neutral", "bg-text-muted/50"], "staff working view": ["neutral", "bg-text-muted/30"], unresolved: ["danger", "bg-danger"],
 };
 const APPLIES = (a: any) => (a === true ? <Pill tone="ok">Applies</Pill> : a === false ? <Pill>Does not apply</Pill> : <Pill tone="warn">Cannot tell yet</Pill>);
@@ -114,6 +114,8 @@ function Checklist({ v }: { v: any; answer: any }) {
   );
 }
 
+// QA-282: the form name keeps at least 16rem (flex-basis), so a narrow row wraps its pill, reason and bar onto a new line
+// instead of squeezing the name to one word a line.
 function Forms({ v, id, mode, profile }: { v: any; id: string; mode: string; profile: string }) {
   const [open, setOpen] = React.useState<string | null>(null);
   const [result, setResult] = React.useState<any>(null);
@@ -124,7 +126,7 @@ function Forms({ v, id, mode, profile }: { v: any; id: string; mode: string; pro
       {v.forms.map((f: any) => { const c = v.coverage.find((x: any) => x.form === f.form && x.person === f.person); const key = `${f.form}|${f.person}`; const total = c ? c.boxes.length : 0; return (
         <div key={key} className="rounded-xl border border-border bg-surface-raised">
           <div className="flex flex-wrap items-center gap-3 px-4 py-3">
-            <button className="flex min-w-0 flex-1 items-center gap-2 text-left" onClick={() => setOpen(open === key ? null : key)} aria-expanded={open === key} disabled={!c}>{c ? <FoldArrow open={open === key} className="size-4" /> : <span className="size-4" />}<span><span className="font-medium">{f.form}</span> <span className="text-xs text-text-muted">{f.title} · {f.person_label}</span></span></button>
+            <button className="flex min-w-0 flex-[1_1_16rem] items-center gap-2 text-left" data-form-name-button onClick={() => setOpen(open === key ? null : key)} aria-expanded={open === key} disabled={!c}>{c ? <FoldArrow open={open === key} className="size-4" /> : <span className="size-4" />}<span><span className="font-medium">{f.form}</span> <span className="text-xs text-text-muted">{f.title} · {f.person_label}</span></span></button>
             {APPLIES(f.applies)}
             <span className="max-w-sm truncate text-xs text-text-muted" title={f.why}>{f.why}{f.missing.length ? ` (waiting for ${f.missing.join(", ")})` : ""}</span>
             {c && total ? <div className="flex h-2 w-48 overflow-hidden rounded-full bg-surface" title={Object.entries(c.counts).map(([k, n]) => `${k}: ${n}`).join(" · ")}>{Object.entries(COV).map(([k, [, bar]]) => (c.counts[k] ? <span key={k} className={bar} style={{ width: `${(100 * c.counts[k]) / total}%` }} /> : null))}</div> : null}

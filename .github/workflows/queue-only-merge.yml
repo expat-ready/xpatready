@@ -33,8 +33,12 @@ jobs:
           set -uo pipefail
           range="$BEFORE..$AFTER"
           git cat-file -e "$BEFORE^{commit}" 2>/dev/null || range="$AFTER~1..$AFTER"   # a first push or a deep jump: the head only
-          out=$(python3 -I "$T/queue-only-merge.py" --range "$range"); rc=$?
+          # GitHub runs this step as bash -e (shell: /usr/bin/bash -e {0}): a non-zero tool exit or an empty grep would end
+          # the step red before its lines print (QA-1131, 13 Dec: 53 of 53 pushes red with "0 flagged"). So the tool's code
+          # is caught here and the FLAG filter may match nothing; only an unreadable input (2) fails the job below.
+          rc=0
+          out=$(python3 -I "$T/queue-only-merge.py" --range "$range") || rc=$?
           echo "$out"
           { echo "### queue-only-merge on $range"; echo '```'; echo "$out"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
-          grep '^FLAG' <<<"$out" | while IFS= read -r l; do echo "::error title=merged around the queue::$l"; done
+          { grep '^FLAG' <<<"$out" || true; } | while IFS= read -r l; do echo "::error title=merged around the queue::$l"; done
           [ "$rc" -le 1 ] || exit "$rc"   # unreadable fails; a flag is reported above, never a red main

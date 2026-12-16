@@ -6,6 +6,8 @@
 // The steps, each a PASS or (report only while WALK_GATE is "warn") a WARN, with a screenshot:
 //   1. sign in on our page: email, password, Next, the authenticator code (made here, RFC 6238), Home;
 //   2. My account › Profile › Add a passkey: "Passkey added." and one more in the list;
+//   2b. QA-1059: the decoy probe, no browser: the passkey start for the smoke user's email and for 4 unknown Sample
+//      emails, compared (tests/lib/passkey-decoy-probe.ts; one INFO line records a real start's keys and timeout);
 //   3. Sign out: the sign-in card;
 //   4. email, then Sign in with a passkey: Home, with no password and no code;
 //   4b. QA-1078: reloaded, still signed in (the refresh answers' status and refusal code printed, never a token);
@@ -32,11 +34,12 @@
 // so it waits up to 30 seconds before each sign-in with a code.
 //   aws secretsmanager get-secret-value --secret-id xr/staging/SMOKE_STAFF_TOTP --query SecretString --output text \
 //     | tsx studio/tests/check_r15_staging_walk.ts https://staging.lab.expatready.com
-import { createHmac } from "node:crypto";
+import { createHmac, randomUUID } from "node:crypto";
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { chromium, type Browser, type BrowserContext, type Page } from "playwright";
 import launchLib from "../acceptance/lib/launch-options.cjs";
+import { compareDecoys, realShape, type Start } from "./lib/passkey-decoy-probe.ts";
 
 /** Report only on its first runs; "fail" once the tech lead says so. */
 const WALK_GATE = "warn" as "warn" | "fail";
@@ -162,6 +165,34 @@ async function pageState(q: Page): Promise<string> {
   return seen.join("; ");
 }
 
+/** QA-1059: the decoy probe (tests/lib/passkey-decoy-probe.ts), report only like the other steps. Review r1: decoys are
+ *  asked before the first real start too (a server task copies a real start's shape into later decoys, passkey-door.ts,
+ *  so only those show the port's own decoyOptions; on staging a deploy smoke test may already have started one there);
+ *  one untimed warm-up call first, so the connection's set-up counts against no answer; 3 real starts for a true median;
+ *  every call stops after 10 s, and the probe after 30 s or at the walk's budget, so step 3 onward and the clean-up keep
+ *  their time. */
+async function probeDecoys() {
+  const began = Date.now(), left = () => Date.now() - began < 30_000 && inBudget();
+  const ask = async (email: string): Promise<Start> => {
+    const t = performance.now();
+    const r = await fetch(`${BASE}/api/platform/session/passkey/start`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ email }), signal: AbortSignal.timeout(10_000) });
+    const body = await r.json().catch(() => null) as { options?: unknown } | null;
+    return { status: r.status, ms: performance.now() - t, options: body?.options ?? null };
+  };
+  const unknown = () => `qa1059-decoy-${randomUUID().slice(0, 12)}@example.com`;
+  try {
+    await fetch(`${BASE}/api/health/ready`, { signal: AbortSignal.timeout(10_000) }).then((r) => r.arrayBuffer()).catch(() => undefined);
+    const real: Start[] = [], decoys: Start[] = [];
+    for (const kind of ["decoy", "decoy", "real", "decoy", "decoy", "real", "real"] as const) {
+      if (!left()) { warn(`QA-1059 decoy on the pool: stopped after ${Math.round((Date.now() - began) / 1000)} s (30 s or the walk's budget), ${real.length} real and ${decoys.length} decoy answer(s): not compared`); return; }
+      if (kind === "real") real.push(await ask(EMAIL)); else decoys.push(await ask(unknown()));
+    }
+    console.log(`INFO  walk: QA-1059 a real start's options on the pool: ${realShape(real.find((s) => s.status === 200)?.options ?? real[0].options)} (answers ${real.map((s) => s.status).join(", ")})`);
+    for (const f of compareDecoys(real, decoys)) (f.ok ? pass : warn)(`QA-1059 decoy on the pool: ${f.line}`);
+    for (const f of compareDecoys(real, decoys.slice(0, 2), 2)) if (!f.line.startsWith("answer time")) (f.ok ? pass : warn)(`QA-1059 decoy before any real start in this walk: ${f.line}`);
+  } catch (e) { warn(`QA-1059 decoy on the pool: the probe stopped: ${String((e as Error)?.message ?? e).split("\n")[0].slice(0, 160)}`); }
+}
+
 let before = -1, added = false, removed = false;
 const ctx = await newContext();
 const p = await ctx.newPage();
@@ -183,6 +214,13 @@ try {
   await snap(p, "passkey-added");
   if (said !== "added" || (await profileItems(p).count()) !== before + 1) { warn(`Add a passkey: the page said ${said === "nothing" ? "nothing in 45 seconds" : `"${(await p.locator("[data-passkey-result]").innerText().catch(() => "")).trim().slice(0, 160)}"`}; the list holds ${await profileItems(p).count()}, ${before} before`); throw new Error("stop"); }
   pass(`My account › Profile › Add a passkey: "Passkey added.", one on the virtual authenticator, ${before + 1} in the list`);
+
+  // 2b. QA-1059 (BR-5 on the real pool): while the smoke user has this walk's passkey, POST session/passkey/start for its
+  //     email (a real start), for 4 unknown Sample emails (decoys), and for its email again; the probe compares their
+  //     option keys and order, rpId, timeout, userVerification, challenge length and allowCredentials item keys, and the
+  //     answer times. No session needed, no sign-in made (the attempts are left to expire); 6 of the address's 25 tries.
+  //     Printed: key names, rpId, timeout, counts and times only, never a challenge, a credential id or an email.
+  await probeDecoys();
 
   // 3. Sign out
   if (!inBudget()) { warn(`Sign out: past the walk's ${BUDGET_MS / 1000}-second budget, so the passkey steps were not tried`); throw new Error("stop"); }

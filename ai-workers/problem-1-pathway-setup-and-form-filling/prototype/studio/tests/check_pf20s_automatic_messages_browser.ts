@@ -26,6 +26,7 @@ import { chromium, type Browser, type Locator, type Page } from "playwright";
 import { recorder } from "./runtime/api.ts";
 import { timingSentence } from "../web/src/modules/platform/automation/contract.ts";
 import launchLib from "../acceptance/lib/launch-options.cjs";
+import { sectionMenuHas } from "./lib/settings-hub.ts";   // ADOPT-13: the firm entries sit in the settings hub
 const { default: AxeBuilder } = createRequire(import.meta.url)("@axe-core/playwright") as typeof import("@axe-core/playwright");
 
 const [PORT, DBNAME] = [Number(process.argv[2] ?? 4671), process.argv[3] ?? "xr_studio_pf20s"];
@@ -91,7 +92,7 @@ const fits = async (p: Page, what: string, shot: string) => {
 const row = (p: Page, key: string) => p.locator(`[data-auto-row="${key}"]`);
 const choice = (p: Page, key: string, c: string) => row(p, key).locator(`[data-auto-choice="${c}"]`);
 const pressed = async (p: Page, key: string) => (await row(p, key).locator('[data-auto-choice][aria-pressed="true"]').allInnerTexts()).join("|");
-const open = async (p: Page, path = "/platform/automatic-messages") => { await p.goto(`${BASE}${path}`); await p.locator("[data-auto-row], [data-auto-error], [data-timings-message], [data-timings-error]").first().waitFor({ timeout: 60_000 }); };
+const open = async (p: Page, path = "/platform/automatic-messages") => { await p.goto(`${BASE}${path}`); await p.locator("[data-auto-row], [data-auto-error], [data-auto-refused], [data-timings-message], [data-timings-error], [data-timings-refused]").first().waitFor({ timeout: 60_000 }); };
 const settle = (p: Page, key: string) => p.waitForFunction((k) => !document.querySelector(`[data-auto-row="${k}"] [aria-busy="true"]`), key, { timeout: 15_000 });
 
 let failed = 0;
@@ -111,7 +112,7 @@ try {
     sentences[START.findIndex((r) => r.key === "fo.no_show")] === "Sent 1 hour after the start, then 2 days after the start. Change timings" && sentences[START.findIndex((r) => r.key === "fo.new_lead")] === "Sent at once. Change timings", sentences);
   ok("PF-20s J1 pass: the state shown is the stored one: new lead Send automatically, the three follow-ups Off",
     await pressed(owner, "fo.new_lead") === "Send automatically" && await pressed(owner, "fo.no_show") === "Off" && await pressed(owner, "fo.going_cold") === "Off");
-  ok("PF-20s J1 pass: the Owner has the menu entry", await owner.locator('[data-staff-menu] [data-account-section="/platform/automatic-messages"]').count() === 1);
+  ok("PF-20s J1 pass: the Owner has the menu entry", await sectionMenuHas(owner, "/platform/automatic-messages") === 1);   // ADOPT-13: the hub's menu beside the page
   await fits(owner, "Automatic messages (Owner)", "list");
   await owner.setViewportSize({ width: 375, height: 900 }); await owner.waitForTimeout(200);
   const choiceH = await owner.locator("[data-auto-choice]").evaluateAll((els) => Math.min(...els.map((e) => e.getBoundingClientRect().height)));
@@ -121,8 +122,8 @@ try {
   const officer = await tab(TO, "user-O");
   await open(officer); await officer.locator('[data-staff-menu] [data-account-section="/home"]').waitFor({ timeout: 30_000 });
   const refused = await api(TO, "GET", R);
-  ok("PF-20s J1 fail (BR-10): a Case Officer has no menu entry, the page shows the server's refusal and no row, and the API answers 403",
-    await officer.locator('[data-staff-menu] [data-account-section="/platform/automatic-messages"]').count() === 0 && await officer.locator("[data-auto-error]").count() === 1 && await officer.locator("[data-auto-row]").count() === 0 && refused.status === 403, refused.status);
+  ok("PF-20s J1 fail (BR-10): a Case Officer has no menu entry, the page shows the shared not-allowed state (QA-1180) and no row, and the API answers 403",
+    await sectionMenuHas(officer, "/platform/automatic-messages") === 0 && await officer.locator("[data-auto-refused][data-no-access]").count() === 1 && await officer.locator("[data-auto-row]").count() === 0 && refused.status === 403, refused.status);
   await officer.goto(`${BASE}/platform/advanced`); await officer.locator("[data-firm-switch]").first().waitFor({ timeout: 60_000 });
   const ownerAdv = await tab(TR, "user-R"); await ownerAdv.goto(`${BASE}/platform/advanced`); await ownerAdv.locator("[data-firm-switch]").first().waitFor({ timeout: 60_000 });
   ok("PF-20s J1 (challenge m5): Advanced shows the Timings link to the Owner and not to a Case Officer",

@@ -50,12 +50,12 @@ const step = (name, ok, detail) => { ok ? pass++ : fail++; console.log(`${ok ? "
   const cards = await p.locator("[data-sign-in] > div.grid [data-sign-in-as]").evaluateAll((xs) => xs.map((x) => x.getAttribute("data-sign-in-as")));
   step("sign-in: four cards, the first person of each stage (author, Approver, Case officer, Representative)", JSON.stringify(cards) === JSON.stringify(["user-A", "user-B", "user-O", "user-R"]), cards);
   step("sign-in: the heading asks who you are; the line is the page's own (no Back)", await p.getByRole("heading", { level: 1, name: "Who are you today?" }).isVisible() && await p.locator("[data-where-back]").count() === 0);
-  step("sign-in: the other five are under More people (closed)", /More people \(5\)/.test(await p.locator("[data-sign-in-more] summary").innerText()) && !(await p.locator('[data-sign-in-as="user-C"]').isVisible()));
+  step("sign-in: the other six are under More people (closed; SE-2 added the front office person)", /More people \(6\)/.test(await p.locator("[data-sign-in-more] summary").innerText()) && !(await p.locator('[data-sign-in-as="user-C"]').isVisible()));
   step("sign-in: no person picker and no Studio menu on the sign-in page", await picker(p).count() === 0 && await p.locator("[data-menu-column]").count() === 0);
   await axe(p, "the sign-in page");
   await p.screenshot({ path: path.join(SHOTS, "bk4a-sign-in-1440.png") });
   await p.locator("[data-sign-in-more] summary").click();
-  step("sign-in: More people opens to Content reviewer, the representatives and the clients, in their groups", await p.locator('[data-sign-in-as="user-C"]').isVisible() && await p.locator('[data-sign-in-as="user-P"]').isVisible() && await p.getByRole("region", { name: "Clients" }).isVisible());
+  step("sign-in: More people opens to Content reviewer, the front office, the representatives and the clients, in their groups", await p.locator('[data-sign-in-as="user-C"]').isVisible() && await p.locator('[data-sign-in-as="user-F"]').isVisible() && await p.locator('[data-sign-in-as="user-P"]').isVisible() && await p.getByRole("region", { name: "Clients" }).isVisible());
   await p.locator('[data-sign-in-as="user-B"]').click();
   step("BR-1: signing in as the Approver says so once (Now: Approver (simulated))", await said(p, /Now: Approver \(simulated\)/));
   await where(p);
@@ -65,7 +65,9 @@ const step = (name, ok, detail) => { ok ? pass++ : fail++; console.log(`${ok ? "
   step("picker: one person picker in the Studio header, in three groups", await picker(p).count() === 1 && JSON.stringify(await picker(p).locator("optgroup").evaluateAll((g) => g.map((x) => x.label))) === JSON.stringify(["ExpatReady staff", "Firm", "Clients"]));
   await picker(p).selectOption("user-O");
   await p.waitForURL((u) => u.pathname === "/cases", { timeout: 15000 }).catch(() => {});
-  step("picker: choosing the Case officer in the Studio opens the case list as them", new URL(p.url()).pathname === "/cases" && await stored(p) === "user-O", p.url());
+  // ADOPT-04: the case area loads on first use; until it draws, the Studio's frame (and its picker) stays on screen.
+  await p.getByRole("button", { name: "Open a case" }).waitFor({ timeout: 15000 }).catch(() => {});
+  step("picker: choosing the Case officer in the Studio opens the case list as them", new URL(p.url()).pathname === "/cases" && await stored(p) === "user-O" && await p.getByRole("button", { name: "Open a case" }).isVisible(), p.url());
   step("BR-1: the change is said (Now: Case officer (simulated))", await said(p, /Now: Case officer \(simulated\)/));
   await where(p);
   step("picker: the same one picker in the case area", await picker(p).count() === 1 && await picker(p).inputValue() === "user-O");
@@ -80,6 +82,7 @@ const step = (name, ok, detail) => { ok ? pass++ : fail++; console.log(`${ok ? "
   // 3. BR-6: an unknown stored person → sign-in; no stored person → the Configuration author, as before.
   p = await fresh("user-Z");
   await p.goto(`${BASE}/`); await p.waitForURL((u) => u.pathname === "/sign-in", { timeout: 15000 }).catch(() => {});
+  await p.locator("[data-sign-in-unknown]").waitFor({ timeout: 15000 }).catch(() => {});   // ADOPT-04: the sign-in page loads its code on first use
   step("BR-6: a stored person this workspace does not know opens the sign-in page, which says why", new URL(p.url()).pathname === "/sign-in" && await p.locator("[data-sign-in-unknown]").getByText("Choose who you are").isVisible(), p.url());
   step("BR-6 fail side: no red refusal (\"did not accept the simulated person\") on the way", !/did not accept the simulated person/.test(await p.locator("body").innerText()));
   await p.goto(`${BASE}/cases/${caseId}`); await p.waitForURL((u) => u.pathname === "/sign-in", { timeout: 15000 }).catch(() => {});
@@ -128,6 +131,7 @@ const step = (name, ok, detail) => { ok ? pass++ : fail++; console.log(`${ok ? "
     if (process.env.GITHUB_STEP_SUMMARY) require("node:fs").appendFileSync(process.env.GITHUB_STEP_SUMMARY, `${note}\n`);   // a green run shows no suite log
   }
   await toCases.click(); await p.waitForURL((u) => u.pathname === "/cases", { timeout: 15000 }).catch(() => {});
+  await p.getByRole("button", { name: "Open a case" }).waitFor({ timeout: 15000 }).catch(() => {});   // ADOPT-04: the case area loads on first use
   step("frame: a plain click opens the case list as the case officer, said once", await stored(p) === "user-O" && await said(p, /Now: Case officer \(simulated\)/) && await p.getByRole("button", { name: "Open a case" }).isVisible().catch(() => false));
   await p.context().close();
 

@@ -87,7 +87,7 @@ export function AiLaunchDialog({ scope, onClose, initialMode = "LIVE" }: { scope
             </div>
             <div className="max-h-[40vh] overflow-y-auto rounded-lg border border-border">
               <table className="w-full text-left text-sm">
-                <thead className="sticky top-0 bg-surface text-[11px] uppercase tracking-wide text-text-muted"><tr><th className="px-3 py-2 font-medium">Combination and source</th><th className="px-3 py-2 font-medium">What happens</th><th className="px-3 py-2 text-right font-medium">Cost</th></tr></thead>
+                <thead className="sticky top-0 bg-surface text-xs uppercase tracking-wide text-text-muted"><tr><th className="px-3 py-2 font-medium">Combination and source</th><th className="px-3 py-2 font-medium">What happens</th><th className="px-3 py-2 text-right font-medium">Cost</th></tr></thead>
                 <tbody>
                   {groups.map((g) => g.items.map((t: any, i: number) => (
                     <tr key={`${t.combinationId}-${t.attachmentId}`} className="border-t border-border align-top">
@@ -117,7 +117,7 @@ export function AiLaunchDialog({ scope, onClose, initialMode = "LIVE" }: { scope
 }
 
 function Count({ n, l, tone }: { n: React.ReactNode; l: string; tone?: string }) {
-  return <div className={cn("rounded-lg border border-border px-3 py-2", tone === "ai" && "border-[#7c3aed]/40")}><p className="text-base font-semibold">{n}</p><p className="text-[11px] text-text-muted">{l}</p></div>;
+  return <div className={cn("rounded-lg border border-border px-3 py-2", tone === "ai" && "border-ai/40")}><p className="text-base font-semibold">{n}</p><p className="text-xs text-text-muted">{l}</p></div>;
 }
 
 /** K2 (Screen 02 slice 3) and C2.6: the combination's official checklists, read into document requirements on the same

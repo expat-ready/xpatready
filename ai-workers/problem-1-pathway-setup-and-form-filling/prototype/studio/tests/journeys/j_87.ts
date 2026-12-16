@@ -34,6 +34,7 @@ import { seedSampleFirmsFrontOffice } from "../../api/src/front-office/firm-seed
 import { seedSampleFirms } from "../../api/src/platform/seed-sample-firms.ts";
 import { client, recorder } from "../runtime/api.ts";
 import launchLib from "../../acceptance/lib/launch-options.cjs";
+import { hubItem, openHub } from "../lib/settings-hub.ts";   // ADOPT-13: the firm entries sit in the settings hub
 const { default: AxeBuilder } = createRequire(import.meta.url)("@axe-core/playwright") as typeof import("@axe-core/playwright");
 
 const [NAME, PORT] = [process.argv[2] ?? "j87", Number(process.argv[3] ?? 4487)];
@@ -125,8 +126,9 @@ try {
     return p;
   };
   const staffAccess = async (p: Page) => {
-    // PF-11s: My account › Security & your data › Activity log (AUD-4s C5).
-    const menu = p.getByRole("link", { name: "Security & your data", exact: true });
+    // PF-11s: My account › Your data › Activity log (AUD-4s C5).
+    await openHub(p);   // ADOPT-13: Your data is in the settings hub (Settings in the side menu)
+    const menu = hubItem(p, "/platform/your-data");
     const fromMenu = (await menu.count()) > 0;
     if (fromMenu) { await menu.first().click(); const hub = p.locator('[data-your-data-link="/platform/activity-log"]'); await hub.waitFor({ timeout: 15_000 }); await hub.click(); } else await p.goto(`${BASE}/platform/activity-log`);
     const f = p.getByRole("button", { name: /ExpatReady staff access/i });

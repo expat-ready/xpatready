@@ -68,7 +68,7 @@ export function SignSteps({ caseId, f }: { caseId: string; f: CaseForm }) {
   const method = item.signature ? SIGNATURE_WORDS[item.signature] : null;
   return (<>
     {item.signature ? (
-      <p className="text-[13px]" data-who-signs={item.signature === "NONE" && item.signed_by === "none" ? "" : signers.join(",")}>
+      <p className="text-sm" data-who-signs={item.signature === "NONE" && item.signed_by === "none" ? "" : signers.join(",")}>
         {/* "No signature" chosen on the release's line (signedBy none) names nobody. A line whose way of signing is not set
             yet still names who signs by R7 (the person; a parent for a child, J7 5.8) and says the way is not set
             (readiness S1 warns "missing signature" until it is). */}
@@ -168,24 +168,24 @@ function SignBlock({ caseId, item, f, filing }: { caseId: string; item: PrepItem
 
   /** The print action, or why it cannot be done yet (BR-4): the newest generated copy that is still current. */
   const printAction = (label: string) => current
-    ? <div className="space-y-1">{unproven ? <p className="text-[13px] text-text-warn" data-unproven>{unproven}</p> : null}<Button size="sm" busy={busy} onClick={() => void run("print", { copy: current.id }, `${form}: Printed (copy of ${when(current.created_at)})`)} data-step-action="print">{label} {when(current.created_at)}</Button></div>
-    : <p className="text-[13px] text-text-muted" data-step-why>{pending ? "The copy is being generated…" : notFiled ? notFiled : latest?.out_of_date ? `This copy is out of date: generate a new copy of ${form} above and print that one.` : latest && !latest.file_ok ? `The file of the newest copy of ${form} is missing: generate a new copy above.` : `Generate a copy of ${form} above first: the copy printed is named here.`}</p>;
+    ? <div className="space-y-1">{unproven ? <p className="text-sm text-text-warn" data-unproven>{unproven}</p> : null}<Button size="sm" busy={busy} onClick={() => void run("print", { copy: current.id }, `${form}: Printed (copy of ${when(current.created_at)})`)} data-step-action="print">{label} {when(current.created_at)}</Button></div>
+    : <p className="text-sm text-text-muted" data-step-why>{pending ? "The copy is being generated…" : notFiled ? notFiled : latest?.out_of_date ? `This copy is out of date: generate a new copy of ${form} above and print that one.` : latest && !latest.file_ok ? `The file of the newest copy of ${form} is missing: generate a new copy above.` : `Generate a copy of ${form} above first: the copy printed is named here.`}</p>;
 
   function action(key: SignStepKey) {
-    if (key === "print") return <div className="space-y-1">{current ? <p className="text-[13px] text-text-muted">Download the copy above, print it, then record it here.</p> : null}{printAction("Printed: the copy of")}</div>;
+    if (key === "print") return <div className="space-y-1">{current ? <p className="text-sm text-text-muted">Download the copy above, print it, then record it here.</p> : null}{printAction("Printed: the copy of")}</div>;
     if (key === "signed") return <Button size="sm" busy={busy} onClick={() => void run("signed", { copy: done.print?.copy ?? undefined }, `${form}: Signed by hand`)} data-step-action="signed">Signed by hand</Button>;
     if (key === "scan_received") return (
       <div className="space-y-1">
         <input ref={file} type="file" accept="application/pdf,image/jpeg,image/png,.pdf,.jpg,.jpeg,.png" className="sr-only" tabIndex={-1} aria-hidden aria-label={`Signed scan of ${form}`} data-scan-input
           onChange={(e) => { const x = e.target.files?.[0]; if (x) void upload(x); }} />
         <Button size="sm" busy={busy} onClick={() => file.current?.click()} aria-describedby={`${blockId}-scan-note`} aria-invalid={fileErr ? true : undefined} data-step-action="scan_received"><Upload aria-hidden />Upload the signed scan…</Button>
-        {fileErr ? <p id={`${blockId}-scan-note`} role="alert" className="text-[13px] text-text-danger [overflow-wrap:anywhere]" data-scan-error>{fileErr}</p>
-          : <p id={`${blockId}-scan-note`} className="text-[13px] text-text-muted">The signed scan of {form}: PDF, JPEG or PNG, up to {MAX_DOCUMENT_MB} MB. It is kept as uploaded, with its checksum.</p>}
+        {fileErr ? <p id={`${blockId}-scan-note`} role="alert" className="text-sm text-text-danger [overflow-wrap:anywhere]" data-scan-error>{fileErr}</p>
+          : <p id={`${blockId}-scan-note`} className="text-sm text-text-muted">The signed scan of {form}: PDF, JPEG or PNG, up to {MAX_DOCUMENT_MB} MB. It is kept as uploaded, with its checksum.</p>}
       </div>
     );
     // BR-7: "Uploaded to IRCC" only once the filing is Ready to file (the server reads it again and refuses otherwise).
     return ready ? <Button size="sm" busy={busy} onClick={() => void run("uploaded_to_ircc", { copy: done.print?.copy ?? undefined }, `${form}: Uploaded to IRCC`)} data-step-action="uploaded_to_ircc">Uploaded to IRCC</Button>
-      : <p className="text-[13px] text-text-muted" data-step-why>Cannot start yet: {stepRefusal("uploaded_to_ircc", done, form, { viaUpload: true, filingReady: false })}{" "}
+      : <p className="text-sm text-text-muted" data-step-why>Cannot start yet: {stepRefusal("uploaded_to_ircc", done, form, { viaUpload: true, filingReady: false })}{" "}
           <button type="button" className="text-text-link underline underline-offset-2" onClick={() => focusLater(() => document.getElementById("readiness-h"))}>Go to Ready to file</button></p>;
   }
 
@@ -208,19 +208,19 @@ function SignBlock({ caseId, item, f, filing }: { caseId: string; item: PrepItem
   return (
     <section aria-labelledby={`${blockId}-h`} className="space-y-2 rounded-lg border border-border bg-surface px-3 py-2" data-sign-block={item.id} data-state={item.state}>
       <div className="flex flex-wrap items-center gap-2">
-        <h4 ref={heading} id={`${blockId}-h`} tabIndex={-1} className="text-[13px] font-semibold outline-none">Sign and scan</h4>
+        <h4 ref={heading} id={`${blockId}-h`} tabIndex={-1} className="text-sm font-semibold outline-none">Sign and scan</h4>
         <Pill tone={st.tone} title="This form's state on the application">{st.words}</Pill>
-        {item.reason && !recorded ? <span className="min-w-0 flex-1 text-[13px] text-text-muted [overflow-wrap:anywhere]" data-reason>{item.reason}</span> : null}
+        {item.reason && !recorded ? <span className="min-w-0 flex-1 text-sm text-text-muted [overflow-wrap:anywhere]" data-reason>{item.reason}</span> : null}
       </div>
-      <p className="text-[13px] text-text-muted">Signed by hand and scanned: print the copy, have it signed, upload the scan. Each step is recorded with who and when.</p>
+      <p className="text-sm text-text-muted">Signed by hand and scanned: print the copy, have it signed, upload the scan. Each step is recorded with who and when.</p>
       {refusal ? <div data-sign-refusal><Notice tone="danger" title="Not recorded"><p className="[overflow-wrap:anywhere]">{refusal}</p></Notice></div> : null}
       {q.isLoading ? <><Skeleton className="h-16 w-full" /><span className="sr-only" role="status">Loading the signing steps of {form}…</span></>
         : q.isError ? <Notice tone="danger" title="The signing steps could not be loaded" action={<Button size="sm" variant="secondary" onClick={() => void q.refetch()}>Retry</Button>}>{(q.error as Error).message}</Notice>
         : <>
-          {recorded ? <p className="text-[13px] text-text-muted" data-sign-readonly>The submission is recorded: this application is read-only.{done.uploaded_to_ircc ? "" : ` "Uploaded to IRCC" was not ticked for ${form} before it was recorded.`}</p> : null}
+          {recorded ? <p className="text-sm text-text-muted" data-sign-readonly>The submission is recorded: this application is read-only.{done.uploaded_to_ircc ? "" : ` "Uploaded to IRCC" was not ticked for ${form} before it was recorded.`}</p> : null}
           {again && !recorded ? (
-            <div className="space-y-1 rounded-md border border-border px-2 py-1.5" data-sign-again>
-              <p className="text-[13px] text-text-warn">{done.scan_received ? `The signed ${form} is out of date: print a new copy, have it signed and upload the new scan. The earlier scan is kept.` : `The printed copy of ${form} is out of date: a fact on it changed. Print a new copy and have that one signed.`}</p>
+            <div className="space-y-1 rounded-lg border border-border px-2 py-1.5" data-sign-again>
+              <p className="text-sm text-text-warn">{done.scan_received ? `The signed ${form} is out of date: print a new copy, have it signed and upload the new scan. The earlier scan is kept.` : `The printed copy of ${form} is out of date: a fact on it changed. Print a new copy and have that one signed.`}</p>
               {printAction("Printed: the new copy of")}
             </div>
           ) : null}
@@ -228,7 +228,7 @@ function SignBlock({ caseId, item, f, filing }: { caseId: string; item: PrepItem
             const isNext = s.key === nextKey && !again && !recorded;
             const why = !s.done && !isNext && !again && !recorded ? stepRefusal(s.key as SignStepKey, done, form, { viaUpload: true, filingReady: true }) : null;
             return (
-              <li key={s.key} className="flex flex-wrap items-start gap-x-3 gap-y-1 text-[13px]" data-step={s.key} data-done={s.done ? "yes" : "no"}>
+              <li key={s.key} className="flex flex-wrap items-start gap-x-3 gap-y-1 text-sm" data-step={s.key} data-done={s.done ? "yes" : "no"}>
                 <span className="flex items-center gap-1.5 font-medium sm:min-w-48">
                   {s.done ? <Check className="size-3.5 text-text-ok" aria-hidden /> : <Circle className="size-3.5 text-text-muted" aria-hidden />}
                   <span>{i + 1}. {s.words}</span><span className="sr-only">{s.done ? ": done" : isNext ? ": next" : ": not yet"}</span>
@@ -314,9 +314,9 @@ function PenBlock({ caseId, item, f, filing }: { caseId: string; item: PrepItem;
   const printLabel = barcode ? "Printed: the validated copy of" : "Printed: the copy of";
   const printAction = (label: string) => toPrint
     ? <Button size="sm" busy={busy} onClick={() => void run("print", { copy: toPrint.id }, `${form}: Printed (copy of ${when(toPrint.at)})`)} data-step-action="print">{label} {when(toPrint.at)}</Button>
-    : <p className="text-[13px] text-text-muted" data-step-why>Cannot start yet: {notYet}</p>;
+    : <p className="text-sm text-text-muted" data-step-why>Cannot start yet: {notYet}</p>;
   function action(key: PenStepKey) {
-    if (key === "print") return <div className="space-y-1">{toPrint && !barcode && unproven ? <p className="text-[13px] text-text-warn" data-unproven>{unproven}</p> : null}{toPrint ? <p className="text-[13px] text-text-muted">Download the copy above, print it{barcode ? " with the barcode page on top" : ""}, then record it here.</p> : null}{printAction(printLabel)}</div>;
+    if (key === "print") return <div className="space-y-1">{toPrint && !barcode && unproven ? <p className="text-sm text-text-warn" data-unproven>{unproven}</p> : null}{toPrint ? <p className="text-sm text-text-muted">Download the copy above, print it{barcode ? " with the barcode page on top" : ""}, then record it here.</p> : null}{printAction(printLabel)}</div>;
     return <Button size="sm" busy={busy} onClick={() => void run("sign_in_pen", { copy: done.print?.copy ?? undefined }, `${form}: Signed in pen`)} data-step-action="sign_in_pen">Signed in pen</Button>;
   }
   function row(s: PaperStep, i: number) {
@@ -331,10 +331,10 @@ function PenBlock({ caseId, item, f, filing }: { caseId: string; item: PrepItem;
     const detail = s.key === "validate" ? (isDone && v ? <span className="text-text-muted">validated copy of {when(vAt ?? v.at)}, read back {when(v.at)}</span> : <span className="text-text-muted">{s.words}. It is read back in the copy block above.</span>)
       : s.key === "mail" ? <span className="text-text-muted" data-step-why>{s.words}. It is not recorded in the product yet.</span>
       : isDone ? <>{s.key === "print" && r?.copy ? <>Copy of {when(copyOf(r.copy)?.created_at ?? (v?.copy === r.copy ? v.at : r.at))} · </> : null}{by}</>
-      : isNext ? <div ref={next} className="space-y-1">{earlier}<p className="text-[13px] text-text-muted">{s.words}.</p>{action(pen!)}</div>
+      : isNext ? <div ref={next} className="space-y-1">{earlier}<p className="text-sm text-text-muted">{s.words}.</p>{action(pen!)}</div>
       : <>{earlier}{why ? <span className="text-text-muted" data-step-why>Cannot start yet: {why}</span> : <span className="text-text-muted">{s.words}.</span>}</>;
     return (
-      <li key={s.key} className="flex flex-wrap items-start gap-x-3 gap-y-1 text-[13px]" data-step={s.key} data-done={isDone ? "yes" : "no"}>
+      <li key={s.key} className="flex flex-wrap items-start gap-x-3 gap-y-1 text-sm" data-step={s.key} data-done={isDone ? "yes" : "no"}>
         <span className="flex items-center gap-1.5 font-medium sm:min-w-48">
           {isDone ? <Check className="size-3.5 text-text-ok" aria-hidden /> : <Circle className="size-3.5 text-text-muted" aria-hidden />}
           <span>{i + 1}. {PAPER_LABEL[s.key]}</span><span className="sr-only">{isDone ? ": done" : isNext ? ": next" : ": not yet"}</span>
@@ -347,19 +347,19 @@ function PenBlock({ caseId, item, f, filing }: { caseId: string; item: PrepItem;
   return (
     <section aria-labelledby={`${blockId}-h`} className="space-y-2 rounded-lg border border-border bg-surface px-3 py-2" data-pen-block={item.id} data-state={item.state}>
       <div className="flex flex-wrap items-center gap-2">
-        <h4 ref={heading} id={`${blockId}-h`} tabIndex={-1} className="text-[13px] font-semibold outline-none">Print and sign in pen</h4>
+        <h4 ref={heading} id={`${blockId}-h`} tabIndex={-1} className="text-sm font-semibold outline-none">Print and sign in pen</h4>
         <Pill tone={st.tone} title="This form's state on the application">{st.words}</Pill>
-        {item.reason && !recorded ? <span className="min-w-0 flex-1 text-[13px] text-text-muted [overflow-wrap:anywhere]" data-reason>{item.reason}</span> : null}
+        {item.reason && !recorded ? <span className="min-w-0 flex-1 text-sm text-text-muted [overflow-wrap:anywhere]" data-reason>{item.reason}</span> : null}
       </div>
-      <p className="text-[13px] text-text-muted">On Paper, signed in pen. Printed and Signed in pen are recorded here with who and when.</p>
+      <p className="text-sm text-text-muted">On Paper, signed in pen. Printed and Signed in pen are recorded here with who and when.</p>
       {refusal ? <div data-sign-refusal><Notice tone="danger" title="Not recorded"><p className="[overflow-wrap:anywhere]">{refusal}</p></Notice></div> : null}
       {q.isLoading ? <><Skeleton className="h-16 w-full" /><span className="sr-only" role="status">Loading the signing steps of {form}…</span></>
         : q.isError ? <Notice tone="danger" title="The signing steps could not be loaded" action={<Button size="sm" variant="secondary" onClick={() => void q.refetch()}>Retry</Button>}>{(q.error as Error).message}</Notice>
         : <>
-          {recorded ? <p className="text-[13px] text-text-muted" data-sign-readonly>The submission is recorded: this application is read-only.</p> : null}
+          {recorded ? <p className="text-sm text-text-muted" data-sign-readonly>The submission is recorded: this application is read-only.</p> : null}
           {again && !recorded ? (
-            <div className="space-y-1 rounded-md border border-border px-2 py-1.5" data-sign-again>
-              <p className="text-[13px] text-text-warn">{barcode ? `A newer validated copy of ${form} was read back since it was printed: print that one and have it signed in pen.` : `The printed copy of ${form} is out of date: a fact on it changed. Print a new copy and have that one signed in pen.`}</p>
+            <div className="space-y-1 rounded-lg border border-border px-2 py-1.5" data-sign-again>
+              <p className="text-sm text-text-warn">{barcode ? `A newer validated copy of ${form} was read back since it was printed: print that one and have it signed in pen.` : `The printed copy of ${form} is out of date: a fact on it changed. Print a new copy and have that one signed in pen.`}</p>
               {printAction(barcode ? "Printed: the new validated copy of" : "Printed: the new copy of")}
             </div>
           ) : null}

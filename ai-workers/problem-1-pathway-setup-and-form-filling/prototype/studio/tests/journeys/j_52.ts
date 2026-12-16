@@ -22,6 +22,7 @@ import { join } from "node:path";
 import { chromium, type Page } from "playwright";
 import { client, recorder } from "../runtime/api.ts";
 import launchLib from "../../acceptance/lib/launch-options.cjs";
+import { openFromHub } from "../lib/settings-hub.ts";   // ADOPT-13: the firm entries sit in the settings hub
 const { default: AxeBuilder } = createRequire(import.meta.url)("@axe-core/playwright") as typeof import("@axe-core/playwright");
 
 const [NAME, PORT] = [process.argv[2] ?? "j52", Number(process.argv[3] ?? 4552)];
@@ -60,7 +61,7 @@ try {
   await p.locator("[data-account], [data-terms-page]").first().waitFor({ timeout: 30_000 });
   const O = await p.evaluate(() => String((JSON.parse(sessionStorage.getItem("xr-staff-session") ?? "{}") as { token?: string }).token ?? ""));
   ok("J-52 W1: the Owner signs in by the sign-in screen (local identity) and lands on My account", !!O);
-  await p.getByRole("link", { name: "Connections", exact: true }).first().click();
+  await openFromHub(p, "/platform/connections");   // ADOPT-13: Settings in the side menu, then Connections on the hub
   await p.getByRole("button", { name: "Connect your email" }).click();
   await p.getByRole("button", { name: "Gmail" }).click();
   await p.getByRole("button", { name: "Allow (test mailbox)" }).click({ timeout: 20_000 });

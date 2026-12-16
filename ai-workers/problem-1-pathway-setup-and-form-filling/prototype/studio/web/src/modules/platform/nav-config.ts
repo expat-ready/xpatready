@@ -5,16 +5,19 @@
 // Relative imports only, so a Node check reads it (tests/check_adopt05_nav_shell_browser.ts).
 import { ACCOUNT_SECTIONS, visibleSections, type AccountSection, type NavGroupId } from "./account-sections.ts";
 import { WORK_MENU, type WorkLink } from "./home/release-one-menu.ts";
+import { hubPaths, hubSectionOf, normPath, SETTINGS_PATH, underSettings } from "./settings/hub-sections.ts";   // ADOPT-13
 
 export type NavGroup = { id: NavGroupId; label: string;
-  /** The group's own first page: the crumb trail's first crumb links here; null: plain words (no Firm settings page until ADOPT-13). */ home: string | null;
+  /** The group's own first page: the crumb trail's first crumb links here; null: plain words. */ home: string | null;
   /** Inside the group, which list's entries come first; each list keeps its own order (challenge M1). */ first: "account" | "work" };
 
 /** The four groups, in menu order (the Demo group is the frame's own, unchanged). */
 export const NAV_GROUPS: readonly NavGroup[] = [
   { id: "work", label: "Work", home: "/home", first: "account" },
   { id: "clients", label: "Clients and cases", home: "/clients", first: "work" },
-  { id: "firm", label: "Firm settings", home: null, first: "account" },
+  // QA-1315 (Lead 3, 15 Dec; amends ADOPT-13 Q3): the group is "Firm", so the side menu never shows a "Settings" group
+  // holding one "Settings" entry; the entry, the hub's heading and the crumb keep the one name "Settings".
+  { id: "firm", label: "Firm", home: SETTINGS_PATH, first: "account" },
   { id: "account", label: "My account", home: "/account", first: "account" },
 ];
 
@@ -29,7 +32,10 @@ const fromWork = (l: WorkLink): NavEntry => ({ label: l.label, to: l.to, group: 
  *  list's entries for every signed-in staff member (as before; each page checks its own keys); a group with no entry is
  *  left out (BR-3). The lists are parameters so a check can plant its own. */
 export function navSections(keys: readonly string[], account: readonly AccountSection[] = ACCOUNT_SECTIONS, work: readonly WorkLink[] = WORK_MENU): NavSection[] {
-  const a = visibleSections(account, keys).map(fromAccount), w = work.map(fromWork);
+  // ADOPT-13 BR-4: a firm entry that sits in the settings hub is not in the side menu (the one "Settings" entry opens the hub);
+  // My account's own entries (Notifications, Help & support) are in My account only, never also in the hub (QA-1315).
+  const inHub = new Set(hubPaths());
+  const a = visibleSections(account, keys).filter((s) => !(s.group === "firm" && inHub.has(s.path))).map(fromAccount), w = work.map(fromWork);
   return NAV_GROUPS.map((group) => {
     const mine = (list: NavEntry[]) => list.filter((e) => e.group === group.id);
     return { group, entries: group.first === "account" ? [...mine(a), ...mine(w)] : [...mine(w), ...mine(a)] };
@@ -44,10 +50,15 @@ export function groupOf(pathname: string, account: readonly AccountSection[] = A
   return hit ? NAV_GROUPS.find((g) => g.id === hit.group) ?? null : null;
 }
 
-/** Q2 (the tech lead on #6626): the crumb trail's first crumb names the page's group ("Firm settings › Team"); a staff page
+/** Q2 (the tech lead on #6626): the crumb trail's first crumb names the page's group ("Settings › Team", ADOPT-13); a staff page
  *  no entry matches keeps "My account", as before. */
 export function placeCrumb(pathname: string): { label: string; to?: string } {
+  // ADOPT-13 (challenge M4): the hub page's trail is "Settings" alone; a firm section of the hub, its sub-addresses and the
+  // Activity log start "Settings", linking to the hub.
+  if (normPath(pathname) === SETTINGS_PATH) return { label: "Settings" };
+  if (underSettings(pathname) && hubSectionOf(pathname)) return { label: "Settings", to: SETTINGS_PATH };
   const g = groupOf(pathname);
   if (!g) return { label: "My account", to: "/account" };
+  if (g.id === "firm") return { label: "Settings", to: SETTINGS_PATH };   // QA-1315: the crumb keeps "Settings" (Web form too), the hub's one name
   return g.home ? { label: g.label, to: g.home } : { label: g.label };
 }

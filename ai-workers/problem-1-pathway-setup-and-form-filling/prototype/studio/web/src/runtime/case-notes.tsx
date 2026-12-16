@@ -74,8 +74,8 @@ export function CaseNotesPanel({ caseId }: { caseId: string }) {
     <section id="notes" aria-labelledby="case-notes-h" className="scroll-mt-4 rounded-xl border border-border bg-surface-raised" data-case-notes>
       <header className="flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-border px-4 py-3">
         <h2 id="case-notes-h" className="text-base font-semibold">Notes and timeline</h2>
-        <p className="min-w-0 basis-full text-[13px] text-text-muted sm:basis-0 sm:flex-1">Notes for your team, and everything that happened on this case, newest first.</p>
-        {me.data ? <span className="text-[13px] text-text-muted" data-notes-signed-in>Signed in as <span className="font-medium text-text">{me.data.displayName}</span> (firm staff)</span> : null}
+        <p className="min-w-0 basis-full text-sm text-text-muted sm:basis-0 sm:flex-1">Notes for your team, and everything that happened on this case, newest first.</p>
+        {me.data ? <span className="text-sm text-text-muted" data-notes-signed-in>Signed in as <span className="font-medium text-text">{me.data.displayName}</span> (firm staff)</span> : null}
       </header>
       {!token ? (
         <div className="space-y-3 px-4 py-3" data-notes-no-session>
@@ -90,7 +90,7 @@ export function CaseNotesPanel({ caseId }: { caseId: string }) {
           : <div className="divide-y divide-border">
               <div className="space-y-3 px-4 py-3">
                 <h3 className="text-sm font-semibold">Notes</h3>
-                <div className={WRITER_H}>{keys.includes(EDIT) ? <Writer s={subject} share={keys.includes(SHARE)} draft={draft} /> : <p className="text-[13px] text-text-muted" data-notes-read-only>Your role can read notes but not add them.</p>}</div>
+                <div className={WRITER_H}>{keys.includes(EDIT) ? <Writer s={subject} share={keys.includes(SHARE)} draft={draft} /> : <p className="text-sm text-text-muted" data-notes-read-only>Your role can read notes but not add them.</p>}</div>
                 <div role="region" aria-label="Note list" tabIndex={0} className={`${NOTES_H} ${BOX}`}><NoteList s={subject} notes={notes.data!.notes} mayEdit={keys.includes(EDIT)} share={keys.includes(SHARE)} /></div>
               </div>
               <Timeline path={`/runtime/cases/${caseId}/timeline`} chips />
@@ -112,12 +112,12 @@ export function ClientNotesPanel({ clientId }: { clientId: string }) {
     <section aria-labelledby="client-notes-h" className="space-y-3 rounded-xl border border-border bg-surface-raised px-4 py-3" data-client-notes>
       <div>
         <h2 id="client-notes-h" className="text-lg font-semibold">Notes</h2>
-        <p className="text-[13px] text-text-muted">Notes on this client for your team, unless you mark one for the client. Each note also shows on the Timeline below.</p>
+        <p className="text-sm text-text-muted">Notes on this client for your team, unless you mark one for the client. Each note also shows on the Timeline below.</p>
       </div>
       {notes.isLoading || me.isLoading ? <div className="space-y-3" data-notes-loading><Skeleton className="h-44 w-full" /><Skeleton className={`${NOTES_H} w-full`} /></div>
         : notes.isError ? <Notice tone="danger" title={(notes.error as StaffApiError)?.status === 404 ? "Not available to you" : "The notes could not be loaded"} action={<Button size="sm" variant="secondary" busy={notes.isFetching} onClick={() => void notes.refetch()}>Try again</Button>}>{errWords(notes.error, "notes", "read", "client")}</Notice>
           : <>
-              {keys.includes(EDIT) ? <Writer s={subject} share={keys.includes(SHARE)} draft={draft} /> : <p className="text-[13px] text-text-muted" data-notes-read-only>Your role can read notes but not add them.</p>}
+              {keys.includes(EDIT) ? <Writer s={subject} share={keys.includes(SHARE)} draft={draft} /> : <p className="text-sm text-text-muted" data-notes-read-only>Your role can read notes but not add them.</p>}
               <div role="region" aria-label="Notes on this client" tabIndex={0} className={`max-h-[20rem] ${BOX}`}><NoteList s={subject} notes={notes.data!.notes} mayEdit={keys.includes(EDIT)} share={keys.includes(SHARE)} /></div>
             </>}
     </section>
@@ -185,7 +185,7 @@ function Mention({ caseId, token, picked, setPicked }: { caseId: string; token: 
     <div className="space-y-2" data-note-mention>
       <div className="flex flex-wrap items-center gap-2">
         <Button ref={opener} size="sm" variant="secondary" disabled={full && !open} aria-expanded={open} aria-controls="note-mention-list" title="The people you pick are told in their notifications." onClick={() => setOpen(!open)} data-note-mention-open><FoldArrow open={open} />Mention</Button>
-        {picked.map((p) => <span key={p.staffId} className="inline-flex items-center gap-1 rounded-md border border-border px-1.5 py-0.5 text-xs" data-note-mentioned={p.staffId}>{p.name}
+        {picked.map((p) => <span key={p.staffId} className="inline-flex items-center gap-1 rounded-lg border border-border px-1.5 py-0.5 text-xs" data-note-mentioned={p.staffId}>{p.name}
           <button type="button" className="rounded px-1 text-text-muted hover:text-text focus-visible:ring-[3px] focus-visible:ring-ring/50" aria-label={`Remove ${p.name}`} onClick={() => setPicked(picked.filter((x) => x.staffId !== p.staffId))}>×</button></span>)}
       </div>
       {full ? <p className="text-xs text-text-muted" data-note-mention-full>At most 20 people.</p> : null}
