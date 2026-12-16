@@ -3,10 +3,14 @@
 // x-actor; the firm is the session's (features/case-firm-door.ts). Another firm's client or file is 404.
 import { Body, Controller, Delete, Get, HttpCode, Inject, Param, Patch, Post, Put, Req } from "@nestjs/common";
 import { CaseRead } from "../../core.ts";
-import { PermissionKeys, staffOf, type StaffContext } from "../../platform/identity/keys.ts";
+import { PermissionKeys, problem, staffOf, type StaffContext } from "../../platform/identity/keys.ts";
 import { CorporateSetup } from "./setup.ts";
 
 type R = { platform?: StaffContext };
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+/** A malformed id is the one not-found, before the body is read (R1.10, J-10 W5; as form-additions.ts): an unknown field
+ *  on a well-formed id still answers 400 naming it. The service checks the id again and does the firm lookup. */
+const idOf = (id: string, what: string): string => (typeof id === "string" && UUID.test(id) ? id : problem(404, "Not found", `No such ${what} in your firm.`, { code: "NOT_FOUND" }));
 
 // QA-53: a runtime read is a case read (core.ts ConfigReadGuard leaves a keys-declared runtime route to PF-4's guard).
 @CaseRead()
@@ -18,13 +22,13 @@ export class CorporateClientController {
   locations(@Req() r: R, @Param("id") id: string) { return this.svc.locations(staffOf(r), id); }
 
   @Post("locations") @PermissionKeys("agent/case:edit")
-  addLocation(@Req() r: R, @Param("id") id: string, @Body() b: unknown) { return this.svc.addLocation(staffOf(r), id, b); }
+  addLocation(@Req() r: R, @Param("id") id: string, @Body() b: unknown) { return this.svc.addLocation(staffOf(r), idOf(id, "client"), b); }
 
   @Post("stream-proposal") @HttpCode(200) @PermissionKeys("agent/case:create")
-  propose(@Req() r: R, @Param("id") id: string, @Body() b: unknown) { return this.svc.propose(staffOf(r), id, b); }
+  propose(@Req() r: R, @Param("id") id: string, @Body() b: unknown) { return this.svc.propose(staffOf(r), idOf(id, "client"), b); }
 
   @Post("lmia-files") @PermissionKeys("agent/case:create")
-  open(@Req() r: R, @Param("id") id: string, @Body() b: unknown) { return this.svc.openFile(staffOf(r), id, b); }
+  open(@Req() r: R, @Param("id") id: string, @Body() b: unknown) { return this.svc.openFile(staffOf(r), idOf(id, "client"), b); }
 }
 
 @CaseRead()
@@ -39,7 +43,7 @@ export class CorporateFileController {
   summary(@Req() r: R, @Param("id") id: string) { return this.svc.summary(staffOf(r), id); }
 
   @Patch("job") @PermissionKeys("agent/case:edit")
-  job(@Req() r: R, @Param("id") id: string, @Body() b: unknown) { return this.svc.patchJob(staffOf(r), id, b); }
+  job(@Req() r: R, @Param("id") id: string, @Body() b: unknown) { return this.svc.patchJob(staffOf(r), idOf(id, "LMIA file"), b); }
 
   @Post("positions") @PermissionKeys("agent/case:edit")
   addPosition(@Req() r: R, @Param("id") id: string) { return this.svc.addPosition(staffOf(r), id); }
@@ -51,13 +55,13 @@ export class CorporateFileController {
   warnings(@Req() r: R, @Param("id") id: string) { return this.svc.warnings(staffOf(r), id); }
 
   @Post("warnings/:code/waive") @HttpCode(200) @PermissionKeys("agent/case:waive-deficiency")
-  waive(@Req() r: R, @Param("id") id: string, @Param("code") code: string, @Body() b: unknown) { return this.svc.pass(staffOf(r), id, code, b, true); }
+  waive(@Req() r: R, @Param("id") id: string, @Param("code") code: string, @Body() b: unknown) { return this.svc.pass(staffOf(r), idOf(id, "LMIA file"), code, b, true); }
 
   @Post("warnings/:code/acknowledge") @HttpCode(200) @PermissionKeys("agent/case:edit")
-  acknowledge(@Req() r: R, @Param("id") id: string, @Param("code") code: string, @Body() b: unknown) { return this.svc.pass(staffOf(r), id, code, b, false); }
+  acknowledge(@Req() r: R, @Param("id") id: string, @Param("code") code: string, @Body() b: unknown) { return this.svc.pass(staffOf(r), idOf(id, "LMIA file"), code, b, false); }
 
   @Put("step-override") @PermissionKeys("agent/case:edit")
-  place(@Req() r: R, @Param("id") id: string, @Body() b: unknown) { return this.svc.placeStep(staffOf(r), id, b); }
+  place(@Req() r: R, @Param("id") id: string, @Body() b: unknown) { return this.svc.placeStep(staffOf(r), idOf(id, "LMIA file"), b); }
 
   @Delete("step-override") @PermissionKeys("agent/case:edit")
   automatic(@Req() r: R, @Param("id") id: string) { return this.svc.clearStep(staffOf(r), id); }
