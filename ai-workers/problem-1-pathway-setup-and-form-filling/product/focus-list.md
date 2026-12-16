@@ -193,3 +193,4 @@ The item cell names the R1 items the rows extend (P-733 format); these rows are 
 | R1.82 | QA-1240-FIX | Lead 1 | record the previous edition's accepted-until date at the impact review's accept (tick box, IRCC quote), API check + browser step; then QA-1241-FIX |
 | R1.72 | QA-1241-FIX | Lead 1 | partial move: open filings to the new release, submitted ones keep theirs (pin chain), `nothing_open` refusal, panel and c95 checks |
 | R1.80 | IR-2e | Lead 1 | part 2 (P-1019): employer names and the finished story's officer line lose "(Sample)", reset renames with audit, walk readers by data; excluded: "Team (Sample)" and "Letter of invitation (Sample)" |
+| R1.62, R1.56 | QA1321-INVOICE-CASE | Lead 1 | QA1321-INVOICE-CASE (API: caseId on a draft + PUT case; screen: Case picker on the draft detail, reused by FO-7s1 part 2's builder); from qa QA-1321 Major |
