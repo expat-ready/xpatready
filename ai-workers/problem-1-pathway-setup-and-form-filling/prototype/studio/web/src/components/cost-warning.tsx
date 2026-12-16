@@ -26,8 +26,8 @@ export function CostWarning({ check, busy, error, onContinue, onCancel }: { chec
         </dl>
         <ul className="space-y-2" aria-label="Limits this start passes">
           {check.over.map((o) => (
-            <li key={o.limit} className="flex gap-2 rounded-lg border border-[color:var(--warn,#b45309)]/40 px-3 py-2" data-cost-limit={o.limit}>
-              <AlertTriangle aria-hidden className="mt-0.5 size-4 shrink-0 text-[color:var(--warn,#b45309)]" />
+            <li key={o.limit} className="flex gap-2 rounded-lg border border-warn/40 px-3 py-2" data-cost-limit={o.limit}>
+              <AlertTriangle aria-hidden className="mt-0.5 size-4 shrink-0 text-text-warn" />
               <span><strong>{LIMIT_NAMES[o.limit]}.</strong> {o.words}</span>
             </li>
           ))}

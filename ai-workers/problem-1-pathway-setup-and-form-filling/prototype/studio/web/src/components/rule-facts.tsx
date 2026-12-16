@@ -50,7 +50,7 @@ function FactRow({ combinationId, f, types, canAuthor, onWorkedOut }: { combinat
     catch (e) { setErr((e as Error).message); } finally { setBusy(false); }
   };
   return (
-    <li className="space-y-1 rounded-md border border-border p-2 text-sm" data-rule-fact={f.fact}>
+    <li className="space-y-1 rounded-lg border border-border p-2 text-sm" data-rule-fact={f.fact}>
       <div className="flex flex-wrap items-center justify-between gap-2">
         <span className="min-w-0 break-words"><span className="font-medium">{f.rules[0]?.sentence}</span>{f.rules.length > 1 ? <span className="text-text-muted"> (and {f.rules.length - 1} more)</span> : null}<span className="block break-all text-xs text-text-muted">reads {f.fact}</span></span>
         {f.waitingProposal ? <Link className="text-xs text-text-link underline" to="/review/proposals">Proposed: waits on To review › Proposals</Link>
