@@ -1,0 +1,111 @@
+// FILM-SCENE7-HANDOFF (R1.80; QA-1361): what each Film 1 scene must show, read by the recorder (capture-demo.ts) and by
+// its check (tests/check_film_scene7.ts), so the two cannot drift.
+//  * SCREENS: one expected screen per scene of product/design/demo-script-2026-12.md. After a scene's step, the recorder
+//    looks for it; a scene whose screen is missing is FAIL with the reason (QA-1361: scene 7 filmed a staff notice, the
+//    step swallowed its own wait, and the scene read PASS). A step's own waits are how it gets there; this is the proof.
+//  * askedOnce: scene 7 as a signed-in staff member opens the client's questions. Signed in, the case page's client
+//    hand-off is words only (QA-1302, web/src/runtime/hand-off.tsx: no staff-facing button where the client acts, and a
+//    signed-in person is never switched), so the officer does what the firm does: Own links and privacy › Send… for an
+//    adult on the case, then the family member opens the emailed link (/link#t=…), asks for a code, enters it, and sees
+//    "Your questions": one part at a time, "Why we ask" beside a question, the part's saved state. Nothing is answered
+//    (the golden copy's answers stay as they are); the link and code mails are read from the demo inbox (SI-20).
+import type { Page } from "playwright";
+
+/** The script's scenes table: number, scene, URL (product/design/demo-script-2026-12.md, "## Scenes"; moved here from
+ *  capture-demo.ts unchanged, so its check reads the same scenes). */
+const cells = (l: string) => l.trimStart().startsWith("|") ? l.trim().replace(/^\||\|$/g, "").split("|").map((x) => x.trim()) : [];
+export function scenesOf(text: string): { n: number; scene: string; url: string }[] {
+  let header: string[] | null = null, inScenes = false; const out: { n: number; scene: string; url: string }[] = [];
+  for (const line of text.split("\n")) {
+    if (line.startsWith("## ")) { inScenes = line.trim() === "## Scenes"; continue; }
+    const c = cells(line); if (!inScenes || !c.length) continue;
+    if (!header) { header = c; continue; }
+    if (/^[-:\s]*$/.test(c.join(""))) continue;
+    const r = Object.fromEntries(header.map((h, i) => [h, c[i] ?? ""]));
+    out.push({ n: Number(r["#"]), scene: r.Scene, url: r["URL on the golden copy"] });
+  }
+  return out;
+}
+
+/** Review r1 I2: "visible" in Playwright means it has a size, not that the viewer sees it; a section always on the case
+ *  page (#forms) must also be inside the window, or scene 6's frame would pass as scene 8's. */
+const inView = async (p: Page, sel: string, ms: number) => (await shows(p, sel, ms)) && (await p.locator(sel).first().evaluate((e) => {
+  const r = e.getBoundingClientRect(); return r.bottom > 0 && r.top < window.innerHeight && r.right > 0 && r.left < window.innerWidth;
+}).catch(() => false));
+type Screen = { what: string; seen: (p: Page) => Promise<boolean> };
+const path = (p: Page, re: RegExp) => { try { return re.test(new URL(p.url()).pathname); } catch { return false; } };
+const shows = async (p: Page, sel: string | RegExp, ms: number) => {
+  const l = typeof sel === "string" ? p.locator(sel).first() : p.getByText(sel).first();
+  return l.waitFor({ state: "visible", timeout: ms }).then(() => true, () => false);
+};
+
+/** The screen each scene must end on, in the script's words. `ms`: how long a screen may still be drawing. */
+export const SCREENS: Record<number, (ms: number) => Screen> = {
+  1: (ms) => ({ what: "the pricing page with \"Start free trial\"", seen: async (p) => path(p, /^\/pricing$/) && await shows(p, "[data-start]", ms) }),
+  2: (ms) => ({ what: "Home of the signed-in firm", seen: async (p) => path(p, /^\/home$/) && await shows(p, "main h1, main h2", ms) }),
+  3: (ms) => ({ what: "the prospect with its conflict check \"No conflict\"", seen: async (p) => path(p, /^\/front-office\/prospects\/[^/]+$/) && await shows(p, "[data-conflict-panel]", ms) && await shows(p, /No conflict/, ms) }),
+  4: (ms) => ({ what: "the retainer, sent", seen: async (p) => path(p, /^\/front-office\/retainers\//) && (await p.locator("[data-retainer-status]").filter({ hasText: "Sent" }).first().waitFor({ timeout: ms }).then(() => true, () => false)) }),
+  5: (ms) => ({ what: "the client's signing link at \"Agree to sign electronically\"", seen: async (p) => path(p, /^\/sign\//) && await shows(p, /Agree to sign electronically/, ms) }),
+  6: (ms) => ({ what: "the family's case page", seen: async (p) => path(p, /^\/cases\/[^/]+$/) && await shows(p, "[data-case-section]", ms) }),
+  // "✓ Saved" shows only on a part that already has answers (questionnaire.tsx, the part's status): the golden family has
+  // answered every part, so the scene's frame carries it (review r1 Nit).
+  7: (ms) => ({ what: "the client's questions on their link: one part, \"Why we ask\" beside a question, its saved state", seen: async (p) =>
+    path(p, /^\/link$/) && await shows(p, /^These are your own questions\./, ms) && await shows(p, "[data-why-we-ask]", ms) && await shows(p, /^Part \d+ of \d+ · /, ms) && await shows(p, /^✓ Saved$/, ms) }),
+  8: (ms) => ({ what: "the case's Forms, in the window", seen: async (p) => path(p, /^\/cases\/[^/]+$/) && await inView(p, "#forms", ms) }),
+  9: (ms) => ({ what: "Submission's \"Prepared by · Reviewed by\", in the window", seen: async (p) => path(p, /^\/cases\/[^/]+$/) && await inView(p, "[data-prepared-reviewed]", ms) }),
+  10: (ms) => ({ what: "the Submission section, in the window", seen: async (p) => path(p, /^\/cases\/[^/]+$/) && await shows(p, "#review", ms) && await inView(p, "[data-submission]", ms) }),
+  11: (ms) => ({ what: "My account › Trust with Verify now", seen: async (p) => path(p, /^\/platform\/trust$/) && await shows(p, "[data-trust-verify]", ms) }),
+  12: (ms) => ({ what: "the \"Next: AI workers\" title card", seen: async (p) => shows(p, /^Next: AI workers$/, ms) }),
+};
+
+/** null when scene n's screen shows; else what is missing (a scene with no expected screen is missing one, too). */
+export async function missingScreen(p: Page, n: number, ms = 10_000): Promise<string | null> {
+  const s = SCREENS[n]?.(ms);
+  if (!s) return `scene ${n} has no expected screen in tests/demo/scene-screens.ts`;
+  return (await s.seen(p).catch(() => false)) ? null : `expected screen missing: ${s.what} (at ${p.url()})`;
+}
+
+/** The recorder's verdict for one scene: PASS only with no failed step, no demo chrome, no page error and its screen shown. */
+export const sceneVerdict = (r: { failed: string; chrome: string[]; errors: string[]; missing: string | null }): "PASS" | "FAIL" =>
+  !r.failed && !r.chrome.length && !r.errors.length && !r.missing ? "PASS" : "FAIL";
+
+type Mail = { kind?: string; link?: string; body?: string };
+/** Scene 7 (see the top). `base`: the copy's address; `family`: the family case id; `inbox`: the demo inbox by address. */
+export async function askedOnce(p: Page, o: { base: string; family: string; hold: (ms?: number) => Promise<void>; inbox: (address: string) => Promise<Mail[]>; address: string }): Promise<string[]> {
+  const notes: string[] = [];
+  const until = async <T>(f: () => Promise<T | null>, ms: number): Promise<T | null> => { for (const end = Date.now() + ms; Date.now() < end;) { const v = await f(); if (v) return v; await new Promise((r) => setTimeout(r, 500)); } return null; };
+  if (!path(p, new RegExp(`^/cases/${o.family}$`))) await p.goto(`${o.base}/cases/${o.family}`);
+  // QA-1302 kept: signed in, the client's hand-off is words only (no button that would switch this person).
+  const hand = p.locator('[data-handoff="client"]').first(); await hand.waitFor({ timeout: 60_000 });
+  if ((await hand.getAttribute("data-handoff-words-only")) === null || (await hand.locator("[data-handoff-button]").count())) throw new Error("the case page offers a signed-in person the client's hand-off button (QA-1302)");
+  const panel = p.locator('section[aria-labelledby="own-links"]'); await panel.waitFor({ timeout: 60_000 });
+  const row = panel.locator("tr[data-person]").filter({ has: p.getByRole("button", { name: "Send…" }) }).first();
+  await panel.locator("tr[data-person]").first().waitFor({ timeout: 60_000 });   // the table loads after the panel
+  if (!(await row.waitFor({ timeout: 10_000 }).then(() => true, () => false))) throw new Error("Own links and privacy has no adult with Send… on this case");
+  const who = (await row.locator("td").first().locator("span").first().innerText()).trim();
+  await row.scrollIntoViewIfNeeded(); await o.hold(1_500);
+  await row.getByRole("button", { name: "Send…" }).click();
+  const d = p.getByRole("dialog", { name: `Send to ${who}` }); await d.waitFor({ timeout: 15_000 });
+  await d.getByLabel(/email/).fill(o.address); await o.hold(1_000);
+  await d.getByRole("button", { name: `Send to ${who}` }).click(); await d.waitFor({ state: "detached", timeout: 15_000 });
+  await o.hold(1_500);
+  const link = await until(async () => (await o.inbox(o.address)).find((m) => m.kind === "link" && /#t=/.test(m.link ?? ""))?.link ?? null, 20_000);
+  if (!link) throw new Error(`no link mail for ${who} in the demo inbox`);
+  await p.goto(`${o.base}/link${link.slice(link.indexOf("#"))}`);
+  const ask = p.getByRole("button", { name: "Send me a code" }); await ask.waitFor({ timeout: 30_000 }); await o.hold(1_500); await ask.click();
+  const code = await until(async () => { const m = /code is (\d{3}) ?(\d{3})/.exec((await o.inbox(o.address)).find((x) => x.kind === "code")?.body ?? ""); return m ? m[1] + m[2] : null; }, 20_000);
+  if (!code) throw new Error(`no code mail for ${who} in the demo inbox`);
+  await p.getByLabel(/^Code/).fill(code); await o.hold(800);
+  await p.getByRole("button", { name: "Continue" }).click();
+  const consent = p.getByRole("button", { name: "Continue to my questions" });
+  if (await consent.waitFor({ timeout: 15_000 }).then(() => true, () => false)) { await o.hold(2_000); await consent.click(); notes.push("the family member agreed to who sees their answers"); }
+  await p.getByText(/ of \d+ parts done$/).first().waitFor({ timeout: 30_000 }); await o.hold(2_000);
+  // One part: the first not done, else the first (a golden family has answered: its saved state shows).
+  const start = p.getByRole("button", { name: /^(Start|Continue where you left off)/ });
+  if (await start.count()) await start.first().click(); else await p.locator("main ul li button").first().click();
+  await p.locator("[data-why-we-ask]").first().waitFor({ timeout: 30_000 });
+  await p.locator("[data-why-we-ask] summary").first().click().catch(() => undefined);   // "Why we ask" opened beside its question
+  await o.hold(3_500);
+  notes.unshift(`signed in: the client's hand-off read as words only (QA-1302); Own links and privacy › Send… to ${who} (a Sample address); their emailed link › code › Your questions`);
+  return notes;
+}
