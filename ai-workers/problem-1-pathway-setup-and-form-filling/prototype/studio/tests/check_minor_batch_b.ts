@@ -64,4 +64,17 @@ const src = (p: string) => readFileSync(fileURLToPath(new URL(`../web/src/${p}`,
   ok("QA-413 fail side: a long unbroken name still breaks (break-word), so the table keeps to its scroll box", nameCells.every((c) => c.includes(B.NAME_CELL_WRAP)) && /relative overflow-x-auto/.test(s));
 }
 
+// ---- QA-412
+{
+  const sponsor = { applicants: [], owner: { subject: "sponsor", label: "Sample Sponsor S" } };
+  ok("QA-412 FIX: a co-filed sponsorship (no applicants) is named by its owner, the sponsor", B.filingWho(sponsor, "A person") === "Sample Sponsor S" && B.filingWho(sponsor, "this") === "Sample Sponsor S");
+  ok("QA-412 fail side: a filing with an applying person is named by them; one with nothing known keeps the fallback",
+    B.filingWho({ applicants: [{ label: "Sample Child", mode: "declared_only" }, { label: "Sample Principal S", mode: "applying" }] }, "A person") === "Sample Principal S"
+    && B.filingWho({ applicants: [], owner: null }, "A person") === "A person"
+    && B.filingWho({ applicants: [{ label: "Sample Spouse", subject: "s", mode: "applying" }, { label: "Sample Principal S", subject: "p", mode: "applying" }], owner: { subject: "p", label: "Sample Principal S" } }, "this") === "Sample Principal S");
+  const mainWho = (f: { applicants: { label: string; mode?: string }[] }) => f.applicants.find((a) => a.mode === "applying")?.label ?? f.applicants[0]?.label ?? "A person";
+  ok("QA-412 main: main names the sponsor's filing \"A person\" (fails the FIX test)", mainWho(sponsor) === "A person");
+  ok("QA-412 WIRED: submission.tsx and forms.tsx name a filing through filingWho", /filingWho\(f, "A person"\)/.test(src("runtime/submission.tsx")) && /filingWho\(f, "this"\)/.test(src("runtime/forms.tsx")));
+}
+
 process.exit(summary() ? 1 : 0);

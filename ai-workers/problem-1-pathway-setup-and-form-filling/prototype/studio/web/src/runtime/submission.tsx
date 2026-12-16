@@ -17,10 +17,11 @@ import { MAX_DOCUMENT_BYTES, MAX_DOCUMENT_MB, mediaOf } from "../../../contracts
 import { ACCOUNT_WORDS, throughAccount } from "../../../contracts/forms";
 import { noRetryOnRefusal } from "./questionnaire";
 import { CaseFees, FeeBlock } from "./fees"; // C6.12 (B5): each submission's fees, from this same read
+import { filingWho } from "./minor-batch-b";   // MINOR-BATCH-B: QA-412
 import { HelpTip } from "@/modules/platform/help/help-tip";   // PL-9: the "?" beside this step
 
 type Applicant = { subject: string; label: string; role: string; mode: string };
-type Filing = { id: string; label: string; status: string; number: string | null; applicants: Applicant[]; group: string; record?: RecordWithReceipts; read_only?: boolean };
+type Filing = { id: string; label: string; status: string; number: string | null; applicants: Applicant[]; group: string; record?: RecordWithReceipts; read_only?: boolean; owner?: { subject: string; label?: string } | null };
 type Group = { id: string; kind: string; label?: string; filings: string[] };
 type PrepareView = { derived: boolean; reference: string; version: string | number; portal: string | null; filings: Filing[]; groups: Group[]; tasks?: CaseTaskView[]; why?: string };
 
@@ -28,7 +29,8 @@ const STATUS: Record<string, { words: string; tone: string }> = {
   not_started: { words: "Not started", tone: "neutral" }, ready_to_file: { words: "Ready to file", tone: "info" }, submitted: { words: "Submitted", tone: "ok" },
 };
 const statusOf = (s: string) => STATUS[s.toLowerCase()] ?? { words: s.toLowerCase().replace(/_/g, " "), tone: "neutral" };
-const whoOf = (f: Filing) => f.applicants.find((a) => a.mode === "applying")?.label ?? f.applicants[0]?.label ?? "A person";
+/** QA-412: a co-filed sponsorship has no applicants; it is named by its owner, the sponsor. */
+const whoOf = (f: Filing) => filingWho(f, "A person");
 // A calendar date is shown as the date it is, in any browser's time zone (break m on #924: UTC+14 showed the next day).
 const day = (d: string) => new Date(`${d}T12:00:00Z`).toLocaleDateString("en-CA", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" });
 const when = (at: string) => new Date(at).toLocaleString("en-CA", { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" });

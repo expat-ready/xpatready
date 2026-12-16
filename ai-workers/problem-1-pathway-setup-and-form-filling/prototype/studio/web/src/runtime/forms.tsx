@@ -22,6 +22,7 @@ import { FoldOut } from "@/components/fold-out";
 import { sheetPath, STATE_WORDS } from "./answer-sheet"; // C7.3 (QA-317): the Online line opens its answer sheet
 import { formStatus } from "./form-status"; // IR-10: one status per form, the evidence in its drawer
 import { FormView, useViewFormOn, ViewFormButton } from "./form-view"; // B170d-1: the copy's pages, read-only
+import { filingWho } from "./minor-batch-b";   // MINOR-BATCH-B: QA-412, QA-288
 import { HelpTip } from "@/modules/platform/help/help-tip";   // PL-9: the "?" beside this step
 
 const when = (at: string) => new Date(at).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
@@ -66,7 +67,7 @@ type PrepareFilings = { filings?: { id: string; status: string; applicants: { su
  *  rows of a person on no current filing stay at the end, as before. */
 function byFiling(forms: CaseForm[], p: PrepareFilings | undefined) {
   const filings = p?.filings ?? [];
-  const groups = filings.map((f) => ({ filing: f.id as string | null, recorded: f.status === "submitted", owner: f.applicants.find((a) => a.subject === f.owner?.subject)?.label ?? f.applicants[0]?.label ?? "this",
+  const groups = filings.map((f) => ({ filing: f.id as string | null, recorded: f.status === "submitted", owner: filingWho(f, "this"),   // QA-412: the sponsor's co-filed filing by the sponsor's name
     forms: forms.filter((x) => f.applicants.some((a) => a.subject === x.subject_id)) }));
   // Breaker m5: once any filing of the case is recorded, nothing on it is added or removed (the server's rule, C8.2-9).
   if (filings.some((f) => f.status === "submitted")) for (const g of groups) g.recorded = true;

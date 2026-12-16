@@ -45,3 +45,12 @@ export function rowChangeWords(c: FilingChange, day: (at: string) => string, nam
  *  name with no space still breaks so the table keeps to its own scroll box. */
 export const NAME_CELL_WRAP = "[overflow-wrap:break-word]";
 
+// ---- QA-412
+/** QA-412: whose filing it is, by name: its owner among its applicants (its principal applicant), else its applying
+ *  person, else its first applicant, else its owner's own label (a co-filed sponsorship has no applicants; its owner is
+ *  the sponsor), else the caller's fallback. */
+export function filingWho(f: { applicants: { label: string; mode?: string; subject?: string }[]; owner?: { subject?: string; label?: string } | null }, fallback: string): string {
+  return f.applicants.find((a) => a.subject && a.subject === f.owner?.subject)?.label ?? f.applicants.find((a) => a.mode === "applying")?.label
+    ?? f.applicants[0]?.label ?? f.owner?.label ?? fallback;
+}
+
