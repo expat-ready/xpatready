@@ -117,3 +117,55 @@ guard is 21/0, the "delete its LEFT line" message, the look-alike fail case, the
 breaker round is reported as `break-report.md` gives it (m1 fixed, m2 carried to PL-11b).
 
 Reviewer: Approve 31e267da2fd71d3cdfce34099da0753be8021716
+
+## Part 4, round 1
+
+0 Important, 1 Nit, 1 Pre-existing
+
+Full review of head `09b2bd7ff2fc42b5a4f220dcb2a296737f42217a` against base `ea3ec0153b`. I read main's files with `git show`, and
+nothing in the shared tree was edited. Isolated copy `rv22c4` on :4447, AI_LIVE=off, US$0, stopped afterwards. Not a risky PR: no
+money, permissions, schema or CI change.
+
+**Checks I ran.** `check_pl22_tokens_guard.ts` 23/0 · `check_w1_level_tokens.ts` 31/0 · `check_pl10_tokens.ts` 76/0 ·
+`check_pl22b_components.ts` 20/0 · `tokens.mjs --check` PASS · `count-hex.mjs` 14 ≤ 14 · `type-scale.mjs` PASS · `tsc -p web` exit 0 ·
+`graph.mjs` exit 0. Browser suites on fresh copies: `check_w1_visual_system.cjs` 24/24 · `check_w1_structure_browser.cjs` 154/154 ·
+`check_qa1313…` 21/21 · `check_pf13_branding_browser.ts` 41/41. Journey: `journey-test-reviewer-2026-12-16-part4.md`.
+
+**Judgements asked for.**
+1. **levels.css into the token file: right.** Since PL-10 the token file is the one colour source, and `tokens.css` is generated from
+   it, never edited by hand. PL-22b moved the AI violet the same way. The PR names the supersession of the design note's B3 line
+   (`design/production-look-patterns-2026-12.md` §6) instead of making it silently. Question for the Lead: record it in the
+   ledger (`screens/PL-22a/ui-decision-ledger.md` PC-09 still reads "current").
+2. **`client-*` tokens: right shape.** They alias `email.color.*` and carry no dark value, so the previews stay light in both themes,
+   as `bg-white` and the raw hex did on main. In dark, all three previews and the image boxes compute to white with `#1f2933` text,
+   and axe finds 0 contrast issues. `client-mark` is raw, with a stated reason.
+3. **Tailwind emission.** In `web/src` there is no other theme colour named at run time: the only template-built `var(--…)` names are
+   `--color-primary` and layout variables, and no `var(--lv…)` or `var(--pw-accent…)` reader is left. Computed colours against
+   main's `levels.css` in light and dark: all 4 level colours, `lv1-t`, `lv1-b` and the 4 accents (iron `#8a99a8` in dark) match.
+   The stripes draw. The only differences are Nit 1.
+4. **`colourProblem(typed, neutral)`: fine.** All 4 callers (`branding-page.tsx:93,94,105,133`) pass `d.neutral.colour`. The tests
+   pass the server's `NEUTRAL_COLOUR`, and `check_pf13_branding_browser.ts:103` pins the words. The words on screen are unchanged
+   (J1).
+5. **Guard cases: sound.** The part-4 planted file each fails as a swept finding (`check_pl22_tokens_guard.ts:90-91`), and the
+   `LEFT`-is-only-the-embed case (`:92`) would fail if an area line came back. Round 2 Nit 1 from part 3 (rise cases with a file key)
+   holds through `grow` (`:77`): the rise cases now run against the embed and pass.
+
+**Findings.**
+1. **Nit**, `web/src/styles/tokens.css:170-174` (from `tokens.tokens.json` `color.lv2-t`, `lv3-t`, `lv2-b`, `lv3-b`). Bug class:
+   theme variable dropped when unused. No page uses these four, so in the light theme they do not exist at run time
+   (`var(--color-lv2-t)` computes to the inherited colour), while the dark block (`:233-237`) does define them. On main, `--lv2-t`
+   and the others were always on `:root`, so the PR body's "as before" is not quite right. Nothing on screen changes today, but a
+   later inline `style` reading one of them would draw in dark and silently fail in light: the same trap as the stripe. Fix: drop
+   the four until a page needs them, or name them once in a source; and correct the PR body's line.
+2. **Pre-existing**, `web/src/modules/platform/branding/branding-page.tsx:189`. Bug class: focus lost on save. The
+   `<fieldset disabled={busy}>` disables the focused field during a save, so a keyboard user ends on `<body>` (WCAG 2.4.3). The
+   line is not in this diff. Log it for PL-11b (accessibility fixes).
+
+**PR body.** Its checks match my runs, with two small differences: qa1313 reads 21/21 here, not 22/22, and Nit 1's "as before".
+
+**Questions (left-out work).** Record B3's supersession in the PL-22a ledger, as in judgement 1.
+
+**Journey score: 9.5 / 10** (pass). Not checked: a real screen reader, and an intended user's walk (D17 and D20 stay with the
+founder).
+
+Reviewer: Approve 09b2bd7ff2fc42b5a4f220dcb2a296737f42217a
