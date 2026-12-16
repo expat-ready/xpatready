@@ -25,7 +25,7 @@ import { HandOff, handName, handedFrom } from "./hand-off"; // BK-4c
 import { isFirmStaff } from "@/lib/simulated-people"; // BK-4c
 import { TRAVEL_DOCUMENT_LINE } from "../../../engine/runtime/country-lists"; // PL-16
 import { personRank } from "../../../engine/runtime/person-rank"; // QA439-DECIDERS-FIRST: one order with the engine
-import { invalidBoxes } from "./minor-batch-b";   // MINOR-BATCH-B: QA-1320
+import { focusNewEntry, invalidBoxes } from "./minor-batch-b";   // MINOR-BATCH-B: QA-1320, QA-1141
 import { HelpTip } from "@/modules/platform/help/help-tip";   // PL-9: the "?" beside this step
 
 /** PL-16 (review round 2 N2): a saved answer not on the pick list. A passport read's code ("ISR") is shown by its country's name; anything else is named as off the list, short enough for a phone. */
@@ -603,6 +603,7 @@ function SqrPart({ view, index, go, order }: { view: View; index: number; go: (i
   const [status, setStatus] = React.useState<"idle" | "saving" | "saved" | "failed">("idle");
   const [summary, setSummary] = React.useState(false);
   const [removing, setRemoving] = React.useState<string | null>(null);
+  const list = React.useRef<HTMLDivElement>(null);   // QA-1141
   const summaryRef = React.useRef<HTMLDivElement>(null);
   const [focusSummary, setFocusSummary] = React.useState(0);
   React.useEffect(() => { if (focusSummary) summaryRef.current?.focus(); }, [focusSummary]);
@@ -675,7 +676,9 @@ function SqrPart({ view, index, go, order }: { view: View; index: number; go: (i
   async function addRow() {
     if (adding) return;
     setAdding(true);
-    try { await io.addRow(caseId, part.subjectId, part.section); await refresh(); } catch (e) { toast.push({ tone: "danger", text: refusal(e) }); }
+    const before = list.current?.querySelectorAll("[data-entry]").length ?? 0;
+    // QA-1141: focus goes to the new entry's first field, never back to the page.
+    try { await io.addRow(caseId, part.subjectId, part.section); await refresh(); focusNewEntry(() => list.current, before); } catch (e) { toast.push({ tone: "danger", text: refusal(e) }); }
     setAdding(false);
   }
   async function removeRow(row: string) {
@@ -733,16 +736,16 @@ function SqrPart({ view, index, go, order }: { view: View; index: number; go: (i
         {!asked.length ? <Notice tone="info" title="Nothing to answer here for now">Your earlier answers mean these questions are not needed. Press Save and continue.</Notice> : null}
         {single.map((q) => field(q))}
         {grouped.length ? (
-          <div className="space-y-3">
+          <div ref={list} className="space-y-3">
             <GroupIntro questions={[...grouped, ...laterOfList.flatMap((s) => s.questions.filter((q) => q.group && !q.hidden))]} />
             {listed1 ? <NoneApply caseId={caseId} s={part} onAdd={() => void addRow()} adding={adding} />
               : !rows.length ? <Notice tone="info" title="No entries yet">Entries are added in the part before this one. With none, press Save and continue.</Notice> : null}
             {rows.map((r) => (
-              <section key={r.row} aria-label={`Entry ${r.index + 1}`} className="space-y-4 rounded-xl border border-border bg-surface-raised p-4">
+              <section key={r.row} aria-label={`Entry ${r.index + 1}`} className="space-y-4 rounded-xl border border-border bg-surface-raised p-4" data-entry>
                 <div className="flex items-center justify-between gap-2">
                   <h2 className="text-sm font-semibold">Entry {r.index + 1}</h2>
                   {!listed1 ? null : removing === r.row ? (
-                    <span className="flex items-center gap-2 text-xs">Remove this entry?<Button type="button" size="sm" variant="destructive" onClick={() => void removeRow(r.row)}>Remove</Button><Button type="button" size="sm" variant="ghost" onClick={() => setRemoving(null)}>Keep</Button></span>
+                    <span className="flex items-center gap-2 text-xs">Remove this entry?{/* QA-1141: the safe choice first, with the focus on it */}<Button type="button" size="sm" variant="ghost" autoFocus onClick={() => setRemoving(null)}>Keep</Button><Button type="button" size="sm" variant="destructive" onClick={() => void removeRow(r.row)}>Remove</Button></span>
                   ) : <Button type="button" size="sm" variant="ghost" onClick={() => setRemoving(r.row)}><Trash2 aria-hidden />Remove</Button>}
                 </div>
                 {!r.fits ? <Notice tone="warn" title="This entry does not fit on the form">The form has room for {grouped[0].capacity} entries. Keep it here: your officer adds it on an extra sheet.</Notice> : null}

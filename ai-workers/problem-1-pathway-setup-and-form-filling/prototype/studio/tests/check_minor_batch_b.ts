@@ -120,4 +120,24 @@ const src = (p: string) => readFileSync(fileURLToPath(new URL(`../web/src/${p}`,
   ok("QA-386 WIRED: sign-steps.tsx words the header and the mailing step through paperHeader and mailStep", /paperHeader\(/.test(s) && /mailStep\(s\.words, recorded\)/.test(s) && !/It is not recorded in the product yet/.test(s));
 }
 
+// ---- QA-1141
+{
+  // A stand-in for the list: the entry appears only on the third look (the re-render after the read), as on the page.
+  let looks = 0, focused = "";
+  const el = (name: string, kids: Record<string, unknown> = {}) => ({ name, focus: () => { focused = name; }, querySelector: (sel: string) => (sel === B.ENTRY_FIELD ? kids.field ?? null : null) });
+  const entries = () => (++looks >= 3 ? [el("entry 1", { field: el("entry 1 field") }), el("entry 2", { field: el("entry 2 field") })] : [el("entry 1", { field: el("entry 1 field") })]);
+  const root = { querySelectorAll: () => entries() } as unknown as ParentNode;
+  B.focusNewEntry(() => root, 1);
+  await new Promise((r) => setTimeout(r, 300));
+  ok("QA-1141 FIX: after Add an entry, focus goes to the new entry's first field once it is drawn", focused === "entry 2 field", { focused, looks });
+  focused = ""; looks = 0;
+  const none = { querySelectorAll: () => [el("entry 1", { field: el("entry 1 field") })] } as unknown as ParentNode;
+  B.focusNewEntry(() => none, 1, 2);
+  await new Promise((r) => setTimeout(r, 300));
+  ok("QA-1141 fail side: with no new entry drawn, focus is not moved to an older one", focused === "", focused);
+  const s = src("runtime/questionnaire.tsx");
+  ok("QA-1141 WIRED: the client's list part focuses the new entry, and the remove confirm offers Keep first with the focus on it", /focusNewEntry\(\(\) => list\.current, before\)/.test(s) && /data-entry/.test(s) && /autoFocus onClick=\{\(\) => setRemoving\(null\)\}>Keep<\/Button><Button [^>]*variant="destructive"/.test(s));
+  // Its screen check: tests/qa/minor-sweep-e4/check_qa1141_list_focus.ts (FAIL on main: focus BODY after both steps).
+}
+
 process.exit(summary() ? 1 : 0);

@@ -92,3 +92,13 @@ export function mailStep(words: string, recorded: boolean): { done: boolean; wor
   return recorded ? { done: true, words: "Recorded with the submission to IRCC." } : { done: false, words: `${words}. It is not recorded in the product yet.` };
 }
 
+// ---- QA-1141
+/** QA-1141: after "Add an entry" on a list part, focus goes to the new entry's first field (never back to the page); the
+ *  list re-renders after the read, so this tries for up to a second. */
+export const ENTRY_FIELD = "input:not([type=hidden]):not([disabled]), select:not([disabled]), textarea:not([disabled])";
+export function focusNewEntry(root: () => ParentNode | null | undefined, before: number, tries = 20): void {
+  const all = root()?.querySelectorAll<HTMLElement>("[data-entry]");
+  const last = all && all.length > before ? all[all.length - 1] : null;
+  if (last) { (last.querySelector<HTMLElement>(ENTRY_FIELD) ?? last).focus(); return; }
+  if (tries > 0) setTimeout(() => focusNewEntry(root, before, tries - 1), 50);
+}
