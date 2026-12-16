@@ -5,12 +5,12 @@ No migration, no schema, no money or permission change. No shared contract chang
 ## Explainer
 What changed: the case workspace screens (`web/src/runtime/`, 17 files) now take every colour and rounded corner from the team's token file. Corners of 6 px (Tailwind's `rounded-md`, not one of the team's 4/8/12 px) become the 8 px token. Three colour codes sat only as fallbacks inside colour variables that are always defined, so they were never drawn; they are gone. The read-only form viewer's grey backdrop was a raw colour code; it is now the muted-text colour role. The token guard from part 1 (#7245) now treats `runtime/` as swept: a raw colour or an off-token corner there fails it.
 Why: PL-22 part 3 of 3 (P-993 (3), P-994; EXPERIENCE §1): the look is set in one place. The row is split by area, one PR each (part 1's body, #7245): part 1 App, components, pages and the guard (merged); **this PR** `runtime/`; part 3 `modules/front-office/` and `modules/front-door/`; part 4 `modules/platform/` and `styles/`, the guard at zero for all of `web/src`, and the after shots at three widths.
-What could break: chips, links and boxes on the case screens have corners 2 px rounder (6 → 8 px). The form viewer's backdrop is `#737373` in light (was `#7a7a7a`) and `#a9b7c4` in dark (was `#7a7a7a` in both): a visible change in dark only. The readiness ring and the current-stage bar look exactly as before (only never-used fallbacks were removed).
+What could break: chips, links and boxes on the case screens have corners 2 px rounder (6 → 8 px). The form viewer's backdrop was `#7a7a7a` in both themes; it is now the muted-text role: `#595959` in light (`styles/index.css` sets muted text to neutral-700 in light, measured in the browser by the reviewer), a little darker, and `#a9b7c4` in dark, a lighter slate grey. Both are visible changes; the white page stays clear of it (about 7:1 in light, up from 4.2:1; about 2:1 in dark, with a plain edge and the region's border). The readiness ring and the current-stage bar look exactly as before (only never-used fallbacks were removed).
 
 ## What and why
 * `web/src/runtime/` (15 files, 18 uses): `rounded-md` → `rounded-lg` (8 px, the Lead's rule for PL-22b, 14 Dec).
 * `runtime/case-overview.tsx`: the readiness ring's stroke `var(--color-text-ok, #1a7f37)`, `var(--color-primary, #0862c5)`, `var(--color-warn, #b45309)` → the same vars without fallback; `runtime/stages.tsx`: `shadow-[inset_3px_0_0_var(--color-primary,#0862c5)]` → `…var(--color-primary)]`. All three vars are defined in both theme sheets of `styles/tokens.css`, so the fallback was never drawn.
-* `runtime/form-view.tsx`: the page backdrop `bg-[#7a7a7a]` → `bg-text-muted` (a semantic role; the palette layer is never consumed directly, per the token file's header).
+* `runtime/form-view.tsx`: the page backdrop `bg-[#7a7a7a]` → `bg-text-muted` (a semantic role; the palette layer is never consumed directly, per the token file's header). A text role used as a fill: the token file has no backdrop role; one can follow part 1's open question on non-hex colours (reviewer Nit 3).
 * `tests/check_pl22_tokens_guard.ts`: `runtime/`'s `LEFT` line deleted; a planted `rounded-md` and `#123456` in `runtime/` now fail it; the rise and fall cases take the first area still to sweep that has a `rounded-md` (they named `runtime/`); part 1's message Nit fixed (the case plants a `rounded-md` in `App.tsx` and a hex in a shared component).
 * `tests/lib/token-scan.ts`: `.scss` `//` line comments are not code (part 1 round 2 Nit); a `//` right after `:` (a URL) is kept, so a colour after a URL on the same line is still found. A fail and a pass case in the guard.
 * `tools/hex-baseline.json`: 51 → 46 (count-hex's own count).
@@ -44,7 +44,7 @@ Card: `web/src/runtime/MODULE.rows/PL-22c.md` (part 1) already names the guard.
 Reviewer and breaker round 1 on this head: running; findings and answers in the next push. Not ready for review until they are in.
 
 ## On the demo
-Open a case as the Case officer: the chips and links on the case page have slightly rounder corners (8 px). Open a form's read-only view (Forms → View): in light the grey around the page is a touch darker; in dark it is a lighter slate grey.
+Open a case as the Case officer: the chips and links on the case page have slightly rounder corners (8 px). Open a form's read-only view (Forms → View): in light the grey around the page is darker (#595959); in dark it is a lighter slate grey (#a9b7c4).
 
 ## Questions
 None new. Part 1's open questions stand (#7245).

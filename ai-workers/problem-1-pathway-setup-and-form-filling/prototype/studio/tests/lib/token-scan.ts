@@ -48,8 +48,10 @@ export function scanFile(file: string, text: string): { radii: string[]; hex: st
   const radii: string[] = [], hex: string[] = [];
   if (/\.s?css$/.test(file)) {
     let t = text.replace(/\/\*[\s\S]*?\*\//g, "");
-    // .scss also has // line comments (PL-22c round 2 Nit); a // right after ":" is a URL's (url(https://…)), so it stays.
-    if (file.endsWith(".scss")) t = t.replace(/(^|[^:])\/\/[^\n]*/gm, "$1");
+    // .scss also has // line comments (PL-22c round 2 Nit). Only a // at a line's start or after white space, ";", "{" or
+    // "}" opens one: a URL's (url(https://…), url(//cdn…)) or one inside a word or string ("a//b") stays code, so a colour
+    // after it is still found (part 2 reviewer Nit 1).
+    if (file.endsWith(".scss")) t = t.replace(/(^|[\s;{}])\/\/[^\n]*/gm, "$1");
     scanString(t, radii, hex); return { radii, hex };
   }
   const src = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true, /\.[jt]sx$/.test(file) ? ts.ScriptKind.TSX : /\.[cm]?js$/.test(file) ? ts.ScriptKind.JS : ts.ScriptKind.TS);
