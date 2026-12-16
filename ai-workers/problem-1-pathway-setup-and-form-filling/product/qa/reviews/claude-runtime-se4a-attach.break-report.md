@@ -126,3 +126,26 @@ Notes (not graded):
 * m2's stated harm, "gives no one access", is **true**. In #75 the pool user for the file's address is bound to no row, so it answers UNKNOWN_STAFF. It could open another row only if it were bound to one. This tool refuses that bind (#59-60, #67), and an invitation cannot make it either: accept refuses an address already on a staff row (`platform_staff_email_taken`), and the seeded row holds this one. Only a hand edit of the database could make it.
 
 Breaker: no open finding 201d7724da1b4eee66a4ebe03a2654bccfd44c27
+
+## Break pass on 53191e5916 (diff since 201d7724da)
+The code head is `53191e5916`, run in the working tree at `9271b6cea2`, which adds only a review record. The only tool change is in `attachArgsOf` (`tools/staging-member.ts:131-132`): `--firm` must now match `/^[A-Za-z0-9_-]{1,40}$/`, as `--actor` does. The rest of the diff is test cases. Nothing was edited, committed or pushed. My scratch databases were dropped. The one `%se4a%` database still listed is the builder's own check, running at the same time (`xr_studio_se4a_scratch_<pid>`).
+
+| # | Attempt | Exit / answer | Result |
+|---|---|---|---|
+| 1-4 | `--firm` `sample-firm`, `sample_solo`, `Sample-Firm`, 40 characters | accepted | right: the key's shape only. `Sample-Firm` and unknown keys are still exit 2 at the file check (whole-head #53) |
+| 5-21 | `--firm`: 41 characters; an address; a leading or trailing newline; a space; a trailing space; a dot; `../`; a quote; a non-ASCII dash; a Cyrillic `а`; fullwidth; zero-width; NUL; empty; `-sample-firm`; `=sample-firm` | usage (2) | every one refused. The usage line never echoes the value. JS `$` does not match before a trailing newline (checked) |
+| 22 | `--firm sample-firm --firm a@b.example.com` | accepted, firm `sample-firm` | the second value is never read or echoed (first value wins, as before) |
+| 23 | `--firm a@b.example.com --firm sample-firm` | usage (2) | refused |
+| 24-26 | CLI with `--firm` as an address, `Sample-Firm`, `sample-firm` | 2, 2, 2 | the address gives the usage line only. The others get the guard's words (local) and print no address |
+| 27 | the full breaker script once on this tree (83 attempts) | as on 201d7724da | every exit code as expected. The only flagged lines are #51-58, whose snapshot baseline had gone stale after the role section; their exit codes are right |
+| 28-29 | stress: 150 email changes, each followed at once by a dry run; 60 deactivations inside `createUser` | 2 ×210 | nothing bound, 0 audit lines |
+| 30 | under load: 3 copies of the full script, the stress loops and the branch check, all at once on :54329 | all as expected | branch check 32/32; no unexpected exit 0 |
+
+**The two unexplained exit-0 results from the whole-head run, note (a): settled. They were not a product fault.** They were not my stale baseline either; the baseline explains only the cascades after them. The cause is a mutated tool file in this shared working tree. The review records show the reviewer, in this same checkout, applying and then reverting (`git checkout`) two mutations of `attachInTask` during that window (`claude-runtime-se4a-attach.review.md`, fresh review of 201d7724da; commits 07:28:37 and 07:29:44). Each anomaly matches one mutation exactly:
+* The first anomalous run (about 07:28:08) matches "remove the email check (both places)". The email variants #40-46 gave a dry exit 0, and the email change in race #63 was bound. Status checks were still intact: the deactivation in race #62 was refused.
+* The second anomalous run matches "remove the re-checks under the lock". The email pre-checks (#40-46) held, but a row deactivated after the pre-check (race #62) was bound.
+* The unmutated code was correct in all 13 full runs, in 420 stress iterations and under load. Lesson for the record: a breaker run must use its own clean checkout (or `git worktree`), never a tree in which a reviewer is mutating files.
+
+**Findings: none (0 Blocker, 0 Major, 0 Minor).** The new `--firm` check closes the echo path the fresh review named (F-4) and opens nothing. Every earlier "held" result still holds. Notes (b) and (c) and the m2 answer from the whole-head run are unchanged.
+
+Breaker: no open finding 53191e5916173172ee02aea69412dc861832dfb3
