@@ -977,7 +977,7 @@ function AgentView({ view }: { view: View }) {
             sticky "On this page" index (--case-jump, set by case-index.tsx), never under them; elsewhere 1rem as before. */}
         <div className="sticky top-[var(--case-jump,1rem)] max-h-[calc(100vh_-_var(--case-jump,1rem)_-_1rem)] overflow-y-auto pr-1 text-sm">
           {mine.map((s) => (
-            <a key={s.section} href={`#s-${who}-${s.section}`} className="flex items-center justify-between gap-2 rounded-md px-2 py-1 hover:bg-text/5">
+            <a key={s.section} href={`#s-${who}-${s.section}`} className="flex items-center justify-between gap-2 rounded-lg px-2 py-1 hover:bg-text/5">
               <span className="truncate" title={s.title}>{s.title}</span>
               {s.missing.length ? <span className="text-xs text-text-muted" title={`${s.missing.length} required question(s) not answered`}>{s.missing.length}</span> : <Check className="size-3 text-text-ok" aria-label="Every required question answered" />}
             </a>

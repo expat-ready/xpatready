@@ -185,7 +185,7 @@ function Mention({ caseId, token, picked, setPicked }: { caseId: string; token: 
     <div className="space-y-2" data-note-mention>
       <div className="flex flex-wrap items-center gap-2">
         <Button ref={opener} size="sm" variant="secondary" disabled={full && !open} aria-expanded={open} aria-controls="note-mention-list" title="The people you pick are told in their notifications." onClick={() => setOpen(!open)} data-note-mention-open><FoldArrow open={open} />Mention</Button>
-        {picked.map((p) => <span key={p.staffId} className="inline-flex items-center gap-1 rounded-md border border-border px-1.5 py-0.5 text-xs" data-note-mentioned={p.staffId}>{p.name}
+        {picked.map((p) => <span key={p.staffId} className="inline-flex items-center gap-1 rounded-lg border border-border px-1.5 py-0.5 text-xs" data-note-mentioned={p.staffId}>{p.name}
           <button type="button" className="rounded px-1 text-text-muted hover:text-text focus-visible:ring-[3px] focus-visible:ring-ring/50" aria-label={`Remove ${p.name}`} onClick={() => setPicked(picked.filter((x) => x.staffId !== p.staffId))}>×</button></span>)}
       </div>
       {full ? <p className="text-xs text-text-muted" data-note-mention-full>At most 20 people.</p> : null}

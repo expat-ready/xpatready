@@ -19,7 +19,7 @@ export function StillNeededList({ data, headingId = "still-needed", action }: { 
           {people.length > 1 || data.scope === "family" ? <h3 className="text-base font-semibold" dir="auto">{label}</h3> : null}
           <ul className="flex flex-col gap-2">
             {data.items.filter((i) => i.person.subject_id === subject).map((i) => (
-              <li key={i.id} className="flex flex-col gap-1 rounded-md border border-border bg-surface px-3 py-2" data-still-needed-item={i.kind} data-still-needed-id={i.id}>
+              <li key={i.id} className="flex flex-col gap-1 rounded-lg border border-border bg-surface px-3 py-2" data-still-needed-item={i.kind} data-still-needed-id={i.id}>
                 <span className="text-base font-medium [overflow-wrap:anywhere]" dir="auto">{i.label}</span>
                 {i.questions.length > 1 ? (
                   <FoldOut className="text-sm" data-still-needed-questions={i.questions.length} summaryClassName="min-h-11 content-center text-text-link underline" summary="Show the questions">
