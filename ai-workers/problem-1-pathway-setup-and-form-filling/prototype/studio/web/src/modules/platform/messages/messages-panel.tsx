@@ -10,8 +10,8 @@ import { CHANNEL, CLASS, EVENT, MessagePage, purposeWords, reasonWords, STATE, w
 
 export type Subject = { kind: "LEAD" | "FO_PERSON" | "CASE_PARTY"; id: string };
 /** QA-1061: what the card holds, beside a mailbox's Emails card on the lead page. */
-export const MESSAGES_HOLD = "Emails this app sent to this person, from any of their leads. Emails from a connected mailbox, and replies to them, are under Emails.";
-export const MESSAGES_EMPTY = "No emails sent from this app yet.";
+export const MESSAGES_HOLD = "Messages this app sent to this person, by email or WhatsApp, from any of their leads. Emails from a connected mailbox, and replies to them, are under Emails.";
+export const MESSAGES_EMPTY = "No messages sent from this app yet.";
 
 function Row({ m, focusRef }: { m: Message; focusRef?: React.Ref<HTMLLIElement> }) {
   const s = STATE[m.state] ?? { word: "Unknown", tone: "neutral" }, why = reasonWords(m.stateReason);
