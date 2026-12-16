@@ -1,8 +1,8 @@
 # State — one page (rewritten by the tech lead, P-188; the history is git)
 
-current_lead: local_539ef04d-0068-4a24-8964-13afb4c59ece Lead 4 · 15 Dec 22:12 IST (took over from Lead 3 local_793820dd, context 74%; hand-over: side-session-notes …/lead3-to-lead4-handover-2215.md)
+current_lead: local_9dd890c1-109f-413a-8b18-0eb578264eb2 Lead 1 · 16 Dec 10:26 IST (new account; Lead 4 local_539ef04d ended at the switch; hand-over: the desk 1 switch note of 16 Dec in the carry-over folder, sections Z, H, I, I-bis, J)
 
-updated: 2026-12-16 06:2x IST (Lead 4: morning block; 00:4x block moved to history)
+updated: 2026-12-16 10:28 IST (Lead 1, new account: wave 0 re-adoption)
 
 🔁 **ACCOUNT SWITCH: Wed 16 Dec morning or at 97% weekly, whichever comes first (founder 22:42 IST, A635; AS-1 prep done by Lead 4 22:4x IST; weekly 80% at 22:37, ~2.7 points/h). From 90%: new lanes only on the Film 1 path or the three staging rows. At 94%: close-prep, tell the desk:** every running cloud lane was told at 22:4x IST to push, and to leave a PR comment starting "Hand-over:" (done, next step, head SHA). The lane manifest is RESUME-ON-NEW-ACCOUNT.md §6 "Tonight". The new Lead starts from that manifest and this block.
 
@@ -35,6 +35,8 @@ Rows A419-A634 (all open, in force or in progress as written) word for word in `
 | A635 | 15 Dec 22:3x-22:42 (via desk 1) | Switch: first "we'll do the account switch and we'll have 100% again" (22:3x); then DECIDED (22:42, typed): **no switch tonight, "We'll switch it tomorrow morning or at 97%"**, by the complete standing process, nothing lost. Keep building all night; STATE and RESUME current at every records push; get_usage each check; at 94% close-prep and tell the desk; at 97% everything pushed with Hand-over comments on every PR; **from 90% no new lane unless on the Film 1 path (firm journey: enquiry to filled IRCC forms) or the three staging rows**. Film 1 = proven journeys recorded Wed 16 Dec afternoon; its fixes on main by 13:00 IST. AS-1 prep done by Lead 4 22:4x | in progress |
 
 ## Start here (next Lead)
+
+🆕 **Lead 1 state, 10:28 IST 16 Dec (new account, weekly 1% at minute 0; check job 2982387d at :01/:31).** Wave 0 (re-adopt open PRs) done on the API: every RESUME §6 manifest PR is MERGED (#7083, #7192, #6896, #7279, #7229, #7277, #7245, #7032, #7309, #7267, #6897, #7282, #7285 NIGHTLY-FIX) except: #7278 FILM-FIRM-PAGES (head f1ed0c5cea = pure clean merge of main, tree checked; Lead read posted; CI running; label on → merges itself) · #7276 and #7272 in the merge queue · #7326 PL-22c part 2 (draft; founder's Ready click) · #7288 SA7 deploy grant (green, held, founder's merge) · #6838 CP1-PORTAL-SIGN (draft, conflicts: wave-1 lane). Records #7335 queued (do not push to lead/2026-12-16 while queued). Baseline write to ~/.claude/xr-switch refused by the sandbox: founder or desk runs `switch.sh baseline 1`. Next: wave 1 (canary → CP1-PORTAL-SIGN → qa GJ10 re-walk with pay door → J57-RED-CAUSE → LMIA-VERIFY) once the desk confirms F3 re-link + composer Opus 5.5 / Medium.
 
 Older Start-here lines (Lead 7-10 hand-over pointers, 13 Dec checkpoints, missed-checks order, Wave rule, A164 action list, the context check line) word for word in `history/STATE-2026-12-15-2300-lead4-moved-lines.md`; all still in force as written.
 📏 **Proven counts (P-1009, founder 14:30 IST 13 Dec): Release 1 Works 110/110 (16 Dec) · golden journeys 6/15 as of 13 Dec (re-count from qa reports owed) · UI proven 26/28 (qa/ui-proven-2026-12-15-pl22b.md; left PL-22c, PL-11b) · SEC proven 3/5 (SEC-1 #6775 walls on staging, SEC-4 restore drill 12 Dec, SEC-2 run 49089724668 + #6800; left SEC-3 load test, SEC-5 brief after it).** Nothing counts on merge alone.
