@@ -21,12 +21,19 @@ const ok = (name: string, cond: boolean, detail?: unknown) => { if (cond) pass++
 /** Areas not yet swept, with what each held on main f3a322b56 after PL-22b (this guard's own scan). Never raise a
  *  number; delete the line in the PR that sweeps the area. A file outside these areas must read 0. */
 export const LEFT: Record<string, { hex: number; radius: number }> = {
-  "modules/front-office/": { hex: 16, radius: 26 },
-  "modules/front-door/": { hex: 0, radius: 1 },
+  // Part 3 swept front-office/ and front-door/ but this one file: the firm's enquiry form drawn on the firm's own site,
+  // in a shadow root, by plain JavaScript with no build step (STANDARDS §1), so it cannot read the app's colour roles.
+  // Whether it should take our tokens at all (served by the API from the token file) or keep its own neutral look on
+  // a firm's site is the tech lead's question (#7245, #7326, this PR); until answered it may not rise. Its 4 corners
+  // (12/8/8/8 px) are already on the 4/8/12 scale (counted because they are raw px, not the tokens), so only its colours
+  // are open; the firm can already set two of them (--expatready-accent, --expatready-focus, falling back to #1d4ed8).
+  "modules/front-office/embed/form-embed.js": { hex: 14, radius: 4 },
   "modules/platform/": { hex: 9, radius: 14 },
   "styles/": { hex: 21, radius: 1 },
 };
-const areaOf = (f: string) => Object.keys(LEFT).find((a) => f.startsWith(a));
+// A key ending in "/" is an area (every file under it); any other key is one file, matched exactly, so a look-alike
+// (form-embed.jsx, form-embed.js.ts) is not charged to the file's ceiling (part 3 breaker m1).
+const areaOf = (f: string) => Object.keys(LEFT).find((a) => (a.endsWith("/") ? f.startsWith(a) : f === a));
 
 /** What the guard finds in a set of files (path under web/src → text): per area left, and every finding outside them. */
 export function judge(files: [string, string][]) {
@@ -40,7 +47,7 @@ export function judge(files: [string, string][]) {
     else swept.push(...hex.map((h) => `${f}: ${h}`), ...radii.map((r) => `${f}: ${r}`));
   }
   const rose = Object.entries(left).filter(([a, v]) => v.hex.length > LEFT[a].hex || v.radius.length > LEFT[a].radius).map(([a, v]) => `${a} hex ${v.hex.length}/${LEFT[a].hex}, radius ${v.radius.length}/${LEFT[a].radius}`);
-  const fell = Object.entries(LEFT).map(([a, n]) => [a, n, left[a] ?? { hex: [], radius: [] }] as const).filter(([, n, v]) => v.hex.length < n.hex || v.radius.length < n.radius).map(([a, n, v]) => `${a} hex ${v.hex.length}/${n.hex}, radius ${v.radius.length}/${n.radius}: lower LEFT to { hex: ${v.hex.length}, radius: ${v.radius.length} }`);
+  const fell = Object.entries(LEFT).map(([a, n]) => [a, n, left[a] ?? { hex: [], radius: [] }] as const).filter(([, n, v]) => v.hex.length < n.hex || v.radius.length < n.radius).map(([a, n, v]) => `${a} hex ${v.hex.length}/${n.hex}, radius ${v.radius.length}/${n.radius}: ${v.hex.length || v.radius.length ? `lower LEFT to { hex: ${v.hex.length}, radius: ${v.radius.length} }` : "it reads 0: delete its LEFT line"}`);
   return { left, swept, rose, fell };
 }
 
@@ -66,16 +73,26 @@ ok("PL-22c 2 mutation: a planted rounded-md in App.tsx and a planted hex in a sh
 // only a rounded-md, so an area with hex alone, like styles/, would have skipped them). With LEFT empty (the last part)
 // there is nothing to rise or fall, and the guard says so; an area left in LEFT with no finding fails section 1.
 const oneFile = all.find(([f, t]) => { if (GENERATED.includes(f)) return false; const r = scanFile(f, t); return areaOf(f) && (r.hex.length || r.radii.length); })?.[0], oneArea = oneFile && areaOf(oneFile);
+// One more finding in the key: a new file under an area ("/" key), or a line added to the one file a file key names
+// (round 2 Nit: a planted neighbour is not charged to a file key).
+const grow = (key: string, cls: string): [string, string][] => key.endsWith("/") ? [...all, [`${key}zz-planted.tsx`, page(cls)]] : all.map(([f, t]) => [f, f === key ? `${t}\nvar zzPlanted = "${cls}";` : t] as [string, string]);
 if (oneArea) {
-  const grownR = judge([...all, [`${oneArea}zz-planted.tsx`, page("rounded-md")]]);
+  const grownR = judge(grow(oneArea, "rounded-md"));
   ok(`PL-22c 2 mutation: one more off-token radius in an area still to sweep (${oneArea}) fails the guard`, grownR.rose.some((r) => r.startsWith(oneArea)), grownR.rose);
-  const grownH = judge([...all, [`${oneArea}zz-planted.tsx`, page("text-[#123456]")]]);
+  const grownH = judge(grow(oneArea, "text-[#123456]"));
   ok(`PL-22c 2 mutation: one more raw hex in an area still to sweep (${oneArea}) fails the guard`, grownH.rose.some((r) => r.startsWith(oneArea)), grownH.rose);
   const cut = judge(all.filter(([f]) => f !== oneFile));
   ok(`PL-22c 2 fail case: a file with findings gone from an area still to sweep (${oneArea}), with LEFT not lowered, fails the guard`, cut.fell.some((r) => r.startsWith(oneArea)), cut.fell);
 } else ok("PL-22c 2: no area is left to sweep (LEFT is empty), so there is no rise or fall to test", Object.keys(LEFT).length === 0, Object.keys(LEFT));
 const sweptBack = judge([...all, ["runtime/zz-planted.tsx", page("rounded-md")], ["runtime/zz-planted2.tsx", page("text-[#123456]")]]);
 ok("PL-22c 2 mutation (part 2): runtime/ is swept, so a planted rounded-md or #123456 there fails the guard", sweptBack.swept.filter((s) => s.startsWith("runtime/zz-planted")).length === 2, sweptBack.swept);
+const sweptFO = judge([...all, ["modules/front-office/zz-planted.tsx", page("rounded-md")], ["modules/front-door/zz-planted.tsx", page("text-[#123456]")], ["modules/front-office/embed/zz-planted.js", `var c = "#123456";`]]);
+ok("PL-22c 2 mutation (part 3): front-office/ and front-door/ are swept outside form-embed.js, so a planted rounded-md, #123456 there (even beside the embed) fails the guard", sweptFO.swept.filter((s) => s.includes("zz-planted")).length === 3, sweptFO.swept);
+const embedUp = judge([...all.map(([f, t]) => [f, f === "modules/front-office/embed/form-embed.js" ? t + `\nvar zz = "#123456";` : t] as [string, string])]);
+ok("PL-22c 2 mutation (part 3): one more raw hex in form-embed.js fails the guard (its LEFT line is a ceiling)", embedUp.rose.some((r) => r.startsWith("modules/front-office/embed/form-embed.js")), embedUp.rose);
+const EMB = "modules/front-office/embed/form-embed.js", embText = all.find(([f]) => f === EMB)?.[1] ?? "";
+const traded = judge([...all.filter(([f]) => f !== EMB), [EMB, embText.replace(/#[0-9a-fA-F]{6}\b/, "red")], ["modules/front-office/embed/form-embed.jsx", page("text-[#123456]")], ["modules/front-office/embed/form-embed.js.ts", `const a = "rounded-md";`]]);
+ok("PL-22c 2 fail case (part 3, breaker m1): a finding in a look-alike of the embed (form-embed.jsx, form-embed.js.ts) is swept, not charged to the embed's ceiling, even traded for one taken out of it", traded.swept.filter((x) => x.includes("form-embed.js")).length === 2, traded.swept);
 const M2: Record<string, [string, string]> = {
   "WebkitBorderRadius: 6": ["pages/x.tsx", `const s = { WebkitBorderRadius: 6 };`],
   "-webkit-border-radius in CSS": ["pages/x.css", `.a { -webkit-border-radius: 6px; }`],
