@@ -2,7 +2,7 @@
 
 current_lead: local_23df2571-e2ec-4b5c-9312-0a7bfa2e1b66 Lead 2 · 16 Dec 11:39 IST (took over from Lead 1 local_9dd890c1, context 88%; hand-over: STATE Start here, Lead 1 block and its UPDATE line)
 
-updated: 2026-12-16 13:3x IST (Lead 2: P-1040 corporate slice rows CORP-NAV, CORP-FILTERS, CORP-GOLDEN; P-1041 FILM-1-READY gate; focus-list lines)
+updated: 2026-12-16 14:3x IST (Lead 2: stray-address rows STRAY-CASE-NOTFOUND, STRAY-SIGNIN-GATE, STRAY-PICKER-SESSION, STRAY-REPLAY; pipeline rows QA-PR-AUTHOR, LEAD-SYNC-OLD-BRANCH, RECORDS-BODY-ONLY, REGRESSION-SPLIT; R198-REOPEN; FILM-1-READY line 9)
 
 ▶ **The account-switch block and Lead 4's 06:2x IST block** are word for word in `history/STATE-2026-12-16-1205-lead2-moved-lines.md`, and Lead 1's 11:05 IST block in `history/STATE-2026-12-16-1235-lead2-moved-lines.md`; still in force as written.
 
@@ -20,6 +20,8 @@ Rows A419-A634 (all open, in force or in progress as written) word for word in `
 | A635 | 15 Dec 22:3x-22:42 (via desk 1) | Switch: first "we'll do the account switch and we'll have 100% again" (22:3x); then DECIDED (22:42, typed): **no switch tonight, "We'll switch it tomorrow morning or at 97%"**, by the complete standing process, nothing lost. Keep building all night; STATE and RESUME current at every records push; get_usage each check; at 94% close-prep and tell the desk; at 97% everything pushed with Hand-over comments on every PR; **from 90% no new lane unless on the Film 1 path (firm journey: enquiry to filled IRCC forms) or the three staging rows**. Film 1 = proven journeys recorded Wed 16 Dec afternoon; its fixes on main by 13:00 IST. AS-1 prep done by Lead 4 22:4x | in progress |
 
 ## Start here (next Lead)
+
+🆕 **Lead 2 14:3x IST:** the stray-address sweep (https://github.com/expat-ready/xpatready/pull/7382) found 4 Majors on the film path: rows STRAY-CASE-NOTFOUND (start now), STRAY-SIGNIN-GATE and STRAY-PICKER-SESSION (wait for the founder's sign-in answer, recommendation stands if silent). Founder's merge list: #6934, #7355, #7358, #7369, #7373, #7384, #7039; #7382 and #7319 need his click (opener and classifier refusals).
 
 🆕 **Lead 2 13:3x IST:** P-1040 corporate slice (CORP-NAV, CORP-FILTERS now; CORP-GOLDEN after #7351) and P-1041 (Film 1 has no date; it is recorded once when FILM-1-READY is all true). Disk: the Mac's Data volume is 201 of 228 GB; the 13:0x drop was the Production Lab's 3.4 GB Harmony installer plus swap at load 36. The main copy fell back to branch lead/2026-12-16 (E1 refuses): the founder's Terminal line re-cuts it from origin/main.
 
