@@ -45,3 +45,34 @@ Playwright's `visible` means "has a box", not "in the frame". `#forms` is always
 While this review ran, `prototype/studio/tests/demo/scene-screens.ts` was changed in this clone's working tree at 18:09:54 UTC. I did not make that change: someone else did, outside my tools. The change adds `await` to the `shows()` chains, which is Finding 1's fix. It is not in the reviewed commit. I left it untouched and did not stage it. My `check_film_scene7.ts` run had finished reading the module before 18:09. The probe for Finding 2 holds under either version.
 
 Verdict: Changes 68f517be347fdef907d63f6ac52a345cd398be33
+
+# Review, round 2: FILM-SCENE7-HANDOFF (R1.80; QA-1361)
+
+Head `ef5b32224a9bf215f55fe675c27f70c3f8d44456`. Diff only (root `REVIEW.md`, P-277): `git diff 68f517be347fdef907d63f6ac52a345cd398be33..ef5b32224a9bf215f55fe675c27f70c3f8d44456` (`scene-screens.ts`, `check_film_scene7.ts`, the PR body, and round 1 of this file).
+
+**0 Important, 1 Nit, 0 Pre-existing**
+
+## What I ran
+* `check_film_scene7.ts 4589` on an isolated copy (`rev7`, port 4589, `PLATFORM_IDENTITY=local AI_LIVE=off`): S4, S1, S5, S2, S6, S3 PASS, `PASS check_film_scene7`, exit 0. S5 reads "scenes 1, 8, 9, 10 of 1, 8, 9, 10 are missing" on scene 6's frame. S6 fails the stripped scene 7 frame "at /link?part=1". The copy is stopped and its database removed.
+* `product/tools/typecheck.mjs`: `PASS no new type errors (15 known, 0 fixed)`, web 0 errors. The 5 × TS2801 that made CI `types` red on 68f517be are gone.
+* Full recorder: not rerun (this image has no Playwright ffmpeg-1013). I rely on the builder's 12/12 on the round-2 tree.
+* Journey test: not run, as in round 1. No screen changed.
+* US$0, live AI off.
+
+## Round-1 findings
+* **I1 (unawaited `shows()` chains): fixed.** Every `shows()` in `SCREENS` is now awaited (`scene-screens.ts:44-58`), including scenes 3, 7 and 10. S6 (`check_film_scene7.ts:78-83`) is the test that would have failed on 68f517be. It removes `[data-why-we-ask]` and the "These are your own questions" line, then asserts scene 7 is FAIL while the path is still `/link` and "✓ Saved" is still there. The old chain read only "✓ Saved", so S6 would have read `null` there and failed. TS2801 in `typecheck.mjs` now guards this bug class too.
+* **I2 (scenes 8 to 10 passing on scene 6's frame): fixed.** `inView()` (`scene-screens.ts:32-34`) also requires the element's box to be inside the window. Scenes 8, 9 and 10 use it, and scenes 9 and 10 now check the `/cases/:id` path. S5 (`check_film_scene7.ts:63-65`) asserts that scenes 1, 8, 9 and 10 are missing on scene 6's frame. On 68f517be my round-1 probe showed 8, 9 and 10 as `null` there, so S5 would now fail on that head. The `what` labels now say "in the window".
+* **Nit (data-dependent "✓ Saved"): answered.** There is a comment above scene 7 (`scene-screens.ts:50-51`).
+* **Left for the tech lead:** the scene 10 figure ("Not ready · 77%") is not asserted. The PR body states this, and it is not in this PR's scope.
+
+## New in this diff
+**4. Nit: `prototype/studio/tests/demo/scene-screens.ts:56` (scene 10).** Bug class: a check that is always true.
+`shows(p, "#review", ms)` cannot fail on the case page. The `#review` wrapper is always rendered (`web/src/runtime/cases.tsx:568`, with a `LazySection` inside), which is the same thing round 1 found for `#forms`. So scene 10's readiness half proves nothing. Only `inView("[data-submission]")` decides the scene. The `what` label already dropped "readiness", so the PR claims no more than it checks.
+**Fix:** delete the `#review` term, or replace it with a readiness marker inside the section (for example the readiness figure) once the tech lead wants scene 10's figure pinned (see the question above).
+
+## Checked, no finding
+* `inView` reads `shows` declared below it. That works, because it runs only when called, after the module has loaded.
+* `.catch(() => false)` on the evaluate means a detached element reads as missing, not as a crash. That fits the "missing gives FAIL" rule.
+* Scope: only the row's files and the PR body changed. No app code, account or paid service.
+
+Reviewer: Approve ef5b32224a9bf215f55fe675c27f70c3f8d44456
