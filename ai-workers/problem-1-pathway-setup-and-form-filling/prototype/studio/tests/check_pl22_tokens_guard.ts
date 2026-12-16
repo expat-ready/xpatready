@@ -15,20 +15,22 @@ import { scanFile, rawHex, offTokenRadii } from "./lib/token-scan.ts";
 
 const STUDIO = join(import.meta.dirname, "..");
 const SRC = join(STUDIO, "web", "src");
-const GENERATED = ["styles/tokens.css"];
+// The token files: the token file itself and the tokens.css built from it (its colours are the token file's).
+const GENERATED = ["styles/tokens.css", "styles/tokens.tokens.json"];
 let pass = 0, fail = 0;
 const ok = (name: string, cond: boolean, detail?: unknown) => { if (cond) pass++; else fail++; console.log(`${cond ? "PASS" : "FAIL"}  ${name}${detail !== undefined ? ` — ${typeof detail === "string" ? detail : JSON.stringify(detail)}` : ""}`); };
 
 /** What may stay off the tokens, with what it held on main f3a322b56 after PL-22b (this guard's own scan). Never raise
  *  a number. A file outside these keys must read 0. */
-export const LEFT: Record<string, { hex: number; radius: number }> = {
+export const LEFT: Record<string, { hex: number; radius: number; keep?: string[] }> = {
   // Part 3 swept front-office/ and front-door/ but this one file: the firm's enquiry form drawn on the firm's own site,
   // in a shadow root, by plain JavaScript with no build step (STANDARDS §1), so it cannot read the app's colour roles.
   // The tech lead's answer on #7369 (option a): it keeps its own neutral look on a firm's site, with the firm's override
   // for the button and focus colour (--expatready-accent, --expatready-focus, falling back to #1d4ed8), and this one-file
   // ceiling stands: it may never rise. Its 4 corners (12/8/8/8 px) are already on the 4/8/12 scale (counted because
   // they are raw px, not the tokens).
-  "modules/front-office/embed/form-embed.js": { hex: 14, radius: 4 },
+  // `keep` is every value it may hold, so a colour or a corner cannot change behind an unchanged count (part 4 breaker m3).
+  "modules/front-office/embed/form-embed.js": { hex: 14, radius: 4, keep: ["#1c2430", "#d5dae1", "#fff", "#4a5563", "#8a94a3", "#1d4ed8", "#b42318", "border-radius:12px", "border-radius:8px"] },
 };
 // A key ending in "/" is an area (every file under it); any other key is one file, matched exactly, so a look-alike
 // (form-embed.jsx, form-embed.js.ts) is not charged to the file's ceiling (part 3 breaker m1).
@@ -47,10 +49,15 @@ export function judge(files: [string, string][]) {
   }
   const rose = Object.entries(left).filter(([a, v]) => v.hex.length > LEFT[a].hex || v.radius.length > LEFT[a].radius).map(([a, v]) => `${a} hex ${v.hex.length}/${LEFT[a].hex}, radius ${v.radius.length}/${LEFT[a].radius}`);
   const fell = Object.entries(LEFT).map(([a, n]) => [a, n, left[a] ?? { hex: [], radius: [] }] as const).filter(([, n, v]) => v.hex.length < n.hex || v.radius.length < n.radius).map(([a, n, v]) => `${a} hex ${v.hex.length}/${n.hex}, radius ${v.radius.length}/${n.radius}: ${v.hex.length || v.radius.length ? `lower LEFT to { hex: ${v.hex.length}, radius: ${v.radius.length} }` : "it reads 0: delete its LEFT line"}`);
-  return { left, swept, rose, fell };
+  const norm = (v: string) => v.toLowerCase().replace(/\s+/g, "");
+  const strayed = Object.entries(left).flatMap(([a, v]) => (LEFT[a].keep ? [...v.hex, ...v.radius].filter((x) => !LEFT[a].keep!.map(norm).includes(norm(x.slice(x.indexOf(": ") + 2)))) : []));
+  return { left, swept, rose, fell, strayed };
 }
 
-const read = () => (readdirSync(SRC, { recursive: true }) as string[]).filter((f) => /\.(?:[jt]sx?|[cm][jt]s|s?css)$/.test(f) && !f.endsWith(".d.ts")).map((f) => [f.split("\\").join("/"), readFileSync(join(SRC, f), "utf8")] as [string, string]);
+// Every file under web/src but notes (.md), type declarations (.d.ts) and binary files (images, fonts): JSON, SVG, HTML
+// and the CSS forms Vite bundles are read too (part 4 breaker m1).
+const BINARY = /\.(?:png|jpe?g|gif|webp|avif|ico|bmp|woff2?|ttf|otf|eot|pdf|zip|mp4|webm|mp3|wav)$/i;
+const read = () => (readdirSync(SRC, { recursive: true, withFileTypes: true }) as import("node:fs").Dirent[]).filter((d) => d.isFile()).map((d) => join(d.parentPath, d.name).slice(SRC.length + 1)).filter((f) => !/\.md$/i.test(f) && !f.endsWith(".d.ts") && !BINARY.test(f)).map((f) => [f.split("\\").join("/"), readFileSync(join(SRC, f), "utf8")] as [string, string]);
 const all = read();
 ok("PL-22c setup: web/src is read (at least 500 code files)", all.length >= 500, all.length);
 
@@ -58,6 +65,7 @@ ok("PL-22c setup: web/src is read (at least 500 code files)", all.length >= 500,
 const now = judge(all);
 ok("PL-22c 1: no raw hex colour and no off-token corner radius in a swept part of web/src (App.tsx, components/, pages/, …)", now.swept.length === 0, now.swept.slice(0, 40));
 ok("PL-22c 1: no area still to sweep rose above what it held when the sweep began", now.rose.length === 0, now.rose);
+ok("PL-22c 1 (part 4): a file left off the tokens holds only its recorded values (a colour or a corner cannot change behind the same count)", now.strayed.length === 0, now.strayed);
 ok("PL-22c 1: no area still to sweep fell below its LEFT numbers without lowering them (a partial cut is locked in)", now.fell.length === 0, now.fell);
 const stale = Object.entries(LEFT).filter(([a, n]) => (n.hex || n.radius) && !now.left[a]).map(([a]) => a);
 ok("PL-22c 1: an area that reads 0 has no LEFT line (delete it in the sweep's PR, so it can never rise again)", stale.length === 0, stale);
@@ -90,6 +98,11 @@ ok("PL-22c 2 mutation (part 3): front-office/ and front-door/ are swept outside 
 const sweptP4 = judge([...all, ["modules/platform/zz-planted.tsx", page("rounded-md")], ["modules/platform/branding/zz-planted.tsx", page("text-[#123456]")], ["styles/levels.css", ":root { --lv0: #595959; }"], ["styles/index.css", `${all.find(([f]) => f === "styles/index.css")?.[1] ?? ""}\n:root { --radius: 0.375rem; }`]]);
 ok("PL-22c 2 mutation (part 4): platform/ and styles/ are swept, so a planted rounded-md, #123456, a level colour written back in a sheet of its own and an off-scale --radius in index.css each fail the guard", ["modules/platform/zz-planted.tsx", "modules/platform/branding/zz-planted.tsx", "styles/levels.css", "styles/index.css"].every((f) => sweptP4.swept.some((s) => s.startsWith(`${f}:`))), sweptP4.swept);
 ok("PL-22c 2 (part 4): only the embed's one file stays off the tokens (the tech lead's answer on #7369); every area line is gone", JSON.stringify(Object.keys(LEFT)) === JSON.stringify(["modules/front-office/embed/form-embed.js"]), Object.keys(LEFT));
+const sweptForms = judge([...all, ["styles/zz.pcss", ".a { color: #123456; border-radius: 6px; }"], ["modules/platform/zz.json", `{ "c": "rounded-md bg-[#123456]" }`], ["modules/platform/zz.svg", `<svg><path fill="#123456"/></svg>`], ["modules/platform/zz-uri.tsx", page("bg-[url('data:image/svg+xml,<svg_fill=%23123456/>')]")]]);
+ok("PL-22c 2 mutation (part 4 breaker m1, m2): a colour or corner in a .pcss sheet, a JSON file, an SVG, or URL-encoded (%23) in a data URI each fail the guard", ["styles/zz.pcss: #123456", "styles/zz.pcss: border-radius: 6px", "modules/platform/zz.json: rounded-md", "modules/platform/zz.json: #123456", "modules/platform/zz.svg: #123456", "modules/platform/zz-uri.tsx: %23123456"].every((x) => sweptForms.swept.includes(x)), sweptForms.swept);
+ok("PL-22c 2 (part 4): the token file itself (tokens.tokens.json) is not read, like the tokens.css built from it", judge([["styles/tokens.tokens.json", `{ "a": { "hex": "#123456" } }`]]).swept.length === 0);
+const embedSwap = judge(all.map(([f, t]) => [f, f === "modules/front-office/embed/form-embed.js" ? t.replace("border-radius:12px", "border-radius:6px").replace("#1c2430", "#ff00ff") : t] as [string, string]));
+ok("PL-22c 2 mutation (part 4 breaker m3): in form-embed.js, a corner changed to 6 px and a colour changed to #ff00ff each fail the guard at the same count", embedSwap.rose.length === 0 && ["border-radius:6px", "#ff00ff"].every((v) => embedSwap.strayed.some((x) => x.endsWith(`: ${v}`))), embedSwap.strayed);
 const embedUp = judge([...all.map(([f, t]) => [f, f === "modules/front-office/embed/form-embed.js" ? t + `\nvar zz = "#123456";` : t] as [string, string])]);
 ok("PL-22c 2 mutation (part 3): one more raw hex in form-embed.js fails the guard (its LEFT line is a ceiling)", embedUp.rose.some((r) => r.startsWith("modules/front-office/embed/form-embed.js")), embedUp.rose);
 const EMB = "modules/front-office/embed/form-embed.js", embText = all.find(([f]) => f === EMB)?.[1] ?? "";

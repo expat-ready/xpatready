@@ -3,6 +3,9 @@
 @import "./fonts.css";
 @source "../";
 @source not "./tokens.tokens.json"; /* PL-10: its descriptions are words, not class names (review Nit 2 on #6633) */
+/* PL-22c part 4 (review Nit 1): the level tints and borders no page uses yet, so Tailwind still emits their light values
+   (it emits a theme colour only when a source names it; their dark values are always in tokens.css). */
+@source inline("bg-lv2-t bg-lv3-t border-lv2-b border-lv3-b");
 /* Same dark-mode key as the team's index.css: data-theme on <html>. */
 @custom-variant dark (&:where([data-theme='dark'], [data-theme='dark'] *));
 :root { --primary-foreground: hsl(0 0% 100%); --z-drawer: 55; --z-tooltip: 60; }
