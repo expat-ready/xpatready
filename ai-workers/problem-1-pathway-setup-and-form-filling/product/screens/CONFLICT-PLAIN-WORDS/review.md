@@ -34,3 +34,18 @@ A headed walk by a person (I used scripted browser checks only). 200 % zoom. A s
 Journey test: `journey-test-reviewer-2026-12-16.md`, **8.5/10, pass**.
 
 Reviewer: Approve 10fcfefd5b4c03239c33a97d87a295cd41b8ae6d
+
+## Round 2 (diff only: 10fcfefd5b..b714bb1aef)
+
+**Summary: 0 Important, 0 Nit, 0 Pre-existing** (nothing new).
+
+What is in the range:
+* `70fc31e3cf` changes records only: this review, the journey-test report and the PR body. It adds two things to the PR body: a "Review answers (round 1)" section, and a Questions line for `gate.ts:18`.
+* `b714bb1aef` merges origin/main (#7370, QA-1241-FIX, runtime release update). `git diff --stat 10fcfefd5b b714bb1aef` on `service.ts`, `check_fo13c_conflict.ts` and `check_conflict_plain_words.ts` shows no change, so the round-1 test runs and the mutation still hold. The merge touches nothing under `front-office/compliance/conflict`.
+
+How the round-1 findings were answered:
+* Finding 1 (Nit, wording): not taken. The reason is that the brief's own example is this sentence, and naming the kinds of party would add domain words no requirement gives (AGENTS rule 4). I accept it; a Nit does not block.
+* Finding 2 (Pre-existing, `gate.ts:18`): logged as a Questions line for the Lead (a separate row after PRs 7005 and 7369, and QA-1363 stays open for that half). That is what REVIEW.md §3 asks for.
+* The new PR-body lines match what round 1 recorded (41/41 browser suite, 8.5/10, Approve).
+
+Reviewer: Approve b714bb1aefedf205f466fd6137babb5a14073c15
