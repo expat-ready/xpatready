@@ -27,6 +27,11 @@ Mutation: the fix itself reverted (demo.ts at main 4441a1af8c) -> W1 FAIL (reset
 * `run-suites.sh --changed origin/main..HEAD` reaches nearly every suite (`api/src/demo.ts` is shared: every browser suite reaches it through `/demo/reset-to-six`). Per `/next` §4 only the touched and nearest suites were run here; pr-suites runs the rest.
 * `node product/tools/graph.mjs --check` exit 0. `count-any.mjs --against origin/main`: 413 at base 413. eslint clean on both changed code files (exit 0). `tsc --noEmit -p api/tsconfig.json`: no error in them.
 
+## Review
+* **Round 1** (fresh `screen-reviewer`, whole head af361dcbaa, after merging origin/main and re-running the row's check: 3/3, graph exit 0, any 413 at 413): **Approve**, 0 Important, 1 Nit. No breaker: no screen, money, permission or schema change.
+  * Nit 1 (the check's header said W1 fails on main; on a fast runner it fails only in some runs): fixed in 622bc5a6d0. The check re-run on it: 3/3, exit 0; eslint exit 0.
+  * The reviewer could not start its own copy (my four copies were still up: my EXIT traps used a relative path after `cd studio`); they are stopped, and the re-run uses an absolute path.
+
 Duplicate check: searched BACKLOG.md (RESET-POLL-WINDOW, wonPollHeld, the won-prospect poll, DW3), open PRs (none touches `api/src/demo.ts`; none names the row), main's code (`wonPollHeld`, `ProspectWonPoll.hold`, `check_reset_poll_window`) and qa/BUGS.md; none.
 Docs read: none (no new library API).
 Card unchanged: no; `MODULE.demo.rows/RESET-POLL-WINDOW.md` names the entry point and the test.
