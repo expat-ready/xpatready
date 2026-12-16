@@ -9,7 +9,7 @@ import { inSentence } from "../../../contracts/runtime";
 import { FoldArrow } from "@/components/fold-out";
 
 const COV: Record<string, [string, string]> = {
-  "confirmed fact": ["ok", "bg-ok"], "answered on screen": ["info", "bg-primary"], "document reading": ["ai", "bg-[#7c3aed]"], "client question": ["info", "bg-primary/50"],
+  "confirmed fact": ["ok", "bg-ok"], "answered on screen": ["info", "bg-primary"], "document reading": ["ai", "bg-ai"], "client question": ["info", "bg-primary/50"],
   "client profile": ["neutral", "bg-text-muted/50"], "staff working view": ["neutral", "bg-text-muted/30"], unresolved: ["danger", "bg-danger"],
 };
 const APPLIES = (a: any) => (a === true ? <Pill tone="ok">Applies</Pill> : a === false ? <Pill>Does not apply</Pill> : <Pill tone="warn">Cannot tell yet</Pill>);

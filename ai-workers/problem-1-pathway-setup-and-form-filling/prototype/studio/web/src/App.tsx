@@ -238,7 +238,7 @@ function NavItem({ to, label, icon: Icon, active, badge }: { to: string; label: 
   return (
     <NavLink to={to} end={to === "/content"} className={({ isActive }) => cn("flex items-center gap-2.5 rounded-lg px-2 py-1.5 text-sm text-text-muted outline-none hover:bg-text/5 hover:text-text focus-visible:ring-[3px] focus-visible:ring-ring/50",(active ?? isActive) && "bg-primary/10 font-medium text-text-link")}>
       <Icon className="size-4" />{label}
-      {badge ? <span className="ml-auto rounded-md bg-[#7c3aed]/12 px-1.5 text-xs font-semibold tabular-nums text-[#6d28d9] dark:text-[#c4b5fd]" aria-label={`${badge} waiting for you`}>{badge}</span> : null}
+      {badge ? <span className="ml-auto rounded-lg bg-ai/12 px-1.5 text-xs font-semibold tabular-nums text-text-ai" aria-label={`${badge} waiting for you`}>{badge}</span> : null}
     </NavLink>
   );
 }
@@ -280,7 +280,7 @@ function DemoControls({ loaded, programsExist }: { loaded: boolean; programsExis
   // Demo-only controls in one menu (P-35): scaffolding, never part of the product.
   // QA-286: a load the API refuses (a person without the author duty: 403) says why inside its dialog, not only in a
   // toast behind it (errorsInPlace); closing the dialog clears it.
-  const item = "flex cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 outline-none data-[highlighted]:bg-text/5 data-[disabled]:cursor-default data-[disabled]:opacity-50";
+  const item = "flex cursor-pointer items-center gap-2 rounded-lg px-2 py-1.5 outline-none data-[highlighted]:bg-text/5 data-[disabled]:cursor-default data-[disabled]:opacity-50";
   return (
     <div className="flex items-center gap-1.5">
       <MenuRoot>
