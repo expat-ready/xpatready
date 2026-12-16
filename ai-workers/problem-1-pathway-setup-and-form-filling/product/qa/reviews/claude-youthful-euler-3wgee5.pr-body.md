@@ -40,6 +40,23 @@ Why: open Minor rows of one kind with no lane (the founder's ask of 16 Dec).
 What could break: the send worker's last refusal, booking moves and their emails, the marketing consent gate, the lead and person pages' Messages card.
 
 ## Checks and results
-(to come)
+All on this cloud lane's own copies (never :4400), live AI off, 16 Dec.
+* Each fix's check fails without it and passes with it (each code file put back to main's, or the previous commit's for the review fixes, the check run, then restored): QA-811 4/5 on main's `send/messages.ts`; QA-571 and QA-915 7/10 on main's `booking/service.ts`; QA-571's no-link line (review I2) 13/14 on the round-0 code; QA-626 11/13 on main's `consent-store.ts` and `unsubscribe.ts`, its audit line (review I3) 14/15 on the round-0 code; QA-1061 0/4 on main's `messages-panel.tsx`. The reviewer re-ran both checks on a scratch worktree of main 236fd5dd13: every row's lines fail there.
+* `run-suites.sh --only` on the touched areas, 22 suites, exit 0 on 330c6d1b74 (`--changed` picks every suite, as `ports/alert.ts` is a shared port; these were picked by the files they import: messages, consent, unsubscribe, booking, alerts, the panel; the PR's GitHub check runs the rest): check_bulk_minor_messages_f 12/12, check_bulk_minor_messages_f_panel 5/5, check_bulk_minor_api_a 16/16, check_fo3_booking 133, check_fo3pa_public_answers 45, check_fo3s4_calendar_sync 70, check_fo3vr_visibility 24, check_fo9b_phone_doors 26, check_pf12b_bypass_audit 70, check_pf18a_notifications 72, check_pf19b2_ses 46, check_pf19b3_delivery 24, check_pf19b3_panel_browser 24/24, check_pf19b_mail 29, check_pf19b_sending 42, check_pf19p_platform_mail 68, check_pf19r_every_sender 23, check_pf19r_senders 27, check_pf23_observability 101/101, check_pf5v_signup_mail 28, check_qa518_unsubscribe_address 22, check_qa808_merged_messages 15/15 (each 0 failed).
+* `npm run typecheck`: no new type errors (15 known, 0 new). `count-any.mjs --against origin/main`: 413, the same as the base. `graph.mjs --check`: exit 0. eslint on every touched file: exit 0.
+* `module-cards.py pr` fails on main's own `MODULE.cases.md` (41 lines; the open #6958 fixes it), not on this change; the two card row files name the new checks.
+* Walk: the one screen change is the Messages card's two lines; `check_pf19b3_panel_browser.ts` (24/24) walks the lead page's card at 1440 px, and the panel check renders it empty, with a WhatsApp message, and on the person and case views. The API and job changes have no screen.
+
+## Review
+* Round 1 (`6eb56d0d7b`): Changes, 4 Important, 3 Nit, 1 Pre-existing (`qa/reviews/claude-youthful-euler-3wgee5.review.md`).
+  * I1 (the card's words said emails, but it lists WhatsApp too): fixed in 2ae831c4d1 ("Messages this app sent to this person, by email or WhatsApp, …"; the panel check adds a WhatsApp row).
+  * I2 (the old host's cancel carried the new meeting link; on a hand-over, to a leaver): fixed in 86ca402779 (the old host's CANCEL is built with no link; a Video booking with a saved link in the check). The leaver still gets the cancel, which the reviewer agreed is right.
+  * I3 (an unsalted hash of the address reached the audit line): fixed in de8d38b243 (the mark stays on the withdrawal row only; the audit line records `msg_address`; the comment and this body no longer say the mark is not personal data).
+  * I4 (QA-627 rests on an unsettled CASL reading, and comments and the mailbox refusal still say service email owes the unsubscribe): QA-627 taken out in bff1f77337 (code and `j_48.ts` as on main) and put to the tech lead as a question above.
+  * N1 (a worker on older code would send the old-host job to the new host): fixed in 86ca402779 (`to: "old_host"`, which older code refuses, so the job waits for a new worker).
+  * N2 (the platform account path's alert has no test case): kept: both paths call the one `failedAlert`; a platform account send needs the platform bypass set-up of `check_pf19p_platform_mail.ts`, a file this PR does not touch. Said here for qa.
+  * N3 (no index on `source_ref`): kept for a later migration row (`@@index([firmId, sourceRef])` on msg_consent_withdrawal); fine at Sample scale; this PR has no migration.
+  * Pre-existing P1 (the platform account try count does not check its update's row count, so two racing workers could both write FAILED and both raise `send_failed`): left; recommendation: its own row.
+* Left for the tech lead (reviewer): QA-811 also asked for Failed "sooner"; the retry schedule (QA-601's 2, 4, 8, 16 minutes) is unchanged. `send_failed` is not among the kinds that page in the cloud (`deploy/cdk/lib/observability.ts:25`, a founder-merged path), as `send_cap_reached` is not: an alarm for it is a deploy row.
 
 Duplicate check: searched open PRs (46, REST), origin claude/ branches' PR bodies, `qa/BUGS.md`, the close-shard TSVs and main's code; no open PR is bulk Minor lane F or of this kind; origin/main 236fd5dd13.
