@@ -83,11 +83,14 @@ Card unchanged: `api/src/MODULE.demo.md` and `api/src/features/MODULE.md` keep e
   * N2 (U8's fail-side names): fixed. N3 (no plain opening once her client exists): fixed.
 * Round 2 (10b877c7f1c891915ff0fa2438f17769c8f1a5b6, the diff since 1c3e61cbce): **Approve**, 0 Important, 1 Nit. I1 is fixed at its cause; I2 is resolved with a reason (the note to qa below); N2 and N3 are fixed. N4 (new): the opener's comment in `120-family-case.ts:32-33` still says a refusal is "never thrown". It is left for a later push so as not to reopen review on a comment. No journey score: no screen changes.
 * After round 2 only this body file changed (records only).
-* Round 3 (option (b), the diff since 10b877c7f1): ROUND3.
+* Round 3 (option (b): `git diff 10b877c7f1 1f9933f143`, reviewed at head cbc1e7b8eeaccbf1bd4d8d70ada6eb0e1aaf9ed5, where the merge of main and the body leave both files unchanged): **Approve**, 0 Important, 1 Nit.
+  * Staging and production cannot get 0.5 s: the stack sets `PLATFORM_ENVIRONMENT` to exactly `test` or `production` (`deploy/cdk/lib/service.ts:312`, `service-checks.ts:75`), and unset or `LOCAL` get 2 s. 0.5 s is pg-boss's own minimum. No test relies on a 2 s poll from PlatformJobs. U6 6/6.
+  * N5 (left): at 0.5 s an idle local copy polls about 4 times as often (pg-boss runs one loop per queue, about 57 handlers registered, on its pool of 3). The queries are short and this is local only, so it is acceptable. If several lane copies on one Mac ever show it, poll fast only on the messages queue.
 
 ## Notes and questions for the tech lead
 * **Question: `check_demo_off.ts` load time.** Its configured load is at 166 s on main against its 180 s limit on this machine; this branch adds about 11 s of front-office seeding. If CI's run of it times out, the fix is outside this PR's Touches (the test's `AbortSignal.timeout(180_000)`). My recommendation: raise it to 300 s in a small pipeline/test PR, rather than drop the new lead or Priya's signing.
 * **Note to qa:** `tests/qa/check_qa_demo_seed_1080_1082.ts:43` (RETEST-MAJORS-F, S1) counts exactly one Won – client; the golden copy now has two (Tomas Novak, Priya Raman). It should read the file's signed leads, as `check_pl2_golden.ts` now does.
 * **Nit for later (N4):** correct the opener's comment in `120-family-case.ts` (refusals are thrown once her client exists).
+* **Nit for later (N5):** poll fast only on the messages queue if idle polling on shared Mac Postgres ever shows.
 * **Nit for later (N1):** `tools/demo-golden.sh` could print a `family client:` line from `check.familyClient`, so a FAIL from it names its cause.
 * The offer's representative equals the firm's default (user-R) by the Sample seed. Nothing asserts it; the validated-copy state (`check_golden_validated_paper.ts` step 3) would fail if they parted, as the copies' facts would change.
