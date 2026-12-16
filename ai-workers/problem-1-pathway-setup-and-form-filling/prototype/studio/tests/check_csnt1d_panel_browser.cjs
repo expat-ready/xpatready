@@ -243,9 +243,10 @@ const putBack = () => { for (const [role, key] of removed.splice(0)) sql(`insert
       await shot("5-officer");
       // ---- DP9 fail: another firm's case → not found (QA-896: the case door refuses the other firm's simulated person
       // once a staff session is signed in, so the page never loads the case and its notes panel never shows) -----------
+      // STRAY-CASE-NOTFOUND (QA-1343, IR-12 BR-6): the 404 shows the one Page not found, as for a case that does not exist.
       await as(soloToken); await p.goto(`${BASE}/cases/${A}`);
-      await p.getByText("No such case.").waitFor({ timeout: 30000 }).catch(() => undefined);
-      ok(`DP9 fail at ${width}: another firm's Owner sees "No such case." (QA-896), no notes panel and no note`, (await p.getByText("No such case.").count()) > 0 && (await panel.count()) === 0 && (await p.locator("[data-note]").count()) === 0);
+      const notFound = await p.locator("[data-not-found]").waitFor({ timeout: 30000 }).then(() => true, () => false);
+      ok(`DP9 fail at ${width}: another firm's Owner sees Page not found (QA-896, QA-1343), no notes panel and no note`, notFound && (await panel.count()) === 0 && (await p.locator("[data-note]").count()) === 0);
       await ctx.close();
     }
     // Round 4 (pr-suites: c95 BIC-14, A24-3 m3): the panel puts the case page's tips below the fold. Focusing one scrolls
