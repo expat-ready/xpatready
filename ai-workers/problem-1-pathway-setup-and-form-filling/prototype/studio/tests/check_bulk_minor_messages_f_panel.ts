@@ -9,7 +9,10 @@ import { recorder } from "./runtime/api.ts";
 (globalThis as unknown as { React: typeof React }).React = React;   // the web files are compiled for the browser's JSX runtime
 const { QueryClient, QueryClientProvider } = await import("@tanstack/react-query");
 const { renderToStaticMarkup } = await import("react-dom/server");
-const { MessagesPanel } = await import("@/modules/platform/messages/messages-panel");
+// The web module by its web path ("@/", the web tsconfig this check runs under); the api typecheck, which reads tests/,
+// has no "@/" path, so the name is a value and the import is typed here.
+const PANEL = "@/modules/platform/messages/messages-panel";
+const { MessagesPanel } = await import(PANEL) as { MessagesPanel: React.ComponentType<{ subject: { kind: "LEAD" | "FO_PERSON" | "CASE_PARTY"; id: string } }> };
 const { ok, summary } = recorder();
 
 const render = (kind: "LEAD" | "FO_PERSON" | "CASE_PARTY") => {
