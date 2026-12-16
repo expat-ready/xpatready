@@ -1,0 +1,56 @@
+Title: runtime: R1.80 FILM-STAGING-SIGNIN — the staging walk can film a real staff sign-in (--film, workflow input film)
+
+No migration, no schema, no money or permission change. No shared contract changed. No app code changed. Pipeline path (`.github/workflows/staging-walk.yml`): the founder's merge.
+
+## For the founder (three lines)
+1. The staging walk can now film the sign-in: Actions → staging-walk → Run workflow → tick "film" → the video is the artifact `film-signin-<run>` (kept 7 days). Unticked, and after every deploy, the walk is exactly as before.
+2. The video shows what a person watching a real sign-in sees: the smoke staff user's email, the password as dots, the 6-digit code (spent when used), then Home for 3 seconds and Sign out. The log, the summary and the file name hold none of them. This repository is public, so anyone signed in to GitHub can download that artifact for its 7 days: the email on it is as public as the film will be.
+3. After your merge and a deploy, one hand run is still owed: its video must show the same firm name and staff person as the film copy's first screen; if not, the lane says what differs and stops.
+
+## Explainer
+What changed: `check_r15_staging_walk.ts` takes `--film` after the URL. With it the walk does none of its usual steps: it records one Playwright video, 1440 x 900, of `/home?recording=on` (IR-1's recording mode) → the sign-in card → the email typed → the password typed (dots) → Next → the authenticator code typed → Home, held 3 seconds → Sign out. `staging-walk.yml` gets a `workflow_dispatch` input `film` (boolean, default false) that passes `--film` and uploads the video as `film-signin-<run>` for 7 days.
+Why: decision P-1039 (the founder, 16 Dec): Film 1 opens on a real staff sign-in on staging. Row FILM-STAGING-SIGNIN (Lead 2, 16 Dec), item R1.80.
+What could break: nothing on a run without the input: the walk's own path is untouched (the new code runs only under `--film`; the usage line gains `[--film]`; the screenshots folder is made only when not filming). A film run signs in once as the smoke staff user, under the same gate (main only), quiet check and 4-minute budget as the walk, so it cannot meet a deploy's smoke test.
+
+## What and why
+* `prototype/studio/tests/check_r15_staging_walk.ts`: `--film` (the header's "Film mode"); a `film()` function, called before the walk's own steps. No passkey, no decoy probe, no case, no screenshot (a screenshot's masks would be drawn into the video). Every film line passes through `scrub()` (the email, the password and each code made are replaced), and a stop prints the step's name and the page's known state, never an error's own words (Playwright's call log can quote typed text). Before the recording starts it waits (up to about 40 s) for the start of a 30-second code step, so the code is typed without a pause on screen. A step that does not pass is a FAIL and exit 1 whatever `WALK_GATE` says: a film run exists only for its video.
+* `.github/workflows/staging-walk.yml`: the input `film`; `FILM: ${{ inputs.film }}` in the walk step's environment (never pasted into the script); under it the step runs the film mode alone and writes its lines to the summary; one more upload step, `if: always() && inputs.film`. Triggers, permissions, the role and the secret read are unchanged.
+* `prototype/studio/tests/check_film_staging_signin.ts` (new; the row's "Done when" test): runs the film mode against a stubbed sign-in page served from the test on 127.0.0.1 with a Sample secret made in the test.
+
+Deviations, said here rather than silently (for the tech lead):
+* The row's touch list names the walk and the workflow only; its "Done when" asks for a test, so one new test file is added.
+* On a film run the deactivation walk (R15-C4) does not run either: a film run is for the video, and that walk deactivates and reactivates a staff member. Without the input it runs as before.
+* A film run fails (exit 1) when the film is not made; the walk itself stays report only.
+
+## Done when
+A test runs the walk's film mode against a stubbed sign-in page and checks that the video file exists at 1440 x 900 and that no email, password or code reaches stdout, and it exits 0: `check_film_staging_signin.ts`, **16 passed, 0 failed, exit 0** in this cloud copy (with a local stand-in for Playwright's ffmpeg, below; CI has the real one).
+* F1 exit 0, every film line a PASS · F2 one video `film-signin.webm`, alone in its folder, track 1440 x 900 · F3 nothing printed and no file name holds the email, the password, the key, a code or any 6-digit number · F4a-e the order, recording mode on, the values as given in a password field, the code of the current step, Home held at least 3 s · F5 no passkey press, no passkey or `/api/` call · F6 the first address is `/home?recording=on` · F7 a page stuck at the code step: exit 1, a FAIL naming the step, still no value · U1 a wrong option: usage, exit 2 · W1-W4 the workflow's shape (input, `--film` only under it, the artifact and its 7 days, triggers, permissions and secret read as before).
+CI `ci` and `pr-suites` green on the head; "Reviewer: Approve <head sha>" and the breaker's report with no open finding; the PR left for the founder's merge.
+Stop after 3 tries: 1 try used.
+
+## Mutation
+Two faults planted in the walk together, then taken out: the Home pause cut from 3 s to 0.3 s, and one film line printing the email without `scrub()`. `check_film_staging_signin.ts`: **13 passed, 3 failed, exit 1**: F3 ("the email, the email's name part"), F4e ("327 ms"), F7 (the email printed).
+
+## Checks
+* `check_film_staging_signin.ts` 16/0, exit 0. This cloud image has no Playwright ffmpeg for 1.64 (`videoGap()`: ffmpeg-1013 missing; the download host is not allowed here), so the run used a stand-in outside the repository (the image's older ffmpeg, VP8). On a machine with no recorder the test prints SKIP for F1-F7; in CI (`CI` set) a missing recorder is a FAIL, never a silent pass.
+* `eslint` on both test files: 0 problems. `run-suites.sh --changed`, `graph.mjs --check`, `count-any.mjs`: results in the PR's comments.
+* Not walked on staging from this lane (the walk runs on main only, with the staging role): the selectors are the walk's own, plus `[data-home]` (`web/src/modules/platform/home/home-page.tsx`) and the address `/home`, read in the source.
+
+Duplicate check: read origin/main e80d1fad9924359710bce52f800541d79a4e63a8 at 12:51 IST 16 Dec (the desk's brief): no open PR or lane adds video to the staging walk. Searched again at 38e482cbeb: `git grep -n "film" .github/workflows/staging-walk.yml` and `git grep -n "recordVideo" prototype/studio/tests/check_r15_staging_walk.ts` on origin/main find nothing; `BACKLOG.md` has FILM-PIN (the film script's pin to main), not this; none.
+
+Task spec: `task-spec.py FILM-STAGING-SIGNIN` finds no row in `BACKLOG.md` yet (the tech lead shaped it on 16 Dec; the brief came through the Founder desk), so this PR is built from that brief, word for word in "Done when" above.
+
+Docs read: none (no new library API; `recordVideo`, `video.saveAs` and `pressSequentially` are already used in `tests/demo/capture-demo.ts` and `tests/journeys/`).
+
+Cost: US$0 (GitHub minutes on a public repository; one secret read and one Cognito sign-in per film run). Context share: about 30%.
+
+## On the demo
+Nothing on :4400. After the merge: Actions → staging-walk → Run workflow (main) → tick film → download `film-signin-<run>`.
+
+## Questions
+* Question for the tech lead: the film shows the smoke staff user's email in clear (typed, and again under the code field), in an artifact any signed-in GitHub user can download for 7 days. Recommendation: accept, since the film itself will show it; if not, the film should use a staff user made for filming.
+* Question for the tech lead: the deactivation walk is skipped on a film run (above). Recommendation: keep it skipped.
+
+🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+https://claude.ai/code/session_018BSQJoMRxhsgNKULyysgER
