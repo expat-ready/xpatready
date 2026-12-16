@@ -6,7 +6,8 @@
 // Done when (CAPABILITIES R1.68, "Staff preview an uploaded document without downloading it"; CS-D5's row, as tests):
 //   W1 the officer clicks the file's name on its line (a button "Preview <name>", CS-D5 part 2): a panel beside the case
 //      shows the file's name as its heading, its type, size and upload date, and draws page 1 of 3 on a canvas (dark
-//      pixels, not a blank page); a file with no scan yet says "Not scanned yet", never "Checked: clean".
+//      pixels, not a blank page); the file, scanned at once by the upload route (SCAN-MULTIPART), says "Checked: clean",
+//      never "Not scanned yet".
 //   W2 "without downloading it": the browser asked for one preview link (POST /api/runtime/documents/:id/preview-link)
 //      and fetched bytes only from /api/runtime/document-previews/; never the download route (/documents/:id/file); no
 //      download began; no <iframe>, <embed> or <object> holds the file.
@@ -22,7 +23,8 @@
 //   W8 the walk ends at R1.69's first step: the line's ⋯ → "File details…" shows "Read by" with the officer's
 //      preview in words ("Previewed"), where R1.69's read log continues.
 // Fails on main today only where CS-D5 part 2 is not merged (P-606): each failing label names it. Not walked (said):
-// "Checking for viruses…" and "Removed — infected file" (case files have no scan state until PF-F3, R1.66) and a PDF
+// "Checking for viruses…" and "Removed — infected file" (the scan answers before the upload route does; their own checks
+// are check_scan_multipart.ts and check_file_problems.ts) and a PDF
 // whose script must not run (the builder's check_csd5_preview_browser.ts proves it on the same head). Sample values
 // only; US$0, no model call, live AI off. Screenshots: product/screens/J-68/screenshots/.
 // Run from prototype/ (HEADED=1 opens a visible browser, slowed):
@@ -123,7 +125,7 @@ try {
   await p.screenshot({ path: join(SHOTS, "w1-preview-1440.png") }).catch(() => undefined);
   ok("J-68 W1 (part missing: CS-D5 part 2): the officer clicks the file's name on its line (\"Preview bank-statements.pdf\") and a panel beside the case titled with the file's name, shows its type, size and upload date, and draws page 1 of 3 (dark pixels on the canvas)",
     shown && /PDF/i.test(regionText) && /KB|MB|bytes/i.test(regionText) && /Uploaded/i.test(regionText) && /Page 1 of 3/.test(regionText) && dark > 200, { button: hasName, panel: shown, dark, text: regionText.slice(0, 220) });
-  ok("J-68 W1 fail (part missing: CS-D5 part 2): a file with no scan yet says \"Not scanned yet\" and never \"Checked: clean\" (PF-F3 is R1.66's part)", shown && /Not scanned yet/.test(regionText) && !/Checked: clean/.test(regionText), { text: regionText.slice(0, 220) });
+  ok("J-68 W1 fail (part missing: CS-D5 part 2): the file the upload route scanned (SCAN-MULTIPART) says \"Checked: clean\" and never \"Not scanned yet\"", shown && /Checked: clean/.test(regionText) && !/Not scanned yet/.test(regionText), { text: regionText.slice(0, 220) });
 
   // ---------------------------------------------------------------------------------------------- W2 without downloading it
   const links = asked.filter((a) => a === `POST /api/runtime/documents/${docId}/preview-link`).length, bytesReq = asked.filter((a) => a.startsWith("GET /api/runtime/document-previews/")).length;
