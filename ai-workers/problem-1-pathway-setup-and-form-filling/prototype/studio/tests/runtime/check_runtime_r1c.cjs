@@ -91,9 +91,11 @@ const call = async (method, url, body, actor) => { const r = await fetch(`${BASE
   step("officer pass: the case opens on the released visitor visa, pinned to its release", await shows(o.locator("[data-case-own-reference]").filter({ hasText: new RegExp(`R1C-${run}`) }).first()) && await shows(o.locator("[data-case-release]").filter({ hasText: /^Release \d+\b/ }).first())); // BK-4a: the pill also names its person
   await o.getByRole("button", { name: "Add spouse or partner" }).click(); await o.getByLabel("Name", { exact: true }).fill("Sample Spouse C"); await o.getByRole("button", { name: "Add", exact: true }).click(); await idle(o);
   await o.getByRole("button", { name: "Add child" }).click(); await o.getByLabel("Name", { exact: true }).fill("Sample Child C"); await o.getByRole("button", { name: "Add", exact: true }).click(); await idle(o);
-  await o.getByRole("button", { name: "Add spouse or partner" }).click(); await o.getByLabel("Name", { exact: true }).fill("Sample Spouse D"); await o.getByRole("button", { name: "Add", exact: true }).click(); await idle(o);
-  step("officer fail: a second spouse is refused with the release's limit, in the dialog", await shows(o.getByText(/at most 1 spouse/i).first()));
-  await o.getByRole("button", { name: "Cancel" }).click();
+  // QA-433 (MINOR-BATCH-B): with its one spouse the screen says the release's limit before any click (the button is
+  // disabled with the reason beside it); the server still refuses a second spouse in words, nothing added.
+  step("officer fail (screen): with its one spouse, Add spouse or partner is disabled and says the release's limit", await shows(o.locator("[data-add-full]").filter({ hasText: /at most 1 spouse/i }).first()) && await o.getByRole("button", { name: "Add spouse or partner" }).isDisabled());
+  const second = await call("POST", `/runtime/cases/${caseId}/people`, { role: "spouse_or_partner", displayName: "Sample Spouse D", idempotencyKey: `r1c-${run}-spouse-2` }, "user-O");
+  step("officer fail: a second spouse is refused with the release's limit, nothing added", second.status >= 400 && /at most 1 spouse/i.test(JSON.stringify(second.body)) && ((await call("GET", `/runtime/cases/${caseId}`, undefined, "user-O")).body?.people ?? []).filter((x) => x.role === "spouse_or_partner").length === 1, second.status);
   // B128 (QA-153): this release's family form (IMM 5707, for every applicant) reads each person's two parents, so each
   // person also has a tab for each parent (a relative the form describes, never a person on the case). Its boxes say
   // "Parent1" and "Parent2", not mother or father, so the tabs say first and second parent (review Major 1 on #1256).

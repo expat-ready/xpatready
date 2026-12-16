@@ -1,0 +1,1 @@
+Tests: MINOR-BATCH-B: `tests/check_minor_batch_b.ts` (the rules of QA-523, QA-433, QA-313, QA-413, QA-412, QA-288, QA-357, QA-1320, QA-386, QA-1141 in `minor-batch-b.ts`), `tests/qa/minor-sweep-e4/check_qa1141_list_focus.ts` (QA-1141 on screen), `tests/check_b115_add_sponsor.cjs` (QA-433 on screen).
