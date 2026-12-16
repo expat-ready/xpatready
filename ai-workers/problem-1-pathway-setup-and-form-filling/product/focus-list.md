@@ -186,3 +186,19 @@ The item cell names the R1 items the rows extend (P-733 format); these rows are 
 | Item | Rows a brief may name | Lead | Parts left |
 |---|---|---|---|
 | records | LMIA-VERIFY | Lead 1 | table: each P-992 Must employer row built or missing, with evidence; missing Musts become wave-2 lanes |
+
+## Added by Lead 1, 16 Dec 11:10 IST (P-1020 Majors after the switch; P-1019 Film 2 names; P-1021)
+| Item | Rows a brief may name | Lead | Parts left |
+|---|---|---|---|
+| R1.82 | QA-1240-FIX | Lead 1 | record the previous edition's accepted-until date at the impact review's accept (tick box, IRCC quote), API check + browser step; then QA-1241-FIX |
+| R1.72 | QA-1241-FIX | Lead 1 | partial move: open filings to the new release, submitted ones keep theirs (pin chain), `nothing_open` refusal, panel and c95 checks |
+| R1.80 | IR-2e | Lead 1 | part 2 (P-1019): employer names and the finished story's officer line lose "(Sample)", reset renames with audit, walk readers by data; excluded: "Team (Sample)" and "Letter of invitation (Sample)" |
+| R1.62, R1.56 | QA1321-INVOICE-CASE | Lead 1 | QA1321-INVOICE-CASE (API: caseId on a draft + PUT case; screen: Case picker on the draft detail, reused by FO-7s1 part 2's builder); from qa QA-1321 Major |
+
+## Added by Lead 2, 16 Dec 12:0x IST (Founder desk 1's GitHub sweep: drafts with real work, security gaps; founder ~11:4x IST "fix the lab now for speed and quality")
+| Item | Rows a brief may name | Lead | Parts left |
+|---|---|---|---|
+| R1.66 | SCAN-MULTIPART | Lead 2 | continue #5685: multipart-route files scanned like every upload, never served before clean; breaker |
+| R1.45 | SA5-CASE-FIELDS | Lead 2 | continue #6879: checks blocked; case messages fill dates, amounts, outstanding documents, case number |
+| R1.80, R1.5 | SE-4 | Lead 2 | parts a (#6934) then b (#6939); part c (#6955, a workflow file) after, founder merges |
+| records | SEC-CODEQL-TRIAGE | Lead 2 | verdict table of all open code-scanning alerts, then one fix PR per real app group |
