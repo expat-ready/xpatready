@@ -77,7 +77,7 @@ if (part("QA-238")) {
   const plain = pqrPicksFromRounds(s, both([]), guide, at, names).items;
   const after = pqrPicksFromRounds(s, both([{ passage: quote, reason: "Military service and a government position could also bear on it." }]), guide, at, names).items;
   const other = pqrPicksFromRounds(s, both([{ passage: draft.output.unresolved[0].passage, reason: "Another sentence." }]), guide, at, names).items;
-  const of = (items: typeof plain) => items.find((i) => i.payload.factKey === "person.criminal_history");
+  const of = (items: typeof plain) => items.find((i) => (i.payload as { factKey?: string }).factKey === "person.criminal_history");
   ok("QA-238 control: with no note on its sentence, a pick both readings make by the question's key is Ready", of(plain)?.confidence === "ready" && of(plain)?.agreement === "agreed", of(plain) && { c: of(plain)!.confidence, a: of(plain)!.agreement, items: plain.length });
   ok("QA-238: a reading that lists the pick's own sentence as unresolved makes it Check (never Ready), with that note", of(after)?.confidence === "check" && /unresolved/.test(of(after)?.reason ?? "") && /Military service/.test(of(after)?.reason ?? ""), of(after) && { c: of(after)!.confidence, r: of(after)!.reason });
   ok("QA-238: a note on another sentence leaves it Ready", of(other)?.confidence === "ready", of(other) && { c: of(other)!.confidence });
