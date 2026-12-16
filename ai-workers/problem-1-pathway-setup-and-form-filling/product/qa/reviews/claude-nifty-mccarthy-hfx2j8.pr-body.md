@@ -84,6 +84,10 @@ Duplicate check: searched open PRs (46, records PRs included) and origin `claude
 * I-1 (Important): QA-800's `<entity>:<action>` type left `check_csnt1d_panel_browser.cjs`'s DP12 guard (`[data-timeline-type='viewed']`) matching nothing, so it no longer caught access lines on the timeline. Fixed in 3f82d86a90: the guard also matches `$=':viewed'` and reads the words (no "Viewed …", no ": viewed"). csnt1d 56/56 and csnt1_timeline 36/36 on fresh copies; with `ACCESS` in `timeline.ts` switched off on an isolated copy, DP12 fails (exit 1), so the guard bites again.
 * N-1 (R2-1): the comment in `case-documents.ts` and the check's title now say what the filter proves (a document read for another person is never named; a reader-less copy filed on this person's line reads as theirs, as R11's `readFor` gives the holder), in 2aef31c2bc. No behaviour change.
 
+## Merge queue (batch #7468 on 337ef78345): left the queue
+* `regression` (C6.14 on the configured checkpoint): `acceptance/C6.14.test.ts` C6.14-17 still read the old provider words ("Sample Client C, the principal applicant, provides it") for a principal of unknown age, which QA-1212 changes. This PR's cause: fixed in 0723a4cb48 (it reads "the principal applicant provides it once their birth date shows 18 or older"); C6.14 35/35 on a fresh copy after Demo › Load the configured checkpoint, exit 0. `ci` failed only because of that part. A search of `acceptance/` and `tests/` for every other wording this PR changes found no other reader.
+* The batch's `check_c75_review_page_browser.cjs` passed on retry ("the Review panel has Open Review" failed its 1st try): it touches no file of this PR; qa rates it (B122).
+
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
 
 https://claude.ai/code/session_018BSQJoBFn6kcSsFViwfRsQ
