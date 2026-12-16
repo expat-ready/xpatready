@@ -1,6 +1,6 @@
 # State — one page (rewritten by the tech lead, P-188; the history is git)
 
-current_lead: local_23df2571-e2ec-4b5c-9312-0a7bfa2e1b66 Lead 2 · 16 Dec 11:39 IST (took over from Lead 1 local_9dd890c1, context 88%; hand-over: STATE Start here, Lead 1 block and its UPDATE line)
+current_lead: local_8b37cac3-a7ae-456e-a203-8595d469ced8 Lead 3 · 16 Dec 16:4x IST (took over from Lead 2 local_23df2571, context 305k past its start read; hand-over: side-session notes lead2-handover-2026-12-16.md, section '16:3x IST: hand-over block for Lead 3')
 
 updated: 2026-12-16 14:4x IST (Lead 2: investor-eyes sweep rows FILM-RECORDER-RETAINER, FILM-SCENE7-HANDOFF, GOLDEN-PRIYA-WON, CONFLICT-PLAIN-WORDS; CORP-LINK-UI)
 
