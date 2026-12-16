@@ -13,14 +13,14 @@ What could break: trust requests and deposits use the same case check, now moved
 * **`PUT /api/front-office/money/invoices/:id/case`** `{ caseId | null }` (`setCase`): a draft only. The person who started the draft, or someone with `agent/invoice:edit` (addLine's rule; else 403). Issued → 409 `ISSUED`, nothing written. The same case again writes nothing; a change writes one audit line `invoice.case_changed` with before and after.
   * A draft that holds credit keeps its case: the database already pins party, case and currency on an invoice with credit (FO-7ts B8, `money_invoice_credit_pinned`); the route says it as 409 `CREDIT_APPLIED` in words instead of a 500.
 * **`GET /api/front-office/money/invoices/:id/cases`** (`caseChoices`, `agent/invoice:show`): the picker's list: the invoice's client's own cases the caller sees, through `caseLinks` (the one predicate FO-7q's party search reads), with case numbers. Reads only. The row names the read but no route for it; the picker needs one, and the trust one (`/trust/moves-to-case/cases`) answers 404 while trust is off and takes people only, so it could not be reused (see Questions).
-* **The Case picker** (`web/…/invoices/case-picker.tsx`): `CaseSelect` is the control alone (for FO-7s1 part 2's builder to reuse; BACKLOG.md's FO-7s1 builder list gains its "Case" line), `DraftCase` wires it to a saved draft on the detail page, shown only for a draft the reader may edit (`allowedActions` EDIT). Choosing saves nothing; "Save case" does. Refusals are said in the server's words.
+* **The Case picker** (`web/…/invoices/case-picker.tsx`): `CaseSelect` is the control alone (for FO-7s1 part 2's builder to reuse), `DraftCase` wires it to a saved draft on the detail page, shown only for a draft the reader may edit (`allowedActions` EDIT). Choosing saves nothing; "Save case" does. Refusals are said in the server's words.
 * Not touched: `card/pay.ts`, `portal-todos.ts` (they already read `case_id`). Company-billed invoices reaching the portal stay out of scope.
 
 ## Plan
 1. API: `caseId` on the draft, the shared case check, the PUT, the picker's list (done). 2. The Case picker on the draft's detail page (done). 3. The two checks, mutations, the existing money, trust and portal checks (done). 4. Reviewer and breaker (results below). 5. The tech lead reads the whole diff (money path) before the label.
 
 ## Done when; stop after 3 tries
-RESULTS-PLACEHOLDER
+In progress: the results are written here when the suite run ends (see the Hand-over comment). Stop after 3 tries on any one red step.
 
 ## Mutation
 Mutation: each run on a restarted isolated copy against `tests/check_qa1321_invoice_case.ts` (26 lines at that commit), then restored (26/26):
@@ -35,14 +35,15 @@ Docs read: none (no new library API).
 Card unchanged: the cards' frozen lines; this row's items are in `api/src/client-money/MODULE.rows/QA1321.md` and `web/src/MODULE.rows/QA1321.md`.
 On the demo: Money → Invoices → open a draft you may edit → "Case" under Overview → choose the client's case → Save case → Issue invoice…; then the client's portal Home shows "Pay Invoice INV-…".
 Cost: US$0. AI_LIVE=off.
-CHECKS-PLACEHOLDER
+Suite results: in progress.
 
 ## Review
-REVIEW-PLACEHOLDER
+Reviewer and breaker: running on 6a56564fa1a07909b8dfeefdb80146ee7523d180.
 
 ## Questions
 1. For the tech lead (no answer needed to merge): the row names the read the picker uses (`caseLinks`) but no route. I added `GET …/invoices/:id/cases` (reads only, `agent/invoice:show`, C5 through the invoice). Recommendation: keep it; FO-7s1 part 2's builder will need the same list before a draft exists, by party (a `?personId=` form of it), which is that row's to add.
-2. Left out, named (P-582): no route applies credit to a draft yet, so the 409 `CREDIT_APPLIED` case is proved with credit planted by SQL (as `check_fo7ts_money_settings.ts` plants it). `tests/qa/check_qa_gj10_portal_screens.ts` still holds its SQL fallback line (qa's file, not edited here; its "GJ10 c8 (API)" line now passes, and the fallback no longer fires once qa makes its draft with `caseId`).
+2. For the tech lead (BACKLOG.md is the tech lead's file, P-314, so it is not edited here): the row asks for a "Case" line in FO-7s1's builder bullet list (BACKLOG.md:881). Proposed words, after "totals per currency;": `◦ a "Case" line: the client's own cases, sent as caseId on the draft (QA1321-INVOICE-CASE: reuse invoices/case-picker.tsx CaseSelect, never a second picker);`
+3. Left out, named (P-582): no route applies credit to a draft yet, so the 409 `CREDIT_APPLIED` case is proved with credit planted by SQL (as `check_fo7ts_money_settings.ts` plants it). `tests/qa/check_qa_gj10_portal_screens.ts` still holds its SQL fallback line (qa's file, not edited here; its "GJ10 c8 (API)" line now passes, and the fallback no longer fires once qa makes its draft with `caseId`).
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
 
