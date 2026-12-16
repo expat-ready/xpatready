@@ -25,7 +25,7 @@
 //     (readiness-inputs.ts, C7.6 BR-7).
 //   * Staff mark a current answer "checked against the document" (P-142 D3): a new VERIFIED version naming the document.
 // Audit lines name the case by its short id, the document type and the facts, never a value or a reason (STANDARDS §5).
-import { Body, Controller, Get, Headers, HttpCode, HttpException, HttpStatus, Inject, Injectable, Param, Post, Query, Res, UploadedFiles, UseGuards, UseInterceptors } from "@nestjs/common";
+import { Body, Controller, Get, Headers, HttpCode, HttpException, HttpStatus, Inject, Injectable, Optional, Param, Post, Query, Res, UploadedFiles, UseGuards, UseInterceptors } from "@nestjs/common";
 import type { Response } from "express";
 import type { Prisma } from "@prisma/client";
 import { AnyFilesInterceptor } from "@nestjs/platform-express";
@@ -47,7 +47,8 @@ import { aiLive } from "./sources.ts";
 import { privateWords, Runtime, type Reached } from "./runtime.ts";
 import { sameValue } from "./document-values.ts";
 import { CASE_KINDS } from "./documents/case-kinds.ts";
-import { CaseFiles, readCaseFile, withStoredCaseFile } from "./documents/store.ts";
+import { CaseFiles, readCaseFile, withScannedCaseFile } from "./documents/store.ts";
+import { ScanJob } from "./platform/files/scan/scan-job.ts";
 import type { FilesPort } from "../../ports/files.ts";
 export { sameValue };
 
@@ -254,7 +255,9 @@ export const typedOf = (s: Snapshot, fact: string, value: unknown) => { const t 
 @Injectable()
 export class CaseDocuments {
   constructor(@Inject(Runtime) private readonly r: Runtime, @Inject(Db) private readonly db: Db, @Inject(Audit) private readonly audit: Audit,
-    @Inject(CaseFiles) private readonly files: FilesPort) {}
+    @Inject(CaseFiles) private readonly files: FilesPort,
+    // SCAN-MULTIPART: the scan job, asked at once for a file this route stores (documents/store.ts withScannedCaseFile).
+    @Optional() @Inject(ScanJob) private readonly scan: ScanJob | null = null) {}
 
   private person(c: Reached, subjectId: string) {
     const p = c.participants.find((x) => x.subjectId === subjectId.toLowerCase());
@@ -284,8 +287,9 @@ export class CaseDocuments {
     if (f.length !== 1 || f[0].fieldname !== "file") fail(`Send one file, in the field "file". Nothing was stored.`);
     const checked = await checkedCaseFile(f[0]);   // CS-D1t (R1.67): PF-F4's one check, before anything is written
     // CS-D1 part 1: the bytes go to FilesPort before the row's transaction; a failed write deletes them (documents/store.ts).
-    return withStoredCaseFile(this.files, t.c.firmId, t.who.subjectId, checked.extension, f[0].buffer!, checked.mediaType,
-      (stored) => this.db.$transaction((tx) => this.storeVersion(tx, t, f[0].buffer!, checked, actor, actor.id, stored)));
+    // SCAN-MULTIPART: with its scan record in the row's transaction, then scanned at once (never served before its scan).
+    return withScannedCaseFile(this.db, this.scan, this.files, t.c.firmId, t.who.subjectId, checked.extension, f[0].buffer!, checked.mediaType,
+      (tx, stored) => this.storeVersion(tx, t, f[0].buffer!, checked, actor, actor.id, stored));
   }
 
   /** CS-D1u: who may store a document with no checklist line, for whom and of which type, checked before any byte is
@@ -306,7 +310,7 @@ export class CaseDocuments {
    *  the rail's finish, with the stored file's bytes): one current per person and type, the earlier kept as history, and
    *  the audit line. `by` is the audit actor (a signed-in staff member's `staff:<id>`, J-72), else the simulated person.
    *  CS-D1 part 1: `stored` is the file's key, already in FilesPort: the rail's own when it came through an upload door
-   *  (with its plat_file row, so PF-F3's gate judges every read), else the one withStoredCaseFile put (with its id). */
+   *  (with its plat_file row, so PF-F3's gate judges every read), else the one withScannedCaseFile put (with its id and its plat_file row, SCAN-MULTIPART). */
   async storeVersion(tx: Prisma.TransactionClient, t: Awaited<ReturnType<CaseDocuments["caseUploadTarget"]>>, bytes: Uint8Array, checked: Awaited<ReturnType<typeof checkedCaseFile>>, actor: Actor, by: string = actor.id, stored: { key: string; docId?: string }) {
     const { c, who, documentType } = t;
     const docId = stored.docId ?? randomUUID(), key = stored.key, sha256 = createHash("sha256").update(bytes).digest("hex");
