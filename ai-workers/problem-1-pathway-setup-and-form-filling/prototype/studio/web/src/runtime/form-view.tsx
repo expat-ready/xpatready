@@ -92,7 +92,7 @@ export function FormView({ id, copyId, label, onClose }: { id: string; copyId: s
         </Notice></div> : null}
       {drawn ? <p className="text-xs text-text-muted">Read-only: the form as our form engine draws it from this copy. Nothing here changes the copy; to file it or validate it in Adobe, download it. Adobe draws the barcodes.</p> : null}
       {drawn ? (
-          <div ref={box} role="region" tabIndex={0} aria-label={`${label}, page ${drawn.page} of ${drawn.pages}, drawn read-only: scroll with the arrow keys or Page Down`} className="max-h-[75vh] overflow-auto rounded border border-border bg-text-muted outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50" data-view-scroll>
+          <div ref={box} role="region" tabIndex={0} aria-label={`${label}, page ${drawn.page} of ${drawn.pages}, drawn read-only: scroll with the arrow keys or Page Down`} className="max-h-[75vh] overflow-auto rounded border border-border bg-text-muted dark:bg-border-strong outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50" data-view-scroll>
             <iframe title={`${label}, page ${drawn.page} of ${drawn.pages} (read-only)`} sandbox="" srcDoc={drawn.html} tabIndex={-1} scrolling="no" style={{ width: px(drawn.widthPt), height: px(drawn.heightPt) }} className="mx-auto block border-0 bg-white" data-view-frame />
           </div>)
         : q.isLoading ? <div aria-busy="true" aria-live="polite" className="space-y-1"><span className="text-sm text-text-muted">Drawing page {page}…</span><Skeleton className="h-64 w-full" /></div>

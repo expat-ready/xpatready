@@ -62,15 +62,18 @@ const page = (cls: string) => `export const P = () => <div className="${cls}">x<
 ok("PL-22c 2 mutation: a planted #123456 in a page fails the guard", judge([["pages/x.tsx", page("text-[#123456]")]]).swept.length === 1);
 ok("PL-22c 2 mutation: a planted rounded-md in a page fails the guard", judge([["pages/x.tsx", page("rounded-md")]]).swept.length === 1);
 ok("PL-22c 2 mutation: a planted rounded-md in App.tsx and a planted hex in a shared component each fail the guard", judge([["App.tsx", page("rounded-md")], ["components/x.tsx", page("bg-[#fff]")]]).swept.length === 2);
-// The rise and fall cases use the first area still to sweep that has a rounded-md in a file (the last part, with LEFT
-// empty, skips them: nothing is left to rise or fall).
-const oneFile = all.find(([f, t]) => areaOf(f) && t.includes("rounded-md"))?.[0], oneArea = oneFile && areaOf(oneFile);
+// The rise and fall cases use the first area still to sweep that holds a finding of any kind (breaker m2: they took
+// only a rounded-md, so an area with hex alone, like styles/, would have skipped them). With LEFT empty (the last part)
+// there is nothing to rise or fall, and the guard says so; an area left in LEFT with no finding fails section 1.
+const oneFile = all.find(([f, t]) => { const r = scanFile(f, t); return areaOf(f) && (r.hex.length || r.radii.length); })?.[0], oneArea = oneFile && areaOf(oneFile);
 if (oneArea) {
-  const grown = judge([...all, [`${oneArea}zz-planted.tsx`, page("rounded-md")]]);
-  ok(`PL-22c 2 mutation: one more off-token radius in an area still to sweep (${oneArea}) fails the guard`, grown.rose.some((r) => r.startsWith(oneArea)), grown.rose);
-  const cut = judge(all.map(([f, t]) => [f, f === oneFile ? t.replace("rounded-md", "rounded-lg") : t] as [string, string]));
-  ok(`PL-22c 2 fail case: one off-token radius removed from an area still to sweep (${oneArea}), with LEFT not lowered, fails the guard`, cut.fell.some((r) => r.startsWith(oneArea)), cut.fell);
-}
+  const grownR = judge([...all, [`${oneArea}zz-planted.tsx`, page("rounded-md")]]);
+  ok(`PL-22c 2 mutation: one more off-token radius in an area still to sweep (${oneArea}) fails the guard`, grownR.rose.some((r) => r.startsWith(oneArea)), grownR.rose);
+  const grownH = judge([...all, [`${oneArea}zz-planted.tsx`, page("text-[#123456]")]]);
+  ok(`PL-22c 2 mutation: one more raw hex in an area still to sweep (${oneArea}) fails the guard`, grownH.rose.some((r) => r.startsWith(oneArea)), grownH.rose);
+  const cut = judge(all.filter(([f]) => f !== oneFile));
+  ok(`PL-22c 2 fail case: a file with findings gone from an area still to sweep (${oneArea}), with LEFT not lowered, fails the guard`, cut.fell.some((r) => r.startsWith(oneArea)), cut.fell);
+} else ok("PL-22c 2: no area is left to sweep (LEFT is empty), so there is no rise or fall to test", Object.keys(LEFT).length === 0, Object.keys(LEFT));
 const sweptBack = judge([...all, ["runtime/zz-planted.tsx", page("rounded-md")], ["runtime/zz-planted2.tsx", page("text-[#123456]")]]);
 ok("PL-22c 2 mutation (part 2): runtime/ is swept, so a planted rounded-md or #123456 there fails the guard", sweptBack.swept.filter((s) => s.startsWith("runtime/zz-planted")).length === 2, sweptBack.swept);
 const M2: Record<string, [string, string]> = {
@@ -87,7 +90,18 @@ const m2Missed = Object.entries(M2).filter(([, [f, s]]) => judge([[f, s]]).swept
 ok("PL-22c 2 fail case: the breaker's round 1 forms (-webkit- radius, a radius set by assignment or setProperty, .cjs/.mts/.scss files) are each found once", m2Missed.length === 0, m2Missed);
 ok("PL-22c 2: a radius set by assignment or setProperty to a token is not counted", judge([["pages/x.ts", `el.style.borderRadius = "var(--er-radius-md)"; el.style.setProperty("border-radius", "var(--er-radius-sm)");`]]).swept.length === 0);
 ok("PL-22c 2: the generated tokens.css is not read (its colours are the token file's)", judge([["styles/tokens.css", ":root{--a:#123456}"]]).swept.length === 0 && !judge([["styles/tokens.css", ":root{--a:#123456}"]]).left["styles/"]);
-ok("PL-22c 2 (part 2): a .scss // line comment naming a colour is not code; a URL's // (https: or protocol-relative) or one inside a string does not hide the colour after it", judge([["pages/x.scss", "// was #123456\n.a { color: red; } // and #654321"]]).swept.length === 0 && judge([["pages/x.scss", ".a { background: url(https://x.test/a.png); color: #123456; }"]]).swept.length === 1 && judge([["pages/x.scss", ".a { background: url(//cdn.test/a.png); color: #123456; }"]]).swept.length === 1 && judge([["pages/x.scss", '.a { content: "a//b"; color: #123456; }']]).swept.length === 1);
+const SCSS: [string, string, number][] = [
+  ["a // line comment naming a colour", "// was #123456\n.a { color: red; } // and #654321", 0],
+  ["a colour after a URL (https:)", ".a { background: url(https://x.test/a.png); color: #123456; }", 1],
+  ["a colour after a protocol-relative URL", ".a { background: url(//cdn.test/a.png); color: #123456; }", 1],
+  ["a colour after a spaced URL", ".a { background: url( //cdn.test/a.png); color: #123456; }", 1],
+  ["a colour after a quoted URL", ".a { background: url('//cdn.test/a.png'); color: #123456; }", 1],
+  ["a colour after a string holding //", '.a { content: "see //b"; color: #123456; }', 1],
+  ["a colour after a // comment that holds /*", "// see /* below\n.a { color: #123456; }\n/* end */", 1],
+  ["a // comment right after a colon", ".a { color: // was #654321\n red; }", 0],
+];
+const scssWrong = SCSS.filter(([, src, n]) => judge([["pages/x.scss", src]]).swept.length !== n).map(([k]) => k);
+ok("PL-22c 2 (part 2, breaker m1): .scss comments are read with strings and url(…) in mind: a colour is found after a URL, a string or a // comment holding /*, and a colour inside a // comment is not", scssWrong.length === 0, scssWrong);
 ok("PL-22c 2: a comment naming a colour or a radius is not code", judge([["pages/x.tsx", "// was #7c3aed and rounded-md\nexport const a = 1;"]]).swept.length === 0);
 ok("PL-22c 2: the shared scan still finds PL-22b's forms (hex joined by _, a one-corner radius in code)", rawHex("x.tsx", `const a = "shadow-[0_0_0_1px_#7c3aed]";`) === 1 && offTokenRadii("x.tsx", `const s = { borderTopLeftRadius: 6 };`).length === 1);
 
