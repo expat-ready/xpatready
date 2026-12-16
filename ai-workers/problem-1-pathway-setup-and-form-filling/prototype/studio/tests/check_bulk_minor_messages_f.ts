@@ -2,7 +2,7 @@
 // qa/BUGS.md row this PR fixes; each section fails on origin/main 236fd5dd13 and passes with its fix. The pure sections run
 // first (no server, no database); the others use an isolated copy's database. Sample rows only, live AI off, US$0.
 // Run from prototype/:
-//   zsh studio/tools/isolated.sh screens_bmf 4529 start && tsx --tsconfig studio/api/tsconfig.json studio/tests/check_bulk_minor_messages_f.ts 4529 xr_studio_screens_bmf
+//   zsh studio/tools/isolated.sh screens_bmf 4529 start && tsx studio/tests/check_bulk_minor_messages_f.ts 4529 xr_studio_screens_bmf
 import "reflect-metadata";
 import { PrismaPg } from "@prisma/adapter-pg";
 import { PrismaClient } from "@prisma/client";

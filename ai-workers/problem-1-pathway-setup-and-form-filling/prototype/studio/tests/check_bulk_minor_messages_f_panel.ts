@@ -1,10 +1,19 @@
 // Bulk Minor lane F (messages and email), 16 Dec: QA-1061, the Messages card's words. The card reads only what this app
 // sent (GET /api/platform/messages), so beside a lead page's Emails card it must not say it holds every email. Pure: the
 // real component rendered to HTML with its query answer put in the cache (no server, no browser, no database).
-// Run from prototype/:
-//   tsx --tsconfig studio/web/tsconfig.json studio/tests/check_bulk_minor_messages_f_panel.ts
+// Run from prototype/ (run-suites.sh runs every tsx suite with the api tsconfig, so the check runs itself again under the
+// web one, which has the web files' "@/" path):
+//   tsx studio/tests/check_bulk_minor_messages_f_panel.ts
+import { spawnSync } from "node:child_process";
+import { join } from "node:path";
 import * as React from "react";
 import { recorder } from "./runtime/api.ts";
+
+if (process.env.BMF_PANEL_WEB !== "1") {
+  const studio = join(import.meta.dirname, "..");
+  const r = spawnSync(join(studio, "node_modules", ".bin", "tsx"), ["--tsconfig", join(studio, "web", "tsconfig.json"), import.meta.filename], { stdio: "inherit", env: { ...process.env, BMF_PANEL_WEB: "1" } });
+  process.exit(r.status ?? 1);
+}
 
 (globalThis as unknown as { React: typeof React }).React = React;   // the web files are compiled for the browser's JSX runtime
 const { QueryClient, QueryClientProvider } = await import("@tanstack/react-query");
