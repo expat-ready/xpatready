@@ -351,8 +351,9 @@ export class CaseDocuments {
     const byPerson = read.filter((x) => !x.by && x.d.subjectId === who.subjectId && isIdentityName(this.typeName(c, x.d.documentType)) && !ABOUT_ANOTHER.test(identityWords(`${this.typeName(c, x.d.documentType)} ${x.d.documentType}`)))
       .map((x) => ({ document: x.d.id, document_name: this.typeName(c, x.d.documentType), why: "Read by a person: an identity document is never sent to AI, and this one has no coded lines the rules can read." }));
     // QA-353: the documents on file for this person that give no fact of this section a reader takes (each named once), so
-    // "upload it" is never said about a document already uploaded.
-    const onFile = [...new Set(read.filter((x) => !inScope.includes(x)).map((x) => this.typeName(c, x.d.documentType)))];
+    // "upload it" is never said about a document already uploaded. Only documents about this person (break F3: another
+    // person's document, such as an absent parent's passport copy, is never named for this person, challenge M3).
+    const onFile = [...new Set(read.filter((x) => !inScope.includes(x) && x.about === who.subjectId).map((x) => this.typeName(c, x.d.documentType)))];
     return { s, facts, who, docs: inScope.map((x) => ({ ...x.d, reader: x.by!.reader, about: x.about })), byPerson, onFile };
   }
 

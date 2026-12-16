@@ -115,6 +115,7 @@ function useResend(caseId: string, person: PersonPrivacy) {
 export function PrincipalPersonLine({ caseId, person }: { caseId: string; person: PersonPrivacy }) {
   const [dialog, setDialog] = React.useState<"send" | "take" | "resend" | null>(null);
   const resend = useResend(caseId, person);
+  const sending = React.useRef(false);   // break F2: a double click on "Send a new link" sends one link (busy shows only after the next render)
   const l = person.link, live = person.can.take_back;
   // QA-368: a Resend that ends the link the adult uses says so first, and asks.
   const ends = resendEndsLinkWords(person.label, l, person.resend?.kind, person.resend?.to_masked ?? l?.email_masked ?? "their address");
@@ -160,7 +161,7 @@ export function PrincipalPersonLine({ caseId, person }: { caseId: string; person
       {dialog === "take" ? <TakeBackDialog caseId={caseId} person={person} staff={false} close={() => setDialog(null)} /> : null}
       {dialog === "resend" && ends ? (
         <Dialog open onOpenChange={(o) => { if (!o) setDialog(null); }} title={`Send ${person.label} a new link?`} description={ends}
-          footer={<><Button variant="ghost" onClick={() => setDialog(null)}>Keep the link</Button><Button busy={resend.isPending} onClick={() => resend.mutate(undefined, { onSettled: () => setDialog(null) })} data-confirm-resend><RotateCcw aria-hidden />Send a new link</Button></>} />
+          footer={<><Button variant="ghost" onClick={() => setDialog(null)}>Keep the link</Button><Button busy={resend.isPending} onClick={() => { if (sending.current) return; sending.current = true; resend.mutate(undefined, { onSettled: () => { sending.current = false; setDialog(null); } }); }} data-confirm-resend><RotateCcw aria-hidden />Send a new link</Button></>} />
       ) : null}
     </div>
   );
