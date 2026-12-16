@@ -1,48 +1,125 @@
 {
-  "about": "The Lead's plan for the current 07:00 -> 07:00 IST cycle (founder A243/A244). tools/cycle-timeline.py reads it. Written by Lead 63 at 10:3x IST 8 Dec from Lead 62's hand-over and the open PRs: the four rows not at Works on main (106/110). By 19:00: rows one merge or one qa walk from proof. By 07:00: rows waiting on a reopen run or an outside step.",
-  "cycle_start": "2026-12-08",
+  "about": "The Lead's plan for the current 07:00 -> 07:00 IST cycle (founder A243/A244). tools/cycle-timeline.py reads it. Written by Lead 3 at 17:4x IST 16 Dec: Release 1 is 110/110 Works, so the cycle's rows are Film 1's ready list (FILM-1-READY, P-1041): its Blocker and Majors and the rows the gate names. r1 holds the BACKLOG row (not an R1 item), so each row is judged by its PRs. By 19:00: rows one merge away. By 07:00: rows still building or after a merge.",
+  "cycle_start": "2026-12-16",
   "proof_minutes": 60,
   "rows": [
     {
-      "r1": "R1.3",
+      "r1": "NIGHTLY-J10-IDS",
+      "name": "Main's nightly red: a malformed id answers 404",
       "by": "19:00",
       "prs": [
-        5865
+        7409
       ],
-      "step": "#5865 fresh run after the P-961 reopen (csc1s fixed by #5924); then the qa R1.3 lane"
+      "step": "Approve carried to df48654e79 (Lead 3, 16:5x); queue"
     },
     {
-      "r1": "R1.5",
+      "r1": "CORP-NAV",
+      "name": "Corporate menu section and employer page",
       "by": "19:00",
       "prs": [
-        5948
+        7387
       ],
-      "step": "#5842 merged 09:53; #5948 (PF-4bp part 4, passkey list with Remove, L-4bp5) to merge; then the qa R1.5 lane from lead62-brief-qa-r15-1010.md"
+      "step": "fresh Approve 946b28e75b; ci and pr-suites, then the queue"
     },
     {
-      "r1": "R1.52",
-      "by": "07:00",
+      "r1": "CORP-FILTERS",
+      "name": "All / Individuals / Corporate filters on Clients and Cases",
+      "by": "19:00",
       "prs": [
-        5692
+        7383
       ],
-      "step": "#5692 reopened 10:1x (P-961); qa R1.52 lane from lead62-brief-qa-r152-1010.md on its merge"
+      "step": "Approve carried to 87f1aed641 (Lead 3); queue"
     },
     {
-      "r1": "R1.1",
+      "r1": "STRAY-CASE-NOTFOUND",
+      "name": "A case address naming no case shows Page not found",
       "by": "07:00",
       "prs": [
-        5684
+        7410
       ],
-      "step": "#5684 (SES sender) queued; then the qa R1.1 walk; the production deploy order is an outside step"
+      "step": "CaseRoutes wiring allowed (Lead 3, 17:0x); tests, reviewer, queue"
+    },
+    {
+      "r1": "FILM-RECORDER-RETAINER",
+      "name": "QA-1360 Blocker: the recorder stops at scene 4",
+      "by": "07:00",
+      "prs": [],
+      "step": "lane started 16:29; PR to come"
+    },
+    {
+      "r1": "GOLDEN-PRIYA-WON",
+      "name": "QA-1362: the filmed family is a signed client",
+      "by": "07:00",
+      "prs": [],
+      "step": "lane started ~16:58 from lead3-brief-golden-priya-won.md"
+    },
+    {
+      "r1": "CONFLICT-PLAIN-WORDS",
+      "name": "QA-1363: the conflict check's scope in plain words",
+      "by": "07:00",
+      "prs": [],
+      "step": "lane started ~16:58 from lead3-brief-conflict-plain-words.md"
+    },
+    {
+      "r1": "FILM-SCENE7-HANDOFF",
+      "name": "QA-1361: scene 7 films the client's questions",
+      "by": "07:00",
+      "prs": [],
+      "step": "starts after FILM-RECORDER-RETAINER's PR merges (both change capture-demo.ts)"
+    },
+    {
+      "r1": "STRAY-SIGNIN-GATE",
+      "name": "QA-1340/1341: signed-out Cases and Content addresses",
+      "by": "07:00",
+      "prs": [],
+      "step": "on the recommendation (the founder's answer, else it stands); start after a lane frees"
+    },
+    {
+      "r1": "STRAY-PICKER-SESSION",
+      "name": "QA-1342: sign-in picker vs firm pages",
+      "by": "07:00",
+      "prs": [],
+      "step": "after STRAY-SIGNIN-GATE"
+    },
+    {
+      "r1": "NIGHTLY-J22-BRANDING",
+      "name": "Owner's menu branding red on the nightly",
+      "by": "07:00",
+      "prs": [],
+      "step": "after #7387 merges"
     }
   ],
-  "reserve": [],
+  "reserve": [
+    {
+      "r1": "CORP-GOLDEN",
+      "name": "Corporate golden data",
+      "by": "07:00",
+      "prs": [],
+      "step": "after GOLDEN-PRIYA-WON (same golden files)"
+    }
+  ],
   "outside": [
     {
-      "what": "Founder: decide the production deploy order (P-938); after #5684 (SES sender) merges, type xr/staging/SMOKE_STAFF_TOTP (R1.1)",
+      "what": "Founder: close #6721, #6855, #7238 (stale drafts holding qa/BUGS.md; block every qa retest start, incl. QA-1240)",
       "prs": [
-        5684
+        6721,
+        6855,
+        7238
       ]
+    },
+    {
+      "what": "Founder: merge #7384 (staging-walk film tick box, FILM-STAGING-SIGNIN hand run follows)",
+      "prs": [
+        7384
+      ]
+    },
+    {
+      "what": "Founder: pick the narration voice (NARRATION-VOICE-OPTIONS; desk brings three options with prices by 18:00 IST)",
+      "prs": []
+    },
+    {
+      "what": "Lead: dispatch nightly.yml by hand after the last Film 1 fix merges (FILM-1-READY line 6)",
+      "prs": []
     }
   ]
 }
