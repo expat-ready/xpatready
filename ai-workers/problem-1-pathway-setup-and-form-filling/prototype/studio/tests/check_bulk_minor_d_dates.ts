@@ -56,4 +56,15 @@ const { ok, summary } = recorder();
   ok("QA-1310 fail: never \"America/Toronto\" beside \"Toronto time\" on one page, for any zone", ["America/Toronto", "Asia/Kolkata", "America/St_Johns", "UTC"].every((z) => h(z) === t(z)), ["America/St_Johns", "UTC"].map(h));
 }
 
+// ---------------------------------------------------------------- QA-1251: an open-cases import counts cases, not people
+{
+  const imp = await import("../web/src/modules/platform/import/contract.ts") as Record<string, unknown>;
+  const words = imp.importWords as (b: { target: string; totals: Record<string, number> }) => string;
+  const note = imp.mergeNoteOf as ((b: { target: string }) => string | null) | undefined;
+  const t = (CREATE: number, MERGE = 0) => ({ CREATE, MERGE, SKIP: 0, ERROR: 0 });
+  ok("QA-1251 pass: an open-cases Preview reads \"Import 1 case\" and \"Import 0 cases\"", words({ target: "case", totals: t(1) }) === "Import 1 case" && words({ target: "case", totals: t(0) }) === "Import 0 cases", words({ target: "case", totals: t(1) }));
+  ok("QA-1251 pass: the People target still reads \"Import 1 person\" / \"Import 3 people\" with its merge note", words({ target: "person", totals: t(1) }) === "Import 1 person" && words({ target: "person", totals: t(2, 1) }) === "Import 3 people" && /Merge fills only empty fields/.test(note?.({ target: "person" }) ?? ""));
+  ok("QA-1251 fail: an open-cases Preview shows no people merge note (a case row never merges)", note !== undefined && note({ target: "case" }) === null && /mergeNoteOf\(b\)/.test(src("web/src/modules/platform/import/import-flow.tsx")));
+}
+
 process.exit(summary() ? 1 : 0);
