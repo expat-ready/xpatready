@@ -42,3 +42,13 @@ export function roundDoneWords(filings: { status: string }[]): string | null {
   return `${n === 1 ? "The filing is" : n === 2 ? "Both filings are" : `All ${n} filings are`} approved. Next: Ready to file, where the case officer records each submission.`;
 }
 
+// ---- QA-378
+/** QA-378: the Re-approve button names what changed: a different validated copy read back (not a fact) reads "Re-approve
+ *  … to stamp the file that is filed"; any fact change keeps "changed form". `withdrawn_words` are the API's (FILE_WITHDRAWN). */
+export const FILE_WITHDRAWN_START = "Approval withdrawn: the validated copy read back since";
+export function reapproveWords(forms: { withdrawn_words?: string | null }[]): string {
+  const n = forms.length, s = n === 1 ? "" : "s";
+  return forms.length && forms.every((f) => (f.withdrawn_words ?? "").startsWith(FILE_WITHDRAWN_START))
+    ? `Re-approve ${n} form${s} with the file now filed` : `Re-approve ${n} changed form${s}`;
+}
+

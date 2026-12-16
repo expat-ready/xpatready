@@ -12,7 +12,7 @@
 // Legal points: Unconfirmed: no counsel.
 import { Body, Controller, Get, Headers, HttpCode, HttpException, HttpStatus, Inject, Injectable, Param, Post } from "@nestjs/common";
 import { REPRESENTATIVE, userIn, type Firm } from "../../engine/runtime/team.ts";
-import { byFilingOrder, changedBy, changesOf, checklistOf, valuesOf, CHANGED_TOOLTIP, fileOf, formStateOf, hashesProblem, isOpen, mayDecide, nextStatus, reasonsOf, selfReviewOf, SELF_STATEMENT, sendProblem, stampCurrent, STATE_WORDS, typedSince, untickedProblem, withdrawnForms, withdrawnWords, WITHDRAWN_TOOLTIP, type ChangeLine, type CheckItem, type FileStamp, type Problem, type RowStatus } from "../../engine/runtime/review.ts";
+import { byFilingOrder, stampFileWords, withdrawnTooltip, changedBy, changesOf, checklistOf, valuesOf, CHANGED_TOOLTIP, fileOf, formStateOf, hashesProblem, isOpen, mayDecide, nextStatus, reasonsOf, selfReviewOf, SELF_STATEMENT, sendProblem, stampCurrent, STATE_WORDS, typedSince, untickedProblem, withdrawnForms, withdrawnWords, type ChangeLine, type CheckItem, type FileStamp, type Problem, type RowStatus } from "../../engine/runtime/review.ts";
 import { dayWords, factPerson } from "../../engine/runtime/out-of-date.ts";
 import { caseView, sectionAnswers } from "../../engine/runtime/case.ts";
 import { relativeOf } from "../../engine/runtime/relatives.ts";
@@ -45,7 +45,6 @@ const parsed = <T>(schema: { safeParse: (x: unknown) => { success: true; data: T
   return r.data;
 };
 const STATUS_WORDS: Record<RowStatus, string> = { sent: "Sent for review", under_review: "Under review", approved: "Approved", sent_back: "Sent back" };
-const FILE_WORDS: Record<FileStamp["kind"], string> = { validated_copy: "the validated copy read back", generated_copy: "the copy made from these facts", none: "its facts (no file for filing matches them yet; an online form has none)", waits: "not stamped: waits for an answer" };
 type StoredFacts = { review?: boolean; facts?: FormFact[] };
 type FormRow = { id: string; itemId: string; formNumber: string; subjectId: string; snapshotId: string | null; factsHash: string | null; fileKind: string; fileId: string | null; fileSha256: string | null;
   stampSnapshotId: string | null; stampHash: string | null; stampFileKind: string | null; stampFileSha256: string | null; stampedBy: string | null; stampedAt: Date | null };
@@ -285,9 +284,9 @@ export class ReviewRounds {
           return { label: basis.words.label(x.fact), person: factPerson(x.about, x.row, basis.words), value: x.value, value_words: basis.valueWords(x.fact, x.value), typed_by_name: x.about === REPRESENTATIVE ? "the firm record" : this.nameOf(firm, t?.by), confirmed_by_name: a?.origin ? this.nameOf(firm, a.actor) : null }; });
         const kind = (f.stampFileKind ?? f.fileKind) as FileStamp["kind"];
         return { item: f.itemId, form: f.formNumber, person: now?.person ?? "", channel: now?.channel ?? "", waits, state: st.state, state_words: STATE_WORDS[st.state],
-          tooltip: st.state === "approval_withdrawn" ? WITHDRAWN_TOOLTIP : st.state === "changed_since_review" ? CHANGED_TOOLTIP : null,
+          tooltip: st.state === "approval_withdrawn" ? withdrawnTooltip(st.why) : st.state === "changed_since_review" ? CHANGED_TOOLTIP : null,
           withdrawn_words: st.state === "approval_withdrawn" ? withdrawnWords(st.why, first, day) : null,
-          file: { kind, sha256: f.stampFileSha256 ?? f.fileSha256, words: waits ? "Not stamped: waits for an answer" : `${f.stampedAt ? "Stamped" : "Frozen when sent"} with ${FILE_WORDS[kind]}${kind === "none" && f.stampedAt && isBarcodeForm(f.formNumber) && now?.channel !== "ONLINE" ? ". The validated copy read back next for these facts is stamped to this approval" : ""}` },
+          file: { kind, sha256: f.stampFileSha256 ?? f.fileSha256, words: stampFileWords({ waits, stamped: !!f.stampedAt, kind, online: now?.channel === "ONLINE", barcode: isBarcodeForm(f.formNumber), fileWithdrawn: st.state === "approval_withdrawn" && st.why === "file", stampedOn: f.stampedAt ? day(f.stampedAt.toISOString()) : null }) },
           stamp: f.stampedAt ? { at: f.stampedAt.toISOString(), by: f.stampedBy!, file_kind: f.stampFileKind!, file_sha256: f.stampFileSha256 } : null,
           live_hash: liveHash, changes: changeView(changes), facts };
       });

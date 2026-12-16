@@ -6,7 +6,7 @@
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import * as E from "../web/src/runtime/minor-batch-e.ts";
-import { byFilingOrder } from "../engine/runtime/review.ts";
+import { byFilingOrder, stampFileWords, withdrawnTooltip, WITHDRAWN_TOOLTIP } from "../engine/runtime/review.ts";
 import { LINK_FILE_WORDS } from "../contracts/person-link.ts";
 import { recorder } from "./runtime/api.ts";
 
@@ -65,6 +65,26 @@ const at = (p: string) => readFileSync(fileURLToPath(new URL(`../${p}`, import.m
   const w = at("web/src/runtime/representative-review.tsx"), a = at("api/src/review-rounds.ts");
   ok("QA-436 WIRED: the review page shows roundDoneWords with a way to Ready to file; the API sorts the round by byFilingOrder",
     /roundDoneWords\(v\.filings\) \?/.test(w) && /nav\(`\/cases\/\$\{id\}#forms`\)\} data-round-next>Open Ready to file/.test(w) && /rows\.sort\(byFilingOrder\(view\.filings\.map\(\(f\) => f\.id\), \(r\) => r\.filingId\)\)/.test(a));
+}
+
+// ---- QA-378
+{
+  const file = stampFileWords({ waits: false, stamped: true, kind: "validated_copy", online: false, barcode: true, fileWithdrawn: true, stampedOn: "10 Nov" });
+  ok("QA-378 FIX: on a file withdrawal the stamp line names an earlier copy, and the tooltip names the file, not a fact",
+    file === "Stamped on 10 Nov with an earlier validated copy: not the file filed now" && !/fact/.test(withdrawnTooltip("file")) && /validated copy filed since/.test(withdrawnTooltip("file")), [file, withdrawnTooltip("file")]);
+  ok("QA-378 FIX: the button says Re-approve with the file now filed when only the file changed; \"changed form\" when a fact did",
+    E.reapproveWords([{ withdrawn_words: "Approval withdrawn: the validated copy read back since is not the file this approval stamped. Re-approve to stamp the file that is filed." }]) === "Re-approve 1 form with the file now filed"
+    && E.reapproveWords([{ withdrawn_words: "Approval withdrawn: Date of birth changed by Client A." }, { withdrawn_words: "Approval withdrawn: the validated copy read back since …" }]) === "Re-approve 2 changed forms");
+  const none = (online: boolean) => stampFileWords({ waits: false, stamped: true, kind: "none", online, barcode: false, fileWithdrawn: false, stampedOn: null });
+  ok("QA-378 FIX: \"an online form has none\" only on an Online form; a PDF-upload form's stamp line does not say it", /online form/.test(none(true)) && !/online/.test(none(false)), [none(true), none(false)]);
+  ok("QA-378 fail side: a fact withdrawal keeps its tooltip; a current stamp keeps \"Stamped with the validated copy read back\"",
+    withdrawnTooltip("facts") === WITHDRAWN_TOOLTIP && stampFileWords({ waits: false, stamped: true, kind: "validated_copy", online: false, barcode: true, fileWithdrawn: false, stampedOn: "10 Nov" }) === "Stamped with the validated copy read back"
+    && stampFileWords({ waits: true, stamped: false, kind: "waits", online: false, barcode: false, fileWithdrawn: false, stampedOn: null }) === "Not stamped: waits for an answer");
+  ok("QA-378 main: main's tooltip said a fact changed for a file withdrawal too (fails the FIX test)", /a fact on it changed/.test(WITHDRAWN_TOOLTIP));
+  const a = at("api/src/review-rounds.ts"), w = at("web/src/runtime/representative-review.tsx");
+  ok("QA-378 WIRED: the API words the tooltip by withdrawnTooltip(st.why) and the stamp line by stampFileWords; the page's button and dialog by reapproveWords",
+    /withdrawnTooltip\(st\.why\)/.test(a) && /words: stampFileWords\(\{ waits, stamped: !!f\.stampedAt, kind, online: now\?\.channel === "ONLINE"/.test(a) && /fileWithdrawn: st\.state === "approval_withdrawn" && st\.why === "file"/.test(a)
+    && /\{reapproveWords\(changedForms\)\}<\/Button>/.test(w) && /title=\{`\$\{reapproveWords\(forms\)\}\?`\}/.test(w));
 }
 
 process.exit(summary() ? 1 : 0);
