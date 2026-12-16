@@ -176,6 +176,9 @@ export const staffToken = () => {
   if (t && pickerOwnerOf(t) !== null && pickerOwnerOf(t) !== getActor()) { queueMicrotask(endPickerSession); return null; }
   return t;
 };
+/** The session's handle outside React, the same value `useStaffToken` gives (its first token: stable while it is refreshed,
+ *  kept while a remembered session is dormant), or null when signed out. QA-1302: who a page acts as compares handles. */
+export const staffHandle = () => read()?.handle ?? null;
 /** PF-31 break B1 (round 3: the person, not the session): who this tab's shared drafts and workspace tabs belong to: a
  *  one-way hash of the token's issuer and subject (the staff member), never the token itself, or null when signed out. The
  *  same person signing in again after an expiry or "signed in elsewhere" gets their drafts and tabs back; anyone else never. */
@@ -309,6 +312,9 @@ function pickerNow(): { token: string; actorId: string } | null {
 }
 /** The person a picker-made token belongs to, or null when the token is not the picker's. */
 function pickerOwnerOf(token: string): string | null { const p = pickerNow(); return p && p.token === token ? p.actorId : null; }
+/** QA-1302 x SE-2: is this session handle the one the person picker made (local scaffolding for a simulated staff-pages
+ *  person), never a firm sign-in? The case and client areas then keep the simulated frame and its picker (useFirmFrame). */
+export const pickerMade = (handle: string | null) => !!handle && pickerOwnerOf(handle) !== null;
 /** Ends the tab's session when, and only when, it is the one the picker made; forgets the picker's token either way. */
 export function endPickerSession() {
   const made = pickerNow();
