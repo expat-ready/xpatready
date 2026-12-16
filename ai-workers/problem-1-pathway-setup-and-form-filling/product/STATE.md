@@ -1,8 +1,8 @@
 # State — one page (rewritten by the tech lead, P-188; the history is git)
 
-current_lead: local_23df2571-e2ec-4b5c-9312-0a7bfa2e1b66 Lead 2 · 16 Dec 11:39 IST (took over from Lead 1 local_9dd890c1, context 88%; hand-over: STATE Start here, Lead 1 block and its UPDATE line)
+current_lead: local_8b37cac3-a7ae-456e-a203-8595d469ced8 Lead 3 · 16 Dec 16:4x IST (took over from Lead 2 local_23df2571, context 305k past its start read; hand-over: side-session notes lead2-handover-2026-12-16.md, section '16:3x IST: hand-over block for Lead 3')
 
-updated: 2026-12-16 14:4x IST (Lead 2: investor-eyes sweep rows FILM-RECORDER-RETAINER, FILM-SCENE7-HANDOFF, GOLDEN-PRIYA-WON, CONFLICT-PLAIN-WORDS; CORP-LINK-UI)
+updated: 2026-12-16 16:39 IST (Lead 3: took over from Lead 2 at 16:4x IST; before, Lead 2 14:4x IST: investor-eyes sweep rows FILM-RECORDER-RETAINER, FILM-SCENE7-HANDOFF, GOLDEN-PRIYA-WON, CONFLICT-PLAIN-WORDS; CORP-LINK-UI)
 
 ▶ **The account-switch block and Lead 4's 06:2x IST block** are word for word in `history/STATE-2026-12-16-1205-lead2-moved-lines.md`, and Lead 1's 11:05 IST block in `history/STATE-2026-12-16-1235-lead2-moved-lines.md`; still in force as written.
 
