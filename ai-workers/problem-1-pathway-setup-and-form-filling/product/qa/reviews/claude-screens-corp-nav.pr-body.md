@@ -15,7 +15,7 @@ What could break: the staff menu on every firm page (one more group when the pla
 * `web/src/modules/platform/home/release-one-menu.ts`: `CORPORATE_MENU` and `workMenu(corporate)`; `WORK_MENU` unchanged. `nav-config.ts`, `account-sections.ts`: the "Corporate" group. `frame.tsx`: `useCorporateOn()` asks the server; false while asking, so the section never flashes on a firm without it.
 * `web/src/runtime/employer-page.tsx` (new), two routes in `web/src/modules/platform/routes.tsx`: the two pages through PF-1's module seam (the route cannot live in `clients.tsx`, which CORP-FILTERS owns). Round 3: they first sat in a new folder `web/src/modules/corporate/`, which CI's `fast` refused ("path owners: web/src/modules/corporate/ names no area"); a new area folder needs `P/tools/check-mergify-scopes.sh` and `.mergify.yml`, which a lane does not touch, so the routes moved beside the menu that links them and the folder is gone.
 * `web/src/runtime/case-overview.tsx`: the employer line only (`EmployerLine`, drawn inside `CaseOverview`; `cases.tsx` is not edited).
-* Tests: `tests/check_corp_nav_browser.ts` (new, the two-plan test). `tests/check_adopt05_nav_shell_browser.ts` and `tests/check_demo_link.ts` updated for the new group and its route file.
+* Tests: `tests/check_corp_nav_browser.ts` (new, the two-plan test). `tests/check_adopt05_nav_shell_browser.ts` updated for the new group.
 * Records: `qa/built/CORP-NAV.md`; card row files `web/src/MODULE.rows/CORP-NAV.md`, `web/src/runtime/MODULE.rows/CORP-NAV.md`, `api/src/MODULE.cases.rows/CORP-NAV.md`.
 
 ## Plan
