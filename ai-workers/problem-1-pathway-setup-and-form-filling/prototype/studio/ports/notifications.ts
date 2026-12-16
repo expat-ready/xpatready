@@ -33,6 +33,8 @@ export const NOTIFICATION_KIND = {
   CARD_PAYMENT_DISPUTED: "card-payment-disputed", // CONNECT-DISPUTES-REFUNDS: a card payment was disputed by the card holder's bank, or the dispute was lost; each Owner (AG-16-16); item: the firm
   CARD_REFUND_FAILED: "card-refund-failed", // CONNECT-DISPUTES-REFUNDS: a card refund did not reach the client; each Owner (AG-16-16); item: the firm
   DOCUMENTS_CHASED: "documents-chased", // AG11-DOCCHASE (R1.63): a client was chased for documents still missing on a case whose file I own (AG-11-15); item: the case
+  CORPORATE_RECRUITMENT_DUE: "corporate-recruitment-due", // CS-98c part 2 (R1.80): an LMIA file's advertising reaches its minimum (earliest recruitment complete, AG-17-23); item: the case
+  CORPORATE_SUBMISSION_LATEST: "corporate-submission-latest", // CS-98c part 2 (R1.80): an LMIA file's latest submission date nears (AG-17-24); item: the case
 } as const;
 export type NotificationKind = (typeof NOTIFICATION_KIND)[keyof typeof NOTIFICATION_KIND];
 /** Each kind's group, from AG-16 §3.3 "What is in it": a kind without a group fails the type check. */
@@ -55,6 +57,8 @@ export const NOTIFICATION_GROUP: Record<NotificationKind, NotificationGroup> = {
   [NOTIFICATION_KIND.MAILBOX_FAILED]: "FIRM_AND_CONNECTIONS",
   [NOTIFICATION_KIND.CALENDAR_DISCONNECTED]: "FIRM_AND_CONNECTIONS",
   [NOTIFICATION_KIND.DOCUMENTS_CHASED]: "NEEDS_YOU",
+  [NOTIFICATION_KIND.CORPORATE_RECRUITMENT_DUE]: "MY_DEADLINES",
+  [NOTIFICATION_KIND.CORPORATE_SUBMISSION_LATEST]: "MY_DEADLINES",
   [NOTIFICATION_KIND.CARD_PAYMENT_DISPUTED]: "PAYMENTS",
   [NOTIFICATION_KIND.CARD_REFUND_FAILED]: "PAYMENTS",
   [NOTIFICATION_KIND.LEAD_REPLIED]: "CLIENT_MESSAGED_ME",
