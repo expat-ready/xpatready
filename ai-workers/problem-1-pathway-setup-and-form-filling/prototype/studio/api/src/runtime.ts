@@ -73,6 +73,8 @@ const fieldError = (field: string, message: string): never => { throw new HttpEx
 const RELATIONSHIP: Record<string, string> = { spouse_or_partner: "SPOUSE_OR_PARTNER", child: "CHILD" };
 const isOfficer = (a: Actor) => (a.duties as readonly string[]).includes("case");
 const FIELD_KEY = /^[a-z][a-z0-9_]*(\.[a-z0-9_]+)+$/;
+/** QA-1343: a case id's shape (a UUID, as the database makes them). */
+const CASE_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const short = (id: string) => id.slice(0, 8);
 /** B128 (QA-153): Confirm section also for a parent's key (`<person>/parent_1`); the same messages as the contract's. */
 const ConfirmSubject = ConfirmSection.extend({ subjectId: z.string({ message: "Choose whose section to confirm." }).regex(SUBJECT_OR_RELATIVE, "Choose whose section to confirm.") });
@@ -189,6 +191,9 @@ export class Runtime {
   async reach(actor: Actor, caseId: string, want: "read" | "answer" | "officer", whole = true) {
     const workspaceId = await this.ws.id();
     const { officer } = mayReach(actor, want);
+    // QA-1343: an id that is not a case id's shape (a typed word, a space, 300 letters) names no case: the same 404 as an
+    // unknown case, before any query (the database would refuse it as a query error).
+    if (!CASE_ID.test(caseId)) fail("No such case.", HttpStatus.NOT_FOUND);
     const c = await this.db.case.findFirst({ where: { id: caseId, workspaceId }, include: REACHED });
     // C6.11 (BR-20): staff reach only their own firm's cases; another firm's case is "not found", as for a client.
     // CS-W1 part 2b: the firm is compared by its platform id (the case's firm_id, NOT NULL since part 2a), not by key.
