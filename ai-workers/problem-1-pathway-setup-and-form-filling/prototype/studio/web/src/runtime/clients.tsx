@@ -21,6 +21,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Frame, PersonPicker, useWhere } from "@/components/frame";
 import { staffApi, StaffApiError, useMe, useSessionEnd, useStaffToken } from "@/modules/platform/session";
 import { SessionRestored, useFirmFrame } from "./session-restored";   // QA-1075; QA-1302
+import { KindFilter, kindOf, kindWord, useListKind } from "./kind-filter";   // CORP-FILTERS (P-1040)
 import { PlatformBanner } from "@/modules/platform/platform-banner";   // PF-114 part 2 (question 0)
 import { PlatformFrame, SignInCard } from "@/modules/platform/frame";
 import { SignedInElsewhere } from "@/modules/platform/signed-in-elsewhere";
@@ -51,7 +52,7 @@ const SEARCH_HELP = "A name, or a client code such as CL-00012";
 const searchOf = (v: string) => v.replace(/[\p{Cc}\p{Cf}]/gu, "").trim().slice(0, 200);
 
 const Line = z.object({ id: z.string(), number: z.string(), display_name: z.string(), display_kind: z.string() });
-const ClientList = z.object({ clients: z.array(Line.extend({ cases: z.number() })), page: z.number(), page_size: z.number(), total: z.number() });
+const ClientList = z.object({ clients: z.array(Line.extend({ cases: z.number() })), page: z.number(), page_size: z.number(), total: z.number(), corporate_offered: z.boolean().optional() });
 type ClientRow = z.infer<typeof ClientList>["clients"][number];
 const ClientView = Line.extend({ fo_person_id: z.string().nullable().optional(), contacts: z.array(CompanyContact).nullable().optional(), prospect_id: z.string().nullable().optional(), file_owner: z.object({ staff_id: z.string(), name: z.string() }).nullable(), viewer_actor_id: z.string().nullable(), cases: z.array(z.object({ id: z.string(), case_number: z.string() })) });
 
@@ -130,10 +131,13 @@ function ClientListPage() {
     const t = setTimeout(() => { const w = searchOf(typed); wrote.current = w; setSp((p) => { const n = new URLSearchParams(p); if (w) n.set("q", w); else n.delete("q"); return n; }, { replace: true }); }, 300);
     return () => clearTimeout(t);
   }, [typed, setSp]);
-  const path = (page: number) => `/runtime/clients?${q ? `query=${encodeURIComponent(q)}&` : ""}page=${page}`;
-  const first = useQuery({ queryKey: ["pf", "clients", token, q], retry: false, queryFn: async () => ClientList.parse(await staffApi(path(1))) });
+  // CORP-FILTERS (P-1040): All, Individuals (a Person) or Corporate (a Company), kept in the address (?kind=).
+  const asked = kindOf(sp);
+  const path = (page: number) => `/runtime/clients?${q ? `query=${encodeURIComponent(q)}&` : ""}${asked ? `kind=${asked}&` : ""}page=${page}`;
+  const first = useQuery({ queryKey: ["pf", "clients", token, q, asked], retry: false, queryFn: async () => ClientList.parse(await staffApi(path(1))) });
   // Later pages belong to the session and the search they were loaded for; a new search or person drops them.
-  const owner = `${token}|${q}`;
+  const owner = `${token}|${asked ?? ""}|${q}`;
+  const { kind, set: setKind, shown: kindShown, dropping } = useListKind(sp, setSp, first.data?.corporate_offered);
   const [kept, setKept] = React.useState<{ owner: string; rows: ClientRow[]; page: number; total: number } | null>(null);
   const more = kept?.owner === owner ? kept : null;
   const [loading, setLoading] = React.useState(false);
@@ -154,12 +158,16 @@ function ClientListPage() {
   return (
     <div className="mx-auto max-w-5xl space-y-4" data-clients-list>
       <div><h1 className="text-2xl font-semibold">Clients</h1><p className="text-sm text-text-muted">Your firm's clients. A client is made when a prospect is won; open its case from the client's page.</p></div>
-      <form role="search" className="max-w-md" onSubmit={(e) => e.preventDefault()}>
-        <Field label="Search clients" hint={SEARCH_HELP}><Input type="search" value={typed} maxLength={200} onChange={(e) => setTyped(e.target.value)} placeholder="CL-00012" data-client-search /></Field>
-      </form>
-      {first.isLoading ? <Skeleton className="h-40 w-full" data-loading />
+      <div className="flex flex-wrap items-end gap-3">
+        <form role="search" className="w-full max-w-md" onSubmit={(e) => e.preventDefault()}>
+          <Field label="Search clients" hint={SEARCH_HELP}><Input type="search" value={typed} maxLength={200} onChange={(e) => setTyped(e.target.value)} placeholder="CL-00012" data-client-search /></Field>
+        </form>
+        {kindShown ? <div className="mb-6"><KindFilter kind={kind} set={setKind} label="Kind of client" /></div> : null}
+      </div>
+      {first.isLoading || dropping ? <Skeleton className="h-40 w-full" data-loading />
         : first.isError ? <Notice tone="danger" title={q ? "The search could not be run" : "Clients could not be loaded"} action={q ? <Button size="sm" variant="secondary" onClick={clear}>Clear search</Button> : <Button size="sm" variant="secondary" busy={first.isFetching} onClick={() => void first.refetch()}>Try again</Button>}>{first.error instanceof StaffApiError ? first.error.field("query") ?? first.error.message : "Try again in a moment."}</Notice>
-        : !rows.length ? (q ? <Notice title={`No client matches "${q}"`} action={<Button size="sm" variant="secondary" onClick={clear}>Clear search</Button>}>Search looks at the client's name and client code.</Notice>
+        : !rows.length ? (q ? <Notice title={`No ${kindWord(kind)}client matches "${q}"`} action={<Button size="sm" variant="secondary" onClick={clear}>Clear search</Button>}>Search looks at the client's name and client code.</Notice>
+          : kind ? <div data-kind-empty><Notice title={`No ${kindWord(kind)}clients yet`} action={<Button size="sm" variant="secondary" onClick={() => setKind(null)}>Show all clients</Button>}>{kind === "corporate" ? "A corporate client is a Company." : "An individual client is a Person."}</Notice></div>
           : <Notice title="No clients yet">A client appears when a prospect is won.</Notice>)
         : <Table head={["Client code", "Name", "Person or Company", "Cases"]} label="Clients">{rows.map((c) => (
           <tr key={c.id} data-client-row={c.number}>
@@ -169,7 +177,7 @@ function ClientListPage() {
             <td className="tabular-nums" data-client-cases={c.cases}>{c.cases ? c.cases : <span className="whitespace-nowrap text-text-muted">None yet</span>}</td>
           </tr>))}</Table>}
       {moreError ? <Notice tone="danger" title="More clients could not be loaded">{moreError}</Notice> : null}
-      {rows.length ? <div className="flex flex-wrap items-center gap-3 text-sm text-text-muted"><span role="status" data-client-count>{rows.length} of {total} client{total === 1 ? "" : "s"} shown{q ? ` for "${q}"` : ""}</span>{hasMore ? <Button size="sm" variant="secondary" busy={loading} onClick={() => void showMore()} data-show-more>Show more</Button> : null}</div> : null}
+      {rows.length ? <div className="flex flex-wrap items-center gap-3 text-sm text-text-muted"><span role="status" data-client-count>{rows.length} of {total} {kindWord(kind)}client{total === 1 ? "" : "s"} shown{q ? ` for "${q}"` : ""}</span>{hasMore ? <Button size="sm" variant="secondary" busy={loading} onClick={() => void showMore()} data-show-more>Show more</Button> : null}</div> : null}
     </div>
   );
 }

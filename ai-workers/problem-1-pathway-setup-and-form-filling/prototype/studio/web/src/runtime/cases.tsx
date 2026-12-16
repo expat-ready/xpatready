@@ -26,6 +26,7 @@ import { DocumentsPanel } from "./checklist"; // C6.4 (a)
 import { CaseTeamChip, OpeningTeam, useFirm } from "./team";
 import { ROLE_WORDS } from "@/modules/front-office/sales/contract"; // FO-98c: contact roles in the front office's words
 import { EmployerLinkFor, EmployerLinkLine } from "./employer";
+import { KindFilter, kindOf, kindWord, useListKind, type ListKind } from "./kind-filter";   // CORP-FILTERS (P-1040)
 import { EarlierFactsCard } from "./earlier-facts";
 import { EligibilityCard, EligibilityPage } from "./eligibility";
 import { clientOf, PeopleAndFilings } from "./filing-changes"; // C6.13, A24-3
@@ -176,12 +177,16 @@ function CaseList() {
     const t = setTimeout(() => { const w = typed.trim(); wrote.current = w; setSp((p) => { const n = new URLSearchParams(p); if (w) n.set("q", w); else n.delete("q"); return n; }, { replace: true }); }, 300);
     return () => clearTimeout(t);
   }, [typed, setSp]);
-  const query = q ? `q=${encodeURIComponent(q)}&` : "";
-  const cases = useApi<{ cases: CaseRow[]; next: string | null }>(["runtime", "cases", actor, q], `/runtime/cases${q ? `?${query.slice(0, -1)}` : ""}`, { retry: noRetryOnRefusal });
+  // CORP-FILTERS (P-1040): All, Individuals or Corporate (an employer's file or a case linked to one), kept in the
+  // address (?kind=); the server filters, so the search, the pages and the count line all follow it.
+  const kindAsked = kindOf(sp);
+  const query = `${q ? `q=${encodeURIComponent(q)}&` : ""}${kindAsked ? `kind=${kindAsked}&` : ""}`;
+  const cases = useApi<{ cases: CaseRow[]; next: string | null; corporate_offered?: boolean }>(["runtime", "cases", actor, q, kindAsked], `/runtime/cases${query ? `?${query.slice(0, -1)}` : ""}`, { retry: noRetryOnRefusal });
+  const { kind, set: setKind, shown: kindShown, dropping } = useListKind(sp, setSp, cases.data?.corporate_offered);
   // Later pages through the API's cursor, appended below the first (PR 10 review): page 1 stays live, later ones are kept.
   // BK-3 PR 3 (break M1, same on this list): later pages belong to the person they were loaded for (another firm after a
   // switch of "Acting as"); they are dropped, never shown beside the new person's page 1. A24-2: and to the search.
-  const owner = `${actor}|${q}`;
+  const owner = `${actor}|${kindAsked ?? ""}|${q}`;
   const [kept, setMore] = React.useState<{ owner: string; rows: CaseRow[]; next: string | null } | null>(null);
   const more = kept?.owner === owner ? kept : null;
   const [loading, setLoading] = React.useState(false);
@@ -202,7 +207,7 @@ function CaseList() {
   const setOnly = (on: boolean) => setSp((p) => { const n = new URLSearchParams(p); if (on) n.set("filter", "at-risk"); else n.delete("filter"); return n; }, { replace: true });
   // Review r1 I1: a search under the filter uses the server's own search rule (case number, own reference, a person's
   // name, an IRCC number): every page of the search's answer, kept to the at-risk cases. Never a second rule here.
-  const matched = useQuery({ queryKey: ["runtime", "cases", "at-risk-search", actor, q], enabled: onlyAtRisk && !!q, retry: false, queryFn: async () => {
+  const matched = useQuery({ queryKey: ["runtime", "cases", "at-risk-search", actor, q, kindAsked], enabled: onlyAtRisk && !!(q || kindAsked), retry: false, queryFn: async () => {
     const ids = new Set<string>(); let after: string | null = null;
     for (let i = 0; i < 50; i++) {
       const page: { cases: CaseRow[]; next: string | null } = await api(`/runtime/cases?${query}take=100${after ? `&after=${encodeURIComponent(after)}` : ""}`);
@@ -212,7 +217,7 @@ function CaseList() {
   } });
   // Break m5: an address asking for the filter while it is off says so, and offers the whole list.
   const filterOff = sp.get("filter") === "at-risk" && risk.isError && risk.error instanceof StaffApiError && risk.error.problem.code === "FEATURE_OFF";
-  const riskRows = (risk.data?.cases ?? []).filter((c) => !q || !!matched.data?.has(c.caseId));
+  const riskRows = (risk.data?.cases ?? []).filter((c) => !(q || kind) || !!matched.data?.has(c.caseId));
   // QA-896 (breaker m3): signed in at another firm than the simulated person's, the server's own words say what to do.
   if (cases.isError && (cases.error as ApiError).status === 403 && ((cases.error as ApiError).problem as { code?: string }).code === "SIMULATED_PERSON_OTHER_FIRM") return <Notice title="Not your firm">{(cases.error as ApiError).message}</Notice>;
   if (cases.isError && (cases.error as ApiError).status === 403) return <Notice title="Cases are for the case officer">Clients open their questionnaire from the link their officer sends; the case list is the firm's.</Notice>;
@@ -227,15 +232,18 @@ function CaseList() {
         <form role="search" className="w-full max-w-md" onSubmit={(e) => e.preventDefault()}>
           <Field label="Search cases" hint={SEARCH_HELP}><Input type="search" value={typed} maxLength={80} onChange={(e) => setTyped(e.target.value)} placeholder="C-2026-00042" data-case-search /></Field>
         </form>
-        {filterOffered ? <div role="group" aria-label="Show" className="mb-6 flex gap-1" data-case-filter>
+        {/* CORP-FILTERS: the two filters sit as two groups on one line, and wrap together on a narrow screen. */}
+        {filterOffered || kindShown ? <div className="mb-6 flex flex-wrap gap-x-5 gap-y-1">{filterOffered ? <div role="group" aria-label="Show" className="flex gap-1" data-case-filter>
           <Button size="sm" variant={onlyAtRisk ? "ghost" : "secondary"} aria-pressed={!onlyAtRisk} onClick={() => setOnly(false)} data-case-filter-all>All cases</Button>
           <Button size="sm" variant={onlyAtRisk ? "secondary" : "ghost"} aria-pressed={onlyAtRisk} onClick={() => setOnly(true)} data-case-filter-at-risk><TriangleAlert aria-hidden />At risk ({risk.data!.cases.length})</Button>
         </div> : null}
+        {kindShown ? <KindFilter kind={kind} set={setKind} label="Kind of case" /> : null}</div> : null}
       </div>
       {filterOff ? <div data-at-risk-filter-off><Notice title="The At-risk filter is switched off" action={<Button size="sm" variant="secondary" onClick={() => setOnly(false)}>Show all cases</Button>}>At-risk marks are switched off for your firm. An Owner or Admin can turn them on in My account › Advanced. All cases are shown.</Notice></div> : null}
-      {onlyAtRisk ? (q && matched.isLoading ? <Skeleton className="h-40 w-full" /> : q && matched.isError ? <Notice tone="danger" title="The search could not be run">{matched.error instanceof ApiError ? matched.error.field("q") ?? matched.error.message : (matched.error as Error).message}</Notice>
-        : <AtRiskCases rows={riskRows} q={q} known={new Map(rows.map((c) => [c.id, c]))} />) : cases.isLoading ? <Skeleton className="h-40 w-full" /> : cases.isError ? <Notice tone="danger" title={q ? "The search could not be run" : "Cases could not be loaded"}>{cases.error instanceof ApiError ? cases.error.field("q") ?? cases.error.message : (cases.error as Error).message}</Notice>
-        : !rows.length ? (q ? <Notice title={`No case matches "${q}"`} action={<Button size="sm" variant="secondary" onClick={clear}>Clear search</Button>}>Search looks at the {SEARCH_HELP[0].toLowerCase()}{SEARCH_HELP.slice(1)}.</Notice>
+      {onlyAtRisk ? ((q || kind) && matched.isLoading ? <Skeleton className="h-40 w-full" /> : (q || kind) && matched.isError ? <Notice tone="danger" title="The search could not be run">{matched.error instanceof ApiError ? matched.error.field("q") ?? matched.error.message : (matched.error as Error).message}</Notice>
+        : <AtRiskCases rows={riskRows} q={q} kind={kind} known={new Map(rows.map((c) => [c.id, c]))} />) : cases.isLoading || dropping ? <Skeleton className="h-40 w-full" /> : cases.isError ? <Notice tone="danger" title={q ? "The search could not be run" : "Cases could not be loaded"}>{cases.error instanceof ApiError ? cases.error.field("q") ?? cases.error.message : (cases.error as Error).message}</Notice>
+        : !rows.length ? (q ? <Notice title={`No ${kindWord(kind)}case matches "${q}"`} action={<Button size="sm" variant="secondary" onClick={clear}>Clear search</Button>}>Search looks at the {SEARCH_HELP[0].toLowerCase()}{SEARCH_HELP.slice(1)}.</Notice>
+          : kind ? <div data-kind-empty><Notice title={`No ${kindWord(kind)}cases yet`} action={<Button size="sm" variant="secondary" onClick={() => setKind(null)}>Show all cases</Button>}>{kind === "corporate" ? "A corporate case is an employer's file or a worker's case linked to one." : "An individual case is any case that is not an employer's file or linked to one."}</Notice></div>
           : <Notice title="No cases yet">Open a case for a released combination; then add the family and send the client their questionnaire.</Notice>)
         : <Table head={["Case", "Client", "Applications", "Combination", "Status", "Opened"]} headClass={[undefined, undefined, undefined, "hidden md:table-cell", undefined, "hidden md:table-cell"]}>{rows.map((c) => (
           <tr key={c.id} data-case-row={c.case_number}>
@@ -246,7 +254,7 @@ function CaseList() {
             <td><span className="flex flex-wrap gap-1"><Pill>{c.status === "OPEN" ? "Open" : c.status}</Pill>{atRisk.has(c.id) ? <AtRiskMark since={atRisk.get(c.id)!.marks[0]?.markedAt} /> : null}</span></td>
             <td className="hidden whitespace-nowrap md:table-cell">{opened(c.created_at)}</td>
           </tr>))}</Table>}
-      {rows.length && !onlyAtRisk ? <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-text-muted"><span role="status" data-case-count>{rows.length} case{rows.length === 1 ? "" : "s"} shown{q ? ` for "${q}"` : ""}</span>{rows.some((c) => !c.filings) ? <span data-none-yet-note>"None yet": a case's applications appear once it is prepared.</span> : null}{next ? <Button size="sm" variant="secondary" busy={loading} onClick={() => void loadMore()}>Load more</Button> : null}</div> : null}
+      {rows.length && !onlyAtRisk ? <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-text-muted"><span role="status" data-case-count>{rows.length} {kindWord(kind)}case{rows.length === 1 ? "" : "s"} shown{q ? ` for "${q}"` : ""}</span>{rows.some((c) => !c.filings) ? <span data-none-yet-note>"None yet": a case's applications appear once it is prepared.</span> : null}{next ? <Button size="sm" variant="secondary" busy={loading} onClick={() => void loadMore()}>Load more</Button> : null}</div> : null}
       {open ? <NewCaseDialog close={close} initial={asked} /> : null}
     </div>
   );
@@ -256,10 +264,10 @@ function CaseList() {
 type AtRiskList = { cases: { caseId: string; caseNumber: string | null; marks: { milestoneId: string; dueOn: string; markedAt: string }[] }[] };
 /** The At-risk filter's list: each case with its mark and the due dates that passed; the client's name when the case is
  *  among the rows already loaded (the at-risk list carries the case number only). */
-function AtRiskCases({ rows, q, known }: { rows: AtRiskList["cases"]; q: string; known: Map<string, CaseRow> }) {
+function AtRiskCases({ rows, q, kind, known }: { rows: AtRiskList["cases"]; q: string; kind: ListKind | null; known: Map<string, CaseRow> }) {
   // RETRY-FIX (R1.3): data-at-risk-for names the search this answer is for (the address's ?q= changes a moment before
   // the list redraws, and a search's skeleton shows while it runs), so a check waits on the answer itself.
-  if (!rows.length) return <div data-at-risk-for={q}><Notice title={q ? `No at-risk case matches "${q}"` : "No case is at risk"}>A case is marked at risk when one of its government due dates passes.</Notice></div>;
+  if (!rows.length) return <div data-at-risk-for={q}><Notice title={q ? `No at-risk ${kindWord(kind)}case matches "${q}"` : `No ${kindWord(kind)}case is at risk`}>A case is marked at risk when one of its government due dates passes.</Notice></div>;
   return (
     <div className="space-y-4" data-at-risk-for={q}>
       <Table label="At-risk cases" head={["Case", "Client", "Mark", "Due dates passed"]} headClass={[undefined, "hidden md:table-cell", undefined, undefined]}>{rows.map((c) => (
@@ -269,7 +277,7 @@ function AtRiskCases({ rows, q, known }: { rows: AtRiskList["cases"]; q: string;
           <td><AtRiskMark since={c.marks[0]?.markedAt} /></td>
           <td className="text-sm">{c.marks.map((m) => dayText(m.dueOn)).join(", ")}</td>
         </tr>))}</Table>
-      <p role="status" className="text-sm text-text-muted" data-at-risk-count>{rows.length} at-risk case{rows.length === 1 ? "" : "s"} shown</p>
+      <p role="status" className="text-sm text-text-muted" data-at-risk-count>{rows.length} at-risk {kindWord(kind)}case{rows.length === 1 ? "" : "s"} shown</p>
     </div>
   );
 }

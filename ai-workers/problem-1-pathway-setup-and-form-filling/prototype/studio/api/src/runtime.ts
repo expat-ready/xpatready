@@ -23,6 +23,7 @@ import { familyAct, logClientAct } from "./front-office/activity/client-acts.ts"
 import { sameValue } from "./document-values.ts";
 import { refuseIfCaseRecorded } from "./submission-record.ts"; // C8.2: a recorded case keeps its people
 import { firmByKey, firmOfActor, firmIdOfActor, STAND_IN } from "./firms.ts";
+import { caseKindWhere, corporateOffered } from "./case-kind.ts"; // CORP-FILTERS
 import { staffCaseWhere, staffMaySee, staffWouldNotSee } from "./case-access.ts";   // IJ-1: a signed-in staff member sees what their keys allow
 import { clientCode, clientLineOf, clientOfFirm, newClient } from "./clients.ts";
 import { FO_PERSON_PORT, type FoPersonPort } from "../../ports/fo-person.ts";
@@ -1205,6 +1206,7 @@ export class Runtime {
    *  A24-1 (P-492, CS-7, CS-8): each row also carries its case number, its client person's name (the principal when the
    *  case opened, as on the case page: clientPersonOf) and how many applications (filings) its current stage holds, read
    *  in one query each for the whole page, never one per row. A case not yet prepared holds none (0).
+   *  CORP-FILTERS (P-1040): `kind=individual|corporate` keeps one kind (case-kind.ts), inside the same firm filter and search.
    *  A24-2 (P-492, design §6): `q=<words>` keeps the cases whose case number, own reference, a person's name or an IRCC
    *  application number contains them (any letter case), inside the same firm filter; the cursor pages the kept cases. */
   async list(actor: Actor, queryIn: unknown) {
@@ -1218,7 +1220,7 @@ export class Runtime {
     const words = searchWords(q.q);
     const listFirm = (await firmIdOfActor(this.db, actor)) ?? "00000000-0000-0000-0000-000000000000";   // CS-W1 part 2b: by platform id; none: no case
     const scoped = await staffCaseWhere(this.db, actor);   // IJ-1: a staff member's case scope ({} for a simulated person)
-    const rows = await this.db.case.findMany({ where: { workspaceId, firmId: listFirm, ...(client ? { clientActorId: client } : {}), ...(words ? searchWhere(words) : {}), AND: [scoped] }, orderBy: [{ createdAt: "desc" }, { id: "desc" }], take: take + 1, ...(q.after ? { cursor: { id: q.after }, skip: 1 } : {}), include: { combination: { select: { label: true } } } });
+    const rows = await this.db.case.findMany({ where: { workspaceId, firmId: listFirm, ...(client ? { clientActorId: client } : {}), ...(words ? searchWhere(words) : {}), AND: [scoped, caseKindWhere(q.kind)] }, orderBy: [{ createdAt: "desc" }, { id: "desc" }], take: take + 1, ...(q.after ? { cursor: { id: q.after }, skip: 1 } : {}), include: { combination: { select: { label: true } } } });
     const page = rows.slice(0, take), ids = page.map((c) => c.id);
     // The people of this page's cases in one query (never one per row): for the client's name, and for one client's page.
     const people = new Map<string, { subjectId: string; label: string; role: string; applies: boolean }[]>();
@@ -1230,7 +1232,7 @@ export class Runtime {
     }
     const clientName = (caseId: string) => { const ps = people.get(caseId) ?? [], who = clientPersonOf(ps as Participant[], changes.get(caseId) ?? []); return ps.find((p) => p.subjectId === who)?.label ?? null; };
     return { cases: page.map((c): CaseListRow => ({ id: c.id, case_number: c.caseNumber, reference: c.reference, combination: c.combination.label, status: c.status, created_at: c.createdAt, client: c.clientActorId,
-      client_name: clientName(c.id), filings: filings.get(c.id) ?? 0, ...(client ? { people: (people.get(c.id) ?? []).map((p) => ({ label: p.label, role: p.role })) } : {}) })), next: rows.length > take ? rows[take - 1].id : null };
+      client_name: clientName(c.id), filings: filings.get(c.id) ?? 0, ...(client ? { people: (people.get(c.id) ?? []).map((p) => ({ label: p.label, role: p.role })) } : {}) })), next: rows.length > take ? rows[take - 1].id : null , corporate_offered: q.after ? undefined : await corporateOffered(this.db, listFirm) };   // CORP-FILTERS: page 1 says whether the plan offers the filter
   }
 }
 

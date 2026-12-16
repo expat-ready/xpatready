@@ -45,7 +45,11 @@ export type CaseListRow = { id: string; case_number: string; reference: string |
 
 /** CS-K1: GET /api/runtime/clients?query=&page= (clients.ts). The search text is cleaned there (control and invisible
  *  characters dropped, LIKE's wildcards taken literally); a page is a whole number from 1. */
+/** CORP-FILTERS (R1.80, P-1040): the Clients and Cases lists' kind filter. None given: every kind. */
+export const ListKind = z.enum(["individual", "corporate"], { message: "Give kind once: individual or corporate." });
+export type ListKind = z.infer<typeof ListKind>;
 export const ClientListQuery = z.object({
+  kind: ListKind.optional(),
   query: z.string({ message: "Search by a name or a client code." }).max(400, "Keep the search to 200 characters.").optional(),
   page: z.string({ message: "A page is a whole number from 1." }).regex(/^\d{1,5}$/, "A page is a whole number from 1.").optional(),
 });
@@ -750,7 +754,8 @@ export const CaseListQuery = z.strictObject({
   after: z.string({ error: "Give after once: the next value of the page you read." }).regex(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i, "Give after as the next value of the page you read.").optional(),
   client: z.string({ error: "Name one client login." }).max(200, "Name one client login (at most 200 characters).").optional(),
   q: z.string({ error: "Search with one text." }).max(1000, "Search with at most 80 characters.").refine((v) => v.trim().length <= 80, "Search with at most 80 characters.").optional(),
-}, onlyFilters("take, after, client, q"));
+  kind: ListKind.optional(),   // CORP-FILTERS: an employer's file or a case linked to one, or every other case
+}, onlyFilters("take, after, client, q, kind"));
 /** GET /runtime/cases/:id/questionnaire (runtime.ts): agent is the Agent view, pqr the people's questions, sqr (or
  *  client, or none) the Client questionnaire, as the route reads them. */
 export const QUESTIONNAIRE_MODES = ["agent", "pqr", "sqr", "client"] as const;
