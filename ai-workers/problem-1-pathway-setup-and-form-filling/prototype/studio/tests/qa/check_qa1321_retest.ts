@@ -11,7 +11,7 @@
 // Run from prototype/: zsh studio/tools/isolated.sh qa_r1321 4478 start --ttl 60 PLATFORM_IDENTITY=local AI_LIVE=off && trap '…stop' EXIT
 //   && bash studio/tools/demo-golden.sh 4478 && tsx studio/tests/qa/check_qa1321_retest.ts 4478 xr_studio_qa_r1321
 import { join } from "node:path";
-import { chromium, type Page } from "playwright";
+import { chromium } from "playwright";
 import launchLib from "../../acceptance/lib/launch-options.cjs";
 import { recorder } from "../runtime/api.ts";
 import { cp1Family, REP } from "../runtime/cp1-family.ts";
