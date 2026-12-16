@@ -377,7 +377,11 @@ export function EditionImpactPage() {
   const draftedRef = React.useRef<HTMLParagraphElement>(null);
   const wasDrafted = React.useRef(false);
   React.useEffect(() => { const now = !!r.data?.ai.drafted; if (now && !wasDrafted.current && draftAi.isSuccess) draftedRef.current?.focus(); wasDrafted.current = now; }, [r.data?.ai.drafted, draftAi.isSuccess]);
-  const accept = useAction(() => api<ImpactAccepted>(`/intake/held/${id}/impact/accept`, { method: "POST", json: { expected: r.data?.counts.form_fields } }), { success: (x) => `${x.edition} accepted: ${x.carried} form fields carried, ${x.for_a_person} left for a person. The change is in the shared draft.`, invalidate: [...inv, ["impact", id]], onDone: () => nav("/review") });
+  // QA-1240 (P-151 (1), P-170): the author may record IRCC's quoted accepted-until date on the edition being replaced;
+  // unticked by default, and the date sent is the one the review showed (the server reads IRCC's page again).
+  const [recordUntil, setRecordUntil] = React.useState(false);
+  const untilSeen = r.data?.previous_accepted_source && r.data.library_edition ? r.data.previous_accepted_until : null;
+  const accept = useAction(() => api<ImpactAccepted & { previous_accepted_until?: { edition: string; until: string } }>(`/intake/held/${id}/impact/accept`, { method: "POST", json: { expected: r.data?.counts.form_fields, ...(recordUntil && untilSeen ? { previous_accepted_until: untilSeen } : {}) } }), { success: (x) => `${x.edition} accepted: ${x.carried} form fields carried, ${x.for_a_person} left for a person. The change is in the shared draft.${x.previous_accepted_until ? ` ${x.previous_accepted_until.edition} is recorded as accepted by IRCC until ${x.previous_accepted_until.until}.` : ""}`, invalidate: [...inv, ["impact", id]], onDone: () => nav("/review") });
   if (r.isLoading) return <Spinner label="Comparing the editions (no AI)" />;
   if (r.isError) return (
     <div className="mx-auto max-w-3xl space-y-5">
@@ -393,7 +397,8 @@ export function EditionImpactPage() {
       <Head title={`New edition: review impact`} chip="Needs you" sub={<>{x.form} {x.title ? `· ${x.title}` : ""} · {x.library_edition ?? "no earlier edition"} → {x.edition} · uploaded by {x.uploaded_by}, {fmtWhen(x.at)}</>} />
       <p className="rounded-lg border border-border bg-surface px-4 py-2 text-sm" data-ai-line>{x.ai.note} Cost US$0.</p>
       {x.previous_accepted_words ? <div data-accepted-until><Notice tone={/has passed/.test(x.previous_accepted_words) ? "warn" : "info"} title={`Previous edition accepted until ${x.previous_accepted_until}`}>
-        {x.previous_accepted_words}{x.previous_accepted_source ? <> IRCC: “{x.previous_accepted_source.quote}”{x.previous_accepted_source.url ? <> (<NewTabLink href={x.previous_accepted_source.url} reason="outside site: IRCC's form page an accepted value cites">form page</NewTabLink>, saved {x.previous_accepted_source.saved})</> : null}</> : null}</Notice></div> : null}
+        {x.previous_accepted_words}{x.previous_accepted_source ? <> IRCC: “{x.previous_accepted_source.quote}”{x.previous_accepted_source.url ? <> (<NewTabLink href={x.previous_accepted_source.url} reason="outside site: IRCC's form page an accepted value cites">form page</NewTabLink>, saved {x.previous_accepted_source.saved})</> : null}</> : null}</Notice>
+        {untilSeen && me.has("author") ? <label className="mt-1 flex min-h-9 w-fit items-center gap-2 px-4 text-sm font-medium"><input type="checkbox" className="size-4" checked={recordUntil} onChange={(e) => setRecordUntil(e.target.checked)} data-record-until />Record this date on {x.library_edition}</label> : null}</div> : null}
       <section aria-labelledby="impact-ai" className="space-y-2 rounded-lg border border-border bg-surface-raised p-4" data-impact-ai>
         <div className="flex flex-wrap items-center gap-2"><h2 id="impact-ai" className="text-base font-semibold">AI for the new and reworded form fields</h2>{x.ai.saved ? <Pill tone="success">Saved</Pill> : null}{x.ai.drafted ? <Pill tone="info">Drafted</Pill> : null}</div>
         {x.ai.drafted ? null : <p className="text-sm" data-offer>{x.ai.offer.words}</p>}
