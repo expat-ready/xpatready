@@ -66,3 +66,54 @@ Parts 3–4 (front-office, front-door, platform, styles/) remain, as do part 1's
 link). Finding 3's backdrop role belongs with the non-hex-colours question.
 
 Reviewer: Approve 1e9cf37adc16ebb0e235380888c0d25e44c26828
+
+## Round 2 (diff only: `git diff 1e9cf37adc..6bb599fe6a`)
+
+0 Important, 2 Nit, 0 Pre-existing
+
+Read only the fix commits `04d5e32f3d` and `6bb599fe6a` (code: `tests/lib/token-scan.ts`, `tests/check_pl22_tokens_guard.ts`,
+`web/src/runtime/form-view.tsx`; plus the PR body). Round 1 had no Important. Its Nits: 1 is fixed (root cause: the regex is
+replaced by a one-pass reader), 2 is fixed, and 3 stays open by design (a backdrop role waits on part 1's open question). The
+breaker's m1 to m3 are fixed as claimed. Isolated copy `rvpl22c2r2` on :4476 (`--ttl 40`), live AI off, US$0, stopped afterwards.
+
+### Checks run (mine)
+* Guard 18/0, `check_pl22b_components.ts` 20/0, `tsc -p web --noEmit` exit 0, all on 6bb599fe6a (the studio tree matches HEAD).
+* **`cssCode` break attempts** (old and new `scanFile` side by side, scratchpad probe). No hex the browser would draw is hidden
+  in .css or .scss in these cases: an unterminated string (ends at the line break, as CSS does), an escaped quote, `"a\"//b"`,
+  `'` inside `"…"`, `url(a(b).png)`, `url(x(//y).png)`, an unterminated `url(//a.png`, `URL(//…)` in upper case, `myurl(//a)`,
+  quoted `url("//…")`, CRLF `//` and block comments, `/* "x */`, and `// it's` before code. Old .scss lost the colour in 6 of these
+  cases; new loses it in none. One behaviour changed: an unterminated `/*` now blanks to the end of the file (it used to be read as
+  code), which matches how CSS parses it. **The real style sheets give the same numbers:** fonts 0/0, index 0 hex/1 radius,
+  levels 21/0, tokens 64/0, old = new.
+* **Rise and fall logic, simulated** on copies of the guard. With LEFT holding only `styles/`, radius rise ("radius 2/1"), hex rise
+  ("hex 22/21") and the whole-file fall ("radius 0/1") each fail as they should. Section 1 fails on the other areas, as expected.
+  With LEFT empty, the new "no area is left to sweep" line passes and no rise or fall case runs. On the real tree the cases now
+  pick `styles/`, not `modules/front-door/`.
+* **Form viewer backdrop in the browser** (case Forms → View, IMM 5257, 1440 and 1024): light `rgb(89,89,89)` #595959 against the
+  white page is 7.00:1. Dark `rgb(70,88,108)` #46586c is 7.31:1. Shots `fv-{light,dark}-{1440,1024}.png` (scratchpad, not
+  committed); the page edge is clear in both. The served CSS has `dark\:bg-border-strong` (the `[data-theme=dark]` variant) and
+  no `#7a7a7a`. `check_b170d1_view_form_browser.ts` on :4476: **64/0**.
+
+### Findings
+4. **Nit: the PR body still has two stale lines (claim not matching code).** `product/qa/reviews/claude-screens-pl22c2.pr-body.md:58`
+   ("On the demo") still says dark is "a lighter slate grey (#a9b7c4)". The browser now draws #46586c, a darker slate. Line 8 has
+   this right. Line 14 still says the rise and fall cases "take the first area still to sweep that has a `rounded-md` (they named
+   `runtime/`)", which line 16 contradicts. Fix: put #46586c in line 58 and cut line 14's rise/fall clause.
+5. **Nit: the fall case can pick a file the guard never reads (test fixture selection).** At `tests/check_pl22_tokens_guard.ts:68`,
+   the `find` does not skip `GENERATED`. If `readdirSync` lists `styles/tokens.css` before the other `styles/` files (the order
+   depends on the file system), `oneFile` becomes tokens.css. Removing tokens.css changes nothing, so the fall case FAILS by
+   mistake. I simulated this order: 16/2. The guard fails loudly, so it never passes in error, and on this tree the order is sorted.
+   Fix: `!GENERATED.includes(f) && areaOf(f) && …`.
+
+Round 1 Nit 3 (a text role used as a fill) is not repeated here. The dark half now borrows `border-strong`, a form-control
+outline role, which is the same cause.
+
+### Journey
+Re-walked only the changed state: the read-only form viewer in light and dark, at 1440 and 1024. The score stays **9.5/10, pass**
+(`journey-test-reviewer-2026-12-16.md`, Round 2). In dark, Visual quality goes from "lighter but plain" to a clear 7.3:1 edge.
+
+### Could not check
+Dark-theme axe on the viewer after this change: b170d1's axe runs in light, and axe does not judge a backdrop. A real screen reader.
+An intended user's unaided walk (D17/D20 stay with the founder).
+
+Reviewer: Approve 6bb599fe6a9071eb6f31ffc261f205948d2043d2

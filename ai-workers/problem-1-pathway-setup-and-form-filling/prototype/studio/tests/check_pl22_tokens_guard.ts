@@ -65,7 +65,7 @@ ok("PL-22c 2 mutation: a planted rounded-md in App.tsx and a planted hex in a sh
 // The rise and fall cases use the first area still to sweep that holds a finding of any kind (breaker m2: they took
 // only a rounded-md, so an area with hex alone, like styles/, would have skipped them). With LEFT empty (the last part)
 // there is nothing to rise or fall, and the guard says so; an area left in LEFT with no finding fails section 1.
-const oneFile = all.find(([f, t]) => { const r = scanFile(f, t); return areaOf(f) && (r.hex.length || r.radii.length); })?.[0], oneArea = oneFile && areaOf(oneFile);
+const oneFile = all.find(([f, t]) => { if (GENERATED.includes(f)) return false; const r = scanFile(f, t); return areaOf(f) && (r.hex.length || r.radii.length); })?.[0], oneArea = oneFile && areaOf(oneFile);
 if (oneArea) {
   const grownR = judge([...all, [`${oneArea}zz-planted.tsx`, page("rounded-md")]]);
   ok(`PL-22c 2 mutation: one more off-token radius in an area still to sweep (${oneArea}) fails the guard`, grownR.rose.some((r) => r.startsWith(oneArea)), grownR.rose);

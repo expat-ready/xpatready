@@ -40,3 +40,9 @@ The diff changes no API, schema or data. The view-form suite checks that the cop
 **9.5/10, pass (8+, no 0).** To raise it, measure LCP on S-D against the STANDARDS §9 budget.
 
 Not tested: a real screen reader, dark-theme axe on S-C to S-E, and an intended user's unaided walk (D17/D20 stay with the founder).
+
+## Round 2 (6bb599fe6a, diff only)
+Walked again: case officer opens a case, then Forms → View on IMM 5257, in light and dark at 1440 and 1024 (isolated :4476, live AI
+off). The backdrop is #595959 in light (7.00:1 against the white page) and #46586c in dark (7.31:1). The page edge is clear in both,
+and b170d1 is 64/0. No other journey step changed in this diff. Score unchanged: **9.5/10, pass** (Visual quality stays 1, now
+with a clear dark edge; Speed is still ½ for the same reason).
