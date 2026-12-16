@@ -57,3 +57,7 @@ Mutation: each fix's own source file put back to main's (git stash of that file,
 * `npm run typecheck`: no new type error (web 0; api 16 known).
 * `graph.mjs --check` exit 0. `count-any.mjs --against origin/main`: 413 = base.
 * `run-suites.sh --changed` selects ALL (engine and contract files), so the touched areas' suites ran by `--only`: (result below once it ends).
+* Review round 1 (screen-reviewer, head 7f532b44006d64cfb0b2a1068239dced3a6cd3f7): **Approve**, 0 Important, journey 9/10 (questionnaire fixes walked at 400, 1024 and 1440 px on the isolated copy: province names, Yukon saved as the form's code; an education entry 2015-01 to 2010-06 flagged on its end row; no axe violation, no sideways scroll). Records: `product/screens/MINOR-BATCH-C1/review.md`, `journey-test-reviewer-2026-12-16.md`.
+  * Nits, answered once, not pushed (a push reruns the round): N1 the period check stands aside when any release check names the end field, not only an end-after-start one (today only the visit has one); N2 the QA-217 step reads the counts without asserting them; N3 the greyed action's reason says "nothing to withdraw". Carried into the next forms batch.
+  * Pre-existing: `GET /api/demo/status` answers 403 for the client on every questionnaire part (a console error); not this diff.
+  * The reviewer's questions, for qa and the tech lead: QA-264's root half (end the change when its field is withdrawn, as `dropFactFromChanges` does for supplies; today it reads APPROVED until the release); QA-238 picks saved before this change keep their old Ready.
