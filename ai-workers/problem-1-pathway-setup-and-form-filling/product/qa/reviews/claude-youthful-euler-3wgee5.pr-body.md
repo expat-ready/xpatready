@@ -30,12 +30,14 @@ Not taken (for qa and the tech lead):
 * `run-suites.sh --only` on the touched areas' suites exits 0 (below).
 * Stop after 3 tries on any one bug, then drop it and say why here.
 
-Mutation: (to come)
+Mutation: QA-627 — in `channels/email/unsubscribe.ts` put back `r.class === "TRANSACTIONAL"` for `r.class !== "MARKETING"` → `check_bulk_minor_messages_f.ts` "QA-627 fail: a service email carries no unsubscribe header" fails (run: 2/3, exit 1); with the fix 3/3.
 
 Docs read: none (no new library API)
 
 ## Explainer
-What changed: (to come)
+What changed: small fixes to the firm's messages and email: which emails carry the one-click unsubscribe, an alert when a message ends Failed, the old host's cancel when a booking moves to another host, the booking email's person fixed when it is queued, the address-wide unsubscribe kept apart from the message row, and the Messages card's words.
+Why: open Minor rows of one kind with no lane (the founder's ask of 16 Dec).
+What could break: service emails' headers, the send worker's last refusal, booking moves and their emails, the marketing consent gate, the lead and person pages' Messages card.
 
 ## Checks and results
 (to come)
