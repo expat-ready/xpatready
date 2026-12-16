@@ -77,4 +77,15 @@ const src = (p: string) => readFileSync(fileURLToPath(new URL(`../web/src/${p}`,
   ok("QA-412 WIRED: submission.tsx and forms.tsx name a filing through filingWho", /filingWho\(f, "A person"\)/.test(src("runtime/submission.tsx")) && /filingWho\(f, "this"\)/.test(src("runtime/forms.tsx")));
 }
 
+// ---- QA-288
+{
+  const a = B.copyButtonName("6 Nov, 09:51", "IMM 5257", "Client A (Sample)"), b = B.copyButtonName("6 Nov, 09:51", "IMM 5645", "Client A (Sample)");
+  ok("QA-288 FIX: two copies made in the same minute have different button names, each naming its form and person", a !== b && a.includes("IMM 5257") && a.includes("Client A (Sample)"), [a, b]);
+  ok("QA-288 fail side: the name still starts \"the copy of <date>\" (Download the copy of …, as the copy line's checks read it)", a.startsWith("the copy of 6 Nov, 09:51"));
+  const mainName = (at: string) => `the copy of ${at}`;
+  ok("QA-288 main: main's two names are equal (fails the FIX test)", mainName("6 Nov, 09:51") === mainName("6 Nov, 09:51"));
+  const s = src("runtime/forms.tsx");
+  ok("QA-288 WIRED: forms.tsx's Download and View form name the copy with copyButtonName", /aria-label=\{`Download \$\{copyButtonName\(/.test(s) && /label=\{copyButtonName\(/.test(s));
+}
+
 process.exit(summary() ? 1 : 0);

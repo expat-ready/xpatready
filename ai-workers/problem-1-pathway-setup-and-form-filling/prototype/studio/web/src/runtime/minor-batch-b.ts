@@ -54,3 +54,8 @@ export function filingWho(f: { applicants: { label: string; mode?: string; subje
     ?? f.applicants[0]?.label ?? f.owner?.label ?? fallback;
 }
 
+// ---- QA-288
+/** QA-288: a copy's Download button names the form and the person, so a screen reader's list of 20 can tell them apart.
+ *  It still starts "Download the copy of <date>" (the copy line's other checks read that). */
+export const copyButtonName = (at: string, form: string, person: string) => `the copy of ${at}: ${form} for ${person}`;
+
