@@ -34,4 +34,17 @@ const { ok, summary } = recorder();
     !/toLocaleString\(/.test(page) && /data-team-zone/.test(page) && /zoneFor\(s\.firmId, null\)/.test(route) && /zone: z\.string\(\)/.test(src("web/src/modules/platform/staff/contract.ts")));
 }
 
+// ---------------------------------------------------------------- QA-873: a banner cancelled before its start, in History
+{
+  const banner = await import("../web/src/modules/system/banner-contract.ts") as Record<string, unknown>;
+  const never = banner.cancelledBeforeStart as ((b: { startAt: string; endedAt: string | null }) => boolean) | undefined;
+  ok("QA-873 pass: a scheduled banner ended before its start reads as cancelled before it started",
+    never?.({ startAt: "2026-12-09T10:16:00Z", endedAt: "2026-12-05T16:16:00Z" }) === true);
+  ok("QA-873 fail: a banner ended after it started, or that ran to its end, is not called cancelled",
+    never?.({ startAt: "2026-12-05T10:00:00Z", endedAt: "2026-12-05T16:16:00Z" }) === false && never?.({ startAt: "2026-12-05T10:00:00Z", endedAt: null }) === false);
+  const page = src("web/src/modules/system/banner-page.tsx");
+  ok("QA-873: History writes \"Cancelled before it started\" and \"Was to start\" for such a row, not its collapsed window",
+    /Cancelled before it started: firms never saw it\./.test(page) && /Was to start \{momentWords\(b\.startAt\)\}/.test(page) && /cancelledBeforeStart\(b\)/.test(page));
+}
+
 process.exit(summary() ? 1 : 0);
