@@ -276,7 +276,9 @@ export class PlatformIdentity implements OnModuleInit {
   async me(s: StaffContext) {
     const staff = await this.db.platformStaff.findFirst({ where: firmScope(s.firmId, { id: s.staffId }), include: { credential: { select: { id: true } } } });
     if (!staff) return notInFirm("staff member");
-    return { staffId: s.staffId, firmId: s.firmId, firmKey: s.firmKey, displayName: staff.displayName, email: staff.email, roles: s.roles, keys: s.keys, duties: s.duties, licensed: !!staff.credential, via: s.via };
+    // QA-1302: actorId, the id the case side runs this person as (session/case-person.ts staffActorOf: their Sample actor id,
+    // else their staff id), so the firm's pages act as the signed-in person, never a simulated default.
+    return { staffId: s.staffId, firmId: s.firmId, firmKey: s.firmKey, displayName: staff.displayName, email: staff.email, actorId: staff.actorId ?? s.staffId.toLowerCase(), roles: s.roles, keys: s.keys, duties: s.duties, licensed: !!staff.credential, via: s.via };
   }
 
   // ------------------------------------------------------------------------------------------------------ shared rules

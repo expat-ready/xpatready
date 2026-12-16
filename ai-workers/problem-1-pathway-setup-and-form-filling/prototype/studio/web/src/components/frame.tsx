@@ -93,8 +93,11 @@ function WhereLine({ area, where, staff }: { area: Area; where: Where; staff: bo
 
 /** The frame: header (brand, the area's name, the area's controls), an optional band under it, an optional menu column,
  *  and the main column that starts with the "where am I" line. */
-export function Frame({ area, title, logo, subtitle, home, badge, controls, band, menu, staff = false, workspace = false, pageBoundary = false, children }: {
-  area: Area; title: string; /** IR-3: the firm's logo beside its name (a link on this address; hidden if it does not load). */ logo?: string | null; subtitle?: string; home?: string; badge?: React.ReactNode; controls?: React.ReactNode; band?: React.ReactNode; menu?: React.ReactNode; staff?: boolean;
+export function Frame({ area, title, logo, subtitle, home, badge, controls, band, menu, staff = false, workspace = false, pageBoundary = false, nameOnPhone = false, children }: {
+  area: Area; title: string;
+  /** QA-1302: the firm's frame keeps the firm's name below 640 px too: the brand mark stands in for the wordmark there and
+   *  the name takes the wordmark's room (at least 88 px, cut, whole in its tip); below 375 px the controls keep the room. */
+  nameOnPhone?: boolean; /** IR-3: the firm's logo beside its name (a link on this address; hidden if it does not load). */ logo?: string | null; subtitle?: string; home?: string; badge?: React.ReactNode; controls?: React.ReactNode; band?: React.ReactNode; menu?: React.ReactNode; staff?: boolean;
   /** PF-31 (EXPERIENCE §2.13): a staff area's pages open in workspace tabs; the strip sits under the header and the menu's links open or focus a tab. */
   workspace?: boolean;
   /** ADOPT-03: the page draws its own RouteBoundary inside this frame (PlatformFrame's), so the test switch is that one's. */ pageBoundary?: boolean;
@@ -117,7 +120,12 @@ export function Frame({ area, title, logo, subtitle, home, badge, controls, band
   // Below 375 px (Tailwind 4 `max-[375px]`: width < 375) the brand mark stands in for the wordmark (PF-18ns round 5, Lead 16
   // on #3302; the wordmark with Find, the bell, "?" and Sign out needs 365 px): from 320 px the top bar's
   // controls (Find, the bell, "?", Sign out) stay whole and full size; the brand gives way, never a control or its target.
-  const brand = <>
+  const brand = nameOnPhone ? <>
+    <img src="/brand/expat-ready-notagline-dark.svg" alt={APP_NAME} className="h-6 dark:hidden max-sm:hidden" />
+    <img src="/brand/expat-ready-notagline.svg" alt={APP_NAME} className="hidden h-6 dark:block dark:max-sm:hidden" />
+    <img src="/brand/favicon-dark.svg" alt={APP_NAME} className="hidden size-6 max-sm:block dark:max-sm:hidden" data-brand-mark />
+    <img src="/brand/favicon-white.svg" alt={APP_NAME} className="hidden size-6 dark:max-sm:block" data-brand-mark-dark />
+  </> : <>
     <img src="/brand/expat-ready-notagline-dark.svg" alt={APP_NAME} className="h-6 dark:hidden max-[375px]:hidden" />
     <img src="/brand/expat-ready-notagline.svg" alt={APP_NAME} className="hidden h-6 dark:block dark:max-[375px]:hidden" />
     <img src="/brand/favicon-dark.svg" alt={APP_NAME} className="hidden size-6 max-[375px]:block dark:max-[375px]:hidden" data-brand-mark />
@@ -132,6 +140,7 @@ export function Frame({ area, title, logo, subtitle, home, badge, controls, band
         {logo ? <FirmLogo key={logo} src={logo} /> : null}
         {/* IR-3: a firm's name can be long; below 1280 px it gives way (cut, whole in its tip) so Find and its placeholder stay whole (PF-30s F12). */}
         <div className="hidden min-w-0 max-w-28 shrink-0 leading-tight sm:block xl:max-w-xs"><p className="truncate text-sm font-semibold" title={title} data-area-name>{title}</p>{subtitle ? <p className="text-xs text-text-muted">{subtitle}</p> : null}</div>
+        {nameOnPhone ? <p className="min-w-22 flex-1 basis-0 truncate text-sm font-semibold sm:hidden max-[375px]:hidden" title={title} data-area-name-phone>{title}</p> : null}
         {badge}
         <div className="ml-auto flex min-w-0 items-center gap-2">{controls}</div>
       </header>
