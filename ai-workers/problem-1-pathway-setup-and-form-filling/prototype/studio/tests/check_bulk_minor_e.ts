@@ -110,4 +110,11 @@ const at = (p: string) => readFileSync(fileURLToPath(new URL(`../${p}`, import.m
   ok("QA-1212 main: main named the principal of unknown age (fails the FIX test)", ["Sample Q"].join(" and ") !== "the principal applicant, once their birth date shows 18");
 }
 
+// ---- QA-1130
+{
+  const s = at("web/src/modules/platform/trust/public-trust-page.tsx");
+  ok("QA-1130 FIX: the public Trust page gives the frame a home, so its logo is a link to the front door", /<Frame area="outside" title="Trust" home="\/">/.test(s));
+  ok("QA-1130 WIRED: the frame draws the brand as a link when it has a home (unchanged, components/frame.tsx)", /\{home \? <Link to=\{home\}/.test(at("web/src/components/frame.tsx")));
+}
+
 process.exit(summary() ? 1 : 0);

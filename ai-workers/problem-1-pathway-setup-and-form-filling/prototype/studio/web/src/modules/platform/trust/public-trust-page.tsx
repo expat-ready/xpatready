@@ -14,7 +14,8 @@ function Place() { useWhere([{ label: "Trust" }], null); return null; }
 export function PublicTrustPage() {
   React.useEffect(() => { document.title = "Trust · ExpatReady"; }, []);
   return (
-    <Frame area="outside" title="Trust">
+    // QA-1130: the logo is a link to the public front door, as on every other outside page with a home.
+    <Frame area="outside" title="Trust" home="/">
       <Place />
       <section aria-labelledby="trust-h" className="mx-auto mt-6 max-w-5xl" data-public-trust>
         <h1 id="trust-h" className="text-2xl font-semibold">{WORDS.title}</h1>
