@@ -24,7 +24,9 @@ export const LEFT: Record<string, { hex: number; radius: number }> = {
   // Part 3 swept front-office/ and front-door/ but this one file: the firm's enquiry form drawn on the firm's own site,
   // in a shadow root, by plain JavaScript with no build step (STANDARDS §1), so it cannot read the app's colour roles.
   // Whether it should take our tokens at all (served by the API from the token file) or keep its own neutral look on
-  // a firm's site is the tech lead's question (#7245, #7326, this PR); until answered it may not rise.
+  // a firm's site is the tech lead's question (#7245, #7326, this PR); until answered it may not rise. Its 4 corners
+  // (12/8/8/8 px) are already on the 4/8/12 scale (counted because they are raw px, not the tokens), so only its colours
+  // are open; the firm can already set two of them (--expatready-accent, --expatready-focus, falling back to #1d4ed8).
   "modules/front-office/embed/form-embed.js": { hex: 14, radius: 4 },
   "modules/platform/": { hex: 9, radius: 14 },
   "styles/": { hex: 21, radius: 1 },
