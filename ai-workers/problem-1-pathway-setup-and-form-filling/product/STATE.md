@@ -2,7 +2,7 @@
 
 current_lead: local_23df2571-e2ec-4b5c-9312-0a7bfa2e1b66 Lead 2 · 16 Dec 11:39 IST (took over from Lead 1 local_9dd890c1, context 88%; hand-over: STATE Start here, Lead 1 block and its UPDATE line)
 
-updated: 2026-12-16 12:05 IST (Lead 2: took over 11:39; records rebuilt as one commit on main)
+updated: 2026-12-16 12:20 IST (Lead 2: focus-list first cells R1.80 for LMIA-VERIFY and SEC-CODEQL-TRIAGE; switch ledger rows)
 
 ▶ **The account-switch block and Lead 4's 06:2x IST block** are word for word in `history/STATE-2026-12-16-1205-lead2-moved-lines.md`; still in force as written.
 
@@ -20,6 +20,8 @@ Rows A419-A634 (all open, in force or in progress as written) word for word in `
 | A635 | 15 Dec 22:3x-22:42 (via desk 1) | Switch: first "we'll do the account switch and we'll have 100% again" (22:3x); then DECIDED (22:42, typed): **no switch tonight, "We'll switch it tomorrow morning or at 97%"**, by the complete standing process, nothing lost. Keep building all night; STATE and RESUME current at every records push; get_usage each check; at 94% close-prep and tell the desk; at 97% everything pushed with Hand-over comments on every PR; **from 90% no new lane unless on the Film 1 path (firm journey: enquiry to filled IRCC forms) or the three staging rows**. Film 1 = proven journeys recorded Wed 16 Dec afternoon; its fixes on main by 13:00 IST. AS-1 prep done by Lead 4 22:4x | in progress |
 
 ## Start here (next Lead)
+
+🆕 **Lead 2 update 12:20 IST:** #7353 merged; focus-check reads only lines whose first cell is R1.<n>, so LMIA-VERIFY and SEC-CODEQL-TRIAGE now sit under the R1.80 anchor cell (P-733 format; not R1.80 parts). Film 1 blocker cause found on #7351 (Lead ruled (A): Paper filing waits for the representative on every machine). Account id flipped back at 12:04 (switch.sh detect); founder re-ran baseline 12:07; CAPS-REVIEW gets an A→B→A fix. Lanes requested 12:1x: CI-SPEED-3, CAPS-REVIEW.
 
 🆕 **Lead 2 state, 12:05 IST 16 Dec (took over from Lead 1 at 11:39 IST; check job deff1c9b at :16/:46).** #7339 merged; #7347 and #7350 were conflicted on focus-list.md after it, so their commits are carried here as one commit on main (same text) plus: focus-list lines SCAN-MULTIPART (R1.66, #5685), SA5-CASE-FIELDS (R1.45, #6879), SE-4 a/b (R1.80, R1.5, #6934, #6939), SEC-CODEQL-TRIAGE (new row: 66 open code-scanning alerts, 16 in app code). Nightly 15 Dec (run 49569948994) red on j_10 W5 and j_22 W6: already fixed by NIGHTLY-FIX-1215 (effacf8e3e, merged 22:43 IST 15 Dec, after the run); tonight's run confirms. Founder ~11:4x IST via desk 1: "fix the lab now for speed and quality"; "A plus B together as one change": CI-SPEED-3 (parts cap sized to the 180-job cap; records in their own Mergify scope; P-1011 (3) skip_intermediate_results) starts 12:33 IST (OS-86 start gate); the founder had #6908, #7009, #7320 closed (content carried: P-1015 and P-1011 (2) into MERGIFY-QUEUE-SET). Cause of slow merges (measured): suite-times.tsv 46,835 s over 24 parts (~37 min a part; 22,600 s on 21 Nov), machine wait ~3 s. 🟠 Owed by Lead 2: carry the 14 Dec founder answers in #6986, #6988, #7021 (never merged; IDs P-1019..P-1028 collide) into one records PR with new IDs, then close the three; PS-1a (P-1022); MERGIFY-QUEUE-SET, DEPLOY-HOLD; verdict page for every other open PR: side notes lead2-gap-verdicts-2026-12-16.md (private-sync).
 
