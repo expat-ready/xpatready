@@ -31,7 +31,7 @@ export const ACCOUNT_SECTIONS: AccountSection[] = [
   { label: "Automatic messages", path: "/platform/automatic-messages", key: "agent/template:configure", group: "firm" },   // PF-20s (R1.36): Owner and Admin (AG-16-50); after Import so PF-10s keeps Import right after Templates
   { label: "Custom fields", path: "/platform/custom-fields", key: "agent/custom-field:manage", group: "firm" },   // PF-22s part 4 (R1.95): Owner and Admin (P-570)
   { label: "Plan and billing", path: "/settings/billing", key: "agent/subscription-invoice:view", group: "firm" },   // PF-5s part 2: Owner, Admin, Billing / Finance
-  { label: "Security & your data", path: "/platform/your-data", key: ["agent/firm-data-export:list", "agent/firm-data-export:request", "agent/audit:read"], group: "firm" },   // PF-11s: Export and AUD-4s's Activity log (moved here, AUD-4s C5); Owner and Admin
+  { label: "Your data", path: "/platform/your-data", key: ["agent/firm-data-export:list", "agent/firm-data-export:request", "agent/audit:read"], group: "firm" },   // PF-11s: Export and AUD-4s's Activity log (moved here, AUD-4s C5); Owner and Admin
   { label: "Trust", path: "/platform/trust", key: null, group: "firm" },   // IR-8: how the firm's data is protected, every staff member (BR-9)
   { label: "Help & support", path: "/platform/support", key: "agent/support-ticket:list", group: "account" },   // PF-18s part 2: everyone's own tickets (AG-16-63)
 ];
