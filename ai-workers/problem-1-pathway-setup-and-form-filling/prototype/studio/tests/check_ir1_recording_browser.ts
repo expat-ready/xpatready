@@ -218,6 +218,22 @@ try {
   ok("IR-1c fail (recording on, client page): the client's questionnaire shows no Sample data ribbon and leaves no gap above its header", w2.arrived && noRibbon(w2.qRibbon), w2.qRibbon);
   ok("IR-1 pass (recording on): no script error on the walk", w2.errors.length === 0, w2.errors);
 
+  // IR-1c: the switch flipped while a page is open (another tab, the storage event): the open page drops the ribbon and
+  // clears its CSS variable (panels pinned under the header use it), then gets both back when the switch goes off.
+  const ctxFlip = await fresh();
+  const open = await ctxFlip.newPage(), other = await ctxFlip.newPage();
+  await open.goto(`${BASE}/content`); await open.getByRole("link", { name: "Content home" }).first().waitFor({ timeout: 30_000 });
+  await open.locator("[data-sample-ribbon]").waitFor({ timeout: 10_000 }).catch(() => undefined);
+  const flipBefore = await ribbonOf(open);
+  await other.goto(`${BASE}/content?recording=on`);
+  const flipOn = await open.waitForFunction(() => !document.querySelector("[data-sample-ribbon]"), undefined, { timeout: 10_000 }).then(() => ribbonOf(open), () => ribbonOf(open));
+  await other.goto(`${BASE}/content?recording=off`);
+  const flipOff = await open.waitForFunction(() => !!document.querySelector("[data-sample-ribbon]") && document.documentElement.style.getPropertyValue("--sample-ribbon-h") !== "", undefined, { timeout: 10_000 }).then(() => ribbonOf(open), () => ribbonOf(open));
+  ok("IR-1c pass (switch flipped on an open page): the ribbon and its variable are there before", oneRibbon(flipBefore) && flipBefore.cssVar !== "", flipBefore);
+  ok("IR-1c fail (switch flipped on, open page): the ribbon goes, its variable is cleared and the header moves to the top", noRibbon(flipOn), flipOn);
+  ok("IR-1c pass (switch flipped off, open page): the ribbon and its variable come back", oneRibbon(flipOff) && flipOff.cssVar !== "", flipOff);
+  await ctxFlip.close();
+
   // 3. `?recording=off`: all of it is back, in the same browser.
   const c3 = await content(ctxOn, "local-back", "?recording=off");
   ok("IR-1 pass (recording off again): the pill, the box and the Demo menu are back; the address loses the word", c3.pill && c3.box === 1 && c3.demoMenu === 1 && !/recording=/.test(c3.url), c3);
