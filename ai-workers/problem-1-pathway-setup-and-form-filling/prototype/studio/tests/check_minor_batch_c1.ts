@@ -4,7 +4,14 @@
 //   zsh studio/tools/isolated.sh c1 4491 start --ttl 60 && trap 'zsh studio/tools/isolated.sh c1 4491 stop' EXIT &&
 //   tsx studio/tests/runtime/setup_visitor_visa.ts 4491 xr_studio_c1 && tsx studio/acceptance/lib/setup_vv_m3.ts 4491 xr_studio_c1 &&
 //   tsx studio/tests/check_minor_batch_c1.ts 4491 xr_studio_c1
-import { openCase, needVisitorVisa, yearsAgo, call, CLIENT } from "../acceptance/lib/m3.ts";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { PrismaPg } from "@prisma/adapter-pg";
+import { PrismaClient } from "@prisma/client";
+import { openCase, needVisitorVisa, yearsAgo, call, sql, CLIENT, DB } from "../acceptance/lib/m3.ts";
+import { buildSnapshot } from "../engine/snapshot.ts";
+import { pqrPicksFromRounds, type PqrAnswer } from "../engine/pqr-picks.ts";
+import { namesOf } from "../engine/fact-words.ts";
 
 let fails = 0, ran = 0;
 const ok = (l: string, c: boolean, info?: unknown) => { ran++; if (!c) fails++; console.log(`${c ? "PASS" : "FAIL"}  ${l}${c ? "" : "  " + JSON.stringify(info ?? "").slice(0, 400)}`); };
@@ -26,6 +33,35 @@ if (part("QA-1143")) {
     ok(`QA-1143: ${fact} offers names (Ontario, Yukon), no two-letter code`, labels.includes("Ontario") && labels.includes("Yukon") && !labels.some((l) => /^[A-Z]{2}$/.test(l)), q?.options?.slice(0, 4));
     ok(`QA-1143: ${fact} keeps the form's code as the answer's key`, !!q?.options?.length && q.options.some((o) => o.label === "Alberta" && o.key.toUpperCase() === "AB"), q?.options?.slice(0, 2));
   }
+}
+
+if (part("QA-238")) {
+  // QA-238 (P-121): a pick both readings make is Ready only while no reading lists its own sentence as unresolved. The
+  // saved real PQR runs of Visitor visa (#530, US$0), with the second reading's unresolved list naming the sentence the
+  // security pick quotes, as qa saw it on #1040.
+  const SOLUTION = join(import.meta.dirname, "..", "..", ".."), RUNS = join(SOLUTION, "prototype", "p2", "runs");
+  const saved = (f: string) => ({ output: JSON.parse(String(JSON.parse(readFileSync(join(RUNS, f), "utf8")).raw_output)) as PqrAnswer, from: "replay" as const, runFile: `prototype/p2/runs/${f}`, costUsd: 0 });
+  const draft = saved("studio-pqr-picks-temporary-residence-visitors-visitor-vis-477759eb-live-20261102t130120961z-f7bbaa.json");
+  const check = saved("studio-pqr-picks-check-temporary-residence-visitors-visitor-vis-477759eb-live-20261102t130134336z-f5e99a.json");
+  const GUIDE = "prototype/p1/inventory/guide-5256.text.inventory.json";
+  const guide = { file: GUIDE, sha256: "0".repeat(64), text: String(JSON.parse(readFileSync(join(SOLUTION, GUIDE), "utf8")).text), code: "Guide 5256" };
+  const vv = sql(`select id from combination where combination_key='vv.single'`)!;
+  const db = new PrismaClient({ adapter: new PrismaPg({ connectionString: `postgresql://xr_studio@127.0.0.1:54329/${DB}` }) } as never);
+  const s = (await buildSnapshot(db as never, sql(`select workspace_id from combination where id='${vv}'`)!, vv, "draft")).snapshot;
+  await db.$disconnect();
+  const names = namesOf(s.placements as { fact: string; question_text?: string | null }[]);
+  const at = { runId: "00000000-0000-4000-8000-000000000000", combinationId: vv };
+  // Both readings pick the criminal-record question by its key (an exact match), quoting the guide's own sentence.
+  const quote = draft.output.picks.find((p) => /no record of criminal activity/.test(p.quote))!.quote;
+  const pick = { role: "principal", asks: "person.criminal_history", quote, why: "The officer checks that the person is law abiding." };
+  const both = (unresolved: PqrAnswer["unresolved"]) => ({ draft: { ...draft, output: { picks: [pick], unresolved: [] } }, check: { ...check, output: { picks: [pick], unresolved } } });
+  const plain = pqrPicksFromRounds(s, both([]), guide, at, names).items;
+  const after = pqrPicksFromRounds(s, both([{ passage: quote, reason: "Military service and a government position could also bear on it." }]), guide, at, names).items;
+  const other = pqrPicksFromRounds(s, both([{ passage: draft.output.unresolved[0].passage, reason: "Another sentence." }]), guide, at, names).items;
+  const of = (items: typeof plain) => items.find((i) => i.payload.factKey === "person.criminal_history");
+  ok("QA-238 control: with no note on its sentence, a pick both readings make by the question's key is Ready", of(plain)?.confidence === "ready" && of(plain)?.agreement === "agreed", of(plain) && { c: of(plain)!.confidence, a: of(plain)!.agreement, items: plain.length });
+  ok("QA-238: a reading that lists the pick's own sentence as unresolved makes it Check (never Ready), with that note", of(after)?.confidence === "check" && /unresolved/.test(of(after)?.reason ?? "") && /Military service/.test(of(after)?.reason ?? ""), of(after) && { c: of(after)!.confidence, r: of(after)!.reason });
+  ok("QA-238: a note on another sentence leaves it Ready", of(other)?.confidence === "ready", of(other) && { c: of(other)!.confidence });
 }
 
 console.log(`${ran - fails}/${ran} passed`);
