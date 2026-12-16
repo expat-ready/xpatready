@@ -1,0 +1,16 @@
+QA-509	still	4cb1d34531	studio/web/src/runtime/cases.tsx:623	the staff branch of /cases/<id>/questionnaire still always offers the HandOff "… answers this questionnaire." with no check that the case is submitted
+QA-512	still	4cb1d34531	studio/api/src/platform/identity/keys.ts:45	the three LICENCE-class keys (agent/case:form-approve, agent/case:review-approve, agent/retainer:countersign) appear only in keys.ts; no route under api/src declares one
+QA-513	still	4cb1d34531	studio/tests/qa/check_r16_deny_sweep.ts	no answer recorded; the run-time deny sweep is still run by no workflow, tool or package script (only eslint-suppressions.json names it)
+QA-516	fixed	4cb1d34531	studio/web/src/runtime/forms.tsx:131-133; tests/check_forms_minor_batch_f3_browser.ts	MINOR-BATCH-F3 merged: the refusal's words stay on the line (data-validated-refused) until the next upload and a counted read-back says "Barcodes n of m read" in words
+QA-521	still	4cb1d34531	studio/api/src/platform/files/file-type.ts:133-135	sniff() still accepts a JPEG or PNG on its signature bytes; pixelsOf() reads the header only, nothing decodes the image
+QA-523	still	4cb1d34531	studio/web/src/runtime/case-decision.tsx:44,58-60	every 403 still says "An Owner, Admin or Case manager can" (Reopen included); CaseStatusPill still falls back to "Closed" when the decisions read is unavailable
+QA-541	still	4cb1d34531	studio/api/src/front-office/retainers/service.ts:396	"client.phone": contact?.phone ?? null, still no readable-phone test before the merge
+QA-571	still	4cb1d34531	studio/api/src/front-office/booking/service.ts:722-726	the moved mail is still one host job to the current b.staffId; the old host gets only a calendar-sync job, no METHOD:CANCEL mail
+QA-592	still	4cb1d34531	product/history/BACKLOG-done-2026-11-28.md:413	no amendment recorded; CS-DL1's row (now in BACKLOG-done) still says a counting mode CALENDAR or WORKING; a records question for the Lead (may close as moot)
+QA-603	still	4cb1d34531	studio/api/src/platform/messages/staff-routes.ts:109	fromName: firm?.operatingName still read at request time, not from the stored rendered message
+QA-607	still	4cb1d34531	studio/tools/item-proof.mjs detect	echo 'Item: R1.48 · Completes: R1.48' | node tools/item-proof.mjs detect still prints {"items":[],"bad":[]}, no warning
+QA-609	still	4cb1d34531	studio/api/src/platform/firm-scope.ts:131-164,279	asBypass still runs the use with no check that a touchFirm or touchPlatform line was written (file unchanged since 15 Dec)
+QA-613	still	4cb1d34531	studio/web/src/modules/front-office/sales/time.ts:14; retainers/retainer-page.tsx:29	both still format with no timeZone (the browser's zone); FIRM-ZONE not built
+QA-614	still	4cb1d34531	.github/workflows/skeleton.yml:37-39	paths still list only tools/skeleton-smoke.sh and p2/*.ts; official-sources/, p2/config, p2/prompts not on it (file unchanged since 15 Dec)
+QA-615	still	4cb1d34531	studio/api/src/client-money/invoices/drafts.ts:71,113,160,203	the four transactions still set no maxWait or timeout and P2028 is not turned into a worded 503 (file unchanged since 15 Dec)
+QA-618	still	4cb1d34531	studio/api/src/front-office/sales/web-form-settings.ts:143	saveEnabled still answers 422 NO_CONSENT_WORDING and never calls ensureBookingWording (file unchanged since 15 Dec)
