@@ -62,7 +62,7 @@ case "${1:-}" in
     known=$(awk -v h="$h" -v t=$((now - 86400)) '$1 == h && $2 > t {f = 1} END {print f + 0}' "$D/seen" 2>/dev/null)
     { awk -v h="$h" -v t=$((now - 86400)) '$1 != h && $2 > t' "$D/seen" 2>/dev/null
       [ -n "$last" ] && [ "$last" != "$h" ] && ! grep -q "^$last " "$D/seen" 2>/dev/null && echo "$last $now"
-      echo "$h $now"; } | tail -8 > "$D/seen.new" && mv "$D/seen.new" "$D/seen"
+      echo "$h $now"; } | tail -8 > "$D/seen.$$" && mv "$D/seen.$$" "$D/seen"   # own temp file: two sessions may start in one second
     if [ -z "$last" ]; then echo "$h" > "$D/account"; exit 0; fi
     if [ "$last" != "$h" ] && [ "${known:-0}" = 1 ]; then echo "$h" > "$D/account"   # a flip back to a known account: no new switch, nothing reset
     elif [ "$last" != "$h" ]; then

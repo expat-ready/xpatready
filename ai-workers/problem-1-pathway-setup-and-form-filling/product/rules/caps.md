@@ -8,8 +8,8 @@ A limit is **removed** when it only made lanes wait, **kept** when it protects m
 
 | Limit | Was | Where (file:line) | What it protected | Now | Why |
 |---|---|---|---|---|---|
-| OS-86 starts after an account switch, per 15 min | 4 | `tools/switch.sh`:90 (the gate) | The new account's meter in its first 2 h | **Removed** | The founder dropped the spacing on 13 Dec ("start everything together"); the count also took a start that a later check refused. |
-| OS-86 starts in the first 2 h after a switch | 12 | `tools/switch.sh`:90 | The same | **Removed**; the starts are still written down for the ledger's "Lanes started first 2 h" (a report) | The same; the minute-0 meter and its 5% question guard the meter. |
+| OS-86 starts after an account switch, per 15 min | 4 | `tools/switch.sh`:90 (the gate; the count was :75-78 on main) | The new account's meter in its first 2 h | **Removed** | The founder dropped the spacing on 13 Dec ("start everything together"); the count also took a start that a later check refused. |
+| OS-86 starts in the first 2 h after a switch | 12 | `tools/switch.sh`:90 (was :75-78 on main) | The same | **Removed**; the starts are still written down for the ledger's "Lanes started first 2 h" (a report) | The same; the minute-0 meter and its 5% question guard the meter. |
 | OS-86 switch opened on every account change | any change | `tools/switch.sh`:59-67 (the list `seen`, at most 8 lines) | The minute-0 meter of a new account | **A switch opens only for an account not seen on this machine in the last 24 h** | A flip back to a known account reset the gate and its baseline at 12:04 IST on 16 Dec; nothing was new to measure. |
 | Session starts in one turn (LR-104) | 5 | `tools/start-cap-guard.py`:70, :74 | Starts that fail or stall unseen past the app's limit | **10**, the app's own number | 5 was half of what the app allows; the 6th to 10th start waited for a typed message for no gain. |
 | Lab lanes running at once (P-863) | 2, refused | `tools/lab-cap.py`:168 (the hook's call returns 0) | Product lanes' share of the work | **Removed**; `lab-cap.py lab` (:153) prints the running lab lanes | Tooling work waited behind two lanes while the queue was the bottleneck it was meant to fix. |
@@ -17,6 +17,8 @@ A limit is **removed** when it only made lanes wait, **kept** when it protects m
 | Unreadable PR list refuses a start (lab-cap, fails closed) | refused | `tools/lab-cap.py`:168 | The two counts above | **Removed** with them: the hook's call reads nothing | With no count to enforce, a GitHub blip has nothing to protect. |
 
 Kept from OS-86, unchanged: no lane start while a switch is open with no minute-0 meter (`tools/switch.sh`:87-88); "Above 5%: stop and ask the founder" at the baseline (:83); close-prep at 94% weekly (:93). They protect money: the 26 Nov account showed 39% before any work.
+
+Known edge of the 24 h list (the reviewer's note on 21cdbb70): if a session ran on next week's account in the 24 h before the real switch to it, that switch opens nothing, so no new minute-0 meter is asked for. The Lead then records it by hand at AS-4 (`switch.sh baseline` works only while a switch is open; `switch.sh status` shows whether one is).
 
 ## Kept
 
@@ -26,7 +28,7 @@ Kept from OS-86, unchanged: no lane start while a switch is open with no minute-
 | Free disk before a Mac lane start | at least 7 GB | `tools/lane-preflight.sh`:18, :54 | Disk: a lane copy needs about 5.4 GB (6 Nov: B99 failed to start twice) | A start with no room fails anyway, later and unseen. |
 | Load before a Mac lane start | 1-minute load at most 16 | `tools/lane-preflight.sh`:18, :56 | The Mac the Lead and the demo run on | The same. |
 | Test copies before a Mac lane start | fewer than 4 | `tools/lane-preflight.sh`:18, :57 | Disk and memory on the Mac | The same. |
-| Builder's unmerged PRs | 1: no new row while the last PR is unmerged | `.claude/skills/next/SKILL.md`:14; `WAY-OF-WORKING.md`:29 (P-267, P-231); prose | Quality: finish before starting | A builder with two open PRs fixes neither well. |
+| Builder's unmerged PRs | 1: no new row while the last PR is unmerged | `.claude/skills/next/SKILL.md`:14; `WAY-OF-WORKING.md`:22 ("Never build on an unmerged PR") and :29 (P-267, P-231); prose | Quality: finish before starting | A builder with two open PRs fixes neither well. |
 | Builder's rows a session | 3 | the tech lead's inventory names it; this lane found no script or line for it on main | Quality and context | A session past its rows runs out of context mid-row. |
 | Mac builders with test copies | 2 (P-348e) | `tools/lead-watch.sh`:339 (the two allowed builders), :351 (copies and suite runs over 3: an ACT); `rules/tech-lead.md`:264 | Disk | The Mac also runs the Lead, the demo and qa. |
 | Enforcer C16 floor | 5 or more building lanes | `.claude/skills/enforcer/SKILL.md`:46 | Speed: it reds when too few lanes build | An alarm, not a cap. |
