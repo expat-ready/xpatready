@@ -10,7 +10,7 @@ import { MoneyLineKind, Prisma, type PrismaClient } from "@prisma/client";
 import type { z } from "zod";
 import type { AuditPort } from "../../../../ports/audit.ts";
 import { systemClock, type ClockPort } from "../../../../ports/clock.ts";
-import { BillToIn, DraftIn, type InvoiceView, LineIn, MINOR_MAX } from "../../../../ports/client-money.ts";
+import { BillToIn, CaseIn, DraftIn, type InvoiceView, LineIn, MINOR_MAX } from "../../../../ports/client-money.ts";
 import { problemFromZod } from "../../../../contracts/programs.ts";
 import { firmScope } from "../../platform/firm-scope.ts";
 import { FIELD_ERROR_STATUS, fieldsOf } from "../../platform/http/input.ts";
@@ -23,6 +23,9 @@ import { billToProvince, type BillToParty } from "./bill-to.ts";
 import { failClosed, invoiceInScope, partyInScope, type MoneyScope, type ScopeOf } from "../reads/visibility.ts";
 import { taxForLine } from "./tax-round.ts";
 import { liveParty } from "../live-party.ts";
+import { caseOfClient } from "../case-of-client.ts";
+import { caseLinks } from "../visibility-adapter.ts";
+import { labelsOf } from "../reads/parties.ts";
 import { SIGNED_STATES, type RetainerFeeRow, type RetainerFeesPort } from "../../../../ports/retainer-fees.ts";
 
 type Tx = Prisma.TransactionClient;
@@ -88,12 +91,15 @@ export class InvoiceDrafts {
       // Break m1: nothing left to bill is a refusal, never an empty draft (a double click or a reload made one each time).
       if (rows && !rows.length) problem(409, "Not possible now", "Nothing to bill from this retainer: it has no fee with an amount left to bill (a fee already on an invoice, or with no amount, is left out, and a deposit (\"On signing\") is billed only when named). Nothing was saved.", { code: "NOTHING_TO_BILL" });
       const deposit = !!rows?.some((r) => r.when === "ON_SIGNING");
-      const inv = await tx.moneyInvoice.create({ data: { firmId: firmScope(ctx.firmId).firmId, personId: d.personId ? client!.id : null, companyId: d.companyId ? client!.id : null, currency, billToProvince: billTo, deposit, createdBy: `staff:${ctx.staffId}` }, select: { id: true } });
+      // QA1321-INVOICE-CASE: a case named is one the caller sees (404) and this client's (422), exactly as trust checks it
+      // (the one helper), before anything is written.
+      const caseId = d.caseId ? await caseOfClient(tx, ctx.firmId, scope === "ALL" ? "ALL" : scope.cases, d.caseId, client!.id) : null;
+      const inv = await tx.moneyInvoice.create({ data: { firmId: firmScope(ctx.firmId).firmId, personId: d.personId ? client!.id : null, companyId: d.companyId ? client!.id : null, caseId, currency, billToProvince: billTo, deposit, createdBy: `staff:${ctx.staffId}` }, select: { id: true } });
       const lines = rows ? await this.copyRows(tx, ctx.firmId, inv.id, currency, party, billTo, firm?.address ?? null, rows) : [];
       const from: Record<string, string | boolean | string[]> = d.retainerId ? { retainerId: d.retainerId.toLowerCase(), feeRowIds: rows!.map((r) => r.id), deposit } : {};
       await this.audit.record(tx, { firmId: ctx.firmId, actor: `staff:${ctx.staffId}`, action: "invoice.draft_created", entity: "money_invoice", entityKey: inv.id,
         summary: d.retainerId ? `Draft invoice started in ${currency} from a signed retainer, with ${lines.length} fee line${lines.length === 1 ? "" : "s"}${deposit ? " (a deposit)" : ""}.` : `Draft invoice started in ${currency}.`, detail: { invoiceId: inv.id, currency, ...from },
-        before: null, after: { personId: d.personId ? client!.id : null, companyId: d.companyId ? client!.id : null, currency, billToProvince: billTo, status: "DRAFT", ...(d.retainerId ? { deposit, lineSourceFeeRowIds: lines.map((l) => l.sourceFeeRowId), lineAmountsMinor: lines.map((l) => l.amountMinor), lineTaxMinor: lines.map((l) => l.taxMinor) } : {}) } });   // R1.8 (QA-594): the draft as created
+        before: null, after: { personId: d.personId ? client!.id : null, companyId: d.companyId ? client!.id : null, caseId, currency, billToProvince: billTo, status: "DRAFT", ...(d.retainerId ? { deposit, lineSourceFeeRowIds: lines.map((l) => l.sourceFeeRowId), lineAmountsMinor: lines.map((l) => l.amountMinor), lineTaxMinor: lines.map((l) => l.taxMinor) } : {}) } });   // R1.8 (QA-594): the draft as created
       return this.view(tx, ctx.firmId, inv.id);
     });
   }
@@ -191,6 +197,52 @@ export class InvoiceDrafts {
         detail: { invoiceId: id, linesReRated: reRated.length, taxBeforeMinor: reRated.reduce((t, l) => t + l.taxBefore, 0), taxAfterMinor: reRated.reduce((t, l) => t + l.taxAfter, 0) },   // flat facts (AuditDetail)
         before: { billToProvince: inv.billTo, ratePpm: from.ratePpm }, after: { billToProvince: b.province, ratePpm: to.ratePpm } });
       return this.view(tx, ctx.firmId, id);
+    });
+  }
+
+  /** PUT /api/front-office/money/invoices/:id/case (QA1321-INVOICE-CASE; qa QA-1321): the draft's case, or null for none.
+   *  The person who started the draft, or someone who may edit invoices (addLine's rule). The case is one the caller sees
+   *  (the one 404) and the invoice's client's (422 at caseId), by the helper trust uses. An issued invoice's case is
+   *  fixed (409, nothing written). The same case again writes nothing; a change is one audit line with before and after. */
+  async setCase(ctx: StaffContext, invoiceId: string, body: unknown): Promise<InvoiceView> {
+    if (!UUID.test(invoiceId)) notFound("invoice");
+    const b = parse(CaseIn, body);
+    const scope = await this.scopeOf(ctx);   // C5 scope read before the transaction: a write never holds two connections (Lead 14, #3321 (4))
+    return this.db.$transaction(async (tx) => {
+      const firmId = firmScope(ctx.firmId).firmId, id = invoiceId.toLowerCase();
+      await this.seen(tx, ctx, id, scope);   // C5 before the row lock and any write
+      const [inv] = await tx.$queryRaw<{ issued: boolean; number: string | null; by: string; personId: string | null; companyId: string | null; caseId: string | null }[]>`select issued_at is not null as issued, number, created_by as by, person_id::text as "personId", company_id::text as "companyId", case_id::text as "caseId" from money_invoice where firm_id = ${firmId}::uuid and id = ${id}::uuid for update`;
+      if (!inv) return notFound("invoice");
+      const party = inv.personId ?? inv.companyId;
+      await liveParty(tx, firmId, party, scope);   // FO-9b part 2m: never a change on a merged-away client's draft
+      if (inv.by !== `staff:${ctx.staffId}` && !(await holdsKey(tx, firmId, ctx.staffId, EDIT_KEY)))
+        problem(403, "Not allowed", "Only the person who started this draft, or someone who may edit invoices, can change its case. Nothing was saved.", { code: "MISSING_PERMISSION", missing: [EDIT_KEY] });
+      if (inv.issued) problem(409, "Not possible now", `This invoice is issued (${inv.number}): its case is fixed. Nothing was saved.`, { code: "ISSUED" });
+      if (b.caseId && !party) return notFound("case");   // a draft with no client has no case of its client's
+      const caseId = b.caseId ? await caseOfClient(tx, firmId, scope === "ALL" ? "ALL" : scope.cases, b.caseId, party!) : null;
+      if (caseId === inv.caseId) return this.view(tx, ctx.firmId, id);
+      await tx.moneyInvoice.update({ where: { firmId_id: { firmId, id } }, data: { caseId } });
+      await this.audit.record(tx, { firmId: ctx.firmId, actor: `staff:${ctx.staffId}`, action: "invoice.case_changed", entity: "money_invoice", entityKey: id,
+        summary: caseId ? "Case of a draft invoice set." : "Case of a draft invoice removed.", detail: { invoiceId: id }, before: { caseId: inv.caseId }, after: { caseId } });
+      return this.view(tx, ctx.firmId, id);
+    });
+  }
+
+  /** GET /api/front-office/money/invoices/:id/cases (QA1321-INVOICE-CASE): the cases a draft's Case picker offers: the
+   *  invoice's client's own cases (caseLinks, the one predicate FO-7q's party search reads) that the caller sees, with
+   *  their case numbers. An invoice outside the caller's scope is the one 404. Reads only. */
+  async caseChoices(ctx: StaffContext, invoiceId: string): Promise<{ items: { caseId: string; caseLabel: string | null }[] }> {
+    if (!UUID.test(invoiceId)) notFound("invoice");
+    const firmId = firmScope(ctx.firmId).firmId, id = invoiceId.toLowerCase(), scope = await this.scopeOf(ctx);
+    return this.db.$transaction(async (tx) => {
+      await this.seen(tx, ctx, id, scope);
+      const [inv] = await tx.$queryRaw<{ party: string | null }[]>`select coalesce(person_id, company_id)::text as party from money_invoice where firm_id = ${firmId}::uuid and id = ${id}::uuid`;
+      if (!inv) return notFound("invoice");
+      if (!inv.party || (scope !== "ALL" && !scope.cases.length)) return { items: [] };
+      const rows = await tx.$queryRaw<{ case_id: string }[]>`select l.case_id::text as case_id from (${caseLinks(firmId)}) l
+        where coalesce(l.pid, l.cid) = ${inv.party}::uuid and ${scope === "ALL" ? Prisma.sql`true` : Prisma.sql`l.case_id = any(${scope.cases}::uuid[])`} order by l.case_id`;
+      const labels = await labelsOf(tx, firmId, rows.map((r) => ({ personId: null, companyId: null, caseId: r.case_id })));
+      return { items: rows.map((r, i) => ({ caseId: r.case_id, caseLabel: labels[i]!.caseLabel })).sort((x, y) => (x.caseLabel ?? "").localeCompare(y.caseLabel ?? "") || x.caseId.localeCompare(y.caseId)) };
     });
   }
 
