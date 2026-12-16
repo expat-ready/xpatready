@@ -57,3 +57,35 @@ Scope: the one screen part, the lead page's Messages card (QA-1061). The rest is
 **Journey score: 7/10** (below the pass line of 8; no criterion at 0). Fix I1 first: that raises plain words, correct data and trust to 1 each (8.5).
 
 Reviewer: Changes 6eb56d0d7b59ec690702b8d423190dcdfbf7f98f
+
+# Round 2: diff only (`git diff 6eb56d0d7b..22f6ab1884`)
+
+Reviewed head: `22f6ab18842809eb5bd857556c2f22cc0cc5a9d8`. I read only the commits since round 1 (baa747ffa6, 86ca402779, 2ae831c4d1, de8d38b243, bff1f77337 and the PR body and record commits).
+
+**0 Important, 1 Nit, 0 Pre-existing (new in this round)**
+
+## What I ran
+* Database check at head on :4529 / `xr_studio_screens_bmf`, run as run-suites.sh runs it (with the api tsconfig): 12/12 pass. Panel check (`tsx studio/tests/check_bulk_minor_messages_f_panel.ts`, which re-runs itself under the web tsconfig): 5/5 pass.
+* The two new assertions (no meeting link in the old host's CANCEL; audit `sourceRef` is `"msg_address"`) would fail on 6eb56d0d7b, by reading the code: there, `invite()` passed `where.link` into LOCATION and DESCRIPTION, and the audit detail held the full `msg_address:sha256:…` value.
+* `git diff origin/main...22f6ab1884`: `tests/journeys/j_48.ts` is back to main. `unsubscribe.ts` differs from main only by QA-626 (the address read and the mark on the withdrawal).
+
+## Round 1 findings
+| # | Answer | Closed? |
+|---|---|---|
+| I1 | 2ae831c4d1: "Messages this app sent to this person, by email or WhatsApp, …" and "No messages sent from this app yet."; the panel check renders a WhatsApp row | **Closed** (`messages-panel.tsx:13-14`; check line "review I1") |
+| I2 | 86ca402779: the old host's attachment is `cancelForOldHost`, built with `link` null (`service.ts:783`, :797); the check uses a Video booking with a saved link and asserts the link is in neither the old host's ICS nor their text | **Closed.** The hand-over path uses the same `afterCommit` → `runMail` code, so this check covers it, though it does not run `handOverHost` itself |
+| I3 | de8d38b243: the mark stays on the withdrawal row; the audit `detail`/`after` records `"msg_address"` (`consent-store.ts:112-113`); the check reads the audit line | **Closed.** Merge's `copyConsent` goes through the same `withdraw`, so its audit line is clean too |
+| I4 | bff1f77337: QA-627 taken out; code and j_48 back to main; the row is a question for the tech lead in the PR body | **Closed** (resolved by scope: nothing contradicts `mailboxRefusal` any more) |
+| N1 | 86ca402779: `to: "old_host"`; old code's enum refuses it, so the job is retried and a new worker sends it | Closed |
+| N2, N3 | kept with reasons (one shared `failedAlert`; the index needs a migration row) | Accepted |
+| P1 | left for its own row | Accepted |
+
+## New in this diff
+**R2-N1 (Nit). The old host's CANCEL description says "Video. Your join link will follow."** `service.ts:783` passes `link` null to `inviteIcs`. For a Video booking, `meetWhere` then gives `VIDEO_WORDS.noLink` (`video/service.ts:33`) as the DESCRIPTION. That reads oddly in a cancel sent to someone no longer on the meeting. Most calendar clients drop the event by UID and never show it, so it is harmless. Bug class: wrong words in a cancel. Fix (optional): for the old-host cancel, pass the mode words alone as the description.
+
+Nothing else found. The `old_host` branch returns early when no `hostId` is named or the booking is theirs again (`service.ts:791`). The usage-line change follows run-suites.sh's form (`tsx studio/tests/<file>`; run-suites adds `--tsconfig api`). The PR title and Touches line no longer name QA-627 or j_48.ts.
+
+## Journey test (Messages card, re-scored on the fix)
+The I1 fix raises plain words, correct data and trust to 1 each. Accessibility and sizes and visual quality stay ½: this is a text-only change, not re-walked in a browser. **Journey score: 8.5/10** (pass, no criterion at 0).
+
+Reviewer: Approve 22f6ab18842809eb5bd857556c2f22cc0cc5a9d8

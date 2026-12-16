@@ -57,6 +57,7 @@ All on this cloud lane's own copies (never :4400), live AI off, 16 Dec.
   * N2 (the platform account path's alert has no test case): kept: both paths call the one `failedAlert`; a platform account send needs the platform bypass set-up of `check_pf19p_platform_mail.ts`, a file this PR does not touch. Said here for qa.
   * N3 (no index on `source_ref`): kept for a later migration row (`@@index([firmId, sourceRef])` on msg_consent_withdrawal); fine at Sample scale; this PR has no migration.
   * Pre-existing P1 (the platform account try count does not check its update's row count, so two racing workers could both write FAILED and both raise `send_failed`): left; recommendation: its own row.
+* Round 2 (`22f6ab1884`): **Approve**; every round 1 finding closed; 1 new Nit, R2-N1 (the old host's cancel of a Video booking says "Your join link will follow." in its calendar description): kept, as any code push now needs another round; a one-line follow-up (the old-host cancel with the mode words only). Journey score 8.5/10.
 * Left for the tech lead (reviewer): QA-811 also asked for Failed "sooner"; the retry schedule (QA-601's 2, 4, 8, 16 minutes) is unchanged. `send_failed` is not among the kinds that page in the cloud (`deploy/cdk/lib/observability.ts:25`, a founder-merged path), as `send_cap_reached` is not: an alarm for it is a deploy row.
 
 Duplicate check: searched open PRs (46, REST), origin claude/ branches' PR bodies, `qa/BUGS.md`, the close-shard TSVs and main's code; no open PR is bulk Minor lane F or of this kind; origin/main 236fd5dd13.
