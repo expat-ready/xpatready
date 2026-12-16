@@ -30,12 +30,12 @@ export function DraftCase({ invoiceId, caseId, caseLabel }: { invoiceId: string;
   const token = useStaffToken(), qc = useQueryClient();
   // What the person chose and has not saved yet; null shows the draft's own case (so a fresh read never needs an effect).
   const [choice, setPicked] = React.useState<string | null>(null), picked = choice ?? caseId ?? "", [error, setError] = React.useState<string | null>(null), [failed, setFailed] = React.useState<string | null>(null);
-  const [busy, setBusy] = React.useState(false), [done, setDone] = React.useState<string | null>(null);
+  const [busy, setBusy] = React.useState(false), [done, setDone] = React.useState<string | null>(null), saveButton = React.useRef<HTMLButtonElement>(null);
   const cases = useQuery({ queryKey: ["fo", "money", "invoice-cases", token, invoiceId], enabled: !!token, retry: false,
     queryFn: async () => CaseChoices.parse(await staffApi(`/front-office/money/invoices/${encodeURIComponent(invoiceId)}/cases`)) });
   const save = async (e: React.FormEvent) => {
     e.preventDefault(); setError(null); setFailed(null); setDone(null);
-    if (picked === (caseId ?? "")) { setDone("No change: this is the draft's case already."); return; }
+    // Always asked of the server (break F1): the page's own copy of the case may be stale, and the same case again writes nothing there.
     setBusy(true);
     try {
       await staffApi(`/front-office/money/invoices/${encodeURIComponent(invoiceId)}/case`, { method: "PUT", json: { caseId: picked || null } });
@@ -48,7 +48,7 @@ export function DraftCase({ invoiceId, caseId, caseLabel }: { invoiceId: string;
       if (atField) setError(atField); else setFailed(x?.message ?? "We could not save the case. Check your connection and try again.");
       // The page is not read again here (review Nit 3): a draft issued meanwhile would hide this picker and its notice with
       // it, leaving the person no reason. The server's words stay on screen; the next read shows the invoice as it is.
-    } finally { setBusy(false); }
+    } finally { setBusy(false); requestAnimationFrame(() => saveButton.current?.focus()); }   // break F3: the button is disabled while busy, so focus is given back (WCAG 2.4.3)
   };
   if (cases.isError) return <Notice tone="danger" title="Could not load this client's cases"><span data-case-error>{cases.error instanceof StaffApiError ? cases.error.message : "Please reload the page."}</span></Notice>;
   if (!cases.data) return <p className="text-sm text-text-muted" data-case-loading>Loading this client's cases…</p>;
@@ -58,7 +58,7 @@ export function DraftCase({ invoiceId, caseId, caseLabel }: { invoiceId: string;
       <div className="flex flex-wrap items-end gap-2">
         <div className="min-w-0 flex-1 basis-60"><CaseSelect choices={cases.data.items} value={picked} onChange={(v) => { setPicked(v); setError(null); setDone(null); }} error={error} current={caseId ? { caseId, caseLabel } : null} /></div>
       </div>
-      <div><Button type="submit" variant="outline" className="max-sm:h-11" busy={busy} data-case-save>Save case</Button></div>
+      <div><Button ref={saveButton} type="submit" variant="outline" className="max-sm:h-11" busy={busy} data-case-save>Save case</Button></div>
       {failed ? <Notice tone="danger" title="The case was not saved"><span data-case-failed>{failed}</span></Notice> : null}
       <p role="status" className={done ? "text-sm text-text" : "sr-only"} data-case-done>{done ?? ""}</p>
     </form>

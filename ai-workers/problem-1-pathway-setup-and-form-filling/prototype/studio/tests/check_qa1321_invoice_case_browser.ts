@@ -80,6 +80,13 @@ try {
   await p.locator("[data-case]").waitFor({ timeout: 30_000 });
   const said = await p.locator("[data-case-done]").innerText(), header = await p.locator("[data-case]").innerText();
   await p.screenshot({ path: join(SHOTS, "q1321-draft-case-saved-1440.png"), fullPage: true });
+  // Break F3: focus is back on Save case after the save (the button is disabled while it saves). Break F1: a stale page.
+  await p.waitForFunction(() => (document.activeElement as HTMLElement | null)?.hasAttribute("data-case-save"), undefined, { timeout: 10_000 });
+  const focusBack = await save.evaluate((el) => el === document.activeElement);
+  const elsewhere = await api(TR, "PUT", `${M}/${D1}/case`, { caseId: null });   // the case is removed in another session; this page still shows it
+  await save.click(); await p.waitForFunction(() => /^Saved/.test(document.querySelector("[data-case-done]")?.textContent ?? ""), undefined, { timeout: 30_000 });
+  ok("Q1321b P1 pass (break F3, F1): after the save, focus is on Save case again; on a page whose copy is stale (the case removed elsewhere), Save case still saves what the page shows",
+    focusBack && elsewhere.status === 200 && stored(D1) === caseId, { focusBack, elsewhere: elsewhere.status, stored: stored(D1) });
   ok("Q1321b P1 pass: with the keyboard only, Save case saves it: the page says so, the header shows the case, the database holds it",
     said === `Saved: this draft is for case ${label}.` && header === label && stored(D1) === caseId && (await select.inputValue()) === caseId, { said, header, stored: stored(D1) });
 
