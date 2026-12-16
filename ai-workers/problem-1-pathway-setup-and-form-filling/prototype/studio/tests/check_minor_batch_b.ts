@@ -56,4 +56,12 @@ const src = (p: string) => readFileSync(fileURLToPath(new URL(`../web/src/${p}`,
   ok("QA-313 WIRED: filing-changes.tsx shows rowChange's words on every row", /rowChange\(hist\.data\?\.changes, p\.subject_id, p\.applies\)/.test(s) && /rowChangeWords\(/.test(s));
 }
 
+// ---- QA-413
+{
+  const s = src("runtime/filing-changes.tsx");
+  const nameCells = [...s.matchAll(/<td className="([^"]*)"[^>]*>\{p\.label\}|<td className="([^"]*)" data-filing-principal/g)].map((m) => m[1] ?? m[2]);
+  ok("QA-413 FIX: People and filings' person and principal cells wrap between words (no overflow-wrap:anywhere)", nameCells.length === 2 && nameCells.every((c) => !c.includes("[overflow-wrap:anywhere]")), nameCells);
+  ok("QA-413 fail side: a long unbroken name still breaks (break-word), so the table keeps to its scroll box", nameCells.every((c) => c.includes(B.NAME_CELL_WRAP)) && /relative overflow-x-auto/.test(s));
+}
+
 process.exit(summary() ? 1 : 0);

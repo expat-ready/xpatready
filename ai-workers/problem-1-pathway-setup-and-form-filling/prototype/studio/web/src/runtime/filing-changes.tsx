@@ -91,13 +91,13 @@ export function PeopleAndFilings({ caseId, people, canAdd, onAdd, roleOf, nameOf
                 const pa = (f ?? on?.f) ? principalOf((f ?? on?.f)!) : null;
                 return (
                   <tr key={p.subject_id} className="border-b border-border last:border-0 align-top" data-person-row={p.subject_id}>
-                    <td className="px-4 py-2 font-medium [overflow-wrap:anywhere]">{p.label}</td>
+                    <td className="px-4 py-2 font-medium [overflow-wrap:break-word]">{p.label}</td>
                     <td className="px-2 py-2">{roleOf(p)}{swapNote ? <div className="text-xs text-text-muted" data-change-reason>Made principal {day(swapNote.at)} by {nameOf(swapNote.by)}: “{swapNote.reason}”</div> : null}</td>
                     <td className="px-2 py-2">{p.co_files ? <Pill title="Their forms are sent with the principal applicant's application, never on their own">Sent with the principal's application</Pill>
                       : f ? "Own application" : on ? (on.mode === "declared_only" ? <span className="text-text-muted">Declared only on {on.owner}'s application (not travelling)</span> : `On ${on.owner}'s application`)
                       : <span className="text-text-muted">No filing: not travelling</span>}
                       {removal ? <div className="text-xs text-text-muted [overflow-wrap:anywhere]" data-change-reason>{rowChangeWords(removal, day, nameOf)}</div> : null}</td>
-                    <td className="px-2 py-2 [overflow-wrap:anywhere]" data-filing-principal={pa?.f ? ownerOf(pa.f) ?? "" : ""}>{pa?.f ? applicantOf(pa.f) ?? "—" : <span className="text-text-muted">—</span>}
+                    <td className="px-2 py-2 [overflow-wrap:break-word]" data-filing-principal={pa?.f ? ownerOf(pa.f) ?? "" : ""}>{pa?.f ? applicantOf(pa.f) ?? "—" : <span className="text-text-muted">—</span>}
                       {pa?.notApplicant ? <div className="text-xs text-text-muted" data-not-applicant>{p.label} is not an applicant</div> : null}</td>
                     <td className="px-2 py-2" data-person-status>{(f ?? on?.f) ? <FilingStatus f={(f ?? on?.f)!} /> : "—"}</td>
                     <td className="px-4 py-2 text-right">{recorded || p.co_files ? null : <RowMenu p={p} onPick={(kind) => setOpen({ kind, subject: p.subject_id })} />}</td>

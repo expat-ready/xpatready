@@ -40,3 +40,8 @@ export function rowChangeWords(c: FilingChange, day: (at: string) => string, nam
   return c.reason ? `Removed ${day(c.at)} by ${nameOf(c.by)}: “${c.reason}”` : `Marked not travelling ${day(c.at)} by ${nameOf(c.by)}`;
 }
 
+// ---- QA-413
+/** QA-413 (its 14 Nov part): People and filings' name cells wrap between words, never inside one ("Stude nt A"); a long
+ *  name with no space still breaks so the table keeps to its own scroll box. */
+export const NAME_CELL_WRAP = "[overflow-wrap:break-word]";
+
