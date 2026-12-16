@@ -168,11 +168,11 @@
   "client": "user-Q"
  },
  "paper_line": {
-  "basis": "Tech lead's ruling (8 Nov 09:44 IST) and P-380 Q3: one person's IMM 5257 is filed on Paper, with a written reason, so the story keeps a barcode PDF that a person validates in Adobe. Its filing waits for that validated copy (P-315: a barcode form without one blocks Ready to file), so it is split out of the family's group with a reason and the other filings are recorded together (BR-11). Sample.",
+  "basis": "Tech lead's ruling (8 Nov 09:44 IST) and P-380 Q3: one person's IMM 5257 is filed on Paper, with a written reason, so the story keeps a barcode PDF that a person validates in Adobe. Its filing waits for that validated copy (P-315: a barcode form without one blocks Ready to file), so it is split out of the family's group with a reason and the other filings are recorded together (BR-11). Where the validated copy is kept (the Mac) the story reads it back, prints and signs it, and still leaves this filing for the representative's review, so the finished case shows one filing waiting for the representative on every machine (GOLDEN-4OF4, QA-1081, the demo script's scene 10). Sample.",
   "person": "Kiran Raman",
   "form": "IMM 5257",
   "reason": "Sample: the person asked to apply on paper (an accommodation)",
-  "split_reason": "Sample: filed on paper, so it goes on its own once its barcode copy is validated in Adobe"
+  "split_reason": "Sample: filed on paper, so it goes on its own once its barcode copy is validated in Adobe and the representative has reviewed it"
  },
  "more_cases": {
   "basis": "SE-3 (founder A629 'one form, four cases'; design/sample-estate-2026-12.md §2b): two more Visitor visa (IMM 5257) cases, opened by the case officer through the product's own routes with the second representative (user-T) as representative of record (BR-20), so the golden copy shows four stages: new (thin_case), collecting documents (docs), Ready to file and not submitted (ready), submitted with a fee receipt (the family case). Made-up people with realistic names (IR-2b's rule; none matches samples/demo-residue-names.json); every value is Sample, no immigration value is new (the checklist and forms are the release's own, cited there). Each person's own facts are keyed by their name on the case; any other fact takes by_kind's Sample value. Unconfirmed: expert.",

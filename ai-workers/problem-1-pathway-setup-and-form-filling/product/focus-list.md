@@ -209,3 +209,12 @@ The item cell names the R1 items the rows extend (P-733 format); these rows are 
 | R1.80 | NIGHTLY-J22-BRANDING | Lead 2 | nightly J-22: Owner finds Branding in My account (R1.23) |
 | R1.80 | NIGHTLY-J10-IDS | Lead 2 | nightly J-10: malformed id answers 404 on client corporate routes |
 | R1.80 | STAGING-RESET-STREAMS | Lead 2 | staging reset loads the five provincial streams |
+| R1.80 | STRAY-CASE-NOTFOUND | Lead 2 | QA-1343: unknown case address shows Page not found |
+| R1.80 | STRAY-SIGNIN-GATE | Lead 2 | QA-1340, QA-1341: signed-out Cases and Content go to sign-in and back |
+| R1.80 | STRAY-PICKER-SESSION | Lead 2 | QA-1342: a picker person is signed in to the firm |
+| R1.80 | STRAY-REPLAY | Lead 2 | the 659-address sweep as a replayable check |
+| R1.80 | FILM-RECORDER-RETAINER | Lead 2 | QA-1360 Blocker: recorder stops at scene 4 (retainer template) |
+| R1.80 | FILM-SCENE7-HANDOFF | Lead 2 | QA-1361: scene 7 films the client questions; no silent PASS |
+| R1.80 | GOLDEN-PRIYA-WON | Lead 2 | QA-1362: the filmed family is a won client everywhere |
+| R1.80 | CONFLICT-PLAIN-WORDS | Lead 2 | QA-1363: conflict panel in plain words |
+| R1.80 | CORP-LINK-UI | Lead 2 | link a worker case to an employer position (P-1040) |

@@ -1,7 +1,7 @@
 // C9.1 (row C9.1-AI; P-138, P-151, P-32, QA-100) Screen 02's new-edition review in a real browser: the AI offer with its
 // cost, greyed with its reason while live AI is off (the priced button is never clicked), Saved when a saved run of this
 // comparison is here, the saved run used at US$0 with its proposals shown next to each changed box, the previous edition's
-// accepted-until date, and the components touched. axe (WCAG 2.2 AA) and no sideways scroll at 1440 and 1024 px; shots
+// accepted-until date with its "Record this date" tick box (QA-1240), and the components touched. axe (WCAG 2.2 AA) and no sideways scroll at 1440 and 1024 px; shots
 // into product/screens/02-ai-work/screenshots/c91/. The test saved run is written for this check and removed after; the
 // committed real one is set aside meanwhile (tests/fixtures/c91-saved-run.ts aside|back). US$0.
 //   zsh studio/tools/isolated.sh forms_c91b 4452 start && node studio/tests/check_c91_impact_browser.cjs 4452 xr_studio_forms_c91b
@@ -15,6 +15,10 @@ const OFFICIAL = path.join(SOL, "official-sources", "ircc");
 const SHOTS = path.join(SOL, "product", "screens", "02-ai-work", "screenshots", "c91"); fs.mkdirSync(SHOTS, { recursive: true });
 const sql = (q) => execFileSync("/opt/homebrew/opt/postgresql@18/bin/psql", [`postgresql://xr_studio@127.0.0.1:54329/${DB}`, "-Atc", q], { encoding: "utf8" }).trim();
 const saved = (what) => execFileSync(path.join(STUDIO, "node_modules", ".bin", "tsx"), ["--tsconfig", path.join(STUDIO, "api", "tsconfig.json"), path.join(STUDIO, "tests", "fixtures", "c91-saved-run.ts"), what, DB], { encoding: "utf8" });
+// QA-1240: taking in imm5257e-pre-2023.pdf writes the form reader's field list beside the committed ones; a by-product of
+// this check, removed at exit unless it was there before.
+const BYPRODUCT = path.join(STUDIO, "..", "p1", "inventory", "imm5257e-pre-2023.inventory.json"), hadByproduct = fs.existsSync(BYPRODUCT);
+process.on("exit", () => { if (!hadByproduct) fs.rmSync(BYPRODUCT, { force: true }); });
 let fail = 0;
 const step = (name, ok, detail) => { if (!ok) fail++; console.log(`${ok ? "PASS" : "FAIL"}  ${name}${detail !== undefined ? ` — ${String(detail).slice(0, 240)}` : ""}`); };
 
@@ -42,6 +46,14 @@ const step = (name, ok, detail) => { if (!ok) fail++; console.log(`${ok ? "PASS"
   const open = async (id) => { await p.goto(`${BASE}/review/edition/${id}`); await p.getByRole("heading", { level: 1, name: "New edition: review impact" }).waitFor({ timeout: 60000 }); await p.locator("[data-impact-ai]").waitFor({ timeout: 30000 }); };
   try {
     await p.goto(`${BASE}/`); await p.evaluate(() => { try { localStorage.setItem("xr-actor", "user-A"); } catch { /* ignore */ } });
+    // QA-1240 fail: a form whose saved IRCC page gives no accepted-until date (IMM 5257) shows no notice and no tick box.
+    await api("/demo/reset", { method: "POST", json: { confirm: "RESET" } });
+    await api("/intake", { method: "POST", multipart: { files: { name: "imm5257e-pre-2023.pdf", mimeType: "application/pdf", buffer: fs.readFileSync(path.join(OFFICIAL, "previous-editions", "imm5257e-pre-2023.pdf")) } } });
+    await api("/demo/load", { method: "POST", json: { sample: "six" } });
+    const none = sql(`select id from intake_item where outcome = 'new_edition_held' and status = 'HELD' and code = 'IMM 5257' limit 1`);
+    if (none) await open(none);
+    step("QA-1240 fail: a form whose IRCC page gives no accepted-until date shows no date and no \"Record this date\" tick box", none !== "" && (await p.locator("[data-accepted-until], [data-record-until]").count()) === 0, none);
+
     await api("/demo/reset", { method: "POST", json: { confirm: "RESET" } });
     await api("/intake", { method: "POST", multipart: { files: { name: "imm5476e-2021.pdf", mimeType: "application/pdf", buffer: fs.readFileSync(path.join(OFFICIAL, "previous-editions", "imm5476e-2021.pdf")) } } });
     await api("/demo/load", { method: "POST", json: { sample: "six" } });
@@ -74,6 +86,16 @@ const step = (name, ok, detail) => { if (!ok) fail++; console.log(`${ok ? "PASS"
     step("400 px: the review's four tabs wrap, no sideways scroll", !(await p.evaluate(() => document.documentElement.scrollWidth > window.innerWidth + 1)));
     await p.setViewportSize({ width: 1440, height: 900 });
     await check("the impact review after the saved AI run", "c91-drafted");
+    // QA-1240 pass (P-151 (1), P-170): the author ticks "Record this date on <old edition>" (unticked by default) and
+    // accepts: IRCC's quoted date is stored on the edition being replaced.
+    const tick = p.getByRole("checkbox", { name: "Record this date on IMM 5476 (11-2021)" });
+    const unticked = (await tick.count()) === 1 && !(await tick.isChecked());
+    await tick.check();
+    await p.getByRole("button", { name: "Accept into the shared draft" }).click();
+    await p.waitForURL(/\/review$/, { timeout: 60000 });
+    const said = await p.getByText("IMM 5476 (11-2021) is recorded as accepted by IRCC until 2026-03-12.").first().waitFor({ timeout: 15000 }).then(() => true, () => false);
+    const recorded = sql(`select e.edition_label || '|' || a.accepted_until || '|' || a.reason from form_edition_accepted_until a join form_edition e on e.id = a.form_edition_id`);
+    step("QA-1240 pass: the tick box is unticked by default; ticked and accepted, the page says the date is recorded and one row on IMM 5476 (11-2021) holds 2026-03-12 with IRCC's quote", unticked && said && recorded.startsWith("IMM 5476 (11-2021)|2026-03-12|IRCC: \"We will continue to accept the previous versions of the form until March 12, 2026.\""), recorded);
     step("QA-100: no priced request was sent from the page", priced.length === 0, priced.join(" "));
     step("no page error", errs.length === 0, errs.join(" | "));
   } finally { saved("remove"); saved("back"); await b.close(); }

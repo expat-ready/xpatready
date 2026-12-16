@@ -26,7 +26,7 @@ import { systemClock, type ClockPort } from "../../../../../ports/clock.ts";
 import { normaliseAddress, type Channel, type ConsentDecision, type ConsentPort } from "../../../../../ports/consent.ts";
 import { sha256Hex, type FilesPort } from "../../../../../ports/files.ts";
 import type { JobPort } from "../../../../../ports/jobs.ts";
-import { DAILY_CAP, HELD_DAILY_LIMIT, AnyMessageSend, mailboxGateAddresses, mailboxRefusal, MessageRefused, MessageRepeated, fillFields, gateReason, isPlatformAccount, PLATFORM_ACCOUNT_NAME, render, type MessageSend, type MessagePort, type MessageWordsPort, type PlatformAccountSend, type PlatformAccountSendInput, type Rendered, type SendResult } from "../../../../../ports/messages.ts";
+import { DAILY_CAP, HELD_DAILY_LIMIT, AnyMessageSend, mailboxGateAddresses, mailboxRefusal, MessageRefused, MessageRepeated, fillFields, gateReason, isPlatformAccount, PLATFORM_ACCOUNT_NAME, render, withCaseNumber, type MessageSend, type MessagePort, type MessageWordsPort, type PlatformAccountSend, type PlatformAccountSendInput, type Rendered, type SendResult } from "../../../../../ports/messages.ts";
 import type { z } from "zod";
 import { BypassNotRecorded, firmScope, touchEachFirm, touchPlatform, withFirm } from "../../firm-scope.ts";
 import { ACCOUNT_MAIL_FROM, readSetting, TIME_ZONE } from "../../settings.ts";
@@ -129,6 +129,8 @@ export class Messages implements MessagePort<Tx>, MessageWordsPort {
       if (!words.subject.trim() || words.subject.length > 200 || /[\u0000-\u001f\u007f-\u009f\u2028\u2029]/.test(words.subject)) throw new MessageRefused(`template ${m.content.templateKey} gives no subject, one over 200 characters, or one with a line break`);
       templateVersionId = v.id;
     } else words = m.content;
+    // SA5-CASE-FIELDS (SA-5-112): an email sent from a case ends its subject with the case number, once (a reply keeps one).
+    if (m.channel === "EMAIL") words = { ...words, subject: withCaseNumber(words.subject, m.caseNumber) };
     // PF-F3 part 2a (break B3 on #4610): an attachment is read through the store the module is handed (the scan gate), so
     // an upload still being checked (409) or removed as unsafe (410) is refused here, before anything is queued; the
     // email adapter reads only attachments that passed this.

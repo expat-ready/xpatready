@@ -2,7 +2,7 @@
 
 current_lead: local_23df2571-e2ec-4b5c-9312-0a7bfa2e1b66 Lead 2 · 16 Dec 11:39 IST (took over from Lead 1 local_9dd890c1, context 88%; hand-over: STATE Start here, Lead 1 block and its UPDATE line)
 
-updated: 2026-12-16 13:3x IST (Lead 2: P-1040 corporate slice rows CORP-NAV, CORP-FILTERS, CORP-GOLDEN; P-1041 FILM-1-READY gate; focus-list lines)
+updated: 2026-12-16 14:4x IST (Lead 2: investor-eyes sweep rows FILM-RECORDER-RETAINER, FILM-SCENE7-HANDOFF, GOLDEN-PRIYA-WON, CONFLICT-PLAIN-WORDS; CORP-LINK-UI)
 
 ▶ **The account-switch block and Lead 4's 06:2x IST block** are word for word in `history/STATE-2026-12-16-1205-lead2-moved-lines.md`, and Lead 1's 11:05 IST block in `history/STATE-2026-12-16-1235-lead2-moved-lines.md`; still in force as written.
 
@@ -10,6 +10,8 @@ updated: 2026-12-16 13:3x IST (Lead 2: P-1040 corporate slice rows CORP-NAV, COR
 Pointers word for word in `history/STATE-2026-12-01-2129-lead13-older-handover-pointers.md` (Lead 5→6, 9→10, 11→12, 12→13).
 
 ## Earlier blocks (word for word)
+
+* Lead 2 13:1x, 12:3x and 12:20 IST lines: `history/STATE-2026-12-16-1445-lead2-moved-lines.md`.
 Earlier-blocks list (Lead 19 → 18 hand-over and older): word for word in `history/STATE-2026-12-05-1600-lead28-moved-lines.md`.
 
 ## Founder asks (P-450 (4): stays until ticked)
@@ -21,13 +23,11 @@ Rows A419-A634 (all open, in force or in progress as written) word for word in `
 
 ## Start here (next Lead)
 
+🆕 **Lead 2 14:4x IST:** the investor-eyes sweep (https://github.com/expat-ready/xpatready/pull/7393) FAILED Film 1's 12 scenes: 1 Blocker (QA-1360, the recorder) and 3 Majors; rows FILM-RECORDER-RETAINER, FILM-SCENE7-HANDOFF, GOLDEN-PRIYA-WON (after #7351, before CORP-GOLDEN), CONFLICT-PLAIN-WORDS. Founder questions with the desk: Film 1 firm on a corporate-0 plan; "Unconfirmed: no counsel" in films.
+
+🆕 **Lead 2 14:3x IST:** the stray-address sweep (https://github.com/expat-ready/xpatready/pull/7382) found 4 Majors on the film path: rows STRAY-CASE-NOTFOUND (start now), STRAY-SIGNIN-GATE and STRAY-PICKER-SESSION (wait for the founder's sign-in answer, recommendation stands if silent). Founder's merge list: #6934, #7355, #7358, #7369, #7373, #7384, #7039; #7382 and #7319 need his click (opener and classifier refusals).
+
 🆕 **Lead 2 13:3x IST:** P-1040 corporate slice (CORP-NAV, CORP-FILTERS now; CORP-GOLDEN after #7351) and P-1041 (Film 1 has no date; it is recorded once when FILM-1-READY is all true). Disk: the Mac's Data volume is 201 of 228 GB; the 13:0x drop was the Production Lab's 3.4 GB Harmony installer plus swap at load 36. The main copy fell back to branch lead/2026-12-16 (E1 refuses): the founder's Terminal line re-cuts it from origin/main.
-
-🆕 **Lead 2 13:1x IST:** https://github.com/expat-ready/xpatready/pull/7365 merged (14 Dec answers as P-1023..P-1033; P-1034..P-1038). Closing #6986, #6988, #7021 was refused by the classifier: the desk closes them on the founder's word. Film 1: the film copy on :4486 stopped by a signal at 12:46:08 IST (cause not proven: not the DB prune, not PostgreSQL, not the :4400 restart); film moves to Thu 17 Dec at worst (founder). P-1039: opens on a real staging sign-in (FILM-STAGING-SIGNIN lane running). Founder's ask on "Local stand-in · Sample data only": the desk told him it never shows in a recording or on staging; if he repeats "remove", shape a screens row (no decision recorded yet). Stray addresses: qa sweep lane running; the Lead shapes one STRAY-ROUTES-<area> row per area from its findings. Nightly 15 Dec red: J-10 and J-22 (rows above). Owed: Lead read of #6838, review of #7358, app-view.js ROW_SELECTOR (sidebar rows=0).
-
-🆕 **Lead 2 records 12:3x IST:** the 14 Dec founder answers stranded in https://github.com/expat-ready/xpatready/pull/6986, https://github.com/expat-ready/xpatready/pull/6988 and https://github.com/expat-ready/xpatready/pull/7021 are on main as P-1023..P-1033 (their P-1019..P-1029 +4; rows renumbered the same way). Not carried: #6986's qa/BUGS.md rewording and closures (two days of qa edits since; RECORDS-REWORD-1214 does the rewording on today's list). New: P-1034 compaction instead of standbys (#7182's "P-1030" must become P-1034 before it merges), P-1035 remove all caps (CAPS-REVIEW), P-1036 A+B one change and closes on his word, P-1037 long-term fixes (FILM-PIN, SYNC-3-COMMITS, CAPS-REVIEW (b1)(b2)), P-1038 narration AI-generated (NARRATION-VOICE-OPTIONS). After merge: close #6986, #6988, #7021 as carried.
-
-🆕 **Lead 2 update 12:20 IST:** #7353 merged; focus-check reads only lines whose first cell is R1.<n>, so LMIA-VERIFY and SEC-CODEQL-TRIAGE now sit under the R1.80 anchor cell (P-733 format; not R1.80 parts). Film 1 blocker cause found on #7351 (Lead ruled (A): Paper filing waits for the representative on every machine). Account id flipped back at 12:04 (switch.sh detect); founder re-ran baseline 12:07; CAPS-REVIEW gets an A→B→A fix. Lanes requested 12:1x: CI-SPEED-3, CAPS-REVIEW.
 
 🆕 **Lead 2 state, 12:05 IST 16 Dec (took over from Lead 1 at 11:39 IST; check job deff1c9b at :16/:46).** #7339 merged; #7347 and #7350 were conflicted on focus-list.md after it, so their commits are carried here as one commit on main (same text) plus: focus-list lines SCAN-MULTIPART (R1.66, #5685), SA5-CASE-FIELDS (R1.45, #6879), SE-4 a/b (R1.80, R1.5, #6934, #6939), SEC-CODEQL-TRIAGE (new row: 66 open code-scanning alerts, 16 in app code). Nightly 15 Dec (run 49569948994) red on j_10 W5 and j_22 W6: already fixed by NIGHTLY-FIX-1215 (effacf8e3e, merged 22:43 IST 15 Dec, after the run); tonight's run confirms. Founder ~11:4x IST via desk 1: "fix the lab now for speed and quality"; "A plus B together as one change": CI-SPEED-3 (parts cap sized to the 180-job cap; records in their own Mergify scope; P-1011 (3) skip_intermediate_results) starts 12:33 IST (OS-86 start gate); the founder had #6908, #7009, #7320 closed (content carried: P-1015 and P-1011 (2) into MERGIFY-QUEUE-SET). Cause of slow merges (measured): suite-times.tsv 46,835 s over 24 parts (~37 min a part; 22,600 s on 21 Nov), machine wait ~3 s. 🟠 Owed by Lead 2: carry the 14 Dec founder answers in #6986, #6988, #7021 (never merged; IDs P-1019..P-1028 collide) into one records PR with new IDs, then close the three; PS-1a (P-1022); MERGIFY-QUEUE-SET, DEPLOY-HOLD; verdict page for every other open PR: side notes lead2-gap-verdicts-2026-12-16.md (private-sync).
 
