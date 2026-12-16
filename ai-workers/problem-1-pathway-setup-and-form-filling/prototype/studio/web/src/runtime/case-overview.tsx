@@ -140,11 +140,12 @@ export function PeopleCards<P extends { label: string; role: string }>({ people,
 function EmployerLine({ caseId }: { caseId: string }) {
   const token = useStaffToken();
   const q = useQuery({ queryKey: ["pf", "corporate", "case-employer", caseId, token], enabled: !!token, retry: false,
-    queryFn: async () => (await staffApi<{ employer: { id: string; number: string; name: string } | null }>(`/runtime/cases/${caseId}/corporate-employer`)).employer });
-  const e = q.data;
-  if (!e) return null;
-  return <p className="text-sm" data-case-employer={e.id}><span className="text-text-muted">Employer: </span>
-    <Link to={`/corporate/employers/${e.id}`} className="inline-flex min-h-6 items-center font-medium text-text-link hover:underline [overflow-wrap:anywhere]">{e.name}</Link></p>;
+    queryFn: async () => (await staffApi<{ employers?: { id: string; number: string; name: string }[] }>(`/runtime/cases/${caseId}/corporate-employer`)).employers ?? [] });
+  const list = q.data ?? [];
+  if (!list.length) return null;
+  // Break m6: a case named by two employers' filings names both, each with its own way back.
+  return <p className="text-sm" data-case-employer={list.map((e) => e.id).join(" ")}><span className="text-text-muted">{list.length === 1 ? "Employer: " : "Employers: "}</span>
+    {list.map((e, i) => <React.Fragment key={e.id}>{i ? ", " : null}<Link to={`/corporate/employers/${e.id}`} className="inline-flex min-h-6 items-center font-medium text-text-link hover:underline [overflow-wrap:anywhere]">{e.name}</Link></React.Fragment>)}</p>;
 }
 
 /** The Overview: the Next step panel (readiness · next step · deadline). `id="overview"` is the index's first stop. */

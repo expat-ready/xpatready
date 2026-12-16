@@ -83,7 +83,7 @@ export const usePlatformStaff = () => React.useContext(MeCtx)!;
  *  so the Corporate section never flashes on a firm without it. */
 export function useCorporateOn(): boolean {
   const token = useStaffToken();
-  const q = useQuery({ queryKey: ["pf", "corporate-module", token], enabled: !!token, retry: false, staleTime: 60_000,
+  const q = useQuery({ queryKey: ["pf", "corporate-module", token], enabled: !!token, retry: 2 /* break m5: one failed read does not hide the section */, staleTime: 60_000,
     queryFn: async () => (await staffApi<{ on?: unknown }>("/runtime/corporate")).on === true });
   return q.data === true;
 }

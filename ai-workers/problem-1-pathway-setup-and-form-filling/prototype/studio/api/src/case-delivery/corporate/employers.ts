@@ -29,7 +29,8 @@ export type CaseRef = { id: string | null; case_number: string; can_open: boolea
 export type WorkerCase = CaseRef & { /** The worker case's client, by name; null when the reader may not open the case. */ worker: string | null; /** The employer filing that names this case. */ filing: CaseRef };
 export type EmployersView = { employers: (EmployerLine & { filings: number; worker_cases: number })[]; more: boolean };
 export type EmployerView = { employer: EmployerLine; filings: CaseRef[]; workers: WorkerCase[] };
-export type CaseEmployerView = { employer: EmployerLine | null };
+/** `employers`: every employer whose filing names the case, oldest filing first (break m6); `employer` is the first. */
+export type CaseEmployerView = { employer: EmployerLine | null; employers: EmployerLine[] };
 
 type Pair = { fileCaseId: string; workerCaseId: string };
 
@@ -111,12 +112,14 @@ export class CorporateEmployers {
     const scope = await caseScope(this.db, ctx);
     const k = await this.db.case.findFirst({ where: { AND: [caseScopeWhere(scope), { id: caseId, firmId: ctx.firmId }] }, select: { id: true } });
     if (!k) return notFound("case");
-    if (!(await this.on(ctx))) return { employer: null };
+    if (!(await this.on(ctx))) return { employer: null, employers: [] };
     const pairs = await this.pairs(ctx.firmId, { workerCaseId: caseId });
-    if (!pairs.length) return { employer: null };
-    const file = await this.db.case.findFirst({ where: { firmId: ctx.firmId, id: { in: pairs.map((p) => p.fileCaseId) }, client: { displayKind: "COMPANY" } }, orderBy: [{ createdAt: "asc" }, { id: "asc" }],
+    if (!pairs.length) return { employer: null, employers: [] };
+    const files = await this.db.case.findMany({ where: { firmId: ctx.firmId, id: { in: pairs.map((p) => p.fileCaseId) }, client: { displayKind: "COMPANY" } }, orderBy: [{ createdAt: "asc" }, { id: "asc" }],
       select: { client: { select: { id: true, clientNumber: true, displayName: true } } } });
-    return { employer: file ? { id: file.client.id, number: clientCode(file.client.clientNumber), name: file.client.displayName } : null };
+    const employers: EmployerLine[] = [];
+    for (const f of files) if (!employers.some((e) => e.id === f.client.id)) employers.push({ id: f.client.id, number: clientCode(f.client.clientNumber), name: f.client.displayName });
+    return { employer: employers[0] ?? null, employers };
   }
 }
 

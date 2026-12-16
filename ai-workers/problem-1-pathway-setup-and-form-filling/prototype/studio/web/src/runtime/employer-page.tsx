@@ -22,7 +22,7 @@ const Line = z.object({ id: z.string(), number: z.string(), name: z.string() });
 const CaseRef = z.object({ id: z.string().nullable(), case_number: z.string(), can_open: z.boolean(), status: z.string() });
 export const EmployersView = z.object({ employers: z.array(Line.extend({ filings: z.number(), worker_cases: z.number() })), more: z.boolean() });
 export const EmployerView = z.object({ employer: Line, filings: z.array(CaseRef), workers: z.array(CaseRef.extend({ worker: z.string().nullable(), filing: CaseRef })) });
-export const CaseEmployerView = z.object({ employer: Line.nullable() });
+export const CaseEmployerView = z.object({ employer: Line.nullable(), employers: z.array(Line) });
 type CaseRef = z.infer<typeof CaseRef>;
 
 /** A case's state in words (the case record's own two states). */
@@ -86,7 +86,7 @@ export function EmployerPage() {
   const v = q.data, name = v?.employer.name ?? "Employer";
   return (
     <PlatformFrame crumbs={[{ label: "Employers", to: EMPLOYERS_PATH }, { label: name }]} back={{ to: EMPLOYERS_PATH, label: "Employers" }}>
-      <div className="mx-auto flex max-w-6xl flex-col gap-6" data-employer-page={v?.employer.id ?? ""}>
+      <div className="mx-auto flex min-w-0 max-w-6xl flex-col gap-6 [overflow-wrap:anywhere]" data-employer-page={v?.employer.id ?? ""}>{/* break m1: a long name with no space wraps, the page never scrolls sideways */}
         {q.isError ? <><PageScaffold title={name} /><Failed error={q.error} retry={() => void q.refetch()} /></> : !v ? <Loading /> : <>
           <PageScaffold title={v.employer.name}
             intro={<p className="mt-1 text-sm text-text-muted" data-employer-summary>Client code {v.employer.number} · {count(v.workers.length, "worker's case", "workers' cases")} · {count(v.filings.length, "filing", "filings")}</p>}

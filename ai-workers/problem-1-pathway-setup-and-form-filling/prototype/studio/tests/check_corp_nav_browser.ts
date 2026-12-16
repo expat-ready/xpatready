@@ -84,6 +84,8 @@ const open = async (name: string) => {
 const W1 = await open("Sample Worker One"), W2 = await open("Sample Worker Two"), OTHER = await open("Sample Person Three");
 const WS = sql(`select workspace_id from runtime_case where id = '${W1.id}'`);
 const EMPLOYER = randomUUID(), FILE = randomUUID(), CMB = randomUUID(), LOC = randomUUID(), CO = randomUUID(), EMPLOYER_NAME = "Sample Employer Ltd", FILE_NUMBER = "C-2026-90001";
+// Break m1, m6: a second employer with a 120-character name with no space, whose later filing names worker case two as well.
+const EMPLOYER2 = randomUUID(), FILE2 = randomUUID(), LOC2 = randomUUID(), CO2 = randomUUID(), EMPLOYER2_NAME = `SampleSecondEmployer${"X".repeat(100)}`, FILE2_NUMBER = "C-2026-90002";
 sql(`begin; set local session_replication_role = replica;
   insert into fo_company (id, firm_id, operating_name, normalised_name, created_by, updated_at) values ('${CO}', '${FA}', '${EMPLOYER_NAME}', 'sample employer ltd', 'seed:corpnav', now());
   insert into combination (id, workspace_id, program_def_id, combination_key, label, participants, created_by) values ('${CMB}', '${WS}', '${randomUUID()}', 'corpnav-${tag}', 'Sample employer filing', '[]', 'seed:corpnav');
@@ -95,6 +97,13 @@ sql(`begin; set local session_replication_role = replica;
   insert into corp_position (firm_id, case_id, sequence, status, linked_case_id) values ('${FA}', '${FILE}', 1, 'CASE_LINKED', '${W1.id}'), ('${FA}', '${FILE}', 2, 'APPROVED', null), ('${FA}', '${FILE}', 3, 'REQUESTED', null);
   insert into corp_case_link (firm_id, from_case_id, to_case_id, kind, created_by) values ('${FA}', '${FILE}', '${W2.id}', 'WORKER_PERMIT', 'seed:corpnav'), ('${FA}', '${FILE}', '${W1.id}', 'WORKER_PERMIT', 'seed:corpnav'),
     ('${FA}', '${FILE}', '${OTHER.id}', 'STREAM_CHANGED', 'seed:corpnav');
+  insert into fo_company (id, firm_id, operating_name, normalised_name, created_by, updated_at) values ('${CO2}', '${FA}', '${EMPLOYER2_NAME}', '${EMPLOYER2_NAME.toLowerCase()}', 'seed:corpnav', now());
+  insert into case_client (id, workspace_id, firm_key, firm_id, client_number, display_name, display_kind, fo_company_id, created_by) values ('${EMPLOYER2}', '${WS}', 'sample-firm', '${FA}', 90002, '${EMPLOYER2_NAME}', 'COMPANY', '${CO2}', 'seed:corpnav');
+  insert into runtime_case (id, workspace_id, combination_id, client_actor_id, created_by, case_number, client_id, firm_key, firm_id, status, created_at) values ('${FILE2}', '${WS}', '${CMB}', 'user-P', 'seed:corpnav', '${FILE2_NUMBER}', '${EMPLOYER2}', 'sample-firm', '${FA}', 'OPEN', now() + interval '1 minute');
+  insert into corp_employer_location (id, firm_id, client_id, label, address, province, created_by) values ('${LOC2}', '${FA}', '${EMPLOYER2}', 'Sample site two', 'Sample address', 'ON', 'seed:corpnav');
+  insert into corp_job (firm_id, case_id, location_id, occupation_ref, hourly_wage_minor, wage_currency, hours_per_week, overtime_rule, duties, positions_requested, expected_start, duration_months, stream, current_step, created_by)
+    values ('${FA}', '${FILE2}', '${LOC2}', 'sample-occupation', 3000, 'CAD', 40, 'Sample', 'Sample duties', 1, current_date + 60, 12, 'sample-stream', 'WORKERS_PERMITS', 'seed:corpnav');
+  insert into corp_case_link (firm_id, from_case_id, to_case_id, kind, created_by) values ('${FA}', '${FILE2}', '${W2.id}', 'WORKER_PERMIT', 'seed:corpnav');
   commit;`);
 
 const browser: Browser = await chromium.launch(launchLib.chromiumOptions({ headless: process.env.HEADED !== "1" }));
@@ -160,6 +169,9 @@ try {
   const back = { w1: await api(owner, "GET", `/runtime/cases/${W1.id}/corporate-employer`), w2: await api(owner, "GET", `/runtime/cases/${W2.id}/corporate-employer`), other: await api(owner, "GET", `/runtime/cases/${OTHER.id}/corporate-employer`),
     file: await api(owner, "GET", `/runtime/cases/${FILE}/corporate-employer`) };
   ok("CORP-NAV N pass: each worker case names the employer (by the position, by the link)", back.w1.body?.employer?.id === EMPLOYER && back.w2.body?.employer?.id === EMPLOYER && back.w1.body?.employer?.name === EMPLOYER_NAME, [back.w1.body, back.w2.body]);
+  const names = (r: Ans) => (r.body?.employers ?? []).map((e: { name: string }) => e.name);
+  ok("CORP-NAV N pass (break m6): a case named by two employers' filings names both, the older filing's first", JSON.stringify(names(back.w2)) === JSON.stringify([EMPLOYER_NAME, EMPLOYER2_NAME]), names(back.w2));
+  ok("CORP-NAV N fail (break m6): a case one employer's filing names lists that employer alone", JSON.stringify(names(back.w1)) === JSON.stringify([EMPLOYER_NAME]), names(back.w1));
   ok("CORP-NAV N fail: a case no file names as a worker's, and the employer's own filing, name no employer", back.other.status === 200 && back.other.body?.employer === null && back.file.body?.employer === null, [back.other.body, back.file.body]);
   const wrong = { person: await api(owner, "GET", `${E}/${W1.client}`), none: await api(owner, "GET", `${E}/${randomUUID()}`), bad: await api(owner, "GET", `${E}/not-an-id`), badCase: await api(owner, "GET", `/runtime/cases/${randomUUID()}/corporate-employer`),
     soloOne: await api(solo, "GET", `${E}/${EMPLOYER}`), soloCase: await api(solo, "GET", `/runtime/cases/${W1.id}/corporate-employer`), soloList: await api(solo, "GET", E), anon: await api(null, "GET", E), anonModule: await api(null, "GET", "/runtime/corporate") };
@@ -222,9 +234,10 @@ try {
     await p.locator(`[data-worker-case="${w.number}"] a[data-case-link="${w.number}"]`).click();
     const at = p.locator("[data-case-employer]"); await at.waitFor({ timeout: 90_000 });
     const onCase = path(p) === `/cases/${w.id}`, words = (await at.innerText()).replace(/\s+/g, " ").trim();
+    const expected = w === W1 ? `Employer: ${EMPLOYER_NAME}` : `Employers: ${EMPLOYER_NAME}, ${EMPLOYER2_NAME}`;
     if (w === W1) await p.screenshot({ path: join(SHOTS, "on-worker-case-1440.png") });
-    await at.locator("a").click(); await p.locator("[data-worker-case]").first().waitFor({ timeout: 60_000 });
-    ok(`CORP-NAV N pass: worker case ${w.number} names its employer in one line ("Employer: ${EMPLOYER_NAME}") and the link goes back to the employer page`, onCase && words === `Employer: ${EMPLOYER_NAME}` && path(p) === `/corporate/employers/${EMPLOYER}`, [onCase, words, path(p)]);
+    await at.locator("a").first().click(); await p.locator("[data-worker-case]").first().waitFor({ timeout: 60_000 });
+    ok(`CORP-NAV N pass: worker case ${w.number} names its employer in one line ("${expected.slice(0, 60)}") and the link goes back to the employer page`, onCase && words === expected && path(p) === `/corporate/employers/${EMPLOYER}`, [onCase, words, path(p)]);
   }
   await p.goto(`${BASE}/cases/${OTHER.id}`); await p.locator('[data-case-section="overview"]').waitFor({ timeout: 90_000 }); await p.waitForLoadState("networkidle");
   ok("CORP-NAV N fail: a case no employer file names shows no employer line", (await p.locator("[data-case-employer]").count()) === 0);
@@ -239,11 +252,18 @@ try {
     (await menuGroups(small, "[data-staff-menu-small]")).includes("corporate") && (await small.locator('[data-staff-menu-small] nav[aria-label="Corporate sections"] a').count()) === 1
     && await small.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1));
   await small.screenshot({ path: join(SHOTS, "on-employer-375.png") });
+  // Break m1: the second employer's 120-character name with no space wraps; the page never scrolls sideways.
+  for (const [width, tabOf] of [[375, small], [1440, await tab(owner, 1440)]] as const) {
+    await tabOf.goto(`${BASE}/corporate/employers/${EMPLOYER2}`); await tabOf.locator(`[data-worker-case="${W2.number}"]`).waitFor({ timeout: 60_000 });
+    ok(`CORP-NAV N (break m1, ${width} px): an employer with a 120-character name with no space: the heading wraps, the page does not scroll sideways, and it lists worker case two`,
+      (await tabOf.locator("h1").innerText()) === EMPLOYER2_NAME && await tabOf.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1) && (await tabOf.locator("[data-worker-case]").count()) === 1);
+    if (width === 1440) { await tabOf.screenshot({ path: join(SHOTS, "on-long-name-1440.png") }); await tabOf.context().close(); }
+  }
   await small.context().close();
   const rec = await tab(owner, 1440, true);
   await rec.goto(`${BASE}/corporate/employers`); await rec.locator("[data-employer-row]").first().waitFor({ timeout: 60_000 }); await menuReady(rec, "[data-staff-menu]");
   const recText = await rec.locator("body").innerText();
-  ok("CORP-NAV N (recording mode): the Corporate section stays, the Demo group is gone, and the page carries no demo chrome (no Simulated, Prototype, Stand-in or Sample pill)",
+  ok("CORP-NAV N (recording mode): the Corporate section stays, the Demo group is gone, and the page carries no demo chrome (no Simulated, Prototype, Stand-in or Acting as)",
     (await menuGroups(rec, "[data-staff-menu]")).includes("corporate") && (await rec.locator('nav[aria-label="Demo"]').count()) === 0 && !/Simulated|Prototype|Stand-in|Acting as/.test(recText), recText.slice(0, 300));
   await rec.context().close();
 
@@ -265,8 +285,8 @@ try {
   try {
     sql(`update platform_subscription set plan_id = '${OLD_PLAN}' where id = '${SUB}'; update platform_subscription set plan_id = '${OLD_PLAN_B}' where id = '${SUB_B}';
       set session_replication_role = replica;
-      delete from corp_case_link where from_case_id = '${FILE}'; delete from corp_position where case_id = '${FILE}'; delete from corp_job where case_id = '${FILE}'; delete from corp_employer_location where id = '${LOC}';
-      delete from runtime_case where id = '${FILE}'; delete from case_client where id = '${EMPLOYER}'; delete from combination where id = '${CMB}'; delete from fo_company where id = '${CO}';
+      delete from corp_case_link where from_case_id in ('${FILE}', '${FILE2}'); delete from corp_position where case_id = '${FILE}'; delete from corp_job where case_id in ('${FILE}', '${FILE2}'); delete from corp_employer_location where id in ('${LOC}', '${LOC2}');
+      delete from runtime_case where id in ('${FILE}', '${FILE2}'); delete from case_client where id in ('${EMPLOYER}', '${EMPLOYER2}'); delete from combination where id = '${CMB}'; delete from fo_company where id in ('${CO}', '${CO2}');
       set session_replication_role = origin;
       delete from platform_plan_limit where plan_id in ('${ZERO}', '${TEN}', '${FREE}'); delete from platform_plan where id in ('${ZERO}', '${TEN}', '${FREE}')`);
   } catch (e) { console.error("clean-up failed (the copy is dropped at stop):", String((e as Error).message).slice(0, 300)); }
