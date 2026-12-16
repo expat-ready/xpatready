@@ -62,7 +62,7 @@ export function useMove() {
     onSettled: async (_r, _e, v) => { await qc.invalidateQueries({ queryKey: ["fo", "prospects"] }); focus.back(`[data-move="${v.number}"]`); },
   });
 }
-const ITEM = "flex min-h-9 cursor-pointer items-center rounded-md px-2 text-sm outline-none data-[highlighted]:bg-text/5";
+const ITEM = "flex min-h-9 cursor-pointer items-center rounded-lg px-2 text-sm outline-none data-[highlighted]:bg-text/5";
 /** "Move to…" for one prospect in an open stage: the other open stages of its pipeline. */
 export function MoveMenu({ prospect, from, stages, version, move }: { prospect: { id: string; number: string; name: string }; from: string; stages: StageRef[]; version?: string; move: ReturnType<typeof useMove> }) {
   const to = stages.filter((s) => s.kind === "ACTIVE" && s.id !== from);

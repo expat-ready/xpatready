@@ -21,8 +21,11 @@ const ok = (name: string, cond: boolean, detail?: unknown) => { if (cond) pass++
 /** Areas not yet swept, with what each held on main f3a322b56 after PL-22b (this guard's own scan). Never raise a
  *  number; delete the line in the PR that sweeps the area. A file outside these areas must read 0. */
 export const LEFT: Record<string, { hex: number; radius: number }> = {
-  "modules/front-office/": { hex: 16, radius: 26 },
-  "modules/front-door/": { hex: 0, radius: 1 },
+  // Part 3 swept front-office/ and front-door/ but this one file: the firm's enquiry form drawn on the firm's own site,
+  // in a shadow root, by plain JavaScript with no build step (STANDARDS §1), so it cannot read the app's colour roles.
+  // Whether it should take our tokens at all (served by the API from the token file) or keep its own neutral look on
+  // a firm's site is the tech lead's question (#7245, #7326, this PR); until answered it may not rise.
+  "modules/front-office/embed/form-embed.js": { hex: 14, radius: 4 },
   "modules/platform/": { hex: 9, radius: 14 },
   "styles/": { hex: 21, radius: 1 },
 };
@@ -76,6 +79,10 @@ if (oneArea) {
 } else ok("PL-22c 2: no area is left to sweep (LEFT is empty), so there is no rise or fall to test", Object.keys(LEFT).length === 0, Object.keys(LEFT));
 const sweptBack = judge([...all, ["runtime/zz-planted.tsx", page("rounded-md")], ["runtime/zz-planted2.tsx", page("text-[#123456]")]]);
 ok("PL-22c 2 mutation (part 2): runtime/ is swept, so a planted rounded-md or #123456 there fails the guard", sweptBack.swept.filter((s) => s.startsWith("runtime/zz-planted")).length === 2, sweptBack.swept);
+const sweptFO = judge([...all, ["modules/front-office/zz-planted.tsx", page("rounded-md")], ["modules/front-door/zz-planted.tsx", page("text-[#123456]")], ["modules/front-office/embed/zz-planted.js", `var c = "#123456";`]]);
+ok("PL-22c 2 mutation (part 3): front-office/ and front-door/ are swept outside form-embed.js, so a planted rounded-md, #123456 there (even beside the embed) fails the guard", sweptFO.swept.filter((s) => s.includes("zz-planted")).length === 3, sweptFO.swept);
+const embedUp = judge([...all.map(([f, t]) => [f, f === "modules/front-office/embed/form-embed.js" ? t + `\nvar zz = "#123456";` : t] as [string, string])]);
+ok("PL-22c 2 mutation (part 3): one more raw hex in form-embed.js fails the guard (its LEFT line is a ceiling)", embedUp.rose.some((r) => r.startsWith("modules/front-office/embed/form-embed.js")), embedUp.rose);
 const M2: Record<string, [string, string]> = {
   "WebkitBorderRadius: 6": ["pages/x.tsx", `const s = { WebkitBorderRadius: 6 };`],
   "-webkit-border-radius in CSS": ["pages/x.css", `.a { -webkit-border-radius: 6px; }`],

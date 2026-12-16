@@ -56,7 +56,7 @@ export function SourceFilter({ choices, chosen, toggle, clear, failed, retry, le
             {!choices.length ? <p className="px-2 py-1 text-sm text-text-muted">No sources yet.</p>
               : !listed.length ? <p role="status" className="px-2 py-1 text-sm text-text-muted">No source matches “{find.trim()}”.</p>
                 : listed.map((c) => (
-                  <label key={c} className="flex min-h-9 cursor-pointer items-center gap-2 rounded-md px-2 text-sm text-text hover:bg-text/5 [overflow-wrap:anywhere]">
+                  <label key={c} className="flex min-h-9 cursor-pointer items-center gap-2 rounded-lg px-2 text-sm text-text hover:bg-text/5 [overflow-wrap:anywhere]">
                     <input type="checkbox" data-source={c} checked={chosen.includes(c)} onChange={() => toggle(c)} className="size-4 accent-[var(--color-primary,currentColor)]" />
                     {words(c)}
                   </label>
