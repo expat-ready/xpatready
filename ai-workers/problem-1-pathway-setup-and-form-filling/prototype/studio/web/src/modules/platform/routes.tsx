@@ -6,6 +6,10 @@ import { Navigate } from "react-router-dom";
 const AccountPage = lazyPage(() => import("./account-page").then((m) => m.AccountPage));
 const HomePage = lazyPage(() => import("./home/home-page").then((m) => m.HomePage));
 const TasksPage = lazyPage(() => import("./tasks/tasks-page").then((m) => m.TasksPage));
+// CORP-NAV (R1.80; founder P-1040): the corporate module's two pages, in this menu's Corporate section. Both ask the
+// server; a firm whose plan does not include the module gets Page not found (runtime/employer-page.tsx).
+const EmployersPage = lazyPage(() => import("@/runtime/employer-page").then((m) => m.EmployersPage));
+const EmployerPage = lazyPage(() => import("@/runtime/employer-page").then((m) => m.EmployerPage));
 const CallbackPage = lazyPage(() => import("./callback-page").then((m) => m.CallbackPage));
 const TeamPage = lazyPage(() => import("./staff/team-page").then((m) => m.TeamPage));
 const LicencePage = lazyPage(() => import("./account/licence-page").then((m) => m.LicencePage));
@@ -56,6 +60,8 @@ export const routes: ModuleRoute[] = [
   { path: "/sign-in/callback", element: <CallbackPage /> },
   { path: "/home", element: <HomePage /> },   // PF-18h: the staff Home (sign-in lands here)
   { path: "/tasks", element: <TasksPage /> },   // PF-29f p4 (R1.75): My Tasks, Unassigned tasks, Unassigned cases
+  { path: "/corporate/employers", element: <EmployersPage /> },   // CORP-NAV: Corporate › Employers
+  { path: "/corporate/employers/:id", element: <EmployerPage /> },
   { path: "/platform/reports", element: <ReportsPage /> },   // R1.79 part 4 (PF-R3): the firm's Reports page
   { path: "/account", element: <AccountPage /> },
   ...complaintRoutes,
