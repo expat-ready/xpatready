@@ -8,7 +8,6 @@ import { Link, useSearchParams } from "react-router-dom";
 import { Play, Recycle, ScanLine, Sparkles } from "lucide-react";
 import { api, ApiError, useAction, useApi, useSessionView, useToast } from "@/lib/api";
 import { Button, Dialog, Field, Notice, Pill, Select } from "@/components/ui/controls";
-import { LIVE_OFF_NEXT } from "@/components/ai-launch";
 import { ModePill, StatusPill } from "@/pages/combination";
 import { fmtWhen } from "@/components/status";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -151,7 +150,7 @@ function DraftDialog({ a, onClose }: { a: Attachment; onClose: () => void }) {
   const elsewhere = here.data?.targets?.[0]?.elsewhere ? here.data.targets[0] : null;
   const settled = (opts.isSuccess || opts.isError) && (here.isSuccess || here.isError);
   const nothingToStart = (m: "live" | "replay") => !!elsewhere || (m === "live" && liveClosed) || (m === "replay" && !replayOpen);
-  const [mode, setMode] = React.useState<"live" | "replay">(liveClosed ? "replay" : "live");
+  const [chosen, setMode] = React.useState<"live" | "replay">(liveClosed ? "replay" : "live");
   const [runFile, setRunFile] = React.useState("");
   React.useEffect(() => { if (saved.length && !runFile) { setRunFile(saved[0].file); setMode("replay"); } else if (partsAll) setMode("replay"); }, [saved.length, partsAll]);
   const qc = useQueryClient();
@@ -159,7 +158,14 @@ function DraftDialog({ a, onClose }: { a: Attachment; onClose: () => void }) {
   // N6 (review N1): the live start is the same plan as Draft setup's with the scope narrowed to this form (D280), so it
   // carries the same cost check: over a limit, the cost warning first (Continue or Cancel), as on Draft setup. The plan is
   // made when Live is chosen, so the click opens the warning at once. The server checks everything again.
-  const plan = useQuery<{ cost_check: CostCheck; run_key: string; plan_sha256: string; live?: { on: boolean; blocked: boolean } }>({ queryKey: ["ai-plan", "source", a.id, "LIVE", true], queryFn: () => api("/ai/plan", { method: "POST", json: { scope, mode: "LIVE", draftAgain: true } }), enabled: mode === "live", staleTime: 0, retry: false });
+  const plan = useQuery<{ cost_check: CostCheck; run_key: string; plan_sha256: string; live?: { on: boolean; blocked: boolean } }>({ queryKey: ["ai-plan", "source", a.id, "LIVE", true], queryFn: () => api("/ai/plan", { method: "POST", json: { scope, mode: "LIVE", draftAgain: true } }), enabled: !liveClosed, staleTime: 0, retry: false });
+  // QA-138: the plan (no model call, US$0) is made when the dialog opens, so with AI switched off on this copy a Live
+  // draft that would call the model is greyed with the reason before anyone chooses it, as the form finder's dialog does.
+  // It reads the server's own rule (`live.blocked`, ai.ts callsModel; fresh review I-1): a Live draft whose every field
+  // is reused from the library calls no model (US$0) and stays offered with AI off. The server still refuses at the door.
+  const aiOff = !liveClosed && plan.data?.live?.blocked === true;
+  // QA-138: with AI switched off on this copy, Live is never the mode in use (derived, not set from an effect).
+  const mode: "live" | "replay" = aiOff && chosen === "live" ? "replay" : chosen;
   const cost = useCostGate();
   // One launch key per dialog: a retry after Continue (or a double click) returns the same run, never a second one.
   const [key] = React.useState(() => (globalThis.crypto?.randomUUID?.() ?? `k-${Date.now()}-${Math.random().toString(36).slice(2)}`));
@@ -184,19 +190,14 @@ function DraftDialog({ a, onClose }: { a: Attachment; onClose: () => void }) {
     } finally { setBusy(false); }
   };
   const l = opts.data?.ledger;
-  // C11.8 (P-175, break m1): on a copy without the live switch a live draft that would call the model is not offered here
-  // either (as Draft setup); the server refuses it at the door.
-  const liveOff = mode === "live" && plan.data?.live?.blocked === true;
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()} title={`Draft the field map of ${a.edition}`} description="The AI reads the list of the form's fields (public official content only) and proposes, for every form field, whose fact fills it and which library field it is. People decide every proposal before anything reaches the draft."
-      footer={<><Button variant="ghost" onClick={onClose}>Cancel</Button><Button onClick={() => void start()} busy={busy} disabled={nothingToStart(mode) || liveOff || (mode === "live" && plan.isFetching)} aria-describedby={elsewhere ? "draft-elsewhere" : nothingToStart(mode) ? "draft-none" : undefined} data-draft-start data-mode={mode} data-options-loaded={settled ? "true" : "false"} data-start-ready={!busy && settled && !(mode === "live" && plan.isFetching) && !nothingToStart(mode) ? "true" : "false"}><Play /> {mode === "replay" ? "Use Saved (US$0)" : "Start Live"}</Button></>}>
+      footer={<><Button variant="ghost" onClick={onClose}>Cancel</Button><Button onClick={() => void start()} busy={busy} disabled={nothingToStart(mode) || (mode === "live" && plan.isFetching)} aria-describedby={elsewhere ? "draft-elsewhere" : nothingToStart(mode) ? "draft-none" : undefined} data-draft-start data-mode={mode} data-options-loaded={settled ? "true" : "false"} data-start-ready={!busy && settled && !(mode === "live" && plan.isFetching) && !nothingToStart(mode) ? "true" : "false"}><Play /> {mode === "replay" ? "Use Saved (US$0)" : "Start Live"}</Button></>}>
       <div className="space-y-3 text-sm">
-        <label className="flex items-start gap-2"><input type="radio" checked={mode === "live"} onChange={() => setMode("live")} className="mt-1" disabled={liveClosed || !!elsewhere} /><span>{liveClosed ? <><b>Live</b>: not open yet for a form approved in the product (only for files on the official list); use Saved when there is one.</> : <><b>Live</b> through the guarded route: a safety check first, then the AI model, up to US$5 for this run. {/* UX-A part 4: the model, the caps and the wave's budget lines are under Details; the main path keeps what is left. */}{l ? spendLeftWords(l) : ""} {opts.data && !opts.data.key_present ? <span className="text-text-danger">The API key file is missing: a live call will be refused.</span> : null}</>}</span></label>
+        <label className="flex items-start gap-2"><input type="radio" checked={mode === "live"} onChange={() => setMode("live")} className="mt-1" disabled={liveClosed || aiOff || !!elsewhere} data-live-off={aiOff ? "true" : undefined} /><span>{liveClosed ? <><b>Live</b>: not open yet for a form approved in the product (only for files on the official list); use Saved when there is one.</> : aiOff ? <><span data-live-off-why><b>Live</b>: AI is switched off on this copy, so no paid AI call can start here.</span> {l ? spendLeftWords(l) : ""}</> : <><b>Live</b> through the guarded route: a safety check first, then the AI model, up to US$5 for this run. {/* UX-A part 4: the model, the caps and the wave's budget lines are under Details; the main path keeps what is left. */}{l ? spendLeftWords(l) : ""} {opts.data && !opts.data.key_present ? <span className="text-text-danger">The API key file is missing: a live call will be refused.</span> : null}</>}</span></label>
         <label className="flex items-start gap-2"><input type="radio" checked={mode === "replay"} onChange={() => setMode("replay")} className="mt-1" disabled={!replayOpen || !!elsewhere} /><span className="min-w-0 flex-1"><b>Saved</b> (no model call, US$0): an earlier real answer for this same form, checked with today's rules before use and labelled wherever it is shown.{saved.length ? <Select className="mt-1 block" value={runFile} onChange={(e) => setRunFile(e.target.value)}>{saved.map((r) => <option key={r.file} value={r.file}>{savedName(formOf(a), r)}</option>)}</Select> : <span className="block text-xs text-text-muted" data-saved-parts={sp ? `${sp.saved}/${sp.parts}` : undefined}>{partsAll ? `Saved answers for each of its ${sp!.parts} parts (it was drafted in parts): used together.` : sp?.saved ? `Saved answers for ${sp.saved} of its ${sp.parts} parts only: it waits for Live, so it is never half-filled.` : "No saved AI answer for this form yet."}</span>}</span></label>
         {elsewhere ? <Notice tone="info" title={`Being mapped in ${elsewhere.elsewhere!.combination}`}><span id="draft-elsewhere" data-draft-elsewhere>{elsewhere.why} Nothing starts here, Live or Saved. <Link className="underline" to={elsewhere.elsewhere!.job_href}>Open that draft</Link></span></Notice> : null}
-        {opts.isSuccess && !elsewhere && nothingToStart(mode) ? <p id="draft-none" className="text-sm" role="status" data-draft-none>Nothing can start for this form yet: {liveClosed ? "Live is not open for it" : "it has no Saved result, so choose Live"}{liveClosed && !replayOpen ? ", and it has no Saved result" : ""}.</p> : null}
-        {/* Break m4: when Saved is closed too, the notice does not point to it. */}
-        {liveOff ? <Notice tone="warn" title="Live AI is off on this copy">{replayOpen ? LIVE_OFF_NEXT : "No paid AI call can start here, and this form has no complete Saved answer: it waits until live AI is on, or a person maps it."}</Notice> : null}
+        {opts.isSuccess && !elsewhere && nothingToStart(mode) ? <p id="draft-none" className="text-sm" role="status" data-draft-none>Nothing can start for this form yet: {liveClosed ? "Live is not open for it" : aiOff ? "AI is switched off on this copy" : "it has no Saved result, so choose Live"}{(liveClosed || aiOff) && !replayOpen ? ", and it has no Saved result" : ""}.{aiOff && !replayOpen ? " It waits until live AI is on, or a person maps it." : ""}</p> : null}
         {cost.dialog}
         <p className="text-xs text-text-muted">The AI reads this form's own field list only; expected answers and family values are kept out of what it reads.</p>
         <AdminDetails items={[["AI model (Live)", liveClosed ? null : opts.data?.model], ["Job", opts.data?.job_id], ["Saved run file", mode === "replay" ? runFile || null : null], ["Saved run", mode === "replay" ? saved.find((r) => r.file === runFile)?.run_id : null],
