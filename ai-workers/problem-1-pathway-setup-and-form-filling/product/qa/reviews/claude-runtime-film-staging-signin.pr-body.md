@@ -52,6 +52,10 @@ Docs read: none (no new library API; `recordVideo`, `video.saveAs` and `pressSeq
 
 Cost: US$0 (GitHub minutes on a public repository; one secret read and one Cognito sign-in per film run). Context share: about 30%.
 
+* CI `fast` was red on 8b0cc060: `check-gate-b.mjs` 233 passed, 3 failed (236/0 on main). Cause: the test spelled the patch's path folder by folder ("product", "qa", "reviews") and also lists folders, so `select-suites.mjs` read it as a reader of every file under `tests/qa/`; `change-kind.sh` then called the old records PR #1459 "code" and gate B's three replays of it failed. Fix: the test finds the patch by its file name (`git ls-files`). After it: `check-gate-b.mjs` 236/0, `change-kind.sh` says records for #1459 again, the film test 22/0, `typecheck.mjs` PASS, eslint clean; the selector still picks this test for its own files.
+
+Flaky-reason: the waits the flaky guard lists are the subject of the film, not retries of a flaky step: the walk waits for the start of a 30-second code step and holds Home for the 3 s the row asks for; the test's stub pages show a set-up key or a password after a set delay to prove the film's watch catches them, and one timer stops a walk that hangs.
+
 ## Review findings, each answered once
 * Reviewer round 1 on d3fa696e093d942f9b71715f720911d0eaa4be9d: **Changes**, 1 Important, 1 Nit (`qa/reviews/claude-runtime-film-staging-signin.review.md`).
   * Finding 1, Important (a film run with no film could end green: a bad secret and `SMOKE_INSECURE=1` exit 0, `if-no-files-found: warn`): fixed in this push: both exit 1 in film mode (F10), the upload is `if-no-files-found: error` (W3).

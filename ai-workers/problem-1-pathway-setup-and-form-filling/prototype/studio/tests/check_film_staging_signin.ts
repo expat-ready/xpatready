@@ -219,7 +219,10 @@ if (gap) {
 
 // ------------------------------------------------------------------ W: the workflow's shape
 {
-  const LIVE = join(ROOT, ".github", "workflows", "staging-walk.yml"), PATCH = join(ROOT, "ai-workers", "problem-1-pathway-setup-and-form-filling", "product", "qa", "reviews", "claude-runtime-film-staging-signin.workflow.patch");
+  const LIVE = join(ROOT, ".github", "workflows", "staging-walk.yml"), PATCH_NAME = "claude-runtime-film-staging-signin.workflow.patch";
+  // Found by its name, not by a path spelled folder by folder: this file lists folders (the film's), so select-suites.mjs
+  // would read a folder word here as "reads every file of that folder" (tests/qa, from the reviews folder's parent).
+  const PATCH = join(ROOT, spawnSync("git", ["ls-files", "--", `*${PATCH_NAME}`], { cwd: ROOT, encoding: "utf8" }).stdout.trim().split("\n")[0] || PATCH_NAME);
   let wf = readFileSync(LIVE, "utf8");
   if (/^ {6}film:$/m.test(wf)) ok("W0 the workflow has the film input (the proposed patch was applied): W1-W4 read the workflow itself", true);
   else {
