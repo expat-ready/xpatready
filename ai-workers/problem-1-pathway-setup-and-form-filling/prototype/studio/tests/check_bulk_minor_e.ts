@@ -39,4 +39,18 @@ const at = (p: string) => readFileSync(fileURLToPath(new URL(`../${p}`, import.m
   ok("QA-847 WIRED: link-page.tsx's status line is uploadStatusWords(up, newFile)", /data-upload-words=\{up\?\.phase \?\? ""\}>\{uploadStatusWords\(up, newFile\)\}/.test(s) && !/LINK_FILE_WORDS\.uploaded/.test(s));
 }
 
+// ---- QA-353
+{
+  const s = at("api/src/case-documents.ts");
+  const fn = /export function nothingToReadWords\(onFile: string\[\]\): string \{[\s\S]*?\n\}/.exec(s)?.[0] ?? "";
+  // The function is pure: run its source (the API module itself needs a database to import).
+  const nothingToReadWords = !fn ? () => "(no nothingToReadWords in case-documents.ts)" : new Function(`${fn.replace(/^export /, "").replace(/\(onFile: string\[\]\): string/, "(onFile)")}; return nothingToReadWords;`)() as (x: string[]) => string;
+  const one = nothingToReadWords(["Proof of financial support"]), two = nothingToReadWords(["Proof of financial support", "Letter of invitation"]);
+  ok("QA-353 FIX: with a document on file that gives no fact of the section, the words name it and say to type the answers, never \"upload it\"",
+    /Proof of financial support is on file/.test(one) && /Type the answers\./.test(one) && !/upload/i.test(one) && /Proof of financial support and Letter of invitation are on file/.test(two), [one, two]);
+  ok("QA-353 fail side: with nothing on file, the officer is still asked to upload one on the checklist line", /upload it on the person's checklist line/.test(nothingToReadWords([])));
+  ok("QA-353 main: main's one sentence asked to upload a document already uploaded (fails the FIX test)", /upload it/.test("No document of this person can give a fact of this section yet: upload it on the person's checklist line."));
+  ok("QA-353 WIRED: fill-from-documents answers nothingToReadWords(onFile), onFile from the section's scope", /: nothingToReadWords\(onFile\) \}/.test(s) && /const \{ docs, byPerson, who, onFile \} = await this\.scope\(/.test(s) && /const onFile = \[\.\.\.new Set\(read\.filter\(\(x\) => !inScope\.includes\(x\)\)/.test(s));
+}
+
 process.exit(summary() ? 1 : 0);
