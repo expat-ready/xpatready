@@ -66,7 +66,7 @@ const F = "00000000-0000-4000-8000-0000000000f1", O = "00000000-0000-4000-8000-0
   ok("QA-811 pass: an email the provider takes raises no send_failed alert", good.end.state === "SENT" && good.alerts.length === 0, good);
 }
 
-// ------------------------------------------------------------------------------------------------ QA-571 (database)
+// ------------------------------------------------------------------------------------------------ QA-571, QA-915 (database)
 // The booking service's emails after a commit, on the copy's database with the fake job runner and mail port. A booking
 // row is written directly (a Sample type with two hosts), then the service's after-commit step runs as a move or a booking
 // does (afterCommit is what move() and publicBook() call once their transaction commits).
@@ -102,6 +102,18 @@ const F = "00000000-0000-4000-8000-0000000000f1", O = "00000000-0000-4000-8000-0
   await after.afterCommit({ booking: sameHost.after, kind: "moved", oldSequence: sameHost.before.sequence, oldStaffId: H1.id });
   await jobs.runDue();
   ok("QA-571 pass: a move that keeps its host sends that host one moved email (REQUEST), no cancel", mail.inbox(H1.email).length === before + 1 && /METHOD:REQUEST/.test(ics(mail.inbox(H1.email).at(-1))), mail.inbox(H1.email).slice(before).map((m) => m.subject));
+
+  // QA-915: the booker is fixed when the email is queued: the booking's person changes before the job runs (as a merge's
+  // Undo can, when its job runs first), and the confirmation still goes to the person who booked.
+  const booker = newPerson("booker"), other = newPerson("other");
+  const emailOf = (id: string) => sql(`select email from fo_person where id = '${id}'`);
+  const b915 = await booking(H1.id, booker, { startsAt: new Date(starts.getTime() + 2 * 86_400_000), endsAt: new Date(starts.getTime() + 2 * 86_400_000 + 30 * 60_000) });
+  await after.afterCommit({ booking: b915, kind: "booked" });
+  await db.foBooking.update({ where: { id: b915.id }, data: { personId: other } });
+  await jobs.runDue();
+  ok("QA-915 fail: the confirmation goes to the person who booked, though the booking's person changed before its job ran",
+    mail.inbox(emailOf(booker)).length === 1 && mail.inbox(emailOf(other)).length === 0, { booker: mail.inbox(emailOf(booker)).map((m) => m.subject), other: mail.inbox(emailOf(other)).map((m) => m.subject) });
+  ok("QA-915 pass: it names the booker (their given names in its greeting)", (mail.inbox(emailOf(booker))[0]?.text ?? "").startsWith("Hello Bmfbooker"), mail.inbox(emailOf(booker))[0]?.text?.slice(0, 40));
 }
 
 await db.$disconnect();

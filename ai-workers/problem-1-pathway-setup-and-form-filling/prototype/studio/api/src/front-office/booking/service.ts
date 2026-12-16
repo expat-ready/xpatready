@@ -215,9 +215,10 @@ type AfterCommit = { booking: BookingRow; kind: MailKind; oldSequence?: number; 
 /** FO-3s4: each host's busy blocks from their own calendar, read before a write's transaction. */
 type CalendarBusy = Map<string, Range[]>;
 /** The email job's payload: ids and facts only (JobPort's rule); the link's token is issued when the email is sent. */
-/** `hostId`: the host the email is for when it is not the booking's host now (QA-571: the old host's cancel on a move to
- *  another host). A job queued before it existed reads the booking's own host, as before. */
-const MailJob = z.object({ bookingId: z.uuid(), sequence: z.number().int(), kind: z.enum(["booked", "moved", "cancelled"]), to: z.enum(["person", "host"]), hostId: z.uuid().optional() });
+/** `personId`: the booker when the email was queued (QA-915: a merge or its Undo between queueing and running changes
+ *  nothing). `hostId`: the host the email is for when it is not the booking's host now (QA-571: the old host's cancel
+ *  on a move to another host). Jobs queued before either field existed read the booking's own, as before. */
+const MailJob = z.object({ bookingId: z.uuid(), sequence: z.number().int(), kind: z.enum(["booked", "moved", "cancelled"]), to: z.enum(["person", "host"]), personId: z.uuid().optional(), hostId: z.uuid().optional() });
 const METHOD: Record<MailKind, InviteMethod> = { booked: "REQUEST", moved: "REQUEST", cancelled: "CANCEL" };
 
 /** A wall time in a zone for people: "Sunday, November 1, 2026 at 1:30 a.m. (America/Toronto)". */
@@ -721,9 +722,10 @@ export class BookingService {
         if (at > now) await safe(`reminder ${kind}`, () => this.ports.jobs.schedule("booking.reminder", new Date(at), { bookingId: b.id, sequence: b.sequence, kind }, { ...opts, key }));
       await safe("attendance question", () => this.ports.jobs.schedule("booking.attendance_ask", new Date(b.endsAt.getTime() + 30 * MIN), { bookingId: b.id, sequence: b.sequence }, { ...opts, key: k.ask }));
     }
-    // One job per recipient, so a retry after the person's email went out never sends it twice.
+    // One job per recipient, so a retry after the person's email went out never sends it twice. The person's job names the
+    // booker now (QA-915), so the email goes to who booked whatever job runs first.
     for (const to of ["person", "host"] as const)
-      await safe(`${to} email`, () => this.ports.jobs.enqueue("booking.mail", { bookingId: b.id, sequence: b.sequence, kind: a.kind, to }, { ...opts, key: `booking:${b.id}:${b.sequence}:mail-${to}` }));
+      await safe(`${to} email`, () => this.ports.jobs.enqueue("booking.mail", { bookingId: b.id, sequence: b.sequence, kind: a.kind, to, ...(to === "person" && b.personId ? { personId: b.personId } : {}) }, { ...opts, key: `booking:${b.id}:${b.sequence}:mail-${to}` }));
     // QA-571: a move that gave the booking to another host: the old host gets the cancel of the event (same UID,
     // METHOD:CANCEL), so their calendar drops it; the new host gets the REQUEST above.
     if (a.kind === "moved" && a.oldStaffId && a.oldStaffId !== b.staffId) {
@@ -791,13 +793,14 @@ export class BookingService {
         attachments: [invite({ name: host.displayName, email: host.email })]  }).catch((e) => this.refusedIsFinal(e, b.id));
       return;
     }
-    const person = b.personId ? await this.ports.arrival.contactOf(this.db, b.firmId, b.personId) : null;
-    if (!person) return;
+    const personId = p.personId ?? b.personId;   // QA-915: the booker when the email was queued
+    const person = personId ? await this.ports.arrival.contactOf(this.db, b.firmId, personId) : null;
+    if (!person || !personId) return;
     const token = p.kind === "cancelled" ? undefined : await this.mailToken(b.firmId, b.id, p.sequence);
     if (p.kind !== "cancelled" && !token) return;   // changed since the check above: the newer state's email follows
     const link = token ? `\n\nTo reschedule or cancel: ${this.manageLink(firm.key, token)}` : "";
     try {
-      await this.ports.mail.send({ firmId: b.firmId, to: person.email, replyTo: firm.contactEmail, class: "TRANSACTIONAL", person: { kind: "FO_PERSON", id: b.personId! }, idempotencyKey: job.key, templateKey: `booking.${p.kind}`,
+      await this.ports.mail.send({ firmId: b.firmId, to: person.email, replyTo: firm.contactEmail, class: "TRANSACTIONAL", person: { kind: "FO_PERSON", id: personId }, idempotencyKey: job.key, templateKey: `booking.${p.kind}`,
         subject: `Your ${type.name} ${verb}`, text: `Hello ${person.givenNames},\n\nYour ${type.name} with ${firm.operatingName} ${verb}${p.kind === "cancelled" ? "" : `: ${when}. ${how}. ${where.words}`}${link}\n\nReplies to this email reach the firm.`,
         attachments: [invite({ name: `${person.givenNames} ${person.familyName}`, email: person.email })] });
     } catch (e) {
