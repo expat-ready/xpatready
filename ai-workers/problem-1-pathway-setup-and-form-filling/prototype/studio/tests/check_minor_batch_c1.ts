@@ -1,14 +1,14 @@
 // MINOR-BATCH-C1 (bulk Minor lane C, forms and packs; the Lead's brief of 16 Dec): one step per qa/BUGS.md row this PR
 // fixes; each step fails on main 4cb1d34531 and passes once its row is fixed. Run a part alone with --only QA-<n>.
-// Isolated copy only, never :4400; Visitor visa configured as the runtime lane does it (US$0, no AI call):
-//   zsh studio/tools/isolated.sh c1 4491 start --ttl 60 && trap 'zsh studio/tools/isolated.sh c1 4491 stop' EXIT &&
-//   tsx studio/tests/runtime/setup_visitor_visa.ts 4491 xr_studio_c1 && tsx studio/acceptance/lib/setup_vv_m3.ts 4491 xr_studio_c1 &&
-//   tsx studio/tests/check_minor_batch_c1.ts 4491 xr_studio_c1
+// Isolated copy only, never :4400; Visitor visa is configured on the copy as the runtime lane does it when it is missing
+// (tests/runtime/setup_visitor_visa.ts, then acceptance/lib/setup_vv_m3.ts; US$0, no AI call). Run:
+//   zsh studio/tools/isolated.sh minor_batch_c1 4493 start && tsx studio/tests/check_minor_batch_c1.ts 4493 xr_studio_minor_batch_c1
+import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { PrismaPg } from "@prisma/adapter-pg";
 import { PrismaClient } from "@prisma/client";
-import { openCase, needVisitorVisa, yearsAgo, call, sql, CLIENT, DB } from "../acceptance/lib/m3.ts";
+import { openCase, needVisitorVisa, yearsAgo, call, sql, CLIENT, DB, PORT } from "../acceptance/lib/m3.ts";
 import { buildSnapshot } from "../engine/snapshot.ts";
 import { pqrPicksFromRounds, type PqrAnswer } from "../engine/pqr-picks.ts";
 import { namesOf } from "../engine/fact-words.ts";
@@ -18,6 +18,16 @@ const ok = (l: string, c: boolean, info?: unknown) => { ran++; if (!c) fails++; 
 const only = process.argv.includes("--only") ? process.argv[process.argv.indexOf("--only") + 1] : null;
 const part = (row: string) => !only || only === row;
 type Q = { subjectId: string; fact: string; options: { key: string; label: string }[] | null };
+
+// Setup: Visitor visa on this copy, unless it has it already (a fresh copy from run-suites.sh does not).
+const hasVv = () => { try { return !!sql(`select id from combination where combination_key='vv.single'`); } catch { return false; } };
+if (!hasVv()) {
+  const tsx = join(import.meta.dirname, "..", "node_modules", ".bin", "tsx");
+  for (const step of [join(import.meta.dirname, "runtime", "setup_visitor_visa.ts"), join(import.meta.dirname, "..", "acceptance", "lib", "setup_vv_m3.ts")]) {
+    try { execFileSync(tsx, ["--tsconfig", join(import.meta.dirname, "..", "api", "tsconfig.json"), step, String(PORT), DB], { stdio: ["ignore", "ignore", "inherit"], timeout: 900_000 }); }
+    catch { console.error(`STOP  ${step.split("/").pop()} did not configure Visitor visa on this copy`); process.exit(2); }
+  }
+}
 
 const c = await openCase(needVisitorVisa(), [{ role: "principal", name: "Sample Client A", dob: yearsAgo(40) }] as Parameters<typeof openCase>[1]);
 const A = c.subjects["Sample Client A"];
