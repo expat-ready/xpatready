@@ -2,6 +2,8 @@ Title: pipeline: merge-queue speed — 48 parts and 2 batches at once, the Lead'
 
 Gate files (`.mergify.yml`, `.github/workflows/ci.yml`, `product/tools/`): **the founder merges it.** Founder, typed to Founder desk 1, 16 Dec: "fix the lab now for speed and quality"; "A plus B together as one change". P-1011 (3) carried from closed #7009. Brief by the tech lead (Lead 2). Live AI off, US$0, no run cancelled.
 
+Touches: `.mergify.yml`; `.github/workflows/ci.yml`; `.github/workflows/nightly.yml` (one comment); `product/tools/flaky.mjs`; `product/tools/check-flaky.sh`; this file. The last three tool and workflow files were outside the brief's list; the tech lead ruled on the PR (16 Dec 13:5x IST) to keep them here.
+
 ## Read this first: one step for the founder, and three things the measurements changed
 **Step for the founder, in the same sitting as the merge: set the repository variable `SHARDS` to 48, or delete it** (GitHub, Settings, Secrets and variables, Actions, Variables). The records say it was set to 24 on 21 Nov (`product/history/STATE-2026-11-21-1650-lead15s3-lead15-since-early.md`: "16:1x SHARDS=24"), and no later record says it was deleted; I could not read it (the Actions variables API is closed to this session). The variable overrides the default, and 24 is a valid value, so **if it stays at 24 this PR halves the batches at once and the parts stay at 24: slower, not faster.**
 
