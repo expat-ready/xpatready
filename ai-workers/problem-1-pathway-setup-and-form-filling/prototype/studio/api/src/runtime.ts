@@ -23,7 +23,7 @@ import { familyAct, logClientAct } from "./front-office/activity/client-acts.ts"
 import { sameValue } from "./document-values.ts";
 import { refuseIfCaseRecorded } from "./submission-record.ts"; // C8.2: a recorded case keeps its people
 import { firmByKey, firmOfActor, firmIdOfActor, STAND_IN } from "./firms.ts";
-import { caseKindWhere, corporateOffered } from "./case-kind.ts"; // CORP-FILTERS
+import { corporateOffered } from "./case-kind.ts"; // CORP-FILTERS
 import { staffCaseWhere, staffMaySee, staffWouldNotSee } from "./case-access.ts";   // IJ-1: a signed-in staff member sees what their keys allow
 import { clientCode, clientLineOf, clientOfFirm, newClient } from "./clients.ts";
 import { FO_PERSON_PORT, type FoPersonPort } from "../../ports/fo-person.ts";
@@ -1238,6 +1238,18 @@ export class Runtime {
       client_name: clientName(c.id), filings: filings.get(c.id) ?? 0, ...(client ? { people: (people.get(c.id) ?? []).map((p) => ({ label: p.label, role: p.role })) } : {}) })), next: rows.length > take ? rows[take - 1].id : null , corporate_offered: offered };
   }
 }
+
+/** CORP-FILTERS (P-1040; the rule's words: case-kind.ts): a case is Corporate when it is an employer's file or linked to one. */
+const CORPORATE_CASE: Prisma.CaseWhereInput = { OR: [
+  { client: { is: { displayKind: "COMPANY" } } },
+  { corpJob: { isNot: null } },
+  { corpPermitOf: { some: {} } },
+  { corpLinksTo: { some: { kind: "WORKER_PERMIT" } } },
+] };
+
+/** The case list's filter for one kind ({} for none). A plan that does not offer the filter filters nothing (breaker
+ *  m2): the caller passes the kind only when `corporateOffered` says so. */
+const caseKindWhere = (kind: "individual" | "corporate" | undefined): Prisma.CaseWhereInput => kind === "corporate" ? CORPORATE_CASE : kind === "individual" ? { NOT: CORPORATE_CASE } : {};
 
 /** A24-2 (P-492): the case list's search words: one text of 1 to 80 characters after trimming, or none. A list (`q=a&q=b`)
  *  or a longer text is refused in words, never read as "every case". */
