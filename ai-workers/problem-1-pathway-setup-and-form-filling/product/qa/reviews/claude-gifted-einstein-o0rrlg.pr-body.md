@@ -80,6 +80,8 @@ All on this cloud lane's own copies (never :4400), live AI off, 16 Dec.
   * Nit 2 (Etc/UTC read "UTC time" in the three copied zone-name rules): fixed in f2d26a46ca. The copies stay for #7005 (ONE-FORMATTER) to merge into its one formatter.
   * Nit 3 (`endedAt <= startAt` vs the server's start): fixed to `<` in f2d26a46ca, with a check line for the equal case.
   * Pre-existing 4 (`terms/terms-gate.tsx:109` published date `toLocaleDateString()`), 5 (`notifications/contract.ts:58` "Times in America/Toronto", QA-1310's other screens): left; recommendation: qa logs 4 with QA-922's kind; 5 is in QA-1310's open part.
+* Round 2 (271e2c4815, the diff since 4a98239d1d): **Approve**; 0 Important, 1 Nit (`qa/reviews/claude-gifted-einstein-o0rrlg.review.md`). Re-walked the invitation panel: "Sent 16 Dec 2026, 12:47 · works until 19 Dec 2026, 12:47 (Toronto time)"; axe 0 on Team at 1440 and 1024 px. Journey score 9/10.
+  * Nit 6 (the OFFICE_CLOCK fallback in the two controllers exists only for the five suites that mount them alone): kept; the fallback runs the same adapter on the same `Db`, and changing five suites' modules instead is a larger diff. Said here for the Lead.
 
 ## Questions
 * For the tech lead: QA-873's planned end. Recommendation: a nullable `planned_end_at` on `plat_banner`, written by End on a scheduled banner, shown in History; a small migration, so its own row, not this bulk PR.
