@@ -94,3 +94,43 @@ Runs (qa1321r on :4438, AI_LIVE=off, US$0, stopped in the same command): API **2
 focusBack true, stale save stored the case). Journey-test score: not run separately (diff-only round).
 
 Reviewer: Approve 2769d4602e70c19ad8b586513d9eac0c7166ef4d
+
+## Round 3 (diff only): head 1ce26a23cb75bf9cff449052df5eb6ec01b12b0a
+Read: only `git diff cc4fd0b6bc..1ce26a23cb` (`tests/check_csw3_firm_scope.ts` lines 1028 and 1269, and two record files),
+plus the lines it names in `api/src/client-money/case-of-client.ts`, `trust/service.ts`, `invoices/drafts.ts`, `invoices/routes.ts`,
+and the walls checks' rules (`check_csw3_firm_scope.ts` 1253-1258, 1301-1309; `check_csw4_walls.ts` 89-136).
+Process note (REVIEW.md §6): this is a third round after an Approve; no `Lead allows round 3:` line is in the records yet.
+The verdict below counts once the tech lead adds that line, or the tech lead uses a fresh reviewer instead.
+**0 Important, 1 Nit, 0 Pre-existing.** No app code is in this diff.
+
+Checked (true):
+* The swap is the right list. `case-of-client.ts:19-20` reads runtime_case join case_client (a forced table pair), so the
+  census must list it on ALLOW, PROVEN or SETS_FIRM. HELPERS (`check_csw4_walls.ts:94`) would not do: it is only for files
+  the census does not see, and its callers must all be PROVEN or SETS_FIRM, but `invoices/drafts.ts` is on neither list
+  (it reads no forced table itself).
+* PROVEN rule (`check_csw3_firm_scope.ts:1253-1255`, a request behind the door, no start-up, timer or queue entry, the area's
+  test passing with the walls on) holds. Every caller is a staff request using `ctx.firmId` from `staffOf(r)`: trust
+  `createRequest` (:134), `recordDeposit` (:271), `refund` (:331) via `caseOf` (:373-375); drafts `create` (:96) and `setCase`
+  (:222), reached only from `invoices/routes.ts:19,31` (`@PermissionKeys`). `InvoiceDrafts` is built only in
+  `features/client-money-invoices.ts:20`. No start-up, timer or queue hook in case-of-client.ts or drafts.ts. The query
+  filters `rc.firm_id = firmScope(firmId).firmId` (:20) as well as the wall.
+* The existing test does run this read: "CS-W3 part 4 pass (trust deposit)" posts `/front-office/money/trust/deposits` with
+  a caseId (`check_csw3_firm_scope.ts:1031-1033`), which is `recordDeposit` -> `caseOf` -> `caseOfClient`; its fail line (:1036)
+  is the other firm's case, 404 both ways.
+* No wall is weakened: trust/service.ts no longer queries runtime_case or case_client (its raw queries read money tables only;
+  the census does not list it). Census now (my run of `csw3-spike.sh census`): 84 files; PROVEN 70, SETS_FIRM 14, no extra,
+  no stale, none on two lists (compared with the two lists by the CS-W4 key pattern).
+* `check_csw4_walls.ts`: **65/65** (my run, scratch databases on 127.0.0.1:54329). check_csw3_firm_scope.ts needs a server
+  copy; not rerun by me (builder: 166/166); its list counts are confirmed by the comparison above.
+* Records: facts true, no personal names; the PR body names the missed run honestly.
+
+Findings:
+5. **Nit** `tests/check_csw3_firm_scope.ts:1269` (record accuracy, symptom): the PROVEN reason says "check_qa1321_invoice_case.ts
+   C2 and C4 refuse another firm's case on a draft". C2 does (`check_qa1321_invoice_case.ts:88,93`); C4 does not: its "other
+   firm" line is firm B's staff not finding firm A's invoice (`:115-117`), and a firm's own draft naming the other firm's case
+   on PUT is not tested. Fix: "C2 refuses another firm's case on create; C4 refuses another firm's staff and a case outside
+   the caller's scope on PUT".
+
+Journey-test score: not run (diff-only round, test lists only).
+
+Reviewer: Approve 1ce26a23cb75bf9cff449052df5eb6ec01b12b0a
