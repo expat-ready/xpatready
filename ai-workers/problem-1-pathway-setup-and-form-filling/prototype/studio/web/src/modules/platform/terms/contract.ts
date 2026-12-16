@@ -33,7 +33,7 @@ export const versionWords = (version: string) => {
 export const momentWords = (iso: string, zone: string) => new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit", hourCycle: "h23", timeZone: zone })
   .format(new Date(iso)).replace("Sept", "Sep").replace(" at ", ", ");
 /** "Toronto time" for America/Toronto, "UTC" for UTC: the zone named once under the table. */
-export const zoneWords = (zone: string) => (zone === "UTC" ? "UTC" : `${(zone.split("/").pop() ?? zone).replace(/_/g, " ")} time`);
+export const zoneWords = (zone: string) => (zone === "UTC" || zone === "Etc/UTC" ? "UTC" : `${(zone.split("/").pop() ?? zone).replace(/_/g, " ")} time`);
 /** Only an https link, or a path on this site (never "//host", break m2), is shown as a link: a stored url is data. */
 export const safeUrl = (url: string) => {
   if (/^\/(?![/\\])./.test(url)) return url;

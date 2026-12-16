@@ -16,7 +16,7 @@ export const StaffList = z.object({ staff: z.array(StaffRow), seats: Seats, zone
 export const whenWords = (iso: string | null, zone: string) => (iso ? new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit", hourCycle: "h23", timeZone: zone })
   .format(new Date(iso)).replace("Sept", "Sep").replace(" at ", ", ") : "Never");
 /** "Toronto time" for America/Toronto, "UTC" for UTC: named once under the table. */
-export const zoneWords = (zone: string) => (zone === "UTC" ? "UTC" : `${(zone.split("/").pop() ?? zone).replace(/_/g, " ")} time`);
+export const zoneWords = (zone: string) => (zone === "UTC" || zone === "Etc/UTC" ? "UTC" : `${(zone.split("/").pop() ?? zone).replace(/_/g, " ")} time`);
 export const Person = StaffRow.extend({ deactivationReason: z.string().nullable() });
 export const Invitation = z.object({ id: z.string(), email: z.string(), roles: z.array(z.string()), status: z.string(), createdAt: z.string(), expiresAt: z.string() });
 export type Invitation = z.infer<typeof Invitation>;

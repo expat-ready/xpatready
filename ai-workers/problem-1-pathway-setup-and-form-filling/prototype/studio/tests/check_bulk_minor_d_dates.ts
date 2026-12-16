@@ -28,10 +28,10 @@ const { ok, summary } = recorder();
   const staff = await import("../web/src/modules/platform/staff/contract.ts") as Record<string, unknown>;
   const whenWords = staff.whenWords as ((iso: string | null, zone: string) => string) | undefined;
   ok("QA-1365 pass: a sign-in at 11:54 UTC on 16 Dec reads \"16 Dec 2026, 06:54\" in Toronto; none reads \"Never\"",
-    whenWords?.("2026-12-16T11:54:40Z", "America/Toronto") === "16 Dec 2026, 06:54" && whenWords?.(null, "UTC") === "Never", whenWords?.("2026-12-16T11:54:40Z", "America/Toronto"));
+    whenWords?.("2026-12-16T11:54:40Z", "America/Toronto") === "16 Dec 2026, 06:54" && whenWords?.(null, "UTC") === "Never" && (staff.zoneWords as (z: string) => string)?.("Etc/UTC") === "UTC", whenWords?.("2026-12-16T11:54:40Z", "America/Toronto"));
   const page = src("web/src/modules/platform/staff/team-page.tsx"), route = src("api/src/platform/staff-read/routes.ts");
-  ok("QA-1365 fail: Team never writes a date with toLocaleString(); the staff list answers the firm's zone and the page names it",
-    !/toLocaleString\(/.test(page) && /data-team-zone/.test(page) && /zoneFor\(s\.firmId, null\)/.test(route) && /zone: z\.string\(\)/.test(src("web/src/modules/platform/staff/contract.ts")));
+  ok("QA-1365 fail: Team and its invitation panel never write a date with toLocaleString(); the staff list answers the firm's zone and the page names it",
+    !/toLocaleString\(/.test(page) && !/toLocaleString\(/.test(src("web/src/modules/platform/staff/person-panel.tsx")) && /data-team-zone/.test(page) && /zone=\{zone\}/.test(page) && /zoneFor\(s\.firmId, null\)/.test(route) && /zone: z\.string\(\)/.test(src("web/src/modules/platform/staff/contract.ts")));
 }
 
 // ---------------------------------------------------------------- QA-873: a banner cancelled before its start, in History
@@ -41,7 +41,8 @@ const { ok, summary } = recorder();
   ok("QA-873 pass: a scheduled banner ended before its start reads as cancelled before it started",
     never?.({ startAt: "2026-12-09T10:16:00Z", endedAt: "2026-12-05T16:16:00Z" }) === true);
   ok("QA-873 fail: a banner ended after it started, or that ran to its end, is not called cancelled",
-    never?.({ startAt: "2026-12-05T10:00:00Z", endedAt: "2026-12-05T16:16:00Z" }) === false && never?.({ startAt: "2026-12-05T10:00:00Z", endedAt: null }) === false);
+    never?.({ startAt: "2026-12-05T10:00:00Z", endedAt: "2026-12-05T16:16:00Z" }) === false && never?.({ startAt: "2026-12-05T10:00:00Z", endedAt: null }) === false
+    && never?.({ startAt: "2026-12-05T10:00:00Z", endedAt: "2026-12-05T10:00:00Z" }) === false);
   const page = src("web/src/modules/system/banner-page.tsx");
   ok("QA-873: History writes \"Cancelled before it started\" and \"Was to start\" for such a row, not its collapsed window",
     /Cancelled before it started: firms never saw it\./.test(page) && /Was to start \{momentWords\(b\.startAt\)\}/.test(page) && /cancelledBeforeStart\(b\)/.test(page));

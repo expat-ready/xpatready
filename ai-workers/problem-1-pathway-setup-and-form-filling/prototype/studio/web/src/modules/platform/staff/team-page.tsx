@@ -65,7 +65,7 @@ function TeamBody() {
       )}
       <p className="text-xs text-text-muted" data-team-zone>Times in {zoneWords(zone)}.</p>
       <InvitePanel open={inviting} onOpenChange={setInviting} roles={roles.data} me={me} seats={s} returnFocus={() => inviteButton.current} />
-      <PersonPanel open={!!person || !!invitation} onClose={() => put("person", null)} staff={person} invitation={person ? null : invitation} roles={roles.data} me={me} returnFocus={() => opener.current} />
+      <PersonPanel zone={zone} open={!!person || !!invitation} onClose={() => put("person", null)} staff={person} invitation={person ? null : invitation} roles={roles.data} me={me} returnFocus={() => opener.current} />
     </div>
   );
 }

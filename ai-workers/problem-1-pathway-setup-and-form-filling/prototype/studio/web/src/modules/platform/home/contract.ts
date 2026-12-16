@@ -33,7 +33,7 @@ export const countWords = (n: number) => (n === 1 ? "1 item needs you" : `${n} i
 export const cameIn = (iso: string, zone: string) => new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit", hourCycle: "h23", timeZone: zone }).format(new Date(iso));
 /** QA-1310: "Toronto time" for America/Toronto, "UTC" for UTC, the same words as the Tasks card beside it on Home
  *  (tasks/contract.ts), so one page names its zone one way. */
-export const zoneName = (zone: string) => (zone === "UTC" ? "UTC" : `${(zone.split("/").pop() ?? zone).replace(/_/g, " ")} time`);
+export const zoneName = (zone: string) => (zone === "UTC" || zone === "Etc/UTC" ? "UTC" : `${(zone.split("/").pop() ?? zone).replace(/_/g, " ")} time`);
 
 export const COPY = {
   empty: "Nothing needs you right now.",
