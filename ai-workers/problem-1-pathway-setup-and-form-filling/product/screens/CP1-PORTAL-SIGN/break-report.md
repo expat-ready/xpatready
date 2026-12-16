@@ -82,3 +82,16 @@ Playwright probes using the repo's launch options). No code was edited.
   `_prisma_migrations` row. A second run is a no-op (IF EXISTS), and migration.sql then re-applies cleanly.
 
 Breaker: Changes cd1bb884ed4fbad1516dec522de613757e81a80c
+
+## Round 2 (diff only), 16 Dec 2026, breaker on head 739553f5cb1f69df5629677506cde009cda73b9b
+
+Fresh isolated copy `break_sign` on :4442 (AI_LIVE=off, PLATFORM_IDENTITY=local), stopped afterwards; scratch scripts only, no code edited. **Count: 0 Important, 0 Nit, 0 Pre-existing.**
+
+### Held
+- **I1 fixed (`DoorButton`, `home-page.tsx:198`):** titles tried: 56 characters; 159 mixed Arabic, Japanese and German; 200 unbroken `x`; 200 CJK then Latin. At 320 px, 375 px, 1024 px, 1024 px at 200 % zoom (512 CSS px) and 375 px at 200 %: no sideways scroll (scrollWidth − innerWidth = 0). Every Sign button stays inside its row, and its scrollWidth equals its clientWidth (no clipping). At 375 px the 56-character title wraps to 309×48 px and the 200 × `x` title to 309×128 px. Tab still reaches the long-title button (13 presses at every size).
+- **Pay button (same component):** "Pay Invoice INV-000n" stays on one line. It is 173×44 px at 375 px and at 200 % (meets the ≥ 44 px target) and 157×36 px at 1024 px, as before the change. Single-line labels stay centred (the button is still flex `justify-center`).
+- **A consultation agreement is not signed from the portal (`signing/portal.ts:38`, `:95`, `:101-108`):** an uploaded-document request was listed first, then its stored row was set to `document_kind = 'CONSULTATION'` by SQL. After that it is not listed and not a to-do. Reading it as a to-do returns 404. Issuing a link returns 404 "No such agreement." for lower-case and upper-case ids, with no audit line. A staff-drafted CONSULTATION-kind retainer sent through FO-5's send creates no signature request, so nothing reaches the portal. Booking-path requests are CONSULTATION (`booking/consultation-agreement/service.ts:241`), and the filter excludes them. Only seen by setting the kind by SQL (not a finding): a portal link issued before the change still opens WAITING. No route changes a request's kind, and the column is new in this PR.
+- **A real retainer still lists and signs:** sent through FO-5's real draft and Send. It is listed as "Retainer agreement" (version 1) and shown as a to-do. The link issues with 200 and writes one audit line. Consent, session and the provider's sign all return 200. `signed_at` is set, and the request leaves both the list and the to-dos.
+- **The export no longer carries `portalLinkSha256` (`person-export/services.ts:58`):** `check_pf26_services_money_export.ts` (now seeding `portal_link_sha256`) gave 19 passed, 0 failed, including "no services item carries a signer's link, code or session hash". This is the only place in `api/src` that strips signer hashes.
+
+Breaker: Approve 739553f5cb1f69df5629677506cde009cda73b9b

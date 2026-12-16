@@ -43,6 +43,11 @@ Stop after 3 tries on any failing test. Used: `check_cp1_portal_sign.ts` 3 runs 
 * Breaker N1 (a second tab's Sign replaces the first tab's link; the first tab then reads "This link does not work." though its signature was recorded): left as a nit, for the Lead to row if wanted.
 * Reviewer's question, work left out: a closed case is refused in code (`prospectOf`), with no check of its own (the breaker tried it by hand: the one 404).
 
+## Review round 2 (head 739553f5cb, diff only)
+* Reviewer: Block, one new Important (finding 7): round 1's four code fixes hold, but S8 as written would also pass on the unfixed code (its stand-in was an uploaded document, not a retainer record). Fixed in the commit after 739553f5cb, a test-only change: S8 now gives the sent retainer's own record and request the kind CONSULTATION and puts them back. Mutation run on an isolated copy: with `open()`'s kind filter removed, S8 fails (27/28: listed, a to-do, link 200); with the fix, 28/28.
+* Breaker: Approve, nothing still breaks (long titles at 320 to 1024 px and 200 % zoom; a consultation request; the export).
+* Two rounds are used (REVIEW.md §6). The commit after 739553f5cb has no review of its own: a third look needs the Lead's `Lead allows round 3:` line or a fresh reviewer.
+
 ## Checks and results
 * `tests/check_cp1_portal_sign.ts` on an isolated copy (`zsh studio/tools/isolated.sh runtime_sign 4436 start --ttl 90 AI_LIVE=off PLATFORM_IDENTITY=local`): exit 0, **28/28**.
 * `tests/check_cp1_portal_sign_browser.ts` on the same copy, 1440 px and 375 px, axe WCAG 2.2 AA on Home and on the sign page: exit 0, **20/20**.
@@ -50,7 +55,7 @@ Stop after 3 tries on any failing test. Used: `check_cp1_portal_sign.ts` 3 runs 
 * Neighbours, unchanged: `check_cp1_portal_todo` 20/20, `check_cp1_portal_pay` 25/25, `check_cp1_portal_todo_browser` 14/14, `check_cp1_portal_pay_browser` 14/14 (the Pay button now shares its code with Sign).
 * `tests/check_fo6*`, unchanged, after the merge of main:
   * standalone (`tsx --tsconfig studio/api/tsconfig.json`): `check_fo6_signing` 47, `_signing_api` 71, `_signing_port` 17, `_door_code` 24, `_fake_page` 18/18, `_4d_signed_downloads` 25, `check_fo6d_any_document` 42, `check_fo6j_sign_then_pay` 58, `check_fo6v_adapter` 54, `check_fo6v_bind` 30: each exit 0, 0 failed.
-  * on fresh isolated copies: the row's two checks twice, each on its own fresh copy (4436, then 4437): at the round-1 head `check_cp1_portal_sign` 24/24 and `check_cp1_portal_sign_browser` 18/18 both times, exit 0; `check_fo6_door` 42/42 (4438); `check_fo6cs_signing_page_browser` 86/86 and `check_fo6j_pay_step_browser` 40/40 (4439). The final head's two fresh runs are in the Hand-over comment.
+  * on fresh isolated copies: the row's two checks twice, each on its own fresh copy (4436, then 4437): at the round-1 head `check_cp1_portal_sign` 24/24 and `check_cp1_portal_sign_browser` 18/18 both times, exit 0; `check_fo6_door` 42/42 (4438); `check_fo6cs_signing_page_browser` 86/86 and `check_fo6j_pay_step_browser` 40/40 (4439). With the final test (after round 2), again twice on fresh copies (4436, then 4437): `check_cp1_portal_sign` 28/28 and `check_cp1_portal_sign_browser` 20/20 both times, exit 0; `check_cp1_portal_pay_browser` 14/14.
 * `product/tools/check-migration-additive.sh`: 59 passed, 0 failed. `graph.mjs --check`: exit 0. `count-any.mjs`: 413, the base's 413.
 * `run-suites.sh --changed origin/main..HEAD`: selects ALL (a shared contract, `contracts/portal-todos.ts`), so only the suites of the touched files were run here, by their usage lines (above); the PR's check runs the rest.
 

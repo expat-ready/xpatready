@@ -13,7 +13,7 @@
 //       an unknown or malformed id, a case whose portal is off; no session is 401. Nothing is written on a refusal.
 //   S1t the portal's to-dos (api/src/portal-todos.ts) list those agreements as "To sign" (door sign); S3, S5: gone once signed or off.
 //   S7  a retainer through FO-5's real send; replaced through the real Edit and resend, the old version is the one 404.
-//   S8  a consultation agreement is not signed here (its own page and door).
+//   S8  a consultation agreement (a retainer record of that kind) is not signed here: its own page and door.
 //   S6  ten issues of one agreement a minute for a client account, then 429 with nothing written.
 // Sample people and synthetic files only; US$0, live AI off. Run from prototype/ (the copy local, no STUDIO_PUBLIC_URL):
 //   zsh studio/tools/isolated.sh cp1sg 4436 start AI_LIVE=off PLATFORM_IDENTITY=local && tsx studio/tests/check_cp1_portal_sign.ts 4436 xr_studio_cp1sg
@@ -159,19 +159,21 @@ try {
   const r2 = reqOf(2), lr2 = await agreements(), old = await issue(r1), oldDoor = await api(null, "GET", `/public/sign/${SIGN_LINK.exec(String(ir1.body?.path ?? ""))?.[1] ?? "x"}`);
   ok("CP1-PORTAL-SIGN S7 fail: after the real Edit and resend, version 1's request is not listed, gives no link (the one 404) and its portal link no longer waits",
     ed.status < 300 && sent2.status === 200 && !!r2 && r2 !== r1 && !lr2.list.some((x) => x.requestId === r1) && old.status === 404 && oldDoor.body?.state !== "WAITING", { ed: ed.status, e: ed.body?.detail, sent2: sent2.status, s2: sent2.body?.detail, old: old.status, oldDoor: oldDoor.status });
+  // ----------------------------------------------------------------------------------------------------- S8: not here (review 1, 7)
+  // A consultation agreement keeps its own page and door (its booking's rules): never listed or linked from the portal.
+  // It is stored as a retainer record of kind CONSULTATION with a request of that kind (booking/consultation-agreement):
+  // the sent retainer's own rows are given that kind for this check, then put back (a stand-in for a booked consultation, said).
+  const kind = (k: string) => sql(`set session_replication_role = replica; update fo_retainer set kind = '${k}' where id = '${RET}'; update fo_signature_request set document_kind = '${k}' where id = '${r2}'; set session_replication_role = origin;`);
+  kind("CONSULTATION");
+  const c8 = { listed: (await agreements()).list.some((x) => x.requestId === r2), todo: (await signTodos()).some((t) => t.id.endsWith(r2)), one: (await api(A.token, "GET", `/portal/todos/${encodeURIComponent(`${caseId}~sign:${r2}`)}`)).status, link: (await issue(r2)).status };
+  kind("RETAINER");
+  ok("CP1-PORTAL-SIGN S8 fail: a consultation agreement (the same sent record, its kind CONSULTATION) is not listed, is no to-do and gives no link (the one 404)",
+    lr2.list.some((x) => x.requestId === r2) && !c8.listed && !c8.todo && c8.one === 404 && c8.link === 404 && issued(r2) === 0, c8);
   const ir2 = await issue(r2), t2 = SIGN_LINK.exec(String(ir2.body?.path ?? ""))?.[1] ?? "", s2 = t2 ? await signWith(t2) : null;
   const done2 = !!r2 && await (async () => { for (let i = 0; i < 40; i++) { if (sql(`select count(*) from fo_signer where request_id = '${r2}' and person_id = '${personA}' and signed_at is not null`) === "1") return true; await wait(250); } return false; })();
   ok("CP1-PORTAL-SIGN S7 pass: version 2 is listed and signs through its portal link; its to-do is then gone",
     lr2.list.some((x) => x.requestId === r2 && x.version === 2) && ir2.status === 200 && s2?.sign === 200 && done2 && !(await signTodos()).some((t) => t.id.endsWith(r2)), { ir2: ir2.status, s2 });
 
-  // ----------------------------------------------------------------------------------------------------- S8: not here (review 1, 3)
-  // A consultation agreement keeps its own page and door (its booking's rules): never listed or linked from the portal.
-  // The kind is set on a sent document's stored row (a stand-in for a booked consultation's agreement, said).
-  const q8 = await send("Stand-in for a consultation agreement (Sample)", personA);
-  const listed8 = (await agreements()).list.some((x) => x.requestId === q8.id);
-  sql(`set session_replication_role = replica; update fo_signature_request set document_kind = 'CONSULTATION' where id = '${q8.id}'; set session_replication_role = origin;`);
-  const c8 = { listed: (await agreements()).list.some((x) => x.requestId === q8.id), todo: (await signTodos()).some((t) => t.id.endsWith(q8.id)), link: (await issue(q8.id)).status };
-  ok("CP1-PORTAL-SIGN S8 fail: a consultation agreement's request is not listed, is no to-do and gives no link (the one 404)", listed8 && !c8.listed && !c8.todo && c8.link === 404, { listed8, ...c8 });
   cleanup();
 } catch (e) {
   ok("CP1-PORTAL-SIGN run", false, String((e as Error)?.stack ?? e));
