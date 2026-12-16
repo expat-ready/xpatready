@@ -2,7 +2,7 @@ Title: screens: MAIN-R1C-REMOVE-CONTRAST — the red Remove's hover keeps AA con
 
 No migration, no schema, no shared contract. One new design token (`color.danger-hover`), built by `tools/tokens.mjs` into tokens.css; email-tokens.ts unchanged. P-214 main fix, asked by the tech lead (Lead 3, 16 Dec 22:2x IST); it jumps the queue. Item: none (lead).
 
-Touches: ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/web/src/components/ui/controls.tsx ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/web/src/styles/tokens.tokens.json ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/web/src/styles/tokens.css ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/tests/runtime/check_runtime_r1c.cjs ai-workers/problem-1-pathway-setup-and-form-filling/product/qa/reviews/claude-wonderful-albattani-b127i4.pr-body.md
+Touches: ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/web/src/components/ui/controls.tsx ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/web/src/styles/tokens.tokens.json ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/web/src/styles/tokens.css ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/tests/runtime/check_runtime_r1c.cjs ai-workers/problem-1-pathway-setup-and-form-filling/product/qa/reviews/claude-wonderful-albattani-b127i4.pr-body.md ai-workers/problem-1-pathway-setup-and-form-filling/product/screens/MAIN-R1C-REMOVE-CONTRAST/
 
 `questionnaire.tsx` is not changed: QA-1141's order stays (Keep first, with the focus on it, then Remove).
 
@@ -32,7 +32,7 @@ Docs read: none (no new library API; Tailwind's `bg-<token>` utility from an `@t
 * `tests/runtime/check_runtime_r1c.cjs` passes on origin/main plus this fix, three runs in a row, each on a fresh isolated copy (setup_visitor_visa.ts, then the check). It reads 148/148: the 147 of main plus the new hovered-Remove step.
 * That new step fails on the old hover colour (the fail test).
 * The reviewer agent says Approve on the head.
-* Stop after 3 tries. This took 1.
+* Stop after 3 tries. The fix took 1; review N1 took 2 (the first attempt was a name clash).
 
 ## Mutation
 `check_runtime_r1c.cjs` (this branch) with main's `controls.tsx` put back (`hover:bg-danger/90`), fresh isolated copy scr_rm :4431: exit 1, 147/148. FAIL "axe: the hovered red Remove in the remove confirm keeps WCAG AA contrast — color-contrast: {fgColor #ffffff, bgColor #e03c3c, contrastRatio 4.3, expected 4.5:1}". With the fix restored: 148/148.
@@ -40,6 +40,8 @@ Docs read: none (no new library API; Tailwind's `bg-<token>` utility from an `@t
 ## Checks and results
 * `check_runtime_r1c.cjs`, fix, fresh isolated copy each time (start, `setup_visitor_visa.ts` exit 0, check, stop): run 1 exit 0 148/148; run 2 exit 0 148/148; run 3 exit 0 148/148.
 * Same check, old colour: exit 1, 147/148 (Mutation above).
+* Round 1 (reviewer, 091eb3670a): Approve, 0 Important, 1 Nit. N1 (the new step ignored its wait's result, so a hover that never settled would scan the resting button and pass): fixed in the next commit. The step now fails with "the button never settled in :hover" when the wait times out (WAY-OF-WORKING: a wait a test relies on fails loudly). After N1, `check_runtime_r1c.cjs` again three fresh isolated copies in a row: exit 0 148/148, exit 0 148/148, exit 0 148/148; the new step PASS in each. My first N1 attempt reused the name `settled`, which the file already declares (a SyntaxError: three runs exit 1 before any step). Renamed to `hoverSettled`; `node --check` OK.
+* Reviewer's own run (isolated :4432): 148/148. The new step's wait returned true in 5 ms with `:hover`, no animation, and background `rgb(153, 27, 27)`. Light and dark hover: white on #991b1b, 8.31:1, axe PASS. Review: `screens/MAIN-R1C-REMOVE-CONTRAST/review.md`; journey test 9/10.
 * `run-suites.sh --changed origin/main..HEAD` selects every browser suite (controls.tsx is in the shell around every page); per /next §4 I ran the suites of the touched files, and the PR's check runs the rest: `check_pl10_tokens.ts` 76 PASS exit 0; `check_pl22_tokens_guard.ts` 21 PASS exit 0; `check_w1_level_tokens.ts` 31 PASS exit 0; `check_pl22b_components.ts` 20 PASS exit 0; `tools/tokens.mjs --check` PASS.
 * `graph.mjs --check` exit 0; `count-any.mjs --against origin/main`: 413, as at the base.
 * Seen on an unrelated earlier diagnostic run on main (not this fix): once "QA-165 part 2: 390 px: the list has no sideways scroll" failed; it did not recur in the 4 runs since. For qa, as a possible flake.
