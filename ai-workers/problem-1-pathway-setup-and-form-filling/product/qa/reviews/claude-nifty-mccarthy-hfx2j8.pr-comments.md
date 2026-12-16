@@ -14,3 +14,10 @@ Reviewer: Approve 897f5afaa6eaad5fb2925bce016d35fafcbb123a
 #   notes, no code, test or app file), the records true, no names: Approve, 0 Important, 1 Nit (this file's date line,
 #   fixed in this commit). This commit changes only this file, so reviewer-gate's records tail carries it to the head.
 Reviewer: Approve 1f0a4044c4a20037415a2bd6aeb66e4ef106b7cf
+
+# 17 Dec ~02:30 IST (16 Dec 21:00 UTC). Full CI on c6fba572a8 found two faults of this PR (bk16: the released meaning
+#   in samples/own-yes-no.json; c45: "(M3)"), fixed in 61df41d091 and f74e2c2a52. A fresh reviewer's whole-head review
+#   (REVIEW.md §6) on 88516be43b: Changes, 1 Important (csnt1d's DP12 access-line guard matched no line after QA-800's
+#   type change), fixed in 31a7162c44's parent commits with a fail run (ACCESS off: DP12 fails); its diff-only re-read
+#   88516be43b..31a7162c44: Approve, 0 Important, 0 Nit. Code head 31a7162c44; the commit after it is this file only.
+Fresh reviewer: Approve 31a7162c44fd35e5d69d5b9c6edd2cd9a5ea1d6a
