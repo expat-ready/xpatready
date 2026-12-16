@@ -22,6 +22,7 @@ import type { CaseForm } from "../../../contracts/runtime";
 import { PEN_STEP_WORDS, PEN_STEPS, penRefusal, SIGN_STEPS, stepRefusal, type PenStepKey, type SignStepKey, type StepsDone } from "../../../engine/runtime/sign-order";
 import { noRetryOnRefusal } from "./questionnaire";
 import { useFirm } from "./team";
+import { mailStep, paperHeader } from "./minor-batch-b";   // MINOR-BATCH-B: QA-386
 import { FoldOut } from "@/components/fold-out";
 
 type PrepItem = { id: string; kind: string; form?: string; subject: string; person: string; filing: string; signature?: Signature; signed_by?: string | null; signers?: string[];
@@ -321,7 +322,7 @@ function PenBlock({ caseId, item, f, filing }: { caseId: string; item: PrepItem;
   }
   function row(s: PaperStep, i: number) {
     const pen = s.key === "print" || s.key === "sign_in_pen" ? (s.key as PenStepKey) : null;
-    const r = pen ? rec(pen) : null, isDone = pen ? !!r : s.done === true;
+    const r = pen ? rec(pen) : null, isDone = pen ? !!r : s.key === "mail" ? mailStep(s.words, recorded).done || s.done === true : s.done === true;   // QA-386
     // A step recorded on a copy that no longer counts (a fact changed, or a newer validated copy) says so; it is not ticked.
     const old = pen && !r && raw[pen] ? raw[pen]! : null;
     const isNext = !!pen && pen === nextKey && !again && !recorded;
@@ -329,7 +330,7 @@ function PenBlock({ caseId, item, f, filing }: { caseId: string; item: PrepItem;
     const by = r ? <span className="text-text-muted">recorded by {nameOf(r.by)}, {when(r.at)}</span> : null;
     const earlier = old ? <span className="block text-text-muted" data-step-old>Recorded on an earlier copy by {nameOf(old.by)}, {when(old.at)}: it no longer counts.</span> : null;
     const detail = s.key === "validate" ? (isDone && v ? <span className="text-text-muted">validated copy of {when(vAt ?? v.at)}, read back {when(v.at)}</span> : <span className="text-text-muted">{s.words}. It is read back in the copy block above.</span>)
-      : s.key === "mail" ? <span className="text-text-muted" data-step-why>{s.words}. It is not recorded in the product yet.</span>
+      : s.key === "mail" ? <span className="text-text-muted" data-step-why>{mailStep(s.words, recorded).words}</span>
       : isDone ? <>{s.key === "print" && r?.copy ? <>Copy of {when(copyOf(r.copy)?.created_at ?? (v?.copy === r.copy ? v.at : r.at))} · </> : null}{by}</>
       : isNext ? <div ref={next} className="space-y-1">{earlier}<p className="text-sm text-text-muted">{s.words}.</p>{action(pen!)}</div>
       : <>{earlier}{why ? <span className="text-text-muted" data-step-why>Cannot start yet: {why}</span> : <span className="text-text-muted">{s.words}.</span>}</>;
@@ -348,7 +349,7 @@ function PenBlock({ caseId, item, f, filing }: { caseId: string; item: PrepItem;
     <section aria-labelledby={`${blockId}-h`} className="space-y-2 rounded-lg border border-border bg-surface px-3 py-2" data-pen-block={item.id} data-state={item.state}>
       <div className="flex flex-wrap items-center gap-2">
         <h4 ref={heading} id={`${blockId}-h`} tabIndex={-1} className="text-sm font-semibold outline-none">Print and sign in pen</h4>
-        <Pill tone={st.tone} title="This form's state on the application">{st.words}</Pill>
+        <Pill tone={paperHeader(st, recorded).tone} title="This form's state on the application">{paperHeader(st, recorded).words}</Pill>
         {item.reason && !recorded ? <span className="min-w-0 flex-1 text-sm text-text-muted [overflow-wrap:anywhere]" data-reason>{item.reason}</span> : null}
       </div>
       <p className="text-sm text-text-muted">On Paper, signed in pen. Printed and Signed in pen are recorded here with who and when.</p>

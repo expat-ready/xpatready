@@ -112,4 +112,12 @@ const src = (p: string) => readFileSync(fileURLToPath(new URL(`../web/src/${p}`,
   ok("QA-1320 WIRED: questionnaire.tsx marks an address or date box by invalidBoxes", /invalidBoxes\(errors, q\.answer\?\.problem_parts, ADDRESS_NEEDS\)/.test(s) && /aria-invalid=\{boxBad\(part\)/.test(s) && /aria-describedby=\{bad\?\.has\(part\) \? noteId/.test(s));
 }
 
+// ---- QA-386
+{
+  ok("QA-386 FIX: a recorded Paper filing's header reads Done and its mailing step reads done", B.paperHeader({ words: "In progress", tone: "info" }, true).words === "Done" && B.mailStep("Mail the signed form", true).done && !/not recorded/.test(B.mailStep("Mail the signed form", true).words));
+  ok("QA-386 fail side: before the submission is recorded the header keeps its state and the mailing step says it is not recorded", B.paperHeader({ words: "In progress", tone: "info" }, false).words === "In progress" && B.mailStep("Mail the signed form", false).words === "Mail the signed form. It is not recorded in the product yet.");
+  const s = src("runtime/sign-steps.tsx");
+  ok("QA-386 WIRED: sign-steps.tsx words the header and the mailing step through paperHeader and mailStep", /paperHeader\(/.test(s) && /mailStep\(s\.words, recorded\)/.test(s) && !/It is not recorded in the product yet/.test(s));
+}
+
 process.exit(summary() ? 1 : 0);

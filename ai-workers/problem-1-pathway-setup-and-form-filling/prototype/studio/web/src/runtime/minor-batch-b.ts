@@ -81,3 +81,14 @@ export function invalidBoxes(errors: string[], problemParts: Record<string, stri
   return boxes;
 }
 
+
+// ---- QA-386
+/** QA-386: once the filing is recorded as submitted, a Paper form's steps read done: the header says Done and the mailing
+ *  step says it was recorded with the submission. */
+export function paperHeader(state: { words: string; tone: string }, recorded: boolean): { words: string; tone: string } {
+  return recorded ? { words: "Done", tone: "ok" } : state;
+}
+export function mailStep(words: string, recorded: boolean): { done: boolean; words: string } {
+  return recorded ? { done: true, words: "Recorded with the submission to IRCC." } : { done: false, words: `${words}. It is not recorded in the product yet.` };
+}
+
