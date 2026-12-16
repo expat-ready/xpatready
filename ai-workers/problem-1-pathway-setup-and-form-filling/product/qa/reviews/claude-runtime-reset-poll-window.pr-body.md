@@ -10,7 +10,7 @@ What changed: `wipe` is now `wonPollHeld(() => wipeHeld(actor))`: the poll is he
 What could break: a won prospect waits for its client for the length of the whole reset (seconds) instead of only the deletes. A reset that throws still releases the hold (`hold`'s `finally`).
 
 ## Plan
-1. Bring in Lead 4's fail-first check from #7278's hand-over (`tests/check_reset_poll_window.ts`) and run it on main's code (done: it passed here over 3 resets, see below). 2. Make it fail reliably on main's code on a fast runner (done: 10 resets, and W1b from the server's own log). 3. Widen the hold (done). 4. AUD-1a 10/10 on isolated copies; RESET-CASE-CLIENT's checks; the touched suites. 5. A fresh reviewer and breaker on the exact head; `.approve` staged last.
+1. Bring in Lead 4's fail-first check from #7278's hand-over (`tests/check_reset_poll_window.ts`) and run it on main's code (done: it passed here over 3 resets, see below). 2. Make it fail reliably on main's code on a fast runner (done: 10 resets, and W1b from the server's own log). 3. Widen the hold (done). 4. AUD-1a 10/10 on isolated copies; RESET-CASE-CLIENT's checks; the touched suites (done). 5. A fresh reviewer and breaker on the exact head; `.approve` staged last.
 
 ## Done when; stop after 3 tries
 * **W1 / W1b pass:** `tests/check_reset_poll_window.ts` on an isolated copy with `PROSPECT_WON_POLL_MS=200`: over 10 resets no poll line (W1, audit trail) and no poll run (W1b, the server log) falls inside a reset; W2: the poll runs again after each reset. Fails on main's code.
@@ -22,6 +22,10 @@ Mutation: the fix itself reverted (demo.ts at main 4441a1af8c) -> W1 FAIL (reset
 ## Checks and results
 * Fail-first, as Lead 4 wrote it (3 resets): on this runner it **passed on main's code** twice (3 and then 10 resets with only W1), because the free window is about 180 ms; so I added W1b (each poll run logs one `platform_bypass` line on its catch-up use, written whether or not it finds work) and raised the count to 10 (`RESETS=` overrides).
 * On main's code (demo.ts reverted), 10 resets: 0/3, exit 1 (the mutation line above). With the fix: 3/3, exit 0.
+* **AUD-1a 10/10:** `check_aud1a_insert_only.ts` on 10 fresh isolated copies (each started and stopped in the same command, port 4432): 42/0, exit 0, every run (40–43 s each).
+* **RESET-CASE-CLIENT's checks:** `check_reset_case_client_hold.ts` 7/7 exit 0; `check_d1_reset_to_six.ts` 26/0 exit 0 (isolated, 91 s); `check_pl2_golden.ts` 41/0 exit 0 (isolated, `PLATFORM_IDENTITY=local`, 519 s).
+* `run-suites.sh --changed origin/main..HEAD` reaches nearly every suite (`api/src/demo.ts` is shared: every browser suite reaches it through `/demo/reset-to-six`). Per `/next` §4 only the touched and nearest suites were run here; pr-suites runs the rest.
+* `node product/tools/graph.mjs --check` exit 0. `count-any.mjs --against origin/main`: 413 at base 413. eslint clean on both changed code files (exit 0). `tsc --noEmit -p api/tsconfig.json`: no error in them.
 
 Duplicate check: searched BACKLOG.md (RESET-POLL-WINDOW, wonPollHeld, the won-prospect poll, DW3), open PRs (none touches `api/src/demo.ts`; none names the row), main's code (`wonPollHeld`, `ProspectWonPoll.hold`, `check_reset_poll_window`) and qa/BUGS.md; none.
 Docs read: none (no new library API).
