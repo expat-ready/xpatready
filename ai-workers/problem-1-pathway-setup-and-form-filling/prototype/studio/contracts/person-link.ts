@@ -42,6 +42,8 @@ export const LINK_WORDS = {
   sessionEnded: "Your session on this link has ended. Open the link from your email again and ask for a new code.",
   /** BR-6 (Unconfirmed: no counsel). */
   consent: "Your answers go to the firm handling this application. The person who started it will see how far you have got, not your answers. The firm can change this.",
+  /** F-10 (QA-1306): the same words naming the firm (BR-6; Unconfirmed: no counsel). */
+  consentFor: (firm: string | null): string => firm ? `Your answers go to ${firm}, the firm handling this application. The person who started it will see how far you have got, not your answers. The firm can change this.` : LINK_WORDS.consent,
   consentNote: "Unconfirmed: no counsel",
   /** The principal's dialog (layout §4). */
   dialog: (who: string) => `${who} gets a link and a code by email. Once they open it, you will see how far they have got, not their answers.`,
@@ -97,7 +99,7 @@ export type PersonPrivacy = {
 export type PeoplePrivacy = { case_id: string; principal: string; people: PersonPrivacy[] };
 
 /** POST /api/link/open: what a link shows before its code (nothing is sent by opening it). */
-export type LinkOpened = { state: "live"; email_masked: string; accepted: boolean } | { state: "dead"; why: string };
+export type LinkOpened = { state: "live"; email_masked: string; accepted: boolean; /** F-10 (QA-1306): the firm's name, before the code */ firm?: string | null } | { state: "dead"; why: string };
 /** POST /api/link/code: the session (Bearer token for sessionStorage) and where it reaches. */
 export type LinkSession = { session: string; expires_at: string; case_id: string; subject_id: string; consent_needed: boolean };
 

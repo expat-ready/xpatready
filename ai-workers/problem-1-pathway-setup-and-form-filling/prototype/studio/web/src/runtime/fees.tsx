@@ -7,6 +7,7 @@
 // server's whole cents as "CAD n" by the engine's own rule. Paying is not built. No model call (US$0).
 import * as React from "react";
 import { NewTabLink } from "@/components/new-tab-link";
+import { useRecording } from "@/lib/demo-chrome";
 
 type Source = { page: string; url: string; read: string };
 /** A submission's line total, as engine/runtime/filings.ts familyFee gives it. */
@@ -141,13 +142,14 @@ export function FeeBlock({ view, group, first }: { view: FeesView; group: Group;
 /** The panel's foot: the case's total when it has more than one submission (each priced on its own, so a family maximum
  *  covers one submission only), and the basis sentence once ("… Sample until the immigration expert confirms …"). */
 export function CaseFees({ view }: { view: FeesView }) {
+  const recording = useRecording(); // F-10 (QA-1304): the basis without our build note while recording (IR-1)
   if (!view.fees || view.fees_worked_out === false) return null;
   const priced = view.groups.filter((g) => g.total_cents != null);
   const sum = priced.reduce((s, g) => s + (g.total_cents ?? 0), 0), waiting = view.fees.filter((l) => l.waiting).length;
   return (
     <div className="border-t border-border px-4 py-3" data-case-fees>
       {priced.length > 1 ? <p className="text-sm font-semibold" data-case-fee-total>{waiting ? "Total for the case so far" : "Total for the case"}: {cadWords(sum)} <span className="font-normal text-text-muted">· {priced.length} submissions, each priced on its own{waiting ? ` · ${waiting} fee${waiting === 1 ? "" : "s"} not counted yet` : ""}</span></p> : null}
-      {view.basis ? <p className={`${priced.length > 1 ? "mt-1 " : ""}text-xs text-text-muted [overflow-wrap:anywhere]`} data-fee-basis-sentence>{view.basis}</p> : null}
+      {view.basis ? <p className={`${priced.length > 1 ? "mt-1 " : ""}text-xs text-text-muted [overflow-wrap:anywhere]`} data-fee-basis-sentence>{recording ? view.basis.replace(/ ?Paying is not built\./, "") : view.basis}</p> : null}
     </div>
   );
 }
