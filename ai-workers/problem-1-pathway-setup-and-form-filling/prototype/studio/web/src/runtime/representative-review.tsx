@@ -38,7 +38,7 @@ const focusLater = (el: () => HTMLElement | null | undefined) => requestAnimatio
 /** A status chip with its tooltip, reached by keyboard too (BIC-14). The shared Tip (LR-110): a plain Radix tooltip was
  *  closed by the page scroll a keyboard focus can cause just after it opened (c83's walk 10 in CI). */
 function Chip({ tone, words, tip, data }: { tone: string; words: string; tip: string; data?: string }) {
-  return <Tip tip={tip} focusable><span className="inline-flex rounded-md outline-none focus-visible:ring-2 focus-visible:ring-primary" data-state-chip={data}><Pill tone={tone}>{words}</Pill></span></Tip>;
+  return <Tip tip={tip} focusable><span className="inline-flex rounded-lg outline-none focus-visible:ring-2 focus-visible:ring-primary" data-state-chip={data}><Pill tone={tone}>{words}</Pill></span></Tip>;
 }
 
 /** /cases/:id/representative-review: the newest round, or the empty state that teaches "Send for review". */

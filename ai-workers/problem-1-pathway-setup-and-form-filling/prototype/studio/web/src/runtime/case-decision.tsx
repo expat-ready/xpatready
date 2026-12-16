@@ -44,7 +44,7 @@ const refusalOf = (e: unknown) => !(e instanceof StaffApiError) ? "Could not rea
   : e.status === 403 ? "Your role does not allow this now. An Owner, Admin or Case manager can." : REFUSAL[e.problem.code ?? ""] ?? e.message;
 
 function SampleMark() {
-  return <TipProvider><Tip tip={SAMPLE_TIP} focusable><span className="inline-flex rounded-md outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50" data-sample-mark><Pill tone="warn" className="px-1.5 text-xs">Sample</Pill></span></Tip></TipProvider>;
+  return <TipProvider><Tip tip={SAMPLE_TIP} focusable><span className="inline-flex rounded-lg outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50" data-sample-mark><Pill tone="warn" className="px-1.5 text-xs">Sample</Pill></span></Tip></TipProvider>;
 }
 const Outcome = ({ code }: { code: string }) => <><span className="font-medium" data-outcome={code}>{words(code)}</span> <SampleMark /></>;
 
@@ -119,7 +119,7 @@ export function CaseDecisionPanel({ caseId }: { caseId: string }) {
       <header className="flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-border px-4 py-3">
         <h2 id="case-decision-h" ref={heading} tabIndex={-1} className="text-base font-semibold outline-none">Decision and closing</h2>
         <p className="min-w-0 basis-full text-sm text-text-muted sm:basis-0 sm:flex-1">Record IRCC's decision on each submitted filing, then close the case. Before any decision, the case can be withdrawn.</p>
-        {me.data ? <TipProvider><Tip tip="Decisions use your firm staff sign-in." focusable><span className="rounded-md text-sm text-text-muted outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50" data-decision-signed-in>Signed in as <span className="font-medium text-text">{me.data.displayName}</span> (firm staff)</span></Tip></TipProvider> : null}
+        {me.data ? <TipProvider><Tip tip="Decisions use your firm staff sign-in." focusable><span className="rounded-lg text-sm text-text-muted outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50" data-decision-signed-in>Signed in as <span className="font-medium text-text">{me.data.displayName}</span> (firm staff)</span></Tip></TipProvider> : null}
       </header>
       {!token ? (
         <div className="space-y-3 px-4 py-3" data-decision-no-session>
