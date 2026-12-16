@@ -18,13 +18,14 @@ import { historyGaps, type Period } from "../../../../contracts/history";
 import { EmployerCaseSource, LINKED_FILE, type EmployerLink } from "./employer";
 import { HouseholdReads, ScopeTag } from "./scope-tag"; // C3.16
 import { DocumentsButton } from "./documents-drawer"; // C6.5 part 2b
-import { ADDRESS_BOXES, caseName, listHeadOf, owedLater, fillsText, groupLabel, inSentence, type QuestionnaireView, type ViewAnswer, type ViewCheck, type ViewQuestion, type ViewSection } from "../../../contracts/runtime";
+import { ADDRESS_BOXES, ADDRESS_NEEDS, caseName, listHeadOf, owedLater, fillsText, groupLabel, inSentence, type QuestionnaireView, type ViewAnswer, type ViewCheck, type ViewQuestion, type ViewSection } from "../../../contracts/runtime";
 import type { ProgressOnly } from "../../../contracts/person-link";
 import { PrincipalPersonLine, PrivateProgress, usePeoplePrivacy } from "./privacy"; // C6.16
 import { HandOff, handName, handedFrom } from "./hand-off"; // BK-4c
 import { isFirmStaff } from "@/lib/simulated-people"; // BK-4c
 import { TRAVEL_DOCUMENT_LINE } from "../../../engine/runtime/country-lists"; // PL-16
 import { personRank } from "../../../engine/runtime/person-rank"; // QA439-DECIDERS-FIRST: one order with the engine
+import { invalidBoxes } from "./minor-batch-b";   // MINOR-BATCH-B: QA-1320
 import { HelpTip } from "@/modules/platform/help/help-tip";   // PL-9: the "?" beside this step
 
 /** PL-16 (review round 2 N2): a saved answer not on the pick list. A passport read's code ("ISR") is shown by its country's name; anything else is named as off the list, short enough for a phone. */
@@ -313,6 +314,9 @@ export function QuestionField({ q, draft, onChange, errors, warnings = [], idBas
   }
   if (k === "date" || k === "month" || k === "address" || k === "phone") {
     const p = (draft ?? {}) as Parts, set = (part: string, v: string) => onChange({ ...p, [part]: v });
+    // QA-1320: an address problem marks only the box it is about (the engine's problem_parts, or "Enter the <box>."); a
+    // problem of the whole question marks every box.
+    const bad = k === "address" ? invalidBoxes(errors, q.answer?.problem_parts, ADDRESS_NEEDS) : null, boxBad = (part: string) => invalid && (!bad || bad.has(part));
     const parts: [string, string, string][] = k === "date" ? [["d", "Day", "w-16"], ["m", "Month", "w-16"], ["y", "Year", "w-24"]] : k === "month" ? [["m", "Month", "w-16"], ["y", "Year", "w-24"]]
       : k === "phone" ? [["country_code", "Country code", "w-28"], ["number", "Number", "flex-1 min-w-40"]] : addressBoxes(q).map(([a, b]) => [a, b, a === "street_name" || a === "city" || a === "country" ? "w-full" : "w-full sm:w-[calc(50%-0.25rem)]"]);
     const example = k === "date" ? "For example, 14 6 2019" : k === "month" ? "For example, 6 2019" : k === "phone" ? "Country code without +, for example 91; then the number" : null;
@@ -324,7 +328,7 @@ export function QuestionField({ q, draft, onChange, errors, warnings = [], idBas
           {parts.map(([part, l, w]) => (
             <label key={part} className={cn("flex flex-col gap-1 text-xs text-text-muted", w)}>
               {l}
-              <Input value={p[part] ?? ""} onChange={(e) => set(part, e.target.value)} aria-invalid={invalid || undefined} className="h-10 text-base sm:h-9 sm:text-sm"
+              <Input value={p[part] ?? ""} onChange={(e) => set(part, e.target.value)} aria-invalid={boxBad(part) || undefined} aria-describedby={bad?.has(part) ? noteId : undefined} className="h-10 text-base sm:h-9 sm:text-sm"
                 inputMode={k === "date" || k === "month" || part === "country_code" || part === "number" ? "numeric" : undefined} autoComplete="off" maxLength={k === "date" || k === "month" ? (part === "y" ? 4 : 2) : undefined} list={part === "country" ? listId : undefined} />
             </label>
           ))}

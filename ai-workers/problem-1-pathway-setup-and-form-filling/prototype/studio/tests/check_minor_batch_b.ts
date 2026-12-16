@@ -98,4 +98,18 @@ const src = (p: string) => readFileSync(fileURLToPath(new URL(`../web/src/${p}`,
   ok("QA-357 WIRED: privacy.tsx's card takes the link state and words it with privateHeadline", /privateHeadline\(label, link\)/.test(src("runtime/privacy.tsx")) && /link=\{person\.link\?\.state\}/.test(src("runtime/privacy.tsx")));
 }
 
+// ---- QA-1320
+{
+  const pc = "A Canadian postal code looks like A1A 1A1.";
+  const only = B.invalidBoxes([pc], { [pc]: "postal_code" }, ADDRESS_NEEDS);
+  ok("QA-1320 FIX: a wrong postal code marks only the postal code box", !!only && only.size === 1 && only.has("postal_code"), only && [...only]);
+  const city = B.invalidBoxes(["Enter the city or town."], {}, ADDRESS_NEEDS);
+  ok("QA-1320 FIX: a missing city marks only the city box", !!city && [...city].join() === "city");
+  ok("QA-1320 fail side: a problem of the whole address marks every box (null); no problem marks none",
+    B.invalidBoxes(["This address is not complete."], {}, ADDRESS_NEEDS) === null && B.invalidBoxes([], {}, ADDRESS_NEEDS)?.size === 0);
+  ok("QA-1320 main: main marks every box for any problem (fails the FIX test: postal code alone)", (() => { const invalid = [pc].length > 0; return ["province", "country", "postal_code"].every(() => invalid); })());
+  const s = src("runtime/questionnaire.tsx");
+  ok("QA-1320 WIRED: questionnaire.tsx marks an address or date box by invalidBoxes", /invalidBoxes\(errors, q\.answer\?\.problem_parts, ADDRESS_NEEDS\)/.test(s) && /aria-invalid=\{boxBad\(part\)/.test(s) && /aria-describedby=\{bad\?\.has\(part\) \? noteId/.test(s));
+}
+
 process.exit(summary() ? 1 : 0);

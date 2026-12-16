@@ -67,3 +67,17 @@ export function privateHeadline(label: string, linkState?: string | null): { wor
   return { words: answering ? `${label} is answering on their own link` : `${label}'s answers are private to them and the firm`, answering };
 }
 
+// ---- QA-1320
+/** QA-1320: the boxes of an address marked invalid: only the boxes the problems name (the engine's `problem_parts`, or
+ *  "Enter the <box word>."), or every box when a problem is about the whole address (null). */
+export function invalidBoxes(errors: string[], problemParts: Record<string, string> | null | undefined, needs: readonly (readonly [string, string])[]): Set<string> | null {
+  if (!errors.length) return new Set();
+  const boxes = new Set<string>();
+  for (const m of errors) {
+    const b = needs.find(([, word]) => m === `Enter the ${word}.`)?.[0] ?? problemParts?.[m];
+    if (!b) return null;
+    boxes.add(b);
+  }
+  return boxes;
+}
+
