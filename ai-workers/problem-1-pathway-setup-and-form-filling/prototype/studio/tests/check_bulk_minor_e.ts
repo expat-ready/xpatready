@@ -117,4 +117,16 @@ const at = (p: string) => readFileSync(fileURLToPath(new URL(`../${p}`, import.m
   ok("QA-1130 WIRED: the frame draws the brand as a link when it has a home (unchanged, components/frame.tsx)", /\{home \? <Link to=\{home\}/.test(at("web/src/components/frame.tsx")));
 }
 
+// ---- QA-368
+{
+  ok("QA-368 FIX: once the adult accepted their link, the principal's Resend says first that it ends the link in use",
+    /Resend sends a new link to p•••@example\.com: the one Sample Partner uses stops working/.test(E.resendEndsLinkWords("Sample Partner", { state: "accepted" }, "new", "p•••@example.com") ?? ""));
+  ok("QA-368 fail side: no such words while the link is only sent, or when Resend keeps the link working (\"same\")",
+    E.resendEndsLinkWords("Sample Partner", { state: "sent" }, "new", "p•••") === null && E.resendEndsLinkWords("Sample Partner", { state: "accepted" }, "same", "p•••") === null && E.resendEndsLinkWords("Sample Partner", null, "new", "p•••") === null);
+  const s = at("web/src/runtime/privacy.tsx");
+  ok("QA-368 WIRED: the principal's Resend opens a confirm when it ends the link (words shown before the press)",
+    /onClick=\{\(\) => \(ends \? setDialog\("resend"\) : resend\.mutate\(undefined\)\)\} data-resend>/.test(s) && /data-resend-ends>\{ends\}/.test(s) && /title=\{`Send \$\{person\.label\} a new link\?`\} description=\{ends\}/.test(s));
+  ok("QA-368 main: main's Resend sent at once with no words (fails the WIRED test)", !/onClick=\{\(\) => \(ends \?/.test("onClick={() => resend.mutate(undefined)}"));
+}
+
 process.exit(summary() ? 1 : 0);

@@ -9,6 +9,7 @@ import { Button, Dialog, Field, Input, Notice, Pill, Table, Textarea } from "@/c
 import { Tip, TipProvider } from "@/components/status";
 import { useRecording } from "@/lib/demo-chrome";   // IR-1
 import { privateHeadline } from "./minor-batch-b";   // MINOR-BATCH-B: QA-357
+import { resendEndsLinkWords } from "./minor-batch-e";   // BULK-MINOR-E: QA-368
 import { LINK_WORDS, resendWords, type PeoplePrivacy, type PersonPrivacy, type ProgressOnly } from "../../../contracts/person-link";
 
 export const usePeoplePrivacy = (caseId: string | null) => useApi<PeoplePrivacy>(["runtime", "privacy", caseId], caseId ? `/runtime/cases/${caseId}/people/privacy` : null);
@@ -112,16 +113,18 @@ function useResend(caseId: string, person: PersonPrivacy) {
 
 /** The principal's line under "About <person>" (layout §4, 390 px): Send to …, sent, progress only, taken back. */
 export function PrincipalPersonLine({ caseId, person }: { caseId: string; person: PersonPrivacy }) {
-  const [dialog, setDialog] = React.useState<"send" | "take" | null>(null);
+  const [dialog, setDialog] = React.useState<"send" | "take" | "resend" | null>(null);
   const resend = useResend(caseId, person);
   const l = person.link, live = person.can.take_back;
+  // QA-368: a Resend that ends the link the adult uses says so first, and asks.
+  const ends = resendEndsLinkWords(person.label, l, person.resend?.kind, person.resend?.to_masked ?? l?.email_masked ?? "their address");
   if (person.is_client) return null; // review M1: the case's client, whatever their role after Make principal
   if (!person.adult) return person.why_not && /date of birth/.test(person.why_not) ? <p className="mb-2 text-sm text-text-muted">{person.why_not}</p> : null;
   // Resend goes to the newest address (the kept one once accepted, or the one staff set after it, QA-359); another
   // address only before acceptance (BR-3).
   const actions = (
     <div className="mt-3 flex flex-wrap gap-2">
-      {l && person.resend?.kind !== "firm" ? <Button size="sm" variant="secondary" className="h-10" busy={resend.isPending} onClick={() => resend.mutate(undefined)}><RotateCcw aria-hidden />Resend</Button> : null}
+      {l && person.resend?.kind !== "firm" ? <Button size="sm" variant="secondary" className="h-10" busy={resend.isPending} onClick={() => (ends ? setDialog("resend") : resend.mutate(undefined))} data-resend><RotateCcw aria-hidden />Resend</Button> : null}
       {l && !person.kept_masked && person.can.send ? <Button size="sm" variant="ghost" className="h-10" onClick={() => setDialog("send")}>Send to another address…</Button> : null}
       {live ? <Button size="sm" variant="ghost" className="h-10" onClick={() => setDialog("take")}><Undo2 aria-hidden />Take back</Button> : null}
     </div>
@@ -131,6 +134,7 @@ export function PrincipalPersonLine({ caseId, person }: { caseId: string; person
     <PrivateProgress label={person.label} progress={person.progress} link={person.link?.state}>
       {l?.principal_words ? <p className="mt-2 text-sm text-text-muted">{l.principal_words}{person.resend?.kind === "firm" ? "" : ` You can resend it to ${person.resend?.to_masked ?? l.email_masked}, or ask the firm.`}</p> : null}
       {resendOf(person).where ? <p className="mt-2 text-sm text-text-muted" data-resend-where>{resendOf(person).where}</p> : null}
+      {ends ? <p className="mt-2 text-sm text-text-muted" data-resend-ends>{ends}</p> : null}
       {actions}
     </PrivateProgress>
   );
@@ -154,6 +158,10 @@ export function PrincipalPersonLine({ caseId, person }: { caseId: string; person
       {body}
       {dialog === "send" ? <SendDialog caseId={caseId} person={person} mode="send" close={() => setDialog(null)} /> : null}
       {dialog === "take" ? <TakeBackDialog caseId={caseId} person={person} staff={false} close={() => setDialog(null)} /> : null}
+      {dialog === "resend" && ends ? (
+        <Dialog open onOpenChange={(o) => { if (!o) setDialog(null); }} title={`Send ${person.label} a new link?`} description={ends}
+          footer={<><Button variant="ghost" onClick={() => setDialog(null)}>Keep the link</Button><Button busy={resend.isPending} onClick={() => resend.mutate(undefined, { onSettled: () => setDialog(null) })} data-confirm-resend><RotateCcw aria-hidden />Send a new link</Button></>} />
+      ) : null}
     </div>
   );
 }

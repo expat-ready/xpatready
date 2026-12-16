@@ -52,3 +52,10 @@ export function reapproveWords(forms: { withdrawn_words?: string | null }[]): st
     ? `Re-approve ${n} form${s} with the file now filed` : `Re-approve ${n} changed form${s}`;
 }
 
+// ---- QA-368
+/** QA-368: the principal's Resend once the adult accepted their link (the server's kind "new") sends a new link that ends
+ *  the one in use: the words say so before the press, and a confirm asks first. Null when Resend keeps the link working. */
+export function resendEndsLinkWords(label: string, link: { state: string } | null | undefined, kind: string | undefined, toMasked: string): string | null {
+  if (!link || link.state !== "accepted" || (kind ?? "new") !== "new") return null;
+  return `${label} is using their link. Resend sends a new link to ${toMasked}: the one ${label} uses stops working, and they enter a new code.`;
+}
