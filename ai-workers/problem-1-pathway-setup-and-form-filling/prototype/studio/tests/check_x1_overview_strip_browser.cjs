@@ -89,7 +89,7 @@ const step = (name, ok, detail) => { ok ? pass++ : fail++; console.log(`${ok ? "
   const sv = sql("select id from combination where combination_key='sv.super_visa'");
   await openOverview(sv);
   const [svPagesA, svA] = (await rows());
-  step("C11.10 X1 C3 (PL-19): the pages step says its item no page offers yet, is not ● next and is not a link", svPagesA.mark !== "next" && /no page offers this yet/.test(svPagesA.open) && await p.locator('[data-step-row="pages"] a[data-open-item]').count() === 0, svPagesA);
+  step("C11.10 X1 C3 (PL-19): the pages step says its item no page offers yet, is not ● next and is not a link", svPagesA.mark !== "next" && /\(available in a later update\)/.test(svPagesA.open) && !/no page offers/.test(svPagesA.open) && await p.locator('[data-step-row="pages"] a[data-open-item]').count() === 0, svPagesA);
   step("C11.10 X1 C3 (P-176): to the configuration author, the people step is ● next, theirs to do (no 'Waiting')", svA.mark === "next" && !/Waiting for/.test(svA.summary), svA);
   await p.screenshot({ path: path.join(SHOTS, "02-overview-waiting-author-1440.png"), fullPage: true });
   await actAs("user-C"); await openOverview(sv);
