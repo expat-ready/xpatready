@@ -237,7 +237,7 @@ try {
   ok("CORP-FILTERS DW3 pass: All drops the kind from the Cases address and counts every case", !!(await count("[data-case-count]", `${CASES.all} cases shown`)) && kindIn() === null, p.url());
   // At risk under a kind (breaker M2, m1): the list and the button's count are that kind's at-risk cases.
   const riskRows = async () => p.locator("[data-at-risk-row]").evaluateAll((rs) => rs.map((r) => r.getAttribute("data-at-risk-row") ?? ""));
-  const riskButton = async () => (await p.locator("[data-case-filter-at-risk]").innerText()).trim();
+  const riskButton = async () => (await p.locator("[data-case-filter-at-risk]").innerText()).replace(/\s+/g, " ").trim();   // the count keeps its own room (m4)
   const idReads: string[] = [];
   p.on("request", (r) => { const u = new URL(r.url()); if (u.pathname === "/api/runtime/cases" && u.searchParams.has("ids")) idReads.push(u.search); });
   await p.goto(`${BASE}/cases?filter=at-risk&kind=corporate`);
