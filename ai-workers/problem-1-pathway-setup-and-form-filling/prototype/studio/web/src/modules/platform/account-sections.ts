@@ -1,7 +1,7 @@
 // PF-6 part 1: the staff menu's own entries, one per line (ADOPT-05: each names its group; nav-config.ts draws them). A later row adds its own entry here (FO-3st2's Availability,
 // PF-6 part 2's Team, Licences and Security, FO-3s5) and never edits PlatformFrame. No imports, so a test reads it in Node.
 /** ADOPT-05 (CR-870): the staff menu's four groups, in this order; nav-config.ts draws them. */
-export type NavGroupId = "work" | "clients" | "firm" | "account";
+export type NavGroupId = "work" | "clients" | "corporate" /* CORP-NAV (P-1040) */ | "firm" | "account";
 export type AccountSection = { label: string; path: string; /** ADOPT-05: the menu group the entry sits in. */ group: NavGroupId; /** The permission key a person needs to see the entry; null: everyone; a list (PF-11s): any one of them. */ key: string | readonly string[] | null;
   /** PF-29f p4 (BR-12): a count PlatformFrame draws beside the entry; "tasks-badge" is the unassigned work this person can reassign. */ count?: "tasks-badge" };
 

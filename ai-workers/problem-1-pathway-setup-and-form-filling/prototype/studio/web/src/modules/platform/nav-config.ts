@@ -4,17 +4,20 @@
 // stay in their two lists (ACCOUNT_SECTIONS, WORK_MENU), each naming its group; key rules are visibleSections, unchanged.
 // Relative imports only, so a Node check reads it (tests/check_adopt05_nav_shell_browser.ts).
 import { ACCOUNT_SECTIONS, visibleSections, type AccountSection, type NavGroupId } from "./account-sections.ts";
-import { WORK_MENU, type WorkLink } from "./home/release-one-menu.ts";
+import { CORPORATE_MENU, WORK_MENU, type WorkLink } from "./home/release-one-menu.ts";
 import { hubPaths, hubSectionOf, normPath, SETTINGS_PATH, underSettings } from "./settings/hub-sections.ts";   // ADOPT-13
 
 export type NavGroup = { id: NavGroupId; label: string;
   /** The group's own first page: the crumb trail's first crumb links here; null: plain words. */ home: string | null;
   /** Inside the group, which list's entries come first; each list keeps its own order (challenge M1). */ first: "account" | "work" };
 
-/** The four groups, in menu order (the Demo group is the frame's own, unchanged). */
+/** The groups, in menu order (the Demo group is the frame's own, unchanged). */
 export const NAV_GROUPS: readonly NavGroup[] = [
   { id: "work", label: "Work", home: "/home", first: "account" },
   { id: "clients", label: "Clients and cases", home: "/clients", first: "work" },
+  // CORP-NAV (P-1040): the optional corporate module's section; it has an entry only when the firm's plan includes it
+  // (the frame passes workMenu(true)), and a group with no entry is left out (BR-3).
+  { id: "corporate", label: "Corporate", home: "/corporate/employers", first: "work" },
   // QA-1315 (Lead 3, 15 Dec; amends ADOPT-13 Q3): the group is "Firm", so the side menu never shows a "Settings" group
   // holding one "Settings" entry; the entry, the hub's heading and the crumb keep the one name "Settings".
   { id: "firm", label: "Firm", home: SETTINGS_PATH, first: "account" },
@@ -44,7 +47,7 @@ export function navSections(keys: readonly string[], account: readonly AccountSe
 
 /** The group of the page at this address: its own entry, else the entry whose address it sits under (/platform/offices/x
  *  is Offices); null when no entry matches. */
-export function groupOf(pathname: string, account: readonly AccountSection[] = ACCOUNT_SECTIONS, work: readonly WorkLink[] = WORK_MENU): NavGroup | null {
+export function groupOf(pathname: string, account: readonly AccountSection[] = ACCOUNT_SECTIONS, work: readonly WorkLink[] = [...WORK_MENU, ...CORPORATE_MENU]): NavGroup | null {
   const all = [...account.map(fromAccount), ...work.map(fromWork)];
   const hit = all.find((e) => e.to === pathname) ?? all.filter((e) => pathname.startsWith(`${e.to}/`)).sort((x, y) => y.to.length - x.to.length)[0];
   return hit ? NAV_GROUPS.find((g) => g.id === hit.group) ?? null : null;
