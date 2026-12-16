@@ -5,7 +5,7 @@ Gate files (`.mergify.yml`, `.github/workflows/ci.yml`, `product/tools/`): **the
 ## Read this first: one step for the founder, and three things the measurements changed
 **Step for the founder, in the same sitting as the merge: set the repository variable `SHARDS` to 48, or delete it** (GitHub, Settings, Secrets and variables, Actions, Variables). The records say it was set to 24 on 21 Nov (`product/history/STATE-2026-11-21-1650-lead15s3-lead15-since-early.md`: "16:1x SHARDS=24"), and no later record says it was deleted; I could not read it (the Actions variables API is closed to this session). The variable overrides the default, and 24 is a valid value, so **if it stays at 24 this PR halves the batches at once and the parts stay at 24: slower, not faster.**
 
-1. **The slowest part will probably miss the 22-minute target at first (about 25 min); the average meets it (about 21 to 22 min).** The brief's formula (46,835 s ÷ N + 250 s) understates the work: on run 49727011101 the 24 suite steps took 56,887 s, 1.25 times the table, and the set-up was 120 s a part, not 250. Getting every part under 22 min needs about 57 to 60 parts, and that many only fits under the 180-job cap with one batch at a time.
+1. **The slowest part will probably miss the 22-minute target at first (about 26 to 29 min); the average meets it (about 21 to 22 min).** The brief's formula (46,835 s ÷ N + 250 s) understates the work: on run 49727011101 the 24 suite steps took 56,887 s, 1.25 times the table, and the set-up was 120 s a part, not 250. Getting every part under 22 min needs about 57 to 60 parts, and that many only fits under the 180-job cap with one batch at a time.
 2. **The whole batch check will not go under about 35 minutes with this change alone.** Job `kind` takes 4 min before any part starts (its quarantine step runs 192 s against a 3-minute limit, see "Found on the way"), and the slowest `regression` job took 25.8 and 30.1 min on the two runs. Splitting `regression` is outside this brief's files.
 3. **A records scope cannot hold `qa/` or `screens/` records.** 162 of 171 code PRs merged since 13 Dec carry a `qa/` record (their PR-body and review files), so a scope over all records would put nearly every code batch in one lane. The scope here names only the records that records PRs alone change. It covers 52 of the last 101 records-only PRs; the other 49 (mostly `qa/`-only) stay as they are today.
 
@@ -17,9 +17,8 @@ Three files are outside the brief's "Touches" list: `product/tools/flaky.mjs` an
 3. **Scope `records`** (`.mergify.yml`, `scopes.source.files`): `product/*.md` and `product/rules/**`. Mergify's documented setting, no script.
 4. **`flaky.mjs` reads parts 1 to 48** (it read 1 to 24: the constant `PARTS` and three copies of the same regex). Without this, a suite that passes only on retry in parts 25 to 48 would never be quarantined. `check-flaky.sh` deals the real suite set into 48 parts as well as 1, 2 and 24, and its wording follows.
    **It also downloads the retry records 8 at a time** (reviewer round 1, finding 2). One at a time, the step "flaky suites to quarantine" in job `kind` ran 192 s against its 3-minute limit on run 49727011101 (05:31:19 to 05:34:31 UTC), so it looks as if no batch got a quarantine list, and 48 parts would have made it longer. The listing is unchanged (one call a part, 0.6 s each measured here: about 30 s for 48); the downloads (23 records for one part's name today, so about 550 in all) now go 40 to one `curl --parallel --parallel-max 8`, the token on stdin as before. New test in `check-flaky.sh`: a made-up API with 48 parts and 46 records; 48 list calls, 46 downloads, each once and with the token; the suite retried in two runs is listed, the one retried in a single run is not. Not measured: the step's time on GitHub (the first code batch after the merge shows it; I could not read the step's log, the log API is closed to this session).
-6. **`nightly.yml`: one comment.** It said the nightly follows `ci.yml`'s default of 24; it now says the nightly stays at 24 on purpose (once a night; its floor is the longest suite, about 20 min). No behaviour changes.
 5. **`skip_intermediate_results: true`** under `merge_queue`: the comment and the line are #7009's (branch `lead/mergify-window-1214`, commit 740ea20a), word for word, plus one line saying #7009 closed unmerged.
-
+6. **`nightly.yml`: one comment.** It said the nightly follows `ci.yml`'s default of 24; it now says the nightly stays at 24 on purpose (once a night; its floor is the longest suite, about 20 min). No behaviour changes.
 7. **Three self-tests join the tools' list in job `fast`** (the tech lead, Lead 2, relayed by the Founder desk, from #7358's question 3): `bash product/tools/switch.sh --self-test`, `python3 -I product/tools/start-cap-guard.py --self-test`, `python3 -I product/tools/lab-cap.py --self-test` (`-I` as the list's other Python lines).
    **Order: #7358 merges first.** On main today `switch.sh` has no `--self-test` (it prints its usage, exit 2); #7358 adds it. Until #7358 is on main, this PR's `ci` is red at that line. On #7358's head 4621a5fd, in a scratch copy: 24 passed, 13 passed and 22 passed, 0 failed, exit 0 each. On main the other two pass already (exit 0).
 
@@ -44,11 +43,11 @@ The 1,000-run window is 65 minutes of one morning: it is the peak I could measur
 - **Today:** (24 + 12) × 4 = 144; 144 + 56 = **200, over the cap**. This fits what the batches show: 4 s of machine wait on a quiet run, but 1 green batch in 10 takes over 134 min.
 - **This PR:** (48 + 12) × 2 = 120; 120 + 56 = **176**.
 - Expected part time at 48, by the brief's formula: 46,835 ÷ 48 + 250 = **1,226 s = 20.4 min**.
-- Expected part time at 48, from the measured run: 56,887 ÷ 48 + 120 = **1,305 s = 21.8 min** on average. The deal is even by the table (950 to 951 s a part), but on the two runs the slowest part ran 1.2 to 1.3 times the average, so expect the slowest near **25 to 27 min**.
+- Expected part time at 48, from the measured run: 56,887 ÷ 48 + 120 = **1,305 s = 21.8 min** on average. The deal is even by the table (950 to 951 s a part), but on the two runs the slowest part ran 1.2 to 1.3 times the average, so expect the slowest near **26 to 29 min**.
 - Other choices under the same cap: 3 at once allows 29 parts (about 41 min for the slowest part); 2 at once allows up to 50; 1 at once allows up to 112, and 60 would give about 18 min average, 21 for the slowest.
 - **Not in the 176** (reviewer round 1, finding 4): a records or pipeline batch takes one of the 2 places while it runs (a few minutes, 2 to 5 jobs), so 3.4 code batches an hour below is the most, not the expected number; a full run by hand (CI-PRE) asks for 60 jobs now, 36 before; the nightly (24 parts, 20:23 UTC) was outside the measured hour.
 
-**What it should give:** a code batch in about 35 min (4 min `kind` + up to 30 min `regression`; parts about 22 to 27 min) against a median 58 today, and no more waits for machines. Two batches at once at 35 min is about 3.4 code batches an hour; the last 2.5 days ran 2.3 green code batches an hour (141 in 60.6 h).
+**What it should give:** a code batch in about 35 min (4 min `kind` + up to 30 min `regression`; parts about 22 to 29 min) against a median 58 today, and no more waits for machines. Two batches at once at 35 min is about 3.4 code batches an hour; the last 2.5 days ran 2.3 green code batches an hour (141 in 60.6 h).
 
 **What it costs:** half the batches at once. If the queue is deep and machines are free, 2 holds it back where 4 would not.
 
@@ -67,7 +66,7 @@ The 1,000-run window is 65 minutes of one morning: it is the peak I could measur
 |---|---|---|
 | `product/tools/check-mergify-scopes.sh` | 0 | PASS queue rules (check-queue-rules.py, B119, OS-50): 187 passed, 0 failed |
 | `product/screens/B119/check-queue-rules.py` | 0 | 187 passed, 0 failed |
-| `product/tools/check-flaky.sh` | 0 | 92 passed, 0 failed (90 before: the 48-part deal and the download test are new) |
+| `product/tools/check-flaky.sh` | 0 | 92 passed, 0 failed (90 before: the 48-part deal and the download test are new). The download test proves every record arrives once with the token and parts 25 to 48 are read; it does not prove the downloads overlap. |
 | `node product/tools/flaky.mjs --self-test` | 0 | 14 passed, 0 failed |
 | `product/tools/check-queue-run-scope.sh` | 0 | PASS records rules skipped in merge-queue runs |
 | `product/tools/check-full-suites-when.sh` | 0 | 24 passed, 0 failed |

@@ -208,6 +208,7 @@ function fetchEvents(since, parts = PARTS) {
     }
     // 16 Dec (the speed change, review finding 2): the records are downloaded 8 at a time, 40 to one curl. One at a time,
     // ~550 records of 24 parts took the step's whole 3 minutes (run 49727011101: 192 s), so no batch got a quarantine list.
+    const seen = new Set(), uniq = want.filter((a) => !seen.has(a.id) && seen.add(a.id)); want.length = 0; want.push(...uniq);   // a page shift can repeat an artifact
     for (let i = 0; i < want.length; i += 40) curlMany(want.slice(i, i + 40).map((a) => [a.archive_download_url, join(dir, `${a.id}.zip`)]), tok);
     for (const a of want) {
       const text = execFileSync("unzip", ["-p", join(dir, `${a.id}.zip`), "retries.tsv"], { encoding: "utf8" });

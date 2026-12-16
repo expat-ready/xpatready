@@ -188,11 +188,11 @@ const s = http.createServer((q, r) => {
 s.listen(0, "127.0.0.1", function () { PORT = this.address().port; fs.writeFileSync(`${dir}/port`, String(PORT)); });
 JS
 node "$W/par/api.cjs" "$W/par" "$NOWISO" & PARPID=$!
-for _ in 1 2 3 4 5 6 7 8 9 10; do [ -s "$W/par/port" ] && break; sleep 0.2; done
+for _ in $(seq 1 25); do [ -s "$W/par/port" ] && break; sleep 0.2; done
 : > "$W/par/ledger.tsv"
 pq=$(GITHUB_TOKEN=tok-x GITHUB_REPOSITORY=o/r GITHUB_API_URL="http://127.0.0.1:$(cat "$W/par/port" 2>/dev/null)" timeout 60 node "$T/flaky.mjs" quarantine --ledger "$W/par/ledger.tsv" 2> "$W/par/q.err"); pc=$?
 kill "$PARPID" 2>/dev/null; wait "$PARPID" 2>/dev/null
-ok "16 Dec: the quarantine list reads parts 1..48 and downloads the records several at a time (48 list calls, 46 downloads, each once and with the token; a suite retried in runs of parts 30 and 48 is listed, one retried in a single run is not)" "$([ "$pc" = 0 ] && grep -q '^check_par_x\.ts|' <<< "${pq// /$'\n'}" && ! grep -q 'check_par_other' <<< "$pq" && node -e 'const l=require("fs").readFileSync(process.argv[1],"utf8").trim().split("\n").map(JSON.parse); const z=l.filter(x=>x.u.startsWith("/zip/")), a=l.filter(x=>x.u.includes("/actions/artifacts")); process.exit(z.length===46 && new Set(z.map(x=>x.u)).size===46 && a.length===48 && a.some(x=>x.u.includes("suite-retries-48&")) && l.every(x=>x.a==="Bearer tok-x")?0:1)' "$W/par/hits.jsonl" && echo 1)" "exit $pc; stdout '$pq'; $(head -3 "$W/par/q.err")"
+ok "16 Dec: the quarantine list reads parts 1..48 and downloads every record through the several-at-a-time call (48 list calls, 46 downloads, each once and with the token; a suite retried in runs of parts 30 and 48 is listed, one retried in a single run is not)" "$([ "$pc" = 0 ] && grep -q '^check_par_x\.ts|' <<< "${pq// /$'\n'}" && ! grep -q 'check_par_other' <<< "$pq" && node -e 'const l=require("fs").readFileSync(process.argv[1],"utf8").trim().split("\n").map(JSON.parse); const z=l.filter(x=>x.u.startsWith("/zip/")), a=l.filter(x=>x.u.includes("/actions/artifacts")); process.exit(z.length===46 && new Set(z.map(x=>x.u)).size===46 && a.length===48 && a.some(x=>x.u.includes("suite-retries-48&")) && l.every(x=>x.a==="Bearer tok-x")?0:1)' "$W/par/hits.jsonl" && echo 1)" "exit $pc; stdout '$pq'; $(head -3 "$W/par/q.err")"
 
 # 5f. A pass on retry is never remembered green by CI memory (P-371 (3), tools/ci-memory.mjs): the next push runs it again.
 if [ -f "$T/ci-memory.mjs" ]; then
