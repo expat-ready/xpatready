@@ -158,6 +158,8 @@ export const SIGN_IN_WORDS = {
   refused: "That didn't work. If you're sure of your password, wait 15 minutes and try again.",
   code: "That code didn't work. Check the code in your authenticator app and try again.",
   expired: "That took too long. Start again.",
+  // QA-832: the attempt ended by its wrong codes says so, not the timeout's words (same code, so the page starts again).
+  wrongCodes: "Too many wrong codes. Start again.",
   slow: "Too many sign-in tries from here. Wait 15 minutes and try again.",
   codes: "Too many wrong codes. Wait 15 minutes, then sign in again.",
   inactive: "This staff account is not active. Ask your firm's Owner or Admin.",
@@ -167,6 +169,7 @@ const slow = (detail: string) => problem(429, "Too many tries", detail, { code: 
 /** A provider error thrown before Cognito checked the password or code: busy (a throttle), or this server's access refused. */
 const notChecked = (e: unknown) => { const c = (e as { getResponse?: () => { code?: unknown } })?.getResponse?.()?.code; return c === "SIGN_IN_PROVIDER_BUSY" || c === "SIGN_IN_NOT_SET_UP"; };
 const expired = () => unauthorized(SIGN_IN_WORDS.expired, "ATTEMPT_EXPIRED");
+const endedByCodes = () => unauthorized(SIGN_IN_WORDS.wrongCodes, "ATTEMPT_EXPIRED");
 /** PF-4br part 1: a signed-in answer's session, for the refresh cookie: the staff member and Cognito's refresh token (null on
  *  the stand-in). Held beside the answer object, so it can never be serialized into the answer. */
 /** PF-4bp part 4 (concept M2): `client` "passkey" names the staff pool's Passkey client, whose refresh token refreshes only
@@ -283,7 +286,7 @@ export class SignInDoor {
       // QA-833 (Lead 6 on #4738): a wrong or old code writes one refusal line, as a wrong password does; never the code itself.
       const who = await this.personOf(a.p);
       if (who) await this.refusedLine(who, r.why === "old-code" ? "old_code" : "wrong_code");
-      if (tries.n >= LIMITS.codesPerAttempt) { this.usedNonces.set(a.n, a.x); return expired(); }
+      if (tries.n >= LIMITS.codesPerAttempt) { this.usedNonces.set(a.n, a.x); return endedByCodes(); }
       return problem(401, "Code not accepted", SIGN_IN_WORDS.code, { code: "CODE_REFUSED" });
     }
     if (this.usedNonces.has(a.n)) return expired();   // a parallel try on this attempt signed in first

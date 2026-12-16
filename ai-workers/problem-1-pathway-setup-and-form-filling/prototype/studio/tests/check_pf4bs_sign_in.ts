@@ -211,6 +211,9 @@ try {
   for (let i = 0; i < SI.LIMITS.codesPerAttempt; i++) last = await code(tAttempt, wrongOf(T.id));
   const afterCodes = await code(tAttempt, codeOf(T.id));
   ok(`PF-4bs DW3 fail: the ${SI.LIMITS.codesPerAttempt}th wrong code ends the attempt (401 ATTEMPT_EXPIRED), and the right code after it is refused`, last.status === 401 && last.body.code === "ATTEMPT_EXPIRED" && afterCodes.status === 401 && afterCodes.body.code === "ATTEMPT_EXPIRED", [last.body, afterCodes.body]);
+  // QA-832: the answer that ends the attempt names its cause (too many wrong codes), never the timeout's words.
+  ok(`QA-832 fail: the ${SI.LIMITS.codesPerAttempt}th wrong code says "Too many wrong codes. Start again.", not "That took too long."`,
+    last.body?.detail === "Too many wrong codes. Start again." && !/took too long/.test(String(last.body?.detail)), last.body);
   for (let i = SI.LIMITS.codesPerAttempt; i < SI.LIMITS.codesPerPerson; i++) await code((await signIn(T.email)).body.attempt, wrongOf(T.id));
   const fresh = await signIn(T.email), personSlow = await code(fresh.body.attempt, codeOf(T.id));
   ok(`PF-4bs DW3 fail (review M2): after ${SI.LIMITS.codesPerPerson} wrong codes for one person across new attempts, even the right code → 429 TOO_MANY_TRIES`, personSlow.status === 429 && personSlow.body.detail === SI.SIGN_IN_WORDS.codes, personSlow.body);
