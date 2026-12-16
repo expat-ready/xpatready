@@ -1,0 +1,9 @@
+1111/1122 case page @375 filled buttons: ["Prepare the forms=32","Ready to file=32","Record the submission…=32","Next=36","Next=36","Next=36"]
+1129 phone numbers on the case page: ["1000000001","1000000002","1000000003","4165550100"]
+1111 programs @375 filled buttons: ["Add combination=36","Open=32","Open=32","Open=32","Open=32","Open=32"]
+combination link: null
+1331 header leaves @390: [{"t":"Sample immigration firm","sw":0,"cw":0,"w":0},{"t":"Sample immigration firm","sw":165,"cw":88,"w":88},{"t":"Elena Marchetti","sw":104,"cw":6,"w":6}]
+1349 /_throw as the Owner: "Sample data · The people, firms, cases and prices here are made up, and nothing is a real application. Official values show their source.\nThis page could not be shown\n\nSomething went wrong on this pag"
+1330 after Sign out on the case: http://localhost:4474/cases/46ab2d3c-9ae1-4ed9-869c-4c6a1278244f "Sample data · The people, firms, cases and prices here are made up, and nothing is a real application. Official values show their source.\n\nCases\n\nCases\nClients\nActing as\nConfiguration author\nContent reviewer\nApprover\nCase officer\nRepresentative\nSecond representative\nFront office\nSolo representative\nClient A\nClient B\nSign-in page…\nSimulated\nBack\nCases\n›\nCase\nContent (as Configuration author)\n\nThis "
+1330 sign-in link: 0
+1349 /_throw signed out: "This page could not be shown\n\nSomething went wrong on this page only; your other open items are as you left them.\n\nReload\nGo to the home page\n\nReference: 2026-1"
