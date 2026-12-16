@@ -145,12 +145,14 @@ try {
   }
   // ---------------------------------------------------------------------------------------------- N4: leaving an area
   {
-    const p = await tab({ actor: "user-O", staff: await firmToken() });
+    // QA-1302: a signed-in browser works cases in the firm's own frame, so the case area's own frame (and its "· Cases" tab
+    // name) is the local copy's simulated one: walked with no one signed in, leaving for the staff pages (their sign-in card).
+    const p = await tab({ actor: "user-O" });
     await p.goto(`${BASE}/cases`); await p.locator("main h1").first().waitFor({ timeout: 60_000 }); await p.waitForTimeout(300);
     const inCases = await p.title();
     await p.locator('header a[aria-label="Cases home"]').waitFor({ timeout: 30_000 });
     await p.evaluate(() => { history.pushState({}, "", "/home"); dispatchEvent(new PopStateEvent("popstate")); });
-    await p.locator("[data-home]").waitFor({ timeout: 60_000 }); await p.waitForTimeout(300);
+    await p.locator("[data-sign-in-card]").waitFor({ timeout: 60_000 }); await p.waitForTimeout(300);
     const after = await p.title();
     ok("BK-384 N4 pass (review I1): Cases → the staff Home gives the tab back the app's name, never \"ExpatReady · Cases\"", inCases === "ExpatReady · Cases" && after === "ExpatReady", { inCases, after });
     await p.context().close();
