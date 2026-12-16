@@ -67,4 +67,15 @@ const { ok, summary } = recorder();
   ok("QA-1251 fail: an open-cases Preview shows no people merge note (a case row never merges)", note !== undefined && note({ target: "case" }) === null && /mergeNoteOf\(b\)/.test(src("web/src/modules/platform/import/import-flow.tsx")));
 }
 
+// ---------------------------------------------------------------- QA-841 and QA-1280: two checks that depend on the clock or zone files
+{
+  const tk4 = src("tests/check_tk4_task_hosts.ts");
+  ok("QA-841: TK7 takes 22023 (no \"localtime\" in the server's zone files) as a refusal of the localtime row, and only that row",
+    /k === "localtime" && x === "22023"/.test(tk4) && !/every\(\(x\) => x === "23514"\), loose\)/.test(tk4));
+  const nt1 = src("tests/check_csnt1_timeline.ts"), lastPlanted = Math.max(...[...nt1.matchAll(/at: tA\((-?[\d_]+)\)/g)].map((m) => Number(m[1].replace(/_/g, ""))));
+  const next = /nextDay = new Date\(Date\.parse\(`\$\{(\w+)\}T00:00:00Z`\)/.exec(nt1)?.[1], from = new RegExp(`${next} = tA\\((-?[\\d_]+)\\)`).exec(nt1);
+  ok("QA-1280: DW14's \"later\" day starts after the latest planted line (+60 s), so a run at 23:59 UTC still finds none",
+    next !== "day" && !!from && Number(from[1].replace(/_/g, "")) >= lastPlanted, { next, from: from?.[1], lastPlanted });
+}
+
 process.exit(summary() ? 1 : 0);
