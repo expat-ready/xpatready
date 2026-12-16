@@ -205,7 +205,7 @@ function ItemCard({ item, jobId, locked }: { item: any; jobId: string; locked: b
       </div>
       {!decided && !locked ? (
         <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-border pt-3">
-          <Button size="sm" data-accept className="h-auto min-h-8 whitespace-normal text-left" aria-expanded={near ? mode === "why" : undefined} onClick={() => near ? setMode(mode === "why" ? null : "why") : decide.mutate({ decision: "ACCEPTED" })} busy={decide.isPending && !mode}>{rec?.action === "reuse" ? <GitMerge /> : <Plus />} {rec?.text ? recommendationWords(rec.text, meaningsOf(item)) : "Accept"}</Button>
+          <Button size="sm" data-accept className="h-auto min-h-8 max-w-full shrink whitespace-normal text-left" aria-expanded={near ? mode === "why" : undefined} onClick={() => near ? setMode(mode === "why" ? null : "why") : decide.mutate({ decision: "ACCEPTED" })} busy={decide.isPending && !mode}>{rec?.action === "reuse" ? <GitMerge /> : <Plus />} {rec?.text ? recommendationWords(rec.text, meaningsOf(item)) : "Accept"}</Button>
           <Button size="sm" variant="secondary" onClick={() => setMode(mode === "other" ? null : "other")}>Use another library field</Button>
           <Button size="sm" variant="secondary" data-new onClick={() => setMode(mode === "new" ? null : "new")}>{rec?.action !== "create_new" ? "Create a new shared field" : "Name it as a new shared field"}</Button>
           <Button size="sm" variant="ghost" onClick={() => setMode(mode === "return" ? null : "return")}><CornerUpLeft /> Return</Button>
