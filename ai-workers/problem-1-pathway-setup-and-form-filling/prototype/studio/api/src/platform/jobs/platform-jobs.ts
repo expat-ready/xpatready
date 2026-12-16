@@ -25,10 +25,13 @@ const SIGNALS = ["SIGTERM", "SIGINT"] as const;
 /** Optional: pg-boss options for this runner (a test passes pg-boss's TestClock as `clock`; the app passes none). */
 export const PLATFORM_JOBS_BOSS = "PF14_PLATFORM_JOBS_BOSS";
 
-/** Seconds between the worker's polls for new jobs. GOLDEN-PRIYA-WON (Lead 4 on #7442): 0.5 s (pg-boss's minimum) only where
- *  PLATFORM_ENVIRONMENT is explicitly `local` (start.sh, tools/isolated.sh: the demo, lane and suite copies), so the demo's
- *  seeded signatures do not wait 2 s per email; `test` (staging), `production` and anything else keep 2 s. */
-export const jobsPollSeconds = (environment: string | undefined): number => (environment === "local" ? 0.5 : 2);
+/** The email send queue (messages/send/messages.ts SEND_QUEUE; named here so the runner does not import the messages module). */
+export const FAST_SEND_QUEUE = "messages.send";
+/** Queues polled faster than the runner's 2 s. GOLDEN-PRIYA-WON (Lead 4 on #7442): only the email send queue, at 0.5 s (pg-boss's
+ *  minimum), and only where PLATFORM_ENVIRONMENT is explicitly `local` (start.sh, tools/isolated.sh: the demo, lane and suite
+ *  copies), so the demo's seeded signatures do not wait 2 s per email; every other queue, and `test` (staging), `production`
+ *  or anything else, keeps 2 s (all queues at 0.5 s loaded a CI runner enough to slow the reset: #7442, queue run #7467). */
+export const jobsQueuePolls = (environment: string | undefined): Readonly<Record<string, number>> => (environment === "local" ? { [FAST_SEND_QUEUE]: 0.5 } : {});
 /** The loader's environment (PF-24w: each setting is read once, through platformConfig). Unset is the server start-up's
  *  refusal to make, not this runner's: a runner built alone (tests) keeps 2 s, as files/choose.ts does. */
 function loadedEnvironment(): string | undefined {
@@ -54,7 +57,7 @@ export class PlatformJobs implements JobPort, JobQueueProbe, OnApplicationBootst
   };
 
   constructor(boss?: Partial<ConstructorOptions> | null) {
-    this.runner = new PgBossJobs({ connectionString: DATABASE_URL, pollingIntervalSeconds: jobsPollSeconds(loadedEnvironment()), ...(boss ? { boss } : {}) });
+    this.runner = new PgBossJobs({ connectionString: DATABASE_URL, queuePollingIntervalSeconds: jobsQueuePolls(loadedEnvironment()), ...(boss ? { boss } : {}) });
     this.stuck = new StuckCheck(this.runner);
   }
 
