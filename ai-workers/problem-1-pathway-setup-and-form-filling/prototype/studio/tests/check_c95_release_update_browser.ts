@@ -8,13 +8,22 @@
 // → Fill on a form to fill again makes its copy on the new release. Then the newest release: no notice. axe (WCAG 2.2
 // A/AA) per state, 1440 and 1024 px, no sideways scroll; screenshots (deviceScaleFactor 1) in
 // product/screens/B145/screenshots/. No model call (US$0).
+// QA-1241 (P-1021; closes QA-1241, and QA-1242 for the move): then the golden family case (tools/demo-golden.sh, run
+// here: three filings recorded as submitted, one open) with IMM 5476 (11-2021)'s accepted-until date recorded and the
+// held IMM 5476 (11-2025) released as Release 8 through the author's own routes (the qa report's steps 1-9). Only the
+// open filing moves: the panel says which filings move and which stay on the release they were filed on, Move is on, the
+// open filing goes to Release 8 and stops asking to "Adopt update"; each submitted filing, its record, its filed facts
+// and everything Prepare shows of it are byte-equal before and after (but the case's own read token, the pin revision);
+// a request that names a submitted filing changes nothing of it; a case whose every filing is submitted answers 409
+// nothing_open in plain words with no pin and no audit line; a copy being filled still refuses with fill_running.
 //   zsh studio/tools/isolated.sh screens_c95b 4443 start && tsx studio/tests/check_c95_release_update_browser.ts 4443 xr_studio_screens_c95b
+import { spawnSync } from "node:child_process";
 import { createRequire } from "node:module";
 import { mkdirSync } from "node:fs";
 import { request } from "node:http";
 import { join } from "node:path";
 import { chromium, type Locator } from "playwright";
-import { AUTHOR, CLIENT, OFFICER, PORT, call, sql } from "../acceptance/lib/m3.ts";
+import { APPROVER, AUTHOR, CLIENT, OFFICER, PORT, REVIEWER, call, sql } from "../acceptance/lib/m3.ts";
 import { sampleRelease } from "../acceptance/lib/sample-release.ts";
 import launchLib from "../acceptance/lib/launch-options.cjs";
 import caseDetails from "./lib/case-details.cjs"; // PL-22-K5: the release pill is in the case's Details
@@ -133,6 +142,126 @@ await p.reload(); await p.locator("h1").waitFor(); await p.waitForTimeout(1500);
 ok("C9.5 BR-2: on the newest release there is no notice", (await notice().count()) === 0);
 await as(CLIENT); await p.goto(`${BASE}/cases/${fam}`); await p.waitForTimeout(1200);
 ok("BR-9: the client never sees the notice or the panel", (await notice().count()) === 0 && (await p.locator("[data-release-open]").count()) === 0);
+
+// ── QA-1241 (P-1021): the golden family case: only the filings not yet submitted move ──
+{
+  const num = (q: string) => Number(sql(q) ?? 0), text = (r: { body: any }) => String(r.body?.detail ?? r.body?.message ?? ""); // eslint-disable-line @typescript-eslint/no-explicit-any -- responses read loosely, as above
+  const golden = spawnSync("bash", [join(STUDIO, "tools", "demo-golden.sh"), String(PORT)], { encoding: "utf8", timeout: 25 * 60_000 });
+  const gfam = (sql("select id from runtime_case where reference='SAMPLE-VV-FAMILY-1'") ?? "").trim(), gready = (sql("select id from runtime_case where reference='SAMPLE-VV-READY-1'") ?? "").trim();
+  ok("QA-1241 setup: the golden script passes on this copy (the family case: three filings submitted, one open)", golden.status === 0 && !!gfam && !!gready, `${golden.stdout ?? ""}${golden.stderr ?? ""}`.trim().split("\n").slice(-2).join(" | "));
+  // IRCC's accepted-until date for the old edition (the qa report's step 13; QA-1240-FIX records it at the accept step),
+  // then the held edition released as Release 8 by the author, the content reviewer and the approver.
+  const oldEd = sql("select id from form_edition where edition_label='IMM 5476 (11-2021)'") ?? "";
+  const until = await call("PATCH", `/editions/${oldEd}/accepted-until`, { acceptedUntil: "2026-03-12", reason: "IRCC's form page gives this date for the previous versions of the form." }, AUTHOR);
+  const heldId = sql("select id from intake_item where outcome='new_edition_held' and status='HELD' and code='IMM 5476' limit 1") ?? "";
+  const impact = (await call("GET", `/intake/held/${heldId}/impact`, undefined, AUTHOR)).body;
+  const accepted = await call("POST", `/intake/held/${heldId}/impact/accept`, { expected: impact?.counts?.form_fields }, AUTHOR);
+  const newEd = sql("select id from form_edition where edition_label='IMM 5476 (11-2025)'") ?? "";
+  let undecided = 0;
+  for (const f of (((await call("GET", `/editions/${newEd}/form-fields`, undefined, AUTHOR)).body?.fields ?? []) as { dataPath: string; outcome: string }[]).filter((x) => x.outcome === "unresolved"))
+    if ((await call("POST", `/editions/${newEd}/form-fields/decision`, { dataPath: f.dataPath, decision: "by_hand", reason: "Sample: written by hand until it is mapped (QA-1241 check)" }, AUTHOR)).status >= 300) undecided++;
+  const gvv = sql("select id from combination where combination_key='vv.single'") ?? "", vBefore = num(`select max(version) from config_release where combination_id='${gvv}'`);
+  const submitted = await call("POST", `/combinations/${gvv}/submit`, { note: "QA-1241 check: IMM 5476 (11-2025)" }, AUTHOR);
+  for (const ch of (((await call("GET", `/combinations/${gvv}/review`, undefined, REVIEWER)).body?.submission?.changeSummary ?? []) as { kind: string; key: string }[])) await call("POST", `/combinations/${gvv}/signoff`, { items: [`${ch.kind}|${ch.key}`], action: "signed" }, REVIEWER);
+  const approved = await call("POST", `/combinations/${gvv}/approve`, {}, APPROVER);
+  const v8 = num(`select max(version) from config_release where combination_id='${gvv}'`);
+  if (!ok("QA-1241 setup: IMM 5476 (11-2021)'s accepted-until date is recorded and IMM 5476 (11-2025) is released as a later release of Visitor visa (the qa report's steps 1-9)", until.status === 200 && accepted.status === 201 && undecided === 0 && submitted.status === 201 && approved.status < 300 && v8 === vBefore + 1,
+    { until: until.status, accepted: accepted.status, undecided, submitted: submitted.status, approved: approved.status, words: text(approved), vBefore, v8 })) { await b.close(); console.log(`\n${pass}/${pass + fail} passed`); process.exit(1); }
+
+  type Prep = { filings: { id: string; label: string; status: string }[]; items: { filing: string; kind: string; form?: string; release_note?: string }[]; readiness: { filing: string; pin_revision?: number; warns: { code: string; words: string }[] }[]; figures: { filing: string }[]; stage1: { filing: string }[]; fees: { filing: string }[] };
+  type Ru = { current: { label: string; revision: number }; target: { version: number; label: string } | null; refused: { code: string; reason: string } | null; moves: { filing: string; label: string }[]; stays: { filing: string; label: string; release: { label: string }; filed_on: string }[];
+    changes: Record<string, { who: string[]; before: string; after: string }[]>; effects: Record<string, { what: string; who: string }[] | { count: number }>; touched: { label: string }[]; last_move: { effects: Record<string, { who: string }[] | { count: number }> } | null };
+  const prep = async () => (await call("GET", `/runtime/cases/${gfam}/prepare`, undefined, OFFICER)).body as Prep;
+  const list = async (id = gfam) => (await call("GET", `/runtime/cases/${id}/release-update`, undefined, OFFICER)).body as Ru;
+  const gpins = (id = gfam) => num(`select count(*) from pack_work_pin where case_id='${id}'`), audits = (id = gfam) => num(`select count(*) from audit_event where action='moved_release' and entity_key='${id}'`);
+  /** Everything Prepare shows of one filing, but the case's own read token (the pin revision a write is checked against). */
+  const shown = (v: Prep, id: string) => JSON.stringify({ filing: v.filings.find((f) => f.id === id), items: v.items.filter((i) => i.filing === id), readiness: v.readiness.find((r) => r.filing === id), figure: v.figures.find((f) => f.filing === id), stage1: v.stage1.find((f) => f.filing === id), fees: v.fees.filter((f) => f.filing === id) }, (k, x) => (k === "pin_revision" ? undefined : x));
+  /** The stored rows of one filing, as text: the filing, its record with the filed facts, its items, reviews and passes. */
+  const stored = (id: string) => ["filing where id", "filing_record where filing_id", "filing_item where filing_id", "filing_review where filing_id", "readiness_pass where filing_id", "filing_applicant where filing_id"]
+    .map((t) => sql(`select coalesce(md5(string_agg(x::text, '|' order by x::text)), 'none') from ${t.split(" ")[0]} x where ${t.split(" where ")[1]}='${id}'`)).join(",");
+  const linesOf = (v: Prep, id: string) => (v.readiness.find((r) => r.filing === id)?.warns ?? []);
+  const p0 = await prep(), l0 = await list();
+  const kiran = p0.filings.find((f) => /Kiran/.test(f.label)), filed = p0.filings.filter((f) => f.status === "submitted");
+  const before = new Map(filed.map((f) => [f.id, { shown: shown(p0, f.id), stored: stored(f.id) }])), rev0 = l0?.current?.revision ?? 0, pins0 = gpins(), audits0 = audits(); // the story's own earlier move left its pin and line
+  const names = (g: unknown) => (Array.isArray(g) ? (g as { who: string | string[] }[]).flatMap((x) => x.who) : []).join(" ");
+  const everyLine = [...Object.values(l0?.changes ?? {}).map(names), ...Object.values(l0?.effects ?? {}).map(names), ...(l0?.touched ?? []).map((t) => t.label)].join(" ");
+  ok("QA-1241 setup: the family case is on Release 7 with Kiran's filing open and Priya's, Arjun's and Meera's recorded as submitted, and a later release is out", !!kiran && kiran.status !== "submitted" && filed.length === 3 && ["Priya", "Arjun", "Meera"].every((w) => filed.some((f) => f.label.includes(w))) && l0?.current?.label === "Release 7" && l0?.target?.version === v8, { filings: p0.filings.map((f) => `${f.label}: ${f.status}`), current: l0?.current, target: l0?.target });
+  ok("QA-1241 pass: the list no longer refuses the move: Kiran's filing moves, and each submitted filing is named as staying on Release 7 with the day it was filed", l0?.refused === null && l0.moves.length === 1 && l0.moves[0].filing === kiran?.id && l0.stays.length === 3 && l0.stays.every((x) => x.release.label === "Release 7" && /^\d{4}-\d{2}-\d{2}$/.test(x.filed_on) && filed.some((f) => f.id === x.filing)), { refused: l0?.refused, moves: l0?.moves, stays: l0?.stays });
+  ok("QA-1241 fail (QA-1242): no line of What changes, of the work groups or of the touched filings is about a submitted filing's person; Kiran's IMM 5476 goes from (11-2021) to (11-2025)",
+    !/Priya|Arjun|Meera/.test(everyLine) && (l0?.changes?.forms ?? []).some((c) => c.who.join() === "Kiran Raman" && c.before === "IMM 5476 (11-2021)" && c.after === "IMM 5476 (11-2025)"), everyLine);
+  const adopt0 = linesOf(p0, kiran?.id ?? "").filter((w) => w.code === "edition_expired");
+  ok("QA-1241 setup (the bug's line): before the move Ready to file asks Kiran's filing to adopt the update (edition IMM 5476 (11-2021) past IRCC's date)", adopt0.length === 1 && /IMM 5476 \(11-2021\) was accepted by IRCC until 2026-03-12\. Adopt update/.test(adopt0[0].words), linesOf(p0, kiran?.id ?? "").map((w) => w.code));
+
+  // A copy being filled still refuses the move, beside the recorded filings (unchanged refusal): one of the case's copies
+  // stands in as queued for the read, then is put back (past the guard that keeps a generated copy as it is, as a
+  // replica session; the move is sent only while the stand-in is in place).
+  const aCopy = sql(`select id from form_instance where case_id='${gfam}' and status='GENERATED' order by created_at desc limit 1`) ?? "";
+  sql(`set session_replication_role = replica; update form_instance set status='QUEUED' where id='${aCopy}'`);
+  const queued = num(`select count(*) from form_instance where id='${aCopy}' and status='QUEUED'`) === 1;
+  const busy = queued ? await list() : null, busyMove = queued ? await call("POST", `/runtime/cases/${gfam}/release-update`, { target_version: v8, from_revision: rev0, reason: "Adopting the current release" }, OFFICER) : { status: 0, body: null };
+  sql(`set session_replication_role = replica; update form_instance set status='GENERATED' where id='${aCopy}'`);
+  ok("QA-1241 fail (unchanged refusal): a copy being filled still refuses the move (409 fill_running), nothing changed", queued && num(`select count(*) from form_instance where case_id='${gfam}' and status<>'GENERATED'`) === 0 && busy?.refused?.code === "fill_running" && busyMove.status === 409 && busyMove.body?.code === "fill_running" && gpins() === pins0 && audits() === audits0, { code: busy?.refused?.code, status: busyMove.status });
+
+  // By screens: the panel says which filings move and which stay; Move is on (it was off, with "Can't move").
+  await as(OFFICER); await p.goto(`${BASE}/cases/${gfam}`); await notice().waitFor({ timeout: 60_000 });
+  const kiranReady = () => p.locator(`[data-readiness-filing="${kiran?.id}"]`);
+  await kiranReady().waitFor({ timeout: 60_000 }); await settle();
+  ok("QA-1241 setup (by screens): Ready to file shows Kiran's line \"Adopt update to the current edition\" before the move", /Adopt update to the current edition/.test(await kiranReady().innerText()));
+  await press(p.locator("[data-release-open]")); await p.locator("[data-release-filings]").waitFor({ timeout: 60_000 }); await settle();
+  const movesText = await p.locator("[data-release-moves]").allInnerTexts(), staysText = await p.locator("[data-release-stays]").allInnerTexts();
+  ok("QA-1241 pass (by screens): the panel lists Kiran's filing as moving to Release 8 and each submitted filing as \"Stays on Release 7, filed <day>\"",
+    movesText.length === 1 && /Kiran Raman's filing/.test(movesText[0]) && /Moves to Release 8/.test(movesText[0]) && staysText.length === 3 && staysText.every((x) => /Stays on Release 7, filed \d{1,2} \w{3}$/.test(x.trim())) && ["Priya", "Arjun", "Meera"].every((w) => staysText.some((x) => x.includes(w))), { movesText, staysText });
+  ok("QA-1241 pass (by screens): Move is on, names the release, and no refusal shows", await p.locator("[data-release-move]").isEnabled() && (await p.locator("[data-release-move]").innerText()).trim() === "Move this case to Release 8" && (await p.locator("[data-release-refused]").count()) === 0);
+  ok("QA-1241 fail (QA-1242, by screens): the work groups name no submitted filing's person", !/Priya|Arjun|Meera/.test(await p.locator("[aria-labelledby='ru-work']").innerText()) && !/Priya|Arjun|Meera/.test(await p.locator("[aria-labelledby='ru-changes']").innerText()));
+  await state("family-partial-move", "[role='dialog']");
+  // The move is pressed on the screen, and its request is crafted on the way to name the submitted filings as well: the
+  // body takes no filing, so they are never moved.
+  let craftedSent = false;
+  await p.route(`**/api/runtime/cases/${gfam}/release-update`, async (route) => {
+    if (route.request().method() !== "POST") return route.continue();
+    craftedSent = true;
+    await route.continue({ postData: JSON.stringify({ ...JSON.parse(route.request().postData() ?? "{}"), filing: filed[0].id, filings: filed.map((f) => f.id), include_submitted: true }) });
+  });
+  await press(p.locator("[data-release-move]"));
+  await p.locator("[data-release-moved]").waitFor({ timeout: 60_000 });
+  await p.unroute(`**/api/runtime/cases/${gfam}/release-update`);
+  const gToast = await p.getByText(/^Moved to Release 8\./).first().innerText({ timeout: 5_000 }).catch(() => "");
+  await settle();
+  ok("QA-1241 pass (by screens): Move writes one new pin and the toast counts the filings: 1 moved, 3 submitted stay", gpins() === pins0 + 1 && /^Moved to Release 8\. 1 filing moved; 3 submitted filings stay on the release they were filed on\./.test(gToast), { pins: gpins(), gToast });
+
+  const p1 = await prep(), l1 = await list();
+  const same = filed.map((f) => ({ label: f.label, shown: shown(p1, f.id) === before.get(f.id)!.shown, stored: stored(f.id) === before.get(f.id)!.stored }));
+  ok("QA-1241 pass: each submitted filing, its record with the filed facts, its items, reviews and passes, and all Prepare shows of it are byte-equal before and after the move", same.every((x) => x.shown && x.stored), same);
+  ok("QA-1241 pass: after the move the case is on Release 8 and each submitted filing still reads Release 7", l1?.current?.label === "Release 8" && l1.current.revision === rev0 + 1 && l1.stays.length === 3 && l1.stays.every((x) => x.release.label === "Release 7") && l1.moves.length === 0, { current: l1?.current, stays: l1?.stays });
+  const filedEditions = filed.flatMap((f) => linesOf(p1, f.id).filter((w) => /^edition_/.test(w.code)).map((w) => w.words));
+  ok("QA-1241 fail: a submitted filing is never moved, though the request was crafted to name it: where it names its IMM 5476 edition it is still (11-2021), never (11-2025), and nothing of it is marked out of date because of Release 8",
+    craftedSent && filedEditions.length > 0 && filedEditions.every((w) => /IMM 5476 \(11-2021\)/.test(w)) && !filed.some((f) => /11-2025|Release 8/.test(shown(p1, f.id))), filedEditions);
+  const kLines = linesOf(p1, kiran!.id), kNote = p1.items.find((i) => i.filing === kiran!.id && i.form === "IMM 5476" && i.release_note)?.release_note ?? "";
+  ok("QA-1241 pass: Kiran's open filing is on Release 8 and reads IMM 5476 (11-2025): its copy is to fill again on Release 8", /Release 8 files IMM 5476 on IMM 5476 \(11-2025\)/.test(kNote), { kNote });
+  const did = Object.values(l1.last_move?.effects ?? {}).map(names).join(" ");
+  ok("QA-1241 fail: what the move did (Prepare's list after it) names Kiran's work only, never a submitted filing's", /Kiran Raman/.test(did) && !/Priya|Arjun|Meera/.test(did), did);
+  ok("QA-1241 pass: Ready to file no longer asks Kiran's filing to adopt the update (no expired-edition line, no \"Adopt update\")", !kLines.some((w) => w.code === "edition_expired" || w.code === "edition_superseded" || w.code === "release_update" || /Adopt update/.test(w.words)), kLines.map((w) => `${w.code}: ${w.words.slice(0, 80)}`));
+  await p.goto(`${BASE}/cases/${gfam}`); await kiranReady().waitFor({ timeout: 60_000 }); await settle();
+  ok("QA-1241 pass (by screens): Ready to file shows no \"Adopt update\" for Kiran, and the notice is gone", !/Adopt update/.test(await kiranReady().innerText()) && (await notice().count()) === 0);
+  await state("family-after-move", "main", [1440]);
+  const line = sql(`select summary from audit_event where action='moved_release' and entity_key='${gfam}' order by at desc limit 1`) ?? "";
+  ok("QA-1241 pass: one audit line names both groups: the filing moved and the filings kept as filed, each with its release", audits() === audits0 + 1 && /moved Kiran Raman's filing; kept as filed /.test(line) && ["Priya Raman's filing (Release 7)", "Arjun Nair's filing (Release 7)", "Meera Raman's filing (Release 7)"].every((w) => line.includes(w)), line);
+
+  // Every filing submitted: nothing to move. The golden copy's ready case (one filing, on Release 7) with a record of
+  // its submission standing in (the row "Record the submission" writes, as tests/check_csc1_close.ts makes it).
+  const rf = sql(`select id from filing where case_id='${gready}' limit 1`) ?? "";
+  sql(`set session_replication_role = replica; update filing set status='SUBMITTED' where id='${rf}'; insert into filing_record (id, workspace_id, case_id, filing_id, submission_group_id, our_reference, submitted_on, application_number, prepared_by, recorded_by, filed_facts, firm_id)
+    select gen_random_uuid(), f.workspace_id, f.case_id, f.id, f.submission_group_id, 'SAMPLE-REF', current_date, 'V300009999', 'user-O', 'user-O', '[]', c.firm_id from filing f join runtime_case c on c.id = f.case_id where f.id = '${rf}'`);
+  const rl = await list(gready), rPins = gpins(gready);
+  const rMove = await call("POST", `/runtime/cases/${gready}/release-update`, { target_version: v8, from_revision: rl?.current?.revision, reason: "Adopting the current release" }, OFFICER);
+  const NOTHING = "Every filing of this case is recorded as submitted, so there is nothing to move. Nothing was changed.";
+  ok("QA-1241 fail: a case whose every filing is recorded as submitted → 409 nothing_open with the plain words; no new pin, no audit line", !!rf && num(`select count(*) from filing where case_id='${gready}'`) === 1 && rl?.refused?.code === "nothing_open" && rl.refused.reason === NOTHING && rl.moves.length === 0 && rl.stays.length === 1
+    && rMove.status === 409 && rMove.body?.code === "nothing_open" && text(rMove) === NOTHING && gpins(gready) === rPins && audits(gready) === 0, { refused: rl?.refused, status: rMove.status, words: text(rMove) });
+  await p.goto(`${BASE}/cases/${gready}`); await notice().waitFor({ timeout: 60_000 }); await press(p.locator("[data-release-open]")); await p.locator("[data-release-refused]").waitFor({ timeout: 60_000 }); await settle();
+  ok("QA-1241 fail (by screens): that case's panel says there is nothing to move, in the plain words, and Move is off", (await p.locator("[data-release-refused]").innerText()).trim() === NOTHING && await p.locator("[data-release-move]").isDisabled());
+  await state("nothing-open", "[role='dialog']", [1440]);
+  await press(p.locator("[data-release-later]"));
+}
 ok("no page error or console error during the walk", errs.length === 0, errs.slice(0, 3));
 await b.close();
 console.log(`\n${pass}/${pass + fail} passed`);
