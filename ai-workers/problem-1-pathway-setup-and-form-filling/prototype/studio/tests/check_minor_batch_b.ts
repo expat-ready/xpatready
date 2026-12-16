@@ -61,7 +61,7 @@ const src = (p: string) => readFileSync(fileURLToPath(new URL(`../web/src/${p}`,
   const s = src("runtime/filing-changes.tsx");
   const nameCells = [...s.matchAll(/<td className="([^"]*)"[^>]*>\{p\.label\}|<td className="([^"]*)" data-filing-principal/g)].map((m) => m[1] ?? m[2]);
   ok("QA-413 FIX: People and filings' person and principal cells wrap between words (no overflow-wrap:anywhere)", nameCells.length === 2 && nameCells.every((c) => !c.includes("[overflow-wrap:anywhere]")), nameCells);
-  ok("QA-413 fail side: a long unbroken name still breaks (break-word), so the table keeps to its scroll box", nameCells.every((c) => c.includes(B.NAME_CELL_WRAP)) && /relative overflow-x-auto/.test(s));
+  ok("QA-413 fail side: the name cells use break-word (a column widens to its longest word) and the table keeps its own scroll box", nameCells.every((c) => c.includes(B.NAME_CELL_WRAP)) && /relative overflow-x-auto/.test(s));
 }
 
 // ---- QA-412
@@ -118,6 +118,7 @@ const src = (p: string) => readFileSync(fileURLToPath(new URL(`../web/src/${p}`,
   ok("QA-386 fail side: before the submission is recorded the header keeps its state and the mailing step says it is not recorded", B.paperHeader({ words: "In progress", tone: "info" }, false).words === "In progress" && B.mailStep("Mail the signed form", false).words === "Mail the signed form. It is not recorded in the product yet.");
   const s = src("runtime/sign-steps.tsx");
   ok("QA-386 WIRED: sign-steps.tsx words the header and the mailing step through paperHeader and mailStep", /paperHeader\(/.test(s) && /mailStep\(s\.words, recorded\)/.test(s) && !/It is not recorded in the product yet/.test(s));
+  ok("QA-386 fail side (review N2): the header reads Done only when every pen step also counts, never over a step that reads not done", /paperHeader\(st, recorded && PEN_STEPS\.every\(\(k\) => !!done\[k\]\)\)/.test(s));
 }
 
 // ---- QA-1141

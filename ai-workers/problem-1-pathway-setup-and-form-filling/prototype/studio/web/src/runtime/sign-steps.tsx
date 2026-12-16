@@ -349,7 +349,7 @@ function PenBlock({ caseId, item, f, filing }: { caseId: string; item: PrepItem;
     <section aria-labelledby={`${blockId}-h`} className="space-y-2 rounded-lg border border-border bg-surface px-3 py-2" data-pen-block={item.id} data-state={item.state}>
       <div className="flex flex-wrap items-center gap-2">
         <h4 ref={heading} id={`${blockId}-h`} tabIndex={-1} className="text-sm font-semibold outline-none">Print and sign in pen</h4>
-        <Pill tone={paperHeader(st, recorded).tone} title="This form's state on the application">{paperHeader(st, recorded).words}</Pill>
+        <Pill tone={paperHeader(st, recorded && PEN_STEPS.every((k) => !!done[k])).tone} title="This form's state on the application">{paperHeader(st, recorded && PEN_STEPS.every((k) => !!done[k])).words}</Pill>
         {item.reason && !recorded ? <span className="min-w-0 flex-1 text-sm text-text-muted [overflow-wrap:anywhere]" data-reason>{item.reason}</span> : null}
       </div>
       <p className="text-sm text-text-muted">On Paper, signed in pen. Printed and Signed in pen are recorded here with who and when.</p>

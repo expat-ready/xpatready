@@ -41,8 +41,8 @@ export function rowChangeWords(c: FilingChange, day: (at: string) => string, nam
 }
 
 // ---- QA-413
-/** QA-413 (its 14 Nov part): People and filings' name cells wrap between words, never inside one ("Stude nt A"); a long
- *  name with no space still breaks so the table keeps to its own scroll box. */
+/** QA-413 (its 14 Nov part): People and filings' name cells wrap between words, never inside one ("Stude nt A"). In a
+ *  table, break-word widens the column to the longest word instead; the table then scrolls inside its own box. */
 export const NAME_CELL_WRAP = "[overflow-wrap:break-word]";
 
 // ---- QA-412
@@ -83,8 +83,8 @@ export function invalidBoxes(errors: string[], problemParts: Record<string, stri
 
 
 // ---- QA-386
-/** QA-386: once the filing is recorded as submitted, a Paper form's steps read done: the header says Done and the mailing
- *  step says it was recorded with the submission. */
+/** QA-386: once the filing is recorded as submitted, the mailing step says it was recorded with the submission, and the
+ *  header says Done (the caller passes `recorded` for the header only when every pen step also counts: review N2). */
 export function paperHeader(state: { words: string; tone: string }, recorded: boolean): { words: string; tone: string } {
   return recorded ? { words: "Done", tone: "ok" } : state;
 }
