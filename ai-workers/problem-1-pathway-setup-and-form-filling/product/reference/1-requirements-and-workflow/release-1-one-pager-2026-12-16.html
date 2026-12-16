@@ -1,0 +1,206 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Release 1 one-pager: Pathway Setup to Form Filling</title>
+<meta name="claude:search" content="A one-page process map of the Expat Ready Platform's Release 1, from setting up an immigration combination to a filed form and the government's decision. Twelve stages in three bands, each showing what the October Solution 1 design said, what Release 1 does, and its tested status, followed by what Release 1 adds around the process and where it is still behind.">
+<style>
+:root{--bg:#f7f8f6;--panel:#fff;--ink:#25313b;--muted:#52606d;--line:#d9dee3;--accent:#2b5c8f;--soft:#edf2f7;--rule:#f1f3f4;--warn:#8a4b0f;--ok:#2f6b45;
+ --b-setup:#34557a;--b-case:#2b6a70;--b-change:#7a5a2b;--b-plat:#56606b;
+ --ok-bg:#e4f1e8;--pa-bg:#fbefd9;--no-bg:#eceff2;--up-bg:#e3ecf6;}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#131619;--panel:#1b1f23;--ink:#e6e9ec;--muted:#a3adb7;--line:#343b42;--soft:#1e2833;--rule:#21262b;--warn:#e7b469;--ok:#86c49b;--accent:#8fb4dc;--b-setup:#8fb4dc;--b-case:#7fc4c9;--b-change:#d8b37a;--b-plat:#aab4bd;--ok-bg:#16301d;--pa-bg:#3a2f0c;--no-bg:#262c32;--up-bg:#1c2a3a;}}
+:root[data-theme="dark"]{--bg:#131619;--panel:#1b1f23;--ink:#e6e9ec;--muted:#a3adb7;--line:#343b42;--soft:#1e2833;--rule:#21262b;--warn:#e7b469;--ok:#86c49b;--accent:#8fb4dc;--b-setup:#8fb4dc;--b-case:#7fc4c9;--b-change:#d8b37a;--b-plat:#aab4bd;--ok-bg:#16301d;--pa-bg:#3a2f0c;--no-bg:#262c32;--up-bg:#1c2a3a;}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 -apple-system,"Segoe UI",Helvetica,Arial,sans-serif;overflow-x:clip}
+html{scroll-padding-top:56px}
+main{max-width:1280px;margin:0 auto;padding:0 16px 56px}
+h1{font-size:28px;line-height:1.2;margin:26px 0 4px}h2{font-size:20px;margin:0 0 6px}h3{font-size:15.5px;margin:0 0 6px}h4{font-size:14.5px;margin:0}
+p{margin:6px 0}ul,ol{margin:4px 0 0 20px;padding:0}li{margin:2px 0}
+.sub{color:var(--muted)}
+.nav{background:var(--bg);border-bottom:1px solid var(--line);padding:8px 0;display:flex;flex-wrap:wrap;gap:6px;font-size:13px}
+@media (min-width:900px){.nav{position:sticky;top:0;z-index:9}}
+.nav a{color:var(--ink);text-decoration:none;border:1px solid var(--line);border-radius:999px;padding:3px 10px;background:var(--panel)}
+.nav a:hover,.nav a:focus-visible{border-color:var(--accent);outline:none}
+.answer{background:var(--soft);border-left:4px solid var(--accent);padding:12px 16px;margin:14px 0;border-radius:6px}
+.box{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:10px 12px}
+.grid{display:grid;gap:10px;margin:10px 0}.two{grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr))}
+.family{display:flex;flex-wrap:wrap;gap:4px 16px;font-size:13.5px}
+dl{margin:0;display:grid;gap:4px}dl div{display:grid;grid-template-columns:120px minmax(0,1fr);gap:8px;font-size:13.5px}dt{font-weight:700}dd{margin:0;color:var(--muted)}
+section{margin:30px 0 0}
+.verdict{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,190px),1fr));gap:10px;margin:12px 0}
+.vk{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:12px}
+.vk b{display:block;font-size:30px;line-height:1.1}
+.vk span{font-size:13px;color:var(--muted)}
+.vk.ok b{color:var(--ok)}.vk.pa b{color:var(--warn)}
+.strip{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,250px),1fr));gap:8px;margin:12px 0;font-size:13px}
+.strip>div{border:1px solid var(--line);border-top:4px solid var(--c);border-radius:6px;padding:8px 10px;background:var(--panel)}
+.strip ol{margin-left:18px}
+.band{border:1px solid var(--line);border-top:5px solid var(--c);border-radius:8px;background:var(--panel);padding:14px;margin:16px 0}
+.bhead{display:flex;flex-wrap:wrap;align-items:baseline;gap:6px 12px;margin-bottom:10px}
+.freq{background:var(--c);color:var(--panel);font-weight:700;font-size:12px;border-radius:999px;padding:2px 10px}
+.bhead h3{margin:0}.bhead .br{color:var(--muted);font-size:13px}
+.bhead p{flex-basis:100%;margin:0;color:var(--muted);font-size:13.5px}
+.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:10px}
+.card{border:1px solid var(--line);border-radius:8px;padding:10px 12px;background:var(--bg);display:flex;flex-direction:column;gap:6px}
+.card header{display:flex;gap:8px;align-items:center}
+.snum{display:inline-flex;align-items:center;justify-content:center;min-width:26px;height:26px;border-radius:50%;background:var(--c);color:var(--panel);font-weight:700;font-size:13px}
+.was,.now{font-size:13.5px;margin:0}
+.was{color:var(--muted)}.was::before{content:"Solution 1 said: ";font-weight:700}
+.now::before{content:"Release 1 does: ";font-weight:700}
+.ids{font-size:12px;color:var(--muted);margin:0}
+.tags{display:flex;flex-wrap:wrap;gap:4px}
+.t{font-size:12px;font-weight:700;border-radius:999px;padding:2px 9px;border:1px solid var(--line)}
+.t.ok{background:var(--ok-bg);color:var(--ok)}.t.pa{background:var(--pa-bg);color:var(--warn)}.t.no{background:var(--no-bg);color:var(--muted)}.t.up{background:var(--up-bg);color:var(--accent)}
+.band-setup{--c:var(--b-setup)}.band-case{--c:var(--b-case)}.band-change{--c:var(--b-change)}.band-plat{--c:var(--b-plat)}
+table{width:100%;border-collapse:collapse;background:var(--panel);font-size:13.5px;margin:10px 0}
+th,td{border-bottom:1px solid var(--line);padding:8px 10px;text-align:left;vertical-align:top}
+th{background:var(--rule);font-size:12.5px}
+.scroll{overflow-x:auto}
+footer{margin-top:40px;padding-top:14px;border-top:1px solid var(--line);font-size:12.5px;color:var(--muted)}
+@media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal;font-weight:700}.stack td:empty{display:none}dl div{grid-template-columns:90px minmax(0,1fr)}}
+@media print{.nav{display:none}}
+</style></head>
+<body><main>
+<h1>Release 1 · Pathway Setup to Form Filling</h1>
+<p class="sub">Release 1 edition of the Solution 1 one-pager (v4.3, 19 Oct 2026) · every status read from the qa-tested capability list on <code>main</code>, 16 Dec 2026</p>
+<nav class="nav" aria-label="Sections"><a href="#verdict">Verdict</a><a href="#who">Who is who</a><a href="#map">End to end</a><a href="#setup">Set up</a><a href="#case">Each case</a><a href="#change">On change</a><a href="#around">Around the process</a><a href="#ai">AI</a><a href="#behind">Still behind</a><a href="#evidence">Evidence</a></nav>
+
+<p><b>The problem.</b> Every immigration combination (Pathway › Program › Category › Sub-category) is set up by hand: documents, canonical fields, sections, form field maps, conditional rules, questionnaires. The work repeats at every form edition, and each repeat raises the risk of a wrong form.</p>
+<div class="answer"><strong>The answer, as built in Release 1.</strong> AI drafts the setup from the government's own forms and checklists: it maps each form field to the shared library and drafts sections, documents, rules and questionnaires, citing its source. A person reviews every new or changed item; the immigration expert signs the rules and an answer-key test; a second person approves and releases. At case time each fact is asked once, per person and per filing, and rules — never AI — fill every IRCC form and read it back. Release 1 then wraps this process in the whole firm: enquiries, consultations, retainers, payments, client portal, audit, hosted in Canada.</div>
+
+<section id="verdict"><h2>Is Release 1 ahead of Solution 1?</h2>
+<p><b>Yes.</b> Every Solution 1 stage exists in Release 1 and has been tested like a person would use it. Release 1 is stronger on setup checks, on families with several filings, and on everything a firm needs around the case. It is behind in one place: Solution 1 also filled <i>online</i> portal screens automatically; Release 1 gives staff a portal sheet with copy buttons instead.</p>
+<div class="verdict">
+<div class="vk ok"><b>110 / 110</b><span>Release 1 capabilities at Works (qa-tested), 16 Dec</span></div>
+<div class="vk ok"><b>99 / 112</b><span>Solution 1 process capabilities at Works</span></div>
+<div class="vk pa"><b>3</b><span>Partial: online-source choice, portal screen map, "declared" answers</span></div>
+<div class="vk"><b>10</b><span>Not built: all parked portal work or the partner team's part</span></div>
+</div></section>
+
+<div class="grid two">
+<div class="box"><h3>One made-up family in every example</h3><p style="margin:0 0 4px">Client A applies to Immigration, Refugees and Citizenship Canada (IRCC) for a work permit from outside Canada, with a common-law partner and one child aged 9.</p><div class="family"><span><b>Client A's date of birth:</b> 12 Apr 1990</span><span><b>Partner's date of birth:</b> 3 Sep 1991</span><span><b>Child's date of birth:</b> 20 Jan 2017</span><span><b>Partner's passport:</b> expires in 70 days</span><span><b>Client A's addresses:</b> 'lives here now' and 'send post here' differ</span></div><p class="sub" style="font-size:12.5px">Sample family; the firm and people in the product's demo data are fictional.</p></div>
+<div class="box"><h3>Terms used on this page</h3><dl>
+<div><dt>Release</dt><dd>a published, versioned set-up of a combination; a case is pinned to the release current when it opens</dd></div>
+<div><dt>Filing</dt><dd>one application to the government inside a case; a family case holds one per person, a route holds them in sequence</dd></div>
+<div><dt>PQR / SQR</dt><dd>prospect questionnaire before the firm takes the case / full case questionnaire, per person</dd></div>
+<div><dt>Works</dt><dd>passed by the independent qa tester on <code>main</code>; nothing counts on merge alone</dd></div>
+<div><dt>AI</dt><dd>drafts, reads and checks; a person confirms every proposal; never fills a form</dd></div>
+</dl></div></div>
+
+<section id="who"><h2>Who is who</h2>
+<div class="strip">
+<div style="--c:var(--b-setup)"><b>Expat Ready · Super Admin console</b><ol><li>Content publisher</li><li>Immigration expert (signs rules and answer-key tests)</li><li>Second-person approver</li><li>Our support and platform staff (new in Release 1)</li></ol></div>
+<div style="--c:var(--b-case)"><b>Firm · Case workspace</b><ol><li>Owner and admin (plans, users, branding — new)</li><li>Case officer / case manager</li><li>Lead representative (approves, submits)</li><li>Accounts (invoices, trust money — new)</li></ol></div>
+<div style="--c:#7a4a6f"><b>Client · Client link and portal</b><ol><li>Prospect, then client and each adult in the family</li><li>Employer's signatory (corporate cases)</li></ol></div>
+<div style="--c:var(--b-plat)"><b>System</b><ol><li>Platform: rules, filling, read-back, no AI judgement</li><li>AI assists: field mapping, document reading, form review</li></ol></div>
+<div style="--c:#626970"><b>Outside the product</b><ol><li>Government (IRCC, ESDC)</li><li>Card payments, e-signature, Google calendar</li></ol></div>
+</div></section>
+
+<section id="map"><h2>End to end: the same twelve stages, now built</h2>
+<p class="sub">Each card shows what the October design said, what Release 1 does today, its tested status and the capability numbers behind it.</p>
+<p class="tags"><span class="t ok">Works</span><span class="t up">Ahead of Solution 1</span><span class="t pa">Partial or different</span><span class="t no">Not in Release 1</span></p>
+
+<div class="band band-setup" id="setup"><div class="bhead"><span class="freq">Once</span><h3>Set up once per combination and form edition</h3><span class="br">Stages 1–3 · Expat Ready · Pathway Configurator</span><p>Not repeated for each client: every case reads the published release.</p></div>
+<div class="cards">
+<article class="card"><header><span class="snum">1</span><h4>Attach government forms and instructions</h4></header>
+<p class="was">the content publisher attaches forms and guides; each edition is read once.</p>
+<p class="now">the form finder downloads the combination's forms from canada.ca into one shared library; code, edition, date and checksum are read without AI; an unknown file is held; a new edition is held for impact review.</p>
+<div class="tags"><span class="t ok">Works</span><span class="t pa">Online portal capture parked</span></div><p class="ids">C2.1–C2.4, C2.12, C11.2, C11.15 · parked C2.5–C2.11</p></article>
+<article class="card"><header><span class="snum">2</span><h4>AI prepares the draft setup</h4></header>
+<p class="was">AI drafts the whole setup, no manual mapping.</p>
+<p class="now">AI maps each form field (reuse, new, ambiguous, conflict) beside its source and drafts sections, documents, rules, checks and PQR picks in one run with live progress and a Stop; a failed run keeps the good entries.</p>
+<div class="tags"><span class="t ok">Works</span></div><p class="ids">C3.1, C3.3, C3.4, C4.7, C4.11, C11.8</p></article>
+<article class="card"><header><span class="snum">3</span><h4>Check, review and release</h4></header>
+<p class="was">review beside the source; expert signs; second person publishes.</p>
+<p class="now">the same, plus: a form map or scoring table releases only after an answer-key test the expert signs; no number releases without a source; one "To review" page; releases are versioned and never change.</p>
+<div class="tags"><span class="t ok">Works</span><span class="t up">Ahead: answer-key tests, source register</span></div><p class="ids">C5.1–C5.7, R1.84</p></article>
+</div></div>
+
+<div class="band band-case" id="case"><div class="bhead"><span class="freq">Each case</span><h3>Every case, at a firm</h3><span class="br">Start (4A, 4B) · stages 4–9 · Case workspace and Client link</span><p>A case starts on the release current when it opens.</p></div>
+<div class="cards">
+<article class="card"><header><span class="snum">4A</span><h4>New client: enquiry to signed retainer</h4></header>
+<p class="was">lead form and PQR; duplicates found; the firm decides.</p>
+<p class="now">public enquiry form with a source; one person record with duplicate warning; conflict-of-interest and identity checks; booking with calendar sync; consultation agreement; retainer with the regulator's items; e-signature and card payment by one link; Express Entry and provincial assessments.</p>
+<div class="tags"><span class="t ok">Works</span><span class="t up">Ahead: the whole front office</span><span class="t no">Prospect PQR on the client side: partner team</span></div><p class="ids">R1.26–R1.43, R1.53–R1.57, R1.61, R1.104, R1.106–R1.110 · C6.7, C6.8 not built</p></article>
+<article class="card"><header><span class="snum">4B</span><h4>Existing client: another service</h4></header>
+<p class="was">no new lead or PQR.</p>
+<p class="now">a returning client's confirmed facts are offered on the next case and re-confirmed before use, never copied silently.</p>
+<div class="tags"><span class="t ok">Works</span></div><p class="ids">C6.19</p></article>
+<article class="card"><header><span class="snum">4</span><h4>Create the case and assign participants</h4></header>
+<p class="was">one record and role per person; pinned pack version.</p>
+<p class="now">the same, plus filings and government fees per person, roles limited by the combination, a filing's principal can change before filing, and a case can open at a later stage.</p>
+<div class="tags"><span class="t ok">Works</span><span class="t up">Ahead: filings and fees</span></div><p class="ids">R1.72, C6.1, C6.12, C6.13, C6.17, C11.12</p></article>
+<article class="card"><header><span class="snum">5</span><h4>Pre-fill from verified facts</h4></header>
+<p class="was">each fact chosen on its own, never "copy the latest case".</p>
+<p class="now">the same; an employer's facts can feed a worker's linked case.</p>
+<div class="tags"><span class="t ok">Works</span></div><p class="ids">C6.19, C1.3, C3.16</p></article>
+<article class="card"><header><span class="snum">6</span><h4>Collect and verify</h4></header>
+<p class="was">only open questions; AI proposes values from documents; the agent verifies each once.</p>
+<p class="now">each adult gets their own secure link; one live checklist per person (expiry, translation, substitute documents); uploads resume, are virus-scanned and stored in Canada; AI reads passports and letters and proposes, "Confirm &amp; use".</p>
+<div class="tags"><span class="t ok">Works</span><span class="t pa">"Declared" answers: Partial</span></div><p class="ids">C6.2–C6.5, C6.14–C6.16, R1.63–R1.70, R1.101 · C6.6 partial</p></article>
+<article class="card"><header><span class="snum">7</span><h4>Prepare, check and fill each form</h4></header>
+<p class="was">rules fill every form and portal screen; every value read back.</p>
+<p class="now">IRCC PDFs fill from one set of answers, read back equal, pass Adobe validation with matching barcodes; an independent AI review flags doubts; readiness per filing. Online forms get a portal sheet in screen order with copy buttons. Editing a filled form in the browser was added to Release 1 (P-955).</p>
+<div class="tags"><span class="t ok">PDF forms: Works</span><span class="t pa">Portal screens: copy, not auto-fill</span></div><p class="ids">C7.1–C7.3, C7.5–C7.10, R1.80, R1.82 · C7.4 not built</p></article>
+<article class="card"><header><span class="snum">8</span><h4>Approve, sign and submit</h4></header>
+<p class="was">representative approves; client signs; submit and pay.</p>
+<p class="now">representative review with each program's checklist; approval per form; e-signature with evidence; signed scans; application number and UCI recorded; government fee on the client's invoice.</p>
+<div class="tags"><span class="t ok">Works</span><span class="t no">Stored representative signature: partner team</span></div><p class="ids">C8.1–C8.3, R1.54, R1.56, R1.77, R1.82 · C8.5 not built</p></article>
+<article class="card"><header><span class="snum">9</span><h4>Record responses and continue</h4></header>
+<p class="was">a request becomes a task; a decision opens the next filing.</p>
+<p class="now">government deadlines that remind on working days; stages moved by events; tasks; decision, close and reopen; "Start next stage" carries answers forward.</p>
+<div class="tags"><span class="t ok">Works</span><span class="t no">Withdrawing a submitted application: partner team</span></div><p class="ids">R1.73–R1.77, C6.17 · C8.4 not built</p></article>
+</div></div>
+
+<div class="band band-change" id="change"><div class="bhead"><span class="freq">On change</span><h3>When a form, guide or screen changes</h3><span class="br">Stages 10–12 · Expat Ready, then the firm</span><p>Reviewed and released like setup; open cases adopt through the case officer.</p></div>
+<div class="cards">
+<article class="card"><header><span class="snum">10</span><h4>Identify government changes</h4></header>
+<p class="was">the platform re-reads sources on a schedule; firms report mapping issues.</p>
+<p class="now">a new edition is caught when it enters the library and is compared field by field with AI impact on every combination; firms reach us through the support button. No Release 1 capability re-reads canada.ca on a schedule, and portal re-checks are parked.</p>
+<div class="tags"><span class="t ok">Edition compare: Works</span><span class="t pa">No scheduled watch</span></div><p class="ids">C2.4, C9.1, R1.93 · C9.3, C9.4 not built</p></article>
+<article class="card"><header><span class="snum">11</span><h4>Review and release the change</h4></header>
+<p class="was">same checks and two-person release as setup.</p>
+<p class="now">the same; earlier releases stay unchanged and new cases start on the new one.</p>
+<div class="tags"><span class="t ok">Works</span></div><p class="ids">C9.1, C5.1–C5.5</p></article>
+<article class="card"><header><span class="snum">12</span><h4>Apply to affected cases</h4></header>
+<p class="was">"what changes for this case"; only affected forms prepared again.</p>
+<p class="now">the same: adopt now or later; drafts re-render, only their approvals are withdrawn; signed or submitted items are marked stale, never changed.</p>
+<div class="tags"><span class="t ok">Works</span></div><p class="ids">C9.2, C9.5</p></article>
+</div></div>
+</section>
+
+<section id="around"><h2>Around the process: what Release 1 adds</h2>
+<p class="sub">Solution 1 described one process. Release 1 is the product a firm runs its whole practice on; all of it is at Works.</p>
+<div class="band band-plat"><div class="cards">
+<article class="card"><h4>Firm platform</h4><p class="now">firms created once with plan, trial and owner; self-serve sign-up and pricing; seats and plan limits; invoices with sales tax; branding and the firm's own web address.</p><p class="ids">R1.19–R1.24, R1.89–R1.93</p></article>
+<article class="card"><h4>Security and running it</h4><p class="now">hosting, data and backups in Canada with a tested restore; walls between firms on every query; two-step sign-in and passkeys; deny-by-default permissions; secrets in a managed store; alerts.</p><p class="ids">R1.1–R1.16</p></article>
+<article class="card"><h4>Client money</h4><p class="now">client invoices with provincial tax; card payment; trust or operating on every payment with a per-client ledger; refunds, credit notes, payment plans; statements for the accountant.</p><p class="ids">R1.56–R1.60, R1.96, R1.111</p></article>
+<article class="card"><h4>Messages and documents</h4><p class="now">firm templates; one email layout with delivery state; consent before every send; in-app notifications; connected mailbox; e-signature for any document.</p><p class="ids">R1.45–R1.55</p></article>
+<article class="card"><h4>Audit and privacy</h4><p class="now">an audit trail nobody can edit, tamper-evident; the firm reads its own log; our access to a firm is logged and shown; keep periods, data requests with legal hold, breach and complaints registers.</p><p class="ids">R1.8, R1.85–R1.88, R1.97, R1.105, R1.109</p></article>
+<article class="card"><h4>Employers and reporting</h4><p class="now">corporate clients, employers and LMIA, linked to workers' cases; firm dashboards and reports; search by name, email or file number.</p><p class="ids">R1.79, R1.98, R1.102</p></article>
+</div></div></section>
+
+<section id="ai"><h2>AI: narrower on purpose</h2>
+<div class="scroll"><table><thead><tr><th>Where</th><th>Solution 1</th><th>Release 1</th></tr></thead><tbody>
+<tr><td>Set-up drafting</td><td>AI drafts the whole setup</td><td>Same, every item reviewed by a person (C3.1, C3.4, C4.11)</td></tr>
+<tr><td>Documents</td><td>AI proposes values</td><td>Same, "Confirm &amp; use" per document (C6.5)</td></tr>
+<tr><td>Form check</td><td>AI flags meaning doubts</td><td>Same, an independent review before a form goes out (C7.5)</td></tr>
+<tr><td>Filling</td><td>Never AI</td><td>Never AI: rules fill, then read back (C7.1)</td></tr>
+<tr><td>AI workers</td><td>Not in the design</td><td>A separate layer after Release 1, starting with a set-up co-pilot (P-967, P-989)</td></tr>
+</tbody></table></div></section>
+
+<section id="behind"><h2>Where Release 1 is still behind Solution 1</h2>
+<ul>
+<li><b>Online portal screens are not filled automatically.</b> Portal capture, the browser extension and portal re-checks are parked (C2.5–C2.11, C3.9, C7.4, C9.3, C9.4). Staff copy answers from the portal sheet in screen order (C7.3).</li>
+<li><b>No scheduled watch of government pages.</b> A changed form is caught when its new edition enters the library (C2.4, C9.1).</li>
+<li><b>Three pieces belong to the partner team's product:</b> the prospect questionnaire on the client side (C6.7, C6.8), withdrawing a submitted application (C8.4) and the representative's stored signature (C8.5).</li>
+</ul></section>
+
+<section id="evidence"><h2>Evidence and limits</h2>
+<ul>
+<li>Statuses come from the independent qa tester's capability list on <code>main</code>, 16 Dec 2026: Release 1 Works 110/110; Solution 1 process rows 99 Works, 3 Partial, 10 Not built.</li>
+<li>Golden journeys proven end to end: 6 of 15 at the last count (13 Dec); the recount is owed. Screens proven 26 of 28.</li>
+<li>Production is prepared but not live: it waits for funding and a date (P-1006). The demo runs on staging.</li>
+<li>Immigration values come from official sources with page, quote and date; anything else is marked Sample. Legal points: Unconfirmed — no counsel.</li>
+</ul></section>
+
+<footer><p>Based on the Solution 1 one-pager v4.3 (19 Oct 2026). Capability numbers: C = the Solution 1 process list, R1 = the 110 Release 1 capabilities; P- = founder decisions.</p></footer>
+</main></body></html>
