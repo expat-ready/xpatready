@@ -28,9 +28,11 @@ export function KnownCase({ children }: { children: React.ReactNode }) {
   const seen = useApi<unknown>(["runtime", "case-known", id, actor], shaped ? `/runtime/cases/${id}` : null, { retry: noRetryOnRefusal });
   // Breaker m1: a hung read never hides the page (as lib/api.ts useSessionView): after WAIT_AT_MOST_MS the page shows
   // whatever its own reads say, and a 404 that answers later still turns it into Page not found.
-  const [lateFor, setLateFor] = React.useState<string | null>(null);   // the id whose read ran past the limit
-  React.useEffect(() => { const t = window.setTimeout(() => setLateFor(id), WAIT_AT_MOST_MS); return () => window.clearTimeout(t); }, [id]);
-  const late = lateFor === id;
+  // Review r2 Nit 4: keyed as the read is (the id and the person), so a person switched in place waits for their own read.
+  const key = `${id}|${actor}`;
+  const [lateFor, setLateFor] = React.useState<string | null>(null);   // the id and person whose read ran past the limit
+  React.useEffect(() => { const t = window.setTimeout(() => setLateFor(key), WAIT_AT_MOST_MS); return () => window.clearTimeout(t); }, [key]);
+  const late = lateFor === key;
   if (!shaped || (seen.error instanceof ApiError && seen.error.status === 404)) return <NoSuchCase />;
   // One tree for both states (the page is not mounted twice): out of sight while the read is out, in place once it answers.
   const waiting = seen.isLoading && !late;
