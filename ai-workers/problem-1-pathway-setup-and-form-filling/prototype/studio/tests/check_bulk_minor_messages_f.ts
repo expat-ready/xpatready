@@ -77,7 +77,7 @@ const F = "00000000-0000-4000-8000-0000000000f1", O = "00000000-0000-4000-8000-0
   const after = svc as unknown as { afterCommit(a: { booking: unknown; kind: "booked" | "moved" | "cancelled"; oldSequence?: number; oldStaffId?: string }): Promise<void> };
   const staff = (n: string) => db.platformStaff.create({ data: { firmId: FIRM_A, email: `bmf.${n}.${run}@staff.example`, displayName: `Sample ${n}`, status: "ACTIVE" } });
   const [H1, H2] = [await staff("host1"), await staff("host2")];
-  const type = await db.foConsultationType.create({ data: { requireAgreement: false, firmId: FIRM_A, slug: `bmf-${run}`, name: "Free consultation (Sample)", modes: ["PHONE"], hostStaffIds: [H1.id, H2.id], minutes: 30 } });
+  const type = await db.foConsultationType.create({ data: { requireAgreement: false, firmId: FIRM_A, slug: `bmf-${run}`, name: "Free consultation (Sample)", modes: ["PHONE", "VIDEO"], hostStaffIds: [H1.id, H2.id], minutes: 30 } });
   const starts = new Date(clock.now().getTime() + 3 * 86_400_000);
   const booking = (staffId: string, personId: string, extra: Record<string, unknown> = {}) => db.foBooking.create({ data: { firmId: FIRM_A, typeId: type.id, staffId, personId, mode: "PHONE", startsAt: starts, endsAt: new Date(starts.getTime() + 30 * 60_000), bookerTimeZone: "America/Toronto", ...extra } });
   /** A booking moved as move() moves it: written SCHEDULED with host 1, then updated (the database bumps its sequence). */
@@ -88,15 +88,20 @@ const F = "00000000-0000-4000-8000-0000000000f1", O = "00000000-0000-4000-8000-0
   };
   const ics = (m: { attachments?: { bytes: Uint8Array }[] } | undefined) => new TextDecoder().decode(m?.attachments?.[0]?.bytes ?? new Uint8Array());
 
-  // QA-571: a move from host 1 to host 2 (the booking row as move() leaves it: host 2, sequence 1, RESCHEDULED).
-  const P1 = newPerson("p571");
+  // QA-571: a Video booking moved from host 1 to host 2 (the booking row as move() leaves it: host 2, RESCHEDULED, the new
+  // host's meeting link saved, as setVideo saves it).
+  const P1 = newPerson("p571"), LINK = `https://meet.example/bmf-${run}`;
   const m571 = await moved(P1, { staffId: H2.id }, starts);
+  await db.foBooking.update({ where: { id: m571.after.id }, data: { mode: "VIDEO" } });
+  await db.foBookingVideo.create({ data: { firmId: FIRM_A, bookingId: m571.after.id, meetingLink: LINK, provider: "MANUAL" } });
+  m571.after = await db.foBooking.findUniqueOrThrow({ where: { id: m571.after.id } });
   await after.afterCommit({ booking: m571.after, kind: "moved", oldSequence: m571.before.sequence, oldStaffId: H1.id });
   await jobs.runDue();
   const old = mail.inbox(H1.email), now = mail.inbox(H2.email), uid = (t: string) => /UID:([^\r\n]+)/.exec(t)?.[1];
   ok("QA-571 fail: the host the booking moved away from gets one email with the event's cancel (METHOD:CANCEL, the same UID as the new host's)",
     old.length === 1 && /METHOD:CANCEL/.test(ics(old[0])) && !!uid(ics(old[0])) && uid(ics(old[0])) === uid(ics(now[0])), old.map((m) => [m.subject, ics(m).match(/METHOD:\w+/)?.[0]]));
-  ok("QA-571 pass: the new host gets the REQUEST, as before", now.length === 1 && /METHOD:REQUEST/.test(ics(now[0])), now.map((m) => m.subject));
+  ok("QA-571 pass: the new host gets the REQUEST, as before, with the meeting link", now.length === 1 && /METHOD:REQUEST/.test(ics(now[0])) && ics(now[0]).includes(LINK), now.map((m) => m.subject));
+  ok("QA-571 fail (review I2): the old host's cancel never carries the new meeting link, in its words or its calendar file", !!old[0] && !ics(old[0]).includes(LINK) && !(old[0].text ?? "").includes(LINK), old[0] ? ics(old[0]).split(/\r?\n/).filter((l) => /LOCATION|DESCRIPTION|meet\./.test(l)) : null);
   const sameHost = await moved(P1, { startsAt: new Date(starts.getTime() + 86_400_000 + 3_600_000) }, new Date(starts.getTime() + 86_400_000));
   const before = mail.inbox(H1.email).length;
   await after.afterCommit({ booking: sameHost.after, kind: "moved", oldSequence: sameHost.before.sequence, oldStaffId: H1.id });
