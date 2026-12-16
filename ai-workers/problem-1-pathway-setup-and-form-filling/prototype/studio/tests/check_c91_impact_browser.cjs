@@ -15,6 +15,10 @@ const OFFICIAL = path.join(SOL, "official-sources", "ircc");
 const SHOTS = path.join(SOL, "product", "screens", "02-ai-work", "screenshots", "c91"); fs.mkdirSync(SHOTS, { recursive: true });
 const sql = (q) => execFileSync("/opt/homebrew/opt/postgresql@18/bin/psql", [`postgresql://xr_studio@127.0.0.1:54329/${DB}`, "-Atc", q], { encoding: "utf8" }).trim();
 const saved = (what) => execFileSync(path.join(STUDIO, "node_modules", ".bin", "tsx"), ["--tsconfig", path.join(STUDIO, "api", "tsconfig.json"), path.join(STUDIO, "tests", "fixtures", "c91-saved-run.ts"), what, DB], { encoding: "utf8" });
+// QA-1240: taking in imm5257e-pre-2023.pdf writes the form reader's field list beside the committed ones; a by-product of
+// this check, removed at exit unless it was there before.
+const BYPRODUCT = path.join(STUDIO, "..", "p1", "inventory", "imm5257e-pre-2023.inventory.json"), hadByproduct = fs.existsSync(BYPRODUCT);
+process.on("exit", () => { if (!hadByproduct) fs.rmSync(BYPRODUCT, { force: true }); });
 let fail = 0;
 const step = (name, ok, detail) => { if (!ok) fail++; console.log(`${ok ? "PASS" : "FAIL"}  ${name}${detail !== undefined ? ` — ${String(detail).slice(0, 240)}` : ""}`); };
 

@@ -12,7 +12,7 @@
 //         officer → 403.
 //   zsh studio/tools/isolated.sh forms_qa1240 4474 start PLATFORM_IDENTITY=local && tsx studio/tests/check_qa1240_accepted_until_on_accept.ts 4474 xr_studio_forms_qa1240
 import { spawnSync } from "node:child_process";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { client, recorder } from "./runtime/api.ts";
 
@@ -21,6 +21,11 @@ const { call, sql } = client(PORT, DB);
 const { ok, summary } = recorder();
 const STUDIO = join(import.meta.dirname, ".."), OFFICIAL = join(STUDIO, "..", "..", "official-sources", "ircc");
 const AUTHOR = "user-A", OFFICER = "user-O", UNTIL = "2026-03-12";
+// Taking in imm5257e-pre-2023.pdf makes the form reader write its field list beside the committed ones; it is this
+// check's by-product, not a source (check_forms_c31_formats.ts reads the committed ones only), so it is removed at exit
+// unless it was there before.
+const BYPRODUCT = join(STUDIO, "..", "p1", "inventory", "imm5257e-pre-2023.inventory.json"), hadByproduct = existsSync(BYPRODUCT);
+process.on("exit", () => { if (!hadByproduct) rmSync(BYPRODUCT, { force: true }); });
 const QUOTE = "We will continue to accept the previous versions of the form until March 12, 2026.", PAGE = "application-forms-guides/imm5476.html";
 const n = (q: string) => Number(sql(q) || 0);
 const words = (r: { body: any }) => String(r.body?.detail ?? r.body?.message ?? ""); // eslint-disable-line @typescript-eslint/no-explicit-any
