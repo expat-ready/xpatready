@@ -26,4 +26,14 @@ const src = (p: string) => readFileSync(fileURLToPath(new URL(`../web/src/${p}`,
   ok("QA-523 WIRED: case-decision.tsx words its 403 by act and its pill by casePillWords", /decisionRoleWords\(act/.test(s) && /casePillWords\(/.test(s) && !/An Owner, Admin or Case manager can\."\s*:/.test(s));
 }
 
+// ---- QA-433
+{
+  const full = B.addRoleOffer({ label: "Spouse or partner (travelling)", max: 1, has: 1 });
+  ok("QA-433 FIX: with its one spouse the Add button is not offered as working, and says why", full.full && full.why === "The release allows at most 1 spouse or partner (travelling) on a case; this case has 1.", full);
+  const room = B.addRoleOffer({ label: "Child", max: 5, has: 2 });
+  ok("QA-433 fail side: a role with room is offered with no reason", !room.full && room.why === null, room);
+  const s = src("runtime/filing-changes.tsx");
+  ok("QA-433 WIRED: filing-changes.tsx disables a full role's Add with addRoleOffer's words", /addRoleOffer\(r\)/.test(s) && /disabled=\{o\.full\}/.test(s));
+}
+
 process.exit(summary() ? 1 : 0);

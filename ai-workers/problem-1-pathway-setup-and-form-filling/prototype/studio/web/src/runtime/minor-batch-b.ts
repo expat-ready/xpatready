@@ -16,3 +16,11 @@ export function casePillWords(status: string, read?: { status: string; closeOutc
   return read.closeOutcome === "WITHDRAWN" ? "Withdrawn" : "Closed";
 }
 
+// ---- QA-433
+/** QA-433: "Add <role>" is not offered as if it could work once the case has as many as the release allows; the button
+ *  says why instead (the server's own refusal, said before the click). */
+export function addRoleOffer(r: { label: string; max: number; has: number }): { full: boolean; why: string | null } {
+  const full = r.max > 0 && r.has >= r.max;
+  return { full, why: full ? `The release allows at most ${r.max} ${r.label.toLowerCase()} on a case; this case has ${r.has}.` : null };
+}
+

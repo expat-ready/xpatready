@@ -15,6 +15,7 @@ import { Button, Dialog, Field, Notice, Pill, Textarea } from "@/components/ui/c
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tip, TipProvider } from "@/components/status";   // CS-NT1 part 4: the shared Tip keeps a focused tip open when focus scrolls the page
 import { noRetryOnRefusal, type CanAdd, type CasePerson } from "./questionnaire";
+import { addRoleOffer } from "./minor-batch-b";   // MINOR-BATCH-B
 
 type Kind = "make_principal" | "remove_filing" | "add_back";
 type Preview = { kind: Kind; subject: string; title: string; stays: string; changes: { person: string; label: string; words: string[]; on?: string }[]; totals: { before_cents: number; after_cents: number } | null; basis: string };
@@ -71,7 +72,9 @@ export function PeopleAndFilings({ caseId, people, canAdd, onAdd, roleOf, nameOf
         <h2 id="people" className="text-base font-semibold">People and filings</h2>
         <span className="text-xs text-text-muted">{filings.length ? `${filings.length} filing${filings.length === 1 ? "" : "s"}` : ""}</span>
         <span className="flex-1" />
-        {canAdd.map((r) => <Button key={r.role} size="sm" variant="secondary" data-add-role={r.role} onClick={() => onAdd(r)}><UserPlus aria-hidden />Add {r.label.toLowerCase()}</Button>)}
+        {canAdd.map((r) => { const o = addRoleOffer(r);   // QA-433: a role the case already holds in full says so before any click
+          return <span key={r.role} className="inline-flex flex-col items-end gap-0.5"><Button size="sm" variant="secondary" data-add-role={r.role} disabled={o.full} aria-describedby={o.full ? `add-full-${r.role}` : undefined} onClick={() => onAdd(r)}><UserPlus aria-hidden />Add {r.label.toLowerCase()}</Button>
+            {o.full ? <small id={`add-full-${r.role}`} className="max-w-64 text-right text-xs text-text-muted" data-add-full>{o.why}</small> : null}</span>; })}
       </header>
       {last ? <div className="flex flex-wrap items-center gap-2 border-b border-border bg-surface px-4 py-2 text-sm" role="status" data-change-done>{last.words}
         <Button size="sm" variant="ghost" onClick={() => setOpen({ ...last.undo, reason: `Undo: ${last.reason}`.slice(0, 500) })} data-undo><Undo2 aria-hidden />Undo</Button></div> : null}
