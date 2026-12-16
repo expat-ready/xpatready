@@ -142,3 +142,65 @@ without the change, as REVIEW.md §1 asks.
 Approve: no Important finding is open.
 
 Reviewer: Approve 44bef5cf16fd39095fd154f2f03777962d4e71af
+
+## Round 3 (fresh reviewer, merged head 3aaf28375f)
+
+0 Important, 2 Nit, 0 Pre-existing
+
+A fresh context (REVIEW.md §6), with no earlier round on this PR. I read the PR's whole diff on the current head
+(`git diff origin/main...HEAD`; code: `documents/store.ts`, `case-documents.ts`, `case-checklist.ts`,
+`tests/check_scan_multipart.ts`, `tests/check_csd1_files_port.ts`), the merge's combined diff for `case-checklist.ts`
+(`git show 7d3b35868b`), and the parts of main the PR depends on. I did not raise again any finding from rounds 1 and 2.
+
+### What I checked
+* **The conflict resolution** (`case-checklist.ts:189-192`, `:638-642`). The constructor keeps main's
+  `@Optional() @Inject(MESSAGE_PORT) msg?` and adds the PR's `@Optional() @Inject(ScanJob) scan = null` after it. Both
+  are explicit tokens, so the order of Nest's parameter metadata is right. `storeOnLine` keeps main's signature (the
+  `duties?` that main added to `by`), and only its comment is the PR's. Main's `clock` and `dueFor` sit after the
+  constructor, unchanged. The upload body (`:608-613`) is the PR's `withScannedCaseFile` call with no trace of main's old
+  `withStoredCaseFile` call. Nothing was lost on either side.
+* **No caller bypasses the scan.** On the head, `withStoredCaseFile` has one caller, `withScannedCaseFile`
+  (`store.ts:75`). The only callers of `storeOnLine`/`storeVersion` outside the two multipart routes are the rail's doors
+  (`documents/staff-door.ts:133-134`, `documents/client-link-door.ts:59`). They keep the rail's own key and its
+  `plat_file` row (`{ key: file.key }`, no `docId`). Main adds no new route that calls `CaseDocuments.upload` or
+  `CaseChecklists.upload`, and no web page posts to the two multipart routes: the link page uses the CLIENT_LINK rail
+  (`web/src/runtime/link-page.tsx:194`), and staff use the platform rail.
+* **DI.** `features.ts` still adds every feature to the one app module. `ScanJob` is still provided in
+  `features/platform-files.ts:49-65`. No code builds `new CaseChecklists(...)` or `new CaseDocuments(...)` by hand. A
+  null `@Optional()` (S3 without GuardDuty, or a lost provider) would be caught on the local copy: SM1, SM2, SM4 and SM5
+  need CLEAN or QUARANTINED *when the route answers*, and without the inline scan the state stays SCANNING. Fail-closed
+  holds even then, because the row exists and the gate answers 409.
+* **`scanOne` on main** (`scan-job.ts:226-262`) has the same signature. It still runs under `withFirm` itself and still
+  catches a scanner throw, so the `.catch` at `store.ts:79` covers only the job store or the database.
+* **The preview's scan label.** FILE-PROBLEMS (#5577, `3eef1b93a5`) is now on main. `case-documents-preview.ts:37-38`
+  reads `files.scanState(firm, key)`, which is this record. A multipart file is therefore "CLEAN" once scanned and is no
+  longer "NOT_SCANNED". The case export (`case-export/exporter.ts:98`) reads the same record, so a clean multipart file is
+  now attached there too. That is right.
+* **Run:** `bash product/tools/run-suites.sh --only "check_scan_multipart.ts"` passes, `17/17 passed`, at commit
+  3aaf28375f (isolated copy, its own port, never :4400).
+
+### Findings
+**1. Nit. Wrong comment or label: a client's upload is recorded as door STAFF** (`api/src/documents/store.ts:64`,
+`:76`). `CaseActorGuard` (`case-checklist.ts:715`) also lets the "answer" duty (the simulated client) through both
+routes. Main's CP1-ACTIVITY now counts such an upload on `checklist-lines/:id/documents` as the client's "family-link"
+act (`case-checklist.ts:724-729`, `client-acts.ts:101-110`). The row still says `STAFF` and the comment says "a staff
+member's upload". The behaviour is the same, because both case doors run the same `askAgain` (`reupload-ask.ts`), so
+this is not Important. Fix: reword the comment ("door STAFF: the case side's own write, whoever sends it"), or pick
+`CLIENT_LINK` when the actor has no "case" duty.
+
+**2. Nit. Claim proved only indirectly: "never left at Not scanned yet"** (`tests/check_scan_multipart.ts:53-54`). The
+comment says the label belongs to FILE-PROBLEMS (#5577), which is now on main. SM1 logs `a2.body?.scan` but does not
+assert it. SM3's "has a record" line proves the label only through the preview's code. Fix: add `&& a2.body?.scan ===
+"CLEAN"` to the SM1 link line, and update the comment.
+
+### Questions (not findings)
+* The head's check runs (REST `commits/3aaf283…/check-runs`) show `ci`, `pr-suites`, `types` and `gates` **skipped**,
+  not green (the PR is a draft), and `reviewer-gate` failed. The row's Done-when needs `ci` and `pr-suites` green on the
+  head SHA once the PR is marked ready. A local `tsc` on the whole API ran out of memory here, so CI's `types` is the type
+  check for the merged constructor.
+* Left-out work is already named as rows: SCAN-BACKFILL (files written before this PR) and SCAN-ROUTES (Lead 47).
+
+## Verdict
+Approve: no Important finding is open. The merge kept the PR's claims, and the check passes on the merged head.
+
+Reviewer: Approve 3aaf28375f1cb38f0215fdb91e6624d47cb91ecd
