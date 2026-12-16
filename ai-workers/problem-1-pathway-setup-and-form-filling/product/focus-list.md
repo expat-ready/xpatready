@@ -202,3 +202,10 @@ The item cell names the R1 items the rows extend (P-733 format); these rows are 
 | R1.45 | SA5-CASE-FIELDS | Lead 2 | continue #6879: checks blocked; case messages fill dates, amounts, outstanding documents, case number |
 | R1.80, R1.5 | SE-4 | Lead 2 | parts a (#6934) then b (#6939); part c (#6955, a workflow file) after, founder merges |
 | R1.80 | SEC-CODEQL-TRIAGE | Lead 2 | verdict table of all open code-scanning alerts, then one fix PR per real app group |
+| R1.80 | CORP-NAV | Lead 2 | Corporate menu section gated by the plan; employer page with linked worker cases (P-1040) |
+| R1.80 | CORP-FILTERS | Lead 2 | All / Individuals / Corporate filters on Clients and Cases (P-1040) |
+| R1.80 | CORP-GOLDEN | Lead 2 | one Sample employer with two linked worker cases in the golden story, after #7351 (P-1040) |
+| R1.80 | FILM-STAGING-SIGNIN | Lead 2 | Film 1 opening: real staging sign-in filmed by the job (P-1039) |
+| R1.80 | NIGHTLY-J22-BRANDING | Lead 2 | nightly J-22: Owner finds Branding in My account (R1.23) |
+| R1.80 | NIGHTLY-J10-IDS | Lead 2 | nightly J-10: malformed id answers 404 on client corporate routes |
+| R1.80 | STAGING-RESET-STREAMS | Lead 2 | staging reset loads the five provincial streams |
