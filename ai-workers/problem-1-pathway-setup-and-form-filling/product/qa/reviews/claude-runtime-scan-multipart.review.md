@@ -262,3 +262,102 @@ fix is one assertion and two comment lines in `j_68.ts`. The tech lead decides. 
 they pass.
 
 Fresh reviewer: Block 3f77b365b2591421579d5a4c95cc3d4b9b9aa4eb
+
+## Fresh reviewer (whole head 976e7ffb6c)
+
+0 Important, 1 Nit, 0 Pre-existing
+
+A new reviewer with no earlier round on this PR (root `REVIEW.md` §6.3). I read the whole diff on the head
+(`git diff origin/main...HEAD`). The app code is `documents/store.ts`, `case-documents.ts` and `case-checklist.ts`. The
+tests are `check_scan_multipart`, `check_csd1_files_port`, `check_csd5_preview`, `check_file_problems` and `j_68`. I
+also read the main-branch code the change depends on: `platform/files/scan/gate.ts`, `scan-job.ts` `scanOne`,
+`features/platform-files.ts`, `documents/reupload-ask.ts`, `documents/staff-door.ts` and the export readers of
+`plat_file`. I formed my own verdict and did not raise any earlier finding again.
+
+### What I ran (isolated copies, never :4400; all stopped; live AI off; US$0)
+* `run-suites.sh --only` at 976e7ffb6c, one suite at a time:
+  * `check_scan_multipart.ts` PASS, 17/17
+  * `check_file_problems.ts` PASS, 18/18
+  * `check_csd1_files_port.ts` PASS, 24/24
+  * `check_csd5_preview.ts` PASS, 23/23
+* `tests/journeys/j_68.ts` (R1.68, staff preview a document without downloading it) on its own copy on the runtime
+  port 4436: **15/15**. W1 now reads "Checked: clean" for the PDF stored through
+  `POST /runtime/checklist-lines/:id/documents`. axe is clean at 400, 1024 and 1440 px, the keyboard path works and the
+  browser shows no page error.
+
+### What holds (checked, no finding)
+* **Failure paths in `withScannedCaseFile` (`store.ts:71-81`):**
+  * The `plat_file` row (`:76`) and the document row are written in one interactive transaction. If the write is
+    refused (validation, version conflict, commit failure), Postgres rolls back both rows, and `withStoredCaseFile`'s
+    catch (`:60`) deletes the bytes. No stray row, no stray bytes.
+  * `scanOne` runs only after the commit (`:79`). Because the error propagates, it never runs for a rolled-back row.
+  * If the scanner throws, `scanOne` turns it into ERROR → SCAN_PENDING with a retry (`scan-job.ts:233`).
+  * Any other throw (job store, database) is caught at `:79`. The row stays SCANNING and the minute's sweep picks it up.
+    The gate answers 409 (`gate.ts` `refusalFor`) in every case, so the file is never served.
+  * If no ScanJob is bound (`@Optional`, or S3 with no GuardDuty, where `platform-files.ts:58` returns null), the file
+    still has its row and stays held. That fails closed.
+* **No side effect from the STAFF door on clean.** The STAFF door has no `onClean`, so marking a multipart file CLEAN
+  does not create a second document. On quarantine, `askAgain` finds the document by `storageKey`, and that also works
+  for `case-files/` keys.
+* **No caller bypasses the scan.** `withStoredCaseFile`'s only caller is `withScannedCaseFile`. The rail's doors keep
+  their own key and their own row.
+* **Every test change is honest.**
+  * DW1 in `check_csd5_preview` and W1 in `j_68` now expect the new, correct state ("CLEAN" / "Checked: clean"). Both
+    still assert the negative: never "NOT_SCANNED" / "Not scanned yet".
+  * FP4 in `check_file_problems` deletes the row so that it stands for a file stored before this change. It still
+    proves NOT_SCANNED for that file, and it would go red if the delete failed (the setup line re-reads the row).
+  * QA-819 in `check_csd1_files_port` now sets the route's own row back to SCANNING instead of inserting a duplicate.
+    Its 409 and 410 lines are unchanged.
+  * None of these is weaker than before.
+* **No old-behaviour assertion is left anywhere on the branch.** I searched every `*.ts/tsx/mjs/py/json/yaml` file under
+  problem 1 for `NOT_SCANNED` and "Not scanned yet":
+  * The only hits outside the four tests above are the label's own source (`web/src/runtime/document-preview.tsx:149`,
+    `case-documents-preview.ts`, `case-export/exporter.ts`), which is correct for a file with no record (SCAN-BACKFILL's
+    files).
+  * `check_csd5_preview_browser.ts:140` already expects "Checked: clean".
+  * The tests that count every `plat_file` row (`check_csd1_doors`, `check_csd1u_staff_door`, `j_64`) upload only through
+    the rail. The tests that insert `plat_file` themselves (`check_pf11x_case_firm_export`, `check_csx1_export`,
+    `check_pf11_firm_export`, the `check_pff3_*` suites) seed their own keys, not files stored through the multipart
+    routes.
+  * `acceptance/` holds no such assertion.
+* **The Done-when lines match the PR body.** Served after clean is SM1/SM2. Refused and quarantined when infected is
+  SM4/SM5, with one `file.quarantined` event. Never served before the scan is SM3. The mutation line is in the body,
+  which reports 10 of 17 FAIL with `scanOne` removed. I did not re-run the mutation (no source edits allowed). The
+  reasoning holds: without the inline scan, SM1, SM2, SM4 and SM5 stay SCANNING.
+
+### Findings
+**1. Nit. Ambiguous log event** (`api/src/documents/store.ts:79`). The catch logs `scan_failed`, which is the same event
+name `scanOne` already uses for a scanner throw (`platform/files/scan/scan-job.ts:233`). Here the event means something
+else: `scanOne` itself failed (the job store or the database), and the file was left for the sweep. Anyone reading the
+logs cannot tell the two apart. Fix: use its own name, for example `case_file_scan_deferred`.
+
+Already raised, not repeated:
+* The door STAFF recorded on a client's upload (round 3, Nit 1; the question is with the tech lead).
+* No test fails if the record moves out of the document row's transaction (round 1, Nit 4; a known gap stated in the
+  PR body). I read the code and the record is inside the transaction (`store.ts:75-78`).
+
+### Journey score (reviewer role, `.claude/skills/journey-test`): 8.5/10, pass
+This is an API and safety row with no new screen. The one walk a person makes over it is J-68: staff open a file stored
+through the multipart route. Its API side is SM1–SM5.
+
+| Criterion | Score | Evidence |
+|---|---|---|
+| Task completed | 1 | Upload → scanned → preview opens (J-68 W1–W4); SM1/SM2 |
+| Next step obvious | 1 | J-68 W8 hands over to "File details…" → "Read by" |
+| Plain words | 1 | "Checked: clean"; the gate's "Still being checked" and "Removed: unsafe file" |
+| Feedback and state | 1 | The state is known before the route answers (local scanner); 409 and 410 carry typed problems (SM3, SM4) |
+| Correct data | 1 | One record per file, door STAFF, CLEAN or QUARANTINED; one `file.quarantined` event (SM4) |
+| Error recovery | ½ | The re-upload ask after a quarantine is not checked on these routes (PR body); a client's upload is recorded as STAFF (round 3, Nit 1) |
+| Accessibility and screen sizes | 1 | J-68 W6 keyboard; W7 axe clean at 400, 1024 and 1440 px, no sideways scroll |
+| Speed | ½ | The scan now runs inside the request. Instant with the local scanner; not measured on S3/GuardDuty |
+| Visual quality | 1 | No visual change; the J-68 panel is unchanged apart from the label |
+| Trust and sources | ½ | The local scanner is the EICAR-only stand-in, which says so; a real scanner is not shown on this copy |
+
+Not tested: a real screen reader; S3/GuardDuty; files stored before this change (SCAN-BACKFILL); the other three
+multipart routes (SCAN-ROUTES). These are the named follow-up rows, not findings.
+
+### Verdict
+Approve. No Important finding is open. All four touched suites and J-68 pass on this head. The failure paths fail
+closed, and no test on the branch still asserts the old behaviour.
+
+Fresh reviewer: Approve 976e7ffb6c7495ffdb4cd96f659797949c40a65c
