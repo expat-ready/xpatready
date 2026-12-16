@@ -6,7 +6,7 @@
 
 ## Verdict
 
-**PASS for part 1's share.** Every check the brief names passes on main 397f344b24, the walk three times (twice light, once dark) with the same numbers. **PL-22c as a row: parts missing (2, 3, 4), no verdict**, so UI proven stays **26/28** (P-606, P-1009): the guard is not yet zero-baseline for all of `web/src`, `hex-baseline.json` is 51 not 0, and the after shots are the last part's. Bugs: **0 Blocker · 0 Critical · 0 Major · 2 Minor new** (QA-1330, QA-1331), neither caused by #7245 and neither inside the row's Done when.
+**PASS for part 1's share.** Every check the brief names passes on main 397f344b24, the walk three times (twice light, once dark) with the same numbers. **PL-22c as a row: parts missing (2, 3, 4), no verdict**, so UI proven stays **26/28** (P-606, P-1009): the guard is not yet zero-baseline for all of `web/src`, `hex-baseline.json` is 51 not 0, and the after shots are the last part's. Bugs: **0 Blocker · 0 Critical · 0 Major · 2 Minor new** (QA-1350, QA-1351), neither caused by #7245 and neither inside the row's Done when.
 
 ## Each check
 
@@ -19,7 +19,7 @@
 | 5 | `type-scale.mjs` still exits 0 | **PASS** | "every type size in web/src is on the team scale (12, 14, 16, 18, 24 px)", exit 0. |
 | 6 | PL-21's five screens at 375, 1024 and 1440: no sideways scroll at 375 | **PASS** | S-A to S-E at 375: `scrollWidth` = `clientWidth` on all five, three runs. Also none at 1024 and 1440. |
 | 7 | axe 0 serious/critical and contrast 0 at all three widths on those screens | **PASS** | 15 of 15 page loads: serious 0, critical 0, colour-contrast 0, no axe rule of any impact; three runs, light and dark. |
-| 8 | The swept Studio pages at 375, 1024 and 1440 (the brief) | **PASS on axe and contrast; 2 of 30 fail on sideways scroll** | 10 more pages (below): serious 0, critical 0, contrast 0 on 30 of 30. Every computed corner radius on the 12 Studio pages is a token (0 off-token, 36 of 36 loads). The configuration preview scrolls sideways at 375 (QA-1330): not caused by #7245 and outside the row's Done when. |
+| 8 | The swept Studio pages at 375, 1024 and 1440 (the brief) | **PASS on axe and contrast; 2 of 30 fail on sideways scroll** | 10 more pages (below): serious 0, critical 0, contrast 0 on 30 of 30. Every computed corner radius on the 12 Studio pages is a token (0 off-token, 36 of 36 loads). The configuration preview scrolls sideways at 375 (QA-1350): not caused by #7245 and outside the row's Done when. |
 | 9 | Before/after shots at three widths in the PR | **Part 1's share present; after shots are part 4's** | #7245 committed the 15 before shots and 15 part-1 shots with `axe-before.json` and `axe-part1.json`. qa's own 15 shots on main are beside them (`qa-2026-12-16/`). |
 | 10 | The golden journeys still pass | **PASS** | `run-gj.mjs`, each pack on its own copy after `demo-golden.sh`: **GJ4 10/10 steps, 221 PASS 0 FAIL, exit 0; GJ6 6/6, 268/0, exit 0; GJ11 5/5, 83/0, exit 0; GJ15 2/2, 24/0, exit 0.** GJ15's `J-22 W6`, which failed in the builder's run on #7245, passes here. |
 | 11 | The token checks beside it | **PASS** | `check_pl22b_components.ts` 20/0, `check_pl10_tokens.ts` 76/0, `check_w1_level_tokens.ts` 31/0, `tokens.mjs --check` PASS; all exit 0. |
@@ -52,8 +52,8 @@ Commits: checks 1-9 and 11, and GJ4, GJ6 and GJ11, ran on 397f344b24. GJ15 ran o
 
 ## Bugs (in `qa/BUGS.md`)
 
-* **QA-1330 (UX, Minor):** the configuration preview scrolls sideways at 375 px (421 px; 393 px in the every-form-field view). The Documents and Forms sections are 405 px wide and do not shrink. The builder's breaker measured the same on #7245 and asked the tech lead; this is that row.
-* **QA-1331 (Bug, Minor):** each case screen logs one 403 in the console for the Case officer (9 of 9 loads). The reviewer on #7245 traced it to `App.tsx:111` (`/api/demo/status` asked as the current person) and asked the tech lead; this is that row.
+* **QA-1350 (UX, Minor):** the configuration preview scrolls sideways at 375 px (421 px; 393 px in the every-form-field view). The Documents and Forms sections are 405 px wide and do not shrink. The builder's breaker measured the same on #7245 and asked the tech lead; this is that row.
+* **QA-1351 (Bug, Minor):** each case screen logs one 403 in the console for the Case officer (9 of 9 loads). The reviewer on #7245 traced it to `App.tsx:111` (`/api/demo/status` asked as the current person) and asked the tech lead; this is that row.
 
 Both fail today in `walk_pl22c_part1.cjs` (exit 1: lines `P-preview@375`, `P-preview-studio@375`, and with the console rule `S-C`, `S-D`, `S-E`) and pass when fixed. The console rule was added to the script after the three runs; the counts above are read from those runs' saved results, and the script was not run again with it.
 
@@ -66,14 +66,14 @@ Both fail today in `walk_pl22c_part1.cjs` (exit 1: lines `P-preview@375`, `P-pre
 
 * The shared demo on :4400 (QA-13): none runs in a cloud copy.
 * A headed walk: a cloud copy has no display; the pages were walked headless and the shots read by eye.
-* The before state on the commit ahead of #7245: not rebuilt, so "not caused by #7245" for QA-1330 rests on the diff (corner classes only) and the PR's own breaker measurement.
+* The before state on the commit ahead of #7245: not rebuilt, so "not caused by #7245" for QA-1350 rests on the diff (corner classes only) and the PR's own breaker measurement.
 * `run-suites.sh` in full and c8 coverage: not run; this brief is a token sweep with no API or engine change. `graph.mjs --write` in this copy reads 1 page where main's `GRAPH.md` has 30, so its output was not committed.
 * S-E as the client (user-P): walked as the Case officer only, as the builder's shots were.
 
 ## Questions for the Lead
 
-* QA-1330 and QA-1331 take the numbers after QA-1321 on the open GJ10 qa branch, with a gap. Tell me if another open PR already holds them.
-* QA-1330: fix in PL-11b (as the builder suggested) or with part 4 of PL-22c?
+* The two rows were first pushed as QA-1330 and QA-1331; main 50420f7555 holds those numbers from #7346, so on the merge they became **QA-1350 and QA-1351** (in no open PR and no file on main). The PR's earlier comments name the old numbers.
+* QA-1350: fix in PL-11b (as the builder suggested) or with part 4 of PL-22c?
 
 ## Suggestions
 

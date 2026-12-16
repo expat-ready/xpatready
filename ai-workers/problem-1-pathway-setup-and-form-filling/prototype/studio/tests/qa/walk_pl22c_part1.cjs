@@ -5,8 +5,8 @@
 //   zsh studio/tools/isolated.sh qa_pl22c1 4471 start AI_LIVE=off && bash studio/tools/demo-golden.sh 4471 && node studio/tests/qa/walk_pl22c_part1.cjs 4471 <out-dir> [light|dark]
 // COMBO=<combination id> and JOB=</c/<id>/jobs/<job id>> name the combination and AI job to open (else the first link found).
 // Sample values only; no model call, US$0. Exit 0 when no page has a serious, critical or contrast finding, no sideways
-// scroll, no console error, and no off-token radius on a swept Studio page; 1 otherwise. Fails today on QA-1330 (the
-// preview at 375) and QA-1331 (a 403 in the console on the case screens).
+// scroll, no console error, and no off-token radius on a swept Studio page; 1 otherwise. Fails today on QA-1350 (the
+// preview at 375) and QA-1351 (a 403 in the console on the case screens).
 "use strict";
 const { mkdirSync, writeFileSync } = require("node:fs");
 const { join } = require("node:path");
