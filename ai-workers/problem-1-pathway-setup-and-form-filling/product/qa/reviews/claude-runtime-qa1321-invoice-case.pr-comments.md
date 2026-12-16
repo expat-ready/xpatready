@@ -16,3 +16,5 @@ Reviewer: Approve 2769d4602e70c19ad8b586513d9eac0c7166ef4d
 5. One suite is red on the lane's cloud machine and on origin/main's own code there (c2fc3bdf17): `check_fo7r_statement.ts` line "FO-7r S8" (a 300 ms speed line; 399 and 422 ms here). Not this PR's (no statement code touched); the PR's GitHub check decides it on its runner.
 
 6. Then, by the tech lead after reading the whole diff: ready, and the label `review: approved`.
+
+7. After the first full GitHub run (part 16 red on cc4fd0b6bc, `check_csw4_walls.ts` list pass): one more commit changes only `tests/check_csw3_firm_scope.ts` (PROVEN names `client-money/case-of-client` in place of `client-money/trust/service`; a comment) and the records. It is a walls check's list, so the tech lead reads this diff too. The review round 3 (diff only) verdict and its gate line follow below once the reviewer has run; the PR body needs step 3 again.
