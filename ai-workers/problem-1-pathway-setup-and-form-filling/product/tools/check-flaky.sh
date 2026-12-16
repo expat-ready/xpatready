@@ -158,6 +158,41 @@ GITHUB_TOKEN=tok-x GITHUB_REPOSITORY=o/r GITHUB_API_URL="$DEAD" timeout 60 node 
 ok "F5: the comment fails open when the API is down (exit 2, said on stderr; CI's step is continue-on-error)" "$([ "$c4" = 2 ] && grep -q '^flaky.mjs: ' "$W/c4.err" && echo 1)" "exit $c4; $(cat "$W/c4.err" | head -2)"
 qd=$(GITHUB_TOKEN=tok-x GITHUB_REPOSITORY=o/r GITHUB_API_URL="$DEAD" timeout 60 node "$FL" quarantine 2> "$W/q4.err"); q4=$?
 ok "F5: quarantine still fails open when the API is down (exit 2, no list: no automatic quarantine this run)" "$([ "$q4" = 2 ] && [ -z "$qd" ] && echo 1)" "exit $q4; stdout '$qd'; $(head -2 "$W/q4.err")"
+# 16 Dec (the speed change): the quarantine list reads the retry records of parts 1..48, downloaded several at a time. A
+# made-up API serves 48 parts: part 30 holds 45 records (more than one curl's 40) and part 48 one; check_par_x.ts passed
+# only on retry in runs 9001 (part 30) and 9002 (part 48), so it must be listed; check_par_other.ts has 44 records of one run (9100),
+# so it must not; and every call must carry the token.
+mkdir -p "$W/par"; NOWISO=$(date -u +%Y-%m-%dT%H:%M:%SZ)
+python3 - "$W/par" "$NOWISO" <<'PY'
+import sys, zipfile
+d, now = sys.argv[1], sys.argv[2]
+for n, suite in (("a", "check_par_x.ts"), ("b", "check_par_x.ts"), ("c", "check_par_other.ts")):
+    with zipfile.ZipFile(f"{d}/{n}.zip", "w") as z: z.writestr("retries.tsv", f"{now}\t{suite}\tpassed on retry\n")
+PY
+cat > "$W/par/api.cjs" <<'JS'
+const http = require("http"), fs = require("fs"), dir = process.argv[2], now = process.argv[3];
+const art = (id, part, run) => ({ id, name: `suite-retries-${part}`, expired: false, created_at: now, archive_download_url: `http://127.0.0.1:${PORT}/zip/${id}`, workflow_run: { id: run, repository_id: 7, head_repository_id: 7, head_branch: "b" } });
+let PORT = 0;
+const s = http.createServer((q, r) => {
+  fs.appendFileSync(`${dir}/hits.jsonl`, JSON.stringify({ u: q.url, a: q.headers.authorization || "" }) + "\n");
+  const u = new URL(q.url, "http://x"); let m;
+  if (u.pathname === "/repos/o/r") return r.end(JSON.stringify({ id: 7 }));
+  if (u.pathname === "/repos/o/r/actions/artifacts") {
+    const part = Number((u.searchParams.get("name") || "").replace("suite-retries-", "")), page = Number(u.searchParams.get("page"));
+    const arts = page !== 1 ? [] : part === 30 ? Array.from({ length: 45 }, (_, i) => art(3000 + i, 30, i === 0 ? 9001 : 9100)) : part === 48 ? [art(4800, 48, 9002)] : [];
+    return r.end(JSON.stringify({ artifacts: arts }));
+  }
+  if ((m = u.pathname.match(/^\/zip\/(\d+)$/))) return r.end(fs.readFileSync(`${dir}/${m[1] === "3000" ? "a" : m[1] === "4800" ? "b" : "c"}.zip`));
+  r.writeHead(404); r.end();
+});
+s.listen(0, "127.0.0.1", function () { PORT = this.address().port; fs.writeFileSync(`${dir}/port`, String(PORT)); });
+JS
+node "$W/par/api.cjs" "$W/par" "$NOWISO" & PARPID=$!
+for _ in 1 2 3 4 5 6 7 8 9 10; do [ -s "$W/par/port" ] && break; sleep 0.2; done
+: > "$W/par/ledger.tsv"
+pq=$(GITHUB_TOKEN=tok-x GITHUB_REPOSITORY=o/r GITHUB_API_URL="http://127.0.0.1:$(cat "$W/par/port" 2>/dev/null)" timeout 60 node "$T/flaky.mjs" quarantine --ledger "$W/par/ledger.tsv" 2> "$W/par/q.err"); pc=$?
+kill "$PARPID" 2>/dev/null; wait "$PARPID" 2>/dev/null
+ok "16 Dec: the quarantine list reads parts 1..48 and downloads the records several at a time (48 list calls, 46 downloads, each once and with the token; a suite retried in runs of parts 30 and 48 is listed, one retried in a single run is not)" "$([ "$pc" = 0 ] && grep -q '^check_par_x\.ts|' <<< "${pq// /$'\n'}" && ! grep -q 'check_par_other' <<< "$pq" && node -e 'const l=require("fs").readFileSync(process.argv[1],"utf8").trim().split("\n").map(JSON.parse); const z=l.filter(x=>x.u.startsWith("/zip/")), a=l.filter(x=>x.u.includes("/actions/artifacts")); process.exit(z.length===46 && new Set(z.map(x=>x.u)).size===46 && a.length===48 && a.some(x=>x.u.includes("suite-retries-48&")) && l.every(x=>x.a==="Bearer tok-x")?0:1)' "$W/par/hits.jsonl" && echo 1)" "exit $pc; stdout '$pq'; $(head -3 "$W/par/q.err")"
 
 # 5f. A pass on retry is never remembered green by CI memory (P-371 (3), tools/ci-memory.mjs): the next push runs it again.
 if [ -f "$T/ci-memory.mjs" ]; then

@@ -185,24 +185,33 @@ function curl(url, tok, out) {
   if (out) args.splice(0, 0, "-o", out);
   return execFileSync("curl", args, { timeout: 70e3, input: `Authorization: Bearer ${tok}\n`, encoding: out ? undefined : "utf8", maxBuffer: 64 << 20 });
 }
+// Several downloads in one curl, 8 at a time: the token on stdin as in curl(), and every file must arrive (--fail-early:
+// one failed download fails the call, as one failed curl() did).
+function curlMany(pairs, tok) {
+  const args = ["-fsSL", "--parallel", "--parallel-max", "8", "--fail-early", "--retry", "2", "--max-time", "20", "-H", "@-", "-H", "Accept: application/vnd.github+json"];
+  for (const [url, out] of pairs) args.push("-o", out, url);
+  execFileSync("curl", args, { timeout: 120e3, input: `Authorization: Bearer ${tok}\n` });
+}
 function fetchEvents(since, parts = PARTS) {
   const tok = token(), repo = repoName(), api = process.env.GITHUB_API_URL || "https://api.github.com";
   const repoId = JSON.parse(curl(`${api}/repos/${repo}`, tok)).id;
-  const dir = mkdtempSync(join(tmpdir(), "flaky-")), events = [];
+  const dir = mkdtempSync(join(tmpdir(), "flaky-")), events = [], want = [];
   try {
     for (let part = 1; part <= parts; part++) {
       for (let page = 1; page <= 10; page++) {
         const r = JSON.parse(curl(`${api}/repos/${repo}/actions/artifacts?name=suite-retries-${part}&per_page=100&page=${page}`, tok));
         const arts = r.artifacts || [];
-        for (const a of arts.filter((a) => wanted(a, repoId, since))) {
-          const zip = join(dir, `${a.id}.zip`);
-          curl(a.archive_download_url, tok, zip);
-          const text = execFileSync("unzip", ["-p", zip, "retries.tsv"], { encoding: "utf8" });
-          events.push(...parseEvents(text, { run: a.workflow_run.id, branch: a.workflow_run.head_branch || "" }));
-        }
+        want.push(...arts.filter((a) => wanted(a, repoId, since)));
         // Newest first: stop at the first page that reaches back past `since`, or the last page.
         if (arts.length < 100 || arts.some((a) => Date.parse(a.created_at) < since)) break;
       }
+    }
+    // 16 Dec (the speed change, review finding 2): the records are downloaded 8 at a time, 40 to one curl. One at a time,
+    // ~550 records of 24 parts took the step's whole 3 minutes (run 49727011101: 192 s), so no batch got a quarantine list.
+    for (let i = 0; i < want.length; i += 40) curlMany(want.slice(i, i + 40).map((a) => [a.archive_download_url, join(dir, `${a.id}.zip`)]), tok);
+    for (const a of want) {
+      const text = execFileSync("unzip", ["-p", join(dir, `${a.id}.zip`), "retries.tsv"], { encoding: "utf8" });
+      events.push(...parseEvents(text, { run: a.workflow_run.id, branch: a.workflow_run.head_branch || "" }));
     }
   } finally { rmSync(dir, { recursive: true, force: true }); }
   return events.sort((a, b) => a.t - b.t);

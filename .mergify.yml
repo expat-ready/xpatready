@@ -13,7 +13,9 @@ merge_queue:
   # once, each on 48 parts (ci.yml, job "kind"). Arithmetic, all from the GitHub API on 16 Dec: a code batch's "ci" run is 48 parts + 12 other
   # jobs = 60; 60 x 2 = 120; the peak of Linux jobs outside the batch check was 56 (1,000 runs, 06:10-07:15 UTC); 120 + 56 = 176, under
   # the 180-job cap. Before (4 x 36 = 144, + 56 = 200, over the cap): green code batches took a median 58 min, 1 in 10 over 134 min
-  # (141 batches, 14-16 Dec). Undo: 4 here, and 24 twice in ci.yml's job "kind" (the regex 2[0-4] and both fallbacks).
+  # (141 batches, 14-16 Dec). Not in the 176: a records or pipeline batch takes one of the 2 places for a few minutes; a full run by hand
+  # (CI-PRE) is 60 jobs now, was 36; the nightly (24 parts, 20:23 UTC) was outside the measured hour. The repository variable SHARDS
+  # overrides the 48: it must be 48 or deleted, or batches stay at 24 parts with 2 at once. Undo: 4 here, and 24 twice in ci.yml's job "kind" (the regex 2[0-4] and both fallbacks).
   max_parallel_checks: 2   # Before: 4. Lead 72, 8 Dec 21:0x IST: GitHub shows 180/180 Linux jobs in use; 6 batches x ~33 jobs asked for more than the cap and starved PR-level checks (run 48081998425: 6 jobs queued). undo: 6 when the 500 limit lands (ticket 5023043). Before: # Lead 26, 5 Dec 14:3x IST (P-214 queue rule): 7 of 21 batches failed in 6 h (35% over the last 20: a red suite on main, check_pf22s_views_browser, plus flaky browser suites), so fewer speculative batches are thrown away; undo: 12 once under 10% for 20 batches.
   # Enterprise Cloud runners since 18 Nov). Before: 4, by Lead 4, 22 Nov 15:47 IST (pipeline fix, P-214): 12 to 4. At 15:44 IST 10 batches ran at once, each with
   # 17-27 jobs waiting for a machine: 113 jobs running, 163 workflow runs queued, nothing merged since 14:35 IST. Fewer
