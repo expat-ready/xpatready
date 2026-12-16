@@ -10,7 +10,8 @@
 //   pass: with the validated copy kept, demo-golden.sh exits 0 with "3 of 4 filings submitted"; the Paper stage reads the
 //         copy back (done); the one open filing is the Paper person's and waits only for the representative's review.
 //   fail: before the fix the same run prints "4 of 4", readiness "open: none" and FAIL (exit 1).
-// Two story loads (about 8 minutes). No browser, no model call (US$0).
+// Two story loads (about 8 minutes). No browser, no model call (US$0). GOLDEN_KEEP_DIR=1 keeps the test folder, so a later
+// check on the same copy (acceptance/C10.2.test.ts's validated path) finds the kept copy too.
 //   zsh studio/tools/isolated.sh g4of4 4697 start PLATFORM_IDENTITY=local STUDIO_VALIDATED_DIR=/tmp/xr_g4of4 STUDIO_VALIDATED_PAPER=/tmp/xr_g4of4/paper.json && tsx studio/tests/check_golden_validated_paper.ts 4697 xr_studio_g4of4
 import { execFileSync, spawnSync } from "node:child_process";
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -64,6 +65,6 @@ try {
   const paper = await paperStage();
   ok("the Paper stage finds the kept copy and reads it back (done)", paper?.status === "done" && /read back/.test(paper?.shows ?? ""), paper);
 } catch (e) { ok(`the check ran to its end (crashed: ${(e as Error).message})`, false); }
-finally { rmSync(DIR, { recursive: true, force: true }); }
+finally { if (process.env.GOLDEN_KEEP_DIR !== "1") rmSync(DIR, { recursive: true, force: true }); }
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exitCode = fail ? 1 : 0;

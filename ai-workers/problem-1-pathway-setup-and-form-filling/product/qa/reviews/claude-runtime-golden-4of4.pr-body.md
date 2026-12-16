@@ -25,14 +25,28 @@ The fix: in the story's "ready" stage, the Paper person's filing is left for the
 * `tests/check_pl2_golden.ts` and `tests/check_c102_paper_readback.ts` pass.
 * `Reviewer: Approve <full head sha>`; CI green.
 
-Mutation: (filled in after the runs)
+Mutation: M1, the story's new line (`if (paperSubject && f.applicants.some(...)) { held.push(...); continue; }`) removed. That is exactly main's code, run as the fail-first: `check_golden_validated_paper.ts` 3 passed, 4 failed, exit 1. demo-golden printed "case: 4 of 4 filings submitted", "readiness: open: none; waits for nothing", "FAIL  golden demo copy" (the Mac's output).
 
 ## Checks
-(filled in after the runs)
+All on fresh isolated copies in this cloud copy, started and stopped in the same command.
+* Reproduce on main 7dd6c6c99e: `demo-golden.sh` PASS without the validated file (cloud; 3 runs). With the test-only validated file, `tests/check_golden_validated_paper.ts` 3/7, exit 1, with the Mac's exact output (above).
+* Bisect: f52a4a8d44 (14 Dec), a046b32040 (15 Dec 00:00 UTC), 513db05b79 (15 Dec 18:00 UTC), e1dd516889 (the desk's Mac commit) and 7dd6c6c99e each give PASS without the file. On each, the Paper stage says "validated in Adobe on the Mac and read back equal". No commit in the window changes the outcome; only the folder's presence does.
+* Fix, head 36e38c9bd6:
+  * `tests/check_golden_validated_paper.ts`: 7/7, exit 0. With the file: "case: 3 of 4 filings submitted", "readiness: open: Visitor visa: Kiran Raman; waits for the representative's review", PASS; Paper stage done (read back, printed, signed).
+  * `bash tools/demo-golden.sh 4691` twice on one fresh copy: PASS, exit 0, both times (3 of 4).
+  * `tests/check_pl2_golden.ts`: 41/41, exit 0.
+  * `tests/check_c102_paper_readback.ts`: 8/8, exit 0.
+  * `acceptance/C10.2.test.ts`, cloud path (no file): 15/15, exit 0 (C10.2-5b PENDING as before).
+  * `acceptance/C10.2.test.ts`, validated path (the same copy after `GOLDEN_KEEP_DIR=1 check_golden_validated_paper.ts`, folder kept): 17/17, exit 0. C10.2-5: three Ready, then recorded together. C10.2-5b: the Paper filing split out with `paperBlocks: []`, `paperCritical: ["representative_review"]` (review r1 I1, fixed in round 2's commit).
+* `run-suites.sh --changed` selects ALL (1152, through the shared sample file), so per /next §4 only the touched files' suites ran here; the PR's GitHub check runs the rest. `graph.mjs --check` exit 0; `count-any.mjs` 413 = 413. eslint clean on the 4 changed .ts files.
+* No screen changes, so no walk at 1440 px. On the demo, the change shows only where the validated file is kept (the Mac): the family case ends at 3 of 4 with the Paper filing waiting for the representative, as scene 10 says.
 
 Duplicate check: read origin/main 6efab17055 at 10:57 IST (the desk) and 7dd6c6c99e: no open PR or branch on this failure; nearest is QA1081-FAMILY-READY (merged rule, kept); searched BACKLOG*.md, qa/BUGS.md, `git ls-remote --heads origin` for golden/4of4/validated-paper; none.
 Docs read: none (no new library API).
 Card unchanged: no entry point, invariant, table or test line of `api/src/MODULE.demo.md` changes. "A block is never passed" and "the read-back is never simulated" still hold.
+
+## Review
+* Round 1 (36e38c9bd6): Changes. I1: C10.2-5b read `representative_review` among the blocks, but it is a CRITICAL warning (`engine/runtime/readiness.ts:44`), so 5b could never pass on the validated path. Fixed: it now reads no blocks and the critical warns, proven by the validated-path run above.
 
 ## Question for the tech lead (recommendation first)
 C10.2's two validated-path checks (Lead 37, 9 Nov) expect 4 of 4. QA-1081 and scene 10 expect 3 of 4 with the fourth waiting for the representative. Both cannot hold.
