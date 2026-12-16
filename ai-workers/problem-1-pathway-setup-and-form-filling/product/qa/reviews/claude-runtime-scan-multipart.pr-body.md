@@ -52,3 +52,16 @@ Mutation: withScannedCaseFile's `scan.scanOne` call removed -> check_scan_multip
 * **R1.66 re-walk** after this PR and SCAN-BACKFILL merge.
 
 **Review round 2 (44bef5c):** same reviewer **Approve**, 0 new findings (`qa/reviews/claude-runtime-scan-multipart.review.md`, Round 2). It re-ran check_scan_multipart (17/17) and check_csd1_files_port (24/24) on its own copies. The commit after 44bef5c adds only the review, this body and the staged line (no code or test).
+
+**Continued 16 Dec (runtime lane, on the tech lead's brief; stop after 3 tries at any refused or red step).**
+* Duplicate check: read origin/main 5dfa48771b at 12:20 IST 16 Dec (the brief) and again in this lane: no other open PR or lane takes SCAN-MULTIPART; no other caller of `withStoredCaseFile` on main outside `documents/store.ts`; this PR is the row's own and is continued, not duplicated.
+* Docs read: none (no new library API)
+* **Merge of main (7d3b358), only to clear the conflict (P-270).** One file conflicted, `api/src/case-checklist.ts`, in two places:
+  * the `CaseChecklists` constructor: main added the optional message port (`msg`); this PR's optional `ScanJob` now comes after it. Nothing constructs the class by hand (`grep "new CaseChecklists("`: none).
+  * `storeOnLine`'s comment and signature: main's signature (`duties`) with this PR's comment words.
+  Nothing else changed in this PR's files by the merge.
+* **Results on the merged head 7d3b358** (isolated copies, live AI off, US$0):
+  * `run-suites.sh --only "check_scan_multipart.ts check_csd1_files_port.ts"`: exit 0. check_scan_multipart **17/17**, check_csd1_files_port **24/24**.
+  * Mutation, again on this head: `scan.scanOne` call in `withScannedCaseFile` commented out (copy `scanmpm 4474`): check_scan_multipart **exit 1, 10 of 17 FAIL**; the file is still never served (its record holds it at 409).
+  * `typecheck.mjs`: PASS (15 known, 0 new). `graph.mjs --check`: G1 0, G2 0, G4 0, G5 0. `count-any.mjs --against origin/main`: 413, as at the base.
+  * `run-suites.sh --changed origin/main..HEAD` selects every suite (shared files), so by `/next` step 4 only the touched files' suites ran here; the PR's GitHub check runs the rest.
