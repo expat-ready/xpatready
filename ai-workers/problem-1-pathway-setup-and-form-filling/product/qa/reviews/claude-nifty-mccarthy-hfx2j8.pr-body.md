@@ -54,7 +54,7 @@ Docs read: none (no new library API).
 * The rows' own suites pass on a fresh isolated copy: `check_cp1_upload_state_browser.ts` (QA-847), `tests/qa/check_qa378_file_withdrawal_words.ts` (QA-378), `check_c614_providers.ts` (QA-1212), `check_csnt1_timeline.ts` and `check_csnt1d_panel_browser.cjs` (QA-800), and `run-suites.sh --only` for the touched areas exits 0.
 * Stop after 3 tries on any one bug, then drop it and say why here.
 
-Mutation: `check_bulk_minor_e.ts` with main 236fd5dd13's eleven screen and API files put back (this branch's rule files kept): MUTATION_RESULT; every row but QA-1212 (its rule is in the engine and `providers-words.ts`, kept) fails its WIRED or FIX line. Restored: 37/37, exit 0.
+Mutation: `check_bulk_minor_e.ts` with main ed8baa9514's eleven screen and API files put back (this branch's rule files kept): 26/37 pass, exit 1; every row but QA-1212 (its rule is in the engine and `providers-words.ts`, kept) fails its WIRED or FIX line. Restored: 37/37, exit 0.
 
 ## Checks and results
 * `tests/check_bulk_minor_e.ts`: 37/37, exit 0.
