@@ -1,0 +1,25 @@
+// BULK-MINOR-E (bulk Minor lane E, screen wording, 16 Dec): the rules behind the web half of ten Minor fixes, kept here
+// without React so `tests/check_bulk_minor_e.ts` reads each one without a server. Each export names its row.
+import { LINK_FILE_WORDS } from "../../../contracts/person-link.ts";
+
+// ---- QA-800
+/** QA-800: a timeline line whose audit action is a bare verb comes from the API as "<entity>:<action>" ("case:opened",
+ *  "case client:added"), so it is worded by what it is about, never "Other change". The ones a case's first lines use
+ *  have their own words; any other reads "<Entity>: <action>". A dotted type ("case.closed") is not this rule's. */
+const ENTITY_LINES: Record<string, string> = {
+  "case:opened": "Case opened", "case:imported": "Case imported", "case:officer_assigned": "Case officer assigned",
+  "case client:added": "Client record made", "person:added": "Person added to the case", "person:changed": "Travel plans changed",
+  "case fact:answered": "Answer given", "case fact:re-confirmed": "Answer confirmed again", "section:confirmed": "Answers confirmed",
+  "imported value:confirmed": "Imported answer confirmed", "row:added": "Entry added", "row:removed": "Entry removed", "group:answered": "List answered",
+  "answer check:opened": "Check asked for",
+};
+const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
+/** The words of a "<entity>:<action>" type, or null for any other type (the caller's own words apply). `own` is the
+ *  caller's table by action, checked first, so an action it already words ("uploaded") keeps its words. */
+export function entityLineWords(type: string, own: Record<string, string> = {}): string | null {
+  const at = type.indexOf(":");
+  if (at <= 0) return null;
+  const entity = type.slice(0, at), action = type.slice(at + 1);
+  return ENTITY_LINES[type] ?? own[action] ?? `${cap(entity)}: ${action.replace(/[_-]+/g, " ")}`;
+}
+
