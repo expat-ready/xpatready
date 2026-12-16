@@ -169,3 +169,55 @@ money, permissions, schema or CI change.
 founder).
 
 Reviewer: Approve 09b2bd7ff2fc42b5a4f220dcb2a296737f42217a
+
+## Part 4, round 2
+
+1 Important, 0 Nit, 0 Pre-existing
+
+Diff-only review (P-277): `git diff 09b2bd7ff2...dee92a232fb51cc0a680ce787f7af3e16f2377b6`, read on a detached scratch worktree; the
+shared tree was not checked out or edited beyond this section and the journey report. AI_LIVE=off, US$0, no app started. Not a risky
+PR (tests and one CSS line).
+
+**Checks I ran at the head.** `check_pl22_tokens_guard.ts` 27/0 (509 files read; `swept`, `rose`, `fell`, `strayed` all empty, so no
+existing `web/src` file is flagged by the wider reader) · `check_pl22b_components.ts` 20/0 (same shared scan) · `check_pl10_tokens.ts`
+76/0 · `check_w1_level_tokens.ts` 31/0 · `count-hex.mjs` 14 ≤ 14 · `tsc -p web --noEmit` exit 0. These match the PR body.
+
+**Earlier findings.**
+* Round 1 Nit 1 (four level tints and borders dark-only): **fixed**. `vite build` of base and head into scratch outDirs: the head's CSS
+  differs only by the four light values and their four utilities; in Chromium an inline `var(--color-lv2-t)` now draws `#ebf3f4` in
+  light (base: inherited colour). Journey: `journey-test-reviewer-2026-12-16-part4-r2.md`.
+* Breaker m1 (.pcss, JSON, SVG not read): **fixed**. `.pcss/.postcss` take the CSS path, `.scss/.sass/.less` the `//`-comment path,
+  any other text is scanned whole (`tests/lib/token-scan.ts:70-72`); probes: an `.html` with `color:#123456;border-radius:6px` and
+  `rounded-md`, an `.svg`, a `.less` and an indented `.sass` are each found. Today the only such file in `web/src` is
+  `tokens.tokens.json`, correctly skipped (`check_pl22_tokens_guard.ts:19`), so the count stays 509.
+* Breaker m2 (`%23` hex): **fixed** (`token-scan.ts:43,101`), found in a `.tsx` string and in a `.css` data URI.
+* Breaker m3 (embed values changed behind the count): **partly fixed**; see Important 1.
+* `Dirent.parentPath` (`check_pl22_tokens_guard.ts:60`): safe. CI's setup-node reads `.nvmrc` = 24.21.0; `parentPath` is stable
+  since Node 20.12/21.4. Local Node 22.23 gives the same 509 files.
+* `keep` normalisation: `#FFF` for `#fff` is accepted (same colour, fine); `border-radius:12px !important` and `#ffff` are refused
+  as strays (strict, fine).
+
+**Findings.**
+1. **Important**, `tests/check_pl22_tokens_guard.ts:32-33,53` (and the test name at `:104`, PR body "so a value cannot change behind
+   the same count"). Bug class: a claim the tests do not prove (set compared where a multiset is needed). `keep` is checked as a
+   set of allowed values, not a tally, so a value can still change behind the same count when the new value is another one on the
+   list. Probes on the real file, each passing with `rose`, `strayed` and `fell` all empty: the card's `border-radius:12px` changed to
+   `border-radius:8px`, and the error red `#b42318` changed to the accent `#1d4ed8`. That is exactly "a corner cannot change behind
+   the same count", which the comment, the check name and the PR body state. Impact is small (values stay in the reviewed palette and
+   on the 4/8/12 scale), but the stated guarantee is false. Fix, either: (a) make `keep` a tally and compare it exactly, e.g.
+   `{ "#fff": 3, "#b42318": 3, "#1d4ed8": 2, "#d5dae1": 2, "#4a5563": 2, "#1c2430": 1, "#8a94a3": 1, "border-radius:12px": 1,
+   "border-radius:8px": 3 }` (it sums to the 14 and 4 already recorded), with a planted 12→8 swap as the fail case; or (b) narrow
+   the comment, the check name and the PR body to "holds only values from its recorded set", with a one-line reason the tech lead
+   accepts (in-set swaps allowed). Symptom-level, not root cause: the root cause is comparing values without their counts.
+
+Not raised (exotic, none in `web/src`): double-encoded `%2523…` and the HTML entity `&#35;…` are not counted; a URL fragment
+written `%23abc` would count as a colour; SVG `rx` attributes are not read as corners.
+
+**PR body.** Numbers match my runs (27/0, 20/0, 76/0, 31/0, 14, 7 colours with 12 px and 8 px corners in `keep`). One claim is
+wrong: "so a value cannot change behind the same count" (Important 1).
+
+**Journey score: 9.5 / 10** (pass), `journey-test-reviewer-2026-12-16-part4-r2.md`.
+
+**Verdict: Block** (round 2; the tech lead decides). To fix: Important 1, by (a) or (b).
+
+Reviewer: Request changes dee92a232fb51cc0a680ce787f7af3e16f2377b6
