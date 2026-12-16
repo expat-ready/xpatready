@@ -1,0 +1,379 @@
+== openable
+[
+ "Express Entry stream true",
+ "Outside Canada true",
+ "Spouse or common-law partner true",
+ "Visitor visa true",
+ "With an LMIA – inside Canada true"
+]
+== case
+{
+ "id": "fc67767a-0f7c-4ec0-894b-cedc9b4c0aab",
+ "P": "e0909d9c-f2a4-4315-97de-081b2b608496",
+ "S": "ce704fab-30c0-4581-a50e-ea10fbf2323a",
+ "CH": "77823430-761a-4ff1-b7d8-da6063fbf976"
+}
+== VV principal part names
+[
+ "Personal details (1 of 11)",
+ "Personal details (2 of 11)",
+ "Personal details (3 of 11)",
+ "Personal details (4 of 11)",
+ "Personal details (5 of 11)",
+ "Personal details (6 of 11)",
+ "Personal details (7 of 11)",
+ "Personal details: list (1 of 2)",
+ "Personal details: list (2 of 2)",
+ "Personal details (8 of 11)",
+ "Personal details (9 of 11)",
+ "Personal details (10 of 11)",
+ "Personal details (11 of 11)",
+ "National identity document (1 of 3)",
+ "National identity document (2 of 3)",
+ "National identity document (3 of 3) · Signature",
+ "US PR card",
+ "Background information (1 of 3)",
+ "Background information (2 of 3)",
+ "Background information (3 of 3) · Government positions",
+ "Government positions: list (1 of 2)",
+ "Government positions: list (2 of 2)",
+ "Membership or Association with Organizations (1 of 2)",
+ "Membership or Association with Organizations (2 of 2)",
+ "Employment (1 of 2)",
+ "Employment (2 of 2)",
+ "Education (1 of 2)",
+ "Education (2 of 2)",
+ "Statutory declaration of common-law union",
+ "Military service: list (1 of 2)",
+ "Military service: list (2 of 2)",
+ "Military service",
+ "Previous travel (1 of 2)",
+ "Previous travel (2 of 2)",
+ "Contact information (1 of 6)",
+ "Contact information (2 of 6)",
+ "Contact information (3 of 6)",
+ "Contact information (4 of 6)",
+ "Contact information (5 of 6)",
+ "Contact information (6 of 6) · Applicant",
+ "Other documentary evidence (1 of 2)",
+ "Other documentary evidence (2 of 2) · Your parent 1 (mother or father) (1 of 3)",
+ "Your parent 1 (mother or father) (2 of 3)",
+ "Your parent 1 (mother or father) (3 of 3)",
+ "Request for a change of sex or gender identifier"
+]
+== VV spouse part names
+[]
+== VV child part names
+[]
+== 389 part
+Background information (3 of 3) · Government positions
+== 389 after No
+Client questionnaire
+Back
+✓ Saved
+
+Part 20 of 141 · Background information (3 of 3) · Government positions
+
+Check these answers
+
+Have you ever seen or taken part in ill treatment of prisoners or civilians, looting, or desecration of religious buildings? Answer this question, or leave it for now.
+Have you served in a military, militia, civil defence unit, security organization or police force? Answer this question, or leave it for now.
+Dates and countries of military or security service: Answer this question, or leave it for now.
+Have you ever been a member of or linked with a group that used or urged political or religious violence? Answer this question, or leave it for now.
+
+Your other answers are saved. You can fix these now, or leave them for now and continue.
+
+Background information (3 of 3) · Government positions
+
+Answering for Sample Client A (you).
+
+Declared: the client's own answer; it fills the forms now.
+
+Have you ever seen or taken part in ill treatment of prisoners or civilians, looting, or desecration of religious buildings?
+Yes
+No
+
+Answer this question, or leave it for now.
+
+Why we ask
+Have you served in a military, militia, civil defence unit, security organization or police force?
+Yes
+No
+
+Answer this question, or leave it for now.
+
+Why we ask
+Dates and countries of military or security service
+
+Answer this question, or leave it for now.
+
+Why we ask
+Have you ever been a member of or linked with a group that used or urged political or religious violence?
+Yes
+No
+
+== 387 part
+Personal details (3 of 11)
+== 387 ERROR
+locator.fill: Timeout 30000ms exceeded.
+Call log:
+[2m  - waiting for locator('main').getByLabel(/Unique Client Identifier|UCI/i).first()[22m
+
+== SP principal part names
+[
+ "Personal details (1 of 11)",
+ "Personal details (2 of 11)",
+ "Personal details (3 of 11)",
+ "Personal details (4 of 11)",
+ "Personal details (5 of 11)",
+ "Personal details (6 of 11)",
+ "Personal details (7 of 11)",
+ "Personal details: list (1 of 2)",
+ "Personal details: list (2 of 2)",
+ "Personal details (8 of 11)",
+ "Personal details (9 of 11)",
+ "Personal details (10 of 11)",
+ "Personal details (11 of 11)",
+ "National identity document (1 of 3)",
+ "National identity document (2 of 3)",
+ "National identity document (3 of 3)",
+ "US PR card",
+ "Employment (1 of 2)",
+ "Employment (2 of 2)",
+ "Education (1 of 2)",
+ "Education (2 of 2)",
+ "Statutory declaration of common-law union",
+ "Contact information (1 of 5)",
+ "Contact information (2 of 5)",
+ "Contact information (3 of 5)",
+ "Contact information (4 of 5)",
+ "Contact information (5 of 5)",
+ "Applicant · Other documentary evidence (1 of 2)",
+ "Other documentary evidence (2 of 2) · Signature",
+ "Background information (1 of 3)",
+ "Background information (2 of 3)",
+ "Background information (3 of 3) · Student information (1 of 3)",
+ "Student information (2 of 3)",
+ "Student information (3 of 3) · Section B: appointment of representative"
+]
+== 358 send
+201
+== 358 contact parts
+6
+== 358 part 0
+Your questions
+Back
+
+Part 35 of 61 · Contact information (1 of 6)
+
+Contact information (1 of 6)
+
+These are your own questions. The person who started the application sees how far you have got, not your answers.
+
+Current mailing address (1 of 2)
+Street number
+Street name
+Apartment or unit (optional)
+City or town
+Why we ask
+Save and continueSave and come back later
+== 358 part 1
+Your questions
+Back
+✓ Saved
+
+Part 36 of 61 · Contact information (2 of 6)
+
+Contact information (2 of 6)
+
+These are your own questions. The person who started the application sees how far you have got, not your answers.
+
+Answered by the principal for Sample Partner: declared, it fills Sample Partner's forms now and is confirmed before filing (the officer's "Confirm section").
+
+Current mailing address (2 of 2)
+Province, state or district (optional)
+Postal code (optional)
+Country
+Why we ask
+E-mail address
+Why we ask
+Answered by Client A. Keep it as your answer, or change it above.
+Confirm
+Save and continueSave and come back later
+== 358 part 2
+Your questions
+Back
+
+Part 37 of 61 · Contact information (3 of 6)
+
+Contact information (3 of 6)
+
+These are your own questions. The person who started the application sees how far you have got, not your answers.
+
+Fax number including country code
+
+Country code without +, for example 91; then the number
+
+Country code
+Number
+Why we ask
+Alternate telephone number including country code
+
+Country code without +, for example 91; then the number
+
+Country code
+Number
+Why we ask
+Type of the alternate telephone number
+Residence
+Cellular
+Business
+Why we ask
+Save and continueSave and come back later
+== 358 part 3
+Your questions
+Back
+
+Part 38 of 61 · Contact information (4 of 6)
+
+Contact information (4 of 6)
+
+These are your own questions. The person who started the application sees how far you have got, not your answers.
+
+Main telephone number including country code
+
+Country code without +, for example 91; then the number
+
+Country code
+Number
+Why we ask
+Type of the main telephone number (residence, cellular, business)
+Residence
+Cellular
+Business
+Why we ask
+Save and continueSave and come back later
+== 358 part 4
+Your questions
+Back
+
+Part 39 of 61 · Contact information (5 of 6)
+
+Contact information (5 of 6)
+
+These are your own questions. The person who started the application sees how far you have got, not your answers.
+
+Current residential address (1 of 2)
+Street number
+Street name
+Apartment or unit (optional)
+City or town
+Why we ask
+Save and continueSave and come back later
+== 358 part 5
+Your questions
+Back
+
+Part 40 of 61 · Contact information (6 of 6) · Applicant
+
+Contact information (6 of 6) · Applicant
+
+These are your own questions. The person who started the application sees how far you have got, not your answers.
+
+Current residential address (2 of 2)
+Province, state or district (optional)
+Postal code (optional)
+Country
+Why we ask
+Your current occupation
+Why we ask
+Save and continueSave and come back later
+== 411
+Back
+Cases
+›
+C-2026-00002
+›
+Client questionnaire
+Content (as Configuration author)
+
+This is the Client questionnaire
+
+As the case officer, review and change answers on the case page.
+
+Next: Client A answers this questionnaire.
+
+Hand to Client A (simulated)
+== 428 age lines
+[
+ "Age: answer \"Date the application is submitted\" first.",
+ "Answer first, in the Agent view: Date the application is submitted (for the application), If under 18: what is the custody arrangement for this person",
+ "Answer first, in the Agent view: Date the application is submitted (for the application), If under 18: who is this person travelling to Canada with",
+ "Answer first, in the Agent view: Date the application is submitted (for the application), If under 18: who is this person travelling to Canada with",
+ "Answer first, in the Agent view: Date the application is submitted (for the application), If under 18: what is the custody arrangement for this person",
+ "Answer first, in the Agent view: Date the application is submitted (for the application), If under 18: who is this person travelling to Canada with",
+ "Age: answer \"Date the application is submitted\" first.",
+ "Answer first, in the Agent view: Date the application is submitted (for the application), If under 18: what is the custody arrangement for this person",
+ "Answer first, in the Agent view: Date the application is submitted (for the application), If under 18: who is this person travelling to Canada with",
+ "Answer first, in the Agent view: Date the application is submitted (for the application), If under 18: who is this person travelling to Canada with"
+]
+== 437 tab order in Open a case
+[
+ "INPUT  ",
+ "SELECT  Client A (simulated)Client B (",
+ "SPAN  Stand-in",
+ "SELECT  Elena Marchetti · CICC R000000",
+ "SELECT  Elena MarchettiJordan ReyesDan",
+ "BUTTON  Cancel",
+ "BUTTON Close ",
+ "INPUT  ",
+ "INPUT  ",
+ "SELECT  Client A (simulated)Client B (",
+ "SPAN  Stand-in",
+ "SELECT  Elena Marchetti · CICC R000000"
+]
+== 437 focus after Escape
+BUTTON Open a case
+== 393 a-unknown-round /cases/fc67767a-0f7c-4ec0-894b-cedc9b4c0aab/representative-review/00000000-0000-4000-8000-000000000000 as user-O
+{
+ "headings": [],
+ "text": "Back\nCases\n›\nC-2026-00002\n›\nRepresentative's review\nContent (as Configuration author)\n\nThis review could not be loaded\n\nNo such case.\nRetry"
+}
+== 393 b-case-not-found /cases/00000000-0000-4000-8000-000000000000 as user-O
+{
+ "headings": [],
+ "text": "Back\nCases\n›\nCase\nContent (as Configuration author)\n\nThis case could not be opened\n\nNo such case."
+}
+== 393 c-case-as-client /cases/fc67767a-0f7c-4ec0-894b-cedc9b4c0aab as user-P
+{
+ "headings": [],
+ "text": "Back\nClient questionnaire\n›\nCase\n\nThis page is for the case officer\n\nAs a client, open your Client questionnaire."
+}
+== 393 d-studio-as-officer /content as user-O
+{
+ "headings": [],
+ "text": "Immigration programs\n\nThis page is for the configuration people\n\nCase officer (simulated) works on cases. Programs, forms and rules are set up here by the configuration people; your work is in Cases.\nOpen your cases"
+}
+== 393 e-unknown-studio /no-such-page-qa as user-A
+{
+ "headings": [
+  "Page not found"
+ ],
+ "text": "No such page\nPage not found\n\n/no-such-page-qa\n\nIt may have moved, or the link may be old.\n\nGo to your home\nExpatReady\nPricing\nTerms of Service\nPrivacy Notice\nData Processing Terms\nStatus\nAccessibility\n\nLegal wording is Sample. Unconfirmed: no counsel."
+}
+== 426 user-A
+{
+ "width": 61.828125,
+ "shown": "Configuration author"
+}
+== 426 user-B
+{
+ "width": 61.828125,
+ "shown": "Approver"
+}
+== 426 user-O
+{
+ "width": 61.828125,
+ "shown": "Case officer"
+}
+exit 0
