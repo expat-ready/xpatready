@@ -450,12 +450,12 @@ export class CasePrepare {
         // FQ-6, P-168), Done when every section is entered and current.
         // QA-309: a section waits only for what this form's readiness names (never "none apply", answered rows or facts the
         // release never asks), so the sheet and the item read the same rule.
-        const sheet = ch.channel === "ONLINE" ? sheetOf(i, s, people, answers, rows, view, enteredBy.get(i.id) ?? [], parts, rd.missing, covOf(i.itemKey, i.subjectId)) : null;
+        const sheet = ch.channel === "ONLINE" ? sheetOf(i, sOf(i.subjectId), people, answers, rows, viewOf(i.subjectId), enteredBy.get(i.id) ?? [], parts, rd.missing, covOf(i.itemKey, i.subjectId)) : null;
         const stale = sheet?.sections.filter((x) => x.out_of_date) ?? [];
         const fb = { ...base, form: i.itemKey, channel: ch.channel, line_channel: ch.line_channel, accepts: ch.accepts, accepts_quote: ch.accepts_basis?.quote ?? null, signature: ch.signature, signed_by: lines.get(i.itemKey)?.signed_by ?? null, channel_changed: i.channel ? { by: i.channelBy, at: i.channelAt?.toISOString() ?? null, reason: i.channelReason } : null };
         // C7.8 (B141 BR-5, BR-7): a blank official PDF the case officer added is filled by hand: To do until its completed
         // copy is uploaded (the one upload; it is also the signed copy when it is signed, M5), then Ready.
-        const added = addedOn(s, i.itemKey, i.subjectId);
+        const added = addedOn(sOf(i.subjectId), i.itemKey, i.subjectId);
         if (added?.kind === "blank") {
           const scan = completedSince(scans.filter((x) => x.itemId === i.id), added);
           const signersB = signersOf(signPeople, i.subjectId, lines.get(i.itemKey)?.who ?? "each_applicant", lines.get(i.itemKey)?.signed_by, minor);
@@ -493,7 +493,7 @@ export class CasePrepare {
             const old = { ...fb, signers, ...signed, state: "out_of_date", reason: relSigned, release_out_of_date: true as const };
             if (signed.state === "done") return old;
             return [{ ...old, id: scan?.id ?? i.id, item: i.id, record: "signed_scan" as const },
-              { ...fb, signers, state: "to_do", replaces: scan?.id ?? null, reason: `A new signed ${i.itemKey} is needed: the signed one was made on an earlier release that ${curLabel} changes. Print the new copy, have it signed and upload the scan.` }];
+              { ...fb, signers, state: "to_do", replaces: scan?.id ?? null, reason: `A new signed ${i.itemKey} is needed: the signed one was made on an earlier release that ${onOf(i.subjectId).label} changes. Print the new copy, have it signed and upload the scan.` }];
           }
           // C9.2 (BR-12, BR-20): the signed form is never changed; when a fact on the copy that was printed and signed
           // changed since (the representative of record among them), it is Out of date and a new signed one is asked for.

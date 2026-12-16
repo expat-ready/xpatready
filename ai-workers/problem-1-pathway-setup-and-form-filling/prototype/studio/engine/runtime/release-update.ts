@@ -229,7 +229,8 @@ export function reviewCounts(x: { hashEqual: boolean; reviewedAt: Date; pinnedAt
  *  move (`nothing_open`). */
 export type Refusal = { code: "nothing_open" | "fill_running" | "type_mismatch" | "assessment_only"; reason: string; item?: string };
 export const NOTHING_OPEN_WORDS = "Every filing of this case is recorded as submitted, so there is nothing to move. Nothing was changed.";
-export function moveRefusal(x: { recorded: string[]; open: number; running: { form: string; person: string }[]; mismatches: { label: string; person: string; expects: string }[]; current: string }): Refusal | null {
+export function moveRefusal(x: { /** AS-2a: the words when the target release is assessment only (named first, whatever the filings). */ assessmentOnly?: string | null; recorded: string[]; open: number; running: { form: string; person: string }[]; mismatches: { label: string; person: string; expects: string }[]; current: string }): Refusal | null {
+  if (x.assessmentOnly) return { code: "assessment_only", reason: x.assessmentOnly };
   if (x.recorded.length && !x.open) return { code: "nothing_open", reason: NOTHING_OPEN_WORDS };
   if (x.running.length) return { code: "fill_running", reason: `Can't move yet: a copy of ${x.running[0].form} for ${x.running[0].person} is being filled. Wait for it, then move. Nothing was changed.`, item: x.running[0].form };
   if (x.mismatches.length) { const m = x.mismatches[0]; return { code: "type_mismatch", reason: `Can't move yet: ${m.person}'s answer to "${m.label}" does not fit the new release (it expects ${m.expects}). Change the answer, then move. Nothing was changed.`, item: m.label }; }
@@ -242,6 +243,13 @@ export function moveRefusal(x: { recorded: string[]; open: number; running: { fo
 export function pinAt<P extends { revision: number; pinnedAt: Date }>(pins: readonly P[], at: Date): P | null {
   const ordered = [...pins].sort((a, b) => b.revision - a.revision);
   return ordered.find((p) => p.pinnedAt.getTime() <= at.getTime()) ?? ordered.at(-1) ?? null;
+}
+
+/** QA-1241 (P-1021; C7.8 F3): the forms the case officer added that the new release holds itself, which the move
+ *  replaces by the release's own line: only those on a filing that moves. One on a filing recorded as submitted stays as
+ *  it is (that filing is never written to). */
+export function additionsTakenOver<A extends { formKey: string; filingId: string; removedAt?: Date | null }>(additions: readonly A[], held: { has(form: string): boolean }, open: readonly string[]): A[] {
+  return additions.filter((a) => !a.removedAt && held.has(a.formKey) && open.includes(a.filingId));
 }
 
 /** QA-1241 (P-1021): the case as both releases resolve it, without the people whose filing stays where it is (recorded

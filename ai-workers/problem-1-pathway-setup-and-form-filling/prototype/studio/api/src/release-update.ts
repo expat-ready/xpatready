@@ -11,7 +11,7 @@ import { Body, Controller, Get, Headers, HttpCode, HttpException, HttpStatus, In
 import { problemFromZod } from "../../contracts/programs.ts";
 import { RELEASE_MOVE_REASON, ReleaseMove, type ReleaseLastMove, type ReleaseMoved, type ReleaseStay, type ReleaseUpdate } from "../../contracts/runtime.ts";
 import { checkValue } from "../../engine/runtime/case.ts";
-import { EFFECT_KEYS, effectsOf, moveRefusal, pinAt, touchedFilings, typeWords, whatChanges, withoutPeople, type Effects, type ReleaseDiff, type Work } from "../../engine/runtime/release-update.ts";
+import { additionsTakenOver, EFFECT_KEYS, effectsOf, moveRefusal, pinAt, touchedFilings, typeWords, whatChanges, withoutPeople, type Effects, type ReleaseDiff, type Work } from "../../engine/runtime/release-update.ts";
 import type { Snapshot } from "../../engine/snapshot.ts";
 import { actorOf, Audit, CaseRead, Db, type Actor } from "./core.ts";
 import { newestPin } from "./stage-scope.ts"; // C6.17
@@ -159,7 +159,9 @@ export class ReleaseUpdates {
     // C6.17 (challenge B1): the current stage's filings only; a record of an ended stage never counts.
     const rows = await tx.filing.findMany({ where: { caseId: c.id, stage: { state: "CURRENT" } }, select: { id: true, subjectId: true, active: true, record: { select: { id: true } } } });
     const owners = rows.filter((f) => f.record), open = rows.filter((f) => !f.record && f.active).map((f) => f.id);
-    if (assessmentOnlyRelease(to)) return { open, why: { code: "assessment_only", reason: `Can't move: ${ASSESSMENT_ONLY_CASE_WORDS} This case stays on ${currentLabel}. Nothing was changed.`, item: undefined as string | undefined } };
+    // AS-2a, break B2 on 6f71259ea: no case moves onto an assessment-only release (P-650 (2)), as none opens on one.
+    const assessmentOnly = assessmentOnlyRelease(to) ? `Can't move: ${ASSESSMENT_ONLY_CASE_WORDS} This case stays on ${currentLabel}. Nothing was changed.` : null;
+    if (assessmentOnly) return { open, why: moveRefusal({ assessmentOnly, recorded: [], open: open.length, running: [], mismatches: [], current: currentLabel }) };
     const running = await tx.formInstance.findMany({ where: { caseId: c.id, status: { in: ["QUEUED", "RUNNING"] } }, select: { formNumber: true, subjectId: true } });
     const today = new Date();
     const mismatches = st.answers.filter((a) => diff.types.has(a.field) && asked.has(`${a.subjectId}|${a.field}`) && checkValue(to, a.field, a.value, today).length > 0)
@@ -210,8 +212,9 @@ export class ReleaseUpdates {
       // with the reason naming the release, so the record is kept and nothing reads two lines for one form.
       const held = releaseForms(target.snapshot as never);
       // C6.17 (review of #1262 M4): the current stage's added forms only (Runtime.reach reads no other); an ended stage's are history.
-      const over = (c.formAdditions ?? []).filter((a) => !a.removedAt && held.has(a.formKey));
-      if (over.length) await tx.filingFormAddition.updateMany({ where: { id: { in: over.map((a) => a.id) }, removedAt: null, filing: { stageId: c.stage.id } }, data: { removedAt: new Date(), removedBy: actor.id, removedReason: `Part of ${target.label}: the release's own line replaces the form added by the case officer.` } });
+      // QA-1241 (P-1021): only on the filings that move (read under this lock); a submitted filing's added form stays.
+      const over = additionsTakenOver(c.formAdditions ?? [], held, open);
+      if (over.length) await tx.filingFormAddition.updateMany({ where: { id: { in: over.map((a) => a.id) }, removedAt: null, filingId: { in: open }, filing: { stageId: c.stage.id } }, data: { removedAt: new Date(), removedBy: actor.id, removedReason: `Part of ${target.label}: the release's own line replaces the form added by the case officer.` } });
       takenOver = over.map((a) => ({ form: a.formKey, person: names.get(a.subjectId) ?? "" }));
       // Break m8 (round 1): the audit line is written in the move's own transaction: no move without its line.
       await new Audit(tx as never).log(c.workspaceId, actor.id, "moved_release", "case", c.id,

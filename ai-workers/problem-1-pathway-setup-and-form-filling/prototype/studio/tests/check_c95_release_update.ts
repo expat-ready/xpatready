@@ -2,7 +2,7 @@
 // synthetic releases (no database, no server). Each business rule of the concept has a passing and a failing case, labelled
 // "C9.5 BR-n pass/fail". The API, readers and screens are proved by acceptance/C9.5.test.ts on the checkpoint.
 //   tsx studio/tests/check_c95_release_update.ts
-import { draftNote, effectsOf, moveRefusal, NOTHING_OPEN_WORDS, pinAt, pinChain, releaseDiff, releaseOutOfDate, reviewCounts, targetOf, touchedFilings, typeWords, whatChanges, withoutPeople, type CaseInputs, type CaseSide, type SnapshotIn, type Work } from "../engine/runtime/release-update.ts";
+import { additionsTakenOver, draftNote, effectsOf, moveRefusal, NOTHING_OPEN_WORDS, pinAt, pinChain, releaseDiff, releaseOutOfDate, reviewCounts, targetOf, touchedFilings, typeWords, whatChanges, withoutPeople, type CaseInputs, type CaseSide, type SnapshotIn, type Work } from "../engine/runtime/release-update.ts";
 import { ReleaseMove } from "../contracts/runtime.ts";
 import { recorder } from "./runtime/api.ts";
 import { openCasesByRelease } from "../api/src/where-used.ts";
@@ -94,6 +94,18 @@ ok("C9.5 BR-7 fail: a fill job waiting, an answer that no longer fits its type e
   && /Client A's answer to "Date of birth" does not fit the new release \(it expects a date\)/.test(rf({ mismatches: [{ label: "Date of birth", person: "Client A", expects: typeWords("date") }] })?.reason ?? ""));
 ok("C9.5 BR-7 pass: the first reason is named (nothing open before a running fill; a running fill before an answer's type)", rf({ recorded: ["Client A"], open: 0, running: [{ form: "IMM A", person: "Client A" }] })?.code === "nothing_open"
   && rf({ running: [{ form: "IMM A", person: "Client A" }], mismatches: [{ label: "Date of birth", person: "Client A", expects: "a date" }] })?.code === "fill_running");
+
+// AS-2a (unchanged by QA-1241): an assessment-only target refuses first, whatever the filings.
+const AO = "Can't move: assessment only. Nothing was changed.";
+ok("C9.5 BR-7 fail (AS-2a, unchanged): an assessment-only release still refuses with assessment_only, named before nothing open or a running fill, and with an open filing beside a recorded one",
+  rf({ assessmentOnly: AO })?.code === "assessment_only" && rf({ assessmentOnly: AO })?.reason === AO && rf({ assessmentOnly: AO, recorded: ["Client A"], open: 0 })?.code === "assessment_only" && rf({ assessmentOnly: AO, recorded: ["Client A"], open: 1, running: [{ form: "IMM A", person: "Client A" }] })?.code === "assessment_only");
+ok("C9.5 BR-7 pass (AS-2a): a release that is not assessment only is not refused for it", rf({ assessmentOnly: null }) === null);
+// QA-1241 (C7.8 F3): the move replaces an added form the new release holds only on a filing that moves.
+const adds = [{ id: "a1", formKey: "IMM E", filingId: "fA" }, { id: "a2", formKey: "IMM E", filingId: "fB" }, { id: "a3", formKey: "IMM Q", filingId: "fA" }, { id: "a4", formKey: "IMM E", filingId: "fA", removedAt: new Date(0) }];
+const heldForms = new Set(["IMM E"]);
+ok("QA-1241 pass: an added form the new release holds is replaced on the open filing", additionsTakenOver(adds, heldForms, ["fA"]).map((a) => a.id).join() === "a1");
+ok("QA-1241 fail: the same added form on a filing recorded as submitted (not among the open ones) is never taken over, nor one the release does not hold, nor one already removed; with no open filing, none",
+  !additionsTakenOver(adds, heldForms, ["fA"]).some((a) => ["a2", "a3", "a4"].includes(a.id)) && additionsTakenOver(adds, heldForms, []).length === 0);
 
 // QA-1241 (P-1021): the release a submitted filing was filed on is the pin in force when it was recorded.
 const t = (s: number) => new Date(Date.UTC(2026, 11, 1, 0, 0, s));
