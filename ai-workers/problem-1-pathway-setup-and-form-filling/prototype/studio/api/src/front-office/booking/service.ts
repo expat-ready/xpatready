@@ -215,7 +215,9 @@ type AfterCommit = { booking: BookingRow; kind: MailKind; oldSequence?: number; 
 /** FO-3s4: each host's busy blocks from their own calendar, read before a write's transaction. */
 type CalendarBusy = Map<string, Range[]>;
 /** The email job's payload: ids and facts only (JobPort's rule); the link's token is issued when the email is sent. */
-const MailJob = z.object({ bookingId: z.uuid(), sequence: z.number().int(), kind: z.enum(["booked", "moved", "cancelled"]), to: z.enum(["person", "host"]) });
+/** `hostId`: the host the email is for when it is not the booking's host now (QA-571: the old host's cancel on a move to
+ *  another host). A job queued before it existed reads the booking's own host, as before. */
+const MailJob = z.object({ bookingId: z.uuid(), sequence: z.number().int(), kind: z.enum(["booked", "moved", "cancelled"]), to: z.enum(["person", "host"]), hostId: z.uuid().optional() });
 const METHOD: Record<MailKind, InviteMethod> = { booked: "REQUEST", moved: "REQUEST", cancelled: "CANCEL" };
 
 /** A wall time in a zone for people: "Sunday, November 1, 2026 at 1:30 a.m. (America/Toronto)". */
@@ -722,6 +724,12 @@ export class BookingService {
     // One job per recipient, so a retry after the person's email went out never sends it twice.
     for (const to of ["person", "host"] as const)
       await safe(`${to} email`, () => this.ports.jobs.enqueue("booking.mail", { bookingId: b.id, sequence: b.sequence, kind: a.kind, to }, { ...opts, key: `booking:${b.id}:${b.sequence}:mail-${to}` }));
+    // QA-571: a move that gave the booking to another host: the old host gets the cancel of the event (same UID,
+    // METHOD:CANCEL), so their calendar drops it; the new host gets the REQUEST above.
+    if (a.kind === "moved" && a.oldStaffId && a.oldStaffId !== b.staffId) {
+      const oldHost = a.oldStaffId;
+      await safe("old host email", () => this.ports.jobs.enqueue("booking.mail", { bookingId: b.id, sequence: b.sequence, kind: "cancelled", to: "host", hostId: oldHost }, { ...opts, key: `booking:${b.id}:${b.sequence}:mail-oldhost` }));
+    }
     // FO-3s4 (2): the host's event (and the old host's, when it changed), one keyed job each; never throws.
     await this.sync?.queue(b, [b.staffId, ...(a.oldStaffId && a.oldStaffId !== b.staffId ? [a.oldStaffId] : [])]);
   }
@@ -773,10 +781,14 @@ export class BookingService {
     if (p.to === "host") {
       // The host's copy holds only what runs the meeting (AG-4-42).
       // The host's own office time, with the zone named (FO-3h, QA-470); the booker's zone is for the booker's mails.
-      const host = await this.db.platformStaff.findFirstOrThrow({ where: firmScope(b.firmId, { id: b.staffId }), select: { email: true, displayName: true } });
-      const hostWhen = wallLabel(b.startsAt, await hostZone(this.db, b.firmId, b.staffId, this.ports.offices));
-      await this.ports.mail.send({ firmId: b.firmId, to: host.email, replyTo: firm.contactEmail, class: "SERVICE", person: { kind: "STAFF", id: b.staffId }, idempotencyKey: job.key, templateKey: `booking.host_${p.kind}`,
-        subject: `Consultation ${verb}: ${hostWhen}`, text: `${type.name} ${verb}: ${hostWhen}. ${how}.`, attachments: [invite({ name: host.displayName, email: host.email })]  }).catch((e) => this.refusedIsFinal(e, b.id));
+      // QA-571: `hostId` names the old host of a move to another host; their copy cancels the event and says why.
+      const hostId = p.hostId ?? b.staffId, handedOn = hostId !== b.staffId;
+      const host = await this.db.platformStaff.findFirstOrThrow({ where: firmScope(b.firmId, { id: hostId }), select: { email: true, displayName: true } });
+      const hostWhen = wallLabel(b.startsAt, await hostZone(this.db, b.firmId, hostId, this.ports.offices));
+      await this.ports.mail.send({ firmId: b.firmId, to: host.email, replyTo: firm.contactEmail, class: "SERVICE", person: { kind: "STAFF", id: hostId }, idempotencyKey: job.key, templateKey: `booking.host_${p.kind}`,
+        subject: handedOn ? `Consultation moved to another host` : `Consultation ${verb}: ${hostWhen}`,
+        text: handedOn ? `${type.name} has moved to another host. It is no longer in your calendar.` : `${type.name} ${verb}: ${hostWhen}. ${how}.`,
+        attachments: [invite({ name: host.displayName, email: host.email })]  }).catch((e) => this.refusedIsFinal(e, b.id));
       return;
     }
     const person = b.personId ? await this.ports.arrival.contactOf(this.db, b.firmId, b.personId) : null;
