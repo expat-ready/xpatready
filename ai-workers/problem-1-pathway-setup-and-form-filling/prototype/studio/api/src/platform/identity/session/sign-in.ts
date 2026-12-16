@@ -275,7 +275,8 @@ export class SignInDoor {
     if (!this.byAddress.take(address, now)) return slow(SIGN_IN_WORDS.slow);
     if (!this.codesByPerson.take(a.u, now)) { this.byAddress.give(address); return slow(SIGN_IN_WORDS.codes); }
     tries.n++; this.wrongCodes.set(a.n, tries);
-    const code = body.code;
+    // QA-840: spaces are not part of a code ("123 456" as authenticator apps show it, or pasted with a trailing space).
+    const code = body.code.replace(/\s+/g, "");
     let r: CodeAnswer;
     // break M1, review r2, break r2 n1: as on the password door, only a try Cognito refused before checking is given back,
     // per attempt and per person; the address's stays counted.
