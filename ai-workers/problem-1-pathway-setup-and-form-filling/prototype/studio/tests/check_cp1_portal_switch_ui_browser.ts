@@ -124,10 +124,12 @@ try {
   // ------------------------------------------------------------------------------------------------ U3 another firm's case
   const other = await staffTab(TS, REP, 1440, [caseId]);
   await other.goto(`${BASE}/cases/${caseId}`);
-  const page404 = await other.getByText("This case could not be opened").waitFor({ timeout: 60_000 }).then(() => true, () => false);
+  // STRAY-CASE-NOTFOUND (QA-1343, IR-12 BR-6): another firm's case is answered 404, as a case that does not exist (QA-896),
+  // so its address shows the one Page not found, the same as an unknown case's (never a word that tells the two apart).
+  const page404 = await other.locator("[data-not-found]").waitFor({ timeout: 60_000 }).then(() => true, () => false);
   const api404 = await swApi(TS, caseId), put404 = await swApi(TS, caseId, false), afterOther = await swApi(TR, caseId);
-  ok("U3 pass: another firm's Owner opening the case's address sees \"This case could not be opened\" with the server's words, and no switch; the switch's own read and write answer 404 and change nothing",
-    page404 && (await other.locator("main").innerText()).includes("No such case.") && (await other.locator("[data-case-portal-switch], [data-portal-switch-control]").count()) === 0
+  ok("U3 pass: another firm's Owner opening the case's address sees Page not found (as for a case that does not exist), and no switch; the switch's own read and write answer 404 and change nothing",
+    page404 && (await other.locator("[data-not-found-back]").getAttribute("href")) === "/cases" && (await other.locator("[data-case-portal-switch], [data-portal-switch-control]").count()) === 0
       && api404.status === 404 && put404.status === 404 && afterOther.body?.portalOn === true, { api404: api404.status, put404: put404.status });
   ok("U3 fail: the first firm's Owner on the same address sees the case and its switch, no refusal",
     (await owner.locator("[data-portal-switch-control]").count()) === 1 && (await owner.locator("[data-portal-switch-problem]").count()) === 0);
