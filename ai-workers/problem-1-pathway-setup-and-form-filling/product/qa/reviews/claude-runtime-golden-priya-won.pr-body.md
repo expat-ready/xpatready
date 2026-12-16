@@ -1,6 +1,6 @@
 Title: runtime: GOLDEN-PRIYA-WON (R1.80, QA-1362) — the filmed family is a won, signed client on every screen
 
-Hand-over: code head 10b877c7f1 approved by the reviewer (round 2); the PR waits for CI and the merge rules. Open items: the questions below.
+Hand-over: the merge queue's shard 1 found the first Reset to the six over c16's 30 s (this PR's: Priya's signing adds about 4 s). Lead 4's option (b) fixes it: the jobs worker polls every 0.5 s on local copies only. Round 3 reviews that diff; then the PR is queued again. Open items: the questions below.
 
 No migration. No changed shared contract. No screen. Live AI off (US$0). Sample data only (AGENTS rule 4).
 
@@ -15,6 +15,7 @@ The fix (Lead 3's re-cut, then options taken on 16 Dec):
 * A principal the front office does not win, or no client after the 60 s wait, opens as before (said in the load's log).
 * The golden check (`demo-golden-check.ts`) now also requires the family case's client to be won and signed (`familyClient`).
 * Option A (Lead 3, 18:2x IST): a new made-up Sample lead, Grace Mensah (lead 0009), keeps one prospect on "Retainer sent", her retainer sent and not signed. So the film's board still shows a "Retainer sent" card.
+* Option (b) (Lead 4, 23:2x IST, after the merge queue's shard 1 failed on `check_c16_portal_browser.cjs`): the jobs worker polls for new jobs every 0.5 s (pg-boss's minimum) only where `PLATFORM_ENVIRONMENT` is explicitly `local` (`start.sh` and `tools/isolated.sh` set it: the demo, lane and suite copies). `test` (staging), `production` and anything else keep 2 s (`platform/jobs/platform-jobs.ts`, `jobsPollSeconds`; `check_golden_priya_won.ts` U6 pins it). Why: each seeded signature waits on two emails (the signing link, then the one-time code), and each waited up to 2 s per poll, so signing Priya pushed the first reset from 28.8 s to 33–35 s, over the 30 s Playwright default that c16 and other reset callers use. Option 1 (signing side by side) was built, measured (33.3–36.0 s) and dropped.
 * `check_pl2_golden.ts` and `check_ir2c_demo_front_office.ts` now read the signed and sent leads from the file. Before, they assumed exactly one signed lead and that the first lead with a retainer is the one left on "Retainer sent".
 
 Legal: Unconfirmed: no counsel. Every value is Sample.
@@ -30,11 +31,24 @@ Legal: Unconfirmed: no counsel. Every value is Sample.
 * `demo-golden.sh` passes in both validated-folder states: `tests/check_golden_validated_paper.ts` (step 1: no file, the CI state; step 3: the test-only validated copy kept, the Mac state), each exit 0.
 * `tests/check_golden_priya_won.ts` exits 0: the case page, Clients and the Prospects board read the same won, signed client, and the server's golden check (`familyClient`) agrees.
 * `tests/check_pl2_golden.ts`, `tests/check_ir2c_demo_front_office.ts` and `tests/check_qa1307_golden_clients.ts` (copy part) pass.
+* Lead 4's option (b): the first `reset-to-six` of a fresh firm is under 30 s on this branch merged with origin/main, three fresh runs in a row, and `check_c16_portal_browser.cjs` passes.
 * `Reviewer: Approve <full head sha>`; CI green.
 
 Mutation: M1, Priya's retainer not signed (`"signed": true` removed from lead 0007, so her prospect stays on RETAINER_SENT), on a fresh copy at 1c3e61cbce. `check_golden_priya_won.ts`: 5 passed, 5 failed, exit 1 (U5; C1, where demo-golden.sh printed "FAIL  golden demo copy"; S2: her client has no won prospect; S3: her prospect is not on Won – client; S4: `familyClient.won` false). The file was restored after the run.
 
 ## Checks
+* **Option (b), on this branch merged with origin/main (78e31a79dd and later, merge 541f546679), each a fresh isolated copy, first `POST /api/demo/reset-to-six` of the firm:**
+
+  | Code | First reset |
+  |---|---|
+  | main's versions of the runtime files (2 s poll) | 28.8 s |
+  | this PR before the fix (2 s poll) | 33.1 s, 34.6 s |
+  | option 1, signing side by side (dropped) | 34.5 s, 34.1 s, 36.0 s, 33.3 s |
+  | **this PR with option (b), three runs in a row** | **28.3 s, 27.7 s, 26.5 s** |
+
+  * `check_c16_portal_browser.cjs`: 31/31, exit 0.
+  * Re-run on the same merge: `check_golden_priya_won.ts` 11/11 (with U6), `check_ir2c_demo_front_office.ts` 25/25, `check_golden_validated_paper.ts` 8/8 (both validated-folder states), `check_pl2_golden.ts` 45/45, `check_pf14_jobs.ts` 95/95 (the jobs runner itself), `check_qa1307_golden_clients.ts` (copy part) 18/18, every one exit 0.
+  * Where the seconds were (temporary timing lines, not committed): about 5.7 s of each signature was the wait for the one-time code email, which the messages worker sends on its next pg-boss poll.
 All on fresh isolated copies in this cloud copy, started and stopped in the same command (main merged at 5a6105b717).
 * Reproduce (before the family-case change): Priya signed alone, `demo-golden.sh` exit 1, "clients: listed twice: Priya Raman (CL-00001, CL-00003)".
 * Head 10b877c7f1 (after review round 1):
@@ -56,8 +70,8 @@ All on fresh isolated copies in this cloud copy, started and stopped in the same
 * No screen changes, so no walk at 1440 px. The three screens' reads are the check's S1 to S3 (the routes the Prospects board, Clients and the case page read).
 
 Duplicate check: searched BACKLOG*.md (row GOLDEN-PRIYA-WON only), qa/BUGS.md (QA-1362 only), open PRs and `main`'s code for Priya Raman / lead 0007 / demo-front-office.json; none. Lead 3 read origin/main 9ffecf842b at 16:47 IST: no open PR or row changes Prospect 0007's stage. Draft https://github.com/expat-ready/xpatready/pull/7371 changes `finished-story.ts` and `samples/finished-story.json`, which this PR does not touch.
-Touches: ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/samples/demo-front-office.json, ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/api/src/demo-golden-check.ts, ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/tests/check_golden_priya_won.ts, ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/api/src/features/checkpoint/120-family-case.ts, ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/api/src/sample-case.ts, ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/tests/check_qa1307_golden_clients.ts, ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/tests/check_pl2_golden.ts, ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/tests/check_ir2c_demo_front_office.ts
-Touch overlap: `touch-overlap.py` with the line above, the 60 open PRs' files read through REST (TOUCH_PRS; GraphQL is refused in cloud sessions): exit 0, no overlap (16 Dec, about 18:3x IST).
+Touches: ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/api/src/platform/jobs/platform-jobs.ts, ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/samples/demo-front-office.json, ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/api/src/demo-golden-check.ts, ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/tests/check_golden_priya_won.ts, ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/api/src/features/checkpoint/120-family-case.ts, ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/api/src/sample-case.ts, ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/tests/check_qa1307_golden_clients.ts, ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/tests/check_pl2_golden.ts, ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/tests/check_ir2c_demo_front_office.ts
+Touch overlap: `platform-jobs.ts` and `start.sh` in no open PR (REST, the open PRs' files, 16 Dec 23:5x IST). Before: `touch-overlap.py` with the line above, the 60 open PRs' files read through REST (TOUCH_PRS; GraphQL is refused in cloud sessions): exit 0, no overlap (16 Dec, about 18:3x IST).
 Docs read: none (no new library API).
 Card unchanged: `api/src/MODULE.demo.md` and `api/src/features/MODULE.md` keep every entry point, invariant and table. The Sample case still opens as the Sample firm, through the case officer's own steps (now from the won client's offer, the product's own route). No card fragment: the new check is named here (a fragment file is outside the Touches line).
 
@@ -69,6 +83,7 @@ Card unchanged: `api/src/MODULE.demo.md` and `api/src/features/MODULE.md` keep e
   * N2 (U8's fail-side names): fixed. N3 (no plain opening once her client exists): fixed.
 * Round 2 (10b877c7f1c891915ff0fa2438f17769c8f1a5b6, the diff since 1c3e61cbce): **Approve**, 0 Important, 1 Nit. I1 is fixed at its cause; I2 is resolved with a reason (the note to qa below); N2 and N3 are fixed. N4 (new): the opener's comment in `120-family-case.ts:32-33` still says a refusal is "never thrown". It is left for a later push so as not to reopen review on a comment. No journey score: no screen changes.
 * After round 2 only this body file changed (records only).
+* Round 3 (option (b), the diff since 10b877c7f1): ROUND3.
 
 ## Notes and questions for the tech lead
 * **Question: `check_demo_off.ts` load time.** Its configured load is at 166 s on main against its 180 s limit on this machine; this branch adds about 11 s of front-office seeding. If CI's run of it times out, the fix is outside this PR's Touches (the test's `AbortSignal.timeout(180_000)`). My recommendation: raise it to 300 s in a small pipeline/test PR, rather than drop the new lead or Priya's signing.
