@@ -164,7 +164,7 @@ function NumberCard({ id, n, canAuthor, urls, siblings, setDirty }: { id: string
               <legend className="text-xs font-medium">Where does {n.value} come from?</legend>
               <div className="mt-1 flex flex-wrap gap-2" role="radiogroup">
                 {(["cited", "none"] as const).map((m) => (
-                  <label key={m} className={`flex cursor-pointer items-center gap-2 rounded-md border px-3 py-1.5 text-sm ${d.mode === m ? "border-primary bg-primary/5" : "border-border"}`}>
+                  <label key={m} className={`flex cursor-pointer items-center gap-2 rounded-lg border px-3 py-1.5 text-sm ${d.mode === m ? "border-primary bg-primary/5" : "border-border"}`}>
                     <input type="radio" name={`${base}-mode`} checked={d.mode === m} onChange={() => { setD((x) => ({ ...x, mode: m })); setErrs({}); }} />
                     {m === "cited" ? "Official source" : "None published – set by ExpatReady"}
                   </label>
