@@ -9,6 +9,7 @@
 import * as React from "react";
 import { useParams } from "react-router-dom";
 import { ApiError, useActorId, useApi } from "@/lib/api";
+import { useWhere } from "@/components/frame";
 import { NotFoundBody } from "@/components/not-found-page";
 import { Skeleton } from "@/components/ui/skeleton";
 import { noRetryOnRefusal } from "./questionnaire";
@@ -23,7 +24,7 @@ export function KnownCase({ children }: { children: React.ReactNode }) {
   const actor = useActorId();
   const shaped = CASE_ID.test(id);
   const seen = useApi<unknown>(["runtime", "case-known", id, actor], shaped ? `/runtime/cases/${id}` : null, { retry: noRetryOnRefusal });
-  if (!shaped || (seen.error instanceof ApiError && seen.error.status === 404)) return <NotFoundBody back={BACK_TO_CASES} />;
+  if (!shaped || (seen.error instanceof ApiError && seen.error.status === 404)) return <NoSuchCase />;
   // One tree for both states (the page is not mounted twice): out of sight while the read is out, in place once it answers.
   const waiting = seen.isLoading;
   return (
@@ -32,4 +33,11 @@ export function KnownCase({ children }: { children: React.ReactNode }) {
       <div hidden={waiting} className={waiting ? undefined : "contents"} data-known-case>{children}</div>
     </>
   );
+}
+
+/** The not-found body, and the frame's line and tab named "No such page" (as the area's own catch-all route), never the
+ *  page the address would have been ("Case", "Client questionnaire") nor a link to a case that does not exist. */
+function NoSuchCase() {
+  useWhere([{ label: "Cases", to: "/cases" }, { label: "No such page" }], BACK_TO_CASES);
+  return <NotFoundBody back={BACK_TO_CASES} />;
 }

@@ -74,11 +74,11 @@ async function seen(p: Page, address: string) {
     heading: found ? (await p.getByRole("heading", { level: 1 }).allInnerTexts()).map((t) => t.trim()) : [],
     asked: found ? (await p.locator("[data-not-found-address]").innerText()).trim() : "",
     back: (await back.count()) === 1 ? `${(await back.innerText()).trim()} → ${await back.getAttribute("href")}` : "",
-    red: /could not be opened|could not be loaded|No such|removed by a reset|Client questionnaire/.test(text),
+    red: /could not be opened|could not be loaded|No such case|No such client|No such answer sheet|removed by a reset|Client questionnaire|This page is for the case officer/.test(text),
     title: await p.title(),
   };
 }
-const good = (v: Awaited<ReturnType<typeof seen>>) => v.found && v.heading.length === 1 && v.heading[0] === "Page not found" && v.back === "Back to cases → /cases" && !v.red && v.title.startsWith("Page not found");
+const good = (v: Awaited<ReturnType<typeof seen>>) => v.found && v.heading.length === 1 && v.heading[0] === "Page not found" && v.back === "Back to cases → /cases" && !v.red && /^(Page not found|No such page) · /.test(v.title);   // the tab: the not-found page's name, or the case area's own catch-all name
 
 // ------------------------------------------------------------------------------------------------ the three states
 for (const s of STATES) {
