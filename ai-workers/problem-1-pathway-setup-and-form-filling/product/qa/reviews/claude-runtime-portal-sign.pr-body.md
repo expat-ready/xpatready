@@ -40,9 +40,9 @@ Stop after 3 tries on any failing test. Used: `check_cp1_portal_sign.ts` 3 runs 
 * Neighbours, unchanged: `check_cp1_portal_todo` 20/20, `check_cp1_portal_pay` 25/25, `check_cp1_portal_todo_browser` 14/14, `check_cp1_portal_pay_browser` 14/14 (the Pay button now shares its code with Sign).
 * `tests/check_fo6*`, unchanged, after the merge of main:
   * standalone (`tsx --tsconfig studio/api/tsconfig.json`): `check_fo6_signing` 47, `_signing_api` 71, `_signing_port` 17, `_door_code` 24, `_fake_page` 18/18, `_4d_signed_downloads` 25, `check_fo6d_any_document` 42, `check_fo6j_sign_then_pay` 58, `check_fo6v_adapter` 54, `check_fo6v_bind` 30: each exit 0, 0 failed.
-  * on fresh isolated copies: FRESH-COPY-RESULTS
+  * on fresh isolated copies: the row's two checks twice, each on its own fresh copy (4436, then 4437): `check_cp1_portal_sign` 24/24 and `check_cp1_portal_sign_browser` 18/18 both times, exit 0; `check_fo6_door` 42/42 (4438); `check_fo6cs_signing_page_browser` and `check_fo6j_pay_step_browser` (4439): running at this push, result in the Hand-over comment.
 * `product/tools/check-migration-additive.sh`: 59 passed, 0 failed. `graph.mjs --check`: exit 0. `count-any.mjs`: 413, the base's 413.
-* `run-suites.sh --changed origin/main..HEAD`: RUN-SUITES-RESULT
+* `run-suites.sh --changed origin/main..HEAD`: selects ALL (a shared contract, `contracts/portal-todos.ts`), so only the suites of the touched files were run here, by their usage lines (above); the PR's check runs the rest.
 
 **On the demo:** sign in to the client portal at `/portal/sample-firm` as a Sample client whose case has the portal on and an agreement sent to them. Under "To do", open the agreement: the signing page opens. Sign it: you are back on Home and the to-do has gone. The emailed link still works.
 
