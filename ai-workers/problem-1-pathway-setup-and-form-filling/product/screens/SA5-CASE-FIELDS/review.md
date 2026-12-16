@@ -104,3 +104,59 @@ Journey score: still **9.5/10** from round 1. Nothing a user sees changed in thi
 **Verdict: Approve.** No open Important. The Nit is optional.
 
 Reviewer: Approve cb2234654ed6487ee67be5d5623be24835ac084a
+
+---
+
+# SA5-CASE-FIELDS: review round 4 (diff only, P-277; after main moved and the required checks went red)
+
+Reviewed: head **2567722670244e4bc8ee263ff595edfc2bc0a02e**. Round 3 reviewed the code at cb2234654ed6487ee67be5d5623be24835ac084a; its records were 0f342c4075701f2758b165a67c09e31d3b5a4fc8 and b4f16842c975ea4c3a455c7d55d0588c7d7bc53b (records only, checked with `git diff --stat`). This round covers only the three commits after b4f16842:
+* **99d97af5, merge of origin/main.** Its parents are b4f16842 and beb6ba65. `git merge-tree --write-tree b4f16842 beb6ba65` gives tree 4c733476, the same as the merge commit's tree. So the merge is clean, with no hand edits. I did not review main's content.
+* **37c9484b, the code fix** (3 files, +6 −5). Each change answers one red check.
+* **25677226, the PR body** (records only).
+
+Round 3 had no Important, so there was none to re-check.
+
+**0 Important, 0 Nit, 0 Pre-existing.**
+
+## 1. `tests/check_csw3_firm_scope.ts:1278`: `case-template-records` on CS-W3's PROVEN list
+Is the proof sentence true? Yes:
+* `CASE_TEMPLATE_RECORDS` has one consumer, `TemplatesController` (`api/src/platform/messages/templates/routes.ts:16`). It is bound only in `features/platform-templates.ts:14`. Nothing in `messages/send` uses it, and neither does any job or timer (grep for `CASE_TEMPLATE_RECORDS`, `CaseTemplateRecords` and `case-template-records` across `api/src`).
+* Both routes that reach it carry permission keys:
+  * `GET records/cases` needs `agent/template:preview` (`routes.ts:25`).
+  * `POST :key/preview` needs `agent/template:preview` (`routes.ts:34`).
+  * `features/case-firm-door.ts` (header comment) says routes that declare permission keys "get their firm from PF-4's guard", and PF-12's FirmWallsInterceptor then runs the handler as that firm. So "the request runs as the signed-in firm" is accurate.
+* In `case-template-records.ts`, every query names `firmScope(ctx.firmId)` inside `caseScopeWhere(caseScope(...))`:
+  * `find`, line 33
+  * `values`, case read, line 43
+  * `values`, person read, line 45
+* The file has no start-up, timer or queue entry. It does not match `NO_ENTRY` (`check_csw3:1294`; the census part-2 assertion checks this).
+* Test D6 (`tests/check_sa5_case_fields.ts:151-159`) checks that another firm's case is 404 and that another firm's staff see an empty list.
+
+PROVEN is the right list. SETS_FIRM is for files that run outside a request, and ALLOW must stay empty. The census counts (85 files, 71 PROVEN, 14 SETS_FIRM) pass on a fresh isolated copy (run log below). Editing a file outside the brief's Touches list is disclosed in the PR body, and the census is the only place a new case reader can be listed.
+
+## 2. `api/src/platform/messages/templates/templates.ts:44`: the `// utc-day:` marker is honest
+`dateWords` takes a `YYYY-MM-DD` string that is already a calendar day. `Date.UTC` plus the `toISOString().slice(0,10)` round trip only checks that the day exists (2026-02-30 is rejected). It reads no clock and no zone. Moments get to the firm's zone before they reach this line: `formatValue` passes `dateWords(dayIn(zone, o.at))` (`:61`), and `dayIn` formats in the firm's zone (`:48`). Formatting then uses `timeZone: "UTC"` on a UTC-midnight date, so the day does not shift. The marker states a real reason; it is not hiding a firm-zone bug. The marker meets `WHY` in `utc-day-check.py` (at least two words of reason).
+
+## 3. `ports/messages.ts:53`: the `withCaseNumber` escape
+The class `[.*+?^${}()|[\]\\\-]` covers every regex-special character, plus `-`, using `\\$&`. The pattern is built with flag `i` only, not `u`, so identity escapes such as `\-`, `\{` and `\]` are legal and literal. A valid number `C-2026-00012` gives the same pattern as before (`C\-2026\-00012`). Probe results:
+* `c-2026-00012` in a subject is found (case-insensitive), so nothing is added.
+* `C-2026-000123` does not count as `C-2026-00012`, so the number is appended.
+* Hostile strings such as `a.b(c)[d]\e` and `{1} $ ^ | + ? *` match only themselves and do not throw.
+
+Behaviour is unchanged for valid case numbers.
+
+## What I ran (HEAD 25677226; live AI off, US$0; nothing on :4400)
+* `npx tsx --tsconfig studio/api/tsconfig.json studio/tests/check_sa5_case_fields.ts`, run from `prototype/`: **23 passed, 0 failed, exit 0**.
+* `check_csw3_firm_scope.ts` on my own isolated copy `rv_csw3` on port 4497:
+  * start: exit 0
+  * test: **166/166, exit 0**
+  * stop: exit 0
+* `python3 -I product/tools/utc-day-check.py origin/main..HEAD`: **exit 0**.
+* A probe script for `withCaseNumber` (scratchpad): exit 0, results as listed in section 3.
+* Not re-run: `check_csw4_walls.ts`. The builder reports 65/65; CI `pr-suites` runs it on the head SHA.
+
+Journey score: still **9.5/10** from round 1. Nothing a user sees changed in this diff.
+
+**Verdict: Approve.** No open Important.
+
+Reviewer: Approve 2567722670244e4bc8ee263ff595edfc2bc0a02e
