@@ -62,3 +62,10 @@ All on this cloud lane's own copies (never :4400), live AI off, 16 Dec.
   * Pre-existing 4 / **break B1 (Major)** (Don't send in a stale tab cancelled a request sent meanwhile): fixed in 3be10ec31f (`whilePrepared`; a browser test line). The body's "(Send, Edit amount, Don't send)" now holds.
   * Break B3 (busy words said "this invoice" for a full pool): words fixed in c91aee90f3; no Retry-After header (kept: `problem()` sets none anywhere; recommend one row for every 503).
   * Pre-existing 3 (why duplicate positions happened under the row lock is not known): kept as the reviewer's question for its own row; the breaker's 200 and 520 at once gave no duplicate and no 500 with the new limits.
+* Round 2 (`01f137a248`, the diff since round 1): **Approve**, 0 Important, 1 Nit. Nit 5 (the staff 401 page now shows the guard's words, "…a staff member's session (a bearer token)"): kept for a follow-up row (reword the guard's message, `platform/identity/service.ts:140`, `keys.ts:57`), as a third round needs the tech lead's leave.
+
+Gate lines for the tech lead (P-911: a lane posts no gate line): `qa/reviews/claude-festive-fermat-4y5e9m.pr-comments.md`.
+
+## Questions for the tech lead
+1. Money paths (`trust/reads.ts`, `trust/list.ts`, `trust/service.ts`, `invoices/drafts.ts`): please read the diff and post `Lead read the diff: <head>`, then the gate lines in the comments file. Recommendation: post them; both rounds and the breaker found nothing open.
+2. New rows recommended: QA-913 (a pay-link owner column: a migration), QA-155 (the checklist's waiting-line ids), why duplicate line positions happened under the invoice row lock (reviewer's Pre-existing 3), a Retry-After header on 503s (break B3), the guard's 401 words (round 2 Nit 5).

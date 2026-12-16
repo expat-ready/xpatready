@@ -88,3 +88,57 @@ This is a short reviewer walk for a bulk fix PR with no screens folder, not a fu
 Not tested: a real screen reader; an intended user's unaided walk (D17/D20 stay with the founder); P2002 under real concurrency.
 
 Reviewer: Approve 0e977ce1b9c0b3fbf21015bd93dcda4c1e3e313a
+
+## Round 2 (diff only: `git diff 0e977ce1b9..01f137a248`, REVIEW.md round 2)
+**0 Important, 1 Nit, 0 Pre-existing** (new in this round; round 1's findings are answered below)
+
+The diff covers 4 code commits plus records. `c03cca357d` came after the named head. It touches only `qa/reviews/…pr-comments.md`, so there is no code in it to review.
+
+### Earlier findings
+* **Finding 4 / break B1 (Don't send in a stale tab cancels a sent request): fixed at the root cause.**
+  * `trust/service.ts:60` adds `whilePrepared: z.literal(true).optional()`. Once the row is locked (`:170`), `:173` refuses ALREADY_SENT before the paid check and before any write.
+  * It can only add a refusal, never permission to do more. `false` or any other value fails the strict schema with a 400.
+  * The flag is optional, so every existing caller of `/cancel` behaves as before.
+    * The request page's own Cancel (`requests/detail.tsx:49`) sends no flag. It shows only when `status !== "Prepared"`, so cancelling a sent request still works.
+    * The PREPARED row on that page uses `PreparedActions` (`detail.tsx:65`), which now sends the flag (`prepared-actions.tsx:86`).
+  * `r.number` is never null when `r.sent` is true: the browser line read DR-0003.
+  * The words point the user to the path that still works ("cancel it on the request with a reason").
+* **Finding 1 (draftBusy's P2002 match too broad): fixed.**
+  * `drafts.ts:69` now needs `meta.modelName === "MoneyInvoiceLine"` and "position".
+  * Checked that Prisma 7.10.1's runtime really sets `modelName` on a P2002. `resolveErrorMeta` resolves it from the table, or from the model the operation ran on. The line insert is `tx.moneyInvoiceLine.create` (`:167`, `:335`), so the clause still fires on a real collision.
+  * A new test line covers another table's `position` key.
+* **Finding 2 / break B2 (the 401 page sends clients to the staff sign-in): fixed.**
+  * `escapeHtml` (`main.ts:189`) covers all five characters that matter in HTML text (`& < > " '`). The detail is the only value put into the page; `path` is only tested by the regex.
+  * `CLIENT_SIDE` (`:188`) matches the real client route prefixes in `api/src`: every `@Controller("api/portal…")`, `"api/link…"` and `"api/public…"`.
+    * `client|sign|pay` match no top-level controller today, which does no harm.
+    * The `(\/|$)` anchor keeps `/api/portalx` and the staff `api/platform/.../portal/default` out.
+    * `req.path` carries `/api` because Nest sets no global prefix.
+  * Probed on the copy:
+    * `/api/portal/me` and `/api/link/still-needed`: 401 page with the client's own words and no `/sign-in` link.
+    * `/api/front-office/...` and `/api/system/staff`: 401 page with the Sign in link.
+    * `/api/public/forms/x` and `/api/portalx`: 404 problem JSON.
+* **Break B3 (the words blame "this invoice" when the whole app is busy):** the words are now true for a full connection pool. Retry-After was left out on purpose and that was said openly (no 503 in the app sets it); that is fine for a Minor.
+* **Finding 3:** unchanged and still Pre-existing. It needs its own row.
+
+### New finding
+5. **Nit: the staff 401 page now shows the guard's technical words** (bug class: jargon on screen).
+   * Where: `api/src/main.ts:192`, which shows `detail`. The words come from `platform/identity/service.ts:140` and `keys.ts:57`.
+   * A signed-out staff member who opens a link in a browser reads "Sign in first: this needs a staff member's session (a bearer token)." Round 1's page used no such words.
+   * Fix: on staff addresses, keep the fixed sentence and leave `detail` out. Or reword the guard's detail without "(a bearer token)", since the JSON answer reads the same words. Client addresses keep their detail, which is the part B2 needed.
+
+### Checks run (isolated copy rv2 on :4448, AI_LIVE=off, PLATFORM_IDENTITY=local; stopped after)
+* `check_fo7s3r_trust_request_list_browser.ts`: **25/25**. This includes the new B1 line (DR-0003 stays `true:false`; the warning keeps focus) and the existing QA-845 lines.
+* `check_minor_g_browser_401.ts`: 5/5.
+* `check_minor_g_draft_busy.ts`: 11/11 (the PR body says 10/10; the new Nit 1 line makes it 11).
+* `check_fo7s3r_trust_request_list.ts`: 36/36.
+* `check_r160_deposit_send.ts`: 50/50. Both of these call `/cancel` without the flag.
+
+### Journey test (reviewer role), round 2: 9 / 10. Pass.
+I re-scored only the criteria the diff touches. A full journey-test run is out of scope in a diff-only round.
+* Error recovery: ½ → **1**. In the browser check, a stale Don't send on a sent request now cancels nothing and says why, with focus on the message.
+* Plain words stays 1, with Nit 5 noted.
+* Visual quality stays ½ (unchanged).
+
+**Verdict: Approve** (no open Important; Nit 5 is optional)
+
+Reviewer round 2: Approve 01f137a24876d45a1d531cc39d7057feb2d41dc2
