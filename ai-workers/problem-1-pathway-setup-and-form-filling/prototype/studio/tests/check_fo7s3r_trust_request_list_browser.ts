@@ -101,7 +101,7 @@ const prepared = async (given: string) => {
   const q = sql(`select coalesce((select q.id::text from money_trust_request q join fo_retainer_version v on v.id = q.retainer_version_id where v.retainer_id = '${d.body?.id ?? randomUUID()}'), '')`);
   return { ...p, q };
 };
-const ada = await prepared("Ada"), ben = await prepared("Ben"), cy = await prepared("Cy"), dee = await prepared("Dee");
+const ada = await prepared("Ada"), ben = await prepared("Ben"), cy = await prepared("Cy"), dee = await prepared("Dee"), eve = await prepared("Eve");
 const state = (q: string) => sql(`select coalesce(number, 'none') || ':' || (sent_at is not null)::text || ':' || (cancelled_at is not null)::text || ':' || amount_minor || ':' || coalesce(estimated_tax_minor::text, '-') from money_trust_request where id = '${q}'`);
 ok("FO-7s3r p2 setup: trust Yes, tax registered (Ontario, Sample), trust details empty; a Case Officer holds agent/invoice:show and not agent/payment:record; Ada, Ben, Cy and Dee each have one PREPARED deposit request, CAD 1,000.00 + 130.00, no number",
   coKeys === "agent/invoice:show" && ans.status === 200 && fo.failed.length === 0 && !!TPL && [ada, ben, cy, dee].every((x) => !!x.q && state(x.q) === "none:false:false:100000:13000"), [coKeys, ans.status, TPL, state(ada.q), state(ben.q), state(cy.q)]);
@@ -287,6 +287,14 @@ try {
     pageKept.ok && /Sent/.test(await po.locator("[data-request-status]").innerText()), pageKept);
   ok("FO-7s3r p2 S fail (fresh review, Important 1): with the amount changed by a colleague after the page was read (CAD 1,230.00 shown), the Sent answer names the total sent, CAD 1,356.00, never the old one",
     /CAD 1,356\.00/.test(pageKept.line) && !/CAD 1,230\.00/.test(pageKept.line) && state(cy.q).endsWith(":120000:15600"), [pageKept.line, state(cy.q)]);
+  // QA-845: a stale tab. Eve's request is cancelled elsewhere (Don't send in another tab, here its route); Send on this
+  // page's old row gets 409 CANCELLED, and its words stay on the page once the row has refreshed to Cancelled.
+  await partyPage(po, eve.pid);
+  const elsewhere = await api(tR, "POST", `/front-office/money/trust/requests/${eve.q}/cancel`, { reason: "Not needed after all (Sample)" });
+  await acts(po, eve.q).filter({ hasText: /^Send$/ }).click();
+  const staleKept = await kept(po, eve.q, /is cancelled: it is not sent\. Nothing was changed\./);
+  ok("QA-845 fail (stale tab): Send on a request cancelled in another tab says the API's words, which stay once the row reads Cancelled, focus on them; nothing sent, no number",
+    elsewhere.status === 200 && staleKept.ok && await po.locator('[data-prepared-said="warn"]').count() === 1 && state(eve.q).startsWith("none:false:true"), [elsewhere.status, staleKept, state(eve.q)]);
   ok("FO-7s3r p2 K (axe and widths): axe-core finds no serious or critical issue on the page, the refusal, both dialogs and the request page (1024 and 1440), and nothing scrolls sideways",
     axeAll.length === 0 && !wide, { axeAll, wide });
   ok("FO-7s3r p2 K: no script error on any page", errs.length === 0, errs.slice(0, 3));
