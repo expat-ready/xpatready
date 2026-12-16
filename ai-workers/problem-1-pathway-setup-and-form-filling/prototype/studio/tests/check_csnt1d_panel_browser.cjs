@@ -212,7 +212,9 @@ const putBack = () => { for (const [role, key] of removed.splice(0)) sql(`insert
         await openPage(L);
         const tl = panel.locator("[data-case-timeline]");
         await tl.locator("[data-timeline-line]").first().waitFor({ timeout: 30000 });
-        ok("DP12 fail (B1; break M1): 61 access lines newer than the rest are not shown, and the older lines are (no false \"Nothing has happened\")", (await tl.locator("[data-timeline-type='viewed']").count()) === 0 && (await tl.locator("[data-timeline-empty]").count()) === 0 && (await tl.locator("[data-timeline-line]").count()) === 10);
+        // BULK-MINOR-E QA-800 (fresh review I-1): an audit line now types as "<entity>:<action>" ("case document:viewed"), so
+        // the guard matches that form too, and reads the words: no access line is shown, in either type.
+        ok("DP12 fail (B1; break M1): 61 access lines newer than the rest are not shown, and the older lines are (no false \"Nothing has happened\")", (await tl.locator("[data-timeline-type='viewed'], [data-timeline-type$=':viewed']").count()) === 0 && !/Viewed \d+|Viewed a document|: viewed/i.test(await tl.innerText()) && (await tl.locator("[data-timeline-empty]").count()) === 0 && (await tl.locator("[data-timeline-line]").count()) === 10);
         ok("DP12 pass: the unknown type reads \"Other change\", the decision \"Decision recorded\", an upload \"Document uploaded\"; no 8-character id",
           /Other change/.test(await tl.locator("[data-timeline-type='case.sample-unknown-act']").innerText()) && /Decision recorded/.test(await tl.innerText()) && /Document uploaded/.test(await tl.innerText()) && !(await tl.innerText()).includes("An act this screen has no words for"));
         ok("DP8 pass: the first 10 lines show, then Show older", (await tl.locator("[data-timeline-line]").count()) === 10 && (await tl.locator("[data-timeline-older]").count()) === 1);

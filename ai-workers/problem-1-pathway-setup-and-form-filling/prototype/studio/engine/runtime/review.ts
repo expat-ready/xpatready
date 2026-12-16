@@ -291,4 +291,27 @@ export function withdrawnWords(why: Withdrawn | null, first: { label: string; by
 /** QA-345: the words when the validated copy that is filed is not the file the approval stamped (also C7.6's line). */
 export const FILE_WITHDRAWN = "Approval withdrawn: the validated copy read back since is not the file this approval stamped. Re-approve to stamp the file that is filed.";
 export const WITHDRAWN_TOOLTIP = "Approved earlier; a fact on it changed since, so the representative checks it again.";
+/** QA-378: the withdrawn chip's tooltip says why: a fact (as before), a different file read back, a new representative or
+ *  a new round; never "a fact changed" when none did. */
+export function withdrawnTooltip(why: Withdrawn | null | undefined): string {
+  if (why === "file") return "Approved earlier; the validated copy filed since is not the file it stamped, so the representative approves it again.";
+  if (why === "representative") return "Approved earlier by another representative of record, so the representative of record checks it again.";
+  if (why === "superseded") return "Approved earlier; the filing was sent for review again, so the representative checks it again.";
+  return WITHDRAWN_TOOLTIP;
+}
+/** QA-378: a form's stamp line. On a file withdrawal it names the stamped copy as an earlier one, with its day; "an online
+ *  form has none" only on an Online form (a PDF upload or paper form has a file to come). */
+const FILE_WORDS: Record<FileStamp["kind"], string> = { validated_copy: "the validated copy read back", generated_copy: "the copy made from these facts", none: "its facts (no file for filing matches them yet)", waits: "not stamped: waits for an answer" };
+export function stampFileWords(x: { waits: boolean; stamped: boolean; kind: FileStamp["kind"]; online: boolean; barcode: boolean; fileWithdrawn: boolean; stampedOn: string | null }): string {
+  if (x.waits) return "Not stamped: waits for an answer";
+  if (x.stamped && x.fileWithdrawn && x.kind === "validated_copy") return `Stamped${x.stampedOn ? ` on ${x.stampedOn}` : ""} with an earlier validated copy: not the file filed now`;
+  const what = x.kind === "none" && x.online ? "its facts (an online form has no file for filing)" : FILE_WORDS[x.kind];
+  return `${x.stamped ? "Stamped" : "Frozen when sent"} with ${what}${x.kind === "none" && x.stamped && x.barcode && !x.online ? ". The validated copy read back next for these facts is stamped to this approval" : ""}`;
+}
+/** QA-436: a round's filings in the case's own filing order (Ready to file's, the principal's first); one not in that
+ *  order (no longer active) goes last, in its stored order. */
+export function byFilingOrder<T>(order: string[], idOf: (x: T) => string): (a: T, b: T) => number {
+  const at = (x: T) => { const i = order.indexOf(idOf(x)); return i < 0 ? order.length : i; };
+  return (a, b) => at(a) - at(b);
+}
 export const CHANGED_TOOLTIP = "Its facts differ from the round before (or changed after this round was sent): check it again.";
