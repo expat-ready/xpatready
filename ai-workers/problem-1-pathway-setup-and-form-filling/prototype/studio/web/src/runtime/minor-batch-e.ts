@@ -33,3 +33,12 @@ export function uploadStatusWords(up: { phase: string; words: string } | null | 
   return up.words;
 }
 
+// ---- QA-436
+/** QA-436: once every filing in a round is approved, the review page says so and names the next step (Ready to file, where
+ *  each submission is recorded); null while any filing is not approved. */
+export function roundDoneWords(filings: { status: string }[]): string | null {
+  if (!filings.length || filings.some((f) => f.status !== "approved")) return null;
+  const n = filings.length;
+  return `${n === 1 ? "The filing is" : n === 2 ? "Both filings are" : `All ${n} filings are`} approved. Next: Ready to file, where the case officer records each submission.`;
+}
+

@@ -12,7 +12,7 @@
 // Legal points: Unconfirmed: no counsel.
 import { Body, Controller, Get, Headers, HttpCode, HttpException, HttpStatus, Inject, Injectable, Param, Post } from "@nestjs/common";
 import { REPRESENTATIVE, userIn, type Firm } from "../../engine/runtime/team.ts";
-import { changedBy, changesOf, checklistOf, valuesOf, CHANGED_TOOLTIP, fileOf, formStateOf, hashesProblem, isOpen, mayDecide, nextStatus, reasonsOf, selfReviewOf, SELF_STATEMENT, sendProblem, stampCurrent, STATE_WORDS, typedSince, untickedProblem, withdrawnForms, withdrawnWords, WITHDRAWN_TOOLTIP, type ChangeLine, type CheckItem, type FileStamp, type Problem, type RowStatus } from "../../engine/runtime/review.ts";
+import { byFilingOrder, changedBy, changesOf, checklistOf, valuesOf, CHANGED_TOOLTIP, fileOf, formStateOf, hashesProblem, isOpen, mayDecide, nextStatus, reasonsOf, selfReviewOf, SELF_STATEMENT, sendProblem, stampCurrent, STATE_WORDS, typedSince, untickedProblem, withdrawnForms, withdrawnWords, WITHDRAWN_TOOLTIP, type ChangeLine, type CheckItem, type FileStamp, type Problem, type RowStatus } from "../../engine/runtime/review.ts";
 import { dayWords, factPerson } from "../../engine/runtime/out-of-date.ts";
 import { caseView, sectionAnswers } from "../../engine/runtime/case.ts";
 import { relativeOf } from "../../engine/runtime/relatives.ts";
@@ -249,6 +249,9 @@ export class ReviewRounds {
   private async compose(actor: Actor, c: Reached, round: { id: string; number: number; kind: string; sentBy: string; sentAt: Date }, view: Awaited<ReturnType<ReviewRounds["basisOf"]>>["view"], basis: ReviewBasis): Promise<ReviewRound> {
     const rep = await this.representativeNow(c.id), may = mayDecide(actor.id, rep), firm = await this.firmOf(c);
     const rows = await this.db.reviewRoundFiling.findMany({ where: { roundId: round.id }, orderBy: [{ filingRound: "asc" }, { id: "asc" }], include: { forms: true, checks: { orderBy: { itemKey: "asc" } } } });
+    // QA-436: the round lists its filings as Ready to file does (the case's filing order, the principal's first), never in
+    // the order they were ticked.
+    rows.sort(byFilingOrder(view.filings.map((f) => f.id), (r) => r.filingId));
     const filingIds = rows.map((r) => r.filingId);
     // Every row of these filings, for the history, the round before and whether this row is the newest (one query).
     const all = filingIds.length ? await this.db.reviewRoundFiling.findMany({ where: { filingId: { in: filingIds } }, orderBy: [{ filingRound: "asc" }], include: { round: { select: { number: true } }, forms: { select: { itemId: true, snapshotId: true, factsHash: true } } } }) : [];

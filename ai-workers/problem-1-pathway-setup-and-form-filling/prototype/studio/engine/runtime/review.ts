@@ -291,4 +291,10 @@ export function withdrawnWords(why: Withdrawn | null, first: { label: string; by
 /** QA-345: the words when the validated copy that is filed is not the file the approval stamped (also C7.6's line). */
 export const FILE_WITHDRAWN = "Approval withdrawn: the validated copy read back since is not the file this approval stamped. Re-approve to stamp the file that is filed.";
 export const WITHDRAWN_TOOLTIP = "Approved earlier; a fact on it changed since, so the representative checks it again.";
+/** QA-436: a round's filings in the case's own filing order (Ready to file's, the principal's first); one not in that
+ *  order (no longer active) goes last, in its stored order. */
+export function byFilingOrder<T>(order: string[], idOf: (x: T) => string): (a: T, b: T) => number {
+  const at = (x: T) => { const i = order.indexOf(idOf(x)); return i < 0 ? order.length : i; };
+  return (a, b) => at(a) - at(b);
+}
 export const CHANGED_TOOLTIP = "Its facts differ from the round before (or changed after this round was sent): check it again.";
