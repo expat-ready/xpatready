@@ -505,6 +505,9 @@ export const ReleaseMove = z.object({
 export type ReleaseChangeLine = { what: string; kind: string; who: string[]; before: string; after: string };
 /** `fillable`: Fill (a new copy on the new release) is the next step for this line. */
 export type ReleaseEffectLine = { id: string; what: string; who: string; why: string; form?: string; subject?: string; fillable?: boolean };
+/** QA-1241: a filing recorded as submitted: the release it was filed on and the day it was filed (`words`: "Stays on
+ *  Release 7, as filed"; the screen adds the day). */
+export type ReleaseStay = { filing: string; label: string; release: { version: number; label: string }; filed_on: string; words: string };
 /** GET /runtime/cases/:id/release-update (computed, writes nothing). `target` null: the case is on the newest release. */
 export type ReleaseUpdate = {
   case_id: string;
@@ -517,6 +520,11 @@ export type ReleaseUpdate = {
   /** Filings the difference touches, with what it touches (the Ready to file warning reads the same). */
   touched: { filing: string; label: string; words: string[] }[];
   refused: { code: string; reason: string; item?: string } | null;
+  /** QA-1241 (P-1021): the filings a move would take to the new release (those not yet submitted), and the filings
+   *  recorded as submitted, each on the release it was filed on (the pin in force when it was recorded): a move never
+   *  changes one. `changes`, `effects` and `touched` are about the open filings only. */
+  moves: { filing: string; label: string }[];
+  stays: ReleaseStay[];
   /** Whether this person may move the case (case staff of its firm); the list is shown either way. */
   can_move: boolean;
   reason_default: string;
@@ -527,6 +535,8 @@ export type ReleaseLastMove = { from: { version: number; label: string; revision
 export type ReleaseMoved = { case_id: string; revision: number; version: number; label: string; from: { version: number; label: string; revision: number };
   /** C7.8: forms the case officer added that the new release holds itself (each replaced by the release's line). */
   added_forms_replaced?: { form: string; person: string }[];
+  /** QA-1241: how many filings moved, and how many stayed on the release they were filed on (recorded as submitted). */
+  moved: number; stayed: number;
   counts: { fill_again: number; filed_another_way: number; no_longer_required: number; withdrawn: number; kept_out_of_date: number }; words: string };
 
 /** C6.17 A multi-stage case (B139; concept §6): one stage of a case as the strip, the stage panel and the dialog read it.
