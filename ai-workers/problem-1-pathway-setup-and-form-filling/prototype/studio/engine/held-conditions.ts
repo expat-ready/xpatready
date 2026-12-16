@@ -18,6 +18,15 @@ const gateOf = (rule: unknown): { tree: unknown; words: string } | null => {
   const g = rule && typeof rule === "object" && !Array.isArray(rule) ? (rule as { gate?: unknown; words?: unknown }) : null;
   return g && g.gate && typeof g.gate === "object" && typeof g.words === "string" ? { tree: g.gate, words: g.words } : null;
 };
+/** QA-268 (SA-1B-9): a condition is decided only where the question's own condition holds when the condition itself is
+ *  that condition, or an "all of" holding it (at any depth of "all of"). A reader that merely contains it as text ("any
+ *  of" it and the answer, "not all of", an "any of" with "not") can read the answer while the question is hidden. */
+export const requiresOwn = (tree: unknown, own: string): boolean => {
+  if (!tree || typeof tree !== "object" || Array.isArray(tree)) return false;
+  if (bareCond(tree) === own) return true;
+  const n = tree as { op?: unknown; args?: unknown };
+  return n.op === "and" && Array.isArray(n.args) && n.args.some((a) => requiresOwn(a, own));
+};
 const fieldsOf = (c: unknown): string[] => (c ? [...JSON.stringify(c).matchAll(/"field":"([^"]+)"/g)].map((m) => m[1]) : []);
 
 /** What reads one conditioned question's answer outside its condition, on this snapshot. */
@@ -57,7 +66,7 @@ export function conditionConflicts(s: Snapshot, placed = new Set(s.placements.ma
         if (!ok && gate && !gates.has(r.form)) gates.set(r.form, gate.words);
       }
       for (const [form, ok] of forms) c.forms.push({ form, ok, formConditioned: !!s.forms.find((x) => x.form_number === form)?.condition, gate: ok ? null : gates.get(form) ?? null });
-      for (const x of conditions) if (fieldsOf(x.tree).includes(p.fact) && !(eff === "SHOW" && own && canonical(x.tree).includes(own))) c.conditions.push(x.what);
+      for (const x of conditions) if (fieldsOf(x.tree).includes(p.fact) && !(eff === "SHOW" && own && requiresOwn(x.tree, own))) c.conditions.push(x.what);
     }
     for (const f of fieldsOf(p.condition)) if (!placed.has(f) && !docFacts.has(f) && !derived.has(f)) c.unreachable.push(f);
     out.push(c);

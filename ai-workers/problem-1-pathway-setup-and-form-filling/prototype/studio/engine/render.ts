@@ -329,6 +329,9 @@ export function render(s: Snapshot, people: Person[], known: Known, opts: { docu
       const eff = p.condition_effect ?? "SHOW";
       if ((eff === "SHOW" && c.applies !== true) || (eff === "HIDE" && c.applies === true)) { status = "hidden by a condition"; why = `${p.condition_plain ?? "condition"} (${c.applies === "cannot_tell" ? `waiting for ${c.missing.join(", ")}` : String(c.applies)})`; }
       if (eff === "OPTIONAL" && c.applies === true) required = false;
+      // QA-269 (P-47, one renderer): "required when" makes the question required only when its condition holds, as a case
+      // reads it (engine/runtime/case.ts); unanswered or No, Preview says not required.
+      if (eff === "REQUIRE") required = c.applies === true;
       // Grounding audit finding 3: a question's own condition is decided by other answers; those questions are asked
       // (for the same person, or once for the case) so the dependent question can become reachable.
       if (c.applies === "cannot_tell") addDecider(notYet(c.missing, p.condition, subject), subject, `whether "${p.question_text || f?.meaning || fact}" is asked`);
