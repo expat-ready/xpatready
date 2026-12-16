@@ -1,0 +1,60 @@
+Title: runtime: C9.5 — adopting a new release moves only the filings not yet submitted (QA-1241)
+
+**Row QA-1241-FIX. Item: R1.72** (also R1.82, C7.6). No migration. Shared contract changed: `contracts/runtime.ts` (`ReleaseUpdate` gains `moves` and `stays`, `ReleaseMoved` gains `moved` and `stayed`; nothing removed). Live AI off, US$0.
+
+## What and why
+qa found (QA-1241, Major) that a case with some filings recorded as submitted could never adopt a new release: "What changes for this case" refused the whole case ("Can't move: <name>'s filing is recorded as submitted"), so the open filing stayed on a form edition IRCC no longer accepts, and Ready to file asked it to "Adopt update", which the case could not do.
+
+The founder decided (P-1021, 16 Dec): only filings not yet submitted move to the new release; a submitted filing keeps the release and form editions it was filed on.
+
+Now:
+* Move is allowed while at least one filing is open. The case gets its new pin as before.
+* A submitted filing is never written to. It reads the release that was in force when it was recorded (the newest pin made at or before the record's time). Its forms, edition, copies, out-of-date marks and review are read on that release, so nothing Prepare shows of it changes when the case moves.
+* The panel says which filings move and which stay ("Stays on Release 7, filed 16 Dec"). What changes and the work groups are about the open filings only (this also fixes QA-1242 for the move).
+* With every filing submitted the answer is 409 `nothing_open`: "Every filing of this case is recorded as submitted, so there is nothing to move. Nothing was changed."
+* The other refusals (`fill_running`, `type_mismatch`, `assessment_only`) are unchanged.
+
+## Plan (as built)
+1. `engine/runtime/release-update.ts`: `moveRefusal` takes the number of open filings; `recorded` is gone, `nothing_open` added. New pure rules `pinAt` (the pin in force at a moment) and `withoutPeople` (the case read without the people of submitted filings).
+2. `api/src/release-update.ts`: the list and the move split the filings into open and submitted; lines, work groups, touched filings and counts are for the open ones; `moves` and `stays` are returned; the audit line names both groups; the toast counts moved and stayed filings when a submitted one stayed. Under the case's row lock the open filings are read again: if they differ from the list the person read, the answer is "read the list again" (Record submission takes the same lock, so a filing is never recorded on one release while the case moves to another).
+3. `api/src/case-prepare.ts`: for the people of a submitted filing that stays on an earlier pin, the form facts, edition (`editionOf` per filing), copies, by-hand boxes, out-of-date marks and review-after-move are read on that pin. `api/src/readiness-inputs.ts` passes the filing to `editionOf` (3 lines).
+4. `web/src/runtime/release-update.tsx`: a "Which filings move" section in the panel, shown only when a filing is submitted.
+5. Tests: the two c95 checks extended; `acceptance/C9.5.test.ts` C9.5-10 now expects `nothing_open` (it asserted the old refusal).
+6. Row page `api/src/MODULE.cases.rows/QA-1241-FIX.md` (P-712).
+
+Files beyond the row's list, each needed by the row: `api/src/readiness-inputs.ts` (the `editionOf` call passes the filing) and `acceptance/C9.5.test.ts` (one check asserted the removed refusal). `engine/runtime/readiness.ts` is not changed.
+
+## Done when; stop after 3 tries
+* `tests/check_c95_release_update.ts` exits 0 (rules: pass and fail for `nothing_open`, `pinAt`, the open-only lines).
+* `tests/check_c95_release_update_browser.ts` exits 0: the golden family case after `tools/demo-golden.sh` with Release 8 approved (qa report steps 1-9): Move is on; Kiran's open filing moves to Release 8 and reads IMM 5476 (11-2025); Priya's, Arjun's and Meera's submitted filings, records and filed facts are byte-equal before and after and read Release 7 and IMM 5476 (11-2021); Ready to file stops asking Kiran to adopt; a request crafted to name a submitted filing changes nothing of it; a case with every filing submitted gets `nothing_open`, no pin, no audit line; a copy being filled still gets `fill_running`.
+* `acceptance/C7.6.test.ts`, `tests/check_c76_readiness.ts`, `tests/check_pl2_golden.ts`, `acceptance/C9.5.test.ts` pass.
+* Stop after 3 tries on the same failure, then "Question for the tech lead".
+
+Mutation: put back the `recorded` refusal → the family-case pass fails (result below when run).
+
+## Explainer
+What changed: adopting a new release on a case now moves only the filings not yet submitted; submitted filings stay on the release they were filed on.
+Why: a case with one submitted filing could never adopt a new form edition for its open filings (QA-1241; founder decision P-1021).
+What could break: the move of a case to a new release, and what Prepare and Ready to file show for a submitted filing after a move. A case with no submitted filing moves as before.
+
+## Checks and results
+(filled in as they run)
+
+## Notes for the tech lead
+* The brief says the QA-1240 fix merged in #7359. #7359 merged only its PR-body file; the code is in open PR #7363. This row does not need it: the check records the accepted-until date through the existing `PATCH /editions/:id/accepted-until` route (the qa report's step 13). No impact review file is touched.
+* The one field of a submitted filing's readiness that follows the case is `pin_revision`: it is the case's read token (a review POST echoes it), not a fact of the filing. The byte-equal check leaves it out and says so.
+* Known limit, not built here: the answers' type check (`type_mismatch`) still reads every person's answers, because the case keeps one set of answers and one questionnaire on the release it is on. A submitted filing's form lines, their channel and signing also come from the case's release; its item list is already frozen at record (BK-17). On the golden case Release 8 changes only IMM 5476's edition.
+* Seen, not changed: a submitted filing still shows the line "edition … was accepted by IRCC until … Adopt update" when its edition's date has passed (it showed it before this row too). Whether a submitted filing should carry readiness lines at all is a separate question.
+
+Duplicate check: read origin/main 5dfa48771b45c54a1d98d87963a53a8953c93a9b at 12:20 IST 16 Dec (the brief): the shaped row QA-1241-FIX is the only row on it; no open PR names QA-1241; no branch `claude/*1241*`. Searched again here on origin/main beb6ba6537: `BACKLOG.md` (rows QA-1240-FIX and QA-1241-FIX only), `qa/BUGS.md` (QA-1241 this, QA-1242 overlap), open PRs (none names 1241; #7363 is QA-1240-FIX), `git ls-remote` (no `*1241*` branch); none.
+Docs read: none (no new library API)
+
+On the demo: reset to the golden copy, release IMM 5476 (11-2025) on Visitor visa (To review › New edition › Review impact › Accept, decide the form fields, Review and release). Then Cases › SAMPLE-VV-FAMILY-1 › "What changes for this case": Kiran's filing moves, the three submitted filings stay on Release 7; press Move; Ready to file for Kiran no longer says "Adopt update".
+Cost: US$0.
+
+## Questions
+None yet.
+
+🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+https://claude.ai/code/session_018BSQJoL1dpmbWGrs9rkCQc

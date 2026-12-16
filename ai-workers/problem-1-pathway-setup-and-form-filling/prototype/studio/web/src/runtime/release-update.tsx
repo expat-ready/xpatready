@@ -12,7 +12,7 @@ import { api, ApiError, useActorId, useApi, useToast } from "@/lib/api";
 import { Button, Field, Notice, Panel, Pill, Textarea } from "@/components/ui/controls";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tip, TipProvider } from "@/components/status";
-import type { ReleaseChangeLine, ReleaseEffectLine, ReleaseLastMove, ReleaseMoved, ReleaseUpdate } from "../../../contracts/runtime";
+import type { ReleaseChangeLine, ReleaseEffectLine, ReleaseLastMove, ReleaseMoved, ReleaseStay, ReleaseUpdate } from "../../../contracts/runtime";
 import { noRetryOnRefusal } from "./questionnaire";
 
 type Effects = ReleaseUpdate["effects"];
@@ -32,6 +32,24 @@ const CHANGE_GROUPS: { key: keyof ReleaseUpdate["changes"]; title: string; none:
   { key: "questions", title: "Questions", none: "No question changes." }, { key: "eligibility", title: "Eligibility", none: "No eligibility rule changes." },
 ];
 const day = (iso: string) => new Date(iso).toLocaleDateString("en-GB", { day: "numeric", month: "short" });
+/** A calendar day ("2026-12-16", the day a filing was filed) in the same words, whatever the reader's time zone. */
+const dateOnly = (ymd: string) => new Date(`${ymd}T00:00:00Z`).toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "UTC" });
+
+/** QA-1241 (P-1021): which filings a move takes along, and the submitted ones that stay on the release they were filed
+ *  on, each named with that release and the day it was filed. Shown only when a filing of the case is submitted. */
+function Filings({ moves, stays, to }: { moves: ReleaseUpdate["moves"]; stays: ReleaseStay[]; to: string }) {
+  if (!stays.length) return null;
+  return (
+    <section aria-labelledby="ru-filings" className="space-y-2" data-release-filings>
+      <h3 id="ru-filings" className="text-sm font-semibold">Which filings move</h3>
+      <p className="text-sm text-text-muted">Only a filing not yet submitted moves. A submitted filing stays as it was filed: nothing below is about it.</p>
+      <ul className="divide-y divide-border rounded-lg border border-border">
+        {moves.map((f) => <li key={f.filing} className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 text-sm" data-release-moves={f.filing}><span className="min-w-0 font-medium [overflow-wrap:anywhere]">{f.label}</span><span className="text-text">Moves to {to}</span></li>)}
+        {stays.map((f) => <li key={f.filing} className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 text-sm" data-release-stays={f.filing}><span className="min-w-0 font-medium [overflow-wrap:anywhere]">{f.label}</span><span className="text-text-muted">Stays on {f.release.label}, filed {dateOnly(f.filed_on)}</span></li>)}
+      </ul>
+    </section>
+  );
+}
 const LONG = 6;
 
 export function useReleaseUpdate(caseId: string) {
@@ -175,6 +193,7 @@ function ReleasePanel({ caseId, close, returnFocus }: { caseId: string; close: (
           {refused ? <Notice tone="danger" title="Nothing was changed"><span data-release-refused>{refused}</span></Notice> : null}
           {problem?.kind === "conflict" ? <Notice tone="warn" title="Nothing was changed" action={<Button size="sm" variant="secondary" busy={rereading} onClick={() => void reread()} data-release-reread><RefreshCw aria-hidden />Read the list again</Button>}>
             <span data-release-conflict>This case or its release changed while you read the list.</span></Notice> : null}
+          <Filings moves={v.moves} stays={v.stays} to={v.target.label} />
           <section aria-labelledby="ru-changes" className="space-y-3">
             <h3 id="ru-changes" className="text-sm font-semibold">What changes</h3>
             {CHANGE_GROUPS.map((g) => (

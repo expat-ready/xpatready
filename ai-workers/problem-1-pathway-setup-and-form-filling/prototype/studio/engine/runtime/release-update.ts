@@ -10,8 +10,9 @@
 //   BR-4  each piece of work in one group: to fill again · filed another way now · no longer required · approval
 //         withdrawn · stays as it is, marked out of date · no change (SA-1B-254 rules 5, 6; P-65).
 //   BR-6  a review counts after a move only if it was made after the move, or the move touched nothing on its filing.
-//   BR-7  refused, nothing changed, with the reason named: a recorded filing, a fill job waiting, an answer that no
-//         longer fits its field's type (SA-1B-254 rule 7).
+//   BR-7  refused, nothing changed, with the reason named: every filing recorded as submitted (QA-1241, P-1021: with
+//         one still open, only the open filings move and each submitted one stays on the release it was filed on), a
+//         fill job waiting, an answer that no longer fits its field's type (SA-1B-254 rule 7).
 //   BR-8  only filings the difference touches carry a "newer release" warning (SA-1B-253 rule 11).
 import { CHANNEL_WORDS, SIGNATURE_WORDS, type Channel, type Signature } from "../../contracts/forms.ts";
 import { lineOf } from "../channels.ts";
@@ -222,13 +223,34 @@ export function reviewCounts(x: { hashEqual: boolean; reviewedAt: Date; pinnedAt
   return x.hashEqual && (x.revision <= 1 || x.reviewedAt.getTime() > x.pinnedAt.getTime() || !x.touched);
 }
 
-/** BR-7: why a move is refused, nothing changed (null: it may go ahead). Checked in this order, the first one named. */
-export type Refusal = { code: "recorded" | "fill_running" | "type_mismatch" | "assessment_only"; reason: string; item?: string };
-export function moveRefusal(x: { recorded: string[]; running: { form: string; person: string }[]; mismatches: { label: string; person: string; expects: string }[]; current: string }): Refusal | null {
-  if (x.recorded.length) return { code: "recorded", reason: `Can't move: ${x.recorded[0]}'s filing is recorded as submitted; this case's filings stay on ${x.current}. Nothing was changed.`, item: x.recorded[0] };
+/** BR-7: why a move is refused, nothing changed (null: it may go ahead). Checked in this order, the first one named.
+ *  QA-1241 (P-1021): a filing recorded as submitted no longer refuses the move while another filing of the stage is
+ *  open (`open`: how many are); it stays on the release it was filed on. With every filing submitted there is nothing to
+ *  move (`nothing_open`). */
+export type Refusal = { code: "nothing_open" | "fill_running" | "type_mismatch" | "assessment_only"; reason: string; item?: string };
+export const NOTHING_OPEN_WORDS = "Every filing of this case is recorded as submitted, so there is nothing to move. Nothing was changed.";
+export function moveRefusal(x: { recorded: string[]; open: number; running: { form: string; person: string }[]; mismatches: { label: string; person: string; expects: string }[]; current: string }): Refusal | null {
+  if (x.recorded.length && !x.open) return { code: "nothing_open", reason: NOTHING_OPEN_WORDS };
   if (x.running.length) return { code: "fill_running", reason: `Can't move yet: a copy of ${x.running[0].form} for ${x.running[0].person} is being filled. Wait for it, then move. Nothing was changed.`, item: x.running[0].form };
   if (x.mismatches.length) { const m = x.mismatches[0]; return { code: "type_mismatch", reason: `Can't move yet: ${m.person}'s answer to "${m.label}" does not fit the new release (it expects ${m.expects}). Change the answer, then move. Nothing was changed.`, item: m.label }; }
   return null;
+}
+
+/** QA-1241 (P-1021; no stored column): the release a submitted filing was filed on is the case's pin in force when the
+ *  filing was recorded: the newest pin made at or before that moment (the first pin when none is, which the insert
+ *  order never gives). A later move writes a newer pin and leaves this answer as it was. */
+export function pinAt<P extends { revision: number; pinnedAt: Date }>(pins: readonly P[], at: Date): P | null {
+  const ordered = [...pins].sort((a, b) => b.revision - a.revision);
+  return ordered.find((p) => p.pinnedAt.getTime() <= at.getTime()) ?? ordered.at(-1) ?? null;
+}
+
+/** QA-1241 (P-1021): the case as both releases resolve it, without the people whose filing stays where it is (recorded
+ *  as submitted): no line of "What changes" names them, no filing of theirs is touched, no work of theirs is grouped. */
+export function withoutPeople(x: CaseInputs, out: ReadonlySet<string>): CaseInputs {
+  if (!out.size) return x;
+  const keep = <V>(m: Map<string, V>) => new Map([...m].filter(([p]) => !out.has(p)));
+  const side = (s: CaseSide): CaseSide => ({ forms: keep(s.forms), documents: keep(s.documents), questions: keep(s.questions) });
+  return { people: x.people.filter((p) => !out.has(p.id)), from: side(x.from), to: side(x.to), answered: x.answered.filter((a) => !out.has(a.subject)) };
 }
 
 /** BR-6 (challenge M4): a copy made on an earlier release whose form the move touched is out of date because of the
