@@ -80,6 +80,10 @@ Duplicate check: searched open PRs (46, records PRs included) and origin `claude
 * `parts (17)`: `check_runtime_r1c.cjs` (axe colour contrast on client-group-remove-confirm): main's known red, not this PR's (the brief: "that one failure is not yours").
 * Local, `run-suites.sh --only` on this branch after the fixes: bk16_family_forms_api 30/30, b52_own_yes_no 67/67, bulk_minor_e 38/38, c45_supplies_browser 29/29, c41_section_order_browser 29/29; exit 0.
 
+## Fresh reviewer's whole-head review (88516be43b: Changes)
+* I-1 (Important): QA-800's `<entity>:<action>` type left `check_csnt1d_panel_browser.cjs`'s DP12 guard (`[data-timeline-type='viewed']`) matching nothing, so it no longer caught access lines on the timeline. Fixed in 3f82d86a90: the guard also matches `$=':viewed'` and reads the words (no "Viewed …", no ": viewed"). csnt1d 56/56 and csnt1_timeline 36/36 on fresh copies; with `ACCESS` in `timeline.ts` switched off on an isolated copy, DP12 fails (exit 1), so the guard bites again.
+* N-1 (R2-1): the comment in `case-documents.ts` and the check's title now say what the filter proves (a document read for another person is never named; a reader-less copy filed on this person's line reads as theirs, as R11's `readFor` gives the holder), in 2aef31c2bc. No behaviour change.
+
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
 
 https://claude.ai/code/session_018BSQJoBFn6kcSsFViwfRsQ
