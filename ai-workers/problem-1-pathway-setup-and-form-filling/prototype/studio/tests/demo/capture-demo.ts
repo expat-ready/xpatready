@@ -5,7 +5,8 @@
 // video (no sound: silent by nature) while it walks each scene of product/design/demo-script-2026-12.md in order.
 // PL-6 adds no scene: the scenes are read from the script, and a scene this capture has no step for fails the run.
 // At each scene: a screenshot, the page's visible words checked for IR-1's demo chrome strings (the CHROME list of
-// tests/check_ir1_recording_browser.ts, read from that file so the two cannot drift), and no page error.
+// tests/check_ir1_recording_browser.ts, read from that file so the two cannot drift), no page error, and the scene's
+// expected screen shown (QA-1361, tests/demo/scene-screens.ts: a missing screen fails the scene; check_film_scene7.ts).
 // No set-up is added before filming: the golden copy carries the firm's retainer template ("Standard retainer"), and
 // scene 4 picks it by name (QA-1360: a second template uploaded here left "Prepare retainer" with nothing chosen).
 // Out (git-ignored): studio/var/demo-capture/<stamp>/ video.webm, NN-<scene>.png, capture.json (per scene: PASS|FAIL, url,
@@ -20,6 +21,7 @@ import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { chromium } from "playwright";
 import launchLib from "../../acceptance/lib/launch-options.cjs";
+import { askedOnce, missingScreen, sceneVerdict, scenesOf } from "./scene-screens.ts";
 
 const args = process.argv.slice(2).filter((a) => !a.startsWith("--"));
 const KEEP = process.argv.includes("--keep");
@@ -42,20 +44,7 @@ const sh = (cmd: string, a: string[], timeout = 900_000) => execFileSync(cmd, a,
 const rev = (r: string) => { try { return sh("git", ["rev-parse", r]).trim(); } catch { return "unknown"; } };
 const head = rev("HEAD"), main = rev("origin/main");   // the copy runs this working tree (head); main is origin/main as fetched
 
-// ---- the scenes, from the script (PL-6 adds none)
-const cells = (l: string) => l.trimStart().startsWith("|") ? l.trim().replace(/^\||\|$/g, "").split("|").map((x) => x.trim()) : [];
-function scenesOf(text: string): { n: number; scene: string; url: string }[] {
-  let header: string[] | null = null, inScenes = false; const out: { n: number; scene: string; url: string }[] = [];
-  for (const line of text.split("\n")) {
-    if (line.startsWith("## ")) { inScenes = line.trim() === "## Scenes"; continue; }
-    const c = cells(line); if (!inScenes || !c.length) continue;
-    if (!header) { header = c; continue; }
-    if (/^[-:\s]*$/.test(c.join(""))) continue;
-    const r = Object.fromEntries(header.map((h, i) => [h, c[i] ?? ""]));
-    out.push({ n: Number(r["#"]), scene: r.Scene, url: r["URL on the golden copy"] });
-  }
-  return out;
-}
+// ---- the scenes, from the script (PL-6 adds none); what each must show: tests/demo/scene-screens.ts (QA-1361)
 const SCENES = scenesOf(readFileSync(join(PRODUCT, "design", "demo-script-2026-12.md"), "utf8"));
 
 // ---- IR-1's demo chrome strings, read from its own check (one list)
@@ -194,13 +183,10 @@ try {
       await go(`/cases/${family}`, () => p.locator("[data-case-section]").first().waitFor({ timeout: 60_000 })); await hold(3_000);
       return [];
     },
-    7: async () => {
-      const hand = p.locator(`[data-handoff-to="user-P"] [data-handoff-button], [data-handoff-to="user-Q"] [data-handoff-button]`).first();
-      const byHandOff = (await hand.count()) > 0;   // read before the click: the click leaves the case page
-      if (byHandOff) { await hand.scrollIntoViewIfNeeded(); await hold(1_000); await hand.click(); }
-      else { await asActor("user-P"); await p.goto(`${BASE}/cases/${family}/questionnaire`); }
-      await p.waitForURL(/\/questionnaire/, { timeout: 30_000 }); await p.getByText(/parts done/).first().waitFor({ timeout: 60_000 }).catch(() => undefined); await hold(3_500);
-      return [byHandOff ? "reached by the officer's hand-off button" : "reached by address as the client (no hand-off button showed)"];
+    7: async () => {   // QA-1361: signed in, the officer sends an adult their own link; the frame is their questions
+      const address = `film.scene7.${STAMP.replace(/[^0-9]/g, "")}@example.com`;   // Sample
+      const caseInbox = async (a: string) => ((await api("GET", `/api/demo/inbox?address=${encodeURIComponent(a)}`)).body?.messages ?? []) as { kind?: string; link?: string; body?: string }[];
+      return askedOnce(p, { base: BASE, family, hold, inbox: caseInbox, address });
     },
     8: async () => {
       await asActor("user-O");
@@ -246,10 +232,11 @@ try {
       const chrome = chromeIn(text);
       const shot = `${String(s.n).padStart(2, "0")}-${s.scene.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "")}.png`;
       await p.screenshot({ path: join(OUT, shot) }).catch(() => undefined);
-      const verdict = !failed && !chrome.length && !errors.length ? "PASS" : "FAIL";
+      const missing = await missingScreen(p, s.n, failed ? 1_000 : 10_000);   // QA-1361: a scene whose screen is missing never passes
+      const verdict = sceneVerdict({ failed, chrome, errors, missing });
       if (verdict === "FAIL") code = 1;
-      results.push({ n: s.n, scene: s.scene, verdict, url: p.url(), chrome, errors: [...errors], notes: failed ? [`step failed: ${failed}`, ...notes] : notes, shot });
-      console.log(`${verdict}  scene ${s.n} ${s.scene}${chrome.length ? ` — demo chrome: ${chrome.join(", ")}` : ""}${errors.length ? ` — page errors: ${errors.length}` : ""}${failed ? ` — ${failed}` : ""}`);
+      results.push({ n: s.n, scene: s.scene, verdict, url: p.url(), chrome, errors: [...errors], notes: [...(failed ? [`step failed: ${failed}`] : []), ...(missing ? [missing] : []), ...notes], shot });
+      console.log(`${verdict}  scene ${s.n} ${s.scene}${chrome.length ? ` — demo chrome: ${chrome.join(", ")}` : ""}${errors.length ? ` — page errors: ${errors.length}` : ""}${failed ? ` — ${failed}` : ""}${missing ? ` — ${missing}` : ""}`);
     }
   }
   const video = p.video();
