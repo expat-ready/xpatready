@@ -116,9 +116,17 @@ const isSystem = (path: string) => SYSTEM_PATH.test(path);
  *  answers a well-formed body 404 STAND_IN_OFF (service.ts localSignIn: the body first, then the stand-in's gate). */
 const SYSTEM_DOORS: Record<string, number> = { "POST /api/system/session/local": 404,
   "POST /api/system/invites/look": 404,     // PF-117 part 1: the invite link's door; a well-formed body passes parseInput, then the stand-in's gate → 404 STAND_IN_OFF, nothing read
-  "POST /api/system/invites/accept": 404 }; // PF-117 part 1: the same gate order as session/local (parseInput, then standInOn) → 404 STAND_IN_OFF, nothing changed
+  "POST /api/system/invites/accept": 404,   // PF-117 part 1: the same gate order as session/local (parseInput, then standInOn) → 404 STAND_IN_OFF, nothing changed
+  // SA7-AUTH-STG1: our staff's Cognito doors (cognito-door.ts): the body parsed first (PF-28), then the gate, so with no
+  // PLATFORM_SYSTEM_IDENTITY=cognito here a well-formed body (SYSTEM_DOOR_BODIES) answers 404 COGNITO_SIGN_IN_OFF, nothing read or sealed
+  "POST /api/system/session/cognito": 404,
+  "POST /api/system/session/cognito/code": 404 };
+/** SA7-AUTH-STG1: the one system read with no session (@SystemSignIn): which sign-in the console card shows. Its answer is one
+ *  fixed body for every caller (DOOR_FIXED_BODIES), so it carries no data: here, with no Cognito and no stand-in, "none". */
+const SYSTEM_READ_DOORS: Record<string, number> = { "GET /api/system/session/door": 200 };
 /** Each door's well-formed body, so the sweep reaches its real gate (not its input rule); the local door's is the default. */
-const SYSTEM_DOOR_BODIES: Record<string, unknown> = { "POST /api/system/invites/look": { token: "not-a-link" }, "POST /api/system/invites/accept": { token: "not-a-link", secondStep: true } };
+const SYSTEM_DOOR_BODIES: Record<string, unknown> = { "POST /api/system/invites/look": { token: "not-a-link" }, "POST /api/system/invites/accept": { token: "not-a-link", secondStep: true },
+  "POST /api/system/session/cognito": { email: "nobody@expatready.example", password: "x" }, "POST /api/system/session/cognito/code": { attempt: "not-an-attempt", code: "000000" } };
 /** PF-4p (R1.62): /api/portal/ is the client guard's (a client session, never x-actor): asked like PF-4s's, its door's exact status reviewed. */
 const PORTAL_SOURCE = "^\\/api\\/portal(\\/|$)", PORTAL_FLAGS = "i";
 const exactPortalPath = (re: RegExp) => re.source === PORTAL_SOURCE && re.flags === PORTAL_FLAGS;
@@ -148,7 +156,8 @@ const platformWrong = (r: { status: number; body: unknown }, door?: number) => r
 /** CP1-PASSWORD: a door whose answer is one fixed body, the same for every caller (so it carries no data): exactly that body,
  *  nothing else. The forgot door's sentence is read from password.ts, so a change of words is seen here. */
 const FORGOT_SENT = /export const FORGOT_SENT = "([^"]+)";/.exec(readFileSync(new URL("../api/src/platform/client-identity/password.ts", import.meta.url), "utf8"))?.[1] ?? "(not found)";
-const DOOR_FIXED_BODIES: Record<string, unknown> = { "POST /api/portal/password/forgot": { sent: true, message: FORGOT_SENT } };
+const DOOR_FIXED_BODIES: Record<string, unknown> = { "POST /api/portal/password/forgot": { sent: true, message: FORGOT_SENT },
+  "GET /api/system/session/door": { door: "none" } };   // SA7-AUTH-STG1: the same body for every caller on this copy (no Cognito, no stand-in)
 const doorWrong = (key: string, r: { status: number; body: unknown }, door?: number) => key in DOOR_FIXED_BODIES
   ? r.status !== door || JSON.stringify(r.body) !== JSON.stringify(DOOR_FIXED_BODIES[key]) : platformWrong(r, door);
 /** C6.16: the writes of the adult's own link, named by their Bearer session (never x-actor), each asked below. */
@@ -313,18 +322,18 @@ const OWN_GUARD_WRITES = ["/api/link/open", "/api/link/code/send", "/api/link/co
   // PF-4s: our own staff's routes, asked like PF-4t's.
   ok("PF-4s: the exemption is exactly SYSTEM_PATH (source and flags pinned); a widened one fails the pin", exactSystemPath(SYSTEM_PATH) && !exactSystemPath(/^\/api\//i) && !exactSystemPath(/^\/api\/system/i), { source: SYSTEM_PATH.source, flags: SYSTEM_PATH.flags });
   const systemReads = all.filter((x) => isSystem(x.path)), wrongSystem: string[] = [];
-  for (const r of [...systemReads.map((x) => ({ path: x.path, method: "GET", door: false })), ...systemWrites]) {
+  for (const r of [...systemReads.map((x) => ({ path: x.path, method: "GET", door: `GET ${x.path}` in SYSTEM_READ_DOORS })), ...systemWrites]) {
     const path = r.path.replace(/:id\b/g, "00000000-0000-4000-8000-000000000000");
-    const door = r.door ? SYSTEM_DOORS[`${r.method} ${r.path}`] ?? -1 : undefined;   // an unreviewed door has no status: always caught
+    const door = r.door ? { ...SYSTEM_DOORS, ...SYSTEM_READ_DOORS }[`${r.method} ${r.path}`] ?? -1 : undefined;   // an unreviewed door has no status: always caught
     const send = async (actor: string | null) => {
       const x = await fetch(`http://localhost:${PORT}${path}`, { method: r.method, headers: { "content-type": "application/json", ...(actor ? { "x-actor": actor } : {}) }, body: r.method === "GET" ? undefined : JSON.stringify(r.door ? SYSTEM_DOOR_BODIES[`${r.method} ${r.path}`] ?? { email: "nobody@expatready.example", secondStep: true } : {}) });
       const text = await x.text(); let body: unknown = text; try { body = JSON.parse(text); } catch { /* text */ }
       return { status: x.status, body };
     };
-    for (const actor of [null, "user-A", "user-O", "user-P"]) { const a = await send(actor); if (platformWrong(a, door)) wrongSystem.push(`${r.method} ${r.path} as ${actor ?? "nobody"}: ${a.status} ${JSON.stringify(a.body).slice(0, 80)}`); }
+    for (const actor of [null, "user-A", "user-O", "user-P"]) { const a = await send(actor); if (doorWrong(`${r.method} ${r.path}`, a, door)) wrongSystem.push(`${r.method} ${r.path} as ${actor ?? "nobody"}: ${a.status} ${JSON.stringify(a.body).slice(0, 80)}`); }
   }
   ok(`PF-4s: our own staff's routes (${systemReads.length} reads, ${systemWrites.length} writes) answer nobody and x-actor alone 401 (the sign-in door: its exact status in SYSTEM_DOORS), never data`,
-    systemReads.length >= 1 && systemWrites.length >= 1 && wrongSystem.length === 0, wrongSystem);
+    systemReads.length >= 1 && systemWrites.length >= 1 && wrongSystem.length === 0 && Object.keys(SYSTEM_READ_DOORS).every((k) => systemReads.some((x) => `GET ${x.path}` === k)), wrongSystem);
   ok("PF-4s: the system sign-in doors in the code are exactly SYSTEM_DOORS", JSON.stringify(systemWrites.filter((w) => w.door).map((w) => `${w.method} ${w.path}`).sort()) === JSON.stringify(Object.keys(SYSTEM_DOORS).sort()), systemWrites);
   // PF-4p (R1.62): the client portal's routes, asked like PF-4s's.
   ok("PF-4p: the exemption is exactly PORTAL_PATH (source and flags pinned); a widened one fails the pin", exactPortalPath(PORTAL_PATH) && !exactPortalPath(/^\/api\//i) && !exactPortalPath(/^\/api\/portal/i), { source: PORTAL_PATH.source, flags: PORTAL_PATH.flags });
