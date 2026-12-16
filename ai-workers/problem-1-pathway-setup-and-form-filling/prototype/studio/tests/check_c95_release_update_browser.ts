@@ -175,14 +175,14 @@ ok("BR-9: the client never sees the notice or the panel", (await notice().count(
   const list = async (id = gfam) => (await call("GET", `/runtime/cases/${id}/release-update`, undefined, OFFICER)).body as Ru;
   const gpins = (id = gfam) => num(`select count(*) from pack_work_pin where case_id='${id}'`), audits = (id = gfam) => num(`select count(*) from audit_event where action='moved_release' and entity_key='${id}'`);
   /** Everything Prepare shows of one filing, but the case's own read token (the pin revision a write is checked against). */
-  const shown = (v: Prep, id: string) => JSON.stringify({ filing: v.filings.find((f) => f.id === id), items: v.items.filter((i) => i.filing === id), readiness: (({ pin_revision: _p, ...r }) => r)(v.readiness.find((r) => r.filing === id) ?? { filing: id, warns: [] }), figure: v.figures.find((f) => f.filing === id), stage1: v.stage1.find((f) => f.filing === id), fees: v.fees.filter((f) => f.filing === id) });
+  const shown = (v: Prep, id: string) => JSON.stringify({ filing: v.filings.find((f) => f.id === id), items: v.items.filter((i) => i.filing === id), readiness: v.readiness.find((r) => r.filing === id), figure: v.figures.find((f) => f.filing === id), stage1: v.stage1.find((f) => f.filing === id), fees: v.fees.filter((f) => f.filing === id) }, (k, x) => (k === "pin_revision" ? undefined : x));
   /** The stored rows of one filing, as text: the filing, its record with the filed facts, its items, reviews and passes. */
   const stored = (id: string) => ["filing where id", "filing_record where filing_id", "filing_item where filing_id", "filing_review where filing_id", "readiness_pass where filing_id", "filing_applicant where filing_id"]
     .map((t) => sql(`select coalesce(md5(string_agg(x::text, '|' order by x::text)), 'none') from ${t.split(" ")[0]} x where ${t.split(" where ")[1]}='${id}'`)).join(",");
   const linesOf = (v: Prep, id: string) => (v.readiness.find((r) => r.filing === id)?.warns ?? []);
   const p0 = await prep(), l0 = await list();
   const kiran = p0.filings.find((f) => /Kiran/.test(f.label)), filed = p0.filings.filter((f) => f.status === "submitted");
-  const before = new Map(filed.map((f) => [f.id, { shown: shown(p0, f.id), stored: stored(f.id) }])), rev0 = l0?.current?.revision ?? 0, pins0 = gpins();
+  const before = new Map(filed.map((f) => [f.id, { shown: shown(p0, f.id), stored: stored(f.id) }])), rev0 = l0?.current?.revision ?? 0, pins0 = gpins(), audits0 = audits(); // the story's own earlier move left its pin and line
   const names = (g: unknown) => (Array.isArray(g) ? (g as { who: string | string[] }[]).flatMap((x) => x.who) : []).join(" ");
   const everyLine = [...Object.values(l0?.changes ?? {}).map(names), ...Object.values(l0?.effects ?? {}).map(names), ...(l0?.touched ?? []).map((t) => t.label)].join(" ");
   ok("QA-1241 setup: the family case is on Release 7 with Kiran's filing open and Priya's, Arjun's and Meera's recorded as submitted, and a later release is out", !!kiran && kiran.status !== "submitted" && filed.length === 3 && ["Priya", "Arjun", "Meera"].every((w) => filed.some((f) => f.label.includes(w))) && l0?.current?.label === "Release 7" && l0?.target?.version === v8, { filings: p0.filings.map((f) => `${f.label}: ${f.status}`), current: l0?.current, target: l0?.target });
@@ -192,13 +192,15 @@ ok("BR-9: the client never sees the notice or the panel", (await notice().count(
   const adopt0 = linesOf(p0, kiran?.id ?? "").filter((w) => w.code === "edition_expired");
   ok("QA-1241 setup (the bug's line): before the move Ready to file asks Kiran's filing to adopt the update (edition IMM 5476 (11-2021) past IRCC's date)", adopt0.length === 1 && /IMM 5476 \(11-2021\) was accepted by IRCC until 2026-03-12\. Adopt update/.test(adopt0[0].words), linesOf(p0, kiran?.id ?? "").map((w) => w.code));
 
-  // A copy being filled still refuses the move, beside the recorded filings (unchanged refusal): one of Kiran's copies
-  // stands in as queued for the read, then is put back.
+  // A copy being filled still refuses the move, beside the recorded filings (unchanged refusal): one of the case's copies
+  // stands in as queued for the read, then is put back (past the guard that keeps a generated copy as it is, as a
+  // replica session; the move is sent only while the stand-in is in place).
   const aCopy = sql(`select id from form_instance where case_id='${gfam}' and status='GENERATED' order by created_at desc limit 1`) ?? "";
-  sql(`update form_instance set status='QUEUED' where id='${aCopy}'`);
-  const busy = await list(), busyMove = await call("POST", `/runtime/cases/${gfam}/release-update`, { target_version: v8, from_revision: rev0, reason: "Adopting the current release" }, OFFICER);
-  sql(`update form_instance set status='GENERATED' where id='${aCopy}'`);
-  ok("QA-1241 fail (unchanged refusal): a copy being filled still refuses the move (409 fill_running), nothing changed", !!aCopy && busy?.refused?.code === "fill_running" && busyMove.status === 409 && busyMove.body?.code === "fill_running" && gpins() === pins0 && audits() === 0, { code: busy?.refused?.code, status: busyMove.status });
+  sql(`set session_replication_role = replica; update form_instance set status='QUEUED' where id='${aCopy}'`);
+  const queued = num(`select count(*) from form_instance where id='${aCopy}' and status='QUEUED'`) === 1;
+  const busy = queued ? await list() : null, busyMove = queued ? await call("POST", `/runtime/cases/${gfam}/release-update`, { target_version: v8, from_revision: rev0, reason: "Adopting the current release" }, OFFICER) : { status: 0, body: null };
+  sql(`set session_replication_role = replica; update form_instance set status='GENERATED' where id='${aCopy}'`);
+  ok("QA-1241 fail (unchanged refusal): a copy being filled still refuses the move (409 fill_running), nothing changed", queued && num(`select count(*) from form_instance where case_id='${gfam}' and status<>'GENERATED'`) === 0 && busy?.refused?.code === "fill_running" && busyMove.status === 409 && busyMove.body?.code === "fill_running" && gpins() === pins0 && audits() === audits0, { code: busy?.refused?.code, status: busyMove.status });
 
   // By screens: the panel says which filings move and which stay; Move is on (it was off, with "Can't move").
   await as(OFFICER); await p.goto(`${BASE}/cases/${gfam}`); await notice().waitFor({ timeout: 60_000 });
@@ -242,8 +244,8 @@ ok("BR-9: the client never sees the notice or the panel", (await notice().count(
   await p.goto(`${BASE}/cases/${gfam}`); await kiranReady().waitFor({ timeout: 60_000 }); await settle();
   ok("QA-1241 pass (by screens): Ready to file shows no \"Adopt update\" for Kiran, and the notice is gone", !/Adopt update/.test(await kiranReady().innerText()) && (await notice().count()) === 0);
   await state("family-after-move", "main", [1440]);
-  const line = sql(`select summary from audit_event where action='moved_release' and entity_key='${gfam}'`) ?? "";
-  ok("QA-1241 pass: one audit line names both groups: the filing moved and the filings kept as filed, each with its release", audits() === 1 && /moved Kiran Raman's filing; kept as filed /.test(line) && ["Priya Raman's filing (Release 7)", "Arjun Nair's filing (Release 7)", "Meera Raman's filing (Release 7)"].every((w) => line.includes(w)), line);
+  const line = sql(`select summary from audit_event where action='moved_release' and entity_key='${gfam}' order by at desc limit 1`) ?? "";
+  ok("QA-1241 pass: one audit line names both groups: the filing moved and the filings kept as filed, each with its release", audits() === audits0 + 1 && /moved Kiran Raman's filing; kept as filed /.test(line) && ["Priya Raman's filing (Release 7)", "Arjun Nair's filing (Release 7)", "Meera Raman's filing (Release 7)"].every((w) => line.includes(w)), line);
 
   // Every filing submitted: nothing to move. The golden copy's ready case (one filing, on Release 7) with a record of
   // its submission standing in (the row "Record the submission" writes, as tests/check_csc1_close.ts makes it).

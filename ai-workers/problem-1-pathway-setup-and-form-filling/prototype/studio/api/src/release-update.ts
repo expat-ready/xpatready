@@ -40,10 +40,9 @@ const sameIds = (a: string[], b: string[]) => a.length === b.length && [...a].so
 function groupsOf(filings: Filing[], pins: Pin[]) {
   const open = filings.filter((f) => !f.record), filed = filings.filter((f) => f.record);
   const on = new Set(open.flatMap((f) => f.people));
-  const stays = filed.map((f) => { const pin = pinAt(pins, f.record!.at)!; return { filing: f.id, label: f.label, release: { version: pin.version, label: pin.label }, filed_on: f.record!.filedOn, words: `Stays on ${pin.label}, as filed`, revision: pin.revision }; });
+  const stays = filed.map((f) => { const pin = pinAt(pins, f.record!.at)!; return { filing: f.id, label: f.label, release: { version: pin.version, label: pin.label }, filed_on: f.record!.filedOn, words: `Stays on ${pin.label}, as filed` } satisfies ReleaseStay; });
   return { open, stays, out: new Set(filed.flatMap((f) => f.people).filter((p) => !on.has(p))) };
 }
-const stayOut = ({ revision: _r, ...x }: ReturnType<typeof groupsOf>["stays"][number]): ReleaseStay => x;
 
 @Injectable()
 export class ReleaseUpdates {
@@ -52,7 +51,9 @@ export class ReleaseUpdates {
   /** GET /runtime/cases/:id/release-update: the list, computed; nothing is written by it. */
   async view(actor: Actor, caseId: string): Promise<ReleaseUpdate & { last_move: LastMove | null }> {
     const c = await this.r.reach(actor, UUID.test(caseId) ? caseId : "00000000-0000-0000-0000-000000000000", "officer");
-    return this.compute(actor, c);
+    const v = await this.compute(actor, c);
+    delete v.open_ids; // the move's own read (below), never sent
+    return v;
   }
 
   private async state(c: Reached): Promise<CaseState> { const { answers, rows, groups } = await this.r.state(c); return { people: this.r.peopleOf(c), answers, rows, groups }; }
@@ -101,7 +102,9 @@ export class ReleaseUpdates {
     return out;
   }
 
-  private async compute(actor: Actor, c: Reached): Promise<ReleaseUpdate & { last_move: LastMove | null }> {
+  /** `open_ids`: the stage's open filings as the database holds them at this read (the move checks them again under the
+   *  case's row lock); never sent. */
+  private async compute(actor: Actor, c: Reached): Promise<ReleaseUpdate & { last_move: LastMove | null; open_ids?: string[] }> {
     const pins = pinReleases(c), cur = pins[0];
     const combo = await this.combination(c);
     const base = { case_id: c.id, combination: combo.label, current: { version: cur.version, label: cur.label, revision: cur.revision, pinned_at: cur.pinnedAt.toISOString() }, fees: FEES,
@@ -114,7 +117,7 @@ export class ReleaseUpdates {
     const last = cur.revision > 1 ? await this.lastMove(c, st, names, diffOf, known.filings) : null;
     // QA-1241 (P-1021): only the filings not yet submitted move; the list below is about them alone (QA-1242).
     const { open, stays, out } = groupsOf(known.filings, pins);
-    if (!target) return { ...base, target: null, changes: { forms: [], documents: [], questions: [], eligibility: [] }, effects: emptyEffects(), touched: [], refused: null, moves: [], stays: stays.map(stayOut), last_move: last };
+    if (!target) return { ...base, target: null, changes: { forms: [], documents: [], questions: [], eligibility: [] }, effects: emptyEffects(), touched: [], refused: null, moves: [], stays, last_move: last };
     const diff = diffOf(cur.id, cur.snapshot, target.id, target.snapshot);
     const all = caseInputs(cur.snapshot, target.snapshot, combo.combinationKey, st, today, true), inputs = withoutPeople(all, out);
     const { reviewed } = known;
@@ -123,10 +126,10 @@ export class ReleaseUpdates {
     const work = (await this.work(c, names)).filter((w) => !out.has(w.subject));
     const effects = effectsOf(diff, inputs, work, open.map((f) => ({ filing: f.id, label: f.label, counts: reviewed.has(f.id) })), touched, labels);
     // The answers' type check is unchanged: the case keeps one set of answers, read on the release it is on.
-    const { why: refused } = await this.refusal(c, st, diff, target.snapshot, cur.label, names, askedOf(all));
+    const { why: refused, open: open_ids } = await this.refusal(c, st, diff, target.snapshot, cur.label, names, askedOf(all));
     return { ...base, target: { version: target.version, label: target.label, released_at: target.releasedAt.toISOString(), demo: target.demo },
       changes: whatChanges(diff, inputs), effects, touched: open.filter((f) => (touched.get(f.id) ?? []).length).map((f) => ({ filing: f.id, label: f.label, words: touched.get(f.id)! })), refused,
-      moves: open.map((f) => ({ filing: f.id, label: f.label })), stays: stays.map(stayOut), last_move: last };
+      moves: open.map((f) => ({ filing: f.id, label: f.label })), stays, last_move: last, open_ids };
   }
 
   /** After a move, what it did to the work made before it that still waits (a copy filled again on the new release
@@ -200,7 +203,7 @@ export class ReleaseUpdates {
       if (why) return why;
       // QA-1241: a filing recorded (or made) since the list was read changes what would move: read the list again. Record
       // submission takes this row lock too, so a filing is never recorded on one release while the case moves to another.
-      if (!sameIds(open, before.moves.map((f) => f.filing))) return "stale" as const;
+      if (!sameIds(open, before.open_ids ?? [])) return "stale" as const;
       const row = await tx.packWorkPin.create({ data: { workspaceId: c.workspaceId, caseId: c.id, combinationId: c.combinationId, partyId: pin.partyId, packVersionId: target.packVersionId ?? null, configReleaseId: target.id, contentHash: target.sha256, revision: b.from_revision + 1, actorId: actor.id, reason: b.reason } });
       // C7.8 (breaker B1 on #1248, F3: the release's rule stays the one truth): a form the case officer added that the new
       // release holds itself is replaced by the release's line. Its addition is marked removed in this same transaction,

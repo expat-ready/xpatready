@@ -382,9 +382,8 @@ export class CasePrepare {
     const diffOf = diffCache(), curLabel = releaseLabel(pin.release);
     const onOf = (subject: string) => { const h = heldSubject.get(subject); return h ? { id: h.id, snapshot: h.snapshot, label: h.label, pinnedAt: h.pinnedAt, revision: h.revision, index: h.index } : { id: pin.configReleaseId, snapshot: relSnap, label: curLabel, pinnedAt: pin.pinnedAt, revision: pin.revision, index: 0 }; };
     const releaseOfCopy = new Map<string, string>(reads.map((v) => [v.copy.id, v.copy.configReleaseId]));
-    const subjectOfCopy = new Map<string, string>(reads.map((v) => [v.copy.id, v.copy.subjectId]));
-    const releaseWords = (copy: string | null | undefined, form: string, what: string, subject?: string): string | null => {
-      const on = onOf(subject ?? (copy ? subjectOfCopy.get(copy) : undefined) ?? "");
+    const releaseWords = (copy: string | null | undefined, form: string, what: string, subject: string): string | null => {
+      const on = onOf(subject);
       const rel = copy ? releaseOfCopy.get(copy) : undefined, old = rel && rel !== on.id ? pins.slice(on.index + 1).find((p) => p.id === rel) : undefined;
       return old ? releaseOutOfDate(diffOf(old.id, old.snapshot, on.id, on.snapshot).forms.get(form), { from: old.label, to: on.label }, what) : null;
     };
