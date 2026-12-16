@@ -161,6 +161,8 @@ export const HELD = {
   // QA-316 (Lead 37, 9 Nov): no fixed count; the copy's own open form fields are read on each load (paperOpen below).
   paper: "Validate is a person's step in Adobe on the Mac: the Lead validates this copy and reads it back (P-349 row 12b's method, samples/validated-imm5257-paper.json); it is never simulated (P-46, P-171)",
   validate: "Validate is a person's step in Adobe Reader (P-46, P-171): never simulated, so a barcode PDF waits for a person",
+  // GOLDEN-4OF4 (QA-1081, the demo script's scene 10): the Paper person's filing is the one the finished case leaves open.
+  representative: "left for the representative of record's review on purpose: the finished case shows one filing waiting for the representative (QA-1081, the demo script's scene 10)",
   // QA-1080 (b), P-110, P-227, P-295: a saved review is replayed only for the same form edition and values.
   review: "No saved AI review of the family's forms matches the story's final values: one live review must first be recorded, its cost shown and approved; the story never calls AI",
 } as const;
@@ -189,7 +191,7 @@ export async function finishFamilyCase(r: Routes, caseId: string, s: StorySample
   const officer: string = kase.team?.officers?.[0]?.id ?? "user-O", rep: string | null = kase.team?.representative?.id ?? null, client: string = kase.client ?? "user-P";
   const get = async <T,>(path: string, who = officer) => must<T>(await r.call(who, "GET", path), `Read ${path.split("/").slice(-1)[0]}`);
   const prepare = () => get<Prep>(`/runtime/cases/${caseId}/prepare`);
-  let stopped: string | null = null, release: number | null = null, recorded = 0;
+  let stopped: string | null = null, release: number | null = null, recorded = 0, paperRead = false;
   const stage = async (key: string, title: string, f: () => Promise<Omit<StoryStage, "key" | "title">>) => {
     if (opts.only && !opts.only.includes(key)) return;
     if (stopped) { stages.push({ key, title, status: "waiting", shows: "Not reached", why: `Waits for "${stopped}".` }); return; }
@@ -295,6 +297,7 @@ export async function finishFamilyCase(r: Routes, caseId: string, s: StorySample
     if (after?.validated?.current) {
       must(await r.call(officer, "POST", `/runtime/items/${item.id}/sign-steps/print`, { copy: after.validated.copy }), `Print the validated copy of ${pl.form}`);
       must(await r.call(officer, "POST", `/runtime/items/${item.id}/sign-steps/sign_in_pen`, {}), `Sign ${pl.form} in pen`);
+      paperRead = true;
       return { status: "done", shows: `${pl.form} for ${pl.person} filed on Paper by the case officer with a written reason; its copy validated in Adobe on the Mac and read back through the upload door, printed with its barcode page and signed in pen`, why: null };
     }
     // QA-316: the copy's own open mandatory form fields, read now (the product's list), never a fixed number.
@@ -392,12 +395,17 @@ export async function finishFamilyCase(r: Routes, caseId: string, s: StorySample
   await stage("ready", "Every filing reaches Ready to file (C7.6, C7.7)", async () => {
     if (!rep) throw new Stop("The case has no representative of record to review its filings");
     const held: string[] = [];
+    const paperSubject = (await prepare()).people.find((x) => x.label === s.paper_line.person)?.subject;
     const pin = (await get<CaseView>(`/runtime/cases/${caseId}`)).pin?.revision;
     for (const f of (await prepare()).filings) {
       if (f.status === "ready_to_file") continue;
       const rd = (await prepare()).readiness.find((x) => x.filing === f.id);
       // A block is never passed (P-315): the filing waits, said in its own words, and the others go on.
       if (rd?.blocks.length) { held.push(`${f.label}: ${rd.blocks.map((b) => b.words).join(" ")}`); continue; }
+      // GOLDEN-4OF4 (Film 1, 16 Dec): where the validated Paper copy is kept (the Mac) nothing blocks this filing, and it was
+      // recorded with the others (4 of 4, the golden check FAIL). It is the filing the finished case leaves open, on every
+      // machine: the representative's review is a person's step the story does not take for it.
+      if (paperSubject && f.applicants.some((a) => a.subject === paperSubject)) { held.push(`${f.label}: ${HELD.representative}.`); continue; }
       must(await r.call(rep, "POST", `/runtime/filings/${f.id}/review`, { note: s.review_note, facts_hash: rd?.facts_hash, pin_revision: pin }), `The representative reviews ${f.label}`);
       const warns = ((await prepare()).readiness.find((x) => x.filing === f.id)?.warns ?? []).map((w) => w.code);
       for (const code of [...new Set(warns)]) must(await r.call(officer, "POST", `/runtime/filings/${f.id}/warnings/${code}/pass`, { reason: s.pass_reason }), `Pass the warning ${code} on ${f.label}`);
@@ -435,7 +443,7 @@ export async function finishFamilyCase(r: Routes, caseId: string, s: StorySample
     const pages = await feeReceiptPages(r, officer, (done.recorded ?? []).map((id) => ({ id, label: p.filings.find((f) => f.id === id)?.label ?? "a filing" })), s);
     // Break M2: Done only when every filing of the case is recorded; any other, however it came apart, is named.
     const left = (await prepare()).filings.filter((f) => f.status !== "submitted").map((f) => `${f.label} (${f.status.replace(/_/g, " ")})`);
-    const why = [left.length ? `Not recorded yet: ${left.join(", ")}${split.length ? `; split out by the story, waiting for its validated copy (${HELD.paper})` : ""}.` : "", pages.missed.length ? `Recorded, but a fee receipt page was not stored: ${pages.missed.join("; ")}.` : ""].filter(Boolean).join(" ");
+    const why = [left.length ? `Not recorded yet: ${left.join(", ")}${split.length ? `; split out by the story, ${paperRead ? `its validated copy read back, ${HELD.representative}` : `waiting for its validated copy (${HELD.paper})`}` : ""}.` : "", pages.missed.length ? `Recorded, but a fee receipt page was not stored: ${pages.missed.join("; ")}.` : ""].filter(Boolean).join(" ");
     return { status: left.length || pages.missed.length ? "partial" : "done", shows: `${recorded} filings recorded as submitted on ${today} (${p.portal_words ?? p.portal}), one action for the family's submission group (BR-11): each Ready to file first, each with our reference, its own Sample application number and each person's Sample UCI; ${pages.stored} fee receipt page${pages.stored === 1 ? "" : "s"} (Transaction Approved, synthetic, Sample) uploaded; the filings are read-only now${split.length ? `; split out with a reason, to file on its own later: ${split.join(", ")}` : ""}`, why: why || null };
   });
   // QA-1080 (demo scene 9, C6.5): the guardrail to show. "Fill this from documents" on the section that asks the saved
