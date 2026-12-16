@@ -47,7 +47,7 @@ Round 3 (this head) is owed for one reason found after round 2: the suite runner
 * Reviewer R2-1 (Nit): "in one read" was wrong in two comments and here; reworded.
 * Breaker m3 (Minor): "Load more" after the plan stopped offering the filter mixed kinds. Fixed on both lists: such a page restarts the list from page 1. No test step of its own (it needs more than 50 corporate cases and a plan change mid-list).
 * Breaker m4 (Minor): the Case type group moved sideways while the At-risk count loaded. Fixed: the count keeps its room. Checked by eye and by DW7's button text.
-* Breaker m5 (Minor): under At risk with a kind the same read went out twice. Fixed: a kind alone is read once; DW7 counts the reads.
+* Breaker m5 (Minor): under At risk with a kind the same read went out twice. Fixed: a kind alone is read once (the round 3 reviewer counted 1 read per kind by hand; DW7 still allows up to 2, so it does not prove this on its own).
 A third round needs the tech lead's `Lead allows round 3:` line (question 3 below).
 
 Duplicate check: read origin/main 0d4567bdfb82d2d562669053c9366fe51e8a64cf at 13:40 IST 16 Dec (the desk's check): no open PR or lane takes CORP-FILTERS. Searched again here: BACKLOG.md (row CORP-FILTERS only; siblings CORP-NAV, CORP-GOLDEN touch other files), main's code (no `kind` filter on either list; `case-reports.ts` has a client-type filter for reports only), remote branches (no corp branch); none.
