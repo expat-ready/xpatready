@@ -126,8 +126,8 @@ try {
     return p;
   };
   const staffAccess = async (p: Page) => {
-    // PF-11s: My account › Security & your data › Activity log (AUD-4s C5).
-    await openHub(p);   // ADOPT-13: Security & your data is in the settings hub (Settings in the side menu)
+    // PF-11s: My account › Your data › Activity log (AUD-4s C5).
+    await openHub(p);   // ADOPT-13: Your data is in the settings hub (Settings in the side menu)
     const menu = hubItem(p, "/platform/your-data");
     const fromMenu = (await menu.count()) > 0;
     if (fromMenu) { await menu.first().click(); const hub = p.locator('[data-your-data-link="/platform/activity-log"]'); await hub.waitFor({ timeout: 15_000 }); await hub.click(); } else await p.goto(`${BASE}/platform/activity-log`);
