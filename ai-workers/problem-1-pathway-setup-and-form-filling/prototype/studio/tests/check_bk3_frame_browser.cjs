@@ -32,7 +32,7 @@ const step = (name, ok, detail) => { ok ? pass++ : fail++; console.log(`${ok ? "
   const job = (await api(`/combinations/${vv}`)).body?.jobs?.find((j) => j.id)?.id;
   const field = (await api("/library/fields?retired=all")).body?.[0]?.key;
   const batch = (await api("/ai/batches")).body?.[0]?.id;
-  const firstCase = (await api("/runtime/cases", { actor: "user-O" })).body?.cases?.[0], caseId = firstCase?.id, ref = firstCase?.reference;
+  const firstCase = (await api("/runtime/cases", { actor: "user-O" })).body?.cases?.[0], caseId = firstCase?.id, ref = firstCase?.case_number; // F-10 (QA-1305): the line names the case by its number
   const item = (await api(`/runtime/cases/${caseId}/prepare`, { actor: "user-O" })).body?.items?.find((i) => i.id)?.id;
   step("setup: a combination, an AI job, a field, an AI run, a case and a case form item to open", !!(vv && job && field && batch && caseId && item), { vv, job, field, batch, caseId, item });
 
@@ -100,7 +100,7 @@ const step = (name, ok, detail) => { ok ? pass++ : fail++; console.log(`${ok ? "
         step(`${name}: Back, one level up (${x.back})`, !!x.back && x.back.split("?")[0] !== x.here, x); if (x.back) targets.set(x.back, actor);
         step(`${name}: Back's name says where it goes (${x.backName})`, /^Back: \S/.test(x.backName ?? ""), x.backName);
       }
-      // Every case page names the case by its reference, as the case page does (review m3), and never "No such page" for the client (m2).
+      // Every case page names the case by its number (F-10, QA-1305; was its reference, review m3), and never "No such page" for the client (m2).
       if (actor === O && url.startsWith(`/cases/${caseId}`) && kind !== "not found") step(`${name}: the line names the case ${ref}`, x.crumbs[0] === "Cases" && x.crumbs[1] === ref, x.crumbs);
       const staff = actor === S || actor === O;
       if (staff) step(`${name}: the other area is on the line (${x.other})`, x.other === (actor === S ? "Cases (as Case officer)" : "Content (as Configuration author)"), x.other); // BK-4a: the link names who it acts as

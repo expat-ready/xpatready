@@ -45,6 +45,9 @@ export function useRecording(): boolean { return React.useSyncExternalStore(subs
 /** IR-1: words without their " (simulated)" while recording. */
 export const unSimulated = (words: string, recording: boolean) => recording ? words.replace(/ \(simulated\)/g, "") : words;
 
+/** F-10 (QA-1304, breaker m1): words without our "US$0" asides while recording ("Use Saved (US$0)", "(rules, US$0)"). */
+export const unPriced = (words: string, recording: boolean) => recording ? words.replace(/ \(US\$0\)/g, "").replace(/, US\$0\)/g, ")") : words;
+
 /** The pill, the footer box and the "Local stand-in" sign-in block: only on a local copy (the demo routes answer), and
  *  never while recording. A pending or failed answer hides them, as the Demo menu (DEMO-MENU). */
 export function useDemoChrome(): boolean {
