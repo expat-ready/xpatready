@@ -1,0 +1,52 @@
+Title: screens: R1.80 CORP-NAV — a Corporate menu section and employer page, shown only when the firm's plan allows corporate cases (P-1040)
+
+**CORP-NAV (screens lane; Item: R1.80; founder decision P-1040; row shaped by Lead 2).** One firm workspace; corporate is an optional module in it. No schema, no migration, no new table, no new immigration value. Adds one read-only API file (a new set of case-side reads; see Question 1) and a new nav group.
+
+## Explainer
+What changed: a firm whose plan allows corporate cases now sees a "Corporate" section in the staff menu (between "Clients and cases" and "Firm") with one entry, "Employers". Employers lists the firm's company clients with their filings and workers' cases counted. An employer's page lists its workers' cases (case number, worker, state, the employer filing that names it) and its own filings. A worker's case shows one line above its overview cards, "Employer: <name>", linking back to the employer's page. A firm whose plan has no corporate cases sees none of this: no section, no line, and the two addresses show the same "Page not found" as any unknown address.
+Why: founder P-1040 (16 Dec): every firm buys the individual-clients product; corporate is an optional paid module in the SAME workspace, and the employer-to-worker link the data already holds becomes visible.
+What could break: the staff menu on every firm page (one more group when the plan allows it; it arrives a moment after the rest, with the server's answer), the crumb trail under `/corporate/`, and the case overview's top row (one more line for a worker's case). Older menu checks that count groups were updated (below).
+
+## What and why
+* `api/src/case-delivery/corporate/employers.ts` (new), `api/src/features/corporate-employers.ts` (new): four reads behind PF-4's guard with `agent/case:show`. `GET /api/runtime/corporate` → `{ on }`: the plan's ACTIVE_CORPORATE_CASES limit is not 0, read through PF-15's one reader (`PgEntitlements.limitOf`; `limits.ts` is not edited). Unlimited counts as on; no live plan is off. `GET /api/runtime/corporate/employers` and `…/employers/:id`: 404 when the module is off, for a person client, another firm's client or a malformed id. `GET /api/runtime/cases/:id/corporate-employer` → the employer or null (null when off).
+* Worker cases come from the two existing records: a position's permit case (`corp_position.linked_case_id`) and a WORKER_PERMIT link from the file (`corp_case_link`); a case named by both is listed once. Visibility is the case side's one rule (`caseScope`, AG-7-88): a case the reader may not open is listed by its number only (no id, no name), as case links do (AG-7-53 rule 6).
+* `web/src/modules/platform/home/release-one-menu.ts`: `CORPORATE_MENU` and `workMenu(corporate)`; `WORK_MENU` unchanged. `nav-config.ts`, `account-sections.ts`: the "Corporate" group. `frame.tsx`: `useCorporateOn()` asks the server; false while asking, so the section never flashes on a firm without it.
+* `web/src/runtime/employer-page.tsx` (new), `web/src/modules/corporate/routes.tsx` (new): the two pages through PF-1's module seam (the route cannot live in `clients.tsx`, which CORP-FILTERS owns).
+* `web/src/runtime/case-overview.tsx`: the employer line only (`EmployerLine`, drawn inside `CaseOverview`; `cases.tsx` is not edited).
+* Tests: `tests/check_corp_nav_browser.ts` (new, the two-plan test). `tests/check_adopt05_nav_shell_browser.ts` and `tests/check_demo_link.ts` updated for the new group and its route file.
+* Records: `qa/built/CORP-NAV.md`; card row files `web/src/MODULE.rows/CORP-NAV.md`, `web/src/runtime/MODULE.rows/CORP-NAV.md`, `api/src/MODULE.cases.rows/CORP-NAV.md`.
+
+## Plan
+1. Duplicate check, read the row. 2. The server reads (the gate and the two-way employer link). 3. The menu group, the pages, the case line. 4. The two-plan test with a pass and a fail per rule; mutation. 5. Neighbour checks, walk at 1440 px, reviewer and breaker on the head.
+
+## Done when; stop after 3 tries
+Row: "Done when: a test signs in on a plan with corporate 0 (no Corporate menu, its address shows the not-found body) and on a plan with corporate on (menu shown; the employer page lists two linked worker cases; each worker case names the employer). Stop after 3 tries."
+* `tests/check_corp_nav_browser.ts` on a fresh isolated copy (corpnav, :4442): 40/40, exit 0 (the first try stopped in the check's own seed on the case-number rule; fixed, second try green).
+* Plan with corporate 0: module off; menu has no Corporate section at 1440 and 375; `/corporate/employers` and the employer's own address show the not-found body with the address asked; the reads are 404; the worker's case shows no employer line.
+* Plan with corporate 10: menu shows Corporate › Employers in order; Employers lists the employer with 1 filing and 2 workers' cases; the employer page lists exactly the two linked worker cases; each worker case says "Employer: Sample Employer Ltd" and the link goes back. Fail sides: an unrelated case, a stream-changed link, a person client's id, another firm's staff, no sign-in, a Case officer without `agent/case:view.all` (number only).
+* Unlimited counts as on; a firm with no live plan is off. Keyboard (Tab, Enter), axe-core 0 serious or critical on both pages, no sideways scroll at 375, recording mode (Corporate stays, Demo group gone, no demo chrome).
+* CI `ci` and `pr-suites` on the head; "Reviewer: Approve <head sha>" and the breaker report: pending (below).
+
+Mutation: `on()` forced to true in `employers.ts` (copy restarted): the check exits 1 with FAIL on "the server says the module is off", "the employers read … answer 404", "a worker's case names no employer while the module is off" and "the staff menu has no Corporate section" at 1440 and 375, then stops waiting for the not-found body; restored, 40/40.
+
+## Checks and results
+* Neighbours on the same copy: `check_adopt05_nav_shell_browser.ts` 43/43 exit 0; `check_demo_link.ts` 10/10 exit 0 (9/10 before its route list named `corporate/routes.tsx`); `check_pf1_module_routes.ts` 28/28 exit 0; `check_features_registry.ts` 27 passed exit 0. `check_bk384_names_browser.ts` needs a copy started with PLATFORM_SYSTEM_IDENTITY=local; left to the PR's check.
+* `npm run typecheck`: PASS, no new type errors (api 15 known, web 0). eslint on the changed files: clean.
+* Screenshots (git-ignored, on the lane's copy): `product/screens/CORP-NAV/screenshots/{zero-home,zero-not-found,on-home,on-employers,on-employer,on-worker-case}-1440.png`, `on-employer-375.png`.
+
+Duplicate check: read origin/main 0d4567bdfb at 13:40 IST 16 Dec (the desk); searched BACKLOG.md (CORP-NAV, CORP-FILTERS, CORP-GOLDEN), open PRs (none name CORP-NAV, corporate or employer), main's code (`corp_position.linked_case_id` and `corp_case_link` have no reader outside tests and the firm export; `runtime/employer.tsx` is C1.3's "Relies on an employer case", a different record) and qa/BUGS.md; none.
+Docs read: none (no new library API)
+Card: row files only (above); no frozen card line touched.
+
+On the demo: sign in at http://localhost:4400 as the Sample firm's Owner. The Sample plans all allow corporate cases (Question 2), so "Corporate › Employers" shows; the list is empty until a company client exists (CORP-GOLDEN brings the Sample employer with linked workers).
+Cost: US$0 (no model call, no vendor call). Context share: about 60%.
+
+## Questions for the tech lead
+1. The brief's touch list is web only, but main has no staff read of the plan's corporate limit and no read of an employer's worker cases (the two records had no reader). I added one read-only API file and its feature file (no table, no key, `limits.ts` only imported), plus the nav group files (`nav-config.ts`, `account-sections.ts`, `frame.tsx`) and `modules/corporate/routes.tsx`, because the gate must be the server's (a firm with corporate 0 must get 404, not a hidden link). Recommendation: accept; say if you want the reads elsewhere.
+2. Every Sample plan allows corporate cases (solo 5, team 30, firm 120; PF-15's seed), so every Sample firm shows the Corporate section, Film 1's firm included. P-1040 says Film 1 stays without corporate. Recommendation: a Sample plan decision for the founder (a plan with corporate 0 for the Film 1 firm), in CORP-GOLDEN or its own row; nothing changed here.
+3. A position counts as a worker's case whenever it names a permit case (`linked_case_id`), whatever its status (a position that moved on from CASE_LINKED to WORKING still has its case). Recommendation: keep.
+4. No route writes `linked_case_id` or a `corp_case_link` yet (the test seeds them in SQL), so a firm cannot link a worker's case to an employer file from the screen today. Recommendation: a later row; CORP-GOLDEN seeds the Sample.
+5. The employer page links an employer filing to `/cases/<id>`; the case page has no employer-file view yet (CS-98's screens). Recommendation: keep the link, the case page opens.
+
+---
+_Generated by [Claude Code](https://claude.ai/code)_

@@ -8,7 +8,9 @@ import * as React from "react";
 import { Button, Pill } from "@/components/ui/controls";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useApi } from "@/lib/api";
-import { useStaffToken } from "@/modules/platform/session";
+import { Link } from "react-router-dom";
+import { useQuery } from "@tanstack/react-query";
+import { staffApi, useStaffToken } from "@/modules/platform/session";
 import { noRetryOnRefusal } from "./questionnaire";
 import { FIGURE_STATE, CaseReadinessPill, type CaseFigure, type Figure } from "./readiness-figure";
 import { useCaseNotes } from "./case-notes";
@@ -132,6 +134,19 @@ export function PeopleCards<P extends { label: string; role: string }>({ people,
   );
 }
 
+/** CORP-NAV (R1.80; founder P-1040): a worker's case names its employer, with the way back to the employer's page. The
+ *  server answers (an employer file's position or worker-permit link names this case; null when none, or when the firm's
+ *  plan does not include the corporate module): no employer, no line. Staff only: a client never sees it. */
+function EmployerLine({ caseId }: { caseId: string }) {
+  const token = useStaffToken();
+  const q = useQuery({ queryKey: ["pf", "corporate", "case-employer", caseId, token], enabled: !!token, retry: false,
+    queryFn: async () => (await staffApi<{ employer: { id: string; number: string; name: string } | null }>(`/runtime/cases/${caseId}/corporate-employer`)).employer });
+  const e = q.data;
+  if (!e) return null;
+  return <p className="text-sm" data-case-employer={e.id}><span className="text-text-muted">Employer: </span>
+    <Link to={`/corporate/employers/${e.id}`} className="inline-flex min-h-6 items-center font-medium text-text-link hover:underline [overflow-wrap:anywhere]">{e.name}</Link></p>;
+}
+
 /** The Overview: the Next step panel (readiness · next step · deadline). `id="overview"` is the index's first stop. */
 export function CaseOverview({ caseId, step, onRetry, due, dueLoading, dueFailed, onDueRetry }: {
   caseId: string; step: NextStep; onRetry: () => void; due: Due | null; dueLoading: boolean; dueFailed: boolean; onDueRetry: () => void;
@@ -139,7 +154,7 @@ export function CaseOverview({ caseId, step, onRetry, due, dueLoading, dueFailed
   return (
     <section id="overview" aria-labelledby="overview-h" tabIndex={-1} className="space-y-2 outline-none" data-case-section="overview">
       <h2 id="overview-h" className="sr-only">Overview</h2>
-      <div className="-mb-1 flex justify-end"><HelpTip id="case-overview" /></div>
+      <div className="-mb-1 flex items-center justify-between gap-3"><div className="min-w-0"><EmployerLine caseId={caseId} /></div><HelpTip id="case-overview" /></div>
       <div className="grid gap-3 md:grid-cols-3">
         <ReadinessCard caseId={caseId} />
         <NextStepCard step={step} onRetry={onRetry} />

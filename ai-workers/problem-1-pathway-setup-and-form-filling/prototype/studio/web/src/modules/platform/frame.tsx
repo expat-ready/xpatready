@@ -4,12 +4,12 @@
 // Until someone is signed in it shows the sign-in card; a session ended by a newer sign-in shows "Signed in elsewhere".
 import * as React from "react";
 import { Link, NavLink, useLocation } from "react-router-dom";
-import { useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Frame, useWhere, type Crumb } from "@/components/frame";
 import { Button, Field, Input, Notice } from "@/components/ui/controls";
 import type { Me } from "@/modules/front-office/sales/contract";
 import { cn } from "@/lib/utils";
-import { DEMO_MENU } from "./home/release-one-menu";   // the Demo group (BK-384, review I2)
+import { DEMO_MENU, workMenu } from "./home/release-one-menu";   // the Demo group (BK-384, review I2)
 import { navSections, placeCrumb, type NavEntry } from "./nav-config";   // ADOPT-05: the one nav config
 import { hubSectionOf, normPath, SETTINGS_PATH, underSettings } from "./settings/hub-sections";   // ADOPT-13: the settings hub
 import { SettingsMenu } from "./settings/settings-menu";
@@ -78,6 +78,16 @@ const MeCtx = React.createContext<Me | null>(null);
 /** The signed-in staff member (inside PlatformFrame only). */
 export const usePlatformStaff = () => React.useContext(MeCtx)!;
 
+/** CORP-NAV (R1.80, P-1040): does the firm's plan include the corporate module? The server's answer (the plan's
+ *  corporate-cases limit is not 0); false while it is asked, when it cannot be read, and for a person who may not see cases,
+ *  so the Corporate section never flashes on a firm without it. */
+export function useCorporateOn(): boolean {
+  const token = useStaffToken();
+  const q = useQuery({ queryKey: ["pf", "corporate-module", token], enabled: !!token, retry: false, staleTime: 60_000,
+    queryFn: async () => (await staffApi<{ on?: unknown }>("/runtime/corporate")).on === true });
+  return q.data === true;
+}
+
 function AccountMenu({ me, small }: { me: Me; small?: boolean }) {
   const item = ({ isActive }: { isActive: boolean }) => cn("flex min-h-9 shrink-0 items-center whitespace-nowrap rounded-lg px-3 text-sm outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50", isActive ? "bg-primary/10 font-medium text-text-link" : "text-text hover:bg-text/5");
   // ADOPT-05 (CR-870): the groups and their entries from the one nav config (nav-config.ts), the same in both menus; an
@@ -91,7 +101,7 @@ function AccountMenu({ me, small }: { me: Me; small?: boolean }) {
     : e.source === "account"
     ? <NavLink key={e.to} to={e.to} end className={item} data-account-section={e.to}>{e.label}{e.count === "tasks-badge" ? <TasksCount keys={me.keys} /> : null}</NavLink>
     : <NavLink key={e.to} to={e.to} end title={e.hint} className={item} data-work-link={e.to}>{e.label}</NavLink>;
-  const sections = navSections(me.keys);
+  const sections = navSections(me.keys, undefined, workMenu(useCorporateOn()));   // CORP-NAV (P-1040): Corporate only when the plan includes it
   const demo = DEMO_MENU.map((l) => <NavLink key={l.to} to={l.to} end title={l.hint} className={item} data-work-link={l.to} data-demo-link>{l.label}</NavLink>);
   const head = (t: string) => <p className="px-3 pb-2 text-xs font-medium text-text-muted">{t}</p>;
   const demoBox = "rounded-lg border border-dashed border-border";
