@@ -26,7 +26,7 @@ type SheetSection = { key: string; title: string; named?: false; version: string
   changes?: { label: string; person: string; was: string | null; now: string | null }[]; unticked?: { at: string; by: string; reason: string } | null };
 export type Sheet = { item: string; form: string; subject: string; order_basis: string; order_note: string; sections: SheetSection[] };
 type PrepItem = { id: string; kind: string; form?: string; channel?: string; subject: string; person: string; filing: string; state: string; reason?: string };
-type Prep = { reference?: string; portal_words?: string | null; derived: boolean; items: PrepItem[]; filings: { id: string; read_only?: boolean }[] };
+type Prep = { reference?: string; case_number?: string; portal_words?: string | null; derived: boolean; items: PrepItem[]; filings: { id: string; read_only?: boolean }[] };
 
 const STAFF = new Set(["user-O", "user-R", "user-T", "user-S"]);
 /** An item's state in words and its pill's tone (the case page's Online line uses the words too). */
@@ -58,7 +58,7 @@ export function AnswerSheetPage() {
   const prep = useApi<Prep>(["runtime", "view", id!, "prepare"], officer ? `/runtime/cases/${id}/prepare` : null, { retry: noRetryOnRefusal, refetchOnWindowFocus: true });
   const firm = useFirm();
   const nameOf = (u: string) => firm.data?.users.find((x) => x.id === u)?.name ?? "the case team";
-  useWhere(!sheet.isLoading && !prep.isLoading ? [{ label: "Cases", to: "/cases" }, { label: prep.data?.reference ?? "Case", to: `/cases/${id}` }, { label: sheet.data ? `${sheet.data.form} answer sheet` : "Answer sheet" }] : null); // BK-3
+  useWhere(!sheet.isLoading && !prep.isLoading ? [{ label: "Cases", to: "/cases" }, { label: prep.data?.case_number ?? prep.data?.reference ?? "Case", to: `/cases/${id}` } /* F-10 (QA-1305) */, { label: sheet.data ? `${sheet.data.form} answer sheet` : "Answer sheet" }] : null); // BK-3
   const back = <Link to={`/cases/${id}`} className="text-text-link underline">Back to the case</Link>;
   if (!officer) return <Notice title="This page is for the case officer">The answer sheet is what the firm types into the IRCC account; a client never sees it. {back}</Notice>;
   if (sheet.isLoading) return <div className="mx-auto max-w-6xl space-y-3" aria-busy="true"><Skeleton className="h-8 w-1/3" /><Skeleton className="h-40 w-full" /></div>;

@@ -69,7 +69,7 @@ const step = (name, ok, detail) => { ok ? pass++ : fail++; console.log(`${ok ? "
   // Reload, so the keyboard walk below starts from the top of the page again (Chrome keeps the Tab start at the pill).
   await p.keyboard.press("Escape"); await p.setViewportSize({ width: 1440, height: 900 }); await p.goto(`${BASE}/cases/${c.id}`); await settle(); await card.locator("li").first().waitFor({ timeout: 15000 });
   await tabTo(/^Open case check/); await p.keyboard.press("Enter"); await settle();
-  step("C6.9 page pass: Open case check (keyboard) opens /cases/:id/eligibility with the trail Cases › reference › Case check from confirmed facts", p.url().endsWith(`/cases/${c.id}/eligibility`) && /Cases\s*›\s*C69P-[\s\S]*›\s*Case check from confirmed facts/.test(await p.locator("nav[aria-label=Path]").innerText()));
+  step("C6.9 page pass: Open case check (keyboard) opens /cases/:id/eligibility with the trail Cases › case number › Case check from confirmed facts", p.url().endsWith(`/cases/${c.id}/eligibility`) && !!c.case_number && new RegExp(`Cases\\s*›\\s*${c.case_number}\\s*›\\s*Case check from confirmed facts`).test(await p.locator("nav[aria-label=Path]").innerText()));
   step("C6.9 page pass: empty state in words: \"No case check yet … nothing is sent anywhere\"", /No case check yet for Sample Client A\. It reads the answers on file against this application's rules; nothing is sent anywhere\./.test(await text()));
   await state("empty");
 
