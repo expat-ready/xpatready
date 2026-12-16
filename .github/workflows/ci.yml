@@ -426,6 +426,9 @@ jobs:
           bash "$P/tools/change-route.sh" --self-test   # fast route (P-847): docs, tooling, full
           bash "$P/tools/flaky-guard.sh" --self-test   # LR-151: planted wait, retry and skip fail; a reason line passes
           bash "$P/tools/pr-base.sh" --self-test
+          bash "$P/tools/switch.sh" --self-test   # caps review (#7358, question 3; Lead 2, 16 Dec): the account-switch gate
+          python3 -I "$P/tools/start-cap-guard.py" --self-test   # caps review (#7358): the turn cap
+          python3 -I "$P/tools/lab-cap.py" --self-test   # caps review (#7358): wip and lab are report lines
           node "$S/tools/check-gate-b.mjs"
           node "$S/tools/check-works-set.mjs"
       - name: every port's fake and real adapters run one shared contract (studio/tools/check-port-contracts.mjs, timed)

@@ -20,6 +20,9 @@ Three files are outside the brief's "Touches" list: `product/tools/flaky.mjs` an
 6. **`nightly.yml`: one comment.** It said the nightly follows `ci.yml`'s default of 24; it now says the nightly stays at 24 on purpose (once a night; its floor is the longest suite, about 20 min). No behaviour changes.
 5. **`skip_intermediate_results: true`** under `merge_queue`: the comment and the line are #7009's (branch `lead/mergify-window-1214`, commit 740ea20a), word for word, plus one line saying #7009 closed unmerged.
 
+7. **Three self-tests join the tools' list in job `fast`** (the tech lead, Lead 2, relayed by the Founder desk, from #7358's question 3): `bash product/tools/switch.sh --self-test`, `python3 -I product/tools/start-cap-guard.py --self-test`, `python3 -I product/tools/lab-cap.py --self-test` (`-I` as the list's other Python lines).
+   **Order: #7358 merges first.** On main today `switch.sh` has no `--self-test` (it prints its usage, exit 2); #7358 adds it. Until #7358 is on main, this PR's `ci` is red at that line. On #7358's head 4621a5fd, in a scratch copy: 24 passed, 13 passed and 22 passed, 0 failed, exit 0 each. On main the other two pass already (exit 0).
+
 ## Measurements (GitHub API, 16 Dec 2026)
 | What | Value | Source |
 |---|---|---|
