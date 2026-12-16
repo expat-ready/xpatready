@@ -218,11 +218,19 @@ export class Impact {
 
   /** Accept (an author): the new edition joins the library with its unchanged form fields' maps carried as draft rows and
    *  the rest left for a person; every combination using the form shows the change in the shared draft until release. */
-  async accept(actor: Actor, id: string, body: { expected: number }) {
+  async accept(actor: Actor, id: string, body: { expected: number; previous_accepted_until?: string }) {
     need(actor, "author");
     const r = await this.review(id);
     if (body.expected !== r.counts.form_fields) fail("The comparison changed since you opened it. Look at it again, then accept.", HttpStatus.CONFLICT);
     const { h, item, def, old } = await this.held(id);
+    // QA-1240 (P-151 (1), P-170): the author ticked "Record this date". The date is IRCC's own quoted words, read again
+    // here from the form's saved page: a date the page does not say (or no longer says) is refused, never stored.
+    const ircc = body.previous_accepted_until === undefined ? null : previousAcceptedUntil(def.formKey);
+    if (body.previous_accepted_until !== undefined) {
+      if (!old) fail(`${def.formKey} has no earlier edition in the library, so there is no edition to record an accepted-until date on. Nothing was accepted.`, HttpStatus.CONFLICT);
+      if (!ircc) fail(`IRCC's saved page for ${def.formKey} does not say until when the previous edition is accepted, so no date can be recorded. Nothing was accepted. Look at the review again, then accept.`, HttpStatus.CONFLICT);
+      if (ircc!.until !== body.previous_accepted_until) fail(`The accepted-until date to record is not the one IRCC's saved page for ${def.formKey} gives (${ircc!.until}). Nothing was accepted. Look at the review again, then accept.`, HttpStatus.CONFLICT);
+    }
     const inventory = await this.readInventory(item.file, h);
     const oldMaps = old ? new Map(effective(await this.db.formFieldMap.findMany({ where: { formEditionId: old.id } }), (m) => m.dataPath, "draft").map((m) => [m.dataPath, m])) : new Map();
     // B81 (challenge M2): codes and marks were decided against the printed choices: if they changed, a person decides again.
@@ -240,10 +248,22 @@ export class Impact {
           : { workspaceId: h.workspaceId, formEditionId: ed.id, dataPath: x.dataPath, caption: x.caption, heading: x.section, outcome: "unresolved", reason: x.change === "reworded" ? `Reworded in ${h.editionLabel}: was "${x.was}"` : `New in ${h.editionLabel}`, version: 1, status: "DRAFT" as const, origin: "CODE_MATCH" as const, updatedBy: actor.id };
       });
       await tx.formFieldMap.createMany({ data });
-      return { edition: ed.editionLabel, carried: data.filter((d) => d.outcome !== "unresolved").length, for_a_person: data.filter((d) => d.outcome === "unresolved").length };
+      // QA-1240: one append-only row on the edition being replaced; none when its newest row already holds that date.
+      let recorded: { until: string; reason: string } | null = null;
+      if (ircc && old) {
+        const newest = await tx.formEditionAcceptedUntil.findFirst({ where: { formEditionId: old.id }, orderBy: [{ setAt: "desc" }, { id: "desc" }], select: { acceptedUntil: true } });
+        if ((newest?.acceptedUntil?.toISOString().slice(0, 10) ?? null) !== ircc.until) {
+          const reason = `IRCC: "${ircc.quote}" (${ircc.url ?? "no address saved"}, saved ${ircc.saved ?? "on a day not saved"}); recorded by ${actor.name} when accepting ${ed.editionLabel}`;
+          await tx.formEditionAcceptedUntil.create({ data: { workspaceId: h.workspaceId, formEditionId: old.id, acceptedUntil: new Date(`${ircc.until}T00:00:00Z`), reason, setBy: actor.id } });
+          recorded = { until: ircc.until, reason };
+        }
+      }
+      return { edition: ed.editionLabel, carried: data.filter((d) => d.outcome !== "unresolved").length, for_a_person: data.filter((d) => d.outcome === "unresolved").length, recorded };
     });
+    const { recorded, ...accepted } = res;
+    if (recorded && old) await this.audit.log(h.workspaceId, actor.id, "accepted_until", "form edition", old.id, `${actor.name} set ${old.editionLabel}'s accepted-until date to ${recorded.until}: ${recorded.reason}`);
     await this.audit.log(h.workspaceId, actor.id, "accepted", "new edition", def.formKey, `${actor.name} accepted ${res.edition} after its impact review: ${res.carried} form fields carried from ${old?.editionLabel ?? "no earlier edition"}, ${res.for_a_person} left for a person; ${r.combinations.length} combinations show the change until release (no AI)`, undefined, h.combinationId ?? undefined);
-    return { ...res, combinations: r.combinations };
+    return { ...accepted, combinations: r.combinations };
   }
 
   private async held(id: string) {
