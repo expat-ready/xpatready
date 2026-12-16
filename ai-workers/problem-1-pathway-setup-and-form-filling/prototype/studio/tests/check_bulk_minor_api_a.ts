@@ -147,7 +147,7 @@ const signIn = async (actorId: string, firmKey = "sample-firm") => (await api(nu
   const TR = await signIn("user-R"), run = Date.now().toString(36);
   const lead = await api(TR, "POST", "/front-office/leads", { requestId: randomUUID(), source: "Phone call", givenNames: `Bma${run}`, familyName: "Sample", email: `bma.${run}@example.org`, confirmedNew: true });
   const person = sql(`select person_id from fo_lead where firm_id = '${A}' and id = '${lead.body?.id ?? randomUUID()}'`);
-  let r: { outboxId: string } | null = null, read: Ans = { status: 0, body: null };
+  let r: { outboxId: string } | null, read: Ans;
   try {
     r = person ? await db.$transaction((t) => m.send(t, { firmId: A, person: { kind: "FO_PERSON", id: person }, channel: "EMAIL", class: "TRANSACTIONAL", address: `bma.${Date.now()}@example.com`, content: { subject: "Your documents (Sample)", text: "Sample." }, idempotencyKey: randomUUID() })) as { outboxId: string } : null;
     sql(`update platform_firm set operating_name = 'Renamed Firm (Sample, QA-603)' where id = '${A}'`);

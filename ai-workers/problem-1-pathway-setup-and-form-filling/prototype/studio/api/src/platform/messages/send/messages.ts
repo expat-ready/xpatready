@@ -208,7 +208,7 @@ export class Messages implements MessagePort<Tx>, MessageWordsPort {
       // is not a JSON object is "cannot be read back", never an error for the whole read.
       const file = await this.d.files.get(firmId, fileKeyOf(firmId, id)).catch(() => null);
       if (!file || (await sha256Hex(file.bytes)) !== row.rendered_hash) return null;
-      let r: Partial<Rendered> | null = null;
+      let r: Partial<Rendered> | null;
       try { r = JSON.parse(new TextDecoder().decode(file.bytes)) as Partial<Rendered>; } catch { return null; }
       if (typeof r !== "object" || r === null || r.outboxId !== id || r.firmId !== firmId || typeof r.subject !== "string" || typeof r.text !== "string") return null;
       return { subject: r.subject, text: r.text };
@@ -226,7 +226,7 @@ export class Messages implements MessagePort<Tx>, MessageWordsPort {
     await withFirm(firmId, () => Promise.all(rows.map(async (row) => {   // the gated file store reads in this firm's scope
       const file = await this.d.files.get(firmId, fileKeyOf(firmId, row.id)).catch(() => null);
       if (!file || (await sha256Hex(file.bytes)) !== row.rendered_hash) return;
-      let r: Partial<Rendered> | null = null;
+      let r: Partial<Rendered> | null;
       try { r = JSON.parse(new TextDecoder().decode(file.bytes)) as Partial<Rendered>; } catch { return; }
       if (typeof r === "object" && r !== null && r.outboxId === row.id && r.firmId === firmId && typeof r.from?.name === "string") out.set(row.id, r.from.name);
     })));
