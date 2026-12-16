@@ -12,9 +12,15 @@
 //   S5  the one 404: Bea's request, Client B's session, a declined, replaced (an Edit's newer version) or expired request,
 //       an unknown or malformed id, a case whose portal is off; no session is 401. Nothing is written on a refusal.
 //   S1t the portal's to-dos (api/src/portal-todos.ts) list those agreements as "To sign" (door sign); S3, S5: gone once signed or off.
+//   S7  a retainer through FO-5's real send; replaced through the real Edit and resend, the old version is the one 404.
+//   S8  a consultation agreement is not signed here (its own page and door).
 //   S6  ten issues of one agreement a minute for a client account, then 429 with nothing written.
 // Sample people and synthetic files only; US$0, live AI off. Run from prototype/ (the copy local, no STUDIO_PUBLIC_URL):
 //   zsh studio/tools/isolated.sh cp1sg 4436 start AI_LIVE=off PLATFORM_IDENTITY=local && tsx studio/tests/check_cp1_portal_sign.ts 4436 xr_studio_cp1sg
+import { PrismaClient } from "@prisma/client";
+import { PrismaPg } from "@prisma/adapter-pg";
+import { buildDocx } from "../api/src/front-office/retainers/docx.ts";
+import { clearConflict } from "./lib/conflict-clear.ts";
 import { portalBack } from "../web/src/modules/front-office/public-sign/contract.ts";
 import { recorder } from "./runtime/api.ts";
 import { cp1Family } from "./runtime/cp1-family.ts";
@@ -38,7 +44,7 @@ try {
   const F = await cp1Family(PORT, DBNAME, "sign");
   const { sql, api, caseId, A, B, BASE } = F;
   ok("S setup: the Sample family and Client A's and Client B's portal", !!caseId && !!A.token && !!B.token, [A.detail, B.detail]);
-  const { firm, personA, emailA, bea, staff, sw, send, tokenOf, cleanup } = await signSetup(F);
+  const { firm, personA, emailA, bea, PRO, staff, sw, send, tokenOf, cleanup } = await signSetup(F);
   const agreements = async (token = A.token, k = caseId) => { const r = await api(token, "GET", `/portal/cases/${k}/agreements`); return { status: r.status, list: ((r.body as { agreements?: { requestId: string; title: string; version: number; expiresAt: string }[] } | null)?.agreements ?? []) }; };
   const issue = (req: string, token = A.token, k = caseId) => api(token, "POST", `/portal/cases/${k}/agreements/${req}/link`);
   const issued = (req: string) => Number(sql(`select count(*) from audit_event where firm_id = '${firm}' and action = 'signing.portal_link_issued' and entity_key = '${req}'`));
@@ -130,8 +136,42 @@ try {
   // Ten issues of one agreement a minute for a client account, then 429 with nothing written (as the pay door, #7188 m2).
   const burst: number[] = []; for (let i = 0; i < 11; i++) burst.push((await issue(q7.id)).status);
   const n7 = issued(q7.id);
-  ok("CP1-PORTAL-SIGN S6 pass: the first ten issues of one agreement in a minute each give a link", burst.slice(0, 9).every((x) => x === 200), burst);
+  ok("CP1-PORTAL-SIGN S6 pass: ten issues of one agreement in a minute each give a link (the one in S5, then nine here)", burst.slice(0, 9).every((x) => x === 200), burst);
   ok("CP1-PORTAL-SIGN S6 fail: the next ones are 429 and write no audit line", burst.slice(9).every((x) => x === 429) && n7 === 10, { burst, n7 });
+
+  // ----------------------------------------------------------------------------------------------------- S7: a retainer (review 2)
+  // The AG-05 agreement itself: a retainer prepared and sent through FO-5's real routes on Client A's prospect, then
+  // replaced through the real "Edit and resend" (PATCH, then Send): the old version's request is the one 404.
+  const staffJson = async (method: string, path: string, body?: unknown) => { const r = await fetch(`${BASE}/api/front-office${path}`, { method, headers: { authorization: `Bearer ${staff}`, "content-type": "application/json" }, body: body === undefined ? undefined : JSON.stringify(body) }); return { status: r.status, body: (await r.json().catch(() => null)) as Record<string, any> | null }; };
+  const form = new FormData(); form.set("name", `CP1-PORTAL-SIGN retainer ${F.run} (Sample)`);
+  form.set("file", new Blob([new Uint8Array(buildDocx(["Client {client.name}", "{#fees}", "{label}: {amount}", "{/fees}"])).buffer as ArrayBuffer], { type: "application/vnd.openxmlformats-officedocument.wordprocessingml.document" }), "sample.docx");
+  const tpl = (await (await fetch(`${BASE}/api/front-office/retainer-templates`, { method: "POST", headers: { authorization: `Bearer ${staff}` }, body: form })).json().catch(() => null)) as { id?: string } | null;
+  const db = new PrismaClient({ adapter: new PrismaPg({ connectionString: `postgresql://xr_studio@127.0.0.1:54329/${DBNAME}`, options: "-c TimeZone=UTC" }) });
+  await clearConflict(db, firm, PRO).finally(() => db.$disconnect());   // FO-13c's gate, a stand-in (tests/lib/conflict-clear.ts)
+  const fees = (amountMinor: number) => [{ label: "Deposit on signing (Sample)", amountMinor, when: "ON_SIGNING" }];
+  const d = await staffJson("POST", `/prospects/${PRO}/retainers`, { templateId: tpl?.id, signerPersonId: personA, fees: fees(150000) }), RET = String(d.body?.id ?? "");
+  const sent1 = await staffJson("POST", `/retainers/${RET}/send`, { expectedVersion: 1 });
+  const reqOf = (v: number) => sql(`select coalesce((select id::text from fo_signature_request where firm_id = '${firm}' and document_id = '${RET}' and document_version = ${v} order by sent_at desc limit 1), '')`);
+  const r1 = reqOf(1), lr1 = await agreements(), ir1 = await issue(r1);
+  ok("CP1-PORTAL-SIGN S7 pass: a retainer sent through FO-5's real send is listed as \"Retainer agreement\" (version 1), is a \"To sign\" to-do and gives a link",
+    d.status < 300 && sent1.status === 200 && !!r1 && lr1.list.some((x) => x.requestId === r1 && x.title === "Retainer agreement" && x.version === 1) && (await signTodos()).some((t) => t.id === `${caseId}~sign:${r1}`) && ir1.status === 200, { d: d.status, d1: d.body?.detail, sent1: sent1.status, s1: sent1.body?.detail, ir1: ir1.status });
+  const ed = await staffJson("PATCH", `/retainers/${RET}`, { expectedVersion: 1, expectedStatus: "SENT", fees: fees(175000) }), sent2 = await staffJson("POST", `/retainers/${RET}/send`, { expectedVersion: 2 });
+  const r2 = reqOf(2), lr2 = await agreements(), old = await issue(r1), oldDoor = await api(null, "GET", `/public/sign/${SIGN_LINK.exec(String(ir1.body?.path ?? ""))?.[1] ?? "x"}`);
+  ok("CP1-PORTAL-SIGN S7 fail: after the real Edit and resend, version 1's request is not listed, gives no link (the one 404) and its portal link no longer waits",
+    ed.status < 300 && sent2.status === 200 && !!r2 && r2 !== r1 && !lr2.list.some((x) => x.requestId === r1) && old.status === 404 && oldDoor.body?.state !== "WAITING", { ed: ed.status, e: ed.body?.detail, sent2: sent2.status, s2: sent2.body?.detail, old: old.status, oldDoor: oldDoor.status });
+  const ir2 = await issue(r2), t2 = SIGN_LINK.exec(String(ir2.body?.path ?? ""))?.[1] ?? "", s2 = t2 ? await signWith(t2) : null;
+  const done2 = !!r2 && await (async () => { for (let i = 0; i < 40; i++) { if (sql(`select count(*) from fo_signer where request_id = '${r2}' and person_id = '${personA}' and signed_at is not null`) === "1") return true; await wait(250); } return false; })();
+  ok("CP1-PORTAL-SIGN S7 pass: version 2 is listed and signs through its portal link; its to-do is then gone",
+    lr2.list.some((x) => x.requestId === r2 && x.version === 2) && ir2.status === 200 && s2?.sign === 200 && done2 && !(await signTodos()).some((t) => t.id.endsWith(r2)), { ir2: ir2.status, s2 });
+
+  // ----------------------------------------------------------------------------------------------------- S8: not here (review 1, 3)
+  // A consultation agreement keeps its own page and door (its booking's rules): never listed or linked from the portal.
+  // The kind is set on a sent document's stored row (a stand-in for a booked consultation's agreement, said).
+  const q8 = await send("Stand-in for a consultation agreement (Sample)", personA);
+  const listed8 = (await agreements()).list.some((x) => x.requestId === q8.id);
+  sql(`set session_replication_role = replica; update fo_signature_request set document_kind = 'CONSULTATION' where id = '${q8.id}'; set session_replication_role = origin;`);
+  const c8 = { listed: (await agreements()).list.some((x) => x.requestId === q8.id), todo: (await signTodos()).some((t) => t.id.endsWith(q8.id)), link: (await issue(q8.id)).status };
+  ok("CP1-PORTAL-SIGN S8 fail: a consultation agreement's request is not listed, is no to-do and gives no link (the one 404)", listed8 && !c8.listed && !c8.todo && c8.link === 404, { listed8, ...c8 });
   cleanup();
 } catch (e) {
   ok("CP1-PORTAL-SIGN run", false, String((e as Error)?.stack ?? e));

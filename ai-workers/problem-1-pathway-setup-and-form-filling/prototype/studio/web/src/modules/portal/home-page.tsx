@@ -169,6 +169,8 @@ const moneyWords = (minor: number, currency: string) => `${currency} ${Math.trun
 // moves focus to its message. Review R2-1: a 404 (paid or ended since the list was read) is told by the To do section
 // itself (`onGone`: the row goes when the to-dos refetch, so its message cannot live in the row); a 429 says wait; any
 // other failure says retry, in the row.
+// Break I1 (#6838): the button's words carry the firm's own title (up to 200 characters), so they wrap inside the row
+// (WCAG 1.4.10: no sideways scroll at 375 px or at 200 % zoom); the button grows taller, never wider than its row.
 // CP1-PORTAL-SIGN: an agreement to-do's door is the same button with its own words and its own issue (signing's link).
 const DOORS = {
   pay: { words: HOME.payTodo, busy: HOME.paying, failed: HOME.payFailed, gone: HOME.payGone,
@@ -193,7 +195,7 @@ function DoorButton({ t, door, token, onGone }: { t: PortalTodo; door: DoorKind;
   };
   return (
     <>
-      <Button type="button" className="self-start max-sm:h-11 max-sm:px-6" aria-busy={state === "busy" || undefined} aria-disabled={state === "busy" || undefined} onClick={() => void go()} data-todo-door={door} data-todo-title>{state === "busy" ? d.busy : d.words(t.title)}</Button>
+      <Button type="button" className="h-auto min-h-9 max-w-full self-start whitespace-normal py-2 text-left [overflow-wrap:anywhere] max-sm:min-h-11 max-sm:px-6" aria-busy={state === "busy" || undefined} aria-disabled={state === "busy" || undefined} onClick={() => void go()} data-todo-door={door} data-todo-title>{state === "busy" ? d.busy : d.words(t.title)}</Button>
       {state === "failed" || state === "tooMany" ? <p ref={said} tabIndex={-1} role="alert" className="text-base outline-none focus-visible:ring-2 focus-visible:ring-primary" data-todo-pay-failed={state}>{state === "tooMany" ? HOME.payTooMany : d.failed}</p> : null}
     </>
   );

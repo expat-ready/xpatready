@@ -111,7 +111,7 @@ try {
   await rowOf(p, q2.id).locator("[data-todo-door=sign]").click();
   await p.waitForURL(/\/sign\/[0-9a-f]{32}\./, { timeout: 30_000 }).catch(() => undefined); await p.locator("[data-sign-state]").first().waitFor({ timeout: 30_000 }).catch(() => undefined);
   const e = await ctx.newPage(); e.on("pageerror", (x) => errs.push(x.message));
-  await e.goto(`${BASE}/sign/${emailed2}`); await e.locator("[data-sign-state]").first().waitFor({ timeout: 30_000 }).catch(() => undefined);
+  await e.goto(`${BASE}/sign/${emailed2}`); await e.getByLabel("I agree to sign this agreement electronically.").waitFor({ timeout: 30_000 }).catch(() => undefined);   // the consent step, once the door has answered
   ok("SIGNB B5 pass: after the portal issue the emailed link still opens the same agreement to sign", (await e.getByLabel("I agree to sign this agreement electronically.").count()) === 1 && (await e.locator("[data-sign-state=not-found]").count()) === 0, await e.locator("h1").first().textContent().catch(() => null));
   await e.getByLabel("I agree to sign this agreement electronically.").check(); await e.getByRole("button", { name: "Continue to sign" }).click();
   await e.frameLocator("[data-signing-frame]").getByRole("button", { name: "Sign" }).click();
@@ -131,6 +131,19 @@ try {
   const focusNow = await p.evaluate(() => document.activeElement?.getAttribute("data-todo-pay-failed") ?? document.activeElement?.tagName ?? null), msg = (await goneMsg.textContent().catch(() => "")) ?? "";
   ok("SIGNB B6 pass: Sign on an agreement replaced since Home loaded: the row goes and To do says it can't be signed here now", had3 === 1 && (await row3.count()) === 0 && msg.includes("Third addendum (Sample)") && msg.includes("can't be signed here now"), { had3, msg });
   ok("SIGNB B6 fail: the page stays on Home with focus on that message, never on a dead signing page", focusNow === "gone" && new URL(p.url()).pathname === "/portal/sample-firm", { focusNow, url: p.url() });
+  // ----------------------------------------------------------------------------------------------------- B7 (break I1): a long title
+  { const LONG = "Retainer addendum for the work permit extension and the accompanying family members, second revision (Sample) عقد 契約書 Zusatzvereinbarung";
+    const qL = await send(LONG, personA);
+    for (const [w, zoom] of [[375, 1], [1024, 2]] as const) {
+      const c2 = await browser.newContext({ viewport: { width: w / zoom, height: 800 }, reducedMotion: "reduce" });   // 200 % zoom at 1024 px is a 512 px page
+      await c2.addInitScript(session, A.token);
+      const m = await c2.newPage(); m.on("pageerror", (x) => errs.push(x.message)); await m.goto(home); await settled(m);
+      const btn = rowOf(m, qL.id).locator("[data-todo-door=sign]"), box = await btn.boundingBox(), page = await m.evaluate(() => [document.documentElement.scrollWidth, window.innerWidth]);
+      if (w === 375) await m.screenshot({ path: join(SHOTS, "home-long-title-375.png"), fullPage: true });
+      ok(`SIGNB B7 ${w === 375 ? "pass" : "fail"} (break I1, WCAG 1.4.10): a ${LONG.length}-character title at ${w} px${zoom === 2 ? " and 200 % zoom" : ""}: the Sign button wraps inside its row and the page does not scroll sideways`,
+        qL.status === 201 && !!box && box.x + box.width <= page[1] && page[0] <= page[1] && (await btn.textContent()) === `Sign ${LONG}`, { box, page });
+      await c2.close();
+    } }
   ok("SIGNB run: no page error", errs.length === 0, errs);
   cleanup();
 } catch (err) {

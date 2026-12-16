@@ -1,8 +1,8 @@
 // CP1-PORTAL-SIGN (R1.62, R1.55; CP-1-53, CP1-D4, AG05-D1; Lead 18 on #6716): the signed-in client's door to sign from
 // their portal, inside front-office signing. Nothing new is sent: the same request and version the firm sent by email.
 //   GET  /api/portal/cases/:id/agreements                 the client's open signature requests on one case (`openOn`):
-//        the requests of the case's won prospect (case_client.prospect_id: a retainer or consultation agreement, or an
-//        uploaded document) where the client's own fo_person is a CLIENT signer who has neither signed nor declined, the
+//        the requests of the case's won prospect (case_client.prospect_id: a retainer agreement or an uploaded
+//        document; a consultation agreement keeps its own page and emailed link) where the client's own fo_person is a CLIENT signer who has neither signed nor declined, the
 //        request still SENT or VIEWED and not past its expiry, and a retainer's request still its current version.
 //        api/src/portal-todos.ts lists them as agreement to-dos ("To sign", `todosOf`); the portal's Home opens one
 //        through the link below and the sign page returns to Home, where the to-do is gone.
@@ -32,7 +32,10 @@ type Tx = Prisma.TransactionClient;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const sha = (s: string) => createHash("sha256").update(s).digest("hex");
 const OPEN = ["SENT", "VIEWED"] as const;
-const KIND_TITLE = { RETAINER: "Retainer agreement", CONSULTATION: "Consultation agreement" } as const;
+/** Review 1 (#6838): a consultation agreement is not signed here. Its own page and door (booking/consultation-agreement)
+ *  refuse it once its booking is cancelled or ended, a rule the general door does not know; it stays on its emailed link. */
+const KINDS = ["RETAINER", "OTHER"] as const;
+const RETAINER_TITLE = "Retainer agreement";
 
 /** Each issue mints a token and writes an audit line (as CP1-PORTAL-PAY's break m2 on #7188), so a client account gets
  *  ISSUES_PER_MINUTE issues of one agreement a minute (Sample), then 429 with nothing written. In this process. */
@@ -46,7 +49,7 @@ function issueAllowedNow(key: string, now = Date.now()): boolean {
 }
 
 /** One open agreement of the client's on a case (an agreement to-do). */
-export type PortalAgreement = { requestId: string; caseId: string; title: string; kind: "RETAINER" | "CONSULTATION" | "OTHER"; version: number; sentAt: string; expiresAt: string };
+export type PortalAgreement = { requestId: string; caseId: string; title: string; kind: (typeof KINDS)[number]; version: number; sentAt: string; expiresAt: string };
 
 /** The portal's own return address for a firm: its Home. Only a portal path, never an outside address. */
 export const portalHome = (firmKey: string) => `/portal/${encodeURIComponent(firmKey)}`;
@@ -79,8 +82,8 @@ export class PortalSigning {
   async todosOf(c: ClientContext, caseId: string): Promise<PortalAgreement[]> {
     return (await this.open(c, (await this.wonProspect(c, caseId)) ?? null)).map((x) => this.shape(caseId, x));
   }
-  private shape(caseId: string, x: { request: { id: string; documentKind: PortalAgreement["kind"]; documentVersion: number; sentAt: Date; expiresAt: Date }; title: string }): PortalAgreement {
-    return { requestId: x.request.id, caseId, title: x.title, kind: x.request.documentKind, version: x.request.documentVersion, sentAt: x.request.sentAt.toISOString(), expiresAt: x.request.expiresAt.toISOString() };
+  private shape(caseId: string, x: { request: { id: string; documentKind: string; documentVersion: number; sentAt: Date; expiresAt: Date }; title: string }): PortalAgreement {
+    return { requestId: x.request.id, caseId, title: x.title, kind: x.request.documentKind as PortalAgreement["kind"], version: x.request.documentVersion, sentAt: x.request.sentAt.toISOString(), expiresAt: x.request.expiresAt.toISOString() };
   }
 
   /** The client's open signature requests on the prospect, as (signer, request, title). */
@@ -89,7 +92,7 @@ export class PortalSigning {
     const now = this.now();
     const signers = await this.db.foSigner.findMany({
       where: { firmId: c.firmId, personId: c.personId, role: "CLIENT", signedAt: null, declinedAt: null,
-        request: { status: { in: [...OPEN] }, expiresAt: { gt: now }, ...(requestId ? { id: requestId } : {}) } },
+        request: { status: { in: [...OPEN] }, documentKind: { in: [...KINDS] }, expiresAt: { gt: now }, ...(requestId ? { id: requestId } : {}) } },
       include: { request: true }, orderBy: [{ request: { sentAt: "asc" } }, { id: "asc" }],
     });
     const out: { signerId: string; request: (typeof signers)[number]["request"]; title: string }[] = [];
@@ -98,10 +101,10 @@ export class PortalSigning {
       if (r.documentKind === "OTHER") {
         const d = await this.db.foSigningDocument.findFirst({ where: { firmId: c.firmId, id: r.documentId, prospectId }, select: { title: true } });
         if (d) out.push({ signerId: s.id, request: r, title: d.title });
-      } else {
+      } else if (r.documentKind === "RETAINER") {
         // A retainer's request is open only while it is the retainer's current version (an Edit's newer one replaces it).
         const ret = await this.db.foRetainer.findFirst({ where: { firmId: c.firmId, id: r.documentId, prospectId }, select: { currentVersion: true } });
-        if (ret && ret.currentVersion === r.documentVersion) out.push({ signerId: s.id, request: r, title: KIND_TITLE[r.documentKind] });
+        if (ret && ret.currentVersion === r.documentVersion) out.push({ signerId: s.id, request: r, title: RETAINER_TITLE });
       }
     }
     return out;

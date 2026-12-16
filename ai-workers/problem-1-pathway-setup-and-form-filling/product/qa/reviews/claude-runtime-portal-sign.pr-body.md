@@ -6,7 +6,7 @@ Migration: two nullable columns on `fo_signer` (front-office signing's own table
 
 **Plan.**
 1. Inside front-office signing, through its public interface (`api/src/front-office/signing/portal.ts`, `@PortalClient`):
-   * `GET /api/portal/cases/:id/agreements`: the client's own open signature requests on one of their cases. The case must be their own, its portal on and the case open (`ClientIdentity.case`). The requests are those of the case's won prospect (`case_client.prospect_id`): a retainer or consultation agreement still at its current version, or an uploaded document. The client's own `fo_person` must be a CLIENT signer who has not signed or declined, and the request still SENT or VIEWED and not expired.
+   * `GET /api/portal/cases/:id/agreements`: the client's own open signature requests on one of their cases. The case must be their own, its portal on and the case open (`ClientIdentity.case`). The requests are those of the case's won prospect (`case_client.prospect_id`): a retainer agreement still at its current version, or an uploaded document (a consultation agreement keeps its own page and emailed link: review finding 1). The client's own `fo_person` must be a CLIENT signer who has not signed or declined, and the request still SENT or VIEWED and not expired.
    * `POST /api/portal/cases/:id/agreements/:requestId/link`: a fresh link for the **same** request and version. Only its sha256 is kept (`fo_signer.portal_link_sha256`; a new issue replaces the portal's earlier one). One audit line `signing.portal_link_issued` as the client. The emailed link is untouched. The answer is the sign page's path with `?back=/portal/<firm key>`.
    * Anything else (another recipient's or client's request, signed, declined, replaced, expired, a portal-off or closed case, a malformed id) is the portal's one 404.
 2. The door (`door.ts`) opens a link by either hash, with every rule unchanged (code, consent, session, decline). A portal link offers no pay step (the portal's payment door is CP1-PORTAL-PAY), so it never binds an invoice.
@@ -34,13 +34,23 @@ Mutation: the `personId: c.personId` filter removed from `PortalSigning.open` (`
 
 Stop after 3 tries on any failing test. Used: `check_cp1_portal_sign.ts` 3 runs on 13 Dec (the test's own setup, never the code); `check_cp1_portal_sign_browser.ts` 3 runs on 16 Dec (two failures were the check's own: the to-do list folds after five, and a wrong heading expectation; never the code).
 
+## Review round 1 (head cd1bb884ed), each finding answered once
+* Reviewer 1, Important (a consultation agreement could be signed through the general door after its booking was cancelled): fixed. `PortalSigning.open` lists retainers and uploaded documents only; S8 proves a consultation request is not listed, is no to-do and gives the one 404 (the kind set on a stored row, a stand-in, said).
+* Reviewer 2 and breaker N2, Important (no retainer in the checks): fixed. S7 sends a retainer through FO-5's real routes, lists, issues, replaces it through the real Edit and resend (PATCH, then Send), and signs version 2 from its portal link. The real Edit cancels the old request itself, so the `currentVersion` comparison is a second guard that no real route can reach alone.
+* Reviewer 3, Important (the portal link's hash in the personal-data export): fixed. `person-export/services.ts` drops `portalLinkSha256`; `check_pf26_services_money_export.ts` seeds one and fails without the fix (18 passed, 1 failed), passes with it (19/19).
+* Breaker I1, Important (a long title made Home scroll sideways at 375 px): fixed. The door button wraps inside its row; browser B7 proves a 140-character title at 375 px and at 1024 px with 200 % zoom.
+* Reviewer nit 5 (S6's wording): fixed. Reviewer nit 4 (`data-todo-pay-failed` reused by Sign): left, the pay checks read that attribute. Reviewer nit 6 (one read per signer): left, a client has a handful of open agreements.
+* Breaker N1 (a second tab's Sign replaces the first tab's link; the first tab then reads "This link does not work." though its signature was recorded): left as a nit, for the Lead to row if wanted.
+* Reviewer's question, work left out: a closed case is refused in code (`prospectOf`), with no check of its own (the breaker tried it by hand: the one 404).
+
 ## Checks and results
-* `tests/check_cp1_portal_sign.ts` on an isolated copy (`zsh studio/tools/isolated.sh runtime_sign 4436 start --ttl 90 AI_LIVE=off PLATFORM_IDENTITY=local`): exit 0, **24/24**.
-* `tests/check_cp1_portal_sign_browser.ts` on the same copy, 1440 px and 375 px, axe WCAG 2.2 AA on Home and on the sign page: exit 0, **18/18**.
+* `tests/check_cp1_portal_sign.ts` on an isolated copy (`zsh studio/tools/isolated.sh runtime_sign 4436 start --ttl 90 AI_LIVE=off PLATFORM_IDENTITY=local`): exit 0, **28/28**.
+* `tests/check_cp1_portal_sign_browser.ts` on the same copy, 1440 px and 375 px, axe WCAG 2.2 AA on Home and on the sign page: exit 0, **20/20**.
+* `check_pf26_services_money_export.ts`: 19 passed, 0 failed.
 * Neighbours, unchanged: `check_cp1_portal_todo` 20/20, `check_cp1_portal_pay` 25/25, `check_cp1_portal_todo_browser` 14/14, `check_cp1_portal_pay_browser` 14/14 (the Pay button now shares its code with Sign).
 * `tests/check_fo6*`, unchanged, after the merge of main:
   * standalone (`tsx --tsconfig studio/api/tsconfig.json`): `check_fo6_signing` 47, `_signing_api` 71, `_signing_port` 17, `_door_code` 24, `_fake_page` 18/18, `_4d_signed_downloads` 25, `check_fo6d_any_document` 42, `check_fo6j_sign_then_pay` 58, `check_fo6v_adapter` 54, `check_fo6v_bind` 30: each exit 0, 0 failed.
-  * on fresh isolated copies: the row's two checks twice, each on its own fresh copy (4436, then 4437): `check_cp1_portal_sign` 24/24 and `check_cp1_portal_sign_browser` 18/18 both times, exit 0; `check_fo6_door` 42/42 (4438); `check_fo6cs_signing_page_browser` and `check_fo6j_pay_step_browser` (4439): running at this push, result in the Hand-over comment.
+  * on fresh isolated copies: the row's two checks twice, each on its own fresh copy (4436, then 4437): at the round-1 head `check_cp1_portal_sign` 24/24 and `check_cp1_portal_sign_browser` 18/18 both times, exit 0; `check_fo6_door` 42/42 (4438); `check_fo6cs_signing_page_browser` 86/86 and `check_fo6j_pay_step_browser` 40/40 (4439). The final head's two fresh runs are in the Hand-over comment.
 * `product/tools/check-migration-additive.sh`: 59 passed, 0 failed. `graph.mjs --check`: exit 0. `count-any.mjs`: 413, the base's 413.
 * `run-suites.sh --changed origin/main..HEAD`: selects ALL (a shared contract, `contracts/portal-todos.ts`), so only the suites of the touched files were run here, by their usage lines (above); the PR's check runs the rest.
 
