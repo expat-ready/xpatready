@@ -249,7 +249,7 @@ function TasksBody() {
           <div className="flex flex-wrap items-end gap-3" data-tasks-filters>
             {tab === "mine" ? <div role="group" aria-label="Whose tasks" className="flex rounded-lg border border-border p-0.5">
               {(["to", "by"] as const).map((w) => { const on = (sp.get("who") ?? "to") === w; return <button key={w} type="button" aria-pressed={on} data-tasks-who={w} onClick={() => filter("who", w === "to" ? null : w)}
-                className={cn("min-h-9 rounded-md px-3 text-sm outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50", on ? "bg-primary/10 font-medium text-text-link" : "text-text-muted")}>{w === "to" ? COPY.to : COPY.by}</button>; })}
+                className={cn("min-h-9 rounded-lg px-3 text-sm outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50", on ? "bg-primary/10 font-medium text-text-link" : "text-text-muted")}>{w === "to" ? COPY.to : COPY.by}</button>; })}
             </div> : null}
             <label className="flex min-h-9 items-center gap-2 text-sm"><input type="checkbox" className="size-4" checked={sp.get("due") === "today"} onChange={(e) => filter("due", e.target.checked ? "today" : null)} data-tasks-due-today />{COPY.dueToday}</label>
             <Field label="Priority"><Select value={sp.get("priority") ?? ""} onChange={(e) => filter("priority", e.target.value || null)} data-tasks-priority><option value="">Any</option>{PRIORITIES.map((p) => <option key={p} value={p}>{PRIORITY_WORDS[p]}</option>)}</Select></Field>

@@ -1,6 +1,6 @@
 // The visual system's shared parts (W1-visual-system, founder 27 Oct; VS-1…VS-9): level marks, the Trail and the
 // Pathway accent stripe, used by Program structure and Immigration programs (and S3–S7 from the start). Level colours
-// come from styles/levels.css; status keeps its own chips (components/status.tsx).
+// come from the token file (--color-lv*, --color-pw-accent-*; PL-22c); status keeps its own chips (components/status.tsx).
 import { Tip } from "@/components/status";
 import { cn } from "@/lib/utils";
 
@@ -31,7 +31,7 @@ export function LevelMark({ level, tip = true, className }: { level: LevelName; 
 }
 
 /** The Pathway accent stripe (VS-9): one of four Sample accents by the Pathway's place in its tab. */
-export const pathwayAccent = (index: number) => `var(--pw-accent-${(Math.max(0, index) % 4) + 1})`;
+export const pathwayAccent = (index: number) => `var(--color-pw-accent-${(Math.max(0, index) % 4) + 1})`;
 
 /** One Trail wherever a combination is named (VS-3): the context in level colours, the identity (Category ›
  *  Sub-category) navy and kept together, wrapping whole onto a second line, never cut. parts: Pathway type ›
