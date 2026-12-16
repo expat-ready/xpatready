@@ -67,7 +67,7 @@ export function RunCard({ runId, className, onEnded, onDismiss }: { runId: strin
           <li key={s.n} className="flex gap-2" data-step={s.kind} data-step-status={s.status}>
             <span className="mt-0.5 shrink-0">{STEP_ICON[s.status] ?? <CircleDashed className="size-4 text-text-muted" aria-hidden />}</span>
             <div className="min-w-0">
-              <p><span className="sr-only">{STEP_WORD[s.status] ?? s.status}: </span>{s.label}{s.uses === "ai" ? <Tip tip="This step calls AI. Its answer is checked by rules and by a second AI round that does not see the first answer."><span tabIndex={0} className="ml-2 inline-flex items-center gap-1 rounded bg-[#7c3aed]/12 px-1.5 text-xs text-[#6d28d9] dark:text-[#c4b5fd]"><Sparkles className="size-3" aria-hidden />AI</span></Tip> : <span className="ml-2 text-xs text-text-muted">rules · US$0</span>}
+              <p><span className="sr-only">{STEP_WORD[s.status] ?? s.status}: </span>{s.label}{s.uses === "ai" ? <Tip tip="This step calls AI. Its answer is checked by rules and by a second AI round that does not see the first answer."><span tabIndex={0} className="ml-2 inline-flex items-center gap-1 rounded bg-ai/12 px-1.5 text-xs text-text-ai"><Sparkles className="size-3" aria-hidden />AI</span></Tip> : <span className="ml-2 text-xs text-text-muted">rules · US$0</span>}
                 {s.counts ? <span className="ml-2 tabular-nums text-text-muted">{s.counts.done} of {s.counts.total} {s.counts.unit}</span> : null}
                 {s.usd > 0 ? <span className="ml-2 tabular-nums text-text-muted">US${s.usd.toFixed(2)}</span> : null}</p>
               {s.message && s.status !== "WAITING" ? <p className="text-text-muted">{s.message}</p> : null}

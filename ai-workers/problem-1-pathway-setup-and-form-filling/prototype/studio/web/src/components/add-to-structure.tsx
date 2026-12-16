@@ -335,15 +335,15 @@ function NameField({ level, label, value, options, isNew, underNew, enabled, inp
           <ul id={`${id}-list`} role="listbox" aria-label={`${label} names`} className="absolute z-[70] mt-1 max-h-56 w-full overflow-y-auto rounded-lg border border-border bg-surface-raised p-1 text-sm shadow-lg">
             {shown.map((n, i) => (
               <li key={n.key} id={`${id}-o${i}`} role="option" aria-selected={i === active} onMouseDown={(e) => { e.preventDefault(); choose(n); }}
-                className={cn("flex cursor-pointer items-center gap-2 rounded-md px-2 py-1.5", i === active ? "bg-text/5" : "hover:bg-text/5")}>{n.label}{n.retired ? <span className="text-xs text-text-muted">(retired)</span> : null}</li>
+                className={cn("flex cursor-pointer items-center gap-2 rounded-lg px-2 py-1.5", i === active ? "bg-text/5" : "hover:bg-text/5")}>{n.label}{n.retired ? <span className="text-xs text-text-muted">(retired)</span> : null}</li>
             ))}
             {typedNew && error ? (
               // The name breaks a rule: the list says so where "Add …" would be, so the note is never hidden (review of #867).
               <li id={`${id}-o${shown.length}`} role="option" aria-selected={false} aria-disabled="true" onMouseDown={(e) => e.preventDefault()} data-add-refused
-                className="flex items-center gap-2 rounded-md px-2 py-1.5 text-text-danger">{error}</li>
+                className="flex items-center gap-2 rounded-lg px-2 py-1.5 text-text-danger">{error}</li>
             ) : typedNew ? (
               <li id={`${id}-o${shown.length}`} role="option" aria-selected={active === shown.length} onMouseDown={(e) => { e.preventDefault(); setShow(false); onNext(); }} data-add-new
-                className={cn("flex cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 text-text-link", active === shown.length ? "bg-text/5" : "hover:bg-text/5")}>
+                className={cn("flex cursor-pointer items-center gap-2 rounded-lg px-2 py-1.5 text-text-link", active === shown.length ? "bg-text/5" : "hover:bg-text/5")}>
                 Add “{value.trim()}” <span className="rounded bg-primary/10 px-1 text-xs font-semibold">New</span>
               </li>) : null}
           </ul>) : null}

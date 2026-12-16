@@ -200,7 +200,7 @@ function GatesForm({ id, read, taken, waiting, close, reload }: { id: string; re
               {errors[`gates.${i}.source`] ? <p className="text-xs text-text-danger" role="alert" data-gate-source-error={i}>{errors[`gates.${i}.source`]}</p> : null}
               {r.key ? <FoldOut className="text-xs text-text-muted" summary="Details">Key: <span className="mono">{r.key}</span> (kept when the label changes; tests and earlier checks name it)</FoldOut> : null}
               {r.confirm ? (
-                <div className="flex flex-wrap items-center gap-2 rounded-md bg-danger/10 px-3 py-2 text-xs" role="group" aria-label={`Remove ${r.label || `gate ${i + 1}`}?`} data-gate-confirm>
+                <div className="flex flex-wrap items-center gap-2 rounded-lg bg-danger/10 px-3 py-2 text-xs" role="group" aria-label={`Remove ${r.label || `gate ${i + 1}`}?`} data-gate-confirm>
                   <span>Remove "{r.label || `gate ${i + 1}`}"? Cases already open keep it; cases opened after this change is released do not. A test that expects this gate fails until its expected values change.</span>
                   <Button size="sm" variant="destructive" onClick={() => { setDirty(true); setErrors({}); setRows((rs) => rs.filter((x) => x.uid !== r.uid)); focusAdd(); }}>Remove</Button>
                   <Button size="sm" variant="ghost" autoFocus onClick={() => set(r.uid, { confirm: false })}>Keep</Button>
