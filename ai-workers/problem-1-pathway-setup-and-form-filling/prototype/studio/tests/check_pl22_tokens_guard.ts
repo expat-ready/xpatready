@@ -21,7 +21,6 @@ const ok = (name: string, cond: boolean, detail?: unknown) => { if (cond) pass++
 /** Areas not yet swept, with what each held on main f3a322b56 after PL-22b (this guard's own scan). Never raise a
  *  number; delete the line in the PR that sweeps the area. A file outside these areas must read 0. */
 export const LEFT: Record<string, { hex: number; radius: number }> = {
-  "runtime/": { hex: 5, radius: 18 },
   "modules/front-office/": { hex: 16, radius: 26 },
   "modules/front-door/": { hex: 0, radius: 1 },
   "modules/platform/": { hex: 9, radius: 14 },
@@ -62,12 +61,18 @@ console.log(`      left to sweep: ${Object.entries(now.left).map(([a, v]) => `${
 const page = (cls: string) => `export const P = () => <div className="${cls}">x</div>;`;
 ok("PL-22c 2 mutation: a planted #123456 in a page fails the guard", judge([["pages/x.tsx", page("text-[#123456]")]]).swept.length === 1);
 ok("PL-22c 2 mutation: a planted rounded-md in a page fails the guard", judge([["pages/x.tsx", page("rounded-md")]]).swept.length === 1);
-ok("PL-22c 2 mutation: a planted rounded-md in App.tsx or a shared component fails the guard", judge([["App.tsx", page("rounded-md")], ["components/x.tsx", page("bg-[#fff]")]]).swept.length === 2);
-const grown = judge([...all, ["runtime/zz-planted.tsx", page("rounded-md")]]);
-ok("PL-22c 2 mutation: one more off-token radius in an area still to sweep fails the guard", grown.rose.some((r) => r.startsWith("runtime/")), grown.rose);
-const oneFile = all.find(([f, t]) => f.startsWith("runtime/") && t.includes("rounded-md"))?.[0];
-const cut = judge(all.map(([f, t]) => [f, f === oneFile ? t.replace("rounded-md", "rounded-lg") : t] as [string, string]));
-ok("PL-22c 2 fail case: one off-token radius removed from an area still to sweep, with LEFT not lowered, fails the guard", !!oneFile && cut.fell.some((r) => r.startsWith("runtime/")), cut.fell);
+ok("PL-22c 2 mutation: a planted rounded-md in App.tsx and a planted hex in a shared component each fail the guard", judge([["App.tsx", page("rounded-md")], ["components/x.tsx", page("bg-[#fff]")]]).swept.length === 2);
+// The rise and fall cases use the first area still to sweep that has a rounded-md in a file (the last part, with LEFT
+// empty, skips them: nothing is left to rise or fall).
+const oneFile = all.find(([f, t]) => areaOf(f) && t.includes("rounded-md"))?.[0], oneArea = oneFile && areaOf(oneFile);
+if (oneArea) {
+  const grown = judge([...all, [`${oneArea}zz-planted.tsx`, page("rounded-md")]]);
+  ok(`PL-22c 2 mutation: one more off-token radius in an area still to sweep (${oneArea}) fails the guard`, grown.rose.some((r) => r.startsWith(oneArea)), grown.rose);
+  const cut = judge(all.map(([f, t]) => [f, f === oneFile ? t.replace("rounded-md", "rounded-lg") : t] as [string, string]));
+  ok(`PL-22c 2 fail case: one off-token radius removed from an area still to sweep (${oneArea}), with LEFT not lowered, fails the guard`, cut.fell.some((r) => r.startsWith(oneArea)), cut.fell);
+}
+const sweptBack = judge([...all, ["runtime/zz-planted.tsx", page("rounded-md")], ["runtime/zz-planted2.tsx", page("text-[#123456]")]]);
+ok("PL-22c 2 mutation (part 2): runtime/ is swept, so a planted rounded-md or #123456 there fails the guard", sweptBack.swept.filter((s) => s.startsWith("runtime/")).length === 2, sweptBack.swept);
 const M2: Record<string, [string, string]> = {
   "WebkitBorderRadius: 6": ["pages/x.tsx", `const s = { WebkitBorderRadius: 6 };`],
   "-webkit-border-radius in CSS": ["pages/x.css", `.a { -webkit-border-radius: 6px; }`],
@@ -82,6 +87,7 @@ const m2Missed = Object.entries(M2).filter(([, [f, s]]) => judge([[f, s]]).swept
 ok("PL-22c 2 fail case: the breaker's round 1 forms (-webkit- radius, a radius set by assignment or setProperty, .cjs/.mts/.scss files) are each found once", m2Missed.length === 0, m2Missed);
 ok("PL-22c 2: a radius set by assignment or setProperty to a token is not counted", judge([["pages/x.ts", `el.style.borderRadius = "var(--er-radius-md)"; el.style.setProperty("border-radius", "var(--er-radius-sm)");`]]).swept.length === 0);
 ok("PL-22c 2: the generated tokens.css is not read (its colours are the token file's)", judge([["styles/tokens.css", ":root{--a:#123456}"]]).swept.length === 0 && !judge([["styles/tokens.css", ":root{--a:#123456}"]]).left["styles/"]);
+ok("PL-22c 2 (part 2): a .scss // line comment naming a colour is not code; a URL's // does not hide the colour after it", judge([["pages/x.scss", "// was #123456\n.a { color: red; } // and #654321"]]).swept.length === 0 && judge([["pages/x.scss", ".a { background: url(https://x.test/a.png); color: #123456; }"]]).swept.length === 1);
 ok("PL-22c 2: a comment naming a colour or a radius is not code", judge([["pages/x.tsx", "// was #7c3aed and rounded-md\nexport const a = 1;"]]).swept.length === 0);
 ok("PL-22c 2: the shared scan still finds PL-22b's forms (hex joined by _, a one-corner radius in code)", rawHex("x.tsx", `const a = "shadow-[0_0_0_1px_#7c3aed]";`) === 1 && offTokenRadii("x.tsx", `const s = { borderTopLeftRadius: 6 };`).length === 1);
 

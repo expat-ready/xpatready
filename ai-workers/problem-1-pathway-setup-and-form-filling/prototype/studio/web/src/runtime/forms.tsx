@@ -91,7 +91,7 @@ function OnlineRow({ caseId, f }: { caseId: string; f: CaseOnlineForm }) {
       <p className="text-sm text-text-muted">{f.title}, for {f.people.join(", ")}. It is filed online: the case officer types it into the IRCC account from its answer sheet{f.pdf_copy ? "; a PDF copy, not for filing, is listed with the forms above." : `. ${f.why_no_copy ?? ""}`}</p>
       {items.length ? (
         <p className="mt-1.5 flex flex-wrap gap-2" data-sheet-links>
-          {items.map((i) => <Link key={i.id} to={sheetPath(caseId, i.id)} className="inline-flex items-center gap-1 rounded-md border border-border bg-surface px-2 py-1 text-sm font-medium text-text-link hover:bg-surface-raised" data-sheet-link={i.id}><FileText className="size-3.5" aria-hidden />Open answer sheet: {f.form} for {i.person}<span className="sr-only">, </span><span className="font-normal text-text-muted" data-sheet-state={i.state}>· {STATE_WORDS[i.state]?.[0] ?? i.state}</span></Link>)}
+          {items.map((i) => <Link key={i.id} to={sheetPath(caseId, i.id)} className="inline-flex items-center gap-1 rounded-lg border border-border bg-surface px-2 py-1 text-sm font-medium text-text-link hover:bg-surface-raised" data-sheet-link={i.id}><FileText className="size-3.5" aria-hidden />Open answer sheet: {f.form} for {i.person}<span className="sr-only">, </span><span className="font-normal text-text-muted" data-sheet-state={i.state}>· {STATE_WORDS[i.state]?.[0] ?? i.state}</span></Link>)}
         </p>
       ) : prep.isError ? <p className="mt-1 text-sm text-text-danger">Its answer sheet could not be found: {(prep.error as Error).message}</p> : null}
     </li>

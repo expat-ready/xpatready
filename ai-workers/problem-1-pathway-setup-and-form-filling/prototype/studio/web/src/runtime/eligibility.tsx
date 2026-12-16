@@ -85,7 +85,7 @@ export function outcomeTip(r: Result | undefined): string {
 const OUT_OF_DATE_TIP = "A fact this check read has changed since it ran.";
 /** A pill with help on keyboard focus: a focusable span (the shared Pill passes no tabIndex) and its own provider, as
  *  StandIn does (the case page has none above the card). */
-const Help = ({ tip, children }: { tip: string; children: React.ReactElement }) => <TipProvider><Tip focusable tip={tip}><span data-help className="inline-flex rounded-md outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50">{children}</span></Tip></TipProvider>;
+const Help = ({ tip, children }: { tip: string; children: React.ReactElement }) => <TipProvider><Tip focusable tip={tip}><span data-help className="inline-flex rounded-lg outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50">{children}</span></Tip></TipProvider>;
 
 /** Review M1 on 2572b9b0 (WCAG 2.4.3): after an action, focus goes back to the button that started it, or to the
  *  result's heading when that button is gone or switched off (Run case check becomes Run again; Mark reviewed

@@ -46,7 +46,12 @@ const tokenValue = (e: ts.Expression) => (ts.isStringLiteral(e) || ts.isNoSubsti
  *  run time (`rounded-${s}`, "rounded-" + "md") is not resolved: a code check cannot know its value. */
 export function scanFile(file: string, text: string): { radii: string[]; hex: string[] } {
   const radii: string[] = [], hex: string[] = [];
-  if (/\.s?css$/.test(file)) { const t = text.replace(/\/\*[\s\S]*?\*\//g, ""); scanString(t, radii, hex); return { radii, hex }; }
+  if (/\.s?css$/.test(file)) {
+    let t = text.replace(/\/\*[\s\S]*?\*\//g, "");
+    // .scss also has // line comments (PL-22c round 2 Nit); a // right after ":" is a URL's (url(https://…)), so it stays.
+    if (file.endsWith(".scss")) t = t.replace(/(^|[^:])\/\/[^\n]*/gm, "$1");
+    scanString(t, radii, hex); return { radii, hex };
+  }
   const src = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true, /\.[jt]sx$/.test(file) ? ts.ScriptKind.TSX : /\.[cm]?js$/.test(file) ? ts.ScriptKind.JS : ts.ScriptKind.TS);
   const walk = (n: ts.Node) => {
     if (ts.isStringLiteral(n) || ts.isNoSubstitutionTemplateLiteral(n) || ts.isTemplateHead(n) || ts.isTemplateMiddle(n) || ts.isTemplateTail(n) || ts.isJsxText(n)) scanString(n.text, radii, hex);
