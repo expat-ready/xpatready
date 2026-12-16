@@ -47,7 +47,16 @@ export const readResidue = (file = RESIDUE_NAMES): RegExp[] =>
 export const residueHit = (name: string, pats: RegExp[]) => pats.some((p) => p.test(name));
 const nameOf = (p: { givenNames: string | null; familyName: string | null } | null) => [p?.givenNames, p?.familyName].filter(Boolean).join(" ");
 
-export type GoldenCheck = { valuedStages: string[]; submitted: number; filings: number; residueLeft: string[]; twiceAsClient: string[]; thinCase: ThinCase; ok: boolean; outOfDate?: string[]; readiness?: FamilyReadiness };
+export type GoldenCheck = { valuedStages: string[]; submitted: number; filings: number; residueLeft: string[]; twiceAsClient: string[]; thinCase: ThinCase; familyClient: FamilyClient; ok: boolean; outOfDate?: string[]; readiness?: FamilyReadiness };
+
+// ---- GOLDEN-PRIYA-WON (QA-1362): the family whose case the film opens is a won, signed client. The case page names the
+// case's client (client_record), Clients holds that client with its won prospect (prospect_id) and the case, and the
+// Prospects board shows that prospect on a WON stage ("Won – client") with its retainer Signed: one status on all three.
+export type FamilyClient = { caseNumber: string | null; client: string | null; prospect: string | null; stage: string | null; retainer: string | null; won: boolean };
+/** Won and signed: the client came from a prospect, now on a WON stage, whose retainers include a Signed one. */
+export function wonAndSigned(f: { prospect: string | null; stageKind: string | null; retainers: string[] }): boolean {
+  return !!f.prospect && f.stageKind === "WON" && f.retainers.includes("SIGNED");
+}
 
 // ---- QA-1307: one client record per person on the Clients page (FO-8: a won prospect is the person's client; a case
 // opened for that person reuses it, CS-K1). A person is the same person when two records share their front-office person,
@@ -194,10 +203,26 @@ export async function checkGolden(db: PrismaClient, workspaceId: string, familyC
       for (const [id, c] of by) if (c.submitted > best.submitted || (c.submitted === best.submitted && c.filings > best.filings)) { best = c; bestCase = id; }
     });
   }
-  const base = valuedStages.length >= MIN_VALUED_STAGES && best.submitted >= MIN_SUBMITTED && residueLeft.length === 0 && twice.length === 0 && thinCase.opened;
+  const familyClient = await familyClientOf(db, workspaceId, file.firmKey, bestCase);
+  const base = valuedStages.length >= MIN_VALUED_STAGES && best.submitted >= MIN_SUBMITTED && residueLeft.length === 0 && twice.length === 0 && thinCase.opened && familyClient.won;
   // QA-1081: without the routes (a unit read) the two reads are not made and say so; the server always makes them.
   const fam = read && bestCase ? await readFamily(read, bestCase) : null;
-  return { valuedStages, ...best, residueLeft, twiceAsClient: twice, thinCase, ...(fam ?? {}), ok: base && (!read || (!!fam && familyReads(fam))) };
+  return { valuedStages, ...best, residueLeft, twiceAsClient: twice, thinCase, familyClient, ...(fam ?? {}), ok: base && (!read || (!!fam && familyReads(fam))) };
+}
+
+/** GOLDEN-PRIYA-WON: the family case's client, as the case page, Clients and the Prospects board read it, in the firm. */
+export async function familyClientOf(db: PrismaClient, workspaceId: string, firmKey: string, caseId: string | null): Promise<FamilyClient> {
+  const none: FamilyClient = { caseNumber: null, client: null, prospect: null, stage: null, retainer: null, won: false };
+  const firmId = caseId ? await firmIdByKey(db, firmKey) : null;
+  if (!firmId || !caseId) return none;
+  return withFirm(firmId, async () => {
+    const kase = await db.case.findFirst({ where: { id: caseId, workspaceId, firmKey }, select: { caseNumber: true, client: { select: { clientNumber: true, displayName: true, prospectId: true } } } });
+    const c = kase?.client ?? null;
+    const p = c?.prospectId ? await db.foProspect.findFirst({ where: firmScope(firmId, { id: c.prospectId }), select: { number: true, stage: { select: { label: true, kind: true } } } }) : null;
+    const retainers = p ? (await db.foRetainer.findMany({ where: firmScope(firmId, { prospectId: c!.prospectId!, kind: "RETAINER" as const }), select: { status: true } })).map((r) => r.status as string) : [];
+    return { caseNumber: kase?.caseNumber ?? null, client: c ? `${c.displayName} (CL-${String(c.clientNumber).padStart(5, "0")})` : null, prospect: p?.number ?? null,
+      stage: p?.stage.label ?? null, retainer: retainers.includes("SIGNED") ? "SIGNED" : retainers[0] ?? null, won: wonAndSigned({ prospect: p?.number ?? null, stageKind: p?.stage.kind ?? null, retainers }) };
+  });
 }
 
 /** QA-1307: the firm's first person client named `name` (as the Clients page shows it: spaces and letter case aside), or null. */
