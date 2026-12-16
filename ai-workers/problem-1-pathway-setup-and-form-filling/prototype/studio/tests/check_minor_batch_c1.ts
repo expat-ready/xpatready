@@ -22,11 +22,13 @@ type Q = { subjectId: string; fact: string; options: { key: string; label: strin
 // Setup: Visitor visa on this copy, unless it has it already (a fresh copy from run-suites.sh does not).
 const hasVv = () => { try { return !!sql(`select id from combination where combination_key='vv.single'`); } catch { return false; } };
 if (!hasVv()) {
-  const tsx = join(import.meta.dirname, "..", "node_modules", ".bin", "tsx");
-  for (const step of [join(import.meta.dirname, "runtime", "setup_visitor_visa.ts"), join(import.meta.dirname, "..", "acceptance", "lib", "setup_vv_m3.ts")]) {
-    try { execFileSync(tsx, ["--tsconfig", join(import.meta.dirname, "..", "api", "tsconfig.json"), step, String(PORT), DB], { stdio: ["ignore", "ignore", "inherit"], timeout: 900_000 }); }
-    catch { console.error(`STOP  ${step.split("/").pop()} did not configure Visitor visa on this copy`); process.exit(2); }
-  }
+  const tsx = join(import.meta.dirname, "..", "node_modules", ".bin", "tsx"), cfg = join(import.meta.dirname, "..", "api", "tsconfig.json");
+  const step = (f: string) => execFileSync(tsx, ["--tsconfig", cfg, f, String(PORT), DB], { stdio: ["ignore", "ignore", "inherit"], timeout: 900_000 });
+  try { step(join(import.meta.dirname, "runtime", "setup_visitor_visa.ts")); }
+  catch { console.error("STOP  setup_visitor_visa.ts did not configure Visitor visa on this copy"); process.exit(2); }
+  // setup_vv_m3.ts exits 1 by design while its not-built lines (M3-0, M3-8) fail; the steps below check what they need.
+  try { step(join(import.meta.dirname, "..", "acceptance", "lib", "setup_vv_m3.ts")); } catch { /* see above */ }
+  if (!hasVv()) { console.error("STOP  Visitor visa is not on this copy after its setup"); process.exit(2); }
 }
 
 const c = await openCase(needVisitorVisa(), [{ role: "principal", name: "Sample Client A", dob: yearsAgo(40) }] as Parameters<typeof openCase>[1]);
