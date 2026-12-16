@@ -40,6 +40,12 @@ The fresh whole-head review of d6bc3c449f said Changes (1 Important, 3 Nit). Eac
 * After the fix, with `run-suites.sh --only`: `check_pf5_signup_billing.ts` 107 passed, 0 failed; `check_pf16_plan_change_browser.ts` 34/34; `check_film_firm_pages_browser.cjs` 24 passed, 0 failed (exit 0). Typecheck: no new errors (15 known); eslint on the changed files: exit 0.
 * After the fixes, each on a fresh isolated copy (web rebuilt): row check on a golden copy :4445 **24 passed, 0 failed** (exit 0; the 14 earlier lines and the 10 new ones, at 1440 and 390 px); `check_pf16_plan_change_browser.ts` :4461 34/34; `check_adopt13_settings_hub_browser.ts` :4462 45/45; `check_ir4_firm_ready_browser.ts` :4463 26/26 (all exit 0). Typecheck: no new errors (15 known); eslint on the changed files: exit 0.
 
+## Round 6 (Lead 4, 09:0x IST 16 Dec: merge main, one radius token)
+* Merge batch run 49698483816 (#7278 with #7245) failed PL-22c's token guard: `PL-22c 1: modules/platform/ hex 9/9, radius 15/14`. #7245 lowered the cap for `modules/platform/` to 14, and this PR's plan-change "off" line (`billing-page.tsx`, `data-change-off`) carried a raw `rounded-md`.
+* Merged origin/main (no conflict). Then `tsx studio/tests/check_pl22_tokens_guard.ts` failed first (exit 1, 14 passed, 1 failed, the same line as CI).
+* Fix (1 line): `rounded-md` becomes `rounded-lg`, the 8 px token #7245's sweep uses for the same swap. Guard after the fix: 15 passed, 0 failed (exit 0).
+* The PR's own checks after the fix, each on a fresh isolated copy (web rebuilt), `run-suites.sh --only`: `check_film_firm_pages_browser.cjs` 24 passed, 0 failed (golden copy, 1440 and 390 px); `check_pf16_plan_change_browser.ts` 34/34; `check_pf5_signup_billing.ts` 107/107; `check_ir4_firm_ready_browser.ts` 26/26 (exit 0). Web typecheck: 0 errors. eslint on `billing-page.tsx`: the same 6 errors as main's copy of the file (React ref rules on lines this PR does not touch); none new.
+
 ## Plan
 1. Duplicate check, the bug rows, the code (done). 2. QA-1308 page and Home (done). 3. QA-1312 Home and seed (done). 4. QA-1315 menu config and labels (done). 5. This row's check `tests/check_film_firm_pages_browser.cjs` on an isolated golden copy at 1440 and 390 px, and the touched checks each on its own isolated copy (done, below). 6. Mutation. 7. `run-suites.sh --changed`, `graph.mjs --check`, `count-any.mjs`. 8. Fresh exact-head review, then the hand-over; no commit after it.
 

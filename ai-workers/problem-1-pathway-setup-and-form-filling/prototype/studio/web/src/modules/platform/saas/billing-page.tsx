@@ -188,7 +188,7 @@ function Summary() {
         {portalButton || cardButton || changeOpen ? (
           <div className="mt-4 flex flex-col gap-2">
             <div className="flex flex-wrap gap-2">{portalButton}{changeOpen}{cardButton}</div>
-            {changeOpen && off ? <p ref={offLine} tabIndex={-1} className="rounded-md text-xs text-text-muted outline-none focus-visible:ring-2 focus-visible:ring-ring" data-change-off>{off}</p> : null}
+            {changeOpen && off ? <p ref={offLine} tabIndex={-1} className="rounded-lg text-xs text-text-muted outline-none focus-visible:ring-2 focus-visible:ring-ring" data-change-off>{off}</p> : null}
             <p className="text-xs text-text-muted">{WORDS.hint}</p>
             {canCard && !canPortal ? <p className="text-xs text-text-muted" data-admin-only>{WORDS.adminOnly}</p> : null}
           </div>
