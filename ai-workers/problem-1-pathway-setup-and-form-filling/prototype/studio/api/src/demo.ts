@@ -593,8 +593,14 @@ export class Demo implements OnModuleInit {
     try { return await this.wipe(actor); } finally { this.loading = false; }
   }
 
-  /** Reset's work, once the one-at-a-time claim is held (by reset, or by resetToSix for its whole run). */
-  private async wipe(actor: Actor) {
+  /** Reset's work, once the one-at-a-time claim is held (by reset, or by resetToSix for its whole run).
+   *  RESET-POLL-WINDOW (Lead 4 on #7278; AUD-1a DW3 in merge batch 49694463589): FO-8's won-prospect poll is held for the
+   *  whole of it, up to and including its closing `reset` line, so no poll run writes a client or its catch-up line inside
+   *  the reset while the seeds run (Sample firm settings, IR-2c's front office, PL-18). The deletes' own hold
+   *  (RESET-CASE-CLIENT) nests inside. No seed waits on the poll: the first run after the reset makes the won prospect's client. */
+  private wipe(actor: Actor) { return this.wonPollHeld(() => this.wipeHeld(actor)); }
+
+  private async wipeHeld(actor: Actor) {
     if (!isDemoWorkspace()) fail(DEMO_ONLY, HttpStatus.CONFLICT);   // every caller checks it; the wipe never runs on a real workspace
     await seedSampleFirmsAsDemo(this.db); forgetFirmIds();   // CS-W1 part 1: both Sample firms exist in platform_firm before and after a reset (PF-3's idempotent seed, PF-12's demo bypass)
     const workspaceId = await this.ws.id();
