@@ -162,7 +162,7 @@ const keptTabs = async (p: Page) => p.evaluate((k) => ((JSON.parse(sessionStorag
   await settle(p, "/content", (u) => u.pathname === "/content");
   const h1 = await p.getByRole("heading", { level: 1, name: "Content" }).waitFor({ timeout: 15_000 }).then(() => true, () => false);
   ok("IR-12 BR-1b pass: a fresh browser at /content is the Configuration author on Content (P-484 (3))", h1 && await p.locator("[data-front-door]").count() === 0);
-  ok("IR-12 BR-4: the menu's Content links to /content", await p.getByRole("link", { name: "Content" }).first().getAttribute("href") === "/content");
+  ok("IR-12 BR-4: the menu's Content links to /content", await p.locator("[data-menu-column]").getByRole("link", { name: "Content", exact: true }).getAttribute("href") === "/content");
   for (const a of ["/structure", "/review", "/library/fields", "/library/forms", "/release", "/releases", "/ai", "/activity", "/start"]) {
     await settle(p, a, (u) => u.pathname === a);
     ok(`IR-12 BR-4 pass: the old Content address ${a} still opens Content`, path(p) === a && await p.locator('[data-where="studio"]').count() === 1 && await p.locator("[data-not-found]").count() === 0, path(p));

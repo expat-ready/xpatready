@@ -1,4 +1,4 @@
-Title: screens: C11.10, BK-3 — QA-1303: one on-screen name, "Content" (home, menu, tab titles, place line, Back links), and no "Content →" from the firm's case pages
+Title: screens: C11.10, BK-3 — QA-1303: one on-screen name, "Content" (home, menu, tab titles, place line, Back links), and no "Content →" from the firm's case pages (shared: contracts/runtime.ts, one sentence changed)
 Base: main · Head: claude/screens-content-one-name · Draft
 
 **What and why.** FILM-CONFIGURATOR, second part (the tech lead's row, Lead 3, 15 Dec; Lead 4's answer on #7276, comment 7743882722, option (a)): **QA-1303 is resolved by P-926: the on-screen name is Content.** PRODUCT §4 (P-926, kept by P-984) says the module shows as "ExpatReady · Content" and "Pathway Configurator" is an internal name only. The bug's "one name" is met by making every on-screen name of the module "Content". The case pages' "Content →" link was left for later in #7276 and waited for #7272 (merged 16 Dec, 05:07 UTC); it is in this PR.
@@ -9,8 +9,9 @@ Base: main · Head: claude/screens-content-one-name · Draft
 1. `web/src/App.tsx`: the menu item and the not-found page's Back ("Back to Content"). `web/src/components/where.ts`: the home's crumb and the combination pages' first crumb (the address-only line). `web/src/pages/combination.tsx`: the place line's first crumb and Back. `web/src/pages/programs.tsx`: the home's h1.
 2. Sentences that name the page, now "Content": `structure.tsx` (Back, intro, tips, the "Added …" note), `to-review.tsx` (the empty state and its button), `release.tsx` (Back links), `start.tsx` ("Continue to Content"), `ai.tsx` (empty state) and `add-to-structure.tsx` (the preview line). The same words were changed in code comments (levels.tsx, start-setup.tsx, programs.tsx, to-review.tsx).
 3. `web/src/components/frame.tsx` WhereLine: the case area's other-area link only for `isStudioPerson(me)`, always "Content". The Studio's "Cases (as Case officer) →" is unchanged.
-4. `tools/demo-smoke.mjs`: its first screen waits for the h1 "Content".
-5. Tests: new `tests/check_qa1303_content_one_name_browser.cjs`. 45 test and acceptance files named the old words (most in step labels); all now say "Content". Three suites pinned the old link and now pin the new rule:
+4. `contracts/runtime.ts` `notReadyForCases` (**the runtime area's file**, named in the title; one sentence, no logic): firm staff read it in the New case list and in a refused case's 409, and it said "to fix in Immigration programs". It now says "to fix in Content". Review round 1 found it (R1-I1).
+5. `tools/demo-smoke.mjs`: its first screen waits for the h1 "Content".
+6. Tests: new `tests/check_qa1303_content_one_name_browser.cjs`. 45 test and acceptance files named the old words (most in step labels); all now say "Content". Three suites pinned the old link and now pin the new rule:
    - `check_bk3_frame_browser.cjs`: no other-area link for the case officer; at 375 px the Approver's "Content →" opens the Studio as the Approver.
    - `check_bk4a_browser.cjs`: the case officer has no link; the case's release pill takes the frame link's old place as the way to the Studio "(as Configuration author)", said once, Back changes nobody.
    - `check_bk384_names_browser.ts`: the link reads "Content" for a Studio person and is absent for the case officer.
@@ -37,6 +38,11 @@ Base: main · Head: claude/screens-content-one-name · Draft
   - `check_m4_demo_smoke.ts` 13/13 (the demo walk's first screen is now "Content").
   A first run shared one copy between suites, and five failed on its leftovers: the sample was already loaded (409), and a "2" To review badge broke a menu regex. The ir12 and bk384 suites need `PLATFORM_IDENTITY=local PLATFORM_SYSTEM_IDENTITY=local`. All five pass on fresh copies with those settings.
 - `npm run typecheck`: PASS, no new type errors (15 known, 0 fixed). `npx eslint` on every changed script and source file: exit 0.
+- **Review round 1 on 17ea8930dd** (fresh reviewer, whole head): Changes (1 Important, 2 Nit, 1 Pre-existing; journey 8/10). Answers, all fixed in the next commit:
+  - R1-I1, `check_s4_startable.ts:51` was renamed to expect "to fix in Content", but its source sentence (`contracts/runtime.ts:427`) still said "Immigration programs". That sentence is also on screen for firm staff. Fixed in the contract (and its doc comment). After the fix, each on a fresh copy: `check_s4_startable.ts` 10/10, `check_v3b1_openable.ts` 25/25 (it reads the same `why`), `npm run typecheck` PASS (15 known). My first sweep searched `api/`, `tools/` and `engine/` but not `contracts/`; a repo-wide grep now finds the old words only in code comments.
+  - R1-N1, `check_ir12_front_door_browser.ts` BR-4's `getByRole("link", { name: "Content" }).first()` could match the header's "Content home" link. It is now scoped to the menu, with `exact: true`: 55/55.
+  - R1-N2, two stale comments in `frame.tsx` (the leave-as-Studio note and the recording note) reworded.
+  - Pre-existing: the release pill, as in Questions.
 - A fresh reviewer's whole-head review of the final head is posted as `Reviewer: <verdict> <full head SHA>` (REVIEW.md §6). No commit follows it (lane rule).
 
 **Before and after:** before, the header said "ExpatReady · Content", the menu and the home's h1 said "Immigration programs", and the tab said "Immigration programs · ExpatReady · Content". The case officer's case page offered "Content (as Configuration author) →". After, all of them say "Content"; the tab reads "ExpatReady · Content"; the case officer's line has no link to Content. Screenshots are in `product/screens/QA-1303/screenshots/` on the lane's copy (git-ignored).
@@ -47,7 +53,7 @@ Base: main · Head: claude/screens-content-one-name · Draft
 
 **Context share:** about 30% of this session.
 
-**Risk:** low. The changes are words, plus one condition on a link. A test or script that looks for "Immigration programs" or for the case officer's "Content (as Configuration author)" link now fails: every suite in this repository that did is updated here.
+**Risk:** low. The changes are words, plus one condition on a link. A test or script that looks for "Immigration programs" or for the case officer's "Content (as Configuration author)" link now fails: every suite in this repository that did is updated here. The one shared file (`contracts/runtime.ts`) changes one sentence.
 
 **How to revert:** revert this PR.
 
