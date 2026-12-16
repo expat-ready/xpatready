@@ -149,6 +149,8 @@ const F = "00000000-0000-4000-8000-0000000000f1", O = "00000000-0000-4000-8000-0
   ok("QA-626 setup: the first person's unsubscribe (the real door) stops marketing to the second person at the address", typeof page === "string" && page.includes("You are unsubscribed") && !before.allowed && before.reason === "ADDRESS_UNSUBSCRIBED", { before });
   ok("QA-626 fail: after the message row loses its address, the address-wide stop still holds (ADDRESS_UNSUBSCRIBED)", !afterErase.allowed && afterErase.reason === "ADDRESS_UNSUBSCRIBED", afterErase);
   ok("QA-626 pass: the withdrawal keeps the address's mark, never the address itself (no '@' in source_ref)", /^msg_address:sha256:[0-9a-f]{64}$/.test(refs) && !refs.includes("@"), refs);
+  const line = sql(`select coalesce(a.detail::text, '') from audit_event a join msg_consent_withdrawal w on a.entity_key = w.id::text where w.withdrawn_by = 'system:unsubscribe:${r.outboxId}' and a.action = 'consent.withdrawn'`);
+  ok("QA-626 pass (review I3): the withdrawal's audit line names only the kind of mark (\"msg_address\"), never its hash or the address", line.includes('"sourceRef": "msg_address"') && !/sha256|[0-9a-f]{64}|@/.test(line), line.slice(0, 400));
 }
 
 await db.$disconnect();
