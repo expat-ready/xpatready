@@ -340,7 +340,7 @@ try {
   ok("FO-13c also: every check and confirmation is one audit line and one conflict.checked event; no payload holds a searched name, email or phone",
     audits === checks && Number(sql(`select count(*) from module_event where type = '${EVENT.CONFLICT_CHECKED}'`)) === checks && !/@|Sample|\+1416/.test(events), { audits, checks });
   const bare = new ConflictChecks(db, { now: () => Date.now() }), scope = await withFirm(A, () => bare.preview(ctxR, { prospectId: X1 }));
-  ok("FO-13c also: without the case side's port (CS-S1b not on main) the answer says other parties on cases are not searched", scope.scope === NOT_SEARCHED && scope.matches.every((m: { source: string }) => m.source === "FRONT_OFFICE"), scope.scope);
+  ok("FO-13c also: without the case side's port (CS-S1b not on main) the answer says, in plain words, that other parties on cases are not searched (QA-1363)", scope.scope === NOT_SEARCHED && NOT_SEARCHED === "Other parties on cases are not searched." && scope.matches.every((m: { source: string }) => m.source === "FRONT_OFFICE"), scope.scope);
 } catch (e) {
   fail++; console.log(`FAIL  FO-13c: the run stopped — ${String((e as Error)?.stack ?? e).slice(0, 1200)}`);
 } finally {
