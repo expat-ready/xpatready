@@ -57,6 +57,10 @@ All on isolated copies on the screens ports (4441 to 4449), never :4400. Final c
   * No client change is needed.
   * `check_qa1302_firm_frame_browser.ts` FF10 (API, no page): with B's session plus `x-actor: user-R`, a case opens 201 and its audit lines name B (`staff:<B's id>`), never user-R. Fail stand-in: A's own session is written as user-R. 32/32 on an isolated copy.
   * Mutation: with the door's `req.headers["x-actor"] = marker` removed, the same write is written as user-R and FF10's pass line is red (run against a mutated isolated copy; restored, nothing committed).
+* **SE-2 × QA-1302 (CI part 19 on 9574e3283f, after the merge of main):** main's `check_se2_picker_session_browser.ts` (SE-2: the person picker's own staff session for "Front office") expects the simulated case area, its picker and hand-off buttons while that picker-made session is in the tab. This branch had drawn the firm's frame for any session, so P2 found no picker and P5 no hand-off button.
+  * `session.ts` `pickerMade(handle)`: true when the session is the picker's own. `useFirmFrame` never counts it as a firm sign-in: a picker session is local scaffolding for a simulated person; a real sign-in (the staff card, password and code) still gets the firm's frame.
+  * The one test change, SE-2 P4 (a session made on purpose on the staff sign-in card is kept when the person changes): since QA-1302 a signed-in `/cases` has no simulated picker (FF1), so P4 changes the person on the Sign in page's cards (P3's path). Its assertion is unchanged.
+  * Isolated copies: SE-2 7/7 (P1 to P7); `check_qa1302_firm_frame_browser.ts` 32/32.
 * Reviews: round 1 at 785ab9a2d4, Block (breaker B1 = reviewer I1, invited staff sent to sign-in; reviewer I2, hand-off words hidden), both fixed with fail tests (FF6, FF7) in 97442ce3cd and af5c3a7647. Round 2 at af5c3a7647: reviewer Approve (0 Important, journey 8.5/10), breaker re-test Approve.
 
 ## On the demo

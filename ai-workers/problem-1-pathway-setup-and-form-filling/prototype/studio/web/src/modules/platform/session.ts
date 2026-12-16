@@ -312,6 +312,9 @@ function pickerNow(): { token: string; actorId: string } | null {
 }
 /** The person a picker-made token belongs to, or null when the token is not the picker's. */
 function pickerOwnerOf(token: string): string | null { const p = pickerNow(); return p && p.token === token ? p.actorId : null; }
+/** QA-1302 x SE-2: is this session handle the one the person picker made (local scaffolding for a simulated staff-pages
+ *  person), never a firm sign-in? The case and client areas then keep the simulated frame and its picker (useFirmFrame). */
+export const pickerMade = (handle: string | null) => !!handle && pickerOwnerOf(handle) !== null;
 /** Ends the tab's session when, and only when, it is the one the picker made; forgets the picker's token either way. */
 export function endPickerSession() {
   const made = pickerNow();

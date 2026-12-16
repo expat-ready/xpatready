@@ -1,5 +1,5 @@
 import * as React from "react";
-import { staffHandle, useRestoringSession, useStaffToken } from "@/modules/platform/session";
+import { pickerMade, staffHandle, useRestoringSession, useStaffToken } from "@/modules/platform/session";
 import { onForget } from "@/lib/sync/drafts";
 import { useLocation } from "react-router-dom";
 
@@ -19,7 +19,8 @@ export function SessionRestored({ children }: { children: React.ReactNode }) {
  *  sign in again there (PlatformFrame keepsPage). With no sign-in seen, the local copy's simulated area. A sign-in made
  *  inside a page of the simulated area (a local copy's embedded stand-in, e.g. a case's File details: check_csd6) leaves
  *  that page as it is, open dialog and all, and the firm's frame takes over at the next address; a session being
- *  restored as the page loads is not such a sign-in (the area waits, then opens in the firm's frame). */
+ *  restored as the page loads is not such a sign-in (the area waits, then opens in the firm's frame). A session the
+ *  person picker made (session.ts pickerMade, SE-2) is never a firm sign-in. */
 export function useFirmFrame(): boolean {
   const token = useStaffToken();
   const restoring = useRestoringSession();
@@ -28,7 +29,9 @@ export function useFirmFrame(): boolean {
   const [left, setLeft] = React.useState<string | null>(null);   // the session handle an explicit Sign out left (it may still be in place)
   const [simulatedAt, setSimulatedAt] = React.useState<string | null>(null);   // the address the simulated area was drawn on
   React.useEffect(() => onForget(() => { setSeen(false); setLeft(staffHandle()); }), []);   // the handle, as useStaffToken gives (fresh review r1 Nit 1)
-  const fresh = !!token && token !== left;
+  // SE-2 (CI part 19 on #7272): a session the person picker made for a simulated staff-pages person is the local copy's
+  // scaffolding, not a firm sign-in: the area keeps the simulated frame, its picker and hand-off buttons (SE-2 P2, P5).
+  const fresh = !!token && token !== left && !pickerMade(token);
   if (fresh && !seen) setSeen(true);
   const firm = fresh || seen;
   if (!firm && !restoring && simulatedAt !== pathname) setSimulatedAt(pathname);
