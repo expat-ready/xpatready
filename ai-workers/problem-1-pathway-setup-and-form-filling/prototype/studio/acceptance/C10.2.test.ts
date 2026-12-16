@@ -49,12 +49,16 @@ await main("C10.2", "Finished demo story: Visitor visa family case at applicatio
   ok("C10.2-6c pass (C11.6, P-380 Q3): the Paper IMM 5257 carries its written reason and its copy is made on release 2",
     !!paperCopy && (sql(`select channel || '|' || coalesce(channel_reason, '') from filing_item where case_id='${fam?.id}' and subject_id='${paperSubject}' and item_key='${paperLine.form}' and active`) ?? "").startsWith("PAPER|Sample"), paperCopy);
   const validatedPaper = paperCopy ? Number(sql(`select count(*) from validated_copy where form_instance_id='${paperCopy}'`) ?? 0) : 0;
-  // #C10.2 (Lead 37, 9 Nov): with the Paper copy validated in Adobe and read back, every filing is Ready and the family's
-  // four are recorded together (5, 5b); without it, the Paper filing is split out and waits (5; 5b PENDING, QA-316 words).
+  // #C10.2 (Lead 37, 9 Nov): with the Paper copy validated in Adobe and read back, it is printed and signed (5b); without it,
+  // the Paper filing is split out and waits (5; 5b PENDING, QA-316 words). GOLDEN-4OF4 (16 Dec, QA-1081, the demo script's
+  // scene 10): either way the Paper filing is the one the finished case leaves open, so with the read-back it waits only for
+  // the representative's review and the other three are recorded together (before: all four, and the golden check FAILED).
   if (validatedPaper) {
-    ok("C10.2-5 pass (row 14): one filing per person, each Ready to file, then recorded together in one family group",
-      p?.filings.length === 4 && p.filings.every((f) => f.status === "submitted") && new Set(p.filings.map((f) => f.group)).size === 1 && readyFirst === "4", { readyFirst });
-    ok(`C10.2-5b pass: ${paperPerson}'s filing (IMM 5257 on Paper) Ready to file and recorded with the family`, paperFiling?.status === "submitted");
+    const paperBlocks = (p?.readiness.find((r) => r.filing === paperFiling?.id)?.blocks ?? []).map((b) => b.code);
+    ok("C10.2-5 pass (row 14): one filing per person; the other three each Ready to file, then recorded together in one family group",
+      p?.filings.length === 4 && !!paperFiling && recordedFilings.length === 3 && recordedFilings.every((f) => f.status === "submitted") && new Set(recordedFilings.map((f) => f.group)).size === 1 && readyFirst === "3", { readyFirst });
+    ok(`C10.2-5b pass: ${paperPerson}'s filing (IMM 5257 on Paper, validated copy read back) split out, waiting only for the representative's review (GOLDEN-4OF4)`,
+      paperFiling?.status !== "submitted" && !recordedFilings.some((f) => f.group === paperFiling?.group) && paperBlocks.length > 0 && paperBlocks.every((c) => c === "representative_review"), { paper: paperFiling?.status, paperBlocks });
   } else {
     ok("C10.2-5 pass (row 14): one filing per person; all but the Paper one each Ready to file, then recorded together in one group; the Paper one split out, waiting for its validated copy",
       p?.filings.length === 4 && !!paperFiling && paperFiling.status !== "submitted" && (p.readiness.find((r) => r.filing === paperFiling.id)?.blocks ?? []).some((b) => b.code === "barcode_not_validated")
