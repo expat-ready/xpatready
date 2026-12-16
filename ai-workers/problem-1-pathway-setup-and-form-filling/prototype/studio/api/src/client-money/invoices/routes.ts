@@ -25,6 +25,15 @@ export class InvoiceDraftsController {
   @Put(":id/bill-to") @PermissionKeys("agent/invoice:edit")
   setBillTo(@Req() r: R, @Param("id") id: string, @Body() b: unknown) { return this.drafts.setBillTo(staffOf(r), id, b); }
 
+  /** QA1321-INVOICE-CASE (qa QA-1321): the draft's case, or null; one's own draft with agent/invoice:create, another
+   *  person's also needs agent/invoice:edit (checked by the service on the draft's creator, as addLine). */
+  @Put(":id/case") @PermissionKeys("agent/invoice:create")
+  setCase(@Req() r: R, @Param("id") id: string, @Body() b: unknown) { return this.drafts.setCase(staffOf(r), id, b); }
+
+  /** QA1321-INVOICE-CASE: the cases the draft's Case picker offers (the client's own, as the caller sees them). */
+  @Get(":id/cases") @PermissionKeys("agent/invoice:show")
+  caseChoices(@Req() r: R, @Param("id") id: string) { return this.drafts.caseChoices(staffOf(r), id); }
+
   @Get(":id") @PermissionKeys("agent/invoice:show")
   read(@Req() r: R, @Param("id") id: string) { return this.drafts.read(staffOf(r), id); }
 }
