@@ -269,7 +269,7 @@ function judge(row, linked) {
       console.log(`\n${g.length ? "FAIL" : "PASS"}  ${cause} (${sev}): ${line} — ${g.length} address${g.length === 1 ? "" : "es"} (16 Dec: ${was})`);
       for (const l of g) console.log(l);
     }
-    if (process.env.STRAY_JSON) fs.writeFileSync(process.env.STRAY_JSON, JSON.stringify(rows.map(({ caseId: _c, ...r }) => ({ ...r, out: { see: r.out.see, words: r.out.words, at: r.out.at }, officer: { see: r.officer.see, words: r.officer.words, at: r.officer.at }, owner: { see: r.owner.see, words: r.owner.words, at: r.owner.at } })), null, 1));
+    if (process.env.STRAY_JSON) fs.writeFileSync(process.env.STRAY_JSON, JSON.stringify(rows.map((r) => ({ ...r, caseId: undefined, out: { see: r.out.see, words: r.out.words, at: r.out.at }, officer: { see: r.officer.see, words: r.officer.words, at: r.officer.at }, owner: { see: r.owner.see, words: r.owner.words, at: r.owner.at } })), null, 1));
     console.log(`\nTOTAL: ${fail} of ${rows.length} addresses fail, ${rows.length - fail} pass; ${marks} marks from ${Object.values(groups).filter((g) => g.length).length} causes (16 Dec: 252 of 659 fail, 282 marks, 10 causes)`);
     console.log(`${fail ? "FAIL" : "PASS"}: ${fail} failed`);
   } finally { await browser.close(); }
