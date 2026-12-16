@@ -116,6 +116,19 @@ for (const s of STATES) {
   await ctx.close();
 }
 
+// ------------------------------------------------------------------------------------------------ breaker m1: a hung read
+// The guard's own read (GET /api/runtime/cases/<id>, nothing after the id) never answers: the real case page still shows,
+// at the latest a little after WAIT_AT_MOST_MS (4 s), never a skeleton for good and never Page not found.
+{
+  const { ctx, p } = await open({ name: "a picker person, the guard's read hung", actor: officer });
+  await p.route((u) => u.pathname === `/api/runtime/cases/${real.id}`, () => { /* never answered */ });
+  const t0 = Date.now();
+  await p.goto(`${BASE}/cases/${real.id}`);
+  const shown = await p.locator("[data-case-index]").waitFor({ state: "visible", timeout: 12_000 }).then(() => true, () => false);
+  ok("QA-1343 breaker m1 fail side: a real case whose guard read hangs still shows its page (not a skeleton for good, not Page not found)", shown && (await p.locator("[data-not-found]").count()) === 0, { shown, ms: Date.now() - t0 });
+  await ctx.close();
+}
+
 // ------------------------------------------------------------------------------------------------ a refusal stays a refusal
 {
   const { ctx, p } = await open({ name: "the case's own client", actor: CLIENT });

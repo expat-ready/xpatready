@@ -192,7 +192,7 @@ export class Runtime {
     const workspaceId = await this.ws.id();
     const { officer } = mayReach(actor, want);
     // QA-1343: an id that is not a case id's shape (a typed word, a space, 300 letters) names no case: the same 404 as an
-    // unknown case, before any query (the database would refuse it as a query error).
+    // unknown case, before the case lookup (the database would refuse it as a query error).
     if (!CASE_ID.test(caseId)) fail("No such case.", HttpStatus.NOT_FOUND);
     const c = await this.db.case.findFirst({ where: { id: caseId, workspaceId }, include: REACHED });
     // C6.11 (BR-20): staff reach only their own firm's cases; another firm's case is "not found", as for a client.

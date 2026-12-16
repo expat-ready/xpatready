@@ -3,14 +3,14 @@ Title: screens: R1.80 STRAY-CASE-NOTFOUND — a case address that names no case 
 No migration, no schema, no money or permission change. No shared contract changed.
 
 ## Explainer
-What changed: an address under `/cases/` whose id names no case now shows the product's Page not found with "Back to cases" (IR-12 BR-6), in every sign-in state. A new guard, `KnownCase` (`web/src/runtime/case-address.tsx`), wraps each `:id…` route of the case area: an id that is not a case id's shape gets Page not found at once, with no read sent; an id of the right shape is asked once (`GET /api/runtime/cases/:id`), and a 404 gets Page not found. The place line and the tab say "No such page", as the area's own catch-all route does. The api's case lookup (`reach` in `api/src/runtime.ts`) answers a malformed id 404 "No such case." before any query.
+What changed: an address under `/cases/` whose id names no case now shows the product's Page not found with "Back to cases" (IR-12 BR-6), in every sign-in state. A new guard, `KnownCase` (`web/src/runtime/case-address.tsx`), wraps each `:id…` route of the case area: an id that is not a case id's shape gets Page not found at once, with no read sent; an id of the right shape is asked once (`GET /api/runtime/cases/:id`), and a 404 gets Page not found. The place line and the tab say "No such page", as the area's own catch-all route does. The api's case lookup (`reach` in `api/src/runtime.ts`) answers a malformed id 404 "No such case." before the case lookup.
 Why: QA-1343 (Major, film path; the stray-address sweep, https://github.com/expat-ready/xpatready/pull/7382). A wrong, near-miss or guessed case address showed a red "This case could not be opened · Not found (it may have been removed by a reset)." with no heading and no way back, or a page drawn for a case that does not exist. Row STRAY-CASE-NOTFOUND, item R1.80.
-What could break: a real case could be hidden behind the guard. The guard only replaces the page on a malformed id or a 404; any other answer (the case itself, a 403 refusal, a sign-in needed, a network failure) leaves the page to say what it said before. The page's own reads start beside the guard's read and the page stays mounted (hidden until the read answers), so it is never mounted twice. The guard adds one small request per case address. The test checks a real case and its eligibility page still open in all three states, and that the case's own client still gets "This page is for the case officer".
+What could break: a real case could be hidden behind the guard. The guard only replaces the page on a malformed id or a 404; any other answer (the case itself, a 403 refusal, a sign-in needed, a network failure), or no answer within 4 s (`WAIT_AT_MOST_MS`), leaves the page to say what it said before. The page's own reads start beside the guard's read and the page stays mounted (hidden until the read answers), so it is never mounted twice. The guard adds one small request per case address. The test checks a real case and its eligibility page still open in all three states, and that the case's own client still gets "This page is for the case officer".
 
 ## What and why
 * `web/src/runtime/case-address.tsx` (new): `KnownCase`, `CASE_ID` and `NoSuchCase`, which shows the not-found body and sets the line to `Cases › No such page`.
 * `web/src/runtime/cases.tsx`: **`CaseRoutes` only**, plus one import line, as allowed by the tech lead (Lead 3, 17:0x IST, on https://github.com/expat-ready/xpatready/pull/7410). Each of the seven `:id…` routes' pages is wrapped in `KnownCase`; nothing else in the file changed.
-* `api/src/runtime.ts`: `CASE_ID` and one line at the top of `reach()`: an id not of a UUID's shape is 404 "No such case." before `findFirst` (it was the database's refusal, worded "Not found (it may have been removed by a reset)").
+* `api/src/runtime.ts`: `CASE_ID` and one line at the top of `reach()`: an id not of a UUID's shape is 404 "No such case." before the case lookup (`findFirst`) (it was the database's refusal, worded "Not found (it may have been removed by a reset)").
 * `tests/check_stray_case_notfound_browser.ts` (new): the row's address test.
 * `web/src/runtime/MODULE.rows/STRAY-CASE-NOTFOUND.md` (the module card's row file) and `qa/built/STRAY-CASE-NOTFOUND.md`.
 * `case-index.tsx` and `case-lazy.tsx`, the brief's touch list, are unchanged: both draw only after a case has loaded.
@@ -20,11 +20,11 @@ Merge checks, as the tech lead asked, run at head `aa70f4f235` before the review
 * `git merge-tree --write-tree HEAD 87f1aed641` (the head of https://github.com/expat-ready/xpatready/pull/7383): exit 0.
 
 ## Done when
-A browser test types each of the row's addresses (`/cases/client`, `/cases/new`, a made-up id, a real id with one letter added, `/cases/%20`, a 300-letter id) signed in as Owner, as a picker person and signed out and sees the not-found body with its way home: `check_stray_case_notfound_browser.ts`, **96 passed, 0 failed, exit 0** on an isolated copy (:4441) at aa70f4f235. It also covers the six sub-pages under a wrong id, an unknown id of the right shape, "Back to cases", a real case (fail side), the client's own refusal and the api. The web tests and typecheck exit 0 (Checks, below).
+A browser test types each of the row's addresses (`/cases/client`, `/cases/new`, a made-up id, a real id with one letter added, `/cases/%20`, a 300-letter id) signed in as Owner, as a picker person and signed out and sees the not-found body with its way home: `check_stray_case_notfound_browser.ts`, **97 passed, 0 failed, exit 0** on an isolated copy (:4441) after the round-1 fix (96/96 at aa70f4f235 and d866cc9e18). It also covers the six sub-pages under a wrong id, an unknown id of the right shape, "Back to cases", a real case (fail side), the client's own refusal and the api. The web tests and typecheck exit 0 (Checks, below).
 Stop after 3 tries: 1 used (the first wired run, 69/96: the tab and the line still named the page; fixed by `NoSuchCase`).
 
 ## Mutation
-With the guard not wired (head 00d657afef, the route table as on main) the same test **fails**: every "shows Page not found" line FAILs, the page sends its four reads of the wrong id, and the run stops at "Back to cases" (exit 1, on :4441). With it wired: 96/96, exit 0.
+With the guard not wired (head 00d657afef, the route table as on main) the same test **fails**: every "shows Page not found" line FAILs, the page sends its four reads of the wrong id, and the run stops at "Back to cases" (exit 1, on :4441). With it wired: 96/96, exit 0. Breaker m1's line: with the guard's time limit switched off (`late` forced false) the test is **96/97, exit 1**, only that line failing (`shown: false` after 12 s); with it, 97/97.
 
 ## Checks
 * `npm run typecheck`: PASS, no new type errors (web 0; api 15 known, none new). `eslint` on the four changed code files: exit 0.
@@ -44,6 +44,19 @@ Cost: US$0. Context share: about 45%.
 
 ## On the demo
 At :4400 after the merge: type `/cases/new`, `/cases/zz-not-real-1` or `/cases/zz-not-real-1/questionnaire`: Page not found, the address asked, "Back to cases"; the tab says "No such page · ExpatReady · Cases". A real case opens as before.
+
+## Review findings, each answered once
+* Reviewer round 1 on d866cc9e180069bec02bdb31c59b16410d3893d5: **Approve**, 0 Important, 2 Nit, 1 Pre-existing (`screens/STRAY-CASE-NOTFOUND/review.md`).
+  * Nit 1 (the comment and this body said "before any query"; the workspace lookup comes first): fixed in the next push ("before the case lookup").
+  * Nit 2 (the UUID shape is written three times: `case-address.tsx`, `runtime.ts`, `case-stages.ts`): left; a shared pattern per side needs a contract change (`contracts/` is another area's file). For the tech lead: a small follow-up row.
+  * Pre-existing 3 (`api/src/MODULE.cases.md` 41 lines): left, as on main.
+  * The reviewer's unconfirmed risk (a `#…` jump in the questionnaire while the page is hidden): the guard answered 70 to 140 ms before the questionnaire on its copy; `useJumpOnLoad` re-places for up to 6 s once its panels have drawn. Not seen to fail; left as the reviewer wrote it.
+* Breaker round 1 on d866cc9e18: **ready**, no Blocker or Major, 4 Minor (`screens/STRAY-CASE-NOTFOUND/break-report.md`).
+  * m1 (a hung guard read hid a real case for good): fixed in the next push: after 4 s the page shows whatever its own reads say, and a later 404 still turns it into Page not found. New fail-side line in the test (mutation above).
+  * m2 (a client's "Back to cases" leads to "Cases are for the case officer"): left. A client is not one of the row's three states; a client way back is a follow-up row if the tech lead wants one.
+  * m3 (a client at another client's real case now gets Page not found, not "This page is for the case officer"): the question below.
+  * m4 (Front office, `user-F`, sees "This is the Client questionnaire" for an unknown id of the right shape): the api answers that person 403 before it looks at the id, so the guard shows the page, as for any refusal. On main the same page showed the same words (that page draws its notice before any read). Left as it was; a follow-up row if wanted.
+  * Not scored by the breaker: `/representative-review/<bad round>` under a real case ("No such case.", `review-rounds.ts`, not touched here); the moved body file of 7405 (as said above).
 
 ## Questions
 * Answered by the tech lead (Lead 3, 17:0x IST, on this PR): this lane may change `CaseRoutes` only in `cases.tsx`, and must run the two merge-tree checks first (above, both exit 0).
