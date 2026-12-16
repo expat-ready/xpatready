@@ -87,4 +87,12 @@ const at = (p: string) => readFileSync(fileURLToPath(new URL(`../${p}`, import.m
     && /\{reapproveWords\(changedForms\)\}<\/Button>/.test(w) && /title=\{`\$\{reapproveWords\(forms\)\}\?`\}/.test(w));
 }
 
+// ---- QA-435
+{
+  const d = at("web/src/pages/workspace/documents.tsx"), p = at("web/src/pages/workspace/preview.tsx"), y = at("samples/own-yes-no.json");
+  ok("QA-435 FIX: the Documents tab and the preview note no longer say \"(M3)\" on screen", !/document reader \(M3\);/.test(d) && !/document reader \(M3\);/.test(p) && /comes with the document reader; until then/.test(d));
+  ok("QA-435 FIX: the research-contact question's meaning no longer says \"(CIC on the form)\"", !/CIC on the form/.test(y) && (y.match(/contacted in the future by IRCC, or an organization/g) ?? []).length === 3);
+  ok("QA-435 fail side: the official question text (\"contacted by CIC\") is kept word for word", (y.match(/Do you consent to be contacted by CIC, or an organization at CIC’s request, in the future\?/g) ?? []).length >= 1);
+}
+
 process.exit(summary() ? 1 : 0);

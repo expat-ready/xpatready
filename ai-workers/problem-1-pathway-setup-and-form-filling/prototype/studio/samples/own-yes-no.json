@@ -50,7 +50,7 @@
     {
      "dataPath": "form1[0].Page3[0].Signature[0].Consent0[0].Choice[0]",
      "label": "Consents to research contact",
-     "meaning": "Whether the person consents to be contacted in the future by IRCC (CIC on the form), or an organization at its request, about the services they received, for research, performance measurement or evaluation; never used to decide about them (IMM 5257, consent before the signature).",
+     "meaning": "Whether the person consents to be contacted in the future by IRCC, or an organization at its request, about the services they received, for research, performance measurement or evaluation; never used to decide about them (IMM 5257, consent before the signature).",
      "question": "Do you consent to be contacted by CIC, or an organization at CIC’s request, in the future?",
      "checkpointOnly": true
     },
@@ -115,7 +115,7 @@
     {
      "dataPath": "form1[0].Page4[0].Consent0[0].Choice[0]",
      "label": "Consents to research contact",
-     "meaning": "Whether the person consents to be contacted in the future by IRCC (CIC on the form), or an organization at its request, about the services they received, for research, performance measurement or evaluation; never used to decide about them (IMM 5257, consent before the signature).",
+     "meaning": "Whether the person consents to be contacted in the future by IRCC, or an organization at its request, about the services they received, for research, performance measurement or evaluation; never used to decide about them (IMM 5257, consent before the signature).",
      "question": "Do you consent to be contacted by CIC, or an organization at CIC’s request, in the future?",
      "checkpointOnly": true
     },
@@ -139,7 +139,7 @@
      "form": "IMM 1295",
      "dataPath": "form1[0].Page4[0].Consent0[0].Choice[0]",
      "label": "Consents to research contact",
-     "meaning": "Whether the person consents to be contacted in the future by IRCC (CIC on the form), or an organization at its request, about the services they received, for research, performance measurement or evaluation; never used to decide about them (IMM 5257, consent before the signature).",
+     "meaning": "Whether the person consents to be contacted in the future by IRCC, or an organization at its request, about the services they received, for research, performance measurement or evaluation; never used to decide about them (IMM 5257, consent before the signature).",
      "question": "Do you consent to be contacted by IRCC, or an organization at IRCC’s request, in the future?",
      "checkpointOnly": true
     },
