@@ -93,7 +93,8 @@ export function templateStage(t: { Resources?: Record<string, { Type: string; Pr
 }
 export const GOOGLE_CLIENT_ID: Record<Stage, string | null> = { staging: "944392513043-74l9f3bhl99tkiv4e3nt24tf3qfomfj1.apps.googleusercontent.com", production: null };
 /** PF-4bs (concept screens/PF-4bs r3 §4; Lead 23, 24 Nov): the only Cognito actions the app may call, each with its caller,
- *  on the staff pool's ARN only (held by service-checks.ts signInTaskFindings and checks.ts ECS_TASK_ACTIONS). Sign-in and
+ *  on the staff pool's ARN only (held by service-checks.ts signInTaskFindings and checks.ts ECS_TASK_ACTIONS; the one other
+ *  Cognito grant is staging's SYSTEM_SIGN_IN_ACTIONS on the own-staff pool, SA7-AUTH-STG1). Sign-in and
  *  its code: AdminInitiateAuth, AdminRespondToAuthChallenge; the set-password callback: AdminSetUserPassword, AdminGetUser;
  *  PF-4bc: AdminCreateUser (accept), AdminSetUserMFAPreference (reset two-step), AdminUserGlobalSignOut (sign out
  *  everywhere), AdminGetUserAuthFactors (two-step state and the first step of reset two-step: provider.ts factors(), which
@@ -108,6 +109,11 @@ export const CHALLENGE_MINUTES = 15;
 /** STAGING-SYSTEM-POOL: the stages whose service signs our own staff in (PF-4s on the own-staff pool), and how. */
 export const SYSTEM_IDENTITY_STAGES: readonly Stage[] = ["staging"];
 export const SYSTEM_IDENTITY_SETTING = { PLATFORM_SYSTEM_IDENTITY: "cognito" } as const;
+/** SA7-AUTH-STG1 (the tech lead, Lead 4 on #7282, 15 Dec): the actions our own staff's sign-in door calls on the own-staff
+ *  pool (api/src/platform/system-identity/cognito-door.ts through identity/session/cognito-sign-in.ts: the password step and
+ *  the code step). Granted to the service's task role only where SYSTEM_IDENTITY_STAGES names the stage (staging), on that
+ *  one pool's ARN; never production, never another action (no admin, invite or sign-out calls on our staff's pool). */
+export const SYSTEM_SIGN_IN_ACTIONS = ["cognito-idp:AdminInitiateAuth", "cognito-idp:AdminRespondToAuthChallenge"] as const;
 /** PF-4br part 2 (R1.5; AG-1-56 as AG1-D20 (2) rules it: "no short idle timeout and no maximum session length; after 28 days
  *  unused, sign in again"): the firm staff app client's refresh token lasts 28 days, as the brief and AG1-D20 (2) say (the
  *  tech lead, Lead 45 on #5530, 7 Dec: no to the longest Cognito allows, a security change nobody approved). Our API refreshes with AdminInitiateAuth REFRESH_TOKEN_AUTH, which does not
@@ -342,8 +348,12 @@ export class AppService extends Construct {
     taskRole.addToPrincipalPolicy(new iam.PolicyStatement({ actions: ["s3:GetObject", "s3:GetObjectTagging", "s3:PutObject"], resources: [props.files.arnForObjects("*/*")] }));
     taskRole.addToPrincipalPolicy(new iam.PolicyStatement({ actions: ["s3:ListBucket"], resources: [props.files.bucketArn] }));
     taskRole.addToPrincipalPolicy(new iam.PolicyStatement({ actions: ["kms:GenerateDataKey", "kms:Decrypt"], resources: [key.keyArn], conditions: { StringEquals: { "kms:ViaService": `s3.${region}.amazonaws.com` } } }));
-    // PF-4bs: the staff pool only (never own-staff or clients)
+    // PF-4bs: the firm staff pool's sign-in grant (never the clients pool). Never own-staff, with one exception
+    // (SA7-AUTH-STG1, the tech lead, Lead 4 on #7282, 15 Dec): where SYSTEM_IDENTITY_STAGES names the stage (staging only,
+    // never production), our own staff's sign-in door needs AdminInitiateAuth and AdminRespondToAuthChallenge on the
+    // own-staff pool, without which it answers 503; exactly those two actions, on that one pool's ARN, as its own statement.
     taskRole.addToPrincipalPolicy(new iam.PolicyStatement({ actions: [...SIGN_IN_ACTIONS], resources: [pools.staff.userPoolArn] }));
+    if (SYSTEM_IDENTITY_STAGES.includes(stage)) taskRole.addToPrincipalPolicy(new iam.PolicyStatement({ actions: [...SYSTEM_SIGN_IN_ACTIONS], resources: [pools["own-staff"].userPoolArn] }));
     // AUD-2c: the bucket's name (not a secret) and region for AUD-2's adapter, and the archive's exact grants
     // AUD-2s (R1.97): an archive kept in days (staging's stagingRetentionDays) caps every put's keep-until date at that
     // many days (PLATFORM_AUDIT_ARCHIVE_KEEP_DAYS), so staging never locks test lines for 7 years (Lead 61 on #1875);
