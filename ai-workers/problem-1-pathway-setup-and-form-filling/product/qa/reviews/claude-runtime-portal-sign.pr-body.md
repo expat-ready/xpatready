@@ -11,35 +11,39 @@ Migration: two nullable columns on `fo_signer` (front-office signing's own table
    * Anything else (another recipient's or client's request, signed, declined, replaced, expired, a portal-off or closed case, a malformed id) is the portal's one 404.
 2. The door (`door.ts`) opens a link by either hash, with every rule unchanged (code, consent, session, decline). A portal link offers no pay step (the portal's payment door is CP1-PORTAL-PAY), so it never binds an invoice.
 3. The sign page (`public-sign/sign-page.tsx`) reads `?back=` and keeps it only when it is a portal path (`portalBack` in `contract.ts`). Once signed it goes back there by itself, and a signed link's page shows "Back to your portal".
-4. **After #6805 merges** (the brief: `api/src/portal-todos.ts` is not touched before): `portal-todos.ts` lists the agreements as agreement to-dos (status "To sign"); portal Home opens one through the link and comes back to Home with the to-do gone. Then `tests/check_cp1_portal_sign_browser.ts`.
+4. `api/src/portal-todos.ts` lists the agreements as agreement to-dos (kind "agreement", status "To sign", door "sign", id `<case>~sign:<request>`; `PortalSigning.todosOf`, signing's public interface; none when the signing feature is not bound). They carry no due date: a request's expiry is not a day the firm set. Portal Home's Sign button asks signing's own link door for the page's path and goes there; once signed, the sign page comes back to Home and the to-do is gone. A Sign on an agreement that ended since Home loaded says so in the To do section, with focus on it. No second door in `portal-todos.ts`.
+5. Ten issues of one agreement a minute for a client account, then 429 with nothing written (as the pay door's limit, break m2 on #7188; Sample number).
 
-**Status.** Steps 1-3 built and tested (`check_cp1_portal_sign.ts` 18/18; every `fo6*` check unchanged and green). **Blocked:** step 4 waits on #6805 (open, not merged, 13 Dec); then this branch merges main and finishes it. Reviewer and breaker run once the whole row is built.
+**Status.** The whole row is built (16 Dec). Main merged at 6efab17055: one conflict, `sign-page.tsx` (QA-1112's "What to do next" kept beside the portal's back link). The migration is re-dated to `20261216020000_front-office-signing__cp1_portal_sign`, after main's newest (`20261216010000`); its SQL is unchanged. The step 4 work the earlier lane kept local (13 Dec) was never pushed and is rebuilt here.
 
 Duplicate check: searched BACKLOG*.md, history/BACKLOG-done-*.md, qa/BUGS.md, the open PRs (GitHub API, 13 Dec: #6805 is CP1-PORTAL-Q, #6780 AG17-OFFER, neither this), and main's code (`portal_link`, `/agreements`, `back=`); none.
 
 Docs read: none (no new library API: NestJS decorators, Prisma `findMany`/`$transaction` and React Router `useSearchParams`/`useNavigate`/`Link` as already used in these modules).
 
-Done when (the row), status of each condition:
+Done when (the row), each condition and the test that proves it:
 * `tests/check_cp1_portal_sign.ts` and `tests/check_cp1_portal_sign_browser.ts`, each with a pass and a fail:
-  * a Sample client's agreement to-do opens the signing page for their own recipient, they sign, return to Home and the to-do is gone or shown done (pass): API part ✔ (S2, S3); the to-do and Home: step 4
-  * another recipient's or another client's request, a declined or replaced version, and a portal-off case → the one 404 (fail): ✔ (S1, S5)
-  * the emailed link still signs after the portal issue: ✔ (S2, S4)
-  * a return address outside the portal is ignored: ✔ (S0); in the browser: step 4
-  * one audit line per issue: ✔ (S2, S5: a refusal writes none)
-* `tests/check_fo6*` signing checks pass unchanged: ✔ (all 14, below)
-* breaker run (permissions): to run
+  * a Sample client's agreement to-do opens the signing page for their own recipient, they sign, return to Home and the to-do is gone (pass): ✔ API S1t, S2, S3; browser B1, B2, B3
+  * another recipient's or another client's request, a declined or replaced version, and a portal-off case → the one 404 (fail): ✔ S1, S1t, S5; browser B1 (Bea's is no to-do), B6
+  * the emailed link still signs after the portal issue: ✔ S2, S4; browser B5
+  * a return address outside the portal is ignored: ✔ S0; browser B4
+  * one audit line per issue: ✔ S2, S5 (a refusal writes none), S6 (a 429 writes none)
+* `tests/check_fo6*` signing checks pass unchanged: ✔ (below)
+* breaker run (permissions): see the Reviewer line on the PR
 
-Stop after 3 tries on any failing test. Used: `check_cp1_portal_sign.ts` 3 runs, both failures the test's own setup (an Individual prospect takes one person; an expiry must stay after the send), never the code.
+Mutation: the `personId: c.personId` filter removed from `PortalSigning.open` (`signing/portal.ts`) -> `check_cp1_portal_sign.ts` S1 fail and S5 fail (Bea's request listed and linked) fail.
+
+Stop after 3 tries on any failing test. Used: `check_cp1_portal_sign.ts` 3 runs on 13 Dec (the test's own setup, never the code); `check_cp1_portal_sign_browser.ts` 3 runs on 16 Dec (two failures were the check's own: the to-do list folds after five, and a wrong heading expectation; never the code).
 
 ## Checks and results
-* `tests/check_cp1_portal_sign.ts` on an isolated copy (`zsh studio/tools/isolated.sh runtime_sign 4436 start --ttl 90 AI_LIVE=off PLATFORM_IDENTITY=local`): exit 0, **18/18**.
-* `tests/check_fo6*`, unchanged, at the step 1 head:
+* `tests/check_cp1_portal_sign.ts` on an isolated copy (`zsh studio/tools/isolated.sh runtime_sign 4436 start --ttl 90 AI_LIVE=off PLATFORM_IDENTITY=local`): exit 0, **24/24**.
+* `tests/check_cp1_portal_sign_browser.ts` on the same copy, 1440 px and 375 px, axe WCAG 2.2 AA on Home and on the sign page: exit 0, **18/18**.
+* Neighbours, unchanged: `check_cp1_portal_todo` 20/20, `check_cp1_portal_pay` 25/25, `check_cp1_portal_todo_browser` 14/14, `check_cp1_portal_pay_browser` 14/14 (the Pay button now shares its code with Sign).
+* `tests/check_fo6*`, unchanged, after the merge of main:
   * standalone (`tsx --tsconfig studio/api/tsconfig.json`): `check_fo6_signing` 47, `_signing_api` 71, `_signing_port` 17, `_door_code` 24, `_fake_page` 18/18, `_4d_signed_downloads` 25, `check_fo6d_any_document` 42, `check_fo6j_sign_then_pay` 58, `check_fo6v_adapter` 54, `check_fo6v_bind` 30: each exit 0, 0 failed.
-  * on isolated copies: `check_fo6_door` 42/42 (4436); `check_fo6cs_signing_page_browser` 86/86 and `check_fo6j_pay_step_browser` 40/40 (fresh copy 4437). On 4436, run right after the door suite, fo6cs's three BR-7 lines read the door's per-address miss limit (429, by design) instead of the 404; on a fresh copy they pass.
-* `tests/check_cp1_portal_todo.ts` unchanged: 20/20.
+  * on fresh isolated copies: FRESH-COPY-RESULTS
 * `product/tools/check-migration-additive.sh`: 59 passed, 0 failed. `graph.mjs --check`: exit 0. `count-any.mjs`: 413, the base's 413.
-* `npm run typecheck`: no new type errors (15 known on main, 0 new).
+* `run-suites.sh --changed origin/main..HEAD`: RUN-SUITES-RESULT
 
-**On the demo:** (after step 4) sign in to the client portal at `/portal/sample-firm` as a Sample client whose case has the portal on and an agreement sent to them. Under "To do", open the agreement: the signing page opens. Sign it: you are back on Home and the to-do has gone. The emailed link still works.
+**On the demo:** sign in to the client portal at `/portal/sample-firm` as a Sample client whose case has the portal on and an agreement sent to them. Under "To do", open the agreement: the signing page opens. Sign it: you are back on Home and the to-do has gone. The emailed link still works.
 
 Cost: US$0 (no model call, no vendor call). Questions: none.

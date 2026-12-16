@@ -11,15 +11,16 @@
 //   S4  the emailed link keeps working after a portal issue: it signs.
 //   S5  the one 404: Bea's request, Client B's session, a declined, replaced (an Edit's newer version) or expired request,
 //       an unknown or malformed id, a case whose portal is off; no session is 401. Nothing is written on a refusal.
+//   S1t the portal's to-dos (api/src/portal-todos.ts) list those agreements as "To sign" (door sign); S3, S5: gone once signed or off.
+//   S6  ten issues of one agreement a minute for a client account, then 429 with nothing written.
 // Sample people and synthetic files only; US$0, live AI off. Run from prototype/ (the copy local, no STUDIO_PUBLIC_URL):
 //   zsh studio/tools/isolated.sh cp1sg 4436 start AI_LIVE=off PLATFORM_IDENTITY=local && tsx studio/tests/check_cp1_portal_sign.ts 4436 xr_studio_cp1sg
-import { createHash } from "node:crypto";
 import { portalBack } from "../web/src/modules/front-office/public-sign/contract.ts";
 import { recorder } from "./runtime/api.ts";
-import { cp1Family, REP } from "./runtime/cp1-family.ts";
+import { cp1Family } from "./runtime/cp1-family.ts";
+import { SIGN_LINK, sha, signSetup } from "./runtime/cp1-sign-setup.ts";
 
 const { ok, summary } = recorder();
-const sha = (s: string) => createHash("sha256").update(s).digest("hex");
 
 // ------------------------------------------------------------------------------------------------ S0: pure
 {
@@ -31,43 +32,13 @@ const sha = (s: string) => createHash("sha256").update(s).digest("hex");
 
 const PORT = Number(process.argv[2] ?? 4436), DBNAME = process.argv[3] ?? "xr_studio_cp1sg";
 if (PORT === 4400 || DBNAME === "xr_studio_demo") { console.log("refused: never the demo on :4400"); process.exit(2); }
-const SIGN_LINK = /\/sign\/([0-9a-f]{32}\.[A-Za-z0-9_-]{43})/;
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 try {
   const F = await cp1Family(PORT, DBNAME, "sign");
-  const { sql, api, caseId, A, B, BASE, run } = F;
+  const { sql, api, caseId, A, B, BASE } = F;
   ok("S setup: the Sample family and Client A's and Client B's portal", !!caseId && !!A.token && !!B.token, [A.detail, B.detail]);
-  const firm = sql(`select id from platform_firm where key = 'sample-firm'`);
-  const rep = sql(`select id from platform_staff where firm_id = '${firm}' and actor_id = '${REP}'`);
-  const personA = sql(`select cc.fo_person_id from case_client cc join runtime_case k on k.client_id = cc.id where k.id = '${caseId}'`);
-  const emailA = sql(`select email from fo_person where id = '${personA}'`);
-  const bea = sql(`insert into fo_person (id, firm_id, given_names, family_name, email, created_by, updated_at) values (gen_random_uuid(), '${firm}', 'Bea', 'Sample', 'bea.${run}@example.com', 'test', now()) returning id`);
-  // Client A's won prospect (a stand-in for FO-8's prospect.won, which sets case_client.prospect_id), Bea a second person on it.
-  sql(`insert into fo_lead (id, firm_id, person_id, door, source, owner_staff_id, state, engaged_at, engaged_by, created_by, updated_at) values (gen_random_uuid(), '${firm}', '${personA}', 'MANUAL', 'WEBSITE', '${rep}', 'ENGAGED', now(), 'test', 'test', now())`);
-  // A Corporate prospect (FO-6d's shape): its company's primary contact is Client A, Bea its signatory, so both may sign on it.
-  const co = sql(`insert into fo_company (id, firm_id, operating_name, normalised_name, created_by, updated_at) values (gen_random_uuid(), '${firm}', 'Sample Employer ${run}', 'sample employer ${run}', 'test', now()) returning id`);
-  sql(`insert into fo_company_contact (firm_id, company_id, person_id, role, created_by) values ('${firm}', '${co}', '${personA}', 'PRIMARY', 'test'), ('${firm}', '${co}', '${bea}', 'SIGNATORY', 'test')`);
-  const PRO = sql(`insert into fo_prospect (id, firm_id, lead_id, type, stage_id, subject_company_id, primary_contact_person_id, owner_staff_id, created_by, updated_at)
-    select gen_random_uuid(), '${firm}', l.id, 'CORPORATE', (select id from fo_stage where firm_id = '${firm}' and pipeline = 'CORPORATE' and key = 'ENGAGED'), '${co}', '${personA}', '${rep}', 'test', now() from fo_lead l where l.person_id = '${personA}' order by l.created_at desc limit 1 returning id`);
-  sql(`set session_replication_role = replica; update case_client set prospect_id = '${PRO}' where id = (select client_id from runtime_case where id = '${caseId}'); set session_replication_role = origin;`);
-  // The code is off for this firm here (FO-6cs's checks prove the code; this row proves the portal link opens the same door).
-  sql(`insert into platform_firm_setting (firm_id, key, value, changed_by) values ('${firm}', 'front_office.signing_email_code', 'false', 'system:test') on conflict (firm_id, key) do update set value = 'false' returning key`);
-
-  const staff = (await api(null, "POST", "/platform/session/local", { firmKey: "sample-firm", actorId: REP, secondStep: true })).body?.token as string;
-  const sw = (on: boolean) => api(staff, "PUT", `/platform/cases/${caseId}/portal-switch`, { on });
-  const PDF = Buffer.from("%PDF-1.4\n1 0 obj << /Type /Catalog >> endobj\n% Sample engagement addendum (CP1-PORTAL-SIGN), not a real document\ntrailer << /Root 1 0 R >>\n%%EOF\n", "latin1");
-  const send = async (title: string, signers: string) => {
-    const f = new FormData(); f.append("title", title); f.append("prospectId", PRO); f.append("signerPersonIds", signers);
-    f.append("file", new Blob([new Uint8Array(PDF)], { type: "application/pdf" }), "addendum.pdf");
-    const r = await fetch(`${BASE}/api/front-office/signature-requests`, { method: "POST", headers: { authorization: `Bearer ${staff}` }, body: f });
-    return { status: r.status, id: ((await r.json().catch(() => ({}))) as { id?: string }).id ?? "" };
-  };
-  const inboxLinks = async (address: string) => ((await api(null, "GET", `/demo/platform-inbox?address=${encodeURIComponent(address)}`)).body as { messages?: { body?: string }[] } | null)?.messages?.map((m) => SIGN_LINK.exec(String(m.body ?? ""))?.[1]).filter(Boolean) as string[] ?? [];
-  const tokenOf = async (address: string, req: string) => {
-    for (let i = 0; i < 60; i++) { for (const t of await inboxLinks(address)) if (sql(`select request_id from fo_signer where link_token_sha256 = '${sha(t)}'`) === req) return t; await wait(250); }
-    return "";
-  };
+  const { firm, personA, emailA, bea, staff, sw, send, tokenOf, cleanup } = await signSetup(F);
   const agreements = async (token = A.token, k = caseId) => { const r = await api(token, "GET", `/portal/cases/${k}/agreements`); return { status: r.status, list: ((r.body as { agreements?: { requestId: string; title: string; version: number; expiresAt: string }[] } | null)?.agreements ?? []) }; };
   const issue = (req: string, token = A.token, k = caseId) => api(token, "POST", `/portal/cases/${k}/agreements/${req}/link`);
   const issued = (req: string) => Number(sql(`select count(*) from audit_event where firm_id = '${firm}' and action = 'signing.portal_link_issued' and entity_key = '${req}'`));
@@ -92,6 +63,18 @@ try {
     l1.status === 200 && l1.list.map((x) => x.requestId).join() === [q1.id, q3.id].join() && l1.list[0].title === "Engagement addendum (Sample)" && l1.list[0].version === 1 && !!Date.parse(l1.list[0].expiresAt), l1);
   ok("CP1-PORTAL-SIGN S1 fail: Bea's request on the same prospect is not Client A's to sign", !l1.list.some((x) => x.requestId === q2.id));
 
+  // ----------------------------------------------------------------------------------------------------- S1t: the to-dos
+  type Todo = { id: string; kind: string; title: string; status: string; statusWords: string; door?: string; dueOn: string | null };
+  const todos = async (token = A.token) => (((await api(token, "GET", "/portal/todos")).body as { todos?: Todo[] } | null)?.todos ?? []);
+  const signTodos = async (token = A.token) => (await todos(token)).filter((t) => t.door === "sign");
+  const td1 = await signTodos(), one1 = await api(A.token, "GET", `/portal/todos/${encodeURIComponent(`${caseId}~sign:${q1.id}`)}`);
+  ok("CP1-PORTAL-SIGN S1t pass: the portal's to-dos list Client A's two agreements as \"To sign\" (kind agreement, door sign, id <case>~sign:<request>), and one reads by its id",
+    td1.map((t) => t.id).join() === [q1.id, q3.id].map((r) => `${caseId}~sign:${r}`).join() && td1.every((t) => t.kind === "agreement" && t.status === "to_sign" && t.statusWords === "To sign" && t.dueOn === null)
+      && td1[0].title === "Engagement addendum (Sample)" && one1.status === 200 && one1.body?.door === "sign", td1);
+  const beaTodo = await api(A.token, "GET", `/portal/todos/${encodeURIComponent(`${caseId}~sign:${q2.id}`)}`), asB = await api(B.token, "GET", `/portal/todos/${encodeURIComponent(`${caseId}~sign:${q1.id}`)}`);
+  ok("CP1-PORTAL-SIGN S1t fail: Bea's request is no to-do of Client A's, Client B has no agreement to-do, and either id is the one 404",
+    !td1.some((t) => t.id.endsWith(q2.id)) && (await signTodos(B.token)).length === 0 && beaTodo.status === 404 && asB.status === 404, [beaTodo.status, asB.status]);
+
   // ----------------------------------------------------------------------------------------------------- S2
   const emailed1 = await tokenOf(emailA, q1.id);
   const i1 = await issue(q1.id), i1b = await issue(q1.id);
@@ -109,6 +92,8 @@ try {
   ok("CP1-PORTAL-SIGN S3 pass: the portal link opens the same door (waiting), signs through consent, session and the stand-in page", door1.body?.state === "WAITING" && s1.consent === 200 && s1.session === 200 && s1.sign === 200 && done1, { door: door1.body?.state, s1 });
   const after1 = await agreements(), again1 = await api(null, "GET", `/public/sign/${t1}`), pay1 = await api(null, "POST", `/public/sign/${t1}/pay`, { invoice: "none" });
   ok("CP1-PORTAL-SIGN S3 pass: the signed agreement leaves the case's list; the portal link reads signed", !after1.list.some((x) => x.requestId === q1.id) && after1.list.some((x) => x.requestId === q3.id) && again1.body?.state === "SIGNED", { after: after1.list.length, state: again1.body?.state });
+  const td3 = await signTodos();
+  ok("CP1-PORTAL-SIGN S3 pass: the signed agreement's to-do is gone; the other stays", td3.map((t) => t.id).join() === `${caseId}~sign:${q3.id}`, td3.map((t) => t.id));
   const reissue = await issue(q1.id);
   ok("CP1-PORTAL-SIGN S3 fail: a signed agreement gives no new link (the one 404) and the portal link offers nothing to pay", reissue.status === 404 && pay1.status === 409 && issued(q1.id) === 2, [reissue.status, pay1.status]);
 
@@ -138,9 +123,16 @@ try {
     && sql(`select count(*) from fo_signer where request_id in ('${q2.id}', '${q4.id}', '${q5.id}', '${q6.id}') and portal_link_sha256 is not null`) === "0", listed);
   const off = await sw(false), offList = await agreements(), offIssue = await issue(q7.id);
   ok("CP1-PORTAL-SIGN S5 fail: the case's portal switched off: its agreements and a link are the one 404", off.status === 200 && offList.status === 404 && offIssue.status === 404, [off.status, offList.status, offIssue.status]);
+  ok("CP1-PORTAL-SIGN S5 fail: with the portal off the case has no agreement to-do", (await signTodos()).length === 0);
   const on = await sw(true), onIssue = await issue(q7.id);
   ok("CP1-PORTAL-SIGN S5 pass: switched on again, the kept agreement gives a link", on.status === 200 && onIssue.status === 200, onIssue.status);
-  sql(`delete from platform_firm_setting where firm_id = '${firm}' and key = 'front_office.signing_email_code' returning key`);
+  // ----------------------------------------------------------------------------------------------------- S6: the limit
+  // Ten issues of one agreement a minute for a client account, then 429 with nothing written (as the pay door, #7188 m2).
+  const burst: number[] = []; for (let i = 0; i < 11; i++) burst.push((await issue(q7.id)).status);
+  const n7 = issued(q7.id);
+  ok("CP1-PORTAL-SIGN S6 pass: the first ten issues of one agreement in a minute each give a link", burst.slice(0, 9).every((x) => x === 200), burst);
+  ok("CP1-PORTAL-SIGN S6 fail: the next ones are 429 and write no audit line", burst.slice(9).every((x) => x === 429) && n7 === 10, { burst, n7 });
+  cleanup();
 } catch (e) {
   ok("CP1-PORTAL-SIGN run", false, String((e as Error)?.stack ?? e));
 }

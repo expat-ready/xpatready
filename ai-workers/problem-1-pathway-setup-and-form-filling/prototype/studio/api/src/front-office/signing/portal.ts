@@ -4,7 +4,8 @@
 //        the requests of the case's won prospect (case_client.prospect_id: a retainer or consultation agreement, or an
 //        uploaded document) where the client's own fo_person is a CLIENT signer who has neither signed nor declined, the
 //        request still SENT or VIEWED and not past its expiry, and a retainer's request still its current version.
-//        api/src/portal-todos.ts lists them as agreement to-dos.
+//        api/src/portal-todos.ts lists them as agreement to-dos ("To sign", `todosOf`); the portal's Home opens one
+//        through the link below and the sign page returns to Home, where the to-do is gone.
 //   POST /api/portal/cases/:id/agreements/:requestId/link  a fresh link for that signer (`issue`): a new random token in
 //        the door's shape (firm first), only its sha256 kept on the signer (fo_signer.portal_link_sha256, replacing the
 //        portal's earlier one), one audit line `signing.portal_link_issued` as the client. The emailed link is untouched
@@ -24,6 +25,7 @@ import { auditEvent } from "../../platform/audit/audit-event.ts";
 import { PortalClient, clientActorWord, clientOf, type ClientContext } from "../../platform/client-identity/keys.ts";
 import { ClientIdentity } from "../../platform/client-identity/service.ts";
 import { notInFirm } from "../../platform/firm-scope.ts";
+import { problem } from "../../platform/identity/keys.ts";
 import { PlatformClock } from "../../platform/identity/port.ts";
 
 type Tx = Prisma.TransactionClient;
@@ -31,6 +33,17 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const sha = (s: string) => createHash("sha256").update(s).digest("hex");
 const OPEN = ["SENT", "VIEWED"] as const;
 const KIND_TITLE = { RETAINER: "Retainer agreement", CONSULTATION: "Consultation agreement" } as const;
+
+/** Each issue mints a token and writes an audit line (as CP1-PORTAL-PAY's break m2 on #7188), so a client account gets
+ *  ISSUES_PER_MINUTE issues of one agreement a minute (Sample), then 429 with nothing written. In this process. */
+const ISSUE_WINDOW_MS = 60_000, ISSUES_PER_MINUTE = 10, ISSUE_MAX_KEYS = 50_000, issueHits = new Map<string, number[]>();
+function issueAllowedNow(key: string, now = Date.now()): boolean {
+  if (issueHits.size > ISSUE_MAX_KEYS) for (const [k, v] of issueHits) if (!v.some((t) => now - t < ISSUE_WINDOW_MS)) issueHits.delete(k);
+  const list = (issueHits.get(key) ?? []).filter((t) => now - t < ISSUE_WINDOW_MS), ok = list.length < ISSUES_PER_MINUTE;
+  if (ok) list.push(now);
+  issueHits.set(key, list);
+  return ok;
+}
 
 /** One open agreement of the client's on a case (an agreement to-do). */
 export type PortalAgreement = { requestId: string; caseId: string; title: string; kind: "RETAINER" | "CONSULTATION" | "OTHER"; version: number; sentAt: string; expiresAt: string };
@@ -49,10 +62,25 @@ export class PortalSigning {
   private async prospectOf(c: ClientContext, caseId: string): Promise<{ caseId: string; prospectId: string | null }> {
     const own = await this.id.case(c, caseId);
     if (!own.portalOn || !own.open) return notInFirm("case");
-    const k = await this.db.case.findFirst({ where: { firmId: c.firmId, id: own.caseId }, select: { clientId: true } });
+    const prospectId = await this.wonProspect(c, own.caseId);
+    if (prospectId === undefined) return notInFirm("case");
+    return { caseId: own.caseId, prospectId };
+  }
+
+  /** The won prospect of a case whose client is this person: null when it has none, undefined when the client is another's. */
+  private async wonProspect(c: ClientContext, caseId: string): Promise<string | null | undefined> {
+    const k = await this.db.case.findFirst({ where: { firmId: c.firmId, id: caseId }, select: { clientId: true } });
     const cl = k ? await this.db.caseClient.findFirst({ where: { firmId: c.firmId, id: k.clientId, foPersonId: c.personId }, select: { prospectId: true } }) : null;
-    if (!cl) return notInFirm("case");
-    return { caseId: own.caseId, prospectId: cl.prospectId };
+    return cl ? cl.prospectId : undefined;
+  }
+
+  /** For api/src/portal-todos.ts: the client's open agreements on a case its caller has already read as the client's own,
+   *  open and with its portal on (PortalTodos.ofCase); none when the case's client is someone else. */
+  async todosOf(c: ClientContext, caseId: string): Promise<PortalAgreement[]> {
+    return (await this.open(c, (await this.wonProspect(c, caseId)) ?? null)).map((x) => this.shape(caseId, x));
+  }
+  private shape(caseId: string, x: { request: { id: string; documentKind: PortalAgreement["kind"]; documentVersion: number; sentAt: Date; expiresAt: Date }; title: string }): PortalAgreement {
+    return { requestId: x.request.id, caseId, title: x.title, kind: x.request.documentKind, version: x.request.documentVersion, sentAt: x.request.sentAt.toISOString(), expiresAt: x.request.expiresAt.toISOString() };
   }
 
   /** The client's open signature requests on the prospect, as (signer, request, title). */
@@ -82,8 +110,7 @@ export class PortalSigning {
   /** GET …/agreements: the client's open agreements on one of their own cases. */
   async openOn(c: ClientContext, caseId: string): Promise<{ agreements: PortalAgreement[] }> {
     const p = await this.prospectOf(c, caseId);
-    return { agreements: (await this.open(c, p.prospectId)).map((x) => ({ requestId: x.request.id, caseId: p.caseId, title: x.title, kind: x.request.documentKind,
-      version: x.request.documentVersion, sentAt: x.request.sentAt.toISOString(), expiresAt: x.request.expiresAt.toISOString() })) };
+    return { agreements: (await this.open(c, p.prospectId)).map((x) => this.shape(p.caseId, x)) };
   }
 
   /** POST …/agreements/:requestId/link: a fresh link for the client's own signer of that request (one audit line). */
@@ -92,6 +119,7 @@ export class PortalSigning {
     const p = await this.prospectOf(c, caseId);
     const [found] = await this.open(c, p.prospectId, requestId.toLowerCase());
     if (!found) return notInFirm("agreement");
+    if (!issueAllowedNow(`${c.accountId}|${found.request.id}`)) return problem(429, "Too many tries", "Too many tries just now. Wait a minute and try again.", { code: "TOO_MANY_REQUESTS" });
     const token = `${c.firmId.replace(/-/g, "").toLowerCase()}.${randomBytes(32).toString("base64url")}`;
     await this.db.$transaction(async (tx) => {
       // The request's row lock first (the door's and the webhook's order), then the signer as it is now: one that signed,
