@@ -7,8 +7,8 @@
 // On an isolated copy (its own database and port, never :4400) with a fast poll (PROSPECT_WON_POLL_MS=200), so a free
 // window is hit every time; Sample rows only; US$0, no model call; live AI off.
 //   W1 pass (the fix): over RESETS resets (default 10), no catch-up line falls after the reset began and before its closing `reset` line
-//      (FAILS on 7f0a77e2b5 and on main 4441a1af8c: the poll runs during the seeds). On a fast runner the window after the
-//      old hold is about 180 ms against the poll's 200 ms, so 3 resets could miss it; 10 make a miss on the old code unlikely.
+//      (FAILS on 7f0a77e2b5: the poll runs during the seeds; on main 4441a1af8c only in some runs, because on a fast runner
+//      the window after the old hold is about 180 ms against the poll's 200 ms; W1b below is the reliable fail-first there).
 //   W1b pass (the fix, by the server's own log, so it does not hang on how fast the seeds run): no poll run starts (its
 //      `cases.prospect-won.catch-up` platform_bypass log line, written at each run whether or not it finds work) after the
 //      reset's first own line and before its closing `reset` line. FAILS on main 4441a1af8c: on a fast Linux runner the free
