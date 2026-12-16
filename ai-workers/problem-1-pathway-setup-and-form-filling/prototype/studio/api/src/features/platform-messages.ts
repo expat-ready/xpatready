@@ -16,7 +16,7 @@ import { boundFiles } from "../platform/files/choose.ts";
 import { platformConfig } from "../platform/config/settings.ts";
 import { SesNotices } from "../platform/messages/channels/email/bounces.ts";
 import { connectLocalNotices, LOCAL_PROVIDER } from "../platform/messages/channels/email/local.ts";
-import { StaffMessages, StaffMessagesController } from "../platform/messages/staff-routes.ts";
+import { SENT_FROM, StaffMessages, StaffMessagesController } from "../platform/messages/staff-routes.ts";
 import { Unsubscribe, UnsubscribeTokens } from "../platform/messages/channels/email/unsubscribe.ts";
 import { consentStore } from "../platform/messages/consent/index.ts";
 import { PlatformInbox, PlatformInboxController } from "../platform/messages/demo-inbox.ts";
@@ -64,5 +64,6 @@ export default {
       return n;
     }, inject: [Db] },
     StaffMessages,
+    { provide: SENT_FROM, useExisting: MESSAGE_PORT },   // QA-603: the From each message went out with
   ],
 } satisfies Feature;

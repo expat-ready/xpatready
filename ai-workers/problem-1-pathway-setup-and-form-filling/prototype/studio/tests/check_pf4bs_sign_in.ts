@@ -206,11 +206,22 @@ try {
   const burst = await Promise.all(Array.from({ length: 60 }, (_, i) => signIn(`burst${i}@example.com`, "x", "192.0.2.60")));
   ok(`PF-4bs DW3 fail (break M2): 60 parallel tries from one address — at most ${SI.LIMITS.address} answered 401, the rest 429`, burst.filter((r) => r.status === 401).length <= SI.LIMITS.address && burst.filter((r) => r.status === 429).length >= 60 - SI.LIMITS.address, burst.map((r) => r.status).join());
   nextWindow();
+  // QA-840: the right code typed as authenticator apps show it ("123 456"), or with a space after it, signs in.
+  nextWindow();
+  for (const [what, shape] of [["\"123 456\"", (c: string) => `${c.slice(0, 3)} ${c.slice(3)}`], ["a trailing space", (c: string) => `${c} `]] as const) {
+    clock.t += 30_000;   // a new 30-second step: a code is used once
+    const at = (await signIn(T.email)).body.attempt as string, r = await code(at, shape(codeOf(T.id)));
+    ok(`QA-840 fail: the right code as ${what} signs in (200), never "That code didn't work"`, r.status === 200 && typeof r.body?.token === "string", r.body);
+  }
+  nextWindow();
   // Per attempt: 5 wrong codes end it. Per person: 10 wrong codes across attempts, then 429 (review M2 scenario B).
   const tAttempt = (await signIn(T.email)).body.attempt as string; let last: Res = { status: 0, body: null };
   for (let i = 0; i < SI.LIMITS.codesPerAttempt; i++) last = await code(tAttempt, wrongOf(T.id));
   const afterCodes = await code(tAttempt, codeOf(T.id));
   ok(`PF-4bs DW3 fail: the ${SI.LIMITS.codesPerAttempt}th wrong code ends the attempt (401 ATTEMPT_EXPIRED), and the right code after it is refused`, last.status === 401 && last.body.code === "ATTEMPT_EXPIRED" && afterCodes.status === 401 && afterCodes.body.code === "ATTEMPT_EXPIRED", [last.body, afterCodes.body]);
+  // QA-832: the answer that ends the attempt names its cause (too many wrong codes), never the timeout's words.
+  ok(`QA-832 fail: the ${SI.LIMITS.codesPerAttempt}th wrong code says "Too many wrong codes. Start again.", not "That took too long."`,
+    last.body?.detail === "Too many wrong codes. Start again." && !/took too long/.test(String(last.body?.detail)), last.body);
   for (let i = SI.LIMITS.codesPerAttempt; i < SI.LIMITS.codesPerPerson; i++) await code((await signIn(T.email)).body.attempt, wrongOf(T.id));
   const fresh = await signIn(T.email), personSlow = await code(fresh.body.attempt, codeOf(T.id));
   ok(`PF-4bs DW3 fail (review M2): after ${SI.LIMITS.codesPerPerson} wrong codes for one person across new attempts, even the right code → 429 TOO_MANY_TRIES`, personSlow.status === 429 && personSlow.body.detail === SI.SIGN_IN_WORDS.codes, personSlow.body);
