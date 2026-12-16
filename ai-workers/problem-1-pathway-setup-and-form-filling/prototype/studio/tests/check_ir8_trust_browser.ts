@@ -65,7 +65,7 @@ try {
   await openHub(p);   // ADOPT-13: Trust is in the settings hub (Settings in the side menu)
   const entry = hubItem(p, "/platform/trust");
   await entry.waitFor({ timeout: 20_000 });
-  ok("BR-9: the Trust entry is in My account for everyone (no key), right after Security & your data",
+  ok("BR-9: the Trust entry is in My account for everyone (no key), right after Your data",
     visibleSections(ACCOUNT_SECTIONS, []).some((s) => s.path === "/platform/trust") && ACCOUNT_SECTIONS.findIndex((s) => s.path === "/platform/trust") === ACCOUNT_SECTIONS.findIndex((s) => s.path === "/platform/your-data") + 1);
   await entry.click();
   await p.waitForURL(/\/platform\/trust$/);
