@@ -1,41 +1,59 @@
 Title: forms: MINOR-BATCH-C1 — bulk Minor lane C (forms and packs): 10 Minor rows of qa/BUGS.md fixed, each with its own check
 
-Touches: prototype/studio/web/src/pages/job.tsx prototype/studio/web/src/pages/preview.tsx prototype/studio/web/src/runtime/checklist.tsx prototype/studio/engine/runtime/case.ts prototype/studio/engine/pqr-picks.ts prototype/studio/api/src/review-proposals.ts prototype/studio/web/src/pages/library-item-actions.tsx prototype/studio/api/src/library-items.ts prototype/studio/api/src/who-fills.ts prototype/studio/api/src/document-supplies.ts prototype/studio/engine/normalize.ts prototype/studio/engine/runtime/cross-checks.ts prototype/studio/engine/options.ts, and new check files under prototype/studio/tests/ and data under prototype/studio/samples/
+Touches: prototype/studio/web/src/pages/job.tsx prototype/studio/web/src/pages/preview.tsx prototype/studio/web/src/runtime/checklist.tsx prototype/studio/engine/runtime/case.ts prototype/studio/engine/pqr-picks.ts prototype/studio/api/src/review-proposals.ts prototype/studio/web/src/pages/library-item-actions.tsx prototype/studio/api/src/library-items.ts prototype/studio/api/src/who-fills.ts prototype/studio/api/src/document-supplies.ts prototype/studio/contracts/lifecycle.ts, and new files: prototype/studio/engine/runtime/province-names.ts prototype/studio/web/src/pages/job-words.ts prototype/studio/web/src/lib/one-press.ts prototype/studio/web/src/lib/sentence.ts, checks under prototype/studio/tests/ (one existing: check_qa196_check_landers.ts gains one step)
 
-Bulk Minor lane C (the founder's ask of 16 Dec: bulk PRs so the open-bug count moves; the Lead's brief, item none). No migration, no schema, no money or permission change. Builders never edit `qa/BUGS.md` (P-314): qa closes the rows on its retest.
+Bulk Minor lane C (the founder's ask of 16 Dec: bulk PRs so the open-bug count moves; the Lead's brief, item none). No migration, no schema, no money or permission change. `contracts/lifecycle.ts` gains two exports (additive). Builders never edit `qa/BUGS.md` (P-314): qa closes the rows on its retest.
 
-Branch note: this lane's first push (the PR body alone, on `claude/festive-tesla-ax2eko`) was opened and merged as a records-only PR, [#7416](https://github.com/expat-ready/xpatready/pull/7416), so the push guard (P-611) refuses that branch; the code moved to this new branch from main cd6477f66c, same commits cherry-picked, nothing else lost.
+Branch note: this lane's first push (the PR body alone, on `claude/festive-tesla-ax2eko`) was opened and merged as a records-only PR, [#7416](https://github.com/expat-ready/xpatready/pull/7416), so the push guard (P-611) refuses that branch; the code moved to this new branch from main cd6477f66c, the same commits cherry-picked, nothing lost.
 
 ## Explainer
-What changed: (filled in as each fix lands; one commit per bug, each with a check that fails on main and passes here.)
+What changed: ten small things a person meets in the forms set-up and on the client's questionnaire now read or behave right:
+1. Client questionnaire (C6.2): "Province or territory, if in Canada" offers Alberta … Yukon, not AB … YT. The stored answer keeps the form's own code (QA-1143).
+2. Client questionnaire (C4.4): a period that ends before it starts (a residence status from 2015 to 2001) is flagged on its end date, in the question and the section's summary, as the visit's dates already were. The visit keeps its own check only, never two notes (QA-1142).
+3. To review › Proposals (C4.7): a Prospect questionnaire pick that both AI readings make is no longer "Ready" when one reading lists the pick's own sentence as unresolved; it is "Check", with that reading's note (QA-238).
+4. To review › Proposals (C3.4): a form check that reads form fields not mapped to shared fields yet is no longer "Ready to accept" (Accept was refused); it sits in Check with "Waits for the field map…" (QA-217).
+5. Document supplies (C4.5): the refusal for a merged fact names the field it went into by its name, not its key (QA-259).
+6. Release (C4.9): an approved "who fills" change on a new field that was withdrawn ends Withdrawn at the release, with a note, instead of Released with nothing released (QA-264).
+7. Shared library › Fields (C11.9): once a new field is approved, its row says "New: approved, released with the next release" and offers no Withdraw (QA-220).
+8. AI field-map page (C3.2): the recommendation button reads "Create "Country or territory the person applies from" as a new definition", not the key, and wraps at 400 px (QA-190).
+9. Preview › filled PDF (C3): a double click on "Download the checked PDF" sends one request (QA-281).
+10. Documents › History (C6.4): "Reason: …" ends with one full stop when the officer's reason already has one (QA-254).
 
-Why: 228 Minor rows had no lane; this lane takes the forms ones that still happen on main and that no open PR's files touch.
+Why: 228 Minor rows had no lane; these are the forms ones that still happen on main, fit one review, and no open PR's files touch.
 
-What could break: (filled in with the fixes.)
+What could break: (a) QA-1142 pairs date fields by the library's key names (`_from`/`_to`, `_from_date`/`_to_date`, `_start_date`/`_end_date`), both date-typed; a release with its own check on the end keeps only that check. A pair that is not really a period would now be flagged when its end is earlier; none found: the Visitor visa copy's library has 12 such pairs, each a real period (the stay, statuses, residences, education, employment, positions, service, memberships, travel). The answer is still saved: only words are added. (b) QA-217 moves such items from Ready to Check in the chosen group only; the other groups' counts in the group list are read without the field map, as before. (c) QA-220: an approved change no longer offers Withdraw; the API never accepted that withdrawal (library-changes.ts takes only waiting or returned ones). (d) QA-1143 renames a list only when every label is one of the 13 abbreviations and there are at least 10.
 
 ## What and why
-Duplicate check: no open PR is a bulk Minor lane for this area (the Lead's brief, origin/main 4cb1d34531 read at 17:09 IST); open PRs' files read by REST (566 files of the open PRs), `touch-overlap.py` with that list: exit 0 on the Touches line above.
+Duplicate check: no open PR is a bulk Minor lane for this area (the Lead's brief, origin/main 4cb1d34531 read at 17:09 IST); open PRs' files read by REST (566 files of the open PRs), `touch-overlap.py` (with `TOUCH_PRS`, as GraphQL is refused here) on the Touches line: exit 0.
 
-Step 1, the map (origin/main 4cb1d34531, by reading the code; each kept row also by its failing check):
-* Kept (still happens): QA-190, QA-281, QA-254 (its History-dialog half; the line-reason half is already fixed by `inReason`), QA-1143, QA-238, QA-217, QA-1142, QA-220, QA-264, QA-259.
+Step 1, the map (origin/main 4cb1d34531):
+* Kept (still happens; each check's lines fail on main's code): QA-1143, QA-1142, QA-238, QA-217, QA-259, QA-264, QA-220, QA-190, QA-281, QA-254 (its History-dialog half; the line-reason half is already fixed on main by `inReason` in `engine/runtime/case-checklist.ts`).
 * Skipped, for qa:
-  * QA-224: no longer happens in the code: the channel save's `refresh` invalidates `["combination", id]`, which holds the Forms tab's workspace query (its Filing line) and `["combination-summary", id]` (its count). Not walked here: qa's retest closes or re-opens it.
-  * QA-272: its `01..09` part is fixed on main (`engine/options.ts` QA-272 ranges); the rest are other words not mapped here.
-  * QA-287: the wrong caption is in IRCC's own form reading (the inventory's caption of TaiwanPIN and IsraelPassportIndicator); the right words need the form's printed page cited (P-170): not guessed.
+  * QA-224: no longer happens in the code: the channel save's `refresh` invalidates `["combination", id]`, which holds the Forms tab's workspace query (its Filing line), and `["combination-summary", id]` (its count). Not walked here: qa's retest closes or re-opens it.
+  * QA-272: its `01..09` part is fixed on main (`engine/options.ts` QA-272 ranges); its other words were not mapped here.
+  * QA-287: the wrong caption is IRCC's own form reading (the inventory's caption of TaiwanPIN and IsraelPassportIndicator); the right words need the form's printed page cited (P-170): not guessed.
   * QA-253, QA-82, QA-405, QA-425: content (question words, the near-twin document types), not code (P-225).
-  * QA-130: the guided path's step has no address of the Draft dialog on the Forms tab yet; a design question, not a Minor fix.
+  * QA-130: the guided path's step has no address of the Draft dialog on the Forms tab; a design choice, not a Minor fix.
   * QA-516, QA-442, QA-404, QA-350, QA-348, QA-379, QA-267, QA-268, QA-269, QA-203, QA-202, QA-138, QA-335: their fixes (MINOR-BATCH-F2, F3) are on main; qa's retest closes them.
   * QA-258, QA-260: builder's reports from B83, not re-run by qa; not reproduced cheaply here.
   * QA-1313, QA-447, QA-432, QA-443, QA-444, QA-419, QA-406, QA-382, QA-266, QA-321, QA-187, QA-230, QA-175, QA-257: several screens or lanes each, or larger than a Minor batch item.
+* Parts left open inside kept rows (qa decides the row): QA-1142's "not in the future for a start that has happened" (a planned start can be in the future; not decided here); QA-217's second point (a form field whose only printed caption is "*").
 
-Plan: one commit per row, each with its check (below), then the reviewer agent's round.
+Plan, as built: one commit per row (see the commits), each with its check.
 
 Docs read: none (no new library API).
 
 ## Done when
-Each row's check (named per row below) exits 0 on the branch and fails on main's code; `run-suites.sh --only` for the touched areas exit 0; the reviewer agent's round says Approve on the head. US$0, live AI off. Stop after 3 tries on any one bug, then drop it and say why here.
+Each row's check exits 0 on the branch and fails on main's code:
+* QA-1143, QA-1142, QA-238: `tests/check_minor_batch_c1.ts` (12 lines; `--only QA-<n>` runs one row), on an isolated copy with Visitor visa configured.
+* QA-217: `tests/check_qa196_check_landers.ts`, its QA-217 step.
+* QA-259: `tests/check_qa259_supplies_merged_words.ts`. QA-264: `tests/check_qa264_fills_field_gone.ts`. QA-220: `tests/check_qa220_approved_row.ts`. QA-190: `tests/check_qa190_job_words.ts`. QA-281: `tests/check_qa281_one_press.ts`. QA-254: `tests/check_qa254_one_stop.ts`.
+`run-suites.sh --only` for the touched areas exits 0; the reviewer agent's round says Approve on the head. US$0, live AI off. Stop after 3 tries on any one bug, then drop it and say why here.
 
-Mutation: each fix's own source file reverted to main (git stash of that file, copy restarted) makes its check's lines fail: QA-1143 (labels AB, BC …), QA-238 (confidence ready), QA-1142 (no note on the end); the rest named as they land.
+Mutation: each fix's own source file put back to main's (git stash of that file, the copy restarted) makes its check's lines fail: QA-1143 (labels AB, BC, MB …), QA-238 (confidence ready), QA-1142 (no note on the end), QA-217 (band ready; 24/25), QA-259 (words "(person.given_names)"), QA-264 (RELEASED in the pack), QA-220 (row action WITHDRAW); the three web rows' checks also fail on main's page files (QA-190 rec.text with the key and a no-wrap button; QA-281 a state guard; QA-254 a fixed closing stop).
 
 ## Checks and results
-(filled in.)
+* Each row's check: PASS on the branch, FAIL on main's file (above).
+* `npm run typecheck`: no new type error (web 0; api 16 known).
+* `graph.mjs --check` exit 0. `count-any.mjs --against origin/main`: 413 = base.
+* `run-suites.sh --changed` selects ALL (engine and contract files), so the touched areas' suites ran by `--only`: (result below once it ends).
