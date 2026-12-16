@@ -63,3 +63,28 @@ A real screen reader. An intended user's unaided walk (D17 and D20 stay with the
 To review rows and the Preview double click in a browser: for these I relied on the pure checks plus code reading.
 
 Reviewer: Approve 7f532b44006d64cfb0b2a1068239dced3a6cd3f7
+
+## Round 2 (diff only, P-277: 7f532b4400..5d03c0dee2)
+
+0 Important, 1 Nit, 0 Pre-existing
+
+Read only `git diff 7f532b44006d64cfb0b2a1068239dced3a6cd3f7..5d03c0dee2cba34825a6f1b5ffb87905226c3b38`. Round 1 had no open Important.
+Code change is only `prototype/studio/tests/check_minor_batch_c1.ts`; the other four files are records (PR body, PR comments,
+journey-test report, this review).
+
+- **Usage line:** `zsh studio/tools/isolated.sh minor_batch_c1 4493 start && tsx studio/tests/check_minor_batch_c1.ts 4493 xr_studio_minor_batch_c1`
+  matches the run-suites.sh regex (`product/tools/run-suites.sh:419`): name `[a-z0-9_]+`, port, `start`, no env, `tsx`, args
+  `4493 xr_studio_minor_batch_c1`, which the prefix rewrite renames. It is the first line containing `studio/tests/check_minor_batch_c1.ts`
+  (the `grep -m1` at :406), so the runner picks it.
+- **Ignoring setup_vv_m3.ts's exit:** cannot hide a failure the steps need. Every step asserts a positive outcome on the case
+  (names offered, key kept, Check vs Ready, one note), so anything the M3 setup failed to configure turns a step FAIL, not PASS;
+  `setup_visitor_visa.ts` failing still stops with exit 2, and `vv.single` is re-checked after setup. Evidence: 12/12 on a fresh
+  copy (`prototype/studio/var/suites/check_minor_batch_c1.log`).
+- Nothing else changed in app or test code.
+
+**Nit 2** — `prototype/studio/tests/check_minor_batch_c1.ts:31` (bug class: silent catch / diagnosability). The empty `catch`
+also swallows a timeout or crash of `setup_vv_m3.ts`, and its stdout (where its FAIL lines go) is ignored, so a later step failure
+would not point at the setup. Fix: in the catch, print one line, e.g. `console.error("NOTE  setup_vv_m3.ts exited non-zero (expected while M3-0/M3-8 are not built)")`.
+Not blocking.
+
+Verdict: Approve 5d03c0dee2cba34825a6f1b5ffb87905226c3b38
