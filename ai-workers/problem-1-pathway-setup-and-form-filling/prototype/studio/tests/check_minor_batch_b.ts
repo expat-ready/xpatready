@@ -88,4 +88,14 @@ const src = (p: string) => readFileSync(fileURLToPath(new URL(`../web/src/${p}`,
   ok("QA-288 WIRED: forms.tsx's Download and View form name the copy with copyButtonName", /aria-label=\{`Download \$\{copyButtonName\(/.test(s) && /label=\{copyButtonName\(/.test(s));
 }
 
+// ---- QA-357
+{
+  ok("QA-357 FIX: kept private with no link sent, the card does not say they answer on their own link", !/own link/.test(B.privateHeadline("Sample Child 19").words) && B.privateHeadline("Sample Child 19").words === "Sample Child 19's answers are private to them and the firm");
+  ok("QA-357 FIX: after a take back, the card does not say they answer on their own link", !/own link/.test(B.privateHeadline("Sample Partner", "taken_back").words));
+  ok("QA-357 fail side: while the link works (sent or accepted) it says they answer on their own link", B.privateHeadline("Sample Partner", "sent").words === "Sample Partner is answering on their own link" && B.privateHeadline("Sample Partner", "accepted").answering);
+  const mainWords = (label: string) => `${label} is answering on their own link`;
+  ok("QA-357 main: main's words say \"own link\" after a take back (fails the FIX test)", /own link/.test(mainWords("Sample Partner")));
+  ok("QA-357 WIRED: privacy.tsx's card takes the link state and words it with privateHeadline", /privateHeadline\(label, link\)/.test(src("runtime/privacy.tsx")) && /link=\{person\.link\?\.state\}/.test(src("runtime/privacy.tsx")));
+}
+
 process.exit(summary() ? 1 : 0);

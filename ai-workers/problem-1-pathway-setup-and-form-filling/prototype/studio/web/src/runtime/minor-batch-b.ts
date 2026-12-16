@@ -59,3 +59,11 @@ export function filingWho(f: { applicants: { label: string; mode?: string; subje
  *  It still starts "Download the copy of <date>" (the copy line's other checks read that). */
 export const copyButtonName = (at: string, form: string, person: string) => `the copy of ${at}: ${form} for ${person}`;
 
+// ---- QA-357
+/** QA-357: the progress card's headline says only what is true: answering on their own link while a link works (sent or
+ *  accepted), else that the answers are private (kept private with no link, or after a take back). */
+export function privateHeadline(label: string, linkState?: string | null): { words: string; answering: boolean } {
+  const answering = linkState === "sent" || linkState === "accepted";
+  return { words: answering ? `${label} is answering on their own link` : `${label}'s answers are private to them and the firm`, answering };
+}
+

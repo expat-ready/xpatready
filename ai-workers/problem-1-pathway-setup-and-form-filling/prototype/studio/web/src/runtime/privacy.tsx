@@ -8,6 +8,7 @@ import { api, ApiError, useAction, useApi } from "@/lib/api";
 import { Button, Dialog, Field, Input, Notice, Pill, Table, Textarea } from "@/components/ui/controls";
 import { Tip, TipProvider } from "@/components/status";
 import { useRecording } from "@/lib/demo-chrome";   // IR-1
+import { privateHeadline } from "./minor-batch-b";   // MINOR-BATCH-B: QA-357
 import { LINK_WORDS, resendWords, type PeoplePrivacy, type PersonPrivacy, type ProgressOnly } from "../../../contracts/person-link";
 
 export const usePeoplePrivacy = (caseId: string | null) => useApi<PeoplePrivacy>(["runtime", "privacy", caseId], caseId ? `/runtime/cases/${caseId}/people/privacy` : null);
@@ -36,14 +37,15 @@ export function progressLine(p: ProgressOnly) {
 }
 
 /** The progress card the principal reads for a person kept private from them (BR-7): never values. */
-export function PrivateProgress({ label, progress, children }: { label: string; progress: ProgressOnly; children?: React.ReactNode }) {
+export function PrivateProgress({ label, progress, link, children }: { label: string; progress: ProgressOnly; /** QA-357: the person's link state, if any */ link?: string | null; children?: React.ReactNode }) {
   const pct = progress.asked ? Math.round((100 * progress.done) / progress.asked) : 0;
+  const head = privateHeadline(label, link);   // QA-357: "answering on their own link" only while a link works
   return (
     <div className="rounded-xl border border-border bg-surface-raised p-4" data-private-progress>
-      <p className="flex items-center gap-2 text-sm font-medium"><Lock className="size-4 text-text-muted" aria-hidden />{label} is answering on their own link</p>
+      <p className="flex items-center gap-2 text-sm font-medium"><Lock className="size-4 text-text-muted" aria-hidden />{head.words}</p>
       <p className="mt-1 text-sm text-text-muted">{progressLine(progress)}</p>
       <div className="mt-2 h-2 rounded-full bg-text/10" role="progressbar" aria-label={`Parts ${label} has done`} aria-valuemin={0} aria-valuemax={progress.asked} aria-valuenow={progress.done}><div className="h-2 rounded-full bg-primary" style={{ width: `${pct}%` }} /></div>
-      <p className="mt-2 text-sm text-text-muted">Their answers are private to them and the firm.</p>
+      {head.answering ? <p className="mt-2 text-sm text-text-muted">Their answers are private to them and the firm.</p> : null}
       {children}
     </div>
   );
@@ -126,7 +128,7 @@ export function PrincipalPersonLine({ caseId, person }: { caseId: string; person
   );
   let body: React.ReactNode;
   if (person.private.on && person.progress) body = (
-    <PrivateProgress label={person.label} progress={person.progress}>
+    <PrivateProgress label={person.label} progress={person.progress} link={person.link?.state}>
       {l?.principal_words ? <p className="mt-2 text-sm text-text-muted">{l.principal_words}{person.resend?.kind === "firm" ? "" : ` You can resend it to ${person.resend?.to_masked ?? l.email_masked}, or ask the firm.`}</p> : null}
       {resendOf(person).where ? <p className="mt-2 text-sm text-text-muted" data-resend-where>{resendOf(person).where}</p> : null}
       {actions}
