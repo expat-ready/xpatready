@@ -3,12 +3,12 @@
 **Run:** qa lane, cloud session, main **4cb1d34531** (origin/main read 17:09 IST, unchanged through the run). Records only, no app code. Live AI off, US$0. Isolated copies only (:4473 golden copy `qa_minors`, :4474 fresh copies per check), stopped after; the shared demo (:4400) not touched.
 **Shard verdicts applied:** see the From column; each shard's TSV is on its own branch (`qa/reports/2026-12-16-close-shard-<N>.tsv`).
 **Scope (Founder desk, 16 Dec):** this lane re-checks the Minors QA-1 to QA-334 itself (61 rows) and is the only lane that edits `qa/BUGS.md`: shard lanes QA-CLOSE-SHARD-2 (QA-335 to QA-504), -3 (QA-505 to QA-1064) and -4 (QA-1065 to QA-1400) write verdicts to `qa/reports/2026-12-16-close-shard-<N>.tsv` on their own branches; this lane applies them.
-**Verdicts applied so far:** 234 rows: **25 closed with evidence** (moved to `BUGS-CLOSED.md`), **198 still on main** (each row carries "still on main 4cb1d34531, <file:line>"), **11 not checked** (each row says why). Open Minors left in `qa/BUGS.md`: 211.
+**Verdicts applied so far:** 235 rows: **26 closed with evidence** (moved to `BUGS-CLOSED.md`), **198 still on main** (each row carries "still on main 4cb1d34531, <file:line>"), **11 not checked** (each row says why). Open Minors left in `qa/BUGS.md`: 210.
 
 ## Method
 Per row, oldest first: its own replayable check where one exists, run twice (pure checks without a copy; app checks each on a fresh isolated copy, `isolated.sh … start --ttl 30 AI_LIVE=off`, stopped in the same command); else the API on the golden copy (`tools/demo-golden.sh 4473`); else main's code read at the lines the row (or the last sweep) names, with `git log <last sweep sha>..origin/main` on those files. Closed only on a check passing twice, a merged fix plus its check, or a founder decision that closes the row. No new finding logged (close sweep only).
 
-## Closed (25)
+## Closed (26)
 | # | Evidence (main 4cb1d34531) | From |
 |---|---|---|
 | QA-137 | No longer happens. Walked headless at 390 px as the author on the golden copy of main 4cb1d34531 (:4473), twice: /library/fields/person.uci ("UCI") has document scrollWidth 390 = clientWidth 390 both runs (no sideways scroll; before: 395). Screenshots (git-ignored, the run's scratch): qa137-390-run1.png, qa137-390-run2.png. | this lane |
@@ -29,6 +29,7 @@ Per row, oldest first: its own replayable check where one exists, run twice (pur
 | QA-404 | 4cb1d34531 | close-shard-2.tsv |
 | QA-516 | 4cb1d34531 | close-shard-3.tsv |
 | QA-1119 | 4cb1d34531 | close-shard-4.tsv |
+| QA-1242 | 4cb1d34531 | close-shard-4.tsv |
 | QA-1300 | 4cb1d34531 | close-shard-4.tsv |
 | QA-1301 | 4cb1d34531 | close-shard-4.tsv |
 | QA-1307 | 4cb1d34531 | close-shard-4.tsv |
