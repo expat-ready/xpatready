@@ -268,7 +268,11 @@ async function film(): Promise<number> {
     if (window.xrFilmSaw) return window.xrFilmSaw;
     if (document.querySelector('[data-step="set-up"], [data-set-up-key]')) return "set-up";
     const fold = (t) => String(t).toLowerCase().replace(/\\s+/g, ""), f = fold(pw);
-    if ([document.documentElement.outerHTML, document.body ? document.body.innerText : "", document.title].some((t) => fold(t).includes(f))) return "password";
+    // the page's HTML without a password field's own value attribute (React writes a controlled field's value there; the
+    // browser still draws dots: review r2 finding 4); every other attribute, and any other field's value, counts
+    const copy = document.documentElement.cloneNode(true);
+    for (const i of copy.querySelectorAll('input[type="password"]')) i.removeAttribute("value");
+    if ([copy.outerHTML, document.body ? document.body.innerText : "", document.title].some((t) => fold(t).includes(f))) return "password";
     for (const i of document.querySelectorAll("input, textarea")) if (i.type !== "password" && fold(i.value).includes(f)) return "password";
     return "";
   }`;
@@ -277,7 +281,7 @@ async function film(): Promise<number> {
   let saw = "", watching = true;
   /** Looked at every 150 ms for the whole film; a set-up step ends the recording at once. */
   /** A step's own look (`must`) that cannot read the page fails the film: a blind watch proves nothing. */
-  const seen = async (must = false) => { if (!saw && watching) { saw = await look().catch(() => (must ? "blind" : "")); if (saw === "set-up") { watching = false; await ctx.close().catch(() => undefined); } } return saw; };
+  const seen = async (must = false) => { if (!saw && watching) { const r = await look().catch(() => (must ? "blind" : "")); saw ||= r; if (saw === "set-up") { watching = false; await ctx.close().catch(() => undefined); } } return saw; };
   const watch = setInterval(() => { void seen(); }, 150);
   const SAW: Record<string, string> = { password: "the page showed the password in clear, or a password field stopped being one", "set-up": "the page showed an authenticator set-up step or key; the recording was ended at once", blind: "the watch could not look at the page, so nothing says the film shows only a sign-in" };
   let at = "opening the sign-in page", inSession = false;

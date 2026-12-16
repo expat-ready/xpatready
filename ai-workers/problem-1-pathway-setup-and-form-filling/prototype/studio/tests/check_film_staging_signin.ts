@@ -3,7 +3,8 @@
 // staging. The stub is one small page served from this process on 127.0.0.1 with the hooks the walk reads (the heading
 // "Sign in to your firm", Email, Password, Next, [data-step="code"], [data-code-field], [data-home], Sign out) and
 // IR-1's switch as web/src/lib/demo-chrome.ts keeps it (?recording=on → localStorage, the word leaves the address); it
-// tells this test what was typed and when. The secret is a Sample one made here (an example.com email, a random
+// tells this test what was typed and when. Its password field writes what is typed into its own value attribute, as
+// the real page's React field does (review r2 finding 4: the film must pass on such a page). The secret is a Sample one made here (an example.com email, a random
 // password and key), handed to the walk on stdin as the workflow does.
 //   F1  the walk exits 0 and every film line is a PASS;
 //   F2  one video, film-signin.webm, and nothing else in the folder; its track says 1440 x 900;
@@ -74,8 +75,9 @@ function card() {
   app.innerHTML = '<h1>Sign in to your firm</h1><form id="f"><label>Email <input id="e" type="text"></label> <label>Password <input id="pw" type="password"></label> <button>Next</button></form><button type="button" id="pk">Sign in with a passkey</button>';
   ev("card", { rec: localStorage.getItem("xr-demo-recording"), search: location.search });
   document.getElementById("pk").onclick = () => ev("passkey");
+  document.getElementById("pw").addEventListener("input", (x) => x.target.setAttribute("value", x.target.value));   // as React's controlled field
   ${mode === "flip" ? 'document.getElementById("pw").oninput = (x) => { x.target.type = "text"; };' : ""}
-  document.getElementById("f").onsubmit = (x) => { x.preventDefault(); const e = document.getElementById("e").value, pw = document.getElementById("pw"); ev("password", { email: e, password: pw.value, type: pw.type }); window.typedPw = pw.value;
+  document.getElementById("f").onsubmit = (x) => { x.preventDefault(); const e = document.getElementById("e").value, pw = document.getElementById("pw"); ev("password", { email: e, password: pw.value, type: pw.type, attr: pw.getAttribute("value") }); window.typedPw = pw.value;
     ${mode === "set-up" ? "setUp();" : mode === "set-up-blink" ? "setUp(); setTimeout(() => code(e), 40);" : mode === "flip-next" ? 'pw.type = "text"; setTimeout(() => code(e), 1500);' : "code(e);"} };
 }
 function setUp() { app.innerHTML = '<div data-step="set-up"><h2>Set up your authenticator app</h2><code data-set-up-key>${SETUP_KEY}</code></div>'; ev("set-up"); }
@@ -184,7 +186,7 @@ if (gap) {
     const codes = new Set<string>(); for (let st = r.firstStep - 1; st <= r.lastStep + 1; st++) codes.add(totp(st));
     ok("F4a the order: sign-in page > password > code > Home > Sign out > sign-in page", seq === "card > password > code > home > out > card", seq);
     ok("F4b recording mode is on at the sign-in page (IR-1) and the address no longer says so", s.events[0]?.rec === "on" && s.events[0]?.search === "", JSON.stringify({ rec: s.events[0]?.rec, search: s.events[0]?.search }));
-    ok("F4c the email and the password as the secret gives them, the password in a password field (dots)", pw?.email === EMAIL && pw?.password === PASSWORD && pw?.type === "password");
+    ok("F4c the email and the password as the secret gives them, the password in a password field (dots) whose value attribute holds it, as React's does (the film still passes: F1)", pw?.email === EMAIL && pw?.password === PASSWORD && pw?.type === "password" && pw?.attr === PASSWORD);
     ok("F4d the code typed is the key's code for the current 30-second step", typeof code?.code === "string" && codes.has(code.code));
     ok("F4e Home is held at least 3 seconds before Sign out", !!home && !!gone && gone.at - home.at >= 3_000, home && gone ? `${gone.at - home.at} ms` : "no Home or no Sign out");
     ok("F5 no passkey step: the button never pressed, no passkey or decoy call asked", !s.events.some((e) => e.n === "passkey") && !s.asked.some((a) => /passkey|\/api\//.test(a)), s.asked.filter((a) => /passkey|\/api\//.test(a)).join(", "));

@@ -178,3 +178,75 @@ Scripts and outputs: `/tmp/claude-0/s/307718573773/scratchpad/breaker2/` (`out-<
 
 **Verdict: open findings remain: three Minors (n1, n2, n3); no Blocker or Major. Round 1's M1 and m1 to m3 are fixed.**
 n1 and n2 need a page that misbehaves (staging's does not), and n3 needs a password made of the film's fixed words.
+
+## Round 3 re-check (head c08ced239e06daf3856abf6f041485668392f6aa)
+
+Breaker (Opus), 16 Dec 2026, focus secrets. Same Sample secret (`film.breaker@example.com`, `Sample pass é1`, key
+`JBSWY3DPEHPK3PXP`), 37 film runs against 127.0.0.1 only. Stubs and runners were copied to
+`/tmp/claude-0/s/307718573773/scratchpad/breaker3/`: `stub.mjs` with 9 new modes, plus `rstub.mjs`, a sign-in page built
+with the app's own React 19.2.7. Frames were pulled with ffmpeg-1011 at 1 and 25 fps. Command, from `P/prototype/studio`:
+`bash breaker3/run.sh MODE PORT '<json>' [name]`, which pipes the secret into `check_r15_staging_walk.ts http://127.0.0.1:PORT --film`.
+
+### Round-2 findings
+- **n1: fixed.** `flipnext`, `blink`, `homelate`, `inval`, `placeholder`, `pseudo` and `spaced` each exit 1 with
+  "the page showed the password in clear, or a password field stopped being one". WALK_FILM is empty afterwards and
+  stderr is empty. `blink` is now caught by the observer, not by timing. A 60 ms flip (`flipshort`) was caught 3 of 3 times.
+- **n2: fixed.** `setupblink` (40 ms) and `setuplate` (300 ms late) exit 1 with "an authenticator set-up step or key;
+  the recording was ended at once". No video is kept and the key is never printed.
+- **n3: fixed.** `stuck` with password `reaching` prints "FAIL film: a line was withheld (it held a secret value)" and
+  exits 1 with no video. The word `reaching` and `<hidden>` appear nowhere in stdout.
+
+### Round 1 and the good path still hold
+`ok`: exit 0, exactly `film-signin.webm`, every line fixed words, stderr empty. `setup`, `stuck`, `flip`, `echo` and
+`path` each exit 1 with no file in WALK_FILM. Across all 37 runs, stdout and stderr hold no email, password, key or code.
+The only 6-digit numbers are the scratchpad path's digits in the output path.
+
+### New findings
+**r3-1 (Blocker for the film's purpose, not a leak): the watch fails every film on a React sign-in page, which
+includes staging's.** The look tests `document.documentElement.outerHTML` for the password (walk, `LOOK`). React
+19.2.7 copies a controlled input's value into its `value` attribute. Staging's field is controlled:
+`web/src/modules/platform/password-sign-in.tsx:190` (`<Input type="password" value={password} …>`), and
+`components/ui/controls.tsx:43` is a plain `<input>`. So while the password is typed, the outerHTML holds
+`<input type="password" value="<the password>">`.
+- `attr.mjs` against `rstub.mjs`: after typing, `getAttribute("value")` equals the typed value, and outerHTML contains it.
+- `rstub.mjs` run (`out-react`): exit 1, "FAIL film: keeping the film to a sign-in (stopped while typing the password):
+  the page showed the password in clear, or a password field stopped being one", and no video.
+- This fails closed: nothing leaks. But the film cannot be made against staging, so the hand run after deploy will
+  fail. CI's F1 to F12 stay green because the stub is plain DOM, which never sets the attribute.
+- Fix: leave a password field's own value out of the look. For example, run the outerHTML test on a clone with
+  `value` removed from every `input[type=password]`, or test each element's attributes and skip `value` on password
+  fields. Add a stub case whose password field syncs `value` on input, the way React does, and require that it PASSES.
+
+**Limits of the watch against a deliberately hostile page (noted limits, not open findings).** Each run below exits 0,
+keeps `film-signin.webm`, prints nothing secret, and the password is visible only in the video. Each case needs a
+page built to defeat the watch, and staging's sign-in does none of these things, so each is at most Minor:
+- `proto` (`String.prototype.includes` overridden in the page): the look runs in the page's main world, so it is blind
+  for the whole film. The password is shown on the code step (`crops.png`, row 1).
+- `zw` (zero-width spaces between letters, which `\s` does not remove), `shadow` (a closed shadow root),
+  `iframe` (text written into a same-origin `about:blank` frame) and `canvas` (`fillText`): neither outerHTML nor
+  innerText holds the password (`crops.png`, rows 2 to 5).
+- `navflip`: at Next, the page turns the field to text and then makes a real navigation 100 ms later. The observer's
+  flag dies with the old document, and the interval's look that fails mid-navigation counts as "" (only a step's look
+  counts as blind). The password is in clear for frames 452 to 460, about 0.35 s (`grid-navflip.png`).
+- `override` (`window.xrFilmSaw` defined with a setter that does nothing, plus a 60 ms flip): passed 1 of 3
+  (`grid-override2.png`, frame 458). Without the override, the observer caught it 3 of 3.
+- `textblink` (the password as a text node for 80 ms; the observer watches only `type` and set-up selectors): passed
+  2 of 3 (`tb-textblink1.png`, frames 452 to 454).
+- Hardening, if wanted: run the look in an isolated world (CDP `Page.createIsolatedWorld`), keep the observer's flag
+  on the Node side (`exposeBinding`) so a navigation or a page override cannot erase it, and treat a failed interval
+  look during a step as blind. Canvas, iframe and zero-width text stay beyond any DOM text check.
+
+### What held
+- The observer cannot be removed by the page: it is created in an init script before any page script runs, and its
+  instance is unreachable. `flipshort` (60 ms) and `blink` were caught every time.
+- The look reaches the page through `q.evaluate` with an expression string, so a page that blocks `eval` cannot stop it.
+- A withheld line prints only the fixed sentence and fails the film. It is checked against both the raw value and the
+  `encodeURIComponent` form.
+- Every failure leaves WALK_FILM empty and exits 1. In the set-up cases, the context is closed at once.
+
+Scripts, outputs and frames: `/tmp/claude-0/s/307718573773/scratchpad/breaker3/` (`out-<mode>/`, `fr-<mode>/`,
+`crops.png`, `grid-*.png`, `tb-*.png`, `react/`).
+
+**Verdict: n1, n2 and n3 are fixed. One open finding: r3-1, a Blocker for making the film, not a leak (the watch
+fails closed on staging's React sign-in, so no film can be recorded). The hostile-page cases above are noted limits
+of a test tool, not open findings.**

@@ -70,6 +70,12 @@ Cost: US$0 (GitHub minutes on a public repository; one secret read and one Cogni
   * n3 (a password made of the film's fixed words was shown by elimination): fixed: a line that holds a value is withheld whole and fails the film. F12.
   * The breaker's notes, left as they are: a walk killed mid-film leaves Playwright's temporary video in the folder (in CI the step has then failed, so nothing is uploaded; locally the folder is git-ignored); on a failure every `.webm` in the film folder is deleted (in CI the folder is new on each run).
 
+* Reviewer, the push after round 2, on c08ced239e06daf3856abf6f041485668392f6aa: **Block**, 1 Important, 1 Nit. Breaker's re-check on the same head: n1, n2 and n3 **fixed**; one new finding, r3-1, the same cause.
+  * Finding 4, Important, and r3-1 (the new watch read the page's whole HTML, and the real page's React password field writes what is typed into its own `value` attribute, so every film on staging would have failed, safely, with no video; the test's stand-in page was plain HTML and did not show it): fixed in the next push at the root cause: the look leaves out a password field's own `value` attribute (every other attribute and every other field still count), and the test's stand-in password field now writes its `value` attribute as React does, so F1 to F4 fail without the fix (F4c checks the attribute holds the password). Also run once against the breaker's stand-in built with the app's own React 19.2.7: exit 0, one video.
+  * Nit 5 (two looks at once could let a later empty answer wipe an earlier sighting): fixed (`saw ||= r`).
+  * The breaker's noted limits against a page built to defeat the watch (not open findings, by its own verdict; the password would show only in the video, never in a log): a page that overrides the browser's own string functions, zero-width characters, a closed shadow root, a frame, a canvas, a navigation 100 ms after a flip, text shown for under 150 ms. Staging's sign-in does none of these. Left as they are; hardening (an isolated world, the flag kept outside the page) can be a later row if the tech lead wants it.
+* Rounds: two reviewer rounds are used, so the head after this push is reviewed whole by a fresh reviewer (REVIEW.md §6), posted as `Fresh reviewer:`.
+
 ## On the demo
 Nothing on :4400. After the merge: Actions → staging-walk → Run workflow (main) → tick film → download `film-signin-<run>`.
 

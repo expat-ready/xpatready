@@ -136,3 +136,53 @@ Reviewer: Opus 5.5 (P-303), the same reviewer context as round 1, under root `RE
 **Verdict: Approve.** Round 1's Important finding is fixed with a test that fails without the fix. No Important finding is open, and Nit 3 does not block. The PR may be labelled `review: approved` for 7d16858b3f7e2c39479b99468f3b49ba88d8e0ed only; any push after this needs a diff-only review of that push (§6). The breaker's own verdict on M1 and m1-m3 is separate from this one.
 
 Reviewer: Approve 7d16858b3f7e2c39479b99468f3b49ba88d8e0ed
+
+## Round 2, the push after it (diff only, head c08ced239e06daf3856abf6f041485668392f6aa)
+
+1 Important, 1 Nit, 0 Pre-existing
+
+Reviewer: Opus 5.5 (P-303), the same reviewer context, under root `REVIEW.md` §6 (a push after an Approve is a diff-only review and counts as a round). I read only `git diff 7d16858b3f7e2c39479b99468f3b49ba88d8e0ed..c08ced239e06daf3856abf6f041485668392f6aa`, not counting this file and the break report. To answer "could the watch give a false FAIL on the real page", I also read the real sign-in source it runs against (`web/src/modules/platform/password-sign-in.tsx`, `web/src/components/ui/controls.tsx` `Input`) and the installed `react-dom` 19.2.7. This is still a risky PR (sign-in). Nothing was sent to staging or to any outside host. I changed no code, made no commit and checked out nothing. My temp files are under `/tmp/claude-0/s/307718573773/scratchpad/reviewer3/`.
+
+## What I ran
+* `tsx studio/tests/check_film_staging_signin.ts` at the head, from `prototype/`: **22 PASS, 0 FAIL, exit 0** (F1-F12, U1, W0-W4).
+* A probe against the real kind of field. I bundled a React 19.2.7 controlled `<input type="password" value={pw} onChange=…>`, which is exactly what `password-sign-in.tsx:190` renders through `Input` (`controls.tsx:42` spreads every prop onto `<input>`). I opened it in Chrome through Playwright, typed a password with `pressSequentially`, and ran the head's own `LOOK` text, cut from the file at c08ced23:
+  * before typing: `""`;
+  * after typing: `"password"`.
+  * `getAttribute("value")` returns the typed password, and `document.documentElement.outerHTML` contains it.
+
+## Scope
+* **Nothing outside `film()` changes behaviour.** In `check_r15_staging_walk.ts`, the hunks outside `film()` are the header comment only (`:43-49`). The walk without `--film` is the same as at 7d16858b, which round 2 already checked against origin/main.
+* **Nit 3 (the PR body said "F1-F7"): fixed.** `pr-body.md:43` now says "SKIP for F1-F12".
+
+## Findings (new, on changed lines)
+
+### 4. Important: the watch fails every film on the real staging sign-in page (bug class: false positive; the test stub is not faithful to the real page; root cause)
+* **Where:** `check_r15_staging_walk.ts:271`, which folds `document.documentElement.outerHTML` and fails the film if the password is anywhere in it. This check runs at `:299`, right after typing, through `seen(true)`, and on every 150 ms tick.
+* **Why it fails:** the real password field is a React controlled input (`password-sign-in.tsx:190`, `value={password}`). On every update, React DOM 19 copies the value into the `value` attribute: `updateInput` → `setDefaultValue` → `node.defaultValue = value` (`react-dom-client.production.js:1129-1133, 1190-1194`). So once the password is typed, the DOM holds `<input type="password" value="<the password>">`. That serialised attribute is not shown on screen: the browser still draws dots. But `LOOK` returns `"password"`, so the film stops at "typing the password" with "the page showed the password in clear, or a password field stopped being one". This happens on every staging run, so no film can ever be made, which defeats the row (FILM-STAGING-SIGNIN).
+* **Why the tests stay green:** the stub (`check_film_staging_signin.ts:74`) uses a plain `<input id="pw" type="password">`. Typing into it never writes the attribute, so F1-F4 pass against a page that does not behave like the real one.
+* **Fix:**
+  * In `LOOK`, leave out the `value` attribute of fields that are `type="password"`. One way: serialise a clone with `input[type=password]`'s `value` attribute removed, or walk the attributes and skip `value` on password inputs. Keep every other attribute, and keep the `value` attribute of any non-password field.
+  * Add a stub mode whose password field mirrors its value into the attribute, as React does (`oninput = (x) => x.target.setAttribute("value", x.target.value)`), and make F1 (or a new case) run against it and require exit 0 and a kept film. That case fails without the fix.
+  * F11's placeholder case should still fail after the fix: the placeholder is on the code field, not on a password field.
+
+### 5. Nit: two overlapping looks can wipe a sighting (bug class: race, last write wins)
+* **Where:** `check_r15_staging_walk.ts:280`, `saw = await look()...`. The 150 ms tick and a step's `seen(true)` can both be waiting on `look()` at once. If the one started earlier returns a sighting and the later one returns `""`, the `""` overwrites it.
+* **Effect:** text that showed only for a moment (not the remembered `xrFilmSaw` cases) could then be missed, if no later look sees it.
+* **Fix:** `const r = await look()...; saw ||= r;`. A sighting is then never cleared.
+
+## Other checks asked for (no finding)
+* **Set-up selectors on a normal code step:** the real page renders `data-step={stage.step}` (`password-sign-in.tsx:147`), which is "code" on a normal sign-in, and `[data-set-up-key]` only when `setUp` (`:156`). `[data-set-up]` (`:150`) is not one of the selectors. So there is no false set-up sighting.
+* **A password field that changes type:** the real field never changes `type`. On Next, React unmounts it (the code branch returns early), so it drops out of `querySelectorAll("input")` and is not flagged.
+* **Timer and async hygiene:**
+  * The interval is created after `newContext` and cleared in `finally` on every path.
+  * `seen()` catches `look()`'s rejection after the context closes, and `ctx.close()` is `.catch`ed, so there is no unhandled rejection.
+  * The film is saved only when `!failed`, and a sighting always adds a fail in `finally` (`:346`), so a film is never saved after a recorded sighting. Finding 5 is the only gap.
+  * The last look in `finally` has no timeout of its own if the page hangs. It is bounded by the walk's own job timeout, so this is not a finding.
+* **F11 and F12 prove what they claim** against the stub:
+  * F11: each mode needs exit 1, the expected words, no film kept and no value or key printed. The 40 ms set-up blink can only be caught by the observer, so F11 does test it.
+  * F12: the password "reaching" lands in the stuck-step line, and F12 checks that the line is withheld whole with no `<hidden>`.
+  * Neither case covers Finding 4.
+
+**Verdict: Block** (REVIEW.md §6: an open Important after round 2 is a Block; the tech lead decides). Fix list: Finding 4 (do not count the password field's own `value` attribute, plus a React-like stub case that has to pass). Finding 5 is optional. The PR must not be labelled `review: approved` for c08ced239e06daf3856abf6f041485668392f6aa. A round 3 needs the tech lead's `Lead allows round 3:` line, or a fresh reviewer under §6.
+
+Reviewer: Block c08ced239e06daf3856abf6f041485668392f6aa
