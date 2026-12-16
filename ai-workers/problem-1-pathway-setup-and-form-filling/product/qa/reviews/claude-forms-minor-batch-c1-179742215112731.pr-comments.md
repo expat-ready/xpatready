@@ -8,3 +8,9 @@
 # Per the Lead's 18:1x note: no label; Ready for review is the founder's click.
 Reviewer: Approve 39a43357690b256fe62f698dfa1d55fad4ea854b
 Fresh reviewer: Approve 39a43357690b256fe62f698dfa1d55fad4ea854b
+
+# 16 Dec ~19:55 IST. Full CI on ce19d8a found two faults of this PR, fixed in 8ac62aab6f (QA-190 button wraps, 1024 px)
+#   and 1e24568600 (c34 step follows QA-217); 09ed62a is records. The fresh reviewer read ce19d8a..09ed62a: Approve,
+#   0 Important, 1 Nit (c34 picks its branch from the API's reads; QA-196's step proves the unmapped reads). The lane's
+#   hook still refuses this line from a lane (P-911), so it is staged here; any later commit is this file only.
+Reviewer: Approve 09ed62a20934b7d646fa9dd33d1e4073fcebb9ca
