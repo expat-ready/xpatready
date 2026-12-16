@@ -1,0 +1,15 @@
+QA-1065	still	4cb1d34531	prototype/studio/tests/qa/qa_pl16_wording.ts (0/4; QA-1065 lines FAIL)	clientQuestion still returns "How the child is related to the subject: …" for you and they
+QA-1083	still	4cb1d34531	product/design/demo-script-2026-12.md:40	scene 11 viewer column still says "the audit chain verified"
+QA-1084	still	4cb1d34531	product/design/demo-script-2026-12.md:36	scene 7 still says "answer one group; show the progress"
+QA-1087	still	4cb1d34531	prototype/studio/engine/runtime/readiness.ts:46,253	representative_review (rep left) is still a CRITICAL passable line, not in BLOCK_CODES; the question stays undecided
+QA-1088	still	4cb1d34531	grep default-lead-representative web/src (no match)	still API-only: no Settings field for the default lead representative
+QA-1089	still	4cb1d34531	prototype/studio/api/src/platform/identity/routes.ts:68-72	staff routes still deactivate and reactivate only; nothing sets a staff member SUSPENDED
+QA-1114	still	4cb1d34531	prototype/studio/web/src/runtime/cases.tsx:456	client card still PEOPLE.find(c.client): the simulated persona name over the case's Sample name
+QA-1128	still	4cb1d34531	prototype/studio/web/src/modules/platform/help/help-page.tsx:28	/help still one flat list of every HELP topic, no grouping or search
+QA-1130	still	4cb1d34531	prototype/studio/web/src/modules/platform/trust/public-trust-page.tsx:17	Frame still gets no home, so the brand renders as a span, not a link
+QA-1145	still	4cb1d34531	product/qa/CAPABILITIES.md:77	C6.10 still reads "fill only after that adult or the officer confirms" (P-78), not P-242; records question for the Lead
+QA-1163	still	4cb1d34531	prototype/studio/web/src/pages/client-words-panel.tsx:42,45	"The client reads:" still previews the box text (refused words included); accepted date still toLocaleDateString()
+QA-1190	still	4cb1d34531	prototype/studio/tests/qa/check_qa1190_golden_words.cjs (0/2)	demo-golden.sh still prints stage keys (PROPOSAL) and curl's own error line before the refusal
+QA-1212	still	4cb1d34531	grep "once their birth date shows 18" api/src web/src engine (no match)	the Lead's fix wording is not on main; the shared line still names the principal
+QA-1251	still	4cb1d34531	prototype/studio/web/src/modules/platform/import/contract.ts:53,102	importWords and mergeNote still say person/people for every target, open cases included
+QA-1280	still	4cb1d34531	prototype/studio/tests/check_csnt1_timeline.ts:180-181	still plants lines at now ±60 s, so a run near 00:00 UTC crosses the day
