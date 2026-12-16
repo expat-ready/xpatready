@@ -187,7 +187,7 @@ function NextStep({ row, setup }: { row: CatalogueLeaf; setup: CombinationSummar
   const mine = !!next && (next.item.kind === "view_ai" || !!viewer?.filled);
   const href = next ? nextStepHref(id, next, stepTab) : "";
   const ai = next?.item.kind === "map_forms" || next?.item.kind === "view_ai";
-  const label = next ? <>{ai ? <Sparkles className="size-3.5 shrink-0 text-[#6d28d9] dark:text-[#c4b5fd]" aria-label="AI step:" /> : null}{next.item.text}</> : null;
+  const label = next ? <>{ai ? <Sparkles className="size-3.5 shrink-0 text-text-ai" aria-label="AI step:" /> : null}{next.item.text}</> : null;
   return (
     <div className="flex items-center gap-3 rounded-xl border border-border bg-surface-raised px-4 py-3 shadow-sm" data-header-next={next ? next.item.focus : ""}>
       <div>

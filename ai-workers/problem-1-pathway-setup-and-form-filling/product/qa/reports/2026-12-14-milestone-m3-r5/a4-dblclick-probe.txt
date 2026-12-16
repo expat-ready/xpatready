@@ -1,0 +1,10 @@
+== main 66f35504f1
+held=false click | link {"text":"Leads","href":"/front-office/leads"} | under the pointer 300 ms later: A Pipeline /front-office/pipeline | ends on /front-office/leads h1 "Leads" | in-app moves ["/home","/front-office/leads"]
+held=false dblclick | link {"text":"Leads","href":"/front-office/leads"} | under the pointer 300 ms later: A Tasks /tasks | ends on /tasks h1 "Tasks" | in-app moves ["/home","/front-office/leads","/tasks"]
+held=true click | link {"text":"Leads","href":"/front-office/leads"} | under the pointer 300 ms later: A Tasks /tasks | ends on /front-office/leads h1 "Leads" | in-app moves ["/home","/front-office/leads"]
+held=true dblclick | link {"text":"Leads","href":"/front-office/leads"} | under the pointer 300 ms later: A Tasks /tasks | ends on /tasks h1 "Tasks" | in-app moves ["/home","/front-office/leads","/tasks"]
+== main before ADOPT-04 (cae6ca30f2^1)
+held=false click | link {"text":"Leads","href":"/front-office/leads"} | under the pointer 300 ms later: A Pipeline /front-office/pipeline | ends on /front-office/leads h1 "Leads" | in-app moves ["/home","/front-office/leads"]
+held=false dblclick | link {"text":"Leads","href":"/front-office/leads"} | under the pointer 300 ms later: A Pipeline /front-office/pipeline | ends on /front-office/pipeline h1 "Pipeline" | in-app moves ["/home","/front-office/leads","/front-office/pipeline"]
+held=true click | link {"text":"Leads","href":"/front-office/leads"} | under the pointer 300 ms later: A Pipeline /front-office/pipeline | ends on /front-office/leads h1 "Leads" | in-app moves ["/home","/front-office/leads"]
+held=true dblclick | link {"text":"Leads","href":"/front-office/leads"} | under the pointer 300 ms later: A Pipeline /front-office/pipeline | ends on /front-office/pipeline h1 "Pipeline" | in-app moves ["/home","/front-office/leads","/front-office/pipeline"]

@@ -1,0 +1,11 @@
+PL-4 done-when part 3 (message-many mail carries List-Unsubscribe and List-Unsubscribe-Post) on main 7cefde354b — 2026-12-15T03:39:49Z, node v24.21.0, scratch database, US$0
+== tsx --tsconfig api/tsconfig.json tests/check_pf19b2_ses.ts (PF-19b2 SES adapter suite, recorded SES answers, nothing leaves the machine)
+exit 0
+PASS  SES1 setting: a local server keeps the local adapter; test with PLATFORM_SES_REGION picks SES; test without a region stays local
+PASS  SES1 pass: a send goes to SES in ca-central-1 (signed), the row is SENT with provider ses:<SES message id>, tagged with the firm and outbox ids only
+PASS  SES1 pass: the email carries the firm's sender name, its Reply-To, the subject, and List-Unsubscribe with List-Unsubscribe-Post (marketing)
+PASS  SES1 fail: a transactional email (a code) carries no List-Unsubscribe
+PASS  SES1 fail: SES refuses (recorded MessageRejected) → not SENT (stays QUEUED for a retry), the error names the outbox id and the SES error only
+PASS  SES1 fail (review): with no verified sender set, the SES adapter sends nothing and says why
+
+46 passed, 0 failed

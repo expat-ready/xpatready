@@ -332,6 +332,9 @@ function waiverChange(was: string | null, now: string | null): string {
   if (now === "never") return " (now never waivable: it blocks Ready to file until received)";
   return was === "never" ? " (no longer blocks Ready to file: a missing one is a warning again)" : " (no longer waivable)";
 }
+/** QA-410: a question placement is named by its question in words (else its fact's meaning), never by its fact key
+ *  ("case.visit_purpose_other"), in Review and release's change list and its tick's label. */
+const placed = (s: Snapshot, x: { question_text?: string | null; fact: string }) => x.question_text?.trim() || factWords(s, x.fact);
 export function diff(prev: Snapshot | null, next: Snapshot): Change[] {
   const out: Change[] = [];
   const sme = (kind: string, x: any) => ["Rule", "Document requirement", "Check"].includes(kind) || x?.origin === "AI_PROPOSAL" || (kind === "Form" && !!x?.condition);
@@ -339,7 +342,7 @@ export function diff(prev: Snapshot | null, next: Snapshot): Change[] {
   const marks = new Map<string, { on: boolean; n: number }>();
   for (const [k, id, label] of KINDS) {
     const a = new Map(((prev?.[k] as any[]) ?? []).map((x) => [id(x), x])), b = new Map(((next[k] as any[]) ?? []).map((x) => [id(x), x]));
-    for (const [key, x] of b) if (!a.has(key)) out.push({ kind: label, key, change: "added", origin: x.origin, needs_sme: sme(label, x), label: `${x.meaning ?? x.title ?? x.document_type ?? x.then ?? x.question_text ?? x.fact ?? key}${label === "Document requirement" ? (WAIVER_ADDED[x.waiver as string] ?? "") : ""}` });
+    for (const [key, x] of b) if (!a.has(key)) out.push({ kind: label, key, change: "added", origin: x.origin, needs_sme: sme(label, x), label: `${k === "placements" ? placed(next, x) : x.meaning ?? x.title ?? x.document_type ?? x.then ?? x.question_text ?? x.fact ?? key}${label === "Document requirement" ? (WAIVER_ADDED[x.waiver as string] ?? "") : ""}` });
       else if (bare(a.get(key)) !== bare(x)) {
         // C4.9 (P-97): who fills a question for every combination is named once, in words, for the immigration expert.
         const was = a.get(key);
@@ -361,9 +364,9 @@ export function diff(prev: Snapshot | null, next: Snapshot): Change[] {
         // M3-S3 break M3: whether the case officer may waive a document line is said in words, so the second person sees it.
         // M3-S4: and whether it is never waivable (it blocks Ready to file until received).
         const waiver = label === "Document requirement" && (a.get(key)?.waiver ?? null) !== (x.waiver ?? null) ? waiverChange(a.get(key)?.waiver ?? null, x.waiver ?? null) : "";
-        out.push({ kind: label, key, change: "changed", origin: x.origin, needs_sme: sme(label, x), label: `${x.meaning ?? x.title ?? x.document_type ?? x.then ?? x.fact ?? key}${waiver}` });
+        out.push({ kind: label, key, change: "changed", origin: x.origin, needs_sme: sme(label, x), label: `${k === "placements" ? placed(next, x) : x.meaning ?? x.title ?? x.document_type ?? x.then ?? x.fact ?? key}${waiver}` });
       }
-    for (const [key, x] of a) if (!b.has(key)) out.push({ kind: label, key, change: "removed", needs_sme: sme(label, x), label: x.meaning ?? x.title ?? x.document_type ?? x.then ?? key });
+    for (const [key, x] of a) if (!b.has(key)) out.push({ kind: label, key, change: "removed", needs_sme: sme(label, x), label: k === "placements" ? placed(prev!, x) : x.meaning ?? x.title ?? x.document_type ?? x.then ?? key });
   }
   for (const [key, m] of marks) {
     const title = [...((next.sections ?? []) as { id: string; title?: string }[]), ...(next.section_titles ?? [])].find((y) => y.id === key)?.title ?? key.replace(/_/g, " ");
@@ -432,7 +435,7 @@ export function diff(prev: Snapshot | null, next: Snapshot): Change[] {
   for (const [k, id, label, behaviour] of [["document_types", (x: any) => x.key, "Document type", true], ["derived_fields", (x: any) => x.id, "Derived definition", true]] as const) {
     const a = new Map(((prev?.[k] as any[]) ?? []).map((x) => [id(x), x])), b = new Map(((next[k] as any[]) ?? []).map((x) => [id(x), x]));
     for (const [key, x] of b) if (!a.has(key)) out.push({ kind: label, key, change: "added", needs_sme: behaviour, label: x.name ?? x.plain ?? key });
-      else if (canonical(a.get(key)) !== canonical(x)) out.push({ kind: label, key, change: "changed", needs_sme: behaviour, label: `${x.name ?? x.plain ?? key}: ${label === "Document type" ? `supplies ${(x.supplies_facts ?? []).map(factName).join(", ") || "no facts"}${x.sets?.length ? `; substitute sets: ${(x.sets as SnapSet[]).map((s) => `${s.name} (${setWords({ mode: s.mode, members: s.members })})`).join("; ")}` : ""}${x.default_provider_roles?.length ? `; provided by (when shared): ${(x.default_provider_roles as string[]).map(providerWords).join(", then ")}` : (a.get(key) as { default_provider_roles?: string[] } | undefined)?.default_provider_roles?.length ? "; provided by (when shared): not set (the person the item is for)" : ""}${defaultsLine(x, a.get(key))}` : `inputs ${(x.inputs ?? []).join(", ") || "none"}`}` });
+      else if (canonical(a.get(key)) !== canonical(x)) out.push({ kind: label, key, change: "changed", needs_sme: behaviour, label: `${x.name ?? x.plain ?? key}: ${label === "Document type" ? `supplies ${(x.supplies_facts ?? []).map(factName).join(", ") || "no facts"}${x.sets?.length ? `; substitute sets: ${(x.sets as SnapSet[]).map((s) => `${s.name} (${setWords({ mode: s.mode, members: s.members })})`).join("; ")}` : ""}${x.default_provider_roles?.length ? `; provided by (when shared): ${(x.default_provider_roles as string[]).map(providerWords).join(", then ")}` : (a.get(key) as { default_provider_roles?: string[] } | undefined)?.default_provider_roles?.length ? "; provided by (when shared): not set (the principal applicant)" : ""}${defaultsLine(x, a.get(key))}` : `inputs ${(x.inputs ?? []).join(", ") || "none"}`}` });
     for (const [key, x] of a) if (!b.has(key)) out.push({ kind: label, key, change: "removed", needs_sme: behaviour, label: x.name ?? x.plain ?? key });
   }
   // AS-1g (breaker m5): a changed grid names only what changed, before and after, so the expert sees 10 → 9 points.
@@ -513,8 +516,10 @@ export function sampleContentProblems(s: Snapshot): (Problem & { gate: "sample-c
 
 /** CS-D7c: a release that sets, changes or clears a type's defaults names them in words on the line the expert signs. */
 const RULE_W: Record<string, string> = { NOT_REQUIRED: "not required", REQUIRED_IF_NOT_EN_FR: "required when not in English or French", REQUIRED: "required" };
-function defaultsLine(x: { defaults?: { translation_rule: string | null; notarisation_rule: string | null; has_expiry: boolean | null; max_age_days: number | null; source_file: string | null } }, before: unknown): string {
+/** SA1B-VALIDITY (SA-1B-22): the day an expiry is checked against, named only when set (earlier lines keep their words). */
+const REF_W: Record<string, string> = { SUBMISSION: "expiry checked against the filing date", END_OF_STAY: "expiry checked against the requested end of stay" };
+function defaultsLine(x: { defaults?: { translation_rule: string | null; notarisation_rule: string | null; has_expiry: boolean | null; max_age_days: number | null; expiry_reference?: string; source_file: string | null } }, before: unknown): string {
   const d = x.defaults;
   if (!d) return (before as { defaults?: unknown } | undefined)?.defaults ? "; defaults: not set (behaves as before)" : "";
-  return `; defaults: translation ${d.translation_rule ? RULE_W[d.translation_rule] : "not set"}, notarisation ${d.notarisation_rule ? RULE_W[d.notarisation_rule] : "not set"}, ${d.has_expiry === null ? "expiry not set" : d.has_expiry ? "has an expiry date" : "no expiry date"}, ${d.max_age_days === null ? "no age limit set" : `no older than ${d.max_age_days} days`} (source: ${d.source_file ?? "none"}${(d as { source_quote?: string | null }).source_quote ? `: "${(d as { source_quote?: string | null }).source_quote}"` : ""})`;
+  return `; defaults: translation ${d.translation_rule ? RULE_W[d.translation_rule] : "not set"}, notarisation ${d.notarisation_rule ? RULE_W[d.notarisation_rule] : "not set"}, ${d.has_expiry === null ? "expiry not set" : d.has_expiry ? "has an expiry date" : "no expiry date"}, ${d.max_age_days === null ? "no age limit set" : `no older than ${d.max_age_days} days`}${d.expiry_reference ? `, ${REF_W[d.expiry_reference] ?? d.expiry_reference}` : ""} (source: ${d.source_file ?? "none"}${(d as { source_quote?: string | null }).source_quote ? `: "${(d as { source_quote?: string | null }).source_quote}"` : ""})`;
 }

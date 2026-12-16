@@ -17,7 +17,9 @@ import { caseView, checkValue, isClientField, optionsOf, OWN_LINK, pqrView, sect
 import { ownerOf, privateFrom, progressOf } from "../../engine/runtime/privacy.ts"; // C6.16
 import type { Snapshot } from "../../engine/snapshot.ts";
 import { withoutLeadIn } from "../../engine/options.ts"; // QA-383
-import { actorOf, Audit, CaseRead, Db, fail, need, RUNTIME_ACTORS, Workspace, type Actor } from "./core.ts";
+import { actorOf, Audit, CaseRead, Db, fail, isDemoWorkspace, need, RUNTIME_ACTORS, Workspace, type Actor } from "./core.ts";
+import { isDemoSnapshot } from "../../engine/validate.ts";
+import { familyAct, logClientAct } from "./front-office/activity/client-acts.ts";
 import { sameValue } from "./document-values.ts";
 import { refuseIfCaseRecorded } from "./submission-record.ts"; // C8.2: a recorded case keeps its people
 import { firmByKey, firmOfActor, firmIdOfActor, STAND_IN } from "./firms.ts";
@@ -157,9 +159,14 @@ export const whyNotForCases = (label: string, missing: { code: string }[], named
 
 /** Who may reach a case at all, as reach() decides it before any look-up (R1.10 A5: a door that checks an id's shape before
  *  the body calls this first, so authorise before validate stays: a person with no case duty is 403 whatever the id). */
+/** The case door's refusal for a simulated person with no case duty. SE-2 (breaker r2 m2 on #6896): the front office works
+ *  on leads, bookings and billing, not on configuration, and works cases only when signed in as staff. */
+export const noCaseDutyWords = (actor: { name: string; duties: readonly string[] }) => actor.duties.includes("front_office")
+  ? `${actor.name} (simulated) has no case duty: sign in as staff to work on cases.`
+  : `${actor.name} (simulated) works on configuration, not on cases.`;
 export function mayReach(actor: Actor, want: "read" | "answer" | "officer") {
   const officer = isOfficer(actor), client = (actor.duties as readonly string[]).includes("answer");
-  if (!officer && !client) fail(`${actor.name} (simulated) works on configuration, not on cases.`, HttpStatus.FORBIDDEN);
+  if (!officer && !client) fail(noCaseDutyWords(actor), HttpStatus.FORBIDDEN);
   if (want === "officer" && !officer) fail("Only the case officer can do this.", HttpStatus.FORBIDDEN);
   return { officer, client };
 }
@@ -529,7 +536,7 @@ export class Runtime {
       client_record: await this.clientRecordOf(c.clientId, !!team),
       pin: { release_version: pin.release.version, sha256: pin.contentHash, pinned_at: pin.pinnedAt, revision: pin.revision },
       // G13 (QA-140): the release in the studio's own words.
-      release: { label: releaseLabel(pin.release), version: pin.release.version, release: pin.release.packVersion?.version ?? pin.release.version },
+      release: { label: releaseLabel(pin.release), version: pin.release.version, release: pin.release.packVersion?.version ?? pin.release.version, demo: isDemoWorkspace() && isDemoSnapshot(snapshot) /* QA-158 */ },
       // B115: each person's role in the release's own words (the sponsor has no fixed word on the screen).
       // B115 review m1: co_files marks the person whose application is always sent with the principal's (the sponsor).
       people: (() => { const client = new Map(this.peopleOf(c).map((x) => [x.subjectId, x.client])); return c.participants.map((p) => ({ subject_id: p.subjectId, role: p.role, role_label: roleOfRelease.get(p.role) ?? null, label: p.subject.label, applies: p.applies, co_files: coFiling.has(p.role),
@@ -568,7 +575,8 @@ export class Runtime {
       const on = routeOf(routes, r.combination.combinationKey);
       const stage = on && on.at > 0 ? { route: on.route.key, route_label: on.route.label, key: on.route.stages[on.at].key, name: on.route.stages[on.at].staff_name,
         earlier: on.route.stages.slice(0, on.at).map((x) => ({ key: x.key, name: x.staff_name, key_details: (x.key_details ?? []).map((d) => ({ field: d.field, label: d.label, type: d.type, same_every_stage: !!d.same_every_stage })) })) } : undefined;
-      return { combination_id: r.combinationId, combination: r.combination.label, version: r.version, startable: !missing.length, items: missing.length, why: missing.length ? whyNotForCases(r.combination.label, missing, false) : null, ...(stage ? { stage } : {}) };
+      // QA-140: the release in the studio's own words (as the case page says it); QA-158: a Demo release is marked.
+      return { combination_id: r.combinationId, combination: r.combination.label, version: r.version, label: releaseLabel(r), demo: isDemoWorkspace() && isDemoSnapshot(r.snapshot), startable: !missing.length, items: missing.length, why: missing.length ? whyNotForCases(r.combination.label, missing, false) : null, ...(stage ? { stage } : {}) };
     }));
     return out.sort((a, b) => Number(b.startable) - Number(a.startable) || a.combination.localeCompare(b.combination));
   }
@@ -796,7 +804,7 @@ export class Runtime {
     const v = caseView(s, this.peopleOf(c), st.answers, st.rows, "sqr", new Date(), st.groups, { background: this.backgroundOf(c), youAre: own }); // PL-16: "you" is the link's adult
     const others = new Set(c.participants.filter((p) => !keep(p.subjectId)).map((p) => p.subjectId));
     const labels = (k: boolean) => new Set(c.participants.filter((p) => keep(p.subjectId) === k).map((p) => p.subject.label));
-    return { case: { id: c.id, reference: caseName(c), people: c.participants.filter((p) => keep(p.subjectId)).map((p) => ({ subject_id: p.subjectId, role: p.role, label: p.subject.label, applies: p.applies })) }, own,
+    return { case: { id: c.id, reference: caseName(c), case_number: c.caseNumber /* F-10 (QA-1305) */, people: c.participants.filter((p) => keep(p.subjectId)).map((p) => ({ subject_id: p.subjectId, role: p.role, label: p.subject.label, applies: p.applies })) }, own,
       ...withoutHidden(v, others, labels(false), labels(true)) };
   }
 
@@ -1244,7 +1252,14 @@ const searchWhere = (w: string) => {
 @CaseRead()
 @Controller("api/runtime")
 export class RuntimeController {
-  constructor(@Inject(Runtime) private readonly r: Runtime) {}
+  constructor(@Inject(Runtime) private readonly r: Runtime, @Inject(Db) private readonly db: Db) {}
+  /** CP1-ACTIVITY: a client's questionnaire save on their family link that succeeded leaves one QUESTIONNAIRE_PROGRESS act
+   *  (fire-and-forget; staff saves and refused saves leave none). */
+  private async saved<T>(a: H, caseId: string, save: (who: Actor) => Promise<T>): Promise<T> {
+    const who = actorOf(a), out = await save(who), act = familyAct(this.db, who, { caseId }, "QUESTIONNAIRE_PROGRESS");
+    if (act) logClientAct(this.db, act, "QUESTIONNAIRE_PROGRESS", "family-link");
+    return out;
+  }
   @Get("cases") list(@Headers("x-actor") a: H, @Query() q: unknown) { return this.r.list(actorOf(a), q); }
   @Get("next-case-number") nextCaseNumber(@Headers("x-actor") a: H) { return this.r.nextCaseNumber(actorOf(a)); }
   @Post("cases") create(@Headers("x-actor") a: H, @Body() b: unknown) { return this.r.createCase(actorOf(a), b); }
@@ -1258,16 +1273,16 @@ export class RuntimeController {
   @Patch("cases/:id/people/:subject") updatePerson(@Headers("x-actor") a: H, @Param("id") id: string, @Param("subject") s: string, @Body() b: unknown) { return this.r.updatePerson(actorOf(a), id, s, b); }
   @Get("cases/:id/questionnaire") view(@Headers("x-actor") a: H, @Param("id") id: string, @Query() q: unknown) { return this.r.questionnaire(actorOf(a), id, q); }
   @Post("cases/:id/review") review(@Headers("x-actor") a: H, @Param("id") id: string) { return this.r.review(actorOf(a), id); }
-  @Put("cases/:id/answers/:subject/:field") answer(@Headers("x-actor") a: H, @Param("id") id: string, @Param("subject") s: string, @Param("field") f: string, @Body() b: unknown) { return this.r.putAnswer(actorOf(a), id, s, f, b); }
+  @Put("cases/:id/answers/:subject/:field") answer(@Headers("x-actor") a: H, @Param("id") id: string, @Param("subject") s: string, @Param("field") f: string, @Body() b: unknown) { return this.saved(a, id, (who) => this.r.putAnswer(who, id, s, f, b)); }
   /** B128: a relative's answer, its key (`<person>/parent_1`) written as two path parts. */
-  @Put("cases/:id/answers/:subject/:relation/:field") relativeAnswer(@Headers("x-actor") a: H, @Param("id") id: string, @Param("subject") s: string, @Param("relation") r: string, @Param("field") f: string, @Body() b: unknown) { return this.r.putAnswer(actorOf(a), id, `${s}/${r}`, f, b); }
-  @Put("cases/:id/groups/:subject/:group/none-apply") noneApply(@Headers("x-actor") a: H, @Param("id") id: string, @Param("subject") s: string, @Param("group") g: string, @Body() b: unknown) { return this.r.noneApply(actorOf(a), id, s, g, b); }
-  @Post("cases/:id/groups/:subject/rows") addRow(@Headers("x-actor") a: H, @Param("id") id: string, @Param("subject") s: string, @Body() b: unknown) { return this.r.addRow(actorOf(a), id, s, b); }
+  @Put("cases/:id/answers/:subject/:relation/:field") relativeAnswer(@Headers("x-actor") a: H, @Param("id") id: string, @Param("subject") s: string, @Param("relation") r: string, @Param("field") f: string, @Body() b: unknown) { return this.saved(a, id, (who) => this.r.putAnswer(who, id, `${s}/${r}`, f, b)); }
+  @Put("cases/:id/groups/:subject/:group/none-apply") noneApply(@Headers("x-actor") a: H, @Param("id") id: string, @Param("subject") s: string, @Param("group") g: string, @Body() b: unknown) { return this.saved(a, id, (who) => this.r.noneApply(who, id, s, g, b)); }
+  @Post("cases/:id/groups/:subject/rows") addRow(@Headers("x-actor") a: H, @Param("id") id: string, @Param("subject") s: string, @Body() b: unknown) { return this.saved(a, id, (who) => this.r.addRow(who, id, s, b)); }
   /** B155: a list relative's group (`<person>/sibling`), its key written as two path parts. */
-  @Post("cases/:id/groups/:subject/:relation/rows") relativeAddRow(@Headers("x-actor") a: H, @Param("id") id: string, @Param("subject") s: string, @Param("relation") r: string, @Body() b: unknown) { return this.r.addRow(actorOf(a), id, `${s}/${r}`, b); }
-  @Delete("cases/:id/groups/:subject/:relation/rows/:row") relativeRemoveRow(@Headers("x-actor") a: H, @Param("id") id: string, @Param("subject") s: string, @Param("relation") r: string, @Param("row") x: string) { return this.r.removeRow(actorOf(a), id, `${s}/${r}`, x); }
-  @Put("cases/:id/groups/:subject/:relation/:group/none-apply") relativeNoneApply(@Headers("x-actor") a: H, @Param("id") id: string, @Param("subject") s: string, @Param("relation") r: string, @Param("group") g: string, @Body() b: unknown) { return this.r.noneApply(actorOf(a), id, `${s}/${r}`, g, b); }
-  @Delete("cases/:id/groups/:subject/rows/:row") removeRow(@Headers("x-actor") a: H, @Param("id") id: string, @Param("subject") s: string, @Param("row") r: string) { return this.r.removeRow(actorOf(a), id, s, r); }
+  @Post("cases/:id/groups/:subject/:relation/rows") relativeAddRow(@Headers("x-actor") a: H, @Param("id") id: string, @Param("subject") s: string, @Param("relation") r: string, @Body() b: unknown) { return this.saved(a, id, (who) => this.r.addRow(who, id, `${s}/${r}`, b)); }
+  @Delete("cases/:id/groups/:subject/:relation/rows/:row") relativeRemoveRow(@Headers("x-actor") a: H, @Param("id") id: string, @Param("subject") s: string, @Param("relation") r: string, @Param("row") x: string) { return this.saved(a, id, (who) => this.r.removeRow(who, id, `${s}/${r}`, x)); }
+  @Put("cases/:id/groups/:subject/:relation/:group/none-apply") relativeNoneApply(@Headers("x-actor") a: H, @Param("id") id: string, @Param("subject") s: string, @Param("relation") r: string, @Param("group") g: string, @Body() b: unknown) { return this.saved(a, id, (who) => this.r.noneApply(who, id, `${s}/${r}`, g, b)); }
+  @Delete("cases/:id/groups/:subject/rows/:row") removeRow(@Headers("x-actor") a: H, @Param("id") id: string, @Param("subject") s: string, @Param("row") r: string) { return this.saved(a, id, (who) => this.r.removeRow(who, id, s, r)); }
   @Post("cases/:id/answers/:answer/reconfirm") reconfirm(@Headers("x-actor") a: H, @Param("id") id: string, @Param("answer") x: string, @Body() b: unknown) { return this.r.reconfirm(actorOf(a), id, x, b); }
   /** AG7-IMPORTCASE: Verify imported values (read, and one confirm). */
   @Get("cases/:id/imported-values") importedValues(@Headers("x-actor") a: H, @Param("id") id: string) { return this.r.importedValues(actorOf(a), id); }

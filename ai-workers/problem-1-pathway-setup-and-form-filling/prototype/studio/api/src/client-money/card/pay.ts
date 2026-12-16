@@ -16,13 +16,29 @@
 // A deposit invoice (FO-7w1's `deposit`: it bills a retainer's "On signing" row, AG-6-61) takes no pay link, as a trust
 // request takes none: card money goes only into operating (P-567 (3)). PF-27's firmAllows is not on main: `payAllowed` stands in for it (Lead 4 on #3633, (1)).
 // Legal reading of card-into-operating: Unconfirmed: no counsel.
+// CP1-PORTAL-PAY (R1.62; CP-1-60, MS-D6(3), MS-D22(1), AG10-D4): the portal's door into the same pay page.
+//   * clientDue: the signed-in client's invoices that take a pay link now (notPayable), billed to the client's own person
+//     on one of the cases the portal names (its own, open, portal on), with the amount due; nothing written.
+//   * clientLink: a fresh token for one of those invoices, its SHA-256 stored in `portal_pay_token_hash` (never the token),
+//     one audit line as the client (`person:<id>`). The emailed link's `pay_link_token_hash` is never read or written here,
+//     so the emailed link keeps working; a new portal issue replaces only the portal's own earlier token. Anything else
+//     (another client's or firm's invoice, paid, credited, written off, a draft, a deposit, a trust request, a firm that
+//     takes no payment) is the portal's one 404. No staff key is asked; staff `makeLink` is unchanged.
+//   * The public door (read, session) opens an invoice by either hash: the same page, amount and currency.
+//   * Break M1 on #7188: two live links on one invoice. Each new hosted page expires every other page of the invoice, and
+//     the processor answers a repeated idempotency key with its first page, so `session` keeps which link made the newest
+//     page (`pay_page_link_hash`) and a count of switches (`pay_page_turn`, in the key when above 0): a switch of link takes
+//     a new key and a live page; a repeat on the same link answers the same page. An invoice paid by one link only keeps
+//     turn 0, its key as before.
+//   * Staff makeLink ends the portal's link too (break m1): a staff link replaces every earlier link; the client can open
+//     a fresh one from the portal, which never ends the emailed one.
 import { createHash, randomBytes } from "node:crypto";
 import type { Prisma, PrismaClient } from "@prisma/client";
 import type { AuditPort } from "../../../../ports/audit.ts";
 import type { ClockPort } from "../../../../ports/clock.ts";
 import type { InvoiceView } from "../../../../ports/client-money.ts";
 import { staffActor } from "../../../../ports/staff.ts";
-import { firmScope, withFirm } from "../../platform/firm-scope.ts";
+import { firmScope, notInFirm, withFirm } from "../../platform/firm-scope.ts";
 import { problem, type StaffContext } from "../../platform/identity/keys.ts";
 import { logPort } from "../../platform/observability/log.ts";
 import { localDate, readFirmCalendar } from "../../platform/calendar/working-days.ts";
@@ -70,6 +86,8 @@ export async function payAllowed(db: Tx | PrismaClient, firmId: string): Promise
 export function notPayable(v: InvoiceView): { code: string; detail: string } | null {
   if (v.status !== "ISSUED") return { code: "DRAFT", detail: "Issue the invoice first: a draft has no pay link. Nothing was changed." };
   if (v.statusWord === "Credited" || v.statusWord === "Written off" || v.statusWord === "Refunded") return { code: "SETTLED", detail: `${v.number} is ${v.statusWord.toLowerCase()}: it takes no payment. Nothing was changed.` };
+  // CONNECT-DISPUTES-REFUNDS: while the card holder's bank disputes a payment, a second card payment would charge twice.
+  if (v.statusWord === "Disputed") return { code: "DISPUTED", detail: `${v.number} has a card payment disputed by the card holder's bank: it takes no new card payment until the dispute closes. Nothing was changed.` };
   if (v.deposit) return { code: "DEPOSIT", detail: `${v.number} is a deposit ("On signing"): a card payment goes into the firm's operating account, so a deposit takes no pay link. Nothing was changed.` };
   if (v.dueMinor <= 0) return { code: "NOTHING_DUE", detail: `Nothing is left to pay on ${v.number}. Nothing was changed.` };
   return null;
@@ -102,14 +120,56 @@ export class CardPay {
       const f = await invoiceFacts(tx, firmId, id, await firmDay(tx, firmId, this.p.clock.now()));   // Lead 7 (review I1): the firm's day, as the staff view
       if (!f) return notFound("invoice");
       const why = notPayable(f.view); if (why) refuse(why.code, why.detail);
-      const had = (await tx.moneyInvoice.findFirst({ where: firmScope(firmId, { id }), select: { payLinkTokenHash: true } }))?.payLinkTokenHash ?? null;
-      await tx.moneyInvoice.updateMany({ where: firmScope(firmId, { id }), data: { payLinkTokenHash: sha(token) } });
+      const links = await tx.moneyInvoice.findFirst({ where: firmScope(firmId, { id }), select: { payLinkTokenHash: true, portalPayTokenHash: true } });   // review R2-4: one read
+      const had = links?.payLinkTokenHash ?? null, portal = links?.portalPayTokenHash ?? null;
+      await tx.moneyInvoice.updateMany({ where: firmScope(firmId, { id }), data: { payLinkTokenHash: sha(token), portalPayTokenHash: null } });   // break m1 (#7188): every earlier link ends
       await this.p.audit.record(tx, { firmId, actor: staffActor(ctx), action: "invoice.pay_link_made", entity: "money_invoice", entityKey: id,
-        summary: `Pay link made for ${f.view.number}: ${f.view.currency} ${MONEY(f.view.dueMinor)} due${had ? "; the earlier link stops working" : ""}.`,
-        detail: { invoiceId: id, number: f.view.number, dueMinor: f.view.dueMinor, replaced: had !== null }, before: { payLink: had ? "set" : "none" }, after: { payLink: "set" } });
+        summary: `Pay link made for ${f.view.number}: ${f.view.currency} ${MONEY(f.view.dueMinor)} due${had ? "; the earlier link stops working" : ""}${portal ? "; the client portal's link stops working" : ""}.`,
+        detail: { invoiceId: id, number: f.view.number, dueMinor: f.view.dueMinor, replaced: had !== null, ...(portal ? { portalLinkEnded: true } : {}) }, before: { payLink: had ? "set" : "none", ...(portal ? { portalPayLink: "set" } : {}) }, after: { payLink: "set", ...(portal ? { portalPayLink: "none" } : {}) } });
       return f.view;
     }, { timeout: 30_000 });
     return { invoiceId: id, number: v.number, currency: v.currency, amountDueMinor: v.dueMinor, url: `${this.p.appUrl}${PAY_PATH}/${token}` };
+  }
+
+  /** CP1-PORTAL-PAY: the client's invoices that take a pay link now, on `caseIds` (the portal's own, open, portal-on
+   *  cases), billed to the client's own person: each with its case and amount due, oldest issued first. Writes nothing. */
+  async clientDue(firmId: string, personId: string, caseIds: readonly string[]): Promise<ClientDue[]> {
+    if (!caseIds.length || !UUID.test(personId)) return [];
+    return withFirm(firmId, async () => {
+      if (!(await payAllowed(this.db, firmId))) return [];
+      const tx = this.db as unknown as Tx, today = await firmDay(tx, firmId, this.p.clock.now());
+      const rows = await this.db.moneyInvoice.findMany({ where: firmScope(firmId, { personId, caseId: { in: [...caseIds] }, issuedAt: { not: null }, deposit: false }), orderBy: [{ issuedAt: "asc" }, { id: "asc" }], select: { id: true, caseId: true } });
+      const out: ClientDue[] = [];
+      for (const r of rows) {
+        const f = await invoiceFacts(tx, firmId, r.id, today);
+        if (f && !notPayable(f.view)) out.push({ invoiceId: r.id, caseId: r.caseId!, number: f.view.number ?? "", currency: f.view.currency, amountDueMinor: f.view.dueMinor, dueDate: f.view.dueDate });
+      }
+      return out;
+    });
+  }
+
+  /** CP1-PORTAL-PAY: the portal's pay link for one invoice `clientDue` lists for this client on `caseId` (else the portal's
+   *  one 404), under the invoice's row lock: a fresh token, only its hash stored beside the emailed link's, one audit line
+   *  as the client. `actor` is the client's audit word (`person:<id>`). */
+  async clientLink(firmId: string, personId: string, caseId: string, invoiceId: string, actor: string): Promise<{ invoiceId: string; number: string; currency: "CAD" | "USD"; amountDueMinor: number; url: string; path: string }> {
+    const gone = (): never => notInFirm("invoice");
+    if (!UUID.test(invoiceId) || !UUID.test(caseId) || !UUID.test(personId)) return gone();
+    const id = invoiceId.toLowerCase(), firm = firmScope(firmId).firmId, token = `${firm.replace(/-/g, "")}.${randomBytes(32).toString("base64url")}`;
+    const v = await withFirm(firm, () => this.db.$transaction(async (tx) => {
+      await tx.$queryRaw`select 1 from money_invoice where firm_id = ${firm}::uuid and id = ${id}::uuid for update`;
+      const row = await tx.moneyInvoice.findFirst({ where: firmScope(firm, { id, personId, caseId: caseId.toLowerCase(), issuedAt: { not: null }, deposit: false }), select: { portalPayTokenHash: true } });
+      if (!row || !(await payAllowed(tx, firm))) return gone();
+      const f = await invoiceFacts(tx, firm, id, await firmDay(tx, firm, this.p.clock.now()));
+      if (!f || notPayable(f.view)) return gone();
+      await tx.moneyInvoice.updateMany({ where: firmScope(firm, { id }), data: { portalPayTokenHash: sha(token) } });
+      const had = row.portalPayTokenHash !== null;
+      await this.p.audit.record(tx, { firmId: firm, actor, action: "invoice.portal_pay_link_made", entity: "money_invoice", entityKey: id,
+        summary: `Pay link opened from the client portal for ${f.view.number}: ${f.view.currency} ${MONEY(f.view.dueMinor)} due; the emailed link keeps working${had ? "; the portal's earlier link stops working" : ""}.`,
+        detail: { invoiceId: id, number: f.view.number, dueMinor: f.view.dueMinor, from: "client-portal", replaced: had }, before: { portalPayLink: had ? "set" : "none" }, after: { portalPayLink: "set" } });
+      return f.view;
+    }, { timeout: 30_000 }));
+    const path = `${PAY_PATH}/${token}`;
+    return { invoiceId: id, number: v.number ?? "", currency: v.currency, amountDueMinor: v.dueMinor, url: `${this.p.appUrl}${path}`, path };
   }
 
   /** The link's invoice, as its firm (else the one 404). */
@@ -118,7 +178,8 @@ export class CardPay {
     if (!m) return notWork();
     const firmId = m.slice(1, 6).join("-");
     return withFirm(firmId, async () => {
-      const inv = await this.db.moneyInvoice.findFirst({ where: { firmId, payLinkTokenHash: sha(token as string) }, select: { id: true } });
+      const h = sha(token as string);   // CP1-PORTAL-PAY: the emailed link's hash or the portal's own, the same page
+      const inv = await this.db.moneyInvoice.findFirst({ where: { firmId, OR: [{ payLinkTokenHash: h }, { portalPayTokenHash: h }] }, select: { id: true } });
       if (!inv) return notWork();
       const f = await invoiceFacts(this.db as unknown as Tx, firmId, inv.id, await firmDay(this.db as unknown as Tx, firmId, this.p.clock.now()));   // Lead 7 (review I1): the firm's day, as the staff view
       if (!f || notPayable(f.view)) return notWork();   // paid in full, credited, written off: the link stops working
@@ -179,17 +240,27 @@ export class CardPay {
       return oneAtATime(first.id, async () => {
         const snap = await db.$transaction(async (tx) => {
           const f = await invoiceFacts(tx, firmId, first.id, await firmDay(tx, firmId, this.p.clock.now()));   // Lead 7 (review I1): the firm's day, as the staff view
-          return { f, payments: await tx.moneyPayment.count({ where: firmScope(firmId, { invoiceId: first.id }) }) };
+          const page = await tx.moneyInvoice.findFirst({ where: firmScope(firmId, { id: first.id }), select: { payPageLinkHash: true, payPageTurn: true } });
+          return { f, payments: await tx.moneyPayment.count({ where: firmScope(firmId, { invoiceId: first.id }) }), page };
         }, { isolationLevel: "RepeatableRead" });
         if (!snap.f || notPayable(snap.f.view)) return notWork();
         const v = snap.f.view, back = `${this.p.appUrl}${PAY_PATH}/${token as string}`, slot = Math.floor(this.p.clock.now().getTime() / SLOT_MS) * SLOT_MS;
         const ask = { account, amountMinor: v.dueMinor, currency: v.currency, description: `Invoice ${v.number}`,
           metadata: { firm_id: firmId, invoice_id: v.id }, successUrl: `${back}/done`, cancelUrl: back, expiresAtSec: Math.floor((slot + SLOT_MS + MIN_LIFE_MS) / 1000) };
+        // Break M1 (#7188): a switch of link (another live link made the newest page) takes the next turn, so a new key.
+        const mine = sha(token as string), was = snap.page?.payPageTurn ?? 0, by = snap.page?.payPageLinkHash ?? null;
+        const turn = by === null || by === mine ? was : was + 1, keyed = turn > 0 ? { ...ask, turn } : ask;
         let s: { id: string; url: string };
-        try { s = await this.p.rail.createHostedPayment({ ...ask, idempotencyKey: `fo7c-pay-${v.id}-${snap.payments}-${sha(JSON.stringify(ask)).slice(0, 40)}` }); } catch (e) {
+        try { s = await this.p.rail.createHostedPayment({ ...ask, idempotencyKey: `fo7c-pay-${v.id}-${snap.payments}-${sha(JSON.stringify(keyed)).slice(0, 40)}` }); } catch (e) {
           if (!(e instanceof RailRefused || e instanceof RailAccountGone)) throw e;   // refused, Stripe down, or the account no longer ours
           logPort.warn("card_pay_refused_by_rail", { invoiceId: v.id, kind: e instanceof RailAccountGone ? "account gone" : e.kind });
           return offline(v);
+        }
+        if (by !== mine || turn !== was || snap.page?.payPageTurn == null) {   // only on a change: a repeat writes nothing
+          const n = await db.moneyInvoice.updateMany({ where: firmScope(firmId, { id: v.id, payPageTurn: snap.page?.payPageTurn ?? null }), data: { payPageLinkHash: mine, payPageTurn: turn } });
+          // Review R2-3: another process moved the turn between the read and this write (oneAtATime is per process): said, not
+          // hidden; that process's page is the newest, and the next click on either link reads its turn.
+          if (n.count !== 1) logPort.warn("card_pay_page_turn_lost", { invoiceId: v.id, turn });
         }
         try { await this.p.rail.expireOtherHostedPayments(account, v.id, s.id); } catch (e) {
           logPort.warn("card_pay_expire_failed", { invoiceId: v.id, kind: e instanceof RailRefused ? e.kind : e instanceof Error ? e.constructor.name : "unknown" });   // the old page lapses by its own expiry
@@ -347,6 +418,8 @@ export class CardPay {
   }
 }
 
+/** CP1-PORTAL-PAY: one invoice a signed-in client can pay now, on one of their cases. */
+export type ClientDue = { invoiceId: string; caseId: string; number: string; currency: "CAD" | "USD"; amountDueMinor: number; dueDate: string | null };
 /** #4662 review I1: of these signers (holding an invoice), the ones whose link has ended (the door's answer: the request
  *  updated, withdrawn, declined or past its expiry). Client money never reads front office's tables. */
 export type FreeOf = (firmId: string, signerIds: string[]) => Promise<string[]>;

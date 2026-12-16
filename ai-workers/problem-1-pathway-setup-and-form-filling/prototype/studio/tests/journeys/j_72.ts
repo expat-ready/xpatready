@@ -120,7 +120,8 @@ const press = async (p: Page, target: ReturnType<Page["getByRole"]>, max = 120) 
 /** W3/W7 (CS-K1s): the client opened on screen, by keyboard from the case area's Clients entry: a search by name, the
  *  client's page with its "Open a case?" card, one press of "Open the case"; the walk lands on the new case. */
 const openOnScreen = async (c: { id: string; number: string }, who: string, rep: string | null, tag: string) => {
-  await page.goto(`${BASE}/cases`); await page.locator('[data-nav="clients"]').waitFor({ timeout: 60_000 });
+  // QA-1302: signed in, the case area is in the firm's frame, whose menu holds the Clients link (data-work-link).
+  await page.goto(`${BASE}/cases`); await page.locator('[data-work-link="/clients"], [data-nav="clients"]').first().waitFor({ timeout: 60_000 });
   await press(page, page.getByRole("link", { name: "Clients", exact: true }));
   const search = page.getByRole("searchbox", { name: "Search clients" }); await search.waitFor();
   await search.fill(who); await page.locator(`[data-client-row="${c.number}"]`).waitFor({ timeout: 30_000 });

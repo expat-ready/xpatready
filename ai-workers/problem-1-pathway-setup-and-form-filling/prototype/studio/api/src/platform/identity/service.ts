@@ -32,6 +32,7 @@ import { HELD_DAILY_LIMIT } from "../../../../ports/messages.ts";
 import { logPort } from "../observability/log.ts";
 import { handOverOnDeactivate } from "../tasks/handover.ts";
 import { afterWork, applyWork, prepareWork, type WorkOutcome } from "./work-handover.ts";
+import { lockFirmAsActor } from "./actor-lock.ts";
 
 type Tx = Prisma.TransactionClient;
 export const IDENTITY_PORT = Symbol("IdentityPort");
@@ -275,21 +276,17 @@ export class PlatformIdentity implements OnModuleInit {
   async me(s: StaffContext) {
     const staff = await this.db.platformStaff.findFirst({ where: firmScope(s.firmId, { id: s.staffId }), include: { credential: { select: { id: true } } } });
     if (!staff) return notInFirm("staff member");
-    return { staffId: s.staffId, firmId: s.firmId, firmKey: s.firmKey, displayName: staff.displayName, email: staff.email, roles: s.roles, keys: s.keys, duties: s.duties, licensed: !!staff.credential, via: s.via };
+    // QA-1302: actorId, the id the case side runs this person as (session/case-person.ts staffActorOf: their Sample actor id,
+    // else their staff id), so the firm's pages act as the signed-in person, never a simulated default.
+    return { staffId: s.staffId, firmId: s.firmId, firmKey: s.firmKey, displayName: staff.displayName, email: staff.email, actorId: staff.actorId ?? s.staffId.toLowerCase(), roles: s.roles, keys: s.keys, duties: s.duties, licensed: !!staff.credential, via: s.via };
   }
 
   // ------------------------------------------------------------------------------------------------------ shared rules
   /** One transaction holding the firm's row lock. Under the lock the actor is checked again (break m2): a request already
    *  past the guard when its sender was deactivated, or signed in elsewhere, changes nothing. */
   private inFirm<T>(actor: StaffContext, fn: (tx: Tx) => Promise<T>): Promise<T> {
-    const id = firmScope(actor.firmId).firmId;
     return this.db.$transaction(async (tx) => {
-      await tx.$queryRaw`select id from platform_firm where id = ${id}::uuid for no key update`;   // serializes staff changes; never blocks a sign-in's key share (J-5 B1)
-      const me = await tx.platformStaff.findFirst({ where: firmScope(id, { id: actor.staffId }), select: { status: true, grants: { where: { endedAt: null }, select: { role: true } } } });
-      const rev = await tx.platformSessionRevocation.findFirst({ where: firmScope(id, { staffId: actor.staffId }), orderBy: { revokedAt: "desc" }, select: { revokedAt: true } });
-      if (me?.status !== "ACTIVE" || (rev && actor.authTime * 1000 <= rev.revokedAt.getTime())) unauthorized("Your session ended before this change was made. Sign in again.", "SESSION_REVOKED");
-      // Review m3: roles changed since the guard read them (someone who just lost the Owner role cannot still give it).
-      if ([...me.grants.map((g) => g.role)].sort().join() !== [...actor.roles].sort().join()) problem(409, "Your roles changed", "Your roles changed while this was being sent. Nothing was saved; try again.", { code: "ROLES_CHANGED" });
+      await lockFirmAsActor(tx, actor);   // the firm's lock, then the actor again under it (break m2, review m3)
       return fn(tx);
     });
   }

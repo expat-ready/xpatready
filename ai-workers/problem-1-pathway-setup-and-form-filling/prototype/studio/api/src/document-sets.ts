@@ -10,7 +10,8 @@ import { Body, Controller, Get, Headers, HttpException, HttpStatus, Inject, Inje
 import { Prisma, type LibraryChange } from "@prisma/client";
 import { problemFromZod } from "../../contracts/programs.ts";
 import { MODE_WORDS, PickSetBody, SETS_ACTION, SETS_KIND, SetsBody, setsProblem, STANDARD, type StoredSet } from "../../contracts/document-sets.ts";
-import { ACTORS, actorOf, Audit, Db, need, revise, strip, Workspace, type Actor } from "./core.ts";
+import { ACTORS, actorNameOf, actorOf, Audit, Db, need, revise, strip, Workspace, type Actor } from "./core.ts";
+import { ourStaffNames } from "./platform/system-identity/content-staff.ts";
 import { lockItem, refuseRetired } from "./library-items.ts";
 
 type H = string | undefined;
@@ -112,7 +113,7 @@ export class DocumentSets {
       const rows = await tx.documentRequirement.findMany({ where: { combinationId, lineageKey: lineage }, orderBy: { version: "desc" } });
       const newest = rows[0];
       if (!newest || newest.status === "RETIRED") throw problem(404, "Not found", "This document line is not on the combination (it may have been removed).");
-      if (parsed.data.baseRevision && newest.updatedAt.toISOString() !== parsed.data.baseRevision) throw problem(409, "Changed meanwhile", `Changed by ${ACTORS.find((a) => a.id === newest.updatedBy)?.name ?? newest.updatedBy} while you were editing. Nothing was saved; reopen the line to see it now.`);
+      if (parsed.data.baseRevision && newest.updatedAt.toISOString() !== parsed.data.baseRevision) throw problem(409, "Changed meanwhile", `Changed by ${actorNameOf(newest.updatedBy, await ourStaffNames(tx, [newest.updatedBy]))} while you were editing. Nothing was saved; reopen the line to see it now.`);
       await lockItem(tx, c.workspaceId, "document_type", [newest.documentTypeKey]);
       const { current } = await typeOf(tx, c.workspaceId, newest.documentTypeKey);
       const sets = setsOf(current?.sets);

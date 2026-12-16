@@ -23,7 +23,8 @@ import { readSpec } from "./routes-data.ts";
 import { lineKeys, pickMember, setMet, setStatus, type SetStatus } from "../../engine/document-sets.ts";
 import { checkValue, knownOf } from "../../engine/runtime/case.ts";
 import { actorOf, Audit, CaseRead, Db, fail, PY, STUDIO, type Actor } from "./core.ts";
-import { privateWords, Runtime, type Reached } from "./runtime.ts";
+import { familyAct, logClientAct } from "./front-office/activity/client-acts.ts";
+import { noCaseDutyWords, privateWords, Runtime, type Reached } from "./runtime.ts";
 import { caseName, releaseLabel } from "../../contracts/runtime.ts";
 import { LINK_FILE_WORDS, type LinkDocuments } from "../../contracts/person-link.ts";
 import { CASE_KINDS } from "./documents/case-kinds.ts";
@@ -707,7 +708,7 @@ export class CaseActorGuard implements CanActivate {
     const h = ctx.switchToHttp().getRequest<{ headers: Record<string, string | string[] | undefined> }>().headers["x-actor"];
     const a = actorOf(Array.isArray(h) ? h[0] : h);
     const duties = a.duties as readonly string[];
-    if (!duties.includes("case") && !duties.includes("answer")) fail(`${a.name} (simulated) works on configuration, not on cases.`, HttpStatus.FORBIDDEN);
+    if (!duties.includes("case") && !duties.includes("answer")) fail(noCaseDutyWords(a), HttpStatus.FORBIDDEN);
     return true;
   }
 }
@@ -715,7 +716,14 @@ export class CaseActorGuard implements CanActivate {
 @CaseRead()
 @Controller("api/runtime")
 export class CaseChecklistsController {
-  constructor(@Inject(CaseChecklists) private readonly x: CaseChecklists) {}
+  constructor(@Inject(CaseChecklists) private readonly x: CaseChecklists, @Inject(Db) private readonly db: Db) {}
+  /** CP1-ACTIVITY: a client's upload on their family link that succeeded leaves one UPLOAD act (fire-and-forget; staff
+   *  and refused uploads leave none). */
+  private async acted<T>(a: H, at: { caseId: string } | { lineId: string }, kind: "UPLOAD", run: (who: Actor) => Promise<T>): Promise<T> {
+    const who = actorOf(a), out = await run(who), act = familyAct(this.db, who, at, kind);
+    if (act) logClientAct(this.db, act, kind, "family-link");
+    return out;
+  }
   @Get("cases/:id/checklist") list(@Headers("x-actor") a: H, @Param("id") id: string) { return this.x.list(actorOf(a), id); }
   @Post("checklist-lines/:id/request") @HttpCode(200) request(@Headers("x-actor") a: H, @Param("id") id: string, @Body() b: unknown) { return this.x.request(actorOf(a), id, b); }
   @Post("cases/:id/checklist/request-missing") @HttpCode(200) requestAll(@Headers("x-actor") a: H, @Param("id") id: string, @Body() b: unknown) { return this.x.requestAll(actorOf(a), id, b); }   // AG9-REQUEST
@@ -727,5 +735,5 @@ export class CaseChecklistsController {
   @Post("checklist-lines/:id/providers") @HttpCode(200) providers(@Headers("x-actor") a: H, @Param("id") id: string, @Body() b: unknown) { return this.x.providers(actorOf(a), id, b); }
   // multer >= 2.3 takes a file of exactly fileSize bytes and refuses one byte more (it was one byte under), so 20 MB is taken (break m5).
   @Post("checklist-lines/:id/documents") @UseGuards(CaseActorGuard) @UseInterceptors(AnyFilesInterceptor({ limits: { fileSize: MAX_DOCUMENT_BYTES, files: 1 } }))
-  upload(@Headers("x-actor") a: H, @Param("id") id: string, @UploadedFiles() files: Upload[], @Body() b: unknown) { return this.x.upload(actorOf(a), id, files, b); }
+  upload(@Headers("x-actor") a: H, @Param("id") id: string, @UploadedFiles() files: Upload[], @Body() b: unknown) { return this.acted(a, { lineId: id }, "UPLOAD", (who) => this.x.upload(who, id, files, b)); }
 }

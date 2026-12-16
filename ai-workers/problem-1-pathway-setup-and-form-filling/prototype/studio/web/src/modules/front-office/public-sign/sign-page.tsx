@@ -21,7 +21,7 @@ import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom"
 import { useQuery } from "@tanstack/react-query";
 import { Button, Field, Input, Notice, Textarea } from "@/components/ui/controls";
 import { Loading } from "../sales/loading";
-import { portalBack, CodeSent, Consented, Declined, door, Hosted, isProblem, LOST, NO_ANSWER, payDoor, PayLink, untilServer, NOT_WORK, REASON_MAX, reasonCount, Session, State, Verified, type Brand, type Offline, type Problem, type Summary, type ToPay, type Waiting } from "./contract";
+import { portalBack, CodeSent, Consented, Declined, door, Hosted, isProblem, LOST, NO_ANSWER, payDoor, PayLink, untilServer, NOT_WORK, NOT_WORK_NEXT, NOT_WORK_WHY, nextStep, REASON_MAX, reasonCount, Session, State, Verified, type Brand, type Offline, type Problem, type Summary, type ToPay, type Waiting } from "./contract";
 import { SignFrame } from "./frame";
 import { NewTabLink } from "@/components/new-tab-link";
 import { HelpTip } from "@/modules/platform/help/help-tip";   // PL-9: the "?" beside this step
@@ -93,10 +93,13 @@ export function SignPage() {
   }, [token]);
 
   if (view.kind === "loading") return <SignFrame title="Your agreement"><Loading label="Loading your agreement" rows={3} /></SignFrame>;
-  if (view.kind === "not-found") return <SignFrame title={NOT_WORK}><Plain state="not-found" text={NOT_WORK} /></SignFrame>;
+  if (view.kind === "not-found") return <SignFrame title={NOT_WORK}><Plain state="not-found" text={NOT_WORK} why={NOT_WORK_WHY} next={NOT_WORK_NEXT} /></SignFrame>;
   if (view.kind === "error") return <SignFrame title="Your agreement"><Plain state="error" text={view.message} /></SignFrame>;
   if (view.kind === "pay") return <SignFrame firm={firm} brand={brand} title="Pay your invoice"><PayView token={token} p={view.p} setView={setView} reload={load} /></SignFrame>;
-  if (view.kind === "ended") return <SignFrame firm={firm} brand={brand} title={view.message}><Plain state={view.state.toLowerCase()} text={view.message} firm={firm} />{back && view.state === "SIGNED" ? <BackLink to={back} /> : null}</SignFrame>;
+  if (view.kind === "ended") {
+    const next = nextStep(view.state, view.firm);   // QA-1112: the way forward under the door's sentence; it carries the reply line, so no footer
+    return <SignFrame firm={firm} brand={brand} title={view.message} reply={!next}><Plain state={view.state.toLowerCase()} text={view.message} firm={firm} next={next} />{back && view.state === "SIGNED" ? <BackLink to={back} /> : null}</SignFrame>;
+  }
   return (
     <BackContext.Provider value={back}>
       <SignFrame firm={firm} brand={brand} title={`Sign your ${view.w.document}`}>
@@ -119,11 +122,20 @@ function BackLink({ to }: { to: string }) {
   return <p className="mt-4"><Link to={to} className="inline-flex min-h-11 items-center text-base font-semibold text-text-link underline outline-none focus-visible:ring-2 focus-visible:ring-primary" data-sign-back>Back to your portal</Link></p>;
 }
 
-/** A sentence and nothing to press: ended, not found, or no answer. Focus starts on it so it is read first. */
-function Plain({ state, text, firm }: { state: string; text: string; firm?: string }) {
+/** A sentence and nothing to press: ended, not found, or no answer. Focus starts on it so it is read first. QA-1112: under
+ *  it, what may have happened (`why`) and what to do next (`next`), so no link that ends the page is a dead end. */
+function Plain({ state, text, firm, why, next }: { state: string; text: string; firm?: string; why?: string; next?: string | null }) {
   const h = React.useRef<HTMLHeadingElement>(null);
   React.useEffect(() => { h.current?.focus(); }, [text]);
-  return <h1 ref={h} tabIndex={-1} className="text-xl font-semibold outline-none [overflow-wrap:anywhere]" data-sign-state={state}><Said text={text} firm={firm} /></h1>;
+  const head = <h1 ref={h} tabIndex={-1} className="text-2xl font-semibold outline-none [overflow-wrap:anywhere]" data-sign-state={state}><Said text={text} firm={firm} /></h1>;
+  if (!why && !next) return head;
+  return (
+    <div className="space-y-3">
+      {head}
+      {why ? <p className="text-base text-text-muted" data-sign-why>{why}</p> : null}
+      {next ? <div data-sign-next><h2 className="text-base font-semibold">What to do next</h2><p className="mt-1 text-base [overflow-wrap:anywhere]"><Said text={next} firm={firm} /></p></div> : null}
+    </div>
+  );
 }
 
 function WaitingView({ token, view, setView, reload }: { token: string; view: Extract<View, { kind: "waiting" }>; setView: (v: View) => void; reload: () => Promise<void> }) {
@@ -149,7 +161,7 @@ function WaitingView({ token, view, setView, reload }: { token: string; view: Ex
   return (
     <div className="flex flex-col gap-6" data-sign-state="waiting">
       <div className="flex flex-col gap-1">
-        <h1 className="text-xl font-semibold [overflow-wrap:anywhere]"><Said text={w.message} firm={w.firm} /></h1>
+        <h1 className="text-2xl font-semibold [overflow-wrap:anywhere]"><Said text={w.message} firm={w.firm} /></h1>
         <p className="text-sm text-text-muted" data-sign-dates>Version {w.version} · {w.summary ? <>Sent {when(w.summary.sentAt)} · Open until {when(w.summary.expiresAt)}</> : "Sent for your signature"}</p>
       </div>
       {w.summary ? <WhatYouSign token={token} summary={w.summary} live={w.codeRequired ? step === "consent" || step === "frame" : step === "frame"} codeRequired={w.codeRequired} /> : null}
@@ -339,7 +351,7 @@ function PayView({ token, p, setView, reload }: { token: string; p: ToPay; setVi
   };
   return (
     <div className="flex flex-col gap-6" data-sign-state="to_pay">
-      <h1 ref={h} tabIndex={-1} className="text-xl font-semibold outline-none [overflow-wrap:anywhere]"><Said text={p.message} firm={p.firm} /></h1>
+      <h1 ref={h} tabIndex={-1} className="text-2xl font-semibold outline-none [overflow-wrap:anywhere]"><Said text={p.message} firm={p.firm} /></h1>
       <ol className="flex flex-wrap gap-x-4 gap-y-1 text-sm" aria-label="Steps">
         <li className="text-text-muted line-through decoration-1">1. Sign<span className="sr-only"> (done)</span></li>
         <li aria-current="step" className="font-semibold text-text">2. Pay</li>

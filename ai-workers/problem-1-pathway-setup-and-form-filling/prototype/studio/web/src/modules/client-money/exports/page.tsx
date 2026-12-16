@@ -15,7 +15,7 @@ import { endSession, setStaffToken, staffApi, StaffApiError, staffToken, useStaf
 import { MONEY_AREA, MoneyMenuSmall } from "../area";
 import { day } from "../invoices/contract";
 import { useShortfall } from "../trust/state";
-import { EXPIRED_WORDS, EXPORT_KEY, ExportState, exportIdOf, kindLabel, KINDS, kindsFor, NO_RECORDS, periodProblem, STATE_WORDS, thisMonth, whenWords, type Kind } from "./contract";
+import { EXPIRED_WORDS, EXPORT_KEY, ExportState, exportIdOf, kindLabel, KINDS, kindsFor, NO_RECORDS, periodProblem, STATE_WORDS, whenWords, cutWords, DefaultPeriod, type Kind } from "./contract";
 import { NoAccess } from "@/components/ui/no-access";
 
 const API = "/front-office/money/exports";
@@ -78,7 +78,7 @@ function Status({ id, onAgain }: { id: string; onAgain: () => void }) {
               );
             })}
           </ul>
-          <p className="text-xs text-text-muted" data-export-expires>Links expire {whenWords(x.expiresAt, day)} (Sample). Amounts are in their own currency, never converted or added together; days are cut in UTC.</p>
+          <p className="text-xs text-text-muted" data-export-expires>Links expire {whenWords(x.expiresAt, day)} (Sample). Amounts are in their own currency, never converted or added together; {cutWords(x.zone)}.</p>
         </>
       ) : null}
       {problem ? <Notice tone="danger" title="Could not download the file"><span data-export-download-error>{problem}</span></Notice> : null}
@@ -88,8 +88,16 @@ function Status({ id, onAgain }: { id: string; onAgain: () => void }) {
 }
 
 function Start({ trustShows, trustUnknown, onStarted }: { trustShows: boolean; trustUnknown: boolean; onStarted: (id: string) => void }) {
+  const token = useStaffToken();
+  const period = useQuery({ queryKey: ["fo", "money", "exports", token, "period"], enabled: !!token, retry: false, queryFn: async () => DefaultPeriod.parse(await staffApi(`${API}/period`)) });
+  if (period.isError) return <Notice tone="danger" title="Could not load the export form"><span data-export-error>{period.error instanceof StaffApiError ? period.error.message : "Please reload the page."}</span></Notice>;
+  if (!period.data) return <Loading label="Loading" rows={2} />;
+  return <StartForm key={period.data.zone} trustShows={trustShows} trustUnknown={trustUnknown} period={period.data} onStarted={onStarted} />;
+}
+
+function StartForm({ trustShows, trustUnknown, period, onStarted }: { trustShows: boolean; trustUnknown: boolean; period: DefaultPeriod; onStarted: (id: string) => void }) {
   const offered = kindsFor(trustShows);
-  const [from, setFrom] = React.useState(() => thisMonth().from), [to, setTo] = React.useState(() => thisMonth().to), [kinds, setKinds] = React.useState<Kind[]>(offered);
+  const [from, setFrom] = React.useState(period.from), [to, setTo] = React.useState(period.to), [kinds, setKinds] = React.useState<Kind[]>(offered);
   const [tried, setTried] = React.useState(false), id = React.useRef<string | null>(null), sending = React.useRef(false);
   // break m1: one export id per form, sent again by any repeat of Start (the API answers the same id once), and a ref guard
   const start = useMutation({ mutationFn: async () => { id.current ??= crypto.randomUUID(); return ExportState.parse(await staffApi(`${API}`, { method: "POST", json: { id: id.current, from, to, kinds: offered.filter((k) => kinds.includes(k)) } })); },
@@ -106,6 +114,7 @@ function Start({ trustShows, trustUnknown, onStarted }: { trustShows: boolean; t
         <Field label="From" error={err("from")}><Input type="date" value={from} onChange={(ev) => { setFrom(ev.target.value); id.current = null; }} data-export-from /></Field>
         <Field label="To" error={err("to")}><Input type="date" value={to} onChange={(ev) => { setTo(ev.target.value); id.current = null; }} data-export-to /></Field>
       </div>
+      <p className="-mt-3 text-xs text-text-muted" data-export-zone>Days are your firm's, in {period.zone}: the same days as Money › Invoices and the client statement.</p>
       <fieldset className="flex flex-col gap-2">
         <legend className="mb-1 text-xs font-medium text-text">Files (one CSV each)</legend>
         <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">

@@ -44,6 +44,113 @@
   "words": "SYNTHETIC SPECIMEN: IRCC Transaction Approved page (Sample, not a real payment)",
   "file_name": "transaction-approved-sample.pdf"
  },
+ "saved_read": {
+  "basis": "QA-1080 (demo scene 9, the guardrail): one document value waits for a person's Confirm & use. The principal's proof of financial support is uploaded as the synthetic statement whose saved AI read is committed (p2/runs/studio-document-read-fca97932….json, one read recorded on 9 Nov; acceptance/lib/fixtures.ts fundsPdf gives its exact bytes), then \"Fill this from documents\" replays that read at US$0 and the value is left unconfirmed. No model call; the spend ledger is unchanged. Sample (AGENTS.md rule 4).",
+  "document_type": "proof_of_financial_support",
+  "fact": "case.funds_available_cad",
+  "file_name": "proof-of-funds-sample.pdf"
+ },
+ "specimens": {
+  "basis": "SE-1 (founder A629, \"impressing\"; design/sample-estate-2026-12.md §3): what each synthetic specimen's page shows, so a received document previews as the kind it stands for, never white. The kinds are those IMM 5484 (Document checklist for a Temporary Resident Visa, edition 12-2013, prototype/expected/source-text/imm5484e.xfa-template.txt) names for this program: \"A copy of the information page of your valid passport or travel document\", \"Proof of Financial Support\", \"Purpose of Travel\", \"Photocopy of your Marriage License/Certificate\", \"Proof of payment showing the amount paid\"; the employment letter is a labelled Sample stand-in (IMM 5484 names an employer's letter only in its Super Visa section). Every value is Sample (AGENTS.md rule 4): no face photo, no machine-readable zone, no 9-digit number, no real bank, school, employer or police body. A field marked name_field holds only the person's name from the story ({name}, IR-2b's realistic names), never a word on samples/demo-residue-names.json; the watermark and the word Sample sit outside those fields. {what} is the checklist line's name, {form} the form's.",
+  "watermark": "SAMPLE — NOT A REAL DOCUMENT",
+  "notice": "Synthetic specimen made for the demo. Not issued by any government, bank or employer. Sample.",
+  "kinds": [
+   {
+    "key": "passport",
+    "match": ["passport information page"],
+    "title": "Passport: information page",
+    "fields": [
+     { "label": "Type", "value": "P" },
+     { "label": "Issuing authority", "value": "SAMPLE AUTHORITY (not a real body)" },
+     { "label": "Name", "value": "{name}", "name_field": true },
+     { "label": "Passport number", "value": "SAMPLE-P-0001" },
+     { "label": "Date of issue", "value": "15 JAN 2024" },
+     { "label": "Date of expiry", "value": "30 JUN 2035" },
+     { "label": "Photo", "value": "Not shown on a Sample specimen" }
+    ]
+   },
+   {
+    "key": "fee_receipt",
+    "match": ["transaction approved"],
+    "title": "IRCC payment: Transaction Approved",
+    "fields": [
+     { "label": "Status", "value": "Transaction Approved (Sample)" },
+     { "label": "Payer", "value": "{name}", "name_field": true },
+     { "label": "Fees", "value": "Temporary resident visa and biometrics (Sample)" },
+     { "label": "Receipt number", "value": "SAMPLE-RECEIPT-1" },
+     { "label": "Payment card", "value": "XXXX XXXX XXXX 0000 (Sample)" }
+    ]
+   },
+   {
+    "key": "signed_scan",
+    "match": ["signed scan"],
+    "title": "Signed form (scan)",
+    "fields": [
+     { "label": "Form", "value": "{form}" },
+     { "label": "Signature", "value": "Signed by hand (Sample, not a real signature)" },
+     { "label": "Scanned by", "value": "The case officer (Sample)" }
+    ]
+   },
+   {
+    "key": "bank_statement",
+    "match": ["financial support", "bank statement", "funds"],
+    "title": "Bank statement (proof of financial support)",
+    "fields": [
+     { "label": "Bank", "value": "SAMPLE BANK (not a real bank)" },
+     { "label": "Account holder", "value": "{name}", "name_field": true },
+     { "label": "Account number", "value": "XXXX-XXXX-0001 (Sample)" },
+     { "label": "Statement period", "value": "01 JUL 2026 to 30 SEP 2026 (Sample)" },
+     { "label": "Closing balance", "value": "See the case's answers (Sample)" }
+    ]
+   },
+   {
+    "key": "purpose_letter",
+    "match": ["purpose of travel", "invitation", "itinerary"],
+    "title": "Letter: purpose of travel",
+    "fields": [
+     { "label": "From", "value": "{name}", "name_field": true },
+     { "label": "To", "value": "The visa office (Sample)" },
+     { "label": "Purpose", "value": "A family visit and tourism (Sample)" },
+     { "label": "Planned stay", "value": "About three weeks (Sample)" },
+     { "label": "Document", "value": "{what}" }
+    ]
+   },
+   {
+    "key": "employment_letter",
+    "match": ["employment", "employer"],
+    "title": "Employment letter (Sample stand-in)",
+    "fields": [
+     { "label": "Employer", "value": "SAMPLE EMPLOYER LTD (not a real company)" },
+     { "label": "Employee", "value": "{name}", "name_field": true },
+     { "label": "Position", "value": "Sample role, full time" },
+     { "label": "Approved leave", "value": "Three weeks (Sample)" },
+     { "label": "Note", "value": "Sample stand-in: IMM 5484 names this letter only for Super Visa" }
+    ]
+   },
+   {
+    "key": "marriage_certificate",
+    "match": ["marriage"],
+    "title": "Marriage certificate",
+    "fields": [
+     { "label": "Issued by", "value": "SAMPLE REGISTRAR (not a real body)" },
+     { "label": "Party", "value": "{name}", "name_field": true },
+     { "label": "Registration number", "value": "SAMPLE-M-0001" },
+     { "label": "Date of marriage", "value": "15 JAN 2010 (Sample)" }
+    ]
+   }
+  ],
+  "other": {
+   "key": "other",
+   "match": [],
+   "title": "{what}",
+   "fields": [
+    { "label": "Document", "value": "{what}" },
+    { "label": "Person", "value": "{name}", "name_field": true },
+    { "label": "Issued by", "value": "SAMPLE ISSUER (not a real body)" },
+    { "label": "Reference", "value": "SAMPLE-D-0001" }
+   ]
+  }
+ },
  "signed_scan_words": "SYNTHETIC SPECIMEN: signed scan (Sample, not a real signature)",
  "review_note": "Reviewed by the representative of record (Sample finished story)",
  "pass_reason": "Sample finished story: the demo family's remaining documents are not collected; passed with this reason so the filing can show Ready to file",
@@ -64,7 +171,53 @@
   "basis": "Tech lead's ruling (8 Nov 09:44 IST) and P-380 Q3: one person's IMM 5257 is filed on Paper, with a written reason, so the story keeps a barcode PDF that a person validates in Adobe. Its filing waits for that validated copy (P-315: a barcode form without one blocks Ready to file), so it is split out of the family's group with a reason and the other filings are recorded together (BR-11). Sample.",
   "person": "Kiran Raman",
   "form": "IMM 5257",
-  "reason": "Sample: the person asked to apply on paper (an accommodation, P-380 Q3)",
+  "reason": "Sample: the person asked to apply on paper (an accommodation)",
   "split_reason": "Sample: filed on paper, so it goes on its own once its barcode copy is validated in Adobe"
+ },
+ "more_cases": {
+  "basis": "SE-3 (founder A629 'one form, four cases'; design/sample-estate-2026-12.md §2b): two more Visitor visa (IMM 5257) cases, opened by the case officer through the product's own routes with the second representative (user-T) as representative of record (BR-20), so the golden copy shows four stages: new (thin_case), collecting documents (docs), Ready to file and not submitted (ready), submitted with a fee receipt (the family case). Made-up people with realistic names (IR-2b's rule; none matches samples/demo-residue-names.json); every value is Sample, no immigration value is new (the checklist and forms are the release's own, cited there). Each person's own facts are keyed by their name on the case; any other fact takes by_kind's Sample value. Unconfirmed: expert.",
+  "docs": {
+   "reference": "SAMPLE-VV-DOCS-1",
+   "client": "user-Q",
+   "representative": "user-T",
+   "principal": "Rafael Ferreira",
+   "people": [
+    {
+     "role": "spouse_or_partner",
+     "displayName": "Ana Ferreira"
+    }
+   ],
+   "facts": {
+    "Rafael Ferreira": {
+     "person.family_name": "FERREIRA",
+     "person.given_names": "RAFAEL",
+     "person.date_of_birth": "1984-02-11",
+     "person.sex": "Male"
+    },
+    "Ana Ferreira": {
+     "person.family_name": "FERREIRA",
+     "person.given_names": "ANA",
+     "person.date_of_birth": "1986-09-03",
+     "person.sex": "Female"
+    }
+   },
+   "receive_share": 0.5,
+   "due_today": 1
+  },
+  "ready": {
+   "reference": "SAMPLE-VV-READY-1",
+   "client": "user-Q",
+   "representative": "user-T",
+   "principal": "Sofia Lindqvist",
+   "people": [],
+   "facts": {
+    "Sofia Lindqvist": {
+     "person.family_name": "LINDQVIST",
+     "person.given_names": "SOFIA",
+     "person.date_of_birth": "1990-06-24",
+     "person.sex": "Female"
+    }
+   }
+  }
  }
 }

@@ -2,7 +2,7 @@
 // may get their own link (adults only), whose values a viewer may read (the stored setting, never an age), who may send
 // to which address, the code as typed, a link's state and its words, and progress counted on the server. No I/O; every
 // refusal says why in words. Ages are Sample; legal points Unconfirmed: no counsel.
-import { MINOR } from "../../contracts/runtime.ts";
+import { MINOR, owedLater } from "../../contracts/runtime.ts";
 import { LINK_RULES, LINK_WORDS, type PersonLinkState, type ProgressOnly } from "../../contracts/person-link.ts";
 import { ageOn } from "./case.ts";
 
@@ -132,12 +132,16 @@ export function overLimit(k: { kind: "code_sent"; sentToAddress: number } | { ki
 }
 
 /** The parts of a questionnaire section progress reads (engine/runtime/case.ts caseView). */
-export type ProgressSection = { answered: number; missing: string[]; invalid: number; questions: { required: boolean; hidden: boolean; answer: { at: string } | null; rows: { answer: { at: string } | null }[] }[]; group: { required: boolean } | null };
+export type ProgressSection = { subjectId?: string; section?: string; list_piece?: { index: number }; answered: number; missing: string[]; invalid: number; questions: { required: boolean; hidden: boolean; answer: { at: string } | null; rows: { answer: { at: string } | null }[]; piece?: { index: number } }[]; group: { required: boolean; rows?: number } | null };
 /** BR-7 (challenge m3): progress counted on the server, never per device: a part is done when nothing required is missing
  *  and no answer needs a fix; a part with nothing required counts as done and is counted as optional too. */
 export function progressOf(sections: ProgressSection[]): ProgressOnly {
   const optional = sections.filter((s) => !s.group?.required && !s.questions.some((q) => q.required && !q.hidden)).length;
-  const done = sections.filter((s) => s.missing.length === 0 && s.invalid === 0).length;
+  // QA-1127 (review round 2): a later list piece with no entries counts as its list does; a part holding the later piece of
+  // a required question still unanswered is not done (as the client's page reads them).
+  const headOf = (s: ProgressSection) => (s.list_piece && s.list_piece.index > 1 && s.group?.rows === 0 ? sections.find((p) => p.subjectId === s.subjectId && p.section === s.section?.replace(/~e\d+$/, "")) ?? null : null);
+  const isDone = (s: ProgressSection): boolean => { const head = headOf(s); return head ? isDone(head) : s.missing.length === 0 && s.invalid === 0 && owedLater(s) === 0; };
+  const done = sections.filter(isDone).length;
   const times = sections.flatMap((s) => s.questions.flatMap((q) => [q.answer?.at, ...q.rows.map((r) => r.answer?.at)])).filter((x): x is string => !!x).sort();
   return { done, asked: sections.length, optional, saved_at: times.at(-1) ?? null };
 }

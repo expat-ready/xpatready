@@ -1,6 +1,6 @@
 Title: migration: runtime: CP1-PORTAL-SIGN (R1.62, R1.55) — a signed-in client's agreement to-do opens signing and comes back done
 
-Migration: two nullable columns on `fo_signer` (front-office signing's own table), one check, one unique index; additive (`20261213160000_front-office-signing__cp1_portal_sign`, with `rollback.sql`). The Lead reads it (P-601). In flight beside it: #6780's migration, which adds a new table only (P-228: two additive migrations on different tables).
+Migration: two nullable columns on `fo_signer` (front-office signing's own table), one check, one unique index; additive (`20261216020000_front-office-signing__cp1_portal_sign`, with `rollback.sql`). The Lead reads it (P-601). In flight beside it: #6780's migration, which adds a new table only (P-228: two additive migrations on different tables).
 
 **What and why.** GJ10's signing door (R1.62, client portal; R1.55, signing: re-issue; CP-1-53; CP1-D4, AG05-D1; Lead 18 on #6716). A client with an agreement to sign could do it only from the emailed link. Signer tokens are minted only at a staff send, requests hang off a retainer or a prospect (not a case), and the sign page had no way back to the portal.
 

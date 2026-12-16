@@ -452,7 +452,7 @@ try {
   sql(`update platform_firm set operating_name = '${firmName.replace(/'/g, "''")}' where id = '${A}'`);
 
   // ------------------------------------------------------------------------- S: the status words, derived (a table)
-  const F: InvoiceFacts = { issued: true, totalMinor: 1000, creditedMinor: 0, writtenOffMinor: 0, hasWriteOff: false, paidMinor: 0, refundedMinor: 0, dueDate: "2026-12-01", today: "2026-12-01" };
+  const F: InvoiceFacts = { issued: true, totalMinor: 1000, creditedMinor: 0, writtenOffMinor: 0, hasWriteOff: false, paidMinor: 0, refundedMinor: 0, dueDate: "2026-12-01", today: "2026-12-01", disputeOpen: false, disputedMinor: 0 };
   const table: [string, Partial<InvoiceFacts>][] = [["Draft", { issued: false, paidMinor: 5 }], ["Open", {}], ["Part paid", { paidMinor: 400 }], ["Paid", { paidMinor: 1000 }], ["Paid", { paidMinor: 700, creditedMinor: 300 }], ["Paid", { paidMinor: 1200 }],
     ["Overdue", { today: "2026-12-02" }], ["Overdue", { today: "2026-12-02", paidMinor: 400 }], ["Paid", { today: "2026-12-02", paidMinor: 1000 }], ["Credited", { creditedMinor: 1000, today: "2026-12-02" }], ["Refunded", { refundedMinor: 1000 }],
     ["Part paid", { refundedMinor: 300, paidMinor: 200 }], ["Written off", { hasWriteOff: true, writtenOffMinor: 50, paidMinor: 950 }], ["Open", { totalMinor: 0, creditedMinor: 0, paidMinor: -1 }]];

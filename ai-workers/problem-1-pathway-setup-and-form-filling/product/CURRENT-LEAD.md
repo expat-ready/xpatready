@@ -5,5 +5,5 @@ STATE.md moves to the private repository (private split, PS-1b, design/private-s
 The Lead's hand-over (tools/handover.sh) rewrites this line and STATE.md's together. The Founder desk's id is the `current_desk:` line below: the Enforcer
 reports to both from here (never a hard-coded id); the Lead rewrites `current_desk:` when a new desk starts.
 
-current_lead: local_ac84a221-da73-4ab0-94ea-ebf3a88d0852 Lead 7 · 13 Dec 14:32 IST (took over from Lead 6 local_459d06be, past its 50% context line (P-565); Lead 6 sent "take over now")
-current_desk: local_26ef590b-7db6-4eab-989d-0bee68f77649 Founder desk 5 · 13 Dec 13:39 IST (took over from Founder desk 4 local_a3cefc21; recorded by Lead 6)
+current_lead: local_539ef04d-0068-4a24-8964-13afb4c59ece Lead 4 · 15 Dec 22:12 IST (took over from Lead 3 local_793820dd, context 74%; hand-over: side-session-notes …/lead3-to-lead4-handover-2215.md)
+current_desk: local_3a17dcc4-d762-40c9-ab9e-fb73f63a6823 Founder desk 1 · 14 Dec (new account; recorded by Lead 1)

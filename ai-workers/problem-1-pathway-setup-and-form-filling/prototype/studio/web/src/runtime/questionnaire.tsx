@@ -18,7 +18,7 @@ import { historyGaps, type Period } from "../../../../contracts/history";
 import { EmployerCaseSource, LINKED_FILE, type EmployerLink } from "./employer";
 import { HouseholdReads, ScopeTag } from "./scope-tag"; // C3.16
 import { DocumentsButton } from "./documents-drawer"; // C6.5 part 2b
-import { caseName, fillsText, groupLabel, inSentence, type QuestionnaireView, type ViewAnswer, type ViewCheck, type ViewQuestion, type ViewSection } from "../../../contracts/runtime";
+import { ADDRESS_BOXES, caseName, listHeadOf, owedLater, fillsText, groupLabel, inSentence, type QuestionnaireView, type ViewAnswer, type ViewCheck, type ViewQuestion, type ViewSection } from "../../../contracts/runtime";
 import type { ProgressOnly } from "../../../contracts/person-link";
 import { PrincipalPersonLine, PrivateProgress, usePeoplePrivacy } from "./privacy"; // C6.16
 import { HandOff, handName, handedFrom } from "./hand-off"; // BK-4c
@@ -41,7 +41,7 @@ export type CasePerson = { subject_id: string; role: string; role_label?: string
 export type CanAdd = { role: string; label: string; max: number; has: number };
 /** C6.11: the case team in the header (staff only; Sample firm, stand-in SI-9). */
 export type CaseTeamLine = { firm: { key: string; name: string; solo: boolean } | null; representative: { id: string; name: string; licence: { body: string; number: string } | null } | null; officers: { id: string; name: string }[] };
-export type CaseInfo = { id: string; /** A24-1 (P-492, CS-7) */ case_number: string; /** The firm's own reference, optional since A24-1. */ reference: string | null; status: string; combination_id: string; client: string; pin: { release_version: number; sha256: string; pinned_at: string; revision: number }; release?: { label: string }; people: CasePerson[]; can_add?: CanAdd[]; team?: CaseTeamLine; /** CS-K1: the case's client record; FO-98c (S3): a COMPANY client's live contacts, for staff. */ client_record?: { id: string; number: string; display_name: string; display_kind: "PERSON" | "COMPANY"; contacts?: { name: string; roles: string[] }[] } | null; employer_link?: EmployerLink };
+export type CaseInfo = { id: string; /** A24-1 (P-492, CS-7) */ case_number: string; /** The firm's own reference, optional since A24-1. */ reference: string | null; status: string; combination_id: string; client: string; pin: { release_version: number; sha256: string; pinned_at: string; revision: number }; release?: { label: string; /** QA-158: a Demo release (C5.5) */ demo?: boolean }; people: CasePerson[]; can_add?: CanAdd[]; team?: CaseTeamLine; /** CS-K1: the case's client record; FO-98c (S3): a COMPANY client's live contacts, for staff. */ client_record?: { id: string; number: string; display_name: string; display_kind: "PERSON" | "COMPANY"; contacts?: { name: string; roles: string[] }[] } | null; employer_link?: EmployerLink };
 /** private_people (C6.16, client view only): people kept private from the client, with their progress only. */
 export type View = QuestionnaireView & { case: CaseInfo; private_people?: { subject_id: string; label: string; progress: ProgressOnly }[] };
 type Section = ViewSection;
@@ -64,8 +64,10 @@ export function useCaseView(caseId: string, mode: Mode) {
 /** BK-3: a case page's place on the frame's line, "Cases › <reference> › <page>". The reference comes from the case's
  *  prepare view, which the case pages already read (same query). */
 export function useCaseWhere(caseId: string, here: string, on = true) {
-  const prep = useApi<{ reference?: string }>(["runtime", "view", caseId, "prepare"], on ? `/runtime/cases/${caseId}/prepare` : null, { retry: noRetryOnRefusal });
-  useWhere(on && prep.data?.reference ? [{ label: "Cases", to: "/cases" }, { label: prep.data.reference, to: `/cases/${caseId}` }, { label: here }] : null);
+  const prep = useApi<{ reference?: string; case_number?: string }>(["runtime", "view", caseId, "prepare"], on ? `/runtime/cases/${caseId}/prepare` : null, { retry: noRetryOnRefusal });
+  // F-10 (QA-1305): the line and the tab name the case by its number, as the case list does (its reference under it there).
+  const name = prep.data?.case_number ?? prep.data?.reference;
+  useWhere(on && name ? [{ label: "Cases", to: "/cases" }, { label: name, to: `/cases/${caseId}` }, { label: here }] : null);
 }
 /** A refusal (4xx) is an answer, not a failure: show it at once instead of retrying. */
 export const noRetryOnRefusal = (n: number, e: Error) => !(e instanceof ApiError && e.status < 500) && n < 1;
@@ -94,7 +96,10 @@ export function kindOf(q: Question): Kind {
 }
 
 type Parts = Record<string, string>;
-const ADDRESS: [string, string][] = [["street_number", "Street number"], ["street_name", "Street name"], ["apt_unit", "Apartment or unit (optional)"], ["city", "City or town"], ["province", "Province, state or district (optional)"], ["postal_code", "Postal code (optional)"], ["country", "Country"]];
+/** QA-1127: an address asked in pieces (the client's parts hold at most five boxes) shows only its piece's boxes. */
+const addressBoxes = (q: Question): (readonly [string, string])[] => (q.piece ? ADDRESS_BOXES.filter(([a]) => q.piece!.boxes.includes(a)) : [...ADDRESS_BOXES]);
+/** QA-1127: a later piece of a question asked in pieces repeats piece 1's answer: lists of answers read piece 1 only. */
+export const firstPiece = (q: Pick<Question, "piece">) => !q.piece || q.piece.index === 1;
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 const asParts = (v: unknown): Parts => (v && typeof v === "object" ? Object.fromEntries(Object.entries(v as Record<string, unknown>).map(([k, x]) => [k, String(x ?? "")])) : {});
 const datePartsOf = (v: unknown): Parts => { const [y = "", m = "", d = ""] = typeof v === "string" ? v.split("-") : []; return { y, m: m.replace(/^0(?=\d)/, ""), d: d.replace(/^0(?=\d)/, "") }; };
@@ -179,8 +184,8 @@ export function QuestionField({ q, draft, onChange, errors, warnings = [], idBas
   const countryList = q.countries ? <datalist id={listId}>{q.countries.map((c) => <option key={c} value={c} />)}</datalist> : null;
   const notes = (
     <>
-      {errors.map((e, i) => <p key={i} id={i === 0 ? noteId : undefined} className="flex items-start gap-1 text-[13px] font-medium text-text-danger"><AlertCircle className="mt-0.5 size-3.5 shrink-0" aria-hidden />{e}</p>)}
-      {warnings.map((w, i) => <p key={`w${i}`} id={!invalid && i === 0 ? noteId : undefined} className="flex items-start gap-1 text-[13px] font-medium text-text-warn"><AlertCircle className="mt-0.5 size-3.5 shrink-0" aria-hidden />{w}</p>)}
+      {errors.map((e, i) => <p key={i} id={i === 0 ? noteId : undefined} className="flex items-start gap-1 text-sm font-medium text-text-danger"><AlertCircle className="mt-0.5 size-3.5 shrink-0" aria-hidden />{e}</p>)}
+      {warnings.map((w, i) => <p key={`w${i}`} id={!invalid && i === 0 ? noteId : undefined} className="flex items-start gap-1 text-sm font-medium text-text-warn"><AlertCircle className="mt-0.5 size-3.5 shrink-0" aria-hidden />{w}</p>)}
       {!invalid && !warnings.length && note ? <p id={noteId} className="text-xs text-text-muted">{note}</p> : null}
       {why}
     </>
@@ -283,7 +288,7 @@ export function QuestionField({ q, draft, onChange, errors, warnings = [], idBas
           ))}
         </ol>
         <div><Button type="button" variant="secondary" className="h-11" onClick={() => onChange([...rows, { from: {}, to: {}, what: "" }])}><Plus aria-hidden />Add a period</Button></div>
-        {gaps?.length ? <p className="text-[13px] text-text-warn" aria-live="polite">{`Gaps in the 10 years to today: ${gaps.map((g) => g.words).join("; ")}.`}</p> : null}
+        {gaps?.length ? <p className="text-sm text-text-warn" aria-live="polite">{`Gaps in the 10 years to today: ${gaps.map((g) => g.words).join("; ")}.`}</p> : null}
         {notes}
       </fieldset>
     );
@@ -309,11 +314,11 @@ export function QuestionField({ q, draft, onChange, errors, warnings = [], idBas
   if (k === "date" || k === "month" || k === "address" || k === "phone") {
     const p = (draft ?? {}) as Parts, set = (part: string, v: string) => onChange({ ...p, [part]: v });
     const parts: [string, string, string][] = k === "date" ? [["d", "Day", "w-16"], ["m", "Month", "w-16"], ["y", "Year", "w-24"]] : k === "month" ? [["m", "Month", "w-16"], ["y", "Year", "w-24"]]
-      : k === "phone" ? [["country_code", "Country code", "w-28"], ["number", "Number", "flex-1 min-w-40"]] : ADDRESS.map(([a, b]) => [a, b, a === "street_name" || a === "city" || a === "country" ? "w-full" : "w-full sm:w-[calc(50%-0.25rem)]"]);
+      : k === "phone" ? [["country_code", "Country code", "w-28"], ["number", "Number", "flex-1 min-w-40"]] : addressBoxes(q).map(([a, b]) => [a, b, a === "street_name" || a === "city" || a === "country" ? "w-full" : "w-full sm:w-[calc(50%-0.25rem)]"]);
     const example = k === "date" ? "For example, 14 6 2019" : k === "month" ? "For example, 6 2019" : k === "phone" ? "Country code without +, for example 91; then the number" : null;
     return (
       <fieldset className={box} aria-describedby={control["aria-describedby"]} id={idBase} tabIndex={-1}>
-        <legend className="mb-1 text-sm font-medium">{label}</legend>
+        <legend className="mb-1 text-sm font-medium">{label}{q.piece ? <span className="font-normal text-text-muted"> ({q.piece.index} of {q.piece.of})</span> : null}</legend>
         {example ? <p className="-mt-0.5 mb-1 text-xs text-text-muted">{example}</p> : null}
         <div className="flex flex-wrap gap-2">
           {parts.map(([part, l, w]) => (
@@ -365,10 +370,13 @@ export function putAnswer(caseId: string, q: Question, value: unknown, row?: str
   return api<SaveResult>(`/runtime/cases/${caseId}/answers/${q.subjectId}/${q.fact}`, { method: "PUT", json: { value, expectedId: seen?.id ?? null, ...(row ? { row } : {}) } });
 }
 
-/** C6.16: where the one-part-per-screen questionnaire reads and saves: the client's runtime routes (the default), or an
- *  adult's own link (/api/link/*, link/link-page.tsx), with the same screens and the same rules on the server. */
+/** C6.16: where the one-part-per-screen questionnaire reads and saves: the client's runtime routes (the default), an
+ *  adult's own link (/api/link/*, link/link-page.tsx), or CP1-PORTAL-Q: the signed-in client's portal session on the same
+ *  family-link questionnaire (/api/portal/cases/:id/*, modules/portal/questions-page.tsx), with the same screens and the
+ *  same rules on the server. The portal draws the family link's screens; its people's link lines ("Send to …") and the
+ *  hand-off stay on the family link (no email, no link from the portal: Lead 18 on #6716). */
 export type QuestionnaireIo = {
-  mode: "client" | "link";
+  mode: "client" | "link" | "portal";
   /** The query key prefix to refresh after a save, and the key of the view a part reads back after saving. */
   /** freshKey: the exact query of the view this person sees (QA-445: never another person's cached view). */
   viewKey: (caseId: string) => unknown[]; freshKey: (caseId: string, actor: string) => unknown[];
@@ -376,12 +384,15 @@ export type QuestionnaireIo = {
   addRow: (caseId: string, subjectId: string, group: string) => Promise<unknown>;
   removeRow: (caseId: string, subjectId: string, row: string) => Promise<unknown>;
   noneApply: (caseId: string, subjectId: string, group: string, body: { noneApply: boolean; expectedId: string | null }) => Promise<unknown>;
+  /** "This is right" on an answer the case officer recorded for the client (absent on an own link, which has ConfirmMine). */
+  reconfirm?: (caseId: string, answerId: string, value: unknown) => Promise<{ message: string }>;
 };
 const RUNTIME_IO: QuestionnaireIo = {
   mode: "client", viewKey: (id) => ["runtime", "view", id], freshKey: (id, actor) => ["runtime", "view", id, "sqr", actor], put: putAnswer,
   addRow: (id, subject, group) => api(`/runtime/cases/${id}/groups/${subject}/rows`, { method: "POST", json: { group } }),
   removeRow: (id, subject, row) => api(`/runtime/cases/${id}/groups/${subject}/rows/${row}`, { method: "DELETE" }),
   noneApply: (id, subject, group, body) => api(`/runtime/cases/${id}/groups/${subject}/${group}/none-apply`, { method: "PUT", json: body }),
+  reconfirm: (id, answer, value) => api<{ message: string }>(`/runtime/cases/${id}/answers/${answer}/reconfirm`, { method: "POST", json: { value } }),
 };
 export const QuestionnaireIoContext = React.createContext<QuestionnaireIo>(RUNTIME_IO);
 export const refusal = (e: unknown) => (e instanceof ApiError ? (e.status === 409 ? `${e.message}` : e.problem.errors?.[0]?.message ?? e.message) : (e as Error).message);
@@ -465,17 +476,26 @@ function nextNotDone(parts: Section[], from: number, after: number, passed: Set<
   for (let k = 1; k <= parts.length; k++) {
     const i = (((start + k) % parts.length) + parts.length) % parts.length;
     if (i === from) continue;
-    if (!partState(parts[i], passed, checks).done) return i;
+    if (!partState(parts[i], passed, checks, parts).done) return i;
   }
   return null;
 }
 const partKey = (s: Section) => `${s.subjectId}|${s.section}`;
 
-function partState(s: Section, passed: Set<string>, checks: ViewCheck[] = []) {
+/** `parts`: every part shown, to tell a question an earlier answer hides from one hidden while nothing is answered yet. */
+function partState(s: Section, passed: Set<string>, checks: ViewCheck[] = [], parts: Section[] = []): { tone: string; text: string; done: boolean } {
+  // QA-1127 (review round 2): a later piece of a list with no entries has nothing of its own: it reads as its list does.
+  const head = s.group?.rows === 0 ? listHeadOf(s, parts) : null;
+  if (head) return partState(head, passed, checks, parts);
   if (checks.some((c) => c.subjectId === s.subjectId && c.section === s.section)) return { tone: "warn", text: "Check answers", done: false };
   const invalid = s.questions.some((q) => (q.group ? q.rows.some((r) => r.answer?.problems.length) : q.answer?.problems.length));
   if (invalid) return { tone: "danger", text: "Needs fixing", done: false };
-  if (s.missing.length) return { tone: s.answered ? "warn" : "neutral", text: s.answered ? `${s.missing.length} to answer` : "Not started", done: false };
+  // QA-1127 (review round 2): a later piece of a required question still unanswered (an address's second half) is to answer.
+  const owed = s.missing.length + owedLater(s);
+  if (owed) return { tone: s.answered ? "warn" : "neutral", text: s.answered ? `${owed} to answer` : "Not started", done: false };
+  // QA-1127: a part whose every question an earlier answer of the same person hides ("Nothing to answer here for now") has
+  // nothing left to do; while that person has answered nothing, it is not done (a fresh case reads "0 of N parts done").
+  if (s.questions.length && s.questions.every((q) => q.hidden) && !s.group && parts.some((p) => p.subjectId === s.subjectId && p.answered > 0)) return { tone: "ok", text: "Done", done: true };
   if (!s.answered && !passed.has(`${s.subjectId}|${s.section}`)) return { tone: "neutral", text: "Optional", done: false };
   return { tone: "ok", text: "Done", done: true };
 }
@@ -511,12 +531,14 @@ export function Sqr({ view, order = (v: View) => byPerson(v).sections }: { view:
 
 function SqrOverview({ view, open }: { view: View; open: (i: number) => void }) {
   const io = React.useContext(QuestionnaireIoContext), link = io.mode === "link";
-  const [params] = useSearchParams(), from = params.get("from"); // BK-4c: who handed the questionnaire over
+  const [params] = useSearchParams(), from = io.mode === "client" ? params.get("from") : null; // BK-4c: who handed the questionnaire over (staff desk only: never on a link or the portal, CP1-PORTAL-Q)
   const passed = passedParts(view.case.id);
-  const parts = view.sections, done = parts.filter((s) => partState(s, passed, view.checks).done).length;
-  const next = parts.findIndex((s) => !partState(s, passed, view.checks).done);
+  const parts = view.sections, done = parts.filter((s) => partState(s, passed, view.checks, parts).done).length;
+  const next = parts.findIndex((s) => !partState(s, passed, view.checks, parts).done);
   // C6.16: a person kept private from the client has no parts here, only their progress; Send to … sits under each adult.
-  const privacy = usePeoplePrivacy(link ? null : view.case.id);
+  // CP1-PORTAL-Q: the portal reads no link lines (its people's links are sent from the family link only); a private adult is
+  // still their progress only (view.private_people, from the server).
+  const privacy = usePeoplePrivacy(io.mode === "client" ? view.case.id : null);
   const priv = view.private_people ?? [];
   const at = personAt(view.case.people); // B128: a relative after their person; the application after the principal
   const people = [...new Map<string, string>([...parts.map((s) => [s.subjectId, s.about_label] as const), ...priv.map((p) => [p.subject_id, p.label] as const)]).entries()].sort((a, b) => at(a[0]) - at(b[0]));
@@ -524,8 +546,8 @@ function SqrOverview({ view, open }: { view: View; open: (i: number) => void }) 
   return (
     <div className="mx-auto max-w-xl space-y-5">
       <div>
-        <div className="flex items-center gap-1"><h1 className="text-2xl font-semibold">{link ? "Your questions" : "Client questionnaire"}</h1><HelpTip id={link ? "your-questions" : "questionnaire"} /></div>
-        <p className="mt-1 text-sm text-text-muted">{link ? `Case ${caseWords(view.case)}. You answer your own questions. Each answer is saved when you press Save; to come back later, open your link again and ask for a new code.` : <>Case {caseWords(view.case)}. You answer for everyone travelling on this application{relativesWords(view)}. Each answer is saved when you press Save; you can stop and come back at any time.</>}</p>
+        <div className="flex items-center gap-1"><h1 className="text-2xl font-semibold">{link || io.mode === "portal" ? "Your questions" : "Client questionnaire"}</h1><HelpTip id={link ? "your-questions" : "questionnaire"} /></div>
+        <p className="mt-1 text-sm text-text-muted">{link ? `Case ${view.case.case_number || caseWords(view.case) /* F-10 (QA-1305): the number; the reference only if none came */}. You answer your own questions. Each answer is saved when you press Save; to come back later, open your link again and ask for a new code.` : <>Case {view.case.case_number /* F-10 (QA-1305): the number, as the portal reads it */}. You answer for everyone travelling on this application{relativesWords(view)}. Each answer is saved when you press Save; you can stop and come back at any time.</>}</p>
       </div>
       <RecordedForYou view={view} open={open} />
       <div className="rounded-xl border border-border bg-surface-raised p-4">
@@ -544,7 +566,7 @@ function SqrOverview({ view, open }: { view: View; open: (i: number) => void }) 
           {priv.some((p) => p.subject_id === id) ? (lineOf(id) ? null : <PrivateProgress label={label} progress={priv.find((p) => p.subject_id === id)!.progress} />) : (
           <ul className="divide-y divide-border overflow-hidden rounded-xl border border-border bg-surface-raised">
             {parts.map((s, i) => [s, i] as const).filter(([s]) => s.subjectId === id).map(([s, i]) => {
-              const st = partState(s, passed, view.checks);
+              const st = partState(s, passed, view.checks, parts);
               return (
                 <li key={s.section}>
                   <button className="flex min-h-12 w-full items-center gap-3 px-4 py-2 text-left text-sm hover:bg-text/5 focus-visible:outline-2 focus-visible:outline-primary" onClick={() => open(i)}>
@@ -596,7 +618,11 @@ function SqrPart({ view, index, go, order }: { view: View; index: number; go: (i
   const warningsOf = (q: Question, row?: string) => [...checksOf(q, row), ...missingOf(q, row)];
   const listed = cells.filter(({ q, row }) => problemsOf(q, row).length || warningsOf(q, row).length);
   // A required group with no entries and no "none apply" (review r1d-none-apply M1): named in the summary, linked to "None apply".
-  const groupOpen = !!part.group?.required && part.group.rows === 0 && !part.group.none_apply?.value;
+  // QA-1127: a later piece of a list (part.list_piece) shows its entries' other questions; the list itself is piece 1's.
+  const listed1 = !part.list_piece || part.list_piece.index === 1;
+  // Round 5 (r1c review M2): piece 1 says everything an entry asks, its later pieces' questions included (the address).
+  const laterOfList = part.group && listed1 ? view.sections.filter((s) => s.subjectId === part.subjectId && s.section.startsWith(`${part.section}~e`) && /~e\d+$/.test(s.section)) : [];
+  const groupOpen = listed1 && !!part.group?.required && part.group.rows === 0 && !part.group.none_apply?.value;
   const errorsListed = listed.some(({ q, row }) => problemsOf(q, row).length);
 
   async function save(): Promise<boolean> {
@@ -667,16 +693,16 @@ function SqrPart({ view, index, go, order }: { view: View; index: number; go: (i
   const needFix = cells.filter(({ q, row }) => (cellAnswer(q, row)?.problems.length ?? 0) > 0).length;
   // PL-17: a list's entries are a part of their own, so with no entry its "None apply" is the part's only answer; its words
   // are said here as an answered question's are (whose answer it is and what it does).
-  const groupWords = part.group && part.group.rows === 0 ? part.group.none_apply?.why : undefined;
+  const groupWords = listed1 && part.group && part.group.rows === 0 ? part.group.none_apply?.why : undefined;
   const confirmWords = [...new Set([...cells.map(({ q, row }) => cellAnswer(q, row)?.why), groupWords].filter(Boolean))];
 
   return (
     <div className="mx-auto max-w-xl">
       <div className="mb-3 flex items-center justify-between gap-3 text-sm">
         <button className="flex min-h-11 items-center gap-1 font-medium text-text-link hover:underline" disabled={status === "saving"} onClick={() => void back()}><ArrowLeft className="size-4" aria-hidden />Back</button>
-        <span role="status" className={cn("text-[13px]", status === "failed" || (needFix && !d.dirty.length) ? "text-text-danger" : "text-text-ok")}>{status === "saving" ? "Saving…" : status === "failed" ? "Some answers were not saved" : d.dirty.length ? "" : needFix ? `Saved: ${needFix} answer${needFix === 1 ? " needs" : "s need"} a fix` : status === "saved" || part.answered ? "✓ Saved" : ""}</span>
+        <span role="status" className={cn("text-sm", status === "failed" || (needFix && !d.dirty.length) ? "text-text-danger" : "text-text-ok")}>{status === "saving" ? "Saving…" : status === "failed" ? "Some answers were not saved" : d.dirty.length ? "" : needFix ? `Saved: ${needFix} answer${needFix === 1 ? " needs" : "s need"} a fix` : status === "saved" || part.answered ? "✓ Saved" : ""}</span>
       </div>
-      <p className="text-[13px] text-text-muted">Part {index + 1} of {total} · {part.title}</p>
+      <p className="text-sm text-text-muted">Part {index + 1} of {total} · {part.title}</p>
       <div className="mb-4 mt-1.5 h-1.5 rounded-full bg-text/10" aria-hidden><div className="h-1.5 rounded-full bg-primary" style={{ width: `${(100 * (index + 1)) / total}%` }} /></div>
 
       {summary && (listed.length || groupOpen) ? (
@@ -704,13 +730,14 @@ function SqrPart({ view, index, go, order }: { view: View; index: number; go: (i
         {single.map((q) => field(q))}
         {grouped.length ? (
           <div className="space-y-3">
-            <GroupIntro questions={grouped} />
-            <NoneApply caseId={caseId} s={part} onAdd={() => void addRow()} adding={adding} />
+            <GroupIntro questions={[...grouped, ...laterOfList.flatMap((s) => s.questions.filter((q) => q.group && !q.hidden))]} />
+            {listed1 ? <NoneApply caseId={caseId} s={part} onAdd={() => void addRow()} adding={adding} />
+              : !rows.length ? <Notice tone="info" title="No entries yet">Entries are added in the part before this one. With none, press Save and continue.</Notice> : null}
             {rows.map((r) => (
               <section key={r.row} aria-label={`Entry ${r.index + 1}`} className="space-y-4 rounded-xl border border-border bg-surface-raised p-4">
                 <div className="flex items-center justify-between gap-2">
                   <h2 className="text-sm font-semibold">Entry {r.index + 1}</h2>
-                  {removing === r.row ? (
+                  {!listed1 ? null : removing === r.row ? (
                     <span className="flex items-center gap-2 text-xs">Remove this entry?<Button type="button" size="sm" variant="destructive" onClick={() => void removeRow(r.row)}>Remove</Button><Button type="button" size="sm" variant="ghost" onClick={() => setRemoving(null)}>Keep</Button></span>
                   ) : <Button type="button" size="sm" variant="ghost" onClick={() => setRemoving(r.row)}><Trash2 aria-hidden />Remove</Button>}
                 </div>
@@ -718,7 +745,7 @@ function SqrPart({ view, index, go, order }: { view: View; index: number; go: (i
                 {grouped.filter((q) => inEntry(q, r.row, grouped)).map((q) => field(q, r.row))}
               </section>
             ))}
-            {rows.length ? <Button type="button" variant="secondary" className="h-11" busy={adding} onClick={() => void addRow()}><Plus aria-hidden />Add another</Button> : null}
+            {rows.length && listed1 ? <Button type="button" variant="secondary" className="h-11" busy={adding} onClick={() => void addRow()}><Plus aria-hidden />Add another</Button> : null}
           </div>
         ) : null}
         <div className="space-y-2 pt-2">
@@ -732,14 +759,14 @@ function SqrPart({ view, index, go, order }: { view: View; index: number; go: (i
 
 /** C6.18 (P-244): re-confirm one background answer the case officer recorded (the version shown), as the client. */
 function useReconfirm(caseId: string) {
-  const qc = useQueryClient(), toast = useToast();
+  const qc = useQueryClient(), toast = useToast(), io = React.useContext(QuestionnaireIoContext);
   const [busy, setBusy] = React.useState<string | null>(null);
   async function reconfirm(a: Answer) {
     setBusy(a.id);
     // Break M1 on #1246: the value the client sees goes with it; a changed answer is refused (it is saved instead).
-    try { const r = await api<{ message: string }>(`/runtime/cases/${caseId}/answers/${a.id}/reconfirm`, { method: "POST", json: { value: a.value } }); toast.push({ tone: "ok", text: r.message }); }
+    try { const r = await (io.reconfirm ?? RUNTIME_IO.reconfirm!)(caseId, a.id, a.value); toast.push({ tone: "ok", text: r.message }); }
     catch (e) { toast.push({ tone: "danger", text: refusal(e) }); }
-    await qc.invalidateQueries({ queryKey: ["runtime", "view", caseId] });
+    await qc.invalidateQueries({ queryKey: io.viewKey(caseId) });
     setBusy(null);
   }
   return { busy, reconfirm };
@@ -764,7 +791,7 @@ function ReconfirmLine({ caseId, q, a, changed }: { caseId: string; q: Question;
  *  first on their questionnaire: each is checked one by one (This is right, or Change in its part), before signing. */
 function RecordedForYou({ view, open }: { view: View; open: (i: number) => void }) {
   const { busy, reconfirm } = useReconfirm(view.case.id);
-  const items = view.sections.flatMap((s, i) => s.questions.flatMap((q) => (q.group ? q.rows.map((r) => ({ q, a: r.answer, i, s })) : [{ q, a: q.answer, i, s }])))
+  const items = view.sections.flatMap((s, i) => s.questions.filter(firstPiece).flatMap((q) => (q.group ? q.rows.map((r) => ({ q, a: r.answer, i, s })) : [{ q, a: q.answer, i, s }])))
     .filter((x): x is { q: Question; a: Answer; i: number; s: Section } => !!x.a?.awaits_client);
   if (!items.length) return null;
   return (
@@ -820,7 +847,7 @@ function NoneApply({ caseId, s, compact, onAdd, adding }: { caseId: string; s: S
     await qc.invalidateQueries({ queryKey: io.viewKey(caseId) }); setBusy(false);
   }
   if (na?.value) return (
-    <div className={cn("flex flex-wrap items-center gap-2", compact ? "text-[13px]" : "rounded-lg border border-border bg-surface-raised p-3 text-sm")}>
+    <div className={cn("flex flex-wrap items-center gap-2", compact ? "text-sm" : "rounded-lg border border-border bg-surface-raised p-3 text-sm")}>
       <Check className="size-4 text-text-ok" aria-hidden /><span className="font-medium">None apply</span><ConfirmPill a={na} about={s.about_label} />
       {compact ? <span className="text-xs text-text-muted">{na.answered ? `${CHANNEL[na.answered.channel] ?? "answered"} · ${WHO[na.answered.by] ?? "someone"} · ${when(na.answered.at)} · confirmed by ${WHO[na.by] ?? "someone"} ${when(na.at)}` : `${CHANNEL[na.channel] ?? "answered"} · ${WHO[na.by] ?? "someone"} · ${when(na.at)}`}</span> : null}
       <span className="flex-1" />
@@ -829,7 +856,7 @@ function NoneApply({ caseId, s, compact, onAdd, adding }: { caseId: string; s: S
   );
   return (
     <div className={cn("space-y-2", compact ? "" : "rounded-lg border border-dashed border-border-strong p-3")}>
-      <p className={cn("text-text-muted", compact ? "text-[13px]" : "text-sm")}>{compact ? "No entries." : "Nothing added yet. Add an entry, or say that none apply."}{g.required ? " The forms need one or the other before filing." : ""}</p>
+      <p className={cn("text-text-muted", compact ? "text-sm" : "text-sm")}>{compact ? "No entries." : "Nothing added yet. Add an entry, or say that none apply."}{g.required ? " The forms need one or the other before filing." : ""}</p>
       <div className="flex flex-wrap gap-2">
         <Button ref={add} type="button" variant="secondary" size={compact ? "sm" : "default"} className={compact ? "" : "h-11"} busy={adding} onClick={onAdd} aria-label={compact ? `Add an entry: ${whose}` : undefined}><Plus aria-hidden />Add an entry</Button>
         <Button id={`none-apply-${s.subjectId}-${s.section}`} type="button" variant="ghost" size={compact ? "sm" : "default"} className={compact ? "" : "h-11"} busy={busy} onClick={() => void say(true)} aria-label={`None apply: ${whose}`}>None apply</Button>
@@ -845,7 +872,7 @@ function ConfirmMine({ caseId, q, onDone }: { caseId: string; q: Question; onDon
   const [busy, setBusy] = React.useState(false);
   const by = WHO[q.answer!.by] ?? "the person who started the application";
   return (
-    <div className="-mt-3 flex flex-wrap items-center gap-2 rounded-lg bg-surface-sunken px-3 py-2 text-[13px]">
+    <div className="-mt-3 flex flex-wrap items-center gap-2 rounded-lg bg-surface-sunken px-3 py-2 text-sm">
       <span className="flex-1 text-text-muted">Answered by {by}. Keep it as your answer, or change it above.</span>
       <Button type="button" size="sm" variant="secondary" busy={busy} aria-label={`Confirm: ${q.label}`} onClick={async () => { setBusy(true); try { await io.put(caseId, q, q.answer!.value); toast.push({ tone: "ok", text: "Confirmed: it is now your own answer." }); await onDone(); } catch (e) { toast.push({ tone: "danger", text: refusal(e) }); } setBusy(false); }}><Check aria-hidden />Confirm</Button>
     </div>
@@ -857,7 +884,7 @@ function GroupIntro({ questions }: { questions: Question[] }) {
   return (
     <div>
       <h2 className="text-base font-semibold">Entries</h2>
-      <p className="text-[13px] text-text-muted">Each entry asks: {questions.map((q) => q.label.replace(/[?.]$/, "")).join("; ")}.</p>
+      <p className="text-sm text-text-muted">Each entry asks: {questions.map((q) => q.label.replace(/[?.]$/, "")).join("; ")}.</p>
     </div>
   );
 }
@@ -942,23 +969,23 @@ function AgentView({ view }: { view: View }) {
     <div className="space-y-4">
       <Tabs value={who} onValueChange={setWho}>
         <TabsList aria-label="Whose answers" className="h-auto flex-wrap">
-          {people.map(([id, label]) => { const m = view.sections.filter((s) => s.subjectId === id).reduce((n, s) => n + s.missing.length, 0), c = toConfirm.get(id) ?? 0; return <TabsTrigger key={id} value={id} data-tab={id} className="h-auto max-w-full scroll-mt-4 whitespace-normal text-left [overflow-wrap:anywhere]" title={`${m ? `${m} required question(s) not answered` : "Every required question answered"}; ${c ? `${c} answer${c === 1 ? "" : "s"} to confirm (Confirm section)` : "nothing to confirm"}`}>{label}{c ? <span className="ml-1.5 text-[11px] text-text-muted" data-tab-to-confirm={c}>{c} to confirm</span> : null}{m ? <span className="ml-1.5 text-[11px] text-text-muted">{m} missing</span> : null}</TabsTrigger>; })}
+          {people.map(([id, label]) => { const m = view.sections.filter((s) => s.subjectId === id).reduce((n, s) => n + s.missing.length, 0), c = toConfirm.get(id) ?? 0; return <TabsTrigger key={id} value={id} data-tab={id} className="h-auto max-w-full scroll-mt-4 whitespace-normal text-left [overflow-wrap:anywhere]" title={`${m ? `${m} required question(s) not answered` : "Every required question answered"}; ${c ? `${c} answer${c === 1 ? "" : "s"} to confirm (Confirm section)` : "nothing to confirm"}`}>{label}{c ? <span className="ml-1.5 text-xs text-text-muted" data-tab-to-confirm={c}>{c} to confirm</span> : null}{m ? <span className="ml-1.5 text-xs text-text-muted">{m} missing</span> : null}</TabsTrigger>; })}
         </TabsList>
     <TabsContent value={who} className="grid gap-6 lg:grid-cols-[14rem_minmax(0,1fr)]">
       <nav aria-label="Sections" className="hidden lg:block">
         {/* IR-6 (batch #5777, axe target-size): on the case page the sections list sticks below the frame's bar and the
             sticky "On this page" index (--case-jump, set by case-index.tsx), never under them; elsewhere 1rem as before. */}
-        <div className="sticky top-[var(--case-jump,1rem)] max-h-[calc(100vh_-_var(--case-jump,1rem)_-_1rem)] overflow-y-auto pr-1 text-[13px]">
+        <div className="sticky top-[var(--case-jump,1rem)] max-h-[calc(100vh_-_var(--case-jump,1rem)_-_1rem)] overflow-y-auto pr-1 text-sm">
           {mine.map((s) => (
             <a key={s.section} href={`#s-${who}-${s.section}`} className="flex items-center justify-between gap-2 rounded-md px-2 py-1 hover:bg-text/5">
               <span className="truncate" title={s.title}>{s.title}</span>
-              {s.missing.length ? <span className="text-[11px] text-text-muted" title={`${s.missing.length} required question(s) not answered`}>{s.missing.length}</span> : <Check className="size-3 text-text-ok" aria-label="Every required question answered" />}
+              {s.missing.length ? <span className="text-xs text-text-muted" title={`${s.missing.length} required question(s) not answered`}>{s.missing.length}</span> : <Check className="size-3 text-text-ok" aria-label="Every required question answered" />}
             </a>
           ))}
         </div>
       </nav>
       <div className="min-w-0 space-y-4">
-        <p className="text-[13px] text-text-muted">Click Edit on any answer to change it. A change updates every form that uses it, with a message, and needs the section confirmed again.</p>
+        <p className="text-sm text-text-muted">Click Edit on any answer to change it. A change updates every form that uses it, with a message, and needs the section confirmed again.</p>
         {view.checks.filter((c) => c.subjectId === who && !c.section).map((c) => <Notice key={c.id} tone="warn" title="Check">{c.message}</Notice>)}
         <HouseholdReads view={view} subjectId={who} words={{ who: WHO, when, shown }} onChange={(to, fact) => { setWho(to); requestAnimationFrame(() => requestAnimationFrame(() => document.getElementById(lineId(to, fact))?.focus())); }} />
         {mine.map((s) => <AgentSection key={`${s.subjectId}|${s.section}`} view={view} s={s} edit={openEdit} />)}
@@ -1016,13 +1043,13 @@ function AgentSection({ view, s, edit }: { view: View; s: Section; edit: (q: Que
     const a = cellAnswer(q, row);
     if (q.hidden) return (
       <div key={keyOf(q, row)} className="grid gap-x-4 gap-y-1 border-t border-border px-4 py-2.5 first:border-t-0 md:grid-cols-[minmax(0,15rem)_minmax(0,1fr)]">
-        <div className="text-[13px] text-text-muted">{q.label}</div>
-        <div className="text-[13px] text-text-muted">Not asked now: a rule hides it.{a ? " The earlier answer is kept and not used." : ""}</div>
+        <div className="text-sm text-text-muted">{q.label}</div>
+        <div className="text-sm text-text-muted">Not asked now: a rule hides it.{a ? " The earlier answer is kept and not used." : ""}</div>
       </div>
     );
     return (
       <div key={keyOf(q, row)} id={lineId(s.subjectId, q.fact, row)} tabIndex={-1} className="grid scroll-mt-4 gap-x-4 gap-y-1 border-t border-border px-4 py-2.5 outline-none first:border-t-0 focus-visible:ring-2 focus-visible:ring-ring md:grid-cols-[minmax(0,15rem)_minmax(0,1fr)_auto]">
-        <div className="text-[13px] text-text-muted">{q.label}{q.required || /\(optional\)\s*$/i.test(q.label) ? null : <span> (optional)</span>}<ScopeTag q={q} /></div>
+        <div className="text-sm text-text-muted">{q.label}{q.required || /\(optional\)\s*$/i.test(q.label) ? null : <span> (optional)</span>}<ScopeTag q={q} /></div>
         <div className="min-w-0 text-sm">
           {a ? (
             <>
@@ -1043,7 +1070,7 @@ function AgentSection({ view, s, edit }: { view: View; s: Section; edit: (q: Que
       <header className="flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-border px-4 py-3">
         <h2 id={`h-${s.subjectId}-${s.section}`} className="text-base font-semibold">{s.title}</h2>
         {/* B155: a list's section ("Brothers and sisters") is already named by its tab ("…'s brothers and sisters"): no "for" twice. */}
-        {s.about_label.toLowerCase().endsWith(s.title.toLowerCase()) ? null : <span className="text-[13px] text-text-muted">{s.about_label === "The application" ? "once for the application" : `for ${inSentence(s.about_label)}`}</span>}
+        {s.about_label.toLowerCase().endsWith(s.title.toLowerCase()) ? null : <span className="text-sm text-text-muted">{s.about_label === "The application" ? "once for the application" : `for ${inSentence(s.about_label)}`}</span>}
         <span className="flex flex-wrap gap-1.5">
           {/* QA-301 (B150): a declared answer is never counted as "confirmed"; the pill says what is still on the Confirm list. */}
           <Pill title="Answers given (each fills the forms at once), and how many still wait for the officer's Confirm section">{s.answered} answered · {s.answered - s.confirmed} to confirm</Pill>
@@ -1054,12 +1081,12 @@ function AgentSection({ view, s, edit }: { view: View; s: Section; edit: (q: Que
         <span className="flex-1" />
         {/* C6.5 part 2b: "Fill this from documents" (documents-drawer.tsx), staff only (the Agent view). */}
         <DocumentsButton view={view} s={s} />
-        {noneToSend ? <span className="text-[13px] text-text-muted" data-nothing-to-confirm>{s.answered ? "Nothing to confirm: every answer here is confirmed already" : "Nothing to confirm: no answer yet"}</span> : null}
+        {noneToSend ? <span className="text-sm text-text-muted" data-nothing-to-confirm>{s.answered ? "Nothing to confirm: every answer here is confirmed already" : "Nothing to confirm: no answer yet"}</span> : null}
         <Button size="sm" variant={open > 0 ? "default" : "secondary"} disabled={noneToSend} busy={busy} onClick={() => void confirm()} title={noneToSend ? "Nothing to confirm in this section" : "Confirm the answers shown in this section; an answer that changed since you looked is refused, never confirmed unseen"}>
           <Check aria-hidden />Confirm section
         </Button>
       </header>
-      {s.questions.some((q) => q.background) ? <p className="border-b border-border px-4 py-2 text-[13px] text-text-muted" data-background-note>Background answers are the client's. One you record (by phone or in person) is marked <b className="font-medium text-text">Officer</b> and waits for the client to re-confirm it before signing; Confirm section does not confirm it.</p> : null}
+      {s.questions.some((q) => q.background) ? <p className="border-b border-border px-4 py-2 text-sm text-text-muted" data-background-note>Background answers are the client's. One you record (by phone or in person) is marked <b className="font-medium text-text">Officer</b> and waits for the client to re-confirm it before signing; Confirm section does not confirm it.</p> : null}
       {/* P-47 tier 2 (C4.4 part 2): the section's error summary, GOV.UK pattern: each answer to fix and each fired check, linked to its line. */}
       {(s.problems ?? []).length ? (
         <div className="border-b border-border px-4 py-2" data-section-summary>
@@ -1161,7 +1188,7 @@ export function PreviewQuestions({ view, person }: { view: QuestionnaireView; pe
             </header>
             <div className="space-y-3 px-4 py-3">
               {single.map((q) => <QuestionField key={q.fact} q={q} draft={drafts[keyOf(q)]} onChange={(d) => setDrafts((x) => ({ ...x, [keyOf(q)]: d }))} errors={[]} idBase={`pv-${s.subjectId}-${q.fact}`} compact />)}
-              {grouped.length ? <div className="rounded-lg border border-dashed border-border px-3 py-2 text-[13px]"><p className="font-medium">{groupLabel(s.title)}</p><p className="text-xs text-text-muted">Each entry asks: {grouped.map((q) => q.label).join(", ")}</p><p className="mt-1 text-xs text-text-muted">The client adds entries here, or says none apply.</p></div> : null}
+              {grouped.length ? <div className="rounded-lg border border-dashed border-border px-3 py-2 text-sm"><p className="font-medium">{groupLabel(s.title)}</p><p className="text-xs text-text-muted">Each entry asks: {grouped.map((q) => q.label).join(", ")}</p><p className="mt-1 text-xs text-text-muted">The client adds entries here, or says none apply.</p></div> : null}
             </div>
             <footer className="flex justify-between border-t border-border px-4 py-2 text-xs">
               <button type="button" className="text-text-link underline disabled:no-underline disabled:text-text-muted" disabled={at === 0} onClick={() => setOpenKey(keyOfPart(parts[at - 1]))}>Previous section</button>
