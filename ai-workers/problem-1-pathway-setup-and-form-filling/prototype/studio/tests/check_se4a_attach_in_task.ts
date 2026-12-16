@@ -55,6 +55,7 @@ const count = (q: string) => Number(sql(q));
 const bound = () => count(`select count(*) from platform_staff s join platform_firm f on f.id = s.firm_id where f.key = '${FIRM}' and s.identity_subject is not null`);
 const lines = () => count(`select count(*) from audit_event where action = '${T.ESTATE_BOUND}'`);
 const staffRows = () => count("select count(*) from platform_staff");
+const audits = () => count("select count(*) from audit_event");
 const rolesFor = (actor: string) => sql(`select coalesce(string_agg(r.role::text, '+' order by r.role::text), '') from platform_staff s join platform_role_grant r on r.staff_id = s.id and r.ended_at is null where s.actor_id = '${actor}'`);
 
 try {
@@ -71,6 +72,8 @@ try {
       && typeof T.attachArgsOf(["--attach-in-task", "--firm", FIRM, "--expect-pool", POOL]) === "string"
       && typeof T.attachArgsOf(["--attach-in-task", "--firm", FIRM, "--actor", "user-R", "--expect-pool", POOL, "--email", "x@example.com"]) === "string"
       && typeof T.attachArgsOf(["--firm", FIRM, "--actor", "user-R", "--expect-pool", POOL]) === "string");
+  ok("SE-4a BR-5 fail (fresh review F-4): a --firm that is not a key (an address) is refused with the usage line, which does not repeat it",
+    [T.attachArgsOf(["--attach-in-task", "--firm", "someone@sample-firm.example.com", "--actor", "user-R", "--expect-pool", POOL])].every((r) => typeof r === "string" && !r.includes("@")));
   const seededEmails = people.map((u) => sql(`select email from platform_staff where actor_id = '${u.id}'`));
   ok("SE-4a: seedEmailOf gives exactly the address the seed wrote, for every sample-firm user", people.every((u, i) => T.seedEmailOf(u, FIRM) === seededEmails[i]), seededEmails);
 
@@ -84,12 +87,12 @@ try {
   }
 
   // 2. The dry run lists each person with roles and seats, and writes nothing
-  const users0 = fake.users.size, rows0 = staffRows();
+  const users0 = fake.users.size, rows0 = staffRows(), audits0 = audits();
   const dry = [];
   for (const u of people) dry.push(await T.attachInTask(deps(), args({ actor: u.id, dryRun: true })));
   ok("SE-4a dry run pass: exit 0 for each sample-firm user, naming the actor, its roles and the seats; nothing written (rows, bindings, audit, provider)",
     dry.every((r, i) => r.code === 0 && r.words.startsWith("Dry run: ") && r.words.includes(people[i].id) && r.words.includes(rolesOf(people[i] as never).map(String).sort().join(" + ")) && /seats \d+ of \d+/.test(r.words))
-      && bound() === 0 && lines() === 0 && staffRows() === rows0 && fake.users.size === users0, dry);
+      && bound() === 0 && lines() === 0 && audits() === audits0 && staffRows() === rows0 && fake.users.size === users0, dry);
 
   // 3. BR-2 refusals, each with nothing bound
   const outside = await T.attachInTask(deps(), args({ firm: "not-a-sample-firm" }));
@@ -139,6 +142,23 @@ try {
   sql(`insert into platform_role_grant (id, firm_id, staff_id, role, granted_by) select gen_random_uuid(), firm_id, id, 'CASE_OFFICER', 'test' from platform_staff where actor_id = 'user-O'`);
   ok("SE-4a BR-3 fail (break M1): a row given an extra role (Owner), or with every grant ended, is exit 2 naming its live roles, dry or real; nothing bound, no audit line",
     widened.every((r) => r.code === 2 && /CASE_OFFICER \+ OWNER/.test(r.words)) && roleless.code === 2 && /no role/.test(roleless.words) && bound() === 0 && lines() === 0, { widened, roleless });
+
+  // fresh review F-1: the re-checks under the firm's lock. Each change lands after the first read and before the lock
+  // (inside the provider call, the one await between them), so only the lock-time check can refuse it.
+  const oEmail = T.seedEmailOf(people.find((u) => u.id === "user-O")!, FIRM), oId = `(select id from platform_staff where actor_id = 'user-O')`;
+  const meanwhile = async (change: string, undo: string) => {
+    const late = { createUser: async (email: string) => { sql(change); return admin.createUser(email); } };
+    try { return await T.attachInTask({ db, admin: late as never, identity: staging }, args()); } finally { sql(undo); }
+  };
+  const lateCases: [string, Awaited<ReturnType<typeof meanwhile>>, RegExp][] = [
+    ["the firm put under SECURITY_LOCK", await meanwhile(`update platform_firm set status = 'SECURITY_LOCK' where key = '${FIRM}'`, `update platform_firm set status = '${firmWas}' where key = '${FIRM}'`), /locked or closed meanwhile/],
+    ["the row deactivated", await meanwhile(`update platform_staff set status = 'DEACTIVATED', deactivation_reason = 'test' where actor_id = 'user-O'`, `update platform_staff set status = 'ACTIVE', deactivation_reason = null where actor_id = 'user-O'`), /the row changed meanwhile/],
+    ["the row's email changed", await meanwhile(`update platform_staff set email = 'late@sample-firm.example.com' where actor_id = 'user-O'`, `update platform_staff set email = '${oEmail}' where actor_id = 'user-O'`), /the row changed meanwhile/],
+    ["an Owner role granted", await meanwhile(`insert into platform_role_grant (id, firm_id, staff_id, role, granted_by) select gen_random_uuid(), firm_id, id, 'OWNER', 'test' from platform_staff where actor_id = 'user-O'`, `update platform_role_grant set ended_at = now(), ended_by = 'test' where role = 'OWNER' and ended_at is null and staff_id = ${oId}`), /the row changed meanwhile/],
+  ];
+  for (const [name, r, words] of lateCases)
+    ok(`SE-4a BR-2/BR-3 fail (fresh review F-1): ${name} between the first read and the lock is exit 2 under the lock, nothing bound, no audit line`, r.code === 2 && words.test(r.words) && bound() === 0 && lines() === 0, r);
+  // (each refusal's words are the lock-time branch's own, "meanwhile": the first read's refusals say "nothing changed")
 
   // review I-1: only an anchored Sample address (example.com or its own subdomain), never one that merely ends in the letters
   const alien = (email: string) => [{ key: FIRM, name: "x", solo: false, users: [{ id: "user-O", name: "x", email, duties: ["case"], licence: null }] }] as never;

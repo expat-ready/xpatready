@@ -31,14 +31,15 @@ Waits on: #6901 (the concept; approved, records only).
   * Under production or local settings, with PLATFORM_IDENTITY not cognito, or with another staff pool, it refuses before any write (fail).
   * Roles are unchanged (BR-3).
   * The tool's own process prints no email (BR-5).
-* Result: 22/22 pass.
+  * A change that lands between the first read and the firm's lock (the firm locked, the row deactivated, its email changed, an Owner role granted) is refused with exit 2 under the lock, nothing bound, no audit line (fail).
+* Result: 32/32 pass.
 
 Stop after 3 tries on the same test, then ask the tech lead.
 
-Mutation: remove the email check in `attachInTask` (both places) → "SE-4a BR-2 fail (the mutation's case): a row whose email a person changed" fails (16/22 passed with the mutation; 22/22 restored).
+Mutation: remove the email check in `attachInTask` (both places) → "SE-4a BR-2 fail (the mutation's case): a row whose email a person changed" fails (19/32 passed with the mutation; 32/32 restored). Second mutation: remove the re-checks under the lock → the four "between the first read and the lock" cases fail (25/32).
 Explainer: none (a staging tool; nothing a person sees in the app)
 
-**Checks.** `run-suites.sh --changed origin/main..HEAD` exit 0. It included `check_se4a_attach_in_task.ts` 22/22, `check_staging_leaver_member.ts` 18/18 and `check_staging_wall_user_job.ts` 45/45. `graph.mjs --check` exit 0. `count-any --against origin/main`: 413, the same as the base. `module-cards.py`: these files are in no module. The card failures it reports (MODULE.cases.md 41 lines, two row pages) are already on main.
+**Checks.** `run-suites.sh --changed origin/main..HEAD` exit 0. It included `check_se4a_attach_in_task.ts` 27/27 on 201d7724da (32/32 after the fresh review's fixes), `check_staging_leaver_member.ts` 18/18 and `check_staging_wall_user_job.ts` 45/45. `graph.mjs --check` exit 0. `count-any --against origin/main`: 413, the same as the base. `module-cards.py`: these files are in no module. The card failures it reports (MODULE.cases.md 41 lines, two row pages) are already on main.
 **On the demo:** nothing. This is a staging tool, and it refuses on a local copy.
 **Cost:** US$0. Live AI off.
 **Breaker:** yes (sign-in). Its report is `qa/reviews/claude-runtime-se4a-attach.break-report.md`.
@@ -53,6 +54,14 @@ Docs read: none (no new library API: the app's own IdentityAdminPort, Prisma and
 * **m1 (breaker):** the same as I-1, fixed.
 * **m2 (breaker), listed, not fixed:** exit 4 does not check that the bound subject is the pool user for the file's address. SE-4b's fresh sign-in would fail on such a row, and it gives no one access.
 
+**Fresh review, 16 Dec** (a fresh reviewer on the whole head 201d7724da: Changes, 1 Important, 3 Nit; this lane continues the PR on the Lead's brief):
+* **F-1 (Important), fixed with fail tests:** the re-checks under the firm's lock had no test (with both removed the test still passed 27/27). Four cases now change the data inside the provider call, after the first read and before the lock: each gets exit 2 with the lock-time words, nothing bound, no audit line. With the re-checks removed, 25/32. No change to the tool for this.
+* **F-2 (Nit), fixed:** the counts in this body (now 32/32; 19/32 under the email mutation).
+* **F-3 (Nit), fixed:** the dry run's "nothing written" now counts every audit line, not only the bind action.
+* **F-4 (Nit), fixed:** `--firm` must be a key (letters, digits, `-`, `_`, at most 40), as `--actor` is, so a mistyped address is never echoed; with a fail test.
+
+**The concept's three conditions (Lead, on #6901):** (1) the terms wording in concept §3 (c) and (2) the 700-line split both belong to SE-4b and its runbook paragraph: nothing in this part accepts terms or touches the job. (3) The breaker ran on this part (sign-in and secrets): `claude-runtime-se4a-attach.break-report.md`. The concept page itself is on #6901's branch, not yet on main.
+
 **Audit lines written:** `platform.staff.sign_in_bound`, actor `system:staging-estate`, entity `platform_staff`. One line per sign-in made, holding the staff id and actor id (no email, no sign-in subject). It is a new action, kept by the Lead (Lead 7).
 
 **Questions for the tech lead:** none open.
@@ -60,3 +69,4 @@ Docs read: none (no new library API: the app's own IdentityAdminPort, Prisma and
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
 
 https://claude.ai/code/session_0193mKox9xLowtcvVSQHmVKp
+https://claude.ai/code/session_018BSQJrQ1LNTQpjfaDvXsLj

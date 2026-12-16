@@ -128,7 +128,8 @@ export function attachArgsOf(argv: string[]): AttachArgs | string {
   const value = (flag: string) => { const i = argv.indexOf(flag); return i >= 0 && argv[i + 1] && !argv[i + 1].startsWith("-") ? argv[i + 1] : undefined; };
   const known = new Set(["--attach-in-task", "--firm", "--actor", "--expect-pool", "--dry-run"]), unknown = argv.filter((a) => a.startsWith("-") && !known.has(a));
   const firm = value("--firm"), actor = value("--actor"), expectPool = value("--expect-pool");
-  if (!argv.includes("--attach-in-task") || unknown.length || !firm || !actor || !/^[A-Za-z0-9_-]{1,40}$/.test(actor) || !expectPool)
+  const name = /^[A-Za-z0-9_-]{1,40}$/;   // fresh review F-4: --firm is echoed in a refusal, so it is a key, never an address
+  if (!argv.includes("--attach-in-task") || unknown.length || !firm || !name.test(firm) || !actor || !name.test(actor) || !expectPool)
     return "usage: staging-member.ts --attach-in-task --firm <Sample firm key> --actor <actor id> --expect-pool <pool id> [--dry-run]";
   return { firm, actor, expectPool, dryRun: argv.includes("--dry-run") };
 }

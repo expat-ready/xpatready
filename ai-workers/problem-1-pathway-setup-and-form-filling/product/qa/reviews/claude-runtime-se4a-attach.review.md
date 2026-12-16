@@ -65,3 +65,51 @@ Run here at 3262c08737: `check_se4a_attach_in_task.ts` → **27/27 passed**.
 Still not applicable (no screen; see round 1).
 
 Reviewer: Approve 3262c087374887408ddec7bc4b663583fb1ff180
+
+## Fresh review of 201d7724da (whole head)
+
+A fresh reviewer, with no earlier round on this PR (REVIEW.md §6), reviewed the whole of `git diff origin/main...201d7724da` against concept SE-4 (origin/claude/nice-bell-lu91w6, §3 (b), §4 BR-1..BR-5, §5 SE-4a) and root `REVIEW.md`. **Risky PR** (sign-in, §5). There is no screen, so the journey test does not apply and gives no score: this is a staging command-line task, and the person's journey is SE-4d's (BR-6).
+
+**1 Important, 3 Nit, 0 Pre-existing**
+
+**Runs on this head:**
+* `tsx --tsconfig studio/api/tsconfig.json studio/tests/check_se4a_attach_in_task.ts`, run from `prototype/` with PostgreSQL on :54329: **27/27, exit 0.**
+* The concept's mutation removes both email checks in `attachInTask`: **18/27, exit 1.** The changed-email case fails ("code 0 … bound"), and the later cases fail after it. The file was restored with `git checkout`, and `git status` is clean.
+* A second mutation removes the under-lock firm re-check (`:172`) and the under-lock row re-check (status, email, roles) (`:174`, leaving only `!row`): **27/27, exit 0.** See F-1. The file was restored the same way, and `git status` is clean.
+* The CLI called with a missing `--actor` prints the usage line and **exits 2**.
+
+**Exit codes seen in the test:** 0 (bind, dry run), 2 (every refusal, including the settings guard in the tool's own process), 3 (no firm or row here) and 4 (rerun, race loser). Exit 1 is the catch at `:209`, which prints `e.name` only. I did not run it.
+
+**What holds (checked, no finding):**
+* The settings refusal is the function's first statement (`tools/staging-member.ts:140-141`). It comes before any read, provider call or write. Test section 1 checks the binding, the audit line and the provider-user count for production, local, identity=local and another pool.
+* `platform_staff_firm(null, sub)` searches across firms and ignores status (`migrations/20261121120000_pf12b2_door_lookups/migration.sql:17-19`).
+* `lockFirm` is the same bounded `for no key update` that staff changes take.
+* There is exactly one audit line per bind, inside the bind's transaction. Its detail holds the staff id and the actor id, with no email and no subject. The race test and the real-run and rerun counts prove it.
+* No answer, and neither stream of the child process, holds an email address.
+* No person, grant, invitation or seat is added.
+* Earlier rounds' I-1, N-1, M1 and m1 are fixed. N-3 and m2 are kept, with reasons I accept.
+
+### F-1 Important: the under-lock re-checks of firm status, row status, email and roles are claimed but unproven (escalates R2-N1, and the part of N-2 its fix left open)
+* **Where:** `prototype/studio/tools/staging-member.ts:172` and `:174`. The claims are in the PR body (`claude-runtime-se4a-attach.pr-body.md:11`, "Under the firm's lock it checks the row again") and in its M1 answer (`:52`, "checked before and under the lock, with a fail test").
+* **Bug class:** test proves nothing (an untested race branch on a sign-in path).
+* **What:** N-2's race test reaches only the `identitySubject` branch (`:175`). Deleting both lock-time guards above leaves the test at 27/27 (run above). These guards are the only thing that stops a bind when, between the first read and the lock, the firm is locked, the row is deactivated, the email is changed or a role is granted. On a risky PR (§5), the "checked again under the lock" claim needs a failing test. Reading the code, it is sound today. Without a test, though, removing a guard stays green, and the PR text says a test exists.
+* **Fix (test only, no tool change):** `attachInTask` already takes `d.admin`. In the test, pass a wrapper whose `createUser` first runs one `sql(...)` change and then calls the real `admin.createUser`. Add four cases:
+  * firm set to `SECURITY_LOCK`: exit 2, "locked or closed meanwhile";
+  * row `DEACTIVATED`: exit 2, "changed meanwhile";
+  * email changed: exit 2, "changed meanwhile";
+  * an `OWNER` grant added: exit 2, "changed meanwhile".
+
+  In each case nothing is bound and no audit line is written. Restore the row after each case. Then the second mutation above must fail. Alternatively, correct the PR text so it no longer claims a test, but on a sign-in PR the test is the better fix.
+
+### F-2 Nit: the PR body's counts are stale
+`claude-runtime-se4a-attach.pr-body.md:34`, `:38` and `:41` say 22/22, with 16/22 under the mutation. The test now has 27 cases: 27/27 here, and 18/27 under the mutation. Bug class: stale record. Fix: update the three numbers.
+
+### F-3 Nit: the dry run's "no audit lines" checks one action only
+`prototype/studio/tests/check_se4a_attach_in_task.ts:92` counts only `audit_event` rows with action `platform.staff.sign_in_bound` (`:56`). The concept §5 says "row count and audit count unchanged". The dry path makes no write call (`staging-member.ts:150-167`), so this is safe. Bug class: weaker assertion than claimed. Fix: also compare `select count(*) from audit_event` before and after the dry runs.
+
+### F-4 Nit: `--firm` is echoed unvalidated
+`prototype/studio/tools/staging-member.ts:142` puts the raw `--firm` value into the refusal. `--actor` is checked against `^[A-Za-z0-9_-]{1,40}$`, but `--firm` is not, so an operator who mistypes an address into `--firm` gets it printed (BR-5). The job passes a fixed `sample-firm`, so the risk is low. Bug class: unvalidated input echoed. Fix: the same pattern check for `--firm` in `attachArgsOf`.
+
+**Questions:** none new. The module-row page (P-712) question in round 1's Questions is still for the Lead.
+
+Fresh reviewer: Changes 201d7724da1b4eee66a4ebe03a2654bccfd44c27
