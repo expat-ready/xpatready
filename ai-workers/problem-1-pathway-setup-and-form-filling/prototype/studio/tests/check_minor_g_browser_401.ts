@@ -2,7 +2,7 @@
 // (`/api/artifacts/:id/file`) opened in a browser while signed out showed the 401 Problem Details as raw JSON. Expected: a
 // page in words with a Sign in link; the app's own calls keep the problem answer. Each line a pass and a fail, on an
 // isolated copy (never :4400), by HTTP with a browser's Accept header and with the app's. No model call, US$0. From prototype/:
-//   zsh studio/tools/isolated.sh mg401 4442 start --ttl 30 AI_LIVE=off PLATFORM_IDENTITY=local && tsx studio/tests/check_minor_g_browser_401.ts 4442
+//   zsh studio/tools/isolated.sh mg401 4442 start AI_LIVE=off PLATFORM_IDENTITY=local && tsx studio/tests/check_minor_g_browser_401.ts 4442
 const PORT = Number(process.argv[2] ?? 0);
 if (!PORT) { console.log("usage: tsx studio/tests/check_minor_g_browser_401.ts <port of an isolated copy>"); process.exit(2); }
 const BASE = `http://127.0.0.1:${PORT}`;

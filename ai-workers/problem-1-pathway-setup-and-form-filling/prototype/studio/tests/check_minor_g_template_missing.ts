@@ -2,7 +2,7 @@
 // "No such template · No such template." (the title, then the API's same sentence). Expected: the other pages' pattern,
 // "Template not found" with one sentence and the way back (← All templates). Each line a pass and a fail, as the firm's
 // Owner in a browser at 1440 px, on an isolated copy (never :4400). No model call, US$0. From prototype/:
-//   zsh studio/tools/isolated.sh mg1346 4443 start --ttl 30 PLATFORM_IDENTITY=local AI_LIVE=off && tsx studio/tests/check_minor_g_template_missing.ts 4443 xr_studio_mg1346
+//   zsh studio/tools/isolated.sh mg1346 4443 start PLATFORM_IDENTITY=local AI_LIVE=off && tsx studio/tests/check_minor_g_template_missing.ts 4443 xr_studio_mg1346
 import "reflect-metadata";
 import { PrismaPg } from "@prisma/adapter-pg";
 import { PrismaClient } from "@prisma/client";
