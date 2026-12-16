@@ -47,9 +47,16 @@ export class FirmSwitches {
     const b = SwitchBody.safeParse(body ?? {});
     if (!b.success) problem(FIELD_ERROR_STATUS, "Not saved", "Send on: true or false, and nothing else.", { code: "INVALID_BODY", fields: fieldsOf(b.error) });
     const d = FIRM_SWITCHES[name];
-    const before = await readSetting<boolean>(this.db, s.firmId, d.setting.key);
-    if (before !== b.data.on) await writeSetting(this.db, { firmId: s.firmId, key: d.setting.key, value: b.data.on, by: `staff:${s.staffId}`, workspaceId: await platformAuditWorkspaceId(this.db) });
-    return { name, label: d.label, on: b.data.on, changed: before !== b.data.on, words: d.words, canChange: true };
+    const workspaceId = await platformAuditWorkspaceId(this.db);
+    // QA-869: read, compare and write in one transaction under this firm's and switch's lock, so two identical changes sent
+    // at once answer one changed: true and write one line, as a repeat sent one after the other does.
+    const changed = await this.db.$transaction(async (tx) => {
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`firm_switch:${s.firmId}:${d.setting.key}`}))`;
+      const before = await readSetting<boolean>(tx, s.firmId, d.setting.key);
+      if (before !== b.data.on) await writeSetting(tx, { firmId: s.firmId, key: d.setting.key, value: b.data.on, by: `staff:${s.staffId}`, workspaceId });
+      return before !== b.data.on;
+    });
+    return { name, label: d.label, on: b.data.on, changed, words: d.words, canChange: true };
   }
 
   /** GET /api/runtime/at-risk: the open cases the person may see that carry an at-risk mark on a step still standing,

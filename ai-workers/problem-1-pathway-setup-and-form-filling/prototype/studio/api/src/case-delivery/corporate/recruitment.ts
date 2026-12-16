@@ -34,6 +34,9 @@ export const RECRUITMENT_CLOCK = "CS98C_RECRUITMENT_CLOCK", RECRUITMENT_RENDER =
 export const RECRUITMENT_REMINDERS = "CS98C_RECRUITMENT_REMINDERS";
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const notFound = (what = "LMIA file"): never => problem(404, "Not found", `No such ${what} in your firm.`, { code: "NOT_FOUND" });
+/** NIGHTLY-J10-IDS: a malformed id is the one not-found, before the body is read (R1.10, J-10 W5; as routes.ts): an unknown
+ *  field on a well-formed id still answers 400 naming it. The service does the firm lookup, unchanged. */
+const idOf = (id: string, what?: string): string => (typeof id === "string" && UUID.test(id) ? id : notFound(what));
 const invalid = (field: string, detail: string, code = "INVALID"): never => problem(400, "Check the details", detail, { code, fields: { [field]: detail } });
 
 // ------------------------------------------------------------------------------------------------ bodies
@@ -260,16 +263,16 @@ export class CorporateRecruitmentController {
   record(@Req() r: R, @Param("id") id: string) { return this.svc.record(staffOf(r), id); }
 
   @Post("channels") @PermissionKeys("agent/case:edit")
-  addChannel(@Req() r: R, @Param("id") id: string, @Body() b: unknown) { return this.svc.addChannel(staffOf(r), id, b); }
+  addChannel(@Req() r: R, @Param("id") id: string, @Body() b: unknown) { return this.svc.addChannel(staffOf(r), idOf(id), b); }
 
   @Patch("channels/:channelId") @PermissionKeys("agent/case:edit")
-  editChannel(@Req() r: R, @Param("id") id: string, @Param("channelId") c: string, @Body() b: unknown) { return this.svc.editChannel(staffOf(r), id, c, b); }
+  editChannel(@Req() r: R, @Param("id") id: string, @Param("channelId") c: string, @Body() b: unknown) { return this.svc.editChannel(staffOf(r), idOf(id), idOf(c, "channel"), b); }
 
   @Post("candidates") @PermissionKeys("agent/case:edit")
-  addCandidates(@Req() r: R, @Param("id") id: string, @Body() b: unknown) { return this.svc.addCandidates(staffOf(r), id, b); }
+  addCandidates(@Req() r: R, @Param("id") id: string, @Body() b: unknown) { return this.svc.addCandidates(staffOf(r), idOf(id), b); }
 
   @Patch("candidates/:candidateId") @PermissionKeys("agent/case:edit")
-  editCandidate(@Req() r: R, @Param("id") id: string, @Param("candidateId") c: string, @Body() b: unknown) { return this.svc.editCandidate(staffOf(r), id, c, b); }
+  editCandidate(@Req() r: R, @Param("id") id: string, @Param("candidateId") c: string, @Body() b: unknown) { return this.svc.editCandidate(staffOf(r), idOf(id), idOf(c, "candidate"), b); }
 
   @Post("report") @HttpCode(200) @PermissionKeys("agent/case:show")
   report(@Req() r: R, @Param("id") id: string) { return this.svc.report(staffOf(r), id); }

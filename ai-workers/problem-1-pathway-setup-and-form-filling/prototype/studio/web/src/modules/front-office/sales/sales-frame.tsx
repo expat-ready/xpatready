@@ -40,13 +40,13 @@ function Menu({ me }: { me: Me }) {
       <NavLink to="/front-office/leads" end={false} className={item}>
         <span>Leads</span>
         {/* Orange is kept for "needs you" (P-473): unassigned leads wait for someone to take them. */}
-        {unassigned ? <span data-unassigned-badge className="rounded-md bg-warn/15 px-1.5 py-0.5 text-xs font-medium text-text-warn">{unassigned} unassigned</span> : null}
+        {unassigned ? <span data-unassigned-badge className="rounded-lg bg-warn/15 px-1.5 py-0.5 text-xs font-medium text-text-warn">{unassigned} unassigned</span> : null}
       </NavLink>
       <NavLink to="/front-office/pipeline" className={item}>Pipeline</NavLink>
       {/* FO-9s part 2: People to merge with its open count, for the people who may review pairs (BR-6). */}
       {can(me, REVIEW_KEY) ? <NavLink to="/front-office/duplicates" className={item}>
         <span>People to merge</span>
-        {toReview ? <span data-dup-count className="rounded-md bg-text/5 px-1.5 py-0.5 text-xs font-medium text-text" aria-label={`${toReview} to review`}>{toReview}</span> : null}
+        {toReview ? <span data-dup-count className="rounded-lg bg-text/5 px-1.5 py-0.5 text-xs font-medium text-text" aria-label={`${toReview} to review`}>{toReview}</span> : null}
       </NavLink> : null}
       {/* FO-12s (R1.36): Message many, for the people who may send it. */}
       {can(me, "agent/communication:bulk-send") ? <NavLink to="/front-office/message-many" className={item}>Message many</NavLink> : null}

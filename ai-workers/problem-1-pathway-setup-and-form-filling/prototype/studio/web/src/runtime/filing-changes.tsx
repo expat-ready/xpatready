@@ -15,6 +15,7 @@ import { Button, Dialog, Field, Notice, Pill, Textarea } from "@/components/ui/c
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tip, TipProvider } from "@/components/status";   // CS-NT1 part 4: the shared Tip keeps a focused tip open when focus scrolls the page
 import { noRetryOnRefusal, type CanAdd, type CasePerson } from "./questionnaire";
+import { addRoleOffer, rowChange, rowChangeWords } from "./minor-batch-b";   // MINOR-BATCH-B
 
 type Kind = "make_principal" | "remove_filing" | "add_back";
 type Preview = { kind: Kind; subject: string; title: string; stays: string; changes: { person: string; label: string; words: string[]; on?: string }[]; totals: { before_cents: number; after_cents: number } | null; basis: string };
@@ -62,7 +63,6 @@ export function PeopleAndFilings({ caseId, people, canAdd, onAdd, roleOf, nameOf
   // IR-5 (investor-ready audit fix 5; QA-430): once any filing of the case is recorded, nothing on this table changes (the
   // server's BR-7). That is said once, above the table; each row shows its own filing's status and record.
   const recorded = filings.some((f) => f.status.toLowerCase() === "submitted" || !!f.record);
-  const lastRemoval = (s: string) => hist.data?.changes.find((c) => c.subject === s && (c.kind === "remove_filing" || c.kind === "travelling_flag"));
   const lastSwap = hist.data?.changes.find((c) => c.kind === "make_principal");
   const shown = people.filter((p) => p.role !== "case");
   return (
@@ -71,7 +71,9 @@ export function PeopleAndFilings({ caseId, people, canAdd, onAdd, roleOf, nameOf
         <h2 id="people" className="text-base font-semibold">People and filings</h2>
         <span className="text-xs text-text-muted">{filings.length ? `${filings.length} filing${filings.length === 1 ? "" : "s"}` : ""}</span>
         <span className="flex-1" />
-        {canAdd.map((r) => <Button key={r.role} size="sm" variant="secondary" data-add-role={r.role} onClick={() => onAdd(r)}><UserPlus aria-hidden />Add {r.label.toLowerCase()}</Button>)}
+        {canAdd.map((r) => { const o = addRoleOffer(r);   // QA-433: a role the case already holds in full says so before any click
+          return <span key={r.role} className="inline-flex flex-col items-end gap-0.5"><Button size="sm" variant="secondary" data-add-role={r.role} disabled={o.full} aria-describedby={o.full ? `add-full-${r.role}` : undefined} onClick={() => onAdd(r)}><UserPlus aria-hidden />Add {r.label.toLowerCase()}</Button>
+            {o.full ? <small id={`add-full-${r.role}`} className="max-w-64 text-right text-xs text-text-muted" data-add-full>{o.why}</small> : null}</span>; })}
       </header>
       {last ? <div className="flex flex-wrap items-center gap-2 border-b border-border bg-surface px-4 py-2 text-sm" role="status" data-change-done>{last.words}
         <Button size="sm" variant="ghost" onClick={() => setOpen({ ...last.undo, reason: `Undo: ${last.reason}`.slice(0, 500) })} data-undo><Undo2 aria-hidden />Undo</Button></div> : null}
@@ -84,18 +86,18 @@ export function PeopleAndFilings({ caseId, people, canAdd, onAdd, roleOf, nameOf
             <thead><tr className="border-b border-border text-left text-xs text-text-muted"><th className="px-4 py-2 font-medium">Person</th><th className="px-2 py-2 font-medium"><span className="inline-flex items-center gap-1">Role<TipProvider><Tip tip={ROLE_TIP}><span tabIndex={0} role="img" aria-label={ROLE_TIP} className="inline-flex size-6 shrink-0 items-center justify-center rounded outline-none focus-visible:ring-2 focus-visible:ring-ring" data-role-tip><Info className="size-3" aria-hidden /></span></Tip></TipProvider></span></th><th className="px-2 py-2 font-medium">Filing</th><th className="px-2 py-2 font-medium"><span className="inline-flex items-center gap-1">Principal applicant<TipProvider><Tip tip={APPLICANT_TIP}><span tabIndex={0} role="img" aria-label={APPLICANT_TIP} className="inline-flex size-6 shrink-0 items-center justify-center rounded outline-none focus-visible:ring-2 focus-visible:ring-ring" data-applicant-tip><Info className="size-3" aria-hidden /></span></Tip></TipProvider></span></th><th className="px-2 py-2 font-medium">Status</th><th className="px-4 py-2"><span className="sr-only">Actions</span></th></tr></thead>
             <tbody>
               {shown.map((p) => {
-                const f = filingOf(p.subject_id), on = f ? null : onFiling(p.subject_id), removal = !p.applies ? lastRemoval(p.subject_id) : undefined;
+                const f = filingOf(p.subject_id), on = f ? null : onFiling(p.subject_id), removal = rowChange(hist.data?.changes, p.subject_id, p.applies);   // QA-313: an add-back shows its reason too
                 const swapNote = p.role === "principal" && lastSwap?.subject === p.subject_id ? lastSwap : undefined;
                 const pa = (f ?? on?.f) ? principalOf((f ?? on?.f)!) : null;
                 return (
                   <tr key={p.subject_id} className="border-b border-border last:border-0 align-top" data-person-row={p.subject_id}>
-                    <td className="px-4 py-2 font-medium [overflow-wrap:anywhere]">{p.label}</td>
+                    <td className="px-4 py-2 font-medium [overflow-wrap:break-word]">{p.label}</td>
                     <td className="px-2 py-2">{roleOf(p)}{swapNote ? <div className="text-xs text-text-muted" data-change-reason>Made principal {day(swapNote.at)} by {nameOf(swapNote.by)}: “{swapNote.reason}”</div> : null}</td>
                     <td className="px-2 py-2">{p.co_files ? <Pill title="Their forms are sent with the principal applicant's application, never on their own">Sent with the principal's application</Pill>
                       : f ? "Own application" : on ? (on.mode === "declared_only" ? <span className="text-text-muted">Declared only on {on.owner}'s application (not travelling)</span> : `On ${on.owner}'s application`)
                       : <span className="text-text-muted">No filing: not travelling</span>}
-                      {removal ? <div className="text-xs text-text-muted [overflow-wrap:anywhere]" data-change-reason>{removal.reason ? `Removed ${day(removal.at)} by ${nameOf(removal.by)}: “${removal.reason}”` : `Marked not travelling ${day(removal.at)} by ${nameOf(removal.by)}`}</div> : null}</td>
-                    <td className="px-2 py-2 [overflow-wrap:anywhere]" data-filing-principal={pa?.f ? ownerOf(pa.f) ?? "" : ""}>{pa?.f ? applicantOf(pa.f) ?? "—" : <span className="text-text-muted">—</span>}
+                      {removal ? <div className="text-xs text-text-muted [overflow-wrap:anywhere]" data-change-reason>{rowChangeWords(removal, day, nameOf)}</div> : null}</td>
+                    <td className="px-2 py-2 [overflow-wrap:break-word]" data-filing-principal={pa?.f ? ownerOf(pa.f) ?? "" : ""}>{pa?.f ? applicantOf(pa.f) ?? "—" : <span className="text-text-muted">—</span>}
                       {pa?.notApplicant ? <div className="text-xs text-text-muted" data-not-applicant>{p.label} is not an applicant</div> : null}</td>
                     <td className="px-2 py-2" data-person-status>{(f ?? on?.f) ? <FilingStatus f={(f ?? on?.f)!} /> : "—"}</td>
                     <td className="px-4 py-2 text-right">{recorded || p.co_files ? null : <RowMenu p={p} onPick={(kind) => setOpen({ kind, subject: p.subject_id })} />}</td>

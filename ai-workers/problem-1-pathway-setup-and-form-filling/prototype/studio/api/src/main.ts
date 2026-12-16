@@ -97,7 +97,9 @@ class StudioController {
   // offers them by name (age, days until expiry) instead of asking for a key.
   @ConfigRead() @Get("library/derived") derived() { return this.s.derivedValues(); }
   @ConfigRead() @Post("conditions/check") check(@Body() b: any) { return this.s.checkCondition(b); }
-  @CaseRead() @Get("releases") releases(@Query("combination") c?: string) { return this.s.releases(c); }
+  // QA-188 (the tech lead's ruling on #720): a client gets 403 on the releases (author, submitter and approver names);
+  // case staff keep it (Open a case reads it), and so do the configuration people.
+  @CaseRead() @Get("releases") releases(@Headers("x-actor") a: H, @Query("combination") c?: string) { if (a && actorOf(a).area === "client") throw new HttpException("Releases are for the firm's staff.", 403); return this.s.releases(c); }
   // Runtime R1a FIX (review Must 1): the activity feed holds case events, so only configuration people and the case
   // officer read it; a client or an unknown caller is refused (STANDARDS §6 deny by default).
   @CaseRead() @Get("activity") activity(@Headers("x-actor") a: H) { const actor = actorOf(a); if (!(actor.duties as readonly string[]).some((d) => d === "review" || d === "case")) throw new HttpException("Activity is for staff.", 403); return this.s.activity(200, (actor.duties as readonly string[]).includes("review") ? null : firmKeyOfActor(actor) ?? "none"); }

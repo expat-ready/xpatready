@@ -22,6 +22,7 @@ import { FoldOut } from "@/components/fold-out";
 import { sheetPath, STATE_WORDS } from "./answer-sheet"; // C7.3 (QA-317): the Online line opens its answer sheet
 import { formStatus } from "./form-status"; // IR-10: one status per form, the evidence in its drawer
 import { FormView, useViewFormOn, ViewFormButton } from "./form-view"; // B170d-1: the copy's pages, read-only
+import { copyButtonName, filingWho } from "./minor-batch-b";   // MINOR-BATCH-B: QA-412, QA-288
 import { HelpTip } from "@/modules/platform/help/help-tip";   // PL-9: the "?" beside this step
 
 const when = (at: string) => new Date(at).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
@@ -66,7 +67,7 @@ type PrepareFilings = { filings?: { id: string; status: string; applicants: { su
  *  rows of a person on no current filing stay at the end, as before. */
 function byFiling(forms: CaseForm[], p: PrepareFilings | undefined) {
   const filings = p?.filings ?? [];
-  const groups = filings.map((f) => ({ filing: f.id as string | null, recorded: f.status === "submitted", owner: f.applicants.find((a) => a.subject === f.owner?.subject)?.label ?? f.applicants[0]?.label ?? "this",
+  const groups = filings.map((f) => ({ filing: f.id as string | null, recorded: f.status === "submitted", owner: filingWho(f, "this"),   // QA-412: the sponsor's co-filed filing by the sponsor's name
     forms: forms.filter((x) => f.applicants.some((a) => a.subject === x.subject_id)) }));
   // Breaker m5: once any filing of the case is recorded, nothing on it is added or removed (the server's rule, C8.2-9).
   if (filings.some((f) => f.status === "submitted")) for (const g of groups) g.recorded = true;
@@ -226,12 +227,12 @@ function FormRow({ caseId, f, recorded }: { caseId: string; f: CaseForm; recorde
           <ul className="mt-1 list-disc space-y-0.5 pl-6">{openLines(f.fields_open).map((o) => <li key={o.key}><span className="[overflow-wrap:anywhere]">{o.label}</span>{o.n > 1 ? <span className="text-text-muted"> ({o.n} form fields)</span> : null} <span className="text-text-muted [overflow-wrap:anywhere]">— {o.reason}: {o.why}</span></li>)}</ul>
         </FoldOut>
       ) : null}
-      {latest ? <CopyLine c={latest} use={use} canLock={!!canLock} lockBlocked={lockBlocked} whyInDrawer={whyInDrawer} locking={locking} setLocking={setLocking} lock={lock} working={working} /> : null}
-      {locked && locked !== latest ? <CopyLine c={locked} use={use} canLock={false} locking={null} setLocking={() => {}} lock={lock} working={working} /> : null}
+      {latest ? <CopyLine c={latest} of={f} use={use} canLock={!!canLock} lockBlocked={lockBlocked} whyInDrawer={whyInDrawer} locking={locking} setLocking={setLocking} lock={lock} working={working} /> : null}
+      {locked && locked !== latest ? <CopyLine c={locked} of={f} use={use} canLock={false} locking={null} setLocking={() => {}} lock={lock} working={working} /> : null}
       <SignSteps caseId={caseId} f={f} />
       {earlier.length ? (
         <FoldOut className="text-sm" summaryClassName="text-text-link" summary={<>Earlier copies ({earlier.length})</>}>
-          <ul className="mt-1 space-y-1 pl-4">{earlier.map((c) => <li key={c.id}><CopyLine c={c} use={use} canLock={false} locking={null} setLocking={() => {}} lock={lock} working={working} compact /></li>)}</ul>
+          <ul className="mt-1 space-y-1 pl-4">{earlier.map((c) => <li key={c.id}><CopyLine c={c} of={f} use={use} canLock={false} locking={null} setLocking={() => {}} lock={lock} working={working} compact /></li>)}</ul>
         </FoldOut>
       ) : null}
     </li>
@@ -268,7 +269,7 @@ function Few({ items }: { items: string[] }) {
   return <>{items.slice(0, FIRST).join(", ")} <FoldOut className="inline" summaryClassName="inline text-text-link" summary={<>and {items.length - FIRST} more</>}>{items.slice(FIRST).join(", ")}</FoldOut></>;
 }
 
-function CopyLine({ c, use = "file", canLock, lockBlocked = null, whyInDrawer = false, locking, setLocking, lock, working, compact }: { c: FormCopy; use?: CopyUse; canLock: boolean; lockBlocked?: string | null; whyInDrawer?: boolean; locking: keyof typeof LOCK_KINDS | null; setLocking: (k: keyof typeof LOCK_KINDS | null) => void; lock: (id: string, k: keyof typeof LOCK_KINDS) => Promise<void>; working: boolean; compact?: boolean }) {
+function CopyLine({ c, of, use = "file", canLock, lockBlocked = null, whyInDrawer = false, locking, setLocking, lock, working, compact }: { c: FormCopy; /** QA-288: the form and its person, for the buttons' names */ of: { form: string; person: string }; use?: CopyUse; canLock: boolean; lockBlocked?: string | null; whyInDrawer?: boolean; locking: keyof typeof LOCK_KINDS | null; setLocking: (k: keyof typeof LOCK_KINDS | null) => void; lock: (id: string, k: keyof typeof LOCK_KINDS) => Promise<void>; working: boolean; compact?: boolean }) {
   const toast = useToast();
   // B170d-1: "View form" (read-only pages), offered only while the engine's viewForm switch is on.
   const viewOn = useViewFormOn(), [viewing, setViewing] = React.useState(false), viewButton = React.useRef<HTMLButtonElement>(null);
@@ -297,8 +298,8 @@ function CopyLine({ c, use = "file", canLock, lockBlocked = null, whyInDrawer = 
       <div className="flex flex-wrap items-center gap-2 text-sm">
         <CopyState c={c} use={use} />
         <span className="text-text-muted">Copy of {when(c.created_at)}{c.counts ? ` · ${c.counts.written} form fields written${c.counts.by_hand ? `, ${c.counts.by_hand} by hand` : ""}${c.counts.not_on_form ? `, ${c.counts.not_on_form} not on this form` : ""}` : ""}{c.intact ? " · read back and checked" : ""}</span>
-        {c.status === "GENERATED" && c.file_ok ? <Button size="sm" variant="ghost" onClick={() => void download()} aria-label={`Download the copy of ${when(c.created_at)}`}><Download aria-hidden />Download</Button> : null}
-        {viewOn && c.status === "GENERATED" && c.file_ok ? <ViewFormButton ref={viewButton} open={viewing} controls={`view-${c.id}`} label={`the copy of ${when(c.created_at)}`} onToggle={() => (viewing ? closeView() : setViewing(true))} /> : null}
+        {c.status === "GENERATED" && c.file_ok ? <Button size="sm" variant="ghost" onClick={() => void download()} aria-label={`Download ${copyButtonName(when(c.created_at), of.form, of.person)}`}><Download aria-hidden />Download</Button> : null}
+        {viewOn && c.status === "GENERATED" && c.file_ok ? <ViewFormButton ref={viewButton} open={viewing} controls={`view-${c.id}`} label={copyButtonName(when(c.created_at), of.form, of.person)} onToggle={() => (viewing ? closeView() : setViewing(true))} /> : null}
         {c.status === "GENERATED" && !c.file_ok ? <Pill tone="danger" title="The file is missing from the working files">File missing</Pill> : null}
         {lockBlocked ? <>
           <Button size="sm" variant="secondary" disabled aria-describedby={`lock-why-${c.id}`}><Lock aria-hidden />Validated copy uploaded back</Button>

@@ -41,7 +41,7 @@ function Matches({ matches, label }: { matches: ConflictMatch[]; label: string }
   return (
     <ul aria-label={label} className="flex flex-col gap-1 text-sm">
       {matches.map((m) => (
-        <li key={`${m.source}:${m.recordId}`} data-match={m.kind} className="flex flex-wrap justify-between gap-x-3 rounded-md border border-border px-2 py-1">
+        <li key={`${m.source}:${m.recordId}`} data-match={m.kind} className="flex flex-wrap justify-between gap-x-3 rounded-lg border border-border px-2 py-1">
           <span className="min-w-0 [overflow-wrap:anywhere]">{m.displayName ?? "(no name)"}{m.source === "CASE" ? <span className="text-text-muted"> · case {m.caseNumber}{m.roleOnCase ? `, ${m.roleOnCase.toLowerCase().replace(/_/g, " ")}` : ""}</span> : null}</span>
           <span className="text-xs text-text-muted">matched on {why(m)}</span>
         </li>
@@ -70,7 +70,7 @@ function CheckRow({ c, latest }: { c: ConflictCheck; latest: boolean }) {   // o
     <li data-conflict-check={c.id} className="rounded-lg border border-border p-3 text-sm">
       <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
         <Tooltip><TooltipTrigger asChild>
-          <span tabIndex={0} className="rounded-md outline-none focus-visible:ring-2 focus-visible:ring-ring"><Pill tone={tone}><span data-result>{resultLabel(c.result)}</span></Pill></span>
+          <span tabIndex={0} className="rounded-lg outline-none focus-visible:ring-2 focus-visible:ring-ring"><Pill tone={tone}><span data-result>{resultLabel(c.result)}</span></Pill></span>
         </TooltipTrigger><TooltipContent data-result-tip>{RESULT_TIP[c.result ?? "WAITING"]}</TooltipContent></Tooltip>
         <p className="text-xs text-text-muted">{arrivedLabel(c.checkedAt)} by <span data-checked-by>{c.checkedByName ?? "a colleague"}</span></p>
       </div>

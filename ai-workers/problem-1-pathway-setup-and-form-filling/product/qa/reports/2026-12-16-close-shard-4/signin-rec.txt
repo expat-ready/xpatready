@@ -1,0 +1,56 @@
+URL http://localhost:4474/sign-in
+TITLE Sign in · ExpatReady
+
+Sign in
+
+Sign in
+Who are you today?
+
+Pick a role; buttons carry you on when work changes hands.
+
+Sign in as
+Configuration author
+Sets up and submits pathways
+ExpatReady staff
+Sign in as
+Approver
+Releases what others prepared
+ExpatReady staff
+Sign in as
+Case officer
+Opens cases and prepares forms
+Firm
+Sign in as
+Representative
+Reviews filings before they are filed
+Firm
+More people (6)
+ExpatReady staff
+Sign in as
+Content reviewer
+Signs the immigration content
+ExpatReady staff
+Firm
+Sign in as
+Second representative
+Reviews filings on the cases they represent
+Firm
+Sign in as
+Front office
+Runs leads, bookings and the firm's billing
+Firm
+Sign in as
+Solo representative
+Runs a one-person firm's cases end to end
+Firm
+Clients
+Sign in as
+Client A
+Answers the questions on their application
+Clients
+Sign in as
+Client B
+Answers the questions on their application
+Clients
+
+Clients usually arrive from their case: the case officer's "Hand to Client A".

@@ -1,0 +1,1 @@
+CORP-NAV (R1.80, P-1040; screens): on a firm whose plan allows corporate cases, the staff menu shows a Corporate section with Employers; an employer's page lists its workers' cases and its filings, and a worker's case names its employer with a link back. On a plan with no corporate cases the section is absent and its addresses show Page not found.
