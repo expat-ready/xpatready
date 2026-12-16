@@ -48,6 +48,7 @@ Mutation: M1, Priya's retainer not signed (`"signed": true` removed from lead 00
 
   * `check_c16_portal_browser.cjs`: 31/31, exit 0.
   * Re-run on the same merge: `check_golden_priya_won.ts` 11/11 (with U6), `check_ir2c_demo_front_office.ts` 25/25, `check_golden_validated_paper.ts` 8/8 (both validated-folder states), `check_pl2_golden.ts` 45/45, `check_pf14_jobs.ts` 95/95 (the jobs runner itself), `check_qa1307_golden_clients.ts` (copy part) 18/18, every one exit 0.
+  * PR CI part 9 (head 9ad5e3f055) found a second read of `PLATFORM_ENVIRONMENT`: `check_pf24w_environment` J-15 W1 counts each setting read once, through the settings loader. Fixed in 88ccd24b7b: the poll asks `platformConfig().environment`, and an unset environment (a runner built alone in tests) keeps 2 s, as `files/choose.ts` does. Then `check_pf24w_environment` 28/28 and `check_pf14_jobs` 95/95. A temporary log line (not committed) showed a local copy gets 0.5 s. First reset 29.9 s, 29.5 s and 28.5 s, against main's own 30.5 s and 31.3 s measured in the same hour on the same machine (slower than in round 3).
   * Where the seconds were (temporary timing lines, not committed): about 5.7 s of each signature was the wait for the one-time code email, which the messages worker sends on its next pg-boss poll.
 All on fresh isolated copies in this cloud copy, started and stopped in the same command (main merged at 5a6105b717).
 * Reproduce (before the family-case change): Priya signed alone, `demo-golden.sh` exit 1, "clients: listed twice: Priya Raman (CL-00001, CL-00003)".
