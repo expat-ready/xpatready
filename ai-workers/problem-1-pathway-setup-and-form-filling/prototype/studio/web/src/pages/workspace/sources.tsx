@@ -117,7 +117,7 @@ export function PreQual({ f }: { f: FactSourceRow | undefined }) {
 type MenuItem = { label: string; why?: string | null; onSelect?: () => void; href?: string };
 /** The row's ⋯ menu (P-147 Q1): every action, a greyed one with its reason written under it. */
 export function RowMenu({ name, items }: { name: string; items: MenuItem[] }) {
-  const item = "flex cursor-pointer flex-col gap-0.5 rounded-md px-2 py-1.5 outline-none data-[highlighted]:bg-text/5 data-[disabled]:cursor-default";
+  const item = "flex cursor-pointer flex-col gap-0.5 rounded-lg px-2 py-1.5 outline-none data-[highlighted]:bg-text/5 data-[disabled]:cursor-default";
   return (
     // Not modal: a modal menu hides the rest of the page from screen readers while focusable items stay in it.
     <MenuRoot modal={false}>
