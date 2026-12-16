@@ -13,7 +13,7 @@
 // No network, no key, US$0. Run from prototype/:  tsx studio/tests/check_j57_return_wait.ts
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { chromium } from "playwright";
+import { chromium, type Page } from "playwright";
 import launchLib from "../acceptance/lib/launch-options.cjs";
 import { CONFIRMING, RECEIVED } from "../web/src/modules/client-money/pay/contract.ts";
 import { CONFIRMED_WORDS, returnPageWords } from "./journeys/pay-return.ts";
@@ -23,14 +23,18 @@ const ok = (name: string, cond: boolean, why = "") => { if (cond) { passed++; co
 
 const LOADING = `<main><p role="status" data-pay-state="loading">Checking the invoice…</p></main>`;
 const DONE = `<main><h1 data-pay-state="done">${RECEIVED}</h1><p data-pay-confirming>${CONFIRMING} Invoice INV-0001: <strong>being confirmed</strong>.</p></main>`;
-/** The return page as the browser sees it: loading first, the answer after `ms` (never when ms is null). */
-const page$ = (ms: number | null) => `<!doctype html><body>${LOADING}<script>${ms === null ? "" : `setTimeout(() => { document.body.innerHTML = ${JSON.stringify(DONE)}; }, ${ms});`}</script></body>`;
+/** The return page as the browser sees it: loading first, the answer after `ms` (never when ms is null). The answer is
+ *  handed to the page as data (evaluate's argument), never built into script text (CodeQL js/bad-code-sanitization). */
+const show = async (p: Page, ms: number | null) => {
+  await p.setContent(`<!doctype html><body>${LOADING}</body>`);
+  if (ms !== null) await p.evaluate(({ html, wait }) => { setTimeout(() => { document.body.innerHTML = html; }, wait); }, { html: DONE, wait: ms });
+};
 
 const browser = await chromium.launch(launchLib.chromiumOptions({ headless: true }));
 try {
   const p = await browser.newPage();
 
-  await p.setContent(page$(600));
+  await show(p, 600);
   const atOnce = await p.locator("main").innerText();
   ok("R1 fail (the cause): read at once, a slow return page shows only its loading words, neither confirmed word", /Checking the invoice/.test(atOnce) && !CONFIRMED_WORDS.test(atOnce), atOnce);
   const waited = await returnPageWords(p);
@@ -40,7 +44,7 @@ try {
   const t0 = Date.now(), ready = await returnPageWords(p);
   ok("R2: an answer already on the page is returned at once", CONFIRMED_WORDS.test(ready) && Date.now() - t0 < 2_000, `${Date.now() - t0} ms`);
 
-  await p.setContent(page$(null));
+  await show(p, null);
   let threw = "";
   try { await returnPageWords(p, 800); } catch (e) { threw = (e as Error).message; }
   ok("R3 fail: a page that never leaves loading fails loudly, naming what it showed", /still loading after 800 ms/.test(threw) && /Checking the invoice/.test(threw), threw || "no error");
