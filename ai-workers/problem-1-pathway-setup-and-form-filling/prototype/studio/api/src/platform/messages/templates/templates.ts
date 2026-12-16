@@ -41,7 +41,7 @@ const ISO_DAY = /^(\d{4})-(\d{2})-(\d{2})$/;
 /** A calendar day in words, "12 December 2026" (the case side's words for a date, still-needed.ts dayWords). */
 export function dateWords(day: string): string | null {
   const m = ISO_DAY.exec(day), d = m ? new Date(Date.UTC(+m[1], +m[2] - 1, +m[3])) : null;
-  if (!d || Number.isNaN(d.getTime()) || d.toISOString().slice(0, 10) !== day) return null;
+  if (!d || Number.isNaN(d.getTime()) || d.toISOString().slice(0, 10) !== day) return null;   // utc-day: a calendar day's own round trip (2026-02-30 is no day): the day is built at UTC midnight, no clock or zone read
   return new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" }).format(d);
 }
 /** The day a moment falls on in a time zone, as YYYY-MM-DD (SA-5-20: the firm's day, never UTC's). */
