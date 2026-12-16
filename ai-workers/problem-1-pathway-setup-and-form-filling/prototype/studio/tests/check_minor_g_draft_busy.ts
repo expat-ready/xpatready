@@ -39,6 +39,8 @@ for (const [, call] of writes(new InvoiceDrafts(limits.client as never, {} as ne
 ok("QA-615 pass: every draft write runs its transaction with the limits set (maxWait 10 s, timeout 20 s)",
   limits.seen.length === 4 && limits.seen.every((o) => JSON.stringify(o) === JSON.stringify(DRAFT_TX)), limits.seen);
 const other = await answer(Promise.reject(known("P2002", "Unique constraint failed on the fields: (`idempotency_key`)", { modelName: "MoneyPayment" })).catch(draftBusy));
+const elsewhere = await answer(Promise.reject(known("P2002", "Unique constraint failed on the fields: (`stage_id`,`position`)", { modelName: "FoStage", target: ["stage_id", "position"] })).catch(draftBusy));
+ok("QA-615 pass (review Nit 1): a position key of another table is not taken for the invoice line's (it stays a fault, not \"try again\")", elsewhere.status === 500, elsewhere);
 const plain = await answer(Promise.reject(new Error("something else")).catch(draftBusy));
 ok("QA-615 pass: anything else passes unchanged (another table's unique key, a plain error): a real fault is never hidden behind \"try again\"", other.status === 500 && plain.status === 500, [other, plain]);
 

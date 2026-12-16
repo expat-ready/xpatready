@@ -61,12 +61,12 @@ const percent = (ppm: number) => { const whole = Math.trunc(ppm / 10_000), rest 
 /** QA-615: the draft writes' transaction limits: a wait of up to 10 s for a connection (200 lines added at once queue on the
  *  invoice's row lock), and 20 s to run. */
 export const DRAFT_TX = { maxWait: 10_000, timeout: 20_000 } as const;
-export const DRAFT_BUSY_WORDS = "This invoice is being changed by other requests right now: nothing was saved. Try again in a moment.";
+export const DRAFT_BUSY_WORDS = "Too many changes are being saved right now: nothing was saved. Try again in a moment.";   // break B3: a full pool is not always this invoice
 /** A transaction's `.catch` for draft writes (QA-615): busy is a 503 in words; anything else passes unchanged. */
 export function draftBusy(e: unknown): never {
   const x = e as { code?: unknown; message?: unknown; meta?: unknown }, said = `${String(x?.message ?? "")} ${JSON.stringify(x?.meta ?? {})}`;
   const busy = x?.code === "P2028" || x?.code === "P2034" || /\b(40P01|55P03)\b|deadlock detected|lock timeout|Unable to start a transaction|Transaction already closed|expired transaction/i.test(said)
-    || (x?.code === "P2002" && /money_invoice_line|MoneyInvoiceLine|position/.test(said));
+    || (x?.code === "P2002" && (x?.meta as { modelName?: unknown } | undefined)?.modelName === "MoneyInvoiceLine" && /position/.test(said));   // review Nit 1: the line's position key only
   if (busy) problem(503, "Try again shortly", DRAFT_BUSY_WORDS, { code: "DRAFT_BUSY" });
   throw e;
 }
