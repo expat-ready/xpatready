@@ -140,6 +140,8 @@
   --color-text-muted: var(--erv2-neutral-600);
   --color-text-link: var(--erv2-primary-700);
   --color-danger: var(--erv2-danger-500);
+  /* Hover goes darker, never lighter: white text 8.31:1 (danger/90 fell to 4.32:1 on white, MAIN-R1C-REMOVE-CONTRAST). */
+  --color-danger-hover: var(--erv2-danger-700);
   --color-text-danger: var(--erv2-danger-700);
   --color-warn: var(--erv2-orange-500);
   --color-text-warn: var(--erv2-orange-900);
@@ -182,6 +184,7 @@
   --color-text-muted: #a9b7c4;
   --color-text-link: var(--erv2-primary-400);
   --color-danger: var(--erv2-danger-500);
+  --color-danger-hover: var(--erv2-danger-700);
   --color-text-danger: #f87171;
   --color-warn: var(--erv2-orange-500);
   --color-text-warn: #ffb454;

@@ -189,6 +189,12 @@ const call = async (method, url, body, actor) => { const r = await fetch(`${BASE
   step("client: a second entry can be added, with its own fields", await shows(c.getByRole("region", { name: "Entry 2" })) && await entry.getByLabel("Their relationship to you").inputValue() === "Friend");
   await c.getByRole("region", { name: "Entry 2" }).getByRole("button", { name: "Remove" }).click();
   await state(c, "client-group-remove-confirm", [390]);
+  // MAIN-R1C-REMOVE-CONTRAST: QA-1141 put the red Remove last, under the pointer that clicked the trigger, so axe met its
+  // :hover only when Chromium applied it mid-scan (a full-page screenshot drops it). Scan that state on purpose, settled.
+  const confirmRemove = c.getByRole("region", { name: "Entry 2" }).getByRole("button", { name: "Remove", exact: true }).last();
+  await confirmRemove.hover(); await eventually(() => confirmRemove.evaluate((b) => b.matches(":hover") && b.getAnimations().length === 0));
+  const hovered = await new AxeBuilder({ page: c }).include('section[aria-label="Entry 2"]').withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]).analyze();
+  step("axe: the hovered red Remove in the remove confirm keeps WCAG AA contrast", hovered.violations.length === 0, hovered.violations.map((v) => `${v.id}: ${JSON.stringify(v.nodes[0]?.any[0]?.data ?? {})}`).join(" | "));
   await c.getByRole("region", { name: "Entry 2" }).getByRole("button", { name: "Remove", exact: true }).last().click(); await idle(c);
   step("client: removing an entry asks first, then removes it (history kept)", await gone(c.getByRole("region", { name: "Entry 2" })) && await shows(c.getByText("Entry removed. Its answers are kept in the case history.")));
   await saveAndContinue(c);
