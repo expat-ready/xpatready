@@ -11,7 +11,7 @@ What could break: chips, buttons, menus and boxes on the front office screens ha
 ## What and why
 * `web/src/modules/front-office/` (17 files) and `modules/front-door/coverage-page.tsx`: `rounded-md` → `rounded-lg` (25 uses, `file:rounded-md` included), the Lead's rule for PL-22b, 14 Dec.
 * `front-office/public-sign/sign-page.tsx`, `front-office/retainers/firm-sign.tsx`: `accent-[var(--color-primary,#0b5fa5)]` → `accent-[var(--color-primary)]` (the var is defined in both theme sheets of `styles/tokens.css`).
-* `tests/check_pl22_tokens_guard.ts`: the `modules/front-office/` and `modules/front-door/` lines go; one file line, `modules/front-office/embed/form-embed.js` { hex 14, radius 4 }, is a ceiling until the question below is answered. Fail cases: a planted `rounded-md` or `#123456` in `front-office/` (even beside the embed, in `embed/`) or `front-door/` fails; one more hex in `form-embed.js` fails.
+* `tests/check_pl22_tokens_guard.ts`: the `modules/front-office/` and `modules/front-door/` lines go; one file line, `modules/front-office/embed/form-embed.js` { hex 14, radius 4 }, is a ceiling until the question below is answered. Fail cases: a planted `rounded-md` or `#123456` in `front-office/` (even beside the embed, in `embed/`) or `front-door/` fails; one more hex in `form-embed.js` fails. A `LEFT` key that does not end in `/` is one file, matched exactly, so a look-alike (`form-embed.jsx`, `form-embed.js.ts`) is swept, not charged to the embed's ceiling (breaker m1, with a fail case: a hex traded out of the embed into a look-alike). An area that falls to 0 now says only "delete its LEFT line".
 * `front-office/sales/source-filter.tsx`: `accent-[var(--color-primary,currentColor)]` → `accent-[var(--color-primary)]`, the same never-used fallback (reviewer Nit 1; not hex, so not counted).
 * `tools/hex-baseline.json`: 46 → 44 (count-hex's own count).
 
@@ -19,11 +19,11 @@ Root cause (P-502): as parts 1 and 2.
 
 ## Done when
 Row: see #7245. This part's share: `front-office/` (but the embed file) and `front-door/` read 0 and are swept in the guard; every check below.
-* `check_pl22_tokens_guard.ts`: **20 passed, 0 failed, exit 0**. Left to sweep: `styles/` 21 hex, 1 radius; `modules/platform/` 9 / 14; `form-embed.js` 14 / 4.
+* `check_pl22_tokens_guard.ts`: **21 passed, 0 failed, exit 0**. Left to sweep: `styles/` 21 hex, 1 radius; `modules/platform/` 9 / 14; `form-embed.js` 14 / 4.
 Stop after 3 tries: 1 try used.
 
 ## Checks
-* `check_pl22_tokens_guard.ts` 20/0; `check_pl22b_components.ts` 20/0; `check_pl10_tokens.ts` 76/0.
+* `check_pl22_tokens_guard.ts` 21/0; `check_pl22b_components.ts` 20/0; `check_pl10_tokens.ts` 76/0.
 * `type-scale.mjs` PASS; `count-hex.mjs` PASS, 44 (at most 44); `tsc -p web --noEmit` exit 0.
 * Browser suites for the changed screens (`run-suites.sh --only`, isolated copies, live AI off): **15/15 PASS**: `check_as2cs_share_browser.ts` 50/50, `check_fo13s_conflict_browser.ts` 41/41, `check_fo15s_assessment_browser.ts` 56/56, `check_fo3s5_calendar_browser.ts` 24/24, `check_fo3w_booking_browser.ts` 67/67, `check_fo4_sales_browser.ts` 47/47, `check_fo4as_assign_browser.ts` 28/28, `check_fo5s_retainer_screens_browser.ts` 66/66, `check_fo6cs_signing_page_browser.ts` 86/86, `check_fo9s_duplicates_browser.ts` 32/32, `check_ir14_coverage_browser.ts` 55/55, `check_pf11s_export_browser.ts` 32/32, plus the three token checks.
 * No test names a removed class or colour (`grep` over `tests/` for `rounded-md` and `#0b5fa5`: only the token checks).
@@ -39,7 +39,11 @@ Card: `modules/` is the shell card's path; its PL-22c row (part 1) names the gua
   * Nit 1 (`sales/source-filter.tsx` still had `accent-[var(--color-primary,currentColor)]`): fixed in the next push.
   * Nit 2 (the guard's comment on the embed line should say its corners already fit the scale, so the question is colours only): fixed in the next push, and in Questions.
   * Pre-existing (not this PR): in dark the primary is a 22 % tint (`#0694ff38`), so checked checkboxes and radios across the app show faintly on the dark page; not measured against 3:1. Carried to PL-11b with part 2's dark tints.
-* Breaker round 1: running; findings in the next push.
+* Breaker round 1 on 193eb3761 to 458c5e44a: **Approve**, no Blocker or Major, 2 Minor (`screens/PL-22c/break-report.md`). axe serious, critical and contrast clean on the sales board, booking calendar and types, people to merge, conflict confirm, the public signing page (consent step), coverage, leads, both retainers and a prospect: 66 page states at 375/1024/1440 in light and dark, no sideways scroll; every visible `rounded-lg` computes to 8 px; focus rings and keyboard menus hold; the client signing checkbox takes the firm's brand primary in both themes. The guard held against `form-embed.js.bak`/`.json` (not read), a planted file under `embed/form-embed.js/…`, other letter case, moving and deleting the embed.
+  * m1 (the embed's ceiling matched by prefix, so a look-alike file was charged to it and an even trade passed): fixed in the next push (above). Its other note, two messages disagreeing when the embed is deleted ("lower LEFT to {0,0}" and "delete the line"): fixed too.
+  * m2 (pre-existing, not this PR): in dark the primary is a 22 % tint (`#0694ff38`), so the in-app firm signing checkbox is 1.11:1 against its card (the white tick is 13.9:1, so the state shows). Carried to PL-11b with the reviewer's same point.
+  * Seen outside this part (only corner classes changed there): the Move to… menu gives axe `aria-hidden-focus` ×5; menu items show keyboard focus only as a 5 % tint; "CAD 2,300.0 / 0" wraps at 375 px on the client signing page. Carried to PL-11b.
+  * Not reached by the breaker: the "Signed offline" file input, the share dialog (`check_as2cs_share_browser.ts` 50/50 covers it), and the duplicate and conflict pills (`check_fo9s_duplicates_browser.ts` 32/32 and `check_fo13s_conflict_browser.ts` 41/41).
 
 ## On the demo
 Open the sales board, a booking calendar or the duplicates list: chips, buttons and menus have slightly rounder corners (8 px). Nothing else changes.

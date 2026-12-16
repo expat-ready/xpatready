@@ -31,7 +31,9 @@ export const LEFT: Record<string, { hex: number; radius: number }> = {
   "modules/platform/": { hex: 9, radius: 14 },
   "styles/": { hex: 21, radius: 1 },
 };
-const areaOf = (f: string) => Object.keys(LEFT).find((a) => f.startsWith(a));
+// A key ending in "/" is an area (every file under it); any other key is one file, matched exactly, so a look-alike
+// (form-embed.jsx, form-embed.js.ts) is not charged to the file's ceiling (part 3 breaker m1).
+const areaOf = (f: string) => Object.keys(LEFT).find((a) => (a.endsWith("/") ? f.startsWith(a) : f === a));
 
 /** What the guard finds in a set of files (path under web/src → text): per area left, and every finding outside them. */
 export function judge(files: [string, string][]) {
@@ -45,7 +47,7 @@ export function judge(files: [string, string][]) {
     else swept.push(...hex.map((h) => `${f}: ${h}`), ...radii.map((r) => `${f}: ${r}`));
   }
   const rose = Object.entries(left).filter(([a, v]) => v.hex.length > LEFT[a].hex || v.radius.length > LEFT[a].radius).map(([a, v]) => `${a} hex ${v.hex.length}/${LEFT[a].hex}, radius ${v.radius.length}/${LEFT[a].radius}`);
-  const fell = Object.entries(LEFT).map(([a, n]) => [a, n, left[a] ?? { hex: [], radius: [] }] as const).filter(([, n, v]) => v.hex.length < n.hex || v.radius.length < n.radius).map(([a, n, v]) => `${a} hex ${v.hex.length}/${n.hex}, radius ${v.radius.length}/${n.radius}: lower LEFT to { hex: ${v.hex.length}, radius: ${v.radius.length} }`);
+  const fell = Object.entries(LEFT).map(([a, n]) => [a, n, left[a] ?? { hex: [], radius: [] }] as const).filter(([, n, v]) => v.hex.length < n.hex || v.radius.length < n.radius).map(([a, n, v]) => `${a} hex ${v.hex.length}/${n.hex}, radius ${v.radius.length}/${n.radius}: ${v.hex.length || v.radius.length ? `lower LEFT to { hex: ${v.hex.length}, radius: ${v.radius.length} }` : "it reads 0: delete its LEFT line"}`);
   return { left, swept, rose, fell };
 }
 
@@ -85,6 +87,9 @@ const sweptFO = judge([...all, ["modules/front-office/zz-planted.tsx", page("rou
 ok("PL-22c 2 mutation (part 3): front-office/ and front-door/ are swept outside form-embed.js, so a planted rounded-md, #123456 there (even beside the embed) fails the guard", sweptFO.swept.filter((s) => s.includes("zz-planted")).length === 3, sweptFO.swept);
 const embedUp = judge([...all.map(([f, t]) => [f, f === "modules/front-office/embed/form-embed.js" ? t + `\nvar zz = "#123456";` : t] as [string, string])]);
 ok("PL-22c 2 mutation (part 3): one more raw hex in form-embed.js fails the guard (its LEFT line is a ceiling)", embedUp.rose.some((r) => r.startsWith("modules/front-office/embed/form-embed.js")), embedUp.rose);
+const EMB = "modules/front-office/embed/form-embed.js", embText = all.find(([f]) => f === EMB)?.[1] ?? "";
+const traded = judge([...all.filter(([f]) => f !== EMB), [EMB, embText.replace(/#[0-9a-fA-F]{6}\b/, "red")], ["modules/front-office/embed/form-embed.jsx", page("text-[#123456]")], ["modules/front-office/embed/form-embed.js.ts", `const a = "rounded-md";`]]);
+ok("PL-22c 2 fail case (part 3, breaker m1): a finding in a look-alike of the embed (form-embed.jsx, form-embed.js.ts) is swept, not charged to the embed's ceiling, even traded for one taken out of it", traded.swept.filter((x) => x.includes("form-embed.js")).length === 2, traded.swept);
 const M2: Record<string, [string, string]> = {
   "WebkitBorderRadius: 6": ["pages/x.tsx", `const s = { WebkitBorderRadius: 6 };`],
   "-webkit-border-radius in CSS": ["pages/x.css", `.a { -webkit-border-radius: 6px; }`],
