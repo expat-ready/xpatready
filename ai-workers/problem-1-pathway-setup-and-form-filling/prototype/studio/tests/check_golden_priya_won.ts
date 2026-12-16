@@ -22,6 +22,7 @@ import { join } from "node:path";
 import { readDemoFrontOffice } from "../api/src/demo-front-office.ts";
 import { wonAndSigned } from "../api/src/demo-golden-check.ts";
 import { wonInFrontOffice } from "../api/src/finished-story.ts";
+import { jobsPollSeconds } from "../api/src/platform/jobs/platform-jobs.ts";
 import { SAMPLE_CASE } from "../api/src/sample-cases.ts";
 
 let pass = 0, fail = 0;
@@ -35,6 +36,7 @@ ok("U3 fail-side: won with no Signed retainer (Convert by hand) is not \"signed\
 ok("U4 fail-side: a client opened with no prospect (a plain new case) is not", !wonAndSigned({ prospect: null, stageKind: null, retainers: [] }));
 const lead = readDemoFrontOffice().leads.find((l) => `${l.givenNames} ${l.familyName}` === PRINCIPAL);
 ok(`U5 the Sample file signs ${PRINCIPAL}'s retainer (lead ${lead?.requestId.slice(-4)}), so the front office wins her`, lead?.retainer?.signed === true && wonInFrontOffice(PRINCIPAL), lead?.retainer);
+ok("U6 the jobs worker polls every 0.5 s only on a copy set to local (the demo's seeded signatures); staging (test), production and unset keep 2 s", jobsPollSeconds("local") === 0.5 && jobsPollSeconds("test") === 2 && jobsPollSeconds("production") === 2 && jobsPollSeconds(undefined) === 2 && jobsPollSeconds("LOCAL") === 2, [jobsPollSeconds("local"), jobsPollSeconds("test"), jobsPollSeconds("production"), jobsPollSeconds(undefined)]);
 
 // ---- copy: the one command, then the three screens
 const PORT = process.argv[2] ? Number(process.argv[2]) : null, DB = process.argv[3];

@@ -24,6 +24,11 @@ const SIGNALS = ["SIGTERM", "SIGINT"] as const;
 /** Optional: pg-boss options for this runner (a test passes pg-boss's TestClock as `clock`; the app passes none). */
 export const PLATFORM_JOBS_BOSS = "PF14_PLATFORM_JOBS_BOSS";
 
+/** Seconds between the worker's polls for new jobs. GOLDEN-PRIYA-WON (Lead 4 on #7442): 0.5 s (pg-boss's minimum) only where
+ *  PLATFORM_ENVIRONMENT is explicitly `local` (start.sh, tools/isolated.sh: the demo, lane and suite copies), so the demo's
+ *  seeded signatures do not wait 2 s per email; `test` (staging), `production` and anything else keep 2 s. */
+export const jobsPollSeconds = (environment: string | undefined): number => (environment === "local" ? 0.5 : 2);
+
 /** A handler wrapped by PF-23's observeJob: the job's key is its id, its due time its age's start, its firm its scope.
  *  A recurring run's key is `<name>@<minute, ISO>`; its "@" becomes ":at:" so the line keeps the run's id (observeJob
  *  takes ids of letters, digits and _ . : - only). A throw is passed on, so pg-boss still retries. */
@@ -42,7 +47,7 @@ export class PlatformJobs implements JobPort, JobQueueProbe, OnApplicationBootst
   };
 
   constructor(boss?: Partial<ConstructorOptions> | null) {
-    this.runner = new PgBossJobs({ connectionString: DATABASE_URL, ...(boss ? { boss } : {}) });
+    this.runner = new PgBossJobs({ connectionString: DATABASE_URL, pollingIntervalSeconds: jobsPollSeconds(process.env.PLATFORM_ENVIRONMENT), ...(boss ? { boss } : {}) });
     this.stuck = new StuckCheck(this.runner);
   }
 
