@@ -6,6 +6,7 @@
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import * as E from "../web/src/runtime/minor-batch-e.ts";
+import { LINK_FILE_WORDS } from "../contracts/person-link.ts";
 import { recorder } from "./runtime/api.ts";
 
 const { ok, summary } = recorder();
@@ -24,6 +25,18 @@ const at = (p: string) => readFileSync(fileURLToPath(new URL(`../${p}`, import.m
   const t = at("api/src/case-notes/timeline.ts"), w = at("web/src/runtime/case-notes.tsx");
   ok("QA-800 WIRED: the timeline sends \"<entity>:<action>\" for an audit line (lineType) and the panel words it (entityLineWords)",
     /type: source === "audit" \? lineType\(r\.type, r\.entity\)/.test(t) && /action\.includes\("\."\) \|\| !entity \? action : `\$\{entity\}:\$\{action\}`/.test(t) && /entityLineWords\(l\.type, LINE_WORDS\)/.test(w));
+}
+
+// ---- QA-847
+{
+  const done = { phase: "done", words: "" }, running = { phase: "uploading", words: "Uploading… 40%" };
+  ok("QA-847 FIX: once the file's own line holds the new file, the status line is empty (\"Uploaded ✓\" is said once)", E.uploadStatusWords(done, { removed: false }) === "" && E.uploadStatusWords(done, { removed: true }) === "");
+  ok("QA-847 fail side: while it runs the status says the progress; done before the list holds the file, it says the checking words; failed, nothing (the alert says it)",
+    E.uploadStatusWords(running, null) === "Uploading… 40%" && E.uploadStatusWords(done, null) === LINK_FILE_WORDS.checking && E.uploadStatusWords({ phase: "failed", words: "x" }, null) === "" && E.uploadStatusWords(null, null) === "");
+  const mainStatus = (newFile: { removed: boolean } | null): string => !newFile ? LINK_FILE_WORDS.checking : newFile.removed ? LINK_FILE_WORDS.notKept : LINK_FILE_WORDS.uploaded;
+  ok("QA-847 main: main's status line still said \"Upload complete\" beside the file's line (fails the FIX test)", mainStatus({ removed: false }) !== "");
+  const s = at("web/src/runtime/link-page.tsx");
+  ok("QA-847 WIRED: link-page.tsx's status line is uploadStatusWords(up, newFile)", /data-upload-words=\{up\?\.phase \?\? ""\}>\{uploadStatusWords\(up, newFile\)\}/.test(s) && !/LINK_FILE_WORDS\.uploaded/.test(s));
 }
 
 process.exit(summary() ? 1 : 0);

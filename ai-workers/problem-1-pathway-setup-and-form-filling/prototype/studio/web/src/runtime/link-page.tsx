@@ -12,6 +12,7 @@ import { api, ApiError } from "@/lib/api";
 import { Button, Field, Input, Notice, Pill } from "@/components/ui/controls";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ProposedStandIn } from "./privacy";
+import { uploadStatusWords } from "./minor-batch-e"; // QA-847
 import { byPerson, QuestionnaireIoContext, shown, Sqr, type QuestionnaireIo, type View } from "./questionnaire";
 import { Frame } from "@/components/frame"; // BK-3: one frame, the demo inbox included
 import { useRecording } from "@/lib/demo-chrome"; // F-10 (QA-1306)
@@ -256,8 +257,8 @@ function LinkDocumentLine({ l, session }: { l: LinkLine; session: string }) {
           {choices.map((c) => <Button key={c.key} size="sm" variant="secondary" className="h-auto min-h-11 max-w-full whitespace-normal py-1 text-left" aria-disabled={busy || undefined} data-link-upload={c.key || "file"}
             ref={(e) => { if (e) buttons.current.set(c.key, e); else buttons.current.delete(c.key); }}
             onClick={() => { if (busy) return; member.current = c.key || null; input.current?.click(); }}>{c.words}</Button>)}
-          {/* One message at a time: the status while it runs, the alert once refused. */}
-          <span role="status" className="text-xs text-text-muted" data-upload-words={up?.phase ?? ""}>{!up || up.phase === "failed" ? "" : up.phase === "done" ? (!newFile ? LINK_FILE_WORDS.checking : newFile.removed ? LINK_FILE_WORDS.notKept : LINK_FILE_WORDS.uploaded) : up.words}</span>
+          {/* One message at a time: the status while it runs, the alert once refused; QA-847: empty once the file's own line says it. */}
+          <span role="status" className="text-xs text-text-muted" data-upload-words={up?.phase ?? ""}>{uploadStatusWords(up, newFile)}</span>
         </div>
         {up?.phase === "failed" ? <p role="alert" className="mt-1 text-xs text-text-danger" data-upload-refused>{up.words}</p> : null}
       </> : null}

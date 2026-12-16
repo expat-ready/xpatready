@@ -23,3 +23,13 @@ export function entityLineWords(type: string, own: Record<string, string> = {}):
   return ENTITY_LINES[type] ?? own[action] ?? `${cap(entity)}: ${action.replace(/[_-]+/g, " ")}`;
 }
 
+// ---- QA-847
+/** QA-847: the upload's status line beside the button says the upload's progress, and is empty once the file's own line
+ *  (a polite live region) says what happened, so "Uploaded ✓" is said once. Before the list holds the new file, the
+ *  status line says the checking words itself. */
+export function uploadStatusWords(up: { phase: string; words: string } | null | undefined, newFile: { removed: boolean } | null | undefined): string {
+  if (!up || up.phase === "failed") return "";
+  if (up.phase === "done") return newFile ? "" : LINK_FILE_WORDS.checking;
+  return up.words;
+}
+

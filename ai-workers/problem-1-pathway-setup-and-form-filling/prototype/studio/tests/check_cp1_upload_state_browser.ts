@@ -122,8 +122,8 @@ try {
   ok("CP1 U1: at 375 px, keyboard only, the upload button is reached by Tab and Enter; once stored the status line reads the checking words at once",
     u1.reached && u1.atOnce === LINK_FILE_WORDS.checking, { reached: u1.reached, atOnce: u1.atOnce });
   const listed1 = await p.waitForFunction((sel) => !!document.querySelector(sel), `${row(lineClean.id)} [data-link-file]`, { timeout: 15_000 }).then(() => true, () => false);
-  ok("CP1 U1: once the list holds the file, the status line says \"Upload complete\" and the file's own line (a polite live region) says the checking words: once, not twice",
-    listed1 && (await u1.status.textContent()) === LINK_FILE_WORDS.uploaded && (await p.locator(`${row(lineClean.id)} [data-link-files]`).getAttribute("aria-live")) === "polite", { listed1, status: await u1.status.textContent() });
+  ok("CP1 U1 (QA-847): once the list holds the file, the status line is empty and the file's own line (a polite live region) says the checking words: once, not twice",
+    listed1 && (await u1.status.textContent()) === "" && (await p.locator(`${row(lineClean.id)} [data-link-files]`).getAttribute("aria-live")) === "polite", { listed1, status: await u1.status.textContent() });
   ok("CP1 U1: the file's own line reads the checking words too (or Sent once the scan already answered); focus is back on the upload button",
     !!fileWords1 && (fileWords1.endsWith(LINK_FILE_WORDS.checking) || (stateOf(fileC) === "CLEAN" && fileWords1.endsWith(LINK_FILE_WORDS.sent))) && u1.focusBack, { fileWords1, focusBack: u1.focusBack });
   ok("CP1 U1: underneath, the file is not served while it is checked (409)", servedWhileChecking === null || servedWhileChecking === 409, { servedWhileChecking });
@@ -145,8 +145,8 @@ try {
   const answered = await until(() => stateOf(fileC) === "CLEAN" && stateOf(fileB) === "QUARANTINED" && stateOf(fileE) === "SCAN_PENDING", 180_000);
   ok("CP1 U2-U4 underneath: the scan job answered: CLEAN, QUARANTINED, and SCAN_PENDING for the file it could not read", answered, { c: stateOf(fileC), b: stateOf(fileB), e: stateOf(fileE) });
   const sentShown = await p.waitForFunction((sel) => (document.querySelector(sel)?.textContent ?? "").endsWith("Sent ✓"), `${row(lineClean.id)} [data-link-file]`, { timeout: 15_000 }).then(() => true, () => false);
-  ok("CP1 U2: without a reload the clean file reads \"Sent ✓\" on its own line (the status line keeps \"Upload complete\"); the line is not reopened",
-    sentShown && (await u1.status.textContent()) === LINK_FILE_WORDS.uploaded && (await p.locator(`${row(lineClean.id)} [data-link-line-state]`).textContent()) !== LINK_FILE_WORDS.again,
+  ok("CP1 U2: without a reload the clean file reads \"Sent ✓\" on its own line (QA-847: the status line stays empty); the line is not reopened",
+    sentShown && (await u1.status.textContent()) === "" && (await p.locator(`${row(lineClean.id)} [data-link-line-state]`).textContent()) !== LINK_FILE_WORDS.again,
     { file: await p.locator(`${row(lineClean.id)} [data-link-file]`).first().textContent(), status: await u1.status.textContent() });
 
   // ---------------------------------------------------------------- U3: infected → reopened, plain words, never served
@@ -154,7 +154,7 @@ try {
   const badLine = (await p.locator(row(lineBad.id)).innerText()).replace(/\s+/g, " ");
   ok("CP1 U3: the EICAR file reopens its line (\"Needed again\") with the plain words asking for a new upload (said once), and an upload button is offered",
     removedShown && (await p.locator(`${row(lineBad.id)} [data-link-line-state]`).textContent()) === LINK_FILE_WORDS.again && badLine.split(LINK_FILE_WORDS.removed).length - 1 === 1
-    && (await p.locator(`${row(lineBad.id)} [data-link-upload]`).count()) > 0 && (await u3.status.textContent()) === LINK_FILE_WORDS.notKept && !/virus|EICAR|infected/i.test(badLine.replace(`infected-${run}.pdf`, "")), badLine);
+    && (await p.locator(`${row(lineBad.id)} [data-link-upload]`).count()) > 0 && (await u3.status.textContent()) === "" /* QA-847: the removal is said once, on the file's line */ && !/virus|EICAR|infected/i.test(badLine.replace(`infected-${run}.pdf`, "")), badLine);
   ok("CP1 U3: underneath, the EICAR file is never served (409 while checked, 410 once removed)", (servedB === null || servedB === 409) && (await bytes(docB)) === 410, { servedB });
   await p.locator(row(lineBad.id)).screenshot({ path: join(SHOTS, "u3-375-removed.png") });
 
