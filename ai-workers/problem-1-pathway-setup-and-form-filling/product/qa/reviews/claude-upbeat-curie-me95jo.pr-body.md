@@ -1,10 +1,10 @@
 Title: runtime: R1.1 STAGING-PRODUCTION-READY — staging's people become Film 1's people on plus-aliases of the Owner's address (D1, D3; promote-only after P-1051)
 
-**Draft, gate files (`.github/`, `prototype/studio/tools/`): the founder merges it.**
+**Draft, gate files (`prototype/studio/tools/`): the founder merges it.** The workflow change is **proposed, not in this diff** (a runtime lane may not change `.github/`, P-314): the tech lead applies `product/screens/STAGING-PRODUCTION-READY/staging-wall-user.yml.proposed` as `.github/workflows/staging-wall-user.yml` (kind `people` only) in this PR or just after it. Until then main's workflow offers only `wall` and `leaver`, which the new script refuses (exit 2, nothing changed): do not run it before the tech lead's file is in.
 
 ## For the founder: your steps, in this order
 1. **SES, once (while staging's SES is in the sandbox):** AWS console, region Canada (Central) ca-central-1 → Amazon SES → Identities → Create identity → Email address → your work address → Create → click the link in the mail you get (as in https://github.com/expat-ready/xpatready/pull/7501's body). Without it the invitation mails to your `+alias` addresses do not arrive.
-2. Merge this PR, then wait for the staging deploy to finish (Actions → deploy, green).
+2. Merge this PR (with the tech lead's workflow file), then wait for the staging deploy to finish (Actions → deploy, green).
 3. **Your hand walk (P-1051), through our own screens on staging, "like a human":** as the Owner, invite each person on a plus-alias of your address in the staging Owner's secret, with the Film 1 name; open each invitation, set the password and the authenticator, accept the terms:
    * `+owner`: Elena Marchetti, the Owner of Film 1's firm;
    * `+caseofficer`: Jordan Reyes, Case officer, on the same firm;
@@ -31,7 +31,7 @@ What could break: every deploy smoke and staging walk signs in with this secret.
 
 ## What is in it
 1. `tools/staging-member.ts`: back to main's (no attach `--email`, no retire task).
-2. `tools/staging-wall-user.sh` + `.github/workflows/staging-wall-user.yml`: kind `people` only (`wall`, `leaver` retired): promote-only, no task, no admin password, no attach, no terms accepted. The people replaced leave the secret and stay active: deactivating them waits for **STAGING-DISABLE-GRANT** (a WARN on the run page says so).
+2. `tools/staging-wall-user.sh` (and the proposed workflow, `product/screens/STAGING-PRODUCTION-READY/staging-wall-user.yml.proposed`): kind `people` only (`wall`, `leaver` retired): promote-only, no task, no admin password, no attach, no terms accepted. The people replaced leave the secret and stay active: deactivating them waits for **STAGING-DISABLE-GRANT** (a WARN on the run page says so).
 3. `tools/staging-content-staff.sh`/`.ts`: the three content staff on `+author`, `+reviewer`, `+approver` of the Owner's address, named by role word; the approved staff domain gains the aliases' domain (a runtime setting version, written by the task as on main); the task's arguments refuse any other address, an example.com one, or aliases of two addresses, in words without the address.
 4. Tests: `check_staging_people_names.ts` (new, Done when), `check_staging_wall_user_job.ts` (rewritten), `check_staging_content_staff_job.ts` and its fake `aws` (the Owner's secret, aliases), `check_r15c4_deactivation_walk.ts` (its WARN words only).
 5. Not here (Lead 8): recording mode on staging is **STAGING-RECORDING-CONFIG** (`PLATFORM_RECORDING=on`, named by `/api/health/ready`, the fictional-people line from `main.tsx`); the firm's name, address, set-up checklist and the other seeded staff are **STAGING-FIRM-DEMO-DATA**.
