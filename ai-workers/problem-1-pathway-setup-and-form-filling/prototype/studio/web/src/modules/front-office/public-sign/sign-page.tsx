@@ -12,13 +12,16 @@
 // "What you are signing" above the steps, before any code is sent: dates, the representative and licensing body, the fees
 // as held with the sent version. The licence number arrives once this browser holds a live door session (the state read
 // again after the code, or after consent when the firm asks no code). The page count is not stored, so not shown.
+// CP1-PORTAL-SIGN (R1.62): a link the client's portal issued carries `?back=` (the portal's Home). Only a portal path is
+// kept (`portalBack`: /portal/<firm key>, optionally one of its cases); any other address, outside or not, is ignored. Once
+// signed, the page goes back there by itself (the to-do then reads done), with a "Back to your portal" link as well.
 // Sample words; legal points (consent, decline): Unconfirmed: no counsel.
 import * as React from "react";
-import { useParams } from "react-router-dom";
+import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { Button, Field, Input, Notice, Textarea } from "@/components/ui/controls";
 import { Loading } from "../sales/loading";
-import { CodeSent, Consented, Declined, door, Hosted, isProblem, LOST, NO_ANSWER, payDoor, PayLink, untilServer, NOT_WORK, NOT_WORK_NEXT, NOT_WORK_WHY, nextStep, REASON_MAX, reasonCount, Session, State, Verified, type Brand, type Offline, type Problem, type Summary, type ToPay, type Waiting } from "./contract";
+import { portalBack, CodeSent, Consented, Declined, door, Hosted, isProblem, LOST, NO_ANSWER, payDoor, PayLink, untilServer, NOT_WORK, NOT_WORK_NEXT, NOT_WORK_WHY, nextStep, REASON_MAX, reasonCount, Session, State, Verified, type Brand, type Offline, type Problem, type Summary, type ToPay, type Waiting } from "./contract";
 import { SignFrame } from "./frame";
 import { NewTabLink } from "@/components/new-tab-link";
 import { HelpTip } from "@/modules/platform/help/help-tip";   // PL-9: the "?" beside this step
@@ -33,6 +36,8 @@ type View =
   | { kind: "waiting"; w: Waiting; step: Step; url?: string; expiresAt?: string };
 const RENEW_MIN_MS = 60_000, RENEW_MAX_MS = 570_000;
 const POLL_MS = 10_000, POLL_MAX_MS = 60_000;   // 6 reads a minute while the frame is shown, under the door's 30 per link; a failure doubles the wait (challenge M3)
+
+const BackContext = React.createContext<string | null>(null);
 
 /** The view a refusal leads to, or null when the refusal belongs on the field that asked (a wrong code, a long reason). */
 function endedBy(p: Problem, firm: string, brand?: Brand): View | null {
@@ -67,6 +72,8 @@ async function resume(token: string, w: Waiting): Promise<View> {
 
 export function SignPage() {
   const { token = "" } = useParams();
+  const [params] = useSearchParams();
+  const back = portalBack(params.get("back"));
   // The first reads through the query cache (no retry: a refusal is an answer); every later change is the page's own.
   const once = { retry: false, staleTime: Infinity, gcTime: 0, refetchOnWindowFocus: false } as const;
   const first = useQuery({ queryKey: ["sign-door", token], queryFn: () => resolve(token), ...once });
@@ -91,12 +98,14 @@ export function SignPage() {
   if (view.kind === "pay") return <SignFrame firm={firm} brand={brand} title="Pay your invoice"><PayView token={token} p={view.p} setView={setView} reload={load} /></SignFrame>;
   if (view.kind === "ended") {
     const next = nextStep(view.state, view.firm);   // QA-1112: the way forward under the door's sentence; it carries the reply line, so no footer
-    return <SignFrame firm={firm} brand={brand} title={view.message} reply={!next}><Plain state={view.state.toLowerCase()} text={view.message} firm={firm} next={next} /></SignFrame>;
+    return <SignFrame firm={firm} brand={brand} title={view.message} reply={!next}><Plain state={view.state.toLowerCase()} text={view.message} firm={firm} next={next} />{back && view.state === "SIGNED" ? <BackLink to={back} /> : null}</SignFrame>;
   }
   return (
-    <SignFrame firm={firm} brand={brand} title={`Sign your ${view.w.document}`}>
-      <WaitingView token={token} view={view} setView={setView} reload={load} />
-    </SignFrame>
+    <BackContext.Provider value={back}>
+      <SignFrame firm={firm} brand={brand} title={`Sign your ${view.w.document}`}>
+        <WaitingView token={token} view={view} setView={setView} reload={load} />
+      </SignFrame>
+    </BackContext.Provider>
   );
 }
 
@@ -106,6 +115,11 @@ function Said({ text, firm }: { text: string; firm?: string }) {
   if (!firm || !text.includes(firm)) return <>{text}</>;
   const parts = text.split(firm);
   return <>{parts.map((x, i) => <React.Fragment key={i}>{i ? <bdi>{firm}</bdi> : null}{x}</React.Fragment>)}</>;
+}
+
+/** CP1-PORTAL-SIGN: back to the portal the link came from. */
+function BackLink({ to }: { to: string }) {
+  return <p className="mt-4"><Link to={to} className="inline-flex min-h-11 items-center text-base font-semibold text-text-link underline outline-none focus-visible:ring-2 focus-visible:ring-primary" data-sign-back>Back to your portal</Link></p>;
 }
 
 /** A sentence and nothing to press: ended, not found, or no answer. Focus starts on it so it is read first. QA-1112: under
@@ -266,6 +280,7 @@ function FrameStep({ token, url, expiresAt, firm, setView, onRenew, onEnded }: {
     const t = window.setTimeout(() => { void door(token, "/session", Session).then((s) => onRenew(s.url, s.expiresAt), (e) => { if (isProblem(e) && e.code === "SESSION_NEEDED") onEnded(e.detail ?? "Enter the code we emailed you first."); }); }, Math.min(RENEW_MAX_MS, Math.max(RENEW_MIN_MS, left - 30_000)));
     return () => window.clearTimeout(t);
   }, [token, expiresAt, onRenew, onEnded]);
+  const back = React.useContext(BackContext), navigate = useNavigate();
   React.useEffect(() => {
     let stop = false, wait = POLL_MS, timer = 0;
     const check = async () => {
@@ -275,6 +290,7 @@ function FrameStep({ token, url, expiresAt, firm, setView, onRenew, onEnded }: {
           const s = await door(token, "", State);
           wait = POLL_MS;
           if (!stop && s.state === "TO_PAY") { stop = true; setView({ kind: "pay", p: s }); return; }   // FO-6j: signed, the invoice to pay next
+          if (!stop && s.state === "SIGNED" && back) { stop = true; navigate(back, { replace: true }); return; }   // CP1-PORTAL-SIGN: signed, back to the portal (in place of the sign page: Back never shows a dead frame)
           if (!stop && s.state !== "WAITING") { stop = true; setView({ kind: "ended", state: s.state, message: s.state === "SIGNED" ? `${s.message} You can close this page.` : s.message, firm: s.firm, brand: s.brand }); return; }
         } catch (e) {
           if (!stop && isProblem(e) && e.status === 404) { stop = true; setView({ kind: "not-found" }); return; }
@@ -285,7 +301,7 @@ function FrameStep({ token, url, expiresAt, firm, setView, onRenew, onEnded }: {
     };
     timer = window.setTimeout(() => void check(), wait);
     return () => { stop = true; window.clearTimeout(timer); };
-  }, [token, setView]);
+  }, [token, setView, back, navigate]);
   return (
     <>
       <StepHeading>Sign</StepHeading>
