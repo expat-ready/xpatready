@@ -34,10 +34,28 @@ export const buttonVariants = cva(
   },
 );
 export interface ButtonProps extends React.ComponentProps<"button">, VariantProps<typeof buttonVariants> { asChild?: boolean; busy?: boolean }
+// BASICS-SWEEP-FORMS (keyboard focus lost): a busy button is disabled, so the browser drops its focus to the page body
+// and a keyboard user starts again from the top after every save (client and case notes: Add note). The button notes
+// that it held the focus when it went busy and takes it back when it is ready again, if nothing else took it meanwhile
+// (a dialog that closed, a field the form focused) and it is still on the page and enabled.
+function useFocusKeptWhileBusy(busy: boolean | undefined, disabled: boolean | undefined, ref: React.ForwardedRef<HTMLButtonElement>) {
+  const el = React.useRef<HTMLButtonElement | null>(null), had = React.useRef(false);
+  React.useImperativeHandle(ref, () => el.current as HTMLButtonElement, []);
+  React.useLayoutEffect(() => {
+    const node = el.current;
+    if (busy) { if (node && document.activeElement === node) had.current = true; return; }
+    if (!had.current) return;
+    had.current = false;
+    const lost = !document.activeElement || document.activeElement === document.body;
+    if (node && node.isConnected && !disabled && lost) node.focus({ preventScroll: true });
+  }, [busy, disabled]);
+  return el;
+}
 export const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(({ className, variant, size, asChild = false, busy, children, disabled, ...props }, ref) => {
   const Comp = asChild ? Slot : "button";
+  const keepRef = useFocusKeptWhileBusy(asChild ? false : busy, disabled, asChild ? null : ref);   // a Slot keeps the ref itself
   if (asChild) return <Slot ref={ref} data-slot="button" className={cn(buttonVariants({ variant, size, className }))} {...props}>{children}</Slot>;
-  return <Comp ref={ref} data-slot="button" className={cn(buttonVariants({ variant, size, className }))} disabled={disabled || busy} aria-busy={busy || undefined} {...props}>{busy ? <span className="size-3.5 animate-spin rounded-full border-2 border-current border-t-transparent" aria-hidden /> : null}{children}</Comp>;
+  return <Comp ref={keepRef} data-slot="button" className={cn(buttonVariants({ variant, size, className }))} disabled={disabled || busy} aria-busy={busy || undefined} {...props}>{busy ? <span className="size-3.5 animate-spin rounded-full border-2 border-current border-t-transparent" aria-hidden /> : null}{children}</Comp>;
 });
 Button.displayName = "Button";
 
