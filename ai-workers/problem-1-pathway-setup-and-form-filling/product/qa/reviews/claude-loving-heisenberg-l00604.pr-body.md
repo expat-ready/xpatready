@@ -38,6 +38,11 @@ Skipped or dropped (for qa and the tech lead):
 * QA-443, QA-406, QA-248: need a cited list (provinces, P-170) or a founder decision, not a check.
 * Pool: 10 to 15 was the aim; after lanes A to G and the open PRs' files, 4 rows of this kind were free, still failing and fixable in a Minor's size (2 of them in part), and 5 more are already fixed on main for qa's retest.
 
+## Hand-over (17 Dec ~11:5x IST; PAUSED until Film 1, founder P-1065, Lead 8)
+* **State:** main merged in at da6199e656 (GitHub showed a conflict in `providers-panel.tsx`: QA-334 was already fixed on main by bulk lane H #7485, so main's file was kept and this PR's QA-334 check removed; see above). On the merged head, `run-suites.sh --only` exit 0: check_a24_2_case_list_browser 39/39, check_c45_supplies_release 10/10, check_c75_findings_api 55/55, check_qa232_supplies_source 14/14, check_qa279_open_case_errors 3/3, check_qa365_reason_words 8/8, check_c45_supplies_browser 29/29, check_minor_batch_h_browser 35/35; typecheck no new errors. The PR is a draft; the last Approve (9554a51d88) is before the merge, so it no longer names the head; no Reviewer line is posted (the lane hook leaves gate lines to the tech lead, P-911).
+* **Next step (after the 15:00 IST account switch):** a fresh reviewer on the merged head (diff since 9554a51d88: the merge of main, the QA-334 removal and this body), then the tech lead posts its verdict line from `claude-loving-heisenberg-l00604.pr-comments.md`; #7484 stays a draft until lane I's turn in BULK-ORDER (6th). If main conflicts again first, merge main (no rebase) and re-run the suites above.
+* No check-in or PR watch is left running from this session.
+
 ## Done when; stop after 3 tries
 * Each row's check above exits 0 here and fails on main's code.
 * `run-suites.sh --only` on the touched areas' suites exits 0.
