@@ -27,7 +27,7 @@ export function SignInPage() {
   const local = useLocalCopy();
   React.useEffect(() => { document.title = "Sign in · ExpatReady"; }, []);
   if (local === undefined) return <PageLoading />;
-  return local ? <PersonPicker /> : <PlatformFrame><Navigate to="/home" replace /></PlatformFrame>;
+  return local ? <PersonPicker /> : <PlatformFrame crumbs={[{ label: "Sign in" }]}><Navigate to="/home" replace /></PlatformFrame>;
 }
 
 /** BK-4a's picker (a Local copy). */
