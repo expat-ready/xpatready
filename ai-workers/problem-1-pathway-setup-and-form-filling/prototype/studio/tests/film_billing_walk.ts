@@ -20,6 +20,7 @@ import { join } from "node:path";
 import type { Browser, Page } from "playwright";
 
 const { chromium } = createRequire(import.meta.url)("playwright") as typeof import("playwright");
+const escapeRegExp = (value: string) => value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 const BASE = (process.argv[2] ?? "").replace(/\/+$/, "");
 if (!/^https:\/\/[a-z0-9.-]+$/.test(BASE) || /expatready\.com$/.test(BASE) && !/staging/.test(BASE)) { console.log("FAIL  film: give the staging https address as the one argument (never production)"); process.exit(1); }
 const OUT = process.env.FILM_OUT || join(import.meta.dirname, "..", "var", "film-billing");
@@ -89,7 +90,7 @@ try {
   if (await p.locator("#billingName").count()) await p.locator("#billingName").fill(TEST_CARD.name);
   if (await p.locator("#billingPostalCode").count()) await p.locator("#billingPostalCode").fill(TEST_CARD.postal);
   await p.screenshot({ path: join(OUT, `${String(++n).padStart(2, "0")}-stripe-test-checkout.png`), fullPage: true, mask: [p.locator("#email"), p.getByText(EMAIL)] });   // the test card shows; the user's email (Stripe may prefill it) is masked
-  await Promise.all([p.waitForURL(new RegExp(`^${BASE.replace(/[.]/g, "\\.")}/settings/billing`), { timeout: 120_000 }), p.locator("[data-testid=hosted-payment-submit-button], .SubmitButton").first().click()]);
+  await Promise.all([p.waitForURL(new RegExp(`^${escapeRegExp(BASE)}/settings/billing`), { timeout: 120_000 }), p.locator("[data-testid=hosted-payment-submit-button], .SubmitButton").first().click()]);
 
   // 4. After: the page's own words (card saved, or not billed through Stripe yet), never the return link alone.
   await p.locator("[data-billing-summary]").waitFor({ timeout: 30_000 });
