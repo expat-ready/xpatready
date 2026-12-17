@@ -214,7 +214,11 @@ function ProspectBody({ id }: { id: string }) {
 export function ProspectPage() {
   const { id = "" } = useParams();
   // FO-4c (review Nit 3): Back and the crumb open the prospect's own pipeline (its type is in the cached read once loaded).
-  const corporate = useQuery({ queryKey: ["fo", "prospects", "one", id], enabled: false, queryFn: (): Promise<Prospect> => Promise.reject(new Error("read by the body")) }).data?.type === "CORPORATE";   // watches the body's read, never fetches
+  const cached = useQuery({ queryKey: ["fo", "prospects", "one", id], enabled: false, queryFn: (): Promise<Prospect> => Promise.reject(new Error("read by the body")) }).data;   // watches the body's read, never fetches
+  const corporate = cached?.type === "CORPORATE";
   const back = { to: corporate ? "/front-office/pipeline?type=CORPORATE" : "/front-office/pipeline", label: "Pipeline" };
-  return <SalesFrame crumbs={[{ label: "Pipeline", to: back.to }, { label: "Prospect" }]} back={back}><ProspectBody id={id} /></SalesFrame>;
+  // BASICS-SWEEP-NAV N9: the trail, and so the workspace tab, ends with the prospect's name as its heading does (two open
+  // prospects were two tabs both named "Prospect"); "Prospect" until the body's read is in.
+  const name = cached ? cached.company?.name ?? cached.person?.name ?? null : null;
+  return <SalesFrame crumbs={[{ label: "Pipeline", to: back.to }, { label: name ?? "Prospect" }]} back={back}><ProspectBody id={id} /></SalesFrame>;
 }
