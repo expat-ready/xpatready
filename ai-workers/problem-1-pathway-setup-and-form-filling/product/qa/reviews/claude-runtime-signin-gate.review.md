@@ -126,3 +126,94 @@ Reviewer: Changes ea0ce8c3bf18cfb2566933ecc9068c9930a4016d
 The three from round 1 stand. One more: N3, if the tech lead wants the edge-4xx case closed. It would go in an X-row with STRAY-PICKER-SESSION, which changes the same `api.ts` lines.
 
 Reviewer: Approve be8f115d80a070f18b5e610308a28ff276ae7d95
+
+---
+
+# Fresh reviewer (round 3): whole head, REVIEW.md §6
+
+**0 Important, 2 Nit, 0 Pre-existing.** Head 0cd001a5bf98522c35608c73bcc1837c68cee7dd. This is a risky PR because it touches sign-in (REVIEW.md §5). I had no earlier round on this PR.
+
+**What I read:**
+* the whole change, `git diff origin/main...0cd001a5bf` (11 files);
+* the row STRAY-SIGNIN-GATE in BACKLOG.md (R1.80), and QA-1340 and QA-1341 in `qa/BUGS.md`;
+* the PR body, rounds 1 and 2 above, and `screens/STRAY-SIGNIN-GATE/break-report.md`;
+* to compare against: `runtime/session-restored.tsx` (`useFirmFrame`), `modules/platform/session.ts` (`useStaffToken`) and `lib/sync/drafts.tsx` (`onForget`, `signOutHere`).
+
+0cd001a5bf adds only records to d3b4e60ae4: the PR body and the break report. Since 0cd001a5bf, main has not touched `App.tsx`, `lib/api.ts`, `platform/frame.tsx`, `platform/session.ts`, `runtime/` or `drafts.tsx`, and `git merge-tree` with origin/main is clean.
+
+**What I ran:**
+* The row's test on my own isolated copy, `fresh_gate` on :4437 (runtime range, PLATFORM_IDENTITY=local, AI_LIVE=off): **91/91, exit 0**.
+* My own probe on a second copy, `fresh_probe` on :4438, "staging" routed as in the PR's test. Results under the journey section below.
+* I stopped both copies (no answer on either port afterwards), never used :4400, and spent US$0.
+* I also read the builder's `run-suites.sh --only` log at d3b4e60ae4: 8 suites, all PASS, exit 0.
+
+## Earlier answers, checked on this head
+* **Break M1 and M2, and m2: hold.**
+  * `useFirmFrame`'s rule is in `sign-in-gate.tsx:39-47`, the same as `session-restored.tsx:28-36` line for line: `seen` from the first fresh token, `left` set by `onForget`, and `pickerMade` excluded.
+  * The gate's hook and the area's hook both subscribe to `onForget`, which `signOutHere()` fires synchronously before the server sign-out. So both turn off in one batched render, and the gate draws `PlatformFrame` (`PageLoading`, then the card) where it used to draw `SimulatedCaseArea`.
+  * A session that ends by itself (token gone, no forget) keeps `seen`. That keeps the area, and its keepsPage contract (QA-1302) holds.
+  * The gate omits `useFirmFrame`'s `simulatedAt` part on purpose. Off local the area is only reached with `seen`, and on a local copy the gate passes everything through.
+  * G6 and G7 pass on my run. The PR body's mutation (`return !!token`) recorded both failing.
+* **Review I1, N3 and break m1: hold.**
+  * `api.ts:121`: a copy counts as local only when the answer is not 404, under 500, not 204, and has a JSON content-type. A failed request counts as `[false, false]`.
+  * `demoStatusLocal` is written only there, together with `demoOnAnswer`, so `useLocalCopy` can never be stuck `undefined` while `useDemoOn` has answered.
+  * G1's 503, 502, 500, 403 HTML, 429, 200 HTML and 204 lines pass. G5, the local copy's guard 4xx with problem+json, still counts as local.
+* **Review I2 and N2: hold.** G4 runs in G3's tab, and all 15 routes are listed (30 addresses).
+* **Review N1** (the "My account › Content" place line): still open, and it is a Nit; see round 1. I do not raise it again.
+* **Break m3** (the picker off local): it belongs to STRAY-PICKER-SESSION (QA-1342). The PR's claim covers only the gated addresses, so I accept the reason.
+
+## Done when (this head)
+* **Signed out on staging, each QA-1340 and QA-1341 address lands on the sign-in card with its line:** G1 PASS (8 case addresses and 30 Content addresses).
+* **The address opens after sign-in:** G2 and G3 PASS. My keyboard sign-in at `/cases` also landed on `/cases`.
+* **The Owner opens Content in the firm frame:** G3 and G4 PASS (30/30).
+* **The Local copy is unchanged:** G5 PASS. My probe also showed the picker and no card at `/cases` on a local copy.
+* **A Playwright test proves each:** `check_stray_signin_gate_browser.ts` 91/91, my run included. Each G line fails on main or on the earlier rule (mutation recorded in the PR body).
+* **`run-suites.sh --only` exits 0:** exit 0 at d3b4e60ae4. The head adds records only.
+* **Stop after 3 tries:** 2 failed runs, each named and fixed.
+
+## Findings
+**N4. Nit: G7 checks less than its name says (bug class: weak assertion).**
+* Where: `tests/check_stray_signin_gate_browser.ts:192-194`.
+* What is wrong:
+  * The test passes if no `[data-sign-in-goal]` shows and nothing simulated is drawn.
+  * It also computes `ended` (the case area's own "signed in elsewhere / sign in again" words) but never asserts it.
+  * So a gate that swapped the case area for `PlatformFrame`'s "Signed in elsewhere" body would still pass. That body has no goal line, and it is break M2's second trigger.
+* It does not block: the recorded mutation turns G7 red today.
+* Fix: also assert `r.ended`, plus one marker of the kept case area, for example `[data-staff-name]` inside the case area's frame.
+
+**N5. Nit: the firm sign-in rule now lives in two copies (bug class: duplicated rule).**
+* Where: `components/sign-in-gate.tsx:39-47` repeats `runtime/session-restored.tsx:24-36`.
+* What is wrong: the gate's whole point (break M1 and M2) is that the gate and the area never disagree. A later change to one copy, such as a new kind of session that is not a firm sign-in, would bring M1 or M2 back without warning.
+* Fix: move the shared part, `seen`, `left`, `onForget` and `pickerMade`, into one exported hook in `session-restored.tsx`. `useFirmFrame` wraps it with `simulatedAt`, and the gate calls it directly.
+
+## Journey score (reviewer role; the one score for this check): 9/10, pass
+**Journeys walked:**
+1. Signed out at `/cases`, keyboard only, sign in with password and authenticator set-up, back at `/cases`.
+2. The same Owner opens `/cases` in a new tab, so the session is restored from the refresh cookie.
+3. The Owner types `/review/proposals`, takes "Go to your home", then Back.
+4. The Owner goes `/cases`, then types `/content`, then Back.
+5. A local copy, signed out, at `/cases`.
+
+**Break-it** came from the test's G1 status variants, G6 (Sign out with a slow server) and G7 (signed in elsewhere).
+
+| Criterion | Score | Evidence |
+|---|---|---|
+| Task completed | 1 | journey 1: Email is the 3rd Tab stop, Enter submits; the case list opens at `/cases` with no card |
+| Next step obvious | 1 | "Sign in to open Cases" under the heading; "Go to your home" on the Content body |
+| Plain words | ½ | "My account › Content" place line (round 1 N1, still open) |
+| Feedback and state | 1 | journey 2: the new tab restores with no card or picker in between (sampled every 100 ms for 4 s) |
+| Correct data | 1 | `xr-actor` stays empty in every staging journey; the firm's session shows the Owner's name |
+| Error recovery | 1 | G1's 5xx, non-JSON and 204 answers give the card; G6 and G7 pass |
+| Accessibility and sizes | 1 | axe WCAG 2.2 A/AA: 0 violations on the card at 390, 1024 and 1440 px and on the Content body at 390 and 1024 px; no sideways scroll |
+| Speed | 1 | 0.8 s from the authenticator code to the case list |
+| Visual quality | 1 | the firm frame and a centred card at every width (my screenshots, in the session scratchpad, not durable) |
+| Trust and sources | 1 | no AI on these states; no simulated words off local |
+
+**Not tested:** a real screen reader, a visible-browser walk by an intended user (D17 and D20 stay with the founder), and a real staging server. "Staging" is the routed 404; the server-side refusal is `check_ij3_no_actor_header.ts`'s job.
+
+## Questions for the tech lead (left-out work, P-582)
+1. Earlier questions 1-3 stand: Content for our own staff off local (IJ-4's web half), the decision row "P-484 (3) narrowed to the local copy", and STRAY-PICKER-SESSION next (break m3).
+2. A `GET /api/demo/status` that never answers leaves `/cases` and Content showing "Loading the page" with no limit. `useLocalCopy` has no timeout. This fails closed, so it is safe, but it is a dead end for the viewer. Should a later row add a timeout that falls back to the card?
+
+Fresh reviewer: Approve 0cd001a5bf98522c35608c73bcc1837c68cee7dd
+Verdict: Approve 0cd001a5bf98522c35608c73bcc1837c68cee7dd (no Important finding)

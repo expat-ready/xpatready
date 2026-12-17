@@ -66,11 +66,12 @@ const textOf = async (p: Page, sel: string) => ((await p.locator(sel).count()) ?
 /** What an address shows once it has drawn: the gate's card or the firm frame's page, or the old frame's picker. */
 async function look(p: Page, address: string) {
   await p.goto(`${BASE}${address}`);
-  await p.locator("[data-sign-in-card], [data-gate-content], [data-person-picker], [data-staff-name]").first().waitFor({ timeout: 30_000 }).catch(() => undefined);
+  // Lead 7 on #7491: a wait fails loudly: `drawn` is false when nothing drew in time, and every caller asserts it.
+  const drawn = await p.locator("[data-sign-in-card], [data-gate-content], [data-person-picker], [data-staff-name]").first().waitFor({ timeout: 30_000 }).then(() => true, () => false);
   await p.waitForTimeout(300);
   const text = await words(p);
   return {
-    address, path: new URL(p.url()).pathname, card: await p.locator("[data-sign-in-card]").count(),
+    address, drawn, path: new URL(p.url()).pathname, card: await p.locator("[data-sign-in-card]").count(),
     goal: await textOf(p, "[data-sign-in-goal]"),
     picker: await p.locator("[data-person-picker]").count(), acting: /Acting as/.test(text), simulated: /\(simulated\)|Simulated/.test(text),
     stored: await p.evaluate(() => localStorage.getItem("xr-actor")), staffName: await textOf(p, "[data-staff-name]"),
@@ -102,7 +103,7 @@ try {
       for (const a of list) {
         const r = await look(p, a);
         ok(`G1 (staging, signed out) ${a}: the firm's sign-in card at the same address, "Sign in to open ${goal}", no simulated person`,
-          r.card === 1 && r.goal === `Sign in to open ${goal}` && r.path === a && r.picker === 0 && !r.acting && !r.simulated && r.stored === null && r.contentHome === 0, r);
+          r.drawn && r.card === 1 && r.goal === `Sign in to open ${goal}` && r.path === a && r.picker === 0 && !r.acting && !r.simulated && r.stored === null && r.contentHome === 0, r);
         if (a === "/cases" || a === "/content") await p.screenshot({ path: join(SHOTS, `g1-${goal.toLowerCase()}-signed-out-1440.png`), fullPage: true });
       }
     }
@@ -120,7 +121,7 @@ try {
       for (const [a, goal] of [["/cases", "Cases"], ["/content", "Content"]] as const) {
         const r = await look(q, a);
         ok(`G1 (the demo status answers ${status}${contentType ? ` ${contentType}` : ""}, signed out) ${a}: the firm's sign-in card, "Sign in to open ${goal}", no simulated person`,
-          r.card === 1 && r.goal === `Sign in to open ${goal}` && r.picker === 0 && !r.acting && !r.simulated && r.stored === null, r);
+          r.drawn && r.card === 1 && r.goal === `Sign in to open ${goal}` && r.picker === 0 && !r.acting && !r.simulated && r.stored === null, r);
       }
       await c.close();
     }
@@ -138,11 +139,11 @@ try {
       used = step(); await p.locator("[data-code-field]").fill(totp(secret, used)); await p.getByRole("button", { name: "Finish set-up" }).click();
     }
     ok("G2 setup: the card's password door asks the Owner to set up an authenticator (a fresh copy)", setUp);
-    await p.locator("[data-staff-name]").first().waitFor({ timeout: 30_000 }).catch(() => undefined);
+    const drawn = await p.locator("[data-staff-name]").first().waitFor({ timeout: 30_000 }).then(() => true, () => false);
     await p.waitForTimeout(800);
     const text = await words(p);
-    const r = { path: new URL(p.url()).pathname, card: await p.locator("[data-sign-in-card]").count(), name: await textOf(p, "[data-staff-name]"), picker: await p.locator("[data-person-picker]").count(), acting: /Acting as/.test(text) };
-    ok(`G2 (staging) signed in on the card at ${at}: the same address opens in the firm's frame (the person's name, no picker, no card)`, r.path === at && r.card === 0 && !!r.name && r.picker === 0 && !r.acting, r);
+    const r = { drawn, path: new URL(p.url()).pathname, card: await p.locator("[data-sign-in-card]").count(), name: await textOf(p, "[data-staff-name]"), picker: await p.locator("[data-person-picker]").count(), acting: /Acting as/.test(text) };
+    ok(`G2 (staging) signed in on the card at ${at}: the same address opens in the firm's frame (the person's name, no picker, no card)`, r.drawn && r.path === at && r.card === 0 && !!r.name && r.picker === 0 && !r.acting, r);
     await p.screenshot({ path: join(SHOTS, "g2-case-after-sign-in-1440.png"), fullPage: true });
     g2 = { close: () => ctx.close(), p };   // kept open: G7 needs this tab's session ended by G3's sign-in elsewhere
   }
@@ -154,17 +155,17 @@ try {
     await typePassword(p, OWNER);
     const code = await p.locator('[data-step="code"]').waitFor({ timeout: 15_000 }).then(() => true, () => false);
     if (code && secret) { await p.locator("[data-code-field]").fill(totp(secret, Math.max(step(), used) + 1)); await p.getByRole("button", { name: "Verify" }).click(); }
-    await p.locator("[data-gate-content]").waitFor({ timeout: 30_000 }).catch(() => undefined);
+    const drawn = await p.locator("[data-gate-content]").waitFor({ timeout: 30_000 }).then(() => true, () => false);
     const text = await words(p);
-    const r = { code, path: new URL(p.url()).pathname, gate: await p.locator("[data-gate-content]").count(), name: await textOf(p, "[data-staff-name]"), home: (await p.locator("[data-gate-home]").count()) ? await p.locator("[data-gate-home]").getAttribute("href") : null, acting: /Acting as/.test(text), demo: await p.getByRole("button", { name: /^Demo/ }).count() };
+    const r = { code, drawn, path: new URL(p.url()).pathname, gate: await p.locator("[data-gate-content]").count(), name: await textOf(p, "[data-staff-name]"), home: (await p.locator("[data-gate-home]").count()) ? await p.locator("[data-gate-home]").getAttribute("href") : null, acting: /Acting as/.test(text), demo: await p.getByRole("button", { name: /^Demo/ }).count() };
     ok("G3 (staging) signed in on the card at /content: /content stays, in the firm's frame, with \"Content is not one of your firm's pages\" and Go to your home",
-      r.code && r.path === "/content" && r.gate === 1 && !!r.name && r.home === "/home" && !r.acting && r.demo === 0 && /Content is not one of your firm's pages/.test(text), r);
+      r.code && r.drawn && r.path === "/content" && r.gate === 1 && !!r.name && r.home === "/home" && !r.acting && r.demo === 0 && /Content is not one of your firm's pages/.test(text), r);
     await p.screenshot({ path: join(SHOTS, "g3-content-after-sign-in-1440.png"), fullPage: true });
     // G4: the Owner, signed in in this tab, types every Content address (each load restores the session, as a person's would).
     for (const addr of CONTENT) {
       const r = await look(p, addr);
       ok(`G4 (staging, the Owner signed in) ${addr}: the firm's frame (their name), Content not offered, no simulated Configuration author`,
-        r.gateContent === 1 && !!r.staffName && r.card === 0 && r.picker === 0 && !r.acting && !r.simulated && r.contentHome === 0 && r.path === addr, r);
+        r.drawn && r.gateContent === 1 && !!r.staffName && r.card === 0 && r.picker === 0 && !r.acting && !r.simulated && r.contentHome === 0 && r.path === addr, r);
     }
     // G6 (break M1): Sign out on a case page never shows the simulated case area, even while the server's sign-out is slow,
     // and stores no simulated person; the card follows at the same address.
@@ -175,10 +176,10 @@ try {
     await p.getByRole("button", { name: "Sign out", exact: true }).first().click();
     let sawPicker = 0, sawSimulated = false;
     for (let i = 0; i < 25; i++) { sawPicker = Math.max(sawPicker, await p.locator("[data-person-picker]").count()); sawSimulated ||= /\(simulated\)|Acting as/.test(await words(p)); await p.waitForTimeout(100); }
-    await p.locator("[data-sign-in-goal]").waitFor({ timeout: 15_000 }).catch(() => undefined);
-    const after = { shown, sawPicker, sawSimulated, goal: await textOf(p, "[data-sign-in-goal]"), path: new URL(p.url()).pathname, stored: await p.evaluate(() => localStorage.getItem("xr-actor")) };
+    const cardBack = await p.locator("[data-sign-in-goal]").waitFor({ timeout: 15_000 }).then(() => true, () => false);
+    const after = { shown, cardBack, sawPicker, sawSimulated, goal: await textOf(p, "[data-sign-in-goal]"), path: new URL(p.url()).pathname, stored: await p.evaluate(() => localStorage.getItem("xr-actor")) };
     ok(`G6 (staging, break M1) Sign out on ${at}, the server slow to answer: never the simulated case area, nothing stored; then "Sign in to open Cases" at the same address`,
-      after.shown && after.sawPicker === 0 && !after.sawSimulated && after.goal === "Sign in to open Cases" && after.path === at && after.stored === null, after);
+      after.shown && after.cardBack && after.sawPicker === 0 && !after.sawSimulated && after.goal === "Sign in to open Cases" && after.path === at && after.stored === null, after);
     await ctx.close();
   }
 
@@ -186,7 +187,7 @@ try {
   // area keeps the case area (its own words on the ended session, QA-1302's keepsPage), never this gate's card in its place.
   if (g2) {
     const p = g2.p;
-    await p.getByRole("link", { name: "Cases", exact: true }).first().click().catch(() => undefined);
+    await p.getByRole("link", { name: "Cases", exact: true }).first().click({ timeout: 15_000 });
     await p.waitForTimeout(3_000);
     const text = await words(p);
     const r = { path: new URL(p.url()).pathname, goal: await textOf(p, "[data-sign-in-goal]"), picker: await p.locator("[data-person-picker]").count(), simulated: /\(simulated\)|Acting as/.test(text), stored: await p.evaluate(() => localStorage.getItem("xr-actor")), ended: /elsewhere|sign in again/i.test(text) };
@@ -200,11 +201,11 @@ try {
   {
     const ctx = await fresh(), p = await ctx.newPage();
     const c = await look(p, "/cases");
-    ok("G5 (local) /cases signed out: the simulated case area as before (the person picker), no sign-in card", c.picker >= 1 && c.card === 0 && c.path === "/cases", c);
+    ok("G5 (local) /cases signed out: the simulated case area as before (the person picker), no sign-in card", c.drawn && c.picker >= 1 && c.card === 0 && c.path === "/cases", c);
     const s = await look(p, "/content");
-    await p.getByRole("link", { name: "Content home" }).first().waitFor({ timeout: 30_000 }).catch(() => undefined);
+    const homeDrawn = await p.getByRole("link", { name: "Content home" }).first().waitFor({ timeout: 30_000 }).then(() => true, () => false);
     const home = await p.getByRole("link", { name: "Content home" }).count();
-    ok("G5 (local) /content: the Content area as before (Content home), no sign-in card", home >= 1 && s.card === 0 && s.gateContent === 0, { ...s, home });
+    ok("G5 (local) /content: the Content area as before (Content home), no sign-in card", homeDrawn && home >= 1 && s.card === 0 && s.gateContent === 0, { ...s, home, homeDrawn });
     await ctx.close();
   }
 } catch (e) {
