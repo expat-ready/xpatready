@@ -38,7 +38,7 @@ Not in this PR, and why:
 * `eslint` on the 10 changed files: exit 0.
 * `module-cards.py pr` (BASE=origin/main): the `Card unchanged:` line passes; its one FAIL is `api/src/MODULE.cases.md: 41 lines, over 40`, a card this PR does not touch, at 41 lines on main too.
 * `npm run typecheck`: exit 1 only for modules missing outside the studio in this lane's install (`ajv`, `@anthropic-ai/sdk` under `../p2` and `../contracts`); no error in a changed file.
-* Tests that name the other old words: none besides the two above (searched `tests/` for every old string; the "(stand-in)" hits are test labels of other suites, not the billing screen-reader text).
+* Tests that name the other old words: `tests/check_pf5s2_billing_browser.ts` also did (found by the fresh reviewer, round 1; my first search typed `Stripe didn.t answer` as a literal string, so it missed): line 101 now expects the row 50 title "Card details may be out of date" and line 180 the row 57 words "Check these: Postal code.". Both fail on main and should pass on this head; not run here (same reason as above). A literal re-search of `tests/` for every other old string finds no other suite (the "Could not load your …" hits are other screens' words).
 
 **Before and after:** words only; nothing moves. Before/after per row is the audit's table, §3c and §3f.
 
@@ -46,7 +46,7 @@ Not in this PR, and why:
 
 **Cost:** US$0; live AI off; no model call.
 
-**Risk:** low. Strings only; no amount, price, tax figure, status or condition changed. A test elsewhere that matched an old string exactly would fail; every old string was searched in `tests/` and the two that matched are updated.
+**Risk:** low. Strings only; no amount, price, tax figure, status or condition changed. A suite that matched an old string exactly would fail: three do (`j_21.ts`, `check_ir2a_sample_ribbon_browser.ts`, `check_pf5s2_billing_browser.ts`), and all three are updated.
 
 **How to revert:** revert this PR.
 
@@ -57,7 +57,7 @@ What could break: nothing that charges or counts money; only what a person reads
 
 **Questions** (each with your recommendation): none open. The tech lead answered all four on this PR (20:29 IST, 17 Dec): the words-only read is done on 319a9b1; rows 42, 43 and 53 go in one follow-up after #7610; the button is "Manage billing"; the grep is narrowed to on-screen text (above). Also asked and done: "(Sample format)" put back on the QST hint.
 
-**Done when:** the 18 lines of `check_copy_c2_billing_words.ts` pass on this head and 16 fail on main (2 are controls); `j_21.ts` and `check_ir2a_sample_ribbon_browser.ts` pass in `pr-suites`; the narrowed grep lists only the 9 hits accounted for above.
+**Done when:** the 18 lines of `check_copy_c2_billing_words.ts` pass on this head and 16 fail on main (2 are controls); `j_21.ts`, `check_ir2a_sample_ribbon_browser.ts` and `check_pf5s2_billing_browser.ts` pass in `pr-suites`; the narrowed grep lists only the 9 hits accounted for above.
 
 Card unchanged: words only; no entry point, table, rule or route changed in either module (the new suite is a copy check, named in this body).
 
