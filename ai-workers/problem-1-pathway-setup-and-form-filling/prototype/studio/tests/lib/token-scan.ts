@@ -39,6 +39,8 @@ const RADIUS_VAR = /--radius(?:-[a-z0-9]+)?\s*:/i;
 /** Raw hex colours in one string: count-hex's pattern, but `_` (a space in Tailwind 4 arbitrary values) also ends a
  *  colour (breaker r1 B1: shadow-[0_0_0_1px_#7c3aed]). */
 const HEX = /(?<![A-Za-z0-9&#-])#(?:[0-9a-fA-F]{8}|[0-9a-fA-F]{6}|[0-9a-fA-F]{3,4})(?![A-Za-z0-9-])/g;
+/** A hex colour written URL-encoded, as in an inline SVG data URI (`fill='%23123456'`; PL-22c part 4 breaker m2). */
+const ENC_HEX = /%23(?:[0-9a-fA-F]{8}|[0-9a-fA-F]{6}|[0-9a-fA-F]{3,4})(?![0-9a-fA-F])/g;
 const keyText = (n: ts.PropertyName | ts.Node, src: ts.SourceFile) => (ts.isComputedPropertyName(n) ? n.expression.getText(src) : n.getText(src)).replace(/^["'`]|["'`]$/g, "");
 const tokenValue = (e: ts.Expression) => (ts.isStringLiteral(e) || ts.isNoSubstitutionTemplateLiteral(e)) && TOKEN_VAR.test(e.text.trim());
 
@@ -62,7 +64,12 @@ export function cssCode(text: string, scss: boolean): string {
  *  run time (`rounded-${s}`, "rounded-" + "md") is not resolved: a code check cannot know its value. */
 export function scanFile(file: string, text: string): { radii: string[]; hex: string[] } {
   const radii: string[] = [], hex: string[] = [];
-  if (/\.s?css$/.test(file)) { scanString(cssCode(text, file.endsWith(".scss")), radii, hex); return { radii, hex }; }
+  // Style sheets: .css and the forms Vite bundles as CSS with nothing installed (.pcss, .postcss); .scss, .sass and .less
+  // also take // line comments. Code: JS and TS in any module form. Any other text (JSON, SVG, HTML: Vite imports them and
+  // Tailwind reads them through @source) is read whole as text (PL-22c part 4 breaker m1).
+  if (/\.(?:css|pcss|postcss)$/.test(file)) { scanString(cssCode(text, false), radii, hex); return { radii, hex }; }
+  if (/\.(?:scss|sass|less)$/.test(file)) { scanString(cssCode(text, true), radii, hex); return { radii, hex }; }
+  if (!/\.(?:[jt]sx?|[cm][jt]s)$/.test(file)) { scanString(text, radii, hex); return { radii, hex }; }
   const src = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true, /\.[jt]sx$/.test(file) ? ts.ScriptKind.TSX : /\.[cm]?js$/.test(file) ? ts.ScriptKind.JS : ts.ScriptKind.TS);
   const walk = (n: ts.Node) => {
     if (ts.isStringLiteral(n) || ts.isNoSubstitutionTemplateLiteral(n) || ts.isTemplateHead(n) || ts.isTemplateMiddle(n) || ts.isTemplateTail(n) || ts.isJsxText(n)) scanString(n.text, radii, hex);
@@ -91,6 +98,7 @@ function scanString(s: string, radii: string[], hex: string[]) {
   for (const m of s.matchAll(CSS_DECL)) if (!TOKEN_VAR.test(m[2].trim().replace(/_/g, " ").replace(/\s*!important$/, ""))) radii.push(m[0]);
   if (RADIUS_VAR.test(s)) radii.push(s.match(RADIUS_VAR)![0]);
   for (const m of s.matchAll(HEX)) hex.push(m[0]);
+  for (const m of s.matchAll(ENC_HEX)) hex.push(m[0]);
 }
 export const offTokenRadii = (file: string, text: string) => scanFile(file, text).radii;
 export const rawHex = (file: string, text: string) => scanFile(file, text).hex.length;
