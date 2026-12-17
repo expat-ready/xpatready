@@ -131,7 +131,7 @@ try {
   await row3.locator("[data-todo-door=sign]").focus(); await p.keyboard.press("Enter");
   const goneMsg = p.locator(`[data-todo-pay-failed="gone"]`); await goneMsg.waitFor({ timeout: 10_000 }).catch(() => undefined);
   await p.waitForFunction((sel) => !document.querySelector(sel), `[data-portal-todo="${caseId}~sign:${q3.id}"]`, { timeout: 15_000 }).catch(() => undefined);
-  await p.waitForTimeout(1_000);
+  await p.waitForTimeout(1_000);   // Flaky-reason: B6 is a fail line about where focus is NOT (never a dead signing page); after the row has gone, 1 s lets a late navigation or focus move happen before it is read, so a regression cannot pass by reading too early
   const focusNow = await p.evaluate(() => document.activeElement?.getAttribute("data-todo-pay-failed") ?? document.activeElement?.tagName ?? null), msg = (await goneMsg.textContent().catch(() => "")) ?? "";
   ok("SIGNB B6 pass: Sign on an agreement replaced since Home loaded: the row goes and To do says it can't be signed here now", had3 === 1 && (await row3.count()) === 0 && msg.includes("Third addendum (Sample)") && msg.includes("can't be signed here now"), { had3, msg });
   ok("SIGNB B6 fail: the page stays on Home with focus on that message, never on a dead signing page", focusNow === "gone" && new URL(p.url()).pathname === "/portal/sample-firm", { focusNow, url: p.url() });

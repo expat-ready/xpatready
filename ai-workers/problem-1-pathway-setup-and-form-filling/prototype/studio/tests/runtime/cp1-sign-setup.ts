@@ -7,7 +7,7 @@ import { cp1Family, REP } from "./cp1-family.ts";
 
 export const SIGN_LINK = /\/sign\/([0-9a-f]{32}\.[A-Za-z0-9_-]{43})/;
 export const sha = (s: string) => createHash("sha256").update(s).digest("hex");
-const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
+const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));   // Flaky-reason: a poll, not a fixed wait: the staff send queues its email on the jobs runner, so setup polls the fake inbox (250 ms, 15 s cap) for the link whose sha256 is the request's signer
 
 export async function signSetup(F: Awaited<ReturnType<typeof cp1Family>>) {
   const { sql, api, caseId, BASE, run } = F;

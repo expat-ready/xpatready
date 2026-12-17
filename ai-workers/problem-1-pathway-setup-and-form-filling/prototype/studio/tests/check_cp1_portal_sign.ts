@@ -40,7 +40,7 @@ const { ok, summary } = recorder();
 
 const PORT = Number(process.argv[2] ?? 4436), DBNAME = process.argv[3] ?? "xr_studio_cp1sg";
 if (PORT === 4400 || DBNAME === "xr_studio_demo") { console.log("refused: never the demo on :4400"); process.exit(2); }
-const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
+const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));   // Flaky-reason: a poll, not a fixed wait: the fake signing page posts its signed webhook to the API out of band, so the test polls the signer row (250 ms, 10 s cap) until signed_at is set
 
 try {
   const F = await cp1Family(PORT, DBNAME, "sign");
