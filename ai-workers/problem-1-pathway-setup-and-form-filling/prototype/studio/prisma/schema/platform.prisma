@@ -196,6 +196,10 @@ model PlatformPlan {
   monthlyPriceCents  Int?     @map("monthly_price_cents")
   yearlyPriceCents   Int?     @map("yearly_price_cents")
   currency           String   @default("CAD") @db.Char(3)
+  /// PRICING-APPLY (P-1044): prepared applications included a month; null = not set (no line on /pricing).
+  includedApplications Int?   @map("included_applications")
+  /// PRICING-APPLY (P-1044): one prepared application above the allowance, cents in the plan's currency; null = not set.
+  overagePriceCents  Int?     @map("overage_price_cents")
   stripeMonthlyPrice String?  @map("stripe_monthly_price_id")
   stripeYearlyPrice  String?  @map("stripe_yearly_price_id")
   active             Boolean  @default(true)

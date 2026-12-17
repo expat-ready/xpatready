@@ -6,7 +6,8 @@ import { z } from "zod";
 const Price = z.object({ amountCents: z.number(), currency: z.string(), interval: z.string() }).nullable();
 export const Plans = z.object({
   plans: z.array(z.object({ code: z.string(), name: z.string(), seatsLimit: z.number().nullable(), trialDays: z.number(), monthly: Price, yearly: Price,
-    limits: z.array(z.object({ metric: z.string(), limit: z.number().nullable() })).default([]) })),
+    limits: z.array(z.object({ metric: z.string(), limit: z.number().nullable() })).default([]),
+    includedApplications: z.number().nullable().default(null), overage: z.object({ amountCents: z.number(), currency: z.string() }).nullable().default(null) })),
   pricesAvailable: z.boolean(), taxNote: z.string(), defaultPlan: z.string(), defaultPeriod: z.enum(["MONTHLY", "YEARLY"]),
   terms: z.array(z.object({ id: z.string(), kind: z.string(), version: z.string(), url: z.string() })),
   formStamp: z.string(),
