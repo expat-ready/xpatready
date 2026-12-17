@@ -212,7 +212,7 @@ try {
   const ok200 = await call("GET", `/api/platform/firm-export/${await fresh()}/download`, await signIn("user-R"));
   ok("PF-11 DW8 pass: an open download still answers 200 after the change (zip read before the transaction)", ok200.status === 200 && new PizZip(ok200.bytes!).file("README.txt") !== null, ok200.status);
   const lost = await fresh(), lostKey = sql(`select file_key from platform_firm_export where id = '${lost}'`);
-  await jobs.cancel(`firm-export:${lost}:expire`); sql(`update platform_firm_export set expires_at = now() - interval '1 day' where id = '${lost}'`);
+  await jobs.cancel(`firm-export:${lost}:expire`); sql(`update platform_firm_export set expires_at = '${new Date(fc.now().getTime() - 86400000).toISOString()}' where id = '${lost}'`);   // the sweep reads the fake clock, so the overdue date is on it too (was the database's now(): failed once the real day passed the fake one, 17 Dec)
   holds.on = true; const heldSweep = await svc.sweep(); holds.on = false;
   ok("PF-11 DW8 fail (m2): an export whose expiry job never came is expired by the sweep; under a hold its zip is kept", st(lost) === "EXPIRED" && !!(await files.get(FIRM_A, lostKey)) && heldSweep.expired === 1 && heldSweep.deleted === 0, heldSweep);
   const swept = await svc.sweep();
