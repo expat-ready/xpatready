@@ -36,8 +36,9 @@ Cost: US$0 (no model call, live AI off). Context share: about a third.
 
 ## Questions for the tech lead
 1. **The Film 1 walk's video in a cloud session:** every scene passes, but the cloud image has ffmpeg-1011 where Playwright wants 1013, so no video is written. Recommended: count the 12 scene verdicts as the walk for lane PRs, and record the video on the Mac (or after the image updates). Also: a fresh cloud session must run `product/tools/cloud-setup.sh` first; without it the golden story fails ("IMM 0008 is not in the library", F8's symptom), which this lane hit before running it.
-2. `module-cards.py tree` fails on main already (`api/src/MODULE.cases.md` 41 lines; `web/src/runtime/MODULE.rows/IR-6.md` names `styles/index.css` from the wrong folder): not this PR's; for the row owners.
+2. `module-cards.py tree` fails on main with **39 findings in 37 files** (the first report here named two; that was wrong). On the tech lead's ask (Lead 11 via Desk 5), they are logged as **QA-1400** in `qa/BUGS.md` on this branch, numbered clear of #7620's QA-1369 to QA-1396; the Lead may renumber it. This PR's own fragment `web/src/components/MODULE.rows/UI-1a.md` had the same path fault, and it is fixed here: with this branch, `tree` prints exactly main's 40 FAIL lines (39 findings and the summary), none of them new.
 
+Records: `qa/BUGS.md` gains QA-1400 (the tech lead's ask; a lane does not write BUGS.md otherwise).
 Card unchanged: the frozen lines of `web/src/MODULE.md` and `components/MODULE.md` are untouched; this PR's items are in `MODULE.rows/UI-1a.md` beside each.
 Docs read: none (no library lookup; Tailwind 4.3.1 behaviour read from the built CSS).
 
