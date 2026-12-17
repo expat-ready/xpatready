@@ -247,6 +247,31 @@ try {
     await shot(p, "f-sales-refused-case-deep-link");
     await ctx.close();
   }
+
+  // G (review I1): "My cases" is the case officer's own open cases, never the firm's. Every seeded role holds view.all, so
+  // the list must not lean on it: the officer is taken off one case's team (its open team rows end, this copy's own
+  // database) and signs in from the front door; that case leaves My cases, and the list is exactly their own open cases
+  // (client's file owner or an open team row), newest first, at most 5. Fail side on main: the firm's cases.
+  {
+    const { sql } = client(PORT, `xr_studio_${NAME}`);
+    const me = `(select id::text from platform_staff where actor_id = '${WHO.officer}' union select '${WHO.officer}')`;
+    sql(`update case_team_member set ended_at = now(), ended_by = 'user-R', end_reason = 'SIGNIN-LANDING test: off the team' where case_id = '${caseId}' and ended_at is null and user_id in ${me}`);
+    const number = sql(`select case_number from runtime_case where id = '${caseId}'`);
+    const ownerOfFile = sql(`select count(*) from runtime_case c join case_client o on o.id = c.client_id where c.id = '${caseId}' and o.file_owner in ${me}`) !== "0";
+    const expected = sql(`select c.case_number from runtime_case c where c.status = 'OPEN' and (exists (select 1 from case_client o where o.id = c.client_id and o.file_owner in ${me})
+      or exists (select 1 from case_team_member t where t.case_id = c.id and t.ended_at is null and t.user_id in ${me})) order by c.created_at desc, c.id desc limit 5`).split("\n").filter(Boolean);
+    const ctx = await fresh(), p = await ctx.newPage();
+    await p.goto(`${BASE}/`);
+    await p.locator("[data-door-sign-in]").first().click();
+    await standIn(p, "officer"); await settled(p);
+    await p.locator('[data-home-role="cases"] [data-home-case], [data-home-role="cases"] p').first().waitFor({ timeout: 15_000 }).catch(() => undefined);
+    const shown = await p.locator('[data-home-role="cases"] [data-home-case]').evaluateAll((els) => els.map((e) => e.getAttribute("data-home-case") ?? ""));
+    const r = { number, ownerOfFile, shown, expected };
+    ok(`G "My cases" lists the case officer's own open cases only: off ${number}'s team, ${number} is not shown; the list is exactly their own open cases`,
+      !ownerOfFile && !shown.includes(number) && JSON.stringify(shown) === JSON.stringify(expected), r);
+    await shot(p, "g-officer-my-cases-own-only");
+    await ctx.close();
+  }
 } catch (e) {
   fail++; console.log(`FAIL  SIGNIN-LANDING: the check stopped — ${String((e as Error).stack ?? e).slice(0, 1200)}`);
 } finally {

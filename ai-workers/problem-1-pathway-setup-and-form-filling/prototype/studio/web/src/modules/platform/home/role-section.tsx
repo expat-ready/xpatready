@@ -2,7 +2,7 @@
 // starts with their own work: the Owner sees the firm at a glance (cases, open leads, leads nobody owns), the front
 // office (the Sample firm's "Sales" person: Admin, no case role) their leads, a case officer or case manager their cases.
 // Billing / Finance and Read only keep Home as it was (no section). Reads only what the Cases and Leads pages already read
-// (GET /api/runtime/cases, GET /api/front-office/leads); the server decides what each person sees (caseScope, the leads
+// (GET /api/runtime/cases, with mine=1 for My cases: the person's own open cases; GET /api/front-office/leads); the server decides what each person sees (caseScope, the leads
 // views). A count shows at most 100 ("100+"). Hooks for the checks: data-home-role="owner|sales|cases", data-home-figure.
 import * as React from "react";
 import { Link } from "react-router-dom";
@@ -25,8 +25,8 @@ export function homeRoleOf(roles: readonly string[]): HomeRole | null {
 
 const CAP = 100;
 type CaseRow = { id: string; case_number: string; reference: string | null; combination: string; client_name: string | null };
-const useCases = (take: number) => useQuery({ queryKey: ["pf", "home", "role-cases", take], retry: noRetryOnHold,
-  queryFn: async () => (await api<{ cases: CaseRow[] }>(`/runtime/cases?take=${take}`)).cases });
+const useCases = (take: number, mine = false) => useQuery({ queryKey: ["pf", "home", "role-cases", take, mine], retry: noRetryOnHold,
+  queryFn: async () => (await api<{ cases: CaseRow[] }>(`/runtime/cases?take=${take}${mine ? "&mine=1" : ""}`)).cases });
 const useLeads = (view: "all" | "mine" | "unassigned", on = true) => useQuery({ queryKey: ["fo", "leads", view], enabled: on, retry: noRetryOnHold,
   queryFn: async () => LeadRows.parse(await staffApi(`/front-office/leads?view=${view}`)) });
 const count = (n: number) => (n >= CAP ? `${CAP}+` : String(n));
@@ -88,7 +88,7 @@ function SalesLeads({ me }: { me: Me }) {
 
 const SHOWN = 5;
 function MyCases() {
-  const q = useCases(SHOWN + 1);
+  const q = useCases(SHOWN + 1, true);   // mine=1: the person's own open cases, never the whole firm's (review I1)
   const rows = q.data ?? [];
   if (useHeld(q.error)) return null;
   return (
