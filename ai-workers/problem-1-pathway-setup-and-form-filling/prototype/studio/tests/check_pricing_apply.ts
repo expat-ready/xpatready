@@ -22,7 +22,7 @@ import { join } from "node:path";
 import { chromium, type Page } from "playwright";
 import { recorder } from "./runtime/api.ts";
 import launchLib from "../acceptance/lib/launch-options.cjs";
-import { included, LIMITS_SAMPLE } from "../web/src/modules/platform/signup/pricing-included.ts";
+import { included, limitsSample } from "../web/src/modules/platform/signup/pricing-included.ts";
 const { default: AxeBuilder } = createRequire(import.meta.url)("@axe-core/playwright") as typeof import("@axe-core/playwright");
 
 const NAME = process.argv[2] ?? "screens_pricing", PORT = Number(process.argv[3] ?? 4598), DBNAME = `xr_studio_${NAME}`, BASE = `http://localhost:${PORT}`;
@@ -100,7 +100,7 @@ try {
   // are Sample, not P-1044's: one note under the plans says so, outside every card, naming no price.
   const limitsNote = (await p.locator("[data-limits-sample]").allInnerTexts()).join("|");
   ok(`PA4 (review I2): one note under the plans labels the limits Sample, not the prices ("${limitsNote}")`,
-    limitsNote === LIMITS_SAMPLE && (await p.locator("[data-plan] [data-limits-sample]").count()) === 0 && !/price/i.test(limitsNote), limitsNote);
+    limitsNote === limitsSample(false) && (await p.locator("[data-plan] [data-limits-sample]").count()) === 0 && !/price/i.test(limitsNote), limitsNote);
 
   // --------------------------------------------------------------------------------------------- PA5: from the table
   ok("PA5 fail first (P-606): before the change the page does not show 41 prepared applications", !c0.some((c) => c.items.some((t) => t.includes("41 prepared"))));

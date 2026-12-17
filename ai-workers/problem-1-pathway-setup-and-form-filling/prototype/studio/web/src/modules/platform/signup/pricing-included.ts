@@ -42,4 +42,5 @@ export const plainPlanName = (name: string) => name.replace(/\s*\(Sample\)\s*$/,
 
 /** Review r1 I2 (AGENTS rule 4): the limits on the cards that P-1044 did not set are Sample: the above-10 band's user
  *  edge (a Proposal in AIW-D142) and the case and storage limits. One note under the plans, never on a price. */
-export const LIMITS_SAMPLE = "Case and storage limits, and the user limit of the top band, are Sample.";
+export const limitsSample = (recording: boolean): string | null =>
+  recording ? null : "Case and storage limits, and the user limit of the top band, are Sample.";
