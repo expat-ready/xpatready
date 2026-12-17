@@ -106,8 +106,8 @@ Order: IA-0 → IA-1 → IA-2 → IA-3 → IA-4 (Film 1) → IA-5 → IA-6 → I
 * **Q1 (P-1051):** Settings › Import as the path for last year's clients and matters. **Recommended: yes** (above).
 * **Q2:** "Pipeline" and "Prospects" name one thing; the menu says Prospects, the page says Pipeline. **Recommended: Prospects everywhere**, with Board and List as its two views.
 * **Q3:** Reports' trend charts need new reads (by week, by month). **Recommended: in IA-6**, charts drawn with the existing chart-free bars (no new library; STANDARDS §1 gate not needed) or the gate for a chart package as a separate row.
-* **Q5:** how early the walk starts. **Recommended: about 6 weeks before the showing, a slice a day**, so Reports can compare December with November and sparklines have weeks; with only 10 working days, Reports says "No November records to compare" on leads and money (`reports.md` item 6).
 * **Q4:** which combinations are released on **staging** (the local copy offers Express Entry, Outside Canada study permit, Spouse or partner, Visitor visa, LMIA inside Canada). **Recommended:** release the same five on staging before the walk, so the case mix in §2 is possible.
+* **Q5:** how early the walk starts. **Recommended: about 6 weeks before the showing, a slice a day**, so Reports can compare December with November and sparklines have weeks; with only 10 working days, Reports says "No November records to compare" on leads and money (`reports.md` item 6).
 
 ## 6. Founder's look (P-1052, as relayed)
-The desk shows the founder `design/mockups/<screen>-1440.png` per screen in the order of §3; he OKs or changes each one. A change goes back into that screen's file as a dated line under its item 2 before any IA PR starts.
+The desk shows the founder `design/mockups/<screen>-1440.png` per screen in the order of §3; the founder OKs or changes each one. A change goes back into that screen's file as a dated line under its item 2 before any IA PR starts.
