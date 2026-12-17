@@ -23,6 +23,7 @@ The staff sign-in card gets "Continue with Google" (and "Continue with Microsoft
 * **Blind check:** the Profile row removed → the check stops at the Link button (34 / 35); the `not_linked` sentence changed → 2 named tests fail (43 / 45); restored and rebuilt. The first push's blind check stands (28 / 32).
 * **Words equal the server's:** the page's 13 sentences against part b's `SOCIAL_WORDS` at `4ef0939c` (11 literal sentences equal; `firm_locked` and `firm_closed` are the server's shared FIRM_LOCKED / FIRM_CLOSED, compared before). Once part b is merged the check compares them itself.
 * `tsc -p web/tsconfig.json --noEmit`: no errors.
+* Pages this changes, their own browser suites on isolated copies (`isolated.sh … PLATFORM_IDENTITY=local`): `check_pf6_staff_browser` (Security) **93 / 93**, `check_pf4bp_passkey_list_browser` (Profile) **22 / 22**. `run-suites.sh --changed` selects 411 suites: too many for one session; CI's `pr-suites` runs them when the PR is marked ready.
 * Screenshots written by the check: `profile-link-google.png`, `security-sign-in-providers.png` (git-ignored, as before).
 
 ## Founder question (as in part b; open, never blocking)
