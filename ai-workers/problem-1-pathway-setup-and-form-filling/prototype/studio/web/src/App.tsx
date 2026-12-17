@@ -127,7 +127,7 @@ function Shell() {
     // P-125 (founder, 27 Oct): the menu in setup order: names first (the one place they enter), then the combinations,
     // then what waits for a second person.
     { to: "/structure", label: "Program structure", icon: ListTree },
-    { to: "/content", label: "Immigration programs", icon: Layers, match: (p: string) => p.replace(/\/+$/, "") === "/content" || p.startsWith("/c/") },
+    { to: "/content", label: "Content", icon: Layers, match: (p: string) => p.replace(/\/+$/, "") === "/content" || p.startsWith("/c/") },
     { to: "/review", label: "To review", icon: Inbox, badge: queue.data?.counts.needs || undefined },
     { to: "/library/fields", label: "Fields", icon: Database },
     { to: "/library/sections", label: "Sections", icon: Boxes },
@@ -213,7 +213,7 @@ function Shell() {
         <Route path="/ai/:batchId" element={<AiBatchPage />} />
         <Route path="/releases" element={<ReleasesPage />} />
         <Route path="/activity" element={<ActivityPage />} />
-        <Route path="*" element={<NotFoundBody back={{ to: "/content", label: "Back to Immigration programs" }} />} />
+        <Route path="*" element={<NotFoundBody back={{ to: "/content", label: "Back to Content" }} />} />
       </Routes></React.Suspense>}
     </Frame>
   );

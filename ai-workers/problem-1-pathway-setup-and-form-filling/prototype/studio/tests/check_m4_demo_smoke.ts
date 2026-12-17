@@ -4,7 +4,7 @@
 // purpose, it fails and names that screen. The breaks are made by a small proxy in front of the copy, so the walk and the
 // app are the ones that ship: (1) the case page's own read answers a case with no body (the page crashes) → "Case page";
 // (2) the forms read answers 500 (Prepare application shows its error) → "Forms", the case page itself still passing;
-// (3) the web app's script is missing (every page blank) → the first screen, "Immigration programs"; (4) a read of the
+// (3) the web app's script is missing (every page blank) → the first screen, "Content"; (4) a read of the
 // case page answers 404 (no script error, no 5xx: only the page's own error notice says so) → "Case page", "the page
 // shows" (review M1); (5) the database down → "Health"; (6) a copy that accepts and never answers → "Health" within the
 // wait (review M2). No button is pressed, live AI is off; US$0, no model call.
@@ -65,7 +65,7 @@ try {
   console.log(a.out.trim().split("\n").map((l) => `      ${l}`).join("\n"));
   ok("M4 pass: on main's finished story the walk passes (exit 0)", a.code === 0 && /SMOKE PASS/.test(a.out), tail(a.out));
   ok("M4 pass: it walked every screen of the journey by role (health, programs, cases, the story's case, its forms, the client's questionnaire)",
-    ["PASS  Health", "PASS  Immigration programs", "PASS  Cases (/cases)", "PASS  Case page", "PASS  Forms (Prepare application on SAMPLE-VV-FAMILY-1)", "PASS  Client questionnaire"].every((x) => a.out.includes(x)), tail(a.out));
+    ["PASS  Health", "PASS  Content", "PASS  Cases (/cases)", "PASS  Case page", "PASS  Forms (Prepare application on SAMPLE-VV-FAMILY-1)", "PASS  Client questionnaire"].every((x) => a.out.includes(x)), tail(a.out));
   ok("M4: the walk adds under 3 minutes to the demo update", a.s < 180, `${a.s} s`);
   ok("M4: the walk's pages wrote nothing (read-only)", !/write\(s\)/.test(a.out), a.out.match(/NOTE  the pages made.*/)?.[0]);
 
@@ -87,7 +87,7 @@ try {
 
   mode = "bundle";
   const b = await smoke(via);
-  ok("M4 fail (the web app's script missing): the walk fails at the first screen, Immigration programs", b.code === 1 && /SMOKE FAIL: broke at Immigration programs/.test(b.out), tail(b.out));
+  ok("M4 fail (the web app's script missing): the walk fails at the first screen, Content", b.code === 1 && /SMOKE FAIL: broke at Content/.test(b.out), tail(b.out));
 
   mode = "notice";
   const n = await smoke(via);

@@ -3,7 +3,7 @@
 // saved AI answer for its trail it loads it at US$0 by itself (M1); without one nothing runs until the person clicks
 // "Find forms with AI", whose offer names the usual and the worst cost (founder: wait for a click). The one guard (M3)
 // refuses a retired name, a name under a retired one and a name under a waiting change, with the same words on the
-// Program structure row, the Immigration programs card and the API (409). The New combination page's two endpoints are
+// Program structure row, the Content card and the API (409). The New combination page's two endpoints are
 // gone (M2). canada.ca is the recorded copies and the AI is tests/fixtures/fake-launch.mjs (isolated copy only): US$0.
 //   zsh studio/tools/isolated.sh screens_s3 4436 start STUDIO_AI_LIVE=approved STUDIO_FAKE_LAUNCHER=ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/tests/fixtures/fake-launch.mjs && tsx studio/tests/check_w1_start_setup.ts 4436 xr_studio_screens_s3
 import { execFileSync } from "node:child_process";
@@ -116,7 +116,7 @@ const card = async (key: string) => ((await call("GET", "/catalogue?pathway=INDI
   const del = r.body;
   r = await call("POST", "/combinations/start", { nodeKey: oldCat });
   const rowW = (await nodes()).find((n) => n.key === oldCat), cardW = await card(oldCat);
-  ok("M3 fail: a name under a waiting deletion can't start setup (409); the Program structure row and the Immigration programs card say the same", del.status === "WAITING" && r.status === 409 && r.body.detail === `Can't start setup: a change to "Old visits (test)" waits for a second person. Withdraw it, or wait for the decision.` && rowW?.combination?.startWhy === r.body.detail && cardW?.startWhy === r.body.detail, { status: r.status, detail: r.body.detail, row: rowW?.combination?.startWhy, card: cardW?.startWhy });
+  ok("M3 fail: a name under a waiting deletion can't start setup (409); the Program structure row and the Content card say the same", del.status === "WAITING" && r.status === 409 && r.body.detail === `Can't start setup: a change to "Old visits (test)" waits for a second person. Withdraw it, or wait for the decision.` && rowW?.combination?.startWhy === r.body.detail && cardW?.startWhy === r.body.detail, { status: r.status, detail: r.body.detail, row: rowW?.combination?.startWhy, card: cardW?.startWhy });
   await call("POST", `/library/changes/${del.id}/withdraw`, { note: "Kept (Sample)." });
   r = await call("POST", "/combinations/start", { nodeKey: oldCat });
   const cardOk = await card(tv);

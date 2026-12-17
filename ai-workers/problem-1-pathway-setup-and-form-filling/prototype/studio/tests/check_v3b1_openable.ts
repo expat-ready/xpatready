@@ -120,7 +120,7 @@ async function openDialog(p: Page) {
       await p.keyboard.press("Escape");
       // None ready: every other release is answered not startable too (the list is stubbed for this one state, with the
       // server's own row for this combination; the server rule itself is B1-7 to B1-9).
-      await p.route("**/api/runtime/openable", (q) => q.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(l.rows.map((x) => x.startable ? { ...x, startable: false, items: 1, why: `"${x.combination}" is not ready for new cases: 1 item to fix in Immigration programs, by the people who set it up. Cases already open are not affected.` } : x)) }));
+      await p.route("**/api/runtime/openable", (q) => q.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(l.rows.map((x) => x.startable ? { ...x, startable: false, items: 1, why: `"${x.combination}" is not ready for new cases: 1 item to fix in Content, by the people who set it up. Cases already open are not affected.` } : x)) }));
       d = await openDialog(p);
       ok("C6.1-B1-13 fail (browser): with no release ready there is no combination list and Open case is disabled, saying why", !(await d.getByLabel("Combination (released)").count()) && await d.getByRole("button", { name: "Open case" }).isDisabled() && (await d.getByRole("button", { name: "Open case" }).getAttribute("title")) === "No released combination is ready for new cases yet" && await d.getByText("No released combination is ready for new cases yet").isVisible());
       const posts: string[] = []; p.on("request", (q) => { if (q.method() === "POST" && q.url().endsWith("/api/runtime/cases")) posts.push(q.url()); });
