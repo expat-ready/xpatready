@@ -12,7 +12,7 @@ Shared rules G1-G15 and the demo firm: `README.md`. Frame: UI-SHELL-POLISH (unch
 ## 2. Organisation
 Sections in this order (no tabs: Home is one scan, EXPERIENCE §2.2):
 1. **Page header:** "Good morning" is not used (it ages badly in films); title "Home", purpose line "What needs you today, and how the firm is doing." Actions: Add a lead · **Open a case**.
-2. **At a glance** (one row of 4 stat cards, each a link to the filtered list it counts): Leads not yet taken · Consultations this week · Cases at risk · Invoices overdue. Each card: label, number at the shell's stat size (24 px, on its checked list), one muted line of change ("5 arrived since Monday"). Role-aware: a case officer sees My cases · Due this week · Documents to check · Waiting on clients.
+2. **At a glance** (one row of 4 stat cards, each a link to the filtered list it counts): Leads not yet taken · Bookings this week · Cases at risk · Invoices overdue. Each card: label, number at the shell's stat size (24 px, on its checked list), one muted line of change ("5 arrived since Monday"). Role-aware: a case officer sees My cases · Due this week · Documents to check · Waiting on clients.
 3. **Two columns (2/3 + 1/3):**
    * Left, **Needs you** (card): the person's own work, grouped by kind with a count each: Tasks due (Overdue first, then Today), Reviews waiting (filings to review), Documents to check, Retainers to send. Max 8 rows, then "See all 9 in Tasks" (the number is Tasks' "Mine" count, G9). Each row: what, on whom (client name), due in words, one action button ("Review", "Open").
    * Left, **Today** (card): today's consultations and meetings from Bookings (time, person, type, Join or Open).
@@ -31,8 +31,8 @@ Cards (not a list page). Stat cards are links (whole card clickable, focus ring)
 |---|---|
 | Title / purpose | Home · What needs you today, and how the firm is doing. |
 | Actions | Add a lead · Open a case |
-| Stat cards | Leads not yet taken · Consultations this week · Cases at risk · Invoices overdue |
-| Stat tooltips | "Leads that no one has taken yet." · "Consultations booked from Monday to Sunday." · "Open cases with a deadline in the next 14 days that are not ready to file." · "Invoices past their due date and not fully paid." |
+| Stat cards | Leads not yet taken · Bookings this week · Cases at risk · Invoices overdue |
+| Stat tooltips | "Leads that no one has taken yet." · "Consultations, calls and document reviews booked from Monday to Sunday." · "Open cases with a deadline in the next 14 days that are not ready to file." · "Invoices past their due date and not fully paid." |
 | Needs you groups | Overdue · Due today · Reviews waiting · Documents to check · Retainers to send |
 | Needs you empty | Nothing needs you yet · When work is assigned to you or a deadline comes near, it shows here. |
 | Today | Today · Your consultations and meetings. Empty: "No meetings today." + link "Open your calendar" |
@@ -42,7 +42,7 @@ Cards (not a list page). Stat cards are links (whole card clickable, focus ring)
 | Retired | "Nothing needs you right now. Deadline reminders on your cases show here when in-app reminders are on in your notification settings." (a locator sentence, G5) |
 
 ## 6. Demo content (Maple & Harbour, Thu 17 Dec, Owner signed in; README §2 cast)
-At a glance: **4** leads not yet taken (5 arrived since Monday) · **11** consultations this week · **3** cases at risk · **5** invoices overdue ($6,450, oldest 9 days). Needs you: 2 overdue (Rohan Patel's police certificate chase; Northline Software's job-offer letter), 3 due today (review IMM 5532 for Wei Ling Tan; remind the Okafor family about their retainer; call back Grace Adeyemi), 2 reviews waiting (Kiran Raman's visitor visa; Ana Costa's Express Entry), 1 document to check. Today: 3 (09:30 Amira Haddad paid consultation, video; 11:00 Chen family document review, Toronto office; 15:00 Lucas Moreau free call, phone). Firm ready: 7 of 7 (collapsed). Recent activity, newest first: new lead by web form (Mateo Silva, 08:42), submission recorded (Raman family, 08:10), payment received (Chen family, yesterday), retainer signed (Zara Ahmed, 15 Dec), document uploaded by a client (Wei Ling Tan, 15 Dec), case opened (Zara Ahmed, 15 Dec).
+At a glance: **4** leads not yet taken (5 arrived since Monday) · **11** bookings this week (consultations, calls and document reviews) · **3** cases at risk · **5** invoices overdue ($6,450, oldest 9 days). Needs you: 2 overdue (Rohan Patel's police certificate chase; Northline Software's job-offer letter), 3 due today (review IMM 5532 for Wei Ling Tan; remind the Okafor family about their retainer; call back Grace Adeyemi), 2 reviews waiting (Kiran Raman's visitor visa; Nadia Kaur's Express Entry), 1 document to check. Today: 3 (09:30 Amira Haddad paid consultation, video; 11:00 Chen family document review, Toronto office; 15:00 Lucas Moreau free call, phone). Firm ready: 7 of 7 (collapsed). Recent activity, newest first: new lead by web form (Mateo Silva, 08:42), submission recorded (Raman family, 08:10), payment received (Chen family, yesterday), retainer signed (Zara Ahmed, 15 Dec), document uploaded by a client (Wei Ling Tan, 15 Dec), case opened (Zara Ahmed, 15 Dec).
 
 **Path that creates it (the desk; README §2 days 1-10):**
 1. Days 1: walk "Get your firm ready" to 7 of 7 from Home (each item opens its own page; finish it; Home ticks it).

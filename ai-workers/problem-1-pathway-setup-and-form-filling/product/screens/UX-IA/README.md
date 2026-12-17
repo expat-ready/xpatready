@@ -63,7 +63,7 @@ Row UX-IA-PER-SCREEN · Item R1.80 (production look) · stage DESIGN, **no app c
 | … open by stage (the firm's own stage names, set in Settings) | Consultation booked 5 ($15,100) · Consultation held 4 ($11,600) · Retainer sent 4 ($14,000); **open value $40,700** | Prospects board |
 | Retainers sent | **10** = 6 signed + 4 waiting (the lost prospect never got one) | Retainer pages |
 | Won = **retainer signed** (one event: signing makes the client and opens the case, challenge 7) | **6, $20,200** | Board's Won column; Reports Sales |
-| Bookings, 1-17 Dec | **26**: 19 held, 2 no-show, 5 still to come (3 today, 2 Friday); 12 of them made by leads themselves through the booking link in the first reply (they attach to the lead, no new lead) | Bookings; Home "Consultations this week 11 · 3 today" |
+| Bookings, 1-17 Dec | **26**: 19 held, 2 no-show, 5 still to come (3 today, 2 Friday); 12 of them made by leads themselves through the booking link in the first reply (they attach to the lead, no new lead) | Bookings; Home "Bookings this week 11 · 3 today" |
 | Clients | **56** (52 people, 4 companies) = 48 imported (46 people, 2 companies) + 6 won + 2 new employers | Clients "All 56 · Companies 4" |
 | … with an open case | **34** | Clients "With open cases 34" |
 | Cases open | **41** = 30 imported open matters (24 for people, 6 worker cases of the 2 imported employers) + 6 from won prospects + 5 new worker cases (2 new employers) | Cases "All open 41" |
@@ -73,12 +73,12 @@ Row UX-IA-PER-SCREEN · Item R1.80 (production look) · stage DESIGN, **no app c
 | Cases closed this year | **23** (approved 20, refused 2, withdrawn 1): imported, then each decision recorded on its case (Import starts a decided matter at Submitted, see step 2) | Cases Closed view |
 | Employers | **4** companies, **11** worker cases (Northline Software 3, Harbourview Construction 3, Lakeshore Foods 3, Bayview Clinics 2) | Employers |
 | Tasks | Owner's own **9** (2 overdue, 3 due today); 2 unassigned; 31 open in the firm | Tasks "Mine 9"; Home "See all 9 in Tasks" |
-| Money, 1-17 Dec | billed **$47,850**, collected **$39,200**, **5** overdue **$6,450** (oldest 9 days: invoices date from 1 Dec, 7-day terms), $2,200 sent and not yet due | Money › Invoices; Home; Reports Money |
+| Money, 1-17 Dec | billed **$47,850**, collected **$39,200**, **5** overdue **$6,450** (oldest 9 days: invoices date from 1 Dec, 7-day terms; retainer instalments are due on the retainer's own schedule, e.g. Priya Raman's INV-0021 due 24 Dec), $2,200 sent and not yet due | Money › Invoices; Home; Reports Money |
 | Complaints this year | **2**: one closed in 12 days, one open and acknowledged (both raised in the walk) | Complaints |
 | Unmatched emails | **3** waiting to be filed | Unmatched emails |
 | Team | Owner + 5 active, 1 deactivated (6 invited over the walk) | Settings › Team |
 
-**The cast (one state per name; a name appears only where its state allows, challenge 1).** Staff: Hannah Clarke (Owner, licensed consultant), Lucía Torres (licensed consultant), Arjun Mehta and Daniel Osei (case officers), Wei Chen (front office), Grace Mensah (billing).
+**The cast (one state per name; a name appears only where its state allows, challenge 1).** Client codes and case numbers follow the order things were opened (CL-00049 on 1 Dec … CL-00056 on 15 Dec; C-2026-00041 … -00052); invoices are numbered from INV-0001 on 1 Dec. Staff: Hannah Clarke (Owner, licensed consultant), Lucía Torres (licensed consultant), Arjun Mehta and Daniel Osei (case officers), Wei Chen (front office), Grace Mensah (billing).
 | Name | Is | State on 17 Dec |
 |---|---|---|
 | Mateo Silva | lead, Express Entry, web form | Not taken, arrived today 08:42 |
@@ -99,12 +99,13 @@ Row UX-IA-PER-SCREEN · Item R1.80 (production look) · stage DESIGN, **no app c
 | Ivan Kovac · Carmen Ruiz (15 days, stuck) · Hugo Martin | prospects | Retainer sent (EE $3,500 · Spouse $4,200 · Visitor $1,500, not viewed yet) |
 | Priya Raman (Raman family: Priya, spouse Kiran, children Anika 9 and Dev 6) | won 1 Dec ($4,400) → client CL-00049, case C-2026-00041 Visitor visa, opened 2 Dec | 3 of 4 filings submitted, the 4th (Kiran) Ready for review, deadline Fri 18 Dec; $1,250 invoice sent 10 Dec, due 24 Dec |
 | Wei Ling Tan | won 3 Dec ($4,200) → CL-00050, C-2026-00043 Spouse or partner, outside Canada | Preparing 68%, deadline 8 Jan |
-| Kofi Asante · Ana Costa · Liam Byrne · Zara Ahmed | won 7, 9, 11, 15 Dec (Study $2,400 · EE $3,500 · Visitor $1,500 · Spouse $4,200) → CL-00051-54, C-2026-00044-47 | Gathering |
+| Kofi Asante · Ana Costa · Liam Byrne · Zara Ahmed | won 7, 9, 11, 15 Dec (Study $2,400 · EE $3,500 · Visitor $1,500 · Spouse $4,200) → CL-00051, -53, -55, -56 · C-2026-00044, -48, -51, -52 | Gathering |
 | Chen family (3) | imported client CL-00012, Express Entry C-2026-00031 | Submitted (imported with its submission date) |
+| Nadia Kaur | imported client CL-00027, Express Entry C-2026-00022 | Ready for review, prepared by Daniel Osei (Home's second review) |
 | Rohan Patel | imported client CL-00038, Spouse or partner, inside Canada, C-2026-00038 | Gathering 40%, police certificate overdue, deadline 29 Dec (at risk) |
 | Sofia Lindqvist | imported client CL-00031, Study permit C-2026-00019 | Decision recorded 11 Dec (approved) |
 | Harbourview Construction, Lakeshore Foods | imported employers CL-00047, CL-00048 | 3 worker cases each, one at Decision (M. Ortiz) |
-| Northline Software, Bayview Clinics | new employers (walk, E1) CL-00055, CL-00056 | 3 and 2 worker cases opened 8-10 Dec; Northline · J. Park at Gathering, job offer letter missing, deadline 22 Dec (at risk) |
+| Northline Software, Bayview Clinics | new employers (walk, E1) CL-00052 (8 Dec), CL-00054 (10 Dec) | 3 and 2 worker cases, C-2026-00045-47 (8 Dec) and C-2026-00049-50 (10 Dec); Northline · J. Park at Gathering, job offer letter missing, deadline 22 Dec (at risk) |
 
 **How it is made (P-1051, as relayed: "created through the screens like a real firm, never seeded").** One walk, in this order, by the desk signed in as each role on staging, **spread over the 12 working days before the showing** so dates, "2 days ago" and timelines look like a real month (everything created in one sitting shows one timestamp: measured on the local copy, every timeline line reads "17 Dec 2026, 03:51"). The walk needs only the set-up screens to work, which they do today; it does **not** wait for any IA PR or look. The **film** waits for the looks (challenge 11).
 1. **Day 1, set-up (Owner, about 2 h):** sign up as the firm (`/sign-up`) › Home › Get your firm ready: Firm profile, Offices (Toronto, Mississauga), Branding (logo, colour), Team (invite 5; a 6th later, then deactivated), Licences, Security (two-step on), Plan and billing (Team plan: it allows corporate cases, P-1040's condition; address, GST/HST number), Getting paid (the payment provider's test account), Availability, Web form on, Retainer template, Booking types (3), Automatic messages.

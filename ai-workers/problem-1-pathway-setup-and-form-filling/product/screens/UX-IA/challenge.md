@@ -138,7 +138,27 @@ Independent challenger, fresh context, 17 Dec. Read: `README.md` and all ten are
 3. Does P-1019 cover invented personal names in design files and mockups, or does AGENTS rule 5 need a Lead ruling (objection 10)?
 
 ## Lead response
-_to be filled by the drafter_
+_By the drafter, 17 Dec, after the challenge. Every Blocker and Major is fixed in the files; the open points are questions in README §5._
+
+1. **Fixed.** README §2 now holds one cast table (one state per name) and the mockups were redrawn from it; `design/castcheck.cjs` checks that lead names never show on Prospects/Clients/Cases and prospect names never on Leads/Clients/Cases. Northline is off the Individuals board; the Okafor family is a prospect only; Priya Raman is a client since 1 Dec (won 1 Dec, case opened 2 Dec).
+2. **Fixed.** README §2 is one funnel that adds up (38 leads = 10 open + 20 prospects + 8 not a fit; 20 prospects = 13 open + 6 won + 1 lost; 10 retainers = 6 signed + 4 waiting; 41 cases = 30 imported + 6 won + 5 new worker cases; 56 clients; Tasks 9 everywhere; Cases opened 11; employers all LMIA). The 12 booking-page bookings attach to existing leads. Area files point to §2 instead of restating sums.
+3. **Fixed.** Reports and Home are drawn for the 12-day walk: "No November records to compare", a by-day chart since 1 Dec, overdue oldest 9 days, Plan and billing shows 1 paid invoice (1 Dec). The 6-week walk stays Q5, which now asks for the showing date; the mockup is redrawn only if it is taken.
+4. **Fixed.** `money.md` adds Invoices, Invoice page, Payments, Trust account, the pay page (Getting paid in `settings.md`), with before shots of the 4 built pages (they turned out to be a fourth frame) and the M1-M6 walk steps that make the money figures. "Trust" now means only the trust account; the data-protection page is "Data protection". Menu place: Q7.
+5. **Fixed.** `sales.md` Screens 9-11: public enquiry form, signing page, public booking page, with mockups. Portal, Activity log and sign-up are named as not designed here, with an owner proposed (Q8).
+6. **Fixed.** README §4 re-marked: IA-4 and IA-9 split into a copy part and a logic part; IA-0 split into three; shell-lane work removed from IA-2 and IA-3 and named as a dependency; each screen's words ship in its own PR, IA-C only for the rest.
+7. **Fixed, with Q9.** Signed = won; the board is the firm's configured open stages plus a Won column, as built; "Retainer signed" as an open stage is retired.
+8. **Fixed.** G10 keeps the built Views ▾ menu next to the firm's default views; drawn on Leads (open) and Cases.
+9. **Fixed.** Biometrics task names only Priya and Kiran; the "30 days" is gone (the deadline is the firm's own target date); complaint times are labelled the firm's own policy; the client-link citation now says IR-7 Part B / P-939 (1) for branding after the code and P-940 (1) for the licence number.
+10. **Fixed in part, rest is Q6.** Licence numbers are the placeholder R000000, masked; one Arjun (the client is now Rohan Patel); README §2 requires the register and business-registry search before the look, recorded in the file. Whether P-1019 covers invented names is Q6. The app's own sample user name in the before shots is the app's, not this set's.
+11. **Fixed.** Import checked on the app (`api/src/case-import-target.ts`: first stage or Submitted only; a decided status only warns) and recorded with its consequence (23 decisions recorded on screen); an hour estimate per walk block (about 25 h over 12 days); the walk starts now and the film waits for the looks.
+12. **Fixed.** The Client page is IA-3, straight after IA-2; the lists stay in IA-5.
+13. **Fixed.** Case number C-2026-00041 and CL-00049 everywhere; 3 of 4 filings submitted; documents 20/22; application date 10 Dec 2026; family-case stage rule written; Client page Balance matches; long emails wrap.
+14. **Fixed** in the redraw: Cases sorted by deadline with blanks last and "Soon" within 14 days; one-line rows; Leads filter and rows agree, pager right; toolbars one row (one View menu).
+15. **Fixed.** Menu groups drawn with the shell's defaults; "Unmatched emails"; G2, G11's header, the hub width and the stat size listed in §4 as the shell lane's calls; stat numbers 24 px.
+16. **Fixed.** Every named screen now lists all four states; Settings' "Shared" is defined once; the client link has a states paragraph (loading, error, saving, offline); the board caps a column at 20.
+17. **Fixed.** Firm-ready collapses only at 7 of 7; questions in order; Team plan allows corporate cases (P-1040's condition); New invoice only in More.
+
+**Questions:** 1 → Q9 (recommended yes). 2 → Q5 (the showing date). 3 → Q6.
 
 ## Agreement
 _(to be filled)_

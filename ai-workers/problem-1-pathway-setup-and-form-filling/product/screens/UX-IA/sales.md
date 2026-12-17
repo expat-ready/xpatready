@@ -132,7 +132,7 @@ Empty week: "No consultations this week" · "Bookings made on your booking page 
 ### 5. Words
 Title / purpose: Bookings · Consultations and meetings, yours and the team's. Retired: "Times in America/Toronto (office)." → foot line "Times in Toronto time."; "Share your booking page or click New booking." (instruction-style empty).
 ### 6. Demo content
-26 this month (19 held, 2 no-show, 5 still to come: 3 today, 2 Friday; 11 consultations this week); 3 types: Free 15-minute call, Paid consultation 60 min ($200), Document review 30 min. **Path:** B1. Settings › Sales › Booking types: create 3. B2. From Lead pages › Book a consultation (14), and 12 made by the leads themselves on the public booking page (Screen 11) from the link in the firm's first reply: the booking attaches to their lead, no new lead. B3. After each time passes: Mark held (19) or No-show (2). B4. Keep 5 for the showing's Thursday and Friday. About 1.5 h.
+26 this month (19 held, 2 no-show, 5 still to come: 3 today, 2 Friday; 11 bookings this week); 3 types: Free 15-minute call, Paid consultation 60 min ($200), Document review 30 min. **Path:** B1. Settings › Sales › Booking types: create 3. B2. From Lead pages › Book a consultation (14), and 12 made by the leads themselves on the public booking page (Screen 11) from the link in the firm's first reply: the booking attaches to their lead, no new lead. B3. After each time passes: Mark held (19) or No-show (2). B4. Keep 5 for the showing's Thursday and Friday. About 1.5 h.
 ### 7. Benchmark
 **Calendly / Clio Grow scheduling** week view and Google Calendar's week grid. Copied: week grid with typed blocks, list toggle for admin work.
 ### 8. Mockup
