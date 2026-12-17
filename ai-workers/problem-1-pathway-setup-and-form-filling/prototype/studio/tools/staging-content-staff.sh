@@ -1,10 +1,13 @@
 #!/usr/bin/env bash
-# STAGING-SYSTEM-POOL (Lead 2's ruling on #6529, option A): staging's three Sample content staff (IJ-4's author, reviewer
-# and approver), made by a job in tools/staging-wall-user.sh's pattern, with no email and no hand step. Run by
+# STAGING-SYSTEM-POOL (Lead 2's ruling on #6529, option A): staging's three content staff (IJ-4's author, reviewer
+# and approver; STAGING-PRODUCTION-READY, founder D1 "My address + role", 17 Dec, the tech lead, Lead 8 on #7522: each
+# on a plus-alias +author, +reviewer, +approver of the address in the staging Owner's secret, xr/staging/SMOKE_STAFF_TOTP,
+# read inside the run and masked at once; an example.com address is refused; their names are their role words), made by a job in tools/staging-wall-user.sh's pattern, with no email and no hand step. Run by
 # .github/workflows/staging-content-staff.yml (proposed in product/screens/STAGING-SYSTEM-POOL/, a gate file the founder
 # merges) under the staging deploy role (OIDC, main only); staging only. Steps:
-#   1. reads xr/staging/CONTENT_STAFF (made by hand as {}: the founder's step): {"<email>": {"password", "totpKey"}} for
-#      each person made so far. The stack's own-staff pool and its App client come from the stack and the service's task
+#   1. reads the Owner's address (SmokeStaffRead) and xr/staging/CONTENT_STAFF (made by hand as {}: the founder's step):
+#      {"<alias>": {"password", "totpKey"}} for each person made so far (earlier Sample example.com entries are left as
+#      they are, unread). The stack's own-staff pool and its App client come from the stack and the service's task
 #      definition (never from this script's settings), which must sign our staff in with that pool
 #      (PLATFORM_SYSTEM_IDENTITY=cognito: the stack deployed). When all three are in the secret, sign in (password, then
 #      authenticator code) and GET /api/system/me answers 200 with their content role, it stops: a rerun changes nothing.
@@ -20,9 +23,10 @@
 #   4. (not dry) a fresh sign-in each (a code of a later 30-second step) and GET /api/system/me: 200, their content role.
 # Settings (environment): STAGING_URL (required), SMOKE_INSECURE=1 (no-domain staging's self-signed certificate),
 # CONTENT_DRY_RUN (1, the default, or 0), CONTENT_POLL_SECONDS (default 10). Prints no password, key, code, session,
-# token or sub (generated values are masked in GitHub's log first; the AWS CLI reads them from files, never the command
+# token, sub or address (generated values and the aliases are masked in GitHub's log first; lines name +author,
+# +reviewer, +approver; the AWS CLI reads them from files, never the command
 # line). Exit 0 done or nothing to do, 1 a failure, 2 a usage error, 3 this job could not start or read the task.
-# Grants (deploy/cdk/lib/deploy-access.ts): StackRead, TaskDefinitionRead, ResetRun, MigrationRoles, MigrationRun,
+# Grants (deploy/cdk/lib/deploy-access.ts): SmokeStaffRead, StackRead, TaskDefinitionRead, ResetRun, MigrationRoles, MigrationRun,
 # ResetLogRead, ContentStaffPool (staging's own-staff pool only, by its tags), ContentStaffSecret. Needs aws, curl, jq,
 # openssl; bash 3.2 compatible. Never calls a model; US$0.
 set -uo pipefail
@@ -34,8 +38,9 @@ STACK="xr-staging"
 FAMILY="xrstagingAppTask7031B6E4"            # deploy-access.ts STAGING_SERVICE_FAMILY (ResetRun)
 SECRET_ID="xr/staging/CONTENT_STAFF"         # deploy-access.ts CONTENT_STAFF_SECRET_ID (ContentStaffSecret)
 LOGS="/xr/staging/app"
-# tools/staging-content-staff.ts CONTENT_STAFF (tests/check_staging_content_staff_job.ts holds the two equal)
-PEOPLE="content.author.sample@expatready.example.com=platform-content-author content.reviewer.sample@expatready.example.com=platform-content-reviewer content.approver.sample@expatready.example.com=platform-content-approver"
+OWNER_SECRET_ID="xr/staging/SMOKE_STAFF_TOTP"   # deploy-access.ts SMOKE_STAFF_SECRET_ID (SmokeStaffRead): the base address
+# suffix=role; tools/staging-content-staff.ts CONTENT_STAFF (tests/check_staging_content_staff_job.ts holds the two equal)
+PEOPLE="author=platform-content-author reviewer=platform-content-reviewer approver=platform-content-approver"
 export AWS_REGION=ca-central-1 AWS_DEFAULT_REGION=ca-central-1 AWS_PAGER=""
 INSECURE=(); [ "${SMOKE_INSECURE:-}" = 1 ] && INSECURE=(-k)
 umask 077; TMP="$(mktemp -d)"
@@ -146,12 +151,25 @@ save() {
   return 1
 }
 
+# 0. the base address: the staging Owner's, its +tag dropped (masked at once, with every alias; never printed)
+aws secretsmanager get-secret-value --region ca-central-1 --secret-id "$OWNER_SECRET_ID" --query SecretString --output text >"$TMP/owner.json" 2>"$TMP/aws.err" \
+  || die "$OWNER_SECRET_ID could not be read ($(awserr)); the content staff's aliases come from its address. Nothing was changed"
+top=$(jq -r '.email // empty | strings | ascii_downcase' "$TMP/owner.json" 2>/dev/null); rm -f "$TMP/owner.json"
+local_part=${top%%@*}; local_part=${local_part%%+*}; domain=${top#*@}
+mask "$top"; mask "$local_part"; mask "$domain"
+printf '%s' "$local_part" | grep -qE '^[a-z0-9._%-]{1,64}$' && printf '%s' "$domain" | grep -qE '^[a-z0-9-]+(\.[a-z0-9-]+)+$' || die "the Owner's email in $OWNER_SECRET_ID is not one plain address; nothing was changed"
+case "$domain" in example.com|*.example.com) die "the Owner's email in $OWNER_SECRET_ID is a Sample example.com address: D1 needs the founder's own address there (the tech lead); nothing was changed";; esac
+alias_of() { printf '%s+%s@%s' "$local_part" "$1" "$domain"; }
+who() { local l=${1%%@*}; printf '+%s' "${l##*+}"; }   # +author, +reviewer, +approver: the only name a line gives
+for p in $PEOPLE; do mask "$(alias_of "${p%%=*}")"; done
+
 # 1. the secret, the stack's own-staff pool and client, and who already signs in
 ver=$(read_secret) && [ -n "$ver" ] || die "$SECRET_ID could not be read ($(awserr)); is it made (the founder's step) and ContentStaffSecret deployed? Nothing was changed"
 secret=$(cat "$TMP/cur.json"); rm -f "$TMP/cur.json"
-emails=""; for p in $PEOPLE; do emails="$emails ${p%%=*}"; done
-printf '%s' "$secret" | jq -e --arg es "$emails" '($es | split(" ") | map(select(. != ""))) as $ok | type == "object" and all(to_entries[]; (.key | IN($ok[])) and (.value | type == "object" and (.password | type) == "string" and (.totpKey | type) == "string"))' >/dev/null 2>&1 \
-  || { secret=""; die "$SECRET_ID is not {} or {\"<Sample content staff email>\": {password, totpKey}}; nothing was changed (the tech lead decides)"; }
+emails=""; for p in $PEOPLE; do emails="$emails $(alias_of "${p%%=*}")"; done
+# an entry is one of the aliases, or an earlier run's Sample example.com person (left as it is, unread)
+printf '%s' "$secret" | jq -e --arg es "$emails" '($es | split(" ") | map(select(. != ""))) as $ok | type == "object" and all(to_entries[]; ((.key | IN($ok[])) or (.key | test("@expatready\\.example\\.com$"))) and (.value | type == "object" and (.password | type) == "string" and (.totpKey | type) == "string"))' >/dev/null 2>&1 \
+  || { secret=""; die "$SECRET_ID is not {} or {\"<+author, +reviewer or +approver alias>\": {password, totpKey}}; nothing was changed (the tech lead decides)"; }
 res=$(aws cloudformation list-stack-resources --stack-name "$STACK" --output text \
   --query "StackResourceSummaries[?ResourceType=='AWS::ECS::Cluster' || ResourceType=='AWS::ECS::TaskDefinition' || ResourceType=='AWS::Cognito::UserPool'].[ResourceType,LogicalResourceId,PhysicalResourceId]") || die "the stack $STACK could not be read" 3
 cluster=$(printf '%s\n' "$res" | awk '$1=="AWS::ECS::Cluster"{print $3}')
@@ -173,25 +191,26 @@ info "the stack's own-staff pool and its App client are the service's (PLATFORM_
 
 ready=0; todo=""
 for p in $PEOPLE; do
-  e=${p%%=*}; role=${p#*=}
+  e=$(alias_of "${p%%=*}"); role=${p#*=}; w=$(who "$e")
   if printf '%s' "$secret" | jq -e --arg e "$e" 'has($e)' >/dev/null; then
     pw=$(printf '%s' "$secret" | jq -r --arg e "$e" '.[$e].password'); k=$(printf '%s' "$secret" | jq -r --arg e "$e" '.[$e].totpKey')
     got=$(sign_in "$e" "$pw" "$k" "$TMP/b.h"); pw=""; k=""
-    [ "$got" = ok ] || { secret=""; die "$e is in $SECRET_ID but does not sign in ($got); nothing was changed. If a run just stopped, wait 30 seconds and run again; otherwise the tech lead decides (never overwritten by this job)"; }
+    [ "$got" = ok ] || { secret=""; die "$w is in $SECRET_ID but does not sign in ($got); nothing was changed. If a run just stopped, wait 30 seconds and run again; otherwise the tech lead decides (never overwritten by this job)"; }
     m=$(me "$TMP/b.h" "$role")
-    if [ "$m" = ok ]; then ready=$((ready + 1)); else info "$e signs in at Cognito, but $m"; fi
+    if [ "$m" = ok ]; then ready=$((ready + 1)); else info "$w signs in at Cognito, but $m"; fi
   else todo="$todo $e"
   fi
 done
 if [ "$ready" = 3 ]; then secret=""; pass "all three in $SECRET_ID sign in (password, then authenticator code) and GET /api/system/me answers 200 with their content role; nothing changed"; exit 0; fi
 for e in $todo; do
+  w=$(who "$e")
   jq -nc --arg p "$POOL" --arg u "$e" '{UserPoolId: $p, Username: $u}' >"$TMP/gu.json"
   if cog admin-get-user "$TMP/gu.json" >"$TMP/gu.out"; then
-    [ "$(jq '[.UserMFASettingList[]?] | length' "$TMP/gu.out")" = 0 ] || { secret=""; die "$e is in the own-staff pool with an authenticator this job does not know, and not in $SECRET_ID; nothing was changed (the tech lead resets its two-step or removes the user)"; }
-    info "$e is in the own-staff pool with no authenticator yet (an earlier run stopped): it is finished, not made again"
+    [ "$(jq '[.UserMFASettingList[]?] | length' "$TMP/gu.out")" = 0 ] || { secret=""; die "$w is in the own-staff pool with an authenticator this job does not know, and not in $SECRET_ID; nothing was changed (the tech lead resets its two-step or removes the user)"; }
+    info "$w is in the own-staff pool with no authenticator yet (an earlier run stopped): it is finished, not made again"
   else
-    grep -q UserNotFoundException "$TMP/aws.err" || { secret=""; die "AdminGetUser was refused for $e ($(awserr)); is ContentStaffPool deployed? Nothing was changed"; }
-    info "$e is not in the own-staff pool yet"
+    grep -q UserNotFoundException "$TMP/aws.err" || { secret=""; die "AdminGetUser was refused for $w ($(awserr)); is ContentStaffPool deployed? Nothing was changed"; }
+    info "$w is not in the own-staff pool yet"
   fi
   rm -f "$TMP/gu.json" "$TMP/gu.out"
 done
@@ -205,48 +224,49 @@ secret=""
 
 # 2. each person not in the secret: pool user, password, authenticator; saved at once
 if [ "$DRY" = 0 ]; then for e in $todo; do
+  w=$(who "$e")
   jq -nc --arg p "$POOL" --arg u "$e" '{UserPoolId: $p, Username: $u}' >"$TMP/gu.json"
   if ! cog admin-get-user "$TMP/gu.json" >/dev/null; then
     tmp="T-$(openssl rand -base64 18 | tr '+/' '-_' | tr -d '=\n')-a1A"
     XR_T="$tmp" jq -nc --arg p "$POOL" --arg u "$e" '{UserPoolId: $p, Username: $u, TemporaryPassword: $ENV.XR_T, MessageAction: "SUPPRESS", UserAttributes: [{Name: "email", Value: $u}, {Name: "email_verified", Value: "true"}]}' >"$TMP/cu.json"; tmp=""
-    cog admin-create-user "$TMP/cu.json" >/dev/null || { rm -f "$TMP/cu.json" "$TMP/gu.json"; die "AdminCreateUser was refused for $e ($(awserr))"; }
-    rm -f "$TMP/cu.json"; pass "$e was added to the own-staff pool (no email: suppressed)"
+    cog admin-create-user "$TMP/cu.json" >/dev/null || { rm -f "$TMP/cu.json" "$TMP/gu.json"; die "AdminCreateUser was refused for $w ($(awserr))"; }
+    rm -f "$TMP/cu.json"; pass "$w was added to the own-staff pool (no email: suppressed)"
   fi
   rm -f "$TMP/gu.json"
   password="Content-$(openssl rand -base64 18 | tr '+/' '-_' | tr -d '=\n')-a1A"; mask "$password"
   XR_W="$password" jq -nc --arg p "$POOL" --arg u "$e" '{UserPoolId: $p, Username: $u, Password: $ENV.XR_W, Permanent: true}' >"$TMP/sp.json"
-  cog admin-set-user-password "$TMP/sp.json" >/dev/null || { rm -f "$TMP/sp.json"; die "AdminSetUserPassword was refused for $e ($(awserr))"; }
+  cog admin-set-user-password "$TMP/sp.json" >/dev/null || { rm -f "$TMP/sp.json"; die "AdminSetUserPassword was refused for $w ($(awserr))"; }
   rm -f "$TMP/sp.json"
   XR_W="$password" jq -nc --arg p "$POOL" --arg c "$CLIENT" --arg u "$e" '{UserPoolId: $p, ClientId: $c, AuthFlow: "ADMIN_USER_PASSWORD_AUTH", AuthParameters: {USERNAME: $u, PASSWORD: $ENV.XR_W}}' >"$TMP/ia.json"
-  cog admin-initiate-auth "$TMP/ia.json" >"$TMP/ia.out" || { rm -f "$TMP/ia.json" "$TMP/ia.out"; die "AdminInitiateAuth was refused for $e ($(awserr)); it has a password and no authenticator: a rerun finishes it"; }
+  cog admin-initiate-auth "$TMP/ia.json" >"$TMP/ia.out" || { rm -f "$TMP/ia.json" "$TMP/ia.out"; die "AdminInitiateAuth was refused for $w ($(awserr)); it has a password and no authenticator: a rerun finishes it"; }
   rm -f "$TMP/ia.json"
-  [ "$(jq -r '.ChallengeName // empty' "$TMP/ia.out")" = MFA_SETUP ] || { rm -f "$TMP/ia.out"; die "Cognito did not ask $e to set up its authenticator (MFA_SETUP); is two-step required on the own-staff pool?"; }
+  [ "$(jq -r '.ChallengeName // empty' "$TMP/ia.out")" = MFA_SETUP ] || { rm -f "$TMP/ia.out"; die "Cognito did not ask $w to set up its authenticator (MFA_SETUP); is two-step required on the own-staff pool?"; }
   jq -c '{Session: .Session}' "$TMP/ia.out" >"$TMP/as.json"
-  aws cognito-idp associate-software-token --region ca-central-1 --cli-input-json "file://$TMP/as.json" --output json >"$TMP/as.out" 2>"$TMP/aws.err" || { rm -f "$TMP/as.json" "$TMP/as.out" "$TMP/ia.out"; die "AssociateSoftwareToken failed for $e ($(awserr)); a rerun finishes it"; }
+  aws cognito-idp associate-software-token --region ca-central-1 --cli-input-json "file://$TMP/as.json" --output json >"$TMP/as.out" 2>"$TMP/aws.err" || { rm -f "$TMP/as.json" "$TMP/as.out" "$TMP/ia.out"; die "AssociateSoftwareToken failed for $w ($(awserr)); a rerun finishes it"; }
   rm -f "$TMP/as.json"
   key32=$(jq -r '.SecretCode // empty' "$TMP/as.out"); mask "$key32"
-  hex=$(b32hex "$key32") && [ -n "$hex" ] || { rm -f "$TMP/as.out" "$TMP/ia.out"; die "Cognito's authenticator key for $e is not base32"; }
+  hex=$(b32hex "$key32") && [ -n "$hex" ] || { rm -f "$TMP/as.out" "$TMP/ia.out"; die "Cognito's authenticator key for $w is not base32"; }
   code=$(code_of "$hex"); hex=""
   XR_K="$code" jq -c '{Session: .Session, UserCode: $ENV.XR_K, FriendlyDeviceName: "staging-content-staff job"}' "$TMP/as.out" >"$TMP/vs.json"; rm -f "$TMP/as.out"; code=""
   aws cognito-idp verify-software-token --region ca-central-1 --cli-input-json "file://$TMP/vs.json" --output json >"$TMP/vs.out" 2>"$TMP/aws.err"; rc=$?; rm -f "$TMP/vs.json"
-  [ "$rc" = 0 ] && [ "$(jq -r '.Status // empty' "$TMP/vs.out")" = SUCCESS ] || { rm -f "$TMP/vs.out" "$TMP/ia.out"; die "VerifySoftwareToken did not accept the code for $e ($(awserr)); a rerun finishes it"; }
+  [ "$rc" = 0 ] && [ "$(jq -r '.Status // empty' "$TMP/vs.out")" = SUCCESS ] || { rm -f "$TMP/vs.out" "$TMP/ia.out"; die "VerifySoftwareToken did not accept the code for $w ($(awserr)); a rerun finishes it"; }
   jq -c --arg p "$POOL" --arg c "$CLIENT" --arg u "$e" '{UserPoolId: $p, ClientId: $c, ChallengeName: "MFA_SETUP", Session: .Session, ChallengeResponses: {USERNAME: $u}}' "$TMP/vs.out" >"$TMP/rc.json"; rm -f "$TMP/vs.out" "$TMP/ia.out"
   cog admin-respond-to-auth-challenge "$TMP/rc.json" >"$TMP/rc.out"; rc=$?; rm -f "$TMP/rc.json"
-  [ "$rc" = 0 ] && [ -n "$(jq -r '.AuthenticationResult.AccessToken // empty' "$TMP/rc.out")" ] || { rm -f "$TMP/rc.out"; key32=""; password=""; die "Cognito did not finish $e's authenticator set-up ($(awserr)): the tech lead resets its two-step"; }
+  [ "$rc" = 0 ] && [ -n "$(jq -r '.AuthenticationResult.AccessToken // empty' "$TMP/rc.out")" ] || { rm -f "$TMP/rc.out"; key32=""; password=""; die "Cognito did not finish $w's authenticator set-up ($(awserr)): the tech lead resets its two-step"; }
   rm -f "$TMP/rc.out"
   XR_W="$password" XR_K="$key32" jq -nc '{password: $ENV.XR_W, totpKey: $ENV.XR_K}' >"$TMP/person.json"; password=""; key32=""
-  save "$e" "$TMP/person.json" || { rm -f "$TMP/person.json"; die "$e could not be written into $SECRET_ID (written there meanwhile, or refused 3 times); its authenticator key is lost with this run: the tech lead resets its two-step"; }
+  save "$e" "$TMP/person.json" || { rm -f "$TMP/person.json"; die "$w could not be written into $SECRET_ID (written there meanwhile, or refused 3 times); its authenticator key is lost with this run: the tech lead resets its two-step"; }
   rm -f "$TMP/person.json"
-  pass "$e: a password and its authenticator were set up on Cognito's own challenge, and written into $SECRET_ID"
+  pass "$w: a password and its authenticator were set up on Cognito's own challenge, and written into $SECRET_ID"
 done; fi
 
 # 3. their rows, in one task of the service's own task definition
 staff=""
 for p in $PEOPLE; do
-  e=${p%%=*}; jq -nc --arg p "$POOL" --arg u "$e" '{UserPoolId: $p, Username: $u}' >"$TMP/gu.json"
+  e=$(alias_of "${p%%=*}"); w=$(who "$e"); jq -nc --arg p "$POOL" --arg u "$e" '{UserPoolId: $p, Username: $u}' >"$TMP/gu.json"
   sub=""; if cog admin-get-user "$TMP/gu.json" >"$TMP/gu.out"; then sub=$(jq -r '.UserAttributes[]? | select(.Name == "sub") | .Value' "$TMP/gu.out"); fi
   rm -f "$TMP/gu.json" "$TMP/gu.out"
-  [ -n "$sub" ] || [ "$DRY" = 1 ] || die "$e has no user in the own-staff pool after step 2"
+  [ -n "$sub" ] || [ "$DRY" = 1 ] || die "$w has no user in the own-staff pool after step 2"
   mask "$sub"; staff="$staff${staff:+,}$e=$sub"
 done
 sg=$(aws cloudformation describe-stacks --stack-name "$STACK" --output text --query "Stacks[0].Outputs[?starts_with(OutputKey,'AppMigrateSecurityGroup')].OutputValue")
@@ -288,13 +308,13 @@ esac
 # 4. a fresh sign-in each, and our staff's own read
 ok=0
 for p in $PEOPLE; do
-  e=${p%%=*}; role=${p#*=}
+  e=$(alias_of "${p%%=*}"); role=${p#*=}; w=$(who "$e")
   read_secret >/dev/null || die "$SECRET_ID could not be read again ($(awserr))"
   pw=$(jq -r --arg e "$e" '.[$e].password // empty' "$TMP/cur.json"); k=$(jq -r --arg e "$e" '.[$e].totpKey // empty' "$TMP/cur.json"); rm -f "$TMP/cur.json"
   got=$(sign_in "$e" "$pw" "$k" "$TMP/b.h"); pw=""; k=""
-  [ "$got" = ok ] || die "$e: the fresh sign-in did not pass ($got); it is saved: a rerun reports its state"
+  [ "$got" = ok ] || die "$w: the fresh sign-in did not pass ($got); it is saved: a rerun reports its state"
   m=$(me "$TMP/b.h" "$role")
-  [ "$m" = ok ] || die "$e signs in at Cognito, but $m: the guard refuses the session (EMAIL_DOMAIN_NOT_APPROVED: the Sample domain is not on staff.approved_email_domains, a Platform Owner's setting; the tech lead decides)"
+  [ "$m" = ok ] || die "$w signs in at Cognito, but $m: the guard refuses the session (EMAIL_DOMAIN_NOT_APPROVED: the aliases' domain is not on staff.approved_email_domains, a Platform Owner's setting; the tech lead decides)"
   ok=$((ok + 1))
 done
 pass "all $ok signed in afresh (password, then a code of a later step) and GET /api/system/me answered 200 with their content role"
