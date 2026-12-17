@@ -23,7 +23,7 @@ import { Button, buttonVariants, Field, Input, Notice } from "@/components/ui/co
 import { cn } from "@/lib/utils";
 import { problemOf } from "@/modules/front-office/sales/contract";
 import { SignInCard } from "./frame";
-import { staffApi, refreshStaffToken, StaffApiError } from "./session";
+import { staffApi, refreshStaffToken, StaffApiError, staffToken, useStaffToken } from "./session";
 import { ConfirmItsYou, staffChange, takeWaiting } from "./staff/step-up";
 
 type Provider = "google" | "microsoft";
@@ -52,15 +52,7 @@ const grouped = (key: string) => key.replace(/(.{4})(?=.)/g, "$1 ");
 
 /** The provider buttons and an "or" under them; nothing while the server offers none (or cannot say). */
 export function SocialButtons() {
-  const [providers, setProviders] = React.useState<Provider[]>([]);
-  React.useEffect(() => {
-    let live = true;
-    void fetch("/api/platform/session/social/providers", { headers: { accept: "application/json" } })
-      .then(async (r) => (r.ok ? ((await r.json()) as { providers?: unknown }).providers : []))
-      .then((p) => { if (live && Array.isArray(p)) setProviders(p.filter((x): x is Provider => x === "google" || x === "microsoft")); })
-      .catch(() => { /* no buttons: email and password still work */ });
-    return () => { live = false; };
-  }, []);
+  const providers = useOffered() ?? [];
   if (!providers.length) return null;
   return (
     <div className="flex flex-col gap-3" data-social-sign-in>
@@ -91,29 +83,33 @@ async function ask<T>(path: string, init?: RequestInit): Promise<Answer<T>> {
 export function SocialPage() {
   const q = new URLSearchParams(window.location.search);
   const error = q.get("social_error"), at = q.get("social");
-  const [state, setState] = React.useState<{ s: "loading" } | { s: "step"; step: Step } | { s: "refused"; words: string } | { s: "done" }>(
-    error ? { s: "refused", words: SOCIAL_PAGE_WORDS[error] ?? UNKNOWN } : { s: "loading" });
+  // tokenThen: this tab's session at the refusal; a sign-in from the card below (or another tab) after it opens Home, as
+  // CallbackPage does (#7591 review I1).
+  const [state, setState] = React.useState<{ s: "loading" } | { s: "step"; step: Step } | { s: "refused"; words: string; tokenThen: string | null } | { s: "done" }>(
+    error ? { s: "refused", words: SOCIAL_PAGE_WORDS[error] ?? UNKNOWN, tokenThen: staffToken() } : { s: "loading" });
+  const token = useStaffToken();
+  const refuse = (words: string) => setState({ s: "refused", words, tokenThen: staffToken() });
   React.useEffect(() => {
     document.title = "Sign in · ExpatReady";
     if (error) return;
     let live = true;
     void (async () => {
-      if (at === "signed-in") { const ok = await refreshStaffToken(); if (live) setState(ok ? { s: "done" } : { s: "refused", words: SOCIAL_PAGE_WORDS.expired }); return; }
-      if (at !== "set-up" && at !== "code") { setState({ s: "refused", words: UNKNOWN }); return; }
+      if (at === "signed-in") { const ok = await refreshStaffToken(); if (live) { if (ok) setState({ s: "done" }); else refuse(SOCIAL_PAGE_WORDS.expired); } return; }
+      if (at !== "set-up" && at !== "code") { refuse(UNKNOWN); return; }
       const a = await ask<Step>("/api/platform/session/social/step");
       if (!live) return;
-      if (!a.ok) { setState({ s: "refused", words: a.words }); return; }
+      if (!a.ok) { refuse(a.words); return; }
       const b = a.body;
-      if (!b || (b.step !== "set-up" && b.step !== "code") || (b.step === "set-up" && typeof b.key !== "string")) { setState({ s: "refused", words: ODD }); return; }
+      if (!b || (b.step !== "set-up" && b.step !== "code") || (b.step === "set-up" && typeof b.key !== "string")) { refuse(ODD); return; }
       setState({ s: "step", step: b });
     })();
     return () => { live = false; };
   }, [error, at]);
-  if (state.s === "done") return <Navigate to="/home" replace />;
+  if (state.s === "done" || (state.s === "refused" && token && token !== state.tokenThen)) return <Navigate to="/home" replace />;
   return (
     <Frame area="outside" title="Sign in">
       {state.s === "loading" ? <p role="status" className="mx-auto mt-6 max-w-md text-sm text-text-muted" data-loading>Signing you in…</p>
-        : state.s === "step" ? <div className="mx-auto mt-6 max-w-md rounded-xl border border-border bg-surface-raised p-6 shadow-sm"><SocialCode step={state.step} onEnded={(words) => setState({ s: "refused", words })} /></div>
+        : state.s === "step" ? <div className="mx-auto mt-6 max-w-md rounded-xl border border-border bg-surface-raised p-6 shadow-sm"><SocialCode step={state.step} onEnded={refuse} /></div>
         : <><Notice tone="danger" title="Not signed in" className="mx-auto mt-6 max-w-md"><span data-social-refused>{state.words}</span></Notice><SignInCard /></>}
     </Frame>
   );
@@ -173,15 +169,15 @@ function SocialCode({ step, onEnded }: { step: Step; onEnded: (words: string) =>
   );
 }
 
-/** The providers this server offers (the public providers door); [] while none or no answer. */
-function useOffered(): Provider[] {
-  const [providers, setProviders] = React.useState<Provider[]>([]);
+/** The providers this server offers (the public providers door); null until it answers, [] when none or no answer. */
+function useOffered(): Provider[] | null {
+  const [providers, setProviders] = React.useState<Provider[] | null>(null);
   React.useEffect(() => {
     let live = true;
     void fetch("/api/platform/session/social/providers", { headers: { accept: "application/json" } })
       .then(async (r) => (r.ok ? ((await r.json()) as { providers?: unknown }).providers : []))
-      .then((p) => { if (live && Array.isArray(p)) setProviders(p.filter((x): x is Provider => x === "google" || x === "microsoft")); })
-      .catch(() => { /* nothing offered */ });
+      .then((p) => { if (live) setProviders(Array.isArray(p) ? p.filter((x): x is Provider => x === "google" || x === "microsoft") : []); })
+      .catch(() => { if (live) setProviders([]); });
     return () => { live = false; };
   }, []);
   return providers;
@@ -198,20 +194,25 @@ export function SocialLinks({ staffId }: { staffId: string }) {
   const offered = useOffered();
   const [busy, setBusy] = React.useState<Provider | null>(null), [said, setSaid] = React.useState<string | null>(null);
   const [ask, setAsk] = React.useState<React.ComponentProps<typeof ConfirmItsYou>["ask"]>(null);
-  const first = React.useRef<HTMLButtonElement>(null);
+  const first = React.useRef<HTMLButtonElement>(null), [back, setBack] = React.useState(false);
+  // Its own waiting key (#7591 review I2): Profile's passkeys take the change waiting under the bare staff id first.
+  const key = `social-link:${staffId}`;
   React.useEffect(() => {
-    const w = takeWaiting(staffId);
-    if (w?.path === LINK) requestAnimationFrame(() => { setSaid(LINK_WORDS.afterSignIn); first.current?.focus(); });
-  }, [staffId]);
+    const w = takeWaiting(key);
+    if (w?.path === LINK) { setSaid(LINK_WORDS.afterSignIn); setBack(true); }
+  }, [key]);
+  // Back from "Confirm it's you": focus the first Link button once the server has said which it offers.
+  React.useEffect(() => { if (back && offered?.length) requestAnimationFrame(() => first.current?.focus()); }, [back, offered]);
+  if (offered === null) return <span className="text-text-muted" role="status" data-social-links-loading>Checking…</span>;
   if (!offered.length) return <span className="text-text-muted" data-social-links-none>Not offered on this server.</span>;
   const link = async (p: Provider) => {
-    setBusy(p); setSaid(null);
+    setBusy(p); setSaid(null); setBack(false);
     try {
       const r = await staffChange<{ next?: unknown }>(LINK, { provider: p });
       if (typeof r?.next === "string" && /^https:\/\//.test(r.next)) { window.location.assign(r.next); return; }
       setSaid(LINK_WORDS.odd);
     } catch (e) {
-      if (e instanceof StaffApiError && e.problem.code === "STEP_UP_REQUIRED") { setAsk({ staffId, path: LINK, json: { provider: p }, method: "POST", what: `link ${NAME[p]}`, need: `link ${NAME[p]}`, detail: e.message }); return; }
+      if (e instanceof StaffApiError && e.problem.code === "STEP_UP_REQUIRED") { setAsk({ staffId: key, path: LINK, json: { provider: p }, method: "POST", what: `link ${NAME[p]}`, need: `link ${NAME[p]}`, detail: e.message }); return; }
       setSaid(e instanceof StaffApiError ? e.message : LINK_WORDS.odd);
     } finally { setBusy(null); }
   };
@@ -221,7 +222,8 @@ export function SocialLinks({ staffId }: { staffId: string }) {
       <div className="mt-2 flex flex-wrap gap-2">
         {offered.map((p, i) => <Button key={p} ref={i === 0 ? first : undefined} type="button" variant="secondary" size="sm" busy={busy === p} onClick={() => void link(p)} data-social-link={p}>Link {NAME[p]}</Button>)}
       </div>
-      <div role="status" aria-live="polite" className="mt-2" data-social-link-result>{said ? <span className="text-text-danger" data-social-link-said>{said}</span> : null}</div>
+      <div role="status" aria-live="polite" className="mt-2" data-social-link-result>{said === LINK_WORDS.afterSignIn ? <span data-social-link-said>{said}</span> : null}</div>
+      <div role="alert" data-social-link-refused>{said && said !== LINK_WORDS.afterSignIn ? <span className="text-text-danger" data-social-link-said>{said}</span> : null}</div>
       <ConfirmItsYou ask={ask} after={LINK_WORDS.afterSignIn} onClose={() => { setAsk(null); requestAnimationFrame(() => first.current?.focus()); }} />
     </div>
   );
@@ -236,14 +238,23 @@ export function SignInProvidersSetting() {
   const [busy, setBusy] = React.useState(false), [said, setSaid] = React.useState<{ ok: boolean; words: string } | null>(null);
   const [ask, setAsk] = React.useState<React.ComponentProps<typeof ConfirmItsYou>["ask"]>(null);
   const PATH = "/platform/settings/sign-in-providers";
+  const [hidden, setHidden] = React.useState(false);
   const read = React.useCallback(async () => {
-    try { setV(await staffApi<FirmProviders>(PATH)); setError(null); } catch (e) { setError(e instanceof StaffApiError ? e.message : "Could not load the setting. Please try again."); }
+    try { setV(await staffApi<FirmProviders>(PATH)); setError(null); }
+    catch (e) {
+      if (e instanceof StaffApiError && e.status === 403) { setHidden(true); return; }   // not this person's setting (review N4)
+      setError(e instanceof StaffApiError ? e.message : "Could not load the setting. Please try again.");
+    }
   }, []);
-  React.useEffect(() => { void read(); }, [read]);
+  // A change waiting after "Confirm it's you" is sent instead of the first read, so a late read never shows the old value
+  // over the saved one (review N1); its answer is the whole setting.
   React.useEffect(() => {
     const w = takeWaiting(KEY);
-    if (w?.path === PATH) void staffChange<FirmProviders>(PATH, w.json, "PUT").then((r) => { setV(r); setSaid({ ok: true, words: "Saved." }); }, (e) => setSaid({ ok: false, words: e instanceof StaffApiError ? e.message : "Could not save. Please try again." }));
-  }, []);
+    if (w?.path !== PATH) { void read(); return; }
+    void staffChange<FirmProviders>(PATH, w.json, "PUT").then((r) => { setV(r); setSaid({ ok: true, words: "Saved." }); },
+      (e) => { setSaid({ ok: false, words: e instanceof StaffApiError ? e.message : "Could not save. Please try again." }); void read(); });
+  }, [read]);
+  if (hidden) return null;
   if (error) return <Notice tone="danger" title="Not available"><span data-sign-in-providers-refused>{error}</span></Notice>;
   if (!v) return <p role="status" className="text-sm text-text-muted" data-loading>Loading…</p>;
   const save = async (e: React.FormEvent) => {
@@ -265,7 +276,8 @@ export function SignInProvidersSetting() {
       {box("google")}{box("microsoft")}
       <Field label="Firm email domain (optional for Google, needed for Microsoft)"><Input value={v.domain ?? ""} onChange={(e) => setV({ ...v, domain: e.target.value })} placeholder="yourfirm.ca" data-sign-in-domain /></Field>
       <div><Button type="submit" busy={busy}>Save</Button></div>
-      <div role="status" aria-live="polite" data-sign-in-providers-result>{said ? <span className={said.ok ? "" : "text-text-danger"}>{said.words}</span> : null}</div>
+      <div role="status" aria-live="polite" data-sign-in-providers-result>{said?.ok ? <span>{said.words}</span> : null}</div>
+      <div role="alert" data-sign-in-providers-failed>{said && !said.ok ? <span className="text-text-danger">{said.words}</span> : null}</div>
       <ConfirmItsYou ask={ask} onClose={() => setAsk(null)} />
     </form>
   );

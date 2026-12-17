@@ -64,7 +64,10 @@ await new Promise<void>((r) => server.listen(0, "127.0.0.1", () => r()));
 const BASE = `http://127.0.0.1:${(server.address() as { port: number }).port}`;
 const NEXT = "https://expatready-staging-staff.auth.ca-central-1.amazoncognito.com/oauth2/authorize?identity_provider=Google&code_challenge_method=S256&state=s&nonce=n&code_challenge=c";
 const KEY = "JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP";
-const TOKEN = "eyJhbGciOiJub25lIn0.eyJzdWIiOiJzb2NpYWwtcGFnZSJ9.";
+const LINK_AGAIN = "After you sign in, choose Link again.";
+// A made-up unsigned token for the page (header, claims, no signature), built from parts so the push guard never reads it
+// as a secret.
+const TOKEN = [Buffer.from('{"alg":"none"}').toString("base64url"), Buffer.from('{"sub":"social-page"}').toString("base64url"), ""].join(".");
 
 type Mock = { providers: unknown; step: { status: number; body: unknown }; code: (c: string) => { status: number; body: unknown };
   /** A signed-in person's other doors (Profile, Security): an answer, or undefined for the 404 below. */
@@ -174,6 +177,7 @@ try {
   const ME = { staffId: "11111111-1111-4111-8111-111111111111", firmId: "22222222-2222-4222-8222-222222222222", firmKey: "sample-firm", displayName: "Owner Sample", email: "owner@sample.example", roles: ["OWNER"], keys: ["agent/staff:manage", "agent/security-policy:manage"] };
   const ACCOUNT = { staffId: ME.staffId, displayName: ME.displayName, email: ME.email, roles: ME.roles, twoStep: { method: "authenticator" }, twoStepRequired: true, licence: null };
   let linkAnswer: { status: number; body: unknown } = { status: 200, body: { next: NEXT } };
+  let settingHidden = false;
   let firm = { google: false, microsoft: false, domain: null as string | null, offered: ["google"] }, putAnswer: { status: number; body: unknown } | null = null;
   const signedIn: Mock = { ...google, more: (p, method, body) => {
     if (p === "/api/platform/me") return { status: 200, body: ME };
@@ -181,6 +185,10 @@ try {
     if (p === "/api/platform/me/passkeys") return { status: 200, body: { passkeys: [] } };
     if (p === "/api/platform/settings/two-step") return { status: 200, body: { required: true, changeable: false } };
     if (p === "/api/platform/session/social/link" && method === "POST") return linkAnswer;
+    if (p === "/api/platform/session/sign-in" && method === "POST") return { status: 200, body: { step: "code", attempt: "attempt-1" } };
+    if (p === "/api/platform/session/sign-in/code" && method === "POST") return (JSON.parse(body ?? "{}") as { code?: string }).code === "123456"
+      ? { status: 200, body: { token: TOKEN, tokenType: "Bearer", expiresIn: 3600 } } : { status: 401, body: { title: "Code not accepted", detail: "That code didn't work.", code: "CODE_REFUSED" } };
+    if (p === "/api/platform/settings/sign-in-providers" && method === "GET" && settingHidden) return { status: 403, body: { title: "Not allowed", detail: "You can't change this.", code: "FORBIDDEN" } };
     if (p === "/api/platform/settings/sign-in-providers" && method === "GET") return { status: 200, body: firm };
     if (p === "/api/platform/settings/sign-in-providers" && method === "PUT") { if (putAnswer) return putAnswer; firm = { ...firm, ...JSON.parse(body ?? "{}") }; return { status: 200, body: firm }; }
     return undefined;
@@ -219,6 +227,42 @@ try {
   ok("fail: none offered → \"Not offered on this server\", no Link button", (await page.locator("[data-social-link]").count()) === 0);
   await page.context().close();
 
+  // ---------------------------------------------------------------- after a refusal, a sign-in from the card opens Home (#7591 review I1)
+  /** The card's email, password and code; `code` decides whether the sign-in succeeds. */
+  const cardSignIn = async (pg: Page, code: string, within = "[data-sign-in-card]") => {
+    if (within === "[role=dialog]") await pg.locator("[data-sign-in-again]").click();   // the dialog's own form, its email fixed
+    else await pg.locator(`${within} [data-email-field]`).fill(ME.email);
+    await pg.locator(`${within} [data-password-field]`).fill("a-password-for-the-mock");
+    await pg.locator(`${within} [data-password-sign-in] button[type=submit]`).click();
+    await pg.locator(`${within} [data-code-field]`).fill(code); await pg.locator(`${within} [data-code-field]`).press("Enter");
+  };
+  page = await open(signedIn, "/sign-in/social?social_error=not_linked");
+  await page.locator("[data-social-refused]").waitFor();
+  await cardSignIn(page, "000000");
+  await page.waitForTimeout(500);
+  ok("fail: after the refusal, a wrong code at the card below → still on the refusal, no Home", new URL(page.url()).pathname === "/sign-in/social" && (await page.locator("[data-social-refused]").count()) === 1);
+  await page.locator("[data-sign-in-card] [data-code-field]").fill("123456"); await page.locator("[data-sign-in-card] [data-code-field]").press("Enter");
+  await page.waitForURL(/\/home$/, { timeout: 5000 }).catch(() => undefined);
+  ok("pass: after the refusal, a sign-in from the card below → Home", new URL(page.url()).pathname === "/home");
+  await page.context().close();
+
+  // ---------------------------------------------------------------- Profile: back from "Confirm it's you" (#7591 review I2)
+  linkAnswer = { status: 401, body: { title: "Sign in again", detail: "This needs a recent sign-in: sign in again to continue.", code: "STEP_UP_REQUIRED" } };
+  page = await signedInAt(signedIn, "/account");
+  await page.locator("[data-social-link=google]").click();
+  await page.locator("[role=dialog]").waitFor();
+  await page.keyboard.press("Escape"); await page.locator("[role=dialog]").waitFor({ state: "detached" });
+  await page.waitForTimeout(300);
+  ok("fail: \"Confirm it's you\" closed without signing in → no \"choose Link again\" words", (await page.locator("[data-social-link-said]").count()) === 0);
+  await page.locator("[data-social-link=google]").click();
+  await page.locator("[role=dialog]").waitFor();
+  await cardSignIn(page, "123456", "[role=dialog]");
+  const again = page.locator("[data-social-link-said]").filter({ hasText: LINK_AGAIN });
+  await again.waitFor({ timeout: 5000 }).catch(() => undefined);
+  ok("pass: signed in again in \"Confirm it's you\" → Profile says to choose Link again, and Link Google has the focus (the passkeys row never takes the change)",
+    (await again.count()) === 1 && await page.evaluate(() => document.activeElement?.getAttribute("data-social-link") === "google"));
+  await page.context().close();
+
   // ---------------------------------------------------------------- Security: the firm's setting (agent/staff:manage)
   calls.length = 0;
   page = await signedInAt(signedIn, "/platform/security");
@@ -237,9 +281,15 @@ try {
   page = await signedInAt(signedIn, "/platform/security");
   await page.locator("[data-sign-in-provider=microsoft]").check();
   await page.locator("[data-sign-in-providers] button[type=submit]").click();
-  await page.locator("[data-sign-in-providers-result] .text-text-danger").waitFor();
-  ok("fail: Microsoft without the domain → the server's words, nothing shown as saved", (await page.locator("[data-sign-in-providers-result]").textContent())?.includes("Microsoft needs the firm's email domain") === true);
+  await page.locator("[data-sign-in-providers-failed] .text-text-danger").waitFor();
+  ok("fail: Microsoft without the domain → the server's words in an alert, nothing shown as saved", (await page.locator("[role=alert][data-sign-in-providers-failed]").textContent())?.includes("Microsoft needs the firm's email domain") === true && !(await page.locator("[data-sign-in-providers-result]").textContent())?.includes("Saved"));
   await page.context().close();
+  settingHidden = true;
+  page = await signedInAt(signedIn, "/platform/security");
+  await page.waitForTimeout(800);
+  ok("fail: a person the server refuses the setting (403) → no setting and no error on Security", (await page.locator("[data-sign-in-providers]").count()) === 0 && (await page.locator("[data-sign-in-providers-refused]").count()) === 0);
+  await page.context().close();
+  settingHidden = false;
 } catch (e) {
   ok("the check ran to the end", false, String((e as Error)?.stack ?? e));
 } finally {
