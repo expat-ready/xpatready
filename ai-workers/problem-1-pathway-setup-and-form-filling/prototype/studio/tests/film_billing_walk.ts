@@ -18,6 +18,7 @@ import { mkdirSync, readdirSync, rmSync } from "node:fs";
 import { createRequire } from "node:module";
 import { join } from "node:path";
 import type { Browser, Page } from "playwright";
+import launchLib from "../acceptance/lib/launch-options.cjs";
 
 const { chromium } = createRequire(import.meta.url)("playwright") as typeof import("playwright");
 const escapeRegExp = (value: string) => value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
@@ -52,7 +53,7 @@ async function freshCode() {
 }
 
 // ------------------------------------------------------------------ the walk
-const browser: Browser = await chromium.launch({ headless: true });
+const browser: Browser = await chromium.launch(launchLib.chromiumOptions({ headless: true }));
 const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, colorScheme: "light", reducedMotion: "no-preference", recordVideo: { dir: OUT, size: { width: 1440, height: 900 } } });
 const p: Page = await ctx.newPage();
 let n = 0;
