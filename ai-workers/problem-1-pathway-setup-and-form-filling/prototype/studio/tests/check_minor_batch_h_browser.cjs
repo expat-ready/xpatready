@@ -1,6 +1,7 @@
 // Bulk Minor lane H (accessibility; night list 17 Dec, #7475 row 3): each qa/BUGS.md row this lane fixes, walked in a
 // real browser on a copy with the configured checkpoint, with the line that fails on main 492972bc0c and passes with the
-// fix. Rows: QA-394 (edition review: a scrollable panel keyboard users can reach). Each row's section says what it proves.
+// fix. Rows: QA-394 (edition review: a scrollable panel keyboard users can reach),
+// QA-1130 (/trust: the logo is a link home, Sign in offered). Each row's section says what it proves.
 // The check loads the configured checkpoint itself when its copy has none. Sample data, no live AI, US$0; never :4400.
 //   zsh studio/tools/isolated.sh scr_mbh 4441 start && node studio/tests/check_minor_batch_h_browser.cjs 4441
 "use strict";
@@ -66,6 +67,22 @@ const post = (path, body, actor = "user-A") => new Promise((done, fail) => {
         ok("QA-394: no page error", x.errors.length === 0, x.errors);
         await x.ctx.close();
       }
+    }
+
+    // ───────── QA-1130: /trust, signed out. Fail on main: the logo is a span, the first Tab stop is "See what is covered",
+    // and the page has no way to the home page or to sign in but Back.
+    {
+      const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+      const p = await ctx.newPage(); await p.goto(`${BASE}/trust`); await p.waitForLoadState("networkidle");
+      await p.locator("[data-public-trust]").waitFor(T);
+      await p.keyboard.press("Tab");
+      const first = await p.evaluate(() => ({ tag: document.activeElement?.tagName, href: document.activeElement?.getAttribute("href"), img: document.activeElement?.querySelector("img")?.getAttribute("alt") ?? null }));
+      ok("QA-1130 pass: the first Tab stop on /trust is the ExpatReady logo, a link to the home page", first.tag === "A" && first.href === "/" && first.img === "ExpatReady", first);
+      const signIn = p.locator("header").getByRole("link", { name: "Sign in" });
+      ok("QA-1130 pass: the header offers Sign in", (await signIn.count()) === 1 && (await signIn.getAttribute("href")) === "/home");
+      await p.keyboard.press("Enter"); await p.waitForURL(`${BASE}/`, T).catch(() => {});
+      ok("QA-1130 pass: Enter on the logo opens the home page", new URL(p.url()).pathname === "/", p.url());
+      await ctx.close();
     }
   } catch (e) { ok(`no step stopped: ${e.message}`, false); }
   await browser.close();
