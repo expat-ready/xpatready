@@ -34,6 +34,8 @@ export const ROLE_WORDS: Record<string, { label: string; can: string; cannot: st
   CASE_OFFICER: { label: "Case Officer", can: "Day-to-day work on cases, clients, prospects, documents, notes, tasks and forms; passes critical warnings", cannot: "Other approvals, settings or exports" },
   BILLING_FINANCE: { label: "Billing and finance", can: "Billing work, billing views and financial reports, time entries, reminders; reads notes", cannot: "Case work" },
   READ_ONLY: { label: "Read only", can: "View, list and open records; their own reports and time entries", cannot: "Change anything" },
+  // SALES-ROLE (P-1049, SA6-D12): the keys of migration 20261217100100_platform__sales_intake_keys, in words.
+  SALES_INTAKE: { label: "Sales / Intake", can: "Leads and prospects, bookings, retainers (draft and send); sees the client and case lists", cannot: "Open a client or case, forms, documents, invoices, payments, reports or settings" },
 };
 export const roleLabel = (r: string) => ROLE_WORDS[r]?.label ?? r;
 /** The one always-visible line under a role choice (AG-1-69). */
