@@ -18,7 +18,8 @@ All mockups come from one file, `design/mockups/screens.html` (open it locally w
 ## Hand-over (for the account switch, about 15:00 IST 17 Dec)
 * **State:** DESIGN done and pushed on `claude/friendly-thompson-6lc0pz`. The set (11 area files, the index, 69 mockups, 53 before shots) is complete. The challenger's verdict was "Ready after fixes", and every Blocker, Major and Minor is answered in `challenge.md` § Lead response. Checks: `check-docs.sh` exit 0, the cast check 0 failures, and every PNG under 300 KB. No app code.
 * **Scope cut (Lead 8, 10:59 IST):** README §4's "Focus until Film 1" table lists what is built before the film: the Film 1 and tour screens and PRs IA-0a/b/c, IA-1, IA-2, IA-2b, IA-3, IA-3b, IA-4a, IA-5, IA-6b and IA-7. Everything else waits until after the film. The tour list is my reading of the demo-ready report (Q10).
-* **Next step:** the desk shows the founder the Film 1 mockups first (P-1052), in README §3 order. In parallel, the tech lead answers Q5 (the showing date) and Q10, and the desk starts the demo walk (IA-D, README §2). It doesn't wait for any build. Build PR IA-0a starts once UI-SHELL-POLISH's UI-1 has merged.
+* **Next step:** the desk shows the founder the Film 1 mockups first (P-1052), in README §3 order. Desk 4 runs the demo walk now (IA-D, README §2). It doesn't wait for any build. Build PR IA-0a starts once UI-SHELL-POLISH's UI-1 has merged.
+* **Answered at 11:29 IST (tech lead):** Q10 yes; Q5: showing on Sat 19 Dec straight after the recording. Desk 4 walks the Before-the-film screens now, in the order in README §2 ("Walk for the Film 1 showing"). **Tell the founder before the look:** on staging, dates will cluster on 17-19 Dec, so the ages and "days in stage" in the mockups read as 1-2 days.
 * **Nothing in flight:** no agent is running, and nothing is uncommitted.
 
 ## What and why
@@ -39,12 +40,12 @@ Recommendations are in README §5.
 * Q2: "Prospects" everywhere.
 * Q3: Reports charts without a new library.
 * Q4: release the same five combinations on staging.
-* **Q5: the showing date**, which decides the walk's length.
+* Q5: answered: the showing is on Sat 19 Dec.
 * Q6: invented names under P-1019.
 * Q7: Money's place in the menu (with UI-SHELL-POLISH).
 * Q8: owners for the portal, the Activity log and sign-up.
 * Q9: signed = won.
-* Q10: the tour list behind the Film 1 cut.
+* Q10: answered yes.
 
 ## Checks
 * `check-docs.sh`: docs OK, exit 0.
