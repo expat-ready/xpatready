@@ -70,7 +70,7 @@
       "prs": [
         7614
       ],
-      "step": "REVIEW-7614-R2 Approve 5c22a9e765 (1 Nit: refuse line breaks before the mask); founder merges in the morning (pipeline file)"
+      "step": "merged by the founder ~23:3x IST; next the desk dry-runs kind film1 with values it types; Lead 11 found a newline gap after the merge (row STAGING-WALL-USER-ONE-LINE)"
     },
     {
       "r1": "QA1321-INVOICE-CASE",
@@ -96,6 +96,13 @@
         7572
       ],
       "step": "REVIEW-7572 running"
+    },
+    {
+      "r1": "STAGING-WALL-USER-ONE-LINE",
+      "name": "staging-wall-user: refuse a newline in firm_key/owner_email (GITHUB_ENV injection found in Lead 11's read of #7614)",
+      "by": "07:00",
+      "prs": [],
+      "step": "brief lead11-brief-staging-wall-user-one-line.md; Desk 5 starts the lane; founder merges"
     }
   ],
   "reserve": [
@@ -109,9 +116,8 @@
   ],
   "outside": [
     {
-      "what": "Founder (morning): merge #7614 after REVIEW-7614-R2, plus the gate-file patches `scenes` (claude-confident-bohr-fk7uxn.workflow.patch) and #7577's `gmail_filing` (Film 1 lines 5, 7, 18, 20, 24)",
+      "what": "Founder (morning): merge the gate-file patches `scenes` (claude-confident-bohr-fk7uxn.workflow.patch) and #7577's `gmail_filing`, and STAGING-WALL-USER-ONE-LINE once it has its Approve and Lead read (Film 1 lines 7, 18, 20, 24)",
       "prs": [
-        7614,
         7577
       ]
     },
