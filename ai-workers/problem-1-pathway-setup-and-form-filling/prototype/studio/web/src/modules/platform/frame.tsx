@@ -111,7 +111,7 @@ function AccountMenu({ me, small }: { me: Me; small?: boolean }) {
   const headLink = (s: NavSection, e: NavEntry, small: boolean) => <NavLink key={`${e.to}-head`} to={e.to} end data-nav-group-home
     {...(e.source === "account" ? { "data-account-section": e.to } : { "data-work-link": e.to })}
     className={({ isActive }) => cn("rounded-lg text-xs font-medium outline-none hover:text-text-link hover:underline focus-visible:ring-[3px] focus-visible:ring-ring/50",
-      small ? "flex min-h-9 shrink-0 items-center px-2" : "flex min-h-8 items-center px-3 mb-1", isActive ? "bg-primary/10 text-text-link" : "text-text-muted")}>{s.group.label}{e.count === "tasks-badge" ? <TasksCount keys={me.keys} /> : null}</NavLink>;
+      small ? "flex min-h-9 shrink-0 items-center px-2" : "flex min-h-8 items-center px-3 mb-1", isActive ? "bg-primary/10 text-text-link" : "text-text-muted")}>{s.group.label}</NavLink>;
   const body = (s: NavSection) => { const h = homeOf(s); return h ? s.entries.filter((e) => e !== h) : s.entries; };
   const demoBox = "rounded-lg border border-dashed border-border";
   // DEMO-MENU: off a local copy /api/demo is a 404 and the Sample firm's pages are not there: no Demo group.
