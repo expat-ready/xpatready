@@ -56,7 +56,8 @@ export class PlanChanges {
     if (sub.status === "PAYMENT_HOLD" || firm.status === "PAYMENT_HOLD") throw problem(409, "BILLING_NOT_ACTIVE", "Pay first", "Your firm is on payment hold: pay the open invoice before changing the plan.");
     // R1.91-2 (SA4-D24: no change while overdue, on hold or with a cancel pending; challenge M1).
     if (sub.status === "OVERDUE") throw problem(409, "BILLING_NOT_ACTIVE", "Pay first", "Your firm's last payment didn't go through: pay the open invoice before changing the plan.");
-    if (!sub.stripeSubscriptionId) throw problem(409, "NO_BILLING_ACCOUNT", "Start your trial first", "Your free trial has not started yet. Sign in again to finish starting it.");
+    // BILLING-NO-CUSTOMER (R1.1): the truth, never "sign in again" (signing in starts no Stripe subscription).
+    if (!sub.stripeSubscriptionId) throw problem(409, "NO_BILLING_ACCOUNT", "Plan changes are not set up yet", `Plan changes are not set up for this firm yet: its plan is not connected to card payments. ${sub.status === "TRIAL" ? "Your free trial goes on." : "Your plan stays as it is."}`);
     const to = await c.platformPlan.findFirst({ where: { code: target.plan, active: true } });
     if (!to) throw problem(404, "PLAN_NOT_FOUND", "Not found", "No such plan.");
     // PF-118 part 1: a demo firm never moves to a paid plan (the database refuses it again on every path).

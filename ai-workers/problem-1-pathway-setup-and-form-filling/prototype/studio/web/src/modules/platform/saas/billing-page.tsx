@@ -67,7 +67,8 @@ function Summary() {
   // The record moved: the return marker leaves the address, so a reload never shows "Checking…" again.
   React.useEffect(() => { if (done && params.has("card")) setParams((p) => { p.delete("card"); return p; }, { replace: true }); }, [done, params, setParams]);
 
-  const canCard = me.keys.includes(KEY.card), canPortal = me.keys.includes(KEY.portal);
+  const canStripe = q.data?.cardPayments !== false;   // BILLING-NO-CUSTOMER: no button to Stripe where card payments are not set up
+  const canCard = canStripe && me.keys.includes(KEY.card), canPortal = canStripe && me.keys.includes(KEY.portal);
   const [panel, setPanel] = React.useState<null | { then: "card" | "portal" | null }>(null);
   const [leaving, setLeaving] = React.useState<"card" | "portal" | null>(null);
   const [stripeError, setStripeError] = React.useState<string | null>(null);
@@ -185,6 +186,7 @@ function Summary() {
         </dl>
         {booked ? <p className="mt-3 rounded-lg bg-warn/15 px-3 py-2 text-sm" data-change-booked>{booked} <Button ref={withdrawButton} size="sm" variant="outline" className="ml-1" onClick={() => setWithdrawing("ask")} disabled={!!withdrawing} data-change-withdraw>Withdraw</Button></p> : null}
         {changeNote ? <div ref={noteBox} tabIndex={-1} className="mt-3 rounded-lg outline-none focus-visible:ring-2 focus-visible:ring-ring"><Notice tone={changeNote.tone}><span data-change-note>{changeNote.text}</span></Notice></div> : null}
+        {b.cardPayments === false ? <p className="mt-3 text-sm text-text-muted" data-card-payments-off>{b.cardPaymentsNote ?? WORDS.cardPaymentsOff}</p> : null}
         {portalButton || cardButton || changeOpen ? (
           <div className="mt-4 flex flex-col gap-2">
             <div className="flex flex-wrap gap-2">{portalButton}{changeOpen}{cardButton}</div>

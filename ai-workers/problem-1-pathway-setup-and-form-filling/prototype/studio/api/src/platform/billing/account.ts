@@ -35,10 +35,50 @@ const toStripe = (a: z.output<typeof Address>, country: string): BillingAddress 
 const flatAddress = (a: Record<string, unknown>) => Object.fromEntries(Object.entries(a).filter(([k]) => /^[A-Za-z][A-Za-z0-9_]{0,55}$/.test(k))
   .map(([k, v]) => [`address_${k}`, v === null || ["string", "number", "boolean"].includes(typeof v) ? (v as string | number | boolean | null) : JSON.stringify(v)]));
 const unavailable = () => problem(503, "BILLING_UNAVAILABLE", "Billing is unavailable", "We could not reach our billing provider. Try again in a few minutes.");
+// BILLING-NO-CUSTOMER (R1.1, founder 17 Dec): a firm with no Stripe customer where card payments are not set up hears the
+// truth, never "sign in again" (signing in never makes the customer). The code stays NO_BILLING_ACCOUNT (QA-775's notes).
+const STAYS: Record<string, string> = { ACTIVE: "Your plan stays active.", OVERDUE: "Your plan stays active.", TRIAL: "Your free trial goes on." };
+export const notConnectedWords = (status: string) => `Card payments are not set up for this firm yet. ${STAYS[status] ?? "Nothing on your plan was changed."}`;
+const notConnected = (status: string) => problem(409, "NO_BILLING_ACCOUNT", "Card payments are not set up yet", notConnectedWords(status));
+type SubRow = { id: string; firmId: string; status: string; stripeCustomerId: string | null };
 
 export class BillingAccount {
   constructor(private readonly db: PrismaClient, private readonly ports: BillingPorts) {}
   private ready() { if (this.ports.notReady) throw problem(503, "BILLING_NOT_SET_UP", "Billing is not set up here", this.ports.notReady); }
+  /** Card payments can start here: a Stripe key with its webhook secret (never the local stand-in, which is no Stripe). */
+  private get cardPayments() { return !this.ports.notReady && !this.ports.standIn; }
+
+  /** BILLING-NO-CUSTOMER self-heal (Stripe Billing: the customer exists before any billing page): a firm with a live
+   *  subscription and no Stripe customer gets one through the call sign-up makes (ensureCustomer, Stripe idempotency key
+   *  per firm), linked only where none is stored, so a double click or two tabs link one customer. Null where card
+   *  payments are not set up here or the subscription has ended; a Stripe failure throws (the caller decides). */
+  private async customerOf(s: StaffContext, sub: SubRow): Promise<string | null> {
+    if (sub.stripeCustomerId) return sub.stripeCustomerId;
+    if (!this.cardPayments || sub.status === "ENDED") return null;
+    const firm = await this.db.platformFirm.findUniqueOrThrow({ where: { id: s.firmId }, select: { id: true, operatingName: true, contactEmail: true, countryCode: true, businessAddress: true } });
+    // The same request sign-up sends (the same idempotency key must carry the same parameters); the address follows.
+    const { customerId } = await this.ports.billing.ensureCustomer({ firmId: firm.id, email: firm.contactEmail, name: firm.operatingName });
+    await this.db.$transaction(async (tx) => {
+      const linked = await tx.platformSubscription.updateMany({ where: firmScope(s.firmId, { id: sub.id, stripeCustomerId: null }), data: { stripeCustomerId: customerId } });
+      if (linked.count === 1) await this.ports.audit.record(tx, { firmId: s.firmId, actor: `staff:${s.staffId}`, action: "platform.subscription.customer_linked", entity: "platform_subscription", entityKey: sub.id, summary: "The firm's billing customer was created when its billing page was used", detail: { customerId, via: "billing" }, before: { stripeCustomerId: null }, after: { stripeCustomerId: customerId } });
+    });
+    // The stored customer wins (a second tab may have linked first).
+    const stored = (await this.db.platformSubscription.findFirst({ where: firmScope(s.firmId, { id: sub.id }), select: { stripeCustomerId: true } }))?.stripeCustomerId ?? customerId;
+    // A saved business address goes on the new customer for Stripe Tax, as setAddress does; best effort (saving the
+    // address again repeats it).
+    const { country: _c, phone: _p, ...saved } = (firm.businessAddress ?? {}) as Record<string, unknown>;
+    const addr = Address.safeParse(saved);
+    if (addr.success) await this.ports.billing.updateCustomerAddress(stored, toStripe(addr.data, firm.countryCode)).catch(() => undefined);
+    return stored;
+  }
+  /** card and portal: the customer, made if missing; the plain truth where card payments are not set up. */
+  private async customerFor(s: StaffContext) {
+    const sub = await this.current(s.firmId);
+    const customerId = await this.customerOf(s, sub).catch((e) => { if (e instanceof HttpException) throw e; throw unavailable(); });
+    if (!customerId) throw notConnected(sub.status);
+    this.ready();
+    return customerId;
+  }
 
   private async current(firmId: string) {
     const sub = await this.db.platformSubscription.findFirst({ where: firmScope(firmId, { status: { not: "ENDED" as const } }), orderBy: { createdAt: "desc" }, include: { plan: true } })
@@ -54,6 +94,8 @@ export class BillingAccount {
       this.db.platformStaff.count({ where: firmScope(s.firmId, { status: { in: ["ACTIVE" as const, "SUSPENDED" as const] } }) }),
       this.db.platformInvitation.count({ where: firmScope(s.firmId, { acceptedAt: null, revokedAt: null, expiresAt: { gt: now } }) }),
     ]);
+    // BILLING-NO-CUSTOMER: opening billing makes a missing customer (a Stripe failure here leaves it for the next press).
+    const customerId = await this.customerOf(s, sub).catch(() => null);
     const live = sub.stripeSubscriptionId ? await this.ports.billing.subscription(sub.stripeSubscriptionId).catch(() => null) : null;
     const hold = firm.status === "PAYMENT_HOLD" ? await this.db.moduleEvent.findFirst({ where: firmScope(s.firmId, { type: EVENT.FIRM_PAYMENT_HOLD }), orderBy: { seq: "desc" } }) : null;
     const reason = (hold?.payload as { reason?: string } | null)?.reason ?? null;
@@ -67,6 +109,10 @@ export class BillingAccount {
       // QA-1308 (breaker I-1): whether a billing provider is set up here, so the page reads the plan change state (the
       // period and a booked move, BR-6) on open only where it can answer; on a copy without one it reads on a press only.
       planChangeReady: !this.ports.notReady && this.ports.planChanges === true,   // a Stripe key, as the change-plan routes ask (NO_KEY)
+      // BILLING-NO-CUSTOMER: false only where the firm has no Stripe customer and card payments are not set up here: the
+      // page then says so and shows no button to Stripe.
+      cardPayments: !!customerId || this.cardPayments,
+      ...(!customerId && !this.cardPayments ? { cardPaymentsNote: notConnectedWords(sub.status) } : {}),
     };
   }
 
@@ -106,16 +152,12 @@ export class BillingAccount {
   setTaxNumbers(s: StaffContext, body: TaxNumbersInput) { return new TaxNumbers(this.db, this.ports).set(s, body); }
 
   async card(s: StaffContext) {
-    const sub = await this.current(s.firmId);
-    if (!sub.stripeCustomerId) throw problem(409, "NO_BILLING_ACCOUNT", "Start your trial first", "Your free trial has not started yet. Sign in again to finish starting it.");
-    this.ready();
-    return this.ports.billing.cardCheckout({ firmId: s.firmId, customerId: sub.stripeCustomerId, successUrl: `${this.ports.appUrl}/settings/billing?card=saved`, cancelUrl: `${this.ports.appUrl}/settings/billing` }).catch(() => { throw unavailable(); });
+    const customerId = await this.customerFor(s);
+    return this.ports.billing.cardCheckout({ firmId: s.firmId, customerId, successUrl: `${this.ports.appUrl}/settings/billing?card=saved`, cancelUrl: `${this.ports.appUrl}/settings/billing` }).catch(() => { throw unavailable(); });
   }
 
   async portal(s: StaffContext) {
-    const sub = await this.current(s.firmId);
-    if (!sub.stripeCustomerId) throw problem(409, "NO_BILLING_ACCOUNT", "Start your trial first", "Your free trial has not started yet. Sign in again to finish starting it.");
-    this.ready();
-    return this.ports.billing.portal({ customerId: sub.stripeCustomerId, returnUrl: `${this.ports.appUrl}/settings/billing` }).catch(() => { throw unavailable(); });
+    const customerId = await this.customerFor(s);
+    return this.ports.billing.portal({ customerId, returnUrl: `${this.ports.appUrl}/settings/billing` }).catch(() => { throw unavailable(); });
   }
 }
