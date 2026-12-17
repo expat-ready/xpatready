@@ -1,15 +1,16 @@
 Title: screens: PRICING-APPLY — migration: /pricing shows the founder's four bands, allowance and per-application price from the plan table (P-1044)
 
-**Migration** (money path, P-823; the Lead reads the diff before Ready, P-423): two folders. `20261217130000_platform__pricing_apply_columns` is additive (two nullable columns on `platform_plan`, no default). `20261217130100_platform__pricing_apply_bands` is data only (UPDATE, INSERT; no table, column, type, constraint, policy or function change). No shared contract changed. US$0, live AI off, no Stripe call, never :4400.
+**Migration** (money path, P-823; the Lead reads the diff before Ready, P-423): two folders. `20261217130000_platform__pricing_apply_columns` is additive (two nullable columns on `platform_plan`, no default). `20261217130100_shared__pricing_apply_bands` is data only (UPDATE, INSERT; no table, column, type, constraint, policy or function change). No shared contract changed. US$0, live AI off, no Stripe call, never :4400.
 
 ## Explainer
 What changed: /pricing now shows the founder's prices (P-1044, Option B, 17 Dec 08:1x IST) as four plans per firm: Solo CAD 149, Up to 4 users CAD 279, Up to 10 users CAD 449, Above 10 users CAD 599 a month. Each card names its band and says how many prepared applications are included each month and what one more costs: "Up to 40 prepared applications a month, then CAD 29 each". The monthly prices no longer say Sample. The yearly prices are not decided, so they still say "(Sample)" on each card, and the lead line says so.
 Why: row PRICING-APPLY (BACKLOG.md), the founder's answer P-1044; AIW-D142 (per-firm user bands), AIW-D111/D115/D199 (an allowance and a price per extra application in every plan).
 What could break: the Team and Firm plans' seats drop to 4 and 10 (the bands). That goes through PF-15's change rows (`platform_limit_change`), so a firm already live on them keeps 5 or 20 until its first renewal at least 30 days later (SA-3-43). On a fresh database (CI, isolated copies) there is no live firm, so the Sample firm's Team plan has 4 seats at once. Its seed has exactly 4 people, so a suite that invites into it may have one seat fewer than before (see Checks and Questions).
+Paid checkout on staging is off until STRIPE-PRICES-V2: the migration clears the old Stripe price ids, and the new -v2 prices come with that row after this merge.
 
 ## What and why
 * `prisma/migrations/20261217130000_platform__pricing_apply_columns/migration.sql`: `platform_plan.included_applications INTEGER` and `overage_price_cents INTEGER`, nullable, no default (null = not set: no line on /pricing). Separate from the figures so this folder stays on the additive allowlist and the next one is data only, as the row asks. Schema: `prisma/schema/platform.prisma`, model PlatformPlan, the two fields.
-* `prisma/migrations/20261217130100_platform__pricing_apply_bands/migration.sql`, data only:
+* `prisma/migrations/20261217130100_shared__pricing_apply_bands/migration.sql`, data only:
   * solo / team / firm keep their codes (subscriptions, sign-up's `defaultPlan`, the Sample seed and the Stripe lookup keys use them) and take the band names Solo, Up to 4 users, Up to 10 users; one new plan `large`, Above 10 users, 25 seats (the "above 10" edge, a Proposal in AIW-D142: Sample), its case and storage limits copied from `firm` (as QA-871 did for `internal`).
   * monthly cents 14900 / 27900 / 44900 / 59900; allowance 8 / 20 / 40 / 80; overage 2900 on all four; currency CAD.
   * yearly cents 149000 / 279000 / 449000 / 599000: research §5's rule (10 × monthly), **Sample** (P-1044: yearly prices and discounts not decided).
