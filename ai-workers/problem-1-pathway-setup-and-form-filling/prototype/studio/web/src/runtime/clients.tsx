@@ -128,7 +128,9 @@ function ClientListPage() {
   const wrote = React.useRef(q);
   React.useEffect(() => { if (q !== wrote.current) { wrote.current = q; setTyped(q); } }, [q]);
   React.useEffect(() => {
-    const t = setTimeout(() => { const w = searchOf(typed); wrote.current = w; setSp((p) => { const n = new URLSearchParams(p); if (w) n.set("q", w); else n.delete("q"); return n; }, { replace: true }); }, 300);
+    // Only a changed search is written: a write of the same value, 300 ms after the list draws, would pull a move
+    // already under way (a transition keeps this page mounted) back to /clients (REVIEW-SWEEP-NAV on #7592).
+    const t = setTimeout(() => { const w = searchOf(typed); if (w === wrote.current) return; wrote.current = w; setSp((p) => { const n = new URLSearchParams(p); if (w) n.set("q", w); else n.delete("q"); return n; }, { replace: true }); }, 300);
     return () => clearTimeout(t);
   }, [typed, setSp]);
   // CORP-FILTERS (P-1040): All, Individuals (a Person) or Corporate (a Company), kept in the address (?kind=).
@@ -173,7 +175,7 @@ function ClientListPage() {
         : first.isError ? <Notice tone="danger" title={q ? "The search could not be run" : "Clients could not be loaded"} action={q ? <Button size="sm" variant="secondary" onClick={clear}>Clear search</Button> : <Button size="sm" variant="secondary" busy={first.isFetching} onClick={() => void first.refetch()}>Try again</Button>}>{first.error instanceof StaffApiError ? first.error.field("query") ?? first.error.message : "Try again in a moment."}</Notice>
         : !rows.length ? (q ? <Notice title={`No ${kindWord(kind)}client matches "${q}"`} action={<Button size="sm" variant="secondary" onClick={clear}>Clear search</Button>}>Search looks at the client's name and client code.</Notice>
           : kind ? <div data-kind-empty><Notice title={`No ${kindWord(kind)}clients yet`} action={<Button size="sm" variant="secondary" onClick={() => setKind(null)}>Show all clients</Button>}>{kind === "corporate" ? "A corporate client is a Company." : "An individual client is a Person."}</Notice></div>
-          : <Notice title="No clients yet">A client appears when a prospect is won.</Notice>)
+          : <Notice title="No clients yet" action={<Link className="whitespace-nowrap text-text-link underline" to="/front-office/pipeline" data-empty-next>Open Prospects</Link>}>A client appears when a prospect is won.</Notice>)
         : <Table head={["Client code", "Name", "Person or Company", "Cases"]} label="Clients">{rows.map((c) => (
           <tr key={c.id} data-client-row={c.number}>
             <td className="whitespace-nowrap tabular-nums">{c.number}</td>

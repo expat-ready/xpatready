@@ -65,3 +65,14 @@ export function placeCrumb(pathname: string): { label: string; to?: string } {
   if (g.id === "firm") return { label: "Settings", to: SETTINGS_PATH };   // QA-1315: the crumb keeps "Settings" (Web form too), the hub's one name
   return g.home ? { label: g.label, to: g.home } : { label: g.label };
 }
+
+/** BASICS-SWEEP-NAV (qa basics sweep, 17 Dec): the crumb that names the page itself when the page gives none of its own and
+ *  its address is a menu entry whose words differ from the group's first crumb (/clients: "Clients and cases › Clients",
+ *  /cases: "Clients and cases › Cases"). Without it both pages' trails, and so their workspace tabs, read "Clients and
+ *  cases", and the trail's last item did not match the page's heading (ADOPT-05 BR-5). null: no crumb to add (an address
+ *  no entry names exactly, or an entry named as its group's crumb, as the Settings hub is). */
+export function pageCrumb(pathname: string, account: readonly AccountSection[] = ACCOUNT_SECTIONS, work: readonly WorkLink[] = [...WORK_MENU, ...CORPORATE_MENU]): { label: string } | null {
+  const p = normPath(pathname);
+  const hit = [...account.map(fromAccount), ...work.map(fromWork)].find((e) => e.to === p);
+  return hit && hit.label !== placeCrumb(p).label ? { label: hit.label } : null;
+}
