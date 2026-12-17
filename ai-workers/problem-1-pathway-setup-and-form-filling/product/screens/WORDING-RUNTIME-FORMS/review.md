@@ -184,3 +184,33 @@ The round-1 and round-2 Importants stay closed. The round-2 Nit is fixed, as not
 **Verdict: Approve.** No open Important. Not a risky PR.
 
 Reviewer: Approve 6892d8413e080939c0b0186ac4d249f725c09315
+
+## Round 4 (Lead allowed) on 23dfa88a7d6385eb0d24c8a57ca3589fa61c9f43 (diff only since 6892d8413e, REVIEW.md §6)
+
+The tech lead posted "Lead allows round 4: since 6892d8413e…" on #7007. Scope: `git diff 6892d8413e..23dfa88a7d`, two commits. 608498ce6d is records only (`.approve`, `pr-comments.md`, `pr-body.md` and this file's round-3 section). 23dfa88a7d changes `studio/tests/runtime/check_runtime_r1c.cjs:160` and the PR body. Nothing outside that diff is raised.
+
+**0 Important, 0 Nit, 0 Pre-existing**
+
+### What I checked
+* **The range changes only that line and records.** In `check_runtime_r1c.cjs:160`, only the regex changes, from `/money.*is 0/i` to `/money.*must be more than 0/i`. The step's name, its other three conditions and its evidence object are unchanged. All other changed files are under `product/`.
+* **The new pattern matches only the funds link.** The words come from `tests/runtime/setup_visitor_visa.ts:293`, the `VV_FUNDS_ABOVE_ZERO` check on `case.funds_available_cad`: "The money available for the stay must be more than 0. Enter the amount you will have." That text was changed by this PR's QA-1144 (a) fix, approved earlier.
+  * `git grep "must be more than 0"` at 23dfa88a7d finds only that seed and this test line.
+  * The link is looked up inside the "Check these answers" alert, which holds two checks (the next step asserts `v.checks.length === 2`). The other one is the visit-end link, which does not contain "money". So the pattern can match only the funds link.
+* **No test still uses the old words.** I ran `git grep "is 0"` across `studio/tests` at 23dfa88a7d. Nothing else looks for the funds message by "is 0". The only funds-related hits are two negative guards that assert the old words are gone: `check_wording_runtime_forms.ts:48` and `qa/check_qa_client_link_explore_1213.ts:35`. The other hits are unrelated: refunds, limits, tax, report counts and comments.
+* **PR body.**
+  * "What could break" now says "Two were updated" and names `check_fo5sd_declined_browser.ts` and `runtime/check_runtime_r1c.cjs`. That is accurate: these are the two suites whose expected words this PR changes.
+  * The new `check_runtime_r1c.cjs` section matches the diff: the CI job (`parts (17)` on 608498ce6d), the old and new pattern, and the page text. I did not re-run the builder's reported 148/148, as asked.
+  * The "Review round 3" line correctly records my round-3 verdict.
+* **Records.** `.approve` and the comments file now carry `Reviewer: Approve 6892d8413e…`, and the stale "adds records only" remark is replaced. That fixes the round-3 Nit. This file's round-3 section is byte-identical to what I wrote.
+* **P-1019 (films show no "Sample" word or internal codes on screen):** the diff adds no on-screen text.
+* **Not risky (REVIEW.md §5):** a test pattern and records.
+
+### Earlier findings
+The round-3 Nit is fixed. No Important was open.
+
+### Journey score
+**8/10 (pass, no 0), carried over, not re-walked.** This diff changes no screen: it changes one test pattern to match words this PR already changed, plus records. The evidence is still the round-1 walk (`journey-test-reviewer-2026-12-14.md`).
+
+**Verdict: Approve.** No open Important.
+
+Reviewer: Approve 23dfa88a7d6385eb0d24c8a57ca3589fa61c9f43

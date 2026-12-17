@@ -62,11 +62,19 @@ Review round 3 (Lead allowed, diff-only f193c57296..6892d8413e): Approve 6892d84
 
 ## `check_runtime_r1c.cjs` (17 Dec, CI `parts (17)`)
 CI's `parts (17)` failed on 608498ce6d: `check_runtime_r1c.cjs` "checks fail-guard" still looked for the funds link by the old words (`/money.*is 0/i`), which this PR changed (QA-1144 (a), `setup_visitor_visa.ts`). The page showed the new words ("The money available for the stay must be more than 0. Enter the amount you will have."). The pattern now reads `/money.*must be more than 0/i`. By its usage line on a fresh isolated copy (`isolated.sh runtime_r1 4430` + `setup_visitor_visa.ts` + `check_runtime_r1c.cjs`): 148/148, exit 0.
+Review round 4 (Lead allowed, diff-only 6892d8413e..23dfa88a7d, the round-3 reviewer): Approve 23dfa88a7d6385eb0d24c8a57ca3589fa61c9f43, 0 findings, line posted by the reviewer on the PR.
 
 ## On the demo
 :4400 after merge. Sales › a declined retainer: "Edit makes version 3 to send again"; Edit with nothing changed: "Change something above to save version 3." A withdrawn retainer: "Open prospect P-… to prepare a new retainer". My account › Activity log › ExpatReady staff access › open a support-session line: "Reason: …". A lead › Assess › Run: "History (1 run)". Shared library › Fields › a field › Client wording: "The client reads:" and, while typing, "Preview of your change, not yet accepted:".
 
 Cost: US$0 (no live AI). Context: about 45%.
+
+## Hand-over (17 Dec, 12:5x IST, runtime lane)
+State: open, ready, mergeable with main; head = the records commit after 23dfa88a7d (approve of 23dfa88a7d staged, records only after it). Reviewer: Approve 23dfa88a7d6385eb0d24c8a57ca3589fa61c9f43 (round 4, Lead allowed). Claude Approvals passing.
+CI on 23dfa88a7d at hand-over: 20 success, 26 still running, 1 failure: `walk j_77` DW3 screen step ("No such case."), which fails on main 3b09ce895f the same way (reproduced); the tech lead sent it to the STRAY-SIGNIN-GATE lane (row J77-DW3-AFTER-GATE). Once that fix merges on main: ask Mergify to requeue #7007 (no empty commit).
+Fixed by this lane today: merge with main (going cold keeps main's QA-894 words); BK-16 fixture's two release hashes re-captured (`parts (19)`); `check_runtime_r1c.cjs` funds-link pattern (`parts (17)`).
+Open for the founder (Desk 4): the PR title on GitHub still says "follow-ups"; the Title line above is the one to set (the title PATCH is refused for lanes and the Lead).
+Next owner: whoever watches #7007 after this lane: a red part on 23dfa88a7d other than j_77 → read its log; a cause in this PR's words → fix with the suite's usage line, then a diff-only review (a 5th round needs the Lead's line).
 
 ## Questions
 None. Recommendation for the tech lead: once #6980, #6938, #6885, #6878 and #6805 merge, a second small PR re-applies QA-358, QA-108, QA-1143 and QA-1144 (b, c) (fixes already written).
