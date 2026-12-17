@@ -215,7 +215,11 @@ type AfterCommit = { booking: BookingRow; kind: MailKind; oldSequence?: number; 
 /** FO-3s4: each host's busy blocks from their own calendar, read before a write's transaction. */
 type CalendarBusy = Map<string, Range[]>;
 /** The email job's payload: ids and facts only (JobPort's rule); the link's token is issued when the email is sent. */
-const MailJob = z.object({ bookingId: z.uuid(), sequence: z.number().int(), kind: z.enum(["booked", "moved", "cancelled"]), to: z.enum(["person", "host"]) });
+/** `personId`: the booker when the email was queued (QA-915: a merge or its Undo between queueing and running changes
+ *  nothing; a job queued before it existed reads the booking's person, as before). `to: "old_host"` with `hostId`: the
+ *  host a move or a hand-over took the booking from (QA-571), its own recipient so a worker on older code, which knows no
+ *  "old_host", refuses the job (retried) rather than sending it to the booking's host now (review N1). */
+const MailJob = z.object({ bookingId: z.uuid(), sequence: z.number().int(), kind: z.enum(["booked", "moved", "cancelled"]), to: z.enum(["person", "host", "old_host"]), personId: z.uuid().optional(), hostId: z.uuid().optional() });
 const METHOD: Record<MailKind, InviteMethod> = { booked: "REQUEST", moved: "REQUEST", cancelled: "CANCEL" };
 
 /** A wall time in a zone for people: "Sunday, November 1, 2026 at 1:30 a.m. (America/Toronto)". */
@@ -719,9 +723,16 @@ export class BookingService {
         if (at > now) await safe(`reminder ${kind}`, () => this.ports.jobs.schedule("booking.reminder", new Date(at), { bookingId: b.id, sequence: b.sequence, kind }, { ...opts, key }));
       await safe("attendance question", () => this.ports.jobs.schedule("booking.attendance_ask", new Date(b.endsAt.getTime() + 30 * MIN), { bookingId: b.id, sequence: b.sequence }, { ...opts, key: k.ask }));
     }
-    // One job per recipient, so a retry after the person's email went out never sends it twice.
+    // One job per recipient, so a retry after the person's email went out never sends it twice. The person's job names the
+    // booker now (QA-915), so the email goes to who booked whatever job runs first.
     for (const to of ["person", "host"] as const)
-      await safe(`${to} email`, () => this.ports.jobs.enqueue("booking.mail", { bookingId: b.id, sequence: b.sequence, kind: a.kind, to }, { ...opts, key: `booking:${b.id}:${b.sequence}:mail-${to}` }));
+      await safe(`${to} email`, () => this.ports.jobs.enqueue("booking.mail", { bookingId: b.id, sequence: b.sequence, kind: a.kind, to, ...(to === "person" && b.personId ? { personId: b.personId } : {}) }, { ...opts, key: `booking:${b.id}:${b.sequence}:mail-${to}` }));
+    // QA-571: a move that gave the booking to another host: the old host gets the cancel of the event (same UID,
+    // METHOD:CANCEL), so their calendar drops it; the new host gets the REQUEST above.
+    if (a.kind === "moved" && a.oldStaffId && a.oldStaffId !== b.staffId) {
+      const oldHost = a.oldStaffId;
+      await safe("old host email", () => this.ports.jobs.enqueue("booking.mail", { bookingId: b.id, sequence: b.sequence, kind: "cancelled", to: "old_host", hostId: oldHost }, { ...opts, key: `booking:${b.id}:${b.sequence}:mail-oldhost` }));
+    }
     // FO-3s4 (2): the host's event (and the old host's, when it changed), one keyed job each; never throws.
     await this.sync?.queue(b, [b.staffId, ...(a.oldStaffId && a.oldStaffId !== b.staffId ? [a.oldStaffId] : [])]);
   }
@@ -769,23 +780,31 @@ export class BookingService {
     const zone = b.bookerTimeZone, when = wallLabel(b.startsAt, zone), how = MODE_WORDS[b.mode as Mode], method = METHOD[p.kind];
     const where = meetWhere(b, await this.videoLink(this.db, b));
     const invite = (attendee: { name: string; email: string }) => ({ filename: "invite.ics", contentType: `text/calendar; charset=utf-8; method=${method}`, bytes: new TextEncoder().encode(this.inviteIcs(b, type, firm, method, attendee, where.link)) });
+    const cancelForOldHost = (attendee: { name: string; email: string }) => ({ filename: "invite.ics", contentType: "text/calendar; charset=utf-8; method=CANCEL", bytes: new TextEncoder().encode(this.inviteIcs(b, type, firm, "CANCEL", attendee, null)) });
     const verb = p.kind === "booked" ? "is booked" : p.kind === "moved" ? "has moved" : "is cancelled";
-    if (p.to === "host") {
+    if (p.to === "host" || p.to === "old_host") {
       // The host's copy holds only what runs the meeting (AG-4-42).
       // The host's own office time, with the zone named (FO-3h, QA-470); the booker's zone is for the booker's mails.
-      const host = await this.db.platformStaff.findFirstOrThrow({ where: firmScope(b.firmId, { id: b.staffId }), select: { email: true, displayName: true } });
-      const hostWhen = wallLabel(b.startsAt, await hostZone(this.db, b.firmId, b.staffId, this.ports.offices));
-      await this.ports.mail.send({ firmId: b.firmId, to: host.email, replyTo: firm.contactEmail, class: "SERVICE", person: { kind: "STAFF", id: b.staffId }, idempotencyKey: job.key, templateKey: `booking.host_${p.kind}`,
-        subject: `Consultation ${verb}: ${hostWhen}`, text: `${type.name} ${verb}: ${hostWhen}. ${how}.`, attachments: [invite({ name: host.displayName, email: host.email })]  }).catch((e) => this.refusedIsFinal(e, b.id));
+      // QA-571: the old host of a move or a hand-over gets the event's cancel and why, never the new time's meeting link
+      // (the booking's link is the new host's: review I2; a hand-over's old host may have left the firm).
+      const handedOn = p.to === "old_host", hostId = handedOn ? p.hostId : b.staffId;
+      if (!hostId || (handedOn && hostId === b.staffId)) return;   // no old host named, or the booking is theirs again
+      const host = await this.db.platformStaff.findFirstOrThrow({ where: firmScope(b.firmId, { id: hostId }), select: { email: true, displayName: true } });
+      const hostWhen = wallLabel(b.startsAt, await hostZone(this.db, b.firmId, hostId, this.ports.offices));
+      await this.ports.mail.send({ firmId: b.firmId, to: host.email, replyTo: firm.contactEmail, class: "SERVICE", person: { kind: "STAFF", id: hostId }, idempotencyKey: job.key, templateKey: `booking.host_${p.kind}`,
+        subject: handedOn ? `Consultation moved to another host` : `Consultation ${verb}: ${hostWhen}`,
+        text: handedOn ? `${type.name} has moved to another host. It is no longer in your calendar.` : `${type.name} ${verb}: ${hostWhen}. ${how}.`,
+        attachments: [handedOn ? cancelForOldHost({ name: host.displayName, email: host.email }) : invite({ name: host.displayName, email: host.email })]  }).catch((e) => this.refusedIsFinal(e, b.id));
       return;
     }
-    const person = b.personId ? await this.ports.arrival.contactOf(this.db, b.firmId, b.personId) : null;
-    if (!person) return;
+    const personId = p.personId ?? b.personId;   // QA-915: the booker when the email was queued
+    const person = personId ? await this.ports.arrival.contactOf(this.db, b.firmId, personId) : null;
+    if (!person || !personId) return;
     const token = p.kind === "cancelled" ? undefined : await this.mailToken(b.firmId, b.id, p.sequence);
     if (p.kind !== "cancelled" && !token) return;   // changed since the check above: the newer state's email follows
     const link = token ? `\n\nTo reschedule or cancel: ${this.manageLink(firm.key, token)}` : "";
     try {
-      await this.ports.mail.send({ firmId: b.firmId, to: person.email, replyTo: firm.contactEmail, class: "TRANSACTIONAL", person: { kind: "FO_PERSON", id: b.personId! }, idempotencyKey: job.key, templateKey: `booking.${p.kind}`,
+      await this.ports.mail.send({ firmId: b.firmId, to: person.email, replyTo: firm.contactEmail, class: "TRANSACTIONAL", person: { kind: "FO_PERSON", id: personId }, idempotencyKey: job.key, templateKey: `booking.${p.kind}`,
         subject: `Your ${type.name} ${verb}`, text: `Hello ${person.givenNames},\n\nYour ${type.name} with ${firm.operatingName} ${verb}${p.kind === "cancelled" ? "" : `: ${when}. ${how}. ${where.words}`}${link}\n\nReplies to this email reach the firm.`,
         attachments: [invite({ name: `${person.givenNames} ${person.familyName}`, email: person.email })] });
     } catch (e) {
@@ -892,6 +911,54 @@ export class BookingService {
     // Book anyway covers only the warnings the person was shown: one that appeared since is asked again (review M1).
     if (warnings.length && (!any.bookAnyway || warnings.some((w) => !any.accepted.includes(w.code)))) throw needsConfirm(staffId, warnings);
     return { startsAt, endsAt: new Date(startsAt.getTime() + type.minutes * MIN), staffId, warnings };
+  }
+
+  /** The service's clock (AG1-LEAVER: which bookings are still to come). */
+  clockNow(): Date { return this.ports.clock.now(); }
+
+  /** AG1-LEAVER (fresh-review I1; AG-4-26 rule 8, AG-4-25 rule 1): before the deactivation's transaction, the new host's
+   *  calendar busy blocks over the leaver's future bookings (each with its type's gaps), read fresh (no cache), in spans
+   *  of at most 60 days. `covered`: the spans read, so a booking made after this read (outside them) is not moved on an
+   *  unread calendar. Undefined without a calendar connection. */
+  async handOverBusy(firmId: string, leaverId: string, to: string): Promise<{ busy: CalendarBusy; covered: Range[] } | undefined> {
+    if (!this.ports.calendar) return undefined;
+    const rows = await this.db.foBooking.findMany({ where: firmScope(firmId, { staffId: leaverId, status: { in: ["SCHEDULED", "RESCHEDULED"] as ("SCHEDULED" | "RESCHEDULED")[] }, startsAt: { gt: new Date(this.clockNow().getTime()) } }),
+      orderBy: [{ startsAt: "asc" }, { id: "asc" }], select: { startsAt: true, endsAt: true, typeId: true } });
+    const gaps = new Map<string, { gapBeforeMinutes: number; gapAfterMinutes: number }>();
+    for (const id of [...new Set(rows.map((r) => r.typeId))]) { const t = await withTimings(this.db, firmId, await this.db.foConsultationType.findFirst({ where: firmScope(firmId, { id }) })); if (t) gaps.set(id, t); }
+    const wins = rows.map((r) => { const g = gaps.get(r.typeId) ?? { gapBeforeMinutes: 0, gapAfterMinutes: 0 }; return { from: new Date(r.startsAt.getTime() - g.gapBeforeMinutes * MIN), to: new Date(r.endsAt.getTime() + g.gapAfterMinutes * MIN) }; });
+    const covered: Range[] = [], blocks: Range[] = [];
+    for (const w of wins) { const last = covered.at(-1); if (last && w.to.getTime() - last.from.getTime() <= 60 * DAY) { if (w.to > last.to) last.to = w.to; } else covered.push({ ...w }); }
+    for (const span of covered) blocks.push(...((await this.ports.calendar.busyFor(this.db, firmId, [to], span.from, span.to, { fresh: true })).get(to) ?? []));
+    return { busy: new Map([[to, blocks]]), covered };
+  }
+
+  /** AG1-LEAVER (AG-4-54; AG01-29(5)): inside the deactivation's transaction, one future booking of a leaver to `to`,
+   *  only if `to` hosts the booking's type and is free then by FO-3's own check (warningsFor: hours, time off, their
+   *  calendar, their other bookings; the booker-side rules of notice and window are not the new host's). Never cancels:
+   *  not moved → the reason, and the booking stays with the leaver ("Needs a new host"). Moved → the host's change,
+   *  its video link, one audit line, the outbox row; `after` (the emails, reminders and calendar events, as a move's)
+   *  runs once the deactivation commits. */
+  async handOverHost(tx: Tx, firmId: string, bookingId: string, to: string, actorWord: string, read?: { busy: CalendarBusy; covered: Range[] }): Promise<{ moved: true; after: () => Promise<void> } | { moved: false; why: string }> {
+    const b = await this.lock(tx, firmId, bookingId);
+    const type = await withTimings(tx, firmId, await tx.foConsultationType.findFirstOrThrow({ where: firmScope(firmId, { id: b.typeId }) }));
+    if (!type.hostStaffIds.includes(to)) return { moved: false, why: "The new person does not host this consultation type" };
+    await lockHosts(tx, [to]);
+    // The calendar was read fresh before the transaction (handOverBusy); no outside call here (AG-4-26 rule 8). With a
+    // connection, a booking outside what was read is not moved on an unread calendar.
+    if (this.ports.calendar && !read?.covered.some((r) => r.from <= b.startsAt && r.to >= b.endsAt)) return { moved: false, why: "their calendar could not be read: try again" };
+    const cal = read?.busy;
+    const busy = (await this.warningsFor(tx, firmId, type, to, b.startsAt, b.id, cal)).filter((w) => w.code === "OUTSIDE_HOURS" || w.code === "CALENDAR_BUSY" || w.code === "OVERLAP");
+    // Neutral words (review I2): FO-3's own labels can name another booking's client, whom the reader may not see.
+    const said = { OUTSIDE_HOURS: "outside their hours", CALENDAR_BUSY: "their calendar is busy then", OVERLAP: "they have another booking then" } as Record<string, string>;
+    if (busy.length) return { moved: false, why: [...new Set(busy.map((w) => said[w.code]!))].join("; ") };
+    const after = await tx.foBooking.update({ where: { id: b.id }, data: { staffId: to, status: "RESCHEDULED", overlapConfirmedByUserId: null } });   // the database: a new host is a reschedule
+    await this.setVideo(tx, after, { word: actorWord });
+    await this.ports.audit.record(tx, { firmId, actor: actorWord, action: "booking.host_handed_over", entity: "fo_booking", entityKey: b.id,
+      summary: "Consultation handed to a new host (its host was deactivated).", detail: { bookingId: b.id, fromStaffId: b.staffId, toStaffId: to, sequence: after.sequence },
+      before: { staffId: b.staffId }, after: { staffId: to } });
+    await this.outbox(tx, after, EVENT.BOOKING_RESCHEDULED);
+    return { moved: true, after: () => this.afterCommit({ booking: after, kind: "moved", oldSequence: b.sequence, oldStaffId: b.staffId }) };
   }
 
   /** Every reason the time is not one the public page offers for this host (AG-4-63 rule 3; the same rules as slots.ts). */

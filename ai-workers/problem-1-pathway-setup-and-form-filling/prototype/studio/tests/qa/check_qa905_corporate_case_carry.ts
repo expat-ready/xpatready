@@ -41,7 +41,7 @@ try {
   if (listed) { await link.click(); await p.waitForURL(/\/cases\/[0-9a-f-]{36}/, { timeout: 15_000 }).catch(() => undefined); }
   ok("QA-905 C3 (P-916 clause 2): the client page lists the case opened from the won company, and its link opens the case", listed && /\/cases\//.test(p.url()), { caseNo, listed, url: p.url() });
   await p.locator("[data-case-client-line]").waitFor({ timeout: 15_000 }).catch(() => undefined);
-  const line = (await p.locator("[data-case-client-line]").innerText().catch(() => "")).replace(/\s+/g, " ");
+  const line = ((await p.locator("[data-case-client-line]").textContent().catch(() => "")) ?? "").replace(/\s+/g, " ");
   ok("QA-905 C4 (P-916 clause 2): the case page names the company as employer and all its contacts", line.includes(`${company} (employer)`) && contacts.every((n) => line.includes(n)), line.slice(0, 300));
   const caseId = p.url().match(/\/cases\/([0-9a-f-]{36})/)?.[1] ?? "";
   const principal = caseId ? sql(`select coalesce((select s.label from answer_subject s join case_participant cp on cp.subject_id = s.id where cp.case_id = '${caseId}' and cp.role = 'principal'), '')`) : "";

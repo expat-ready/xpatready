@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Night go (PIPE-247a, P-973 (a), founder 9 Dec ~05:0x IST): the Lead keeps a night list and one brief per row; at the
-founder's last typed turn the desk starts all of it (fix lanes, qa lanes that poll their PR, two standby Leads).
+founder's last typed turn the desk starts all of it (fix lanes, qa lanes that poll their PR; no standby Leads since
+P-1043, founder "Yes, fresh daily" 17 Dec: a standby-lead row is allowed, never required).
 File: product/night/NIGHT-LIST.md (blank form: night/TEMPLATE.md); briefs: product/night/briefs/<night>-<#>.md.
 
   night-list.py check   [--list F] [--ref R]                 the list is ready to start (exit 0) or says why not (exit 1)
@@ -14,9 +15,10 @@ File: product/night/NIGHT-LIST.md (blank form: night/TEMPLATE.md); briefs: produ
 check refuses (one line each): a table line that is not 5 cells; a row number that is not a number or repeats; rows
 under "Night: none"; "Night:" not "none" and not a YYYY-MM-DD date; a night with no rows; a row whose kind is not
 fix, qa-poll or standby-lead; a fix row whose target is not "/next <screens|forms|runtime|evidence> ..."; a qa-poll row
-whose target names no "PR #<n>", or whose brief does not name that PR and the word "poll"; fewer than two standby-lead
-rows; a row with no brief, a missing or empty brief file, or two rows sharing one brief or one target; a brief that
+whose target names no "PR #<n>", or whose brief does not name that PR and the word "poll"; a row with no brief, a missing or empty brief file, or two rows sharing one brief or one target; a brief that
 brief-check.sh --brief refuses (its MISSING line is quoted). "Night: none" passes check and started with nothing to start.
+A row whose Started cell begins with "void" (e.g. "void: fresh daily (P-1043)") is dropped: plan leaves it out and
+started neither needs nor counts it.
 A session id, at the start of its cell, is "session_01<20+ letters and digits>" (cloud) or "local_<uuid>" (Mac); one per row. No network, no model call, US$0. Test: check-night-list.sh.
 """
 import os, re, subprocess, sys
@@ -25,6 +27,7 @@ TOOLS = os.path.dirname(os.path.abspath(__file__))
 PROD = os.path.dirname(TOOLS)
 REL = "ai-workers/problem-1-pathway-setup-and-form-filling/product/night/NIGHT-LIST.md"
 KINDS = ("fix", "qa-poll", "standby-lead")
+VOID = re.compile(r"^void\b", re.I)
 SID = re.compile(r"^(session_01[A-Za-z0-9]{20,}|local_[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})(?![A-Za-z0-9_-])")
 
 
@@ -62,6 +65,19 @@ class Source:
         except OSError:
             return None
 
+    def written(self, rel):
+        """Epoch of the last commit that changed the brief, or None (uncommitted or edited since: written now)."""
+        if self.ref:
+            p = os.path.normpath(os.path.join(self.dir, rel)).replace(os.sep, "/")
+            r = subprocess.run(["git", "log", "-1", "--format=%ct", self.ref, "--", p], capture_output=True, text=True)
+        else:
+            p = os.path.join(self.dir, rel); d, b = os.path.dirname(os.path.abspath(p)), os.path.basename(p)
+            s = subprocess.run(["git", "-C", d, "status", "--porcelain", "--", b], capture_output=True, text=True)
+            if s.returncode != 0 or s.stdout.strip():
+                return None
+            r = subprocess.run(["git", "-C", d, "log", "-1", "--format=%ct", "--", b], capture_output=True, text=True)
+        return r.stdout.strip() if r.returncode == 0 and r.stdout.strip().isdigit() else None
+
     def brief(self, rel):
         return self.read(os.path.normpath(os.path.join(self.dir, rel)).replace(os.sep, "/") if self.ref
                          else os.path.join(self.dir, rel))
@@ -90,9 +106,12 @@ def parse(text):
     return night, rows, broken
 
 
-def brief_refusal(text):
+def brief_refusal(text, written=None):
+    # written: the brief's commit time, so brief-fresh.py judges its "Duplicate check:" time against the moment it was
+    # written, not today's clock (13 Dec: briefs of 12 Dec 17:22 IST refused from 05:22 IST, fast red on every PR)
+    env = dict(os.environ, **({"BRIEF_NOW": written} if written else {}))
     p = subprocess.run(["bash", os.path.join(TOOLS, "brief-check.sh"), "--brief"], input=text,
-                       capture_output=True, text=True)
+                       capture_output=True, text=True, env=env)
     if p.returncode == 0:
         return None
     out = (p.stdout + p.stderr).strip()
@@ -131,11 +150,9 @@ def check(src, night, rows, broken=()):
             bad.append("row %s: brief %s is missing or empty" % (n, b)); continue
         if k == "qa-poll" and pr and not (re.search(r"#%s\b" % pr.group(1), text) and re.search(r"\bpoll", text, re.I)):
             bad.append("row %s: the brief of a qa-poll row names its PR #%s and says it polls it" % (n, pr.group(1)))
-        why = brief_refusal(text)
+        why = brief_refusal(text, src.written(b))
         if why:
             bad.append("row %s: brief-check.sh --brief refuses %s: %s" % (n, b, why))
-    if rows and sum(r["kind"] == "standby-lead" for r in rows) < 2:
-        bad.append("fewer than two standby-lead rows (P-973 (a): two standby Leads every night)")
     return bad
 
 
@@ -170,6 +187,8 @@ def main():
         return 1 if bad else 0
     if o["cmd"] == "plan":
         for r in rows if night != "none" else []:
+            if VOID.match(r["started"]):
+                continue
             path = os.path.normpath(os.path.join(src.dir, r["brief"]))
             print("\t".join((r["n"], r["kind"], r["target"], "%s:%s" % (o["ref"], path) if o["ref"] else path)))
         return 0
@@ -178,7 +197,8 @@ def main():
         print("NOT READY: the list does not pass check (a broken table line or a repeated row number): nothing counted")
         return 1
     ids, missed = {}, []
-    for r in rows if night != "none" else []:
+    live = [r for r in rows if not VOID.match(r["started"])] if night != "none" else []
+    for r in live:
         m = SID.match(r["started"])
         sid = m.group(1) if m else got.get(r["n"])
         if not sid:
@@ -189,8 +209,8 @@ def main():
     shared = {sid: ns for sid, ns in ids.items() if len(ns) > 1}
     for sid, ns in shared.items():
         print("MISSED START: rows %s share one session %s (one session per row)" % (", ".join(ns), sid))
-    total = len(rows) if night != "none" else 0
-    print("night %s: %d of %d rows started" % (night or "?", total - len(missed), total))
+    total, void = len(live), (len(rows) - len(live) if night != "none" else 0)
+    print("night %s: %d of %d rows started%s" % (night or "?", total - len(missed), total, " (%d void)" % void if void else ""))
     return 1 if missed or shared else 0
 
 

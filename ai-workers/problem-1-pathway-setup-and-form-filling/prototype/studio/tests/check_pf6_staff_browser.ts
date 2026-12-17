@@ -15,6 +15,7 @@ import { seedSampleFirms } from "../api/src/platform/seed-sample-firms.ts";
 import { client, recorder } from "./runtime/api.ts";
 import launchLib from "../acceptance/lib/launch-options.cjs";
 import { autoConfirm, confirmsAsked } from "./lib/confirm-dialog.ts";   // IR-15: the app's own confirm dialog
+import { sectionMenuHas } from "./lib/settings-hub.ts";   // ADOPT-13: the firm entries sit in the settings hub
 const { default: AxeBuilder } = createRequire(import.meta.url)("@axe-core/playwright") as typeof import("@axe-core/playwright");
 const PORT = Number(process.argv[2] ?? 4571), DBNAME = process.argv[3] ?? "xr_studio_screens_pf6s";
 const BASE = `http://localhost:${PORT}`, STUDIO = join(import.meta.dirname, "..");
@@ -68,12 +69,14 @@ async function openPerson(p: Page, email: string) { await row(p, email).getByRol
 async function act(p: Page, button: string, reason: string | null) {
   await p.locator(`[data-${button}]`).click();
   if (reason !== null) await p.locator("[data-act-reason]").fill(reason);
-  await p.locator("[data-act-confirm]").click();
+  // AG1-LEAVER: a person with open work gets the hand-over dialog, whose plain deactivation is "Deactivate and leave
+  // them unassigned" (data-handover-unassign); with none, the one Deactivate button (data-act-confirm).
+  await p.locator("[data-act-confirm], [data-handover-unassign]").first().click();
 }
 const posts = (p: Page, re: RegExp) => seen.filter((s) => s.page === p && s.method !== "GET" && re.test(s.path));
 const settle = async (p: Page, re: RegExp, n: number) => { for (let i = 0; i < 100 && posts(p, re).filter((s) => s.status !== undefined).length < n; i++) await p.waitForTimeout(100); };
 const signInCard = (p: Page) => p.getByRole("heading", { name: "Sign in to your firm" }).waitFor({ timeout: 15_000 });
-const clickProfile = (p: Page) => p.locator('nav[aria-label="My account"] [data-account-section="/account"]').click();
+const clickProfile = (p: Page) => p.locator('[data-staff-menu] [data-account-section="/account"]').click();
 /** PF-18h: a sign-in hand-off lands on Home; My account (opened from the menu) then shows who signed in. */
 const landedAs = async (p: Page, email: string) => { await p.waitForURL(`${BASE}/home`, { timeout: 20_000 }); await clickProfile(p); await p.locator("[data-account]", { hasText: email }).waitFor({ timeout: 20_000 }); };
 
@@ -228,7 +231,7 @@ const op = await newPage(1440, await apiSignIn(O.email)); await op.goto(`${BASE}
 const refused = await staffCall(await op.evaluate(() => JSON.parse(sessionStorage.getItem("xr-staff-session")!).token as string), "GET", "/platform/staff");
 const words = (await refused.json() as { detail: string }).detail;
 ok("PF-6 DW4 fail: a Case Officer opening /platform/team by URL sees the server's refusal on screen, and the API answers 403", refused.status === 403 && (await op.locator("[data-team-refused]").innerText()) === words && seen.some((s) => s.page === op && s.path === "/api/platform/staff" && s.status === 403), words);
-ok("PF-6 DW4 pass: the Case Officer's menu has no Team entry; the Owner's has", (await op.locator('[data-account-section="/platform/team"]').count()) === 0 && (await p.locator('nav[aria-label="My account"] [data-account-section="/platform/team"]').count()) === 1);
+ok("PF-6 DW4 pass: the Case Officer's menu has no Team entry; the Owner's has", (await sectionMenuHas(op, "/platform/team")) === 0 && (await sectionMenuHas(p, "/platform/team")) === 1);   // ADOPT-13: the hub's menu beside Team
 
 // ------------------------------------------------------------------------------------------------------------- DW8
 await team(p); await p.locator("body").click({ position: { x: 5, y: 400 } });
@@ -292,7 +295,7 @@ const LIC = licOf(0), LIC2 = licOf(1), LIC_OLD = licOf(2), LIC_NEW = licOf(3), L
 sql(`delete from platform_staff_credential where staff_id = '${O.id}'`);   // the suite reruns on one copy
 const oTok = await apiSignIn(O.email), lp = await newPage(1440, oTok);
 await lp.goto(`${BASE}/account/licence`); await lp.locator("[data-licence-form]").waitFor({ timeout: 20_000 });
-ok("PF-6 DW7 pass: My account has a Licence entry for everyone, and the page shows the two-step state", (await lp.locator('nav[aria-label="My account"] [data-account-section="/account/licence"]').count()) === 1 && (await lp.locator("[data-two-step-state]").innerText()).length > 0);
+ok("PF-6 DW7 pass: My account has a Licence entry for everyone, and the page shows the two-step state", (await lp.locator('[data-staff-menu] [data-account-section="/account/licence"]').count()) === 1 && (await lp.locator("[data-two-step-state]").innerText()).length > 0);
 await lp.locator("[data-licence-type]").selectOption("College member (CICC)");
 ok("PF-6 DW7 pass: a College member's body is set to the College (the only body for that type)", (await lp.locator("[data-licence-body]").inputValue()) === "College of Immigration and Citizenship Consultants");
 await lp.locator("[data-licence-number]").fill("   "); await lp.locator("[data-licence-save]").click(); await lp.locator("[data-licence-error]").waitFor({ timeout: 10_000 });
@@ -322,9 +325,9 @@ for (let i = 0; i < 30 && !kb; i++) { await lp.keyboard.press("Tab"); kb = await
 ok("PF-6 DW8 keyboard: Tab reaches the licence's type, body, number and Save, each named", kb && (await lp.getByLabel("Representative type").count()) === 1 && (await lp.getByLabel("Licensing body").count()) === 1 && (await lp.getByLabel("Licence number").count()) === 1);
 await lp.goto(`${BASE}/platform/security`); await lp.locator("[data-security-refused]").waitFor({ timeout: 20_000 });
 const secRefused = await staffCall(oTok, "GET", "/platform/settings/two-step");
-ok("PF-6 DW7 fail: a Case Officer opening Security by URL sees the server's refusal (403); no Security or Licences in their menu", secRefused.status === 403 && (await lp.locator("[data-security-refused]").innerText()) === (await secRefused.json() as { detail: string }).detail && (await lp.locator('[data-account-section="/platform/security"], [data-account-section="/platform/licences"]').count()) === 0);
+ok("PF-6 DW7 fail: a Case Officer opening Security by URL sees the server's refusal (403); no Security or Licences in their menu", secRefused.status === 403 && (await lp.locator("[data-security-refused]").innerText()) === (await secRefused.json() as { detail: string }).detail && (await sectionMenuHas(lp, "/platform/security")) + (await sectionMenuHas(lp, "/platform/licences")) === 0);   // ADOPT-13: the hub's menu beside the page
 await rp.goto(`${BASE}/platform/security`); await rp.locator("[data-security-line]").waitFor({ timeout: 20_000 });
-ok("PF-6 DW7 pass: the Owner's Security shows only the line \"Two-step sign-in is required for everyone.\", no switch", (await rp.locator("[data-security-line]").innerText()) === "Two-step sign-in is required for everyone." && (await rp.locator("main input, main [role=switch]").count()) === 0 && (await rp.locator('nav[aria-label="My account"] [data-account-section="/platform/security"]').count()) === 1);
+ok("PF-6 DW7 pass: the Owner's Security shows only the line \"Two-step sign-in is required for everyone.\", no switch", (await rp.locator("[data-security-line]").innerText()) === "Two-step sign-in is required for everyone." && (await rp.locator("main input, main [role=switch]").count()) === 0 && (await sectionMenuHas(rp, "/platform/security")) === 1);   // ADOPT-13: the hub's menu beside Security
 await axe("PF-6 DW8 Security (1440)", rp); await shot(rp, "security-1440");
 
 // DW6 (BR-8): everyone's licences for agent/firm-credential:manage; the number never in a toast, a log line or an email.

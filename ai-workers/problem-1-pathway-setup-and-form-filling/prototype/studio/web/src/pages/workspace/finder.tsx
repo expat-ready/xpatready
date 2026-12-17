@@ -117,7 +117,7 @@ export function FindDialog({ id, only, page, stages, onClose, onStarted }: { id:
   // radio), never on focus: Tab from the chosen page passes through the box on its way to Start and keeps that page.
   const otherPage = (checked: boolean) => (
     <label className="flex gap-2 text-sm"><input type="radio" name="find-page" checked={checked} onChange={() => setPicked("other")} className="mt-1" /><span className="flex-1"><span className="font-medium">{START.pageOther}</span>
-      <input type="url" aria-label={START.pageOther} placeholder="https://www.canada.ca/en/immigration-refugees-citizenship/…" value={other} onChange={(e) => { setOther(e.target.value); setPicked("other"); }} className="mt-1 w-full rounded-md border border-border bg-surface px-2 py-1 text-sm" data-page-other /></span></label>
+      <input type="url" aria-label={START.pageOther} placeholder="https://www.canada.ca/en/immigration-refugees-citizenship/…" value={other} onChange={(e) => { setOther(e.target.value); setPicked("other"); }} className="mt-1 w-full rounded-lg border border-border bg-surface px-2 py-1 text-sm" data-page-other /></span></label>
   );
   const title = only?.length ? `Redo with AI: ${only.join(", ")}` : page ? START.pageButton : "Find this combination's forms";
   return (

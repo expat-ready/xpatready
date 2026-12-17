@@ -23,6 +23,8 @@ export const userIn = (firm: Firm, userId: string) => firm.users.find((u) => u.i
 export function cannotRepresent(firm: Firm, userId: string): string | null {
   const u = userIn(firm, userId);
   if (!u) return "That person is not in your firm.";
+  // AG1-LICENCE (AG-1-51): the status is read first, so a person who left is refused in words about leaving.
+  if (u.left) return `${u.name} has left the firm, so cannot be the representative of record.`;
   if (!u.duties.includes("represent") || !u.licence?.number || !u.licence.body) return `${u.name} is not a licensed representative, so cannot be the representative of record.`;
   return null;
 }
@@ -62,10 +64,28 @@ export function cannotAssign(firm: Firm, actorId: string): string | null {
 export const current = (members: Member[]) => members.filter((m) => !m.endedAt);
 export const representativeOf = (members: Member[]) => current(members).find((m) => m.role === "LEAD_REPRESENTATIVE") ?? null;
 
+/** AG1-LICENCE (AG-1-51): the words of the CRITICAL readiness line and of the refused review when the representative of
+ *  record has left the firm (deactivated, suspended or deleted). */
+export const REPRESENTATIVE_LEFT = "The representative of record has left the firm: choose a new one.";
+/** AG1-LICENCE (AG-1-51): the case's representative of record is no longer an active person of the firm (left, or no
+ *  longer in it at all). False when the case has no representative of record. */
+export function representativeLeft(firm: Firm, members: Member[]): boolean {
+  const rep = representativeOf(members);
+  if (!rep) return false;
+  const u = userIn(firm, rep.userId);
+  return !u || !!u.left;
+}
+/** AG1-LICENCE (AG-1-51): the representative of record as a person of the firm, only while they are active: a person who
+ *  left is never printed, so every block below that reads this is empty for their case. */
+function activeRepresentative(firm: Firm, members: Member[]): { rep: Member; u: FirmUser } | null {
+  const rep = representativeOf(members), u = rep ? userIn(firm, rep.userId) : null;
+  return rep && u && !u.left ? { rep, u } : null;
+}
+
 /** IMM 5476's representative part, filled from the representative of record (the shared library's canonical facts).
  *  The category key is the library's; the licensing province applies to lawyers and notaries only. Sample values. */
 export function representativeFacts(firm: Firm, members: Member[]): Record<string, string | null> | null {
-  const rep = representativeOf(members), u = rep ? userIn(firm, rep.userId) : null;
+  const u = activeRepresentative(firm, members)?.u;
   if (!u?.licence) return null;
   return {
     "representative.representative_category": representativeCategoryKey(u.licence.category),
@@ -118,7 +138,7 @@ export const writesAsIs = (transform: string | null | undefined) => String(trans
  *  person.telephone_number, person.phone_number and person.fax_number each go on in their own question's shape (a
  *  boolean keeps QA-289's rule: person.telephone_number only). */
 export function representativeContact(firm: Firm, members: Member[], phoneParts: boolean | ((fact: string) => boolean)): Record<string, unknown> | null {
-  const rep = representativeOf(members), u = rep ? userIn(firm, rep.userId) : null;
+  const u = activeRepresentative(firm, members)?.u;
   if (!u) return null;
   const o = firm.office ?? {};
   const isPhone = (fact: string) => (typeof phoneParts === "function" ? phoneParts(fact) : fact === "person.telephone_number" && phoneParts);
@@ -188,7 +208,7 @@ export function representativeCategoryKey(type: string): string | null {
  *  for CICC) and the name of the firm. Never typed per case or per applicant. A value the record lacks is left out
  *  (asked as before). Sample values. */
 export function representativeLicence(firm: Firm, members: Member[]): Record<string, string> | null {
-  const rep = representativeOf(members), u = rep ? userIn(firm, rep.userId) : null;
+  const u = activeRepresentative(firm, members)?.u;
   if (!u) return null;
   const all: Record<string, string | undefined> = {
     "representative.representative_category": u.licence?.category ? representativeCategoryKey(u.licence.category) ?? undefined : undefined, "representative.membership_id": u.licence?.number,
@@ -214,7 +234,8 @@ export function inStoredOrder(v: unknown): unknown {
 /** The same facts as confirmed answers about the representative (channel "firm_record", by the representative of
  *  record), so the case view, readiness and the filler read them like any other confirmed fact. Never stored. */
 export function representativeAnswers(firm: Firm, members: Member[], caseSubjectId: string | undefined, phoneParts: boolean | ((fact: string) => boolean)): { id: string; subjectId: string; field: string; rowKey: null; value: unknown; status: "VERIFIED"; channel: string; actor: string; at: string; origin: null }[] {
-  const rep = representativeOf(members), facts = representativeContact(firm, members, phoneParts);
+  // AG1-LICENCE: a representative who left gives no answers (the block stays empty), never their old facts.
+  const rep = activeRepresentative(firm, members)?.rep, facts = representativeContact(firm, members, phoneParts);
   if (!rep || !facts) return [];
   const answer = (subjectId: string, field: string, value: unknown) => ({ id: `${FIRM_RECORD}:${rep.userId}:${field}`, subjectId, field, rowKey: null, value: inStoredOrder(value), status: "VERIFIED" as const, channel: FIRM_RECORD, actor: rep.userId, at: rep.assignedAt.toISOString(), origin: null });
   return [

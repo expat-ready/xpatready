@@ -1,0 +1,3 @@
+Entry points: CONNECT-DISPUTES-REFUNDS: `POST /api/hooks/stripe-connect` also records `charge.dispute.created` / `.updated` / `.closed` (a `money_card_dispute` step OPEN, WON or LOST read from the rail; audit `payment.card_disputed`, `payment.card_dispute_lost`, `payment.card_dispute_won`; the invoice reads "Disputed" and takes no card pay link) and `refund.updated` / `refund.failed` (a `money_refund_failure` row for a CARD refund; audit `payment.card_refund_failed`); `card/disputes.ts` `CardDisputes`; Owners told by `card-payment-disputed` and `card-refund-failed`.
+Tables: moneyCardDispute, moneyRefundFailure
+Tests: tests/check_connect_disputes_refunds.ts

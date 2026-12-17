@@ -245,7 +245,8 @@ export function libraryFilter<R extends { retired: boolean; status_words: string
 export function itemState(v: Version[], open?: { id: string; action: string; status: string; by: string | null; by_id: string }, kind: ItemKind = "field") {
   const st = stateOf(v);
   // A document type's waiting ADD keeps its state's action, greyed on the row (its addition is decided on To review).
-  return { retired: st.retired, released: st.released, status_words: statusWords(st, open), row_action: open && !(open.action === "ADD" && kind !== "field") ? "WITHDRAW" : st.retired ? "RESTORE" : st.released ? "RETIRE" : "DELETE", change: open ?? null };
+  // QA-220: an APPROVED change cannot be withdrawn (only a waiting or returned one is), so it offers no Withdraw.
+  return { retired: st.retired, released: st.released, status_words: statusWords(st, open), row_action: open && open.status !== "APPROVED" && !(open.action === "ADD" && kind !== "field") ? "WITHDRAW" : st.retired ? "RESTORE" : st.released ? "RETIRE" : "DELETE", change: open ?? null };
 }
 
 // ── C11.9 (P-116 amended, pack 3): the author's own draft deleted at once, and its Undo ──

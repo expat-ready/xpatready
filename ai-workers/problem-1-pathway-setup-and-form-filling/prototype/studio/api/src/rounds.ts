@@ -8,7 +8,7 @@
 // Comparing the two rounds stays engine/agreement.ts compareRounds; each producer keeps its own steps and rules.
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { createHash } from "node:crypto";
-import { join } from "node:path";
+import { join, relative } from "node:path";
 import { costUsd, inputTokenBound } from "../../../p2/ledger.ts";
 import { MAX_ATTEMPTS, MAX_PAID_ATTEMPTS_PER_FORM, RUN_CAP_USD } from "../../../p2/policy.ts";
 import { costBesideLimit, isProviderLimit } from "../../engine/ai-run.ts";
@@ -108,6 +108,10 @@ export function roundJob(step: AiStep, isCheck: boolean, ctx: Pick<RoundContext,
     known: edition ? { form_edition: `${edition.code} (${edition.edition})` } : { combination_trail: ctx.trail } };
 }
 
+/** QA-202: a check's planted runs live in its isolated copy's own folder (STUDIO_VAR/runs; tools/isolated.sh sets
+ *  STUDIO_VAR), read before the shared p2/runs, so a planted run is never seen by another copy of the same checkout or the
+ *  demo, and replaces a shared run only on its own copy. The demo and the Mac's main copy set no STUDIO_VAR. */
+export const copyRunsDir = (): string | null => (process.env.STUDIO_VAR ? join(process.env.STUDIO_VAR, "runs") : null);
 const readRun = (f: string, dir = RUNS): SavedRun | null => { try { return { ...JSON.parse(readFileSync(join(dir, f), "utf8")), file: f }; } catch { return null; } };
 
 export class StepRunner {
@@ -140,15 +144,16 @@ export class StepRunner {
       const mine = replayPattern(step.jobBase, isCheck);
       // The current prompt's answer first; else one of an earlier version the step still replays (plan §4), labelled.
       const prompts = [{ sha256: want.templateSha256, label: "", inputs: undefined as number | undefined }, ...(step.replays ?? []).map((v) => ({ sha256: sha(readFileSync(join(PROMPTS, isCheck ? v.check : v.template))), label: v.label, inputs: v.inputs }))];
-      const runs = (existsSync(this.runs) ? readdirSync(this.runs).filter((f) => mine.test(f) && (ctx.replayPair === undefined || pairOf(step, isCheck, f) === ctx.replayPair)
-        && (!ctx.replayWindow || (runTime(f) > ctx.replayWindow.after && runTime(f) < ctx.replayWindow.before))).sort(newestFirst) : []).map((f) => readRun(f, this.runs));
+      const own = this.runs === RUNS ? copyRunsDir() : null;
+      const runs = [...(own ? [own] : []), this.runs].flatMap((dir) => (existsSync(dir) ? readdirSync(dir).filter((f) => mine.test(f) && (ctx.replayPair === undefined || pairOf(step, isCheck, f) === ctx.replayPair)
+        && (!ctx.replayWindow || (runTime(f) > ctx.replayWindow.after && runTime(f) < ctx.replayWindow.before))).sort(newestFirst) : []).map((f) => { const r = readRun(f, dir); return r ? Object.assign(r, { dir }) : null; }));
       const usable = (x: SavedRun | null, p: { sha256: string; inputs?: number }): x is SavedRun => !!x && isSameSavedRun(x, { ...want, templateSha256: p.sha256, inputs: p.inputs === undefined ? want.inputs : want.inputs.slice(0, p.inputs) }) && (() => { try { return step.shapeOk(JSON.parse(String(x.raw_output))); } catch { return false; } })();
-      let r: SavedRun | undefined, label = "";
-      for (const p of prompts.filter((x) => ctx.replayPrompt === undefined || x.label === ctx.replayPrompt)) { r = runs.find((x): x is SavedRun => usable(x, p)); if (r) { label = promptOfRun(r, prompts) ?? ""; break; } }
+      let r: (SavedRun & { dir: string }) | undefined, label = "";
+      for (const p of prompts.filter((x) => ctx.replayPrompt === undefined || x.label === ctx.replayPrompt)) { r = runs.find((x): x is SavedRun & { dir: string } => usable(x, p)); if (r) { label = promptOfRun(r, prompts) ?? ""; break; } }
       if (!r) return { ok: false, costUsd: 0, reason: step.words.noSaved };
       const saved = JSON.parse(String(r.raw_output)) as T;
       if (!step.shapeOk(saved)) return { ok: false, costUsd: 0, reason: step.words.badSaved };
-      return { ok: true, output: saved, costUsd: 0, from: "replay", runFile: `prototype/p2/runs/${r.file}`, ...(label ? { earlier: label } : {}) };
+      return { ok: true, output: saved, costUsd: 0, from: "replay", runFile: own && r.dir === own ? relative(SOLUTION, join(own, r.file)) : `prototype/p2/runs/${r.file}`, ...(label ? { earlier: label } : {}) };
     }
     const job = roundJob(step, isCheck, ctx);
     mkdirSync(JOBS, { recursive: true });

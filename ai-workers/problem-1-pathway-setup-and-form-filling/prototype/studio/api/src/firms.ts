@@ -8,12 +8,15 @@
 //   * their duties come from their roles' permission keys (keys.ts dutiesOf, as their session's); a person who is not
 //     active holds none and shows no licence (they keep their name on the case team's history);
 //   * their licence is their own licence record (body, category = representative type, number);
-//   * solo: the firm has one active person; the default representative: the one active licensed representative who
-//     also runs the firm's staff (firm_admin), when there is exactly one (else "Open a case" asks, as engine openingTeam).
+//   * solo: the firm has one active person; the default representative: AG1-LICENCE's firm setting "Default lead
+//     representative for new cases" while it names a person who may represent (AG-1-68); unset (or no longer licensed),
+//     the one active licensed representative who also runs the firm's staff (firm_admin), when there is exactly one
+//     (else "Open a case" asks, as engine openingTeam).
 // A simulated case person (Local, until IJ-3) is in the firm core.ts RUNTIME_ACTORS gives them (`firmKey`).
 // Test: tests/check_ij2_firm_from_platform.ts.
 import type { Prisma } from "@prisma/client";
-import type { Duty, Firm, FirmUser, Office } from "../../engine/runtime/team.ts";
+import { cannotRepresent, type Duty, type Firm, type FirmUser, type Office } from "../../engine/runtime/team.ts";
+import { DEFAULT_LEAD_REPRESENTATIVE, readSetting } from "./platform/settings.ts";
 import { isStaffActor, RUNTIME_ACTORS, type Actor } from "./core.ts";
 import { currentFirm, firmScope, withFirm } from "./platform/firm-scope.ts";
 import { dutiesOf, FIRM_KEY } from "./platform/identity/keys.ts";
@@ -23,7 +26,7 @@ import { dbRuleOf } from "./platform/observability/redact.ts";
 export const STAND_IN = { id: "SI-9", words: "Today: the firm and its people as the platform keeps them (sign-up, invitations, licence records). Later: AG-07's case team." } as const;
 
 /** What a firm read needs: Prisma's client or a transaction. */
-export type FirmReader = Pick<Prisma.TransactionClient, "platformFirm" | "platformStaff" | "platformRolePermission" | "$queryRaw">;
+export type FirmReader = Pick<Prisma.TransactionClient, "platformFirm" | "platformStaff" | "platformRolePermission" | "platformFirmSetting" | "$queryRaw">;
 
 /** The case side's id for a staff member (IJ-1's staffActorOf, the same rule). */
 export const caseIdOfStaff = (s: { id: string; actorId: string | null }) => s.actorId ?? s.id.toLowerCase();
@@ -51,9 +54,22 @@ export async function firmById(db: FirmReader, firmId: string): Promise<Firm | n
     });
     const live = staff.filter((s) => s.status === "ACTIVE").length;
     const heads = users.filter((u) => u.duties.includes("represent") && u.duties.includes("firm_admin") && !!u.licence?.number && !!u.licence.body);
-    return { key: f.key, name: f.operatingName, solo: live === 1, ...(heads.length === 1 ? { defaultRepresentative: heads[0].id } : {}),
+    // AG1-LICENCE (AG-1-68): the firm's own choice first, used only while that person may still represent.
+    const chosenStaff = await readSetting<string | null>(db as never, firmId, DEFAULT_LEAD_REPRESENTATIVE.key);
+    const chosenRow = chosenStaff ? staff.find((s) => s.id.toLowerCase() === chosenStaff.toLowerCase()) : undefined;
+    const chosen = chosenRow ? caseIdOfStaff(chosenRow) : null;
+    const draft: Firm = { key: f.key, name: f.operatingName, solo: live === 1, users };
+    const defaultRepresentative = chosen && !cannotRepresent(draft, chosen) ? chosen : heads.length === 1 ? heads[0].id : null;
+    return { key: f.key, name: f.operatingName, solo: live === 1, ...(defaultRepresentative ? { defaultRepresentative } : {}),
       ...(f.businessAddress && typeof f.businessAddress === "object" ? { office: f.businessAddress as Office } : {}), users };
   });
+}
+/** F-10 (QA-1306): only the firm's name, for words a client reads (null: no such firm, or another firm's scope). */
+export async function firmNameById(db: Pick<FirmReader, "platformFirm">, firmId: string): Promise<string | null> {
+  const now = currentFirm()?.toLowerCase();
+  if (now && now !== firmId.toLowerCase()) return null;
+  const read = async () => (await db.platformFirm.findUnique({ where: { id: firmId }, select: { operatingName: true } }))?.operatingName ?? null;
+  return now ? read() : withFirm(firmId, read);
 }
 /** IJ-2: a firm by its key (null: no platform firm for it). */
 export async function firmByKey(db: FirmReader, key: string): Promise<Firm | null> {

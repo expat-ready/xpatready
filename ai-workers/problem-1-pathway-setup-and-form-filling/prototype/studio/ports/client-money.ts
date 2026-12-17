@@ -30,9 +30,15 @@ export const DraftIn = z.strictObject({
   retainerId: id("The retainer").optional(),
   /** FO-7w1: only these rows of the retainer (an "On signing" deposit row is copied only when named here). */
   feeRowIds: z.array(id("A fee row")).min(1, "Name at least one fee row, or leave the list out.").max(50, "At most 50 fee rows.").optional(),
+  /** QA1321-INVOICE-CASE: the client's case this invoice is for (one the caller sees, of this client). With it, the
+   *  issued invoice reaches the client's portal as a "To pay" to-do (CP1-PORTAL-PAY). */
+  caseId: id("The case").optional(),
 }).refine((d) => (d.personId ? 1 : 0) + (d.companyId ? 1 : 0) === 1, { message: "Name one client: a person or a company.", path: ["personId"] })
   .refine((d) => !d.feeRowIds || d.retainerId, { message: "Fee rows come from a retainer: name the retainer too.", path: ["feeRowIds"] });
 export type DraftIn = z.infer<typeof DraftIn>;
+
+/** PUT /api/front-office/money/invoices/:id/case (QA1321-INVOICE-CASE): the draft's case, or null for no case. */
+export const CaseIn = z.strictObject({ caseId: id("The case").nullable() });
 
 /** PUT /api/front-office/money/invoices/:id/bill-to (FO-7g part 3, P-797): the province a draft's tax follows, one of the
  *  13 codes (the same list as api/src/client-money/tax/canada-gst-hst.ts PROVINCE_CODES and the database's CHECK). */
@@ -64,18 +70,23 @@ export const LineView = z.strictObject({
 export type LineView = z.infer<typeof LineView>;
 
 /** FO-7b part 1b. The status word, derived from facts and never stored (AG-6-1 rule 7; row FO-7b's words). */
-export const StatusWord = z.enum(["Draft", "Open", "Part paid", "Paid", "Overdue", "Credited", "Refunded", "Written off"]);
+export const StatusWord = z.enum(["Draft", "Open", "Part paid", "Paid", "Overdue", "Credited", "Refunded", "Written off", "Disputed"]);
 export type StatusWord = z.infer<typeof StatusWord>;
 /** The facts a status is read from, all in the invoice's currency and minor units. `paidMinor` is money received on it
  *  (operating payments less refunds, plus trust applied and not returned); `today` and `dueDate` are YYYY-MM-DD. */
-export type InvoiceFacts = { issued: boolean; totalMinor: number; creditedMinor: number; writtenOffMinor: number; hasWriteOff: boolean; paidMinor: number; refundedMinor: number; dueDate: string | null; today: string };
+export type InvoiceFacts = { issued: boolean; totalMinor: number; creditedMinor: number; writtenOffMinor: number; hasWriteOff: boolean; paidMinor: number; refundedMinor: number; dueDate: string | null; today: string;
+  /** CONNECT-DISPUTES-REFUNDS: a card payment's dispute is open now (its amount is already out of `paidMinor`). */
+  disputeOpen: boolean;
+  /** CONNECT-DISPUTES-REFUNDS: what open or lost disputes hold back (break M3: a chargeback is not a refund). */
+  disputedMinor: number };   // required (fresh review F-N1): a caller that leaves them out must not read Paid on a disputed invoice
 /** The one derivation (FO-7r and FO-7t reuse it). Order: a draft; settled by a write-off; fully credited; every payment
  *  refunded; nothing left to pay; past the due date with something left; part paid; open. */
 export function invoiceStatus(f: InvoiceFacts): StatusWord {
   if (!f.issued) return "Draft";
   if (f.hasWriteOff) return "Written off";
   if (f.creditedMinor > 0 && f.creditedMinor >= f.totalMinor) return "Credited";
-  if (f.refundedMinor > 0 && f.paidMinor <= 0) return "Refunded";
+  if (f.disputeOpen) return "Disputed";   // CONNECT-DISPUTES-REFUNDS: never "Paid" while the card holder's bank disputes it (after settled-by-write-off and credited: review question 3)
+  if (f.refundedMinor > 0 && f.paidMinor <= 0 && !f.disputedMinor) return "Refunded";
   if (f.totalMinor - f.creditedMinor - f.writtenOffMinor - f.paidMinor <= 0) return "Paid";
   if (f.dueDate !== null && f.today > f.dueDate) return "Overdue";
   return f.paidMinor > 0 ? "Part paid" : "Open";

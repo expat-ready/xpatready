@@ -101,8 +101,8 @@ try {
   // ----------------------------------------------------------------------------------------- the seed (row lines 11-13)
   const db = client(DEMO); dbs.push(db);
   const first = await seedSampleFirms(db);
-  ok("PF-3 pass: the seed adds the two Sample firms, four staff, their grants and three licence records",
-    first.firmsAdded === 2 && first.staffAdded === 4 && first.credentialsAdded === 3 && first.subscriptionsAdded === 2 && first.grantsAdded === 6, first);
+  ok("PF-3 pass: the seed adds the two Sample firms, five staff (SE-2: the front office person), their grants and three licence records",
+    first.firmsAdded === 2 && first.staffAdded === 5 && first.credentialsAdded === 3 && first.subscriptionsAdded === 2 && first.grantsAdded === 8, first);
   ok("PF-3 pass: the Sample firms keep their keys and Canada as country", sql(DEMO, `select string_agg(key || ':' || country_code || ':' || status, ',' order by key) from platform_firm`) === "sample-firm:CA:ACTIVE,sample-solo:CA:ACTIVE");
   const snap1 = snapshot(DEMO);
   const second = await seedSampleFirms(db);
@@ -117,11 +117,11 @@ try {
   ok("PF-3 fail: a case whose firm key no platform firm has is named", (await seedSampleFirms(db)).unmatchedCaseFirmKeys.join(",") === "other-firm");
   sql(DEMO, `set session_replication_role = replica; delete from runtime_case where id = '${u(13)}'`);
   const sampleIds = readSampleFirms().flatMap((f) => f.users.map((x) => x.id)).sort().join(",");
-  ok("PF-3 pass: every Sample user has one platform_staff row with its actor id (user-O, user-R, user-S, user-T)",
-    sampleIds === "user-O,user-R,user-S,user-T" && sql(DEMO, `select string_agg(actor_id || ':' || n, ',' order by actor_id) from (select actor_id, count(*) n from platform_staff group by actor_id) x`) === "user-O:1,user-R:1,user-S:1,user-T:1");
-  ok("PF-3 pass: user-R and user-S are Case Managers with a licence record (and Owners: firm_admin); user-O a Case Officer",
+  ok("PF-3 pass: every Sample user has one platform_staff row with its actor id (user-F, user-O, user-R, user-S, user-T)",
+    sampleIds === "user-F,user-O,user-R,user-S,user-T" && sql(DEMO, `select string_agg(actor_id || ':' || n, ',' order by actor_id) from (select actor_id, count(*) n from platform_staff group by actor_id) x`) === "user-F:1,user-O:1,user-R:1,user-S:1,user-T:1");
+  ok("PF-3 pass: user-R and user-S are Case Managers with a licence record (and Owners: firm_admin); user-O a Case Officer; user-F (SE-2) Admin + Billing and finance, no licence",
     sql(DEMO, `select string_agg(s.actor_id || ':' || (select string_agg(g.role::text, '+' order by g.role) from platform_role_grant g where g.staff_id = s.id and g.ended_at is null) || ':' || coalesce(c.licensing_body || '/' || c.licence_number, '-'), ',' order by s.actor_id) from platform_staff s left join platform_staff_credential c on c.staff_id = s.id`)
-      === "user-O:CASE_OFFICER:-,user-R:OWNER+CASE_MANAGER:CICC/R000000,user-S:OWNER+CASE_MANAGER:CICC/R000001,user-T:CASE_MANAGER:CICC/R000002");
+      === "user-F:ADMIN+BILLING_FINANCE:-,user-O:CASE_OFFICER:-,user-R:OWNER+CASE_MANAGER:CICC/R000000,user-S:OWNER+CASE_MANAGER:CICC/R000001,user-T:CASE_MANAGER:CICC/R000002");
   const firmA = sql(DEMO, `select id from platform_firm where key='sample-firm'`), firmB = sql(DEMO, `select id from platform_firm where key='sample-solo'`);
   ok("PF-3 fail: a second staff row with an actor id already used is refused", refused(DEMO, `insert into platform_staff (id, firm_id, email, display_name, actor_id, updated_at) values (gen_random_uuid(), '${firmB}', 'x@sample-solo.example.com', 'X', 'user-R', now())`, /platform_staff_actor_id_key/));
 
@@ -167,7 +167,7 @@ try {
 
   // ------------------------------------------------------------------------------------------ the firm filter (line 11)
   const staffA = await db.platformStaff.findMany({ where: firmScope(firmA) }), staffB = await db.platformStaff.findMany({ where: firmScope(firmB) });
-  ok("PF-3 pass: firmScope(A) returns firm A's rows only (3 staff), firmScope(B) firm B's (1)", staffA.length === 3 && staffA.every((s) => s.firmId === firmA) && staffB.length === 1 && staffB[0].actorId === "user-S");
+  ok("PF-3 pass: firmScope(A) returns firm A's rows only (4 staff), firmScope(B) firm B's (1)", staffA.length === 4 && staffA.every((s) => s.firmId === firmA) && staffB.length === 1 && staffB[0].actorId === "user-S");
   const bId = staffB[0].id;
   ok("PF-3 fail: firm B's staff id looked up through firmScope(A) is not found (404, never 403)",
     (await db.platformStaff.findFirst({ where: firmScope(firmA, { id: bId }) })) === null
@@ -215,7 +215,7 @@ try {
   // ------------------------------------------------------------------------------------------- break round 1 (B-1..B-6)
   ok("PF-3 fail (break m): a setting change with no one making it is refused", await throwsLike(() => writeSetting(db, { firmId: firmA, key: "platform.language", value: "fr", by: " ", workspaceId: WS }), (e) => e instanceof SettingRefused));
   ok("PF-3 fail (break m): a time zone not in its own spelling is refused (america/toronto)", await throwsLike(() => writeSetting(db, { firmId: firmA, key: "platform.time_zone", value: "america/toronto", by: "user-R", workspaceId: WS }), (e) => e instanceof SettingRefused));
-  ok("PF-3 pass (break m): firmScope with the firm id in capitals is the same firm", (await db.platformStaff.findMany({ where: firmScope(firmA.toUpperCase()) })).length === 3 && !!inFirm(firmA.toUpperCase(), staffA[0]));
+  ok("PF-3 pass (break m): firmScope with the firm id in capitals is the same firm", (await db.platformStaff.findMany({ where: firmScope(firmA.toUpperCase()) })).length === 4 && !!inFirm(firmA.toUpperCase(), staffA[0]));
   const staffOfA = sql(DEMO, `select id from platform_staff where actor_id='user-O'`);
   ok("PF-3 fail (break B-2): a grant, licence record or session revocation of firm B naming firm A's person is refused",
     refused(DEMO, `insert into platform_role_grant (id, firm_id, staff_id, role, granted_by) values (gen_random_uuid(), '${firmB}', '${staffOfA}', 'OWNER', 't')`, /platform_role_grant_firm_id_staff_id_fkey/)

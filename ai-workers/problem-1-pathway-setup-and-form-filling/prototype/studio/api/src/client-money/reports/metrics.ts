@@ -19,7 +19,7 @@
 //     for the firm (AG-6-59 rules 5-6), the answer holds no trust figure (an empty list of figures);
 //   * Overdue ageing (AG-14-14): issued invoices with a balance (status-sql.ts DUE_SQL's terms, set-based) that are not written off, by days
 //     past the due date on the firm's today; "Current" is not yet past due (or no due date). The date range does not
-//     apply (it is today's book). "Disputed" (MS-D24) is not marked: no dispute is recorded on main (not known);
+//     apply (it is today's book). "Disputed" (MS-D24) is not marked: a disputed invoice's due includes what the dispute holds (money_invoice_disputed), by its due date;
 //   * Tax collected (AG-14-37): the tax on issued invoices' lines, by issue day, per tax name and currency. The tax name
 //     is the cited table's (tax/canada-gst-hst.ts) for the line's rate: 5 % is GST, 13-15 % HST; a rate the table does
 //     not hold is named by its percentage. Issue day and credit notes not deducted: AG-14 §13 Q10 leaves both to the
@@ -109,11 +109,19 @@ export const billedSql = (fr: Frame) => Prisma.sql`
     union all select i.currency::text, -c.amount_minor::bigint, ${onOrAfterIssue(fr, dayIn(fr, Prisma.sql`c.created_at`))} from money_credit_note c ${ON_INVOICE("c")} where ${issued(fr)}
   ) x where true ${inPeriod(Prisma.sql`x.day`, fr)} group by x.currency`;
 /** Fees collected, each fact signed and dated as the statement's INVOICES lines (exported for the plan check). Money paid
- *  beyond the bill counts until it is refunded (the refund takes it off); credit applied never counts (FO-7r break M1). */
+ *  beyond the bill counts until it is refunded (the refund takes it off); credit applied never counts (FO-7r break M1).
+ *  CONNECT-DISPUTES-REFUNDS (fresh review F-I1): a failed refund never took money off, and what a card dispute holds back is
+ *  taken off at the dispute's newest step, as the statement's CARD_DISPUTE line (the same per-step limit: X-CDR-STEPS). */
 export const collectedSql = (fr: Frame) => Prisma.sql`
   select x.currency, sum(x.amount)::text as amount from (
     select i.currency::text as currency, p.amount_minor::bigint as amount, ${onOrAfterIssue(fr, paidDay(fr, Prisma.sql`p.received_at`))} as day from money_payment p ${ON_INVOICE("p")} where ${issued(fr)} and p.received_into = 'OPERATING'
     union all select i.currency::text, -r.amount_minor::bigint, ${onOrAfterIssue(fr, dayIn(fr, Prisma.sql`r.created_at`))} from money_refund r join money_payment p on p.firm_id = r.firm_id and p.id = r.payment_id ${ON_INVOICE("p")} where ${issued(fr)}
+      and not exists (select 1 from money_refund_failure x where x.firm_id = r.firm_id and x.refund_id = r.id)
+    union all select i.currency::text, -h.held::bigint, ${onOrAfterIssue(fr, dayIn(fr, Prisma.sql`d.at`))}
+      from (select distinct x.payment_id from money_card_dispute x where x.firm_id = ${fr.firmId}::uuid) dp join money_payment p on p.firm_id = ${fr.firmId}::uuid and p.id = dp.payment_id ${ON_INVOICE("p")}
+      join lateral (select x.created_at as at from money_card_dispute x where x.firm_id = p.firm_id and x.payment_id = p.id order by x.seq desc limit 1) d on true
+      cross join lateral (select money_payment_disputed(p.firm_id, p.id) as held) h
+      where ${issued(fr)} and p.method = 'CARD' and p.received_into = 'OPERATING' and h.held > 0
     union all select i.currency::text, -e.amount_minor::bigint, ${onOrAfterIssue(fr, dayIn(fr, Prisma.sql`e.created_at`))} from money_trust_entry e ${ON_INVOICE("e")} where ${issued(fr)} and e.kind = 'WITHDRAWAL_TO_INVOICE'
     union all select i.currency::text, -c.amount_minor::bigint, ${onOrAfterIssue(fr, dayIn(fr, Prisma.sql`c.created_at`))} from money_trust_entry c join money_trust_entry w on w.firm_id = c.firm_id and w.id = c.corrects_entry_id ${ON_INVOICE("w")} where ${issued(fr)} and c.kind = 'CORRECTION'
     union all select i.currency::text, -coalesce(c.overpaid_minor, 0)::bigint, ${onOrAfterIssue(fr, dayIn(fr, Prisma.sql`c.created_at`))} from money_credit_note c ${ON_INVOICE("c")} where ${issued(fr)} and c.overpaid_choice = 'OVERPAID_REFUND'
@@ -138,7 +146,9 @@ export const openSql = (fr: Frame, today: string) => {
       cn as (select c.invoice_id as id, sum(c.amount_minor::bigint) as v, sum(coalesce(c.overpaid_minor, 0)::bigint) filter (where c.overpaid_choice = 'OVERPAID_REFUND') as back
         from money_credit_note c join inv on inv.id = c.invoice_id where c.firm_id = ${F} group by 1),
       op as (select p.invoice_id as id, sum(p.amount_minor::bigint) as v from money_payment p join inv on inv.id = p.invoice_id where p.firm_id = ${F} and p.received_into = 'OPERATING' group by 1),
-      rf as (select p.invoice_id as id, sum(r.amount_minor::bigint) as v from money_refund r join money_payment p on p.firm_id = r.firm_id and p.id = r.payment_id join inv on inv.id = p.invoice_id where r.firm_id = ${F} group by 1),
+      rf as (select p.invoice_id as id, sum(r.amount_minor::bigint) as v from money_refund r join money_payment p on p.firm_id = r.firm_id and p.id = r.payment_id join inv on inv.id = p.invoice_id where r.firm_id = ${F}
+        and not exists (select 1 from money_refund_failure x where x.firm_id = r.firm_id and x.refund_id = r.id) group by 1),   -- CONNECT-DISPUTES-REFUNDS (review I1): a failed refund is not refunded
+      dp as (select inv.id, money_invoice_disputed(${F}, inv.id) as v from inv where exists (select 1 from money_card_dispute x join money_payment p on p.firm_id = x.firm_id and p.id = x.payment_id where x.firm_id = ${F} and p.invoice_id = inv.id)),
       tw as (select x.id, sum(x.v) as v from (
           select e.invoice_id as id, -e.amount_minor::bigint as v from money_trust_entry e join inv on inv.id = e.invoice_id where e.firm_id = ${F} and e.kind = 'WITHDRAWAL_TO_INVOICE'
           union all select w.invoice_id, -c.amount_minor::bigint from money_trust_entry c join money_trust_entry w on w.firm_id = c.firm_id and w.id = c.corrects_entry_id join inv on inv.id = w.invoice_id where c.firm_id = ${F} and c.kind = 'CORRECTION') x group by 1),
@@ -150,8 +160,8 @@ export const openSql = (fr: Frame, today: string) => {
       rv as (select r.reverses_entry_id as entry, sum(r.amount_minor::bigint) as v from money_credit_entry r where r.firm_id = ${F} and r.reverses_entry_id in (select ae.entry from ae) group by 1),
       ap as (select ae.id, -sum(ae.v + coalesce(rv.v, 0)) as v from ae left join rv on rv.entry = ae.entry group by 1)
     select inv.currency::text as currency, inv.case_id, inv.person_id, inv.company_id, (${today}::date - inv.due_date)::int as days,
-           greatest(0, coalesce(tot.v, 0) - coalesce(cn.v, 0) - (coalesce(op.v, 0) - coalesce(rf.v, 0) + greatest(coalesce(tw.v, 0) - coalesce(cn.back, 0), 0) + coalesce(ap.v, 0))) as due
-      from inv left join tot on tot.id = inv.id left join cn on cn.id = inv.id left join op on op.id = inv.id left join rf on rf.id = inv.id left join tw on tw.id = inv.id left join ap on ap.id = inv.id`;
+           greatest(0, coalesce(tot.v, 0) - coalesce(cn.v, 0) - (coalesce(op.v, 0) - coalesce(rf.v, 0) - coalesce(dp.v, 0) + greatest(coalesce(tw.v, 0) - coalesce(cn.back, 0), 0) + coalesce(ap.v, 0))) as due
+      from inv left join tot on tot.id = inv.id left join cn on cn.id = inv.id left join op on op.id = inv.id left join rf on rf.id = inv.id left join tw on tw.id = inv.id left join ap on ap.id = inv.id left join dp on dp.id = inv.id`;
 };
 
 /** The C5 condition on an open-invoice row `o` (case_id, person_id, company_id): scopeSql's rule. */

@@ -15,6 +15,13 @@
 #     run per group, so a waiting job would cancel a waiting deploy).
 #   * Needs staging to run an image holding --accept-in-task (the merge of this file's PR, deployed to staging).
 #   * Prints no password, authenticator key, code, token or secret value (generated values are masked first).
+# R15-C4 (R1.5 clause 4, QA-1090; Lead 4 on #6509): kind "leaver" makes, the same way and in the same task family, the
+# staging walk's leaver instead: a Case officer of the smoke user's own firm, invited as the smoke user (who must hold
+# agent/staff:manage; the job signs it in once to read its firm and staff id) through tools/staging-member.ts
+# --accept-in-task, and merged as {"leaver": {...}} into the same secret. staging-walk's deactivation step
+# (tests/check_r15c4_deactivation_walk.ts) deactivates and reactivates it. Kind "wall" (the default) is unchanged.
+# Neither kind runs while a staging-walk run is open either (the leaver kind signs in as the smoke user, which ends the
+# walk's session).
 # Cost: GitHub minutes (public repository: US$0) and one Fargate task of a few minutes (Sample sizes).
 name: staging-wall-user
 on:
@@ -25,6 +32,12 @@ on:
         type: boolean
         required: true
         default: true
+      kind:
+        description: "wall: check 8's second-firm user (SEC-1); leaver: the staging walk's Case officer of the smoke firm (R15-C4)"
+        type: choice
+        options: [wall, leaver]
+        required: true
+        default: wall
 permissions: {}
 concurrency: { group: staging-wall-user, cancel-in-progress: false }
 env:
@@ -41,6 +54,7 @@ jobs:
       STAGING_URL: ${{ vars.STAGING_URL }}
       SMOKE_INSECURE: ${{ vars.STAGING_SELF_SIGNED }}
       WALL_DRY_RUN: ${{ inputs.dry_run && '1' || '0' }}
+      WALL_KIND: ${{ inputs.kind }}
       GH_TOKEN: ${{ github.token }}
     steps:
       - name: main only, staging only
@@ -49,15 +63,18 @@ jobs:
           [ "$GITHUB_REF" = refs/heads/main ] || { echo "::error::staging-wall-user runs from main only (staging's role trusts main)"; exit 1; }
           [ -n "$STAGING_URL" ] || { echo "::error::the repository variable STAGING_URL is empty"; exit 1; }
           [ -n "$ROLE_ARN" ] || { echo "::error::the repository variable AWS_STAGING_DEPLOY_ROLE_ARN is empty"; exit 1; }
-      - name: no staging deploy queued or running (break B8; its smoke check 8 signs in as the wall user too)
+      - name: no staging deploy or staging walk queued or running (break B8; their smoke and walk sign in as these users too)
         run: |
           set -euo pipefail
-          busy=0
-          for st in queued in_progress waiting pending requested; do
-            n=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/deploy.yml/runs?status=$st&per_page=1" --jq '.total_count')
-            busy=$((busy + n))
+          case "$WALL_KIND" in wall|leaver) ;; *) echo "::error::kind must be wall or leaver"; exit 1;; esac
+          for wf in deploy.yml staging-walk.yml; do
+            busy=0
+            for st in queued in_progress waiting pending requested; do
+              n=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/$wf/runs?status=$st&per_page=1" --jq '.total_count')
+              busy=$((busy + n))
+            done
+            [ "$busy" = 0 ] || { echo "::error::a $wf run is queued or running: start staging-wall-user again when it has finished"; exit 1; }
           done
-          [ "$busy" = 0 ] || { echo "::error::a deploy run is queued or running: start staging-wall-user again when it has finished"; exit 1; }
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           persist-credentials: false
@@ -71,14 +88,14 @@ jobs:
             --query 'Credentials.[AccessKeyId,SecretAccessKey,SessionToken]' --output text)
           for v in "$key" "$secret" "$session"; do echo "::add-mask::$v"; done
           { echo "AWS_ACCESS_KEY_ID=$key"; echo "AWS_SECRET_ACCESS_KEY=$secret"; echo "AWS_SESSION_TOKEN=$session"; } >> "$GITHUB_ENV"
-      - name: the wall user (tools/staging-wall-user.sh; dry run unless dry_run is false)
+      - name: the wall user or the leaver (tools/staging-wall-user.sh, WALL_KIND; dry run unless dry_run is false)
         run: |
           set -uo pipefail
           log="$RUNNER_TEMP/wall-user.log"
           env -u ACTIONS_ID_TOKEN_REQUEST_TOKEN -u ACTIONS_ID_TOKEN_REQUEST_URL -u GH_TOKEN bash "$STUDIO/tools/staging-wall-user.sh" 2>&1 | tee "$log"
           code=${PIPESTATUS[0]}
           # R3-N1 (review round 3 on #6561): a rerun that finds pending terms exits 0; make it visible on the run page
-          if grep -q '^WARN  wall:' "$log"; then echo "::warning::the wall user has pending terms: deploy-smoke check 8 meets the terms gate until a separate, named run accepts them (the tech lead)"; fi
+          if grep -qE '^WARN  (wall|leaver):' "$log"; then echo "::warning::the $WALL_KIND user has pending terms: deploy-smoke check 8 or the deactivation walk meets the terms gate until a separate, named run accepts them (the tech lead)"; fi
           case "$code" in
             0) ;;
             3) echo "::error::the firm is not on staging: stop and ask the tech lead on #6466 (Lead 6 (e)); nothing was written"; exit 3;;

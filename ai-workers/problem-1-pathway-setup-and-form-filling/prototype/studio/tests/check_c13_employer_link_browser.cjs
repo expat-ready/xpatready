@@ -10,6 +10,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const { request } = require("node:http");
 const { chromium } = require("../node_modules/playwright");
+const { openCaseDetails } = require("./lib/case-details.cjs"); // PL-22-K5: the header's IDs and links are in Details
 const AxeBuilder = require("../node_modules/@axe-core/playwright").default;
 
 const PORT = process.argv[2] ?? "4438", BASE = `http://localhost:${PORT}`;
@@ -64,7 +65,8 @@ const LMIA = "case.lmia_or_offer_number";
     await p.waitForURL(/\/cases\/[0-9a-f-]{36}$/, T);
     const caseId = p.url().split("/").pop();
 
-    // 2. The case header: the offer, the Stand-in chip and the button.
+    // 2. The case header (PL-22-K5: in Details, opened first): the offer, the Stand-in chip and the button.
+    await openCaseDetails(p);
     const head = p.getByTestId("employer-link");
     const choose = head.getByRole("button", { name: "Choose employer case…" });
     await choose.waitFor(T);
@@ -136,7 +138,7 @@ const LMIA = "case.lmia_or_offer_number";
 
     // 5. Stale: the client answers while the drawer is open → refused with the label, Reload shows the new state.
     const c2 = await call("POST", "/runtime/cases", { combinationId: wp.combination_id, reference: `${ref}-2`, clientActor: "user-P", principal: { displayName: "Client B" } }, "user-O");
-    await p.goto(`${BASE}/cases/${c2.body.id}`);
+    await p.goto(`${BASE}/cases/${c2.body.id}`); await openCaseDetails(p);
     await p.getByRole("button", { name: "Choose employer case…" }).click(T);
     const d2 = p.getByRole("dialog", { name: "Rely on an employer case" });
     await d2.getByRole("button", { name: "Copy 3 facts" }).waitFor(T);

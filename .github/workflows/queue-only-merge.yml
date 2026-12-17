@@ -1,0 +1,44 @@
+# QUEUE-ONLY-MERGE (founder top fix 3, typed to Desk 27 at 23:55 IST 12 Dec: "manual overtake and exceptions ... go
+# ahead and fix all of those on my behalf"): each push to main is read for merge commits Mergify did not make. A merge
+# that is neither Mergify's nor one P-214 allows by hand (Mergify's own "records" and "pipeline" queues, read from
+# .mergify.yml: every file a record, or every file a pipeline path or a record) is named in an ::error line and the job
+# summary; the job stays green (review round 1: a failed check run on main's head turns the cockpit's "main CI" red and
+# says "fix main before anything else merges", cockpit-data.py; this is a finding for the Lead, not a broken main).
+# It fails only when the tool cannot read its input (exit 2). The Enforcer's C09 reads the same tool over 24 h and is
+# the alarm. Nothing is changed, merged or reverted. Main's copy runs; no PR code. GITHUB_TOKEN: contents read. US$0. Never cancelled (P-371).
+# Undo: delete this file. Test: product/tools/queue-only-merge.py --self-test (ci.yml, job fast).
+name: queue-only-merge
+on:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+concurrency:
+  group: queue-only-merge-${{ github.sha }}
+  cancel-in-progress: false
+jobs:
+  merges:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      T: ai-workers/problem-1-pathway-setup-and-form-filling/product/tools
+      BEFORE: "${{ github.event.before }}"
+      AFTER: "${{ github.event.after }}"
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          fetch-depth: 200
+      - name: every merge in this push made by Mergify, or a records or pipeline merge P-214 allows
+        run: |
+          set -uo pipefail
+          range="$BEFORE..$AFTER"
+          git cat-file -e "$BEFORE^{commit}" 2>/dev/null || range="$AFTER~1..$AFTER"   # a first push or a deep jump: the head only
+          # GitHub runs this step as bash -e (shell: /usr/bin/bash -e {0}): a non-zero tool exit or an empty grep would end
+          # the step red before its lines print (QA-1131, 13 Dec: 53 of 53 pushes red with "0 flagged"). So the tool's code
+          # is caught here and the FLAG filter may match nothing; only an unreadable input (2) fails the job below.
+          rc=0
+          out=$(python3 -I "$T/queue-only-merge.py" --range "$range") || rc=$?
+          echo "$out"
+          { echo "### queue-only-merge on $range"; echo '```'; echo "$out"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          { grep '^FLAG' <<<"$out" || true; } | while IFS= read -r l; do echo "::error title=merged around the queue::$l"; done
+          [ "$rc" -le 1 ] || exit "$rc"   # unreadable fails; a flag is reported above, never a red main

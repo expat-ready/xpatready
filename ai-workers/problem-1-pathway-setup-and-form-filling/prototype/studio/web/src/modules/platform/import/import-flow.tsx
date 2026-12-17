@@ -13,36 +13,24 @@ import { useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Button, Dialog, Field, Input, Notice, Pill, Select, Table } from "@/components/ui/controls";
 import { EmptyState } from "@/components/ui/empty-state";
+import { StepFrame } from "@/components/ui/step-frame";
 import { FoldOut } from "@/components/fold-out";
 import { Loading } from "@/modules/front-office/sales/loading";
 import { cn } from "@/lib/utils";
 import { PlatformFrame, usePlatformStaff } from "../frame";
 import { staffApi, StaffApiError } from "../session";
 import { useTargets } from "./imports-page";
-import { Attestation, Batch, consentMapped, COPY, doneWords, importWords, KEY, mapSelected, OUTCOME_WORDS, PROGRAM_COPY, programsPayload, ProgramsView, Rows, runBlocked, savedProgramsWords, splitName, stateWords, stepOf, TIPS, uiGroups, unconfirmedWords, undoneWords, undoUntilWords, usedElsewhere, type Columns, type Outcome, type UiGroup } from "./contract";
+import { Attestation, Batch, consentMapped, COPY, doneWords, importWords, KEY, mapSelected, mergeNoteOf, OUTCOME_WORDS, PROGRAM_COPY, programsPayload, ProgramsView, Rows, runBlocked, savedProgramsWords, splitName, stateWords, stepOf, TIPS, uiGroups, unconfirmedWords, undoneWords, undoUntilWords, usedElsewhere, type Columns, type Outcome, type UiGroup } from "./contract";
 
 const errorOf = (e: unknown, fallback: string) => (e instanceof StaffApiError ? e.message : fallback);
 const STEPS = ["File", "Columns", "Preview"] as const, PROGRAM_STEPS = ["File", "Columns", "Programs", "Preview"] as const;
-function Steps({ at, programs = false }: { at: number; programs?: boolean }) {
-  return (
-    <ol aria-label="Steps" className="flex flex-wrap gap-2 text-sm">
-      {(programs ? PROGRAM_STEPS : STEPS).map((s, i) => (
-        <li key={s} aria-current={i === at ? "step" : undefined} className={cn("rounded-full border px-3 py-1", i === at ? "border-primary bg-primary/10 font-medium text-text-link" : i < at ? "border-border text-text" : "border-border text-text-muted")}>
-          {i + 1}. {s}
-        </li>
-      ))}
-    </ol>
-  );
-}
+/** The step list, on the shared step frame (ADOPT-28). */
+const Steps = ({ at, programs = false }: { at: number; programs?: boolean }) => <StepFrame.List steps={programs ? PROGRAM_STEPS : STEPS} at={at} look="pills" />;
 function NoAccess() { return <EmptyState data-no-access title={COPY.noAccess} description={COPY.noAccessAsk} titleLevel={1} />; }
 
 /** After a step changes (Preview, Import, Back), focus goes to the page's heading, so a keyboard or screen-reader user
- *  hears where they are (break m4); not on the first view. */
-function FocusOnChange({ k }: { k: string }) {
-  const first = React.useRef(true);
-  React.useEffect(() => { if (first.current) { first.current = false; return; } document.querySelector<HTMLElement>("[data-step-heading]")?.focus(); }, [k]);
-  return null;
-}
+ *  hears where they are (break m4); not on the first view: the shared frame's StepFrame.Focus (ADOPT-28). */
+const FocusOnChange = StepFrame.Focus;
 
 // ------------------------------------------------------------------------------------------------ step 1: the file
 function FileStep() {
@@ -329,7 +317,7 @@ function PreviewStep({ b, columns, declared, back, programs, backToPrograms }: {
   };
   return (
     <div className="flex flex-col gap-4" data-step="preview">
-      <p className="text-sm text-text-muted">{COPY.mergeNote}</p>
+      {mergeNoteOf(b) ? <p className="text-sm text-text-muted" data-merge-note>{mergeNoteOf(b)}</p> : null}
       {b.programField && b.noProgram ? <p className="text-sm text-text" data-no-program-count>{b.noProgram} row{b.noProgram === 1 ? "" : "s"}: No program or service: not imported as a case (their clients are still imported).</p> : null}
       <RowsTable b={b} phase="DRY_RUN" />
       {err ? <p role="alert" className="text-sm text-text-danger">{err}</p> : null}

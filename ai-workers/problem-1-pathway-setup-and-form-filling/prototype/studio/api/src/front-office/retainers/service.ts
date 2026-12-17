@@ -19,15 +19,17 @@ import { EVENT, RetainerEventPayload, type EventName } from "../../../../ports/e
 import type { FilesPort } from "../../../../ports/files.ts";
 import { auditEvent } from "../../platform/audit/audit-event.ts";
 import { holdsKey } from "../../platform/identity/catalogue.ts";
-import { DUTY_KEYS, problem, type StaffContext } from "../../platform/identity/keys.ts";
+import { problem, type StaffContext } from "../../platform/identity/keys.ts";
+import { licensedStaff } from "../../platform/identity/licensed.ts";
 import { parseInput, strict } from "../../platform/http/input.ts";
 import { z } from "zod";
 import { EVERYONE_SEES_ALL, readSetting } from "../../platform/settings.ts";
+import { countingChecks } from "../compliance/identity/service.ts";
 import { winProspect } from "../sales/prospects.ts";
 import { endRetainerSigning, lockRetainerSigning, prepareRetainerSigning } from "../signing/service.ts";
 import { assertDisclosurePrinted, clearance, disclosureFor, lockParty, partyOf } from "../compliance/conflict/gate.ts";
 import { DOCX, DocxRender, STARTER_KEY, UnreadableDocx, buildStarter, placeholdersOf, renderDocx, starterFrame } from "./docx.ts";
-import { PLACEHOLDERS, WHEN_WORDS, cad, checkPlaceholders } from "./placeholders.ts";
+import { JOB_PLACEHOLDERS, PLACEHOLDERS, WHEN_WORDS, agreementKind, cad, checkPlaceholders, type TemplateKind } from "./placeholders.ts";
 import { CODE_MARKED, checklistFor, draftChecklist, lettersOf, markedLetters } from "./code-checklist.ts";
 import { retainerSigned, signedFees } from "./signed-hooks.ts";
 
@@ -79,6 +81,8 @@ const any = z.unknown().optional();
 const rule = (takes: (v: unknown) => boolean, words: string) => z.unknown().refine((v) => v === undefined || takes(v), { error: words }).optional();
 const DIGITS = /^[1-9]\d{0,8}$/;   // a version sent as text (multipart): plain digits (FO-5f break m-4)
 const KIND = rule((v) => v === null || v === "RETAINER" || v === "CONSULTATION", "RETAINER or CONSULTATION.");
+/** AG17-OFFER: a template may also be a JOB_OFFER (an LMIA file's job offer); a retainer draft never is. */
+const TEMPLATE_KIND = rule((v) => v === null || v === "RETAINER" || v === "CONSULTATION" || v === "JOB_OFFER", "RETAINER, CONSULTATION or JOB_OFFER.");
 const ID_OR_NONE = rule((v) => v === null || v === "" || (typeof v === "string" && UUID.test(v)), "Not an id.");
 const FEES = rule((v) => Array.isArray(v) && v.length <= 50, "At most 50 rows.");
 const VERSION = rule((v) => Number.isInteger(v) && (v as number) >= 1, "Send the version shown on your page.");   // JSON: a whole number
@@ -86,7 +90,7 @@ const VERSION_TEXT = rule((v) => (Number.isInteger(v) && (v as number) >= 1) || 
 const STATUS = rule((v) => typeof v === "string" && STATUSES.includes(v), "Send the status shown on your page.");
 /** PF-28 (R1.10): the new-version form's own field (multipart text, or a number from a direct call); its rule is expectedVersionOf's ("" is none). */
 export const TemplateVersionBody = strict({ expectedVersion: rule((v) => v === "" || (Number.isInteger(v) && (v as number) >= 1) || (typeof v === "string" && DIGITS.test(v)), "Send the version shown on your page.") });
-export const TemplateBody = strict({ name: any, kind: KIND });
+export const TemplateBody = strict({ name: any, kind: TEMPLATE_KIND });
 export const TemplateChangeBody = strict({ active: any, name: any });
 export const DraftBody = strict({ kind: KIND, templateId: ID_OR_NONE, representativeStaffId: ID_OR_NONE, signerPersonId: ID_OR_NONE, fees: FEES });
 export const EditBody = strict({ templateId: ID_OR_NONE, signerPersonId: ID_OR_NONE, representativeStaffId: ID_OR_NONE, fees: FEES, expectedVersion: VERSION, expectedStatus: STATUS });
@@ -212,17 +216,9 @@ export class Retainers {
     return (await readSetting<boolean>(this.db, ctx.firmId, EVERYONE_SEES_ALL.key)) === true && holdsKey(this.db, ctx.firmId, ctx.staffId, PROSPECT_VIEW_ALL);
   }
 
-  /** The firm's people who may represent (BR-3): active, a licence record, and the case-manager sign-off keys. */
+  /** The firm's people who may represent (BR-3): AG1-LICENCE's one rule of a licensed user (platform/identity/licensed.ts). */
   async representatives(firmId: string): Promise<{ staffId: string; name: string }[]> {
-    const keys = [...DUTY_KEYS.represent];
-    const rows = await this.db.$queryRaw<{ id: string; display_name: string }[]>(Prisma.sql`
-      select s.id::text, s.display_name from platform_staff s
-       join platform_staff_credential c on c.firm_id = s.firm_id and c.staff_id = s.id
-      where s.firm_id = ${firmId}::uuid and s.status = 'ACTIVE'
-        and (select count(distinct rp.permission_key) from platform_role_grant g join platform_role_permission rp on rp.role = g.role
-              where g.firm_id = s.firm_id and g.staff_id = s.id and g.ended_at is null and rp.permission_key = any(${keys})) = ${keys.length}
-      order by s.display_name, s.id`);
-    return rows.map((r) => ({ staffId: r.id, name: r.display_name }));
+    return licensedStaff(this.db, firmId);
   }
 
   private async prospectFor(ctx: StaffContext, prospectId: string, viaRepresentative = false) {
@@ -265,7 +261,11 @@ export class Retainers {
   }
 
   // ----------------------------------------------------------------------------------------------- templates
-  placeholders() { return { placeholders: PLACEHOLDERS.map((p) => ({ name: p.name, label: p.label, mustFill: !!p.mustFill, loop: !!p.loop })) }; }
+  placeholders() {
+    const shape = (p: { name: string; label: string; mustFill?: boolean; loop?: boolean }) => ({ name: p.name, label: p.label, mustFill: !!p.mustFill, loop: !!p.loop });
+    // AG17-OFFER: a JOB_OFFER template's own list, beside the retainer's (ruling 1 on #6760: job.title says what it prints).
+    return { placeholders: PLACEHOLDERS.map(shape), jobOffer: JOB_PLACEHOLDERS.map(shape) };
+  }
 
   /** BR-1 (M5): the Sample starter, built at run time from the committed text by the render port. */
   async starter(): Promise<{ bytes: Uint8Array; contentType: string; filename: string; note: string }> {
@@ -275,7 +275,7 @@ export class Retainers {
 
   /** Reads an uploaded .docx (BR-1): unreadable → 422 "We could not read this file."; an unknown placeholder → 422 naming
    *  it; a missing client name or fee → accepted with warnings. */
-  private async readTemplate(file: Upload | undefined) {
+  private async readTemplate(file: Upload | undefined, kind: TemplateKind) {
     if (!file?.bytes?.length) return unprocessable("Choose a .docx file.", { file: "Choose a .docx file." });
     if (file.size > TEMPLATE_MAX_BYTES) unprocessable("A template is at most 5 MB.", { file: "At most 5 MB." });
     let found: string[];
@@ -283,7 +283,7 @@ export class Retainers {
       if (e instanceof UnreadableDocx) { const says = e.says ?? "We could not read this file."; return unprocessable(says, { file: says }, { code: e.code ?? "UNREADABLE_FILE" }); }   // FO-5f: B-19, B-20, B-21 say why
       throw e;
     }
-    const c = checkPlaceholders(found);
+    const c = checkPlaceholders(found, kind);
     const shown = c.unknown.slice(0, 10), more = c.unknown.length - shown.length;   // a short answer (break B-19)
     if (c.unknown.length) unprocessable(shown.map((n) => `{${n}} is not a placeholder we know`).join("; ") + (more ? `; and ${more} more` : "") + ".", { file: `Unknown: ${shown.map((n) => `{${n}}`).join(", ")}${more ? ` and ${more} more` : ""}` }, { code: "UNKNOWN_PLACEHOLDER", unknown: shown });
     return c;
@@ -291,15 +291,15 @@ export class Retainers {
 
   async listTemplates(ctx: StaffContext) {
     const rows = await this.db.foRetainerTemplate.findMany({ where: { firmId: ctx.firmId }, orderBy: [{ active: "desc" }, { name: "asc" }] });
-    return rows.map((t) => ({ id: t.id, name: t.name, kind: t.kind, version: t.version, active: t.active, placeholders: t.placeholders, warnings: checkPlaceholders(t.placeholders).warnings, updatedAt: t.updatedAt }));
+    return rows.map((t) => ({ id: t.id, name: t.name, kind: t.kind, version: t.version, active: t.active, placeholders: t.placeholders, warnings: checkPlaceholders(t.placeholders, t.kind).warnings, updatedAt: t.updatedAt }));
   }
 
   async uploadTemplate(ctx: StaffContext, body: Record<string, unknown>, file: Upload | undefined) {
     parseInput(TemplateBody, body);
     const name = nameOf120(body.name);
-    const kind = (body.kind ?? "RETAINER") as "RETAINER" | "CONSULTATION";
-    if (kind !== "RETAINER" && kind !== "CONSULTATION") unprocessable("Kind is RETAINER or CONSULTATION.", { kind: "RETAINER or CONSULTATION." });
-    const c = await this.readTemplate(file);
+    const kind = (body.kind ?? "RETAINER") as TemplateKind;
+    if (kind !== "RETAINER" && kind !== "CONSULTATION" && kind !== "JOB_OFFER") unprocessable("Kind is RETAINER, CONSULTATION or JOB_OFFER.", { kind: "RETAINER, CONSULTATION or JOB_OFFER." });
+    const c = await this.readTemplate(file, kind);
     const id = randomUUID(), key = `retainer-templates/${id}/v1-${attempt()}.docx`;
     const stored = await this.files.put(ctx.firmId, key, file!.bytes, DOCX);
     const taken = () => conflict("A template with this name already exists.", "NAME_TAKEN");
@@ -327,7 +327,7 @@ export class Retainers {
       const expected = expectedVersionOf(body, true);   // plain digits or 422 at the field, as the retainer routes (break n4)
       if (expected !== t.version) conflict(`This template is now at version ${t.version}, not version ${expected}. Open it again.`, "CHANGED");
     }
-    const c = await this.readTemplate(file);
+    const c = await this.readTemplate(file, t.kind);
     const version = t.version + 1, key = `retainer-templates/${id}/v${version}-${attempt()}.docx`;
     const stored = await this.files.put(ctx.firmId, key, file!.bytes, DOCX);
     await this.tx(async (tx) => {
@@ -393,7 +393,7 @@ export class Retainers {
     const contact = p.type === "CORPORATE" ? signer : p.subjectPerson;
     const amounts = fees.filter((f) => f.amountMinor !== null).map((f) => f.amountMinor!);
     return {
-      "client.name": client, "client.email": contact?.email ?? null, "client.phone": contact?.phone ?? null,
+      "client.name": client, "client.email": contact?.email ?? null, "client.phone": readablePhone(contact),
       "company.name": p.type === "CORPORATE" ? p.subjectCompany?.operatingName ?? null : null,
       "signer.name": signer ? nameOf(signer) || null : null, "signer.email": signer?.email ?? null,
       "representative.name": rep?.displayName ?? null, "representative.licensing_body": rep?.credential?.licensingBody ?? null, "representative.licence_number": rep?.credential?.licenceNumber ?? null,
@@ -576,7 +576,7 @@ export class Retainers {
     const open = () => conflict("This prospect already has an open retainer. Open it instead.", "RETAINER_OPEN");
     if (r.kind === "RETAINER" && r.status === "EXPIRED" && await this.db.foRetainer.findFirst({ where: { firmId: ctx.firmId, prospectId: p.id, kind: "RETAINER", id: { not: r.id }, status: { notIn: ["WITHDRAWN", "EXPIRED"] } }, select: { id: true } })) open();   // review r2-m2, before rendering
     const cur = await this.db.foRetainerVersion.findFirstOrThrow({ where: { firmId: ctx.firmId, retainerId: r.id, n: r.currentVersion }, include: { fees: { orderBy: { position: "asc" } } } });
-    const chosen = body.templateId !== undefined ? await this.templateFor(ctx.firmId, uuidOf(body.templateId, "templateId"), r.kind) : null;
+    const chosen = body.templateId !== undefined ? await this.templateFor(ctx.firmId, uuidOf(body.templateId, "templateId"), agreementKind(r.kind)) : null;
     const t = chosen ?? await this.currentTemplateFile(ctx.firmId, r);
     let repId = r.representativeStaffId;
     if (body.representativeStaffId !== undefined) {
@@ -601,7 +601,7 @@ export class Retainers {
         before: { status: r.status, version: r.currentVersion, signerPersonId: r.signerPersonId, representativeStaffId: r.representativeStaffId, templateId: r.templateId, templateVersion: r.templateVersion, fees: feeWords(cur.fees.map((f) => ({ ...f, dueOn: f.dueOn?.toISOString().slice(0, 10) ?? null }))) },
         after: { status: "DRAFT", version: n, signerPersonId: s.signer?.id ?? null, representativeStaffId: repId, templateId: t.id, templateVersion: t.version, fees: feeWords(fees) } });
       // FO-5f item 1: the ended request is told outside FO-5 (FO-6 cancels the signing request on it).
-      if (ends) await this.event(tx, ctx.firmId, EVENT.RETAINER_REQUEST_ENDED, { retainerId: r.id, kind: r.kind, prospectId: r.prospectId, version: cur.n, reason: "UPDATED" });
+      if (ends) await this.event(tx, ctx.firmId, EVENT.RETAINER_REQUEST_ENDED, { retainerId: r.id, kind: agreementKind(r.kind), prospectId: r.prospectId, version: cur.n, reason: "UPDATED" });
       // QA-770 (FO-5d (3)): the ended version's signing request ends with the edit (UPDATED, no email); the provider's
       // envelope is cancelled before the commit, as Withdraw's.
       if (ends && r.kind === "RETAINER") await (await endRetainerSigning(tx, ctx, r.id, "UPDATED", { db: this.db, audit: this.audit, now: new Date(this.clock.now()) })).cancelNow();
@@ -628,10 +628,11 @@ export class Retainers {
     await this.conflictCleared(ctx, r, page.version.values);   // FO-13c
     // FO-13i (Code SOR/2022-128 s. 24(2)(a): "seeking corroboration of the information if possible", current to
     // 2026-10-19, read 16 Nov 2026 by Lead B): a signer with no identity check is a warning on the answer and the audit
-    // line, never a block. Unconfirmed: no counsel.
+    // line, never a block. Unconfirmed: no counsel. QA-612 (P-1025): a check whose document has expired no longer counts.
     const signer = r.signerPersonId ? await this.db.foPerson.findFirst({ where: { firmId: ctx.firmId, id: r.signerPersonId }, select: { id: true, givenNames: true, familyName: true } }) : null;
-    const noCheck = !!signer && (await this.db.foIdentityCheck.count({ where: { firmId: ctx.firmId, personId: signer.id } })) === 0;
-    const warnings = noCheck ? [`No identity check is recorded for ${nameOf(signer!) || "the signer"}.`] : [];
+    const noCheck = !!signer && (await countingChecks(this.db, ctx.firmId, signer.id, this.clock.now())) === 0;
+    const onlyExpired = noCheck && (await this.db.foIdentityCheck.count({ where: { firmId: ctx.firmId, personId: signer!.id } })) > 0;
+    const warnings = noCheck ? [`No ${onlyExpired ? "in-date " : ""}identity check is recorded for ${nameOf(signer!) || "the signer"}.`] : [];
     // FO-6 part 3: the signing request in this same step (the adapter's envelope now; its rows in this transaction; the
     // envelope cancelled when the transaction does not commit). A consultation agreement is FO-3c's.
     const signing = r.kind === "RETAINER" ? await prepareRetainerSigning(this.db, this.files, ctx, r, { audit: this.audit, now: () => new Date(this.clock.now()) }) : null;
@@ -645,10 +646,10 @@ export class Retainers {
       const n = await tx.foRetainer.updateMany({ where: { firmId: ctx.firmId, id: r.id, status: "DRAFT", currentVersion: r.currentVersion }, data: { status: "SENT" } });
       if (n.count !== 1) conflict("This agreement changed at the same time. Open it again.", "CHANGED");
       await tx.foRetainerVersion.updateMany({ where: { firmId: ctx.firmId, retainerId: r.id, n: r.currentVersion }, data: { sentAt: now } });
-      await this.audit.record(tx, { ...this.line(ctx, "retainer.sent", r.id, `Sent (version ${r.currentVersion})${noCheck ? "; warning: no identity check is recorded for the signer" : ""}`, { retainerId: r.id, version: r.currentVersion, ...(noCheck ? { warning: "NO_IDENTITY_CHECK", signerPersonId: signer!.id } : {}) }), entity: "fo_retainer",
+      await this.audit.record(tx, { ...this.line(ctx, "retainer.sent", r.id, `Sent (version ${r.currentVersion})${noCheck ? `; warning: no ${onlyExpired ? "in-date " : ""}identity check is recorded for the signer` : ""}`, { retainerId: r.id, version: r.currentVersion, ...(noCheck ? { warning: "NO_IDENTITY_CHECK", signerPersonId: signer!.id } : {}) }), entity: "fo_retainer",
         before: { status: "DRAFT", sentAt: null }, after: { status: "SENT", sentAt: now.toISOString() } });
       await signing?.record(tx);
-      await this.event(tx, ctx.firmId, EVENT.RETAINER_SENT, { retainerId: r.id, kind: r.kind, prospectId: r.prospectId, version: r.currentVersion });
+      await this.event(tx, ctx.firmId, EVENT.RETAINER_SENT, { retainerId: r.id, kind: agreementKind(r.kind), prospectId: r.prospectId, version: r.currentVersion });
     }).catch(async (e) => { await signing?.cancel(); throw e; });
     await signing?.afterCommit();
     return { ...(await this.read(ctx, id)), warnings };
@@ -687,7 +688,7 @@ export class Retainers {
       // QA-770 (FO-5d (2)): the client's signing request ends with the withdraw (its link stops); the provider's envelope is
       // cancelled before the commit (a failed cancel rolls the withdraw back: 503 "Try again"); the client's email after it.
       if (r.kind === "RETAINER") ending.signing = await endRetainerSigning(tx, ctx, r.id, "WITHDRAWN", { db: this.db, audit: this.audit, now });
-      await this.event(tx, ctx.firmId, EVENT.RETAINER_WITHDRAWN, { retainerId: r.id, kind: r.kind, prospectId: r.prospectId, version: r.currentVersion });
+      await this.event(tx, ctx.firmId, EVENT.RETAINER_WITHDRAWN, { retainerId: r.id, kind: agreementKind(r.kind), prospectId: r.prospectId, version: r.currentVersion });
       await ending.signing?.cancelNow();   // the last step before the commit
     });
     await ending.signing?.afterCommit();
@@ -783,14 +784,14 @@ export class Retainers {
       // R1.60 a1: the listeners of a signed retainer version (client money's deposit request), each in its own savepoint.
       const signedVersion = await tx.foRetainerVersion.findFirstOrThrow({ where: { firmId: ctx.firmId, retainerId: r.id, n: filed }, select: { id: true } });
       const signer = copy ? copy.signerPersonId : r.signerPersonId;
-      await retainerSigned(tx, this.audit, ctx.firmId, { retainerId: r.id, retainerVersionId: signedVersion.id, version: filed, kind: r.kind, via: "SIGNED_OFFLINE",
+      await retainerSigned(tx, this.audit, ctx.firmId, { retainerId: r.id, retainerVersionId: signedVersion.id, version: filed, kind: agreementKind(r.kind), via: "SIGNED_OFFLINE",
         representativeStaffId: copy?.representativeStaffId ?? r.representativeStaffId, personId: r.subject === "COMPANY" ? null : signer, companyId: r.subject === "COMPANY" ? r.companyId : null,
         prospectId: r.prospectId, actor: `staff:${ctx.staffId}`, fees: await signedFees(tx, ctx.firmId, signedVersion.id) });
-      if (ended !== null) await this.event(tx, ctx.firmId, EVENT.RETAINER_REQUEST_ENDED, { retainerId: r.id, kind: r.kind, prospectId: r.prospectId, version: ended, reason: "UPDATED" });
+      if (ended !== null) await this.event(tx, ctx.firmId, EVENT.RETAINER_REQUEST_ENDED, { retainerId: r.id, kind: agreementKind(r.kind), prospectId: r.prospectId, version: ended, reason: "UPDATED" });
       // QA-770: a paper signature ends the open e-signing request too (SIGNED_OFFLINE); its envelope is cancelled after the
       // commit, so a provider outage never holds up a signature already made on paper.
       if (r.kind === "RETAINER") ending.signing = await endRetainerSigning(tx, ctx, r.id, "SIGNED_OFFLINE", { db: this.db, audit: this.audit, now });
-      await this.event(tx, ctx.firmId, EVENT.RETAINER_SIGNED_OFFLINE, { retainerId: r.id, kind: r.kind, prospectId: r.prospectId, version: filed, prospectWon });
+      await this.event(tx, ctx.firmId, EVENT.RETAINER_SIGNED_OFFLINE, { retainerId: r.id, kind: agreementKind(r.kind), prospectId: r.prospectId, version: filed, prospectWon });
     });
     await ending.signing?.afterCommit();
     return { ...(await this.read(ctx, id)), prospectWon };
@@ -818,7 +819,10 @@ export class Retainers {
 }
 Injectable()(Retainers);
 
-type Person = { id: string; givenNames: string | null; familyName: string | null; email: string | null; phone: string | null };
+type Person = { id: string; givenNames: string | null; familyName: string | null; email: string | null; phone: string | null; phoneReadable: boolean };
+/** QA-541: a number still marked "Fix number" (unreadable) is left out of the merge, as arrival-port.ts keeps it out of
+ *  the contact phone: an agreement never prints a number nobody could dial. */
+export const readablePhone = (p: Pick<Person, "phone" | "phoneReadable"> | null | undefined): string | null => (p?.phone && p.phoneReadable !== false ? p.phone : null);
 /** A template's name (B-13): one line, 1-120 characters, NFC, nothing hidden or turned around. */
 const nameOf120 = (v: unknown): string => {
   // FO-5f item 7 (B-22): normalized first, so the length checked is the length stored (NFC can make a name longer).

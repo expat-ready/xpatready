@@ -11,28 +11,30 @@ import { Body, Controller, Delete, Get, Headers, HttpException, HttpStatus, Inje
 import { createHash, randomUUID } from "node:crypto";
 import { z } from "zod";
 import type { Prisma } from "@prisma/client";
-import { caseName, type CaseListRow, CaseListQuery, ConfirmSection, QuestionnaireQuery, fillsText, Reconfirm, notReadyForCases, releaseLabel, NewCase, OpenCaseFromOffer, type OpenableRelease, NewPerson, NewRow, NoneApply, PutAnswer, UpdatePerson, type CaseRole } from "../../contracts/runtime.ts";
+import { caseName, type CaseListRow, CaseListQuery, ConfirmSection, QuestionnaireQuery, fillsText, Reconfirm, notReadyForCases, releaseLabel, NewCase, OpenCaseFromOffer, NewCaseForClient, type OpenableRelease, NewPerson, NewRow, NoneApply, PutAnswer, UpdatePerson, type CaseRole } from "../../contracts/runtime.ts";
 import { problemFromZod } from "../../contracts/programs.ts";
 import { caseView, checkValue, isClientField, optionsOf, OWN_LINK, pqrView, sectionAnswers, shapeOf, type Answer, type CaseView, type GroupAnswer, type Mode, type Participant, type Row } from "../../engine/runtime/case.ts";
 import { ownerOf, privateFrom, progressOf } from "../../engine/runtime/privacy.ts"; // C6.16
 import type { Snapshot } from "../../engine/snapshot.ts";
 import { withoutLeadIn } from "../../engine/options.ts"; // QA-383
-import { actorOf, Audit, CaseRead, Db, fail, need, RUNTIME_ACTORS, Workspace, type Actor } from "./core.ts";
+import { actorOf, Audit, CaseRead, Db, fail, isDemoWorkspace, need, RUNTIME_ACTORS, Workspace, type Actor } from "./core.ts";
+import { isDemoSnapshot } from "../../engine/validate.ts";
+import { familyAct, logClientAct } from "./front-office/activity/client-acts.ts";
 import { sameValue } from "./document-values.ts";
 import { refuseIfCaseRecorded } from "./submission-record.ts"; // C8.2: a recorded case keeps its people
 import { firmByKey, firmOfActor, firmIdOfActor, STAND_IN } from "./firms.ts";
+import { corporateOffered } from "./case-kind.ts"; // CORP-FILTERS
 import { staffCaseWhere, staffMaySee, staffWouldNotSee } from "./case-access.ts";   // IJ-1: a signed-in staff member sees what their keys allow
 import { clientCode, clientLineOf, clientOfFirm, newClient } from "./clients.ts";
 import { FO_PERSON_PORT, type FoPersonPort } from "../../ports/fo-person.ts";
 import { currentFirm, withFirm } from "./platform/firm-scope.ts";
 import { companyContactsOf } from "./case-clients/company-contacts.ts"; // FO-98c (S3)
 import { offerOf, openCaseFromOffer } from "./case-clients/prospect-won.ts"; // FO-8; FO-8-f2: offerOf
+import { openCaseForClient } from "./case-clients/open-for-client.ts"; // RQ-03
+import { CaseLinks } from "./case-links.ts"; // RQ-07 part 2
 import { auditEvent } from "./platform/audit/audit-event.ts";
 import { PermissionKeys, problem, staffOf, type StaffContext } from "./platform/identity/keys.ts";
-import { ConfigRefused, platformConfig } from "./platform/config/settings.ts";   // QA-621: the loaded configuration's environment
-/** QA-621: whether this process runs a production configuration. A server never starts without a loaded configuration
- *  (main.ts, PF-24w DW1), so a refused one means an in-process test app with no environment set: never production. */
-const inProduction = () => { try { return platformConfig().environment === "production"; } catch (e) { if (e instanceof ConfigRefused) return false; throw e; } };
+import { offLocal } from "./demo-off.ts";   // IJ-3: QA-621's production gate widened to every copy that is not local
 import { aiLive } from "./sources.ts";
 import { FIRM_RECORD, openingTeam, REPRESENTATIVE, representativeAnswers, USES_REPRESENTATIVE, type Member } from "../../engine/runtime/team.ts";
 import { employerLinkOffer } from "../../engine/runtime/employer.ts";
@@ -72,6 +74,8 @@ const fieldError = (field: string, message: string): never => { throw new HttpEx
 const RELATIONSHIP: Record<string, string> = { spouse_or_partner: "SPOUSE_OR_PARTNER", child: "CHILD" };
 const isOfficer = (a: Actor) => (a.duties as readonly string[]).includes("case");
 const FIELD_KEY = /^[a-z][a-z0-9_]*(\.[a-z0-9_]+)+$/;
+/** QA-1343: a case id's shape (a UUID, as the database makes them). */
+const CASE_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const short = (id: string) => id.slice(0, 8);
 /** B128 (QA-153): Confirm section also for a parent's key (`<person>/parent_1`); the same messages as the contract's. */
 const ConfirmSubject = ConfirmSection.extend({ subjectId: z.string({ message: "Choose whose section to confirm." }).regex(SUBJECT_OR_RELATIVE, "Choose whose section to confirm.") });
@@ -158,9 +162,14 @@ export const whyNotForCases = (label: string, missing: { code: string }[], named
 
 /** Who may reach a case at all, as reach() decides it before any look-up (R1.10 A5: a door that checks an id's shape before
  *  the body calls this first, so authorise before validate stays: a person with no case duty is 403 whatever the id). */
+/** The case door's refusal for a simulated person with no case duty. SE-2 (breaker r2 m2 on #6896): the front office works
+ *  on leads, bookings and billing, not on configuration, and works cases only when signed in as staff. */
+export const noCaseDutyWords = (actor: { name: string; duties: readonly string[] }) => actor.duties.includes("front_office")
+  ? `${actor.name} (simulated) has no case duty: sign in as staff to work on cases.`
+  : `${actor.name} (simulated) works on configuration, not on cases.`;
 export function mayReach(actor: Actor, want: "read" | "answer" | "officer") {
   const officer = isOfficer(actor), client = (actor.duties as readonly string[]).includes("answer");
-  if (!officer && !client) fail(`${actor.name} (simulated) works on configuration, not on cases.`, HttpStatus.FORBIDDEN);
+  if (!officer && !client) fail(noCaseDutyWords(actor), HttpStatus.FORBIDDEN);
   if (want === "officer" && !officer) fail("Only the case officer can do this.", HttpStatus.FORBIDDEN);
   return { officer, client };
 }
@@ -183,6 +192,9 @@ export class Runtime {
   async reach(actor: Actor, caseId: string, want: "read" | "answer" | "officer", whole = true) {
     const workspaceId = await this.ws.id();
     const { officer } = mayReach(actor, want);
+    // QA-1343: an id that is not a case id's shape (a typed word, a space, 300 letters) names no case: the same 404 as an
+    // unknown case, before the case lookup (the database would refuse it as a query error).
+    if (!CASE_ID.test(caseId)) fail("No such case.", HttpStatus.NOT_FOUND);
     const c = await this.db.case.findFirst({ where: { id: caseId, workspaceId }, include: REACHED });
     // C6.11 (BR-20): staff reach only their own firm's cases; another firm's case is "not found", as for a client.
     // CS-W1 part 2b: the firm is compared by its platform id (the case's firm_id, NOT NULL since part 2a), not by key.
@@ -303,6 +315,19 @@ export class Runtime {
       clientTypeOf: async (tx, combinationId) => ((await groupOfCombination(tx, combinationId)) === "corporate" ? "CORPORATE" : "INDIVIDUAL") }, ctx, clientId, b);
   }
 
+  /** RQ-03 (AG-7-78 r3, AG-7-1 r1(b)): a signed-in staff member's "New case" for an existing client (case-clients/open-for-client.ts). */
+  async openCaseForClient(ctx: StaffContext, clientId: string, body: unknown = {}) {
+    const b = parse(NewCaseForClient, body);   // CS-V1: read through its schema before anything else
+    const actorOrNone = (id: string | null) => { try { return id ? actorOf(id) : null; } catch { return null; } };
+    return openCaseForClient<Actor>({ db: this.db, workspaceId: await this.ws.id(), actorOf: actorOrNone, audit: auditEvent, problem,
+      createCase: (actor, b, inTx) => this.createCase(actor, b, inTx, `staff:${ctx.staffId}`),   // the production guard's way through: a signed-in staff member
+      clientTypeOf: async (tx, combinationId) => ((await groupOfCombination(tx, combinationId)) === "corporate" ? "CORPORATE" : "INDIVIDUAL"),
+      // RQ-07 part 2: "New case from this case" links through part 1's own rules (case-links.ts).
+      mayLinkFrom: (caseId) => new CaseLinks(this.db).mayLinkFrom(ctx, caseId),
+      linkOpening: (tx, opened, l) => new CaseLinks(this.db).linkOpening(tx, ctx, opened, l.caseId, l.kind),
+      openingLinkOf: (caseId) => new CaseLinks(this.db).openingLinkOf(ctx, caseId) }, ctx, clientId, b);
+  }
+
   /** `inTx` (FO-8): a step run last inside the opening's transaction; a refusal there leaves nothing written. */
   /** `by` (J-72): the audit actor word of a signed-in request (`staff:<id>`), which AUD-1m requires; else the simulated actor. */
   /** `imported` (AG7-IMPORTCASE): createImportedCase's batch; the case is written origin IMPORT with it (never changed). */
@@ -311,7 +336,7 @@ export class Runtime {
     // configuration (the loaded configuration's environment, never a header) a case opens only on a signed-in staff
     // member's path (`by` is staff:<id>: openCaseFromOffer, on a client made by FO-13c's gated win), so the persona route
     // POST /api/runtime/cases and Demo › Sample case cannot make a client with no conflict check. Refused before anything is read.
-    if (!by.startsWith("staff:") && inProduction()) problem(403, "Not in production", "A case is opened by a signed-in staff member, from a client whose conflict check is recorded: the simulated person's door is closed in production.", { code: "SIMULATED_PERSON_REFUSED" });
+    if (!by.startsWith("staff:") && offLocal()) problem(403, "Not on this copy", "A case is opened by a signed-in staff member, from a client whose conflict check is recorded: the simulated person's door is open only on a local copy.", { code: "SIMULATED_PERSON_REFUSED" });
     need(actor, "case");
     const b = parse(NewCase, body);
     const workspaceId = await this.ws.id();
@@ -517,7 +542,7 @@ export class Runtime {
       client_record: await this.clientRecordOf(c.clientId, !!team),
       pin: { release_version: pin.release.version, sha256: pin.contentHash, pinned_at: pin.pinnedAt, revision: pin.revision },
       // G13 (QA-140): the release in the studio's own words.
-      release: { label: releaseLabel(pin.release), version: pin.release.version, release: pin.release.packVersion?.version ?? pin.release.version },
+      release: { label: releaseLabel(pin.release), version: pin.release.version, release: pin.release.packVersion?.version ?? pin.release.version, demo: isDemoWorkspace() && isDemoSnapshot(snapshot) /* QA-158 */ },
       // B115: each person's role in the release's own words (the sponsor has no fixed word on the screen).
       // B115 review m1: co_files marks the person whose application is always sent with the principal's (the sponsor).
       people: (() => { const client = new Map(this.peopleOf(c).map((x) => [x.subjectId, x.client])); return c.participants.map((p) => ({ subject_id: p.subjectId, role: p.role, role_label: roleOfRelease.get(p.role) ?? null, label: p.subject.label, applies: p.applies, co_files: coFiling.has(p.role),
@@ -556,7 +581,8 @@ export class Runtime {
       const on = routeOf(routes, r.combination.combinationKey);
       const stage = on && on.at > 0 ? { route: on.route.key, route_label: on.route.label, key: on.route.stages[on.at].key, name: on.route.stages[on.at].staff_name,
         earlier: on.route.stages.slice(0, on.at).map((x) => ({ key: x.key, name: x.staff_name, key_details: (x.key_details ?? []).map((d) => ({ field: d.field, label: d.label, type: d.type, same_every_stage: !!d.same_every_stage })) })) } : undefined;
-      return { combination_id: r.combinationId, combination: r.combination.label, version: r.version, startable: !missing.length, items: missing.length, why: missing.length ? whyNotForCases(r.combination.label, missing, false) : null, ...(stage ? { stage } : {}) };
+      // QA-140: the release in the studio's own words (as the case page says it); QA-158: a Demo release is marked.
+      return { combination_id: r.combinationId, combination: r.combination.label, version: r.version, label: releaseLabel(r), demo: isDemoWorkspace() && isDemoSnapshot(r.snapshot), startable: !missing.length, items: missing.length, why: missing.length ? whyNotForCases(r.combination.label, missing, false) : null, ...(stage ? { stage } : {}) };
     }));
     return out.sort((a, b) => Number(b.startable) - Number(a.startable) || a.combination.localeCompare(b.combination));
   }
@@ -784,7 +810,7 @@ export class Runtime {
     const v = caseView(s, this.peopleOf(c), st.answers, st.rows, "sqr", new Date(), st.groups, { background: this.backgroundOf(c), youAre: own }); // PL-16: "you" is the link's adult
     const others = new Set(c.participants.filter((p) => !keep(p.subjectId)).map((p) => p.subjectId));
     const labels = (k: boolean) => new Set(c.participants.filter((p) => keep(p.subjectId) === k).map((p) => p.subject.label));
-    return { case: { id: c.id, reference: caseName(c), people: c.participants.filter((p) => keep(p.subjectId)).map((p) => ({ subject_id: p.subjectId, role: p.role, label: p.subject.label, applies: p.applies })) }, own,
+    return { case: { id: c.id, reference: caseName(c), case_number: c.caseNumber /* F-10 (QA-1305) */, people: c.participants.filter((p) => keep(p.subjectId)).map((p) => ({ subject_id: p.subjectId, role: p.role, label: p.subject.label, applies: p.applies })) }, own,
       ...withoutHidden(v, others, labels(false), labels(true)) };
   }
 
@@ -1185,6 +1211,7 @@ export class Runtime {
    *  A24-1 (P-492, CS-7, CS-8): each row also carries its case number, its client person's name (the principal when the
    *  case opened, as on the case page: clientPersonOf) and how many applications (filings) its current stage holds, read
    *  in one query each for the whole page, never one per row. A case not yet prepared holds none (0).
+   *  CORP-FILTERS (P-1040): `kind=individual|corporate` keeps one kind (case-kind.ts), inside the same firm filter and search.
    *  A24-2 (P-492, design §6): `q=<words>` keeps the cases whose case number, own reference, a person's name or an IRCC
    *  application number contains them (any letter case), inside the same firm filter; the cursor pages the kept cases. */
   async list(actor: Actor, queryIn: unknown) {
@@ -1197,8 +1224,11 @@ export class Runtime {
     const client = q.client ?? null;
     const words = searchWords(q.q);
     const listFirm = (await firmIdOfActor(this.db, actor)) ?? "00000000-0000-0000-0000-000000000000";   // CS-W1 part 2b: by platform id; none: no case
+    // CORP-FILTERS: whether the plan offers the kind filter, read for page 1 (the page says so) and whenever a kind is asked
+    // (breaker m2: a plan without corporate cases filters nothing; the answer holds every case and says so).
+    const offered = q.kind || !q.after ? await corporateOffered(this.db, listFirm) : undefined;
     const scoped = await staffCaseWhere(this.db, actor);   // IJ-1: a staff member's case scope ({} for a simulated person)
-    const rows = await this.db.case.findMany({ where: { workspaceId, firmId: listFirm, ...(client ? { clientActorId: client } : {}), ...(words ? searchWhere(words) : {}), AND: [scoped] }, orderBy: [{ createdAt: "desc" }, { id: "desc" }], take: take + 1, ...(q.after ? { cursor: { id: q.after }, skip: 1 } : {}), include: { combination: { select: { label: true } } } });
+    const rows = await this.db.case.findMany({ where: { workspaceId, firmId: listFirm, ...(client ? { clientActorId: client } : {}), ...(words ? searchWhere(words) : {}), AND: [scoped, caseKindWhere(offered ? q.kind : undefined), ...(q.ids ? [{ id: { in: q.ids.toLowerCase().split(",") } }] : [])] }, orderBy: [{ createdAt: "desc" }, { id: "desc" }], take: take + 1, ...(q.after ? { cursor: { id: q.after }, skip: 1 } : {}), include: { combination: { select: { label: true } } } });
     const page = rows.slice(0, take), ids = page.map((c) => c.id);
     // The people of this page's cases in one query (never one per row): for the client's name, and for one client's page.
     const people = new Map<string, { subjectId: string; label: string; role: string; applies: boolean }[]>();
@@ -1210,9 +1240,21 @@ export class Runtime {
     }
     const clientName = (caseId: string) => { const ps = people.get(caseId) ?? [], who = clientPersonOf(ps as Participant[], changes.get(caseId) ?? []); return ps.find((p) => p.subjectId === who)?.label ?? null; };
     return { cases: page.map((c): CaseListRow => ({ id: c.id, case_number: c.caseNumber, reference: c.reference, combination: c.combination.label, status: c.status, created_at: c.createdAt, client: c.clientActorId,
-      client_name: clientName(c.id), filings: filings.get(c.id) ?? 0, ...(client ? { people: (people.get(c.id) ?? []).map((p) => ({ label: p.label, role: p.role })) } : {}) })), next: rows.length > take ? rows[take - 1].id : null };
+      client_name: clientName(c.id), filings: filings.get(c.id) ?? 0, ...(client ? { people: (people.get(c.id) ?? []).map((p) => ({ label: p.label, role: p.role })) } : {}) })), next: rows.length > take ? rows[take - 1].id : null , corporate_offered: offered };
   }
 }
+
+/** CORP-FILTERS (P-1040; the rule's words: case-kind.ts): a case is Corporate when it is an employer's file or linked to one. */
+const CORPORATE_CASE: Prisma.CaseWhereInput = { OR: [
+  { client: { is: { displayKind: "COMPANY" } } },
+  { corpJob: { isNot: null } },
+  { corpPermitOf: { some: {} } },
+  { corpLinksTo: { some: { kind: "WORKER_PERMIT" } } },
+] };
+
+/** The case list's filter for one kind ({} for none). A plan that does not offer the filter filters nothing (breaker
+ *  m2): the caller passes the kind only when `corporateOffered` says so. */
+const caseKindWhere = (kind: "individual" | "corporate" | undefined): Prisma.CaseWhereInput => kind === "corporate" ? CORPORATE_CASE : kind === "individual" ? { NOT: CORPORATE_CASE } : {};
 
 /** A24-2 (P-492): the case list's search words: one text of 1 to 80 characters after trimming, or none. A list (`q=a&q=b`)
  *  or a longer text is refused in words, never read as "every case". */
@@ -1232,12 +1274,20 @@ const searchWhere = (w: string) => {
 @CaseRead()
 @Controller("api/runtime")
 export class RuntimeController {
-  constructor(@Inject(Runtime) private readonly r: Runtime) {}
+  constructor(@Inject(Runtime) private readonly r: Runtime, @Inject(Db) private readonly db: Db) {}
+  /** CP1-ACTIVITY: a client's questionnaire save on their family link that succeeded leaves one QUESTIONNAIRE_PROGRESS act
+   *  (fire-and-forget; staff saves and refused saves leave none). */
+  private async saved<T>(a: H, caseId: string, save: (who: Actor) => Promise<T>): Promise<T> {
+    const who = actorOf(a), out = await save(who), act = familyAct(this.db, who, { caseId }, "QUESTIONNAIRE_PROGRESS");
+    if (act) logClientAct(this.db, act, "QUESTIONNAIRE_PROGRESS", "family-link");
+    return out;
+  }
   @Get("cases") list(@Headers("x-actor") a: H, @Query() q: unknown) { return this.r.list(actorOf(a), q); }
   @Get("next-case-number") nextCaseNumber(@Headers("x-actor") a: H) { return this.r.nextCaseNumber(actorOf(a)); }
   @Post("cases") create(@Headers("x-actor") a: H, @Body() b: unknown) { return this.r.createCase(actorOf(a), b); }
   /** FO-8: a staff session (PF-4's guard and the key decide, never x-actor), as features/clients.ts's reads. */
   @Post("clients/:id/open-case") @PermissionKeys("agent/case:create") openFromOffer(@Req() r: { platform?: StaffContext }, @Param("id") id: string, @Body() b: unknown) { return this.r.openCaseFromOffer(staffOf(r), id, b); }
+  @Post("clients/:id/cases") @PermissionKeys("agent/case:create") newForClient(@Req() r: { platform?: StaffContext }, @Param("id") id: string, @Body() b: unknown) { return this.r.openCaseForClient(staffOf(r), id, b); }   // RQ-03
   @Get("openable") openable(@Headers("x-actor") a: H) { return this.r.openable(actorOf(a)); }
   @Get("combinations/:id/employer-link") employerLink(@Headers("x-actor") a: H, @Param("id") id: string) { return this.r.employerLink(actorOf(a), id); }
   @Get("cases/:id") get(@Headers("x-actor") a: H, @Param("id") id: string) { return this.r.get(actorOf(a), id); }
@@ -1245,16 +1295,16 @@ export class RuntimeController {
   @Patch("cases/:id/people/:subject") updatePerson(@Headers("x-actor") a: H, @Param("id") id: string, @Param("subject") s: string, @Body() b: unknown) { return this.r.updatePerson(actorOf(a), id, s, b); }
   @Get("cases/:id/questionnaire") view(@Headers("x-actor") a: H, @Param("id") id: string, @Query() q: unknown) { return this.r.questionnaire(actorOf(a), id, q); }
   @Post("cases/:id/review") review(@Headers("x-actor") a: H, @Param("id") id: string) { return this.r.review(actorOf(a), id); }
-  @Put("cases/:id/answers/:subject/:field") answer(@Headers("x-actor") a: H, @Param("id") id: string, @Param("subject") s: string, @Param("field") f: string, @Body() b: unknown) { return this.r.putAnswer(actorOf(a), id, s, f, b); }
+  @Put("cases/:id/answers/:subject/:field") answer(@Headers("x-actor") a: H, @Param("id") id: string, @Param("subject") s: string, @Param("field") f: string, @Body() b: unknown) { return this.saved(a, id, (who) => this.r.putAnswer(who, id, s, f, b)); }
   /** B128: a relative's answer, its key (`<person>/parent_1`) written as two path parts. */
-  @Put("cases/:id/answers/:subject/:relation/:field") relativeAnswer(@Headers("x-actor") a: H, @Param("id") id: string, @Param("subject") s: string, @Param("relation") r: string, @Param("field") f: string, @Body() b: unknown) { return this.r.putAnswer(actorOf(a), id, `${s}/${r}`, f, b); }
-  @Put("cases/:id/groups/:subject/:group/none-apply") noneApply(@Headers("x-actor") a: H, @Param("id") id: string, @Param("subject") s: string, @Param("group") g: string, @Body() b: unknown) { return this.r.noneApply(actorOf(a), id, s, g, b); }
-  @Post("cases/:id/groups/:subject/rows") addRow(@Headers("x-actor") a: H, @Param("id") id: string, @Param("subject") s: string, @Body() b: unknown) { return this.r.addRow(actorOf(a), id, s, b); }
+  @Put("cases/:id/answers/:subject/:relation/:field") relativeAnswer(@Headers("x-actor") a: H, @Param("id") id: string, @Param("subject") s: string, @Param("relation") r: string, @Param("field") f: string, @Body() b: unknown) { return this.saved(a, id, (who) => this.r.putAnswer(who, id, `${s}/${r}`, f, b)); }
+  @Put("cases/:id/groups/:subject/:group/none-apply") noneApply(@Headers("x-actor") a: H, @Param("id") id: string, @Param("subject") s: string, @Param("group") g: string, @Body() b: unknown) { return this.saved(a, id, (who) => this.r.noneApply(who, id, s, g, b)); }
+  @Post("cases/:id/groups/:subject/rows") addRow(@Headers("x-actor") a: H, @Param("id") id: string, @Param("subject") s: string, @Body() b: unknown) { return this.saved(a, id, (who) => this.r.addRow(who, id, s, b)); }
   /** B155: a list relative's group (`<person>/sibling`), its key written as two path parts. */
-  @Post("cases/:id/groups/:subject/:relation/rows") relativeAddRow(@Headers("x-actor") a: H, @Param("id") id: string, @Param("subject") s: string, @Param("relation") r: string, @Body() b: unknown) { return this.r.addRow(actorOf(a), id, `${s}/${r}`, b); }
-  @Delete("cases/:id/groups/:subject/:relation/rows/:row") relativeRemoveRow(@Headers("x-actor") a: H, @Param("id") id: string, @Param("subject") s: string, @Param("relation") r: string, @Param("row") x: string) { return this.r.removeRow(actorOf(a), id, `${s}/${r}`, x); }
-  @Put("cases/:id/groups/:subject/:relation/:group/none-apply") relativeNoneApply(@Headers("x-actor") a: H, @Param("id") id: string, @Param("subject") s: string, @Param("relation") r: string, @Param("group") g: string, @Body() b: unknown) { return this.r.noneApply(actorOf(a), id, `${s}/${r}`, g, b); }
-  @Delete("cases/:id/groups/:subject/rows/:row") removeRow(@Headers("x-actor") a: H, @Param("id") id: string, @Param("subject") s: string, @Param("row") r: string) { return this.r.removeRow(actorOf(a), id, s, r); }
+  @Post("cases/:id/groups/:subject/:relation/rows") relativeAddRow(@Headers("x-actor") a: H, @Param("id") id: string, @Param("subject") s: string, @Param("relation") r: string, @Body() b: unknown) { return this.saved(a, id, (who) => this.r.addRow(who, id, `${s}/${r}`, b)); }
+  @Delete("cases/:id/groups/:subject/:relation/rows/:row") relativeRemoveRow(@Headers("x-actor") a: H, @Param("id") id: string, @Param("subject") s: string, @Param("relation") r: string, @Param("row") x: string) { return this.saved(a, id, (who) => this.r.removeRow(who, id, `${s}/${r}`, x)); }
+  @Put("cases/:id/groups/:subject/:relation/:group/none-apply") relativeNoneApply(@Headers("x-actor") a: H, @Param("id") id: string, @Param("subject") s: string, @Param("relation") r: string, @Param("group") g: string, @Body() b: unknown) { return this.saved(a, id, (who) => this.r.noneApply(who, id, `${s}/${r}`, g, b)); }
+  @Delete("cases/:id/groups/:subject/rows/:row") removeRow(@Headers("x-actor") a: H, @Param("id") id: string, @Param("subject") s: string, @Param("row") r: string) { return this.saved(a, id, (who) => this.r.removeRow(who, id, s, r)); }
   @Post("cases/:id/answers/:answer/reconfirm") reconfirm(@Headers("x-actor") a: H, @Param("id") id: string, @Param("answer") x: string, @Body() b: unknown) { return this.r.reconfirm(actorOf(a), id, x, b); }
   /** AG7-IMPORTCASE: Verify imported values (read, and one confirm). */
   @Get("cases/:id/imported-values") importedValues(@Headers("x-actor") a: H, @Param("id") id: string) { return this.r.importedValues(actorOf(a), id); }

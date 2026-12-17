@@ -226,6 +226,21 @@
     "read": "2026-11-03",
     "checked": "IRCC fee list page date 2026-09-21, read 3 Nov 2026 (C6.12 step 24); charged to each person applying, no family maximum on the page; amounts Sample until the immigration expert confirms (P-171); the CAD 500 family maximum on the page is for visitor visas, not for extending a stay"
    }
+  },
+  {
+   "key": "lmia_processing",
+   "label": "LMIA processing fee (each position requested)",
+   "status": "Researched (ESDC: high-wage stream, program requirements, 2026-12-12): may change",
+   "basis": "per_position",
+   "per_person_cad": 1000,
+   "source": {
+    "page": "ESDC: high-wage stream, program requirements",
+    "url": "https://www.canada.ca/en/employment-social-development/services/foreign-workers/median-wage/high/requirements.html",
+    "quote": "You must pay $1,000 for each position requested to cover the cost of processing your LMIA application.",
+    "quote_kind": "ESDC's words",
+    "read": "2026-12-12",
+    "checked": "Processing fee section; page details 2026-12-09; read 12 Dec 2026 for CS-98r-2 (#5845, option A). Charged per position requested (per_position: not worked out here, P-247; the LMIA file works it out, CS-98d). Amount Sample until the immigration expert confirms (P-171, P-541)."
+   }
   }
  ],
  "combinations": {
@@ -325,6 +340,16 @@
    "co_filed_why": "The sponsorship and the principal's application are sent together and cannot be split (IRCC: the principal \"will submit both applications together online\").",
    "note": "M3-S1 (P-425): two filings in one submission, the sponsor's co-filed sponsorship application and the principal's permanent residence application (canada.ca \"Sponsor your spouse, partner or child: Apply\", saved 2026-10-27: \"there are 2 applications: Sponsorship application … Permanent residence application\"). The sponsorship carries its own fee (spouse_sponsorship, per application, role sponsor); the principal's application carries the right of permanent residence fee and each dependent child's fee. Modes as the release's lines (samples/wave1.json). Biometrics are not listed: the table's biometrics line carries the temporary residents' exemptions (under 14, over 79), and IRCC's permanent residence page names no upper age, so the case says in words (basis_note) that its total leaves them out; a cited permanent residence biometrics line is a follow-up. Sample until the immigration expert confirms (P-171).",
    "basis_note": "Biometrics are not in this total: IRCC asks permanent residence applicants for them (\"You must give your biometrics every time you apply for permanent residence\", canada.ca When to give your biometrics – permanent resident applicants, 2026-03-30; fee list: CAD 85 a person, CAD 170 for a family of 2 or more), but their exemptions for permanent residence are not in the fee table yet, so nothing is guessed."
+  },
+  "lm.high_wage": {
+   "label": "LMIA › High-wage position",
+   "lines": [
+    "lmia_processing"
+   ],
+   "modes": {
+    "principal": "files_own"
+   },
+   "basis_note": "The LMIA processing fee is charged for each position requested, so the total is worked out on the LMIA file from its positions (CS-98d), never guessed here (P-247)."
   }
  }
 }

@@ -45,7 +45,10 @@ const step = (name, ok, detail) => { ok ? pass++ : fail++; console.log(`${ok ? "
 
   // ======================================================== QA-52: the approval message says what happened
   await p.getByRole("button", { name: "Approve", exact: true }).click();
-  const toast = await p.getByText(/approved/).first().innerText({ timeout: 10000 }).catch(() => "");
+  // The toast is read in the one toast stack ([data-toaster], frame.tsx), not page-wide: since routes load lazily (ADOPT-04)
+  // the Review page's standing line "… approved library change waits for a release …" is found first.
+  const approvedToast = () => p.locator("[data-toaster] p").filter({ hasText: /approved/ }).first().innerText({ timeout: 10000 }).catch(() => "");
+  const toast = await approvedToast();
   const goneR = !(await api("/structure?pathwayType=INDIVIDUAL")).body.nodes.some((n) => n.key === addR.body.key);
   step("C11.9 QA-52 pass P-116: approving an unused name's removal says it is removed now, and it is", goneR && /approved and deleted/.test(toast) && !/next release/.test(toast), `removed: ${goneR}; "${toast}"`);
   const viaApi = await api(`/library/changes/${delC.body.id}/approve`, { method: "POST", actor: "user-B", data: {} });
@@ -54,7 +57,7 @@ const step = (name, ok, detail) => { ok ? pass++ : fail++; console.log(`${ok ? "
   const ret = await api(`/combinations/${lmia.combinationId}/retire`, { method: "POST", data: { reason: "screens check: retire waits for the release" } });
   await p.goto(`${BASE}/review/change/${ret.body?.id}`); await p.waitForSelector("main h1");
   await p.getByRole("button", { name: "Approve", exact: true }).click();
-  const toast2 = await p.getByText(/approved/).first().innerText({ timeout: 10000 }).catch(() => "");
+  const toast2 = await approvedToast();
   const still = (await api("/catalogue?pathway=INDIVIDUAL&filter=all")).body.rows.find((r) => r.combinationId === lmia.combinationId);
   step("C11.9 QA-52 fail: an approved retire is not called removed; it says it waits for the next release", ret.status === 201 && /next release/.test(toast2) && !/removed/.test(toast2) && !!still, `${ret.status}; "${toast2}"; still listed: ${!!still}`);
 
@@ -74,7 +77,7 @@ const step = (name, ok, detail) => { ok ? pass++ : fail++; console.log(`${ok ? "
   step("C11.3 QA-54: Open your cases leads to the officer's Cases", new URL(p.url()).pathname === "/cases" && /Cases/.test(await p.locator("header").innerText()), p.url());
   await as("user-A"); await p.goto(`${BASE}/`); await p.waitForSelector("[data-view]", { timeout: 30000 });
   const a = await main();
-  step("C11.10 QA-54 fail: a configuration person on / sees Immigration programs, not the notice", !/This page is for the configuration people/.test(a) && (await p.locator("[data-menu-column]").isVisible()), a.slice(0, 120));
+  step("C11.10 QA-54 fail: a configuration person on / sees Content, not the notice", !/This page is for the configuration people/.test(a) && (await p.locator("[data-menu-column]").isVisible()), a.slice(0, 120));
 
   step("no page errors", errs.length === 0, errs.join(" | ") || "none");
   console.log(`${pass}/${pass + fail} passed`);

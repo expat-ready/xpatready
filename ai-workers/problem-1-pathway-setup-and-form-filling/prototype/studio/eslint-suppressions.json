@@ -4475,9 +4475,6 @@
   "tests/check_qa441_next_not_done_browser.cjs": {
     "@typescript-eslint/no-unused-expressions": {
       "count": 1
-    },
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
     }
   },
   "tests/check_qa445_every_part_browser.cjs": {
@@ -6774,9 +6771,6 @@
     }
   },
   "web/src/runtime/milestones.tsx": {
-    "react-hooks/immutability": {
-      "count": 2
-    },
     "react-hooks/refs": {
       "count": 1
     },

@@ -161,8 +161,9 @@ async function throughApi() {
     ok("IJ-2 fail (b): a deactivated person (user-T) is not offered on \"Open a case\" (neither representative nor officer), but keeps their name (breaker m4)",
       sFirm.status === 200 && !!tRow && tRow.left === true && tRow.may_represent === false && tRow.may_be_officer === false && tRow.name && (sFirm.body?.users ?? []).some((u: { id: string; may_represent: boolean }) => u.id === "user-R" && u.may_represent), tRow);
     const asRep = await open({ "x-actor": "user-R" }, `IJ2-S2-${run}`, { representative: "user-T" });
-    ok("IJ-2 fail (b): a deactivated person is refused as representative of record (400, in words), nothing written",
-      asRep.status === 400 && /not a licensed representative/.test(JSON.stringify(asRep.body)) && sql(`select count(*) from runtime_case where reference = 'IJ2-S2-${run}'`) === "0", asRep);
+    // AG1-LICENCE (AG-1-51): the refusal now reads the person's status first, so it says they left (tests/check_ag1_licence.ts).
+    ok("IJ-2 fail (b): a deactivated person is refused as representative of record (400, in words: they left the firm), nothing written",
+      asRep.status === 400 && /has left the firm, so cannot be the representative of record/.test(JSON.stringify(asRep.body)) && sql(`select count(*) from runtime_case where reference = 'IJ2-S2-${run}'`) === "0", asRep);
   } finally { sql(`update platform_staff set status = 'ACTIVE' where id = '${tId}'`); }
   const back = await open({ "x-actor": "user-R" }, `IJ2-S3-${run}`, { representative: "user-T" });
   ok("IJ-2 pass (b): active again, user-T is accepted as representative of record (201)", back.status === 201 && back.body?.team?.representative?.id === "user-T", back.body?.team ?? back.body);

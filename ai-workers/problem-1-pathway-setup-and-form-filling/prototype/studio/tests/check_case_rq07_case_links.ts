@@ -171,6 +171,24 @@ try {
     JSON.stringify(keysOf("link")) === '["agent/case:edit"]' && JSON.stringify(keysOf("end")) === '["agent/case:edit"]' && JSON.stringify(keysOf("list")) === '["agent/case:show"]', { link: keysOf("link"), end: keysOf("end"), list: keysOf("list") });
   ok("RQ-07 DW6 fail: no route of the controller is left undeclared (each names exactly one key, never a staff-only fallback)", ["link", "end", "list"].every((m) => keysOf(m).length === 1));
 
+  // CS-V1 (CSV1-RQ07-ZOD): the route reads its body through the contract's schema before the service: a missing or a
+  // malformed field is 400 naming the field (the case side's status, #2619; NIGHTLY-RED-1211 j_10 W5), and the service is
+  // never called (nothing written); a correct body reaches it. A case id that is not a uuid is 404 before the body is read.
+  let reached = 0;
+  const route = new CaseLinksController({ link: async () => { reached++; return { ok: true }; } } as never);
+  const viaRoute = (b: unknown) => run(async () => route.link({ platform: all }, A1.id, b));
+  const rowsBefore = count();
+  const missing = await viaRoute({ kind: "RELATED" }), malformed = await viaRoute({ toCaseId: "not-a-uuid", kind: "RELATED" });
+  ok("CS-V1 RQ-07 route fail: a body with a missing field (no toCaseId) is 400 naming toCaseId and never reaches the service (so nothing can be written)",
+    missing.status === 400 && missing.body?.code === "INVALID_BODY" && !!missing.body?.fields?.toCaseId && reached === 0 && count() === rowsBefore, { status: missing.status, fields: missing.body?.fields, reached });
+  ok("CS-V1 RQ-07 route fail: a body with a malformed field (toCaseId not an id) is 400 naming toCaseId and never reaches the service (so nothing can be written)",
+    malformed.status === 400 && malformed.body?.code === "INVALID_BODY" && !!malformed.body?.fields?.toCaseId && reached === 0 && count() === rowsBefore, { status: malformed.status, fields: malformed.body?.fields, reached });
+  const badId = await run(async () => route.link({ platform: all }, "not-a-uuid", {}));
+  ok("CS-V1 RQ-07 route fail (NIGHTLY-RED-1211, j_10 W5): a case id that is not a uuid is 404 even with a bad body, and never reaches the service",
+    badId.status === 404 && badId.body?.code === "NOT_FOUND" && badId.body?.detail === "No such case in your firm." && reached === 0 && count() === rowsBefore, { status: badId.status, code: badId.body?.code, reached });
+  const fine = await viaRoute({ toCaseId: A3.id, kind: "RELATED" });
+  ok("CS-V1 RQ-07 route pass: a correct body reaches the service", fine.status === 200 && reached === 1, { status: fine.status, reached });
+
   // M1-M3 and the mutation, on a scratch copy.
   const migs = readdirSync(MIG).filter((d) => /^\d{14}_/.test(d)).sort();
   const before = migs.filter((d) => d < NEW).at(-1) ?? "";
@@ -184,10 +202,14 @@ try {
   const [c1, c2, c3] = [randomUUID(), randomUUID(), randomUUID()], SW = randomUUID();
   S(`set session_replication_role = replica; insert into runtime_case (id, workspace_id, combination_id, client_actor_id, created_by, case_number, firm_key, firm_id) values
     ('${c1}', '${SW}', '${randomUUID()}', 'user-P', 'user-O', 'C-1999-00001', 'sample-firm', '${SA}'), ('${c2}', '${SW}', '${randomUUID()}', 'user-P', 'user-O', 'C-1999-00002', 'sample-firm', '${SA}'), ('${c3}', '${SW}', '${randomUUID()}', 'user-P', 'user-O', 'C-1999-00003', 'sample-solo', '${SB}')`);
-  const casesBefore = S(`select md5(string_agg(t::text, ',' order by id)) from runtime_case t`);
+  // AG18-CASE: a later migration may add a column to runtime_case (additive); "unchanged" is every column the cases had
+  // before, compared value for value, never the row's width.
+  const caseCols = S(`select string_agg(quote_ident(column_name), ',' order by ordinal_position) from information_schema.columns where table_schema = current_schema() and table_name = 'runtime_case'`);
+  const casesHash = () => S(`select md5(string_agg(row(${caseCols})::text, ',' order by id)) from runtime_case`);
+  const casesBefore = casesHash();
   for (const d of migs.filter((x) => x >= NEW)) F(join(MIG, d, "migration.sql"));
   ok("RQ-07 M2 pass: on a copy with existing cases the migration applies (with every later one); the cases are unchanged and case_link starts empty",
-    S(`select md5(string_agg(t::text, ',' order by id)) from runtime_case t`) === casesBefore && S(`select count(*) from case_link`) === "0");
+    casesHash() === casesBefore && S(`select count(*) from case_link`) === "0");
   ok("RQ-07 M2 fail: the migration does not apply twice", /already exists/.test(errOf(() => F(join(MIG, NEW, "migration.sql")))));
   S(`create table if not exists _prisma_migrations (migration_name text)`);
   F(join(MIG, NEW, "rollback.sql"));

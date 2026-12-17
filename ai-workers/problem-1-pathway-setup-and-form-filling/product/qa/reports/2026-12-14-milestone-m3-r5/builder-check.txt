@@ -1,0 +1,16 @@
+check_w1_structure_browser.cjs on qa_k4 (:4475), main 2807c63cd4, two fresh copies
+run 1: 154 passed, 0 failed
+run 2: 154 passed, 0 failed
+PASS  PL-22-K4 D3: the intro and the legend are not above the tree; the title's info tip holds them word for word — Every Pathway, Program, Category and Sub-category is created here, and only here. Each combination it defines appears on Immigration programs, where its setup starts.Where every combination sits: Path
+PASS  PL-22-K4: at 375 px the tree has no sideways scroll and a row's actions sit under its name, inside the screen — 375 {"below":true,"right":337}
+PASS  PL-22-K4: at 375 px the List has no sideways scroll — 375
+PASS  PL-22-K4 axe: the List at 375 px has no WCAG A/AA violation — 
+PASS  PL-22-K4: no reason line under any row; the tree's rows show no "Can't" sentence — 
+PASS  PL-22-K4: focus on the greyed control shows the same reason — Can't delete: "Visitor visa" under it has a setup draft.
+PASS  PL-22-K4 I1: the reason stays shown after a click on the greyed control and after Space on it — click true · space true
+PASS  PL-22-K4 I1: Escape still closes the reason (WCAG 1.4.13)
+PASS  QA-1126: "See where used" is visible beside the greyed control with nothing hovered or focused — 1
+PASS  QA-1126: on a greyed row the actions and "See where used" overlap no other column at 1440 px — 0
+PASS  QA-1126 break F1/F2: "See where used" is as wide as its words, under the greyed control, at 1440 and 375 px; the state chip overlaps no action — {"fit1440":{"w":108,"dx":0,"chipHit":0},"fit375":{"w":108,"dx":0,"chipHit":0}}
+PASS  QA-1126: hover on the greyed control shows the reason as text only (0 links or buttons in the tooltip) — {"text":"Can't delete: \"Visitor visa\" under it has a setup draft.","controls":0}
+PASS  QA-1126: focus shows the reason with 0 links; the next Tab reaches "See where used" — 0 · See where used for Visitors

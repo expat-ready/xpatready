@@ -17,10 +17,40 @@
 # key, a code or a token; the screenshots mask every input and the email (artifact staging-walk-<run>, 14 days).
 # Report only on its first runs (WALK_GATE "warn" in the walk: a step that does not pass is a WARN and the job stays
 # green); the tech lead says when it becomes "fail". No job waits on it, but it signs in as the deploy smoke test's user
-# (checks 6 and 8; a check 6 FAIL rolls staging back), so it walks only while no deploy run is open (actions: read), and
+# (checks 6 and 8; a check 6 FAIL rolls staging back), so it walks only while staging is quiet (actions: read), and
 # the walk keeps every sign-in and sign-out within 4 minutes of its start (#6448 review finding 2; the walk's header).
+# Quiet (13 Dec, Lead 7's R1.5 c4 block): no open deploy run has its build job running or its staging job queued or
+# running, and every open run's jobs are ones this file knows (gate, build, staging, production; any other name, or an
+# API error, counts as busy: fail closed). Before 13 Dec any open deploy run blocked the walk, but merges every 10 to 15
+# minutes and runner queues kept a run open almost always: every walk from 11:46 to 13:01 UTC on 13 Dec skipped, so the
+# R15-C4 step never ran. A run whose build has not started is no nearer a smoke sign-in than a run not yet created:
+# from build start to deploy-smoke.sh takes about 7 minutes (build about 2, then the staging job's migration task and
+# service roll-out about 5, before its smoke step; runs 49106458781 and 49110989927), more than the walk's 4.
+# The walk waits for quiet, checking every 60 s, up to 30 minutes, instead of skipping at once; the deactivation walk
+# checks again (and waits up to 10 minutes) after the browser walk. A newer walk run waits behind this one (concurrency
+# group staging-walk) and replaces any older one still pending, so waiting walks never pile up. Not a concurrency group
+# shared with deploy.yml's staging job: GitHub cancels the pending job in a group when a new one queues (queue: single,
+# the default), so a walk would cancel a waiting deploy, or the reverse (docs: "Control the concurrency of workflows
+# and jobs").
 # One walk at a time (concurrency group staging-walk), so two walks never add and remove passkeys on the same user at once.
 # Repository variables (none is a secret): AWS_STAGING_DEPLOY_ROLE_ARN, STAGING_URL, STAGING_SELF_SIGNED (deploy.yml's).
+# R15-C4 (R1.5 clause 4, QA-1090; Lead 4 on #6509): after the browser walk, and again only while staging is quiet,
+# studio/tests/check_r15c4_deactivation_walk.ts signs in the secret's "leaver" (a Case officer of the smoke firm, made by
+# staging-wall-user with kind "leaver") and the smoke user, deactivates the leaver as the smoke user, expects the leaver's
+# kept token to answer 401 on GET /api/platform/me and their case reads to be refused at the next request, then
+# reactivates them and proves a fresh sign-in. Its PASS lines ("PASS  walk: deactivated: …") are what
+# tests/qa/check_qa1090_staging_deactivation.sh reads. A FAIL after the deactivation fails the job (the clause itself);
+# no leaver in the secret yet is a WARN (report only). The leaver's fields are masked like the smoke user's.
+# Film (row FILM-STAGING-SIGNIN, decision P-1039: Film 1 opens on a real staff sign-in on staging): a start by hand with
+# the input film ticked runs the walk's film mode instead (check_r15_staging_walk.ts <url> --film): one 1440 x 900 video
+# of the smoke staff user signing in with recording mode on (email, password as dots, authenticator code, Home held 3
+# seconds, Sign out), kept as artifact film-signin-<run> for 7 days. No passkey steps and no deactivation walk on a film
+# run; the same gate (main only), quiet check, role and secret read. The video shows what a person watching that sign-in
+# sees (the email, dots for the password, the spent 6-digit code); the log, the summary and the file name hold none of
+# them. A film run fails when the film is not made: the walk exits 1 on any stop (a bad secret and a self-signed
+# staging too) and then deletes the recording, so a failed film is never uploaded (break M1: a stop can show a screen
+# no film should, such as the authenticator set-up key); the upload runs only after a green step and fails when it finds
+# no video (a run skipped because staging stayed busy). Unticked (the default, and every run after a deploy): as before.
 # Cost: GitHub minutes (public repository: US$0); AWS: one secret read and a few Cognito calls per walk.
 name: staging-walk
 on:
@@ -29,6 +59,11 @@ on:
     types: [completed]
     branches: [main]
   workflow_dispatch:
+    inputs:
+      film:
+        description: Film the sign-in instead of the walk (one video, artifact film-signin-<run>, 7 days)
+        type: boolean
+        default: false
 permissions: {}
 env:
   AWS_REGION: ca-central-1
@@ -80,7 +115,7 @@ jobs:
     needs: gate
     if: needs.gate.outputs.sha != ''
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 55
     permissions: { contents: read, id-token: write, actions: read }
     concurrency: { group: staging-walk, cancel-in-progress: false }
     env:
@@ -99,20 +134,49 @@ jobs:
           set -euo pipefail
           npm ci --prefix "$STUDIO" --ignore-scripts --no-audit --no-fund
           cd "$STUDIO" && ./node_modules/.bin/playwright install chromium
-      - name: the walk (studio/tests/check_r15_staging_walk.ts; report only), only while no deploy run is open
+      - name: the walk (studio/tests/check_r15_staging_walk.ts; report only) and the deactivation walk (R15-C4), only while staging is quiet (no deploy building or deploying to it)
         env:
           WALK_SHOTS: ${{ runner.temp }}/staging-walk
+          WALK_FILM: ${{ runner.temp }}/film-signin
+          FILM: ${{ inputs.film }}
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
         run: |
           set -euo pipefail
           [ -n "$URL" ] || { echo "::error::the repository variable STAGING_URL is not set"; exit 1; }
           [ -n "$ROLE_ARN" ] || { echo "::error::the repository variable AWS_STAGING_DEPLOY_ROLE_ARN is not set"; exit 1; }
-          # A deploy run still open (queued, waiting or running) would sign in as the same user in its smoke test: no walk.
-          open=$(gh api "repos/$REPO/actions/workflows/deploy.yml/runs?per_page=50" --jq '[.workflow_runs[] | select(.status != "completed")] | length')
+          # busy N: N runs that may sign in as the smoke staff user within the walk's 4 minutes (the header's "Quiet");
+          # with "wall", open staging-wall-user runs count too. Fails closed: an API error or an odd answer is busy.
+          busy() {
+            local n ids id j w
+            if ! ids=$(gh api "repos/$REPO/actions/workflows/deploy.yml/runs?per_page=50" --jq '.workflow_runs[] | select(.status != "completed") | .id'); then echo 1; return; fi
+            n=0
+            for id in $ids; do
+              [[ "$id" =~ ^[0-9]+$ ]] || { n=$((n + 1)); continue; }
+              if ! j=$(gh api "repos/$REPO/actions/runs/$id/jobs?per_page=50" --jq '[.jobs[] | select((.name | IN("gate", "build", "staging", "production") | not) or (.name == "build" and .status == "in_progress") or (.name == "staging" and .status != "completed"))] | length'); then j=1; fi
+              [[ "$j" =~ ^[0-9]+$ ]] || j=1
+              [ "$j" = 0 ] || n=$((n + 1))
+            done
+            if [ "${1:-}" = wall ]; then
+              if ! w=$(gh api "repos/$REPO/actions/workflows/staging-wall-user.yml/runs?per_page=50" --jq '[.workflow_runs[] | select(.status != "completed")] | length'); then w=1; fi
+              [[ "$w" =~ ^[0-9]+$ ]] || w=1
+              n=$((n + w))
+            fi
+            echo "$n"
+          }
+          # quiet SECONDS [wall]: wait up to SECONDS for busy to answer 0, checking every 60 s; prints the last count
+          quiet() {
+            local stop=$((SECONDS + $1)) n
+            while :; do
+              n=$(busy "${2:-}")
+              if [ "$n" = 0 ] || [ "$SECONDS" -ge "$stop" ]; then echo "$n"; return; fi
+              sleep 60
+            done
+          }
+          open=$(quiet 1800)
           if [ "$open" != 0 ]; then
-            echo "::notice::$open deploy run(s) still open: no walk this time (it shares the smoke staff user with deploy-smoke.sh checks 6 and 8)"
-            echo "### Staging walk: skipped, $open deploy run(s) still open" >> "$GITHUB_STEP_SUMMARY"
+            echo "::notice::$open deploy run(s) still building or deploying to staging after 30 minutes: no walk this time (it shares the smoke staff user with deploy-smoke.sh checks 6 and 8)"
+            echo "### Staging walk: skipped, $open deploy run(s) still building or deploying to staging after 30 minutes" >> "$GITHUB_STEP_SUMMARY"
             exit 0
           fi
           # The staging role by OpenID Connect, as deploy.yml's staging job takes it; its keys stay in this step's shell
@@ -130,19 +194,49 @@ jobs:
           session=""
           # every field masked in this job's log before anything else runs (the walk prints none of them)
           for f in email password totpKey; do v=$(printf '%s' "$s" | jq -r --arg f "$f" '.[$f] // empty | strings'); [ -z "$v" ] || echo "::add-mask::$v"; done
+          for f in email password totpKey; do v=$(printf '%s' "$s" | jq -r --arg f "$f" '(.leaver // {}) | objects | .[$f] // empty | strings'); [ -z "$v" ] || echo "::add-mask::$v"; done
           set +e
           cd "$STUDIO"
+          # a film run (the input film, a start by hand only): the film mode alone, then the summary; no other walk
+          if [ "$FILM" = true ]; then
+            printf '%s' "$s" | ./node_modules/.bin/tsx --tsconfig api/tsconfig.json tests/check_r15_staging_walk.ts "$URL" --film | tee "$RUNNER_TEMP/walk.txt"
+            rc=${PIPESTATUS[1]}
+            set -e
+            s=""
+            { echo "### Staging film (FILM-STAGING-SIGNIN): the sign-in, artifact film-signin-$GITHUB_RUN_ID"; echo '```'; cat "$RUNNER_TEMP/walk.txt"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+            exit "$rc"
+          fi
           printf '%s' "$s" | ./node_modules/.bin/tsx --tsconfig api/tsconfig.json tests/check_r15_staging_walk.ts "$URL" | tee "$RUNNER_TEMP/walk.txt"
           rc=${PIPESTATUS[1]}
+          # R15-C4: the deactivation walk, only while staging is quiet and no staging-wall-user run is open (checked again,
+          # waiting up to 10 minutes: the browser walk took minutes; a leaver-kind seed run signs in as the smoke user and
+          # the leaver, review Nit 1, break M4)
+          open=$(quiet 600 wall)
+          if [ "$open" = 0 ]; then
+            printf '%s' "$s" | ./node_modules/.bin/tsx --tsconfig api/tsconfig.json tests/check_r15c4_deactivation_walk.ts "$URL" | tee -a "$RUNNER_TEMP/walk.txt"
+            rc2=${PIPESTATUS[1]}
+          else
+            echo "SKIP  walk: deactivated: $open deploy or staging-wall-user run(s) still busy after 10 minutes, so the deactivation walk did not sign in (R15-C4)" | tee -a "$RUNNER_TEMP/walk.txt"
+            rc2=0
+          fi
+          [ "$rc" != 0 ] || rc=$rc2
           set -e
           s=""
           { echo "### Staging walk (R1.5-PROOF, report only)"; echo '```'; cat "$RUNNER_TEMP/walk.txt"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
           exit "$rc"
-      - name: the screenshots (masked)
-        if: always()
+      - name: the screenshots (masked; none on a film run)
+        if: ${{ always() && !inputs.film }}
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: staging-walk-${{ github.run_id }}
           path: ${{ runner.temp }}/staging-walk
           retention-days: 14
           if-no-files-found: warn
+      - name: the film of the sign-in (a film run only)
+        if: ${{ success() && inputs.film }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: film-signin-${{ github.run_id }}
+          path: ${{ runner.temp }}/film-signin
+          retention-days: 7
+          if-no-files-found: error

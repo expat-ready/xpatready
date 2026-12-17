@@ -20,6 +20,7 @@ import { staffApi } from "@/modules/platform/session";
 import { addDays, CREATE_KEY, dayOf, Feed, hhmm, hourOf, LIST_KEY, longWhen, MODE_WORDS, mondayOf, offInHour, offOn, personOf, shortDay, STATUS, type FeedItem, type TimeOff } from "./contract";
 import { AttendanceButtons, BookingPanel } from "./detail-panel";
 import { NewBookingDialog } from "./new-booking";
+import { NoAccess } from "@/components/ui/no-access";
 
 type View = "day" | "week" | "list";
 const HOME = "/front-office/bookings";
@@ -91,7 +92,7 @@ function Calendar({ openId }: { openId: string | null }) {
     // Q4: no Bookings menu; their own booking opens by its link, with its attendance question.
     return (<>
       <h1 className="text-2xl font-semibold">Bookings</h1>
-      {openId ? <p className="mt-1 text-sm text-text-muted">Your booking.</p> : <Notice tone="warn" className="mt-3" title="You do not have permission to do this. Ask an Owner or Admin.">Your own bookings open from their links.</Notice>}
+      {openId ? <p className="mt-1 text-sm text-text-muted">Your booking.</p> : <NoAccess need={LIST_KEY} className="mt-3">Your own bookings open from their links.</NoAccess>}
       {openId ? <BookingPanel id={openId} onClose={close} onSaved={setSaved} /> : null}
       {saved ? <p role="status" className="mt-3 text-sm text-text-ok">{saved}</p> : null}
     </>);
@@ -106,7 +107,7 @@ function Calendar({ openId }: { openId: string | null }) {
         <Seg label="View" value={view} options={[["day", "Day"], ["week", "Week"], ["list", "List"]]} onChange={(v) => set({ view: v, hour: null })} />
         <Seg label="Whose" value={whose} options={[["mine", "Mine"], ["team", "Team"]]} onChange={(v) => set({ whose: v })} title="Mine: meetings you host. Team: every booking you may see." />
         <label className="text-sm"><span className="sr-only">Host</span>
-          <select className="h-9 max-w-[16rem] truncate rounded-md border border-border bg-surface-raised px-2 text-sm" value={host} onChange={(e) => set({ host: e.target.value || null })} data-host-filter>
+          <select className="h-9 max-w-[16rem] truncate rounded-lg border border-border bg-surface-raised px-2 text-sm" value={host} onChange={(e) => set({ host: e.target.value || null })} data-host-filter>
             <option value="">Host: anyone</option>{hosts.map(([hid, name]) => <option key={hid} value={hid}>{name}</option>)}
           </select></label>
         <Button variant="outline" size="sm" onClick={() => set({ date: null, hour: null })}>Today</Button>
@@ -135,7 +136,7 @@ function Calendar({ openId }: { openId: string | null }) {
 
 function Seg<T extends string>({ label, value, options, onChange, title }: { label: string; value: T; options: [T, string][]; onChange: (v: T) => void; title?: string }) {
   return (
-    <div role="group" aria-label={label} title={title} className="inline-flex overflow-hidden rounded-md border border-border">
+    <div role="group" aria-label={label} title={title} className="inline-flex overflow-hidden rounded-lg border border-border">
       {options.map(([v, l]) => <button key={v} type="button" aria-pressed={value === v} onClick={() => onChange(v)} className={cn("min-h-9 px-3 text-sm outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50", value === v ? "bg-primary/10 font-semibold text-text-link" : "bg-surface-raised text-text")}>{l}</button>)}
     </div>
   );

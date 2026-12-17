@@ -12,8 +12,10 @@ import { api, ApiError } from "@/lib/api";
 import { Button, Field, Input, Notice, Pill } from "@/components/ui/controls";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ProposedStandIn } from "./privacy";
+import { uploadStatusWords } from "./minor-batch-e"; // QA-847
 import { byPerson, QuestionnaireIoContext, shown, Sqr, type QuestionnaireIo, type View } from "./questionnaire";
 import { Frame } from "@/components/frame"; // BK-3: one frame, the demo inbox included
+import { useRecording } from "@/lib/demo-chrome"; // F-10 (QA-1306)
 import { LINK_FILE_WORDS, LINK_RULES, LINK_WORDS, type LinkDocumentLine as LinkLine, type LinkDocuments, type LinkOpened, type LinkSession } from "../../../contracts/person-link";
 import type { ViewQuestion } from "../../../contracts/runtime";
 import { resumableUpload, type ResumableUploadHandle, type UploadState } from "@/lib/resumable-upload"; // CS-D1 part 3
@@ -45,6 +47,12 @@ const linkIo = (session: string): QuestionnaireIo => ({
   noneApply: (id, subject, group, body) => linkApi(`/cases/${id}/people/${subject}/groups/${group}/none-apply`, { method: "PUT", json: body }, session),
 });
 
+/** GET /me: who the session is for; `firm` (F-10, QA-1306) is the firm's name, read once for the header and the card. */
+type LinkMe = { person: string; case_reference: string | null; firm: string | null; consent_needed: boolean; consent: string; consent_note: string };
+/** POST /open: what the link shows before its code (one read per token, shared by the frame and the code step). */
+const useLinkOpened = (token: string | null) => useQuery<LinkOpened>({ queryKey: ["link", "open", token], queryFn: () => linkApi<LinkOpened>("/open", { method: "POST", json: { token } }), enabled: !!token, retry: false, staleTime: Infinity });
+const useLinkMe = (session: string | null) => useQuery({ queryKey: ["link", "me", session], queryFn: () => linkApi<LinkMe>("/me", {}, session!), enabled: !!session, retry: false });
+
 export function LinkApp() {
   // The token leaves the address bar at once (history, screenshots, a shared screen); it is kept for this tab only.
   const [token] = React.useState(() => {
@@ -57,8 +65,13 @@ export function LinkApp() {
   React.useEffect(() => { const m = document.createElement("meta"); m.name = "referrer"; m.content = "no-referrer"; document.head.appendChild(m); return () => m.remove(); }, []);
   const qc = useQueryClient();
   const end = React.useCallback((words: string | null) => { store.del(SESSION); setStored(null); setEnded(words); qc.removeQueries({ queryKey: ["link"] }); }, [qc]);
+  // F-10 (QA-1306): the header and the tab name the firm from the first page (the link's own answer before the code).
+  const opened = useLinkOpened(stored ? null : token);
+  const firm = useLinkMe(stored?.session ?? null).data?.firm ?? (opened.data?.state === "live" ? opened.data.firm ?? null : null);
+  // F-10 (QA-1306): the tab names the firm too, as the portal's pages do ("<page> · <firm>"); the app's name until it is known.
+  React.useEffect(() => { const before = document.title; document.title = firm ? `Your questions · ${firm}` : "Your questions · ExpatReady"; return () => { document.title = before; }; }, [firm]);
   return (
-    <Frame area="outside" title="Your questions"
+    <Frame area="outside" title={firm ?? "Your questions"}
       controls={<span className="flex shrink-0 items-center gap-2">
         <ProposedStandIn today="you prove the email is yours with a link and a 6-digit code; staff and the principal are simulated people" later="the team's sign-in for adult family members (Release 2)" />
         {stored ? <Button size="sm" variant="ghost" aria-label="Sign out" onClick={async () => { await linkApi("/end", { method: "POST" }, stored.session).catch(() => null); end("You signed out. To come back, ask whoever sent your link to send it again."); }}><LogOut aria-hidden /><span className="hidden sm:inline">Sign out</span></Button> : null}
@@ -70,7 +83,7 @@ export function LinkApp() {
 
 /** "Check it's you": Send me a code (a button, never on opening), then the code, forgiving spaces and dashes. */
 function CodeStep({ token, ended, onSession }: { token: string | null; ended: string | null; onSession: (s: LinkSession) => void }) {
-  const opened = useQuery<LinkOpened>({ queryKey: ["link", "open", token], queryFn: () => linkApi<LinkOpened>("/open", { method: "POST", json: { token } }), enabled: !!token, retry: false, staleTime: Infinity });
+  const opened = useLinkOpened(token);
   // Break m6: the code step survives a reload (this tab only), so a reload never costs another code.
   const [sent, setSent] = React.useState<string | null>(() => (token && store.get(SENT) === token ? "restored" : null));
   const [code, setCode] = React.useState("");
@@ -121,7 +134,8 @@ const Shell = ({ children }: { children: React.ReactNode }) => <div className="m
 /** A live session: the consent card once (BR-6), then the person's own parts. A session that ended says why. */
 function SessionArea({ stored, onEnded }: { stored: Stored; onEnded: (words: string | null) => void }) {
   const qc = useQueryClient();
-  const me = useQuery({ queryKey: ["link", "me", stored.session], queryFn: () => linkApi<{ person: string; case_reference: string | null; consent_needed: boolean; consent: string; consent_note: string }>("/me", {}, stored.session), retry: false });
+  const me = useLinkMe(stored.session);
+  const recording = useRecording(); // F-10 (QA-1306): our counsel tag is for us: never in front of the camera (IR-1, as the Stand-in chip)
   React.useEffect(() => { if (me.error instanceof ApiError && me.error.status === 401) onEnded(me.error.message); }, [me.error, onEnded]);
   const [busy, setBusy] = React.useState(false);
   if (me.isLoading || me.isError) return <Shell>{me.isError ? <Notice tone="danger" title="Your questions could not be loaded">{(me.error as Error).message}</Notice> : <><Skeleton className="h-8 w-1/2" /><Skeleton className="mt-3 h-32 w-full" /></>}</Shell>;
@@ -130,7 +144,7 @@ function SessionArea({ stored, onEnded }: { stored: Stored; onEnded: (words: str
       <h1 className="text-2xl font-semibold">Before you start</h1>
       <div className="mt-3 rounded-xl border border-border bg-surface-raised p-4">
         <p className="flex items-start gap-2 text-sm"><Lock className="mt-0.5 size-4 shrink-0 text-text-muted" aria-hidden />{me.data!.consent}</p>
-        <Pill tone="warn" className="mt-3" title="The consent wording waits for counsel's review (SA-1B-269 rule 10).">{me.data!.consent_note}</Pill>
+        {!recording ? <Pill tone="warn" className="mt-3" title="The consent wording waits for counsel's review (SA-1B-269 rule 10).">{me.data!.consent_note}</Pill> : null}
       </div>
       <Button className="mt-4 h-11 w-full text-base" busy={busy} onClick={async () => { setBusy(true); try { await linkApi("/consent", { method: "POST" }, stored.session); await qc.invalidateQueries({ queryKey: ["link", "me"] }); } catch (e) { if (e instanceof ApiError && e.status === 401) onEnded(e.message); } setBusy(false); }}>Continue to my questions<ArrowRight aria-hidden /></Button>
     </Shell>
@@ -138,11 +152,11 @@ function SessionArea({ stored, onEnded }: { stored: Stored; onEnded: (words: str
   return <LinkQuestionnaire stored={stored} onEnded={onEnded} />;
 }
 
-type LinkView = Omit<View, "case"> & { case: { id: string; reference: string; people: View["case"]["people"] }; own: string };
+type LinkView = Omit<View, "case"> & { case: { id: string; reference: string; case_number?: string; people: View["case"]["people"] }; own: string };
 // Their own parts, with the parts about their own parents and brothers and sisters (`<own>/parent_1`, B128, B155).
 const mine = (v: LinkView, id: string) => id === v.own || id.startsWith(`${v.own}/`);
 /** The adult's own parts as a questionnaire view (also the order Save and continue reads after a save, QA-441). */
-const ownView = (v: LinkView) => ({ ...v, sections: v.sections.filter((s) => mine(v, s.subjectId)), case: { ...v.case, case_number: "", status: "", combination_id: "", client: "", pin: { release_version: 0, sha256: "", pinned_at: "", revision: 0 } } }) as View;
+const ownView = (v: LinkView) => ({ ...v, sections: v.sections.filter((s) => mine(v, s.subjectId)), case: { ...v.case, case_number: v.case.case_number ?? "", status: "", combination_id: "", client: "", pin: { release_version: 0, sha256: "", pinned_at: "", revision: 0 } } }) as View;
 function LinkQuestionnaire({ stored, onEnded }: { stored: Stored; onEnded: (words: string | null) => void }) {
   const view = useQuery({ queryKey: ["link", "view", stored.case_id], queryFn: () => linkApi<LinkView>(`/cases/${stored.case_id}/people/${stored.subject_id}/questionnaire`, {}, stored.session), retry: false });
   React.useEffect(() => { if (view.error instanceof ApiError && view.error.status === 401) onEnded(view.error.message); }, [view.error, onEnded]);
@@ -160,9 +174,9 @@ function LinkQuestionnaire({ stored, onEnded }: { stored: Stored; onEnded: (word
       {params.get("part") === null && shared.length ? (
         <section aria-labelledby="shared" className="mx-auto mt-6 max-w-xl">
           <h2 id="shared" className="text-base font-semibold">About the application</h2>
-          <p className="text-[13px] text-text-muted">Shared answers, read-only here. The person who started the application or the firm changes them.</p>
+          <p className="text-sm text-text-muted">Shared answers, read-only here. The person who started the application or the firm changes them.</p>
           <dl className="mt-2 divide-y divide-border rounded-xl border border-border bg-surface-raised">
-            {shared.flatMap((s) => s.questions.filter((q) => !q.hidden && !q.group)).map((q) => (
+            {shared.flatMap((s) => s.questions.filter((q) => !q.hidden && !q.group && (!q.piece || q.piece.index === 1))).map((q) => ( /* QA-1127: an address in pieces once */
               <div key={`${q.subjectId}|${q.fact}`} className="flex flex-wrap gap-x-3 px-4 py-2 text-sm"><dt className="min-w-0 flex-1 text-text-muted">{q.label}</dt><dd className="font-medium [overflow-wrap:anywhere]">{q.answer ? shown(q, q.answer.value) || "—" : "Not answered yet"}</dd></div>
             ))}
           </dl>
@@ -201,7 +215,7 @@ function LinkDocuments({ stored, onEnded }: { stored: Stored; onEnded: (words: s
   return (
     <section aria-labelledby="my-documents" className="mx-auto mt-6 max-w-xl" data-link-documents>
       <h2 id="my-documents" className="text-base font-semibold">Your documents</h2>
-      <p className="text-[13px] text-text-muted">PDF, JPEG or PNG, up to 20 MB each. If your connection drops, the upload carries on when it is back.</p>
+      <p className="text-sm text-text-muted">PDF, JPEG or PNG, up to 20 MB each. If your connection drops, the upload carries on when it is back.</p>
       <ul className="mt-2 divide-y divide-border rounded-xl border border-border bg-surface-raised">
         {lines.map((l) => <LinkDocumentLine key={l.id} l={l} session={stored.session} />)}
       </ul>
@@ -214,7 +228,7 @@ function LinkDocumentLine({ l, session }: { l: LinkLine; session: string }) {
   const buttons = React.useRef(new Map<string, HTMLButtonElement>());
   const [up, setUp] = React.useState<UploadState | null>(null);
   // CP1-UPLOAD-STATE: once stored, the status line says the checking words at once, until the list holds the new file;
-  // from then on it says only "Upload complete" ("Not kept" once removed: review r2 I-1) and the file's own line says the scan words, its changes (sent, removed)
+  // from then on it is empty (QA-847: "Uploaded ✓" is said once, on the file's own line) and the file's own line says the scan words, its changes (sent, removed)
   // announced there (aria-live), also after a reload (review nit 1, break m3: said once, never twice).
   const [before, setBefore] = React.useState<ReadonlySet<string>>(() => new Set());   // gates: no ref read in render
   const newFile = l.files.find((x) => !before.has(x.id));
@@ -234,8 +248,8 @@ function LinkDocumentLine({ l, session }: { l: LinkLine; session: string }) {
     <li className="px-4 py-3 text-sm" data-link-line={l.id}>
       <div className="flex flex-wrap items-baseline justify-between gap-x-3"><p className="font-medium [overflow-wrap:anywhere]">{l.label}</p><Pill tone={reopened ? "danger" : undefined}><span data-link-line-state>{reopened ? LINK_FILE_WORDS.again : l.state_words}</span></Pill></div>
       {/* AG9-REJECT (AG-9-10): a file staff rejected: still needed, with their reason. */}
-      {l.ask ? <p className="mt-1 text-[13px] font-medium text-text-danger [overflow-wrap:anywhere]" data-link-line-ask>{l.ask}</p> : null}
-      <div aria-live="polite" data-link-files>{l.files.map((f) => <p key={f.id} className={f.removed ? "mt-1 text-[13px] font-medium text-text-danger [overflow-wrap:anywhere]" : "mt-1 text-[13px] text-text-muted [overflow-wrap:anywhere]"} data-link-file={f.removed ? "removed" : f.checking ? "checking" : "sent"}>{f.file_name} · {f.words}</p>)}</div>
+      {l.ask ? <p className="mt-1 text-sm font-medium text-text-danger [overflow-wrap:anywhere]" data-link-line-ask>{l.ask}</p> : null}
+      <div aria-live="polite" data-link-files>{l.files.map((f) => <p key={f.id} className={f.removed ? "mt-1 text-sm font-medium text-text-danger [overflow-wrap:anywhere]" : "mt-1 text-sm text-text-muted [overflow-wrap:anywhere]"} data-link-file={f.removed ? "removed" : f.checking ? "checking" : "sent"}>{f.file_name} · {f.words}</p>)}</div>
       {l.takes_file ? <>
         <input ref={input} type="file" className="sr-only" tabIndex={-1} aria-hidden accept="application/pdf,image/jpeg,image/png" data-link-upload-input
           onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; if (f) start(f); }} />
@@ -243,8 +257,8 @@ function LinkDocumentLine({ l, session }: { l: LinkLine; session: string }) {
           {choices.map((c) => <Button key={c.key} size="sm" variant="secondary" className="h-auto min-h-11 max-w-full whitespace-normal py-1 text-left" aria-disabled={busy || undefined} data-link-upload={c.key || "file"}
             ref={(e) => { if (e) buttons.current.set(c.key, e); else buttons.current.delete(c.key); }}
             onClick={() => { if (busy) return; member.current = c.key || null; input.current?.click(); }}>{c.words}</Button>)}
-          {/* One message at a time: the status while it runs, the alert once refused. */}
-          <span role="status" className="text-xs text-text-muted" data-upload-words={up?.phase ?? ""}>{!up || up.phase === "failed" ? "" : up.phase === "done" ? (!newFile ? LINK_FILE_WORDS.checking : newFile.removed ? LINK_FILE_WORDS.notKept : LINK_FILE_WORDS.uploaded) : up.words}</span>
+          {/* One message at a time: the status while it runs, the alert once refused; QA-847: empty once the file's own line says it. */}
+          <span role="status" className="text-xs text-text-muted" data-upload-words={up?.phase ?? ""}>{uploadStatusWords(up, newFile)}</span>
         </div>
         {up?.phase === "failed" ? <p role="alert" className="mt-1 text-xs text-text-danger" data-upload-refused>{up.words}</p> : null}
       </> : null}

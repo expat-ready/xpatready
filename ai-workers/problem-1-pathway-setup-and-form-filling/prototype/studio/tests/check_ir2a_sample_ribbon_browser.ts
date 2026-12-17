@@ -6,7 +6,7 @@
 // suffixes this row took out of the screens' code is on the page; axe-core (WCAG 2.2 AA) on the ribbon. A source scan backs
 // the suffixes shown only on hover or on a decided case. Names held in the sample files keep their own "(Sample)" until
 // IR-2b (not checked here). The family case: SAMPLE-VV-FAMILY-1 when the copy has it, else Demo › Load the finished story
-// (about 3 minutes). Sample values; live AI off, US$0, no model call, no vendor call, no live mail (the fake signing
+// (about 3 minutes). IR-1c: with `?recording=off` the ribbon still shows once (recording on hides it: check_ir1). Sample values; live AI off, US$0, no model call, no vendor call, no live mail (the fake signing
 // adapter and the demo inbox, as tests/check_fo6cs_signing_page_browser.ts).
 //   zsh studio/tools/isolated.sh screens_ir2a 4581 start PLATFORM_IDENTITY=local && tsx studio/tests/check_ir2a_sample_ribbon_browser.ts 4581 xr_studio_screens_ir2a
 import "reflect-metadata";
@@ -139,6 +139,12 @@ for (const s of SCREENS) {
     ribbonAxe = true;
   }
 }
+// IR-1c (Lead 4): recording mode hides the ribbon only when on (check_ir1_recording_browser.ts has the on cases); with
+// `?recording=off` named in the address, a firm page still shows it exactly once and the address loses the word.
+await firm.goto(`${BASE}/home?recording=off`); await firm.waitForLoadState("networkidle");
+const offRibbon = firm.locator("[data-sample-ribbon]");
+const offCount = await offRibbon.count();
+ok("IR-1c pass (recording off): with ?recording=off a firm page shows exactly one Sample data ribbon, visible", offCount === 1 && await offRibbon.isVisible() && !/recording=/.test(firm.url()), { count: offCount, url: firm.url() });
 // review I2: panels pinned under the header below 1280 px (lifecycle/index.tsx, structure.tsx, library-item-actions.tsx)
 // start at the header's real bottom, the ribbon on screen or scrolled away. The panel's own classes, read from the source,
 // on the Studio's frame at 1024 px.

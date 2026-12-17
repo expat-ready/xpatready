@@ -12,7 +12,7 @@ export function TipProvider({ children }: { children: React.ReactNode }) {
 
 /** A tooltip on a focusable trigger. Content describes the trigger (aria-describedby); it never names it. `focusable`
  *  makes a plain element reachable by keyboard (a number sets its tabIndex, for rows of a treegrid). */
-export function Tip({ tip, children, focusable }: { tip: React.ReactNode; children: React.ReactElement; focusable?: boolean | number }) {
+export function Tip({ tip, children, focusable, label, keepOnPress }: { tip: React.ReactNode; children: React.ReactElement; focusable?: boolean | number; /** PL-22-K4 review I1: a click, Enter or Space on the trigger does not close the tip (a greyed control whose reason is the tip); blur, the pointer leaving and Escape still do. */ keepOnPress?: boolean; /** The words a screen reader gets for a tip that holds a control (PL-22-K4: the reason with its "See where used" link). */ label?: string }) {
   // Radix closes an open tooltip on any page scroll. Focusing a trigger below the fold scrolls the page just after the
   // tooltip opens, so a keyboard user never saw it (CS-NT1 part 4 put the case page's tips below the fold; c95 BIC-14,
   // A24-3 m3). A close that comes within 600 ms of the focus, while the trigger still has focus, is that scroll and is
@@ -24,8 +24,15 @@ export function Tip({ tip, children, focusable }: { tip: React.ReactNode; childr
   const onFocus = (e: React.FocusEvent) => { focused.current = { at: Date.now(), el: e.currentTarget }; el.props.onFocus?.(e); };
   const onKeyDown = (e: React.KeyboardEvent) => { if (e.key === "Escape") { focused.current = { at: 0, el: null }; setOpen(false); } el.props.onKeyDown?.(e); };
   const child = React.cloneElement(el, { onFocus, onKeyDown, ...(focusable !== undefined && focusable !== false ? { tabIndex: focusable === true ? 0 : focusable } : {}) });
-  const change = (o: boolean) => { if (!o && Date.now() - focused.current.at < 600 && focused.current.el === document.activeElement) return; setOpen(o); };
-  return <Tooltip open={open} onOpenChange={change}><TooltipTrigger asChild>{child}</TooltipTrigger><TooltipContent>{tip}</TooltipContent></Tooltip>;
+  const trigger = React.useRef<HTMLButtonElement | null>(null); // the trigger may be any element; only matches() and identity are used
+  const change = (o: boolean) => {
+    if (!o && Date.now() - focused.current.at < 600 && focused.current.el === document.activeElement) return;
+    // Radix closes on the trigger's pointerdown and click; with keepOnPress that close is ignored while the trigger is
+    // still hovered or focused (on blur or pointer leave it is neither, so those close as before).
+    if (!o && keepOnPress && trigger.current && (trigger.current.matches(":hover") || trigger.current === document.activeElement)) return;
+    setOpen(o);
+  };
+  return <Tooltip open={open} onOpenChange={change}><TooltipTrigger asChild ref={keepOnPress ? trigger : undefined}>{child}</TooltipTrigger><TooltipContent aria-label={label}>{tip}</TooltipContent></Tooltip>;
 }
 
 export const STATUS_TIP: Record<Status, string> = {
@@ -56,7 +63,7 @@ export function AiMarker({ n, tabIndex = 0 }: { n: number; tabIndex?: number }) 
   if (!n) return null;
   return (
     <Tip focusable={tabIndex} tip={AI_TIP}>
-      <span className="inline-flex w-fit items-center gap-1 whitespace-nowrap rounded-full bg-[#7c3aed]/12 px-2 py-0.5 text-xs font-semibold text-[#6d28d9] outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50 dark:text-[#c4b5fd]">
+      <span className="inline-flex w-fit items-center gap-1 whitespace-nowrap rounded-full bg-ai/12 px-2 py-0.5 text-xs font-semibold text-text-ai outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50">
         <Sparkles className="size-3.5" aria-hidden />AI proposals ({n})
       </span>
     </Tip>

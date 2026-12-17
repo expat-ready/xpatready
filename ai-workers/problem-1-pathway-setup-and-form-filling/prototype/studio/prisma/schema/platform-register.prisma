@@ -280,11 +280,26 @@ model PlatBreachNotice {
 // reached only through the plat_data_request_* definers of 20261123200000_pf21b_data_requests, which also holds the rules
 // Prisma cannot say. The target date (received + 30 days) is a code constant and a reminder (Unconfirmed: no counsel).
 
-/// Access, correction or deletion (§3.8).
+/// Access, correction or deletion (§3.8); HUMAN-REVIEW-1 (GJ8, QA-1073): a person's request for a human review of an
+/// automated result (Unconfirmed: no counsel).
 enum PlatDataRequestType {
   ACCESS
   CORRECTION
   DELETION
+  HUMAN_REVIEW
+}
+
+/// HUMAN-REVIEW-1: what a Human review is about: an eligibility assessment's result or score, or a value an AI assist
+/// read or proposed.
+enum PlatReviewSubjectKind {
+  ASSESSMENT_RESULT
+  AI_READ_VALUE
+}
+
+/// HUMAN-REVIEW-1: the reviewer's outcome, set when a Human review is completed.
+enum PlatReviewOutcome {
+  KEPT
+  CHANGED
 }
 
 /// §3.8's statuses. OVERDUE is set only by the daily check (past its target, still open); COMPLETED is final.
@@ -336,6 +351,11 @@ model PlatDataRequest {
   erasingSince   DateTime?             @map("erasing_since") @db.Timestamptz
   /// PF-21d part 2a (R7-1): a run retook a claim, so an earlier run may have erased; cancel refuses from then on.
   mayHaveErased  Boolean               @default(false) @map("may_have_erased")
+  /// HUMAN-REVIEW-1: a Human review's facts (both set exactly on HUMAN_REVIEW, never changed; the ref a plain reference of
+  /// at most 200 characters) and its outcome (set exactly when it is COMPLETED). Rules: plat_data_request_review_set.
+  reviewSubjectKind PlatReviewSubjectKind? @map("review_subject_kind")
+  reviewSubjectRef  String?                @map("review_subject_ref")
+  reviewOutcome     PlatReviewOutcome?     @map("review_outcome")
 
   events PlatDataRequestEvent[]
 

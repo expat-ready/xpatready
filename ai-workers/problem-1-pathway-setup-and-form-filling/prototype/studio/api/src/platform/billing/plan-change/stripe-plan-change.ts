@@ -1,10 +1,16 @@
 // PF-16 part 1a: PlanChangePort's Stripe adapter (stripe 23.1.0, API 2026-10-28.endive); test-mode keys only, recorded answers
 // in CI; each changing call has an idempotency key. Preview: invoices.createPreview; now: subscriptions.update (always_invoice
-// or none, error_if_incomplete); at the renewal: a schedule from the subscription, end_behavior release. Unconfirmed on a
-// live test-mode account (no lane reaches Stripe): run once on the Mac with test keys before the first real firm.
+// or none, error_if_incomplete); at the renewal: a schedule from the subscription, end_behavior release. Each call is run
+// once on Stripe test mode by tests/journeys/stripe-proof.ts (step P1); it leaves this list only with a committed PASS record.
+// NOT PROVEN ON STRIPE YET: current, preview, changeNow, scheduleAtRenewal, releaseSchedule
 import Stripe from "stripe";
 import { ChangePreview, IdempotencyKey, PaymentDeclined, PlanSubscription, PriceChange, RenewalChange, type PlanChangePort } from "../../../../../ports/plan-change.ts";
 import { SubscriptionId } from "../../../../../ports/billing.ts";
+import { platformConfig } from "../../config/settings.ts";
+
+/** The Stripe key plan changes run on; none: this server cannot change plan (NO_KEY), and the billing page reads nothing on
+ *  open (QA-1308). The one place both ask. */
+export const planChangeKey = (): string | null => platformConfig().stripe.secretKey?.reveal() ?? null;
 
 const idOf = (v: string | { id: string } | null | undefined) => (typeof v === "string" ? v : v?.id ?? null);
 const at = (s: number | null | undefined) => (typeof s === "number" ? new Date(s * 1000) : null);

@@ -99,7 +99,7 @@ try {
   const longR = await fetch(`${BASE}/api/platform/support/tickets`, { method: "POST", headers: { authorization: `Bearer ${TOFF}` }, body: fdl });
   const longId = ((await longR.json()) as { id?: string }).id;
   ok("PF-18s DW1 (break m1): a 4,999-character message with line breaks, sent as multipart (CRLF), is accepted and stored with one character per break", longR.status === 201 && sql(`select char_length(body) from platform_support_message where ticket_id = '${longId}'`) === "4999", { status: longR.status });
-  ok("PF-18s DW1: the Case Officer's My account menu has Help & support", await p.locator('nav[aria-label="My account"] [data-account-section="/platform/support"]').count() === 1);
+  ok("PF-18s DW1: the Case Officer's My account menu has Help & support", await p.locator('[data-staff-menu] [data-account-section="/platform/support"]').count() === 1);
 
   // ---------------------------------------------------------------------------------------------- DW2 one send (#2064)
   const before = tickets(OFF);

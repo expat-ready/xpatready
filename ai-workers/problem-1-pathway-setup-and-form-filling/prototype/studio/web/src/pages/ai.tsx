@@ -12,6 +12,7 @@ import { Spinner } from "@/components/ui/spinner";
 import { ErrorState } from "@/components/ui/error-state";
 import { EmptyState } from "@/components/ui/empty-state";
 import type { BatchPart } from "../../../contracts/screen02";
+import { batchCostWords } from "../../../contracts/ai-work";
 
 const STATUS: Record<string, [string, string]> = { QUEUED: ["neutral", "Queued"], RUNNING: ["ai", "Running"], COMPLETED: ["ok", "Done"], APPLIED: ["ok", "Added to draft"], PARTIAL: ["warn", "Done with problems"], FAILED: ["danger", "Failed"], BLOCKED: ["warn", "Blocked"], CANCELLED: ["neutral", "Cancelled"], NEEDS_PERSON: ["warn", "Waiting for you"], WAITING: ["neutral", "Waiting"], SKIPPED: ["neutral", "Skipped"], NOT_YET: ["neutral", "Not available yet"] }; // QA-62: no code on screen
 export const BatchStatus = ({ s }: { s: string }) => { const [t, l] = STATUS[s] ?? ["neutral", s]; return <Pill tone={t}>{l}</Pill>; };
@@ -24,16 +25,16 @@ export function AiWorkPage() {
   if (list.isError) return <ErrorState title="AI work could not be loaded" description={(list.error as Error).message} />;
   return (
     <div className="mx-auto max-w-6xl space-y-4">
-      <div><h1 className="text-xl font-semibold">AI work</h1><p className="mt-1 text-sm text-text-muted">Every AI launch from the catalogue, a program, a combination or a source, with what each step did and cost. Decisions happen in <Link className="text-text-link underline" to="/review">To review</Link>: nothing reaches a draft until a person decides.</p></div>
-      {!list.data!.length ? <EmptyState title="No AI work yet" description="Start it from a combination on Immigration programs, a program's menu, a combination, or a form on its Forms tab." /> : (
-        <Table head={["Scope", "How", "Steps and parts", "Status", "Spent / worst case", "Started"]}>
+      <div><h1 className="text-2xl font-semibold">AI work</h1><p className="mt-1 text-sm text-text-muted">Every AI launch from the catalogue, a program, a combination or a source, with what each step did and cost. Decisions happen in <Link className="text-text-link underline" to="/review">To review</Link>: nothing reaches a draft until a person decides.</p></div>
+      {!list.data!.length ? <EmptyState title="No AI work yet" description="Start it from a combination on Content, a program's menu, a combination, or a form on its Forms tab." /> : (
+        <Table head={["Scope", "How", "Steps and parts", "Status", "Cost", "Started"]}>
           {list.data!.map((b) => (
             <tr key={b.id}>
               <td><Link className="font-medium text-text-link hover:underline" to={`/ai/${b.id}`}>{b.scopeLabel}</Link><p className="text-xs text-text-muted">{b.scopeKind}</p></td>
               <td>{MODE[b.mode] ?? b.mode}</td>
               <td className="text-xs">{b.steps} step{b.steps === 1 ? "" : "s"} · {Object.entries(b.counts).map(([k, n]) => `${n} ${(STATUS[k]?.[1] ?? k).toLowerCase()}`).join(", ")}{b.parts ? <p className="text-text-muted">{b.parts}</p> : null}</td>
               <td><BatchStatus s={b.status} /></td>
-              <td className="whitespace-nowrap text-xs">US${b.spent_usd.toFixed(2)} / US${b.worstCaseUsd.toFixed(2)}</td>
+              <td className="whitespace-nowrap text-xs" data-batch-cost>{batchCostWords(b, active(b.status))}</td>
               <td className="whitespace-nowrap text-xs text-text-muted">{fmtWhen(b.startedAt)} · {b.started_by_name}</td>
             </tr>))}
         </Table>)}
@@ -62,7 +63,7 @@ export function AiBatchPage() {
   // QA-80: the same breadcrumb, heading and left edge as every other page.
   if (d.operation === "find_forms" || d.operation === "upload_form" || d.operation === "draft_questions_documents") return (
     <div className="mx-auto max-w-6xl space-y-5">
-      <h1 className="flex items-center gap-2 text-xl font-semibold"><Sparkles className="size-5 text-[#7c3aed]" /> {d.operation_label}</h1>
+      <h1 className="flex items-center gap-2 text-2xl font-semibold"><Sparkles className="size-5 text-ai" /> {d.operation_label}</h1>
       <RunCard runId={d.id} />
     </div>
   );
@@ -76,7 +77,7 @@ export function AiBatchPage() {
     <div className="mx-auto max-w-6xl space-y-5">
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div>
-          <h1 className="flex items-center gap-2 text-xl font-semibold"><Sparkles className="size-5 text-[#7c3aed]" /> {d.operation_label}</h1>
+          <h1 className="flex items-center gap-2 text-2xl font-semibold"><Sparkles className="size-5 text-ai" /> {d.operation_label}</h1>
           <p className="mt-1 text-sm text-text-muted">{d.scopeLabel} · {d.mode === "LIVE" && d.jobs.length && (d.jobs as { mode: string; kind: string }[]).every((j) => j.mode !== "LIVE" || j.kind === "reuse_map") ? "Saved and the library reused: no model call (US$0)" : MODE[d.mode]} · started by {d.started_by_name}, {fmtWhen(d.startedAt)}</p>
           <div className="mt-2 flex flex-wrap gap-1.5"><BatchStatus s={d.status} /><Pill>{d.jobs.length} step{d.jobs.length === 1 ? "" : "s"}</Pill><Pill>Spent US${d.spent_usd.toFixed(2)} · worst case US${d.worstCaseUsd.toFixed(2)} · limit US${d.spendLimitUsd.toFixed(2)}</Pill></div>
         </div>

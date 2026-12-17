@@ -36,7 +36,9 @@ ok "a Night line that is not a date is refused" "$([ $code = 1 ] && has '"Night:
 list; run check
 ok "a dated night with no rows is refused" "$([ $code = 1 ] && has "has no rows" && echo 1)" "$out"
 list "$R1" "$R2" "$R3"; run check
-ok "one standby Lead is refused (two every night)" "$([ $code = 1 ] && has "fewer than two standby-lead" && echo 1)" "$out"
+ok "one standby Lead passes: none is required since P-1043 (fresh daily)" "$([ $code = 0 ] && has "3 rows, ready" && ! has "standby-lead rows" && echo 1)" "$out"
+list "$R1" "$R2"; run check
+ok "a night with no standby Lead passes (P-1043)" "$([ $code = 0 ] && has "2 rows, ready" && echo 1)" "$out"
 list "$R1" "$R2" "$R3" "$R4" '| 5 | builder | /next forms | briefs/n-1.md | |'; run check
 ok "an unknown kind is refused" "$([ $code = 1 ] && has 'row 5: kind "builder"' && echo 1)" "$out"
 ok "two rows sharing one brief are refused" "$(has "row 5: same brief as row 1" && echo 1)" "$out"
@@ -75,6 +77,14 @@ list "$R1" "$R2" "$R3" '| 4 | standby-lead | Lead 80 | briefs/n-4.md | refused: 
 ok "started: text in the Started column that is no session id is a missed start" "$([ $code = 1 ] && has "MISSED START: row 4" && echo 1)" "$out"
 NIGHT=none list; run started
 ok "started: Night: none has nothing to miss" "$([ $code = 0 ] && echo 1)" "$out"
+V4='| 4 | standby-lead | Lead 80 | briefs/n-4.md | void: fresh daily (P-1043) |'
+list "$R1" "$R2" "$R3" "$V4"; run plan
+ok "plan leaves out a void row (P-1043)" "$([ $code = 0 ] && [ "$(wc -l <<<"$out" | tr -d " ")" = 3 ] && ! grep -q '^4	' <<<"$out" && echo 1)" "$out"
+printf '1\tsession_01AbCdEfGhIjKlMnOpQrStUv\t05:40 IST\n2\tsession_01BcDeFgHiJkLmNoPqRsTuVw\t05:41 IST\n3\tlocal_4a3acdba-6cda-4023-bf26-d3bc17e2634d\t05:42 IST\n' > "$T/SV.tsv"
+run started --started "$T/SV.tsv"
+ok "started neither needs nor counts a void row (P-1043)" "$([ $code = 0 ] && has "3 of 3 rows started (1 void)" && ! has "MISSED" && echo 1)" "$out"
+list "$R1" "$R2" "$R3" '| 4 | standby-lead | Lead 80 | briefs/n-4.md | avoid |'; run started --started "$T/SV.tsv"
+ok "only a cell that begins with the word void is void" "$([ $code = 1 ] && has "MISSED START: row 4" && echo 1)" "$out"
 
 list "$R1" "$R2" "$R3" "$R4"; G="$T/repo"; D="$G/$PRODREL/night"; mkdir -p "$D"; cp -R "$T/briefs" "$T/L.md" "$D/"; mv "$D/L.md" "$D/NIGHT-LIST.md"
 git -C "$G" init -q && git -C "$G" add -A && git -C "$G" -c user.name=t -c user.email=t@t -c commit.gpgsign=false commit -qm n
@@ -112,6 +122,22 @@ list "$R1" "$R2" "$R3" "$R4"; sed -i.bak 's/^| # | Kind |/| # | kind |/' "$T/L.m
 ok "a lowercase table header still finds the rows in check (R2-2)" "$([ $code = 0 ] && has "4 rows, ready" && echo 1)" "$out"
 run started
 ok "a lowercase table header still finds the rows in started (R2-2)" "$([ $code = 1 ] && has "0 of 4 rows started" && echo 1)" "$out"
+# 13 Dec: briefs committed 12 Dec 17:24 IST that read main at 17:22 were refused from 05:22 IST the next day as "ahead of
+# the clock", which turned fast red on every pull request. The time is judged against the brief's commit time.
+G="$T/git"; mkdir -p "$G/briefs"; git -C "$G" init -q; git -C "$G" config user.email t@t; git -C "$G" config user.name t
+gc() { GIT_AUTHOR_DATE="$1" GIT_COMMITTER_DATE="$1" git -C "$G" commit -qm "$2"; }
+echo x > "$G/x"; git -C "$G" add -A; gc "2026-12-12T17:20:00+05:30" base; GS=$(git -C "$G" rev-parse --short=10 HEAD)
+git -C "$G" update-ref refs/remotes/origin/main HEAD
+for i in 1 2 3 4; do lane "$(sed -n 1p "$T/briefs/n-$i.md")" "Duplicate check: read origin/main $GS at 17:22 IST; none" > "$G/briefs/n-$i.md"; done
+list "$R1" "$R2" "$R3" "$R4"; cp "$T/L.md" "$G/L.md"
+git -C "$G" add -A; gc "2026-12-12T17:24:00+05:30" briefs
+NEXT8=$(date -d '2026-12-13T08:00:00+05:30' +%s 2>/dev/null || date -j -f '%Y-%m-%dT%H:%M:%S%z' '2026-12-13T08:00:00+0530' +%s)
+gr() { out=$(cd "$G" && BRIEF_NOW=$NEXT8 python3 -I "$NL" check --list "$G/L.md" 2>&1); code=$?; }
+gr; ok "a brief committed 12 Dec 17:24 that read main at 17:22 still passes on 13 Dec at 08:00 (13 Dec fix)" "$([ $code = 0 ] && echo 1)" "$code $out"
+sed -i.bak 's/at 17:22 IST/at 17:40 IST/' "$G/briefs/n-1.md"; rm -f "$G/briefs/n-1.md.bak"; git -C "$G" add -A; gc "2026-12-12T17:24:30+05:30" guess
+gr; ok "a brief committed at 17:24 that claims a read at 17:40 is still refused as a guess" "$([ $code = 1 ] && has "ahead of the clock (17:24 IST)" && echo 1)" "$code $out"
+sed -i.bak 's/at 17:40 IST/at 17:22 IST/' "$G/briefs/n-1.md"; rm -f "$G/briefs/n-1.md.bak"
+gr; ok "an uncommitted brief is judged against the clock now (13 Dec 08:00: 17:22 is ahead)" "$([ $code = 1 ] && has "ahead of the clock (08:00 IST)" && echo 1)" "$code $out"
 for f in NIGHT-LIST.md TEMPLATE.md; do
   out=$(python3 -I "$NL" check --list "$PROD/night/$f" 2>&1); code=$?
   ok "the repository's night/$f passes check" "$([ $code = 0 ] && echo 1)" "$out"

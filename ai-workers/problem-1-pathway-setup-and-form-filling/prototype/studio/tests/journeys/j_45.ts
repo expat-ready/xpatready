@@ -46,6 +46,7 @@ import { EVERYONE_SEES_ALL, writeSetting } from "../../api/src/platform/settings
 import { client, recorder } from "../runtime/api.ts";
 import launchLib from "../../acceptance/lib/launch-options.cjs";
 import { autoConfirm } from "../lib/confirm-dialog.ts";   // IR-15: the app's own confirm dialog
+import { hubItem, openHub } from "../lib/settings-hub.ts";   // ADOPT-13: the firm entries sit in the settings hub
 const { default: AxeBuilder } = createRequire(import.meta.url)("@axe-core/playwright") as typeof import("@axe-core/playwright");
 
 const [NAME, PORT] = [process.argv[2] ?? "j45", Number(process.argv[3] ?? 4455)];
@@ -120,7 +121,8 @@ const fieldsIn = (s: string) => [...s.matchAll(/\{\{([^{}]*)\}\}/g)].map((m) => 
 try {
   // ---------------------------------------------------------------------------------------------- W1 only picker fields
   const p = await signIn(R); const TR = await pageToken(p);
-  const entry = p.locator('nav[aria-label="My account"] a[href="/platform/templates"]');
+  await openHub(p);   // ADOPT-13: Templates is in the settings hub (Settings in the side menu)
+  const entry = hubItem(p, "/platform/templates");
   const hasEntry = await seen(entry, 15_000);
   if (hasEntry) await entry.first().click(); else await p.goto(`${BASE}/platform/templates`);
   const row = p.locator(`[data-template-row="${KEY}"]`);

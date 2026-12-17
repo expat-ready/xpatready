@@ -20,7 +20,8 @@ HERE=$(cd "$(dirname "$0")" && pwd)
 T=$(gh auth token); H=(-s -H "Authorization: Bearer $T" -H "Accept: application/vnd.github+json")
 die() { echo "lead-pr: $*" >&2; exit 1; }
 pr() { curl "${H[@]}" "$API/pulls/$1"; }
-field() { python3 -c "import json,sys;d=json.load(sys.stdin);print($1)"; }
+# strict=False: a PR body may carry a raw control character (#6801, 13 Dec), which the strict parser refuses.
+field() { python3 -c "import json,sys;d=json.loads(sys.stdin.read(),strict=False);print($1)"; }
 USAGE="usage: lead-pr.sh reopen|approve-records|label|requeue <pr number>"
 n="${2:-}"; [[ "$n" =~ ^[0-9]+$ ]] || die "$USAGE"
 # Comments travel in files, never in environment variables: Linux refuses one over 128 KiB (#2749 review M2).

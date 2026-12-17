@@ -20,6 +20,7 @@ import { seedSampleFirmsFrontOffice } from "../api/src/front-office/firm-seed.ts
 import { seedSampleFirms } from "../api/src/platform/seed-sample-firms.ts";
 import { client, recorder } from "./runtime/api.ts";
 import launchLib from "../acceptance/lib/launch-options.cjs";
+import caseDetails from "./lib/case-details.cjs"; // PL-22-K5: the client line is in the case page's Details
 const { default: AxeBuilder } = createRequire(import.meta.url)("@axe-core/playwright") as typeof import("@axe-core/playwright");
 
 const [PORT, DBNAME] = [Number(process.argv[2] ?? 4651), process.argv[3] ?? "xr_studio_fo8f3"];
@@ -172,7 +173,7 @@ try {
   await page.keyboard.press("Enter");
   await page.waitForURL(/\/cases\/[0-9a-f-]{36}$/, { timeout: 60_000 });
   const qCase = new URL(page.url()).pathname.split("/").pop()!;
-  await page.getByText(`Client: ${q.name}`).first().waitFor({ timeout: 60_000 }).catch(() => null);
+  await caseDetails.openCaseDetails(page); await page.getByText(`Client: ${q.name}`).first().waitFor({ timeout: 60_000 }).catch(() => null);
   ok("FO-8-f3 P1 pass: Open sends the typed name (trimmed) as the principal and opens exactly one case for the client, whose principal applicant is that name; the client keeps its own name",
     bodies.length === 1 && JSON.stringify((bodies[0] as { principal?: unknown }).principal) === JSON.stringify({ displayName: typed }) && casesOf(q.id) === 1
     && sql(`select client_id from runtime_case where id = '${qCase}'`) === q.id && principalOf(qCase) === typed && sql(`select display_name from case_client where id = '${q.id}'`) === "Q", [bodies, principalOf(qCase)]);

@@ -147,7 +147,10 @@ try {
 
   const OWNER_ID = sql(`select s.id from platform_staff s join platform_role_grant g on g.staff_id = s.id and g.role = 'OWNER' and g.ended_at is null where s.firm_id = '${FIRM}' limit 1`);
   const OWNER_ACTOR = sql(`select actor_id from platform_staff where id = '${OWNER_ID}'`);
-  const ADMIN_ID = sql(`select s.id from platform_staff s where s.firm_id = '${FIRM}' and s.status = 'ACTIVE' and s.id <> '${OWNER_ID}' and not exists (select 1 from platform_role_grant g where g.staff_id = s.id and g.role = 'OWNER' and g.ended_at is null) limit 1`);
+  // #6896 round 8: a person with no live ADMIN grant yet (granted Admin below), in a fixed order. SE-2's front office
+  // (user-F) already holds ADMIN, and a second live ADMIN grant breaks platform_role_grant_one_live; with no order the
+  // pick depended on row order (red on CI part 2 at 506bf93c, green here).
+  const ADMIN_ID = sql(`select s.id from platform_staff s where s.firm_id = '${FIRM}' and s.status = 'ACTIVE' and s.id <> '${OWNER_ID}' and not exists (select 1 from platform_role_grant g where g.staff_id = s.id and g.role in ('OWNER', 'ADMIN') and g.ended_at is null) order by s.actor_id limit 1`);
   sql(`insert into platform_role_grant (id, firm_id, staff_id, role, granted_by) values (gen_random_uuid(), '${FIRM}', '${ADMIN_ID}', 'ADMIN', 'seed:pf16')`);
   const ADMIN_ACTOR = sql(`select actor_id from platform_staff where id = '${ADMIN_ID}'`);
   const used = Number(sql(`select ((select count(*) from platform_staff where firm_id = '${FIRM}' and status in ('ACTIVE','SUSPENDED')) + (select count(*) from platform_invitation where firm_id = '${FIRM}' and accepted_at is null and revoked_at is null and expires_at > now()))::int`));

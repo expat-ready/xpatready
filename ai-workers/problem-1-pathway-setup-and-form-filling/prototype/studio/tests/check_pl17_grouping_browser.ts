@@ -1,5 +1,6 @@
 // PL-17 (R1.80, UX-12, CR-360): the family's client questionnaire in a real browser, as the client, on the finished story.
-//  * API: every part that is not a repeating list or a relative holds at most 5 questions; each relative is one part.
+//  * API: every part that is not a repeating list holds at most 5 questions, a relative's too; a relative's parts hold only
+//    their questions (QA-1127: no longer one part each; the 5-box bar itself: tests/qa/check_qa1127_client_parts.cjs, qa's).
 //  * 375 px (a phone): every part opens by its ?part= address, reads "Part n of N" with the same N throughout (QA-388),
 //    shows at most 5 questions on a part that is not a list or a relative, never scrolls sideways; axe-core (WCAG 2.2 AA)
 //    finds nothing serious or critical on the first parts, a relative's part and a list's part.
@@ -10,6 +11,7 @@
 import { createRequire } from "node:module";
 import { chromium, type Page } from "playwright";
 import launchLib from "../acceptance/lib/launch-options.cjs";
+import { personRank } from "../engine/runtime/person-rank.ts"; // QA439-DECIDERS-FIRST: the page's own order
 
 const { default: AxeBuilder } = createRequire(import.meta.url)("@axe-core/playwright") as typeof import("@axe-core/playwright");
 const TAGS = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"];
@@ -53,19 +55,20 @@ ok("PL17-B1 setup: the finished story is done and names its family case", story?
 if (!caseId) { await b.close(); console.log(`\n${pass} passed, ${fail} failed`); process.exit(1); }
 
 // 2. The client's view, by the API.
-type Part = { subjectId: string; section: string; title: string; group: unknown; questions: { fact: string; hidden: boolean; group: string | null }[] };
-const view = (await call("GET", `/runtime/cases/${caseId}/questionnaire`, undefined, CLIENT)).body as { sections: Part[]; case: { people: { subject_id: string }[] } } | null;
-// In the page's order (web/src/runtime/questionnaire.tsx byPerson): person by person, a relative right after their person.
-const at = (id: string) => { const [own, r] = id.split("/"); return (view?.case.people.findIndex((x) => x.subject_id === own) ?? 0) + (r ? 0.5 : 0); };
+type Part = { subjectId: string; section: string; title: string; group: unknown; questions: { subjectId: string; fact: string; hidden: boolean; group: string | null }[] };
+const view = (await call("GET", `/runtime/cases/${caseId}/questionnaire`, undefined, CLIENT)).body as { sections: Part[]; case: { people: { subject_id: string; role: string }[] } } | null;
+// In the page's order (web/src/runtime/questionnaire.tsx byPerson, the client's: engine/runtime/person-rank.ts): person by
+// person, a relative right after their person, the application after the principal and theirs (QA439-DECIDERS-FIRST).
+const at = personRank((view?.case.people ?? []).map((x) => ({ id: x.subject_id, role: x.role })));
 const parts = [...(view?.sections ?? [])].sort((a, b) => at(a.subjectId) - at(b.subjectId));
 const relative = (p: Part) => p.subjectId.includes("/"), list = (p: Part) => !!p.group;
 ok("PL17-A1 the client reads their questionnaire", parts.length > 0, parts.length);
-const long = parts.filter((p) => !list(p) && !relative(p) && p.questions.length > BOXES);
-ok(`PL17-A2 every part that is not a repeating list or a relative holds at most ${BOXES} questions`, long.length === 0, long.map((p) => `${p.title}: ${p.questions.length}`));
+const long = parts.filter((p) => !list(p) && p.questions.length > BOXES);
+ok(`PL17-A2 every part that is not a repeating list holds at most ${BOXES} questions, a relative's too (QA-1127)`, long.length === 0, long.map((p) => `${p.title}: ${p.questions.length}`));
 const rel = [...new Set(parts.filter(relative).map((p) => p.subjectId))];
-ok("PL17-A3 each relative is one part", rel.length > 0 && rel.every((id) => parts.filter((p) => p.subjectId === id).length === 1), rel.map((id) => parts.filter((p) => p.subjectId === id).length));
+ok("PL17-A3 (QA-1127) each relative is asked in parts of their own: every question of a part is theirs", rel.length > 0 && rel.every((id) => parts.filter((p) => p.subjectId === id).every((p) => p.questions.every((q) => q.subjectId === id))), rel.map((id) => parts.filter((p) => p.subjectId === id).length));
 const over = parts.filter((p) => p.questions.length > BOXES).map((p) => `${list(p) ? "list" : "relative"} ${p.title}: ${p.questions.length}`);
-console.log(`      parts ${parts.length}; over ${BOXES} questions (lists and relatives, kept whole): ${over.length} — ${over.join("; ")}`);
+console.log(`      parts ${parts.length}; over ${BOXES} questions (lists, kept whole): ${over.length} — ${over.join("; ")}`);
 
 // 3. The browser.
 const errors: string[] = [];
@@ -91,12 +94,12 @@ for (const [W, H] of [[375, 812], [1024, 768], [1440, 900]] as const) {
   for (const n of walk) {
     const r = await open(p, n), part = parts[n - 1];
     totals.add(r.total);
-    if (!list(part) && !relative(part) && r.boxes > BOXES) tooMany.push(`${n} ${part.title}: ${r.boxes}`);
+    if (!list(part) && r.boxes > BOXES) tooMany.push(`${n} ${part.title}: ${r.boxes}`);
     if (r.sideways > 0) wide.push(n);
     if (n === 1 || n === firstRelative || (W === 375 && (n === 2 || n === 3 || n === firstList))) await axe(p, `PL17-W ${W}px part ${n} (${part.title})`);
   }
   ok(`PL17-W ${W}px: "Part n of N" keeps N = ${parts.length} on every part opened (${walk.length})`, totals.size === 1 && totals.has(parts.length), [...totals]);
-  if (W === 375) ok(`PL17-W 375px: every part that is not a list or a relative shows at most ${BOXES} questions`, tooMany.length === 0, tooMany);
+  if (W === 375) ok(`PL17-W 375px: every part that is not a list shows at most ${BOXES} questions, a relative's too (QA-1127)`, tooMany.length === 0, tooMany);
   ok(`PL17-W ${W}px: no part scrolls sideways`, wide.length === 0, wide);
   await ctx.close();
 }

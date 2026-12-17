@@ -29,7 +29,7 @@ const FIVE_PARTS = (p: string[]) => p.length === 5 && ["Retail", "Corporate and 
     fullTrail(chain("CORPORATE", ["Temporary residence", "PATHWAY"], ["LMIA", "PROGRAM"], ["High-wage position", "STREAM"], ["Inside Canada", "CATEGORY"])).join(" › ") === "Corporate and employers › Temporary residence › LMIA › High-wage position › Inside Canada");
   ok("C11.3 QA-150 fail: the trail the lists used before (no Pathway type, no Pathway, no sub-category) is not a full trail", !FIVE("Visitors › Visitor visa") && !FIVE("Temporary residence › Visitors › Visitor visa"));
   // Review m4: one rule for the words; the arrays keep all five parts.
-  ok("C11.3 review m4 pass: in words the \"No sub-category\" placeholder is not shown (as on the Immigration programs cards)", trailWords(["Retail", "Temporary residence", "Visitors", "Visitor visa", "No sub-category"]) === "Retail › Temporary residence › Visitors › Visitor visa");
+  ok("C11.3 review m4 pass: in words the \"No sub-category\" placeholder is not shown (as on the Content cards)", trailWords(["Retail", "Temporary residence", "Visitors", "Visitor visa", "No sub-category"]) === "Retail › Temporary residence › Visitors › Visitor visa");
   ok("C11.3 review m4 fail: a real sub-category is always shown, and a name only reads as the placeholder in the last place", trailWords(["Retail", "Temporary residence", "Study permits", "Study permit", "Outside Canada"]).endsWith("› Outside Canada") && trailWords(["Retail", "No sub-category", "P", "C", "S"]).split(" › ").length === 5);
   // Review m3: the names the run gives the AI, for a plan made now and for one stored before QA-150.
   ok("C11.3 review m3 pass: a plan made now gives the AI its ai_trail, never the five parts", aiNamesOf({ trail: ["Retail", "Temporary residence", "Visitors", "Visitor visa", "No sub-category"], ai_trail: ["Temporary residence", "Visitors", "Visitor visa"] }).join(" › ") === "Temporary residence › Visitors › Visitor visa");
@@ -54,7 +54,7 @@ const FIVE_PARTS = (p: string[]) => p.length === 5 && ["Retail", "Corporate and 
   const vv = cat.rows.find((r) => r.label === "Visitor visa" && r.combinationId);
   if (!vv) { console.error("STOP  no Visitor visa combination in the sample"); process.exit(2); }
   const plan = (await call("POST", `/combinations/${vv.combinationId}/forms/find/plan`, { mode: "rules" })).body as { combination?: { trail: string[]; ai_trail: string[] } };
-  ok("C11.3 QA-150 pass: the form finder's plan names the combination by the same five parts as its Immigration programs card",
+  ok("C11.3 QA-150 pass: the form finder's plan names the combination by the same five parts as its Content card",
     plan?.combination?.trail?.join(" › ") === vv.trail.join(" › ") && FIVE_PARTS(plan.combination.trail), { plan: plan?.combination?.trail, card: vv.trail });
   ok("C11.3 QA-150 fail: the AI is still given the names it was given before (Pathway › Program › Category, no type, no placeholder), so saved answers still replay",
     plan?.combination?.ai_trail?.join(" › ") === "Temporary residence › Visitors › Visitor visa", plan?.combination?.ai_trail);

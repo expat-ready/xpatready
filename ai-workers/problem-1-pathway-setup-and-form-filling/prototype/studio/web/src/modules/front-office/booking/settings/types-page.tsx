@@ -17,9 +17,9 @@ import { BOOKINGS_AREA, TYPES_HOME } from "../area";
 import { TypeTimingsSection } from "./type-timings";
 import { caseType, CONFIGURE, dayWords, embedCode, HostSets, MODES, Preview, publicUrl, PURPOSES, STAFF_MANAGE, todayIn, TypeDetail, TypeList, TYPES_EDIT, TYPES_LIST, type BookingType } from "./contract";
 import { sureOr, onceSure } from "@/components/ui/confirm-dialog";   // IR-15: the app's own confirm, not window.confirm
+import { NoAccess } from "@/components/ui/no-access";
 
 const why = (e: unknown) => (e instanceof StaffApiError ? e.message : "Something went wrong. Please try again.");
-const REFUSED = "You do not have permission to do this. Ask an Owner or Admin.";
 type Draft = { name: string; description: string; slug: string; minutes: string; purpose: string; modes: string[]; hostStaffIds: string[]; active: boolean; showOnBookingPage: boolean; allowReschedule: boolean; allowCancel: boolean; requireAgreement: boolean | null };
 const EMPTY: Draft = { name: "", description: "", slug: "", minutes: "30", purpose: "FREE_CONSULT", modes: ["VIDEO"], hostStaffIds: [], active: true, showOnBookingPage: true, allowReschedule: true, allowCancel: true, requireAgreement: null };
 const draftOf = (t: BookingType): Draft => ({ name: t.name, description: t.description ?? "", slug: t.slug, minutes: String(t.minutes), purpose: t.purpose, modes: t.modes, hostStaffIds: t.hostStaffIds, active: t.active, showOnBookingPage: t.showOnBookingPage, allowReschedule: t.allowReschedule, allowCancel: t.allowCancel, requireAgreement: t.requireAgreementSet ? (t.requireAgreement ?? null) : null });
@@ -57,7 +57,7 @@ function Types() {
     setBusy(key); setErr(null); setSaid(null);
     try { setSaid(await f()); } catch (x) { setErr(why(x)); } finally { setBusy(null); await reload(); (back ?? (() => heading.current?.focus()))(); }   // the keyboard's place after an action (break m5, review m1)
   };
-  if (!views) return (<><h1 className="text-2xl font-semibold">Booking types</h1><Notice tone="warn" className="mt-3" title={REFUSED} /></>);
+  if (!views) return (<><h1 className="text-2xl font-semibold">Booking types</h1><NoAccess need={TYPES_LIST} className="mt-3" /></>);
   const types = q.data?.types ?? [];
   return (
     <div data-booking-types>
@@ -210,7 +210,7 @@ function TypePanel({ id, edits, firmName, people, onClose }: { id: string | null
                   <h3 id="fo3st3-share" className="text-sm font-semibold">Share</h3>
                   <p className="text-sm [overflow-wrap:anywhere]" data-link>{url}</p>
                   <div className="flex flex-wrap gap-2"><Button type="button" size="sm" variant="outline" onClick={() => copy("Link copied.", url)}>Copy link</Button><Button type="button" size="sm" variant="outline" onClick={() => copy("Embed code copied.", embedCode(url, firmName))}>Copy embed code</Button></div>
-                  <pre className="overflow-x-auto whitespace-pre-wrap rounded-md bg-surface p-2 text-xs [overflow-wrap:anywhere]">{embedCode(url, firmName)}</pre>
+                  <pre className="overflow-x-auto whitespace-pre-wrap rounded-lg bg-surface p-2 text-xs [overflow-wrap:anywhere]">{embedCode(url, firmName)}</pre>
                   {copied ? <p role="status" className="text-xs text-text-muted">{copied}</p> : null}
                   <div><Button ref={previewButton} type="button" variant="outline" onClick={() => setPreview(true)} data-preview-open>Preview as a booker</Button></div>
                   {!t.onBookingPage ? <p className="text-xs text-text-muted">Visitors do not see this type now; the preview shows the times it would offer.</p> : null}
@@ -258,7 +258,7 @@ function PreviewDialog({ id, name, onClose }: { id: string; name: string; onClos
                   {q.data.days.map((d) => (
                     <li key={d.date} data-preview-day={d.date} className="rounded-lg border border-border p-2">
                       <h4 className="text-sm font-semibold">{dayWords(d.date)}</h4>
-                      {d.slots.length ? <p className="mt-1 flex flex-wrap gap-1">{d.slots.map((s) => <span key={s.startsAt} title={s.label} className="rounded-md border border-border px-2 py-0.5 text-xs">{hhmm(Date.parse(s.startsAt), q.data.timeZone)}</span>)}</p>
+                      {d.slots.length ? <p className="mt-1 flex flex-wrap gap-1">{d.slots.map((s) => <span key={s.startsAt} title={s.label} className="rounded-lg border border-border px-2 py-0.5 text-xs">{hhmm(Date.parse(s.startsAt), q.data.timeZone)}</span>)}</p>
                         : <p className="mt-1 text-sm text-text-muted" data-preview-reason>{d.reason}</p>}
                     </li>))}
                 </ul>)}

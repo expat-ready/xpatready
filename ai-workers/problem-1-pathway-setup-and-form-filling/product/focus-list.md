@@ -181,3 +181,40 @@ The item cell names the R1 items the rows extend (P-733 format); these rows are 
 | records | GJW-1, GJW-2 | Lead 98 | golden-journey walk kit and packs; GJ4 and GJ6 first, then GJ15 and GJ11 |
 | GJ10-15 | AG7-IMPORTCASE, AG18-CASE, AG11-DOCCHASE | Lead 98 | GJ3 and GJ13 chain rows, after IJ-3 (runtime.ts) |
 | R1.19, R1.21 | SA1-COUNTRY, SA4-TAXNUM | Lead 98 | GJ1 (QA-1067, launch Canada: country Draft to Active) and GJ2 (QA-1068, the firm's sales-tax numbers on invoices); one migration slot each, SA1-COUNTRY first; the tech lead reads each diff (migration; money for SA4) |
+
+## Added by Lead 1 (new account), 16 Dec 10:56 IST (the desk's switch hand-over, wave 1; P-992 LMIA stays Must)
+| Item | Rows a brief may name | Lead | Parts left |
+|---|---|---|---|
+| R1.80 | LMIA-VERIFY | Lead 1 | table: each P-992 Must employer row built or missing, with evidence; missing Musts become wave-2 lanes |
+
+## Added by Lead 1, 16 Dec 11:10 IST (P-1020 Majors after the switch; P-1019 Film 2 names; P-1021)
+| Item | Rows a brief may name | Lead | Parts left |
+|---|---|---|---|
+| R1.82 | QA-1240-FIX | Lead 1 | record the previous edition's accepted-until date at the impact review's accept (tick box, IRCC quote), API check + browser step; then QA-1241-FIX |
+| R1.72 | QA-1241-FIX | Lead 1 | partial move: open filings to the new release, submitted ones keep theirs (pin chain), `nothing_open` refusal, panel and c95 checks |
+| R1.80 | IR-2e | Lead 1 | part 2 (P-1019): employer names and the finished story's officer line lose "(Sample)", reset renames with audit, walk readers by data; excluded: "Team (Sample)" and "Letter of invitation (Sample)" |
+| R1.62, R1.56 | QA1321-INVOICE-CASE | Lead 1 | QA1321-INVOICE-CASE (API: caseId on a draft + PUT case; screen: Case picker on the draft detail, reused by FO-7s1 part 2's builder); from qa QA-1321 Major |
+
+## Added by Lead 2, 16 Dec 12:0x IST (Founder desk 1's GitHub sweep: drafts with real work, security gaps; founder ~11:4x IST "fix the lab now for speed and quality")
+| Item | Rows a brief may name | Lead | Parts left |
+|---|---|---|---|
+| R1.66 | SCAN-MULTIPART | Lead 2 | continue #5685: multipart-route files scanned like every upload, never served before clean; breaker |
+| R1.45 | SA5-CASE-FIELDS | Lead 2 | continue #6879: checks blocked; case messages fill dates, amounts, outstanding documents, case number |
+| R1.80, R1.5 | SE-4 | Lead 2 | parts a (#6934) then b (#6939); part c (#6955, a workflow file) after, founder merges |
+| R1.80 | SEC-CODEQL-TRIAGE | Lead 2 | verdict table of all open code-scanning alerts, then one fix PR per real app group |
+| R1.80 | CORP-NAV | Lead 2 | Corporate menu section gated by the plan; employer page with linked worker cases (P-1040) |
+| R1.80 | CORP-FILTERS | Lead 2 | All / Individuals / Corporate filters on Clients and Cases (P-1040) |
+| R1.80 | CORP-GOLDEN | Lead 2 | one Sample employer with two linked worker cases in the golden story, after #7351 (P-1040) |
+| R1.80 | FILM-STAGING-SIGNIN | Lead 2 | Film 1 opening: real staging sign-in filmed by the job (P-1039) |
+| R1.80 | NIGHTLY-J22-BRANDING | Lead 2 | nightly J-22: Owner finds Branding in My account (R1.23) |
+| R1.80 | NIGHTLY-J10-IDS | Lead 2 | nightly J-10: malformed id answers 404 on client corporate routes |
+| R1.80 | STAGING-RESET-STREAMS | Lead 2 | staging reset loads the five provincial streams |
+| R1.80 | STRAY-CASE-NOTFOUND | Lead 2 | QA-1343: unknown case address shows Page not found |
+| R1.80 | STRAY-SIGNIN-GATE | Lead 2 | QA-1340, QA-1341: signed-out Cases and Content go to sign-in and back |
+| R1.80 | STRAY-PICKER-SESSION | Lead 2 | QA-1342: a picker person is signed in to the firm |
+| R1.80 | STRAY-REPLAY | Lead 2 | the 659-address sweep as a replayable check |
+| R1.80 | FILM-RECORDER-RETAINER | Lead 2 | QA-1360 Blocker: recorder stops at scene 4 (retainer template) |
+| R1.80 | FILM-SCENE7-HANDOFF | Lead 2 | QA-1361: scene 7 films the client questions; no silent PASS |
+| R1.80 | GOLDEN-PRIYA-WON | Lead 2 | QA-1362: the filmed family is a won client everywhere |
+| R1.80 | CONFLICT-PLAIN-WORDS | Lead 2 | QA-1363: conflict panel in plain words |
+| R1.80 | CORP-LINK-UI | Lead 2 | link a worker case to an employer position (P-1040) |

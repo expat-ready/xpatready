@@ -9,6 +9,9 @@
 //  * Strict-Transport-Security and upgrade-insecure-requests off a local copy only (a local copy is plain http).
 //  * Cross-Origin-Resource-Policy is not sent: the embed script /api/public/embed/form.js is loaded by firms' sites.
 //  * Referrer-Policy strict-origin-when-cross-origin, as the edge sends today; /link and /sign/ keep no-referrer.
+//  * SEC-2c (ZAP 10055 "CSP: Wildcard Directive", run 49089724668): frame-src is 'self' and blob: (the share dialog's PDF
+//    preview) plus the one configured signing provider's page origin, never `https:` or `*`. A local copy's stand-in signing
+//    page is same-origin and staging's in-memory fake opens no page, so they frame no outside host; BoldSign's page only when it is bound.
 // Test: tests/check_dd1a_security_headers.ts.
 import { createHash } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
@@ -29,8 +32,16 @@ export function inlineScriptHashes(indexHtml: string | null): string[] {
     .map((m) => `'sha256-${createHash("sha256").update(m[1], "utf8").digest("base64")}'`);
 }
 
-/** Helmet's settings for this app; `local` is a local copy (PLATFORM_ENVIRONMENT local). */
-export function helmetOptions(opts: { local: boolean; scriptHashes?: string[] }): HelmetOptions {
+/** SEC-2c: frame-src's sources: 'self', blob: and the configured signing page's origin (one exact https origin, else none). */
+export function frameSources(signerOrigin: string | null | undefined): string[] {
+  if (!signerOrigin) return ["'self'", "blob:"];
+  const u = new URL(signerOrigin);
+  if (u.protocol !== "https:" || u.origin !== signerOrigin || u.hostname.includes("*")) throw new Error(`frame-src: the signing page must be one exact https origin, not ${JSON.stringify(signerOrigin)}`);
+  return ["'self'", "blob:", u.origin];
+}
+
+/** Helmet's settings for this app; `local` is a local copy (PLATFORM_ENVIRONMENT local); `signerOrigin` the bound signing page's. */
+export function helmetOptions(opts: { local: boolean; scriptHashes?: string[]; signerOrigin?: string | null }): HelmetOptions {
   return {
     contentSecurityPolicy: {
       directives: {
@@ -42,7 +53,7 @@ export function helmetOptions(opts: { local: boolean; scriptHashes?: string[] })
         fontSrc: ["'self'", "data:"],
         connectSrc: ["'self'", "blob:"],   // a blob: the page made itself (a preview's bytes read back); never another host
         workerSrc: ["'self'", "blob:"],
-        frameSrc: ["'self'", "blob:", "https:"],   // the signing provider's page (/sign/, the retainer); the share dialog's blob: PDF preview
+        frameSrc: frameSources(opts.signerOrigin),   // SEC-2c: the signing page (/sign/, the retainer) when it is another origin; the share dialog's blob: PDF preview
         objectSrc: ["'none'"],
         baseUri: ["'self'"],
         formAction: ["'self'"],
@@ -58,6 +69,6 @@ export function helmetOptions(opts: { local: boolean; scriptHashes?: string[] })
 }
 
 /** The middleware: mount before every other handler. */
-export function securityHeaders(app: { use: (...h: unknown[]) => unknown }, opts: { local: boolean; indexHtml: string | null }): void {
-  app.use(helmet(helmetOptions({ local: opts.local, scriptHashes: inlineScriptHashes(opts.indexHtml) })));
+export function securityHeaders(app: { use: (...h: unknown[]) => unknown }, opts: { local: boolean; indexHtml: string | null; signerOrigin?: string | null }): void {
+  app.use(helmet(helmetOptions({ local: opts.local, scriptHashes: inlineScriptHashes(opts.indexHtml), signerOrigin: opts.signerOrigin })));
 }

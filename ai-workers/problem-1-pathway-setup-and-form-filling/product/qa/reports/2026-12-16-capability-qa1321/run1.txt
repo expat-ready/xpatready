@@ -1,0 +1,17 @@
+PASS  setup: the golden copy's cases are there and the Sample family is added (Client A invited, password set) — {"cases":"6"}
+API ANSWER r1: HTTP 201 {"id":"42826ff1-4442-46d0-90fe-283a64f45166","status":"DRAFT","number":null,"personId":"cd9e34dd-46fe-47cd-91dd-05d45f3408cf","companyId":null,"currency":"CAD","billToProvince":"ON","lines":[],"subtotalMinor":0,"taxMinor":0,"totalMinor":0,"statusWord":"Draft","dueDate":null,"paidMinor":0,"creditedMinor":0,"writtenOffMinor":0,"dueMinor":0,"extraMinor":0,"deposit":false}
+DB r1: money_invoice 42826ff1-4442-46d0-90fe-283a64f45166 case_id = 207f0553-6664-47e4-847b-e39fbe4128ae; the case = 207f0553-6664-47e4-847b-e39fbe4128ae (C-2026-00005)
+FAIL  QA-1321 r1 (API): POST …/money/invoices {personId, currency:CAD, caseId} answers 2xx with the case, and money_invoice.case_id holds it — {"status":201,"stored":"207f0553-6664-47e4-847b-e39fbe4128ae"}
+PASS  QA-1321 r1 (API, wrong case): a case that is not the client's is refused, nothing stored for it — {"status":404,"answer":"{\"type\":\"https://expatready.local/problems/not-found\",\"title\":\"Not found\",\"status\":404,\"detail\":\"No such case in your firm.\",\"message\":\"No such case in your firm.\",\"code\":\"NOT_FOUND\"}"}
+PASS  QA-1321 r2 (screens): choosing the case alone saves nothing — {"opts":["No case","C-2026-00005"]}
+DB r2: money_invoice b7355582-d01e-467f-9596-53fc65334448 case_id = 207f0553-6664-47e4-847b-e39fbe4128ae
+PASS  QA-1321 r2 (screens): the draft page's Case list offers the client's case; Save case says it is saved; money_invoice.case_id holds it — {"opts":["No case","C-2026-00005"],"said":"Saved: this draft is for case C-2026-00005.","stored":"207f0553-6664-47e4-847b-e39fbe4128ae"}
+PASS  QA-1321 r3: both drafts issued (INV-…) and still carry the case — {"42826ff1-4442-46d0-90fe-283a64f45166":"INV-0001","b7355582-d01e-467f-9596-53fc65334448":"INV-0002"}
+PASS  QA-1321 r4 (screens): Client A's portal Home shows "Pay Invoice <number>" with the amount due for the API-made draft (CAD 1,385.00) — "Pay Invoice INV-0001 Amount due CAD 1,385.00 C-2026-00005 · Visitor visa To pay Due 30 Dec 2026"
+PASS  QA-1321 r4 (screens): … and for the draft whose case was chosen on screen (CAD 520.00) — "Pay Invoice INV-0002 Amount due CAD 520.00 C-2026-00005 · Visitor visa To pay Due 30 Dec 2026"
+PASS  QA-1321 r4 (screens): Pay opens the no-login pay page for the same invoice and amount
+DB r5: case-set audit lines for b7355582-d01e-467f-9596-53fc65334448: 1
+PASS  QA-1321 r5: the screen's save left its audit line ("Case of a draft invoice set."); this walk sets no case by SQL — "1"
+PASS  no page error — []
+
+10/11 passed

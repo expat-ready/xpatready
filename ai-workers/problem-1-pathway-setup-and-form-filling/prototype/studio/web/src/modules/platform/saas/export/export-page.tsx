@@ -1,5 +1,5 @@
 // PF-11s (concept screens/PF-11s/concept.md C1–C6; AG-16-20 §3.5 "Key screens": one request button, status, download,
-// export history; SA-2-33): My account › Security & your data, and its Export page over PF-11 part 1's routes. The Owner
+// export history; SA-2-33): My account › Your data, and its Export page over PF-11 part 1's routes. The Owner
 // requests (one operationId per press, kept until the server answers, so a retry is the same request), watches Queued
 // turn Ready (the list is read again every 3 s while one is Queued), and downloads their own; an Admin reads the history
 // and is told in words who can request. Every rule is the server's (FirmExports); the page only shows its answers.
@@ -140,14 +140,14 @@ function ExportBody() {
 export function ExportPage() {
   return (
     <PlatformFrame crumbs={[{ label: WORDS.hubTitle, to: PATHS.hub }, { label: "Export" }]} back={{ to: PATHS.hub, label: `Back to ${WORDS.hubTitle}` }}>
-      <h1 className="mb-1 text-xl font-semibold">{WORDS.title}</h1>
+      <h1 className="mb-1 text-2xl font-semibold">{WORDS.title}</h1>
       <p className="mb-4 text-sm text-text-muted">The firm's Owner requests it; Admins see the history.</p>
       <ExportBody />
     </PlatformFrame>
   );
 }
 
-/** My account › Security & your data: the index of the firm's data pages (concept C1; AUD-4s C5's Activity log moves here). */
+/** My account › Your data: the index of the firm's data pages (concept C1; AUD-4s C5's Activity log moves here). */
 function HubBody() {
   const me = usePlatformStaff();
   const entries: { to: string; title: string; text: string }[] = [];
@@ -175,7 +175,7 @@ function HubBody() {
 export function YourDataPage() {
   return (
     <PlatformFrame crumbs={[{ label: WORDS.hubTitle }]}>
-      <h1 className="mb-1 text-xl font-semibold">{WORDS.hubTitle}</h1>
+      <h1 className="mb-1 text-2xl font-semibold">{WORDS.hubTitle}</h1>
       <HubBody />
     </PlatformFrame>
   );

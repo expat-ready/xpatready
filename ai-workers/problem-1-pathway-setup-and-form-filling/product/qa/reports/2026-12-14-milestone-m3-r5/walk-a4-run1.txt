@@ -1,0 +1,28 @@
+ADOPT-04 | signed in as the firm's Representative (Sample) | true
+ADOPT-04 | slow phone (375, ~1.6 Mb/s): portal sign-in | {"h1":"Sign in to your portal","msToH1":5081,"jsFiles":6,"jsKB":702,"errs":[]}
+ADOPT-04 | slow phone (375, ~1.6 Mb/s): public pricing | {"h1":"Plans for immigration firms","msToH1":5067,"jsFiles":6,"jsKB":699,"errs":[]}
+ADOPT-04 | slow phone (375, ~1.6 Mb/s): staff home | {"h1":"Home","msToH1":6089,"jsFiles":14,"jsKB":792,"errs":[]}
+ADOPT-04 | staff: Home, menu link (or address) to Leads, Back, Forward, reload | {"homeH1":"Home","menuLink":true,"leads":{"h1":"Leads","ms":392,"url":"/front-office/leads","title":"ExpatReady","focus":"BODY Sample data · The people, firms, cases a"},"back":{"h1":"Home","url":"/home"},"fwd":{"h1":"Leads","url":"/front-office/leads"},"rel":{"h1":"Leads","url":"/front-office/leads"},"errs":[]}
+ADOPT-04 | OK each move draws its own page (no skeleton left, no error) | null
+ADOPT-04 | keyboard on /pricing: the first 8 Tab stops | ["BUTTON ?","INPUT ","A Start free trial","A Start free trial","A Start free trial","A Canada hosting","A Walls between firms","A Audit chain"]
+ADOPT-04 | loading state @1440 (code held 2.5 s) | {"shown":true,"words":"Loading the page | aria: null","axe":[],"header":2,"then":"Leads","errs":[]}
+ADOPT-04 | loading state @1024 (code held 2.5 s) | {"shown":true,"words":"Loading the page | aria: null","axe":[],"header":2,"then":"Leads","errs":[]}
+ADOPT-04 | loading state @375 (code held 2.5 s) | {"shown":true,"words":"Loading the page | aria: null","axe":[],"header":2,"then":"Leads","errs":[]}
+ADOPT-04 | double click on Leads while its code loads | {"during":{"header":1,"skeleton":0},"then":"Tasks","url":"/tasks","errs":[]}
+ADOPT-04 | code never arrives @1440 | {"text":"Sample data · The people, firms, cases and prices here are made up, and nothing is a real application. Official values show their source. This page could not be shown Something went wrong on this page only; your other open items are as you left them. Reload Go to your home Reference: 2026-12-14 20:4","actions":["Reload","Go to your home"],"skeletonLeft":0,"axe":[]}
+ADOPT-04 | code never arrives @1024 | {"text":"Sample data · The people, firms, cases and prices here are made up, and nothing is a real application. Official values show their source. This page could not be shown Something went wrong on this page only; your other open items are as you left them. Reload Go to your home Reference: 2026-12-14 20:4","actions":["Reload","Go to your home"],"skeletonLeft":0,"axe":[]}
+ADOPT-04 | code never arrives @375 | {"text":"Sample data · The people, firms, cases and prices here are made up, and nothing is a real application. Official values show their source. This page could not be shown Something went wrong on this page only; your other open items are as you left them. Reload Go to your home Reference: 2026-12-14 20:4","actions":["Reload","Go to your home"],"skeletonLeft":0,"axe":[]}
+ADOPT-04 | signed out: /front-office/leads | {"url":"/front-office/leads","h1":"Sign in to your firm","skeletonLeft":0}
+ADOPT-04 | portal sign-in @1440 | {"h1":"Sign in to your portal","ms":967,"axe":[],"sideways":false,"jsFiles":6,"errs":[]}
+ADOPT-04 | portal sign-in @1024 | {"h1":"Sign in to your portal","ms":925,"axe":[],"sideways":false,"jsFiles":6,"errs":[]}
+ADOPT-04 | portal sign-in @375 | {"h1":"Sign in to your portal","ms":943,"axe":[],"sideways":false,"jsFiles":6,"errs":[]}
+ADOPT-04 | public pricing @1440 | {"h1":"Plans for immigration firms","ms":943,"axe":[],"sideways":false,"jsFiles":6,"errs":[]}
+ADOPT-04 | public pricing @1024 | {"h1":"Plans for immigration firms","ms":952,"axe":[],"sideways":false,"jsFiles":6,"errs":[]}
+ADOPT-04 | public pricing @375 | {"h1":"Plans for immigration firms","ms":945,"axe":[],"sideways":false,"jsFiles":6,"errs":[]}
+ADOPT-04 | staff home @1440 | {"h1":"Home","ms":1252,"axe":[],"sideways":false,"jsFiles":14,"errs":[]}
+ADOPT-04 | staff home @1024 | {"h1":"Home","ms":1200,"axe":[],"sideways":false,"jsFiles":14,"errs":[]}
+ADOPT-04 | staff home @375 | {"h1":"Home","ms":1173,"axe":[],"sideways":false,"jsFiles":14,"errs":[]}
+ADOPT-04 | staff leads @1440 | {"h1":"Leads","ms":1016,"axe":[],"sideways":false,"jsFiles":15,"errs":[]}
+ADOPT-04 | staff leads @1024 | {"h1":"Leads","ms":1009,"axe":[],"sideways":false,"jsFiles":15,"errs":[]}
+ADOPT-04 | staff leads @375 | {"h1":"Leads","ms":1008,"axe":[],"sideways":false,"jsFiles":15,"errs":[]}
+ADOPT-04 | NOT lines | 0

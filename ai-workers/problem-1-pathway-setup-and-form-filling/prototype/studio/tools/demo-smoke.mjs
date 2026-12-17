@@ -1,6 +1,6 @@
 // M4 (A19 (j), master plan 08-monitoring.md): the smoke walk run after every demo update (.github/workflows/demo-update.yml).
 // A person's journey by screens, read-only: the copy's health (GET /api/health, M1), then by role — the Configuration
-// author's Immigration programs; the Case officer's Cases, the finished-story case and its forms (Prepare application);
+// author's Content; the Case officer's Cases, the finished-story case and its forms (Prepare application);
 // Client A's questionnaire on that case; DEMO-LINK: the Release 1 screens (the staff Home, Leads and the Bookings
 // calendar, which show the firm sign-in card to a visitor not signed in, and the Sample firm's public booking page with its
 // Sample consultation type, "Introductory consultation" (before IR-2b "Free consultation (Sample)"), seeded by api/src/front-office/booking-seed.ts). It presses no button (no priced button, no write, live AI untouched) and only
@@ -107,8 +107,8 @@ async function walk() {
     page.on("request", (r) => { const u = new URL(r.url()); if (u.pathname.startsWith("/api/") && !["GET", "HEAD"].includes(r.method())) writes.push(`${r.method()} ${u.pathname}`); });
     await page.goto(`${BASE}/api/session`, { timeout: WAIT }); // the origin, so the simulated person can be chosen
 
-    // 2. Configuration author: Immigration programs.
-    await screen(page, "Immigration programs (/), as the Configuration author", AUTHOR, "/", (p) => p.getByRole("heading", { level: 1, name: "Immigration programs" }));
+    // 2. Configuration author: Content.
+    await screen(page, "Content (/), as the Configuration author", AUTHOR, "/", (p) => p.getByRole("heading", { level: 1, name: "Content" }));
     // DEMO-LINK, BK-384: the staff Home, reached from the Studio's menu ("Staff home" → /home; its left menu lists the
     // Release 1 screens once someone is signed in, the "Release 1 screens" box is gone). Staff pages show the
     // firm sign-in card to a visitor not signed in (the walk signs in to nothing: no write); either heading is the page working.
@@ -126,7 +126,7 @@ async function walk() {
     // 4. The case page.
     const casePath = `/cases/${theCase.id}`;
     const FORMS = 'section[aria-labelledby="forms-h"]';
-    await screen(page, `Case page (${casePath}, ${theCase.reference})`, OFFICER, casePath, (p) => p.getByRole("heading", { level: 1 }).filter({ hasText: theCase.reference }),
+    await screen(page, `Case page (${casePath}, ${theCase.reference})`, OFFICER, casePath, (p) => p.locator("[data-case-home]").filter({ has: p.getByRole("heading", { level: 1 }) }).filter({ hasText: theCase.reference }),   // PL-22-K5: the reference is in the case home's Details (text, not shown until opened)
       undefined, { reads: /^\/api\/runtime\/cases\/[^/]+\/forms$/, section: FORMS });
     // 5. Its forms: Prepare application on the case page, loaded with at least one form (or the words that none applies).
     await screen(page, `Forms (Prepare application on ${theCase.reference})`, OFFICER, casePath, (p) => p.locator(`${FORMS} li, ${FORMS} p:has-text("No form applies")`),

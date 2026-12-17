@@ -21,6 +21,10 @@
 #      (reviewer-gate.py main_merge_parent: no path changed by both sides, the merge's diff exactly main's; one level;
 #      only for a PR whose base is main; never when a writer's verdict names the head itself or claude[bot]'s newest
 #      review on the head requests changes); rule 4's Lead read may then name that parent too;
+#      READY-RECORDS-TAIL (founder via Desk 26, 12 Dec, "Yes, build it"): else a head whose only commits after the
+#      newest writer Approve's commit A change this branch's own product/qa/reviews/<branch>.* files is judged at A
+#      (reviewer-gate.py records_tail(); one parent each, no other path); rule 4's Lead read must then name the head;
+#      it logs "ready-opener: #N judged at A via records tail (k commits)";
 #   5. the head, re-read right before the call, still equals the head judged (a push in between: no change; the next
 #      Approve comment judges the new head). GitHub's answer to the call names the head again: if it moved anyway,
 #      the PR goes back to draft.
@@ -115,7 +119,8 @@ print(("OK " + v["how"]) if v["ok"] else ("NO " + v["why"]))
 PY
 ) || { echo "ready-opener: the judge failed"; exit 1; }
 case "$verdict" in
-  "OK "*) ;;
+  "OK "*) re='judged at ([0-9a-f]{40}) via records tail \(([0-9]+) commits\)'   # READY-RECORDS-TAIL's log line
+    [[ "$verdict" =~ $re ]] && echo "ready-opener: #$PR judged at ${BASH_REMATCH[1]} via records tail (${BASH_REMATCH[2]} commits)";;
   "NO "*) skip "${verdict#NO }";;
   "ERR "*) echo "ready-opener: #$PR: ${verdict#ERR }"; exit 1;;
   *) echo "ready-opener: the judge said nothing usable ($verdict)"; exit 1;;

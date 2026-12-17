@@ -125,7 +125,7 @@ export function FirmSignCard({ r, client, repName, onChanged }: { r: Retainer; c
                   ) : (
                     <>
                       <div className="flex items-start gap-3">
-                        <input id={`${id}-agree`} type="checkbox" checked={agree} onChange={(e) => { setAgree(e.target.checked); setError(null); }} className="mt-0.5 size-5 shrink-0 accent-[var(--color-primary,#0b5fa5)]" />
+                        <input id={`${id}-agree`} type="checkbox" checked={agree} onChange={(e) => { setAgree(e.target.checked); setError(null); }} className="mt-0.5 size-5 shrink-0 accent-[var(--color-primary)]" />
                         <label htmlFor={`${id}-agree`} className="text-sm">{CONSENT_TEXT}</label>
                       </div>
                       <div><Button className="max-sm:min-h-11" disabled={!agree} busy={phase === "opening"} onClick={() => { if (agree) void open(); }} data-sign-for-firm>{phase === "opening" ? "Opening the signing page…" : "Sign for the firm"}</Button></div>

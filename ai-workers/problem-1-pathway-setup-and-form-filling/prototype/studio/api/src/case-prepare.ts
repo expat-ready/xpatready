@@ -29,12 +29,12 @@ import { addedFilings } from "../../engine/runtime/added-filings.ts";
 import { blocksLock, changedGroups, formCoverage, gateOf, groupFacts, inputHash, markNothingRecorded, readiness as formReadiness, type FormFact, type GatePlacement, type GroupFact } from "../../engine/runtime/forms.ts";
 import { factChanges, markKey, outOfDateReason, representativeWords, restoredFromOf, undoTarget, type ChangeWords, type FactChange } from "../../engine/runtime/out-of-date.ts";
 import { REPRESENTATIVE } from "../../engine/runtime/team.ts";
-import { changesOf, partsInFormOrder, sectionHash, sheetOf as layOut, sheetWords, waitsOf, type FormPart, type Layout, type Sheet, type SheetAnswer } from "../../engine/runtime/answer-sheet.ts";
+import { changesOf, originOf, partsInFormOrder, sectionHash, sheetOf as layOut, sheetWords, waitsOf, type FormPart, type Layout, type Sheet, type SheetAnswer } from "../../engine/runtime/answer-sheet.ts";
 import { formPartsOf } from "./form-parts.ts";
 import { BIOMETRICS_STEP, biometricsWaits, channelChange, channelOf, paperLine, prepareVersion, readBackOf, wantedItems, type FormLine, type PaperValidated } from "../../engine/runtime/prepare.ts";
 import { lineCondition, render, type Role } from "../../engine/render.ts";
 import { conditionSubjects } from "../../engine/resolver.ts";
-import { snapshotHash } from "../../engine/snapshot.ts";
+import { snapshotHash, type Snapshot } from "../../engine/snapshot.ts";
 import { actorOf, Audit, CaseRead, Db, fail, type Actor } from "./core.ts";
 import { feesOnTheirFilings, heldBy, keepRecorded, keptRowsOf, recordedOverlay, refuseIfRecorded } from "./submission-record.ts"; // C8.2: the record, its tasks and the read-only lock
 import { currentValues, factWords } from "../../engine/runtime/submission-record.ts";
@@ -46,7 +46,8 @@ import { signStepsOf } from "./sign-steps.ts";
 import { copyStateOf, readinessOfCase, waitingFactsKey, type PreparedForm, type ReadinessInputs } from "./readiness-inputs.ts";
 import { lowestOf } from "../../engine/runtime/readiness-figure.ts";
 import { pdfMapInUse } from "../../engine/programs.ts";
-import { draftNote, releaseOutOfDate, reviewCounts, touchedFilings } from "../../engine/runtime/release-update.ts";
+import { draftNote, pinAt, releaseOutOfDate, reviewCounts, touchedFilings } from "../../engine/runtime/release-update.ts";
+import { additionsOf, withAdditions } from "../../engine/runtime/added-forms.ts";
 import { caseName, nothingStored, PdfCopyBody, releaseLabel, type Readiness } from "../../contracts/runtime.ts";
 import { caseInputs, diffCache, pinReleases, targetRelease } from "./release-context.ts";
 /** B171 (B169 review M1): the IRCC account in words, from the Forms tab's own contract (contracts/forms.ts), for every
@@ -176,7 +177,7 @@ export class CasePrepare {
     const { known } = knownOf(s, people, clean, rows, today);
     const adds = addedFilings(s, known, people);
     const first = deriveFilings(own!.combinationKey, people, undefined, { ages, modes, adds, label: s.combination.label });
-    if (!first.derived) return { case_id: c.id, reference: caseName(c), release_version: pin.release.version, derived: false, why: first.why, portal: account, filings: [], groups: [], items: [], waiting: [], not_needed: [], fees: [], readiness: [], figures: [], case_figure: null, stage1: [], version: "0" };
+    if (!first.derived) return { case_id: c.id, reference: caseName(c), case_number: c.caseNumber /* F-10 (QA-1305) */, release_version: pin.release.version, derived: false, why: first.why, portal: account, filings: [], groups: [], items: [], waiting: [], not_needed: [], fees: [], readiness: [], figures: [], case_figure: null, stage1: [], version: "0" };
 
     // Items the release and the case give each filer (forms by who and minimum age, the checklist's documents, biometrics).
     const renderPeople = people.filter((p) => p.role !== "case").map((p) => ({ id: p.subjectId, role: p.role as Role, label: p.label, applies: p.applies }));
@@ -329,12 +330,33 @@ export class CasePrepare {
 
     // Items in the view: each with one state; a form with its channel, what IRCC accepts and the signature that follows.
     const view = caseView(s, people, answers, rows, "agent", today, groupAnswers);
+    // QA-1241 (P-1021; no stored column): a filing recorded as submitted stays on the release it was filed on, the pin
+    // in force when it was recorded (engine pinAt); a later move of the case takes only the filings still open. So for
+    // the people of such a filing, everything this view reads from "the case's release" about their forms (the facts a
+    // form reads, its edition, its copies, its out-of-date marks, its review) is read from that pin instead, and the view
+    // of a submitted filing is the same before and after the move. Only after a move (more than one pin).
+    const pins = pinReleases(c);
+    const recordedAt = pins.length > 1 ? new Map((await this.db.filingRecord.findMany({ where: { caseId: c.id, filingId: { in: filings.map((f) => f.id) } }, select: { filingId: true, recordedAt: true } })).map((x) => [x.filingId, x.recordedAt])) : new Map<string, Date>();
+    type HeldPin = (typeof pins)[number] & { index: number; joined: Snapshot; view?: typeof view };
+    const heldFiling = new Map<string, HeldPin>(), heldSubject = new Map<string, HeldPin>(), heldByRelease = new Map<string, HeldPin>();
+    for (const f of filings) {
+      const at = recordedAt.get(f.id), on = at ? pinAt(pins, at) : null;
+      if (!on || on.id === pin.configReleaseId) continue;
+      if (!heldByRelease.has(on.id)) heldByRelease.set(on.id, { ...on, index: pins.indexOf(on), joined: withAdditions(on.snapshot, additionsOf(c.formAdditions ?? [])) });
+      const held = heldByRelease.get(on.id)!;
+      heldFiling.set(f.id, held);
+      for (const subject of [f.owner?.subject, ...f.applicants.map((a) => a.subject)]) if (subject) heldSubject.set(subject, held);
+    }
+    /** The release a person's forms are read on: the one their submitted filing stays on, else the case's. */
+    const sOf = (subject: string): Snapshot => heldSubject.get(subject)?.joined ?? s;
+    const viewOf = (subject: string) => { const h = heldSubject.get(subject); if (!h) return view; h.view ??= caseView(h.joined, people, answers, rows, "agent", today, groupAnswers); return h.view; };
+    const releaseIdOf = (subject: string) => heldSubject.get(subject)?.id ?? pin.configReleaseId;
     // QA-165 (P-71; #1256 cause 2): each form's readiness also reads what a copy made now would write (a box refused with a
     // fix, a mandatory box left empty), as GET …/forms does; worked out once per form and person in this view.
     const readyOf = new Map<string, ReturnType<typeof formReadiness>>(), covs = new Map<string, ReturnType<typeof formCoverage>>();
     // One coverage per form and person, shared by readiness and the filing's facts fingerprint (factsHash below).
-    const covOf = (form: string, subject: string) => { const k = `${form}|${subject}`; if (!covs.has(k)) covs.set(k, formCoverage(s, people, answers, rows, form, subject)); return covs.get(k)!; };
-    const formReady = (form: string, subject: string) => { const k = `${form}|${subject}`; if (!readyOf.has(k)) readyOf.set(k, formReadinessOf(s, people, answers, rows, view, form, subject, covOf(form, subject))); return readyOf.get(k)!; };
+    const covOf = (form: string, subject: string) => { const k = `${form}|${subject}`; if (!covs.has(k)) covs.set(k, formCoverage(sOf(subject), people, answers, rows, form, subject)); return covs.get(k)!; };
+    const formReady = (form: string, subject: string) => { const k = `${form}|${subject}`; if (!readyOf.has(k)) readyOf.set(k, formReadinessOf(sOf(subject), people, answers, rows, viewOf(subject), form, subject, covOf(form, subject))); return readyOf.get(k)!; };
     const accepts = await acceptsOf(this.db, c.workspaceId);
     const lines = new Map((s.forms as FormLine[]).map((l) => [l.form_number, l]));
     const label = new Map(people.map((p) => [p.subjectId, p.label]));
@@ -356,19 +378,22 @@ export class CasePrepare {
     // C7.8 (M1): release-to-release comparisons read the releases themselves, never the case's added forms (an added form
     // is the case's, so a newer release never "removes" it).
     const relSnap = this.r.releaseSnapshotOf(c);
-    const pins = pinReleases(c), diffOf = diffCache(), curLabel = releaseLabel(pin.release);
+    // QA-1241: for a person whose submitted filing stays on an earlier pin, "the release" is that pin (never a later one).
+    const diffOf = diffCache(), curLabel = releaseLabel(pin.release);
+    const onOf = (subject: string) => { const h = heldSubject.get(subject); return h ? { id: h.id, snapshot: h.snapshot, label: h.label, pinnedAt: h.pinnedAt, revision: h.revision, index: h.index } : { id: pin.configReleaseId, snapshot: relSnap, label: curLabel, pinnedAt: pin.pinnedAt, revision: pin.revision, index: 0 }; };
     const releaseOfCopy = new Map<string, string>(reads.map((v) => [v.copy.id, v.copy.configReleaseId]));
-    const releaseWords = (copy: string | null | undefined, form: string, what: string): string | null => {
-      const rel = copy ? releaseOfCopy.get(copy) : undefined, old = rel && rel !== pin.configReleaseId ? pins.find((p) => p.id === rel) : undefined;
-      return old ? releaseOutOfDate(diffOf(old.id, old.snapshot, pin.configReleaseId, relSnap).forms.get(form), { from: old.label, to: curLabel }, what) : null;
+    const releaseWords = (copy: string | null | undefined, form: string, what: string, subject: string): string | null => {
+      const on = onOf(subject);
+      const rel = copy ? releaseOfCopy.get(copy) : undefined, old = rel && rel !== on.id ? pins.slice(on.index + 1).find((p) => p.id === rel) : undefined;
+      return old ? releaseOutOfDate(diffOf(old.id, old.snapshot, on.id, on.snapshot).forms.get(form), { from: old.label, to: on.label }, what) : null;
     };
     const readsOf = new Map<string, { copy: string; at: Date; factsHash: string; sha256: string; readBack: unknown }[]>();
     // Row C3 (review m1): a read-back of a copy stamped "Copy, not for filing" (made while the form was filed Online) never
     // counts, by the same rule as Validate and `lock` (copyNotForFiling): such rows were kept before Validate refused them.
-    for (const v of reads) { if (copyNotForFiling(s, v.copy)) continue; const k = `${v.copy.formNumber}|${v.copy.subjectId}`; readsOf.set(k, [...(readsOf.get(k) ?? []), { copy: v.copy.id, at: v.readAt, factsHash: v.factsHash, sha256: v.sha256, readBack: v.readBack }]); }
+    for (const v of reads) { if (copyNotForFiling(sOf(v.copy.subjectId), v.copy)) continue; const k = `${v.copy.formNumber}|${v.copy.subjectId}`; readsOf.set(k, [...(readsOf.get(k) ?? []), { copy: v.copy.id, at: v.readAt, factsHash: v.factsHash, sha256: v.sha256, readBack: v.readBack }]); }
     const paperValidated = (form: string, subject: string): PaperValidated => {
       const v = readBackOf(readsOf.get(`${form}|${subject}`) ?? [], formPassed);
-      return v ? { copy: v.copy, at: v.at.toISOString(), current: v.factsHash === inputHash(covOf(form, subject)?.facts ?? []) && !releaseWords(v.copy, form, "validated copy") } : null;
+      return v ? { copy: v.copy, at: v.at.toISOString(), current: v.factsHash === inputHash(covOf(form, subject)?.facts ?? []) && !releaseWords(v.copy, form, "validated copy", subject) } : null;
     };
     // C8.3 QA-345: the fingerprint of the validated copy that counts for filing (the read-back paperValidated counts), else null.
     const validatedSha = (form: string, subject: string): string | null => paperValidated(form, subject)?.current ? readBackOf(readsOf.get(`${form}|${subject}`) ?? [], formPassed)?.sha256 ?? null : null;
@@ -398,7 +423,7 @@ export class CasePrepare {
     const changesSince = (copy: string | null | undefined, form: string, subject: string) => {
       const then = copy ? copyFacts.get(copy) : undefined;
       if (!then) return { changes: [] as FactChange[], groups: [] as string[] };
-      return { changes: factChanges(then.facts ?? [], nowFacts(form, subject), words), groups: changedGroups(then.groups, groupFacts(view, form, subject)) };
+      return { changes: factChanges(then.facts ?? [], nowFacts(form, subject), words), groups: changedGroups(then.groups, groupFacts(viewOf(subject), form, subject)) };
     };
     // The structured list the screen reads for "Undo this change" (one per person and fact; never the firm record's).
     // Review S1: never offered for the firm record's facts, a list entry or a declaration (the route refuses them).
@@ -425,12 +450,12 @@ export class CasePrepare {
         // FQ-6, P-168), Done when every section is entered and current.
         // QA-309: a section waits only for what this form's readiness names (never "none apply", answered rows or facts the
         // release never asks), so the sheet and the item read the same rule.
-        const sheet = ch.channel === "ONLINE" ? sheetOf(i, s, people, answers, rows, view, enteredBy.get(i.id) ?? [], parts, rd.missing, covOf(i.itemKey, i.subjectId)) : null;
+        const sheet = ch.channel === "ONLINE" ? sheetOf(i, sOf(i.subjectId), people, answers, rows, viewOf(i.subjectId), enteredBy.get(i.id) ?? [], parts, rd.missing, covOf(i.itemKey, i.subjectId)) : null;
         const stale = sheet?.sections.filter((x) => x.out_of_date) ?? [];
         const fb = { ...base, form: i.itemKey, channel: ch.channel, line_channel: ch.line_channel, accepts: ch.accepts, accepts_quote: ch.accepts_basis?.quote ?? null, signature: ch.signature, signed_by: lines.get(i.itemKey)?.signed_by ?? null, channel_changed: i.channel ? { by: i.channelBy, at: i.channelAt?.toISOString() ?? null, reason: i.channelReason } : null };
         // C7.8 (B141 BR-5, BR-7): a blank official PDF the case officer added is filled by hand: To do until its completed
         // copy is uploaded (the one upload; it is also the signed copy when it is signed, M5), then Ready.
-        const added = addedOn(s, i.itemKey, i.subjectId);
+        const added = addedOn(sOf(i.subjectId), i.itemKey, i.subjectId);
         if (added?.kind === "blank") {
           const scan = completedSince(scans.filter((x) => x.itemId === i.id), added);
           const signersB = signersOf(signPeople, i.subjectId, lines.get(i.itemKey)?.who ?? "each_applicant", lines.get(i.itemKey)?.signed_by, minor);
@@ -462,13 +487,13 @@ export class CasePrepare {
         if (signed) {
           // C9.5 (BR-6, challenge M4): signed on a copy made on the release the case left, whose form the move changed: out
           // of date because of the release (no fact lines, no Undo); a new signed copy is asked for on this release.
-          const relSigned = releaseWords(printedCopy(i.id), i.itemKey, "signed form");
+          const relSigned = releaseWords(printedCopy(i.id), i.itemKey, "signed form", i.subjectId);
           if (relSigned) {
             const scan = scans.find((x) => x.itemId === i.id) ?? null;
             const old = { ...fb, signers, ...signed, state: "out_of_date", reason: relSigned, release_out_of_date: true as const };
             if (signed.state === "done") return old;
             return [{ ...old, id: scan?.id ?? i.id, item: i.id, record: "signed_scan" as const },
-              { ...fb, signers, state: "to_do", replaces: scan?.id ?? null, reason: `A new signed ${i.itemKey} is needed: the signed one was made on an earlier release that ${curLabel} changes. Print the new copy, have it signed and upload the scan.` }];
+              { ...fb, signers, state: "to_do", replaces: scan?.id ?? null, reason: `A new signed ${i.itemKey} is needed: the signed one was made on an earlier release that ${onOf(i.subjectId).label} changes. Print the new copy, have it signed and upload the scan.` }];
           }
           // C9.2 (BR-12, BR-20): the signed form is never changed; when a fact on the copy that was printed and signed
           // changed since (the representative of record among them), it is Out of date and a new signed one is asked for.
@@ -488,7 +513,7 @@ export class CasePrepare {
         // C9.2: a validated copy read back that no longer matches the case is Out of date, naming what changed.
         const validated = !waits && ch.channel !== "ONLINE" ? paperValidated(i.itemKey, i.subjectId) : null;
         // C9.5 (BR-6, challenge M4): a validated copy made on the release the case left, whose form the move changed.
-        const relValidated = validated ? releaseWords(validated.copy, i.itemKey, "validated copy") : null;
+        const relValidated = validated ? releaseWords(validated.copy, i.itemKey, "validated copy", i.subjectId) : null;
         if (relValidated) return { ...fb, signers, validated, state: "out_of_date", reason: relValidated, release_out_of_date: true as const };
         const since = validated && !validated.current ? changesSince(validated.copy, i.itemKey, i.subjectId) : null;
         // Only a change it can name marks it (C8.2 break M4: the same value typed again is no change); a Paper line keeps
@@ -551,9 +576,10 @@ export class CasePrepare {
     // The edition a form is filled on: the release's PDF edition in use (pdfMapInUse, P-32: the newest, as the fill picks
     // it; review M2 on #861); on a line filed Online, its online version, else the PDF edition its answer sheet follows
     // (C7.3 order_basis pdf_twin).
-    const maps = ((s as { field_maps?: { form_number: string; form_edition: string; channel?: string }[] }).field_maps ?? []);
-    const pdfOf = (form: string) => pdfMapInUse(maps, form)?.form_edition ?? null;
-    const editionOf = (form: string, channel: string) => (channel === "ONLINE" ? maps.find((m) => m.form_number === form && m.channel === "ONLINE")?.form_edition : null) ?? pdfOf(form);
+    // QA-1241 (P-1021): per filing: a filing recorded as submitted reads the edition of the release it was filed on, so
+    // a later move of the case never changes it (and never asks it to "adopt" anything).
+    const mapsOf = (x: Snapshot) => ((x as { field_maps?: { form_number: string; form_edition: string; channel?: string }[] }).field_maps ?? []);
+    const editionOf = (form: string, channel: string, filing?: string) => { const maps = mapsOf(heldFiling.get(filing ?? "")?.joined ?? s); return (channel === "ONLINE" ? maps.find((m) => m.form_number === form && m.channel === "ONLINE")?.form_edition : null) ?? pdfMapInUse(maps, form)?.form_edition ?? null; };
     const docLine = (subject: string, type: string) => (docs.get(subject) as { document_type: string; required: boolean; never_waivable: boolean; never_if?: string[] }[] | undefined)?.find((x) => x.document_type === type);
     // Break B3: "cannot start" ones too. Review m7: built field by field, so a line missing a field is a type error, not a 500.
     // C9.2 (BR-12, P-136, P-237): an out-of-date validated, signed or uploaded item is a CRITICAL "out of date" line on its
@@ -564,12 +590,12 @@ export class CasePrepare {
       if (!i || i.state !== "out_of_date" || ("channel" in i && i.channel === "ONLINE")) return null;
       // C9.5 (BR-6): out of date because of the release: the release's words, keyed by the pin revision (a pass covers it
       // until the next move), never a fact.
-      if ("release_out_of_date" in i && i.release_out_of_date) return { fact: "the release", since: pin.pinnedAt.toISOString(), key: `release|${pin.revision}`, words: "reason" in i ? String(i.reason) : undefined };
+      if ("release_out_of_date" in i && i.release_out_of_date) return { fact: "the release", since: onOf(i.subject).pinnedAt.toISOString(), key: `release|${onOf(i.subject).revision}`, words: "reason" in i ? String(i.reason) : undefined };
       const cs = (i as { changes?: ChangeRow[] }).changes ?? [];
       // bot review on #926: the warning's identity is every change with its value now (a pass never covers a later change);
       // its date is the latest change's.
       // A repeating group's state now is in it too (bot review on #926: a group-only change has no fact change to name).
-      const groupsNow = "form" in i && i.form ? groupFacts(view, i.form, i.subject) : [];
+      const groupsNow = "form" in i && i.form ? groupFacts(viewOf(i.subject), i.form, i.subject) : [];
       const key = markKey(cs, groupsNow);
       const since = cs.map((x) => x.at).filter((x): x is string => !!x).sort().at(-1) ?? today.toISOString();
       return { fact: cs.length ? `${cs[0].label}${cs.length > 1 ? ` and ${cs.length - 1} more` : ""}` : "a fact it reads", since, key };
@@ -590,12 +616,14 @@ export class CasePrepare {
     // change warn, naming what it changes (passable with a reason, never a block).
     const st = { people, answers, rows, groups: groupAnswers }, forTouch = filings.map((f) => ({ id: f.id, people: f.applicants.map((a) => a.subject) }));
     const prev = pins[1];
+    // QA-1241: a move made after a filing was recorded as submitted never reaches it: its review is judged against the
+    // moves up to the pin it stays on.
     // Review m4 (round 1): every move made after the review counts, not only the newest: a review withdrawn by one move
     // never comes back with a later move that leaves its filing alone. Moves are read newest first (pins is ordered).
     const movedTouch = new Map<number, Map<string, string[]>>();
     const touchedBy = (k: number) => { if (!movedTouch.has(k)) { const to = pins[k], from = pins[k + 1]; movedTouch.set(k, touchedFilings(diffOf(from.id, from.snapshot, to.id, to.snapshot), caseInputs(from.snapshot, to.snapshot, own!.combinationKey, st, today, true), forTouch, { to: to.label })); } return movedTouch.get(k)!; };
     const reviewAfterMove = prev ? (filing: string, reviewedAt: Date) => {
-      for (let k = 0; k < pins.length - 1 && pins[k].pinnedAt.getTime() >= reviewedAt.getTime(); k++) {
+      for (let k = heldFiling.get(filing)?.index ?? 0; k < pins.length - 1 && pins[k].pinnedAt.getTime() >= reviewedAt.getTime(); k++) {
         const t = touchedBy(k).get(filing) ?? [];
         if (!reviewCounts({ hashEqual: true, reviewedAt, pinnedAt: pins[k].pinnedAt, revision: pins[k].revision, touched: t.length > 0 }))
           return `The case moved to ${pins[k].label}, which changes this filing (${t.slice(0, 2).join("; ")}${t.length > 2 ? ` and ${t.length - 2} more` : ""})`;
@@ -617,12 +645,14 @@ export class CasePrepare {
         if (!newest.has(`${x.formNumber}|${x.subjectId}`)) newest.set(`${x.formNumber}|${x.subjectId}`, x);
       for (const i of items) {
         if (i.kind !== "form" || !("form" in i) || !i.form || i.state === "out_of_date") continue;
-        const x = newest.get(`${i.form}|${i.subject}`), old = x && x.configReleaseId !== pin.configReleaseId ? pins.find((p) => p.id === x.configReleaseId) : undefined;
-        let note = old ? draftNote(diffOf(old.id, old.snapshot, pin.configReleaseId, relSnap).forms.get(i.form), { from: old.label, to: curLabel }) : null;
+        // QA-1241: on a submitted filing that stays on an earlier pin, the marks are those of the moves up to that pin.
+        const on = onOf(i.subject), before = pins[on.index + 1];
+        const x = newest.get(`${i.form}|${i.subject}`), old = x && x.configReleaseId !== on.id ? pins.slice(on.index + 1).find((p) => p.id === x.configReleaseId) : undefined;
+        let note = old ? draftNote(diffOf(old.id, old.snapshot, on.id, on.snapshot).forms.get(i.form), { from: old.label, to: on.label }) : null;
         // Review m3 (round 1): sections entered in the portal before the move, on a form the move changed, are marked by
         // the release too (no fact lines, no Undo; the entries themselves are never changed).
-        const entered = "channel" in i && i.channel === "ONLINE" ? (enteredBy.get(i.id) ?? []).filter((e) => e.enteredAt.getTime() < pin.pinnedAt.getTime()) : [];
-        if (!note && entered.length) note = releaseOutOfDate(diffOf(prev.id, prev.snapshot, pin.configReleaseId, relSnap).forms.get(i.form), { from: prev.label, to: curLabel }, "entry in the IRCC account");
+        const entered = "channel" in i && i.channel === "ONLINE" ? (enteredBy.get(i.id) ?? []).filter((e) => !!before && e.enteredAt.getTime() < on.pinnedAt.getTime()) : [];
+        if (!note && entered.length) note = releaseOutOfDate(diffOf(before.id, before.snapshot, on.id, on.snapshot).forms.get(i.form), { from: before.label, to: on.label }, "entry in the IRCC account");
         if (note) Object.assign(i, { release_note: note, ...(entered.length && !old ? { release_out_of_date_entered: true } : {}) });
       }
     }
@@ -633,21 +663,23 @@ export class CasePrepare {
     // newest copy per form and person is picked first, and only those copies' results are read.
     const askedAs = new Map(view.sections.flatMap((x) => x.questions).map((q) => [q.fact, q.label]));
     const newestCopy = new Map<string, string>();
-    for (const x of await this.db.formInstance.findMany({ where: { caseId: c.id, status: "GENERATED", configReleaseId: pin.configReleaseId }, orderBy: [{ createdAt: "desc" }, { id: "asc" }], select: { id: true, formNumber: true, subjectId: true } }))
-      if (!newestCopy.has(`${x.formNumber}|${x.subjectId}`)) newestCopy.set(`${x.formNumber}|${x.subjectId}`, x.id);
+    // QA-1241: "this release" is, per person, the one their filing is on (a submitted filing's own pin).
+    for (const x of await this.db.formInstance.findMany({ where: { caseId: c.id, status: "GENERATED", configReleaseId: { in: [pin.configReleaseId, ...heldByRelease.keys()] } }, orderBy: [{ createdAt: "desc" }, { id: "asc" }], select: { id: true, formNumber: true, subjectId: true, configReleaseId: true } }))
+      if (x.configReleaseId === releaseIdOf(x.subjectId) && !newestCopy.has(`${x.formNumber}|${x.subjectId}`)) newestCopy.set(`${x.formNumber}|${x.subjectId}`, x.id);
     const handOf = new Map<string, { copy: string; box: string; label: string; why: string; caption?: string | null }[]>();
     // Breaker M3: each box's own caption from the form's field list, read once a form. Devin on #1331: the field list of the
     // PDF edition the copy was filled on: the copies here are this release's, and the fill takes pdfMapInUse (P-32), so
     // the same map is read here, never simply the first edition listed.
     const captionsOf = new Map<string, Map<string, string>>();
-    const captionOf = (form: string, box: string) => {
-      if (!captionsOf.has(form)) { const file = pdfMapInUse(s.field_maps as FieldMap[], form)?.inventory_file; captionsOf.set(form, new Map((file ? inventoryOf(file)?.fields ?? [] : []).flatMap((x) => (x.data_path && x.caption ? [[x.data_path, x.caption] as [string, string]] : [])))); }
-      return captionsOf.get(form)!.get(box) ?? null;
+    const captionOf = (form: string, box: string, subject: string) => {
+      const key = `${releaseIdOf(subject)}|${form}`;
+      if (!captionsOf.has(key)) { const file = pdfMapInUse(sOf(subject).field_maps as FieldMap[], form)?.inventory_file; captionsOf.set(key, new Map((file ? inventoryOf(file)?.fields ?? [] : []).flatMap((x) => (x.data_path && x.caption ? [[x.data_path, x.caption] as [string, string]] : [])))); }
+      return captionsOf.get(key)!.get(box) ?? null;
     };
     for (const x of newestCopy.size ? await this.db.formInstance.findMany({ where: { id: { in: [...newestCopy.values()] } }, select: { id: true, formNumber: true, subjectId: true, resultJson: true, snapshot: { select: { factsJson: true } } } }) : []) {
-      if (copyNotForFiling(s, x)) continue;
+      if (copyNotForFiling(sOf(x.subjectId), x)) continue;
       const boxes = ((x.resultJson as { boxes?: { box: string; fact: string | null; result: string; why: string | null }[] } | null)?.boxes ?? []);
-      handOf.set(`${x.formNumber}|${x.subjectId}`, boxes.filter((b) => b.result === "by hand").map((b) => ({ copy: x.id, box: b.box, label: (b.fact && askedAs.get(b.fact)) || "A form field", why: plainWhy(b.why), caption: captionOf(x.formNumber, b.box) })));
+      handOf.set(`${x.formNumber}|${x.subjectId}`, boxes.filter((b) => b.result === "by hand").map((b) => ({ copy: x.id, box: b.box, label: (b.fact && askedAs.get(b.fact)) || "A form field", why: plainWhy(b.why, (f) => askedAs.get(f)), caption: captionOf(x.formNumber, b.box, x.subjectId) })));
     }
     // B162 (review M1, m2; breaker M1, M2 on #1344): the newest copy for filing of each form for each person, made on any
     // release of the case (a move never takes a made copy away; C9.5 BR-4), a newer "Copy, not for filing" never hiding
@@ -658,11 +690,11 @@ export class CasePrepare {
     const forFiling = new Map<string, { id: string; hash: string; groups: GroupFact[] | null }>();
     for (const x of copyRows) {
       const k = `${x.form_number}|${x.subject_id}`;
-      if (forFiling.has(k) || copyNotForFiling(s, { formNumber: x.form_number, resultJson: x.not_for_filing === null ? null : { not_for_filing: x.not_for_filing }, snapshot: { factsJson: x.channel ? { channel: x.channel } : null } })) continue;
+      if (forFiling.has(k) || copyNotForFiling(sOf(x.subject_id), { formNumber: x.form_number, resultJson: x.not_for_filing === null ? null : { not_for_filing: x.not_for_filing }, snapshot: { factsJson: x.channel ? { channel: x.channel } : null } })) continue;
       forFiling.set(k, { id: x.id, hash: x.input_hash, groups: x.groups });
     }
     // Devin on #1344: current only when the facts and the repeating groups it reads are both unchanged (copyStateOf).
-    const copyOf = (form: string, subject: string) => copyStateOf(forFiling.get(`${form}|${subject}`), { hash: inputHash(covOf(form, subject)?.facts ?? []), groups: groupFacts(view, form, subject) }, pin.configReleaseId);
+    const copyOf = (form: string, subject: string) => copyStateOf(forFiling.get(`${form}|${subject}`), { hash: inputHash(covOf(form, subject)?.facts ?? []), groups: groupFacts(viewOf(subject), form, subject) }, releaseIdOf(subject));
     // Breaker N1 (#861 round 2): the confirmed values the form writes, and every fact it still waits for with its
     // answer as given now (an unconfirmed change is a change the representative did not review).
     // C9.5 build discovery: the answers are read with no order (runtime.ts `state`), so two reads could list the same
@@ -678,14 +710,17 @@ export class CasePrepare {
       const ask = l.missing.filter((m) => !m.answered).map((m) => m.question);
       return filing ? [{ subject: p.subject, person: p.label, filing, document_type: l.document.key, label: l.label, required: false, never_waivable: true, waiting: ask.length ? ask.join(", ") : "the questions its condition reads" }] : [];
     }));
-    const flagWarn = await flagWarningsOf(this.db, people.map((p) => p.subjectId), (s as { document_types?: { key: string; name: string }[] }).document_types ?? []); // CS-D7 (4)
+    // CS-D7 (4); SA1B-VALIDITY (2), (3): each person's filing's target filing date and the requested end of stay.
+    const flagWarn = await flagWarningsOf(this.db, people.map((p) => p.subjectId), (s as { document_types?: { key: string; name: string }[] }).document_types ?? [],
+      { filings: await filingsOfCase(this.db, c.id), stayOf: (f) => stayOf(clean, f, people.find((p) => p.role === "case")?.subjectId) });
+    const warnsOf = (filing: string, subject: string, type: string) => [...(flagWarn.get(`${subject}|${type}`) ?? []), ...(flagWarn.get(filingKey(filing, subject, type)) ?? [])];
     const readiness = await readinessOfCase(this.db, { workspaceId: c.workspaceId, caseId: c.id, filings: filings.map((f) => f.id), forms: formItems, reviewAfterMove, releaseUpdate,
       byHand: (form, subject) => handOf.get(`${form}|${subject}`) ?? [],
       copy: copyOf,
-      documents: docItems.map((d) => ({ subject: d.subject, person: d.person, filing: d.filing, item: d.id, document_type: d.document_type, label: d.label, ...(flagWarn.get(`${d.subject}|${d.document_type}`)?.length ? { flag_warnings: flagWarn.get(`${d.subject}|${d.document_type}`) } : {}), required: docLine(d.subject, d.document_type)?.required ?? true, never_waivable: docLine(d.subject, d.document_type)?.never_waivable ?? false, ...(docLine(d.subject, d.document_type)?.never_if?.length ? { waiting: docLine(d.subject, d.document_type)!.never_if!.join(", ") } : {}) }) as ReadinessInputs["documents"][number]).concat(waitingNever), // M3-S4
+      documents: docItems.map((d) => ({ subject: d.subject, person: d.person, filing: d.filing, item: d.id, document_type: d.document_type, label: d.label, ...(warnsOf(d.filing, d.subject, d.document_type).length ? { flag_warnings: warnsOf(d.filing, d.subject, d.document_type) } : {}), required: docLine(d.subject, d.document_type)?.required ?? true, never_waivable: docLine(d.subject, d.document_type)?.never_waivable ?? false, ...(docLine(d.subject, d.document_type)?.never_if?.length ? { waiting: docLine(d.subject, d.document_type)!.never_if!.join(", ") } : {}) }) as ReadinessInputs["documents"][number]).concat(waitingNever), // M3-S4
       factsOf: (form, subject) => formReady(form, subject),
       // C7.9 (P-242): the must-verify facts this form writes from an unchecked client-given value.
-      unverifiedOf: (form, subject) => unverifiedOf(s, answers, covOf(form, subject)?.facts ?? [], reading), /* PL-1: the one coverage per form and person */ owesFact: (fact, subject) => (subject !== REPRESENTATIVE && isClientField(s, fact) ? "client" : "staff"), // B107: the representative's facts are the firm record's
+      unverifiedOf: (form, subject) => unverifiedOf(sOf(subject), answers, covOf(form, subject)?.facts ?? [], reading), /* PL-1: the one coverage per form and person */ owesFact: (fact, subject) => (subject !== REPRESENTATIVE && isClientField(s, fact) ? "client" : "staff"), // B107: the representative's facts are the firm record's
       validatedCurrent: (form, subject) => !!paperValidated(form, subject)?.current, validatedSha, scanned: (item) => !!stepsOf.get(item)?.scan_received,
       editionOf, enteredStale: staleOf, barcode: isBarcodeForm, factsHash: formHash, today });
     // C8.3 (B144, B2): each form's facts for the review's freeze and stamp, from this very pass.
@@ -718,7 +753,7 @@ export class CasePrepare {
     const questionOf = new Map(view.sections.flatMap((x) => x.questions).map((q) => [q.fact, q.label]));
     const tasks = noWrite ? [] : await recordedOverlay(this.db, { workspaceId: c.workspaceId, caseId: c.id, actor: actor.id, filings, items: items as never, label,
       nowOf: (form, subject) => currentValues(covOf(form, subject)?.boxes ?? []), labelOf: (fact) => questionOf.get(fact) ?? factWords(fact) });
-    return { case_id: c.id, reference: caseName(c), release_version: pin.release.version, derived: true, combination: own!.combinationKey, portal: account, portal_words: account ? `Filed ${filedThrough(account)}: set by the combination, not on the case` : null,
+    return { case_id: c.id, reference: caseName(c), case_number: c.caseNumber /* F-10 (QA-1305) */, release_version: pin.release.version, derived: true, combination: own!.combinationKey, portal: account, portal_words: account ? `Filed ${filedThrough(account)}: set by the combination, not on the case` : null,
       // #325's list of people with no filing, each with the reason (kept for its readers and tests).
       not_filing: done.not_filing,
       people: peopleView, filings, groups, items: toFill, waiting, not_needed: notNeeded, fees, stage1, readiness: readiness.map(({ figure: _f, ...x }) => ({ ...x, pin_revision: pin.revision })),
@@ -940,7 +975,9 @@ function sheetOf(item: { itemKey: string; subjectId: string }, s: ReturnType<Run
   const qs = view.sections.flatMap((x) => x.questions), filing = people.find((p) => p.role === "case")?.subjectId;
   const vouch = (subject: string, fact: string) => view.sections.find((x) => x.subjectId === subject && x.group?.none_apply?.value && x.questions.some((q) => q.fact === fact))?.group?.none_apply
     ?? (() => { const g = gateOf(s.placements as GatePlacement[], fact); const a = g ? qs.find((q) => q.subjectId === subject && q.fact === g)?.answer : null; return a?.value === false ? a : null; })();
-  const origin = (subject: string, fact: string) => { const a = answers.find((x) => x.subjectId === subject && x.field === fact); if (a) return a.origin?.channel ?? a.channel; const v = vouch(subject, fact); return v?.answered?.channel ?? v?.channel; };
+  // QA-348, QA-379: an application fact ("case") reads the case subject's answer; a value kept from a document names it.
+  const own = originOf(answers, filing);
+  const origin = (subject: string, fact: string) => { const o = own(subject, fact); if (o !== undefined) return o; const v = vouch(subject === "case" ? filing ?? subject : subject, fact); return v?.answered?.channel ?? v?.channel; };
   const layout = layoutOf(item.itemKey, s, parts) ?? { basis: "pdf_twin" as const, sections: {} };
   // P-411 (B150 review M2): the officer types from this sheet, so each answer carries who gave it and whether it is still to confirm.
   const markOf = (about: string, fact: string, row: number | null) => {
@@ -1002,6 +1039,7 @@ const withRevision = (v: string, revision: number) => (revision > 1 ? `${v}~r${r
 export { busyWords } from "./busy.ts";
 import { busyWords } from "./busy.ts";
 import { flagWarningsOf } from "./case-document-flags.ts"; // CS-D7 (4)
+import { filingKey, filingsOfCase, stayOf } from "./document-validity.ts"; // SA1B-VALIDITY
 /** The version of a set of current filings and items (the same rule for the view and for a write's check). */
 function versionOf(filings: { id: string; submissionGroupId: string }[], items: { id: string; channel?: string | null; version: number }[]) {
   const groups = [...new Set(filings.map((f) => f.submissionGroupId))].map((id) => ({ id, filings: filings.filter((f) => f.submissionGroupId === id).map((f) => f.id) }));

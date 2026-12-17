@@ -109,11 +109,11 @@ export function ShareDialog({ personId, name, run, gone, standing, mayReview, wh
           {/* Round 3 I1: the staff screen's outcome words (P-236) are not the client copy's (the template's): this line names
               no outcome, so the client's word is read only in the preview below, from the copy itself. */}
           <p className="text-xs text-text-muted" data-share-preview-line>The copy {name} will receive, as it will be stored: the outcome in plain words, the rules it rests on, and the disclaimer.</p>
-          {preview.isPending ? <div aria-busy="true" aria-label="Loading the preview" data-share-preview-loading className="h-64 animate-pulse rounded-md bg-surface-sunken" />
+          {preview.isPending ? <div aria-busy="true" aria-label="Loading the preview" data-share-preview-loading className="h-64 animate-pulse rounded-lg bg-surface-sunken" />
             : preview.isError ? <Notice tone="danger" title={preview.error.message} action={<Button variant="link" size="sm" onClick={() => preview.refetch()}>Try again</Button>} />
               : preview.data.pdf ? <>
                 {/* Breaker m8 (challenge M4): a phone draws no PDF in a frame; below 640 px the link alone is shown. */}
-                <iframe title="Preview of the client copy" src={preview.data.url} data-share-preview className="hidden h-[28rem] w-full rounded-md border border-border bg-white sm:block" />
+                <iframe title="Preview of the client copy" src={preview.data.url} data-share-preview className="hidden h-[28rem] w-full rounded-lg border border-border bg-white sm:block" />
                 <NewTabLink href={preview.data.url} said reason="file beside the app: the client copy's PDF, read beside the open share dialog" className="text-sm no-underline hover:underline" data-share-preview-open>Open the preview in a new tab</NewTabLink>
               </>
                 : <a href={preview.data.url} download="client-copy-preview.docx" className="text-sm text-text-link hover:underline" data-share-preview-word>Download the preview (Word: no PDF converter here)</a>}

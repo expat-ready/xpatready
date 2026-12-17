@@ -43,6 +43,8 @@ await main("C6.4", "Documents panel on the case page (screen, 1440 px)", async (
     const menuOf = async (lineId: string) => { await page.locator(`[data-line="${lineId}"] [data-line-menu]`).click(); const items = await page.locator("[data-action]").evaluateAll((e) => e.map((x) => x.getAttribute("data-action"))); return items; };
     const closeMenu = () => page.keyboard.press("Escape");
     const lineState = async (lineId: string) => (await page.locator(`[data-line="${lineId}"]`).getAttribute("data-state")) ?? "";
+    // AG9-REQUEST (#6571): "Request…" opens the due-date dialog; the firm's default date is kept and confirmed.
+    const confirmRequest = async () => { await page.locator("[data-request-save]").click(); };
     const waitState = async (lineId: string, state: string) => { await page.locator(`[data-line="${lineId}"][data-state="${state}"]`).waitFor({ timeout: 15_000 }); };
 
     // 31. The groups and lines are the API's; a person not travelling shows that nothing is asked of them.
@@ -66,7 +68,7 @@ await main("C6.4", "Documents panel on the case page (screen, 1440 px)", async (
     const first = api.people.flatMap((p) => p.lines).find((l) => l.state === "not_requested")!;
     let items = await menuOf(first.id);
     const offered = items.includes("request") && items.includes("upload") && items.includes("not-applicable");
-    await page.locator("[data-action=request]").click();
+    await page.locator("[data-action=request]").click(); await confirmRequest();
     await waitState(first.id, "requested");
     items = await menuOf(first.id); await closeMenu();
     const after = (await list()).people.flatMap((p) => p.lines).find((l) => l.id === first.id);
@@ -106,13 +108,13 @@ await main("C6.4", "Documents panel on the case page (screen, 1440 px)", async (
     const fourth = (await list()).people.flatMap((p) => p.lines).find((l) => l.state === "not_requested")!;
     await open();
     await call("POST", `/runtime/checklist-lines/${fourth.id}/request`, {}, officer); // someone else asks for it meanwhile
-    await menuOf(fourth.id); await page.locator("[data-action=request]").click();
+    await menuOf(fourth.id); await page.locator("[data-action=request]").click(); await confirmRequest();
     const err36 = page.locator(`[data-line="${fourth.id}"] [data-line-error]`);
     await err36.waitFor({ timeout: 15_000 });
     await waitState(fourth.id, "requested");
     ok("C6.4-36 pass: a line changed after the panel loaded: the click shows the API's words (changed after you opened it) and the list reloads to the state now", /changed after you opened it/.test((await err36.textContent()) ?? ""), await err36.textContent());
     const fifth = (await list()).people.flatMap((p) => p.lines).find((l) => l.state === "not_requested");
-    if (fifth) { await open(); await menuOf(fifth.id); await page.locator("[data-action=request]").click(); await waitState(fifth.id, "requested"); }
+    if (fifth) { await open(); await menuOf(fifth.id); await page.locator("[data-action=request]").click(); await confirmRequest(); await waitState(fifth.id, "requested"); }
     ok("C6.4-36 fail: with no change in between, the same click shows no error", !!fifth && (await page.locator(`[data-line="${fifth.id}"] [data-line-error]`).count()) === 0);
 
     // 37. Answering a waiting line's question in the Agent view moves the line on the panel as the API moves it, no reload.
@@ -196,7 +198,13 @@ await main("C6.4", "Documents panel on the case page (screen, 1440 px)", async (
     if (sixth) {
       await page.locator(`[data-line="${sixth.id}"] [data-line-menu]`).focus(); // the starting point; everything after is keys
       await page.keyboard.press("Enter"); await page.locator("[data-action]").first().waitFor({ timeout: 10_000 });
-      await pick("request"); await waitState(sixth.id, "requested");
+      await pick("request");
+      // AG9-REQUEST: keys only through the due-date dialog: Tab to its Request button (the default date kept), then Enter.
+      await page.locator("[data-request-save]").waitFor({ timeout: 10_000 });
+      for (let i = 0; i < 8 && !(await page.evaluate(() => document.activeElement?.hasAttribute("data-request-save") ?? false)); i++) await page.keyboard.press("Tab");
+      // Fresh review N-1 on #6571: never press Enter on whatever else holds focus (it would read as the 15 s state timeout).
+      if (!(await page.evaluate(() => document.activeElement?.hasAttribute("data-request-save") ?? false))) throw new Error("C6.4-38: Tab never reached the due-date dialog's Request button");
+      await page.keyboard.press("Enter"); await waitState(sixth.id, "requested");
       focusAfter.request = await onTrigger(sixth.id);
       await page.keyboard.press("Enter"); await page.locator("[data-action]").first().waitFor({ timeout: 10_000 });
       await pick("not-applicable"); await page.locator("[data-na-reason]").waitFor({ timeout: 10_000 });

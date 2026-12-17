@@ -27,7 +27,7 @@ export function stepTip(a: NextAction): string | null {
 }
 /** A next step's words, with the team's AI mark when AI acts. */
 export function StepLabel({ a }: { a: NextAction }) {
-  return <>{AI_STEPS.includes(a.kind) ? <Sparkles className="size-3.5 shrink-0 text-[#6d28d9] dark:text-[#c4b5fd]" aria-label="AI step:" /> : null}{a.label}</>;
+  return <>{AI_STEPS.includes(a.kind) ? <Sparkles className="size-3.5 shrink-0 text-text-ai" aria-label="AI step:" /> : null}{a.label}</>;
 }
 /** Wraps the step's button in its tooltip (keyboard: the button is the focusable trigger). */
 export function StepTip({ a, children }: { a: NextAction | null; children: React.ReactElement }) {

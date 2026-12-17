@@ -97,7 +97,9 @@ class StudioController {
   // offers them by name (age, days until expiry) instead of asking for a key.
   @ConfigRead() @Get("library/derived") derived() { return this.s.derivedValues(); }
   @ConfigRead() @Post("conditions/check") check(@Body() b: any) { return this.s.checkCondition(b); }
-  @CaseRead() @Get("releases") releases(@Query("combination") c?: string) { return this.s.releases(c); }
+  // QA-188 (the tech lead's ruling on #720): a client gets 403 on the releases (author, submitter and approver names);
+  // case staff keep it (Open a case reads it), and so do the configuration people.
+  @CaseRead() @Get("releases") releases(@Headers("x-actor") a: H, @Query("combination") c?: string) { if (a && actorOf(a).area === "client") throw new HttpException("Releases are for the firm's staff.", 403); return this.s.releases(c); }
   // Runtime R1a FIX (review Must 1): the activity feed holds case events, so only configuration people and the case
   // officer read it; a client or an unknown caller is refused (STANDARDS §6 deny by default).
   @CaseRead() @Get("activity") activity(@Headers("x-actor") a: H) { const actor = actorOf(a); if (!(actor.duties as readonly string[]).some((d) => d === "review" || d === "case")) throw new HttpException("Activity is for staff.", 403); return this.s.activity(200, (actor.duties as readonly string[]).includes("review") ? null : firmKeyOfActor(actor) ?? "none"); }
@@ -177,12 +179,27 @@ class ProgramsController {
 /** Every error reaches the person as RFC 9457 Problem Details (type, title, status, detail, field errors) with
  *  `message` kept for the older screens. A database rule that refuses a write (a duplicate, a level trigger) is a 409
  *  with a plain reason, never a server error. */
+/** QA-282: a person who opens an API address in the browser (a file's address, a bookmark) while signed out gets a page in
+ *  words with the way on, never the 401's raw JSON. Only a GET that asks for a page first (a browser's Accept: text/html);
+ *  the app's own calls (fetch: any type, or JSON) keep the problem answer. The page names no route and no detail. */
+const opensAsPage = (req: { method?: string; accepts?: (types: string[]) => string | false } | undefined) => req?.method === "GET" && typeof req?.accepts === "function" && req.accepts(["application/json", "application/problem+json", "text/html"]) === "text/html";
+/** Review Nit 2, break B2: the page says the answer's own words (escaped), and offers the staff Sign in only on a staff
+ *  address: a client's portal or link address, or a public one, never sends a client to a sign-in they have no account for. */
+const CLIENT_SIDE = /^\/api\/(portal|link|public|client|sign|pay)(\/|$)/i;
+const escapeHtml = (t: string) => t.replace(/[&<>"']/g, (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[ch]!);
+const signInPage = (detail: string, path: string) => `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Sign in to open this</title>
+<style>body{font-family:system-ui,sans-serif;max-width:36rem;margin:4rem auto;padding:0 1rem;line-height:1.5;color:#1f2937}a{color:#1d4ed8}</style></head>
+<body><main><h1>Sign in to open this</h1><p>${escapeHtml(detail.slice(0, 400))}</p>
+${CLIENT_SIDE.test(path) ? "<p>Open it again from the link or page you were given.</p>" : `<p>This address opens only for a person who is signed in. Sign in, then open it again from the page that links to it.</p>
+<p><a href="/sign-in">Sign in</a></p>`}</main></body></html>`;
+
 @Catch()
 class ProblemErrors implements ExceptionFilter {
   catch(e: any, host: ArgumentsHost) {
-    const res = host.switchToHttp().getResponse();
+    const res = host.switchToHttp().getResponse(), req = host.switchToHttp().getRequest();
     const send = (status: number, title: string, detail: string, extra: Record<string, unknown> = {}) =>
-      res.status(status).type("application/problem+json").json({ type: extra.type ?? `https://expatready.local/problems/${status}`, title, status, detail, message: detail, ...extra });
+      status === 401 && opensAsPage(req) ? res.status(401).type("text/html").send(signInPage(detail, String(req?.path ?? "")))   // QA-282: an address opened in a browser
+        : res.status(status).type("application/problem+json").json({ type: extra.type ?? `https://expatready.local/problems/${status}`, title, status, detail, message: detail, ...extra });
     if (e instanceof HttpException) {
       const body = e.getResponse() as any, status = e.getStatus();
       // Upload limits fire before the intake sees the files (break m9): say which limit, in plain words.
@@ -242,7 +259,7 @@ async function main() {
   await registerFeatures(AppModule);
   await (await import("./platform/identity/sample-seed.ts")).seedSampleOnStart(); await (await import("./firms.ts")).fillCaseFirmIdsOnStart();   // P-571 (2), PF-4: PF-3's Sample seed after migrations, only with PLATFORM_SAMPLE_SEED=on (default off; never in production); CS-W1 (breaker M1): then the cases made before the seed get their platform firm
   const app = await NestFactory.create<NestExpressApplication>(AppModule, { logger: ["error", "warn"] });
-  (await import("./platform/http/security-headers.ts")).securityHeaders(app, { local: !(await import("./demo-off.ts")).offLocal(), indexHtml: join(STUDIO, "web", "dist", "index.html") });   // DD-1a (P-947; SEC-2a, SEC-2b): CSP with frame-ancestors on every answer, HSTS off a local copy; first, so every answer below carries them
+  (await import("./platform/http/security-headers.ts")).securityHeaders(app, { local: !(await import("./demo-off.ts")).offLocal(), indexHtml: join(STUDIO, "web", "dist", "index.html"), signerOrigin: (await import("./features/front-office-signing.ts")).signerFrameOrigin() });   // DD-1a (P-947; SEC-2a, SEC-2b, SEC-2c): CSP with frame-ancestors on every answer, frame-src only the bound signing page, HSTS off a local copy; first, so every answer below carries them
   (await import("./platform/observability/hook.ts")).observe(app); // PF-23: one JSON logger with redaction, request lines and metrics (NFR5-14, BR-16)
   (await import("./demo-off.ts")).demoOff(app);   // DEMO-OFF (Lead 43 on #5518): off a local copy every /api/demo/* route is a bare 404, before any parser or guard
   (await import("./front-office/sales/public.ts")).publicFormBodyLimit(app);   // FO-2 (AG-2-49 rule 2): the web form's 32 KB, before the app-wide parser (Lead B's OK on #1813; the release holder's asked)

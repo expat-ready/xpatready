@@ -121,6 +121,9 @@ export async function applyTrust(tx: Tx, audit: AuditPort<Tx>, a: ApplyArgs): Pr
   // Review m4: what was read before the locks (party, case) is read again under them; a draft changed in between is refused.
   if (row.person_id !== inv.person_id || row.company_id !== inv.company_id || row.case_id !== inv.case_id) refuse("CHANGED", `This invoice changed while it was being paid from trust: try again.${not}`);
   const before = (await invoiceFacts(tx, a.firmId, a.invoiceId, a.today))!, cur = inv.currency;
+  // CONNECT-DISPUTES-REFUNDS (break M4; round 2 R2-M1): trust money never pays an invoice whose card payment the bank holds,
+  // whatever its status word reads ("Written off" outranks "Disputed").
+  if (before.openDisputeMinor > 0) refuse("DISPUTED", `${row.number} has a card payment disputed by the card holder's bank: trust can pay it once the dispute closes.${not}`);
   const h = await held(tx, a.firmId, payer, cur, caseId);
   if (a.amountMinor > h.available) refuse("NOT_AVAILABLE", `Only ${cur} ${MONEY(h.available)} is available.${a.atIssue ? not : ""}`, { availableMinor: h.available });
   const due = Math.max(0, before.view.dueMinor);

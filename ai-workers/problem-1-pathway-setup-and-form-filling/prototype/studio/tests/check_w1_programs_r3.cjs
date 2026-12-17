@@ -1,4 +1,4 @@
-// W1-visual-system round 3, R3b: Immigration programs' top (P-128 (4)(5); board W1-visual-system/design/
+// W1-visual-system round 3, R3b: Content' top (P-128 (4)(5); board W1-visual-system/design/
 // draft-r3-immigration-programs-top.html option P2), walked in a real browser at 1440 and 1024 px. The filter bar is the
 // same pattern as Program structure: Pathway chips with counts and need you, Program, Status, Needs you, active-filter
 // chips and Clear all, kept in the address. "Add combination" opens the one "Add to Program structure" pop-up here,
@@ -66,7 +66,7 @@ const step = (name, ok, detail) => { ok ? pass++ : fail++; console.log(`${ok ? "
   const chipCounts = await p.locator("[data-pathway-chip]").evaluateAll((a) => a.map((x) => `${x.getAttribute("data-pathway-chip")}:${x.querySelector("[data-count]")?.textContent}:${parseInt(x.querySelector("[data-need]")?.textContent ?? "0", 10)}`));
   const want = ["all:" + cat.rows.filter((r) => !r.retired).length + ":" + needsYou, ...cat.sections.map((s) => `${s.pathwayKey}:${s.combinations}:${s.needs}`)];
   step("C11.10 R3-6: the chips' counts and need-you counts are the catalogue's", JSON.stringify(chipCounts) === JSON.stringify(want), `${chipCounts.join(" ")} vs ${want.join(" ")}`);
-  step("C11.10 R3-6: Needs you shows how many wait on a person", (await p.locator("[data-needs-you]").innerText()).replace(/\s+/g, " ").trim() === `Needs you ${needsYou}`, await p.locator("[data-needs-you]").innerText());
+  step("C11.10 R3-6: Needs you shows how many wait on a person", (await p.locator("[data-needs-you]").innerText()).replace(/\s+/g, " ").trim() === `Needs you ${needsYou} combination${needsYou === 1 ? "" : "s"}`, await p.locator("[data-needs-you]").innerText());
   await state("filter-bar");
   await p.locator("[data-needs-you]").click();
   await p.waitForFunction((k) => document.querySelectorAll("article[data-node]").length === k, needsYou, { timeout: 8000 }).catch(() => undefined);

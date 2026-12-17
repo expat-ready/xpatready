@@ -1,0 +1,15 @@
+NOTE  setup_vv_m3.ts exited non-zero (expected while M3-0, M3-8 are not built): Command failed: ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/node_modules/.bin/tsx --tsconfig ai-workers/problem-1-pathway-setup-and-f
+PASS  QA-1143: person.education_province_state offers names (Ontario, Yukon), no two-letter code
+PASS  QA-1143: person.education_province_state keeps the form's code as the answer's key
+PASS  QA-1143: person.occupation_province_state offers names (Ontario, Yukon), no two-letter code
+PASS  QA-1143: person.occupation_province_state keeps the form's code as the answer's key
+PASS  QA-1142: a residence status from 2015-01-01 to 2001-01-01 is flagged on its end
+PASS  QA-1142: the end's own answer carries the words, so the question shows them
+PASS  QA-1142 control: the end is changed to 2020-01-01
+PASS  QA-1142 control: a residence status from 2015 to 2020 is not flagged
+PASS  QA-1142: the visit that ends before it starts keeps its own check only (one note on its end, not two)
+PASS  QA-238 control: with no note on its sentence, a pick both readings make by the question's key is Ready
+PASS  QA-238: a reading that lists the pick's own sentence as unresolved makes it Check (never Ready), with that note
+PASS  QA-238: a note on another sentence leaves it Ready
+12/12 passed
+c1 exit 0

@@ -101,7 +101,7 @@ let failed = 0;
 try {
   // ---------------------------------------------------------------------------------------------- V1
   const p = await tab(TOFF); const sent = puts(p); await open(p);
-  const entry = p.locator('nav[aria-label="My account"] [data-account-section="/account/video"]');
+  const entry = p.locator('[data-staff-menu] [data-account-section="/account/video"]');
   ok("FO-3v 1b V1 pass: the Case Officer sees the Video entry in My account, once; it needs no key (ACCOUNT_SECTIONS key null)",
     await entry.count() === 1 && ACCOUNT_SECTIONS.filter((s) => s.path === "/account/video" && s.key === null).length === 1
       && await p.getByRole("heading", { level: 1, name: "Video" }).count() === 1 && await p.getByRole("textbox", { name: WORDS.label, exact: true }).count() === 1,

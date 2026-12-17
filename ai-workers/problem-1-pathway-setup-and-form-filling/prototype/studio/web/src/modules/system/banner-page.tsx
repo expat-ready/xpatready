@@ -14,7 +14,7 @@ import { momentWords } from "./contract";
 import { fromLocalBox } from "./privacy/contract";
 import { SystemFrame, useSystemStaff } from "./frame";
 import { systemApi, SystemApiError, useSystemToken } from "./session";
-import { BANNER_MANAGE_KEY, BannerList, blankDraft, COPY, counterWords, draftOf, editBody, MESSAGE_MAX, messageLength, overlapping, publishBody, refusalOf, StaffBanner, yourTime, type Draft } from "./banner-contract";
+import { BANNER_MANAGE_KEY, BannerList, blankDraft, cancelledBeforeStart, COPY, counterWords, draftOf, editBody, MESSAGE_MAX, messageLength, overlapping, publishBody, refusalOf, StaffBanner, yourTime, type Draft } from "./banner-contract";
 
 const SEVERITY_WORDS = { info: "Info", warning: "Warning" } as const;
 const statusWords = (b: StaffBanner) => (b.status === "current" ? "Showing now" : b.status === "scheduled" ? "Scheduled" : "Ended");
@@ -61,14 +61,16 @@ function History({ rows }: { rows: StaffBanner[] }) {
     <div className="max-h-[28rem] overflow-auto" tabIndex={0} role="region" aria-label="History of banners">
       <table className="w-full text-left text-sm" data-banner-history>
         <thead className="text-xs text-text-muted"><tr><th className="py-1 pr-3 font-medium">Window (UTC)</th><th className="py-1 pr-3 font-medium">Severity</th><th className="py-1 pr-3 font-medium">Messages</th><th className="py-1 pr-3 font-medium">Published by</th><th className="py-1 font-medium">Ended</th></tr></thead>
-        <tbody>{rows.map((b) => (
-          <tr key={b.id} className="border-t border-border align-top" data-banner-history-row>
-            <td className="py-2 pr-3 text-xs">{momentWords(b.startAt)} → {momentWords(b.endAt)}<span className="block text-text-muted">{yourTime(b.startAt)} → {yourTime(b.endAt)}</span></td>
+        <tbody>{rows.map((b) => { const never = cancelledBeforeStart(b); return (
+          <tr key={b.id} className="border-t border-border align-top" data-banner-history-row data-banner-cancelled={never || undefined}>
+            <td className="py-2 pr-3 text-xs">{never
+              ? <><span className="font-medium">Cancelled before it started: firms never saw it.</span><span className="block">Was to start {momentWords(b.startAt)}</span><span className="block text-text-muted">{yourTime(b.startAt)}</span></>
+              : <>{momentWords(b.startAt)} → {momentWords(b.endAt)}<span className="block text-text-muted">{yourTime(b.startAt)} → {yourTime(b.endAt)}</span></>}</td>
             <td className="py-2 pr-3"><Severity s={b.severity} /></td>
             <td className="max-w-96 py-2 pr-3 [overflow-wrap:anywhere]"><p lang="en">{b.messageEn}</p><p className="text-text-muted" lang="fr">{b.messageFr}</p></td>
             <td className="py-2 pr-3 text-xs">{b.createdByName}</td>
-            <td className="py-2 text-xs">{b.endedAt ? `${b.endedByName ?? "Our staff"}, ${momentWords(b.endedAt)}` : "Ran to its end"}</td>
-          </tr>))}
+            <td className="py-2 text-xs">{b.endedAt ? `${never ? "Cancelled by " : ""}${b.endedByName ?? "Our staff"}, ${momentWords(b.endedAt)}` : "Ran to its end"}</td>
+          </tr>); })}
         </tbody>
       </table>
     </div>
@@ -218,7 +220,7 @@ function Body() {
   const opener = React.useRef<HTMLElement | null>(null), publishButton = React.useRef<HTMLButtonElement>(null);
   const [said, setSaid] = React.useState("");
   const header = (action: React.ReactNode) => <header className="flex flex-wrap items-start justify-between gap-3">
-    <div><h1 className="text-xl font-semibold">{COPY.title}</h1><p className="mt-1 text-sm text-text-muted">{COPY.lead}</p></div>{action}</header>;
+    <div><h1 className="text-2xl font-semibold">{COPY.title}</h1><p className="mt-1 text-sm text-text-muted">{COPY.lead}</p></div>{action}</header>;
   if (!allowed) return <>{header(null)}<Notice tone="warn"><span data-not-yours="/system/banner">{COPY.notYours}</span></Notice></>;
   if (q.isError) return <>{header(null)}<Notice tone="danger" title={COPY.readFailed} action={<Button variant="outline" size="sm" onClick={() => void q.refetch()}>Retry</Button>}>
     <span data-banner-read-error>{q.error instanceof SystemApiError ? q.error.message : ""}</span></Notice></>;

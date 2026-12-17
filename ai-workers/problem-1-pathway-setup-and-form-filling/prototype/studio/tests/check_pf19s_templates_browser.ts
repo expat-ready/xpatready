@@ -37,6 +37,7 @@ import { ACCOUNT_SECTIONS, visibleSections } from "../web/src/modules/platform/a
 import { insertField } from "../web/src/modules/platform/messages/templates/contract.ts";
 import { client, recorder } from "./runtime/api.ts";
 import launchLib from "../acceptance/lib/launch-options.cjs";
+import { sectionMenuHas } from "./lib/settings-hub.ts";   // ADOPT-13: the firm entries sit in the settings hub
 const { default: AxeBuilder } = createRequire(import.meta.url)("@axe-core/playwright") as typeof import("@axe-core/playwright");
 
 const [PORT, DBNAME] = [Number(process.argv[2] ?? 4461), process.argv[3] ?? "xr_studio_pf19s"];
@@ -118,7 +119,7 @@ const reach = async (p: Page, target: Locator, max = 80) => {
   for (let i = 0; i < max; i++) { if (await target.evaluate((el) => el === document.activeElement).catch(() => false)) return; await p.keyboard.press("Tab"); }
   throw new Error("not reached by Tab");
 };
-const menuHas = (p: Page) => p.locator('nav[aria-label="My account"] [data-account-section="/platform/templates"]').count();
+const menuHas = (p: Page) => sectionMenuHas(p, "/platform/templates");   // ADOPT-13: the hub's menu beside the page
 const said = async (p: Page, text: string | RegExp) => { await p.locator("[data-template-said-text]").filter({ hasText: text }).waitFor({ timeout: 30_000 }); return p.locator("[data-template-said-text]").innerText(); };
 const previewHas = async (p: Page, where: "subject" | "body", text: string) => { await p.locator(`[data-preview-${where}]`).filter({ hasText: text }).waitFor({ timeout: 20_000 }); return true; };
 const bodyOf = (p: Page) => p.locator("[data-template-body]").inputValue();
@@ -127,7 +128,8 @@ let failed = 0;
 try {
   // ---------------------------------------------------------------------------------------------- T1 open
   const p = await tab(TOWNER); await openList(p);
-  const rows = await p.locator("[data-template-row]").count(), whoseAll = await p.locator("[data-template-whose]").allInnerTexts();
+  // SA5-CASE-FIELDS: the case messages are listed apart, under their own heading; the lead messages stay three.
+  const rows = await p.locator('[data-templates-group="lead"] [data-template-row]').count(), whoseAll = await p.locator('[data-templates-group="lead"] [data-template-whose]').allInnerTexts();
   ok("R1.46 PF-19s T1: the Owner's My account menu has Templates; the list shows the three lead messages (Kind, Sent to) with ExpatReady's wording",
     await menuHas(p) === 1 && rows === 3 && whoseAll.every((w) => w === "ExpatReady's wording") && (await p.locator('[data-template-row="sales.lead.acknowledgement"]').innerText()).includes("Automatic"), { rows, whoseAll });
   await p.locator("[data-templates-search]").fill("cold");

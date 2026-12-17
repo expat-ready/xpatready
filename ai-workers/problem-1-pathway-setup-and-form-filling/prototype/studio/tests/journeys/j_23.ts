@@ -7,7 +7,8 @@
 //   W0 fails on the fake (P-606): before anything is set, the firm's public booking page draws no logo, banner or favicon
 //      of the firm's and paints no #7a1f4e, its public branding read has no image, and a booking confirmation sent then is
 //      not from the sender name and carries no logo and no #7a1f4e.
-//   W1 the Owner signs in on the sign-in card and reaches Branding from My account's menu (no address typed).
+//   W1 the Owner signs in on the sign-in card and reaches Branding from the settings hub (Settings in the side menu, ADOPT-13
+//      #6813; no address typed). QA-1266: W1 had looked in My account's menu, which ADOPT-13 left.
 //   W2 the Owner sets all five on the page: a logo, a favicon and a banner (PNGs made in this file, Sample), the colour
 //      #7a1f4e (9.84:1 on white; not the neutral #1f4e79, which pages and emails use when no colour is set) and the sender
 //      name "Maple Law Sample J23 <run>"; Save says "Branding saved."; the API read holds the colour and name as entered,
@@ -41,6 +42,7 @@ import { seedSampleFirmsFrontOffice } from "../../api/src/front-office/firm-seed
 import { seedSampleFirms } from "../../api/src/platform/seed-sample-firms.ts";
 import { recorder } from "../runtime/api.ts";
 import launchLib from "../../acceptance/lib/launch-options.cjs";
+import { hubItem, openHub } from "../lib/settings-hub.ts";   // ADOPT-13 (#6813): the firm entries sit in the settings hub
 const { default: AxeBuilder } = createRequire(import.meta.url)("@axe-core/playwright") as typeof import("@axe-core/playwright");
 
 const NAME = process.argv[2] ?? "j23", PORT = Number(process.argv[3] ?? 4423), DBNAME = `xr_studio_${NAME}`, BASE = `http://localhost:${PORT}`;
@@ -170,8 +172,9 @@ try {
 
   // ---------------------------------------------------------------------------------------------- W1 sign in, reach Branding
   const p = await signIn(R.email); TR = await pageToken(p) || TR;
-  const entry = p.locator('a[href="/platform/branding"]'), hasEntry = await seen(entry);
-  ok("J-23 W1: the Owner signs in on the sign-in card and finds Branding in My account's menu (no address typed)", hasEntry);
+  await openHub(p);   // ADOPT-13 (#6813): Branding is in the settings hub (Settings in the side menu); QA-1266
+  const entry = hubItem(p, "/platform/branding"), hasEntry = await seen(entry, 20_000);
+  ok("J-23 W1: the Owner signs in on the sign-in card and finds Branding in the settings hub (Settings in the side menu; no address typed)", hasEntry);
   if (hasEntry) await entry.first().click(); else await p.goto(`${BASE}/platform/branding`);
   const form = p.locator("[data-branding-form]"), hasForm = await seen(form, 20_000);
   await shot(p, "w1-branding-1440");

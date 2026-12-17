@@ -34,6 +34,7 @@ import { seedSampleFirms } from "../../api/src/platform/seed-sample-firms.ts";
 import { EVERYONE_SEES_ALL, writeSetting } from "../../api/src/platform/settings.ts";
 import { client, recorder } from "../runtime/api.ts";
 import launchLib from "../../acceptance/lib/launch-options.cjs";
+import { freeSampleSeat } from "../lib/sample-seat.ts";   // SE-2: the Sample firm's fifth seat
 const { default: AxeBuilder } = createRequire(import.meta.url)("@axe-core/playwright") as typeof import("@axe-core/playwright");
 
 const [NAME, PORT] = [process.argv[2] ?? "j6", Number(process.argv[3] ?? 4436)];
@@ -48,6 +49,7 @@ type Ans = { status: number; body: any };   // eslint-disable-line @typescript-e
 
 // ------------------------------------------------------------------------------------------------ setup (Sample)
 await seedSampleFirms(db);
+freeSampleSeat(sql);   // SE-2 (Lead 7 on #6896): the front office person's seat is freed, so this walk's invitations fit the plan
 const fo = await seedSampleFirmsFrontOffice(db);
 const firmId = (key: string) => sql(`select id from platform_firm where key = '${key}'`);
 const A = firmId("sample-firm"), B = firmId("sample-solo");
@@ -268,7 +270,7 @@ const officerOwn = await leadsOn(officer, "all", L.O.given); await shot(officer,
 ok("J-6 W1 step 5: a Case Officer with \"own\" sees only their own leads (not the Owner's, not firm B's)", officerOwn.O && !officerOwn.R && !officerOwn.B && !officerOwn.U, officerOwn);
 officerViewAll(true);
 // W1 step 6: ends at the next capability's first step, My account (row 5).
-await bfPage.locator('nav[aria-label="My account"] [data-account-section="/account"]').click(); await bfPage.locator("[data-account]", { hasText: BF }).waitFor({ timeout: 20_000 });
+await bfPage.locator('[data-staff-menu] [data-account-section="/account"]').click(); await bfPage.locator("[data-account]", { hasText: BF }).waitFor({ timeout: 20_000 });
 ok("J-6 W1 step 6: the walk ends on My account (row 5's first step) for the new person", await bfPage.getByRole("heading", { name: "Profile" }).isVisible());
 await axeOf(bfPage, "W1 My account (Billing and finance)");
 } finally {

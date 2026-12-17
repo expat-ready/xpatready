@@ -5,6 +5,7 @@
 //   zsh studio/tools/isolated.sh runtime_m3a2 4437 start && tsx --tsconfig studio/api/tsconfig.json studio/tests/runtime/setup_visitor_visa.ts 4437 xr_studio_runtime_m3a2 && node studio/tests/runtime/check_c115_employer_browser.cjs 4437
 const { chromium } = require("../../node_modules/playwright");
 const AxeBuilder = require("../../node_modules/@axe-core/playwright").default;
+const { openCaseDetails } = require("../lib/case-details.cjs"); // PL-22-K5: the header's IDs and links are in Details
 
 const PORT = process.argv[2] ?? "4437", BASE = `http://localhost:${PORT}`;
 const results = [];
@@ -44,6 +45,7 @@ const WORDS = "Not offered: the Visitor visa has no employer facts.";
     await dlg.getByLabel("Principal applicant's name").fill("Client A");
     await dlg.getByRole("button", { name: "Open case" }).click();
     await p.waitForURL(/\/cases\/[0-9a-f-]{36}$/, T);
+    await openCaseDetails(p);
     const head = p.getByTestId("employer-link");
     await head.getByText(WORDS).waitFor(T);
     ok("C11.5: the case header says the same, read from its pinned release", true);

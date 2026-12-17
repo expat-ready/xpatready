@@ -7,15 +7,15 @@ import { useSearchParams } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { Button, Input, Notice, Table } from "@/components/ui/controls";
 import { cn } from "@/lib/utils";
+import { PageScaffold } from "@/components/frame";
 import { PlatformFrame, usePlatformStaff } from "../frame";
 import { staffApi, StaffApiError, useStaffToken } from "../session";
-import { Invitations, roleLabel, Roles, shownName, StaffList, STATUS_WORDS } from "./contract";
+import { Invitations, roleLabel, Roles, shownName, StaffList, STATUS_WORDS, whenWords, zoneWords } from "./contract";
 import { InvitePanel } from "./invite-panel";
 import { PersonPanel } from "./person-panel";
 
 type View = "active" | "invited" | "inactive";
 const CHIPS: { view: View; label: string }[] = [{ view: "active", label: "Active" }, { view: "invited", label: "Invited" }, { view: "inactive", label: "Inactive" }];
-const when = (s: string | null) => (s ? new Date(s).toLocaleString() : "Never");
 
 function TeamBody() {
   const me = usePlatformStaff(), token = useStaffToken();
@@ -36,15 +36,13 @@ function TeamBody() {
   const invited = invs.data.filter((i) => (i.status === "PENDING" || i.status === "EXPIRED") && hit(i.email));
   const person = list.data.staff.find((s) => s.id === params.get("person")) ?? null, invitation = invs.data.find((i) => i.id === params.get("invitation") && (i.status === "PENDING" || i.status === "EXPIRED")) ?? null;   // only a pending or expired one (break m4)
   const open = (k: string, id: string) => (e: React.MouseEvent<HTMLElement>) => { opener.current = e.currentTarget; put(k, id); };
-  const s = list.data.seats;
+  const s = list.data.seats, zone = list.data.zone, when = (iso: string | null) => whenWords(iso, zone);
   return (
     <div className="mx-auto flex max-w-6xl flex-col gap-4">
-      <header className="flex flex-wrap items-start justify-between gap-3">
-        <div><h1 className="text-2xl font-semibold">Team</h1>
-          <p className="mt-1 text-sm text-text-muted" data-seat-line>{s.line}{s.plan ? ` on ${s.plan}${s.booked ? ", the plan booked for your renewal" : ""}` : ""}</p>
-          <p className="text-xs text-text-muted">Active, suspended and invited people use a seat; deactivated people and expired or revoked invitations do not.</p></div>
-        <Button ref={inviteButton} onClick={() => setInviting(true)} data-invite-open>Invite people</Button>
-      </header>
+      {/* ADOPT-05: the page scaffold (h1, intro, actions slot). */}
+      <PageScaffold title="Team" intro={<><p className="mt-1 text-sm text-text-muted" data-seat-line>{s.line}{s.plan ? ` on ${s.plan}${s.booked ? ", the plan booked for your renewal" : ""}` : ""}</p>
+          <p className="text-xs text-text-muted">Active, suspended and invited people use a seat; deactivated people and expired or revoked invitations do not.</p></>}
+        actions={<Button ref={inviteButton} onClick={() => setInviting(true)} data-invite-open>Invite people</Button>} />
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div role="group" aria-label="Which people" className="flex flex-wrap gap-2">
           {CHIPS.map((c) => <button key={c.view} type="button" aria-pressed={c.view === view} data-chip={c.view} onClick={() => put("view", c.view === "active" ? null : c.view)}
@@ -65,8 +63,9 @@ function TeamBody() {
           </tr>)}
         </Table>
       )}
+      <p className="text-xs text-text-muted" data-team-zone>Times in {zoneWords(zone)}.</p>
       <InvitePanel open={inviting} onOpenChange={setInviting} roles={roles.data} me={me} seats={s} returnFocus={() => inviteButton.current} />
-      <PersonPanel open={!!person || !!invitation} onClose={() => put("person", null)} staff={person} invitation={person ? null : invitation} roles={roles.data} me={me} returnFocus={() => opener.current} />
+      <PersonPanel zone={zone} open={!!person || !!invitation} onClose={() => put("person", null)} staff={person} invitation={person ? null : invitation} roles={roles.data} me={me} returnFocus={() => opener.current} />
     </div>
   );
 }

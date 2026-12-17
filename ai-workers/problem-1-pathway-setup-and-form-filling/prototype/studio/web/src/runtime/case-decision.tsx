@@ -17,6 +17,7 @@ import { FoldArrow } from "@/components/fold-out";
 import { staffApi, StaffApiError, useMe, useSessionEnd, useStaffToken } from "@/modules/platform/session";
 import { SignInCard } from "@/modules/platform/frame";
 import { CaseDecisionsView, NOTE_MAX, REASON_MAX } from "../../../contracts/runtime";
+import { casePillWords, decisionRoleWords, type DecisionAct } from "./minor-batch-b";   // MINOR-BATCH-B: QA-523
 
 type View = CaseDecisionsView;
 type Row = View["filings"][number];
@@ -40,11 +41,12 @@ const REFUSAL: Record<string, string> = {
   CASE_OPEN: "This case is open.",
   CHANGED: "This case changed at the same time. Open it again.",
 };
-const refusalOf = (e: unknown) => !(e instanceof StaffApiError) ? "Could not reach the server. Please try again."
-  : e.status === 403 ? "Your role does not allow this now. An Owner, Admin or Case manager can." : REFUSAL[e.problem.code ?? ""] ?? e.message;
+/** QA-523: a 403 names only the roles that may do that act (an Admin cannot reopen). */
+const refusalOf = (e: unknown, act?: DecisionAct) => !(e instanceof StaffApiError) ? "Could not reach the server. Please try again."
+  : e.status === 403 ? decisionRoleWords(act) : REFUSAL[e.problem.code ?? ""] ?? e.message;
 
 function SampleMark() {
-  return <TipProvider><Tip tip={SAMPLE_TIP} focusable><span className="inline-flex rounded-md outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50" data-sample-mark><Pill tone="warn" className="px-1.5 text-[11px]">Sample</Pill></span></Tip></TipProvider>;
+  return <TipProvider><Tip tip={SAMPLE_TIP} focusable><span className="inline-flex rounded-lg outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50" data-sample-mark><Pill tone="warn" className="px-1.5 text-xs">Sample</Pill></span></Tip></TipProvider>;
 }
 const Outcome = ({ code }: { code: string }) => <><span className="font-medium" data-outcome={code}>{words(code)}</span> <SampleMark /></>;
 
@@ -58,9 +60,11 @@ export function useCaseDecisions(caseId: string) {
 /** The case header's status pill: "Closed" or "Withdrawn" in words, never the raw code. */
 export function CaseStatusPill({ caseId, status }: { caseId: string; status: string }) {
   const q = useCaseDecisions(caseId);
-  const s = q.data?.case.status ?? status;
-  if (s === "OPEN") return <Pill>Open</Pill>;
-  return <span className="inline-flex" data-case-status-pill><Pill tone="neutral" className="font-semibold">{q.data?.case.closeOutcome === "WITHDRAWN" ? "Withdrawn" : "Closed"}</Pill></span>;
+  // QA-523: Withdrawn or Closed only from the decisions read; with no read a closed case shows no pill, never a guess.
+  const words = casePillWords(status, q.data?.case);
+  if (words === "Open") return <Pill>Open</Pill>;
+  if (!words) return null;
+  return <span className="inline-flex" data-case-status-pill><Pill tone="neutral" className="font-semibold">{words}</Pill></span>;
 }
 
 /** The case header's closing line (closed only): how and when the case ended, with its reason. */
@@ -118,8 +122,8 @@ export function CaseDecisionPanel({ caseId }: { caseId: string }) {
     <section ref={root} aria-labelledby="case-decision-h" className="rounded-xl border border-border bg-surface-raised" data-case-decision>
       <header className="flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-border px-4 py-3">
         <h2 id="case-decision-h" ref={heading} tabIndex={-1} className="text-base font-semibold outline-none">Decision and closing</h2>
-        <p className="min-w-0 basis-full text-[13px] text-text-muted sm:basis-0 sm:flex-1">Record IRCC's decision on each submitted filing, then close the case. Before any decision, the case can be withdrawn.</p>
-        {me.data ? <TipProvider><Tip tip="Decisions use your firm staff sign-in." focusable><span className="rounded-md text-[13px] text-text-muted outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50" data-decision-signed-in>Signed in as <span className="font-medium text-text">{me.data.displayName}</span> (firm staff)</span></Tip></TipProvider> : null}
+        <p className="min-w-0 basis-full text-sm text-text-muted sm:basis-0 sm:flex-1">Record IRCC's decision on each submitted filing, then close the case. Before any decision, the case can be withdrawn.</p>
+        {me.data ? <TipProvider><Tip tip="Decisions use your firm staff sign-in." focusable><span className="rounded-lg text-sm text-text-muted outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50" data-decision-signed-in>Signed in as <span className="font-medium text-text">{me.data.displayName}</span> (firm staff)</span></Tip></TipProvider> : null}
       </header>
       {!token ? (
         <div className="space-y-3 px-4 py-3" data-decision-no-session>
@@ -156,14 +160,14 @@ function Body({ v, mayDecide, mayReopen, open }: { v: View; mayDecide: boolean; 
       )}
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2 px-4 py-3" data-decision-foot>
         {closed ? (
-          <p className="min-w-0 flex-1 text-[13px] text-text-muted">{v.case.closeOutcome === "WITHDRAWN" ? "The case is withdrawn." : "The case is closed."}{v.case.closedFromStage ? ` Reopening returns it to ${v.case.closedFromStage.label}.` : ""}
+          <p className="min-w-0 flex-1 text-sm text-text-muted">{v.case.closeOutcome === "WITHDRAWN" ? "The case is withdrawn." : "The case is closed."}{v.case.closedFromStage ? ` Reopening returns it to ${v.case.closedFromStage.label}.` : ""}
             {!mayReopen && v.can.reopen ? <span data-decision-no-key> An Owner or Case manager can reopen this case.</span> : null}</p>
         ) : !mayDecide ? (
-          <p className="min-w-0 flex-1 text-[13px] text-text-muted" data-decision-no-key>Your role does not record decisions. An Owner, Admin or Case manager can.</p>
+          <p className="min-w-0 flex-1 text-sm text-text-muted" data-decision-no-key>Your role does not record decisions. An Owner, Admin or Case manager can.</p>
         ) : !v.can.close ? (
-          <p className="min-w-0 flex-1 text-[13px] text-text-muted" data-decision-close-hint>Close the case once every filing has a decision: {decided} of {total} decided.
+          <p className="min-w-0 flex-1 text-sm text-text-muted" data-decision-close-hint>Close the case once every filing has a decision: {decided} of {total} decided.
             {notSubmitted.length ? ` Not submitted yet: ${notSubmitted.map((f) => `${f.person ?? "A person"} (${f.stage.label})`).join(", ")}.` : ""}</p>
-        ) : <p className="min-w-0 flex-1 text-[13px] text-text-muted">Every filing has a decision.</p>}
+        ) : <p className="min-w-0 flex-1 text-sm text-text-muted">Every filing has a decision.</p>}
         {!closed && mayDecide && v.can.withdraw ? <Button variant="ghost" className="max-[520px]:w-full" onClick={open({ kind: "withdraw" })} data-act="withdraw">Withdraw the case…</Button> : null}
         {!closed && mayDecide && v.can.close ? <Button className="max-[520px]:w-full" onClick={open({ kind: "close" })} data-act="close">Close the case…</Button> : null}
         {closed && mayReopen && v.can.reopen ? <Button className="max-[520px]:w-full" onClick={open({ kind: "reopen" })} data-act="reopen">Reopen the case…</Button> : null}
@@ -178,12 +182,12 @@ function FilingRow({ f, canDecide, open }: { f: Row; canDecide: boolean; open: (
     <li className="flex flex-wrap items-center gap-x-4 gap-y-1.5 px-4 py-3" data-decision-filing={f.id}>
       <div className="min-w-[240px] flex-1">
         <h3 className="text-sm font-semibold [overflow-wrap:anywhere]">{f.person ?? "A person"} · {f.stage.label}{f.current ? "" : <span className="font-normal text-text-muted"> (earlier stage)</span>}</h3>
-        <p className="text-[13px] text-text-muted">{f.submitted && f.submittedOn ? `Submitted on ${day(f.submittedOn)}` : "Not submitted yet"}</p>
-        {f.latest ? <p className="mt-0.5 text-[13px] [overflow-wrap:anywhere]" data-latest-decision={f.latest.outcome}><Outcome code={f.latest.outcome} /> · decided {day(f.latest.decidedOn)}{f.latest.note ? <> · <span className="text-text-muted">“<bdi>{f.latest.note}</bdi>”</span></> : null}</p> : null}
+        <p className="text-sm text-text-muted">{f.submitted && f.submittedOn ? `Submitted on ${day(f.submittedOn)}` : "Not submitted yet"}</p>
+        {f.latest ? <p className="mt-0.5 text-sm [overflow-wrap:anywhere]" data-latest-decision={f.latest.outcome}><Outcome code={f.latest.outcome} /> · decided {day(f.latest.decidedOn)}{f.latest.note ? <> · <span className="text-text-muted">“<bdi>{f.latest.note}</bdi>”</span></> : null}</p> : null}
         {f.earlier.length ? <>
-          <button type="button" className="mt-0.5 inline-flex min-h-6 items-center text-[13px] font-medium text-text-link hover:underline" aria-expanded={history} onClick={() => setHistory((h) => !h)} data-decision-history-toggle>
+          <button type="button" className="mt-0.5 inline-flex min-h-6 items-center text-sm font-medium text-text-link hover:underline" aria-expanded={history} onClick={() => setHistory((h) => !h)} data-decision-history-toggle>
             <FoldArrow open={history} />{f.earlier.length} earlier decision{f.earlier.length === 1 ? "" : "s"}</button>
-          {history ? <ul className="mt-1 list-disc pl-5 text-[13px] text-text-muted" data-decision-history>{[f.latest!, ...f.earlier].map((d) => <HistoryLine key={d.id} d={d} />)}</ul> : null}
+          {history ? <ul className="mt-1 list-disc pl-5 text-sm text-text-muted" data-decision-history>{[f.latest!, ...f.earlier].map((d) => <HistoryLine key={d.id} d={d} />)}</ul> : null}
         </> : null}
       </div>
       {canDecide ? <Button variant={f.latest ? "ghost" : "secondary"} className="max-[520px]:w-full" onClick={open({ kind: "decide", filing: f })} data-act="decide">{f.latest ? "Correct the decision…" : "Record a decision…"}</Button> : null}
@@ -235,7 +239,7 @@ function ActDialog({ caseId, v, act, onClose, initial, onDraft }: { caseId: stri
       if (e instanceof StaffApiError && e.status === 401) return;   // the session ended: the panel says so (break M2)
       const fields = e instanceof StaffApiError ? e.problem.fields ?? {} : {};
       if (Object.keys(fields).length) setErr(Object.fromEntries(Object.entries(fields).map(([k, m]) => [k, String(m)])));
-      else setErr({ form: refusalOf(e) });
+      else setErr({ form: refusalOf(e, act.kind) });
       if (e instanceof StaffApiError && e.status === 409) void refresh();
       if (e instanceof StaffApiError && e.status === 403) void qc.invalidateQueries({ queryKey: ["fo", "me"] });   // break m4: roles changed
       focusError();

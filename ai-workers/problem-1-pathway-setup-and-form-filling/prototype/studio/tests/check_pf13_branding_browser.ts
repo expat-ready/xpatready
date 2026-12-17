@@ -36,6 +36,7 @@ import { ACCOUNT_SECTIONS, visibleSections } from "../web/src/modules/platform/a
 import { colourProblem, contrastOnWhite, fileProblem, IMAGE_LIMITS, ratioWords } from "../web/src/modules/platform/branding/contract.ts";
 import launchLib from "../acceptance/lib/launch-options.cjs";
 import { answerConfirm } from "./lib/confirm-dialog.ts";   // IR-15: the app's own confirm dialog
+import { sectionMenuHas } from "./lib/settings-hub.ts";   // ADOPT-13: the firm entries sit in the settings hub
 const { default: AxeBuilder } = createRequire(import.meta.url)("@axe-core/playwright") as typeof import("@axe-core/playwright");
 
 const [PORT, DBNAME] = [Number(process.argv[2] ?? 4441), process.argv[3] ?? "xr_studio_pf13s"];
@@ -122,7 +123,7 @@ const reach = async (p: Page, target: Locator, max = 80) => {
   for (let i = 0; i < max; i++) { if (await target.evaluate((el) => el === document.activeElement).catch(() => false)) return; await p.keyboard.press("Tab"); }
   throw new Error("not reached by Tab");
 };
-const menuHas = (p: Page) => p.locator('nav[aria-label="My account"] [data-account-section="/platform/branding"]').count();
+const menuHas = (p: Page) => sectionMenuHas(p, "/platform/branding");   // ADOPT-13: the hub's menu beside the page
 const said = async (p: Page, text: string | RegExp) => { await p.locator("[data-branding-said-text]").filter({ hasText: text }).waitFor({ timeout: 30_000 }); return p.locator("[data-branding-said-text]").innerText(); };
 const previewColour = (p: Page) => p.locator("[data-branding-preview]").getAttribute("data-preview-colour");
 const choose = (p: Page, kind: string, f: ReturnType<typeof file>) => p.locator(`[data-image-input="${kind}"]`).setInputFiles(f);

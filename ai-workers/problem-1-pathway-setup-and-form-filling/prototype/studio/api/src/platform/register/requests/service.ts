@@ -6,6 +6,10 @@
 // line). The daily check (sweep) moves an open request past its target to OVERDUE with one alert, and raises the
 // near-date alert once inside PF-23's lead (CLOCK_LEAD_MS); each alert's mark is a step in the same transaction, so a
 // second run raises nothing and an alert that cannot be raised undoes its mark. Legal reading Unconfirmed: no counsel.
+// HUMAN-REVIEW-1 (GJ8, QA-1073): a fourth type, HUMAN_REVIEW, a person's request for a human review of an automated
+// result: logged with what it is about (`review.kind`, `review.ref`), completed with the reviewer's `outcome` (KEPT or
+// CHANGED) beside the actions taken, worked like the other types; it changes no assessment or AI value (the reviewer does
+// that where the value lives) and is never erased (the erasure definers act on DELETION only).
 import { HttpException, Inject, Injectable, Optional } from "@nestjs/common";
 import type { Prisma, PrismaClient } from "@prisma/client";
 import { z } from "zod";
@@ -33,8 +37,10 @@ export type RequestCaller = { staffId: string; keys: readonly string[] };
 /** The guard's line for this call (PF-4s's CallLine), or null outside a route (the daily check). */
 export type CallLine = Omit<SystemAuditLine, "outcome" | "code">;
 export type RequestStatus = "PENDING" | "IN_PROGRESS" | "COMPLETED" | "OVERDUE" | "HELD";
+/** HUMAN-REVIEW-1: what a Human review is about, and its outcome once completed (null on the other types). */
+export type ReviewView = { kind: "ASSESSMENT_RESULT" | "AI_READ_VALUE"; ref: string; outcome: "KEPT" | "CHANGED" | null };
 export type RequestView = { id: string; type: string; requester: string; requesterEmail: string; receivedOn: string; targetDate: string; status: RequestStatus;
-  actionsTaken: string | null; completedOn: string | null; firmId: string | null; personId: string | null; recordedBy: string; createdAt: string };
+  actionsTaken: string | null; completedOn: string | null; firmId: string | null; personId: string | null; recordedBy: string; createdAt: string; review: ReviewView | null };
 export type StepView = { seq: number; kind: string; from: string | null; to: string | null; note: string | null; actor: string; at: string };
 /** PF-21rs R0: a read for our console names the request's firm and our staff (null when none or not found). */
 export type NamedRequest = RequestView & { firmName: string | null; recordedByName: string | null };
@@ -45,22 +51,40 @@ const plain = (max: number, what: string) => z.string().trim().min(1, `Give ${wh
 const Uuid = z.string().regex(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i, "a uuid").transform((v) => v.toLowerCase());
 /** A calendar day (YYYY-MM-DD), years 1900-9999. */
 const Day = z.iso.date({ error: "A date (YYYY-MM-DD)." }).refine((d) => Number(d.slice(0, 4)) >= 1900, "A date from the year 1900.");
+/** HUMAN-REVIEW-1: the types, and what a Human review may be about. */
+export const REQUEST_TYPES = ["ACCESS", "CORRECTION", "DELETION", "HUMAN_REVIEW"] as const;
+export const REVIEW_KINDS = ["ASSESSMENT_RESULT", "AI_READ_VALUE"] as const;
+export const REVIEW_OUTCOMES = ["KEPT", "CHANGED"] as const;
+export const NO_OUTCOME_WORDS = "Say whether the result was kept or changed.";
 const LogBody = z.strictObject({
-  type: z.enum(["ACCESS", "CORRECTION", "DELETION"]),
+  type: z.enum(REQUEST_TYPES),
   requester: plain(200, "the requester's name"),
   requesterEmail: z.string().trim().toLowerCase().email("An email address.").max(320),
   receivedOn: Day,
   /** SA-11-40: the one person record the request is about, when known (a firm and that firm's person). */
   firmId: FirmId.optional(),
   subject: z.strictObject({ kind: z.literal("PERSON"), id: Uuid }).optional(),
+  /** HUMAN-REVIEW-1: what the Human review is about: required on HUMAN_REVIEW, refused on the other types. */
+  review: z.strictObject({
+    kind: z.enum(REVIEW_KINDS, { error: "Choose what is to be reviewed: an assessment's result or a value an AI assist read." }),
+    // Break m1-m3: one line of visible text (no line break or tab, not only invisible marks, no broken character).
+    ref: plain(200, "a reference to the result, such as a case number and field name")
+      .refine((r) => !/[\t\n\r]/.test(r), "Write the reference on one line.")
+      .refine((r) => /[^\s\p{Cf}]/u.test(r) && !/\p{Cs}/u.test(r), "Write the reference as ordinary text."),
+  }).optional(),
   reason: z.string().optional(),
-}).refine((b) => (b.firmId === undefined) === (b.subject === undefined), { message: "Name the firm and its person together, or neither.", path: ["subject"] });
+}).refine((b) => (b.firmId === undefined) === (b.subject === undefined), { message: "Name the firm and its person together, or neither.", path: ["subject"] })
+  .refine((b) => b.type !== "HUMAN_REVIEW" || b.review !== undefined, { message: "Say what is to be reviewed and give a reference to it.", path: ["review"] })
+  .refine((b) => b.type === "HUMAN_REVIEW" || b.review === undefined, { message: "Only a Human review names a result to review.", path: ["review"] });
 const MoveBody = z.strictObject({
   status: z.enum(["IN_PROGRESS", "COMPLETED", "HELD"], { error: "In progress, Completed or Held (Overdue is set by the daily check)." }),
   actionsTaken: plain(2000, "the actions taken").optional(),
   note: plain(2000, "a note").optional(),
+  /** HUMAN-REVIEW-1: a Human review's outcome, given when it is completed (the database says which type the request is). */
+  outcome: z.enum(REVIEW_OUTCOMES, { error: "Kept or Changed." }).optional(),
   reason: z.string().optional(),
-}).refine((b) => b.status !== "COMPLETED" || b.actionsTaken !== undefined, { message: "Say what was done to complete it.", path: ["actionsTaken"] });
+}).refine((b) => b.status !== "COMPLETED" || b.actionsTaken !== undefined, { message: "Say what was done to complete it.", path: ["actionsTaken"] })
+  .refine((b) => b.status === "COMPLETED" || b.outcome === undefined, { message: "An outcome is given only when a Human review is completed.", path: ["outcome"] });
 export const LIST_MAX = 500;
 const ListQuery = z.strictObject({ status: z.enum(["PENDING", "IN_PROGRESS", "COMPLETED", "OVERDUE", "HELD"]).optional(), limit: z.coerce.number().int().min(1).max(LIST_MAX).optional() });
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -72,7 +96,8 @@ const codeOf = (e: unknown) => e instanceof HttpException ? String((e.getRespons
 type Row = { id: string; type: string; requester_name: string; requester_email: string; received_on: Date; target_date: Date; status: RequestStatus; actions_taken: string | null;
   completed_on: Date | null; firm_id: string | null; person_id: string | null; recorded_by: string; created_at: Date };
 const view = (r: Row): RequestView => ({ id: r.id, type: r.type, requester: r.requester_name, requesterEmail: r.requester_email, receivedOn: dayOf(r.received_on), targetDate: dayOf(r.target_date),
-  status: r.status, actionsTaken: r.actions_taken, completedOn: r.completed_on ? dayOf(r.completed_on) : null, firmId: r.firm_id, personId: r.person_id, recordedBy: r.recorded_by, createdAt: r.created_at.toISOString() });
+  status: r.status, actionsTaken: r.actions_taken, completedOn: r.completed_on ? dayOf(r.completed_on) : null, firmId: r.firm_id, personId: r.person_id, recordedBy: r.recorded_by, createdAt: r.created_at.toISOString(), review: null });
+const fieldError = (field: string, words: string): never => problem(FIELD_ERROR_STATUS, "Check the highlighted fields", "Some fields need a change.", { code: "DATA_REQUEST_FIELDS", fields: { [field]: words } });
 @Injectable()
 export class DataRequests {
   constructor(@Inject(Db) private readonly db: PrismaClient, @Inject(SystemIdentity) private readonly identity: Pick<SystemIdentity, "audit">,
@@ -104,7 +129,8 @@ export class DataRequests {
       const b = p.data;
       if (b.receivedOn > this.today()) problem(FIELD_ERROR_STATUS, "Check the highlighted fields", "Some fields need a change.", { code: "DATA_REQUEST_FIELDS", fields: { receivedOn: "The day received cannot be in the future." } });
       const [{ id }] = await tx.$queryRaw<{ id: string }[]>`SELECT plat_data_request_log(${b.type}, ${b.requester}, ${b.requesterEmail}, ${b.receivedOn}::date,
-        ${addDays(b.receivedOn, DATA_REQUEST_TARGET_DAYS)}::date, ${b.firmId?.toLowerCase() ?? null}::uuid, ${b.subject?.id ?? null}::uuid, ${`staff:${c.staffId}`})::text AS id`;
+        ${addDays(b.receivedOn, DATA_REQUEST_TARGET_DAYS)}::date, ${b.firmId?.toLowerCase() ?? null}::uuid, ${b.subject?.id ?? null}::uuid, ${`staff:${c.staffId}`},
+        ${b.review?.kind ?? null}::text, ${b.review?.ref ?? null}::text)::text AS id`;
       return { result: id, target: { requestId: id, type: b.type } };
     });
     await this.checkOne(id).catch(() => undefined);   // break M1: saved is saved (201); a failed alert is the daily check's to retry
@@ -119,15 +145,17 @@ export class DataRequests {
       const p = MoveBody.safeParse(body ?? {});
       if (!p.success) fields(p.error);
       const [{ out }] = await tx.$queryRaw<{ out: string }[]>`SELECT plat_data_request_move(${id.toLowerCase()}::uuid, ${p.data.status}, ${p.data.actionsTaken ?? null},
-        ${p.data.note ?? null}, ${`staff:${c.staffId}`}, ${this.today()}::date) AS out`.catch((e: unknown) => {
+        ${p.data.note ?? null}, ${`staff:${c.staffId}`}, ${this.today()}::date, ${p.data.outcome ?? null}::text) AS out`.catch((e: unknown) => {
         // PF-21d part 1b (break M3): an erasure scheduled or running holds the request; cancel it first.
         if (/plat_data_request_erasure_guard/.test(String(e))) problem(409, "An erasure holds this request", "An erasure is scheduled or running for this request; cancel it before moving the request by hand.", { code: "ERASURE_SCHEDULED" });
         throw e;
       });
       if (out === "NOT_FOUND") notFound();
+      if (out === "NO_OUTCOME") fieldError("outcome", NO_OUTCOME_WORDS);   // HUMAN-REVIEW-1: the definer's own check (the mutation's line)
+      if (out === "NOT_REVIEW") fieldError("outcome", "Only a Human review has an outcome; leave it out.");
       if (out === "SAME") problem(409, "Already in that status", "The request is already in that status; nothing was changed.", { code: "SAME_STATUS" });
       if (out !== "MOVED") problem(409, "Not allowed", "That move is not allowed from the request's current status; nothing was changed.", { code: "MOVE_REFUSED" });
-      return { result: undefined, target: { requestId: id.toLowerCase(), to: p.data.status } };
+      return { result: undefined, target: { requestId: id.toLowerCase(), to: p.data.status, ...(p.data.outcome ? { outcome: p.data.outcome } : {}) } };
     });
     return this.one(id.toLowerCase());
   }
@@ -189,7 +217,16 @@ export class DataRequests {
   private async rows(status: string | null, id: string | null, dueBy: string | null, limit: number): Promise<RequestView[]> {
     const rows = await this.db.$queryRaw<Row[]>`SELECT id::text AS id, type, requester_name, requester_email, received_on, target_date, status, actions_taken, completed_on,
       firm_id::text AS firm_id, person_id::text AS person_id, recorded_by, created_at FROM plat_data_request_list(${status}, ${id}::uuid, ${dueBy}::date, ${limit}::int)`;
-    return rows.map(view);
+    return this.withReviews(rows.map(view));
+  }
+  /** HUMAN-REVIEW-1: a Human review's facts and outcome, read by their own definer (one call, only when one is listed). */
+  private async withReviews(rows: RequestView[]): Promise<RequestView[]> {
+    const ids = rows.filter((r) => r.type === "HUMAN_REVIEW").map((r) => r.id);
+    if (!ids.length) return rows;
+    const found = await this.db.$queryRaw<{ id: string; review_subject_kind: ReviewView["kind"]; review_subject_ref: string; review_outcome: ReviewView["outcome"] }[]>`
+      SELECT id::text AS id, review_subject_kind, review_subject_ref, review_outcome FROM plat_data_request_reviews(${ids}::uuid[])`;
+    const by = new Map(found.map((f) => [f.id, { kind: f.review_subject_kind, ref: f.review_subject_ref, outcome: f.review_outcome }]));
+    return rows.map((r) => ({ ...r, review: by.get(r.id) ?? null }));
   }
   private async one(id: string): Promise<RequestView> {
     const [hit] = await this.rows(null, id, null, 1);

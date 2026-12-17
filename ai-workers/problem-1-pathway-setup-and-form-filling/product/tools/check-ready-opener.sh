@@ -293,6 +293,64 @@ pr; files "$APP"; comments "$(cm "Reviewer: Approve $PAR")"; jq -n --arg p "$PAR
 ok "PIPE-247c: a one-parent head with an Approve on its parent -> stays a draft (not a merge)" "$(none && said 'not a merge commit' && echo 1)" "rc=$rc $out"
 rm -f "$FX"/commit-*.json
 
+# READY-RECORDS-TAIL (founder via Desk 26, 12 Dec, "Yes, build it"): the newest writer Approve names A, and every commit
+# from A to the head changes only this branch's own product/qa/reviews/<branch>.* files -> judged at A.
+T1=$(printf '1a%.0s' {1..20}); OTHER=$(printf '9f%.0s' {1..20}); RV="$P/product/qa/reviews/claude-runtime-x"
+cmt() {   # cmt <sha> <parents, comma-separated> [file | old=>new]...
+  local s=$1 ps=$2; shift 2
+  printf '%s\n' "$@" | jq -R 'select(. != "") | if test("=>") then split("=>") | {filename: .[1], previous_filename: .[0], status: "renamed"} else {filename: ., status: "modified"} end' \
+    | jq -s --arg ps "$ps" '{parents: ($ps | split(",") | map(select(. != "") | {sha: .})), files: .}' > "$FX/commit-$s.json"; }
+tail2() { cmt "$H" "$T1" "$RV.pr-body.md" "$@"; cmt "$T1" "$PAR" "$RV.review.md" "$RV.pr-comments.md"; }
+pr; files "$APP" "$RV.pr-body.md" "$RV.review.md"; comments "$(cm "Reviewer: Approve $PAR")"; tail2; run
+ok "TAIL: two commits after A change only qa/reviews/<branch>.* -> marked ready, judged at A, log line" "$(ready && said "judged at $PAR via records tail (2 commits)" && echo 1)" "rc=$rc $out $(cat "$FX/log")"
+tail2 "$APP"; run
+ok "TAIL: the same tail plus one code line -> stays a draft" "$(none && said 'more than this branch.s qa/reviews files' && echo 1)" "rc=$rc $out"
+cmt "$H" "$T1" "$RV.pr-body.md=>$RV.handover.md"; run
+ok "TAIL: a rename between two own records files counts" "$( [ "$(jq -r '.files[0].previous_filename' "$FX/commit-$H.json")" = "$RV.pr-body.md" ] && ready && echo 1)" "rc=$rc $out"
+cmt "$H" "$T1" "$APP=>$RV.pr-body.md"; run
+ok "TAIL: a rename out of a code file (old side not a records file) -> stays a draft" "$(none && echo 1)" "rc=$rc $out"
+tail2; comments "$(cm "Reviewer: Approve $OTHER")"; prev=$PAR; for i in $(seq 1 18); do s="c$(printf '%02x' "$i")$(printf 'c%.0s' {1..37})"; cmt "$prev" "$s" "$RV.pr-body.md"; prev=$s; done; run
+ok "TAIL: an Approve on a SHA that is not an ancestor (records-only history) -> stays a draft, A never reached" "$(none && said "Approve on ${OTHER:0:12}" && said 'not within 20 records commits' && echo 1)" "rc=$rc $out"
+rm -f "$FX"/commit-*.json
+comments "$(cm "Reviewer: Approve $PAR")" "$(cm "Reviewer: Changes $PAR")"; run
+ok "TAIL: a Changes verdict after A -> stays a draft" "$(none && said 'last writer verdict is not an Approve' && echo 1)" "rc=$rc $out"
+comments "$(cm "Reviewer: Approve $PAR")" "$(cm "Reviewer: Changes — round 3 open")"; run
+ok "TAIL: a Changes verdict naming no SHA after A -> stays a draft" "$(none && echo 1)" "rc=$rc $out"
+comments "$(cm "Reviewer: Approve $PAR")" "$(cm "Reviewer: Approve $PAR" NONE)"; tail2 "$P/product/qa/reviews/claude-runtime-y.pr-body.md"; run
+ok "TAIL: a tail touching another branch's review file -> stays a draft" "$(none && said 'claude-runtime-y' && echo 1)" "rc=$rc $out"
+tail2 "$RV.y.pr-body.md"; run
+ok "TAIL: a file of branch claude/runtime-x.y (<slug>.y.pr-body.md) is not this branch's -> stays a draft" "$(none && echo 1)" "rc=$rc $out"
+tail2 "$RV.d/pr-body.md"; run
+ok "TAIL: a file in a folder under the branch prefix -> stays a draft" "$(none && echo 1)" "rc=$rc $out"
+cmt "$H" "$T1" "$RV.pr-body.md"; cmt "$T1" "$PAR,$MC" "$RV.review.md"; run
+ok "TAIL: a merge commit in the tail -> stays a draft" "$(none && said 'has 2 parents' && echo 1)" "rc=$rc $out"
+pr; files "$APP" "$MIG" "$RV.pr-body.md"; tail2; comments "$(cm "Reviewer: Approve $PAR")"; run
+ok "TAIL: a Lead-read path with no Lead read -> stays a draft" "$(none && said 'Lead-read path' && echo 1)" "rc=$rc $out"
+comments "$(cm "Reviewer: Approve $PAR")" "$(cm "Lead read the diff: $PAR")"; run
+ok "TAIL: ... a Lead read naming A, not the head -> stays a draft (rule 4 needs its head line)" "$(none && said 'Lead-read path' && echo 1)" "rc=$rc $out"
+comments "$(cm "Reviewer: Approve $PAR")" "$(cm "Lead read the diff: $H")"; run
+ok "TAIL: ... a Lead read naming the head -> marked ready" "$(ready && said 'records tail' && echo 1)" "rc=$rc $out"
+pr; files "$APP"; tail2; comments "$(cm "Reviewer: Approve $PAR")"; rv "$H" CHANGES_REQUESTED; run
+ok "TAIL: claude[bot] requested changes on the head -> stays a draft" "$(none && said 'requested changes' && echo 1)" "rc=$rc $out"
+rm -f "$FX/reviews.json"
+comments "$(cm "Reviewer: Approve $PAR")" "$(cm "Reviewer: Changes $H")"; run
+ok "TAIL: a writer's verdict on the head itself that is not an Approve -> stays a draft" "$(none && echo 1)" "rc=$rc $out"
+comments "$(cm "Reviewer: Approve $H")"; run
+ok "TAIL: a stale exact-head rule is unchanged: Approve on the head -> marked ready, no records tail" "$(ready && ! said 'records tail' && echo 1)" "rc=$rc $out"
+comments "$(cm "Reviewer: Approve $OLD")"; rm -f "$FX"/commit-*.json; run
+ok "TAIL: ... an Approve on an older head with no records tail -> stays a draft as before" "$(none && echo 1)" "rc=$rc $out"
+cmt "$H" "$T1" "$RV.pr-body.md"; prev=$T1; for i in $(seq 1 20); do n=$(printf '%02x' "$i"); s="e$(printf "$n%.0s" {1..19})0"; cmt "$prev" "$s" "$RV.pr-body.md"; prev=$s; done
+comments "$(cm "Reviewer: Approve $prev")"; run
+ok "TAIL: an Approve more than 20 records commits back -> stays a draft" "$(none && said 'not within 20 records commits' && echo 1)" "rc=$rc $out"
+rm -f "$FX"/commit-*.json
+# Mutation: drop the path check in a copy of reviewer-gate.py -> the code-line case passes, so the test above must fail.
+M="$T/mut"; mkdir -p "$M"; cp "$TOOLS/ready-opener.sh" "$TOOLS/lead-read-paths.txt" "$M/"
+sed 's/if x and not tail_file(x, branch)\]/if x and False]/' "$TOOLS/reviewer-gate.py" > "$M/reviewer-gate.py"
+pr; files "$APP"; comments "$(cm "Reviewer: Approve $PAR")"; tail2 "$APP"
+: > "$FX/log"; rm -f "$FX/reads"; out=$(RUNNER_TEMP="$T" REPO=o/r PR=7 bash "$M/ready-opener.sh" 2>&1); rc=$?
+ok "TAIL mutation: without the path check the code-line case is marked ready (so the code-line test catches it)" "$( ! cmp -s "$TOOLS/reviewer-gate.py" "$M/reviewer-gate.py" && ready && echo 1)" "rc=$rc $out"
+rm -f "$FX"/commit-*.json
+
 pr; files "$APP"; comments "$(cm "Reviewer: Approve $H")"
 : > "$FX/log"; rm -f "$FX/reads"; out=$(MOVE_TO="$NEW" RUNNER_TEMP="$T" REPO=o/r PR=7 bash "$TOOLS/ready-opener.sh" 2>&1); rc=$?
 ok "head moved before the mark-ready call -> no change" "$(none && said 'changed while judged' && echo 1)" "rc=$rc $out $(cat "$FX/log")"
@@ -349,7 +407,8 @@ RG="$TOOLS/../../../../.github/workflows/reviewer-gate.yml"
 ok "reviewer-gate.yml: main-copy events only, environment, checkout of main, App token naming exactly checks: write + reads, PR through env:, observe only" "$(python3 -I - "$RG" "$TOOLS/../../../../.mergify.yml" <<'PY' && echo 1
 import re, sys, yaml
 w = yaml.safe_load(open(sys.argv[1])); on = w[True] if True in w else w["on"]
-assert set(on) == {"pull_request_target", "issue_comment", "workflow_run", "check_run", "schedule", "workflow_dispatch"}, on
+# No pull_request_target (13 Dec): GitHub restricts it on public repositories by default (every run startup_failure).
+assert set(on) == {"issue_comment", "workflow_run", "check_run", "schedule", "workflow_dispatch"}, on
 assert w["permissions"] == {} and w["concurrency"]["cancel-in-progress"] is False, w
 (name, j), = w["jobs"].items()
 assert j["environment"] == "qa-pr-opener" and j["permissions"] == {"contents": "read"}, j
@@ -358,7 +417,7 @@ assert co["with"] == {"ref": "main", "persist-credentials": False}, co
 assert {k: v for k, v in app["with"].items() if k.startswith("permission-")} == {"permission-checks": "write", "permission-pull-requests": "read", "permission-contents": "read"}, app
 assert "${{" not in step["run"] and "--post-check" in step["run"] and not re.search(r"comment\.body|head\.ref|head_branch", str(step["env"])), step
 assert "'Claude Approvals'" in j["if"], j["if"]
-assert "github.event.pull_request.head.repo.full_name == github.repository" in j["if"], j["if"]
+assert "pull_request_target" not in j["if"] and "github.event.pull_request" not in str(w), j["if"]
 m = open(sys.argv[2]).read()   # step A is observe only, and a queue run never moves a PR's head (design note §2.2)
 assert "reviewer-gate" not in m, "a .mergify.yml condition names reviewer-gate: that is step B"
 assert re.search(r"(?m)^  mode: parallel", m) and not re.search(r"allow_inplace_checks:\s*true", m), "in-place queue checks became possible"

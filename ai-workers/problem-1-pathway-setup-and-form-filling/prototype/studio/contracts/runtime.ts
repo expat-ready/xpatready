@@ -43,9 +43,14 @@ const LIKE_CASE_NUMBER = /^\s*c\s*-\s*\d+\s*-\s*\d+\s*$/i;
 export type CaseListRow = { id: string; case_number: string; reference: string | null; combination: string; status: string; created_at: Date | string;
   client: string; client_name: string | null; filings: number; people?: { label: string; role: string }[] };
 
+/** CORP-FILTERS (R1.80, P-1040): the Clients and Cases lists' kind filter. None given: every kind. */
+export const ListKind = z.enum(["individual", "corporate"], { message: "Give kind once: individual or corporate." });
+export type ListKind = z.infer<typeof ListKind>;
+
 /** CS-K1: GET /api/runtime/clients?query=&page= (clients.ts). The search text is cleaned there (control and invisible
  *  characters dropped, LIKE's wildcards taken literally); a page is a whole number from 1. */
 export const ClientListQuery = z.object({
+  kind: ListKind.optional(),
   query: z.string({ message: "Search by a name or a client code." }).max(400, "Keep the search to 200 characters.").optional(),
   page: z.string({ message: "A page is a whole number from 1." }).regex(/^\d{1,5}$/, "A page is a whole number from 1.").optional(),
 });
@@ -78,6 +83,17 @@ export const ClientOfferView = z.union([
   z.strictObject({ offer: z.null(), reason: z.enum(OFFER_GONE), detail: z.string() }),
 ]);
 export type ClientOfferView = z.infer<typeof ClientOfferView>;
+
+/** RQ-03: what "New case" on the client page offers (GET clients/:id/new-case): the programs a case may open on for this
+ *  client (startable, and never a Corporate pathway's: a person is never its client, RQ-04; a company's opens from the LMIA
+ *  file, FO-98c BR-3), and the principal the opening pre-fills: the client's own name (null when it is outside a
+ *  principal's limits, so the page asks for one), or, for a company, its contacts to choose from. */
+export const NewCaseOptionsView = z.strictObject({
+  programs: z.array(z.strictObject({ id: z.string(), label: z.string() })),
+  principalName: z.string().nullable(),
+  contacts: z.array(CompanyContact).nullable(),
+});
+export type NewCaseOptionsView = z.infer<typeof NewCaseOptionsView>;
 
 /** A person of the firm on the case side: a Sample actor id (`user-R`), or, IJ-2, a staff member's id in lower case (a person
  *  invited or signed up, who has no actor id; api/src/firms.ts caseIdOfStaff). Whether they are in the firm is the server's check. */
@@ -122,6 +138,27 @@ export const OpenCaseFromOffer = NewCase.omit({ clientId: true, idempotencyKey: 
    *  its person id (never a typed name, never the company); refused for a PERSON client. */
   principalContactId: z.string({ message: "Choose the principal applicant from the company's contacts." }).uuid("Choose the principal applicant from the company's contacts.").optional(),
 }).strict();
+
+/** RQ-03 (AG-7-78 r3, AG-7-1 r1(b), r10): the body of "New case" for an existing client (POST clients/:id/cases). The
+ *  client is the route's; the program is chosen; the principal is the client's own name (typed only when that name is
+ *  outside a principal's limits), or, for a COMPANY client, one of its live contacts. The create-request key makes a
+ *  double click one case. Strict: an unknown field is refused by name, never dropped. */
+/** RQ-07 part 2 (AG-7-53, AG-7-1 r9(b), P-492 (2)): the kinds a person picks for "New case from this case". Worker permit
+ *  and stream changed are the system's own links (AG-7-55, AG-7-34), never chosen here. */
+export const LINK_FROM_KINDS = ["REAPPLICATION_OF", "RELATED"] as const;
+const LINK_FROM_KIND = `linkFrom.kind: one of ${LINK_FROM_KINDS.join(", ")}.`;
+export const NewCaseLinkFrom = z.strictObject({
+  caseId: z.string({ error: "linkFrom.caseId: the earlier case's id." }).uuid("linkFrom.caseId: the earlier case's id."),
+  kind: z.enum(LINK_FROM_KINDS, { error: LINK_FROM_KIND }),
+}, { error: "linkFrom: send caseId and kind, and nothing else." });
+export type NewCaseLinkFrom = z.infer<typeof NewCaseLinkFrom>;
+export const NewCaseForClient = NewCase.omit({ clientId: true }).partial({ principal: true }).extend({
+  principalContactId: OpenCaseFromOffer.shape.principalContactId,
+  /** RQ-07 part 2: open the new case already linked to an earlier case of the firm (the new case is the link's `from`),
+   *  in the opening's own transaction; needs agent/case:edit as well as agent/case:create. */
+  linkFrom: NewCaseLinkFrom.optional(),
+}).strict();
+export type NewCaseForClient = z.infer<typeof NewCaseForClient>;
 
 /** C6.11 (BR-20, SI-9): the firm admin changes the representative of record, with a reason kept in the history; a new
  *  representative asks for a new IMM 5476 (BR-12). */
@@ -183,6 +220,33 @@ export const ConfirmSection = z.object({
 
 export const Address = z.object({ po_box: z.string().optional(), apt_unit: z.string().optional(), street_number: z.string().optional(), street_name: z.string().optional(), city: z.string().optional(), district: z.string().optional(), province: z.string().optional(), postal_code: z.string().optional(), country: z.string().optional() });
 export const Phone = z.object({ type: z.string().optional(), country_code: z.string().optional(), number: z.string().optional(), extension: z.string().optional() });
+/** QA-1127 (BIC-19): the address boxes the client's page draws, in its order, with their words (web QuestionField). */
+export const ADDRESS_BOXES: readonly (readonly [string, string])[] = [["street_number", "Street number"], ["street_name", "Street name"], ["apt_unit", "Apartment or unit (optional)"], ["city", "City or town"], ["province", "Province, state or district (optional)"], ["postal_code", "Postal code (optional)"], ["country", "Country"]];
+/** The address parts an answer must hold, each with the word its problem names ("Enter the city or town."). */
+export const ADDRESS_NEEDS: readonly (readonly [string, string])[] = [["street_name", "street"], ["city", "city or town"], ["country", "country"]];
+/** QA-1127 (review round 2): a part's later pieces of required questions still unanswered (their missing line is on piece
+ *  1's part only, so "Still needed" names them once); a part holding one is not done. */
+export const owedLater = (s: { questions: { required: boolean; hidden: boolean; answer: unknown; piece?: { index: number } }[] }): number =>
+  s.questions.filter((q) => !!q.piece && q.piece.index > 1 && q.required && !q.hidden && !q.answer).length;
+/** QA-1127 (review round 2): the list part (piece 1) a later piece of a list goes on from, among `parts`; null otherwise. */
+export function listHeadOf<T extends { subjectId: string; section: string; list_piece?: { index: number } }>(s: T, parts: readonly T[]): T | null {
+  return s.list_piece && s.list_piece.index > 1 ? parts.find((p) => p.subjectId === s.subjectId && p.section === s.section.replace(/~e\d+$/, "")) ?? null : null;
+}
+/** QA-1127 (BIC-19, "client pages hold at most five inputs per page"): the answer boxes one question draws on the client's
+ *  page, counted as web/src/runtime/questionnaire.tsx QuestionField draws them (a yes/no or a list of choices is one; a date
+ *  is day, month and year; a name is two boxes and its "no given name" tick; each choice of a "choose all" is a tick). A
+ *  period history starts with no rows: it counts one. A piece of an address counts its own boxes. */
+export function clientBoxes(q: Pick<ViewQuestion, "value_type" | "shape" | "options"> & { piece?: ViewQuestion["piece"] }): number {
+  if (q.piece) return q.piece.boxes.length;
+  if (q.shape.phone) return 2;
+  switch (q.value_type) {
+    case "address": return ADDRESS_BOXES.length;
+    case "date": return q.shape.datePrecision === "month" ? 2 : 3;
+    case "person_name": return 3;
+    case "multi_choice": return Math.max(1, q.options?.length ?? 1);
+    default: return 1;
+  }
+}
 
 /** Words shown for an answer's confirmation (P-72, P-78, as P-242 and P-411 amend them: every declared answer fills the
  *  forms at once, marked by who gave it; "confirmed" says only whether it is still on the officer's Confirm list). */
@@ -215,6 +279,9 @@ export type AnswerMark = "confirmed" | "declared" | "by_principal" | "by_staff";
 export type ViewAnswer = { id: string; value: unknown; status: "DECLARED" | "VERIFIED"; channel: string; by: string; at: string; answered: { channel: string; by: string; at: string } | null; problems: string[]; confirmed: boolean; why: string;
   /** C6.19 (additive): a copy from the same client's earlier case: its reference, who re-confirmed it here and when. */
   copied_from?: { reference: string; by: string; at: string };
+  /** QA-1127 (additive): for an address, the answer part each format problem is about (message → part), so the
+   *  client's page shows it on the piece that holds that part. */
+  problem_parts?: Record<string, string>;
   /** P-242, P-411: whether the answer is written to the forms now (every current answer is), and who gave it. */
   fills: boolean; mark: AnswerMark;
   /** C6.18 (P-244), background answers only: the staff member who recorded it and when ("Officer"), or null when the
@@ -238,6 +305,10 @@ export type ViewQuestion = {
   fills: { form: string; person: string; subject: string; boxes: number }[];
   /** C6.18 (P-244): a background question (engine/runtime/background.ts); only on the case's own views. */
   background?: boolean;
+  /** QA-1127 (BIC-19), the client's view only: an address with more boxes than a part holds is asked in pieces, each in
+   *  its own part; this piece shows only `boxes` (ADDRESS_BOXES keys) and saves the whole answer (the other boxes as they
+   *  are). Piece 1 of `of` is the question's own place: counts, lists and checks read it, never a later piece. */
+  piece?: { index: number; of: number; boxes: string[] };
 };
 /** A repeating group's own answer: "none apply" (value true) or "entries apply" (false), confirmed like an answer. */
 export type ViewGroup = { required: boolean; client: boolean; rows: number; none_apply: (ViewAnswer & { value: boolean }) | null };
@@ -245,7 +316,11 @@ export type ViewSection = { subjectId: string; about_label: string; section: str
   /** When the section is a repeating group: its rows and its "none apply" answer (null otherwise). */
   group: ViewGroup | null;
   /** P-47 tier 2 (C4.4 part 2): the section's error summary, GOV.UK pattern, each line linked to its field. */
-  problems: SectionProblem[] };
+  problems: SectionProblem[];
+  /** QA-1127 (BIC-19), the client's view only: a repeating group whose entry has more boxes than a part holds is asked in
+   *  pieces, each a part of its own over the same entries. Piece 1 is the list (add an entry, remove one, "none apply");
+   *  a later piece shows each entry's other questions, never the list's controls, and is not counted in the totals. */
+  list_piece?: { index: number; of: number } };
 /** One line of a section's error summary: an answer's problem (kind "field") or a section check that fired (kind "check"). */
 export type SectionProblem = { kind: "field" | "check"; field: string; subjectId: string; row: string | null; label: string; message: string; check?: string };
 /** A section check the case's answers trigger (RT-7, release data): a warning on the person's answers. It never blocks
@@ -346,13 +421,15 @@ export const ONLINE_LATER_WAVE = "Online (later wave)";
 /** V3 B1 (runtime side, P-297 (3)): each not retired combination's newest release as the "Open a case" dialog offers it,
  *  read with the same startable check that opening a case runs (api/src/runtime.ts), so the dialog never offers a release
  *  the server then refuses. `why` is the case officer's plain sentence (no field keys, no author's steps); the items
- *  themselves are the authors' to fix in Immigration programs. */
-export type OpenableRelease = { combination_id: string; combination: string; version: number; startable: boolean; items: number; why: string | null;
+ *  themselves are the authors' to fix in Content. */
+export type OpenableRelease = { combination_id: string; combination: string; version: number;
+  /** QA-140: "Release N", the studio's own words for this release (releaseLabel). QA-158: a Demo release (C5.5). */
+  label: string; demo: boolean; startable: boolean; items: number; why: string | null;
   /** C6.17 (BR-3): this combination is a later stage of a route: the route and its earlier stages, each with the key
    *  details it may record (Sample). Absent for a combination on no route or the first stage of one. */
   stage?: { route: string; route_label: string; key: string; name: string; earlier: { key: string; name: string; key_details: { field: string; label: string; type: "STRING" | "DATE"; same_every_stage: boolean }[] }[] } };
 /** The one sentence a case officer reads when a release is not ready for cases (the dialog and the 409 say the same). */
-export const notReadyForCases = (label: string, items: number) => `"${label}" is not ready for new cases: ${items === 1 ? "1 item" : `${items} items`} to fix in Immigration programs, by the people who set it up. Cases already open are not affected.`;
+export const notReadyForCases = (label: string, items: number) => `"${label}" is not ready for new cases: ${items === 1 ? "1 item" : `${items} items`} to fix in Content, by the people who set it up. Cases already open are not affected.`;
 /** QA-38 (P-67): a new case opens on its combination's newest release (api/src/runtime.ts takes the highest version),
  *  so the New case list names that one per combination, whatever order the release list comes in. */
 export function newestReleases<T extends { combination_id: string; version: number }>(rows: T[]): T[] {
@@ -433,6 +510,9 @@ export const ReleaseMove = z.object({
 export type ReleaseChangeLine = { what: string; kind: string; who: string[]; before: string; after: string };
 /** `fillable`: Fill (a new copy on the new release) is the next step for this line. */
 export type ReleaseEffectLine = { id: string; what: string; who: string; why: string; form?: string; subject?: string; fillable?: boolean };
+/** QA-1241: a filing recorded as submitted: the release it was filed on and the day it was filed (`words`: "Stays on
+ *  Release 7, as filed"; the screen adds the day). */
+export type ReleaseStay = { filing: string; label: string; release: { version: number; label: string }; filed_on: string; words: string };
 /** GET /runtime/cases/:id/release-update (computed, writes nothing). `target` null: the case is on the newest release. */
 export type ReleaseUpdate = {
   case_id: string;
@@ -445,6 +525,11 @@ export type ReleaseUpdate = {
   /** Filings the difference touches, with what it touches (the Ready to file warning reads the same). */
   touched: { filing: string; label: string; words: string[] }[];
   refused: { code: string; reason: string; item?: string } | null;
+  /** QA-1241 (P-1021): the filings a move would take to the new release (those not yet submitted), and the filings
+   *  recorded as submitted, each on the release it was filed on (the pin in force when it was recorded): a move never
+   *  changes one. `changes`, `effects` and `touched` are about the open filings only. */
+  moves: { filing: string; label: string }[];
+  stays: ReleaseStay[];
   /** Whether this person may move the case (case staff of its firm); the list is shown either way. */
   can_move: boolean;
   reason_default: string;
@@ -455,6 +540,8 @@ export type ReleaseLastMove = { from: { version: number; label: string; revision
 export type ReleaseMoved = { case_id: string; revision: number; version: number; label: string; from: { version: number; label: string; revision: number };
   /** C7.8: forms the case officer added that the new release holds itself (each replaced by the release's line). */
   added_forms_replaced?: { form: string; person: string }[];
+  /** QA-1241: how many filings moved, and how many stayed on the release they were filed on (recorded as submitted). */
+  moved: number; stayed: number;
   counts: { fill_again: number; filed_another_way: number; no_longer_required: number; withdrawn: number; kept_out_of_date: number }; words: string };
 
 /** C6.17 A multi-stage case (B139; concept §6): one stage of a case as the strip, the stage panel and the dialog read it.
@@ -678,7 +765,11 @@ export const CaseListQuery = z.strictObject({
   after: z.string({ error: "Give after once: the next value of the page you read." }).regex(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i, "Give after as the next value of the page you read.").optional(),
   client: z.string({ error: "Name one client login." }).max(200, "Name one client login (at most 200 characters).").optional(),
   q: z.string({ error: "Search with one text." }).max(1000, "Search with at most 80 characters.").refine((v) => v.trim().length <= 80, "Search with at most 80 characters.").optional(),
-}, onlyFilters("take, after, client, q"));
+  kind: ListKind.optional(),   // CORP-FILTERS: an employer's file or a case linked to one, or every other case
+  /** CORP-FILTERS (breaker M2): keep only these cases (1 to 100 case ids, comma-separated), inside every other filter:
+   *  the At-risk list asks which of its cases match a search or a kind in one request, however many cases the firm has. */
+  ids: z.string({ error: "Give ids once: 1 to 100 case ids, comma-separated." }).regex(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}(,[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}){0,99}$/i, "Give ids as 1 to 100 case ids, comma-separated.").optional(),
+}, onlyFilters("take, after, client, q, kind, ids"));
 /** GET /runtime/cases/:id/questionnaire (runtime.ts): agent is the Agent view, pqr the people's questions, sqr (or
  *  client, or none) the Client questionnaire, as the route reads them. */
 export const QUESTIONNAIRE_MODES = ["agent", "pqr", "sqr", "client"] as const;

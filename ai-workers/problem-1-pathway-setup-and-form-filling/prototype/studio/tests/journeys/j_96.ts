@@ -44,6 +44,7 @@ const api = async (t: string | null, method: string, path: string, body?: unknow
   return { status: r.status, body: await r.json().catch(() => null) };
 };
 const M = "/front-office/money";
+const W7_PLANT = "seed:J-96-W7-plant";   // QA-797: the one row W7 writes past the triggers, removed when W7 ends
 let keyN = 0; const key = () => `j96-${run}-${++keyN}`;
 
 try {
@@ -53,6 +54,9 @@ try {
   const A = sql(`select id from platform_firm where key = 'sample-firm'`), B = sql(`select id from platform_firm where key = 'sample-solo'`);
   // Payment settings with a trust details block (Getting paid is FO-7s1, not on main: written as seed lines, as J-58 does).
   for (const f of [A, B]) sql(`insert into money_payment_settings (firm_id, updated_by, updated_at) values ('${f}', 'seed:J-96', now()) on conflict (firm_id) do nothing`);
+  // QA-797: W7's planted imbalance is taken out when W7 ends; one a stopped run left behind is taken out here, so the journey
+  // runs twice on one copy (qa's rule). Only the planted row has this created_by.
+  sql(`set session_replication_role = replica; delete from money_trust_entry where firm_id = '${A}' and created_by = '${W7_PLANT}'`);
   sql(`update money_payment_settings set trust_details = 'Trust account (Sample): transit 00011, institution 001, account 1234567' where firm_id = '${A}'`);
   const person = (tag: string) => moneyVisible(sql, A, "person", sql(`insert into fo_person (id, firm_id, given_names, family_name, email, created_by, updated_at) values (gen_random_uuid(), '${A}', '${tag}${run}', 'Sample', 'j96.${tag.toLowerCase()}.${run}@example.org', 'seed:J-96', now()) returning id`));
   const PA = person("Ana"), PB = person("Ben"), PC = person("Cleo");
@@ -166,7 +170,7 @@ try {
   // pack WO10 does) stands for a ledger gone wrong; the check must name it (L1), and the write-off and the plan, which
   // run the check inside their own transaction, must each be rolled back with nothing written.
   const PZ = person("Zed"), i7 = await issued(PZ, 30000), p7 = await pay(i7, 10000);
-  sql(`set session_replication_role = replica; insert into money_trust_entry (firm_id, person_id, kind, amount_minor, currency, seq, balance_after_minor, payment_id, created_by) values ('${A}', '${PZ}', 'DEPOSIT', 500, 'CAD', 1, 700, '${p7}', 'seed:J-96')`);
+  sql(`set session_replication_role = replica; insert into money_trust_entry (firm_id, person_id, kind, amount_minor, currency, seq, balance_after_minor, payment_id, created_by) values ('${A}', '${PZ}', 'DEPOSIT', 500, 'CAD', 1, 700, '${p7}', '${W7_PLANT}')`);
   const broken = await ledgerCheck(db, A, i7);
   ok("J-96 W7 fail (stand-in): the check names the planted imbalance (L1) on that client's invoice", !broken.balanced && broken.problems.some((x) => x.startsWith("L1 ")), broken.problems);
   const before7 = () => sql(`select (select count(*) from money_write_off where invoice_id = '${i7}') || ':' || (select count(*) from money_payment_plan where invoice_id = '${i7}') || ':' || (select count(*) from audit_event where entity_key in (select id::text from money_write_off where invoice_id = '${i7}'))`), b7s = before7();
@@ -175,6 +179,10 @@ try {
   ok("J-96 W7 fail: on that unbalanced ledger a write-off and a plan each get 409 UNBALANCED naming L1, and nothing is written",
     w7a.status === 409 && w7a.body?.code === "UNBALANCED" && w7a.body?.problems?.some((x: string) => x.startsWith("L1 "))
       && w7b.status === 409 && w7b.body?.code === "UNBALANCED" && w7b.body?.problems?.some((x: string) => x.startsWith("L1 ")) && before7() === b7s && b7s === "0:0:0", [w7a.body, w7b.body, b7s]);
+  // QA-797: take the planted row out again (past the triggers, as it went in) and prove the ledger is whole, so a second run
+  // on this copy starts from a balanced ledger.
+  sql(`set session_replication_role = replica; delete from money_trust_entry where firm_id = '${A}' and created_by = '${W7_PLANT}'`);
+  ok("J-96 W7 cleanup (QA-797): the planted row is gone and the ledger reads balanced again", sql(`select count(*) from money_trust_entry where created_by = '${W7_PLANT}'`) === "0" && (await ledgerCheck(db, A)).balanced, (await ledgerCheck(db, A)).problems);
 } finally {
   await db.$disconnect();
 }

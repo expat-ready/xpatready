@@ -112,6 +112,8 @@ const browser: Browser = await chromium.launch(launchLib.chromiumOptions({ headl
 const errors: string[] = [];
 async function pageAs(t: string, width = 1440): Promise<Page> {
   const ctx = await browser.newContext({ viewport: { width, height: 900 }, colorScheme: "light", reducedMotion: "reduce" }), p = await ctx.newPage();
+  // QA-929: PF22S_CPU_SLOWDOWN=4 runs every page with the CPU throttled (the racing-check proof in the PR).
+  if (process.env.PF22S_CPU_SLOWDOWN) await (await ctx.newCDPSession(p)).send("Emulation.setCPUThrottlingRate", { rate: Number(process.env.PF22S_CPU_SLOWDOWN) });
   await ctx.addInitScript((x) => sessionStorage.setItem("xr-staff-session", JSON.stringify({ token: x, expiresAt: Date.now() + 3_600_000 })), t);
   p.on("pageerror", (e) => errors.push(String(e))); return p;
 }
@@ -318,10 +320,28 @@ ok("PF-22s frame M: Back to the Board returns to the Board", !new URL(owner.url(
 
 // ------------------------------------------------------------------ keyboard, sizes
 await openList(officer);
-await officer.locator("[data-views-open]").focus(); await officer.keyboard.press("ArrowDown");
-const opened = await officer.locator("[data-views-pop]").count() === 1;
-await officer.keyboard.press("Tab"); await officer.keyboard.press("Escape");
-ok("PF-22s keyboard: ↓ on Views opens the menu; Escape closes it and focus returns to Views", opened && (await officer.locator("[data-views-pop]").count()) === 0 && await officer.locator("[data-views-open]").evaluate((e) => e === document.activeElement));
+// QA-929: the menu moves focus a tick later (setTimeout 0, in and back out), so every read waits on the focus state,
+// never reads it in the same tick as the key press (the shape of QA-754 and QA-420).
+const onViews = () => document.activeElement?.matches("[data-views-open]") === true;
+const inMenu = () => !!document.activeElement?.closest("[data-views-pop]");
+const until = (p: Page, f: () => boolean) => p.waitForFunction(f, null, { timeout: 10_000 }).then(() => true, () => false);
+const keyboardRound = async (p: Page) => {
+  await p.locator("[data-views-open]").focus(); await p.keyboard.press("ArrowDown");
+  const opened = await p.locator("[data-views-pop]").waitFor({ timeout: 10_000 }).then(() => true, () => false) && await until(p, inMenu);
+  await p.keyboard.press("Tab"); await p.keyboard.press("Escape");
+  const sameTick = await p.evaluate(onViews);   // what the check read before QA-929
+  const closed = await p.locator("[data-views-pop]").waitFor({ state: "detached", timeout: 10_000 }).then(() => true, () => false);
+  return { opened, closed, back: closed && await until(p, onViews), sameTick };
+};
+let kb = await keyboardRound(officer);
+ok("PF-22s keyboard: ↓ on Views opens the menu (focus inside it); Escape closes it and focus returns to Views", kb.opened && kb.closed && kb.back, kb);
+// QA-929 fail: the menu's focus moves made 1.5 s late (a slow render): a same-tick read finds focus not yet on Views
+// (the old check's FAIL), and the wait still finds it there.
+await officer.evaluate(() => { const st = window.setTimeout; (window as unknown as { __st: typeof st }).__st = st;
+  window.setTimeout = ((f: TimerHandler, ms?: number, ...a: unknown[]) => st(f, ms ? ms : 1500, ...a)) as typeof window.setTimeout; });
+kb = await keyboardRound(officer);
+await officer.evaluate(() => { window.setTimeout = (window as unknown as { __st: typeof window.setTimeout }).__st; });
+ok("PF-22s keyboard fail (QA-929): with the focus return 1.5 s late, a same-tick read is not yet on Views, and Escape still brings focus back to Views", kb.opened && kb.closed && kb.back && !kb.sameTick, kb);
 // Fresh review Important: an 80-character view name, applied, wraps on Views at 375 px (no sideways scroll).
 const LONG = `Long ${run} ${"referral partners and open consults ".repeat(3)}`.slice(0, 80).trim();
 const longView = await api(tok.O, "POST", SV, { requestId: randomUUID(), list: PIPE, name: LONG, filter: { source: "Phone call" } });

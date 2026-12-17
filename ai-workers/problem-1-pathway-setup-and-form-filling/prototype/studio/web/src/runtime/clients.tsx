@@ -12,28 +12,37 @@ import { Link, NavLink, Route, Routes, useNavigate, useParams, useSearchParams }
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { z } from "zod";
 import { ArrowRight } from "lucide-react";
-import { getActor, setActor, useToast } from "@/lib/api";
-import { isFirmStaff, personOf } from "@/lib/simulated-people";
+import { useToast } from "@/lib/api";
+import { personOf } from "@/lib/simulated-people";
 import { cn } from "@/lib/utils";
 import { Button, Field, Input, Notice, Pill, Select, Table } from "@/components/ui/controls";
 import { TasksPanel } from "@/modules/platform/tasks/tasks-panel";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Frame, PersonPicker, useWhere } from "@/components/frame";
 import { staffApi, StaffApiError, useMe, useSessionEnd, useStaffToken } from "@/modules/platform/session";
-import { SessionRestored } from "./session-restored";   // QA-1075
+import { SessionRestored, useFirmFrame } from "./session-restored";   // QA-1075; QA-1302
+import { KindFilter, kindOf, kindWord, useListKind } from "./kind-filter";   // CORP-FILTERS (P-1040)
 import { PlatformBanner } from "@/modules/platform/platform-banner";   // PF-114 part 2 (question 0)
-import { SignInCard } from "@/modules/platform/frame";
+import { PlatformFrame, SignInCard } from "@/modules/platform/frame";
 import { SignedInElsewhere } from "@/modules/platform/signed-in-elsewhere";
 import { ROLE_WORDS, type Me } from "@/modules/front-office/sales/contract";
-import { ClientOfferView, CompanyContact, INVISIBLE, LONE } from "../../../contracts/runtime";
+import { CaseDecisionsView, ClientOfferView, CompanyContact, INVISIBLE, LONE, NewCaseOptionsView } from "../../../contracts/runtime";
 import { IdentityCheckPanel } from "@/modules/front-office/compliance/identity/identity-panel";
 import { ClientPortalAccessPanel } from "@/modules/platform/client-access/panel";   // PF-4ps (c), R1.62
 import { ExportLine, ExportMoreMenu, PersonExportScope } from "@/modules/front-office/person-export/export-menu";
 import { ClientNotesPanel, Timeline } from "./case-notes"; // CS-NT1t, CS-NT1n
 import { FoldOut } from "@/components/fold-out";
 import { NotFoundBody } from "@/components/not-found-page";   // IR-12 BR-6
+import { LINK_FROM_WORDS, type LinkFromKind } from "./case-links";   // RQ-07 part 2
 
-const SHOW = "agent/case:show", CREATE = "agent/case:create";
+const SHOW = "agent/case:show", CREATE = "agent/case:create", EDIT = "agent/case:edit";
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+/** RQ-07 part 2: the link "New case from this case" asks for (the case page writes it in the address); null when none. */
+type LinkPreset = { caseId: string; kind: LinkFromKind };
+const presetOf = (p: URLSearchParams): LinkPreset | null => {
+  const caseId = p.get("newCaseFrom") ?? "", kind = p.get("kind");
+  return UUID.test(caseId) ? { caseId, kind: kind === "REAPPLICATION_OF" ? "REAPPLICATION_OF" : "RELATED" } : null;
+};
 /** The simulated client login that answers the questionnaire (the opening asks for one; the case dialog's default). */
 const QUESTIONNAIRE_LOGIN = "user-P";
 const KIND: Record<string, string> = { PERSON: "Person", COMPANY: "Company" };
@@ -41,12 +50,9 @@ const WON_VIA: Record<string, string> = { CONVERTED: "Convert to client", SIGNED
 const SEARCH_HELP = "A name, or a client code such as CL-00012";
 /** The search as the API takes it: no control or invisible characters (breaker m4), at most 200 characters (m3). */
 const searchOf = (v: string) => v.replace(/[\p{Cc}\p{Cf}]/gu, "").trim().slice(0, 200);
-/** Breaker M1: the case pages read the simulated person, so before a case of this client opens, the browser acts as the
- *  signed-in staff member's own case-side person (BK-4a's notice says the change). No such person: nothing changes. */
-const actAs = (actorId: string | null) => { if (actorId && isFirmStaff(actorId) && getActor() !== actorId) setActor(actorId); };
 
 const Line = z.object({ id: z.string(), number: z.string(), display_name: z.string(), display_kind: z.string() });
-const ClientList = z.object({ clients: z.array(Line.extend({ cases: z.number() })), page: z.number(), page_size: z.number(), total: z.number() });
+const ClientList = z.object({ clients: z.array(Line.extend({ cases: z.number() })), page: z.number(), page_size: z.number(), total: z.number(), corporate_offered: z.boolean().optional() });
 type ClientRow = z.infer<typeof ClientList>["clients"][number];
 const ClientView = Line.extend({ fo_person_id: z.string().nullable().optional(), contacts: z.array(CompanyContact).nullable().optional(), prospect_id: z.string().nullable().optional(), file_owner: z.object({ staff_id: z.string(), name: z.string() }).nullable(), viewer_actor_id: z.string().nullable(), cases: z.array(z.object({ id: z.string(), case_number: z.string() })) });
 
@@ -56,7 +62,7 @@ export function CaseAreaNav() {
   const token = useStaffToken();
   const me = useMe();
   if (token && me.data && !me.data.keys.includes(SHOW)) return null;
-  const item = ({ isActive }: { isActive: boolean }) => cn("inline-flex min-h-8 items-center rounded-md px-2.5 text-sm outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50", isActive ? "bg-primary/10 font-medium text-text-link" : "text-text hover:bg-text/5");
+  const item = ({ isActive }: { isActive: boolean }) => cn("inline-flex min-h-8 items-center rounded-lg px-2.5 text-sm outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50", isActive ? "bg-primary/10 font-medium text-text-link" : "text-text hover:bg-text/5");
   return (
     <nav aria-label="Case area" className="flex shrink-0 items-center gap-1" data-case-area-nav>
       <NavLink to="/cases" className={item} data-nav="cases">Cases</NavLink>
@@ -69,16 +75,23 @@ const MeCtx = React.createContext<Me | null>(null);
 
 /** /clients/*: the case area's frame around the staff pages. */
 export function ClientsApp() {
+  const firm = useFirmFrame();
+  const routes = (
+    <Routes>
+      <Route index element={<ClientListPage />} />
+      <Route path=":id" element={<ClientPage />} />
+      <Route path="*" element={<NotFoundBody back={{ to: "/clients", label: "Back to clients" }} />} />   {/* IR-12 BR-6 */}
+    </Routes>
+  );
+  // QA-1302: signed in, the firm's own frame (its name, the signed-in person, Sign out, the Work and Settings menu), as
+  // every firm page and the case area; it acts as the signed-in person and shows its own banner.
+  if (firm) return <PlatformFrame keepsPage><SessionRestored>{/* QA-1075 */}<StaffOnly>{routes}</StaffOnly></SessionRestored></PlatformFrame>;
   return (
-    <Frame area="cases" title="Cases" home="/cases" staff controls={<><CaseAreaNav /><PersonPicker area="cases" /></>}>
+    <Frame area="cases" title="Cases" home="/cases" staff controls={<><CaseAreaNav /><PersonPicker /></>}>
       <SessionRestored>{/* QA-1075 */}
       <StaffOnly>
         <PlatformBanner />
-        <Routes>
-          <Route index element={<ClientListPage />} />
-          <Route path=":id" element={<ClientPage />} />
-          <Route path="*" element={<NotFoundBody back={{ to: "/clients", label: "Back to clients" }} />} />   {/* IR-12 BR-6 */}
-        </Routes>
+        {routes}
       </StaffOnly>
       </SessionRestored>
     </Frame>
@@ -118,10 +131,13 @@ function ClientListPage() {
     const t = setTimeout(() => { const w = searchOf(typed); wrote.current = w; setSp((p) => { const n = new URLSearchParams(p); if (w) n.set("q", w); else n.delete("q"); return n; }, { replace: true }); }, 300);
     return () => clearTimeout(t);
   }, [typed, setSp]);
-  const path = (page: number) => `/runtime/clients?${q ? `query=${encodeURIComponent(q)}&` : ""}page=${page}`;
-  const first = useQuery({ queryKey: ["pf", "clients", token, q], retry: false, queryFn: async () => ClientList.parse(await staffApi(path(1))) });
+  // CORP-FILTERS (P-1040): All, Individuals (a Person) or Corporate (a Company), kept in the address (?kind=).
+  const asked = kindOf(sp);
+  const path = (page: number) => `/runtime/clients?${q ? `query=${encodeURIComponent(q)}&` : ""}${asked ? `kind=${asked}&` : ""}page=${page}`;
+  const first = useQuery({ queryKey: ["pf", "clients", token, q, asked], retry: false, queryFn: async () => ClientList.parse(await staffApi(path(1))) });
   // Later pages belong to the session and the search they were loaded for; a new search or person drops them.
-  const owner = `${token}|${q}`;
+  const owner = `${token}|${asked ?? ""}|${q}`;
+  const { kind, set: setKind, shown: kindShown } = useListKind(sp, setSp, first.data?.corporate_offered);
   const [kept, setKept] = React.useState<{ owner: string; rows: ClientRow[]; page: number; total: number } | null>(null);
   const more = kept?.owner === owner ? kept : null;
   const [loading, setLoading] = React.useState(false);
@@ -135,19 +151,28 @@ function ClientListPage() {
   async function showMore() {
     if (!hasMore || loading) return;
     setLoading(true); setMoreError(null);
-    try { const page = ClientList.parse(await staffApi(path(lastPage + 1))); setKept((m) => ({ owner, rows: [...(m?.owner === owner ? m.rows : []), ...page.clients], page: lastPage + 1, total: page.total })); }
+    try {
+      const page = ClientList.parse(await staffApi(path(lastPage + 1)));
+      // Breaker m3 (round 2): the plan stopped offering the filter since page 1, so this page is every kind's: the list starts again.
+      if (asked && page.corporate_offered === false) { setKept(null); await first.refetch(); return; }
+      setKept((m) => ({ owner, rows: [...(m?.owner === owner ? m.rows : []), ...page.clients], page: lastPage + 1, total: page.total }));
+    }
     catch (e) { setMoreError(e instanceof Error ? e.message : "Try again."); } finally { setLoading(false); }
   }
   const clear = () => { setTyped(""); setSp((p) => { const n = new URLSearchParams(p); n.delete("q"); return n; }, { replace: true }); };
   return (
     <div className="mx-auto max-w-5xl space-y-4" data-clients-list>
       <div><h1 className="text-2xl font-semibold">Clients</h1><p className="text-sm text-text-muted">Your firm's clients. A client is made when a prospect is won; open its case from the client's page.</p></div>
-      <form role="search" className="max-w-md" onSubmit={(e) => e.preventDefault()}>
-        <Field label="Search clients" hint={SEARCH_HELP}><Input type="search" value={typed} maxLength={200} onChange={(e) => setTyped(e.target.value)} placeholder="CL-00012" data-client-search /></Field>
-      </form>
+      <div className="flex flex-wrap items-end gap-3">
+        <form role="search" className="w-full max-w-md" onSubmit={(e) => e.preventDefault()}>
+          <Field label="Search clients" hint={SEARCH_HELP}><Input type="search" value={typed} maxLength={200} onChange={(e) => setTyped(e.target.value)} placeholder="CL-00012" data-client-search /></Field>
+        </form>
+        {kindShown ? <div className="mb-6"><KindFilter kind={kind} set={setKind} label="Client type" /></div> : null}
+      </div>
       {first.isLoading ? <Skeleton className="h-40 w-full" data-loading />
         : first.isError ? <Notice tone="danger" title={q ? "The search could not be run" : "Clients could not be loaded"} action={q ? <Button size="sm" variant="secondary" onClick={clear}>Clear search</Button> : <Button size="sm" variant="secondary" busy={first.isFetching} onClick={() => void first.refetch()}>Try again</Button>}>{first.error instanceof StaffApiError ? first.error.field("query") ?? first.error.message : "Try again in a moment."}</Notice>
-        : !rows.length ? (q ? <Notice title={`No client matches "${q}"`} action={<Button size="sm" variant="secondary" onClick={clear}>Clear search</Button>}>Search looks at the client's name and client code.</Notice>
+        : !rows.length ? (q ? <Notice title={`No ${kindWord(kind)}client matches "${q}"`} action={<Button size="sm" variant="secondary" onClick={clear}>Clear search</Button>}>Search looks at the client's name and client code.</Notice>
+          : kind ? <div data-kind-empty><Notice title={`No ${kindWord(kind)}clients yet`} action={<Button size="sm" variant="secondary" onClick={() => setKind(null)}>Show all clients</Button>}>{kind === "corporate" ? "A corporate client is a Company." : "An individual client is a Person."}</Notice></div>
           : <Notice title="No clients yet">A client appears when a prospect is won.</Notice>)
         : <Table head={["Client code", "Name", "Person or Company", "Cases"]} label="Clients">{rows.map((c) => (
           <tr key={c.id} data-client-row={c.number}>
@@ -157,7 +182,7 @@ function ClientListPage() {
             <td className="tabular-nums" data-client-cases={c.cases}>{c.cases ? c.cases : <span className="whitespace-nowrap text-text-muted">None yet</span>}</td>
           </tr>))}</Table>}
       {moreError ? <Notice tone="danger" title="More clients could not be loaded">{moreError}</Notice> : null}
-      {rows.length ? <div className="flex flex-wrap items-center gap-3 text-[13px] text-text-muted"><span role="status" data-client-count>{rows.length} of {total} client{total === 1 ? "" : "s"} shown{q ? ` for "${q}"` : ""}</span>{hasMore ? <Button size="sm" variant="secondary" busy={loading} onClick={() => void showMore()} data-show-more>Show more</Button> : null}</div> : null}
+      {rows.length ? <div className="flex flex-wrap items-center gap-3 text-sm text-text-muted"><span role="status" data-client-count>{rows.length} of {total} {kindWord(kind)}client{total === 1 ? "" : "s"} shown{q ? ` for "${q}"` : ""}</span>{hasMore ? <Button size="sm" variant="secondary" busy={loading} onClick={() => void showMore()} data-show-more>Show more</Button> : null}</div> : null}
     </div>
   );
 }
@@ -171,6 +196,17 @@ function ClientPage() {
   const client = useQuery({ queryKey: ["pf", "client", token, id], retry: false, queryFn: async () => ClientView.parse(await staffApi(`/runtime/clients/${encodeURIComponent(id)}`)) });
   const offer = useQuery({ queryKey: ["pf", "client-offer", token, id], retry: false, queryFn: async () => ClientOfferView.parse(await staffApi(`/runtime/clients/${encodeURIComponent(id)}/offer`)) });
   useWhere(client.data ? [{ label: "Clients", to: "/clients" }, { label: client.data.display_name }] : null);
+  // RQ-07 part 2: arriving from "New case from this case", the panel opens with the link preset.
+  const [params, setParams] = useSearchParams();
+  const [link, setLink] = React.useState(() => presetOf(params));
+  const [newCase, setNewCase] = React.useState(() => !!link);
+  // Review r1 I-2: the preset leaves the address once read (the panel keeps it), so Back after Open never reopens a
+  // ready-to-send panel with a fresh key.
+  React.useEffect(() => { if (params.has("newCaseFrom")) setParams({}, { replace: true }); }, [params, setParams]);
+  const newCaseRef = React.useRef<HTMLButtonElement>(null);
+  const backToButton = React.useRef(false);
+  // Review r1 N1: once the panel has closed and New case is back on the page, the focus returns to it.
+  React.useEffect(() => { if (!newCase && backToButton.current) { backToButton.current = false; newCaseRef.current?.focus(); } }, [newCase]);
   if (client.isLoading) return <div className="mx-auto max-w-5xl space-y-4"><Skeleton className="h-10 w-72" /><Skeleton className="h-40 w-full" /></div>;
   if (client.error instanceof StaffApiError && client.error.status === 404) return (
     <div className="mx-auto max-w-5xl space-y-4" data-no-client><h1 className="text-2xl font-semibold">No such client</h1>
@@ -179,6 +215,10 @@ function ClientPage() {
   if (client.isError || !client.data) return <Notice tone="danger" title="This client could not be loaded" action={<Button size="sm" variant="secondary" busy={client.isFetching} onClick={() => void client.refetch()}>Try again</Button>}>{client.error instanceof Error ? client.error.message : "Try again."}</Notice>;
   const c = client.data;
   const o = offer.data;
+  const mayOpen = !!o && !o.offer && (o.reason === "NO_OFFER" || o.reason === "USED") && me.keys.includes(CREATE);
+  // A link needs agent/case:edit too (the server refuses it otherwise): without it the panel does not open by itself.
+  const panel = newCase && mayOpen && (!link || me.keys.includes(EDIT));
+  const closePanel = () => { backToButton.current = true; setNewCase(false); if (link) setLink(null); };
   return (
     <div className="mx-auto max-w-5xl space-y-5" data-client-page={c.number}>
       {/* PF-26s part 2 (R1.34): the client's (or past client's) person gets the lead's and prospect's More › Export personal data. */}
@@ -195,15 +235,21 @@ function ClientPage() {
       {c.contacts ? <CompanyContacts company={c.display_name} contacts={c.contacts} prospectId={c.prospect_id ?? null} /> : null}
       {offer.isLoading ? <Skeleton className="h-32 w-full max-w-2xl" />
         : offer.isError ? <Notice tone="danger" title="Whether a case is waiting to be opened could not be checked" action={<Button size="sm" variant="secondary" busy={offer.isFetching} onClick={() => void offer.refetch()}>Try again</Button>}>{offer.error instanceof Error ? offer.error.message : "Try again."}</Notice>
-        : o?.offer ? <OfferCard clientId={c.id} clientName={c.display_name} viewer={c.viewer_actor_id} offer={o.offer} canOpen={me.keys.includes(CREATE)} reread={() => { void offer.refetch(); void client.refetch(); }} refreshCases={() => void client.refetch()} />
+        : o?.offer ? <OfferCard clientId={c.id} clientName={c.display_name} offer={o.offer} canOpen={me.keys.includes(CREATE)} reread={() => { void offer.refetch(); void client.refetch(); }} refreshCases={() => void client.refetch()} />
         : o && (o.reason === "WITHDRAWN" || o.reason === "CHANGED") ? <Notice tone="warn" title="No case to open from this client now" className="max-w-2xl"><span data-offer-gone={o.reason}>{o.detail}</span></Notice>
         : null}
       {c.fo_person_id ? <div className="max-w-2xl"><IdentityCheckPanel personId={c.fo_person_id} name={c.display_name} me={me} readOnly /></div> : null}
       {c.fo_person_id ? <ClientPortalAccessPanel personId={c.fo_person_id} name={c.display_name} me={me} /> : null}
       <section aria-labelledby="client-cases" className="space-y-2">
-        <h2 id="client-cases" className="text-lg font-semibold">Cases</h2>
+        <div className="flex flex-wrap items-center gap-3">
+          <h2 id="client-cases" className="text-lg font-semibold">Cases</h2>
+          {/* RQ-03 (AG-7-78 r3): New case for a client the firm already has, once no "Open a case?" offer is waiting. */}
+          {mayOpen && !panel ? <Button ref={newCaseRef} size="sm" variant="secondary" onClick={() => { if (link) setLink(null); setNewCase(true); }} data-new-case>New case</Button> : null}
+        </div>
+        {/* Review r1 N1: Cancel puts the focus back on New case, never on <body>. */}
+        {panel ? <NewCasePanel clientId={c.id} clientName={c.display_name} link={link} close={closePanel} /> : null}
         {c.cases.length ? <ul className="space-y-1" aria-label={`${c.display_name}'s cases`}>{c.cases.map((k) => (
-          <li key={k.id}><Link className="inline-flex min-h-6 items-center font-semibold tabular-nums text-text-link hover:underline" to={`/cases/${k.id}`} onClick={() => actAs(c.viewer_actor_id)} data-client-case={k.case_number}>{k.case_number}</Link></li>))}</ul>
+          <li key={k.id}><Link className="inline-flex min-h-6 items-center font-semibold tabular-nums text-text-link hover:underline" to={`/cases/${k.id}`} data-client-case={k.case_number}>{k.case_number}</Link></li>))}</ul>
           : <p className="text-sm text-text-muted" data-no-cases>{o && !o.offer && o.reason === "NO_OFFER" ? "This client has no cases yet, and no case waiting to be opened from a won prospect." : "No cases yet."}</p>}
       </section>
       {/* CS-NT1n (R1.76, QA-472): a note on the person, written here; it shows on the Timeline just below. */}
@@ -255,7 +301,7 @@ function principalProblem(name: string): string | null {
  *  one to 120 and pre-fills it, `principalNameOf`), the offer pre-fills no principal,
  *  so the card asks for one (a field with "Why we ask") and Open sends it; the API is unchanged (it takes the body's
  *  principal only when the offer has none, FO-8-f1). */
-function OfferCard({ clientId, clientName, viewer, offer, canOpen, reread, refreshCases }: { clientId: string; clientName: string; viewer: string | null; offer: Offer; canOpen: boolean; reread: () => void; refreshCases: () => void }) {
+function OfferCard({ clientId, clientName, offer, canOpen, reread, refreshCases }: { clientId: string; clientName: string; offer: Offer; canOpen: boolean; reread: () => void; refreshCases: () => void }) {
   const nav = useNavigate();
   const qc = useQueryClient();
   const toast = useToast();
@@ -315,7 +361,6 @@ function OfferCard({ clientId, clientName, viewer, offer, canOpen, reread, refre
       const made = await staffApi<{ id: string; case_number: string }>(`/runtime/clients/${encodeURIComponent(clientId)}/open-case`, { method: "POST", json: { clientActor: QUESTIONNAIRE_LOGIN, ...(askName ? { principal: { displayName: name } } : {}), ...(company ? { principalContactId: chosen, ...(choosePrograms ? { combinationId: program } : {}) } : {}) } });
       for (const queryKey of [["runtime"], ["pf", "clients"], ["pf", "client"], ["pf", "client-offer"]]) void qc.invalidateQueries({ queryKey });
       toast.push({ tone: "ok", text: company ? `Case ${made.case_number} opened for ${clientName}.` : `Case ${made.case_number} opened` });
-      actAs(viewer);
       nav(`/cases/${made.id}`);
       return;   // leaving the page: the button stays off, so nothing more is sent
     } catch (e) {
@@ -384,6 +429,126 @@ function OfferCard({ clientId, clientName, viewer, offer, canOpen, reread, refre
           : blocked ? <p className="text-sm text-text-muted" data-offer-blocked>{blocked}</p>
           : <Button onClick={() => void open()} busy={busy} disabled={done || noContact} title={noContact ? "The company has no contact to be the principal applicant: add one on the prospect page first." : undefined} data-open-case>Open the case <ArrowRight aria-hidden /></Button>}
         {refusal ? <p ref={alertRef} tabIndex={-1} role="alert" className="min-w-0 flex-1 text-sm text-text-danger outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50" data-offer-refusal={refusal.code ?? "ERROR"}>{refusal.text}</p> : null}
+      </div>
+    </section>
+  );
+}
+
+/** RQ-03 (AG-7-78 r3, AG-7-1 r1(b), r10): "New case" for an existing client. The program is chosen; the principal is the
+ *  client's own name (typed only when that name is outside a principal's limits) or, for a company, one of its contacts;
+ *  the server opens it through the same opening as every case (plan limit, conflict check, case number). One
+ *  create-request key per panel, so a double click opens one case. A refusal shows in the server's words. */
+function NewCasePanel({ clientId, clientName, link, close }: { clientId: string; clientName: string; link?: LinkPreset | null; close: () => void }) {
+  const token = useStaffToken();
+  const nav = useNavigate();
+  const qc = useQueryClient();
+  const toast = useToast();
+  const options = useQuery({ queryKey: ["pf", "client-new-case", token, clientId], retry: false, queryFn: async () => NewCaseOptionsView.parse(await staffApi(`/runtime/clients/${encodeURIComponent(clientId)}/new-case`)) });
+  const key = React.useRef(crypto.randomUUID());
+  const sending = React.useRef(false);
+  const [busy, setBusy] = React.useState(false);
+  const [program, setProgram] = React.useState("");
+  const [contact, setContact] = React.useState("");
+  const [principal, setPrincipal] = React.useState("");
+  const [kind, setKind] = React.useState<LinkFromKind>(link?.kind ?? "RELATED");   // RQ-07 part 2: preset, staff may change it
+  // Break F1: the earlier case's number is read from the server (never from the address), so the panel and the toast
+  // name the case the link is made to; one the person may not open names none (the server refuses its link).
+  const source = useQuery({ queryKey: ["pf", "case-decisions", link?.caseId, token], enabled: !!token && !!link, retry: false,
+    queryFn: async () => CaseDecisionsView.parse(await staffApi(`/runtime/cases/${encodeURIComponent(link!.caseId)}/decisions`)) });
+  const fromNumber = link ? source.data?.case.caseNumber ?? null : null;
+  const [fieldError, setFieldError] = React.useState<{ field: "program" | "contact" | "principal"; text: string } | null>(null);
+  const [refusal, setRefusal] = React.useState<{ code: string | null; text: string } | null>(null);
+  const ids = { program: React.useId(), contact: React.useId(), principal: React.useId(), kind: React.useId() };
+  const programRef = React.useRef<HTMLSelectElement>(null), contactRef = React.useRef<HTMLSelectElement>(null), principalRef = React.useRef<HTMLInputElement>(null);
+  const alertRef = React.useRef<HTMLParagraphElement>(null);
+  const headingRef = React.useRef<HTMLHeadingElement>(null);
+  React.useEffect(() => { headingRef.current?.focus(); }, []);
+  React.useEffect(() => { if (refusal) alertRef.current?.focus(); }, [refusal]);
+  React.useEffect(() => { if (fieldError && !busy) ({ program: programRef, contact: contactRef, principal: principalRef })[fieldError.field].current?.focus(); }, [fieldError, busy]);
+  const o = options.data;
+  const contacts = o?.contacts ?? null;
+  const askName = !!o && !contacts && !o.principalName;
+  async function open() {
+    if (sending.current || !o) return;
+    const name = principal.trim();
+    const problem = !program ? { field: "program" as const, text: "Choose a program." }
+      : contacts && !contact ? { field: "contact" as const, text: "Choose the principal applicant." }
+      : askName ? (() => { const p = principalProblem(name); return p ? { field: "principal" as const, text: p } : null; })() : null;
+    setFieldError(problem); setRefusal(null);
+    if (problem) return;
+    sending.current = true; setBusy(true);
+    try {
+      const made = await staffApi<{ id: string; case_number: string }>(`/runtime/clients/${encodeURIComponent(clientId)}/cases`, { method: "POST", json: { combinationId: program, clientActor: QUESTIONNAIRE_LOGIN, idempotencyKey: key.current, ...(contacts ? { principalContactId: contact } : {}), ...(askName ? { principal: { displayName: name } } : {}), ...(link ? { linkFrom: { caseId: link.caseId, kind } } : {}) } });
+      for (const queryKey of [["runtime"], ["pf", "clients"], ["pf", "client"], ["pf", "client-offer"]]) void qc.invalidateQueries({ queryKey });
+      if (link) void qc.invalidateQueries({ queryKey: ["pf", "case-links"] });
+      toast.push({ tone: "ok", text: link ? `Case ${made.case_number} opened for ${clientName}, linked to ${fromNumber ?? "the earlier case"}.` : `Case ${made.case_number} opened for ${clientName}.` });
+      nav(`/cases/${made.id}`);
+      return;
+    } catch (e) {
+      const code = e instanceof StaffApiError ? e.problem.code ?? null : null;
+      setRefusal({ code, text: e instanceof Error && e.message ? e.message : "The case could not be opened. Try again." });
+    }
+    sending.current = false; setBusy(false);
+  }
+  const describedBy = (f: "program" | "contact" | "principal") => `${ids[f]}-hint${fieldError?.field === f ? ` ${ids[f]}-error` : ""}`;
+  const error = (f: "program" | "contact" | "principal") => fieldError?.field === f ? <p id={`${ids[f]}-error`} role="alert" className="text-xs text-text-danger" data-new-case-error={f}>{fieldError.text}</p> : null;
+  return (
+    <section aria-labelledby="new-case" className="max-w-2xl rounded-xl border border-border bg-surface-raised p-4 shadow-sm" data-new-case-panel>
+      <h3 id="new-case" ref={headingRef} tabIndex={-1} className="text-base font-semibold outline-none">New case for {clientName}</h3>
+      <p className="text-sm text-text-muted">The case opens on the program's latest release, with your firm's representative of record. It needs a recorded conflict check for this client.</p>
+      {options.isLoading ? <Skeleton className="mt-3 h-24 w-full" />
+        : options.isError || !o ? <Notice tone="danger" title="What a new case can open on could not be loaded" action={<Button size="sm" variant="secondary" busy={options.isFetching} onClick={() => void options.refetch()}>Try again</Button>}>{options.error instanceof Error ? options.error.message : "Try again."}</Notice>
+        : !o.programs.length ? <Notice tone="warn" title="No program can open a case yet">Ask whoever sets up programs to release one.</Notice>
+        : <dl className="mt-3 grid gap-x-4 gap-y-3 text-sm sm:grid-cols-[max-content_1fr]">
+          <dt className="text-text-muted sm:pt-2"><label htmlFor={ids.program}>Program</label></dt>
+          <dd className="min-w-0 space-y-1.5">
+            <Select ref={programRef} id={ids.program} value={program} disabled={busy} className="max-w-sm" aria-invalid={fieldError?.field === "program" ? true : undefined} aria-describedby={describedBy("program")}
+              onChange={(e) => { setProgram(e.target.value); setFieldError(null); setRefusal(null); }} data-new-case-program>
+              <option value="">Choose a program</option>
+              {o.programs.map((x) => <option key={x.id} value={x.id}>{x.label}</option>)}
+            </Select>
+            <p id={`${ids.program}-hint`} className="text-xs text-text-muted">The application this case is for.</p>
+            {error("program")}
+          </dd>
+          {contacts ? <>
+            <dt className="text-text-muted sm:pt-2">{contacts.length ? <label htmlFor={ids.contact}>Principal applicant</label> : "Principal applicant"}</dt>
+            <dd className="min-w-0 space-y-1.5">
+              {!contacts.length ? <p data-new-case-no-contact>Add a contact on the prospect page first.</p> : <>
+                <Select ref={contactRef} id={ids.contact} value={contact} disabled={busy} className="max-w-sm" aria-invalid={fieldError?.field === "contact" ? true : undefined} aria-describedby={describedBy("contact")}
+                  onChange={(e) => { setContact(e.target.value); setFieldError(null); setRefusal(null); }} data-new-case-contact>
+                  <option value="">Choose the principal applicant</option>
+                  {contacts.map((k) => <option key={k.personId} value={k.personId} disabled={!canBePrincipal(k)}>{`${contactName(k)} · ${rolesOf(k).join(", ")}`}</option>)}
+                </Select>
+                <p id={`${ids.contact}-hint`} className="text-xs text-text-muted">A person, never the company: the worker this application is for.</p>
+                {error("contact")}
+              </>}
+            </dd>
+          </> : askName ? <>
+            <dt className="text-text-muted sm:pt-2"><label htmlFor={ids.principal}>Principal applicant</label></dt>
+            <dd className="min-w-0 space-y-1.5">
+              <Input ref={principalRef} id={ids.principal} value={principal} autoComplete="off" disabled={busy} className="max-w-sm" aria-invalid={fieldError?.field === "principal" ? true : undefined} aria-describedby={describedBy("principal")}
+                onChange={(e) => { setPrincipal(e.target.value); setFieldError(null); setRefusal(null); }} onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); void open(); } }} data-new-case-principal-input />
+              <p id={`${ids.principal}-hint`} className="text-xs text-text-muted">The client's name cannot be a principal applicant's as it is: type it, {PRINCIPAL_MIN} to {PRINCIPAL_MAX} characters.</p>
+              {error("principal")}
+            </dd>
+          </> : <><dt className="text-text-muted">Principal applicant</dt><dd className="[overflow-wrap:anywhere]" data-new-case-principal>{o.principalName}</dd></>}
+          {/* RQ-07 part 2: the link the new case opens with; the kind preset from the earlier case, either may be chosen. */}
+          {link ? <>
+            <dt className="text-text-muted sm:pt-2"><label htmlFor={ids.kind}>Linked to {fromNumber ?? "the earlier case"}</label></dt>
+            <dd className="min-w-0 space-y-1.5">
+              <Select id={ids.kind} value={kind} disabled={busy} className="max-w-sm" aria-describedby={`${ids.kind}-hint`} onChange={(e) => { setKind(e.target.value === "REAPPLICATION_OF" ? "REAPPLICATION_OF" : "RELATED"); setRefusal(null); }} data-new-case-link-kind>
+                {(["REAPPLICATION_OF", "RELATED"] as const).map((k) => <option key={k} value={k}>{LINK_FROM_WORDS[k]}</option>)}
+              </Select>
+              <p id={`${ids.kind}-hint`} className="text-xs text-text-muted">The new case is a re-application of the earlier one, or a related new matter. Both cases show the link.</p>
+            </dd>
+          </> : null}
+          {/* Demo chrome, not for porting: the prototype's simulated client login the opening asks for. */}
+          <dt className="text-text-muted">Client questionnaire login</dt><dd className="text-text-muted" data-demo-chrome>{personOf(QUESTIONNAIRE_LOGIN)?.name ?? "the Sample client"} <Pill>Simulated</Pill></dd>
+        </dl>}
+      <div className="mt-4 flex flex-wrap items-start gap-3">
+        {o && o.programs.length && !(contacts && !contacts.length) ? <Button onClick={() => void open()} busy={busy} data-new-case-open>Open the case <ArrowRight aria-hidden /></Button> : null}
+        <Button variant="secondary" onClick={close} disabled={busy} data-new-case-cancel>Cancel</Button>
+        {refusal ? <p ref={alertRef} tabIndex={-1} role="alert" className="min-w-0 flex-1 basis-full text-sm text-text-danger outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50" data-new-case-refusal={refusal.code ?? "ERROR"}>{refusal.text}</p> : null}
       </div>
     </section>
   );

@@ -1,0 +1,3 @@
+Entry points: CP1-PORTAL-SWITCH: `GET|PUT /api/platform/cases/:caseId/portal-switch` (agent/portal:configure-visibility), `GET|PUT /api/platform/portal/default` (agent/portal:configure-policy), `PortalSwitch.isOn` and `portalOn(db, firmId, caseId)` (the read port), `portalOn` on `GET /api/portal/cases/:id`.
+Tables: CP1-PORTAL-SWITCH: `platform_client_case_visibility.portal_on` (migration `20261213010000_platform-client-identity__cp1_portal_switch`, additive, nullable: null or no row follows the firm setting `portal.portal_on_default`, Sample off); one audit line per change.
+Tests: tests/check_cp1_portal_switch.ts

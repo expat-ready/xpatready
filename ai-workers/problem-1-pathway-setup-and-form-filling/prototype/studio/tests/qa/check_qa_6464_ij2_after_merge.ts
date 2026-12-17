@@ -5,8 +5,8 @@
 //   p2. an invited Read only person of that firm is offered for nothing and cannot open a case (403);
 //   p3. another firm's person (the Sample firm's user-R) named as the new firm's representative is refused (400), nothing written;
 //   p4. the new firm's first case number starts its own counter (numbers are unique per firm: cases.prisma @@unique);
-//   p5. (QA-1077) on a demo workspace, a case opened by a firm made by sign-up does not stop Demo › Reset: today the reset
-//       refuses 409 "a firm that is not a Sample firm", and so do Reset to the six and Load the finished story (same wipe).
+//   p5. (QA-1077) on a demo workspace, a case opened by a firm made by sign-up does not stop Demo › Reset: before #6521 the
+//       reset refused 409 "a firm that is not a Sample firm"; now it clears that firm's cases and keeps the firm (Lead 4, #6521).
 //   zsh studio/tools/isolated.sh qa_ij2 4475 start --ttl 30 PLATFORM_IDENTITY=local AI_LIVE=off && \
 //     npx tsx --tsconfig studio/api/tsconfig.json studio/tests/qa/check_qa_6464_ij2_after_merge.ts 4475 xr_studio_qa_ij2
 import { createHash, randomBytes } from "node:crypto";
@@ -114,8 +114,10 @@ const reset = await api("POST", "/demo/reset", { "x-actor": "user-A" }, { confir
 const left = sql(`select count(*) from runtime_case where firm_key = '${key}'`);
 const firmLeft = sql(`select count(*) from platform_firm where key = '${key}'`);
 console.log(`NOTE  p5: workspace ${ws || "(none read)"}; Demo › Reset answered ${reset.status}: ${JSON.stringify(reset.body?.detail ?? reset.body).slice(0, 300)}; the sign-up firm's cases left: ${left}; the firm left: ${firmLeft}`);
-ok("p5 pass (QA-1077): a case opened by a firm made by sign-up does not stop Demo › Reset on a demo workspace (2xx), and the reset removes that firm and its cases (Done when, Lead 3 on #6501)",
-  reset.status < 300 && left === "0" && firmLeft === "0", { status: reset.status, left, firmLeft, detail: reset.body?.detail ?? reset.body });
+// Lead 4 on #6521 (12 Dec 08:3x IST) superseded Lead 3's "remove the firm too": the reset clears the sign-up firm's cases
+// and keeps its platform firm (insert-only terms and audit rows point at it), so its people can open cases again.
+ok("p5 pass (QA-1077): a case opened by a firm made by sign-up does not stop Demo › Reset on a demo workspace (2xx); the reset removes that firm's cases and keeps the firm (Lead 4 on #6521)",
+  reset.status < 300 && left === "0" && firmLeft === "1", { status: reset.status, left, firmLeft, detail: reset.body?.detail ?? reset.body });
 
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);
