@@ -1,0 +1,15 @@
+| Suite | Result | Time | Last line |
+|---|---|---|---|
+| check_c95_release_update_browser.ts | PASS | 557 s | 65/65 passed |
+| check_conflict_plain_words.ts | PASS | 9 s | CONFLICT-PLAIN-WORDS: 5 passed, 0 failed |
+| check_corp_filters_browser.ts | PASS | 191 s | 46/46 passed |
+| check_corp_nav_browser.ts | PASS | 194 s | 44/44 passed |
+| check_film_scene7.ts | PASS | 316 s | 7 checks passed |
+| check_golden_priya_won.ts | PASS | 294 s | 11 passed, 0 failed |
+| check_golden_validated_paper.ts | PASS | 611 s | 8 passed, 0 failed |
+| check_pl2_golden.ts | PASS | 933 s | 45 passed, 0 failed |
+| check_qa1321_invoice_case_browser.ts | PASS | 176 s | 15/15 passed |
+| check_r190_invited_signup.ts | PASS | 2 s | 18/18 passed |
+| check_sa5_case_fields.ts | PASS | 13 s | 23 passed, 0 failed |
+| check_stray_case_notfound_browser.ts | PASS | 238 s | 97/97 passed |
+commit ce27a9b9 · only the chosen suites ran (--changed ) · logs in /tmp/claude-0/-home-user-xpatready/566f094f-83c3-5a35-a64a-3c213abfceac/scratchpad/run2 · copies named qa_*, ports +16000
