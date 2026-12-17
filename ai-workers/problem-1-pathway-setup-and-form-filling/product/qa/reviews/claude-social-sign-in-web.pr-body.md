@@ -12,11 +12,18 @@ The staff sign-in card gets "Continue with Google" (and "Continue with Microsoft
 ## Screenshots (deviceScaleFactor 2; the check writes them; `screens/**/*.png` is git-ignored, so run it to see them)
 `product/screens/social-sign-in/screenshots/card-google-microsoft.png`, `set-up-step.png`, `refused-not-invited.png`.
 
+## Since the first push (head after merging origin/main `1df4b53f`)
+* **Part b's review (I4) moved a first link to the person's own signed-in session.** This page adds it: **Profile › "Sign in with Google" › Link Google** (`SocialLinks`) → `POST /api/platform/session/social/link {provider}` with the bearer token → the provider's round → the set-up step and the code, as before. An old sign-in (STEP_UP_REQUIRED) opens "Confirm it's you", then the person chooses Link again (a provider round may only start from their click). None offered: "Not offered on this server."
+* **Security › "Sign-in with Google or Microsoft"** (`SignInProvidersSetting`, agent/staff:manage): the firm's setting, off by default (Google, Microsoft where offered, the firm's email domain), Save → `PUT settings/sign-in-providers`; a step-up is asked and the change sent once more after it; the server's refusal (Microsoft without the domain) in its words. This is the founder's click to turn Google on for the firm.
+* Two new refusals in the server's words: `not_linked` ("This account isn't linked yet. Sign in with your email and password, then link it on your Profile page.") and `link_mismatch`.
+* **CodeQL** (`check_social_sign_in_page_browser.ts:56-57`): the check's file server resolves the path inside `web/dist` only; anything else is the app's page.
+
 ## Checks and results
-* `tests/check_social_sign_in_page_browser.ts`: **32 / 32 pass** on the built web (`vite build`), the social doors answered by Playwright routes (part b's real doors are checked in process by its own suite). Buttons offered and not offered; every refusal code (11) in its words plus an unknown code; set-up (key, focus, wrong code, 5 digits, right code with spaces → the next round), a non-https `next` refused, the code step, an ended attempt; signed in → `POST session/refresh` with X-Requested-With → Home, no token in storage or address; axe WCAG 2.2 AA at 1440 and 375 (set-up step and a refusal).
-* **Blind check**: changing one refusal sentence and showing the buttons with none offered fails 4 named tests (28 / 32), restored.
-* **Words equal the server's**: the page's 11 sentences compared with part b's `SOCIAL_WORDS` (all equal; done across the two branches). Once part b is merged the check compares them itself (it imports the server's words when the file exists).
+* `tests/check_social_sign_in_page_browser.ts`: **45 / 45 pass** on the built web (`vite build`), the doors answered by Playwright routes. Adds: Profile's Link Google (the POST with the bearer token and `{provider}`, then the provider's round), the firm's Google off (the server's words, the page stays), STEP_UP_REQUIRED (Confirm it's you opens, nothing sent on), none offered; Security's setting (off by default, Google on → the exact PUT, "Saved."), Microsoft without the domain (the server's words); axe WCAG 2.2 AA at 1440 (Profile) and 1440 + 375 (Security); every refusal code (13) in its words.
+* **Blind check:** the Profile row removed → the check stops at the Link button (34 / 35); the `not_linked` sentence changed → 2 named tests fail (43 / 45); restored and rebuilt. The first push's blind check stands (28 / 32).
+* **Words equal the server's:** the page's 13 sentences against part b's `SOCIAL_WORDS` at `4ef0939c` (11 literal sentences equal; `firm_locked` and `firm_closed` are the server's shared FIRM_LOCKED / FIRM_CLOSED, compared before). Once part b is merged the check compares them itself.
 * `tsc -p web/tsconfig.json --noEmit`: no errors.
+* Screenshots written by the check: `profile-link-google.png`, `security-sign-in-providers.png` (git-ignored, as before).
 
 ## Founder question (as in part b; open, never blocking)
 Our code after social sign-in: kept for everyone (built, recommended), or skipped only for Microsoft work accounts whose `amr` says `mfa` (needs a pool schema change).
@@ -31,7 +38,8 @@ Duplicate check: searched the web for a provider sign-in button or a `/sign-in/s
 Card: `web/src/MODULE.rows/SOCIAL-SIGN-IN.md` added.
 
 ## Hand-over
-* Merge order: part b before or with this (with part b absent the buttons never show: the providers door 404s, so the card is unchanged).
+* Merge order: part b before or with this (with part b absent the buttons never show: the providers door 404s, so the card is unchanged; the Profile row says "Not offered on this server" and Security's setting shows the server's 404 words).
+* Founder clicks to prove "Continue with Google" on staging: listed in #7585's body (Founder steps), after a, b and c are merged and deployed.
 * Next: the founder's Google client (#7585 founder steps) and the staging job (redirect chain and refusal states; Google's own page needs one human round trip).
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
