@@ -85,8 +85,11 @@ export const usePlatformStaff = () => React.useContext(MeCtx)!;
  *  corporate-cases limit is not 0); false while it is asked, when it cannot be read, and for a person who may not see cases,
  *  so the Corporate section never flashes on a firm without it. */
 export function useCorporateOn(): boolean {
-  const token = useStaffToken();
-  const q = useQuery({ queryKey: ["pf", "corporate-module", token], enabled: !!token, retry: 2 /* break m5: one failed read does not hide the section */, staleTime: 60_000,
+  const token = useStaffToken(), me = useMe();
+  // SALES-ROLE (review round 1, nit 5): a person who may not open cases (no agent/case:show) is not asked for it (a 403 on
+  // every page); the section stays hidden for them, as before.
+  const mayAsk = !!token && !!me.data && me.data.keys.includes("agent/case:show");
+  const q = useQuery({ queryKey: ["pf", "corporate-module", token], enabled: mayAsk, retry: 2 /* break m5: one failed read does not hide the section */, staleTime: 60_000,
     queryFn: async () => (await staffApi<{ on?: unknown }>("/runtime/corporate")).on === true });
   return q.data === true;
 }

@@ -9,19 +9,24 @@
 // A to-do opens its case's page in the portal, where the same item is listed (no new flow). CP1-PORTAL-Q: a "To answer"
 // to-do carries `door: "questions"`, its part of the case's family-link questionnaire through the portal's own door
 // (portal-questionnaire.ts; no link minted, emailed or superseded). The signing and pay doors, and agreement and payment
-// to-dos, are not here: row CP1-PORTAL-SIGN (Lead 12 on #6627 Q1 (b); Lead 18 on #6716).
+// to-dos, were rows of their own (Lead 12 on #6627 Q1 (b); Lead 18 on #6716): CP1-PORTAL-PAY and CP1-PORTAL-SIGN, below.
 // CP1-PORTAL-PAY (R1.62, R1.57; CP-1-20, CP-1-60, MS-D6(3), MS-D22(1), AG10-D4): a "To pay" to-do per invoice the client
 // can pay now on the case (client money's CardPay.clientDue, its public interface: billed to the client's own person, on
 // this case, issued, not a deposit, something due), with the amount due and the invoice's due date; `door: "pay"`.
 //   POST /api/portal/todos/:id/pay  the portal's pay link for that to-do's invoice (CardPay.clientLink: a fresh token, its
 //                                   hash stored beside the emailed link's, so that link keeps working; one audit line as the
 //                                   client); answers the same no-login pay page's path. Any other id is the one 404.
+// CP1-PORTAL-SIGN (R1.62, R1.55; CP-1-53, CP1-D4, AG05-D1): a "To sign" to-do per open agreement the client signs on the
+// case (front-office signing's PortalSigning.todosOf, its public interface); `door: "sign"`, id `<caseId>~sign:<request>`.
+// Home opens it through signing's own POST /api/portal/cases/:id/agreements/:requestId/link (no door of its own here).
+// With no signing feature bound there are no agreement to-dos. No due date: a request's expiry is not a day the firm set.
 // No staff key is asked and no saved card is charged; the pay page is CP1-MONEY-DOOR's. With no card feature bound (an app
 // of this feature alone) there are no payment to-dos.
 import { Controller, Get, Header, HttpCode, Inject, Injectable, Optional, Param, Post, Req } from "@nestjs/common";
-import { PAY_ITEM, TODO_SEP, TODO_STATUS, todoOrder, type PortalTodo, type TodoStatus } from "../../contracts/portal-todos.ts";
+import { PAY_ITEM, SIGN_ITEM, TODO_SEP, TODO_STATUS, todoOrder, type PortalTodo, type TodoStatus } from "../../contracts/portal-todos.ts";
 import { CardPay } from "./client-money/card/pay.ts";
 import { CaseChecklists } from "./case-checklist.ts";
+import { PortalSigning } from "./front-office/signing/portal.ts";
 import { notInFirm } from "./platform/firm-scope.ts";
 import { problem } from "./platform/identity/keys.ts";
 import { PortalClient, clientActorWord, clientOf, type ClientContext } from "./platform/client-identity/keys.ts";
@@ -48,7 +53,7 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 export class PortalTodos {
   constructor(@Inject(Db) private readonly db: Db, @Inject(ClientIdentity) private readonly id: ClientIdentity, @Inject(Runtime) private readonly r: Runtime,
     @Inject(StillNeededRead) private readonly read: StillNeededRead, @Inject(CaseChecklists) private readonly checklists: CaseChecklists,
-    @Optional() @Inject(CardPay) private readonly pay?: CardPay) {}
+    @Optional() @Inject(CardPay) private readonly pay?: CardPay, @Optional() @Inject(PortalSigning) private readonly signing?: PortalSigning) {}
 
   /** Every open to-do on the client's open cases whose portal is on, in due order. */
   async list(c: ClientContext): Promise<{ todos: PortalTodo[] }> {
@@ -72,13 +77,18 @@ export class PortalTodos {
   private async ofCase(c: ClientContext, k: { caseId: string; caseNumber: string; title: string; open: boolean; portalOn: boolean }): Promise<PortalTodo[]> {
     if (!k.portalOn || !k.open) return [];
     const reached = await this.r.reachByLink(k.caseId);
-    const [needed, people, due] = await Promise.all([this.read.forReader(reached, null), this.checklists.peopleLines(reached), this.pay ? this.pay.clientDue(c.firmId, c.personId, [k.caseId]) : []]);
+    const [needed, people, due, toSign] = await Promise.all([this.read.forReader(reached, null), this.checklists.peopleLines(reached), this.pay ? this.pay.clientDue(c.firmId, c.personId, [k.caseId]) : [],
+      this.signing ? this.signing.todosOf(c, k.caseId) : []]);
+    const signs = toSign.map((a): PortalTodo => ({
+      id: `${k.caseId}${SEP}${SIGN_ITEM}${a.requestId}`, caseId: k.caseId, caseNumber: k.caseNumber, caseTitle: k.title, kind: "agreement", title: a.title, person: "",
+      dueOn: null, status: "to_sign", statusWords: TODO_STATUS.to_sign, reason: null, door: "sign",
+    }));
     const pays = due.map((d): PortalTodo => ({
       id: `${k.caseId}${SEP}${PAY_ITEM}${d.invoiceId}`, caseId: k.caseId, caseNumber: k.caseNumber, caseTitle: k.title, kind: "payment", title: `Invoice ${d.number}`, person: "",
       dueOn: d.dueDate, status: "to_pay", statusWords: TODO_STATUS.to_pay, reason: null, door: "pay", amountDueMinor: d.amountDueMinor, currency: d.currency,
     }));
     const dueOn = new Map(people.flatMap((p) => p.lines.map((l) => [l.id, l.due_on ?? null] as const)));
-    return [...pays, ...needed.items.map((i): PortalTodo => {
+    return [...pays, ...signs, ...needed.items.map((i): PortalTodo => {
       const status: TodoStatus = i.kind === "answer" ? "to_answer" : i.note !== null ? "sent_back" : "to_send";
       return {
         id: `${k.caseId}${SEP}${i.id}`, caseId: k.caseId, caseNumber: k.caseNumber, caseTitle: k.title, kind: i.kind, title: i.label, person: i.person.label,
