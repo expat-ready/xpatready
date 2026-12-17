@@ -408,6 +408,10 @@ function NotApplicableDialog({ l, label, mode, close, done }: { l: ChecklistLine
   const [err, setErr] = React.useState<{ field: string | null; other: string | null }>({ field: null, other: null });
   const [busy, setBusy] = React.useState(false);
   const sending = React.useRef(false);
+  // QA-292 (WCAG 3.3.1): a refused Reason takes the focus to its field, so a keyboard or screen-reader user lands on the
+  // field in error and hears its message, not the dialog it was pressed from.
+  const reasonBox = React.useRef<HTMLInputElement>(null);
+  React.useEffect(() => { if (err.field) reasonBox.current?.focus(); }, [err]);
   const save = async () => {
     if (sending.current) return; // break m2: Enter pressed twice sends one request
     sending.current = true; setBusy(true); setErr({ field: null, other: null });
@@ -422,7 +426,7 @@ function NotApplicableDialog({ l, label, mode, close, done }: { l: ChecklistLine
     <Dialog open onOpenChange={(o) => { if (!o) close(); }} title={`${words.title}: ${label}`} description={words.description}
       footer={<><Button variant="secondary" onClick={close}>Cancel</Button><Button busy={busy} onClick={() => void save()} data-na-save>{words.save}</Button></>}>
       <form onSubmit={(e) => { e.preventDefault(); void save(); }}>
-        <Field label="Reason" error={err.field}><Input value={reason} onChange={(e) => setReason(e.target.value)} maxLength={500} data-na-reason /></Field>
+        <Field label="Reason" error={err.field}><Input ref={reasonBox} value={reason} onChange={(e) => setReason(e.target.value)} maxLength={500} data-na-reason /></Field>
       </form>
       {err.other ? <p role="alert" className="mt-2 text-sm text-text-danger">{err.other}</p> : null}
     </Dialog>
