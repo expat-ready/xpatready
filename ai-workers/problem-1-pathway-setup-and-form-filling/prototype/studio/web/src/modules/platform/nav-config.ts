@@ -32,13 +32,13 @@ const fromAccount = (s: AccountSection): NavEntry => ({ label: s.label, to: s.pa
 const fromWork = (l: WorkLink): NavEntry => ({ label: l.label, to: l.to, group: l.group, source: "work", hint: l.hint });
 
 /** The groups this person sees, in order: My account's entries filtered by visibleSections (BR-2, unchanged), the Work
- *  list's entries for every signed-in staff member (as before; each page checks its own keys); a group with no entry is
- *  left out (BR-3). The lists are parameters so a check can plant its own. */
+ *  list's entries for every signed-in staff member but one that names a key the person lacks (BASICS-SWEEP-ROLES R-1; each
+ *  page still checks its own keys); a group with no entry is left out (BR-3). The lists are parameters so a check can plant its own. */
 export function navSections(keys: readonly string[], account: readonly AccountSection[] = ACCOUNT_SECTIONS, work: readonly WorkLink[] = WORK_MENU): NavSection[] {
   // ADOPT-13 BR-4: a firm entry that sits in the settings hub is not in the side menu (the one "Settings" entry opens the hub);
   // My account's own entries (Notifications, Help & support) are in My account only, never also in the hub (QA-1315).
   const inHub = new Set(hubPaths());
-  const a = visibleSections(account, keys).filter((s) => !(s.group === "firm" && inHub.has(s.path))).map(fromAccount), w = work.map(fromWork);
+  const a = visibleSections(account, keys).filter((s) => !(s.group === "firm" && inHub.has(s.path))).map(fromAccount), w = work.filter((l) => !l.key || keys.includes(l.key)).map(fromWork);
   return NAV_GROUPS.map((group) => {
     const mine = (list: NavEntry[]) => list.filter((e) => e.group === group.id);
     return { group, entries: group.first === "account" ? [...mine(a), ...mine(w)] : [...mine(w), ...mine(a)] };
