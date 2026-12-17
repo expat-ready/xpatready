@@ -15,7 +15,7 @@ Duplicate check: no open PR changes `lead-page.tsx` or `prospect-page.tsx` (REST
 Isolated copies, never :4400, cloud session, 17 Dec. US$0, no model call. Leads are added through the product's own Add a lead panel, one is engaged through Engage.
 * `tsx studio/tests/check_basics_nav_record_name_browser.ts <port> <db>`
   * before (:4470, main's code plus #7589's one Place change, which does not reach the Sales frame): **4 FAIL**, 3/7 passed (a second run on the same copy: 2/7): trail ends "Lead"/"Prospect", the tab reads "Lead".
-  * on this head (:4479, `xr_studio_basicsname`): **7/7 passed, exit 0**, three runs: both leads' trails end with their names, the shown lead's tab reads its name and no tab reads "Lead", Engage lands on the prospect whose trail ends with its heading; fail guard: a lead address that does not exist keeps "Lead".
+  * on this head (:4479, `xr_studio_basicsname`): **7/7 passed, exit 0**, twice: both leads' trails end with their names, the shown lead's tab reads its name and no tab reads "Lead", Engage lands on the prospect whose trail ends with its heading; fail guard: a lead address that does not exist keeps "Lead".
 * `tsc -p web` clean; eslint clean on the changed files.
 
 ## Screenshots (1440 px, the Owner; before, then after)
@@ -37,7 +37,7 @@ None.
 
 Question for the tech lead: fresh reviewer please
 
-Hand-over: state: draft, built and checked on isolated copies, not reviewed; what ran: the new check before the fix (4 FAIL) and on this head (7/7, three runs), tsc and eslint; next step: a fresh reviewer's verdict on this head, then the ready opener.
+Hand-over: state: draft, built and checked on isolated copies, not reviewed; what ran: the new check before the fix (4 FAIL) and on this head (7/7, twice), tsc and eslint; next step: a fresh reviewer's verdict on this head, then the ready opener.
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
 
