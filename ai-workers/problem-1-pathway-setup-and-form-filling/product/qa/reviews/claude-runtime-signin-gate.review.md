@@ -83,3 +83,46 @@ Not tested: a real screen reader, a visible-browser walk, and a real staging ser
 Note for the builder: the shared working tree has an uncommitted mutant, `if (local || true)` at `sign-in-gate.tsx:26`. Revert it before you commit.
 
 Reviewer: Changes ea0ce8c3bf18cfb2566933ecc9068c9930a4016d
+
+---
+
+# Round 2 (diff only, P-277): `git diff ea0ce8c3bf..be8f115d80`
+
+**0 Important, 1 Nit, 0 Pre-existing.** Head be8f115d80a070f18b5e610308a28ff276ae7d95. Commits read: 8f4ee6a5f8, d7e1bf0fe9 (`web/src/lib/api.ts`, `web/src/components/sign-in-gate.tsx` comment, `tests/check_stray_signin_gate_browser.ts`), be8f115d80 (the PR body and the round-1 record only). Nothing outside this diff is raised. I did not start an app copy in this round; I read the code and the builder's run log (`run-suites.sh --only`, 7 suites, **exit 0** at d7e1bf0fe9; `check_stray_signin_gate_browser.ts` 81/81).
+
+## Round-1 findings
+* **I1 (fail-open check): fixed, on the root cause for the server's own answers.** `api.ts:121` now keeps a second reading of the same answer, `demoStatusLocal = status !== 404 && status < 500`, and a failed request counts as off local. `useLocalCopy` (`api.ts:130-132`) reads it. `useDemoOn` (the Demo menus) is unchanged.
+  * **The builder's rule (not "OK only"): accepted.** The builder's reason holds. On a local copy, `/api/demo/status` passes the person guards, so a stored case officer gets a 4xx there. "OK only" would close the gate on a real local copy, and the run on 8f4ee6a5f8 showed exactly that (G5 and `check_ir1_recording_browser.ts` failed).
+  * **Off a local copy, the API's only possible answer is 404.** `demoOff` (`api/src/demo-off.ts:21-26`) is mounted at `main.ts:249`, before every parser, guard and controller. Only `securityHeaders` runs before it, and it sets headers but never answers. The maintenance guard's 503 and a proxy's 5xx now close the gate, and the warm-up window from round 1 is covered.
+  * Proved by G1's new 503, 502 and 500 lines at `/cases` and `/content` (the card, its line, no picker, nothing stored), which fail on ea0ce8c3bf (my round-1 probe). G5 holds the local side.
+  * One edge case is left; see N3.
+* **I2 (test fixture revoked by an earlier step): fixed.** G4 now runs in G3's signed-in tab (`check_stray_signin_gate_browser.ts`, end of the G3 block), so no session ended by G2's or G3's sign-in is reused. It reports 30/30 inside the 81/81. `textOf` stops `innerText` from waiting out its timeout on an element that is absent. It is only a speed change; every assertion is unchanged.
+* **N1 (wrong crumb): not taken; the reason is accepted.** It is a Nit, so it does not block. The QA-1164 follow-up stays with the screens lane, as the PR body says.
+* **N2 (incomplete case list): fixed.** `/review/proposals` is in `CONTENT_ROUTES`, which now has 15 routes and 30 addresses, and the PR body matches.
+
+## New in this diff
+**N3. Nit: an edge 4xx counts as a local copy (bug class: fail-open check, residual).**
+* Where: `web/src/lib/api.ts:121`. Any status under 500 other than 404 counts as local, whoever sent it.
+* Off a local copy, a 4xx on that path can come only from in front of the API. The one real source is the CloudFront WAF in `block` mode: AWS's managed IP-reputation, core and known-bad-inputs groups cover every path except `/api/hooks/*` (`deploy/cdk/lib/waf.ts:20, 110-116`), and a WAF block is CloudFront's default 403.
+* Effect: a viewer whose address the WAF blocks would see the old demo frame (the picker) instead of the sign-in card.
+* Why this is a Nit and not Important:
+  * For that viewer every `/api` call is already 403, including sign-in, so no work and no data are reachable either way.
+  * The server still refuses `x-actor` off a local copy (`check_ij3_no_actor_header.ts`).
+  * The case existed unchanged on ea0ce8c3bf, so this diff does not add it.
+* Fix, if wanted: count a 4xx as local only when it is the API's own refusal, for example `content-type` `application/problem+json`, which the guards send and a WAF page does not. Add a G1 line with the status routed to 403 and an HTML body.
+
+## Done when (this head)
+* G1, G2, G3, G4 and G5 PASS: 81/81, exit 0 at d7e1bf0fe9, in `run-suites.sh --only` with 7 suites, all PASS.
+* Mutation: `if (local || true)` turns G1 red, as the PR body records. The I1 lines are their own failing test on ea0ce8c3bf.
+* Stop after 3 tries: 2 failed runs, each named and fixed.
+* be8f115d80 adds only records to d7e1bf0fe9, so that run stands for this head.
+
+## Journey score (reviewer role): 9/10, unchanged from round 1
+* Error recovery rises to 1: a 5xx on the status now shows the card.
+* Plain words stays at ½: N1 is not taken.
+* Every other row in the round-1 table is unchanged. I walked no new journey in this round, because the diff changes only the status reading and the test.
+
+## Questions for the tech lead (left-out work, P-582)
+The three from round 1 stand. One more: N3, if the tech lead wants the edge-4xx case closed. It would go in an X-row with STRAY-PICKER-SESSION, which changes the same `api.ts` lines.
+
+Reviewer: Approve be8f115d80a070f18b5e610308a28ff276ae7d95

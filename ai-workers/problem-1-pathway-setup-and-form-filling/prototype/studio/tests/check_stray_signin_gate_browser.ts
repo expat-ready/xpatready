@@ -6,13 +6,17 @@
 //   G1  staging, signed out: each address of QA-1340 (the case area) and QA-1341 (Content: its 15 routes, each with a trailing slash)
 //       lands on the firm's sign-in card at the same address, with its line ("Sign in to open Cases", "… Content"); no
 //       simulated person, no "Acting as", nothing stored as xr-actor. Fail side on main: the old demo frame. The same for
-//       /cases and /content when the status answers 503, 502 or 500 (review I1: a server error is never a local copy).
+//       /cases and /content when the status answers 503, 502 or 500 (review I1: a server error is never a local copy), or
+//       anything that is not our API's JSON: a 403 HTML page, a 429, a 200 HTML page, a 204 (break m1, review N3).
 //   G2  staging: signed in on that card at a case address (email, password, authenticator set-up), the same address opens
 //       in the firm's frame (the signed-in person's name, no picker).
 //   G3  staging: signed in on that card at /content (the code step), /content stays and shows the firm's frame with
 //       "Content is not one of your firm's pages" and "Go to your home".
 //   G4  staging, the firm's Owner signed in (G3's tab, each load restoring the session): every Content address opens in
 //       the firm's frame (their name), never the configurator as the simulated Configuration author.
+//   G6  (break M1) staging: Sign out on a case page, the server slow to answer, never shows the simulated case area or
+//       stores a simulated person; the card follows at the same address.
+//   G7  (break M2) staging: a session ended by a sign-in elsewhere keeps the open case area (no gate card in its place).
 //   G5  the Local copy is unchanged: signed out, /cases is the simulated case area (the person picker) and /content the
 //       Content area ("Content home"), with no sign-in card.
 // US$0, no model call, never :4400. Starts and stops its own copy:
@@ -105,12 +109,17 @@ try {
     await ctx.close();
     // Review I1: a server error on the status (a 503 while it warms up or is in maintenance, a 502 from a proxy) is not a
     // local copy either: the card, never the simulated frame.
-    for (const status of [503, 502, 500]) {
-      const c = await fresh(); await c.route("**/api/demo/status", (r) => r.fulfill({ status, body: "" }));
+    // Break m1 (review N3): an answer that is not our API's JSON (a firewall's 403 page, a rate limiter's 429, a 200 HTML
+    // page, an empty 204) is not a local copy either.
+    const answers: { status: number; contentType?: string; body: string }[] = [{ status: 503, body: "" }, { status: 502, body: "" }, { status: 500, body: "" },
+      { status: 403, contentType: "text/html", body: "<html><body>Request blocked</body></html>" }, { status: 429, body: "" },
+      { status: 200, contentType: "text/html", body: "<!doctype html><title>x</title>" }, { status: 204, body: "" }];
+    for (const { status, contentType, body } of answers) {
+      const c = await fresh(); await c.route("**/api/demo/status", (r) => r.fulfill({ status, contentType, body }));
       const q = await c.newPage();
       for (const [a, goal] of [["/cases", "Cases"], ["/content", "Content"]] as const) {
         const r = await look(q, a);
-        ok(`G1 (the demo status answers ${status}, signed out) ${a}: the firm's sign-in card, "Sign in to open ${goal}", no simulated person`,
+        ok(`G1 (the demo status answers ${status}${contentType ? ` ${contentType}` : ""}, signed out) ${a}: the firm's sign-in card, "Sign in to open ${goal}", no simulated person`,
           r.card === 1 && r.goal === `Sign in to open ${goal}` && r.picker === 0 && !r.acting && !r.simulated && r.stored === null, r);
       }
       await c.close();
@@ -118,7 +127,7 @@ try {
   }
 
   // G2: staging, sign in on the card at a case address (first sign-in: authenticator set-up).
-  let secret: Buffer | null = null, used = 0;
+  let secret: Buffer | null = null, used = 0, g2: { close: () => Promise<void>; p: Page } | null = null;
   {
     const ctx = await staging(), p = await ctx.newPage(), at = `/cases/${CASE}/eligibility`;
     await look(p, at);
@@ -135,7 +144,7 @@ try {
     const r = { path: new URL(p.url()).pathname, card: await p.locator("[data-sign-in-card]").count(), name: await textOf(p, "[data-staff-name]"), picker: await p.locator("[data-person-picker]").count(), acting: /Acting as/.test(text) };
     ok(`G2 (staging) signed in on the card at ${at}: the same address opens in the firm's frame (the person's name, no picker, no card)`, r.path === at && r.card === 0 && !!r.name && r.picker === 0 && !r.acting, r);
     await p.screenshot({ path: join(SHOTS, "g2-case-after-sign-in-1440.png"), fullPage: true });
-    await ctx.close();
+    g2 = { close: () => ctx.close(), p };   // kept open: G7 needs this tab's session ended by G3's sign-in elsewhere
   }
 
   // G3: staging, sign in on the card at /content (the code step: the authenticator set up in G2).
@@ -157,7 +166,34 @@ try {
       ok(`G4 (staging, the Owner signed in) ${addr}: the firm's frame (their name), Content not offered, no simulated Configuration author`,
         r.gateContent === 1 && !!r.staffName && r.card === 0 && r.picker === 0 && !r.acting && !r.simulated && r.contentHome === 0 && r.path === addr, r);
     }
+    // G6 (break M1): Sign out on a case page never shows the simulated case area, even while the server's sign-out is slow,
+    // and stores no simulated person; the card follows at the same address.
+    const at = `/cases/${CASE}`;
+    await p.goto(`${BASE}${at}`);
+    const shown = await p.locator("[data-staff-name]").first().waitFor({ timeout: 30_000 }).then(() => true, () => false);
+    await p.route("**/api/platform/session/sign-out", async (r) => { await new Promise((res) => setTimeout(res, 2_000)); await r.continue().catch(() => undefined); });
+    await p.getByRole("button", { name: "Sign out", exact: true }).first().click();
+    let sawPicker = 0, sawSimulated = false;
+    for (let i = 0; i < 25; i++) { sawPicker = Math.max(sawPicker, await p.locator("[data-person-picker]").count()); sawSimulated ||= /\(simulated\)|Acting as/.test(await words(p)); await p.waitForTimeout(100); }
+    await p.locator("[data-sign-in-goal]").waitFor({ timeout: 15_000 }).catch(() => undefined);
+    const after = { shown, sawPicker, sawSimulated, goal: await textOf(p, "[data-sign-in-goal]"), path: new URL(p.url()).pathname, stored: await p.evaluate(() => localStorage.getItem("xr-actor")) };
+    ok(`G6 (staging, break M1) Sign out on ${at}, the server slow to answer: never the simulated case area, nothing stored; then "Sign in to open Cases" at the same address`,
+      after.shown && after.sawPicker === 0 && !after.sawSimulated && after.goal === "Sign in to open Cases" && after.path === at && after.stored === null, after);
     await ctx.close();
+  }
+
+  // G7 (break M2): G3's sign-in as the same Owner ended G2's session ("signed in elsewhere"). Moving on inside G2's case
+  // area keeps the case area (its own words on the ended session, QA-1302's keepsPage), never this gate's card in its place.
+  if (g2) {
+    const p = g2.p;
+    await p.getByRole("link", { name: "Cases", exact: true }).first().click().catch(() => undefined);
+    await p.waitForTimeout(3_000);
+    const text = await words(p);
+    const r = { path: new URL(p.url()).pathname, goal: await textOf(p, "[data-sign-in-goal]"), picker: await p.locator("[data-person-picker]").count(), simulated: /\(simulated\)|Acting as/.test(text), stored: await p.evaluate(() => localStorage.getItem("xr-actor")), ended: /elsewhere|sign in again/i.test(text) };
+    ok("G7 (staging, break M2) the session ended elsewhere while a case page was open: the case area stays (no gate card), no simulated person",
+      r.path.startsWith("/cases") && r.goal === "" && r.picker === 0 && !r.simulated && r.stored === null, r);
+    await p.screenshot({ path: join(SHOTS, "g7-case-session-ended-elsewhere-1440.png"), fullPage: true });
+    await g2.close();
   }
 
   // G5: the Local copy is unchanged (no 404 signal).
