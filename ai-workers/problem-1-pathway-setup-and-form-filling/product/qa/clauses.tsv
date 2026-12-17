@@ -234,7 +234,7 @@ R1.91	4	a non-Owner refused	confirmed	qa/reports/2026-12-07-capability-R1.91.md	
 R1.92	1	Profile and offices save with a valid IANA zone	confirmed	qa/reports/2026-11-24-after-merge-trackA5.md	d9954de6	2026-11-24
 R1.92	2	a licence number in the wrong shape warned on the field, never refused (AG-1-34; BACKLOG PF-4c; was "refused", corrected by qa 24 Nov)	confirmed	qa/reports/2026-11-24-after-merge-trackA5.md	d9954de6	2026-11-24
 R1.92	3	office times shown in each office's zone	confirmed	qa/reports/2026-11-24-after-merge-trackA5.md	d9954de6	2026-11-24
-R1.93	1	Our staff sign in on their own pool	confirmed	qa/reports/2026-11-25-qa10-works-r193.md	ab4ec5e0	2026-11-25
+R1.93	1	Our staff sign in on their own pool	confirmed	qa/reports/after-merge-20261216-0808.md	0d4567bd	2026-12-16
 R1.93	2	the console lists firms with health (last sign-in, failed jobs, plan state)	confirmed	qa/reports/2026-11-25-qa10-works-r193.md	ab4ec5e0	2026-11-25
 R1.93	3	opening a firm's data writes a line the firm sees (R1.87)	confirmed	qa/reports/2026-11-25-qa10-works-r193.md	ab4ec5e0	2026-11-25
 R1.93	4	"?" opens a ticket that reaches the console	confirmed	qa/reports/2026-11-25-qa10-works-r193.md	ab4ec5e0	2026-11-25
