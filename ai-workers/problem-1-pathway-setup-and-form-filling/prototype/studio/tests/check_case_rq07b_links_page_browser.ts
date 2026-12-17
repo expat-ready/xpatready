@@ -29,6 +29,7 @@ import { client, recorder } from "./runtime/api.ts";
 import { presetKind } from "../web/src/runtime/case-links-rule.ts";
 import launchLib from "../acceptance/lib/launch-options.cjs";
 const { default: AxeBuilder } = createRequire(import.meta.url)("@axe-core/playwright") as typeof import("@axe-core/playwright");
+const { clickCaseMoreAction } = createRequire(import.meta.url)("./lib/case-more.cjs") as { clickCaseMoreAction: (p: import("playwright").Page, key: string) => Promise<void> };
 
 const [PORT, DBNAME] = [Number(process.argv[2] ?? 4741), process.argv[3] ?? "xr_studio_rt_rq07b"];
 if (PORT === 4400 || DBNAME === "xr_studio_demo") { console.log("refused: never the demo on :4400"); process.exit(2); }
@@ -105,14 +106,13 @@ const tab = async (token: string) => {
 const shot = (p: Page, name: string) => p.screenshot({ path: join(SHOTS, `rq07b-${name}.png`), fullPage: true });
 const axe = async (p: Page, what: string) => { const v = (await new AxeBuilder({ page: p }).include("main").withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]).analyze()).violations; ok(`RQ-07-P2 W4 axe: ${what}: no WCAG 2.2 A/AA violation`, v.length === 0, v.map((x) => `${x.id}: ${x.nodes[0]?.target}`)); };
 const openCase = async (p: Page, id: string) => { await p.goto(`${BASE}/cases/${id}`); await p.locator("[data-case-title]").waitFor({ timeout: 60_000 }); };
-const fromButton = (p: Page) => p.locator("button[data-new-case-from-this-case]");
+const fromButton = (p: Page) => ({ click: () => clickCaseMoreAction(p, "new-case-from") });   // UI-6: under the header's More actions
 
 try {
   const page = await tab(TA);
   // W1: an open case presets "related".
   await openCase(page, X);
-  await fromButton(page).first().waitFor({ timeout: 30_000 });
-  await fromButton(page).first().click();
+  await fromButton(page).click();
   await page.locator("[data-new-case-link-kind]").waitFor({ timeout: 60_000 });
   ok("RQ-07-P2 W1 fail (preset): on an open case \"New case from this case\" opens the client's New case panel, linked to the case, kind \"Related\"",
     page.url().includes(`/clients/${clientId}`) && (await page.locator("[data-new-case-link-kind]").inputValue()) === "RELATED" && (await page.locator("[data-new-case-panel]").innerText()).includes(`Linked to ${xNo}`), page.url());
@@ -129,7 +129,7 @@ try {
   ok("RQ-07-P2 setup: the source case is withdrawn (Sample)", wd.status < 300, [wd.status, wd.text.slice(0, 200)]);
   await openCase(page, X);
   await page.locator("[data-case-end-line]").waitFor({ timeout: 30_000 });
-  await fromButton(page).first().click();
+  await fromButton(page).click();
   await page.locator("[data-new-case-link-kind]").waitFor({ timeout: 60_000 });
   ok("RQ-07-P2 W1 pass (preset): on a withdrawn case the kind is preset \"Re-application of\"", (await page.locator("[data-new-case-link-kind]").inputValue()) === "REAPPLICATION_OF");
   await axe(page, "the client page's New case panel with its link (1440)"); await shot(page, "panel-linked-1440");

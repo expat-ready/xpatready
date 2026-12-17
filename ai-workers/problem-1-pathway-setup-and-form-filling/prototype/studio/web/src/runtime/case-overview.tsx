@@ -3,7 +3,8 @@
 // card under them, the IDs and the rest of the old header in Details. Every value is the server's: the ring is the lowest filing's figure from /prepare (C7.10),
 // the counts are the filings' own states, the next step is the client card's rule (client-card.ts) plus a closed case and
 // a government step due, the deadline is the stages read's (stage deadline and open steps with the server's days left).
-// Each card draws its own loading, empty and error state (BIC-18); one primary button in the whole Overview (BIC-11).
+// Each card draws its own loading, empty and error state (BIC-18); no filled button in the Overview: the case header's
+// next step is the page's one (BIC-11, UI-6).
 import * as React from "react";
 import { Button, Pill } from "@/components/ui/controls";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -54,17 +55,15 @@ function ReadinessCard({ caseId }: { caseId: string }) {
   return <section aria-labelledby="overview-readiness-h" className={CARD}><h3 id="overview-readiness-h" className="text-sm font-semibold">Readiness</h3>{body}</section>;
 }
 
-/** BR-3: one line, one button (the Overview's only primary one). Loading and a failed read say so. */
+/** BR-3: one line. UI-6 (UI-SHELL-POLISH §2.3, gap G20): the step's button is the case header's one filled button
+ *  (case-header.tsx), so the card keeps the rule's words only. Loading and a failed read say so. */
 function NextStepCard({ step, onRetry }: { step: NextStep; onRetry: () => void }) {
   return (
     <section aria-labelledby="overview-next-h" className={CARD} data-overview-next={step.key}>
       <h3 id="overview-next-h" className="text-sm font-semibold">Next step</h3>
       {step.key === "loading" ? <Skeleton className="h-8 w-56" />
         : step.key === "failed" ? <div className="text-sm" data-client-card-next><p className="text-text-muted">Where the case stands could not be read.</p><Button size="sm" variant="secondary" className="mt-1.5" onClick={onRetry}>Try again</Button></div>
-        : <>
-            <p className="text-sm [overflow-wrap:anywhere]" data-client-card-next>{step.words}</p>
-            {step.button ? <Button asChild size="sm" className="self-start"><a href={step.button.href} data-overview-next-go>{step.button.label}</a></Button> : null}
-          </>}
+        : <p className="text-sm [overflow-wrap:anywhere]" data-client-card-next>{step.words}</p>}
     </section>
   );
 }
