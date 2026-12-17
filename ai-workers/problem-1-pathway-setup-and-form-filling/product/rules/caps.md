@@ -29,7 +29,6 @@ Known edge of the 24 h list (the reviewer's note on 21cdbb70): if a session ran 
 | Load before a Mac lane start | 1-minute load at most 16 | `tools/lane-preflight.sh`:18, :56 | The Mac the Lead and the demo run on | The same. |
 | Test copies before a Mac lane start | fewer than 4 | `tools/lane-preflight.sh`:18, :57 | Disk and memory on the Mac | The same. |
 | Builder's unmerged PRs | 1: no new row while the last PR is unmerged | `.claude/skills/next/SKILL.md`:14; `WAY-OF-WORKING.md`:22 ("Never build on an unmerged PR") and :29 (P-267, P-231); prose | Quality: finish before starting | A builder with two open PRs fixes neither well. |
-| Builder's rows a session | 3 | the tech lead's inventory names it; this lane found no script or line for it on main | Quality and context | A session past its rows runs out of context mid-row. |
 | Mac builders with test copies | 2 (P-348e) | `tools/lead-watch.sh`:339 (the two allowed builders), :351 (copies and suite runs over 3: an ACT); `rules/tech-lead.md`:264 | Disk | The Mac also runs the Lead, the demo and qa. |
 | Enforcer C16 floor | 5 or more building lanes | `.claude/skills/enforcer/SKILL.md`:46 | Speed: it reds when too few lanes build | An alarm, not a cap. |
 | qa scratch folders | 3 GB a session | `tools/stop-check.sh`:108-112 | Disk | The 19 Nov disk incident. |
