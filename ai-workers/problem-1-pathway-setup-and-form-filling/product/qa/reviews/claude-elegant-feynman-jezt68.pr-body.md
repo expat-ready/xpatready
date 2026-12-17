@@ -17,7 +17,7 @@ What could break: nothing a person sees. Once the patch is applied, a screens br
    Pending rules for it, listed here and not built (the founder's tab-row ask, desk 3 09:3x IST; tech lead Lead 8 09:5x IST on this PR; P-1063 puts their build and test, `tests/check_tab_row.ts`, in the UI-SHELL-POLISH build PR):
    * no side-menu click adds a workspace tab (only records: client, case, lead); today a menu link opens or focuses a tab (`workspace.tsx:8`);
    * "Close all" exists once 3+ tabs are open, with Close / Close others / Close tabs to the right on each tab's menu;
-   * the tab cap is honoured: 12 (`TAB_CAP`, built and tested), not 10.
+   * the tab cap is honoured: 12 (`TAB_CAP`), not 10 (decided by the tech lead, 10:1x IST; no founder question). The new design closes the least-recently-used clean, unpinned tab, with Undo, in place of today's refusal of the 13th.
    A tab with unsaved changes asking before it closes is already proven by `tests/check_pf31_multitab_browser.ts` (T6, T7).
 4. Brief check: **built, as a patch** (the stop check keeps `product/tools/` for the tech lead; question below).
 4b. Founder look-OK (P-1052): the brief check **names** the requirement (in the patch). The PR-side condition in `ready-opener.sh` waits for the look-OK line's format to be agreed with the tech lead (question below); `ready-opener.sh` is under `product/tools/` too, so this copy can only hand it over as a patch.
