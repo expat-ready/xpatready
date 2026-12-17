@@ -33,9 +33,22 @@
 //  * Scenes: the demo script's table (product/design/demo-script-2026-12.md), each checked by tests/demo/scene-screens.ts
 //    (what the scene must end on) and IR-1's demo chrome list, recording mode on from the first page (?recording=on).
 //  * No narration (a dry recording); live AI is staging's own setting, not touched here. US$0.
+//  * Line 29 (Lead 8, 17 Dec): every live connection is filmed before → Connect → after (scenes 2.1 the sign-up email by
+//    Amazon SES, 2.2 Google Calendar connected and its busy times blocking a slot, 2.3 the Gmail mailbox connected, 3.1
+//    the lead's email filed on their page, 3.2 a booking in Google Calendar with its Meet link, 5.1 Stripe's test-mode
+//    checkout). Google's sign-in and Allow screens are recorded live, not scripted: with --person the browser is shown,
+//    the person signs in and answers Google's screens, and the recorder waits for our own page to come back (up to 10
+//    minutes each). In person mode no secret is read (the person signs in; P-1003), and the watch looks for a set-up step
+//    and a password field that stops being one (it does not know the password). Without --person (the staging-walk
+//    job, headless) a step that needs the person is FAIL "missing: a person on …". The caption for Google's
+//    unverified-app notice is the founder's (the script's caption slot): nothing here writes it.
 // Out: FILM_OUT (default studio/var/film-scenes/<stamp>): video.webm, NN-<scene>.png, capture.json. Exit 0 every scene
 // PASS; 1 a scene FAIL; 2 usage or a refused target.
 //   ... | tsx --tsconfig api/tsconfig.json tests/demo/capture-staging.ts https://staging.lab.expatready.com
+//   tsx --tsconfig api/tsconfig.json tests/demo/capture-staging.ts https://staging.lab.expatready.com --person   (a person at the screen)
+// Inputs (environment; each missing one is named by the scene that needs it): FILM_PROSPECT, FILM_CASE, FILM_LEAD (names),
+// FILM_BOOKING (the booking page's path, /book/<firm>/<type>), FILM_SIGNUP_FIRM (the new fictional firm's name: never
+// invented here), FILM_MAILBOX and FILM_MAIL_DOMAIN (the film mailbox, Question 1), FILM_CLIENT_ADDRESS.
 // Test: tests/check_capture_staging.ts.
 import { createHmac } from "node:crypto";
 import { lookup } from "node:dns/promises";
@@ -113,6 +126,7 @@ const LOOK = `(pw) => {
   if (window.xrFilmSaw) return window.xrFilmSaw;
   if (document.querySelector('[data-step="set-up"], [data-set-up-key]')) return "set-up";
   const fold = (t) => String(t).toLowerCase().replace(/\\s+/g, ""), f = fold(pw);
+  if (!f) return "";
   const copy = document.documentElement.cloneNode(true);
   for (const i of copy.querySelectorAll('input[type="password"]')) i.removeAttribute("value");
   if ([copy.outerHTML, document.body ? document.body.innerText : "", document.title].some((t) => fold(t).includes(f))) return "password";
@@ -147,25 +161,29 @@ const isMain = process.argv[1] && resolve(process.argv[1]) === fileURLToPath(imp
 if (isMain) process.exit(await run());
 
 async function run(): Promise<number> {
-  const target = process.argv[2], why = refusedTarget(target) ?? (process.argv.length === 3 ? await refusedResolved(target!) : null);
-  if (process.argv.length !== 3 || why) { console.log(`refused: ${why ?? "usage: capture-staging.ts <https staging address>   (the secret's JSON on stdin)"}`); return 2; }
+  const args = process.argv.slice(2), PERSON = args.includes("--person"), plain = args.filter((a) => a !== "--person");
+  const target = plain[0], usage = plain.length !== 1 || plain[0].startsWith("--");
+  const why = refusedTarget(target) ?? (usage ? null : await refusedResolved(target!));
+  if (usage || why) { console.log(`refused: ${why ?? "usage: capture-staging.ts <https staging address> [--person]   (without --person: the secret's JSON on stdin)"}`); return 2; }
   const BASE = new URL(target!).origin;
   const STUDIO = join(import.meta.dirname, "..", ".."), PRODUCT = join(STUDIO, "..", "..", "product");
   const FIRM = process.env.FILM_FIRM?.trim() || "Maple & Harbour";
   const PROSPECT = process.env.FILM_PROSPECT?.trim() || "", CASE = process.env.FILM_CASE?.trim() || "";
   const MAILBOX = process.env.FILM_MAILBOX?.trim() || "", CLIENT_ADDRESS = process.env.FILM_CLIENT_ADDRESS?.trim() || "";
+  const MAIL_DOMAIN = process.env.FILM_MAIL_DOMAIN?.trim() || "", LEAD = process.env.FILM_LEAD?.trim() || "";
+  const BOOKING = process.env.FILM_BOOKING?.trim() || "", SIGNUP_FIRM = process.env.FILM_SIGNUP_FIRM?.trim() || "";
   const STAMP = new Date().toISOString().replace(/[:.]/g, "-").slice(0, 19);
   const OUT = process.env.FILM_OUT || join(STUDIO, "var", "film-scenes", STAMP);
 
   // ---- the person, from stdin (P-1003): `film` if present, else the top level
-  const raw = await new Promise<string>((res) => { const c: Buffer[] = []; process.stdin.on("data", (d) => c.push(d)); process.stdin.on("end", () => res(Buffer.concat(c).toString("utf8"))); });
+  const raw = PERSON ? "{}" : await new Promise<string>((res) => { const c: Buffer[] = []; process.stdin.on("data", (d) => c.push(d)); process.stdin.on("end", () => res(Buffer.concat(c).toString("utf8"))); });
   const parsed = (() => { try { return JSON.parse(raw) as Record<string, unknown>; } catch { return null; } })();
   const who = (parsed && typeof parsed.film === "object" && parsed.film ? parsed.film : parsed) as { email?: unknown; password?: unknown; totpKey?: unknown } | null;
-  const from = parsed && typeof parsed.film === "object" && parsed.film ? "the secret's film person" : "the secret's top-level person";
+  const from = PERSON ? "the person at the screen" : parsed && typeof parsed.film === "object" && parsed.film ? "the secret's film person" : "the secret's top-level person";
   const EMAIL = typeof who?.email === "string" ? who.email : "", PASSWORD = typeof who?.password === "string" ? who.password : "";
   const KEY = typeof who?.totpKey === "string" ? unbase32(who.totpKey) : null;
-  if (EMAIL.length < 6 || PASSWORD.length < 6 || !KEY || KEY.length > 64) { console.log("FAIL  set-up: the secret on stdin is not a JSON object with text fields email and password (6 characters or more) and a base32 totpKey: nothing was opened"); return 1; }
-  const typed: string[] = [EMAIL, PASSWORD];
+  if (!PERSON && (EMAIL.length < 6 || PASSWORD.length < 6 || !KEY || KEY.length > 64)) { console.log("FAIL  set-up: the secret on stdin is not a JSON object with text fields email and password (6 characters or more) and a base32 totpKey: nothing was opened"); return 1; }
+  const typed: string[] = [EMAIL, PASSWORD].filter(Boolean);
   let withheld = 0;
   const say = (w: string) => { if (typed.some((v) => w.includes(v) || w.includes(encodeURIComponent(v)))) { withheld++; console.log("FAIL  a line was withheld (it held a secret value)"); } else console.log(w); };
 
@@ -179,7 +197,7 @@ async function run(): Promise<number> {
   mkdirSync(OUT, { recursive: true });
   const TMP = mkdtempSync(join(tmpdir(), "film-scenes-"));   // the recording and screenshots until the run is known clean
 
-  const browser = await chromium.launch(launchLib.chromiumOptions({ headless: true }));
+  const browser = await chromium.launch(launchLib.chromiumOptions({ headless: !PERSON }));
   const SIZE = { width: 1440, height: 900 };
   const ctx = await browser.newContext({ viewport: SIZE, locale: "en-CA", colorScheme: "light", reducedMotion: "reduce", recordVideo: { dir: TMP, size: SIZE } });
   const faults: string[] = [], probes: string[] = [];
@@ -204,7 +222,7 @@ async function run(): Promise<number> {
   const hold = (ms = 2_500) => p.waitForTimeout(ms);
   const go = async (path: string, wait?: () => Promise<unknown>) => { await p.goto(`${BASE}${path}`); if (wait) await wait(); await hold(1_200); };
   let lastStep = Math.floor(Date.now() / 30_000);   // any code of this step may have been used already
-  const freshCode = async () => { for (;;) { const now = Date.now() / 1000, step = Math.floor(now / 30); if (step > lastStep && now % 30 < 25) { lastStep = step; const c = totp(KEY, step); typed.push(c); return c; } await new Promise((r) => setTimeout(r, 400)); } };
+  const freshCode = async () => { for (;;) { const now = Date.now() / 1000, step = Math.floor(now / 30); if (step > lastStep && now % 30 < 25) { lastStep = step; const c = totp(KEY!, step); typed.push(c); return c; } await new Promise((r) => setTimeout(r, 400)); } };
 
   /** The film mailbox (Question 1): the newest mail for an address, as { link, code }; none set → the scene lists it. */
   const mail = async (address: string, want: "link" | "code", ms = 30_000): Promise<string> => {
@@ -213,8 +231,19 @@ async function run(): Promise<number> {
     return missing(`a reader for the film mailbox ${MAILBOX.replace(/[^a-z0-9:/._-]/gi, "")} (Question 1 for the tech lead)`);
   };
 
-  let prospectUrl = "", caseUrl = "";
-  const steps: Record<number, () => Promise<string[]>> = {
+  /** Line 29: a step only a person does (Google's sign-in and Allow screens, Google Calendar): in person mode the recording
+   *  waits until `done` (our own page is back), up to 10 minutes; in the job it is the scene's missing data. */
+  const forPerson = async (what: string, done: () => Promise<boolean>) => {
+    if (!PERSON) missing(`a person on ${what} (recorded live with --person; nobody connects Maple & Harbour before Sat 19)`);
+    say(`PAUSE  ${what}: the recording waits for the person (up to 10 minutes)`);
+    for (const end = Date.now() + 600_000; Date.now() < end;) { if (await done().catch(() => false)) return; await p.waitForTimeout(1_000); }
+    throw new Error(`the person did not finish ${what} within 10 minutes`);
+  };
+  const onBase = (re: RegExp) => { try { const u = new URL(p.url()); return u.origin === BASE && re.test(u.pathname); } catch { return false; } };
+  const slotsNow = async () => (await p.locator("[data-slot]").allInnerTexts().catch(() => [] as string[])).map((t) => t.trim()).filter(Boolean);
+  const address = (role: string) => `${role}.${STAMP.replace(/[^0-9]/g, "")}@${MAIL_DOMAIN}`;
+  let prospectUrl = "", caseUrl = "", slotsBefore: string[] = [];
+  const steps: Record<string, () => Promise<string[]>> = {
     1: async () => {
       await go("/?recording=on", () => p.locator("main, [data-front-door]").first().waitFor({ timeout: 30_000 }));
       const pricing = p.getByRole("link", { name: /^Pricing$/ }).first();
@@ -225,6 +254,12 @@ async function run(): Promise<number> {
     2: async () => {
       await go("/sign-up", () => p.locator("form").first().waitFor({ timeout: 30_000 })); await hold();
       await go("/home", () => p.getByRole("heading", { name: "Sign in to your firm" }).waitFor({ timeout: 30_000 }));
+      if (PERSON) {
+        await forPerson("the staff sign-in (the person types it)", async () => (await p.locator("[data-home]").count()) > 0);
+        await hold(3_000);
+        if (!(await p.getByText(FIRM, { exact: true }).first().isVisible().catch(() => false))) missing(`the signed-in firm "${FIRM}" (the person signed in to another firm)`);
+        return [`signed in by the person at the screen: Home of ${FIRM}`];
+      }
       const email = p.getByLabel("Email", { exact: true }), password = p.getByLabel("Password", { exact: true });
       await email.click(); await email.pressSequentially(EMAIL, { delay: 55 }); await hold(400);
       if ((await password.getAttribute("type")) !== "password") throw new Error("the password field is not a password field: nothing typed");
@@ -244,6 +279,91 @@ async function run(): Promise<number> {
       await hold(3_000);
       if (!(await p.getByText(FIRM, { exact: true }).first().isVisible().catch(() => false))) missing(`the signed-in firm "${FIRM}" (${from} signed in to another firm)`);
       return [`signed in through our own page as ${from} (password, authenticator code): Home of ${FIRM}; sign-up shown, not submitted`];
+    },
+    "2.1": async () => {
+      if (!SIGNUP_FIRM) missing("the new fictional firm's name (FILM_SIGNUP_FIRM; never invented by the recorder)");
+      if (!MAILBOX || !MAIL_DOMAIN) missing("the film mailbox and its domain (FILM_MAILBOX, FILM_MAIL_DOMAIN; Question 1 for the tech lead)");
+      const to = address("signup"), pw = `Film-${STAMP.replace(/[^0-9]/g, "").slice(-8)}-${Math.random().toString(36).slice(2, 10)}`;
+      typed.push(pw);
+      await go("/sign-up", () => p.locator("[data-signup-submit]").waitFor({ timeout: 30_000 }));
+      await p.getByLabel("Firm name").fill(SIGNUP_FIRM); await p.getByLabel("Work email").fill(to);
+      await p.getByLabel("Password").pressSequentially(pw, { delay: 40 }); await hold(1_000);
+      await p.locator("[data-signup-submit]").click();
+      await p.getByLabel("Code from the email").waitFor({ timeout: 30_000 }); await hold(1_500);
+      await p.getByLabel("Code from the email").fill(await mail(to, "code", 120_000)); await hold(800);
+      await p.locator("[data-signup-confirm]").click(); await p.getByText(/^Email confirmed$/).first().waitFor({ timeout: 30_000 }); await hold(3_000);
+      return ["a new fictional firm signed up through the page; its confirmation email from Amazon SES read from the film mailbox"];
+    },
+    "2.2": async () => {
+      if (!BOOKING || !/^\/book\/[^/?#]+\/[^/?#]+$/.test(BOOKING)) missing("the booking page's path (FILM_BOOKING, /book/<firm>/<type>)");
+      await go(BOOKING, () => p.locator("[data-slot]").first().waitFor({ timeout: 30_000 }));
+      slotsBefore = await slotsNow();
+      if (!slotsBefore.length) missing("a free time on the booking page");
+      await hold(2_500);
+      await go("/account/calendar", () => p.locator("[data-calendar-state]").first().waitFor({ timeout: 30_000 }));
+      const state = await p.locator("[data-calendar-state]").first().getAttribute("data-calendar-state");
+      if (state !== "not-connected") missing(`Calendar not yet connected (it reads "${state}": nobody connects before Sat 19)`);
+      await hold(2_000);
+      await p.locator("[data-calendar-connect]").first().click();
+      await forPerson("Google's sign-in and Allow screens (the calendar)", async () => onBase(/^\/account\/calendar$/) && (await p.locator('[data-calendar-state="connected"]').count()) > 0);
+      await hold(2_000);
+      if (await p.locator("[data-calendar-save]").isVisible().catch(() => false)) { await p.locator("[data-calendar-save]").click(); await hold(1_500); }
+      await go(BOOKING, () => p.locator("[data-slot]").first().waitFor({ timeout: 30_000 }));
+      const after = await slotsNow(), gone = slotsBefore.filter((t) => !after.includes(t));
+      await hold(3_000);
+      if (!gone.length) missing("a Google Calendar event at a time the booking page offered (no time went after the connect)");
+      return [`after the connect, ${gone.length} time(s) went from the booking page: ${gone.slice(0, 3).join(", ")}`];
+    },
+    "2.3": async () => {
+      await go("/platform/connections", () => p.locator("[data-mailbox-connect]").first().waitFor({ timeout: 30_000 }));
+      if (await p.locator('[data-mailbox-status="CONNECTED"]').count()) missing("a firm with no mailbox connected yet (nobody connects before Sat 19)");
+      await hold(2_000);
+      await p.locator("[data-mailbox-connect]").first().click(); await hold(1_000);
+      const google = p.locator("[data-mailbox-provider]").filter({ hasText: /Google|Gmail/ }).first();
+      if (!(await google.count())) missing("Google offered as a mailbox provider on staging");
+      await google.click();
+      await forPerson("Google's sign-in and Allow screens (the mailbox)", async () => onBase(/^\/platform\/connections$/) && (await p.locator('[data-mailbox-status="CONNECTED"]').count()) > 0);
+      await hold(3_000);
+      return ["the firm's Gmail mailbox connected through Google's own screens"];
+    },
+    "3.1": async () => {
+      await go("/front-office/leads", () => p.locator("main").first().waitFor({ timeout: 30_000 }));
+      const lead = LEAD ? p.getByRole("link", { name: LEAD }).first() : p.locator('a[href^="/front-office/leads/"]').first();
+      if (!(await lead.waitFor({ timeout: 30_000 }).then(() => true, () => false))) missing(LEAD ? `the lead "${LEAD}"` : "a lead");
+      await lead.click(); await p.waitForURL(/\/front-office\/leads\/[^/]+$/, { timeout: 15_000 }); await hold(2_500);
+      return missing("a sender for the lead's email into the firm's Gmail (Question 1 for the tech lead): the before frame is filmed, the email is not");
+    },
+    "3.2": async () => {
+      if (!BOOKING) missing("the booking page's path (FILM_BOOKING)");
+      if (!MAIL_DOMAIN) missing("the film mailbox's domain for the client's address (FILM_MAIL_DOMAIN; Question 1)");
+      if (!/\S+\s+\S+/.test(LEAD)) missing("the lead's given and family names (FILM_LEAD), who books");
+      await go(BOOKING, () => p.locator("[data-slot]").first().waitFor({ timeout: 30_000 }));
+      await p.locator("[data-slot]").first().click(); await hold(1_200);
+      const [given, ...family] = LEAD.split(/\s+/);
+      await p.getByLabel("Given names").fill(given); await p.getByLabel("Family name").fill(family.join(" "));   // the firm's fictional lead, by name
+      await p.getByLabel("Email").fill(address("client")); await hold(800);
+      await p.getByRole("button", { name: "Book this time" }).click();
+      await p.locator('[data-public-state="booked"]').waitFor({ timeout: 30_000 });
+      if (!(await p.getByText(/meet\.google\.com\//).first().waitFor({ timeout: 30_000 }).then(() => true, () => false))) missing("a Google Meet link on the booking (a booking type whose video is \"Meet or Teams (from your calendar)\")");
+      await hold(3_500);
+      const back = p.url();
+      await forPerson("the Owner's Google Calendar showing the booking", async () => { if (!/^https:\/\/calendar\.google\.com\//.test(p.url())) await p.goto("https://calendar.google.com/calendar/r"); return /^https:\/\/calendar\.google\.com\//.test(p.url()) && (await p.waitForTimeout(6_000).then(() => true)); });
+      await p.goto(back); await p.locator('[data-public-state="booked"]').waitFor({ timeout: 30_000 }).catch(() => undefined); await hold(1_500);
+      return ["booked through the firm's page; the confirmation shows the Google Meet link; the Owner's Google Calendar shown live"];
+    },
+    "5.1": async () => {
+      if (!MAILBOX) missing("the film mailbox for the client's pay link (FILM_MAILBOX; Question 1)");
+      const link = await mail(CLIENT_ADDRESS || address("client"), "link");
+      await p.goto(new URL(new URL(link).pathname, BASE).toString()); await p.locator("[data-pay-due], [data-pay-state]").first().waitFor({ timeout: 30_000 }); await hold(2_500);
+      if (!(await p.locator("[data-pay-card]").count())) missing("card payment offered on the pay page (staging's Stripe test keys, BILLING)");
+      await p.locator("[data-pay-card]").first().click();
+      await p.waitForURL(/^https:\/\/checkout\.stripe\.com\//, { timeout: 30_000 }); await hold(2_000);
+      // Stripe's own checkout page in test mode, Stripe's public test card (Unconfirmed: the field labels are read on the first dry run)
+      await p.getByLabel(/Card number/i).fill("4242 4242 4242 4242"); await p.getByLabel(/Expiration|MM \/ YY/i).fill("12 / 34"); await p.getByLabel(/CVC/i).fill("123");
+      const name = p.getByLabel(/Cardholder name|Name on card/i); if (LEAD && (await name.count())) await name.fill(LEAD);
+      await hold(1_000); await p.getByRole("button", { name: /^Pay/ }).click();
+      await p.waitForURL(/\/money\/pay\/[^/]+\/done$/, { timeout: 60_000 }); await p.getByText(/^Payment received/).first().waitFor({ timeout: 30_000 }); await hold(3_000);
+      return ["paid on Stripe's own page in test mode with Stripe's public test card: Payment received"];
     },
     3: async () => {
       await go("/front-office/pipeline", () => p.locator("main").first().waitFor({ timeout: 30_000 }));

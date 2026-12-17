@@ -101,8 +101,9 @@ ok(`DEMO-SCRIPT: the script's scenes all pass on ${ref} (${readScenes(script).ro
 const partial = new Map(caps).set("R1.5", "Partial");
 const mutations: [string, RegExp, string, string, Map<string, string>?][] = [
   ["a Partial capability (R1.5) on scene 6", /\| R1\.72 \| tests\/journeys\/j_72\.ts \|/, "| R1.72, R1.5 | tests/journeys/j_72.ts |", "scene 6 (The case opens itself): R1.5 is Partial", partial],
-  ["a journey file that does not exist", /tests\/journeys\/j_53\.ts \|$/m, "tests/journeys/j_9999.ts |", "j_9999.ts does not exist"],
-  ["a second concept scene", /\| R1\.97, R1\.3 \| [^|\n]+ \|$/m, "| Concept | none |", "more than one concept scene"],
+  // (RECORDER-ON-STAGING line 29: the rows end with the Recorded column, so the two anchors below name it)
+  ["a journey file that does not exist", /tests\/journeys\/j_53\.ts \| golden copy and staging \|$/m, "tests/journeys/j_9999.ts | golden copy and staging |", "j_9999.ts does not exist"],
+  ["a second concept scene", /\| R1\.97, R1\.3 \| [^|\n]+ \| golden copy and staging \|$/m, "| Concept | none | golden copy and staging |", "more than one concept scene"],
   ["a concept scene without its label", /Next: AI workers \(Concept: not built\)/, "Next: AI workers", 'must say "Concept: not built"'],
   ["no concept scene", /^\| 12 \|[^\n]*\n/m, "", "no concept scene"],
   ["an id that is no capability row", /\| R1\.53 \| tests\/journeys\/j_53\.ts \|/, "| R1.9999 | tests/journeys/j_53.ts |", "R1.9999 is not a capability row"],

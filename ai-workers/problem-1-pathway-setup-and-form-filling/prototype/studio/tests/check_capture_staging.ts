@@ -32,8 +32,8 @@ const check = (ok: boolean, what: string) => { if (!ok) bad++; console.log(`${ok
 for (const t of ["http://localhost:4400", "https://localhost", "https://LOCALHOST.:4486", "https://127.0.0.1", "https://[::1]:4400", "https://10.0.0.5", "https://192.168.1.4", "https://172.20.0.1", "https://169.254.169.254", "https://app.localhost", "https://studio", "http://staging.lab.expatready.com", "not a url", undefined])
   check(refusedTarget(t) !== null, `refuses ${t ?? "no address"} (${refusedTarget(t)})`);
 check(refusedTarget("https://staging.lab.expatready.com") === null, "takes an HTTPS staging address");
-for (const t of ["http://localhost:4400", "https://127.0.0.1:4486", "https://localhost"]) {
-  const r = spawnSync(join(STUDIO, "node_modules", ".bin", "tsx"), ["--tsconfig", "api/tsconfig.json", FILE, t], { cwd: STUDIO, input: "{}", encoding: "utf8", timeout: 60_000 });
+for (const t of ["http://localhost:4400", "https://127.0.0.1:4486", "https://localhost", "--person http://localhost:4400", "https://127.0.0.1 --person", "--person"]) {
+  const r = spawnSync(join(STUDIO, "node_modules", ".bin", "tsx"), ["--tsconfig", "api/tsconfig.json", FILE, ...t.split(" ")], { cwd: STUDIO, input: "{}", encoding: "utf8", timeout: 60_000 });
   check(r.status === 2 && /^refused: /m.test(r.stdout), `run as a program on ${t}: exit ${r.status}, "${r.stdout.trim().split("\n")[0]}"`);
 }
 
@@ -49,6 +49,8 @@ const forbidden: [RegExp, string][] = [
   [/isolated\.sh|demo-golden|platform-inbox|demo\/inbox|asActor/, "uses a local copy's tool or inbox"],
 ];
 for (const [re, what] of forbidden) check(!re.test(code), `its source never ${what.replace(/^(\w+)/, (w) => w)}`);
+// line 29: a person's step (Google's screens) never runs in the job: without --person it is the scene's missing data
+check(/if \(!PERSON\) missing\(`a person on /.test(code) && (code.match(/await forPerson\(/g) ?? []).length >= 4, "a step for a person (Google's sign-in and Allow, Google Calendar) is missing data in the job, a pause only with --person");
 const actorLines = code.split("\n").filter((l) => /x-actor/i.test(l));
 check(actorLines.length === 1 && /h\["x-actor"\] !== undefined/.test(actorLines[0]), `its code names x-actor only to refuse it (${actorLines.length} line(s))`);
 
@@ -152,8 +154,10 @@ try {
 
 // ---- 3. the scenes
 const script = scenesOf(readFileSync(join(STUDIO, "..", "..", "product", "design", "demo-script-2026-12.md"), "utf8")).map((s) => s.n);
-const steps = [...readFileSync(FILE, "utf8").matchAll(/^ {4}(\d+): async \(\) => \{/gm)].map((m) => Number(m[1]));
-check(script.join(",") === "1,2,3,4,5,6,7,8,9,10,11,12" && steps.join(",") === script.join(","), `one step per scene of the script (script ${script.join(",")}; steps ${steps.join(",")})`);
+// line 29: the live-connection scenes 2.1-2.3, 3.1, 3.2, 5.1 are steps too (keys "2.1"…)
+const steps = [...readFileSync(FILE, "utf8").matchAll(/^ {4}"?(\d+(?:\.\d+)?)"?: async \(\) => \{/gm)].map((m) => Number(m[1])).sort((a, b) => a - b);
+const want = "1,2,2.1,2.2,2.3,3,3.1,3.2,4,5,5.1,6,7,8,9,10,11,12";
+check(script.join(",") === want && steps.join(",") === want, `one step per scene of the script (script ${script.join(",")}; steps ${steps.join(",")})`);
 
 console.log(bad ? `FAIL  check_capture_staging: ${bad} line(s)` : "PASS  check_capture_staging: every line");
 process.exit(bad ? 1 : 0);
