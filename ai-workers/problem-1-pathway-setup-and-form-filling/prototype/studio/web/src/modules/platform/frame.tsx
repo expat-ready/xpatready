@@ -34,7 +34,8 @@ import { RouteBoundary } from "@/components/ui/route-boundary";   // ADOPT-03: t
 /** FO-4's sign-in card (moved here from sales-frame.tsx). PF-4bs part 3a: email and password, then the authenticator code
  *  (PasswordSignIn, part 2a's doors); below it, PF-4's local stand-in (firm key and email), refused by any server not on
  *  PLATFORM_IDENTITY=local. */
-export function SignInCard({ failed, focus, embedded, again }: { failed?: string | null; /** Moves focus to the card when it appears in place of a page (break m6). */ focus?: boolean;
+export function SignInCard({ failed, focus, embedded, again, goal }: { failed?: string | null;
+  /** STRAY-SIGNIN-GATE: where the visitor was going ("Cases"): the card says so, and the page opens there once signed in. */ goal?: string; /** Moves focus to the card when it appears in place of a page (break m6). */ focus?: boolean;
   /** PF-4br part 2: the session ended with 401 SIGN_IN_AGAIN (unused for 28 days, or ended elsewhere): "Please sign in again". */ again?: boolean;
   /** CS-C1s: inside a page's panel (the case page's Decision and closing): an h3 heading and no card frame, the same words. */ embedded?: boolean }) {
   const signIn = useLocalSignIn();
@@ -55,6 +56,7 @@ export function SignInCard({ failed, focus, embedded, again }: { failed?: string
     <section aria-labelledby={embedded ? `${headingId}-h` : "fo-sign-in"} className={embedded ? "max-w-md" : "mx-auto mt-6 max-w-md rounded-xl border border-border bg-surface-raised p-6 shadow-sm"} data-sign-in-card>
       {embedded ? <h3 id={`${headingId}-h`} className="text-sm font-semibold">Sign in to your firm</h3>
         : <h1 id="fo-sign-in" ref={heading} tabIndex={-1} className="text-lg font-semibold outline-none">Sign in to your firm</h1>}
+      {goal ? <p className="mt-1 text-sm font-medium" data-sign-in-goal>Sign in to open {goal}</p> : null}
       <p className="mt-1 text-sm text-text-muted">These pages are for your firm's staff.</p>
       {again && !failed ? <Notice tone="warn" title="Please sign in again" className="mt-3"><span data-sign-in-again>Your sign-in here has ended. Sign in with your password and code to carry on.</span></Notice> : null}
       {failed ? <Notice tone="danger" title="Not signed in" className="mt-3"><span data-sign-in-card-failed>{failed}</span></Notice> : null}
@@ -141,7 +143,8 @@ function Place({ crumbs, back, area }: { crumbs: Crumb[]; back: { to: string; la
 export type Area = { label: string; home: string; menu: (me: Me) => React.ReactNode };
 
 /** A staff page: the frame, the place line, and the page once a firm staff member is signed in. */
-export function PlatformFrame({ crumbs = [], back = null, area, keepsPage = false, children }: { crumbs?: Crumb[]; back?: { to: string; label: string } | null; area?: Area; keepsPage?: boolean; children: React.ReactNode }) {
+export function PlatformFrame({ crumbs = [], back = null, area, keepsPage = false, signInGoal, children }: { crumbs?: Crumb[]; back?: { to: string; label: string } | null; area?: Area; keepsPage?: boolean;
+  /** STRAY-SIGNIN-GATE: the sign-in card's "Sign in to open <goal>" line. */ signInGoal?: string; children: React.ReactNode }) {
   const token = useStaffToken();
   const because = useSessionEnd();
   const restoring = useRestoringSession();   // PF-4br part 2: a new tab asks for its session first
@@ -201,7 +204,7 @@ export function PlatformFrame({ crumbs = [], back = null, area, keepsPage = fals
       {who && pending.checked && !pending.terms ? <><PlatformBanner /><HoldBanner me={who} /><TrialBanner me={who} /></> : null}
       <Place crumbs={crumbs} back={back} area={area} />
       {!token && !kept ? (restoring ? <p role="status" className="text-sm text-text-muted" data-loading data-restoring>Checking who is signed in…</p>
-        : because === "SIGNED_IN_ELSEWHERE" ? <SignedInElsewhere /> : <SignInCard focus={had.current} again={because === "SIGN_IN_AGAIN"} />)
+        : because === "SIGNED_IN_ELSEWHERE" ? <SignedInElsewhere /> : <SignInCard focus={had.current} again={because === "SIGN_IN_AGAIN"} goal={signInGoal} />)
         : me.isError && !who && !kept ? <SignInCard failed={refused} />
           : (!who || !pending.checked || !acting) && !kept ? <p role="status" className="text-sm text-text-muted" data-loading>Checking who is signed in…</p>
             : <><div hidden={!!pending.terms}><MeCtx.Provider value={pageWho!}>{area ? null : <AccountMenu me={pageWho!} small />}{(() => {   // ADOPT-03: the page fails inside its boundary; ADOPT-13: the hub's menu stays beside it
