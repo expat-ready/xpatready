@@ -135,7 +135,7 @@ for (const r of apiRoles) {
   const box = p.locator(`[data-compare-role="${r.role}"]`);
   groups &&= (await box.locator('[data-key-group="MONEY"] summary').innerText()).endsWith(`: ${r.moneyKeys}`) && (await box.locator('[data-key-group="LICENCE"] summary').innerText()).endsWith(`: ${r.licenceKeys}`);
 }
-ok("PF-6 DW3 pass: Compare roles shows the six roles, each with money permissions and licence actions in their own groups, counted by PF-6r's class", apiRoles.length === 6 && groups && (await p.locator("[data-compare-role]").count()) === 6);
+ok("PF-6 DW3 pass: Compare roles shows the seven starter roles (SALES-ROLE adds Sales / Intake), each with money permissions and licence actions in their own groups, counted by PF-6r's class", apiRoles.length === 7 && groups && (await p.locator("[data-compare-role]").count()) === 7);
 await axe("PF-6 DW8 Compare roles (1440)", p); await shot(p, "compare-roles-1440");
 await p.keyboard.press("Escape"); await p.keyboard.press("Escape");
 await team(p); await openPerson(p, T.email); await p.locator('[data-person-roles] [data-role="BILLING_FINANCE"]').check();
@@ -173,7 +173,7 @@ ok("PF-6 DW2/BR-5 fail (conflict): saving from an older read changes nothing and
 await staffCall(rTok, "PATCH", `/platform/staff/${T.id}/roles`, { roles: ["CASE_MANAGER"] });
 await team(p); await p.locator("[data-invite-open]").click();
 const ownerOffered = await p.locator('[data-invite-row="1"] [data-role]').evaluateAll((els) => els.map((e) => e.getAttribute("data-role")));
-ok("PF-6 DW2/BR-1 pass: an Owner's invite picker offers every role but Owner", !ownerOffered.includes("OWNER") && ownerOffered.length === 5, ownerOffered);
+ok("PF-6 DW2/BR-1 pass: an Owner's invite picker offers every role but Owner (six, with Sales / Intake)", !ownerOffered.includes("OWNER") && ownerOffered.length === 6, ownerOffered);
 // BR-3 (QA-773, R1.20 "accepts the good rows"): the same email twice is named on the later row before Send, and Send still
 // goes: the server flags that row DUPLICATE_IN_FORM and invites the rest; an existing staff member keeps the server's words.
 // R1.20: the form is one call to staff/invitations/batch (P-727), so the posts counted are batch calls.
