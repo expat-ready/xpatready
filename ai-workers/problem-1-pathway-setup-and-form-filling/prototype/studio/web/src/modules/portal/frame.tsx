@@ -9,8 +9,10 @@ import { BRAND_WAIT_MS, BrandImage, brandStyle, samePath, useDrawnBrand, useFavi
 import { COPY } from "./copy";
 import { useParams } from "react-router-dom";
 import { RouteBoundary } from "@/components/ui/route-boundary";   // ADOPT-03
+import { NotFoundPage } from "@/components/not-found-page";   // QA-1347: a firm key no firm has
 
-export type FrameBrand = { brand: PublicBrand | null; waiting: boolean };
+/** `missing` (QA-1347): the address names no firm; the frame shows the app's Page not found in place of the page. */
+export type FrameBrand = { brand: PublicBrand | null; waiting: boolean; missing?: boolean };
 /** The brand a page draws (BR-8): once the page knows its firm's name (Set up from the link check, signed-in pages from /me),
  *  the booking pages' decide-once rule, which also refuses a brand whose name is not the page's firm; before that (Sign in,
  *  Forgot password, a state with no answer) the read for the page's own firm key, the address being the firm's own. */
@@ -25,6 +27,7 @@ export function useFrameBrand(firmKey: string, firmName?: string | null): FrameB
     const t = setTimeout(() => setLateFor(firmKey), BRAND_WAIT_MS);
     return () => clearTimeout(t);
   }, [firmKey, open.settled]);
+  if (open.missing) return { brand: null, waiting: false, missing: true };   // QA-1347: no firm has this key
   if (known !== undefined) return decided;
   if (lateFor === firmKey) return { brand: null, waiting: false };   // too late: no brand for this firm, even when it arrives
   return { brand: open.brand, waiting: !open.settled };
@@ -54,6 +57,9 @@ export function PortalFrame({ title, firmName, drawn, signedIn, children }: {
   const name = firmName ?? brand?.name ?? null;
   const logo = samePath(brand?.logo ?? null), banner = samePath(brand?.banner ?? null);
   useFavicon(samePath(brand?.favicon ?? null));
+  // QA-1347: an address under the portal of a firm that does not exist is the app's one Page not found (IR-12 BR-6), never
+  // a sign-in form with no firm on it.
+  if (drawn.missing) return <NotFoundPage />;
   return (
     <div className="flex min-h-screen flex-col bg-surface" style={brandStyle(brand)} data-portal-frame data-brand-colour={brand?.colour} data-brand-state={waiting ? "waiting" : brand ? "brand" : "none"}>
       {banner ? <BrandImage src={banner} alt="" className="block h-20 w-full object-cover sm:h-28" data-brand-banner /> : null}

@@ -123,7 +123,7 @@ const ROWS = {
   NEW: [0, "no row yet", "an error page, a blank page, or the simulated-person frame for a signed-out visitor outside Cases and Content"],
 };
 const STAGING_ONLY = ["QA-1340", "QA-1341"];   // left out of the exit code on a Local copy only
-const NO_ROW_YET = ["QA-1344", "QA-1345", "QA-1346", "QA-1347", "QA-1348", "QA-1349"];   // a fix PR removes its cause from this list
+const NO_ROW_YET = ["QA-1344", "QA-1345", "QA-1346", "QA-1348", "QA-1349"];   // a fix PR removes its cause from this list (QA-1347: MINOR-BATCH-K)
 const STATES = ["out", "officer", "owner"], STATE_NAME = { out: "signed out", officer: "Case officer (picker)", owner: "firm Owner" };
 
 /** What one page load shows, read from the screen once it has stopped changing. */
