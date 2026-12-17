@@ -144,7 +144,7 @@ try {
   // ----------------------------------------------------------------------------------------------------- S7: a retainer (review 2)
   // The AG-05 agreement itself: a retainer prepared and sent through FO-5's real routes on Client A's prospect, then
   // replaced through the real "Edit and resend" (PATCH, then Send): the old version's request is the one 404.
-  const staffJson = async (method: string, path: string, body?: unknown) => { const r = await fetch(`${BASE}/api/front-office${path}`, { method, headers: { authorization: `Bearer ${staff}`, "content-type": "application/json" }, body: body === undefined ? undefined : JSON.stringify(body) }); return { status: r.status, body: (await r.json().catch(() => null)) as Record<string, any> | null }; };
+  const staffJson = async (method: string, path: string, body?: unknown) => { const r = await fetch(`${BASE}/api/front-office${path}`, { method, headers: { authorization: `Bearer ${staff}`, "content-type": "application/json" }, body: body === undefined ? undefined : JSON.stringify(body) }); return { status: r.status, body: (await r.json().catch(() => null)) as Record<string, unknown> | null }; };
   const form = new FormData(); form.set("name", `CP1-PORTAL-SIGN retainer ${F.run} (Sample)`);
   form.set("file", new Blob([new Uint8Array(buildDocx(["Client {client.name}", "{#fees}", "{label}: {amount}", "{/fees}"])).buffer as ArrayBuffer], { type: "application/vnd.openxmlformats-officedocument.wordprocessingml.document" }), "sample.docx");
   const tpl = (await (await fetch(`${BASE}/api/front-office/retainer-templates`, { method: "POST", headers: { authorization: `Bearer ${staff}` }, body: form })).json().catch(() => null)) as { id?: string } | null;
