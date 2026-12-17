@@ -3,7 +3,7 @@
 import type { Template } from "./checks.ts";
 import { CERT_ARN_PATTERN, CHALLENGE_MINUTES, NO_DOMAIN, SES_SENDER_PATTERN, SES_SEND_ACTIONS, SIGN_IN_ACTIONS, STAFF_REFRESH_MINUTES, SYSTEM_IDENTITY_STAGES, SYSTEM_SIGN_IN_ACTIONS, importedSecretName, templateStage, SOCIAL_SIGN_IN_ACTIONS, SOCIAL_CALLBACK_PATH, SOCIAL_SIGN_OUT_PATH, SOCIAL_SECRET_NAME, SOCIAL_CODE_KEY, GOOGLE_SIGNIN_CLIENT_PATTERN, GUID_PATTERN, MICROSOFT_PROVIDER, socialDomainPrefix, googleSignInSecretName, microsoftSignInSecretName } from "./service.ts";
 import { DISTRIBUTION_ID, EDGE, HSTS_SECONDS, LB_IDLE_SECONDS, ORIGIN_HEADER, ORIGIN_KEEPALIVE_SECONDS, ORIGIN_READ_SECONDS, PREFIX_LIST_PATTERN, VIEWER_TLS_HEADER, VIEWER_TLS_OK } from "./edge.ts";
-import { edgeLogBuckets, lockedBuckets, scanRolesOf } from "./checks.ts";
+import { edgeLogBuckets, lockedBuckets, ownKey, scanRolesOf } from "./checks.ts";
 import { webAclArnPattern, webAclName } from "./waf.ts";
 import { MALWARE_SCAN_SERVICE, MANAGED_RULE, VALIDATION_OBJECT } from "./malware-scan.ts";
 import { ARCHIVE_WRITE_ONLY_ROLE, archiveIds } from "./audit-archive.ts";
@@ -1024,6 +1024,8 @@ export function socialFindings(t: Template, stage: string): string[] {
     const gen = g(r?.Properties, "GenerateSecretString") as Record<string, unknown> | undefined;
     if (!r || gen?.SecretStringTemplate !== undefined) out.push(`${SOCIAL_CODE_KEY} is not random (made from a template, or not made by this stack)`);
     // #7585 review nit 2: every person's code secret is derived from this key, so its strength is pinned (as PLATFORM_FILES_LINK_KEY's)
-    else if (gen?.PasswordLength !== 48 || gen?.ExcludePunctuation !== true) out.push(`${SOCIAL_CODE_KEY} is ${json(gen?.PasswordLength)} characters (punctuation excluded: ${json(gen?.ExcludePunctuation)}), not 48 letters and digits`); }
+    else if (gen?.PasswordLength !== 48 || gen?.ExcludePunctuation !== true || gen?.IncludeSpace !== false) out.push(`${SOCIAL_CODE_KEY} is ${json(gen?.PasswordLength)} characters (punctuation excluded: ${json(gen?.ExcludePunctuation)}, spaces: ${json(gen?.IncludeSpace)}), not 48 letters and digits`);
+    // #7585 review (9ebf2456) nit 3: and under the stack's own KMS key, as every key the stack makes
+    if (r && !ownKey(t, g(r.Properties, "KmsKeyId"))) out.push(`${SOCIAL_CODE_KEY} is not encrypted with a KMS key this stack defines (${json(g(r.Properties, "KmsKeyId"))})`); }
   return out;
 }

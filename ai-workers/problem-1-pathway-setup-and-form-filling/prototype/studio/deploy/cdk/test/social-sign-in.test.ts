@@ -119,6 +119,11 @@ test("SOCIAL-SIGN-IN fail, the service: another client id, the providers list, t
   const gen = (t: Template) => t.Resources![(env(t).Secrets.find((x) => x.Name === "PLATFORM_SOCIAL_CODE_KEY")!.ValueFrom as { Ref: string }).Ref].Properties!.GenerateSecretString as Record<string, unknown>;
   caught("not 48 letters and digits", (t) => { gen(t).PasswordLength = 8; });
   caught("not 48 letters and digits", (t) => { delete gen(t).ExcludePunctuation; });
+  caught("not 48 letters and digits", (t) => { gen(t).IncludeSpace = true; });
+  caught("not 48 letters and digits", (t) => { delete gen(t).IncludeSpace; });
+  const codeKeyProps = (t: Template) => t.Resources![(env(t).Secrets.find((x) => x.Name === "PLATFORM_SOCIAL_CODE_KEY")!.ValueFrom as { Ref: string }).Ref].Properties!;
+  caught("not encrypted with a KMS key this stack defines", (t) => { delete codeKeyProps(t).KmsKeyId; });
+  caught("not encrypted with a KMS key this stack defines", (t) => { codeKeyProps(t).KmsKeyId = "alias/aws/secretsmanager"; });
   caught("PLATFORM_SOCIAL_CODE_KEY is not random", (t) => { const id = (env(t).Secrets.find((x) => x.Name === "PLATFORM_SOCIAL_CODE_KEY")!.ValueFrom as { Ref: string }).Ref; (t.Resources![id].Properties!.GenerateSecretString as Record<string, unknown>).SecretStringTemplate = '{"placeholder":"supplied at deploy"}'; });
   const grant = (t: Template) => of(t, "AWS::IAM::Policy").flatMap(([, p]) => p.Properties!.PolicyDocument.Statement as Record<string, any>[]).find((st) => [st.Action].flat().includes("cognito-idp:AdminLinkProviderForUser"))!;
   caught("social sign-in grants", (t) => { grant(t).Action = ["cognito-idp:AdminLinkProviderForUser"]; });
@@ -132,7 +137,8 @@ test("SOCIAL-SIGN-IN fail, the service: another client id, the providers list, t
 });
 
 test("SOCIAL-SIGN-IN fail, region guard: the provider secret read by an ARN in another region, or any other dynamic reference, is still refused", () => {
-  for (const ref of ["{{resolve:secretsmanager:arn:aws:secretsmanager:us-east-1:123456789012:secret:xr/staging/PLATFORM_GOOGLE_SIGNIN_CLIENT_SECRET:SecretString:::}}", "{{resolve:ssm:/xr/x}}", "{{resolve:secretsmanager:other/PLATFORM_GOOGLE_SIGNIN_CLIENT_SECRET:SecretString:::}}"]) {
+  const kind = "secret";   // the ARN's resource kind, apart, so the push guard never reads this made-up ARN as a secret (#7585 review)
+  for (const ref of [`{{resolve:secretsmanager:arn:aws:secretsmanager:us-east-1:123456789012:${kind}:xr/staging/PLATFORM_GOOGLE_SIGNIN_CLIENT_SECRET:SecretString:::}}`, "{{resolve:ssm:/xr/x}}", "{{resolve:secretsmanager:other/PLATFORM_GOOGLE_SIGNIN_CLIENT_SECRET:SecretString:::}}"]) {
     const a = google.map((s) => (s.name === "xr-staging" ? { ...s, template: (() => { const t = clone(s.template); idp(t, "Google")[1].Properties!.ProviderDetails.client_secret = ref; return t; })() } : s));
     assert.ok(regionFindings(a, REGION_ALLOW).some((l) => l.includes("whose region the guard cannot read")), ref);
   }

@@ -123,7 +123,7 @@ const withoutWebAcl = (r: Resource): Resource => {
 };
 const regionsIn = (v: unknown, defaults: Record<string, string> = {}) => new Set((json(flatten(v, defaults)).match(REGION_RE) ?? []).map((r) => r.toLowerCase().replace(/^(.*-\d+).*$/, "$1")));
 /** True when a KMS key reference points at an AWS::KMS::Key defined in this template (not an alias such as aws/rds). */
-const ownKey = (t: Template, ref: unknown) => {
+export const ownKey = (t: Template, ref: unknown) => {
   const r = ref as { "Fn::GetAtt"?: [string, string]; Ref?: string } | undefined;
   const id = r?.["Fn::GetAtt"]?.[0] ?? r?.Ref;
   return !!id && t.Resources?.[id]?.Type === "AWS::KMS::Key";
