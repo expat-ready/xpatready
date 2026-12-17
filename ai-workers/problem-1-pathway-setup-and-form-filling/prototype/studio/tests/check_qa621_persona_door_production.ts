@@ -12,13 +12,15 @@
 //      createCase's callers are the persona route, Demo › Sample case and the story's sample case (all refused in
 //      production by the gate, which reads `by`), openCaseFromOffer (staff; through prospect-won.ts's door) and RQ-03's
 //      openCaseForClient (staff; through open-for-client.ts's door, behind FO-13c's gate by party). A new writer
-//      or caller fails this suite.
+//      or caller fails this suite. QA-625: the writer sweeps read whole statements (split, bracketed, quoted) and the
+//      migrations' SQL (trigger functions and one-off blocks), through tests/lib/writer-sweep.ts.
 // US$0, no model call, never :4400. Starts and stops its own copy:
 //   tsx --tsconfig api/tsconfig.json tests/check_qa621_persona_door_production.ts [name=qa621p] [port=4474]   (from studio/)
 import { execFileSync } from "node:child_process";
 import { randomBytes, randomUUID } from "node:crypto";
 import { readFileSync, readdirSync, statSync } from "node:fs";
 import { join, relative } from "node:path";
+import { prismaWriter, readTree, sqlInsert, sqlWritersOf, writersIn } from "./lib/writer-sweep.ts";
 
 const NAME = process.argv[2] ?? "qa621p", PORT = Number(process.argv[3] ?? 4474);
 if (PORT === 4400) { console.log("refused: never the demo on :4400"); process.exit(2); }
@@ -99,10 +101,18 @@ const src = files(join(STUDIO, "api", "src")).map((p) => ({ p: relative(STUDIO, 
 const where = (re: RegExp) => src.flatMap(({ p, t }) => t.split("\n").flatMap((l, i) => (re.test(l) && !/^\s*(\/\/|\*|\/\*\*)/.test(l) ? [`${p}:${i + 1}`] : []))).map((s) => s.replace(/:\d+$/, ""));
 const uniq = (a: string[]) => [...new Set(a)].sort();
 // AG18-PEOPLE (2): a people-import row marked as a client is the third writer (case-clients/import-client.ts, through the import engine).
+// QA-625: the writer sweeps read whole statements (a call split across lines, a bracketed model, a quoted table name),
+// not lines, and the migrations' SQL too (tests/lib/writer-sweep.ts; its fixtures: check_bulk_minor_l.ts QA-625).
+const clientWriters = writersIn(src, [prismaWriter("caseClient"), sqlInsert("case_client")]);
 ok("sweep: a case_client row is written only by api/src/clients.ts (newClient), api/src/case-clients/prospect-won.ts (a won prospect) and api/src/case-clients/import-client.ts (a people import's client row)",
-  JSON.stringify(uniq(where(/\bcaseClient\.(create|createMany|upsert)\(|insert\s+into\s+case_client\b/i))) === JSON.stringify(["api/src/case-clients/import-client.ts", "api/src/case-clients/prospect-won.ts", "api/src/clients.ts"]), uniq(where(/\bcaseClient\.(create|createMany|upsert)\(|insert\s+into\s+case_client\b/i)));
+  JSON.stringify(clientWriters) === JSON.stringify(["api/src/case-clients/import-client.ts", "api/src/case-clients/prospect-won.ts", "api/src/clients.ts"]), clientWriters);
+const migrations = readTree(STUDIO, "prisma/migrations", [".sql"]);
+const sqlClient = sqlWritersOf(migrations, "case_client"), sqlCase = sqlWritersOf(migrations, "runtime_case");
+ok("sweep (QA-625): in the migrations, case_client is inserted only by the trigger function case_client_for_case (a case written without a client, so behind runtime_case's own writer) and CSK-1's one-off backfill; runtime_case by none",
+  JSON.stringify(sqlClient) === JSON.stringify(["file:prisma/migrations/20261118230000_csk1_case_client/migration.sql", "fn:case_client_for_case"]) && sqlCase.length === 0, { sqlClient, sqlCase });
 ok("sweep: newClient is called only by api/src/runtime.ts (Runtime.createCase)", JSON.stringify(uniq(where(/\bnewClient\(/).filter((p) => p !== "api/src/clients.ts"))) === JSON.stringify(["api/src/runtime.ts"]), uniq(where(/\bnewClient\(/)));
-ok("sweep: runtime_case is written only by api/src/runtime.ts (Runtime.createCase)", JSON.stringify(uniq(where(/\.case\.(create|createMany|upsert)\(|insert\s+into\s+runtime_case\b/i))) === JSON.stringify(["api/src/runtime.ts"]), uniq(where(/\.case\.(create|createMany|upsert)\(|insert\s+into\s+runtime_case\b/i)));
+const caseWriters = writersIn(src, [prismaWriter("case"), sqlInsert("runtime_case")]);
+ok("sweep: runtime_case is written only by api/src/runtime.ts (Runtime.createCase)", JSON.stringify(caseWriters) === JSON.stringify(["api/src/runtime.ts"]), caseWriters);
 const callers = uniq(where(/\.createCase\(|createCase: \(/).filter((p) => !/\basync createCase\(/.test(p)));
 ok("sweep: createCase's callers are the persona route, openCaseFromOffer (runtime.ts, through prospect-won.ts's door) and openCaseForClient (RQ-03, through open-for-client.ts's door), the LMIA file's opening (CS-98b, case-delivery/corporate/setup.ts), Demo › Sample case and the story (sample-case.ts) only",
   JSON.stringify(callers) === JSON.stringify(["api/src/case-clients/open-for-client.ts", "api/src/case-clients/prospect-won.ts", "api/src/case-delivery/corporate/setup.ts", "api/src/runtime.ts", "api/src/sample-case.ts"]), callers);
