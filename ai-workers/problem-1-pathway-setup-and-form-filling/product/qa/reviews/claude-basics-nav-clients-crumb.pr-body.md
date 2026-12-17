@@ -26,13 +26,13 @@ Isolated copy `qanav` on :4470 (own database `xr_studio_qanav`, never :4400), cl
 ## Screenshots (1440 px, the Owner; before above, after below)
 Clients then Cases from the side menu: the tabs and the place line.
 
-Before: ![before](https://raw.githubusercontent.com/expat-ready/xpatready/claude/basics-nav-clients-crumb/ai-workers/problem-1-pathway-setup-and-form-filling/product/qa/basics-sweep/screenshots/n1-before-tabs-cases%401440.png)
+Before: ![before](https://raw.githubusercontent.com/expat-ready/xpatready/claude/basics-nav-clients-crumb/ai-workers/problem-1-pathway-setup-and-form-filling/product/screens/BASICS-SWEEP-NAV/design/n1-before-tabs-cases%401440.png)
 
-After: ![after](https://raw.githubusercontent.com/expat-ready/xpatready/claude/basics-nav-clients-crumb/ai-workers/problem-1-pathway-setup-and-form-filling/product/qa/basics-sweep/screenshots/n1-after-tabs-cases%401440.png)
+After: ![after](https://raw.githubusercontent.com/expat-ready/xpatready/claude/basics-nav-clients-crumb/ai-workers/problem-1-pathway-setup-and-form-filling/product/screens/BASICS-SWEEP-NAV/design/n1-after-tabs-cases%401440.png)
 
 The Case officer on Clients, before and after:
-![officer before](https://raw.githubusercontent.com/expat-ready/xpatready/claude/basics-nav-clients-crumb/ai-workers/problem-1-pathway-setup-and-form-filling/product/qa/basics-sweep/screenshots/n1-before-officer-clients%401440.png)
-![officer after](https://raw.githubusercontent.com/expat-ready/xpatready/claude/basics-nav-clients-crumb/ai-workers/problem-1-pathway-setup-and-form-filling/product/qa/basics-sweep/screenshots/n1-after-officer-clients%401440.png)
+![officer before](https://raw.githubusercontent.com/expat-ready/xpatready/claude/basics-nav-clients-crumb/ai-workers/problem-1-pathway-setup-and-form-filling/product/screens/BASICS-SWEEP-NAV/design/n1-before-officer-clients%401440.png)
+![officer after](https://raw.githubusercontent.com/expat-ready/xpatready/claude/basics-nav-clients-crumb/ai-workers/problem-1-pathway-setup-and-form-filling/product/screens/BASICS-SWEEP-NAV/design/n1-after-officer-clients%401440.png)
 
 ## On the demo
 Sign in as the Owner, click Clients, then Cases in the side menu: the place line reads "Clients and cases › Cases" and the two tabs read "Clients" and "Cases".
