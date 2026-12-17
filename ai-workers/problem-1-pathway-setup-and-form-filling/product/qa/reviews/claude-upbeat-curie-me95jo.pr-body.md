@@ -16,6 +16,12 @@ Title: runtime: R1.1 STAGING-PRODUCTION-READY — staging's people become Film 1
 7. Actions → staging-content-staff → Run workflow → dry run ticked → green; then unticked → green (it makes `+author`, `+reviewer`, `+approver` itself, as on main today).
 8. Nothing else: the next staging-walk run uses the new people (the lane posts its run id, Home showing Elena Marchetti).
 
+## Hand-over (runtime lane, 17 Dec 10:4x IST; the account switch at about 15:00 IST)
+* **State:** built to Lead 8's cut-down plan; code head `334bd6e0c1` approved by a fresh reviewer (2 rounds, 0 findings left; `product/screens/STAGING-PRODUCTION-READY/review.md`); the breaker's 2 blockers and 3 should-fix all fixed (`break-report.md`). Commits after `334bd6e0c1` are records only. Tests: wall job 37/37, content staff 51/51, names 27/27 (main: exit 1). `run-suites.sh --changed` was still running at hand-over (started at `ff2904118f`).
+* **Waiting on others:** the tech lead posts the `Reviewer: Approve` line (in `product/qa/reviews/claude-upbeat-curie-me95jo.pr-comments.md`; P-911 keeps it from lanes; it may need to name the records head); the founder applies the proposed workflow (step 2 below) and merges; the open question below.
+* **Next step (whoever resumes):** after the founder's steps 4–7, run nothing yourself: read the next staging-walk run and post its run id with Home showing Elena Marchetti (Done when). If the reviewer gate needs the line on the newest head, ask the tech lead for it.
+* **Not covered (for the tech lead):** the three old example.com content staff stay active on staging; STAGING-DISABLE-GRANT names only the firm people.
+
 ## Explainer
 What changes: the people you and the walks sign in as on staging are Film 1's (names from `samples/firms.json`), on plus-aliases of the address already in the staging Owner's secret, not "Smoke staff", "Sample Leaver" or a "Demo firm (Sample)" Owner.
 
