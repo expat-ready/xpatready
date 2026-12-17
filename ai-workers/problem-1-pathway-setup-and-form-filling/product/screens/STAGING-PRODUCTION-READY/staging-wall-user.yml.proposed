@@ -1,0 +1,94 @@
+# STAGING-PRODUCTION-READY (R1.1; P-1045, P-1051; the tech lead, Lead 8 on #7522): kind "people", the only kind, promotes
+# Film 1's people into xr/staging/SMOKE_STAFF_TOTP. The founder's hand walk makes them through our own screens (invite,
+# first sign-in, password, authenticator, terms) on plus-aliases of the Owner's address and stages each as
+# {"people": {"owner"|"caseofficer"|"firm2": {...}}}; this job signs each in afresh through our own doors, checks GET me
+# (the alias, the Film 1 name, the right firm, the Owner's agent/staff:manage, no terms pending) and moves it to the field
+# the walks read (the top level, "leaver", "wall"). It makes no one, sets no password, runs no task and accepts no terms;
+# the people it replaces leave the secret and stay active until STAGING-DISABLE-GRANT. The steps and their guards: the
+# studio's tools/staging-wall-user.sh. Its earlier kinds "wall" (STAGING-SEED part 2, #6466) and "leaver" (R15-C4, #6509)
+# are retired.
+#   * workflow_dispatch only, from main only: staging's AWS role trusts main alone (RUNBOOK-deploy.md), and the job
+#     refuses any other ref before it asks AWS for anything. Never on a push, a pull request or a schedule. Staging only.
+#   * dry_run (default true): signs the staged people in and checks them; writes nothing.
+#   * Idempotent: a person already in its field is only checked. It refuses to start while a staging deploy or staging
+#     walk is queued or running (they sign in as these people too); it does not join deploy's group.
+#   * Prints no password, authenticator key, code, token, address or secret value (the base address and every alias are
+#     masked first).
+# Cost: GitHub minutes (public repository: US$0); no AWS task.
+name: staging-wall-user
+on:
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "Dry run: sign the staged people in and check them; write nothing"
+        type: boolean
+        required: true
+        default: true
+      kind:
+        description: "people: promote Film 1's people staged by the founder's hand walk (the Owner, the Case officer, the second firm's Owner)"
+        type: choice
+        options: [people]
+        required: true
+        default: people
+permissions: {}
+concurrency: { group: staging-wall-user, cancel-in-progress: false }
+env:
+  STUDIO: ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio
+  AWS_REGION: ca-central-1
+  AWS_DEFAULT_REGION: ca-central-1
+jobs:
+  wall-user:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions: { contents: read, id-token: write, actions: read }
+    env:
+      ROLE_ARN: ${{ vars.AWS_STAGING_DEPLOY_ROLE_ARN }}
+      STAGING_URL: ${{ vars.STAGING_URL }}
+      SMOKE_INSECURE: ${{ vars.STAGING_SELF_SIGNED }}
+      WALL_DRY_RUN: ${{ inputs.dry_run && '1' || '0' }}
+      WALL_KIND: ${{ inputs.kind }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - name: main only, staging only
+        run: |
+          set -euo pipefail
+          [ "$GITHUB_REF" = refs/heads/main ] || { echo "::error::staging-wall-user runs from main only (staging's role trusts main)"; exit 1; }
+          [ -n "$STAGING_URL" ] || { echo "::error::the repository variable STAGING_URL is empty"; exit 1; }
+          [ -n "$ROLE_ARN" ] || { echo "::error::the repository variable AWS_STAGING_DEPLOY_ROLE_ARN is empty"; exit 1; }
+      - name: no staging deploy or staging walk queued or running (break B8; their smoke and walk sign in as these users too)
+        run: |
+          set -euo pipefail
+          case "$WALL_KIND" in people) ;; *) echo "::error::kind must be people"; exit 1;; esac
+          for wf in deploy.yml staging-walk.yml; do
+            busy=0
+            for st in queued in_progress waiting pending requested; do
+              n=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/$wf/runs?status=$st&per_page=1" --jq '.total_count')
+              busy=$((busy + n))
+            done
+            [ "$busy" = 0 ] || { echo "::error::a $wf run is queued or running: start staging-wall-user again when it has finished"; exit 1; }
+          done
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - name: AWS credentials by OpenID Connect (one hour; masked)
+        run: |
+          set -euo pipefail
+          tok=$(curl -sSf -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=sts.amazonaws.com" | jq -r .value)
+          echo "::add-mask::$tok"
+          read -r key secret session < <(env -u AWS_ACCESS_KEY_ID -u AWS_SECRET_ACCESS_KEY -u AWS_SESSION_TOKEN aws sts assume-role-with-web-identity --role-arn "$ROLE_ARN" \
+            --role-session-name "gh-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT-wall-user" --web-identity-token "$tok" --duration-seconds 3600 \
+            --query 'Credentials.[AccessKeyId,SecretAccessKey,SessionToken]' --output text)
+          for v in "$key" "$secret" "$session"; do echo "::add-mask::$v"; done
+          { echo "AWS_ACCESS_KEY_ID=$key"; echo "AWS_SECRET_ACCESS_KEY=$secret"; echo "AWS_SESSION_TOKEN=$session"; } >> "$GITHUB_ENV"
+      - name: Film 1's people (tools/staging-wall-user.sh; dry run unless dry_run is false)
+        run: |
+          set -uo pipefail
+          log="$RUNNER_TEMP/wall-user.log"
+          env -u ACTIONS_ID_TOKEN_REQUEST_TOKEN -u ACTIONS_ID_TOKEN_REQUEST_URL -u GH_TOKEN bash "$STUDIO/tools/staging-wall-user.sh" 2>&1 | tee "$log"
+          code=${PIPESTATUS[0]}
+          # a WARN (a person not staged yet, or one replaced but still active) is shown on the run page
+          if grep -qE '^WARN  ' "$log"; then echo "::warning::$(grep -cE '^WARN  ' "$log") WARN line(s) above: a person not staged yet by the hand walk, or a replaced person still active (STAGING-DISABLE-GRANT)"; fi
+          case "$code" in
+            0) ;;
+            *) echo "::error::the people job failed (exit $code; its lines above say which step)"; exit "$code";;
+          esac

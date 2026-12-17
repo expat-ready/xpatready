@@ -96,6 +96,8 @@ if (service === "cognito-idp") {
 }
 if (service === "secretsmanager") {
   const sec = st.secret, query = flag("--query");
+  // STAGING-PRODUCTION-READY: the staging Owner's secret, read only for its address ($FAKE_OWNER_EMAIL), never written
+  if (flag("--secret-id") === "xr/staging/SMOKE_STAFF_TOTP" && op === "get-secret-value" && process.env.FAKE_OWNER_EMAIL) out(JSON.stringify({ email: process.env.FAKE_OWNER_EMAIL }));   // the job reads its email only
   if (flag("--secret-id") !== "xr/staging/CONTENT_STAFF") fail("AccessDeniedException", "not this job's secret");
   if (op === "get-secret-value") {
     const id = flag("--version-stage") === "AWSPREVIOUS" ? sec.previous : sec.current;
