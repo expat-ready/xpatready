@@ -73,13 +73,6 @@
       "step": "merged by the founder ~23:3x IST; next the desk dry-runs kind film1 with values it types; Lead 11 found a newline gap after the merge (row STAGING-WALL-USER-ONE-LINE)"
     },
     {
-      "r1": "QA1321-INVOICE-CASE",
-      "name": "An issued invoice reaches the client portal as To pay (QA-1321; GJ10 pay gap; CP1-PORTAL-PAY merged as #7188)",
-      "by": "07:00",
-      "prs": [],
-      "step": "W1-2b lane pnZLV8 building (Lead 11, 23:1x); breaker on money and permissions, Lead reads the whole diff"
-    },
-    {
       "r1": "UI-SHELL-GAPS",
       "name": "UI-SHELL gap round (P-1079)",
       "by": "07:00",
@@ -112,6 +105,13 @@
       "by": "07:00",
       "prs": [],
       "step": "W2-2: start when #7484 merges"
+    },
+    {
+      "r1": "CS-98s1a",
+      "name": "Demo clock fixture for GJ7's waiting steps (CLOCK_FIXTURE, 404 when off; staging/production refuse it)",
+      "by": "07:00",
+      "prs": [],
+      "step": "start when a slot frees after J64-DONE-ATTACHED; breaker + Lead read"
     }
   ],
   "outside": [
