@@ -7,14 +7,14 @@
 //   3. Stripe: the test-mode Checkout page, the test card typed, submitted;
 //   4. after: back in the app, the page's own words for what Stripe did.
 // Input: the URL as the one argument; xr/staging/SMOKE_STAFF_TOTP's JSON {email, password, totpKey} on stdin, exactly as
-// check_r15_staging_walk.ts reads it (never in an argument or the environment), e.g. from the staging-walk workflow:
-//   aws secretsmanager get-secret-value --secret-id xr/staging/SMOKE_STAFF_TOTP --query SecretString --output text \
-//     | tsx --tsconfig api/tsconfig.json tests/film_billing_walk.ts https://app.staging.lab.expatready.com
-// Output: var/film-billing/ (01-before.png … 04-after.png, film.webm), masked like the staging walk (inputs, the name).
-// Not yet run on staging: this lane cannot read the secret (refused) — the first run is the hand-over's next step.
+// check_r15_staging_walk.ts reads it (never in an argument or the environment). It runs ONLY in the staging-walk workflow,
+// started by hand with the input film_billing (Lead 8, 17 Dec 11:25 IST; the secret is read only inside a job, P-1003):
+// the workflow change is proposed in product/screens/FILM-BILLING-WALK/staging-walk.yml.proposed (the founder's merge).
+// Output: $FILM_OUT or var/film-billing/ (01-before.png … 04-after.png, a .webm video); screenshots mask the inputs, the
+// staff name and the email. A failed walk deletes its video (as the sign-in film, break M1).
 // Cautions (staging-personas-2026-12-17.md): one person, one session — run it when no deploy or staging walk is running.
 import { createHmac } from "node:crypto";
-import { mkdirSync } from "node:fs";
+import { mkdirSync, readdirSync, rmSync } from "node:fs";
 import { createRequire } from "node:module";
 import { join } from "node:path";
 import type { Browser, Page } from "playwright";
@@ -88,7 +88,7 @@ try {
   await p.locator("#cardNumber").fill(TEST_CARD.number); await p.locator("#cardExpiry").fill(TEST_CARD.expiry); await p.locator("#cardCvc").fill(TEST_CARD.cvc);
   if (await p.locator("#billingName").count()) await p.locator("#billingName").fill(TEST_CARD.name);
   if (await p.locator("#billingPostalCode").count()) await p.locator("#billingPostalCode").fill(TEST_CARD.postal);
-  await p.screenshot({ path: join(OUT, `${String(++n).padStart(2, "0")}-stripe-test-checkout.png`), fullPage: true });   // test card only: nothing to mask
+  await p.screenshot({ path: join(OUT, `${String(++n).padStart(2, "0")}-stripe-test-checkout.png`), fullPage: true, mask: [p.locator("#email"), p.getByText(EMAIL)] });   // the test card shows; the user's email (Stripe may prefill it) is masked
   await Promise.all([p.waitForURL(new RegExp(`^${BASE.replace(/[.]/g, "\\.")}/settings/billing`), { timeout: 120_000 }), p.locator("[data-testid=hosted-payment-submit-button], .SubmitButton").first().click()]);
 
   // 4. After: the page's own words (card saved, or not billed through Stripe yet), never the return link alone.
@@ -100,6 +100,8 @@ try {
   ok(`the walk stopped: ${String(e).slice(0, 200)}`, false);
 } finally {
   await ctx.close(); await browser.close();   // the video is written on close
+  // A failed film is never kept (as the sign-in film, staging-walk break M1): a stop can leave a screen no film should show.
+  if (fails) for (const f of readdirSync(OUT)) if (f.endsWith(".webm")) rmSync(join(OUT, f));
 }
 console.log(`\nfilm: ${fails ? `${fails} step(s) failed` : "all steps passed"} · output ${OUT}`);
 process.exit(fails ? 1 : 0);
