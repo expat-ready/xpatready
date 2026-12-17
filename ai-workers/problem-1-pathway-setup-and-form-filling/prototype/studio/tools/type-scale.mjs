@@ -10,6 +10,13 @@
 // counted. Skips the generated web/src/styles/tokens.css (its sizes come from the token file).
 //   node studio/tools/type-scale.mjs          check (exit 1 on any off-scale size, each named with file and line)
 // TYPE_ROOT (env) points the check at another studio-shaped folder (web/src and the token file): the test proves a fail.
+// UI-BAR-ENFORCE item 2 (R1.80, 17 Dec): spacing. The token file's scale.space is "a 4 px grid" (4, 8, 16, 24, 32 px).
+// --space counts padding, margin and gap off that grid in the same code: a Tailwind fractional step (p-0.5, gap-1.5, p-0.75, m-px …),
+// an arbitrary p-[…]/gap-[…] whose value is not a multiple of 4 px or a var(--er-space-*) token, and a CSS or style
+// padding/margin/gap value off the grid. Main held SPACE_BASELINE when the check began (mostly Tailwind half steps), so it
+// is a ratchet like count-hex.mjs, not zero: a rise fails; a fall asks to lower the number in the same PR.
+// (Corner radii are already zero-baseline in tests/check_pl22_tokens_guard.ts, PL-22c, so radius is not counted here.)
+//   node studio/tools/type-scale.mjs --space  check spacing (exit 1 on a rise above SPACE_BASELINE; --list: each one)
 // Test: studio/tests/check_pl10_tokens.ts.
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join, relative } from "node:path";
@@ -102,6 +109,51 @@ export function offScale(file, text, scale) {
   return bad;
 }
 
+/** Spacing off the 4 px grid, counted 17 Dec 2026 on origin/main c69e7067c0 (613; 612 at 79ec80a4a0, before SIGNUP-SOON's third
+ *  mt-0.5, fresh reviewer I1 on #7534). Set before the ratchet reached main; from its merge on: lower it, never raise it. */
+export const SPACE_BASELINE = 613;
+const SPACE_UTIL = String.raw`(?:p|px|py|pt|pr|pb|pl|ps|pe|m|mx|my|mt|mr|mb|ml|ms|me|gap|gap-x|gap-y|space-x|space-y)`;
+const SPACE_CLASS = new RegExp(String.raw`(?<![\w-])(?:[\w&>[\]=*.:-]+:)?!?-?${SPACE_UTIL}-(px|\d+\.\d+|\[[^\]\s]+\]|\([^)\s]+\))!?(?=$|[\s"'\`/!};])`, "g");
+/** A spacing value is on the grid: 0, auto, a px or rem multiple of 4 px, or a --er-space-* / --spacing token. */
+export const onGrid = (v) => {
+  // Unwrap a Tailwind arbitrary value: [x] whole, (--x) as var(--x) (review r1 I4: the old strip ate var()'s own ")").
+  let t = String(v).trim().replace(/\s*!important$/i, "");
+  if (/^\[.*\]$/.test(t)) t = t.slice(1, -1); else if (/^\(--[\w-]+\)$/.test(t)) t = `var${t}`;
+  if (/^(?:0|auto|none|inherit|var\(--(?:er-space-[\w-]+|spacing[\w-]*)(?:,[^)]*)?\))$/.test(t)) return true;
+  const m = t.match(/^-?(\d*\.?\d+)(px|rem)?$/);
+  if (!m) return false;
+  const px = m[2] === "rem" ? Number(m[1]) * 16 : Number(m[1]);
+  return px % 4 === 0;
+};
+const SPACE_PROP = /(?<![\w-])(?:padding|margin|gap|row-gap|column-gap)(?:-(?:top|right|bottom|left|inline|block)(?:-(?:start|end))?)?\s*:\s*([^;}"'`]+)/g;
+const SPACE_KEY = /^(?:padding|margin)(?:Top|Right|Bottom|Left|Inline|Block|InlineStart|InlineEnd|BlockStart|BlockEnd|X|Y)?$|^(?:gap|rowGap|columnGap)$/;
+
+/** Spacing off the grid in one file's code: [{ line, found }]. */
+export function offGrid(file, text) {
+  const bad = [];
+  const lineOf = (pos) => text.slice(0, pos).split("\n").length;
+  const scan = (str, at) => { for (const m of str.matchAll(SPACE_CLASS)) { const v = m[1]; if (v === "px" || /^\d+\.\d+$/.test(v) || !onGrid(v)) bad.push({ line: lineOf(at + m.index), found: m[0] }); } };
+  const css = (code, at) => { for (const m of code.matchAll(SPACE_PROP)) for (const v of m[1].trim().split(/\s+/)) if (!onGrid(v)) { bad.push({ line: lineOf(at + m.index), found: m[0].trim() }); break; } };
+  if (file.endsWith(".css")) {
+    const code = text.replace(/\/\*[\s\S]*?\*\//g, (c) => c.replace(/[^\n]/g, " "));
+    css(code, 0);
+    for (const m of code.matchAll(/@apply\s+([^;}]+)/g)) scan(m[1], m.index + m[0].indexOf(m[1]));
+    return bad;
+  }
+  const src = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true, file.endsWith(".tsx") ? ts.ScriptKind.TSX : file.endsWith(".ts") ? ts.ScriptKind.TS : ts.ScriptKind.JS);
+  const walk = (node) => {
+    if (ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node) || ts.isTemplateHead(node) || ts.isTemplateMiddle(node) || ts.isTemplateTail(node)) { scan(node.text, node.getStart(src)); css(node.text, node.getStart(src)); }
+    if (ts.isPropertyAssignment(node) && (ts.isIdentifier(node.name) || ts.isStringLiteral(node.name)) && SPACE_KEY.test(node.name.text)) {
+      const i = node.initializer;
+      const v = ts.isNumericLiteral(i) ? i.text : ts.isStringLiteral(i) || ts.isNoSubstitutionTemplateLiteral(i) ? i.text : null;
+      if (v !== null && v.trim().split(/\s+/).some((x) => !onGrid(x))) bad.push({ line: lineOf(node.getStart(src)), found: node.getText(src) });
+    }
+    ts.forEachChild(node, walk);
+  };
+  walk(src);
+  return bad;
+}
+
 const files = (dir) => readdirSync(dir).flatMap((n) => { const p = join(dir, n); return statSync(p).isDirectory() ? files(p) : [p]; });
 const wanted = (f) => /\.(tsx?|m?js|css)$/.test(f) && !f.endsWith(".d.ts") && !GENERATED.includes(f);
 
@@ -110,7 +162,16 @@ export function check(root = STUDIO) {
   return files(join(root, AREA)).map((f) => relative(root, f)).filter(wanted).flatMap((f) => offScale(f, readFileSync(join(root, f), "utf8"), scale).map((b) => ({ file: f, ...b })));
 }
 
-if (import.meta.url === `file://${process.argv[1]}`) {
+export function checkSpace(root = STUDIO) {
+  return files(join(root, AREA)).map((f) => relative(root, f)).filter(wanted).flatMap((f) => offGrid(f, readFileSync(join(root, f), "utf8")).map((b) => ({ file: f, ...b })));
+}
+
+if (import.meta.url === `file://${process.argv[1]}` && process.argv.includes("--space")) {
+  const bad = checkSpace(), base = Number(process.env.SPACE_BASELINE ?? SPACE_BASELINE);
+  if (process.argv.includes("--list") || bad.length > base) for (const b of bad) console.log(`  ${b.file}:${b.line}  ${b.found}`);
+  if (bad.length > base) { console.log(`FAIL  spacing off the 4 px grid in ${AREA}: ${bad.length}, above ${base}. Use the grid (p-1, p-2, p-4, p-6, p-8 …) or a --er-space-* token.`); process.exit(1); }
+  console.log(`PASS  spacing off the 4 px grid in ${AREA}: ${bad.length} (at most ${base})${bad.length < base ? `: lower SPACE_BASELINE in tools/type-scale.mjs to ${bad.length}` : ""}`);
+} else if (import.meta.url === `file://${process.argv[1]}`) {
   const scale = scaleOf(), bad = check();
   for (const b of bad) console.log(`  ${b.file}:${b.line}  ${b.found}`);
   if (bad.length) { console.log(`FAIL  ${bad.length} type sizes in ${AREA} are off the team scale (${scale.join(", ")} px). Use text-xs, text-sm, text-base, text-lg or text-2xl.`); process.exit(1); }
