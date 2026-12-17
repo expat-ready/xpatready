@@ -19,7 +19,8 @@ BASE="http://localhost:${PORT}/api"
 ACTOR="${GOLDEN_ACTOR:-user-A}"
 json() { node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{const v=JSON.parse(s||"null");const r=new Function("v","return ("+process.argv[1]+")")(v);console.log(typeof r==="string"?r:JSON.stringify(r));})' "$1"; }
 
-allowed=$(curl -sS --max-time 20 -H "x-actor: $ACTOR" "$BASE/demo/golden" | json 'v && v.allowed === true ? "yes" : "no"') || { echo "refused: no demo copy answers on :$PORT"; exit 3; }
+# QA-1190 (2): -s alone, so a port with no copy prints only the plain refusal below, never curl's own error line first.
+allowed=$(curl -s --max-time 20 -H "x-actor: $ACTOR" "$BASE/demo/golden" | json 'v && v.allowed === true ? "yes" : "no"') || { echo "refused: no demo copy answers on :$PORT"; exit 3; }
 [ "$allowed" = "yes" ] || { echo "refused: the copy on :$PORT is not a local demo copy (PLATFORM_ENVIRONMENT=local, demo workspace); nothing was changed"; exit 3; }
 
 code=$(curl -sS --max-time 60 -o /dev/null -w '%{http_code}' -X POST -H "x-actor: $ACTOR" -H "content-type: application/json" -d '{"confirm":"RESET"}' "$BASE/demo/checkpoints/finished-story")

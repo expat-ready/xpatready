@@ -256,6 +256,21 @@ try {
 
   const ghost = await preview("00000000-0000-4000-8000-000000000999");
   ok("FO-7v DW11 fail: an unknown payment id → 404", ghost.status === 404, ghost.body);
+
+  // ------------------------------------------------------------------------------------- QA-912: a request's paid amount is net of reversals
+  // A sent 400.00 request on client a, a 400.00 deposit naming it, reversed in full: the request reads paid 0 and Sent (the
+  // one read and the list), as the cancel's own rule nets it, so the screen offers Cancel and the cancel is accepted.
+  const rq = await raw(tR, "POST", "/trust/requests", { personId: PA, amountMinor: 40000, currency: "CAD", purpose: "Retainer deposit (Sample)" });
+  const dq = await raw(tR, "POST", "/trust/deposits", { personId: PA, trustRequestId: rq.body.id, method: "E_TRANSFER", amountMinor: 40000, currency: "CAD", idempotencyKey: "fo7v-qa912" });
+  if (rq.status !== 201 || dq.status !== 201) throw new Error(`QA-912 setup: ${JSON.stringify([rq.body, dq.body])}`);
+  const paidBefore = await raw(tR, "GET", `/trust/requests/${rq.body.id}`);
+  const pq = await preview(dq.body.paymentId), rv = await reverse(dq.body.paymentId, { reasonCode: "RECORDED_BY_MISTAKE", previewHash: pq.body.hash });
+  const one = await raw(tR, "GET", `/trust/requests/${rq.body.id}`), listed = await raw(tR, "GET", `/trust/requests?party=person:${PA}`);
+  const qRow = (listed.body.items ?? []).find((x: { id: string }) => x.id === rq.body.id);
+  ok("QA-912 pass: before the reversal the request reads Paid, 400.00", paidBefore.body.status === "Paid" && paidBefore.body.paidMinor === 40000, paidBefore.body);
+  ok("QA-912 fail (gross): a deposit reversed in full → the request reads paid 0 and Sent, on its own read and in the list", rv.status === 201 && one.body.paidMinor === 0 && one.body.status === "Sent" && qRow?.paidMinor === 0 && qRow?.status === "Sent", [rv.body, one.body, qRow]);
+  const cq = await raw(tR, "POST", `/trust/requests/${rq.body.id}/cancel`, { reason: "Deposit reversed (Sample)" });
+  ok("QA-912 pass: the cancel the read now offers is accepted (200 Cancelled)", cq.status === 200 && cq.body.status === "Cancelled", cq.body);
 } catch (e) {
   ok("FO-7v part T: the check ran to the end", false, e instanceof Error ? e.stack : String(e));
 } finally {
