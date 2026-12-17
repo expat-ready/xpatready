@@ -160,7 +160,7 @@ top=$(jq -r '.email // empty | strings | ascii_downcase' "$TMP/owner.json" 2>/de
 case "$top" in *[!a-z0-9._%+@-]*|"") die "the Owner's email in $OWNER_SECRET_ID is not one plain address; nothing was changed";; esac
 local_part=${top%%@*}; local_part=${local_part%%+*}; domain=${top#*@}
 mask "$top"   # the address and each alias are masked; never a part alone (a short part would blank the log)
-printf '%s' "$local_part" | grep -qE '^[a-z0-9._%-]{1,64}$' && printf '%s' "$domain" | grep -qE '^[a-z0-9-]+(\.[a-z0-9-]+)+$' || die "the Owner's email in $OWNER_SECRET_ID is not one plain address; nothing was changed"
+grep -qE '^[a-z0-9._%-]{1,64}$' <<<"$local_part" && grep -qE '^[a-z0-9-]+(\.[a-z0-9-]+)+$' <<<"$domain" || die "the Owner's email in $OWNER_SECRET_ID is not one plain address; nothing was changed"
 case "$domain" in example.com|*.example.com) die "the Owner's email in $OWNER_SECRET_ID is a Sample example.com address: D1 needs the founder's own address there (the tech lead); nothing was changed";; esac
 alias_of() { printf '%s+%s@%s' "$local_part" "$1" "$domain"; }
 who() { local l=${1%%@*}; printf '+%s' "${l##*+}"; }   # +author, +reviewer, +approver: the only name a line gives

@@ -18,7 +18,10 @@
 //   4. tools/staging-content-staff.sh against a fake `aws` (the Cognito double: users, MFA_SETUP, TOTP, RS256 tokens;
 //      Secrets Manager with versions; the stack; run-task runs the in-task tool for real on the scratch database) and a
 //      stand-in staging server whose GET /api/system/me is the app's own SystemIdentity: dry run, real run, rerun, and
-//      its refusals; nothing printed holds a password, key, session, token, sub or address.
+//      its refusals; nothing printed holds a password, key, session, token, sub or address. REVIEW-7522 I1: the job's own
+//      Owner-address guards: an example.com Owner is refused before any cognito-idp, put-secret-value or run-task call,
+//      and a real run from nothing with the Owner's someone+owner@ address makes someone+author@… (its +tag dropped).
+//      Mutation: drop the job's `local_part=${local_part%%+*}` or its example.com case → one of those two fails.
 // No local stand-in in any part (PLATFORM_SYSTEM_IDENTITY is never local here), no minted session, no x-actor.
 //   tsx --tsconfig studio/api/tsconfig.json studio/tests/check_staging_content_staff_job.ts
 import { execFileSync, spawn } from "node:child_process";
@@ -254,10 +257,10 @@ try {
   });
   await new Promise<void>((r) => server.listen(0, "127.0.0.1", r)); apps.push(server);
   const url = `http://127.0.0.1:${(server.address() as { port: number }).port}`;
-  const job = (dry: "0" | "1", s: Record<string, unknown> = baseState()) => {
+  const job = (dry: "0" | "1", s: Record<string, unknown> = baseState(), owner = OWNER) => {
     if (s !== null) writeFileSync(state, JSON.stringify(s));
     return new Promise<{ code: number; out: string }>((resolve) => {
-      const env = { PATH: `${join(work, "bin")}:${process.env.PATH}`, HOME: work, STAGING_URL: url, CONTENT_DRY_RUN: dry, CONTENT_POLL_SECONDS: "0", FAKE_AWS_STATE: state, FAKE_AWS_KEY: join(work, "jwt.pem"), FAKE_KID: KID, TMPDIR: work, FAKE_OWNER_EMAIL: OWNER };
+      const env = { PATH: `${join(work, "bin")}:${process.env.PATH}`, HOME: work, STAGING_URL: url, CONTENT_DRY_RUN: dry, CONTENT_POLL_SECONDS: "0", FAKE_AWS_STATE: state, FAKE_AWS_KEY: join(work, "jwt.pem"), FAKE_KID: KID, TMPDIR: work, FAKE_OWNER_EMAIL: owner };
       const p = spawn("bash", [join(STUDIO, "tools/staging-content-staff.sh")], { env }); let out = "";
       p.stdout.on("data", (c) => (out += c)); p.stderr.on("data", (c) => (out += c));
       p.on("close", (code) => resolve({ code: code ?? -1, out }));
@@ -314,6 +317,23 @@ try {
   ok("4 fail: a secret naming anyone but the three (or not {}) is refused, nothing changed", r5.code === 1 && /is not \{\} or/.test(r5.out) && !S().calls.some((c: string) => /cognito-idp|put-secret-value|run-task/.test(c)), r5.out.slice(-400));
   const r6 = await job("0", baseState({ taskEnv: { ...stagingEnv(DB), PLATFORM_SYSTEM_COGNITO_USER_POOL_ID: "ca-central-1_Elsewhere" } }));
   ok("4 fail: the task refuses when its own pool is not the stack's (exit 2), and the job FAILs naming the refusal", r6.code === 1 && /content-staff task refused/.test(r6.out) && /not the staging stack's own-staff pool/.test(r6.out), r6.out.slice(-700));
+  // REVIEW-7522 I1: the job's own Owner-address guards (tools/staging-content-staff.sh step 0), not only the task's argsOf.
+  // An example.com Owner address is refused before the job touches Cognito, the secret or the task.
+  const r7 = await job("0", baseState(), "someone@sample.example.com");
+  ok("4 fail: an example.com Owner address is refused by the job itself (exit 1, 'Sample example.com address'): no cognito-idp, put-secret-value or run-task call",
+    r7.code === 1 && /is a Sample example\.com address/.test(r7.out) && S().calls.length > 0 && !S().calls.some((c: string) => /cognito-idp|put-secret-value|run-task/.test(c)) && !/@/.test(r7.out), { out: r7.out.slice(-500), calls: S().calls });
+  // The founder's order (PR body step 6 then step 7): the Owner's secret holds someone+owner@...; a real run from nothing
+  // (a fresh database, an empty pool and secret) drops +owner, so the pool users, the secret and the rows are
+  // someone+author@..., never someone+owner+author@...
+  await db.$disconnect(); fresh();
+  const r8 = await job("0", baseState(), "someone+owner@firm.test");
+  const r8State = JSON.stringify(S());
+  ok("4 real run with the Owner's +owner address: its +tag is dropped; the pool users, the secret and the rows are someone+author/+reviewer/+approver@firm.test, and no +owner appears in any call, task or line",
+    r8.code === 0 && r8.out.includes("PASS  content staff: all 3 signed in afresh")
+    && Object.keys(S().users).sort().join() === CS.map((p) => p.email).sort().join() && Object.keys(secrets()).sort().join() === CS.map((p) => p.email).sort().join()
+    && staffRows().split("\n").map((l) => l.split(":")[0]).join() === CS.map((p) => p.email).sort().join()
+    && !r8State.includes("+owner") && !r8.out.includes("+owner") && !/@/.test(r8.out) && leaks(r8.out).length === 0,
+    { out: r8.out.slice(-900), users: Object.keys(S().users), rows: staffRows() });
   // the job's RFC 6238 helpers, against the app's own totp()
   const helpers = readFileSync(join(STUDIO, "tools/staging-content-staff.sh"), "utf8").split("\n");
   const from = helpers.findIndex((l) => l.startsWith("hexbin()")), to = helpers.findIndex((l) => l.startsWith("# a code of a 30-second step"));
