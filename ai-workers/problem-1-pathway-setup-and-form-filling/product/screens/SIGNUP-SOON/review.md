@@ -55,3 +55,22 @@ A real screen reader; staging itself (P-1045, walks on isolated copies only); th
 the check listens to page errors only, so a `JOURNEY_STRICT=1` run of this state would fail on the browser's own line.
 
 Reviewer: Changes 316e42fa315520d099b00763f1278afc6f78f3f5
+
+## Round 2 (diff only, P-277)
+
+Head f1e776632743bda11c1f333149ff344c002aaa52; read only `git diff 316e42fa31..f1e7766327`.
+
+**0 Important, 0 Nit, 0 Pre-existing**
+
+* Finding 1 (Important, brand spelling): fixed at the root. `web/src/modules/platform/signup/api.ts:59` now reads
+  "To see ExpatReady now, ask us for a demo account."; `grep "Expat Ready" web/src` finds nothing. The PR body names the
+  deviation from the brief's spelling (not silent) and leaves a two-word ruling to the tech lead.
+* Finding 2 (Nit, note never cleared): fixed. `signup-page.tsx:70` adds `setSoon(false)` beside `setRefused(null)`, so
+  each send starts clean; `check_signup_soon.ts:62-66` adds an SS1 line (1440 px: clear the email, send, the form's own
+  summary shows and the note is gone).
+* Proof on my own isolated copy `rev2_soon` :4661 (PLATFORM_IDENTITY=local; never :4400): `check_signup_soon.ts`
+  17/17, exit 0, including the new line.
+* Nothing else in the diff touches app code (the rest is the PR body, the round 1 review and the round 1 journey report).
+  Journey score unchanged from round 1's 8.5 / 10, and the round 1 "plain words" half point is now resolved.
+
+Reviewer: Approve f1e776632743bda11c1f333149ff344c002aaa52
