@@ -41,6 +41,7 @@ Size: M (4 app files, 1 web file, 1 new test).
 * The same test on origin/main 79ec80a4a0 (worktree, only the test copied in): 1 passed, 3 failed, exit 1 (`notReady` "…(PF-5 part 2: Cognito)", no adapter).
 * `npm run typecheck` (api and web): "PASS  no new type errors (15 known, 0 fixed)", exit 0. eslint on the changed files: clean.
 * `run-suites.sh --changed origin/main..HEAD` selected every suite (the public sign-up contract is shared), so per the skill only the touched area's suites ran here; the PR's check runs the rest: `check_pf5_signup_billing.ts` 107/0 exit 0, `check_pf5v_signup_mail.ts` 28/0 exit 0 (re-run on this head: the same).
+* CI `fast` on 76e00ad156 failed the sender sweep `check_pf19r_every_sender.ts` ("cognito-signup.ts: send call(s) not in the table"; signup.ts "2 mailSend call(s), the table says 1"; runtime-ports.ts:28's unit-test `fakeMail()` default not recognised after the new optional `admin` parameter). Fixed by classifying the new sends in the sweep's table (all through SIGNUP_PORTS.mail = MESSAGES_MAIL, platform account emails) and allowing the optional parameter: 23/0 locally.
 * Walk: none here. P-1045 puts any walk on staging only, and this head is not deployed; the founder's staging sign-up after deploy is the walk.
 
 ## Review rounds

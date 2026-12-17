@@ -58,7 +58,8 @@ const SENDERS: Record<string, Entry> = {
   "front-office/booking/service.ts": { counts: { mailSend: 3, anySend: 3 }, route: "booking mail: BOOKING_PORTS.mail = MESSAGES_MAIL (features/front-office-booking.ts; PF-19b)" },
   "front-office/calendar/health.job.ts": { counts: { mailIn: 1 }, route: "the calendar break email to the person, once per break (FO-3s4, AG-16-16): CalendarHealthCheck's mail = MESSAGES_MAIL, injected optional by features/front-office-calendar.ts, in the break's own transaction, dispatched after commit" },
   "front-office/booking/consultation-agreement/service.ts": { counts: { mailSend: 4, anySend: 8 }, route: "consultation agreement mail (the client's link, the 24 h reminder, the one-time code, the signed copy): CONSULTATION_AGREEMENT_PORTS.mail = MESSAGES_MAIL (features/front-office-consultation-agreement.ts; FO-3c). Its other 4 .send( are SigningPort's send and the service's own send() of an agreement (from onBookingEvent twice: a new booking, and a reschedule after an ended agreement; and the catch-up), never mail" },
-  "platform/firms/signup.ts": { counts: { mailSend: 1, anySend: 1 }, route: "\"You already have an account\": SIGNUP_PORTS.mail = MESSAGES_MAIL, as a platform account email (PF-19p: no firm, so it never spends a firm's daily cap) (features/platform-firms.ts; PF-5v part 2)" },
+  "platform/firms/signup.ts": { counts: { mailSend: 2, anySend: 2 }, route: "\"You already have an account\" and (PF-5cog) the Cognito Owner's set-password link: SIGNUP_PORTS.mail = MESSAGES_MAIL, as platform account emails (PF-19p: no firm, so they never spend a firm's daily cap) (features/platform-firms.ts; PF-5v part 2)" },
+  "platform/firms/cognito-signup.ts": { counts: { mailSend: 1, anySend: 1 }, route: "PF-5cog: the Cognito sign-up's verification code, through the MailPort it is given (runtimeSignUpPorts gives the app's MESSAGES_MAIL, S2), as a platform account email, as the local stand-in sends it" },
   "client-money/invoices/money.ts": { counts: { mailSend: 1, anySend: 1 }, route: "invoice and receipt emails: MAIL_PORT (MESSAGES_MAIL), optional (features/client-money-invoices.ts; FO-7b part 1b, the tech lead's ruling on #2953)" },
   "front-office/retainers/preview/service.ts": { counts: { mailIn: 1 }, route: "\"Send me a test\" (a retainer template's marked preview to the caller's own staff email): MAIL_PORT (MESSAGES_MAIL), optional, in the template note's transaction, dispatched after commit (features/front-office-retainers.ts; FO-5p)" },
   "client-money/reports/send.ts": { counts: { mailIn: 1 }, route: "Send statement (the cover note with the statement PDF attached) to the client's own address: MAIL_PORT (MESSAGES_MAIL), optional, in the audit line's transaction, dispatched after commit (features/client-money-reports.ts; FO-7r part 2, R1.111)" },
@@ -84,7 +85,7 @@ const SENDERS: Record<string, Entry> = {
   "platform/firms/runtime-ports.ts": { counts: {}, route: "builds SIGNUP_PORTS (and the local identity stand-in) from the MailPort it is given: the app gives MESSAGES_MAIL (S2); its fakeMail() default is for unit tests that give none (STANDIN_DEFAULTS)" },
   "platform/integrations/adapters.ts": { counts: { anySend: 2 }, route: "the Integrations status page's read-only probes (PF-119 part 1, SA-8-26): SESv2Client.send(GetAccountCommand) reads the email account's sending state and S3Client.send(HeadBucketCommand) checks the files bucket; neither sends a message" },
   "platform/identity/session/mail.ts": { counts: {}, route: "MAIL_PORT's token and LocalMail, the tests' stand-in (S1 fails on `new LocalMail(` in app code)" },
-  "platform/firms/signup-identity.ts": { counts: { mailSend: 1, anySend: 1 }, route: "sign-up verification code: the local identity stand-in sends it through the MailPort it is given, as a platform account email (PF-5v part 2, QA-481); the app gives MESSAGES_MAIL (S2). Cognito sends its own in production" },
+  "platform/firms/signup-identity.ts": { counts: { mailSend: 1, anySend: 1 }, route: "sign-up verification code: the local identity stand-in sends it through the MailPort it is given, as a platform account email (PF-5v part 2, QA-481); the app gives MESSAGES_MAIL (S2). On Cognito servers cognito-signup.ts sends it (PF-5cog)" },
 };
 
 /** Files whose send function takes the MailPort its caller gives: no caller may exist in api/src outside the file, else
@@ -101,7 +102,7 @@ const PORT_HOLDER = /\b(?:MailPort|MailMessage|MessagePort|MessageSend|MAIL_PORT
 const ANY_SEND = /\.\s*send(?:In)?\s*\(/g, DESTRUCTURED_SEND = /\{[^}]*\bsend(?:In)?\b[^}]*\}\s*=/g;
 /** A stand-in allowed only as a parameter's default, for unit tests that give no MailPort; S2 proves the running app
  *  passes MESSAGES_MAIL there, so the default is never used by the app. Any other fakeMail( or new LocalMail( fails. */
-const STANDIN_DEFAULTS: Record<string, RegExp> = { "platform/firms/runtime-ports.ts": /^export function runtimeSignUpPorts\(.*\bmail: MailPort = fakeMail\(\)\): SignUpPorts \{$/ };
+const STANDIN_DEFAULTS: Record<string, RegExp> = { "platform/firms/runtime-ports.ts": /^export function runtimeSignUpPorts\(.*\bmail: MailPort = fakeMail\(\)(?:, admin\?: IdentityAdminPort)?\): SignUpPorts \{$/ };
 const codeLines = (text: string) => text.split("\n").map((l, i) => ({ n: i + 1, l })).filter(({ l }) => !/^\s*(\/\/|\*|\/\*)/.test(l));
 
 /** Every send call in the given files (path relative to api/src → text), and every problem with the table above. */
