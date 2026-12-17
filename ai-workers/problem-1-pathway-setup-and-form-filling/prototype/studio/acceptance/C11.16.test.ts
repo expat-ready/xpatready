@@ -1,7 +1,7 @@
 // C11.16 (Day-0 acceptance, P-220) — One way in: names enter only on Program structure; each combination it defines is a
-// card on Immigration programs; Start setup on a card opens its workspace with the place read-only and the finder's saved
+// card on Content; Start setup on a card opens its workspace with the place read-only and the finder's saved
 // result (US$0), else "Find forms with AI" with its price, run only on a click; a set-up card opens its workspace; one link
-// to Program structure; menu in setup order Program structure · Immigration programs · To review.
+// to Program structure; menu in setup order Program structure · Content · To review.
 // Status (CAPABILITIES, 1 Nov): Not built (screens lane). Most of the API under it exists since S3 (check_w1_start_setup);
 // what is missing underneath: the place is not read-only (PATCH /combinations/:id still renames the combination outside
 // Program structure). The menu order, the one link and the card click are screen-only: journeys/J1 (draft A).
