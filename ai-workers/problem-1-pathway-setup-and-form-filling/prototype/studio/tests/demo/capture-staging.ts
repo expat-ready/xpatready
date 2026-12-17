@@ -121,6 +121,16 @@ const LOOK = `(pw) => {
 }`;
 /** "" when the page shows nothing a film may not; "set-up", "password", or "blind" when the page cannot be read. */
 export const look = (p: Page, password: string) => p.evaluate<string>(`(${LOOK})(${JSON.stringify(password)})`).catch(() => "blind");
+/** Why nothing recorded may be kept, or null to keep the run (review r2 Nit 2: the recorder's one keep decision). */
+export function keepRun(r: { saw: string; withheld: boolean; signInFailed: boolean; videoSaved: boolean }): string | null {
+  if (r.saw === "set-up") return "an authenticator set-up step or key was on screen";
+  if (r.saw === "password") return "the password showed in clear, or a password field stopped being one";
+  if (r.saw) return "the watch could not read the page, so nothing says the film shows only what it may";
+  if (r.withheld) return "a printed line held a secret value";
+  if (r.signInFailed) return "the sign-in did not pass";
+  if (!r.videoSaved) return "the video was not saved";
+  return null;
+}
 /** A run's private folder: kept files go to `out` only when `keep`; the folder is removed either way. */
 export function settle(tmp: string, out: string, keep: boolean): string[] {
   const moved: string[] = [];
@@ -178,7 +188,16 @@ async function run(): Promise<number> {
   const p = await ctx.newPage(), video = p.video();
   /** What the watch saw ("" nothing): looked at every 150 ms for the whole film; anything ends the recording at once. */
   let saw = "", watching = true;
-  const seen = async () => { if (!saw && watching) { const r = await look(p, PASSWORD); if (r && r !== "blind") { saw = r; watching = false; await ctx.close().catch(() => undefined); } } return saw; };
+  // `must` (film mode's, review r2 Nit 1): after a scene and at the end the page must be readable (one retry after
+  // 500 ms, a page may be between documents); a blind look there keeps nothing. The 150 ms look may miss a moment.
+  const seen = async (must = false) => {
+    if (!saw && watching) {
+      let r = await look(p, PASSWORD);
+      if (r === "blind" && must) { await new Promise((res) => setTimeout(res, 500)); r = await look(p, PASSWORD); }
+      if (r && (r !== "blind" || must)) { saw = r; watching = false; await ctx.close().catch(() => undefined); }
+    }
+    return saw;
+  };
   const watch = setInterval(() => { void seen(); }, 150);
   let errors: string[] = [];
   p.on("pageerror", (e) => errors.push(String(e).slice(0, 200)));
@@ -331,7 +350,7 @@ async function run(): Promise<number> {
     errors = []; const before = faults.length;
     let notes: string[] = [], failed = "";
     try { notes = await steps[s.n](); } catch (e) { failed = e instanceof Missing ? e.message : `step stopped: ${e instanceof Error && e.name === "TimeoutError" ? "timed out" : String(e instanceof Error ? e.message : e).split("\n")[0].slice(0, 160)}`; }
-    if (saw || (await seen())) break;
+    if (saw || (await seen(true))) break;
     const text = await p.evaluate(() => document.body.innerText).catch(() => "");
     const chrome = CHROME.filter(([, re]) => re.test(text)).map(([w]) => w);
     const shot = `${String(s.n).padStart(2, "0")}-${s.scene.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "")}.png`;
@@ -345,18 +364,18 @@ async function run(): Promise<number> {
     say(`${verdict}  scene ${s.n} ${s.scene}${verdict === "FAIL" ? ` — ${all.slice(0, 4).join("; ") || "failed"}` : ""}`);
     if (s.n === 2 && verdict === "FAIL") { signInFailed = true; say("FAIL  the sign-in (scene 2) did not pass: the later scenes are not filmed, and nothing recorded is kept"); break; }
   }
-  if (!saw) await seen();   // one last look before the recording ends
+  if (!saw) await seen(true);   // one last look before the recording ends
   watching = false; clearInterval(watch);
   if (!saw) await p.getByRole("button", { name: "Sign out" }).click({ timeout: 5_000 }).catch(() => undefined);   // off the film's end: the session is not left open
   await ctx.close().catch(() => undefined);   // ends the recording
   if (video && !saw && !withheld && !signInFailed) await video.saveAs(join(TMP, "video.webm")).catch(() => undefined);
   if (video) await video.delete().catch(() => undefined);   // Playwright's own file, whatever its name
   await browser.close();
-  const keep = !saw && !withheld && !signInFailed && existsSync(join(TMP, "video.webm"));
+  const verdictOfKeep = keepRun({ saw, withheld: withheld > 0, signInFailed, videoSaved: existsSync(join(TMP, "video.webm")) }), keep = verdictOfKeep === null;
   const kept = settle(TMP, OUT, keep);
   if (!keep) {
     code = 1;
-    const why = saw === "set-up" ? "an authenticator set-up step or key was on screen" : saw === "password" ? "the password showed in clear, or a password field stopped being one" : withheld ? "a printed line held a secret value" : signInFailed ? "the sign-in did not pass" : "the video was not saved";
+    const why = verdictOfKeep;
     say(`FAIL  nothing recorded is kept (no video, no screenshot): ${why}`);
   }
   const report = JSON.stringify({ row: "RECORDER-ON-STAGING", target: BASE, firm: FIRM, signedInAs: from, at: new Date().toISOString(), viewport: "1440x900", recordingMode: "on", narration: "none (dry recording)", mailbox: MAILBOX ? "set" : "not set (Question 1)", kept, blocked: faults, probes: probes.length, scenes: results, verdict: code ? "FAIL" : "PASS" }, null, 2);

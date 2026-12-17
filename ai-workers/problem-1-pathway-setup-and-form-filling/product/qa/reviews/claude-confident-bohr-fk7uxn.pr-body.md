@@ -19,6 +19,12 @@ Round 1 (screen-reviewer, ac0c6c8d2b5603d20c3b5db55c5b37e01a52edb8): **Changes**
 * **Which form is merged:** the patch file (P-314); the workflow on this branch is main's.
 * **Fallback person:** kept, with a reason: while Question 2 is open the top-level person lets the dry run prove the recorder on staging; scene 2 then FAILs naming the firm it reached, and a failed scene 2 stops the run and keeps nothing. The job's quiet check (no deploy building or deploying) still guards the shared smoke user. If the Lead prefers, it is a one-line change to refuse without `film`.
 
+Round 2 (screen-reviewer, diff since ac0c6c8d2b): **Approve 7d26c8cd78a9ab30f87b341972e64aa6bc7a720f**, 0 Important, 3 Nit; all three carried in the next commit:
+* Nit 1 (the watch read an unreadable page as clean): after each scene and at the end the look is film mode's `must` (one retry after 500 ms); a page that still cannot be read keeps nothing.
+* Nit 2 (the "not kept" lines did not test the recorder's own decision): the keep decision is one exported function, `keepRun`, with a check line per reason it refuses and one for a clean run.
+* Nit 3 (the source scan skipped isProbe's whole line): only its path text is taken out; the rest of the line is scanned.
+The branch restarts from main once #7536 (this branch's first, records-only PR) merges, so its commits get new ids: a fresh whole-head review follows (REVIEW.md §6).
+
 ## Checks and results (head ac0c6c8d2b)
 * After round 1: `tests/check_capture_staging.ts` **exit 0**, 66 lines PASS (adds the probe, DNS, watch and keep lines above); mutations: the probe rule removed → 2 lines FAIL; the watch's set-up look removed → 1 line FAIL; `tsc --strict` on both files: no error.
 * At ac0c6c8d2b: `tests/check_capture_staging.ts`: **exit 0**, 50 lines PASS: refuses 14 addresses (localhost, `https://localhost`, `127.0.0.1`, `[::1]`, private ranges, 169.254.169.254, `*.localhost`, a bare host, plain-HTTP staging…) and, run as a program on `http://localhost:4400`, `https://127.0.0.1:4486` and `https://localhost`, exits 2 "refused" before reading the secret; its source has no header, no `fetch`, no request API, no `xr-actor`, no local route or tool; in a real Chromium against a scratch server the guard stopped POST `/api/platform/session/local`, `/api/demo/platform-inbox`, a fake vendor page and an `x-actor` call with no session (the server never saw them) and let the session-paired case call and a plain page through; scenes 1-12 match the script.

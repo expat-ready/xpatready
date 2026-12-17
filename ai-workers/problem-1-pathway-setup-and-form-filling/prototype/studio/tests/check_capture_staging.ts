@@ -21,7 +21,7 @@ import { createServer } from "node:http";
 import { join } from "node:path";
 import { chromium } from "playwright";
 import launchLib from "../acceptance/lib/launch-options.cjs";
-import { guard, isProbe, LOCAL_ONLY, look, refusedResolved, refusedTarget, requestFault, settle, WATCH_INIT } from "./demo/capture-staging.ts";
+import { guard, isProbe, keepRun, LOCAL_ONLY, look, refusedResolved, refusedTarget, requestFault, settle, WATCH_INIT } from "./demo/capture-staging.ts";
 import { scenesOf } from "./demo/scene-screens.ts";
 
 const STUDIO = join(import.meta.dirname, ".."), FILE = join(STUDIO, "tests", "demo", "capture-staging.ts");
@@ -38,8 +38,8 @@ for (const t of ["http://localhost:4400", "https://127.0.0.1:4486", "https://loc
 }
 
 // ---- 2a. the source: no header, no request, no simulated person, nothing local
-// (the probe's own one line, isProbe, names /api/demo/status to let it be stopped without a fault)
-const code = readFileSync(FILE, "utf8").split("\n").filter((l) => !l.trimStart().startsWith("//") && !l.startsWith("export const isProbe = ")).join("\n");
+// (only the probe's own path text on isProbe's line is taken out, review r2 Nit 3: the rest of that line is scanned)
+const code = readFileSync(FILE, "utf8").split("\n").filter((l) => !l.trimStart().startsWith("//")).map((l) => l.startsWith("export const isProbe = ") ? l.replace('=== "/api/demo/status"', "=== PROBE_PATH") : l).join("\n");
 const forbidden: [RegExp, string][] = [
   [/xr-actor/, "writes or reads the simulated person (xr-actor)"],
   [/extraHTTPHeaders|setExtraHTTPHeaders|route\.continue\(\s*\{/, "adds or changes a header"],
@@ -70,6 +70,10 @@ check(isProbe("https://s.example/api/demo/status", "GET") && !isProbe("https://s
 for (const [addr, refused] of [["127.0.0.1", true], ["10.1.2.3", true], ["::1", true], ["fd00::1", true], ["15.222.1.10", false]] as [string, boolean][])
   check((await refusedResolved("https://localtest.example", async () => [{ address: addr }])) !== null === refused, `a public name resolving to ${addr} is ${refused ? "refused" : "taken"}`);
 check((await refusedResolved("https://nowhere.example", async () => { throw new Error("ENOTFOUND"); })) !== null, "a name that does not resolve is refused");
+const clean = { saw: "", withheld: false, signInFailed: false, videoSaved: true };
+check(keepRun(clean) === null, "the recorder keeps a clean run");
+for (const [what, r] of [["the watch saw a set-up step", { saw: "set-up" }], ["the watch saw the password", { saw: "password" }], ["the page could not be read", { saw: "blind" }], ["a printed line was withheld", { withheld: true }], ["the sign-in failed", { signInFailed: true }], ["no video was saved", { videoSaved: false }]] as [string, Partial<typeof clean>][])
+  check(keepRun({ ...clean, ...r }) !== null, `the recorder keeps nothing when ${what} (${keepRun({ ...clean, ...r })})`);
 check(LOCAL_ONLY.test("/api/platform/session/local") && !LOCAL_ONLY.test("/api/platform/session"), "the local-only list names /session/local and not the real session route");
 
 // ---- 2c. the guard in a real Chromium: what reaches a server
