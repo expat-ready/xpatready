@@ -17,7 +17,7 @@ import { TaxNumbersSection } from "./tax-numbers-section";
 import { PlanChangePanel } from "./plan-change-panel";
 import { DownloadYourData } from "./export/download-panel";
 import { bookedLine, CHANGE_KEY, ChangeState, offReason, plainName, Withdrawn } from "./plan-change-contract";
-import { addressLines, addressOf, Billing, cardLabel, confirmed, datesLine, day, HandOff, invoiceUrl, Invoices, KEY, money, seatsLine, STATUS, stripeUrl, taxWords, trialLine, WORDS } from "./billing-contract";
+import { addressLines, addressOf, Billing, cardLabel, confirmed, notBilledOnStripe, datesLine, day, HandOff, invoiceUrl, Invoices, KEY, money, seatsLine, STATUS, stripeUrl, taxWords, trialLine, WORDS } from "./billing-contract";
 import { HOLD_KEY } from "../trial-banner";   // PF-5s-p3
 import { NewTabLink } from "@/components/new-tab-link";
 
@@ -61,13 +61,18 @@ function Summary() {
   const first = React.useRef<Billing | null>(null);
   const q = useQuery({ queryKey: ["pf", "billing", token], enabled: !!token, retry: false,
     queryFn: async () => { const r = Billing.parse(await staffApi("/platform/billing")); if (returning && !first.current) first.current = r; return r; },
-    refetchInterval: (query) => returning && !(query.state.data && first.current && confirmed(first.current, query.state.data)) && Date.now() - since < SLOW_MS ? 3_000 : false });
+    refetchInterval: (query) => returning && !notBilledOnStripe(query.state.data) && !(query.state.data && first.current && confirmed(first.current, query.state.data)) && Date.now() - since < SLOW_MS ? 3_000 : false });
   const b = q.data, done = returning && !!b && !!first.current && confirmed(first.current, b);
+  const noSub = returning && notBilledOnStripe(b);   // break M1: no Stripe subscription, nothing to wait for
   React.useEffect(() => { if (!returning) return; const t = window.setTimeout(() => setSlow(true), SLOW_MS); return () => window.clearTimeout(t); }, [returning]);
   // The record moved: the return marker leaves the address, so a reload never shows "Checking…" again.
-  React.useEffect(() => { if (done && params.has("card")) setParams((p) => { p.delete("card"); return p; }, { replace: true }); }, [done, params, setParams]);
+  React.useEffect(() => { if ((done || noSub) && params.has("card")) setParams((p) => { p.delete("card"); return p; }, { replace: true }); }, [done, noSub, params, setParams]);
 
-  const canCard = me.keys.includes(KEY.card), canPortal = me.keys.includes(KEY.portal);
+  const canStripe = q.data?.cardPayments !== false;   // BILLING-NO-CUSTOMER: no button to Stripe where card payments are not set up
+  // The person's keys stay the person's: the Owner edits the tax numbers whether or not card payments are set up (CI
+  // pr-suites part 11, check_sa4_taxnum_browser); only the buttons to Stripe wait on card payments.
+  const isCard = me.keys.includes(KEY.card), isPortal = me.keys.includes(KEY.portal);
+  const canCard = canStripe && isCard, canPortal = canStripe && isPortal;
   const [panel, setPanel] = React.useState<null | { then: "card" | "portal" | null }>(null);
   const [leaving, setLeaving] = React.useState<"card" | "portal" | null>(null);
   const [stripeError, setStripeError] = React.useState<string | null>(null);
@@ -169,7 +174,8 @@ function Summary() {
 
   return (
     <TooltipProvider delayDuration={250}>
-      {returning ? (done ? <Notice tone="ok" title="Card saved" className="mb-4">Stripe confirmed your card.</Notice>
+      {noSub ? <Notice tone="info" className="mb-4"><span data-card-no-subscription>{WORDS.cardNoSubscription}</span></Notice>
+        : returning ? (done ? <Notice tone="ok" title="Card saved" className="mb-4">Stripe confirmed your card.</Notice>
         : <Notice tone={slow ? "warn" : "info"} className="mb-4"><span data-billing-checking>{slow ? WORDS.slow : WORDS.checking}</span></Notice>) : null}
       {!b.billingAvailable ? <Notice tone="warn" title="Stripe didn't answer" className="mb-4">Card and cancel details may be out of date. Try again in a few minutes.</Notice> : null}
       <section aria-labelledby="pf5s-plan" className="rounded-xl border border-border bg-surface-raised p-5 shadow-sm" data-billing-summary>
@@ -185,12 +191,13 @@ function Summary() {
         </dl>
         {booked ? <p className="mt-3 rounded-lg bg-warn/15 px-3 py-2 text-sm" data-change-booked>{booked} <Button ref={withdrawButton} size="sm" variant="outline" className="ml-1" onClick={() => setWithdrawing("ask")} disabled={!!withdrawing} data-change-withdraw>Withdraw</Button></p> : null}
         {changeNote ? <div ref={noteBox} tabIndex={-1} className="mt-3 rounded-lg outline-none focus-visible:ring-2 focus-visible:ring-ring"><Notice tone={changeNote.tone}><span data-change-note>{changeNote.text}</span></Notice></div> : null}
+        {b.cardPayments === false ? <p className="mt-3 text-sm text-text-muted" data-card-payments-off>{b.cardPaymentsNote ?? WORDS.cardPaymentsOff}</p> : null}
         {portalButton || cardButton || changeOpen ? (
           <div className="mt-4 flex flex-col gap-2">
             <div className="flex flex-wrap gap-2">{portalButton}{changeOpen}{cardButton}</div>
             {changeOpen && off ? <p ref={offLine} tabIndex={-1} className="rounded-lg text-xs text-text-muted outline-none focus-visible:ring-2 focus-visible:ring-ring" data-change-off>{off}</p> : null}
-            <p className="text-xs text-text-muted">{WORDS.hint}</p>
-            {canCard && !canPortal ? <p className="text-xs text-text-muted" data-admin-only>{WORDS.adminOnly}</p> : null}
+            {portalButton || cardButton ? <p className="text-xs text-text-muted" data-stripe-hint>{WORDS.hint}</p> : null}{/* review I-2: no Stripe button, no Stripe hint */}
+            {isCard && !isPortal ? <p className="text-xs text-text-muted" data-admin-only>{WORDS.adminOnly}</p> : null}
           </div>
         ) : null}
         {stripeError ? <div ref={errorBox} tabIndex={-1} className="mt-3 rounded-lg outline-none focus-visible:ring-2 focus-visible:ring-ring"><Notice tone="danger"><span data-stripe-error>{stripeError}</span></Notice></div> : null}
@@ -206,7 +213,7 @@ function Summary() {
           : <p className="mt-1 text-sm text-text-muted" data-address-missing>Not added yet. {WORDS.addressNeeded}</p>}
         {savedNote ? <Notice tone={savedNote.tone} className="mt-2"><span data-address-saved>{savedNote.text}</span></Notice> : null}
       </section>
-      <TaxNumbersSection t={b.taxNumbers} canEdit={canPortal} onSaved={reread} />{/* SA4-TAXNUM */}
+      <TaxNumbersSection t={b.taxNumbers} canEdit={isPortal} onSaved={reread} />{/* SA4-TAXNUM */}
       {canChange ? <PlanChangePanel open={changing} onOpenChange={setChanging} current={b.plan} period={st.data?.period ?? null} returnFocus={() => (changeNote ? noteBox.current : changeButton.current)}
         onDone={(words) => { setChanging(false); setChangeNote({ tone: "ok", text: words }); reread(); }} onCard={() => { setChanging(false); goCard(); }} /> : null}
       <Dialog open={!!withdrawing} onOpenChange={(o) => { if (!o && withdrawing !== "busy") setWithdrawing(null); }} title="Withdraw the booked change?" returnFocus={() => withdrawButton.current ?? changeButton.current}
