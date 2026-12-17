@@ -84,7 +84,7 @@ const shot = async (p, name) => { await p.evaluate(() => window.scrollTo(0, 0));
       if (await firmNav.count()) { await firmNav.click(); await p.waitForLoadState("networkidle"); }
       const st = await frame(); await shot(p, `4-settings-${w}`);
       ok(`step 4 @${w}: from the case page the menu's Settings group opens a settings page in one click, firm's frame kept`, st.firm && p.url() !== caseUrl && !/\/cases\//.test(p.url()), `clicked "${label}" → ${p.url().replace(BASE, "")}`);
-      const homeLink = p.getByRole("link", { name: "Home", exact: true }).first();
+      const homeLink = p.locator('a[data-account-section="/home"]:visible').first();
       if (await homeLink.count()) { await homeLink.click(); await p.waitForLoadState("networkidle"); }
       ok(`step 4 @${w}: a way back Home without the browser's Back`, /\/home\/?$/.test(p.url()), p.url().replace(BASE, ""));
       // Reload and Back on the case page keep the frame.
