@@ -140,7 +140,7 @@ try {
   // --------------------------------------------------------------------------------------------- W1, W2, W3
   const c = await signIn(KEY, C.email), tc = await tokenOf(c);
   await settle(c);
-  await c.getByRole("link", { name: "Home", exact: true }).first().click(); await settle(c);
+  await c.locator('a[data-account-section="/home"]:visible').first().click(); await settle(c);
   await c.locator('a[href="/front-office/bookings"]').first().click(); await settle(c);
   const before = await db.foRetainer.count({ where: { firmId: M.id, kind: "CONSULTATION" } });
   await c.locator("[data-new-booking]").click();

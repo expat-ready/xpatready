@@ -66,7 +66,7 @@ const CASES: Case[] = [
     back: async (p) => (await p.locator("[data-portal-frame] main h1").count()) === 1 && (await p.locator("[data-route-error]").count()) === 0 },
   { name: "public page /pricing", url: "/pricing", frame: '[data-frame="outside"]', chrome: ['[data-frame="outside"] header [data-area-name]'], home: "/",
     back: (p) => p.getByRole("heading", { level: 1, name: "Plans for immigration firms" }).isVisible().catch(() => false), menu: { link: "[data-route-error-home]", to: "/" } },   // a public frame has no menu: the error state's own way to the home page
-  { name: "Content page /library/fields", url: "/library/fields", frame: '[data-frame="studio"]', chrome: ['nav[aria-label="Studio"]'], home: "/content",
+  { name: "Content page /library/fields", url: "/library/fields", frame: '[data-frame="studio"]', chrome: ['nav[aria-label="Studio"]'], home: "/home",
     back: async (p) => (await p.locator("[data-route-error]").count()) === 0 && (await p.locator("main h1").count()) >= 1, menu: { link: 'nav[aria-label="Studio"] a[href="/library/sections"]', to: "/library/sections" } },
 ];
 
