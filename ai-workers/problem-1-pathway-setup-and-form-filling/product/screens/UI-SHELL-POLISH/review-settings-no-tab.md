@@ -39,3 +39,20 @@ Menu journeys at 1440 and 390 behave as asked (Calendar and Email make no tab, w
 * The rest of UI-10 (records-only labels, pin, context menu, LRU cap, +N) is not in this PR, as the PR body says; the Lead keeps its row.
 
 Reviewer: Changes 4da963c673b1c2197b08de1235c79620619c7942
+
+---
+
+# Round 2 (diff only): `4da963c673b1c2197b08de1235c79620619c7942..a2eba4e09bd52de5afa690c9f5215de0ae9cc6fa`
+
+**0 Important, 0 Nit, 0 Pre-existing.** I read only the diff since round 1 (`workspace.tsx`, `tests/check_tab_row.ts`, and the PR body).
+
+* **I1 fixed (root cause).** `workspace.tsx` `pop` now picks, in order: the tab that shows the address, then the tab the history entry was made in (`history.state.ws`, which `show`/`move` already stamp), then the active tab. So a settings entry that only the view tab holds goes back to the view tab and never moves a lead's tab. The new S5 is my round-1 sequence (four Backs); I saw it take over the lead's tab on the old head.
+* **I2 fixed.** S6 plain-clicks the menu's Leads from Home and again from Calendar. It asserts that Leads makes its own drawn tab while Calendar stays in the hidden view tab, and that a lead opened from the list is in an ordinary tab. The second line fails if a menu click on any page took the view tab, so it reaches the `isSettingsPage` gate the old S3 missed.
+* **N1 fixed.** The new `mayDiscard` asks before a dirty view tab is reused. `close` now uses the same helper, with the same text and behaviour as before.
+* **N2 fixed.** Alt+PageUp/PageDown cycle only the row's tabs, plus the active one. The view tab is now made only under `TAB_CAP`, with the usual notice.
+
+Nothing new in the diff. Run on my own isolated copy (`rev_ui10b`, port 4812, never :4400, stopped afterwards): `tests/check_tab_row.ts` **19/19 passed** (S0 to S6, no page error). I did not rerun the other frame suites; the PR body reports them.
+
+Journey score (round 2): 8/10. Menu, Back, reload and 390 journeys hold; the records-still-make-tabs journey is now walked by plain clicks.
+
+Reviewer: Approve a2eba4e09bd52de5afa690c9f5215de0ae9cc6fa
