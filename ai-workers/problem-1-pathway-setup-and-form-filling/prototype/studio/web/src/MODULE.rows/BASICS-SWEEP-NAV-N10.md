@@ -1,0 +1,1 @@
+Tests: tests/check_basics_nav_empty_next_browser.ts
