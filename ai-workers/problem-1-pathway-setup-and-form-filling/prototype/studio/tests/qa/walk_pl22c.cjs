@@ -4,7 +4,7 @@
 // every computed corner radius that is not a token (0, 4, 8, 12 px or a full round), console errors, a shot.
 // After part 4 every page is swept, so an off-token radius fails on every page.
 // Needs an isolated copy with the finished story (never :4400):
-//   zsh studio/tools/isolated.sh qa_pl22c 4472 start AI_LIVE=off && bash studio/tools/demo-golden.sh 4472 && node studio/tests/qa/walk_pl22c.cjs 4472 <out-dir> [light|dark]
+//   zsh studio/tools/isolated.sh qa_pl22c 4472 start AI_LIVE=off PLATFORM_IDENTITY=local && bash studio/tools/demo-golden.sh 4472 && node studio/tests/qa/walk_pl22c.cjs 4472 <out-dir> [light|dark]
 // Sample values only; no model call, US$0. Exit 0 when no page fails; 1 otherwise.
 // Known open rows (not PL-22c's Done when): QA-1350 (configuration preview at 375), QA-1351 (403 in the console on case screens).
 "use strict";
@@ -49,7 +49,8 @@ const RADII_JS = String.raw`(() => {
   const pp = await probe.newPage();
   await pp.goto(`${BASE}/content`, { waitUntil: "networkidle" });
   await pp.waitForTimeout(1500);
-  const combo = process.env.COMBO || await pp.evaluate(() => { const a = [...document.querySelectorAll('a[href^="/c/"]')][0]; return a ? a.getAttribute("href").split("/")[2] : null; });
+  const fromApi = async () => { const d = await api("/structure"); const n = (d.nodes || []).find((x) => x.combination && x.combination.id); return n ? n.combination.id : null; };
+  const combo = process.env.COMBO || await fromApi() || await pp.evaluate(() => { const a = [...document.querySelectorAll('a[href^="/c/"]')][0]; return a ? a.getAttribute("href").split("/")[2] : null; });
   let job = process.env.JOB || null;
   if (combo && !job) {
     await pp.goto(`${BASE}/ai`, { waitUntil: "networkidle" }); await pp.waitForTimeout(1200);
@@ -78,28 +79,38 @@ const RADII_JS = String.raw`(() => {
     // part 2: runtime/ (the case pages beyond S-D and S-E)
     { id: "R-inbox", name: "Inbox", path: "/inbox", actor: "user-O", swept: true },
     // part 3: front-office/ and front-door/
-    { id: "F-leads", name: "Leads", path: "/front-office/leads", actor: "user-R", swept: true },
-    { id: "F-pipeline", name: "Pipeline", path: "/front-office/pipeline", actor: "user-R", swept: true },
-    { id: "F-bookings", name: "Bookings", path: "/front-office/bookings", actor: "user-R", swept: true },
-    { id: "F-webform", name: "Web form settings", path: "/front-office/settings/web-form", actor: "user-R", swept: true },
+    { id: "F-leads", name: "Leads", path: "/front-office/leads", actor: "user-R", swept: true, signin: true },
+    { id: "F-pipeline", name: "Pipeline", path: "/front-office/pipeline", actor: "user-R", swept: true, signin: true },
+    { id: "F-bookings", name: "Bookings", path: "/front-office/bookings", actor: "user-R", swept: true, signin: true },
+    { id: "F-webform", name: "Web form settings", path: "/front-office/settings/web-form", actor: "user-R", swept: true, signin: true },
     { id: "D-coverage", name: "Coverage (front door)", path: "/coverage", actor: "user-R", swept: true },
     // part 4: platform/
     { id: "L-signin", name: "Sign in", path: "/sign-in", actor: "", swept: true },
     { id: "L-pricing", name: "Pricing", path: "/pricing", actor: "", swept: true },
-    { id: "L-activity", name: "Activity log", path: "/platform/activity-log", actor: "user-R", swept: true },
-    { id: "L-branding", name: "Branding", path: "/platform/branding", actor: "user-R", swept: true },
-    { id: "L-notifications", name: "Notifications", path: "/account/notifications", actor: "user-R", swept: true },
-    { id: "L-billing", name: "Plan and billing", path: "/settings/billing", actor: "user-R", swept: true },
-    { id: "L-tasks", name: "Tasks", path: "/tasks", actor: "user-R", swept: true },
-    { id: "L-export", name: "Firm export", path: "/platform/your-data/export", actor: "user-R", swept: true },
+    { id: "L-activity", name: "Activity log", path: "/platform/activity-log", actor: "user-R", swept: true, signin: true },
+    { id: "L-branding", name: "Branding", path: "/platform/branding", actor: "user-R", swept: true, signin: true },
+    { id: "L-notifications", name: "Notifications", path: "/account/notifications", actor: "user-R", swept: true, signin: true },
+    { id: "L-billing", name: "Plan and billing", path: "/settings/billing", actor: "user-R", swept: true, signin: true },
+    { id: "L-tasks", name: "Tasks", path: "/tasks", actor: "user-R", swept: true, signin: true },
+    { id: "L-export", name: "Firm export", path: "/platform/your-data/export", actor: "user-R", swept: true, signin: true },
   ];
 
+  // platform and front-office pages need a staff session: the local sign-in (copy started with PLATFORM_IDENTITY=local)
+  const tokens = {};
+  const tokenFor = async (actorId) => {
+    if (tokens[actorId] !== undefined) return tokens[actorId];
+    const r = await fetch(`${BASE}/api/platform/session/local`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ firmKey: "sample-firm", actorId, secondStep: true }) });
+    const j = await r.json().catch(() => ({}));
+    if (!j.token) console.log(`NOTE  local sign-in refused for ${actorId} (${r.status}); start the copy with PLATFORM_IDENTITY=local`);
+    return (tokens[actorId] = j.token || null);
+  };
   const out = {}; let bad = 0;
   for (const w of WIDTHS) {
     mkdirSync(join(OUT, String(w)), { recursive: true });
     for (const p of PAGES) {
       const ctx = await browser.newContext({ viewport: { width: w, height: 900 }, colorScheme: THEME });
       await ctx.addInitScript(([a, t]) => { try { if (a) localStorage.setItem("xr-actor", a); if (t === "dark") localStorage.setItem("xr-theme", "dark"); } catch { /* */ } }, [p.actor, THEME]);
+      if (p.signin) { const t = await tokenFor(p.actor); if (t) await ctx.addInitScript((tk) => { sessionStorage.setItem("xr-staff-session", JSON.stringify({ token: tk, expiresAt: Date.now() + 3_600_000 })); }, t); }
       const page = await ctx.newPage();
       const errors = [];
       page.on("pageerror", (e) => errors.push(String(e.message).slice(0, 160)));
