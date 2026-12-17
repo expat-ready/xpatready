@@ -38,6 +38,16 @@ export const CHOOSE_RESULT = "Choose a result: No conflict, Potential conflict o
 export const resultLabel = (r: string | null) => (r === null ? "Waiting for a confirmation" : RESULTS.find(([k]) => k === r)?.[1] ?? r);
 /** The refusals a new conflict check fixes; the disclosure and consent refusals are fixed in the retainer (challenge M2). */
 export const FIXED_BY_A_CHECK = new Set(["CONFLICT_CHECK_REQUIRED", "CONFLICT_CHECK_UNCONFIRMED", "CONFLICT_CHECK_STALE", "CONFLICT_CANNOT_ACT"]);
+/** The panel's status words for each gate refusal (QA-1363, EXPERIENCE §5): the firm's plain words, with no legal tag
+ *  meant for us. The API keeps its own texts (other checks and the audit read them); a code missing here shows the gate's
+ *  detail as it is. */
+export const CLEARANCE_WORDS: Record<string, string> = {
+  CONFLICT_CHECK_REQUIRED: "Record a conflict-of-interest check for this client first: no retainer is sent and no client is made without one.",
+  CONFLICT_CHECK_UNCONFIRMED: "The conflict check found matches you cannot open: a manager who may see them must confirm it first.",
+  CONFLICT_CANNOT_ACT: "The conflict check recorded a conflict: the firm cannot act for this client, so no retainer is sent and no client is made.",
+  CONFLICT_CHECK_STALE: "The client's name, email or phone changed after the conflict check: a new check is needed.",
+};
+export const clearanceWords = (c: { code: string; detail: string }) => CLEARANCE_WORDS[c.code] ?? c.detail;
 export const MATCHED_ON: Record<string, string> = { NAME: "Name", EMAIL: "Email", PHONE: "Phone" };
 /** The status after a potential conflict with nothing else outstanding: never "Cleared" (challenge M2). */
 export const POTENTIAL_STATUS = "Potential conflict: the client must read the disclosure in the retainer and sign it before becoming a client.";
