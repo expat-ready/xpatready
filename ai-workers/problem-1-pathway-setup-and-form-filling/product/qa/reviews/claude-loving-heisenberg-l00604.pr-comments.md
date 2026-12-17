@@ -24,3 +24,9 @@ Fresh reviewer agent, diff-only after its round 2 Approve on c14d9b99f4: the cha
 * Pre-existing 5: the providers editor decides a reason error by matching the message's words (`providers-panel.tsx`, `/reason|Say why/i`), not `ApiError.field("reason")`: a candidate row.
 * qa's own `tests/qa/check_qa365_finding_reason_words.ts` was recorded on 15 Dec as not compiling: it needs mending before qa can close QA-365 on retest.
 * QA-387, QA-521, QA-389: each its own row (reasons in the PR body).
+
+## 5. Fresh reviewer, whole head after the merge of main (finisher F5, 17 Dec; post this one)
+
+Fresh reviewer: Approve 6ea887400e2c536ea97def6aa35b3c32e6de7cca
+
+Fresh reviewer agent (no earlier round on this PR), whole head 6ea887400e: 0 Important, 2 Nit, 0 Pre-existing; each row's check re-run on main (fails) and on the head (passes); journey 8/10. Commits after 6ea887400e change only this PR's `product/qa/reviews/claude-loving-heisenberg-l00604.*` files (READY-RECORDS-TAIL).

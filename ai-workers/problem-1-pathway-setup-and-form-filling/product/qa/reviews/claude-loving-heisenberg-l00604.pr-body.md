@@ -85,6 +85,11 @@ All on this cloud lane's own copies (never :4400), live AI off, 17 Dec, on the m
   * Nit 4 (QA-334's and QA-279's checks read the source, not the behaviour): kept for these Minors; a browser check per row is a heavier suite than the row; said here so qa's retest walks them.
   * Pre-existing 5 (the providers editor decides a reason error by its words, `/reason|Say why/i`, not `ApiError.field("reason")`): left; a candidate row for the tech lead.
 
+* **Fresh reviewer (whole head 6ea887400e2c536ea97def6aa35b3c32e6de7cca, after the merge of main 00f07e28a8; finisher F5, 17 Dec): Approve**, 0 Important, 2 Nit, 0 Pre-existing; journey 8/10 (`claude-loving-heisenberg-l00604.review.md`, last section). It re-ran each row's check on main and on the head, matching the table under "Checks and results"; walked the supplies panel's Source + Send on an isolated copy (:4486, 1024 px); Open a case's errors and a finding's reason judged on the code, the checks and the suites.
+  * Nit 1 (QA-279's and QA-232's wiring lines read the source text): the same as round 1's Nit 4; browser lines go in check_a24_2 and check_c45 the next time those suites are touched.
+  * Nit 2 (`supplies-panel.tsx:61`'s `c.source.trim().length < 3` can no longer be true for a line with facts): left, harmless; not worth a new round on a Minor.
+  * `Fresh reviewer: Approve 6ea887400e2c536ea97def6aa35b3c32e6de7cca` (REVIEW.md §6); commits after it are this PR's records only.
+
 ## Questions
 None.
 

@@ -117,3 +117,43 @@ Reviewed head: `c14d9b99f4af6113634544534062a12444376212`. I read only the commi
 **Verdict: Approve.** No Important finding is open.
 
 Reviewer: Approve c14d9b99f4af6113634544534062a12444376212
+
+---
+
+# Fresh reviewer (whole head 6ea887400e2c536ea97def6aa35b3c32e6de7cca, finisher F5, 17 Dec)
+
+# Fresh review: #7484 bulk Minor lane I (QA-365, QA-232, QA-279 part 1) at 6ea887400e2c536ea97def6aa35b3c32e6de7cca
+
+0 Important, 2 Nit, 0 Pre-existing
+
+Scope: the whole head, `git diff origin/main...HEAD` (00f07e28a8; head = merge 5d8ff2126f + a body-only commit). Fresh reviewer, no earlier round; the earlier .review.md was not read. Not risky (no money, permission, schema, CI or merge-rule change).
+
+## Proof per QA row (re-run, not trusted)
+| Row | Check | main 00f07e28a8 (mainwt) | head |
+|---|---|---|---|
+| QA-365 | tests/check_qa365_reason_words.ts | exit 1, 4 passed 4 failed | exit 0, 8/8 |
+| QA-232 | tests/check_qa232_supplies_source.ts | exit 1 (web/src/pages/supplies-source.ts absent) | exit 0, 14/14 |
+| QA-279 p1 | tests/check_qa279_open_case_errors.ts | exit 1, 1 passed 2 failed | exit 0, 3/3 |
+All three match the PR body's table. QA-365 mutation reasoned: without the `.refine` "..." meets min(3), so the fail cases pass on main (seen above).
+
+## Code
+* contracts/findings.ts:46-48: the words refine sits inside `typed(...)` on the same chain as the NUL/invisible refine, so the API (api/src/findings.ts:135, `problemFromZod`) reports it on `reason`, and the dialog shows it on the Reason field (web/src/runtime/findings.tsx:134 `e.field("reason")`). Additive refusal; "x y z" and suite reasons still pass. Fixes the root cause (server rule), not just the UI.
+* contracts/document-supplies.ts:21-26: `SupplySource` is the old inline rule moved verbatim and reused by `source:`; no behaviour change server-side. web/src/pages/supplies-source.ts parses with that same schema, so panel and server words cannot drift (the check proves equality on 9 sources incl. soft hyphen, zero-width, >120 chars).
+* web/src/pages/supplies-panel.tsx:53-60, 120-121: refusal on the card's Source box (aria-invalid, aria-describedby, focus), cleared on change; no request sent. Root cause for QA-232 (checked before Send) rather than symptom.
+* web/src/runtime/cases.tsx:360-361: name and client login clear their own error on change, same pattern as reference (line 359).
+
+## Findings
+1. **Nit** (test proves shape, not behaviour) tests/check_qa279_open_case_errors.ts:11-16 and tests/check_qa232_supplies_source.ts:23-25: the QA-279 check and the panel-wiring lines are regexes over source text; a refactor that keeps behaviour fails them and a broken handler with the same text passes. Fix: a browser line in check_a24_2_case_list_browser / check_c45_supplies_browser when those suites are next touched (the PR body already asks qa's retest to walk them).
+2. **Nit** (dead branch) web/src/pages/supplies-panel.tsx:61: `c.source.trim().length < 3` in `missing` can no longer be true for a used card (SupplySource already refused it above); the line now only guards the quote. Fix: drop the source half, or leave it.
+
+## Journey (journey-test, reviewer role): 8/10
+Isolated copy rv7484 on :4486 (fresh DB, tests/setup_c45_walk.ts for Visitor visa), stopped by trap; 1024 px, Chromium.
+* Supplies panel, Source + Send (from the Documents drawer, passport line): prefill "IMM 5484, page " kept, a fact and quote added, Send → message on the Source box "Name the page of the official words (for example "IMM 5484 (05-2026), page 1").", aria-invalid=true, aria-describedby=supplies-card-1-source-error, focus on the box, 0 POSTs, no foot error; typing "1" clears it (error gone, aria-invalid removed). Screenshot: scratchpad j/supplies-error-1024.png. Full marks.
+* Open a case errors: not walkable on this copy ("Nothing is released yet", Open is blocked before the name/login refusals can appear); judged on code (cases.tsx:360-361, identical to the reference's working pattern) and the static check.
+* A finding's reason: not walked in a browser (no case with findings on this copy); judged on the contract check, the API parse path and the dialog's field mapping above, plus the body's c75 findings API 55/55 and browser 28/28.
+Score held at 8 for the two journeys judged on code, not walked.
+
+## Questions (left-out work, P-582)
+Named in the body already: QA-365's 3-vs-5 character rule (Lead decision), QA-279's other parts, QA-334 moved to #7485. Nothing further.
+
+Fresh reviewer: Approve 6ea887400e2c536ea97def6aa35b3c32e6de7cca
