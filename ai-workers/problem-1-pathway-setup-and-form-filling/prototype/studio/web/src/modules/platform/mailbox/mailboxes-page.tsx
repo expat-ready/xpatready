@@ -13,24 +13,27 @@ import { Button, Dialog, Notice, Pill } from "@/components/ui/controls";
 import { useToast } from "@/lib/api";
 import { PlatformFrame } from "@/modules/platform/frame";
 import { staffApi, StaffApiError, useStaffToken } from "@/modules/platform/session";
-import { BACK, ConnectAnswer, MailboxList, WORDS, type MailboxView } from "./contract";
+import { BACK, ConnectAnswer, MISSING, TRY_AGAIN_REASONS, MailboxList, WORDS, type MailboxView } from "./contract";
 
 type Kind = "FIRM" | "PERSONAL";
 const PROVIDER: Record<string, string> = { GOOGLE: "Gmail" };
 const TONE: Record<string, "ok" | "warn" | "danger"> = { CONNECTED: "ok", CHECKING: "warn", FAILED: "danger" };
 
 /** The callback's words, read once from the address (only BACK's own keys; anything else is ignored). */
-function useBackLine(): string | null {
+function useBackLine(): { line: string; missing: string[]; retry: boolean } | null {
   const [params, setParams] = useSearchParams();
   const [line] = React.useState(() => {
     const m = params.get("mailbox"), r = params.get("reason");
-    if (m === "connected") return BACK.connected;
-    if (m === "not-connected") return r && Object.hasOwn(BACK, r) && r !== "connected" ? BACK[r]! : BACK["check-failed"]!;
-    return null;
+    if (m === "connected") return { line: BACK.connected!, missing: [], retry: false };
+    if (m !== "not-connected") return null;
+    const known = r && Object.hasOwn(BACK, r) && r !== "connected" ? r : "check-failed";
+    // CONNECT-PARTIAL-GRANT: the unticked permissions by the callback's own words only, and Try again where ticking helps.
+    const missing = known === "permissions-missing" ? (params.get("missing") ?? "").split(",").filter((w) => Object.hasOwn(MISSING, w)) : [];
+    return { line: BACK[known]!, missing, retry: TRY_AGAIN_REASONS.includes(known) };
   });
   React.useEffect(() => {
-    if (!params.has("mailbox") && !params.has("reason") && !params.has("kind")) return;
-    for (const k of ["mailbox", "kind", "reason"]) params.delete(k);
+    if (!params.has("mailbox") && !params.has("reason") && !params.has("kind") && !params.has("missing")) return;
+    for (const k of ["mailbox", "kind", "reason", "missing"]) params.delete(k);
     setParams(params, { replace: true });
   }, []);   // eslint-disable-line react-hooks/exhaustive-deps -- once, on arrival
   return line;
@@ -96,7 +99,12 @@ function Mailboxes({ kind }: { kind: Kind }) {
 
   return (
     <div className="flex max-w-2xl flex-col gap-4">
-      {back ? <p role="status" className="rounded-lg border border-border bg-surface-raised px-4 py-3 text-sm" data-mailbox-back>{back}</p> : null}
+      {back ? (
+        <div className="flex flex-wrap items-center gap-3 rounded-lg border border-border bg-surface-raised px-4 py-3 text-sm">
+          <p role="status" className="flex-1" data-mailbox-back>{back.line}{back.missing.length ? <span className="mt-1 block" data-mailbox-missing>Not ticked: {back.missing.map((w) => MISSING[w]).join("; ")}.</span> : null}</p>
+          {back.retry && v.provider ? <Button busy={busy} disabled={busy} onClick={() => void connect()} data-mailbox-try-again>Try again</Button> : null}
+        </div>
+      ) : null}
       {problem ? <Notice tone="danger" title="Not done"><span data-mailbox-problem>{problem}</span></Notice> : null}
       {list.length ? (
         <ul className="flex flex-col gap-3" aria-label={kind === "FIRM" ? "Firm mailboxes" : "Your mailbox"}>
