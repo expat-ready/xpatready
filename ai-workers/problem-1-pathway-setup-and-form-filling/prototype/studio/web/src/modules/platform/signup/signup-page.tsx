@@ -67,7 +67,7 @@ export function SignUpPage() {
     else if (v.password.length < 12) own.password = PASSWORD_RULE;
     if (!v.firmName.trim()) own.firmName = "Enter your firm's name.";
     if (!v.agree) own.acceptedTerms = TERMS_REQUIRED;
-    setErrors(own); setRefused(null);
+    setErrors(own); setRefused(null); setSoon(false);
     if (Object.keys(own).length) { focusSummary(); return; }
     inFlight.current = true; setBusy(true);
     try {

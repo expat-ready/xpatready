@@ -56,4 +56,4 @@ export const PASSWORD_RULE = "At least 12 characters.";
  *  PF-5cog builds the Cognito sign-up) gets a calm note in place of an error; the typed values stay. GET plans carries no
  *  readiness, so the note shows on the first refusal. No public contact address exists yet: none is invented. */
 export const SIGNUP_SOON_TITLE = "Sign-ups open soon";
-export const SIGNUP_SOON_WORDS = "To see Expat Ready now, ask us for a demo account.";
+export const SIGNUP_SOON_WORDS = "To see ExpatReady now, ask us for a demo account.";

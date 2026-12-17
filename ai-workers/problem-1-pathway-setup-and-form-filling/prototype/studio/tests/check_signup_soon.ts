@@ -5,6 +5,7 @@
 //   SS1 stubbed 503 → the note's words, no "Not sent" / "Something went wrong" / the door's own words, the three typed
 //       values and the tick kept, focus on the note; axe clean (no serious or critical) at 390 px and 1440 px, no
 //       sideways scroll at 390 px.
+//       A later send with the email cleared shows the form's own check and clears the note.
 //   SS2 fail: the same page with the door open (no stub) → no note; "Check your email" as before (sign-up unchanged).
 // Firm and people Sample/fictional. US$0.
 //   zsh studio/tools/isolated.sh screens_soon 4594 start PLATFORM_IDENTITY=local && tsx studio/tests/check_signup_soon.ts 4594
@@ -58,6 +59,11 @@ try {
     ok(`SIGNUP-SOON SS1 (${width} px): still on Sign up, not Check your email`, await p.locator("[data-signup-check]").count() === 0 && new URL(p.url()).pathname === "/sign-up");
     if (width === 390) ok("SIGNUP-SOON SS1 (390 px): no sideways page scroll", await p.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1));
     await axe(`Sign up (sign-ups open soon) at ${width} px`, p);
+    if (width === 1440) {   // review round 1 Nit: a later send clears the note, so it never sits beside "Please check the form"
+      await p.getByLabel("Work email").fill(""); await p.locator("[data-signup-submit]").click();
+      await p.locator("[data-signup-summary]").waitFor({ timeout: 10_000 });
+      ok("SIGNUP-SOON SS1 (1440 px): a later send clears the note (the form's own check shows alone)", await p.locator("[data-signup-soon]").count() === 0);
+    }
     await p.context().close();
   }
 
