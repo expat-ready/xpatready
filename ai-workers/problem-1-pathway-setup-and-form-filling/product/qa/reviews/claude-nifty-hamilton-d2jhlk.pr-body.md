@@ -17,7 +17,7 @@ A signed-in staff person who clicks the ExpatReady logo now lands on Home (/home
 * `tsx studio/tests/check_demo_ready_nav.ts <port>` exits 1 with its 9 misses on main 43eeac77e8 (run: exit 1, "9 miss(es)") and exits 0 on the head. The head run with the held "Work" heading change included gave exit 0, "0 miss(es)". Without it, the 4 "Work heading" misses remain: see the question.
 * Logo → /home from Leads, Pipeline, Studio, Clients and Cases (the same check).
 * axe-core: 0 serious or critical on /front-office/leads, /front-office/pipeline, /content, /clients, /cases, /home and /platform/settings at 390 and 1440 px (run: exit 0, 14/14 PASS).
-* `check_adopt05_nav_shell_browser.ts` still passes.
+* `check_adopt05_nav_shell_browser.ts` still passes (head: 43/43, exit 0). The other frame suites on the same head: CORP-NAV 44/44, FO-9s 38/38, BK-3 frame 431/431, all exit 0.
 * Stop after 3 tries a step; a refused step is quoted to the Lead word for word (P-892).
 
 Mutation: revert the sales-frame `home` back to "/front-office/leads", and DEMO-READY's Leads and Pipeline logo rows FAIL (seen on main). Revert App.tsx, and its Studio row FAILs.
