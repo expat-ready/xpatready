@@ -80,7 +80,9 @@ try {
   // The demo copy stops before CS-W1 part 2, so a later migration's own tables and types are absent here by design (PF-26
   // part 2's platform_person_export, re-stamped after it): left out of this diff by name. The empty database above gets
   // every migration and its diff still names them all.
-  const notOnDemo = all.filter((x) => x >= CSW1_PART2).flatMap((d) => [...readFileSync(join(MIG, d, "migration.sql"), "utf8").matchAll(/CREATE\s+(?:TABLE|TYPE)\s+(?:IF\s+NOT\s+EXISTS\s+)?"?(\w+)"?/gi)].map((m) => m[1]));
+  // PRICING-APPLY: a table a later migration only adds columns to (ALTER TABLE … ADD COLUMN) is left out the same way:
+  // those columns are not on the demo copy either (platform_plan's included_applications, overage_price_cents).
+  const notOnDemo = all.filter((x) => x >= CSW1_PART2).flatMap((d) => [...readFileSync(join(MIG, d, "migration.sql"), "utf8").matchAll(/CREATE\s+(?:TABLE|TYPE)\s+(?:IF\s+NOT\s+EXISTS\s+)?"?(\w+)"?|ALTER\s+TABLE\s+"?(\w+)"?\s+ADD\s+COLUMN/gi)].map((m) => m[1] ?? m[2]));
   const demoDiff = platformDiff(DEMO).filter((l) => !notOnDemo.some((n) => new RegExp(`\\b${n}\\b`).test(l)));
   ok("PF-3 pass: migrate diff after it on the demo-data copy names no PF-3 table or type (tables and types of migrations not applied here left out)", demoDiff.length === 0, demoDiff);
 
@@ -110,8 +112,10 @@ try {
   sql(DEMO, `update platform_staff set display_name = 'Renamed by the firm' where actor_id = 'user-O'`);
   await seedSampleFirms(db);
   ok("PF-3 fail: a change a person made to a Sample row is not undone by the seed", sql(DEMO, `select display_name from platform_staff where actor_id = 'user-O'`) === "Renamed by the firm");
+  // PRICING-APPLY: the plans are hidden by renaming their codes, not deleted: PF-15's change rows (the bands' seats) keep
+  // a plan row (ON DELETE RESTRICT) and are never removed.
   ok("PF-3 fail: the seed into a database without the Sample plans is refused in words, and writes nothing",
-    await throwsLike(async () => { const e = client(EMPTY); dbs.push(e); await e.$executeRawUnsafe(`delete from platform_plan`); await seedSampleFirms(e); }, (e) => /Sample plans are missing/.test(String(e))) && sql(EMPTY, `select count(*) from platform_firm`) === "0");
+    await throwsLike(async () => { const e = client(EMPTY); dbs.push(e); await e.$executeRawUnsafe(`update platform_plan set code = code || '-gone'`); await seedSampleFirms(e); }, (e) => /Sample plans are missing/.test(String(e))) && sql(EMPTY, `select count(*) from platform_firm`) === "0");
   ok("PF-3 pass: after the seed every case's firm key matches a platform firm", first.unmatchedCaseFirmKeys.length === 0 && (await unmatchedCaseFirmKeys(db)).length === 0);
   sql(DEMO, `set session_replication_role = replica; insert into runtime_case (id, workspace_id, combination_id, client_actor_id, created_by, firm_key, case_number) values ('${u(13)}', '${W}', '${CMB}', 'user-P', 'user-O', 'other-firm', 'C-2026-00009')`);
   ok("PF-3 fail: a case whose firm key no platform firm has is named", (await seedSampleFirms(db)).unmatchedCaseFirmKeys.join(",") === "other-firm");

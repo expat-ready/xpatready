@@ -33,7 +33,7 @@ import { join } from "node:path";
 import { chromium, type Page } from "playwright";
 import { recorder } from "../runtime/api.ts";
 import launchLib from "../../acceptance/lib/launch-options.cjs";
-import { included, plainPlanName } from "../../web/src/modules/platform/signup/pricing-included.ts";
+import { included, plainPlanName, allowance } from "../../web/src/modules/platform/signup/pricing-included.ts";
 const { default: AxeBuilder } = createRequire(import.meta.url)("@axe-core/playwright") as typeof import("@axe-core/playwright");
 
 const NAME = process.argv[2] ?? "j89", PORT = Number(process.argv[3] ?? 4489), DBNAME = `xr_studio_${NAME}`, BASE = `http://localhost:${PORT}`;
@@ -57,7 +57,10 @@ const matches = (seen: Awaited<ReturnType<typeof cards>>, rows: Row[]) => seen.l
 /** PL-3: the plan's stored limits, as the card writes them (pricing-included.ts), are stored values too. */
 const limitDigits = (code: string) => included({ seatsLimit: null, limits: JSON.parse(sql(`select coalesce(json_agg(json_build_object('metric', l.metric::text, 'limit', l.limit_value)), '[]') from platform_plan_limit l join platform_plan p on p.id = l.plan_id where p.code = '${code}'`)) })
   .flatMap((i) => i.words.match(/\d+/g) ?? []);
-const allowed = (r: Row | undefined) => !r ? [] : [String(r.seats), String(r.trial), ...limitDigits(r.code), ...[r.m, r.y].flatMap((c) => (c === null ? [] : fmt(c, r.cur).match(/\d+/g) ?? []))];
+/** PRICING-APPLY (P-1044): the plan's stored allowance and overage price, as the card writes them, are stored values too. */
+const allowanceDigits = (code: string) => { const a = JSON.parse(sql(`select json_build_object('apps', included_applications, 'over', overage_price_cents, 'cur', currency) from platform_plan where code = '${code}'`));
+  return (allowance({ seatsLimit: null, includedApplications: a.apps, overage: a.over === null ? null : { amountCents: a.over, currency: a.cur } }) ?? "").match(/\d+/g) ?? []; };
+const allowed = (r: Row | undefined) => !r ? [] : [String(r.seats), String(r.trial), ...limitDigits(r.code), ...allowanceDigits(r.code), ...[r.m, r.y].flatMap((c) => (c === null ? [] : fmt(c, r.cur).match(/\d+/g) ?? []))];
 const strayDigits = (seen: Awaited<ReturnType<typeof cards>>, rows: Row[]) => seen.flatMap((c, i) => (c.text.replace(plainPlanName(rows[i]?.name ?? ""), "").match(/\d+/g) ?? []).filter((d) => !allowed(rows[i]).includes(d)).map((d) => `${c.code}:${d}`));
 
 const browser = await chromium.launch(launchLib.chromiumOptions({ headless: !process.env.HEADED, slowMo: process.env.HEADED ? 200 : 0 }));
