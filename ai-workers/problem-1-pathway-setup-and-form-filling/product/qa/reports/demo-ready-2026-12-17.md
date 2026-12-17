@@ -28,7 +28,7 @@ Critical 2 · Major 3 · Minor 3 · not walked: tours 2–6's signed-in staging 
 No dead link: the 13 same-site links from `/`, `/pricing`, `/trust` on staging all answered 200 with no "Page not found" (`/pricing`, `/home`, `/sign-up`, `/legal/terms`, `/legal/privacy`, `/legal/data-processing`, `/status`, `/accessibility`, `/trust`, `/account`, `/coverage`, `/.well-known/security.txt`, `/trust/security`). On main local, every tour address opened with its heading and no error page: `/home` Home, `/front-office/pipeline` Pipeline, `/front-office/bookings` Bookings, `/clients` Clients, `/cases` Cases, `/content` Immigration programs, `/structure` Program structure, `/review` To review, `/ai` AI work, `/library/forms` Forms, `/library/rules` Rules, `/platform/settings` Settings, `/platform/team` Team, `/settings/billing` Plan and billing, `/platform/trust` Trust, `/money/*` (above).
 
 ## The founder's report: Work and the logo (item 2 of the brief)
-Reproduced by `studio/tests/check_demo_ready_nav.ts` (exit 1 on main 48fb92ade1, 9 misses). What each click opens:
+Reproduced by `studio/tests/check_demo_ready_nav.ts` (exit 1 on main 48fb92ade1, 9 misses; the same 9 in pr-suites part 1, run 49961023502). The file is at commit 436b0797f8 of this branch; by the tech lead's answer (Lead 8, option (a), on #7520) it lands, unchanged, with row NAV-HOME-FIX's fix, so it is green on arrival. What each click opens:
 
 | Area | Logo opens | "Work" | Right? |
 |---|---|---|---|
@@ -47,7 +47,7 @@ Signed out on staging, `/clients` draws the case frame whose logo is `/cases` (`
 2. `web/src/App.tsx:155` (Studio frame): `home="/content"` → `home="/home"` for a firm staff member (keep `/content` only for our own content staff, if that is wanted).
 3. `web/src/modules/platform/frame.tsx:106` `head()`: draw a group heading as a link to its `NAV_GROUPS[].home` (Work → `/home`; `nav-config.ts:16` already holds it).
 4. `runtime/clients.tsx:90` and `runtime/cases.tsx:117,134`: `home="/cases"` → `/home` for staff (signed-out and fallback frames).
-`check_demo_ready_nav.ts` turns green when 1–3 land.
+The check turns green when 1–3 land (row NAV-HOME-FIX).
 
 ## Known rough spots (item 4 of the brief)
 | Spot | Still present? | Covered by |
