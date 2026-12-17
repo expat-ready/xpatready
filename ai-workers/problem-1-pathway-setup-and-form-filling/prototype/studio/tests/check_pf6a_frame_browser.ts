@@ -90,12 +90,14 @@ await shot(p1, "my-account-1440");
 
 // ------------------------------------------------------------------------------------------------------------- DW6
 const meR = await (await staffCall((await p1.evaluate(() => JSON.parse(sessionStorage.getItem("xr-staff-session")!).token)) as string, "GET", "/platform/me")).json() as { keys: string[] };
-const items = await p1.locator('[data-staff-menu] [data-account-section]').allInnerTexts();
+// NAV-HOME-FIX (R1.80, the tech lead on #7525): the Work group's Home entry is drawn as the "Work" heading, so the entries
+// are compared by their address (data-account-section), not by their words.
+const items = await p1.locator('[data-staff-menu] [data-account-section]').evaluateAll((es) => es.map((e) => e.getAttribute("data-account-section") ?? ""));
 // ADOPT-05 (the tech lead on #6626, Q1 (A)): the entries now sit in four groups, so the menu's items are every visible
 // ACCOUNT_SECTIONS entry, none dropped or added (same set), in the nav config's group order (same order as it draws).
 // ADOPT-13 (the tech lead's Q1 (A)): the firm entries the settings hub holds are not in the side menu (one Settings entry).
-const want = visibleSections(ACCOUNT_SECTIONS, meR.keys).filter((s) => !(s.group === "firm" && hubPaths().includes(s.path))).map((s) => s.label);
-const inOrder = navSections(meR.keys).flatMap((g) => g.entries.filter((e) => e.source === "account").map((e) => e.label));
+const want = visibleSections(ACCOUNT_SECTIONS, meR.keys).filter((s) => !(s.group === "firm" && hubPaths().includes(s.path))).map((s) => s.path);
+const inOrder = navSections(meR.keys).flatMap((g) => g.entries.filter((e) => e.source === "account").map((e) => e.to));
 ok("PF-6a DW6: the frame renders one menu item per ACCOUNT_SECTIONS entry the person sees, in its group's order", JSON.stringify([...items].sort()) === JSON.stringify([...want].sort()) && JSON.stringify(items) === JSON.stringify(inOrder) && want.length >= 1, { items, want, inOrder });
 const extra = [...ACCOUNT_SECTIONS, { label: "Test entry", path: "/account/test", key: null, group: "account" as const }, { label: "Needs a key", path: "/account/locked", key: "agent/test:not-held", group: "account" as const }];
 const shown = visibleSections(extra, meR.keys).map((s) => s.label);

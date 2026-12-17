@@ -123,7 +123,7 @@ try {
   ok("J-102 setup: the two Sample firms are seeded, firm A's \"Everyone sees all\" is off; user-O signs in on the sign-in card, user-T (firm A) and user-S (firm B) by the local stand-in", !!firmAId && !!tok.O && !!tok.T && !!tok.S);
 
   // W0 (fails on the fake): before the records exist, the box finds nothing for the name.
-  await o.getByRole("link", { name: "Home", exact: true }).first().click().catch(() => undefined); await settle(o);
+  await o.locator('a[data-account-section="/home"]:visible').first().click().catch(() => undefined); await settle(o);
   const before = await find(o, NADIA);
   ok(`J-102 W0 fail (before the records exist, P-606): "/" opens the top bar's find box and ${NADIA} answers "No matches"`, !!before && before.hits.length === 0 && /^No matches/.test(before.line), before ?? "no find box on the page");
   await shot(o, "w0-before-1440");
