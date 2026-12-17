@@ -234,3 +234,45 @@ This is a risky PR (permissions and merge rules, REVIEW.md §5, "Risky pull requ
 Approve once Important 1 is fixed and its DENY lines are in `check-lane-rest-guard.sh`.
 
 Fresh reviewer: Changes 8e3d8cf750785d578169be08c967de843148a433
+
+# Fresh reviewer, round 2 (diff since 8e3d8cf750)
+
+Head `6e4816b71231841f628270ff61ebbff34a4588c3`. I read only `git diff 8e3d8cf750 6e4816b712` (REVIEW.md §6, "Rounds and when to stop").
+
+**1 Important (Important 1 not fully fixed: the symptom is fixed, the root cause is not), 0 new Nit, 0 new Pre-existing.**
+
+## What I ran
+* `check-lane-rest-guard.sh` at 6e4816b712, run on a scratch copy: `101 passed, 0 failed`.
+* My six round-1 commands now refuse. Nit 2 is fixed. Pre-existing 3 is recorded in the PR body.
+
+## Important 1, still open
+Two holes remain, both in lines this diff adds. Each was refused at 1b21fbe5ae and is allowed at 6e4816b712 (`--check`, scratch copy):
+
+**a) Quoting the flag.** `lane-rest-guard.py`, the new fallback `return shlex.split(cmd, posix=False)` (the "backtick, `$`, backslash or newline" branch). `posix=False` keeps the quote marks, so `'-iXPUT'` stays a word that starts with `'`, not `-`. The combined-flag test misses it, and the `write` test never sees `-iXPUT` as a write. Allowed:
+* ``gh api …/pulls/1 | cat `gh api '-iXPUT' …/pulls/1/merge` ``
+* `gh api …/pulls/1 | cat $(gh api "-iXPUT" …/pulls/1/merge)`
+* `gh api …/pulls/1 | head -3 && $(which gh) api '-ifref=main' …/actions/workflows/deploy-production.yml/dispatches`
+
+This came from my own round-1 suggestion, which had the same flaw.
+
+**b) gh under another name.** The new rule `os.path.basename(x) == "gh"` matches gh by its name, and a name can be changed. Allowed:
+* `gh api …/pulls/1; ln -sf /usr/bin/gh ./g; ./g api -iXPUT …/pulls/1/merge`
+* `gh api …/pulls/1; cp /usr/bin/gh /tmp/x; /tmp/x api -iXPUT …`
+* `… && gh.exe api -iXPUT …`
+
+**Fix (root cause: skip only segments known to be harmless, never guess which segments are gh's).** I tried both changes on a scratch copy:
+1. In the backtick, `$`, backslash or newline branch, return `normalise(shlex.split(cmd))`, and fall back to `posix=False` only on a `ValueError`.
+2. In the segment loop, skip a segment only when its first word is in a fixed set of read filters (for example `head tail grep jq sort uniq wc cut tr cat column`). Check every other segment from its second word on.
+
+The suite stays at 101 / 0. All six commands above refuse. These reads stay allowed:
+* `--jq .title | head -n 30`
+* `| jq -r .title | sort -u | head -5`
+* `--jq .title; grep -rn x .github && tail -20 y`
+* `-q.title | jq '$x'`, which the head now refuses and this fix allows again.
+
+Add the six commands as DENY lines, and add a mutation line for each change.
+
+## Verdict
+This is the second round of the fresh-reviewer count, so the verdict is Approve or Block (REVIEW.md §6). Important 1 is still open on a risky PR (permissions and merge rules), so the tech lead decides: a `Lead allows round 3:` line for a diff-only check of the fix above, or another reviewer.
+
+Fresh reviewer: Block 6e4816b71231841f628270ff61ebbff34a4588c3

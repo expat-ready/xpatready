@@ -18,7 +18,7 @@ PreToolUse hook on Bash for every `gh api` call (.claude/settings.json). Cloud l
      closed). Under --check only, tests give that state with LRG_STATE=<json file> instead: {"main_sha": s, "open": {wf: n}, "green_dry": {wf: [sha]}}.
 
 Every other write with `gh api` is refused here (and the settings deny list refuses most of them before this runs); attached flag forms
-(-fref=main, -XPOST, --field=k=v, --input=x) are read as the plain ones, and combined short flags (-if) in any `gh api` segment are refused (other commands' flags, `| head -30`, are not gh's):
+(-fref=main, -XPOST, --field=k=v, --input=x) are read as the plain ones, and combined short flags (-if) are refused in every shell segment but a plain read filter's (`| head -30`):
 labels, ready, merge, reviews, PATCH, refs, workflow runs, any other repository, `--method`, `--input`, `-H`, a second
 `-X`, and compound commands (; && || | ` $( > <), so nothing can ride along.
 Gate lines stay the Lead's (the comments post as the same GitHub login the gates trust): a body with a line starting
@@ -101,26 +101,29 @@ def normalise(toks):
     return out
 
 
+READ_FILTERS = {"head", "tail", "grep", "jq", "sort", "uniq", "wc", "cut", "tr", "cat", "column"}
+
+
 def gh_api_words(cmd):
-    """The words a gh call may read as its flags. With a backtick, `$`, a backslash or a newline anywhere (gh can hide
-    behind `cmd`, $(…), $G, a backslash or a newline), every word, as before 17 Dec. Otherwise the shell segments (split at
-    ; & | ( ) < >) that hold a word whose basename is `gh` (gh, /usr/bin/gh, xargs gh), from that word on, after
-    normalise(); other commands' flags (`| head -30`, `; grep -rn x`) are not gh's, so the combined-flag refusal skips
-    them (they refused ordinary reads, 17 Dec; fresh review Important 1 on 8e3d8cf750). Unparsable: every word."""
-    if re.search(r"[`$\\\n]", cmd):
-        return shlex.split(cmd, posix=False)
-    lex = shlex.shlex(cmd, posix=True, punctuation_chars=True)
-    lex.whitespace_split = True
+    """The words the combined-flag refusal checks. With a backtick, `$`, a backslash or a newline anywhere (gh can hide
+    behind `cmd`, $(…), $G or a newline), every word, split as the shell does (quotes removed), as before 17 Dec.
+    Otherwise every word of every shell segment (split at ; & | ( ) < >) except a segment whose first word is a plain
+    read filter (head, tail, grep, jq, sort, uniq, wc, cut, tr, cat, column): their flags (`| head -30`, `; grep -rn x`)
+    are not gh's and refused ordinary reads (17 Dec). gh is not matched by name, so a copy or link of it (./g, gh.exe)
+    is still checked (fresh review Important 1, rounds 1-2). Unparsable: every word, quotes kept."""
     try:
+        if re.search(r"[`$\\\n]", cmd):
+            return normalise(shlex.split(cmd))
+        lex = shlex.shlex(cmd, posix=True, punctuation_chars=True)
+        lex.whitespace_split = True
         words = list(lex)
     except ValueError:
         return shlex.split(cmd, posix=False)
     out, seg = [], []
     for w in words + [";"]:
         if w and all(c in "();<>|&" for c in w):
-            gh = [i for i, x in enumerate(seg) if os.path.basename(x) == "gh"]
-            if gh:
-                out += normalise(seg[gh[0] + 1:])
+            if seg and seg[0] not in READ_FILTERS:
+                out += normalise(seg[1:])
             seg = []
         else:
             seg.append(w)

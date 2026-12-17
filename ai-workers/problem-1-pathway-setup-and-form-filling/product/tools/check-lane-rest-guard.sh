@@ -142,6 +142,15 @@ ts nodry.json DENY "gh api $R/pulls/1; \"\$(which gh)\" api -iXPUT $R/pulls/1/me
 ts nodry.json DENY "gh api $R/pulls/1"$'\n'"gh api -iXPUT $R/pulls/1/merge"
 ts nodry.json DENY "gh api $R/pulls/1 | cat \`/usr/bin/gh api $R/actions/workflows/deploy-production.yml/dispatches -ifref=main\`"
 ts nodry.json ALLOW "gh api $R/pulls/1 --jq .title | jq -r .x | sort -u | head -5"
+# a quoted flag, or gh under another name (fresh review round 2 on 6e4816b712): still refused
+ts nodry.json DENY "gh api $R/pulls/1 | cat \`gh api '-iXPUT' $R/pulls/1/merge\`"
+ts nodry.json DENY "gh api $R/pulls/1 | cat \$(gh api \"-iXPUT\" $R/pulls/1/merge)"
+ts nodry.json DENY "gh api $R/pulls/1 && \$(which gh) api '-ifref=main' $R/actions/workflows/deploy-production.yml/dispatches"
+ts nodry.json DENY "gh api $R/pulls/1; ln -sf /usr/bin/gh ./g; ./g api -iXPUT $R/pulls/1/merge"
+ts nodry.json DENY "gh api $R/pulls/1; cp /usr/bin/gh /tmp/x; /tmp/x api -iXPUT $R/pulls/1/merge"
+ts nodry.json DENY "gh api $R/pulls/1; gh.exe api -iXPUT $R/pulls/1/merge"
+ts nodry.json ALLOW "gh api $R/pulls/1 --jq .title | head -n 30"
+ts nodry.json ALLOW "gh api $R/pulls/1 -q.title | jq '\$x'"
 # what C reads from GitHub's runs list: open runs, and green dry runs dispatched from main (title "dry run: true")
 cat > "$d/runs.json" <<'J'
 {"workflow_runs":[
