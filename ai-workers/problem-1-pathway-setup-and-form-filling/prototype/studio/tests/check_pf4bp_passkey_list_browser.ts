@@ -215,7 +215,7 @@ try {
 
   // Sign out; the kept passkey signs in (pass) and Profile lists it.
   await p.getByRole("button", { name: "Sign out" }).click();
-  await p.locator("[data-door-sign-in]").first().click();   // SIGNIN-LANDING (R1.80): Sign out opens the front door; its Sign in opens the card on /home
+  await p.locator("[data-door-sign-in], [data-sign-in-card]").first().waitFor({ timeout: 30_000 }); if (await p.locator("[data-door-sign-in]").count()) await p.locator("[data-door-sign-in]").first().click();   // SIGNIN-LANDING (R1.80): Sign out opens the front door (its Sign in opens the card on /home), or /home's card when the browser still holds a sign-in mark (IR-12 BR-1)
   await p.getByRole("heading", { name: "Sign in to your firm" }).waitFor({ timeout: 20_000 });
   await p.getByLabel("Email", { exact: true }).fill(who);
   await p.getByRole("button", { name: "Sign in with a passkey" }).click();

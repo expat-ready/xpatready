@@ -152,7 +152,7 @@ try {
     const out = { path: path(p), door: await p.locator("[data-door-sign-in]").count(), card: await p.locator("[data-sign-in-card]").count(), leads: /Unassigned leads|All open/.test(await p.locator("body").innerText()), kept };
     ok("A Sign out → the front door / (no sign-in card, no Leads, no kept tab holding Leads)", out.path === "/" && out.door >= 1 && out.card === 0 && !out.leads && !kept.some((k) => k.startsWith("/front-office")), out);
     await shot(p, "a2-after-sign-out");
-    await p.locator("[data-door-sign-in]").first().click();
+    if (out.door) await p.locator("[data-door-sign-in]").first().click();   // main: the card in place (the fail side goes on from there)
     await standIn(p, "owner"); await settled(p);
     const first = await homeFirst(p);
     ok("A then the Owner signs in from / → /home (never Sales's Leads), first section the firm at a glance", path(p) === "/home" && first.role === "owner", { path: path(p), first });
@@ -206,7 +206,7 @@ try {
     await p2.waitForTimeout(1_000);
     const second = { path: path(p2), staffPage: await p2.getByRole("button", { name: "Sign out", exact: true }).count(), card: await p2.locator("[data-sign-in-card]").count() };
     ok("D Sales signed out in the first tab: the second tab (Pipeline) keeps no staff page either (the front door /)", before.p2 === "/front-office/pipeline" && before.p2Name >= 1 && second.path === "/" && second.staffPage === 0, { before, second });
-    if (second.path === "/") await p2.locator("[data-door-sign-in]").first().click();
+    if (await p2.locator("[data-door-sign-in]").count()) await p2.locator("[data-door-sign-in]").first().click();   // main: the card in place on Pipeline
     await passwordSignIn(p2, "owner"); await settled(p2);
     ok("D the Owner signs in in the second tab → /home (never the Pipeline left there)", path(p2) === "/home", path(p2));
     await shot(p2, "d-second-tab-owner-home");

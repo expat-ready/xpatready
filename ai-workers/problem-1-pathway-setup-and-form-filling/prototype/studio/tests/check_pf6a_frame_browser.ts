@@ -208,7 +208,7 @@ let reached = false;
 for (let i = 0; i < 40 && !reached; i++) { await so.keyboard.press("Tab"); reached = await so.evaluate(() => document.activeElement?.textContent?.trim() === "Sign out"); }
 ok("PF-6a DW8 keyboard: Sign out is reachable by Tab and named", reached);
 const mark = seen.length;
-await so.keyboard.press("Enter"); await so.getByRole("heading", { name: "Sign in to your firm" }).waitFor({ timeout: 15_000 });
+await so.keyboard.press("Enter"); await so.locator("[data-door-sign-in], [data-sign-in-card]").first().waitFor({ timeout: 15_000 });   // SIGNIN-LANDING (R1.80): the front door
 const out = seen.slice(mark).filter((s) => s.page === so && s.path === "/api/platform/session/sign-out");
 ok("PF-6a DW5 pass: Sign out posts session/sign-out with the session and ends the session here", out.length === 1 && out[0].method === "POST" && out[0].status === 200 && out[0].auth === `Bearer ${oldTok}` && (await so.evaluate(() => sessionStorage.getItem("xr-staff-session"))) === null, out.map((s) => `${s.method} ${s.status}`));
 await so.goto(`${BASE}/front-office/leads`); await so.getByRole("heading", { name: "Sign in to your firm" }).waitFor({ timeout: 15_000 });

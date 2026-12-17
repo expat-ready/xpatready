@@ -284,7 +284,7 @@ try {
     (await p.locator('[data-passkey-said="refused"]').innerText()).trim() === WORDS.already && (await va.credentials()).length === 1, await p.locator("[data-passkey-result]").innerText());
 
   await p.getByRole("button", { name: "Sign out" }).click();
-  await p.locator("[data-door-sign-in]").first().click();   // SIGNIN-LANDING (R1.80): Sign out opens the front door; its Sign in opens the card on /home
+  await p.locator("[data-door-sign-in], [data-sign-in-card]").first().waitFor({ timeout: 30_000 }); if (await p.locator("[data-door-sign-in]").count()) await p.locator("[data-door-sign-in]").first().click();   // SIGNIN-LANDING (R1.80): Sign out opens the front door (its Sign in opens the card on /home), or /home's card when the browser still holds a sign-in mark (IR-12 BR-1)
   await p.getByRole("heading", { name: "Sign in to your firm" }).waitFor({ timeout: 20_000 });
   ok("R1.5 row's pass, 2/3: signed out (the sign-in card, My account gone, no session kept)", (await p.locator("[data-account]").count()) === 0 && !(await kept(p)).includes("xr-staff-session"), await kept(p));
   await p.getByLabel("Email", { exact: true }).fill(who);
