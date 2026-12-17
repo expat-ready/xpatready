@@ -20,7 +20,7 @@ Row UX-IA-PER-SCREEN · Item R1.80 (production look) · stage DESIGN, **no app c
 | Settings | `settings.md` | Settings hub and its 20 pages (Firm profile, Offices, Branding, Terms, Advanced, Team, Licences, Security, Templates, Automatic messages, Connections, Web form's neighbours: Retainer templates, Booking types, Lead assignment, Import, Custom fields, Your data, Plan and billing, Getting paid, Data protection) |
 | My account | `my-account.md` | Profile, Licence, Availability, Video, Calendar, Email, Notifications, Help and support |
 | The client link | `client-link.md` | Check it's you, Your questions (list), One part, Your documents, All done |
-| Mockups | `design/mockups/screens.html` (one self-contained file; `?s=<screen>`), shot as `design/mockups/<screen>-1440.png` | every screen above |
+| Mockups | `design/mockups/screens.html` (one self-contained file; `?s=<screen>`), shot as `design/mockups/<screen>-1440.png` | every screen above, plus 12 dialogs (`dialog-<name>`) and 2 messages (`message-<name>`) for the Film 1 and tour screens; 83 in all; `design/castcheck.cjs` checks the cast across them |
 | Before shots | `design/before/<page>-1440.png` | 44 pages (incl. 4 Money pages, shot after the challenge) + the client page + case tabs |
 | Challenge | `challenge.md` | a fresh challenger's verdict on this set |
 | Look and dialogs | `look-and-dialogs.md` | the founder's addenda 3-6 per Film 1 and tour screen: shade and highlight, every dialog, panel, menu and message, tabs and scroll-spy |
@@ -97,7 +97,7 @@ Row UX-IA-PER-SCREEN · Item R1.80 (production look) · stage DESIGN, **no app c
 | Fatima Noor | prospect, Visitor visa, $1,500 | Consultation booked, Mon 21 Dec 10:00 |
 | Sara Haile | prospect, Express Entry, $3,500 | Consultation booked, Tue 22 Dec 14:00 |
 | Diego Alvarez · Leila Rahimi · Tobias Lang (stuck, 16 days) · Mei Watanabe | prospects | Consultation held (EE $3,500 · Spouse $4,200 · Study $2,400 · Visitor $1,500) |
-| Okafor family (3 people) | prospect, Study permit, $4,800 | Retainer sent 12 Dec, viewed yesterday |
+| Okafor family (3 people: Adaeze, the parent, and Chidi and Nkem, the children) | prospect, Study permit, $4,800 | Retainer sent 12 Dec, viewed yesterday |
 | Ivan Kovac · Carmen Ruiz (15 days, stuck) · Hugo Martin | prospects | Retainer sent (EE $3,500 · Spouse $4,200 · Visitor $1,500, not viewed yet) |
 | Priya Raman (Raman family: Priya, spouse Kiran, children Anika 9 and Dev 6) | won 1 Dec ($4,400) → client CL-00049, case C-2026-00041 Visitor visa, opened 2 Dec | 3 of 4 filings submitted, the 4th (Kiran) Ready for review, deadline Fri 18 Dec; $1,250 invoice sent 10 Dec, due 24 Dec |
 | Wei Ling Tan | won 3 Dec ($4,200) → CL-00050, C-2026-00043 Spouse or partner, outside Canada | Preparing 68%, deadline 8 Jan |

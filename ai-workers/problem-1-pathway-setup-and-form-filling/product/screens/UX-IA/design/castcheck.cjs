@@ -22,8 +22,13 @@ const BANNED=['Sample','Arjun Patel','C-2026-00001','CL-00001 ','R705','R712','U
 (async()=>{const b=await chromium.launch();const p=await b.newPage({viewport:{width:1440,height:900}});
 await p.goto(F+'?s=index');const keys=await p.$$eval('li a',a=>a.map(x=>x.textContent));
 let fails=[],checks=0;
-for(const k of keys){await p.goto(F+'?s='+k);const t=await p.$eval('#app',e=>e.innerText.replace(/Mockup · UX-IA.*$/m,''));const h=await p.$eval('#app',e=>e.innerHTML);
- for(const [cat,names,forbid] of RULES)for(const n of names){checks++;if(forbid(k)&&t.includes(n))fails.push(`${cat} "${n}" on ${k}`);}
+// dialog-* and message-* screens are judged as their parent screen (screens.html's PARENT map); the workspace tab row lists the
+// user's open records (any state), so its labels are left out of the cast rules but still go through the banned-word check.
+const PARENT=await p.evaluate(()=>typeof PARENT==='object'?PARENT:{});
+for(const k of keys){if(/^(dialog|message)-/.test(k)&&!PARENT[k])fails.push('no parent screen for '+k);}
+for(const k of keys){await p.goto(F+'?s='+k);const t=await p.$eval('#app',e=>{const c=e.cloneNode(true);c.querySelectorAll('.tabrow').forEach(x=>x.remove());document.body.appendChild(c);const s=c.innerText;c.remove();return s.replace(/Mockup · UX-IA.*$/m,'')});const h=await p.$eval('#app',e=>e.innerHTML);
+ const rk=PARENT[k]||k;
+ for(const [cat,names,forbid] of RULES)for(const n of names){checks++;if(forbid(rk)&&t.includes(n))fails.push(`${cat} "${n}" on ${k}${rk!==k?' (as '+rk+')':''}`);}
  for(const w of BANNED){checks++;if((t+h).includes(w))fails.push(`banned "${w}" on ${k}`);}
  if(/Unmatched email(?!s)/.test(t)){fails.push('singular Unmatched email on '+k);}
 }
