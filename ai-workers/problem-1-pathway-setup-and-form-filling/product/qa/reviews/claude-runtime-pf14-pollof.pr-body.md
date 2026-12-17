@@ -32,7 +32,10 @@ What could break: nothing in the app. The block adds about 2 s to the file and u
 * No walk at 1440 px: nothing on screen changes (tests only).
 
 ## Review
-Pending: a fresh screen-reviewer on the head.
+* Round 1, a fresh screen-reviewer on 023611812d281baf3b2d81e16315974e523c9211: **Approve**, 0 Important, 1 Nit, 0 Pre-existing (`qa/reviews/claude-runtime-pf14-pollof.review.md`). It ran the test (98/0) and the mutation itself (97/1 on the send queue line, the same output as above), restored the file.
+  * Nit 1 (the block does not assert that `xr-pf14-poll` leaves no connection after `stop()`, as the stop blocks do): not taken; the Done when does not need it, and a push would need another round. A one-line follow-up if the Lead wants it.
+* After round 1: origin/main merged in at 58e69bbd20 (no conflict; nothing in `api/src/platform/jobs` changed on main); `run-suites.sh --changed origin/main..HEAD` **exit 0** (check_pf14_jobs.ts 98/0 and 6 other PASS), `graph.mjs --check` exit 0, `count-any` 413 = base.
+* Round 2 (diff since 023611812d: the merge of main and this records commit): below, in the staged `.approve`.
 
 Duplicate check: searched BACKLOG.md (only PF14-POLLOF-CHECK names it), history/BACKLOG-done-*.md, open and closed PRs ("PF14-POLLOF", "pollOf": none), origin's claude/ branches (none), main's tests (no check reads the interval `boss.work` gets; `check_golden_priya_won.ts` U6 reads the map only) and qa/BUGS.md; none. Branched from origin/main c7f66fcfb5.
 
