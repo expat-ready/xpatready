@@ -12,7 +12,7 @@ import { Loading } from "@/modules/front-office/sales/loading";
 import { api } from "@/lib/api";
 import { LeadRows, seesUnassigned, type Me } from "@/modules/front-office/sales/contract";
 import { staffApi } from "../session";
-import { noRetryOnHold } from "../trial-banner";
+import { isHoldError, noRetryOnHold, useHoldSeen } from "../trial-banner";
 
 export type HomeRole = "owner" | "sales" | "cases";
 /** The role's first section, from the person's roles: Owner first; then a case role; then the front office (Admin). */
@@ -30,6 +30,10 @@ const useCases = (take: number) => useQuery({ queryKey: ["pf", "home", "role-cas
 const useLeads = (view: "all" | "mine" | "unassigned", on = true) => useQuery({ queryKey: ["fo", "leads", view], enabled: on, retry: noRetryOnHold,
   queryFn: async () => LeadRows.parse(await staffApi(`/front-office/leads?view=${view}`)) });
 const count = (n: number) => (n >= CAP ? `${CAP}+` : String(n));
+/** A held firm (402 PAYMENT_HOLD, on the staff doors and the case reads alike): the section steps aside for the hold
+ *  banner, as Home's other sections do (PF-5s-p3), and tells the banner to look again. */
+const held = (e: unknown) => isHoldError(e) || ((e as { status?: number; problem?: { code?: unknown } } | null)?.status === 402);
+function useHeld(...errors: unknown[]) { const first = errors.find(held) ?? null; useHoldSeen(first); return first !== null; }
 
 function Figure({ label, value, to, busy }: { label: string; value: number | undefined; to: string; busy: boolean }) {
   return (
@@ -53,6 +57,7 @@ const failed = (what: string) => <Notice tone="danger" title={`Could not load ${
 
 function OwnerGlance({ me }: { me: Me }) {
   const cases = useCases(CAP), open = useLeads("all"), free = useLeads("unassigned", seesUnassigned(me));
+  if (useHeld(cases.error, open.error, free.error)) return null;
   return (
     <Box role="owner" title="Your firm at a glance">
       {cases.isError && open.isError ? failed("your firm's figures") : (
@@ -68,6 +73,7 @@ function OwnerGlance({ me }: { me: Me }) {
 
 function SalesLeads({ me }: { me: Me }) {
   const mine = useLeads("mine"), free = useLeads("unassigned", seesUnassigned(me));
+  if (useHeld(mine.error, free.error)) return null;
   return (
     <Box role="sales" title="Your leads">
       {mine.isError ? failed("your leads") : (
@@ -84,6 +90,7 @@ const SHOWN = 5;
 function MyCases() {
   const q = useCases(SHOWN + 1);
   const rows = q.data ?? [];
+  if (useHeld(q.error)) return null;
   return (
     <Box role="cases" title="My cases">
       {q.isPending ? <Loading label="Loading your cases" /> : q.isError ? failed("your cases") : !rows.length
