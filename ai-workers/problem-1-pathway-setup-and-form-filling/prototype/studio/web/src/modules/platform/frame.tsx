@@ -30,6 +30,7 @@ import { TasksCount } from "./tasks/badge";   // PF-29f p4: the Tasks entry's co
 import { firmWords, logoPath, personWords } from "./header-identity";   // IR-3: names, never the key or an email prefix
 import { useHeaderFirm } from "./header-firm";   // IR-3: the firm's name and logo read
 import { RouteBoundary } from "@/components/ui/route-boundary";   // ADOPT-03: the page fails below the small menu, which stays
+import { pageCrumb } from "./nav-config";   // BASICS-SWEEP-NAV: the page's own crumb (a line of its own: the nav-config import above is changed by an open PR)
 
 /** FO-4's sign-in card (moved here from sales-frame.tsx). PF-4bs part 3a: email and password, then the authenticator code
  *  (PasswordSignIn, part 2a's doors); below it, PF-4's local stand-in (firm key and email), refused by any server not on
@@ -135,7 +136,9 @@ function Place({ crumbs, back, area }: { crumbs: Crumb[]; back: { to: string; la
   // ADOPT-05 Q2 (the tech lead on #6626): the first crumb names the page's menu group ("Firm settings › Team"), from the nav config.
   // QA-1164: a page not found belongs to no area, so its trail is "Page not found" alone (never "My account" for /platform/x).
   const lost = crumbs.length === 1 && crumbs[0].label === NOT_FOUND_CRUMB && !crumbs[0].to;
-  useWhere([...(lost ? [] : [area ? { label: area.label, to: area.home } : placeCrumb(loc.pathname)]), ...crumbs], back);
+  // BASICS-SWEEP-NAV: a menu entry's page that names no crumbs of its own (Clients, Cases) still ends its trail with its name.
+  const own = !area && !crumbs.length ? pageCrumb(loc.pathname) : null;
+  useWhere([...(lost ? [] : [area ? { label: area.label, to: area.home } : placeCrumb(loc.pathname)]), ...(own ? [own] : []), ...crumbs], back);
   return null;
 }
 /** FO-3st1: a staff area other than My account (Bookings) inside this one session holder: its name on the place line and
