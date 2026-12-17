@@ -90,7 +90,7 @@ tr:last-child td{border-bottom:0}
 .task{display:flex;gap:12px;align-items:flex-start;padding:12px 0;border-top:1px solid var(--border-soft)}.task:first-of-type{border-top:0}
 .circle{width:20px;height:20px;border-radius:9999px;border:2px solid var(--border);flex:none;margin-top:2px}.circle.done{border-color:var(--ok);background:var(--ok)}
 .task b{display:block;font-weight:600}.task span{color:var(--muted)}
-.stat b{display:block;font:600 20px/28px var(--font-heading)}.stat span{color:var(--muted);font-size:12px}
+.stat b{display:block;font:600 18px/24px var(--font-heading)}.stat span{color:var(--muted);font-size:12px}
 .tabs{display:flex;gap:4px;border-bottom:1px solid var(--border);margin:0 0 24px;overflow-x:auto}
 .tabs span{padding:10px 12px;white-space:nowrap;color:var(--muted);font-weight:500;border-bottom:2px solid transparent}.tabs .on{color:var(--primary-700);border-color:var(--primary);font-weight:600}
 .ring{width:56px;height:56px;border-radius:9999px;background:conic-gradient(var(--ok) 0 100%,var(--border-soft) 0);display:grid;place-items:center}.ring i{width:44px;height:44px;border-radius:9999px;background:#fff;display:grid;place-items:center;font-style:normal;font-weight:700;font-size:12px}
@@ -101,10 +101,13 @@ tr:last-child td{border-bottom:0}
  :root{--gutter:16px;--card-pad:16px;--gap:16px}
  header{padding:0 8px;gap:8px}
  .menu-btn{display:grid}
+ .mark{display:block!important}
  .brand,.sep,.search,.user .who,.hright .help{display:none}
  .firm .name{font-size:14px;line-height:18px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
  .firm .area{display:none}
  .firm .logo{width:28px;height:28px;font-size:12px}
+ .firm .name{-webkit-line-clamp:unset;display:block;overflow:visible}
+ .hright{gap:4px}
  .user svg{display:none}.user{padding:0}
  .drawer-firm{display:flex!important}
  nav.side{position:fixed;left:0;top:var(--header-h);z-index:6;width:300px;transform:translateX(-100%);box-shadow:0 8px 24px rgba(0,0,0,.15)}
@@ -114,6 +117,7 @@ tr:last-child td{border-bottom:0}
  .grid2,.grid3{grid-template-columns:1fr}
  dl.kv{grid-template-columns:1fr;gap:2px}dl.kv dd{margin-bottom:10px}
  .hide-sm{display:none}
+ .hub{display:none}
  .tbar{flex-wrap:wrap}
 }
 .page{display:none}
@@ -147,12 +151,13 @@ tr:last-child td{border-bottom:0}
 </defs></svg>
 <header>
  <button class="ib menu-btn" aria-label="Open menu" style="border:0;background:none"><svg class="i" style="width:20px;height:20px"><use href="#menu"/></svg></button>
+ <img class="mark" src="../../../../prototype/studio/web/public/brand/favicon-dark.svg" alt="ExpatReady" style="display:none;width:24px;height:24px;flex:none">
  <span class="brand"><img src="../../../../prototype/studio/web/public/brand/expat-ready-notagline-dark.svg" alt="ExpatReady"></span>
  <span class="sep"></span>
  <span class="firm"><span class="logo">NB</span><span><span class="name">Northbridge Immigration &amp; Visa Consultants Inc.</span><span class="area" id="area">Cases</span></span></span>
  <div class="hright">
   <span class="search"><svg class="i"><use href="#search"/></svg>Search people, cases and leads<kbd>/</kbd></span>
-  <span class="ib menu-btn"><svg class="i" style="width:20px;height:20px"><use href="#search"/></svg></span>
+  
   <span class="ib dot" title="Notifications"><svg class="i" style="width:20px;height:20px"><use href="#bell"/></svg></span>
   <span class="ib help" title="Help"><svg class="i" style="width:20px;height:20px"><use href="#help"/></svg></span>
   <span class="user"><span class="avatar">OW</span><span class="who"><b>Owner</b><span>Owner · Representative</span></span><svg class="i" style="color:var(--muted)"><use href="#down"/></svg></span>
@@ -162,6 +167,7 @@ tr:last-child td{border-bottom:0}
 <div class="shell">
 <nav class="side" aria-label="Main menu">
  <div class="drawer-firm" style="display:none;gap:10px;align-items:center;padding:4px 8px 16px;margin-bottom:12px;border-bottom:1px solid var(--border-soft)"><span class="avatar" style="background:var(--firm);color:#fff;border-radius:8px">NB</span><span style="font:600 14px/20px var(--font-heading)">Northbridge Immigration &amp; Visa Consultants Inc.</span></div>
+ <div class="drawer-firm" style="display:none;margin:0 0 12px"><span class="search" style="display:flex!important;width:100%"><svg class="i"><use href="#search"/></svg>Search people, cases and leads</span></div>
  <div class="grp" data-g="work"><div class="gh"><span>Work</span><svg class="i chev"><use href="#down"/></svg></div>
   <a class="item" data-p="home"><svg class="i"><use href="#home"/></svg>Home</a>
   <a class="item"><svg class="i"><use href="#tasks"/></svg>Tasks<span class="count">3</span></a>
@@ -172,7 +178,7 @@ tr:last-child td{border-bottom:0}
  <div class="grp" data-g="clients"><div class="gh"><span>Clients and cases</span><svg class="i chev"><use href="#down"/></svg></div>
   <a class="item"><svg class="i"><use href="#users"/></svg>Clients</a>
   <a class="item" data-p="case"><svg class="i"><use href="#folder"/></svg>Cases</a>
-  <a class="item"><svg class="i"><use href="#inbox"/></svg>Unmatched email</a>
+  <a class="item"><svg class="i"><use href="#inbox"/></svg>Unmatched emails</a>
  </div>
  <div class="grp closed" data-g="insight"><div class="gh"><span>Reports</span><svg class="i chev"><use href="#right"/></svg></div>
   <a class="item"><svg class="i"><use href="#chart"/></svg>Reports</a><a class="item"><svg class="i"><use href="#flag"/></svg>Complaints</a>
@@ -219,11 +225,16 @@ tr:last-child td{border-bottom:0}
 </section>
 
 <!-- BILLING -->
-<section class="page" id="p-billing">
+<section class="page" id="p-billing"><div style="display:flex" class="hubwrap"><div class="hub" style="width:208px;flex:none;margin-right:32px">
+  <div class="gh" style="font-size:12px;color:var(--muted);font-weight:600">Firm details</div><a class="item">Firm profile</a><a class="item">Offices</a><a class="item">Branding</a><a class="item">Terms</a><a class="item">Advanced</a>
+  <div class="gh" style="font-size:12px;color:var(--muted);font-weight:600;margin-top:8px">People</div><a class="item">Team</a><a class="item">Licences</a><a class="item">Security</a>
+  <div class="gh" style="font-size:12px;color:var(--muted);font-weight:600;margin-top:8px">Messages</div><a class="item">Templates</a><a class="item">Automatic messages</a>
+  <div class="gh" style="font-size:12px;color:var(--muted);font-weight:600;margin-top:8px">Billing</div><a class="item on">Plan and billing</a>
+ </div><div style="flex:1;min-width:0">
  <div class="crumbs"><a href="#">Settings</a><span>›</span>Billing</div>
  <div class="ph"><div><h1>Plan and billing</h1><p>Your plan, seats, business address and invoices. Prices are in Canadian dollars, plus tax.</p></div><div class="acts"><span class="btn p"><svg class="i"><use href="#card"/></svg>Manage billing</span></div></div>
- <div class="card"><div class="ch"><div><h2>Team plan <span class="chip ok" style="vertical-align:3px;margin-left:6px">Active</span></h2><p class="sub">Renews on 1 January 2027 · CA$ 249 a month</p></div><div class="acts"><span class="btn s">Change plan</span></div></div>
-  <dl class="kv"><dt>Seats</dt><dd>4 of 5 used<div class="meter" style="max-width:280px"><i style="width:80%"></i></div></dd><dt>Payment card</dt><dd>Visa ending 4242 · <a href="#">Update card</a></dd></dl>
+ <div class="card"><div class="ch"><div><h2>Team plan <span class="chip ok" style="vertical-align:3px;margin-left:6px">Active</span></h2><p class="sub">Your trial ends on 1 January 2027.</p></div><div class="acts"><span class="btn s">Change plan</span></div></div>
+  <dl class="kv"><dt>Seats</dt><dd>4 of 5 used<div class="meter" style="max-width:280px"><i style="width:80%"></i></div></dd><dt>Payment card</dt><dd><a href="#">Update card or pay</a></dd></dl>
   <p class="sub" style="margin-top:16px;font-size:12px">Manage billing opens our payment provider's secure page in this tab. You come back here when you finish.</p>
  </div>
  <div class="card"><div class="ch"><div><h2>Business address</h2><p class="sub">Printed on every invoice.</p></div><div class="acts"><span class="btn s">Edit</span></div></div>
@@ -232,7 +243,7 @@ tr:last-child td{border-bottom:0}
   <div class="note"><b>!</b><span><b>Add your GST/HST number before your first invoice on 1 January.</b> If your firm is not registered, say so and we leave it off.</span></div></div>
  <div class="card"><div class="ch"><div><h2>Invoices</h2></div></div>
   <div class="empty"><span class="ic"><svg class="i" style="width:20px;height:20px"><use href="#receipt"/></svg></span><b>No invoices yet</b><p>Your first invoice appears here on 1 January 2027. Each one downloads as a PDF.</p></div></div>
-</section>
+</div></div></section>
 
 <!-- LEADS -->
 <section class="page" id="p-leads">
@@ -252,11 +263,11 @@ tr:last-child td{border-bottom:0}
 <!-- CASE -->
 <section class="page" id="p-case">
  <div class="crumbs"><a href="#">Cases</a><span>›</span>C-2026-00004</div>
- <div class="ph"><div><h1>Client A · Visitor visa <span class="chip info" style="vertical-align:4px;margin-left:6px">Open</span></h1><p>Case C-2026-00004 · Representative: Owner · Opened 2 December 2026</p></div><div class="acts"><span class="btn">More actions<svg class="i"><use href="#down"/></svg></span><span class="btn p">Record the submission</span></div></div>
+ <div class="ph"><div><h1>Client A · Visitor visa <span class="chip info" style="vertical-align:4px;margin-left:6px">Open</span></h1><p>Case C-2026-00004 · Representative: Owner · Opened 2 December 2026</p></div><div class="acts"><span class="btn">More actions<svg class="i"><use href="#down"/></svg></span><span class="btn p">Ready to file</span></div></div>
  <div class="tabs"><span class="on">Overview</span><span>People</span><span>Documents</span><span>Forms</span><span>Review</span><span>Submission and fees</span><span>Steps</span><span>Notes</span></div>
  <div class="grid3">
   <div class="card"><h2 style="font-size:16px">Readiness</h2><div class="person" style="margin-top:12px"><span class="ring"><i>100%</i></span><div><span class="chip ok">Ready to file</span><p class="sub" style="font-size:12px">1 application, all checks passed. <a href="#">How this is worked out</a></p></div></div></div>
-  <div class="card"><h2 style="font-size:16px">Next step</h2><p style="margin:12px 0 0">File on the IRCC portal, then record the submission here.</p></div>
+  <div class="card"><h2 style="font-size:16px">Next step</h2><p style="margin:12px 0 0">Ready to file, then record the submission. The header's main button is this step.</p></div>
   <div class="card"><h2 style="font-size:16px">Deadline</h2><div class="empty" style="padding:8px 0 0;align-items:flex-start;text-align:left"><p style="margin:0 0 8px">No deadline set.</p><span class="btn s">Add a deadline</span></div></div>
  </div>
  <div class="grid2">
@@ -273,6 +284,7 @@ const g={home:'work',leads:'work',billing:'firm',case:'clients'}[pg];
 document.querySelectorAll('.item[data-p="'+pg+'"]').forEach(e=>e.classList.add('on'));
 document.querySelector('.grp[data-g="'+g+'"] .gh').classList.add('here');
 document.getElementById('area').textContent={home:'Home',leads:'Leads',billing:'Settings',case:'Cases'}[pg];
+if(pg==='billing')document.querySelectorAll('.grp').forEach(e=>{if(e.dataset.g!=='firm'){e.classList.add('closed');e.querySelector('.chev use').setAttribute('href','#right')}});
 if(q.get('menu')==='open')document.body.classList.add('menu-open');
 </script>
 </body></html>

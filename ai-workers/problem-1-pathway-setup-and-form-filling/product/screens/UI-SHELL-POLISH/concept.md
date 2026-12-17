@@ -4,7 +4,7 @@ Row UI-SHELL-POLISH (records batch 5) · Item: R1.80 (production look) · stage 
 Founder, 17 Dec 09:2x IST on staging `/settings/billing`: "headers are not proper … Work should be header and then it should be highlighted … the basic screens are so dull, the headers size is smaller, there's no branding". 08:56 IST: "word by word audit … best in class look … less number of click … what should open in the same tab, and what should open as a new tab".
 Built on: ADOPT-05 (one nav config, grouped side menu; the grouping, not the look), ADOPT-13 (settings hub), PL-22a/b (type scale, shared components on tokens; on main), PL-22c (pages on tokens, https://github.com/expat-ready/xpatready/pull/7443, open at 03:3x UTC 17 Dec: this concept's build waits for it). Read on main `79ec80a4`.
 
-**Shots.** *Before* = the local demo copy of the same build (`79ec80a4`, `start.sh` + `tools/demo-golden.sh`, the Sample firm's Owner, recording off), not staging: `before/<page>-<1440|390>.png`. *After* = mockups drawn in `mockups/shell.html` (self-contained, team tokens only; open `?page=home|billing|leads|case`, `&menu=open` for the phone menu), shot by Playwright: `mockups/<page>-<1440|390>.png`, `mockups/menu-open-390.png`. The mockups show a fictional firm ("Northbridge Immigration & Visa Consultants Inc.", chosen long on purpose) and roles in place of people (Client A…E, Owner).
+**Shots.** *Before* = the local demo copy of the same build (`79ec80a4`, `start.sh` + `tools/demo-golden.sh`, the Sample firm's Owner, recording off), not staging: `before/<page>-<1440|390>.png`. *After* = mockups drawn in `mockups/shell.html` (self-contained, team tokens only; open `?page=home|billing|leads|case`, `&menu=open` for the phone menu), shot by Playwright: `mockups/<page>-<1440|390|375>.png`, `mockups/menu-open-<390|375>.png` (375: EXPERIENCE §7's phone width; challenge M5). The mockups show a fictional firm ("Northbridge Immigration & Visa Consultants Inc.", chosen long on purpose) and roles in place of people (Client A…E, Owner). The firm's name is not checked against a company register (challenge m8): before any film, the desk picks a name checked there (P-1019). Home's three counts and Leads' counts are drawn **only if Q1 = yes** (challenge m2). P-1047, named in the brief, is not in `DECISIONS.md` on main (0 hits): this concept cites P-1019 only (challenge m9, for the Lead).
 
 | Page | Before 1440 | Before 390 | After 1440 | After 390 |
 |---|---|---|---|---|
@@ -12,7 +12,7 @@ Built on: ADOPT-05 (one nav config, grouped side menu; the grouping, not the loo
 | Home (`/home`) | before/home-1440.png | before/home-390.png | mockups/home-1440.png | mockups/home-390.png |
 | Leads (`/front-office/leads`) | before/leads-1440.png | before/leads-390.png | mockups/leads-1440.png | mockups/leads-390.png |
 | Case page (`/cases/:id`) | before/case-1440.png | before/case-390.png | mockups/case-1440.png | mockups/case-390.png |
-| Side menu on a phone | (rows above the page, in each before-390 shot) | | | mockups/menu-open-390.png |
+| Side menu on a phone | (rows above the page, in each before-390 shot) | | | mockups/menu-open-390.png, mockups/menu-open-375.png |
 
 ## 1. Job and what is wrong today (measured on the before shots)
 Job: an Owner or case officer lands, sees where they are and what needs them, and reaches any task in the fewest clicks, on a screen that looks like a product a firm pays for. Persona: firm Owner (Film 1's viewer), then case officer.
@@ -29,26 +29,26 @@ Job: an Owner or case officer lands, sees where they are and what needs them, an
 * **An icon per item** (16 px, lucide-react, already a dependency: no new technology), muted; blue on the active item.
 * **Active item:** primary-50 tint + 3 px primary bar at the left edge + primary-700 text 600 (W1 VS-6, the selection rule already decided).
 * **Collapsible groups:** open/closed per group kept in this browser (localStorage); the group of the current page always opens. Default open: Work, Clients and cases, Firm; Reports and Corporate start closed.
-* **Fewer entries:** My account's 8 entries move to the **user menu** under the person's name (§2.2); Reports and Complaints form a "Reports" group; "Unmatched" is renamed "Unmatched email" (copy audit C-1). The menu fits 900 px with no scroll for an Owner.
+* **Fewer entries:** My account's 8 entries move to the **user menu** under the person's name (§2.2); Reports and Complaints form a "Reports" group; "Unmatched" is renamed "Unmatched emails" (copy audit C-1). The menu fits 900 px with no scroll for an Owner.
 * **Calmer surface:** 248 px white column, 1 px border, 12 px inner padding, 36 px rows, 12 px between groups; counts as small pills (Tasks 3, Leads 2), from reads that exist (Tasks badge today; a Leads count is a new read: logic).
-* **Settings without a third column:** on a settings page the hub's menu (ADOPT-13) stays, and the main menu collapses to its Firm group open with the others closed (Linear's settings pattern without leaving the shell). *Alternative, founder's choice (Q2):* the hub menu replaces the main menu with "← Back to work" at its top (Linear exactly).
+* **Settings without a crowded third column:** on a settings page the hub's menu (ADOPT-13) stays beside the page, and the main menu shows only its group headers, with Firm open (`mockups/billing-1440.png`; below 1280 px the hub menu folds into the page as today) (Linear's settings pattern without leaving the shell). *Alternative, founder's choice (Q2):* the hub menu replaces the main menu with "← Back to work" at its top (Linear exactly).
 * **Leads stays in the one shell:** Leads, Prospects and Bookings open inside the staff shell with the same menu; Sales' own extra pages (People to merge, Message many) become actions on the Leads page; its settings (Web form, Retainer templates, Lead assignment) move into the settings hub under "Messages" or a new "Sales" group.
 * **Phone (< 768 px):** the rows above the page go; a menu button opens the same menu as a drawer (300 px) with the firm's name in full at its top.
 
 **2.2 Header** (56 px, kept)
 * Left: the ExpatReady logo (P-926, unchanged) │ the **firm's logo** from Branding, 32 px; when the firm has none, a monogram tile (its initials) in the **firm's brand colour** from Branding (needs the header read to return `colour`: logic) │ the **full firm name**, 16 px / 600 heading font, never cut at 1440 (up to 2 lines below 1280); under it, the area name in 12 px ("Cases", "Settings").
-* Right: Search ("Search people, cases and leads", `/`), Notifications, Help, then the **user menu**: avatar initials + name + role, opening Profile, Licence, Availability, Video, Calendar, Email, Notifications, Help & support, then Sign out set apart (UXL-08).
-* Phone: menu button │ firm logo │ firm name on up to 2 lines, never cut with "…" (the drawer repeats it in full) │ search icon, bell, avatar.
+* Right: Search ("Search people, cases and leads", `/`), Notifications, Help, then the **user menu**: avatar initials + name + role, opening grouped (UXL-06, challenge m7): Your profile and hours (Profile, Licence, Availability) · Connections (Video, Calendar, Email) · Notifications · Help & support, then Sign out set apart (UXL-08).
+* Phone (390 and 375): menu button │ the ExpatReady mark (the brand symbol, as today below 640 px: P-926 keeps our brand on every width) │ firm logo │ firm name on 2 lines; a longer name than 2 lines hold is cut only at ≤ 375 px, whole in its tooltip and in the drawer (challenge m3) │ bell, avatar. Search moves to the top of the menu drawer, which also shows the firm's name in full (`mockups/menu-open-375.png`).
 * **Sample banner:** already gone in recording mode (IR-1c, `components/sample-ribbon.tsx` draws nothing while `useRecording()`); recording mode works on any copy, staging included, with `?recording=on` once per browser (`lib/demo-chrome.ts`). Nothing to build; the desk opens staging that way before the investor (P-1019). With recording off the band stays: the data is Sample (AGENTS rule 4).
 
 **2.3 Page pattern** (`PageScaffold`, ADOPT-05, extended): crumbs in 12 px above the title (the separate "where am I" line and its 37 px go: PL-21 K5, Q3) · title 24 px / 600 heading font, line height 32 · **one line of purpose** in 14 px muted · actions on the right, primary last (phone: full width, 44 px) · **sections as cards** (white, 1 px border, 12 px radius, 24 px padding, 24 px apart), each with an 18 px / 600 heading, an optional muted line and its own one action at the top right · **empty states** (EmptyState, `components/ui/empty-state.tsx`): a 40 px icon in a blue tint, a 16 px / 600 line saying what will appear, one sentence saying when or how, and the first action.
 * **Plan and billing:** primary "Manage billing" in the page header (one primary on the page: BIC-11); cards Your plan (status chip, renewal date and price, seats meter, payment card), Business address, Sales tax numbers (the orange note says what to do and by when), Invoices (empty state with the first invoice date). The Stripe sentence becomes "Manage billing opens our payment provider's secure page in this tab. You come back here when you finish." (same tab: §6).
 * **Home:** fills the column; header actions "Add a lead" and primary "Open a case"; three counts that say what they count (tasks due this week, leads not yet taken, open cases) from existing reads where they exist (*Not built* for leads and cases counts: logic, optional, Q1); then Needs you and Today on the left (2/3), Get your firm ready on the right (1/3) with "Show 2 more".
 * **Leads (a list page):** header with "Message several" and primary "Add a lead"; one card holding a segmented view switch with counts (Not taken · Mine · All open), search and one "Filters" button (Source, Arrived from/to collapse into it: TEAM-PATTERNS FilterLayout "at most two primary filters"), then the 44 px table; the empty state teaches the first action ("Add a lead", "Set up your web form").
-* **Case page:** crumbs › title "Client · Program" with the status chip › one line (case number, representative, opened date) › actions: primary = the case's next step ("Record the submission"), the rest under "More actions" (New case from this case, …) › **record tabs directly under the header** (above the fold) › Overview's Readiness, Next step, Deadline as three cards, then People and Client questionnaire. The "Details" fold-out moves into the More actions menu.
+* **Case page:** crumbs › title "Client · Program" with the status chip › one line (case number, representative, opened date) › actions: primary = the case's next step, the same action the Next step card offers today ("Ready to file" on the case shown), the rest under "More actions" (New case from this case, …) › **record tabs directly under the header** (above the fold) › Overview's Readiness, Next step, Deadline as three cards, then People and Client questionnaire. The "Details" fold-out moves into the More actions menu.
 
 ## 3. Type scale and spacing: before → after (tokens only, on PL-22c)
-Sizes stay inside the brand list 12/14/16/18/20/24 (P-994); no colour, font or size is replaced.
+Sizes stay inside the five sizes EXPERIENCE §1 and `tests/check_pl10_tokens.ts` allow (12/14/16/18/24; 20 is in P-994's list but not in the check, PL-21 K4); no colour, font or size is replaced. Every "new" token below is new: PL-22c adds none, so UI-1 adds them to the studio sheet loaded after `tokens.css` (challenge M4).
 
 | What | Before (main `79ec80a4`) | After | Token change |
 |---|---|---|---|
@@ -64,7 +64,7 @@ Sizes stay inside the brand list 12/14/16/18/20/24 (P-994); no colour, font or s
 | Page gutter | 24 px (`px-6`), Home capped at 768 px | 32 px at ≥ 1280, 16 px on phone; work pages fill to 1200 px | `--gutter`, `--page-max: 1200px` |
 | Section gap | 12-24 px, mixed | 24 px (16 on phone) | `--gap: 24px` |
 | Buttons | 32-44 px mixed | 36 default, 32 in cards and tables, 44 on phone primaries | PL-21 `--control-h*` |
-| Stat numbers | none | 20 px / 600 heading font | uses size 20 (PL-21 K4, already in P-994's list) |
+| Stat numbers | none | 18 px / 600 heading font | none (18 is on the scale; 20 dropped: `check_pl10_tokens.ts` and EXPERIENCE §1 allow five sizes, challenge M4) |
 
 ## 4. Copy audit (item 5) → `copy-audit.md`
 Word by word: the shell files and the four pages above in full, and every string in `web/src` plus every user-facing API problem message by pattern sweep (build `79ec80a4`). 112 findings in the main table (34 jargon or internal codes, 24 untrue or unhelpful messages, 8 Sample words + a 20-line recording-mode table, 23 one-thing-several-names, 23 case and button wording), each with file:line, current words, proposed words, rule (C1…C12 from EXPERIENCE §5, PRODUCT §4, TEAM-PATTERNS, GOV.UK, Mailchimp, Stripe, P-1019) and fast-lane mark; a one-name-per-thing table; six copy PRs. The five that matter most:
@@ -82,14 +82,14 @@ Word by word: the shell files and the four pages above in full, and every string
 | 1 | Open a case for a new client | 2 (Cases › Open a case) | 1 (Home "Open a case") | primary action on Home (Clio "Create new", Stripe "+ Create") |
 | 2 | Add a lead | 2 (Leads › Add a lead) | 1 (Home "Add a lead") or 2 | same |
 | 3 | Go from Leads to Cases | 2 (Sales shell has no Cases: Home › Cases) | 1 | one shell (§2.1) |
-| 4 | Find one client's case | 1 (Find, type, pick) | 1 | kept; placeholder names what it finds |
+| 4 | Find one client's case | 2 (Find, type, pick) | 2 | kept; placeholder names what it finds |
 | 5 | See what needs me | 0 (Home) | 0 | Needs you first on Home |
-| 6 | Record a submission on a ready case | 4 (Cases › case › Submission and fees › Record) | 3 (Cases › case › "Record the submission" in the header) | the next step is the header's primary |
+| 6 | Act on a case's next step | 3 (Cases › case › the Next step card's button, e.g. "Ready to file") | 3 (Cases › case › the same action as the header's primary) | no saving; the action moves to the header so it is above the fold on every tab (challenge M2: the header's primary is the next-step rule's own action, not a new one) |
 | 7 | Change the plan | 3 (Settings › Plan and billing › Change plan) | 3 | kept (Stripe: 3) |
 | 8 | Invite a team member | 3 (Settings › Team › Invite) | 3 | kept |
 | 9 | Add the firm's logo and colour | 1 (Home checklist) | 1 | kept |
 | 10 | Open my Profile / Sign out | 1 / 1 | 2 / 2 (name › Profile, name › Sign out) | **+1 each, on purpose**: 8 personal entries leave the menu; the user menu is where Stripe, Linear and Clio put both |
-| | **Total** | **19** | **17** (best case 16) | |
+| | **Total** | **20** (row 10 counts 2) | **19** (best case 18) | the saving is 1-2 clicks, not more: the founder should hear it plainly (challenge m4) |
 
 **New tabs.** 23 uses in `web/src` today (24 lines incl. `library-forms.tsx:372`, read 17 Dec), every one through `NewTabLink` or a `// new-tab:` reason, enforced by `tests/check_pl20_new_tab_guard.ts` (PL-20). Rules N1-N6: `design/production-look-patterns-2026-12.md` §1 (NN/g, GOV.UK, WCAG H83/G201).
 
@@ -105,7 +105,9 @@ Word by word: the shell files and the four pages above in full, and every string
 | `modules/front-office/booking-public/type-page.tsx:253` | the video meeting | N3 | Yes | Calendly, Clio Grow: new tab: yes |
 | Every in-app link and menu entry | the page | N1 same tab (React Router); Ctrl/Cmd-click left to the browser (N6) | Yes | yes |
 
-Result: no in-app page opens a new tab; every new tab is an outside site, a file the person asked to see, or keeps typed input. This concept adds none (the user menu, drawer and cards are all same-tab).
+**In-app tab strip (PF-31, `components/workspace.tsx`):** in a staff work area a menu link opens or focuses a tab in the app's own strip under the header, and a Ctrl/Cmd-click or middle-click opens a background *strip* tab, not a browser tab (N6 as built: the strip is navigation, `nav "Open items"`, PL-21 K6). The concept keeps it unchanged; the founder's "new tab" pain was browser tabs.
+
+Result: no in-app page opens a browser tab; every new tab is an outside site, a file the person asked to see, or keeps typed input. This concept adds none (the user menu, drawer and cards are all same-tab).
 
 ## 6. Benchmarks (pattern copied, why; no branding copied)
 | Choice | Linear | Stripe Dashboard | Clio Manage (and similar legal practice software) | Taken |
@@ -132,8 +134,11 @@ Sources: Linear and Stripe from their public product and docs pages as known on 
 | Monogram in the firm's colour | logic | `GET /platform/branding/header` adds `colour` |
 | User menu (avatar, entries, Sign out) | logic | new component, focus and keyboard |
 | Sample band in recording mode | none | already built (IR-1c); a desk step |
-| Page scaffold: crumbs in the page header, where-line removed | logic (small) | `Frame` and `useWhere` change; tests read `data-where` |
-| Cards, page headers, empty states on the four pages | style only | classes and existing `EmptyState`; no data |
+| Page scaffold: crumbs in the page header, where-line removed | logic | `Frame` and `useWhere` change; the Back link and "other area" link move; tests read `data-where` |
+| Cards, page headers, empty states on the four pages | style only, except below | classes and existing `EmptyState`; no data |
+| Home's "Add a lead" and "Open a case" header buttons | logic | open the existing panels from Home (routes or panel state) |
+| Leads: one "Filters" button, counts on the view switch | logic | filter state and counts reads |
+| Billing: anything not in today's billing read (price, card digits) | Not built | the mockup shows only what the read has: plan, status, trial end, seats, "Update card or pay" |
 | Home counts; Leads count pill | logic | new reads (optional, Q1) |
 | Case page: next-step primary in the header, tabs up, Details into More actions | logic | which action is primary comes from case status |
 | Tokens (§3) | style only | the PL-22c token sheet; guard unchanged |
@@ -143,9 +148,10 @@ Sources: Linear and Stripe from their public product and docs pages as known on 
 ## 8. PR split (one PR per area; Film 1's screens first: Home, Leads, case page, billing)
 | PR | Area | Files (`prototype/studio/web/src/…` unless named) | Lane | Done when |
 |---|---|---|---|---|
-| UI-1 | Tokens + page scaffold | `styles/` token sheet (PL-22c's), `components/frame.tsx` `PageScaffold` | fast (style) | `PageScaffold` draws crumbs, 24/600 heading-font title, purpose line, actions; `tests/check_pl22_tokens_guard.ts` and the type-scale guard exit 0 |
+| UI-1a | Tokens + `PageScaffold` look | a studio token sheet after `tokens.css` (new tokens of §3), `components/frame.tsx` `PageScaffold` classes | fast (style) | title 24/600 heading font, purpose line, actions right; `check_pl10_tokens.ts`, `tests/check_pl22_tokens_guard.ts` exit 0 |
+| UI-1b | Crumbs into the page header | `components/frame.tsx` (`WhereLine`, `useWhere`), tests reading `data-where`/`data-where-back` | logic | the where-line is gone, crumbs and Back sit above the title; every test that read it is updated in the same PR |
 | UI-2 | Side menu look | `modules/platform/frame.tsx`, `nav-config.ts` (`icon`) | fast (style) | at 1440 the shot matches `mockups/home-1440.png`'s menu: 14/600 group headers, current group blue, 16 px icons, 3 px active bar; axe 0 serious; `check_adopt05_nav_shell_browser.ts` passes |
-| UI-3 | Menu behaviour | `nav-config.ts`, `account-sections.ts`, `home/release-one-menu.ts`, new user menu, `front-office/sales` frame | logic | groups collapse by mouse and keyboard and remember; My account entries only in the user menu; Leads keeps the staff menu; Owner menu fits 1440 × 900 with no scroll; a browser check per rule |
+| UI-3 | Menu behaviour | `nav-config.ts`, `account-sections.ts`, `home/release-one-menu.ts`, new user menu, `front-office/sales` frame; **tests**: 65 files under `prototype/studio/tests` match `Sign out`, `data-account-section`, `data-staff-menu` or `data-where` today (`grep -rlE` in the challenge), among them `check_adopt05_nav_shell_browser.ts`, `check_adopt13_settings_hub_browser.ts`, `check_qa1302_firm_frame_browser.ts`, `check_pf6_staff_browser.ts`, `check_pf18h_home_browser.ts`, `check_fo4_sales_browser.ts`, `check_film_staging_signin.ts`, `walks.cjs` | logic | groups collapse by mouse and keyboard (`aria-expanded`) and remember; My account entries and Sign out only in the user menu (keyboard: Enter opens, arrows move, Escape closes and returns focus); Leads keeps the staff menu; Owner menu fits 1440 × 900 with no scroll; every listed test updated (one shared helper `signOutViaUserMenu`), Film 1 walk passes; can split UI-3a user menu, UI-3b Leads in the shell |
 | UI-4 | Header | `components/frame.tsx`, `modules/platform/frame.tsx`, branding header read | logic (colour) + style | full firm name at 1440 and on 2 lines at 390 with no "…"; logo or monogram in the firm's colour; same at 390 (`mockups/menu-open-390.png`) |
 | UI-5 | Home + Leads | `modules/platform/home/home-page.tsx`, `front-office/sales/leads-page.tsx` | fast (style); counts logic, separate | shots match `mockups/home-*`, `mockups/leads-*` at 1440 and 390; one primary per page; empty states teach the first action |
 | UI-6 | Case page header | `runtime/cases.tsx` (case header) | logic | tabs above the fold at 1440 × 900; the header's primary is the status's next step; Film 1 walk passes |
@@ -153,7 +159,7 @@ Sources: Linear and Stripe from their public product and docs pages as known on 
 | C-1 … C-5 | Copy batches | `copy-audit.md` §5 | fast (copy) | each batch's grep returns 0 |
 | L-1 | Copy that needs logic | `copy-audit.md` §5 | logic | each row's check |
 
-Order: UI-1 → UI-2 → UI-4 → UI-5 → UI-6 → UI-7 → UI-3 (behaviour last: it moves entries Film 1 clicks), copy batches in parallel from now. Each PR: shots at 1440 and 390 before/after, the axe journey (`check_pl11_a11y.ts`) on its pages.
+Order: UI-1a → UI-2 → UI-4 → UI-5 → UI-6 → UI-7 → UI-1b → UI-3 (behaviour last: it moves entries Film 1 clicks), copy batches in parallel from now. Each PR: shots at 1440 and 390 before/after, the axe journey (`check_pl11_a11y.ts`) on its pages.
 
 ## 9. Questions (recommendation first)
 * **Q1, for the tech lead:** Home's three counts and the Leads count pill need new reads. **Recommended: build the look now without them (cards and actions only), counts as a follow-up row**; or include them in UI-5.
