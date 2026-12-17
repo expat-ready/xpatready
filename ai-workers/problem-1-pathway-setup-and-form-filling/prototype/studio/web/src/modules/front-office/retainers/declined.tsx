@@ -32,7 +32,7 @@ export function DeclinedNotice({ retainerId, client, version, mayEdit }: { retai
     <div data-declined-panel>
       <Notice tone="warn" title={stop(d ? `${client} declined version ${version} on ${day(d.at)}` : `${client} declined version ${version}`)}>
         {d ? d.reason ? <p className="[overflow-wrap:anywhere]">Their reason: <q dir="auto" data-decline-reason className="whitespace-pre-wrap">{d.reason}</q></p> : <p data-no-reason>No reason given.</p> : null}
-        {mayEdit ? <p data-next-step>Edit and resend makes version {version + 1}; the declined version stays as it was.</p> : null}   {/* review I1: only to who may edit */}
+        {mayEdit ? <p data-next-step>Edit makes version {version + 1} to send again; the declined version stays as it was.</p> : null}   {/* review I1: only to who may edit */}
       </Notice>
     </div>
   );
