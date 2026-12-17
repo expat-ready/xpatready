@@ -22,7 +22,7 @@ Row UI-SHELL-POLISH · Item R1.80 · stage DESIGN (no app code) · tech lead: Le
   * log the qa rows F1, F2, F3, F4, F6, F8 and F9 from concept §11.5. A lane does not write `qa/BUGS.md`.
 
 ## Next step
-The founder's look-OK, per screen (P-1052), through the desk. The order is in concept §11.6: Home, Leads, case page, Open a case, tab row, billing, phone menu, colour and elevation. Each screen has a before shot (`design/before/`) and after shots at 1440, 390 and 375 (`design/mockups/`). The founder's answers to Q2 (Settings layout) and Q4 (title size, Proxima Nova) go back into `concept.md` before any build PR. After that, the first build PRs, in order: UI-1a (tokens, including P-1059), then UI-2 (menu look), then UI-10 (tab row).
+The founder's look-OK, per screen (P-1052), through the desk. The order is in concept §11.6: Home, Leads, case page, Open a case, tab row, billing, phone menu, colour and elevation. Each screen has a before shot (`design/before/`) and after shots at 1440, 390 and 375 (`design/mockups/`). The founder's answers to Q2 (Settings layout) and Q4 (title size, Proxima Nova) go back into `concept.md` before any build PR. After that, the first build PRs, in order: UI-1a (tokens, including P-1059), then UI-2 (menu look), then UI-10 (tab row). UI-10 also fixes F11: on staging, the founder saw Calendar and Email open as tabs; its test asserts that settings pages make no tab.
 
 ## Open questions
 * Q1 and Q3: for the tech lead, in concept §9.
