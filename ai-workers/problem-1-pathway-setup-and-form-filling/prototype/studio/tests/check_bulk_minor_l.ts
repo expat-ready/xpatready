@@ -7,6 +7,7 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import * as L from "../web/src/runtime/minor-batch-l.ts";
 import * as W from "./lib/writer-sweep.ts";
+import { isDemoSnapshot, releaseBasisWords } from "../engine/validate.ts";
 import { recorder } from "./runtime/api.ts";
 
 const { ok, summary } = recorder();
@@ -58,6 +59,19 @@ const at = (p: string) => readFileSync(fileURLToPath(new URL(`../${p}`, import.m
   ok("QA-625 main: main's sweep took only api/src's .ts files, so a migration's writer was never read", mainFiles([trig.p, block.p]).length === 0);
   const q621 = at("tests/check_qa621_persona_door_production.ts");
   ok("QA-625 WIRED: QA-621's part 3 uses the statement sweep for both tables and reads prisma/migrations", /writersIn\(src, \[prismaWriter\("caseClient"\), sqlInsert\("case_client"\)\]\)/.test(q621) && /writersIn\(src, \[prismaWriter\("case"\), sqlInsert\("runtime_case"\)\]\)/.test(q621) && /readTree\(STUDIO, "prisma\/migrations", \[".sql"\]\)/.test(q621));
+}
+
+// ---- QA-213
+{
+  const oneSampleCheck = { combination: { source_basis: "SOURCE_BACKED" }, checks: [{ illustrative: false }, { illustrative: true }] };
+  const allSourced = { combination: { source_basis: "SOURCE_BACKED" }, checks: [{ illustrative: false }], sources: [{ sample: false }] };
+  const sampleSource = { combination: { source_basis: "SOURCE_BACKED" }, checks: [], sources: [{ sample: true }] };
+  const mainBasis = (b: string) => (b === "ILLUSTRATIVE" ? "Illustrative combination: not source-verified for this program; prototype only" : "Source-backed configuration; prototype only, not specialist-confirmed for production"); // main: studio.ts publishRow
+  ok("QA-213 FIX: a source-backed combination released with one Sample check is labelled a Demo release, as isDemoSnapshot treats it", isDemoSnapshot(oneSampleCheck) && /^Demo release/.test(releaseBasisWords("SOURCE_BACKED", oneSampleCheck)) && /^Demo release/.test(releaseBasisWords("SOURCE_BACKED", sampleSource)), releaseBasisWords("SOURCE_BACKED", oneSampleCheck));
+  ok("QA-213 fail side: every check sourced stays \"Source-backed configuration\"; a Sample combination stays \"Illustrative combination\"",
+    /^Source-backed configuration/.test(releaseBasisWords("SOURCE_BACKED", allSourced)) && /^Illustrative combination/.test(releaseBasisWords("ILLUSTRATIVE", oneSampleCheck)));
+  ok("QA-213 main: main's label read the combination's basis alone, so one Sample check left it \"Source-backed configuration\"", /^Source-backed configuration/.test(mainBasis("SOURCE_BACKED")));
+  ok("QA-213 WIRED: the release's stored basis comes from releaseBasisWords(c.sourceBasis, snapshot)", /basis: releaseBasisWords\(c\.sourceBasis, snapshot\)/.test(at("api/src/studio.ts")));
 }
 
 summary();
