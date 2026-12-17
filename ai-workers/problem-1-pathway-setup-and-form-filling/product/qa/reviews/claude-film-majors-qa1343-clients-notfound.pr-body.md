@@ -12,6 +12,8 @@ What changed: `ClientCasesPage` (`web/src/runtime/cases.tsx`) shows `NoSuchCase`
 Why: QA-1343 (Major, film path). https://github.com/expat-ready/xpatready/pull/7410 fixed 14 of the row's 16 addresses; the after-merge retest (https://github.com/expat-ready/xpatready/pull/7471, `check_stray_addresses_1216.cjs`) still counted `/cases/clients/zz-not-real-1` and `/cases/clients/zz-unknown` signed out: "No such client · Back to cases" in the simulated frame. Brief W1-1 FILM-MAJORS-FIX (Lead 10).
 What could break: a real client's page hidden. The branch is only taken when `PEOPLE` has no client with that key (unchanged test); the test's fail side opens Client A's page at both widths. A client (not staff) at such an address keeps "This page is for the firm's staff" (checked before, unchanged).
 
+Not in this PR, as ruled: QA-1340 and QA-1341 signed out on a Local copy. Lead 11's ruling, 17 Dec: keep the local demo open; the Local copy is not gated (STRAY-SIGNIN-GATE's recommendation, P-484 (3) narrowed). Film 1 is shot on staging only (P-1045), where https://github.com/expat-ready/xpatready/pull/7491 asks for the sign-in, so the retest judges QA-1340 and QA-1341 on a copy run as staging, not a Local copy.
+
 ## What and why
 * `prototype/studio/web/src/runtime/cases.tsx`: one line in `ClientCasesPage` and the import.
 * `prototype/studio/web/src/runtime/case-address.tsx`: `NoSuchCase` exported (no other change).
