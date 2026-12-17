@@ -198,15 +198,32 @@ The founder's addenda (Desk 4 on #7546, 17 Dec): best-in-class colour, shade, el
 | Verify now (Data protection) | in place | the check runs; each card shows its result | — | — |
 
 ---
-## After the film (same rules; dialogs named, drawn later)
-* **Tasks:** Add a task panel · Mark done message with Undo · Delete confirm.
-* **Employers:** Add an employer panel · Add a worker panel · Open a case panel.
-* **Reports:** Export (download) · Custom period pop-over.
-* **Complaints:** Record a complaint panel · Acknowledge confirm · Close confirm.
-* **Unmatched emails:** the File to… panel · Ignore message with Undo.
-* **Other Settings:** each "Add …" is a panel, each "Remove …" a confirm (settings.md).
-* **My account:** Change password panel · Connect calendar (outside, same tab and back).
-* **Public form and booking page:** none beyond their own pages.
+## After the film: the remaining screens (same rules; mockups redrawn after the film, P-1052 look then)
+Each row gives the screen's look, its tabs or scroll-spy, and every dialog, panel, menu and message on it. Words are as in each area file.
+
+| Screen | Shade and highlight (G16) | Tabs or scroll-spy (G11) | Dialogs, panels, menus, messages (G12) |
+|---|---|---|---|
+| **Tasks** (list) | overdue rows: needs-you bar + "Overdue · 14 Dec"; the Done group collapsed, muted | views are filters, not tabs | Add a task: panel (Title · Due · Priority · Assigned to · Description (optional) · On (record picker)), primary "Add task"; Mark done: message "Task done · Undo"; Delete: confirm "Delete this task? This cannot be undone."; row kebab: menu (Edit · Reassign · Delete) |
+| **Task panel** | level 3 panel; the status chip with tint and word | none | Add a comment: in place; Reassign: menu of staff with open counts |
+| **Employers** (cards and table) | cards level 2; "Permit expires in 45 days" with the needs-you bar on its card | views are filters | Add an employer: panel (Company · Address · HR contact · Consultant), duplicate check first; card kebab: menu (Open · Add a worker · Archive) |
+| **Employer page** | workers whose permit expires within 90 days carry the needs-you bar + days | tabs Workers · Cases 3 · Filings · 1 in progress · Contacts · Money · Activity, each with its own address (`/corporate/employers/:id/cases`); no Next links (no order); **workspace tab** "Employer · Northline Software" if Q11 extends to employers | Add a worker: panel (Person · Job title · Permit valid until · Work location); Open a case: panel (shell §11.1, the worker filled in); Add a filing: panel (LMIA application · job ad dates · positions); Remove a worker: panel with a preview of the cases kept |
+| **Reports** | KPI cards level 2; trend words ("No November records to compare") in muted 12; chart bars primary, wins primary-700 | tabs Overview · Sales · Cases · Money · Team, each with its own address (`/platform/reports/sales`) and its own scroll; badges none (nothing needs you here) | Custom period: pop-over with two date fields (G6) and Apply; Export: download (CSV, N4), message "Export ready · Download"; a tile's "?": pop-over with how it is counted |
+| **Complaints** (list) | overdue: needs-you bar + "Overdue"; open ones before closed ones | views are filters | Record a complaint: panel (From (client) · About (case) · Received · How (email, phone, letter) · What they said); Acknowledge: confirm "Acknowledge the complaint from Rohan Patel? An email goes to him." |
+| **Complaint panel** | level 3; status chip | none (sections) | Record the answer: in the panel, a section opens (Outcome · Letter (upload)); Close complaint: confirm "Close this complaint? It stays in the record." |
+| **Unmatched emails** | waiting rows plain; a suggested match shows "Sender matches Priya Raman" in the info tint | views are filters | File to…: panel (the email · record picker with suggestions first) primary "File here"; Ignore: message "Ignored · Undo" |
+| **Settings: Firm profile, Security, Data protection** | as in the tour list above | scroll-spy (drawn in the tour mockups) | as in the tour list above |
+| **Settings: Offices** | the head office card marked "Head office" in the info tint | none (one list) | Add an office: panel (Name · Address · Time zone, country first · Phone); Remove: confirm "Remove the Mississauga office? Its 12 clients move to Toronto." |
+| **Settings: Branding** | the live preview is level 2 beside the fields | scroll-spy (Logo · Colour · Sender · Client pages) | Upload logo: the file picker, then a crop panel; Reset colour: confirm |
+| **Settings: Advanced** | switches in rows, each with its effect in one line | scroll-spy (its groups) | Turn off a switch that affects clients: confirm naming the effect |
+| **Settings: Licences** | a licence expiring within 60 days: needs-you bar + days | none | Add a licence: panel (Person · Body · Number (masked after save) · Valid until); Change: same panel |
+| **Settings: Templates** | the selected template level 4 in its list | two-pane (list and editor), not tabs | New template: panel (Name · Kind); Delete: confirm "Delete 'Thanks for your enquiry'? Automatic messages using it switch to the default." |
+| **Settings: Automatic messages** | section headings 18/600 (G4); a message that is off shows "Off" in muted | scroll-spy (Cases · Leads and prospects · Bookings · Billing) | Change timings: panel per message (When · Template · Who gets it); a switch saves with message "Saved" |
+| **Settings: Connections** | connected: done tint + "Connected"; failing: error tint + "Reconnect" | none | Connect: the provider's sign-in in the same tab and back (P-993 N-rules); Disconnect: confirm naming what stops |
+| **Settings: Web form, Booking types, Retainer templates, Lead assignment** | as the Settings common rules | Web form: none (status, questions, preview); the others: none | Add a question / Add a booking type / New template / Add a rule: panels; Turn off the form: confirm "Turn off your web form? Visitors see 'This form is not taking enquiries'." |
+| **Settings: Import** | the running import's progress bar in primary; errors in the error tint per row | steps as sections with a stepper (Upload · Columns · Preview · Run), not tabs | Start an import: page flow (built); Undo import: confirm "Undo this import? Records worked on since stay." |
+| **Settings: Custom fields, Your data, Terms, Getting paid** | as the Settings common rules | none | Add a field: panel; Request an export: message "We'll email you when it is ready"; Connect (Getting paid): the provider's page in the same tab and back |
+| **My account: Profile, Licence, Availability, Video, Calendar, Email, Notifications, Help and support** | cards level 2; a missing setting (no calendar connected) shows the needs-you bar + "Connect your calendar" | none: each is its own page (they replace the view and make **no workspace tab**: shell F11) | Change password: panel; Add a passkey: the browser's own dialog; Copy Monday to all weekdays: message "Copied · Undo"; Connect calendar or email: the provider's sign-in, same tab and back; Raise a ticket: panel (Subject · What happened · Attach) |
+| **Public enquiry form, public booking page, pay page** | the firm's brand; level 2 card on white | none | Send / Book / Pay: in-page states, no overlays (a phone reads overlays badly); card refused: the provider's message in place |
 
 ## Mockups for this file
 The Film 1 and tour dialogs are drawn in `design/mockups/screens.html` and shot as `design/mockups/dialog-<name>-1440.png` (README Files). The record pages show the workspace tab row (G17), and the case and money pages show the badges and Next links (G11).
