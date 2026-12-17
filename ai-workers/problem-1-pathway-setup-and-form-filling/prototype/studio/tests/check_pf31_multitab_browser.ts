@@ -360,8 +360,13 @@ try {
   ok("B1 Sign out (answered 401) drops the person's drafts and tabs from this browser tab (a shared computer)", !(await kept()) && (await staffLists(pb)).length === 0, await pb.evaluate(() => Object.keys(sessionStorage)));
   ok("round 5: Sign out also empties the same person's other window and signs it out", await until(async () => !(await kept2()) && (await staffLists(pb2)).length === 0 && (await nameField(pb2).count()) === 0, 10_000), await pb2.evaluate(() => Object.keys(sessionStorage)));
   await pb2.close();
-  if (await pb.locator("[data-signed-in-elsewhere]").count()) await pb.getByRole("button", { name: "Sign in again here" }).click();
-  if (await pb.locator("[data-door-sign-in]").count()) await pb.locator("[data-door-sign-in]").first().click();   // SIGNIN-LANDING: from the front door
+  // SIGNIN-LANDING (R1.80): Sign out opens the front door (or /home, while the browser holds a sign-in mark, which shows
+  // why the session ended): whichever shows is followed to the card's stand-in.
+  for (let i = 0; i < 40 && !(await pb.locator("[data-stand-in-sign-in] input").count()); i++) {
+    if (await pb.locator("[data-signed-in-elsewhere]").count()) await pb.getByRole("button", { name: "Sign in again here" }).click();
+    else if (await pb.locator("[data-door-sign-in]").count()) await pb.locator("[data-door-sign-in]").first().click();
+    await pb.waitForTimeout(250);
+  }
   await formSignIn(sql("select email from platform_staff where actor_id = 'user-T' limit 1"));
   await pb.waitForTimeout(500);
   const seen = await nameField(pb).inputValue({ timeout: 2000 }).catch(() => "(no panel)");
