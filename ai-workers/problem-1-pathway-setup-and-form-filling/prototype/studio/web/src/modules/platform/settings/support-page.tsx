@@ -47,7 +47,7 @@ function ListBody() {
     <div className="mx-auto flex max-w-5xl flex-col gap-6">
       <header className="flex flex-wrap items-start justify-between gap-3">
         <div><h1 className="text-2xl font-semibold">Help & support</h1>
-          <p className="mt-1 text-sm text-text-muted">In Settings: Help & support. Ask us anything; we reply here.</p></div>
+          <p className="mt-1 text-sm text-text-muted">Ask us anything; we reply here.</p></div>
         {allowed ? <Button ref={opener} onClick={() => setRaising(true)} data-support-raise>Raise a ticket</Button> : null}
       </header>
       {refused(allowed) ?? (list.isError ? <Notice tone="danger" title="Could not load your tickets"><span data-support-error>{list.error instanceof StaffApiError ? list.error.message : "Please reload the page."}</span></Notice>
