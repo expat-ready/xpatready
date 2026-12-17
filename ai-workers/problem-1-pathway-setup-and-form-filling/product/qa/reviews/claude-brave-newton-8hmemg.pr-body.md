@@ -28,7 +28,7 @@ Proof on an isolated copy of this branch (`isolated.sh screens_soon 4594 start -
 ## Mutation
 Removing the `SIGNUP_NOT_SET_UP` branch in `send` brings back the red "Not sent" summary with the door's words and no note: SS1 stops at the note's wait and the check exits 1. Showing the note always: SS2's "no note shows on an open server" fails.
 
-## Completes
+## Part of (no Completes: line, R1.1 is not finished by this PR)
 Part of R1.1 (staging is shown to people): the sign-up page on a server without Cognito sign-up no longer shows an error. It does not open sign-up; PF-5cog does.
 
 Size: about 110 lines (app about 20, test about 85).
