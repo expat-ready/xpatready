@@ -68,6 +68,15 @@ Round 1, on dd300178d3. Reviewer verdict **Changes**: 3 Important, 3 Nit, 1 Pre-
 * Round 2, on 68169a91c7: **Approve**, 0 Important, 2 Nit. Both are kept for a follow-up, so that this approved head needs no round 3:
   * Nit 1: the page side of the card-return fix is proved by the browser walk and a source pattern, not by a committed rendered step. Follow-up: one DW4 step in `check_pf5s2_billing_browser.ts` with `onStripe: false`.
   * Nit 2: the audit line says "created" when an earlier customer is linked again. Follow-up: add `reused` to the detail and say "linked" in the summary.
+* CI after the Approve, on f4af8f27b9: pr-suites part 11 failed in `check_sa4_taxnum_browser.ts` ("the Owner reaches Add numbers by Tab"). The cause is this PR's: `canPortal` had come to mean "the Owner, and card payments set up", but the tax numbers section uses it to mean "the Owner". So with card payments off, the Owner lost Add numbers. Fixed in 60dc406512: the person's keys stay the person's, and only the Stripe buttons wait on card payments. `check_billing_no_customer` checks it too. Local runs, each exit 0:
+  * `check_sa4_taxnum_browser` 14/14 (it failed on f4af8f27b9, same step)
+  * `check_pf5s2_billing_browser` 55/55
+  * `check_pf16_plan_change_browser` 34/34
+  * `check_pf16_banner_browser` 29/29
+  * `check_adopt13_settings_hub_browser` 45/45
+  * `check_billing_no_customer` 27/27
+  
+  This head needs a fresh Approve.
 * Review Pre-existing 7 (`firms/signup.ts:371` "Sign in to finish starting your free trial."): out of this row (not a `NO_BILLING_ACCOUNT` caller). See the question below.
 
 ## Questions
