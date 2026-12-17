@@ -35,7 +35,7 @@ import { join } from "node:path";
 import { fakeAudit } from "../ports/audit.ts";
 import { runContract } from "../ports/contracts/contract.ts";
 import { mailboxPortContract, type MailboxHarness } from "../ports/contracts/mailbox-port.contract.ts";
-import { fakeMailbox, MAILBOX_SCOPES, type MailboxPort } from "../ports/mailbox.ts";
+import { fakeMailbox, MAILBOX_SCOPES, MailboxRefused, type MailboxPort } from "../ports/mailbox.ts";
 import { fakeNotifications, NOTIFICATION_KIND } from "../ports/notifications.ts";
 
 const STUDIO = join(import.meta.dirname, ".."), MIG = join(STUDIO, "prisma", "migrations");
@@ -61,7 +61,7 @@ async function gmailStandIn(client: { id: string; secret: string }) {
   const mail: { id: string; hid: number; rec: number; address: string; from: string; subject: string; text: string }[] = [];
   let hid = 5000, n = 0;
   /** Hostile answers on demand: a wider grant, or no refresh token. */
-  const grant = { extra: null as string | null, noRefresh: false };
+  const grant = { extra: null as string | null, noRefresh: false, omit: null as string | null };
   const rnd = () => `${(++n).toString(36)}${randomBytes(12).toString("base64url")}`;
   const issue = (address: string, kind: "access" | "refresh") => { const t = `ya29.standin-${kind}-${rnd()}`; tokens.set(t, { address, kind, live: true }); return t; };
   const body = (req: IncomingMessage) => new Promise<string>((done) => { let s = ""; req.on("data", (c) => (s += c)); req.on("end", () => done(s)); });
@@ -76,7 +76,7 @@ async function gmailStandIn(client: { id: string; secret: string }) {
         if (!c || c.used || c.redirect !== f.get("redirect_uri") || createHash("sha256").update(v).digest("base64url") !== c.challenge) return json(res, 400, { error: "invalid_grant" });
         c.used = true;
         return json(res, 200, { access_token: issue(c.address, "access"), ...(grant.noRefresh ? {} : { refresh_token: issue(c.address, "refresh") }), expires_in: 3599,
-          scope: [...MAILBOX_SCOPES.GOOGLE, ...(grant.extra ? [grant.extra] : [])].join(" "), token_type: "Bearer" });
+          scope: [...MAILBOX_SCOPES.GOOGLE.filter((s) => s !== grant.omit), ...(grant.extra ? [grant.extra] : [])].join(" "), token_type: "Bearer" });
       }
       if (f.get("grant_type") === "refresh_token") {
         const r = tokens.get(f.get("refresh_token") ?? "");
@@ -232,6 +232,12 @@ try {
       st.grant.extra = null; st.grant.noRefresh = true;
       const noRefresh = await refusedAll();
       st.grant.noRefresh = false;
+      // CONNECT-PARTIAL-GRANT: the send box left unticked on Google's page → its own refusal naming "send", every token revoked.
+      st.grant.omit = "https://www.googleapis.com/auth/gmail.send";
+      const k0 = await h.consent((await h.port.authUrl(who)).url, "info@firm-a.example"), live0 = st.liveTokens().length;
+      const unticked = await h.port.exchange(k0.code, k0.state).then(() => "connected", (e: unknown) => e instanceof MailboxRefused ? `${e.code}:${e.missing.join(",")}:${st.liveTokens().length - live0}` : String(e));
+      st.grant.omit = null;
+      ok("CONNECT-PARTIAL-GRANT fail: Google's grant without gmail.send → SCOPES_MISSING naming send (never PROVIDER_ERROR), no token left live", unticked === "SCOPES_MISSING:send:0", unticked);
       const plain = await refusedAll();
       ok("PF-19mc C10 fail: Google granting Drive too, or no refresh token → PROVIDER_ERROR, and no token from it left live", wide === "PROVIDER_ERROR:0" && noRefresh === "PROVIDER_ERROR:0", { wide, noRefresh });
       ok("PF-19mc C10 pass: the same exchange with the asked scopes and a refresh token connects", plain === "connected", plain);
@@ -279,7 +285,10 @@ try {
 
   const f = fakeMailbox(), audit = fakeAudit(), notes = fakeNotifications();
   let notifyCalls: { staffId: string; kind: string }[] = [];
-  const port: MailboxPort = { ...f, provider: f.provider, async exchange(c, s) { const g = await f.exchange(c, s); issued.push(g.tokens.access_token, g.tokens.refresh_token); return g; },
+  let untickNext: string[] | null = null;   // CONNECT-PARTIAL-GRANT: the next exchange answers as Gmail's adapter does for unticked boxes
+  const port: MailboxPort = { ...f, provider: f.provider, async exchange(c, s) {
+      if (untickNext) { const m = untickNext; untickNext = null; await f.exchange(c, s); throw new MailboxRefused("SCOPES_MISSING", "Email access was not fully allowed.", m); }
+      const g = await f.exchange(c, s); issued.push(g.tokens.access_token, g.tokens.refresh_token); return g; },
     async refresh(t) { const n = await f.refresh(t); issued.push(n.access_token); return n; } };
   const conns = new MailboxConnections({ db: new Db(), port, box: () => box, audit: audit as never,
     notifications: { async notify(tx: unknown, r: { staffId: string }, kind: never, item: never) { notifyCalls.push({ staffId: r.staffId, kind }); await notes.notify(tx, r, kind, item); } } as never });
@@ -343,6 +352,27 @@ try {
   const bList = await call("GET", "/api/platform/mailboxes", B_OWNER), bCheck = await call("POST", `/api/platform/mailboxes/${MB1}/check`, B_OWNER), bOff = await call("POST", `/api/platform/mailboxes/${MB1}/disconnect`, B_OWNER);
   ok("PF-19mc C3 pass: firm A's callback attached the mailbox to firm A only: firm B's Owner lists none, and checking or disconnecting A's id answers 404",
     rows(B.id) === 0 && bList.body.firm?.length === 0 && bCheck.status === 404 && bOff.status === 404, { b: bList.body, bCheck: bCheck.status, bOff: bOff.status });
+
+  // ------------------------------------- CONNECT-PARTIAL-GRANT: nothing ticked on Google's page, or some boxes left unticked
+  {
+    const beforeG = rows(A.id);
+    const url0 = await startUrl(OWNER, "FIRM"), st0 = new URL(url0).searchParams.get("state")!;
+    const none = await call("GET", `/api/public/mailbox/callback?${new URLSearchParams({ error: "access_denied", state: st0 })}`, undefined, undefined, browserOf.get(st0));
+    ok("CONNECT-PARTIAL-GRANT fail: nothing ticked (Google answers access_denied) on a firm mailbox → not connected, no-permission, back on Settings → Connections (where Try again connects a firm mailbox); nothing stored",
+      none.status === 303 && none.location.startsWith(`${APP_URL}/platform/connections?`) && outcome(none.location).mailbox === "not-connected" && outcome(none.location).reason === "no-permission" && outcome(none.location).kind === "firm" && rows(A.id) === beforeG, none.location);
+    const cU = f.consent(await startUrl(OWNER, "FIRM"), "unticked@firm-a.example");
+    untickNext = ["send"];
+    const some = await back(cU);
+    ok("CONNECT-PARTIAL-GRANT fail: the send box left unticked → not connected, permissions-missing, missing=send, on Settings → Connections; nothing stored",
+      outcome(some.location).mailbox === "not-connected" && outcome(some.location).reason === "permissions-missing" && outcome(some.location).missing === "send" && some.location.startsWith(`${APP_URL}/platform/connections?`) && rows(A.id) === beforeG, some.location);
+    const url1 = await startUrl(OWNER, "FIRM"), st1 = new URL(url1).searchParams.get("state")!;
+    const other = await call("GET", `/api/public/mailbox/callback?${new URLSearchParams({ error: "server_error", state: st1 })}`, undefined, undefined, browserOf.get(st1));
+    ok("CONNECT-PARTIAL-GRANT (review r1 nit 9): another provider error on a firm consent → cancelled, back on Settings → Connections (kind firm), nothing stored",
+      outcome(other.location).reason === "cancelled" && outcome(other.location).kind === "firm" && other.location.startsWith(`${APP_URL}/platform/connections?`) && rows(A.id) === beforeG, other.location);
+    const forgedMissing = await call("GET", `/api/public/mailbox/callback?${new URLSearchParams({ error: "access_denied", state: "forged-state-xyz" })}`);
+    ok("CONNECT-PARTIAL-GRANT: a made-up state with access_denied stays link-not-valid on My account → Email (the role comes only from this browser's own consent)",
+      outcome(forgedMissing.location).reason === "link-not-valid" && forgedMissing.location.startsWith(`${APP_URL}/account/email?`), forgedMissing.location);
+  }
 
   // ---------------------------------------------------------------------- C4: a failed probe → not Connected
   const c4 = f.consent(await startUrl(OWNER, "PERSONAL"), "owner@firm-a.example");

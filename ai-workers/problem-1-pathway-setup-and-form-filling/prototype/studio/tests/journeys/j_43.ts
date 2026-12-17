@@ -84,7 +84,7 @@ try {
   const st0 = String(u0.body?.url ?? "").split("state=")[1] ?? "";
   const cancel = await fetch(`${BASE}/api/public/fake-calendar/consent/cancel?state=${st0}`, { method: "POST", redirect: "manual" });
   const back0 = await fetch(new URL(cancel.headers.get("location") ?? "/", BASE), { redirect: "manual" });
-  ok("R1.43 W (J-C3): an abandoned sign-in comes back as not connected and stores nothing", cancel.status === 303 && /calendar=not-connected/.test(back0.headers.get("location") ?? "") && sql(`select count(*) from fo_calendar_connection where firm_id = '${A}'`) === "0", { cancel: cancel.status, back: back0.headers.get("location") });
+  ok("R1.43 W (J-C3): an abandoned sign-in comes back as not connected and stores nothing", cancel.status === 303 && /calendar=no-permission/.test(back0.headers.get("location") ?? "") && sql(`select count(*) from fo_calendar_connection where firm_id = '${A}'`) === "0", { cancel: cancel.status, back: back0.headers.get("location") });
 
   const browser = await chromium.launch(launchLib.chromiumOptions({ headless: !process.env.HEADED, slowMo: process.env.HEADED ? 150 : 0 }));   // LR-183: the one launch rule
   try {
