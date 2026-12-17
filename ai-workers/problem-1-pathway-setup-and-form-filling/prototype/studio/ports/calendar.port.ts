@@ -106,7 +106,8 @@ export type CalendarRefusedCode = "STATE_INVALID" | "CODE_USED" | "REVOKED" | "T
   | "SCOPES_MISSING";
 /** A call the provider (or the adapter) refused. The message never holds a token, a code or a provider's raw reply. */
 export class CalendarRefused extends Error {
-  constructor(readonly code: CalendarRefusedCode, message: string) { super(message); this.name = "CalendarRefused"; }
+  /** CONNECT-PARTIAL-GRANT: with SCOPES_MISSING, the short words of the permissions left unticked (the adapter's own list). */
+  constructor(readonly code: CalendarRefusedCode, message: string, readonly missing: readonly string[] = []) { super(message); this.name = "CalendarRefused"; }
 }
 
 /** The health a refusal means (AG-4-43): revoked → FAILED; no answer in time → DEGRADED; anything else leaves it as it was. */
