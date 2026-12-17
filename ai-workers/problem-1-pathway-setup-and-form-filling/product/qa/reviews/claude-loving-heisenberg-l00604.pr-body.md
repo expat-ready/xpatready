@@ -38,10 +38,9 @@ Skipped or dropped (for qa and the tech lead):
 * QA-443, QA-406, QA-248: need a cited list (provinces, P-170) or a founder decision, not a check.
 * Pool: 10 to 15 was the aim; after lanes A to G and the open PRs' files, 4 rows of this kind were free, still failing and fixable in a Minor's size (2 of them in part), and 5 more are already fixed on main for qa's retest.
 
-## Hand-over (17 Dec ~11:5x IST; PAUSED until Film 1, founder P-1065, Lead 8)
-* **State:** main merged in at da6199e656 (GitHub showed a conflict in `providers-panel.tsx`: QA-334 was already fixed on main by bulk lane H #7485, so main's file was kept and this PR's QA-334 check removed; see above). On the merged head, `run-suites.sh --only` exit 0: check_a24_2_case_list_browser 39/39, check_c45_supplies_release 10/10, check_c75_findings_api 55/55, check_qa232_supplies_source 14/14, check_qa279_open_case_errors 3/3, check_qa365_reason_words 8/8, check_c45_supplies_browser 29/29, check_minor_batch_h_browser 35/35; typecheck no new errors. The PR is a draft; the last Approve (9554a51d88) is before the merge, so it no longer names the head; no Reviewer line is posted (the lane hook leaves gate lines to the tech lead, P-911).
-* **Next step (after the 15:00 IST account switch):** a fresh reviewer on the merged head (diff since 9554a51d88: the merge of main, the QA-334 removal and this body), then the tech lead posts its verdict line from `claude-loving-heisenberg-l00604.pr-comments.md`; #7484 stays a draft until lane I's turn in BULK-ORDER (6th). If main conflicts again first, merge main (no rebase) and re-run the suites above.
-* No check-in or PR watch is left running from this session.
+## Hand-over (finisher F5, founder full-power run, 17 Dec 15:45 IST)
+* **State:** main merged in again at 5d8ff2126f (clean, no conflict; main touched none of this PR's files since da6199e656). Every check below was re-run on that merged head. The last Approve (9554a51d88) predates both merges, so a fresh reviewer (no earlier round on this PR) reviews the whole head; its line is under "Review".
+* **Next step:** the ready opener (P-1018) and the tech lead's gate lines (`claude-loving-heisenberg-l00604.pr-comments.md`, P-911); nothing is marked ready by hand.
 
 ## Done when; stop after 3 tries
 * Each row's check above exits 0 here and fails on main's code.
@@ -61,12 +60,22 @@ Why: open Minor rows of one kind (validation people meet on a form), the founder
 What could break: acknowledging, waiving or dismissing a finding with a reason of only punctuation (now refused, by design); Send on "Change the facts it supplies…"; Open a case's errors.
 
 ## Checks and results
-All on this cloud lane's own copies (never :4400), live AI off, 17 Dec.
-* Each fix's check fails without it and passes with it (table above; "before" runs on main 492972bc0c's files).
-* `run-suites.sh --only` on the touched areas, 9 suites (findings.ts in contracts makes `--changed` pick every suite; these were picked by the routes and screens they exercise; the PR's GitHub check runs the rest), on 9160c5b0f4 + round 1's edits: check_a24_2_case_list_browser 39/39 (Open a case), check_c45_supplies_release 10/10, check_c45_supplies_browser 29/29 (the supplies panel, Send), check_c75_findings_api 55/55 (acknowledge, waive, dismiss), check_m3s4_blocking_api 20/20 (waivers), check_qa232_supplies_source 14/14, check_qa279_open_case_errors 3/3, check_qa334_providers_reason 4/4, check_qa365_reason_words 8/8: exit 0.
-* On the round 1 head 7398fac6ba, the supplies ones again: check_c45_supplies_release 10/10, check_qa232_supplies_source 14/14, check_b112_merge_supplies_browser 7/7, check_c45_supplies_browser 29/29: exit 0.
-* `npm run typecheck`: no new type errors (15 known, 0 new; round 1's first form of supplies-source.ts had one, fixed in 7398fac6ba). `count-any.mjs --against origin/main`: 413, the same as the base. `graph.mjs --check`: G1 0, G2 0.
+All on this cloud lane's own copies (never :4400), live AI off, 17 Dec, on the merged head 5d8ff2126f (finisher F5).
+
+**Proof per QA row** (each check run on main 00f07e28a8 with the PR's check copied in, and on this head):
+
+| Row | Check | On main | On this head |
+|---|---|---|---|
+| QA-365 | `check_qa365_reason_words.ts` | exit 1, 4 passed 4 failed ("...", "---", "- - - -" accepted as reasons) | exit 0, 8 passed 0 failed |
+| QA-232 | `check_qa232_supplies_source.ts` | exit 1: `web/src/pages/supplies-source.ts` does not exist on main (no Source check before Send; the refusal comes only after Send, at the panel's foot) | exit 0, 14 passed 0 failed |
+| QA-279 (part 1) | `check_qa279_open_case_errors.ts` | exit 1, 1 passed 2 failed (the name's and the client login's refusals do not clear on change) | exit 0, 3 passed 0 failed |
+| QA-334 (reason part) | `check_minor_batch_h_browser.cjs` (main's, #7485) | fixed on main by bulk lane H; this PR no longer changes it | not in this PR |
+
+* Mutation (QA-365): `.refine((x) => /[\p{L}\p{N}]/u.test(x), …)` made `.refine((x) => true, …)` → `check_qa365_reason_words.ts` exit 1, 4 passed 4 failed; restored → 8/8.
+* `run-suites.sh --only` on the touched areas, 10 suites (findings.ts in contracts makes `--changed` pick every suite; the PR's GitHub check runs the rest), exit 0: check_a24_2_case_list_browser 39/39 (Open a case), check_c45_supplies_release 10/10, check_c45_supplies_browser 29/29 (the supplies panel, Send), check_b112_merge_supplies_browser 7/7, check_c75_findings_api 55/55 and check_c75_findings_browser 28/28 (acknowledge, waive, dismiss), check_m3s4_blocking_api 20/20 (waivers), check_qa232_supplies_source 14/14, check_qa279_open_case_errors 3/3, check_qa365_reason_words 8/8.
+* `npm run typecheck`: PASS, no new type errors (api 15 known, 0 new; web 0). `count-any.mjs --against origin/main`: 413, the same as the base. `graph.mjs --check`: exit 0, G1 0, G2 0.
 * Walk: the supplies panel's Send and the Open a case dialog are walked by check_c45_supplies_browser and check_a24_2_case_list_browser at their sizes; no new screen.
+* Earlier runs (9160c5b0f4, 7398fac6ba, da6199e656): the same suites, exit 0 (git history of this file).
 
 ## Review
 * Round 1 (`9160c5b0f40f231fc3b4278fa37fcde4eebb29ee`): **Changes**, 1 Important, 3 Nit, 1 Pre-existing (`qa/reviews/claude-loving-heisenberg-l00604.review.md`).
