@@ -30,6 +30,8 @@ function MyCalendar() {
   const disconnectBtn = React.useRef<HTMLButtonElement>(null);
   // Break m1 (round 1): only the words the callback sends (WORDS.back) are read (an own key: "__proto__" is nothing).
   const backWord = params.get("calendar"), back = backWord && Object.hasOwn(WORDS.back, backWord) ? backWord : null;
+  // CONNECT-PARTIAL-GRANT: the permissions left unticked, by the callback's own words only (anything else is ignored).
+  const missing = back === "partial" ? (params.get("missing") ?? "").split(",").filter((w) => Object.hasOwn(WORDS.missing, w)) : [];
   // FO-3s6-FOCUS (QA-907): Dismiss's focus move runs in the same commit that takes the notice away (a layout effect,
   // before the browser paints), never a frame later: in between, the focus sat on the page body (CI, a slow runner).
   const refocus = React.useRef(false);
@@ -78,13 +80,18 @@ function MyCalendar() {
 
   // FO-3s6: Dismiss takes the notice away and puts the focus on the next action (Connect or Reconnect), else the section's
   // heading, else the section itself (calendar not available; break r1 m2), never on nothing (WCAG 2.4.3).
-  const dismissBack = () => { refocus.current = true; params.delete("calendar"); setParams(params, { replace: true }); };
+  const dismissBack = () => { refocus.current = true; params.delete("calendar"); params.delete("missing"); setParams(params, { replace: true }); };
+  // CONNECT-PARTIAL-GRANT: a sign-in that did not connect offers Try again (the same provider's page, every box to tick).
+  const retry = back && back !== "connected" && v.available && !v.connected && v.providers.length ? v.providers[0]! : null;
 
   return (
     <div id="cal-root" tabIndex={-1} className="flex max-w-2xl flex-col gap-6 rounded-lg outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50">
       {back ? (
-        <Notice tone={back === "connected" ? "ok" : "warn"} action={<Button variant="outline" onClick={dismissBack}>Dismiss</Button>}>
+        <Notice tone={back === "connected" ? "ok" : "warn"} action={<div className="flex shrink-0 gap-2">
+          {retry ? <Button busy={busy === "connect"} disabled={!!busy} onClick={() => void connect(retry)} data-calendar-try-again>{WORDS.tryAgain}</Button> : null}
+          <Button variant="outline" onClick={dismissBack} data-calendar-dismiss>Dismiss</Button></div>}>
           <span role="status" data-calendar-back={back}>{WORDS.back[back]}</span>
+          {missing.length ? <span className="mt-1 block" data-calendar-missing>{WORDS.missingLead} {missing.map((w) => WORDS.missing[w]).join("; ")}.</span> : null}
         </Notice>
       ) : null}
       {problem ? <Notice tone="danger" title="Not done"><span data-calendar-problem>{problem}</span></Notice> : null}
