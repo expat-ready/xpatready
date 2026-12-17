@@ -129,7 +129,7 @@ const LINES = [...SAMPLE.facts.reduce((m, f) => { const k = `${f.source}|${f.quo
   await p.locator("[data-try-missing] input[type=checkbox]").first().click();
   await p.locator("[data-missing-note]").waitFor({ timeout: 60000 });
   const n1 = await n();
-  ok("Preview, tried as missing: its 9 answers are asked instead (Preview only, said in words)", n1 === n0 + 9 && /document reader \(M3\)/.test(await p.locator("[data-missing-note]").innerText()), { before: n0, after: n1 });
+  ok("Preview, tried as missing: its 9 answers are asked instead (Preview only, said in words)", n1 === n0 + 9 && /comes with the document reader/.test(await p.locator("[data-missing-note]").innerText())   /* QA-435: no "(M3)" on screen */, { before: n0, after: n1 });
   await shot("17-preview-missing", true); await axe("Preview, tried as missing");
   await p.locator("[data-try-missing] input[type=checkbox]").first().click();
   await p.waitForFunction((x) => new RegExp(`Client questionnaire · ${x} of`).test(document.querySelector("[data-set='sqr']")?.textContent ?? ""), n0, { timeout: 60000 });

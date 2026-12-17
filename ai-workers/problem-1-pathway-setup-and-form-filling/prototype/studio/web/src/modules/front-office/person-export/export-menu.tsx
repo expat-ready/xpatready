@@ -19,7 +19,7 @@ type Scope = {
   open: (mode: DialogMode) => void; moreRef: React.RefObject<HTMLButtonElement | null>; markExpired: (id: string) => void;
 };
 const Ctx = React.createContext<Scope | null>(null);
-const ITEM = "flex min-h-9 cursor-pointer items-center rounded-md px-2 text-sm outline-none data-[highlighted]:bg-text/5";
+const ITEM = "flex min-h-9 cursor-pointer items-center rounded-lg px-2 text-sm outline-none data-[highlighted]:bg-text/5";
 
 export function PersonExportScope({ personId, name, number, possibleMatch = null, children }: { personId: string | null; name: string; number: string; possibleMatch?: string | null; children: React.ReactNode }) {
   const { offer, problem } = useOffer(personId);

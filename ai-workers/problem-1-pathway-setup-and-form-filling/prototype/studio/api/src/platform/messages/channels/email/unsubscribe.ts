@@ -13,6 +13,7 @@ import type { ConsentPort } from "../../../../../../ports/consent.ts";
 import type { Rendered } from "../../../../../../ports/messages.ts";
 import type { Secret } from "../../../config/secret.ts";
 import { enterFirm, firmScope } from "../../../firm-scope.ts";
+import { unsubscribedAddressRef } from "../../consent/consent-store.ts";
 
 type Tx = Prisma.TransactionClient;
 export const UNSUBSCRIBE_PATH = "/api/public/unsubscribe";
@@ -85,12 +86,12 @@ export class Unsubscribe {
     if (!ids) return null;
     const { firmId } = firmScope(ids.firmId);
     enterFirm(firmId);   // PF-12: the sealed token names the firm; the door runs as it (no bypass needed)
-    const row = await db.msgOutbox.findFirst({ where: firmScope(firmId, { id: ids.outboxId, channel: "EMAIL" as const, class: { in: ["MARKETING" as const, "SERVICE" as const] }, state: { in: ["SENT" as const, "DELIVERED" as const, "BOUNCED" as const] } }), select: { id: true, subjectKind: true, subjectId: true } });
+    const row = await db.msgOutbox.findFirst({ where: firmScope(firmId, { id: ids.outboxId, channel: "EMAIL" as const, class: { in: ["MARKETING" as const, "SERVICE" as const] }, state: { in: ["SENT" as const, "DELIVERED" as const, "BOUNCED" as const] } }), select: { id: true, subjectKind: true, subjectId: true, address: true } });
     if (!row?.subjectKind || !row.subjectId) return null;
     const by = `system:unsubscribe:${row.id}`;
     if (await db.msgConsentWithdrawal.findFirst({ where: firmScope(firmId, { withdrawnBy: by }), select: { id: true } })) return null;   // used before
     const firm = await db.platformFirm.findUnique({ where: { id: firmId }, select: { operatingName: true } });
-    return { firmId, subject: { kind: row.subjectKind, id: row.subjectId }, by, firmName: firm?.operatingName ?? "the firm" };
+    return { firmId, subject: { kind: row.subjectKind, id: row.subjectId }, by, address: row.address, firmName: firm?.operatingName ?? "the firm" };
   }
 
   /** GET: the page with the one button (records nothing). */
@@ -110,7 +111,8 @@ export class Unsubscribe {
       await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`msg_unsubscribe:${ids.outboxId}`}))`;   // two clicks at once: one withdrawal
       const f = await this.find(tx, token);
       if (!f) return null;
-      await this.d.consent.withdraw(tx, { firmId: f.firmId, subject: f.subject, channel: "EMAIL", purpose: "MARKETING", via: "UNSUBSCRIBE", by: f.by });
+      // QA-626: the address's mark goes on the withdrawal, so the address-wide stop outlives the message row.
+      await this.d.consent.withdraw(tx, { firmId: f.firmId, subject: f.subject, channel: "EMAIL", purpose: "MARKETING", via: "UNSUBSCRIBE", by: f.by, sourceRef: await unsubscribedAddressRef(f.address) });
       return f.firmName;
     });
     return done === null ? null : page("You are unsubscribed", `<p>${esc(done)} will not send you marketing email any more. Messages about your own file, and any WhatsApp choices you made, stay as they are.</p>`);

@@ -63,7 +63,8 @@ export type ReadinessInputs = {
   /** Each form item's signing steps done (C8.1): a scan received means signed. */
   scanned: (item: string) => boolean;
   /** The edition each form is filed on (the release's), by form number and channel. */
-  editionOf: (form: string, channel: string) => string | null;
+  /** QA-1241: `filing` so a filing recorded as submitted reads the edition of the release it was filed on. */
+  editionOf: (form: string, channel: string, filing?: string) => string | null;
   /** C7.7 (BR-9): the boxes the newest copy of a form leaves "To write by hand", in the copy's own words. Left out: none. */
   byHand?: (form: string, subject: string) => { copy: string; box: string; label: string; why: string; caption?: string | null }[];
   /** B162: the form's newest copy for filing for this person, on any release of the case: none, older than today's facts
@@ -154,7 +155,7 @@ export async function readinessOfCase(db: Db, x: ReadinessInputs): Promise<(Read
   const caseSubject = openChecks.length ? (await db.caseParticipant.findFirst({ where: { caseId: x.caseId, role: "case", subject: { stage: { state: "CURRENT" } } }, select: { subjectId: true } }))?.subjectId ?? null : null;
   const lines = x.documents.length ? await db.checklistLine.findMany({ where: { caseId: x.caseId, stage: { state: "CURRENT" } }, select: { subjectId: true, documentType: true, state: true } }) : [];
   // P-151 (1): the newest accepted-until row of each edition the case's forms are filed on.
-  const labels = [...new Set(x.forms.map((f) => x.editionOf(f.form, f.channel)).filter((l): l is string => !!l))];
+  const labels = [...new Set(x.forms.map((f) => x.editionOf(f.form, f.channel, f.filing)).filter((l): l is string => !!l))];
   const editions = labels.length ? await db.formEdition.findMany({ where: { workspaceId: x.workspaceId, editionLabel: { in: labels } }, select: { id: true, editionLabel: true, acceptedUntil: { orderBy: [{ setAt: "desc" }, { id: "desc" }], take: 1 } } }) : [];
   const untilOf = new Map(editions.map((e) => [e.editionLabel, e.acceptedUntil[0]?.acceptedUntil ? e.acceptedUntil[0].acceptedUntil.toISOString().slice(0, 10) : null]));
   const lineState = new Map(lines.map((l) => [`${l.subjectId}|${l.documentType}`, l.state]));
@@ -170,7 +171,7 @@ export async function readinessOfCase(db: Db, x: ReadinessInputs): Promise<(Read
       // never skipped by passing "whether it applies".
       if (f.state === "cannot_start") return { item: f.id, form: f.form, subject: f.subject, person: f.person, channel: f.channel, needsValidate: x.barcode(f.form), validatedCurrent: x.validatedCurrent(f.form, f.subject), signature: "TYPED_NAME", signed: false, edition: null,
         readiness: { ready: false, missing: [{ fact: `applies:${f.form}`, label: `whether ${f.form} applies (${(f.reason ?? "it waits for an answer").replace(/\.$/, "")})`, about: f.person, reason: "not answered" }] }, owesFact: { [`applies:${f.form}`]: "staff" } } satisfies FormItem;
-      const label = x.editionOf(f.form, f.channel), until = label ? untilOf.get(label) ?? null : null;
+      const label = x.editionOf(f.form, f.channel, f.filing), until = label ? untilOf.get(label) ?? null : null;
       const facts = x.factsOf(f.form, f.subject);
       // B107 (QA-300): who owes a fact is told by the fact's own subject (a fact about the representative is the firm's, never
       // the client's); a fact missing for two people on one form is the client's if either owes it.

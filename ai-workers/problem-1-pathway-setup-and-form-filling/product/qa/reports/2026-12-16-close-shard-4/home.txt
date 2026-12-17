@@ -1,0 +1,114 @@
+URL http://localhost:4474/home?recording
+TITLE ExpatReady
+
+Sample data · The people, firms, cases and prices here are made up, and nothing is a real application. Official values show their source.
+
+Sample immigration firm
+
+Find a person, company or file
+/
+
+?
+Elena Marchetti
+Sign out
+
+Work
+
+Home
+Tasks
+Leads
+Prospects
+Bookings
+Reports
+Complaints
+
+Clients and cases
+
+Clients
+Cases
+Unmatched
+
+Firm
+
+Settings
+Web form
+
+My account
+
+Profile
+Licence
+Availability
+Video
+Calendar
+Email
+Notifications
+Help & support
+
+Demo · public pages
+
+Public booking page
+Pricing
+Work
+›
+Home
+Home
+Get your firm ready
+
+2 of 7 done
+
+Add your logo and colour
+
+Client pages and emails show your firm's look.
+
+Invite your team Done
+
+Send each colleague an invitation with their role.
+
+Set your hours
+
+Clients can book you only inside your weekly hours.
+
+Turn on your web enquiry form
+
+Enquiries from your website arrive as new leads.
+
+Upload your retainer template Done
+
+Each new client signs your own retainer.
+
+Import your clients
+
+Bring your clients and open matters from a spreadsheet (CSV).
+
+Set up billing
+
+Pay for your plan and finish what Plan and billing asks for, such as your business address.
+
+Needs you
+?
+
+Nothing needs you right now.
+
+Deadline reminders on your cases show here when in-app reminders are on in your notification settings.
+
+Bookings today
+
+2 bookings today · Open the calendar
+
+08:00–08:30
+Mei Zhang · Introductory consultation · Video call
+09:30–10:00
+Daniel Haddad · Introductory consultation · Phone call
+
+Times in America/Toronto.
+
+My Tasks
+
+2 due today or overdue · see all
+
+Check the study permit document list with Lucas Moreau
+16 Dec, 23:59 · Medium
+Send the retainer to the Okafor family
+16 Dec, 23:59 · High
+
+Times in Toronto time.

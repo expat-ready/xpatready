@@ -2,14 +2,15 @@
 // of the firm's lead messages with whose wording each uses, and one message's editor: a plain text box for the subject
 // and the body (row 46: not a rich editor), fields put in only from the "Insert field" list, and a live preview beside it
 // with the Sample lead or a real lead the person may open. Owner and Admin publish (a new version, used when the message
-// is sent); every other role reads it. Values in the preview are drawn as text, never as markup.
+// is sent); every other role reads it. Values in the preview are drawn as text, never as markup. SA5-CASE-FIELDS: case
+// messages are listed apart and preview with the Sample case or a real case in the person's case scope.
 import * as React from "react";
 import { Link, useParams } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Button, Field, Input, Notice, Pill, Select, Table, Textarea } from "@/components/ui/controls";
 import { PlatformFrame, usePlatformStaff } from "../../frame";
 import { staffApi, StaffApiError, useStaffToken } from "../../session";
-import { insertField, Preview, Published, Records, Template, TemplateList, TEMPLATES_KEY, whose, type Part } from "./contract";
+import { insertField, Preview, Published, RECORD_WORDS, Records, Template, TemplateList, TEMPLATES_KEY, whose, type Part, type RecordType } from "./contract";
 import { whenSure } from "@/components/ui/confirm-dialog";   // IR-15: the app's own confirm, not window.confirm
 
 const words = (e: unknown, fallback: string) => (e instanceof StaffApiError ? e.message : fallback);
@@ -22,7 +23,7 @@ function ListBody() {
   const me = usePlatformStaff(), token = useStaffToken(), allowed = me.keys.includes(TEMPLATES_KEY);
   const [q, setQ] = React.useState("");
   const list = useQuery({ queryKey: ["pf", "templates", token], enabled: !!token && allowed, retry: false, queryFn: async () => TemplateList.parse(await staffApi("/platform/templates")) });
-  const header = <Header title="Templates" line="The wording your firm sends. Fields such as the lead's name fill in from the record when a message is sent." />;
+  const header = <Header title="Templates" line="The wording your firm sends. Fields such as a lead's or client's name fill in from the record when a message is sent." />;
   if (!allowed) return <div className="mx-auto flex max-w-5xl flex-col gap-4">{header}<Notice tone="info" title="Not available"><span data-templates-refused>Your role does not include seeing the firm's templates.</span></Notice></div>;
   if (list.error) return <div className="mx-auto flex max-w-5xl flex-col gap-4">{header}<Notice tone="danger" title="Could not load the templates"><span data-templates-error>{words(list.error, "Please reload the page.")}</span></Notice></div>;
   if (!list.data) return <div className="mx-auto flex max-w-5xl flex-col gap-4">{header}<p role="status" className="text-sm text-text-muted" data-loading>Loading the templates…</p></div>;
@@ -31,10 +32,12 @@ function ListBody() {
     <div className="mx-auto flex max-w-5xl flex-col gap-4">
       {header}
       <div className="max-w-sm"><Field label="Search by name"><Input type="search" value={q} onChange={(e) => setQ(e.target.value)} data-templates-search /></Field></div>
-      <h2 className="text-lg font-semibold">Lead messages</h2>
-      {shown.length === 0 ? <p className="text-sm text-text-muted" data-templates-none>No template matches “{q.trim()}”.</p> : (
-        <Table label="Lead messages" head={["Name", "Kind", "Sent to", "Whose wording", ""]}>
-          {shown.map((t) => (
+      {shown.length === 0 ? <p className="text-sm text-text-muted" data-templates-none>No template matches “{q.trim()}”.</p> : (["lead", "case"] as RecordType[]).map((type) => {
+        const rows = shown.filter((t) => t.recordType === type);
+        return rows.length === 0 ? null : <div key={type} className="flex flex-col gap-4" data-templates-group={type}>
+        <h2 className="text-lg font-semibold">{RECORD_WORDS[type].list}</h2>
+        <Table label={RECORD_WORDS[type].list} head={["Name", "Kind", "Sent to", "Whose wording", ""]}>
+          {rows.map((t) => (
             <tr key={t.key} data-template-row={t.key}>
               <td className="font-medium">{t.name}</td>
               <td>{t.list}</td>
@@ -44,7 +47,8 @@ function ListBody() {
             </tr>
           ))}
         </Table>
-      )}
+        </div>;
+      })}
       <p className="text-xs text-text-muted">Starter wording from ExpatReady is Sample: read it before your firm uses it.</p>
     </div>
   );
@@ -65,36 +69,39 @@ function useDebounced<T>(v: T, ms: number) {
 }
 
 function PreviewPane({ t, subject, body }: { t: Template; subject: string; body: string }) {
-  const me = usePlatformStaff(), token = useStaffToken(), canLeads = me.keys.includes("agent/prospect:show");
-  const [lead, setLead] = React.useState<{ id: string; label: string } | null>(null), [q, setQ] = React.useState("");
-  const asked = useDebounced({ subject, body, leadId: lead?.id }, 250), find = useDebounced(q.trim(), 250);
+  const me = usePlatformStaff(), token = useStaffToken(), isCase = t.recordType === "case", w = RECORD_WORDS[t.recordType];
+  // A lead needs the lead read key; a case list is the person's own case scope (empty without one), so it is offered to all.
+  const canPick = isCase || me.keys.includes("agent/prospect:show");
+  const [lead, setLead] = React.useState<{ id: string; label: string; number?: string } | null>(null), [q, setQ] = React.useState("");
+  const asked = useDebounced({ subject, body, ...(lead ? (isCase ? { caseId: lead.id } : { leadId: lead.id }) : {}) }, 250), find = useDebounced(q.trim(), 250);
   const preview = useQuery({ queryKey: ["pf", "templates", "preview", t.key, asked, token], enabled: !!token && t.canPreview, retry: false, placeholderData: (p) => p,
     queryFn: async () => Preview.parse(await staffApi(`/platform/templates/${encodeURIComponent(t.key)}/preview`, { method: "POST", json: asked })) });
-  const found = useQuery({ queryKey: ["pf", "templates", "records", find, token], enabled: !!token && t.canPreview && canLeads && find.length > 0, retry: false,
-    queryFn: async () => Records.parse(await staffApi(`/platform/templates/records?q=${encodeURIComponent(find)}`)) });
+  const found = useQuery({ queryKey: ["pf", "templates", "records", t.recordType, find, token], enabled: !!token && t.canPreview && canPick && find.length > 0, retry: false,
+    queryFn: async () => Records.parse(await staffApi(`/platform/templates/records${isCase ? "/cases" : ""}?q=${encodeURIComponent(find)}`)) });
   if (!t.canPreview) return <Notice tone="info" title="Preview"><span data-preview-refused>Your role does not include previewing templates.</span></Notice>;
   const p = preview.data;
   return (
     <section aria-labelledby="preview-h" className="flex flex-col gap-3 rounded-xl border border-border bg-surface-raised p-4" data-preview>
       <h2 id="preview-h" className="text-lg font-semibold">Preview</h2>
       <div className="flex flex-col gap-2">
-        <p className="text-sm" data-preview-record>Shown as <strong>{lead ? lead.label : "the Sample lead"}</strong> would receive it{lead ? null : " (made-up details)"}.</p>
-        {lead ? <div><Button type="button" variant="outline" size="sm" onClick={() => setLead(null)} data-preview-sample>Use the Sample lead</Button></div> : null}
-        {canLeads ? (
+        <p className="text-sm" data-preview-record>Shown as <strong>{lead ? lead.label : w.sample}</strong> would receive it{lead ? null : " (made-up details)"}.</p>
+        {lead ? <div><Button type="button" variant="outline" size="sm" onClick={() => setLead(null)} data-preview-sample>Use {w.sample}</Button></div> : null}
+        {canPick ? (
           <>
-            <Field label="Preview with a real lead" hint="Type a name or lead number; only leads you may open are listed.">
+            <Field label={`Preview with a real ${w.one}`} hint={`Type a name or ${w.number}; only ${w.one}s you may open are listed.`}>
               <Input type="search" value={q} onChange={(e) => setQ(e.target.value)} autoComplete="off" data-preview-find />
             </Field>
             {find && found.data ? (found.data.records.length ? (
-              <ul className="flex flex-col gap-1" aria-label="Leads found" data-preview-found>
+              <ul className="flex flex-col gap-1" aria-label={w.find} data-preview-found>
                 {found.data.records.map((r) => <li key={r.id}><Button type="button" variant="ghost" size="sm" onClick={() => { setLead(r); setQ(""); }} data-preview-pick={r.label}>{r.label}</Button></li>)}
-              </ul>) : <p className="text-xs text-text-muted" data-preview-found-none>No lead you may open matches.</p>) : null}
+              </ul>) : <p className="text-xs text-text-muted" data-preview-found-none>No {w.one} you may open matches.</p>) : null}
           </>
         ) : null}
       </div>
       {preview.error ? <Notice tone="danger" title="No preview"><span data-preview-error>{words(preview.error, "The preview could not be made.")}</span></Notice> : !p ? <p role="status" className="text-sm text-text-muted">Making the preview…</p> : (
         <div className="flex flex-col gap-2 rounded-lg border border-border bg-surface p-3 text-sm text-text">
           <p className="[overflow-wrap:anywhere]"><span className="text-xs text-text-muted">Subject: </span><span className="font-medium" data-preview-subject><Parts parts={p.subject} unknown={p.unknown} /></span></p>
+          {isCase ? <p className="text-xs text-text-muted" data-preview-case-number>Sent from a case, the subject ends with <span className="whitespace-nowrap">“ – {lead ? (lead.number ?? "the case number") : "C-2026-00042"}”</span>.</p> : null}
           <div className="whitespace-pre-wrap [overflow-wrap:anywhere]" data-preview-body><Parts parts={p.body} unknown={p.unknown} /></div>
           <p className="text-xs text-text-muted">Language: {p.record.language}.</p>
         </div>
@@ -125,7 +132,10 @@ function EditorBody() {
 
   const back = <Link to="/platform/templates" className="text-sm text-text-link underline-offset-2 hover:underline" data-templates-back>← All templates</Link>;
   if (!allowed) return <div className="mx-auto flex max-w-6xl flex-col gap-4">{back}<Notice tone="info" title="Not available"><span data-templates-refused>Your role does not include opening the firm's templates.</span></Notice></div>;
-  if (read.error) return <div className="mx-auto flex max-w-6xl flex-col gap-4">{back}<Notice tone="danger" title={read.error instanceof StaffApiError && read.error.status === 404 ? "No such template" : "Could not load the template"}><span data-template-error>{words(read.error, "Please reload the page.")}</span></Notice></div>;
+  // QA-1346 (b): a wrong id reads as the other pages' "<Thing> not found" with the way back, never the API's sentence
+  // under a title that says it again ("No such template · No such template.").
+  if (read.error && read.error instanceof StaffApiError && read.error.status === 404) return <div className="mx-auto flex max-w-6xl flex-col gap-4">{back}<Notice tone="info" title="Template not found"><span data-template-error="NOT_FOUND">There is no template at this address, or it is not one of your firm's.</span></Notice></div>;
+  if (read.error) return <div className="mx-auto flex max-w-6xl flex-col gap-4">{back}<Notice tone="danger" title="Could not load the template"><span data-template-error>{words(read.error, "Please reload the page.")}</span></Notice></div>;
   if (!t || !draft) return <div className="mx-auto flex max-w-6xl flex-col gap-4">{back}<p role="status" className="text-sm text-text-muted" data-loading>Loading the template…</p></div>;
 
   const remember = (field: Spot["field"]) => (e: React.SyntheticEvent<HTMLInputElement | HTMLTextAreaElement>) => {

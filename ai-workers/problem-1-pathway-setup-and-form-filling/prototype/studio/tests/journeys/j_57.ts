@@ -44,6 +44,7 @@ import { seedSampleFirms } from "../../api/src/platform/seed-sample-firms.ts";
 import { moneyVisible } from "../lib/money-visible.ts";
 import { client, recorder } from "../runtime/api.ts";
 import { PAYMENT_EVENT_TYPES } from "../../api/src/client-money/card/rail.ts";
+import { CONFIRMED_WORDS, returnPageWords } from "./pay-return.ts";
 import { StripeRelay } from "./stripe-relay.ts";
 
 const [NAME, PORT] = [process.argv[2] ?? "j57", Number(process.argv[3] ?? 4457)];
@@ -338,7 +339,10 @@ try {
     }
     ok(`R1.57 W4${needsAll("p2a", "s2", "p5")}: the card pays on Stripe's hosted page (test mode, the firm's own account) and comes back to the return page${T5}`, LIVE && paidOnStripe);
     if (FAKE) ok(`R1.57 W4 (fake rail)${needs("p2a", "s2")}: the card pays on ${RAIL} and comes back to the return page`, paidOnStripe);
-    ok(`R1.57 W5${needs("s2", "p5")}: the return page says the payment is being confirmed until the processor's event${TRAIL}`, paidOnStripe && /being confirmed|payment received/i.test(await c.locator("main").innerText().catch(() => "")));
+    // J57-RED-CAUSE: the return page shows "Checking the invoice…" first; its words are read once it has left that state
+    // (pay-return.ts), and a page that never does fails this step with what it showed.
+    const returned = paidOnStripe ? await returnPageWords(c).catch((e: Error) => `not read: ${e.message}`) : "";
+    ok(`R1.57 W5${needs("s2", "p5")}: the return page says the payment is being confirmed until the processor's event${TRAIL}`, paidOnStripe && !returned.startsWith("not read:") && CONFIRMED_WORDS.test(returned), returned.slice(0, 200));
     // Paid by the event, never by the redirect (AG-6-14 rule 5): wait for the event or the poll (part 2b), at most 90 s.
     const cardPay = () => sql(`select coalesce((select method || ':' || received_into || ':' || amount_minor from money_payment where firm_id = '${A}' and invoice_id = '${INV.id}' and method = 'CARD' limit 1), 'none')`);
     for (let i = 0; paidOnStripe && cardPay() === "none" && i < 45; i++) await new Promise((r) => setTimeout(r, 2000));

@@ -4,11 +4,17 @@
 // unchanged. Only fields of the template's record type are allowed (AG-12-70); anything else in `{{ }}` refuses the
 // publish, named (AG-12-66). Starter wording is Sample (P-170: no counsel, no immigration expert has written it).
 
-/** The record types a template is filled from. Only leads in this slice (A.1); PF-19c part 2 adds clients and cases. */
-export type RecordType = "lead";
+/** The record types a template is filled from: leads (A.1) and, since SA5-CASE-FIELDS (CR-620), cases, whose values the
+ *  case side provides (api/src/case-template-records.ts). Clients are PF-19c part 2's. */
+export type RecordType = "lead" | "case";
+export const RECORD_TYPES: readonly RecordType[] = ["lead", "case"];
+/** SA5-CASE-FIELDS (SA-5-12, -20, -67): how a field's value is written into a message. `text` as given; `date` in words,
+ *  in the firm's time zone ("12 December 2026"); `money` with its currency ("CAD 1,234.50"); `list` every item, one per
+ *  line. The formatting is templates.ts `formatValue`. */
+export type FieldKind = "text" | "date" | "money" | "list";
 /** Each field's comment names the SA-05 §3.6.1 dictionary key it stands for (the send path's form allows no dots, so the
- *  key differs; a comment, so B164 never reads a dotted name as a combination). */
-export type TemplateField = { key: string; label: string; sample: string };
+ *  key differs; a comment, so B164 never reads a dotted name as a combination). No `kind` is `text`. */
+export type TemplateField = { key: string; label: string; sample: string; kind?: FieldKind };
 export type TemplateKind = { key: string; name: string; recordType: RecordType; sentTo: string; list: "Automatic" | "Library"; purpose: "Service" | "Marketing"; starter: { subject: string; body: string } };
 
 /** SA-05 §3.6.1's dictionary for a lead, as fields the send path's `{{ name }}` form accepts ([a-z][a-z0-9_]*). Passport
@@ -21,9 +27,21 @@ export const FIELDS: Record<RecordType, TemplateField[]> = {
     { key: "owner_name", label: "Assigned staff member", sample: "Jordan Lee" },    // SA-05: lead.ownerName
     { key: "firm_name", label: "Your firm's name", sample: "Maple Immigration" },   // SA-05: firm.name
   ],
+  // SA5-CASE-FIELDS: a case's fields. `today` is the send's own day in the firm's zone (SA-5-20); the outstanding
+  // documents are every checklist line still asked of the client (requested or sent back), one per line (SA-5-67). The
+  // samples are a preview's Sample case (a sample of a list is its items on separate lines).
+  case: [
+    { key: "client_first_name", label: "Client's first name", sample: "Amira" },            // SA-05: client.firstName
+    { key: "client_full_name", label: "Client's full name", sample: "Amira Haddad" },       // SA-05: client.fullName
+    { key: "case_number", label: "Case number", sample: "C-2026-00042" },                   // SA-05: case.number
+    { key: "today", label: "Today's date", sample: "", kind: "date" },                      // SA-05: currentDate
+    { key: "outstanding_documents", label: "Outstanding documents", sample: "Passport (all pages)\nIELTS result", kind: "list" },   // SA-05: case.outstandingDocuments
+    { key: "firm_name", label: "Your firm's name", sample: "Maple Immigration" },            // SA-05: firm.name
+  ],
 };
+export const fieldOf = (recordType: RecordType, key: string): TemplateField | undefined => FIELDS[recordType].find((f) => f.key === key);
 
-/** ExpatReady's Library starters for leads (SA-05 Appendix A.1 #1 to #3; #4 needs a booking link field, not built). Keys
+/** ExpatReady's Library starters for leads and cases (SA-05 Appendix A.1 #1 to #3; #4 needs a booking link field, not built). Keys
  *  carry their area first, as the other message keys do (identity.invitation, platform.billing.payment_hold). */
 export const KINDS: TemplateKind[] = [
   { key: "sales.lead.acknowledgement", name: "Lead acknowledgement", recordType: "lead", sentTo: "Lead", list: "Automatic", purpose: "Service",
@@ -32,6 +50,10 @@ export const KINDS: TemplateKind[] = [
     starter: { subject: "Following up on your enquiry", body: "Dear {{ lead_first_name }},\n\nI am following up on your enquiry with {{ firm_name }}. Would you like to arrange a time to talk about your plans?\n\nKind regards,\n{{ owner_name }}\n{{ firm_name }}" } },
   { key: "sales.lead.going_cold", name: "Going-cold nudge", recordType: "lead", sentTo: "Lead or prospect", list: "Library", purpose: "Service",
     starter: { subject: "Are you still planning your move?", body: "Dear {{ lead_first_name }},\n\nWe have not heard from you for a while. If you are still planning your move, reply to this email and we will pick up where we left off.\n\nKind regards,\n{{ owner_name }}\n{{ firm_name }}" } },
+  // SA5-CASE-FIELDS: the case's one Library starter (Sample, P-170; the automatic documents chase is AG11-DOCCHASE's,
+  // this one is sent by a person). Its subject gets the case number added at send (SA-5-112).
+  { key: "case.documents.needed", name: "Documents needed", recordType: "case", sentTo: "Client", list: "Library", purpose: "Service",
+    starter: { subject: "Documents needed", body: "Dear {{ client_first_name }},\n\nAs of {{ today }}, we still need these documents for your file:\n{{ outstanding_documents }}\n\nPlease send them through your client link.\n\nKind regards,\n{{ firm_name }}" } },
 ];
 
 export const kindOf = (key: string): TemplateKind | undefined => KINDS.find((k) => k.key === key);

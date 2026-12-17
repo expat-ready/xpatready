@@ -12,6 +12,7 @@ import { api, ApiError } from "@/lib/api";
 import { Button, Field, Input, Notice, Pill } from "@/components/ui/controls";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ProposedStandIn } from "./privacy";
+import { uploadStatusWords } from "./minor-batch-e"; // QA-847
 import { byPerson, QuestionnaireIoContext, shown, Sqr, type QuestionnaireIo, type View } from "./questionnaire";
 import { Frame } from "@/components/frame"; // BK-3: one frame, the demo inbox included
 import { useRecording } from "@/lib/demo-chrome"; // F-10 (QA-1306)
@@ -227,7 +228,7 @@ function LinkDocumentLine({ l, session }: { l: LinkLine; session: string }) {
   const buttons = React.useRef(new Map<string, HTMLButtonElement>());
   const [up, setUp] = React.useState<UploadState | null>(null);
   // CP1-UPLOAD-STATE: once stored, the status line says the checking words at once, until the list holds the new file;
-  // from then on it says only "Upload complete" ("Not kept" once removed: review r2 I-1) and the file's own line says the scan words, its changes (sent, removed)
+  // from then on it is empty (QA-847: "Uploaded ✓" is said once, on the file's own line) and the file's own line says the scan words, its changes (sent, removed)
   // announced there (aria-live), also after a reload (review nit 1, break m3: said once, never twice).
   const [before, setBefore] = React.useState<ReadonlySet<string>>(() => new Set());   // gates: no ref read in render
   const newFile = l.files.find((x) => !before.has(x.id));
@@ -256,8 +257,8 @@ function LinkDocumentLine({ l, session }: { l: LinkLine; session: string }) {
           {choices.map((c) => <Button key={c.key} size="sm" variant="secondary" className="h-auto min-h-11 max-w-full whitespace-normal py-1 text-left" aria-disabled={busy || undefined} data-link-upload={c.key || "file"}
             ref={(e) => { if (e) buttons.current.set(c.key, e); else buttons.current.delete(c.key); }}
             onClick={() => { if (busy) return; member.current = c.key || null; input.current?.click(); }}>{c.words}</Button>)}
-          {/* One message at a time: the status while it runs, the alert once refused. */}
-          <span role="status" className="text-xs text-text-muted" data-upload-words={up?.phase ?? ""}>{!up || up.phase === "failed" ? "" : up.phase === "done" ? (!newFile ? LINK_FILE_WORDS.checking : newFile.removed ? LINK_FILE_WORDS.notKept : LINK_FILE_WORDS.uploaded) : up.words}</span>
+          {/* One message at a time: the status while it runs, the alert once refused; QA-847: empty once the file's own line says it. */}
+          <span role="status" className="text-xs text-text-muted" data-upload-words={up?.phase ?? ""}>{uploadStatusWords(up, newFile)}</span>
         </div>
         {up?.phase === "failed" ? <p role="alert" className="mt-1 text-xs text-text-danger" data-upload-refused>{up.words}</p> : null}
       </> : null}

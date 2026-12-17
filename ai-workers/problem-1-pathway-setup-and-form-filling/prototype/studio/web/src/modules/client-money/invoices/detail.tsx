@@ -1,7 +1,7 @@
 // FO-7s1 part 1 (concept screens/fo-7s-money/concept-invoices.md (b) "Invoice detail"; AG-6-1, AG-6-44, AG-6-48; FO-7q's
 // `GET …/money/invoices/:id/detail`): one page with sections Overview · Lines · Payments and credits · History, no tabs. The
 // header: number, Bill to, status chip, Balance due. Actions only from `allowedActions` (BR-10; a missing route is a missing
-// button, never a disabled one; FO-7s3b part 1b adds Pay from trust… (PAY_FROM_TRUST, trust/pay-from-trust.tsx)): part 1 shows "Use a credit note" (CREDIT_NOTE) and "Download PDF" (DOWNLOAD_PDF); the builder
+// button, never a disabled one; FO-7s3b part 1b adds Pay from trust… (PAY_FROM_TRUST, trust/pay-from-trust.tsx)): a draft's Case picker (EDIT; case-picker.tsx, QA1321-INVOICE-CASE); part 1 shows "Use a credit note" (CREDIT_NOTE) and "Download PDF" (DOWNLOAD_PDF); the builder
 // is part 2's; Issue invoice… (ISSUE) opens FO-7s3b part 1d's IssueDialog (issue-dialog.tsx, the one dialog FO-7s1 extends) (EDIT is part 2's); Send FO-7s2's; Copy pay link (PAY_LINK) is FO-7s2 part 2's (pay-link.tsx), with a declined card's reason from the read; Record payment… (RECORD_PAYMENT) opens FO-7s3a's panel. Every figure is the API's, in its currency.
 // A trust figure shows only when the read answers it (trust shows); otherwise no trust word at all (BR-1).
 import * as React from "react";
@@ -19,6 +19,7 @@ import { IssueDialog } from "./issue-dialog";
 import { RecordPaymentPanel } from "../payments/record-payment";
 import { PayFromTrustPanel } from "../trust/pay-from-trust";
 import { CopyPayLink } from "./pay-link";
+import { DraftCase } from "./case-picker";
 
 /** The PDF needs the bearer token, so it is fetched and saved, not linked. `path` is under /api/front-office/money (FO-7s3a
  *  part 2 saves a payment's receipt with it too). */
@@ -95,6 +96,8 @@ function DetailBody() {
           {d.trustPaidMinor ? <Fact k="Paid from trust" v={money(d.trustPaidMinor, c)} data="trust-paid" /> : null}
           {inv.extraMinor ? <Fact k="Received beyond the total" v={money(inv.extraMinor, c)} data="extra" /> : null}
         </dl>
+        {/* QA1321-INVOICE-CASE: a draft the reader may edit (EDIT) takes its case here; an issued invoice's case is fixed */}
+        {inv.status === "DRAFT" && acts.has("EDIT") ? <DraftCase invoiceId={inv.id} caseId={d.caseId} caseLabel={d.caseLabel} /> : null}
       </Section>
       <Section id="lines" title="Lines">
         {inv.status === "ISSUED" ? <p className="text-sm text-text-muted" data-frozen>Issued invoices can't be edited{acts.has("CREDIT_NOTE") ? " — use a credit note." : "."}</p> : null}

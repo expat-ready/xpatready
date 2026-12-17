@@ -269,6 +269,18 @@ try {
   ok("CS-W3 census pass (CS-98c recruitment): another firm's staff → 404 on both channel writes, both candidate writes and the report; nothing written, no audit line", other.every((x) => x.status === 404) && counts() === before, [other.map((x) => x.status), before, counts()]);
   ok("CS-W3 census fail (CS-98c recruitment): the same writes by the file's own firm do reach it (not a blanket 404)", (await api(TA, "PATCH", `${R(F)}/candidates/${cand0}`, { note: "own firm" })).status === 200 && counts() !== before);
 
+  // ---------------------------------------------------------------------------------------------- a malformed id (R1.10, J-10 W5)
+  // NIGHTLY-J10-IDS: each recruitment route with a body checks its ids before the body, as the LMIA-file routes do
+  // (NIGHTLY-FIX-1215); the body check is unchanged, so an unknown field on well-formed ids still answers 400 with its field.
+  const unk = { pf28Unknown: "x" }, NO = "not-a-uuid", beforeIds = counts();
+  const withBody = (c: string, ch: string, ca: string): [string, string][] => [["POST", `${R(c)}/channels`], ["PATCH", `${R(c)}/channels/${ch}`], ["POST", `${R(c)}/candidates`], ["PATCH", `${R(c)}/candidates/${ca}`]];
+  const badIds = await Promise.all([...withBody(NO, randomUUID(), randomUUID()), ...withBody(randomUUID(), NO, NO).filter(([m]) => m === "PATCH"), ...withBody(F, NO, NO).filter(([m]) => m === "PATCH")].map(([m, u]) => api(TA, m!, u!, unk)));
+  ok("NIGHTLY-J10-IDS fail: a malformed case, channel or candidate id with an unknown field in the body → 404 NOT_FOUND on each of the 4 body routes (8 probes; the id first)",
+    badIds.length === 8 && badIds.every((x) => x.status === 404 && x.body?.code === "NOT_FOUND"), badIds.map((x) => x.status));
+  const goodIds = await Promise.all(withBody(F, C1, cand0).map(([m, u]) => api(TA, m!, u!, unk)));
+  ok("NIGHTLY-J10-IDS pass: the firm's own well-formed ids with an unknown field → 400 with a field error on each (the body check unchanged); nothing written",
+    goodIds.every((x) => x.status === 400 && !!x.body?.fields && Object.keys(x.body.fields).length > 0) && counts() === beforeIds, goodIds.map((x) => [x.status, x.body?.code, Object.keys(x.body?.fields ?? {})]));
+
   // ---------------------------------------------------------------------------------------------- DW10 the report
   const a1 = audits(F);
   r = await api(TA, "POST", `${R(F)}/report`);

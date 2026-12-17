@@ -1,0 +1,10 @@
+FAIL  QA-1142 (b): a residence status from 2099-01-01 (future start) is flagged  []
+PASS  QA-1142 (a): residence status 2015-01-01 to 2001-01-01 is flagged  ["person.current_residence_status_to: This ends before it starts: check both dates."]
+FAIL  QA-1142 screen 400px: "ends before it starts" shown on the residence part  ""
+FAIL  QA-1143 screen 400px: province list shows Alberta and Yukon, no AB/YT codes  {"n":11,"sideways":0,"sample":[]}
+FAIL  QA-1142 screen 1024px: "ends before it starts" shown on the residence part  ""
+FAIL  QA-1143 screen 1024px: province list shows Alberta and Yukon, no AB/YT codes  {"n":11,"sideways":0,"sample":[]}
+FAIL  QA-1142 screen 1440px: "ends before it starts" shown on the residence part  ""
+FAIL  QA-1143 screen 1440px: province list shows Alberta and Yukon, no AB/YT codes  {"n":11,"sideways":0,"sample":[]}
+7 FAIL
+walk exit 1

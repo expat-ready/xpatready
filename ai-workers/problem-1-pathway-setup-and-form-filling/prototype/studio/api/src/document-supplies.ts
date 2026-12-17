@@ -47,11 +47,15 @@ export async function openSuppliesChange(db: Pick<Db, "libraryChange">, workspac
 }
 /** Break M1: a shared field is usable only while its newest version is neither merged into another nor retired (a merge
  *  marks only its new version, forms.ts mergeFields). */
-async function refuseUnusable(db: Pick<Db, "canonicalField">, workspaceId: string, facts: string[]) {
+export async function refuseUnusable(db: Pick<Db, "canonicalField">, workspaceId: string, facts: string[]) {
   const rows = await db.canonicalField.findMany({ where: { workspaceId, canonicalFieldKey: { in: facts } }, orderBy: { version: "desc" }, select: { canonicalFieldKey: true, mergedIntoKey: true, meaning: true, label: true, status: true } });
   const newest = new Map<string, (typeof rows)[number]>(); for (const r of rows) if (!newest.has(r.canonicalFieldKey)) newest.set(r.canonicalFieldKey, r);
   const merged = [...newest.values()].find((r) => r.mergedIntoKey);
-  if (merged) throw problem(409, "Merged", `"${nameOfField(merged)}" was merged into another shared field (${merged.mergedIntoKey}): choose that one.`);
+  // QA-259 (no key in words): the field it was merged into is named by its own name, never by its key.
+  if (merged) {
+    const into = (await db.canonicalField.findMany({ where: { workspaceId, canonicalFieldKey: merged.mergedIntoKey! }, orderBy: { version: "desc" }, take: 1, select: { canonicalFieldKey: true, meaning: true, label: true } }))[0];
+    throw problem(409, "Merged", `"${nameOfField(merged)}" was merged into another shared field${into ? `, "${nameOfField(into)}"` : ""}: choose that one.`);
+  }
 }
 
 @Injectable()

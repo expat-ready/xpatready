@@ -3,8 +3,8 @@
 // short-lived, single-use, nameless link. Requirement text: AG-9-24 (preview through a short-lived signed GET; every
 // preview audited), AG-9-16 (signed, never public), AG-9-53 (only those who can see the case), AG-9-20 / AG-9-55 (never an
 // unscanned file), AG-9-32 (every read leaves a record). Each rule has a passing and a failing case:
-//   DW1  a PDF and a PNG get a link and their bytes with the download's four headers; the answer says NOT_SCANNED, never a
-//        false CLEAN: staff store these on the case, so the scan never saw them (the gate's CLEAN: check_file_problems.ts)
+//   DW1  a PDF and a PNG get a link and their bytes with the download's four headers; the answer says CLEAN, the gate's
+//        own state: the multipart route scans these at once (SCAN-MULTIPART; NOT_SCANNED: check_file_problems.ts FP4)
 //   DW2  the link answers 404 after 300 s (in-process, fixed clock), for another firm, for another staff member of the
 //        same firm and with one character altered; 200 inside its life for its own person
 //   DW3  making a link writes one "previewed" audit line naming the document; a second fetch of the same link → 404 and
@@ -60,7 +60,7 @@ await main("CS-D5 preview", "short-lived single-use nameless link, the download'
   const before = previewed(pdfDoc);
   r = await link(pdfDoc, OFFICER);
   const l = r.body as Link;
-  ok("CS-D5 DW1 pass: the officer gets a link for the PDF, with its type, name, size, upload date and its scan state said as it is (NOT_SCANNED while case files have no scan, never a false CLEAN)", r.status === 200 && l.media_type === "application/pdf" && l.file_name === name && l.size_bytes > 0 && !!l.uploaded_at && l.scan === "NOT_SCANNED" && typeof l.contains_scripts === "boolean", r.body);
+  ok("CS-D5 DW1 pass: the officer gets a link for the PDF, with its type, name, size, upload date and its scan state said as it is (CLEAN: the multipart route scans the file at once, SCAN-MULTIPART)", r.status === 200 && l.media_type === "application/pdf" && l.file_name === name && l.size_bytes > 0 && !!l.uploaded_at && l.scan === "CLEAN" && typeof l.contains_scripts === "boolean", r.body);
   let b = await fetchBytes(l.url, OFFICER);
   ok("CS-D5 DW1 pass: its bytes come inline with nosniff, the CSP sandbox and no-store", b.status === 200 && b.type.startsWith("application/pdf") && b.nosniff === "nosniff" && /sandbox/.test(b.csp) && /default-src 'none'/.test(b.csp) && b.disposition.startsWith("inline") && /no-store/.test(b.cache) && b.bytes.subarray(0, 5).toString() === "%PDF-", [b.status, b.type, b.csp, b.disposition, b.cache]);
   ok("CS-D5 DW1 fail: a plain PDF is not flagged as containing scripts", l.contains_scripts === false, l.contains_scripts);

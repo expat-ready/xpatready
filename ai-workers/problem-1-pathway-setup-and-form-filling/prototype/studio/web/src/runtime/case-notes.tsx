@@ -12,6 +12,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { FoldArrow, FoldOut } from "@/components/fold-out";
 import { staffApi, StaffApiError, useMe, useStaffToken } from "@/modules/platform/session";
 import { SignInCard } from "@/modules/platform/frame";
+import { entityLineWords } from "./minor-batch-e";
 import { CaseNote, CaseNoteHistory, CaseNotePeople, CaseNotesView, CaseTimelinePage } from "../../../contracts/runtime";
 
 const EDIT = "agent/case:edit", SHARE = "agent/note:share-with-client", MAX = 5000, COUNT_FROM = 4500, FIRST_NOTES = 3, FIRST_LINES = 10, MAX_MENTIONS = 20;
@@ -25,7 +26,8 @@ const LINE_WORDS: Record<string, string> = {
   "prospect.stage_moved": "Prospect moved to another stage", "prospect.lost": "Prospect marked lost", "prospect.won": "Prospect won", "prospect.unconverted": "Convert undone", "prospect.type_changed": "Prospect type changed",
 };
 const KIND_WORD: Record<string, string> = { NOTE: "Notes", DOCUMENT: "Documents", DECISION: "Decisions", ACTIVITY: "Other" };
-const lineWords = (l: { type: string; kind: string; source?: string }) => LINE_WORDS[l.type] ?? (l.source === "prospect" ? (l.type.startsWith("person.") ? "Contact details changed" : "Prospect updated") : `${KIND_WORD[l.kind] ?? "Other"} change`);
+// QA-800: a bare-verb audit line comes as "<entity>:<action>" and is worded by what it is about (minor-batch-e.ts).
+const lineWords = (l: { type: string; kind: string; source?: string }) => LINE_WORDS[l.type] ?? entityLineWords(l.type, LINE_WORDS) ?? (l.source === "prospect" ? (l.type.startsWith("person.") ? "Contact details changed" : "Prospect updated") : `${KIND_WORD[l.kind] ?? "Other"} change`);
 /** Lines whose words are written for people: a note, and a prospect's call (its summary is built from its fields). */
 const ownWords = (l: { source: string; type: string }) => l.source === "note" || (l.source === "prospect" && (l.type === "note" || l.type === "call"));
 const when = (at: string) => new Date(at).toLocaleString("en-GB", { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" });

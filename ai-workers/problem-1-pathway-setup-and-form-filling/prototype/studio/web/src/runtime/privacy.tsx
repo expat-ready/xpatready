@@ -8,6 +8,8 @@ import { api, ApiError, useAction, useApi } from "@/lib/api";
 import { Button, Dialog, Field, Input, Notice, Pill, Table, Textarea } from "@/components/ui/controls";
 import { Tip, TipProvider } from "@/components/status";
 import { useRecording } from "@/lib/demo-chrome";   // IR-1
+import { privateHeadline } from "./minor-batch-b";   // MINOR-BATCH-B: QA-357
+import { resendEndsLinkWords } from "./minor-batch-e";   // BULK-MINOR-E: QA-368
 import { LINK_WORDS, resendWords, type PeoplePrivacy, type PersonPrivacy, type ProgressOnly } from "../../../contracts/person-link";
 
 export const usePeoplePrivacy = (caseId: string | null) => useApi<PeoplePrivacy>(["runtime", "privacy", caseId], caseId ? `/runtime/cases/${caseId}/people/privacy` : null);
@@ -36,14 +38,15 @@ export function progressLine(p: ProgressOnly) {
 }
 
 /** The progress card the principal reads for a person kept private from them (BR-7): never values. */
-export function PrivateProgress({ label, progress, children }: { label: string; progress: ProgressOnly; children?: React.ReactNode }) {
+export function PrivateProgress({ label, progress, link, children }: { label: string; progress: ProgressOnly; /** QA-357: the person's link state, if any */ link?: string | null; children?: React.ReactNode }) {
   const pct = progress.asked ? Math.round((100 * progress.done) / progress.asked) : 0;
+  const head = privateHeadline(label, link);   // QA-357: "answering on their own link" only while a link works
   return (
     <div className="rounded-xl border border-border bg-surface-raised p-4" data-private-progress>
-      <p className="flex items-center gap-2 text-sm font-medium"><Lock className="size-4 text-text-muted" aria-hidden />{label} is answering on their own link</p>
+      <p className="flex items-center gap-2 text-sm font-medium"><Lock className="size-4 text-text-muted" aria-hidden />{head.words}</p>
       <p className="mt-1 text-sm text-text-muted">{progressLine(progress)}</p>
       <div className="mt-2 h-2 rounded-full bg-text/10" role="progressbar" aria-label={`Parts ${label} has done`} aria-valuemin={0} aria-valuemax={progress.asked} aria-valuenow={progress.done}><div className="h-2 rounded-full bg-primary" style={{ width: `${pct}%` }} /></div>
-      <p className="mt-2 text-sm text-text-muted">Their answers are private to them and the firm.</p>
+      {head.answering ? <p className="mt-2 text-sm text-text-muted">Their answers are private to them and the firm.</p> : null}
       {children}
     </div>
   );
@@ -110,25 +113,29 @@ function useResend(caseId: string, person: PersonPrivacy) {
 
 /** The principal's line under "About <person>" (layout §4, 390 px): Send to …, sent, progress only, taken back. */
 export function PrincipalPersonLine({ caseId, person }: { caseId: string; person: PersonPrivacy }) {
-  const [dialog, setDialog] = React.useState<"send" | "take" | null>(null);
+  const [dialog, setDialog] = React.useState<"send" | "take" | "resend" | null>(null);
   const resend = useResend(caseId, person);
+  const sending = React.useRef(false);   // break F2: a double click on "Send a new link" sends one link (busy shows only after the next render)
   const l = person.link, live = person.can.take_back;
+  // QA-368: a Resend that ends the link the adult uses says so first, and asks.
+  const ends = resendEndsLinkWords(person.label, l, person.resend?.kind, person.resend?.to_masked ?? l?.email_masked ?? "their address");
   if (person.is_client) return null; // review M1: the case's client, whatever their role after Make principal
   if (!person.adult) return person.why_not && /date of birth/.test(person.why_not) ? <p className="mb-2 text-sm text-text-muted">{person.why_not}</p> : null;
   // Resend goes to the newest address (the kept one once accepted, or the one staff set after it, QA-359); another
   // address only before acceptance (BR-3).
   const actions = (
     <div className="mt-3 flex flex-wrap gap-2">
-      {l && person.resend?.kind !== "firm" ? <Button size="sm" variant="secondary" className="h-10" busy={resend.isPending} onClick={() => resend.mutate(undefined)}><RotateCcw aria-hidden />Resend</Button> : null}
+      {l && person.resend?.kind !== "firm" ? <Button size="sm" variant="secondary" className="h-10" busy={resend.isPending} onClick={() => (ends ? setDialog("resend") : resend.mutate(undefined))} data-resend><RotateCcw aria-hidden />Resend</Button> : null}
       {l && !person.kept_masked && person.can.send ? <Button size="sm" variant="ghost" className="h-10" onClick={() => setDialog("send")}>Send to another address…</Button> : null}
       {live ? <Button size="sm" variant="ghost" className="h-10" onClick={() => setDialog("take")}><Undo2 aria-hidden />Take back</Button> : null}
     </div>
   );
   let body: React.ReactNode;
   if (person.private.on && person.progress) body = (
-    <PrivateProgress label={person.label} progress={person.progress}>
+    <PrivateProgress label={person.label} progress={person.progress} link={person.link?.state}>
       {l?.principal_words ? <p className="mt-2 text-sm text-text-muted">{l.principal_words}{person.resend?.kind === "firm" ? "" : ` You can resend it to ${person.resend?.to_masked ?? l.email_masked}, or ask the firm.`}</p> : null}
       {resendOf(person).where ? <p className="mt-2 text-sm text-text-muted" data-resend-where>{resendOf(person).where}</p> : null}
+      {ends ? <p className="mt-2 text-sm text-text-muted" data-resend-ends>{ends}</p> : null}
       {actions}
     </PrivateProgress>
   );
@@ -152,6 +159,10 @@ export function PrincipalPersonLine({ caseId, person }: { caseId: string; person
       {body}
       {dialog === "send" ? <SendDialog caseId={caseId} person={person} mode="send" close={() => setDialog(null)} /> : null}
       {dialog === "take" ? <TakeBackDialog caseId={caseId} person={person} staff={false} close={() => setDialog(null)} /> : null}
+      {dialog === "resend" && ends ? (
+        <Dialog open onOpenChange={(o) => { if (!o) setDialog(null); }} title={`Send ${person.label} a new link?`} description={ends}
+          footer={<><Button variant="ghost" onClick={() => setDialog(null)}>Keep the link</Button><Button busy={resend.isPending} onClick={() => { if (sending.current) return; sending.current = true; resend.mutate(undefined, { onSettled: () => { sending.current = false; setDialog(null); } }); }} data-confirm-resend><RotateCcw aria-hidden />Send a new link</Button></>} />
+      ) : null}
     </div>
   );
 }

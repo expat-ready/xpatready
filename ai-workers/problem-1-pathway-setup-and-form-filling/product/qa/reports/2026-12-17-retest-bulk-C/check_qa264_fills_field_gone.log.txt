@@ -1,0 +1,5 @@
+PASS  QA-264: the change on the withdrawn field is not RELEASED by the release
+PASS  QA-264: it ends WITHDRAWN, with its note in words
+PASS  QA-264: the release's list does not name it
+PASS  QA-264 control: the change whose field is there is released in this pack and listed
+all passed

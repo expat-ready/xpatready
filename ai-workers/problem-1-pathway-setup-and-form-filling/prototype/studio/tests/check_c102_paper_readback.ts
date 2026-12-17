@@ -61,14 +61,16 @@ try {
   const saved = JSON.parse(readFileSync(PAPER, "utf8"));
   ok("C10.2 pass (record --paper): one saved read-back, for the Paper person, naming its file in the folder", saved.copies?.length === 1 && saved.copies[0].person === paperPerson && saved.copies[0].file === "paper-validated-test.pdf", rec.trim());
 
-  // 3. The story again: it finds the file, reads it back through the upload door, prints and signs it in pen; every
-  //    stage that waited on it completes, and the family's four filings are recorded together.
+  // 3. The story again: it finds the file, reads it back through the upload door, prints and signs it in pen. GOLDEN-4OF4
+  //    (16 Dec, QA-1081, the demo script's scene 10): the Paper filing is still left for the representative's review, so
+  //    the other three are recorded together and the finished case shows one filing waiting for the representative.
   stages = await loadStory();
   ok("C10.2 pass (row 12b's method): the Paper stage reads back the validated copy, prints it and signs it in pen (done)", st(stages, "paper")?.status === "done" && /read back/.test(st(stages, "paper")?.shows ?? ""), st(stages, "paper"));
-  ok("C10.2 pass: forms, ready and record are done too", ["forms", "ready", "record"].every((k) => st(stages, k)?.status === "done"), stages.map((x) => `${x.key}:${x.status}`).join(" "));
+  ok("C10.2 pass: forms is done; ready and record wait only for the representative's review of the Paper filing (GOLDEN-4OF4)", st(stages, "forms")?.status === "done"
+    && ["ready", "record"].every((k) => st(stages, k)?.status === "partial" && /left for the representative of record's review on purpose/.test(st(stages, k)?.why ?? "") && !/waiting for its validated copy/.test(st(stages, k)?.why ?? "")), stages.map((x) => `${x.key}:${x.status}`).join(" "));
   const fam = sql("select id from runtime_case where reference='SAMPLE-VV-FAMILY-1'");
-  ok("C10.2 pass: the four filings are recorded together in one group, each Ready to file first", sql(`select count(*) from filing_record r join filing f on f.id=r.filing_id where f.case_id='${fam}'`) === "4" && sql(`select count(distinct submission_group_id) from filing where case_id='${fam}' and active`) === "1"
-    && sql(`select count(*) from filing_record r where r.filing_id in (select id from filing where case_id='${fam}') and exists (select 1 from audit_event a where a.action='ready_to_file' and a.entity_key=r.filing_id::text)`) === "4");
+  ok("C10.2 pass: three filings are recorded together in one group, each Ready to file first; the Paper one is split out (GOLDEN-4OF4)", sql(`select count(*) from filing_record r join filing f on f.id=r.filing_id where f.case_id='${fam}'`) === "3" && sql(`select count(distinct submission_group_id) from filing where case_id='${fam}' and active`) === "2"
+    && sql(`select count(*) from filing_record r where r.filing_id in (select id from filing where case_id='${fam}') and exists (select 1 from audit_event a where a.action='ready_to_file' and a.entity_key=r.filing_id::text)`) === "3");
   const paperItem = ((await call("GET", `/runtime/cases/${fam}/prepare`, undefined, "user-O")).body?.items ?? []).find((i: { kind: string; channel?: string; subject: string }) => i.kind === "form" && i.channel === "PAPER");
   const steps: { key: string; done: { by: string } | null }[] = (await call("GET", `/runtime/items/${paperItem?.id}`, undefined, "user-O")).body?.sign_steps ?? [];
   ok("C10.2 pass: the read-back went through the upload door (a validated copy of the new Paper copy) and Printed, Signed in pen were recorded by the case officer",

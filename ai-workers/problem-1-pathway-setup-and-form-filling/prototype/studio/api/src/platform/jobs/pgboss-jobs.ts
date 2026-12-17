@@ -69,6 +69,8 @@ export type PgBossJobsOptions = {
   retry?: Partial<RetryPolicy>;
   /** Seconds between a worker's polls for new jobs (pg-boss's minimum is 0.5). */
   pollingIntervalSeconds?: number;
+  /** Seconds between polls for the named queues only, in place of pollingIntervalSeconds (pg-boss's minimum is 0.5). */
+  queuePollingIntervalSeconds?: Readonly<Record<string, number>>;
   /** pg-boss's own options passed through (tests pass a TestClock as `clock`). */
   boss?: Partial<ConstructorOptions>;
   /** Where pg-boss's errors go (no payload is ever logged: ids and the queue name only). */
@@ -90,6 +92,7 @@ export class PgBossJobs implements JobPort {
   #stopping: Promise<void> | null = null;
   #ready = deferred();
   #poll: number;
+  #queuePoll: ReadonlyMap<string, number>;
   #startWait: number;
   /** The time pg-boss runs on (its TestClock in tests), for a job's due time. */
   #now: () => number;
@@ -100,6 +103,7 @@ export class PgBossJobs implements JobPort {
     const clock = o.boss?.clock;
     this.#now = clock ? () => clock.now() : () => Date.now();
     this.#poll = o.pollingIntervalSeconds ?? 2;
+    this.#queuePoll = new Map(Object.entries(o.queuePollingIntervalSeconds ?? {}));
     this.schema = o.boss?.schema ?? o.schema ?? JOBS_SCHEMA;   // pg-boss options passed through win (they are spread last below)
     this.boss = new PgBoss({ connectionString: o.connectionString, schema: this.schema, max: 3, application_name: "xr-studio-jobs", ...o.boss });
     // pg-boss emits "error" for background failures (maintenance, a lost connection); an EventEmitter "error" with no
@@ -275,13 +279,16 @@ export class PgBossJobs implements JobPort {
     this.#queues.add(name);
   }
 
+  /** The seconds between polls of queue `name`: its own (queuePollingIntervalSeconds), else the runner's. */
+  pollOf(name: string): number { return this.#queuePoll.get(name) ?? this.#poll; }
+
   async #work(name: string) {
     if (this.#working.has(name)) return;
     this.#working.add(name);
     try {
       await this.#queue(name);
       const handler = this.#handlers.get(name)!;
-      await this.boss.work(name, { pollingIntervalSeconds: this.#poll, batchSize: 1, includeMetadata: true }, async (jobs: JobWithMetadata<Record<string, unknown>>[]) => {
+      await this.boss.work(name, { pollingIntervalSeconds: this.pollOf(name), batchSize: 1, includeMetadata: true }, async (jobs: JobWithMetadata<Record<string, unknown>>[]) => {
         for (const job of jobs) await this.#run(name, handler, job);
       });
     } catch (e) {

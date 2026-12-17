@@ -34,6 +34,7 @@
 import type { Channel, Signature } from "../../contracts/forms.ts";
 import type { Readiness } from "../../contracts/runtime.ts";
 import { REPRESENTATIVE_LEFT } from "./team.ts";
+import { dayWords } from "./out-of-date.ts";
 export type { Channel, Signature };
 
 /** Who owes a block or warning: the left list groups by these (You · Client · Employer · IRCC; r5c "One left list"). */
@@ -204,7 +205,7 @@ export function filingReadiness(x: FilingInput): FilingReadiness {
     if (f.unverified?.length) critical({ code: "must_verify", ...at, part: f.unverified.map((u) => u.key).sort().join(","), owes: "staff",
       words: `${ofWho(f)}: ${list(f.unverified.map((u) => `"${u.label}"`))} not verified: the client gave ${f.unverified.length === 1 ? "it" : "them"} and no one on staff has checked ${f.unverified.length === 1 ? "it" : "them"}. Check against the document and confirm, or pass with a reason.` });
     // BR-9 1: out of date, or a required signature missing.
-    if (f.outOfDate) critical({ code: "out_of_date", ...at, part: `${f.outOfDate.key ?? f.outOfDate.fact}|${dayOf(f.outOfDate.since, `${f.form}'s out-of-date mark`)}`, owes: "staff", words: f.outOfDate.words ? `${ofWho(f)}: ${f.outOfDate.words}` : `${ofWho(f)} is out of date: "${f.outOfDate.fact}" changed on ${dayOf(f.outOfDate.since, `${f.form}'s out-of-date mark`)} after it was signed or uploaded. Make a new copy.` });
+    if (f.outOfDate) critical({ code: "out_of_date", ...at, part: `${f.outOfDate.key ?? f.outOfDate.fact}|${dayOf(f.outOfDate.since, `${f.form}'s out-of-date mark`)}`, owes: "staff", words: f.outOfDate.words ? `${ofWho(f)}: ${f.outOfDate.words}` : `${ofWho(f)} is out of date: "${f.outOfDate.fact}" changed on ${dayOf(f.outOfDate.since, `${f.form}'s out-of-date mark`) && dayWords(f.outOfDate.since)} after it was signed or uploaded. Make a new copy.` });
     if (signatureNeeded(f) && !f.signed) {
       const how = f.signature === "HAND_SCANNED" ? "signed by hand and its scan uploaded" : f.signature === "PEN" ? "signed in pen"
         : "signed (how it is signed is not set on the form line yet; until it is, the signature is waited for)";

@@ -42,6 +42,26 @@ export const MailboxVia = z.strictObject({
 });
 export type MailboxVia = z.output<typeof MailboxVia>;
 
+/** A24-1's case number, C-<year opened>-<running number> (C-2026-00042). */
+export const CaseNumber = z.string().regex(/^C-\d{4}-\d{5,9}$/, "a case number, C-2026-00042");
+/** SA5-CASE-FIELDS (SA-5-112, AG12-D30 "Every email sent from a case, automatic or staff-written, gets ' – <case number>'
+ *  added to the end of the subject ... Leads and prospects get none"): the subject with the case number at its end, once.
+ *  A subject that already holds the number (a reply: "Re: Documents needed – C-2026-00012") is kept as it is; one that
+ *  would pass the 200-character subject limit is shortened before the number, so the number is always there. */
+export function withCaseNumber(subject: string, caseNumber: string | undefined): string {
+  // The number as a whole token, any letter case (break B2: C-2026-10000 is not in C-2026-100001; c-2026-00012 is it).
+  if (!caseNumber || new RegExp(`(?<![0-9A-Za-z])${caseNumber.replace(/[.*+?^${}()|[\]\\-]/g, "\\$&")}(?![0-9])`, "i").test(subject)) return subject;
+  const suffix = ` – ${caseNumber}`;
+  let base = subject.trimEnd();
+  if (base.length + suffix.length > 200) {
+    // Whole characters only (break B3): an emoji family or a letter with its accent is kept whole or left out.
+    let kept = "";
+    for (const { segment } of new Intl.Segmenter("en", { granularity: "grapheme" }).segment(base)) { if (kept.length + segment.length + suffix.length > 200) break; kept += segment; }
+    base = kept.trimEnd();
+  }
+  return base + suffix;
+}
+
 export const MessageSend = z.strictObject({
   platformAccount: z.undefined().optional(),
   firmId: FirmId,
@@ -60,6 +80,9 @@ export const MessageSend = z.strictObject({
   idempotencyKey: z.string().min(1).max(200),
   /** PF-19mi part 2: send as this connected mailbox (EMAIL only, no attachment). */
   mailbox: MailboxVia.optional(),
+  /** SA5-CASE-FIELDS (SA-5-112, AG12-D30): the case this email is sent from: " – <case number>" is added to the end of its
+   *  subject (withCaseNumber), automatic or staff-written alike. A lead's or prospect's message names none. */
+  caseNumber: CaseNumber.optional(),
 });
 /** PF-19p: a platform account message. Never a firm's, never marketing, never a copy (no person, no attachment). */
 export const PlatformAccountSend = z.strictObject({
@@ -219,6 +242,7 @@ export function fakeMessages(o: { consent: ConsentPort; senders: Record<string, 
         if (!t) throw new MessageRefused(`no template ${m.content.templateKey}`);
         words = { subject: fillFields(t.subject, m.content.values), text: fillFields(t.body, m.content.values) };
       } else words = m.content;
+      if (m.channel === "EMAIL") words = { ...words, subject: withCaseNumber(words.subject, m.caseNumber) };   // SA5-CASE-FIELDS, as Messages.send
       const refused = mailboxRefusal(m);
       if (refused) throw new MessageRefused(refused);
       let d = await o.consent.allows(tx, { firmId: m.firmId, subject: m.person, channel: m.channel, address: m.address, class: m.class });

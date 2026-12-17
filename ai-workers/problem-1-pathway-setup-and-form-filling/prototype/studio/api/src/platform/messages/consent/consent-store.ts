@@ -25,6 +25,14 @@ function inTransaction(tx: Tx): Tx {
   return tx;
 }
 
+/** QA-626: the mark a one-click unsubscribe keeps against the address it came from (msg_consent_withdrawal.source_ref):
+ *  `msg_address:sha256:<hex of the lower-case address>`, so the stop does not rest on the message row. An unkeyed hash
+ *  of an address can be matched by hashing a guessed address, so it is treated as the address itself: it stays on the
+ *  withdrawal row, in the firm's own walled table beside the message rows that hold the address in full, and never
+ *  reaches the audit line, which records only "msg_address" (review I3; ids only, SA-11-37). */
+const ADDRESS_REF = "msg_address:";
+export const unsubscribedAddressRef = async (address: string): Promise<string> => `${ADDRESS_REF}sha256:${await sha256Hex(address.trim().toLowerCase())}`;
+
 export class ConsentStore implements ConsentPort<Tx> {
   constructor(private readonly audit: AuditPort<Tx>, private readonly clock: ClockPort = systemClock) {}
 
@@ -101,11 +109,13 @@ export class ConsentStore implements ConsentPort<Tx> {
       WHERE "firm_id" = ${firmId}::uuid AND "subject_kind" = ${w.subject.kind}::"MsgSubjectKind" AND "subject_id" = ${subjectId}::uuid
         AND "channel" = ${w.channel}::"MsgChannel" AND "purpose" = ${w.purpose}::"MsgPurpose" AND "withdrawn_at" IS NULL AND "given_at" <= ${at}::timestamptz
       RETURNING "id"::text AS id`;
+    // QA-626 (review I3): an unsubscribe's address mark stays on the withdrawal row only; its audit line names the kind.
+    const auditRef = w.sourceRef?.startsWith(ADDRESS_REF) ? ADDRESS_REF.slice(0, -1) : w.sourceRef ?? null;
     await this.audit.record(tx, {
       firmId, actor: w.by, action: "consent.withdrawn", entity: "msg_consent_withdrawal", entityKey: out.id,
       summary: `Consent withdrawn: ${w.channel.toLowerCase()} ${w.purpose.toLowerCase()}, by ${w.via.toLowerCase()} (${rows.length} live record${rows.length === 1 ? "" : "s"} ended).`,
-      detail: { subjectKind: w.subject.kind, subjectId, channel: w.channel, purpose: w.purpose, via: w.via, sourceRef: w.sourceRef ?? null, consentIds: rows.slice(0, 50).map((r) => r.id), count: rows.length },
-      before: null, after: { subjectKind: w.subject.kind, subjectId, channel: w.channel, purpose: w.purpose, via: w.via, withdrawnBy: w.by, withdrawnAt: at.toISOString(), sourceRef: w.sourceRef ?? null, consentsEnded: rows.length },
+      detail: { subjectKind: w.subject.kind, subjectId, channel: w.channel, purpose: w.purpose, via: w.via, sourceRef: auditRef, consentIds: rows.slice(0, 50).map((r) => r.id), count: rows.length },
+      before: null, after: { subjectKind: w.subject.kind, subjectId, channel: w.channel, purpose: w.purpose, via: w.via, withdrawnBy: w.by, withdrawnAt: at.toISOString(), sourceRef: auditRef, consentsEnded: rows.length },
     });
     return { withdrawalId: out.id, withdrawn: rows.length };
   }
@@ -143,17 +153,24 @@ export class ConsentStore implements ConsentPort<Tx> {
     const d = decide(q, sup?.reason ?? null, rows, outs.map((o) => o.withdrawnAt));
     if (!d.allowed || d.reason !== "CONSENT" || d.purpose !== "MARKETING" || q.channel !== "EMAIL") return d;
     // QA-518: the latest one-click unsubscribe of marketing email from this address, by any person of the firm. The
-    // unsubscribe door writes its withdrawal `by system:unsubscribe:<outbox id>` (unsubscribe.ts), and that outbox row
-    // holds the address the message went to (stored lower case: the msg_address_ok check). The read starts from the
-    // address (index msg_outbox(firm_id, channel, address)) and finds an unsubscribe of each row by its writer (index
-    // msg_consent_withdrawal(firm_id, withdrawn_by)); both indexes are this row's migration (review M1). Known limit: the
-    // stop lives as long as that outbox row; a future retention or erasure of msg_outbox must keep the address of an
-    // unsubscribed row, or this stop is lost (review m4).
+    // unsubscribe door writes its withdrawal `by system:unsubscribe:<outbox id>` with the address's own mark as its
+    // source_ref (QA-626, `unsubscribedAddressRef`; the audit line gets only its kind, review I3), so
+    // the stop is kept against the address itself and outlives a clean-up or erasure of the message row. A withdrawal
+    // written before QA-626 has no mark: it is found, as before, through the outbox row that holds the address (stored
+    // lower case: the msg_address_ok check; indexes msg_outbox(firm_id, channel, address) and
+    // msg_consent_withdrawal(firm_id, withdrawn_by), review M1); that older stop still lives only as long as its row.
+    const ref = await unsubscribedAddressRef(address);
     const [opt] = await db.$queryRaw<{ at: Date | null }[]>`
-      SELECT max(w."withdrawn_at") AS at FROM "msg_outbox" o
-      JOIN "msg_consent_withdrawal" w ON w."firm_id" = o."firm_id" AND w."withdrawn_by" = 'system:unsubscribe:' || o."id"::text
-      WHERE o."firm_id" = ${firmId}::uuid AND o."channel" = 'EMAIL'::"MsgChannel" AND o."address" = ${address}
-        AND w."via" = 'UNSUBSCRIBE'::"MsgWithdrawalVia" AND w."channel" = 'EMAIL'::"MsgChannel" AND w."purpose" = 'MARKETING'::"MsgPurpose"`;
+      SELECT max(x."at") AS at FROM (
+        SELECT w."withdrawn_at" AS at FROM "msg_consent_withdrawal" w
+        WHERE w."firm_id" = ${firmId}::uuid AND w."source_ref" = ${ref}
+          AND w."via" = 'UNSUBSCRIBE'::"MsgWithdrawalVia" AND w."channel" = 'EMAIL'::"MsgChannel" AND w."purpose" = 'MARKETING'::"MsgPurpose"
+        UNION ALL
+        SELECT w."withdrawn_at" FROM "msg_outbox" o
+        JOIN "msg_consent_withdrawal" w ON w."firm_id" = o."firm_id" AND w."withdrawn_by" = 'system:unsubscribe:' || o."id"::text
+        WHERE o."firm_id" = ${firmId}::uuid AND o."channel" = 'EMAIL'::"MsgChannel" AND o."address" = ${address}
+          AND w."via" = 'UNSUBSCRIBE'::"MsgWithdrawalVia" AND w."channel" = 'EMAIL'::"MsgChannel" AND w."purpose" = 'MARKETING'::"MsgPurpose"
+      ) x`;
     if (!opt?.at) return d;
     const optOutAt = opt.at;
     // Withdrawn rows still count for the person's own last withdrawal; live rows count only when they lift the opt-out.
