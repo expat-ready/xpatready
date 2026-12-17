@@ -1,0 +1,51 @@
+check_adopt05_nav_shell_browser: 43 PASS / 0 FAIL
+check_all_screens_sweep_browser: 10 PASS / 0 FAIL
+check_bulk_minor_api_a: 17 PASS / 0 FAIL
+check_c102_paper_readback: 8 PASS / 0 FAIL
+check_c95_release_update: 46 PASS / 0 FAIL
+check_c95_release_update_browser: 65 PASS / 0 FAIL
+check_conflict_plain_words: 5 PASS / 0 FAIL
+check_corp_filters_browser: 46 PASS / 0 FAIL
+check_corp_nav_browser: 44 PASS / 0 FAIL
+check_cp1_portal_switch_ui_browser: 27 PASS / 0 FAIL
+check_cs98c_recruitment: 55 PASS / 0 FAIL
+check_csd1_files_port: 24 PASS / 0 FAIL
+check_csd5_preview: 23 PASS / 0 FAIL
+check_csw3_firm_scope: 166 PASS / 0 FAIL
+check_file_problems: 18 PASS / 0 FAIL
+check_film_scene7: 7 PASS / 0 FAIL
+check_film_staging_signin: 7 PASS / 0 FAIL
+check_fo13c_conflict: 46 PASS / 0 FAIL
+check_fo4w_web_form_settings_browser: 51 PASS / 0 FAIL
+check_forms_c34_ai: 87 PASS / 0 FAIL
+check_golden_priya_won: 11 PASS / 0 FAIL
+check_golden_validated_paper: 8 PASS / 0 FAIL
+check_ir2c_demo_front_office: 25 PASS / 0 FAIL
+check_minor_batch_b: 42 PASS / 0 FAIL
+check_minor_batch_c1: 12 PASS / 0 FAIL
+check_pf19s_templates_browser: 30 PASS / 0 FAIL
+check_pf21s_complaints_browser: 120 PASS / 0 FAIL
+check_pf4bs_sign_in: 107 PASS / 0 FAIL
+check_pl22_tokens_guard: 21 PASS / 0 FAIL
+check_pl2_golden: 46 PASS / 0 FAIL
+check_qa1240_accepted_until_on_accept: 15 PASS / 0 FAIL
+check_qa1307_golden_clients: 18 PASS / 0 FAIL
+check_qa1321_invoice_case: 27 PASS / 0 FAIL
+check_qa1321_invoice_case_browser: 15 PASS / 0 FAIL
+check_qa190_job_words: 5 PASS / 0 FAIL
+check_qa196_check_landers: 25 PASS / 0 FAIL
+check_qa220_approved_row: 6 PASS / 0 FAIL
+check_qa254_one_stop: 4 PASS / 0 FAIL
+check_qa259_supplies_merged_words: 4 PASS / 0 FAIL
+check_qa264_fills_field_gone: 4 PASS / 0 FAIL
+check_qa281_one_press: 4 PASS / 0 FAIL
+check_qa317_sheet_browser: 34 PASS / 0 FAIL
+check_r190_invited_signup: 18 PASS / 0 FAIL
+check_sa5_case_fields: 23 PASS / 0 FAIL
+check_scan_multipart: 17 PASS / 0 FAIL
+check_se4a_attach_in_task: 32 PASS / 0 FAIL
+check_stray_case_notfound_browser: 0 PASS / 0 FAIL
+check_b115_add_sponsor: 20 PASS / 0 FAIL (run 1b)
+check_c91_impact_browser: 24 PASS / 0 FAIL (run 1b)
+check_csnt1d_panel_browser: 56 PASS / 0 FAIL (run 1b)
+check_stray_case_notfound_browser: 97 PASS / 0 FAIL (run 1b)
