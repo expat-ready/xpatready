@@ -10,6 +10,16 @@ export const CLOCK_STATE: Record<string, { word: string; tone: "neutral" | "info
   TOO_SHORT: { word: "Too short", tone: "danger" }, SATISFIED: { word: "Satisfied", tone: "ok" },
 };
 /** Used only when the release holds no list of its own (the candidate lists are not in the release yet): Sample words. */
-export const SAMPLE_OUTCOMES = [{ code: "sample.rejected", label: "Rejected (Sample)" }, { code: "sample.withdrew", label: "Withdrew (Sample)" }, { code: "sample.hired", label: "Hired (Sample)" }];
-export const SAMPLE_REASONS = [{ code: "sample.experience", label: "Does not have the experience the job needs (Sample)" }, { code: "sample.qualification", label: "Does not hold the qualification the job needs (Sample)" },
-  { code: "sample.no_interview", label: "Did not come to the interview (Sample)" }, { code: "sample.declined_offer", label: "Declined the offer (Sample)" }];
+/** `rejected` asks for a reason on screen; `hired` takes none (break report #1, #4). */
+export const SAMPLE_OUTCOMES = [{ code: "sample.rejected", label: "Rejected (Sample)", sample: true, rejected: true }, { code: "sample.withdrew", label: "Withdrew (Sample)", sample: true }, { code: "sample.hired", label: "Hired (Sample)", sample: true, hired: true }];
+export const SAMPLE_REASONS = [{ code: "sample.experience", label: "Does not have the experience the job needs (Sample)", sample: true }, { code: "sample.qualification", label: "Does not hold the qualification the job needs (Sample)", sample: true },
+  { code: "sample.no_interview", label: "Did not come to the interview (Sample)", sample: true }, { code: "sample.declined_offer", label: "Declined the offer (Sample)", sample: true }];
+/** Days from `from` to `to`, both yyyy-mm-dd (the server's day, never the browser's clock). */
+const ymd = (d: string) => Date.UTC(+d.slice(0, 4), +d.slice(5, 7) - 1, +d.slice(8, 10));
+/** Break report #2: one channel's own run on the file's day: not started, "day X of N" while it runs, "ran X days" once it ended. */
+export function channelRun(c: { startOn: string; endOn: string | null }, today: string, min: number | null): string {
+  if (c.startOn > today) return `starts ${c.startOn}`;
+  const ended = c.endOn !== null && c.endOn < today;
+  const days = Math.round(((ended ? ymd(c.endOn!) : ymd(today)) - ymd(c.startOn)) / 86_400_000) + 1;
+  return ended ? `ran ${days} day${days === 1 ? "" : "s"}${min !== null ? ` of ${min}` : ""}` : `day ${days}${min !== null ? ` of ${min}` : ""}`;
+}

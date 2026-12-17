@@ -76,7 +76,11 @@ function parsed<S extends z.ZodType>(schema: S, b: unknown): z.infer<S> {
 }
 /** AG-17-26: names compared with case, punctuation and accents ignored. */
 export const sameName = (s: string) => s.normalize("NFKD").replace(/\p{M}/gu, "").toLowerCase().replace(/[^\p{L}\p{N}]/gu, "");
-const listItem = (r: { code: string; label: string; source_ref?: unknown }) => ({ code: r.code, label: r.label, sample: r.source_ref === "Sample" || r.source_ref === undefined });
+// CS-98s1a (break report #1): the two flags BR-11's rule reads travel with the list, so the screen asks for a reason when the rule will.
+const listItem = (r: { code: string; label: string; source_ref?: unknown; flags?: unknown }) => {
+  const f = (r.flags ?? {}) as Record<string, unknown>;
+  return { code: r.code, label: r.label, sample: r.source_ref === "Sample" || r.source_ref === undefined, hired: f.hired === true, needsRejectionReason: f.needs_rejection_reason === true };
+};
 const day = (d: Date | null) => (d ? d.toISOString().slice(0, 10) : null);   // utc-day: @db.Date columns arrive as UTC midnight; the ISO date is the stored day
 const date = (s: string) => new Date(`${s}T00:00:00Z`);
 

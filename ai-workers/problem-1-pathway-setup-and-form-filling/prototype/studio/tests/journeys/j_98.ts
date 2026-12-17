@@ -310,7 +310,12 @@ try {
       await owner.locator("[data-candidate-form]").waitFor({ timeout: 5_000 });
       await owner.keyboard.type(`Asha${run} Sample`);
       await kb(owner, "[data-candidate-outcome]", 10); await owner.keyboard.press("ArrowDown");
-      await kb(owner, "[data-candidate-reason]", 4); await owner.keyboard.press("ArrowDown");
+      // Fail first (break report #1): Rejected with no reason is refused on the reason field, and nothing is written.
+      await kb(owner, "[data-candidate-save]", 6); await owner.keyboard.press("Enter");
+      await owner.locator("[data-candidate-form] [role=alert]").first().waitFor({ timeout: 5_000 }).catch(() => undefined);
+      const noReason = await owner.locator("[data-candidate-reason]").evaluate((el) => (el.getAttribute("aria-describedby") ? document.getElementById(el.getAttribute("aria-describedby")!)?.textContent ?? "" : "")).catch(() => "");
+      ok("J-98 W8 fail (screen): a rejected candidate with no reason is refused on the reason field (\"Give the rejection reason…\"); nothing is written", /Give the rejection reason/.test(noReason) && sql(`select count(*) from corp_candidate where case_id = '${FILE}'`) === "0", noReason);
+      await owner.locator("[data-candidate-reason]").focus(); await owner.keyboard.press("ArrowDown");
       await kb(owner, "[data-candidate-save]", 4); await owner.keyboard.press("Enter");
       await owner.locator("[data-candidate]").first().waitFor({ timeout: 10_000 }).catch(() => undefined);
       const row = (await owner.locator("[data-candidate]").first().innerText().catch(() => "")).replace(/\s+/g, " ");
@@ -336,6 +341,19 @@ try {
   ok("J-98 W9 pass (screen, keyboard): Download the report gives a PDF naming the Job Bank channel and its clock", w9, w9text);
   const auditW9 = FILE ? sql(`select count(*) from audit_event where action = 'lmia_file.recruitment_report' and entity_key = '${FILE}'`) : "0";
   ok("J-98 W9 pass (underneath): the report is one audit line on the file", auditW9 === "1", auditW9);
+  // Break report #2: each channel row counts its own run. A second Job Bank channel starting 100 days on says "starts …",
+  // while the first (started on day 0, now 28 days on) says "day 29 of 28"; each with its mark.
+  if (FILE && await owner.locator("[data-log-channel]").count()) {
+    const later = new Date(Date.parse(`${(await rt("GET", "/demo/clock", undefined, null)).body?.today}T00:00:00Z`) + 100 * 86_400_000).toISOString().slice(0, 10);
+    await owner.locator("[data-log-channel]").click();
+    await owner.locator("[data-channel-where]").fill(`Later ${run}`);
+    await owner.locator("[data-channel-start]").fill(later);
+    await owner.locator("[data-channel-save]").click();
+    await owner.locator(`[data-channel]:has-text("Later ${run}")`).waitFor({ timeout: 10_000 }).catch(() => undefined);
+    const laterRow = (await owner.locator(`[data-channel]:has-text("Later ${run}") [data-channel-clock]`).innerText().catch(() => "")).replace(/\s+/g, " ");
+    const firstRow = (await owner.locator(`[data-channel]:has-text("Job Bank ${run}") [data-channel-clock]`).innerText().catch(() => "")).replace(/\s+/g, " ");
+    ok("J-98 W8 fail (screen): a channel that starts later shows its own start, not the requirement's day; the running one shows its own day; both carry the mark", laterRow.includes(`starts ${later}`) && !/\bday\b/.test(laterRow) && /day 29 of 28/.test(firstRow) && [laterRow, firstRow].every((t) => /Sample|Cited from ESDC/.test(t)), { laterRow, firstRow });
+  } else ok("J-98 W8 fail (screen): a channel that starts later shows its own start, not the requirement's day", false, "Log a channel not offered");
 
   // Keyboard, axe and widths on the two new screens (the file page with a filled record; the open panel on the client page).
   const sizes: string[] = [];
