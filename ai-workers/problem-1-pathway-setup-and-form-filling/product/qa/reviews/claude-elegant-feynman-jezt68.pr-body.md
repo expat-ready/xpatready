@@ -65,6 +65,17 @@ Docs read: none for code (no new library API; the TypeScript parser is used as `
 Docs read: Mergify priority_rules and conditions (files, negation, Python regex) for item 5's answer (https://docs.mergify.com/merge-queue/priority/, https://docs.mergify.com/configuration/conditions/, https://docs.mergify.com/configuration/data-types/, read 17 Dec).
 Context share: about 65% of this session.
 
+## Hand-over (paused, tech lead Lead 8 at 11:03 IST 17 Dec: founder decision, paused until Film 1)
+**State.** Draft, founder merges (P-964). Code head d1b6304072: reviewer Approve (rounds 1-3), `Lead read the diff:` posted, reviewer-gate, pr-rules and guard green, no conflict. This hand-over commit changes only this body file. The builder copy is paused; it starts no new row and its PR-watching check-in is cancelled.
+**Env overrides (Lead nit, 10:5x IST).** `SPACE_BASELINE`, `COPY_ROOT`, `COPY_ALLOW_ONLY` and `TYPE_ROOT` are for the tests only. No workflow, `.mergify.yml` or `product/tools/` script sets them (grep at d1b6304).
+**Next steps, in order, for whoever resumes (after Film 1):**
+1. Tech lead: apply `qa/reviews/claude-elegant-feynman-jezt68.ui-brief-check.patch` from the Lead's copy (`git apply`, then `bash product/tools/check-ui-brief.sh`: 20 passed on main at 79ec80a4a0). Items 4 and 4b's brief side take effect only then.
+2. Tech lead: answer the look-OK line format (Questions below). Then the builder writes `ready-opener.sh` rule 6 and its fail cases as a second patch here, since `product/tools/` is the Lead's.
+3. UI-FAST-LANE (after #7373): `check-ui-brief.sh` joins ci.yml there; build item 5 as answered in this PR's comment.
+4. Item 3 (the shell check, with the three pending tab-row rules) lands in the UI-SHELL-POLISH build PR (P-1063), after its design's founder OK.
+5. UI lanes: fix the 235 copy findings (`qa/reviews/claude-elegant-feynman-jezt68.copy-lint-findings.md`), lowering each line of `ALLOW` in `tools/copy-lint.mjs` in the same PR. Lower `SPACE_BASELINE` (612) the same way.
+6. Records (tech lead): P-1052 and P-1063 have no `DECISIONS.md` row yet.
+
 ## Questions
 * **Question for the tech lead (the brief check):** please apply `qa/reviews/claude-elegant-feynman-jezt68.ui-brief-check.patch` from your copy (`git apply`, then `bash product/tools/check-ui-brief.sh`), or name a tooling copy that may. Recommendation: apply it with this PR's merge; the founder merges both (pipeline files).
 * **Question for the tech lead (4b, look-OK format):** I propose one line per comment, by the founder's login (OWNER), on a line of its own: `Founder look-OK: <screen ids, comma-separated> before <path or link> after <path or link>`, e.g. `Founder look-OK: S-A, S-B before screens/PL-22c/design/shots/1440/S-A-before.png after screens/PL-22c/design/shots/1440/S-A-after.png`. `ready-opener.sh` rule 6: a PR whose branch is `claude/screens-*` and that changes a `web/src` `.css`, `.tsx` className or the token file stays a draft without such a line on a comment posted after the head commit's time. Recommendation: accept this format. I then write rule 6 and its fail cases in `check-ready-opener.sh`, as a second patch here (the stop check keeps `product/tools/` for you).
