@@ -8,7 +8,8 @@
 // field by the screen's one amount reader (centsOf, as every money dialog). Every answer refreshes the Money queries, so
 // the row and the request page read again. A Send or Don't send ends the PREPARED
 // state, so this component goes with the row's actions; its answer is handed to the page (onDone), which keeps it and
-// moves focus to it.
+// moves focus to it. QA-845: a refusal that says the request is no longer prepared (cancelled or sent in another tab) is
+// handed to the page too, as a warning, since the refreshed row takes these actions, and their own notice, away.
 import * as React from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { Button, Dialog, Field, Input, Notice } from "@/components/ui/controls";
@@ -19,8 +20,11 @@ import { emailWords, type PreparedRequest } from "./contract";
 const two = (minor: number) => (minor / 100).toFixed(2);
 /** The typed tax: 0 is a real estimated tax (centsOf refuses 0 for an amount). */
 const taxOf = (typed: string) => (/^\s*0+(\.0{1,2})?\s*$/.test(typed) ? { cents: 0 } : centsOf(typed));
+/** QA-845: refusals that mean the request left PREPARED elsewhere (heldPrepared's words): the row refreshes without these
+ *  actions, so the words go to the page's status line, which outlives them. */
+export const ENDS_PREPARED = new Set(["CANCELLED", "ALREADY_SENT"]);
 
-export function PreparedActions({ r, name, compact, onDone }: { r: PreparedRequest; name: string; compact?: boolean; /** The page keeps and announces the answer. */ onDone: (words: string, moveFocus: boolean) => void }) {
+export function PreparedActions({ r, name, compact, onDone }: { r: PreparedRequest; name: string; compact?: boolean; /** The page keeps and announces the answer. */ onDone: (words: string, moveFocus: boolean, tone?: "ok" | "warn") => void }) {
   const qc = useQueryClient();
   const [busy, setBusy] = React.useState(false);
   const [refused, setRefused] = React.useState<{ words: string; code?: string } | null>(null);
@@ -32,6 +36,11 @@ export function PreparedActions({ r, name, compact, onDone }: { r: PreparedReque
   const refresh = () => qc.invalidateQueries({ queryKey: ["fo", "money"] });
   /** Send and Don't send end the PREPARED state (this goes): the page moves focus to the answer. Edit amount stays. */
   const tell = (s: string, moveFocus = true) => { setRefused(null); onDone(s, moveFocus); };
+  /** QA-845: true when the refusal ends this component (the page says it instead, as a warning). */
+  const ended = (x: unknown) => {
+    if (!(x instanceof StaffApiError) || !ENDS_PREPARED.has(String(x.problem.code))) return false;
+    setEditing(false); setStopping(false); setRefused(null); onDone(x.message, true, "warn"); return true;
+  };
   /** One call at a time per request (a double click sends once; the route refuses a second Send anyway). */
   const once = async (fn: () => Promise<void>) => {
     if (sending.current) return;
@@ -45,6 +54,7 @@ export function PreparedActions({ r, name, compact, onDone }: { r: PreparedReque
       const a = await staffApi<{ number: string; email: string; totalMinor: number; currency: string }>(`/front-office/money/trust/requests/${encodeURIComponent(r.id)}/send`, { method: "POST", json: {} });
       tell(`Sent as ${a.number}: ${money(a.totalMinor, a.currency)}. ${emailWords(a.email, name)}.`);
     } catch (x) {
+      if (ended(x)) return;
       setRefused(x instanceof StaffApiError ? { words: x.message, code: x.problem.code } : { words: "Not sent. Please try again." });
       requestAnimationFrame(() => box.current?.focus());
     }
@@ -61,6 +71,7 @@ export function PreparedActions({ r, name, compact, onDone }: { r: PreparedReque
         if (v.changed === false) tell(`Nothing changed: ${what} stays ${money(a.cents, r.currency)} + ${money(t.cents, r.currency)} estimated tax. Not sent yet.`, false);
         else tell(`Saved: ${money(a.cents, r.currency)} + ${money(t.cents, r.currency)} estimated tax = ${money(v.totalMinor ?? a.cents + t.cents, r.currency)}. Not sent yet.`, false);
       } catch (x) {
+        if (ended(x)) return;
         const s = x instanceof StaffApiError ? x : null;
         setAmountErr(s?.field("amountMinor") ?? null); setTaxErr(s?.field("estimatedTaxMinor") ?? null);
         setEditFailed(s?.field("amountMinor") || s?.field("estimatedTaxMinor") ? null : s?.message ?? "Not saved. Please try again.");
@@ -72,10 +83,11 @@ export function PreparedActions({ r, name, compact, onDone }: { r: PreparedReque
     e.preventDefault();
     void once(async () => {
       try {
-        await staffApi(`/front-office/money/trust/requests/${encodeURIComponent(r.id)}/cancel`, { method: "POST", json: { reason } });
+        await staffApi(`/front-office/money/trust/requests/${encodeURIComponent(r.id)}/cancel`, { method: "POST", json: { reason, whilePrepared: true } });   // break B1: never cancels a request sent meanwhile
         setStopping(false);
         tell(`Not sent: ${what} is cancelled, with no number. The client is not emailed.`);
       } catch (x) {
+        if (ended(x)) return;
         const s = x instanceof StaffApiError ? x : null, f = s?.field("reason") ?? null;
         setReasonErr(f); setStopFailed(f ? null : s?.message ?? "Not saved. Please try again.");
       }
@@ -123,10 +135,10 @@ export function PreparedActions({ r, name, compact, onDone }: { r: PreparedReque
  *  after Send or Don't send, moves focus to it, once now and once more when the refreshed request has been read (the
  *  closing dialog or the row going would otherwise leave focus on the page's body). `readAt` is the read's update time. */
 export function useActionAnswer(readAt: number) {
-  const [said, setSaid] = React.useState<{ words: string; n: number } | null>(null), box = React.useRef<HTMLDivElement>(null), pending = React.useRef<"said" | "read" | null>(null);
-  const onDone = React.useCallback((words: string, moveFocus: boolean) => { pending.current = moveFocus ? "said" : null; setSaid((x) => ({ words, n: (x?.n ?? 0) + 1 })); }, []);
+  const [said, setSaid] = React.useState<{ words: string; n: number; tone: "ok" | "warn" } | null>(null), box = React.useRef<HTMLDivElement>(null), pending = React.useRef<"said" | "read" | null>(null);
+  const onDone = React.useCallback((words: string, moveFocus: boolean, tone: "ok" | "warn" = "ok") => { pending.current = moveFocus ? "said" : null; setSaid((x) => ({ words, n: (x?.n ?? 0) + 1, tone })); }, []);
   React.useEffect(() => { if (pending.current === "said") { box.current?.focus(); pending.current = "read"; } }, [said]);
   React.useEffect(() => { if (pending.current === "read") { box.current?.focus(); pending.current = null; } }, [readAt]);
-  const line = <div ref={box} tabIndex={-1} role="status" className="outline-none">{said ? <p className="text-sm text-text-ok" data-prepared-said>{said.words}</p> : null}</div>;
+  const line = <div ref={box} tabIndex={-1} role="status" className="outline-none">{said ? <p className={`text-sm ${said.tone === "warn" ? "text-text-danger" : "text-text-ok"}`} data-prepared-said={said.tone}>{said.words}</p> : null}</div>;
   return { onDone, line };
 }

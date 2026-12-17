@@ -26,6 +26,14 @@ const Cursor = z.strictObject({ seq: z.number().int().min(1).max(2_147_483_647),
 /** The C5 condition on a row `x` with case_id, person_id and company_id (also the request list's, list.ts: one rule). */
 export const seen = (s: MoneyVisibility, x: string) => Prisma.sql`(${Prisma.raw(x)}.case_id = any(${s.cases}::uuid[]) or (${Prisma.raw(x)}.case_id is null and coalesce(${Prisma.raw(x)}.person_id, ${Prisma.raw(x)}.company_id) = any(${s.parties}::uuid[])))`;
 
+/** QA-912: what a trust request `x` has taken, net: each payment naming it less the corrections against its deposit (a
+ *  reversal: returned, recorded by mistake, wrong client), never below 0 a payment, as the cancel's own rule reads it
+ *  (service.ts, FO-7t-cx break round 1 F1). So a deposit reversed in full reads paid 0 and Sent, and Cancel is offered as
+ *  the server allows. A refund to the client does not correct the deposit, so money refunded still counts as taken. */
+export const netPaid = (x: string) => Prisma.sql`(select coalesce(sum(greatest(p.amount_minor + coalesce((select sum(c.amount_minor) from money_trust_entry d
+    join money_trust_entry c on c.firm_id = d.firm_id and c.corrects_entry_id = d.id where d.firm_id = p.firm_id and d.payment_id = p.id), 0), 0)), 0)
+  from money_payment p where p.firm_id = ${Prisma.raw(x)}.firm_id and p.trust_request_id = ${Prisma.raw(x)}.id)`;
+
 export class TrustReads {
   constructor(private readonly db: PrismaClient, private readonly scopeOf: ScopeOf) {}
 
@@ -36,7 +44,7 @@ export class TrustReads {
       const [r] = await tx.$queryRaw<{ number: string | null; amount: number; currency: string; sent: boolean; cancelled: boolean; paid: string; caseId: string | null; personId: string | null; companyId: string | null; purpose: string; prepared: boolean; tax: number | null; version: string | null }[]>`
         select q.number, q.amount_minor as amount, q.currency::text as currency, q.sent_at is not null as sent, q.cancelled_at is not null as cancelled, q.purpose,
           q.prepared_at is not null as prepared, q.estimated_tax_minor as tax, q.retainer_version_id::text as version, q.case_id::text as "caseId", q.person_id::text as "personId", q.company_id::text as "companyId",
-          (select coalesce(sum(p.amount_minor), 0) from money_payment p where p.firm_id = q.firm_id and p.trust_request_id = q.id)::text as paid
+          ${netPaid("q")}::text as paid
         from money_trust_request q where q.firm_id = ${f}::uuid and q.id = ${rid}::uuid and ${seen(scope, "q")}`;
       if (!r) return notFound("trust request");
       // R1.60 a2 (breaker a1 r7 M1): a deposit request is due with its estimated tax, so Paid, Part paid and "more than
