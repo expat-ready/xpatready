@@ -6,6 +6,7 @@
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import * as L from "../web/src/runtime/minor-batch-l.ts";
+import * as W from "./lib/writer-sweep.ts";
 import { recorder } from "./runtime/api.ts";
 
 const { ok, summary } = recorder();
@@ -33,6 +34,30 @@ const at = (p: string) => readFileSync(fileURLToPath(new URL(`../${p}`, import.m
   ok("QA-429 main: the dialog's boxes started empty for all three people, so the FIX line fails on main", mainBoxes({})["s-principal"] === "");
   const sub = at("web/src/runtime/submission.tsx");
   ok("QA-429 WIRED: Record the submission reads the filing record and shows uciBoxes in each UCI box", /\/runtime\/cases\/\$\{caseId\}\/filing-record/.test(sub) && /const ucis = uciBoxes\(people, answers\.data, typed\)/.test(sub) && /<Input value=\{ucis\[p\.subject\]/.test(sub));
+}
+
+// ---- QA-625
+{
+  // main: check_qa621 part 3 tested each line of api/src/**/*.ts alone with this expression, and read no SQL.
+  const mainWhere = (src: W.Source[]) => [...new Set(src.flatMap(({ p, t }) => t.split("\n").some((l) => /\bcaseClient\.(create|createMany|upsert)\(|insert\s+into\s+case_client\b/i.test(l) && !/^\s*(\/\/|\*|\/\*\*)/.test(l)) ? [p] : []))].sort();
+  const split = { p: "api/src/split.ts", t: "await tx.caseClient\n  .create({ data });" };
+  const bracket = { p: "api/src/bracket.ts", t: "await db[\"caseClient\"].upsert({ where, create, update });" };
+  const quoted = { p: "api/src/quoted.ts", t: "await db.$executeRaw`INSERT INTO \"case_client\" (id) VALUES (${id})`;" };
+  const commented = { p: "api/src/commented.ts", t: "// await tx.caseClient.create({ data });\n/* insert into case_client */ const x = 1;" };
+  const other = { p: "api/src/other.ts", t: "await tx.caseClientNote.create({ data }); await db.$queryRaw`select * from case_client`;" };
+  const res = [W.prismaWriter("caseClient"), W.sqlInsert("case_client")];
+  ok("QA-625 FIX: a writer split across lines, by bracket, or in raw SQL with the table in quotes is found", JSON.stringify(W.writersIn([split, bracket, quoted], res)) === JSON.stringify(["api/src/bracket.ts", "api/src/quoted.ts", "api/src/split.ts"]), W.writersIn([split, bracket, quoted], res));
+  ok("QA-625 fail side: a commented-out writer, another model (caseClientNote) and a read are not writers", W.writersIn([commented, other], res).length === 0, W.writersIn([commented, other], res));
+  ok("QA-625 main: main's line regex misses all three", mainWhere([split, bracket, quoted]).length === 0, mainWhere([split, bracket, quoted]));
+  const trig = { p: "prisma/migrations/x/migration.sql", t: "CREATE OR REPLACE FUNCTION new_client_writer() RETURNS trigger LANGUAGE plpgsql AS $fn$\nBEGIN\n  INSERT INTO \"case_client\" (id) VALUES (gen_random_uuid());\n  RETURN NEW;\nEND $fn$;" };
+  const block = { p: "prisma/migrations/y/migration.sql", t: "DO $$ BEGIN\n  insert into case_client (id)\n  values (gen_random_uuid()); END $$;" };
+  const quiet = { p: "prisma/migrations/z/migration.sql", t: "-- INSERT INTO case_client is done by the app\nCREATE FUNCTION f() RETURNS int AS $$ select count(*) from case_client $$ LANGUAGE sql;" };
+  ok("QA-625 FIX: the migrations' SQL is read: a trigger function that inserts is named by its function, a one-off block by its file", JSON.stringify(W.sqlWritersOf([trig, block], "case_client")) === JSON.stringify(["file:prisma/migrations/y/migration.sql", "fn:new_client_writer"]), W.sqlWritersOf([trig, block], "case_client"));
+  ok("QA-625 fail side: a SQL comment and a function that only reads are not writers", W.sqlWritersOf([quiet], "case_client").length === 0, W.sqlWritersOf([quiet], "case_client"));
+  const mainFiles = (paths: string[]) => paths.filter((x) => x.startsWith("api/src/") && x.endsWith(".ts")); // main's files(): api/src, .ts only
+  ok("QA-625 main: main's sweep took only api/src's .ts files, so a migration's writer was never read", mainFiles([trig.p, block.p]).length === 0);
+  const q621 = at("tests/check_qa621_persona_door_production.ts");
+  ok("QA-625 WIRED: QA-621's part 3 uses the statement sweep for both tables and reads prisma/migrations", /writersIn\(src, \[prismaWriter\("caseClient"\), sqlInsert\("case_client"\)\]\)/.test(q621) && /writersIn\(src, \[prismaWriter\("case"\), sqlInsert\("runtime_case"\)\]\)/.test(q621) && /readTree\(STUDIO, "prisma\/migrations", \[".sql"\]\)/.test(q621));
 }
 
 summary();
