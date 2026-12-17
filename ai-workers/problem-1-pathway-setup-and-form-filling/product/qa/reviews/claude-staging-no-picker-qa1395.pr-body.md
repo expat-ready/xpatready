@@ -22,9 +22,9 @@ What could break:
 * `prototype/studio/tests/check_staging_no_picker_browser.ts` (new): its own isolated copy (PLATFORM_IDENTITY=local); "run as staging" is the browser seeing /api/demo/status answer 404, as `check_stray_signin_gate_browser.ts`.
   * S1 staging, signed out, at **1440 and 390 px**: `/sign-in`, `/sign-in/`, `/Sign-in`, `/sign-in?as=user-O` each show the firm's sign-in card (Email, Password) at that address; no picker text ("Who are you today", "Simulated people", "Pick a role", "More people", "Sign in as"), no person card, no header picker, no Local stand-in, nothing stored as `xr-actor`.
   * S2 staging: signed in on the /sign-in card (the Owner, password and authenticator set-up) lands on /home in the firm's frame, and /sign-in typed again goes to /home.
-  * S3 qa's own check, brought in **unchanged** from #7620's branch (`tests/qa/check_qa1395_staging_no_role_picker.cjs`), run against this copy through a small proxy that answers /api/demo/status 404 as staging's server does: exit 0, 6 passed (R1 to R3 at 1440 and 390).
+  * S3 qa's own check, brought in from #7620's branch (one lint line changed, below) (`tests/qa/check_qa1395_staging_no_role_picker.cjs`), run against this copy through a small proxy that answers /api/demo/status 404 as staging's server does: exit 0, 6 passed (R1 to R3 at 1440 and 390).
   * L1 the Local copy: /sign-in is still "Who are you today?" with the four person cards and "More people" at 1440 and 390, and choosing the Configuration author still starts the walk.
-* `prototype/studio/tests/qa/check_qa1395_staging_no_role_picker.cjs`: qa's file, byte for byte as on `claude/qa-after-merge-20261217-2100` (so #7620 merges with no conflict). It is not on the card's Tests line: run with no argument it reads live staging, which only passes after deploy.
+* `prototype/studio/tests/qa/check_qa1395_staging_no_role_picker.cjs`: qa's file from `claude/qa-after-merge-20261217-2100` with one line changed for the repo's eslint (gates at 2de4e698: `@typescript-eslint/no-unused-expressions` on line 12, `good ? pass++ : fail++;` is now `if (good) pass++; else fail++;`; same behaviour, no suppression). #7620 adds the same path, so whichever merges second takes this line (a one-line add/add conflict, or qa drops the file from #7620). It is not on the card's Tests line: run with no argument it reads live staging, which only passes after deploy.
 * `prototype/studio/web/src/pages/MODULE.rows/STAGING-NO-PICKER.md`: the row file (entry point and test).
 
 ## Done when
@@ -46,7 +46,7 @@ With `web/src/pages/sign-in.tsx` put back as on main (the fix reverted, same tes
 
 ## Checks
 * `tsc -p web/tsconfig.json --noEmit`: 0 errors.
-* `eslint` on the changed page and the new test: exit 0.
+* `eslint` on the changed page, the new test and qa's check: exit 0; `npm run lint` (the whole studio): exit 0. (At 2de4e698 I had linted only my own two files and missed qa's line 12; gates caught it.)
 * Stop after 3 tries: the test step used 3 (run 1, 14/17: my test counted the folded "More people" cards (10, 4 shown) and qa's check had no browser in this image; run 2, 16/17: qa's check ran with `spawnSync`, which blocked the proxy in the same process; run 3, 17/17 with an async spawn). The app change needed no second try.
 
 Duplicate check: open PRs read over REST (the session has no GraphQL) for QA-1395, "picker", "sign-in" and "role": none removes the picker on staging. #7630 STRAY-PICKER-SESSION changes what a pick does on a Local copy; #7604 SIGNIN-LANDING changes where the staff sign-in lands; neither touches `pages/sign-in.tsx`. Branches `claude/screens-bk4a-picker` (BK-4a's, older) and `claude/signin-landing` (#7604) are not this. Branched from origin/main 5cf88b49; main since (ecf84702e2) touches none of these files.

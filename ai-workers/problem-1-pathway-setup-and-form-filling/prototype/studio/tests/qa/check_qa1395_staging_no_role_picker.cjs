@@ -9,7 +9,7 @@ const { chromium } = require("playwright");
 const BASE = (process.argv[2] || "https://app.staging.lab.expatready.com").replace(/\/$/, "");
 if (/:4400\b/.test(BASE)) { console.error("refused: never the shared demo on :4400"); process.exit(2); }
 let pass = 0, fail = 0;
-const ok = (name, good, detail) => { good ? pass++ : fail++; console.log(`${good ? "PASS" : "FAIL"}  ${name} — ${detail}`); };
+const ok = (name, good, detail) => { if (good) pass++; else fail++; console.log(`${good ? "PASS" : "FAIL"}  ${name} — ${detail}`); };
 (async () => {
   const browser = await chromium.launch(process.env.PW_CHROMIUM ? { executablePath: process.env.PW_CHROMIUM } : {});
   try {
