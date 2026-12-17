@@ -11,8 +11,9 @@
 //     (Permanent) with the password the person chose, while the user still waits for one (FORCE_CHANGE_PASSWORD).
 //   * The password goes to Cognito only (P-566): it waits for the code in this app copy's memory, never in a table, a log
 //     line, an audit line or an answer, and is dropped once set or after 24 hours. A copy that does not hold it (the other
-//     of two copies, or a restart) still makes the user and the firm; the door then hands the Owner PF-4bs's set-password
-//     link (the sealed 60-minute code invited staff use), so the sign-up never dead-ends.
+//     of two copies, or a restart) still makes the user and the firm; the door then shows and emails the Owner PF-4bs's
+//     set-password link (the sealed 60-minute code invited staff use), and signing up again while the account still waits
+//     for a password emails a fresh one (review round 1, finding 1), so the sign-up never dead-ends.
 // The Owner then signs in through our door and sets up the authenticator app at the first sign-in, as invited staff do.
 import { createHash, randomBytes, randomInt, timingSafeEqual } from "node:crypto";
 import type { MailPort } from "../../../../ports/mail.ts";
@@ -62,11 +63,25 @@ export class CognitoSignUp implements SignUpIdentity {
     const who = { staffId: "", subject, email: input.email };
     const state = await this.admin.passwordState(who);
     const held = this.held.get(m[1]);
-    if (!state.pending) { this.held.delete(m[1]); return { subject, needsPassword: false }; }   // a repeat: the password is set already
+    // Not waiting for a password: a repeat of this sign-up (its password set already, nothing held), or a pool user that
+    // already had a password of its own (break B2): that one stays, and the door says so (never a silent "Sign in").
+    if (!state.pending) { const kept = !!held; this.held.delete(m[1]); return { subject, needsPassword: false, ...(kept ? { passwordKept: true } : {}) }; }
     if (!held || held.until <= this.now().getTime()) return { subject, needsPassword: true };
-    try { await this.admin.setFirstPassword(who, held.password); } catch { return { subject, needsPassword: true }; }   // refused (its rule, a race): the set-password link instead
+    try { await this.admin.setFirstPassword(who, held.password); }
+    catch {
+      // Refused (its rule, or a race with another tab that set it first): ask again, so the answer is the account's own.
+      const now = await this.admin.passwordState(who).catch(() => ({ pending: true }));
+      if (!now.pending) this.held.delete(m[1]);
+      return { subject, needsPassword: now.pending };
+    }
     this.held.delete(m[1]);
     return { subject, needsPassword: false };
+  }
+
+  /** Whether the person's pool user still waits for a first password (a sign-up finished on the other app copy whose
+   *  link was lost): the door then emails a fresh set-password link instead of "already have an account". */
+  async passwordPending(u: { subject: string | null; email: string }) {
+    try { return (await this.admin.passwordState({ staffId: "", subject: u.subject, email: u.email })).pending; } catch { return false; }
   }
 
   async handOff(firmKey: string, email: string) { return (await this.admin.handOff(firmKey, email)).url; }

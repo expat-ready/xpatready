@@ -16,7 +16,7 @@ import "reflect-metadata";
 import { PrismaPg } from "@prisma/adapter-pg";
 import { PrismaClient } from "@prisma/client";
 import { execFileSync } from "node:child_process";
-import { randomBytes } from "node:crypto";
+import { createHash, randomBytes } from "node:crypto";
 import { readdirSync } from "node:fs";
 import { join } from "node:path";
 import { fakeBilling } from "../ports/billing.ts";
@@ -33,7 +33,7 @@ let pass = 0, fail = 0;
 const ok = (name: string, c: unknown, detail?: unknown) => { if (c) pass++; else fail++; console.log(`${c ? "PASS" : "FAIL"}  ${name}${!c && detail !== undefined ? ` — ${JSON.stringify(detail).slice(0, 500)}` : ""}`); };
 type Body = { code?: string; fields?: Record<string, string>; [k: string]: unknown };
 type Attr = { Name?: string; Value?: string };
-type Made = { status?: string; firmKey?: string; setPasswordUrl?: string };
+type Made = { status?: string; firmKey?: string; setPasswordUrl?: string; passwordNeeded?: boolean; passwordKept?: boolean; next?: string };
 let printed = "";   // everything this process prints, scanned for the password
 for (const s of [process.stdout, process.stderr]) { const w = s.write.bind(s); s.write = ((chunk: unknown, ...a: unknown[]) => { printed += String(chunk); return (w as (...x: unknown[]) => boolean)(chunk, ...a); }) as typeof s.write; }
 const sql = (q: string) => execFileSync(join(BIN, "psql"), [URL, "-v", "ON_ERROR_STOP=1", "-q", "-Atc", q], { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim();
@@ -44,7 +44,7 @@ const { CognitoIdentityAdmin } = await import("../api/src/platform/identity/sess
 const { Secret } = await import("../api/src/platform/config/secret.ts");
 const { aesGcmSecretBox } = await import("../api/src/platform/secret-box/aes-gcm.ts");
 const { auditEvent } = await import("../api/src/platform/audit/audit-event.ts");
-const { ACCEPTED, FirmSignUp } = await import("../api/src/platform/firms/signup.ts");
+const { ACCEPTED, FirmSignUp, PASSWORD_KEPT, SIGN_UP_AGAIN } = await import("../api/src/platform/firms/signup.ts");
 // On main this file does not exist: the import fails and the run exits 1 (the row's "fails on main").
 const cognitoSignUp = await import("../api/src/platform/firms/cognito-signup.ts").catch(() => null);
 
@@ -163,6 +163,47 @@ try {
     !!ou && ou.confirmed !== true && firms(OTHER) === 1 && typeof viaB.setPasswordUrl === "string" && viaB.setPasswordUrl.startsWith("/sign-in/callback#code="), viaB);
   const redeemed = await admin.redeem(String(viaB.setPasswordUrl).split("#code=")[1]);
   ok("PF-5cog (5) pass: that link opens for this firm's Owner (redeem: the firm key and the email)", redeemed.firmKey === viaB.firmKey && redeemed.email === OTHER, redeemed);
+  // Review round 1, finding 1: the fallback never locks the Owner out.
+  const linkMail = mail.sent.filter((x) => x.to === OTHER && (x as { templateKey?: string }).templateKey === "platform.signup.set_password");
+  ok("PF-5cog (5) pass (round 1, finding 1): the set-password link is also emailed to the Owner (a closed tab never locks them out)",
+    linkMail.length === 1 && linkMail[0].text.includes(`https://app.staging.example.test${viaB.setPasswordUrl}`) && (linkMail[0] as { platformAccount?: true }).platformAccount === true, linkMail);
+  const beforeAgain = mail.sent.length;
+  await signUp(OTHER);
+  const fresh = mail.sent.slice(beforeAgain);
+  ok("PF-5cog (5) fail (round 1, finding 1): signing up again while the account still waits for a password emails a fresh set-password link, not \"already have an account\"",
+    fresh.length === 1 && (fresh[0] as { templateKey?: string }).templateKey === "platform.signup.set_password" && /\/sign-in\/callback#code=/.test(fresh[0].text) && firms(OTHER) === 1, fresh.map((x) => x.subject));
+  await admin.setFirstPassword({ staffId: "", subject: ou!.sub, email: OTHER }, PASSWORD);
+  const beforeSet = mail.sent.length;
+  await signUp(OTHER);
+  ok("PF-5cog (5) fail (round 1, finding 1): once the password is set, signing up again is \"already have an account\" (no link)", mail.sent.length === beforeSet + 1 && mail.sent.at(-1)?.subject === "You already have an ExpatReady account");
+  // A copy whose link cannot be made (no secret box): never "Sign in", the words to sign up again.
+  const noBox = new CognitoIdentityAdmin(cognitoConfig.cognito, { now: () => clock.now().getTime(), requestHandler: fake.requestHandler as never, credentials: { accessKeyId: KEY_ID, secretAccessKey: SECRET } });
+  const doorC = new FirmSignUp(db, portsOf(new CognitoSignUp(noBox, () => clock.now(), mail)));
+  const NOLINK = "no-link@maple-pf5cog.example.com";
+  await signUp(NOLINK);
+  const nl = linkOf(NOLINK), viaC = await doorC.verify({ token: nl.token, code: nl.code }, ip()) as Made;
+  ok("PF-5cog (5) fail (round 1, finding 1): when no set-password link can be made, the answer says so and how to get one (never a bare \"Sign in\")",
+    firms(NOLINK) === 1 && viaC.setPasswordUrl === undefined && viaC.passwordNeeded === true && viaC.next === SIGN_UP_AGAIN, viaC);
+
+  // ------------------------------- break B2: a pool user that already had its own password (no staff row) keeps it
+  const HAD = "had-password@maple-pf5cog.example.com";
+  const hadUser = await admin.createUser(HAD); await admin.setFirstPassword({ staffId: "", subject: hadUser.subject, email: HAD }, `Earlier-${PASSWORD}`);
+  await signUp(HAD);
+  const hl = linkOf(HAD), setsBefore = ops("AdminSetUserPassword");
+  const viaHad = await door.verify({ token: hl.token, code: hl.code }, ip()) as Made;
+  ok("PF-5cog (5) fail (break B2): an email whose pool user already had a password makes the firm, keeps that password (no AdminSetUserPassword) and says so, never a silent \"Sign in\"",
+    firms(HAD) === 1 && ops("AdminSetUserPassword") === setsBefore && viaHad.passwordKept === true && viaHad.next === PASSWORD_KEPT && viaHad.setPasswordUrl === undefined, viaHad);
+
+  // ------------------------- break B2: a private link that expires between its form and the code makes no pool user
+  const INV = "invited-late@maple-pf5cog.example.com", invToken = randomBytes(32).toString("base64url");
+  sql(`insert into platform_signup_link (id, token_hash, email, country_code, plan_code, billing_period, created_by, created_at, expires_at) values (gen_random_uuid(), '${createHash("sha256").update(invToken).digest("hex")}', '${INV}', 'CA', 'team', 'MONTHLY', 'ourstaff:pf5cog-test', now() - interval '14 days' + interval '4 seconds', now() + interval '4 seconds')`);
+  await door.signUpInvited(invToken, { password: PASSWORD, firmName: "Invited Firm (Sample)", acceptedTerms: terms }, ip());
+  const inv = linkOf(INV);
+  await new Promise((r) => setTimeout(r, 5_000));   // the link's own end, on the database's clock
+  const createsBefore = ops("AdminCreateUser");
+  const invTry = await problemOf(() => door.verify({ token: inv.token, code: inv.code }, ip()));
+  ok("PF-5cog (5) fail (break B2): a private link expired since its form answers its 404 before Cognito is asked: no pool user, no firm",
+    invTry?.status === 404 && ops("AdminCreateUser") === createsBefore && !fake.users.has(INV) && firms(INV) === 0, { invTry, creates: ops("AdminCreateUser") - createsBefore });
 
   // ------------------------------------------------------------------- the password never leaves for Cognito only
   ok("PF-5cog (5) fail: the password is in no email, no answer, no printed line and no database row (only the AdminSetUserPassword request carries it)",

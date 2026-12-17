@@ -54,6 +54,10 @@ export const PURGE_JOB = "platform.signup.purge";
 export const ACCEPTED = "If this email can be used, we have sent a message to it. Open it to confirm your sign-up.";
 export const ALREADY = "You already have an account. Sign in.";
 export const TAX_NOTE = "+ applicable taxes";
+/** PF-5cog (break B2): the verify answer when this email's sign-in account already had a password of its own. */
+export const PASSWORD_KEPT = "This email already had an ExpatReady sign-in password, so it stays: sign in with that password, not the one typed on this sign-up.";
+/** PF-5cog: the verify answer when the Owner still needs a password and no link could be made. */
+export const SIGN_UP_AGAIN = "Your firm is set up, but we could not make your password link just now. Sign up again with the same email: we will email you a link to choose your password.";
 const ACTOR = "system:sign-up";
 
 const problem = (status: number, code: string, title: string, detail: string, extra: Record<string, unknown> = {}) =>
@@ -225,6 +229,13 @@ export class FirmSignUp {
     }
     if (known) {
       await touchFirms(this.db, [known]);   // PF-12b: the lookup read that firm's staff; its line before the email (P-607)
+      // PF-5cog (review round 1, finding 1): a person whose provider account still waits for a first password (a Cognito
+      // sign-up finished on the other app copy, its link lost or expired) gets a fresh set-password link by email instead
+      // of "already have an account", which they could not use. The link goes only to this address.
+      if (this.ports.identity.passwordPending) {
+        const staff = await this.db.platformStaff.findFirst({ where: { email, firmId: known }, select: { identitySubject: true, firm: { select: { key: true, operatingName: true } } } });
+        if (staff && (await this.ports.identity.passwordPending({ subject: staff.identitySubject, email })) && (await this.mailSetPassword(staff.firm.key, staff.firm.operatingName, email))) return;
+      }
       // PF-5v part 2 (review M1 of #2456): our own platform account email (PF-19p), never the firm's: as the firm's it
       // would go From the firm, and anyone repeating the public form would spend the firm's daily email cap.
       await this.ports.mail.send({ platformAccount: true, to: email, replyTo: "no-reply@expatready.com", subject: "You already have an ExpatReady account", text: `${ALREADY}\n${this.ports.appUrl}/account`, class: "TRANSACTIONAL", templateKey: "platform.signup.already_have_account" });
@@ -350,7 +361,9 @@ export class FirmSignUp {
     // PF-5cog: the provider's user, only now (the code, the account, the country and the plan all passed); outside any
     // transaction (re-review 2 M1 of #2814). A repeat or a double submit reuses the user (no second pool user); the
     // transaction below then makes one firm, and the loser of a double submit gets the one 404.
-    const provided = this.ports.identity.provision ? await this.ports.identity.provision({ subject: pending.identitySubject, email: pending.email }) : { subject: pending.identitySubject, needsPassword: false };
+    // Break B2: a private link used or expired since the form is refused before the provider is asked (no stray pool user).
+    if (pending.signupLinkId && !(await this.db.platformSignupLink.findFirst({ where: { id: pending.signupLinkId, usedAt: null, expiresAt: { gt: now } }, select: { id: true } }))) { await refused(pending.id, "signup.verify-link-gone"); throw linkGone(); }
+    const provided: { subject: string; needsPassword: boolean; passwordKept?: boolean } = this.ports.identity.provision ? await this.ports.identity.provision({ subject: pending.identitySubject, email: pending.email }) : { subject: pending.identitySubject, needsPassword: false };
     const made = await this.db.$transaction(async (tx) => {
       const used = await tx.platformSignupPending.updateMany({ where: { id: pending.id, usedAt: null, expiresAt: { gt: now } }, data: { usedAt: now, outcome: "VERIFIED" } });
       if (used.count !== 1) throw notFound();   // a double submit makes one firm (the row's lock orders the two)
@@ -379,8 +392,23 @@ export class FirmSignUp {
     const checkout = await this.startTrial(made.firm, made.sub.id, plan, made.sub.billingPeriod).catch(() => null);   // PF-5 part 3: the stored period picks the price
     // PF-5cog: an Owner whose password this app copy does not hold (another copy took the sign-up, or a restart) chooses
     // one through PF-4bs's set-password link (sealed, 60 minutes); they proved the email with the code just now.
-    const setPasswordUrl = provided.needsPassword && this.ports.identity.handOff ? await this.ports.identity.handOff(made.firm.key, pending.email).catch(() => null) : null;
-    return { firmKey: made.firm.key, status: "PROVISIONING", ownerStaffId: made.owner.id, checkoutUrl: checkout?.url ?? null, ...(checkout ? {} : { next: "Sign in to finish starting your free trial." }), ...(setPasswordUrl ? { setPasswordUrl } : {}) };
+    // The link is also emailed (a closed tab never locks the Owner out); a link that cannot be made never answers "Sign
+    // in" (review round 1, finding 1): the Owner signs up again with the same email and gets one by email.
+    const setPasswordUrl = provided.needsPassword ? await this.mailSetPassword(made.firm.key, made.firm.operatingName, pending.email) : null;
+    const needs = provided.needsPassword ? (setPasswordUrl ? { setPasswordUrl } : { passwordNeeded: true, next: SIGN_UP_AGAIN }) : provided.passwordKept ? { passwordKept: true, next: PASSWORD_KEPT } : {};
+    return { firmKey: made.firm.key, status: "PROVISIONING", ownerStaffId: made.owner.id, checkoutUrl: checkout?.url ?? null, ...(checkout ? {} : { next: "Sign in to finish starting your free trial." }), ...needs };
+  }
+
+  /** PF-5cog: a set-password link (PF-4bs's sealed hand-off, 60 minutes) made and emailed as a platform account email;
+   *  its path for the page, or null when it could not be made or sent (never thrown: the firm is already made). */
+  private async mailSetPassword(firmKey: string, firmName: string, email: string): Promise<string | null> {
+    if (!this.ports.identity.handOff) return null;
+    try {
+      const url = await this.ports.identity.handOff(firmKey, email);
+      const name = firmName.replace(/[\r\n]+/g, " ").slice(0, 120);
+      await this.ports.mail.send({ platformAccount: true, to: email, replyTo: "no-reply@expatready.com", subject: `Set your password for ${name}`.slice(0, 200), text: `Your email is confirmed and ${name} is set up on ExpatReady.\nChoose your password here: ${this.ports.appUrl}${url}\nThis link works for 60 minutes. If it has expired, sign up again with this email and we will send a new one.`, class: "TRANSACTIONAL", templateKey: "platform.signup.set_password" });
+      return url;
+    } catch (e) { console.warn(`[sign-up] set-password link not sent: ${e instanceof Error ? e.name : "error"}`); return null; }
   }
 
   /** The Stripe customer and the no-card trial's Checkout (after the firm's commit; a failure leaves the firm setting up). */

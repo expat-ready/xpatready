@@ -12,7 +12,7 @@ import { call, type Problem } from "./api";
 
 const EXPIRED = "This link has expired or was already used.";
 const NO_LINK = "Open the link from your email again.";
-type View = { step: "form" } | { step: "done"; firmKey: string; setPasswordUrl?: string } | { step: "closed"; words: string; signUpAgain: boolean };
+type View = { step: "form" } | { step: "done"; firmKey: string; setPasswordUrl?: string; passwordWords?: string; keptWords?: string } | { step: "closed"; words: string; signUpAgain: boolean };
 
 let held: { token: string; code: string } | null = null;
 function takeLink() {
@@ -42,11 +42,11 @@ export function VerifyPage() {
     inFlight.current = true; setBusy(true); setError(null);
     try {
       const { token } = link.current;
-      const r = await call<{ firmKey?: string; setPasswordUrl?: string }>("signup/verify", { token, code: code.trim() });
+      const r = await call<{ firmKey?: string; setPasswordUrl?: string; passwordNeeded?: boolean; passwordKept?: boolean; next?: string }>("signup/verify", { token, code: code.trim() });
       held = null; done.current = true;
       // PF-5cog: a Cognito server that did not keep the password (another app copy took the sign-up) gives PF-4bs's
       // set-password link; only our own page's path is followed.
-      setView({ step: "done", firmKey: r.firmKey ?? "", ...(r.setPasswordUrl?.startsWith("/sign-in/callback#code=") ? { setPasswordUrl: r.setPasswordUrl } : {}) });
+      setView({ step: "done", firmKey: r.firmKey ?? "", ...(r.setPasswordUrl?.startsWith("/sign-in/callback#code=") ? { setPasswordUrl: r.setPasswordUrl } : r.passwordNeeded ? { passwordWords: r.next ?? "Sign up again with the same email to get a link to choose your password." } : r.passwordKept ? { keptWords: r.next ?? "Sign in with the password this email already had." } : {}) });
     } catch (x) {
       if (done.current) return;
       const p = x as Problem;
@@ -66,8 +66,14 @@ export function VerifyPage() {
           <dl className="mt-3 text-sm"><dt className="text-text-muted">Your firm key</dt><dd className="font-mono text-base [overflow-wrap:anywhere]" data-signup-firm-key>{view.firmKey}</dd></dl>
           <p className="mt-1 text-xs text-text-muted">Keep it: you need it to sign in.</p>
           {view.setPasswordUrl ? <>
-            <p className="mt-3 text-sm">Choose your password to finish. The link lasts 60 minutes.</p>
+            <p className="mt-3 text-sm">Choose your password to finish. The link lasts 60 minutes; we also emailed it to you.</p>
             <a href={view.setPasswordUrl} className={buttonVariants({ size: "lg", className: "mt-4" })} data-signup-set-password>Choose your password</a>
+          </> : view.passwordWords ? <>
+            <Notice tone="warn" title="One more step" className="mt-3"><span data-signup-password-needed>{view.passwordWords}</span></Notice>
+            <Link to="/sign-up" className={buttonVariants({ size: "lg", className: "mt-4" })} data-signup-again>Sign up again</Link>
+          </> : view.keptWords ? <>
+            <Notice tone="info" title="Your password" className="mt-3"><span data-signup-password-kept>{view.keptWords}</span></Notice>
+            <Link to="/account" className={buttonVariants({ size: "lg", className: "mt-4" })} data-signup-sign-in>Sign in</Link>
           </> : <Link to="/account" className={buttonVariants({ size: "lg", className: "mt-4" })} data-signup-sign-in>Sign in</Link>}
         </> : view.step === "closed" ? <>
           <h1 id="verify-h" ref={heading} tabIndex={-1} className="text-lg font-semibold outline-none">Confirm your email</h1>

@@ -17,6 +17,8 @@ Your password needs an upper-case letter, a lower-case letter and a digit, 12 ch
 * **Confirm:** the code is checked (constant time). Only after the door's own checks (account, country, plan) pass: AdminCreateUser (MessageAction SUPPRESS, email verified) through PF-4bc's `CognitoIdentityAdmin`, then AdminSetUserPassword (Permanent) with the chosen password. The Owner's staff row gets the pool user's `sub`, so our sign-in finds them. A repeat or a double submit reuses the user (UsernameExistsException → AdminGetUser): no second pool user, one firm.
 * **The password (P-566):** it goes to Cognito only. Between sign-up and code it waits in that app copy's memory (never a table, a log line, an audit line or an answer), dropped once set or after 24 hours.
 * **Not silent (disagreement with the row, with evidence):** the row has confirm set the password, but staging may run two app copies (`deploy/cdk/lib/service.ts:418`, default 2), and the password may not be written to a table. So a code confirmed on the other copy, or after a restart, cannot set it. Then the firm and pool user are still made, and the verify answer carries PF-4bs's sealed set-password link (`/sign-in/callback#code=…`, 60 minutes, the invited-staff path); the verify page shows **Choose your password** instead of **Sign in**. That is one small change in `web/src/modules/platform/signup/verify-page.tsx`, outside the row's Touches. The alternative (seal the password into the pending row) breaks P-566's "never in a table". Recommendation: keep this; the Lead may rule otherwise on the diff.
+* **Never a dead end (review round 1, finding 1; break B1, B7):** on that fallback the set-password link is shown **and emailed** (`platform.signup.set_password`, a platform account email). Signing up again with the same email while the account still waits for a password emails a fresh link instead of "You already have an account". If no link can be made at all, the answer says "sign up again with the same email" and the page shows **Sign up again**, never a bare **Sign in**.
+* **An email whose pool user already had its own password (break B2):** that password stays (nothing is overwritten by a public form) and the page says so: "This email already had an ExpatReady sign-in password, so it stays: sign in with that password". A private link (R1.90) that expired between its form and the code is refused before Cognito is asked, so no stray pool user.
 * **The pool's password rule** (`PASSWORD_RULE_WORDS`, PF-4bs) is answered on the sign-up form (422 on `password`) before any email, so the person never reaches a confirm that Cognito would refuse. This applies on Cognito servers only; local keeps its 12-character rule.
 * The invited sign-up (R1.90) goes through the same adapter and the same `ready()`.
 
@@ -34,10 +36,15 @@ Docs read: none (no new library API: AdminCreateUser, AdminGetUser and AdminSetU
 Size: M (4 app files, 1 web file, 1 new test).
 
 ## Checks
-* `tests/check_pf5cog_signup.ts` on this head: 19 passed, 0 failed, exit 0.
+* `tests/check_pf5cog_signup.ts` on this head: 25 passed, 0 failed, exit 0 (round 1 head c6996686f9: 19; the 6 added cases fail on it by construction: no set-password email, no "sign up again" answer, the stray pool user).
 * The same test on origin/main 79ec80a4a0 (worktree, only the test copied in): 1 passed, 3 failed, exit 1 (`notReady` "…(PF-5 part 2: Cognito)", no adapter).
-* `tsc --noEmit -p api`: exit 0. eslint on the changed files: clean.
-* Suites and walk: below (filled as they run).
+* `npm run typecheck` (api and web): "PASS  no new type errors (15 known, 0 fixed)", exit 0. eslint on the changed files: clean.
+* `run-suites.sh --changed origin/main..HEAD` selected every suite (the public sign-up contract is shared), so per the skill only the touched area's suites ran here; the PR's check runs the rest: `check_pf5_signup_billing.ts` 107/0 exit 0, `check_pf5v_signup_mail.ts` 28/0 exit 0 (re-run on this head: the same).
+* Walk: none here. P-1045 puts any walk on staging only, and this head is not deployed; the founder's staging sign-up after deploy is the walk.
+
+## Review rounds
+* Round 1 (reviewer, c6996686f9): Changes. Important 1 (the fallback could lock the Owner out) fixed in this push; Nit 2 (stale read after a refused set) fixed (the account's state is read again); Nit 3 (no test of the new page branch) open: the page branches are thin and their answers are tested at the door; Pre-existing 4 (the 5-wrong-codes limit is per app copy) left for a later row.
+* Breaker (c6996686f9): B1 and B7 fixed (as finding 1); B2 fixed (kept password said plainly; expired private link refused before Cognito); B3 (a double submit across two copies can show a dead link though the password is set) reduced by the re-read, not removed; B4 is Pre-existing 4; B5 (a Cognito throttle while setting the password gives the link instead of a retry) and B8 (a malformed stored subject reads as a wrong code) Minor, left; B6 (a disabled pool user is told to "ask the firm", provider.ts's words) Minor, left: provider.ts is PF-4bc's.
 
 ## Not verified
 * No live Cognito or SES call (lanes never reach AWS; recorded answers only). The founder's staging sign-up after deploy is the proof.

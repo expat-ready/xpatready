@@ -24,9 +24,11 @@ export interface SignUpIdentity {
   /** PF-5cog: after a confirmed code and the door's checks, the provider's user for the person (Cognito: the pool user,
    *  made once; a repeat reuses it), and whether they still have to choose a password. Absent (local): the registration's
    *  subject is the Owner's. */
-  provision?(input: { subject: string; email: string }): Promise<{ subject: string; needsPassword: boolean }>;
+  provision?(input: { subject: string; email: string }): Promise<{ subject: string; needsPassword: boolean; passwordKept?: boolean }>;
   /** PF-5cog: the set-password link for an Owner who still has to choose a password (PF-4bs's hand-off). */
   handOff?(firmKey: string, email: string): Promise<string>;
+  /** PF-5cog: whether this person's provider account still waits for a first password (null subject: look up by email). */
+  passwordPending?(u: { subject: string | null; email: string }): Promise<boolean>;
 }
 
 const hash = (s: string) => createHash("sha256").update(s).digest();
