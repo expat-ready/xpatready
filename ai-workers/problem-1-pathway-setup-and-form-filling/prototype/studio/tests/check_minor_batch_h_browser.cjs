@@ -1,7 +1,7 @@
 // Bulk Minor lane H (accessibility; night list 17 Dec, #7475 row 3): each qa/BUGS.md row this lane fixes, walked in a
 // real browser on a copy with the configured checkpoint, with the line that fails on main 492972bc0c and passes with the
 // fix. Rows: QA-394 (edition review: a scrollable panel keyboard users can reach),
-// QA-1130 (/trust: the logo is a link home, Sign in offered). Each row's section says what it proves.
+// QA-1130 (/trust: the logo is a link home, Sign in offered), QA-292 (a refused Reason takes the focus to its field). Each row's section says what it proves.
 // The check loads the configured checkpoint itself when its copy has none. Sample data, no live AI, US$0; never :4400.
 //   zsh studio/tools/isolated.sh scr_mbh 4441 start && node studio/tests/check_minor_batch_h_browser.cjs 4441
 "use strict";
@@ -83,6 +83,35 @@ const post = (path, body, actor = "user-A") => new Promise((done, fail) => {
       await p.keyboard.press("Enter"); await p.waitForURL(`${BASE}/`, T).catch(() => {});
       ok("QA-1130 pass: Enter on the logo opens the home page", new URL(p.url()).pathname === "/", p.url());
       await ctx.close();
+    }
+
+    // ───────── QA-292: case page › Documents › a line's ⋯ › Not applicable… › Mark not applicable with no Reason, by
+    // keyboard. Fail on main: the refusal is on the field, but focus stays on the button pressed.
+    {
+      const fam = ((await api("/runtime/cases", "user-O")).body?.cases ?? []).find((c) => c.reference === "SAMPLE-VV-FAMILY-1");
+      const x = await open("user-O", `/cases/${fam.id}`);
+      await x.p.locator("[data-line-menu]").first().waitFor({ timeout: 60000 });
+      let found = false;
+      for (const m of await x.p.locator("[data-line-menu]").all()) {
+        await m.scrollIntoViewIfNeeded(); await m.click();
+        const item = x.p.locator("[role=menuitem][data-action=not-applicable]");
+        if (await item.count()) { await item.click(); found = true; break; }
+        await x.p.keyboard.press("Escape");
+      }
+      ok("QA-292 setup: a Documents line offers Not applicable…", found);
+      if (found) {
+        const dlg = x.p.getByRole("dialog"); await dlg.locator("[data-na-reason]").waitFor(T);
+        await dlg.locator("[data-na-save]").focus(); await x.p.keyboard.press("Enter");
+        await dlg.locator("[data-na-reason][aria-invalid=true]").waitFor(T).catch(() => {});
+        await x.p.waitForTimeout(300);
+        const f = await x.p.evaluate(() => { const a = document.activeElement; return { na: a?.hasAttribute("data-na-reason") ?? false, invalid: a?.getAttribute("aria-invalid"), note: a?.getAttribute("aria-describedby") ? document.getElementById(a.getAttribute("aria-describedby"))?.textContent : null, tag: a?.tagName, text: a?.textContent?.slice(0, 40) }; });
+        ok("QA-292 pass: after a refused empty Reason, focus is on the Reason field, which is invalid and names its message", f.na && f.invalid === "true" && /reason/i.test(f.note ?? ""), f);
+        await dlg.locator("[data-na-reason]").fill("Sample reason: not needed for this family");
+        await dlg.locator("[data-na-reason]").press("Escape");
+        ok("QA-292 fail side: nothing was marked (the dialog closed with Escape, no second Save)", (await x.p.getByRole("dialog").count()) === 0);
+      }
+      ok("QA-292: no page error", x.errors.length === 0, x.errors);
+      await x.ctx.close();
     }
   } catch (e) { ok(`no step stopped: ${e.message}`, false); }
   await browser.close();
