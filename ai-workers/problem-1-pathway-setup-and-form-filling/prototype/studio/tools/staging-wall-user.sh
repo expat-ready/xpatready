@@ -108,14 +108,18 @@ sign_out() { get "$BASE/api/platform/session/sign-out" "$TMP/out.json" -X POST -
 # GET me/terms must answer 200 with nothing pending (this job accepts no terms: the hand walk does, P-1051).
 # Signs out. Prints "ok" or "fail:<what>".
 me_and_terms() {
-  local mc tc n em dn
+  local mc tc n
   mc=$(get "$BASE/api/platform/me" "$TMP/me.json" -H @"$1")
-  em=$(field email "$TMP/me.json" | tr 'A-Z' 'a-z'); dn=$(field displayName "$TMP/me.json")
-  jq -r '[.firmId // "", .staffId // "", (if ((.keys // []) | index("agent/staff:manage")) then 1 else 0 end)] | map(tostring) | join(" ")' "$TMP/me.json" >"$TMP/who" 2>/dev/null || : >"$TMP/who"
+  local em dn ids
+  em=$(jq -r --arg a "$A" 'if (.email | strings | ascii_downcase) == $a then "ok" else "no" end' "$TMP/me.json" 2>/dev/null)
+  dn=$(jq -r --arg n "$NAME" 'if .displayName == $n then "ok" else "no" end' "$TMP/me.json" 2>/dev/null)
+  # break S2: a firm id and a staff id each one plain token, or nothing is written (no field can shift into another)
+  ids=$(jq -r '[.firmId, .staffId] | map(strings | select(test("^[A-Za-z0-9-]{1,64}$"))) | if length == 2 then join(" ") else empty end' "$TMP/me.json" 2>/dev/null)
+  if [ -n "$ids" ]; then printf '%s %s\n' "$ids" "$(jq -r 'if ((.keys | arrays) // [] | index("agent/staff:manage")) then 1 else 0 end' "$TMP/me.json" 2>/dev/null)" >"$TMP/who"; else : >"$TMP/who"; fi
   rm -f "$TMP/me.json"
   [ "$mc" = 200 ] || { sign_out "$1"; echo "fail:GET me answered $mc"; return; }
-  [ "$em" = "$A" ] || { sign_out "$1"; echo "fail:GET me names another address than the +$SFX alias"; return; }
-  [ "$dn" = "$NAME" ] || { sign_out "$1"; echo "fail:GET me names another person than $NAME (the hand walk sets the Film 1 name)"; return; }
+  [ "$em" = ok ] || { sign_out "$1"; echo "fail:GET me names another address than the +$SFX alias"; return; }
+  [ "$dn" = ok ] || { sign_out "$1"; echo "fail:GET me names another person than $NAME (the hand walk sets the Film 1 name)"; return; }
   tc=$(get "$BASE/api/platform/me/terms" "$TMP/terms.json" -H @"$1")
   n=$(jq '[.pending[]?] | length' "$TMP/terms.json" 2>/dev/null); rm -f "$TMP/terms.json"; sign_out "$1"
   [ "$tc" = 200 ] && [ -n "$n" ] || { echo "fail:GET me/terms answered $tc"; return; }
@@ -174,8 +178,10 @@ read_secret >/dev/null || die "$SECRET_ID could not be read ($(grep -oE '\(([A-Z
 mv "$TMP/cur.json" "$TMP/s.json"
 jq -e '(.email | type) == "string" and (.password | type) == "string" and (.totpKey | type) == "string"' "$TMP/s.json" >/dev/null 2>&1 || die "$SECRET_ID is not the smoke user's object {email, password, totpKey}; nothing was changed"
 top=$(jq -r '.email | ascii_downcase' "$TMP/s.json")
+# break S1: one line of address characters only, checked before anything is masked (a mask prints its value's lines)
+case "$top" in *[!a-z0-9._%+@-]*|"") die "the Owner's email in $SECRET_ID is not one plain address; nothing was changed";; esac
 local_part=${top%%@*}; local_part=${local_part%%+*}; domain=${top#*@}
-mask "$top"; mask "$local_part"
+mask "$top"   # the address and each alias are masked; never a part alone (a short part would blank the log)
 printf '%s' "$local_part" | grep -qE '^[a-z0-9._%-]{1,64}$' && printf '%s' "$domain" | grep -qE '^[a-z0-9-]+(\.[a-z0-9-]+)+$' || die "the Owner's email in $SECRET_ID is not one plain address; nothing was changed"
 case "$domain" in example.com|*.example.com) die "the Owner's email in $SECRET_ID is a Sample example.com address: D1 needs the founder's own work address there (the tech lead); nothing was changed";; esac
 alias_of() { printf '%s+%s@%s' "$local_part" "$1" "$domain"; }
@@ -222,15 +228,30 @@ for p in $PEOPLE; do
   check ".people.$SFX" || { failed=1; [ "$SFX" = owner ] && die "the staged Owner does not pass (above); the fields the walks read are unchanged"; continue; }
   pass "the staged $NAME signs in afresh (password, then a code of a later step); GET me names the +$SFX alias, the Film 1 name and the right firm; no terms pending"
   if [ "$DRY" = 1 ]; then pass "DRY RUN: a real run would make $NAME the secret's $where person (the person there now leaves the secret). Nothing was written."; continue; fi
-  if [ "$F" = - ]; then prog='. as $o | ($o | del(.people[$s])) + ($o.people[$s])'
-  else prog='. as $o | ($o | del(.people[$s])) + {($f): $o.people[$s]}'; fi
-  had=$(jq -r "${path:-.} | objects | .email // empty | strings" "$TMP/s.json"); mask "$had"
-  write_secret "$prog | if (.people // {}) == {} then del(.people) else . end" --arg s "$SFX" --arg f "$F" \
-    || die "the secret's $where could not be replaced (3 tries); $NAME stays staged and the person there stays in place: run again"
+  # breaks B1, B2: exactly the entry just checked ({email, password, totpKey}, nothing else) is promoted, and only while
+  # people.<suffix> still holds it; a re-staged or removed entry refuses the write (a rerun checks the new one)
+  jq -c --arg s "$SFX" '.people[$s] | {email, password, totpKey}' "$TMP/s.json" >"$TMP/new.json" || die "people.$SFX could not be read again"
+  if [ "$F" = - ]; then prog='. as $o | ($o | del(.people[$s])) + $n[0]'
+  else prog='. as $o | ($o | del(.people[$s])) + {($f): $n[0]}'; fi
+  had=$(jq -r "${path:-.} | objects | .email // empty | strings" "$TMP/s.json" 2>/dev/null); case "$had" in *[!A-Za-z0-9._%+@-]*) had="?";; esac; mask "$had"
+  write_secret "select((.people[\$s] | objects | {email, password, totpKey}) == \$n[0]) | $prog | if (.people // {}) == {} then del(.people) else . end" --arg s "$SFX" --arg f "$F" --slurpfile n "$TMP/new.json" \
+    || { rm -f "$TMP/new.json"; die "the secret's $where could not be replaced (3 tries, or people.$SFX changed since it was checked); the person there stays in place: run again"; }
+  read_secret >/dev/null && mv "$TMP/cur.json" "$TMP/s.json" || die "$SECRET_ID could not be read again"
+  jq -e --slurpfile n "$TMP/new.json" "${path:-.} | {email, password, totpKey} == \$n[0]" "$TMP/s.json" >/dev/null 2>&1 \
+    || { rm -f "$TMP/new.json"; die "the write was made, but the secret's $where does not hold $NAME now (another write landed): the tech lead decides"; }
+  rm -f "$TMP/new.json"
   pass "the secret's $where is now $NAME on the +$SFX alias"
   [ -z "$had" ] || warn "the person it replaced left the secret but stays active: deactivating staging people waits for STAGING-DISABLE-GRANT (the tech lead)"
 done
-rm -f "$TMP/s.json"
 FIELD="people"
+read_secret >/dev/null && mv "$TMP/cur.json" "$TMP/s.json" || die "$SECRET_ID could not be read again"
+other=$(jq -r '(.people // {}) | objects | keys[] | select(IN("owner", "caseofficer", "firm2") | not)' "$TMP/s.json" 2>/dev/null | grep -cE '.')
+[ "$other" = 0 ] || warn "$other people entry(ies) for no known person (not owner, caseofficer or firm2) are left as they are"
+# break S3: the end line says what is true now: how many of the three fields hold their Film 1 alias
+n=0; for p in $PEOPLE; do IFS='|' read -r SFX F _ <<<"$p"; [ "$F" = - ] && path="" || path=".$F"
+  [ "$(jq -r "${path:-.} | objects | .email // empty | strings | ascii_downcase" "$TMP/s.json" 2>/dev/null)" = "$(alias_of "$SFX")" ] && n=$((n + 1)); done
+rm -f "$TMP/s.json"
 [ "$failed" = 0 ] || die "one or more people did not finish (their lines above); a rerun finishes what is left"
-pass "$( [ "$DRY" = 1 ] && echo "DRY RUN done: nothing was written" || echo "the secret's people are Film 1's people as the hand walk made them; the next staging deploy and staging walk use them")"
+if [ "$DRY" = 1 ]; then pass "DRY RUN done: nothing was written ($n of 3 fields already hold their Film 1 person)"
+elif [ "$n" = 3 ]; then pass "the secret's three fields hold Film 1's people as the hand walk made them; the next staging deploy and staging walk use them"
+else pass "$n of 3 fields hold their Film 1 person; the rest wait for the hand walk (the WARN lines above)"; fi

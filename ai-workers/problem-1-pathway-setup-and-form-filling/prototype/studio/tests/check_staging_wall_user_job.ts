@@ -13,6 +13,8 @@
 //   * staged people that must not be promoted: another address than the alias, another name, the Case officer on another
 //     firm, the second firm on the Owner's firm, an Owner without agent/staff:manage, pending terms, a wrong password:
 //     each exit 1, its field unchanged, it stays staged;
+//   * the break pass: extra keys on a staged entry, an entry changed after its check, an address with a second line, a
+//     GET me without a firm id, keys as a string, the end line after a partial run;
 //   * nothing printed holds a password, a key, a token or an address.
 // No server, no database, no AWS call, no model call (US$0).
 // Mutation: skip the check of a staged person (check ".people.$SFX" → true) → 15 cases fail (the 4 cases among them).
@@ -47,7 +49,7 @@ const FIRM = { one: randomUUID(), two: randomUUID(), demo: randomUUID() };
 const START = { ...SMOKE, leaver: OLD_LEAVER, wall: OLD_WALL };
 const STAGED = { ...START, people: NEW };
 
-type Person = { firmId: string; staffId: string; name: string; manager: boolean; password: string; key: Buffer; lastStep: number; terms: number };
+type Person = { firmId: string; staffId: string; name: string; manager: boolean; password: string; key: Buffer; lastStep: number; terms: number; me?: Record<string, unknown> };
 type State = { people: Map<string, Person>; tokens: string[] };
 function base32ToHex(s: string) { const A = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567"; let bits = "", out = ""; for (const c of s.replace(/=+$/, "")) bits += A.indexOf(c).toString(2).padStart(5, "0"); for (let i = 0; i + 8 <= bits.length; i += 8) out += parseInt(bits.slice(i, i + 8), 2).toString(16).padStart(2, "0"); return out; }
 const newState = (change: Partial<Record<string, Partial<Person>>> = {}): State => {
@@ -62,7 +64,7 @@ const newState = (change: Partial<Record<string, Partial<Person>>> = {}): State 
   return { people, tokens: [] };
 };
 
-function fakeDoors(st: State) {
+function fakeDoors(st: State, onMe?: (email: string) => void) {
   const attempts = new Map<string, string>(), live = new Map<string, string>();
   const send = (res: import("node:http").ServerResponse, status: number, body: unknown) => { res.writeHead(status, { "content-type": "application/json" }); res.end(JSON.stringify(body)); };
   const server = createServer((req, res) => {
@@ -91,7 +93,7 @@ function fakeDoors(st: State) {
       if (!who || !p) return send(res, 401, { status: 401, code: "NOT_SIGNED_IN" });
       if (m === "POST" && path === "/api/platform/session/sign-out") { live.delete(t); return send(res, 200, { signedOut: true }); }
       if (m === "GET" && path === "/api/platform/me/terms") return send(res, 200, { pending: Array.from({ length: p.terms }, () => ({ id: randomUUID(), kind: "terms", version: "1" })) });
-      if (m === "GET" && path === "/api/platform/me") return send(res, 200, { email: who, displayName: p.name, firmId: p.firmId, firmKey: "k", staffId: p.staffId, actorId: p.staffId, roles: [], keys: p.manager ? ["agent/staff:manage", "case:read"] : ["case:read"] });
+      if (m === "GET" && path === "/api/platform/me") { onMe?.(who); return send(res, 200, { email: who, displayName: p.name, firmId: p.firmId, firmKey: "k", staffId: p.staffId, actorId: p.staffId, roles: [], keys: p.manager ? ["agent/staff:manage", "case:read"] : ["case:read"], ...p.me }); }
       return send(res, 404, { status: 404 });
     });
   });
@@ -122,13 +124,13 @@ if [ "$*" = "+%s" ]; then c=$(cat "$FAKE_DIR/clock" 2>/dev/null || /bin/date +%s
 `); chmodSync(join(fakeBin, "date"), 0o755);
 
 type Run = { code: number | null; out: string; calls: string; dir: string; st: State };
-async function run(name: string, o: { dry?: "0" | "1" | null; secret?: object; st?: State; env?: Record<string, string>; putFails?: boolean; from?: Run }): Promise<Run> {
+async function run(name: string, o: { dry?: "0" | "1" | null; secret?: object; st?: State; env?: Record<string, string>; putFails?: boolean; from?: Run; onMe?: (email: string, dir: string) => void }): Promise<Run> {
   const dir = join(work, name); mkdirSync(dir);
   writeFileSync(join(dir, "secret.json"), o.from ? readFileSync(join(o.from.dir, "secret.json"), "utf8") : JSON.stringify(o.secret ?? STAGED));
   if (o.from && existsSync(join(o.from.dir, "clock"))) writeFileSync(join(dir, "clock"), readFileSync(join(o.from.dir, "clock")));   // a later dispatch: the clock goes on
   if (o.putFails) writeFileSync(join(dir, "put-fails"), "");
   const st = o.st ?? o.from?.st ?? newState();
-  const doors = await fakeDoors(st);
+  const doors = await fakeDoors(st, o.onMe && ((e) => o.onMe!(e, dir)));
   const env: NodeJS.ProcessEnv = { PATH: `${fakeBin}:${process.env.PATH}`, HOME: work, FAKE_DIR: dir, STAGING_URL: `http://127.0.0.1:${doors.port}`, ...o.env };
   if (o.dry !== null && !o.env?.WALL_DRY_RUN) env.WALL_DRY_RUN = o.dry ?? "1";
   const r = await new Promise<{ code: number | null; out: string }>((resolve) => {
@@ -217,6 +219,32 @@ const clean = (r: Run) => [SMOKE, OLD_LEAVER, OLD_WALL, ...Object.values(NEW)].e
   ok("4 an Owner without agent/staff:manage: exit 1, the secret unchanged", m.code === 1 && same(secretOf(m), STAGED) && /does not hold agent\/staff:manage/.test(m.out), m.out);
   const n = await run("bad-owner-name", { dry: "0", st: newState({ [NEW.owner.email]: { name: "Smoke staff" } }) });
   ok("4 an Owner of another name: exit 1, the secret unchanged", n.code === 1 && same(secretOf(n), STAGED), n.out);
+}
+
+// 5. the break pass (break-report.md): B1, B2, S1, S2, S3 and the keys nit
+{
+  const edit = (dir: string, f: (s: Secret) => Secret) => writeFileSync(join(dir, "secret.json"), JSON.stringify(f(JSON.parse(readFileSync(join(dir, "secret.json"), "utf8")) as Secret)));
+  // B1: extra keys on a staged entry never reach the secret's fields
+  const b1 = await run("b1-extra-keys", { dry: "0", secret: { ...START, people: { owner: { ...NEW.owner, leaver: cred("nobody@firm.test"), wall: "gone", people: {} } } } });
+  const s1 = secretOf(b1);
+  ok("5 B1 the staged Owner's extra keys are not merged: \"leaver\" and \"wall\" keep their people, the top level only the Owner's three", b1.code === 0 && same(s1.leaver, OLD_LEAVER) && same(s1.wall, OLD_WALL) && s1.email === NEW.owner.email && Object.keys(s1).sort().join() === "email,leaver,password,totpKey,wall", { keys: Object.keys(s1), out: b1.out });
+  // B2: the entry changes after its check: never promoted
+  const gone = await run("b2-removed", { dry: "0", onMe: (e, dir) => { if (e === NEW.caseofficer.email) edit(dir, (x) => { delete x.people!.caseofficer; return x; }); } });
+  ok("5 B2 the staged Case officer removed while it is checked: exit 1, \"leaver\" keeps the old person (never null)", gone.code === 1 && same(secretOf(gone).leaver, OLD_LEAVER) && !/now Jordan Reyes/.test(gone.out), gone.out);
+  const restaged = await run("b2-restaged", { dry: "0", onMe: (e, dir) => { if (e === NEW.caseofficer.email) edit(dir, (x) => ({ ...x, people: { ...x.people, caseofficer: { ...NEW.caseofficer, password: "another-one" } } })); } });
+  ok("5 B2 the Case officer re-staged while it is checked: exit 1, the unchecked entry is not promoted", restaged.code === 1 && same(secretOf(restaged).leaver, OLD_LEAVER) && secretOf(restaged).people?.caseofficer?.password === "another-one", restaged.out);
+  // S1: an address with a second line is refused before anything is masked or printed
+  const nl = await run("s1-newline", { dry: "0", env: { GITHUB_ACTIONS: "true" }, secret: { ...STAGED, email: "someone@firm.test\nprivate.person@home.test" } });
+  ok("5 S1 an email with a second line: exit 1, nothing written, the second line never printed", nl.code === 1 && !writes(nl) && !nl.out.includes("home.test"), nl.out);
+  // S2: GET me without a firm id never shifts the staff id into the firm
+  const nofirm = await run("s2-no-firm", { dry: "0", st: newState({ [NEW.firm2.email]: { me: { firmId: null } } }) });
+  ok("5 S2 the second firm's GET me with no firm id: exit 1, \"wall\" unchanged", nofirm.code === 1 && same(secretOf(nofirm).wall, OLD_WALL) && /no firm or staff id/.test(nofirm.out), nofirm.out);
+  // keys nit: keys as a string is not an array holding the Owner's key
+  const kstr = await run("keys-string", { dry: "0", st: newState({ [NEW.owner.email]: { me: { keys: "agent/staff:manage-NOT" } } }) });
+  ok("5 keys given as a string: the Owner is refused (no substring match)", kstr.code === 1 && same(secretOf(kstr), STAGED), kstr.out);
+  // S3: the end line says how many fields hold their person
+  const part = await run("s3-partial", { dry: "0", secret: { ...START, people: { owner: NEW.owner } } });
+  ok("5 S3 only the Owner staged: the end line says 1 of 3, never that the people are Film 1's", /1 of 3 fields hold their Film 1 person/.test(part.out) && !/three fields hold/.test(part.out), part.out);
 }
 
 process.exit(summary() ? 1 : 0);

@@ -155,8 +155,11 @@ save() {
 aws secretsmanager get-secret-value --region ca-central-1 --secret-id "$OWNER_SECRET_ID" --query SecretString --output text >"$TMP/owner.json" 2>"$TMP/aws.err" \
   || die "$OWNER_SECRET_ID could not be read ($(awserr)); the content staff's aliases come from its address. Nothing was changed"
 top=$(jq -r '.email // empty | strings | ascii_downcase' "$TMP/owner.json" 2>/dev/null); rm -f "$TMP/owner.json"
+# one line of address characters only, checked before anything is masked (a mask prints its value's lines; the wall
+# job's break S1)
+case "$top" in *[!a-z0-9._%+@-]*|"") die "the Owner's email in $OWNER_SECRET_ID is not one plain address; nothing was changed";; esac
 local_part=${top%%@*}; local_part=${local_part%%+*}; domain=${top#*@}
-mask "$top"; mask "$local_part"; mask "$domain"
+mask "$top"   # the address and each alias are masked; never a part alone (a short part would blank the log)
 printf '%s' "$local_part" | grep -qE '^[a-z0-9._%-]{1,64}$' && printf '%s' "$domain" | grep -qE '^[a-z0-9-]+(\.[a-z0-9-]+)+$' || die "the Owner's email in $OWNER_SECRET_ID is not one plain address; nothing was changed"
 case "$domain" in example.com|*.example.com) die "the Owner's email in $OWNER_SECRET_ID is a Sample example.com address: D1 needs the founder's own address there (the tech lead); nothing was changed";; esac
 alias_of() { printf '%s+%s@%s' "$local_part" "$1" "$domain"; }
