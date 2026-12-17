@@ -17,12 +17,17 @@
 //      carrying our staff's session to the Studio door;
 //   7. the job (tools/staging-reset-task.sh) signs the same three people in, hands their sessions over in the task's
 //      environment on a real run only (never its command line), and its authenticator helpers are the content-staff
-//      job's own (tests/check_staging_content_staff_job.ts checks those against the app's totp()).
+//      job's own (tests/check_staging_content_staff_job.ts checks those against the app's totp());
+//   8. (review I1 on #7521) the job itself, run with a stub `aws` (no AWS account): the task it starts gets
+//      --expect-role = the service task definition's own role (the sign-in loop must not overwrite it), the three
+//      people's distinct sessions in its environment on a real run, and nothing but the command on a dry run.
 // Mutation (named in the PR): put back `"x-actor": actor` in callHeaders → checks 1 and 2 fail.
 // No database, no AWS account, no network beyond 127.0.0.1, no model call, US$0.
 //   tsx --tsconfig api/tsconfig.json tests/check_staging_reset_actor.ts
 import { randomBytes } from "node:crypto";
-import { readFileSync } from "node:fs";
+import { spawnSync } from "node:child_process";
+import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { createServer, type IncomingHttpHeaders } from "node:http";
 import { join } from "node:path";
 
@@ -125,8 +130,47 @@ ok("7. the sessions reach the task in its environment, never its command line", 
 ok("7. the job reads the content staff's sign-ins from their own secret and the stack's own-staff pool", sh.includes('SECRET_ID="xr/staging/CONTENT_STAFF"') && /AppPoolownstaff/.test(sh) && sh.includes("PLATFORM_SYSTEM_COGNITO_CLIENT_ID"));
 const content = readFileSync(join(STUDIO, "tools", "staging-content-staff.sh"), "utf8");
 const fn = (s: string, name: string) => { const i = s.indexOf(`\n${name}() {`); return i < 0 ? null : s.slice(i, s.indexOf("\n}", i) + 2); };
-ok("7. its authenticator helpers (b32hex, hmac_sha1, totp, code_of) are the content-staff job's own", ["hexbin", "b32hex", "hmac_sha1", "totp", "code_of"].every((f) => fn(sh, f) !== null && fn(sh, f) === fn(content, f)));
+ok("7. its authenticator helpers (b32hex, hmac_sha1, totp) are the content-staff job's own", ["hexbin", "b32hex", "hmac_sha1", "totp"].every((f) => fn(sh, f) !== null && fn(sh, f) === fn(content, f)));
 ok("7. no token is printed: each is masked and kept in files under a private temp folder", sh.includes("umask 077") && /mask "\$\(cat "\$TMP\/tok"\)"/.test(sh) && !/echo[^\n]*AccessToken/.test(sh));
+
+// ---- 8. the job, run with a stub aws ----
+const STUB = String.raw`#!/usr/bin/env bash
+# a stand-in for the AWS CLI: the staging stack's answers (Sample ids), and run-task records its overrides
+args="$*"; file=""
+for a in "$@"; do case "$a" in file://*) file=$(printf %s "$a" | sed "s|^file://||");; esac; done
+case "$1 $2" in
+  "sts get-caller-identity") echo 123456789012;;
+  "cloudformation list-stack-resources") printf 'AWS::ECS::Cluster\tAppCluster\txr-staging-AppCluster1\nAWS::ECS::TaskDefinition\tAppTask1A2B3C4D\tarn:aws:ecs:ca-central-1:123456789012:task-definition/xrstagingAppTask7031B6E4:9\nAWS::Cognito::UserPool\tAppPoolownstaff1A2B3C4D\tca-central-1_SamplePool1\n';;
+  "cloudformation describe-stacks") case "$args" in *AppMigrateSecurityGroup*) echo sg-0sample;; *) echo subnet-0sample;; esac;;
+  "ecs describe-task-definition") echo '{"family":"xrstagingAppTask7031B6E4","taskRoleArn":"arn:aws:iam::123456789012:role/xr-staging-AppTaskTaskRoleSAMPLE1","containerDefinitions":[{"name":"studio","environment":[{"name":"PLATFORM_SYSTEM_IDENTITY","value":"cognito"},{"name":"PLATFORM_SYSTEM_COGNITO_USER_POOL_ID","value":"ca-central-1_SamplePool1"},{"name":"PLATFORM_SYSTEM_COGNITO_CLIENT_ID","value":"sampleclient1"}]}]}';;
+  "secretsmanager get-secret-value") echo '{"content.author.sample@expatready.example.com":{"password":"pw-a","totpKey":"JBSWY3DPEHPK3PXP"},"content.reviewer.sample@expatready.example.com":{"password":"pw-r","totpKey":"KRSXG5CTMVRXEZLU"},"content.approver.sample@expatready.example.com":{"password":"pw-p","totpKey":"MZXW6YTBOI======"}}';;
+  "cognito-idp admin-initiate-auth") echo '{"ChallengeName":"SOFTWARE_TOKEN_MFA","Session":"sample-session"}';;
+  "cognito-idp admin-respond-to-auth-challenge") u=$(jq -r .ChallengeResponses.USERNAME "$file" | cut -d. -f2); echo "{\"AuthenticationResult\":{\"AccessToken\":\"h.$u.s\"}}";;
+  "ecs run-task") cp "$file" "$STUB_OUT"; echo None;;
+  *) echo "stub aws: not expected: $1 $2" >&2; exit 1;;
+esac
+`;
+const runJob = (dry: "0" | "1") => {
+  const dir = mkdtempSync(join(tmpdir(), "reset-job-")), out = join(dir, "overrides.json");
+  try {
+    writeFileSync(join(dir, "aws"), STUB); chmodSync(join(dir, "aws"), 0o755);
+    const r = spawnSync("bash", [join(STUDIO, "tools", "staging-reset-task.sh")], { encoding: "utf8", timeout: 120_000, env: { PATH: `${dir}:${process.env.PATH}`, HOME: dir, RESET_DRY_RUN: dry, STUB_OUT: out } });
+    let o: { containerOverrides?: { name?: string; command?: string[]; environment?: { name: string; value: string }[] }[] } | null = null;
+    try { o = JSON.parse(readFileSync(out, "utf8")); } catch { /* the job did not reach run-task */ }
+    return { code: r.status, log: `${r.stdout}${r.stderr}`, o: o?.containerOverrides?.[0] ?? null };
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+};
+for (const dry of ["0", "1"] as const) {
+  const { code, log, o } = runJob(dry), cmd = o?.command ?? [], at = cmd.indexOf("--expect-role");
+  ok(`8. ${dry === "1" ? "dry" : "real"} run: the job reaches run-task (stub) and the task gets --expect-role = the task definition's role`, o !== null && at > 0 && cmd[at + 1] === "xr-staging-AppTaskTaskRoleSAMPLE1" && cmd.includes("--dry-run") === (dry === "1"), { code, cmd, log: log.slice(-1200) });
+  const env = o?.environment ?? [];
+  if (dry === "1") ok("8. dry run: no session reaches the task (no environment override)", o !== null && env.length === 0, env.map((e) => e.name));
+  else {
+    const s = env.length === 1 && env[0].name === SESSIONS_ENV ? contentSessionsOf(env[0].value) : "no sessions";
+    ok("8. real run: the three people's distinct sessions reach the task's environment, by role", typeof s === "object" && s.author === "h.author.s" && s.reviewer === "h.reviewer.s" && s.approver === "h.approver.s", s);
+    ok("8. real run: no token or password is printed", !/h\.(author|reviewer|approver)\.s|pw-[arp]\b/.test(log), log.slice(-600));
+  }
+}
 
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

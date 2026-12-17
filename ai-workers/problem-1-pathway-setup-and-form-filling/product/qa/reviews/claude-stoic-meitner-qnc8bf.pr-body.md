@@ -19,7 +19,7 @@ No migration. No changed shared contract. No app code, CDK or workflow file chan
 * Whatever happens (a failed step too), the task then ends those three people's sessions (`sessionsEndedAt`, which the guard checks on every call), so the tokens are refused from then on.
 * With no sessions, the streams step fails in its own words before the server starts: there is no fallback to a simulated person.
 
-**Reviewer point (security):** ECS records container overrides in the task description and CloudTrail's RunTask event, so the three access tokens are visible there to account readers. Mitigation: Sample content staff on staging only, content roles only; Cognito access tokens lapse within 60 minutes; the task ends the sessions as soon as it finishes. The alternative (run the stream calls from the GitHub runner against the public URL) needs a workflow change and API replacements for the loader's two direct reads; I judged it slower for today. Say if you want it.
+**Reviewer point (security):** ECS records container overrides in the task description and CloudTrail's RunTask event, so the three access tokens are visible there to account readers. Mitigation: Sample content staff on staging only, content roles only; Cognito access tokens lapse within 60 minutes; the task ends the sessions as soon as it finishes. Two limits (review round 1): ending the sessions (`sessionsEndedAt`) refuses the tokens in our app only; until they lapse they still work against Cognito's own self-service calls (e.g. replacing that person's authenticator). And a task that is killed (the job's 35-minute limit, out of memory) never reaches its `finally`, so its sessions lapse on their own within the hour. Optional hardening, its own row (a new CDK grant): the job signs the three out at Cognito (`admin-user-global-sign-out`) after the task stops. The alternative (run the stream calls from the GitHub runner against the public URL) needs a workflow change and API replacements for the loader's two direct reads; I judged it slower for today. Say if you want it.
 
 ## Plan
 1. STAGING-RESET-PROVINCIAL (this PR): the reset acts as real staging content staff; a check proves the simulated header stays refused.
@@ -41,13 +41,16 @@ GitHub → Actions → **staging-reset** → Run workflow:
 2. Branch **main**, `dry_run` **unticked** → Run. Expected: green; the log shows `Sample firms: …`, `front office: …`, `settings: …`, five lines `<stream>: <label> released (combination …)`, `provincial streams: all loaded`, and `content staff sessions: 3 of 3 ended`.
 3. Reply on this PR with both run ids (the lane adds them here).
 
+## Review rounds
+* Round 1 (40060ad56b): **Changes**. Important I1: in `staging-reset-task.sh` the sign-in loop's `role=${p%%=*}` overwrote the task role name, so every run (dry and real) passed `--expect-role approver` and the reset refused it (exit 2). Fixed: the loop variable is `who`. Fail test first: the new check 8 runs the job itself with a stub `aws` and read `--expect-role approver` (2 failed) before the fix, 0 failed after. Nit N2: `code_of` waited for a fresh 30-second step between people; each person's key now keeps its own last step (the check runs in about 2 s, not about 2 min). The two security limits above were added from this round.
+
 ## Checks
-* `tests/check_staging_reset_actor.ts`: on origin/main 7b84641d's `staging-reset.ts` **exit 1** (2 failed: the source sends `x-actor`; no session call); on this head **exit 0** (27 passed).
+* `tests/check_staging_reset_actor.ts`: on origin/main 7b84641d's `staging-reset.ts` **exit 1** (2 failed: the source sends `x-actor`; no session call); on this head **exit 0** (32 passed, including check 8: the job run with a stub `aws`, dry and real).
 * `tests/check_staging_reset_refusals.ts`: exit 0 (31 passed), unchanged.
 * `bash -n tools/staging-reset-task.sh`: ok.
 
 Done when: `tests/check_staging_reset_actor.ts` fails on main and exits 0 on this head (above); the founder's two staging-reset runs (dry, then real) show all 5 provincial programs released, with their run ids added here. STAGING-GOLDEN-CASE: per the tech lead's answer. Stop after 3 tries a step.
-Mutation: put back `"x-actor": actor` in `callHeaders` (tools/staging-reset.ts) → check 1 and check 2 of check_staging_reset_actor.ts fail.
+Mutation: put back `"x-actor": actor` in `callHeaders` (tools/staging-reset.ts) → check 1 and check 2 of check_staging_reset_actor.ts fail; rename the job's loop variable back to `role` (tools/staging-reset-task.sh) → check 8 fails (`--expect-role approver`).
 Duplicate check: searched BACKLOG*.md, history/BACKLOG-done-*.md, open PRs (records batch 3, #7514, has the rows only), main's code and qa/BUGS.md for STAGING-RESET-PROVINCIAL, STAGING-GOLDEN-CASE, staging-reset, ACTOR_HEADER_REFUSED; none building them.
 Docs read: none (no new library API; the Cognito calls are staging-content-staff.sh's own, copied).
 Model: Opus 5.5, effort medium. Reviews: Opus (P-303). Live AI off.

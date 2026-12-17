@@ -62,11 +62,13 @@ totp() {
   d=$(hmac_sha1 "$1" "$(printf '%016x' "$2")"); o=$((16#${d:38:2} & 15))
   printf '%06d' $(( (16#${d:o*2:8} & 2147483647) % 1000000 ))
 }
-# a code of a 30-second step later than the last one this job used (Cognito takes a code once), with 3 seconds left in it
+# a code of a 30-second step later than the last one this job used for this key (Cognito takes a person's code once),
+# with 3 seconds left in it; each person's key keeps its own last step (review N2 on #7521: no wait between people)
 code_of() {
-  local now last; now=$(date +%s); last=$(cat "$TMP/last.step" 2>/dev/null || echo -1)
+  local now last f; f="$TMP/last.$(printf '%s' "$1" | openssl dgst -sha256 | awk '{print $NF}' | cut -c1-16)"
+  now=$(date +%s); last=$(cat "$f" 2>/dev/null || echo -1)
   while [ $((now / 30)) -le "$last" ] || [ $((now % 30)) -ge 27 ]; do sleep 1; now=$(date +%s); done
-  echo $((now / 30)) >"$TMP/last.step"
+  echo $((now / 30)) >"$f"
   totp "$1" $((now / 30))
 }
 cog() { aws cognito-idp "$1" --region ca-central-1 --cli-input-json "file://$2" --output json 2>"$TMP/aws.err"; }
@@ -126,13 +128,13 @@ aws secretsmanager get-secret-value --secret-id "$SECRET_ID" --query SecretStrin
   || die "$SECRET_ID could not be read ($(awserr)): run staging-content-staff (dry_run unticked) first"
 jq -n '{}' >"$TMP/sessions.json"
 for p in $PEOPLE; do
-  role=${p%%=*}; email=${p#*=}
+  who=${p%%=*}; email=${p#*=}   # never `role`: that is the task role --expect-role names (review I1 on #7521)
   jq -e --arg e "$email" '.[$e] | type == "object" and (.password | type) == "string" and (.totpKey | type) == "string"' "$TMP/staff.json" >/dev/null 2>&1 \
     || die "$email is not in $SECRET_ID: run staging-content-staff (dry_run unticked) first"
   r=$(sign_in "$email" "$(jq -r --arg e "$email" '.[$e].password' "$TMP/staff.json")" "$(jq -r --arg e "$email" '.[$e].totpKey' "$TMP/staff.json")" "$TMP/tok")
   [ "$r" = ok ] || die "$email could not sign in: $r"
   mask "$(cat "$TMP/tok")"
-  jq --arg k "$role" --rawfile t "$TMP/tok" '.[$k] = $t' "$TMP/sessions.json" >"$TMP/s2.json" && mv "$TMP/s2.json" "$TMP/sessions.json"; rm -f "$TMP/tok"
+  jq --arg k "$who" --rawfile t "$TMP/tok" '.[$k] = $t' "$TMP/sessions.json" >"$TMP/s2.json" && mv "$TMP/s2.json" "$TMP/sessions.json"; rm -f "$TMP/tok"
   info "$email signed in (password, then authenticator code)"
 done
 rm -f "$TMP/staff.json"
