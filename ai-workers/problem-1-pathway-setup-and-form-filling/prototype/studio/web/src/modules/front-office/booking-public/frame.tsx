@@ -3,10 +3,12 @@
 // banner, logo, tagline, colour and favicon once the page has found the firm (brand.tsx useDrawnBrand); a page that is not
 // found shows no brand.
 import * as React from "react";
-import { useParams } from "react-router-dom";
+import { Link, useParams } from "react-router-dom";
+import { homePageHref } from "@/modules/front-door/root";   // QA-1347: the not-available page's way on
 import { Loading } from "../sales/loading";
 import { BrandImage, brandStyle, samePath, useDrawnBrand, useFavicon } from "./brand";
 import { NOT_AVAILABLE, TRY_LATER, type Problem } from "./contract";
+import { NOT_AVAILABLE_HOME, NOT_AVAILABLE_WHY } from "./not-available";   // QA-1347
 
 export function PublicFrame({ firm, title, children }: { firm?: string; title: string; children: React.ReactNode }) {
   React.useEffect(() => { document.title = title; }, [title]);
@@ -40,7 +42,8 @@ export function Gate({ pending, error, children }: { pending: boolean; error: un
   if (error) {
     const p = error as Problem;
     const text = p.status === 404 ? NOT_AVAILABLE : p.status === 429 ? TRY_LATER : "This page could not be loaded. Please try again.";
-    return <PublicFrame title={p.status === 404 ? NOT_AVAILABLE : "Book a meeting"}><h1 className="text-2xl font-semibold" data-public-state={p.status === 404 ? "not-found" : "error"}>{text}</h1></PublicFrame>;
+    return <PublicFrame title={p.status === 404 ? NOT_AVAILABLE : "Book a meeting"}><h1 className="text-2xl font-semibold" data-public-state={p.status === 404 ? "not-found" : "error"}>{text}</h1>
+      {p.status === 404 ? <><p className="mt-2 text-sm text-text-muted" data-not-available-why>{NOT_AVAILABLE_WHY}</p><Link to={homePageHref()} className="mt-4 inline-flex min-h-11 items-center text-text-link underline" data-not-available-home>{NOT_AVAILABLE_HOME}</Link></> : null}</PublicFrame>;
   }
   return <>{children()}</>;
 }
